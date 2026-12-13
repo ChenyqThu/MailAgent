@@ -618,7 +618,11 @@ export function EmailBodyFrame({
     // 正文加载骨架: 模拟段落 + 留白的占位, 比单行 "Loading…" 更接近最终布局,
     // 减少加载→正文的跳变感。Skeleton 自带 animate-pulse motion-reduce:animate-none。
     return (
-      <div className="py-1 space-y-4" aria-label="loading email body" aria-busy="true">
+      <div
+        className="py-1 space-y-4"
+        aria-label={t('emailDetail.bodyLoadingAria')}
+        aria-busy="true"
+      >
         <Skeleton rows={3} />
         <Skeleton rows={4} width="full" />
         <Skeleton rows={2} />
@@ -772,6 +776,7 @@ function BodyIframe({
   onImageClick,
   onUserActivity
 }: BodyIframeProps): React.ReactElement {
+  const { t } = useTranslation()
   const onUserActivityRef = useRef(onUserActivity)
   useEffect(() => {
     onUserActivityRef.current = onUserActivity
@@ -987,7 +992,7 @@ function BodyIframe({
   return (
     <iframe
       ref={iframeRef}
-      title="email-body"
+      title={t('emailDetail.bodyAria')}
       // Sprint 14 round 15 — sandbox stays `allow-same-origin` (no
       // `allow-scripts`).  Parent measures body height directly via
       // contentDocument so the iframe doesn't need to run any code

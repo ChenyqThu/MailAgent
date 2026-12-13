@@ -418,6 +418,8 @@ export function MattersWorkspace(): React.ReactElement | null {
   const rowMenuItems = (matter: Matter): PopmenuItem[] => {
     const trashed = matter.deleted_at !== null
     const archived = matter.archived_at !== null
+    // ⇧E / ⌘⌫ 作用于正在看的事项，只在那一行上标出，免得按提示按键处理了另一件。
+    const viewing = matter.public_id === selectedId
     return [
       ...(trashed
         ? []
@@ -455,7 +457,7 @@ export function MattersWorkspace(): React.ReactElement | null {
                   id: 'archive',
                   icon: <Archive size={13} />,
                   label: t('matters.actions.archive'),
-                  shortcut: shortcutDisplay('mattersArchive'),
+                  shortcut: viewing ? shortcutDisplay('mattersArchive') : undefined,
                   onSelect: () => rowLifecycle.run(matter, 'archive')
                 } satisfies PopmenuItem)
           ]),
@@ -472,7 +474,7 @@ export function MattersWorkspace(): React.ReactElement | null {
             id: 'trash',
             icon: <Trash2 size={13} />,
             label: t('matters.actions.trash'),
-            shortcut: shortcutDisplay('mattersTrash'),
+            shortcut: viewing ? shortcutDisplay('mattersTrash') : undefined,
             tone: 'danger',
             onSelect: () => rowLifecycle.run(matter, 'trash')
           },

@@ -313,6 +313,14 @@ describe('次要操作的键位和 ⌘K', () => {
   })
 })
 
+async function clickRedraft(): Promise<void> {
+  fireEvent.click(screen.getByRole('button', { name: 'AI 起草与改写' }))
+  const item = await screen.findByRole('menuitem', { name: /重新起草回复/ })
+  await act(async () => {
+    fireEvent.click(item)
+  })
+}
+
 describe('AI 重新起草', () => {
   test('换成新起草的回复，能撤销回原来的正文', async () => {
     await openOverlay()
@@ -328,9 +336,7 @@ describe('AI 重新起草', () => {
         emitUpdate: true
       })
     })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'AI 重新起草' }))
-    })
+    await clickRedraft()
     await waitFor(() => expect(prose().textContent).toBe('新的建议'))
     expect(api.llm.run).toHaveBeenCalledWith(42, { force: true })
     expect(qc.getQueryData(qk.compose.planMode(42, 'reply-all'))).toBeUndefined()
@@ -344,9 +350,7 @@ describe('AI 重新起草', () => {
   test('没同步到 Notion：说明原因，正文不动', async () => {
     await openOverlay()
     api.llm.run.mockRejectedValue(Object.assign(new Error('nf'), { code: 'E_NOT_FOUND' }))
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'AI 重新起草' }))
-    })
+    await clickRedraft()
     const failed = useToastStore.getState().items.find((i) => i.title === 'AI 没能起草回复')
     expect(failed?.detail).toBe('这封邮件还没有同步到 Notion，等同步完成后再试。')
     expect(prose().textContent).toBe('AI 写的建议')
@@ -354,7 +358,9 @@ describe('AI 重新起草', () => {
 
   test('转发没有这个入口', async () => {
     await openOverlay('forward')
-    expect(screen.queryByRole('button', { name: 'AI 重新起草' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'AI 改写' }))
+    await screen.findByRole('menuitem', { name: '润色' })
+    expect(screen.queryByRole('menuitem', { name: /重新起草回复/ })).toBeNull()
   })
 })
 
@@ -371,7 +377,7 @@ describe('AI 改写', () => {
   test('没选中文字：改写整封正文，有提示条，撤销换回原文', async () => {
     await openOverlay()
     api.email.aiRewrite.mockResolvedValue({ text: '润色过的回复' })
-    fireEvent.click(screen.getByRole('button', { name: /^AI 改写/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'AI 起草与改写' }))
     await act(async () => {
       fireEvent.click(await screen.findByRole('menuitem', { name: '润色' }))
     })
@@ -438,6 +444,152 @@ describe('AI 改写', () => {
     const failed = useToastStore.getState().items.find((i) => i.title === 'AI 没能改写')
     expect(failed?.detail).toBe('还没有配置 AI 模型，到设置里配好后再试。')
     expect(prose().textContent).toBe('AI 写的建议')
+  })
+})
+
+describe('AI 菜单的边界 (compose-n02/n03/n04/n09)', () => {
+  const editorOf = (): Editor => (prose() as unknown as { editor: Editor }).editor
+  const commandIds = (): string[] =>
+    useCommandContext
+      .getState()
+      .registrations.flatMap((r) => r.commands)
+      .map((c) => c.id)
+
+  test('起草期间接着写了：不整段换掉，提示条可以替换正文或插到末尾', async () => {
+    await openOverlay()
+    let finish!: (v: unknown) => void
+    api.llm.run.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    api.email.draftPlan.mockImplementation(async ({ mode }: { mode: ComposeMode }) => ({
+      ...plan(mode),
+      reply_html: '<p>新的建议</p>'
+    }))
+    await clickRedraft()
+    act(() => {
+      editorOf().commands.setContent('<p>等的时候我写的</p>', { emitUpdate: true })
+    })
+    await act(async () => finish({}))
+    await screen.findByText('AI 新起草的回复好了。你在等待期间改过正文，所以没有替换。')
+    expect(prose().textContent).toBe('等的时候我写的')
+    fireEvent.click(screen.getByRole('button', { name: '插到末尾' }))
+    expect(prose().textContent).toBe('等的时候我写的新的建议')
+    expect(screen.queryByText('AI 新起草的回复好了。你在等待期间改过正文，所以没有替换。')).toBeNull()
+  })
+
+  test('起草期间改过正文后选「替换正文」：换上新回复，撤销能找回自己写的', async () => {
+    await openOverlay()
+    let finish!: (v: unknown) => void
+    api.llm.run.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    api.email.draftPlan.mockImplementation(async ({ mode }: { mode: ComposeMode }) => ({
+      ...plan(mode),
+      reply_html: '<p>新的建议</p>'
+    }))
+    await clickRedraft()
+    act(() => {
+      editorOf().commands.setContent('<p>我写的</p>', { emitUpdate: true })
+    })
+    await act(async () => finish({}))
+    fireEvent.click(await screen.findByRole('button', { name: '替换正文' }))
+    expect(prose().textContent).toBe('新的建议')
+    const toast = useToastStore.getState().items.find((i) => i.action?.kind === 'undo')!
+    await act(async () => useToastStore.getState().runAction(toast.id))
+    expect(prose().textContent).toBe('我写的')
+  })
+
+  test('整封改写不动签名，也不把签名送给模型', async () => {
+    api.settings.get.mockResolvedValue({
+      userEmail: 'me@omadanetworks.com',
+      signature: 'Best\nAlice'
+    })
+    await openOverlay()
+    act(() => {
+      editorOf().commands.setContent('<p>我写的回复</p><p>Best<br>Alice</p>', { emitUpdate: true })
+    })
+    await waitFor(() => expect(commandIds()).toContain('aiRewritePolish'))
+    api.email.aiRewrite.mockResolvedValue({ text: '润色过的回复' })
+    const command = useCommandContext
+      .getState()
+      .registrations.flatMap((r) => r.commands)
+      .find((c) => c.id === 'aiRewritePolish')!
+    act(() => command.run())
+    await waitFor(() => expect(prose().textContent).toBe('润色过的回复BestAlice'))
+    expect(api.email.aiRewrite).toHaveBeenCalledWith('我写的回复', 'polish')
+  })
+
+  test('正文里有链接：整封改写置灰并说明，选中文字后照常可用', async () => {
+    await openOverlay()
+    act(() => {
+      editorOf().commands.setContent('<p>看这里 <a href="https://x.test">链接</a></p>', {
+        emitUpdate: true
+      })
+    })
+    await waitFor(() => expect(commandIds()).not.toContain('aiRewritePolish'))
+    fireEvent.click(screen.getByRole('button', { name: 'AI 起草与改写' }))
+    const polish = await screen.findByRole('menuitem', { name: '润色' })
+    expect(polish.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByText('正文里有链接、图片或表格，请先选中要改写的文字')).toBeTruthy()
+    press('Escape', {}, polish)
+    act(() => {
+      editorOf().commands.setTextSelection({ from: 1, to: 4 })
+    })
+    await waitFor(() => expect(commandIds()).toContain('aiRewritePolish'))
+  })
+
+  test('远程 web 版：改写置灰并说明只能在桌面端用，⌘K 里也没有', async () => {
+    vi.stubEnv('VITE_BUILD_TARGET', 'web')
+    try {
+      await openOverlay('forward')
+      const trigger = screen.getByRole('button', { name: 'AI 改写' })
+      expect(trigger.getAttribute('aria-disabled')).toBe('true')
+      expect(trigger.getAttribute('aria-description')).toBe('AI 改写只能在桌面端用。')
+      fireEvent.click(trigger)
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(commandIds()).not.toContain('aiRewritePolish')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('头部放不下时签名、附件收进「更多」，回复方式和发送、存草稿、丢弃仍在', async () => {
+    let width = 600
+    const proto = HTMLElement.prototype
+    const owns = (el: HTMLElement): boolean => el.tagName === 'HEADER'
+    const clientWidth = Object.getOwnPropertyDescriptor(proto, 'clientWidth')
+    const scrollWidth = Object.getOwnPropertyDescriptor(proto, 'scrollWidth')
+    Object.defineProperty(proto, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return owns(this) ? width : 0
+      }
+    })
+    Object.defineProperty(proto, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (!owns(this)) return 0
+        const crowded = [...this.querySelectorAll('button')].some((b) => b.textContent === '签名')
+        return crowded ? 900 : 560
+      }
+    })
+    try {
+      await openOverlay()
+      await waitFor(() => expect(screen.queryByRole('button', { name: '更多' })).not.toBeNull())
+      expect(screen.queryByRole('button', { name: /^签名/ })).toBeNull()
+      for (const name of [/^发送/, /^存草稿并关闭/, /^丢弃/, /^回复方式/]) {
+        expect(screen.getByRole('button', { name })).toBeTruthy()
+      }
+      fireEvent.click(screen.getByRole('button', { name: '更多' }))
+      expect(await screen.findByRole('menuitem', { name: /^附件/ })).toBeTruthy()
+      press('Escape', {}, screen.getByRole('menuitem', { name: /^附件/ }))
+      // 宽度够了（任何一次重绘时量到）就展开回来。
+      width = 1200
+      fireEvent.change(subject(), { target: { value: 'Re: 合同 2' } })
+      await waitFor(() => expect(screen.queryByRole('button', { name: '更多' })).toBeNull())
+      expect(screen.getByRole('button', { name: /^签名/ })).toBeTruthy()
+    } finally {
+      if (clientWidth) Object.defineProperty(proto, 'clientWidth', clientWidth)
+      else delete (proto as unknown as Record<string, unknown>).clientWidth
+      if (scrollWidth) Object.defineProperty(proto, 'scrollWidth', scrollWidth)
+      else delete (proto as unknown as Record<string, unknown>).scrollWidth
+    }
   })
 })
 

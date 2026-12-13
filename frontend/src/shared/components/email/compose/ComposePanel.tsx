@@ -6,7 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEditor, type UseEditorOptions } from '@tiptap/react'
+import {
+  getTextBetween,
+  getTextSerializersFromSchema,
+  useEditor,
+  type UseEditorOptions
+} from '@tiptap/react'
 import {
   ChevronRight,
   FileDown,
@@ -49,6 +54,7 @@ import { splitQuoteHtml } from '@shared/lib/quoteSplit'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { desktopMacEnabled } from '@shared/navigation/useNavGates'
+import { isWebBuild } from '@shared/lib/buildTarget'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import {
   forgetSavedReply,
@@ -113,6 +119,7 @@ import {
   ComposeNoticeBar,
   ComposePlanErrorBanner
 } from './ComposeHeaderFields'
+import { userWrittenScope } from './rewriteScope'
 
 /** Panel mode = UI ComposeMode + 草稿编辑态 + 写新邮件态。 */
 export type PanelMode = ComposeMode | 'draft-edit' | 'new'
@@ -703,10 +710,26 @@ function ComposePanelBody({
 
   // 让 AI 按这封邮件重新分析、重新起草回复，换掉正文。原来的正文可以撤销回来（⌘Z 也行）。
   const [redrafting, setRedrafting] = useState(false)
+  /** 起草期间用户改过正文，新起草的回复没有替换，等用户决定换掉还是插到末尾。 */
+  const [redraftLate, setRedraftLate] = useState<string | null>(null)
   const canRedraft = (mode === 'reply' || mode === 'reply-all') && editor !== null && formReady
+  const applyRedraft = (html: string): void => {
+    if (editor === null || editor.isDestroyed) return
+    const before = editor.getHTML()
+    editor.chain().focus().setContent(html, { emitUpdate: true }).run()
+    setAiBody(true)
+    rewriteUndoToastRef.current = offerUndo({
+      title: t('compose.aiRedraftDone'),
+      undo: () => {
+        if (!editor.isDestroyed) editor.chain().focus().setContent(before, { emitUpdate: true }).run()
+      }
+    })
+  }
   const redraft = async (): Promise<void> => {
     if (!canRedraft || redrafting || editor === null) return
     setRedrafting(true)
+    setRedraftLate(null)
+    const docAtStart = editor.state.doc
     try {
       await mailApi.llm.run(internalId, { force: true })
       // 其他回复方式备好的内容是按旧建议生成的；详情里的 AI 卡片也要换成新的分析。
@@ -723,16 +746,12 @@ function ComposePanelBody({
         toastInfo(t('compose.aiRedraftEmpty'))
         return
       }
-      const before = editor.getHTML()
-      editor.chain().focus().setContent(html, { emitUpdate: true }).run()
-      setAiBody(true)
-      rewriteUndoToastRef.current = offerUndo({
-        title: t('compose.aiRedraftDone'),
-        undo: () => {
-          if (!editor.isDestroyed)
-            editor.chain().focus().setContent(before, { emitUpdate: true }).run()
-        }
-      })
+      // 等待期间用户接着写了：不整段换掉，让用户选。
+      if (editor.state.doc !== docAtStart) {
+        setRedraftLate(html)
+        return
+      }
+      applyRedraft(html)
     } catch (err) {
       toastFailure({
         title: t('compose.aiRedraftFail'),
@@ -750,11 +769,46 @@ function ComposePanelBody({
   // ⌘Z 能回退，撤销提示和提示条也能换回原文。
   const [rewriting, setRewriting] = useState(false)
   const canRewrite = editor !== null && formReady
+  // 整封改写只改用户自己写的部分（见 rewriteScope）；这里跟着选区和正文实时算菜单该怎么显示。
+  const [rewriteView, setRewriteView] = useState({ selection: false, rich: false })
+  useEffect(() => {
+    if (!editor) return
+    const sync = (): void => {
+      const selection = !editor.state.selection.empty
+      const rich = !selection && userWrittenScope(editor.state.doc, signature).rich
+      setRewriteView((prev) =>
+        prev.selection === selection && prev.rich === rich ? prev : { selection, rich }
+      )
+    }
+    sync()
+    editor.on('transaction', sync)
+    return () => {
+      editor.off('transaction', sync)
+    }
+  }, [editor, signature])
+  // 远程 web 版没有改写服务；判断方式和「从资料库选附件」一样按构建目标。
+  const rewriteBlocked = isWebBuild()
+    ? t('compose.aiRewrite.unsupported')
+    : rewriteView.rich
+      ? t('compose.aiRewrite.richBlocked')
+      : null
   const rewrite = async (instruction: ComposeRewriteInstruction): Promise<void> => {
     if (!canRewrite || rewriting || editor === null) return
     const { from, to, empty: whole } = editor.state.selection
-    const text = whole
-      ? editor.getText({ blockSeparator: '\n\n' })
+    const scope = whole ? userWrittenScope(editor.state.doc, signature) : null
+    if (scope?.rich) {
+      toastInfo(t('compose.aiRewrite.richBlocked'))
+      return
+    }
+    const text = scope
+      ? getTextBetween(
+          editor.state.doc,
+          { from: 0, to: scope.end },
+          {
+            blockSeparator: '\n\n',
+            textSerializers: getTextSerializersFromSchema(editor.schema)
+          }
+        )
       : editor.state.doc.textBetween(from, to, '\n\n')
     if (text.trim() === '') {
       toastInfo(t('compose.aiRewrite.empty'))
@@ -795,7 +849,9 @@ function ComposePanelBody({
           closeHistory(tr)
           return true
         })
-      if (whole) chain.setContent(plaintextToHtml(result.text), { emitUpdate: true }).run()
+      if (scope && scope.end === editor.state.doc.content.size)
+        chain.setContent(plaintextToHtml(result.text), { emitUpdate: true }).run()
+      else if (scope) chain.insertContentAt({ from: 0, to: scope.end }, plaintextToHtml(result.text)).run()
       else if (result.text.includes('\n'))
         chain.insertContentAt({ from, to }, plaintextToHtml(result.text)).run()
       else chain.insertContentAt({ from, to }, { type: 'text', text: result.text }).run()
@@ -1499,7 +1555,7 @@ function ComposePanelBody({
         label: t(`palette.commands.${labelKey}`),
         keywords: [en, zh],
         icon: Wand2,
-        enabled: canRewrite && !busy && !rewriting,
+        enabled: canRewrite && !busy && !rewriting && rewriteBlocked === null,
         run: () => void rewrite(instruction)
       })),
       {
@@ -1626,6 +1682,8 @@ function ComposePanelBody({
         aiRedrafting={redrafting}
         onAiRewrite={canRewrite ? (instruction) => void rewrite(instruction) : undefined}
         aiRewriting={rewriting}
+        aiRewriteTarget={rewriteView.selection ? 'selection' : 'whole'}
+        aiRewriteBlocked={rewriteBlocked}
       />
 
       {!isDraftEdit && planQ.isError && (
@@ -1700,6 +1758,22 @@ function ComposePanelBody({
             setPlanSuggestion(null)
           }}
           onDismiss={() => setPlanSuggestion(null)}
+        />
+      )}
+      {redraftLate !== null && (
+        <ComposeNoticeBar
+          message={t('compose.aiRedraftLate')}
+          actionLabel={t('compose.aiRedraftReplace')}
+          onAction={() => {
+            applyRedraft(redraftLate)
+            setRedraftLate(null)
+          }}
+          secondaryLabel={t('compose.aiRedraftAppend')}
+          onSecondary={() => {
+            editor?.chain().focus('end').insertContent(redraftLate).run()
+            setRedraftLate(null)
+          }}
+          onDismiss={() => setRedraftLate(null)}
         />
       )}
       {rewriteBefore !== null && (

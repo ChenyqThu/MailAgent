@@ -20,10 +20,10 @@ import { AlertTriangle, FileText } from 'lucide-react'
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import { cn } from '@shared/lib/cn'
 import { displayPath } from '@shared/components/library/fileMeta'
-import { Kbd } from '@shared/components/ui/Kbd'
 import { highlightTerms } from '@shared/lib/highlight_terms'
 
 import { libraryWarningLabelKey, parseLibrarySnippet } from './paletteLibrary'
+import { RowHint } from './PaletteRowHint'
 
 const HIGHLIGHT_PURIFY: DOMPurifyConfig = { ALLOWED_TAGS: ['mark'], ALLOWED_ATTR: [] }
 
@@ -114,13 +114,7 @@ export function LibraryHitRow({
           </div>
         )}
       </div>
-      <span className="pal-hint shrink-0 items-center gap-1.5 font-mono text-micro text-ink-fg-2">
-        <Kbd
-          keys="↩"
-          className="rounded border border-ink-border bg-ink-fg/[0.06] px-1 py-px font-mono text-micro leading-none text-ink-fg-1"
-        />
-        <span>{t('palette.kbd.open')}</span>
-      </span>
+      <RowHint label={t('palette.kbd.open')} />
     </li>
   )
 }

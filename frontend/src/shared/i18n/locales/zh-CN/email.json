@@ -14,6 +14,7 @@
     "done": "已完结"
   },
   "emailList": {
+    "aria": "邮件列表",
     "loading": "加载中…",
     "loadingMore": "— 正在加载更多…",
     "filter": {
@@ -127,6 +128,8 @@
     }
   },
   "emailDetail": {
+    "bodyAria": "邮件正文",
+    "bodyLoadingAria": "正在加载邮件正文",
     "loading": "加载中…",
     "draftLeaving": {
       "title": "这封草稿正在发出或删除",
@@ -340,16 +343,24 @@
     "attach": "附件",
     "showCc": "显示抄送",
     "showBcc": "显示密送",
-    "aiRedraft": "AI 重新起草",
     "aiRedrafting": "AI 起草中…",
     "aiRedraftHint": "让 AI 重新分析这封邮件、起草回复，换掉现在的正文（可撤销）",
     "aiRedraftDone": "已换成 AI 新起草的回复",
     "aiRedraftEmpty": "AI 这次没有给出回复建议，正文没有改动",
     "aiRedraftFail": "AI 没能起草回复",
+    "aiRedraftItem": "重新起草回复",
+    "aiRedraftLate": "AI 新起草的回复好了。你在等待期间改过正文，所以没有替换。",
+    "aiRedraftReplace": "替换正文",
+    "aiRedraftAppend": "插到末尾",
+    "aiMenu": "AI",
+    "aiMenuAria": "AI 起草与改写",
     "aiRewrite": {
       "menu": "AI 改写",
-      "menuHint": "选中了文字只改选中的部分，没选中就改整封正文（可撤销）",
+      "menuHint": "选中了文字只改选中的部分，没选中就改整封正文，签名和引用的原文不动（可撤销）",
       "working": "AI 改写中…",
+      "scopeSelection": "改写选中的文字",
+      "scopeWhole": "改写整封正文（签名和引用的原文不动）",
+      "richBlocked": "正文里有链接、图片或表格，请先选中要改写的文字",
       "polish": "润色",
       "shorten": "缩短",
       "formal": "改得更正式",

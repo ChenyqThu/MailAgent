@@ -509,7 +509,7 @@ export function ThreadAttachmentBar({
 
   return (
     <section
-      aria-label="thread-attachments"
+      aria-label={t('emailDetail.attachmentBar.title')}
       // 主题 v3 圆角四档: 卡片档 = --r-card(12). 原 rounded-lg(8) 是 v1
       // Tailwind 圆角表的遗留 (DESIGN.md §4.2 已标 superseded), 与同页
       // AI Fields 卡 (--r-card) 对不齐 (owner 实机 review 点名)。

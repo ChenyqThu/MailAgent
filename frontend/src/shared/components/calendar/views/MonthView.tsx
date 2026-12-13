@@ -233,30 +233,31 @@ export function MonthView({
   const occOf = (entry: AgendaEntry): CalendarEventOccurrence | null =>
     entry.source === 'mail' ? resolveMailOccurrence(entry, occs) : null
 
-  const hasNotice = isError || entries.length === 0
-
   return (
-    <div
-      className="cal-month"
-      style={hasNotice ? { gridTemplateRows: 'auto auto 1fr' } : undefined}
-    >
-      {/* 没有日程时格子照常画, 双击照样新建; 空态和刷新失败是表头上方的一条提示。 */}
-      {hasNotice && (
-        <div>
-          {isError && (
-            <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5" />
-          )}
-          {entries.length === 0 && (
-            <CalendarViewEmpty
-              variant="strip"
-              emptyTitle={t('calendar.empty.month', '这个月没有日程')}
-              hiddenCount={hiddenCount}
-              onCreate={onCreate}
-            />
-          )}
-        </div>
-      )}
-      {dowRow}
+    <div className="cal-month">
+      {/* 没有日程时格子照常画, 双击照样新建; 空态和刷新失败浮在周几表头下方, 不占格子的
+          高度, 出现或消失时格子不上下跳。 */}
+      <div className="relative">
+        {dowRow}
+        {(isError || entries.length === 0) && (
+          <div
+            data-calendar-notice
+            className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm"
+          >
+            {isError && (
+              <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5" />
+            )}
+            {entries.length === 0 && (
+              <CalendarViewEmpty
+                variant="strip"
+                emptyTitle={t('calendar.empty.month', '这个月没有日程')}
+                hiddenCount={hiddenCount}
+                onCreate={onCreate}
+              />
+            )}
+          </div>
+        )}
+      </div>
       <div className="m-weeks">
         {weeks.map((week) => (
           <div key={ymd(week.start)} className="m-week">

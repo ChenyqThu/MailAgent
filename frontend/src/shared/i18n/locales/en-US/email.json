@@ -14,6 +14,7 @@
     "done": "Completed"
   },
   "emailList": {
+    "aria": "Email list",
     "loading": "Loading…",
     "loadingMore": "— Loading more…",
     "filter": {
@@ -127,6 +128,8 @@
     }
   },
   "emailDetail": {
+    "bodyAria": "Email body",
+    "bodyLoadingAria": "Loading email body",
     "loading": "Loading…",
     "draftLeaving": {
       "title": "This draft is being sent or deleted",
@@ -340,16 +343,24 @@
     "attach": "Attach",
     "showCc": "Show Cc",
     "showBcc": "Show Bcc",
-    "aiRedraft": "AI redraft",
     "aiRedrafting": "Drafting…",
     "aiRedraftHint": "Have AI re-analyze this message and draft a new reply, replacing the current body (you can undo)",
     "aiRedraftDone": "Replaced with a new AI draft",
     "aiRedraftEmpty": "AI didn't suggest a reply this time. The body wasn't changed.",
     "aiRedraftFail": "AI couldn't draft a reply",
+    "aiRedraftItem": "Redraft the reply",
+    "aiRedraftLate": "The new AI draft is ready. You changed the body while waiting, so it wasn't replaced.",
+    "aiRedraftReplace": "Replace body",
+    "aiRedraftAppend": "Add at the end",
+    "aiMenu": "AI",
+    "aiMenuAria": "AI draft and rewrite",
     "aiRewrite": {
       "menu": "AI rewrite",
-      "menuHint": "Rewrites the selected text, or the whole body when nothing is selected (you can undo)",
+      "menuHint": "Rewrites the selected text, or the whole body when nothing is selected. Your signature and the quoted message stay as they are (you can undo)",
       "working": "Rewriting…",
+      "scopeSelection": "Rewrite the selected text",
+      "scopeWhole": "Rewrite the body (signature and quoted message stay as they are)",
+      "richBlocked": "The body has links, images or tables. Select the text you want to rewrite first.",
       "polish": "Polish",
       "shorten": "Shorten",
       "formal": "Make it more formal",

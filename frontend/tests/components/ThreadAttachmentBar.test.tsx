@@ -515,7 +515,7 @@ describe('ThreadAttachmentBar', () => {
     const { container } = renderBar({ ...baseProps, activeAttachments: [] })
 
     await waitFor(() => expect(mockAttList).toHaveBeenCalled())
-    expect(container.querySelector('section[aria-label="thread-attachments"]')).toBeNull()
+    expect(container.querySelector('section[aria-label="Thread attachments"]')).toBeNull()
   })
 
   test('clicking a card jumps to that message via setActive(navTarget)', async () => {

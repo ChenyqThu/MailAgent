@@ -10,12 +10,13 @@ import {
   MATTER_STATUS_TONES,
   MATTER_TONE_TEXT_CLASS
 } from '@shared/components/matters/matterVocab'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { Kbd } from '@shared/components/ui/Kbd'
 import { highlightTerms } from '@shared/lib/highlight_terms'
 import { nextAction } from '@shared/lib/matterDerive'
 
 import { getMatterMatchDetails } from './paletteMatters'
+import { RowHint } from './PaletteRowHint'
 
 const HIGHLIGHT_PURIFY: DOMPurifyConfig = { ALLOWED_TAGS: ['mark'], ALLOWED_ATTR: [] }
 
@@ -37,6 +38,7 @@ export function MatterHitRow({
   onActivate
 }: MatterHitRowProps): React.ReactElement {
   const { t } = useTranslation()
+  const fieldLabelClass = useCjkMonoSwap('font-mono text-[10px]', 'text-micro')
   const titleHtml = useMemo(
     () => DOMPurify.sanitize(highlightTerms(matter.title, queryTerms), HIGHLIGHT_PURIFY),
     [matter.title, queryTerms]
@@ -86,7 +88,12 @@ export function MatterHitRow({
           <div className="mt-1.5 space-y-1">
             {details.map(({ field, labelKey, snippet }) => (
               <div key={field} className="flex min-w-0 items-start gap-1.5 text-meta text-ink-fg-2">
-                <span className="shrink-0 rounded-[3px] border border-ink-border-soft bg-ink-fg/[0.04] px-1 py-px font-mono text-[10px] text-ink-fg-3">
+                <span
+                  className={cn(
+                    'shrink-0 rounded-[3px] border border-ink-border-soft bg-ink-fg/[0.04] px-1 py-px text-ink-fg-3',
+                    fieldLabelClass
+                  )}
+                >
                   {t(labelKey)}
                 </span>
                 <span className="line-clamp-1 min-w-0">{snippet}</span>
@@ -100,13 +107,7 @@ export function MatterHitRow({
           </div>
         ) : null}
       </div>
-      <span className="pal-hint shrink-0 items-center gap-1.5 font-mono text-micro text-ink-fg-2">
-        <Kbd
-          keys="↩"
-          className="rounded border border-ink-border bg-ink-fg/[0.06] px-1 py-px font-mono text-micro leading-none text-ink-fg-1"
-        />
-        <span>{t('palette.kbd.open')}</span>
-      </span>
+      <RowHint label={t('palette.kbd.open')} />
     </li>
   )
 }

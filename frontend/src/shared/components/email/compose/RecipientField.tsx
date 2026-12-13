@@ -161,7 +161,9 @@ export function RecipientField({
   const [focused, setFocused] = useState(false)
   // Esc dismisses the dropdown without clearing the input; reset on next edit.
   const [dismissed, setDismissed] = useState(false)
-  const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const [cursorIndex, setCursorIndex] = useState(0)
+  // 用户用 ↑↓ 或鼠标挪过高亮时记下当时的输入；输入一变就失效。
+  const [movedFor, setMovedFor] = useState<string | null>(null)
   // Keyboard chip-selection mode (index into `values`, or null when typing).
   const [chipSel, setChipSel] = useState<number | null>(null)
   const [editingIdx, setEditingIdx] = useState<number | null>(null)
@@ -277,9 +279,32 @@ export function RecipientField({
   // Clamp highlight when the option list shrinks under us (render-time setState,
   // react.dev "adjust state on prop change").
   const maxIndex = Math.max(0, optionCount - 1)
-  if (highlightedIndex > maxIndex) {
-    setHighlightedIndex(maxIndex)
+  if (cursorIndex > maxIndex) {
+    setCursorIndex(maxIndex)
   }
+
+  // 打的已是完整地址：默认高亮与它完全相同的那一行，没有就高亮「添加」行；两者都没有
+  // （人已在这一栏）就不高亮，回车按打的字提交。否则往来更多、只是包含这串字的人排在
+  // 第一位，回车会把信发给别人。用户挪过高亮才按挪到的那行选。
+  const exactIndex =
+    canonicalInput === null
+      ? -1
+      : suggestions.findIndex((c) => c.email.toLowerCase() === canonicalInput.toLowerCase())
+  const highlightedIndex =
+    canonicalInput === null || movedFor === input
+      ? cursorIndex
+      : exactIndex >= 0
+        ? exactIndex
+        : rawAddVisible
+          ? suggestions.length
+          : -1
+  const moveHighlight = useCallback(
+    (index: number): void => {
+      setCursorIndex(index)
+      setMovedFor(input)
+    },
+    [input]
+  )
 
   const rejectionOf = useCallback(
     (email: string): Rejection | null => {
@@ -332,7 +357,7 @@ export function RecipientField({
       }
       addTokens([c.email])
       setInput('')
-      setHighlightedIndex(0)
+      setCursorIndex(0)
       inputRef.current?.focus()
     },
     [addTokens]
@@ -342,7 +367,7 @@ export function RecipientField({
     if (!canonicalInput) return
     addTokens([canonicalInput])
     setInput('')
-    setHighlightedIndex(0)
+    setCursorIndex(0)
     inputRef.current?.focus()
   }, [canonicalInput, addTokens])
 
@@ -450,12 +475,16 @@ export function RecipientField({
       if (dropdownOpen) {
         if (e.key === 'ArrowDown') {
           e.preventDefault()
-          setHighlightedIndex((cur) => (cur + 1) % optionCount)
+          moveHighlight((highlightedIndex + 1) % optionCount)
           return
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault()
-          setHighlightedIndex((cur) => (cur - 1 + optionCount) % optionCount)
+          moveHighlight(
+            highlightedIndex < 0
+              ? optionCount - 1
+              : (highlightedIndex - 1 + optionCount) % optionCount
+          )
           return
         }
         if (e.key === 'Enter' || e.key === 'Tab') {
@@ -465,7 +494,9 @@ export function RecipientField({
             commitInput()
             return
           }
-          if (highlightedIndex < suggestions.length) {
+          if (highlightedIndex < 0) {
+            commitInput()
+          } else if (highlightedIndex < suggestions.length) {
             const c = suggestions[highlightedIndex]
             if (c) selectSuggestion(c)
             // 高亮的联系人不是用户打的字：这次 ⌘↩ 只确认联系人，看过再按一次才发送。
@@ -526,6 +557,7 @@ export function RecipientField({
       dropdownOpen,
       optionCount,
       highlightedIndex,
+      moveHighlight,
       suggestions,
       rawAddVisible,
       selectSuggestion,
@@ -695,6 +727,7 @@ export function RecipientField({
             placeholder={values.length === 0 ? placeholder : ''}
             onChange={(e) => {
               setInput(e.target.value)
+              setMovedFor(null)
               setDismissed(false)
               setChipSel(null)
               setRejection(null)
@@ -708,7 +741,7 @@ export function RecipientField({
             aria-expanded={dropdownOpen}
             aria-controls={dropdownOpen ? listboxId : undefined}
             aria-activedescendant={
-              dropdownOpen && highlightedIndex < suggestions.length
+              dropdownOpen && highlightedIndex >= 0 && highlightedIndex < suggestions.length
                 ? `${listboxId}-${suggestions[highlightedIndex]?.email}`
                 : dropdownOpen && rawAddVisible && highlightedIndex === rawOptionIndex
                   ? `${listboxId}-rawadd`
@@ -776,7 +809,7 @@ export function RecipientField({
                 active={idx === highlightedIndex}
                 optionId={`${listboxId}-${c.email}`}
                 onPick={() => selectSuggestion(c)}
-                onHover={() => setHighlightedIndex(idx)}
+                onHover={() => moveHighlight(idx)}
                 badge={
                   isExternal(c.email) ? (
                     <span
@@ -802,7 +835,7 @@ export function RecipientField({
                 active={highlightedIndex === rawOptionIndex}
                 optionId={`${listboxId}-rawadd`}
                 onPick={() => pickRawAdd()}
-                onHover={() => setHighlightedIndex(rawOptionIndex)}
+                onHover={() => moveHighlight(rawOptionIndex)}
                 icon={<Plus size={15} />}
               />
             )}

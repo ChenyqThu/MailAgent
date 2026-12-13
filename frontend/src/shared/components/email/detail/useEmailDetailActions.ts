@@ -7,9 +7,8 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { useArchiveEmail } from '@shared/hooks/useArchiveEmail'
 import {
-  flagStateOf,
-  nextFlagOpts,
   readEmailFlags,
+  threadFlagToggle,
   useEmailFlagMutation,
   useMarkEmailDone
 } from '@shared/hooks/useEmailFlagMutation'
@@ -166,11 +165,12 @@ export function useEmailDetailActions({
     if (flags) write({ ids: [internalId], opts: { isRead: !flags.is_read } })
   }, [internalId, queryClient, write])
 
+  // 折叠线程按列表上那一行（整条线程）算，与行内旗标一致。
   const handleToggleFlag = useCallback((): void => {
     if (internalId === null) return
-    const flags = readEmailFlags(queryClient, [internalId]).get(internalId)
-    if (flags) write({ ids: [internalId], opts: nextFlagOpts(flagStateOf(flags)) })
-  }, [internalId, queryClient, write])
+    const next = threadFlagToggle(queryClient, internalId, t('toolbarToast.markDoneOk'))
+    if (next) write(next)
+  }, [internalId, queryClient, t, write])
 
   // 打开未读邮件后停留一会儿才自动标已读，中途离开就不标；列表替用户补选的，等用户在详情里
   // 动过（confirmActive）再开始计时。每次打开只标一次：用户手动标回未读，不会又被改成已读。

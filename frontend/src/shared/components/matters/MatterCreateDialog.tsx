@@ -460,7 +460,8 @@ export function MatterCreateDialog({
   return (
     <div
       ref={scopeRef}
-      className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
+      // 顶部对齐而不是垂直居中：重复候选出现或消失时卡片只在底部伸缩，上面正在填的字段不动。
+      className="fixed inset-0 z-50 grid items-start justify-items-center bg-black/45 p-4 pt-[8vh]"
       role="presentation"
       tabIndex={-1}
       onKeyDown={onKeyDown}
@@ -471,7 +472,7 @@ export function MatterCreateDialog({
         aria-modal="true"
         aria-labelledby="matter-create-title"
         /* 🔴 高度必须钳在视口内并让**内容区**滚动，不能让整个对话框长高：调研回填会灌进
-           摘要 + 干系人 + 资料列表，内容一长，外层 `place-items-center` 会把 footer 顶出
+           摘要 + 干系人 + 资料列表，内容一长，对话框会把 footer 顶出
            视口 —— 按钮既看不见也点不到（0812 dogfood 实测）。范式同 MatterGlobalAgentModal。 */
         className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-md"
       >

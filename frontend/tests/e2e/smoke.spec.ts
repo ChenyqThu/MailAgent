@@ -34,7 +34,7 @@ test('① boot lands on Inbox, no NotFound', async () => {
   // Defends `e34b83c` — packaged file:// must route to '/' via memoryHistory.
   // If the router-instance file:// detection regresses, TanStack Router falls
   // through to NotFoundRoute and renders the default "Not Found" text.
-  await expect(win.locator('[aria-label="email-list"]')).toBeVisible({ timeout: 20_000 })
+  await expect(win.locator('[data-testid="email-list"]')).toBeVisible({ timeout: 20_000 })
   // The default TanStack NotFoundRoute renders this literal — assert zero
   // matches so we don't get a green from a partial render.
   await expect(win.locator('text=Not Found')).toHaveCount(0)
@@ -44,7 +44,7 @@ test('② email.listEnriched IPC returns rows or empty-state', async () => {
   // Defends `23f3bc8` — better-sqlite3 ABI 141 vs 140 would crash the IPC
   // before any list state resolves. Either rows show up OR the "nothing to
   // show" empty state appears; both prove the IPC returned cleanly.
-  const list = win.locator('[aria-label="email-list"]')
+  const list = win.locator('[data-testid="email-list"]')
   await expect(list).toBeVisible({ timeout: 20_000 })
   // Wait for the loading skeleton (EmailListSkeleton, role="status") to clear.
   await expect(list.locator('[role="status"]')).toHaveCount(0, { timeout: 20_000 })
@@ -68,7 +68,7 @@ test('② email.listEnriched IPC returns rows or empty-state', async () => {
 })
 
 test('③ ⌘K opens command palette', async () => {
-  await expect(win.locator('[aria-label="email-list"]')).toBeVisible({ timeout: 20_000 })
+  await expect(win.locator('[data-testid="email-list"]')).toBeVisible({ timeout: 20_000 })
   await win.keyboard.press('Meta+K')
   // dialog aria-label comes from t('palette.aria.label') — zh default is
   // "命令面板". The smoke runs against whatever locale the user last set;

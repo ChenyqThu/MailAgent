@@ -20,6 +20,7 @@ import { EmailHitRow } from './EmailHitRow'
 import { LibraryHitRow, LibrarySearchWarnings } from './LibraryHitRow'
 import { MatterHitRow } from './MatterHitRow'
 import { PersonHitRow } from './PersonHitRow'
+import { HINT_CJK_CLASS, HINT_MONO_CLASS, KBD_CLASS, RowHint } from './PaletteRowHint'
 import { PaletteThinkingPhrases } from './PaletteThinkingPhrases'
 import { EmailSearchFailedTile, ProviderFailedRow } from './PaletteSearchFailed'
 import { lookupMattersForEmail, type PaletteScope } from './paletteMatters'
@@ -63,13 +64,6 @@ function GroupHeader({ title, countLabel, subtitle, aside }: GroupHeaderProps): 
   )
 }
 
-const KBD_CLASS =
-  'text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none'
-
-/** 键位说明的字号：键帽恒为等宽，说明文字在中文界面换无衬线（D5）。 */
-const HINT_MONO_CLASS = 'text-micro font-mono'
-const HINT_CJK_CLASS = 'text-meta'
-
 function KbdHint({ keys, label }: { keys: string; label: string }): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
@@ -82,17 +76,6 @@ function KbdHint({ keys, label }: { keys: string; label: string }): React.ReactE
 /** 对象名、命令组这类会出现中文的组标题，不用等宽字。 */
 function TextGroupHeader({ title }: { title: string }): React.ReactElement {
   return <h2 className="truncate px-5 py-1.5 text-aux text-ink-fg-2">{title}</h2>
-}
-
-/** 行尾提示，只在高亮的行显示。 */
-function RowHint({ keys = '↩', label }: { keys?: string; label: string }): React.ReactElement {
-  const textClass = useCjkMonoSwap(HINT_MONO_CLASS, HINT_CJK_CLASS)
-  return (
-    <span className={cn('pal-hint items-center gap-1.5 text-ink-fg-2 shrink-0', textClass)}>
-      <Kbd keys={keys} className={KBD_CLASS} />
-      <span>{label}</span>
-    </span>
-  )
 }
 
 function optionProps(idx: number, highlight: number): React.ComponentProps<'li'> & {

@@ -59,9 +59,8 @@ const { resetMatterWorkspace, useMatterWorkspace } =
   await import('@shared/components/matters/matterWorkspaceStore')
 const { resetMatterCreateDrafts } = await import('@shared/components/matters/matterCreateDraft')
 const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
-const { _resetMatterIdentityForTest, registerMatterIdentity } = await import(
-  '@shared/components/matters/matterTabIdentity'
-)
+const { _resetMatterIdentityForTest, registerMatterIdentity } =
+  await import('@shared/components/matters/matterTabIdentity')
 const { useComposeNewStore } = await import('@shared/state/compose-new')
 const { useNavShell } = await import('@shared/state/nav-shell')
 const { qk } = await import('@shared/lib/queryKeys')
@@ -204,6 +203,20 @@ describe('清单行的右键菜单', () => {
 
     fireEvent.keyDown(row('MAT-0003')!, { key: 'F10', shiftKey: true })
     expect(screen.getByRole('menu', { name: '事项3' })).toBeTruthy()
+  })
+
+  test('只有正在看的那一行标出 ⇧E / ⌘⌫：这两个键作用于正在看的事项', async () => {
+    await open()
+    expect(selected()).toBe('MAT-0002')
+    fireEvent.contextMenu(row('MAT-0001')!)
+    expect(menuItem(/^归档/).getAttribute('aria-keyshortcuts')).toBeNull()
+    expect(menuItem(/^移到废纸篓/).getAttribute('aria-keyshortcuts')).toBeNull()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    fireEvent.contextMenu(row('MAT-0002')!)
+    expect(menuItem(/^归档/).getAttribute('aria-keyshortcuts')).not.toBeNull()
+    expect(menuItem(/^移到废纸篓/).getAttribute('aria-keyshortcuts')).not.toBeNull()
   })
 
   test('归档：服务器返回之前就从清单里拿掉并换到下一条；失败放回、选中换回并说明', async () => {

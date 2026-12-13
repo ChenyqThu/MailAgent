@@ -18,7 +18,7 @@ export interface StepWelcomeProps {
   eyebrow: string
 }
 
-/** 必填项在「邮件同步配置」里的名称。 */
+/** 必填项在「连接 Notion 与邮箱」那一步里的名称。 */
 const REQUIRED_FIELD_LABEL: Record<string, string> = { USER_EMAIL: '用户邮箱' }
 
 export function StepWelcome({
@@ -76,7 +76,7 @@ export function StepWelcome({
           <div className="mt-3">
             <Banner kind="info">
               已有的设置里还缺：{missing.map((k) => REQUIRED_FIELD_LABEL[k] ?? k).join('、')}
-              。请在「邮件同步配置」里补上。邮件源、同步邮箱和功能也会按这次的选择重新保存。
+              。请在「连接 Notion 与邮箱」那一步补上。邮件源、同步邮箱和功能也会按这次的选择重新保存。
             </Banner>
           </div>
         )}

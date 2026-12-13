@@ -48,7 +48,7 @@ test.afterEach(async () => {
  *  等 main[aria-label="日历"] 就位。默认 week 视图。 */
 async function gotoCalendar(page: Page): Promise<void> {
   await setLocale(page, 'zh-CN')
-  await page.locator('[aria-label="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
+  await page.locator('[data-testid="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
   await page.locator('aside[aria-label="primary"]').getByRole('button', { name: '日历' }).click()
   await page.locator('main[aria-label="日历"]').waitFor({ state: 'visible', timeout: 15_000 })
 }
@@ -235,7 +235,7 @@ test('邮件详情 MeetingInviteCard「在日历中查看」跳日历面 (数据
   // email_meeting 映射的会议邮件 (其详情渲染 .cal-invite 会议邀请卡), 命中则测
   // 「在日历中查看」跳转; 找不到就跳过 (dogfood 选中真会议邮件时行使)。
   await setLocale(win, 'zh-CN')
-  const list = win.locator('[aria-label="email-list"]')
+  const list = win.locator('[data-testid="email-list"]')
   await expect(list).toBeVisible({ timeout: 20_000 })
   await expect(list.locator('text=/Loading…/').first()).toHaveCount(0, { timeout: 20_000 })
 

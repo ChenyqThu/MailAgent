@@ -110,16 +110,17 @@ export function useMatterLifecycle({
       if (moved) onReturn?.(matter.public_id, 'failed')
     },
     // G-33 —— 四个动作各自报自己的后果（设计 §2.23）；服务端都有反向操作，都带撤销。
-    onSuccess: async (result, { matter, operation, moved }) => {
+    onSuccess: (result, { matter, operation, moved }) => {
       // 写入途中可能已经切到别的事项，目标以返回值为准。
       const target = result.matter?.public_id ?? matter.public_id
-      await refreshMatter(queryClient, target)
+      // 先给撤销，再重拉：清单逐页重取可能要好几秒，那段时间 ⌘Z 会撤到上一条操作。
       pushUndoToast(
         t(`matters.toast.transition.${operation}`),
         result,
         target,
         moved ? () => onReturn?.(target, 'undone') : undefined
       )
+      void refreshMatter(queryClient, target)
     }
   })
 

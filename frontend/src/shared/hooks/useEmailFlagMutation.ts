@@ -113,6 +113,48 @@ export function readEmailFlags(
   return found
 }
 
+/** 折叠线程在列表上是一行：任一成员带旗就是「已标旗」，否则看这封自己是否已完成。 */
+function rowFlagState(
+  internalId: number,
+  members: ReadonlyArray<number> | undefined,
+  flags: Map<number, EmailFlagFields>
+): FlagState {
+  const own = flagStateOf(flags.get(internalId)!)
+  if (!members) return own
+  if (members.some((id) => flags.get(id)?.is_flagged === true)) return 'flagged'
+  return own === 'done' ? 'done' : 'none'
+}
+
+/** 这封邮件的旗标状态，在折叠的线程里时与列表上那一行一致。不知道是否已完成时返回 null。 */
+export function threadFlagState(client: QueryClient, internalId: number): FlagState | null {
+  const members = useActiveEmail.getState().collapsedThreads.get(internalId)
+  const flags = readEmailFlags(client, members ?? [internalId])
+  if (flags.get(internalId)?.processing_status === undefined) return null
+  return rowFlagState(internalId, members, flags)
+}
+
+/** S 键、详情工具栏和 ⌘K 的旗标切换，与行内旗标同一套：折叠线程从「已标旗」往下走就是整条线程
+ *  办完，其余成员一并摘旗，并给撤销（一起还原）。读不到状态时返回 null。 */
+export function threadFlagToggle(
+  client: QueryClient,
+  internalId: number,
+  /** 整条线程办完时撤销提示的标题。 */
+  doneTitle: string
+): EmailFlagWrite | null {
+  const members = useActiveEmail.getState().collapsedThreads.get(internalId)
+  const flags = readEmailFlags(client, members ?? [internalId])
+  if (!flags.has(internalId)) return null
+  const state = rowFlagState(internalId, members, flags)
+  const opts = nextFlagOpts(state)
+  if (!members || state !== 'flagged') return { ids: [internalId], opts }
+  return {
+    ids: [internalId],
+    opts,
+    cascadeIds: members.filter((id) => id !== internalId),
+    undo: { title: () => doneTitle }
+  }
+}
+
 /** 改写一份缓存数据里命中的行：列表逐行改，详情和 AI 字段是单个对象。 */
 function mapRows(data: unknown, change: (row: FlagRow) => FlagRow): unknown {
   if (Array.isArray(data)) return data.map((row) => (isFlagRow(row) ? change(row) : row))
@@ -314,21 +356,18 @@ export function useMarkEmailDone(): (internalId: number) => void {
 
 /** 正在看的就是 `internalId` 时换到下一封（没有就上一封），不开新标签。返回的函数把选中项
  *  换回来；期间选中项又变过就不动。 */
-export function selectNeighbor(internalId: number): () => void {
+export function selectNeighbor(
+  internalId: number,
+  /** 一起离开列表的邮件（如整条折叠线程），都不能当相邻的一封。 */
+  leaving: ReadonlyArray<number> = [internalId]
+): () => void {
   const { activeInternalId, orderedIds, visibleIds, setActive } = useActiveEmail.getState()
   if (activeInternalId !== internalId) return () => {}
+  const stays = (id: number): boolean => id !== internalId && !leaving.includes(id)
   // 先找有自己一行的：换到折叠线程里的旧邮件，列表上的高亮不会动，看起来像没反应。
   const neighbor =
-    pickNeighbor(
-      orderedIds,
-      visibleIds.filter((id) => id !== internalId),
-      internalId
-    ) ??
-    pickNeighbor(
-      orderedIds,
-      orderedIds.filter((id) => id !== internalId),
-      internalId
-    )
+    pickNeighbor(orderedIds, visibleIds.filter(stays), internalId) ??
+    pickNeighbor(orderedIds, orderedIds.filter(stays), internalId)
   if (neighbor === null) return () => {}
   setActive(neighbor, { mode: 'replace' })
   return () => {

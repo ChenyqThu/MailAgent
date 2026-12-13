@@ -279,6 +279,86 @@ describe('RecipientField — "添加 xxx" raw row', () => {
   })
 })
 
+describe('RecipientField — 打完整地址回车，加进来的就是这个地址 (compose-n01)', () => {
+  test('下拉里往来更多的人排在前面：回车加的仍是与输入完全相同的那位', async () => {
+    mockContactSuggest.mockResolvedValue([
+      { email: 'wang.li@corp.com', name: 'Wang Li', count: 9 },
+      { email: 'li@corp.com', name: 'Li', count: 1 }
+    ])
+    const { onChange, input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'li@corp.com' } })
+    await screen.findByText('Wang Li')
+    expect(input.getAttribute('aria-activedescendant')).toMatch(/-li@corp\.com$/)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith(['li@corp.com'])
+  })
+
+  test('下拉里没有这个人：默认高亮「添加」行，Tab 加的是打的地址', async () => {
+    mockContactSuggest.mockResolvedValue([{ email: 'wang.li@corp.com', name: 'Wang Li', count: 9 }])
+    const { onChange, input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'li@corp.com' } })
+    await screen.findByText('Wang Li')
+    expect(input.getAttribute('aria-activedescendant')).toMatch(/-rawadd$/)
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(onChange).toHaveBeenCalledWith(['li@corp.com'])
+  })
+
+  test('用 ↑↓ 挪过高亮后回车按挪到的那行选；再改输入就回到默认', async () => {
+    mockContactSuggest.mockResolvedValue([{ email: 'wang.li@corp.com', name: 'Wang Li', count: 9 }])
+    const { onChange, input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'li@corp.com' } })
+    await screen.findByText('Wang Li')
+    fireEvent.keyDown(input, { key: 'ArrowDown' }) // 添加行 → 回到第一行
+    expect(input.getAttribute('aria-activedescendant')).toMatch(/-wang\.li@corp\.com$/)
+    fireEvent.change(input, { target: { value: 'li@corp.co' } })
+    fireEvent.change(input, { target: { value: 'li@corp.com' } })
+    expect(input.getAttribute('aria-activedescendant')).toMatch(/-rawadd$/)
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith(['wang.li@corp.com'])
+  })
+
+  test('下拉刚好出现在静止的鼠标下面（只有 mouseenter，没有移动）：回车仍加打的地址', async () => {
+    mockContactSuggest.mockResolvedValue([
+      { email: 'wang.li@corp.com', name: 'Wang Li', count: 9 },
+      { email: 'li@corp.com', name: 'Li', count: 1 }
+    ])
+    const { onChange, input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'li@corp.com' } })
+    fireEvent.mouseEnter((await screen.findByText('Wang Li')).closest('button')!)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith(['li@corp.com'])
+  })
+
+  test('鼠标在下拉里移到某一行：回车选这一行', async () => {
+    mockContactSuggest.mockResolvedValue([
+      { email: 'wang.li@corp.com', name: 'Wang Li', count: 9 },
+      { email: 'li@corp.com', name: 'Li', count: 1 }
+    ])
+    const { onChange, input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'li@corp.com' } })
+    fireEvent.mouseMove((await screen.findByText('Wang Li')).closest('button')!)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith(['wang.li@corp.com'])
+  })
+
+  test('打的地址已在这一栏：回车不换成下拉里的另一个人', async () => {
+    mockContactSuggest.mockResolvedValue([{ email: 'wang.li@corp.com', name: 'Wang Li', count: 9 }])
+    const { onChange, input } = setup({ values: ['li@corp.com'] })
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'li@corp.com' } })
+    await screen.findByText('Wang Li')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input.value).toBe('')
+  })
+})
+
 describe('RecipientField — detail popover', () => {
   test('clicking a chip opens the detail popover; 移除 removes it', async () => {
     const { onChange } = setup({ values: ['bob@acme.com'] })

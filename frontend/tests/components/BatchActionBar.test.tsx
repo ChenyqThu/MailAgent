@@ -214,6 +214,23 @@ describe('批量写入', () => {
     expect(move).toHaveBeenCalledWith(4, 'INBOX')
   })
 
+  test('归档勾选里的折叠线程：线程在当前列表里的成员一起移走，撤销一起移回', async () => {
+    useActiveEmail.setState({
+      collapsedThreads: new Map([
+        [4, [4, 10]],
+        [10, [4, 10]]
+      ])
+    })
+    render(ui({ ids: [4, 3, 2, 1], listed: [4, 10, 3, 2, 1] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3]))
+    await click(/^归档/)
+    expect(archive.mock.calls.map(([id]) => id).sort((a, b) => a - b)).toEqual([3, 4, 10])
+    const toast = useToastStore.getState().items.find((i) => i.action?.kind === 'undo')
+    await act(async () => useToastStore.getState().runAction(toast!.id))
+    expect(move.mock.calls.map(([id]) => id).sort((a, b) => a - b)).toEqual([3, 4, 10])
+  })
+
   test('移到…：列出收件箱以外的同步文件夹，选了就移过去', async () => {
     render(ui({ ids: [4, 3] }))
     act(() => useBatch.getState().enter())

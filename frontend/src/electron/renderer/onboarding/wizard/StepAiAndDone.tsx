@@ -136,7 +136,7 @@ export function StepAiModel({
     <>
       <div className="wiz-body scrollbar-thin step-enter">
         <div className="eyebrow">{eyebrow}（可选）</div>
-        <h1 className="wiz-h1">接入你的模型服务</h1>
+        <h1 className="wiz-h1">接入模型服务</h1>
         <p className="wiz-lede">
           为 AI 分类和对话接入一个模型服务。这一步可以跳过，之后在「设置 → 模型与 AI」里添加和管理。
         </p>

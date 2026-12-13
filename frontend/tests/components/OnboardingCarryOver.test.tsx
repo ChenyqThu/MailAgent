@@ -65,7 +65,7 @@ test('缺项、Notion 状态和 AI 配置都传到后面的步骤', async () => 
   expect(seen.props.welcome).toMatchObject({ missing: ['USER_EMAIL'], eyebrow: '第 1 步 · 欢迎' })
 
   for (let i = 0; i < 4; i++) await click('next')
-  expect(seen.props.sync).toMatchObject({ notionConnected: true, eyebrow: '第 5 步 · 首次同步' })
+  expect(seen.props.sync).toMatchObject({ notionConnected: true, eyebrow: '第 5 步 · 下载邮件' })
 
   await click('next')
   expect(seen.props.ai).toMatchObject({ saved: false })
@@ -91,11 +91,12 @@ test('先选邮件源再检查环境，检查步拿到选好的邮件源', async
   await act(async () => {})
   const rail = (): string[] =>
     Array.from(document.querySelectorAll('.step-rail .lbl')).map((el) => el.textContent ?? '')
-  expect(rail().slice(0, 4)).toEqual(['欢迎', '选择邮件源', '环境与权限', '邮件同步配置'])
-  expect(rail()).toContain('功能')
+  // 步骤名和那一步的标题用同一个说法。
+  expect(rail().slice(0, 4)).toEqual(['欢迎', '选择邮件源', '检查运行环境', '连接 Notion 与邮箱'])
+  expect(rail()).toContain('按需开启功能')
   await click('next')
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('backend')
   await click('next')
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('fda')
-  expect(seen.props.fda).toMatchObject({ backend: 'applescript', eyebrow: '第 3 步 · 环境与权限' })
+  expect(seen.props.fda).toMatchObject({ backend: 'applescript', eyebrow: '第 3 步 · 检查运行环境' })
 })

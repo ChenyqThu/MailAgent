@@ -291,7 +291,13 @@ export function BatchActionBar({
     if (empty) return
     const ids = [...selectedIds]
     const startedIn = filterKey
-    start(ids, (failed) => restoreSelection(failed, startedIn))
+    // 折叠线程的其余成员会跟着母行一起移，没移走时只把勾选过的行还回去。
+    start(ids, (failed) =>
+      restoreSelection(
+        failed.filter((id) => ids.includes(id)),
+        startedIn
+      )
+    )
     clear()
   }
   const runArchive = (): void => runMove((ids, onFailed) => void archive(ids, { onFailed }))

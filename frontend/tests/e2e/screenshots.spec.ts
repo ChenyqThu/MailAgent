@@ -32,7 +32,7 @@ test.beforeEach(async () => {
   ;({ app, win } = await launchApp())
   // Wait for EmailList to confirm renderer settled, so screenshots aren't
   // of the blank pre-hydration window.
-  await win.locator('[aria-label="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
+  await win.locator('[data-testid="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
 })
 
 test.afterEach(async () => {
@@ -71,7 +71,7 @@ test('02 inbox-with-detail-open', async () => {
   // FilterChip buttons are first 3; row 3+ should be an actual email row if
   // there's content. Click whichever first visible row works.
   for (let i = 0; i < 10; i++) {
-    const btn = win.locator('[aria-label="email-list"] button[type="button"]').nth(i)
+    const btn = win.locator('[data-testid="email-list"] button[type="button"]').nth(i)
     const txt = await btn.textContent().catch(() => '')
     if (txt && !['Unread', 'Flagged', 'Failed', 'Latest'].some((s) => txt.includes(s))) {
       await btn.click().catch(() => {})
@@ -123,7 +123,7 @@ test('06 settings-full-page', async () => {
 
 test('08 inbox-en-locale', async () => {
   await setLocale(win, 'en-US')
-  await win.locator('[aria-label="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
+  await win.locator('[data-testid="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
   await win.waitForTimeout(400)
   await snap(win, '08-inbox-en')
   await setLocale(win, 'zh-CN')
@@ -131,7 +131,7 @@ test('08 inbox-en-locale', async () => {
 
 test('09 settings-en-locale', async () => {
   await setLocale(win, 'en-US')
-  await win.locator('[aria-label="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
+  await win.locator('[data-testid="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
   await openSettings(win)
   await win.evaluate(() => window.scrollTo(0, 0))
   await win.waitForTimeout(200)
@@ -146,7 +146,7 @@ test('10a inbox-ai-modal-open', async () => {
   // Select an email first (same row-picking loop as 02) so the modal carries email
   // context, making the screenshot meaningful.
   for (let i = 0; i < 10; i++) {
-    const btn = win.locator('[aria-label="email-list"] button[type="button"]').nth(i)
+    const btn = win.locator('[data-testid="email-list"] button[type="button"]').nth(i)
     const txt = await btn.textContent().catch(() => '')
     if (txt && !['Unread', 'Flagged', 'Failed', 'Latest'].some((s) => txt.includes(s))) {
       await btn.click().catch(() => {})
@@ -205,7 +205,7 @@ test('10 inbox-dark-mode', async () => {
     localStorage.setItem('mailagent.themeMode', 'dark')
   })
   await win.reload()
-  await win.locator('[aria-label="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
+  await win.locator('[data-testid="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
   await win.waitForTimeout(400)
   await snap(win, '10-inbox-dark')
   await win.evaluate(() => {

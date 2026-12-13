@@ -31,11 +31,7 @@ import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import {
-  FLAG_NEXT_LABEL_KEY,
-  flagStateOf,
-  readEmailFlags
-} from '@shared/hooks/useEmailFlagMutation'
+import { FLAG_NEXT_LABEL_KEY, threadFlagState } from '@shared/hooks/useEmailFlagMutation'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
@@ -280,11 +276,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     (onChange: () => void) => queryClient.getQueryCache().subscribe(onChange),
     [queryClient]
   )
-  const knownFlagState = useSyncExternalStore(subscribeQueryCache, () => {
-    if (internalId === null) return null
-    const flags = readEmailFlags(queryClient, [internalId]).get(internalId)
-    return flags && flags.processing_status !== undefined ? flagStateOf(flags) : null
-  })
+  // 在折叠的线程里时按整条线程算，与列表上那一行的旗标一致。
+  const knownFlagState = useSyncExternalStore(subscribeQueryCache, () =>
+    internalId === null ? null : threadFlagState(queryClient, internalId)
+  )
   const flagState = knownFlagState ?? 'none'
   const canArchive = useMailBackendKind() !== 'applescript'
   // 写信面板盖住详情时，归档会切走这封邮件；关联事项的浮层则被面板挡住。

@@ -38,7 +38,7 @@ import {
 type Mode = 'new' | 'legacy' | 'half' | 'dbcorrupt' | 'rollback'
 
 /** 先选邮件源再检查环境：要查哪些权限取决于邮件源（完全磁盘访问只在用 Mail.app 收信时需要）。
- *  没有权限项时这一步只叫「环境检查」。
+ *  步骤名与那一步的标题（h1）用同一个说法，眉标和左侧步骤条都显示它。
  *
  *  多文件夹同步 (P4): 「选择文件夹」步仅 davmail 后端插入 (邮箱配置后、首次同步前)。
  *  applescript 后端无多文件夹概念 → 不展示, 保持原 7 步。STEPS 随 backend 动态生成,
@@ -52,13 +52,13 @@ function buildSteps(backend: BackendKind, aiStep: boolean): StepDef[] {
   const steps: StepDef[] = [
     { key: 'welcome', label: '欢迎' },
     { key: 'backend', label: '选择邮件源' },
-    { key: 'fda', label: backend === 'applescript' ? '环境与权限' : '环境检查' },
-    { key: 'config', label: '邮件同步配置' }
+    { key: 'fda', label: '检查运行环境' },
+    { key: 'config', label: '连接 Notion 与邮箱' }
   ]
-  if (backend === 'davmail') steps.push({ key: 'folders', label: '选择文件夹' })
-  steps.push({ key: 'sync', label: '首次同步' })
-  if (aiStep) steps.push({ key: 'ai', label: 'AI 模型' })
-  steps.push({ key: 'plugins', label: '功能' }, { key: 'done', label: '完成' })
+  if (backend === 'davmail') steps.push({ key: 'folders', label: '选择要同步的文件夹' })
+  steps.push({ key: 'sync', label: '下载邮件' })
+  if (aiStep) steps.push({ key: 'ai', label: '接入模型服务' })
+  steps.push({ key: 'plugins', label: '按需开启功能' }, { key: 'done', label: '启动 MailAgent' })
   return steps
 }
 

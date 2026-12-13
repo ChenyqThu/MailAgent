@@ -196,6 +196,37 @@ describe('没有日程时网格照常画', () => {
   })
 })
 
+describe('提示出现或消失时网格起点不变 (calendar-n05)', () => {
+  // happy-dom 不排版：按结构检查。提示在表头之下的浮层里，不在表头之前占一行；
+  // 月视图的行模板不随提示切换。
+  const firstChildHas = (root: Element, selector: string): boolean =>
+    root.firstElementChild?.matches(selector) === true ||
+    root.firstElementChild?.querySelector(selector) !== null
+
+  test('周视图：空态和刷新失败都浮在表头下方，表头仍是第一行', () => {
+    syncState.data = [healthy]
+    agendaState.isError = true
+    agendaState.dataUpdatedAt = Date.now()
+    const { container } = render(<WeekView date={MONDAY} onSelect={() => {}} />)
+    const week = container.querySelector('.cal-week')!
+    expect(firstChildHas(week, '.wk-headrow')).toBe(true)
+    const layer = screen.getByText('这一周没有日程').closest('[data-calendar-notice]')!
+    expect(layer).not.toBeNull()
+    expect(layer.className).toContain('absolute')
+    // 本文件的 t 桩对带参数的键原样返回键名。
+    expect(layer.textContent).toContain('errors.staleData')
+  })
+
+  test('月视图：行模板不随提示切换，周几表头仍是第一行', () => {
+    syncState.data = [healthy]
+    const { container } = render(<MonthView date={MONDAY} onSelect={() => {}} />)
+    const month = container.querySelector<HTMLElement>('.cal-month')!
+    expect(month.style.gridTemplateRows).toBe('')
+    expect(firstChildHas(month, '.m-dow')).toBe(true)
+    expect(screen.getByText('这个月没有日程').closest('[data-calendar-notice]')).not.toBeNull()
+  })
+})
+
 describe('日程被筛选藏起来', () => {
   test('周视图说清楚几个被藏了，主按钮把日历全部显示出来', () => {
     syncState.data = [healthy]

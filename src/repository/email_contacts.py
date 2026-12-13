@@ -281,6 +281,9 @@ class _EmailContactsMixin:
         ordered = sorted(
             items,
             key=lambda item: (
+                # ⓪ 打完整地址时与之完全相同的人恒排第一：前缀档只看本地部分，
+                #    查询带 @ 时全落同一档，否则往来更多的 wang.li@ 会压过 li@。
+                0 if query and item.email.lower() == query else 1,
                 # ① 强命中 (任一身份 token 前缀命中) 优先 —— 通讯录的名字/组织进了
                 #    token 面, 所以「零往来但名字对得上」的人能排上来;
                 # ② 曾用邮箱恒沉到主邮箱之后;

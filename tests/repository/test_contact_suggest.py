@@ -380,6 +380,55 @@ class TestDirectoryLane:
         assert _emails(repo, "李四", limit=5, exclude="lisi@example.com") == []
 
 
+class TestExactAddressFirst:
+    def test_full_address_query_ranks_the_exact_match_first(self, tmp_path: Path):
+        """打完整地址时，往来更多、只是包含这串地址的人不能排到它前面。"""
+        db = tmp_path / "sync_store.db"
+        SyncStore(str(db))
+        _seed_mail(db)
+        now = time.time()
+        conn = sqlite3.connect(str(db))
+        try:
+            rows = [(100 + i, "Wang Li <wang.li@corp.com>") for i in range(5)]
+            rows.append((200, "Li <li@corp.com>"))
+            for internal_id, to_addr in rows:
+                conn.execute(
+                    """INSERT INTO email_metadata
+                       (internal_id, message_id, subject, sender, sender_name, to_addr,
+                        cc_addr, date_received, mailbox, is_read, is_flagged,
+                        sync_status, retry_count, created_at, updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        internal_id,
+                        f"<mail-{internal_id}@example.com>",
+                        "s",
+                        "me@example.com",
+                        "Me",
+                        to_addr,
+                        "",
+                        "2026-06-15T09:00:00+08:00",
+                        "发件箱",
+                        1,
+                        0,
+                        "synced",
+                        0,
+                        now,
+                        now,
+                    ),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        repo = EmailRepository(db_path=str(db))
+
+        assert _emails(repo, "li@corp.com", limit=5)[:2] == [
+            "li@corp.com",
+            "wang.li@corp.com",
+        ]
+        # 大小写不同也算同一个地址。
+        assert _emails(repo, "LI@corp.com", limit=5)[0] == "li@corp.com"
+
+
 class TestContactCacheConcurrencyAndWarmup:
     def test_stale_while_revalidate_returns_stale_immediately_and_refreshes(
         self, repo: EmailRepository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

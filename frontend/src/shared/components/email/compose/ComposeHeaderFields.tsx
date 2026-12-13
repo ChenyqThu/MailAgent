@@ -2,7 +2,7 @@
 // ComposeActionHeader (Outlook-style top action toolbar) and
 // ComposeHeaderFields (From / To / Cc / Bcc / Subject + Importance).
 
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronDown,
@@ -20,9 +20,10 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
+import { shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { Popmenu } from '@shared/components/ui/Popmenu'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type {
   ComposeImportance,
@@ -163,56 +164,149 @@ const REWRITE_OPTS: ReadonlyArray<ComposeRewriteInstruction> = [
   'translate'
 ]
 
-/** AI 改写菜单：选中了文字只改选中的部分，没选中就改整封正文。 */
-function AiRewriteMenu({
-  disabled,
-  working,
-  onRewrite
+/** AI 菜单：重新起草回复（回复时才有）和改写。改写选中了文字只改选中的部分，没选中就改整封正文。 */
+function AiMenu({
+  busy,
+  onRedraft,
+  redrafting,
+  onRewrite,
+  rewriting,
+  rewriteTarget,
+  rewriteBlocked
 }: {
-  disabled: boolean
-  working: boolean
-  onRewrite: (instruction: ComposeRewriteInstruction) => void
+  busy: boolean
+  onRedraft?: () => void
+  redrafting: boolean
+  onRewrite?: (instruction: ComposeRewriteInstruction) => void
+  rewriting: boolean
+  rewriteTarget: 'selection' | 'whole'
+  /** 现在不能改写的原因；能改时为 null。 */
+  rewriteBlocked: string | null
 }): React.ReactElement {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const working = redrafting || rewriting
+  // 菜单里没有一项能用（远程 web 版写新邮件或转发）：按钮不打开，悬停说明原因。
+  const blocked = onRedraft === undefined ? rewriteBlocked : null
+  const name = onRedraft ? t('compose.aiMenuAria') : t('compose.aiRewrite.menu')
+  const items: PopmenuItem[] = []
+  if (onRedraft) {
+    items.push({
+      kind: 'action',
+      id: 'redraft',
+      label: t('compose.aiRedraftItem'),
+      description: t('compose.aiRedraftHint'),
+      icon: <Sparkles size={14} strokeWidth={2} />,
+      onSelect: onRedraft
+    })
+  }
+  if (onRewrite) {
+    if (onRedraft) items.push({ kind: 'separator', id: 'sep' })
+    items.push({
+      kind: 'label',
+      id: 'scope',
+      label: t(
+        rewriteTarget === 'selection'
+          ? 'compose.aiRewrite.scopeSelection'
+          : 'compose.aiRewrite.scopeWhole'
+      )
+    })
+    for (const instruction of REWRITE_OPTS) {
+      items.push({
+        kind: 'action',
+        id: instruction,
+        label: t(`compose.aiRewrite.${instruction}`),
+        disabled: rewriteBlocked !== null,
+        onSelect: () => onRewrite(instruction)
+      })
+    }
+    if (rewriteBlocked !== null) {
+      items.push({
+        kind: 'custom',
+        id: 'blocked',
+        content: <p className="text-xs leading-snug text-muted-foreground">{rewriteBlocked}</p>
+      })
+    }
+  }
   return (
-    <div className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        disabled={disabled || working}
-        aria-busy={working || undefined}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="gbtn gbtn-bare"
-        style={{ height: '34px' }}
-        title={t('compose.aiRewrite.menuHint')}
+    <div className="relative shrink-0">
+      <HoverTip
+        text={blocked ?? (onRedraft ? t('compose.aiMenuAria') : t('compose.aiRewrite.menuHint'))}
+        side="bottom"
+        portal
       >
-        {working ? (
-          <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-        ) : (
-          <Wand2 size={13} strokeWidth={2} />
-        )}
-        {working ? t('compose.aiRewrite.working') : t('compose.aiRewrite.menu')}
-        <ChevronDown size={11} strokeWidth={2} />
-      </button>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => {
+            if (blocked === null) setOpen((v) => !v)
+          }}
+          disabled={busy || working}
+          aria-disabled={blocked !== null || undefined}
+          aria-description={blocked ?? undefined}
+          aria-busy={working || undefined}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={name}
+          className="gbtn gbtn-bare"
+          style={{ height: '34px' }}
+        >
+          {working ? (
+            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+          ) : (
+            <Wand2 size={13} strokeWidth={2} />
+          )}
+          {redrafting
+            ? t('compose.aiRedrafting')
+            : rewriting
+              ? t('compose.aiRewrite.working')
+              : t('compose.aiMenu')}
+          <ChevronDown size={11} strokeWidth={2} />
+        </button>
+      </HoverTip>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}
-        ariaLabel={t('compose.aiRewrite.menu')}
+        ariaLabel={name}
         triggerRef={triggerRef}
-        width={200}
-        items={REWRITE_OPTS.map((instruction) => ({
-          kind: 'action' as const,
-          id: instruction,
-          label: t(`compose.aiRewrite.${instruction}`),
-          onSelect: () => onRewrite(instruction)
-        }))}
+        width={260}
+        items={items}
       />
     </div>
   )
+}
+
+/** 宽度不够时把次要按钮收进「更多」。展开时记下放不下时需要的宽度，够了再展开，免得来回跳。 */
+function useCollapseWhenCrowded(): {
+  ref: React.RefObject<HTMLElement | null>
+  collapsed: boolean
+} {
+  const ref = useRef<HTMLElement | null>(null)
+  const [collapsed, setCollapsed] = useState(false)
+  const needRef = useRef(0)
+  const check = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    setCollapsed((prev) => {
+      if (!prev) {
+        if (el.scrollWidth <= el.clientWidth) return false
+        needRef.current = el.scrollWidth
+        return true
+      }
+      return el.clientWidth < needRef.current
+    })
+  }, [])
+  // 内容变了（保存时间出现、换语言）宽度也可能放不下：每次渲染后都量一次。
+  useLayoutEffect(check)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [check])
+  return { ref, collapsed }
 }
 
 interface ComposeActionHeaderProps {
@@ -244,6 +338,9 @@ interface ComposeActionHeaderProps {
   /** 让 AI 改写选中的文字或整封正文；不传时没有这个菜单。 */
   onAiRewrite?: (instruction: ComposeRewriteInstruction) => void
   aiRewriting?: boolean
+  aiRewriteTarget?: 'selection' | 'whole'
+  /** 现在不能改写的原因（远程 web 版、整封正文里有链接图片表格）；能改时为 null。 */
+  aiRewriteBlocked?: string | null
 }
 
 /** Top Outlook-style compose action bar. */
@@ -271,12 +368,53 @@ export function ComposeActionHeader({
   onAiRedraft,
   aiRedrafting = false,
   onAiRewrite,
-  aiRewriting = false
+  aiRewriting = false,
+  aiRewriteTarget = 'whole',
+  aiRewriteBlocked = null
 }: ComposeActionHeaderProps): React.ReactElement {
   const { t } = useTranslation()
   const isDraftEdit = mode === 'draft-edit'
+  // 发送、存草稿并关闭、丢弃、回复方式恒在；签名、附件、从资料库选在放不下时收进「更多」。
+  const { ref: headerRef, collapsed } = useCollapseWhenCrowded()
+  const attachLabel = t('compose.attach')
+  const pickAttachment = (): void => fileInputRef.current?.click()
+  const moreItems: PopmenuItem[] = [
+    {
+      kind: 'action',
+      id: 'signature',
+      label: t('compose.signature'),
+      description: signature ? undefined : t('compose.signatureEmpty'),
+      icon: <PenLine size={14} strokeWidth={2} />,
+      disabled: !signature || busy,
+      onSelect: onInsertSignature
+    },
+    {
+      kind: 'action',
+      id: 'attach',
+      label: attachLabel,
+      icon: <Paperclip size={14} strokeWidth={2} />,
+      shortcut: shortcutDisplay('composeAttach'),
+      disabled: busy,
+      onSelect: pickAttachment
+    },
+    ...(libraryPickerAvailable
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'library',
+            label: t('library.compose.pickFromLibrary'),
+            icon: <FileDown size={14} strokeWidth={2} />,
+            disabled: busy,
+            onSelect: onOpenLibraryPicker
+          }
+        ]
+      : [])
+  ]
   return (
-    <header className="h-12 shrink-0 border-b border-ink-border/60 flex items-center gap-1.5 px-3">
+    <header
+      ref={headerRef}
+      className="h-12 shrink-0 border-b border-ink-border/60 flex items-center gap-1.5 px-3"
+    >
       <HoverTip
         text={sendBlocked ?? t('compose.send')}
         shortcut={sendBlocked === null ? 'composeSend' : undefined}
@@ -341,61 +479,57 @@ export function ComposeActionHeader({
         </span>
       )}
       <span className="w-px h-5 bg-ink-border-soft mx-1" aria-hidden />
-      <button
-        type="button"
-        onClick={onInsertSignature}
-        disabled={!signature || busy}
-        className="gbtn gbtn-bare"
-        style={{ height: '34px' }}
-        title={signature ? t('compose.signatureInsert') : t('compose.signatureEmpty')}
-      >
-        <PenLine size={13} strokeWidth={2} />
-        {t('compose.signature')}
-      </button>
-      <button
-        type="button"
-        onClick={() => fileInputRef.current?.click()}
-        disabled={busy}
-        className="gbtn gbtn-bare"
-        style={{ height: '34px' }}
-        title={shortcutHint(t('compose.attach'), 'composeAttach')}
-      >
-        <Paperclip size={13} strokeWidth={2} />
-        {t('compose.attach')}
-      </button>
-      {libraryPickerAvailable && (
-        <button
-          type="button"
-          onClick={onOpenLibraryPicker}
-          disabled={busy}
-          className="gbtn gbtn-bare"
-          style={{ height: '34px' }}
-          title={t('library.compose.pickFromLibrary')}
-        >
-          <FileDown size={13} strokeWidth={2} />
-          {t('library.compose.pickFromLibrary')}
-        </button>
-      )}
-      {onAiRedraft && (
-        <button
-          type="button"
-          onClick={onAiRedraft}
-          disabled={busy || aiRedrafting}
-          aria-busy={aiRedrafting || undefined}
-          className="gbtn gbtn-bare"
-          style={{ height: '34px' }}
-          title={t('compose.aiRedraftHint')}
-        >
-          {aiRedrafting ? (
-            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-          ) : (
-            <Sparkles size={13} strokeWidth={2} />
+      {collapsed ? (
+        <OverflowMenu items={moreItems} align="start" portal={false} className="shrink-0" />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={onInsertSignature}
+            disabled={!signature || busy}
+            className="gbtn gbtn-bare"
+            style={{ height: '34px' }}
+            title={signature ? t('compose.signatureInsert') : t('compose.signatureEmpty')}
+          >
+            <PenLine size={13} strokeWidth={2} />
+            {t('compose.signature')}
+          </button>
+          <button
+            type="button"
+            onClick={pickAttachment}
+            disabled={busy}
+            className="gbtn gbtn-bare"
+            style={{ height: '34px' }}
+            title={shortcutHint(attachLabel, 'composeAttach')}
+          >
+            <Paperclip size={13} strokeWidth={2} />
+            {attachLabel}
+          </button>
+          {libraryPickerAvailable && (
+            <button
+              type="button"
+              onClick={onOpenLibraryPicker}
+              disabled={busy}
+              className="gbtn gbtn-bare"
+              style={{ height: '34px' }}
+              title={t('library.compose.pickFromLibrary')}
+            >
+              <FileDown size={13} strokeWidth={2} />
+              {t('library.compose.pickFromLibrary')}
+            </button>
           )}
-          {aiRedrafting ? t('compose.aiRedrafting') : t('compose.aiRedraft')}
-        </button>
+        </>
       )}
-      {onAiRewrite && (
-        <AiRewriteMenu disabled={busy} working={aiRewriting} onRewrite={onAiRewrite} />
+      {(onAiRedraft || onAiRewrite) && (
+        <AiMenu
+          busy={busy}
+          onRedraft={onAiRedraft}
+          redrafting={aiRedrafting}
+          onRewrite={onAiRewrite}
+          rewriting={aiRewriting}
+          rewriteTarget={aiRewriteTarget}
+          rewriteBlocked={aiRewriteBlocked}
+        />
       )}
       <input
         ref={fileInputRef}
@@ -666,11 +800,15 @@ export function ComposeNoticeBar({
   message,
   actionLabel,
   onAction,
+  secondaryLabel,
+  onSecondary,
   onDismiss
 }: {
   message: string
   actionLabel: string
   onAction: () => void
+  secondaryLabel?: string
+  onSecondary?: () => void
   onDismiss: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -687,6 +825,15 @@ export function ComposeNoticeBar({
       >
         {actionLabel}
       </button>
+      {secondaryLabel !== undefined && onSecondary !== undefined && (
+        <button
+          type="button"
+          onClick={onSecondary}
+          className="shrink-0 rounded px-2 py-1 font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3/60"
+        >
+          {secondaryLabel}
+        </button>
+      )}
       <button
         type="button"
         onClick={onDismiss}

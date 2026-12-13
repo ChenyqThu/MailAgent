@@ -62,7 +62,7 @@ export function ContactSuggestRow({
         // 保持输入框焦点，否则 onBlur-commit 会先于 click 落地，把半截地址变成 chip。
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPick}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={cn(ROW_CLASS, active ? 'bg-ink-3' : 'hover:bg-ink-3')}
       >
         <RecipientAvatar name={contact.name ?? ''} email={contact.email} size={30} />
@@ -121,7 +121,7 @@ export function ContactSuggestAddRow({
         type="button"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPick}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={cn(ROW_CLASS, active ? 'bg-ink-3' : 'hover:bg-ink-3')}
       >
         <span className="w-[30px] h-[30px] rounded-full bg-ink-4 grid place-items-center text-ink-fg-2 shrink-0">

@@ -14,6 +14,7 @@ import { decodeImapUtf7 } from '@shared/lib/imapUtf7'
 import { isInboxMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { useActiveEmail } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
 
 /** 正在移走、列表上先不显示的邮件。 */
@@ -47,6 +48,9 @@ export interface MoveEmailsOptions {
   move: (internalId: number) => Promise<string | undefined>
   /** 有没移走的（已放回列表）时调用。 */
   onFailed?: (failed: number[]) => void
+  /** 列表上代表这次移动的那一行（如折叠线程的母行）；正在看的是它时先换到相邻的一行。
+   *  默认只移一封时就是那一封。 */
+  anchor?: number
 }
 
 /**
@@ -62,10 +66,11 @@ export function useMoveEmails(): (
   const queryClient = useQueryClient()
 
   return useCallback(
-    async (internalIds, { title, failTitle, move, onFailed }): Promise<void> => {
+    async (internalIds, { title, failTitle, move, onFailed, anchor }): Promise<void> => {
       const ids = [...internalIds]
       if (ids.length === 0) return
-      const restoreSelection = ids.length === 1 ? selectNeighbor(ids[0]!) : () => {}
+      const selectFrom = anchor ?? (ids.length === 1 ? ids[0] : undefined)
+      const restoreSelection = selectFrom === undefined ? () => {} : selectNeighbor(selectFrom, ids)
       setDeferredHidden(EMAIL_MOVE_HIDE_SCOPE, ids, true)
       const refresh = (): Promise<void> =>
         queryClient.invalidateQueries({ queryKey: qk.emails.all() })
@@ -136,9 +141,13 @@ export function useArchiveEmail(): (
 
   return useCallback(
     (input, opts): Promise<void> => {
-      const ids = typeof input === 'number' ? [input] : input
+      const rows = typeof input === 'number' ? [input] : input
+      // 折叠的线程在列表上是一行：归档这一行就是把线程在当前列表里的成员一起移走。
+      const threads = useActiveEmail.getState().collapsedThreads
+      const ids = [...new Set(rows.flatMap((id) => threads.get(id) ?? [id]))]
       return moveEmails(ids, {
         ...opts,
+        anchor: rows.length === 1 ? rows[0] : undefined,
         title: (n) =>
           ids.length === 1
             ? t('toolbarToast.archiveOk')

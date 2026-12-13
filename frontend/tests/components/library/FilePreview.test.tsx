@@ -346,11 +346,37 @@ describe('FilePreview 状态面', () => {
     expect(actions.renameTo).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), '周报.md')
 
     vi.mocked(actions.renameTo).mockRejectedValueOnce(
-      Object.assign(new Error('exists'), { code: 'E_INVALID_STATE', data: { reason: 'name_taken' } })
+      Object.assign(new Error('exists'), {
+        code: 'E_INVALID_STATE',
+        data: { reason: 'name_taken' }
+      })
     )
     fireEvent.change(input, { target: { value: '月报' } })
     fireEvent.submit(input.closest('form') as HTMLFormElement)
     expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('library.rename.taken'))
+  })
+
+  test('文件名框里按 Esc：改了一半的名字还原、不提交，仍在编辑；没改动时 Esc 收起编辑', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({}))
+    renderPreview()
+    // 工作区里预览外面包着内容区，资料库的单键只在内容区里生效。
+    document.body.firstElementChild!.setAttribute('data-library-content', '')
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const input = await screen.findByLabelText<HTMLInputElement>(i18n.t('library.rename.label'))
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: '周' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('note')
+    expect(document.activeElement).not.toBe(input)
+    expect(screen.getByLabelText(i18n.t('library.rename.label'))).toBe(input)
+    await act(async () => {})
+    expect(actions.renameTo).not.toHaveBeenCalled()
+
+    act(() => input.focus())
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByLabelText(i18n.t('library.rename.label'))).toBeNull())
+    expect(actions.renameTo).not.toHaveBeenCalled()
   })
 
   test('F2 改名、H 看历史、⌘⌫ 删除；⌘K 里列出这个文件能做的事', async () => {

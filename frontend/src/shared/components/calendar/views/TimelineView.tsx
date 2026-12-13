@@ -164,28 +164,34 @@ export function TimelineView({
 
   return (
     <div className="cal-week">
-      {isError && (
-        <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5 shrink-0" />
-      )}
-      {/* 没有日程时网格照常画 (表头、时间轴、双击新建都在), 空态是上方一条提示;
-          无日程 / 被筛选藏起来 / 从未同步 / 同步失败由 CalendarViewEmpty 判定。 */}
-      {entries.length === 0 && (
-        <CalendarViewEmpty
-          variant="strip"
-          emptyTitle={emptyTitle}
-          hiddenCount={hiddenCount}
-          onCreate={onCreate}
-        />
-      )}
-      {/* head row */}
-      <div className="wk-headrow" style={{ gridTemplateColumns: gridCols }}>
-        <div className="wk-corner" />
-        {days.map((d) => (
-          <div key={ymd(d)} className={cn('wk-dayhead', isTodayLocal(d) && 'is-today')}>
-            <div className={dowClass}>{weekdayShort(t, d.getDay())}</div>
-            <div className="wk-dn">{d.getDate()}</div>
+      {/* 表头 + 浮在网格顶部的提示层：空态和刷新失败的提示不占网格高度，出现或消失时
+          表头和时间轴不上下跳。无日程 / 被筛选藏起来 / 从未同步 / 同步失败由
+          CalendarViewEmpty 判定；网格照常画，双击新建仍可用。 */}
+      <div className="relative shrink-0">
+        <div className="wk-headrow" style={{ gridTemplateColumns: gridCols }}>
+          <div className="wk-corner" />
+          {days.map((d) => (
+            <div key={ymd(d)} className={cn('wk-dayhead', isTodayLocal(d) && 'is-today')}>
+              <div className={dowClass}>{weekdayShort(t, d.getDay())}</div>
+              <div className="wk-dn">{d.getDate()}</div>
+            </div>
+          ))}
+        </div>
+        {(isError || entries.length === 0) && (
+          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm">
+            {isError && (
+              <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5" />
+            )}
+            {entries.length === 0 && (
+              <CalendarViewEmpty
+                variant="strip"
+                emptyTitle={emptyTitle}
+                hiddenCount={hiddenCount}
+                onCreate={onCreate}
+              />
+            )}
           </div>
-        ))}
+        )}
       </div>
 
       {/* 置顶条区 — 全天/跨天色带 (月视图 .m-band 同语言, lane 堆叠); mail 色带

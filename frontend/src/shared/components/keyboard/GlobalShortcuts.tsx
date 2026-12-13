@@ -39,6 +39,9 @@ const settingsEntry = navEntry('settings')
 const generalAgentEntry = navEntry('sessions')
 const groupsEntry = navEntry('groups')
 
+// web 版写邮件、新标签、关标签是 ⌥ 组合，默认会被挡在输入框外；桌面版的 ⌘ 组合本来就不受影响。
+const IN_EDITABLE = { allowInEditable: true }
+
 export function GlobalShortcuts(): null {
   const navigate = useNavigate()
 
@@ -55,6 +58,13 @@ export function GlobalShortcuts(): null {
   const togglePalette = useCallback((evt: KeyboardEvent) => {
     evt.preventDefault()
     useCommandPalette.getState().toggle()
+  }, [])
+
+  // preventDefault：web 版的 ⌥N 不拦会在输入框里打出字符。
+  const openCompose = useCallback((evt: KeyboardEvent) => {
+    evt.preventDefault()
+    openNewCompose()
+    return true
   }, [])
 
   const goSettings = useCallback(() => {
@@ -77,17 +87,23 @@ export function GlobalShortcuts(): null {
   // 是「导航 + 在页内新建会话」，会话引擎在组件实例里、模块级 handler 够不着，故绕
   // ai-chat-panel 排一次性请求 —— `chats` 升对象域后新会话就是一个标签，那条通道退役）。
   // 连按三次 = 三个「新对话」标签（openTab 的去重键是 kind+targetId，临时 id 每次都新）。
-  const openNewChat = useCallback((evt: KeyboardEvent) => {
-    evt.preventDefault()
-    navigateToNavEntry(navigate, generalAgentEntry)
-    openNewChatTab()
-  }, [navigate])
+  const openNewChat = useCallback(
+    (evt: KeyboardEvent) => {
+      evt.preventDefault()
+      navigateToNavEntry(navigate, generalAgentEntry)
+      openNewChatTab()
+    },
+    [navigate]
+  )
 
   // ⌘G — 去群聊域 (/groups)。只导航，不建群。
-  const goGroups = useCallback((evt: KeyboardEvent) => {
-    evt.preventDefault()
-    navigateToNavEntry(navigate, groupsEntry)
-  }, [navigate])
+  const goGroups = useCallback(
+    (evt: KeyboardEvent) => {
+      evt.preventDefault()
+      navigateToNavEntry(navigate, groupsEntry)
+    },
+    [navigate]
+  )
 
   // ── 标签工作区（08-27 P2）───────────────────────────────────────────────
   // ⌘W —— 关掉当前对象标签。🔴 恒 preventDefault + 恒消费，包括主标签激活（关不掉）
@@ -166,14 +182,13 @@ export function GlobalShortcuts(): null {
   useKeymapShortcut('generalAgent', openNewChat)
   useKeymapShortcut('groups', goGroups)
   // ⌘N — 写新邮件 (居中模态, ComposeNewModal 挂 RootLayout)。global scope: 任意
-  // 页面可开, 与全局侧边栏「写邮件」按钮一致。editable context 默认 short-circuit,
-  // chat / 主题输入框打字不误触。
-  useKeymapShortcut('composeNew', () => openNewCompose())
+  // 页面可开, 与全局侧边栏「写邮件」按钮一致。焦点在输入框里也生效。
+  useKeymapShortcut('composeNew', openCompose, IN_EDITABLE)
   useKeymapShortcut('toggleLocale', toggleLocale)
   useKeymapShortcut('navToggle', toggleNav)
   useKeymapShortcut('navExpandFocus', expandNav)
-  useKeymapShortcut('tabNew', newTab)
-  useKeymapShortcut('tabClose', closeTab)
+  useKeymapShortcut('tabNew', newTab, IN_EDITABLE)
+  useKeymapShortcut('tabClose', closeTab, IN_EDITABLE)
   useKeymapShortcut('tabReopen', reopenTab)
   useKeymapShortcut('tabCycle', cycleTabs)
   useKeymapShortcut('tabJump', jumpTab)

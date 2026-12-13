@@ -8,13 +8,13 @@
 //   E → 标记完成，并换到相邻的一封
 
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
 import type { EmailDetail } from '@shared/api/types'
 import {
-  flagStateOf,
-  nextFlagOpts,
   readEmailFlags,
+  threadFlagToggle,
   useEmailFlagMutation,
   useMarkEmailDone,
   type EmailFlagFields
@@ -29,6 +29,7 @@ import { useBatch } from '../state/batch'
 import { isComposerActive } from '../state/compose'
 
 export function useInboxActionShortcuts(): void {
+  const { t } = useTranslation()
   const client = useQueryClient()
   const { write } = useEmailFlagMutation()
   const markDone = useMarkEmailDone()
@@ -50,10 +51,14 @@ export function useInboxActionShortcuts(): void {
     [client]
   )
 
+  // 折叠线程按列表上那一行（整条线程）算，与行内旗标一致。
   const toggleFlag = useCallback(
     (evt: KeyboardEvent) =>
-      onActive(evt, (id, flags) => write({ ids: [id], opts: nextFlagOpts(flagStateOf(flags)) })),
-    [onActive, write]
+      onActive(evt, (id) => {
+        const next = threadFlagToggle(client, id, t('toolbarToast.markDoneOk'))
+        if (next) write(next)
+      }),
+    [client, onActive, t, write]
   )
   const toggleRead = useCallback(
     (evt: KeyboardEvent) =>

@@ -206,6 +206,8 @@ function FilenameField({
   }
   // 回车提交之后紧跟一次失焦：文件名还没刷新过来之前，同一个名字不提交两遍。
   const submitted = useRef<{ name: string; from: string } | null>(null)
+  // Esc 放弃改名引起的那次失焦不提交。
+  const cancelled = useRef(false)
   const trimmed = name.trim()
   const invalid = trimmed.includes('/') || trimmed.startsWith('.')
   const message = invalid ? t('library.rename.invalid') : error
@@ -245,7 +247,20 @@ function FilenameField({
             setName(e.target.value)
             setError(null)
           }}
-          onBlur={() => void commit()}
+          onKeyDown={(e) => {
+            // 没改动时 Esc 交给编辑器收起编辑；改了一半时只放弃这次改名，留在编辑里。
+            if (e.key !== 'Escape' || e.nativeEvent.isComposing || name === stem) return
+            e.preventDefault()
+            e.stopPropagation()
+            setName(stem)
+            setError(null)
+            cancelled.current = true
+            e.currentTarget.blur()
+          }}
+          onBlur={() => {
+            if (cancelled.current) cancelled.current = false
+            else void commit()
+          }}
           aria-label={t('library.rename.label')}
           aria-invalid={message !== null}
           className="h-7 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 text-lead font-medium text-ink-fg outline-none transition-colors duration-fast focus-visible:border-coral/60"

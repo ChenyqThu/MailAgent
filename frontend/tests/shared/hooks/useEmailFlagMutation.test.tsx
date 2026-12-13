@@ -256,6 +256,43 @@ describe('S / U / E', () => {
     expect(flag).toHaveBeenCalledWith(4, { isFlagged: true })
   })
 
+  test('折叠的线程上按 S：按整条线程算状态，从「已标旗」往下走就整条办完，可撤销', async () => {
+    // 母行 2 自己没旗，线程里的旧邮件 4 带旗：这一行显示「已标旗」。
+    client.setQueryData(LIST, [row(3), row(2), row(4, { is_flagged: true }), row(1)])
+    client.setQueryData(qk.email.detail(2), row(2))
+    useActiveEmail.setState({
+      orderedIds: [3, 2, 4, 1],
+      collapsedThreads: new Map([
+        [2, [2, 4]],
+        [4, [2, 4]]
+      ])
+    })
+    await press('s')
+    expect(flag).toHaveBeenLastCalledWith(2, {
+      isFlagged: false,
+      processingStatus: '已完成',
+      cascadeThread: true
+    })
+    expect(listRow(4)?.is_flagged).toBe(false)
+    expect(toasts()[0].title).toBe('已标记完成')
+    await undoNewest()
+    expect(listRow(4)?.is_flagged).toBe(true)
+  })
+
+  test('折叠的线程一封带旗的都没有：S 只给母行标旗，不连带', async () => {
+    client.setQueryData(LIST, [row(3), row(2), row(4), row(1)])
+    client.setQueryData(qk.email.detail(2), row(2))
+    useActiveEmail.setState({
+      collapsedThreads: new Map([
+        [2, [2, 4]],
+        [4, [2, 4]]
+      ])
+    })
+    await press('s')
+    expect(flag).toHaveBeenLastCalledWith(2, { isFlagged: true })
+    expect(toasts()).toEqual([])
+  })
+
   test('展开的线程里按 E：只处理这一封', async () => {
     useActiveEmail.setState({ collapsedThreads: new Map() })
     await press('e')

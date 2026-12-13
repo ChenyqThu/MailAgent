@@ -8,7 +8,7 @@
 //   3. 被筛选藏起来：这段时间其实有日程，只是二级栏关掉了那几个日历；
 //   4. 无日程：其余，含同步状态还在加载的时候（先不报错）。
 //
-// variant 'strip' 是日 / 周 / 月网格上方的一条提示：网格照常画，表头、时间轴和双击新建都还在。
+// variant 'strip' 是浮在日 / 周 / 月网格顶部的一条提示（不占网格高度）：网格照常画，表头、时间轴和双击新建都还在。
 
 import { AlertTriangle, Calendar as CalendarIcon, EyeOff, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'

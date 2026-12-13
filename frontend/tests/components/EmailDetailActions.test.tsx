@@ -212,6 +212,29 @@ describe('归档', () => {
     expect(active()).toBe(1)
   })
 
+  test('⇧E 在折叠的线程上：整条线程一起移走，跳过线程成员换到下一行；撤销一起移回', async () => {
+    // 2 是折叠线程的母行，4 是线程里的旧邮件，没有自己的一行。
+    useActiveEmail.setState({
+      orderedIds: [3, 2, 4, 1],
+      visibleIds: [3, 2, 1],
+      collapsedThreads: new Map([
+        [2, [2, 4]],
+        [4, [2, 4]]
+      ])
+    })
+    await open()
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'E', shiftKey: true })
+    })
+    expect(api.email.archive.mock.calls.map(([id]) => id).sort()).toEqual([2, 4])
+    expect(active()).toBe(1)
+    await waitFor(() => expect(toasts()[0]?.action?.kind).toBe('undo'))
+    await act(async () => useToastStore.getState().runAction(toasts()[0].id))
+    expect(api.email.move).toHaveBeenCalledWith(2, 'INBOX')
+    expect(api.email.move).toHaveBeenCalledWith(4, 'INBOX')
+    expect(active()).toBe(2)
+  })
+
   test('失败：提示里没有错误码和环境变量名', async () => {
     api.email.archive.mockRejectedValue(
       Object.assign(new Error('需要 MAILAGENT_BACKEND=davmail'), { code: 'E_INVALID_ARG' })
@@ -293,6 +316,28 @@ describe('旗标与已读', () => {
       { isFlagged: false, processingStatus: '已同步' }
     ])
     expect(toasts()).toEqual([])
+  })
+
+  test('折叠的线程：旗标按整条线程显示，点了整条办完、其余成员一并摘旗', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(qk.emails.list('inbox', null, '收件箱', 100, 'date', 'desc'), [
+      { internal_id: 2, is_read: true, is_flagged: false, processing_status: null },
+      { internal_id: 4, is_read: true, is_flagged: true, processing_status: null }
+    ])
+    useActiveEmail.setState({
+      collapsedThreads: new Map([
+        [2, [2, 4]],
+        [4, [2, 4]]
+      ])
+    })
+    await open(client)
+    await click('已标旗 · 标记完成')
+    expect(api.email.flag).toHaveBeenCalledWith(2, {
+      isFlagged: false,
+      processingStatus: '已完成',
+      cascadeThread: true
+    })
+    await waitFor(() => expect(toasts()[0]?.action?.kind).toBe('undo'))
   })
 
   test('AI 字段读取失败：原位说明并能重试；旗标按列表里的真实状态显示，点了取消完成', async () => {

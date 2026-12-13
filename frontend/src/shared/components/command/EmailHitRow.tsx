@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next'
 import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify'
 import { Briefcase, Mail, Paperclip, Plus } from 'lucide-react'
 
-import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { highlightTerms } from '@shared/lib/highlight_terms'
@@ -18,6 +17,7 @@ import { formatRelativeTime } from '@shared/format'
 import type { AIPriority, SearchHit } from '@shared/api/types'
 import type { MatterResourceLinkHit } from '@shared/api/types/matter'
 import { MatterLinkPopover } from '@shared/components/matters/MatterLinkPopover'
+import { RowHint } from './PaletteRowHint'
 
 // DOMPurify Config uses mutable arrays — keep the literals plain so the
 // types match without an `as const` cast (which would mark them readonly).
@@ -217,13 +217,7 @@ export function EmailHitRow({
           />
         </div>
       ) : null}
-      <span className="pal-hint items-center gap-1.5 text-micro font-mono text-ink-fg-2 shrink-0">
-        <Kbd
-          keys="↩"
-          className="text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none"
-        />
-        <span>{t('palette.kbd.open')}</span>
-      </span>
+      <RowHint label={t('palette.kbd.open')} />
     </li>
   )
 }

@@ -504,7 +504,7 @@ export function AIFieldsBlock({
   if (status === 'none' && nonNullCount === 0) {
     return (
       <section
-        aria-label="ai-fields"
+        aria-label={t('ai.fields.title')}
         className="ai-fields flex items-center gap-2 rounded-[var(--r-card)] border border-ink-border px-4 py-1.5"
       >
         <Cpu size={12} strokeWidth={2} className="shrink-0 text-info" />
@@ -518,7 +518,7 @@ export function AIFieldsBlock({
 
   return (
     <section
-      aria-label="ai-fields"
+      aria-label={t('ai.fields.title')}
       // 主题 v3 C8/批 4: 卡片档圆角 rounded-lg(8) → --r-card(12)
       className="ai-fields rounded-[var(--r-card)] border border-ink-border overflow-hidden"
     >
