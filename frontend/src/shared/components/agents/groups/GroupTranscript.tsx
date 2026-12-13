@@ -15,6 +15,7 @@ import type { GroupAttachment } from '@shared/chat_model'
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { STALL_1_MS, STALL_2_MS } from '@shared/assistant/runtime/useTurnStage'
 
 import type { GroupMentionMember } from '../../../../ai-gateway/groupChat'
@@ -79,6 +80,7 @@ export function GroupTranscript({
   now,
   loading,
   error,
+  updatedAt,
   retryingLoad,
   onRetryLoad,
   empty,
@@ -102,6 +104,8 @@ export function GroupTranscript({
   loading: boolean
   /** 读取消息的错误；null = 没出错。 */
   error: unknown
+  /** 手里那份消息的取得时刻；刷新失败但还有消息时用来说明内容可能过期。 */
+  updatedAt: number
   /** 「重新加载」发出后到结果回来之前为 true。 */
   retryingLoad: boolean
   onRetryLoad: () => void
@@ -239,6 +243,7 @@ export function GroupTranscript({
   } else {
     content = (
       <div className="flex flex-col gap-3.5">
+        {error != null && <StaleDataNotice updatedAt={updatedAt} onRetry={onRetryLoad} />}
         {items.map((item) => {
           switch (item.kind) {
             case 'date':

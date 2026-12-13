@@ -4,16 +4,18 @@
 //   · 合成话题会话行（id = threadId、members_json = 父群成员：@ 候选恒是父群成员，与话题行自己那份
 //     快照无关）交给 GroupChatView 的 thread 模式 —— 消息流 / 在场态 / composer / 停止 / 重试与群视图
 //     **同一条管线**，不抄第二份；`key={threadId}` 由工作区给，换话题整体重挂；
-//   · Esc 关闭（composer 的 @ 弹层开着时 Esc 归它：它 preventDefault，这里看 defaultPrevented 让位）。
+//   · Esc 只在焦点落在话题面里时生效：话题在跑就停话题，没在跑就关面（GroupChatView 的 groupStop）；
+//     话题已经找不到、只剩空壳时由这里关面。composer 的 @ 弹层开着时 Esc 归它。
 // 打开即已读、前台二元组、话题卡刷新都在 GroupChatView 的 thread 分支里。
 
-import { useEffect, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 
 import type { ChatSession } from '@shared/api/types'
 import { listGroupThreads } from '@shared/api/groupSettings'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
@@ -59,14 +61,6 @@ export function GroupThreadPane({
       ? (groupMessagesQ.data?.find((m) => m.id === summary.rootMessageId) ?? null)
       : null
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
   // 话题会话行：只有 id / 成员 / 父群 / 标题四件被 GroupChatView 读到。
   const threadSession = useMemo<ChatSession>(
     () => ({ ...group, id: threadId, parent_session_id: groupId, title: summary?.title ?? null }),
@@ -86,8 +80,26 @@ export function GroupThreadPane({
           },
     [groupId, summary, rootMessage, onClose]
   )
+  const paneRef = useRef<HTMLDivElement>(null)
+  const closeByKey = useCallback(
+    (e: KeyboardEvent): boolean => {
+      e.preventDefault()
+      onClose()
+      return true
+    },
+    [onClose]
+  )
+  useKeymapShortcut('groupStop', closeByKey, {
+    enabled: thread == null,
+    allowInEditable: true,
+    root: paneRef
+  })
   return (
-    <div className="flex h-full min-h-0 w-full flex-col" data-group-thread-pane={threadId}>
+    <div
+      ref={paneRef}
+      className="flex h-full min-h-0 w-full flex-col"
+      data-group-thread-pane={threadId}
+    >
       {thread != null ? (
         <GroupChatView
           session={threadSession}

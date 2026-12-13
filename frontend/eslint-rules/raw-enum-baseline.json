@@ -1,23 +1,7 @@
 {
-  "src/shared/assistant/tools/generic/CustomAgentApprovalCard.tsx": 3,
-  "src/shared/assistant/tools/generic/CustomAgentCallCard.tsx": 1,
-  "src/shared/components/admin/AdminPage.tsx": 1,
-  "src/shared/components/agents/EmailSourcePanel.tsx": 1,
-  "src/shared/components/agents/ReportsPage.tsx": 2,
-  "src/shared/components/agents/blocks/EmailItemBlock.tsx": 2,
-  "src/shared/components/agents/custom-agent/AutomationPolicySection.tsx": 1,
-  "src/shared/components/agents/groups/GroupDetailsPane.tsx": 1,
   "src/shared/components/agents/groups/GroupMetaRow.tsx": 1,
   "src/shared/components/agents/primitives.tsx": 1,
-  "src/shared/components/connectors/BuiltinDetailPane.tsx": 1,
   "src/shared/components/contacts/detail/ContactActivityLists.tsx": 1,
-  "src/shared/components/llm/LlmDashboardPage.tsx": 1,
   "src/shared/components/matters/matterTimelineModel.ts": 10,
-  "src/shared/components/reports/MatterItemBlock.tsx": 2,
-  "src/shared/components/settings/custom-ai/ImFeishuSection.tsx": 1,
-  "src/shared/components/settings/custom-ai/SkillDraftsSection.tsx": 1,
-  "src/shared/components/settings/providers/PrivacyMaskSection.tsx": 1,
-  "src/shared/components/settings/providers/UsageDashboardSection.tsx": 2,
-  "src/shared/components/settings/tabs/GeneralTab.tsx": 2,
-  "src/shared/components/settings/tabs/LabsTab.tsx": 1
+  "src/shared/components/reports/MatterItemBlock.tsx": 2
 }

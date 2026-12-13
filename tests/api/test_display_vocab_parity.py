@@ -30,16 +30,7 @@ VOCABULARIES: dict[str, tuple[tuple[str, ...], str]] = {
 }
 
 #: 前端还没有的键（locale/键）。只许删不许加。
-KNOWN_MISSING_FRONTEND_KEYS = frozenset(
-    {
-        "zh-CN/agents.block.badge.replied",
-        "zh-CN/agents.block.badge.flagged",
-        "zh-CN/agents.block.badge.pinned",
-        "en-US/agents.block.badge.replied",
-        "en-US/agents.block.badge.flagged",
-        "en-US/agents.block.badge.pinned",
-    }
-)
+KNOWN_MISSING_FRONTEND_KEYS: frozenset[str] = frozenset()
 
 
 def _flatten(node: typing.Any, prefix: str, out: dict[str, typing.Any]) -> None:

@@ -53,6 +53,7 @@ function renderTranscript(over: {
       now={over.now}
       loading={false}
       error={null}
+      updatedAt={0}
       retryingLoad={false}
       onRetryLoad={() => undefined}
       empty="orchestrated"
@@ -112,6 +113,7 @@ describe('GroupTranscript 读取失败', () => {
         now={Date.now()}
         loading={false}
         error={new TypeError('Failed to fetch')}
+        updatedAt={0}
         retryingLoad={retryingLoad}
         onRetryLoad={() => undefined}
         empty="orchestrated"
@@ -127,5 +129,53 @@ describe('GroupTranscript 读取失败', () => {
     expect(reload().disabled).toBe(false)
     rerender(view(true))
     expect(reload().disabled).toBe(true)
+  })
+
+  test('已有消息时刷新失败：消息照常显示，上方说明可能不是最新并能重新加载', () => {
+    const onRetryLoad = vi.fn()
+    const now = Date.now()
+    render(
+      <GroupTranscript
+        items={[
+          {
+            kind: 'group',
+            key: 'g1',
+            speaker: { type: 'user' },
+            startedAt: now,
+            messages: [
+              {
+                key: 'm1',
+                id: 1,
+                role: 'user',
+                text: '旧消息还在',
+                createdAt: now,
+                streaming: false,
+                failed: false,
+                usage: null
+              }
+            ]
+          }
+        ]}
+        tail={{ inFlight: null, preparing: null, queued: [] }}
+        memberIds={['a1']}
+        memberMeta={MEMBER_META}
+        members={[{ agentId: 'a1', title: '调研员' }]}
+        now={now}
+        loading={false}
+        error={new TypeError('Failed to fetch')}
+        updatedAt={now - 60_000}
+        retryingLoad={false}
+        onRetryLoad={onRetryLoad}
+        empty="orchestrated"
+        retryStates={new Map()}
+        onRetry={() => undefined}
+        attachmentsById={new Map()}
+        live={{ overlay: new Map(), lastEventAt: null }}
+      />
+    )
+    expect(screen.getByText('旧消息还在')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('刷新失败')
+    screen.getByRole('button', { name: i18n.t('common.reload') }).click()
+    expect(onRetryLoad).toHaveBeenCalledTimes(1)
   })
 })

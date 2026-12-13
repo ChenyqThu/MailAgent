@@ -43,6 +43,7 @@ export function useApprovalPaletteCommands(
         label: t('chat.palette.reject', { action: title }),
         keywords: ['reject deny', '拒绝 不批准'],
         icon: X,
+        shortcut: 'approvalReject',
         run: () =>
           cardRef.current
             ?.querySelector<HTMLButtonElement>('[data-approval-reject]:not(:disabled)')

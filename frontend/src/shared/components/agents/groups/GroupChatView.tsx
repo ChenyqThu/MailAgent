@@ -50,7 +50,7 @@ import {
   type GroupLocalBubble,
   type GroupLocalRound
 } from '@shared/state/group-local-runs'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 import {
   appendGroupUserMessage,
   probeGroupRun,
@@ -259,7 +259,8 @@ export function GroupChatView({
     queryKey: groupThreadsKey(sessionId),
     queryFn: () => listGroupThreads(sessionId),
     enabled: canThread,
-    staleTime: 5_000
+    staleTime: 5_000,
+    meta: { optional: '只给消息补「话题」角标；读不到就不显示角标，消息本身照常' }
   })
   const threads = canThread ? (threadsQ.data ?? NO_THREADS) : NO_THREADS
   const threadRootIds = useMemo(() => new Set(threads.map((th) => th.rootMessageId)), [threads])
@@ -281,8 +282,8 @@ export function GroupChatView({
         const created = await createGroupThread(sessionId, messageId)
         await qc.invalidateQueries({ queryKey: groupThreadsKey(sessionId) })
         onOpenThreadRef.current?.(created.sessionId)
-      } catch (err) {
-        toastError(t('groupChat.thread.openFailed'), describeError(err, t).message)
+      } catch (error) {
+        toastFailure({ title: t('groupChat.thread.openFailed'), error, t })
       }
     },
     [sessionId, qc, t]
@@ -294,7 +295,8 @@ export function GroupChatView({
     queryFn: () =>
       getGroupTurns(sessionId, { limit: GROUP_TURNS_LIMIT, since: earliestCreatedAt ?? undefined }),
     enabled: labsOn && earliestCreatedAt != null,
-    staleTime: 5_000
+    staleTime: 5_000,
+    meta: { optional: '实验功能的台账行，只补在消息之间；读不到就不插，消息本身照常' }
   })
   // since 不进 key（同群一份缓存）→ 最早消息变了要主动失效。
   useEffect(() => {
@@ -355,8 +357,13 @@ export function GroupChatView({
     setStopping(true)
     try {
       await stopGroupRun(sessionId)
-    } catch (err) {
-      toastError(t('groupChat.stopFailed'), gatewayErrorText(err, t))
+    } catch (error) {
+      toastFailure({
+        title: t('groupChat.stopFailed'),
+        error,
+        t,
+        detail: gatewayErrorText(error, t)
+      })
     } finally {
       setStopping(false)
       void qc.invalidateQueries({ queryKey: qk.chat.groupRunActive(sessionId) })
@@ -426,7 +433,9 @@ export function GroupChatView({
     const queryKey = qk.chat.messages(sessionId)
     await qc.refetchQueries({ queryKey, exact: true })
     if (qc.getQueryState(queryKey)?.status !== 'error') {
-      round.update((bubbles) => bubbles.filter((b) => b.status === 'failed'))
+      round.update((bubbles) =>
+        bubbles.filter((b) => b.status === 'failed' || b.status === 'stopped')
+      )
     }
     void qc.invalidateQueries({ queryKey: qk.chat.groupOriginSessions() })
     // 话题里落了一条：父群的话题卡（回复数 / 最新 / 未读）跟着刷。
@@ -458,12 +467,15 @@ export function GroupChatView({
       })
       patchBubble(round, key, { status: 'done', messageId })
     } catch (err) {
-      // 服务端不落这条，气泡仅本地留证；调用方继续下一个成员。
-      const aborted = round.signal.aborted
+      // 服务端不落这条，气泡仅本地留证；调用方继续下一个成员。用户自己停的不算失败。
+      if (round.signal.aborted) {
+        patchBubble(round, key, { status: 'stopped' })
+        return
+      }
       patchBubble(round, key, {
         status: 'failed',
-        error: aborted ? t('groupChat.stopped.owner_stop') : gatewayErrorText(err, t),
-        detail: aborted ? undefined : describeError(err, t).details
+        error: gatewayErrorText(err, t),
+        detail: describeError(err, t).details
       })
     }
   }
@@ -595,19 +607,27 @@ export function GroupChatView({
   const groupTitle = session.title ?? t('groupChat.defaultTitle')
   const canStop = labsOn ? runAlive || speakingLocally : sending
   // 输入框里也认 Esc（和单聊一样）；@ 弹层开着时它先 preventDefault，弹窗里的 Esc 也不归这里，
-  // 输入法选词时的 Esc 是取消选词。
+  // 输入法选词时的 Esc 是取消选词。Esc 只归焦点所在的那一栏：话题面开着时，在话题里按 Esc 不会停掉
+  // 主时间线的这一轮；话题里在跑就停话题，没在跑就关掉话题面。
+  const viewRef = useRef<HTMLDivElement>(null)
+  const runningForKey = canStop && !stopping
+  const escBox = useLiveBox({ running: runningForKey, close: thread?.onClose })
   const stopByKey = useCallback(
     (e: KeyboardEvent): boolean => {
       if (e.isComposing || isInsideOverlay(e.target)) return false
+      const { running, close } = escBox.get()
+      if (running) onStopBox.get()()
+      else if (close != null) close()
+      else return false
       e.preventDefault()
-      onStopBox.get()()
       return true
     },
-    [onStopBox]
+    [onStopBox, escBox]
   )
   useKeymapShortcut('groupStop', stopByKey, {
-    enabled: canStop && !stopping,
-    allowInEditable: true
+    enabled: runningForKey || isThread,
+    allowInEditable: true,
+    root: viewRef
   })
   useRegisterPaletteCommands(
     'groupRound',
@@ -623,6 +643,7 @@ export function GroupChatView({
       }
     ],
     {
+      root: viewRef,
       title: t(isThread ? 'palette.context.thread' : 'palette.context.group', {
         title: isThread ? thread.summary.title || t('groupChat.thread.paneTitle') : groupTitle
       })
@@ -633,6 +654,7 @@ export function GroupChatView({
 
   return (
     <div
+      ref={viewRef}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-group-chat={isThread ? undefined : sessionId}
       data-group-thread={isThread ? sessionId : undefined}
@@ -741,6 +763,7 @@ export function GroupChatView({
         now={nowMs}
         loading={messagesQ.isLoading}
         error={messagesQ.isError ? messagesQ.error : null}
+        updatedAt={messagesQ.dataUpdatedAt}
         retryingLoad={messagesQ.isFetching}
         onRetryLoad={() => void messagesQ.refetch()}
         empty={emptyVariant}

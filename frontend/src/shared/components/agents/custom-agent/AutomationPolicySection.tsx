@@ -2,6 +2,7 @@
 // 创建通道）+ per-agent skill 挂载。原样自 CustomAgentDrawer.tsx 抽出，逻辑逐字节不变。
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { describeError } from '@shared/lib/describeError'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { ExecPolicyRule } from '@shared/api/types'
@@ -9,6 +10,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { formatDate, formatRelativeTime } from '@shared/format'
 import { deferCommit, setDeferredHidden, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { inOrder } from '@shared/lib/inOrder'
 import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
@@ -26,7 +28,7 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import { TextButton } from '../settings/controls'
-import { deriveHeadlessMode, errText } from './shared'
+import { deriveHeadlessMode } from './shared'
 import { DangerBlock } from './DangerBlock'
 
 // ── 自动化策略（S5 W5b，ADR-004 D5/D6）──────────────────────────────────────
@@ -242,7 +244,7 @@ export function AutomationPolicySection({
       })
       .catch((e: unknown) => {
         setConfirming(false)
-        setFormErr(errText(e))
+        setFormErr(t('agents.custom.policy.createFailed', { reason: describeError(e, t).message }))
       })
       .finally(() => setCreating(false))
   }
@@ -410,9 +412,11 @@ export function AutomationPolicySection({
                       border: '1px solid rgb(var(--c-warn) / 0.28)'
                     }}
                   >
-                    {t(`agents.custom.policy.capability.${rule.capability}`, {
-                      defaultValue: rule.capability
-                    })}
+                    {
+                      enumLabel(t, 'agents.custom.policy.capability', rule.capability, {
+                        onUnknown: 'generic'
+                      }).text
+                    }
                   </span>
                   <span style={{ flex: 1 }} />
                   <Switch
@@ -542,6 +546,10 @@ export function AutomationPolicySection({
                 onRetry={() => void entryQ.refetch()}
                 className="py-4"
               />
+            ) : entryQ.isPending ? (
+              <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
+                {t('common.loading')}
+              </div>
             ) : skills.length === 0 ? (
               <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
                 {t('agents.custom.policy.skillNone')}

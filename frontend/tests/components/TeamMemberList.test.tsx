@@ -20,9 +20,10 @@ import { useTeamGroupCollapse } from '@shared/state/team-group-collapse'
 
 // 同 TeamWorkspace.test.tsx 的做法：整体换掉 useMailApi，chat 上不带
 // getAssistantIdentity → useAssistantIdentity 静默跳过取名（不发请求）。
+const mockListRuns = vi.fn()
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
-    report: { listRuns: vi.fn().mockResolvedValue({ items: [], total: 0 }) },
+    report: { listRuns: mockListRuns },
     chat: {}
   })
 }))
@@ -61,12 +62,69 @@ function renderList(selectedKey: string | null): ReturnType<typeof render> {
 }
 
 beforeEach(() => {
+  mockListRuns.mockReset()
+  mockListRuns.mockResolvedValue({ items: [], total: 0 })
   window.localStorage.clear()
   useTeamGroupCollapse.setState({ collapsed: {} })
 })
 
 afterEach(() => {
   cleanup()
+})
+
+describe('上次运行失败', () => {
+  function liveMember(enabled: boolean): TeamMember {
+    return {
+      ...customMember(),
+      hasLiveRunState: true,
+      cfg: { id: 'agent-1', title: '跟进员', type: 'custom', enabled } as TeamMember['cfg']
+    }
+  }
+  const FAILED_RUN = {
+    jobId: 77,
+    agentId: 'agent-1',
+    state: 'failed',
+    createdAt: 1,
+    error: 'E_RUN_TIMEOUT: 600s'
+  }
+
+  test('启用中、上次失败：红点「上次失败」，悬停看原因；点这一行直接打开那条失败记录', async () => {
+    mockListRuns.mockResolvedValue({ items: [FAILED_RUN], total: 1 })
+    const onSelect = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TeamMemberList
+          members={[liveMember(true)]}
+          selectedKey={null}
+          onSelect={onSelect}
+          isLoading={false}
+        />
+      </QueryClientProvider>
+    )
+    const row = document.querySelector(`[data-team-member="${CUSTOM_KEY}"]`) as HTMLElement
+    await screen.findByText('上次失败')
+    expect(row.querySelector('[data-status-dot]')?.getAttribute('data-status-dot')).toBe('failed')
+    const reason = i18n.t('runErrors.E_RUN_TIMEOUT')
+    expect(screen.getByText('上次失败').closest('[title]')?.getAttribute('title')).toBe(reason)
+    fireEvent.click(row)
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: CUSTOM_KEY }), 'run:77')
+  })
+
+  test('停用的成员不报上次失败', async () => {
+    mockListRuns.mockResolvedValue({ items: [FAILED_RUN], total: 1 })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TeamMemberList
+          members={[liveMember(false)]}
+          selectedKey={null}
+          onSelect={vi.fn()}
+          isLoading={false}
+        />
+      </QueryClientProvider>
+    )
+    await screen.findByText('已停用')
+    expect(screen.queryByText('上次失败')).toBeNull()
+  })
 })
 
 describe('「未保存」标记', () => {

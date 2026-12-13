@@ -21,9 +21,9 @@ import type { ComposerDraftBridgeProps } from '@shared/assistant/components/Comp
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useGeneralChat, type UseGeneralChatReturn } from '@shared/hooks/useGeneralChat'
-import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
+import { toastInfo, toastSuccess } from '@shared/state/toast'
 import { deferCommit, offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { listStatusOf } from '@shared/lib/listStatus'
 import { qk } from '@shared/lib/queryKeys'
 import {
@@ -279,7 +279,7 @@ function AgentViewLayoutInner(): React.ReactElement {
         undo: () => {
           if (wasActive) openChatTab(id, title)
         },
-        onError: (err) => toastError(t('agentView.deleteFailed'), describeError(err, t).message)
+        onError: (error) => toastFailure({ title: t('agentView.deleteFailed'), error, t })
       })
     },
     [activeHeaderTitle, activeSessionId, items, mailApi.chat, qc, t]
@@ -371,9 +371,7 @@ function AgentViewLayoutInner(): React.ReactElement {
           toastSuccess(t('agentView.shareCopied'))
         })
       })
-      .catch((err: unknown) =>
-        toastError(t('agentView.shareFailed'), describeError(err, t).message)
-      )
+      .catch((error: unknown) => toastFailure({ title: t('agentView.shareFailed'), error, t }))
   }, [activeHeaderTitle, activeSessionId, mailApi.chat, t])
 
   const list = (

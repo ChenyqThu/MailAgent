@@ -7,7 +7,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import i18n from '@shared/i18n'
 import { FailureInline } from '@shared/components/feedback/FailureInline'
-import { CardFailure } from '@shared/assistant/tools/_cardShell'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -88,9 +87,5 @@ describe('FailureInline', () => {
     )
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
     expect(screen.getByRole('button', { name: '去设置' })).toBeTruthy()
-  })
-
-  test('对话卡片里的 CardFailure 就是它', () => {
-    expect(CardFailure).toBe(FailureInline)
   })
 })

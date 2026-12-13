@@ -124,8 +124,10 @@ describe('TeamPreprocessDetail — labels_json 详细过程', () => {
       (li) => li.textContent
     )
     expect(points).toEqual(['周五前确认窗口', 'Alex 负责回滚脚本', '影响两个区域'])
-    expect(screen.getByText('⭐ Starred')).toBeTruthy()
-    expect(screen.getByText('🏷️ Tagged')).toBeTruthy()
+    // 建议动作按界面语言显示，不出现英文枚举原文。
+    expect(screen.getByText('加星')).toBeTruthy()
+    expect(screen.getByText('加标签')).toBeTruthy()
+    expect(screen.queryByText('⭐ Starred')).toBeNull()
     expect(screen.getByText(/收到，我周四给出确认。/)).toBeTruthy()
   })
 

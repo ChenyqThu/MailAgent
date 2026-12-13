@@ -45,6 +45,7 @@ import {
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { FieldErrorText } from '../drawers/Field'
 import { DangerBlock } from './DangerBlock'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 const CALENDAR_READ_TOOL_SET = new Set<string>(CUSTOM_AGENT_CAPABILITY_TOOL_SETS.calendar.read)
 const CALENDAR_WRITE_TOOLS = CUSTOM_AGENT_CAPABILITY_TOOL_SETS.calendar.write.filter(
@@ -258,7 +259,7 @@ function ConnectorToolAllowlistPanel({
           onClick={() => void q.refetch()}
           className="rounded-md border border-ink-border px-2 py-0.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
         >
-          {t('common.retry')}
+          {t('common.reload')}
         </button>
       </div>
     )
@@ -305,24 +306,24 @@ function ConnectorToolAllowlistPanel({
           const active =
             allowed && (selectedTools === undefined || selectedTools.includes(tool.name))
           return (
-            <button
-              key={tool.name}
-              type="button"
-              disabled={!allowed}
-              aria-pressed={active}
-              onClick={() => toggleTool(tool.name)}
-              title={tool.description || tool.name}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-meta transition-colors duration-fast motion-reduce:transition-none',
-                !allowed
-                  ? 'cursor-not-allowed border-ink-border-soft bg-ink-1/30 text-ink-fg-3 opacity-55'
-                  : active
-                    ? 'border-coral/60 bg-coral/12 text-coral'
-                    : 'border-ink-border bg-ink-1/60 text-ink-fg-2 hover:bg-ink-3'
-              )}
-            >
-              <span>{tool.name}</span>
-            </button>
+            <HoverTip asChild key={tool.name} text={tool.description || tool.name}>
+              <button
+                type="button"
+                disabled={!allowed}
+                aria-pressed={active}
+                onClick={() => toggleTool(tool.name)}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-meta transition-colors duration-fast motion-reduce:transition-none',
+                  !allowed
+                    ? 'cursor-not-allowed border-ink-border-soft bg-ink-1/30 text-ink-fg-3 opacity-55'
+                    : active
+                      ? 'border-coral/60 bg-coral/12 text-coral'
+                      : 'border-ink-border bg-ink-1/60 text-ink-fg-2 hover:bg-ink-3'
+                )}
+              >
+                <span>{tool.name}</span>
+              </button>
+            </HoverTip>
           )
         })}
       </div>
@@ -1072,26 +1073,30 @@ export function CapabilityCards({
                         const active = selectedTools.includes(tool.name)
                         const write = tool.class === 'domain_write'
                         return (
-                          <button
+                          <HoverTip
                             key={tool.name}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => toggleTool(tool.name)}
-                            title={write ? t('agents.custom.tools.writeTag') : undefined}
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-meta transition-colors duration-fast motion-reduce:transition-none',
-                              active
-                                ? 'border-coral/60 bg-coral/12 text-coral'
-                                : 'border-ink-border bg-ink-1/50 text-ink-fg-2 hover:bg-ink-3'
-                            )}
+                            asChild
+                            text={write ? t('agents.custom.tools.writeTag') : ''}
                           >
-                            {tool.name}
-                            {write && (
-                              <span className="font-sans text-aux text-warn">
-                                {t('agents.custom.tools.writeBadge')}
-                              </span>
-                            )}
-                          </button>
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => toggleTool(tool.name)}
+                              className={cn(
+                                'inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-meta transition-colors duration-fast motion-reduce:transition-none',
+                                active
+                                  ? 'border-coral/60 bg-coral/12 text-coral'
+                                  : 'border-ink-border bg-ink-1/50 text-ink-fg-2 hover:bg-ink-3'
+                              )}
+                            >
+                              {tool.name}
+                              {write && (
+                                <span className="font-sans text-aux text-warn">
+                                  {t('agents.custom.tools.writeBadge')}
+                                </span>
+                              )}
+                            </button>
+                          </HoverTip>
                         )
                       })}
                     </div>

@@ -459,8 +459,9 @@ describe('GroupChatView', () => {
     await sendText(container, '大家汇报下')
     await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(2))
     // 失败气泡说人话；原始报错只在「查看技术详情」里。
-    await waitFor(() => expect(screen.getByText(/本条回复失败/)).toBeTruthy())
-    expect(screen.getByText(/本条回复失败/).textContent).not.toContain('boom')
+    const failure = await screen.findByText(i18n.t('groupChat.unknownError'))
+    expect(failure.className).toContain('text-fail')
+    expect(failure.textContent).not.toContain('boom')
     expect(screen.getByRole('button', { name: /技术详情/ })).toBeTruthy()
     expect(screen.getByText(/boom/).closest('[data-group-tech-details]')).not.toBeNull()
     // 第二个成员照常发言。
@@ -473,14 +474,14 @@ describe('GroupChatView', () => {
       .mockImplementation(() => Promise.resolve({ messageId: 12, content: '好了' }))
     const container = renderView()
     await sendText(container, '@调研员 你说说')
-    await waitFor(() => expect(screen.getByText(/本条回复失败/)).toBeTruthy())
+    await screen.findByText(i18n.t('groupChat.unknownError'))
     const retry = screen.getByRole('button', { name: i18n.t('groupChat.retry') })
     await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(retry)
     await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(2))
     expect(mockRunSpeaker.mock.calls[1]?.[0]).toMatchObject({ speakAsAgentId: 'a1' })
     expect(mockAppendUser).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(screen.queryByText(/本条回复失败/)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(i18n.t('groupChat.unknownError'))).toBeNull())
   })
 
   test('V4c 消息没发出去：「重新发送消息」用同一份内容再发，成功后失败标记消失', async () => {
@@ -559,7 +560,12 @@ describe('GroupChatView', () => {
     fireEvent.click(screen.getByLabelText(i18n.t('groupChat.stop')))
     await waitFor(() => expect(screen.queryByLabelText(i18n.t('groupChat.stop'))).toBeNull())
     expect(mockRunSpeaker).toHaveBeenCalledTimes(1)
-    expect(screen.getByText(/本条回复失败|本轮已由你停止|已停止/)).toBeTruthy()
+    // 用户自己停的不算失败：中性色「已停止」，半截回复留着，按钮是「接着回复」而不是「重试」。
+    const stopped = await screen.findByText(i18n.t('groupChat.bubbleStopped'))
+    expect(stopped.className).not.toContain('text-fail')
+    expect(screen.getByText('离开期间写的')).toBeTruthy()
+    expect(screen.getByRole('button', { name: i18n.t('groupChat.continueReply') })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: i18n.t('groupChat.retry') })).toBeNull()
   })
 
   test('V4i 消息发出后成员还在回复：发送键不转圈，说明要等成员说完，输入框上方能停止本轮', async () => {

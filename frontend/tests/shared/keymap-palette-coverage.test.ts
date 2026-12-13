@@ -42,12 +42,9 @@ function covered(def: ShortcutDef, hops = 0): boolean {
 const KNOWN_PALETTE_GAPS: readonly string[] = [
   // auto
   'tabClose',
-  'openAiPanel',
-  'chatNew',
   'calViewRecurring',
   'contactsBack',
   // manual
-  'approvalReject',
   'calPrevNext',
   'calNudgeTime',
   'calNudgeDay',
@@ -324,11 +321,7 @@ const KNOWN_SURFACE_GAPS: readonly string[] = [
   `${C}/library/LibraryWorkspace.tsx#library-folder:toggle-view`,
   `${C}/library/FolderView.tsx#library-row:open`,
   `${C}/library/FolderView.tsx#library-row:reveal`,
-  `${C}/library/FolderView.tsx#library-row:move`,
-  `${C}/agents/team/TeamMemberCommands.tsx#agent:agentDelete:*`,
-  `${C}/agents/team/TeamMemberCommands.tsx#agent:agentExport:*`,
-  `${C}/agents/team/TeamMemberCommands.tsx#agent:agentAddTrigger:*`,
-  `${C}/agents/groups/GroupList.tsx#groups:groupNew`
+  `${C}/library/FolderView.tsx#library-row:move`
 ]
 
 describe('工作区三层登记（PALETTE_SURFACES）', () => {

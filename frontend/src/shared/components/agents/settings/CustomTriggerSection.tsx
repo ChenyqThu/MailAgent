@@ -3,6 +3,8 @@
 import { useTranslation } from 'react-i18next'
 
 import type { CustomAgentTriggerV2Entry } from '@shared/api/types'
+import { useLiveBox } from '@shared/hooks/liveBox'
+import { runUndoable } from '@shared/lib/deferredCommit'
 import {
   Select,
   SelectContent,
@@ -30,6 +32,7 @@ import {
   chooseMode,
   editTrigger,
   removeTrigger,
+  restoreTrigger,
   setTriggerEnabled,
   triggerEntries,
   triggerError,
@@ -38,6 +41,7 @@ import {
   undoTurnOff,
   updateDraft,
   whenMode,
+  type PatternField,
   type TriggerDraft,
   type TriggerField,
   type TriggerForm
@@ -136,6 +140,26 @@ export function CustomTriggerSection({
     else onChange(next(form))
   }
   const update = (patch: Partial<TriggerDraft>): void => onChange(updateDraft(form, patch))
+  // 撤销时草稿可能已经又改过，放回要基于那时的草稿。
+  const latest = useLiveBox({ form, onChange })
+  /** 删除一条：立刻从草稿里拿掉，提示里可以撤销，撤销后放回原位。草稿没保存前都不生效。 */
+  const remove = (index: number): void => {
+    const entry = form.entries[index]
+    const kind = t(`agents.custom.trigger.kind.${entry.kind}`)
+    const summary = triggerSummary(t, locale, entry)
+    runUndoable({
+      mode: 'reverse',
+      label: t('agents.custom.trigger.deleted', {
+        name: summary ? `${kind} · ${summary}` : kind
+      }),
+      apply: () => onChange(removeTrigger(form, index)),
+      revert: () => {
+        const now = latest.get()
+        now.onChange(restoreTrigger(now.form, index, entry))
+      },
+      undoneTitle: false
+    })
+  }
 
   const running = entries.filter((entry) => entry.enabled)
   const afterSave = ((): string | null => {
@@ -196,11 +220,7 @@ export function CustomTriggerSection({
                 >
                   {t('agents.custom.trigger.edit')}
                 </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => onChange(removeTrigger(form, index))}
-                >
+                <button type="button" className="btn-ghost" onClick={() => remove(index)}>
                   {t('agents.custom.trigger.delete')}
                 </button>
               </div>
@@ -321,6 +341,7 @@ export function CustomTriggerSection({
           update={update}
           threadIds={multi}
           field={fieldError.props('emailPredicate')}
+          patternField={(f) => fieldError.props(f)}
         />
       )}
       {(draft?.kind === 'calendar_event_change' || draft?.kind === 'calendar_before_start') && (
@@ -328,6 +349,7 @@ export function CustomTriggerSection({
           draft={draft}
           update={update}
           leadField={fieldError.props('calendarLead')}
+          patternField={(f) => fieldError.props(f)}
         />
       )}
 
@@ -346,6 +368,41 @@ export function CustomTriggerSection({
 
 type EditorProps = { draft: TriggerDraft; update: (patch: Partial<TriggerDraft>) => void }
 type ErrorSlot = { id: string; error: string | undefined }
+type PatternSlots = (field: PatternField) => ErrorSlot
+
+/** 带短标签的输入框：填了内容后也看得出这一栏是什么，读屏也读得到。说明和示例留在占位文字里。 */
+function LabeledInput({
+  label,
+  value,
+  placeholder,
+  onChange,
+  mono = false,
+  slot
+}: {
+  label: string
+  value: string
+  placeholder: string
+  onChange: (value: string) => void
+  mono?: boolean
+  slot?: ErrorSlot
+}): React.ReactElement {
+  return (
+    <div id={slot?.id}>
+      <label className="flex flex-col gap-1">
+        <span className="text-[12px] text-ink-fg-2">{label}</span>
+        <input
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          aria-invalid={slot?.error ? true : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          style={mono ? MONO_INPUT : INPUT_STYLE}
+        />
+      </label>
+      {slot?.error && <FieldErrorText>{slot.error}</FieldErrorText>}
+    </div>
+  )
+}
 
 function LegacyCronEditor({
   draft,
@@ -410,39 +467,44 @@ function EmailFilterEditor({
   draft,
   update,
   threadIds,
-  field
-}: EditorProps & { threadIds: boolean; field: ErrorSlot }): React.ReactElement {
+  field,
+  patternField
+}: EditorProps & {
+  threadIds: boolean
+  field: ErrorSlot
+  patternField: PatternSlots
+}): React.ReactElement {
   const { t } = useTranslation()
   return (
     <div id={field.id} className="mt-2.5 flex flex-col gap-2.5">
-      <input
-        type="text"
+      <LabeledInput
+        label={t('agents.custom.trigger.fieldLabel.sender')}
         value={draft.senderPattern}
         placeholder={t('agents.custom.trigger.senderPlaceholder')}
-        onChange={(e) => update({ senderPattern: e.target.value })}
-        style={MONO_INPUT}
+        onChange={(senderPattern) => update({ senderPattern })}
+        mono
+        slot={patternField('senderPattern')}
       />
-      <input
-        type="text"
+      <LabeledInput
+        label={t('agents.custom.trigger.fieldLabel.subject')}
         value={draft.subjectPattern}
         placeholder={t('agents.custom.trigger.subjectPlaceholder')}
-        onChange={(e) => update({ subjectPattern: e.target.value })}
-        style={MONO_INPUT}
+        onChange={(subjectPattern) => update({ subjectPattern })}
+        mono
+        slot={patternField('subjectPattern')}
       />
-      <input
-        type="text"
+      <LabeledInput
+        label={t('agents.custom.trigger.fieldLabel.folders')}
         value={draft.folders}
         placeholder={t('agents.custom.trigger.foldersPlaceholder')}
-        onChange={(e) => update({ folders: e.target.value })}
-        style={INPUT_STYLE}
+        onChange={(folders) => update({ folders })}
       />
       {threadIds && (
-        <input
-          type="text"
+        <LabeledInput
+          label={t('agents.custom.trigger.fieldLabel.threads')}
           value={draft.threadIds}
           placeholder={t('agents.custom.trigger.threadIdsPlaceholder')}
-          onChange={(e) => update({ threadIds: e.target.value })}
-          style={INPUT_STYLE}
+          onChange={(threadIds) => update({ threadIds })}
         />
       )}
       {field.error && <FieldErrorText>{field.error}</FieldErrorText>}
@@ -454,38 +516,41 @@ function EmailFilterEditor({
 function CalendarEditor({
   draft,
   update,
-  leadField
-}: EditorProps & { leadField: ErrorSlot }): React.ReactElement {
+  leadField,
+  patternField
+}: EditorProps & { leadField: ErrorSlot; patternField: PatternSlots }): React.ReactElement {
   const { t } = useTranslation()
   return (
     <div className="mt-2.5 flex flex-col gap-2.5">
-      <input
-        type="text"
+      <LabeledInput
+        label={t('agents.custom.trigger.fieldLabel.title')}
         value={draft.titlePattern}
         placeholder={t('agents.custom.trigger.titlePatternPlaceholder')}
-        onChange={(e) => update({ titlePattern: e.target.value })}
-        style={MONO_INPUT}
+        onChange={(titlePattern) => update({ titlePattern })}
+        mono
+        slot={patternField('titlePattern')}
       />
-      <input
-        type="text"
+      <LabeledInput
+        label={t('agents.custom.trigger.fieldLabel.organizer')}
         value={draft.organizerPattern}
         placeholder={t('agents.custom.trigger.organizerPatternPlaceholder')}
-        onChange={(e) => update({ organizerPattern: e.target.value })}
-        style={MONO_INPUT}
+        onChange={(organizerPattern) => update({ organizerPattern })}
+        mono
+        slot={patternField('organizerPattern')}
       />
-      <input
-        type="text"
+      <LabeledInput
+        label={t('agents.custom.trigger.fieldLabel.attendee')}
         value={draft.attendeePattern}
         placeholder={t('agents.custom.trigger.attendeePatternPlaceholder')}
-        onChange={(e) => update({ attendeePattern: e.target.value })}
-        style={MONO_INPUT}
+        onChange={(attendeePattern) => update({ attendeePattern })}
+        mono
+        slot={patternField('attendeePattern')}
       />
-      <input
-        type="text"
+      <LabeledInput
+        label={t('agents.custom.trigger.fieldLabel.calendars')}
         value={draft.calendarIds}
         placeholder={t('agents.custom.trigger.calendarIdsPlaceholder')}
-        onChange={(e) => update({ calendarIds: e.target.value })}
-        style={INPUT_STYLE}
+        onChange={(calendarIds) => update({ calendarIds })}
       />
       {draft.kind === 'calendar_before_start' && (
         <div id={leadField.id}>

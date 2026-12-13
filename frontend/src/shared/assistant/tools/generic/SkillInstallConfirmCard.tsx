@@ -21,32 +21,10 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 
 import { buildToolA2UIPayload, type SkillInstallConfirmCardProps } from '../a2ui'
-import {
-  ApprovalActions,
-  CardFailure,
-  CardFrame,
-  TerminalBanner,
-  ToolRunFailure
-} from '../_cardShell'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import { FailureInline } from '@shared/components/feedback/FailureInline'
 import { deriveCardPhase } from '../_cardShell.lib'
-
-// Resolve serve-api base URL for direct fetch calls (mirrors CustomAiSection.resolveApiBaseUrl;
-// intentionally duplicated to avoid coupling a shared tool card to the settings module).
-function resolveApiBaseUrl(): string {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-  if (env?.VITE_BUILD_TARGET === 'web') {
-    return env.VITE_API_BASE_URL ?? '/api'
-  }
-  let port = 8200
-  try {
-    const raw = new URLSearchParams(window.location.search).get('apiPort')
-    const n = raw != null ? Number.parseInt(raw, 10) : NaN
-    if (Number.isFinite(n) && n > 0) port = n
-  } catch {
-    /* non-renderer test environment */
-  }
-  return `http://127.0.0.1:${port}/api`
-}
+import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 
 /** The server-verified quarantine facts (GET /agent/skills/quarantine/{qid} data block). */
 interface QuarantineFacts {
@@ -125,7 +103,7 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
         factsError || !qid ? (
           <>
             {qid && factsError ? (
-              <CardFailure
+              <FailureInline
                 title={t('chat.skillInstallConfirmCard.factsError')}
                 error={factsError.cause}
                 className="text-aux"

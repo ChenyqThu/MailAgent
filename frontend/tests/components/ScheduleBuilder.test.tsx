@@ -88,6 +88,12 @@ describe('组件全能力（PRD 验收）', () => {
     fireEvent.click(screen.getByRole('button', { name: '周四' }))
     fireEvent.click(screen.getByRole('button', { name: '周二' }))
     expect(screen.getByRole('button', { name: '周二' }).getAttribute('aria-pressed')).toBe('true')
+    // 而且看得出来为什么：最后一天标成不可用，悬停说「至少要选一天」；其他天照常。
+    const last = screen.getByRole('button', { name: '周二' })
+    expect(last.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.mouseEnter(last)
+    expect(screen.getByText('至少要选一天')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '周四' }).getAttribute('aria-disabled')).toBeNull()
   })
 
   test('每月第 N 个星期几 / 最后一个星期几', () => {

@@ -195,14 +195,16 @@ export function AgentChatHeaderBar({
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {narrow && onBack && (
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t('agents.reports.backToList')}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg"
-          >
-            <ChevronLeft size={16} strokeWidth={2} />
-          </button>
+          <HoverTip asChild text={t('agents.reports.backToList')}>
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={t('agents.reports.backToList')}
+              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg"
+            >
+              <ChevronLeft size={16} strokeWidth={2} />
+            </button>
+          </HoverTip>
         )}
         <AgentAvatar agentId="main" config={identity.avatar} size={22} className="shrink-0" />
         <span className="shrink-0 text-aux font-medium text-ink-fg">{agentName}</span>
@@ -230,14 +232,15 @@ export function AgentChatHeaderBar({
             className="min-w-0 max-w-[360px] flex-1 rounded border border-coral/50 bg-ink-2 px-2 py-0.5 text-aux text-ink-fg outline-none"
           />
         ) : hasPersistedSession ? (
-          <button
-            type="button"
-            onClick={startRename}
-            title={t('agentView.rename')}
-            className="min-w-0 max-w-[360px] truncate rounded px-1.5 py-0.5 text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg"
-          >
-            {displayTitle}
-          </button>
+          <HoverTip asChild text={t('agentView.rename')}>
+            <button
+              type="button"
+              onClick={startRename}
+              className="min-w-0 max-w-[360px] truncate rounded px-1.5 py-0.5 text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg"
+            >
+              {displayTitle}
+            </button>
+          </HoverTip>
         ) : (
           <span className="min-w-0 max-w-[360px] truncate px-1 text-aux text-ink-fg-2">
             {displayTitle}
@@ -355,16 +358,18 @@ export function AgentChatHeaderBar({
         )}
 
         <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              disabled={!hasPersistedSession}
-              aria-label={t('agentView.more')}
-              className={ICON_BTN}
-            >
-              <MoreHorizontal size={16} strokeWidth={1.85} />
-            </button>
-          </PopoverTrigger>
+          <HoverTip asChild text={t('agentView.more')}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                disabled={!hasPersistedSession}
+                aria-label={t('agentView.more')}
+                className={ICON_BTN}
+              >
+                <MoreHorizontal size={16} strokeWidth={1.85} />
+              </button>
+            </PopoverTrigger>
+          </HoverTip>
           <PopoverContent align="end" side="bottom" sideOffset={6} className="w-44 p-1">
             <button
               type="button"

@@ -66,6 +66,7 @@ import { parseMembersJson, type GroupCandidate, type GroupMemberMeta } from './m
 import type { GroupRowItem } from './GroupRow'
 
 import { MAIN_AGENT_MEMBER_ID, MATTER_FOLLOWUP_MEMBER_ID } from '../../../../ai-gateway/groupFloors'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 /** 详情面 / 话题面宽度（右栏；窄屏改 Drawer）。 */
 const DETAILS_WIDTH = 300
@@ -376,14 +377,16 @@ export function GroupChatWorkspace({
         {mobileDetail && activeSession ? (
           <>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b border-ink-border px-2">
-              <button
-                type="button"
-                onClick={() => setMobileDetail(false)}
-                aria-label={t('agents.reports.backToList')}
-                className="grid size-8 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <ChevronLeft size={16} strokeWidth={2} />
-              </button>
+              <HoverTip asChild text={t('agents.reports.backToList')}>
+                <button
+                  type="button"
+                  onClick={() => setMobileDetail(false)}
+                  aria-label={t('agents.reports.backToList')}
+                  className="grid size-8 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                >
+                  <ChevronLeft size={16} strokeWidth={2} />
+                </button>
+              </HoverTip>
               <span className="truncate text-body font-medium text-ink-fg">
                 {activeSession.title ?? t('groupChat.defaultTitle')}
               </span>

@@ -20,11 +20,11 @@ import {
 
 import { cn } from '@shared/lib/cn'
 import { isElectronIpcAvailable } from '@shared/ipc/client'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { buildLibraryPreviewUrl } from '@shared/libraryIpcContract'
 import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { openExternal } from '@shared/components/connectors/consoleShared'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
@@ -32,6 +32,7 @@ import { HTML_PREVIEW_SANDBOX } from '@shared/components/library/HtmlPreview'
 import { useLibraryApi } from '@shared/components/library/hooks'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import type { WorkspaceArtifact } from './deriveSessionWorkspace'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 export interface InspectorArtifactPreviewProps {
   readonly artifact: WorkspaceArtifact
@@ -150,7 +151,8 @@ export function InspectorArtifactPreview({
     queryFn: () => mailApi.connector.list(),
     enabled: isHtmlArtifact && typeof mailApi?.connector?.list === 'function',
     staleTime: 30_000,
-    retry: false
+    retry: false,
+    meta: { optional: '只用来决定「发布」还是「去设置连接」；读不到按没连接处理，入口仍可用' }
   })
   const artifactServerConnected = (connectorsQ.data ?? []).some(
     (c) => c.connector_id === 'artifact_server' && c.enabled && c.status === 'connected'
@@ -328,7 +330,7 @@ export function InspectorArtifactPreview({
       }
     }
     if (!effectiveContent) {
-      toastError(t('chat.inspector.downloadHtml'), errorMessage(fetchError ?? 'Download failed'))
+      toastFailure({ title: t('chat.inspector.downloadFailed'), error: fetchError, t })
       return
     }
     triggerHtmlDownload(baseName, effectiveContent)
@@ -349,7 +351,7 @@ export function InspectorArtifactPreview({
       }
       openExternal(res.preview_url)
     } catch (err) {
-      toastError(t('chat.inspector.openInSystemBrowser'), errorMessage(err))
+      toastFailure({ title: t('chat.inspector.openInBrowserFailed'), error: err, t })
     } finally {
       setOpeningBrowser(false)
     }
@@ -445,7 +447,7 @@ export function InspectorArtifactPreview({
       }))
       toastSuccess(t('chat.inspector.cloud.publishSuccess'))
     } catch (err) {
-      toastError(t('chat.inspector.cloud.publishFailed'), errorMessage(err))
+      toastFailure({ title: t('chat.inspector.cloud.publishFailed'), error: err, t })
     } finally {
       setPublishing(false)
     }
@@ -502,62 +504,66 @@ export function InspectorArtifactPreview({
               </div>
               {htmlMode === 'rendered' && (
                 <div className="inline-flex rounded-md border border-ink-border-soft bg-ink-2 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setViewport('desktop')}
-                    aria-label={t('chat.inspector.viewportDesktop')}
-                    aria-pressed={viewport === 'desktop'}
-                    title={t('chat.inspector.viewportDesktop')}
-                    className={cn(
-                      'grid size-6 place-items-center rounded transition-colors duration-fast',
-                      viewport === 'desktop'
-                        ? 'bg-ink-1 text-ink-fg shadow-xs'
-                        : 'text-ink-fg-2 hover:text-ink-fg'
-                    )}
-                  >
-                    <Monitor size={13} strokeWidth={1.8} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewport('mobile')}
-                    aria-label={t('chat.inspector.viewportMobile')}
-                    aria-pressed={viewport === 'mobile'}
-                    title={t('chat.inspector.viewportMobile')}
-                    className={cn(
-                      'grid size-6 place-items-center rounded transition-colors duration-fast',
-                      viewport === 'mobile'
-                        ? 'bg-ink-1 text-ink-fg shadow-xs'
-                        : 'text-ink-fg-2 hover:text-ink-fg'
-                    )}
-                  >
-                    <Smartphone size={13} strokeWidth={1.8} />
-                  </button>
+                  <HoverTip asChild text={t('chat.inspector.viewportDesktop')}>
+                    <button
+                      type="button"
+                      onClick={() => setViewport('desktop')}
+                      aria-label={t('chat.inspector.viewportDesktop')}
+                      aria-pressed={viewport === 'desktop'}
+                      className={cn(
+                        'grid size-6 place-items-center rounded transition-colors duration-fast',
+                        viewport === 'desktop'
+                          ? 'bg-ink-1 text-ink-fg shadow-xs'
+                          : 'text-ink-fg-2 hover:text-ink-fg'
+                      )}
+                    >
+                      <Monitor size={13} strokeWidth={1.8} />
+                    </button>
+                  </HoverTip>
+                  <HoverTip asChild text={t('chat.inspector.viewportMobile')}>
+                    <button
+                      type="button"
+                      onClick={() => setViewport('mobile')}
+                      aria-label={t('chat.inspector.viewportMobile')}
+                      aria-pressed={viewport === 'mobile'}
+                      className={cn(
+                        'grid size-6 place-items-center rounded transition-colors duration-fast',
+                        viewport === 'mobile'
+                          ? 'bg-ink-1 text-ink-fg shadow-xs'
+                          : 'text-ink-fg-2 hover:text-ink-fg'
+                      )}
+                    >
+                      <Smartphone size={13} strokeWidth={1.8} />
+                    </button>
+                  </HoverTip>
                 </div>
               )}
             </>
           )}
           {canOpenInBrowser && (
-            <button
-              type="button"
-              onClick={() => void handleOpenInBrowser()}
-              disabled={openingBrowser}
-              aria-label={t('chat.inspector.openInSystemBrowser')}
-              title={t('chat.inspector.openInSystemBrowser')}
-              className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 disabled:opacity-60"
-            >
-              {openingBrowser ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
-            </button>
+            <HoverTip asChild text={t('chat.inspector.openInSystemBrowser')}>
+              <button
+                type="button"
+                onClick={() => void handleOpenInBrowser()}
+                disabled={openingBrowser}
+                aria-label={t('chat.inspector.openInSystemBrowser')}
+                className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 disabled:opacity-60"
+              >
+                {openingBrowser ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
+              </button>
+            </HoverTip>
           )}
           {canDownloadHtml && (
-            <button
-              type="button"
-              onClick={() => void handleDownloadHtml()}
-              aria-label={t('chat.inspector.downloadHtml')}
-              title={t('chat.inspector.downloadHtml')}
-              className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
-            >
-              <Download size={13} />
-            </button>
+            <HoverTip asChild text={t('chat.inspector.downloadHtml')}>
+              <button
+                type="button"
+                onClick={() => void handleDownloadHtml()}
+                aria-label={t('chat.inspector.downloadHtml')}
+                className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
+              >
+                <Download size={13} />
+              </button>
+            </HoverTip>
           )}
           {canShowCloudControl &&
             (artifactServerConnected && (prefersBundlePublish || canInvokeSinglePublish) ? (
@@ -588,15 +594,16 @@ export function InspectorArtifactPreview({
                 </span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={handleOpenCloudSettings}
-                aria-label={t('chat.inspector.cloud.connectTitle')}
-                title={t('chat.inspector.cloud.connectTitle')}
-                className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <Cloud size={13} />
-              </button>
+              <HoverTip asChild text={t('chat.inspector.cloud.connectTitle')}>
+                <button
+                  type="button"
+                  onClick={handleOpenCloudSettings}
+                  aria-label={t('chat.inspector.cloud.connectTitle')}
+                  className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                >
+                  <Cloud size={13} />
+                </button>
+              </HoverTip>
             ))}
           {copyPayload.length > 0 && (
             <button
@@ -622,19 +629,18 @@ export function InspectorArtifactPreview({
             </button>
           )}
           {onToggleExpand && (
-            <button
-              type="button"
-              onClick={onToggleExpand}
-              aria-label={
-                expanded ? t('chat.inspector.collapsePreview') : t('chat.inspector.expandPreview')
-              }
-              title={
-                expanded ? t('chat.inspector.collapsePreview') : t('chat.inspector.expandPreview')
-              }
-              className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
-            >
-              {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-            </button>
+            <HoverTip asChild text={expanded ? t('chat.inspector.collapsePreview') : t('chat.inspector.expandPreview')}>
+              <button
+                type="button"
+                onClick={onToggleExpand}
+                aria-label={
+                  expanded ? t('chat.inspector.collapsePreview') : t('chat.inspector.expandPreview')
+                }
+                className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
+              >
+                {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              </button>
+            </HoverTip>
           )}
         </div>
       </div>

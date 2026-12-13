@@ -189,11 +189,7 @@ export default defineConfig(
     rules: { 'no-restricted-imports': restrictedImports('gsap') }
   },
   {
-    files: [
-      'src/shared/components/agents/groups/GroupChatView.tsx',
-      // 临时放行：新建群聊的失败提示迁到 toastFailure 后删掉这一行。
-      'src/shared/components/agents/groups/NewGroupDialog.tsx'
-    ],
+    files: ['src/shared/components/agents/groups/GroupChatView.tsx'],
     rules: { 'no-restricted-imports': restrictedImports('gatewayErrorText') }
   },
   {

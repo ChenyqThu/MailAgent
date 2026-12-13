@@ -5,20 +5,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
-
-function resolveApiBaseUrl(): string {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-  if (env?.VITE_BUILD_TARGET === 'web') return env.VITE_API_BASE_URL ?? '/api'
-  let port = 8200
-  try {
-    const raw = new URLSearchParams(window.location.search).get('apiPort')
-    const parsed = raw == null ? NaN : Number.parseInt(raw, 10)
-    if (Number.isFinite(parsed) && parsed > 0) port = parsed
-  } catch {
-    // test/non-renderer environment
-  }
-  return `http://127.0.0.1:${port}/api`
-}
+import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 
 interface DraftFacts {
   name: string
@@ -82,7 +69,7 @@ export function SkillPublishCard(props: ToolCallMessagePartProps): React.JSX.Ele
               className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-aux text-ink-fg-2 hover:bg-ink-3"
             >
               <X size={12} />
-              {t('chat.approvalShell.cancel')}
+              {t('chat.approvalShell.reject')}
             </button>
           </div>
         ) : facts ? (

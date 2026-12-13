@@ -38,8 +38,19 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
+const mockRunStart = vi.fn()
+vi.mock('../../src/shared/components/agents/useRunNowWithFeedback', () => ({
+  useRunNowWithFeedback: () => ({ start: mockRunStart, isRunning: false })
+}))
+
 import i18n from '@shared/i18n'
-import type { AgentRunHistoryItem, AgentRunLogItem, ChatMessage } from '@shared/api/types'
+import type {
+  AgentRunHistoryItem,
+  AgentRunLogItem,
+  ChatMessage,
+  ReportAgentConfig
+} from '@shared/api/types'
+import { useAgentSettingsFieldIntent } from '../../src/shared/components/agents/navigation'
 import { TeamRunTranscript } from '../../src/shared/components/agents/team/TeamRecordDetail'
 
 await i18n.changeLanguage('zh-CN')
@@ -188,14 +199,59 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
     expect(container.querySelector('[data-run-raw-prompt]')).toBeTruthy()
   })
 
-  test('说过几句后失败：输出照常渲染，失败原因也要说出来，原文放 title', async () => {
+  test('说过几句后失败：输出照常渲染，失败原因也要说出来，原文只进「复制详情」', async () => {
     const failed = { ...RUN, state: 'failed', error: 'E_TIMEOUT: worker exceeded' }
     render(<TeamRunTranscript run={failed as AgentRunHistoryItem} agentName="跟进员" />, {
       wrapper: makeQcWrapper()
     })
     await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
     const reason = await screen.findByText(/^这次运行中途失败：/)
-    expect(reason.getAttribute('title')).toBe('E_TIMEOUT: worker exceeded')
+    expect(reason.getAttribute('title')).toBeNull()
+    expect(document.body.innerHTML).not.toContain('worker exceeded')
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
+  })
+
+  const AGENT = { id: 'dms_helper', title: '跟进员', type: 'custom' } as ReportAgentConfig
+
+  test('失败的记录：页头有「再运行一次」，点了就重跑这个 Agent', async () => {
+    const failed = { ...RUN, state: 'failed', error: 'E_GATEWAY_DOWN' }
+    render(
+      <TeamRunTranscript run={failed as AgentRunHistoryItem} agentName="跟进员" agent={AGENT} />,
+      { wrapper: makeQcWrapper() }
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '再运行一次' }))
+    expect(mockRunStart).toHaveBeenCalledTimes(1)
+    // 不是超时，不给「调整运行时限」。
+    expect(screen.queryByRole('button', { name: '调整运行时限' })).toBeNull()
+  })
+
+  test('超时失败：多一个「调整运行时限」，带人到设置里的单次时限', async () => {
+    const failed = { ...RUN, state: 'failed', error: 'E_RUN_TIMEOUT: 600s' }
+    render(
+      <TeamRunTranscript run={failed as AgentRunHistoryItem} agentName="跟进员" agent={AGENT} />,
+      { wrapper: makeQcWrapper() }
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '调整运行时限' }))
+    expect(useAgentSettingsFieldIntent.getState().intent).toEqual({
+      agentId: 'dms_helper',
+      field: 'maxRunSeconds'
+    })
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/agents' })
+  })
+
+  test('成功的记录、或不知道是哪个 Agent 的记录：不出「再运行一次」', async () => {
+    render(<TeamRunTranscript run={RUN} agentName="跟进员" agent={AGENT} />, {
+      wrapper: makeQcWrapper()
+    })
+    await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: '再运行一次' })).toBeNull()
+    cleanup()
+    const failed = { ...RUN, state: 'failed', error: 'E_GATEWAY_DOWN' }
+    render(<TeamRunTranscript run={failed as AgentRunHistoryItem} agentName="跟进员" />, {
+      wrapper: makeQcWrapper()
+    })
+    await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: '再运行一次' })).toBeNull()
   })
 
   test('成功的运行不出失败原因', async () => {

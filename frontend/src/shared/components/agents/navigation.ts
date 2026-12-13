@@ -83,7 +83,8 @@ export const useAgentsNavigation = create<AgentsNavigationState>((set) => ({
  *  这一份由设置页自己读到后清掉。 */
 interface AgentSettingsFieldIntent {
   agentId: string
-  field: 'maxRunsPerDay'
+  /** 'trigger' = 加一条触发条件并聚焦触发区。 */
+  field: 'maxRunsPerDay' | 'maxRunSeconds' | 'trigger'
 }
 
 export const useAgentSettingsFieldIntent = create<{

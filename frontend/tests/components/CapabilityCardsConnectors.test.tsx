@@ -142,7 +142,7 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
     expect(Object.keys(zh.tier).sort()).toEqual(['off', 'read', 'write'])
   })
 
-  test('工具清单没读到：说没读到并给重试，不说「还没有同步工具」', async () => {
+  test('工具清单没读到：说没读到并给重新加载，不说「还没有同步工具」', async () => {
     mockConnectorTools.mockRejectedValueOnce(new Error('boom'))
     renderCards({ grantConnectors: { notion: 'read' }, onGrantConnectorToolsChange: vi.fn() })
     fireEvent.click(screen.getByRole('button', { name: /工具白名单/ }))
@@ -151,7 +151,7 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
     mockConnectorTools.mockResolvedValueOnce([
       { name: 'notion_search', crud_type: 'read', description: '', orphan: false }
     ])
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByRole('button', { name: 'notion_search' })).toBeTruthy()
   })
 

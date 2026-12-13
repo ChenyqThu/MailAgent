@@ -1,7 +1,5 @@
 {
-  "src/shared/assistant/tools/generic/CustomAgentApprovalCard.tsx": 7,
   "src/shared/components/calendar/MeetingInviteCard.tsx": 1,
-  "src/shared/components/chat/MentionPopover.tsx": 1,
   "src/shared/components/command/CommandPalette.tsx": 1,
   "src/shared/components/contacts/ContactListPane.tsx": 2,
   "src/shared/components/library/LibraryTreePanel.tsx": 2

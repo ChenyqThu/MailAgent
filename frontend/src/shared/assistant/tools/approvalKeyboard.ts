@@ -7,9 +7,8 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
-import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
+import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
-import { usesCommandKey } from '@shared/lib/formatShortcut'
 
 /** 按钮刚出现或刚拿到焦点后的这段时间里不接受批准。 */
 export const APPROVE_ARM_MS = 400
@@ -115,11 +114,7 @@ export function useApprovalCard(
         if (next instanceof Node && !event.currentTarget.contains(next)) focusInside.current = false
       },
       onKeyDown: (event) => {
-        const mainModifier = usesCommandKey()
-          ? event.metaKey && !event.ctrlKey
-          : event.ctrlKey && !event.metaKey
-        if (event.key !== 'Backspace' || !mainModifier || event.altKey || event.shiftKey) return
-        if (!isOwnKey(event)) return
+        if (!matchesKeymap(event, 'approvalReject') || !isOwnKey(event)) return
         const reject =
           event.currentTarget.querySelector<HTMLButtonElement>('[data-approval-reject]')
         if (!reject || reject.disabled) return

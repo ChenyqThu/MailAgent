@@ -60,14 +60,14 @@
     "title": "AI chat history",
     "count": "{n, plural, =1 {# chat} other {# chats}}",
     "searchPlaceholder": "Search chats…",
-    "filterLabel": "Filter by backend",
+    "filterLabel": "Filter by AI service",
     "filterAll": "All",
     "untitled": "Untitled chat",
     "emptyTitle": "No AI chats yet",
     "emptyHint": "Open the AI assistant from an email to start your first conversation",
     "noMatchTitle": "No matching chats",
     "clearSearch": "Clear search",
-    "noMatchHint": "Try a different keyword or switch the backend filter",
+    "noMatchHint": "Try a different keyword or switch the AI service filter",
     "deleted": "Chat deleted"
   },
   "generalAgent": {
@@ -223,10 +223,11 @@
     "unread": "Unread agent runs",
     "reportsMaster": {
       "label": "Keep report service running",
-      "hint": "When on, the report service runs continuously and enabling any report takes effect immediately; when off, the first report you enable needs one backend restart before scheduled generation starts.",
+      "hint": "When on, the report service runs continuously and enabling any report takes effect immediately; when off, the first report you enable needs one background service restart before scheduled generation starts.",
       "saveError": "Failed to save the report service switch"
     },
     "schedule": {
+      "keepOneDay": "Keep at least one day",
       "label": "Schedule",
       "hint": "Preview and actual firing both use the selected timezone",
       "repeats": "Repeats",
@@ -343,7 +344,7 @@
       "generatingHint": "Organizing this period into a report. Usually takes 20–40 seconds; it appears here automatically when done.",
       "alreadyGenerating": "“{name}” is already generating a report — no need to run it again",
       "failed": "Report generation failed",
-      "failedHint": "The AI service may be unavailable, or the backend exited partway through. Try again; if it keeps failing, check your model settings.",
+      "failedHint": "The AI service may be unavailable, or the background service exited partway through. Try again; if it keeps failing, check your model settings.",
       "technicalDetails": "Technical details",
       "degraded": "The AI summary couldn't be written, so this report only has basic stats.",
       "regenerate": "Regenerate",
@@ -409,6 +410,11 @@
         "waitingOn": "Waiting on {names}",
         "nextAction": "Next · {title}",
         "signals": "{count, plural, one {# signal} other {# signals}}"
+      },
+      "badge": {
+        "replied": "Replied",
+        "flagged": "Flagged",
+        "pinned": "Pinned"
       }
     },
     "card": {
@@ -641,6 +647,7 @@
     "custom": {
       "import": "Import Agent",
       "export": "Export config",
+      "exportFailed": "Couldn't export “{name}”",
       "importMenu": "Import or use a template",
       "importHint": "Choose a .json file you exported earlier",
       "templates": "Create from a template",
@@ -661,7 +668,8 @@
         "startedDetail": "It runs on its own when this thread gets a new email.",
         "stop": "Turn off",
         "stopped": "Turned off “{name}”",
-        "stopFailed": "Couldn't turn off “{name}”"
+        "stopFailed": "Couldn't turn off “{name}”",
+        "exists": "“{name}” already follows this thread. Opened it instead."
       },
       "importFailed": "Couldn't create the agent",
       "importInvalidFile": "This isn't a valid agent configuration. Choose a .json file exported from MailAgent.",
@@ -700,16 +708,29 @@
         "upgradeToBuilder": "Switch to the schedule builder",
         "legacyCronHint": "Legacy cron config — firing behaviour is unchanged. Switching to the builder is one-way (the builder can't express every cron expression).",
         "tz": "Timezone",
-        "senderPlaceholder": "Sender regex (optional), e.g. dms@corp\\.com",
-        "subjectPlaceholder": "Subject regex (optional), e.g. DMS.*approval",
-        "foldersPlaceholder": "Folders (optional, comma-separated), e.g. Inbox, Approvals",
-        "threadIdsPlaceholder": "Thread IDs (optional, comma-separated)",
+        "senderPlaceholder": "Regex, optional, e.g. dms@corp\\.com",
+        "subjectPlaceholder": "Regex, optional, e.g. DMS.*approval",
+        "foldersPlaceholder": "Optional, comma-separated, e.g. Inbox, Approvals",
+        "threadIdsPlaceholder": "Thread IDs, optional, comma-separated",
         "threadCount": "{count, plural, one {# chosen thread} other {# chosen threads}}",
         "emailHint": "Sender / subject are regex; folders and thread IDs are exact allowlists. Fill at least one.",
-        "titlePatternPlaceholder": "Title regex (optional)",
-        "organizerPatternPlaceholder": "Organizer regex (optional)",
-        "attendeePatternPlaceholder": "Attendee email regex (optional)",
-        "calendarIdsPlaceholder": "Calendar display names (optional, comma-separated)",
+        "titlePatternPlaceholder": "Regex, optional",
+        "organizerPatternPlaceholder": "Regex, optional",
+        "attendeePatternPlaceholder": "Email regex, optional",
+        "calendarIdsPlaceholder": "Calendar display names, optional, comma-separated",
+        "deleted": "Deleted trigger “{name}”",
+        "errInvalidRegex": "This regex isn't valid. Check that brackets and parentheses are paired and special characters are escaped with \\.",
+        "errPatternTooLong": "This regex is too long (256 characters max).",
+        "fieldLabel": {
+          "sender": "Sender",
+          "subject": "Subject",
+          "folders": "Folders",
+          "threads": "Threads",
+          "title": "Title",
+          "organizer": "Organizer",
+          "attendee": "Attendees",
+          "calendars": "Calendars"
+        },
         "leadLabel": "Lead time",
         "leadUnitMinutes": "Minutes",
         "leadUnitHours": "Hours",
@@ -898,6 +919,7 @@
         "skippedToday": "It has already run {n, plural, one {# time} other {# times}} today, which is the daily limit, so it didn't run this time.",
         "raiseLimit": "Adjust limit",
         "raiseLimitHint": "Today's runs are used up. Raise the limit and save to keep running.",
+        "raiseTimeLimitHint": "The last run timed out. Allow more time per run, save, then run it again.",
         "specInvalidHint": "The agent's configuration could not start this run: it may have been disabled or deleted, or its trigger configuration is invalid. Fix the configuration and try again.",
         "viewRecord": "View record",
         "recordBanner": "This is an agent run record. You can approve or reject here, but you can't continue the chat.",
@@ -947,6 +969,7 @@
         "empty": "No approval-free rules yet.",
         "toggleAria": "Enable rule “{name}”",
         "deleted": "Rule deleted. Matching actions will ask for your approval again.",
+        "createFailed": "Couldn't create this rule. {reason}",
         "deleteFailed": "Couldn't delete this rule. It's back in the list.",
         "deleteFailedDisabled": "Couldn't delete this rule. It's still in the list, but turned off.",
         "restoreFailed": "Couldn't restore this rule. It's still in the list, but turned off.",
@@ -1125,6 +1148,7 @@
       "builtin": "Built-in",
       "custom": "Custom",
       "working": "Working",
+      "lastFailed": "Last run failed",
       "pending": "{n} awaiting approval",
       "loadFailed": "Couldn't load the other members.",
       "newAgent": "New agent"
@@ -1155,6 +1179,8 @@
       "noOutput": "This run produced no output.",
       "noOutputError": "This run produced no output: {error}",
       "failedPartway": "This run failed partway: {error}",
+      "runAgain": "Run again",
+      "adjustTimeLimit": "Adjust time limit",
       "rawPrompt": {
         "title": "Full trigger instructions",
         "copy": "Copy"

@@ -16,7 +16,7 @@ import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { ChevronRight, ExternalLink, FileChartLine, Zap } from 'lucide-react'
+import { ChevronRight, ExternalLink, FileChartLine, RotateCcw, Zap } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 
 import type {
@@ -26,13 +26,14 @@ import type {
   ChatSessionListItem,
   EnrichedEmailMeta,
   ProjectProgressRunItem,
+  ReportAgentConfig,
   ReportListItem
 } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { isRunLogItem } from '@shared/lib/agentRunItems'
-import { actionTypeLabel, categoryLabel } from '@shared/lib/ai_labels'
+import { actionTypeLabel, categoryLabel, mailActionLabel } from '@shared/lib/ai_labels'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { navigateToReport } from '@shared/navigation/registry'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
@@ -42,7 +43,8 @@ import { chatMessageToUIMessage } from '@shared/assistant/uiMessage'
 
 import { ErrorBoundary } from '@shared/components/ErrorBoundary'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 
 import { AgentThread } from '../AgentThread'
 import { InRecordApprovalPanel } from '../AgentRecordView'
@@ -54,8 +56,11 @@ import { TechnicalDetails } from '../TechnicalDetails'
 import { EmailSourcePanel } from '../EmailSourcePanel'
 import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPanel } from '../lib'
 import { useReport, useRunLogSteps } from '../hooks'
+import { navigateToAgentSettingsField } from '../navigation'
+import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { runStepsToUIMessages, splitRunTranscript } from './runTranscript'
 import { epochMs, isoMs, PROGRESS_STATUS_KEYS } from './teamTimeline'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 // 08-31 dogfood — 执行详情面板在宽窗口下能到 ~1500px，44rem 的默认消息列两侧各空 ~400px
 // （owner 观感「太靠右」，实为对称居中的窄列）。这一处放宽，其余 chat 视图不动。
@@ -141,10 +146,13 @@ function useSessionMessages(sessionId: number | null): {
 // 造第二套日志式详情（design §8.1「执行详情也是 transcript」）。
 export function TeamRunTranscript({
   run,
-  agentName
+  agentName,
+  agent = null
 }: {
   run: AgentRunHistoryItem | AgentRunLogItem
   agentName: string
+  /** 这条记录所属成员的配置；有了它，失败的记录才能就地「再运行一次」。 */
+  agent?: ReportAgentConfig | null
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
@@ -235,17 +243,19 @@ export function TeamRunTranscript({
               {fmtDateTime(view.startedMs, i18n?.language)}
               {duration ? ` · ${duration}` : ''}
             </span>
+            {view.state === 'failed' && <RunFailureActions agent={agent} error={run.error} />}
             {reportId != null && (
-              <button
-                type="button"
-                onClick={() => navigateToReport(navigate, reportId)}
-                title={t('team.detail.report.openFromRun')}
-                data-run-open-report={reportId}
-                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-aux font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-              >
-                <ExternalLink size={12} strokeWidth={2} />
-                {t('team.detail.report.open')}
-              </button>
+              <HoverTip asChild text={t('team.detail.report.openFromRun')}>
+                <button
+                  type="button"
+                  onClick={() => navigateToReport(navigate, reportId)}
+                  data-run-open-report={reportId}
+                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-aux font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+                >
+                  <ExternalLink size={12} strokeWidth={2} />
+                  {t('team.detail.report.open')}
+                </button>
+              </HoverTip>
             )}
           </>
         }
@@ -269,14 +279,16 @@ export function TeamRunTranscript({
           {triggerBubble}
           <div
             className={cn(
-              'mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-ink-fg-3',
+              'mx-auto mb-5 flex w-full max-w-[var(--thread-max-width)] items-center gap-2 text-ink-fg-3',
               metaCls
             )}
-            title={run.error ?? undefined}
           >
-            {run.error
-              ? t('team.record.noOutputError', { error: runErrorText(run.error, t) })
-              : t('team.record.noOutput')}
+            <span className="min-w-0 flex-1">
+              {run.error
+                ? t('team.record.noOutputError', { error: runErrorText(run.error, t) })
+                : t('team.record.noOutput')}
+            </span>
+            {run.error && <CopyDetailsButton details={run.error} />}
           </div>
           {reportBlock}
         </div>
@@ -294,11 +306,11 @@ export function TeamRunTranscript({
             pendingSlot={
               <>
                 {view.state === 'failed' && run.error && (
-                  <div
-                    className="mx-auto mb-4 w-full max-w-[var(--thread-max-width)] text-aux text-fail"
-                    title={run.error}
-                  >
-                    {t('team.record.failedPartway', { error: runErrorText(run.error, t) })}
+                  <div className="mx-auto mb-4 flex w-full max-w-[var(--thread-max-width)] items-center gap-2 text-aux text-fail">
+                    <span className="min-w-0 flex-1">
+                      {t('team.record.failedPartway', { error: runErrorText(run.error, t) })}
+                    </span>
+                    <CopyDetailsButton details={run.error} />
                   </div>
                 )}
                 <InRecordApprovalPanel
@@ -315,6 +327,39 @@ export function TeamRunTranscript({
       )}
       <EmailSourcePanel email={sourceEmail} onClose={() => setSourceEmail(null)} />
     </div>
+  )
+}
+
+/** 失败的记录：就地再运行一次；超时类的失败再给一个直达「单次运行时限」的入口。 */
+function RunFailureActions({
+  agent,
+  error
+}: {
+  agent: ReportAgentConfig | null
+  error: string | null | undefined
+}): React.ReactElement | null {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const { start, isRunning } = useRunNowWithFeedback(agent)
+  if (agent == null) return null
+  const code = error ? /^E_[A-Z0-9_]+/.exec(error)?.[0] : undefined
+  const timedOut = agent.type === 'custom' && (code === 'E_RUN_TIMEOUT' || code === 'E_BUDGET_TIME')
+  return (
+    <>
+      {timedOut && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => navigateToAgentSettingsField(navigate, agent.id, 'maxRunSeconds')}
+        >
+          {t('team.record.adjustTimeLimit')}
+        </Button>
+      )}
+      <Button variant="outline" size="sm" pending={isRunning} onClick={start} data-run-again>
+        <RotateCcw strokeWidth={2} />
+        {t('team.record.runAgain')}
+      </Button>
+    </>
   )
 }
 
@@ -366,7 +411,7 @@ function RunReportFullBlock({
               <div className="flex items-center gap-2 text-aux text-ink-fg-2">
                 {t('agents.reports.contentLoadFailed')}
                 <button type="button" className="btn-ghost" onClick={refetch}>
-                  {t('common.retry')}
+                  {t('common.reload')}
                 </button>
               </div>
             ) : report?.doc ? (
@@ -439,8 +484,9 @@ export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React
           {run.error && (
             <>
               <dt className="text-ink-fg-3">{t('team.detail.error')}</dt>
-              <dd className="text-fail [overflow-wrap:anywhere]" title={run.error}>
-                {runErrorText(run.error, t)}
+              <dd className="flex items-center gap-2 text-fail [overflow-wrap:anywhere]">
+                <span className="min-w-0 flex-1">{runErrorText(run.error, t)}</span>
+                <CopyDetailsButton details={run.error} />
               </dd>
             </>
           )}
@@ -827,7 +873,7 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
                         key={a}
                         className="rounded-md border border-ink-border bg-ink-3/60 px-2 py-0.5 text-meta text-ink-fg-1"
                       >
-                        {a}
+                        {mailActionLabel(a, t)}
                       </span>
                     ))}
                   </div>

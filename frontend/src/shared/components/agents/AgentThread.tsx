@@ -31,6 +31,7 @@ import {
   EditComposer,
   SystemMessage
 } from './AgentMessage'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 const THREAD_MESSAGE_COMPONENTS = {
   UserMessage: AgentUserMessage,
@@ -255,14 +256,16 @@ function TurnCompleteWatcher({ onComplete }: { onComplete: () => void }): null {
 function AgentScrollToBottom(): React.JSX.Element {
   const { t } = useTranslation()
   return (
-    <ThreadPrimitive.ScrollToBottom asChild>
-      <button
-        type="button"
-        aria-label={t('agentView.scrollToBottom')}
-        className="absolute -top-12 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-[var(--hairline)] bg-ink-2 text-ink-fg-1 shadow-md transition-colors duration-fast hover:bg-ink-3 disabled:invisible"
-      >
-        <ArrowDown size={16} strokeWidth={2} />
-      </button>
-    </ThreadPrimitive.ScrollToBottom>
+    <HoverTip asChild text={t('agentView.scrollToBottom')}>
+      <ThreadPrimitive.ScrollToBottom asChild>
+        <button
+          type="button"
+          aria-label={t('agentView.scrollToBottom')}
+          className="absolute -top-12 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-[var(--hairline)] bg-ink-2 text-ink-fg-1 shadow-md transition-colors duration-fast hover:bg-ink-3 disabled:invisible"
+        >
+          <ArrowDown size={16} strokeWidth={2} />
+        </button>
+      </ThreadPrimitive.ScrollToBottom>
+    </HoverTip>
   )
 }

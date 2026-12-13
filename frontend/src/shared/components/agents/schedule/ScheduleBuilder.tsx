@@ -14,6 +14,7 @@
 import { useMemo, useState } from 'react'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { offsetLabel, preview, wallPartsOf } from './occurrences'
 import { hourOptionLabel, ordinalName, sentenceTokens, timeLabel, weekdayName } from './sentence'
@@ -295,30 +296,41 @@ export function ScheduleBuilder({
               <div className="flex items-center" role="group" style={{ gap: 4 }}>
                 {WEEKDAY_IDS.map((day) => {
                   const on = rule.weekdays.includes(day)
+                  // 只剩这一天：取消不了，样子和提示都要说出来，不能点了没反应。
+                  const locked = on && rule.weekdays.length === 1
                   return (
-                    <button
+                    <HoverTip
                       key={day}
-                      type="button"
-                      aria-pressed={on}
-                      aria-label={weekdayName(t, day)}
-                      onClick={() => toggleWeekday(day)}
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 999,
-                        fontFamily: 'inherit',
-                        fontSize: 12,
-                        fontWeight: 500,
-                        cursor: 'pointer',
-                        color: on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-fg-2))',
-                        background: on ? 'rgb(var(--c-accent) / 0.14)' : 'rgb(var(--ink-1) / 0.5)',
-                        border: `1px solid ${on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-border))'}`,
-                        transition:
-                          'color 120ms var(--ease-out-strong), background-color 120ms var(--ease-out-strong), border-color 120ms var(--ease-out-strong)'
-                      }}
+                      asChild
+                      text={locked ? t('agents.schedule.keepOneDay') : ''}
                     >
-                      {t(`agents.schedule.weekdayInitial.${day}`)}
-                    </button>
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={weekdayName(t, day)}
+                        aria-disabled={locked || undefined}
+                        onClick={() => toggleWeekday(day)}
+                        style={{
+                          opacity: locked ? 0.55 : 1,
+                          cursor: locked ? 'not-allowed' : 'pointer',
+                          width: 28,
+                          height: 28,
+                          borderRadius: 999,
+                          fontFamily: 'inherit',
+                          fontSize: 12,
+                          fontWeight: 500,
+                          color: on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-fg-2))',
+                          background: on
+                            ? 'rgb(var(--c-accent) / 0.14)'
+                            : 'rgb(var(--ink-1) / 0.5)',
+                          border: `1px solid ${on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-border))'}`,
+                          transition:
+                            'color 120ms var(--ease-out-strong), background-color 120ms var(--ease-out-strong), border-color 120ms var(--ease-out-strong)'
+                        }}
+                      >
+                        {t(`agents.schedule.weekdayInitial.${day}`)}
+                      </button>
+                    </HoverTip>
                   )
                 })}
               </div>

@@ -1,5 +1,4 @@
 {
-  "src/shared/assistant/inspector/InspectorTogglePill.tsx": 1,
   "src/shared/components/calendar/CalendarToolbar.tsx": 5,
   "src/shared/components/calendar/EventDetailDrawer.tsx": 3,
   "src/shared/components/calendar/EventFormModal.tsx": 2,

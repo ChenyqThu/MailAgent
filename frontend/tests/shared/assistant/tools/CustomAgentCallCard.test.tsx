@@ -12,7 +12,10 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
 
 await i18n.changeLanguage('zh-CN')
 
-function props(resultValue: unknown, overrides: Partial<ToolCallMessagePartProps> = {}): ToolCallMessagePartProps {
+function props(
+  resultValue: unknown,
+  overrides: Partial<ToolCallMessagePartProps> = {}
+): ToolCallMessagePartProps {
   return {
     type: 'tool-call',
     toolName: 'custom_agent_call',
@@ -129,6 +132,26 @@ describe('CustomAgentCallCard — six states', () => {
     await waitFor(() => expect(screen.getByText(/联网权限/)).toBeTruthy())
     fireEvent.click(screen.getByText('批准调用'))
     expect(respond).toHaveBeenCalledWith({ approved: true })
+  })
+
+  test('读不到这个 Agent：写「未知的自定义 Agent」，内部 id 只在悬停提示里', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('gone', { status: 404 }))
+    )
+    render(
+      <CustomAgentCallCard
+        {...props(undefined, {
+          args: { agent_id: 'reader_internal_7', instruction: '整理本周进展。' },
+          status: { type: 'requires-action', reason: 'interrupt' },
+          approval: { id: 'apr-call' }
+        })}
+      />
+    )
+    const name = await screen.findByText(i18n.t('chat.agentCallCard.unknownAgent'))
+    expect(document.body.textContent).not.toContain('reader_internal_7')
+    fireEvent.mouseEnter(name)
+    expect(screen.getByRole('tooltip').textContent).toBe('reader_internal_7')
   })
 })
 

@@ -54,6 +54,8 @@ export interface ReportEmailItemBlock {
   ai_summary?: string
   ai_action?: string
   source: ReportEmailSource
+  /** 新报告给键（replied / flagged / pinned）；老报告只有中文的 badges。 */
+  badge_keys?: string[]
   badges?: string[]
 }
 export interface ReportKeyPointsBlock {

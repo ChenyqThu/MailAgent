@@ -18,23 +18,24 @@ import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useEnvStore } from '@shared/state/env'
+import { toastInfo } from '@shared/state/toast'
+import type { ReportAgentConfig } from '@shared/api/types'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, memberRefKey } from '../shared'
 import { ComposerAutoFocusContext } from '../composerAutoFocus'
 import { useCustomAgentsEnabled, useNarrow, useReportConfig } from '../hooks'
-import {
-  EARLIEST_PENDING_RECORD,
-  useAgentsNavigation,
-  type AgentCreatePrefill
-} from '../navigation'
+import { useAgentsNavigation, type AgentCreatePrefill } from '../navigation'
 // 接缝收口（lane agent-config 已落盘）：设置档挂正式的配置页骨架（八区注册），
 // 新建走它 re-export 的 CustomAgentCreateView（design §8.4：新建只有设置档）。
 import { AgentSettingsView, CustomAgentCreateView } from '../settings/AgentSettingsView'
+import { SettingsChromeContext } from '../settings/chrome'
+import { readTriggerForm } from '../settings/customTriggerForm'
 import { TeamMemberCommands } from './TeamMemberCommands'
 import { TeamMemberList } from './TeamMemberList'
 import { TeamRecordPane } from './TeamRecordPane'
@@ -115,16 +116,7 @@ function MemberDetail({
       />
       {/* 页头：头像 + 名 + 视图档；主 Agent 给「去对话」（它就是全局对话本身，无记录档）。 */}
       <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-ink-border px-4">
-        {onBack != null && (
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t('agents.reports.backToList')}
-            className="grid size-8 shrink-0 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <ChevronLeft size={16} strokeWidth={2} />
-          </button>
-        )}
+        {onBack != null && <BackToListButton onBack={onBack} />}
         {member.ref.kind === 'main' ? (
           <AgentAvatar
             agentId={MAIN_ASSISTANT_SEED}
@@ -187,13 +179,49 @@ function MemberDetail({
               className="shrink-0 border-b border-ink-border-soft px-4 py-2 text-meta leading-relaxed text-ink-fg-2"
               data-no-chat-reason
             >
-              {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '⌘K' })}
+              {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '' })}
             </div>
           )}
           <AgentSettingsView member={member.ref} />
         </div>
       )}
     </div>
+  )
+}
+
+const EMBEDDED_CHROME = { embedded: true }
+
+/** 已经在跟进这条线程的自定义 Agent。 */
+function threadFollower(
+  agents: readonly ReportAgentConfig[],
+  threadKey: string
+): ReportAgentConfig | null {
+  return (
+    agents.find(
+      (cfg) =>
+        cfg.type === 'custom' &&
+        readTriggerForm(cfg.trigger).entries.some(
+          (entry) => entry.kind === 'email_filter' && entry.thread_ids?.includes(threadKey)
+        )
+    ) ?? null
+  )
+}
+
+/** 窄窗单栏时详情页头的返回按钮。 */
+function BackToListButton({ onBack }: { onBack: () => void }): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <HoverTip asChild text={t('agents.reports.backToList')} side="bottom">
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label={t('agents.reports.backToList')}
+        data-team-back
+        className="grid size-8 shrink-0 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+      >
+        <ChevronLeft size={16} strokeWidth={2} />
+      </button>
+    </HoverTip>
   )
 }
 
@@ -241,14 +269,14 @@ export function TeamWorkspace(): React.ReactElement {
   const effectiveTab = clampMemberTab(member, tab)
 
   // 🔴 换成员恒回第一档 —— 不是「保持上次视图」（design §8.1 容易漏的第 1 条）。
-  // 例外：它有运行在等批准，直接落到那一条。
-  const selectMember = (m: TeamMember, toPending: boolean, keyboard: boolean): void => {
+  // 例外：它有运行在等批准、或上次运行失败了，直接落到那一条。
+  const selectMember = (m: TeamMember, record: string | null, keyboard: boolean): void => {
     setSelectedKey(m.key)
     setByKeyboard(keyboard)
-    setTab(toPending ? 'record' : m.tabs[0])
+    setTab(record !== null ? 'record' : m.tabs[0])
     // 手动换成员 = 放弃深链的记录目标；留着它会在新成员的记录列里乱选一行。
     setFocusSessionId(null)
-    setFocusRecordKey(toPending ? EARLIEST_PENDING_RECORD : null)
+    setFocusRecordKey(record)
     // 窄窗里详情会盖掉清单：用按键走的时候先留在清单，回车再打开。
     if (narrow && !keyboard) setMobileDetail(true)
   }
@@ -306,20 +334,40 @@ export function TeamWorkspace(): React.ReactElement {
   const createRequested = useAgentsNavigation((state) => state.createRequested)
   const requestedPrefill = useAgentsNavigation((state) => state.createPrefill)
   const [handledCreate, setHandledCreate] = useState(false)
-  if (createRequested !== handledCreate) {
+  // 从邮件线程建跟进：这条线程已经有自定义 Agent 在跟进时，打开那一个，不再建第二个。
+  // 要等配置读到手才知道有没有；读失败就照常新建。
+  const prefillTrigger = requestedPrefill?.trigger
+  const followThread =
+    prefillTrigger?.kind === 'email_filter' ? (prefillTrigger.thread_ids?.[0] ?? null) : null
+  const waitForConfig = createRequested && followThread !== null && isLoading
+  if (createRequested !== handledCreate && !waitForConfig) {
     setHandledCreate(createRequested)
-    if (createRequested) startCreate(requestedPrefill)
+    const follower =
+      createRequested && followThread !== null ? threadFollower(agents, followThread) : null
+    if (follower) {
+      setCreating(false)
+      setSelectedKey(memberRefKey({ kind: 'agent', agentId: follower.id }))
+      setTab('settings')
+      setFocusSessionId(null)
+      setFocusRecordKey(null)
+      if (narrow) setMobileDetail(true)
+      toastInfo(
+        t('agents.custom.followup.exists', {
+          name: follower.title || t('agents.custom.runs.unknownAgent')
+        })
+      )
+    } else if (createRequested) startCreate(requestedPrefill)
   }
   useEffect(() => {
-    if (createRequested) clearAgentsNavigation()
-  }, [createRequested, clearAgentsNavigation])
+    if (createRequested && handledCreate) clearAgentsNavigation()
+  }, [createRequested, handledCreate, clearAgentsNavigation])
   const selectMemberAndStopCreating = (
     m: TeamMember,
-    toPending: boolean,
+    record: string | null,
     keyboard = false
   ): void => {
     setCreating(false)
-    selectMember(m, toPending, keyboard)
+    selectMember(m, record, keyboard)
   }
   const onPicked = useCallback(
     (recordKey: string) =>
@@ -381,14 +429,37 @@ export function TeamWorkspace(): React.ReactElement {
     />
   )
 
+  const createView = (
+    <CustomAgentCreateView
+      key={createPrefill?.key ?? ''}
+      prefill={createPrefill}
+      onCreated={showAgentSettings}
+    />
+  )
   const detail = creating ? (
-    // 同设置档：滚动归骨架自己那层，这里只做 flex 列（新建没有外层页头，骨架标题照常在）。
+    // 同设置档：滚动归骨架自己那层，这里只做 flex 列。宽窗没有外层页头，骨架标题照常在；
+    // 窄窗单栏要能回到清单，外层给一条带返回的页头，骨架就不再重复标题。草稿照常保留。
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-create>
-      <CustomAgentCreateView
-        key={createPrefill?.key ?? ''}
-        prefill={createPrefill}
-        onCreated={showAgentSettings}
-      />
+      {narrow ? (
+        <>
+          <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-ink-border px-4">
+            <BackToListButton
+              onBack={() => {
+                setCreating(false)
+                setMobileDetail(false)
+              }}
+            />
+            <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
+              {t('agents.custom.newTileTitle')}
+            </h2>
+          </div>
+          <SettingsChromeContext.Provider value={EMBEDDED_CHROME}>
+            {createView}
+          </SettingsChromeContext.Provider>
+        </>
+      ) : (
+        createView
+      )}
     </div>
   ) : (
     <ComposerAutoFocusContext.Provider value={!byKeyboard}>

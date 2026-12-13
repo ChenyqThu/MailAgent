@@ -28,6 +28,7 @@ import type { AgentRunState, EnrichedEmailMeta } from '@shared/api/types'
 import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { AnimatedBadgeStatus } from '@shared/components/ui/animated-badge'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
@@ -463,17 +464,33 @@ export function TeamRecordPane({
     if (focusTarget !== null && (focusHit || focusMissing)) onFocusConsumed?.()
   }, [focusTarget, focusHit, focusMissing, onFocusConsumed])
 
+  // 窗口太窄、记录列被强制收起时，点把手让记录列浮在详情上面，选好一条就收回。
+  const [overlay, setOverlay] = useState(false)
+  const overlayOpen = forcedCollapsed && overlay
+
   /** 用户自己点了一条：放弃还没找到的定位目标，免得它之后把选中抢走。 */
   const pick = (key: string, byKeyboard = false): void => {
     setPicked(key)
     onPickSource?.(byKeyboard)
     if (focusTarget !== null) onFocusConsumed?.()
+    if (!byKeyboard) setOverlay(false)
   }
 
   const effectiveCollapsed = forcedCollapsed || collapsed
 
   const recordKeys = [...(member.canChat ? [NEW_KEY] : []), ...rows.map((row) => row.key)]
   const columnRef = useRef<HTMLDivElement>(null)
+  const handleRef = useRef<HTMLButtonElement>(null)
+  // 点把手打开浮层时把焦点带进记录列：焦点留在把手上，Esc 就落不到记录列上。
+  const focusOverlayRef = useRef(false)
+  useEffect(() => {
+    if (!overlayOpen || !focusOverlayRef.current) return
+    focusOverlayRef.current = false
+    const column = columnRef.current
+    const target =
+      column?.querySelector<HTMLElement>('[tabindex="0"]') ?? column?.querySelector('button')
+    target?.focus({ preventScroll: true })
+  }, [overlayOpen])
   const move = (offset: -1 | 1): boolean => {
     const next = recordKeys[recordKeys.indexOf(effectiveKey ?? '') + offset]
     if (next === undefined) return false
@@ -522,12 +539,14 @@ export function TeamRecordPane({
         switch (entry.kind) {
           case 'run':
             return entry.run.sessionId != null ? (
-              <TeamRunTranscript run={entry.run} agentName={memberTitle} />
+              <TeamRunTranscript run={entry.run} agentName={memberTitle} agent={member.cfg} />
             ) : (
               <TeamRunStatsDetail run={entry.run} />
             )
           case 'runLog':
-            return <TeamRunTranscript run={entry.runLog} agentName={memberTitle} />
+            return (
+              <TeamRunTranscript run={entry.runLog} agentName={memberTitle} agent={member.cfg} />
+            )
           case 'session':
             // P4b — origin='team'（人以它身份开的交互会话）→ 续聊（真 composer）；
             // origin='agent'（headless run 的降级形态行）维持只读 —— untrusted trigger
@@ -592,31 +611,59 @@ export function TeamRecordPane({
           className="shrink-0 border-b border-ink-border-soft px-4 py-2 text-meta leading-relaxed text-ink-fg-2"
           data-no-chat-reason
         >
-          {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '⌘K' })}
+          {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '' })}
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
-        {effectiveCollapsed ? (
-          !forcedCollapsed && (
+      <div className="relative flex min-h-0 flex-1">
+        {effectiveCollapsed && (
+          <HoverTip asChild text={t('team.record.expandList')} side="right">
             <button
               type="button"
-              onClick={onToggleCollapsed}
+              ref={handleRef}
+              onClick={
+                forcedCollapsed
+                  ? () => {
+                      focusOverlayRef.current = true
+                      setOverlay(true)
+                    }
+                  : onToggleCollapsed
+              }
               aria-label={t('team.record.expandList')}
-              title={t('team.record.expandList')}
+              aria-expanded={forcedCollapsed ? overlayOpen : false}
               className="flex shrink-0 items-center justify-center border-r border-ink-border-soft text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
               style={{ width: HANDLE_WIDTH }}
               data-record-col-handle
             >
               <ChevronRight size={13} strokeWidth={2} />
             </button>
-          )
-        ) : (
+          </HoverTip>
+        )}
+        {overlayOpen && (
           <div
-            className="flex h-full shrink-0 flex-col border-r border-ink-border-soft"
+            aria-hidden
+            className="absolute inset-0 z-10"
+            onMouseDown={() => setOverlay(false)}
+            data-record-col-backdrop
+          />
+        )}
+        {(!effectiveCollapsed || overlayOpen) && (
+          <div
+            className={cn(
+              'flex h-full shrink-0 flex-col border-r border-ink-border-soft',
+              overlayOpen && 'absolute inset-y-0 left-0 z-20 bg-ink-2 shadow-md'
+            )}
             style={{ width: RECORD_COL_WIDTH }}
-            data-record-col
+            data-record-col={overlayOpen ? 'overlay' : 'docked'}
             ref={columnRef}
-            onKeyDown={onColumnKeyDown}
+            onKeyDown={(event) => {
+              if (overlayOpen && event.key === 'Escape' && !event.defaultPrevented) {
+                event.preventDefault()
+                setOverlay(false)
+                handleRef.current?.focus()
+                return
+              }
+              onColumnKeyDown(event)
+            }}
           >
             <div className="flex shrink-0 items-center gap-1 px-2 pb-1 pt-2">
               {member.canChat ? (
@@ -642,15 +689,24 @@ export function TeamRecordPane({
                   {t(source === 'matter' ? 'team.record.listTitleMatter' : 'team.record.listTitle')}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={onToggleCollapsed}
-                aria-label={t('team.record.collapseList')}
-                title={t('team.record.collapseList')}
-                className="grid size-6 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <ChevronLeft size={13} strokeWidth={2} />
-              </button>
+              <HoverTip asChild text={t('team.record.collapseList')} side="bottom">
+                <button
+                  type="button"
+                  onClick={
+                    overlayOpen
+                      ? () => {
+                          // 浮层收回后这颗按钮跟着卸载，焦点不交出去就掉到 body 上。
+                          setOverlay(false)
+                          handleRef.current?.focus()
+                        }
+                      : onToggleCollapsed
+                  }
+                  aria-label={t('team.record.collapseList')}
+                  className="grid size-6 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                >
+                  <ChevronLeft size={13} strokeWidth={2} />
+                </button>
+              </HoverTip>
             </div>
             <div className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-2">
               {failedQueries.length > 0 && (

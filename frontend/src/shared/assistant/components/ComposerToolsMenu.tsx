@@ -464,16 +464,18 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
             <>
               {/* 替换式（窄面板）：二级顶上是返回钮，回一级仍在同一颗触发器上。 */}
               <div className="mb-1 flex items-center gap-1 border-b border-ink-border-soft px-1.5 pb-1">
-                <button
-                  type="button"
-                  data-menu-back
-                  data-autofocus
-                  onClick={() => setView('root')}
-                  aria-label={t('chat.composer.back')}
-                  className="grid size-5 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-                >
-                  <ChevronLeft size={13} strokeWidth={2} />
-                </button>
+                <HoverTip asChild text={t('chat.composer.back')}>
+                  <button
+                    type="button"
+                    data-menu-back
+                    data-autofocus
+                    onClick={() => setView('root')}
+                    aria-label={t('chat.composer.back')}
+                    className="grid size-5 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+                  >
+                    <ChevronLeft size={13} strokeWidth={2} />
+                  </button>
+                </HoverTip>
                 <span className="truncate text-meta font-medium text-ink-fg-1">{subLabel}</span>
               </div>
               {subContent}

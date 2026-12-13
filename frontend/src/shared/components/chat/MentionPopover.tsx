@@ -195,6 +195,8 @@ export function MentionPopover({
           onRetry={() => void searchQ.refetch()}
           className="px-3 py-4"
         />
+      ) : searchQ.isPending ? (
+        <div className="px-3 py-4 text-aux text-ink-fg-3 text-center">{t('common.loading')}</div>
       ) : hits.length === 0 && !isSearching ? (
         <div className="px-3 py-4 text-micro text-ink-fg-3 text-center">
           {t('chat.mention.noResults', { query: debounced })}
@@ -234,6 +236,7 @@ function MentionItem({
   onSelect,
   onHover
 }: MentionItemProps): React.ReactElement {
+  const { t } = useTranslation()
   // SearchHit only exposes a bare `sender` (email address); the friendlier
   // `sender_name` lives on EmailDetail but isn't included in FTS5 search
   // hits. Display the address as-is — agents reading the popup can match
@@ -252,7 +255,9 @@ function MentionItem({
           highlighted ? 'bg-ink-3' : 'hover:bg-ink-3'
         )}
       >
-        <span className="text-meta text-ink-fg truncate">{hit.subject || '(无主题)'}</span>
+        <span className="text-meta text-ink-fg truncate">
+          {hit.subject || t('emailRow.noSubject')}
+        </span>
         <span className="text-micro font-mono text-ink-fg-3 truncate">
           {senderLabel} · #{hit.internal_id}
         </span>

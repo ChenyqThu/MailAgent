@@ -1,7 +1,7 @@
 // 群聊里由界面发起的那一轮：没落库的气泡和「正在跑」。放在视图之外，离开群以后成员继续回复，
 // 回来能接着看，也停得下来。键是会话 id（话题有自己的会话 id）。
 //
-// 气泡全部落库、这一轮也结束后整条删掉；没成功的气泡留着，等用户重试或放回输入框。
+// 气泡全部落库、这一轮也结束后整条删掉；没成功的和被停下的气泡留着，等用户重试、接着回复或放回输入框。
 
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -13,7 +13,8 @@ export interface GroupLocalBubble {
   kind: 'user' | 'speaker'
   agentId?: string
   text: string
-  status: 'streaming' | 'done' | 'failed'
+  /** stopped = 用户停止了本轮，这位成员只回了一半（不算失败）。 */
+  status: 'streaming' | 'done' | 'failed' | 'stopped'
   /** 失败原因；没有原因时由气泡显示 unknownError。 */
   error?: string
   /** 原始报错，放在「查看技术详情」里。 */

@@ -34,7 +34,8 @@ export const VISIBLE_COMPONENTS: ReadonlySet<string> = new Set([
   'RowHint',
   'MenuKbd',
   'GhostBtn',
-  'FmtBtn'
+  'FmtBtn',
+  'SessionSearchBox'
 ])
 const VISIBLE_PROPERTY = 'shortcutId'
 const VISIBLE_CALL = 'shortcutDisplay'

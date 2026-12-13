@@ -158,11 +158,19 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
               className={i > 0 ? 'mt-1' : undefined}
               onOpenThread={openThreadOf(m.id)}
             />
-            {m.failed && (
+            {(m.failed || m.stopped === true) && (
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-micro text-fail">
-                  {t('groupChat.speakerFailed', { error: m.error ?? t('groupChat.unknownError') })}
-                </span>
+                {m.failed ? (
+                  <span className="text-micro text-fail">
+                    {t('groupChat.speakerFailed', {
+                      error: m.error ?? t('groupChat.unknownError')
+                    })}
+                  </span>
+                ) : (
+                  <span data-bubble-stopped className="text-micro text-ink-fg-3">
+                    {t('groupChat.bubbleStopped')}
+                  </span>
+                )}
                 {m.id == null && localActions?.retrySpeaker != null && (
                   <button
                     type="button"
@@ -171,7 +179,7 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
                     className={LOCAL_ACTION_CLASS}
                   >
                     <RotateCcw size={13} strokeWidth={2} />
-                    {t('groupChat.retry')}
+                    {t(m.failed ? 'groupChat.retry' : 'groupChat.continueReply')}
                   </button>
                 )}
               </div>

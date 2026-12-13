@@ -1,11 +1,7 @@
 {
-  "src/shared/components/admin/DavMailHealthCard.tsx": 1,
-  "src/shared/components/agents/custom-agent/CapabilityCards.tsx": 1,
-  "src/shared/components/agents/team/TeamRecordDetail.tsx": 1,
   "src/shared/components/calendar/EventDetailDrawer.tsx": 1,
   "src/shared/components/calendar/detail/MatterEntryDetail.tsx": 1,
   "src/shared/components/library/LibraryTreePanel.tsx": 1,
   "src/shared/components/library/ParsedTextView.tsx": 2,
-  "src/shared/components/llm/LlmDashboardPage.tsx": 1,
   "src/shared/components/today/TodayItemRow.tsx": 1
 }

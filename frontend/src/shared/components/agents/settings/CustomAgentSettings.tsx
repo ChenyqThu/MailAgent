@@ -4,8 +4,9 @@
 //   • 新建是两段式：先建行，再写触发条件、授权和预算。
 //   • 「什么时候动」的规则在 customTriggerForm.ts，界面在 CustomTriggerSection.tsx。
 //   • 运行记录不在这里渲染（r7 §三 判据 6）：归团队页记录列。
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { describeError } from '@shared/lib/describeError'
 
 import type {
   AgentAvatarConfig,
@@ -15,7 +16,7 @@ import type {
   ReportConfigPatch
 } from '@shared/api/types'
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/components/ui/select'
-import { resolveApiBaseUrl, useEnabledModels } from '@shared/hooks/useLlmModels'
+import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess, useToastStore } from '@shared/state/toast'
@@ -39,11 +40,11 @@ import {
 } from '../navigation'
 import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
 import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
+import { exportAgentConfig } from '../exportAgentConfig'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { Field } from '../drawers/Field'
 import {
   DEFAULT_MAX_RUNS_PER_DAY,
-  errText,
   type ConnectorGrantMap,
   type ConnectorToolGrantMap,
   type SessionsGrant,
@@ -57,6 +58,7 @@ import { SettingsScaffold } from './sections'
 import { ModelGroup, NumberInput, SettingRow } from './controls'
 import { CustomTriggerSection } from './CustomTriggerSection'
 import {
+  addTrigger,
   followTriggerForm,
   readTriggerForm,
   sameTriggers,
@@ -168,6 +170,31 @@ function slugifyTitle(title: string): string {
   return slug || `custom_${Date.now().toString(36)}`
 }
 
+/** 滚到触发区，聚焦正在编辑的那条的第一栏（没有在编辑的就是第一栏）。 */
+function revealTriggerArea(anchorId: string): void {
+  const node = document.getElementById(anchorId)
+  node?.scrollIntoView({ block: 'center' })
+  node?.querySelector<HTMLElement>('input:not(:disabled)')?.focus({ preventScroll: true })
+}
+
+/** 同名的 Agent 已经存在（409 E_CONFLICT）时依次试 `_2`、`_3`…：id 用户看不到，不该让用户处理。 */
+const MAX_ID_TRIES = 20
+async function createWithFreeId(
+  base: string,
+  create: (id: string) => Promise<unknown>
+): Promise<string> {
+  for (let n = 1; ; n += 1) {
+    const id = n === 1 ? base : `${base}_${n}`
+    try {
+      await create(id)
+      return id
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code
+      if (code !== 'E_CONFLICT' || n >= MAX_ID_TRIES) throw error
+    }
+  }
+}
+
 export function CustomAgentSettings({
   cfg,
   prefill = null,
@@ -212,13 +239,21 @@ export function CustomAgentSettings({
     TriggerField | 'title' | 'computerUse' | 'maxRunsPerDay' | 'maxRunSeconds'
   >()
   const maxRunsField = fieldError.props('maxRunsPerDay')
-  // 「立即运行」因为到了每日上限没执行时，提示里的「调整上限」会带人到这一项。
+  // 「立即运行」因为到了每日上限没执行时，提示里的「调整上限」会带人到这一项；运行超时的记录
+  // 里「调整运行时限」带人到单次时限。
   const fieldIntent = useAgentSettingsFieldIntent((state) => state.intent)
   const showFieldError = fieldError.show
   useEffect(() => {
-    if (!cfg || fieldIntent?.agentId !== cfg.id) return
+    if (!cfg || fieldIntent?.agentId !== cfg.id || fieldIntent.field === 'trigger') return
     useAgentSettingsFieldIntent.getState().set(null)
-    showFieldError(fieldIntent.field, t('agents.custom.runs.raiseLimitHint'))
+    showFieldError(
+      fieldIntent.field,
+      t(
+        fieldIntent.field === 'maxRunSeconds'
+          ? 'agents.custom.runs.raiseTimeLimitHint'
+          : 'agents.custom.runs.raiseLimitHint'
+      )
+    )
   }, [cfg, fieldIntent, showFieldError, t])
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -247,6 +282,27 @@ export function CustomAgentSettings({
     fieldError.clear()
     setSaveFailed(false)
   }
+
+  // ⌘K「添加触发条件」：加一条新的（正在编辑的那条没填对就不加，免得丢改动），滚到触发区并聚焦。
+  const triggerAnchor = useId()
+  // 加了新条件时要等它渲染出来再聚焦，记一笔留给下面那个 effect。
+  const revealAfterAdd = useRef(false)
+  const setTriggerForm = form.set
+  useEffect(() => {
+    if (!cfg || fieldIntent?.agentId !== cfg.id || fieldIntent.field !== 'trigger') return
+    useAgentSettingsFieldIntent.getState().set(null)
+    if (multiTrigger && triggerError(values.trigger) === null) {
+      revealAfterAdd.current = true
+      setTriggerForm({ trigger: addTrigger(values.trigger) })
+    } else {
+      revealTriggerArea(triggerAnchor)
+    }
+  }, [cfg, fieldIntent, multiTrigger, values.trigger, setTriggerForm, triggerAnchor])
+  useEffect(() => {
+    if (!revealAfterAdd.current) return
+    revealAfterAdd.current = false
+    revealTriggerArea(triggerAnchor)
+  }, [values.trigger, triggerAnchor])
 
   const policyEntries = triggerEntries(values.trigger)
   const policyTriggerKind = policyEntries.some((entry) => entry.kind === 'email_filter')
@@ -301,7 +357,7 @@ export function CustomAgentSettings({
     window.setTimeout(() => setSaveDone(false), 1600)
   }
   const requestFailed = (e: unknown): void => {
-    setErr(errText(e))
+    setErr(t('agentSettings.saveFailed', { reason: describeError(e, t).message }))
     setSaveFailed(true)
   }
 
@@ -320,21 +376,23 @@ export function CustomAgentSettings({
       max_run_seconds: values.maxRunSeconds
     }
     if (!cfg) {
-      const id = values.createdId ?? slugifyTitle(title)
       const row = {
         title,
         description: values.description.trim() || null,
         enabled: values.enabled,
         prompt: values.prompt.trim() || null
       }
-      const ensureCreated: Promise<unknown> =
+      const ensureCreated: Promise<string> =
         values.createdId !== null
-          ? Promise.resolve()
-          : createAgent({ id, type: 'custom', ...row, model: values.model || null }).then(() =>
+          ? Promise.resolve(values.createdId)
+          : createWithFreeId(slugifyTitle(title), (id) =>
+              createAgent({ id, type: 'custom', ...row, model: values.model || null })
+            ).then((id) => {
               form.set({ createdId: id })
-            )
+              return id
+            })
       void ensureCreated
-        .then(() =>
+        .then((id) =>
           save(id, {
             ...row,
             model: values.model,
@@ -342,9 +400,9 @@ export function CustomAgentSettings({
             tool_policy: { ...buildToolPolicy(null), allowed_tools: selectedTools },
             budget,
             ...(dirty.avatar ? { avatar: values.avatar } : {})
-          })
+          }).then(() => id)
         )
-        .then(() => {
+        .then((id) => {
           clearSettingsDraft(draftKey)
           onCreated?.(id)
           // 用户在表单里关掉了 Agent 或条件时，它不会跟进，就不这么说。
@@ -413,29 +471,9 @@ export function CustomAgentSettings({
 
   const onExport = (): void => {
     if (!cfg) return
-    setErr(null)
-    void fetch(`${resolveApiBaseUrl()}/report-agents/${encodeURIComponent(cfg.id)}/export`, {
-      credentials: 'include'
-    })
-      .then(async (response) => {
-        const envelope = (await response.json()) as { data?: unknown; error?: { message?: string } }
-        if (!response.ok || !envelope.data)
-          throw new Error(envelope.error?.message ?? response.statusText)
-        const url = URL.createObjectURL(
-          new Blob([JSON.stringify(envelope.data, null, 2)], { type: 'application/json' })
-        )
-        const anchor = document.createElement('a')
-        const slug =
-          (cfg.title || cfg.id)
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-|-$/g, '') || cfg.id
-        anchor.href = url
-        anchor.download = `agent-${slug}.json`
-        anchor.click()
-        URL.revokeObjectURL(url)
-      })
-      .catch((error: unknown) => setErr(errText(error)))
+    exportAgentConfig(cfg).catch((error: unknown) =>
+      toastFailure({ title: t('agents.custom.exportFailed', { name: cfg.title }), error, t })
+    )
   }
 
   return (
@@ -584,16 +622,18 @@ export function CustomAgentSettings({
           />
         ),
         when: (
-          <CustomTriggerSection
-            form={values.trigger}
-            onChange={(trigger) => edit({ trigger })}
-            multi={multiTrigger}
-            calendarEvents={calendarTriggerEnabled}
-            // 新建时什么都还没存，说明一律按「保存后」写。
-            changed={dirty.trigger || !cfg}
-            agentOn={agentOn}
-            fieldError={fieldError}
-          />
+          <div id={triggerAnchor}>
+            <CustomTriggerSection
+              form={values.trigger}
+              onChange={(trigger) => edit({ trigger })}
+              multi={multiTrigger}
+              calendarEvents={calendarTriggerEnabled}
+              // 新建时什么都还没存，说明一律按「保存后」写。
+              changed={dirty.trigger || !cfg}
+              agentOn={agentOn}
+              fieldError={fieldError}
+            />
+          </div>
         ),
         capabilities: (
           <>

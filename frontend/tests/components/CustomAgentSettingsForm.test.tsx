@@ -40,7 +40,7 @@ vi.mock('../../src/shared/components/agents/custom-agent/AutomationPolicySection
 
 import i18n from '@shared/i18n'
 import { qk } from '@shared/lib/queryKeys'
-import { useToastStore } from '@shared/state/toast'
+import { undoLatestToast, useToastStore } from '@shared/state/toast'
 import type {
   CustomAgentTriggerV2Entry,
   ReportAgentConfig,
@@ -154,7 +154,7 @@ const rows = (): HTMLElement[] =>
 const clickInRow = (index: number, name: string): void => {
   fireEvent.click(within(rows()[index]).getByRole('button', { name }))
 }
-const sender = (): HTMLInputElement => screen.getByPlaceholderText<HTMLInputElement>(/^发件人正则/)
+const sender = (): HTMLInputElement => screen.getByLabelText<HTMLInputElement>('发件人')
 /** 按钮名在失败 / 成功态会变成「保存 保存」「保存 已保存」「已保存」。 */
 const clickSave = (): void => {
   fireEvent.click(screen.getByRole('button', { name: /^(已)?保存/ }))
@@ -264,7 +264,7 @@ describe('多条触发条件之间切换编辑', () => {
   test('删除编辑中的条目，编辑器收起', async () => {
     await open(two)
     clickInRow(0, '删除')
-    expect(screen.queryByPlaceholderText(/^发件人正则/)).toBeNull()
+    expect(screen.queryByLabelText('发件人')).toBeNull()
     expect(savedTriggers(await save())).toEqual([email('b')])
   })
 
@@ -275,6 +275,43 @@ describe('多条触发条件之间切换编辑', () => {
     expect(sender().value).toBe('')
     expect(screen.getByRole('alert').textContent).toContain('邮件触发至少填一项')
     expect(document.activeElement).toBe(sender())
+  })
+
+  test('删掉一条可以撤销：放回原来的位置，等于没改过', async () => {
+    await open({ trigger: { v: 2, triggers: [email('a'), email('b'), email('c')] } })
+    clickInRow(1, '删除')
+    expect(rows()).toHaveLength(2)
+    expect(document.querySelector('[data-settings-unsaved]')).toBeTruthy()
+    expect(toasts()).toContain('已删除触发条件「邮件事件 · b@corp」')
+    act(() => void undoLatestToast())
+    expect(rows()).toHaveLength(3)
+    expect(within(rows()[1]).getByText(/b@corp/)).toBeTruthy()
+    expect(document.querySelector('[data-settings-unsaved]')).toBeNull()
+  })
+
+  test('正则写错：保存前就拦下，错误显示在那一栏下面并聚焦，不发请求', async () => {
+    await open(two)
+    fireEvent.change(sender(), { target: { value: 'dms@corp\\.com(' } })
+    clickSave()
+    expect(await screen.findByText(/这条正则写得不对/)).toBeTruthy()
+    expect(document.activeElement).toBe(sender())
+    expect(sender().getAttribute('aria-invalid')).toBe('true')
+    expect(api.report.setConfig).not.toHaveBeenCalled()
+  })
+
+  test('Python 写法的正则（开头 (?i)、命名组 (?P<x>…)）不误拦', async () => {
+    await open(two)
+    fireEvent.change(sender(), { target: { value: '(?i)(?P<user>\\w+)@corp' } })
+    expect(savedTriggers(await save())[0]).toEqual(
+      email('a', { sender_pattern: '(?i)(?P<user>\\w+)@corp' })
+    )
+  })
+
+  test('每一栏都有标签，填了内容也看得出是哪一栏', async () => {
+    await open(two)
+    for (const name of ['发件人', '主题', '文件夹', '线程']) {
+      expect(screen.getByLabelText(name)).toBeTruthy()
+    }
   })
 
   test('行内开关和编辑器里的开关是同一个', async () => {
@@ -487,7 +524,10 @@ describe('未保存的改动', () => {
     api.report.setConfig.mockRejectedValueOnce(new Error('磁盘满了'))
     fireEvent.change(prompt(), { target: { value: 'new' } })
     await save()
-    expect((await screen.findByRole('alert')).textContent).toContain('磁盘满了')
+    // 说人话，后端原文不进页面。
+    const alert = (await screen.findByRole('alert')).textContent
+    expect(alert).toContain('没保存上，你的修改还在')
+    expect(alert).not.toContain('磁盘满了')
     expect(document.querySelector('[data-settings-unsaved]')).toBeTruthy()
     await save()
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
@@ -674,7 +714,7 @@ describe('新建', () => {
     fireEvent.click(button('按时间'))
     api.report.setConfig.mockRejectedValueOnce(new Error('boom'))
     clickCreate()
-    expect((await screen.findByRole('alert')).textContent).toContain('boom')
+    expect((await screen.findByRole('alert')).textContent).toContain('没保存上，你的修改还在')
     clickCreate()
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('helper'))
     expect(createAgent).toHaveBeenCalledTimes(1)
@@ -688,6 +728,37 @@ describe('新建', () => {
     cleanup()
     openCreate()
     expect(screen.getByPlaceholderText<HTMLInputElement>('如 DMS 审批助手').value).toBe('')
+  })
+
+  test('同名的已经有了：id 自动加后缀再建，不让用户处理', async () => {
+    const conflict = Object.assign(new Error("report_agent 'helper' already exists"), {
+      code: 'E_CONFLICT'
+    })
+    createAgent.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict)
+    const onCreated = openCreate()
+    fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), {
+      target: { value: 'Helper' }
+    })
+    clickCreate()
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('helper_3'))
+    expect(createAgent.mock.calls.map((call) => call[0].id)).toEqual([
+      'helper',
+      'helper_2',
+      'helper_3'
+    ])
+    expect(api.report.setConfig.mock.calls[0][0]).toBe('helper_3')
+    expect(screen.queryByText(/already exists/)).toBeNull()
+  })
+
+  test('别的失败不改名重试', async () => {
+    createAgent.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'E_INTERNAL' }))
+    openCreate()
+    fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), {
+      target: { value: 'Helper' }
+    })
+    clickCreate()
+    expect((await screen.findByRole('alert')).textContent).toContain('没保存上')
+    expect(createAgent).toHaveBeenCalledTimes(1)
   })
 })
 

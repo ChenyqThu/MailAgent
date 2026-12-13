@@ -247,9 +247,14 @@ describe('GroupDetailsPane', () => {
     await waitFor(() => expect(screen.getByText('26.3%')).toBeTruthy())
     expect(screen.getByText('3.5')).toBeTruthy()
     // 整窗 cost 全 NULL = 未知（≠ $0.00）。
-    expect(screen.getByText(/7 次 · 用量 12000 · —/)).toBeTruthy()
+    expect(screen.getByText(/7 次 · 12000 token · —/)).toBeTruthy()
     // 24h 行照常有数字。
-    expect(screen.getByText(/20 次 · 用量 40000 · \$0.40/)).toBeTruthy()
+    expect(screen.getByText(/20 次 · 40000 token · \$0.40/)).toBeTruthy()
+    // 每条进度条写明是哪一项（发言次数、token），不只是「7 / 10」。
+    expect(screen.getByText('发言 7 / 10 次')).toBeTruthy()
+    // 带中文的说明不用 11px 等宽字。
+    expect(screen.getByText('发言 7 / 10 次').className).not.toContain('font-mono')
+    expect(screen.getByText(/^token 12000 \/ \d+$/)).toBeTruthy()
     expect(screen.getByText(/上次停止：本轮回复次数已达上限/)).toBeTruthy()
     // 进度条：7 / 配置的 10 = 70%；cost 未知 → 那条不画（不是画一条 0%）。
     const turnsBar = container.querySelector('[data-usage-bar="turns"]') as HTMLElement
@@ -507,6 +512,8 @@ describe('GroupDetailsPane', () => {
 
     fireEvent.click(screen.getByText('清空历史'))
     const clearDialog = await screen.findByRole('alertdialog')
+    // 不可逆的确认点名是哪个群。
+    expect(within(clearDialog).getByText('清空「项目对齐群」的全部消息？')).toBeTruthy()
     fireEvent.click(within(clearDialog).getByRole('button', { name: '清空历史' }))
     await waitFor(() =>
       expect(mockRequest).toHaveBeenCalledWith(

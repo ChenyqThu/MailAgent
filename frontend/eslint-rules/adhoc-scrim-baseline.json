@@ -3,6 +3,5 @@
   "src/shared/components/calendar/RecurrenceScopeDialog.tsx": 1,
   "src/shared/components/keyboard/KeyboardHelpModal.tsx": 1,
   "src/shared/components/layout/Sidebar.tsx": 1,
-  "src/shared/components/notifications/NotificationBellBadge.tsx": 1,
-  "src/shared/components/settings/parts/FolderPrefRows.tsx": 1
+  "src/shared/components/notifications/NotificationBellBadge.tsx": 1
 }

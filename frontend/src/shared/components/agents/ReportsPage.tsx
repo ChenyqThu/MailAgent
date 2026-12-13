@@ -8,7 +8,7 @@
 // 窄屏（<780，只在 web 构件里够得着）的单栏切换同样看 URL：有 `$reportId` 就是详情、
 // 没有就是清单，「返回列表」= 导航回 `/reports`。原来那个 `mobileDetail` state 一并
 // 退役 —— 留着它的话，通知深链直接落详情路由时它还是 false，会停在清单上。
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +25,7 @@ import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useNowTick } from '@shared/hooks/useNowTick'
+import { useExitingRows } from '@shared/hooks/useExitingRows'
 import { pickNeighbor } from '@shared/hooks/useListContinuity'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
@@ -36,6 +37,7 @@ import { Skeleton, SkeletonCard } from '@shared/components/feedback/LoadingSkele
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { LeavingRow } from '@shared/components/ui/LeavingRow'
 import { BlockRenderer } from './BlockRenderer'
 import { EmailSourcePanel } from './EmailSourcePanel'
 import { ReportExportButton } from './ReportExportButton'
@@ -173,7 +175,7 @@ function ReportListRow({
             }}
           >
             {item.cadence === 'custom'
-              ? agentTitle || item.agent_id
+              ? agentTitle || t('common.unknownAgent')
               : item.report_date.slice(5).replace('-', '/')}
           </span>
           {item.cadence !== 'custom' && (
@@ -272,21 +274,27 @@ function ReportListRow({
 const PREFETCH_THRESHOLD_PX = 200
 
 /** 清单的显示顺序：按周期生成的在前，自定义 Agent 写的按 Agent 分组在后。 */
-function groupReports(items: ReportListItem[]): {
-  scheduled: ReportListItem[]
-  customGroups: Array<[agentId: string, reports: ReportListItem[]]>
+function groupReports<T extends { item: ReportListItem }>(
+  rows: readonly T[]
+): {
+  scheduled: T[]
+  customGroups: Array<[agentId: string, reports: T[]]>
 } {
-  const groups = new Map<string, ReportListItem[]>()
-  for (const item of items) {
-    if (item.cadence !== 'custom') continue
-    const group = groups.get(item.agent_id) ?? []
-    group.push(item)
-    groups.set(item.agent_id, group)
+  const groups = new Map<string, T[]>()
+  for (const row of rows) {
+    if (row.item.cadence !== 'custom') continue
+    const group = groups.get(row.item.agent_id) ?? []
+    group.push(row)
+    groups.set(row.item.agent_id, group)
   }
   return {
-    scheduled: items.filter((item) => item.cadence !== 'custom'),
+    scheduled: rows.filter((row) => row.item.cadence !== 'custom'),
     customGroups: [...groups.entries()]
   }
+}
+
+function reportIdOf(item: ReportListItem): string {
+  return item.id
 }
 
 /** 报告页上这张列表的单键。只在报告页挂，导航速览里不挂。 */
@@ -379,16 +387,44 @@ export function ReportList({
       onFetchMore()
     }
   }
-  const { scheduled, customGroups } = useMemo(() => groupReports(items), [items])
+  // 删除（含按 ⌫、⌘K）后行先收起再离开，下面的行不会突然跳上来；换筛选时整批替换，不做动画。
+  const [shownFilter, setShownFilter] = useState(filter)
+  const filterChanged = shownFilter !== filter
+  if (filterChanged) setShownFilter(filter)
+  const rows = useExitingRows(items, reportIdOf, !filterChanged && !loading)
+  const { scheduled, customGroups } = useMemo(() => groupReports(rows), [rows])
   const listRef = useRef<HTMLDivElement>(null)
   const nav = useListRowNav({
     listRef,
-    ids: [...scheduled, ...customGroups.flatMap(([, group]) => group)].map((it) => it.id),
+    ids: [...scheduled, ...customGroups.flatMap(([, group]) => group)]
+      .filter((row) => !row.leaving)
+      .map((row) => row.item.id),
     currentId: selectedId
   })
   // 没有方向键的地方（导航速览）每一行都要能用 Tab 走到。
   const rowProps = (id: string): ReturnType<typeof nav.rowProps> =>
     keys ? nav.rowProps(id) : { ...nav.rowProps(id), tabIndex: 0 }
+  const renderRow = (
+    { key, item: it, leaving }: (typeof rows)[number],
+    agentId?: string
+  ): React.ReactElement => {
+    const row = (
+      <ReportListRow
+        rowProps={rowProps(it.id)}
+        item={it}
+        agentTitle={agentId === undefined ? undefined : agentNames[agentId]}
+        agentAvatar={agentId === undefined ? undefined : agentAvatars[agentId]}
+        selected={it.id === selectedId}
+        onClick={() => onSelect(it.id)}
+        onDelete={onDelete && (() => onDelete(it.id))}
+      />
+    )
+    return leaving ? (
+      <LeavingRow key={`leaving-${key}`}>{row}</LeavingRow>
+    ) : (
+      <Fragment key={key}>{row}</Fragment>
+    )
+  }
   return (
     <div
       style={{
@@ -466,16 +502,7 @@ export function ReportList({
           <ReportsEmpty filter={filter} onFilter={onFilter} readOnly={onDelete === undefined} />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {scheduled.map((it) => (
-              <ReportListRow
-                key={it.id}
-                rowProps={rowProps(it.id)}
-                item={it}
-                selected={it.id === selectedId}
-                onClick={() => onSelect(it.id)}
-                onDelete={onDelete && (() => onDelete(it.id))}
-              />
-            ))}
+            {scheduled.map((row) => renderRow(row))}
             {customGroups.map(([agentId, group]) => (
               <section key={agentId} style={{ marginTop: scheduled.length > 0 ? 12 : 2 }}>
                 <div
@@ -488,22 +515,15 @@ export function ReportList({
                   }}
                 >
                   <AgentAvatar agentId={agentId} config={agentAvatars[agentId]} size={20} />
-                  <span style={{ fontWeight: 600 }}>{agentNames[agentId] || agentId}</span>
+                  <span style={{ fontWeight: 600 }} title={agentNames[agentId] ? undefined : agentId}>
+                    {agentNames[agentId] || t('common.unknownAgent')}
+                  </span>
                   <span style={{ flex: 1 }} />
-                  <span style={{ fontFamily: 'ui-monospace, monospace' }}>{group.length}</span>
+                  <span style={{ fontFamily: 'ui-monospace, monospace' }}>
+                    {group.filter((row) => !row.leaving).length}
+                  </span>
                 </div>
-                {group.map((it) => (
-                  <ReportListRow
-                    key={it.id}
-                    rowProps={rowProps(it.id)}
-                    item={it}
-                    agentTitle={agentNames[agentId]}
-                    agentAvatar={agentAvatars[agentId]}
-                    selected={it.id === selectedId}
-                    onClick={() => onSelect(it.id)}
-                    onDelete={onDelete && (() => onDelete(it.id))}
-                  />
-                ))}
+                {group.map((row) => renderRow(row, agentId))}
               </section>
             ))}
             {isFetchingMore && (
@@ -629,7 +649,12 @@ function FailedState({
         </p>
       </div>
       {run && labels && (
-        <HoverTip text={labels.hint} side="bottom" portal>
+        <HoverTip
+          text={labels.hint}
+          shortcut={run.kind === 'regenerate' ? 'reportsRegenerate' : undefined}
+          side="bottom"
+          portal
+        >
           <button
             type="button"
             onClick={run.start}
@@ -862,7 +887,12 @@ export function ReportDetailView({
             </button>
           )}
           {run && labels && (
-            <HoverTip text={labels.hint} side="bottom" portal>
+            <HoverTip
+              text={labels.hint}
+              shortcut={run.kind === 'regenerate' ? 'reportsRegenerate' : undefined}
+              side="bottom"
+              portal
+            >
               <button
                 type="button"
                 onClick={run.start}
@@ -1042,8 +1072,10 @@ export function ReportsPage(): React.ReactElement {
     if (!item) return
     // 地址栏点名的那份被删：移到相邻的一份，撤销时再回来。没点名时列表第一份自动顶上。
     const wasPicked = pickedId === id
-    const { scheduled, customGroups } = groupReports(items)
-    const ids = [...scheduled, ...customGroups.flatMap(([, group]) => group)].map((it) => it.id)
+    const { scheduled, customGroups } = groupReports(items.map((it) => ({ item: it })))
+    const ids = [...scheduled, ...customGroups.flatMap(([, group]) => group)].map(
+      (row) => row.item.id
+    )
     const next = pickNeighbor(
       ids,
       ids.filter((it) => it !== id),

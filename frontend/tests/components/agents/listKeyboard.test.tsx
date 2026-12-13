@@ -308,8 +308,9 @@ describe('群聊列表', () => {
 
   test('打开着的群在 ⌘K 里可以改名和删除', () => {
     show()
-    const [registration] = useCommandContext.getState().registrations
-    expect(registration.title).toBe('这个群聊 · 群1')
+    const registration = useCommandContext
+      .getState()
+      .registrations.find((r) => r.title === '这个群聊 · 群1')!
     expect(registration.commands.map((c) => c.label)).toEqual([
       i18n.t('groupChat.rename'),
       i18n.t('groupChat.delete')

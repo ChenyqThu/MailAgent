@@ -40,7 +40,10 @@ import { qk } from '@shared/lib/queryKeys'
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { enumLabel } from '@shared/lib/enumLabel'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
@@ -293,8 +296,13 @@ export function GroupDetailsPane({
       toastSuccess(t('groupChat.clearHistoryDone'))
       void qc.invalidateQueries({ queryKey: qk.chat.messages(sessionId) })
     },
-    onError: (err) =>
-      toastError(t('groupChat.clearHistoryFailed'), hintOf(err) ?? describeError(err, t).message),
+    onError: (error) =>
+      toastFailure({
+        title: t('groupChat.clearHistoryFailed'),
+        error,
+        t,
+        detail: hintOf(error)
+      }),
     onSettled: () => setConfirmClear(false)
   })
 
@@ -388,22 +396,23 @@ export function GroupDetailsPane({
                       className="flex w-[7.5rem] shrink-0"
                     />
                   )}
-                  <button
-                    type="button"
-                    data-remove-member={id}
-                    onClick={() =>
-                      removeMember.mutate({
-                        id,
-                        mode: modes[id],
-                        wasJudge: config.judgeAgentId === id
-                      })
-                    }
-                    aria-label={t('groupChat.details.removeMember')}
-                    title={t('groupChat.details.removeMember')}
-                    className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 opacity-0 transition-opacity duration-fast hover:bg-ink-4 hover:text-fail group-hover/member:opacity-100 focus-visible:opacity-100"
-                  >
-                    <X size={13} strokeWidth={2} />
-                  </button>
+                  <HoverTip asChild text={t('groupChat.details.removeMember')}>
+                    <button
+                      type="button"
+                      data-remove-member={id}
+                      onClick={() =>
+                        removeMember.mutate({
+                          id,
+                          mode: modes[id],
+                          wasJudge: config.judgeAgentId === id
+                        })
+                      }
+                      aria-label={t('groupChat.details.removeMember')}
+                      className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 opacity-0 transition-opacity duration-fast hover:bg-ink-4 hover:text-fail group-hover/member:opacity-100 focus-visible:opacity-100"
+                    >
+                      <X size={13} strokeWidth={2} />
+                    </button>
+                  </HoverTip>
                 </div>
               )
               return leaving ? (
@@ -569,7 +578,7 @@ export function GroupDetailsPane({
       <ConfirmDialog
         open={confirmClear}
         onOpenChange={(open) => !open && setConfirmClear(false)}
-        title={t('groupChat.clearHistoryTitle')}
+        title={t('groupChat.clearHistoryTitle', { name: groupTitle })}
         description={t('groupChat.clearHistoryBody')}
         confirmLabel={t('groupChat.clearHistoryConfirm')}
         busy={clearM.isPending}
@@ -686,16 +695,17 @@ function NumericField({
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 flex-1 text-body text-ink-fg">{label}</span>
         {typeof value === 'number' && (
-          <button
-            type="button"
-            data-reset={fieldKey}
-            aria-label={resetLabel}
-            title={resetLabel}
-            onClick={() => onCommit(null)}
-            className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-          >
-            <RotateCcw size={13} strokeWidth={2} />
-          </button>
+          <HoverTip asChild text={resetLabel}>
+            <button
+              type="button"
+              data-reset={fieldKey}
+              aria-label={resetLabel}
+              onClick={() => onCommit(null)}
+              className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+            >
+              <RotateCcw size={13} strokeWidth={2} />
+            </button>
+          </HoverTip>
         )}
         <Input
           type="number"
@@ -864,6 +874,10 @@ function UsageSection({
       tokens: w?.tokens ?? 0,
       cost: typeof w?.costUsd === 'number' ? `$${w.costUsd.toFixed(2)}` : unknown
     })
+  const lastStop =
+    metrics?.lastStopReason != null
+      ? enumLabel(t, 'groupChat.stopped', metrics.lastStopReason, { onUnknown: 'generic' })
+      : null
   const caps = useMemo(
     () => ({
       turns: config.hourlyTurns ?? HOURLY_TURNS_DEFAULT,
@@ -907,22 +921,42 @@ function UsageSection({
           </div>
           {/* 小时地板的三条进度条（cap = 配置值 ?? 出厂默认）。24h 窗口没有对应地板，只报数字。
             cost 整窗未知（NULL ≠ 0）→ 那条不画：画一条 0% 的条等于宣称「这小时没花钱」。 */}
-          <UsageBar name="turns" used={metrics?.last1h.turns ?? 0} cap={caps.turns} />
-          <UsageBar name="tokens" used={metrics?.last1h.tokens ?? 0} cap={caps.tokens} />
+          <UsageBar
+            name="turns"
+            used={metrics?.last1h.turns ?? 0}
+            cap={caps.turns}
+            text={t('groupChat.details.capTurns', {
+              used: metrics?.last1h.turns ?? 0,
+              cap: caps.turns
+            })}
+          />
+          <UsageBar
+            name="tokens"
+            used={metrics?.last1h.tokens ?? 0}
+            cap={caps.tokens}
+            text={t('groupChat.details.capTokens', {
+              used: metrics?.last1h.tokens ?? 0,
+              cap: caps.tokens
+            })}
+          />
           {typeof metrics?.last1h.costUsd === 'number' && (
-            <UsageBar name="cost" used={metrics.last1h.costUsd} cap={caps.usd} />
+            <UsageBar
+              name="cost"
+              used={metrics.last1h.costUsd}
+              cap={caps.usd}
+              text={t('groupChat.details.capCost', {
+                used: metrics.last1h.costUsd.toFixed(2),
+                cap: caps.usd.toFixed(2)
+              })}
+            />
           )}
           <div className="flex items-center justify-between gap-2">
             <span>{t('groupChat.details.last24h')}</span>
             <span className="font-mono">{windowText(metrics?.last24h)}</span>
           </div>
-          {metrics?.lastStopReason != null && (
-            <div className="text-aux text-ink-fg-3">
-              {t('groupChat.details.lastStop', {
-                reason: t(`groupChat.stopped.${metrics.lastStopReason}`, {
-                  defaultValue: metrics.lastStopReason
-                })
-              })}
+          {lastStop !== null && (
+            <div className="text-aux text-ink-fg-3" title={lastStop.title}>
+              {t('groupChat.details.lastStop', { reason: lastStop.text })}
             </div>
           )}
         </div>
@@ -958,7 +992,7 @@ function UsageSection({
               <span className="min-w-0 flex-1 truncate text-ink-fg-1">{titleOf(turn.agentId)}</span>
               <span className="shrink-0">{t(`groupChat.outcome.${turn.outcome}`)}</span>
               <span className="shrink-0 font-mono tabular-nums">
-                {(turn.tokensInput ?? 0) + (turn.tokensOutput ?? 0)}
+                {t('common.token', { n: (turn.tokensInput ?? 0) + (turn.tokensOutput ?? 0) })}
               </span>
               <span className="shrink-0 font-mono tabular-nums">
                 {typeof turn.costUsd === 'number' ? `$${turn.costUsd.toFixed(2)}` : unknown}
@@ -971,18 +1005,20 @@ function UsageSection({
   )
 }
 
-/** 一条用量进度条（≥80% 警色、≥100% 失败色）。`name` 只作探针属性，不出文案。 */
+/** 一条用量进度条（≥80% 警色、≥100% 失败色）。`name` 只作探针属性；`text` 写明是哪一项和单位。 */
 function UsageBar({
   name,
   used,
-  cap
+  cap,
+  text
 }: {
   name: string
   used: number
   cap: number
+  text: string
 }): React.ReactElement {
-  const { t } = useTranslation()
   const filled = cap > 0 ? Math.min(100, (used / cap) * 100) : 0
+  const textClass = useCjkMonoSwap('font-mono text-micro')
   return (
     <div className="flex items-center gap-2">
       <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-ink-4">
@@ -995,9 +1031,7 @@ function UsageBar({
           )}
         />
       </div>
-      <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-        {t('groupChat.details.capUsed', { used, cap })}
-      </span>
+      <span className={cn('shrink-0 tabular-nums text-ink-fg-3', textClass)}>{text}</span>
     </div>
   )
 }

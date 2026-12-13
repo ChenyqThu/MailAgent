@@ -88,6 +88,8 @@ export const reportBlockSchemas = {
     ai_summary: z.string().optional(),
     ai_action: z.string().optional(),
     source: z.object({ notion_url: z.string().nullable(), app_deeplink: z.string() }),
+    /** 新报告给键（replied / flagged / pinned）；老报告只有中文的 badges。 */
+    badge_keys: z.array(z.string()).optional(),
     badges: z.array(z.string()).optional()
   }),
   key_points: z.object({

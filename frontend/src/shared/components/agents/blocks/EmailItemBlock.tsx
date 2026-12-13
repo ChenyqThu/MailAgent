@@ -6,7 +6,12 @@ import { useTranslation } from 'react-i18next'
 import type { ReportEmailItemBlock } from '@shared/api/types'
 import { type RenderCtx, fmtClock, priorityTone, toneColor } from '../lib'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { categoryLabel, reportPriorityLabel } from '@shared/lib/ai_labels'
+import {
+  actionTypeLabel,
+  categoryLabel,
+  reportBadgeLabel,
+  reportPriorityLabel
+} from '@shared/lib/ai_labels'
 import { Badge, Pip, ReportIcon } from '../primitives'
 
 // ─── email_item ──────────────────────────────────────────────────────────────
@@ -22,7 +27,9 @@ export function EmailItemBlock({
   const [focused, setFocused] = useState(false)
   const tone = priorityTone(block.priority)
   const showSummary = ctx.aiSummary === 'inline' || hover || focused
-  const badges = block.badges || []
+  // 新报告给键，老报告只有中文；两种都按界面语言显示。
+  const badges = (block.badge_keys ?? block.badges ?? []).map((b) => reportBadgeLabel(b, t))
+  const action = actionTypeLabel(block.ai_action, t)
   const pad = ctx.dense ? '9px 12px' : '13px 14px'
   const avatarInitials =
     (block.sender_name || '?')
@@ -128,8 +135,8 @@ export function EmailItemBlock({
               {categoryLabel(block.category, t)}
             </span>
           )}
-          {block.ai_action && (
-            <span style={{ fontSize: 11, color: 'rgb(var(--ink-fg-3))' }}>· {block.ai_action}</span>
+          {action && (
+            <span style={{ fontSize: 11, color: 'rgb(var(--ink-fg-3))' }}>· {action}</span>
           )}
           <span style={{ flex: 1 }} />
           {badges.map((b) => (
@@ -291,9 +298,9 @@ export function EmailItemBlock({
               <Badge key={b}>{b}</Badge>
             ))}
             <span style={{ flex: 1 }} />
-            {block.ai_action && (
+            {action && (
               <span style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-2))', fontWeight: 500 }}>
-                {block.ai_action}
+                {action}
               </span>
             )}
             <SourceLink onClick={(e) => openSource(e, block, ctx)} label />

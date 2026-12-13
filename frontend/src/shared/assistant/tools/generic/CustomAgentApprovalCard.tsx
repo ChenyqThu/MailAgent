@@ -28,30 +28,14 @@ import type { ReportAgentConfig } from '@shared/api/types'
 import { buildToolA2UIPayload, type CustomAgentApprovalCardProps } from '../a2ui'
 import {
   ApprovalActions,
-  CardFailure,
   CardFrame,
   TerminalBanner,
   ToolRunFailure
 } from '../_cardShell'
+import { FailureInline } from '@shared/components/feedback/FailureInline'
 import { deriveCardPhase } from '../_cardShell.lib'
-
-// Resolve serve-api base URL for direct fetch calls (mirrors SkillInstallConfirmCard —
-// intentionally duplicated to avoid coupling a shared tool card to the settings module).
-function resolveApiBaseUrl(): string {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-  if (env?.VITE_BUILD_TARGET === 'web') {
-    return env.VITE_API_BASE_URL ?? '/api'
-  }
-  let port = 8200
-  try {
-    const raw = new URLSearchParams(window.location.search).get('apiPort')
-    const n = raw != null ? Number.parseInt(raw, 10) : NaN
-    if (Number.isFinite(n) && n > 0) port = n
-  } catch {
-    /* non-renderer test environment */
-  }
-  return `http://127.0.0.1:${port}/api`
-}
+import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
+import { formatList } from '@shared/lib/formatList'
 
 async function fetchAgentRow(agentId: string): Promise<ReportAgentConfig> {
   const resp = await fetch(
@@ -146,7 +130,8 @@ function propsOf(toolName: string, args: unknown, result: unknown): CustomAgentA
 
 export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { toolName, args, result, respondToApproval } = props
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const list = (items: readonly string[]): string => formatList(items, i18n.language, 'unit')
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
   const isUpdate = data.kind === 'update'
@@ -179,6 +164,11 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
     }
   }, [phase, isUpdate, data.agentId])
 
+  // 修改时先用读到的当前名称指代它；读不到时只能用 id。改名时「名称」一行显示新名称。
+  const currentName = facts?.title ?? data.agentId
+  const agentName = data.title ?? currentName
+  /** 「名称：」这类字段名，冒号随语言。 */
+  const fieldLabel = (key: string): string => t('common.labelValue', { label: t(key), value: '' })
   const webLabel = (g: WebGrant): string => t(`chat.customAgentCard.web.${g}`)
   const onOffLabel = (on: boolean): string =>
     t(on ? 'chat.customAgentCard.grantOn' : 'chat.customAgentCard.grantOff')
@@ -187,7 +177,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
       ? t('chat.customAgentCard.skillsDefault')
       : skills.length === 0
         ? t('chat.customAgentCard.skillsNone')
-        : skills.join('、')
+        : list(skills)
 
   /** Effective mount set for escalation marking (null → the default mounts, mirror constant). */
   const effectiveSkills = (skills: string[] | null): readonly string[] =>
@@ -295,7 +285,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
       <CardFrame icon={<Bot size={13} strokeWidth={2} />} title={title} phase={phase}>
         <div className="text-aux text-ink-fg-2">
           {isUpdate
-            ? t('chat.customAgentCard.leadUpdate', { id: data.agentId })
+            ? t('chat.customAgentCard.leadUpdate', { id: currentName })
             : t('chat.customAgentCard.leadCreate')}
         </div>
 
@@ -303,28 +293,25 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
         <div className="mt-1.5 space-y-0.5">
           {(data.title !== undefined || !isUpdate) && (
             <div className="text-aux text-ink-fg">
-              <span className="text-ink-fg-3">{`${t('chat.customAgentCard.name')}：`}</span>
-              <span className="font-medium">{data.title ?? data.agentId}</span>
-              {!isUpdate && (
-                <span className="font-mono text-meta text-ink-fg-3">{`  ${data.agentId}`}</span>
-              )}
+              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.name')}</span>
+              <span className="font-medium">{agentName}</span>
             </div>
           )}
           {data.model !== undefined && (
             <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{`${t('chat.customAgentCard.model')}：`}</span>
+              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.model')}</span>
               {data.model}
             </div>
           )}
           {data.enabled !== undefined && (
             <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{`${t('chat.customAgentCard.enabled')}：`}</span>
+              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.enabled')}</span>
               {onOffLabel(data.enabled)}
             </div>
           )}
           {data.triggerSummary !== undefined && (
             <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{`${t('chat.customAgentCard.trigger')}：`}</span>
+              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.trigger')}</span>
               {data.triggerSummary === null ? (
                 t('chat.customAgentCard.triggerCleared')
               ) : (
@@ -334,7 +321,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
           )}
           {data.capabilities !== undefined && (
             <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{`${t('chat.customAgentCard.capabilities')}：`}</span>
+              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.capabilities')}</span>
               <span>
                 {(['email', 'calendar', 'knowledge', 'reports', 'web', 'files'] as const)
                   .filter((id) => data.capabilities?.[id] !== undefined)
@@ -350,7 +337,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
           )}
           {data.allowedTools !== undefined && (
             <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{`${t('chat.customAgentCard.allowedTools')}：`}</span>
+              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.allowedTools')}</span>
               <span className="font-mono text-meta">
                 {data.allowedTools.length > 0 ? data.allowedTools.join(' ') : '[]'}
               </span>
@@ -361,7 +348,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
         {/* purpose (steering prompt) — full text, scrollable; never truncated (review surface) */}
         {data.prompt !== undefined && data.prompt !== null && data.prompt !== '' && (
           <>
-            <div className="mt-1.5 text-aux text-ink-fg-3">{`${t('chat.customAgentCard.purpose')}：`}</div>
+            <div className="mt-1.5 text-aux text-ink-fg-3">{fieldLabel('chat.customAgentCard.purpose')}</div>
             <div className="mt-0.5 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1.5 text-meta text-ink-fg-2">
               {data.prompt}
             </div>
@@ -376,7 +363,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
           {isUpdate && facts == null && factsError == null ? (
             <div className="text-aux text-ink-fg-3">{t('chat.customAgentCard.factsLoading')}</div>
           ) : permsUnreviewable ? (
-            <CardFailure
+            <FailureInline
               title={t('chat.customAgentCard.factsError')}
               error={factsError.cause}
               className="text-aux"
@@ -384,7 +371,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
           ) : (
             <div className="space-y-1">
               {isUpdate && factsError != null && (
-                <CardFailure
+                <FailureInline
                   title={t('chat.customAgentCard.factsErrorSoft')}
                   error={factsError.cause}
                   className="text-aux text-ink-fg-3"
@@ -430,13 +417,13 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
               )}
               {isUpdate && newSkills.length > 0 && (
                 <div className="text-aux text-fail">
-                  {t('chat.customAgentCard.newSkills', { skills: newSkills.join('、') })}
+                  {t('chat.customAgentCard.newSkills', { skills: list(newSkills) })}
                 </div>
               )}
               {escalatedConnectors.length > 0 && (
                 <div className="text-aux text-fail">
                   {t('chat.customAgentCard.connectorsWarn', {
-                    grants: escalatedConnectors.join('、')
+                    grants: list(escalatedConnectors)
                   })}
                 </div>
               )}
@@ -488,14 +475,14 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
       {phase === 'done' ? (
         <div className="text-aux text-ink-fg-2">
           {t(isUpdate ? 'chat.customAgentCard.updatedDone' : 'chat.customAgentCard.createdDone', {
-            id: data.title ?? data.agentId
+            id: agentName
           })}
         </div>
       ) : phase === 'error' ? (
         <ToolRunFailure title={t('chat.customAgentCard.failed')} action={title} result={result} />
       ) : (
         <>
-          <div className="break-all font-mono text-meta text-ink-fg">{data.agentId}</div>
+          <div className="break-all text-meta text-ink-fg">{agentName}</div>
           <TerminalBanner phase={phase} />
         </>
       )}

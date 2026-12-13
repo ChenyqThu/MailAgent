@@ -55,7 +55,15 @@ export interface TriggerForm {
   beforeTurnOff: Pick<TriggerForm, 'entries' | 'editing'> | null
 }
 
-export type TriggerField = 'cron' | 'emailPredicate' | 'calendarLead'
+/** 按正则匹配的输入框（后端用 Python re 编译，写错整条保存失败）。 */
+export type PatternField =
+  | 'senderPattern'
+  | 'subjectPattern'
+  | 'titlePattern'
+  | 'organizerPattern'
+  | 'attendeePattern'
+
+export type TriggerField = 'cron' | 'emailPredicate' | 'calendarLead' | PatternField
 
 const DEFAULT_LEAD_SECONDS = 86400
 const MAX_LEAD_SECONDS = 2592000
@@ -136,6 +144,30 @@ function buildTrigger(draft: TriggerDraft): CustomAgentTrigger {
   return trigger
 }
 
+/** 与后端 MAX_PATTERN_LEN 一致。 */
+const MAX_PATTERN_LEN = 256
+
+/** 正则能不能用。后端是 Python re：开头的全局标志 `(?i)`、命名组 `(?P<x>…)` / `(?P=x)` 是合法写法，
+ *  先换成 JS 的等价写法再编译，免得把能保存的写法拦下来。 */
+function patternProblem(raw: string): string | null {
+  const value = raw.trim()
+  if (value === '') return null
+  if (value.length > MAX_PATTERN_LEN) return 'agents.custom.trigger.errPatternTooLong'
+  const js = value
+    .replace(/^\(\?[aiLmsux]+\)/, '')
+    .replace(/\(\?P</g, '(?<')
+    .replace(/\(\?P=(\w+)\)/g, '\\k<$1>')
+  try {
+    new RegExp(js)
+    return null
+  } catch {
+    return 'agents.custom.trigger.errInvalidRegex'
+  }
+}
+
+const EMAIL_PATTERNS = ['senderPattern', 'subjectPattern'] as const
+const CALENDAR_PATTERNS = ['titlePattern', 'organizerPattern', 'attendeePattern'] as const
+
 /** 浅校验，深校验交后端。返回出错的字段和文案 key。 */
 export function triggerError(form: TriggerForm): { field: TriggerField; key: string } | null {
   if (!form.editing) return null
@@ -155,6 +187,16 @@ export function triggerError(form: TriggerForm): { field: TriggerField; key: str
     csv(draft.threadIds).length === 0
   ) {
     return { field: 'emailPredicate', key: 'agents.custom.errEmailPredicate' }
+  }
+  const patterns =
+    draft.kind === 'email_filter'
+      ? EMAIL_PATTERNS
+      : draft.kind === 'calendar_event_change' || draft.kind === 'calendar_before_start'
+        ? CALENDAR_PATTERNS
+        : []
+  for (const field of patterns) {
+    const key = patternProblem(draft[field])
+    if (key) return { field, key }
   }
   if (draft.kind === 'calendar_before_start') {
     const seconds = leadSecondsOf(draft)
@@ -261,6 +303,21 @@ export function removeTrigger(form: TriggerForm, index: number): TriggerForm {
       !editing || editing.index === index
         ? null
         : { ...editing, index: editing.index - (index < editing.index ? 1 : 0) },
+    beforeTurnOff: null
+  }
+}
+
+/** 撤销删除：把那一条放回原来的位置。 */
+export function restoreTrigger(
+  form: TriggerForm,
+  index: number,
+  entry: CustomAgentTriggerV2Entry
+): TriggerForm {
+  const at = Math.min(index, form.entries.length)
+  const { editing } = form
+  return {
+    entries: [...form.entries.slice(0, at), entry, ...form.entries.slice(at)],
+    editing: editing && editing.index >= at ? { ...editing, index: editing.index + 1 } : editing,
     beforeTurnOff: null
   }
 }

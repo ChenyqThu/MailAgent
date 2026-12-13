@@ -18,7 +18,7 @@ import type { GroupConfigPatch } from '@shared/api/groupSettings'
 import { setGroupConfig } from '@shared/api/groupSettings'
 import { cn } from '@shared/lib/cn'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 import {
   Dialog,
   DialogContent,
@@ -39,10 +39,15 @@ import {
 } from '@shared/components/ui/select'
 
 import { AgentAvatar } from '../AgentAvatar'
-import { gatewayErrorText } from './groupPresentation'
 import type { GroupCandidate } from './members'
 
 import { MAX_GROUP_MEMBERS, type GroupResponseMode } from '../../../../ai-gateway/groupFloors'
+
+/** 后台服务 4xx 的 `hint` 是给人看的那句（成员不合法、用途太长）；没有时用归类后的说法。 */
+function hintOf(err: unknown): string | undefined {
+  const hint = (err as { hint?: unknown })?.hint
+  return typeof hint === 'string' && hint.length > 0 ? hint : undefined
+}
 
 /** 「不设法官」在 Select 里的哨兵值（Radix 不接受空串作为 item value）。 */
 const JUDGE_NONE = '__none__'
@@ -117,7 +122,7 @@ export function NewGroupDialog({
         title: title.trim() || namesHint
       })
     } catch (err) {
-      toastError(t('groupChat.createFailed'), gatewayErrorText(err, t))
+      toastFailure({ title: t('groupChat.createFailed'), error: err, t, detail: hintOf(err) })
       setCreating(false)
       return
     }
@@ -136,7 +141,7 @@ export function NewGroupDialog({
       } catch (err) {
         // 🔴 半建群不留：删掉第一步建出来的会话再报错（AC1）。
         await mailApi.chat.deleteSession(session.id).catch(() => undefined)
-        toastError(t('groupChat.createFailed'), gatewayErrorText(err, t))
+        toastFailure({ title: t('groupChat.createFailed'), error: err, t, detail: hintOf(err) })
         setCreating(false)
         return
       }

@@ -24,6 +24,8 @@ import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, envFlagOn } from '../shared'
 import { useAgentPendingCount, useAgentRuns, useCustomAgentsEnabled } from '../hooks'
+import { EARLIEST_PENDING_RECORD } from '../navigation'
+import { runErrorText } from '@shared/lib/runErrorText'
 import {
   CREATE_DRAFT_KEY,
   MAIN_DRAFT_KEY,
@@ -32,6 +34,7 @@ import {
 } from '../settings/settingsDraft'
 import { TeamAgentImportEntries } from './TeamAgentImportEntries'
 import { memberAvatarSeed, memberTitle, type TeamMember } from './teamMembers'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 /** 设置里有没保存的改动。 */
 function UnsavedMark({ draftKey }: { draftKey: string }): React.ReactElement | null {
@@ -60,7 +63,8 @@ function MemberRow({
   tabStop: boolean
   /** 有几次运行在等用户批准。 */
   pending: number
-  onSelect: () => void
+  /** `failedRecord` = 上次运行失败时那条记录的 key，点这一行直接打开它。 */
+  onSelect: (failedRecord: string | null) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const identity = useAssistantIdentity()
@@ -77,7 +81,8 @@ function MemberRow({
       : member.ref.kind === 'main'
         ? MAIN_DRAFT_KEY
         : MATTER_FOLLOWUP_DRAFT_KEY
-  const lastState = runs[0]?.state ?? null
+  const lastRun = runs[0] ?? null
+  const lastState = lastRun?.state ?? null
   const working = lastState === 'running' || lastState === 'queued'
 
   // 启停色：预处理行的 enabled 列无意义（绑全局 LLM_AGENT_ENABLED）；项目周报还叠
@@ -100,6 +105,8 @@ function MemberRow({
         : member.cfg?.type === 'project_progress'
           ? progressMasterOn && (member.cfg?.enabled ?? false)
           : (member.cfg?.enabled ?? false)
+  // 停用的成员不再跑，上次失败也不再是要处理的事。
+  const lastFailed = enabled && lastState === 'failed'
 
   // 🔴 事项跟进没有全局启停位：跑不跑由**每件事**自己的跟进规则决定。渲染成「已停用」
   // 就是撒谎，渲染成「已启用」也不对 —— 说清开关在哪一层。
@@ -112,15 +119,18 @@ function MemberRow({
           ? t('team.list.pending', { n: pending })
           : working
             ? t('team.list.working')
-            : enabled
-              ? t('agents.card.enabled')
-              : t('agents.card.disabled')
+            : lastFailed
+              ? t('team.list.lastFailed')
+              : enabled
+                ? t('agents.card.enabled')
+                : t('agents.card.disabled')
+  const failedReason = lastFailed && lastRun?.error ? runErrorText(lastRun.error, t) : undefined
 
   return (
     <button
       type="button"
       ref={rowRef}
-      onClick={onSelect}
+      onClick={() => onSelect(lastFailed && lastRun ? `run:${lastRun.jobId}` : null)}
       data-team-member={member.key}
       tabIndex={tabStop ? 0 : -1}
       aria-current={selected || undefined}
@@ -158,24 +168,40 @@ function MemberRow({
       <span
         className={cn(
           'flex shrink-0 items-center gap-1.5 text-micro',
-          pending > 0 ? 'text-warn' : 'text-ink-fg-3'
+          pending > 0 ? 'text-warn' : lastFailed && !working ? 'text-fail' : 'text-ink-fg-3'
         )}
+        title={pending === 0 && !working ? failedReason : undefined}
       >
         <span
-          data-status-dot={pending > 0 ? 'pending' : working ? 'working' : enabled ? 'on' : 'off'}
+          data-status-dot={
+            pending > 0
+              ? 'pending'
+              : working
+                ? 'working'
+                : lastFailed
+                  ? 'failed'
+                  : enabled
+                    ? 'on'
+                    : 'off'
+          }
           className={cn(
             'size-1.5 rounded-full',
             pending > 0
               ? 'bg-warn'
               : working
                 ? 'animate-pulse bg-info'
-                : enabled
-                  ? 'bg-ok'
-                  : 'bg-ink-fg/30'
+                : lastFailed
+                  ? 'bg-fail'
+                  : enabled
+                    ? 'bg-ok'
+                    : 'bg-ink-fg/30'
           )}
         />
         {statusText}
       </span>
+      {failedReason !== undefined && pending === 0 && !working && (
+        <span className="sr-only">{failedReason}</span>
+      )}
     </button>
   )
 }
@@ -200,9 +226,9 @@ export function TeamMemberList({
   members: readonly TeamMember[]
   /** 选中成员 key；null = 选中的是「新建」态。 */
   selectedKey: string | null
-  /** `toPending` = 它有运行在等批准，应当直接打开等得最久的那一条。`byKeyboard` = 用 J / K 或
-   *  方向键走过来的，焦点要留在清单里。 */
-  onSelect: (member: TeamMember, toPending: boolean, byKeyboard?: boolean) => void
+  /** `record` = 直接打开的那条记录：有运行在等批准时是等得最久的那一条，点了上次失败的成员时
+   *  是那条失败记录。`byKeyboard` = 用 J / K 或方向键走过来的，焦点要留在清单里。 */
+  onSelect: (member: TeamMember, record: string | null, byKeyboard?: boolean) => void
   isLoading: boolean
   /** 除了「主助手」和「事项跟进」，其他成员都没读到。 */
   isError?: boolean
@@ -247,7 +273,7 @@ export function TeamMemberList({
     const next = selectedIndex < 0 ? visible[0] : visible[selectedIndex + offset]
     if (next === undefined) return false
     event.preventDefault()
-    onSelect(next, pendingOf(next) > 0, true)
+    onSelect(next, pendingOf(next) > 0 ? EARLIEST_PENDING_RECORD : null, true)
     // 焦点跟着走：按回车就是点这一行，也免得留在随旧成员一起消失的控件上。
     listRef.current
       ?.querySelector<HTMLElement>(`[data-team-member="${CSS.escape(next.key)}"]`)
@@ -295,7 +321,9 @@ export function TeamMemberList({
                   selected={m.key === selectedKey}
                   tabStop={m.key === tabStopKey}
                   pending={pending}
-                  onSelect={() => onSelect(m, pending > 0)}
+                  onSelect={(failedRecord) =>
+                    onSelect(m, pending > 0 ? EARLIEST_PENDING_RECORD : failedRecord)
+                  }
                 />
               )
             })}
@@ -321,16 +349,17 @@ export function TeamMemberList({
         <h2 className="text-body font-semibold text-ink-fg">{t('nav.domain.team')}</h2>
         {!incomplete && <span className="font-mono text-meta text-ink-fg-3">{members.length}</span>}
         {showCreate === true && (
-          <button
-            type="button"
-            onClick={onCreate}
-            aria-label={t('team.list.newAgent')}
-            title={t('team.list.newAgent')}
-            data-team-create-header
-            className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <Plus size={15} strokeWidth={2} />
-          </button>
+          <HoverTip asChild text={t('team.list.newAgent')}>
+            <button
+              type="button"
+              onClick={onCreate}
+              aria-label={t('team.list.newAgent')}
+              data-team-create-header
+              className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+            >
+              <Plus size={15} strokeWidth={2} />
+            </button>
+          </HoverTip>
         )}
       </div>
       <div className="scrollbar-thin flex-1 overflow-y-auto p-2">

@@ -416,7 +416,7 @@ export function ApprovalActions({
                 <X size={12} strokeWidth={2.5} />
                 {rejectReason && reasonOpen
                   ? t('chat.approvalShell.rejectConfirm')
-                  : t('chat.approvalShell.cancel')}
+                  : t('chat.approvalShell.reject')}
               </motion.button>
             </HoverTip>
             <HoverTip portal text={t('chat.approvalShell.approveTip')} shortcut="approvalApprove">
@@ -450,9 +450,6 @@ export function ApprovalActions({
     </AnimatePresence>
   )
 }
-
-/** 卡片里就地显示的失败，和全应用的行内失败是同一个组件。 */
-export { FailureInline as CardFailure }
 
 /** 审批卡执行失败：原因、「复制详情」，加一个「让 AI 重试」。重试只把一句话填进输入框，
  *  由用户看过再发 —— 失败的写操作不该被一键原样重放。 */

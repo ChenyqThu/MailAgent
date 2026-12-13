@@ -22,8 +22,11 @@ import { projectAgentCallState, type AgentCallProjectedState } from '@shared/lib
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { resolveAiGatewayBaseUrl } from '../../runtime/flags'
-import { ApprovalActions, CardFailure, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { FailureInline } from '@shared/components/feedback/FailureInline'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { deriveCardPhase } from '../_cardShell.lib'
+import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 
 const POLL_MS = 3_000
 
@@ -68,20 +71,6 @@ interface AgentRunPoll {
   finalAnswerTruncated?: boolean
   durationSeconds?: number | null
   tokens?: Record<string, number | null> | null
-}
-
-function resolveApiBaseUrl(): string {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-  if (env?.VITE_BUILD_TARGET === 'web') return env.VITE_API_BASE_URL ?? '/api'
-  let port = 8200
-  try {
-    const raw = new URLSearchParams(window.location.search).get('apiPort')
-    const parsed = raw == null ? NaN : Number.parseInt(raw, 10)
-    if (Number.isFinite(parsed) && parsed > 0) port = parsed
-  } catch {
-    /* non-renderer test environment */
-  }
-  return `http://127.0.0.1:${port}/api`
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -345,7 +334,14 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
         <div className="space-y-2">
           <div>
             <p className="text-aux font-medium text-ink-fg">
-              {facts?.title || args.agent_id || t('chat.agentCallCard.unknownAgent')}
+              {facts?.title ||
+                (facts == null && !factsFailed && args.agent_id ? (
+                  t('common.loading')
+                ) : (
+                  <HoverTip asChild text={args.agent_id ?? ''}>
+                    <span>{t('chat.agentCallCard.unknownAgent')}</span>
+                  </HoverTip>
+                ))}
             </p>
             <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-meta text-ink-fg-2">
               {args.instruction || t('chat.agentCallCard.noInstruction')}
@@ -452,10 +448,10 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
           </div>
         )}
         {(view.status === 'failed' || view.status === 'stopped') && (
-          <div className="rounded-md border border-danger/30 bg-danger/10 px-2.5 py-2 text-aux text-danger">
-            <p className="font-mono text-meta">{view.error?.code || 'E_UNKNOWN'}</p>
-            <p className="mt-1">{view.error?.message || t('chat.agentCallCard.unknownError')}</p>
-          </div>
+          <FailureInline
+            title={t('chat.agentCallCard.notFinished')}
+            error={view.error ?? new Error(t('chat.agentCallCard.unknownError'))}
+          />
         )}
         {view.status === 'completed' && refs.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -469,7 +465,7 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
             ))}
           </div>
         )}
-        {actionError && <CardFailure title={actionError.title} error={actionError.cause} />}
+        {actionError && <FailureInline title={actionError.title} error={actionError.cause} />}
         <div className="flex flex-wrap items-center gap-2 border-t border-ink-border-soft pt-2">
           <button
             type="button"
@@ -488,7 +484,9 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
             >
               <Square size={11} fill="currentColor" />
               {t(
-                view.status === 'queued' ? 'chat.agentCallCard.cancel' : 'chat.agentCallCard.stop'
+                view.status === 'queued'
+                  ? 'chat.agentCallCard.cancelQueued'
+                  : 'chat.agentCallCard.stop'
               )}
             </button>
           )}

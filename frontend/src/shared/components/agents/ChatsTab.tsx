@@ -31,6 +31,7 @@ import { ReadOnlyTranscript } from '@shared/assistant/ReadOnlyTranscript'
 import { useNarrow, useReportConfig } from './hooks'
 import { AgentAvatar } from './AgentAvatar'
 import { useSessionFilter } from './useSessionFilter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 // redesign Phase 5 — notion-agent retired as a NEW-session backend; its history surfacing (the filter
 // tab + label) is removed here. Old notion-agent session ROWS stay readable via the per-email panel.
@@ -284,14 +285,16 @@ function TranscriptPane({
     <div className="flex-1 flex flex-col h-full min-w-0">
       <div className="shrink-0 flex items-center gap-2.5 px-4 py-3 border-b border-ink-border-soft">
         {narrow && (
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t('agents.reports.backToList')}
-            className="grid place-items-center text-ink-fg-1 hover:text-ink-fg"
-          >
-            <ChevronLeft size={16} strokeWidth={2} />
-          </button>
+          <HoverTip asChild text={t('agents.reports.backToList')}>
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={t('agents.reports.backToList')}
+              className="grid place-items-center text-ink-fg-1 hover:text-ink-fg"
+            >
+              <ChevronLeft size={16} strokeWidth={2} />
+            </button>
+          </HoverTip>
         )}
         <Mail size={14} strokeWidth={1.75} className="text-ink-fg-3 shrink-0" />
         <h2 className="text-body font-semibold text-ink-fg flex-1 truncate min-w-0" title={title}>

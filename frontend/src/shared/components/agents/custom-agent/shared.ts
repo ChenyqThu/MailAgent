@@ -39,13 +39,6 @@ export function formatCalendarLead(
   return t(key, { count: amount })
 }
 
-// 结构化 ApiError / Electron err → 后端给的原因一行。保存失败时把
-// validate_agent_config_patch 的 detail（TriggerValidationError message）渲染出来。
-export function errText(err: unknown): string {
-  const message = (err as { message?: unknown } | null)?.message
-  return typeof message === 'string' ? message : String(err)
-}
-
 /** trigger.kind → headless context_mode（与后端 _derive_rule_context_mode / gateway
  *  deriveContextMode 同表，只读展示用）。
  *  `schedule`（07-24 结构化排程）与 `cron` 同族 —— 到点就跑、无攻击者可控输入。漏了这一行，

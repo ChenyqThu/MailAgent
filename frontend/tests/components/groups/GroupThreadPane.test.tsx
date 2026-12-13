@@ -13,7 +13,7 @@
 // 走 v1 路径 —— 话题面要钉的是接线，不是编排。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -95,6 +95,7 @@ import type { ChatSession, ChatSessionListItem } from '@shared/api/types'
 import type { GroupThreadSummary } from '@shared/chat_model'
 import { __resetAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { useGroupsView } from '@shared/state/groups-view'
+import { beginGroupRound } from '@shared/state/group-local-runs'
 import { GroupThreadPane } from '../../../src/shared/components/agents/groups/GroupThreadPane'
 import { GroupChatWorkspace } from '../../../src/shared/components/agents/groups/GroupChatWorkspace'
 import type { GroupMemberMeta } from '../../../src/shared/components/agents/groups/members'
@@ -346,6 +347,34 @@ describe('GroupChatWorkspace — 话题面与详情面互斥', () => {
       expect(document.querySelector('[data-group-thread-pane="900"]')).toBeTruthy()
     )
     expect(document.querySelector('[data-group-details]')).toBeNull()
+  })
+
+  test('P7 主时间线在跑、焦点在话题面里按 Esc：只关话题面，不停群的这一轮', async () => {
+    useGroupsView.setState({ activeGroupSessionId: 300, activeThreadBySession: { 300: 900 } })
+    renderWorkspace()
+    const pane = (await waitFor(() => {
+      const el = document.querySelector('[data-group-thread-pane="900"]')
+      expect(el).toBeTruthy()
+      return el
+    })) as HTMLElement
+    // 话题面挂好之后主时间线才开跑：主视图的 Esc 后登记，按挂载先后它会先拿到按键。
+    let round!: NonNullable<ReturnType<typeof beginGroupRound>>
+    act(() => {
+      round = beginGroupRound(300, 300)!
+    })
+    const main = document.querySelector('[data-group-chat="300"]') as HTMLElement
+    await waitFor(() => expect(within(main).getAllByLabelText(i18n.t('groupChat.stop'))).not.toHaveLength(0))
+    const close = within(pane).getByLabelText('关闭话题')
+    close.focus()
+    fireEvent.keyDown(close, { key: 'Escape' })
+    expect(round.signal.aborted).toBe(false)
+    expect(useGroupsView.getState().activeThreadBySession[300]).toBeNull()
+    // 焦点回到主时间线后，Esc 才停群的这一轮。
+    const stop = within(main).getAllByLabelText(i18n.t('groupChat.stop'))[0]!
+    stop.focus()
+    fireEvent.keyDown(stop, { key: 'Escape' })
+    expect(round.signal.aborted).toBe(true)
+    act(() => round.end())
   })
 
   test('P6 前台上报二元组：群视图报 {300, 900}，话题面自己不报', async () => {

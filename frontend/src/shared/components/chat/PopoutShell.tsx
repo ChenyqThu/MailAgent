@@ -27,7 +27,7 @@ import { AgentConversation } from '@shared/components/agents/AgentConversation'
 import { titleOf } from '@shared/components/agents/sessionTitle'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useGeneralChat } from '@shared/hooks/useGeneralChat'
-import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useKeymapAction } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import i18n from '@shared/i18n'
 import { listStatusOf } from '@shared/lib/listStatus'
@@ -62,7 +62,7 @@ export function PopoutShell(): React.ReactElement {
     if (emailId !== null) setActive(emailId)
   }, [emailId, setActive])
 
-  useKeymapShortcut('chatNew', chat.newSession, { allowInEditable: true })
+  useKeymapAction('chatNew', chat.newSession, { allowInEditable: true })
 
   const selectSession = chat.selectSession
   useEffect(() => {

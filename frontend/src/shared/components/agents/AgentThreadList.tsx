@@ -266,20 +266,21 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
 
       {/* New-session button — collapses to a centered icon on the rail. */}
       <div className={cn('pb-2', isRail ? 'px-2' : 'px-3')}>
-        <button
-          type="button"
-          onClick={onNew}
-          aria-label={t('agentView.newSession')}
-          title={isRail ? t('agentView.newSession') : undefined}
-          className={cn(
-            'flex h-8 items-center rounded-lg border border-ink-border-soft bg-ink-2',
-            'text-body font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3',
-            isRail ? 'w-8 justify-center px-0' : 'w-full gap-2 px-2.5'
-          )}
-        >
-          <Plus size={15} strokeWidth={2} className="shrink-0 text-coral" />
-          {!isRail && <span className="truncate">{t('agentView.newSession')}</span>}
-        </button>
+        <HoverTip asChild text={isRail ? t('agentView.newSession') : ''}>
+          <button
+            type="button"
+            onClick={onNew}
+            aria-label={t('agentView.newSession')}
+            className={cn(
+              'flex h-8 items-center rounded-lg border border-ink-border-soft bg-ink-2',
+              'text-body font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3',
+              isRail ? 'w-8 justify-center px-0' : 'w-full gap-2 px-2.5'
+            )}
+          >
+            <Plus size={15} strokeWidth={2} className="shrink-0 text-coral" />
+            {!isRail && <span className="truncate">{t('agentView.newSession')}</span>}
+          </button>
+        </HoverTip>
       </div>
 
       {!isRail && status === 'ready' && items.length > 0 && (
@@ -665,20 +666,22 @@ function SessionRowMenu({
     'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-aux transition-colors duration-fast'
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          tabIndex={tabIndex}
-          aria-label={t('agentView.more')}
-          className={cn(
-            'absolute right-1 grid size-6 place-items-center rounded text-ink-fg-3 transition-opacity duration-fast',
-            'hover:bg-ink-4 hover:text-ink-fg',
-            open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
-          )}
-        >
-          <MoreHorizontal size={14} strokeWidth={2} />
-        </button>
-      </PopoverTrigger>
+      <HoverTip asChild text={t('agentView.more')}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            tabIndex={tabIndex}
+            aria-label={t('agentView.more')}
+            className={cn(
+              'absolute right-1 grid size-6 place-items-center rounded text-ink-fg-3 transition-opacity duration-fast',
+              'hover:bg-ink-4 hover:text-ink-fg',
+              open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+            )}
+          >
+            <MoreHorizontal size={14} strokeWidth={2} />
+          </button>
+        </PopoverTrigger>
+      </HoverTip>
       <PopoverContent align="start" side="right" sideOffset={6} className="w-44 p-1">
         <button
           type="button"

@@ -60,14 +60,14 @@
     "title": "AI 对话历史",
     "count": "{n} 个对话",
     "searchPlaceholder": "搜索对话…",
-    "filterLabel": "按后端筛选",
+    "filterLabel": "按 AI 服务筛选",
     "filterAll": "全部",
     "untitled": "未命名对话",
     "emptyTitle": "还没有 AI 对话",
     "emptyHint": "在邮件详情里打开 AI 助手，开始你的第一段对话",
     "noMatchTitle": "没有匹配的对话",
     "clearSearch": "清除搜索",
-    "noMatchHint": "换个关键词，或切换后端筛选",
+    "noMatchHint": "换个关键词，或换一个 AI 服务筛选",
     "deleted": "已删除对话"
   },
   "generalAgent": {
@@ -223,10 +223,11 @@
     "unread": "未读 Agent 运行",
     "reportsMaster": {
       "label": "报告生成服务常驻",
-      "hint": "开启后报告生成服务常驻运行，启用任一报告立即生效；关闭时首次启用某个报告后需重启一次后端才开始定时生成。",
+      "hint": "开启后报告生成服务常驻运行，启用任一报告立即生效；关闭时首次启用某个报告后需重启一次后台服务才开始定时生成。",
       "saveError": "保存报告服务开关失败"
     },
     "schedule": {
+      "keepOneDay": "至少要选一天",
       "label": "排程",
       "hint": "预览与实际触发都按所选时区",
       "repeats": "重复",
@@ -343,7 +344,7 @@
       "generatingHint": "正在整理这段时间的内容，通常需要 20–40 秒，完成后自动显示。",
       "alreadyGenerating": "「{name}」正在生成报告，不用重复运行",
       "failed": "报告生成失败",
-      "failedHint": "可能是 AI 服务暂时不可用，或者生成途中后台退出了。可以再试一次；一直失败的话，检查模型设置。",
+      "failedHint": "可能是 AI 服务暂时不可用，或者生成途中后台服务退出了。可以重试；一直失败的话，检查模型设置。",
       "technicalDetails": "技术详情",
       "degraded": "AI 摘要没有写出来，这一份只有基础统计。",
       "regenerate": "重新生成",
@@ -409,6 +410,11 @@
         "waitingOn": "在等 {names}",
         "nextAction": "下一步 · {title}",
         "signals": "{count} 条关注信号"
+      },
+      "badge": {
+        "replied": "已回复",
+        "flagged": "已标旗",
+        "pinned": "已置顶"
       }
     },
     "card": {
@@ -641,6 +647,7 @@
     "custom": {
       "import": "导入 Agent",
       "export": "导出配置",
+      "exportFailed": "没能导出「{name}」的配置",
       "importMenu": "导入或用模板创建",
       "importHint": "选择之前导出的 .json 文件",
       "templates": "用模板创建",
@@ -661,7 +668,8 @@
         "startedDetail": "这条线程有新邮件时，它会自动运行。",
         "stop": "停用",
         "stopped": "已停用「{name}」",
-        "stopFailed": "没能停用「{name}」"
+        "stopFailed": "没能停用「{name}」",
+        "exists": "这条线程已经有「{name}」在跟进，已为你打开它"
       },
       "importFailed": "没能创建 Agent",
       "importInvalidFile": "这份内容不是有效的 Agent 配置。请选择从 MailAgent 导出的 .json 文件。",
@@ -700,16 +708,29 @@
         "upgradeToBuilder": "改用排程构建器",
         "legacyCronHint": "这是旧版 cron 配置，触发行为保持不变。切到排程构建器后无法切回（构建器不覆盖任意 cron 表达式）。",
         "tz": "时区",
-        "senderPlaceholder": "发件人正则（可留空），如 dms@corp\\.com",
-        "subjectPlaceholder": "主题正则（可留空），如 DMS.*审批",
-        "foldersPlaceholder": "文件夹（可留空，逗号分隔），如 收件箱, 审批",
-        "threadIdsPlaceholder": "线程 ID（可留空，逗号分隔）",
+        "senderPlaceholder": "正则，可留空，如 dms@corp\\.com",
+        "subjectPlaceholder": "正则，可留空，如 DMS.*审批",
+        "foldersPlaceholder": "可留空，逗号分隔，如 收件箱, 审批",
+        "threadIdsPlaceholder": "线程 ID，可留空，逗号分隔",
         "threadCount": "指定的 {count} 条线程",
         "emailHint": "发件人 / 主题为正则；文件夹与线程 ID 为精确白名单。至少填一项。",
-        "titlePatternPlaceholder": "标题正则（可留空）",
-        "organizerPatternPlaceholder": "组织者正则（可留空）",
-        "attendeePatternPlaceholder": "参与人邮箱正则（可留空）",
-        "calendarIdsPlaceholder": "日历显示名（可留空，逗号分隔）",
+        "titlePatternPlaceholder": "正则，可留空",
+        "organizerPatternPlaceholder": "正则，可留空",
+        "attendeePatternPlaceholder": "邮箱正则，可留空",
+        "calendarIdsPlaceholder": "日历显示名，可留空，逗号分隔",
+        "deleted": "已删除触发条件「{name}」",
+        "errInvalidRegex": "这条正则写得不对，检查括号、方括号是否成对，特殊字符前是否加了 \\。",
+        "errPatternTooLong": "正则太长了，最多 256 个字符。",
+        "fieldLabel": {
+          "sender": "发件人",
+          "subject": "主题",
+          "folders": "文件夹",
+          "threads": "线程",
+          "title": "标题",
+          "organizer": "组织者",
+          "attendee": "参与人",
+          "calendars": "日历"
+        },
         "leadLabel": "提前时间",
         "leadUnitMinutes": "分钟",
         "leadUnitHours": "小时",
@@ -898,6 +919,7 @@
         "skippedToday": "今天已经运行 {n} 次，到了每日上限，这次没有执行。",
         "raiseLimit": "调整上限",
         "raiseLimitHint": "今天的次数用完了。调高上限并保存后，就能接着运行。",
+        "raiseTimeLimitHint": "上次运行超时了。把单次运行时限调长并保存后，再运行一次。",
         "specInvalidHint": "Agent 配置无法启动本次运行：可能已被停用或删除，或触发条件配置非法。修正配置后再试。",
         "viewRecord": "查看执行记录",
         "recordBanner": "这是 Agent 的执行记录：只能在这里批准或拒绝，不能接着对话。",
@@ -947,6 +969,7 @@
         "empty": "还没有免审批规则。",
         "toggleAria": "启用规则「{name}」",
         "deleted": "已删除这条规则，匹配的操作会重新请你批准",
+        "createFailed": "没能新建这条规则。{reason}",
         "deleteFailed": "没能删除这条规则，已放回列表",
         "deleteFailedDisabled": "没能删除这条规则，它仍在列表里，但已停用",
         "restoreFailed": "没能恢复这条规则，它仍在列表里，但已停用",
@@ -1125,6 +1148,7 @@
       "builtin": "内置",
       "custom": "自定义",
       "working": "工作中",
+      "lastFailed": "上次失败",
       "pending": "待你批准 {n}",
       "loadFailed": "其他成员没能读取。",
       "newAgent": "新建 Agent"
@@ -1155,6 +1179,8 @@
       "noOutput": "这次运行没有产生任何输出。",
       "noOutputError": "这次运行没有产生输出：{error}",
       "failedPartway": "这次运行中途失败：{error}",
+      "runAgain": "再运行一次",
+      "adjustTimeLimit": "调整运行时限",
       "rawPrompt": {
         "title": "完整触发指令",
         "copy": "复制"

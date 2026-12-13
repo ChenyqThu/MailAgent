@@ -15,6 +15,7 @@ import { cn } from '@shared/lib/cn'
 import { ThreadComposer } from './composer'
 import { ThreadReadOnlyContext } from './threadReadOnlyContext'
 import { AssistantMessage, EditComposer, SystemMessage, UserMessage } from './message'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 interface AssistantThreadProps {
   /** Rendered inside the viewport after the messages — the panel passes the
@@ -38,15 +39,17 @@ const THREAD_MESSAGE_COMPONENTS = {
 function AssistantScrollToBottom(): React.JSX.Element {
   const { t } = useTranslation()
   return (
-    <ThreadPrimitive.ScrollToBottom asChild>
-      <button
-        type="button"
-        aria-label={t('agentView.scrollToBottom')}
-        className="absolute bottom-3 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-[var(--hairline)] bg-ink-2 text-ink-fg-1 shadow-md transition-colors duration-fast hover:bg-ink-3 disabled:invisible"
-      >
-        <ArrowDown size={16} strokeWidth={2} />
-      </button>
-    </ThreadPrimitive.ScrollToBottom>
+    <HoverTip asChild text={t('agentView.scrollToBottom')}>
+      <ThreadPrimitive.ScrollToBottom asChild>
+        <button
+          type="button"
+          aria-label={t('agentView.scrollToBottom')}
+          className="absolute bottom-3 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-[var(--hairline)] bg-ink-2 text-ink-fg-1 shadow-md transition-colors duration-fast hover:bg-ink-3 disabled:invisible"
+        >
+          <ArrowDown size={16} strokeWidth={2} />
+        </button>
+      </ThreadPrimitive.ScrollToBottom>
+    </HoverTip>
   )
 }
 

@@ -1,11 +1,7 @@
 {
   "src/shared/assistant/components/composer.tsx": 1,
   "src/shared/assistant/components/message.tsx": 1,
-  "src/shared/components/agents/team/TeamRecordPane.tsx": 1,
-  "src/shared/components/agents/team/TeamWorkspace.tsx": 1,
   "src/shared/components/calendar/CalendarToolbar.tsx": 2,
-  "src/shared/components/davmail/DavMailAuthFlow.tsx": 1,
   "src/shared/components/search/SearchRecallColumn.tsx": 1,
-  "src/shared/components/settings/tabs/AccountsTab.tsx": 1,
   "src/shared/components/tabs/TabStrip.tsx": 2
 }

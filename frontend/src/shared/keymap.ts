@@ -780,7 +780,7 @@ const CATALOG = [
     spec: 'shift+enter',
     display: '⇧↩',
     wired: true,
-    surface: exempt('editor')
+    surface: keysOnly('editor')
   }),
   binding({
     id: 'chatStop',
@@ -1601,6 +1601,14 @@ const CATALOG = [
     scope: 'settings',
     spec: 'cmd+s',
     display: '⌘S',
+    wired: true,
+    surface: exempt('submit')
+  }),
+  binding({
+    id: 'fieldSubmit',
+    scope: 'settings',
+    spec: 'cmd+enter',
+    display: '⌘↩',
     wired: true,
     surface: exempt('submit')
   }),

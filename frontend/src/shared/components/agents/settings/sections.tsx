@@ -16,11 +16,11 @@ import {
   type LucideIcon
 } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StatefulButton, type StatefulButtonState } from '@shared/components/ui/stateful-button'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { toastInfo } from '@shared/state/toast'
 import { Switch } from '../primitives'
 import { SettingsChromeContext } from './chrome'
@@ -205,16 +205,17 @@ export function SettingsScaffold({
             {t('agentSettings.unsaved')}
           </span>
         )}
-        <StatefulButton
-          type="button"
-          onClick={save.onSave}
-          disabled={saveDisabled}
-          title={shortcutHint(saveLabel, 'agentsSave')}
-          state={save.state}
-          successText={t('agentSettings.saveDone')}
-        >
-          {saveLabel}
-        </StatefulButton>
+        <HoverTip asChild shortcut="agentsSave">
+          <StatefulButton
+            type="button"
+            onClick={save.onSave}
+            disabled={saveDisabled}
+            state={save.state}
+            successText={t('agentSettings.saveDone')}
+          >
+            {saveLabel}
+          </StatefulButton>
+        </HoverTip>
       </header>
 
       {error && (

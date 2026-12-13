@@ -310,12 +310,7 @@ describe('显示出来的键位文字取自 keymap', () => {
   ]
 
   /** 还写着键位的文案（`语言/文件:键`）。只许删不许加：改成 HoverTip shortcut / Kbd 后从这里删掉。 */
-  const KNOWN_HARDCODED_COPY: readonly string[] = [
-    'en-US/chat.json:chat.composer.mention',
-    'en-US/chat.json:chat.draftReply.exitEdit',
-    'zh-CN/chat.json:chat.composer.mention',
-    'zh-CN/chat.json:chat.draftReply.exitEdit'
-  ]
+  const KNOWN_HARDCODED_COPY: readonly string[] = []
 
   test('locale 文案里不写死键位（存量只许减少）', () => {
     const root = join(__dirname, '../../src/shared/i18n/locales')
@@ -360,9 +355,6 @@ describe('每个接线的键位在界面上看得见', () => {
     'shortcutHelp',
     'tabNew',
     'notifications',
-    'chatNewline',
-    'sessionsSearch',
-    'groupsSearch',
     'navToggle',
     'calViewDay',
     'calViewWeek',
@@ -389,10 +381,7 @@ describe('每个接线的键位在界面上看得见', () => {
     'librarySave',
     'libraryBack',
     'libraryNew',
-    'libraryHistory',
-    'reportsRegenerate',
-    'agentsSave',
-    'settingsSave'
+    'libraryHistory'
   ]
 
   test('缺口只许减少', () => {

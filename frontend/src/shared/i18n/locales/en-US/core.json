@@ -186,6 +186,7 @@
       "agentsSave": "Save changes",
       "settingsSearch": "Search settings",
       "settingsSave": "Save changes",
+      "fieldSubmit": "Save or submit the text field",
       "notificationsDown": "Next notification",
       "notificationsUp": "Previous notification",
       "threadToggle": "Expand / collapse thread",
@@ -224,6 +225,12 @@
     },
     "updater": {
       "reason": "The web version updates with the server, so there's nothing to check"
+    },
+    "connectorSetup": {
+      "reason": "Connectors can only be added and connected in the desktop app"
+    },
+    "localServices": {
+      "reason": "Local services can only be managed in the desktop app"
     },
     "envWrite": {
       "reason": "This setting can only be changed in the desktop app"
@@ -352,6 +359,7 @@
       "agentEnable": "Enable",
       "agentDisable": "Disable",
       "agentTab": "Switch to {tab}",
+      "agentDelete": "Delete this agent",
       "agentRunNamed": "Run “{name}” now",
       "agentOpenSettings": "Open settings for “{name}”",
       "openChat": "Open chat “{name}”",
@@ -627,7 +635,7 @@
       "hours": "{n}h ago",
       "days": "{n}d ago"
     },
-    "dbVersion": "DB version",
+    "dbVersion": "Database version",
     "tables": "Tables",
     "allTablesPresent": "All present",
     "missingTables": "{n} missing",
@@ -638,7 +646,7 @@
     "totalEmails": "Total emails",
     "failureQueue": "Failure queue",
     "failureQueueHint": "Pending retry + dead-letter",
-    "dbSize": "DB size",
+    "dbSize": "Database size",
     "lastRowId": "Last synced email ID",
     "statusDist": "Status distribution",
     "byMailbox": "By mailbox",
@@ -686,18 +694,18 @@
     "deadLetterLoadError": "Couldn't load dead letters",
     "healthLoadError": "Couldn't load database health",
     "statsLoadError": "Couldn't load sync statistics",
-    "loadErrorHint": "The background service isn't responding. Make sure the mail service is running, then select Retry.",
+    "loadErrorHint": "The background service isn't responding. Make sure it's running, then select Reload.",
     "deadLetterExpand": "Show rows",
     "deadLetterCollapse": "Hide rows",
     "healthRow": {
       "openAction": "{label}: {value}. Select to resolve",
       "davmailLabel": "DavMail bridge",
       "title": "System health",
-      "backend": "Backend",
+      "backend": "Background service",
       "up": "Up",
-      "dbDown": "DB unreadable",
+      "dbDown": "Database unreadable",
       "unreachable": "Unreachable",
-      "dbVersion": "DB version",
+      "dbVersion": "Database version",
       "davmail": {
         "ok": "OK",
         "warning": "Warning",
@@ -707,6 +715,7 @@
       "deadLetter": "Dead-letter",
       "outbox": "Outbox pending",
       "outboxHint": "How many changes haven't been sent out yet, and how long the oldest one has waited",
+      "outboxValue": "{n} · {age, select, lt_1m {all under 1 min} lt_5m {oldest under 5 min} lt_30m {oldest under 30 min} other {oldest over 30 min}}",
       "kosDead": "KOS manual",
       "kosDeadHint": "All-time count; does not follow the range chips",
       "readFailed": "Couldn't read",
@@ -726,10 +735,14 @@
       "unavailable": "Read failed"
     },
     "outboxAge": {
-      "lt_1m": "<1m",
-      "lt_5m": "<5m",
-      "lt_30m": "<30m",
-      "gt_30m": ">30m"
+      "lt_1m": "Under 1 min",
+      "lt_5m": "Under 5 min",
+      "lt_30m": "Under 30 min",
+      "gt_30m": "Over 30 min"
+    },
+    "dispatchTarget": {
+      "mailapp": "Mailbox",
+      "notion": "Notion"
     },
     "col": {
       "subject": "Subject",

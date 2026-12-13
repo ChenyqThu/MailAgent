@@ -139,6 +139,21 @@ export function GroupList({
       title: t('palette.context.group', { title: active?.title ?? t('groupChat.defaultTitle') })
     }
   )
+  // 建群只进 ⌘K，不占键位（⌘G 只导航到群聊）。web 上不能建群时整条不出现，原因写在按钮下面。
+  useRegisterPaletteCommands(
+    'groups',
+    [
+      {
+        id: 'groupNew',
+        label: t('groupChat.newGroup'),
+        keywords: ['new group chat', '新建群聊 建群'],
+        icon: Plus,
+        enabled: canCreate,
+        run: onNew
+      }
+    ],
+    { title: t('groupChat.listTitle'), level: 'page' }
+  )
 
   return (
     <aside

@@ -186,6 +186,7 @@
       "agentsSave": "保存更改",
       "settingsSearch": "搜索设置",
       "settingsSave": "保存更改",
+      "fieldSubmit": "保存或提交输入框里的内容",
       "notificationsDown": "下一条通知",
       "notificationsUp": "上一条通知",
       "threadToggle": "展开 / 收起线程",
@@ -224,6 +225,12 @@
     },
     "updater": {
       "reason": "网页版随服务器更新，不需要检查更新"
+    },
+    "connectorSetup": {
+      "reason": "连接器只能在桌面应用里添加和连接"
+    },
+    "localServices": {
+      "reason": "本机服务只能在桌面应用里管理"
     },
     "envWrite": {
       "reason": "这项设置只能在桌面应用里修改"
@@ -352,6 +359,7 @@
       "agentEnable": "启用",
       "agentDisable": "停用",
       "agentTab": "切到「{tab}」",
+      "agentDelete": "删除这个 Agent",
       "agentRunNamed": "立即运行「{name}」",
       "agentOpenSettings": "打开「{name}」的设置",
       "openChat": "打开对话「{name}」",
@@ -627,7 +635,7 @@
       "hours": "{n} 小时前",
       "days": "{n} 天前"
     },
-    "dbVersion": "DB 版本",
+    "dbVersion": "数据库版本",
     "tables": "表数",
     "allTablesPresent": "全部就位",
     "missingTables": "缺少 {n} 张表",
@@ -638,7 +646,7 @@
     "totalEmails": "邮件总数",
     "failureQueue": "失败队列",
     "failureQueueHint": "等待重试 + 死信",
-    "dbSize": "DB 大小",
+    "dbSize": "数据库大小",
     "lastRowId": "最近同步到的邮件编号",
     "statusDist": "状态分布",
     "byMailbox": "按邮箱",
@@ -686,18 +694,18 @@
     "deadLetterLoadError": "无法读取死信列表",
     "healthLoadError": "无法读取数据库健康状态",
     "statsLoadError": "无法读取同步统计",
-    "loadErrorHint": "后台服务没有响应。请确认邮件服务正在运行，然后点「重试」。",
+    "loadErrorHint": "后台服务没有响应。确认后台服务正在运行后，点「重新加载」。",
     "deadLetterExpand": "展开明细",
     "deadLetterCollapse": "收起明细",
     "healthRow": {
       "openAction": "{label}：{value}，点击处理",
       "davmailLabel": "DavMail 邮件通道",
       "title": "系统健康",
-      "backend": "后端",
+      "backend": "后台服务",
       "up": "正常",
-      "dbDown": "DB 不可读",
+      "dbDown": "数据库不可读",
       "unreachable": "不可达",
-      "dbVersion": "DB 版本",
+      "dbVersion": "数据库版本",
       "davmail": {
         "ok": "正常",
         "warning": "警告",
@@ -707,6 +715,7 @@
       "deadLetter": "死信",
       "outbox": "待派发",
       "outboxHint": "还没派发出去的操作有多少条，以及等得最久的一条等了多久",
+      "outboxValue": "{n} 条 · {age, select, lt_1m {都在 1 分钟内} lt_5m {最久不到 5 分钟} lt_30m {最久不到 30 分钟} other {最久超过 30 分钟}}",
       "kosDead": "KOS 需人工",
       "kosDeadHint": "全部累计，不随时间范围变化",
       "readFailed": "没读到",
@@ -726,10 +735,14 @@
       "unavailable": "读取失败"
     },
     "outboxAge": {
-      "lt_1m": "<1m",
-      "lt_5m": "<5m",
-      "lt_30m": "<30m",
-      "gt_30m": ">30m"
+      "lt_1m": "1 分钟内",
+      "lt_5m": "5 分钟内",
+      "lt_30m": "30 分钟内",
+      "gt_30m": "超过 30 分钟"
+    },
+    "dispatchTarget": {
+      "mailapp": "邮箱",
+      "notion": "Notion"
     },
     "col": {
       "subject": "标题",

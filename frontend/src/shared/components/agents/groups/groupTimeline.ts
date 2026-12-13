@@ -63,7 +63,7 @@ export interface GroupLocalBubble {
   kind: 'user' | 'speaker'
   agentId?: string
   text: string
-  status: 'streaming' | 'done' | 'failed'
+  status: 'streaming' | 'done' | 'failed' | 'stopped'
   error?: string
   /** 原始报错，放在「查看技术详情」里。 */
   detail?: string
@@ -92,6 +92,8 @@ export interface GroupTimelineMessage {
   createdAt: number
   streaming: boolean
   failed: boolean
+  /** 用户停止了本轮，这条只回了一半。 */
+  stopped?: boolean
   error?: string
   /** 原始报错，放在「查看技术详情」里。 */
   detail?: string
@@ -465,6 +467,7 @@ export function buildGroupTimeline(input: GroupTimelineInput): {
         createdAt: b.ts,
         streaming: b.status === 'streaming',
         failed: b.status === 'failed',
+        stopped: b.status === 'stopped',
         error: b.error,
         detail: b.detail,
         usage: null

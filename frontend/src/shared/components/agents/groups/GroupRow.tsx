@@ -23,6 +23,7 @@ import { MenuKbd } from '../MenuKbd'
 import type { ListRowNav } from '../useListRowNav'
 import { parseMembersJson, type GroupMemberMeta } from './members'
 import { plainPreview, previewPrefix, relativeTimeLabel } from './groupPresentation'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 /** 行需要的最小形状：清单行（ChatSessionListItem）与刚建好的会话行（ChatSession）都满足。 */
 export interface GroupRowItem {
@@ -236,20 +237,22 @@ function GroupRowMenu({
     'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-aux transition-colors duration-fast'
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          tabIndex={tabIndex}
-          aria-label={t('agentView.more')}
-          className={cn(
-            'absolute right-1 grid size-6 place-items-center rounded text-ink-fg-3 transition-opacity duration-fast',
-            'hover:bg-ink-4 hover:text-ink-fg',
-            open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
-          )}
-        >
-          <MoreHorizontal size={14} strokeWidth={2} />
-        </button>
-      </PopoverTrigger>
+      <HoverTip asChild text={t('agentView.more')}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            tabIndex={tabIndex}
+            aria-label={t('agentView.more')}
+            className={cn(
+              'absolute right-1 grid size-6 place-items-center rounded text-ink-fg-3 transition-opacity duration-fast',
+              'hover:bg-ink-4 hover:text-ink-fg',
+              open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+            )}
+          >
+            <MoreHorizontal size={14} strokeWidth={2} />
+          </button>
+        </PopoverTrigger>
+      </HoverTip>
       <PopoverContent align="start" side="right" sideOffset={6} className="w-44 p-1">
         <button
           type="button"

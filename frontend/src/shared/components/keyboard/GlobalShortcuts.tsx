@@ -16,7 +16,7 @@ import { useCallback } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { toggleLocale } from '@shared/i18n'
 
-import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useKeymapAction, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 // ⌘, / ⌘O 的**目标**来自 nav registry（与侧栏、⌘K jump 同一条 entry），**组合键**仍来自
 // keymap.ts（registry 只引用它的 binding id）—— 两者都不在本文件写死。
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
@@ -78,11 +78,6 @@ export function GlobalShortcuts(): null {
   // 与上面 ⌘K 同理 —— 只开不关会逼用户改用 Esc / 点 FAB 才能收回，第二次 ⌘J 应该收回。
   // ⌘ 组合键自动跳过 editable-target gating（useShortcut），所以在 chat 输入框里打字时
   // 按 ⌘J 一样能收起 dock。
-  const toggleModal = useCallback((evt: KeyboardEvent) => {
-    evt.preventDefault()
-    toggleChatModal()
-  }, [])
-
   // ⌘O — 进 AI Chat 域 (/sessions) **并开一个新会话标签**（09-02 对话域拆分；08-27 那版
   // 是「导航 + 在页内新建会话」，会话引擎在组件实例里、模块级 handler 够不着，故绕
   // ai-chat-panel 排一次性请求 —— `chats` 升对象域后新会话就是一个标签，那条通道退役）。
@@ -178,7 +173,7 @@ export function GlobalShortcuts(): null {
   useKeymapShortcut('shortcutHelp', openHelp)
   useKeymapShortcut('commandPalette', togglePalette)
   useKeymapShortcut('settings', goSettings)
-  useKeymapShortcut('openAiPanel', toggleModal)
+  useKeymapAction('openAiPanel', toggleChatModal)
   useKeymapShortcut('generalAgent', openNewChat)
   useKeymapShortcut('groups', goGroups)
   // ⌘N — 写新邮件 (居中模态, ComposeNewModal 挂 RootLayout)。global scope: 任意
