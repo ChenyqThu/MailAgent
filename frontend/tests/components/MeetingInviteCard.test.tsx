@@ -10,7 +10,7 @@
 // mock 模式照 CalendarViewsError.test.tsx / EventDetailDrawerRsvp.test.tsx。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type {
@@ -136,7 +136,7 @@ function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEv
   }
 }
 
-function renderCard(): { container: HTMLElement } {
+function renderCard(hasInvite = true): { container: HTMLElement } {
   const qc = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0 },
@@ -145,7 +145,7 @@ function renderCard(): { container: HTMLElement } {
   })
   return render(
     <QueryClientProvider client={qc}>
-      <MeetingInviteCard internalId={42} />
+      <MeetingInviteCard internalId={42} hasInvite={hasInvite} />
     </QueryClientProvider>
   )
 }
@@ -183,6 +183,14 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText('会议邀请')).toBeTruthy()
     expect(screen.queryByText('没读到这封邮件的会议信息')).toBeNull()
+  })
+
+  test('反查失败但邮件没被识别成邀请：不提示（多数邮件不是邀请）', async () => {
+    emailCalendarLink.mockRejectedValue(Object.assign(new Error('timeout'), { code: 'E_TIMEOUT' }))
+    const { container } = renderCard(false)
+    await waitFor(() => expect(emailCalendarLink).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    await act(async () => {})
+    expect(container.textContent).toBe('')
   })
 
   test('REQUEST 全要素: 时间/地点/组织者/与会人 +N 折叠 + 冲突 chip (排除自身与已取消)', async () => {

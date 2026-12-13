@@ -10,8 +10,18 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, Info, Plus, RefreshCw, Video } from 'lucide-react'
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Plus,
+  RefreshCw,
+  Repeat,
+  Video
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
 import { CalendarErrorBoundary } from '../calendar/CalendarErrorBoundary'
 import { qk } from '@shared/lib/queryKeys'
@@ -43,6 +53,7 @@ import { newEventDefaults, type NewEventDefaults } from '../calendar/lib/newEven
 import { findLiveOccurrence } from '../calendar/lib/occurrence-key'
 import { canRsvpFor } from '../calendar/lib/rsvp'
 import { selectionFromExclusions } from '../calendar/lib/sourceTree'
+import { countInWindow, viewCountWindow, type ViewCountRange } from '../calendar/lib/viewCount'
 
 const caps = calendarCapabilities()
 import {
@@ -52,7 +63,9 @@ import {
   occurrenceKey,
   stepAnchor
 } from '../calendar/lib/key-nav'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Disclosure } from '@shared/components/ui/Disclosure'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
@@ -81,12 +94,24 @@ import { ChatModalFab } from '@shared/assistant/modal/ChatModalFab'
 // 包裹 div (持 ref) key 不变 → 对包裹做新内容入场 fromTo (旧 DOM 已被 React
 // 同步替换, 无法退场动画; 入场淡入替换符合 §4.5 内容区瞬切语义).
 
-/** YYYY-MM-DD (本地) → 该日 00:00 (UTC) ISO. 用于副 status bar 宽窗口 events 计数. */
-function isoOffsetDays(daysFromToday: number): string {
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  d.setDate(d.getDate() + daysFromToday)
-  return d.toISOString()
+/** 状态栏「本周 N 个日程」：按视图说清数的是哪段时间。 */
+function eventCountText(t: TFunction, range: ViewCountRange, n: number): string {
+  switch (range) {
+    case 'today':
+      return t('calendar.statusbar.rangeCount.today', '今天 {n} 个日程', { n })
+    case 'day':
+      return t('calendar.statusbar.rangeCount.day', '这一天 {n} 个日程', { n })
+    case 'thisWeek':
+      return t('calendar.statusbar.rangeCount.thisWeek', '本周 {n} 个日程', { n })
+    case 'week':
+      return t('calendar.statusbar.rangeCount.week', '这一周 {n} 个日程', { n })
+    case 'thisMonth':
+      return t('calendar.statusbar.rangeCount.thisMonth', '本月 {n} 个日程', { n })
+    case 'month':
+      return t('calendar.statusbar.rangeCount.month', '这个月 {n} 个日程', { n })
+    case 'agenda':
+      return t('calendar.statusbar.rangeCount.agenda', '未来 14 天 {n} 个日程', { n })
+  }
 }
 
 function isoDateOnly(daysFromToday: number): string {
@@ -143,10 +168,11 @@ export function CalendarLayout(): React.ReactElement {
   // dogfood 轮 2 收敛: 权威状态迁到 calendar-view store 的**邮箱组排除集** ——
   // 二级栏日历源树的邮箱组和这个下拉动的是同一份数据, 两处不许各存一套选中态.
   // 这里只做「排除集 ⇄ 选中集」的换算: 三源视图 (月/日/周/日程) 直接读 store,
-  // 下拉与走老 events 端点的那几处 (j-k 巡航 / 副 statusbar) 收这个投影.
+  // 下拉与走老 events 端点的 j-k 巡航收这个投影.
   const sources = useCalendarView((s) => s.sources)
   const excluded = useCalendarView((s) => s.excluded)
   const excludedMail = excluded.mail
+  // query-optional: 读不到时不显示「按日历筛选」；读取失败由二级栏的日历源面板说明并给「重新加载」。
   const { data: calendarNames } = useCalendarNames()
   const calendars = useMemo(() => calendarNames ?? [], [calendarNames])
   const selectedCalendars = useMemo(
@@ -224,22 +250,7 @@ export function CalendarLayout(): React.ReactElement {
   const { data: syncStatus } = useCalendarSyncStatus()
   const now = useNowTick()
 
-  // §11.5 — 副 status bar 数据.
-  // events count: 宽窗口 [-30d, +180d] master events (不展开 RRULE) — 跟后端
-  // worker sync 窗口对齐, 一次 SQLite 查询 ~5ms, 60s staleTime.
-  const windowFromIso = useMemo(() => isoOffsetDays(-30), [])
-  const windowToIso = useMemo(() => isoOffsetDays(180), [])
-  const { data: windowEvents } = useCalendarEventsInWindow(
-    {
-      fromIso: windowFromIso,
-      toIso: windowToIso,
-      expandRecurrences: false
-    },
-    selectedCalendars
-  )
-  const eventsCount = sources.mail ? (windowEvents?.length ?? null) : 0
-
-  // recurring count: 90d 内 RRULE-bearing series (5min cache, mount auto fetch)
+  // §11.5 — 副 status bar 数据. recurring count: 90d 内 RRULE-bearing series (5min cache, mount auto fetch)
   const mailApi = useMailApi()
   const recurringSince = useMemo(() => isoDateOnly(-90), [])
   const { data: recurringList } = useQuery({
@@ -278,13 +289,21 @@ export function CalendarLayout(): React.ReactElement {
   // IPC); recurring 无时间轴, enabled=false 不发查询也不参与巡航.
   const navWindow = useMemo(() => keyNavWindow(view, currentDate), [view, currentDate])
   const navRange = { fromIso: navWindow?.fromIso ?? '', toIso: navWindow?.toIso ?? '' }
+  // query-optional: 只给键盘巡航、抽屉跟新和定位用；读取失败由视图自己显示。
   const { data: navEvents, isFetching: navFetching } = useCalendarEventsInWindow(
     navRange,
     selectedCalendars,
     navWindow !== null
   )
   // 视图实际画出来的同一份数据 (组开关和日历筛选都已生效)。
-  const { data: navEntries } = useCalendarAgenda(navRange, sources, navWindow !== null, excluded)
+  const agenda = useCalendarAgenda(navRange, sources, navWindow !== null, excluded)
+  const navEntries = agenda.data
+  // 状态栏只数这段时间里看得见的条数; 还在读、或显示的还是上一段时间的数据时不显示。
+  const countWindow = viewCountWindow(view, currentDate, new Date(now))
+  const eventCount =
+    countWindow && navEntries && !agenda.isPlaceholderData
+      ? { range: countWindow.range, n: countInWindow(navEntries, countWindow) }
+      : null
   // 抽屉和高亮跟着最新数据走: 编辑、回复、改期同步回来之后, 点开时的快照已经过时 (例外场次
   // 连 id 都会换)。抽屉里的日程不在当前窗口时沿用快照; 锚点不沿用, 否则按 Enter 会打开刚删掉的
   // 日程。
@@ -465,12 +484,14 @@ export function CalendarLayout(): React.ReactElement {
 
   // ⌘K 里的日历命令。「加入会议」看的是此刻, 与正在看哪一周无关; 窗口取本周, 与周视图共用缓存。
   const thisWeek = keyNavWindow('week', new Date(now))!
+  // query-optional: 读不到时只是不出现「加入会议」命令。
   const { data: thisWeekEvents } = useCalendarEventsInWindow({
     fromIso: thisWeek.fromIso,
     toIso: thisWeek.toIso
   })
   const joinable = nextJoinableMeeting(thisWeekEvents ?? [], now)
   const overlayOpen = useCalendarView((s) => s.blockingOverlays > 0)
+  const hasDateNav = view === 'today' || view === 'week' || view === 'month'
   useRegisterPaletteCommands(
     'calendar',
     [
@@ -495,13 +516,33 @@ export function CalendarLayout(): React.ReactElement {
         enabled: caps.write,
         run: () => openCreate()
       },
+      // 与工具栏一致：列表从今天起、周期会议表没有时间轴，跳到今天、上一段、下一段在那里都没有意义。
       {
         id: 'today',
         label: t('calendar.palette.today', '跳到今天'),
         keywords: ['go to today', '跳到今天'],
         icon: CalendarDays,
         shortcut: 'calToday',
+        enabled: hasDateNav,
         run: handleToday
+      },
+      {
+        id: 'prev',
+        label: t('calendar.palette.prev', '上一段时间'),
+        keywords: ['previous period back', '上一段 上一周 上个月'],
+        icon: ChevronLeft,
+        shortcut: 'calPrevNext',
+        enabled: hasDateNav,
+        run: handlePrev
+      },
+      {
+        id: 'next',
+        label: t('calendar.palette.next', '下一段时间'),
+        keywords: ['next period forward', '下一段 下一周 下个月'],
+        icon: ChevronRight,
+        shortcut: 'calPrevNext',
+        enabled: hasDateNav,
+        run: handleNext
       },
       {
         id: 'viewDay',
@@ -538,6 +579,15 @@ export function CalendarLayout(): React.ReactElement {
         shortcut: 'calViewAgenda',
         enabled: view !== 'agenda',
         run: () => setView('agenda')
+      },
+      {
+        id: 'viewRecurring',
+        label: t('calendar.palette.viewRecurring', '切到周期会议视图'),
+        keywords: ['recurring meetings view', '周期会议 视图'],
+        icon: Repeat,
+        shortcut: 'calViewRecurring',
+        enabled: view !== 'recurring',
+        run: () => setView('recurring')
       },
       {
         id: 'sync',
@@ -625,11 +675,9 @@ export function CalendarLayout(): React.ReactElement {
           <div className="statusbar" data-sync={hasErr ? 'err' : 'ok'}>
             <div className="sb-metric">
               <span className="sb-sync-dot" aria-hidden />
-              {eventsCount !== null && (
+              {eventCount !== null && (
                 <>
-                  <span>
-                    {t('calendar.statusbar.eventCount', '{n} 个日程', { n: eventsCount })}
-                  </span>
+                  <span>{eventCountText(t, eventCount.range, eventCount.n)}</span>
                   <span className="sb-sep">·</span>
                 </>
               )}
@@ -669,16 +717,17 @@ export function CalendarLayout(): React.ReactElement {
               )}
             </div>
             <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="sb-info ml-auto"
-                  aria-label={t('calendar.statusbar.popoverTitle', '同步详情')}
-                  title={t('calendar.statusbar.popoverTitle', '同步详情')}
-                >
-                  <Info size={14} strokeWidth={2} />
-                </button>
-              </PopoverTrigger>
+              <HoverTip asChild text={t('calendar.statusbar.popoverTitle', '同步详情')}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="sb-info ml-auto"
+                    aria-label={t('calendar.statusbar.popoverTitle', '同步详情')}
+                  >
+                    <Info size={14} strokeWidth={2} />
+                  </button>
+                </PopoverTrigger>
+              </HoverTip>
               <PopoverContent
                 align="end"
                 side="top"
@@ -733,8 +782,8 @@ export function CalendarLayout(): React.ReactElement {
                   {lastError && (
                     <div className="sb-pop-row is-raw">
                       <span className="k">error</span>
-                      <span className="v max-h-24 overflow-y-auto scrollbar-thin text-fail">
-                        {lastError}
+                      <span className="v">
+                        <CopyDetailsButton details={lastError} />
                       </span>
                     </div>
                   )}

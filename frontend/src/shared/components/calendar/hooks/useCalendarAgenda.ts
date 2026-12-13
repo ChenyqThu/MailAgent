@@ -56,6 +56,8 @@ export function useCalendarAgenda(
   hiddenCount: number
   isLoading: boolean
   isFetching: boolean
+  /** 显示的还是上一个窗口的数据 (keepPreviousData)。 */
+  isPlaceholderData: boolean
   isError: boolean
   error: unknown
   /** 手里这份数据的取得时刻 (epoch 毫秒)。 */
@@ -96,6 +98,7 @@ export function useCalendarAgenda(
     hiddenCount,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
+    isPlaceholderData: q.isPlaceholderData,
     isError: q.isError,
     error: q.error,
     dataUpdatedAt: q.dataUpdatedAt,

@@ -143,7 +143,15 @@
     "statusbar": {
       "autoSync": "Auto sync",
       "syncFailed": "Sync failed: {cause}",
-      "eventCount": "{n, plural, =1 {# event} other {# events}} in the synced range (recurring counts once)",
+      "rangeCount": {
+        "today": "{n, plural, =1 {# event} other {# events}} today",
+        "day": "{n, plural, =1 {# event} other {# events}} on that day",
+        "thisWeek": "{n, plural, =1 {# event} other {# events}} this week",
+        "week": "{n, plural, =1 {# event} other {# events}} that week",
+        "thisMonth": "{n, plural, =1 {# event} other {# events}} this month",
+        "month": "{n, plural, =1 {# event} other {# events}} that month",
+        "agenda": "{n, plural, =1 {# event} other {# events}} in the next 14 days"
+      },
       "recurringCount": "{n, plural, =1 {# recurring meeting} other {# recurring meetings}}",
       "popoverTitle": "Sync details",
       "lastSync": "Last synced",

@@ -95,6 +95,10 @@
               "notion_block_id": {"type": ["string", "null"]}
             }
           }
+        },
+        "has_meeting_invite": {
+          "type": "boolean",
+          "description": "这封邮件是否被识别为会议邀请（email_meeting 有映射行）。可选: CLI `email get` 不发, serve-api GET /email/{id} 与桌面 IPC email:get 都发。缺失 == false。"
         }
       }
     }

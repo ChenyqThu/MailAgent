@@ -1,8 +1,9 @@
 // 阶段 2.2 (UX-P0①) — 邮件详情会议邀请卡片 (Outlook 邀请卡模板答案)。
 //
 // 挂在 EmailDetail meta 区下方: emailCalendarLink (2.1 ical_uid 数据桥) 命中才
-// 渲染, null(非会议)/加载中静默 —— 该反查是前端会议判定唯一来源。反查失败时说不准是不是
-// 邀请，只给一行说明和「重新加载」，不能整卡消失让人以为不是邀请。
+// 渲染, null(非会议)/加载中静默 —— 该反查是前端会议判定唯一来源。反查失败时只对邮件详情
+// 标了 has_meeting_invite 的邮件给一行说明和「重新加载」，不能整卡消失让人以为不是邀请；
+// 其余邮件多数不是邀请，失败也不提示。
 // 信息架构: 头部 (邀请/已取消 + 周期/本次例外 badge + 当日冲突 chip) → 行区
 // (时间/地点/组织者/与会人 +N 折叠) → 脚部 (RSVP 三键 + 在日历中查看)。
 //
@@ -54,6 +55,8 @@ import { narrowCalendarSource } from '@shared/lib/calendarSource'
 
 interface Props {
   internalId: number
+  /** 邮件详情的 has_meeting_invite：被识别成会议邀请。只用来决定反查失败时要不要提示。 */
+  hasInvite: boolean
 }
 
 interface OccWindow {
@@ -136,7 +139,7 @@ function conflictLines(t: TFunction, conflicts: ConflictCandidate[]): string {
   return lines.join('\n')
 }
 
-export function MeetingInviteCard({ internalId }: Props): React.ReactElement | null {
+export function MeetingInviteCard({ internalId, hasInvite }: Props): React.ReactElement | null {
   const { t, i18n } = useTranslation()
   const mailApi = useMailApi()
   const navigate = useNavigate()
@@ -236,8 +239,8 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
   }, [conflictQ.data, link, occWindow])
 
   if (!link) {
-    // 还在读、不是会议邮件：都不显示。
-    if (linkQ.isPending || !linkQ.isError) return null
+    // 还在读、不是会议邮件、读失败但邮件本身不是邀请：都不显示。
+    if (linkQ.isPending || !linkQ.isError || !hasInvite) return null
     return (
       <div className="cal-invite-row text-aux text-ink-fg-3" role="status">
         <Info size={13} strokeWidth={2} />

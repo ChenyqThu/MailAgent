@@ -246,6 +246,23 @@ class EmailRepository(
         finally:
             conn.close()
 
+    def has_meeting_invite(self, internal_id: int) -> bool:
+        """这封邮件是否被识别为会议邀请（email_meeting 有映射行）。
+
+        邮件详情据此判断「邀请卡反查失败」该不该提示：反查走日历接口，
+        失败时说不准是不是邀请。没有 email_meeting 表（v34 前的库）按不是算。
+        """
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM email_meeting WHERE internal_id = ?", (internal_id,)
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return False
+        finally:
+            conn.close()
+        return row is not None
+
     def get_attachments(self, internal_id: int) -> list[AttachmentRecord]:
         conn = self._connect()
         try:

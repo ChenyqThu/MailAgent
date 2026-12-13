@@ -18,7 +18,6 @@
   "src/shared/components/contacts/parts.tsx": 1,
   "src/shared/components/email/compose/RecipientField.tsx": 1,
   "src/shared/components/feedback/BackendStatusBanner.tsx": 1,
-  "src/shared/components/layout/CalendarLayout.tsx": 1,
   "src/shared/components/layout/ThemeToggleButton.tsx": 1,
   "src/shared/components/layout/UpdateIndicator.tsx": 1,
   "src/shared/components/layout/peek/LibraryPeekList.tsx": 1,

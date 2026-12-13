@@ -401,16 +401,18 @@ test('⌘K：登记日历命令，当前视图不列；有马上要开的会时�
   const commands = (): string[] =>
     useCommandContext.getState().registrations.flatMap((r) => r.commands.map((c) => c.label))
   renderLayout()
+  // 一个「日历」组，不再分成两组同名的。
+  expect(useCommandContext.getState().registrations.map((r) => r.title)).toEqual(['日历'])
   expect(commands()).toEqual([
     '新建日程',
     '跳到今天',
+    '上一段时间',
+    '下一段时间',
     '切到日视图',
     '切到月视图',
     '切到列表视图',
-    '立即同步日历',
-    '上一段时间',
-    '下一段时间',
-    '切到周期会议视图'
+    '切到周期会议视图',
+    '立即同步日历'
   ])
   const release = useCalendarView.getState().holdBlockingOverlay
   let undo = (): void => {}
@@ -422,6 +424,33 @@ test('⌘K：登记日历命令，当前视图不列；有马上要开的会时�
   state.events = [{ ...occ(9, 9, 8), url: 'https://teams.microsoft.com/l/meetup-join/abc' }]
   renderLayout()
   expect(commands()[0]).toBe('加入会议「会 9」')
+})
+
+test('⌘K：周期会议表没有时间轴，不列跳到今天、上一段、下一段', () => {
+  state.view = 'recurring'
+  renderLayout()
+  const labels = useCommandContext
+    .getState()
+    .registrations.flatMap((r) => r.commands.map((c) => c.label))
+  expect(labels).toEqual([
+    '新建日程',
+    '切到日视图',
+    '切到周视图',
+    '切到月视图',
+    '切到列表视图',
+    '立即同步日历'
+  ])
+})
+
+test('⌘K：列表视图从今天起，与工具栏一样不列跳到今天、上一段、下一段', () => {
+  state.view = 'agenda'
+  renderLayout()
+  const labels = useCommandContext
+    .getState()
+    .registrations.flatMap((r) => r.commands.map((c) => c.label))
+  expect(labels).not.toContain('跳到今天')
+  expect(labels).not.toContain('上一段时间')
+  expect(labels).not.toContain('下一段时间')
 })
 
 describe('「周期会议」表', () => {
@@ -451,7 +480,7 @@ describe('「周期会议」表', () => {
 
 test('状态栏：数量用中文说；详情点开才出现，只列三行，其余在「技术详情」里', async () => {
   renderLayout()
-  expect(screen.getByText('3 个日程')).toBeTruthy()
+  expect(screen.getByText('本周 3 个日程')).toBeTruthy()
   expect(await screen.findByText('0 个周期会议')).toBeTruthy()
   expect(document.querySelector('.statusbar')!.textContent).not.toMatch(/events|recurring/)
   fireEvent.click(screen.getByRole('button', { name: '同步详情' }))
@@ -464,4 +493,46 @@ test('状态栏：数量用中文说；详情点开才出现，只列三行，�
   const toggle = within(pop).getByRole('button', { name: '技术详情' })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
   expect(pop.querySelector('.sb-pop-main')!.textContent).not.toMatch(/ctag|DavMail|schema/)
+})
+
+describe('状态栏日程数：数的是当前视图这段时间里看得见的', () => {
+  test('翻到下一周：说「这一周」，只数那一周的', () => {
+    state.events = [occ(1, 8, 10), occ(2, 15, 10), occ(3, 16, 10)]
+    renderLayout()
+    expect(screen.getByText('本周 1 个日程')).toBeTruthy()
+    press('ArrowRight')
+    expect(screen.getByText('这一周 2 个日程')).toBeTruthy()
+  })
+
+  test('月视图说「本月」；关掉的日历里的不算', () => {
+    state.view = 'month'
+    state.events = [occ(1, 8, 10), occ(2, 20, 10, '家里'), occ(3, 31, 10)]
+    renderLayout()
+    expect(screen.getByText('本月 3 个日程')).toBeTruthy()
+    act(() => useCalendarView.getState().setSelectedMembers('mail', ['工作', '家里'], ['工作']))
+    expect(screen.getByText('本月 2 个日程')).toBeTruthy()
+  })
+
+  test('列表视图与工具栏同一说法「未来 14 天」，不算今天以前的', () => {
+    state.view = 'agenda'
+    state.events = [occ(1, 8, 10), occ(2, 9, 10), occ(3, 22, 10), occ(4, 23, 10)]
+    renderLayout()
+    expect(screen.getByText('未来 14 天 2 个日程')).toBeTruthy()
+  })
+
+  test('周期会议表不显示日程数', () => {
+    state.view = 'recurring'
+    renderLayout()
+    expect(document.querySelector('.statusbar')!.textContent).not.toMatch(/个日程/)
+  })
+})
+
+test('同步失败的原文不进状态栏，只在「技术详情」里给「复制详情」', async () => {
+  state.sync = [{ ...state.sync[0], last_error: 'ConnectionError: refused' }]
+  renderLayout()
+  fireEvent.click(screen.getByRole('button', { name: '同步详情' }))
+  const pop = await screen.findByRole('dialog', { name: '同步详情' })
+  fireEvent.click(within(pop).getByRole('button', { name: '技术详情' }))
+  expect(pop.textContent).not.toMatch(/ConnectionError/)
+  expect(within(pop).getByRole('button', { name: /复制详情|common\.copyDetails/ })).toBeTruthy()
 })

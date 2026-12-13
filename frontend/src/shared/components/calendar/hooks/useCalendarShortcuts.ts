@@ -3,12 +3,10 @@
 // 序列的第二个字母取自 keymap 的 spec（'g>d'），键位表仍是唯一来源。
 //
 // 除 Esc 外全部先问 calendarKeysYield：弹窗、菜单或写邮件浮窗盖在上面时，这些键不归日历。
+// 对应的 ⌘K 命令都在 CalendarLayout 的「日历」组里登记。
 
 import { useEffect } from 'react'
-import { ChevronLeft, ChevronRight, Repeat } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 
-import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { useKeymapPresence, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { getShortcutById, type ShortcutId } from '@shared/keymap'
@@ -71,42 +69,8 @@ export function activatesOnEnter(target: EventTarget | null): boolean {
 }
 
 export function useCalendarShortcuts(opts: ShortcutOpts): void {
-  const { t } = useTranslation()
   const { onView, onToday, onPrev, onNext, onSync, onNew } = opts
   const { onNextEvent, onPrevEvent, onOpenSelected } = opts
-  const blocked = useCalendarView((s) => s.blockingOverlays > 0)
-
-  // 页面层其余命令（新建、跳到今天、日 / 周 / 月 / 列表、同步）在 CalendarLayout 里登记。
-  useRegisterPaletteCommands(
-    'calendar-nav',
-    [
-      {
-        id: 'prev',
-        label: t('calendar.palette.prev', '上一段时间'),
-        keywords: ['previous period back', '上一段 上一周 上个月'],
-        icon: ChevronLeft,
-        shortcut: 'calPrevNext',
-        run: onPrev
-      },
-      {
-        id: 'next',
-        label: t('calendar.palette.next', '下一段时间'),
-        keywords: ['next period forward', '下一段 下一周 下个月'],
-        icon: ChevronRight,
-        shortcut: 'calPrevNext',
-        run: onNext
-      },
-      {
-        id: 'viewRecurring',
-        label: t('calendar.palette.viewRecurring', '切到周期会议视图'),
-        keywords: ['recurring meetings view', '周期会议 视图'],
-        icon: Repeat,
-        shortcut: 'calViewRecurring',
-        run: () => onView('recurring')
-      }
-    ],
-    { title: t('calendar.palette.title', '日历'), level: 'page', enabled: !blocked }
-  )
 
   const run = (evt: KeyboardEvent, action: () => void): boolean => {
     if (calendarKeysYield(evt.target)) return false

@@ -34,11 +34,8 @@ describe('英文计数', () => {
     ['calendar.drawer.sourceEmail.linkedCount', '1 linked email', '2 linked emails'],
     ['calendar.invite.conflictCount', 'Overlaps 1 event', 'Overlaps 2 events'],
     ['calendar.toolbar.calendarFilter.selected', '1 calendar', '2 calendars'],
-    [
-      'calendar.statusbar.eventCount',
-      '1 event in the synced range (recurring counts once)',
-      '2 events in the synced range (recurring counts once)'
-    ],
+    ['calendar.statusbar.rangeCount.thisWeek', '1 event this week', '2 events this week'],
+    ['calendar.statusbar.rangeCount.month', '1 event that month', '2 events that month'],
     ['calendar.statusbar.recurringCount', '1 recurring meeting', '2 recurring meetings'],
     [
       'calendar.empty.hiddenByFilter',

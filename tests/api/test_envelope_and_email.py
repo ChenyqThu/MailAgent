@@ -262,6 +262,47 @@ def test_email_get_metadata_only(client):
     assert data["attachments"] == []
 
 
+def test_email_get_reports_meeting_invite_marker(client, repo, monkeypatch):
+    """has_meeting_invite: 邀请卡反查失败时，前端只对带邀请的邮件说「没读到」。"""
+    # 测试库没有 email_meeting 表（v34 前的库同理）：按不是邀请算，不报错。
+    r = client.get(f"/api/email/{EMAIL_ID}", params={"include": "attachments"})
+    assert r.status_code == 200
+    assert r.json()["data"]["has_meeting_invite"] is False
+
+    monkeypatch.setattr(repo, "has_meeting_invite", lambda internal_id: internal_id == EMAIL_ID)
+    for include in ("", "attachments"):
+        r = client.get(f"/api/email/{EMAIL_ID}", params={"include": include})
+        assert r.json()["data"]["has_meeting_invite"] is True
+    r = client.get(f"/api/email/{EMAIL_NO_BODY_ID}")
+    assert r.json()["data"]["has_meeting_invite"] is False
+
+
+def test_repo_has_meeting_invite_reads_email_meeting(tmp_path):
+    import sqlite3
+
+    from src.repository import EmailRepository
+
+    db = tmp_path / "m.db"
+    conn = sqlite3.connect(str(db))
+    conn.executescript(
+        """
+        CREATE TABLE email_meeting (
+            internal_id INTEGER PRIMARY KEY, ical_uid TEXT NOT NULL, method TEXT,
+            recurrence_id TEXT, sequence INTEGER NOT NULL DEFAULT 0,
+            is_recurring INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL, updated_at REAL NOT NULL
+        );
+        INSERT INTO email_meeting (internal_id, ical_uid, method, created_at, updated_at)
+        VALUES (7, 'uid-7', 'REQUEST', 0, 0);
+        """
+    )
+    conn.close()
+    repo = EmailRepository(db_path=str(db))
+    assert repo.has_meeting_invite(7) is True
+    assert repo.has_meeting_invite(8) is False
+    assert EmailRepository(db_path=str(tmp_path / "empty.db")).has_meeting_invite(7) is False
+
+
 def test_email_get_with_body_and_attachments(client, repo, monkeypatch):
     monkeypatch.setattr(
         repo,

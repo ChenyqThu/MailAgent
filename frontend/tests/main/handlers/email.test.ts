@@ -226,6 +226,28 @@ describe('getEmail', () => {
     }
   })
 
+  // 邀请卡反查失败时，只对被识别成会议邀请的邮件提示「没读到」。
+  test('has_meeting_invite 来自 email_meeting；没有这张表时按 false', () => {
+    expect(handlers.getEmail(101)?.has_meeting_invite).toBe(false)
+    const db = fixtureDb
+    db.exec(
+      `CREATE TABLE email_meeting (internal_id INTEGER PRIMARY KEY, ical_uid TEXT NOT NULL,
+        method TEXT, recurrence_id TEXT, sequence INTEGER NOT NULL DEFAULT 0,
+        is_recurring INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL)`
+    )
+    try {
+      db.prepare(
+        "INSERT INTO email_meeting (internal_id, ical_uid, method, created_at, updated_at) VALUES (101, 'u', 'REQUEST', 0, 0)"
+      ).run()
+      const rec = handlers.getEmail(101)
+      expect(rec?.has_meeting_invite).toBe(true)
+      expect(handlers.getEmail(102)?.has_meeting_invite).toBe(false)
+      expect(validateGet(wrap(rec))).toBe(true)
+    } finally {
+      db.exec('DROP TABLE email_meeting')
+    }
+  })
+
   test('body is null when email_body row missing (fetch_failed case)', () => {
     const rec = handlers.getEmail(103)
     expect(rec?.body).toBeNull()

@@ -329,6 +329,7 @@ async def get_email(
             if "attachments" in parts
             else []
         )
+        data["has_meeting_invite"] = repo.has_meeting_invite(internal_id)
     else:
         meta = repo.get_metadata(internal_id)
         if meta is None:
@@ -341,6 +342,7 @@ async def get_email(
         data = wire.meta_to_dict(meta, include_important=True)
         data["body"] = None
         data["attachments"] = []
+        data["has_meeting_invite"] = repo.has_meeting_invite(internal_id)
 
     return success_payload(data, request=request, source="sqlite")
 

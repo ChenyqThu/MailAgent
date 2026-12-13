@@ -206,7 +206,8 @@ function shapeNestedAttachment(row: AttachmentRow): NestedAttachment {
 
 function shapeFullRecord(
   meta: EmailMetadataRow,
-  attachments: AttachmentRow[]
+  attachments: AttachmentRow[],
+  meetingInvite: boolean
 ): EmailGet_EmailRecord {
   return {
     internal_id: meta.internal_id,
@@ -232,7 +233,8 @@ function shapeFullRecord(
     sync_error: meta.sync_error,
     retry_count: meta.retry_count ?? 0,
     body: null,
-    attachments: attachments.map(shapeNestedAttachment)
+    attachments: attachments.map(shapeNestedAttachment),
+    has_meeting_invite: meetingInvite
   }
 }
 
@@ -420,7 +422,16 @@ export function getEmail(internalId: number): EmailGet_EmailRecord | null {
     db,
     `SELECT ${ATTACHMENT_COLS} FROM email_attachment WHERE internal_id = ? ORDER BY id ASC`
   ).all(internalId) as AttachmentRow[]
-  return shapeFullRecord(meta, attachments)
+  return shapeFullRecord(meta, attachments, hasMeetingInvite(db, internalId))
+}
+
+/** 与 Python EmailRepository.has_meeting_invite 同口径：email_meeting 有映射行；没有这张表按 false。 */
+function hasMeetingInvite(db: Database, internalId: number): boolean {
+  try {
+    return prep(db, 'SELECT 1 FROM email_meeting WHERE internal_id = ?').get(internalId) !== undefined
+  } catch {
+    return false
+  }
 }
 
 export function getEmailBody(

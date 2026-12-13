@@ -125,7 +125,15 @@
     "statusbar": {
       "autoSync": "自动同步",
       "syncFailed": "同步失败：{cause}",
-      "eventCount": "同步范围内 {n} 个日程（周期会议算一个）",
+      "rangeCount": {
+        "today": "今天 {n} 个日程",
+        "day": "这一天 {n} 个日程",
+        "thisWeek": "本周 {n} 个日程",
+        "week": "这一周 {n} 个日程",
+        "thisMonth": "本月 {n} 个日程",
+        "month": "这个月 {n} 个日程",
+        "agenda": "未来 14 天 {n} 个日程"
+      },
       "recurringCount": "{n} 个周期会议",
       "popoverTitle": "同步详情",
       "lastSync": "上次同步",

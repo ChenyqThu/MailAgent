@@ -742,7 +742,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             ) : null}
 
             {calendarUiEnabled(detectUiPlatform()) && (
-              <MeetingInviteCard internalId={email.internal_id} />
+              <MeetingInviteCard
+                internalId={email.internal_id}
+                hasInvite={email.has_meeting_invite === true}
+              />
             )}
 
             {/* 切换邮件期间 ai 和 email 可能分属两封；key 让建议回复的编辑状态不带到下一封。 */}
