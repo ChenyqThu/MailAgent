@@ -9,7 +9,7 @@
 // 回落到估值（80）—— 于是「一屏」≈ 9 行 + overscan。数字不写死，只断量级。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import type { Matter } from '@shared/api/types/matter'
 import i18n from '@shared/i18n'
@@ -71,6 +71,74 @@ function list(): React.ReactElement {
     />
   )
 }
+
+describe('行离开与换组', () => {
+  // 测试环境默认「减少动态效果」；这里要看过渡本身。
+  beforeEach(() => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {}
+        }) as unknown as MediaQueryList
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const props = (matters: readonly Matter[], group: 'none' | 'status' = 'none') => ({
+    matters,
+    query: { ...DEFAULT_MATTER_LIST_QUERY, group },
+    onQueryChange: vi.fn(),
+    scopeTotal: matters.length,
+    tags: [],
+    selectedId: null,
+    search: '',
+    onSearchChange: vi.fn(),
+    onSelect: vi.fn(),
+    onCreate: vi.fn(),
+    onManageTags: vi.fn()
+  })
+  const rowOf = (id: string): HTMLElement | null =>
+    document.querySelector<HTMLElement>(`[data-matter-row="${id}"]`)
+
+  test('归档掉的那一行先收起再消失，不是当场没了', async () => {
+    const three = MATTERS.slice(0, 3)
+    const view = render(<MatterList {...props(three)} />)
+    view.rerender(<MatterList {...props([three[0]!, three[2]!])} />)
+    const leaving = rowOf('MAT-0002')
+    expect(leaving).toBeTruthy()
+    expect(leaving!.closest('[aria-hidden]')).toBeTruthy()
+    await waitFor(() => expect(rowOf('MAT-0002')).toBeNull())
+  })
+
+  test('换筛选时直接换，不做收起', () => {
+    const three = MATTERS.slice(0, 3)
+    const view = render(<MatterList {...props(three)} />)
+    view.rerender(
+      <MatterList
+        {...props([three[0]!])}
+        query={{ ...DEFAULT_MATTER_LIST_QUERY, group: 'none', priorities: ['p0'] }}
+      />
+    )
+    expect(rowOf('MAT-0002')).toBeNull()
+  })
+
+  test('改状态换组：新位置上的那一行亮一下', () => {
+    const two = [
+      matter({ id: 1, public_id: 'MAT-0001', title: 'A', status: 'active' }),
+      matter({ id: 2, public_id: 'MAT-0002', title: 'B', status: 'active' })
+    ]
+    const view = render(<MatterList {...props(two, 'status')} />)
+    view.rerender(<MatterList {...props([two[0]!, { ...two[1]!, status: 'waiting' }], 'status')} />)
+    const landed = [...document.querySelectorAll<HTMLElement>('[data-matter-row="MAT-0002"]')].find(
+      (row) => !row.closest('[aria-hidden]')
+    )!
+    expect(landed.closest('[data-react-window-index]')?.className).toContain('bg-coral/10')
+  })
+})
 
 function matter(overrides: Partial<Matter> = {}): Matter {
   return {

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Archive, Copy, RotateCcw, Tags, Trash2 } from 'lucide-react'
+import { Archive, Copy, FilterX, RotateCcw, SlidersHorizontal, Tags, Trash2 } from 'lucide-react'
 
 import { MATTER_STATUSES } from '@shared/api/types/matter'
-import type { Matter, MatterCreateInput } from '@shared/api/types/matter'
+import type { Matter, MatterCreateInput, MatterListResponse } from '@shared/api/types/matter'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
@@ -15,7 +15,9 @@ import { cn } from '@shared/lib/cn'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
-import { boardAttentionSignals } from '@shared/lib/matterDerive'
+import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { deriveFocusStats } from '@shared/lib/matterDerive'
 import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
 import { selectActiveTargetId, useTabWorkspace } from '@shared/state/tab-workspace'
 import { closeObjectTab } from '@shared/state/tab-workspace-bridge'
@@ -46,11 +48,12 @@ import {
   groupMatters,
   matterInScope,
   MATTER_QUICK_FILTER_ICONS,
+  MATTER_QUICK_FILTERS,
   MATTER_SCOPE_ICONS,
   MATTER_TAB_ICONS,
   orderedMatterIds
 } from './matterListQuery'
-import type { MatterRevealTarget } from './matterListQuery'
+import type { MatterRevealTarget, MatterScope } from './matterListQuery'
 import { useMatterNavigation } from './navigation'
 import { focusWhenVisible } from './focusWhenVisible'
 import {
@@ -164,6 +167,8 @@ export function MattersWorkspace(): React.ReactElement | null {
     onRetryAttention,
     updateIndex,
     reviewUnavailable,
+    attentionPending,
+    reviewPending,
     tags: tagDefinitions
   } = useMatterListRows({ enabled, agentEnabled: matterAgentEnabled })
   // V3-05 —— 详情页上/下条导航按**分组后的视觉顺序**走：分组会重排行的先后（标签维度还会让
@@ -188,18 +193,10 @@ export function MattersWorkspace(): React.ReactElement | null {
     queryContextRef.current = queryContext
   }, [queryContext])
 
-  // V3-01 —— 看板 tab 的 badge = 开放关注信号数 + 待审阅提案数（H3§1，--c-crit 语气）。
-  const reviewPendingCount = useMemo(
-    () =>
-      [...updateIndex.values()].reduce(
-        (count, items) => count + items.filter((item) => item.review_status === 'pending').length,
-        0
-      ),
-    [updateIndex]
-  )
-  const boardAttention = useMemo(
-    () => boardAttentionSignals(attentionItems, liveMatters).length,
-    [attentionItems, liveMatters]
+  // 看板 tab 的角标与看板 tile 同一单位：需关注的事项数 + 有待审阅提案的事项数（只算活跃事项）。
+  const boardStats = useMemo(
+    () => deriveFocusStats(liveMatters, attentionItems, updateIndex, now),
+    [attentionItems, liveMatters, now, updateIndex]
   )
 
   // 行点击的回调要引用稳定：它进 MatterList 的 `rowProps`，每次 render 换一个新函数会让
@@ -495,9 +492,28 @@ export function MattersWorkspace(): React.ReactElement | null {
     ]
   }
 
-  const showScope = (scope: 'archived' | 'trash'): void => {
+  const showScope = (scope: MatterScope): void => {
     setQuery({ ...useMatterWorkspace.getState().query, scope })
     setTab('list')
+  }
+  const clearAllFilters = (): void => {
+    setQuery({
+      ...useMatterWorkspace.getState().query,
+      quick: [],
+      statusGroups: [],
+      priorities: [],
+      tags: []
+    })
+    setTab('list')
+  }
+  // 筛选菜单在清单列里：单列布局先让清单露出来，宽屏先展开收起的清单列。
+  const revealListColumn = (): void => {
+    if (stackedLayout) {
+      setTab('list')
+      selectMatter(null)
+    } else {
+      useNavShell.getState().setCollapsed('matters', false)
+    }
   }
   useRegisterPaletteCommands(
     'matters',
@@ -539,13 +555,40 @@ export function MattersWorkspace(): React.ReactElement | null {
         icon: Tags,
         run: () => setDialog('tags')
       },
-      ...(['attn', 'due'] as const).map((quick) => ({
+      ...MATTER_QUICK_FILTERS.map((quick) => ({
         id: `quick-${quick}`,
         label: t('palette.commands.mattersQuickFilter', { name: t(`matters.quick.${quick}`) }),
         keywords: ['filter', '筛选'],
         icon: MATTER_QUICK_FILTER_ICONS[quick],
         run: () => jumpToQuickFilter(quick)
-      }))
+      })),
+      {
+        id: 'clearFilters',
+        label: t('palette.commands.mattersClearFilters'),
+        keywords: ['clear filters reset', '清除 筛选 重置'],
+        icon: FilterX,
+        enabled: activeMatterFilterCount(query) > 0,
+        run: clearAllFilters
+      },
+      ...(['open', 'done', 'all'] as const).map((scope) => ({
+        id: `scope-${scope}`,
+        label: t('palette.commands.mattersScope', { name: t(`matters.scope.${scope}`) }),
+        keywords: ['scope', '范围'],
+        icon: MATTER_SCOPE_ICONS[scope],
+        enabled: tab !== 'list' || query.scope !== scope,
+        run: () => showScope(scope)
+      })),
+      {
+        id: 'openFilterMenu',
+        label: t('palette.commands.mattersOpenFilterMenu'),
+        keywords: ['filter sort group menu', '筛选 排序 分组 菜单'],
+        icon: SlidersHorizontal,
+        run: () => {
+          revealListColumn()
+          // 清单列刚展开或刚露出来时，等它挂好再打开菜单。
+          requestAnimationFrame(() => useMatterWorkspace.getState().requestFilterMenu())
+        }
+      }
     ],
     { title: t('palette.context.matters'), level: 'page', enabled }
   )
@@ -564,13 +607,8 @@ export function MattersWorkspace(): React.ReactElement | null {
     },
     onCreate: () => openCreate({ withContext: true }),
     onSearch: () => {
-      if (stackedLayout) {
-        // 单列布局里详情和清单只露一个，搜索框在清单那一面。
-        setTab('list')
-        selectMatter(null)
-      } else {
-        useNavShell.getState().setCollapsed('matters', false)
-      }
+      // 单列布局里详情和清单只露一个，搜索框在清单那一面。
+      revealListColumn()
       focusWhenVisible(() => searchInputRef.current)
     }
   })
@@ -598,11 +636,10 @@ export function MattersWorkspace(): React.ReactElement | null {
       (error: unknown) => {
         if (stale) return
         clearNavigationTarget()
-        const described = describeError(error, t)
-        if (described.kind === 'notFound') {
+        if (describeError(error, t).kind === 'notFound') {
           toastError(t('matters.toast.notFound'), t('matters.toast.notFoundDetail'))
         } else {
-          toastError(t('matters.toast.openFailed'), described.message)
+          toastFailure({ title: t('matters.toast.openFailed'), error, t })
         }
       }
     )
@@ -628,8 +665,30 @@ export function MattersWorkspace(): React.ReactElement | null {
     onSuccess: async (result, { clearDraft }) => {
       await clearDraft()
       setDialog(null)
-      await refreshMatter(queryClient, result.matter?.public_id ?? null)
-      const before = result.matter ? revealMatter(result.matter, queryContextRef.current) : null
+      const matter = result.matter
+      // 先把新事项放进清单第一页再跳过去，清单逐页重拉在后台校正，不让人对着旧清单干等。
+      if (matter) {
+        queryClient.setQueryData<InfiniteData<MatterListResponse>>(qk.matters.list(), (current) =>
+          current && current.pages.length > 0
+            ? {
+                ...current,
+                pages: current.pages.map((page, index) =>
+                  index === 0
+                    ? {
+                        ...page,
+                        items: [
+                          matter,
+                          ...page.items.filter((item) => item.public_id !== matter.public_id)
+                        ]
+                      }
+                    : page
+                )
+              }
+            : current
+        )
+      }
+      void refreshMatter(queryClient, matter?.public_id ?? null)
+      const before = matter ? revealMatter(matter, queryContextRef.current) : null
       // G-33 —— 设计 §2.23：创建后的这一句同时是「其余可以随后补齐」的教学位。
       // 🔴 不带撤销：后端确实给了「移入废纸篓」的 undo descriptor，但这里刚刚把用户**导航到
       // 了新建的事项详情**，撤销等于当场把他正看着的东西删掉；设计那张表也没给创建配撤销。
@@ -661,7 +720,6 @@ export function MattersWorkspace(): React.ReactElement | null {
           fill
           title={t('matters.error.flagsTitle')}
           hint={t('matters.error.flagsHint')}
-          retryLabel={t('matters.error.retry')}
           onRetry={refetchFlags}
         />
       )
@@ -708,8 +766,8 @@ export function MattersWorkspace(): React.ReactElement | null {
           >
             <MatterViewNav
               tab={tab}
-              boardAttention={boardAttention}
-              boardReview={reviewPendingCount}
+              boardAttention={boardStats.attentionMatterCount}
+              boardReview={boardStats.reviewMatterCount}
               onSelectTab={setTab}
               onCreate={() => openCreate({ withContext: true })}
             />
@@ -751,7 +809,6 @@ export function MattersWorkspace(): React.ReactElement | null {
                 fill
                 title={t('matters.error.listTitle')}
                 hint={t('matters.error.listHint')}
-                retryLabel={t('matters.error.retry')}
                 onRetry={retryLive}
               />
             ) : livePending || onlyArchived === null ? (
@@ -773,6 +830,8 @@ export function MattersWorkspace(): React.ReactElement | null {
                 onJump={jumpToQuickFilter}
                 onRetryAttention={onRetryAttention}
                 reviewUnavailable={reviewUnavailable}
+                attentionPending={attentionPending}
+                reviewPending={reviewPending}
                 onCreateFirst={liveMatters.length === 0 ? () => openCreate() : undefined}
                 onOpenArchived={
                   onlyArchived !== false

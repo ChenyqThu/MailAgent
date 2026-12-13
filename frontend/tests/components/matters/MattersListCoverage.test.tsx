@@ -138,19 +138,21 @@ describe('清单没有加载全部', () => {
     expect(screen.getByText('「全部」共 2 个，当前显示 2 个')).toBeTruthy()
   })
 
-  test('加载更多失败：提示，已有的行不消失', async () => {
+  test('加载更多失败：就地说明计数只覆盖已加载的，给「重新加载」，已有的行不消失', async () => {
     renderWorkspace()
     const more = await screen.findByRole('button', { name: '加载更多事项' })
     api.list.mockRejectedValue(new Error('down'))
     fireEvent.click(more)
 
-    await waitFor(() =>
-      expect(useToastStore.getState().items.map((toast) => toast.title)).toContain(
-        '没能加载更多事项'
-      )
-    )
+    expect(
+      await screen.findByText(/没能加载剩余的事项，计数和筛选只覆盖已加载的 1 个/)
+    ).toBeTruthy()
     expect(rowTitle('第一页事项')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '加载更多事项' })).toBeTruthy()
+    expect(useToastStore.getState().items).toHaveLength(0)
+
+    api.list.mockImplementation(twoPages)
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(rowTitle('第二页事项')).toBeTruthy())
   })
 })
 
@@ -281,7 +283,24 @@ describe('看板', () => {
     renderWorkspace()
     expect(await screen.findByText('信号 1')).toBeTruthy()
     expect(screen.queryByText('信号 2')).toBeNull()
-    expect(screen.getByText('1 条需关注信号 · 0 条待审阅提案')).toBeTruthy()
+    expect(screen.getByText('1 个事项需关注 · 0 个事项有待审阅的提案')).toBeTruthy()
+  })
+
+  test('角标与 tile 同一单位：同一个事项的两条信号只算一个事项', async () => {
+    const signal = (id: number): unknown => ({
+      id,
+      kind: 'run_failed',
+      state: 'open',
+      severity: 'critical',
+      why: `信号 ${id}`,
+      first_opened_at: 1,
+      last_observed_at: 1,
+      matter: { public_id: FIRST.public_id }
+    })
+    state.signals = [signal(1), signal(2)]
+    renderWorkspace()
+    expect(await screen.findByText('信号 2')).toBeTruthy()
+    expect(screen.getByText('1 个事项需关注 · 0 个事项有待审阅的提案')).toBeTruthy()
   })
 
   test('一个事项都没有：说明事项是什么并给「新建事项」，不出四个 0', async () => {
@@ -317,17 +336,19 @@ describe('看板', () => {
     await waitFor(() => expect(screen.queryByText(/看板只统计了已加载的/)).toBeNull())
   })
 
-  test('自动加载失败：停下来，说明只统计了已加载的，留着手动「加载更多」', async () => {
+  test('自动加载失败：停下来，说明是出错了、计数只覆盖已加载的，给「重新加载」', async () => {
     api.list.mockImplementation(async (options: MatterListOptions = {}) => {
       if (options.cursor === 'c1') throw new Error('down')
       return twoPages(options)
     })
     renderWorkspace()
-    expect(await screen.findByText(/看板只统计了已加载的 1 个事项/)).toBeTruthy()
-    await waitFor(() =>
-      expect(api.list.mock.calls.filter(([options]) => options?.cursor === 'c1')).toHaveLength(1)
-    )
-    expect(screen.getByRole('button', { name: '加载更多' })).toBeTruthy()
+    // 看板头部和清单列底部各说一次。
+    expect(
+      await screen.findAllByText(/没能加载剩余的事项，计数和筛选只覆盖已加载的 1 个/)
+    ).toHaveLength(2)
+    expect(api.list.mock.calls.filter(([options]) => options?.cursor === 'c1')).toHaveLength(1)
+    expect(screen.queryByText(/看板只统计了已加载的/)).toBeNull()
+    expect(screen.getAllByRole('button', { name: '重新加载' }).length).toBeGreaterThan(0)
   })
 })
 

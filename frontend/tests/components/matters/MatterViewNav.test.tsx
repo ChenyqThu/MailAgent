@@ -73,7 +73,7 @@ describe('MatterViewNav — 单行形态', () => {
     const board = within(host).getByRole('button', { name: /今日看板/ })
     expect(board.textContent).toContain('3')
     // 数字由什么加起来要说得清：读屏读说明，鼠标悬停出提示。
-    expect(board.textContent).toContain('2 条需关注信号 · 1 条待审阅提案')
+    expect(board.textContent).toContain('2 个事项需关注 · 1 个事项有待审阅的提案')
 
     cleanup()
     const zero = renderNav()

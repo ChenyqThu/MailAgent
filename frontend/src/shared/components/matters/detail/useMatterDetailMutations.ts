@@ -285,15 +285,22 @@ export function useMatterDetailMutations({
 
   // L4 批次 3 —— 行动项的**执行档**（`exec_profile`）走既有 item PATCH 面，不新开端点：
   // 派发时服务端从 item 冻结这一档，所以改的是「以后派出去按哪档结算」。
-  const setItemProfile = useMatterMutation({
-    matterId,
-    mutationFn: ({ item, profile }: { item: MatterItem; profile: MatterItemExecProfile }) => {
-      return write((expectedVersion) =>
+  // 派发方式下拉和置顶：界面先变，失败换回并说明。
+  const setItemProfile = useOptimisticMutation({
+    ...quickWriteFeedback,
+    mutationFn: ({ item, profile }: { item: MatterItem; profile: MatterItemExecProfile }) =>
+      write((expectedVersion) =>
         api.patchItem(matterId, item.id, { exec_profile: profile }, { expectedVersion })
-      )
-    },
+      ),
+    optimistic: ({ item, profile }) =>
+      optimisticDetail(matterId, (current) => ({
+        ...current,
+        items: current.items?.map((row) =>
+          row.id === item.id ? { ...row, exec_profile: profile } : row
+        )
+      })),
     onSuccess: () => void refresh(),
-    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+    onError: () => void refresh()
   })
 
   // G-11 —— 行内改标题 / 删除条目。与勾选完成同一条用户直接操作路径（patchItem/deleteItem +
@@ -340,8 +347,8 @@ export function useMatterDetailMutations({
     onError: (error) => toastMatterFailure(t('matters.toast.deleteFailed'), error, t)
   })
 
-  const toggleResourcePin = useMatterMutation({
-    matterId,
+  const toggleResourcePin = useOptimisticMutation({
+    ...quickWriteFeedback,
     mutationFn: (item: MatterResourceListItem) =>
       write((expectedVersion) =>
         api.patchResource(
@@ -351,8 +358,20 @@ export function useMatterDetailMutations({
           { expectedVersion }
         )
       ),
+    optimistic: (item) => [
+      patchCache<MatterResourceListItem[]>(
+        qk.matters.resources(matterId),
+        (current) =>
+          current.map((row) =>
+            row.resource.id === item.resource.id
+              ? { ...row, link: { ...row.link, pinned: !item.link.pinned } }
+              : row
+          ),
+        { exact: true }
+      )
+    ],
     onSuccess: () => void refresh(),
-    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+    onError: () => void refresh()
   })
 
   const cancelRun = useMatterMutation({

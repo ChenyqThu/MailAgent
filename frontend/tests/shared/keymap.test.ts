@@ -313,12 +313,8 @@ describe('显示出来的键位文字取自 keymap', () => {
   const KNOWN_HARDCODED_COPY: readonly string[] = [
     'en-US/chat.json:chat.composer.mention',
     'en-US/chat.json:chat.draftReply.exitEdit',
-    'en-US/email.json:batchbar.exit',
-    'en-US/email.json:batchbar.exitTooltip',
     'zh-CN/chat.json:chat.composer.mention',
-    'zh-CN/chat.json:chat.draftReply.exitEdit',
-    'zh-CN/email.json:batchbar.exit',
-    'zh-CN/email.json:batchbar.exitTooltip'
+    'zh-CN/chat.json:chat.draftReply.exitEdit'
   ]
 
   test('locale 文案里不写死键位（存量只许减少）', () => {
@@ -362,29 +358,8 @@ describe('每个接线的键位在界面上看得见', () => {
    */
   const KNOWN_INVISIBLE: readonly string[] = [
     'shortcutHelp',
-    'composeNew',
     'tabNew',
     'notifications',
-    'reply',
-    'replyAll',
-    'forward',
-    'batchExit',
-    'batchToggleRead',
-    'batchToggleFlag',
-    'batchMarkDone',
-    'batchArchive',
-    'composeClose',
-    'composeShowCc',
-    'composeShowBcc',
-    'composeBold',
-    'composeItalic',
-    'composeUnderline',
-    'composeStrike',
-    'composeBulletList',
-    'composeOrderedList',
-    'composeBlockquote',
-    'composeCodeBlock',
-    'composeInlineCode',
     'chatNewline',
     'sessionsSearch',
     'groupsSearch',
@@ -409,14 +384,6 @@ describe('每个接线的键位在界面上看得见', () => {
     'contactsSearch',
     'todayOpen',
     'todaySubmit',
-    'mattersNew',
-    'mattersSearch',
-    'mattersStatus',
-    'mattersProgress',
-    'mattersAddItem',
-    'mattersSignalResolve',
-    'mattersSignalSnooze',
-    'mattersSignalDismiss',
     'librarySearch',
     'libraryEdit',
     'librarySave',

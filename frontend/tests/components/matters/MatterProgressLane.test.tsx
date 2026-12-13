@@ -242,6 +242,28 @@ describe('MatterProgressLane', () => {
     )
   })
 
+  it('改到一半卸载再回来：接着改这一条，内容还在；保存成功后草稿清掉', async () => {
+    const rows = [entry({ id: 21, title: '旧主句', kind: 'progress' })]
+    renderLane(rows)
+    fireEvent.click(screen.getByRole('button', { name: '编辑这条进展' }))
+    fireEvent.change(screen.getByLabelText('一句话说清发生了什么'), {
+      target: { value: '改了一半' }
+    })
+    cleanup()
+
+    renderLane(rows)
+    const input = screen.getByLabelText<HTMLInputElement>('一句话说清发生了什么')
+    expect(input.value).toBe('改了一半')
+    expect(screen.getByText(i18n.t('matters.progress.draftRestored'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mattersApi.patchProgress).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByLabelText('一句话说清发生了什么')).toBeNull())
+    cleanup()
+
+    renderLane(rows)
+    expect(screen.queryByLabelText('一句话说清发生了什么')).toBeNull()
+  })
+
   it('删除走软删端点（服务端留 restore，toast 上才有撤销）', async () => {
     renderLane([entry({ id: 11 })])
     fireEvent.click(screen.getByRole('button', { name: '删除这条进展' }))

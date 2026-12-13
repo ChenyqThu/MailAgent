@@ -5,6 +5,7 @@ import {
   History,
   Link2,
   ListChecks,
+  Loader2,
   Pin,
   Plus,
   RefreshCcw,
@@ -27,6 +28,7 @@ import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { Disclosure } from '@shared/components/ui/Disclosure'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@shared/components/ui/tooltip'
 import { formatRelativeTime } from '@shared/format'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -302,15 +304,16 @@ export function MatterContextTab({
                       <span className="font-mono text-ink-fg-3">{group.items.length}</span>
                     </button>
                     {/* G-17 ③ —— 分组头右侧「+ 关联」，开同一个弹窗但预选这一组对应的 tab。 */}
-                    <button
-                      type="button"
-                      onClick={() => setLinkTab(GROUP_TAB[group.key])}
-                      title={t('matters.linkResource.openForGroup')}
-                      aria-label={t('matters.linkResource.openForGroup')}
-                      className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-4 hover:text-ink-fg"
-                    >
-                      <Plus size={13} />
-                    </button>
+                    <HoverTip asChild text={t('matters.linkResource.openForGroup')}>
+                      <button
+                        type="button"
+                        onClick={() => setLinkTab(GROUP_TAB[group.key])}
+                        aria-label={t('matters.linkResource.openForGroup')}
+                        className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-4 hover:text-ink-fg"
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </HoverTip>
                   </div>
                   {open
                     ? group.items.map((item) => (
@@ -494,17 +497,18 @@ function StakeholderIdentity({
   if (interactive) {
     const contactId = stakeholder.contact_id as number
     return (
-      <button
-        type="button"
-        onClick={() => {
-          openContact(contactId)
-          void navigate({ to: '/contacts' })
-        }}
-        title={t('contacts.chip.open', { name })}
-        className="group/open flex w-full items-start gap-2.5 text-left"
-      >
-        {body}
-      </button>
+      <HoverTip asChild text={t('contacts.chip.open', { name })}>
+        <button
+          type="button"
+          onClick={() => {
+            openContact(contactId)
+            void navigate({ to: '/contacts' })
+          }}
+          className="group/open flex w-full items-start gap-2.5 text-left"
+        >
+          {body}
+        </button>
+      </HoverTip>
     )
   }
   return <div className="flex items-start gap-2.5">{body}</div>
@@ -531,19 +535,20 @@ function StakeholderLastContact({
   }`
   if (emailId === null) return <span className="text-meta text-ink-fg-3">{label}</span>
   return (
-    <button
-      type="button"
-      onClick={() => {
-        // navTarget：跨域跳转目标可能不在当前列表，豁免 active-reset（08-27 标签工作区）。
-        setActiveEmail(emailId, { navTarget: true })
-        void navigate({ to: '/' })
-      }}
-      title={t('matters.context.openLastContact')}
-      className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] text-meta text-ink-fg-2 underline-offset-2 transition-colors duration-fast ease-standard hover:text-ink-fg hover:underline"
-    >
-      {label}
-      <Link2 size={11} />
-    </button>
+    <HoverTip asChild text={t('matters.context.openLastContact')}>
+      <button
+        type="button"
+        onClick={() => {
+          // navTarget：跨域跳转目标可能不在当前列表，豁免 active-reset（08-27 标签工作区）。
+          setActiveEmail(emailId, { navTarget: true })
+          void navigate({ to: '/' })
+        }}
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] text-meta text-ink-fg-2 underline-offset-2 transition-colors duration-fast ease-standard hover:text-ink-fg hover:underline"
+      >
+        {label}
+        <Link2 size={11} />
+      </button>
+    </HoverTip>
   )
 }
 
@@ -640,28 +645,36 @@ function ResourceRow({
             </span>
           </span>
         </button>
-        <button
-          type="button"
-          title={t(item.link.pinned ? 'matters.context.unpin' : 'matters.context.pin')}
-          aria-label={t(item.link.pinned ? 'matters.context.unpin' : 'matters.context.pin')}
-          aria-pressed={item.link.pinned}
-          onClick={() => onTogglePin(item)}
-          className={`shrink-0 rounded-[var(--r-ctl)] p-1.5 transition-colors duration-fast ease-standard hover:bg-ink-3 ${
-            item.link.pinned ? 'text-coral' : 'text-ink-fg-3 hover:text-ink-fg'
-          }`}
+        <HoverTip
+          asChild
+          text={t(item.link.pinned ? 'matters.context.unpin' : 'matters.context.pin')}
         >
-          <Pin size={13} />
-        </button>
-        <button
-          type="button"
-          disabled={unlink.isPending}
-          title={t('matters.resource.unlink')}
-          aria-label={t('matters.resource.unlink')}
-          onClick={() => unlink.mutate()}
-          className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
-        >
-          <X size={13} />
-        </button>
+          <button
+            type="button"
+            aria-label={t(item.link.pinned ? 'matters.context.unpin' : 'matters.context.pin')}
+            aria-pressed={item.link.pinned}
+            onClick={() => onTogglePin(item)}
+            className={`shrink-0 rounded-[var(--r-ctl)] p-1.5 transition-colors duration-fast ease-standard hover:bg-ink-3 ${
+              item.link.pinned ? 'text-coral' : 'text-ink-fg-3 hover:text-ink-fg'
+            }`}
+          >
+            <Pin size={13} />
+          </button>
+        </HoverTip>
+        <HoverTip asChild text={t('matters.resource.unlink')}>
+          <button
+            type="button"
+            aria-disabled={unlink.isPending || undefined}
+            aria-busy={unlink.isPending || undefined}
+            aria-label={t('matters.resource.unlink')}
+            onClick={() => {
+              if (!unlink.isPending) unlink.mutate()
+            }}
+            className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
+          >
+            {unlink.isPending ? <Loader2 size={13} className="animate-spin" /> : <X size={13} />}
+          </button>
+        </HoverTip>
       </div>
       <MatterSuggestedResourceActions matter={matter} item={item} onChanged={onChanged} />
     </div>

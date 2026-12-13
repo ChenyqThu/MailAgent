@@ -1,5 +1,6 @@
 import { CircleCheckBig } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 
 /**
@@ -42,18 +43,20 @@ export function MatterCheckToggle({
   onToggle(): void
 }): React.ReactElement {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={done}
-      aria-label={label}
-      className={cn(
-        'grid shrink-0 place-items-center rounded-[var(--r-ctl)] p-0.5 transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-        className
-      )}
-    >
-      <CheckMark done={done} />
-    </button>
+    <HoverTip asChild text={label}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={done}
+        aria-label={label}
+        className={cn(
+          'grid shrink-0 place-items-center rounded-[var(--r-ctl)] p-0.5 transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+          className
+        )}
+      >
+        <CheckMark done={done} />
+      </button>
+    </HoverTip>
   )
 }
 

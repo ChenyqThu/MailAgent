@@ -162,10 +162,10 @@ describe('ResourceDrawer —— 取不到名称时不露内部值', () => {
 })
 
 describe('ResourceDrawer —— V3-16 资料摘要三态', () => {
-  test('有摘要 → 渲染摘要正文，且标注「Agent 概括 · 基于缓存摘录」', () => {
+  test('有摘要 → 渲染摘要正文，且标注「Agent 概括 · 基于保存的片段」', () => {
     renderDrawer(resourceItem({ sum: '供应商已确认交付窗口在 9 月第二周。', sumSrc: 'agent' }))
     expect(screen.getByText('供应商已确认交付窗口在 9 月第二周。')).toBeTruthy()
-    expect(screen.getByText('Agent 概括 · 基于缓存摘录')).toBeTruthy()
+    expect(screen.getByText('Agent 概括 · 基于保存的片段')).toBeTruthy()
     expect(screen.queryByText(/还没有摘要/)).toBeNull()
   })
 
@@ -180,22 +180,22 @@ describe('ResourceDrawer —— V3-16 资料摘要三态', () => {
       })
     )
     expect(screen.getByText('摘要 · 沿用邮件自带')).toBeTruthy()
-    expect(screen.queryByText('Agent 概括 · 基于缓存摘录')).toBeNull()
+    expect(screen.queryByText('Agent 概括 · 基于保存的片段')).toBeNull()
   })
 
   test('无摘要 → 虚线空态，且不显示来源标注（没有摘要就没有出处可说）', () => {
     renderDrawer(resourceItem({ sum: null }))
     const empty = screen.getByText(/还没有摘要/)
     expect(empty.className).toContain('border-dashed')
-    expect(screen.queryByText('Agent 概括 · 基于缓存摘录')).toBeNull()
+    expect(screen.queryByText('Agent 概括 · 基于保存的片段')).toBeNull()
     expect(screen.queryByText('摘要 · 沿用邮件自带')).toBeNull()
   })
 
-  test('「缓存摘录」是另一个概念：没有摘录就不渲染那一节，有摘要也不占位', () => {
+  test('「保存的片段」是另一个概念：没有摘录就不渲染那一节，有摘要也不占位', () => {
     renderDrawer(resourceItem({ sum: '一句摘要。', sumSrc: 'agent' }))
-    expect(screen.queryByText('缓存摘录')).toBeNull()
+    expect(screen.queryByText('保存的片段')).toBeNull()
     renderDrawer(resourceItem({ metadata: { cached_excerpt: '原始缓存文本片段' } }))
-    expect(screen.getAllByText('缓存摘录').length).toBe(1)
+    expect(screen.getAllByText('保存的片段').length).toBe(1)
     expect(screen.getByText('原始缓存文本片段')).toBeTruthy()
   })
 })
@@ -307,15 +307,15 @@ const trailUrlItem = (): MatterResourceListItem =>
   })
 
 describe('ResourceDrawer —— V3-22 版本轨迹', () => {
-  test('这类资料不跟踪版本 → 说清是"这一类没有"，不是"还没检出过"', async () => {
+  test('这类资料不跟踪版本 → 说清是"这一类没有"，不是"还没查看过"', async () => {
     renderDrawer(resourceItem())
     expect(await screen.findByText(/这类资料不跟踪版本/)).toBeTruthy()
     expect(screen.getByText('版本轨迹')).toBeTruthy()
-    expect(screen.queryByText(/还没有检出过/)).toBeNull()
+    expect(screen.queryByText(/还没有查看过/)).toBeNull()
     expect(screen.queryByText('当前')).toBeNull()
   })
 
-  test('会跟踪但一次都没抓过 → 「还没有检出过」，与上一档是两句话', async () => {
+  test('会跟踪但一次都没抓过 → 「还没有查看过」，与上一档是两句话', async () => {
     listResourceVersions.mockResolvedValue({ tracks_versions: true, items: [] })
     renderDrawer(
       resourceItem({
@@ -326,18 +326,18 @@ describe('ResourceDrawer —— V3-22 版本轨迹', () => {
         revision: null
       })
     )
-    expect(await screen.findByText(/还没有检出过/)).toBeTruthy()
+    expect(await screen.findByText(/还没有查看过/)).toBeTruthy()
     expect(screen.queryByText(/这类资料不跟踪版本/)).toBeNull()
   })
 
-  test('只检出过一版 → 渲染「当前」行 + 一句说明，不当空态处理', async () => {
+  test('只查到过一版 → 渲染「当前」行 + 一句说明，不当空态处理', async () => {
     listResourceVersions.mockResolvedValue({ tracks_versions: true, items: [] })
     renderDrawer(trailUrlItem())
     expect(await screen.findByText('当前')).toBeTruthy()
     // 版本号是内容 sha256，只显示前 8 位；全量在 title 里，并说明这串是「版本」。
     const chip = screen.getByTitle('版本: abcdef0123456789')
     expect(chip.textContent).toBe('abcdef01')
-    expect(screen.getByText(/只检出过这一版/)).toBeTruthy()
+    expect(screen.getByText(/只查到过这一版/)).toBeTruthy()
     expect(screen.queryByText(/这类资料不跟踪版本/)).toBeNull()
   })
 

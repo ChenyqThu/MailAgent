@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
+import { formatList } from '@shared/lib/formatList'
 import {
   ArrowRight,
   Briefcase,
@@ -22,6 +25,7 @@ import {
 } from '@shared/api/types/matter'
 import type {
   BuiltinMatterType,
+  MatterCandidateReason,
   MatterCreateDraftResource,
   MatterCreateDraftStakeholder,
   MatterCreateInput,
@@ -59,6 +63,13 @@ import { MatterTagPicker } from './MatterTagPicker'
 import { fallbackMatterTag, matterTagMap, resolveMatterTag } from './matterTags'
 import type { MatterCreateDefaults } from './matterWorkspaceStore'
 import { matterWriteErrorText, toastMatterFailure } from './matterWriteErrorText'
+import { isEnterKey, isSubmitKey } from './matterKeys'
+
+/** 去重原因按类别出文案；后端加了前端还不认识的类别时用它自带的说法。 */
+function duplicateReasonLabel(reason: MatterCandidateReason, t: TFunction): string {
+  const label = enumLabel(t, 'matters.create.duplicates.reason', reason.kind, { onUnknown: 'raw' })
+  return label.known ? label.text : reason.label
+}
 
 const TYPE_UNSET = '__matter_type_unset__'
 const TYPE_CUSTOM = '__matter_type_custom__'
@@ -123,7 +134,7 @@ export function MatterCreateDialog({
   onCreate,
   onUseExisting
 }: MatterCreateDialogProps): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
   const api = useMattersApi()
   const [title, setTitle] = useState('')
@@ -372,9 +383,8 @@ export function MatterCreateDialog({
       event.preventDefault()
       onClose()
     } else if (
-      event.key === 'Enter' &&
       scopeRef.current?.contains(event.target as Node) &&
-      (event.metaKey || event.ctrlKey || event.target === titleRef.current)
+      (isSubmitKey(event) || (isEnterKey(event) && event.target === titleRef.current))
     ) {
       event.preventDefault()
       submit()
@@ -488,15 +498,16 @@ export function MatterCreateDialog({
             <Briefcase size={15} className="shrink-0 text-coral" />
             {t(source ? 'matters.create.fromEmailTitle' : 'matters.create.title')}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            title={t('common.close')}
-            className="rounded-[var(--r-ctl)] p-1.5 hover:bg-ink-3"
-          >
-            <X size={16} />
-          </button>
+          <HoverTip asChild text={t('common.close')}>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('common.close')}
+              className="rounded-[var(--r-ctl)] p-1.5 hover:bg-ink-3"
+            >
+              <X size={16} />
+            </button>
+          </HoverTip>
         </header>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           {draftRestored ? (
@@ -546,7 +557,7 @@ export function MatterCreateDialog({
                   )}
                   {t(
                     researchState === 'success'
-                      ? 'matters.create.research.retry'
+                      ? 'matters.create.research.rerun'
                       : 'matters.create.research.action'
                   )}
                 </button>
@@ -890,9 +901,11 @@ export function MatterCreateDialog({
                     <ul className="mt-2 space-y-1 text-meta leading-5 text-ink-fg-2">
                       {candidate.reasons.map((reason) => (
                         <li key={`${reason.kind}:${reason.evidence.join('|')}`}>
-                          <span className="font-medium text-ink-fg-1">{reason.label}</span>
+                          <span className="font-medium text-ink-fg-1">
+                            {duplicateReasonLabel(reason, t)}
+                          </span>
                           {reason.evidence.length > 0 ? (
-                            <span> · {reason.evidence.join('、')}</span>
+                            <span> · {formatList(reason.evidence, i18n.language, 'unit')}</span>
                           ) : null}
                         </li>
                       ))}

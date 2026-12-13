@@ -74,14 +74,15 @@ export function MatterSuggestedResourceActions({
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <button
           type="button"
-          disabled={pending}
+          aria-disabled={pending || undefined}
+          aria-busy={pending || undefined}
           onClick={(event) => {
             event.stopPropagation()
-            confirm.mutate()
+            if (!pending) confirm.mutate()
           }}
-          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2 py-1 text-meta font-medium text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2 py-1 text-meta font-medium text-white aria-busy:cursor-progress"
         >
-          <Check size={11} />
+          {pending ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
           {t('matters.resource.confirmSuggestion')}
         </button>
         <button

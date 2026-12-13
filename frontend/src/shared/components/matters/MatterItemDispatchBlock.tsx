@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, ChevronDown, ChevronRight, MessageSquare, Send, X } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Loader2, MessageSquare, Send, X } from 'lucide-react'
 
 import type {
   MatterItem,
@@ -151,7 +151,7 @@ export function MatterItemDispatchBlock({
         {headline !== null && <MatterDispatchStateBadge state={headline.state} />}
         {/* 失败原因当场说出来（不用展开历史）。 */}
         {headline !== null && headline.state === 'failed' && (
-          <span title={headlineError.join('：') || undefined} className="text-micro text-fail">
+          <span className="text-micro text-fail">
             {headlineError.length > 0
               ? runErrorText(
                   typeof headline.error?.code === 'string' ? headline.error.code : 'E_RUN_ERROR',
@@ -196,7 +196,7 @@ export function MatterItemDispatchBlock({
               }}
               className="rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:text-fail disabled:opacity-50"
             >
-              {t('matters.dispatch.cancel')}
+              {t('matters.dispatch.cancelDispatch')}
             </button>
           </>
         )}
@@ -272,7 +272,7 @@ export function MatterItemDispatchBlock({
                     </span>
                     {/* 失败原因原样写在行上 —— 「挂了但不说为什么」是这一批要修的东西。 */}
                     {typeof dispatch.error?.code === 'string' && (
-                      <span title={String(dispatch.error.code)} className="text-micro text-fail">
+                      <span className="text-micro text-fail">
                         {runErrorText(String(dispatch.error.code), t)}
                       </span>
                     )}
@@ -293,6 +293,12 @@ export function MatterItemDispatchBlock({
                   </li>
                 )
               })}
+              {sessionsQuery.isLoading && (
+                <li className="flex items-center gap-1.5 text-aux text-ink-fg-3">
+                  <Loader2 size={11} className="animate-spin" />
+                  {t('common.loading')}
+                </li>
+              )}
               {sessionsQuery.isLoadingError && (
                 <li role="alert" className="flex items-center gap-1.5 text-aux text-fail">
                   {t('matters.dispatch.sessionsLoadFailed')}

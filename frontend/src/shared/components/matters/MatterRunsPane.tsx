@@ -2,6 +2,7 @@ import { Activity, Ban, Eye, Loader2, Sparkles, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
 import type { MatterRun, MatterUpdateSummary } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 
@@ -62,23 +63,24 @@ export function MatterRunsPane({
             .filter(Boolean)
             .join(' · ')
           const changed = update?.change_count ?? 0
+          const statusLabel = enumLabel(t, 'matters.runs.status', run.lifecycle_state, {
+            onUnknown: 'generic'
+          }).text
           const description =
             run.lifecycle_state === 'canceled'
               ? t('matters.runs.canceled', { defaultValue: '已取消' })
               : run.lifecycle_state === 'noop'
-                ? t('matters.runs.noChanges', { defaultValue: '未检出变化' })
+                ? t('matters.runs.noChanges', { defaultValue: '没有发现变化' })
                 : changed > 0
                   ? t('matters.runs.changed', {
                       count: changed,
-                      defaultValue: `检出 ${changed} 项变化`
+                      defaultValue: `发现 ${changed} 项变化`
                     })
                   : run.lifecycle_state === 'queued'
                     ? t('matters.runs.queued', { defaultValue: '排队中' })
                     : run.lifecycle_state === 'running'
                       ? t('matters.runs.running', { defaultValue: '读取与比对变化中' })
-                      : t(`matters.runs.status.${run.lifecycle_state}`, {
-                          defaultValue: run.lifecycle_state
-                        })
+                      : statusLabel
           return (
             <div key={run.id} className="flex items-center gap-3 px-4 py-3">
               <span
@@ -91,9 +93,7 @@ export function MatterRunsPane({
                 ) : (
                   <Activity size={11} />
                 )}{' '}
-                {t(`matters.runs.status.${run.lifecycle_state}`, {
-                  defaultValue: run.lifecycle_state
-                })}
+                {statusLabel}
               </span>
               <time className="font-mono text-meta text-ink-fg-2">
                 {new Date(run.queued_at).toLocaleString()}

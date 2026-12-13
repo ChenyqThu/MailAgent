@@ -20,7 +20,6 @@ import { useNowTick } from '@shared/hooks/useNowTick'
 import { describeError } from '@shared/lib/describeError'
 import type { MatterAttentionIndex } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError } from '@shared/state/toast'
 
 import {
   matterLiveListOptions,
@@ -50,6 +49,8 @@ export interface MatterListPartial {
   count: number
   onLoadMore?: () => void
   loadingMore?: boolean
+  /** 下一页没读出来（自动加载或手动「加载更多」）：计数只覆盖已加载的，说清原因，给「重新加载」。 */
+  failedReason?: string
 }
 
 export interface MatterListRows {
@@ -71,6 +72,9 @@ export interface MatterListRows {
   scopeLoaded: boolean
   /** 筛选、搜索、排序之后的最终可见有序集。 */
   visible: Matter[]
+  /** 需关注信号 / 待审提案第一次还在读：计数不知道，不显示 0，也不说「没有」。 */
+  attentionPending: boolean
+  reviewPending: boolean
   /** 服务端检索还没给出当前搜索词的结果。 */
   searchPending: boolean
   /** 一行都没有时该出骨架而不是空态。 */
@@ -241,13 +245,12 @@ export function useMatterListRows({
     return scopeRows.filter((matter) => matterInScope(matter, query.scope)).length
   }, [list.data, list.hasNextPage, query.scope, scopeRows, serverScope])
 
+  // 下一页的失败就地说明（failedReason），不另弹提示。
   const loadMore = (target: typeof list): void => {
-    void target.fetchNextPage().then((result) => {
-      if (result.isFetchNextPageError) {
-        toastError(t('matters.toast.loadMoreFailed'), describeError(result.error, t).message)
-      }
-    })
+    void target.fetchNextPage()
   }
+  const failedReason = (target: typeof list): string | undefined =>
+    target.isFetchNextPageError ? describeError(target.error, t).message : undefined
 
   let partial: MatterListPartial | null = null
   if (hits?.next_cursor) {
@@ -257,7 +260,8 @@ export function useMatterListRows({
       kind: 'loaded',
       count: scopeRows.length,
       onLoadMore: () => loadMore(list),
-      loadingMore: list.isFetchingNextPage
+      loadingMore: list.isFetchingNextPage,
+      failedReason: failedReason(list)
     }
   }
 
@@ -283,7 +287,8 @@ export function useMatterListRows({
           kind: 'loaded',
           count: liveMatters.length,
           onLoadMore: () => loadMore(live),
-          loadingMore: live.isFetchingNextPage
+          loadingMore: live.isFetchingNextPage,
+          failedReason: failedReason(live)
         }
       : null,
     retryLive: () => void refetchLive(),
@@ -291,6 +296,8 @@ export function useMatterListRows({
     scopePending: list.isPending,
     scopeLoaded: list.data !== undefined,
     visible,
+    attentionPending: attentionQuery.isLoading,
+    reviewPending: pendingUpdates.isLoading,
     searchPending,
     loading: list.isPending || searchPending,
     onRetry: list.isError && scopeRows.length === 0 ? () => void list.refetch() : undefined,

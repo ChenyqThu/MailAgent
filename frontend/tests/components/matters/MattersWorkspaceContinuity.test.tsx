@@ -232,7 +232,7 @@ describe('清单行的右键菜单', () => {
     await act(async () => fail(new Error('down')))
     await waitFor(() => expect(row('MAT-0002')).toBeTruthy())
     expect(selected()).toBe('MAT-0002')
-    expect(useToastStore.getState().items.map((item) => item.title)).toContain('事项更新失败')
+    expect(useToastStore.getState().items.map((item) => item.title)).toContain('没能归档「事项2」')
   })
 
   test('归档失败时人已经点到别的事项：只说明失败，不把选中拉回去', async () => {
@@ -248,7 +248,7 @@ describe('清单行的右键菜单', () => {
     await act(async () => fail(new Error('down')))
     await waitFor(() => expect(row('MAT-0002')).toBeTruthy())
     expect(selected()).toBe('MAT-0001')
-    expect(useToastStore.getState().items.map((item) => item.title)).toContain('事项更新失败')
+    expect(useToastStore.getState().items.map((item) => item.title)).toContain('没能归档「事项2」')
   })
 
   test('归档失败、选中被另一个事项标签接管、人没再点：失败时换回原来那条', async () => {
@@ -311,7 +311,7 @@ describe('清单行的右键菜单', () => {
     expect(selected()).toBe('MAT-0002')
     await waitFor(() =>
       expect(useToastStore.getState().items.map((item) => item.title)).toContain(
-        '已归档 · 状态不变，可在「已归档」范围里找回'
+        '已归档「事项1」· 状态不变，可在「已归档」范围里找回'
       )
     )
     expect(row('MAT-0001')).toBeNull()
@@ -319,12 +319,16 @@ describe('清单行的右键菜单', () => {
 })
 
 describe('⌘K 里的事项页命令', () => {
-  test('切看板、看已归档和废纸篓、管理标签、常用快捷筛选', async () => {
+  const pageGroup = async () => {
     const { useCommandContext } = await import('@shared/state/command-context')
-    await open()
-    const group = useCommandContext
+    return useCommandContext
       .getState()
       .registrations.find((registration) => registration.title === '事项')!
+  }
+
+  test('切看板、看各个范围、管理标签、全部快捷筛选', async () => {
+    await open()
+    const group = await pageGroup()
     expect(group.level).toBe('page')
     expect(group.commands.map((command) => command.label)).toEqual([
       '切到今日看板',
@@ -332,11 +336,42 @@ describe('⌘K 里的事项页命令', () => {
       '查看废纸篓',
       '管理事项标签',
       '筛选：需关注',
-      '筛选：7 天内到期 / 逾期'
+      '筛选：我在等对方',
+      '筛选：7 天内到期 / 逾期',
+      '筛选：P0–P1',
+      '筛选：有待审阅提案',
+      '筛选：缺少下一步',
+      '范围：进行中',
+      '范围：已完成',
+      '打开筛选与排序菜单'
     ])
     act(() => group.commands[1].run())
     expect(store().query.scope).toBe('archived')
     expect(store().tab).toBe('list')
+  })
+
+  test('有筛选时才出「清除全部筛选」，执行后筛选清空、范围不动', async () => {
+    await open()
+    act(() =>
+      store().setQuery({ ...store().query, scope: 'open', priorities: ['p0'], tags: ['x'] })
+    )
+    const clear = (await pageGroup()).commands.find((command) => command.id === 'clearFilters')!
+    act(() => void clear.run())
+    expect(store().query).toMatchObject({ scope: 'open', priorities: [], tags: [], quick: [] })
+    expect((await pageGroup()).commands.some((command) => command.id === 'clearFilters')).toBe(
+      false
+    )
+  })
+
+  test('「打开筛选与排序菜单」打开清单的筛选菜单', async () => {
+    await open()
+    const command = (await pageGroup()).commands.find((item) => item.id === 'openFilterMenu')!
+    act(() => void command.run())
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /筛选/ })[0].getAttribute('aria-expanded')).toBe(
+        'true'
+      )
+    )
   })
 })
 
@@ -490,6 +525,23 @@ describe('新建', () => {
     act(() => toasts[0].action!.onClick())
     expect(store().search).toBe('续签')
     expect(shownDetail()).toBe('MAT-0004')
+  })
+
+  test('创建成功：不等清单重拉完，新事项马上出现并选中', async () => {
+    await open()
+    press('n')
+    const title = screen.getByRole<HTMLInputElement>('textbox', { name: '标题' })
+    fireEvent.change(title, { target: { value: '合同' } })
+    const created = makeMatter(4, { title: '合同' })
+    api.create.mockResolvedValue({ matter: created })
+    // 清单重拉卡住：服务端还没把它列出来。
+    api.list.mockImplementation(() => new Promise(() => {}))
+    fireEvent.keyDown(title, { key: 'Enter' })
+    await waitFor(() => expect(selected()).toBe('MAT-0004'))
+    expect(row('MAT-0004')).toBeTruthy()
+    expect(useToastStore.getState().items.map((toast) => toast.title)).toEqual([
+      '事项已创建 · 只有标题是必填的，其余可以随后补齐'
+    ])
   })
 
   test('创建失败：弹窗和内容都在', async () => {

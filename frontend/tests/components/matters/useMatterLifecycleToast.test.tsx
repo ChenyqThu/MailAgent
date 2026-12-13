@@ -44,7 +44,7 @@ describe('useMatterLifecycle', () => {
       const { result } = renderHook(() => useMatterLifecycle({ pushUndoToast }), {
         wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
       })
-      act(() => result.current.run({ public_id: 'MAT-0001', version: 3 }, op))
+      act(() => result.current.run({ public_id: 'MAT-0001', version: 3, title: '事项1' }, op))
       await waitFor(() => expect(pushUndoToast).toHaveBeenCalledTimes(1))
       expect(pushUndoToast.mock.calls[0]![2]).toBe('MAT-0001')
       expect(refresh).toHaveBeenCalledWith(qc, 'MAT-0001')

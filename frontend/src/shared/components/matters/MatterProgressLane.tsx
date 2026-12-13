@@ -1,4 +1,5 @@
-import { createElement, useMemo, useState } from 'react'
+import { createElement, useEffect, useMemo, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
@@ -31,13 +32,20 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
 
 import { useMattersApi } from './hooks'
 import { dayLabelOf, groupByDay, type Translate } from './matterDayGroups'
-import { MatterAuditLogModal } from './MatterAuditLogModal'
+import { DETAIL_TIMELINE_LIMIT, MatterAuditLogModal } from './MatterAuditLogModal'
 import { MatterNarrativeBody } from './MatterNarrativeBody'
 import { isEnterKey, isEscapeKey, isSubmitKey } from './matterKeys'
 import { mcpActorName } from './matterTimelineModel'
+import {
+  clearMatterEditDraft,
+  progressDraftKey,
+  readMatterEditDraft,
+  writeMatterEditDraft
+} from './detail/matterEditDrafts'
 import { refreshMatter, useMatterMutation } from './matterMutation'
 import { MATTER_PROGRESS_KIND_ICONS, MATTER_PROGRESS_KIND_TONE_CLASS } from './matterProgressVocab'
 import { useMatterUndoToast } from './useMatterUndoToast'
@@ -73,7 +81,7 @@ export function MatterProgressLane({
   matterVersion: number
   /** 服务端已按**叙事时间**倒序（`happened_at DESC, id DESC`），软删的不在里面。 */
   entries: readonly MatterProgress[]
-  /** 操作日志弹窗的数据面：全量事件，一条不少。 */
+  /** 详情带来的最近一页事件（最多 DETAIL_TIMELINE_LIMIT 条）；更早的由操作日志弹窗分页读。 */
   events: readonly MatterEvent[]
   locale: string
   /** 记一条进展的输入区是否打开。由详情页持有：⌘K 的「记一笔」要从别的 tab 直接打开它。 */
@@ -86,7 +94,14 @@ export function MatterProgressLane({
   const queryClient = useQueryClient()
   const pushUndoToast = useMatterUndoToast()
   const [auditOpen, setAuditOpen] = useState(false)
-  const [editingId, setEditingId] = useState<number | null>(null)
+  // 切走前正在改的那条还有没保存的内容：回来时直接接着改。
+  const [editingId, setEditingId] = useState<number | null>(
+    () =>
+      entries.find(
+        (entry) => readMatterEditDraft(progressDraftKey(matterId, entry.id)) !== undefined
+      )?.id ?? null
+  )
+  const newDraftKey = progressDraftKey(matterId, 'new')
   // 「今天/昨天」的基准挂载时冻结（react-hooks/purity：render 期间不许调 Date.now()）。
   const [now] = useState(() => Date.now())
 
@@ -97,6 +112,7 @@ export function MatterProgressLane({
     mutationFn: (input: MatterProgressCreateInput) =>
       api.createProgress(matterId, input, { expectedVersion: matterVersion }),
     onSuccess: async () => {
+      clearMatterEditDraft(newDraftKey)
       setComposerOpen(false)
       await refresh()
     },
@@ -107,7 +123,8 @@ export function MatterProgressLane({
     matterId,
     mutationFn: ({ id, patch }: { id: number; patch: MatterProgressPatchInput }) =>
       api.patchProgress(matterId, id, patch, { expectedVersion: matterVersion }),
-    onSuccess: async () => {
+    onSuccess: async (_result, { id }) => {
+      clearMatterEditDraft(progressDraftKey(matterId, id))
       setEditingId(null)
       await refresh()
     },
@@ -136,33 +153,40 @@ export function MatterProgressLane({
       <h2 className="mb-2 flex items-center justify-between gap-3 text-meta font-semibold uppercase tracking-[0.08em] text-ink-fg-2">
         <span className="min-w-0 truncate">{t('matters.progress.sectionTitle')}</span>
         <span className="inline-flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setEditingId(null)
-              setComposerOpen(true)
-            }}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-1 text-meta font-normal normal-case tracking-normal text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-          >
-            <Plus size={12} />
-            {t('matters.progress.add')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAuditOpen(true)}
-            title={t('matters.timeline.auditLog')}
-            aria-label={t('matters.timeline.auditLog')}
-            className="grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-          >
-            <History size={13} />
-          </button>
+          <HoverTip asChild shortcut="mattersProgress">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null)
+                setComposerOpen(true)
+              }}
+              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-1 text-meta font-normal normal-case tracking-normal text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+            >
+              <Plus size={12} />
+              {t('matters.progress.add')}
+            </button>
+          </HoverTip>
+          <HoverTip asChild text={t('matters.timeline.auditLog')}>
+            <button
+              type="button"
+              onClick={() => setAuditOpen(true)}
+              aria-label={t('matters.timeline.auditLog')}
+              className="grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+            >
+              <History size={13} />
+            </button>
+          </HoverTip>
         </span>
       </h2>
 
       {composerOpen ? (
         <ProgressComposer
+          draftKey={newDraftKey}
           busy={addProgress.isPending}
-          onCancel={() => setComposerOpen(false)}
+          onCancel={() => {
+            clearMatterEditDraft(newDraftKey)
+            setComposerOpen(false)
+          }}
           onSubmit={(draft) => addProgress.mutate(draft)}
         />
       ) : null}
@@ -188,8 +212,12 @@ export function MatterProgressLane({
                 <ProgressComposer
                   key={entry.id}
                   entry={entry}
+                  draftKey={progressDraftKey(matterId, entry.id)}
                   busy={editProgress.isPending}
-                  onCancel={() => setEditingId(null)}
+                  onCancel={() => {
+                    clearMatterEditDraft(progressDraftKey(matterId, entry.id))
+                    setEditingId(null)
+                  }}
                   onSubmit={(patch) => editProgress.mutate({ id: entry.id, patch })}
                 />
               ) : (
@@ -232,7 +260,12 @@ export function MatterProgressLane({
       <div className="mt-3 flex items-center gap-2 border-t border-ink-border-soft pt-2.5">
         <History size={12} className="shrink-0 text-ink-fg-3" />
         <span className="min-w-0 flex-1 text-meta text-ink-fg-3">
-          {t('matters.timeline.auditFooter', { count: events.length })}
+          {t(
+            events.length >= DETAIL_TIMELINE_LIMIT
+              ? 'matters.timeline.auditFooterRecent'
+              : 'matters.timeline.auditFooter',
+            { count: events.length }
+          )}
         </span>
         <button
           type="button"
@@ -245,6 +278,7 @@ export function MatterProgressLane({
       </div>
 
       <MatterAuditLogModal
+        matterId={matterId}
         open={auditOpen}
         events={events}
         locale={locale}
@@ -295,24 +329,28 @@ function ProgressRow({
             {entry.title}
           </div>
           <span className="inline-flex shrink-0 items-center gap-0.5">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onEdit}
-              aria-label={t('matters.progress.edit')}
-              className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
-            >
-              <Pencil size={12} />
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onDelete}
-              aria-label={t('matters.progress.delete')}
-              className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
-            >
-              <Trash2 size={12} />
-            </button>
+            <HoverTip asChild text={t('matters.progress.edit')}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onEdit}
+                aria-label={t('matters.progress.edit')}
+                className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+              >
+                <Pencil size={12} />
+              </button>
+            </HoverTip>
+            <HoverTip asChild text={t('matters.progress.delete')}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onDelete}
+                aria-label={t('matters.progress.delete')}
+                className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+              >
+                <Trash2 size={12} />
+              </button>
+            </HoverTip>
           </span>
         </div>
         {/* 正文紧跟主句、排在时间/来源那行**之前** —— 内容是第一等的，元信息才是脚注。
@@ -334,7 +372,12 @@ function ProgressRow({
             </span>
           ) : (
             <span className={cn('text-ink-fg-3', microCls)}>
-              · {t(`matters.eventActor.${entry.actor_kind}`, { defaultValue: entry.actor_kind })}
+              ·{' '}
+              {
+                enumLabel(t as unknown as TFunction, 'matters.eventActor', entry.actor_kind, {
+                  onUnknown: 'generic'
+                }).text
+              }
             </span>
           )}
           <span className={cn('text-ink-fg-3', microCls)}>
@@ -364,7 +407,10 @@ function ProgressRefs({
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
       {refs.map((ref, index) => {
-        const label = t(`matters.progress.refKind.${ref.type}`, { defaultValue: ref.type })
+        // 证据类型是开放的：认不出的原样显示，不猜。
+        const label = enumLabel(t as unknown as TFunction, 'matters.progress.refKind', ref.type, {
+          onUnknown: 'raw'
+        }).text
         const url = typeof ref.url === 'string' && ref.url.length > 0 ? ref.url : null
         const className =
           'inline-flex max-w-full items-center gap-1 rounded-full border border-ink-border-soft px-1.5 py-0.5 text-micro text-ink-fg-3'
@@ -400,6 +446,12 @@ function ProgressRefs({
   )
 }
 
+interface ProgressDraft {
+  kind: MatterProgressKind
+  title: string
+  body: string
+}
+
 /**
  * 新增 / 编辑一条进展。
  *
@@ -409,22 +461,31 @@ function ProgressRefs({
  */
 function ProgressComposer({
   entry,
+  draftKey,
   busy,
   onCancel,
   onSubmit
 }: {
   entry?: MatterProgress
+  /** 没保存的内容按这个键暂存：切 tab、切事项再回来还在。保存成功或取消时由调用方清掉。 */
+  draftKey: string
   busy: boolean
   onCancel(): void
   onSubmit(draft: MatterProgressCreateInput): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
-  const [kind, setKind] = useState<MatterProgressKind>(entry?.kind ?? 'progress')
-  const [title, setTitle] = useState(entry?.title ?? '')
-  const [body, setBody] = useState(entry?.body ?? '')
+  const [restored] = useState(() => readMatterEditDraft<ProgressDraft>(draftKey))
+  const [kind, setKind] = useState<MatterProgressKind>(restored?.kind ?? entry?.kind ?? 'progress')
+  const [title, setTitle] = useState(restored?.title ?? entry?.title ?? '')
+  const [body, setBody] = useState(restored?.body ?? entry?.body ?? '')
   const trimmed = title.trim()
   const dirty = title !== (entry?.title ?? '') || body !== (entry?.body ?? '')
+  const changed = dirty || kind !== (entry?.kind ?? 'progress')
+  useEffect(() => {
+    if (changed) writeMatterEditDraft(draftKey, { kind, title, body } satisfies ProgressDraft)
+    else clearMatterEditDraft(draftKey)
+  }, [draftKey, changed, kind, title, body])
   useKeymapPresence(['mattersSubmit'])
 
   const submit = (): void => {
@@ -490,6 +551,9 @@ function ProgressComposer({
         placeholder={t('matters.progress.titlePlaceholder')}
         className="h-8 w-full px-2 text-body"
       />
+      {restored ? (
+        <p className={cn('text-ink-fg-3', metaCls)}>{t('matters.progress.draftRestored')}</p>
+      ) : null}
       <textarea
         rows={2}
         value={body}

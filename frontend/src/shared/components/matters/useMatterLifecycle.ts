@@ -22,7 +22,7 @@ import { useMatterUndoToast, type MatterUndoToastPusher } from './useMatterUndoT
 export type MatterLifecycleOperation = 'archive' | 'reopen' | 'trash' | 'restore'
 
 interface LifecycleWrite {
-  matter: Pick<Matter, 'public_id' | 'version'>
+  matter: Pick<Matter, 'public_id' | 'version' | 'title'>
   operation: MatterLifecycleOperation
   /** 离开时把选中从它身上移开了，失败或撤销时要换回来。 */
   moved: boolean
@@ -41,7 +41,10 @@ interface UseMatterLifecycleArgs {
 export type MatterLifecycleReturnCause = 'failed' | 'undone'
 
 export interface MatterLifecycle {
-  run(matter: Pick<Matter, 'public_id' | 'version'>, operation: MatterLifecycleOperation): void
+  run(
+    matter: Pick<Matter, 'public_id' | 'version' | 'title'>,
+    operation: MatterLifecycleOperation
+  ): void
   isPending: boolean
 }
 
@@ -102,7 +105,8 @@ export function useMatterLifecycle({
       ),
       patchDetail(matter.public_id, lifecycleFields(operation, Date.now()))
     ],
-    errorTitle: t('matters.toast.saveFailed'),
+    errorTitle: ({ matter, operation }) =>
+      t(`matters.toast.transitionFailed.${operation}`, { title: matter.title }),
     errorDetail: (error) => matterWriteErrorText(error, t),
     onError: (_error, { matter, moved }) => {
       // 版本冲突时手里的版本号已经过期，重新拉一次下一次才写得进去。
@@ -115,7 +119,7 @@ export function useMatterLifecycle({
       const target = result.matter?.public_id ?? matter.public_id
       // 先给撤销，再重拉：清单逐页重取可能要好几秒，那段时间 ⌘Z 会撤到上一条操作。
       pushUndoToast(
-        t(`matters.toast.transition.${operation}`),
+        t(`matters.toast.transition.${operation}`, { title: result.matter?.title ?? matter.title }),
         result,
         target,
         moved ? () => onReturn?.(target, 'undone') : undefined

@@ -149,6 +149,27 @@ describe('MatterLinkPopover — 键盘可退出 + 焦点归位（codex #8）', (
   })
 })
 
+test('打开后焦点进到搜索框，Tab 在面板里转圈不跑出去', async () => {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <ToggleHost />
+    </QueryClientProvider>
+  )
+  const trigger = screen.getByTestId('trigger')
+  trigger.focus()
+  fireEvent.click(trigger)
+  const panel = await screen.findByRole('dialog', { name: '事项' })
+  const search = screen.getByPlaceholderText(i18n.t('matters.capture.search'))
+  await waitFor(() => expect(document.activeElement).toBe(search))
+
+  const focusables = [...panel.querySelectorAll<HTMLElement>('button, input')]
+  focusables[focusables.length - 1]!.focus()
+  fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+  expect(panel.contains(document.activeElement)).toBe(true)
+})
+
 test('上层弹窗已经处理过的 Esc 不再关掉面板', async () => {
   render(
     <QueryClientProvider

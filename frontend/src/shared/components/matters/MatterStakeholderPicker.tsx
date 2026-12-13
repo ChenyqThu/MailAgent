@@ -26,8 +26,10 @@ import type {
   MatterStakeholderCreateInput
 } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { PersonPicker } from '@shared/components/contacts/PersonPicker'
 import { useContactList } from '@shared/components/contacts/hooks'
+import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import {
   Dialog,
@@ -333,7 +335,14 @@ export function MatterStakeholderPicker({
                   </>
                 }
                 empty={
-                  manualEmail ? null : (
+                  listQuery.isError && listQuery.data === undefined ? (
+                    <QueryErrorState
+                      title={t('contacts.empty.loadFailed')}
+                      error={listQuery.error}
+                      retrying={listQuery.isFetching}
+                      onRetry={() => void listQuery.refetch()}
+                    />
+                  ) : manualEmail ? null : (
                     <EmptyState
                       icon={<Users size={22} />}
                       title={t('contacts.picker.empty')}
@@ -365,14 +374,15 @@ export function MatterStakeholderPicker({
           >
             {t('common.cancel')}
           </button>
-          <button
+          <Button
             type="button"
-            disabled={!canSave || save.isPending}
+            disabled={!canSave}
+            pending={save.isPending}
             onClick={() => save.mutate()}
-            className="rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-aux font-medium text-accent-fg disabled:opacity-50"
+            className="disabled:opacity-50"
           >
             {editing ? t('common.save') : t('contacts.picker.add', { n: picked.length })}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

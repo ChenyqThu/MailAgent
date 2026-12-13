@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowDown,
@@ -13,9 +14,11 @@ import {
 } from 'lucide-react'
 
 import type { Matter, MatterAttentionSignal, MatterUpdate } from '@shared/api/types/matter'
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useViewMemory } from '@shared/hooks/useViewMemory'
 import {
   boardAttentionSignals,
   deriveFocusStats,
@@ -28,11 +31,12 @@ import { cn } from '@shared/lib/cn'
 
 import { AttentionActions } from './attention'
 import { ATTENTION_META, attentionTone } from './attentionMeta'
+import { attentionReasonText } from './attentionReason'
 import { MATTER_TAB_ICONS } from './matterListQuery'
 import type { MatterQuickFilter } from './matterListQuery'
 import type { MatterListPartial } from './useMatterListRows'
 import { MatterPip } from './MatterPip'
-import { useBoardSignalKeys, type SignalAction } from './useMatterShortcuts'
+import { BOARD_SIGNAL_ATTR, useBoardSignalKeys, type SignalAction } from './useMatterShortcuts'
 import {
   MATTER_STATUS_ICONS,
   MATTER_STATUS_TONES,
@@ -56,6 +60,9 @@ interface MatterFocusProps {
   onRetryAttention?: () => void
   /** 更新提案没加载出来：计数显示「—」而不是 0。 */
   reviewUnavailable?: boolean
+  /** 需关注信号 / 待审提案第一次还在读：计数显示「…」，关注区不说「全部处理完了」。 */
+  attentionPending?: boolean
+  reviewPending?: boolean
   /** 一个事项都没有时传：四个 0 换成「事项是什么、怎么建」。 */
   onCreateFirst?: () => void
   /** 没有活跃事项、但有已归档的：换成「都已归档」的说法，并给出查看入口。 */
@@ -77,6 +84,8 @@ export function MatterFocus({
   onJump,
   onRetryAttention,
   reviewUnavailable = false,
+  attentionPending = false,
+  reviewPending = false,
   onCreateFirst,
   onOpenArchived,
   onRetryArchived,
@@ -86,14 +95,56 @@ export function MatterFocus({
   const locale = i18n.language || 'zh-CN'
   const live = matters.filter(isLiveMatter)
   const stats = deriveFocusStats(live, signals, updates, now)
-  const attentionValue = onRetryAttention ? '—' : stats.attentionCount
-  const reviewValue = reviewUnavailable ? '—' : stats.reviewCount
+  const attentionValue = onRetryAttention ? '—' : attentionPending ? '…' : stats.attentionCount
+  const reviewValue = reviewUnavailable ? '—' : reviewPending ? '…' : stats.reviewCount
   const matterById = new Map(live.map((matter) => [matter.public_id, matter]))
   const attentionItems = boardAttentionSignals(signals, live).sort(
     (left, right) =>
       Number(attentionTone(right) === 'critical') - Number(attentionTone(left) === 'critical')
   )
   useBoardSignalKeys(attentionItems.length > 0, onSignal)
+  // 去清单处理完再回来，滚动位置和 J/K 走到的信号行都还在。
+  const boardRef = useRef<HTMLElement>(null)
+  const { onScroll } = useViewMemory('matters:board', 'board', {
+    scrollRef: boardRef,
+    ready: !onCreateFirst,
+    focusAttr: BOARD_SIGNAL_ATTR
+  })
+  // ⌘K 里的信号命令作用于焦点所在（或最近聚焦过）的信号行，没有就作用于第一行。
+  const [focusedSignal, setFocusedSignal] = useState<string | null>(null)
+  const signalKey = (signal: MatterAttentionSignal): string | null =>
+    signal.id != null && signal.matter?.public_id ? `${signal.matter.public_id}#${signal.id}` : null
+  const listed = attentionItems.filter((signal) => matterById.has(signal.matter?.public_id ?? ''))
+  const paletteSignal =
+    listed.find((signal) => signalKey(signal) === focusedSignal) ??
+    listed.find((signal) => signal.id != null)
+  const paletteMatter = matterById.get(paletteSignal?.matter?.public_id ?? '')
+  const paletteReason = paletteSignal ? attentionReasonText(paletteSignal, t) : ''
+  useRegisterPaletteCommands(
+    'matters-board',
+    paletteSignal && paletteMatter
+      ? (
+          [
+            { action: 'resolved', shortcut: 'mattersSignalResolve' },
+            { action: 'snoozed', shortcut: 'mattersSignalSnooze' },
+            { action: 'dismissed', shortcut: 'mattersSignalDismiss' }
+          ] as const
+        ).map(({ action, shortcut }) => ({
+          id: `signal-${action}`,
+          label: t(`palette.commands.${shortcut}`, {
+            reason: paletteReason || t(`matters.attention.kind.${paletteSignal.kind}`)
+          }),
+          keywords: [t(`matters.attention.${ATTENTION_VERB[action]}`)],
+          shortcut,
+          run: () => onSignal(paletteMatter.public_id, paletteSignal.id as number, action)
+        }))
+      : [],
+    {
+      title: t('palette.context.matter', { title: paletteMatter?.title ?? '' }),
+      enabled: !onCreateFirst && paletteSignal !== undefined,
+      root: boardRef
+    }
+  )
   const reviewItems = [...updates.entries()]
     .flatMap(([matterId, items]) =>
       items
@@ -133,7 +184,7 @@ export function MatterFocus({
                   onClick={onRetryArchived}
                   className="rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-body hover:bg-ink-3"
                 >
-                  {t('matters.error.retry')}
+                  {t('common.reload')}
                 </button>
               ) : null}
               {onOpenArchived ? (
@@ -162,7 +213,15 @@ export function MatterFocus({
   }
 
   return (
-    <section className="h-full overflow-y-auto p-5 scrollbar-thin">
+    <section
+      ref={boardRef}
+      onScroll={(event) => onScroll(event.currentTarget.scrollTop)}
+      onFocus={(event) => {
+        const row = (event.target as Element).closest(`[${BOARD_SIGNAL_ATTR}]`)
+        if (row) setFocusedSignal(row.getAttribute(BOARD_SIGNAL_ATTR))
+      }}
+      className="h-full overflow-y-auto p-5 scrollbar-thin"
+    >
       <div className="mx-auto max-w-[880px] space-y-5">
         <header>
           <h1 className="text-subj font-semibold text-ink-fg">{t('matters.focus.title')}</h1>
@@ -174,15 +233,27 @@ export function MatterFocus({
             })}
           </p>
           {partial ? (
-            <p className="mt-1 text-aux text-ink-fg-2">
-              {t('matters.focus.partial', { count: partial.count })}{' '}
+            <p
+              role={partial.failedReason !== undefined ? 'alert' : undefined}
+              className={cn(
+                'mt-1 text-aux',
+                partial.failedReason !== undefined ? 'text-fail' : 'text-ink-fg-2'
+              )}
+            >
+              {partial.failedReason !== undefined
+                ? t('matters.list.autoLoadFailed', {
+                    n: partial.count,
+                    reason: partial.failedReason
+                  })
+                : t('matters.focus.partial', { count: partial.count })}{' '}
               <button
                 type="button"
-                disabled={partial.loadingMore}
-                onClick={partial.onLoadMore}
-                className="text-coral hover:underline disabled:opacity-50"
+                aria-disabled={partial.loadingMore || undefined}
+                aria-busy={partial.loadingMore || undefined}
+                onClick={partial.loadingMore ? undefined : partial.onLoadMore}
+                className="text-coral hover:underline aria-disabled:opacity-50"
               >
-                {t('matters.focus.loadMore')}
+                {t(partial.failedReason !== undefined ? 'common.reload' : 'matters.focus.loadMore')}
               </button>
             </p>
           ) : null}
@@ -191,9 +262,9 @@ export function MatterFocus({
           {/* 需关注、待审阅数的是事项，与点进去的清单同一单位；信号和提案的条数放在副文案。 */}
           <StatTile
             label={t('matters.focus.attention')}
-            value={onRetryAttention ? '—' : stats.attentionMatterCount}
+            value={onRetryAttention ? '—' : attentionPending ? '…' : stats.attentionMatterCount}
             detail={
-              onRetryAttention || stats.attentionCount === 0
+              onRetryAttention || attentionPending || stats.attentionCount === 0
                 ? undefined
                 : t('matters.focus.signalCount', { count: stats.attentionCount })
             }
@@ -204,9 +275,9 @@ export function MatterFocus({
           />
           <StatTile
             label={t('matters.focus.review')}
-            value={reviewUnavailable ? '—' : stats.reviewMatterCount}
+            value={reviewUnavailable ? '—' : reviewPending ? '…' : stats.reviewMatterCount}
             detail={
-              reviewUnavailable || stats.reviewCount === 0
+              reviewUnavailable || reviewPending || stats.reviewCount === 0
                 ? undefined
                 : t('matters.focus.proposalCount', { count: stats.reviewCount })
             }
@@ -307,10 +378,10 @@ export function MatterFocus({
                 return (
                   <div
                     key={signal.id ?? `${signal.kind}-${index}`}
-                    data-board-signal={
-                      signal.id != null ? `${matter.public_id}#${signal.id}` : undefined
-                    }
-                    className="flex items-center gap-3 px-3 py-3"
+                    data-board-signal={signalKey(signal) ?? undefined}
+                    // 回到看板时焦点要能落回这一行（行本身不在 Tab 序列里）。
+                    tabIndex={-1}
+                    className="flex items-center gap-3 px-3 py-3 outline-none focus-visible:bg-ink-3"
                   >
                     <span
                       className={cn(
@@ -325,7 +396,7 @@ export function MatterFocus({
                       <Icon size={13} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-body">{signal.why}</span>
+                      <span className="block text-body">{attentionReasonText(signal, t)}</span>
                       <span className="mt-0.5 flex items-center gap-1.5 text-meta text-ink-fg-2">
                         <button
                           type="button"
@@ -362,8 +433,12 @@ export function MatterFocus({
             <QueryErrorState
               title={t('matters.error.attentionTitle')}
               hint={t('matters.error.attentionHint')}
-              retryLabel={t('matters.error.retry')}
               onRetry={onRetryAttention}
+            />
+          ) : attentionPending ? (
+            <div
+              aria-busy="true"
+              className="h-24 animate-pulse rounded-[var(--r-card)] border border-ink-border bg-ink-2/60"
             />
           ) : (
             <EmptyState
@@ -419,6 +494,8 @@ export function MatterFocus({
     </section>
   )
 }
+
+const ATTENTION_VERB = { resolved: 'resolve', snoozed: 'snooze', dismissed: 'dismiss' } as const
 
 function StatTile({
   label,

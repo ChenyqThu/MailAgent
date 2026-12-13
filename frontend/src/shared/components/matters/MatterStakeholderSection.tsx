@@ -9,7 +9,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { Edit3, GripVertical, Star, StarOff, Trash2, Users } from 'lucide-react'
+import { Edit3, GripVertical, Loader2, Star, StarOff, Trash2, Users } from 'lucide-react'
 
 import type {
   Matter,
@@ -65,10 +65,13 @@ function CardAction({
   handleProps,
   ariaLabel,
   danger = false,
+  pending = false,
   children
 }: {
   label: string
   onClick?: () => void
+  /** 这一下触发的保存还没回来：标忙，不再重复触发。 */
+  pending?: boolean
   /** 起拖控件才传（dnd-kit 的 attributes + listeners）。 */
   handleProps?: Record<string, unknown>
   /** 无障碍名与提示文案不同时用（grip 的 aria-label 要带人名与位次）。 */
@@ -82,8 +85,10 @@ function CardAction({
         <button
           type="button"
           {...handleProps}
-          onClick={onClick}
+          onClick={pending ? undefined : onClick}
           aria-label={ariaLabel ?? label}
+          aria-disabled={pending || undefined}
+          aria-busy={pending || undefined}
           className={cn(
             'grid h-6 w-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2',
             'transition-colors duration-fast',
@@ -91,7 +96,7 @@ function CardAction({
             handleProps && 'cursor-grab text-ink-fg-3 active:cursor-grabbing'
           )}
         >
-          {children}
+          {pending ? <Loader2 size={13} className="animate-spin" /> : children}
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>
@@ -163,7 +168,12 @@ export function MatterStakeholderSection({
   }
 
   /** 换组按钮：拖拽之外的第二条路 —— 触摸设备、以及「一键提核心」这种不需要定位的场景。 */
+  // 哪一张卡在切核心 / 普通：转圈只出现在点的那颗星上。
+  const [tierSwitching, setTierSwitching] = useState<number | null>(null)
   const switchTier = (stakeholder: MatterStakeholder, to: MatterStakeholderTier): void => {
+    // 上一次排序还没存好时再提交会撞版本。
+    if (reorder.isPending) return
+    setTierSwitching(stakeholder.id)
     const without = (rows: readonly MatterStakeholder[]): MatterStakeholder[] =>
       rows.filter((row) => row.id !== stakeholder.id)
     if (to === 'core') commit([...without(groups.core), stakeholder], without(groups.normal))
@@ -198,6 +208,7 @@ export function MatterStakeholderSection({
         <div className="flex shrink-0 items-center gap-0.5">
           <CardAction
             label={promoteLabel}
+            pending={reorder.isPending && tierSwitching === row.id}
             onClick={() => switchTier(row, isCore ? 'normal' : 'core')}
           >
             {isCore ? <StarOff size={13} /> : <Star size={13} />}

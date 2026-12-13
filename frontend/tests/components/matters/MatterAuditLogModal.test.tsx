@@ -6,13 +6,33 @@
 // 合并机线整体搬进这个弹窗（0825 dogfood 回修）。
 // 逐 kind 的句式判定在 `tests/shared/matterTimelineModel.test.ts`（纯函数，不经 DOM）。
 
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  cleanup,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 
 import i18n from '@shared/i18n'
 import type { MatterActorKind, MatterEvent } from '@shared/api/types/matter'
-import { MatterAuditLogModal } from '@shared/components/matters/MatterAuditLogModal'
-import { NARRATIVE_CLAMP_CHARS } from '@shared/components/matters/MatterNarrativeBody'
+
+const { mattersApi } = vi.hoisted(() => ({ mattersApi: { timeline: vi.fn() } }))
+vi.mock('@shared/components/matters/hooks', () => ({ useMattersApi: () => mattersApi }))
+
+const { DETAIL_TIMELINE_LIMIT, MatterAuditLogModal } =
+  await import('@shared/components/matters/MatterAuditLogModal')
+const { NARRATIVE_CLAMP_CHARS } = await import('@shared/components/matters/MatterNarrativeBody')
+
+function render(ui: React.ReactElement): ReturnType<typeof rtlRender> {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return rtlRender(ui, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  })
+}
 
 const T0 = Date.UTC(2026, 7, 12, 17, 30, 0)
 
@@ -38,7 +58,15 @@ function ev(partial: Partial<MatterEvent> & { kind: string }): MatterEvent {
 }
 
 function open(events: readonly MatterEvent[]): void {
-  render(<MatterAuditLogModal open events={events} locale="zh-CN" onOpenChange={() => undefined} />)
+  render(
+    <MatterAuditLogModal
+      matterId="MAT-0042"
+      open
+      events={events}
+      locale="zh-CN"
+      onOpenChange={() => undefined}
+    />
+  )
 }
 
 function rows(): HTMLElement[] {
@@ -49,7 +77,51 @@ beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
 })
 
+beforeEach(() => vi.clearAllMocks())
+
 afterEach(cleanup)
+
+describe('MatterAuditLogModal —— 超过一页的长日志', () => {
+  const page = (from: number, count: number): MatterEvent[] =>
+    Array.from({ length: count }, (_, index) =>
+      ev({
+        id: from - index,
+        kind: 'note_added',
+        happened_at: T0 - (10_000 - from + index) * 86_400_000,
+        payload: { text: `记录 ${from - index}` }
+      })
+    )
+
+  it('详情带来的刚好一页：计数写「最近 N 条」，能加载更早的，加载完计数换成全部', async () => {
+    const recent = page(1000, DETAIL_TIMELINE_LIMIT)
+    mattersApi.timeline.mockResolvedValue({ items: page(900, 3), next_cursor: null })
+    open(recent)
+    expect(screen.getByText(`最近 ${DETAIL_TIMELINE_LIMIT} 条`)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '加载更早的记录' }))
+    await waitFor(() =>
+      expect(mattersApi.timeline).toHaveBeenCalledWith('MAT-0042', 901, DETAIL_TIMELINE_LIMIT)
+    )
+    expect(await screen.findByText(`${DETAIL_TIMELINE_LIMIT + 3} 条`)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '加载更早的记录' })).toBeNull()
+  })
+
+  it('不满一页：就是全部，不出「加载更早」', () => {
+    open(page(10, 5))
+    expect(screen.getByText('5 条')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '加载更早的记录' })).toBeNull()
+  })
+
+  it('加载更早失败：说没加载出来，重新加载能接上', async () => {
+    mattersApi.timeline.mockRejectedValueOnce(new Error('boom'))
+    open(page(1000, DETAIL_TIMELINE_LIMIT))
+    fireEvent.click(screen.getByRole('button', { name: '加载更早的记录' }))
+    expect(await screen.findByText(i18n.t('matters.timeline.olderFailed'))).toBeTruthy()
+    mattersApi.timeline.mockResolvedValue({ items: page(900, 1), next_cursor: null })
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    expect(await screen.findByText(`${DETAIL_TIMELINE_LIMIT + 1} 条`)).toBeTruthy()
+  })
+})
 
 describe('MatterAuditLogModal', () => {
   it('渲染叙述句，不是「更新事项 / 改动字段：…」的裸审计观感', () => {
@@ -127,13 +199,20 @@ describe('MatterAuditLogModal', () => {
       })
     )
     const view = render(
-      <MatterAuditLogModal open events={older} locale="zh-CN" onOpenChange={() => undefined} />
+      <MatterAuditLogModal
+        matterId="MAT-0042"
+        open
+        events={older}
+        locale="zh-CN"
+        onOpenChange={() => undefined}
+      />
     )
     fireEvent.click(screen.getByRole('button', { name: /展开 6 条明细/ }))
     expect(within(rows()[0]).getAllByRole('listitem')).toHaveLength(6)
 
     view.rerender(
       <MatterAuditLogModal
+        matterId="MAT-0042"
         open
         events={[
           ev({
@@ -233,7 +312,7 @@ describe('MatterAuditLogModal', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Agent' }))
     expect(rows()).toHaveLength(2)
-    expect(screen.getByText('跟进运行完成 · 检出 2 项变化，生成 1 条更新提案')).toBeTruthy()
+    expect(screen.getByText('跟进运行完成 · 发现 2 项变化，生成 1 份提案')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('tab', { name: '我' }))
     expect(rows()).toHaveLength(1)
@@ -310,6 +389,7 @@ describe('MatterAuditLogModal —— 事件正文', () => {
   it('后端截断过才加省略号 + 「只是摘录」提示；clamp 不加（展开就能看全）', () => {
     const { unmount } = render(
       <MatterAuditLogModal
+        matterId="MAT-0042"
         open
         events={[summaryEvent({ text: PROSE })]}
         locale="zh-CN"

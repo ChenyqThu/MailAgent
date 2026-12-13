@@ -141,17 +141,19 @@ export function StateCard({
               </HoverTip>
             ) : null}
             {!summaryEditing ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setFocusOnEdit(true)
-                  setSummaryEditing(true)
-                }}
-                aria-label={`${t('matters.state.title')} ${t('matters.actions.edit')}`}
-                className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-              >
-                <Pencil size={12} />
-              </button>
+              <HoverTip asChild text={`${t('matters.state.title')} ${t('matters.actions.edit')}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusOnEdit(true)
+                    setSummaryEditing(true)
+                  }}
+                  aria-label={`${t('matters.state.title')} ${t('matters.actions.edit')}`}
+                  className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+                >
+                  <Pencil size={12} />
+                </button>
+              </HoverTip>
             ) : null}
           </span>
         }

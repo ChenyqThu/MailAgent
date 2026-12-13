@@ -299,9 +299,9 @@ describe('活跃派发的状态与动作', () => {
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
 
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancelDispatch')))
     expect(screen.getByTestId('item-dispatch-canceling')).toBeTruthy()
-    expect(screen.queryByText(i18n.t('matters.dispatch.cancel'))).toBeNull()
+    expect(screen.queryByText(i18n.t('matters.dispatch.cancelDispatch'))).toBeNull()
     const toast = toastPush.mock.calls[0]![0] as {
       title: string
       action: { onClick(): void }
@@ -311,7 +311,7 @@ describe('活跃派发的状态与动作', () => {
     act(() => toast.action.onClick())
     expect(mattersApi.cancelItemDispatch).not.toHaveBeenCalled()
     expect(screen.queryByTestId('item-dispatch-canceling')).toBeNull()
-    expect(screen.getByText(i18n.t('matters.dispatch.cancel'))).toBeTruthy()
+    expect(screen.getByText(i18n.t('matters.dispatch.cancelDispatch'))).toBeTruthy()
   })
 
   test('取消派发：窗口结束才调 cancel；派发已自己结束时作罢，不报失败', async () => {
@@ -323,7 +323,7 @@ describe('活跃派发的状态与动作', () => {
     )
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancelDispatch')))
     expect(mattersApi.cancelItemDispatch).not.toHaveBeenCalled()
 
     const toast = toastPush.mock.calls[0]![0] as { onClose(reason: string): void }
@@ -340,7 +340,7 @@ describe('活跃派发的状态与动作', () => {
     mattersApi.cancelItemDispatch.mockRejectedValueOnce(new Error('down'))
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancelDispatch')))
     const toast = toastPush.mock.calls[0]![0] as { onClose(reason: string): void }
     await act(async () => toast.onClose('timeout'))
     await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(2))
@@ -368,7 +368,8 @@ describe('活跃派发的状态与动作', () => {
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 2 })))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-history')).toBeTruthy())
     // 失败原因写在行上 —— 「挂了但不说为什么」正是这一批要修的东西。
-    expect(screen.getByText(i18n.t('runErrors.no_report')).getAttribute('title')).toBe('no_report')
+    // 错误码不上屏，悬停也不露。
+    expect(screen.getByText(i18n.t('runErrors.no_report')).getAttribute('title')).toBeNull()
     expect(screen.queryByText('no_report')).toBeNull()
   })
 
@@ -388,7 +389,7 @@ describe('活跃派发的状态与动作', () => {
     expect(history.textContent).not.toMatch(/matter_followup|vendor-agent|gone-agent/)
   })
 
-  test('最新一轮失败：页首当场说出原因，原始码留在悬停说明里', async () => {
+  test('最新一轮失败：页首当场说出原因，不露原始码和原始报错', async () => {
     dispatchState.items = [
       dispatchRow({
         id: 32,
@@ -402,7 +403,7 @@ describe('活跃派发的状态与动作', () => {
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
     const reason = screen.getByText(i18n.t('runErrors.claim_expired'))
-    expect(reason.getAttribute('title')).toBe('claim_expired：lease expired at 12:03')
+    expect(reason.getAttribute('title')).toBeNull()
     expect(screen.queryByText(/lease expired/)).toBeNull()
     expect(screen.queryByText('claim_expired')).toBeNull()
   })
@@ -461,6 +462,25 @@ describe('执行历史 → 会话跳转', () => {
     const calls = mailApi.chat.listAllSessions.mock.calls.length
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     await waitFor(() => expect(mailApi.chat.listAllSessions.mock.calls.length).toBe(calls + 1))
+  })
+
+  test('各轮的对话还在读：显示加载中，读完才出跳转钮', async () => {
+    dispatchState.items = [
+      dispatchRow({ id: 33, item_id: 7, state: 'done', question: null, async_job_id: 901 })
+    ]
+    let resolve: (rows: unknown[]) => void = () => {}
+    mailApi.chat.listAllSessions.mockImplementation(
+      () => new Promise((done) => (resolve = done as (rows: unknown[]) => void))
+    )
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 1 })))
+    expect(await screen.findByText(i18n.t('common.loading'))).toBeTruthy()
+    resolve([{ id: 55, agent_job_id: '901' }])
+    expect(
+      await screen.findByRole('button', { name: i18n.t('matters.dispatch.openSession') })
+    ).toBeTruthy()
+    expect(screen.queryByText(i18n.t('common.loading'))).toBeNull()
   })
 
   test('没展开历史就不查会话（一屏十几条行动项，挂载即查 = 十几个请求）', async () => {

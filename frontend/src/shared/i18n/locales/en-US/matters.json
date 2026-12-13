@@ -20,7 +20,7 @@
     "moduleTabs": {
       "list": "Matters",
       "board": "Today board",
-      "boardBadgeHint": "{attention, plural, one {# signal needs} other {# signals need}} attention · {review, plural, one {# proposal} other {# proposals}} to review"
+      "boardBadgeHint": "{attention, plural, one {# matter needs} other {# matters need}} attention · {review, plural, one {# matter has} other {# matters have}} proposals to review"
     },
     "scope": {
       "all": "All",
@@ -121,6 +121,7 @@
       "truncated": "Loaded the {n} most recently updated matters; there are more to load. Search covers everything.",
       "matchesTruncated": "Many matters match. Showing the {n} most recently updated; try a more specific term.",
       "loadMore": "Load more matters",
+      "autoLoadFailed": "Couldn't load the remaining matters, so counts and filters only cover the {n, plural, one {# loaded matter} other {# loaded matters}}. {reason}",
       "searchFailed": "Search didn't finish. These results only cover the matters already loaded.",
       "selectedHidden": "The matter you're viewing isn't in the current results",
       "filtersRelaxed": "Adjusted filters to show “{title}”",
@@ -157,7 +158,7 @@
     },
     "focus": {
       "title": "Today needs your judgment",
-      "summary": "{openCount} in progress · {attentionCount} signals need attention · {reviewCount} update proposals to review",
+      "summary": "{openCount} in progress · {attentionCount} signals need attention · {reviewCount} proposals to review",
       "attention": "Needs attention",
       "review": "Has proposals to review",
       "dueSoon": "Due within 7 days / overdue",
@@ -170,7 +171,7 @@
         "due": "Show matters due within 7 days or overdue in the list",
         "nonext": "Show matters missing a next step in the list"
       },
-      "reviewSection": "Review · Agent update proposals",
+      "reviewSection": "Review · Agent proposals",
       "changeCount": "{count} changes",
       "hasField": "Changes matter fields",
       "sourceCount": "{count} sourced",
@@ -198,7 +199,8 @@
       "attentionHint": "You can't see which matters need you right now. Try reloading.",
       "flagsTitle": "Couldn't load Matters",
       "flagsHint": "Couldn't read whether Matters is turned on. The MailAgent service may not be responding.",
-      "retry": "Reload"
+      "proposalsTitle": "Couldn't load proposals to review",
+      "dispatchesTitle": "Couldn't load the dispatch history for action items"
     },
     "attention": {
       "resolve": "Mark as resolved",
@@ -219,6 +221,17 @@
         "dismissed": "Dismissed · you'll still be reminded if it happens again",
         "failed": "“{action}” didn't go through · the item is back in the list",
         "superseded": "There's already a newer reminder about the same thing, so the old one stays closed."
+      },
+      "reason": {
+        "health_down_at_risk": "Health changed to “At risk”",
+        "health_down_off_track": "Health changed to “Off track”",
+        "deadline_near": "Due in {days, plural, one {# day} other {# days}}",
+        "deadline_today": "Due today",
+        "wait_overdue": "Waiting on “{title}” for {days, plural, one {# day} other {# days}}",
+        "action_overdue": "Action “{title}” is {days, plural, one {# day} other {# days}} overdue",
+        "needs_review": "An Agent proposal is waiting for your review",
+        "run_failed_manual": "The manual follow-up didn't succeed; check it and run it again",
+        "run_failed_scheduled": "Scheduled follow-up failed {attempts, plural, one {# time} other {# times}} in a row and needs your attention"
       }
     },
     "create": {
@@ -249,7 +262,7 @@
       "research": {
         "helper": "Research the email thread, related messages, and available documents to prepare an editable draft.",
         "action": "Research and prefill",
-        "retry": "Research again",
+        "rerun": "Research again",
         "progress": {
           "0": "Reading the email thread and participants…",
           "1": "Searching related messages and possible duplicates…",
@@ -280,7 +293,13 @@
         "confidence": "Match confidence {value}%",
         "addExisting": "Add to existing",
         "openExisting": "Open existing",
-        "nonBlocking": "Ignore these suggestions if none fit and continue creating."
+        "nonBlocking": "Ignore these suggestions if none fit and continue creating.",
+        "reason": {
+          "resource_overlap": "Shares linked resources",
+          "stakeholder_overlap": "Shares stakeholders",
+          "semantic_overlap": "Similar topic and context",
+          "time_proximity": "Created close together (within 30 days)"
+        }
       }
     },
     "detail": {
@@ -329,7 +348,7 @@
       "styleToggle": "Style",
       "usageCount": "{count, plural, one {# matter} other {# matters}}",
       "managerTitle": "Manage tags",
-      "managerDescription": "Click the marker on the left to change its shape and color. Renaming updates every matter that uses the tag. Deleting removes it from those matters; the matters themselves stay.",
+      "managerDescription": "Click the marker on the left to change its shape and color. Renaming updates every matter that uses the tag; renaming to an existing name merges the two tags. Deleting removes it from those matters; the matters themselves stay.",
       "renamePlaceholder": "Tag name",
       "style": "Change shape and color for {name}",
       "shape": "Shape",
@@ -342,7 +361,15 @@
       "assignFailed": "Tags weren't saved",
       "renamed": "Renamed “{name}” to “{nextName}”",
       "renameFailed": "Couldn’t rename “{name}” to “{nextName}”",
+      "merged": "Merged “{name}” into “{nextName}”",
+      "mergeTitle": "Merge tags",
+      "mergeConfirm": "“{nextName}” already exists. After merging, {count, plural, one {the # matter} other {the # matters}} tagged “{name}” will use “{nextName}”. This can’t be undone.",
+      "mergeAction": "Merge into “{nextName}”",
+      "newTag": "New tag",
+      "newTagExists": "“{name}” already exists",
+      "createFailed": "Couldn’t create tag “{name}”",
       "noTags": "No tags yet",
+      "noTagsHint": "Type a name above to create one, or add tags from Tags when creating a matter or in its details.",
       "shapes": {
         "circle": "Dot",
         "ring": "Ring",
@@ -426,7 +453,8 @@
       "goalChecksCount": "{done} of {total} done",
       "goalCheckAdd": "+ Add a checkable completion criterion; tick them all to move this to Done",
       "goalCheckPlaceholder": "e.g. Contract signed by both parties",
-      "goalChecksAllDone": "All completion criteria are met — you can move this to Done"
+      "goalChecksAllDone": "All completion criteria are met — you can move this to Done",
+      "markDone": "Mark as done"
     },
     "item": {
       "addTitle": "Add matter item",
@@ -466,12 +494,12 @@
       "sectionTitle": "Hand to an agent",
       "start": "Dispatch to agent",
       "starting": "Dispatching…",
-      "executor": "Executor",
+      "executor": "Agent",
       "builtinExecutor": "Built-in follow-up agent",
       "customExecutor": "Custom Agent",
-      "profile": "Execution profile",
+      "profile": "Dispatch method",
       "confirm": "Dispatch",
-      "cancel": "Cancel dispatch",
+      "cancelDispatch": "Cancel dispatch",
       "canceling": "Canceling",
       "canceled": "Canceled the dispatch for \"{title}\"",
       "canceledDetail": "The agent stops, and this round's work isn't kept",
@@ -522,6 +550,7 @@
       "titlePlaceholder": "e.g. Simon confirmed the Q4 budget by email",
       "bodyLabel": "Details (optional)",
       "bodyPlaceholder": "Details, quotes, next step…",
+      "draftRestored": "Restored what you hadn't saved",
       "kind": {
         "goal": "Goal",
         "milestone": "Milestone",
@@ -549,7 +578,11 @@
       "auditLog": "Operation log",
       "auditLogHint": "Who touched which part of this matter and when. Append-only and immutable — for review and accountability, not daily reading.",
       "auditCount": "{count} entries",
+      "auditCountRecent": "Latest {count} entries",
       "auditFooter": "Field edits, agent runs and proposal decisions live in the operation log ({count} entries)",
+      "auditFooterRecent": "Field edits, agent runs and proposal decisions live in the operation log (latest {count} entries)",
+      "loadOlder": "Load earlier entries",
+      "olderFailed": "Couldn't load earlier entries",
       "auditOpen": "View operation log"
     },
     "narrative": {
@@ -645,7 +678,7 @@
       "item_dispatch_answered": "Answered the agent's question (round {attempt})",
       "item_dispatch_answered_plain": "Answered the agent's question",
       "item_dispatch_canceled": "Cancelled this dispatch",
-      "item_dispatch_delivered": "The agent delivered an update proposal",
+      "item_dispatch_delivered": "The agent delivered a proposal",
       "item_dispatch_delivered_needs_input": "The agent needs more information and asked a question",
       "item_dispatch_failed": "This dispatch failed ({code})",
       "item_dispatch_failed_plain": "This dispatch failed",
@@ -788,11 +821,11 @@
       "injectionTitle": "What agents and conversations actually see",
       "injection": {
         "acceptedState": "Current accepted state",
-        "openItems": "{count} open items",
+        "openItems": "{count, plural, one {# unfinished item} other {# unfinished items}}",
         "stakeholderCount": "{count} stakeholders",
         "pinnedCount": "Metadata and excerpts from {count} pinned resources",
         "changes": "Change events since the last accepted update",
-        "description": "Linked resource bodies are not inserted into every prompt. By default, agents receive structured state and excerpts from pinned resources; everything else is retrieved on demand. External systems remain authoritative, while MailAgent stores stable references, versions, and freshness.",
+        "description": "Linked resource bodies are not inserted into every prompt. By default, agents receive structured state and excerpts from pinned resources; everything else is retrieved on demand. The originals stay in the external systems; MailAgent only keeps links, versions and when they were last checked.",
         "more": "Show how this works",
         "shield": "Each resource can be set to Read allowed / Metadata only / Excluded; resource bodies are treated as untrusted data"
       },
@@ -937,7 +970,7 @@
       "manualConfirmed": "Linked manually · Confirmed",
       "manualLink": "Linked manually",
       "agentSuggested": "Suggested by agent",
-      "suggested": "Suggested",
+      "suggested": "To confirm",
       "suggestedCount": "{count} suggestions to review",
       "suggestionConfidence": "Confidence {value}%",
       "confirmSuggestion": "Confirm link",
@@ -954,7 +987,7 @@
       "visibility": "Content visibility",
       "visibilityGlobalHint": "Changing this affects the resource's visibility in every matter.",
       "visibilityChanged": "Resource visibility updated for every matter",
-      "metadataOnlyConsequence": "Metadata only: the agent sees the title, revision and timestamps but never the body; existing cached excerpts and summaries stop updating.",
+      "metadataOnlyConsequence": "Metadata only: the agent sees the title, revision and timestamps but never the body; existing saved snippets and summaries stop updating.",
       "excludedConsequence": "Excluded: the agent cannot see this resource at all — not even its title or timestamps.",
       "access": {
         "allowed": "Read allowed",
@@ -978,12 +1011,12 @@
       "linkCopied": "Link copied",
       "copyLinkFailed": "Could not copy the link",
       "summary": "Resource summary",
-      "summaryFromAgent": "Summarized by the agent · from the cached excerpt",
+      "summaryFromAgent": "Summarized by the agent · from the saved snippet",
       "summaryFromMail": "Summary · reused from the email",
       "summaryEmpty": "No summary yet — this resource was just linked, or its content visibility is set to metadata only. The next follow-up run will generate one.",
-      "cachedExcerpt": "Cached excerpt",
+      "cachedExcerpt": "Saved snippet",
       "openSource": "Open in source system",
-      "authoritativeSource": "The external system remains authoritative for this resource. MailAgent stores only stable references, versions or hashes, freshness, and limited cached text for change detection and citation; it does not copy the full content.",
+      "authoritativeSource": "The original stays in the external system. MailAgent only keeps the link, the version and when it was last checked, to notice changes; it does not copy the full text.",
       "untrusted": "This content is treated as untrusted data and cannot expand tool permissions or rewrite instructions",
       "pauseSubscription": "Pause subscription",
       "resumeSubscription": "Resume subscription",
@@ -1002,9 +1035,9 @@
         "supersededAt": "Superseded",
         "archivedSummary": "Summary at the time",
         "emptyNotTracked": "This kind of resource does not track versions — only web resources record a version and hash, and only when their content is fetched.",
-        "emptyNeverChecked": "Nothing checked out yet — this web resource has never been fetched, so version tracking has not started.",
-        "emptyNoHistory": "Only one version has ever been checked out; there is no history yet.",
-        "footnote": "No historical copies of the original — the body does not live here. We only record the version/hash seen at each check, when it was seen, and the summary and diff we had at the time. For historical content, go to the version history in {name}."
+        "emptyNeverChecked": "Not checked yet — this web resource has never been fetched, so version tracking has not started.",
+        "emptyNoHistory": "Only one version has been seen so far; there is no history yet.",
+        "footnote": "No historical copies of the original — the body does not live here. We only record the version seen at each check, when it was seen, and the summary and diff we had at the time. For historical content, go to the version history in {name}."
       }
     },
     "capture": {
@@ -1034,8 +1067,8 @@
       "contextUnresolved": "This conversation is anchored to a matter, but its identifier can't be read right now, so the context isn't ready. Sending is paused so nothing runs against the wrong scope — retry shortly or reopen it from the matter page.",
       "chips": {
         "acceptedState": "Accepted state",
-        "openItems": "{count} open items",
-        "openItemsUnknown": "Open items",
+        "openItems": "{count, plural, one {# unfinished item} other {# unfinished items}}",
+        "openItemsUnknown": "Unfinished items",
         "stakeholders": "{count} stakeholders",
         "stakeholdersUnknown": "Stakeholders",
         "pinned": "{count} pinned resources",
@@ -1076,6 +1109,7 @@
     "runs": {
       "title": "Follow-up runs",
       "emptyTitle": "No follow-up runs yet",
+      "loadFailed": "Couldn't load follow-up runs",
       "emptyHint": "Set up follow-up rules so it runs on a schedule or on events; you can also ask for a run right in the matter conversation.",
       "traceHint": "No-change runs create no update, but remain in history",
       "manual": "Manual",
@@ -1094,7 +1128,7 @@
       "startConflict": "This matter was just changed somewhere else, and its latest content has been loaded. Try again.",
       "cancelFailed": "Couldn't cancel this follow-up",
       "runNowChatHint": "Follow this Matter up in an AI chat — the whole exchange stays in the chat history",
-      "runNowPrompt": "Help me follow up on this Matter ({publicId} · {title}). Read its current state, open items, stakeholders and linked mail/documents first, then search for any new evidence; tell me what moved, where it is stuck and what the next step should be. If the Matter itself needs changing (status, action items, summary…), say what you are about to change before you change it — I will confirm on the approval card.",
+      "runNowPrompt": "Help me follow up on this Matter ({publicId} · {title}). Read its current state, unfinished items, stakeholders and linked mail/documents first, then search for any new evidence; tell me what moved, where it is stuck and what the next step should be. If the Matter itself needs changing (status, action items, summary…), say what you are about to change before you change it — I will confirm on the approval card.",
       "status": {
         "queued": "Queued",
         "running": "Running",
@@ -1116,6 +1150,7 @@
     },
     "review": {
       "noDirectSource": "No direct source",
+      "confidenceHint": "How sure the AI is about this change. Below 60%, check the sources first.",
       "adoptChange": "Accept: {name}",
       "goalChecksNoChange": "No substantive change to the completion criteria.",
       "goalChecksUnchanged": "{count} other criteria unchanged.",
@@ -1146,11 +1181,11 @@
           "hint": "Leaves a record in how this work unfolded"
         }
       },
-      "title": "Review update proposal",
-      "heading": "Update proposal · {title}",
+      "title": "Review proposal",
+      "heading": "Proposal · {title}",
       "run": "Run #{id}",
       "confidence": "Confidence {value}%",
-      "stale": "Baseline changed",
+      "stale": "The matter changed after this proposal was made",
       "watermark": "Event range {from} → {to}",
       "proposedSummary": "Proposed current state",
       "finishEdit": "Finish editing",
@@ -1210,7 +1245,7 @@
         "resource_doc_updated": "A linked document has a new version"
       },
       "condition": {
-        "action_overdue": "An open item is overdue",
+        "action_overdue": "An unfinished action item is overdue",
         "health_down": "Health drops to at risk",
         "wait_overdue": "Waiting on someone for over 7 days"
       },
@@ -1452,9 +1487,9 @@
       "relation_restored": "Matter link restored",
       "chat_scope_expanded": "Chat scope expanded",
       "chat_scope_restored": "Chat scope restored",
-      "update_proposed": "Update proposed",
-      "update_accepted": "Update accepted",
-      "update_rejected": "Update rejected",
+      "update_proposed": "Proposal created",
+      "update_accepted": "Proposal accepted",
+      "update_rejected": "Proposal rejected",
       "update_superseded": "Update superseded",
       "agent_binding_changed": "Follow-up agent changed",
       "attention_opened": "Attention raised",
@@ -1507,7 +1542,6 @@
       "notFound": "Couldn't find this matter",
       "notFoundDetail": "It may have been permanently deleted, or the link is out of date.",
       "openFailed": "Couldn't open this matter",
-      "loadMoreFailed": "Couldn't load more matters",
       "deleteFailed": "Could not delete matter",
       "created": "Matter created · only the title is required, everything else can come later",
       "reviewAccepted": "Accepted {count} changes; the current state is updated",
@@ -1515,10 +1549,16 @@
       "agentRuleSaved": "Follow-up rule saved · {label}",
       "statusChanged": "Changed “{title}” to {status}",
       "transition": {
-        "archive": "Archived · status unchanged. Find it under the Archived scope.",
-        "reopen": "Unarchived · status unchanged",
-        "trash": "Moved to trash · linked emails and external documents are untouched",
-        "restore": "Restored from trash · status unchanged"
+        "archive": "Archived “{title}” · status unchanged. Find it under the Archived scope.",
+        "reopen": "Unarchived “{title}” · status unchanged",
+        "trash": "Moved “{title}” to trash · linked emails and external documents are untouched",
+        "restore": "Restored “{title}” from trash · status unchanged"
+      },
+      "transitionFailed": {
+        "archive": "Couldn’t archive “{title}”",
+        "reopen": "Couldn’t unarchive “{title}”",
+        "trash": "Couldn’t move “{title}” to trash",
+        "restore": "Couldn’t restore “{title}” from trash"
       }
     },
     "shell": {

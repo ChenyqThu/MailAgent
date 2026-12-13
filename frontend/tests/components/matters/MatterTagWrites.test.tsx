@@ -8,10 +8,14 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 
 import type { MatterTagDefinition } from '@shared/api/types/matter'
 
-const { renameTag, setTagStyle } = vi.hoisted(() => ({ renameTag: vi.fn(), setTagStyle: vi.fn() }))
+const { deleteTag, renameTag, setTagStyle } = vi.hoisted(() => ({
+  deleteTag: vi.fn(),
+  renameTag: vi.fn(),
+  setTagStyle: vi.fn()
+}))
 
 vi.mock('@shared/components/matters/hooks', () => ({
-  useMattersApi: () => ({ deleteTag: vi.fn(), renameTag, setTagStyle })
+  useMattersApi: () => ({ deleteTag, renameTag, setTagStyle })
 }))
 
 import i18n from '@shared/i18n'
@@ -128,19 +132,23 @@ describe('标签管理', () => {
     )
     const store = useMatterWorkspace.getState()
     store.setQuery({ ...store.query, tags: ['客户'] })
-    const input = screen.getByDisplayValue('客户')
+    const input = screen.getByDisplayValue<HTMLInputElement>('客户')
     fireEvent.change(input, { target: { value: '大客户' } })
     fireEvent.keyDown(input, { key: 'Enter' })
 
+    // 提交期间只读，不禁用：同一个输入框留在原地，焦点不丢。
     await waitFor(() =>
-      expect(screen.getByDisplayValue<HTMLInputElement>('大客户').disabled).toBe(true)
+      expect(screen.getByDisplayValue<HTMLInputElement>('大客户').readOnly).toBe(true)
     )
-    expect(screen.getByDisplayValue<HTMLInputElement>('法务').disabled).toBe(false)
+    expect(screen.getByDisplayValue('大客户')).toBe(input)
+    expect(input.getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByDisplayValue<HTMLInputElement>('法务').readOnly).toBe(false)
     expect(useMatterWorkspace.getState().query.tags).toEqual(['大客户'])
 
     await act(async () => land())
     await waitFor(() => expect(toasts()).toEqual(['已把「客户」改名为「大客户」']))
-    expect(screen.getByDisplayValue<HTMLInputElement>('大客户').disabled).toBe(false)
+    expect(screen.getByDisplayValue('大客户')).toBe(input)
+    expect(input.readOnly).toBe(false)
 
     renameTag.mockImplementation(async (name: string, nextName: string) => {
       server = server.map((tag) => (tag.name === name ? { ...tag, name: nextName } : tag))
@@ -153,15 +161,89 @@ describe('标签管理', () => {
     expect(await screen.findByDisplayValue('客户')).toBeTruthy()
   })
 
-  test('改成已有的名字等于合并：不给撤销（撤销会把原来就叫这个名字的事项一起改走）', async () => {
+  test('改成已有的名字：先确认合并（焦点在取消上），确认后才写，不给撤销', async () => {
     const store = useMatterWorkspace.getState()
     store.setQuery({ ...store.query, tags: ['法务', '客户'] })
     const input = screen.getByDisplayValue('客户')
     fireEvent.change(input, { target: { value: '法务' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => expect(toasts()).toEqual(['已把「客户」改名为「法务」']))
+    expect(renameTag).not.toHaveBeenCalled()
+    expect(
+      screen.getByText('「法务」已存在。合并后，「客户」的 1 个事项会改用「法务」，此操作不能撤销')
+    ).toBeTruthy()
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '取消' }))
+    )
+    fireEvent.click(screen.getByRole('button', { name: '合并到「法务」' }))
+    await waitFor(() => expect(toasts()).toEqual(['已把「客户」合并进「法务」']))
+    expect(renameTag.mock.calls[0].slice(0, 2)).toEqual(['客户', '法务'])
     expect(useToastStore.getState().items[0].action).toBeUndefined()
     expect(useMatterWorkspace.getState().query.tags).toEqual(['法务'])
+  })
+
+  test('合并确认里按 Esc 取消：不写，名字留着可以接着改', async () => {
+    const input = screen.getByDisplayValue<HTMLInputElement>('客户')
+    fireEvent.change(input, { target: { value: '法务' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('button', { name: '合并到「法务」' }), { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: '合并到「法务」' })).toBeNull()
+    expect(renameTag).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(input.value).toBe('法务')
+    await waitFor(() => expect(document.activeElement).toBe(input))
+  })
+
+  test('新建标签：不用先挂到事项上', async () => {
+    setTagStyle.mockImplementation(async (name: string) => {
+      server = [...server, { ...makeTag(name), usage_count: 0 }]
+      return {}
+    })
+    const input = screen.getByRole('textbox', { name: '新建标签' })
+    fireEvent.change(input, { target: { value: '#预算' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() =>
+      expect(setTagStyle).toHaveBeenCalledWith(
+        '预算',
+        { color: '--c-accent', shape: 'circle' },
+        expect.anything()
+      )
+    )
+    expect(await screen.findByDisplayValue('预算')).toBeTruthy()
+    expect(input).toHaveProperty('value', '')
+  })
+
+  test('新建一个刚删掉、还在撤销窗口里的名字：先把删除提交掉再建', async () => {
+    deleteTag.mockReset().mockImplementation(async (name: string) => {
+      server = server.filter((tag) => tag.name !== name)
+      return {}
+    })
+    setTagStyle.mockImplementation(async (name: string) => {
+      server = [...server, { ...makeTag(name), usage_count: 0 }]
+      return {}
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('matters.tags.delete', { name: '法务' }) })
+    )
+    await waitFor(() => expect(screen.queryByDisplayValue('法务')).toBeNull())
+    const input = screen.getByRole('textbox', { name: '新建标签' })
+    fireEvent.change(input, { target: { value: '法务' } })
+    expect(screen.queryByText('「法务」已经有了')).toBeNull()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(setTagStyle).toHaveBeenCalledTimes(1))
+    expect(deleteTag).toHaveBeenCalledTimes(1)
+    expect(deleteTag.mock.invocationCallOrder[0]).toBeLessThan(
+      setTagStyle.mock.invocationCallOrder[0]
+    )
+    expect(await screen.findByDisplayValue('法务')).toBeTruthy()
+  })
+
+  test('已有的名字不重复新建', () => {
+    const input = screen.getByRole('textbox', { name: '新建标签' })
+    fireEvent.change(input, { target: { value: '法务' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(setTagStyle).not.toHaveBeenCalled()
+    expect(screen.getByText('「法务」已经有了')).toBeTruthy()
   })
 
   test('新名字只在废纸篓的事项上出现：后端报合并，也不给撤销', async () => {
@@ -180,6 +262,7 @@ describe('标签管理', () => {
     const input = screen.getByDisplayValue('客户')
     fireEvent.change(input, { target: { value: '法务' } })
     fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: '合并到「法务」' }))
     await waitFor(() => expect(toasts()).toEqual(['没能把「客户」改名为「法务」']))
     expect(useMatterWorkspace.getState().query.tags).toEqual(['法务', '客户'])
   })
@@ -192,7 +275,7 @@ describe('标签管理', () => {
     fireEvent.change(input, { target: { value: '大客户' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(toasts()).toEqual(['没能把「客户」改名为「大客户」']))
-    expect(screen.getByDisplayValue<HTMLInputElement>('客户').disabled).toBe(false)
+    expect(screen.getByDisplayValue<HTMLInputElement>('客户').readOnly).toBe(false)
     expect(useMatterWorkspace.getState().query.tags).toEqual(['客户'])
   })
 
@@ -205,6 +288,19 @@ describe('标签管理', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+})
+
+test('还没有标签：说明在哪里加，并且能直接新建', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MatterTagManagerModal open tags={[]} onOpenChange={vi.fn()} />
+    </QueryClientProvider>
+  )
+  expect(screen.getByText('还没有标签')).toBeTruthy()
+  expect(
+    screen.getByText('在上面输入名字新建，或在新建事项、事项详情里点「标签」添加。')
+  ).toBeTruthy()
+  expect(screen.getByRole('textbox', { name: '新建标签' })).toBeTruthy()
 })
 
 describe('标签选择器', () => {

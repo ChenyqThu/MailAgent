@@ -32,18 +32,37 @@ const { mattersApi, applyUndo, pending } = vi.hoisted(() => ({
     listResourceVersions: vi.fn()
   },
   applyUndo: vi.fn(),
-  pending: { updates: [] as unknown[] }
+  pending: {
+    updates: [] as unknown[],
+    /** 待审提案、派发记录读失败时的 error；refetch 记在 reload 上。 */
+    readError: null as Error | null,
+    reload: vi.fn()
+  }
 }))
+const failedRead = (): object =>
+  pending.readError
+    ? {
+        data: undefined,
+        isError: true,
+        isLoading: false,
+        isFetching: false,
+        error: pending.readError,
+        refetch: pending.reload
+      }
+    : {}
 
 vi.mock('@shared/components/matters/hooks', () => ({
   useMatterChatApi: () => ({ contextSnapshot: vi.fn(), applyUndo }),
   useMattersApi: () => mattersApi,
-  useMatterFlags: () => ({ mattersEnabled: true, matterAgentEnabled: pending.updates.length > 0 }),
+  useMatterFlags: () => ({
+    mattersEnabled: true,
+    matterAgentEnabled: pending.updates.length > 0 || pending.readError !== null
+  }),
   useMatterRuns: () => ({ data: undefined, isLoading: false }),
-  useMatterPendingUpdates: () => ({ data: pending.updates, isLoading: false }),
+  useMatterPendingUpdates: () => ({ data: pending.updates, isLoading: false, ...failedRead() }),
   useStartMatterRun: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useMatterAgentProfiles: () => ({ data: [], isLoading: false }),
-  useMatterItemDispatches: () => ({ data: [], isLoading: false }),
+  useMatterItemDispatches: () => ({ data: [], isLoading: false, ...failedRead() }),
   useItemDispatchAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useMatterAttention: () => ({ data: undefined, isLoading: false })
 }))
@@ -95,6 +114,7 @@ beforeEach(() => {
   __resetToastStore()
   held = []
   pending.updates = []
+  pending.readError = null
   server = { matter: matter(), items: [] }
   mattersApi.get.mockImplementation(async () => ({ ...server, timeline: [] }))
   mattersApi.listResources.mockResolvedValue([])
@@ -128,6 +148,20 @@ describe('详情读取失败', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.queryByText('Vendor launch')).toBeNull()
     expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+  })
+})
+
+describe('详情里的附属读取失败', () => {
+  test('待审提案、派发记录没读出来：说清楚并给「重新加载」，不当成「没有」', async () => {
+    pending.readError = codeError('E_INTERNAL')
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    expect(screen.getByText('待审阅的提案没有加载出来')).toBeTruthy()
+    expect(screen.getByText('行动项的派发记录没有加载出来')).toBeTruthy()
+    const reloads = screen.getAllByRole('button', { name: i18n.t('common.reload') })
+    expect(reloads).toHaveLength(2)
+    reloads.forEach((button) => fireEvent.click(button))
+    expect(pending.reload).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -301,6 +335,101 @@ describe('删除和清除之后可以撤销', () => {
     )
     fireEvent.click(row.querySelector(`[aria-label="${i18n.t('matters.state.goalCheckRemove')}"]`)!)
     await waitFor(() => expect(toasts().map((toast) => toast.title)).toEqual(['已删除完成标志']))
+  })
+
+  test('完成标志全部满足：提示条旁边能直接标为已完成，带撤销；已完成时不出按钮', async () => {
+    server.matter = matter({ goal_checks: [{ t: '合同已签', done: true }] })
+    const undo = descriptor({ changes: { status: 'active' } })
+    mattersApi.patch.mockResolvedValue({ matter: matter({ version: 4, status: 'done' }), undo })
+    renderDetail()
+    await screen.findByText(i18n.t('matters.state.goalChecksAllDone'))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.state.markDone') }))
+    await waitFor(() =>
+      expect(mattersApi.patch).toHaveBeenCalledWith(
+        'MAT-0042',
+        expect.objectContaining({ status: 'done' }),
+        expect.anything()
+      )
+    )
+    await waitFor(() =>
+      expect(toasts().map((toast) => toast.title)).toEqual([
+        i18n.t('matters.toast.statusChanged', {
+          title: 'Vendor launch',
+          status: i18n.t('matters.status.done')
+        })
+      ])
+    )
+    expect(toasts()[0]!.action?.kind).toBe('undo')
+    cleanup()
+
+    server.matter = matter({ status: 'done', goal_checks: [{ t: '合同已签', done: true }] })
+    renderDetail()
+    await screen.findByText(i18n.t('matters.state.goalChecksAllDone'))
+    expect(screen.queryByRole('button', { name: i18n.t('matters.state.markDone') })).toBeNull()
+  })
+
+  test('改状态、加行动项、记进展三个按钮带着各自的单键提示', async () => {
+    server.matter = matter()
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    const status = screen.getByRole('button', { name: i18n.t('matters.detail.status') })
+    expect(status.getAttribute('aria-keyshortcuts')).toBe('S')
+    expect(status.getAttribute('title')).toBeNull()
+    // 还没有行动项时，空状态里的「行动项」按钮就是 A 键打开的那个入口。
+    const addAction = screen.getByRole('button', { name: i18n.t('matters.item.kinds.action') })
+    expect(addAction.getAttribute('aria-keyshortcuts')).toBe('A')
+    fireEvent.click(screen.getByRole('tab', { name: i18n.t('matters.tabs.timeline') }))
+    const progress = await screen.findAllByRole('button', { name: i18n.t('matters.progress.add') })
+    expect(progress.some((button) => button.getAttribute('aria-keyshortcuts') === 'P')).toBe(true)
+  })
+
+  test('进展写到一半切 tab、切事项再回来：记录框还开着，写的内容还在', async () => {
+    server.matter = matter()
+    const { show } = renderDetail()
+    await screen.findByText('Vendor launch')
+    const timelineTab = (): HTMLElement =>
+      screen.getByRole('tab', { name: i18n.t('matters.tabs.timeline') })
+    fireEvent.click(timelineTab())
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: i18n.t('matters.progress.add') }))[0]!
+    )
+    const titleInput = await screen.findByRole('textbox', {
+      name: i18n.t('matters.progress.titleLabel')
+    })
+    fireEvent.change(titleInput, { target: { value: '法务回了意见' } })
+
+    fireEvent.click(screen.getByRole('tab', { name: i18n.t('matters.tabs.state') }))
+    fireEvent.click(timelineTab())
+    expect(
+      (
+        await screen.findByRole<HTMLInputElement>('textbox', {
+          name: i18n.t('matters.progress.titleLabel')
+        })
+      ).value
+    ).toBe('法务回了意见')
+
+    server.matter = matter({ id: 43, public_id: 'MAT-0043', title: 'Next one' })
+    show('MAT-0043')
+    await screen.findByText('Next one')
+    server.matter = matter()
+    show('MAT-0042')
+    await screen.findByText('Vendor launch')
+    fireEvent.click(timelineTab())
+    expect(
+      (
+        await screen.findByRole<HTMLInputElement>('textbox', {
+          name: i18n.t('matters.progress.titleLabel')
+        })
+      ).value
+    ).toBe('法务回了意见')
+    expect(screen.getByText(i18n.t('matters.progress.draftRestored'))).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.actions.cancel') }))
+    fireEvent.click(screen.getByRole('tab', { name: i18n.t('matters.tabs.state') }))
+    fireEvent.click(timelineTab())
+    expect(
+      screen.queryByRole('textbox', { name: i18n.t('matters.progress.titleLabel') })
+    ).toBeNull()
   })
 
   test('清除等待原因和截止时间', async () => {

@@ -14,7 +14,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import i18n from '@shared/i18n'
 import type { Matter, MatterUpdate } from '@shared/api/types/matter'
 
-const { mattersApi, startRunMutate } = vi.hoisted(() => ({
+const { mattersApi, startRunMutate, runs } = vi.hoisted(() => ({
   mattersApi: {
     get: vi.fn(),
     list: vi.fn(),
@@ -24,7 +24,8 @@ const { mattersApi, startRunMutate } = vi.hoisted(() => ({
     listResources: vi.fn(async () => []),
     listStakeholders: vi.fn(async () => [])
   },
-  startRunMutate: vi.fn()
+  startRunMutate: vi.fn(),
+  runs: { current: { data: undefined, isLoading: false } as Record<string, unknown> }
 }))
 
 vi.mock('@shared/components/matters/hooks', () => ({
@@ -32,7 +33,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useMatterChatApi: () => ({ contextSnapshot: vi.fn() }),
   useMattersEnabled: () => true,
   useMatterFlags: () => ({ mattersEnabled: true, matterAgentEnabled: true }),
-  useMatterRuns: () => ({ data: undefined, isLoading: false }),
+  useMatterRuns: () => runs.current,
   useMatterPendingUpdates: () => ({ data: undefined, isLoading: false }),
   useStartMatterRun: () => ({ mutate: startRunMutate, mutateAsync: vi.fn(), isPending: false }),
   useMatterAgentProfiles: () => ({ data: [], isLoading: false }),
@@ -141,7 +142,36 @@ beforeEach(() => {
   mattersApi.getUpdate.mockResolvedValue(staleUpdate())
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  runs.current = { data: undefined, isLoading: false }
+})
+
+describe('MatterDetail — 跟进运行读失败', () => {
+  test('「运行」标签不显示 0，面板说没加载出来，可以重新加载', async () => {
+    const refetch = vi.fn()
+    runs.current = {
+      data: undefined,
+      isError: true,
+      isPending: false,
+      isFetching: false,
+      error: new Error('boom'),
+      refetch
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MatterDetail matterId="MAT-0042" onBack={vi.fn()} onRemoved={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const runsTab = await screen.findByRole('tab', { name: i18n.t('matters.tabs.runs') })
+    expect(runsTab.textContent).not.toContain('0')
+    fireEvent.click(runsTab)
+    expect(await screen.findByText(i18n.t('matters.runs.loadFailed'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('matters.runs.emptyTitle'))).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('MatterDetail — 失效提案的「重新跑一轮」', () => {
   test('点击后发起一次跟进 run，run 起来了就关掉审阅面', async () => {

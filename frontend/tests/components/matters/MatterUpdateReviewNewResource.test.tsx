@@ -131,6 +131,24 @@ describe('MatterUpdateReview — new resource link', () => {
     expect(screen.queryByText(/undefined/)).toBeNull()
   })
 
+  test('每条变更的百分比写明是「把握」，把握偏低用警示色', async () => {
+    renderReview({
+      update: {
+        ...update,
+        changes: [
+          { id: 'hi', kind: 'fact', text: '甲', confidence: 0.82, sources: [{ resource_id: 42 }] },
+          { id: 'lo', kind: 'fact', text: '乙', confidence: 0.4, sources: [{ resource_id: 42 }] }
+        ]
+      }
+    })
+    const high = screen.getByText('把握 82%')
+    const low = screen.getByText('把握 40%')
+    expect(high.className).not.toContain('text-warn')
+    expect(low.className).toContain('text-warn')
+    fireEvent.mouseEnter(high)
+    expect((await screen.findAllByText(i18n.t('matters.review.confidenceHint'))).length).toBe(1)
+  })
+
   test('does not render the new-resource card for a plain confirm-existing change', () => {
     renderReview({
       update: {

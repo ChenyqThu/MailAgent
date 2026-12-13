@@ -22,6 +22,7 @@ import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { DEFAULT_RULE, isScheduleValue } from '@shared/components/agents/schedule/types'
 import type { ScheduleValue } from '@shared/components/agents/schedule/types'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import {
   Select,
@@ -199,17 +200,19 @@ export function MatterTriggerEditor({
                       <ChevronRight size={11} className="shrink-0 text-ink-fg-3" />
                     )}
                   </button>
-                  <button
-                    type="button"
-                    aria-label={t('matters.trigger.remove')}
-                    onClick={() => {
-                      if (expanded) setExpandedId(null)
-                      onChange(entries.filter((_, i) => i !== index))
-                    }}
-                    className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
-                  >
-                    <Trash2 size={12} />
-                  </button>
+                  <HoverTip asChild text={t('matters.trigger.remove')}>
+                    <button
+                      type="button"
+                      aria-label={t('matters.trigger.remove')}
+                      onClick={() => {
+                        if (expanded) setExpandedId(null)
+                        onChange(entries.filter((_, i) => i !== index))
+                      }}
+                      className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </HoverTip>
                   <button
                     type="button"
                     role="switch"

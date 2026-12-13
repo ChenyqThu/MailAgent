@@ -64,6 +64,9 @@ export interface MatterWorkspaceState {
   setDialog(dialog: MatterWorkspaceState['dialog']): void
   /** 打开新建弹窗。在清单旁边新建时传 `withContext`，把搜索词、标签和优先级筛选带进表单。 */
   openCreate(opts?: { withContext?: boolean }): void
+  /** ⌘K「打开筛选与排序菜单」的请求号，每请求一次加 1；清单看到它变了就打开菜单。 */
+  filterMenuRequest: number
+  requestFilterMenu(): void
   /** 撤销「关闭跟进规则」：回到这条事项并重新打开弹窗。 */
   reopenAgentConfig(publicId: string): void
   closeAgentConfig(publicId: string): void
@@ -116,6 +119,7 @@ function initialState(): Pick<
   | 'agentConfigFor'
   | 'collapsedGroups'
   | 'initialSelectionApplied'
+  | 'filterMenuRequest'
 > {
   return {
     // V3-01 —— 默认落看板（≙ 旧默认 view 'focus'）；有有效的「记住上次选中」记录时，
@@ -129,7 +133,8 @@ function initialState(): Pick<
     createDefaults: null,
     agentConfigFor: null,
     collapsedGroups: EMPTY_COLLAPSED,
-    initialSelectionApplied: false
+    initialSelectionApplied: false,
+    filterMenuRequest: 0
   }
 }
 
@@ -172,6 +177,8 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
     }),
   setSearch: (search) => set({ search }),
   setDialog: (dialog) => set({ dialog }),
+  requestFilterMenu: () =>
+    set(({ filterMenuRequest }) => ({ filterMenuRequest: filterMenuRequest + 1 })),
   openCreate: ({ withContext = false } = {}) =>
     set(({ query, search }) => ({
       dialog: 'create',

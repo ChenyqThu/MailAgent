@@ -42,20 +42,11 @@ function covered(def: ShortcutDef, hops = 0): boolean {
 const KNOWN_PALETTE_GAPS: readonly string[] = [
   // auto
   'tabClose',
-  'filterUnread',
-  'filterFlagged',
-  'filterHasAttach',
-  'toggleBatchSelect',
   'openAiPanel',
   'chatNew',
   'calViewRecurring',
   'contactsBack',
   // manual
-  'batchExit',
-  'batchToggleRead',
-  'batchToggleFlag',
-  'batchMarkDone',
-  'batchArchive',
   'approvalReject',
   'calPrevNext',
   'calNudgeTime',
@@ -65,10 +56,7 @@ const KNOWN_PALETTE_GAPS: readonly string[] = [
   'contactsMerge',
   'todayResolve',
   'todaySnooze',
-  'todayDismiss',
-  'mattersSignalResolve',
-  'mattersSignalSnooze',
-  'mattersSignalDismiss'
+  'todayDismiss'
 ]
 
 describe('键位进 ⌘K', () => {
@@ -324,19 +312,11 @@ const PALETTE_SURFACES: readonly PaletteSurface[] = [
 /** 清单里还没登记的命令，写成 `文件#scope:命令 id`。只许删不许加。 */
 const KNOWN_SURFACE_GAPS: readonly string[] = [
   `${C}/command/paletteCommands.ts#global:markAllNotificationsRead`,
-  `${C}/email/EmailListHeader.tsx#mail-list:toggleSort`,
-  `${C}/email/EmailListHeader.tsx#mail-list:enterBatch`,
-  `${C}/email/EmailListHeader.tsx#mail-list:backToInbox`,
-  `${C}/email/BatchActionBar.tsx#mail-batch:moveTo`,
-  `${C}/email/EmailDetail.tsx#email:moveTo`,
   `${C}/today/TodaySurface.tsx#today:nextSection`,
   `${C}/today/TodaySurface.tsx#today:retrySources`,
   `${C}/contacts/ContactsWorkspace.tsx#contacts:openAgentDrawer`,
   `${C}/contacts/ContactsWorkspace.tsx#contacts:switchView`,
   `${C}/contacts/ContactDetail.tsx#contact:toggleLock`,
-  `${C}/matters/MattersWorkspace.tsx#matters:clearFilters`,
-  `${C}/matters/MattersWorkspace.tsx#matters:scope-*`,
-  `${C}/matters/MattersWorkspace.tsx#matters:openFilterMenu`,
   `${C}/library/LibraryWorkspace.tsx#library:addFolder`,
   `${C}/library/LibraryWorkspace.tsx#library-folder:rename-folder`,
   `${C}/library/LibraryWorkspace.tsx#library-folder:trash-folder`,

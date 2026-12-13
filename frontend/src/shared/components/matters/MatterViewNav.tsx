@@ -10,7 +10,7 @@
 //    `row-selected acc-select`（左条 + wash）—— 见 renderView 处的注释；
 //  · 「新建」= `.list-cta`（收件箱「写邮件」CTA 的同一配色层），实心 accent 与左侧两个
 //    视图钮区分出「动作」而非「视图」。同一个动作还有 N 键和 ⌘K「新建事项」。
-//    可视文案压短成「新建」是为了单行放得下，无障碍名与 title 仍是完整的「新建事项」。
+//    可视文案压短成「新建」是为了单行放得下，无障碍名与悬停提示仍是完整的「新建事项」。
 //
 // 宽度预算（放不下时才该改形态）：容器 336 − px-1.5×2 = 324，中文占约 257、英文约 292。
 // 未来加「board 看板」等视图 = 行内多写一个钮；不预建视图注册表，不写响应式换行。
@@ -20,13 +20,13 @@ import { Plus } from 'lucide-react'
 
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 
 import { MATTER_TAB_ICONS, type MatterTab } from './matterListQuery'
 
 interface MatterViewNavProps {
   tab: MatterTab
-  /** 今日看板行的角标 = 这两个数之和（口径在 MattersWorkspace）。 */
+  /** 今日看板行的角标 = 这两个数之和，单位都是事项（与看板 tile 同口径）：需关注的事项数、
+   *  有待审阅提案的事项数。 */
   boardAttention: number
   boardReview: number
   onSelectTab(tab: MatterTab): void
@@ -98,16 +98,17 @@ export function MatterViewNav({
     >
       {renderView('board', boardAttention + boardReview)}
       {renderView('list')}
-      <button
-        type="button"
-        onClick={onCreate}
-        aria-label={t('matters.create.title')}
-        title={shortcutHint(t('matters.create.title'), 'mattersNew')}
-        className={cn(ROW_CLASS, 'list-cta ml-auto shrink-0 font-medium')}
-      >
-        <Plus size={14} className="shrink-0" />
-        <span>{t('matters.create.short')}</span>
-      </button>
+      <HoverTip asChild text={t('matters.create.title')} shortcut="mattersNew" side="bottom">
+        <button
+          type="button"
+          onClick={onCreate}
+          aria-label={t('matters.create.title')}
+          className={cn(ROW_CLASS, 'list-cta ml-auto shrink-0 font-medium')}
+        >
+          <Plus size={14} className="shrink-0" />
+          <span>{t('matters.create.short')}</span>
+        </button>
+      </HoverTip>
     </nav>
   )
 }

@@ -36,6 +36,8 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useCursorMenu, type CursorMenu } from '@shared/components/library/cursorMenu'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Kbd } from '@shared/components/ui/Kbd'
+import { LeavingRow } from '@shared/components/ui/LeavingRow'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import {
@@ -44,6 +46,8 @@ import {
   nextAction,
   trashDaysRemaining
 } from '@shared/lib/matterDerive'
+import { useExitingRows } from '@shared/hooks/useExitingRows'
+import { useLandingFlash } from '@shared/hooks/useLandingFlash'
 import { openAttentionFor } from '@shared/lib/matterDerive'
 import type {
   MatterAttentionIndex,
@@ -183,6 +187,9 @@ type MatterListRowItem =
   | { kind: 'head'; key: string; group: MatterGroup; collapsed: boolean }
   | { kind: 'matter'; key: string; matter: Matter }
 
+/** 进虚拟列表的行：`leaving` 是刚离开、正在收起的行。 */
+type MatterDisplayRow = MatterListRowItem & { leaving: boolean }
+
 function findRow(root: HTMLElement | null, publicId: string): HTMLElement | null {
   return root?.querySelector<HTMLElement>(`[data-matter-row="${publicId}"]`) ?? null
 }
@@ -222,6 +229,16 @@ export function MatterList({
     if (!menuOpenerRef.current?.isConnected) menuOpenerRef.current = filterTriggerRef.current
   })
   const [filterOpen, setFilterOpen] = useState(false)
+  // ⌘K「打开筛选与排序菜单」：从「筛选」按钮打开，关掉时焦点回到它。
+  useEffect(
+    () =>
+      useMatterWorkspace.subscribe((state, prev) => {
+        if (state.filterMenuRequest === prev.filterMenuRequest) return
+        menuOpenerRef.current = filterTriggerRef.current
+        setFilterOpen(true)
+      }),
+    []
+  )
   const [narrow, setNarrow] = useState(false)
   // E10②：与 `narrow` 同一个 ResizeObserver 出两档（宽 → 隐编号 → 整段折叠），不另起监听。
   const [hideId, setHideId] = useState(false)
@@ -309,7 +326,38 @@ export function MatterList({
   // 的几何表都会随样式漂掉。react-window v2 的 `useDynamicRowHeight` 用 ResizeObserver 量
   // 真实行高，`MATTER_ROW_HEIGHT_ESTIMATE` 只是「还没量到的行」的估值（滚动条长度 + 首帧
   // 窗口大小）。key = 行序列签名：行集一变，index→高度 的对应关系就失效，整份缓存作废重量。
-  const rowsSignature = useMemo(() => rows.map((row) => row.key).join('|'), [rows])
+  // 归档、移入废纸篓、改状态换组时，离开的那一行先收起再消失；换筛选、搜索、折叠组时直接换。
+  const viewSignature = JSON.stringify([query, search, [...collapsed]])
+  const [seenView, setSeenView] = useState(viewSignature)
+  const viewChanged = seenView !== viewSignature
+  if (viewChanged) setSeenView(viewSignature)
+  const displayRows: MatterDisplayRow[] = useExitingRows(rows, (row) => row.key, !viewChanged).map(
+    ({ item, leaving }) => ({ ...item, leaving })
+  )
+  // 换组的事项：旧位置收起的同时，新位置亮一下，看得出它去了哪。
+  const movedId = displayRows.find(
+    (row) =>
+      row.leaving &&
+      row.kind === 'matter' &&
+      displayRows.some(
+        (other) =>
+          !other.leaving &&
+          other.kind === 'matter' &&
+          other.matter.public_id === row.matter.public_id
+      )
+  )
+  const movedPublicId = movedId?.kind === 'matter' ? movedId.matter.public_id : null
+  const [landing, setLanding] = useState<{ id: string; count: number } | null>(null)
+  const [seenMoved, setSeenMoved] = useState<string | null>(null)
+  if (seenMoved !== movedPublicId) {
+    setSeenMoved(movedPublicId)
+    if (movedPublicId) {
+      setLanding((current) => ({ id: movedPublicId, count: (current?.count ?? 0) + 1 }))
+    }
+  }
+  const landingFlash = useLandingFlash(landing ? `${landing.id}:${landing.count}` : null)
+  const landedId = landingFlash ? (landing?.id ?? null) : null
+  const rowsSignature = displayRows.map((row) => row.key).join('|')
   const rowHeight = useDynamicRowHeight({
     defaultRowHeight: MATTER_ROW_HEIGHT_ESTIMATE,
     key: rowsSignature
@@ -326,8 +374,8 @@ export function MatterList({
       return
     }
     if (scrolledSelectionRef.current === selectedId) return
-    const index = rows.findIndex(
-      (row) => row.kind === 'matter' && row.matter.public_id === selectedId
+    const index = displayRows.findIndex(
+      (row) => !row.leaving && row.kind === 'matter' && row.matter.public_id === selectedId
     )
     if (index < 0) return
     scrolledSelectionRef.current = selectedId
@@ -337,12 +385,12 @@ export function MatterList({
       const pane = paneRef.current
       if (pane.contains(document.activeElement)) focusWhenVisible(() => findRow(pane, selectedId))
     }
-  }, [rows, selectedId])
+  }, [displayRows, selectedId])
 
   /** 搜索框按 ↓：进到清单里，落在选中的那一行，没有就第一行。 */
   const focusList = (): boolean => {
-    const matterRows = rows.flatMap((row, index) =>
-      row.kind === 'matter' ? [{ id: row.matter.public_id, index }] : []
+    const matterRows = displayRows.flatMap((row, index) =>
+      !row.leaving && row.kind === 'matter' ? [{ id: row.matter.public_id, index }] : []
     )
     const target = matterRows.find((row) => row.id === selectedId) ?? matterRows[0]
     if (!target) return false
@@ -363,7 +411,8 @@ export function MatterList({
 
   const rowProps = useMemo(
     (): MatterVirtualRowProps => ({
-      rows,
+      rows: displayRows,
+      landedId,
       tags,
       selectedId,
       attention,
@@ -384,7 +433,8 @@ export function MatterList({
       now,
       onRowMenu,
       onSelect,
-      rows,
+      displayRows,
+      landedId,
       selectedId,
       tags,
       toggleGroup,
@@ -654,6 +704,12 @@ export function MatterList({
               placeholder={t('matters.list.searchInView', { view: scopeLabel })}
               className="min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-ink-fg-2"
             />
+            {search ? null : (
+              <Kbd
+                shortcut="mattersSearch"
+                className="shrink-0 rounded border border-ink-border-soft bg-ink-1 px-1.5 py-0.5 font-mono text-meta leading-none text-ink-fg-3"
+              />
+            )}
           </label>
           {/* V3-07（缩减版）—— 命中数 / 范围总数。范围总数不可知（open/done 超一页）时只显
               示命中数：错的数字比没有数字更糟（owner 拍板）。 */}
@@ -731,17 +787,18 @@ export function MatterList({
               />
             ))}
             <span className="flex-1" />
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={filterOpen}
-              aria-controls="matter-filter-pop"
-              title={t('matters.filter.title')}
-              onClick={toggleMenu}
-              className="shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-1 font-mono text-[10.5px] text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-            >
-              {summary}
-            </button>
+            <HoverTip asChild text={t('matters.filter.title')}>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={filterOpen}
+                aria-controls="matter-filter-pop"
+                onClick={toggleMenu}
+                className="shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-1 font-mono text-[10.5px] text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              >
+                {summary}
+              </button>
+            </HoverTip>
             {activeN > 1 ? (
               <button
                 type="button"
@@ -781,7 +838,7 @@ export function MatterList({
           <List<MatterVirtualRowProps>
             listRef={listRef}
             rowComponent={MatterVirtualRow}
-            rowCount={rows.length}
+            rowCount={displayRows.length}
             rowHeight={rowHeight}
             rowProps={rowProps}
             // 量到真实高度之前的回落视口（happy-dom 无 ResizeObserver，测试也吃这个值）：
@@ -797,7 +854,6 @@ export function MatterList({
           <QueryErrorState
             title={t('matters.error.listTitle')}
             hint={t('matters.error.listHint')}
-            retryLabel={t('matters.error.retry')}
             onRetry={onRetry}
             className="px-5 py-12"
           />
@@ -805,7 +861,6 @@ export function MatterList({
           <QueryErrorState
             title={t('matters.error.searchTitle')}
             hint={t('matters.error.searchHint')}
-            retryLabel={t('matters.error.retry')}
             onRetry={onRetrySearch}
             className="px-5 py-12"
           />
@@ -871,16 +926,24 @@ export function MatterList({
       {onRetrySearch && matters.length > 0 ? (
         <ListFootnote
           text={t('matters.list.searchFailed')}
-          actionLabel={t('matters.error.retry')}
+          actionLabel={t('common.reload')}
           onAction={onRetrySearch}
         />
       ) : partial ? (
         <ListFootnote
-          text={t(
-            partial.kind === 'matches' ? 'matters.list.matchesTruncated' : 'matters.list.truncated',
-            { n: partial.count }
+          text={
+            partial.failedReason !== undefined
+              ? t('matters.list.autoLoadFailed', { n: partial.count, reason: partial.failedReason })
+              : t(
+                  partial.kind === 'matches'
+                    ? 'matters.list.matchesTruncated'
+                    : 'matters.list.truncated',
+                  { n: partial.count }
+                )
+          }
+          actionLabel={t(
+            partial.failedReason !== undefined ? 'common.reload' : 'matters.list.loadMore'
           )}
-          actionLabel={t('matters.list.loadMore')}
           onAction={partial.onLoadMore}
           busy={partial.loadingMore}
         />
@@ -920,7 +983,7 @@ function ListFootnote({
     <div className={cn('flex shrink-0 items-center gap-3 border-ink-border px-3 py-2', className)}>
       <p className="min-w-0 flex-1 text-meta text-ink-fg-2">{text}</p>
       {onAction ? (
-        <Button variant="secondary" size="sm" disabled={busy} onClick={onAction}>
+        <Button variant="secondary" size="sm" pending={busy} onClick={onAction}>
           {actionLabel}
         </Button>
       ) : null}
@@ -930,7 +993,9 @@ function ListFootnote({
 
 /** 虚拟行的 props 面（`rowProps`；react-window 会在其中任一值变化时重渲染可见行）。 */
 interface MatterVirtualRowProps {
-  rows: readonly MatterListRowItem[]
+  rows: readonly MatterDisplayRow[]
+  /** 刚换到新组的那一行，短暂高亮。 */
+  landedId: string | null
   tags: readonly MatterTagDefinition[]
   selectedId: string | null
   attention?: MatterAttentionIndex
@@ -954,6 +1019,7 @@ function MatterVirtualRow({
   index,
   style,
   rows,
+  landedId,
   tags,
   selectedId,
   attention,
@@ -970,24 +1036,48 @@ function MatterVirtualRow({
   if (!row) return <div style={style} />
   if (row.kind === 'head') {
     const group = row.group
+    const head = (
+      <MatterGroupHead
+        group={group}
+        tag={
+          group.kind === 'tag'
+            ? tags.find((definition) => definition.name === group.tagName)
+            : undefined
+        }
+        collapsed={row.collapsed}
+        onToggle={() => onToggleGroup(group.key)}
+      />
+    )
+    return <div style={style}>{row.leaving ? <LeavingRow>{head}</LeavingRow> : head}</div>
+  }
+  const matter = row.matter
+  if (row.leaving) {
     return (
       <div style={style}>
-        <MatterGroupHead
-          group={group}
-          tag={
-            group.kind === 'tag'
-              ? tags.find((definition) => definition.name === group.tagName)
-              : undefined
-          }
-          collapsed={row.collapsed}
-          onToggle={() => onToggleGroup(group.key)}
-        />
+        <LeavingRow>
+          <MatterRow
+            matter={matter}
+            selected={false}
+            signals={openAttentionFor(matter, attention)}
+            pendingCount={0}
+            narrow={narrow}
+            hideId={hideId}
+            now={now}
+            locale={locale}
+            onSelect={() => {}}
+          />
+        </LeavingRow>
       </div>
     )
   }
-  const matter = row.matter
   return (
-    <div style={style}>
+    <div
+      style={style}
+      className={cn(
+        'transition-colors duration-fast ease-standard',
+        landedId === matter.public_id && 'bg-coral/10'
+      )}
+    >
       <MatterRow
         matter={matter}
         selected={selectedId === matter.public_id}
@@ -1020,18 +1110,19 @@ function FilterChip({
   onRemove(): void
 }): React.ReactElement {
   return (
-    <button
-      type="button"
-      onClick={onRemove}
-      title={title}
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border py-0.5 pl-2 pr-1.5 text-micro',
-        tone ? MATTER_TONE_CHIP_CLASS[tone] : 'border-coral/30 bg-coral/10 text-coral'
-      )}
-    >
-      {label}
-      <X size={10} />
-    </button>
+    <HoverTip asChild text={title}>
+      <button
+        type="button"
+        onClick={onRemove}
+        className={cn(
+          'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border py-0.5 pl-2 pr-1.5 text-micro',
+          tone ? MATTER_TONE_CHIP_CLASS[tone] : 'border-coral/30 bg-coral/10 text-coral'
+        )}
+      >
+        {label}
+        <X size={10} />
+      </button>
+    </HoverTip>
   )
 }
 
@@ -1065,36 +1156,37 @@ function MatterGroupHead({
   const { t } = useTranslation()
   const Chevron = collapsed ? ChevronRight : ChevronDown
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={!collapsed}
-      title={t('matters.groupHead.toggle')}
-      className="flex h-[29px] w-full items-center gap-1.5 border-b border-ink-border bg-ink-1/80 px-3 text-left backdrop-blur-xl backdrop-saturate-150 transition-colors duration-fast hover:bg-ink-3/70"
-    >
-      <Chevron size={11} className="shrink-0 text-ink-fg-3" />
-      {group.kind === 'tag' ? (
-        <MatterTagMarker
-          color={tag?.color ?? MATTER_TAG_DEFAULT_COLOR}
-          shape={tag?.shape ?? MATTER_TAG_DEFAULT_SHAPE}
-          size="sm"
-        />
-      ) : (
-        <MatterGroupIcon group={group} />
-      )}
-      <span className="truncate text-[11.5px] font-semibold tracking-[0.01em] text-ink-fg-1">
-        {matterGroupLabel(group, t)}
-      </span>
-      <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-        {group.matters.length}
-      </span>
-      <span className="flex-1" />
-      {collapsed ? (
-        <span className="shrink-0 text-micro text-ink-fg-3">
-          {t('matters.groupHead.collapsed')}
+    <HoverTip asChild text={t('matters.groupHead.toggle')}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={!collapsed}
+        className="flex h-[29px] w-full items-center gap-1.5 border-b border-ink-border bg-ink-1/80 px-3 text-left backdrop-blur-xl backdrop-saturate-150 transition-colors duration-fast hover:bg-ink-3/70"
+      >
+        <Chevron size={11} className="shrink-0 text-ink-fg-3" />
+        {group.kind === 'tag' ? (
+          <MatterTagMarker
+            color={tag?.color ?? MATTER_TAG_DEFAULT_COLOR}
+            shape={tag?.shape ?? MATTER_TAG_DEFAULT_SHAPE}
+            size="sm"
+          />
+        ) : (
+          <MatterGroupIcon group={group} />
+        )}
+        <span className="truncate text-[11.5px] font-semibold tracking-[0.01em] text-ink-fg-1">
+          {matterGroupLabel(group, t)}
         </span>
-      ) : null}
-    </button>
+        <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
+          {group.matters.length}
+        </span>
+        <span className="flex-1" />
+        {collapsed ? (
+          <span className="shrink-0 text-micro text-ink-fg-3">
+            {t('matters.groupHead.collapsed')}
+          </span>
+        ) : null}
+      </button>
+    </HoverTip>
   )
 }
 

@@ -3,12 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import type { Matter, MatterAttentionSignal } from '@shared/api/types/matter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import type { ShortcutId } from '@shared/keymap'
 
 // 词表与 tone 判定住在 ./attentionMeta（非组件导出不能与组件同住，见该文件头注）。
 import { ATTENTION_META, attentionTone } from './attentionMeta'
+import { attentionReasonText } from './attentionReason'
 
 export function AttentionPip({ signal }: { signal: MatterAttentionSignal }): React.ReactElement {
   const { t } = useTranslation()
@@ -50,42 +51,52 @@ export function AttentionActions({
 }): React.ReactElement | null {
   const { t } = useTranslation()
   if (signal.id == null) return null
-  const tip = (label: string, id: ShortcutId): string =>
-    withShortcuts ? shortcutHint(label, id) : label
+  const key = (id: ShortcutId): ShortcutId | undefined => (withShortcuts ? id : undefined)
   const buttonClass = compact
     ? 'rounded p-1 hover:bg-ink-4'
     : 'inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta hover:bg-ink-4'
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <button
-        type="button"
-        title={tip(t('matters.attention.resolve'), 'mattersSignalResolve')}
-        aria-label={t('matters.attention.resolve')}
-        onClick={() => onAction(matterId, signal.id as number, 'resolved')}
-        className={buttonClass}
+      <HoverTip
+        asChild
+        text={t('matters.attention.resolve')}
+        shortcut={key('mattersSignalResolve')}
       >
-        <Check size={12} />
-        {compact ? null : t('matters.attention.resolve')}
-      </button>
-      <button
-        type="button"
-        title={tip(t('matters.attention.snooze'), 'mattersSignalSnooze')}
-        aria-label={t('matters.attention.snooze')}
-        onClick={() => onAction(matterId, signal.id as number, 'snoozed')}
-        className={buttonClass}
+        <button
+          type="button"
+          aria-label={t('matters.attention.resolve')}
+          onClick={() => onAction(matterId, signal.id as number, 'resolved')}
+          className={buttonClass}
+        >
+          <Check size={12} />
+          {compact ? null : t('matters.attention.resolve')}
+        </button>
+      </HoverTip>
+      <HoverTip asChild text={t('matters.attention.snooze')} shortcut={key('mattersSignalSnooze')}>
+        <button
+          type="button"
+          aria-label={t('matters.attention.snooze')}
+          onClick={() => onAction(matterId, signal.id as number, 'snoozed')}
+          className={buttonClass}
+        >
+          <BellOff size={12} />
+          {compact ? null : t('matters.attention.snooze')}
+        </button>
+      </HoverTip>
+      <HoverTip
+        asChild
+        text={t('matters.attention.dismiss')}
+        shortcut={key('mattersSignalDismiss')}
       >
-        <BellOff size={12} />
-        {compact ? null : t('matters.attention.snooze')}
-      </button>
-      <button
-        type="button"
-        title={tip(t('matters.attention.dismiss'), 'mattersSignalDismiss')}
-        aria-label={t('matters.attention.dismiss')}
-        onClick={() => onAction(matterId, signal.id as number, 'dismissed')}
-        className={buttonClass}
-      >
-        <X size={12} />
-      </button>
+        <button
+          type="button"
+          aria-label={t('matters.attention.dismiss')}
+          onClick={() => onAction(matterId, signal.id as number, 'dismissed')}
+          className={buttonClass}
+        >
+          <X size={12} />
+        </button>
+      </HoverTip>
     </div>
   )
 }
@@ -101,6 +112,7 @@ export function AttnBand({
   onAction(matterId: string, signalId: number, action: 'resolved' | 'snoozed' | 'dismissed'): void
   hasProposal: boolean
 }): React.ReactElement | null {
+  const { t } = useTranslation()
   const visible = signals.filter(
     (signal) => signal.state === 'open' && !(hasProposal && signal.kind === 'needs_review')
   )
@@ -128,7 +140,7 @@ export function AttnBand({
                 tone === 'critical' ? 'text-fail' : tone === 'warn' ? 'text-warn' : 'text-ai'
               }
             />
-            <p className="min-w-0 flex-1 text-body text-ink-fg">{signal.why}</p>
+            <p className="min-w-0 flex-1 text-body text-ink-fg">{attentionReasonText(signal, t)}</p>
             <AttentionActions matterId={matter.public_id} signal={signal} onAction={onAction} />
           </div>
         )

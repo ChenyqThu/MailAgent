@@ -302,7 +302,7 @@ describe('叙述句的具体形态', () => {
       ev({ kind: 'update_proposed', ...KIND_FIXTURES.update_proposed }),
       t
     )
-    expect(sentence.text).toBe('跟进运行完成 · 检出 2 项变化，生成 1 条更新提案')
+    expect(sentence.text).toBe('跟进运行完成 · 发现 2 项变化，生成 1 份提案')
   })
 
   it('拒绝提案把理由带到第二行', () => {
@@ -310,7 +310,7 @@ describe('叙述句的具体形态', () => {
       ev({ kind: 'update_rejected', ...KIND_FIXTURES.update_rejected }),
       t
     )
-    expect(sentence.text).toBe('拒绝了更新提案')
+    expect(sentence.text).toBe('拒绝了提案')
     expect(sentence.detail).toBe('证据不足，等合规回执再说')
   })
 })
@@ -354,7 +354,7 @@ describe('事件正文（narrative）', () => {
       }),
       t
     )
-    expect(sentence.text).toBe('接受了更新提案 · 采纳 2 项')
+    expect(sentence.text).toBe('接受了提案 · 采纳 2 项')
     expect(sentence.body?.text).toBe(PROSE)
   })
 
@@ -687,11 +687,11 @@ describe('同类合并（活库实测的四种重复形态）', () => {
       'update_accepted'
     ])
     expect(groups.map((group) => narrateTimelineGroup(group, t).text)).toEqual([
-      '2 条待审提案被新提案取代',
+      '2 份待审提案被新提案取代',
       // 合并组的子句按字段名排序 —— 同一组事件换个到达顺序不该产出不同的句子。
       '优先级 P2 → P0，状态 进行中 → 等待中',
       '新增行动项「补合规回执」',
-      '接受了更新提案 · 采纳 3 项'
+      '接受了提案 · 采纳 3 项'
     ])
   })
 })
@@ -932,7 +932,7 @@ describe('反例：不许合成假句子、不许藏起真事件', () => {
     expect(groups).toHaveLength(2)
     expect(groups.map((group) => narrateTimelineGroup(group, t).text)).toEqual([
       '确认了 2 份资料的关联',
-      '2 份资料检出新版本'
+      '2 份资料有新版本'
     ])
   })
 

@@ -201,12 +201,7 @@ export default defineConfig(
     rules: { 'no-restricted-imports': restrictedImports('useShortcut') }
   },
   {
-    files: [
-      'src/shared/hooks/useViewMemory.ts',
-      // 临时放行：这两处迁到 useViewMemory 后删掉。
-      'src/shared/components/matters/MatterDetail.tsx',
-      'src/shared/components/email/detail/useEmailTabSync.ts'
-    ],
+    files: ['src/shared/hooks/useViewMemory.ts'],
     rules: { 'no-restricted-imports': restrictedImports('objectTabScroll') }
   },
   eslintConfigPrettier,

@@ -126,6 +126,18 @@ describe('MatterLinkPopover 的反馈与撤销', () => {
     await waitFor(() => expect(applyUndo).toHaveBeenCalledTimes(2))
   })
 
+  test('解除关联进行中：按钮标忙，再点不会重复发', async () => {
+    mattersApi.lookupResourceLinks.mockResolvedValue({ results: { 'email:42': [hit(1)] } })
+    mattersApi.unlinkResource.mockImplementation(() => new Promise(() => {}))
+    renderPopover()
+    const button = (await screen.findByText(i18n.t('matters.capture.unlink'))).closest('button')!
+    fireEvent.click(button)
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
+    fireEvent.click(button)
+    await waitFor(() => expect(mattersApi.unlinkResource).toHaveBeenCalledTimes(1))
+    expect(mattersApi.get).toHaveBeenCalledTimes(1)
+  })
+
   test('面板右上角的关闭按钮有名称', async () => {
     renderPopover()
     const panel = await screen.findByRole('dialog')

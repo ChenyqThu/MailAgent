@@ -34,10 +34,11 @@ import type { OptimisticContext } from '@shared/hooks/useOptimisticMutation'
 import { offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
-import { toastError } from '@shared/state/toast'
 
 import { ATTENTION_ACTION_LABEL_KEY } from './attentionMeta'
+import { attentionReasonText } from './attentionReason'
 import { matterScopeParams } from './matterListQuery'
 import { refreshMatter, useMatterMutation } from './matterMutation'
 import { matterWriteErrorText } from './matterWriteErrorText'
@@ -329,19 +330,22 @@ export function useAttentionAction(): UseMutationResult<
       offerUndo({
         title: t(`matters.attention.toast.${action}`),
         // 连着处理几条时提示会叠在一起，要看得出各自撤销的是哪一条。
-        detail: signal.why,
+        detail: attentionReasonText(signal, t) || undefined,
         // 不先把信号放回界面再调接口：同一主题已经有更新的信号时撤销会被拒绝，先放回来会让
         // 新旧两条同时出现一下。
         undo: () => api.reopenAttention(matterId, signalId),
         onUndone: refresh,
         onUndoError: (error) => {
           refresh()
-          toastError(
-            t('undo.failed'),
-            asWriteError(error).code === 'E_CONFLICT'
-              ? t('matters.attention.toast.superseded')
-              : matterWriteErrorText(error, t)
-          )
+          toastFailure({
+            title: t('undo.failed'),
+            error,
+            t,
+            detail:
+              asWriteError(error).code === 'E_CONFLICT'
+                ? t('matters.attention.toast.superseded')
+                : matterWriteErrorText(error, t)
+          })
         }
       })
     }

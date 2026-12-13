@@ -1,11 +1,3 @@
 {
-  "src/shared/components/contacts/MergeContactsDialog.tsx": 1,
-  "src/shared/components/matters/MatterContextTab.tsx": 1,
-  "src/shared/components/matters/MatterDetail.tsx": 1,
-  "src/shared/components/matters/MatterLinkPopover.tsx": 3,
-  "src/shared/components/matters/MatterRelationsSection.tsx": 2,
-  "src/shared/components/matters/MatterStakeholderPicker.tsx": 1,
-  "src/shared/components/matters/MatterStakeholderSection.tsx": 1,
-  "src/shared/components/matters/MatterSuggestedResourceActions.tsx": 1,
-  "src/shared/components/matters/ResourceDrawer.tsx": 1
+  "src/shared/components/contacts/MergeContactsDialog.tsx": 1
 }

@@ -1,4 +1,5 @@
 import { createElement, useMemo, useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
@@ -27,6 +28,8 @@ import {
 import type { LucideIcon } from 'lucide-react'
 
 import type { MatterActorKind, MatterEvent } from '@shared/api/types/matter'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -36,7 +39,10 @@ import {
 } from '@shared/components/ui/dialog'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
+import { qk } from '@shared/lib/queryKeys'
 
+import { useMattersApi } from './hooks'
 import { dayLabelOf, groupByDay, type Translate } from './matterDayGroups'
 import { MatterNarrativeBody } from './MatterNarrativeBody'
 import {
@@ -142,8 +148,13 @@ function eventVisual(event: MatterEvent): EventVisual {
   return { icon: Circle, tone: PROGRESS_TONE.neutral } // 设计稿兜底 'dot'
 }
 
+/** 详情接口随事项带回的事件条数上限（后端 `service.get` 里写死的 100）。到了这个数，
+ *  说明可能还有更早的。 */
+export const DETAIL_TIMELINE_LIMIT = 100
+
 /**
- * 操作日志弹窗（设计 progress.jsx `AuditLogModal`）—— **全量** `matter_event`，一条不少。
+ * 操作日志弹窗（设计 progress.jsx `AuditLogModal`）。先显示详情带来的最近一页，更早的按
+ * 「加载更早的记录」分页读；没读完时计数写「最近 N 条」，不冒充全部。
  *
  * task 08-25：呈现从平铺清单换成进展 tab 原来那套（按天分组 + 贯穿竖线 + kind 定色圆节点
  * + 叙事主句 + 正文卡）。owner 原话：「把现在的进展样式搬到操作日志里」。
@@ -159,18 +170,46 @@ function eventVisual(event: MatterEvent): EventVisual {
  * 🔴 **不做业务/审计分档**：弹窗是完整时间线，`matterEventTier` 那一路留给别的面。
  */
 export function MatterAuditLogModal({
+  matterId,
   open,
-  events,
+  events: recentEvents,
   locale,
   onOpenChange
 }: {
+  matterId: string
   open: boolean
+  /** 详情带来的最近一页，id 倒序。 */
   events: readonly MatterEvent[]
   locale: string
   onOpenChange(open: boolean): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const translate = t as unknown as Translate
+  const api = useMattersApi()
+  // 更早的一页从最近一页里最小的 id 往前读（后端按 id 倒序分页）。
+  const olderCursor =
+    recentEvents.length >= DETAIL_TIMELINE_LIMIT
+      ? Math.min(...recentEvents.map((event) => event.id))
+      : null
+  const [olderRequested, setOlderRequested] = useState(false)
+  const older = useInfiniteQuery({
+    queryKey: [...qk.matters.detail(matterId), 'audit-older', olderCursor],
+    queryFn: ({ pageParam }) => api.timeline(matterId, pageParam, DETAIL_TIMELINE_LIMIT),
+    initialPageParam: olderCursor ?? 0,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    enabled: open && olderRequested && olderCursor !== null
+  })
+  const events = useMemo(
+    () => [...recentEvents, ...(older.data?.pages.flatMap((page) => page.items) ?? [])],
+    [recentEvents, older.data]
+  )
+  const moreAvailable = olderCursor !== null && (older.data === undefined || older.hasNextPage)
+  const olderFailed = older.isFetchNextPageError || (older.isError && older.data === undefined)
+  const loadOlder = (): void => {
+    if (!olderRequested) setOlderRequested(true)
+    else if (older.data === undefined) void older.refetch()
+    else void older.fetchNextPage()
+  }
   const [actor, setActor] = useState<AuditFilter>('all')
   // 「今天/昨天」的基准挂载时冻结（react-hooks/purity：render 期间不许调 Date.now()）。
   const [now] = useState(() => Date.now())
@@ -235,7 +274,12 @@ export function MatterAuditLogModal({
           {/* 计数说的是**事件条数**（不是合并后的行数）—— 合并是阅读优化，「一共记了多少条」
               这个数字不能跟着缩水，否则日志看起来就像少记了。 */}
           <span className="text-meta text-ink-fg-3">
-            {t('matters.timeline.auditCount', { count: list.length })}
+            {t(
+              moreAvailable ? 'matters.timeline.auditCountRecent' : 'matters.timeline.auditCount',
+              {
+                count: list.length
+              }
+            )}
           </span>
         </div>
         <div className="min-h-0 overflow-y-auto border-t border-ink-border-soft px-0.5 scrollbar-thin">
@@ -267,10 +311,31 @@ export function MatterAuditLogModal({
               </div>
             </div>
           ))}
-          {list.length === 0 ? (
+          {list.length === 0 && !moreAvailable ? (
             <p className="py-6 text-center text-meta text-ink-fg-3">
               {t('matters.timeline.auditEmpty')}
             </p>
+          ) : null}
+          {olderFailed ? (
+            <QueryErrorState
+              className="my-3"
+              title={t('matters.timeline.olderFailed')}
+              error={older.error}
+              retrying={older.isFetching}
+              onRetry={loadOlder}
+            />
+          ) : moreAvailable ? (
+            <div className="flex justify-center py-3">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                pending={older.isFetching}
+                onClick={loadOlder}
+              >
+                {t('matters.timeline.loadOlder')}
+              </Button>
+            </div>
           ) : null}
         </div>
       </DialogContent>
@@ -296,6 +361,7 @@ function AuditRow({
   onToggle(): void
 }): React.ReactElement {
   const { head } = group
+  const { t: tf } = useTranslation()
   const microCls = useCjkMonoSwap('text-micro')
   const visual = eventVisual(head)
   // 🔴 `const Icon = eventVisual(...)` + `<Icon/>` 会撞 eslint `react-hooks/static-components`
@@ -341,11 +407,12 @@ function AuditRow({
             </span>
           ) : (
             <span className={cn('text-ink-fg-3', microCls)}>
-              · {t(`matters.eventActor.${head.actor_kind}`, { defaultValue: head.actor_kind })}
+              ·{' '}
+              {enumLabel(tf, 'matters.eventActor', head.actor_kind, { onUnknown: 'generic' }).text}
             </span>
           )}
           <span className={cn('text-ink-fg-3', microCls)}>
-            · {t(`matters.eventSource.${head.source}`, { defaultValue: head.source })}
+            · {enumLabel(tf, 'matters.eventSource', head.source, { onUnknown: 'generic' }).text}
           </span>
         </div>
         {/* 合并了才有展开钮 —— 明细一条不丢，只是默认不占位置。 */}

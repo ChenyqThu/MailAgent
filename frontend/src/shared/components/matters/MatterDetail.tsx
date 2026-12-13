@@ -25,6 +25,7 @@ import type {
   MatterMutationResult,
   MatterPatchInput,
   MatterResourceListItem,
+  MatterStatus,
   MatterTagDefinition,
   MatterUpdateSummary
 } from '@shared/api/types/matter'
@@ -41,6 +42,7 @@ import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useNowTick } from '@shared/hooks/useNowTick'
+import { useViewMemory } from '@shared/hooks/useViewMemory'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
@@ -49,11 +51,7 @@ import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { openMatterChat, startMatterChatWithPrompt } from '@shared/state/ai-chat-panel'
-import {
-  getObjectTabScroll,
-  saveObjectTabScroll,
-  setObjectTabTitle
-} from '@shared/state/tab-workspace-bridge'
+import { setObjectTabTitle } from '@shared/state/tab-workspace-bridge'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastInfo } from '@shared/state/toast'
 
@@ -82,7 +80,7 @@ import { parseMatterSchedule } from './matterSchedule'
 import { isDialogEscape, isEnterKey } from './matterKeys'
 import { isMatterStaleError } from './matterMutation'
 import { matterDetailQueryOptions } from './matterDetailQuery'
-import { matterNumericId, registerMatterIdentity } from './matterTabIdentity'
+import { registerMatterIdentity } from './matterTabIdentity'
 import {
   listMatterTagsSafely,
   MATTER_TAGS_QUERY_KEY,
@@ -112,6 +110,8 @@ import {
 } from './detail/MatterDetailControls'
 import { GoalCard } from './detail/MatterGoalCard'
 import { ItemGroups } from './detail/MatterItemGroups'
+import { PickerLoading } from './MatterRelationsSection'
+import { progressDraftKey, readMatterEditDraft } from './detail/matterEditDrafts'
 import { MatterTitleEditor } from './detail/MatterTitleEditor'
 import { StateCard } from './detail/MatterStateCard'
 import { useMatterDetailMutations } from './detail/useMatterDetailMutations'
@@ -180,7 +180,10 @@ export function MatterDetail({
   const [tab, setTab] = useState<DetailTab>('state')
   const [addKind, setAddKind] = useState<MatterItemKind>('action')
   const [addOpen, setAddOpen] = useState(false)
-  const [progressComposerOpen, setProgressComposerOpen] = useState(false)
+  // 记录框里有没保存的进展时，回到这条事项要接着开着。
+  const [progressComposerOpen, setProgressComposerOpen] = useState(
+    () => readMatterEditDraft(progressDraftKey(matterId, 'new')) !== undefined
+  )
   const [statusOpen, setStatusOpen] = useState(false)
   const [waitingEditing, setWaitingEditing] = useState(false)
   const [tagManagerOpen, setTagManagerOpen] = useState(false)
@@ -220,9 +223,11 @@ export function MatterDetail({
   // （同 query key ⇒ react-query 只发一次；原来这里另发一次 `/{id}/updates`）。
   const updatesQuery = useMatterPendingUpdates(matterId, matterAgentEnabled)
   const startRun = useStartMatterRun(matterId)
+  // query-optional: 只用来在跟进标签上写跟进配置的名字，读不到就用通用说法「跟进 Agent」
   const profilesQuery = useMatterAgentProfiles(matterAgentEnabled)
   // L4 批次 3 —— 本事项名下的全部行动项派发（一次请求，行内按 item_id 切片）。
   // 逐行各拉一次 = 一屏行动项就是一屏请求。
+  // query-pending-ok: 读取中各行只是先不画派发状态，到了再补上；这时误点派发会被服务端以「已有进行中的派发」拒绝
   const dispatchesQuery = useMatterItemDispatches(matterId, matterAgentEnabled)
   const matterAttentionQuery = useMatterAttention(matterId)
   const navigationIndex = useMemo(
@@ -289,6 +294,7 @@ export function MatterDetail({
   const tagsQuery = useQuery<{ items: MatterTagDefinition[] }>({
     queryKey: MATTER_TAGS_QUERY_KEY,
     queryFn: () => listMatterTagsSafely(api),
+    meta: { optional: '只提供标签的颜色和形状；读不到时事项自带的标签名照常显示，用默认样式' },
     // 与 MattersWorkspace 的同一份标签缓存（同 key）——两处参数保持一致。
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000
@@ -325,6 +331,9 @@ export function MatterDetail({
   const updates: MatterUpdateSummary[] = matterIsLive
     ? (updatesQuery.data ?? [])
     : (inactiveUpdates.data?.items ?? [])
+  // 待审提案没读出来时不能当成「没有提案」：审阅入口只在这里。
+  const updatesSource = matterIsLive ? updatesQuery : inactiveUpdates
+  const updatesFailed = updatesSource.isError && updatesSource.data === undefined
   const detailAttention = matterAttentionQuery.data?.items ?? attentionSignals
   const profiles = profilesQuery.data ?? []
   const activeRun = runs.find(
@@ -348,7 +357,9 @@ export function MatterDetail({
               ? resourceItems.length + stakeholderItems.length
               : null
             : value === 'runs'
-              ? runs.length
+              ? runsQuery.data === undefined
+                ? null
+                : runs.length
               : null,
         // 设计 detail.jsx:653 —— 有未确认的 AI 建议资料时，上下文 tab 挂一个 6px `--c-ai` 圆点。
         dot: value === 'context' && hasSuggestedResources,
@@ -361,6 +372,7 @@ export function MatterDetail({
       resourceItems.length,
       resourcesFailed,
       runs.length,
+      runsQuery.data,
       stakeholderItems.length,
       stakeholdersFailed
     ]
@@ -425,30 +437,12 @@ export function MatterDetail({
     registerMatterIdentity(loadedMatter.id, loadedMatter.public_id)
     if (loadedMatter.title) setObjectTabTitle('matter', loadedMatter.id, loadedMatter.title)
   }, [loadedMatter])
-  // 每标签滚动位置：onScroll 只写 ref，切走（matterId 变化 / 卸载）时落一次快照；
-  // 切回在详情数据就绪后恢复一次。
+  // 每标签滚动位置：切走时存进标签，切回在详情数据就绪后恢复。
   const bodyScrollRef = useRef<HTMLDivElement | null>(null)
-  const lastScrollTopRef = useRef(0)
-  useEffect(() => {
-    const id = matterId
-    return () => {
-      const numericId = matterNumericId(id)
-      if (numericId !== null) saveObjectTabScroll('matter', numericId, lastScrollTopRef.current)
-    }
-  }, [matterId])
-  const scrollRestoredForRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!loadedMatter || scrollRestoredForRef.current === matterId) return
-    scrollRestoredForRef.current = matterId
-    lastScrollTopRef.current = 0
-    const stored = getObjectTabScroll('matter', loadedMatter.id)
-    const el = bodyScrollRef.current
-    if (el && stored > 0) {
-      // 命令式恢复滚动位置；规则误判容器不可变。
-      el.scrollTop = stored
-      lastScrollTopRef.current = el.scrollTop
-    }
-  }, [loadedMatter, matterId])
+  const { onScroll: onBodyScroll } = useViewMemory('matter', loadedMatter?.id ?? null, {
+    scrollRef: bodyScrollRef,
+    ready: loadedMatter !== null
+  })
   // 切标签/换事项时正文一次淡入（EmailDetail B2 的 fromTo 先例：终点显式 =1，快速连切
   // 打断也收敛到不透明；reduced-motion 短路）。
   useGSAP(
@@ -466,7 +460,7 @@ export function MatterDetail({
   if (openSurfacesFor !== matterId) {
     setOpenSurfacesFor(matterId)
     setAddOpen(false)
-    setProgressComposerOpen(false)
+    setProgressComposerOpen(readMatterEditDraft(progressDraftKey(matterId, 'new')) !== undefined)
     setStatusOpen(false)
     setWaitingEditing(false)
     setDeleteOpen(false)
@@ -757,6 +751,17 @@ export function MatterDetail({
     )
   }
   if (!matter) return <MatterDetailSkeleton />
+  const changeStatus = (status: MatterStatus): void =>
+    setFields({ status }, (result) =>
+      pushUndoToast(
+        t('matters.toast.statusChanged', {
+          title: matter.title,
+          status: t(`matters.status.${status}`)
+        }),
+        result,
+        matterId
+      )
+    )
 
   /**
    * 0813 dogfood #17b —— 详情头的「在对话中跟进」是**开一场对话**（owner：「类似邮件详情页的
@@ -809,7 +814,7 @@ export function MatterDetail({
       }`
     : t('matters.detail.agentUnbound')
 
-  const canDelete = deleteConfirmation === matter.public_id && !permanentDelete.isPending
+  const canDelete = deleteConfirmation === matter.public_id
   const moreItems: PopmenuItem[] =
     matter.deleted_at !== null
       ? [
@@ -871,7 +876,10 @@ export function MatterDetail({
   const selectTab = (value: DetailTab): void => {
     if (value === tab) return
     setTab(value)
-    setProgressComposerOpen(false)
+    // 写了一半的进展不随切 tab 收起，切回来接着写。
+    if (readMatterEditDraft(progressDraftKey(matterId, 'new')) === undefined) {
+      setProgressComposerOpen(false)
+    }
   }
   const onTabKeyDown = (event: React.KeyboardEvent): void => {
     const index = detailTabs.findIndex((entry) => entry.value === tab)
@@ -914,15 +922,16 @@ export function MatterDetail({
                 `WORKSPACE_STACKED_QUERY`，两处必须同数）下清单列被藏起，这个箭头是回列表的
                 唯一出口 —— 所以它必须有名字（图标按钮无 aria-label 对读屏 = 一个叫 "button"
                 的东西）。 */}
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={t('matters.shell.backToList')}
-              title={t('matters.shell.backToList')}
-              className="mt-0.5 hidden rounded-[var(--r-ctl)] p-1.5 text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg max-[880px]:block"
-            >
-              <ArrowLeft size={16} />
-            </button>
+            <HoverTip asChild text={t('matters.shell.backToList')}>
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label={t('matters.shell.backToList')}
+                className="mt-0.5 hidden rounded-[var(--r-ctl)] p-1.5 text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg max-[880px]:block"
+              >
+                <ArrowLeft size={16} />
+              </button>
+            </HoverTip>
             {/* 按显示中的事项重新挂载：这里每个控件都有自己的编辑态，留着就会写进下一条事项。 */}
             <div key={matter.public_id} className="min-w-0 flex-1">
               {/* 设计 detail.jsx:110/123 的元信息行：`pub · 类型 · 创建于 <相对时间>`，
@@ -960,16 +969,7 @@ export function MatterDetail({
                   open={statusOpen}
                   onOpenChange={setStatusOpen}
                   onChange={(status) => {
-                    setFields({ status }, (result) =>
-                      pushUndoToast(
-                        t('matters.toast.statusChanged', {
-                          title: matter.title,
-                          status: t(`matters.status.${status}`)
-                        }),
-                        result,
-                        matterId
-                      )
-                    )
+                    changeStatus(status)
                     // 改成「等待中」却没写在等什么：直接把等待条的输入框打开。
                     if (
                       status === 'waiting' &&
@@ -1082,14 +1082,15 @@ export function MatterDetail({
               />
             ) : null}
             {matterAgentEnabled ? (
-              <button
-                type="button"
-                onClick={startFollowUpChat}
-                title={t('matters.runs.runNowChatHint')}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
-              >
-                <Sparkles size={13} /> {t('matters.runs.runNow')}
-              </button>
+              <HoverTip asChild text={t('matters.runs.runNowChatHint')}>
+                <button
+                  type="button"
+                  onClick={startFollowUpChat}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
+                >
+                  <Sparkles size={13} /> {t('matters.runs.runNow')}
+                </button>
+              </HoverTip>
             ) : null}
             <OverflowMenu items={moreItems} label={t('matters.detail.more')} width={192} />
           </div>
@@ -1159,10 +1160,7 @@ export function MatterDetail({
         <div
           ref={bodyScrollRef}
           className="min-h-0 flex-1 overflow-y-auto p-5 scrollbar-thin"
-          // 每标签滚动位置的采样面（只写 ref，切走时才落标签快照）。
-          onScroll={(e) => {
-            lastScrollTopRef.current = e.currentTarget.scrollTop
-          }}
+          onScroll={(e) => onBodyScroll(e.currentTarget.scrollTop)}
         >
           {/* 设计 detail.jsx:230-244 —— 归档 / 回收站的状态条，带就地出口。原先「恢复」与
               「取消归档」只藏在「更多」菜单里，翻到一个已删除的事项时正文毫无提示。 */}
@@ -1216,6 +1214,15 @@ export function MatterDetail({
               </HoverTip>
             </div>
           ) : null}
+          {updatesFailed ? (
+            <QueryErrorState
+              className="mb-5"
+              title={t('matters.error.proposalsTitle')}
+              error={updatesSource.error}
+              retrying={updatesSource.isFetching}
+              onRetry={() => void updatesSource.refetch()}
+            />
+          ) : null}
           <div className="mb-5">
             <AttnBand
               matter={matter}
@@ -1255,6 +1262,8 @@ export function MatterDetail({
                       pushUndoToast(t('matters.state.goalCheckDeleted'), result, matterId)
                     )
                   }
+                  markingDone={saving('status')}
+                  onMarkDone={matter.status === 'done' ? undefined : () => changeStatus('done')}
                 />
                 <StateCard
                   matter={matter}
@@ -1268,6 +1277,15 @@ export function MatterDetail({
                   onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
                   regenerating={Boolean(activeRun) || startRun.isPending}
                 />
+                {/* 派发记录没读出来时不能当成「还没派发」：照常显示条目，但先说清楚。 */}
+                {dispatchesQuery.isError && dispatchesQuery.data === undefined ? (
+                  <QueryErrorState
+                    title={t('matters.error.dispatchesTitle')}
+                    error={dispatchesQuery.error}
+                    retrying={dispatchesQuery.isFetching}
+                    onRetry={() => void dispatchesQuery.refetch()}
+                  />
+                ) : null}
                 <ItemGroups
                   items={items}
                   stakeholders={stakeholderItems}
@@ -1321,6 +1339,15 @@ export function MatterDetail({
                 onTogglePin={(item) => toggleResourcePin.mutate(item)}
                 onChanged={() => void refresh()}
               />
+            ) : tab === 'runs' && runsQuery.isError && runsQuery.data === undefined ? (
+              <QueryErrorState
+                title={t('matters.runs.loadFailed')}
+                error={runsQuery.error}
+                retrying={runsQuery.isFetching}
+                onRetry={() => void runsQuery.refetch()}
+              />
+            ) : tab === 'runs' && runsQuery.isPending ? (
+              <PickerLoading />
             ) : tab === 'runs' ? (
               <MatterRunsPane
                 runs={runs}
@@ -1405,14 +1432,16 @@ export function MatterDetail({
                 >
                   {t('common.cancel')}
                 </button>
-                <button
+                <Button
                   type="button"
+                  variant="destructive"
                   disabled={!canDelete}
+                  pending={permanentDelete.isPending}
                   onClick={() => permanentDelete.mutate()}
-                  className="rounded-[var(--r-ctl)] bg-fail px-3 py-2 text-body font-medium text-accent-fg disabled:opacity-50"
+                  className="disabled:opacity-50"
                 >
                   {t('matters.actions.permanentDelete')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>

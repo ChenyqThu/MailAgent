@@ -3,13 +3,27 @@ import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Bot, ExternalLink, Pause, Play, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
+import {
+  Bot,
+  ExternalLink,
+  Link2Off,
+  Loader2,
+  Pause,
+  Play,
+  Plus,
+  Search,
+  Sparkles,
+  X
+} from 'lucide-react'
 
 import type { Matter, MatterLinkScope, MatterMutationResult } from '@shared/api/types/matter'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { DUR } from '@shared/lib/gsap'
 import { qk } from '@shared/lib/queryKeys'
 import { useToastStore } from '@shared/state/toast'
@@ -235,6 +249,12 @@ export function MatterLinkPopover({
     duration: DUR.fast,
     deps: [panelActive && position !== null]
   })
+  // 打开后焦点进搜索框（data-autofocus），Tab 在面板里转圈。焦点归还由下面的 effect 管。
+  const { handleTab } = useFocusTrap({
+    open: panelActive && position !== null,
+    containerRef: animScopeRef,
+    restoreFocus: false
+  })
   useEffect(() => {
     if (!panelActive) return undefined
     openerRef.current =
@@ -267,17 +287,12 @@ export function MatterLinkPopover({
     <>
       {!createOpen && position
         ? createPortal(
-            <>
-              <button
-                type="button"
-                aria-label={t('common.close')}
-                onClick={onClose}
-                className="fixed inset-0 z-[99] cursor-default"
-              />
+            <OverlayScrim dismiss="free" onDismiss={onClose} className="z-[99]">
               <div
                 ref={animScopeRef}
                 role="dialog"
                 aria-label={t('matters.capture.title')}
+                onKeyDown={(event) => void handleTab(event)}
                 style={{ top: position.top, left: position.left, width: PANEL_WIDTH }}
                 className="fixed z-[100] overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-md"
               >
@@ -303,67 +318,97 @@ export function MatterLinkPopover({
                       <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-fg-3">
                         {t('matters.capture.linked')}
                       </div>
-                      {linked.map((entry) => (
-                        <div
-                          key={entry.publicId}
-                          className="rounded-[var(--r-ctl)] px-2 py-2 hover:bg-ink-3"
-                        >
-                          <div className="flex items-center gap-2">
-                            <StatusPip status={entry.status} />
-                            <span className="min-w-0 flex-1 truncate text-aux text-ink-fg">
-                              {entry.title}
-                            </span>
-                            <span className="font-mono text-[10px] text-ink-fg-3">
-                              {entry.publicId}
-                            </span>
-                          </div>
-                          {entry.subscription ? (
-                            <div className="mt-2 flex items-start gap-2 rounded bg-ok/5 px-2 py-1.5 text-meta leading-4 text-ink-fg-2">
-                              <span className="flex-1">
-                                {t(
-                                  entry.subscription.sub_state === 'active'
-                                    ? 'matters.capture.threadSubscribed'
-                                    : 'matters.capture.threadPaused'
-                                )}
+                      {linked.map((entry) => {
+                        const unlinkPending =
+                          unlink.isPending && unlink.variables?.publicId === entry.publicId
+                        const subscriptionPending =
+                          subscription.isPending &&
+                          subscription.variables?.publicId === entry.publicId
+                        return (
+                          <div
+                            key={entry.publicId}
+                            className="rounded-[var(--r-ctl)] px-2 py-2 hover:bg-ink-3"
+                          >
+                            <div className="flex items-center gap-2">
+                              <StatusPip status={entry.status} />
+                              <span className="min-w-0 flex-1 truncate text-aux text-ink-fg">
+                                {entry.title}
                               </span>
+                              <span className="font-mono text-[10px] text-ink-fg-3">
+                                {entry.publicId}
+                              </span>
+                            </div>
+                            {entry.subscription ? (
+                              <div className="mt-2 flex items-start gap-2 rounded bg-ok/5 px-2 py-1.5 text-meta leading-4 text-ink-fg-2">
+                                <span className="flex-1">
+                                  {t(
+                                    entry.subscription.sub_state === 'active'
+                                      ? 'matters.capture.threadSubscribed'
+                                      : 'matters.capture.threadPaused'
+                                  )}
+                                </span>
+                                <HoverTip
+                                  asChild
+                                  text={t(
+                                    entry.subscription.sub_state === 'active'
+                                      ? 'matters.resource.pauseSubscription'
+                                      : 'matters.resource.resumeSubscription'
+                                  )}
+                                >
+                                  <button
+                                    type="button"
+                                    aria-label={t(
+                                      entry.subscription.sub_state === 'active'
+                                        ? 'matters.resource.pauseSubscription'
+                                        : 'matters.resource.resumeSubscription'
+                                    )}
+                                    aria-disabled={subscriptionPending || undefined}
+                                    aria-busy={subscriptionPending || undefined}
+                                    onClick={() => {
+                                      if (!subscriptionPending) subscription.mutate(entry)
+                                    }}
+                                    className="rounded p-1 text-ink-fg-2 hover:bg-ink-4"
+                                  >
+                                    {subscriptionPending ? (
+                                      <Loader2 size={12} className="animate-spin" />
+                                    ) : entry.subscription.sub_state === 'active' ? (
+                                      <Pause size={12} />
+                                    ) : (
+                                      <Play size={12} />
+                                    )}
+                                  </button>
+                                </HoverTip>
+                              </div>
+                            ) : null}
+                            <div className="mt-2 flex justify-end gap-1">
                               <button
                                 type="button"
-                                onClick={() => subscription.mutate(entry)}
-                                className="rounded p-1 text-ink-fg-2 hover:bg-ink-4"
-                                title={t(
-                                  entry.subscription.sub_state === 'active'
-                                    ? 'matters.resource.pauseSubscription'
-                                    : 'matters.resource.resumeSubscription'
-                                )}
+                                onClick={() => goToMatter(entry.publicId)}
+                                className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-2 hover:bg-ink-4"
                               >
-                                {entry.subscription.sub_state === 'active' ? (
-                                  <Pause size={12} />
+                                <ExternalLink size={11} />
+                                {t('matters.capture.open')}
+                              </button>
+                              <button
+                                type="button"
+                                aria-disabled={unlinkPending || undefined}
+                                aria-busy={unlinkPending || undefined}
+                                onClick={() => {
+                                  if (!unlinkPending) unlink.mutate(entry)
+                                }}
+                                className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-fail hover:bg-fail/10"
+                              >
+                                {unlinkPending ? (
+                                  <Loader2 size={11} className="animate-spin" />
                                 ) : (
-                                  <Play size={12} />
+                                  <Link2Off size={11} />
                                 )}
+                                {t('matters.capture.unlink')}
                               </button>
                             </div>
-                          ) : null}
-                          <div className="mt-2 flex justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => goToMatter(entry.publicId)}
-                              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-2 hover:bg-ink-4"
-                            >
-                              <ExternalLink size={11} />
-                              {t('matters.capture.open')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => unlink.mutate(entry)}
-                              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-fail hover:bg-fail/10"
-                            >
-                              <Trash2 size={11} />
-                              {t('matters.capture.unlink')}
-                            </button>
                           </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                       <div className="mx-2 my-2 h-px bg-ink-border" />
                     </section>
                   ) : null}
@@ -394,6 +439,7 @@ export function MatterLinkPopover({
                     <label className="mx-2 mb-1 flex items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-1.5">
                       <Search size={12} className="text-ink-fg-3" />
                       <input
+                        data-autofocus
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder={t('matters.capture.search')}
@@ -407,24 +453,35 @@ export function MatterLinkPopover({
                         onRetry={() => void activeMatters.refetch()}
                       />
                     )}
-                    {candidates.map((matter) => (
-                      <button
-                        key={matter.public_id}
-                        type="button"
-                        onClick={() =>
-                          link.mutate({ matter, scope: source.threadId ? 'thread' : 'single' })
-                        }
-                        className="flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2.5 py-2 text-left hover:bg-ink-3"
-                      >
-                        <StatusPip status={matter.status} />
-                        <span className="min-w-0 flex-1 truncate text-aux text-ink-fg">
-                          {matter.title}
-                        </span>
-                        <span className="font-mono text-[10px] text-ink-fg-3">
-                          {matter.public_id}
-                        </span>
-                      </button>
-                    ))}
+                    {candidates.map((matter) => {
+                      const linkPending =
+                        link.isPending && link.variables?.matter.public_id === matter.public_id
+                      return (
+                        <button
+                          key={matter.public_id}
+                          type="button"
+                          aria-disabled={linkPending || undefined}
+                          aria-busy={linkPending || undefined}
+                          onClick={() => {
+                            if (!linkPending) {
+                              link.mutate({ matter, scope: source.threadId ? 'thread' : 'single' })
+                            }
+                          }}
+                          className="flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2.5 py-2 text-left hover:bg-ink-3"
+                        >
+                          {linkPending ? (
+                            <Loader2 size={12} className="shrink-0 animate-spin text-ink-fg-3" />
+                          ) : null}
+                          <StatusPip status={matter.status} />
+                          <span className="min-w-0 flex-1 truncate text-aux text-ink-fg">
+                            {matter.title}
+                          </span>
+                          <span className="font-mono text-[10px] text-ink-fg-3">
+                            {matter.public_id}
+                          </span>
+                        </button>
+                      )
+                    })}
                     {/* 加载中和失败都不能说「没有候选」：用户会以为没有可加入的事项，转头新建一个重复的。 */}
                     {activeMatters.isPending ? (
                       <PickerLoading />
@@ -461,7 +518,7 @@ export function MatterLinkPopover({
                   ) : null}
                 </div>
               </div>
-            </>,
+            </OverlayScrim>,
             document.body
           )
         : null}

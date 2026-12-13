@@ -546,7 +546,7 @@ export function MatterLinkResourceModal({
               search={search}
               activeQuery={normalisedSearch}
               onSearch={setSearch}
-              loading={candidates.isPending || mailSearch.isFetching}
+              loading={candidates.isPending || mailSearch.isPending || mailSearch.isFetching}
               loadError={
                 mailSearch.isError
                   ? { error: mailSearch.error, onRetry: () => void mailSearch.refetch() }
@@ -613,7 +613,7 @@ export function MatterLinkResourceModal({
               search={librarySearch}
               activeQuery={normalisedLibraryQuery}
               onSearch={setLibrarySearch}
-              loading={library.isFetching}
+              loading={library.fetchStatus === 'fetching'}
               loadError={
                 library.isError
                   ? { error: library.error, onRetry: () => void library.refetch() }

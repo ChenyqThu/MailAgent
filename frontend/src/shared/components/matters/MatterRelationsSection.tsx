@@ -20,6 +20,7 @@ import { MATTER_RELATION_TYPES } from '@shared/api/types/matter'
 import type { Matter, MatterRelation, MatterRelationType } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -28,6 +29,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
@@ -113,7 +115,11 @@ export function MatterRelationsSection({
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-body font-semibold text-ink-fg">
           {t('matters.relations.title')}
-          <span className="ml-1 font-mono text-meta text-ink-fg-3">· {rows.length}</span>
+          {relations.data !== undefined ? (
+            <span className="ml-1 font-mono text-meta text-ink-fg-3">
+              · {relations.data.length}
+            </span>
+          ) : null}
         </h2>
         <span className="text-meta text-ink-fg-3">{t('matters.relations.hint')}</span>
         <div className="ml-auto">
@@ -137,6 +143,7 @@ export function MatterRelationsSection({
             const peerTitle = outgoing ? relation.target_title : relation.source_title
             const type = (relation.relation_type ?? 'related_to') as MatterRelationType
             const note = relationNote(relation)
+            const removePending = remove.isPending && remove.variables?.id === relation.id
             return (
               <article
                 key={relation.id}
@@ -170,16 +177,24 @@ export function MatterRelationsSection({
                   </span>
                   <ChevronRight size={14} className="mt-0.5 shrink-0 text-ink-fg-3" />
                 </button>
-                <button
-                  type="button"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate(relation)}
-                  title={t('matters.relations.remove')}
-                  aria-label={t('matters.relations.remove')}
-                  className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
-                >
-                  <X size={13} />
-                </button>
+                <HoverTip asChild text={t('matters.relations.remove')}>
+                  <button
+                    type="button"
+                    aria-disabled={removePending || undefined}
+                    aria-busy={removePending || undefined}
+                    onClick={() => {
+                      if (!remove.isPending) remove.mutate(relation)
+                    }}
+                    aria-label={t('matters.relations.remove')}
+                    className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
+                  >
+                    {removePending ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <X size={13} />
+                    )}
+                  </button>
+                </HoverTip>
               </article>
             )
           })}
@@ -407,14 +422,15 @@ function MatterRelationAddDialog({
           >
             {t('common.cancel')}
           </button>
-          <button
+          <Button
             type="button"
-            disabled={!target || create.isPending}
+            disabled={!target}
+            pending={create.isPending}
             onClick={() => create.mutate()}
-            className="rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-aux font-medium text-accent-fg disabled:opacity-50"
+            className="disabled:opacity-50"
           >
             {t('matters.relations.confirmAdd')}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

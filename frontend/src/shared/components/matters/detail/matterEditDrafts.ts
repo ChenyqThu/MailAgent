@@ -15,3 +15,8 @@ export function writeMatterEditDraft(key: string, value: unknown): void {
 export function clearMatterEditDraft(key: string): void {
   clearDraft(key)
 }
+
+/** 进展记录框的草稿键：新记一条用 'new'，编辑已有的用那条的 id。 */
+export function progressDraftKey(matterId: string, entryId: number | 'new'): string {
+  return `${matterId}:progress:${entryId}`
+}

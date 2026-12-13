@@ -335,12 +335,27 @@ export interface MatterGoalCheck {
   done: boolean
 }
 
+/** 与后端 ATTENTION_REASON_CODES（src/matters/attention.py）一致。 */
+export type MatterAttentionReasonCode =
+  | 'health_down_at_risk'
+  | 'health_down_off_track'
+  | 'deadline_near'
+  | 'deadline_today'
+  | 'wait_overdue'
+  | 'action_overdue'
+  | 'needs_review'
+  | 'run_failed_manual'
+  | 'run_failed_scheduled'
+
 export interface MatterAttentionSignal {
   id?: number
   matter_id?: number
   kind: MatterAttentionKind
   state: MatterAttentionState
   severity?: MatterAttentionSeverity
+  /** 原因码和参数，句子由 attentionReasonText 组；还没重新计算过的老信号为 null。 */
+  reason?: { code: MatterAttentionReasonCode; params?: Record<string, unknown> } | null
+  /** 后端的中文整句，给 Agent 看；界面只在 reason 缺席时回落到它。 */
   why?: string
   recurrence_no?: number
   first_opened_at?: number

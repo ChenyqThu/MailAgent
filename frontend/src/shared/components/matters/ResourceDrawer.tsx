@@ -14,6 +14,8 @@ import {
   Info,
   Layers,
   Link2,
+  Link2Off,
+  Loader2,
   Pin,
   RefreshCcw,
   Shield,
@@ -406,15 +408,16 @@ export function ResourceDrawer({
             </p>
           </div>
           {canOpenSource ? (
-            <button
-              type="button"
-              onClick={openSource}
-              title={openInSourceLabel}
-              aria-label={openInSourceLabel}
-              className="rounded-[var(--r-ctl)] p-2 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <ExternalLink size={15} />
-            </button>
+            <HoverTip asChild text={openInSourceLabel}>
+              <button
+                type="button"
+                onClick={openSource}
+                aria-label={openInSourceLabel}
+                className="rounded-[var(--r-ctl)] p-2 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <ExternalLink size={15} />
+              </button>
+            </HoverTip>
           ) : null}
           <button
             type="button"
@@ -467,24 +470,26 @@ export function ResourceDrawer({
                   >
                     {canonicalUrl}
                   </button>
-                  <button
-                    type="button"
-                    onClick={openCanonicalUrl}
-                    title={openInSourceLabel}
-                    aria-label={openInSourceLabel}
-                    className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg"
-                  >
-                    <ExternalLink size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void copyCanonicalUrl()}
-                    title={t('matters.resource.copyLink')}
-                    aria-label={t('matters.resource.copyLink')}
-                    className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg"
-                  >
-                    <Copy size={12} />
-                  </button>
+                  <HoverTip asChild text={openInSourceLabel}>
+                    <button
+                      type="button"
+                      onClick={openCanonicalUrl}
+                      aria-label={openInSourceLabel}
+                      className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg"
+                    >
+                      <ExternalLink size={12} />
+                    </button>
+                  </HoverTip>
+                  <HoverTip asChild text={t('matters.resource.copyLink')}>
+                    <button
+                      type="button"
+                      onClick={() => void copyCanonicalUrl()}
+                      aria-label={t('matters.resource.copyLink')}
+                      className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg"
+                    >
+                      <Copy size={12} />
+                    </button>
+                  </HoverTip>
                 </Meta>
               ) : null}
               <Meta icon={<Clock size={12} />} label={t('matters.resource.lastActivity')}>
@@ -691,10 +696,18 @@ export function ResourceDrawer({
           ) : null}
           <button
             type="button"
-            onClick={() => unlink.mutate()}
+            aria-disabled={unlink.isPending || undefined}
+            aria-busy={unlink.isPending || undefined}
+            onClick={() => {
+              if (!unlink.isPending) unlink.mutate()
+            }}
             className="ml-auto inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] px-3 py-2 text-aux text-fail hover:bg-fail/10"
           >
-            <X size={13} />
+            {unlink.isPending ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Link2Off size={13} />
+            )}
             {t('matters.resource.unlink')}
           </button>
         </footer>

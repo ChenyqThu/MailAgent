@@ -83,7 +83,7 @@ describe('MatterUpdateReview stale surface', () => {
         onReject={vi.fn()}
       />
     )
-    expect(screen.getByText('基线已变')).toBeTruthy()
+    expect(screen.getByText('提案生成后事项又被改过')).toBeTruthy()
     expect(screen.queryByText(/已过期/)).toBeNull()
   })
 
@@ -127,7 +127,7 @@ describe('MatterUpdateReview stale surface', () => {
         onRerun={vi.fn()}
       />
     )
-    expect(screen.queryByText('基线已变')).toBeNull()
+    expect(screen.queryByText('提案生成后事项又被改过')).toBeNull()
     expect(screen.queryByText('重新跑一轮')).toBeNull()
   })
 })

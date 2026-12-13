@@ -4,6 +4,7 @@ import { Check, CircleCheckBig, Pencil, Target, Trash2, X } from 'lucide-react'
 
 import type { Matter, MatterGoalCheck } from '@shared/api/types/matter'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
@@ -33,7 +34,9 @@ export function GoalCard({
   onProseSave,
   onGoalChecksSave,
   onGoalCheckToggle,
-  onGoalCheckDelete
+  onGoalCheckDelete,
+  markingDone,
+  onMarkDone
 }: {
   matter: Matter
   /** 背景与目标正在保存。只锁这两段的编辑，不锁完成标志。 */
@@ -47,6 +50,10 @@ export function GoalCard({
   onGoalCheckToggle(goalChecks: MatterGoalCheck[]): void
   /** 入参是删掉之后剩下的完成标志。 */
   onGoalCheckDelete(remaining: MatterGoalCheck[]): void
+  /** 状态正在保存。 */
+  markingDone: boolean
+  /** 不传 = 已经是「已完成」，不出按钮。 */
+  onMarkDone?: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const fieldId = useId()
@@ -287,15 +294,17 @@ export function GoalCard({
                   disabled={goalCheckAdding}
                   onToggle={() => setGoalCheckDone(index, !check.done)}
                   action={
-                    <button
-                      type="button"
-                      disabled={goalCheckAdding}
-                      onClick={() => removeGoalCheck(index)}
-                      aria-label={t('matters.state.goalCheckRemove')}
-                      className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
-                    >
-                      <Trash2 size={12} />
-                    </button>
+                    <HoverTip asChild text={t('matters.state.goalCheckRemove')}>
+                      <button
+                        type="button"
+                        disabled={goalCheckAdding}
+                        onClick={() => removeGoalCheck(index)}
+                        aria-label={t('matters.state.goalCheckRemove')}
+                        className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </HoverTip>
                   }
                 />
               ))}
@@ -319,15 +328,17 @@ export function GoalCard({
                 aria-label={t('matters.state.goalChecks')}
                 className="h-8 flex-1 px-2 text-body"
               />
-              <button
-                type="button"
-                disabled={goalCheckAdding || !goalCheckDraft.trim()}
-                onClick={saveGoalCheck}
-                aria-label={t('matters.actions.save')}
-                className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
-              >
-                <Check size={13} />
-              </button>
+              <HoverTip asChild text={t('matters.actions.save')}>
+                <button
+                  type="button"
+                  disabled={goalCheckAdding || !goalCheckDraft.trim()}
+                  onClick={saveGoalCheck}
+                  aria-label={t('matters.actions.save')}
+                  className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+                >
+                  <Check size={13} />
+                </button>
+              </HoverTip>
               <button
                 type="button"
                 onClick={() => {
@@ -355,7 +366,19 @@ export function GoalCard({
           {goalChecks.length > 0 && doneGoalChecks === goalChecks.length ? (
             <div className="mt-3 flex items-start gap-2 rounded-[var(--r-ctl)] border border-ok/25 bg-ok/10 px-3 py-2 text-aux text-ok">
               <CircleCheckBig size={13} className="mt-0.5 shrink-0" />
-              <span>{t('matters.state.goalChecksAllDone')}</span>
+              <span className="min-w-0 flex-1">{t('matters.state.goalChecksAllDone')}</span>
+              {onMarkDone ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  pending={markingDone}
+                  onClick={onMarkDone}
+                  className="-my-1 shrink-0 border-ok/40 text-ok hover:bg-ok/10"
+                >
+                  {t('matters.state.markDone')}
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -199,12 +199,13 @@ describe('P4 renderer surfaces', () => {
     expect(screen.getByText('审阅')).toBeTruthy()
   })
 
-  test('RunOverlay 失败时说人话，后端原文只在悬停说明里', () => {
+  test('RunOverlay 失败时说人话，后端原文只进「复制详情」', () => {
     const failed = { ...run('fail'), error: { code: 'E_RUN_TIMEOUT', message: 'deadline 600s hit' } }
     render(<RunOverlay run={failed} onReview={vi.fn()} onClose={vi.fn()} />)
     const reason = screen.getByText(i18n.t('runErrors.E_RUN_TIMEOUT'))
-    expect(reason.getAttribute('title')).toBe('deadline 600s hit')
+    expect(reason.getAttribute('title')).toBeNull()
     expect(screen.queryByText(/deadline/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
   })
 
   test('ReviewModal disables stale acceptance; reject passes the typed reason', () => {

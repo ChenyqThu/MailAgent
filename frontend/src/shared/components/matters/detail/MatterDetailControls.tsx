@@ -27,11 +27,12 @@ import type {
   MatterStakeholder,
   MatterStatus
 } from '@shared/api/types/matter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { DUR } from '@shared/lib/gsap'
 import { formatMatterAgo, trashDaysRemaining } from '@shared/lib/matterDerive'
 
@@ -77,29 +78,31 @@ export function MatterPrevNext({
       {/* E10④（dogfood 轮 2）—— 高度改 `h-8`（32px）对齐相邻的「在对话中跟进」按钮
           （它 `py-1.5` + `text-aux` 20px 行高 = 32px）：这两颗按钮共处 header 的
           `items-start` 一行，原来的 `size-7`（28px）比邻居矮 4px，顶边对齐、底边错位。 */}
-      <button
-        type="button"
-        title={shortcutHint(previousLabel, 'mattersNavUp')}
-        aria-label={previousLabel}
-        disabled={!canPrevious}
-        onClick={onPrevious}
-        className="grid h-8 w-7 place-items-center transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:pointer-events-none disabled:opacity-40"
-      >
-        <ChevronUp size={14} />
-      </button>
+      <HoverTip asChild text={previousLabel} shortcut="mattersNavUp" side="bottom">
+        <button
+          type="button"
+          aria-label={previousLabel}
+          disabled={!canPrevious}
+          onClick={onPrevious}
+          className="grid h-8 w-7 place-items-center transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <ChevronUp size={14} />
+        </button>
+      </HoverTip>
       <span className="w-16 text-center font-mono text-meta tabular-nums text-ink-fg-2">
         {current} / {total}
       </span>
-      <button
-        type="button"
-        title={shortcutHint(nextLabel, 'mattersNavDown')}
-        aria-label={nextLabel}
-        disabled={!canNext}
-        onClick={onNext}
-        className="grid h-8 w-7 place-items-center transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:pointer-events-none disabled:opacity-40"
-      >
-        <ChevronDown size={14} />
-      </button>
+      <HoverTip asChild text={nextLabel} shortcut="mattersNavDown" side="bottom">
+        <button
+          type="button"
+          aria-label={nextLabel}
+          disabled={!canNext}
+          onClick={onNext}
+          className="grid h-8 w-7 place-items-center transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <ChevronDown size={14} />
+        </button>
+      </HoverTip>
     </div>
   )
 }
@@ -112,6 +115,8 @@ interface FieldMenuProps<T extends string> {
   options: readonly { value: T; label: string; icon: React.ReactNode }[]
   width: number
   triggerClassName: string
+  /** 触发按钮的悬停提示里带上这个快捷键。写成对象是为了让键位可见性扫描认得出来。 */
+  hint?: { shortcutId: ShortcutId }
   /** 不传时由菜单自己管开合。 */
   open?: boolean
   onOpenChange?(open: boolean): void
@@ -128,6 +133,7 @@ function FieldMenu<T extends string>({
   options,
   width,
   triggerClassName,
+  hint,
   open: controlledOpen,
   onOpenChange,
   onChange,
@@ -161,21 +167,22 @@ function FieldMenu<T extends string>({
   ]
   return (
     <span className="relative inline-flex">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        className={cn(
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-          triggerClassName
-        )}
-      >
-        {children}
-      </button>
+      <HoverTip asChild text={label} shortcut={hint?.shortcutId}>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={label}
+          className={cn(
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+            triggerClassName
+          )}
+        >
+          {children}
+        </button>
+      </HoverTip>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}
@@ -223,6 +230,7 @@ export function StatusMenu({
         }
       })}
       width={272}
+      hint={{ shortcutId: 'mattersStatus' }}
       triggerClassName={cn(
         'inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--r-ctl)] border px-[7px] py-[3px] text-meta leading-none',
         'transition-opacity duration-fast ease-standard hover:opacity-80',
@@ -354,20 +362,21 @@ export function AgentPill({
     )
   }
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      title={t('matters.agentConfig.open')}
-      className={cn(
-        skin,
-        'transition-colors duration-fast ease-standard',
-        bound ? 'hover:bg-ai/[0.14]' : 'hover:bg-ai/[0.12]'
-      )}
-    >
-      <Sparkles size={11} className="shrink-0 text-ai" />
-      {label}
-      <ChevronDown size={9} className="shrink-0 opacity-60" />
-    </button>
+    <HoverTip asChild text={t('matters.agentConfig.open')}>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn(
+          skin,
+          'transition-colors duration-fast ease-standard',
+          bound ? 'hover:bg-ai/[0.14]' : 'hover:bg-ai/[0.12]'
+        )}
+      >
+        <Sparkles size={11} className="shrink-0 text-ai" />
+        {label}
+        <ChevronDown size={9} className="shrink-0 opacity-60" />
+      </button>
+    </HoverTip>
   )
 }
 
@@ -511,29 +520,30 @@ export function MatterTypeEditor({
 
   return (
     <div ref={anchorRef} className="relative inline-flex">
-      <button
-        ref={triggerRef}
-        type="button"
-        disabled={busy}
-        onClick={() => setOpen((current) => !current)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={t('matters.detail.type')}
-        title={t('matters.detail.type')}
-        className={cn(
-          // 负 margin 抵消 padding：hover 底比文字大一圈，但按钮的外框仍与文字等宽，
-          // 于是它在 `pub · 类型 · 创建于…` 这行里不会撑开额外的间距（设计 margin:'-2px -5px'）。
-          'inline-flex items-center gap-[3px] whitespace-nowrap rounded-[var(--r-ctl)] -mx-[5px] -my-[2px] px-[5px] py-[2px]',
-          // 字号与颜色**跟随同行元信息**：用 inherit 而不是写死 ink-fg-2，这一行的颜色改了
-          // 它自动跟着改。
-          'text-meta text-inherit transition-colors duration-fast ease-standard',
-          'hover:bg-ink-fg/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50',
-          open && 'bg-ink-fg/[0.06]'
-        )}
-      >
-        {value ?? t('matters.detail.typeUnset')}
-        <ChevronDown size={8} className="shrink-0 opacity-[0.55]" />
-      </button>
+      <HoverTip asChild text={t('matters.detail.type')}>
+        <button
+          ref={triggerRef}
+          type="button"
+          disabled={busy}
+          onClick={() => setOpen((current) => !current)}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={t('matters.detail.type')}
+          className={cn(
+            // 负 margin 抵消 padding：hover 底比文字大一圈，但按钮的外框仍与文字等宽，
+            // 于是它在 `pub · 类型 · 创建于…` 这行里不会撑开额外的间距（设计 margin:'-2px -5px'）。
+            'inline-flex items-center gap-[3px] whitespace-nowrap rounded-[var(--r-ctl)] -mx-[5px] -my-[2px] px-[5px] py-[2px]',
+            // 字号与颜色**跟随同行元信息**：用 inherit 而不是写死 ink-fg-2，这一行的颜色改了
+            // 它自动跟着改。
+            'text-meta text-inherit transition-colors duration-fast ease-standard',
+            'hover:bg-ink-fg/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50',
+            open && 'bg-ink-fg/[0.06]'
+          )}
+        >
+          {value ?? t('matters.detail.typeUnset')}
+          <ChevronDown size={8} className="shrink-0 opacity-[0.55]" />
+        </button>
+      </HoverTip>
       {renderTypeMenu ? (
         <div
           ref={typeMenuRef}
@@ -647,16 +657,17 @@ export function DueDateControl({
         }}
       />
       {value != null ? (
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => onChange(null)}
-          aria-label={t('matters.detail.clearDue')}
-          title={t('matters.detail.clearDue')}
-          className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
-        >
-          <X size={12} />
-        </button>
+        <HoverTip asChild text={t('matters.detail.clearDue')}>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onChange(null)}
+            aria-label={t('matters.detail.clearDue')}
+            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+          >
+            <X size={12} />
+          </button>
+        </HoverTip>
       ) : null}
     </span>
   )
@@ -811,15 +822,17 @@ export function MatterWaitingBar({
           aria-label={t('matters.detail.waitingEdit')}
           className="h-7 w-52 px-2 text-meta"
         />
-        <button
-          type="button"
-          disabled={saving}
-          onClick={save}
-          aria-label={t('matters.actions.save')}
-          className="rounded-[var(--r-ctl)] p-1 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
-        >
-          <Save size={12} />
-        </button>
+        <HoverTip asChild text={t('matters.actions.save')}>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={save}
+            aria-label={t('matters.actions.save')}
+            className="rounded-[var(--r-ctl)] p-1 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+          >
+            <Save size={12} />
+          </button>
+        </HoverTip>
         <button
           type="button"
           onClick={() => setEditing(false)}
@@ -834,16 +847,17 @@ export function MatterWaitingBar({
 
   return (
     <span className="inline-flex items-center gap-0.5">
-      <button
-        type="button"
-        disabled={saving}
-        onClick={() => setEditing(true)}
-        title={t('matters.detail.waitingEdit')}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1 py-0.5 text-meta text-warn transition-colors duration-fast ease-standard hover:bg-warn/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
-      >
-        <Hourglass size={11} className="shrink-0" />
-        <span className="max-w-72 truncate">{label}</span>
-      </button>
+      <HoverTip asChild text={t('matters.detail.waitingEdit')}>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => setEditing(true)}
+          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1 py-0.5 text-meta text-warn transition-colors duration-fast ease-standard hover:bg-warn/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+        >
+          <Hourglass size={11} className="shrink-0" />
+          <span className="max-w-72 truncate">{label}</span>
+        </button>
+      </HoverTip>
       {contextText !== null ? (
         <button
           type="button"

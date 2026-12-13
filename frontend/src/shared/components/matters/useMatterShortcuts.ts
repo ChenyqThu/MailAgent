@@ -112,7 +112,7 @@ export function useMatterDetailShortcuts({
 export type SignalAction = 'resolved' | 'snoozed' | 'dismissed'
 
 // 看板上的信号行。J/K 在这些行之间移动焦点，E/Z/D 处理焦点所在的那一行（同今日页）。
-const BOARD_SIGNAL_ATTR = 'data-board-signal'
+export const BOARD_SIGNAL_ATTR = 'data-board-signal'
 
 function boardSignalRows(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(`[${BOARD_SIGNAL_ATTR}]`))

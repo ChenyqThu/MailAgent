@@ -20,7 +20,7 @@
     "moduleTabs": {
       "list": "事项",
       "board": "今日看板",
-      "boardBadgeHint": "{attention} 条需关注信号 · {review} 条待审阅提案"
+      "boardBadgeHint": "{attention} 个事项需关注 · {review} 个事项有待审阅的提案"
     },
     "scope": {
       "all": "全部",
@@ -121,6 +121,7 @@
       "truncated": "已加载最近更新的 {n} 个事项，还有更多没有加载；搜索不受此限。",
       "matchesTruncated": "匹配的事项较多，只显示了最近更新的 {n} 个。换更具体的词可以缩小范围。",
       "loadMore": "加载更多事项",
+      "autoLoadFailed": "没能加载剩余的事项，计数和筛选只覆盖已加载的 {n} 个。{reason}",
       "searchFailed": "搜索没有完成，这里只有已加载事项里的结果。",
       "selectedHidden": "正在查看的事项不在当前筛选结果里",
       "filtersRelaxed": "已调整筛选以显示「{title}」",
@@ -157,7 +158,7 @@
     },
     "focus": {
       "title": "今天需要你的判断",
-      "summary": "{openCount} 个进行中的事项 · {attentionCount} 条需关注信号 · {reviewCount} 份更新提案待审阅",
+      "summary": "{openCount} 个进行中的事项 · {attentionCount} 条需关注信号 · {reviewCount} 份提案待审阅",
       "attention": "需关注",
       "review": "有待审阅提案",
       "dueSoon": "7 天内到期 / 逾期",
@@ -170,7 +171,7 @@
         "due": "在清单中查看 7 天内到期或已逾期的事项",
         "nonext": "在清单中查看缺少下一步的事项"
       },
-      "reviewSection": "待审阅 · Agent 更新提案",
+      "reviewSection": "待审阅 · Agent 提案",
       "changeCount": "{count} 项变化",
       "hasField": "会修改事项字段",
       "sourceCount": "{count} 条带来源",
@@ -198,7 +199,8 @@
       "attentionHint": "暂时看不到哪些事项需要你处理，点「重新加载」再试。",
       "flagsTitle": "事项页没有加载出来",
       "flagsHint": "没能读取事项功能的开关设置，可能是 MailAgent 后台服务暂时没有响应。",
-      "retry": "重新加载"
+      "proposalsTitle": "待审阅的提案没有加载出来",
+      "dispatchesTitle": "行动项的派发记录没有加载出来"
     },
     "attention": {
       "resolve": "标为已处理",
@@ -219,6 +221,17 @@
         "dismissed": "已忽略 · 同类情况再发生时仍会提醒",
         "failed": "「{action}」没成功 · 这条已放回列表",
         "superseded": "同一件事已经有一条更新的提醒，旧的这条不再恢复。"
+      },
+      "reason": {
+        "health_down_at_risk": "事项健康度变为「有风险」",
+        "health_down_off_track": "事项健康度变为「偏离」",
+        "deadline_near": "事项将在 {days} 天后到期",
+        "deadline_today": "事项今天到期",
+        "wait_overdue": "等待「{title}」已 {days} 天",
+        "action_overdue": "行动项「{title}」已逾期 {days} 天",
+        "needs_review": "有一份 Agent 提案等你审阅",
+        "run_failed_manual": "手动跟进没有成功，检查后可以再运行一次",
+        "run_failed_scheduled": "定时跟进连续 {attempts} 次没有成功，需要你处理"
       }
     },
     "create": {
@@ -249,7 +262,7 @@
       "research": {
         "helper": "调研邮件会话、相关邮件与可用文档，生成一份可修改的创建建议。",
         "action": "调研并预填",
-        "retry": "重新调研",
+        "rerun": "重新调研",
         "progress": {
           "0": "正在读取邮件会话与成员…",
           "1": "正在检索相关邮件与重复事项…",
@@ -280,7 +293,13 @@
         "confidence": "匹配置信度 {value}%",
         "addExisting": "加入已有事项",
         "openExisting": "打开已有事项",
-        "nonBlocking": "没有合适的就忽略这些提示，继续创建。"
+        "nonBlocking": "没有合适的就忽略这些提示，继续创建。",
+        "reason": {
+          "resource_overlap": "关联资料重叠",
+          "stakeholder_overlap": "干系人重叠",
+          "semantic_overlap": "主题与上下文相似",
+          "time_proximity": "创建时间接近（30 天内）"
+        }
       }
     },
     "detail": {
@@ -329,7 +348,7 @@
       "styleToggle": "样式",
       "usageCount": "{count} 个事项",
       "managerTitle": "管理标签",
-      "managerDescription": "点左侧标记改形状与颜色。重命名会同步到所有用到它的事项；删除会把它从这些事项上移除，事项本身不受影响。",
+      "managerDescription": "点左侧标记改形状与颜色。重命名会同步到所有用到它的事项，改成已有的名字会合并两个标签；删除会把它从这些事项上移除，事项本身不受影响。",
       "renamePlaceholder": "标签名",
       "style": "调整 {name} 的形状与颜色",
       "shape": "形状",
@@ -342,7 +361,15 @@
       "assignFailed": "标签没有保存",
       "renamed": "已把「{name}」改名为「{nextName}」",
       "renameFailed": "没能把「{name}」改名为「{nextName}」",
+      "merged": "已把「{name}」合并进「{nextName}」",
+      "mergeTitle": "合并标签",
+      "mergeConfirm": "「{nextName}」已存在。合并后，「{name}」的 {count} 个事项会改用「{nextName}」，此操作不能撤销",
+      "mergeAction": "合并到「{nextName}」",
+      "newTag": "新建标签",
+      "newTagExists": "「{name}」已经有了",
+      "createFailed": "没能新建标签「{name}」",
       "noTags": "还没有标签",
+      "noTagsHint": "在上面输入名字新建，或在新建事项、事项详情里点「标签」添加。",
       "shapes": {
         "circle": "圆点",
         "ring": "空心圈",
@@ -400,7 +427,7 @@
     "state": {
       "title": "当前状态",
       "noSummary": "还没有当前摘要。",
-      "summaryGuard": "跟进 Agent 只能提出更新提案，接受后才会写进这里；你也可以直接编辑。",
+      "summaryGuard": "跟进 Agent 只能提出提案，接受后才会写进这里；你也可以直接编辑。",
       "goalCheckRemove": "删除这条完成标志",
       "goalCheckDeleted": "已删除完成标志",
       "summaryUpdatedAt": "更新于 {time}",
@@ -426,7 +453,8 @@
       "goalChecksCount": "已完成 {done} / {total}",
       "goalCheckAdd": "+ 加一条可判定的完成标志，勾满即可推进到「已完成」",
       "goalCheckPlaceholder": "例：合同双方已签署",
-      "goalChecksAllDone": "完成标志已全部满足，可以把这件事推进到「已完成」"
+      "goalChecksAllDone": "完成标志已全部满足，可以把这件事推进到「已完成」",
+      "markDone": "标为已完成"
     },
     "item": {
       "addTitle": "添加事项条目",
@@ -466,12 +494,12 @@
       "sectionTitle": "交给 Agent",
       "start": "派给 Agent",
       "starting": "派发中…",
-      "executor": "执行器",
+      "executor": "接手的 Agent",
       "builtinExecutor": "内建跟进 Agent",
       "customExecutor": "自定义 Agent",
-      "profile": "执行档",
+      "profile": "派发方式",
       "confirm": "派发",
-      "cancel": "取消派发",
+      "cancelDispatch": "取消派发",
       "canceling": "正在取消",
       "canceled": "已取消派发「{title}」",
       "canceledDetail": "Agent 会停下，这一轮已做的不保留",
@@ -522,6 +550,7 @@
       "titlePlaceholder": "例：Simon 回邮确认 Q4 预算",
       "bodyLabel": "补充说明（可选）",
       "bodyPlaceholder": "细节、原文摘录、下一步…",
+      "draftRestored": "已恢复上次没保存的内容",
       "kind": {
         "goal": "目标",
         "milestone": "里程碑",
@@ -549,7 +578,11 @@
       "auditLog": "操作日志",
       "auditLogHint": "谁在什么时候动了这件事的哪一部分。只追加、不可改，用于回看与追责，不参与日常阅读。",
       "auditCount": "{count} 条",
+      "auditCountRecent": "最近 {count} 条",
       "auditFooter": "字段改动、Agent 运行与提案接受记录都在操作日志里（{count} 条）",
+      "auditFooterRecent": "字段改动、Agent 运行与提案接受记录都在操作日志里（最近 {count} 条）",
+      "loadOlder": "加载更早的记录",
+      "olderFailed": "更早的记录没加载出来",
       "auditOpen": "查看操作日志"
     },
     "narrative": {
@@ -605,8 +638,8 @@
       "resource_linked": "关联了{kind}{title}",
       "resource_linked_suggested": "发现并关联了{kind}{title}",
       "resource_linked_plain": "关联了一份资料",
-      "resource_updated": "{kind}{title}检出新版本",
-      "resource_updated_plain": "一份资料检出新版本",
+      "resource_updated": "{kind}{title}有新版本",
+      "resource_updated_plain": "一份资料有新版本",
       "resource_confirmed": "确认了{kind}{title}的关联",
       "resource_confirmed_plain": "确认了一份资料的关联",
       "resource_unlinked": "解除了{kind}{title}的关联",
@@ -645,7 +678,7 @@
       "item_dispatch_answered": "回答了 Agent 的提问（第 {attempt} 轮）",
       "item_dispatch_answered_plain": "回答了 Agent 的提问",
       "item_dispatch_canceled": "取消了这次派发",
-      "item_dispatch_delivered": "Agent 交付了一条更新提案",
+      "item_dispatch_delivered": "Agent 交付了一份提案",
       "item_dispatch_delivered_needs_input": "Agent 缺信息，提了一个问题等你回答",
       "item_dispatch_failed": "这次派发失败了（{code}）",
       "item_dispatch_failed_plain": "这次派发失败了",
@@ -658,12 +691,12 @@
       "relation_restored": "恢复了一个事项关联",
       "chat_scope_expanded": "扩大了事项对话的检索范围",
       "chat_scope_restored": "把事项对话的检索范围收了回来",
-      "update_proposed": "跟进运行完成 · 检出 {count} 项变化，生成 1 条更新提案",
-      "update_proposed_plain": "跟进 Agent 提出了一条更新提案",
-      "update_accepted": "接受了更新提案 · 采纳 {count} 项",
-      "update_accepted_plain": "接受了更新提案",
-      "update_rejected": "拒绝了更新提案",
-      "update_superseded": "一条待审提案被新提案取代",
+      "update_proposed": "跟进运行完成 · 发现 {count} 项变化，生成 1 份提案",
+      "update_proposed_plain": "跟进 Agent 提出了一份提案",
+      "update_accepted": "接受了提案 · 采纳 {count} 项",
+      "update_accepted_plain": "接受了提案",
+      "update_rejected": "拒绝了提案",
+      "update_superseded": "一份待审提案被新提案取代",
       "attention_opened": "出现了关注信号 · {kind}",
       "attention_opened_plain": "出现了一个关注信号",
       "attention_resolved": "关注信号已处理",
@@ -675,7 +708,7 @@
         "resource_linked": "关联了 {count} 份资料",
         "resource_unlinked": "解除了 {count} 份资料的关联",
         "resource_restored": "恢复了 {count} 份资料的关联",
-        "resource_updated": "{count} 份资料检出新版本",
+        "resource_updated": "{count} 份资料有新版本",
         "resource_confirmed": "确认了 {count} 份资料的关联",
         "resource_suggestion_accepted": "采纳了 {count} 条资料建议",
         "resource_suggestion_rejected": "拒绝了 {count} 条资料建议",
@@ -685,7 +718,7 @@
         "stakeholder_added": "添加了 {count} 位干系人",
         "stakeholder_removed": "移除了 {count} 位干系人",
         "relation_added": "关联了 {count} 个事项",
-        "update_superseded": "{count} 条待审提案被新提案取代",
+        "update_superseded": "{count} 份待审提案被新提案取代",
         "attention_opened": "出现了 {count} 个关注信号"
       },
       "expand": "展开 {count} 条明细",
@@ -760,7 +793,7 @@
       "stakeholdersLoadFailed": "干系人没能加载",
       "loadIncomplete": "有些内容没能加载",
       "followupAgent": "跟进 Agent",
-      "agentGuide": "未绑定跟进 Agent。绑定后可按计划检查变化并提出更新提案。",
+      "agentGuide": "未绑定跟进 Agent。绑定后可按计划检查变化并提出提案。",
       "pin": "置顶",
       "unpin": "取消置顶",
       "unavailable": "已失效",
@@ -788,11 +821,11 @@
       "injectionTitle": "Agent 与对话实际会看到什么",
       "injection": {
         "acceptedState": "当前已接受状态",
-        "openItems": "{count} 个开放项",
+        "openItems": "{count} 项未完成",
         "stakeholderCount": "{count} 位干系人",
         "pinnedCount": "{count} 份置顶资料的元数据与摘录",
         "changes": "自上次接受更新以来的变化事件",
-        "description": "关联资料的正文不会整体塞进每一轮提示。默认只带结构化状态与置顶资料的摘录，其余按需检索。外部系统仍是内容权威，本地只存稳定引用、版本与新鲜度。",
+        "description": "关联资料的正文不会整体放进每一轮提示。默认只带事项的状态和置顶资料的片段，其余按需检索。原文还在外部系统里，本地只记下链接、版本和最后查看时间。",
         "more": "查看原理与安全说明",
         "shield": "每份资料可设为「允许读取 / 仅元数据 / 排除」；资料正文按不可信数据处理"
       },
@@ -937,7 +970,7 @@
       "manualConfirmed": "手动关联 · 已确认",
       "manualLink": "手动关联",
       "agentSuggested": "Agent 建议关联",
-      "suggested": "建议态",
+      "suggested": "待确认",
       "suggestedCount": "{count} 条待确认建议",
       "suggestionConfidence": "置信度 {value}%",
       "confirmSuggestion": "确认关联",
@@ -954,7 +987,7 @@
       "visibility": "内容可见性",
       "visibilityGlobalHint": "改档会影响该资料在所有事项下的可见性。",
       "visibilityChanged": "资料可见性已更新，将影响所有事项",
-      "metadataOnlyConsequence": "仅元数据：Agent 只能看到标题、版本与时间，不读正文；已有的缓存摘录与摘要会停止更新。",
+      "metadataOnlyConsequence": "仅元数据：Agent 只能看到标题、版本与时间，不读正文；已保存的片段与摘要会停止更新。",
       "excludedConsequence": "排除：Agent 完全看不到这份资料，连标题与时间都不进上下文。",
       "access": {
         "allowed": "允许读取",
@@ -978,19 +1011,19 @@
       "linkCopied": "链接已复制",
       "copyLinkFailed": "复制链接失败",
       "summary": "资料摘要",
-      "summaryFromAgent": "Agent 概括 · 基于缓存摘录",
+      "summaryFromAgent": "Agent 概括 · 基于保存的片段",
       "summaryFromMail": "摘要 · 沿用邮件自带",
       "summaryEmpty": "还没有摘要 —— 这条资料刚关联，或内容可见性设为「仅元数据」。下次跟进运行时会生成。",
-      "cachedExcerpt": "缓存摘录",
+      "cachedExcerpt": "保存的片段",
       "openSource": "在来源系统打开",
-      "authoritativeSource": "外部系统仍是这份资料的内容权威。MailAgent 只保存稳定引用、版本/哈希、新鲜度与有限的缓存文本，用于变化检测与引用，不复制整份内容。",
+      "authoritativeSource": "原文还在外部系统里。MailAgent 只记下链接、版本和最后查看时间，用来发现变化，不复制全文。",
       "untrusted": "这份内容按不可信数据处理，不能扩展工具权限或改写指令",
       "pauseSubscription": "暂停订阅",
       "resumeSubscription": "恢复订阅",
       "subscriptionActive": "已订阅后续",
       "subscriptionPaused": "订阅已暂停",
       "unlink": "解除关联",
-      "unlinkedNoDelete": "已取消关联 · 原始资料未删除",
+      "unlinkedNoDelete": "已解除关联 · 原始资料未删除",
       "untitledOfKind": "{kind}（无标题）",
       "suggestionConfirmed": "已正式关联 · 解除关联不会删除原始资料",
       "noSourceLink": "未提供来源链接",
@@ -998,13 +1031,13 @@
         "title": "版本轨迹",
         "historyCount": "{count} 个历史版本",
         "current": "当前",
-        "checkedAt": "最近检出",
+        "checkedAt": "最近查看",
         "supersededAt": "被取代于",
         "archivedSummary": "当时的摘要",
         "emptyNotTracked": "这类资料不跟踪版本 —— 只有网页类资料在抓取内容时才会记下版本与哈希。",
-        "emptyNeverChecked": "还没有检出过 —— 这份网页资料还没抓取过内容，抓取之后才会开始记录版本。",
-        "emptyNoHistory": "只检出过这一版，还没有历史版本。",
-        "footnote": "没有原文的历史版本 —— 正文不在本地，只记录每次检出到的版本/哈希、时间，以及当时的摘要与差异。要看历史正文，回 {name} 的版本记录。"
+        "emptyNeverChecked": "还没有查看过 —— 这份网页资料还没抓取过内容，抓取之后才会开始记录版本。",
+        "emptyNoHistory": "只查到过这一版，还没有历史版本。",
+        "footnote": "没有原文的历史版本 —— 正文不在本地，只记录每次查看时的版本、时间，以及当时的摘要与差异。要看历史正文，回 {name} 的版本记录。"
       }
     },
     "capture": {
@@ -1017,7 +1050,7 @@
       "addedToast": "已加入事项「{title}」",
       "search": "搜索事项",
       "open": "打开",
-      "unlink": "解除",
+      "unlink": "解除关联",
       "threadSubscribed": "整条会话已订阅，后续回复会自动进入事项",
       "threadPaused": "整条会话订阅已暂停",
       "singleLinked": "仅关联了这封邮件，未订阅整条会话",
@@ -1034,8 +1067,8 @@
       "contextUnresolved": "这场对话锚在某个事项上，但暂时读不到它的编号，上下文未就绪。为避免在错误的范围里操作，已暂停发送 —— 请稍后重试或从事项页重新打开。",
       "chips": {
         "acceptedState": "当前已接受状态",
-        "openItems": "{count} 个开放项",
-        "openItemsUnknown": "开放项",
+        "openItems": "{count} 项未完成",
+        "openItemsUnknown": "未完成的条目",
         "stakeholders": "{count} 位干系人",
         "stakeholdersUnknown": "干系人",
         "pinned": "{count} 份置顶资料",
@@ -1076,6 +1109,7 @@
     "runs": {
       "title": "跟进运行",
       "emptyTitle": "还没有跟进运行",
+      "loadFailed": "跟进运行没加载出来",
       "emptyHint": "配置跟进规则让它按时间或事件自己跑；也可以在事项对话里让它当场跑一轮。",
       "traceHint": "无变化的运行不会产生更新，但仍然留痕",
       "manual": "手动",
@@ -1085,16 +1119,16 @@
       "review": "查看提案",
       "queued": "排队中",
       "running": "读取与比对变化中",
-      "noChanges": "未检出变化",
+      "noChanges": "没有发现变化",
       "canceled": "已取消",
-      "changed": "检出 {count} 项变化",
+      "changed": "发现 {count} 项变化",
       "runNow": "在对话中跟进",
       "coalesced": "已有一轮跟进在进行",
       "startFailed": "没能开始跟进",
-      "startConflict": "这个事项刚在别处被改过，已载入最新内容。请再试一次。",
+      "startConflict": "这个事项刚在别处被改过，已载入最新内容。请重试。",
       "cancelFailed": "没能取消这次跟进",
       "runNowChatHint": "在 AI 对话里跟进这件事，过程留在对话记录里",
-      "runNowPrompt": "帮我跟进这件事（{publicId} · {title}）。先读它当前的状态、开放项、干系人与已关联的邮件/文档，再检索最近有没有新证据；然后告诉我：有什么新进展、卡在哪、下一步该做什么。需要改事项本身（状态、行动项、摘要等）时，先说清楚要改什么再动手，我会在审批卡上确认。",
+      "runNowPrompt": "帮我跟进这件事（{publicId} · {title}）。先读它当前的状态、未完成的条目、干系人与已关联的邮件/文档，再检索最近有没有新证据；然后告诉我：有什么新进展、卡在哪、下一步该做什么。需要改事项本身（状态、行动项、摘要等）时，先说清楚要改什么再动手，我会在审批卡上确认。",
       "status": {
         "queued": "排队中",
         "running": "运行中",
@@ -1116,6 +1150,7 @@
     },
     "review": {
       "noDirectSource": "无直接来源",
+      "confidenceHint": "AI 对这条改动的把握程度。低于 60% 时建议先核对来源。",
       "adoptChange": "采纳：{name}",
       "goalChecksNoChange": "完成标志没有实质变化。",
       "goalChecksUnchanged": "其余 {count} 条不变。",
@@ -1146,11 +1181,11 @@
           "hint": "会在事情脉络里留下一条记录"
         }
       },
-      "title": "更新提案审阅",
-      "heading": "更新提案 · {title}",
+      "title": "提案审阅",
+      "heading": "提案 · {title}",
       "run": "运行 #{id}",
-      "confidence": "置信 {value}%",
-      "stale": "基线已变",
+      "confidence": "把握 {value}%",
+      "stale": "提案生成后事项又被改过",
       "watermark": "事件范围 {from} → {to}",
       "proposedSummary": "提议的当前状态",
       "finishEdit": "完成编辑",
@@ -1210,7 +1245,7 @@
         "resource_doc_updated": "关联文档有新版本"
       },
       "condition": {
-        "action_overdue": "有开放项已过期",
+        "action_overdue": "有未完成的行动项已过期",
         "health_down": "健康度变为有风险",
         "wait_overdue": "等待某人超过 7 天"
       },
@@ -1233,7 +1268,7 @@
       "summary": "更新当前状态摘要",
       "items": "检查行动项是否有进展",
       "draft": "起草跟进邮件（只写进提案，不会自动发送）",
-      "proposal": "即使只有推断也生成更新提案送审阅"
+      "proposal": "即使只有推断也生成提案送审阅"
     },
     "globalAgent": {
       "title": "跟进 Agent 的全局配置",
@@ -1396,7 +1431,7 @@
       "summaryDisabled": "已停用 · 不会自动运行",
       "open": "配置跟进规则",
       "stale": "这个事项在别处已被改动。直接保存会覆盖那次改动。",
-      "reload": "重新载入",
+      "reload": "重新加载",
       "saving": "保存中…",
       "save": "保存规则",
       "overrideCount": "{count} 项覆盖",
@@ -1452,9 +1487,9 @@
       "relation_restored": "恢复事项关联",
       "chat_scope_expanded": "扩大对话检索范围",
       "chat_scope_restored": "收回对话检索范围",
-      "update_proposed": "提出更新提案",
-      "update_accepted": "接受更新提案",
-      "update_rejected": "拒绝更新提案",
+      "update_proposed": "提出提案",
+      "update_accepted": "接受提案",
+      "update_rejected": "拒绝提案",
       "update_superseded": "提案被新提案取代",
       "agent_binding_changed": "调整跟进 Agent",
       "attention_opened": "产生关注信号",
@@ -1507,7 +1542,6 @@
       "notFound": "找不到这个事项",
       "notFoundDetail": "它可能已被永久删除，或链接已失效。",
       "openFailed": "没能打开这个事项",
-      "loadMoreFailed": "没能加载更多事项",
       "deleteFailed": "事项删除失败",
       "created": "事项已创建 · 只有标题是必填的，其余可以随后补齐",
       "reviewAccepted": "已接受 {count} 项变化，当前状态已更新",
@@ -1515,10 +1549,16 @@
       "agentRuleSaved": "跟进规则已保存 · {label}",
       "statusChanged": "已把「{title}」改为「{status}」",
       "transition": {
-        "archive": "已归档 · 状态不变，可在「已归档」范围里找回",
-        "reopen": "已取消归档 · 状态不变",
-        "trash": "已移到废纸篓 · 关联的邮件与外部文档不受影响",
-        "restore": "已从废纸篓恢复 · 状态不变"
+        "archive": "已归档「{title}」· 状态不变，可在「已归档」范围里找回",
+        "reopen": "已取消归档「{title}」· 状态不变",
+        "trash": "已把「{title}」移到废纸篓 · 关联的邮件与外部文档不受影响",
+        "restore": "已从废纸篓恢复「{title}」· 状态不变"
+      },
+      "transitionFailed": {
+        "archive": "没能归档「{title}」",
+        "reopen": "没能取消归档「{title}」",
+        "trash": "没能把「{title}」移到废纸篓",
+        "restore": "没能从废纸篓恢复「{title}」"
       }
     },
     "shell": {

@@ -2,11 +2,11 @@
 
 import type { KeyboardEvent } from 'react'
 
-/** ⌘↩ / Ctrl+Enter：提交当前编辑器。 */
+import { matchesKeymap } from '@shared/hooks/useKeymapShortcut'
+
+/** 键位表里的「提交当前表单」（⌘↩，Windows 上是 Ctrl+Enter）：提交当前编辑器。 */
 export function isSubmitKey(event: KeyboardEvent): boolean {
-  return (
-    event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing
-  )
+  return matchesKeymap(event, 'mattersSubmit')
 }
 
 /** 单行输入框里的 Enter。 */

@@ -16,6 +16,7 @@ import type {
 } from '@shared/api/types/matter'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { cn } from '@shared/lib/cn'
 import { formatMatterAgo, formatMatterDueRelative } from '@shared/lib/matterDerive'
@@ -105,17 +106,26 @@ export function ItemGroups({
         title={t('matters.item.empty')}
         action={
           <div className="flex flex-wrap justify-center gap-2">
-            {starterKinds.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                onClick={() => onAdd(kind)}
-                className="rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-body hover:bg-ink-3"
-              >
-                <Plus size={13} className="mr-1 inline" />
-                {t(`matters.item.kinds.${kind}`)}
-              </button>
-            ))}
+            {starterKinds.map((kind) => {
+              const button = (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => onAdd(kind)}
+                  className="rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-body hover:bg-ink-3"
+                >
+                  <Plus size={13} className="mr-1 inline" />
+                  {t(`matters.item.kinds.${kind}`)}
+                </button>
+              )
+              return kind === 'action' ? (
+                <HoverTip key={kind} asChild shortcut="mattersAddItem">
+                  {button}
+                </HoverTip>
+              ) : (
+                button
+              )
+            })}
           </div>
         }
       />
@@ -223,15 +233,20 @@ function ItemGroup({
       <MatterSectionLabel
         icon={<KindIcon size={12} className={cn('shrink-0', MATTER_ITEM_KIND_TEXT_CLASS[kind])} />}
         right={
-          <button
-            type="button"
-            onClick={() => onAdd(kind)}
-            aria-label={t('matters.item.addKind', { kind: t(`matters.item.kinds.${kind}`) })}
-            title={t('matters.item.addKind', { kind: t(`matters.item.kinds.${kind}`) })}
-            className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+          <HoverTip
+            asChild
+            text={t('matters.item.addKind', { kind: t(`matters.item.kinds.${kind}`) })}
+            shortcut={kind === 'action' ? 'mattersAddItem' : undefined}
           >
-            <Plus size={13} />
-          </button>
+            <button
+              type="button"
+              onClick={() => onAdd(kind)}
+              aria-label={t('matters.item.addKind', { kind: t(`matters.item.kinds.${kind}`) })}
+              className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+            >
+              <Plus size={13} />
+            </button>
+          </HoverTip>
         }
       >
         {t(`matters.item.kinds.${kind}`)}
@@ -301,15 +316,17 @@ function ItemGroup({
                           aria-label={t('matters.item.editTitle')}
                           className="h-7 min-w-0 flex-1 px-2 text-body"
                         />
-                        <button
-                          type="button"
-                          disabled={!titleDraft.trim() || busy}
-                          onClick={() => saveEdit(item)}
-                          aria-label={t('matters.actions.save')}
-                          className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
-                        >
-                          <Save size={13} />
-                        </button>
+                        <HoverTip asChild text={t('matters.actions.save')}>
+                          <button
+                            type="button"
+                            disabled={!titleDraft.trim() || busy}
+                            onClick={() => saveEdit(item)}
+                            aria-label={t('matters.actions.save')}
+                            className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+                          >
+                            <Save size={13} />
+                          </button>
+                        </HoverTip>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
@@ -330,24 +347,28 @@ function ItemGroup({
                           {item.title}
                         </div>
                         <span className="inline-flex shrink-0 items-center gap-0.5">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => startEdit(item)}
-                            aria-label={t('matters.item.editTitle')}
-                            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
-                          >
-                            <Pencil size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => onDelete(item)}
-                            aria-label={t('matters.item.deleteItem')}
-                            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
-                          >
-                            <Trash2 size={12} />
-                          </button>
+                          <HoverTip asChild text={t('matters.item.editTitle')}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => startEdit(item)}
+                              aria-label={t('matters.item.editTitle')}
+                              className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+                            >
+                              <Pencil size={12} />
+                            </button>
+                          </HoverTip>
+                          <HoverTip asChild text={t('matters.item.deleteItem')}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onDelete(item)}
+                              aria-label={t('matters.item.deleteItem')}
+                              className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </HoverTip>
                         </span>
                       </div>
                     )}

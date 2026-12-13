@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
 
@@ -168,25 +169,29 @@ function MatterCalendar({
     <div className="px-1 pb-1 pt-0.5">
       {/* ── 月份导航 ─────────────────────────────────────────────── */}
       <div className="flex items-center justify-between px-1 pb-1.5">
-        <button
-          type="button"
-          onClick={() => setViewMonth(shiftMonth(viewYear, viewMonthIndex, -1))}
-          aria-label={t('matters.datePicker.prevMonth')}
-          className="rounded-[var(--r-ctl)] p-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-        >
-          <ChevronLeft size={14} />
-        </button>
+        <HoverTip asChild text={t('matters.datePicker.prevMonth')}>
+          <button
+            type="button"
+            onClick={() => setViewMonth(shiftMonth(viewYear, viewMonthIndex, -1))}
+            aria-label={t('matters.datePicker.prevMonth')}
+            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+          >
+            <ChevronLeft size={14} />
+          </button>
+        </HoverTip>
         <span aria-live="polite" className="text-meta font-medium text-ink-fg">
           {monthLabel}
         </span>
-        <button
-          type="button"
-          onClick={() => setViewMonth(shiftMonth(viewYear, viewMonthIndex, 1))}
-          aria-label={t('matters.datePicker.nextMonth')}
-          className="rounded-[var(--r-ctl)] p-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-        >
-          <ChevronRight size={14} />
-        </button>
+        <HoverTip asChild text={t('matters.datePicker.nextMonth')}>
+          <button
+            type="button"
+            onClick={() => setViewMonth(shiftMonth(viewYear, viewMonthIndex, 1))}
+            aria-label={t('matters.datePicker.nextMonth')}
+            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </HoverTip>
       </div>
 
       {/* ── 星期表头（周一起算，与快捷按钮的「本周日 = 周末」同口径） ── */}
@@ -261,20 +266,20 @@ function MatterCalendar({
         {MATTER_DATE_PRESETS.map((preset) => {
           const resolved = resolveMatterDatePreset(preset, now)
           return (
-            <button
-              key={preset}
-              type="button"
-              title={new Date(resolved).toLocaleDateString(locale)}
-              onClick={() => onSelect(resolved)}
-              // 圆角走 `--r-ctl`（index.css「按钮/输入」档）。胶囊形按词表用 `rounded-full`
-              // （index.css 注释明确胶囊 999 是特例不进 token，勿再发明 `--r-pill` 之类变量）。
-              className={cn(
-                'rounded-[var(--r-ctl)] border border-ink-border px-2 py-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:border-coral/60 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-                microCls
-              )}
-            >
-              {t(`matters.datePicker.presets.${preset}`)}
-            </button>
+            <HoverTip key={preset} asChild text={new Date(resolved).toLocaleDateString(locale)}>
+              <button
+                type="button"
+                onClick={() => onSelect(resolved)}
+                // 圆角走 `--r-ctl`（index.css「按钮/输入」档）。胶囊形按词表用 `rounded-full`
+                // （index.css 注释明确胶囊 999 是特例不进 token，勿再发明 `--r-pill` 之类变量）。
+                className={cn(
+                  'rounded-[var(--r-ctl)] border border-ink-border px-2 py-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:border-coral/60 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                  microCls
+                )}
+              >
+                {t(`matters.datePicker.presets.${preset}`)}
+              </button>
+            </HoverTip>
           )
         })}
         {/* 没设过值就没有「清除」—— 否则点它只会打出一次 `due_at: null` 的空写。 */}

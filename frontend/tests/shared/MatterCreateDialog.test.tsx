@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import i18n from '../../src/shared/i18n'
 import { MatterCreateDialog } from '../../src/shared/components/matters/MatterCreateDialog'
 import { resetMatterCreateDrafts } from '../../src/shared/components/matters/matterCreateDraft'
+import { usesCommandKey } from '../../src/shared/lib/formatShortcut'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -347,7 +348,7 @@ describe('MatterCreateDialog 键盘与草稿', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  test('标题框 ↩ 和任意处 ⌘↩ 提交；目标框里的 ↩ 留给换行；拼音选字和空标题不提交', () => {
+  test('标题框 ↩ 和任意处 ⌘↩ 提交（只认本平台的主修饰键）；目标框里的 ↩ 留给换行；拼音选字和空标题不提交', () => {
     const { onCreate } = setup()
     fireEvent.keyDown(titleBox(), { key: 'Enter' })
     type(titleBox(), '续签合同')
@@ -356,9 +357,13 @@ describe('MatterCreateDialog 键盘与草稿', () => {
     expect(onCreate).not.toHaveBeenCalled()
 
     fireEvent.keyDown(titleBox(), { key: 'Enter' })
-    fireEvent.keyDown(goalBox(), { key: 'Enter', metaKey: true })
-    fireEvent.keyDown(goalBox(), { key: 'Enter', ctrlKey: true })
-    expect(onCreate).toHaveBeenCalledTimes(3)
+    const [mod, other] = usesCommandKey()
+      ? [{ metaKey: true }, { ctrlKey: true }]
+      : [{ ctrlKey: true }, { metaKey: true }]
+    fireEvent.keyDown(goalBox(), { key: 'Enter', ...other })
+    expect(onCreate).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(goalBox(), { key: 'Enter', ...mod })
+    expect(onCreate).toHaveBeenCalledTimes(2)
   })
 
   test('打开时焦点在标题上，Tab 在对话框里循环；关闭按钮有名字', async () => {

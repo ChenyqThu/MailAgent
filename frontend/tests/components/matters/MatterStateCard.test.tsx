@@ -80,10 +80,10 @@ describe('MatterDetail state card', () => {
     expect(await screen.findByText('等待客户签署合同')).toBeTruthy()
     expect(screen.getByText(/更新于/)).toBeTruthy()
     expect(screen.getByText('由跟进 Agent 更新')).toBeTruthy()
-    expect(screen.queryByText(/跟进 Agent 只能提出更新提案/)).toBeNull()
+    expect(screen.queryByText(/跟进 Agent 只能提出提案/)).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '当前状态 编辑' }))
-    expect(screen.getByText(/跟进 Agent 只能提出更新提案/)).toBeTruthy()
+    expect(screen.getByText(/跟进 Agent 只能提出提案/)).toBeTruthy()
     fireEvent.change(screen.getByRole('textbox', { name: '当前状态' }), {
       target: { value: '已签署，等待归档' }
     })

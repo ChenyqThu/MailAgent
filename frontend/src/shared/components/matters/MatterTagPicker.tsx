@@ -9,6 +9,7 @@ import {
   MATTER_TAG_SHAPES
 } from '@shared/api/types/matter'
 import type { MatterTagColor, MatterTagDefinition, MatterTagShape } from '@shared/api/types/matter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
@@ -232,23 +233,27 @@ export function MatterTagPicker({
                       {t('matters.tags.shape')}
                     </span>
                     {MATTER_TAG_SHAPES.map((candidate) => (
-                      <button
+                      <HoverTip
+                        asChild
                         key={candidate}
-                        type="button"
-                        title={t(`matters.tags.shapes.${candidate}`)}
-                        aria-label={t(`matters.tags.shapes.${candidate}`)}
-                        aria-pressed={shape === candidate}
-                        onClick={() => setShape(candidate)}
-                        className={cn(
-                          'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-                          shape === candidate
-                            ? 'border-ink-border bg-ink-fg/[0.09]'
-                            : 'border-transparent hover:bg-ink-fg/[0.05]'
-                        )}
+                        text={t(`matters.tags.shapes.${candidate}`)}
                       >
-                        <MatterTagMarker color={color} shape={candidate} />
-                      </button>
+                        <button
+                          type="button"
+                          aria-label={t(`matters.tags.shapes.${candidate}`)}
+                          aria-pressed={shape === candidate}
+                          onClick={() => setShape(candidate)}
+                          className={cn(
+                            'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                            shape === candidate
+                              ? 'border-ink-border bg-ink-fg/[0.09]'
+                              : 'border-transparent hover:bg-ink-fg/[0.05]'
+                          )}
+                        >
+                          <MatterTagMarker color={color} shape={candidate} />
+                        </button>
+                      </HoverTip>
                     ))}
                   </div>
                   <div className="flex items-center gap-1">
@@ -256,27 +261,31 @@ export function MatterTagPicker({
                       {t('matters.tags.color')}
                     </span>
                     {MATTER_TAG_COLORS.map((candidate) => (
-                      <button
+                      <HoverTip
+                        asChild
                         key={candidate}
-                        type="button"
-                        title={t(`matters.tags.colors.${candidate}`)}
-                        aria-label={t(`matters.tags.colors.${candidate}`)}
-                        aria-pressed={color === candidate}
-                        onClick={() => setColor(candidate)}
-                        className={cn(
-                          'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
-                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-                          color === candidate
-                            ? 'border-ink-border bg-ink-fg/[0.09]'
-                            : 'border-transparent hover:bg-ink-fg/[0.05]'
-                        )}
+                        text={t(`matters.tags.colors.${candidate}`)}
                       >
-                        <span
-                          aria-hidden
-                          className="size-[11px] rounded-full"
-                          style={{ backgroundColor: `rgb(var(${candidate}))` }}
-                        />
-                      </button>
+                        <button
+                          type="button"
+                          aria-label={t(`matters.tags.colors.${candidate}`)}
+                          aria-pressed={color === candidate}
+                          onClick={() => setColor(candidate)}
+                          className={cn(
+                            'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                            color === candidate
+                              ? 'border-ink-border bg-ink-fg/[0.09]'
+                              : 'border-transparent hover:bg-ink-fg/[0.05]'
+                          )}
+                        >
+                          <span
+                            aria-hidden
+                            className="size-[11px] rounded-full"
+                            style={{ backgroundColor: `rgb(var(${candidate}))` }}
+                          />
+                        </button>
+                      </HoverTip>
                     ))}
                   </div>
                 </div>

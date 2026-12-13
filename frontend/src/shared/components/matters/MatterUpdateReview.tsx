@@ -35,6 +35,7 @@ import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
 
 import {
   DueDateControl,
@@ -52,6 +53,9 @@ import {
   isLibraryFileResource,
   matterProviderName
 } from './matterResource'
+
+/** 把握低于这个值的变更用警示色，和提示里说的 60% 一致。 */
+const LOW_CONFIDENCE = 0.6
 
 // 逐项照设计原型 review.jsx 的 `CHANGE_KIND` 词表（icon + tone + label + hint 四件）。
 // 🔴 改动前三处不符：action/resource 的 tone 用了 ai（稿子是 info）、两条 hint 是空的、
@@ -477,7 +481,9 @@ function ChangeRow({
   const confidence = change.confidence ?? change.conf
   const field = typeof change.target?.field === 'string' ? change.target.field : 'field'
   const progress = proposedProgress(change)
-  const kindLabel = t(`matters.review.changeKind.${change.kind}.label`, { defaultValue: change.kind })
+  const kindLabel = t(`matters.review.changeKind.${change.kind}.label`, {
+    defaultValue: t('common.unknownValue')
+  })
   // 勾选框的读屏名：字段变更说字段名，其余说这一项的内容，都没有时退回变化类型。
   const adoptName =
     change.kind === 'field'
@@ -505,7 +511,16 @@ function ChangeRow({
               {kindLabel}
             </span>
             {confidence != null ? (
-              <span className="text-aux text-ink-fg-3">{Math.round(confidence * 100)}%</span>
+              <HoverTip asChild text={t('matters.review.confidenceHint')}>
+                <span
+                  className={cn(
+                    'text-aux',
+                    confidence < LOW_CONFIDENCE ? 'text-warn' : 'text-ink-fg-3'
+                  )}
+                >
+                  {t('matters.review.confidence', { value: Math.round(confidence * 100) })}
+                </span>
+              </HoverTip>
             ) : null}
             {(change.sources?.length ?? 0) === 0 && change.kind !== 'field' ? (
               <span className="rounded-full bg-warn/10 px-2 py-1 text-aux text-warn">
@@ -546,7 +561,7 @@ function ChangeRow({
           ) : change.kind === 'field' ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-body">
               <strong className="font-medium">
-                {t(`matters.eventField.${field}`, { defaultValue: field })}
+                {enumLabel(t, 'matters.eventField', field, { onUnknown: 'generic' }).text}
               </strong>
               <FieldValue field={field} value={change.before} />
               <span>→</span>
@@ -674,7 +689,7 @@ function NewProgressCard({ progress }: { progress: ProposedProgress }): React.Re
         {t('matters.review.newProgress.badge')}
         <span className={cn('rounded-full bg-ai/10 px-1.5', metaCls)}>
           {/* kind 标签与进展 tab 同键（matters.progress.kind.*）——评审卡不留第二份五联文案。 */}
-          {t(`matters.progress.kind.${progress.kind}`, { defaultValue: progress.kind })}
+          {enumLabel(t, 'matters.progress.kind', progress.kind, { onUnknown: 'generic' }).text}
         </span>
       </p>
       <p className="mt-1.5 text-body font-medium">{progress.title}</p>
@@ -855,7 +870,7 @@ function FieldEditor({
           : String(value ?? '')
       }
       onChange={(event) => onChange(event.target.value)}
-      aria-label={t(`matters.eventField.${field}`, { defaultValue: field })}
+      aria-label={enumLabel(t, 'matters.eventField', field, { onUnknown: 'generic' }).text}
       className="min-w-0 rounded border border-ai/35 bg-ink-1 px-2 py-1"
     />
   )

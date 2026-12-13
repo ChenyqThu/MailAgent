@@ -146,7 +146,8 @@ describe('G-08 — 等待条', () => {
 
   test('就地编辑保存为 {note} dict；清除写 null（DIRECT_PATCH_FIELDS 通道）', async () => {
     renderDetail({ matterOverrides: { waiting_context: { note: '等报价' } } })
-    const bar = await screen.findByTitle('编辑等待原因')
+    // 等待条的说明在悬停提示里，按钮的名字就是等待原因本身。
+    const bar = (await screen.findByText(/等报价/)).closest('button')!
 
     fireEvent.click(bar)
     const input = screen.getByRole('textbox', { name: '编辑等待原因' })
@@ -174,7 +175,7 @@ describe('G-08 — 等待条', () => {
   test('没有等待事实时整条不渲染', async () => {
     renderDetail({})
     await screen.findByText('Vendor launch')
-    expect(screen.queryByTitle('编辑等待原因')).toBeNull()
+    expect(screen.queryByRole('button', { name: '清除等待原因' })).toBeNull()
   })
 })
 
@@ -281,7 +282,7 @@ describe('编辑中切换事项', () => {
 
   test('等待原因改了一半切走，编辑框不留在新事项上', async () => {
     const { show } = renderPair()
-    fireEvent.click(await screen.findByTitle('编辑等待原因'))
+    fireEvent.click((await screen.findByText(/A 在等/)).closest('button')!)
     fireEvent.change(screen.getByRole('textbox', { name: '编辑等待原因' }), {
       target: { value: 'A 的新原因' }
     })
