@@ -359,6 +359,7 @@
       "to": "To",
       "keepDesc": "Pick a folder to save this attachment into. Once saved, it stays even if the email is deleted.",
       "moveDesc": "Pick a new location. Links in matters and chats keep working.",
+      "moveDescMany": "Pick a new location for these {n, plural, one {# file} other {# files}}. Links in matters and chats keep working.",
       "exportDesc": "Pick a folder to save this report into as Markdown.",
       "treeAria": "Folders",
       "emptyFolder": "No files in this folder",
@@ -394,6 +395,31 @@
       "derivedFailed": "Couldn't save the extracted text as Markdown",
       "openFailed": "Could not open this file",
       "actionFailed": "Couldn't finish — try again"
+    },
+    "selection": {
+      "count": "{n} selected",
+      "toolbarAria": "Actions for selected files",
+      "selected": "Selected",
+      "select": "Select",
+      "deselect": "Deselect",
+      "selectAll": "Select all",
+      "clear": "Clear selection",
+      "trashMountHint": "Files in mounted folders go to the System Trash. Delete them one at a time.",
+      "paletteTitle": "{n, plural, one {# selected file} other {# selected files}}",
+      "paletteSelect": "Select “{name}”",
+      "paletteDeselect": "Deselect “{name}”",
+      "paletteMove": "Move {n, plural, one {# selected file} other {# selected files}} to…",
+      "paletteTrash": "Move {n, plural, one {# selected file} other {# selected files}} to Trash",
+      "moved": "Moved {n, plural, one {# file} other {# files}} to “{path}”",
+      "trashed": "Moved {n, plural, one {# file} other {# files}} to Trash",
+      "moveFailed": "{n, plural, one {# file wasn't} other {# files weren't}} moved",
+      "trashFailed": "{n, plural, one {# file wasn't} other {# files weren't}} moved to Trash",
+      "leftInPlace": "Those files stay where they were. You can retry."
+    },
+    "crossLink": {
+      "addToMatter": "Add to matter…",
+      "sendByEmail": "Send by email",
+      "mattersOff": "Matters is turned off"
     },
     "error": {
       "mountRejected": "This location can't be added. System folders, your home folder itself, and the Library's own folder aren't supported. Pick a specific subfolder.",

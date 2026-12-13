@@ -116,6 +116,15 @@ export function libraryResourceKey(fileId: number): string {
   return `${RESOURCE_KEY_PREFIX}${fileId}`
 }
 
+/** 这一行在事项里的资料键：库内文件是 `library:{id}`，邮件附件的投影行是
+ *  `attachment:{id}`（与事项「附件」tab 挂的是同一份）。两样都没有时为 null。 */
+export function matterResourceKeyOf(
+  file: Pick<LibraryFile, 'id' | 'attachment_id'>
+): string | null {
+  if (file.id !== null) return libraryResourceKey(file.id)
+  return file.attachment_id != null ? `attachment:${file.attachment_id}` : null
+}
+
 /** 「用 X 打开」里那个 X 的值域。
  *
  *  🔴 是**固定产品名**，不是本机默认应用的真名。取真名唯一可行的路子是
@@ -354,6 +363,9 @@ export function knownActorLabel(who: string, t: TFunction): string | null {
 
 /** 已移到废纸篓、还在撤销窗口里的文件（`deferCommit` 的隐藏范围）。 */
 export const LIBRARY_TRASH_HIDE_SCOPE = 'library-trash'
+
+/** 批量移动的撤销窗口里，从原文件夹列表里隐藏的文件（按文件 id）。 */
+export const LIBRARY_MOVE_HIDE_SCOPE = 'library-move'
 
 /** 上面那个范围里按路径找文件用的键。大小写与 Unicode 归一的口径同服务端的 `rel_key`。 */
 export function trashPathKey(path: string): string {

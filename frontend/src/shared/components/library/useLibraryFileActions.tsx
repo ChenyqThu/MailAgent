@@ -13,8 +13,9 @@ import type { InfiniteData } from '@tanstack/react-query'
 import type { LibraryFile, LibraryFolderPage } from '@shared/api/types/library'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
-import { deferCommit, offerUndo } from '@shared/lib/deferredCommit'
+import { deferCommit, offerUndo, runUndoable } from '@shared/lib/deferredCommit'
 import { caps } from '@shared/lib/caps'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
 import { toastSuccess } from '@shared/state/toast'
@@ -24,6 +25,7 @@ import { FolderPickerDialog } from './FolderPickerDialog'
 import { toastLibraryFailure } from './failure'
 import {
   displayPath,
+  LIBRARY_MOVE_HIDE_SCOPE,
   LIBRARY_TRASH_HIDE_SCOPE,
   libraryErrorText,
   pathLabels,
@@ -54,11 +56,16 @@ export interface LibraryFileActions {
    *  文件名。与投影行的 `keep` 走同一个选择器、同一个端点、同一句带深链的回执。 */
   keepAttachment(target: { attachmentId: number; filename: string }): void
   move(file: LibraryFile): void
+  /** 多选的「移到…」：选好位置后整批进一次撤销窗口，窗口结束才真正移动。没移成的留在原处。 */
+  moveMany(files: readonly LibraryFile[]): void
   rename(file: LibraryFile): void
   /** 不开对话框直接改名（编辑页头部的文件名框、首次保存时按标题自动命名）。回执里可撤销；失败抛错。 */
   renameTo(file: LibraryFile, filename: string): Promise<void>
   /** `quiet`：只移走、给撤销，不触发 `onTrashed`（不把用户从当前页面带走）。 */
   trash(file: LibraryFile, options?: { quiet?: boolean }): void
+  /** 多选的「移到废纸篓」：整批一条撤销。本机文件夹（挂载区）的文件进系统废纸篓、撤不回来，
+   *  不在批量里，调用方要先用 `batchTrashable` 筛过并说明。 */
+  trashMany(files: readonly LibraryFile[]): void
   restore(file: LibraryFile): void
   purge(file: LibraryFile): void
   /** 「另存解析版为 markdown」：`source='derived'`、`source_ref=原文件 id`，此后独立演化。 */
@@ -93,6 +100,12 @@ interface MoveVariables {
 type PickerTarget =
   | { mode: 'keep'; attachmentId: number; filename: string; path?: string }
   | { mode: 'move'; fileId: number; filename: string; path: string; parentPath: string }
+  | { mode: 'move-many'; files: readonly LibraryFile[]; parentPath: string }
+
+/** 能进批量「移到废纸篓」的文件：库内文件。挂载区的进系统废纸篓、要逐个确认。 */
+export function batchTrashable(file: LibraryFile): boolean {
+  return file.id !== null && file.mount_id === 0
+}
 
 export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}): LibraryFileActions {
   const { t } = useTranslation()
@@ -192,9 +205,91 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
     [api, invalidate, t]
   )
 
+  /** 批量写入的结局：没成功的几个说清数量，文件名进「复制详情」。它们没动过，撤销窗口里隐藏的
+   *  行随后放回原处。 */
+  const reportBatchFailures = useCallback(
+    (
+      results: readonly PromiseSettledResult<unknown>[],
+      files: readonly LibraryFile[],
+      titleKey: string
+    ): void => {
+      const failed = files.flatMap((file, i) => {
+        const result = results[i]
+        return result.status === 'rejected' ? [{ file, error: result.reason as unknown }] : []
+      })
+      if (failed.length === 0) return
+      toastFailure({
+        title: t(titleKey, { n: failed.length }),
+        error: failed[0].error,
+        t,
+        detail: t('library.selection.leftInPlace'),
+        details: failed
+          .map(({ file, error }) => `${file.filename}: ${libraryErrorText(error, t)}`)
+          .join('\n')
+      })
+    },
+    [t]
+  )
+
+  const moveBatch = useCallback(
+    (files: readonly LibraryFile[], fromPath: string, targetPath: string): void => {
+      const moving = files.filter((file) => file.id !== null)
+      if (moving.length === 0) return
+      runUndoable({
+        mode: 'defer',
+        label: t('library.selection.moved', {
+          n: moving.length,
+          path: displayPath(targetPath, t)
+        }),
+        hide: { scope: LIBRARY_MOVE_HIDE_SCOPE, ids: moving.map((file) => file.id as number) },
+        commit: async () => {
+          const results = await Promise.allSettled(
+            moving.map(async (file) => {
+              await settlePendingTrash(targetPath, file.filename)
+              return api.moveFile(file.id as number, targetPath)
+            })
+          )
+          await invalidate.changed({ folders: [fromPath, targetPath] })
+          reportBatchFailures(results, moving, 'library.selection.moveFailed')
+        }
+      })
+    },
+    [api, invalidate, reportBatchFailures, t]
+  )
+
+  const trashMany = useCallback(
+    (files: readonly LibraryFile[]): void => {
+      const trashing = files.filter(batchTrashable)
+      if (trashing.length === 0) return
+      runUndoable({
+        mode: 'defer',
+        label: t('library.selection.trashed', { n: trashing.length }),
+        hide: {
+          scope: LIBRARY_TRASH_HIDE_SCOPE,
+          ids: trashing.flatMap((file) => [file.id as number, trashPathKey(file.path)])
+        },
+        commit: async () => {
+          const results = await Promise.allSettled(
+            trashing.map((file) => api.trashFile(file.id as number))
+          )
+          await invalidate.changed({
+            folders: [...new Set(trashing.map((file) => file.parent_path)), TRASH_SLUG]
+          })
+          reportBatchFailures(results, trashing, 'library.selection.trashFailed')
+        }
+      })
+    },
+    [api, invalidate, reportBatchFailures, t]
+  )
+
   const runPicker = useCallback(
     async (targetPath: string): Promise<void> => {
       if (!picker) return
+      if (picker.mode === 'move-many') {
+        setPicker(null)
+        moveBatch(picker.files, picker.parentPath, targetPath)
+        return
+      }
       if (picker.mode === 'move') {
         setPicker(null)
         moveFile({
@@ -225,7 +320,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         setBusy(false)
       }
     },
-    [api, handlers, invalidate, moveFile, openToast, picker, t]
+    [api, handlers, invalidate, moveBatch, moveFile, openToast, picker, t]
   )
 
   const trash = useCallback(
@@ -375,9 +470,12 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
             onOpenChange={(next) => {
               if (!next) setPicker(null)
             }}
-            mode={picker.mode}
-            file={picker}
-            disabledPaths={picker.mode === 'move' ? [picker.parentPath] : []}
+            mode={picker.mode === 'move-many' ? 'move' : picker.mode}
+            file={
+              picker.mode === 'move-many' ? { filename: '', parentPath: picker.parentPath } : picker
+            }
+            count={picker.mode === 'move-many' ? picker.files.length : 1}
+            disabledPaths={picker.mode === 'keep' ? [] : [picker.parentPath]}
             busy={busy}
             onConfirm={(target) => void runPicker(target)}
           />
@@ -443,17 +541,23 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           parentPath: file.parent_path
         })
       },
+      moveMany: (files) => {
+        const movable = files.filter((file) => file.id !== null)
+        if (movable.length === 0) return
+        setPicker({ mode: 'move-many', files: movable, parentPath: movable[0].parent_path })
+      },
       rename: (file) => {
         if (file.id !== null) setRenaming(file)
       },
       renameTo: renameFile,
       trash,
+      trashMany,
       restore,
       purge: (file) => setConfirm({ kind: 'purge', file }),
       saveParsedMarkdown,
       restoringIds,
       dialogs
     }),
-    [dialogs, open, renameFile, restore, restoringIds, reveal, saveParsedMarkdown, trash]
+    [dialogs, open, renameFile, restore, restoringIds, reveal, saveParsedMarkdown, trash, trashMany]
   )
 }

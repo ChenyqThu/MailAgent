@@ -48,6 +48,7 @@ export function ComposeNewModal(): React.ReactElement | null {
   // 通讯录「写邮件」等入口的预填收件人 / 抄送（打开那一刻的快照；store 关闭即清）。
   const prefillTo = useComposeNewStore((s) => s.prefillTo)
   const prefillCc = useComposeNewStore((s) => s.prefillCc)
+  const prefillAttachments = useComposeNewStore((s) => s.prefillAttachments)
   // 本组件在主窗口全局只挂一个：由它接手别的窗口排的、或上次运行留下还没有结果的信，
   // 失败时提示并能重新打开（见 pendingSends）。
   const context = useComposeContext()
@@ -213,6 +214,7 @@ export function ComposeNewModal(): React.ReactElement | null {
             guardRef={guardRef}
             initialTo={prefillTo ? [prefillTo] : undefined}
             initialCc={prefillCc ?? undefined}
+            initialAttachments={prefillAttachments ?? undefined}
           />
         </div>
       </div>

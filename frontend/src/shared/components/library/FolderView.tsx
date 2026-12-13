@@ -11,6 +11,7 @@
 
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -33,8 +34,10 @@ import {
   MoreHorizontal,
   RotateCcw,
   Search,
+  SquareCheck,
   TextCursorInput,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
 
 import type { LibraryFile, LibraryFolderEntry } from '@shared/api/types/library'
@@ -49,7 +52,12 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { formatFileSize } from '@shared/format'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
-import { matchesKeymap } from '@shared/hooks/useKeymapShortcut'
+import {
+  matchesKeymap,
+  useKeymapPresence,
+  useKeymapShortcut
+} from '@shared/hooks/useKeymapShortcut'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { useLibraryTree } from '@shared/state/library-tree'
@@ -66,6 +74,7 @@ import {
   rootLabelKey,
   fileTimeLabel,
   isProjection,
+  LIBRARY_MOVE_HIDE_SCOPE,
   LIBRARY_TRASH_HIDE_SCOPE,
   libraryErrorText,
   libraryIconTone,
@@ -77,7 +86,7 @@ import {
 import { useLibraryFolderPages, useWithoutPendingTrash } from './hooks'
 import { ActorName, DraftPill, FileStatusPill, Pill, SourcePill, TextStatusPill } from './parts'
 import { revealLibraryTarget } from './libraryIpc'
-import type { LibraryFileActions } from './useLibraryFileActions'
+import { batchTrashable, type LibraryFileActions } from './useLibraryFileActions'
 import {
   isUnderHiddenFolder,
   LIBRARY_FOLDER_HIDE_SCOPE,
@@ -85,6 +94,8 @@ import {
 } from './useLibraryFolderActions'
 
 const FILTER_DEBOUNCE_MS = 250
+
+const NO_SELECTION: ReadonlySet<number> = new Set()
 
 function hasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files')
@@ -127,26 +138,38 @@ function rovingAttrs({ navKey, tabKey, onItemKeyDown }: RovingProps): {
 
 /* ── 网格磁贴（照 AttachmentList 的配方重排：2 列 / 9×9 色调方块 / 名 + 大小两行） ─────── */
 
+/** 多选时选中的那几项：底色和边框跟焦点环区分开，读屏另有一句「已选中」。 */
+function SelectedMark({ selected }: { selected: boolean }): ReactElement | null {
+  const { t } = useTranslation()
+  return selected ? <span className="sr-only">{t('library.selection.selected')}</span> : null
+}
+
 function Tile({
   file,
+  selected,
   onOpen,
   onMenu,
   onContextMenu,
   ...roving
 }: {
   file: LibraryFile
-  onOpen(): void
+  selected: boolean
+  /** 点击时带着修饰键：⌘ 点击、⇧ 点击是多选，不打开。 */
+  onOpen(event: MouseEvent<HTMLElement>): void
   onMenu(el: HTMLButtonElement): void
   onContextMenu(event: MouseEvent<HTMLElement>): void
 } & RovingProps): ReactElement {
   const { t } = useTranslation()
+  const selectedMarkId = useId()
   const tone = libraryIconTone(file)
   const I = tone.Icon
   return (
     <div
       onContextMenu={onContextMenu}
+      data-selected={selected || undefined}
       className={cn(
         'group/tile relative flex items-start gap-3 rounded-md border border-ink-border bg-ink-2 px-3 py-2.5',
+        selected && 'border-coral/60 bg-coral/[0.08]',
         file.status !== 'present' && 'opacity-65'
       )}
     >
@@ -170,6 +193,7 @@ function Tile({
         onClick={onOpen}
         data-file-key={fileKeyOf(file)}
         aria-label={t('library.folder.openAria', { name: file.filename })}
+        aria-describedby={selected ? selectedMarkId : undefined}
         {...rovingAttrs(roving)}
         className="min-w-0 flex-1 self-center text-left"
       >
@@ -197,6 +221,11 @@ function Tile({
           <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
         </button>
       </HoverTip>
+      {selected ? (
+        <span id={selectedMarkId} className="sr-only">
+          {t('library.selection.selected')}
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -212,6 +241,7 @@ function columns(projection: boolean): string {
 function Row({
   file,
   projection,
+  selected,
   onOpen,
   onMenu,
   onContextMenu,
@@ -219,7 +249,8 @@ function Row({
 }: {
   file: LibraryFile
   projection: boolean
-  onOpen(): void
+  selected: boolean
+  onOpen(event: MouseEvent<HTMLElement>): void
   onMenu(el: HTMLButtonElement): void
   onContextMenu(event: MouseEvent<HTMLElement>): void
 } & RovingProps): ReactElement {
@@ -232,9 +263,10 @@ function Row({
   return (
     <div
       onContextMenu={onContextMenu}
+      data-selected={selected || undefined}
       className={cn(
         'group/row grid items-center gap-3 border-b border-ink-border-soft px-3 py-1.5 text-aux',
-        'hover:bg-ink-3/60',
+        selected ? 'bg-coral/[0.08] hover:bg-coral/[0.12]' : 'hover:bg-ink-3/60',
         file.status !== 'present' && 'opacity-60'
       )}
       style={{ gridTemplateColumns: columns(projection) }}
@@ -253,6 +285,7 @@ function Row({
           <span className="truncate text-ink-fg">{displayName(file)}</span>
           <DraftPill fileId={file.id} />
         </span>
+        <SelectedMark selected={selected} />
         {displayName(file) !== file.filename ? (
           <span className="block truncate font-mono text-micro text-ink-fg-3">{file.filename}</span>
         ) : null}
@@ -553,15 +586,30 @@ export function FolderView({
   const activeFilter = filter.trim() === '' ? '' : debounced.trim()
   // 换文件夹清过滤词（过滤是「这一个文件夹」的，design §2.3 B3）。
   const [prevPath, setPrevPath] = useState(path)
+  // 选择也是「这一个文件夹」的。
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(NO_SELECTION)
+  const [selectAnchor, setSelectAnchor] = useState<number | null>(null)
   if (prevPath !== path) {
     setPrevPath(path)
     setFilter('')
+    setSelectedIds(NO_SELECTION)
+    setSelectAnchor(null)
   }
 
   const pages = useLibraryFolderPages(path, { q: activeFilter, sort: sortKey, dir: sortDir })
   const loaded = useMemo(() => (pages.data?.pages ?? []).flatMap((p) => p.files), [pages.data])
   const kept = useWithoutPendingTrash(loaded)
-  const files = trash ? loaded : kept
+  // 批量移动的撤销窗口里，那几个文件先从这里拿走。
+  const moving = useDeferredHidden(LIBRARY_MOVE_HIDE_SCOPE)
+  const files = useMemo(
+    () =>
+      trash
+        ? loaded
+        : moving.size === 0
+          ? kept
+          : kept.filter((file) => file.id === null || !moving.has(String(file.id))),
+    [kept, loaded, moving, trash]
+  )
   // 打开废纸篓时，撤销窗口里的文件立即真正移进来：刚删的东西在这里找不到，会以为丢了。
   // 之后用「恢复」把它拿回去，等同撤销。
   const pendingTrash = useDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE)
@@ -607,6 +655,138 @@ export function FolderView({
   const focusedFile =
     focusedKey === null ? null : (files.find((file) => navKeyOf(file) === focusedKey) ?? null)
   const rowWritable = focusedFile !== null && !readonly && !isProjection(focusedFile)
+
+  // ── 多选：只在能写的文件夹里，只选库内文件（子文件夹、投影区、只读挂载、废纸篓都不进）。──
+  const selectable = !readonly && !trash
+  const selectableFiles = useMemo(
+    () => (selectable ? files.filter((file) => file.id !== null) : []),
+    [files, selectable]
+  )
+  // 只认此刻列表里看得见的：过滤词筛掉的、撤销窗口里拿走的不算在内，也不会被批量动作带上。
+  const selectedFiles = useMemo(
+    () => selectableFiles.filter((file) => selectedIds.has(file.id as number)),
+    [selectableFiles, selectedIds]
+  )
+  const selecting = selectedFiles.length > 0
+  const trashableSelected = selectedFiles.filter(batchTrashable)
+  const isSelected = (file: LibraryFile): boolean =>
+    selecting && file.id !== null && selectedIds.has(file.id)
+  const toggleSelected = (file: LibraryFile): void => {
+    if (!selectable || file.id === null) return
+    const id = file.id
+    setSelectAnchor(id)
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  /** ⇧ 点击：从上一次点选的那一项连到这一项，加进已选的里。 */
+  const extendSelection = (file: LibraryFile): void => {
+    if (!selectable || file.id === null) return
+    const order = selectableFiles.map((f) => f.id as number)
+    const to = order.indexOf(file.id)
+    const from = selectAnchor === null ? -1 : order.indexOf(selectAnchor)
+    if (from < 0) {
+      toggleSelected(file)
+      return
+    }
+    const range = order.slice(Math.min(from, to), Math.max(from, to) + 1)
+    setSelectedIds((prev) => new Set([...prev, ...range]))
+  }
+  const selectAll = (): void => {
+    setSelectedIds(new Set(selectableFiles.map((file) => file.id as number)))
+  }
+  const clearSelection = (): void => {
+    setSelectAnchor(null)
+    setSelectedIds(NO_SELECTION)
+  }
+  // 不清选择：撤销窗口里这几项被拿走，选择随之消失；撤销或没做成时它们带着选中状态回来，可以直接再试。
+  const moveSelection = (): void => actions.moveMany(selectedFiles)
+  const trashSelection = (): void => {
+    if (trashableSelected.length > 0) actions.trashMany(trashableSelected)
+  }
+  const activateFile = (file: LibraryFile, event: MouseEvent<HTMLElement>): void => {
+    if (selectable && file.id !== null && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      toggleSelected(file)
+    } else if (selectable && file.id !== null && event.shiftKey) {
+      event.preventDefault()
+      extendSelection(file)
+    } else {
+      onOpenFile(file)
+    }
+  }
+  useKeymapPresence(['librarySelectToggle'], selectableFiles.length > 0)
+  useKeymapShortcut(
+    'librarySelectAll',
+    (event) => {
+      // 输入框里的 ⌘A 是全选文字。
+      if (isEditableTarget(event.target)) return false
+      event.preventDefault()
+      selectAll()
+      return true
+    },
+    { enabled: selectableFiles.length > 0, root: rootRef }
+  )
+  useKeymapShortcut(
+    'librarySelectClear',
+    (event) => {
+      event.preventDefault()
+      clearSelection()
+      return true
+    },
+    { enabled: selecting, root: rootRef }
+  )
+  useRegisterPaletteCommands(
+    'library-selection',
+    [
+      {
+        id: 'select-all',
+        label: t('library.selection.selectAll'),
+        keywords: ['select all', '全选'],
+        icon: SquareCheck,
+        shortcut: 'librarySelectAll',
+        enabled: selectedFiles.length < selectableFiles.length,
+        run: selectAll
+      },
+      {
+        id: 'move-selected',
+        label: t('library.selection.paletteMove', { n: selectedFiles.length }),
+        keywords: ['move', '移动'],
+        icon: FolderInput,
+        enabled: selecting,
+        run: moveSelection
+      },
+      {
+        id: 'trash-selected',
+        label: t('library.selection.paletteTrash', { n: trashableSelected.length }),
+        keywords: ['delete', 'trash', '删除', '废纸篓'],
+        icon: Trash2,
+        enabled: trashableSelected.length > 0,
+        run: trashSelection
+      },
+      {
+        id: 'clear-selection',
+        label: t('library.selection.clear'),
+        keywords: ['deselect', '取消选择'],
+        icon: X,
+        shortcut: 'librarySelectClear',
+        enabled: selecting,
+        run: clearSelection
+      }
+    ],
+    {
+      title: selecting
+        ? t('library.selection.paletteTitle', { n: selectedFiles.length })
+        : t('shortcutHelp.scope.librarySelection'),
+      level: 'object',
+      enabled: selectableFiles.length > 0,
+      root: rootRef
+    }
+  )
+
   useRegisterPaletteCommands(
     'library-row',
     focusedFile === null
@@ -618,6 +798,20 @@ export function FolderView({
             keywords: ['open', 'preview', '打开', '预览'],
             icon: Eye,
             run: () => onOpenFile(focusedFile)
+          },
+          {
+            id: 'select',
+            label: t(
+              isSelected(focusedFile)
+                ? 'library.selection.paletteDeselect'
+                : 'library.selection.paletteSelect',
+              { name: displayName(focusedFile) }
+            ),
+            keywords: ['select', '选中', '多选'],
+            icon: SquareCheck,
+            shortcut: 'librarySelectToggle',
+            enabled: selectable && focusedFile.id !== null,
+            run: () => toggleSelected(focusedFile)
           },
           {
             id: 'reveal',
@@ -670,7 +864,7 @@ export function FolderView({
     dragDepth.current = 0
   }, [path])
 
-  const fileMenuItems = useMemo((): readonly PopmenuItem[] => {
+  const fileMenuItems = ((): readonly PopmenuItem[] => {
     const file = shownMenuFile
     if (file === null) return []
     const items: PopmenuItem[] = [
@@ -696,6 +890,26 @@ export function FolderView({
         onSelect: () => actions.reveal(file)
       }
     ]
+    if (selectable && file.id !== null) {
+      const fileSelected = selectedIds.has(file.id)
+      items.push(
+        { kind: 'separator', id: 's-select' },
+        {
+          kind: 'action',
+          id: 'select',
+          label: t(fileSelected ? 'library.selection.deselect' : 'library.selection.select'),
+          shortcutId: 'librarySelectToggle',
+          onSelect: () => toggleSelected(file)
+        },
+        {
+          kind: 'action',
+          id: 'select-all',
+          label: t('library.selection.selectAll'),
+          shortcutId: 'librarySelectAll',
+          onSelect: selectAll
+        }
+      )
+    }
     if (isProjection(file)) {
       items.push({ kind: 'separator', id: 's1' })
       items.push({
@@ -736,7 +950,7 @@ export function FolderView({
       })
     }
     return items
-  }, [actions, desktopOnly, onOpenFile, readonly, shownMenuFile, t])
+  })()
 
   const openMenu = (file: LibraryFile, el: HTMLButtonElement): void => {
     menuTrigger.current = el
@@ -850,9 +1064,15 @@ export function FolderView({
         { clientX: rect.left, clientY: rect.bottom, preventDefault: () => undefined },
         file
       )
+    } else if (selectable && file.id !== null && matchesKeymap(event, 'librarySelectToggle')) {
+      // 空格不再「按下」这个打开按钮。
+      event.preventDefault()
+      if (!event.repeat) toggleSelected(file)
     } else if (writable && matchesKeymap(event, 'libraryTrash')) {
       event.preventDefault()
-      if (!(file.mount_id > 0 && desktopOnly !== null)) actions.trash(file)
+      // 聚焦的这一行在多选里：整批移到废纸篓（同工具条，一条撤销）。
+      if (isSelected(file) && selectedFiles.length > 1 && batchTrashable(file)) trashSelection()
+      else if (!(file.mount_id > 0 && desktopOnly !== null)) actions.trash(file)
     } else if (writable && matchesKeymap(event, 'libraryRename') && file.status === 'present') {
       event.preventDefault()
       actions.rename(file)
@@ -930,6 +1150,9 @@ export function FolderView({
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-border-soft px-4 py-2">
+        <span className="sr-only" aria-live="polite">
+          {selecting ? t('library.selection.count', { n: selectedFiles.length }) : ''}
+        </span>
         {/* 文件夹级过滤：窄框贴工具条，与全库搜索（页头宽框 + 结果分组）形态刻意不同。 */}
         <label className="flex h-7 w-[220px] items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2">
           <Search size={12} strokeWidth={2} aria-hidden className="shrink-0 text-ink-fg-3" />
@@ -942,8 +1165,59 @@ export function FolderView({
             className="min-w-0 flex-1 bg-transparent text-meta text-ink-fg outline-none placeholder:text-ink-fg-3"
           />
         </label>
+        {selecting ? (
+          <div
+            role="toolbar"
+            aria-label={t('library.selection.toolbarAria')}
+            data-testid="library-selection-bar"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <span className="text-aux font-medium text-ink-fg">
+              {t('library.selection.count', { n: selectedFiles.length })}
+            </span>
+            <Button size="sm" variant="secondary" onClick={moveSelection}>
+              <FolderInput size={13} aria-hidden />
+              {t('library.actions.moveTo')}
+            </Button>
+            <HoverTip
+              asChild
+              text={
+                trashableSelected.length === 0
+                  ? t('library.selection.trashMountHint')
+                  : t('library.actions.moveToTrash')
+              }
+            >
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-disabled={trashableSelected.length === 0 || undefined}
+                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                onClick={trashSelection}
+              >
+                <Trash2 size={13} aria-hidden />
+                {t('library.actions.moveToTrash')}
+              </Button>
+            </HoverTip>
+            <HoverTip asChild text={t('library.selection.clear')} shortcut="librarySelectClear">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  clearSelection()
+                  // 这个按钮随即消失：焦点交回列表里那个 Tab 停靠点，不掉到 body 上。
+                  rootRef.current
+                    ?.querySelector<HTMLElement>('[data-nav-item][tabindex="0"]')
+                    ?.focus()
+                }}
+              >
+                <X size={13} aria-hidden />
+                {t('library.selection.clear')}
+              </Button>
+            </HoverTip>
+          </div>
+        ) : null}
         <div className="ml-auto flex items-center gap-2">
-          {readonly || trash ? null : (
+          {readonly || trash || selecting ? null : (
             <>
               <HoverTip asChild text={t('library.tree.menu.newMarkdown')} shortcut="libraryNew">
                 <Button size="sm" variant="secondary" onClick={() => onNewMarkdown()}>
@@ -1082,7 +1356,8 @@ export function FolderView({
               <Tile
                 key={file.id ?? `a:${file.attachment_id}`}
                 file={file}
-                onOpen={() => onOpenFile(file)}
+                selected={isSelected(file)}
+                onOpen={(event) => activateFile(file, event)}
                 onMenu={(el) => openMenu(file, el)}
                 onContextMenu={(event) => openMenuAtCursor(file, event)}
                 {...roving(navKeyOf(file))}
@@ -1110,7 +1385,8 @@ export function FolderView({
                 key={file.id ?? `a:${file.attachment_id}`}
                 file={file}
                 projection={projection}
-                onOpen={() => onOpenFile(file)}
+                selected={isSelected(file)}
+                onOpen={(event) => activateFile(file, event)}
                 onMenu={(el) => openMenu(file, el)}
                 onContextMenu={(event) => openMenuAtCursor(file, event)}
                 {...roving(navKeyOf(file))}

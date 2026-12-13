@@ -1058,6 +1058,16 @@
       "noCandidates": "No active matters are available",
       "candidatesFailed": "Couldn't load matters to add to"
     },
+    "picker": {
+      "title": "Add to matter",
+      "desc": "Pick a matter to add “{name}” to as a resource.",
+      "recent": "Recently updated",
+      "results": "Search results",
+      "listAria": "Matters to choose from",
+      "alreadyLinked": "Already in this matter",
+      "noMatch": "No matching active matters",
+      "linkFailed": "Couldn't add to matter “{title}”"
+    },
     "chat": {
       "title": "Matter chat",
       "agentName": "Matter Agent",

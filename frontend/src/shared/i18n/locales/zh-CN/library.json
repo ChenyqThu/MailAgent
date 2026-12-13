@@ -359,6 +359,7 @@
       "to": "到",
       "keepDesc": "选一个文件夹，把这个附件存进去。存好之后，邮件删了它也还在。",
       "moveDesc": "选一个新位置。事项和对话里的链接不会断。",
+      "moveDescMany": "选一个新位置，把这 {n} 个文件移过去。事项和对话里的链接不会断。",
       "exportDesc": "选一个文件夹，把这份报告存成 Markdown。",
       "treeAria": "文件夹",
       "emptyFolder": "这个文件夹里没有文件",
@@ -394,6 +395,31 @@
       "derivedFailed": "没能把解析出的文字存为 Markdown",
       "openFailed": "这个文件打不开",
       "actionFailed": "没能完成，请稍后再试"
+    },
+    "selection": {
+      "count": "已选 {n} 个",
+      "toolbarAria": "已选文件的操作",
+      "selected": "已选中",
+      "select": "选中",
+      "deselect": "取消选中",
+      "selectAll": "全选",
+      "clear": "取消选择",
+      "trashMountHint": "挂载的文件夹里的文件会进系统废纸篓，请逐个删除",
+      "paletteTitle": "已选的 {n} 个文件",
+      "paletteSelect": "选中「{name}」",
+      "paletteDeselect": "取消选中「{name}」",
+      "paletteMove": "把已选的 {n} 个文件移到…",
+      "paletteTrash": "把已选的 {n} 个文件移到废纸篓",
+      "moved": "已把 {n} 个文件移到「{path}」",
+      "trashed": "已把 {n} 个文件移到废纸篓",
+      "moveFailed": "有 {n} 个文件没能移动",
+      "trashFailed": "有 {n} 个文件没能移到废纸篓",
+      "leftInPlace": "没成功的文件留在原处，可以重试。"
+    },
+    "crossLink": {
+      "addToMatter": "添加到事项…",
+      "sendByEmail": "用邮件发送",
+      "mattersOff": "事项功能没有开启"
     },
     "error": {
       "mountRejected": "这个位置不能添加：系统目录、个人主目录本身和资料库自己的目录都不支持。请选一个具体的子文件夹。",

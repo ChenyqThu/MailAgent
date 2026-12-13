@@ -37,8 +37,8 @@ import {
   chatSourceSessionId,
   derivedSourceId,
   displayName,
-  libraryResourceKey,
   mailSourceAttachmentId,
+  matterResourceKeyOf,
   type LibraryFileRef
 } from './fileMeta'
 import { useLibraryFileQuery } from './hooks'
@@ -154,11 +154,9 @@ export function FileRelations({ file, onSelectFile }: FileRelationsProps): React
   const derivedFrom = derivedSourceId(file)
   const chatSessionId = chatSourceSessionId(file)
 
-  // 反查：这份资料被哪些事项挂着。投影行没有 library id ⇒ 不可能被挂，也就不发请求。
-  const lookupKeys = useMemo(
-    () => (file.id === null ? [] : [libraryResourceKey(file.id)]),
-    [file.id]
-  )
+  // 反查：这份资料被哪些事项挂着。投影行按附件 id 查（事项里挂邮件附件用的就是它）。
+  const resourceKey = matterResourceKeyOf(file)
+  const lookupKeys = useMemo(() => (resourceKey === null ? [] : [resourceKey]), [resourceKey])
   const linksQuery = useQuery({
     queryKey: qk.matters.resourceLookup('mailagent', lookupKeys),
     queryFn: () => mattersApi.lookupResourceLinks('mailagent', lookupKeys),

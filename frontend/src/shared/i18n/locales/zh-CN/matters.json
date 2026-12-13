@@ -1058,6 +1058,16 @@
       "noCandidates": "没有可加入的进行中事项",
       "candidatesFailed": "可加入的事项没能加载"
     },
+    "picker": {
+      "title": "添加到事项",
+      "desc": "选一个事项，把「{name}」作为资料加进去。",
+      "recent": "最近更新",
+      "results": "搜索结果",
+      "listAria": "可选的事项",
+      "alreadyLinked": "已在这个事项里",
+      "noMatch": "没有找到匹配的进行中事项",
+      "linkFailed": "没能添加到事项「{title}」"
+    },
     "chat": {
       "title": "事项对话",
       "agentName": "事项 Agent",

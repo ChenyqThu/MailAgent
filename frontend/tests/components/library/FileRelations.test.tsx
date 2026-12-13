@@ -8,7 +8,7 @@
 //   · `source='chat'` 的 `source_ref` 前半段是 session id，**空会话段没有落点**（新会话首条
 //     消息发出时 session 还没持久化）—— 那种行不该画一枚点不动的 chip；
 //   · 事项反查用 `library:{id}` 走既有的 `GET /matters/links/by-resource`；投影行没有
-//     library id ⇒ 一条请求都不该发。
+//     library id，按 `attachment:{id}` 反查。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -127,10 +127,12 @@ describe('资料详情的关联行', () => {
     expect(api.attachment).not.toHaveBeenCalled()
   })
 
-  test('🔴 投影行没有 library id ⇒ 一条事项反查请求都不发', async () => {
+  test('投影行没有 library id ⇒ 按 attachment:{id} 反查（事项里挂邮件附件用的就是它）', async () => {
     renderRelations(detail({ id: null, is_projection: true, attachment_id: 9, internal_id: 501 }))
     await screen.findByTestId('library-relation-mail')
-    expect(mattersApi.lookupResourceLinks).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(mattersApi.lookupResourceLinks).toHaveBeenCalledWith('mailagent', ['attachment:9'])
+    )
   })
 
   test('点「来源邮件」→ 邮件被设成 nav target（跳转走既有通道，不新造）', async () => {

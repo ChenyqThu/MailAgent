@@ -232,10 +232,17 @@ const PALETTE_SURFACES: readonly PaletteSurface[] = [
   },
   {
     workspace: 'library',
+    level: 'selection',
+    file: `${C}/library/FolderView.tsx`,
+    scope: 'library-selection',
+    mustInclude: ['select-all', 'move-selected', 'trash-selected', 'clear-selection']
+  },
+  {
+    workspace: 'library',
     level: 'object',
     file: `${C}/library/FilePreview.tsx`,
     scope: 'library-file',
-    mustInclude: ['chat', 'keep', 'open', 'reveal', 'savemd', 'move']
+    mustInclude: ['chat', 'keep', 'open', 'reveal', 'savemd', 'move', 'addToMatter', 'sendByEmail']
   },
   // ── 日历 ──
   {

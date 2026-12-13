@@ -43,6 +43,9 @@ interface Props {
    *  `parentPath`（打开时展开、滚动到它）只在 `move` 档用得着 —— `keep` 的来源是邮件附件、
    *  `export` 的来源是一份报告，两者在库里都还没有路径。 */
   file: { filename: string; path?: string; parentPath?: string }
+  /** 一次移动几个文件（只用于 `move`）。多于一个时 `file` 只看 `parentPath`：描述句说明数量，
+   *  「从 → 到」两端都是文件夹。 */
+  count?: number
   /** 额外禁选的文件夹（如「移到…」里文件当前所在的文件夹）。 */
   disabledPaths?: readonly string[]
   busy?: boolean
@@ -82,6 +85,7 @@ export function FolderPickerDialog({
   onOpenChange,
   mode,
   file,
+  count = 1,
   disabledPaths = [],
   busy = false,
   onConfirm
@@ -144,7 +148,9 @@ export function FolderPickerDialog({
       ? anchor
       : null)
 
-  const destination = `${target === null ? '…' : displayPath(target, t)} / ${file.filename}`
+  const many = mode === 'move' && count > 1
+  const targetLabel = target === null ? '…' : displayPath(target, t)
+  const destination = many ? targetLabel : `${targetLabel} / ${file.filename}`
   const confirmable = target !== null && target !== MOUNTS_GROUP_PATH && !busy
 
   return (
@@ -158,7 +164,11 @@ export function FolderPickerDialog({
       <DialogContent className="w-[520px]">
         <DialogHeader>
           <DialogTitle>{t(TITLE_KEY[mode])}</DialogTitle>
-          <DialogDescription>{t(DESC_KEY[mode], { name: file.filename })}</DialogDescription>
+          <DialogDescription>
+            {many
+              ? t('library.picker.moveDescMany', { n: count })
+              : t(DESC_KEY[mode], { name: file.filename })}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-2.5">
           <div className="max-h-64 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-1 scrollbar-thin">
@@ -194,7 +204,9 @@ export function FolderPickerDialog({
           ) : (
             <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-micro">
               <span className="text-ink-fg-3">{t('library.picker.from')}</span>
-              <span className="text-ink-fg-2">{displayPath(file.path ?? '', t)}</span>
+              <span className="text-ink-fg-2">
+                {displayPath((many ? file.parentPath : file.path) ?? '', t)}
+              </span>
               <span className="text-ink-fg-3">{t('library.picker.to')}</span>
               <span className="text-ink-fg">{destination}</span>
             </div>

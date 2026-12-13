@@ -76,7 +76,12 @@ import type {
 } from '@shared/api/types'
 
 import { EmailBodyFrame } from '../EmailBodyFrame'
-import { hasAttachmentSource, isOverlayMode, type ComposeTabDraft } from './composeTabDraft'
+import {
+  hasAttachmentSource,
+  isOverlayMode,
+  type ComposeTabDraft,
+  type ComposeTabDraftAttachment
+} from './composeTabDraft'
 import { ComposeEditor, ComposeFormatToolbar } from './ComposeEditor'
 import { MANY_RECIPIENTS, SendConfirmDialog } from './ComposeDialogs'
 import {
@@ -185,6 +190,9 @@ interface Props {
   initialTo?: readonly string[]
   /** mode='new' 专用：预填抄送（WP5「写邮件并抄送上级」）。 */
   initialCc?: readonly string[]
+  /** mode='new' 专用：预填附件（资料库「用邮件发送」）。面板已经开着时再传一份新的，
+   *  追加到现有附件后面。 */
+  initialAttachments?: readonly ComposeTabDraftAttachment[]
   /** 08-27 标签工作区 —— 每标签 compose 现场快照（overlay 三模式 + draft-edit）。 */
   initialTabDraft?: ComposeTabDraft | null
 }
@@ -227,6 +235,7 @@ function ComposePanelBody({
   guardRef,
   initialTo,
   initialCc,
+  initialAttachments,
   initialTabDraft,
   onRemount
 }: Props & { onRemount: () => void }): React.ReactElement {
@@ -240,7 +249,10 @@ function ComposePanelBody({
   const place = useMemo<ComposePlace>(() => ({ mode, internalId }), [mode, internalId])
   const source = useComposeRestoreSource({
     place,
-    prefilled: (initialTo?.length ?? 0) > 0 || (initialCc?.length ?? 0) > 0,
+    prefilled:
+      (initialTo?.length ?? 0) > 0 ||
+      (initialCc?.length ?? 0) > 0 ||
+      (initialAttachments?.length ?? 0) > 0,
     initialTabDraft
   })
 
@@ -567,6 +579,25 @@ function ComposePanelBody({
 
   const [recovery, setRecovery] = useState<'full' | 'trimmed' | null>(null)
   const [sendUnknown, setSendUnknown] = useState(false)
+  // 预填附件不算改动：和预填收件人一样，什么都没写就关掉不留草稿。
+  const appliedAttachmentsRef = useRef<readonly ComposeTabDraftAttachment[] | null>(null)
+  const attachList = attachments.attachList
+  useEffect(() => {
+    if (!isNew || !planApplied || !initialAttachments) return
+    if (appliedAttachmentsRef.current === initialAttachments) return
+    appliedAttachmentsRef.current = initialAttachments
+    // 同一个文件再送一次不重复附上（同资料库选择器的判据）。
+    const fresh = initialAttachments.filter(
+      (a) =>
+        !attachList.some(
+          (c) =>
+            (a.libraryFileId !== undefined && c.libraryFileId === a.libraryFileId) ||
+            (a.attachmentId !== undefined && c.attachmentId === a.attachmentId)
+        )
+    )
+    if (fresh.length > 0) restoreSnapshotAttachments(fresh, { keepExisting: true })
+  }, [isNew, planApplied, initialAttachments, attachList, restoreSnapshotAttachments])
+
   const handleRestore = useCallback(
     ({ draft: snap, from }: ComposeRestore) => {
       setTo([...snap.to])

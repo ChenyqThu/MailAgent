@@ -23,12 +23,14 @@ import {
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
+  BriefcaseBusiness,
   Clock3,
   Download,
   ExternalLink,
   FileDown,
   FolderInput,
   FolderOpen,
+  Mail,
   Pencil,
   RotateCcw,
   Sparkles,
@@ -43,6 +45,8 @@ import type { ShortcutId } from '@shared/keymap'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { useMattersEnabled } from '@shared/components/matters/hooks'
+import { MatterPickerDialog } from '@shared/components/matters/MatterPickerDialog'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
@@ -53,6 +57,7 @@ import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorKindOf } from '@shared/lib/describeError'
 import { caps } from '@shared/lib/caps'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
+import { openNewComposeWithAttachments } from '@shared/state/compose-new'
 import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
 import { useLibraryTree } from '@shared/state/library-tree'
 
@@ -69,6 +74,7 @@ import {
   libraryErrorReason,
   libraryErrorText,
   libraryIconTone,
+  matterResourceKeyOf,
   openActionLabel,
   splitFilename,
   trashDaysLeft,
@@ -435,6 +441,19 @@ export function FilePreview({
   // 挂载区的删除交给系统废纸篓，网页版做不到。
   const trashBlocked = file !== null && file.mount_id > 0 && desktopOnly !== null
   const canHistory = file !== null && file.id !== null
+  // 跨对象入口：库内文件按 library_file_id、邮件附件按 attachment_id 交出去。
+  const mattersEnabled = useMattersEnabled()
+  const resourceKey = file === null ? null : matterResourceKeyOf(file)
+  const [matterPickerOpen, setMatterPickerOpen] = useState(false)
+  const canAddToMatter = mattersEnabled && resourceKey !== null && file?.status !== 'trashed'
+  const canSendByEmail = resourceKey !== null && present && !mountUnavailable
+  const sendByEmail = (target: LibraryFile): void => {
+    openNewComposeWithAttachments([
+      target.id !== null
+        ? { filename: target.filename, size: target.size_bytes, libraryFileId: target.id }
+        : { filename: target.filename, size: target.size_bytes, attachmentId: target.attachment_id }
+    ])
+  }
 
   const startEdit = useCallback((event: KeyboardEvent): boolean => {
     if (!isLibraryContentKey(event) || activatesFocusedControl(event)) return false
@@ -523,6 +542,22 @@ export function FilePreview({
             icon: FolderOpen,
             enabled: !projection && present && !mountUnavailable && desktopOnly === null,
             run: () => actions.reveal(file)
+          },
+          {
+            id: 'addToMatter',
+            label: t('library.crossLink.addToMatter'),
+            keywords: ['matter', 'link', '事项', '关联'],
+            icon: BriefcaseBusiness,
+            enabled: canAddToMatter,
+            run: () => setMatterPickerOpen(true)
+          },
+          {
+            id: 'sendByEmail',
+            label: t('library.crossLink.sendByEmail'),
+            keywords: ['email', 'send', 'attach', '邮件', '发送', '附件'],
+            icon: Mail,
+            enabled: canSendByEmail,
+            run: () => sendByEmail(file)
           },
           {
             id: 'history',
@@ -708,6 +743,25 @@ export function FilePreview({
       onSelect: () => actions.reveal(file)
     })
   }
+  if (resourceKey !== null && file.status !== 'trashed') {
+    menu.push({
+      kind: 'action',
+      id: 'addToMatter',
+      label: t('library.crossLink.addToMatter'),
+      icon: <BriefcaseBusiness size={13} aria-hidden />,
+      disabled: !mattersEnabled,
+      description: mattersEnabled ? undefined : t('library.crossLink.mattersOff'),
+      onSelect: () => setMatterPickerOpen(true)
+    })
+    menu.push({
+      kind: 'action',
+      id: 'sendByEmail',
+      label: t('library.crossLink.sendByEmail'),
+      icon: <Mail size={13} aria-hidden />,
+      disabled: !canSendByEmail,
+      onSelect: () => sendByEmail(file)
+    })
+  }
   if (file.kind !== 'markdown' && !readonly && parsedMarkdown !== null) {
     menu.push({
       kind: 'action',
@@ -836,6 +890,13 @@ export function FilePreview({
       </div>
       {file.id !== null ? (
         <HistoryDrawer open={history} onOpenChange={setHistory} file={file} />
+      ) : null}
+      {resourceKey !== null && mattersEnabled ? (
+        <MatterPickerDialog
+          open={matterPickerOpen}
+          onOpenChange={setMatterPickerOpen}
+          resource={{ externalKey: resourceKey, title: file.filename }}
+        />
       ) : null}
       {projection && present ? (
         <div className="shrink-0 border-t border-ink-border px-4 py-2">

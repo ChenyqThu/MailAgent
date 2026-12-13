@@ -58,6 +58,8 @@ export type ShortcutScope =
   | 'matters'
   /** Active when the library page is mounted. */
   | 'library'
+  /** 资料库文件夹视图里的多选（选中、全选、取消选择）。 */
+  | 'librarySelection'
   /** Active when the reports page is mounted. */
   | 'reports'
   /** Active when the team page is mounted. */
@@ -1515,6 +1517,31 @@ const CATALOG = [
     wired: true,
     surface: MANUAL
   }),
+  // ── 资料库多选（FolderView 注册；Esc 与预览面的 libraryBack 分属两个作用域，不会同时在场）──
+  binding({
+    id: 'librarySelectToggle',
+    scope: 'librarySelection',
+    spec: 'space',
+    display: 'Space',
+    wired: true,
+    surface: MANUAL
+  }),
+  binding({
+    id: 'librarySelectAll',
+    scope: 'librarySelection',
+    spec: 'cmd+a',
+    display: '⌘A',
+    wired: true,
+    surface: MANUAL
+  }),
+  binding({
+    id: 'librarySelectClear',
+    scope: 'librarySelection',
+    spec: 'esc',
+    display: 'Esc',
+    wired: true,
+    surface: MANUAL
+  }),
   // ── Reports ───────────────────────────────────────────────────────────
   binding({
     id: 'reportsNavDown',
@@ -1682,6 +1709,7 @@ export function groupByScope(): Record<ShortcutScope, ShortcutDef[]> {
     today: [],
     matters: [],
     library: [],
+    librarySelection: [],
     reports: [],
     agents: [],
     settings: [],
@@ -1709,6 +1737,7 @@ export const SCOPE_ORDER: ReadonlyArray<ShortcutScope> = [
   'sessions',
   'groups',
   'library',
+  'librarySelection',
   'reports',
   'agents',
   'settings',
