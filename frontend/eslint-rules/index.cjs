@@ -19,6 +19,19 @@ module.exports = {
     'no-transition-all': require('./rules/no-transition-all.cjs'),
     'no-mailbox-literals': require('./rules/no-mailbox-literals.cjs'),
     'no-banned-gsap-ease': require('./rules/no-banned-gsap-ease.cjs'),
-    'no-hardcoded-locale-format': require('./rules/no-hardcoded-locale-format.cjs')
+    'no-hardcoded-locale-format': require('./rules/no-hardcoded-locale-format.cjs'),
+    // 交互与文案约定：一律 error，存量走按文件计数基线（lib/baseline.cjs，基线只降不升）。
+    'no-raw-error-text': require('./rules/no-raw-error-text.cjs'),
+    'failure-toast-exit': require('./rules/failure-toast-exit.cjs'),
+    'mutation-trigger-needs-pending': require('./rules/mutation-trigger-needs-pending.cjs'),
+    'no-cjk-literal-in-jsx': require('./rules/no-cjk-literal-in-jsx.cjs'),
+    'no-raw-enum-on-screen': require('./rules/no-raw-enum-on-screen.cjs'),
+    'refetch-says-reload': require('./rules/refetch-says-reload.cjs'),
+    'no-raw-shortcut-key': require('./rules/no-raw-shortcut-key.cjs'),
+    'no-literal-shortcut-text': require('./rules/no-literal-shortcut-text.cjs'),
+    'no-build-target-probe': require('./rules/no-build-target-probe.cjs'),
+    'no-title-on-interactive': require('./rules/no-title-on-interactive.cjs'),
+    'icon-button-needs-tip': require('./rules/icon-button-needs-tip.cjs'),
+    'no-adhoc-scrim': require('./rules/no-adhoc-scrim.cjs')
   }
 }

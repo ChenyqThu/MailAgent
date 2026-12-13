@@ -8,6 +8,11 @@
 //   const baseline = createBaseline(context, 'xxx-baseline.json')
 //   命中时 baseline.hit({ node, messageId, data })；返回的 visitor 里挂 'Program:exit': baseline.exit
 //   module.exports.baselineFile = 'xxx-baseline.json'（tests/eslint-rules.baselines.test.ts 靠它找到规则）
+// 一条规则按 messageId 分两份基线时，各建一个 createBaseline，exit 都要调，并导出
+//   module.exports.baselineFiles = { 'a-baseline.json': ['messageIdA'], 'b-baseline.json': ['messageIdB'] }
+//
+// 环境变量 MAILAGENT_BASELINE_COUNT_ALL=1 时把基线当作空的（每一处命中都报），
+// 只给 eslint-rules/sync-baselines.cjs 按实际值重写基线用。
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -47,7 +52,8 @@ function createBaseline(context, baselineFile) {
     ? baselineFile
     : path.join(RULES_DIR, baselineFile)
   const file = relPathOf(context)
-  const entry = loadBaseline(baselinePath)[file]
+  const entry =
+    process.env.MAILAGENT_BASELINE_COUNT_ALL === '1' ? undefined : loadBaseline(baselinePath)[file]
   const allowed = typeof entry === 'number' ? entry : 0
   let seen = 0
   return {
@@ -72,4 +78,4 @@ function createBaseline(context, baselineFile) {
   }
 }
 
-module.exports = { createBaseline, BASELINE_MESSAGES }
+module.exports = { createBaseline, relPathOf, BASELINE_MESSAGES }

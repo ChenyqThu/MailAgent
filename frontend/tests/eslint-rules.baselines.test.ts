@@ -14,7 +14,10 @@ import { describe, expect, test } from 'vitest'
 
 const require = createRequire(import.meta.url)
 const plugin = require('../eslint-rules/index.cjs') as {
-  rules: Record<string, Rule.RuleModule & { baselineFile?: string }>
+  rules: Record<
+    string,
+    Rule.RuleModule & { baselineFile?: string; baselineFiles?: Record<string, string[]> }
+  >
 }
 
 const FRONTEND_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -42,10 +45,15 @@ function sample(files: string[], size: number): string[] {
 }
 
 const baselineFiles = readdirSync(RULES_DIR).filter((f) => f.endsWith('-baseline.json'))
-const rulesWithBaseline = Object.entries(plugin.rules).filter(
-  (entry): entry is [string, Rule.RuleModule & { baselineFile: string }] =>
-    typeof entry[1].baselineFile === 'string'
-)
+// 一条规则通常认领一份基线（baselineFile）；按 messageId 分档的规则认领多份（baselineFiles）。
+const rulesWithBaseline = Object.entries(plugin.rules).flatMap(([name, def]) => {
+  const files = def.baselineFiles
+    ? Object.keys(def.baselineFiles)
+    : def.baselineFile
+      ? [def.baselineFile]
+      : []
+  return files.map((baselineFile) => [name, { baselineFile }] as const)
+})
 
 describe('eslint baselines', () => {
   test('每份基线都有规则认领', () => {

@@ -454,7 +454,7 @@ export function FilePreview({
       // 看着打开的文件时误按一下不该把它移进废纸篓。
       if (!isLibraryContentKey(event) || isEditableTarget(event.target) || file === null)
         return false
-      if (event.key === 'Delete' && !event.metaKey && !event.ctrlKey) return false
+      if (!event.metaKey && !event.ctrlKey) return false
       event.preventDefault()
       actions.trash(file)
       return true

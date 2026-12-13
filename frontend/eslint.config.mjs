@@ -12,6 +12,70 @@ import eslintPluginReactRefresh from 'eslint-plugin-react-refresh'
 const require = createRequire(import.meta.url)
 const localRules = require('./eslint-rules/index.cjs')
 
+// no-restricted-imports 的各条限制。flat config 里后面的同名规则是整体覆盖、不合并，
+// 所以个别文件要放行其中一条时，用 restrictedImports('<键>') 重新生成去掉那一条的整条规则。
+const IMPORT_RESTRICTIONS = {
+  gsap: {
+    paths: [
+      {
+        name: 'gsap',
+        message: 'Import gsap/useGSAP/Flip/DUR from @shared/lib/gsap instead of direct gsap.'
+      }
+    ],
+    patterns: [
+      {
+        regex: '^gsap/',
+        message: 'Import gsap/useGSAP/Flip/DUR from @shared/lib/gsap instead of direct gsap/*.'
+      }
+    ]
+  },
+  // gatewayErrorText 只给真正打网关的调用（群聊发消息、停止）用。
+  gatewayErrorText: {
+    patterns: [
+      {
+        regex: '(^|/)groupPresentation$',
+        importNames: ['gatewayErrorText'],
+        message:
+          'gatewayErrorText is for gateway calls in GroupChatView only — other failures go through toastFailure / describeError.'
+      }
+    ]
+  },
+  // 按键只走 keymap，组件不直接用总线。isEditableTarget 等工具函数照常可以引入。
+  useShortcut: {
+    patterns: [
+      {
+        regex: '(^|/)useShortcut$',
+        importNames: ['useShortcut'],
+        message:
+          'Register keys by keymap id: useKeymapShortcut / useKeymapAction / matchesKeymap from @shared/hooks/useKeymapShortcut.'
+      }
+    ]
+  },
+  // 滚动位置和焦点的保存与恢复只走 useViewMemory（第一次打开的对象从顶部开始）。
+  objectTabScroll: {
+    patterns: [
+      {
+        regex: '(^|/)tab-workspace-bridge$',
+        importNames: ['getObjectTabScroll', 'saveObjectTabScroll'],
+        message: 'Use useViewMemory(routeKey, objectKey) from @shared/hooks/useViewMemory.'
+      }
+    ]
+  }
+}
+
+function restrictedImports(...except) {
+  const kept = Object.entries(IMPORT_RESTRICTIONS)
+    .filter(([key]) => !except.includes(key))
+    .map(([, restriction]) => restriction)
+  return [
+    'error',
+    {
+      paths: kept.flatMap((restriction) => restriction.paths ?? []),
+      patterns: kept.flatMap((restriction) => restriction.patterns ?? [])
+    }
+  ]
+}
+
 export default defineConfig(
   {
     ignores: [
@@ -103,30 +167,47 @@ export default defineConfig(
       'mailagent/no-mailbox-literals': 'error',
       'mailagent/no-banned-gsap-ease': 'error',
       'mailagent/no-hardcoded-locale-format': 'error',
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'gsap',
-              message: 'Import gsap/useGSAP/Flip/DUR from @shared/lib/gsap instead of direct gsap.'
-            }
-          ],
-          patterns: [
-            {
-              regex: '^gsap/',
-              message: 'Import gsap/useGSAP/Flip/DUR from @shared/lib/gsap instead of direct gsap/*.'
-            }
-          ]
-        }
-      ]
+      // 交互与文案约定。一律 error；存量在 eslint-rules/*-baseline.json 里按文件计数放行，
+      // 只降不升（修掉一处就把对应基线减 1，`node eslint-rules/sync-baselines.cjs` 可以整体重算）。
+      'mailagent/no-raw-error-text': 'error',
+      'mailagent/failure-toast-exit': 'error',
+      'mailagent/mutation-trigger-needs-pending': 'error',
+      'mailagent/no-cjk-literal-in-jsx': 'error',
+      'mailagent/no-raw-enum-on-screen': 'error',
+      'mailagent/refetch-says-reload': 'error',
+      'mailagent/no-raw-shortcut-key': 'error',
+      'mailagent/no-literal-shortcut-text': 'error',
+      'mailagent/no-build-target-probe': 'error',
+      'mailagent/no-title-on-interactive': 'error',
+      'mailagent/icon-button-needs-tip': 'error',
+      'mailagent/no-adhoc-scrim': 'error',
+      'no-restricted-imports': restrictedImports()
     }
   },
   {
     files: ['src/shared/lib/gsap.ts'],
-    rules: {
-      'no-restricted-imports': 'off'
-    }
+    rules: { 'no-restricted-imports': restrictedImports('gsap') }
+  },
+  {
+    files: [
+      'src/shared/components/agents/groups/GroupChatView.tsx',
+      // 临时放行：新建群聊的失败提示迁到 toastFailure 后删掉这一行。
+      'src/shared/components/agents/groups/NewGroupDialog.tsx'
+    ],
+    rules: { 'no-restricted-imports': restrictedImports('gatewayErrorText') }
+  },
+  {
+    files: ['src/shared/hooks/useKeymapShortcut.ts'],
+    rules: { 'no-restricted-imports': restrictedImports('useShortcut') }
+  },
+  {
+    files: [
+      'src/shared/hooks/useViewMemory.ts',
+      // 临时放行：这两处迁到 useViewMemory 后删掉。
+      'src/shared/components/matters/MatterDetail.tsx',
+      'src/shared/components/email/detail/useEmailTabSync.ts'
+    ],
+    rules: { 'no-restricted-imports': restrictedImports('objectTabScroll') }
   },
   eslintConfigPrettier,
   {
