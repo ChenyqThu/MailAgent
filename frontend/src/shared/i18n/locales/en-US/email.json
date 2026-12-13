@@ -776,8 +776,7 @@
     "total": "Total",
     "cacheTarget": "Target ≥ 70%",
     "rangeDays": "{n, plural, one {# day} other {# days}}",
-    "errorHint": "The background service isn't responding. Make sure the mail service is running, then select Retry.",
-    "retry": "Retry",
+    "errorHint": "The background service isn't responding. Make sure it's running, then select Reload.",
     "byModelTokensHint": "Input {input} · Output {output} · Cache hits {cached}",
     "status": {
       "success": "Succeeded",

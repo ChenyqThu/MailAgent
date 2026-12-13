@@ -130,11 +130,13 @@ describe('AdminPage — 派发队列 (outbox) 卡', () => {
     renderPage()
 
     const card = await waitFor(() => screen.getByTestId('admin-outbox'))
-    expect(card.textContent).toContain('mailapp')
-    expect(card.textContent).toContain('notion')
+    // 派发目标用产品里的叫法，不显示内部代号。
+    expect(card.textContent).toContain('邮箱')
+    expect(card.textContent).not.toContain('mailapp')
+    expect(card.textContent).toContain('Notion')
     // 年龄四档全在（含 0 的档也要在：缺档 = 读者以为没这个区间）。
-    expect(card.textContent).toContain('>30m')
-    expect(card.textContent).toContain('<1m')
+    expect(card.textContent).toContain('超过 30 分钟')
+    expect(card.textContent).toContain('1 分钟内')
   })
 
   test('_source=error → 说「读取失败」而不是画一排 0（0 会被当成队列是空的）', async () => {
@@ -146,7 +148,9 @@ describe('AdminPage — 派发队列 (outbox) 卡', () => {
 
     const card = await waitFor(() => screen.getByTestId('admin-outbox'))
     expect(card.textContent).toContain('读取失败')
-    expect(card.textContent).toContain('no such table')
+    // 原始报错只进「复制详情」。
+    expect(card.textContent).not.toContain('no such table')
+    expect(within(card).getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     // 卡里一个计数都不该有（「待派发」这个词在顶部健康行也出现，所以限定在卡内）。
     expect(within(card).queryByText(i18n.t('admin.outbox.pending'))).toBeNull()
   })
@@ -199,7 +203,7 @@ describe('AdminPage — 死信「计数 + 展开」', () => {
   })
 
   // 🔴 后台不可达时绝不能说「无死信邮件」：用户正是觉得出问题才来看这页。
-  test('读失败 → 说「无法读取」+ 重试，不显示绿色的「无死信邮件」；重试成功后才落真空态', async () => {
+  test('读失败 → 说「无法读取」+ 重新加载，不显示绿色的「无死信邮件」；重试成功后才落真空态', async () => {
     primeQueries()
     statsFn.mockResolvedValue(stats())
     deadLetterListFn.mockReset()
@@ -215,7 +219,7 @@ describe('AdminPage — 死信「计数 + 展开」', () => {
     expect(heading.textContent).toContain('—')
     expect(heading.querySelector('svg.text-ok')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('admin.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     await waitFor(() => expect(screen.getByText(i18n.t('admin.noDeadLetter'))).toBeTruthy())
   })
 
@@ -270,7 +274,7 @@ describe('SystemHealthRow — 只放能回答「要不要动手」的量', () =>
     await waitFor(() => expect(screen.getByTestId('health-dead-letter').textContent).toContain('1'))
     const row = screen.getByTestId('system-health-row')
     // 🔴 判据是「最老那一档」：3 条全卡在 >30m，只给 "3" 看不出严重性。
-    expect(screen.getByTestId('health-outbox').textContent).toContain('3 · >30m')
+    expect(screen.getByTestId('health-outbox').textContent).toContain('3 条 · 最久超过 30 分钟')
     expect(row.textContent).toContain('v41')
   })
 
@@ -424,7 +428,7 @@ describe('AdminPage — 健康行的格子能点到对应区块', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('应为 v41')
   })
 
-  test('状态分布显示能看懂的状态名，没见过的状态显示原值', async () => {
+  test('状态分布显示能看懂的状态名，没见过的状态显示通用说法、原值放悬停说明', async () => {
     statsFn.mockResolvedValue({
       ...stats(),
       sync_store: {
@@ -435,6 +439,7 @@ describe('AdminPage — 健康行的格子能点到对应区块', () => {
     renderPage()
     expect(await screen.findByText('没能取到邮件内容')).toBeTruthy()
     expect(screen.queryByText('fetch_failed')).toBeNull()
-    expect(screen.getByText('brand_new')).toBeTruthy()
+    expect(screen.queryByText('brand_new')).toBeNull()
+    expect(screen.getByTitle('brand_new').textContent).toBe(i18n.t('common.unknownValue'))
   })
 })

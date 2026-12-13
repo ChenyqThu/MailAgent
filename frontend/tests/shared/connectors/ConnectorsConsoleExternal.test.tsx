@@ -515,17 +515,17 @@ describe('ConnectorsConsole — 工具三档（默认折叠 + 危险确认）', 
     ) as HTMLElement
     fireEvent.click(within(seg).getByRole('button', { name: MODE.auto }))
     expect(connectorApi.setToolMode).not.toHaveBeenCalled()
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('settings.connectors.destructiveAutoDialog.title')).toBeTruthy()
     fireEvent.click(
       within(dialog).getByRole('button', {
-        name: 'settings.connectors.destructiveAutoDialog.cancel'
+        name: 'common.cancel'
       })
     )
     expect(connectorApi.setToolMode).not.toHaveBeenCalled()
 
     fireEvent.click(within(seg).getByRole('button', { name: MODE.auto }))
-    const dialog2 = await screen.findByRole('dialog')
+    const dialog2 = await screen.findByRole('alertdialog')
     fireEvent.click(
       within(dialog2).getByRole('button', {
         name: 'settings.connectors.destructiveAutoDialog.confirm'
@@ -554,7 +554,7 @@ describe('ConnectorsConsole — 工具三档（默认折叠 + 危险确认）', 
       await screen.findByRole('menuitem', { name: 'settings.connectors.tools.bulk.auto' })
     )
     expect(connectorApi.bulkSetToolMode).not.toHaveBeenCalled()
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     fireEvent.click(
       within(dialog).getByRole('button', {
         name: 'settings.connectors.destructiveAutoDialog.confirm'
@@ -610,7 +610,7 @@ describe('ConnectorsConsole — 断开与切换轨道', () => {
     await selectConnector('Notion')
     fireEvent.click(await screen.findByRole('button', { name: 'settings.connectors.disconnect' }))
     expect(connectorApi.disconnect).not.toHaveBeenCalled()
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'settings.connectors.disconnectDialog.confirm' })
     )
@@ -626,7 +626,7 @@ describe('ConnectorsConsole — 断开与切换轨道', () => {
     expect(screen.queryByText('connectorsConsole.supersededByDirect')).toBeNull()
     // 双向 superseded 不能只留一句提示 —— 必须有可执行的出路。
     fireEvent.click(await screen.findByRole('button', { name: 'connectorsConsole.switchTrack' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     const box = within(dialog).getByLabelText('settings.connectors.disconnectDialog.purge')
     expect((box as HTMLInputElement).checked).toBe(true)
     fireEvent.click(
@@ -698,7 +698,7 @@ describe('ConnectorsConsole — 断开与切换轨道', () => {
     renderUi()
     await selectConnector('Atlassian')
     fireEvent.click(await screen.findByRole('button', { name: 'connectorsConsole.switchTrack' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'settings.connectors.disconnectDialog.confirm' })
     )
@@ -989,7 +989,7 @@ describe('ConnectorsConsole — 三档直接落库（补回）', () => {
       expect(connectorApi.setToolMode).toHaveBeenCalledWith('notion', 'notion_search', 'off')
     )
     // 非破坏性不该弹红确认（确认是 destructive→auto 专属的摩擦，不是每次调档都拦）。
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
 
     // 服务端回的清单里这一行仍是 auto（effective 没变）→ 点 auto = 点已选中档 = no-op。
     fireEvent.click(within(seg).getByRole('button', { name: MODE.auto }))
@@ -1109,7 +1109,7 @@ describe('ConnectorsConsole — orphan 清理（补回）', () => {
     fireEvent.click(btn)
     await waitFor(() => expect(connectorApi.purgeOrphans).toHaveBeenCalledWith('notion'))
     // 只删已失效行（恒不注册、恒不可调用）→ 低风险动作不配确认卡。
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     // invalidate 生效 = 工具清单被重新拉了一次。
     await waitFor(() => expect(connectorApi.tools).toHaveBeenCalledTimes(2))
     expect(toastSuccess).toHaveBeenCalledWith('settings.connectors.tools.purgeDone')
@@ -1258,7 +1258,7 @@ describe('ConnectorsConsole — Wave 3 managed_local（Browser Use / Desktop Use
     fireEvent.click(
       screen.getByRole('button', { name: 'settings.connectors.managed.uninstallButton' })
     )
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     fireEvent.click(
       within(dialog).getByRole('button', {
         name: 'settings.connectors.managed.uninstallButton'

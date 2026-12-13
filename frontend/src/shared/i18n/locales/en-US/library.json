@@ -266,6 +266,8 @@
       "chatArchiveTitle": "Chat attachments are saved to the library",
       "chatArchiveHint": "Saved to “Chat attachments” on send, in a folder per month. Deleting the chat doesn't delete these files.",
       "semanticTitle": "Semantic search",
+      "semanticLoading": "Loading semantic search status…",
+      "semanticLoadError": "Couldn't load semantic search status",
       "semanticNotReady": "Search matches keywords only for now. Download the semantic model or connect local Ollama to search by meaning too.",
       "downloadModel": "Download semantic model ({size})",
       "downloadFailed": "Couldn't start the model download",

@@ -25,6 +25,7 @@ import { AlertTriangle, ArrowUpCircle, Ban, Check, Hand, Info, Loader2 } from 'l
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
@@ -44,14 +45,7 @@ import type {
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@shared/components/ui/dialog'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 
 import {
   AUTH_POLL_INTERVAL_MS,
@@ -69,7 +63,6 @@ import {
   connectorErrorText,
   countOf,
   formatEpoch,
-  isWebBuild,
   lastErrorText,
   openExternal,
   readToolfaceNoticeAck,
@@ -184,7 +177,7 @@ export function ConnectorDetailPane({
   const api = useMailApi()
   const qc = useQueryClient()
   const id = connector.connector_id
-  const isWeb = isWebBuild()
+  const isWeb = !caps.connectorSetup
 
   const [starting, setStarting] = React.useState(false)
   // 在途授权流（本地视角）：deadline 到点即放弃轮询。null = 没在等。
@@ -612,7 +605,6 @@ export function ConnectorDetailPane({
               size="sm"
               variant="ghost"
               disabled={isWeb || uninstallingManaged}
-              title={isWeb ? t('settings.connectors.managed.webDisabled') : undefined}
               onClick={() => setUninstallConfirmOpen(true)}
             >
               {uninstallingManaged ? <Loader2 className="size-3.5 animate-spin" /> : null}
@@ -626,7 +618,6 @@ export function ConnectorDetailPane({
           <Button
             size="sm"
             disabled={isWeb || installingManaged || connector.platform_supported === false}
-            title={isWeb ? t('settings.connectors.managed.webDisabled') : undefined}
             onClick={() => void handleInstallManaged()}
           >
             {installingManaged ? <Loader2 className="size-3.5 animate-spin" /> : null}
@@ -636,7 +627,6 @@ export function ConnectorDetailPane({
             size="sm"
             variant="ghost"
             disabled={isWeb || uninstallingManaged}
-            title={isWeb ? t('settings.connectors.managed.webDisabled') : undefined}
             onClick={() => setUninstallConfirmOpen(true)}
           >
             {t('settings.connectors.managed.uninstallButton')}
@@ -659,7 +649,7 @@ export function ConnectorDetailPane({
               setAwaiting(null)
             }}
           >
-            {t('settings.connectors.cancel')}
+            {t('settings.connectors.cancelWait')}
           </Button>
         </>
       )
@@ -718,7 +708,6 @@ export function ConnectorDetailPane({
         <Button
           size="sm"
           disabled={isWeb || starting}
-          title={isWeb ? t('settings.connectors.connectWeb') : undefined}
           onClick={() => void handleConnect()}
         >
           {starting ? <Loader2 className="size-3.5 animate-spin" /> : null}
@@ -1152,84 +1141,60 @@ export function ConnectorDetailPane({
       <div className="mt-3">{toolsBody}</div>
 
       {/* destructive 工具设 auto 的一次性红色确认（单个 / 组级批量两形态）。 */}
-      <Dialog
+      <ConfirmDialog
         open={confirmAuto != null}
         onOpenChange={(open) => {
           if (!open) setConfirmAuto(null)
         }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-fail">
-              {t('settings.connectors.destructiveAutoDialog.title')}
-            </DialogTitle>
-            <DialogDescription>
-              {confirmAuto?.kind === 'bulk'
-                ? t('settings.connectors.destructiveAutoDialog.bulkDesc', {
-                    count: confirmAuto.destructiveCount
-                  })
-                : t('settings.connectors.destructiveAutoDialog.desc', {
-                    name: confirmAuto?.kind === 'single' ? confirmAuto.tool.name : ''
-                  })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button size="sm" variant="ghost" onClick={() => setConfirmAuto(null)}>
-              {t('settings.connectors.destructiveAutoDialog.cancel')}
-            </Button>
-            <Button size="sm" variant="destructive" onClick={handleConfirmAuto}>
-              {t('settings.connectors.destructiveAutoDialog.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title={t('settings.connectors.destructiveAutoDialog.title')}
+        description={
+          confirmAuto?.kind === 'bulk'
+            ? t('settings.connectors.destructiveAutoDialog.bulkDesc', {
+                count: confirmAuto.destructiveCount
+              })
+            : t('settings.connectors.destructiveAutoDialog.desc', {
+                name: confirmAuto?.kind === 'single' ? confirmAuto.tool.name : ''
+              })
+        }
+        confirmLabel={t('settings.connectors.destructiveAutoDialog.confirm')}
+        onConfirm={handleConfirmAuto}
+      />
 
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {t('settings.connectors.disconnectDialog.title', { name: connector.display_name })}
-            </DialogTitle>
-            <DialogDescription>{t('settings.connectors.disconnectDialog.desc')}</DialogDescription>
-          </DialogHeader>
-          <label className="flex items-start gap-2 px-1 text-meta text-ink-fg-2">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={purgeOnDisconnect}
-              onChange={(e) => setPurgeOnDisconnect(e.target.checked)}
-              aria-label={t('settings.connectors.disconnectDialog.purge')}
-            />
-            <span>
-              <span className="text-ink-fg">{t('settings.connectors.disconnectDialog.purge')}</span>
-              <span className="block text-ink-fg-3">
-                {t('settings.connectors.disconnectDialog.purgeHelper')}
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t('settings.connectors.disconnectDialog.title', { name: connector.display_name })}
+        description={
+          <>
+            {t('settings.connectors.disconnectDialog.desc')}
+            <label className="mt-3 flex items-start gap-2 text-ink-fg-2">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={purgeOnDisconnect}
+                disabled={disconnecting}
+                onChange={(e) => setPurgeOnDisconnect(e.target.checked)}
+                aria-label={t('settings.connectors.disconnectDialog.purge')}
+              />
+              <span>
+                <span className="text-ink-fg">
+                  {t('settings.connectors.disconnectDialog.purge')}
+                </span>
+                <span className="block text-ink-fg-3">
+                  {t('settings.connectors.disconnectDialog.purgeHelper')}
+                </span>
               </span>
-            </span>
-          </label>
-          <DialogFooter>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={disconnecting}
-              onClick={() => setConfirmOpen(false)}
-            >
-              {t('settings.connectors.disconnectDialog.cancel')}
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={disconnecting}
-              onClick={() => void handleDisconnect()}
-            >
-              {disconnecting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {disconnecting
-                ? t('settings.connectors.disconnectDialog.confirming')
-                : t('settings.connectors.disconnectDialog.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </label>
+          </>
+        }
+        confirmLabel={
+          disconnecting
+            ? t('settings.connectors.disconnectDialog.confirming')
+            : t('settings.connectors.disconnectDialog.confirm')
+        }
+        busy={disconnecting}
+        onConfirm={() => void handleDisconnect()}
+      />
 
       <CustomMcpDialog
         open={editCustomOpen}
@@ -1237,69 +1202,27 @@ export function ConnectorDetailPane({
         initialConnector={connector}
       />
 
-      <Dialog open={deleteCustomOpen} onOpenChange={setDeleteCustomOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {t('settings.connectors.custom.deleteTitle', { name: connector.display_name })}
-            </DialogTitle>
-            <DialogDescription>{t('settings.connectors.custom.deleteDesc')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={deletingCustom}
-              onClick={() => setDeleteCustomOpen(false)}
-            >
-              {t('settings.connectors.cancel')}
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={deletingCustom}
-              onClick={() => void handleDeleteCustom()}
-            >
-              {deletingCustom ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {t('settings.connectors.custom.deleteButton')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteCustomOpen}
+        onOpenChange={setDeleteCustomOpen}
+        title={t('settings.connectors.custom.deleteTitle', { name: connector.display_name })}
+        description={t('settings.connectors.custom.deleteDesc')}
+        confirmLabel={t('settings.connectors.custom.deleteButton')}
+        busy={deletingCustom}
+        onConfirm={() => void handleDeleteCustom()}
+      />
 
-      <Dialog open={uninstallConfirmOpen} onOpenChange={setUninstallConfirmOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {t('settings.connectors.managed.uninstallDialogTitle', {
-                name: connector.display_name
-              })}
-            </DialogTitle>
-            <DialogDescription>
-              {t('settings.connectors.managed.uninstallDialogDesc')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={uninstallingManaged}
-              onClick={() => setUninstallConfirmOpen(false)}
-            >
-              {t('settings.connectors.cancel')}
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={uninstallingManaged}
-              onClick={() => void handleUninstallManaged()}
-            >
-              {uninstallingManaged ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {t('settings.connectors.managed.uninstallButton')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={uninstallConfirmOpen}
+        onOpenChange={setUninstallConfirmOpen}
+        title={t('settings.connectors.managed.uninstallDialogTitle', {
+          name: connector.display_name
+        })}
+        description={t('settings.connectors.managed.uninstallDialogDesc')}
+        confirmLabel={t('settings.connectors.managed.uninstallButton')}
+        busy={uninstallingManaged}
+        onConfirm={() => void handleUninstallManaged()}
+      />
     </div>
   )
 }

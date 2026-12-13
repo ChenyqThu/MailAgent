@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import {
   DEFAULT_PROVIDER_ID,
   LLM_PROVIDER_HIDE_SCOPE,
@@ -17,6 +16,7 @@ import {
 } from '@shared/hooks/useLlmProviders'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { caps } from '@shared/lib/caps'
 import { deferCommit, offerUndo } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
 import { ignoreNotFound } from '@shared/lib/ipcErrors'
@@ -204,7 +204,7 @@ export function useProviderActions(): ProviderActions {
               body: { headerPatch: { [field.slice('header:'.length)]: null } }
             }
 
-    const hasLocalKey = field === 'apiKey' && provider.id === DEFAULT_PROVIDER_ID && !isWebBuild()
+    const hasLocalKey = field === 'apiKey' && provider.id === DEFAULT_PROVIDER_ID && caps.envWrite
     const stopsPreprocess =
       hasLocalKey &&
       useEnvStore.getState().hasValue(DEFAULT_PROVIDER_LOCAL_KEY.envKey) &&
@@ -248,7 +248,7 @@ export function useProviderActions(): ProviderActions {
   async function restoreLocalKey(provider: LlmProviderSummary, apiKey: string): Promise<void> {
     const needed =
       provider.id === DEFAULT_PROVIDER_ID &&
-      !isWebBuild() &&
+      caps.envWrite &&
       preprocessOn() &&
       !useEnvStore.getState().hasValue(DEFAULT_PROVIDER_LOCAL_KEY.envKey)
     if (!needed) return

@@ -165,7 +165,7 @@ describe('SkillDraftsSection', () => {
       plugin: { name: 'mixed-plugin', version: '1.0.0', source: 'upload' },
       skills: [
         { path: 'skills/good', status: 'ready', draftId: 'good-012345abcdef' },
-        { path: 'skills/bad', status: 'invalid', errors: ['SKILL.md is empty'] },
+        { path: 'skills/bad', status: 'invalid', errors: ['SKILL.md is required'] },
         { path: 'skills/中文', status: 'unsupported', errors: ['name is unsupported'] }
       ],
       mcpServers: [{ name: 'calendar-mcp', status: 'detected_not_imported' }]
@@ -179,10 +179,14 @@ describe('SkillDraftsSection', () => {
 
     await waitFor(() => expect(importAgentPlugin).toHaveBeenCalledTimes(1))
     expect(await screen.findByText('skills/good: settings.skillDrafts.status.valid')).toBeTruthy()
-    expect(screen.getByText(/skills\/bad: settings\.skillDrafts\.status\.invalid/)).toBeTruthy()
-    expect(screen.getByText(/SKILL\.md is empty/)).toBeTruthy()
-    expect(screen.getByText(/skills\/中文: settings\.skillDrafts\.status\.invalid/)).toBeTruthy()
-    expect(screen.getByText(/name is unsupported/)).toBeTruthy()
+    expect(screen.getByText('skills/bad: settings.skillDrafts.status.invalid')).toBeTruthy()
+    // 后端的英文原文不直接显示：失败项按条说人话，不支持的项单独一句，原文进「复制详情」。
+    expect(screen.getByText('settings.skillDrafts.validation.issue.skillMdEmpty')).toBeTruthy()
+    expect(screen.queryByText(/SKILL\.md is required/)).toBeNull()
+    expect(screen.getByText('skills/中文: settings.skillDrafts.status.unsupported')).toBeTruthy()
+    expect(screen.getByText('settings.skillDrafts.pluginUnsupported')).toBeTruthy()
+    expect(screen.queryByText(/name is unsupported/)).toBeNull()
+    expect(screen.getAllByText('common.copyDetails')).toHaveLength(2)
     expect(screen.getByText('settings.skillDrafts.mcpDetected')).toBeTruthy()
   })
 

@@ -24,6 +24,10 @@ const PROBES = {
   secondWindow: () => !isWebBuild(),
   /** 检查更新、下载并重启安装。 */
   updater: () => !isWebBuild(),
+  /** 添加和连接连接器：授权回调走本机地址，本机运行时装在这台电脑上。 */
+  connectorSetup: () => !isWebBuild(),
+  /** 在本机部署、启停后台进程（内置 DavMail、重启后台服务）。 */
+  localServices: () => canInvokeElectronIpc(),
   /** 改写本机配置里的密钥和连接参数。 */
   envWrite: () => !isWebBuild(),
   /** ⌘K 的 AI 搜索（模型密钥在本机）。 */

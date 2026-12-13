@@ -157,7 +157,15 @@ describe('搜索设置', () => {
     ['数据位置', 'realtime-data-location'],
     ['OCR', 'integrations-attachment-ocr'],
     ['命令行', 'integrations-cli-key'],
-    ['运行统计', 'integrations-stats']
+    ['运行统计', 'integrations-stats'],
+    ['深色', 'general-appearance'],
+    ['暗色', 'general-appearance'],
+    ['夜间', 'general-appearance'],
+    ['dark mode', 'general-appearance'],
+    ['字号', 'general-tab-workspace'],
+    ['字体大小', 'general-tab-workspace'],
+    ['行距', 'general-tab-workspace'],
+    ['行间距', 'general-tab-workspace']
   ])('搜「%s」回车就到对应设置', (query, id) => {
     expect(searchSettingsItems(query, false, i18n.t)[0]?.id).toBe(id)
   })
@@ -194,6 +202,40 @@ describe('搜索设置', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(navigateMock).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'general' } })
     expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+  })
+})
+
+describe('搜索设置：空结果与焦点', () => {
+  beforeEach(() => navigateMock.mockReset())
+  afterEach(cleanup)
+
+  test('没有结果时给出常用入口，点了就跳过去', () => {
+    render(<SettingsSearchBar includeMatters={false} />)
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'zzzz-没有这个设置' } })
+    expect(screen.getByText('未找到匹配的设置项')).toBeTruthy()
+    const suggestions = screen.getAllByRole('option').map((o) => o.textContent ?? '')
+    expect(suggestions).toHaveLength(3)
+    fireEvent.click(screen.getByRole('option', { name: /邮件签名/ }))
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ search: expect.objectContaining({ tab: 'accounts' }) })
+    )
+  })
+
+  test('按 Tab 把焦点移出搜索框后，结果列表收起', () => {
+    render(
+      <>
+        <SettingsSearchBar includeMatters={false} />
+        <button type="button">外面</button>
+      </>
+    )
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    expect(input.getAttribute('aria-expanded')).toBe('true')
+    const outside = screen.getByText('外面')
+    fireEvent.blur(input, { relatedTarget: outside })
+    expect(input.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 })
 

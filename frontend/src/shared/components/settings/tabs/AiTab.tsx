@@ -28,6 +28,7 @@ import {
 import { useChatCompactFlags } from '@shared/hooks/useChatCompactEnabled'
 import { ModelSelect } from '@shared/components/providers/ModelSelect'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
+import { caps } from '@shared/lib/caps'
 import { qk } from '@shared/lib/queryKeys'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
@@ -164,9 +165,7 @@ export function AiTab(): React.ReactElement {
   const [showTranslateOverride, setShowTranslateOverride] = React.useState(false)
 
   // Remote web is read-only for env writes (matches EnvField.isWeb logic).
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  const isWeb = !caps.envWrite
 
   // task 07-12 P3 — provider registry 门控（/chat/config.providerRegistryEnabled，与后端
   // enabledModels 聚合投影同源）。off（默认/加载中/不可达）→ 下方旧「LLM 网关」区字节级
@@ -864,6 +863,11 @@ export function AiTab(): React.ReactElement {
                   >
                     {t('common.reload')}
                   </Button>
+                ) : autoCompactQuery.isPending ? (
+                  <Loader2
+                    className="size-3.5 animate-spin text-ink-fg-3"
+                    aria-label={t('settings.ai.autoCompact.loading')}
+                  />
                 ) : null}
                 <Switch
                   checked={autoCompactMode === 'on'}

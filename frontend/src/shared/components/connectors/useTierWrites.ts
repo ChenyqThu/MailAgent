@@ -19,6 +19,8 @@ import {
 
 interface SetTierInput<M extends TierName> {
   name: string
+  /** 失败提示里怎么称呼这个工具；不传用 name。 */
+  label?: string
   next: M | null
 }
 
@@ -109,7 +111,7 @@ export function useTierWrites<M extends TierName, C>({
     optimistic: ({ name, next }) => [
       patchCache<C>(queryKey, (cache) => patch(cache, name, next), { exact: true })
     ],
-    errorTitle: ({ name }) => t('settings.toolTiers.setFailed', { name }),
+    errorTitle: ({ name, label }) => t('settings.toolTiers.setFailed', { name: label ?? name }),
     errorDetail: (err) => connectorErrorText(err, t)
   })
 

@@ -340,6 +340,28 @@ function SemanticSection(): ReactElement {
   const effectiveLocalModel =
     modelChoices.find((m) => m.id === selectedLocalModel)?.id ?? modelChoices[0]?.id ?? ''
 
+  if (data === undefined) {
+    return (
+      <Section title={t('library.settings.semanticTitle')}>
+        {status.isError ? (
+          <QueryErrorState
+            title={t('library.settings.semanticLoadError')}
+            error={status.error}
+            retrying={status.isFetching}
+            onRetry={() => void status.refetch()}
+          />
+        ) : (
+          <p
+            role="status"
+            className="px-[var(--settings-tile-px,1rem)] py-3 text-aux text-ink-fg-3"
+          >
+            {t('library.settings.semanticLoading')}
+          </p>
+        )}
+      </Section>
+    )
+  }
+
   let downloadHelper = job !== null ? `${formatFileSize(job.done)} / ${formatFileSize(job.total)}` : ''
   if (job !== null && job.speed_bps != null && job.speed_bps > 0) {
     const parts = [downloadHelper, `${formatFileSize(job.speed_bps)}/s`]

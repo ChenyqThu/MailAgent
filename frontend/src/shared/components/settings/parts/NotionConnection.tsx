@@ -21,14 +21,7 @@ import { CheckCircle2, Loader2 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { Button } from '@shared/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@shared/components/ui/dialog'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { useNotionOauthFlow } from '@shared/hooks/useNotionOauthFlow'
 import {
@@ -183,29 +176,17 @@ function RemoveConnectionDialog({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {t('settings.accounts.notion.oauth.remove.title', { defaultValue: '从本机移除连接' })}
-          </DialogTitle>
-          <DialogDescription>
-            {t('settings.accounts.notion.oauth.remove.description', {
-              defaultValue:
-                '将清除本机保存的 Notion Token、邮件库与日历库 ID，以及 workspace 信息；Notion 侧的授权仍然存在，如需彻底撤销请到 Notion 的「设置 → 我的连接」里移除 MailAgent。已同步到 Notion 的邮件不受影响。'
-            })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="secondary" onClick={onCancel} disabled={busy}>
-            {t('settings.accounts.notion.oauth.remove.cancel', { defaultValue: '取消' })}
-          </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={busy}>
-            {t('settings.accounts.notion.oauth.remove.confirm', { defaultValue: '移除连接' })}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => !next && onCancel()}
+      title={t('settings.accounts.notion.oauth.remove.title', { defaultValue: '从本机移除连接' })}
+      description={t('settings.accounts.notion.oauth.remove.description')}
+      confirmLabel={t('settings.accounts.notion.oauth.remove.confirm', {
+        defaultValue: '移除连接'
+      })}
+      busy={busy}
+      onConfirm={onConfirm}
+    />
   )
 }
 

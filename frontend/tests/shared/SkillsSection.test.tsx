@@ -122,6 +122,22 @@ afterEach(() => {
 })
 
 describe('SkillsSection — clarification notes', () => {
+  test('内置技能只有出错信息、没有可展开的内容 → 不给展开箭头', async () => {
+    listSkills.mockResolvedValue([
+      skill({ name: 'email', title: 'Email', lastError: 'boom' })
+    ])
+    renderUi()
+    await waitFor(() => expect(screen.getByText('Email')).toBeTruthy())
+    expect(document.querySelector('[aria-expanded]')).toBeNull()
+  })
+
+  test('权限范围显示成人话，不显示内部代码', async () => {
+    listSkills.mockResolvedValue([skill({ name: 'email', title: 'Email', scopes: ['email:read'] })])
+    renderUi()
+    expect(await screen.findByText(/settings\.skills\.scopeNames\.email_read/)).toBeTruthy()
+    expect(screen.queryByText(/email:read/)).toBeNull()
+  })
+
   test('calendar row carries the calendarChatNote', async () => {
     renderUi()
     await waitFor(() => expect(screen.getByText('Calendar')).toBeTruthy())

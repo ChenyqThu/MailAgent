@@ -611,6 +611,29 @@ describe('远程 web 构建', () => {
     renderUi()
     const btn = await screen.findByRole('button', { name: 'settings.imFeishu.bind.issue' })
     expect((btn as HTMLButtonElement).disabled).toBe(true)
+    // 原因写在界面上并关联到按钮，不靠悬停才出现的 title。
+    expect(btn.getAttribute('title')).toBeNull()
+    const reason = document.getElementById(btn.getAttribute('aria-describedby')!)
+    expect(reason?.textContent).toBe('settings.imFeishu.bind.webDisabled')
+  })
+
+  test('凭证区的平台配置步骤收进「配置说明」，未配置时默认展开；不再出现 .env 种子说明', async () => {
+    wireFetch({ status: status({ credential_present: false }) })
+    renderUi()
+    const details = (await screen.findByText('settings.imFeishu.credential.setupGuide')).closest(
+      'details'
+    )!
+    await waitFor(() => expect(details.open).toBe(true))
+    expect(details.textContent).toContain('settings.imFeishu.credential.platformHint')
+    expect(screen.queryByText('settings.imFeishu.credential.envSeedHint')).toBeNull()
+  })
+
+  test('凭证已配置：「配置说明」默认收起', async () => {
+    wireFetch({ status: status({ credential_present: true }) })
+    renderUi()
+    await screen.findByText(/settings\.imFeishu\.credential\.present/)
+    const details = screen.getByText('settings.imFeishu.credential.setupGuide').closest('details')!
+    expect(details.open).toBe(false)
   })
 
   test('凭证表单 disabled（/api/im/credential 同样只认本地 token）', async () => {

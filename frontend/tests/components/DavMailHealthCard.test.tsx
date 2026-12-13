@@ -149,7 +149,7 @@ function renderPending(): void {
 describe('DavMailHealthCard — 还没读到数据', () => {
   afterEach(() => useEnvStore.setState({ state: { status: 'idle' } }))
 
-  test('用 DavMail：读取中占位，失败说读不到并能重试', async () => {
+  test('用 DavMail：读取中占位，失败说读不到并能重新加载', async () => {
     setBackend('davmail')
     let reject!: (error: Error) => void
     davmailHealthMock.mockImplementationOnce(() => new Promise((_resolve, rej) => (reject = rej)))
@@ -160,7 +160,7 @@ describe('DavMailHealthCard — 还没读到数据', () => {
 
     reject(new Error('offline'))
     expect((await screen.findByRole('alert')).textContent).toContain('无法读取 DavMail 运行状态')
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByTestId('davmail-auth-expiry')).toBeTruthy()
   })
 

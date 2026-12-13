@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import type { SelfHostedPresetEntry } from '@shared/api/types'
@@ -14,7 +15,7 @@ import { FieldError } from '@shared/components/settings/parts/FieldError'
 
 import { CatalogLogo } from './CatalogDetailPane'
 import { endpointError, secretsOf, useSyncAfterSave } from './connectionForm'
-import { PILL_BASE, isWebBuild, withoutSecrets } from './consoleShared'
+import { PILL_BASE, withoutSecrets } from './consoleShared'
 import { SubmitError } from './parts'
 
 export function SelfHostedPresetPane({
@@ -27,7 +28,7 @@ export function SelfHostedPresetPane({
   const { t } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
-  const isWeb = isWebBuild()
+  const isWeb = !caps.connectorSetup
 
   const [serverUrl, setServerUrl] = React.useState(preset.default_server_url)
   const [token, setToken] = React.useState('')

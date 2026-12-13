@@ -12,12 +12,13 @@ import { useSaveStatus } from '../parts/saveStatus'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
-import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
+import { useAsyncView } from '@shared/hooks/useAsyncView'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { caps } from '@shared/lib/caps'
 import { useMatterFlags, useNotifyLevel, useSetNotifyLevel } from '@shared/components/matters/hooks'
 import {
   useNotificationPreferences,
@@ -38,7 +39,9 @@ import type {
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { toastFailure } from '@shared/lib/toastFailure'
 
-const ALERT_LEVELS: ReadonlySet<string> = new Set(['critical', 'error', 'warning', 'info'])
+/** 与后台 notify/alert.py 的级别一致；没设置时后台按前三项生效。 */
+const ALERT_LEVELS = ['critical', 'error', 'warning', 'info'] as const
+const ALERT_LEVELS_DEFAULT: readonly string[] = ['critical', 'error', 'warning']
 
 const DELIVERY_MODES: readonly ScenarioDeliveryMode[] = [
   'both',
@@ -49,8 +52,11 @@ const DELIVERY_MODES: readonly ScenarioDeliveryMode[] = [
 
 type DesktopToggle = 'trayEnabled' | 'dockBadgeEnabled'
 
-function authStatusDotClass(supported: boolean, authState: MacNotificationAuthState): string {
-  if (!supported) return 'bg-ink-fg-3'
+function authStatusDotClass(
+  supported: boolean | null,
+  authState: MacNotificationAuthState
+): string {
+  if (supported !== true) return 'bg-ink-fg-3'
   if (authState === 'delivered') return 'bg-ok'
   if (authState === 'prompted') return 'bg-warn'
   return 'bg-info'
@@ -122,22 +128,22 @@ export function NotificationsTab(): React.ReactElement {
   const [notifyLevelStatus, setNotifyLevelStatus] = useSaveStatus()
 
   const [settings, setSettings] = React.useState<PersistentSettings | null>(null)
-  const [sysStatus, setSysStatus] = React.useState<NotificationSystemStatus | null>(null)
   const [settingsFailed, setSettingsFailed] = React.useState(false)
   const [savingDesktop, setSavingDesktop] = React.useState<ReadonlySet<DesktopToggle>>(new Set())
   const [testingNotify, setTestingNotify] = React.useState(false)
 
   // 网页版能读桌面端的设置，但不能改。
-  const isWeb = isWebBuild()
+  const isWeb = !caps.envWrite
 
   const prefsQuery = useNotificationPreferences()
 
-  const refreshSystemStatus = React.useCallback((): void => {
-    void api.settings
-      .systemNotificationStatus()
-      .then((res): void => setSysStatus(res))
-      .catch((): void => {})
-  }, [api])
+  // 系统通知状态分三种说：读取中、没读到（可重新加载）、读到了。只有读到 supported=false 才说不支持。
+  const sysView = useAsyncView<NotificationSystemStatus>(
+    () => api.settings.systemNotificationStatus(),
+    [api]
+  )
+  const sysStatus = 'data' in sysView ? sysView.data : null
+  const refreshSystemStatus = sysView.reload
 
   const loadSettings = React.useCallback((): void => {
     api.settings.get().then(
@@ -151,8 +157,7 @@ export function NotificationsTab(): React.ReactElement {
 
   React.useEffect((): void => {
     loadSettings()
-    refreshSystemStatus()
-  }, [loadSettings, refreshSystemStatus])
+  }, [loadSettings])
 
   async function toggleDesktop(key: DesktopToggle, checked: boolean): Promise<void> {
     const setValue = (value: boolean | undefined): void =>
@@ -238,18 +243,22 @@ export function NotificationsTab(): React.ReactElement {
     }
   })
 
-  const authState: MacNotificationAuthState = !sysStatus?.supported
-    ? 'unsupported'
-    : (sysStatus.authState ?? 'unknown')
+  const supported = sysStatus === null ? null : sysStatus.supported
+  const authState: MacNotificationAuthState =
+    supported === false ? 'unsupported' : (sysStatus?.authState ?? 'unknown')
 
   const authStatusText =
-    authState === 'unsupported'
-      ? t('settings.notifications.desktop.unsupported')
-      : authState === 'delivered'
-        ? t('settings.notifications.desktop.authDelivered')
-        : authState === 'prompted'
-          ? t('settings.notifications.desktop.authPrompted')
-          : t('settings.notifications.desktop.authUnknown')
+    sysView.status === 'pending'
+      ? t('settings.notifications.desktop.statusLoading')
+      : sysView.status === 'error'
+        ? t('settings.notifications.desktop.statusLoadFailed')
+        : authState === 'unsupported'
+          ? t('settings.notifications.desktop.unsupported')
+          : authState === 'delivered'
+            ? t('settings.notifications.desktop.authDelivered')
+            : authState === 'prompted'
+              ? t('settings.notifications.desktop.authPrompted')
+              : t('settings.notifications.desktop.authUnknown')
 
   const isDarwin = (sysStatus?.platform ?? 'darwin') === 'darwin'
 
@@ -277,11 +286,16 @@ export function NotificationsTab(): React.ReactElement {
               <span
                 aria-hidden="true"
                 className={`size-2 shrink-0 rounded-full ${authStatusDotClass(
-                  Boolean(sysStatus?.supported),
+                  supported,
                   authState
                 )}`}
               />
               <span>{authStatusText}</span>
+              {sysView.status === 'error' ? (
+                <Button type="button" variant="ghost" size="sm" onClick={refreshSystemStatus}>
+                  {t('common.reload')}
+                </Button>
+              ) : null}
             </div>
             {isDarwin && sysStatus?.supported !== false && (
               <div className="text-aux text-ink-fg-2">
@@ -502,15 +516,23 @@ export function NotificationsTab(): React.ReactElement {
         />
         <EnvField
           envKey="ALERT_LEVELS"
-          control="tag-list"
-          validate={(value) =>
-            value.split(',').every((level) => level === '' || ALERT_LEVELS.has(level))
-              ? null
-              : t('settings.notifications.alert.levels.invalid')
-          }
+          control="multi-check"
+          options={ALERT_LEVELS.map((level) => ({
+            value: level,
+            label: (
+              <>
+                <span className="block">
+                  {t(`settings.notifications.alert.levels.options.${level}.label`)}
+                </span>
+                <span className="block text-ink-fg-2">
+                  {t(`settings.notifications.alert.levels.options.${level}.helper`)}
+                </span>
+              </>
+            )
+          }))}
+          defaultValues={ALERT_LEVELS_DEFAULT}
           label={t('settings.notifications.alert.levels.label')}
           helper={t('settings.notifications.alert.levels.helper')}
-          placeholder="critical,error,warning"
         />
       </Section>
     </>

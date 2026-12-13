@@ -33,7 +33,19 @@ vi.mock('@shared/hooks/useLlmUsage', async () => {
   }
 })
 
+vi.mock('@shared/hooks/useLlmProviders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/hooks/useLlmProviders')>()),
+  useLlmProviders: () => ({
+    providers: [{ id: 'relay-1', displayName: '公司中转' }],
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: () => {}
+  })
+}))
+
 import i18n from '@shared/i18n'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { UsageDashboardSection } from '@shared/components/settings/providers/UsageDashboardSection'
 import type { LlmUsageData, LlmUsageRange } from '@shared/hooks/useLlmUsage'
 
@@ -164,6 +176,7 @@ function renderDashboard(): void {
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
   vi.clearAllMocks()
   usageState.error = null
   usageState.isLoading = false
@@ -194,14 +207,21 @@ describe('UsageDashboardSection', () => {
     expect(screen.getByText('42ms')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '仅异常' }))
     expect(screen.queryByText('42ms')).toBeNull()
+    // 原文完整显示（不截断）并能复制；服务商显示名称而不是 ID。
     expect(screen.getByText('HTTP 429 rate limit reached')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
+    expect(screen.getByText('公司中转')).toBeTruthy()
+    expect(screen.queryByText('relay-1')).toBeNull()
 
     // 探测日志的类型说人话，不显示内部枚举。
     expect(screen.getByText('调用失败')).toBeTruthy()
     expect(screen.queryByText('runtime_error')).toBeNull()
 
-    // Click Clear probelog button
+    // 清空可撤销：日志先从列表里收起，撤销窗口结束才真正清空。
     fireEvent.click(screen.getByRole('button', { name: '清空' }))
+    expect(screen.queryByText('HTTP 429 rate limit reached')).toBeNull()
+    expect(clearLogsMock).not.toHaveBeenCalled()
+    flushDeferredCommits()
     await waitFor(() => expect(clearLogsMock).toHaveBeenCalledTimes(1))
   })
 

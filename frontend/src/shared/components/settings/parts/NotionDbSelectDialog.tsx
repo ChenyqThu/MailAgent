@@ -192,7 +192,7 @@ export function NotionDbSelectDialog({
 
         <DialogFooter>
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
-            {t('settings.accounts.notion.oauth.select.cancel', { defaultValue: '取消授权' })}
+            {t('settings.accounts.notion.oauth.select.cancelAuth')}
           </Button>
           <Button onClick={() => onSubmit(emailId, calendarId)} disabled={!canSubmit}>
             {t('settings.accounts.notion.oauth.select.confirm', { defaultValue: '使用所选数据库' })}

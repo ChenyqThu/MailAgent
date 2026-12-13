@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Eye, EyeOff, Loader2, Plug } from 'lucide-react'
 
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
@@ -34,6 +35,7 @@ import {
 } from '@shared/hooks/useLlmProviders'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { errorKindOf } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
@@ -115,6 +117,16 @@ export function AddProviderDialog({
     setProbing(false)
   }
   const idHintId = React.useId()
+  // 上次打开时建议的 ID 可能已经被建掉了：重新打开时换一个没人用的。
+  const [wasOpen, setWasOpen] = React.useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && existingIds.includes(id)) {
+      setId(suggestProviderSlug(template.custom ? 'custom-gw' : template.key, existingIds))
+    }
+  }
+  // 列表还没刷新到、却已被后台占用的 ID（创建时回 E_CONFLICT）。
+  const [conflictIds, setConflictIds] = React.useState<readonly string[]>([])
   const [submitting, setSubmitting] = React.useState(false)
   const clearing = useDeferredHidden(LLM_SECRET_CLEAR_SCOPE)
   const deletingModels = useDeferredHidden(llmModelHideScope(id))
@@ -146,9 +158,15 @@ export function AddProviderDialog({
   }
 
   const idValid = /^[a-z][a-z0-9_-]{0,40}$/.test(id)
+  const idTaken = existingIds.includes(id) || conflictIds.includes(id)
+  const idError = !idValid
+    ? t('settings.providers.add.idInvalid')
+    : idTaken
+      ? t('settings.providers.add.idTaken')
+      : null
   const baseUrlOk = !template.baseUrlRequired || baseUrl.trim().length > 0
   const canProbe = baseUrlOk && !probing && !submitting
-  const canSubmit = idValid && baseUrlOk && !submitting
+  const canSubmit = idError === null && baseUrlOk && !submitting
 
   async function handleProbe(): Promise<void> {
     const seq = ++probeSeq.current
@@ -203,7 +221,12 @@ export function AddProviderDialog({
       onCreated(id, { fetchError: fetched.error, test })
       onOpenChange(false)
     } catch (error) {
-      toastFailure({ title: t('settings.providers.addFailed', { name }), error, t })
+      if (errorKindOf(error) === 'conflict') {
+        setConflictIds((ids) => [...ids, id])
+        setShowAdvanced(true)
+      } else {
+        toastFailure({ title: t('settings.providers.addFailed', { name }), error, t })
+      }
     } finally {
       setSubmitting(false)
     }
@@ -325,18 +348,27 @@ export function AddProviderDialog({
                     className="h-8 pr-8"
                     aria-label={t('settings.providers.apiKey.label')}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowKey((v) => !v)}
-                    aria-label={
+                  <HoverTip
+                    asChild
+                    text={
                       showKey
                         ? t('settings.providers.apiKey.hideAria')
                         : t('settings.providers.apiKey.showAria')
                     }
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-fg-3 hover:text-ink-fg"
                   >
-                    {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowKey((v) => !v)}
+                      aria-label={
+                        showKey
+                          ? t('settings.providers.apiKey.hideAria')
+                          : t('settings.providers.apiKey.showAria')
+                      }
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-fg-3 hover:text-ink-fg"
+                    >
+                      {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                    </button>
+                  </HoverTip>
                 </div>
               </div>
               {template.keyOptional && (
@@ -373,8 +405,10 @@ export function AddProviderDialog({
                       className="h-7 flex-1 font-mono text-[12px]"
                       aria-label={t('settings.providers.add.id')}
                     />
-                    {id.length > 0 && !idValid && (
-                      <span className="text-aux text-fail">{t('settings.providers.add.idInvalid')}</span>
+                    {id.length > 0 && idError !== null && (
+                      <span role="alert" className="text-aux text-fail">
+                        {idError}
+                      </span>
                     )}
                   </div>
                   <div className="flex items-center gap-3">
@@ -438,9 +472,9 @@ export function AddProviderDialog({
             </div>
 
             <div className="flex items-center gap-2">
-              {!idValid && !showAdvanced && (
+              {idError !== null && !showAdvanced && (
                 <span id={idHintId} className="max-w-[260px] text-aux text-fail">
-                  {t('settings.providers.add.idInvalid')}
+                  {idError}
                 </span>
               )}
               <Button
@@ -457,7 +491,7 @@ export function AddProviderDialog({
                 variant="default"
                 size="sm"
                 disabled={!canSubmit}
-                aria-describedby={!idValid && !showAdvanced ? idHintId : undefined}
+                aria-describedby={idError !== null && !showAdvanced ? idHintId : undefined}
               >
                 {submitting ? (
                   <Loader2 className="size-3.5 animate-spin" />

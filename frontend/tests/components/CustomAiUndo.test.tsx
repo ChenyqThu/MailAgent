@@ -238,7 +238,7 @@ describe('技能密钥', () => {
 
   const openAndDelete = async (): Promise<void> => {
     mount(<SkillPacksSection />)
-    fireEvent.click(await screen.findByLabelText('配置 demo'))
+    fireEvent.click(await screen.findByLabelText('配置「演示技能」'))
     fireEvent.click(await screen.findByLabelText('删除密钥 DEMO_KEY'))
     await waitFor(() => expect(screen.queryByText('DEMO_KEY')).toBeNull())
   }
@@ -272,14 +272,14 @@ describe('技能包读取失败', () => {
     expect(screen.queryByText(/还没有安装技能/)).toBeNull()
     chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-    expect(await screen.findByLabelText('配置 demo')).toBeTruthy()
+    expect(await screen.findByLabelText('配置「演示技能」')).toBeTruthy()
   })
 
   test('卸载确认里的密钥列表读失败 → 不说没有密钥；能重试', async () => {
     chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
     chat.listSkillSecretMeta.mockRejectedValue(new Error('offline'))
     mount(<SkillPacksSection />)
-    fireEvent.click(await screen.findByLabelText('卸载 demo'))
+    fireEvent.click(await screen.findByLabelText('卸载「演示技能」'))
     expect(await screen.findByText('没能读取这个技能已存的密钥')).toBeTruthy()
     expect(screen.queryByText('（无已存密钥）')).toBeNull()
     chat.listSkillSecretMeta.mockResolvedValue([{ name: 'DEMO_KEY', updatedAt: null }])
@@ -292,7 +292,7 @@ describe('技能包读取失败', () => {
     chat.getSkillConfig.mockResolvedValue({})
     chat.listSkillSecretMeta.mockRejectedValue(new Error('offline'))
     mount(<SkillPacksSection />)
-    fireEvent.click(await screen.findByLabelText('配置 demo'))
+    fireEvent.click(await screen.findByLabelText('配置「演示技能」'))
     expect(await screen.findByText('没能读取这个技能已存的密钥')).toBeTruthy()
     expect(screen.queryByText('尚无已存密钥。')).toBeNull()
     expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy()
@@ -302,7 +302,7 @@ describe('技能包读取失败', () => {
     chat.listSkillSecretMeta.mockResolvedValue([])
     chat.getSkillConfig.mockRejectedValue(new Error('offline'))
     mount(<SkillPacksSection />)
-    fireEvent.click(await screen.findByLabelText('配置 demo'))
+    fireEvent.click(await screen.findByLabelText('配置「演示技能」'))
     expect(await screen.findByText('技能包配置读取失败')).toBeTruthy()
     chat.getSkillConfig.mockResolvedValue({})
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
@@ -320,7 +320,7 @@ describe('技能包读取失败', () => {
         <SkillPacksSection />
       </QueryClientProvider>
     )
-    fireEvent.click(await screen.findByLabelText('配置 demo'))
+    fireEvent.click(await screen.findByLabelText('配置「演示技能」'))
     const editor = (): HTMLTextAreaElement | null => document.querySelector('textarea')
     await waitFor(() => expect(editor()?.value).toContain('"region": "eu"'))
     chat.getSkillConfig.mockRejectedValue(new Error('offline'))
@@ -345,7 +345,7 @@ test('卸载技能包成功的提示用标题，与失败提示同一个叫法',
   chat.listSkillSecretMeta.mockResolvedValue([])
   chat.uninstallSkillPack.mockResolvedValue(undefined)
   mount(<SkillPacksSection />)
-  fireEvent.click(await screen.findByLabelText('卸载 demo'))
+  fireEvent.click(await screen.findByLabelText('卸载「演示技能」'))
   fireEvent.click(await screen.findByRole('button', { name: '确认卸载' }))
   await waitFor(() => expect(lastToast()?.title).toBe('已卸载「演示技能」'))
 })

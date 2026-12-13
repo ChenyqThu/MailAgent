@@ -396,6 +396,35 @@ describe('修改权限', () => {
     await waitFor(() => expect(mcpApi.listKeys.mock.calls.length).toBeGreaterThan(listCalls))
   })
 
+  test('有效期按密钥现有的到期时间显示；不改就不提交有效期', async () => {
+    setEnv({})
+    const expiresAt = 1_900_000_000
+    const key = makeKey({ expires_at: expiresAt })
+    mcpApi.listKeys.mockResolvedValue([key])
+    mcpApi.getScopeOptions.mockResolvedValue({ ...SCOPE_OPTIONS, ttl_presets_days: [7, 30, 90] })
+    const updateKeyPolicy = vi.fn().mockResolvedValue(key)
+    Object.assign(mcpApi, { updateKeyPolicy })
+    mcpApi.updateKeyScopes.mockResolvedValue(key)
+    try {
+      renderTab()
+      fireEvent.click(await screen.findByRole('button', { name: '修改权限' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.click(await within(dialog).findByRole('button', { name: /高级权限细分/ }))
+      const ttl = within(dialog).getByLabelText('密钥有效期') as HTMLSelectElement
+      expect(ttl.selectedOptions[0].textContent).toContain('保持当前')
+      expect(ttl.selectedOptions[0].textContent).toContain(
+        new Date(expiresAt * 1000).toLocaleString()
+      )
+      fireEvent.change(ttl, { target: { value: 'never' } })
+      fireEvent.change(ttl, { target: { value: 'keep' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(mcpApi.updateKeyScopes).toHaveBeenCalled())
+      expect(updateKeyPolicy).not.toHaveBeenCalled()
+    } finally {
+      delete (mcpApi as { updateKeyPolicy?: unknown }).updateKeyPolicy
+    }
+  })
+
   test('命令行建的 custom 密钥没有修改入口，显示原始 scope 与说明', async () => {
     setEnv({})
     mcpApi.listKeys.mockResolvedValue([
@@ -580,10 +609,11 @@ describe('密钥已生成弹窗', () => {
     setEnv({})
     renderTab()
     fireEvent.click(await screen.findByRole('button', { name: '轮换' }))
-    const confirm = await screen.findByRole('dialog')
+    const confirm = await screen.findByRole('alertdialog')
     expect(within(confirm).getByText(/旧密钥立即失效/)).toBeTruthy()
+    expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: '取消' }))
     fireEvent.click(within(confirm).getByRole('button', { name: '取消' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(mcpApi.rotateKey).not.toHaveBeenCalled()
   })
 
@@ -592,7 +622,7 @@ describe('密钥已生成弹窗', () => {
     mcpApi.rotateKey.mockResolvedValue({ key: makeKey(), plaintext: ROTATED })
     renderTab()
     fireEvent.click(await screen.findByRole('button', { name: '轮换' }))
-    const confirm = await screen.findByRole('dialog')
+    const confirm = await screen.findByRole('alertdialog')
     fireEvent.click(within(confirm).getByRole('button', { name: '轮换密钥' }))
     await waitFor(() => expect(mcpApi.rotateKey).toHaveBeenCalledWith('k1'))
     await waitFor(() => expect(screen.getByText('密钥已生成')).toBeTruthy())
@@ -609,16 +639,31 @@ describe('吊销', () => {
     renderTab()
 
     fireEvent.click(await screen.findByRole('button', { name: '吊销' }))
-    let dialog = await screen.findByRole('dialog')
+    let dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('吊销「Notion Agent」？')).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(mcpApi.revokeKey).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: '吊销' }))
-    dialog = await screen.findByRole('dialog')
+    dialog = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button', { name: '吊销密钥「Notion Agent」' }))
     await waitFor(() => expect(mcpApi.revokeKey).toHaveBeenCalledWith('k1'))
+  })
+
+  test('吊销请求进行中：「取消」不可点，Esc 关不掉', async () => {
+    setEnv({})
+    mcpApi.revokeKey.mockImplementation(() => new Promise(() => {}))
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: '吊销' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: '吊销密钥「Notion Agent」' }))
+    await waitFor(() => expect(mcpApi.revokeKey).toHaveBeenCalled())
+    expect(
+      (within(dialog).getByRole('button', { name: '取消' }) as HTMLButtonElement).disabled
+    ).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
   })
 })
 

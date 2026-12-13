@@ -516,3 +516,47 @@ describe('密钥输入框的焦点', () => {
     expect(envSet).toHaveBeenCalledWith({ LLM_API_KEY: 'sk-new' })
   })
 })
+
+describe('多选框字段', () => {
+  const options = [
+    { value: 'critical', label: '严重' },
+    { value: 'error', label: '错误' },
+    { value: 'warning', label: '警告' },
+    { value: 'info', label: '提示' }
+  ]
+  const renderLevels = (): void => {
+    render(
+      <EnvField
+        envKey="ALERT_LEVELS"
+        control="multi-check"
+        label="告警级别"
+        options={options}
+        defaultValues={['critical', 'error', 'warning']}
+      />
+    )
+  }
+  const box = (name: string): HTMLInputElement =>
+    screen.getByRole('checkbox', { name }) as HTMLInputElement
+
+  test('没设置时按后台默认值勾选；勾一项就按选项顺序写回逗号串', async () => {
+    setEnv({ ALERT_LEVELS: '' })
+    renderLevels()
+    expect([box('严重'), box('错误'), box('警告'), box('提示')].map((b) => b.checked)).toEqual([
+      true,
+      true,
+      true,
+      false
+    ])
+    fireEvent.click(box('提示'))
+    await advance(0)
+    expect(envSet).toHaveBeenCalledWith({ ALERT_LEVELS: 'critical,error,warning,info' })
+  })
+
+  test('只剩一项时不能再取消', () => {
+    setEnv({ ALERT_LEVELS: 'error' })
+    renderLevels()
+    expect(box('错误').checked).toBe(true)
+    expect(box('错误').disabled).toBe(true)
+    expect(box('严重').disabled).toBe(false)
+  })
+})

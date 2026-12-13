@@ -106,7 +106,7 @@ describe('邮件签名', () => {
     fireEvent.keyDown(signature(), { key: 'Enter' })
     await settle()
     expect(api.settings.set).not.toHaveBeenCalled()
-    fireEvent.keyDown(signature(), { key: 'Enter', metaKey: true, ctrlKey: true })
+    fireEvent.keyDown(signature(), { key: 'Enter', metaKey: true })
     await settle()
     expect(api.settings.set.mock.calls).toEqual([[{ signature: '李四' }]])
     expect(screen.getByText('已保存')).toBeTruthy()

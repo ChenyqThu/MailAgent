@@ -173,6 +173,20 @@ describe('库占用与重扫', () => {
 })
 
 describe('语义检索四态', () => {
+  test('状态读取中不显示「内置」；读取失败说明原因并能重新加载', async () => {
+    let fail!: (error: Error) => void
+    api.embedStatus.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    renderSection()
+    expect(await screen.findByText('Loading semantic search status…')).toBeTruthy()
+    expect(screen.queryByText(/Built-in lightweight model/)).toBeNull()
+    fail(new Error('offline'))
+    expect(await screen.findByText("Couldn't load semantic search status")).toBeTruthy()
+    expect(screen.queryByText(/Built-in lightweight model/)).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reload' }).at(-1)!)
+    expect(await screen.findByText(/matches keywords only/i)).toBeTruthy()
+    expect(screen.queryByText("Couldn't load semantic search status")).toBeNull()
+  })
+
   test('未下载：说明只按关键词搜索 + 一个下载按钮', async () => {
     renderSection()
     expect(await screen.findByText(/matches keywords only/i)).toBeTruthy()

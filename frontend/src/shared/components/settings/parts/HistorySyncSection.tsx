@@ -375,7 +375,7 @@ export function HistorySyncSection(): React.ReactElement {
       ) : null}
       {job && !active ? (
         <div data-testid="history-sync-summary" className="px-4 py-3.5 space-y-2">
-          <dl className="grid grid-cols-3 gap-x-6 gap-y-1.5 text-meta">
+          <dl className="grid grid-cols-3 gap-x-6 gap-y-1.5 text-aux">
             {SUMMARY_FIELDS.map(([field, labelKey]) => (
               <div key={field} className="flex items-baseline justify-between gap-2">
                 <dt className="text-ink-fg-2">{t(labelKey)}</dt>
@@ -386,12 +386,12 @@ export function HistorySyncSection(): React.ReactElement {
             ))}
           </dl>
           {!job.complete ? (
-            <p className="text-meta text-warn">
+            <p className="text-aux text-warn">
               {t('settings.sync.history.incompleteHint', { date: job.covered_from ?? '' })}
             </p>
           ) : null}
           {jobError ? (
-            <div className="flex items-center justify-between gap-3 text-meta text-fail">
+            <div className="flex items-center justify-between gap-3 text-aux text-fail">
               <p>{jobError.message}</p>
               <CopyDetailsButton details={jobError.details} />
             </div>

@@ -33,9 +33,10 @@ import { DavMailManagedCard } from '@shared/components/davmail/DavMailManagedCar
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { offerUndo } from '@shared/lib/deferredCommit'
-import { formatShortcut } from '@shared/lib/formatShortcut'
+import { caps } from '@shared/lib/caps'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import {
   availableBackendsForPlatform,
   calendarUiEnabled,
@@ -116,7 +117,8 @@ function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): Reac
     queryKey: qk.admin.davmailHealth(),
     queryFn: () => api.admin.davmailHealth(),
     staleTime: 30_000,
-    retry: false
+    retry: false,
+    meta: { optional: '只补充说明这一项有没有生效；读不到就不显示，DavMail 卡片会说明读取失败' }
   })
 
   const status = data?.folder_size_limit_status
@@ -235,10 +237,8 @@ function MailSourceSection(): React.ReactElement {
   const { t } = useTranslation()
 
   // Remote web (HttpApi) is read-only: env.set is notImplemented, so the source
-  // toggle renders disabled. Mirror EnvField.tsx's VITE_BUILD_TARGET probe.
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  // toggle renders disabled.
+  const isWeb = !caps.envWrite
 
   // 空值/平台不可用值 → 平台首选项 (mac=applescript 同 config.py 默认; win=outlook_com)。
   // 平台过滤单源 @shared/lib/mailBackend —— 防「win 上 .env 残留 applescript →
@@ -685,9 +685,7 @@ function CalendarSyncSection(): React.ReactElement | null {
                 defaultValue:
                   'DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口见上方「外部 DavMail 连接 · CalDAV 端口」）。'
               })
-          : t('settings.accounts.calendar.helperApplescript', {
-              defaultValue: 'Mail.app 经 AppleScript / EventKit 读取本机 Calendar.app。'
-            })
+          : t('settings.accounts.calendar.helperApplescript')
       }
     >
       {backend === 'applescript' ? (
@@ -698,8 +696,11 @@ function CalendarSyncSection(): React.ReactElement | null {
             label={t('settings.sync.calendar.syncMode.label')}
             helper={t('settings.sync.calendar.syncMode.helper')}
             options={[
-              { value: 'applescript', label: 'AppleScript' },
-              { value: 'eventkit', label: 'EventKit' }
+              {
+                value: 'applescript',
+                label: t('settings.sync.calendar.syncMode.options.applescript')
+              },
+              { value: 'eventkit', label: t('settings.sync.calendar.syncMode.options.eventkit') }
             ]}
           />
           <EnvField
@@ -800,7 +801,8 @@ const signatureUndo: { toastId: number | null; reload: () => void } = {
 function SignatureSection(): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
-  const isWeb = isWebBuild()
+  const isWeb = !caps.envWrite
+  useKeymapPresence(['fieldSubmit'], !isWeb)
   // 已保存的签名；null = 还没读到（加载中或读取失败），这时不能编辑。
   const [saved, setSaved] = useState<string | null>(null)
   const [value, setValue] = useState('')
@@ -880,7 +882,7 @@ function SignatureSection(): React.ReactElement {
         onBlur={() => void save()}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+          if (matchesKeymap(e, 'fieldSubmit')) {
             e.preventDefault()
             void save()
           } else if (e.key === 'Escape' && saved !== null && value !== saved) {
@@ -911,7 +913,7 @@ function SignatureSection(): React.ReactElement {
         <p className="px-3 py-2 text-aux text-ink-fg-2">
           {isWeb
             ? t('settings.accounts.signature.readonly')
-            : t('settings.accounts.signature.saveHint', { keys: formatShortcut('⌘↩') })}
+            : t('settings.accounts.signature.saveHint', { keys: shortcutDisplay('fieldSubmit') })}
         </p>
       )}
     </Section>

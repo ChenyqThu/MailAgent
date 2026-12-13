@@ -29,6 +29,8 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+import { Checkbox } from '@shared/components/ui/checkbox'
+import { caps } from '@shared/lib/caps'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 
@@ -55,6 +57,7 @@ export type EnvFieldControl =
   | 'toggle'
   | 'select'
   | 'tag-list'
+  | 'multi-check'
   | 'date'
   | 'password'
   | 'readonly'
@@ -77,8 +80,10 @@ interface EnvFieldProps {
   control: EnvFieldControl
   label: React.ReactNode
   helper?: React.ReactNode
-  /** Required for control="select". */
+  /** Required for control="select" and control="multi-check". */
   options?: EnvFieldOption[]
+  /** multi-check-only：键没设置时后台按哪些值生效，没设置时按它们勾选。 */
+  defaultValues?: readonly string[]
   /** select-only：分组选项，见 EnvFieldOptionGroup。 */
   optionGroups?: EnvFieldOptionGroup[]
   /** Optional placeholder for text/number/password. */
@@ -136,6 +141,7 @@ export function EnvField({
   helper,
   options,
   optionGroups,
+  defaultValues,
   placeholder,
   min,
   max,
@@ -155,11 +161,8 @@ export function EnvField({
   const [status, setStatus] = useSaveStatus()
 
   // Remote web (HttpApi) is read-only: env.set is notImplemented, so all write
-  // controls render disabled. Same VITE_BUILD_TARGET probe as api/factory.ts
-  // (曾同款的 StatusBar 已随 08-27 标签工作区批退役)。
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  // controls render disabled.
+  const isWeb = !caps.envWrite
 
   // store value — for secrets this is '***' (set) or '' (unset); for non-
   // secrets it's the plaintext .env value (managed keys only).
@@ -435,6 +438,41 @@ export function EnvField({
       return renderText('number', 'w-[140px]', { min, max })
     case 'date':
       return renderText('date', 'w-[180px]')
+    case 'multi-check': {
+      // 没读到值时不知道勾了哪些，全部不勾、只禁用。
+      const checked = loadFailed
+        ? []
+        : storeValue === ''
+          ? (defaultValues ?? [])
+          : joinTags(storeValue)
+      const toggleOption = (value: string, on: boolean): void => {
+        const next = (options ?? [])
+          .map((o) => o.value)
+          .filter((v) => (v === value ? on : checked.includes(v)))
+        void persist(next.join(','))
+      }
+      return (
+        <Row {...rowProps}>
+          <div role="group" aria-label={name} className="flex w-[260px] flex-col gap-2">
+            {(options ?? []).map((o) => {
+              const on = checked.includes(o.value)
+              return (
+                <label key={o.value} className="flex items-start gap-2 text-aux text-ink-fg">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={on}
+                    // 至少留一项：全不勾写进去的空串和「没设置」分不开。
+                    disabled={effectiveDisabled || submitting || (on && checked.length === 1)}
+                    onCheckedChange={(next) => toggleOption(o.value, next)}
+                  />
+                  <span className="min-w-0">{o.label}</span>
+                </label>
+              )
+            })}
+          </div>
+        </Row>
+      )
+    }
     case 'tag-list':
       return renderText('text', 'w-[260px]', {
         placeholder: placeholder ?? t('settings.envField.tagListPlaceholder')

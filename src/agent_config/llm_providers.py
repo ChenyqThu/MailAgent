@@ -120,6 +120,10 @@ def _fetched_meta_columns(
     return name, caps_json, max_output, context_window
 
 
+class ProviderIdExistsError(ValueError):
+    """新建时 id 撞上已有的服务商（路由映射成 E_CONFLICT，前端据此提示改 ID）。"""
+
+
 # ---------------------------------------------------------------------------
 # 行投影 dataclass
 # ---------------------------------------------------------------------------
@@ -391,7 +395,7 @@ class LlmProviderStore:
                     ),
                 )
             except sqlite3.IntegrityError as exc:
-                raise ValueError(f"provider id already exists: {pid!r}") from exc
+                raise ProviderIdExistsError(f"provider id already exists: {pid!r}") from exc
             self._bump_version_conn(conn)
             conn.commit()
         created = self.get_provider(pid)

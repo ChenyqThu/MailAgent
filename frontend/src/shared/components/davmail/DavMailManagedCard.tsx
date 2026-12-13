@@ -2,19 +2,10 @@
 
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Loader2,
-  Play,
-  RefreshCw,
-  Server,
-  Square
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Play, RefreshCw, Server, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { DavMailReauthResult, DavMailReauthStart, MailApi } from '@shared/api/types'
-import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { AdvancedDisclosure } from '@shared/components/settings/parts/AdvancedDisclosure'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
@@ -35,7 +26,8 @@ import {
   type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { canInvokeElectronIpc, invokeIpc, onIpcEvent } from '@shared/ipc/client'
+import { invokeIpc, onIpcEvent } from '@shared/ipc/client'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
@@ -43,7 +35,7 @@ import { useEnvStore } from '@shared/state/env'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { DavMailAuthFlow } from './DavMailAuthFlow'
 import { authExpiryLabel, ManagedAuthError } from './reauthUi'
@@ -139,10 +131,16 @@ function StatusBadge({
   )
 }
 
+/** 主进程回来的 `message` 按约定已经是给用户看的一句话（见 davmailManagedContract），
+ *  技术原因在 `detail` 里；没有 message 时不补，由标题说明哪个动作失败。 */
+function managedErrorText(error: DavmailManagedError | undefined): string | null {
+  return error?.message || null
+}
+
 export function DavMailManagedCard({
   userEmail
 }: DavMailManagedCardProps): React.ReactElement | null {
-  if (isWebBuild() || !canInvokeElectronIpc()) return null
+  if (!caps.localServices) return null
   return <DavMailManagedCardBody userEmail={userEmail} />
 }
 
@@ -288,7 +286,13 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       })
       if (!res?.ok) {
         setDeployError(res?.error ?? { message: t('settings.accounts.davmail.managed.deployFail') })
-        toastError(t('settings.accounts.davmail.managed.deployFail'), res?.error?.message)
+        // 原因已经写在卡片里的提示框上，这里只报哪个动作失败。
+        toastFailure({
+          title: t('settings.accounts.davmail.managed.deployFail'),
+          error: null,
+          t,
+          details: res?.error?.detail
+        })
         return
       }
       if (isManagedStatus(res.status)) {
@@ -308,7 +312,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
         message: t('settings.accounts.davmail.managed.deployFail'),
         detail: describeError(err, t).details
       })
-      toastError(t('settings.accounts.davmail.managed.deployFail'))
+      toastFailure({ title: t('settings.accounts.davmail.managed.deployFail'), error: err, t })
     } finally {
       setBusyAction(null)
     }
@@ -327,9 +331,10 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       if (!res?.ok) {
         toastFailure({
           title: t(`settings.accounts.davmail.managed.${action}Fail`),
-          error: new Error(res?.error?.detail ?? ''),
+          error: null,
           t,
-          detail: res?.error?.message ?? null
+          detail: managedErrorText(res?.error),
+          details: res?.error?.detail
         })
         return
       }
@@ -609,15 +614,14 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
         <Button
           type="button"
           size="sm"
-          disabled={busyAction !== null || statusState !== 'ready'}
+          disabled={(busyAction !== null && busyAction !== 'setup') || statusState !== 'ready'}
+          pending={busyAction === 'setup'}
+          pendingLabel={t('settings.accounts.davmail.managed.deploying')}
           onClick={() => void handleSetup()}
         >
-          {busyAction === 'setup' ? <Loader2 className="size-3.5 animate-spin" /> : null}
-          {busyAction === 'setup'
-            ? t('settings.accounts.davmail.managed.deploying')
-            : status?.installed
-              ? t('settings.accounts.davmail.managed.reconfigureAction')
-              : t('settings.accounts.davmail.managed.deployAction')}
+          {status?.installed
+            ? t('settings.accounts.davmail.managed.reconfigureAction')
+            : t('settings.accounts.davmail.managed.deployAction')}
         </Button>
 
         {status?.installed && !status.running ? (
@@ -625,7 +629,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             type="button"
             variant="secondary"
             size="sm"
-            disabled={busyAction !== null}
+            disabled={busyAction !== null && busyAction !== 'start'}
+            pending={busyAction === 'start'}
             onClick={() => void handleLifecycle('start')}
           >
             <Play size={13} />
@@ -639,7 +644,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
               type="button"
               variant="secondary"
               size="sm"
-              disabled={busyAction !== null}
+              disabled={busyAction !== null && busyAction !== 'restart'}
+              pending={busyAction === 'restart'}
               onClick={() => void handleLifecycle('restart')}
             >
               <RefreshCw size={13} />
@@ -649,7 +655,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
               type="button"
               variant="ghost"
               size="sm"
-              disabled={busyAction !== null}
+              disabled={busyAction !== null && busyAction !== 'stop'}
+              pending={busyAction === 'stop'}
               onClick={() => void handleLifecycle('stop')}
             >
               <Square size={12} />
@@ -755,11 +762,11 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             type="button"
             variant="secondary"
             size="sm"
-            disabled={busyAction !== null || restarting}
+            disabled={busyAction !== null}
+            pending={restarting}
             onClick={() => void handleRestartBackend()}
           >
-            {restarting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {t('settings.accounts.davmail.managed.restartAction')}
+            {t('settings.accounts.davmail.managed.restartBackendAction')}
           </Button>
         </div>
       ) : null}

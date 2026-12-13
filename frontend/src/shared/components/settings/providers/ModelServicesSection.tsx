@@ -53,6 +53,7 @@ import {
   type LlmProviderSummary
 } from '@shared/hooks/useLlmProviders'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
@@ -72,13 +73,6 @@ import { AddProviderDialog, type CreatedProviderOutcome } from './AddProviderDia
 import { ProviderDetailPane } from './ProviderDetailPane'
 import { providerErrorText } from './providerErrorText'
 import { useProviderActions, useProviderUsage } from './useProviderActions'
-
-function isWebBuild(): boolean {
-  return (
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
-  )
-}
 
 function providerIdFromAnchor(anchorId: string): string | null {
   const prefix = llmProviderAnchorId('')
@@ -268,7 +262,7 @@ function SortableProviderRow({
 
 export function ModelServicesSection(): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const isWeb = isWebBuild()
+  const isWeb = !caps.envWrite
   const { providers: loaded, isLoading, isError, error, refetch } = useLlmProviders(true)
   const catalog = useModelCatalogStatus()
 

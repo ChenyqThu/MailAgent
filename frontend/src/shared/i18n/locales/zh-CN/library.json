@@ -266,6 +266,8 @@
       "chatArchiveTitle": "对话附件会保存到资料库",
       "chatArchiveHint": "发送时自动存到「对话附件」，按月份分文件夹；删除对话不会删这些文件。",
       "semanticTitle": "语义检索",
+      "semanticLoading": "正在读取语义检索状态…",
+      "semanticLoadError": "没读到语义检索状态",
       "semanticNotReady": "现在只按关键词搜索。下载语义模型或连接本机 Ollama 后，也能按意思搜索。",
       "downloadModel": "下载语义模型（{size}）",
       "downloadFailed": "没能开始下载语义模型",

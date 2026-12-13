@@ -187,6 +187,14 @@ def test_provider_crud_error_paths(client: TestClient):
     assert client.patch("/api/llm/providers/nope", json={"enabled": True}).status_code == 404
 
 
+def test_provider_create_duplicate_id_is_conflict(client: TestClient):
+    body = {"id": "dup", "protocol": "openai", "displayName": "Dup"}
+    assert client.post("/api/llm/providers", json=body).status_code == 200
+    r = client.post("/api/llm/providers", json=body)
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "E_CONFLICT"
+
+
 # ── MEDIUM-4（终审）. provider create/PATCH 严格 schema ─────────────────────────────────
 
 

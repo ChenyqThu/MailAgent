@@ -331,6 +331,37 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     expect(dock.getAttribute('aria-checked')).toBe('false')
   })
 
+  test('系统通知状态还在读：说「正在读取」，不说不支持', async () => {
+    hoisted.sysStatusMock.mockImplementationOnce(() => new Promise(() => {}))
+    renderTab()
+    await settle()
+    expect(screen.getByText('正在读取…')).toBeTruthy()
+    expect(screen.queryByText('当前环境不支持系统通知')).toBeNull()
+  })
+
+  test('系统通知状态读不到：说明并能重新读取', async () => {
+    hoisted.sysStatusMock.mockRejectedValueOnce(new Error('ipc down'))
+    renderTab()
+    expect(await screen.findByText('没读到系统通知状态')).toBeTruthy()
+    expect(screen.queryByText('当前环境不支持系统通知')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(screen.queryByText('没读到系统通知状态')).toBeNull())
+    expect(hoisted.sysStatusMock).toHaveBeenCalledTimes(2)
+  })
+
+  test('确实不支持系统通知时，测试按钮不可点', async () => {
+    hoisted.sysStatusMock.mockResolvedValueOnce({
+      supported: false,
+      platform: 'linux',
+      authState: 'unknown',
+      lastTestedAt: null
+    })
+    renderTab()
+    expect(await screen.findByText('当前环境不支持系统通知')).toBeTruthy()
+    const btn = screen.getByRole('button', { name: '申请权限并发送测试通知' }) as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+  })
+
   test('菜单栏与 Dock 设置读不到时说明原因，可以重新读取', async () => {
     hoisted.settingsGetMock.mockRejectedValueOnce(new Error('boom'))
     renderTab()

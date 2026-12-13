@@ -11,6 +11,7 @@ import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 
@@ -61,7 +62,8 @@ export function ToolsSection(): React.ReactElement {
   })
 
   const groups = groupToolsByScope(toolsQuery.data ?? [])
-  const activeKeys = (keysQuery.data ?? []).filter((k) => k.active)
+  // 读取中或读不到密钥时不报「没有密钥」：密钥一节自己会说明读取失败。
+  const activeKeys = keysQuery.isSuccess ? keysQuery.data.filter((k) => k.active) : null
 
   return (
     <Section title={t('settings.mcp.tools.title')} helper={t('settings.mcp.tools.helper')}>
@@ -83,7 +85,11 @@ export function ToolsSection(): React.ReactElement {
           <ToolGroupBlock
             key={g.id}
             group={g}
-            keyCount={activeKeys.filter((k) => g.scopes.every((s) => k.scopes.includes(s))).length}
+            keyCount={
+              activeKeys === null
+                ? null
+                : activeKeys.filter((k) => g.scopes.every((s) => k.scopes.includes(s))).length
+            }
           />
         ))
       )}
@@ -96,7 +102,8 @@ function ToolGroupBlock({
   keyCount
 }: {
   group: ToolGroup
-  keyCount: number
+  /** 拥有这组权限的有效密钥数；还不知道时为 null。 */
+  keyCount: number | null
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const scopeText = useScopeText()
@@ -125,9 +132,11 @@ function ToolGroupBlock({
         <span className="font-medium">
           {t('settings.mcp.tools.groupTitle', { name, count: group.items.length })}
         </span>
-        <span className="ml-auto text-ink-fg-3">
-          {t('settings.mcp.tools.groupKeys', { count: keyCount })}
-        </span>
+        {keyCount !== null ? (
+          <span className="ml-auto text-ink-fg-3">
+            {t('settings.mcp.tools.groupKeys', { count: keyCount })}
+          </span>
+        ) : null}
       </button>
       <CollapsibleRegion
         expanded={expanded}
@@ -178,20 +187,22 @@ export function AuditSection(): React.ReactElement {
     <Section
       title={t('settings.mcp.audit.title')}
       meta={
-        <button
-          type="button"
-          onClick={() => void auditQuery.refetch()}
-          disabled={auditQuery.isFetching}
-          aria-label={t('settings.mcp.audit.refresh')}
-          className={cn(
-            'inline-flex h-7 w-7 items-center justify-center rounded-md',
-            'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-            'transition-colors duration-fast ease-standard',
-            'disabled:opacity-40 disabled:pointer-events-none'
-          )}
-        >
-          <RefreshCw className={cn('size-3.5', auditQuery.isFetching && 'animate-spin')} />
-        </button>
+        <HoverTip asChild text={t('settings.mcp.audit.refresh')}>
+          <button
+            type="button"
+            onClick={() => void auditQuery.refetch()}
+            disabled={auditQuery.isFetching}
+            aria-label={t('settings.mcp.audit.refresh')}
+            className={cn(
+              'inline-flex h-7 w-7 items-center justify-center rounded-md',
+              'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
+              'transition-colors duration-fast ease-standard',
+              'disabled:opacity-40 disabled:pointer-events-none'
+            )}
+          >
+            <RefreshCw className={cn('size-3.5', auditQuery.isFetching && 'animate-spin')} />
+          </button>
+        </HoverTip>
       }
     >
       {auditQuery.isError ? (

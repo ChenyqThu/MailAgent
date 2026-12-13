@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, deferCommit } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
@@ -35,7 +36,6 @@ import {
   COMPOSIO_KEY_CLEAR_SCOPE,
   PILL_BASE,
   formatEpoch,
-  isWebBuild,
   openExternal,
   readComposioNoticeAck,
   resolveCatalogTrack,
@@ -48,7 +48,7 @@ import { ManagedPixelPrivacyNotice } from './ManagedLocalSections'
 
 /** 出站告知。添加自定义 MCP 的入口只在桌面端有，网页版换一种说法。 */
 function outboundNoticeKey(): string {
-  return isWebBuild()
+  return !caps.connectorSetup
     ? 'settings.connectors.catalog.outboundNoticeWeb'
     : 'settings.connectors.catalog.outboundNotice'
 }
@@ -89,7 +89,7 @@ export function CatalogDetailPane({
   const { t } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
-  const isWeb = isWebBuild()
+  const isWeb = !caps.connectorSetup
   const track = resolveCatalogTrack(entry)
   const [connecting, setConnecting] = React.useState(false)
   // 出站告知②：首次连接任一 Composio 轨服务前的一次性 confirm。直连轨不经它。
@@ -223,13 +223,6 @@ export function CatalogDetailPane({
             size="sm"
             variant={entry.configured ? 'ghost' : 'default'}
             disabled={disabled}
-            title={
-              webBlocked
-                ? isManagedLocal
-                  ? t('settings.connectors.managed.webDisabled')
-                  : t('settings.connectors.connectWeb')
-                : undefined
-            }
             onClick={handleConnect}
           >
             {connecting ? <Loader2 className="size-3.5 animate-spin" /> : null}

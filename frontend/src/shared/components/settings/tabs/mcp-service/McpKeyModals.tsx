@@ -12,6 +12,7 @@ import type {
   McpWriteClientConfigResult
 } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,7 @@ import {
 import { Input } from '@shared/components/ui/input'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
@@ -59,9 +61,7 @@ export function KeyRevealedDialog({
   const api = useMailApi()
   const { copied, failed, copy } = useClipboardCopy()
   const plaintextRef = React.useRef<HTMLDivElement>(null)
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  const isWeb = !caps.envWrite
   // 记「哪一把明文」触发过提示，换一把（新建 / 轮换）自然复位，不需要 effect。
   const [needPublicFor, setNeedPublicFor] = React.useState<string | null>(null)
 
@@ -372,34 +372,19 @@ export function ConfirmKeyActionDialog({
   const { t } = useTranslation()
   const action = target?.action ?? 'revoke'
   return (
-    <Dialog
+    <ConfirmDialog
       open={target != null}
       onOpenChange={(next) => {
         if (!next) onCancel()
       }}
-    >
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {t(`settings.mcp.${action}.title`, { label: target?.key.label ?? '' })}
-          </DialogTitle>
-          <DialogDescription>{t(`settings.mcp.${action}.desc`)}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="secondary" onClick={onCancel}>
-            {t('settings.mcp.cancel')}
-          </Button>
-          <Button
-            variant={action === 'revoke' ? 'destructive' : 'default'}
-            disabled={busy || target == null}
-            onClick={() => {
-              if (target) onConfirm(target)
-            }}
-          >
-            {t(`settings.mcp.${action}.confirm`, { label: target?.key.label ?? '' })}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      title={t(`settings.mcp.${action}.title`, { label: target?.key.label ?? '' })}
+      description={t(`settings.mcp.${action}.desc`)}
+      confirmLabel={t(`settings.mcp.${action}.confirm`, { label: target?.key.label ?? '' })}
+      destructive={action === 'revoke'}
+      busy={busy}
+      onConfirm={() => {
+        if (target) onConfirm(target)
+      }}
+    />
   )
 }

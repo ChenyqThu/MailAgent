@@ -44,8 +44,9 @@ import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit
 import { isOpencodeBaseUrl } from '@shared/lib/opencodeSession'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastSuccess } from '@shared/state/toast'
 
+import { SavedIndicator } from '../parts/SavedIndicator'
+import { useSaveStatus } from '../parts/saveStatus'
 import type { CreatedProviderOutcome } from './AddProviderDialog'
 import { ProviderErrorNote } from './ProviderError'
 import { providerErrorText, type ProviderTestOutcome } from './providerErrorText'
@@ -89,35 +90,41 @@ function IncrementalHeadersEditor({
   const [draftValues, setDraftValues] = React.useState<Record<string, string>>({})
   const [newKey, setNewKey] = React.useState('')
   const [newValue, setNewValue] = React.useState('')
+  const [saveStatus, setSaveStatus] = useSaveStatus()
 
   async function saveExisting(name: string): Promise<void> {
     const val = draftValues[name] ?? ''
     if (!val || busy) return
+    setSaveStatus('saving')
     const ok = await onPatch({ [name]: val })
+    setSaveStatus(ok ? 'saved' : 'failed')
     if (ok) {
       setDraftValues((prev) => {
         const next = { ...prev }
         delete next[name]
         return next
       })
-      toastSuccess(t('settings.providers.headers.updated'))
     }
   }
 
   async function addNewHeader(): Promise<void> {
     const k = newKey.trim()
     if (!k || !newValue || busy) return
+    setSaveStatus('saving')
     const ok = await onPatch({ [k]: newValue })
+    setSaveStatus(ok ? 'saved' : 'failed')
     if (ok) {
       setNewKey('')
       setNewValue('')
-      toastSuccess(t('settings.providers.headers.updated'))
     }
   }
 
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-aux text-ink-fg-3">{t('settings.providers.headers.incrementalHint')}</p>
+      <p className="flex items-center gap-2 text-aux text-ink-fg-3">
+        <span className="min-w-0 flex-1">{t('settings.providers.headers.incrementalHint')}</span>
+        <SavedIndicator status={saveStatus} />
+      </p>
       {headerNames.map((name) => {
         const val = draftValues[name] ?? ''
         return (
@@ -220,6 +227,8 @@ export function ProviderDetailPane({
   const { models, isLoading: modelsLoading } = useLlmProviderModels(provider.id, true)
 
   const [busy, setBusy] = React.useState(false)
+  const [keySaveStatus, setKeySaveStatus] = useSaveStatus()
+  const [poolSaveStatus, setPoolSaveStatus] = useSaveStatus()
   const [testing, setTesting] = React.useState(false)
   const [testResult, setTestResult] = React.useState<ProviderTestOutcome | null>(
     created?.test ?? null
@@ -289,10 +298,11 @@ export function ProviderDetailPane({
   async function submitPrimaryKey(): Promise<void> {
     const trimmed = keyDraft.trim()
     if (!trimmed || busy) return
+    setKeySaveStatus('saving')
     const ok = await patch({ apiKey: trimmed })
+    setKeySaveStatus(ok ? 'saved' : 'failed')
     if (ok) {
       setKeyDraft('')
-      toastSuccess(t('settings.providers.apiKey.saved'))
       await actions.restoreLocalKey(provider, trimmed)
     }
   }
@@ -302,11 +312,10 @@ export function ProviderDetailPane({
       .split(/[\n,]/)
       .map((s) => s.trim())
       .filter((s) => s.length > 0)
+    setPoolSaveStatus('saving')
     const ok = await patch({ extraApiKeys: keys })
-    if (ok) {
-      setExtraKeysText('')
-      toastSuccess(t('settings.providers.keyPool.saved'))
-    }
+    setPoolSaveStatus(ok ? 'saved' : 'failed')
+    if (ok) setExtraKeysText('')
   }
 
   async function handleTest(): Promise<void> {
@@ -391,54 +400,57 @@ export function ProviderDetailPane({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <Popover open={iconOpen} onOpenChange={setIconOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  aria-label={t('settings.providers.iconPicker.buttonAria')}
-                  className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2 transition-colors hover:border-ink-border-strong disabled:cursor-default"
-                >
-                  <ProviderBrandIcon
-                    customIcon={provider.customIcon}
-                    providerId={provider.id}
-                    protocol={provider.protocol}
-                    variant="color"
-                    className="size-5"
-                  />
-                </button>
-              </PopoverTrigger>
+              <HoverTip asChild text={t('settings.providers.iconPicker.buttonAria')}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    aria-label={t('settings.providers.iconPicker.buttonAria')}
+                    className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2 transition-colors hover:border-ink-border-strong disabled:cursor-default"
+                  >
+                    <ProviderBrandIcon
+                      customIcon={provider.customIcon}
+                      providerId={provider.id}
+                      protocol={provider.protocol}
+                      variant="color"
+                      className="size-5"
+                    />
+                  </button>
+                </PopoverTrigger>
+              </HoverTip>
               <PopoverContent align="start" className="w-[272px] p-3">
                 <div className="mb-2 text-aux font-medium text-ink-fg">
                   {t('settings.providers.iconPicker.title')}
                 </div>
                 <div className="grid grid-cols-7 gap-1">
                   {PROVIDER_ICON_PRESETS.map((slug) => (
-                    <button
-                      key={slug}
-                      type="button"
-                      title={slug}
-                      onClick={() => {
-                        void patch({ customIcon: slug }).then((ok) => {
-                          if (ok) {
-                            setCustomIconDraft(slug)
-                            setIconOpen(false)
-                          }
-                        })
-                      }}
-                      className={cn(
-                        'flex h-8 w-8 items-center justify-center rounded border transition-colors',
-                        provider.customIcon === slug
-                          ? 'border-coral/60 bg-coral/10'
-                          : 'border-transparent hover:bg-ink-3'
-                      )}
-                    >
-                      <ProviderBrandIcon
-                        customIcon={slug}
-                        providerId={slug}
-                        variant="color"
-                        className="size-4"
-                      />
-                    </button>
+                    <HoverTip key={slug} asChild text={slug}>
+                      <button
+                        type="button"
+                        aria-label={slug}
+                        onClick={() => {
+                          void patch({ customIcon: slug }).then((ok) => {
+                            if (ok) {
+                              setCustomIconDraft(slug)
+                              setIconOpen(false)
+                            }
+                          })
+                        }}
+                        className={cn(
+                          'flex h-8 w-8 items-center justify-center rounded border transition-colors',
+                          provider.customIcon === slug
+                            ? 'border-coral/60 bg-coral/10'
+                            : 'border-transparent hover:bg-ink-3'
+                        )}
+                      >
+                        <ProviderBrandIcon
+                          customIcon={slug}
+                          providerId={slug}
+                          variant="color"
+                          className="size-4"
+                        />
+                      </button>
+                    </HoverTip>
                   ))}
                 </div>
                 <div className="mt-2.5 flex items-center gap-1.5">
@@ -734,19 +746,28 @@ export function ProviderDetailPane({
                     className="h-8 pr-8"
                     aria-label={t('settings.providers.apiKey.label')}
                   />
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setShowKey((v) => !v)}
-                    aria-label={
+                  <HoverTip
+                    asChild
+                    text={
                       showKey
                         ? t('settings.providers.apiKey.hideAria')
                         : t('settings.providers.apiKey.showAria')
                     }
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-fg-3 hover:text-ink-fg"
                   >
-                    {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                  </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowKey((v) => !v)}
+                      aria-label={
+                        showKey
+                          ? t('settings.providers.apiKey.hideAria')
+                          : t('settings.providers.apiKey.showAria')
+                      }
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-fg-3 hover:text-ink-fg"
+                    >
+                      {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                    </button>
+                  </HoverTip>
                 </div>
                 {!readOnly && (
                   <Button
@@ -775,6 +796,7 @@ export function ProviderDetailPane({
                     {t('settings.providers.apiKey.clear')}
                   </Button>
                 )}
+                <SavedIndicator status={keySaveStatus} />
               </div>
             </FieldRow>
 
@@ -841,6 +863,7 @@ export function ProviderDetailPane({
                           {t('settings.providers.keyPool.clear')}
                         </Button>
                       )}
+                      <SavedIndicator status={poolSaveStatus} />
                     </div>
                   )}
                 </div>

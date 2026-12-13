@@ -157,7 +157,7 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
     expect(within(dialog1).getByText('X-Secret-B')).toBeTruthy()
 
     // 单击删除 X-Secret-A，撤销窗口结束 → PATCH headerPatch { 'X-Secret-A': null }（无需重填 X-Secret-B）
-    fireEvent.click(within(dialog1).getByLabelText('删除 header X-Secret-A'))
+    fireEvent.click(within(dialog1).getByLabelText('删除请求头 X-Secret-A'))
     expect(mockFetchCalls.some((c) => c.method === 'PATCH')).toBe(false)
     flushDeferredCommits()
     await waitFor(() => {
@@ -179,6 +179,10 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
       )
       expect(poolPatch?.body).toEqual({ extraApiKeys: ['sk-spare-1', 'sk-spare-2'] })
     })
+    // 保存成功在原地说「已保存」，不弹提示。
+    expect(await within(dialog1).findByText('已保存')).toBeTruthy()
+    const { toastSuccess } = await import('@shared/state/toast')
+    expect(toastSuccess).not.toHaveBeenCalled()
 
     // 关闭第一个弹窗 → 点开第二家 provider → 切换到连接与安全检查 API 地址
     fireEvent.click(within(dialog1).getByRole('button', { name: 'Close' }))
@@ -233,6 +237,50 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
     expect(submit.disabled).toBe(true)
     const hint = within(dialog).getByText(/ID 需以小写字母开头/)
     expect(submit.getAttribute('aria-describedby')).toBe(hint.id)
+  })
+})
+
+describe('AddProviderDialog：ID 与已有服务商重复', () => {
+  async function openAdvanced(): Promise<HTMLElement> {
+    wrap(<ModelServicesSection />)
+    await screen.findByText('Anthropic 主网关')
+    fireEvent.click(screen.getAllByText('添加')[0])
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /高级/ }))
+    return dialog
+  }
+
+  test('填了已有的 ID：当场说明，「创建」不能点', async () => {
+    const dialog = await openAdvanced()
+    fireEvent.change(within(dialog).getByLabelText('ID'), { target: { value: 'dashscope' } })
+    expect(within(dialog).getByText('已有服务商用了这个 ID，请换一个')).toBeTruthy()
+    const submit = within(dialog).getByRole('button', { name: '创建' }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+  })
+
+  test('后台说 ID 被占用：展开高级区指出 ID，不弹「提交的内容有误」', async () => {
+    const dialog = await openAdvanced()
+    fireEvent.change(within(dialog).getByLabelText('ID'), { target: { value: 'fresh-id' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: /高级/ }))
+    stubFetch.mockImplementationOnce(async (input, init) => {
+      mockFetchCalls.push({ url: String(input), method: init?.method ?? 'GET' })
+      const body = {
+        status: 'error',
+        error: { code: 'E_CONFLICT', message: "provider id already exists: 'fresh-id'" }
+      }
+      return {
+        ok: false,
+        status: 409,
+        text: async () => JSON.stringify(body),
+        json: async () => body
+      } as unknown as Response
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: '创建' }))
+    expect(await within(dialog).findByText('已有服务商用了这个 ID，请换一个')).toBeTruthy()
+    expect(
+      within(dialog).getByRole('button', { name: /高级/ }).getAttribute('aria-expanded')
+    ).toBe('true')
+    expect(screen.queryByText('提交的内容有误')).toBeNull()
   })
 })
 
@@ -294,14 +342,14 @@ describe('ModelServicesSection ⌘K 与键盘', () => {
     fireEvent.click(within(dialog).getByRole('tab', { name: '连接与安全' }))
     // 这个服务商已有备用 API Key 和请求头，两个折叠区默认展开。
     expect(within(dialog).getByRole('textbox', { name: '备用 API Key' })).toBeTruthy()
-    const key = within(dialog).getByLabelText('Header 名') as HTMLInputElement
+    const key = within(dialog).getByLabelText('请求头名称') as HTMLInputElement
     const value = within(dialog).getByLabelText('值') as HTMLInputElement
     fireEvent.change(key, { target: { value: 'x-team' } })
     fireEvent.change(value, { target: { value: 'secret-value' } })
     const add = within(dialog).getByRole('button', { name: '添加' })
     add.focus()
     fireEvent.click(add)
-    expect(within(dialog).getByLabelText('Header 名')).toBe(key)
+    expect(within(dialog).getByLabelText('请求头名称')).toBe(key)
     expect(key.readOnly).toBe(true)
     expect(document.activeElement).toBe(add)
     await waitFor(() => expect(key.readOnly).toBe(false))

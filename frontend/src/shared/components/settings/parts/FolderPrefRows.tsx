@@ -32,6 +32,7 @@ import {
   MAILBOX_ICON_COMPONENT,
   type FolderIconKey
 } from '@shared/components/icons'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { cn } from '@shared/lib/cn'
@@ -254,7 +255,7 @@ export function FolderIconPicker({
 
   return createPortal(
     <>
-      <div className="fixed inset-0 z-[90]" aria-hidden="true" onClick={onClose} />
+      <OverlayScrim dismiss="free" onDismiss={onClose} className="z-[90]" aria-hidden="true" />
       <div
         ref={boxRef}
         role="dialog"

@@ -56,6 +56,8 @@ export function MattersTab(): React.ReactElement {
                 <span className="block">{t('settings.matters.tags.loadFailed')}</span>
                 <span className="block">{describeError(tagsQuery.error, t).message}</span>
               </>
+            ) : mattersEnabled && tagsQuery.isPending ? (
+              t('settings.matters.tags.loading')
             ) : (
               t('settings.matters.tags.helper', { count: usedTagCount, total: tags.length })
             )

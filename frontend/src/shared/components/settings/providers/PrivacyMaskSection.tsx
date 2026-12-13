@@ -20,13 +20,13 @@ import {
   type PrivacyMaskStateWire
 } from '@shared/hooks/useLlmProviders'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastSuccess } from '@shared/state/toast'
 
 import { previewPrivacyMask } from '../../../../ai-gateway/privacyMaskMiddleware'
 import { FieldError } from '../parts/FieldError'
@@ -53,6 +53,7 @@ const SAMPLE_DEFAULTS: Record<string, string> = {
 
 /** 还在撤销窗口里的规则删除，条目是规则 id。窗口内规则照常生效，只是不在列表里显示。 */
 const PRIVACY_RULE_HIDE_SCOPE = 'privacy-mask-rule'
+const PRIVACY_HITS_CLEAR_SCOPE = 'privacy-mask-hits'
 
 type ConfigUpdate = (config: PrivacyMaskConfigWire) => PrivacyMaskConfigWire
 
@@ -316,9 +317,7 @@ function useMaskedProviders(): MaskedProviders {
 export function PrivacyMaskSection(): React.ReactElement {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  const isWeb = !caps.envWrite
 
   const query = usePrivacyMaskConfig(true)
   const config: PrivacyMaskConfigWire = React.useMemo(
@@ -329,7 +328,9 @@ export function PrivacyMaskSection(): React.ReactElement {
       },
     [query.data?.config]
   )
-  const hits = query.data?.hits ?? { total: 0, byCategory: [] }
+  // 清零还在撤销窗口里时先显示为 0。
+  const clearingHits = useDeferredHidden(PRIVACY_HITS_CLEAR_SCOPE).size > 0
+  const hits = (!clearingHits && query.data?.hits) || { total: 0, byCategory: [] }
 
   const hiddenRules = useDeferredHidden(PRIVACY_RULE_HIDE_SCOPE)
   const visibleRules = config.customRules.filter((r) => !hiddenRules.has(r.id))
@@ -340,7 +341,6 @@ export function PrivacyMaskSection(): React.ReactElement {
     config.customRules.some((r) => r.enabled)
   const protecting = query.data !== undefined && hasRules && providerState.masked.length > 0
 
-  const [clearingHits, setClearingHits] = React.useState(false)
   const [sampleInput, setSampleInput] = React.useState(
     BUILTIN_CATEGORIES.map((cat) => SAMPLE_DEFAULTS[cat]).join(' / ')
   )
@@ -384,17 +384,17 @@ export function PrivacyMaskSection(): React.ReactElement {
     })
   }
 
-  async function handleClearHits(): Promise<void> {
-    setClearingHits(true)
-    try {
-      await clearPrivacyMaskHits()
-      await qc.invalidateQueries({ queryKey: qk.llm.privacyConfig() })
-      toastSuccess(t('settings.privacyMask.hitsCleared'))
-    } catch (error) {
-      toastFailure({ title: t('settings.privacyMask.hitsClearFailed'), error, t })
-    } finally {
-      setClearingHits(false)
-    }
+  function handleClearHits(): void {
+    deferCommit({
+      title: t('settings.privacyMask.hitsCleared'),
+      hide: { scope: PRIVACY_HITS_CLEAR_SCOPE, ids: ['all'] },
+      commit: async () => {
+        await clearPrivacyMaskHits()
+        await qc.invalidateQueries({ queryKey: qk.llm.privacyConfig() })
+      },
+      onError: (error) =>
+        toastFailure({ title: t('settings.privacyMask.hitsClearFailed'), error, t })
+    })
   }
 
   const previewOutput = React.useMemo(
@@ -542,9 +542,9 @@ export function PrivacyMaskSection(): React.ReactElement {
                 : hits.byCategory
                     .map((item) => {
                       // 自定义规则的类别就是用户起的标签，没有对应的译文。
-                      const name = t(`settings.privacyMask.builtin.${item.category}.label`, {
-                        defaultValue: item.category
-                      })
+                      const name = (BUILTIN_CATEGORIES as readonly string[]).includes(item.category)
+                        ? t(`settings.privacyMask.builtin.${item.category}.label`)
+                        : item.category
                       return t('settings.privacyMask.hits.item', { name, count: item.count })
                     })
                     .join(' · ')
@@ -553,10 +553,9 @@ export function PrivacyMaskSection(): React.ReactElement {
             <Button
               size="sm"
               variant="outline"
-              disabled={isWeb || clearingHits || hits.total === 0}
-              onClick={() => void handleClearHits()}
+              disabled={isWeb || hits.total === 0}
+              onClick={handleClearHits}
             >
-              {clearingHits ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {t('settings.privacyMask.hits.clear')}
             </Button>
           </Row>

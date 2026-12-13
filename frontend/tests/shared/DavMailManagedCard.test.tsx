@@ -254,11 +254,13 @@ describe('DavMailManagedCard', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '完成认证' }))
 
-    const restartBannerText = await screen.findByText('立即重启邮件服务使配置生效')
+    const restartBannerText = await screen.findByText('重启后台服务后，新配置才会生效')
     expect(restartBannerText).toBeTruthy()
     expect(useRestartStore.getState().required).toBe(true)
 
-    const restartBtn = within(restartBannerText.parentElement!).getByRole('button', { name: '重启' })
+    const restartBtn = within(restartBannerText.parentElement!).getByRole('button', {
+      name: '重启后台服务'
+    })
     fireEvent.click(restartBtn)
     await waitFor(() => {
       expect(serviceRestartMock).toHaveBeenCalledWith('mail-sync')
@@ -266,7 +268,7 @@ describe('DavMailManagedCard', () => {
     })
     // 重启后隔 1.5 秒才去确认服务状态。
     await waitFor(() => expect(useRestartStore.getState().required).toBe(false), { timeout: 4000 })
-    expect(screen.queryByText('立即重启邮件服务使配置生效')).toBeNull()
+    expect(screen.queryByText('重启后台服务后，新配置才会生效')).toBeNull()
   })
 
   test('运行中且未授权时展示内联 DavMailAuthFlow，完成 authStart/authComplete 后刷新状态', async () => {
@@ -393,8 +395,10 @@ describe('DavMailManagedCard', () => {
     await screen.findByText('已完成 Microsoft 365 授权')
     fireEvent.click(screen.getByRole('button', { name: '应用配置并重启' }))
 
-    const restartBannerText = await screen.findByText('立即重启邮件服务使配置生效')
-    const restartBtn = within(restartBannerText.parentElement!).getByRole('button', { name: '重启' })
+    const restartBannerText = await screen.findByText('重启后台服务后，新配置才会生效')
+    const restartBtn = within(restartBannerText.parentElement!).getByRole('button', {
+      name: '重启后台服务'
+    })
     fireEvent.click(restartBtn)
 
     await waitFor(() => {
@@ -403,7 +407,7 @@ describe('DavMailManagedCard', () => {
       )
     })
     expect(useRestartStore.getState().required).toBe(true)
-    expect(screen.getByText('立即重启邮件服务使配置生效')).toBeTruthy()
+    expect(screen.getByText('重启后台服务后，新配置才会生效')).toBeTruthy()
   })
 
   test('收到非 managed-status 响应与无关事件推送时安全忽略、不崩溃', async () => {
@@ -489,6 +493,27 @@ describe('DavMailManagedCard', () => {
     expect(toast.title).toBe('没能启动 DavMail')
     expect(`${toast.title}${toast.detail}`).not.toContain('ENOENT')
     expect(toast.action?.label).toBe('复制详情')
+  })
+
+  test('启动、重启、停止进行中：按下的那个按钮转圈并标忙，其它按钮不能点', async () => {
+    let release: (value: unknown) => void = () => undefined
+    invokeMock.mockImplementation(async (channel) => {
+      if (channel === DAVMAIL_MANAGED_IPC.restart) {
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      }
+      return baseStatus({ installed: true, running: true })
+    })
+    renderCard()
+    const restart = await screen.findByRole('button', { name: '重启' })
+    fireEvent.click(restart)
+    await waitFor(() => expect(restart.getAttribute('aria-busy')).toBe('true'))
+    expect((screen.getByRole('button', { name: '停止' }) as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => {
+      release({ ok: true, status: baseStatus({ installed: true, running: true }) })
+    })
+    await waitFor(() => expect(restart.getAttribute('aria-busy')).toBeNull())
   })
 
   test('停止和重启失败各说各的；停止成功给一条提示', async () => {

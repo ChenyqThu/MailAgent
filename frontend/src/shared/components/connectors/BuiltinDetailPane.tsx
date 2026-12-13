@@ -17,8 +17,11 @@ import { AlertTriangle, Ban, Check, Hand, Loader2, Lock } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { formatList } from '@shared/lib/formatList'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { toolTitle } from '@shared/components/chat/tool_steps'
 import { toastSuccess } from '@shared/state/toast'
 import type {
   ToolApprovalPrefRow,
@@ -49,6 +52,7 @@ function ToolPrefRow({
   onClear(row: ToolApprovalPrefRow): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const tool = toolTitle(row.toolName, t)
   const options: SegOption<ToolApprovalTierValue>[] = (['auto', 'ask', 'deny'] as const).map(
     (tier) => ({
       value: tier,
@@ -60,7 +64,9 @@ function ToolPrefRow({
     <div className="flex items-start gap-3 py-1.5">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="break-all font-mono text-micro text-ink-fg">{row.toolName}</span>
+          <HoverTip text={tool.title}>
+            <span className="break-all text-aux text-ink-fg">{tool.text}</span>
+          </HoverTip>
           {row.dangerAuto ? (
             <span className={cn(PILL_BASE, 'bg-warn/15 text-warn')}>
               <AlertTriangle className="size-2.5" aria-hidden="true" />
@@ -68,10 +74,7 @@ function ToolPrefRow({
             </span>
           ) : null}
           {!row.configurable ? (
-            <span
-              className={cn(PILL_BASE, 'bg-ink-4 text-ink-fg-3')}
-              title={t('settings.ai.toolPrefs.fixedAskTip')}
-            >
+            <span className={cn(PILL_BASE, 'bg-ink-4 text-ink-fg-3')}>
               <Lock className="size-2.5" aria-hidden="true" />
               {t('settings.ai.toolPrefs.fixedAsk')}
             </span>
@@ -102,7 +105,7 @@ function ToolPrefRow({
         value={row.effectiveTier}
         options={options}
         disabled={!row.configurable}
-        ariaLabel={`${t('settings.ai.toolPrefs.tier.label')} · ${row.toolName}`}
+        ariaLabel={`${t('settings.ai.toolPrefs.tier.label')} · ${tool.text}`}
         onChange={(next) => onChange(row, next)}
       />
     </div>
@@ -191,7 +194,7 @@ export function BuiltinDetailPane({
   tiers: ReturnType<typeof useTierWrites<ToolApprovalTierValue, ToolApprovalPrefsPayload>>
   onWhitelistSaved(next: string[]): void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = useMailApi()
   // 🔴 owner 拍板（0812 撤回 08-06 的"默认折叠"）：类别**默认展开**，用户可手动收起。
   // 「换功能域折叠态归零」仍由父级 key={group} 重挂载承担（不是 effect 里 setState ——
@@ -214,7 +217,7 @@ export function BuiltinDetailPane({
   }
 
   function setTier(row: ToolApprovalPrefRow, next: ToolApprovalTierValue | null): void {
-    tiers.setTier({ name: row.toolName, next })
+    tiers.setTier({ name: row.toolName, label: toolTitle(row.toolName, t).text, next })
   }
 
   function runBulk(tier: ToolApprovalTierValue | null): void {
@@ -269,23 +272,28 @@ export function BuiltinDetailPane({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={tiers.replacing}
-            title={t('settings.ai.toolPrefs.presetTip')}
-            onClick={() =>
-              tiers.replaceAll({
-                run: async () => (await api.chat.applyToolPrefsPreset()).updated ?? 0,
-                preview: (cache) =>
-                  withTier(cache, (row) => cache.acceptEditsPreset.includes(row.toolName), 'auto'),
-                doneTitle: (count) => t('settings.ai.toolPrefs.presetDone', { count }),
-                errorTitle: t('settings.ai.toolPrefs.presetFailed')
-              })
-            }
-          >
-            {t('settings.ai.toolPrefs.preset')}
-          </Button>
+          <HoverTip text={t('settings.ai.toolPrefs.presetTip')}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={tiers.replacing}
+              onClick={() =>
+                tiers.replaceAll({
+                  run: async () => (await api.chat.applyToolPrefsPreset()).updated ?? 0,
+                  preview: (cache) =>
+                    withTier(
+                      cache,
+                      (row) => cache.acceptEditsPreset.includes(row.toolName),
+                      'auto'
+                    ),
+                  doneTitle: (count) => t('settings.ai.toolPrefs.presetDone', { count }),
+                  errorTitle: t('settings.ai.toolPrefs.presetFailed')
+                })
+              }
+            >
+              {t('settings.ai.toolPrefs.preset')}
+            </Button>
+          </HoverTip>
         </div>
       </div>
 
@@ -296,8 +304,11 @@ export function BuiltinDetailPane({
             {t('settings.ai.toolPrefs.dangerConfirmTitle', {
               tool:
                 confirmDanger.kind === 'row'
-                  ? confirmDanger.row.toolName
-                  : confirmDanger.dangerTools.join(', ')
+                  ? toolTitle(confirmDanger.row.toolName, t).text
+                  : formatList(
+                      confirmDanger.dangerTools.map((name) => toolTitle(name, t).text),
+                      i18n.language
+                    )
             })}
           </div>
           <p className="mt-1 text-micro leading-relaxed text-ink-fg-2">

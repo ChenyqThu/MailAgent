@@ -32,6 +32,7 @@ import type { KanbanFocus } from '@shared/router-instance'
 import { qk } from '@shared/lib/queryKeys'
 import { ownCount } from '@shared/lib/mailboxCounts'
 import { cn } from '@shared/lib/cn'
+import { enumLabel, type EnumLabel } from '@shared/lib/enumLabel'
 import { formatRelative } from '@shared/lib/formatRelative'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { DavMailHealthCard } from '@shared/components/admin/DavMailHealthCard'
@@ -39,6 +40,7 @@ import { revealSection } from '@shared/components/admin/revealSection'
 import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
 import { hasAuthProblem } from '@shared/components/davmail/reauthUi'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { useStatLabelClass } from '@shared/components/llm/statLabel'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Button } from '@shared/components/ui/button'
@@ -156,8 +158,9 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
     .filter((k) => ownCount(counts, k) > 0)
     .concat(Object.keys(counts).filter((k) => !order.includes(k) && ownCount(counts, k) > 0))
 
-  // 后端以后新增的状态没有对应文案，显示原值。
-  const statusLabel = (key: string): string => t(`admin.syncStatus.${key}`, { defaultValue: key })
+  // 后台服务以后新增的状态没有对应文案时，显示通用说法，原值放在悬停说明里。
+  const statusLabel = (key: string): EnumLabel =>
+    enumLabel(t, 'admin.syncStatus', key, { onUnknown: 'generic' })
 
   if (total === 0) {
     return <div className="text-meta text-ink-fg-3">—</div>
@@ -168,7 +171,7 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
         {sorted.map((k) => (
           <div
             key={k}
-            title={`${statusLabel(k)}: ${ownCount(counts, k)}`}
+            title={`${statusLabel(k).text}: ${ownCount(counts, k)}`}
             className={cn(STATUS_COLOR[k] ?? 'bg-ink-fg-3')}
             style={{ width: `${(ownCount(counts, k) / total) * 100}%` }}
           />
@@ -179,7 +182,9 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
           <div key={k} className="flex items-center justify-between">
             <span className="flex items-center gap-1.5">
               <span className={cn('w-1.5 h-1.5 rounded-sm', STATUS_COLOR[k] ?? 'bg-ink-fg-3')} />
-              <span className="text-ink-fg-1">{statusLabel(k)}</span>
+              <span className="text-ink-fg-1" title={statusLabel(k).title}>
+                {statusLabel(k).text}
+              </span>
             </span>
             <span className="font-mono text-ink-fg tabular-nums">
               {ownCount(counts, k).toLocaleString(locale)}
@@ -223,7 +228,11 @@ function OutboxCard({
         // 读失败要如实说 —— 画一排 0 会被当成「队列是空的」。
         <div className="rounded-md border border-warn/30 bg-warn/10 p-3 text-aux text-warn">
           {t('admin.outbox.unavailable')}
-          <span className="text-meta font-mono text-ink-fg-2 ml-2">{outbox._error}</span>
+          {outbox._error ? (
+            <span className="ml-2">
+              <CopyDetailsButton details={outbox._error} />
+            </span>
+          ) : null}
         </div>
       ) : (
         <>
@@ -270,7 +279,9 @@ function OutboxCard({
                 ) : (
                   byTarget.map(([target, n]) => (
                     <div key={target} className="flex items-center justify-between text-aux">
-                      <span className="text-ink-fg-1">{target}</span>
+                      <span className="text-ink-fg-1">
+                        {enumLabel(t, 'admin.dispatchTarget', target, { onUnknown: 'raw' }).text}
+                      </span>
                       <span className="font-mono tabular-nums text-ink-fg">
                         {n.toLocaleString(locale)}
                       </span>
@@ -496,7 +507,7 @@ function LoadErrorState({
       action={
         <Button variant="secondary" size="sm" onClick={onRetry}>
           <RefreshCw strokeWidth={2} />
-          {t('admin.retry')}
+          {t('common.reload')}
         </Button>
       }
     />

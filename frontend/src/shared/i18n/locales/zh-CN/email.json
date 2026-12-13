@@ -776,8 +776,7 @@
     "total": "合计",
     "cacheTarget": "目标 ≥ 70%",
     "rangeDays": "{n} 天",
-    "errorHint": "后台服务没有响应。请确认邮件服务正在运行，然后点「重试」。",
-    "retry": "重试",
+    "errorHint": "后台服务没有响应。确认后台服务正在运行后，点「重新加载」。",
     "byModelTokensHint": "输入 {input} · 输出 {output} · 缓存命中 {cached}",
     "status": {
       "success": "成功",

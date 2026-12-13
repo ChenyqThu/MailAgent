@@ -131,7 +131,8 @@ export function ManagedBrowserModeSection({
     queryFn: () => api.connector.chromeProfiles!(),
     enabled: canQueryChromeProfiles,
     staleTime: 30_000,
-    retry: false
+    retry: false,
+    meta: { optional: '读不到 Chrome 的用户配置列表时退回 Default 配置，导入仍然可用' }
   })
 
   const chromeProfiles = chromeProfilesQuery.data?.profiles ?? []

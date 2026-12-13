@@ -18,8 +18,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 
-import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { caps } from '@shared/lib/caps'
 import { qk } from '@shared/lib/queryKeys'
 import { useEnvStore } from '@shared/state/env'
 import type { SecretSlot } from '@shared/api/types'
@@ -57,7 +57,7 @@ export function EnvSecretField({
   const qc = useQueryClient()
 
   // 远程网页版没有写入接口，同 EnvField。
-  const isWeb = isWebBuild()
+  const isWeb = !caps.envWrite
 
   const secret: StoredSecret = { envKey, slot: keytarSlot }
   const inEnv = storeState.status === 'ready' && (storeState.snapshot.values[envKey] ?? '') !== ''

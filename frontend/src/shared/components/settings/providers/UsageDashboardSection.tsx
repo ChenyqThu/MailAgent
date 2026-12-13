@@ -24,19 +24,18 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { lookupModelMeta } from '@shared/modelCatalog/lookup'
-import { toastSuccess } from '@shared/state/toast'
+import { useLlmProviders } from '@shared/hooks/useLlmProviders'
+import { caps } from '@shared/lib/caps'
+import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { enumLabel } from '@shared/lib/enumLabel'
 
 import { Section } from '../parts/Section'
+import { ProviderErrorNote } from './ProviderError'
 
 const RANGES: readonly LlmUsageRange[] = ['24h', '7d', '30d']
-const PROBE_KINDS: ReadonlySet<string> = new Set(['probe', 'test', 'models_refresh', 'runtime_error'])
 
-function isWebBuild(): boolean {
-  return (
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
-  )
-}
+/** 清空诊断日志的撤销窗口里，从列表里先隐藏的条目。 */
+const PROBELOG_HIDE_SCOPE = 'llm-probelog'
 
 function formatCompactTokens(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '0'
@@ -211,10 +210,13 @@ export function UsageDashboardSection({
   const kpiNoteClass = useCjkMonoSwap('font-mono text-meta')
   const callsClass = useCjkMonoSwap('', 'font-sans text-aux')
   const qc = useQueryClient()
-  const isWeb = isWebBuild()
+  const isWeb = !caps.envWrite
   const [range, setRange] = React.useState<LlmUsageRange>('7d')
   const [probeFilter, setProbeFilter] = React.useState<'all' | 'errors'>('all')
-  const [clearing, setClearing] = React.useState(false)
+  const clearingLogs = useDeferredHidden(PROBELOG_HIDE_SCOPE)
+  const { providers } = useLlmProviders(true)
+  const providerName = (id: string): string =>
+    providers.find((p) => p.id === id)?.displayName || id
 
   const { data, isLoading, isFetching, error, refetch } = useLlmUsage(range, true)
 
@@ -222,23 +224,27 @@ export function UsageDashboardSection({
   const series = React.useMemo(() => data?.series ?? [], [data?.series])
   const bySurface = React.useMemo(() => data?.bySurface ?? [], [data?.bySurface])
   const byModel = React.useMemo(() => data?.byModel ?? [], [data?.byModel])
-  const probeLogs = React.useMemo(() => {
-    const raw = data?.probeLogs ?? []
-    return probeFilter === 'errors' ? raw.filter((item) => !item.ok) : raw
-  }, [data?.probeLogs, probeFilter])
+  const visibleLogs = React.useMemo(
+    () => (data?.probeLogs ?? []).filter((item) => !clearingLogs.has(String(item.id))),
+    [data?.probeLogs, clearingLogs]
+  )
+  const probeLogs = React.useMemo(
+    () => (probeFilter === 'errors' ? visibleLogs.filter((item) => !item.ok) : visibleLogs),
+    [visibleLogs, probeFilter]
+  )
 
-  const handleClearProbeLogs = async (): Promise<void> => {
-    if (isWeb || clearing) return
-    setClearing(true)
-    try {
-      await clearLlmProbeLogs()
-      await qc.invalidateQueries({ queryKey: ['llm', 'providers', 'usage'] })
-      toastSuccess(t('settings.usageDashboard.probelog.cleared'))
-    } catch (error) {
-      toastFailure({ title: t('settings.usageDashboard.probelog.clearFail'), error, t })
-    } finally {
-      setClearing(false)
-    }
+  const handleClearProbeLogs = (): void => {
+    if (isWeb || visibleLogs.length === 0) return
+    deferCommit({
+      title: t('settings.usageDashboard.probelog.cleared'),
+      hide: { scope: PROBELOG_HIDE_SCOPE, ids: visibleLogs.map((item) => item.id) },
+      commit: async () => {
+        await clearLlmProbeLogs()
+        await qc.invalidateQueries({ queryKey: ['llm', 'providers', 'usage'] })
+      },
+      onError: (error) =>
+        toastFailure({ title: t('settings.usageDashboard.probelog.clearFail'), error, t })
+    })
   }
 
   const totalCombinedTokens =
@@ -410,9 +416,11 @@ export function UsageDashboardSection({
                       className="flex items-center justify-between gap-2 rounded border border-ink-border-soft/70 bg-ink-2 px-2.5 py-1.5"
                     >
                       <span className="truncate text-aux text-ink-fg">
-                        {t(`settings.usageDashboard.surfaces.${row.surface}`, {
-                          defaultValue: row.surface
-                        })}
+                        {
+                          enumLabel(t, 'settings.usageDashboard.surfaces', row.surface, {
+                            onUnknown: 'generic'
+                          }).text
+                        }
                       </span>
                       <div className="flex shrink-0 items-center gap-2.5 font-mono text-meta tabular-nums text-ink-fg-2">
                         <span className={callsClass}>
@@ -501,10 +509,8 @@ export function UsageDashboardSection({
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={clearing || (data?.probeLogs.length ?? 0) === 0}
-                onClick={(): void => {
-                  void handleClearProbeLogs()
-                }}
+                disabled={visibleLogs.length === 0}
+                onClick={handleClearProbeLogs}
               >
                 <Trash2 className="mr-1 size-3.5" aria-hidden="true" />
                 <span className="text-aux">{t('settings.usageDashboard.probelog.clear')}</span>
@@ -539,16 +545,16 @@ export function UsageDashboardSection({
                         entry.ok ? 'bg-ok' : 'bg-fail'
                       )}
                     />
-                    {PROBE_KINDS.has(entry.kind) ? (
-                      <span className="text-aux text-ink-fg">
-                        {t(`settings.usageDashboard.probelog.kind.${entry.kind}`)}
-                      </span>
-                    ) : (
-                      <span className="font-mono text-meta text-ink-fg">{entry.kind}</span>
-                    )}
+                    <span className="text-aux text-ink-fg">
+                      {
+                        enumLabel(t, 'settings.usageDashboard.probelog.kind', entry.kind, {
+                          onUnknown: 'generic'
+                        }).text
+                      }
+                    </span>
                     {entry.providerId && (
-                      <span className="truncate font-mono text-meta text-ink-fg-2">
-                        {entry.providerId}
+                      <span className="truncate text-aux text-ink-fg-2">
+                        {providerName(entry.providerId)}
                       </span>
                     )}
                     {entry.model && (
@@ -562,9 +568,7 @@ export function UsageDashboardSection({
                     <span>{formatIsoTimeAscii(entry.createdAt)}</span>
                   </div>
                 </div>
-                {entry.message && (
-                  <div className="truncate text-aux text-ink-fg-2">{entry.message}</div>
-                )}
+                {entry.message && <ProviderErrorNote error={entry.message} />}
               </div>
             ))}
           </div>

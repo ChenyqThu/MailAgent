@@ -17,7 +17,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
+import { AlertTriangle, Check, Info, Loader2, X } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { describeError } from '@shared/lib/describeError'
@@ -65,6 +65,17 @@ function writePrimaryAgent(p: PrimaryAgent): void {
   } catch {
     /* localStorage 不可写时主 Agent 仅当次会话有效 */
   }
+}
+
+/** `notion-agent doctor --json` 的步骤名（命令行里写死的英文）→ settings.ai.notionAgent.doctorChecks 下的键。 */
+const DOCTOR_CHECK_KEYS: Record<string, string> = {
+  'account file readable': 'accountFile',
+  'required fields present': 'requiredFields',
+  'custom-agent binding': 'agentBinding',
+  'token_v2 accepted by /loadUserContent': 'token',
+  'bound space_id present in workspaces': 'workspace',
+  'user model map loaded': 'modelMap',
+  'user model map': 'modelMap'
 }
 
 interface AgentOption {
@@ -209,6 +220,10 @@ export function NotionAgentSkillConfig(): React.ReactElement {
   const cliMissing = config !== null && !config.cliFound
   const needsAuth = config !== null && config.cliFound && !config.tokenPresent
   const agentsError = agentsQ.isError ? describeError(agentsQ.error, t) : null
+  const modelsError = modelsQ.isError ? describeError(modelsQ.error, t) : null
+  const doctorDetails =
+    doctorChecks?.map((c) => `[${c.status}] ${c.check}${c.detail ? ` — ${c.detail}` : ''}`).join('\n') ??
+    ''
 
   return (
     <div className="divide-y divide-ink-border-soft border-t border-ink-border-soft bg-ink-fg/[0.015]">
@@ -266,9 +281,11 @@ export function NotionAgentSkillConfig(): React.ReactElement {
         }
       >
         <span className="text-aux text-ink-fg-1">
-          {config === null
-            ? '—'
-            : (config.userEmail ?? t('settings.ai.notionAgent.notConnected'))}
+          {configQ.isPending
+            ? t('settings.ai.notionAgent.loading')
+            : config === null
+              ? '—'
+              : (config.userEmail ?? t('settings.ai.notionAgent.notConnected'))}
         </span>
       </Row>
 
@@ -342,7 +359,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
         <Select
           value={config?.defaultModel ?? ''}
           onValueChange={(v) => void handleSetModel(v)}
-          disabled={!ready || savingModel}
+          disabled={!ready || savingModel || modelsQ.isPending}
         >
           <SelectTrigger className="w-[160px]">
             <SelectValue
@@ -353,7 +370,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
             />
           </SelectTrigger>
           <SelectContent>
-            {(modelsQ.data ?? []).map((m) => (
+            {modelsQ.data?.map((m) => (
               <SelectItem key={m} value={m}>
                 {m}
               </SelectItem>
@@ -361,6 +378,25 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           </SelectContent>
         </Select>
       </Row>
+      {modelsError && (
+        <div
+          role="alert"
+          data-models-error
+          className="flex flex-wrap items-center gap-2 px-4 py-2 text-aux text-fail"
+        >
+          <span>{t('settings.ai.notionAgent.modelsLoadError')}</span>
+          <span className="text-ink-fg-2">{modelsError.message}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={modelsQ.isFetching}
+            onClick={() => void modelsQ.refetch()}
+          >
+            {t('common.reload')}
+          </Button>
+          {modelsError.details !== '' && <CopyDetailsButton details={modelsError.details} />}
+        </div>
+      )}
 
       <Row
         label={t('settings.ai.notionAgent.doctor.label', { defaultValue: '连接检查' })}
@@ -383,23 +419,23 @@ export function NotionAgentSkillConfig(): React.ReactElement {
       {doctorChecks && doctorChecks.length > 0 && (
         <div className="px-4 py-3 space-y-1.5">
           {doctorChecks.map((c, i) => {
-            const ok = c.status === 'ok'
+            const key = DOCTOR_CHECK_KEYS[c.check]
             return (
               <div key={`${c.check}-${i}`} className="flex items-start gap-2 text-meta">
-                {ok ? (
+                {c.status === 'ok' ? (
                   <Check className="size-3.5 shrink-0 mt-0.5 text-ok" />
+                ) : c.status === 'info' ? (
+                  <Info className="size-3.5 shrink-0 mt-0.5 text-ink-fg-3" />
                 ) : (
                   <X className="size-3.5 shrink-0 mt-0.5 text-fail" />
                 )}
-                <div className="min-w-0">
-                  <span className="text-ink-fg-1">{c.check}</span>
-                  {c.detail ? (
-                    <span className="text-ink-fg-2 font-mono ml-1.5 break-all">{c.detail}</span>
-                  ) : null}
-                </div>
+                <span className="min-w-0 text-ink-fg-1">
+                  {key ? t(`settings.ai.notionAgent.doctorChecks.${key}`) : c.check}
+                </span>
               </div>
             )
           })}
+          <CopyDetailsButton details={doctorDetails} />
         </div>
       )}
     </div>

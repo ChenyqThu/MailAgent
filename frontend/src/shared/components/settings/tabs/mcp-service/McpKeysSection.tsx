@@ -229,7 +229,7 @@ function KeyRow({
         <span className={cn(!apiKey.active && 'text-ink-fg-2')}>
           {apiKey.label}
           {stateLabel ? (
-            <span className="ml-2 text-meta font-mono text-ink-fg-3">{stateLabel}</span>
+            <span className="ml-2 text-aux text-ink-fg-3">{stateLabel}</span>
           ) : null}
         </span>
       }

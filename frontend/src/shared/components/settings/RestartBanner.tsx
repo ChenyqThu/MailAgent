@@ -10,6 +10,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2, X } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Button } from '@shared/components/ui/button'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
@@ -91,21 +92,22 @@ export function RestartBanner(): React.ReactElement | null {
         )}
       </Button>
       {collapsed ? null : (
-        <button
-          type="button"
-          onClick={() => toggle(true)}
-          disabled={restarting}
-          title={t('settings.restart.dismiss')}
-          aria-label={t('settings.restart.dismiss')}
-          className={cn(
-            'shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-md',
-            'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-            'transition-colors duration-fast ease-standard',
-            'disabled:opacity-40 disabled:pointer-events-none'
-          )}
-        >
-          <X className="size-3.5" />
-        </button>
+        <HoverTip asChild text={t('settings.restart.dismiss')}>
+          <button
+            type="button"
+            onClick={() => toggle(true)}
+            disabled={restarting}
+            aria-label={t('settings.restart.dismiss')}
+            className={cn(
+              'shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-md',
+              'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
+              'transition-colors duration-fast ease-standard',
+              'disabled:opacity-40 disabled:pointer-events-none'
+            )}
+          >
+            <X className="size-3.5" />
+          </button>
+        </HoverTip>
       )}
     </div>
   )

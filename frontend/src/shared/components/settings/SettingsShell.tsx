@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Info } from 'lucide-react'
 
+import { caps } from '@shared/lib/caps'
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { Tabs, TabsContent } from '@shared/components/ui/tabs'
@@ -70,11 +71,8 @@ export function SettingsShell(): React.ReactElement {
   // Remote web (HttpApi) is read-only: env.set is notImplemented and every
   // EnvField renders disabled. Surface that ONCE here as a page-level note,
   // instead of repeating it on each of the ~72 fields (which would also
-  // clobber each field's own helper). Mirror EnvField.tsx's VITE_BUILD_TARGET
-  // probe.
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  // clobber each field's own helper).
+  const isWeb = !caps.envWrite
   React.useEffect(() => {
     void refresh()
   }, [refresh])

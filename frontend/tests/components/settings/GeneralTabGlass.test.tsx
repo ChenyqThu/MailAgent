@@ -40,3 +40,31 @@ test('实色时玻璃的两块设置不能用键盘进入', () => {
   expect(reset().closest('[inert]')).not.toBeNull()
   expect(screen.getByText('银纱').closest('[inert]')).not.toBeNull()
 })
+
+test('调过高级调节后切换气质：提示已重置，撤销回到原气质和原参数', () => {
+  useAppearance.setState({ glassMood: 'neutral' })
+  render(<GeneralTab />)
+  act(() => useAppearance.getState().setGlassKnob('blur', 30))
+  const before = useAppearance.getState().glassKnobs
+  fireEvent.click(screen.getByText('染色'))
+  expect(useAppearance.getState().glassMood).toBe('tinted')
+  expect(useAppearance.getState().glassKnobs).toEqual({})
+  expect(useToastStore.getState().items[0].title).toBe('已切换为「染色」，高级调节已重置')
+  act(() => void undoLatestToast())
+  expect(useAppearance.getState().glassMood).toBe('neutral')
+  expect(useAppearance.getState().glassKnobs).toEqual(before)
+})
+
+test('没调过高级调节时切换气质不弹提示', () => {
+  useAppearance.setState({ glassMood: 'neutral' })
+  render(<GeneralTab />)
+  fireEvent.click(screen.getByText('染色'))
+  expect(useAppearance.getState().glassMood).toBe('tinted')
+  expect(useToastStore.getState().items).toHaveLength(0)
+})
+
+test('强调色名称按界面语言显示', () => {
+  render(<GeneralTab />)
+  expect(screen.getByRole('radio', { name: '珊瑚' })).toBeTruthy()
+  expect(screen.queryByText('Coral')).toBeNull()
+})

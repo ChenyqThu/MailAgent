@@ -36,6 +36,7 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, MessageCircle } from 'lucide-react'
 
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { asWriteError } from '@shared/lib/ipcErrors'
@@ -49,7 +50,7 @@ import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
-import { toolTitleKey } from '@shared/components/chat/tool_steps'
+import { toolTitle } from '@shared/components/chat/tool_steps'
 
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
@@ -82,23 +83,6 @@ function feishuErrorKey(raw: string): string {
   )
     return 'unreachable'
   return 'unknown'
-}
-
-/** 远程 web（SPA）构建判定 —— 与 ConnectorsSection 同款双探针（vitest 的 `vi.stubEnv`
- *  只写得进 process.env；生产 web bundle 里没有 `process`，Electron renderer 里该键
- *  是 undefined，故这一读在两个真实环境里都不改变结果）。 */
-function isWebBuild(): boolean {
-  if (typeof process !== 'undefined' && process.env && process.env.VITE_BUILD_TARGET === 'web') {
-    return true
-  }
-  try {
-    return (
-      (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env
-        ?.VITE_BUILD_TARGET === 'web'
-    )
-  } catch {
-    return false
-  }
 }
 
 // ── wire 形状（serve-api /api/im/*，envelope = {status, data, error, meta}）────────
@@ -296,7 +280,8 @@ export function ImFeishuSection(): React.ReactElement {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
   const qc = useQueryClient()
-  const isWeb = isWebBuild()
+  const isWeb = !caps.envWrite
+  const bindDisabledId = React.useId()
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
   const envState = useEnvStore((s) => s.state)
 
@@ -439,10 +424,7 @@ export function ImFeishuSection(): React.ReactElement {
 
   const nextAppId = appIdDraft.trim()
   const changesApp =
-    Boolean(s?.bound_open_id) &&
-    storedAppId !== '' &&
-    nextAppId !== '' &&
-    nextAppId !== storedAppId
+    Boolean(s?.bound_open_id) && storedAppId !== '' && nextAppId !== '' && nextAppId !== storedAppId
 
   const connectionBody: React.ReactNode = (() => {
     if (status.isError) {
@@ -571,7 +553,7 @@ export function ImFeishuSection(): React.ReactElement {
         {approvals.data.items.map((item, i) => {
           const rejected = item.approval_status === 'rejected'
           const at = formatEpochMs(item.decided_at)
-          const titleKey = toolTitleKey(item.tool_name)
+          const tool = toolTitle(item.tool_name, t)
           return (
             <li
               key={`${item.session_id}-${item.tool_name}-${item.decided_at ?? i}`}
@@ -584,11 +566,8 @@ export function ImFeishuSection(): React.ReactElement {
                   ? t('settings.imFeishu.approvals.rejected')
                   : t('settings.imFeishu.approvals.approved')}
               </span>
-              <span
-                className={cn('text-ink-fg', titleKey === null && 'font-mono')}
-                title={item.tool_name}
-              >
-                {titleKey === null ? item.tool_name : t(titleKey)}
+              <span className="text-ink-fg" title={tool.title}>
+                {tool.text}
               </span>
               {at ? <span className="text-ink-fg-3">{at}</span> : null}
             </li>
@@ -662,13 +641,6 @@ export function ImFeishuSection(): React.ReactElement {
             disabled={
               isWeb || savingCredential || !s?.enabled || !appIdDraft.trim() || !secretDraft.trim()
             }
-            title={
-              isWeb
-                ? t('settings.imFeishu.credential.webDisabled')
-                : s && !s.enabled
-                  ? t('settings.imFeishu.bind.flagOffDisabled')
-                  : undefined
-            }
             onClick={() => void handleSaveCredential()}
           >
             {savingCredential ? <Loader2 className="size-3.5 animate-spin" /> : null}
@@ -681,33 +653,42 @@ export function ImFeishuSection(): React.ReactElement {
               {t('settings.imFeishu.credential.appIdChangeWarning')}
             </span>
           ) : null}
-          <span>{t('settings.imFeishu.credential.restartHint')}</span>
-          <span>{t('settings.imFeishu.credential.platformHint')}</span>
-          {/* 🔴 路径取自 env 快照（`EnvSnapshot.path`），不写死 —— 打包态与源码运行态读的
-              是**两份不同**的 .env，猜一个就等于把一半用户送错地方。 */}
-          {envReady ? (
-            <span className="break-all">
-              {t('settings.imFeishu.credential.envSeedHint', { path: envState.snapshot.path })}
-            </span>
+          {isWeb ? (
+            <span>{t('settings.imFeishu.credential.webDisabled')}</span>
+          ) : s && !s.enabled ? (
+            <span>{t('settings.imFeishu.bind.flagOffDisabled')}</span>
           ) : null}
-          {isWeb ? <span>{t('settings.imFeishu.credential.webDisabled')}</span> : null}
+          <span>{t('settings.imFeishu.credential.restartHint')}</span>
+          <details open={s?.credential_present === false}>
+            <summary className="cursor-pointer text-ink-fg-2 hover:text-ink-fg">
+              {t('settings.imFeishu.credential.setupGuide')}
+            </summary>
+            <p className="mt-1">{t('settings.imFeishu.credential.platformHint')}</p>
+          </details>
         </div>
       </div>
 
       {/* ③ 绑定 */}
-      <Row label={t('settings.imFeishu.bind.title')} helper={bindingBody}>
+      <Row
+        label={t('settings.imFeishu.bind.title')}
+        helper={
+          <>
+            {bindingBody}
+            {/* 开关关着的原因已在凭证区说过，这里只补远程网页版的。 */}
+            {isWeb && s ? (
+              <span id={bindDisabledId} className="block text-aux text-ink-fg-3">
+                {t('settings.imFeishu.bind.webDisabled')}
+              </span>
+            ) : null}
+          </>
+        }
+      >
         {s ? (
           <Button
             size="sm"
             variant={s.bound_open_id ? 'ghost' : 'default'}
             disabled={isWeb || pairing || !s.enabled}
-            title={
-              isWeb
-                ? t('settings.imFeishu.bind.webDisabled')
-                : !s.enabled
-                  ? t('settings.imFeishu.bind.flagOffDisabled')
-                  : undefined
-            }
+            aria-describedby={isWeb ? bindDisabledId : undefined}
             onClick={() => void handlePair(s.bound_open_id)}
           >
             {pairing ? <Loader2 className="size-3.5 animate-spin" /> : null}

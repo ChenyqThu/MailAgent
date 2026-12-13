@@ -247,7 +247,7 @@ function pressed(group: HTMLElement): string | null {
 
 describe('内置工具档位', () => {
   const seg = (): Promise<HTMLElement> =>
-    screen.findByRole('group', { name: '审批方式 · email_draft_reply' })
+    screen.findByRole('group', { name: '审批方式 · 起草回复' })
 
   test('点下去立刻变，不等接口；失败退回原来的档，提示写明是哪个工具', async () => {
     renderPage('builtin:draft')
@@ -260,7 +260,7 @@ describe('内置工具档位', () => {
 
     pending.fail(failure('E_INTERNAL'))
     await waitFor(() => expect(pressed(group)).toBe('免审批'))
-    expect(lastToast()?.title).toBe('没能修改 email_draft_reply 的审批方式')
+    expect(lastToast()?.title).toBe('没能修改「起草回复」的审批方式')
     expect(lastToast()?.detail).not.toContain('raw backend text')
   })
 

@@ -39,6 +39,7 @@ import {
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
@@ -62,7 +63,6 @@ import type {
 import {
   COMPOSIO_KEY_CLEAR_ID,
   COMPOSIO_KEY_CLEAR_SCOPE,
-  isWebBuild,
   parseItemParam,
   STATUS_LABEL_KEYS,
   resolveCatalogTrack,
@@ -264,7 +264,8 @@ export function ConnectorsConsolePage(): React.ReactElement {
     queryFn: () => api.connector.checkUpdates!({ force: false, includeRemote: false }),
     enabled: externalEnabled && api.connector.checkUpdates != null,
     staleTime: 600_000,
-    retry: false
+    retry: false,
+    meta: { optional: '只用来提示「有可用更新」；读不到就不提示，手动「检查更新」会单独报错' }
   })
   const [checkingUpdates, setCheckingUpdates] = React.useState(false)
 
@@ -304,7 +305,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
   // 用新 item 覆盖当前选中。
   const [collapsedMaster, setCollapsedMaster] = React.useState(false)
   const [customDialogOpen, setCustomDialogOpen] = React.useState(false)
-  const isWeb = isWebBuild()
+  const isWeb = !caps.connectorSetup
   const outerCollapsed = useDomainCollapsed('settings')
   const [rawSelection, setRawSelection] = React.useState<ConsoleItemParam | null>(() =>
     parseItemParam(search.item)
@@ -545,12 +546,12 @@ export function ConnectorsConsolePage(): React.ReactElement {
             onReload={() => void flagQuery.refetch()}
           />
         </div>
-      ) : flagQuery.data === false ? (
-        <ConnectorsOffNotice />
-      ) : (
+      ) : flagQuery.isPending ? (
         <div className="px-4 py-1" data-testid="external-flag-loading">
           <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-3" />
         </div>
+      ) : (
+        <ConnectorsOffNotice />
       )}
     </>
   ) : (
@@ -563,6 +564,10 @@ export function ConnectorsConsolePage(): React.ReactElement {
             error={list.error}
             onReload={() => void list.refetch()}
           />
+        </div>
+      ) : list.isPending ? (
+        <div className="px-4 py-1" data-testid="external-list-loading">
+          <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-3" />
         </div>
       ) : null}
       {catalog.isError && catalog.data === undefined && !list.isError ? (
@@ -686,19 +691,20 @@ export function ConnectorsConsolePage(): React.ReactElement {
         style={{ height: 41, borderBottom: '1px solid var(--hairline)' }}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setCollapsedMaster((prev) => !prev)}
-            aria-label={t('settings.connectorsTab.toggleMasterAria')}
-            title={t('settings.connectorsTab.toggleMasterAria')}
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-          >
-            {collapsedMaster ? (
-              <PanelLeftOpen className="size-3.5" aria-hidden="true" />
-            ) : (
-              <PanelLeftClose className="size-3.5" aria-hidden="true" />
-            )}
-          </button>
+          <HoverTip asChild text={t('settings.connectorsTab.toggleMasterAria')}>
+            <button
+              type="button"
+              onClick={() => setCollapsedMaster((prev) => !prev)}
+              aria-label={t('settings.connectorsTab.toggleMasterAria')}
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+            >
+              {collapsedMaster ? (
+                <PanelLeftOpen className="size-3.5" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="size-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </HoverTip>
           <h1 className="shrink-0 text-body font-semibold text-ink-fg">
             {t('connectorsConsole.title')}
           </h1>
@@ -771,7 +777,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
                 />
               ) : null}
             </div>
-            {prefs == null || prefsError != null ? (
+            {prefsQuery.isPending || prefsError != null ? (
               <div className="px-4 py-1">
                 {prefsError != null ? (
                   <LoadFailure

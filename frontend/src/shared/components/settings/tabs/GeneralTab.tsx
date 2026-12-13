@@ -4,8 +4,8 @@
 //   1. 强调色 (Accent)
 //      - `tile rounded-[var(--r-card)] p-5 border border-ink-border-soft`（主题 v3 批 4 起卡片档 12px，原 rounded-lg）
 //      - grid-cols-6 swatch grid, 每列 `flex flex-col items-center gap-1.5`
-//      - 44px swatch (mockup `.swatch-grid .swatch`) + 名字 label
-//        (`text-meta font-mono text-ink-fg-1` 选中 / `text-ink-fg-2` 非选)
+//      - 44px swatch (mockup `.swatch-grid .swatch`) + 本地化名字 label
+//        (`text-aux text-ink-fg-1` 选中 / `text-ink-fg-2` 非选)
 //      - 选中态: 双层 ring (2px ink-2 + 4px accent) + Check icon
 //        (mockup `.swatch[aria-checked="true"]` 完整还原)
 //      - 底部 helper note `text-meta text-ink-fg-2 leading-relaxed`
@@ -47,7 +47,7 @@ import {
 import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-workspace'
 import { SUPPORTED_LOCALES, type Locale } from '@shared/i18n'
 import { cn } from '@shared/lib/cn'
-import { offerUndo } from '@shared/lib/deferredCommit'
+import { offerUndo, runUndoable } from '@shared/lib/deferredCommit'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { Slider } from '@shared/components/ui/slider'
@@ -60,7 +60,6 @@ import { settingsTabLabelKey } from '../settingsTabMeta'
 
 interface AccentMeta {
   id: AccentId
-  label: string
   /** Hex 来自 mockup-settings.html line 642-647. 跟 `:root[data-accent=X]`
    *  block 里的 `--c-accent` 颜色对齐, 但作为 swatch 填充色直接 inline
    *  hex — `--c-accent-coral` 这种"每个 accent 一个变量"的 CSS 变量并不
@@ -77,15 +76,15 @@ interface AccentMeta {
 // 主题 v2 — swatch 填充对齐 accent v2 暗色 triplet (oklch .75 .135 h 导出,
 // HANDOFF-theme-spec-v2 §2): coral 由偏橙移到 hue 28 真珊瑚。
 const ACCENT_LIST: AccentMeta[] = [
-  { id: 'coral', label: 'Coral', hex: '#F88A7D' },
-  { id: 'cobalt', label: 'Cobalt', hex: '#7EADFF' },
-  { id: 'teal', label: 'Teal', hex: '#37C7AE' },
-  { id: 'rose', label: 'Rose', hex: '#F188AF' },
-  { id: 'slate', label: 'Slate', hex: '#9EB0C4' },
-  { id: 'olive', label: 'Olive', hex: '#A3B96C' },
-  { id: 'amber', label: 'Amber', hex: '#DFA03C' },
-  { id: 'emerald', label: 'Emerald', hex: '#69C67F' },
-  { id: 'violet', label: 'Violet', hex: '#BB99F6' }
+  { id: 'coral', hex: '#F88A7D' },
+  { id: 'cobalt', hex: '#7EADFF' },
+  { id: 'teal', hex: '#37C7AE' },
+  { id: 'rose', hex: '#F188AF' },
+  { id: 'slate', hex: '#9EB0C4' },
+  { id: 'olive', hex: '#A3B96C' },
+  { id: 'amber', hex: '#DFA03C' },
+  { id: 'emerald', hex: '#69C67F' },
+  { id: 'violet', hex: '#BB99F6' }
 ]
 /* eslint-enable mailagent/no-raw-hex */
 
@@ -537,6 +536,29 @@ export function GeneralTab(): React.ReactElement {
     })
   }
 
+  // 切气质会清空高级调节；调过的参数给一次撤销，撤销时连气质一起换回去。
+  function handleGlassMood(next: GlassMood): void {
+    if (next === glassMood) return
+    const beforeMood = glassMood
+    const beforeKnobs = glassKnobs
+    const row = GLASS_MOOD_ROWS.find((r) => r.value === next)
+    setGlassMood(next)
+    if (Object.keys(beforeKnobs).length === 0) return
+    runUndoable({
+      mode: 'reverse',
+      label: t('settings.general.glass.moodResetDone', {
+        mood: row ? t(row.labelKey) : next
+      }),
+      revert: () => {
+        setGlassMood(beforeMood)
+        for (const key of GLASS_KNOB_KEYS) {
+          const value = beforeKnobs[key]
+          if (value !== undefined) setGlassKnob(key, value)
+        }
+      }
+    })
+  }
+
   function handleLocaleChange(next: Locale): void {
     void i18n.changeLanguage(next)
   }
@@ -606,8 +628,9 @@ export function GeneralTab(): React.ReactElement {
             onKeyDown={makeRovingKeyDown(accentValues, accent, setAccent)}
             className="grid grid-cols-6 gap-x-2 gap-y-3 place-items-center mb-3"
           >
-            {ACCENT_LIST.map(({ id, label, hex }) => {
+            {ACCENT_LIST.map(({ id, hex }) => {
               const selected = id === accent
+              const label = t(`settings.general.accent.names.${id}`)
               return (
                 <div key={id} className="flex flex-col items-center gap-1.5">
                   <Swatch
@@ -617,10 +640,7 @@ export function GeneralTab(): React.ReactElement {
                     onSelect={() => setAccent(id)}
                   />
                   <span
-                    className={cn(
-                      'text-meta font-mono',
-                      selected ? 'text-ink-fg-1' : 'text-ink-fg-2'
-                    )}
+                    className={cn('text-aux', selected ? 'text-ink-fg-1' : 'text-ink-fg-2')}
                   >
                     {label}
                   </span>
@@ -729,7 +749,7 @@ export function GeneralTab(): React.ReactElement {
         <div
           role="radiogroup"
           aria-label={t('settings.general.glass.title', { defaultValue: '玻璃气质' })}
-          onKeyDown={makeRovingKeyDown(glassMoodValues, glassMood, setGlassMood)}
+          onKeyDown={makeRovingKeyDown(glassMoodValues, glassMood, handleGlassMood)}
           className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
         >
           {GLASS_MOOD_ROWS.map(({ value, labelKey, metaKey, rightKey }) => (
@@ -739,7 +759,7 @@ export function GeneralTab(): React.ReactElement {
               label={t(labelKey, { defaultValue: value })}
               meta={t(metaKey, { defaultValue: '' })}
               right={rightKey ? t(rightKey, { defaultValue: 'default' }) : undefined}
-              onSelect={() => setGlassMood(value)}
+              onSelect={() => handleGlassMood(value)}
             />
           ))}
         </div>
@@ -780,7 +800,7 @@ export function GeneralTab(): React.ReactElement {
               <div key={key} className="flex w-full items-center gap-3 px-4 py-3">
                 <div className="w-[148px] shrink-0">
                   <div className="text-aux font-medium text-ink-fg">
-                    {t(`settings.general.glass.knobs.${key}`, { defaultValue: key })}
+                    {t(`settings.general.glass.knobs.${key}`)}
                   </div>
                   {key === 'blur' && vibOn ? (
                     <div className="text-meta text-ink-fg-3 mt-0.5 leading-snug">
@@ -789,7 +809,7 @@ export function GeneralTab(): React.ReactElement {
                   ) : null}
                 </div>
                 <Slider
-                  aria-label={t(`settings.general.glass.knobs.${key}`, { defaultValue: key })}
+                  aria-label={t(`settings.general.glass.knobs.${key}`)}
                   min={min}
                   max={max}
                   step={step}

@@ -105,6 +105,15 @@ describe('LabsTab', () => {
     expect(screen.getAllByRole('switch')).toHaveLength(4)
   })
 
+  test('不直接显示配置名；「复制配置名」把它写进剪贴板', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    renderTab()
+    expect(screen.queryByText('MAILAGENT_MEMORY_LAYERS')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '复制「五层记忆整理」的配置名' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('MAILAGENT_MEMORY_LAYERS'))
+  })
+
   test('群聊多 agent 是 owner_settings 型：切换调 setLabs，且这一行不谈重启', async () => {
     renderTab()
     const row = screen.getByRole('switch', { name: '群聊多 Agent' })

@@ -16,8 +16,8 @@ import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Copy, ExternalLink, Globe, Loader2, RefreshCw } from 'lucide-react'
 
 import { useEnvStore } from '@shared/state/env'
-import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
+import { caps } from '@shared/lib/caps'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
@@ -25,6 +25,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
@@ -188,7 +189,7 @@ export function RemoteAccessTab(): React.ReactElement {
     : ''
   // 这个窗口连着的端口。跟设置里的不一样，说明改动还没生效。
   const envReady = useEnvStore((s) => s.state.status === 'ready')
-  const portPending = envReady && !isWebBuild() && new URL(resolveApiBaseUrl()).port !== port
+  const portPending = envReady && caps.envWrite && new URL(resolveApiBaseUrl()).port !== port
   const effectiveEmail = allowedEmail.trim() || userEmail.trim()
 
   const { copied, copy: writeClipboard } = useClipboardCopy()
@@ -286,20 +287,22 @@ export function RemoteAccessTab(): React.ReactElement {
           <div className="flex items-center gap-2 flex-wrap">
             {/* 关掉开关、还没重启时，服务仍在运行。 */}
             <StatusChip state={remoteEnabled || probe === 'online' ? probe : 'idle'} />
-            <button
-              type="button"
-              onClick={() => void refreshStatus()}
-              disabled={probe === 'loading'}
-              aria-label={t('settings.remote.status.refresh')}
-              className={cn(
-                'inline-flex h-7 w-7 items-center justify-center rounded-md',
-                'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-                'transition-colors duration-fast ease-standard',
-                'disabled:opacity-40 disabled:pointer-events-none'
-              )}
-            >
-              <RefreshCw className={cn('size-3.5', probe === 'loading' && 'animate-spin')} />
-            </button>
+            <HoverTip asChild text={t('settings.remote.status.refresh')}>
+              <button
+                type="button"
+                onClick={() => void refreshStatus()}
+                disabled={probe === 'loading'}
+                aria-label={t('settings.remote.status.refresh')}
+                className={cn(
+                  'inline-flex h-7 w-7 items-center justify-center rounded-md',
+                  'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
+                  'transition-colors duration-fast ease-standard',
+                  'disabled:opacity-40 disabled:pointer-events-none'
+                )}
+              >
+                <RefreshCw className={cn('size-3.5', probe === 'loading' && 'animate-spin')} />
+              </button>
+            </HoverTip>
           </div>
         </Row>
 
@@ -413,15 +416,16 @@ function UrlPill({
 }): React.ReactElement {
   return (
     <div className="inline-flex items-center gap-1.5 max-w-[300px]">
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-aux font-mono text-coral hover:underline truncate"
-        title={url}
-      >
-        {url.replace(/^https?:\/\//, '')}
-      </a>
+      <HoverTip asChild text={url}>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-aux font-mono text-coral hover:underline truncate"
+        >
+          {url.replace(/^https?:\/\//, '')}
+        </a>
+      </HoverTip>
       <a
         href={url}
         target="_blank"

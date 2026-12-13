@@ -7,6 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { readSkillOverrides, writeSkillOverrides } from '@shared/lib/skill_overrides'
 import { useSkillToggle } from '@shared/hooks/useSkillToggle'
 import { offerUndo } from '@shared/lib/deferredCommit'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { skillProblemText } from '@shared/lib/skillProblemText'
@@ -77,6 +79,15 @@ const TRUST_STATE_KEYS: Record<SkillTrustRule['state'], string> = {
   revoked: 'settings.skills.trustState.revoked'
 }
 
+/** 权限范围代码（`email:read`）→ 人话；第三方技能自己声明的范围认不出时原样显示。 */
+function scopeName(code: string, t: TFunction): string {
+  // 「:」是 i18next 的命名空间分隔符，键里换成「_」。
+  const label = enumLabel(t, 'settings.skills.scopeNames', code.replace(/:/g, '_'), {
+    onUnknown: 'raw'
+  })
+  return label.known ? label.text : code
+}
+
 /** The label + helper cell content of a skill row — shared by the plain Row and the expandable
  *  config header so the two render identically. `extraNote` (task 07-22) carries a per-skill
  *  clarification line (calendar chat-tools scope / notion_agent master-flag off). */
@@ -105,12 +116,12 @@ function SkillMeta({
           ) : null}
           {extraNote ? <span className="text-meta text-ink-fg-3 italic">{extraNote}</span> : null}
           <span className="flex items-center gap-2 mt-0.5">
-            <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro font-mono text-ink-fg-2">
+            <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2">
               {t('settings.skills.toolCount', { n: skill.toolCount })}
             </span>
             {skill.scopes.length > 0 ? (
               <span className="text-micro text-ink-fg-3">
-                {t('settings.skills.scopes')}: {skill.scopes.join(', ')}
+                {t('settings.skills.scopes')}: {skill.scopes.map((code) => scopeName(code, t)).join(', ')}
               </span>
             ) : null}
             <span className={cn('rounded-full border border-ink-border px-1.5 py-0.5', microCls)}>
@@ -183,7 +194,7 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
     queryKey: qk.chat.config('agentPluginsEnabled'),
     queryFn: fetchAgentPluginsEnabled
   })
-  const { data: entrypoints = [] } = useQuery({
+  const entrypointsQ = useQuery({
     queryKey: qk.policy.skillEntrypoints(),
     queryFn: () => api.chat.listSkillEntrypoints(),
     enabled: enabled === true
@@ -194,7 +205,7 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
     enabled: enabled === true && skill.sourceType !== 'builtin'
   })
   const trust = trustQuery.data
-  const candidates = entrypoints.find((item) => item.name === skill.name)
+  const candidates = entrypointsQ.data?.find((item) => item.name === skill.name)
   const [selected, setSelected] = React.useState('')
   const [argvPattern, setArgvPattern] = React.useState('')
   const [cwdScope, setCwdScope] = React.useState('')
@@ -325,11 +336,31 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
       ) : null}
       <div>
         {t('settings.skills.currentHash')}:{' '}
-        <PackageHash hash={trust?.currentPackageHash ?? null} />
+        {trustQuery.isPending ? (
+          <span className="text-ink-fg-3">{t('settings.skills.loading')}</span>
+        ) : (
+          <PackageHash hash={trust?.currentPackageHash ?? null} />
+        )}
       </div>
+      {entrypointsQ.isError ? (
+        <div className="flex items-center justify-between gap-2 text-fail">
+          <span>{t('settings.skills.entrypointLoadError')}</span>
+          <Button size="sm" variant="outline" onClick={() => void entrypointsQ.refetch()}>
+            {t('common.reload')}
+          </Button>
+        </div>
+      ) : null}
       <Select value={entrypoint} onValueChange={setSelected} disabled={!candidates?.files.length}>
         <SelectTrigger aria-label={t('settings.skills.entrypoint')}>
-          <SelectValue placeholder={t('settings.skills.noEntrypoint')} />
+          <SelectValue
+            placeholder={
+              entrypointsQ.isPending
+                ? t('settings.skills.loading')
+                : entrypointsQ.isError
+                  ? t('settings.skills.entrypointLoadError')
+                  : t('settings.skills.noEntrypoint')
+            }
+          />
         </SelectTrigger>
         <SelectContent>
           {(candidates?.files ?? []).map((file) => {
@@ -510,6 +541,13 @@ export function SkillsSection(): React.ReactElement {
     queryFn: () => api.chat.listSkills()
   })
 
+  // 信任面板只在技能创建开着时才有内容（SkillTrustPanel 里同一个查询）。
+  const { data: creatorEnabled } = useQuery({
+    queryKey: qk.chat.config('skillCreatorEnabled'),
+    queryFn: fetchSkillCreatorEnabled,
+    meta: { optional: '只决定行上要不要给展开箭头；读不到就不给，信任面板本来也不显示' }
+  })
+
   // task 07-21 — which config-panel rows are expanded (only rows in CONFIG_PANELS get a chevron).
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set())
 
@@ -555,7 +593,9 @@ export function SkillsSection(): React.ReactElement {
     return skills.map((skill) => {
       const ConfigPanel = CONFIG_PANELS[skill.name]
       const extraNote = extraNoteFor(skill)
-      const hasDetails = Boolean(ConfigPanel) || skill.sourceType !== 'builtin' || Boolean(skill.lastError)
+      // 出错信息在行内说明里，不在展开区：只有配置面板或信任面板时才给展开箭头。
+      const hasDetails =
+        Boolean(ConfigPanel) || (skill.sourceType !== 'builtin' && creatorEnabled === true)
       if (!hasDetails) {
         // Plain toggle row (unchanged) — no config panel for this skill.
         return (

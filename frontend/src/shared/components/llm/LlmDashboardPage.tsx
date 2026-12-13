@@ -24,6 +24,7 @@ import type { LlmSelfTestData, LlmStatsData } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import i18n from '@shared/i18n'
 import { cn } from '@shared/lib/cn'
+import { enumLabel, type EnumLabel } from '@shared/lib/enumLabel'
 import { ownCount } from '@shared/lib/mailboxCounts'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonCard } from '@shared/components/feedback/LoadingSkeleton'
@@ -82,6 +83,7 @@ function StatusDonut({ counts }: { counts: Record<string, number> }): React.Reac
   const keys = order
     .filter((k) => ownCount(counts, k) > 0)
     .concat(Object.keys(counts).filter((k) => !order.includes(k) && ownCount(counts, k) > 0))
+  const statusLabel = (k: string): EnumLabel => enumLabel(t, 'llm.status', k, { onUnknown: 'generic' })
 
   let cumulative = 0
   return (
@@ -144,7 +146,9 @@ function StatusDonut({ counts }: { counts: Record<string, number> }): React.Reac
                 className="w-2 h-2 rounded-sm"
                 style={{ background: STATUS_COLOR[k] ?? 'rgb(var(--ink-fg-3))' }}
               />
-              <span className="text-ink-fg-1">{t(`llm.status.${k}`, { defaultValue: k })}</span>
+              <span className="text-ink-fg-1" title={statusLabel(k).title}>
+                {statusLabel(k).text}
+              </span>
             </span>
             <span className="font-mono tabular-nums text-ink-fg">
               {fmtNumber(ownCount(counts, k))}
@@ -525,7 +529,7 @@ export function LlmDashboardPage({ focus }: { focus?: 'kos' } = {}): React.React
                   'text-coral border border-coral/30 hover:bg-coral/10 transition-colors duration-fast'
                 )}
               >
-                {t('llm.retry')}
+                {t('common.reload')}
               </button>
             }
           />

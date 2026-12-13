@@ -19,6 +19,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { Kbd } from '@shared/components/ui/Kbd'
+import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { redactSecrets } from '@shared/lib/redactSecrets'
 
@@ -73,6 +74,7 @@ export function DavMailAuthFlow({
   const pastedRef = React.useRef(false)
 
   const done = result?.ok === true
+  useKeymapPresence(['fieldSubmit'], session !== null && !done)
 
   React.useEffect(() => {
     if (!session || done) return
@@ -233,7 +235,7 @@ export function DavMailAuthFlow({
           }}
           onChange={(e) => setCallback(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+            if (!matchesKeymap(e, 'fieldSubmit')) return
             e.preventDefault()
             if (canSubmit) void submit()
           }}
@@ -288,7 +290,7 @@ export function DavMailAuthFlow({
           {t('davmailReauth.dialog.refreshLink')}
         </Button>
       ) : null}
-      {session !== null ? <Kbd keys="⌘↩" className="text-meta" /> : null}
+      {session !== null ? <Kbd shortcut="fieldSubmit" className="text-meta" /> : null}
       <Button
         ref={submitRef}
         type="button"

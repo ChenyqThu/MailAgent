@@ -73,7 +73,7 @@ export function AdvancedDisclosure({
           <div id={labelId} className="text-aux font-medium text-ink-fg">
             {label}
           </div>
-          {helper ? <div className="text-meta text-ink-fg-2 mt-0.5">{helper}</div> : null}
+          {helper ? <div className="text-aux text-ink-fg-2 mt-0.5">{helper}</div> : null}
         </div>
       </button>
       <CollapsibleRegion expanded={open} id={bodyId} role="region" aria-labelledby={labelId}>

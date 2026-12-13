@@ -10,6 +10,8 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 
 import { openSettingsEntry } from './openSettingsEntry'
 import {
+  SETTINGS_SEARCH_ITEMS,
+  SETTINGS_SEARCH_SUGGESTIONS,
   searchSettingsItems,
   settingsEntryTitle,
   type SettingsSearchEntry
@@ -33,9 +35,18 @@ export function SettingsSearchBar({
   const [open, setOpen] = React.useState(false)
   const [activeIndex, setActiveIndex] = React.useState(0)
 
-  const results = React.useMemo(
+  const matched = React.useMemo(
     () => searchSettingsItems(query, includeMatters, t).slice(0, 10),
     [query, includeMatters, t]
+  )
+  // 搜不到时把常用入口当作候选列出来，方向键和回车照常可用。
+  const noMatch = matched.length === 0
+  const results = React.useMemo(
+    () =>
+      noMatch
+        ? SETTINGS_SEARCH_ITEMS.filter((item) => SETTINGS_SEARCH_SUGGESTIONS.includes(item.id))
+        : matched,
+    [noMatch, matched]
   )
 
   const [prevQuery, setPrevQuery] = React.useState(query)
@@ -110,7 +121,14 @@ export function SettingsSearchBar({
   }
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div
+      ref={containerRef}
+      className="relative w-full"
+      onBlur={(e) => {
+        // 键盘把焦点移出搜索区（Tab）时收起；在区内移动（输入框 ↔ 清除按钮）不收。
+        if (!containerRef.current?.contains(e.relatedTarget as Node | null)) setOpen(false)
+      }}
+    >
       <div
         className="flex items-center gap-2 rounded-lg border border-ink-border-soft bg-ink-2/80 px-3 py-1.5 transition-colors focus-within:border-ink-border focus-within:bg-ink-2"
       >
@@ -159,12 +177,17 @@ export function SettingsSearchBar({
           role="listbox"
           className="glass-pop absolute left-0 right-0 top-full z-40 mt-1.5 max-h-80 overflow-y-auto rounded-lg border border-ink-border p-1.5 scrollbar-thin"
         >
-          {results.length === 0 ? (
-            <div className="px-3 py-4 text-center text-aux text-ink-fg-2">
-              {t('settings.search.empty')}
-            </div>
-          ) : (
-            results.map((item, idx) => {
+          {noMatch ? (
+            <>
+              <div className="px-3 pt-3 pb-1 text-center text-aux text-ink-fg-2">
+                {t('settings.search.empty')}
+              </div>
+              <div className="px-3 pt-2 pb-1 text-aux text-ink-fg-3">
+                {t('settings.search.suggestions')}
+              </div>
+            </>
+          ) : null}
+          {results.map((item, idx) => {
               const active = idx === activeIndex
               const label = settingsEntryTitle(item, t)
               return (
@@ -193,8 +216,7 @@ export function SettingsSearchBar({
                   </span>
                 </button>
               )
-            })
-          )}
+            })}
         </div>
       )}
     </div>

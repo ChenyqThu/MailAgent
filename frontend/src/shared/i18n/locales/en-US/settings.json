@@ -6,7 +6,7 @@
     "toggledOn": "Turned on “{name}”",
     "toggledOff": "Turned off “{name}”",
     "toolTiers": {
-      "setFailed": "Couldn't change the approval setting for {name}",
+      "setFailed": "Couldn’t change the approval setting for “{name}”",
       "restoreFailed": "Couldn't restore the previous approval settings",
       "restorePartial": "{count, plural, one {# tool wasn't} other {# tools weren't}} restored: {names}",
       "restoreSkipped": "{count, plural, one {# tool was changed elsewhere and keeps its current approval setting} other {# tools were changed elsewhere and keep their current approval settings}}",
@@ -24,7 +24,20 @@
         "tampered": "The file “{path}” changed after install, so this skill was stopped for safety. Reinstall it, or trust it again once you've confirmed the change.",
         "lastErrorUnknown": "The last run failed. Copy the details to see why."
       },
-      "toolCount": "{n, plural, one {# API tool} other {# API tools}}",
+      "toolCount": "{n, plural, one {# tool} other {# tools}}",
+      "scopeNames": {
+        "agents_read": "Read custom agents",
+        "agents_run": "Run custom agents",
+        "attachment_read": "Read attachments",
+        "calendar_read": "Read calendar",
+        "contacts_read": "Read contacts",
+        "email_read": "Read email",
+        "library_read": "Read library",
+        "matters_read": "Read matters",
+        "notion_agent_invoke": "Call Notion Agent",
+        "report_read": "Read reports",
+        "report_run": "Generate reports"
+      },
       "scopes": "Scopes",
       "toggleAria": "Turn skill “{name}” on or off",
       "loadError": "Couldn't load skills. The background service may still be starting.",
@@ -43,6 +56,7 @@
       "writeScopes": "Write scopes",
       "entrypoint": "Entry file",
       "noEntrypoint": "No entry file to trust",
+      "entrypointLoadError": "Couldn't load the entry files",
       "networkMode": "Network access",
       "networkModeOff": "No network access",
       "networkModeGated": "Network access needs approval",
@@ -75,7 +89,8 @@
         "draft": "Draft",
         "valid": "Validated",
         "invalid": "Failed validation",
-        "published": "Published"
+        "published": "Published",
+        "unsupported": "Can't import"
       },
       "empty": "No skill drafts.",
       "loading": "Loading…",
@@ -114,6 +129,7 @@
       "pluginImport": "Import Agent plugin",
       "pluginImportFailed": "Couldn't import the Agent plugin",
       "pluginItem": "{path}: {status}",
+      "pluginUnsupported": "This skill's name can't be turned into a valid skill name, so it wasn't imported. Rename the skill in the plugin and import again.",
       "mcpDetected": "Detected MCP Servers: {names}. This version does not import them yet."
     },
     "anchorNav": {
@@ -137,7 +153,7 @@
       "reconnect": "Reconnect",
       "connectWeb": "The remote web app cannot start a connection (the authorization callback goes to a local address) — use the desktop app.",
       "awaiting": "Waiting for browser authorization…",
-      "cancel": "Stop waiting",
+      "cancelWait": "Stop waiting",
       "authTimeout": "Authorization timed out: no browser callback within {seconds} seconds. Please try again.",
       "authFailed": "Authorization failed",
       "connectedToast": "Connected to {name}",
@@ -239,7 +255,6 @@
       "disconnectDialog": {
         "title": "Disconnect {name}?",
         "desc": "This deletes the credentials stored on this machine, and the service's tools stop being available to the AI immediately. The tool list and per-tool permissions are kept and apply again after reconnecting.",
-        "cancel": "Cancel",
         "confirm": "Disconnect",
         "confirming": "Disconnecting…",
         "purge": "Also clear tool configuration",
@@ -295,7 +310,6 @@
         "title": "Set a destructive tool to “No approval needed”?",
         "desc": "The service marks {name} as destructive (it may overwrite or delete existing data). With no approval needed, the AI will call it without waiting for your approval.",
         "bulkDesc": "This group contains {count} tools the service marks as destructive. With no approval needed, the AI will call them without waiting for your approval.",
-        "cancel": "Cancel",
         "confirm": "Set to No approval needed"
       },
       "viaComposio": "via Composio",
@@ -477,8 +491,8 @@
         "invalidValue": "The App ID or App Secret contains a space, line break or invisible character. Copy it again from the Feishu console, then save.",
         "appIdChangeWarning": "Switching to a different Feishu app releases the bound account. You'll need to generate a new pairing code.",
         "restartHint": "After saving, restart the background service (“Restart now” in the banner above) to connect with the new credentials.",
-        "platformHint": "You still need to finish the app setup in the Feishu open platform: enable the bot capability, request the direct-message permission, and pick long-lived connection in BOTH the \"Event subscription\" and \"Callback subscription\" tabs. See docs/reference/llm-agent/im-feishu-chat.md.",
-        "envSeedHint": "You can also put FEISHU_IM_APP_ID / FEISHU_IM_APP_SECRET in {path} to seed them at first start — but those keys are only a default for \"nothing stored yet\"; once credentials exist, changing them has no effect.",
+        "setupGuide": "Setup guide",
+        "platformHint": "Before saving the credentials, set up the app in the Feishu open platform: turn on the bot capability, request permission to receive direct messages, and choose long-lived connection in both the “Event subscription” and “Callback subscription” tabs.",
         "unbound": "A different Feishu app was detected, so the previously bound account was released (a binding only works with the app it was made for). Restart the background service, then generate a new pairing code.",
         "webDisabled": "Credentials cannot be written from the remote web app (this swaps the identity of this machine's execution channel) — use the desktop app."
       },
@@ -536,11 +550,11 @@
       "alwaysOnBadge": "Always on",
       "alwaysOnTip": "Core capability. Always on, nothing to set up.",
       "enabledBadge": "On",
-      "enabledTip": "Controlled by the {flag} environment variable. Edit .env and restart the background service to change it.",
+      "enabledTip": "Controlled by the settings file. Changes take effect after you quit and reopen the app.",
       "unknownBadge": "Unknown",
       "unknownTip": "Couldn't read whether this capability is on. The background service may still be starting.",
       "disabledBadge": "Not enabled",
-      "disabledTip": "This capability is turned off by an environment variable. To turn it on, edit .env and restart the background service.",
+      "disabledTip": "This capability is turned off in the settings file. To turn it on, change the file, then quit and reopen the app.",
       "controlledBy": "Controlled by env var:",
       "coreEmail": {
         "title": "Core email actions",
@@ -657,7 +671,6 @@
       "save": "Save",
       "saving": "Saving…",
       "cancel": "Cancel",
-      "savedToast": "Document saved",
       "saveError": "Couldn't save “{name}”. Your changes are still in the editor.",
       "rulesRejected": "RULES can't tell the AI to ignore its rules or skip confirmation. Change that part and try again.",
       "emptyHint": "Content can't be empty",
@@ -797,7 +810,6 @@
         "localClearFailed": "A copy of the API key is still on this computer",
         "localSaveFailed": "Saved the API key, but AI email preprocessing can't use it yet",
         "save": "Save API key",
-        "saved": "API key updated",
         "showAria": "Show API key",
         "hideAria": "Hide API key"
       },
@@ -809,8 +821,7 @@
         "save": "Save backup API keys",
         "clear": "Clear",
         "cleared": "{count, plural, one {Cleared # backup API key} other {Cleared # backup API keys}}",
-        "clearFailed": "Couldn't clear the backup API keys. Restored them.",
-        "saved": "Backup API keys updated"
+        "clearFailed": "Couldn't clear the backup API keys. Restored them."
       },
       "headers": {
         "label": "Custom headers",
@@ -821,7 +832,6 @@
         "valuePlaceholder": "Value",
         "add": "Add",
         "update": "Update",
-        "updated": "Custom headers updated",
         "deleteAria": "Delete header {name}",
         "deleted": "Deleted header “{name}”",
         "deleteFailed": "Couldn't delete header “{name}”. Restored it.",
@@ -851,7 +861,7 @@
         "noModelList": "This service doesn't offer a model list. Add models manually",
         "clearing": "The API key or header you just cleared can still be restored. Testing is paused until then, so it doesn't run against the old settings.",
         "modelAuto": "Auto-select model",
-        "modelAria": "Select model to probe"
+        "modelAria": "Choose a model to test with"
       },
       "models": {
         "title": "Models",
@@ -920,6 +930,7 @@
         "id": "ID",
         "idPlaceholder": "Lowercase letter first; digits/-/_ allowed",
         "idInvalid": "The ID must start with a lowercase letter and use only lowercase letters, digits, - or _ (up to 41 characters).",
+        "idTaken": "Another provider already uses this ID. Choose a different one.",
         "protocol": "Protocol",
         "advancedToggle": "Advanced: custom ID & protocol",
         "keyOptionalHint": "Optional for local inference engines",
@@ -1146,14 +1157,13 @@
         "confirming": "Installing…",
         "confirm": "Confirm install",
         "confirmUpgrade": "Confirm update",
-        "installed": "Installed {name}",
+        "installed": "Installed “{name}”",
         "installedSecretsHint": "This skill declares {count} secret(s) ({names}); set them under its “Config”.",
         "installFailed": "Couldn't install the skill pack"
       },
       "config": {
-        "jsonParseError": "JSON parse failed: {message}",
+        "jsonParseError": "This isn’t valid JSON. Check the brackets, quotes and commas.",
         "mustBeObject": "Must be a JSON object ('{ … }')",
-        "saved": "Config saved",
         "saveFailed": "Couldn't save the config for “{name}”",
         "saving": "Saving…",
         "save": "Save config",
@@ -1167,11 +1177,9 @@
         "replacePlaceholder": "Enter a new value to replace",
         "save": "Save",
         "deleteAria": "Delete secret {name}",
-        "updated": "Secret {name} updated",
         "updateFailed": "Couldn't update secret “{name}”",
         "deleted": "Deleted secret “{name}”",
         "deleteFailed": "Couldn't delete secret “{name}”. It's back in the list.",
-        "added": "Secret {name} set",
         "addFailed": "Couldn't set secret “{name}”",
         "namePlaceholder": "Secret name (e.g. MY_API_KEY)",
         "valuePlaceholder": "Value",
@@ -1185,8 +1193,8 @@
         "empty": "No secrets stored yet."
       },
       "pack": {
-        "configAria": "Configure {name}",
-        "uninstallAria": "Uninstall {name}",
+        "configAria": "Configure “{name}”",
+        "uninstallAria": "Uninstall “{name}”",
         "uninstallWarning": "This will delete the skill's files on this computer and clear all of its stored secrets. This cannot be undone.",
         "loadingSecrets": "Loading secret list…",
         "noSecrets": "(no stored secrets)",
@@ -1216,7 +1224,18 @@
       },
       "accent": {
         "meta": "9 presets",
-        "note": "Used for the Island notification border, the selected row in the inbox, the AI draft button, and the batch-bar badge."
+        "note": "Used for the Island notification border, the selected row in the inbox, the AI draft button, and the batch-bar badge.",
+        "names": {
+          "coral": "Coral",
+          "cobalt": "Cobalt",
+          "teal": "Teal",
+          "rose": "Rose",
+          "slate": "Slate",
+          "olive": "Olive",
+          "amber": "Amber",
+          "emerald": "Emerald",
+          "violet": "Violet"
+        }
       },
       "language": {
         "title": "Language",
@@ -1286,6 +1305,7 @@
           "brightMeta": "Whitened base with lifted brightness — airy and light, close to acrylic.",
           "recommended": "default"
         },
+        "moodResetDone": "Switched to “{mood}”; advanced tuning was reset",
         "knobs": {
           "title": "Advanced glass tuning",
           "reset": "Reset",
@@ -1380,6 +1400,7 @@
     "search": {
       "placeholder": "Search settings, e.g. “signature”, “notifications”, “API key”",
       "empty": "No matching settings found",
+      "suggestions": "Common settings",
       "aria": "Search all settings",
       "items": {
         "aiCacheTitleCompact": "Prompt cache, auto titles, and context compaction"
@@ -1397,6 +1418,10 @@
       "agent": "Agent & Capabilities"
     },
     "labs": {
+      "copyConfigName": "Copy config name",
+      "copyConfigNameAria": "Copy the config name for “{name}”",
+      "configNameCopied": "Config name copied",
+      "configNameCopyFailed": "Couldn’t copy. Check clipboard permission.",
       "page": {
         "eyebrow": "LABS",
         "title": "Labs",
@@ -1447,7 +1472,7 @@
           "reauthorize": "Re-authorize",
           "cancel": "Cancel",
           "dismiss": "Got it",
-          "doneDetail": "Connected. Email database \"{emailDb}\", calendar database \"{calendarDb}\". Restart the background service to start syncing to Notion.",
+          "doneDetail": "Connected. Email database \"{emailDb}\", calendar database \"{calendarDb}\". Restart the background service to start writing to Notion.",
           "phase": {
             "waitingCallback": "The Notion authorization page is open in your browser — finish it there (keep this window open).",
             "exchanging": "Exchanging the authorization code…",
@@ -1484,7 +1509,7 @@
             "calendarGroup": "Calendar database",
             "empty": "No candidates available.",
             "untitled": "(untitled)",
-            "cancel": "Cancel authorization",
+            "cancelAuth": "Cancel authorization",
             "confirm": "Use selected databases",
             "warnings": "Missing optional fields: {fields} (only affects optional features such as AI classification — usable as is)",
             "reason": {
@@ -1496,8 +1521,7 @@
           "remove": {
             "button": "Remove connection from this Mac",
             "title": "Remove connection from this Mac",
-            "description": "This clears the Notion token, both database IDs, and workspace info stored on this machine. The authorization still exists on Notion's side — to revoke it fully, go to Notion → Settings → My connections and remove MailAgent. Emails already synced to Notion are unaffected.",
-            "cancel": "Cancel",
+            "description": "This clears the Notion token, both database IDs, and workspace info stored on this machine. The authorization still exists on Notion's side — to revoke it fully, go to Notion → Settings → My connections and remove MailAgent. Emails already written to Notion are unaffected.",
             "confirm": "Remove connection",
             "done": "Connection removed from this Mac",
             "failTitle": "Removal failed"
@@ -1556,7 +1580,7 @@
       },
       "mailSync": {
         "title": "Mail sync & folders",
-        "helper": "Choose which folders to sync, drafts/read-state sync, and the per-folder IMAP view cap."
+        "helper": "Choose which folders to sync, whether drafts and read state sync, and how many messages each folder syncs at most."
       },
       "davmail": {
         "userEmail": {
@@ -1618,7 +1642,8 @@
           "stopFail": "Couldn't stop DavMail",
           "restartFail": "Couldn't restart DavMail",
           "stopOk": "DavMail stopped",
-          "restartBackendNow": "Restart mail service now to apply changes",
+          "restartBackendNow": "Restart the background service to apply the new settings",
+          "restartBackendAction": "Restart background service",
           "configChangedPending": "The Microsoft 365 connection method or sign-in email changed. Click \"Apply & restart\" before authorizing.",
           "legacyCredentialsTitle": "Managed cipher key (auto-handled)",
           "legacyCredentialsHelper": "Built-in DavMail manages the encryption key automatically; edit manually only when switching to an external bridge.",
@@ -1689,7 +1714,7 @@
       "calendar": {
         "helperDavmail": "DavMail syncs your Exchange calendar into the local list over CalDAV (port under \"External DavMail connection · CalDAV port\" above).",
         "helperDavmailManaged": "Built-in DavMail syncs your Exchange calendar into the local list over managed CalDAV.",
-        "helperApplescript": "Mail.app reads the local Calendar.app via AppleScript / EventKit.",
+        "helperApplescript": "Reads events from the Calendar app on this Mac. Choose how below.",
         "reminderLead": {
           "label": "Meeting reminder lead time (minutes)",
           "helper": "How many minutes before an event a reminder card pops on the Dynamic Island; default 10. Requires CalDAV calendar sync above and the Dynamic Island; each meeting is reminded once."
@@ -1739,8 +1764,12 @@
       "calendar": {
         "title": "Calendar sync",
         "syncMode": {
-          "label": "Source",
-          "helper": "AppleScript reads through the Calendar app; EventKit uses the system calendar interface directly"
+          "label": "Read method",
+          "helper": "Reading through the Calendar app is the most compatible but slower; reading the system calendar directly is faster and asks for calendar access the first time.",
+          "options": {
+            "applescript": "Through the Calendar app (compatible, slower)",
+            "eventkit": "System calendar directly (faster, asks for access once)"
+          }
         },
         "pastDays": {
           "label": "Past days",
@@ -1759,7 +1788,7 @@
       },
       "startDate": {
         "label": "Start date",
-        "helper": "Mail before this date stays on this computer and isn't synced to Notion"
+        "helper": "Mail before this date stays on this computer and isn't written to Notion"
       },
       "lookbackDays": {
         "label": "Lookback days",
@@ -1901,6 +1930,7 @@
       "autoCompact": {
         "title": "Automatic context compact",
         "loadFailed": "Couldn't read whether automatic context compact is on",
+        "loading": "Loading the current setting",
         "helper": "Controls automatic compact for interactive chats. Manual /compact remains available.",
         "enabledLabel": "Compact near the context limit",
         "enabledHelper": "Warn at 80% and compact after the current reply at 90%. Unknown model windows never trigger automatically."
@@ -2008,6 +2038,16 @@
         "needsAuth": "notion-agent isn't signed in to Notion yet. Run the command below in Terminal to sign in",
         "loadError": "Couldn't load the Notion settings",
         "notConnected": "Not connected",
+        "loading": "Loading…",
+        "modelsLoadError": "Couldn't load the model list",
+        "doctorChecks": {
+          "accountFile": "Account file is readable",
+          "requiredFields": "Account details are complete",
+          "agentBinding": "Bound agent",
+          "token": "Sign-in still works",
+          "workspace": "Bound workspace still exists",
+          "modelMap": "Model alias map"
+        },
         "agentsLoadError": "Couldn't load the Agent list",
         "account": "Account",
         "workspace": "Workspace {space}",
@@ -2046,6 +2086,8 @@
         "statusLabel": "System notification permission",
         "supported": "System notifications available",
         "unsupported": "System notifications aren't available here",
+        "statusLoading": "Loading…",
+        "statusLoadFailed": "Couldn't read the system notification status",
         "authUnknown": "Not confirmed yet whether system notifications can be sent — click the button to bring up the macOS prompt",
         "authPrompted": "Asked macOS for permission. If no notification shows up, click Open System Settings to check the switch and style",
         "authDelivered": "System notifications confirmed working",
@@ -2153,8 +2195,13 @@
         },
         "levels": {
           "label": "Alert levels",
-          "helper": "Comma-separated: critical, error, warning, info",
-          "invalid": "Use only critical, error, warning or info, separated by commas"
+          "helper": "Checked levels are sent to the Feishu group. Keep at least one.",
+          "options": {
+            "critical": { "label": "Critical", "helper": "The service is down, or data may be lost" },
+            "error": { "label": "Error", "helper": "A feature failed and needs attention" },
+            "warning": { "label": "Warning", "helper": "Something went wrong but still works, e.g. recovered after a retry" },
+            "info": { "label": "Info", "helper": "Routine status changes; can be frequent" }
+          }
         }
       },
       "matters": {
@@ -2570,6 +2617,7 @@
         "writeScopesLabel": "Write & run permissions",
         "selectAllRead": "Select all read",
         "ttlLabel": "Key expiration",
+        "ttlKeep": "Keep current (until {time})",
         "ttlNever": "Never expires",
         "ttlDays": "Expires in {days} days",
         "writeRpmLabel": "Write calls per minute",
@@ -2963,6 +3011,7 @@
         "label": "Tag management",
         "helper": "{total} tags, {count} currently in use; rename, recolor or delete them.",
         "loadFailed": "Couldn't load tags.",
+        "loading": "Loading tags…",
         "open": "Manage tags"
       },
       "agent": {

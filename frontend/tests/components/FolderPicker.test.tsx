@@ -608,8 +608,8 @@ describe('FolderPicker — P4 管理操作', () => {
 
     // 点击 Jira 行的 ⋯ 管理菜单按钮 (aria-label = '管理文件夹' 有多个, 取第一个可用的)。
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    // 系统文件夹的 ⋯ 按钮是 disabled; 找第一个非 disabled 的 (= Jira 行)。
-    const customMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)
+    // 系统文件夹的 ⋯ 按钮标 aria-disabled; 找第一个可用的 (= Jira 行)。
+    const customMenuBtn = menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')
     expect(customMenuBtn).toBeTruthy()
     fireEvent.click(customMenuBtn!)
 
@@ -625,9 +625,11 @@ describe('FolderPicker — P4 管理操作', () => {
     await screen.findAllByText('收件箱')
 
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    // 系统文件夹 (收件箱) 排在第一位 (树中第一行), 其 ⋯ 按钮应 disabled。
+    // 系统文件夹 (收件箱) 排在第一位 (树中第一行), 其 ⋯ 按钮标为不可用（仍可聚焦以显示原因）。
     const inboxMenuBtn = menuBtns[0] as HTMLButtonElement
-    expect(inboxMenuBtn.disabled).toBe(true)
+    expect(inboxMenuBtn.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(inboxMenuBtn)
+    expect(screen.queryByRole('menuitem', { name: /重命名/ })).toBeNull()
   })
 
   test('删除流程: 点删除 → 弹确认 modal → 确认 → deleteFolder 被调用 + toast', async () => {
@@ -643,7 +645,7 @@ describe('FolderPicker — P4 管理操作', () => {
 
     // 打开 Jira 的 ⋯ 菜单。
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    const jiraMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)!
+    const jiraMenuBtn = menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')!
     fireEvent.click(jiraMenuBtn)
 
     // 点击「删除」。
@@ -672,7 +674,7 @@ describe('FolderPicker — P4 管理操作', () => {
 
     // 打开菜单 → 点删除 → modal 出现。
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    const jiraMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)!
+    const jiraMenuBtn = menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')!
     fireEvent.click(jiraMenuBtn)
     fireEvent.click(screen.getByRole('menuitem', { name: /删除/ }))
     const dialog = await screen.findByRole('alertdialog')
@@ -696,7 +698,7 @@ describe('FolderPicker — P4 管理操作', () => {
 
     // 打开 Jira 的 ⋯ 菜单 → 点重命名。
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    const jiraMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)!
+    const jiraMenuBtn = menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')!
     fireEvent.click(jiraMenuBtn)
     fireEvent.click(screen.getByRole('menuitem', { name: /重命名/ }))
 
@@ -725,7 +727,7 @@ describe('FolderPicker — P4 管理操作', () => {
 
     // 打开 Jira 的 ⋯ 菜单 → 点新建子文件夹。
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    const jiraMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)!
+    const jiraMenuBtn = menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')!
     fireEvent.click(jiraMenuBtn)
     fireEvent.click(screen.getByRole('menuitem', { name: /新建子文件夹/ }))
 
@@ -750,7 +752,7 @@ describe('FolderPicker — P4 管理操作', () => {
     await screen.findByText('Jira')
 
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    const jiraMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)!
+    const jiraMenuBtn = menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')!
     fireEvent.click(jiraMenuBtn)
     fireEvent.click(screen.getByRole('menuitem', { name: /重命名/ }))
 
@@ -776,7 +778,7 @@ describe('FolderPicker — P4 管理操作', () => {
     await screen.findByText('Jira')
 
     const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
-    const jiraMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)!
+    const jiraMenuBtn = menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')!
     fireEvent.click(jiraMenuBtn)
     fireEvent.click(screen.getByRole('menuitem', { name: /删除/ }))
 

@@ -16,7 +16,8 @@ import { ArrowUpCircle, Download, KeyRound, Loader2, Package, RefreshCw, Setting
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastSuccess } from '@shared/state/toast'
 import { commitDeferredFor, deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { asWriteError, errorMessage, ignoreNotFound } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
+import { asWriteError, ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import type {
@@ -27,7 +28,7 @@ import type {
   SkillUpdatesResult
 } from '@shared/api/types'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
@@ -40,6 +41,8 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 
+import { SavedIndicator } from '../parts/SavedIndicator'
+import { useSaveStatus } from '../parts/saveStatus'
 import { Section } from '../parts/Section'
 import { fetchSkillInstallEnabled } from './shared'
 
@@ -180,7 +183,9 @@ function SkillInstallDialog({
         expectedFiles: preview.files
       })
       toastSuccess(
-        t('settings.skillPacks.dialog.installed', { name: result.name }),
+        t('settings.skillPacks.dialog.installed', {
+          name: preview.manifest.title || preview.manifest.name || result.name
+        }),
         preview.secretNames.length > 0
           ? t('settings.skillPacks.dialog.installedSecretsHint', {
               count: preview.secretNames.length,
@@ -476,27 +481,34 @@ function SkillConfigEditor({
   const api = useMailApi()
   const [draft, setDraft] = React.useState(initial)
   const [jsonError, setJsonError] = React.useState<string | null>(null)
+  // 解析器原文（含出错位置）只进「复制详情」。
+  const [jsonErrorDetail, setJsonErrorDetail] = React.useState('')
   const [saving, setSaving] = React.useState(false)
+  const [saveStatus, setSaveStatus] = useSaveStatus()
 
   async function handleSave(): Promise<void> {
     let parsed: unknown
     try {
       parsed = JSON.parse(draft)
     } catch (err) {
-      setJsonError(t('settings.skillPacks.config.jsonParseError', { message: errorMessage(err) }))
+      setJsonError(t('settings.skillPacks.config.jsonParseError'))
+      setJsonErrorDetail(describeError(err, t).details)
       return
     }
+    setJsonErrorDetail('')
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       setJsonError(t('settings.skillPacks.config.mustBeObject'))
       return
     }
     setJsonError(null)
     setSaving(true)
+    setSaveStatus('saving')
     try {
       await api.chat.putSkillConfig(name, parsed as Record<string, unknown>)
-      toastSuccess(t('settings.skillPacks.config.saved'))
+      setSaveStatus('saved')
       onSaved()
     } catch (err) {
+      setSaveStatus('failed')
       toastFailure({ title: t('settings.skillPacks.config.saveFailed', { name }), error: err, t })
     } finally {
       setSaving(false)
@@ -518,11 +530,19 @@ function SkillConfigEditor({
           jsonError ? 'border-fail/50' : 'border-ink-border'
         ].join(' ')}
       />
-      {jsonError && <div className="text-aux text-fail">{jsonError}</div>}
-      <Button size="sm" variant="outline" onClick={() => void handleSave()} disabled={saving}>
-        {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-        {saving ? t('settings.skillPacks.config.saving') : t('settings.skillPacks.config.save')}
-      </Button>
+      {jsonError && (
+        <div className="flex flex-wrap items-center gap-2 text-aux text-fail">
+          <span>{jsonError}</span>
+          {jsonErrorDetail !== '' && <CopyDetailsButton details={jsonErrorDetail} />}
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => void handleSave()} disabled={saving}>
+          {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+          {saving ? t('settings.skillPacks.config.saving') : t('settings.skillPacks.config.save')}
+        </Button>
+        <SavedIndicator status={saveStatus} />
+      </div>
     </div>
   )
 }
@@ -549,16 +569,19 @@ function SkillSecretRow({
   const qc = useQueryClient()
   const [value, setValue] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  const [saveStatus, setSaveStatus] = useSaveStatus()
 
   async function handleReplace(): Promise<void> {
     if (value === '') return
     setBusy(true)
+    setSaveStatus('saving')
     try {
       await api.chat.putSkillSecret(skillName, secret.name, value)
       setValue('') // write-only：保存即清空输入，永不回显
-      toastSuccess(t('settings.skillPacks.secret.updated', { name: secret.name }))
+      setSaveStatus('saved')
       onChanged()
     } catch (err) {
+      setSaveStatus('failed')
       toastFailure({
         title: t('settings.skillPacks.secret.updateFailed', { name: secret.name }),
         error: err,
@@ -612,6 +635,7 @@ function SkillSecretRow({
       >
         {t('settings.skillPacks.secret.save')}
       </Button>
+      <SavedIndicator status={saveStatus} />
       <Button
         size="sm"
         variant="ghost"
@@ -647,6 +671,7 @@ function PackRow({
   const [newName, setNewName] = React.useState('')
   const [newValue, setNewValue] = React.useState('')
   const [addingSecret, setAddingSecret] = React.useState(false)
+  const [addStatus, setAddStatus] = useSaveStatus()
   const [uninstalling, setUninstalling] = React.useState(false)
 
   // 配置抽屉与卸载确认共用：已存密钥 meta（只名 + 时间，永无值）。
@@ -676,6 +701,7 @@ function PackRow({
     const name = newName.trim()
     if (name === '' || newValue === '') return
     setAddingSecret(true)
+    setAddStatus('saving')
     try {
       // 刚删掉的同名密钥还在撤销窗口里：先真正删掉，不然到期时会把新存的一起删掉。
       await commitDeferredFor(SKILL_SECRET_HIDE_SCOPE, skillSecretHideId(skill.name, name))
@@ -683,9 +709,10 @@ function PackRow({
       await api.chat.putSkillSecret(skill.name, name, newValue)
       setNewName('')
       setNewValue('') // write-only：保存即清空
-      toastSuccess(t('settings.skillPacks.secret.added', { name }))
+      setAddStatus('saved')
       refetchSecrets()
     } catch (err) {
+      setAddStatus('failed')
       toastFailure({ title: t('settings.skillPacks.secret.addFailed', { name }), error: err, t })
     } finally {
       setAddingSecret(false)
@@ -754,7 +781,7 @@ function PackRow({
           size="sm"
           variant="ghost"
           onClick={() => setPanel(panel === 'config' ? 'none' : 'config')}
-          aria-label={t('settings.skillPacks.pack.configAria', { name: skill.name })}
+          aria-label={t('settings.skillPacks.pack.configAria', { name: skill.title || skill.name })}
         >
           <Settings2 className="size-3.5" />
         </Button>
@@ -762,7 +789,7 @@ function PackRow({
           size="sm"
           variant="ghost"
           onClick={() => setPanel(panel === 'uninstall' ? 'none' : 'uninstall')}
-          aria-label={t('settings.skillPacks.pack.uninstallAria', { name: skill.name })}
+          aria-label={t('settings.skillPacks.pack.uninstallAria', { name: skill.title || skill.name })}
         >
           <Trash2 className="size-3.5 text-fail" />
         </Button>
@@ -780,7 +807,7 @@ function PackRow({
                 onRetry={() => void secretsQ.refetch()}
                 className="py-3"
               />
-            ) : secrets == null ? (
+            ) : secretsQ.isPending || secrets === undefined ? (
               <span className="inline-flex items-center gap-1.5">
                 <Loader2 className="size-3 animate-spin" />
                 {t('settings.skillPacks.pack.loadingSecrets')}
@@ -851,7 +878,7 @@ function PackRow({
                 onRetry={() => void secretsQ.refetch()}
                 className="py-3"
               />
-            ) : secrets == null ? (
+            ) : secretsQ.isPending || secrets === undefined ? (
               <div className="flex items-center gap-2 text-aux text-ink-fg-2">
                 <Loader2 className="size-3 animate-spin" />
                 {t('settings.skillPacks.secret.loading')}
@@ -900,6 +927,7 @@ function PackRow({
                 {addingSecret ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
                 {t('settings.skillPacks.secret.add')}
               </Button>
+              <SavedIndicator status={addStatus} />
             </div>
           </div>
 
@@ -973,7 +1001,8 @@ export function SkillPacksSection(): React.ReactElement | null {
     queryFn: () => api.chat.checkSkillUpdates!(false),
     enabled: enabled === true && packs.length > 0 && api.chat.checkSkillUpdates != null,
     staleTime: 600_000,
-    retry: false
+    retry: false,
+    meta: { optional: '只用来提示「有可用更新」；读不到就不提示，手动「检查更新」会单独报错' }
   })
 
   const [installOpen, setInstallOpen] = React.useState(false)
@@ -1060,9 +1089,11 @@ export function SkillPacksSection(): React.ReactElement | null {
         <div className="flex flex-wrap items-center gap-2">
           {!skillsQ.isError && (
             <span className="text-aux text-ink-fg-2">
-              {packs.length === 0
-                ? t('settings.skillPacks.installedNone')
-                : t('settings.skillPacks.installedCount', { count: packs.length })}
+              {skillsQ.isPending
+                ? t('settings.skills.loading')
+                : packs.length === 0
+                  ? t('settings.skillPacks.installedNone')
+                  : t('settings.skillPacks.installedCount', { count: packs.length })}
             </span>
           )}
           {updatesCount > 0 && (

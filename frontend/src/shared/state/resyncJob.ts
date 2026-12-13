@@ -104,11 +104,11 @@ export function watchResyncJob(deps: WatchResyncJobDeps): void {
       // 复用单封 resync 的通用失败文案 (本地化 zh/en), 原始错误只进「复制详情」。
       toastFailure({ title: t('toolbarToast.resyncFailGeneric'), error: errorMsg ?? '', t })
     } else {
-      // partial_failure 或 failed(有 summary): 显示 done/total + failed 数。
-      toast.push({
-        variant: 'error',
+      // partial_failure 或 failed(有 summary): 显示 done/total + failed 数。没有单个错误对象可描述。
+      toastFailure({
         title: t('batchToast.partial', { op, done: succeeded, total: tot, failed }),
-        ttlMs: 5000
+        error: null,
+        t
       })
     }
     void queryClient.invalidateQueries({ queryKey: qk.emails.all() })

@@ -15,6 +15,7 @@ import type {
   CustomConnectorUpdateInput
 } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import {
   Dialog,
   DialogContent,
@@ -488,16 +489,18 @@ export function CustomMcpDialog({
                           placeholder="Bearer ..."
                           className="min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-1 font-mono text-meta text-ink-fg outline-none focus:border-coral"
                         />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setHeaderRows((cur) => cur.filter((r) => r.id !== row.id))
-                          }
-                          className="p-1 text-ink-fg-3 hover:text-fail"
-                          aria-label={t('settings.connectors.custom.removePair')}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </button>
+                        <HoverTip asChild text={t('settings.connectors.custom.removePair')}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHeaderRows((cur) => cur.filter((r) => r.id !== row.id))
+                            }
+                            className="p-1 text-ink-fg-3 hover:text-fail"
+                            aria-label={t('settings.connectors.custom.removePair')}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </HoverTip>
                       </div>
                     ))}
                   </div>
@@ -623,14 +626,16 @@ export function CustomMcpDialog({
                           placeholder="secret"
                           className="min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-1 font-mono text-meta text-ink-fg outline-none focus:border-coral"
                         />
-                        <button
-                          type="button"
-                          onClick={() => setEnvRows((cur) => cur.filter((r) => r.id !== row.id))}
-                          className="p-1 text-ink-fg-3 hover:text-fail"
-                          aria-label={t('settings.connectors.custom.removePair')}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </button>
+                        <HoverTip asChild text={t('settings.connectors.custom.removePair')}>
+                          <button
+                            type="button"
+                            onClick={() => setEnvRows((cur) => cur.filter((r) => r.id !== row.id))}
+                            className="p-1 text-ink-fg-3 hover:text-fail"
+                            aria-label={t('settings.connectors.custom.removePair')}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </HoverTip>
                       </div>
                     ))}
                   </div>
@@ -659,7 +664,7 @@ export function CustomMcpDialog({
               disabled={saving}
               onClick={() => onOpenChange(false)}
             >
-              {t('settings.connectors.cancel')}
+              {t('common.cancel')}
             </Button>
             <Button type="submit" size="sm" disabled={saving}>
               {saving ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}

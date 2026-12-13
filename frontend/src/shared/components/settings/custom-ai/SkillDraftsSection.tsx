@@ -5,11 +5,12 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import type { SkillDraftSummary } from '@shared/api/types'
+import type { AgentPluginImportResult, SkillDraftSummary } from '@shared/api/types'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError, errorKindOf } from '@shared/lib/describeError'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useToastStore } from '@shared/state/toast'
@@ -18,6 +19,12 @@ import { Section } from '../parts/Section'
 import { fetchAgentPluginsEnabled, fetchSkillCreatorEnabled } from './shared'
 
 const SKILL_DRAFT_HIDE_SCOPE = 'skill-draft'
+/** 导入结果里每个技能的状态 → settings.skillDrafts.status 下的文案。 */
+const PLUGIN_ITEM_STATUS: Record<AgentPluginImportResult['skills'][number]['status'], string> = {
+  ready: 'valid',
+  invalid: 'invalid',
+  unsupported: 'unsupported'
+}
 const PUBLISHED_TOAST_MS = 8_000
 
 interface DraftIssue {
@@ -268,17 +275,31 @@ export function SkillDraftsSection(): React.ReactElement | null {
             <div className="mt-3 space-y-2 text-meta">
               <div>{pluginResult.plugin.name}</div>
               {pluginResult.skills.map((item) => (
-                <div
-                  key={item.path}
-                  className={item.status === 'ready' ? 'text-ok' : 'text-fail'}
-                >
-                  {t('settings.skillDrafts.pluginItem', {
-                    path: item.path,
-                    status: t(
-                      `settings.skillDrafts.status.${item.status === 'ready' ? 'valid' : 'invalid'}`
-                    )
-                  })}
-                  {item.errors?.length ? ` — ${item.errors.join('; ')}` : ''}
+                <div key={item.path} className="space-y-1">
+                  <div className={item.status === 'ready' ? 'text-ok' : 'text-fail'}>
+                    {t('settings.skillDrafts.pluginItem', {
+                      path: item.path,
+                      status: t(
+                        `settings.skillDrafts.status.${PLUGIN_ITEM_STATUS[item.status]}`
+                      )
+                    })}
+                  </div>
+                  {item.status === 'unsupported' ? (
+                    <p className="text-aux text-ink-fg-2">
+                      {t('settings.skillDrafts.pluginUnsupported')}
+                    </p>
+                  ) : item.errors?.length ? (
+                    <ul className="list-disc space-y-0.5 pl-5 text-aux text-ink-fg">
+                      {item.errors.map(draftIssue).map((issue, index) => (
+                        <li key={index}>
+                          {t(`settings.skillDrafts.validation.issue.${issue.key}`, issue.vars)}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {item.errors?.length ? (
+                    <CopyDetailsButton details={item.errors.join('\n')} />
+                  ) : null}
                 </div>
               ))}
               {pluginResult.mcpServers.length ? (
@@ -323,7 +344,7 @@ export function SkillDraftsSection(): React.ReactElement | null {
                 {open === draft.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span className="font-medium">{draft.name}</span>
                 <span className="rounded-full bg-ink-3 px-2 py-0.5 text-aux">
-                  {t(`settings.skillDrafts.status.${draft.status}`, { defaultValue: draft.status })}
+                  {enumLabel(t, 'settings.skillDrafts.status', draft.status, { onUnknown: 'generic' }).text}
                 </span>
               </button>
               {open === draft.id ? (

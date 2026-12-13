@@ -300,7 +300,7 @@ describe('ModelServicesSection — 增量 headers write-only（headerPatch）', 
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('tab', { name: '连接与安全' }))
     await within(dialog).findByLabelText('X-Gw-Sign')
-    fireEvent.click(within(dialog).getByLabelText('删除 header X-Gw-Sign'))
+    fireEvent.click(within(dialog).getByLabelText('删除请求头 X-Gw-Sign'))
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
     flushDeferredCommits()
     await waitFor(() => {
@@ -316,7 +316,7 @@ describe('ModelServicesSection — 增量 headers write-only（headerPatch）', 
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('tab', { name: '连接与安全' }))
     await within(dialog).findByLabelText('X-Gw-Sign')
-    const draftKeyInput = within(dialog).getByPlaceholderText('Header 名')
+    const draftKeyInput = within(dialog).getByPlaceholderText('请求头名称')
     fireEvent.change(draftKeyInput, { target: { value: 'X-New' } })
     fireEvent.change(within(dialog).getByPlaceholderText('值'), { target: { value: 'v1' } })
     const draftRow = draftKeyInput.closest('div') as HTMLElement

@@ -12,6 +12,7 @@ import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collap
 import { Input } from '@shared/components/ui/input'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
@@ -101,9 +102,7 @@ export function ConnectionSection({
       onFailed: (error) => toastFailure({ title: t('common.copyFailed'), error, t })
     })
 
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  const isWeb = !caps.envWrite
 
   const [draft, setDraft] = React.useState(savedPublicUrl)
   const [lastSynced, setLastSynced] = React.useState(savedPublicUrl)

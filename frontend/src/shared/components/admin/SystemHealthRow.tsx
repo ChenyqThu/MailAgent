@@ -239,7 +239,7 @@ export function SystemHealthRow({
       pending == null
         ? '—'
         : oldest.key
-          ? `${pending} · ${t(`admin.outboxAge.${oldest.key}`)}`
+          ? t('admin.healthRow.outboxValue', { n: pending, age: oldest.key })
           : String(pending),
     tone: pending == null ? 'unknown' : pending === 0 ? 'ok' : oldest.tone,
     hint: t('admin.healthRow.outboxHint')

@@ -78,13 +78,14 @@ afterEach(() => {
 })
 
 describe('LlmDashboardPage', () => {
-  test('中文界面：状态、合计、目标和时间范围都是中文，没见过的状态显示原值', async () => {
+  test('中文界面：状态、合计、目标和时间范围都是中文，没见过的状态显示通用说法', async () => {
     renderPage()
     expect(await screen.findByText('多次失败，已放弃')).toBeTruthy()
     expect(screen.getByText('合计')).toBeTruthy()
     expect(screen.getByText('目标 ≥ 70%')).toBeTruthy()
     expect(screen.getByRole('button', { name: '30 天' })).toBeTruthy()
-    expect(screen.getByText('brand_new')).toBeTruthy()
+    expect(screen.queryByText('brand_new')).toBeNull()
+    expect(screen.getByTitle('brand_new').textContent).toBe('未识别的值')
     expect(screen.queryByText(/TOTAL|Success|gave_up|target/)).toBeNull()
     expect(screen.getByTitle('输入 10 · 输出 5 · 缓存命中 3')).toBeTruthy()
   })
@@ -106,12 +107,12 @@ describe('LlmDashboardPage', () => {
     expect(document.body.textContent).not.toMatch(/[一-鿿]/)
   })
 
-  test('读取失败：说明原因和下一步，可以重试', async () => {
+  test('读取失败：说明原因和下一步，可以重新加载', async () => {
     api.llm.stats.mockRejectedValueOnce(new Error('offline'))
     renderPage()
     expect(await screen.findByText('无法加载模型用量')).toBeTruthy()
-    expect(screen.getByText(/请确认邮件服务正在运行/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(screen.getByText(/确认后台服务正在运行后，点「重新加载」/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText('合计')).toBeTruthy()
   })
 

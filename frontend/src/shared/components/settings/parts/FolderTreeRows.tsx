@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 
 import type { FolderInfo, FolderTreeNode } from '@shared/api/types'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
 
@@ -128,30 +129,32 @@ function InlineEditRow({
           'disabled:opacity-60'
         )}
       />
-      <button
-        type="button"
-        onClick={onSubmit}
-        disabled={busy || value.trim() === ''}
-        aria-label={t('common.save')}
-        title={t('common.save')}
-        className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded text-ok hover:bg-ink-3 transition-colors duration-fast disabled:opacity-40 disabled:pointer-events-none"
-      >
-        {busy ? (
-          <Loader2 size={13} className="animate-spin" />
-        ) : (
-          <Check size={14} strokeWidth={2.5} />
-        )}
-      </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        disabled={busy}
-        aria-label={t('common.cancel')}
-        title={t('common.cancel')}
-        className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast disabled:opacity-40"
-      >
-        <X size={14} strokeWidth={2} />
-      </button>
+      <HoverTip asChild text={t('common.save')}>
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={busy || value.trim() === ''}
+          aria-label={t('common.save')}
+          className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded text-ok hover:bg-ink-3 transition-colors duration-fast disabled:opacity-40 disabled:pointer-events-none"
+        >
+          {busy ? (
+            <Loader2 size={13} className="animate-spin" />
+          ) : (
+            <Check size={14} strokeWidth={2.5} />
+          )}
+        </button>
+      </HoverTip>
+      <HoverTip asChild text={t('common.cancel')}>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          aria-label={t('common.cancel')}
+          className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast disabled:opacity-40"
+        >
+          <X size={14} strokeWidth={2} />
+        </button>
+      </HoverTip>
     </div>
   )
 }
@@ -250,23 +253,32 @@ export function FolderRow({
 
         {/* expand chevron (有子才可点, 叶子占位对齐) */}
         {hasChildren ? (
-          <button
-            type="button"
-            onClick={() => onToggleExpand(node.imap_name)}
-            aria-label={
+          <HoverTip
+            asChild
+            text={
               isOpen
                 ? t('settings.folder.picker.collapse', { defaultValue: '收起' })
                 : t('settings.folder.picker.expand', { defaultValue: '展开' })
             }
-            aria-expanded={isOpen}
-            className="shrink-0 inline-flex items-center justify-center w-4 h-4 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
           >
-            <ChevronRight
-              size={13}
-              strokeWidth={2}
-              className={cn('transition-transform duration-fast', isOpen && 'rotate-90')}
-            />
-          </button>
+            <button
+              type="button"
+              onClick={() => onToggleExpand(node.imap_name)}
+              aria-label={
+                isOpen
+                  ? t('settings.folder.picker.collapse', { defaultValue: '收起' })
+                  : t('settings.folder.picker.expand', { defaultValue: '展开' })
+              }
+              aria-expanded={isOpen}
+              className="shrink-0 inline-flex items-center justify-center w-4 h-4 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
+            >
+              <ChevronRight
+                size={13}
+                strokeWidth={2}
+                className={cn('transition-transform duration-fast', isOpen && 'rotate-90')}
+              />
+            </button>
+          </HoverTip>
         ) : (
           <span className="shrink-0 w-4 h-4" aria-hidden="true" />
         )}
@@ -309,35 +321,39 @@ export function FolderRow({
         ) : null}
 
         {/* ⋯ 管理菜单 (P4) — hover / 键盘聚焦时显 (菜单打开时常驻); 系统文件夹禁用 + tooltip。 */}
-        <button
-          ref={menuTriggerRef}
-          type="button"
-          aria-label={t('settings.folder.picker.manage.menuLabel', { defaultValue: '管理文件夹' })}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          disabled={node.is_system}
-          title={
+        <HoverTip
+          asChild
+          text={
             node.is_system
-              ? t('settings.folder.picker.manage.systemHint', {
-                  defaultValue: '系统文件夹不可修改'
-                })
-              : undefined
+              ? t('settings.folder.picker.manage.systemHint', { defaultValue: '系统文件夹不可修改' })
+              : t('settings.folder.picker.manage.menuLabel', { defaultValue: '管理文件夹' })
           }
-          onClick={() => manage.onOpenMenu(menuOpen ? null : node.imap_name)}
-          className={cn(
-            'shrink-0 inline-flex items-center justify-center w-6 h-6 rounded transition-colors duration-fast',
-            node.is_system
-              ? 'opacity-40 cursor-not-allowed text-ink-fg-3'
-              : cn(
-                  'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg',
-                  menuOpen
-                    ? 'bg-ink-4 text-ink-fg'
-                    : 'opacity-0 group-hover/frow:opacity-100 focus-visible:opacity-100'
-                )
-          )}
         >
-          <MoreHorizontal size={15} strokeWidth={2} />
-        </button>
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            aria-label={t('settings.folder.picker.manage.menuLabel', { defaultValue: '管理文件夹' })}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-disabled={node.is_system || undefined}
+            onClick={() => {
+            if (!node.is_system) manage.onOpenMenu(menuOpen ? null : node.imap_name)
+          }}
+            className={cn(
+              'shrink-0 inline-flex items-center justify-center w-6 h-6 rounded transition-colors duration-fast',
+              node.is_system
+                ? 'opacity-40 cursor-not-allowed text-ink-fg-3'
+                : cn(
+                    'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg',
+                    menuOpen
+                      ? 'bg-ink-4 text-ink-fg'
+                      : 'opacity-0 group-hover/frow:opacity-100 focus-visible:opacity-100'
+                  )
+            )}
+          >
+            <MoreHorizontal size={15} strokeWidth={2} />
+          </button>
+        </HoverTip>
 
         {!node.is_system ? (
           <Popmenu

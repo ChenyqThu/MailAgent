@@ -26,7 +26,7 @@ import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 
-import { useScopeText, type ScopesDialogTarget } from './mcpServiceUtils'
+import { formatEpoch, useScopeText, type ScopesDialogTarget } from './mcpServiceUtils'
 
 export function KeyScopesDialog({
   target,
@@ -60,8 +60,11 @@ export function KeyScopesDialog({
   const [granularScopes, setGranularScopes] = React.useState<string[]>(
     editing ? [...editing.scopes] : []
   )
-  const [ttlDays, setTtlDays] = React.useState<number | null>(null)
-  const [ttlDirty, setTtlDirty] = React.useState(false)
+  // 已有到期时间的密钥：天数是相对保存时刻算的，反推不出来，默认「保持当前」，不提交有效期。
+  const currentExpiry = editing ? formatEpoch(editing.expires_at) : null
+  const [ttlChoice, setTtlChoice] = React.useState<string>(currentExpiry ? 'keep' : 'never')
+  const ttlDirty = ttlChoice !== (currentExpiry ? 'keep' : 'never')
+  const ttlDays = ttlChoice === 'keep' || ttlChoice === 'never' ? null : Number(ttlChoice)
   const [writeRpmText, setWriteRpmText] = React.useState(
     editing?.write_rpm_limit != null ? String(editing.write_rpm_limit) : ''
   )
@@ -408,14 +411,15 @@ export function KeyScopesDialog({
                         </label>
                         <select
                           id="mcp-key-ttl"
-                          value={ttlDays == null ? 'never' : String(ttlDays)}
-                          onChange={(e) => {
-                            const val = e.target.value
-                            setTtlDirty(true)
-                            setTtlDays(val === 'never' ? null : Number(val))
-                          }}
+                          value={ttlChoice}
+                          onChange={(e) => setTtlChoice(e.target.value)}
                           className="h-8 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2 text-aux text-ink-fg outline-none focus:border-coral"
                         >
+                          {currentExpiry ? (
+                            <option value="keep">
+                              {t('settings.mcp.policy.ttlKeep', { time: currentExpiry })}
+                            </option>
+                          ) : null}
                           <option value="never">{t('settings.mcp.policy.ttlNever')}</option>
                           <option value="7">{t('settings.mcp.policy.ttlDays', { days: 7 })}</option>
                           <option value="30">

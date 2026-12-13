@@ -36,8 +36,14 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       'glass',
       'font',
       'diagnostics',
+      'dark mode',
+      'light mode',
       '外观',
       '主题',
+      '深色',
+      '浅色',
+      '暗色',
+      '夜间',
       '强调色',
       '语言',
       '玻璃',
@@ -58,9 +64,16 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       'tabs',
       'typography',
       'body',
+      'font size',
+      'line height',
+      'line spacing',
       '标签',
       '工作区',
-      '正文'
+      '正文',
+      '字号',
+      '字体大小',
+      '行距',
+      '行间距'
     ]
   },
   {
@@ -631,6 +644,13 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       '开关'
     ]
   }
+]
+
+/** 搜不到时列出的常用入口：主题、通知、签名。 */
+export const SETTINGS_SEARCH_SUGGESTIONS: readonly string[] = [
+  'general-appearance',
+  'notifications-desktop',
+  'accounts-signature'
 ]
 
 export function settingsEntryTitle(entry: SettingsSearchEntry, t: TFunction): string {

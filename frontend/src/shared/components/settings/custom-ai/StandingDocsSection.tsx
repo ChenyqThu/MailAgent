@@ -40,7 +40,10 @@ import {
 } from '@shared/components/agents/settings/settingsDraft'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
+import { SavedIndicator } from '../parts/SavedIndicator'
+import { useSaveStatus } from '../parts/saveStatus'
 import { Section } from '../parts/Section'
 import { fetchStandingDocsEditorEnabled } from './shared'
 
@@ -86,6 +89,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
     else if (document.activeElement === document.body) editButtonRef.current?.focus()
   }, [editing])
   const [saving, setSaving] = React.useState(false)
+  const [saveStatus, setSaveStatus] = useSaveStatus()
   const [showHistory, setShowHistory] = React.useState(false)
   const [history, setHistory] = React.useState<AgentProfileHistoryEntry[]>([])
   const [historyError, setHistoryError] = React.useState<unknown>(null)
@@ -138,6 +142,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
 
   async function handleSave(): Promise<void> {
     setSaving(true)
+    setSaveStatus('saving')
     setConfirmingDiscard(false)
     try {
       await api.chat.setProfileDoc({
@@ -149,9 +154,10 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
       })
       form.markSaved({ content: draft })
       setEditing(false)
-      toastSuccess(t('settings.standingDocs.savedToast'))
+      setSaveStatus('saved')
       await onRefetch()
     } catch (error) {
+      setSaveStatus('failed')
       // Keep editing=true so user can fix content (e.g. RULES validator rejection).
       toastFailure({
         title: t('settings.standingDocs.saveError', { name: label }),
@@ -410,15 +416,18 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                 ].join(' ')}
               />
               <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleSave()}
-                  disabled={!canSave}
-                >
-                  {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                  {saving ? t('settings.standingDocs.saving') : t('settings.standingDocs.save')}
-                </Button>
+                <HoverTip shortcut="settingsSave">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleSave()}
+                    disabled={!canSave}
+                  >
+                    {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                    {saving ? t('settings.standingDocs.saving') : t('settings.standingDocs.save')}
+                  </Button>
+                </HoverTip>
+                <SavedIndicator status={saveStatus} />
                 {isEmpty && form.isDirty && (
                   <span className="text-aux text-fail">{t('settings.standingDocs.emptyHint')}</span>
                 )}
@@ -481,6 +490,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                     <History className="size-3.5" />
                     {t('settings.standingDocs.history')}
                   </button>
+                  <SavedIndicator status={saveStatus} />
                 </div>
               )}
             </>

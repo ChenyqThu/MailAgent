@@ -129,9 +129,14 @@ export function DavMailHealthCard(): React.ReactElement | null {
               <div className="font-medium text-fail">{t('admin.davmail.loadError')}</div>
               <div className="mt-1 text-ink-fg-2">{t('admin.loadErrorHint')}</div>
             </div>
-            <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              pending={q.isFetching}
+              onClick={() => void q.refetch()}
+            >
               <RefreshCw strokeWidth={2} />
-              {t('admin.retry')}
+              {t('common.reload')}
             </Button>
           </div>
         ) : (

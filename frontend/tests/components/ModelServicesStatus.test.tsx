@@ -10,7 +10,7 @@ import i18n from '@shared/i18n'
 import { ModelServicesSection } from '@shared/components/settings/providers/ModelServicesSection'
 import { PrivacyMaskSection } from '@shared/components/settings/providers/PrivacyMaskSection'
 import type { LlmProviderSummary, PrivacyMaskConfigWire } from '@shared/hooks/useLlmProviders'
-import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { getModelCatalogInfo } from '@shared/modelCatalog/lookup'
 import { __resetToastStore, useToastStore, type Toast } from '@shared/state/toast'
 
@@ -22,6 +22,7 @@ type Write = { method: string; path: string; body: Record<string, unknown> }
 let writes: Write[]
 let providers: LlmProviderSummary[]
 let privacy: PrivacyMaskConfigWire
+let hits: { total: number; byCategory: Array<{ category: string; count: number }> }
 let test_: { ok: boolean; latencyMs: number; error: string | null }
 let fetchError: string | null
 let privacyRejection: string | null
@@ -65,14 +66,17 @@ const fakeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   if (method === 'GET') {
     if (path === '/llm/providers')
       return providersDown ? fail(503, 'E_UPSTREAM', 'down') : ok({ providers, version: 1 })
-    if (path === '/llm/providers/privacy-config')
-      return ok({ config: privacy, hits: { total: 0, byCategory: [] } })
+    if (path === '/llm/providers/privacy-config') return ok({ config: privacy, hits })
     if (path.includes('/models'))
       return ok({ provider: 'x', models: [], fetchedNew: 0, error: null })
     return ok({ providerRegistryEnabled: true, enabledModels: [] })
   }
   const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
   writes.push({ method, path, body })
+  if (path === '/llm/providers/privacy-hits') {
+    hits = { total: 0, byCategory: [] }
+    return ok({ cleared: 3 })
+  }
   if (path === '/llm/providers/privacy-config') {
     if (privacyRejection) return fail(400, 'E_INVALID_ARG', privacyRejection)
     privacy = body as unknown as PrivacyMaskConfigWire
@@ -105,6 +109,7 @@ beforeEach(() => {
     builtIn: { secret: true, id_card: true, phone: true, email: true, bank_card: true },
     customRules: []
   }
+  hits = { total: 0, byCategory: [] }
   test_ = { ok: true, latencyMs: 12, error: null }
   fetchError = null
   privacyRejection = null
@@ -265,6 +270,23 @@ describe('出站隐私脱敏', () => {
     act(() => useToastStore.getState().runAction(lastToast().id))
     await waitFor(() => expect(writes.at(-1)!.body).toEqual({ privacyMaskEnabled: false }))
     await screen.findByText(/目前没有服务商开启/)
+  })
+
+  test('清零命中统计可以撤销：先显示为 0，窗口结束才真正清零', async () => {
+    hits = { total: 3, byCategory: [{ category: 'phone', count: 3 }] }
+    mount(<PrivacyMaskSection />)
+    fireEvent.click(await screen.findByRole('button', { name: '清零计数' }))
+    expect(screen.getByText('暂无命中记录。')).toBeTruthy()
+    expect(writes.some((w) => w.path === '/llm/providers/privacy-hits')).toBe(false)
+    act(() => useToastStore.getState().runAction(lastToast().id))
+    expect(await screen.findByText(/：3 次/)).toBeTruthy()
+    expect(writes.some((w) => w.path === '/llm/providers/privacy-hits')).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: '清零计数' }))
+    act(() => flushDeferredCommits())
+    await waitFor(() =>
+      expect(writes.filter((w) => w.path === '/llm/providers/privacy-hits')).toHaveLength(1)
+    )
   })
 
   test('停用的服务商开着脱敏不算生效', async () => {

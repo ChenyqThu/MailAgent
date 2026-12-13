@@ -338,8 +338,9 @@ describe('StandingDocsSection — flag-on', () => {
       updatedBy: 'user'
     })
 
-    // Success toast should fire
-    await waitFor(() => expect(toasts('success')).toHaveLength(1))
+    // 成功在原地说「已保存」，不弹提示。
+    expect(await screen.findByText('settings.envField.saved')).toBeTruthy()
+    expect(toasts('success')).toHaveLength(0)
   })
 
   test('RULES validator rejection → error toast, textarea content preserved', async () => {

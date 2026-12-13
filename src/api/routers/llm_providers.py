@@ -42,6 +42,7 @@ from src.agent_config.llm_providers import (
     LlmModelRow,
     LlmProviderRow,
     LlmProviderStore,
+    ProviderIdExistsError,
     best_effort_append_probe_log,
 )
 from src.api.app import APIError, success_payload
@@ -873,6 +874,8 @@ async def create_provider(
             enabled=body.get("enabled", True),
             sort_order=body.get("sortOrder", 0),
         )
+    except ProviderIdExistsError as exc:
+        raise APIError("E_CONFLICT", str(exc), source="sqlite") from exc
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
     return success_payload(_masked_provider_dict(store, row, (0, 0)), request=request, source="sqlite")

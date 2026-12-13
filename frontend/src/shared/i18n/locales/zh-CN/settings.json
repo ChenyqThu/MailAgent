@@ -6,7 +6,7 @@
     "toggledOn": "已开启「{name}」",
     "toggledOff": "已关闭「{name}」",
     "toolTiers": {
-      "setFailed": "没能修改 {name} 的审批方式",
+      "setFailed": "没能修改「{name}」的审批方式",
       "restoreFailed": "没能恢复之前的审批方式",
       "restorePartial": "有 {count} 个工具没能恢复：{names}",
       "restoreSkipped": "{count} 个工具已在别处改过，保持现在的审批方式",
@@ -24,7 +24,20 @@
         "tampered": "文件「{path}」在安装后被改动过，为了安全已停止运行这个技能。请重新安装，或确认改动无误后重新信任。",
         "lastErrorUnknown": "最近一次运行出错。复制详情可以看到原因。"
       },
-      "toolCount": "{n} 个 API 工具",
+      "toolCount": "{n} 个工具",
+      "scopeNames": {
+        "agents_read": "读取自定义 Agent",
+        "agents_run": "运行自定义 Agent",
+        "attachment_read": "读取附件",
+        "calendar_read": "读取日历",
+        "contacts_read": "读取通讯录",
+        "email_read": "读取邮件",
+        "library_read": "读取资料库",
+        "matters_read": "读取事项",
+        "notion_agent_invoke": "调用 Notion Agent",
+        "report_read": "读取报告",
+        "report_run": "生成报告"
+      },
       "scopes": "权限范围",
       "toggleAria": "启用或停用技能「{name}」",
       "loadError": "技能列表没加载出来，可能是后台服务还在启动。",
@@ -43,6 +56,7 @@
       "writeScopes": "写入范围",
       "entrypoint": "入口文件",
       "noEntrypoint": "没有可授权的入口文件",
+      "entrypointLoadError": "没读到入口文件列表",
       "networkMode": "联网权限",
       "networkModeOff": "不允许联网",
       "networkModeGated": "联网需经审批",
@@ -75,7 +89,8 @@
         "draft": "草稿",
         "valid": "校验通过",
         "invalid": "校验未通过",
-        "published": "已发布"
+        "published": "已发布",
+        "unsupported": "无法导入"
       },
       "empty": "暂无技能草稿。",
       "loading": "加载中…",
@@ -114,6 +129,7 @@
       "pluginImport": "导入 Agent 插件",
       "pluginImportFailed": "未能导入 Agent 插件",
       "pluginItem": "{path}：{status}",
+      "pluginUnsupported": "这个技能的名称没法转成可用的技能名，没有导入。改掉插件里的技能名后再导入。",
       "mcpDetected": "检测到 MCP Server：{names}，当前版本暂未导入"
     },
     "anchorNav": {
@@ -137,7 +153,7 @@
       "reconnect": "重新连接",
       "connectWeb": "远程网页版无法发起连接（授权回调走本机地址），请在桌面 App 内操作。",
       "awaiting": "等待浏览器授权…",
-      "cancel": "取消等待",
+      "cancelWait": "取消等待",
       "authTimeout": "授权超时：{seconds} 秒内没有等到浏览器回调，请重试。",
       "authFailed": "授权失败",
       "connectedToast": "已连接 {name}",
@@ -239,7 +255,6 @@
       "disconnectDialog": {
         "title": "断开 {name}？",
         "desc": "会删除本机保存的授权凭证，该服务的工具立即停止对 AI 可用。工具清单与逐工具权限设置会保留，重新连接后继续生效。",
-        "cancel": "取消",
         "confirm": "断开连接",
         "confirming": "断开中…",
         "purge": "同时清除工具配置",
@@ -295,7 +310,6 @@
         "title": "把破坏性工具设为「免审批」？",
         "desc": "服务方将 {name} 标记为破坏性操作（可能覆盖或删除既有数据）。设为「免审批」后，AI 调用它将不再等你批准。",
         "bulkDesc": "该组包含 {count} 个被服务方标记为破坏性的工具。全部设为「免审批」后，AI 调用它们将不再等你批准。",
-        "cancel": "取消",
         "confirm": "设为免审批"
       },
       "viaComposio": "经 Composio",
@@ -477,8 +491,8 @@
         "invalidValue": "App ID 或 App Secret 里带了空格、换行或看不见的字符，请从飞书后台重新复制后再保存。",
         "appIdChangeWarning": "换成另一个飞书应用后，当前绑定的账号会被解除，需要重新生成绑定码。",
         "restartHint": "保存后需重启后台服务（点上方横幅的「立即重启」），才会用新凭证连接。",
-        "platformHint": "还需在飞书开放平台完成应用配置：开启机器人能力、申请收私聊消息权限、并在「事件订阅」与「回调订阅」两个 tab 各自选长连接。详见文档 docs/reference/llm-agent/im-feishu-chat.md。",
-        "envSeedHint": "也可以在 {path} 里写 FEISHU_IM_APP_ID / FEISHU_IM_APP_SECRET，由首次启动写入 —— 但那两个键只是「还没配过时」的默认值，配过之后改它们不再有任何效果。",
+        "setupGuide": "配置说明",
+        "platformHint": "保存凭证前，先在飞书开放平台把这个应用配好：开启机器人能力，申请接收私聊消息的权限，并在「事件订阅」和「回调订阅」两个页签里都选择长连接。",
         "unbound": "检测到换了另一个飞书应用，原来绑定的账号已解绑（换了应用，旧的绑定不再有效）。重启后台服务后，请重新生成绑定码。",
         "webDisabled": "远程网页版不能写入凭证（这会换掉本机执行通道的身份），请在桌面 App 内操作。"
       },
@@ -536,11 +550,11 @@
       "alwaysOnBadge": "始终开启",
       "alwaysOnTip": "核心能力，始终开启，不需要设置",
       "enabledBadge": "已开启",
-      "enabledTip": "由环境变量 {flag} 控制，修改 .env 并重启后台服务后生效",
+      "enabledTip": "由配置文件控制，改动后要退出并重新打开 App 才生效",
       "unknownBadge": "状态未知",
       "unknownTip": "没能读取这项能力的开关状态，可能是后台服务还在启动",
       "disabledBadge": "未启用",
-      "disabledTip": "这项能力被环境变量关闭了。要启用，请修改 .env 并重启后台服务。",
+      "disabledTip": "这项能力在配置文件里关闭了。要启用，改好配置文件后退出并重新打开 App。",
       "controlledBy": "由环境变量控制：",
       "coreEmail": {
         "title": "核心邮件操作",
@@ -657,7 +671,6 @@
       "save": "保存",
       "saving": "保存中…",
       "cancel": "取消",
-      "savedToast": "文档已保存",
       "saveError": "未能保存「{name}」，修改还在编辑框里",
       "rulesRejected": "RULES 里不能写让 AI 忽略规则或绕过确认的内容，请改掉后再试。",
       "emptyHint": "内容不能为空",
@@ -797,7 +810,6 @@
         "localClearFailed": "这台电脑上还留着一份 API Key",
         "localSaveFailed": "API Key 已保存，但「AI 邮件预处理」还用不了它",
         "save": "保存 API Key",
-        "saved": "API Key 已更新",
         "showAria": "显示 API Key",
         "hideAria": "隐藏 API Key"
       },
@@ -809,25 +821,23 @@
         "save": "保存备用 API Key",
         "clear": "清空",
         "cleared": "已清空 {count} 个备用 API Key",
-        "clearFailed": "未能清空备用 API Key，已恢复",
-        "saved": "已更新备用 API Key"
+        "clearFailed": "未能清空备用 API Key，已恢复"
       },
       "headers": {
-        "label": "自定义 Header",
+        "label": "自定义请求头",
         "opencodeSessionHint": "OpenCode 要求请求带 x-opencode-session。MailAgent 已自动为每段对话生成一个随机 ID 附上（只用于 OpenCode 的路由与缓存，不含对话内容），这里无需手动添加；手动添加后会改用你填的值。",
-        "incrementalHint": "支持单条增删改，不会影响其它已保存的加密 Header。",
+        "incrementalHint": "可以单独增删改某一条，不影响其它已保存的加密请求头。",
         "setPlaceholder": "已配置（输入新值以替换）",
-        "keyPlaceholder": "Header 名",
+        "keyPlaceholder": "请求头名称",
         "valuePlaceholder": "值",
         "add": "添加",
         "update": "更新",
-        "updated": "已更新自定义 Header",
-        "deleteAria": "删除 header {name}",
-        "deleted": "已删除 Header「{name}」",
-        "deleteFailed": "未能删除 Header「{name}」，已恢复",
+        "deleteAria": "删除请求头 {name}",
+        "deleted": "已删除请求头「{name}」",
+        "deleteFailed": "未能删除请求头「{name}」，已恢复",
         "save": "保存",
         "cancel": "取消",
-        "reenterHint": "安全起见服务端不回显 header 值——保存前需为所有保留项重新输入值"
+        "reenterHint": "为了安全，已保存的请求头值不会显示出来；保存前要为每一条保留的请求头重新填写值"
       },
       "iconPicker": {
         "buttonAria": "更换服务商图标",
@@ -851,7 +861,7 @@
         "noModelList": "这个服务不提供模型列表，请手动添加模型",
         "clearing": "刚清除的 API Key 或请求头还可以撤销，这段时间暂停测试连接，免得用清除前的配置得出错误的结果。",
         "modelAuto": "自动选择模型",
-        "modelAria": "选择探测模型"
+        "modelAria": "选择测试用的模型"
       },
       "models": {
         "title": "模型",
@@ -920,6 +930,7 @@
         "id": "ID",
         "idPlaceholder": "小写字母开头，可含数字/-/_",
         "idInvalid": "ID 需以小写字母开头，只能包含小写字母、数字、- 和 _，最多 41 个字符",
+        "idTaken": "已有服务商用了这个 ID，请换一个",
         "protocol": "协议",
         "advancedToggle": "高级：自定义 ID 与协议",
         "keyOptionalHint": "本地推理服务通常无需 API Key，可留空",
@@ -1146,14 +1157,13 @@
         "confirming": "安装中…",
         "confirm": "确认安装",
         "confirmUpgrade": "确认更新",
-        "installed": "已安装 {name}",
+        "installed": "已安装「{name}」",
         "installedSecretsHint": "这个技能声明了 {count} 个密钥（{names}），请在它的「配置」里设置。",
         "installFailed": "安装技能包失败"
       },
       "config": {
-        "jsonParseError": "JSON 解析失败：{message}",
+        "jsonParseError": "不是有效的 JSON，请检查括号、引号和逗号",
         "mustBeObject": "必须是 JSON 对象（'{ … }'）",
-        "saved": "已保存配置",
         "saveFailed": "未能保存「{name}」的配置",
         "saving": "保存中…",
         "save": "保存配置",
@@ -1167,11 +1177,9 @@
         "replacePlaceholder": "输入新值以替换",
         "save": "保存",
         "deleteAria": "删除密钥 {name}",
-        "updated": "已更新密钥 {name}",
         "updateFailed": "未能更新密钥「{name}」",
         "deleted": "已删除密钥「{name}」",
         "deleteFailed": "未能删除密钥「{name}」，已放回列表",
-        "added": "已设置密钥 {name}",
         "addFailed": "未能设置密钥「{name}」",
         "namePlaceholder": "密钥名（如 MY_API_KEY）",
         "valuePlaceholder": "值",
@@ -1185,8 +1193,8 @@
         "empty": "尚无已存密钥。"
       },
       "pack": {
-        "configAria": "配置 {name}",
-        "uninstallAria": "卸载 {name}",
+        "configAria": "配置「{name}」",
+        "uninstallAria": "卸载「{name}」",
         "uninstallWarning": "将删除这个技能在本机的文件，并清除它的全部已存密钥。此操作不可撤销。",
         "loadingSecrets": "正在载入密钥清单…",
         "noSecrets": "（无已存密钥）",
@@ -1216,7 +1224,18 @@
       },
       "accent": {
         "meta": "9 种",
-        "note": "用于灵动岛通知边框、收件列表选中条、AI 起草按钮和批量栏徽章。"
+        "note": "用于灵动岛通知边框、收件列表选中条、AI 起草按钮和批量栏徽章。",
+        "names": {
+          "coral": "珊瑚",
+          "cobalt": "钴蓝",
+          "teal": "青绿",
+          "rose": "玫红",
+          "slate": "石板灰",
+          "olive": "橄榄",
+          "amber": "琥珀",
+          "emerald": "翡翠",
+          "violet": "紫罗兰"
+        }
       },
       "language": {
         "title": "语言",
@@ -1286,6 +1305,7 @@
           "brightMeta": "基色抬白、整体提亮，轻盈通透，接近 acrylic",
           "recommended": "默认"
         },
+        "moodResetDone": "已切换为「{mood}」，高级调节已重置",
         "knobs": {
           "title": "高级玻璃调节",
           "reset": "恢复默认",
@@ -1380,6 +1400,7 @@
     "search": {
       "placeholder": "搜索设置，例如「签名」「通知」「API Key」",
       "empty": "未找到匹配的设置项",
+      "suggestions": "常用设置",
       "aria": "全局搜索设置",
       "items": {
         "aiCacheTitleCompact": "提示词缓存、自动标题与上下文压缩"
@@ -1397,6 +1418,10 @@
       "agent": "Agent 与能力"
     },
     "labs": {
+      "copyConfigName": "复制配置名",
+      "copyConfigNameAria": "复制「{name}」的配置名",
+      "configNameCopied": "已复制配置名",
+      "configNameCopyFailed": "没能复制，请检查剪贴板权限",
       "page": {
         "eyebrow": "设置",
         "title": "实验室",
@@ -1447,7 +1472,7 @@
           "reauthorize": "重新授权",
           "cancel": "取消",
           "dismiss": "知道了",
-          "doneDetail": "已连接。邮件库「{emailDb}」，日历库「{calendarDb}」。重启后台服务后开始同步到 Notion。",
+          "doneDetail": "已连接。邮件库「{emailDb}」，日历库「{calendarDb}」。重启后台服务后开始写入 Notion。",
           "phase": {
             "waitingCallback": "已在浏览器打开 Notion 授权页，请在那里完成授权（本页保持打开）。",
             "exchanging": "正在换取访问令牌…",
@@ -1484,7 +1509,7 @@
             "calendarGroup": "日历库",
             "empty": "没有可用的候选。",
             "untitled": "（未命名）",
-            "cancel": "取消授权",
+            "cancelAuth": "取消授权",
             "confirm": "使用所选数据库",
             "warnings": "缺少可选字段：{fields}（只影响 AI 分类等可选功能，可以先用）",
             "reason": {
@@ -1496,8 +1521,7 @@
           "remove": {
             "button": "从本机移除连接",
             "title": "从本机移除连接",
-            "description": "将清除本机保存的 Notion Token、邮件库与日历库 ID，以及 workspace 信息；Notion 侧的授权仍然存在，如需彻底撤销请到 Notion 的「设置 → 我的连接」里移除 MailAgent。已同步到 Notion 的邮件不受影响。",
-            "cancel": "取消",
+            "description": "将清除本机保存的 Notion Token、邮件库与日历库 ID，以及 workspace 信息；Notion 侧的授权仍然存在，如需彻底撤销请到 Notion 的「设置 → 我的连接」里移除 MailAgent。已写入 Notion 的邮件不受影响。",
             "confirm": "移除连接",
             "done": "已从本机移除连接",
             "failTitle": "移除失败"
@@ -1556,7 +1580,7 @@
       },
       "mailSync": {
         "title": "邮件同步与文件夹",
-        "helper": "控制要同步的邮箱文件夹、草稿/已读状态以及单个文件夹曝光上限。"
+        "helper": "选择要同步的邮箱文件夹、草稿和已读状态，以及每个文件夹最多同步多少封。"
       },
       "davmail": {
         "userEmail": {
@@ -1618,7 +1642,8 @@
           "stopFail": "没能停止 DavMail",
           "restartFail": "没能重启 DavMail",
           "stopOk": "DavMail 已停止",
-          "restartBackendNow": "立即重启邮件服务使配置生效",
+          "restartBackendNow": "重启后台服务后，新配置才会生效",
+          "restartBackendAction": "重启后台服务",
           "configChangedPending": "Microsoft 365 接入方式或登录邮箱已修改，请先点击「应用配置并重启」后再完成授权。",
           "legacyCredentialsTitle": "托管密钥详情（自动管理）",
           "legacyCredentialsHelper": "内置模式已自动生成并管理加密密钥；仅连接外部 DavMail 时才需要手动切换或修改。",
@@ -1689,7 +1714,7 @@
       "calendar": {
         "helperDavmail": "DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口见上方「外部 DavMail 连接 · CalDAV 端口」）。",
         "helperDavmailManaged": "DavMail 经内置托管 CalDAV 自动把 Exchange 日历同步进本地。",
-        "helperApplescript": "Mail.app 经 AppleScript / EventKit 读取本机 Calendar.app。",
+        "helperApplescript": "从这台 Mac 的「日历」App 读取日程，读取方式见下方。",
         "reminderLead": {
           "label": "会前提醒提前量（分钟）",
           "helper": "日程开始前多少分钟在灵动岛弹提醒卡，默认 10。需启用上方 CalDAV 日历同步和灵动岛；同一场会议只提醒一次。"
@@ -1731,7 +1756,7 @@
     "sync": {
       "window": {
         "title": "同步范围",
-        "helper": "决定检查哪些邮箱，以及哪些日期的邮件会同步到 Notion"
+        "helper": "决定检查哪些邮箱，以及哪些日期的邮件会写入 Notion"
       },
       "cadence": {
         "title": "检查间隔"
@@ -1739,8 +1764,12 @@
       "calendar": {
         "title": "日历同步",
         "syncMode": {
-          "label": "采集来源",
-          "helper": "AppleScript 通过「日历」App 读取，EventKit 直接使用系统日历接口"
+          "label": "读取方式",
+          "helper": "通过「日历」App 读取兼容性最好但较慢；直接读系统日历更快，第一次会请求日历权限。",
+          "options": {
+            "applescript": "通过「日历」App 读取（兼容性好，较慢）",
+            "eventkit": "直接读系统日历（更快，首次需要授权）"
+          }
         },
         "pastDays": {
           "label": "过去多少天",
@@ -1753,13 +1782,13 @@
       },
       "dateMode": {
         "label": "起始模式",
-        "helper": "相对：只把最近 N 天的邮件同步到 Notion，每天自动往后推；固定：只同步某一天之后的邮件。更早的邮件仍保存在这台电脑上。",
+        "helper": "相对：只把最近 N 天的邮件写入 Notion，每天自动往后推；固定：只写入某一天之后的邮件。更早的邮件仍保存在这台电脑上。",
         "fixed": "固定日期",
         "relative": "相对天数"
       },
       "startDate": {
         "label": "起始日期",
-        "helper": "这天之前的邮件只保存在这台电脑上，不同步到 Notion"
+        "helper": "这天之前的邮件只保存在这台电脑上，不写入 Notion"
       },
       "lookbackDays": {
         "label": "回溯天数",
@@ -1901,6 +1930,7 @@
       "autoCompact": {
         "title": "自动压缩上下文",
         "loadFailed": "没能读取「自动压缩上下文」的开关状态",
+        "loading": "正在读取开关状态",
         "helper": "决定对话是否自动压缩上下文。关闭后仍可手动输入 /compact。",
         "enabledLabel": "接近上限时自动压缩",
         "enabledHelper": "80% 提醒，90% 在当前回复结束后自动压缩；模型窗口未知时绝不自动触发。"
@@ -2008,6 +2038,16 @@
         "needsAuth": "notion-agent 还没登录 Notion，请在终端里运行下面这条命令完成登录",
         "loadError": "Notion 配置读取失败",
         "notConnected": "未连接",
+        "loading": "正在读取…",
+        "modelsLoadError": "模型列表没读出来",
+        "doctorChecks": {
+          "accountFile": "账号文件能读取",
+          "requiredFields": "账号信息完整",
+          "agentBinding": "绑定的 Agent",
+          "token": "登录凭据有效",
+          "workspace": "绑定的工作区还在",
+          "modelMap": "模型别名表"
+        },
         "agentsLoadError": "Agent 列表没读出来",
         "account": "账号",
         "workspace": "工作区 {space}",
@@ -2046,6 +2086,8 @@
         "statusLabel": "系统通知权限",
         "supported": "系统通知可用",
         "unsupported": "当前环境不支持系统通知",
+        "statusLoading": "正在读取…",
+        "statusLoadFailed": "没读到系统通知状态",
         "authUnknown": "还没确认能不能发系统通知，点右侧按钮会弹出 macOS 的授权窗口",
         "authPrompted": "已经向 macOS 申请权限。没看到通知的话，点「打开系统设置」检查开关和样式",
         "authDelivered": "系统通知已确认能送达",
@@ -2153,8 +2195,13 @@
         },
         "levels": {
           "label": "告警级别",
-          "helper": "用逗号分隔：critical, error, warning, info",
-          "invalid": "只能填 critical、error、warning、info，用逗号分隔"
+          "helper": "勾选的级别会发到飞书群；至少保留一项。",
+          "options": {
+            "critical": { "label": "严重", "helper": "服务不可用，或数据可能丢失" },
+            "error": { "label": "错误", "helper": "某个功能失败了，需要处理" },
+            "warning": { "label": "警告", "helper": "出现异常但还能用，例如重试后恢复" },
+            "info": { "label": "提示", "helper": "一般状态变化，数量较多" }
+          }
         }
       },
       "matters": {
@@ -2570,6 +2617,7 @@
         "writeScopesLabel": "写入与执行权限",
         "selectAllRead": "全选只读",
         "ttlLabel": "密钥有效期",
+        "ttlKeep": "保持当前（至 {time}）",
         "ttlNever": "永不过期",
         "ttlDays": "{days} 天后过期",
         "writeRpmLabel": "写操作每分钟上限（次）",
@@ -2963,6 +3011,7 @@
         "label": "标签管理",
         "helper": "共 {total} 个标签，{count} 个正在被事项使用；可改名、改色、删除。",
         "loadFailed": "没能读取标签。",
+        "loading": "正在读取标签…",
         "open": "管理标签"
       },
       "agent": {

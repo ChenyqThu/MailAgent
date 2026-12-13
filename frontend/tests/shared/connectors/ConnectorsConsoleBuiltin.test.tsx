@@ -272,7 +272,12 @@ describe('ConnectorsConsole — 类别默认展开（0812 owner 拍板，撤回 
     expect(region.className).toContain('grid-rows-[1fr]')
     expect(region.hasAttribute('inert')).toBe(false)
     // 默认就能看见行，不用先点一下。
-    expect(within(region).getByText('email_draft_reply')).toBeTruthy()
+    // 行名用工具的中文名，英文 ID 只在悬停提示里。
+    const title = within(region).getByText('chat.toolTitle.email_draft_reply')
+    expect(within(region).queryByText('email_draft_reply')).toBeNull()
+    fireEvent.mouseEnter(title.parentElement!)
+    expect(screen.getByRole('tooltip').textContent).toBe('email_draft_reply')
+    fireEvent.mouseLeave(title.parentElement!)
 
     // 折叠能力没被删掉。
     fireEvent.click(toggle)
@@ -324,7 +329,7 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     )
     fireEvent.click(groupToggle(container, 'draft'))
     const seg = screen.getByRole('group', {
-      name: 'settings.ai.toolPrefs.tier.label · email_draft_reply'
+      name: 'settings.ai.toolPrefs.tier.label · chat.toolTitle.email_draft_reply'
     })
     fireEvent.click(within(seg).getByRole('button', { name: 'settings.ai.toolPrefs.tier.ask' }))
     await waitFor(() =>
@@ -343,12 +348,12 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     )
     await openGroup(container, 'calendar')
     const seg = screen.getByRole('group', {
-      name: 'settings.ai.toolPrefs.tier.label · calendar_event_delete'
+      name: 'settings.ai.toolPrefs.tier.label · chat.toolTitle.calendar_event_delete'
     })
     fireEvent.click(within(seg).getByRole('button', { name: 'settings.ai.toolPrefs.tier.auto' }))
     expect(chatApi.setToolPref).not.toHaveBeenCalled()
     expect(
-      screen.getByText('settings.ai.toolPrefs.dangerConfirmTitle:calendar_event_delete')
+      screen.getByText('settings.ai.toolPrefs.dangerConfirmTitle:chat.toolTitle.calendar_event_delete')
     ).toBeTruthy()
     // 取消 → 不落库。
     fireEvent.click(screen.getByText('settings.ai.toolPrefs.cancel'))
@@ -377,7 +382,7 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     // 没确认前不发批量请求。
     expect(chatApi.bulkSetToolPrefs).not.toHaveBeenCalled()
     expect(
-      screen.getByText('settings.ai.toolPrefs.dangerConfirmTitle:calendar_event_delete')
+      screen.getByText('settings.ai.toolPrefs.dangerConfirmTitle:chat.toolTitle.calendar_event_delete')
     ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'settings.ai.toolPrefs.confirmAutoBulk' }))
     await waitFor(() =>
@@ -401,7 +406,7 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     )
     await openGroup(container, 'outbound')
     const seg = screen.getByRole('group', {
-      name: 'settings.ai.toolPrefs.tier.label · email_prepare_send'
+      name: 'settings.ai.toolPrefs.tier.label · chat.toolTitle.email_prepare_send'
     })
     for (const btn of Array.from(seg.querySelectorAll('button'))) {
       expect((btn as HTMLButtonElement).disabled).toBe(true)

@@ -46,6 +46,7 @@ import {
 
 import { useOpennessFlags } from '@shared/components/agents/hooks'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
@@ -98,9 +99,7 @@ function CapabilityStateControl({
   return (
     <div className="flex items-center gap-2">
       <HoverTip
-        text={t(`settings.systemCapabilities.${state}Tip`, {
-          flag: always ? '' : source.flagName
-        })}
+        text={t(`settings.systemCapabilities.${state}Tip`)}
         side="left"
         portal
       >
@@ -147,7 +146,7 @@ function CapabilityHelper({
         )}
       </span>
       <span className="mt-0.5">
-        <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro font-mono text-ink-fg-2">
+        <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2">
           {t('settings.skills.toolCount', { n: toolCount })}
         </span>
       </span>
@@ -167,10 +166,8 @@ export function WebCapabilityRow(): React.ReactElement {
   const { t } = useTranslation()
   const envState = useEnvStore((s) => s.state)
 
-  // 远程 web（HttpApi）只读：env:set 是 notImplemented → 开关禁用（镜像 EnvField 的 isWeb 探针）。
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  // 远程 web（HttpApi）只读：env:set 是 notImplemented → 开关禁用。
+  const isWeb = !caps.envWrite
 
   const ready = envState.status === 'ready'
   const raw = ready ? (envState.snapshot.values['MAILAGENT_OPENNESS_WEB_TOOLS'] ?? '') : ''
@@ -205,7 +202,7 @@ export function WebCapabilityRow(): React.ReactElement {
               {t('settings.systemCapabilities.web.restartHint')}
             </span>
             <span className="mt-0.5">
-              <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro font-mono text-ink-fg-2">
+              <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2">
                 {t('settings.skills.toolCount', { n: WEB_TOOL_COUNT })}
               </span>
             </span>

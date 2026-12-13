@@ -17,7 +17,9 @@ import { AlertTriangle } from 'lucide-react'
 import { Switch } from '@shared/components/ui/switch'
 import { setLabs, type LabsFlagValue } from '@shared/api/groupSettings'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -69,9 +71,8 @@ function ExperimentalFlagRow({
 }: ExperimentalFlagRowProps): React.ReactElement {
   const { t } = useTranslation()
   const badgeClass = useCjkMonoSwap('text-micro font-mono')
-  const isWeb =
-    (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
-    'web'
+  const isWeb = !caps.envWrite
+  const { copied, failed, copy } = useClipboardCopy()
 
   return (
     <Row
@@ -81,7 +82,19 @@ function ExperimentalFlagRow({
         <span className="flex flex-col gap-0.5">
           <span>{helper}</span>
           <span className="text-ink-fg-3">{restartHint}</span>
-          <span className="font-mono text-micro text-ink-fg-3">{envKey}</span>
+          {/* 配置名只给要手改配置文件的人用，不平铺在页面上。 */}
+          <button
+            type="button"
+            onClick={() => copy(envKey, envKey)}
+            aria-label={t('settings.labs.copyConfigNameAria', { name: label })}
+            className="self-start text-ink-fg-3 underline-offset-2 hover:text-ink-fg-1 hover:underline"
+          >
+            {copied === envKey
+              ? t('settings.labs.configNameCopied')
+              : failed === envKey
+                ? t('settings.labs.configNameCopyFailed')
+                : t('settings.labs.copyConfigName')}
+          </button>
         </span>
       }
       trailing={
