@@ -104,3 +104,18 @@ test('新建和打开设置：先留下请求，再去团队页', async () => {
   expect(navigate.mock.calls).toEqual([[{ to: '/agents' }], [{ to: '/agents' }]])
   expect(runNow).not.toHaveBeenCalled()
 })
+
+test('「关闭当前标签」：停在主标签上时不出，有对象标签时关掉它', async () => {
+  const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  const visible = await commands()
+  expect(visible().some(({ id }) => id === 'closeTab')).toBe(false)
+  act(() => void useTabWorkspace.getState().openTab('email', 9))
+  const close = await waitFor(() => {
+    const found = visible().find(({ id }) => id === 'closeTab')
+    expect(found?.shortcut).toBe('tabClose')
+    return found!
+  })
+  act(() => void close.run())
+  await waitFor(() => expect(useTabWorkspace.getState().tabs).toEqual([]))
+})

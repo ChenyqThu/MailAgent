@@ -35,6 +35,7 @@ function withoutDismissed(
         threadId: row.threadId,
         waitedMs: oldest.waitedMs,
         oldestAtIso: oldest.atIso,
+        action: oldest.action,
         why: oldest.why,
         pendingCount: left.length,
         internalIds: left.map((message) => message.link.internalId).reverse(),

@@ -17,6 +17,7 @@ import type {
   ContactSort,
   ContactView
 } from '@shared/api/types/contact'
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
 import {
@@ -157,6 +158,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
     void fetchNextPage()
   }, [fetchNextPage, hasNextPage, isFetchingNextPage])
   const progress = useBackfillProgress(true)
+  // query-optional: 只用来给 Agent 胶囊挂待审数，读不到就不挂
   const agentStatus = useContactAgentStatus(true)
 
   const rows = useMemo(
@@ -367,6 +369,28 @@ export function ContactsWorkspace(): React.ReactElement | null {
   const requestMerge = useCallback((): void => {
     if (selectedId !== null) setMergeState({ sourceId: selectedId, pair: null, suggestionId: null })
   }, [selectedId])
+  const changeView = (next: ContactView): void => {
+    setView(next)
+    selectContact(null)
+  }
+
+  useRegisterPaletteCommands(
+    'contacts',
+    [
+      {
+        id: 'openAgentDrawer',
+        label: t('palette.contacts.openAgentDrawer'),
+        enabled: !agentOpen,
+        run: () => setAgentOpen(true)
+      },
+      {
+        id: 'switchView',
+        label: t(view === 'known' ? 'palette.contacts.showAll' : 'palette.contacts.showKnown'),
+        run: () => changeView(view === 'known' ? 'all' : 'known')
+      }
+    ],
+    { title: t('palette.context.contacts'), level: 'page' }
+  )
 
   return (
     <div className={WORKSPACE_GRID_CLASS}>
@@ -389,10 +413,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
         >
           <ContactListPane
             view={view}
-            onViewChange={(next) => {
-              setView(next)
-              selectContact(null)
-            }}
+            onViewChange={changeView}
             onSearchChange={setQ}
             sort={sort}
             onSortChange={setSort}

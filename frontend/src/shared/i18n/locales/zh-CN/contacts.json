@@ -18,12 +18,16 @@
       "label": "排序",
       "density": "往来密度",
       "recent": "最近往来",
-      "name": "姓名"
+      "name": "姓名",
+      "current": "排序：{value}"
     },
     "density": {
       "label": "密度",
       "compact": "紧凑",
-      "comfortable": "宽松（显示画像摘要）"
+      "comfortable": "宽松（显示画像摘要）",
+      "comfortableToggle": "宽松密度",
+      "switchToComfortable": "切换为宽松（显示画像摘要）",
+      "switchToCompact": "切换为紧凑"
     },
     "groupBy": {
       "label": "分组",
@@ -32,7 +36,8 @@
       "dept": "按部门",
       "fn": "按职能",
       "level": "按职级",
-      "ungrouped": "未分组"
+      "ungrouped": "未分组",
+      "current": "分组：{value}"
     },
     "group": {
       "self": "我",
@@ -92,7 +97,9 @@
       "bucket": "选中的类型里没有联系人",
       "showAllKinds": "显示全部类型",
       "search": "没有匹配「{q}」的联系人",
-      "searchHint": "试试只搜邮箱前缀，或到「全部」视图里找机器人、群发列表与已隐藏的地址。",
+      "searchHint": "试试只搜邮箱前缀。机器人、群发列表和已隐藏的地址在「全部」里。",
+      "searchHintAll": "试试只搜邮箱前缀。",
+      "searchInAll": "在全部里搜",
       "detail": "选一个人打开 TA 的档案",
       "filters": "当前筛选没有匹配的联系人",
       "filtersHint": "换一组筛选条件试试。"
@@ -318,7 +325,7 @@
       "mergeFailed": "合并未完成 · 两条记录都未改动",
       "adoptedAll": "已采纳 {n} 项建议值并锁定对应字段",
       "saveFailed": "保存失败",
-      "saveFailedKept": "没保存上 · 你写的内容还在，可以再试一次",
+      "saveFailedKept": "没保存上 · 你写的内容还在，可以重试",
       "suggestionAdopted": "已采纳这条建议",
       "suggestionIgnored": "已忽略这条建议 · 下轮有新证据时可能再提",
       "suggestionBlocked": "建议未采纳 · 已留在队列里，没有写入任何字段",
@@ -327,6 +334,7 @@
       "bulkMergeSkipped": "{count} 条合并建议需逐条人工确认",
       "bulkBlocked": "{count} 条没有通过检查，留在「被拦下的建议」里",
       "bulkRemaining": "还剩 {count} 条待审 · 再点一次接着清",
+      "bulkReopenPartial": "{count} 条没能放回队列，可能已被处理过",
       "scanQueued": "已安排检查通讯录 · 查完后新建议会出现在这里",
       "scanCoalesced": "已有一轮通讯录检查在进行 · 等它查完，不会重复安排",
       "promptSaved": "系统提示词已保存 · 下一轮扫描生效",
@@ -357,10 +365,8 @@
         "prompt": "{count} 条待审建议",
         "adopt": "全部采纳",
         "ignore": "全部忽略",
-        "confirmAdopt": "确认采纳这 {count} 条？",
-        "confirmIgnore": "确认忽略这 {count} 条？",
-        "confirmAdoptCta": "采纳 {count} 条",
-        "confirmIgnoreCta": "忽略 {count} 条"
+        "confirmAdopt": "采纳会把这 {count} 条建议写进对应联系人的资料；其中的合并建议不处理，要逐条确认",
+        "confirmAdoptCta": "采纳 {count} 条"
       },
       "queueTruncated": "已显示 {shown} / 共 {total} 条 · 整批处置对全部待审生效",
       "loadFailed": "待审建议没有全部加载出来",

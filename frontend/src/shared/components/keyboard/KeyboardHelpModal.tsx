@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { Keyboard, X } from 'lucide-react'
 
 import { Kbd } from '@shared/components/ui/Kbd'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { liveShortcutScopes } from '@shared/hooks/useKeymapShortcut'
@@ -168,20 +169,20 @@ export function KeyboardHelpModal(): React.ReactElement | null {
   if (!shouldRender) return null
 
   return createPortal(
-    <div
+    <OverlayScrim
       ref={scopeRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="kbd-help-title"
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 focus:outline-none"
-      onClick={closeKeyboardHelp}
+      className="z-50 flex items-center justify-center bg-black/40 focus:outline-none"
+      dismiss="free"
+      onDismiss={closeKeyboardHelp}
       onKeyDown={handleKeyDown}
     >
       <div
         ref={dialogRef}
         data-anim-card
-        onClick={(e) => e.stopPropagation()}
         className={cn(
           'w-[520px] max-h-[80vh] rounded-lg bg-ink-2 border border-ink-border',
           'shadow-[0_8px_24px_rgba(0,0,0,0.35)] flex flex-col'
@@ -213,7 +214,7 @@ export function KeyboardHelpModal(): React.ReactElement | null {
           {t('shortcutHelp.footer')}
         </footer>
       </div>
-    </div>,
+    </OverlayScrim>,
     document.body
   )
 }

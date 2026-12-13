@@ -4,7 +4,7 @@
 // 名字变体）→ 关联邮件（角色过滤 + 加载更多）→ 关联事项。
 // 危险操作全收进「更多操作」菜单（🔒 不放行内悬浮危险钮）；「合并」不渲染（WP3）。
 
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, EyeOff, MoreHorizontal, UsersRound } from 'lucide-react'
 
@@ -20,16 +20,16 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
-import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
+import { useKeymapAction } from '@shared/hooks/useKeymapShortcut'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import {
   patchCache,
   useOptimisticMutation,
   type CachePatch
 } from '@shared/hooks/useOptimisticMutation'
-import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
@@ -66,7 +66,6 @@ import {
   TwoWayBar,
   UnsavedMark
 } from './parts'
-import { contactKeysYield } from './useContactKeyboardNav'
 import { ContactActionKeys } from './detail/ContactActionKeys'
 import { ContactMailList, ContactMatterList } from './detail/ContactActivityLists'
 import { EmailAnchorRow, EnumRow, FieldRow, GenderRow } from './detail/ContactFieldRows'
@@ -93,38 +92,38 @@ function BackButton({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <button
-      type="button"
-      onClick={onBack}
-      aria-label={t('contacts.detail.backToList')}
-      className={cn(
-        'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg',
-        className
-      )}
-    >
-      <ChevronLeft size={16} />
-    </button>
+    <HoverTip asChild text={t('contacts.detail.backToList')}>
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label={t('contacts.detail.backToList')}
+        className={cn(
+          'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg',
+          className
+        )}
+      >
+        <ChevronLeft size={16} />
+      </button>
+    </HoverTip>
   )
 }
 
-/** 从上级 / 下级 / 同事卡跳过来时，回到来处的入口（⌘[ 或 ⌥←）。不是这样过来的不显示。 */
-function BackToPerson({ contactId }: { contactId: number }): React.ReactElement | null {
+/** 从上级 / 下级 / 同事卡跳过来时，回到来处的入口（⌘[ 或 ⌥←）。不是这样过来的不显示。
+ *  按键只在焦点在档案里（或落在空白处）时响应：焦点在弹窗、抽屉或左侧清单里时不往回跳。 */
+function BackToPerson({
+  contactId,
+  rootRef
+}: {
+  contactId: number
+  rootRef: RefObject<HTMLElement | null>
+}): React.ReactElement | null {
   const { t } = useTranslation()
   const last = useContactNavigation((state) => state.trail.at(-1))
   const back = useContactNavigation((state) => state.back)
   const fromId = last?.to === contactId ? last.from : null
   // 刚看过的人，档案还在缓存里。
   const from = useContactDetail(fromId, fromId !== null).data
-  const onKey = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (contactKeysYield(evt.target) || isEditableTarget(evt.target)) return false
-      evt.preventDefault()
-      back()
-      return true
-    },
-    [back]
-  )
-  useKeymapShortcut('contactsBack', onKey, { enabled: fromId !== null })
+  useKeymapAction('contactsBack', back, { enabled: fromId !== null, root: rootRef })
   if (fromId === null) return null
   const name =
     from?.display_name ??
@@ -144,6 +143,59 @@ function BackToPerson({ contactId }: { contactId: number }): React.ReactElement 
       </button>
     </HoverTip>
   )
+}
+
+/** 打开的这个人在 ⌘K 里的动作，和档案头的按钮、单键（C / H / M）是同一组。做成组件的理由同
+ *  `ContactActionKeys`：档案读出来、且没被合并掉时才登记。 */
+function ContactPaletteCommands({
+  name,
+  hidden,
+  nameLocked,
+  onCompose,
+  onToggleHidden,
+  onMerge,
+  onToggleNameLock
+}: {
+  name: string
+  hidden: boolean
+  nameLocked: boolean
+  onCompose(): void
+  onToggleHidden(): void
+  onMerge?: () => void
+  onToggleNameLock(): void
+}): null {
+  const { t } = useTranslation()
+  useRegisterPaletteCommands(
+    'contact',
+    [
+      {
+        id: 'compose',
+        label: t('contacts.action.compose'),
+        shortcut: 'contactsCompose',
+        run: onCompose
+      },
+      {
+        id: 'hide',
+        label: t(hidden ? 'contacts.action.unhide' : 'contacts.action.hide'),
+        shortcut: 'contactsHide',
+        run: onToggleHidden
+      },
+      {
+        id: 'merge',
+        label: t('contacts.action.merge'),
+        shortcut: 'contactsMerge',
+        enabled: onMerge !== undefined,
+        run: () => onMerge?.()
+      },
+      {
+        id: 'toggleLock',
+        label: t(nameLocked ? 'palette.contacts.unlockName' : 'palette.contacts.lockName'),
+        run: onToggleNameLock
+      }
+    ],
+    { title: t('palette.context.contact', { name }) }
+  )
+  return null
 }
 
 /** 没有档案可看时的右栏：单列态照样留着返回按钮。 */
@@ -182,8 +234,8 @@ function ContactDetailView({
   const invalidate = useInvalidateContact()
   const detailQuery = useContactDetail(contactId, true)
   const detail = detailQuery.data
-  // render 期不许调 Date.now()（react-hooks/purity）—— MatterDetail 同款快照模式。
-  const [now] = useState(() => Date.now())
+  // 常驻详情可能开一整天，「X 分钟前」要跟着走。
+  const now = useNowTick()
   const [mailDirection, setMailDirection] = useState<ContactMailDirection>('all')
 
   // 🔴 waterfall 拆解（task 08-20 P0-3）：关联邮件 / 关联事项这两条查询在**早返回之前**声明
@@ -196,6 +248,7 @@ function ContactDetailView({
   const [nameEditing, setNameEditing] = useState(false)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const headMenuRef = useRef<HTMLButtonElement>(null)
+  const dossierRef = useRef<HTMLDivElement>(null)
 
   const [prevContactId, setPrevContactId] = useState(contactId)
   if (prevContactId !== contactId) {
@@ -440,7 +493,7 @@ function ContactDetailView({
       kind: 'action',
       id: 'compose',
       label: t('contacts.action.compose'),
-      shortcut: shortcutDisplay('contactsCompose'),
+      shortcutId: 'contactsCompose',
       onSelect: compose
     },
     // 有上级才出这一项（可用性判据 = detail.manager）。
@@ -481,7 +534,7 @@ function ContactDetailView({
       kind: 'action',
       id: 'hide',
       label: t(detail.hidden_at != null ? 'contacts.action.unhide' : 'contacts.action.hide'),
-      shortcut: shortcutDisplay('contactsHide'),
+      shortcutId: 'contactsHide',
       onSelect: () => actions.onToggleHidden(rowLike)
     },
     ...(onMergeRequest
@@ -491,7 +544,7 @@ function ContactDetailView({
             kind: 'action',
             id: 'merge',
             label: t('contacts.action.merge'),
-            shortcut: shortcutDisplay('contactsMerge'),
+            shortcutId: 'contactsMerge',
             onSelect: () => onMergeRequest()
           }
         ] satisfies PopmenuItem[])
@@ -499,11 +552,20 @@ function ContactDetailView({
   ]
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={dossierRef} className="flex h-full min-h-0 flex-col">
       <ContactActionKeys
         onCompose={compose}
         onToggleHidden={() => actions.onToggleHidden(rowLike)}
         onMerge={onMergeRequest}
+      />
+      <ContactPaletteCommands
+        name={detail.display_name ?? primaryEmail ?? '—'}
+        hidden={detail.hidden_at != null}
+        nameLocked={locks.display_name != null}
+        onCompose={compose}
+        onToggleHidden={() => actions.onToggleHidden(rowLike)}
+        onMerge={onMergeRequest}
+        onToggleNameLock={() => lock('display_name', locks.display_name == null)}
       />
       {/* ── 档案头（原型 `DossierHead`：不随内容滚动，下方一条分界线）── */}
       <div className={DOSSIER_HEAD_CLASS}>
@@ -538,17 +600,18 @@ function ContactDetailView({
                   ) : null}
                 </>
               ) : (
-                <button
-                  type="button"
-                  title={t('contacts.detail.editHint')}
-                  onClick={startNameEdit}
-                  className={cn(
-                    'min-w-0 truncate rounded-[var(--r-ctl)] text-left text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-fg transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04]',
-                    bare && 'italic'
-                  )}
-                >
-                  {bare ? localPart : detail.display_name}
-                </button>
+                <HoverTip asChild text={t('contacts.detail.editHint')}>
+                  <button
+                    type="button"
+                    onClick={startNameEdit}
+                    className={cn(
+                      'min-w-0 truncate rounded-[var(--r-ctl)] text-left text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-fg transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04]',
+                      bare && 'italic'
+                    )}
+                  >
+                    {bare ? localPart : detail.display_name}
+                  </button>
+                </HoverTip>
               )}
               {/* 英文名与姓名同一行（原型 `DossierHead`），且与常用名不同时才出。 */}
               {!bare && detail.formal_name && detail.formal_name !== detail.display_name ? (
@@ -618,7 +681,7 @@ function ContactDetailView({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <BackToPerson contactId={contactId} />
+            <BackToPerson contactId={contactId} rootRef={dossierRef} />
             <button
               type="button"
               onClick={compose}
@@ -627,15 +690,17 @@ function ContactDetailView({
               {t('contacts.action.compose')}
             </button>
             <div className="relative">
-              <button
-                ref={headMenuRef}
-                type="button"
-                aria-label={t('contacts.row.more')}
-                onClick={() => setHeadMenuOpen((open) => !open)}
-                className="grid size-7 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg"
-              >
-                <MoreHorizontal size={14} />
-              </button>
+              <HoverTip asChild text={t('contacts.row.more')}>
+                <button
+                  ref={headMenuRef}
+                  type="button"
+                  aria-label={t('contacts.row.more')}
+                  onClick={() => setHeadMenuOpen((open) => !open)}
+                  className="grid size-7 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg"
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              </HoverTip>
               <Popmenu
                 open={headMenuOpen}
                 onClose={() => setHeadMenuOpen(false)}

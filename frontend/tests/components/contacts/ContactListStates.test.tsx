@@ -107,3 +107,46 @@ describe('通讯录列表 · 没有行时', () => {
     expect(screen.getByText('还没有联系人')).toBeTruthy()
   })
 })
+
+describe('通讯录列表 · 搜索无结果按视图给下一步', () => {
+  function search(q: string): void {
+    fireEvent.change(screen.getByRole('textbox', { name: /搜索/ }), { target: { value: q } })
+  }
+
+  test('在「来往」里搜不到：给「在全部里搜」，点了切到全部', () => {
+    const props = renderPane({ view: 'known' })
+    search('robot')
+    expect(screen.getByText(i18n.t('contacts.empty.searchHint'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '在全部里搜' }))
+    expect(props.onViewChange).toHaveBeenCalledWith('all')
+  })
+
+  test('已经在「全部」里：不再让人去「全部」找', () => {
+    renderPane({ view: 'all' })
+    search('robot')
+    expect(screen.getByText('试试只搜邮箱前缀。')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '在全部里搜' })).toBeNull()
+  })
+})
+
+describe('通讯录列表 · 工具按钮的提示', () => {
+  test('密度按钮报当前状态，悬停写点了会怎样', () => {
+    renderPane({ density: 'compact' })
+    const density = screen.getByRole('button', { name: '宽松密度' })
+    expect(density.getAttribute('aria-pressed')).toBe('false')
+    expect(density.getAttribute('title')).toBeNull()
+    fireEvent.mouseEnter(density)
+    expect(screen.getByRole('tooltip').textContent).toBe('切换为宽松（显示画像摘要）')
+  })
+
+  test('分组、排序按钮用统一提示，写出当前值', () => {
+    renderPane({ groupBy: 'company', sort: 'recent' })
+    const group = screen.getByRole('button', { name: '分组' })
+    expect(group.getAttribute('title')).toBeNull()
+    fireEvent.mouseEnter(group)
+    expect(screen.getByRole('tooltip').textContent).toBe('分组：按公司')
+    fireEvent.mouseLeave(group)
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '排序' }))
+    expect(screen.getByRole('tooltip').textContent).toBe('排序：最近往来')
+  })
+})

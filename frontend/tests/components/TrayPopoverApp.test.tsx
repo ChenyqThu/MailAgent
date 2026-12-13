@@ -137,3 +137,44 @@ describe('TrayPopoverApp 稍后提醒', () => {
     expect(screen.queryByText('审批等你处理')).toBeNull()
   })
 })
+
+describe('TrayPopoverApp 首次读取与时长写法', () => {
+  test('第一份快照回来之前显示「正在读取」，不说已清空', async () => {
+    let resolveToday: (v: unknown) => void = () => {}
+    todayGet.mockImplementation(() => new Promise((r) => (resolveToday = r)))
+    render(<TrayPopoverApp />)
+    expect(screen.getByText('正在读取…')).toBeTruthy()
+    expect(screen.queryByText(/已清空/)).toBeNull()
+    await act(async () => resolveToday(today()))
+    await waitFor(() => expect(screen.getByText('今日收件与提醒已清空')).toBeTruthy())
+    expect(screen.queryByText('正在读取…')).toBeNull()
+  })
+
+  test('中文界面的等待时长和倒计时用中文单位', async () => {
+    const start = new Date(Date.now() + 80 * 60_000 + 30_000).toISOString()
+    todayGet.mockResolvedValue({
+      reply: [
+        {
+          id: 'mail:1',
+          source: 'mail',
+          title: '合同条款确认',
+          action: '需要回复',
+          why: '后端旧句',
+          meta: '王总',
+          atIso: new Date().toISOString(),
+          waitedMs: 3 * 3_600_000 + 5 * 60_000,
+          actionable: true,
+          link: { kind: 'mail', internalId: 1 }
+        }
+      ],
+      nextHardPoint: { startIso: start, allDay: false, title: '周会', source: 'calendar' }
+    })
+    render(<TrayPopoverApp />)
+    await waitFor(() => expect(screen.getByText('3 小时')).toBeTruthy())
+    expect(screen.getByText('1 小时 21 分后')).toBeTruthy()
+    // 原因按界面语言组，不用后端拼好的中文 why。
+    expect(screen.getByText(/^需要回复 · /)).toBeTruthy()
+    expect(screen.queryByText('后端旧句')).toBeNull()
+    expect(screen.queryByText(/\d+[mh]\b/)).toBeNull()
+  })
+})

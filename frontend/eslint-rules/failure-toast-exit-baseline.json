@@ -1,7 +1,1 @@
-{
-  "src/shared/components/calendar/CalendarPage.tsx": 1,
-  "src/shared/components/command/paletteCommands.ts": 1,
-  "src/shared/components/contacts/MergeContactsDialog.tsx": 1,
-  "src/shared/components/library/MarkdownEditor.tsx": 1,
-  "src/shared/components/today/TodayItemRow.tsx": 1
-}
+{}

@@ -43,6 +43,7 @@ import {
   TooltipProvider,
   TooltipTrigger
 } from '@shared/components/ui/tooltip'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
@@ -359,8 +360,7 @@ export function ContactProfileCard({
   const navigate = useNavigate()
   const openAgentConfig = useAgentsNavigation((state) => state.openConfig)
   const setActiveEmail = useActiveEmail((state) => state.setActive)
-  // render 期不许调 Date.now()（react-hooks/purity）—— 同 ContactDetail 的快照模式。
-  const [now] = useState(() => Date.now())
+  const now = useNowTick()
   // 「全部采纳」串行执行期间的整区禁用（后端无批量端点，见下）。
   const [adoptingAll, setAdoptingAll] = useState(false)
 

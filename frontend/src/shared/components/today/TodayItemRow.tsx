@@ -42,9 +42,8 @@ import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 
 import type { AttentionAction } from '@shared/components/matters/hooks'
 import type { TodayGroupId, TodayItem } from './todayGroups'
@@ -181,7 +180,7 @@ export function TodayItemRow({
           {
             kind: 'action' as const,
             id: 'cancel-dispatch',
-            label: t('today.dispatch.cancel'),
+            label: t('today.dispatch.cancelDispatch'),
             onSelect: () => {
               onMenuOpenChange(null)
               handlers.onDispatchCancel(item.link.matterPublicId, item.link.dispatchId, item.title)
@@ -350,7 +349,7 @@ export function TodayItemRow({
               disabled={probe.isFetching}
               onClick={() => void probe.refetch()}
             >
-              {t('common.retry')}
+              {t('common.reload')}
             </Button>
           </div>
         </div>
@@ -473,7 +472,7 @@ function DispatchAnswerForm({
       await onSubmit(trimmed)
       clearMatterEditDraft(draftKey)
     } catch (err) {
-      toastError(t('today.dispatch.answerFailed'), describeError(err, t).message)
+      toastFailure({ title: t('today.dispatch.answerFailed'), error: err, t })
       fieldRef.current?.focus()
     } finally {
       setSubmitting(false)
@@ -526,14 +525,16 @@ function DispatchAnswerForm({
         >
           {t('today.dispatch.answerBack')}
         </button>
-        <button
-          type="button"
-          disabled={trimmed.length === 0 || submitting}
-          onClick={() => void submit()}
-          className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50"
-        >
-          {submitting ? t('today.dispatch.answerSending') : t('today.dispatch.answerConfirm')}
-        </button>
+        <HoverTip asChild shortcut="todaySubmit">
+          <button
+            type="button"
+            disabled={trimmed.length === 0 || submitting}
+            onClick={() => void submit()}
+            className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50"
+          >
+            {submitting ? t('today.dispatch.answerSending') : t('today.dispatch.answerConfirm')}
+          </button>
+        </HoverTip>
       </div>
     </div>
   )
@@ -581,13 +582,15 @@ function DismissReasonForm({
         >
           {t('today.menu.dismissBack')}
         </button>
-        <button
-          type="button"
-          onClick={onConfirm}
-          className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90"
-        >
-          {t('today.menu.dismissConfirm')}
-        </button>
+        <HoverTip asChild shortcut="todaySubmit">
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90"
+          >
+            {t('today.menu.dismissConfirm')}
+          </button>
+        </HoverTip>
       </div>
     </div>
   )
@@ -639,13 +642,19 @@ function RowBody({
       </span>
       {/* 派发行的标题是**行动项**、提案行的标题是修改摘要，所以「哪件事」得另占一行
           （其余源的标题本身就是事项/agent）。 */}
-      {(item.source === 'dispatch' || item.source === 'proposal') && item.matterTitle.length > 0 && (
-        <span className="mt-0.5 truncate text-micro text-ink-fg-3">{item.matterTitle}</span>
-      )}
-      {/* triage 说明：一等字段，行上直读。 */}
-      {item.triageLogic.length > 0 && (
-        <span className="mt-0.5 line-clamp-2 text-meta text-ink-fg-2">{item.triageLogic}</span>
-      )}
+      {(item.source === 'dispatch' || item.source === 'proposal') &&
+        item.matterTitle.length > 0 && (
+          <span className="mt-0.5 truncate text-micro text-ink-fg-3">{item.matterTitle}</span>
+        )}
+      {/* triage 说明：一等字段，行上直读；原始码 / 原文只在悬停时给。 */}
+      {item.triageLogic.length > 0 &&
+        (item.triageDetail ? (
+          <HoverTip asChild side="bottom" text={item.triageDetail}>
+            <span className="mt-0.5 line-clamp-2 text-meta text-ink-fg-2">{item.triageLogic}</span>
+          </HoverTip>
+        ) : (
+          <span className="mt-0.5 line-clamp-2 text-meta text-ink-fg-2">{item.triageLogic}</span>
+        ))}
       {preview != null && preview.length > 0 && (
         <span className="mt-1 line-clamp-2 break-words rounded-md border border-ink-border-soft bg-ink-1/60 px-2 py-1 font-mono text-micro text-ink-fg-2">
           {preview}

@@ -32,6 +32,7 @@ import { useActiveEmail } from '../../src/shared/state/active-email'
 import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
 import { useComposeStore } from '../../src/shared/state/compose'
 import { useTodaySection } from '../../src/shared/state/today-section'
+import { useCommandContext, type PaletteCommand } from '../../src/shared/state/command-context'
 import { useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import { openObjectTab, saveObjectTabDraft } from '../../src/shared/state/tab-workspace-bridge'
 import { __resetShortcutBus } from '../../src/shared/hooks/useShortcut'
@@ -399,7 +400,7 @@ describe('五节主区渲染', () => {
     expect(screen.queryByTestId('today-stash-miss')).toBeNull()
   })
 
-  test('探测失败 → 说「没能确认」并给重试，不说已失效', async () => {
+  test('探测失败 → 说「没能确认」并给「重新加载」，不说已失效', async () => {
     state.runs = [
       run({ jobId: 5, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 })
     ]
@@ -411,7 +412,7 @@ describe('五节主区渲染', () => {
     expect(screen.queryByTestId('today-stash-miss')).toBeNull()
     state.pendingError = false
     state.pending = { approvalId: 'appr_1', toolName: 'send_email', inputPreview: 'x' }
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     await waitFor(() => {
       expect(screen.queryByTestId('today-stash-check-failed')).toBeNull()
     })
@@ -547,7 +548,9 @@ describe('行动项派发（例外面第四源）', () => {
     expect(main().getAllByText('供应商比价').length).toBeGreaterThan(0)
     // triage 说明：等你回答 → 反问原文；挂了 → 服务端写的 message。
     expect(main().getByText('要按哪一版报价发？')).toBeTruthy()
-    expect(main().getByText('这一轮没有交付任何东西')).toBeTruthy()
+    // 和事项详情同一套说法；后端原文不上行。
+    expect(main().getByText('这一轮没做完：Agent 跑完了，但没有交回结果')).toBeTruthy()
+    expect(main().queryByText('这一轮没有交付任何东西')).toBeNull()
     // 🔴 两个态的徽标不同 —— 「在等人」与「死了」分得开。
     expect(
       screen.getAllByTestId('dispatch-state-badge').map((el) => el.getAttribute('data-state'))
@@ -606,6 +609,11 @@ describe('行动项派发（例外面第四源）', () => {
           .items.some((x) => x.title === i18n.t('today.dispatch.answerFailed'))
       ).toBe(true)
     )
+    // 走统一的失败出口：原始报错只在「复制详情」里。
+    const failure = useToastStore
+      .getState()
+      .items.find((x) => x.title === i18n.t('today.dispatch.answerFailed'))
+    expect(failure?.action?.label).toBe(i18n.t('common.copyDetails'))
     const kept = screen.getByPlaceholderText(
       i18n.t('today.dispatch.answerPlaceholder')
     ) as HTMLTextAreaElement
@@ -686,8 +694,10 @@ describe('行动项派发（例外面第四源）', () => {
     await renderSurface()
     await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByText(i18n.t('today.dispatch.cancel'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancel')))
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('today.dispatch.cancelDispatch'))).toBeTruthy()
+    )
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancelDispatch')))
     const undoToast = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
     act(() => useToastStore.getState().dismiss(undoToast!.id))
     await waitFor(() =>
@@ -705,8 +715,10 @@ describe('行动项派发（例外面第四源）', () => {
     await renderSurface()
     await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByText(i18n.t('today.dispatch.cancel'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancel')))
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('today.dispatch.cancelDispatch'))).toBeTruthy()
+    )
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancelDispatch')))
     expect(cancelDispatch).not.toHaveBeenCalled()
     expect(main().getByText(i18n.t('matters.dispatch.canceling'))).toBeTruthy()
     // 正在取消时不再给回答入口和菜单。
@@ -720,8 +732,10 @@ describe('行动项派发（例外面第四源）', () => {
     expect(main().queryByText(i18n.t('matters.dispatch.canceling'))).toBeNull()
 
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByText(i18n.t('today.dispatch.cancel'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancel')))
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('today.dispatch.cancelDispatch'))).toBeTruthy()
+    )
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancelDispatch')))
     const second = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
     await act(async () => useToastStore.getState().dismiss(second!.id))
     expect(cancelDispatch).toHaveBeenCalledWith('m-abc', 31)
@@ -749,6 +763,7 @@ function reply(over: Partial<TodayReplyItem> = {}): TodayReplyItem {
     id: 'mail:5001',
     source: 'mail',
     title: '关于 6.5 版本兼容表',
+    action: '需要回复',
     why: '需要回复 · 等了 26 小时',
     meta: '张三',
     atIso: new Date(Date.now() - 26 * 3600_000).toISOString(),
@@ -810,7 +825,7 @@ describe('P4c 五节', () => {
 
   test('🔴 组装不出「为什么是今天」→ 那一行不渲染 why，不兜底成套话', async () => {
     state.today = {
-      reply: [reply({ why: '', title: '没有理由的那一封' })],
+      reply: [reply({ action: '', why: '', title: '没有理由的那一封' })],
       nextHardPoint: null
     }
     await renderSurface()
@@ -1379,5 +1394,65 @@ describe('读失败', () => {
     )
     fireEvent.click(screen.getByText(i18n.t('common.retry')))
     expect(refetchAgenda).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ───────────── ⌘K ─────────────
+//
+// 单键能做的行动作在 ⌘K 里也搜得到，作用于打开面板之前拿着焦点的那一行。
+
+describe('⌘K 命令', () => {
+  function todayCommands(): PaletteCommand[] {
+    return useCommandContext
+      .getState()
+      .registrations.filter((r) => r.key.startsWith('today:'))
+      .flatMap((r) => r.commands)
+  }
+  const byId = (id: string): PaletteCommand | undefined =>
+    todayCommands().find((command) => command.id === id)
+
+  test('焦点在信号行上：标为已处理带 E 键，执行后作用于这一行', async () => {
+    state.signals = [signal({ id: 11 })]
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
+    // 还没有行拿过焦点：行动作不出现。
+    expect(byId('resolveSignal')).toBeUndefined()
+    act(() => {
+      document.querySelector<HTMLElement>('[data-today-row="signal:11"]')!.focus()
+    })
+    await waitFor(() => expect(byId('resolveSignal')).toBeDefined())
+    expect(byId('resolveSignal')!.shortcut).toBe('todayResolve')
+    expect(byId('snoozeSignal')!.shortcut).toBe('todaySnooze')
+    expect(byId('dismissSignal')!.shortcut).toBe('todayDismiss')
+    // 待回邮件的「无需回复」这时不出现。
+    expect(byId('replyDone')).toBeUndefined()
+    // 打开面板后焦点离开了行，命令仍作用于那一行。
+    ;(document.activeElement as HTMLElement).blur()
+    void byId('snoozeSignal')!.run()
+    expect(attentionMutate).toHaveBeenCalledWith({
+      matterId: 'm-abc',
+      signalId: 11,
+      action: 'snoozed',
+      reason: undefined
+    })
+  })
+
+  test('读失败时有「重新加载没读出来的分区」', async () => {
+    state.todayError = true
+    state.signals = [signal()]
+    await renderSurface()
+    await waitFor(() => expect(byId('retrySources')).toBeDefined())
+    state.todayError = false
+    state.signalsError = false
+  })
+
+  test('跳到下一节：切到下一个有内容的节', async () => {
+    state.signals = [signal({ id: 11 })]
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBeGreaterThan(1))
+    const before = useTodaySection.getState().section
+    act(() => void byId('nextSection')!.run())
+    expect(useTodaySection.getState().section).not.toBe(before)
   })
 })

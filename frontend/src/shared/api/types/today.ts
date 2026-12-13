@@ -17,7 +17,9 @@ export interface TodayReplyItem {
   messages?: TodayReplyItem[]
   source: 'mail'
   title: string
-  /** 「为什么是今天」——「需要回复 · 等了 26 小时」。**空串 = 缺席**。 */
+  /** ai_action 原值；和 waitedMs 一起由 replyWhyText 按界面语言组成原因。**空串 = 缺席**。 */
+  action: string
+  /** 后端拼好的中文原因（旧字段）。界面不用它，用 replyWhyText。 */
   why: string
   /** 次要展示串（发件人显示名，没有名字时是地址）。 */
   meta: string

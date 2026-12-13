@@ -170,8 +170,9 @@ export interface OptimisticMutationOptions<TData, TVariables> {
   /** 本领域特有的失败原因；返回 undefined 就用 describeError 的通用说法，返回 null 表示
    *  标题已经说清，不要第二行。 */
   errorDetail?: (error: Error) => string | null | undefined
-  /** 失败提示上带「重试」，点了用同样的参数再试一次。「复制详情」一直都有。 */
-  retryable?: boolean
+  /** 失败提示上带「重试」，点了用同样的参数再试一次。「复制详情」一直都有。只有部分失败
+   *  值得重试时传函数，按这次的错误判断。 */
+  retryable?: boolean | ((error: Error) => boolean)
   onSuccess?: (data: TData, variables: TVariables, context: OptimisticContext) => void
   /** 在回滚和失败提示之后调用，只用来做额外的善后，不要再提示一遍。 */
   onError?: (error: Error, variables: TVariables) => void
@@ -248,7 +249,9 @@ export function useOptimisticMutation<TData, TVariables = void>(
         error,
         t,
         detail: options.errorDetail?.(error),
-        action: options.retryable
+        action: (
+          typeof options.retryable === 'function' ? options.retryable(error) : options.retryable
+        )
           ? { label: t('common.retry'), onClick: () => retryRef.current(variables) }
           : undefined
       })

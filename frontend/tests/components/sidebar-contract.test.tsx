@@ -458,7 +458,8 @@ describe('IconRail ↔ nav registry 投影', () => {
     })
     // 角标对读屏隐藏，数量写进名称和悬停提示。
     expect(mailCell.getAttribute('aria-label')).toBe('邮件 · 3 封未读')
-    expect(mailCell.getAttribute('title')).toMatch(/^邮件 · 3 封未读( · .+)?$/)
+    fireEvent.mouseEnter(mailCell)
+    expect(screen.getByRole('tooltip').textContent).toMatch(/^邮件 · 3 封未读/)
   })
 
   test('逐格点击：切域 = 落到该格 entry 的目标（含 search 默认值）', async () => {
@@ -670,9 +671,11 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     expect(panelText).toContain('源代码')
     expect(panelText).not.toContain('version')
     // 收起钮的提示和导轨同一个出处：键位从键位表取，不手拼。
-    expect(
-      container.querySelector('[data-nav-panel-collapse]')?.getAttribute('title')
-    ).toBe('收起导航栏 · [')
+    const collapse = container.querySelector<HTMLElement>('[data-nav-panel-collapse]')!
+    expect(collapse.getAttribute('title')).toBeNull()
+    expect(collapse.getAttribute('aria-keyshortcuts')).toBe('[')
+    fireEvent.mouseEnter(collapse)
+    expect(screen.getByRole('tooltip').textContent).toBe('收起导航栏[')
   })
 
   test('设置域 matters 门控关：matters tab 行消失', async () => {
@@ -845,6 +848,28 @@ describe('全域 peek（09-01 侧栏批）', () => {
     expect(document.documentElement.style.getPropertyValue('--app-nav-w')).toBe('56px')
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => expect(container.querySelector('[data-nav-peek]')).toBeNull())
+  })
+
+  test('折叠态键盘进 peek：格上按 → 打开并把焦点移进去，焦点在 peek 里不关，Esc 还给格', async () => {
+    useNavShell.getState().setCollapsed('today', true)
+    const { container } = await renderShell('/today')
+    const cell = railCell(container, 'today')
+    cell.focus()
+    fireEvent.keyDown(cell, { key: 'ArrowRight' })
+    await waitFor(() => expect(container.querySelector('[data-nav-peek="today"]')).toBeTruthy())
+    const peek = container.querySelector<HTMLElement>('[data-nav-peek="today"]')!
+    await waitFor(() => expect(peek.contains(document.activeElement)).toBe(true))
+    // 焦点离开格进到 peek：格的 blur 排了关闭，peek 的 focus 要把它取消。
+    fireEvent.blur(cell, { relatedTarget: document.activeElement })
+    fireEvent.focus(document.activeElement!)
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek="today"]')).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(container.querySelector('[data-nav-peek]')).toBeNull())
+    expect(document.activeElement).toBe(railCell(container, 'today'))
+    // 焦点回到格上不能把刚用 Esc 关掉的 peek 又弹出来。
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
   })
 
   // 0902 dogfood 轮 1：owner 要的邮件 peek 是「切邮箱」的那份清单（demo 同款），不是把

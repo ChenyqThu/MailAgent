@@ -33,6 +33,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   ArrowRight,
@@ -52,12 +53,12 @@ import type {
   ContactAgentHistoryItem,
   ContactAgentStatus,
   ContactGovernanceSuggestion,
-  ContactSuggestionBulkAction,
   ContactSuggestionBulkResult,
   ContactSuggestionListResponse
 } from '@shared/api/types/contact'
 import { CONTACT_SUGGESTION_BULK_SKIP_MERGE } from '@shared/api/types/contact'
 import { Drawer } from '@shared/components/ui/drawer'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -72,14 +73,17 @@ import {
   type CachePatch
 } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
-import { offerUndo } from '@shared/lib/deferredCommit'
+import { offerUndo, runUndoable, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { runErrorText } from '@shared/lib/runErrorText'
+import { errorKindOf } from '@shared/lib/describeError'
+import { asWriteError } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastInfo, toastSuccess } from '@shared/state/toast'
 
 import { ContactSuggestionCard } from './ContactSuggestionCard'
+import { blockReasonKey } from './suggestionBlockReason'
 import { ContactPip, SecHead } from './parts'
 import {
   useContactAgentHistory,
@@ -282,9 +286,7 @@ function ProfileBatchSection({
               <span className="font-mono text-aux font-semibold tabular-nums text-ink-fg">
                 {data.attempted}
               </span>
-              <span className="text-aux text-ink-fg-2">
-                {t('contacts.agent.runs.profileUnit')}
-              </span>
+              <span className="text-aux text-ink-fg-2">{t('contacts.agent.runs.profileUnit')}</span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <ContactPip tone="ok">
@@ -391,9 +393,7 @@ function RunsTab({
             onRetry={() => void history.refetch()}
           />
         ) : history.isPending ? (
-          <p className="text-aux leading-[1.6] text-ink-fg-3">
-            {t('contacts.agent.runs.loading')}
-          </p>
+          <p className="text-aux leading-[1.6] text-ink-fg-3">{t('contacts.agent.runs.loading')}</p>
         ) : runs.length === 0 ? (
           <p className="text-aux leading-[1.6] text-ink-fg-3">
             {t('contacts.agent.runs.historyEmpty')}
@@ -421,50 +421,40 @@ function RunsTab({
  *  队列端点服务端分页（默认 50 条一页），拿 items.length 当计数会在积压超过一页时少报，
  *  而整批口处置的正是全量。
  *
- *  两个动作都要二次确认：先点按钮 → 同一条上换成「确认…？」→ 再点才发（会话列表的行内
- *  删除确认同款，不为一次确认拉一个弹窗）。 */
+ *  「全部忽略」可撤销，直接执行。「全部采纳」会改写联系人资料、没有反向接口，先在同一条上
+ *  换成确认句再发（会话列表的行内删除确认同款，不为一次确认拉一个弹窗）。 */
 function QueueBulkActions({
   pendingCount,
-  busy,
-  runningAction,
-  onRun
+  adopting,
+  onAdoptAll,
+  onIgnoreAll
 }: {
   pendingCount: number
-  busy: boolean
-  runningAction: ContactSuggestionBulkAction | null
-  onRun(action: ContactSuggestionBulkAction): void
+  adopting: boolean
+  onAdoptAll(): void
+  onIgnoreAll(): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
-  const [armed, setArmed] = useState<ContactSuggestionBulkAction | null>(null)
-
-  const fire = (action: ContactSuggestionBulkAction): void => {
-    setArmed(null)
-    onRun(action)
-  }
+  const [armed, setArmed] = useState(false)
 
   return (
     <div className="mb-[9px] flex flex-wrap items-center gap-2 rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] px-3 py-2">
       <Sparkles size={13} aria-hidden className="shrink-0 text-ai" />
       <span className={cn('min-w-0 flex-1 text-ink-fg-1', metaCls)}>
-        {armed === null
-          ? t('contacts.agent.bulk.prompt', { count: pendingCount })
-          : t(
-              armed === 'adopt'
-                ? 'contacts.agent.bulk.confirmAdopt'
-                : 'contacts.agent.bulk.confirmIgnore',
-              { count: pendingCount }
-            )}
+        {armed
+          ? t('contacts.agent.bulk.confirmAdopt', { count: pendingCount })
+          : t('contacts.agent.bulk.prompt', { count: pendingCount })}
       </span>
-      {armed === null ? (
+      {!armed ? (
         <>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => setArmed('adopt')}
+            disabled={adopting}
+            onClick={() => setArmed(true)}
             className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
           >
-            {runningAction === 'adopt' ? (
+            {adopting ? (
               <Loader2 size={11} aria-hidden className="animate-spin" />
             ) : (
               <CheckCheck size={11} aria-hidden />
@@ -473,15 +463,11 @@ function QueueBulkActions({
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => setArmed('ignore')}
+            disabled={adopting}
+            onClick={onIgnoreAll}
             className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 disabled:opacity-50"
           >
-            {runningAction === 'ignore' ? (
-              <Loader2 size={11} aria-hidden className="animate-spin" />
-            ) : (
-              <XCircle size={11} aria-hidden />
-            )}
+            <XCircle size={11} aria-hidden />
             {t('contacts.agent.bulk.ignore')}
           </button>
         </>
@@ -489,20 +475,17 @@ function QueueBulkActions({
         <>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => fire(armed)}
+            onClick={() => {
+              setArmed(false)
+              onAdoptAll()
+            }}
             className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
           >
-            {t(
-              armed === 'adopt'
-                ? 'contacts.agent.bulk.confirmAdoptCta'
-                : 'contacts.agent.bulk.confirmIgnoreCta',
-              { count: pendingCount }
-            )}
+            {t('contacts.agent.bulk.confirmAdoptCta', { count: pendingCount })}
           </button>
           <button
             type="button"
-            onClick={() => setArmed(null)}
+            onClick={() => setArmed(false)}
             className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3"
           >
             {t('common.cancel')}
@@ -514,6 +497,14 @@ function QueueBulkActions({
 }
 
 /* ── 抽屉本体 ─────────────────────────────────────────────────────────── */
+
+const BULK_IGNORE_HIDE_SCOPE = 'contact-suggestion-bulk-ignore'
+
+/** 采纳失败是不是「没送到 / 后台出错」：这类再试一次可能就成了；其余是守卫按规则拦下。 */
+function adoptWorthRetry(error: unknown): boolean {
+  const kind = errorKindOf(error)
+  return kind === 'network' || kind === 'timeout' || kind === 'server' || kind === 'rateLimited'
+}
 
 export interface ContactAgentDrawerProps {
   open: boolean
@@ -547,11 +538,12 @@ export function ContactAgentDrawer({
     setPrevQueueNonce(queueNonce)
     setTab('queue')
   }
-  // render 期不许调 Date.now()（react-hooks/purity）—— ContactDetail 同款快照模式。
-  const [now] = useState(() => Date.now())
+  // 抽屉常驻，「X 分钟前」和「今天 / 昨天」要跟着走。
+  const now = useNowTick()
 
   const pending = useContactSuggestions('pending', open)
   const blocked = useContactSuggestions('blocked', open)
+  const bulkHidden = useDeferredHidden(BULK_IGNORE_HIDE_SCOPE)
   // WP7 dogfood 修复：治理 job failed 之后抽屉里零呈现 —— 用户点了「现在跑一次」，看到的
   // 只是「什么都没发生」（实测 job 是 failed E_DISABLED）。这里读同一条 agent-status 查询
   // （key 与胶囊徽标同源，react-query 去重，不多发请求）把终态显出来。
@@ -565,6 +557,7 @@ export function ContactAgentDrawer({
   // 那类冷门行（机器人 / 刚换的新地址），而查不到名字的卡只能显示 `#id`。
   // （工作台主列表 2026-08-20 起改走分页的 `useContactListPaged`，两者不再共享缓存 ——
   //  这一整份目录是打开抽屉时的一次性代价，抽屉不开就不发。）
+  // query-optional: 只用来给卡片配名字和头像，读不到时卡片显示编号
   const directory = useContactList({ view: 'all', q: '', sort: 'density', enabled: open })
 
   const personById = new Map((directory.data?.items ?? []).map((row) => [row.id, row]))
@@ -590,12 +583,15 @@ export function ContactAgentDrawer({
   ]
 
   // 🔴 被守卫拦下走的是**错误信封**（那一行已经提交成 blocked）——回滚后重拉，它会从
-  // blocked 那条查询里读回来，在「被拦下的建议」小节显示原因。
+  // blocked 那条查询里读回来，在「被拦下的建议」小节显示原因。断网、后台没起来这类失败
+  // 没写进任何东西，这条还在待审：说清原因并给重试。
   const adopt = useOptimisticMutation({
     mutationFn: (suggestion: ContactGovernanceSuggestion) => api.adoptSuggestion(suggestion.id),
     optimistic: withoutSuggestion,
     errorTitle: t('contacts.toast.suggestionBlocked'),
-    errorDetail: () => null,
+    errorDetail: (error) =>
+      adoptWorthRetry(error) ? undefined : t(blockReasonKey(asWriteError(error).code ?? '')),
+    retryable: adoptWorthRetry,
     onSuccess: () => toastSuccess(t('contacts.toast.suggestionAdopted'))
   })
 
@@ -612,8 +608,8 @@ export function ContactAgentDrawer({
 
   // 整批口：范围是服务端全量 pending（不传 id），逐条口保留。汇总里的 blocked / skipped
   // 不是错误，但也不能不说 —— 「点了全部采纳，队列却没清空」必须当场解释清楚。
-  const bulk = useMutation({
-    mutationFn: (action: ContactSuggestionBulkAction) => api.bulkResolveSuggestions(action),
+  const bulkAdopt = useMutation({
+    mutationFn: () => api.bulkResolveSuggestions('adopt'),
     onSuccess: async (result: ContactSuggestionBulkResult) => {
       await invalidate()
       const mergeSkipped = result.skipped.filter(
@@ -630,14 +626,39 @@ export function ContactAgentDrawer({
         leftover > 0 ? t('contacts.toast.bulkRemaining', { count: leftover }) : null
       ].filter((note): note is string => note !== null)
       toastSuccess(
-        result.action === 'adopt'
-          ? t('contacts.toast.bulkAdopted', { count: result.adopted })
-          : t('contacts.toast.bulkIgnored', { count: result.ignored }),
+        t('contacts.toast.bulkAdopted', { count: result.adopted }),
         notes.length > 0 ? notes.join(' · ') : undefined
       )
     },
     onError: saveFailed
   })
+
+  // 整批忽略：卡片先拿掉，提示里给撤销；撤销按服务端交回的 ignored_ids 逐条放回。
+  const ignoreAll = (): void => {
+    runUndoable<ContactSuggestionBulkResult>({
+      mode: 'reverse',
+      label: t('contacts.toast.bulkIgnored', { count: pendingCount }),
+      hide: {
+        scope: BULK_IGNORE_HIDE_SCOPE,
+        ids: (pending.data?.items ?? []).map((item) => item.id)
+      },
+      commit: async () => {
+        const result = await api.bulkResolveSuggestions('ignore')
+        await invalidate()
+        return result
+      },
+      revert: async ({ result }) => {
+        const ids = result?.ignored_ids ?? []
+        if (ids.length === 0) return
+        const reopened = await api.bulkReopenSuggestions(ids)
+        await invalidate()
+        if (reopened.failed.length > 0) {
+          toastInfo(t('contacts.toast.bulkReopenPartial', { count: reopened.failed.length }))
+        }
+      },
+      onError: saveFailed
+    })
+  }
 
   const run = useMutation({
     mutationFn: () => api.runAgentScan(),
@@ -650,7 +671,9 @@ export function ContactAgentDrawer({
     onError: saveFailed
   })
 
-  const pendingItems = pending.data?.items ?? []
+  const pendingItems = (pending.data?.items ?? []).filter(
+    (item) => !bulkHidden.has(String(item.id))
+  )
   const blockedItems = blocked.data?.items ?? []
   const loadError = pending.error ?? blocked.error
   const queueEmpty =
@@ -658,12 +681,16 @@ export function ContactAgentDrawer({
     !blocked.isPending &&
     pendingItems.length === 0 &&
     blockedItems.length === 0
-  // 只有整批处理锁住全部卡片；单条处理时那张卡已经先离开了队列。
-  const busy = bulk.isPending
+  // 只有整批采纳锁住全部卡片；单条处理和整批忽略时卡片已经先离开了队列。
+  const busy = bulkAdopt.isPending
   // 🔴 待审计数以服务端全量为准（`pending_count`），不是已加载页的 length —— 队列端点
   // 服务端分页（默认 50 条一页），两个口径长期不一致正是「tab 数字与胶囊徽标各说各话」
   // 的病根。后端没给这个键时（老后端）退回已加载条数。
-  const pendingCount = agentStatus.data?.pending_count ?? pendingItems.length
+  // 整批忽略的撤销窗口里，服务端全量 pending 都在被忽略，计数先按 0 显示。
+  const pendingCount =
+    pendingItems.length < (pending.data?.items.length ?? 0)
+      ? 0
+      : (agentStatus.data?.pending_count ?? pendingItems.length)
 
   const renderCard = (suggestion: ContactGovernanceSuggestion): React.ReactElement => (
     <ContactSuggestionCard
@@ -706,15 +733,16 @@ export function ContactAgentDrawer({
               不存在的清单。 */}
           <div className="mt-px text-aux text-ink-fg-2">{t('contacts.agent.subtitle')}</div>
         </div>
-        <button
-          type="button"
-          aria-label={t('contacts.agent.close')}
-          title={t('contacts.agent.close')}
-          onClick={() => onOpenChange(false)}
-          className="grid size-[26px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg"
-        >
-          <X size={14} />
-        </button>
+        <HoverTip asChild text={t('contacts.agent.close')}>
+          <button
+            type="button"
+            aria-label={t('contacts.agent.close')}
+            onClick={() => onOpenChange(false)}
+            className="grid size-[26px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg"
+          >
+            <X size={14} />
+          </button>
+        </HoverTip>
       </div>
 
       <div className="shrink-0 px-4 pt-2.5">
@@ -766,20 +794,12 @@ export function ContactAgentDrawer({
                 {pendingItems.length > 0 ? (
                   <QueueBulkActions
                     pendingCount={pendingCount}
-                    busy={busy}
-                    runningAction={bulk.isPending ? bulk.variables : null}
-                    onRun={(action) => bulk.mutate(action)}
+                    adopting={bulkAdopt.isPending}
+                    onAdoptAll={() => bulkAdopt.mutate()}
+                    onIgnoreAll={ignoreAll}
                   />
                 ) : null}
-                {/* 采纳/忽略后该卡从服务端投影里消失 → 只做透明度过渡（红线：不许位移动画）。 */}
-                <div
-                  className={cn(
-                    'flex flex-col gap-[9px] transition-opacity duration-base ease-standard',
-                    busy && 'opacity-70'
-                  )}
-                >
-                  {pendingItems.map(renderCard)}
-                </div>
+                <div className="flex flex-col gap-[9px]">{pendingItems.map(renderCard)}</div>
                 {/* 服务端分页（默认 50 条一页）：加载到的比全量少时说清楚，别让「全部采纳」
                     看起来只对着眼前这几张卡。这里不做翻页/无限滚动 —— 整批口就是为清积压
                     准备的，剩下的再点一次接着清。 */}

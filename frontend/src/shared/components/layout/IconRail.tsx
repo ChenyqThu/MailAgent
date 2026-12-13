@@ -34,7 +34,7 @@ import {
   type NavDomain,
   type NavEntry
 } from '@shared/navigation/registry'
-import { shortcutHint } from '@shared/lib/formatShortcut'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { useRestartStore } from '@shared/state/restart'
 
@@ -92,20 +92,25 @@ function RailCell({
   selected,
   badge,
   note,
+  tip,
   onClick,
   onHover,
   onEnter,
-  onLeave
+  onLeave,
+  onKeyDown
 }: {
   entry: NavEntry
   selected: boolean
   badge: React.ReactElement | null
   /** 角标代表的事，接在名称后面（悬停提示和读屏）。 */
   note?: string
+  /** 折叠态不挂悬停提示：peek 会在同一侧浮出，两者叠在一起。 */
+  tip: boolean
   onClick(): void
   onHover?: () => void
   onEnter(): void
   onLeave(): void
+  onKeyDown(e: React.KeyboardEvent<HTMLButtonElement>): void
 }): React.ReactElement {
   // hover/focus 播放动画、selected 常态静止（prd v2 R3 的触发档）—— 与 NavRow 同款
   // AnimatedIconActiveProvider 机制；reduce 降级统一在 IconShell 内处理。
@@ -124,7 +129,7 @@ function RailCell({
     setIconActive(false)
     onLeave()
   }
-  return (
+  const cell = (
     <button
       type="button"
       className="nav-rail-cell"
@@ -135,8 +140,7 @@ function RailCell({
       onPointerLeave={leave}
       onFocus={enter}
       onBlur={leave}
-      // 9px 标签之外的文字提示（OS tooltip）；peek 是折叠态的替代辨识路径，这条是兜底。
-      title={entry.shortcutId ? shortcutHint(name, entry.shortcutId) : name}
+      onKeyDown={onKeyDown}
       aria-label={name}
       aria-current={selected ? 'page' : undefined}
     >
@@ -148,6 +152,13 @@ function RailCell({
       </span>
       <span className="raillabel">{label}</span>
     </button>
+  )
+  return tip ? (
+    <HoverTip asChild side="right" text={name} shortcut={entry.shortcutId}>
+      {cell}
+    </HoverTip>
+  ) : (
+    cell
   )
 }
 
@@ -163,23 +174,24 @@ function RailToggle({
   const [iconActive, setIconActive] = useState(false)
   const label = collapsed ? t('nav.expand') : t('nav.collapse')
   return (
-    <button
-      type="button"
-      className="nav-rail-toggle"
-      data-nav-toggle
-      onClick={onToggle}
-      onPointerEnter={() => setIconActive(true)}
-      onPointerLeave={() => setIconActive(false)}
-      onFocus={() => setIconActive(true)}
-      onBlur={() => setIconActive(false)}
-      title={shortcutHint(label, 'navToggle')}
-      aria-label={label}
-      aria-expanded={!collapsed}
-    >
-      <AnimatedIconActiveProvider active={iconActive}>
-        {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
-      </AnimatedIconActiveProvider>
-    </button>
+    <HoverTip asChild side="right" text={label} shortcut="navToggle">
+      <button
+        type="button"
+        className="nav-rail-toggle"
+        data-nav-toggle
+        onClick={onToggle}
+        onPointerEnter={() => setIconActive(true)}
+        onPointerLeave={() => setIconActive(false)}
+        onFocus={() => setIconActive(true)}
+        onBlur={() => setIconActive(false)}
+        aria-label={label}
+        aria-expanded={!collapsed}
+      >
+        <AnimatedIconActiveProvider active={iconActive}>
+          {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
+        </AnimatedIconActiveProvider>
+      </button>
+    </HoverTip>
   )
 }
 
@@ -207,6 +219,8 @@ export interface IconRailProps {
   /** pointer / focus 进出格（折叠态 peek 的定时器由 Sidebar 管）。 */
   onCellEnter(entry: NavEntry): void
   onCellLeave(entry: NavEntry): void
+  /** 格上的按键（折叠态 → 进 peek）。 */
+  onCellKeyDown(entry: NavEntry, e: React.KeyboardEvent<HTMLButtonElement>): void
 }
 
 export function IconRail({
@@ -224,7 +238,8 @@ export function IconRail({
   onCellClick,
   onCellHover,
   onCellEnter,
-  onCellLeave
+  onCellLeave,
+  onCellKeyDown
 }: IconRailProps): React.ReactElement {
   const { t } = useTranslation()
   const hasFolderDraft = useHasFolderDraft()
@@ -264,8 +279,10 @@ export function IconRail({
         }
         onClick={() => onCellClick(entry)}
         onHover={entry.preloadOnHover === true ? () => onCellHover(entry) : undefined}
+        tip={!(showPanelToggle && panelCollapsed)}
         onEnter={() => onCellEnter(entry)}
         onLeave={() => onCellLeave(entry)}
+        onKeyDown={(e) => onCellKeyDown(entry, e)}
       />
     )
   }
@@ -273,15 +290,16 @@ export function IconRail({
   return (
     <div className="nav-rail" data-nav-rail>
       <div className="nav-rail-header">
-        <button
-          type="button"
-          className="nav-rail-avatar"
-          onClick={onAvatarClick}
-          title={accountTitle}
-          aria-label={accountTitle}
-        >
-          {monogram}
-        </button>
+        <HoverTip asChild side="right" text={accountTitle}>
+          <button
+            type="button"
+            className="nav-rail-avatar"
+            onClick={onAvatarClick}
+            aria-label={accountTitle}
+          >
+            {monogram}
+          </button>
+        </HoverTip>
       </div>
       <div className="nav-rail-cells">
         {objectCells.map(renderCell)}

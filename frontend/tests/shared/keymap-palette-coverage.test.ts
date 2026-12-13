@@ -39,22 +39,7 @@ function covered(def: ShortcutDef, hops = 0): boolean {
  * - auto：注册点从 useKeymapShortcut 换成 useKeymapAction；
  * - manual：在页面的 useRegisterPaletteCommands 里登记一条带 `shortcut: '<id>'` 的命令。
  */
-const KNOWN_PALETTE_GAPS: readonly string[] = [
-  // auto
-  'tabClose',
-  'calViewRecurring',
-  'contactsBack',
-  // manual
-  'calPrevNext',
-  'calNudgeTime',
-  'calNudgeDay',
-  'contactsCompose',
-  'contactsHide',
-  'contactsMerge',
-  'todayResolve',
-  'todaySnooze',
-  'todayDismiss'
-]
+const KNOWN_PALETTE_GAPS: readonly string[] = []
 
 describe('键位进 ⌘K', () => {
   test('twin 指向存在的、自己要进 ⌘K 的条目', () => {
@@ -307,22 +292,7 @@ const PALETTE_SURFACES: readonly PaletteSurface[] = [
 ]
 
 /** 清单里还没登记的命令，写成 `文件#scope:命令 id`。只许删不许加。 */
-const KNOWN_SURFACE_GAPS: readonly string[] = [
-  `${C}/command/paletteCommands.ts#global:markAllNotificationsRead`,
-  `${C}/today/TodaySurface.tsx#today:nextSection`,
-  `${C}/today/TodaySurface.tsx#today:retrySources`,
-  `${C}/contacts/ContactsWorkspace.tsx#contacts:openAgentDrawer`,
-  `${C}/contacts/ContactsWorkspace.tsx#contacts:switchView`,
-  `${C}/contacts/ContactDetail.tsx#contact:toggleLock`,
-  `${C}/library/LibraryWorkspace.tsx#library:addFolder`,
-  `${C}/library/LibraryWorkspace.tsx#library-folder:rename-folder`,
-  `${C}/library/LibraryWorkspace.tsx#library-folder:trash-folder`,
-  `${C}/library/LibraryWorkspace.tsx#library-folder:reveal-folder`,
-  `${C}/library/LibraryWorkspace.tsx#library-folder:toggle-view`,
-  `${C}/library/FolderView.tsx#library-row:open`,
-  `${C}/library/FolderView.tsx#library-row:reveal`,
-  `${C}/library/FolderView.tsx#library-row:move`
-]
+const KNOWN_SURFACE_GAPS: readonly string[] = []
 
 describe('工作区三层登记（PALETTE_SURFACES）', () => {
   const registered = scanPaletteSurfaces()

@@ -194,6 +194,21 @@ describe('合并之后', () => {
     expect(api.reopenSuggestion).not.toHaveBeenCalled()
   })
 
+  test('合并进行中：确认按钮转圈并报「忙」，再点不会再发一次', async () => {
+    let finish: (value: unknown) => void = () => {}
+    api.merge.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    mount()
+    await waitFor(async () => expect((await confirmButton()).disabled).toBe(false))
+    fireEvent.click(await confirmButton())
+    await waitFor(async () =>
+      expect((await confirmButton()).getAttribute('aria-busy')).toBe('true')
+    )
+    fireEvent.click(await confirmButton())
+    expect(api.merge).toHaveBeenCalledTimes(1)
+    finish({ ...person(1, '张伟', 100), merge_id: 42 })
+    await waitFor(() => expect(onMerged).toHaveBeenCalledWith(1))
+  })
+
   test('撤销被拒（409）：写明合并之后改过什么', async () => {
     api.undoMerge.mockRejectedValue(
       Object.assign(new Error('merge 42 can no longer be undone'), {
@@ -208,5 +223,8 @@ describe('合并之后', () => {
     expect(failed.title).toBe('没能撤销')
     expect(failed.detail).toContain('邮箱改过和上下级关系改过')
     expect(failed.detail).not.toContain('something_new')
+    // 原始报错不在正文里，在「复制详情」里。
+    expect(failed.detail).not.toContain('can no longer be undone')
+    expect(failed.action?.label).toBe('复制详情')
   })
 })

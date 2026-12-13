@@ -1,7 +1,1 @@
-{
-  "src/shared/components/calendar/EventFormModal.tsx": 1,
-  "src/shared/components/calendar/RecurrenceScopeDialog.tsx": 1,
-  "src/shared/components/keyboard/KeyboardHelpModal.tsx": 1,
-  "src/shared/components/layout/Sidebar.tsx": 1,
-  "src/shared/components/notifications/NotificationBellBadge.tsx": 1
-}
+{}

@@ -452,6 +452,8 @@ export interface ContactSuggestionBulkResult {
   action: ContactSuggestionBulkAction
   adopted: number
   ignored: number
+  /** 这一次忽略掉的建议 id，撤销时原样传给 bulk-reopen。adopt 恒空。 */
+  ignored_ids: number[]
   blocked: { id: number; code: string; message: string }[]
   /** `reason` 目前只有 CONTACT_SUGGESTION_BULK_SKIP_MERGE。 */
   skipped: { id: number; reason: string }[]
@@ -459,6 +461,12 @@ export interface ContactSuggestionBulkResult {
   remaining: number
   /** 采纳动到的联系人 (服务端据此发 contact.changed)。ignore 恒空。 */
   contact_ids: number[]
+}
+
+/** POST /api/contacts/suggestions/bulk-reopen：撤销整批忽略。 */
+export interface ContactSuggestionBulkReopenResult {
+  reopened: number[]
+  failed: { id: number; code: string; message: string }[]
 }
 
 /** POST /api/contacts/agent/run —— 只入队, 不等结果。`coalesced` = 已有一轮

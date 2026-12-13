@@ -21,12 +21,14 @@ import { useTranslation } from 'react-i18next'
 import { Bot, Check, History, Merge, Quote, User, Users } from 'lucide-react'
 
 import type { ContactGovernanceSuggestion, ContactRowDto } from '@shared/api/types/contact'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 
 import { FIELD_LABEL_KEY } from './contactFields'
 import { stripEvidenceRefs } from './evidenceRefs'
 import { Monogram } from './Monogram'
 import { ContactPip, OutOfFrameBadge } from './parts'
+import { blockReasonKey } from './suggestionBlockReason'
 
 /** 原型 `SUG_META` :7-13（icon + tone），键名换成 taxonomy 的 5 个值：原型的
  *  `field` / `former` 是展示层遗留，DB 的 CHECK 值域是 identity / former_email。 */
@@ -56,23 +58,6 @@ export interface ContactSuggestionCardProps {
   onAdopt(suggestion: ContactGovernanceSuggestion): void
   onIgnore(suggestion: ContactGovernanceSuggestion): void
   onOpenPerson(contactId: number): void
-}
-
-/** 拦下原因的错误码（`E_FIELD_LOCKED: …` 冒号前那段）换成一句人话；认不出的码也不原样露出。 */
-const BLOCK_CODE_KEY: Record<string, string> = {
-  E_FIELD_LOCKED: 'contacts.suggestion.blockCode.fieldLocked',
-  E_MANAGER_CYCLE: 'contacts.suggestion.blockCode.managerCycle',
-  E_MANAGER_SELF: 'contacts.suggestion.blockCode.managerSelf',
-  E_PRIMARY_EMAIL_CANNOT_BE_FORMER: 'contacts.suggestion.blockCode.primaryFormer',
-  E_CONTACT_NOT_FOUND: 'contacts.suggestion.blockCode.contactGone',
-  E_NOT_FOUND: 'contacts.suggestion.blockCode.contactGone',
-  E_CONTACT_MERGED: 'contacts.suggestion.blockCode.contactGone',
-  E_CONTACT_EMAIL_NOT_FOUND: 'contacts.suggestion.blockCode.emailGone'
-}
-
-function blockReasonKey(reason: string): string {
-  const code = reason.split(':', 1)[0]!.trim()
-  return BLOCK_CODE_KEY[code] ?? 'contacts.suggestion.blockCode.other'
 }
 
 export function ContactSuggestionCard({
@@ -176,20 +161,25 @@ export function ContactSuggestionCard({
         ) : null}
         <span aria-hidden className="flex-1" />
         {people.map((person) => (
-          <button
+          <HoverTip
             key={person.id}
-            type="button"
-            onClick={() => onOpenPerson(person.id)}
-            title={t('contacts.suggestion.openPerson', { name: nameOf(person.id) })}
-            className="flex shrink-0 rounded-full transition-opacity duration-fast ease-standard hover:opacity-80"
+            asChild
+            text={t('contacts.suggestion.openPerson', { name: nameOf(person.id) })}
           >
-            <Monogram
-              displayName={person.display_name}
-              primaryEmail={person.primary_email}
-              kind={person.kind}
-              size={20}
-            />
-          </button>
+            <button
+              type="button"
+              onClick={() => onOpenPerson(person.id)}
+              aria-label={t('contacts.suggestion.openPerson', { name: nameOf(person.id) })}
+              className="flex shrink-0 rounded-full transition-opacity duration-fast ease-standard hover:opacity-80"
+            >
+              <Monogram
+                displayName={person.display_name}
+                primaryEmail={person.primary_email}
+                kind={person.kind}
+                size={20}
+              />
+            </button>
+          </HoverTip>
         ))}
       </div>
 

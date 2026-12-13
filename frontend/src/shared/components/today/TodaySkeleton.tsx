@@ -7,7 +7,8 @@
 // 🔴 动效纯 CSS：复用 index.css 已有的 `.shimmer`（`agents-shimmer` keyframes，无 JS 无 rAF）。
 // `prefers-reduced-motion` 的关停沿用 `.notify-skel`（该类只做关停，不带几何）。
 //
-// 两组 × 3 行：贴着「等我处理 + 一个别的组」这个最常见的落地形状，加载 → 有数据之间不大跳。
+// 两组 × 3 行：第一组画成卡片（会、待回的信这类 `TodaySectionRow`），第二组画成带分隔线的
+// 行（`TodayItemRow`），加载 → 有数据之间不大跳。
 
 import { cn } from '@shared/lib/cn'
 
@@ -45,10 +46,12 @@ export function TodayListSkeleton(): React.ReactElement {
     <div aria-hidden data-testid="today-list-skeleton">
       {Array.from({ length: SKELETON_GROUPS }, (_unused, groupIndex) => (
         <section key={`today-skel-group-${groupIndex}`} className="mb-5">
-          {/* 组头几何与真实组头同：图标 20px + 标签 + 发丝线 + 条数。 */}
+          {/* 组头几何与真实的节头（TodaySurface 的 SectionHeader）同：没有图标，标签占 text-meta
+              一行高 + 发丝线 + 条数。 */}
           <div className="flex items-center gap-2 pb-1.5">
-            <span aria-hidden className="notify-skel shimmer block size-5 shrink-0 rounded-md" />
-            <Bar w={72} h={11} />
+            <span className="flex h-4 items-center">
+              <Bar w={72} h={11} />
+            </span>
             <span aria-hidden className="h-px flex-1 bg-ink-border-soft" />
             <Bar w={24} h={9} className="shrink-0 opacity-70" />
           </div>
@@ -57,10 +60,13 @@ export function TodayListSkeleton(): React.ReactElement {
             return (
               <div
                 key={`today-skel-row-${groupIndex}-${rowIndex}`}
-                // 内边距 / 间距 / 分隔线与 `TodayItemRow` 同：px-3 py-2.5 + gap-2.5 + 底 hairline。
+                // 内边距 / 间距与两种真实行同：px-3 py-2.5 + gap-2.5。第一组是 `TodaySectionRow`
+                // 的卡片外形，第二组是 `TodayItemRow` 的底 hairline。
                 className={cn(
                   'flex items-start gap-2.5 px-3 py-2.5',
-                  'border-b border-[var(--hairline)] last:border-b-0'
+                  groupIndex === 0
+                    ? 'mb-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-fg/[0.035]'
+                    : 'border-b border-[var(--hairline)] last:border-b-0'
                 )}
               >
                 <span
@@ -85,6 +91,29 @@ export function TodayListSkeleton(): React.ReactElement {
           })}
         </section>
       ))}
+    </div>
+  )
+}
+
+/** 时间线列的占位：与 `TodayTimeline` 同宽、同样窄窗隐藏，数据到时主列不再横向收窄。 */
+export function TodayTimelineSkeleton(): React.ReactElement {
+  return (
+    <div
+      aria-hidden
+      data-testid="today-timeline-skeleton"
+      className="hidden w-[292px] shrink-0 [@media(min-width:1360px)]:block"
+    >
+      <div className="mx-0.5 mb-2 mt-4 flex h-4 items-center">
+        <Bar w={64} h={9} className="opacity-70" />
+      </div>
+      <div className="mt-1 border-l border-ink-border pl-3.5">
+        {ROW_BAR_WIDTHS.map((bars, index) => (
+          <div key={`today-skel-timeline-${index}`} className="flex gap-2.5 py-[7px]">
+            <Bar w={bars.time} h={9} className="mt-1 shrink-0 opacity-70" />
+            <Bar w={bars.title} h={11} className="mt-0.5" />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

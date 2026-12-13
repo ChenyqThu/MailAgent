@@ -30,7 +30,7 @@ class TodayReplyItem(BaseModel):
     source: Literal["mail"] = "mail"
     title: str
     # ai_action 原值（REPLY_ACTIONS 之一），前端用 actionTypeLabel 显示；与 waitedMs 一起组成原因。
-    action: str = ""
+    action: str
     why: str
     meta: str
     atIso: str

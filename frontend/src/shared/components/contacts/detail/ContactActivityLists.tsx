@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Inbox, Send, UsersRound } from 'lucide-react'
@@ -10,7 +10,9 @@ import { MatterPip } from '@shared/components/matters/MatterPip'
 import { MATTER_STATUS_ICONS, MATTER_STATUS_TONES } from '@shared/components/matters/matterVocab'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { useActiveEmail } from '@shared/state/active-email'
 
@@ -44,8 +46,7 @@ export function ContactMailList({
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const setActiveEmail = useActiveEmail((state) => state.setActive)
-  // render 期不许调 Date.now()（react-hooks/purity）—— 挂载时取一次快照。
-  const [now] = useState(() => Date.now())
+  const now = useNowTick()
   const query = useContactMails(contactId, direction)
   const items = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.items), [query.data])
   const total = query.data?.pages[0]?.total ?? 0
@@ -194,7 +195,7 @@ export function ContactMatterList({ contactId }: { contactId: number }): React.R
               >
                 {StatusIcon ? (
                   <MatterPip tone={MATTER_STATUS_TONES[status] ?? 'neutral'} icon={StatusIcon}>
-                    {t(`matters.status.${matter.status}`, { defaultValue: matter.status })}
+                    {enumLabel(t, 'matters.status', matter.status, { onUnknown: 'generic' }).text}
                   </MatterPip>
                 ) : null}
                 <span className="min-w-0 flex-1 truncate text-body text-ink-fg">

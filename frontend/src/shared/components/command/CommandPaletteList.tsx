@@ -11,6 +11,7 @@ import {
   X
 } from 'lucide-react'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
@@ -37,10 +38,7 @@ interface GroupHeaderProps {
 }
 
 function GroupHeader({ title, countLabel, subtitle, aside }: GroupHeaderProps): React.ReactElement {
-  const textClass = useCjkMonoSwap(
-    'text-micro font-mono uppercase tracking-[0.08em]',
-    'text-aux'
-  )
+  const textClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-[0.08em]', 'text-aux')
   return (
     <h2 className={cn(textClass, 'text-ink-fg-2 px-5 py-1.5 flex items-center gap-2')}>
       <span>{title}</span>
@@ -80,7 +78,10 @@ function TextGroupHeader({ title }: { title: string }): React.ReactElement {
   return <h2 className="truncate px-5 py-1.5 text-aux text-ink-fg-2">{title}</h2>
 }
 
-function optionProps(idx: number, highlight: number): React.ComponentProps<'li'> & {
+function optionProps(
+  idx: number,
+  highlight: number
+): React.ComponentProps<'li'> & {
   'data-flat-idx': number
 } {
   const selected = idx === highlight
@@ -147,7 +148,6 @@ export interface CommandPaletteListProps {
   aiHits: SearchHit[]
   showAiEmpty: boolean
   showEmailGroup: boolean
-  countLabel: string
   lastLatencyMs: number | null
 }
 
@@ -164,7 +164,6 @@ export function CommandPaletteList({
   aiHits,
   showAiEmpty,
   showEmailGroup,
-  countLabel,
   lastLatencyMs
 }: CommandPaletteListProps): React.ReactElement {
   const { t } = useTranslation()
@@ -238,7 +237,10 @@ export function CommandPaletteList({
 
             {jumpItems.length > 0 && (
               <>
-                <GroupHeader title={t('palette.groups.jump')} countLabel={String(jumpItems.length)} />
+                <GroupHeader
+                  title={t('palette.groups.jump')}
+                  countLabel={String(jumpItems.length)}
+                />
                 <div className="px-3 space-y-px">
                   {jumpItems.map((j, i) => (
                     <li
@@ -324,22 +326,23 @@ export function CommandPaletteList({
                             </span>
                           </button>
                           <RowHint shortcut="paletteRemoveRecent" label={t('palette.kbd.remove')} />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              row.remove()
-                              focusInput()
-                            }}
-                            title={removeLabel}
-                            aria-label={removeLabel}
-                            className={cn(
-                              'relative z-10 text-ink-fg-3 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0',
-                              !selected &&
-                                'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-                            )}
-                          >
-                            <RemoveIcon size={12} strokeWidth={2} />
-                          </button>
+                          <HoverTip asChild text={removeLabel}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                row.remove()
+                                focusInput()
+                              }}
+                              aria-label={removeLabel}
+                              className={cn(
+                                'relative z-10 text-ink-fg-3 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0',
+                                !selected &&
+                                  'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                              )}
+                            >
+                              <RemoveIcon size={12} strokeWidth={2} />
+                            </button>
+                          </HoverTip>
                         </div>
                       )
                     })}
@@ -523,7 +526,9 @@ export function CommandPaletteList({
                     />
                   )}
                   <div className="text-aux text-ink-fg-1">
-                    {isSearchingContacts ? t('palette.searching') : t('palette.contacts.emptyTitle')}
+                    {isSearchingContacts
+                      ? t('palette.searching')
+                      : t('palette.contacts.emptyTitle')}
                   </div>
                   {!isSearchingContacts ? (
                     <div className="text-center text-aux text-ink-fg-3">
@@ -625,7 +630,12 @@ export function CommandPaletteList({
             />
             {aiSearching && (
               <div className="px-5 py-1.5 flex items-center gap-2 text-aux text-ink-fg-2">
-                <Sparkles size={14} strokeWidth={1.75} className="shrink-0 text-coral" aria-hidden />
+                <Sparkles
+                  size={14}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-coral"
+                  aria-hidden
+                />
                 <PaletteThinkingPhrases phase={aiPhase} detail={aiPhaseDetail} />
               </div>
             )}
@@ -694,7 +704,7 @@ export function CommandPaletteList({
           <>
             <GroupHeader
               title={t('palette.groups.email')}
-              countLabel={failed.email ? undefined : countLabel}
+              countLabel={failed.email ? undefined : String(dedupedHits.length)}
               aside={
                 isSearching ? (
                   <>
@@ -770,7 +780,10 @@ export function CommandPaletteList({
                         </div>
                         <div className="flex flex-wrap justify-center gap-x-2.5 gap-y-1">
                           {SEARCH_SYNTAX_HINTS.map((h) => (
-                            <span key={h.token} className="text-micro inline-flex items-center gap-1">
+                            <span
+                              key={h.token}
+                              className="text-micro inline-flex items-center gap-1"
+                            >
                               <code className="font-mono text-ink-fg-1 bg-ink-fg/[0.06] px-1 py-px rounded">
                                 {h.token}
                               </code>
@@ -849,7 +862,7 @@ export function CommandPaletteList({
                   : undefined
               }
             >
-              {t('palette.email.countLabel', { n: search.hits.length, total: totalIndexed })}
+              {t('palette.email.countLabel', { n: dedupedHits.length, total: totalIndexed })}
             </span>
           )}
         </span>

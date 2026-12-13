@@ -253,7 +253,6 @@
       "filterUnread": "Show unread only",
       "filterFlagged": "Show flagged only",
       "filterHasAttach": "Show emails with attachments only",
-      "calViewRecurring": "Switch to recurring meetings view",
       "contactsBack": "Back to the previous person",
       "toggleBatchSelect": "Select or deselect this email"
     },
@@ -286,7 +285,25 @@
       "compose": "Message you're writing · {subject}",
       "providers": "Model providers",
       "provider": "This provider · {name}",
-      "skillPacks": "Skills"
+      "skillPacks": "Skills",
+      "today": "Today",
+      "contacts": "Contacts",
+      "contact": "This contact · {name}"
+    },
+    "today": {
+      "resolveSignal": "Mark “{title}” as handled",
+      "snoozeSignal": "Snooze “{title}”",
+      "dismissSignal": "Dismiss “{title}”",
+      "replyDone": "“{title}” needs no reply",
+      "nextSection": "Jump to the next section",
+      "retrySources": "Reload the sections that failed"
+    },
+    "contacts": {
+      "openAgentDrawer": "Open the contacts agent's suggestions",
+      "showAll": "Show all contacts",
+      "showKnown": "Show only people you correspond with",
+      "lockName": "Lock the name so cleanup leaves it alone",
+      "unlockName": "Unlock the name"
     },
     "commands": {
       "title": "Commands",
@@ -306,6 +323,7 @@
       "restartBackend": "Restart background service ({count, plural, one {# change} other {# changes}} pending)",
       "checkUpdateFailed": "Couldn't check for updates",
       "openNotifications": "Open notifications",
+      "markAllNotificationsRead": "Mark all notifications as read",
       "shortcutHelp": "Show keyboard shortcuts",
       "reply": "Reply",
       "replyAll": "Reply all",
@@ -371,11 +389,6 @@
     },
     "noResults": "No matches · try a different query",
     "searching": "Searching…",
-    "lang": {
-      "detected": "Detected input language",
-      "zh": "中",
-      "en": "EN"
-    },
     "aria": {
       "label": "Command palette · search and jump",
       "list": "Search results"
@@ -409,7 +422,7 @@
       "libraryMeta": "Files in your local folders"
     },
     "email": {
-      "countLabel": "{n} / {total}",
+      "countLabel": "{n, plural, one {# match} other {# matches}} · {total} emails indexed",
       "latencyTitle": "This search took {ms} ms",
       "untitled": "(no subject)",
       "fromAttachment": "Matched in attachment {filename}",
@@ -418,7 +431,7 @@
       "emptyHint": "Try a shorter query or different wording",
       "errorTitle": "Search failed",
       "errorHint": "This doesn't mean nothing matched — try again",
-      "retry": "Search again",
+      "searchAgain": "Search again",
       "syntaxLabel": "Search by field",
       "syntaxFrom": "sender",
       "syntaxAfter": "after date",
@@ -759,6 +772,7 @@
       "title": "Version v{version} is ready",
       "restartCta": "Restart & update",
       "dismiss": "Later",
+      "dismissHint": "Hide for now. It shows again next time you open the app",
       "availableTitle": "New version v{version} released",
       "openCta": "Download"
     }
@@ -973,7 +987,7 @@
       "proposalChanges": "{count, plural, one {# change} other {# changes}}",
       "proposalConfidence": "{percent}% confidence",
       "dispatchAsked": "The agent is waiting on an answer",
-      "dispatchFailed": "This run failed ({code})"
+      "dispatchFailed": "This run didn't finish: {reason}"
     },
     "trigger": {
       "manual": "manual run",
@@ -981,7 +995,8 @@
       "schedule": "schedule rule",
       "emailFilter": "mail rule",
       "calendarChange": "calendar change",
-      "calendarBefore": "pre-meeting"
+      "calendarBefore": "pre-meeting",
+      "other": "automatic"
     },
     "run": {
       "stashMiss": "This approval expired (timed out or the app restarted) — the run record is still readable."
@@ -995,7 +1010,7 @@
       "dismissBack": "Back"
     },
     "dispatch": {
-      "cancel": "Cancel dispatch",
+      "cancelDispatch": "Cancel dispatch",
       "answerLabel": "Answer the agent",
       "answerPlaceholder": "Give it the piece it is missing",
       "answerConfirm": "Answer",
@@ -1158,6 +1173,18 @@
     "notificationsFailed": "Couldn't load notifications",
     "snoozeFailed": "Couldn't snooze. {reason}",
     "snoozedHour": "Snoozed for 1 hour",
+    "loading": "Loading…",
+    "age": {
+      "underMinute": "under 1 min",
+      "minutes": "{n}m",
+      "hours": "{n}h",
+      "days": "{n}d"
+    },
+    "countdown": {
+      "minutes": "in {m}m",
+      "hours": "in {h}h",
+      "hoursMinutes": "in {h}h {m}m"
+    },
     "footer": {
       "ai24h": "AI usage, last 24 hours"
     }

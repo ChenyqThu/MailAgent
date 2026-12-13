@@ -140,13 +140,13 @@ export function useTodaySections(): TodaySectionsData {
         {
           groups: base.groups,
           meet: buildMeetItems(agenda.data ?? [], nowMs, ctx),
-          reply: buildReplyItems(data.reply),
+          reply: buildReplyItems(data.reply, t),
           reports: buildReportItems(visibleReports, window, ctx)
         },
         nowMs,
         ctx
       ),
-    [base.groups, agenda.data, data.reply, visibleReports, window, nowMs, ctx]
+    [base.groups, agenda.data, data.reply, visibleReports, window, nowMs, ctx, t]
   )
 
   const byId = useMemo(

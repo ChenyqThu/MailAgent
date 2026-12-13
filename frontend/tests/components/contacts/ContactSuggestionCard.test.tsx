@@ -208,7 +208,7 @@ describe('ContactSuggestionCard · 五类结论句', () => {
     renderCard(suggestion('identity', { contact_ids: [3], payload: { field: 'phone' } }), {
       onOpenPerson
     })
-    fireEvent.click(screen.getByTitle('打开 Sara Okafor'))
+    fireEvent.click(screen.getByRole('button', { name: '打开 Sara Okafor' }))
     expect(onOpenPerson).toHaveBeenCalledWith(3)
 
     cleanup()

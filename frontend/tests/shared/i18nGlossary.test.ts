@@ -17,22 +17,7 @@ import { loadLocaleDict } from '../helpers/loadLocale'
  * KNOWN_VIOLATIONS 是还没清掉的存量，只许删不许加：修掉一条就从表里删掉它，
  * 表里有、实际已经没有的条目也会报错。新写的文案碰到这里的检查，直接按「推荐」改。
  */
-const KNOWN_VIOLATIONS: readonly string[] = [
-  'cancelLeaf en-US/today.dispatch.cancel',
-  'cancelLeaf zh-CN/today.dispatch.cancel',
-  'notionSync zh-CN/calendar.recurring.replayNoUid',
-  'notionSync zh-CN/calendar.recurring.replayTitle',
-  'notionSync zh-CN/calendar.replay',
-  'notionSync zh-CN/calendar.replayFail',
-  'notionSync zh-CN/calendar.replayOk',
-  'notionSync zh-CN/calendar.subtitle',
-  'reloadOld zh-CN/library.history.conflictBody',
-  'retryInLoadHint zh-CN/calendar.error.hint',
-  'retryLeaf zh-CN/palette.email.retry',
-  'tryAgain zh-CN/calendar.empty.syncFailedHint',
-  'tryAgain zh-CN/contacts.toast.saveFailedKept',
-  'tryAgain zh-CN/library.agent.conflictRetryNote'
-]
+const KNOWN_VIOLATIONS: readonly string[] = []
 
 const LOCALES: readonly GlossaryLocale[] = ['zh-CN', 'en-US']
 

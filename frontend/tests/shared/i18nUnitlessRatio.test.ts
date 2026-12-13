@@ -10,9 +10,7 @@ import { loadLocaleDict, type SupportedLocale } from '../helpers/loadLocale'
  */
 const KNOWN_UNITLESS: readonly string[] = [
   'en-US/chat.tools.summary',
-  'en-US/palette.email.countLabel',
-  'zh-CN/chat.tools.summary',
-  'zh-CN/palette.email.countLabel'
+  'zh-CN/chat.tools.summary'
 ]
 
 const LOCALES: readonly SupportedLocale[] = ['zh-CN', 'en-US']

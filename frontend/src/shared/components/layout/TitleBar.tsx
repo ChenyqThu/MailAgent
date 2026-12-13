@@ -26,9 +26,9 @@ import { Menu } from 'lucide-react'
 
 import { AnimatedIconActiveProvider, CircleHelpIcon, SearchIcon } from '@shared/components/icons'
 import { TabStrip } from '@shared/components/tabs/TabStrip'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useCommandPalette } from '@shared/state/command-palette'
 import { openKeyboardHelp } from '@shared/state/keyboard-help'
 import { useNavSecondCollapsed, useNavShell } from '@shared/state/nav-shell'
@@ -48,45 +48,47 @@ function ChromeCluster(): React.ReactElement {
   return (
     <>
       <UpdateIndicator />
-      <button
-        type="button"
-        onClick={togglePalette}
-        onPointerEnter={() => setSearchActive(true)}
-        onPointerLeave={() => setSearchActive(false)}
-        onFocus={() => setSearchActive(true)}
-        onBlur={() => setSearchActive(false)}
-        title={t('search.title')}
-        aria-label={t('search.title')}
-        style={NO_DRAG}
-        className={cn(
-          'group flex items-center gap-1.5 px-2 py-1 rounded-[var(--r-ctl)]',
-          'text-aux text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3',
-          'transition-colors duration-fast'
-        )}
-      >
-        <AnimatedIconActiveProvider active={searchActive}>
-          <SearchIcon size={13} strokeWidth={2} />
-        </AnimatedIconActiveProvider>
-        <Kbd shortcut="commandPalette" className="group-hover:bg-ink-4" />
-      </button>
+      <HoverTip asChild side="bottom" text={t('search.title')}>
+        <button
+          type="button"
+          onClick={togglePalette}
+          onPointerEnter={() => setSearchActive(true)}
+          onPointerLeave={() => setSearchActive(false)}
+          onFocus={() => setSearchActive(true)}
+          onBlur={() => setSearchActive(false)}
+          aria-label={t('search.title')}
+          style={NO_DRAG}
+          className={cn(
+            'group flex items-center gap-1.5 px-2 py-1 rounded-[var(--r-ctl)]',
+            'text-aux text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3',
+            'transition-colors duration-fast'
+          )}
+        >
+          <AnimatedIconActiveProvider active={searchActive}>
+            <SearchIcon size={13} strokeWidth={2} />
+          </AnimatedIconActiveProvider>
+          <Kbd shortcut="commandPalette" className="group-hover:bg-ink-4" />
+        </button>
+      </HoverTip>
       {/* 08-20 — 统一通知中心铃铛，chrome 上唯一的告警/待办入口（M3 批 C5 收编了
           SystemAlertBadge 与 TitleBarAgentPendingBadge）。 */}
       <NotificationBellBadge />
       <ThemeToggleButton />
-      <button
-        type="button"
-        onClick={openKeyboardHelp}
-        title={shortcutHint(t('nav.shortcuts'), 'shortcutHelp')}
-        aria-label={t('nav.shortcuts')}
-        style={NO_DRAG}
-        className={cn(
-          'flex items-center justify-center p-1.5 rounded',
-          'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4',
-          'transition-colors duration-fast'
-        )}
-      >
-        <CircleHelpIcon size={13} strokeWidth={2} />
-      </button>
+      <HoverTip asChild side="bottom" text={t('nav.shortcuts')} shortcut="shortcutHelp">
+        <button
+          type="button"
+          onClick={openKeyboardHelp}
+          aria-label={t('nav.shortcuts')}
+          style={NO_DRAG}
+          className={cn(
+            'flex items-center justify-center p-1.5 rounded',
+            'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4',
+            'transition-colors duration-fast'
+          )}
+        >
+          <CircleHelpIcon size={13} strokeWidth={2} />
+        </button>
+      </HoverTip>
     </>
   )
 }
@@ -114,18 +116,19 @@ export function TitleBar(): React.ReactElement {
       >
         <div className="topbar-left-inner">
           {drawer ? (
-            <button
-              type="button"
-              onClick={() => useNavShell.getState().setDrawerOpen(!drawerOpen)}
-              title={t('nav.drawer')}
-              aria-label={t('nav.drawer')}
-              aria-expanded={drawerOpen}
-              data-nav-drawer-toggle
-              style={NO_DRAG}
-              className="flex items-center justify-center p-1.5 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
-            >
-              <Menu size={16} strokeWidth={2} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('nav.drawer')}>
+              <button
+                type="button"
+                onClick={() => useNavShell.getState().setDrawerOpen(!drawerOpen)}
+                aria-label={t('nav.drawer')}
+                aria-expanded={drawerOpen}
+                data-nav-drawer-toggle
+                style={NO_DRAG}
+                className="flex items-center justify-center p-1.5 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
+              >
+                <Menu size={16} strokeWidth={2} />
+              </button>
+            </HoverTip>
           ) : (
             <>
               {/* 72px reservation for real macOS traffic lights (hiddenInset). */}

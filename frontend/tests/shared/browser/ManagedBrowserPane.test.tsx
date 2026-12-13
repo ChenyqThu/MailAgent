@@ -184,8 +184,27 @@ describe('ManagedBrowserPane', () => {
     })
 
     await waitFor(() => expect(screen.getByText('browserPane.notInstalledTitle')).toBeTruthy())
+    // 后台只有中文原文：正文用本地文案，不直接显示它。
+    expect(screen.getByText('browserPane.notInstalledHint')).toBeTruthy()
+    expect(screen.queryByText('请先安装 Browser Use')).toBeNull()
     fireEvent.click(screen.getByText('browserPane.openConnectors'))
     expect(onOpenConnectors).toHaveBeenCalledTimes(1)
+  })
+
+  test('断开卡片不把后台原始异常当标题：标题固定，原因按错误码说人话，原文只进复制详情', async () => {
+    render(<ManagedBrowserPane mode="sidebar" />)
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1))
+    const ws = FakeWebSocket.instances[0]
+    ws.emitJson({
+      type: 'error',
+      code: 'E_INTERNAL',
+      message: "KeyError: 'targetId'"
+    })
+    ws.onclose?.()
+    await waitFor(() => expect(screen.getByText('browserPane.disconnected')).toBeTruthy())
+    expect(screen.getByText('errors.server')).toBeTruthy()
+    expect(screen.queryByText(/KeyError/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'common.copyDetails' })).toBeTruthy()
   })
 
   test('consumes pendingUrl on connect and opens inline cookie manager via more menu', async () => {

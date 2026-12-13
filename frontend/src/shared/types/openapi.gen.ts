@@ -6727,7 +6727,7 @@ export interface TodayReplyItem {
   messages?: TodayReplyItem[] | null
   source?: 'mail'
   title: string
-  action?: string
+  action: string
   why: string
   meta: string
   atIso: string

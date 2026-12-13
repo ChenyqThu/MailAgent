@@ -32,10 +32,13 @@ import {
 
 import type { ContactBackfillProgress, ContactSort, ContactView } from '@shared/api/types/contact'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 
@@ -119,6 +122,7 @@ export interface ContactListPaneProps {
 export function ContactListPane(props: ContactListPaneProps): React.ReactElement {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
+  const countCls = useCjkMonoSwap('font-mono text-micro')
   const [sortMenuOpen, setSortMenuOpen] = useState(false)
   const [groupMenuOpen, setGroupMenuOpen] = useState(false)
   const [qInput, setQInput] = useState('')
@@ -262,10 +266,12 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
   const GroupIcon = GROUP_ICONS[props.groupBy]
   const DensityIcon = props.density === 'compact' ? Layers : ListChecks
 
+  const now = useNowTick()
   const rowProps: ContactRowsProps = {
     rows: props.rows,
     density: props.density,
     selectedId: props.selectedId,
+    now,
     onToggleGroup: props.onToggleGroup,
     ...props.actions
   }
@@ -282,28 +288,29 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
           <h1 className="shrink-0 whitespace-nowrap text-aux font-semibold tracking-[-0.01em] text-ink-fg">
             {t('contacts.nav.title')}
           </h1>
-          <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
+          <span className={cn('shrink-0 tabular-nums text-ink-fg-3', countCls)}>
             {t('contacts.list.count', { count: props.total })}
           </span>
           <span className="flex-1" />
           {props.agentEnabled ? (
-            <button
-              type="button"
-              onClick={props.onOpenAgent}
-              title={t('contacts.agent.pillTitle')}
-              className="relative inline-flex shrink-0 items-center gap-[5px] rounded-full border border-ai/25 bg-ai/[0.09] px-2 py-[3px] text-micro text-ai transition-colors duration-fast ease-standard hover:bg-ai/[0.16]"
-            >
-              <Sparkles size={11} aria-hidden />
-              {t('contacts.agent.pill')}
-              {props.pendingCount > 0 ? (
-                <span
-                  aria-label={t('contacts.agent.pendingBadge', { count: props.pendingCount })}
-                  className="rounded-full bg-ai px-1 font-mono text-micro font-semibold tabular-nums text-white"
-                >
-                  {props.pendingCount}
-                </span>
-              ) : null}
-            </button>
+            <HoverTip asChild side="bottom" text={t('contacts.agent.pillTitle')}>
+              <button
+                type="button"
+                onClick={props.onOpenAgent}
+                className="relative inline-flex shrink-0 items-center gap-[5px] rounded-full border border-ai/25 bg-ai/[0.09] px-2 py-[3px] text-micro text-ai transition-colors duration-fast ease-standard hover:bg-ai/[0.16]"
+              >
+                <Sparkles size={11} aria-hidden />
+                {t('contacts.agent.pill')}
+                {props.pendingCount > 0 ? (
+                  <span
+                    aria-label={t('contacts.agent.pendingBadge', { count: props.pendingCount })}
+                    className="rounded-full bg-ai px-1 font-mono text-micro font-semibold tabular-nums text-white"
+                  >
+                    {props.pendingCount}
+                  </span>
+                ) : null}
+              </button>
+            </HoverTip>
           ) : null}
           <SegmentedControl
             ariaLabel={t('contacts.nav.title')}
@@ -337,25 +344,35 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
               >
                 <X size={11} />
               </button>
-            ) : null}
+            ) : (
+              <Kbd
+                shortcut="contactsSearch"
+                className="shrink-0 rounded border border-ink-border-soft bg-ink-1 px-1.5 py-0.5 font-mono text-meta leading-none text-ink-fg-3"
+              />
+            )}
           </label>
 
           <div className="relative">
-            <button
-              ref={groupTriggerRef}
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={groupMenuOpen}
-              aria-label={t('contacts.groupBy.label')}
-              title={`${t('contacts.groupBy.label')}：${groupByLabel(props.groupBy)}`}
-              onClick={() => setGroupMenuOpen((open) => !open)}
-              className={cn(
-                TOOL_BUTTON_CLASS,
-                (groupMenuOpen || props.groupBy !== 'none') && 'bg-ink-fg/[0.08] text-ink-fg'
-              )}
+            <HoverTip
+              asChild
+              side="bottom"
+              text={t('contacts.groupBy.current', { value: groupByLabel(props.groupBy) })}
             >
-              <GroupIcon size={14} />
-            </button>
+              <button
+                ref={groupTriggerRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={groupMenuOpen}
+                aria-label={t('contacts.groupBy.label')}
+                onClick={() => setGroupMenuOpen((open) => !open)}
+                className={cn(
+                  TOOL_BUTTON_CLASS,
+                  (groupMenuOpen || props.groupBy !== 'none') && 'bg-ink-fg/[0.08] text-ink-fg'
+                )}
+              >
+                <GroupIcon size={14} />
+              </button>
+            </HoverTip>
             <Popmenu
               open={groupMenuOpen}
               onClose={() => setGroupMenuOpen(false)}
@@ -368,18 +385,23 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
           </div>
 
           <div className="relative">
-            <button
-              ref={sortTriggerRef}
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={sortMenuOpen}
-              aria-label={t('contacts.sort.label')}
-              title={`${t('contacts.sort.label')}：${t(`contacts.sort.${props.sort}`)}`}
-              onClick={() => setSortMenuOpen((open) => !open)}
-              className={cn(TOOL_BUTTON_CLASS, sortMenuOpen && 'bg-ink-fg/[0.08] text-ink-fg')}
+            <HoverTip
+              asChild
+              side="bottom"
+              text={t('contacts.sort.current', { value: t(`contacts.sort.${props.sort}`) })}
             >
-              <ArrowUpDown size={14} />
-            </button>
+              <button
+                ref={sortTriggerRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={sortMenuOpen}
+                aria-label={t('contacts.sort.label')}
+                onClick={() => setSortMenuOpen((open) => !open)}
+                className={cn(TOOL_BUTTON_CLASS, sortMenuOpen && 'bg-ink-fg/[0.08] text-ink-fg')}
+              >
+                <ArrowUpDown size={14} />
+              </button>
+            </HoverTip>
             <Popmenu
               open={sortMenuOpen}
               onClose={() => setSortMenuOpen(false)}
@@ -391,24 +413,31 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
             />
           </div>
 
-          <button
-            type="button"
-            aria-label={t('contacts.density.label')}
-            title={
+          {/* 开关按钮：aria-pressed 报当前是不是宽松；悬停写点了会怎样，不写成一个状态名。 */}
+          <HoverTip
+            asChild
+            side="bottom"
+            text={t(
               props.density === 'compact'
-                ? t('contacts.density.comfortable')
-                : t('contacts.density.compact')
-            }
-            onClick={() =>
-              props.onDensityChange(props.density === 'compact' ? 'comfortable' : 'compact')
-            }
-            className={cn(
-              TOOL_BUTTON_CLASS,
-              props.density === 'comfortable' && 'bg-ink-fg/[0.08] text-ink-fg'
+                ? 'contacts.density.switchToComfortable'
+                : 'contacts.density.switchToCompact'
             )}
           >
-            <DensityIcon size={14} />
-          </button>
+            <button
+              type="button"
+              aria-label={t('contacts.density.comfortableToggle')}
+              aria-pressed={props.density === 'comfortable'}
+              onClick={() =>
+                props.onDensityChange(props.density === 'compact' ? 'comfortable' : 'compact')
+              }
+              className={cn(
+                TOOL_BUTTON_CLASS,
+                props.density === 'comfortable' && 'bg-ink-fg/[0.08] text-ink-fg'
+              )}
+            >
+              <DensityIcon size={14} />
+            </button>
+          </HoverTip>
         </div>
 
         {props.view === 'all' ? (
@@ -467,15 +496,29 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
             fill
             icon={<Search size={20} strokeWidth={1.5} />}
             title={t('contacts.empty.search', { q: qInput.trim() })}
-            hint={t('contacts.empty.searchHint')}
+            hint={t(
+              props.view === 'all' ? 'contacts.empty.searchHintAll' : 'contacts.empty.searchHint'
+            )}
             action={
-              <button
-                type="button"
-                onClick={() => setQInput('')}
-                className="rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3"
-              >
-                {t('contacts.search.clear')}
-              </button>
+              <div className="flex items-center gap-2">
+                {/* 「来往」视图只含有往来的人；换到「全部」，搜索词保留。 */}
+                {props.view !== 'all' ? (
+                  <button
+                    type="button"
+                    onClick={() => props.onViewChange('all')}
+                    className="rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3"
+                  >
+                    {t('contacts.empty.searchInAll')}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setQInput('')}
+                  className="rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3"
+                >
+                  {t('contacts.search.clear')}
+                </button>
+              </div>
             }
           />
         ) : bucketEmpty ? (

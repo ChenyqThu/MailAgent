@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, BookmarkPlus, Search as SearchIcon, X } from 'lucide-react'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
@@ -11,7 +12,7 @@ import { closeCommandPalette, useCommandPalette } from '@shared/state/command-pa
 import { useSearchHistory } from '@shared/state/search-history'
 import type { SearchAgentPhase, SearchHit } from '@shared/api/types'
 import type { PaletteScope } from './paletteMatters'
-import { detectLang, IS_WEB, type ScopeItem } from './commandPaletteTypes'
+import { IS_WEB, type ScopeItem } from './commandPaletteTypes'
 import { useCommandPaletteSearch } from './useCommandPaletteSearch'
 import { useCommandPaletteActions } from './useCommandPaletteActions'
 import { CommandPaletteList } from './CommandPaletteList'
@@ -171,17 +172,11 @@ export function CommandPalette(): React.ReactElement | null {
 
   if (!shouldRender) return null
 
-  const lang = detectLang(query)
-  const langLabel = lang === 'zh' ? t('palette.lang.zh') : t('palette.lang.en')
   const showEmailGroup =
     search.scopeVisibility.showEmail &&
     search.hasQuery &&
     (search.dedupedHits.length > 0 || aiHits.length === 0 || search.failed.email)
   const showAiEmpty = aiCompleted && !aiSearching && aiHits.length === 0
-  const countLabel =
-    search.totalIndexed === null
-      ? `${search.dedupedHits.length}`
-      : t('palette.email.countLabel', { n: search.dedupedHits.length, total: search.totalIndexed })
 
   const scopeItems: ReadonlyArray<ScopeItem> = [
     {
@@ -251,26 +246,20 @@ export function CommandPalette(): React.ReactElement | null {
             aria-activedescendant={flat.length > 0 ? `palette-opt-${highlight}` : undefined}
             className="palette-input flex-1"
           />
-          <span
-            className="lang-pip shrink-0"
-            title={t('palette.lang.detected')}
-            aria-label={t('palette.lang.detected')}
-          >
-            {langLabel}
-          </span>
           {query.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('')
-                actions.switchToPlainSearch()
-              }}
-              title={t('palette.clearQuery')}
-              aria-label={t('palette.clearQuery')}
-              className="text-ink-fg-2 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0"
-            >
-              <X size={14} strokeWidth={2} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('palette.clearQuery')}>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  actions.switchToPlainSearch()
+                }}
+                aria-label={t('palette.clearQuery')}
+                className="text-ink-fg-2 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0"
+              >
+                <X size={14} strokeWidth={2} />
+              </button>
+            </HoverTip>
           )}
         </div>
 
@@ -296,8 +285,6 @@ export function CommandPalette(): React.ReactElement | null {
               <button
                 type="button"
                 onClick={actions.saveCurrentSearch}
-                title={t('palette.saved.save')}
-                aria-label={t('palette.saved.save')}
                 className="ml-auto inline-flex items-center gap-1 text-micro text-ink-fg-2 hover:text-ink-fg transition shrink-0"
               >
                 <BookmarkPlus size={12} strokeWidth={2} className="shrink-0" aria-hidden />
@@ -327,7 +314,11 @@ export function CommandPalette(): React.ReactElement | null {
           <div className="px-4 py-1.5 flex items-start gap-1.5 border-b border-ink-border-soft text-micro text-ink-fg-2 shrink-0">
             <AlertTriangle size={12} strokeWidth={2} className="mt-px shrink-0 text-warn" />
             <span className="leading-snug">
-              {search.parseWarnings.map((w) => search.formatWarning(w)).join('；')}
+              {search.parseWarnings.map((w, i) => (
+                <span key={i} className="block">
+                  {search.formatWarning(w)}
+                </span>
+              ))}
             </span>
           </div>
         )}
@@ -336,15 +327,16 @@ export function CommandPalette(): React.ReactElement | null {
           <div className="px-4 py-1.5 flex items-start gap-1.5 border-b border-ink-border-soft text-micro text-ink-fg-2 shrink-0">
             <AlertTriangle size={12} strokeWidth={2} className="mt-px shrink-0 text-warn" />
             <span className="leading-snug flex-1 min-w-0">{aiError}</span>
-            <button
-              type="button"
-              onClick={() => setAiError(null)}
-              title={t('palette.ai.dismiss')}
-              aria-label={t('palette.ai.dismiss')}
-              className="text-ink-fg-2 hover:text-ink-fg p-0.5 rounded hover:bg-ink-fg/[0.08] transition shrink-0"
-            >
-              <X size={12} strokeWidth={2} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('palette.ai.dismiss')}>
+              <button
+                type="button"
+                onClick={() => setAiError(null)}
+                aria-label={t('palette.ai.dismiss')}
+                className="text-ink-fg-2 hover:text-ink-fg p-0.5 rounded hover:bg-ink-fg/[0.08] transition shrink-0"
+              >
+                <X size={12} strokeWidth={2} />
+              </button>
+            </HoverTip>
           </div>
         )}
 
@@ -383,7 +375,6 @@ export function CommandPalette(): React.ReactElement | null {
           aiHits={aiHits}
           showAiEmpty={showAiEmpty}
           showEmailGroup={showEmailGroup}
-          countLabel={countLabel}
           lastLatencyMs={lastLatencyMs}
         />
       </section>

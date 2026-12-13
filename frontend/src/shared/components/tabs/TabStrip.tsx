@@ -55,9 +55,10 @@ import { CSS } from '@dnd-kit/utilities'
 import { Globe, Pin } from 'lucide-react'
 
 import { PlusIcon, SearchIcon, XIcon } from '@shared/components/icons'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { formatShortcut, shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
 import { NAV_DOMAINS } from '@shared/navigation/registry'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
@@ -331,6 +332,7 @@ export function TabStrip(): React.ReactElement {
   const tabStop = focusKey !== null && order.includes(focusKey) ? focusKey : active
   /** 焦点是不是用键盘移进来的。 */
   const keyboardFocusRef = useRef(false)
+  useKeymapPresence(['tabMove', 'tabCloseFocused'])
   const lastInputRef = useRef<'keyboard' | 'pointer'>('pointer')
   /** 切到别的窗口时焦点所在的元素。切回来会再触发一次 focus，那次不算重新移入。 */
   const windowBlurredRef = useRef<EventTarget | null>(null)
@@ -424,15 +426,15 @@ export function TabStrip(): React.ReactElement {
             kind: 'action',
             id: 'close',
             label: t('tabs.close'),
-            // ⌘W 关的是当前标签，只在菜单指的就是它时标出来。
-            shortcut: menuTab.id === active ? shortcutDisplay('tabClose') : undefined,
+            // ⌘W 关的是当前标签；别的标签在标签条上聚焦时按 ⌫ 关。
+            shortcutId: menuTab.id === active ? 'tabClose' : 'tabCloseFocused',
             onSelect: () => requestCloseTab(menuTab.id)
           },
           {
             kind: 'action',
             id: 'move-left',
             label: t('tabs.menu.moveLeft'),
-            shortcut: formatShortcut('⇧←'),
+            shortcutId: 'tabMove',
             disabled: liveIds.indexOf(menuTab.id) <= 0,
             onSelect: () => moveTab(menuTab.id, -1)
           },
@@ -440,7 +442,7 @@ export function TabStrip(): React.ReactElement {
             kind: 'action',
             id: 'move-right',
             label: t('tabs.menu.moveRight'),
-            shortcut: formatShortcut('⇧→'),
+            shortcutId: 'tabMove',
             disabled: liveIds.indexOf(menuTab.id) >= liveIds.length - 1,
             onSelect: () => moveTab(menuTab.id, 1)
           },
@@ -463,7 +465,7 @@ export function TabStrip(): React.ReactElement {
             kind: 'action',
             id: 'reopen',
             label: t('tabs.menu.reopenClosed'),
-            shortcut: shortcutDisplay('tabReopen'),
+            shortcutId: 'tabReopen',
             disabled: !canReopen,
             onSelect: () => reopenClosedTab()
           }
@@ -484,12 +486,7 @@ export function TabStrip(): React.ReactElement {
       openMenu(key)
       return
     }
-    if (
-      e.shiftKey &&
-      isObjectTab &&
-      keyboardFocusRef.current &&
-      (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
-    ) {
+    if (isObjectTab && keyboardFocusRef.current && matchesKeymap(e, 'tabMove')) {
       handled()
       // 只在真挪动了时记：没挪动就记下，下一次别处改了标签，焦点会被拉回这里。
       if (moveTab(key, e.key === 'ArrowLeft' ? -1 : 1)) refocusAfterMoveRef.current = key
@@ -510,7 +507,7 @@ export function TabStrip(): React.ReactElement {
     if (to !== null) {
       handled()
       elementOf(order[to])?.focus()
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && isObjectTab) {
+    } else if (isObjectTab && matchesKeymap(e, 'tabCloseFocused')) {
       handled()
       requestCloseTab(key)
     }
@@ -554,36 +551,37 @@ export function TabStrip(): React.ReactElement {
         />
         <div className="tstrip-surface" style={{ left: surfLeft, width: surfW }} aria-hidden />
 
-        <div
-          role="tab"
-          aria-selected={active === MAIN_SLOT}
-          tabIndex={tabStop === MAIN_SLOT ? 0 : -1}
-          data-strip-key={MAIN_SLOT}
-          className={`ttab-main ${FOCUS_RING}`}
-          style={NO_DRAG}
-          title={mainTitle}
-          onClick={activateMain}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              activateMain()
-            }
-          }}
-        >
-          {NAV_DOMAINS[mainPage].icon()}
-          <span className="tcrumb">
-            <span>{crumb1}</span>
-            {mainBreadcrumb !== null && (
-              <>
-                {/* 单段时不显分隔符（prd「主标签」）。 */}
-                <span className="tcrumb-sep" aria-hidden>
-                  /
-                </span>
-                <span className="tcrumb-2">{mainBreadcrumb}</span>
-              </>
-            )}
-          </span>
-        </div>
+        <HoverTip asChild side="bottom" text={mainTitle}>
+          <div
+            role="tab"
+            aria-selected={active === MAIN_SLOT}
+            tabIndex={tabStop === MAIN_SLOT ? 0 : -1}
+            data-strip-key={MAIN_SLOT}
+            className={`ttab-main ${FOCUS_RING}`}
+            style={NO_DRAG}
+            onClick={activateMain}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                activateMain()
+              }
+            }}
+          >
+            {NAV_DOMAINS[mainPage].icon()}
+            <span className="tcrumb">
+              <span>{crumb1}</span>
+              {mainBreadcrumb !== null && (
+                <>
+                  {/* 单段时不显分隔符（prd「主标签」）。 */}
+                  <span className="tcrumb-sep" aria-hidden>
+                    /
+                  </span>
+                  <span className="tcrumb-2">{mainBreadcrumb}</span>
+                </>
+              )}
+            </span>
+          </div>
+        </HoverTip>
 
         <div className="tstrip-sep" aria-hidden />
 
@@ -624,18 +622,19 @@ export function TabStrip(): React.ReactElement {
           {/* 「+」新标签页（⌘T 的鼠标入口，原型 .plus）。dogfood 轮4：Chrome 式跟在最后
             一个标签右侧（含收缩中的幽灵 —— 关标签时它随收缩一起左移）；宽度经 PLUS_W
             手动进几何（tabW 公式）。 */}
-          <button
-            type="button"
-            data-strip-key={PLUS_KEY}
-            tabIndex={tabStop === PLUS_KEY ? 0 : -1}
-            className={`tstrip-plus ${FOCUS_RING}`}
-            style={NO_DRAG}
-            title={shortcutHint(t('tabs.newTab'), 'tabNew')}
-            aria-label={t('tabs.newTab')}
-            onClick={openSearchTab}
-          >
-            <PlusIcon size={14} strokeWidth={2} />
-          </button>
+          <HoverTip asChild side="bottom" text={t('tabs.newTab')} shortcut="tabNew">
+            <button
+              type="button"
+              data-strip-key={PLUS_KEY}
+              tabIndex={tabStop === PLUS_KEY ? 0 : -1}
+              className={`tstrip-plus ${FOCUS_RING}`}
+              style={NO_DRAG}
+              aria-label={t('tabs.newTab')}
+              onClick={openSearchTab}
+            >
+              <PlusIcon size={14} strokeWidth={2} />
+            </button>
+          </HoverTip>
         </div>
       </div>
       <Popmenu
@@ -735,7 +734,6 @@ function ObjectTab({
         transform: CSS.Translate.toString(transform),
         transition
       }}
-      title={title}
       onClick={onActivate}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
@@ -754,48 +752,59 @@ function ObjectTab({
       ) : (
         NAV_DOMAINS[TAB_KIND_DOMAIN[tab.kind]].icon()
       )}
-      <span className="ttab-title">{title}</span>
+      {/* 标签宽度有限，悬停标题看全名；标签本身不挂 title，免得和 × 的提示叠在一起。 */}
+      <span className="ttab-title" title={title}>
+        {title}
+      </span>
       {tab.kind === 'email' ? (
         <span
           className={`ttab-retention${dirty ? ' is-dirty' : ''}${tab.pinned === true ? ' is-pinned' : ''}`}
         >
           {dirty && tab.pinned !== true && <span className="ttab-dirty" title={t('tabs.dirty')} />}
-          <button
-            type="button"
-            className="ttab-pin"
-            aria-label={t(tab.pinned === true ? 'tabs.unpin' : 'tabs.pin')}
-            title={t(tab.pinned === true ? 'tabs.unpin' : 'tabs.pin')}
-            aria-pressed={tab.pinned === true}
-            tabIndex={-1}
-            onPointerDown={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation()
-              useTabWorkspace.getState().updateTab(tab.id, { pinned: tab.pinned !== true })
-            }}
-          >
-            <Pin size={12} fill={tab.pinned === true ? 'currentColor' : 'none'} />
-          </button>
+          <HoverTip asChild side="bottom" text={t(tab.pinned === true ? 'tabs.unpin' : 'tabs.pin')}>
+            <button
+              type="button"
+              className="ttab-pin"
+              aria-label={t(tab.pinned === true ? 'tabs.unpin' : 'tabs.pin')}
+              aria-pressed={tab.pinned === true}
+              tabIndex={-1}
+              onPointerDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                useTabWorkspace.getState().updateTab(tab.id, { pinned: tab.pinned !== true })
+              }}
+            >
+              <Pin size={12} fill={tab.pinned === true ? 'currentColor' : 'none'} />
+            </button>
+          </HoverTip>
         </span>
       ) : dirty ? (
         <span className="ttab-dirty" title={t('tabs.dirty')} />
       ) : tab.locked ? (
         <span className="ttab-lock" title={t('tabs.locked')} />
       ) : null}
-      <button
-        type="button"
-        className="ttab-close"
-        aria-label={t('tabs.close')}
-        title={shortcutHint(t('tabs.close'), 'tabClose')}
-        style={NO_DRAG}
-        tabIndex={-1}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose()
-        }}
+      <HoverTip
+        asChild
+        side="bottom"
+        text={t('tabs.close')}
+        // ⌘W 关的是当前标签，只在这一个上标出来。
+        shortcut={selected ? 'tabClose' : undefined}
       >
-        <XIcon size={10} strokeWidth={2.4} />
-      </button>
+        <button
+          type="button"
+          className="ttab-close"
+          aria-label={t('tabs.close')}
+          style={NO_DRAG}
+          tabIndex={-1}
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
+          <XIcon size={10} strokeWidth={2.4} />
+        </button>
+      </HoverTip>
     </div>
   )
 }

@@ -234,7 +234,8 @@ const CATALOG = [
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabClose',
     wired: true,
-    surface: AUTO
+    // ⌘K 命令登记在 paletteCommands（停在主标签上时不出）。
+    surface: MANUAL
   },
   {
     id: 'tabReopen',
@@ -345,7 +346,7 @@ const CATALOG = [
     scope: 'tabs',
     spec: 'shift+left shift+right',
     display: '⇧← / ⇧→',
-    wired: false,
+    wired: true,
     surface: exempt('positional')
   }),
   binding({
@@ -353,7 +354,7 @@ const CATALOG = [
     scope: 'tabs',
     spec: 'backspace delete',
     display: '⌫',
-    wired: false,
+    wired: true,
     surface: twin('tabClose')
   }),
   // ── Inbox ─────────────────────────────────────────────────────────────
@@ -1065,7 +1066,7 @@ const CATALOG = [
     scope: 'calendar',
     labelKey: 'shortcutHelp.binding.calViewRecurring',
     wired: true,
-    surface: AUTO
+    surface: MANUAL
   },
   {
     id: 'calPrevNext',
@@ -1298,7 +1299,8 @@ const CATALOG = [
     spec: 'enter',
     display: '↩',
     wired: true,
-    surface: exempt('navigation')
+    // 回车由拿着焦点的行按钮自己响应，没有哪个按钮可以标这个键。
+    surface: keysOnly('navigation')
   }),
   binding({
     id: 'todayResolve',

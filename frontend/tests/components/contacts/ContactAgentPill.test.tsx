@@ -5,7 +5,7 @@
 //   ② 查询门：同一个条件下待审数查询根本不发，避免无意义轮询。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const agentStatus = vi.fn()
@@ -82,13 +82,16 @@ afterEach(() => {
 describe('ContactListPane · ✨Agent 胶囊', () => {
   test('治理 flag 关 → 胶囊整个不进 DOM', () => {
     renderPane({ agentEnabled: false, pendingCount: 7 })
-    expect(screen.queryByTitle('通讯录 Agent · 待审治理建议')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Agent/ })).toBeNull()
     expect(screen.queryByText('Agent')).toBeNull()
   })
 
   test('flag 开 + 待审 0 → 胶囊在、徽标不在（原型只用 sugCount 门徽标，不门胶囊）', () => {
     renderPane({ pendingCount: 0 })
-    expect(screen.getByTitle('通讯录 Agent · 待审治理建议')).toBeTruthy()
+    const pill = screen.getByRole('button', { name: /^Agent/ })
+    expect(pill.getAttribute('title')).toBeNull()
+    fireEvent.mouseEnter(pill)
+    expect(screen.getByRole('tooltip').textContent).toBe('通讯录 Agent · 待审治理建议')
     expect(screen.queryByLabelText(/条待审建议$/)).toBeNull()
   })
 
@@ -97,7 +100,7 @@ describe('ContactListPane · ✨Agent 胶囊', () => {
     renderPane({ pendingCount: 3, onOpenAgent })
     const badge = screen.getByLabelText('3 条待审建议')
     expect(badge.textContent).toBe('3')
-    screen.getByTitle('通讯录 Agent · 待审治理建议').click()
+    screen.getByRole('button', { name: /^Agent/ }).click()
     expect(onOpenAgent).toHaveBeenCalledTimes(1)
   })
 })

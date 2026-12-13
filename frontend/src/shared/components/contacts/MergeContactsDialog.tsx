@@ -35,7 +35,6 @@ import {
 import { cn } from '@shared/lib/cn'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { offerUndo } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -180,7 +179,9 @@ export function MergeContactsDialog({
   const bId = otherId
   const previewEnabled = open && step === 'preview' && aId !== null && bId !== null
   // A 侧详情在步骤 1 就取 —— merge.sub 的 {name} 与预览都用它。
+  // query-pending-ok: 没读到（a 为 null）且没报错时预览区显示骨架，见下方 MergePreviewSkeleton
   const detailA = useContactDetail(open ? aId : null, open && aId !== null)
+  // query-pending-ok: 同上，b 为 null 且没报错时显示骨架
   const detailB = useContactDetail(previewEnabled ? bId : null, previewEnabled)
   const mattersA = useContactMatters(previewEnabled ? aId : null, previewEnabled)
   const mattersB = useContactMatters(previewEnabled ? bId : null, previewEnabled)
@@ -300,16 +301,19 @@ export function MergeContactsDialog({
         onUndone: () => void refresh(),
         onUndoError: (error) => {
           const reasons = undoBlockReasons(error)
-          toastError(
-            t('undo.failed'),
-            reasons.length === 0
-              ? describeError(error, t).message
-              : t('contacts.merge.undoBlocked', {
-                  reasons: new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-                    reasons.map((reason) => t(`contacts.merge.undoBlock.${reason}`))
-                  )
-                })
-          )
+          toastFailure({
+            title: t('undo.failed'),
+            error,
+            t,
+            detail:
+              reasons.length === 0
+                ? undefined
+                : t('contacts.merge.undoBlocked', {
+                    reasons: new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+                      reasons.map((reason) => t(`contacts.merge.undoBlock.${reason}`))
+                    )
+                  })
+          })
         }
       })
       if (restoreFailed.length > 0) {
@@ -590,18 +594,19 @@ export function MergeContactsDialog({
             {t('common.cancel')}
           </button>
           {step === 'preview' ? (
-            <button
-              type="button"
-              disabled={!ready || !conflictsReady || primary === null || merge.isPending}
+            <Button
+              size="lg"
+              disabled={!ready || !conflictsReady || primary === null}
+              pending={merge.isPending}
               onClick={() => merge.mutate()}
-              className="rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-aux font-medium text-accent-fg disabled:opacity-50"
+              className="text-aux"
             >
               <span className="block max-w-[260px] truncate">
                 {winner
                   ? t('contacts.merge.confirm', { name: contactLabel(winner) })
                   : t('contacts.merge.title')}
               </span>
-            </button>
+            </Button>
           ) : null}
         </DialogFooter>
       </DialogContent>

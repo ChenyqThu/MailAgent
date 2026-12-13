@@ -25,8 +25,9 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Bell } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { DUR } from '@shared/lib/gsap'
 import { useAnchoredPopover } from '@shared/hooks/useAnchoredPopover'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
@@ -144,60 +145,61 @@ export function NotificationBellBadge(): React.ReactElement {
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        title={shortcutHint(label, 'notifications')}
-        aria-live="polite"
-        aria-label={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        // 按钮的 chrome **不随未读变**（与右侧相邻的快捷键帮助按钮同款: rounded / p-1.5 /
-        // ink-fg-2）—— 未读全部落在下面那枚叠加角标上。原先「未读 > 0 换成一颗计数药丸」
-        // 的形态在标题栏里太轻，一屏 chrome 里读不出来 (owner 2026-08-24 dogfood)。
-        className={cn(
-          'group relative flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
-          'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
-        )}
-      >
-        <span className="relative inline-flex">
-          <Bell size={13} strokeWidth={2} />
-          {/* 待办点：**静态**（不 ping）；只在没有计数角标时出场。 */}
-          {showPendingDot && (
-            <span
-              className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-warn"
-              data-testid="notification-pending-dot"
-              aria-hidden
-            />
+      <HoverTip asChild side="bottom" text={label} shortcut="notifications">
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-live="polite"
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          // 按钮的 chrome **不随未读变**（与右侧相邻的快捷键帮助按钮同款: rounded / p-1.5 /
+          // ink-fg-2）—— 未读全部落在下面那枚叠加角标上。原先「未读 > 0 换成一颗计数药丸」
+          // 的形态在标题栏里太轻，一屏 chrome 里读不出来 (owner 2026-08-24 dogfood)。
+          className={cn(
+            'group relative flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
+            'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
           )}
-        </span>
-        {hasUnread && (
-          // 叠加式计数角标（经典 notification badge）。绝对定位到按钮 padding 里，不参与
-          // 布局 ⇒ 撑不高 TitleBar。底色 fail = 本仓 danger token；前景走 accent-fg（每个
-          // 主题各自的 on-danger 前景）—— 写死 text-white 在深色主题的浅红底上过不了对比度。
-          // 数字本身 aria-hidden：aria-label 已经把未读数报过一遍，不重复播报。
-          <span
-            data-testid="notification-unread-badge"
-            aria-hidden
-            className={cn(
-              'absolute -top-0.5 -right-0.5 min-w-[15px] rounded-full px-[3px]',
-              'bg-fail text-accent-fg text-[9.5px] leading-[15px] font-mono font-semibold',
-              'text-center tabular-nums'
+        >
+          <span className="relative inline-flex">
+            <Bell size={13} strokeWidth={2} />
+            {/* 待办点：**静态**（不 ping）；只在没有计数角标时出场。 */}
+            {showPendingDot && (
+              <span
+                className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-warn"
+                data-testid="notification-pending-dot"
+                aria-hidden
+              />
             )}
-            style={{
-              // 1.5px 标题栏底色描边把数字从铃铛笔画里切出来（面板里的未读点同款手法）；
-              // critical 再叠一圈同色光晕 = 加强一档，**不加动画**。
-              boxShadow: critical
-                ? '0 0 0 1.5px rgb(var(--ink-1)), 0 0 0 3.5px rgb(var(--c-fail) / 0.4)'
-                : '0 0 0 1.5px rgb(var(--ink-1))'
-            }}
-          >
-            {unread > COUNT_CAP ? `${COUNT_CAP}+` : unread}
           </span>
-        )}
-      </button>
+          {hasUnread && (
+            // 叠加式计数角标（经典 notification badge）。绝对定位到按钮 padding 里，不参与
+            // 布局 ⇒ 撑不高 TitleBar。底色 fail = 本仓 danger token；前景走 accent-fg（每个
+            // 主题各自的 on-danger 前景）—— 写死 text-white 在深色主题的浅红底上过不了对比度。
+            // 数字本身 aria-hidden：aria-label 已经把未读数报过一遍，不重复播报。
+            <span
+              data-testid="notification-unread-badge"
+              aria-hidden
+              className={cn(
+                'absolute -top-0.5 -right-0.5 min-w-[15px] rounded-full px-[3px]',
+                'bg-fail text-accent-fg text-[9.5px] leading-[15px] font-mono font-semibold',
+                'text-center tabular-nums'
+              )}
+              style={{
+                // 1.5px 标题栏底色描边把数字从铃铛笔画里切出来（面板里的未读点同款手法）；
+                // critical 再叠一圈同色光晕 = 加强一档，**不加动画**。
+                boxShadow: critical
+                  ? '0 0 0 1.5px rgb(var(--ink-1)), 0 0 0 3.5px rgb(var(--c-fail) / 0.4)'
+                  : '0 0 0 1.5px rgb(var(--ink-1))'
+              }}
+            >
+              {unread > COUNT_CAP ? `${COUNT_CAP}+` : unread}
+            </span>
+          )}
+        </button>
+      </HoverTip>
 
       {shouldRender &&
         createPortal(
@@ -207,16 +209,12 @@ export function NotificationBellBadge(): React.ReactElement {
                 ② 以 no-drag 覆盖顶栏 TitleBar/TabStrip 的 drag 区（防止系统拖拽吞掉 mousedown）；
                 ③ z-[59] 压在普通内容之上，严格低于浮窗本体（.theme-popover z-60）与行内 Popmenu（z-[60]）。 */}
             {open && (
-              <div
+              <OverlayScrim
+                dismiss="free"
+                onDismiss={() => setOpen(false)}
                 data-testid="notification-popover-backdrop"
                 aria-hidden="true"
-                onMouseDown={(e) => {
-                  if (e.target instanceof Element && e.target.closest('[data-popmenu-portal]')) {
-                    return
-                  }
-                  setOpen(false)
-                }}
-                className="fixed inset-0 z-[59]"
+                className="z-[59]"
                 style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               />
             )}

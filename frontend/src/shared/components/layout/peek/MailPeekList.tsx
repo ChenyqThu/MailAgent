@@ -58,7 +58,8 @@ export default function MailPeekList({ onNavigate }: PeekListProps): React.React
   const { data: mailboxData } = useQuery({
     queryKey: qk.mailboxes(),
     queryFn: () => mailApi.email.listMailboxes(),
-    staleTime: 30_000
+    staleTime: 30_000,
+    meta: { optional: '只用来挂行尾的未读数，读不到就不挂' }
   })
   const mailboxes = mailboxData ?? []
   const folderRows = flattenFolderTree(tree)

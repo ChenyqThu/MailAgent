@@ -32,6 +32,7 @@ import { ContactDetail } from '@shared/components/contacts/ContactDetail'
 import { resetContactDrafts } from '@shared/components/contacts/contactDrafts'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
+import { useCommandContext } from '@shared/state/command-context'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import { useToastStore } from '@shared/state/toast'
 
@@ -149,7 +150,7 @@ describe('手记', () => {
 
     await screen.findByText('未保存')
     expect(box.value).toBe('很长的新手记')
-    expect(useToastStore.getState().items[0]!.title).toBe('没保存上 · 你写的内容还在，可以再试一次')
+    expect(useToastStore.getState().items[0]!.title).toBe('没保存上 · 你写的内容还在，可以重试')
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(screen.queryByText('未保存')).toBeNull())
@@ -193,7 +194,7 @@ describe('手记', () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalled())
 
     show(8)
-    await screen.findByText('李娜', { selector: 'button[title]:not(.flex-1)' })
+    await screen.findByText('李娜', { selector: 'button:not(.flex-1)' })
     await act(async () => fail())
     expect((await notesBox()).value).toBe('李娜的手记')
 
@@ -486,7 +487,9 @@ describe('邮箱与锁定（乐观写入）', () => {
     expect(toast.action?.kind).toBe('undo')
     expect(toast.detail).toContain('zhang@example.com')
     toast.action!.onClick()
-    await waitFor(() => expect(api.setPrimaryEmail).toHaveBeenLastCalledWith(7, 'zhang@example.com'))
+    await waitFor(() =>
+      expect(api.setPrimaryEmail).toHaveBeenLastCalledWith(7, 'zhang@example.com')
+    )
   })
 
   test('设为主邮箱失败：退回原来的主邮箱并提示', async () => {
@@ -520,9 +523,7 @@ describe('邮箱与锁定（乐观写入）', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '标为曾用' }))
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     useToastStore.getState().items[0]!.action!.onClick()
-    await waitFor(() =>
-      expect(api.setEmailFormer).toHaveBeenLastCalledWith(7, 'zw@old.com', false)
-    )
+    await waitFor(() => expect(api.setEmailFormer).toHaveBeenLastCalledWith(7, 'zw@old.com', false))
   })
 
   test('锁定字段：请求没返回就显示已锁定', async () => {
@@ -567,12 +568,50 @@ describe('返回上一个人', () => {
     expect(useContactNavigation.getState().targetContactId).toBe(8)
   })
 
+  test('焦点在弹窗里时 ⌘[ 不往回跳；⌘K 里的「回到上一个人」照样能用', async () => {
+    useContactNavigation.setState({ trail: [{ from: 8, to: 7 }] })
+    mount()
+    await screen.findByRole('button', { name: '返回李娜' })
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    const button = document.createElement('button')
+    dialog.appendChild(button)
+    document.body.appendChild(dialog)
+    button.focus()
+    fireEvent.keyDown(button, { key: '[', metaKey: true })
+    expect(useContactNavigation.getState().targetContactId).toBeNull()
+    dialog.remove()
+    const command = useCommandContext
+      .getState()
+      .registrations.flatMap((r) => r.commands)
+      .find((c) => c.shortcut === 'contactsBack')
+    expect(command).toBeDefined()
+    act(() => void command!.run())
+    expect(useContactNavigation.getState().targetContactId).toBe(8)
+  })
+
   test('不是从关系卡过来的（路径最后一站不是这个人）就不显示', async () => {
     useContactNavigation.setState({ trail: [{ from: 8, to: 9 }] })
     mount()
     await notesBox()
     expect(screen.queryByRole('button', { name: /^返回/ })).toBeNull()
   })
+})
+
+test('⌘K 里有这个人的动作，单键动作带着同一个键', async () => {
+  mount()
+  await notesBox()
+  const group = useCommandContext.getState().registrations.find((r) => r.key.startsWith('contact:'))
+  expect(group?.title).toBe(i18n.t('palette.context.contact', { name: '张伟' }))
+  const shortcuts = Object.fromEntries(group!.commands.map((c) => [c.id, c.shortcut]))
+  expect(shortcuts).toMatchObject({
+    compose: 'contactsCompose',
+    hide: 'contactsHide',
+    toggleLock: undefined
+  })
+  const lock = group!.commands.find((c) => c.id === 'toggleLock')!
+  act(() => void lock.run())
+  await waitFor(() => expect(api.setLock).toHaveBeenCalledWith(7, 'display_name', true))
 })
 
 test('档案头统计行与加载骨架共用同一套行高', async () => {

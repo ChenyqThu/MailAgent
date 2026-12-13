@@ -5,7 +5,6 @@
 // 🔴 图标纪律见 `parts.tsx` 文件头：原型里 path 缺失、实际渲染为空 svg 的图标
 // （组头的 bot/megaphone/building 等）**不补** —— 那不是 owner 看过的样子。
 
-import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RowComponentProps } from 'react-window'
@@ -40,8 +39,12 @@ export interface ContactRowsProps extends ContactRowActions {
   rows: ContactListRow[]
   density: ContactDensity
   selectedId: number | null
+  /** 列表统一走时的「此刻」（useNowTick），各行的「X 分钟前」一起更新。 */
+  now: number
   onToggleGroup(groupKey: string): void
 }
+
+const CJK_TEXT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 
 function emailDomain(email: string | null): string | null {
   const at = (email ?? '').indexOf('@')
@@ -54,13 +57,11 @@ export function ContactVirtualRow({
   rows,
   density,
   selectedId,
+  now,
   onToggleGroup,
   ...actions
 }: RowComponentProps<ContactRowsProps>): React.ReactElement {
   const { t, i18n } = useTranslation()
-  // render 期不许调 Date.now()（react-hooks/purity）——挂载时取一次快照，
-  // 与 MatterList/MatterDetail 同一模式（相对时间不需要行内实时刷新）。
-  const [now] = useState(() => Date.now())
   const row = rows[index]
   if (!row) return <div style={style} />
 
@@ -79,7 +80,16 @@ export function ContactVirtualRow({
           ) : (
             <ChevronDown size={11} className="shrink-0 text-ink-fg-3" />
           )}
-          <span className="min-w-0 truncate font-mono text-[10.5px] uppercase tracking-[0.08em]">
+          {/* 组名是数据（公司、部门名），界面语言管不住它是不是中文：按内容判断，中文用
+              无衬线正文字号，不放进 10.5px 等宽大写。 */}
+          <span
+            className={cn(
+              'min-w-0 truncate',
+              CJK_TEXT.test(row.label)
+                ? 'text-aux'
+                : 'font-mono text-[10.5px] uppercase tracking-[0.08em]'
+            )}
+          >
             {row.label}
           </span>
           <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-ink-fg-3">

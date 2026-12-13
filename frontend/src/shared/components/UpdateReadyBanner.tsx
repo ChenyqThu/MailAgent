@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { RotateCcw, X } from 'lucide-react'
 
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { RELEASE_DOWNLOAD_URL } from '@shared/lib/appReleases'
@@ -125,18 +126,21 @@ export function UpdateReadyBanner(): React.ReactElement | null {
           </a>
         </Button>
       )}
-      <button
-        type="button"
-        onClick={() => setDismissedVersion(status.latestVersion)}
-        aria-label={t('updater.banner.dismiss', { defaultValue: '稍后' })}
-        className={cn(
-          'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
-          'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-          'transition-colors duration-fast ease-standard'
-        )}
-      >
-        <X className="size-3.5" />
-      </button>
+      {/* 只记在内存里：重启应用后同一个版本还会再提示，悬停说明照实写。 */}
+      <HoverTip asChild side="top" text={t('updater.banner.dismissHint')}>
+        <button
+          type="button"
+          onClick={() => setDismissedVersion(status.latestVersion)}
+          aria-label={t('updater.banner.dismiss', { defaultValue: '稍后' })}
+          className={cn(
+            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
+            'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
+            'transition-colors duration-fast ease-standard'
+          )}
+        >
+          <X className="size-3.5" />
+        </button>
+      </HoverTip>
     </div>
   )
 }

@@ -60,6 +60,7 @@ function renderRow(item: ContactRowDto) {
     rows: [{ type: 'contact', key: `c${item.id}`, item }],
     density: 'compact',
     selectedId: null,
+    now: Date.now(),
     onToggleGroup: vi.fn(),
     ...actions
   }
@@ -141,5 +142,35 @@ describe('通讯录行 · 性别小图标', () => {
     const { container } = renderRow(contact({ gender: 'male' }))
     expect(screen.getByTitle('男').textContent).toBe('')
     expect(container.textContent).not.toContain('男')
+  })
+})
+
+describe('通讯录行 · 分组头', () => {
+  function renderHeader(label: string): HTMLElement {
+    render(
+      <ContactVirtualRow
+        index={0}
+        style={{}}
+        ariaAttributes={{ 'aria-posinset': 1, 'aria-setsize': 1, role: 'listitem' }}
+        rows={[{ type: 'header', key: 'g', label, count: 3, collapsed: false }]}
+        density="compact"
+        selectedId={null}
+        now={Date.now()}
+        onToggleGroup={vi.fn()}
+        {...actions}
+      />
+    )
+    return screen.getByText(label)
+  }
+
+  test('中文组名不放进等宽大写小字', () => {
+    const label = renderHeader('研发中心')
+    expect(label.className).toContain('text-aux')
+    expect(label.className).not.toContain('font-mono')
+  })
+
+  test('英文组名保留等宽大写', () => {
+    const label = renderHeader('Omada Networks')
+    expect(label.className).toContain('font-mono')
   })
 })

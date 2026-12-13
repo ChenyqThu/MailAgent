@@ -14,6 +14,8 @@
  *    `at` 恒毫秒，跨源比较前先折算（`epochToMs`）。
  */
 
+import type { TFunction } from 'i18next'
+
 import type { AgentRunHistoryItem, AgentRunState } from '@shared/api/types'
 import type {
   MatterAttentionKind,
@@ -23,6 +25,8 @@ import type {
   MatterItemDispatchState,
   MatterPendingUpdatesEntry
 } from '@shared/api/types/matter'
+import { attentionReasonText } from '@shared/components/matters/attentionReason'
+import { runErrorText } from '@shared/lib/runErrorText'
 
 /** 纯函数只要 key + 插值；不引 i18next 的 TFunction 类型（同 `matterDayGroups`）。 */
 export type Translate = (key: string, options?: Record<string, unknown>) => string
@@ -40,6 +44,8 @@ interface TodayItemBase {
   title: string
   /** 一等字段：**为什么进队列**。空串 = 组装不出（调用方按缺席渲染，不编一句话填上）。 */
   triageLogic: string
+  /** 原始触发方式或错误码 / 原文。正文已换成人话，这里留给悬停查看。 */
+  triageDetail?: string
   /** 🔴 恒毫秒。run 来自秒 float，这里已折算。 */
   at: number
   severity?: TodaySeverity
@@ -237,7 +243,7 @@ const TRIGGER_LABEL_KEY: Readonly<Record<string, string>> = {
 }
 
 export interface TodayBuildContext {
-  t: Translate
+  t: TFunction
   /** agentId → 显示名。缺席回落 agentId（run 投影本身不带 agent 标题）。 */
   agentTitles: ReadonlyMap<string, string>
   /** ISO → 本地时间串。locale 相关，注入进来让本模块保持纯（也让测试可断言）。 */
@@ -253,7 +259,8 @@ function runTriageLogic(run: AgentRunHistoryItem, ctx: TodayBuildContext): strin
   const kind = run.triggerKind
   if (kind == null || kind.length === 0) return ''
   const labelKey = TRIGGER_LABEL_KEY[kind]
-  const trigger = labelKey === undefined ? kind : ctx.t(labelKey)
+  // 认不出的触发方式不把内部名摆到行上，原名留在 triageDetail 里悬停看。
+  const trigger = ctx.t(labelKey ?? 'today.trigger.other')
   const iso = run.triggerFiredAtIso
   // 时刻认不出（缺席 / 畸形 ISO）→ 只报触发方式，不显示 "Invalid Date"。
   const at = iso == null || iso.length === 0 ? '' : ctx.formatDateTime(iso)
@@ -273,6 +280,11 @@ function buildRunItems(
     // 标题读 agent 名；投影里没有 agent 标题（那是单条端点才有的 `agentTitle`）。
     title: ctx.agentTitles.get(run.agentId) ?? run.agentId,
     triageLogic: runTriageLogic(run, ctx),
+    ...(run.triggerKind != null &&
+    run.triggerKind.length > 0 &&
+    TRIGGER_LABEL_KEY[run.triggerKind] === undefined
+      ? { triageDetail: run.triggerKind }
+      : {}),
     at: epochToMs(run.finishedAt ?? run.createdAt),
     // severity 只喂「等我处理」的组内排序与色调：等审批 / 失败与通知中心同口径记 warn，
     // 其余读态不着色。
@@ -341,11 +353,8 @@ function buildSignalItems(
       state: 'open',
       kind: signal.kind,
       title: signal.matter?.title ?? publicId,
-      // `why` 是后端写好的中文一句话 —— 例外面的 triage 说明最强的一份现成素材。
       triageLogic:
-        signal.why != null && signal.why.length > 0
-          ? signal.why
-          : ctx.t(`matters.attention.kind.${signal.kind}`),
+        attentionReasonText(signal, ctx.t) || ctx.t(`matters.attention.kind.${signal.kind}`),
       at: signal.first_opened_at ?? signal.last_observed_at ?? 0,
       severity: signal.severity ?? 'info',
       link: { matterPublicId: publicId, signalId: signal.id }
@@ -361,12 +370,27 @@ function dispatchTriageLogic(dispatch: MatterItemDispatch, ctx: TodayBuildContex
     const question = dispatch.question?.question ?? ''
     return question.length > 0 ? question : ctx.t('today.triage.dispatchAsked')
   }
-  // error 是服务端写的 `{code, message?}`（`fail_dispatch`）—— message 更像人话，优先它。
+  const { code, message } = dispatchError(dispatch)
+  const raw = code || message
+  // 和事项详情（MatterItemDispatchBlock）同一套说法；原始码和原文进 triageDetail。
+  return raw.length > 0
+    ? ctx.t('today.triage.dispatchFailed', { reason: runErrorText(raw, ctx.t) })
+    : ''
+}
+
+/** error 是服务端写的 `{code, message?}`（`fail_dispatch`），可能是网关或异常的原文。 */
+function dispatchError(dispatch: MatterItemDispatch): { code: string; message: string } {
   const error = dispatch.error ?? {}
-  const message = typeof error.message === 'string' ? error.message : ''
-  if (message.length > 0) return message
-  const code = typeof error.code === 'string' ? error.code : ''
-  return code.length > 0 ? ctx.t('today.triage.dispatchFailed', { code }) : ''
+  return {
+    code: typeof error.code === 'string' ? error.code : '',
+    message: typeof error.message === 'string' ? error.message : ''
+  }
+}
+
+function dispatchTriageDetail(dispatch: MatterItemDispatch): string {
+  if (dispatch.state === 'awaiting_input') return ''
+  const { code, message } = dispatchError(dispatch)
+  return [code, message].filter((part) => part.length > 0).join(': ')
 }
 
 function buildDispatchItems(
@@ -392,6 +416,7 @@ function buildDispatchItems(
       title: dispatch.item_title ?? dispatch.matter_title ?? publicId,
       matterTitle: dispatch.matter_title ?? publicId,
       triageLogic: dispatchTriageLogic(dispatch, ctx),
+      triageDetail: dispatchTriageDetail(dispatch),
       at: epochToMs(at),
       // 「等人」与「挂了」都记 warn（与 run 的 paused_pending / failed 同口径）：两者的
       // **区分**靠组（waiting vs attention）与行内文案，不靠 severity 分档。

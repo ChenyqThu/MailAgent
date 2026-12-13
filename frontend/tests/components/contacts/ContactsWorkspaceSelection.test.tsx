@@ -118,6 +118,7 @@ vi.mock('@shared/components/contacts/ContactAgentDrawer', () => ({
 import i18n from '@shared/i18n'
 import { ContactsWorkspace } from '@shared/components/contacts/ContactsWorkspace'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
+import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
 
 await i18n.changeLanguage('zh-CN')
@@ -177,6 +178,21 @@ describe('ContactsWorkspace · 冷启动选中', () => {
     await waitFor(() => expect(selectedId()).toBe('102'))
     // 一次都不该以 'known' 发起列表查询（多一次请求 + 一次跳版）。
     expect(listCalls.every((call) => call.view === 'all')).toBe(true)
+  })
+
+  test('⌘K「查看全部联系人」切到「全部」，再执行一次切回「来往」', async () => {
+    renderWorkspace()
+    await waitFor(() => expect(selectedId()).toBe('101'))
+    const switchView = (): PaletteCommand =>
+      useCommandContext
+        .getState()
+        .registrations.filter((r) => r.key.startsWith('contacts:'))
+        .flatMap((r) => r.commands)
+        .find((c) => c.id === 'switchView')!
+    expect(switchView().label).toBe(i18n.t('palette.contacts.showAll'))
+    act(() => void switchView().run())
+    await waitFor(() => expect(listCalls.at(-1)?.view).toBe('all'))
+    expect(switchView().label).toBe(i18n.t('palette.contacts.showKnown'))
   })
 
   test('深链（⌘K / PersonChip）压过冷启动初选', async () => {

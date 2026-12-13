@@ -7,6 +7,7 @@ import {
   Bell,
   Bot,
   Briefcase,
+  CheckCheck,
   Keyboard,
   Languages,
   Moon,
@@ -18,7 +19,8 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Sun,
-  Undo2
+  Undo2,
+  X
 } from 'lucide-react'
 
 import { canRunNow } from '@shared/components/agents/agentRun'
@@ -26,11 +28,16 @@ import { useCustomAgentsEnabled, useReportConfig } from '@shared/components/agen
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
 import { useRunAgent } from '@shared/components/agents/useRunNowWithFeedback'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
+import {
+  useMarkAllNotificationsRead,
+  useNotificationUnreadCount
+} from '@shared/components/notifications/hooks'
+import { bellBadgeState } from '@shared/components/notifications/notificationModel'
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { navigateToDomain } from '@shared/navigation/domain-location'
 import { toggleLocale } from '@shared/i18n'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { describeError } from '@shared/lib/describeError'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useAppearance } from '@shared/state/appearance'
 import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { openNewCompose } from '@shared/state/compose-new'
@@ -38,9 +45,9 @@ import { openKeyboardHelp } from '@shared/state/keyboard-help'
 import { toggleNavPanel, useNavPanelOpen } from '@shared/state/nav-shell'
 import { openNotificationCenter } from '@shared/state/notification-center'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
-import { openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
-import { useTabWorkspace } from '@shared/state/tab-workspace'
-import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
+import { closeActiveTab, openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
+import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
+import { toastInfo, toastSuccess } from '@shared/state/toast'
 import { setUpdaterStatus, updaterStateLabelKey } from '@shared/state/updater'
 
 import { useOpenObjectCommands } from './useOpenObjectCommands'
@@ -61,9 +68,7 @@ export function matchesPaletteQuery(texts: readonly string[], query: string): bo
     .toLowerCase()
     .split(/\s+/)
     .every((token) =>
-      ASCII_RE.test(token)
-        ? words.some((word) => word.startsWith(token))
-        : haystack.includes(token)
+      ASCII_RE.test(token) ? words.some((word) => word.startsWith(token)) : haystack.includes(token)
     )
 }
 
@@ -89,12 +94,15 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const api = useMailApi()
   const navOpen = useNavPanelOpen()
   const hasClosedTab = useTabWorkspace((s) => s.closedStack.length > 0)
+  const hasActiveTab = useTabWorkspace((s) => selectActiveTab(s) !== null)
   const isDark = useAppearance((s) => s.resolvedTheme === 'dark')
   const setThemeMode = useAppearance((s) => s.setThemeMode)
   const navigate = useNavigate()
   const mattersEnabled = useMattersEnabled()
   const restartPending = useRestartStore((s) => s.required && !s.restarting)
   const restartCount = useRestartStore((s) => s.changedKeys.length)
+  const { unread } = bellBadgeState(useNotificationUnreadCount().data)
+  const markAllRead = useMarkAllNotificationsRead().mutate
 
   const { agents } = useReportConfig()
   const customAgentsEnabled = useCustomAgentsEnabled()
@@ -196,6 +204,16 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         run: () => void reopenClosedTab()
       },
       {
+        id: 'closeTab',
+        label: t('palette.keymap.tabClose'),
+        keywords: ['close tab', '关闭标签'],
+        icon: X,
+        shortcut: 'tabClose',
+        // 停在主标签上时没有可关的。
+        enabled: hasActiveTab,
+        run: () => void closeActiveTab()
+      },
+      {
         id: 'toggleNav',
         label: navOpen ? t('palette.commands.collapseNav') : t('palette.commands.expandNav'),
         keywords: ['toggle collapse expand navigation panel sidebar', '侧栏 导航栏'],
@@ -227,6 +245,15 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         run: openNotificationCenter
       },
       {
+        id: 'markAllNotificationsRead',
+        label: t('palette.commands.markAllNotificationsRead'),
+        keywords: ['mark all notifications read clear unread', '通知 全部已读 标为已读'],
+        icon: CheckCheck,
+        // 计数没读到时不出：看不出有没有未读，就不给一个按了可能没反应的命令。
+        enabled: unread !== null && unread > 0,
+        run: () => markAllRead(undefined)
+      },
+      {
         id: 'shortcutHelp',
         label: t('palette.commands.shortcutHelp'),
         keywords: ['keyboard shortcuts help keys', '键盘快捷键 帮助 键位'],
@@ -254,7 +281,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
               })
             )
           } catch (err) {
-            toastError(t('palette.commands.checkUpdateFailed'), describeError(err, t).message)
+            toastFailure({ title: t('palette.commands.checkUpdateFailed'), error: err, t })
           }
         }
       },
@@ -270,10 +297,13 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
       mattersEnabled,
       navOpen,
       hasClosedTab,
+      hasActiveTab,
       isDark,
       setThemeMode,
       restartPending,
-      restartCount
+      restartCount,
+      unread,
+      markAllRead
     ]
   )
 }

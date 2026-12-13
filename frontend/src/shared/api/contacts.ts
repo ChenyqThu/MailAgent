@@ -33,6 +33,7 @@ import type {
   ContactSort,
   ContactSuggestionAdoptResult,
   ContactSuggestionBulkAction,
+  ContactSuggestionBulkReopenResult,
   ContactSuggestionBulkResult,
   ContactSuggestionIgnoreResult,
   ContactSuggestionReopenResult,
@@ -145,6 +146,8 @@ export interface ContactsApi {
   bulkResolveSuggestions(
     action: ContactSuggestionBulkAction
   ): Promise<ContactSuggestionBulkResult>
+  /** 撤销整批忽略：把整批忽略返回的 `ignored_ids` 原样传回。逐条放回，放不回的进 `failed`。 */
+  bulkReopenSuggestions(ids: number[]): Promise<ContactSuggestionBulkReopenResult>
   /** WP7「现在跑一次」。只入队（幂等：当天同一个 Idempotency-Key + 已有 queued/running
    *  则 `coalesced:true`），不等扫描结束。 */
   runAgentScan(): Promise<ContactAgentRunResult>
@@ -282,6 +285,9 @@ export function createContactsApi(baseUrl: string): ContactsApi {
     },
     bulkResolveSuggestions(action) {
       return request(baseUrl, 'POST', '/contacts/suggestions/bulk', { body: { action } })
+    },
+    bulkReopenSuggestions(ids) {
+      return request(baseUrl, 'POST', '/contacts/suggestions/bulk-reopen', { body: { ids } })
     },
     runAgentScan() {
       return request(baseUrl, 'POST', '/contacts/agent/run')

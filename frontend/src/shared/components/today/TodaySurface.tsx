@@ -20,7 +20,12 @@ import { CircleAlert, RefreshCw, Sun } from 'lucide-react'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { StatusChip } from '@shared/components/feedback/StatusChip'
 import { Button } from '@shared/components/ui/button'
-import { useAttentionAction, useItemDispatchAction } from '@shared/components/matters/hooks'
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
+import {
+  useAttentionAction,
+  useItemDispatchAction,
+  type AttentionAction
+} from '@shared/components/matters/hooks'
 import {
   isOverlayMode,
   readComposeTabDraft
@@ -42,7 +47,7 @@ import { TodayNextHardPoint } from './TodayNextHardPoint'
 import { TodaySectionRow } from './TodaySectionRow'
 import { TodayReplyThreadRow } from './TodayReplyThreadRow'
 import { replyThreadIds, useReplyDismiss } from './useReplyDismiss'
-import { TodayListSkeleton } from './TodaySkeleton'
+import { TodayListSkeleton, TodayTimelineSkeleton } from './TodaySkeleton'
 import { TodayTimeline } from './TodayTimeline'
 import { TODAY_GROUP_ICONS, TODAY_GROUP_TONE, TODAY_TONE_CLASS } from './todayVocab'
 import {
@@ -170,14 +175,15 @@ export function TodaySurface(): React.ReactElement {
   )
 
   const signalsById = useMemo(() => {
-    const map = new Map<string, TodaySignalTarget>()
+    const map = new Map<string, TodaySignalTarget & { title: string }>()
     for (const view of sections) {
       for (const group of view.groups) {
         for (const item of group.items) {
           if (item.source === 'signal') {
             map.set(item.id, {
               matterPublicId: item.link.matterPublicId,
-              signalId: item.link.signalId
+              signalId: item.link.signalId,
+              title: item.title
             })
           }
         }
@@ -220,6 +226,85 @@ export function TodaySurface(): React.ReactElement {
   const total = sections.reduce((n, s) => n + s.count, 0)
   // 🔴 一条都没有 + 有一路读失败 ≠「今天没有需要你的事」：那句话会让人不回信、错过会。
   const blank = isError && total === 0
+
+  // ⌘K 打开时焦点已经在面板里：行动作作用于打开面板之前拿着焦点的那一行（E / Z / D 的同一行）。
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const onFocusIn = (evt: FocusEvent): void => {
+      const row = evt.target instanceof Element ? evt.target.closest('[data-today-row]') : null
+      if (row !== null) setFocusedRowId(row.getAttribute('data-today-row'))
+    }
+    root.addEventListener('focusin', onFocusIn)
+    return () => root.removeEventListener('focusin', onFocusIn)
+  }, [])
+  const focusedSignal = focusedRowId === null ? undefined : signalsById.get(focusedRowId)
+  const focusedReply = focusedRowId === null ? undefined : repliesById.get(focusedRowId)
+  const actOnFocusedSignal = (action: AttentionAction): void => {
+    if (focusedSignal !== undefined) {
+      handlers.onSignalAction(focusedSignal.matterPublicId, focusedSignal.signalId, action)
+    }
+  }
+  const signalTitle = { title: focusedSignal?.title ?? '' }
+  const visibleSections = sections.filter((view) => view.count > 0).map((view) => view.id)
+  const nextSection =
+    visibleSections[(visibleSections.indexOf(section) + 1) % visibleSections.length]
+  useRegisterPaletteCommands(
+    'today',
+    [
+      {
+        id: 'resolveSignal',
+        label: t('palette.today.resolveSignal', signalTitle),
+        shortcut: 'todayResolve',
+        enabled: focusedSignal !== undefined,
+        run: () => actOnFocusedSignal('resolved')
+      },
+      // 待回邮件行只有「处理完」一个动作，和 E 键一样是「无需回复」。
+      {
+        id: 'replyDone',
+        label: t('palette.today.replyDone', { title: focusedReply?.title ?? '' }),
+        shortcut: 'todayResolve',
+        enabled: focusedReply !== undefined,
+        run: () => {
+          if (focusedReply !== undefined) dismissReplyThread(focusedReply)
+        }
+      },
+      {
+        id: 'snoozeSignal',
+        label: t('palette.today.snoozeSignal', signalTitle),
+        shortcut: 'todaySnooze',
+        enabled: focusedSignal !== undefined,
+        run: () => actOnFocusedSignal('snoozed')
+      },
+      {
+        id: 'dismissSignal',
+        label: t('palette.today.dismissSignal', signalTitle),
+        shortcut: 'todayDismiss',
+        enabled: focusedSignal !== undefined,
+        run: () => actOnFocusedSignal('dismissed')
+      },
+      {
+        id: 'nextSection',
+        label: t('palette.today.nextSection'),
+        enabled: nextSection !== undefined && nextSection !== section,
+        run: () => {
+          if (nextSection === undefined) return
+          useTodaySection.getState().setSection(nextSection)
+          rootRef.current
+            ?.querySelector<HTMLElement>(`[data-section="${nextSection}"] [data-today-row]`)
+            ?.focus({ preventScroll: true })
+        }
+      },
+      {
+        id: 'retrySources',
+        label: t('palette.today.retrySources'),
+        enabled: isError,
+        run: retryFailed
+      }
+    ],
+    { title: t('palette.context.today'), level: 'page' }
+  )
   const failedNames = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
     failed.map((id) => t(`today.nav.${id}`))
   )
@@ -389,10 +474,10 @@ export function TodaySurface(): React.ReactElement {
             </>
           )}
         </div>
-        {/* 骨架期不出这一列：那时 `sections` 还是空的，画一列「今天没有带时刻的条目」
-            是假话（数据还没到，不是真的没有）。 */}
+        {/* 骨架期只占位不出内容：那时 `sections` 还是空的，画一列「今天没有带时刻的条目」
+            是假话（数据还没到，不是真的没有）；但宽度先占住，数据到时主列不横跳。 */}
         {/* 读失败且一条都没有时同理：「今天没有带时刻的条目」也是假话。 */}
-        {!isPending && !blank && <TodayTimeline sections={sections} />}
+        {isPending ? <TodayTimelineSkeleton /> : !blank && <TodayTimeline sections={sections} />}
       </div>
     </div>
   )

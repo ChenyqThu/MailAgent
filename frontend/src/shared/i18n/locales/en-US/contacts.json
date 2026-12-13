@@ -18,12 +18,16 @@
       "label": "Sort",
       "density": "Exchange volume",
       "recent": "Most recent",
-      "name": "Name"
+      "name": "Name",
+      "current": "Sort: {value}"
     },
     "density": {
       "label": "Density",
       "compact": "Compact",
-      "comfortable": "Comfortable (with profile line)"
+      "comfortable": "Comfortable (with profile line)",
+      "comfortableToggle": "Comfortable density",
+      "switchToComfortable": "Switch to comfortable (with profile line)",
+      "switchToCompact": "Switch to compact"
     },
     "groupBy": {
       "label": "Group by",
@@ -32,7 +36,8 @@
       "dept": "By department",
       "fn": "By function",
       "level": "By seniority",
-      "ungrouped": "Ungrouped"
+      "ungrouped": "Ungrouped",
+      "current": "Group by: {value}"
     },
     "group": {
       "self": "Me",
@@ -92,7 +97,9 @@
       "bucket": "No contacts in the selected types",
       "showAllKinds": "Show all types",
       "search": "No contacts match “{q}”",
-      "searchHint": "Try the address prefix, or look in All for robots, lists and hidden addresses.",
+      "searchHint": "Try the address prefix. Robots, lists and hidden addresses are under All.",
+      "searchHintAll": "Try the address prefix.",
+      "searchInAll": "Search in All",
       "detail": "Pick someone to open their profile",
       "filters": "No contacts match the current filters",
       "filtersHint": "Try a different filter combination."
@@ -327,6 +334,7 @@
       "bulkMergeSkipped": "{count} merge suggestions need one-by-one confirmation",
       "bulkBlocked": "{count} didn’t pass the checks · see “Blocked suggestions”",
       "bulkRemaining": "{count} still awaiting review · press again to keep going",
+      "bulkReopenPartial": "{count} could not be put back in the queue; they may have been handled already",
       "scanQueued": "Contacts check scheduled · new suggestions land here when it finishes",
       "scanCoalesced": "A contacts check is already running · waiting for that one, nothing scheduled twice",
       "promptSaved": "System prompt saved · takes effect on the next scan",
@@ -357,10 +365,8 @@
         "prompt": "{count} suggestions to review",
         "adopt": "Adopt all",
         "ignore": "Dismiss all",
-        "confirmAdopt": "Adopt all {count}?",
-        "confirmIgnore": "Dismiss all {count}?",
-        "confirmAdoptCta": "Adopt {count}",
-        "confirmIgnoreCta": "Dismiss {count}"
+        "confirmAdopt": "Adopting writes these {count} suggestions into the matching contacts. Merge suggestions among them are skipped; confirm those one by one",
+        "confirmAdoptCta": "Adopt {count}"
       },
       "queueTruncated": "Showing {shown} of {total} · bulk actions apply to every pending suggestion",
       "loadFailed": "Couldn't load all suggestions to review",

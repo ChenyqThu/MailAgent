@@ -24,7 +24,6 @@ import { ChevronsLeft, ExternalLink, MessageSquarePlus } from 'lucide-react'
 
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { AnimatedIconActiveProvider } from '@shared/components/icons'
 import {
   isNavEntryActive,
@@ -45,6 +44,7 @@ import {
 import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { CalendarSourcePanel } from '@shared/components/calendar/CalendarSourcePanel'
 import { TodayNavPanel } from '@shared/components/today/TodayNavPanel'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { FEEDBACK_BOARD_URL } from '@shared/feedback/contract'
 import { useFeedbackStore } from '@shared/state/feedback'
@@ -232,16 +232,17 @@ export function DomainPanel({
             {domainLabel}
           </span>
           {onCollapse !== undefined && !peek && (
-            <button
-              type="button"
-              onClick={onCollapse}
-              data-nav-panel-collapse
-              className="shrink-0 p-1 rounded hover:bg-ink-3 active:bg-ink-4 text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast"
-              title={shortcutHint(t('nav.collapse'), 'navToggle')}
-              aria-label={t('nav.collapse')}
-            >
-              <ChevronsLeft size={13} strokeWidth={2} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('nav.collapse')} shortcut="navToggle">
+              <button
+                type="button"
+                onClick={onCollapse}
+                data-nav-panel-collapse
+                className="shrink-0 p-1 rounded hover:bg-ink-3 active:bg-ink-4 text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast"
+                aria-label={t('nav.collapse')}
+              >
+                <ChevronsLeft size={13} strokeWidth={2} />
+              </button>
+            </HoverTip>
           )}
         </div>
 
@@ -291,17 +292,18 @@ export function DomainPanel({
             )}
             <div className="flex items-center justify-between">
               <span>{t('nav.footer.version')}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigateToSettingsTab(navigate, 'general')
-                  scrollToAnchorWhenReady(SETTINGS_ANCHORS.updates)
-                }}
-                title={t('nav.versionTooltip')}
-                className="hover:text-coral transition-colors duration-fast"
-              >
-                v{appVersion}
-              </button>
+              <HoverTip asChild text={t('nav.versionTooltip')}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigateToSettingsTab(navigate, 'general')
+                    scrollToAnchorWhenReady(SETTINGS_ANCHORS.updates)
+                  }}
+                  className="hover:text-coral transition-colors duration-fast"
+                >
+                  v{appVersion}
+                </button>
+              </HoverTip>
             </div>
             <div className="flex items-center justify-between">
               <span>{t('nav.footer.repo')}</span>

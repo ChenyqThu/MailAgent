@@ -14,7 +14,7 @@
 //     导轨与浮层都不知道对方）；
 //   · 拖宽手柄（NavResizeHandle）、rail 底部开合钮 + 面板头钮（三条恢复入口的两条，
 //     第三条 `]` 在 GlobalShortcuts）；
-//   · 远程 web <768 抽屉：`isWebBuild() && belowMd` ⇒ mode='drawer'，左列 off-canvas。
+//   · 远程 web <768 抽屉：`caps.offCanvasNav && belowMd` ⇒ mode='drawer'，左列 off-canvas。
 //
 // 🔴 AppShell 红线：Sidebar 仍是中行的**单个** flex item（外层 aside 自身是
 // flex row 容器，rail + panel 是它的内部列）——AssistantChatDock 兄弟位挤压语义
@@ -24,7 +24,7 @@
 // 条目单源仍是 `@shared/navigation/registry`（Step R）：rail 格与 panel 行都是
 // registry 投影，路由 path 字面量不出现在本文件。
 
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
@@ -34,7 +34,7 @@ import type { EventsConnectionState } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useIsBelowMd } from '@shared/hooks/useMediaQuery'
 import { usePollingFallback } from '@shared/hooks/usePollingFallback'
-import { isWebBuild } from '@shared/lib/buildTarget'
+import { caps } from '@shared/lib/caps'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { isGroupRowUnread } from '@shared/lib/groupUnread'
 import { isInboxMailbox, mailboxForView } from '@shared/lib/mailboxSemantics'
@@ -60,6 +60,8 @@ import {
   useLiveItemDispatches,
   useMattersEnabled
 } from '@shared/components/matters/hooks'
+
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 
 import { DomainPanel } from './DomainPanel'
 import { IconRail } from './IconRail'
@@ -91,8 +93,7 @@ function buildSyncDot(
     case 'reconnecting':
       return {
         dotClass: 'bg-coral/100 animate-pulse motion-reduce:animate-none',
-        title:
-          sseState === 'connecting' ? t('statusbar.sync.tooltipConnecting') : disconnectedTitle
+        title: sseState === 'connecting' ? t('statusbar.sync.tooltipConnecting') : disconnectedTitle
       }
     case 'disconnected':
       return { dotClass: 'bg-fail', title: disconnectedTitle }
@@ -113,6 +114,7 @@ export function Sidebar(): React.ReactElement {
   const navEntries = useVisibleNavEntries()
   const sessionProvenanceEnabled = useSessionProvenanceEnabled()
   const mattersEnabled = useMattersEnabled()
+  // query-optional: 只用来挂导轨角标，读不到就不挂，不显示 0
   const matterAttention = useGlobalAttention(mattersEnabled)
   const matterAttentionCount = matterAttention.data?.items.length ?? 0
   const agentUnreadTotal = useAgentUnreadCount(sessionProvenanceEnabled).total
@@ -134,7 +136,7 @@ export function Sidebar(): React.ReactElement {
   // ── nav-shell store 接线（09-01 侧栏批）─────────────────────────────────────
   // 形态：远程 web <768 走抽屉；Electron 恒 fixed（主窗 minWidth 940，永不 <768）。
   const belowMd = useIsBelowMd()
-  const drawerMode = isWebBuild() && belowMd
+  const drawerMode = caps.offCanvasNav && belowMd
   useLayoutEffect(() => {
     useNavShell.getState().setMode(drawerMode ? 'drawer' : 'fixed')
   }, [drawerMode])
@@ -189,6 +191,16 @@ export function Sidebar(): React.ReactElement {
     if (!effectiveCollapsed) return
     scheduleClose()
   }
+  // 折叠态在导轨格上按 →：立刻打开这一格的 peek，焦点移进去（Tab 会走到下一格）。
+  const [peekAutoFocus, setPeekAutoFocus] = useState(false)
+  const clearPeekAutoFocus = useCallback(() => setPeekAutoFocus(false), [])
+  const handleCellKeyDown = (entry: NavEntry, e: React.KeyboardEvent): void => {
+    if (!effectiveCollapsed || e.key !== 'ArrowRight') return
+    e.preventDefault()
+    clearTimers()
+    useNavShell.getState().openPeek(entry.domain)
+    setPeekAutoFocus(true)
+  }
   // 展开 / 切形态时若还挂着 peek，收掉。
   useEffect(() => {
     if (!effectiveCollapsed) closePeekNow()
@@ -211,6 +223,7 @@ export function Sidebar(): React.ReactElement {
   // rail 底部同步状态点（StatusBar 退役后 sync 段的常驻落位）。
   const sseState = useEventsStatusStore((s) => s.status.state)
   const syncDot = buildSyncDot(t, sseState, pollingInterval)
+  // query-optional: 只用来挂邮件格的未读角标，读不到就不挂
   const { data } = useQuery({
     queryKey: qk.mailboxes(),
     queryFn: () => mailApi.email.listMailboxes(),
@@ -249,8 +262,10 @@ export function Sidebar(): React.ReactElement {
   //     `isGroupRowUnread` 与群列表行 / peek 同一判据）。30s 一拉，SSE 不推它；
   //     没配群聊时 mock / 旧 serve-api 返回空数组或报错都只是「无点」。09-02 对话域拆分
   //     前这颗点挂在对话格上（口径一直是群聊），拆域后随 registry 的 badge 落到群聊格。
+  // query-optional: 只用来挂事项格的进行中圆点，读不到就不挂
   const liveDispatches = useLiveItemDispatches(mattersEnabled)
   const matterRunning = liveDispatches.data?.items.length ?? 0
+  // query-optional: 只用来挂群聊格的未读圆点，读不到就不挂
   const groupSessions = useQuery({
     queryKey: qk.chat.groupOriginSessions(),
     queryFn: () => mailApi.chat.listAllSessions({ origin: 'group' }),
@@ -344,6 +359,7 @@ export function Sidebar(): React.ReactElement {
           onCellHover={handleEntryHover}
           onCellEnter={handleCellEnter}
           onCellLeave={handleCellLeave}
+          onCellKeyDown={handleCellKeyDown}
         />
         {hasPanel && (
           <DomainPanel
@@ -368,16 +384,20 @@ export function Sidebar(): React.ReactElement {
             onClose={closePeekNow}
             onPointerEnter={cancelClose}
             onPointerLeave={scheduleClose}
+            autoFocus={peekAutoFocus}
+            onAutoFocused={clearPeekAutoFocus}
           />
         )}
       </aside>
       {mode === 'drawer' && (
-        <div
+        // 位置和淡入在 nav-shell.css 的 .nav-scrim（排在 Tailwind 之后，压过 inset-0 的 top）。
+        <OverlayScrim
+          dismiss="free"
+          onDismiss={() => useNavShell.getState().setDrawerOpen(false)}
           className="nav-scrim"
           data-nav-scrim
           data-open={drawerOpen ? 'true' : 'false'}
           aria-hidden="true"
-          onClick={() => useNavShell.getState().setDrawerOpen(false)}
         />
       )}
     </>

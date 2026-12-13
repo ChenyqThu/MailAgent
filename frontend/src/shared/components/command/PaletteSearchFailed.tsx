@@ -35,7 +35,7 @@ export function EmailSearchFailedTile({
           selected && 'bg-ink-fg/[0.08]'
         )}
       >
-        {t('palette.email.retry')}
+        {t('palette.email.searchAgain')}
       </button>
     </div>
   )

@@ -203,6 +203,7 @@ describe('buildReplyItems', () => {
     id: 'mail:1',
     source: 'mail',
     title: '主题',
+    action: '需要回复',
     why: '需要回复 · 等了 26 小时',
     meta: '张三',
     atIso: new Date(NOW - 26 * 3600_000).toISOString(),
@@ -211,15 +212,17 @@ describe('buildReplyItems', () => {
     link: { kind: 'mail', internalId: 1 }
   }
 
-  test('后端的 why 原样透传（前端不重拼第二个口径）', () => {
-    const [item] = buildReplyItems([row])
-    expect(item.why).toBe('需要回复 · 等了 26 小时')
+  test('原因按界面语言用 action + waitedMs 组，不用后端的中文 why', () => {
+    const zh = i18n.getFixedT('zh-CN')
+    const [item] = buildReplyItems([{ ...row, why: '后端旧句' }], zh)
+    expect(item.why).toBe(replyWhyText(row, zh))
+    expect(item.why).not.toBe('后端旧句')
     expect(item.atMs).toBe(NOW - 26 * 3600_000)
     expect(item.actionable).toBe(true)
   })
 
-  test('why 为空串时原样保留空串（渲染面据此按缺席处理，不在这里编一句）', () => {
-    const [item] = buildReplyItems([{ ...row, why: '' }])
+  test('action 为空串时原因留空（渲染面据此按缺席处理，不在这里编一句）', () => {
+    const [item] = buildReplyItems([{ ...row, action: '' }], i18n.getFixedT('zh-CN'))
     expect(item.why).toBe('')
   })
 })
@@ -347,30 +350,35 @@ describe('buildTodaySections', () => {
       NOW,
       ctx
     )
-    const reply = buildReplyItems([
-      {
-        id: 'mail:1',
-        source: 'mail',
-        title: '新的',
-        why: 'w',
-        meta: '',
-        atIso: new Date(NOW - 3600_000).toISOString(),
-        waitedMs: 3600_000,
-        actionable: true,
-        link: { kind: 'mail', internalId: 1 }
-      },
-      {
-        id: 'mail:2',
-        source: 'mail',
-        title: '最久的',
-        why: 'w',
-        meta: '',
-        atIso: new Date(NOW - 26 * 3600_000).toISOString(),
-        waitedMs: 26 * 3600_000,
-        actionable: true,
-        link: { kind: 'mail', internalId: 2 }
-      }
-    ])
+    const reply = buildReplyItems(
+      [
+        {
+          id: 'mail:1',
+          source: 'mail',
+          title: '新的',
+          action: '需要回复',
+          why: 'w',
+          meta: '',
+          atIso: new Date(NOW - 3600_000).toISOString(),
+          waitedMs: 3600_000,
+          actionable: true,
+          link: { kind: 'mail', internalId: 1 }
+        },
+        {
+          id: 'mail:2',
+          source: 'mail',
+          title: '最久的',
+          action: '需要回复',
+          why: 'w',
+          meta: '',
+          atIso: new Date(NOW - 26 * 3600_000).toISOString(),
+          waitedMs: 26 * 3600_000,
+          actionable: true,
+          link: { kind: 'mail', internalId: 2 }
+        }
+      ],
+      i18n.getFixedT('zh-CN')
+    )
     const byId = Object.fromEntries(
       buildTodaySections(
         { groups: [{ id: 'waiting', items: [runItem('run:1')] }], meet, reply, reports: [] },

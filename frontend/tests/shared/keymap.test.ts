@@ -351,38 +351,7 @@ describe('每个接线的键位在界面上看得见', () => {
    * useKeymapAction、useKeymapPresence、matchesKeymap 或 ⌘K 命令里的不算。
    * 只许删不许加：给它挂上提示后从这里删掉；确实没有按钮可挂的，在 keymap 里标 keyboardOnly。
    */
-  const KNOWN_INVISIBLE: readonly string[] = [
-    'shortcutHelp',
-    'tabNew',
-    'notifications',
-    'navToggle',
-    'calViewDay',
-    'calViewWeek',
-    'calViewMonth',
-    'calViewAgenda',
-    'calPrevNext',
-    'calToday',
-    'calSync',
-    'calNewEvent',
-    'calClose',
-    'calEditEvent',
-    'calDeleteEvent',
-    'calSubmitEvent',
-    'calNudgeTime',
-    'calNudgeDay',
-    'calAccept',
-    'calTentative',
-    'calDecline',
-    'contactsSearch',
-    'todayOpen',
-    'todaySubmit',
-    'librarySearch',
-    'libraryEdit',
-    'librarySave',
-    'libraryBack',
-    'libraryNew',
-    'libraryHistory'
-  ]
+  const KNOWN_INVISIBLE: readonly string[] = []
 
   test('缺口只许减少', () => {
     const invisible = SHORTCUTS.filter(

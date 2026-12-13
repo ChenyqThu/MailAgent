@@ -8,7 +8,7 @@
 //   · 关闭时机：Esc / 路由变化（DomainPanel 行点击导航后）/ page 清单显式 onNavigate。
 // 🔴 不改 --app-nav-w：浮层脱流，左列边界纹丝不动。
 
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -44,8 +44,13 @@ export interface NavPeekProps {
   onEntryClick(entry: NavEntry): void
   onEntryHover(entry: NavEntry): void
   onClose(): void
+  /** 指针或焦点进入浮层：取消关闭。 */
   onPointerEnter(): void
+  /** 指针或焦点离开浮层：排关闭（焦点回到导轨格时由格自己取消）。 */
   onPointerLeave(): void
+  /** 从导轨格按 → 打开的：挂上后把焦点移进来，然后调 onAutoFocused。默认 false（指针悬停打开）。 */
+  autoFocus?: boolean
+  onAutoFocused?: () => void
 }
 
 export function NavPeek({
@@ -56,9 +61,12 @@ export function NavPeek({
   onEntryHover,
   onClose,
   onPointerEnter,
-  onPointerLeave
+  onPointerLeave,
+  autoFocus = false,
+  onAutoFocused
 }: NavPeekProps): React.ReactElement {
   const { t } = useTranslation()
+  const rootRef = useRef<HTMLDivElement>(null)
   // 入场：挂载后下一帧翻 data-open，让 opacity / translate 过渡跑起来。
   const [entered, setEntered] = useState(false)
   useEffect(() => {
@@ -66,17 +74,34 @@ export function NavPeek({
     return () => cancelAnimationFrame(id)
   }, [])
 
-  // Esc 关。
+  // 键盘进入：焦点给第一个可点的行；清单还在懒加载时先给浮层本身，Tab 再往里走。
+  useEffect(() => {
+    if (!autoFocus) return
+    const root = rootRef.current
+    const first = root?.querySelector<HTMLElement>(
+      '.nav-peek-body :is(a[href], button:not([disabled]), [tabindex="0"])'
+    )
+    ;(first ?? root)?.focus()
+    onAutoFocused?.()
+  }, [autoFocus, onAutoFocused])
+
+  // Esc 关。焦点在浮层里时还给导轨上的这一格，免得掉到 body 上。
+  // 先还焦点再关：格拿到焦点时 peek 还开着，不会再排一次打开。
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault()
+        if (rootRef.current?.contains(document.activeElement) === true) {
+          document
+            .querySelector<HTMLElement>(`[data-nav-rail] .nav-rail-cell[data-domain="${domain}"]`)
+            ?.focus()
+        }
         onClose()
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, domain])
 
   // 路由变了（DomainPanel 行 / 设置 tab 行导航）→ 关。首次挂载那一拍不算。
   const href = useRouterState({ select: (s) => s.location.href })
@@ -90,14 +115,20 @@ export function NavPeek({
 
   return (
     <div
+      ref={rootRef}
       className="nav-peek glass-pop"
       data-nav-peek={domain}
       data-open={entered ? 'true' : 'false'}
       role="dialog"
       aria-label={t('nav.peekTitle', { domain: navDomainLabel(domain, t) })}
+      tabIndex={-1}
       style={{ width }}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
+      onFocus={onPointerEnter}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onPointerLeave()
+      }}
     >
       <div className="nav-peek-body">
         {second === 'nav' || PageList === undefined ? (

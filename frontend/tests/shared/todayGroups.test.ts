@@ -8,6 +8,7 @@
 //
 // 期望值手写，不从被测函数反推。
 
+import type { TFunction } from 'i18next'
 import { describe, expect, test } from 'vitest'
 
 import type { AgentRunHistoryItem, AgentRunState } from '../../src/shared/api/types'
@@ -33,8 +34,8 @@ const NOW_MS = Date.UTC(2026, 7, 25, 12, 0, 0)
 const SECOND = 1000
 
 /** 测试用 translate：把 key 与插值拼成可断言的串（不依赖真实文案）。 */
-const t = (key: string, options?: Record<string, unknown>): string =>
-  options === undefined ? key : `${key}(${JSON.stringify(options)})`
+const t = ((key: string, options?: Record<string, unknown>): string =>
+  options === undefined ? key : `${key}(${JSON.stringify(options)})`) as unknown as TFunction
 
 const ctx = {
   t,
@@ -319,7 +320,7 @@ describe('buildTodayItems — 行装配', () => {
     expect(item?.triageLogic).toBe('')
   })
 
-  test('认不出的 trigger kind 原样显示，不吞成「未知」', () => {
+  test('认不出的 trigger kind 行上说「自动触发」，原名留给悬停', () => {
     const [item] = buildTodayItems(
       {
         runs: [run({ state: 'queued', triggerKind: 'brand_new_kind' })],
@@ -328,7 +329,9 @@ describe('buildTodayItems — 行装配', () => {
       },
       ctx
     )
-    expect(item?.triageLogic).toContain('brand_new_kind')
+    expect(item?.triageLogic).toContain('today.trigger.other')
+    expect(item?.triageLogic).not.toContain('brand_new_kind')
+    expect(item?.triageDetail).toBe('brand_new_kind')
   })
 
   test('提案：is_stale / 非 pending 都不进队列', () => {
@@ -394,11 +397,23 @@ describe('buildTodayItems — 行装配', () => {
     expect(noConfidence?.triageLogic).not.toContain('proposalConfidence')
   })
 
-  test('信号：why 直通当 triage 说明；severity 透传', () => {
+  test('信号：老信号只有 why 时回落 why；severity 透传', () => {
     const [item] = buildTodayItems({ runs: [], proposals: [], signals: [signal()] }, ctx)
     expect(item?.title).toBe('供应商比价')
     expect(item?.triageLogic).toBe('等待「供应商报价」已 5 天')
     expect(item?.severity).toBe('warn')
+  })
+
+  test('信号：有原因码时按界面语言组句，不用后端的中文 why', () => {
+    const [item] = buildTodayItems(
+      {
+        runs: [],
+        proposals: [],
+        signals: [signal({ reason: { code: 'wait_overdue', params: { days: 5 } } })]
+      },
+      ctx
+    )
+    expect(item?.triageLogic).toContain('matters.attention.reason.wait_overdue')
   })
 
   test('信号缺 signal.id / matter.public_id → 不渲染（点不动的行比不渲染更糟）', () => {
@@ -503,9 +518,9 @@ describe('buildTodayItems — 派发行装配', () => {
     expect(item?.source === 'dispatch' && item.options).toEqual(['第 2 版', '第 3 版'])
   })
 
-  test('失败：message 优先；只有 code 时用带 code 的文案；两者都没有则留空', () => {
-    const build = (error: Record<string, unknown> | null): string => {
-      const [item] = buildTodayItems(
+  test('失败：正文按错误码说人话，原始码和原文只进 triageDetail；两者都没有则留空', () => {
+    const build = (error: Record<string, unknown> | null): TodayItem | undefined =>
+      buildTodayItems(
         {
           runs: [],
           proposals: [],
@@ -513,14 +528,14 @@ describe('buildTodayItems — 派发行装配', () => {
           dispatches: [dispatchRow({ state: 'failed', question: null, error })]
         },
         ctx
-      )
-      return item?.triageLogic ?? ''
-    }
-    expect(build({ code: 'no_report', message: '这一轮没有交付任何东西' })).toBe(
-      '这一轮没有交付任何东西'
-    )
-    expect(build({ code: 'claim_expired' })).toContain('today.triage.dispatchFailed')
-    expect(build(null)).toBe('')
+      )[0]
+    const crashed = build({ code: 'E_WORKER_CRASH', message: "KeyError: 'x'" })
+    expect(crashed?.triageLogic).toContain('today.triage.dispatchFailed')
+    expect(crashed?.triageLogic).toContain('runErrors.E_WORKER_CRASH')
+    expect(crashed?.triageLogic).not.toContain('KeyError')
+    expect(crashed?.triageDetail).toBe("E_WORKER_CRASH: KeyError: 'x'")
+    expect(build({ code: 'claim_expired' })?.triageLogic).toContain('runErrors.claim_expired')
+    expect(build(null)?.triageLogic).toBe('')
   })
 
   test('反问原文缺席（agent 只标了 awaiting）→ 兜底文案而不是空行', () => {

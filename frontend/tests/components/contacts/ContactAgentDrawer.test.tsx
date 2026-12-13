@@ -22,6 +22,7 @@ const {
   ignoreSuggestion,
   reopenSuggestion,
   bulkResolveSuggestions,
+  bulkReopenSuggestions,
   runAgentScan,
   list,
   agentStatus,
@@ -33,6 +34,7 @@ const {
   ignoreSuggestion: vi.fn(),
   reopenSuggestion: vi.fn(),
   bulkResolveSuggestions: vi.fn(),
+  bulkReopenSuggestions: vi.fn(),
   runAgentScan: vi.fn(),
   list: vi.fn(),
   agentStatus: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock('@shared/api/contacts', async (importOriginal) => {
       ignoreSuggestion,
       reopenSuggestion,
       bulkResolveSuggestions,
+      bulkReopenSuggestions,
       runAgentScan,
       list,
       agentStatus,
@@ -108,7 +111,10 @@ const BLOCKED: ContactGovernanceSuggestion = {
 }
 
 function renderDrawer(
-  over: { onMergePair?: (pair: [number, number], suggestionId: number) => void; open?: boolean } = {}
+  over: {
+    onMergePair?: (pair: [number, number], suggestionId: number) => void
+    open?: boolean
+  } = {}
 ): {
   onOpenChange: ReturnType<typeof vi.fn>
   /** 切 `open` prop 而不重新挂载——测试「抽屉恒挂载」下的 tab 记忆/重置行为。 */
@@ -251,12 +257,39 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     await waitFor(() =>
       expect(useToastStore.getState().items.at(-1)).toMatchObject({
         title: '建议未采纳 · 已留在队列里，没有写入任何字段',
-        detail: undefined,
+        detail: '这个字段已锁定，自动整理不会覆盖你填的值',
         action: { label: '复制详情' }
       })
     )
     // 失效两条队列 → blocked 那条会把它读回来（此处以「又拉了一轮」为判据）。
     await waitFor(() => expect(listSuggestions.mock.calls.length).toBeGreaterThan(before))
+  })
+
+  test('采纳没送到（断网）→ 说原因，给重试，重试用同一条再发', async () => {
+    adoptSuggestion.mockRejectedValueOnce(
+      Object.assign(new Error('Failed to fetch'), { code: 'E_NETWORK' })
+    )
+    adoptSuggestion.mockResolvedValueOnce({ id: 13, status: 'adopted', decided_at: 1 })
+    listSuggestions.mockImplementation(async ({ status }: { status: string }) =>
+      status === 'pending'
+        ? {
+            items: [{ ...PENDING, id: 13, type: 'identity', contact_ids: [3], payload: {} }],
+            next_cursor: null
+          }
+        : { items: [], next_cursor: null }
+    )
+    renderDrawer()
+    await waitFor(() => expect(screen.getByText('采纳')).toBeTruthy())
+    fireEvent.click(screen.getByText('采纳'))
+    await waitFor(() =>
+      expect(useToastStore.getState().items.at(-1)).toMatchObject({
+        detail: i18n.t('errors.network'),
+        action: { label: '重试' }
+      })
+    )
+    act(() => useToastStore.getState().items.at(-1)?.action?.onClick())
+    await waitFor(() => expect(adoptSuggestion).toHaveBeenCalledTimes(2))
+    expect(adoptSuggestion).toHaveBeenLastCalledWith(13)
   })
 
   test('队列读取失败：不说成「没有待审建议」，可以重试', async () => {
@@ -377,6 +410,7 @@ describe('ContactAgentDrawer · 队列 tab 整批处置', () => {
     action: 'adopt' as const,
     adopted: 2,
     ignored: 0,
+    ignored_ids: [],
     blocked: [],
     skipped: [{ id: 11, reason: 'merge_requires_manual_confirmation' }],
     remaining: 1,
@@ -411,7 +445,14 @@ describe('ContactAgentDrawer · 队列 tab 整批处置', () => {
     await waitFor(() => expect(screen.getByText('全部采纳')).toBeTruthy())
 
     fireEvent.click(screen.getByText('全部采纳'))
-    await waitFor(() => expect(screen.getByText('确认采纳这 1 条？')).toBeTruthy())
+    // 确认句说清会写到哪、合并建议不在其中。
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          '采纳会把这 1 条建议写进对应联系人的资料；其中的合并建议不处理，要逐条确认'
+        )
+      ).toBeTruthy()
+    )
     expect(bulkResolveSuggestions).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('取消'))
@@ -447,25 +488,44 @@ describe('ContactAgentDrawer · 队列 tab 整批处置', () => {
     )
   })
 
-  test('整批忽略：同样要二次确认，动作传 ignore', async () => {
+  test('整批忽略：不再二次确认，卡片先拿掉，提示里能撤销，撤销按 ignored_ids 放回', async () => {
     bulkResolveSuggestions.mockResolvedValue({
       action: 'ignore' as const,
       adopted: 0,
       ignored: 3,
+      ignored_ids: [11, 21, 22],
       blocked: [],
       skipped: [],
       remaining: 0,
       contact_ids: []
     })
+    bulkReopenSuggestions.mockResolvedValue({ reopened: [11, 21, 22], failed: [] })
     renderDrawer()
     await waitFor(() => expect(screen.getByText('全部忽略')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('往后请发到新地址', { exact: false })).toBeTruthy())
 
     fireEvent.click(screen.getByText('全部忽略'))
-    expect(screen.getByText('确认忽略这 1 条？')).toBeTruthy()
-    fireEvent.click(screen.getByText('忽略 1 条'))
-
+    expect(screen.queryByText(/确认忽略/)).toBeNull()
+    expect(screen.queryByText('往后请发到新地址', { exact: false })).toBeNull()
     await waitFor(() => expect(bulkResolveSuggestions).toHaveBeenCalledWith('ignore'))
-    expect(toastSuccess).toHaveBeenCalledWith('已忽略 3 条建议', undefined)
+
+    const toast = useToastStore.getState().items.find((item) => item.title === '已忽略 1 条建议')
+    expect(toast?.action).toBeTruthy()
+    act(() => toast?.action?.onClick())
+    await waitFor(() => expect(bulkReopenSuggestions).toHaveBeenCalledWith([11, 21, 22]))
+  })
+
+  test('整批忽略失败：卡片放回并说明', async () => {
+    bulkResolveSuggestions.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderDrawer()
+    await waitFor(() => expect(screen.getByText('往后请发到新地址', { exact: false })).toBeTruthy())
+
+    fireEvent.click(screen.getByText('全部忽略'))
+    await waitFor(() =>
+      expect(useToastStore.getState().items.some((item) => item.title === '保存失败')).toBe(true)
+    )
+    expect(screen.getByText('往后请发到新地址', { exact: false })).toBeTruthy()
+    expect(bulkReopenSuggestions).not.toHaveBeenCalled()
   })
 
   test('队列空 → 不渲染整批提示条（没有可处置的东西）', async () => {
@@ -695,5 +755,32 @@ describe('ContactAgentDrawer · 通知深链切 tab', () => {
 
     expect(screen.getByText('现在检查一次通讯录')).toBeTruthy()
     expect(screen.queryByText('合并同人')).toBeNull()
+  })
+})
+
+describe('ContactAgentDrawer · 常驻时相对时间跟着走', () => {
+  test('抽屉开着过了几分钟，「上次扫描」的相对时间随之更新', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      agentStatus.mockResolvedValue({
+        enabled: true,
+        pending_count: 1,
+        last_fire_day: '2026-08-19',
+        last_scan_at: Date.now(),
+        last_scan_status: 'succeeded',
+        last_scan_error: null
+      })
+      renderDrawer()
+      await settleAgentStatus()
+      await openRunsTab()
+      await waitFor(() => expect(screen.getByText('此刻')).toBeTruthy())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5 * 60_000)
+      })
+      expect(screen.getByText('5分钟前')).toBeTruthy()
+      expect(screen.queryByText('此刻')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

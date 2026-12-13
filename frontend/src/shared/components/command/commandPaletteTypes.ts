@@ -21,9 +21,6 @@ export const CONTACT_FETCH_LIMIT = 16
 export const DEBOUNCE_MS = 250
 export const MAX_SETTINGS_HITS = 4
 
-const CJK_RATIO_THRESHOLD = 0.4
-const CJK_RE = /[一-鿿㐀-䶿豈-﫿぀-ヿ]/g
-
 // Static syntax legend shown in the empty-result tile.
 export const SEARCH_SYNTAX_HINTS: ReadonlyArray<{ token: string; labelKey: string }> = [
   { token: 'from:', labelKey: 'palette.email.syntaxFrom' },
@@ -137,11 +134,4 @@ export function enterHintKey(entry: FlatEntry | undefined): string {
 export interface ScopeItem {
   id: PaletteScope
   count: number
-}
-
-export function detectLang(s: string): 'zh' | 'en' {
-  if (!s) return 'en'
-  const matches = s.match(CJK_RE)
-  const ratio = matches ? matches.length / s.length : 0
-  return ratio >= CJK_RATIO_THRESHOLD ? 'zh' : 'en'
 }

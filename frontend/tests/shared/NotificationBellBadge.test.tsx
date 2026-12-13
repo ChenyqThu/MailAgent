@@ -394,7 +394,10 @@ describe('NotificationBellBadge — 键盘', () => {
 
   test('悬停提示带上快捷键，读屏名称不带', () => {
     const button = renderWith(counts(0, 0))
-    expect(button.title).toMatch(/ · ⇧⌘N$/)
+    expect(button.title).toBe('')
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Shift+Meta+N')
     expect(button.getAttribute('aria-label')).not.toContain('⌘')
+    fireEvent.mouseEnter(button)
+    expect(screen.getByRole('tooltip').textContent).toContain('⇧⌘N')
   })
 })

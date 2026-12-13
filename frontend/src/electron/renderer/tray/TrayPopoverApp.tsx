@@ -6,6 +6,7 @@
 //   4. 极简同步状态底栏（刷新 / 通知设置 / 退出）
 
 import '@shared/i18n'
+import type { TFunction } from 'i18next'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -26,8 +27,11 @@ import { createNotificationsApi } from '@shared/api/notifications'
 import type { DavMailHealthData, TodayData } from '@shared/api/types'
 import type { NotificationItem, NotificationSeverity } from '@shared/api/types/notifications'
 import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { parseNotificationActions } from '@shared/components/notifications/navigation'
+import { replyWhyText } from '@shared/components/today/todaySections'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import {
   deferCommit,
@@ -58,6 +62,8 @@ type TrayAction =
   | { kind: 'quitApp' }
 
 interface TraySnapshot {
+  /** 第一份快照回来之前为 false：这时列表是「还没读」，不是「没有」。 */
+  fetched: boolean
   health: DavMailHealthData | null
   healthFailed: boolean
   notifications: NotificationItem[]
@@ -68,6 +74,7 @@ interface TraySnapshot {
 }
 
 const EMPTY_SNAPSHOT: TraySnapshot = {
+  fetched: false,
   health: null,
   healthFailed: false,
   notifications: [],
@@ -109,24 +116,25 @@ function notificationDotClass(severity: NotificationSeverity): string {
   }
 }
 
-function formatWaitAgeAscii(ms: number): string {
+function formatWaitAge(ms: number, t: TFunction): string {
   if (!Number.isFinite(ms) || ms <= 0) return ''
   const mins = Math.floor(ms / 60_000)
-  if (mins < 1) return '<1m'
-  if (mins < 60) return `${mins}m`
+  if (mins < 1) return t('tray.age.underMinute')
+  if (mins < 60) return t('tray.age.minutes', { n: mins })
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  return `${days}d`
+  if (hours < 24) return t('tray.age.hours', { n: hours })
+  return t('tray.age.days', { n: Math.floor(hours / 24) })
 }
 
-function formatCountdownAscii(deltaMs: number): string | null {
+function formatCountdown(deltaMs: number, t: TFunction): string | null {
   if (!Number.isFinite(deltaMs) || deltaMs <= 0) return null
   const mins = Math.ceil(deltaMs / 60_000)
-  if (mins < 60) return `${mins}m`
+  if (mins < 60) return t('tray.countdown.minutes', { m: mins })
   const hours = Math.floor(mins / 60)
   const remMins = mins % 60
-  return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`
+  return remMins > 0
+    ? t('tray.countdown.hoursMinutes', { h: hours, m: remMins })
+    : t('tray.countdown.hours', { h: hours })
 }
 
 export default function TrayPopoverApp(): React.ReactElement {
@@ -138,9 +146,7 @@ export default function TrayPopoverApp(): React.ReactElement {
   const [nowMs, setNowMs] = React.useState(() => Date.now())
   const [snapshot, setSnapshot] = React.useState<TraySnapshot>(EMPTY_SNAPSHOT)
   const snapshotRef = React.useRef<TraySnapshot>(EMPTY_SNAPSHOT)
-  const [snoozeError, setSnoozeError] = React.useState<{ id: number; message: string } | null>(
-    null
-  )
+  const [snoozeError, setSnoozeError] = React.useState<{ id: number; message: string } | null>(null)
   // 还在撤销窗口里的那次「稍后提醒」；底部的撤销条跟着它。
   const [pendingSnooze, setPendingSnooze] = React.useState<DeferredCommitHandle | null>(null)
   const pendingSnoozeRef = React.useRef<DeferredCommitHandle | null>(null)
@@ -163,6 +169,7 @@ export default function TrayPopoverApp(): React.ReactElement {
       // 读失败的一路保留上次读到的内容，只记下失败；界面据此区分「没有」和「没读到」。
       const prev = snapshotRef.current
       const next: TraySnapshot = {
+        fetched: true,
         health: healthRes.status === 'fulfilled' ? healthRes.value : prev.health,
         healthFailed: healthRes.status === 'rejected',
         notifications: notifRes.status === 'fulfilled' ? notifRes.value.items : prev.notifications,
@@ -289,7 +296,7 @@ export default function TrayPopoverApp(): React.ReactElement {
           })
       : null
   const nextCountdown = Number.isFinite(nextMeetingStartMs)
-    ? formatCountdownAscii(nextMeetingStartMs - nowMs)
+    ? formatCountdown(nextMeetingStartMs - nowMs, t)
     : null
 
   const replies = snapshot.today?.reply ?? []
@@ -343,24 +350,26 @@ export default function TrayPopoverApp(): React.ReactElement {
             className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg placeholder:text-ink-fg-3 focus:outline-none"
           />
         </form>
-        <button
-          type="button"
-          onClick={(): void => sendTrayAction({ kind: 'composeEmail' })}
-          title={t('tray.composeEmail', { defaultValue: '写新邮件' })}
-          aria-label={t('tray.composeEmail', { defaultValue: '写新邮件' })}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2/75 text-ink-fg-1 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-        >
-          <SquarePen className="size-3.5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={(): void => sendTrayAction({ kind: 'openMain' })}
-          title={t('tray.openApp', { defaultValue: '打开窗口' })}
-          aria-label={t('tray.openApp', { defaultValue: '打开窗口' })}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2/75 text-ink-fg-1 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-        >
-          <ExternalLink className="size-3.5" aria-hidden="true" />
-        </button>
+        <HoverTip asChild side="bottom" text={t('tray.composeEmail', { defaultValue: '写新邮件' })}>
+          <button
+            type="button"
+            onClick={(): void => sendTrayAction({ kind: 'composeEmail' })}
+            aria-label={t('tray.composeEmail', { defaultValue: '写新邮件' })}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2/75 text-ink-fg-1 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+          >
+            <SquarePen className="size-3.5" aria-hidden="true" />
+          </button>
+        </HoverTip>
+        <HoverTip asChild side="bottom" text={t('tray.openApp', { defaultValue: '打开窗口' })}>
+          <button
+            type="button"
+            onClick={(): void => sendTrayAction({ kind: 'openMain' })}
+            aria-label={t('tray.openApp', { defaultValue: '打开窗口' })}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2/75 text-ink-fg-1 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+          >
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </button>
+        </HoverTip>
       </header>
 
       {/* 2. 条件显示的「下一场日程」横条（无日程自动隐藏，不占空间） */}
@@ -409,9 +418,7 @@ export default function TrayPopoverApp(): React.ReactElement {
         >
           <span>{t('tray.section.pendingReplies', { defaultValue: '待回复邮件' })}</span>
           {replies.length > 0 && (
-            <span className="font-mono text-meta tabular-nums text-ink-fg-2">
-              {replies.length}
-            </span>
+            <span className="font-mono text-meta tabular-nums text-ink-fg-2">{replies.length}</span>
           )}
         </button>
         <button
@@ -437,7 +444,12 @@ export default function TrayPopoverApp(): React.ReactElement {
 
       {/* 去边框悬浮高亮列表 */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 scrollbar-thin">
-        {feed === 'replies' ? (
+        {!snapshot.fetched ? (
+          <div role="status" className="px-2.5 py-2">
+            <span className="sr-only">{t('tray.loading')}</span>
+            <Skeleton rows={3} />
+          </div>
+        ) : feed === 'replies' ? (
           repliesFailed ? (
             failedState(
               t('tray.repliesFailed', { defaultValue: '没能读取待回复邮件' }),
@@ -455,7 +467,8 @@ export default function TrayPopoverApp(): React.ReactElement {
           ) : (
             <div className="space-y-0.5">
               {replies.map((item) => {
-                const age = formatWaitAgeAscii(item.waitedMs)
+                const age = formatWaitAge(item.waitedMs, t)
+                const why = replyWhyText(item, t)
                 return (
                   <button
                     key={item.id}
@@ -482,9 +495,7 @@ export default function TrayPopoverApp(): React.ReactElement {
                       )}
                     </div>
                     <span className="truncate pl-3.5 text-aux text-ink-fg-1">{item.title}</span>
-                    {item.why && (
-                      <span className="truncate pl-3.5 text-aux text-ink-fg-3">{item.why}</span>
-                    )}
+                    {why && <span className="truncate pl-3.5 text-aux text-ink-fg-3">{why}</span>}
                   </button>
                 )
               })}
@@ -530,7 +541,9 @@ export default function TrayPopoverApp(): React.ReactElement {
                           notificationDotClass(item.severity)
                         )}
                       />
-                      <span className="truncate text-aux font-medium text-ink-fg">{item.title}</span>
+                      <span className="truncate text-aux font-medium text-ink-fg">
+                        {item.title}
+                      </span>
                     </div>
                     {item.body && (
                       <span className="truncate pl-3.5 text-aux text-ink-fg-2">{item.body}</span>
@@ -616,35 +629,42 @@ export default function TrayPopoverApp(): React.ReactElement {
           <span className="truncate text-aux text-ink-fg-2">{healthLabel}</span>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={(): void => {
-              void loadSnapshot()
-            }}
-            title={t('tray.refresh', { defaultValue: '刷新' })}
-            aria-label={t('tray.refresh', { defaultValue: '刷新' })}
-            className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+          <HoverTip asChild side="top" text={t('tray.refresh', { defaultValue: '刷新' })}>
+            <button
+              type="button"
+              onClick={(): void => {
+                void loadSnapshot()
+              }}
+              aria-label={t('tray.refresh', { defaultValue: '刷新' })}
+              className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+            >
+              <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} aria-hidden="true" />
+            </button>
+          </HoverTip>
+          <HoverTip
+            asChild
+            side="top"
+            text={t('tray.settings', { defaultValue: '通知与常驻设置' })}
           >
-            <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={(): void => sendTrayAction({ kind: 'openSettings', tab: 'notifications' })}
-            title={t('tray.settings', { defaultValue: '通知与常驻设置' })}
-            aria-label={t('tray.settings', { defaultValue: '通知与常驻设置' })}
-            className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <Settings className="size-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={(): void => sendTrayAction({ kind: 'quitApp' })}
-            title={t('tray.quit', { defaultValue: '退出 MailAgent' })}
-            aria-label={t('tray.quit', { defaultValue: '退出 MailAgent' })}
-            className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-fail/15 hover:text-fail"
-          >
-            <Power className="size-3.5" aria-hidden="true" />
-          </button>
+            <button
+              type="button"
+              onClick={(): void => sendTrayAction({ kind: 'openSettings', tab: 'notifications' })}
+              aria-label={t('tray.settings', { defaultValue: '通知与常驻设置' })}
+              className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+            >
+              <Settings className="size-3.5" aria-hidden="true" />
+            </button>
+          </HoverTip>
+          <HoverTip asChild side="top" text={t('tray.quit', { defaultValue: '退出 MailAgent' })}>
+            <button
+              type="button"
+              onClick={(): void => sendTrayAction({ kind: 'quitApp' })}
+              aria-label={t('tray.quit', { defaultValue: '退出 MailAgent' })}
+              className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-fail/15 hover:text-fail"
+            >
+              <Power className="size-3.5" aria-hidden="true" />
+            </button>
+          </HoverTip>
         </div>
       </footer>
     </div>

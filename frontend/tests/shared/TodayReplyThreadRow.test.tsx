@@ -34,6 +34,7 @@ test('默认折叠；展开打开具体邮件；整组只提交当前 IDs，toas
     source: 'mail',
     title: '确认报价',
     meta: 'Alice',
+    action: '需要回复',
     why: '需要回复',
     atIso: '2026-09-09T00:00:00Z',
     waitedMs: 3600000,
@@ -46,9 +47,12 @@ test('默认折叠；展开打开具体邮件；整组只提交当前 IDs，toas
     meta: 'Bob',
     link: { kind: 'mail', internalId: 2 }
   }
-  const item = buildReplyItems([
-    { ...second, id: 'thread:t', threadId: 't', internalIds: [1, 2], messages: [second, message] }
-  ])[0]
+  const item = buildReplyItems(
+    [
+      { ...second, id: 'thread:t', threadId: 't', internalIds: [1, 2], messages: [second, message] }
+    ],
+    i18n.t
+  )[0]
   const onOpen = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -82,6 +86,7 @@ describe('「无需回复」乐观消失', () => {
       source: 'mail',
       title: `主题 ${internalId}`,
       meta,
+      action: '需要回复',
       why: `需要回复 · ${meta}`,
       atIso: new Date(1_765_000_000_000 - waitedMs).toISOString(),
       waitedMs,
@@ -100,6 +105,7 @@ describe('「无需回复」乐观消失', () => {
       threadId: id,
       waitedMs: oldest.waitedMs,
       oldestAtIso: oldest.atIso,
+      action: oldest.action,
       why: oldest.why,
       pendingCount: oldestFirst.length,
       internalIds: oldestFirst.map((m) => m.link.internalId),
@@ -114,7 +120,7 @@ describe('「无需回复」乐观消失', () => {
     const q = useQuery({ queryKey: KEY, queryFn: () => get() as Promise<TodayData> })
     return (
       <>
-        {buildReplyItems(q.data?.reply ?? []).map((item) => (
+        {buildReplyItems(q.data?.reply ?? [], i18n.t).map((item) => (
           <TodayReplyThreadRow key={item.id} item={item} onOpen={() => {}} />
         ))}
       </>

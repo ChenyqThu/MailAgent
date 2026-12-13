@@ -37,11 +37,15 @@ import type {
   EmbeddedBrowserPreloadApi,
   EmbeddedBrowserState
 } from '@shared/embeddedBrowserContract'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { canInvokeElectronIpc, invokeIpc, openExternalUrl } from '@shared/ipc/client'
+import { invokeIpc, openExternalUrl } from '@shared/ipc/client'
 import { resolveBrowserLiveWsUrl } from '@shared/lib/apiBaseUrl'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useManagedBrowserUi } from '@shared/state/managed-browser-ui'
 
@@ -142,7 +146,8 @@ export function ManagedBrowserPane({
     nativeBrowser ? 'connected' : 'connecting'
   )
   const [errorCode, setErrorCode] = useState<string | null>(null)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  /** 后台发来的原文，只进「复制详情」（可能是英文异常，也只有中文）。 */
+  const [rawDetail, setRawDetail] = useState<string | null>(null)
   const [tabs, setTabs] = useState<ManagedBrowserTabInfo[]>([])
   const [activeTargetId, setActiveTargetId] = useState<string | null>(null)
   const [currentUrl, setCurrentUrl] = useState<string>('about:blank')
@@ -272,7 +277,11 @@ export function ManagedBrowserPane({
   }, [menuOpen])
 
   useEffect(() => {
-    if (!nativeBrowser || typeof MutationObserver === 'undefined' || typeof document === 'undefined') {
+    if (
+      !nativeBrowser ||
+      typeof MutationObserver === 'undefined' ||
+      typeof document === 'undefined'
+    ) {
       return
     }
     let raf = 0
@@ -323,8 +332,7 @@ export function ManagedBrowserPane({
       })
 
     const box = viewportBoxRef.current
-    const ro =
-      box && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncBounds) : null
+    const ro = box && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncBounds) : null
     if (box && ro) ro.observe(box)
     window.addEventListener('resize', syncBounds)
     window.addEventListener('transitionend', syncBounds)
@@ -411,7 +419,7 @@ export function ManagedBrowserPane({
       if (disposed) return
       setConnStatus('connected')
       setErrorCode(null)
-      setErrorMessage(null)
+      setRawDetail(null)
     }
 
     ws.onmessage = (evt: MessageEvent) => {
@@ -456,10 +464,8 @@ export function ManagedBrowserPane({
         img.src = `data:image/jpeg;base64,${b64}`
       } else if (kind === 'error') {
         const code = typeof msg.code === 'string' ? msg.code : null
-        const message =
-          typeof msg.message === 'string' ? msg.message : tRef.current('browserPane.disconnected')
         setErrorCode(code)
-        setErrorMessage(message)
+        setRawDetail(typeof msg.message === 'string' ? msg.message : null)
         if (code === 'E_RUNTIME_NOT_INSTALLED' || code === 'E_MODE_NOT_LIVE_VIEWABLE') {
           setConnStatus('error')
         }
@@ -747,7 +753,7 @@ export function ManagedBrowserPane({
   const handleReconnect = (): void => {
     setConnStatus('connecting')
     setErrorCode(null)
-    setErrorMessage(null)
+    setRawDetail(null)
     setReconnectNonce((n) => n + 1)
   }
 
@@ -771,7 +777,7 @@ export function ManagedBrowserPane({
   }
 
   const handleStopAgent = (): void => {
-    if (!canInvokeElectronIpc() || stoppingAgent) return
+    if (!caps.localServices || stoppingAgent) return
     setStoppingAgent(true)
     void invokeIpc(COMPUTER_USE_IPC.stopActive)
       .catch(reportFailure)
@@ -781,6 +787,11 @@ export function ManagedBrowserPane({
   const agentActiveOnBrowser = activity.active && activity.surface === 'browser'
   const showSetupCard =
     errorCode === 'E_RUNTIME_NOT_INSTALLED' || errorCode === 'E_MODE_NOT_LIVE_VIEWABLE'
+  // 断开卡片：标题固定说「断开了」，原因按错误码归类成人话，原文只进「复制详情」。
+  const errorFailure =
+    errorCode === null && rawDetail === null
+      ? null
+      : describeError({ code: errorCode ?? undefined, message: rawDetail ?? '' }, t)
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-ink-1 text-ink-fg">
@@ -803,88 +814,93 @@ export function ManagedBrowserPane({
                 tab.title.trim() ||
                 (tab.url !== 'about:blank' ? tab.url : t('browserPane.untitledTab'))
               return (
-                <div
-                  key={tab.id}
-                  role="tab"
-                  aria-selected={selected}
-                  tabIndex={0}
-                  onClick={() => switchToTab(tab.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      switchToTab(tab.id)
-                    }
-                  }}
-                  title={tab.url}
-                  className={cn(
-                    'group flex max-w-[168px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-aux transition-colors duration-fast',
-                    selected
-                      ? 'bg-ink-4 font-medium text-ink-fg'
-                      : 'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg'
-                  )}
-                >
-                  <span className="truncate">{label}</span>
-                  <button
-                    type="button"
-                    aria-label={t('browserPane.closeTab')}
-                    title={t('browserPane.closeTab')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      closeTargetTab(tab.id)
+                <HoverTip key={tab.id} asChild side="bottom" text={tab.url}>
+                  <div
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={0}
+                    onClick={() => switchToTab(tab.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        switchToTab(tab.id)
+                      }
                     }}
-                    className="grid size-4 shrink-0 place-items-center rounded text-ink-fg-3 hover:bg-ink-5 hover:text-ink-fg"
+                    className={cn(
+                      'group flex max-w-[168px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-aux transition-colors duration-fast',
+                      selected
+                        ? 'bg-ink-4 font-medium text-ink-fg'
+                        : 'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg'
+                    )}
                   >
-                    <X size={11} strokeWidth={2} />
-                  </button>
-                </div>
+                    <span className="truncate">{label}</span>
+                    <HoverTip asChild side="bottom" text={t('browserPane.closeTab')}>
+                      <button
+                        type="button"
+                        aria-label={t('browserPane.closeTab')}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          closeTargetTab(tab.id)
+                        }}
+                        className="grid size-4 shrink-0 place-items-center rounded text-ink-fg-3 hover:bg-ink-5 hover:text-ink-fg"
+                      >
+                        <X size={11} strokeWidth={2} />
+                      </button>
+                    </HoverTip>
+                  </div>
+                </HoverTip>
               )
             })
           )}
-          <button
-            type="button"
-            aria-label={t('browserPane.newTab')}
-            title={t('browserPane.newTab')}
-            onClick={() => openNewTab('about:blank')}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <Plus size={14} strokeWidth={2} />
-          </button>
+          <HoverTip asChild side="bottom" text={t('browserPane.newTab')}>
+            <button
+              type="button"
+              aria-label={t('browserPane.newTab')}
+              onClick={() => openNewTab('about:blank')}
+              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+            >
+              <Plus size={14} strokeWidth={2} />
+            </button>
+          </HoverTip>
         </div>
 
         <div className="flex shrink-0 items-center gap-1 pl-1">
           {mode === 'sidebar' && onPopOutTab && (
-            <button
-              type="button"
-              aria-label={t('browserPane.popOutTab')}
-              title={t('browserPane.popOutTab')}
-              onClick={onPopOutTab}
-              className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <Maximize2 size={14} strokeWidth={1.75} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('browserPane.popOutTab')}>
+              <button
+                type="button"
+                aria-label={t('browserPane.popOutTab')}
+                onClick={onPopOutTab}
+                className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <Maximize2 size={14} strokeWidth={1.75} />
+              </button>
+            </HoverTip>
           )}
           {mode === 'tab' && onReturnToSidebar && (
-            <button
-              type="button"
-              aria-label={t('browserPane.returnToSidebar')}
-              title={t('browserPane.returnToSidebar')}
-              onClick={onReturnToSidebar}
-              className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <PanelRight size={14} strokeWidth={1.75} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('browserPane.returnToSidebar')}>
+              <button
+                type="button"
+                aria-label={t('browserPane.returnToSidebar')}
+                onClick={onReturnToSidebar}
+                className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <PanelRight size={14} strokeWidth={1.75} />
+              </button>
+            </HoverTip>
           )}
           <div ref={menuRef} className="relative">
-            <button
-              type="button"
-              aria-label={t('browserPane.moreMenu')}
-              title={t('browserPane.moreMenu')}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
-              className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <MoreVertical size={14} strokeWidth={1.75} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('browserPane.moreMenu')}>
+              <button
+                type="button"
+                aria-label={t('browserPane.moreMenu')}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <MoreVertical size={14} strokeWidth={1.75} />
+              </button>
+            </HoverTip>
             {menuOpen && (
               <div
                 role="menu"
@@ -925,7 +941,11 @@ export function ManagedBrowserPane({
                       }}
                       className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux text-ink-fg transition-colors hover:bg-ink-3"
                     >
-                      <ExternalLink size={14} strokeWidth={1.75} className="shrink-0 text-ink-fg-2" />
+                      <ExternalLink
+                        size={14}
+                        strokeWidth={1.75}
+                        className="shrink-0 text-ink-fg-2"
+                      />
                       <span>{t('chat.inspector.openInSystemBrowser')}</span>
                     </button>
                     <button
@@ -952,7 +972,11 @@ export function ManagedBrowserPane({
                       }}
                       className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux text-ink-fg transition-colors hover:bg-ink-3"
                     >
-                      <ExternalLink size={14} strokeWidth={1.75} className="shrink-0 text-ink-fg-2" />
+                      <ExternalLink
+                        size={14}
+                        strokeWidth={1.75}
+                        className="shrink-0 text-ink-fg-2"
+                      />
                       <span>{t('browserPane.openExternalChrome')}</span>
                     </button>
                     <button
@@ -973,15 +997,16 @@ export function ManagedBrowserPane({
             )}
           </div>
           {mode === 'sidebar' && onClose && (
-            <button
-              type="button"
-              aria-label={t('browserPane.closeSidebar')}
-              title={t('browserPane.closeSidebar')}
-              onClick={onClose}
-              className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <X size={15} strokeWidth={2} />
-            </button>
+            <HoverTip asChild side="bottom" text={t('browserPane.closeSidebar')}>
+              <button
+                type="button"
+                aria-label={t('browserPane.closeSidebar')}
+                onClick={onClose}
+                className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <X size={15} strokeWidth={2} />
+              </button>
+            </HoverTip>
           )}
         </div>
       </div>
@@ -1019,39 +1044,42 @@ export function ManagedBrowserPane({
         onSubmit={handleNavigateSubmit}
         className="flex items-center gap-1 border-b border-ink-border-soft bg-ink-1 px-2 py-1.5"
       >
-        <button
-          type="button"
-          aria-label={t('browserPane.back')}
-          title={t('browserPane.back')}
-          disabled={Boolean(nativeBrowser && !nativeMeta.canGoBack)}
-          onClick={goBack}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-40 disabled:pointer-events-none"
-        >
-          <ArrowLeft size={14} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          aria-label={t('browserPane.forward')}
-          title={t('browserPane.forward')}
-          disabled={Boolean(nativeBrowser && !nativeMeta.canGoForward)}
-          onClick={goForward}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-40 disabled:pointer-events-none"
-        >
-          <ArrowRight size={14} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          aria-label={t('browserPane.reload')}
-          title={t('browserPane.reload')}
-          onClick={reloadPage}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-        >
-          <RotateCw
-            size={14}
-            strokeWidth={1.75}
-            className={cn(nativeMeta.loading && 'animate-spin text-coral')}
-          />
-        </button>
+        <HoverTip asChild side="bottom" text={t('browserPane.back')}>
+          <button
+            type="button"
+            aria-label={t('browserPane.back')}
+            disabled={Boolean(nativeBrowser && !nativeMeta.canGoBack)}
+            onClick={goBack}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <ArrowLeft size={14} strokeWidth={1.75} />
+          </button>
+        </HoverTip>
+        <HoverTip asChild side="bottom" text={t('browserPane.forward')}>
+          <button
+            type="button"
+            aria-label={t('browserPane.forward')}
+            disabled={Boolean(nativeBrowser && !nativeMeta.canGoForward)}
+            onClick={goForward}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <ArrowRight size={14} strokeWidth={1.75} />
+          </button>
+        </HoverTip>
+        <HoverTip asChild side="bottom" text={t('browserPane.reload')}>
+          <button
+            type="button"
+            aria-label={t('browserPane.reload')}
+            onClick={reloadPage}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+          >
+            <RotateCw
+              size={14}
+              strokeWidth={1.75}
+              className={cn(nativeMeta.loading && 'animate-spin text-coral')}
+            />
+          </button>
+        </HoverTip>
         <input
           ref={urlInputRef}
           type="text"
@@ -1114,10 +1142,9 @@ export function ManagedBrowserPane({
                   : t('browserPane.modeUnsupportedTitle')}
               </div>
               <p className="text-aux text-ink-fg-2">
-                {errorMessage ||
-                  (errorCode === 'E_RUNTIME_NOT_INSTALLED'
-                    ? t('browserPane.notInstalledHint')
-                    : t('browserPane.modeUnsupportedHint'))}
+                {errorCode === 'E_RUNTIME_NOT_INSTALLED'
+                  ? t('browserPane.notInstalledHint')
+                  : t('browserPane.modeUnsupportedHint')}
               </p>
               {onOpenConnectors && (
                 <button
@@ -1134,8 +1161,14 @@ export function ManagedBrowserPane({
           <div className="absolute inset-0 flex items-center justify-center bg-ink-0/85 p-6">
             <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl border border-ink-border bg-ink-2 p-5 text-center">
               <div className="text-aux font-medium text-ink-fg">
-                {errorMessage || t('browserPane.disconnected')}
+                {t('browserPane.disconnected')}
               </div>
+              {errorFailure !== null && (
+                <>
+                  <p className="text-aux text-ink-fg-2">{errorFailure.message}</p>
+                  <CopyDetailsButton details={errorFailure.details} />
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleReconnect}

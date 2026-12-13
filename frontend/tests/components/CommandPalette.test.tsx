@@ -365,6 +365,30 @@ describe('CommandPalette — email hits + AI Actions', () => {
     expect(document.querySelector('mark')).toBeTruthy()
   })
 
+  test('邮件计数带单位：组头和底栏用同一个去重后的数，底栏写明后面是已索引总数', async () => {
+    mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    openPalette()
+    renderPalette()
+    await waitFor(() => screen.getByRole('combobox'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'redis' } })
+    await vi.advanceTimersByTimeAsync(300)
+    const header = await waitFor(() => screen.getByText('邮件', { selector: 'h2 > span' }))
+    const n = SAMPLE_HITS.length
+    expect(header.closest('h2')!.textContent).toContain(String(n))
+    expect(screen.getByText(`${n} 封匹配 · 共 1247 封已索引`)).toBeTruthy()
+    expect(screen.queryByText(`${n} / 1247`)).toBeNull()
+  })
+
+  test('输入框旁不再挂「中 / EN」语言标签', async () => {
+    openPalette()
+    renderPalette()
+    await waitFor(() => screen.getByRole('combobox'))
+    expect(screen.queryByLabelText('检测到的输入语言')).toBeNull()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '合同' } })
+    expect(screen.queryByText('中')).toBeNull()
+  })
+
   test('attachment-source hit renders paperclip badge + filename (P1b)', async () => {
     const attachmentHit = {
       internal_id: 201,

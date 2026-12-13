@@ -198,9 +198,12 @@ export function buildMeetItems(
   return items
 }
 
-/** 「待回邮件」。`why` 由后端组装（跨线程全历史判「已回」+ 等龄），前端只做形状转换 ——
- *  在这里再拼一遍就是第二个口径。 */
-export function buildReplyItems(reply: readonly TodayReplyItem[]): TodaySectionItem[] {
+/** 「待回邮件」。哪些算待回由后端判（跨线程全历史判「已回」）；原因句子按界面语言用
+ *  replyWhyText 从 action + waitedMs 组。 */
+export function buildReplyItems(
+  reply: readonly TodayReplyItem[],
+  t: TFunction
+): TodaySectionItem[] {
   const items: TodaySectionItem[] = []
   for (const row of reply) {
     const atMs = Date.parse(row.oldestAtIso ?? row.atIso)
@@ -210,7 +213,7 @@ export function buildReplyItems(reply: readonly TodayReplyItem[]): TodaySectionI
       reply: row,
       source: 'mail',
       title: row.title,
-      why: row.why,
+      why: replyWhyText(row, t),
       meta: row.meta,
       atMs,
       actionable: row.actionable,

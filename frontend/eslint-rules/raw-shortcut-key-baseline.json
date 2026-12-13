@@ -1,5 +1,3 @@
 {
-  "src/shared/components/agents/AgentComposer.tsx": 1,
-  "src/shared/components/library/FolderView.tsx": 3,
-  "src/shared/components/tabs/TabStrip.tsx": 4
+  "src/shared/components/agents/AgentComposer.tsx": 1
 }
