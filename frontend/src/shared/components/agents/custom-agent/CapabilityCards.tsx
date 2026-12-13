@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   CalendarDays,
   ChevronDown,
@@ -379,6 +380,7 @@ export function CapabilityCards({
   summary?: boolean
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [execConfirming, setExecConfirming] = useState(false)
   const [expandedConnectorTools, setExpandedConnectorTools] = useState<Record<string, boolean>>({})
   const [cuDomainsDraft, setCuDomainsDraft] = useState<string | null>(null)
@@ -1043,7 +1045,7 @@ export function CapabilityCards({
                 return (
                   <div key={group.id}>
                     <div className="mb-1.5 flex items-center gap-2">
-                      <span className="text-meta font-medium text-ink-fg-2">
+                      <span className={cn('font-medium text-ink-fg-2', metaCls)}>
                         {t(`agents.custom.tools.group.${group.id}`)}
                       </span>
                       <span className="text-micro text-ink-fg-3">

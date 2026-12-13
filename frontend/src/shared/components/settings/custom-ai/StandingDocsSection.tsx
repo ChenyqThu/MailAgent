@@ -9,6 +9,8 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -62,6 +64,7 @@ interface DocEntryProps {
 
 function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMailApi()
 
   const draftKey = `standing-doc:${doc.docName}`
@@ -543,7 +546,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                         <button
                           onClick={() => void handleRollback(entry.newHash, dateLabel)}
                           disabled={rollingBack !== null}
-                          className="flex items-center gap-1 px-2 py-0.5 rounded text-meta text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast disabled:opacity-50 shrink-0"
+                          className={cn('flex items-center gap-1 px-2 py-0.5 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast disabled:opacity-50 shrink-0', metaCls)}
                         >
                           {isThisRollingBack ? (
                             <Loader2 className="size-3 animate-spin" />

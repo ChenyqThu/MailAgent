@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Mail, Settings } from 'lucide-react'
@@ -206,6 +207,7 @@ export function AgentConversation({
   itemLookup
 }: AgentConversationProps): React.JSX.Element {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const navigate = useNavigate()
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
@@ -997,7 +999,8 @@ export function AgentConversation({
       }}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-2 px-3 py-1',
-        'text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
+        'text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
+        metaCls,
         'disabled:cursor-not-allowed disabled:opacity-50'
       )}
     >

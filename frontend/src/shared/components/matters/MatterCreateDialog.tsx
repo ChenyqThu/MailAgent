@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import {
   ArrowRight,
   Briefcase,
@@ -122,6 +124,7 @@ export function MatterCreateDialog({
   onUseExisting
 }: MatterCreateDialogProps): React.ReactElement | null {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMattersApi()
   const [title, setTitle] = useState('')
   const [matterTypeSelection, setMatterTypeSelection] = useState<MatterTypeSelection>(TYPE_UNSET)
@@ -595,7 +598,7 @@ export function MatterCreateDialog({
                       relatedCount: researchSummary.relatedEmailCount
                     })}
                   </p>
-                  <p className="mt-1 text-meta text-ink-fg-3">
+                  <p className={cn('mt-1 text-ink-fg-3', metaCls)}>
                     {t(`matters.create.research.notion.${researchSummary.notionStatus}`)}
                   </p>
                   {researchSummary.warningCount > 0 ? (
@@ -689,7 +692,7 @@ export function MatterCreateDialog({
               />
             </label>
             {/* 空闲时也占着这一行，边打字边检查时下面的字段不会上下跳。 */}
-            <p aria-live="polite" className="mt-1 h-4 text-meta leading-4 text-ink-fg-3">
+            <p aria-live="polite" className={cn('mt-1 h-4 leading-4 text-ink-fg-3', metaCls)}>
               {effectiveDuplicatesLoading ? (
                 t('matters.create.duplicates.loading')
               ) : effectiveDuplicateCandidates.length > 0 ? (

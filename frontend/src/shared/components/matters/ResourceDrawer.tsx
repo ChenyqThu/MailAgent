@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import {
   ChevronDown,
   ChevronRight,
@@ -113,6 +115,7 @@ export function ResourceDrawer({
   onChanged
 }: ResourceDrawerProps): React.ReactElement | null {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMattersApi()
   const navigate = useNavigate()
   const router = useRouter()
@@ -397,7 +400,7 @@ export function ResourceDrawer({
             >
               {matterResourceTitle(resource, t)}
             </h2>
-            <p className="mt-1 truncate text-meta text-ink-fg-3">
+            <p className={cn('mt-1 truncate text-ink-fg-3', metaCls)}>
               {t(`matters.context.kind.${resource.kind}`)} · {metaLabel}
               {canOpenSource ? null : ` · ${t('matters.resource.noSourceLink')}`}
             </p>
@@ -597,7 +600,7 @@ export function ResourceDrawer({
                 ) : null}
               </div>
               {trailEmptyReason ? (
-                <p className="rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-2 p-3.5 text-meta leading-[1.7] text-ink-fg-3">
+                <p className={cn('rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-2 p-3.5 leading-[1.7] text-ink-fg-3', metaCls)}>
                   {t(`matters.resource.versionTrail.${trailEmptyReason}`)}
                 </p>
               ) : (

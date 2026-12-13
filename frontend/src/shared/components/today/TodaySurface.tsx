@@ -55,6 +55,8 @@ import { useTodaySections } from './useTodaySections'
 
 export function TodaySurface(): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
+  const microCls = useCjkMonoSwap('text-micro')
   const navigate = useNavigate()
   const {
     sections,
@@ -234,7 +236,7 @@ export function TodaySurface(): React.ReactElement {
           {t('today.kicker', { date: kickerDate })}
         </div>
         <h1 className="text-subj font-semibold text-ink-fg">{t('today.title')}</h1>
-        <p className="text-meta text-ink-fg-3">
+        <p className={cn('text-ink-fg-3', metaCls)}>
           {isPending
             ? t('today.subtitleLoading')
             : blank
@@ -359,7 +361,7 @@ export function TodaySurface(): React.ReactElement {
                                 >
                                   <Icon size={10} strokeWidth={2} />
                                 </span>
-                                <span className="text-micro text-ink-fg-3">
+                                <span className={cn('text-ink-fg-3', microCls)}>
                                   {t(`today.group.${group.id}`)}
                                 </span>
                                 <span aria-hidden className="h-px flex-1 bg-ink-border-soft" />
@@ -409,6 +411,7 @@ function SectionHeader({
   failed: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   return (
     <div className="flex items-center gap-2 pb-1.5">
       {/* 二级栏当前节 → 左侧一根 2px accent 竖条（原型的节标题选中态）。 */}
@@ -418,7 +421,7 @@ function SectionHeader({
           className="h-[14px] w-[2px] shrink-0 rounded-full bg-[rgb(var(--c-accent))]"
         />
       )}
-      <span className="text-meta font-medium text-ink-fg-2">{t(`today.nav.${id}`)}</span>
+      <span className={cn('font-medium text-ink-fg-2', metaCls)}>{t(`today.nav.${id}`)}</span>
       <span aria-hidden className="h-px flex-1 bg-ink-border-soft" />
       {failed ? (
         <StatusChip tone="warn" label={t('today.sectionFailed')} />

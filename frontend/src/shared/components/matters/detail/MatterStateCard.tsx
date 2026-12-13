@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   CheckCircle2,
   FileCheck,
@@ -45,6 +46,7 @@ export function StateCard({
   regenerating?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   const hintId = useId()
   const draftKey = `${matter.public_id}:summary`
   const [summaryEditing, setSummaryEditing] = useState(
@@ -105,7 +107,8 @@ export function StateCard({
             {staleDays !== null ? (
               <span
                 className={cn(
-                  'inline-flex items-center gap-1 text-micro',
+                  'inline-flex items-center gap-1',
+                  microCls,
                   stale ? 'text-warn' : 'text-ink-fg-3'
                 )}
               >

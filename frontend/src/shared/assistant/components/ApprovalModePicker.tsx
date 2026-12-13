@@ -30,6 +30,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useRouter } from '@tanstack/react-router'
 import { ChevronDown, Settings2, Shield, ShieldAlert, ShieldQuestion } from 'lucide-react'
 
@@ -60,6 +61,8 @@ function ModeIcon({
 
 export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): React.JSX.Element {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
+  const microCls = useCjkMonoSwap('text-micro')
   const { mode, saving, setMode } = useGlobalApprovalMode()
   // WP-11 — settings deep-link (per-tool 审批档). `useRouter({ warn: false })` 抄
   // ComposerToolsMenu：无 router 场地（隔离测试/无路由宿主）不渲染该行，不炸。
@@ -271,7 +274,10 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
                   type="button"
                   disabled={saving}
                   onClick={() => void apply('bypass')}
-                  className="rounded-[var(--r-ctl)] bg-[rgb(var(--c-fail)/0.15)] px-2 py-1 text-meta font-medium text-[rgb(var(--c-fail))] transition-colors duration-fast hover:bg-[rgb(var(--c-fail)/0.25)] disabled:pointer-events-none disabled:opacity-50"
+                  className={cn(
+                    'rounded-[var(--r-ctl)] bg-[rgb(var(--c-fail)/0.15)] px-2 py-1 font-medium text-[rgb(var(--c-fail))] transition-colors duration-fast hover:bg-[rgb(var(--c-fail)/0.25)] disabled:pointer-events-none disabled:opacity-50',
+                    metaCls
+                  )}
                 >
                   {saving && pendingMode === 'bypass'
                     ? t('chat.approvalMode.switching')
@@ -315,12 +321,13 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
                       <ModeIcon mode={m} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-meta font-medium">
+                      <span className={cn('block font-medium', metaCls)}>
                         {t(`chat.approvalMode.${m}.title`)}
                       </span>
                       <span
                         className={cn(
-                          'block text-micro leading-snug',
+                          'block leading-snug',
+                          microCls,
                           active ? 'opacity-80' : 'text-ink-fg-3'
                         )}
                       >

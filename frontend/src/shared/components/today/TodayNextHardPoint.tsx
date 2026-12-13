@@ -10,6 +10,7 @@
 // 反而把这一行的「现在就看」磨没了。
 
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import { cn } from '@shared/lib/cn'
 import type { AgendaEntry } from '@shared/api/types'
@@ -29,6 +30,7 @@ export function TodayNextHardPoint({
   onOpen(): void
 }): React.ReactElement | null {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   if (entry === null) return null
   const startMs = eventStartMs(entry.startIso, entry.allDay)
   if (!Number.isFinite(startMs)) return null
@@ -55,7 +57,7 @@ export function TodayNextHardPoint({
       <span className="min-w-0 flex-1 truncate text-aux text-ink-fg">
         {entry.title || t('today.meet.untitled')}
       </span>
-      <span className="shrink-0 text-meta text-ink-fg-3">
+      <span className={cn('shrink-0 text-ink-fg-3', metaCls)}>
         {/* 剩余时长算不出（已经开始了）→ 说「已经开始」，不写一个负数。 */}
         {remaining.length > 0 ? remaining : t('today.next.started')}
         {pendingDecisions > 0 && ` · ${t('today.next.pendingBefore', { count: pendingDecisions })}`}

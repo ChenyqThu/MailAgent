@@ -19,6 +19,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowUpCircle, Ban, Check, Hand, Info, Loader2 } from 'lucide-react'
 
@@ -179,6 +180,7 @@ export function ConnectorDetailPane({
   nowMs: number
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMailApi()
   const qc = useQueryClient()
   const id = connector.connector_id
@@ -1055,7 +1057,7 @@ export function ConnectorDetailPane({
             <div className="text-aux font-medium text-ink-fg">
               {t('settings.connectors.toolfaceNotice.title')}
             </div>
-            <div className="mt-0.5 text-meta text-ink-fg-2">
+            <div className={cn('mt-0.5 text-ink-fg-2', metaCls)}>
               {toolsQuery.data
                 ? t('settings.connectors.toolfaceNotice.body', {
                     reads: toolsQuery.data.filter((x) => !x.orphan && x.crud_type === 'read')

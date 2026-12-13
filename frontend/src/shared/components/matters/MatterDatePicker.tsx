@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 import { Popmenu } from '@shared/components/ui/Popmenu'
@@ -94,6 +95,7 @@ function MatterCalendar({
   onSelect(value: number | null): void
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   const locale = i18n.language || 'zh-CN'
   const today = startOfLocalDay(now)
 
@@ -266,7 +268,10 @@ function MatterCalendar({
               onClick={() => onSelect(resolved)}
               // 圆角走 `--r-ctl`（index.css「按钮/输入」档）。胶囊形按词表用 `rounded-full`
               // （index.css 注释明确胶囊 999 是特例不进 token，勿再发明 `--r-pill` 之类变量）。
-              className="rounded-[var(--r-ctl)] border border-ink-border px-2 py-1 text-micro text-ink-fg-2 transition-colors duration-fast ease-standard hover:border-coral/60 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              className={cn(
+                'rounded-[var(--r-ctl)] border border-ink-border px-2 py-1 text-ink-fg-2 transition-colors duration-fast ease-standard hover:border-coral/60 hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                microCls
+              )}
             >
               {t(`matters.datePicker.presets.${preset}`)}
             </button>

@@ -59,7 +59,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 // i18n — identity translation so assertions use the key string
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key
+    t: (key: string) => key,
+    i18n: { language: 'en-US' }
   })
 }))
 

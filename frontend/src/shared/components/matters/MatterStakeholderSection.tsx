@@ -8,6 +8,7 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { Edit3, GripVertical, Star, StarOff, Trash2, Users } from 'lucide-react'
 
 import type {
@@ -109,6 +110,7 @@ export function MatterStakeholderSection({
   renderBody
 }: StakeholderSectionProps): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMattersApi()
 
   const groups = useMemo(() => splitStakeholdersByTier(stakeholders), [stakeholders])
@@ -273,7 +275,7 @@ export function MatterStakeholderSection({
                   isOver ? 'border-ai/50 bg-ai/[0.07] text-ai' : 'border-ink-border text-ink-fg-3'
                 )}
               >
-                <p className="text-meta">
+                <p className={metaCls}>
                   {isOver
                     ? t('matters.context.tierCoreDropHint')
                     : t('matters.context.tierCoreEmpty')}

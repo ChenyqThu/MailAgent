@@ -348,6 +348,7 @@ function focusRow(row: HTMLElement | undefined): void {
 
 export function NotificationPanel({ onClose }: { onClose(): void }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const kickerClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
   const chipClass = useCjkMonoSwap('text-micro font-mono', 'text-meta')
   const groupHeadClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider', 'text-meta')
@@ -555,7 +556,8 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
               setMenuOpenId(null)
             }}
             className={cn(
-              'flex items-center gap-1.5 text-meta text-ink-fg-2',
+              'flex items-center gap-1.5 text-ink-fg-2',
+              metaCls,
               'transition-colors duration-fast hover:text-ink-fg'
             )}
           >

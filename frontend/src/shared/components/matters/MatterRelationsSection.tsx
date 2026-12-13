@@ -13,6 +13,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronRight, GitBranch, Loader2, Plus, Search, X } from 'lucide-react'
 
 import { MATTER_RELATION_TYPES } from '@shared/api/types/matter'
@@ -234,6 +235,7 @@ function MatterRelationAddDialog({
   onChanged(): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMattersApi()
   const [search, setSearch] = useState('')
   const [target, setTarget] = useState<{ publicId: string; title: string } | null>(null)
@@ -351,7 +353,7 @@ function MatterRelationAddDialog({
                 onRetry={() => void candidates.refetch()}
               />
             ) : (
-              <p className="px-3 py-6 text-center text-meta text-ink-fg-3">
+              <p className={cn('px-3 py-6 text-center text-ink-fg-3', metaCls)}>
                 {normalised
                   ? t('matters.relations.noMatch', { query: normalised })
                   : t('matters.relations.noCandidates')}
@@ -371,7 +373,8 @@ function MatterRelationAddDialog({
                     aria-pressed={on}
                     onClick={() => setType(entry)}
                     className={cn(
-                      'rounded-full border px-2.5 py-1 text-meta',
+                      'rounded-full border px-2.5 py-1',
+                      metaCls,
                       'transition-colors duration-fast ease-standard',
                       on
                         ? 'border-coral/40 bg-coral/[0.14] text-coral'

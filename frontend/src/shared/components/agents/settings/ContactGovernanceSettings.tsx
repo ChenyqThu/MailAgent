@@ -5,6 +5,7 @@
 //      schedule envelope（每日时刻并进排程编辑器的只是 UI，见 controls.DailyHourSchedule）。
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronDown, FileText } from 'lucide-react'
 
 import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
@@ -74,6 +75,7 @@ function readTrigger(cfg: ReportAgentConfig): { fireHour: number; useKos: boolea
 /** 只读工具清单 —— 与治理抽屉同源（读零依赖叶子 @shared/lib/contactToolFace），行样式一致。 */
 function ToolFaceList(): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   return (
     <div className="flex flex-col gap-1">
       {CONTACT_TOOL_FACE_GROUPS.map((group) =>
@@ -86,7 +88,12 @@ function ToolFaceList(): React.ReactElement {
             <ContactPip tone={PERMISSION_TONE[group.permission]}>
               {t(`contacts.agent.perm.${group.permission}`)}
             </ContactPip>
-            <span className="min-w-0 flex-1 text-micro leading-[1.5] text-ink-fg-2 [text-wrap:pretty]">
+            <span
+              className={cn(
+                'min-w-0 flex-1 leading-[1.5] text-ink-fg-2 [text-wrap:pretty]',
+                microCls
+              )}
+            >
               {t(`contacts.agent.desc.${name}`)}
             </span>
           </div>

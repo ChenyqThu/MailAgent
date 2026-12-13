@@ -123,6 +123,7 @@ export function MatterUpdateReview({
   rerunBusy = false
 }: MatterUpdateReviewProps): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const sectionHeadCls = useCjkMonoSwap('text-meta font-semibold uppercase tracking-wide', 'text-aux font-semibold')
   // G-32 —— 遮罩 fadeIn + 卡片 popIn。只做进场：调用方是 `{reviewUpdate ? <Review …/> : null}`，
   // 关闭时 update 与挂载条件一起消失，接退场要先把父级数据保活改造一遍（见 useEnterAnimation
@@ -419,7 +420,7 @@ export function MatterUpdateReview({
 
         <footer className="flex items-center gap-2 border-t border-ink-border bg-ink-2 px-5 py-3">
           <Shield size={13} className="text-ink-fg-3" />
-          <span className="min-w-0 flex-1 text-meta text-ink-fg-2">
+          <span className={cn('min-w-0 flex-1 text-ink-fg-2', metaCls)}>
             {edited ? t('matters.review.editedArchive') : t('matters.review.rejectArchive')}
           </span>
           <button
@@ -665,12 +666,13 @@ function proposedProgress(change: MatterProposalChange): ProposedProgress | null
  *  否则就是盲签一条会长期留在事情脉络里的记录。 */
 function NewProgressCard({ progress }: { progress: ProposedProgress }): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   return (
     <div className="mt-2 rounded-[var(--r-ctl)] border border-ai/30 bg-ai/[0.06] p-2.5">
       <p className="flex items-center gap-1.5 text-aux font-medium text-ai">
         <Milestone size={11} />
         {t('matters.review.newProgress.badge')}
-        <span className="rounded-full bg-ai/10 px-1.5 text-meta">
+        <span className={cn('rounded-full bg-ai/10 px-1.5', metaCls)}>
           {/* kind 标签与进展 tab 同键（matters.progress.kind.*）——评审卡不留第二份五联文案。 */}
           {t(`matters.progress.kind.${progress.kind}`, { defaultValue: progress.kind })}
         </span>
@@ -679,7 +681,7 @@ function NewProgressCard({ progress }: { progress: ProposedProgress }): React.Re
       {progress.body ? (
         <p className="mt-1 whitespace-pre-wrap text-aux leading-5 text-ink-fg-2">{progress.body}</p>
       ) : null}
-      <p className="mt-1.5 text-meta text-ink-fg-3">
+      <p className={cn('mt-1.5 text-ink-fg-3', metaCls)}>
         {progress.happened_at != null
           ? t('matters.review.newProgress.happenedAt', {
               time: new Date(progress.happened_at).toLocaleString(i18n.language)

@@ -15,6 +15,8 @@
 import { useState } from 'react'
 import { MessageSquareWarning } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { FEEDBACK_FREQUENCIES, FEEDBACK_KINDS } from '@shared/feedback/contract'
@@ -67,6 +69,7 @@ function parseArgs(args: unknown, argsText: string | undefined): FeedbackArgs {
 export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { args, argsText, result, toolCallId, respondToApproval } = props
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const phase = deriveCardPhase(props)
   const proposed = parseArgs(args, argsText)
 
@@ -222,7 +225,10 @@ export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX
           <button
             type="button"
             onClick={() => setEditing(!editing)}
-            className="rounded-md text-meta text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2"
+            className={cn(
+              'rounded-md text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2',
+              metaCls
+            )}
           >
             {editing
               ? t('chat.feedbackApprovalCard.editDone')

@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 
 import { ModelSelectItems } from '@shared/components/agents/drawers/ModelSelectItems'
 import {
@@ -55,6 +57,7 @@ export function MatterModelFields({
   disabled = false
 }: MatterModelFieldsProps): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const composerModels = useComposerModels()
   const modelRefs = composerModels.map((option) => option.ref)
   const { modelOverride, effortApplicable } = useMatterModelFields(draft)
@@ -114,7 +117,7 @@ export function MatterModelFields({
       {/* 🔴 灰掉必须把「为什么」说出来 —— 一个点不动又不解释的控件正是 owner 这批反馈的
           病根。两种成因文案不同：还没选模型 / 这个模型不支持。 */}
       {!effortApplicable ? (
-        <p className="mt-1.5 text-meta leading-5 text-ink-fg-3">
+        <p className={cn('mt-1.5 leading-5 text-ink-fg-3', metaCls)}>
           {modelOverride
             ? t('chat.effort.unsupported')
             : t('matters.agentConfig.effortNeedsModel')}

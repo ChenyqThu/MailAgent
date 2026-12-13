@@ -11,6 +11,8 @@ import {
   XCircle
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 
 import type { AgentRunState, ReportAgentConfig } from '@shared/api/types'
 import type { AgentCallReference } from '@shared/agentCallReference'
@@ -197,6 +199,7 @@ function statusIcon(status: AgentCallView['status']): React.ReactNode {
 
 export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const navigate = useNavigate()
   const phase = deriveCardPhase(props)
   const args = useMemo(() => parseArgs(props.args), [props.args])
@@ -410,7 +413,12 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
         <span className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">
           {view.agentTitle}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-ink-2 px-2 py-0.5 text-meta font-medium text-ink-fg-2">
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full bg-ink-2 px-2 py-0.5 font-medium text-ink-fg-2',
+            metaCls
+          )}
+        >
           {statusIcon(view.status)}
           {t(`chat.agentCallCard.status.${view.status}`)}
         </span>

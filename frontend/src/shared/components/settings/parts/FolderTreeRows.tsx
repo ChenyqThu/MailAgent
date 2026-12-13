@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   AlertTriangle,
   Check,
@@ -168,6 +169,7 @@ export function FolderRow({
   cleanup
 }: FolderRowProps): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const hasChildren = node.children.length > 0
   const isOpen = expanded.has(node.imap_name)
   const isChecked = selected.has(node.imap_name)
@@ -422,7 +424,7 @@ export function FolderRow({
           })}
         >
           <AlertTriangle size={12} strokeWidth={2} className="shrink-0 text-warn" />
-          <span className="text-meta text-ink-fg-2 flex-1 min-w-0 truncate">
+          <span className={cn('text-ink-fg-2 flex-1 min-w-0 truncate', metaCls)}>
             {typeof node.message_count === 'number' && node.message_count > 0
               ? t('settings.folder.picker.manage.cleanupHint', {
                   defaultValue: '仅删本地已同步的 {count} 封副本，不删 Exchange 文件夹/邮件',

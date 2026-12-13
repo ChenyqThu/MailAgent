@@ -6,16 +6,16 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { createBaseline, BASELINE_MESSAGES } = require('../lib/baseline.cjs')
 
 const MONO_CLASSES = ['text-micro', 'text-meta']
 const CJK_RANGE = /[　-〿぀-ゟ゠-ヿ㐀-䶿一-鿿豈-﫿＀-￯]/
 
 const FRONTEND_ROOT = path.resolve(__dirname, '../..')
 const ZH_LOCALE_DIR = path.join(FRONTEND_ROOT, 'src/shared/i18n/locales/zh-CN')
-const BASELINE_PATH = path.join(FRONTEND_ROOT, 'eslint-rules/cjk-mono-baseline.json')
+const BASELINE_FILE = 'cjk-mono-baseline.json'
 
 let _cachedZhMap = null
-let _cachedBaseline = null
 
 function flattenLocale(obj, prefix, out) {
   if (!obj || typeof obj !== 'object') return
@@ -45,21 +45,6 @@ function getZhLocaleMap() {
   }
   _cachedZhMap = map
   return map
-}
-
-function getBaseline() {
-  if (_cachedBaseline !== null) return _cachedBaseline
-  if (fs.existsSync(BASELINE_PATH)) {
-    try {
-      _cachedBaseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'))
-      return _cachedBaseline
-    } catch {
-      _cachedBaseline = {}
-      return _cachedBaseline
-    }
-  }
-  _cachedBaseline = {}
-  return _cachedBaseline
 }
 
 function getClassNameValue(node) {
@@ -133,21 +118,17 @@ module.exports = {
     messages: {
       cjk: 'CJK glyph rendered at `{{cls}}` (11–12px mono) — use text-aux (14px) for CN content.',
       cjkI18n:
-        'i18n key `{{key}}` resolves to CJK in zh-CN while rendered at `{{cls}}` — use text-aux (14px).'
+        'i18n key `{{key}}` resolves to CJK in zh-CN while rendered at `{{cls}}` — use text-aux (14px).',
+      ...BASELINE_MESSAGES
     },
     schema: []
   },
   create(context) {
     const zhMap = getZhLocaleMap()
-    const baseline = getBaseline()
-    const rawFilename = (context.filename ?? context.getFilename()).split('\\').join('/')
-    const relPath = path.isAbsolute(rawFilename)
-      ? path.relative(FRONTEND_ROOT, rawFilename).split('\\').join('/')
-      : rawFilename
-    const allowedLegacy = typeof baseline[relPath] === 'number' ? baseline[relPath] : 0
-    let seenI18nHits = 0
+    const baseline = createBaseline(context, BASELINE_FILE)
 
     return {
+      'Program:exit': baseline.exit,
       JSXOpeningElement(opening) {
         const classNameAttr = opening.attributes.find(
           (a) => a.type === 'JSXAttribute' && a.name?.name === 'className'
@@ -169,14 +150,11 @@ module.exports = {
           }
           const cjkKey = extractTranslatedCjkKey(child, zhMap)
           if (cjkKey) {
-            seenI18nHits += 1
-            if (seenI18nHits > allowedLegacy) {
-              context.report({
-                node: child,
-                messageId: 'cjkI18n',
-                data: { cls: monoCls, key: cjkKey }
-              })
-            }
+            baseline.hit({
+              node: child,
+              messageId: 'cjkI18n',
+              data: { cls: monoCls, key: cjkKey }
+            })
             return
           }
         }
@@ -187,3 +165,4 @@ module.exports = {
 
 // 给 no-cjk-dynamic-t-in-mono-size 复用，不是规则配置的一部分。
 module.exports._internals = { CJK_RANGE, getZhLocaleMap, getClassNameValue, hasMonoSize }
+module.exports.baselineFile = BASELINE_FILE

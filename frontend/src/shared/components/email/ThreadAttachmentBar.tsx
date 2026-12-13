@@ -146,6 +146,7 @@ export function ThreadAttachmentBar({
   activeAttachments
 }: Props): React.ReactElement | null {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
   const setActive = useActiveEmail((s) => s.setActive)
@@ -553,7 +554,8 @@ export function ThreadAttachmentBar({
             disabled={!fullyLoaded}
             className={cn(
               'shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded',
-              'text-meta text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-4',
+              'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-4',
+              metaCls,
               'transition-colors duration-fast',
               'disabled:opacity-50 disabled:cursor-wait disabled:hover:bg-transparent disabled:hover:text-ink-fg-2'
             )}

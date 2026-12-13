@@ -1,5 +1,7 @@
 import { Activity, Ban, Eye, Loader2, Sparkles, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import type { MatterRun, MatterUpdateSummary } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 
@@ -25,6 +27,7 @@ export function MatterRunsPane({
   onCancel(runId: number): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   if (runs.length === 0)
     return (
       <EmptyState
@@ -79,7 +82,7 @@ export function MatterRunsPane({
           return (
             <div key={run.id} className="flex items-center gap-3 px-4 py-3">
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-meta ${tone[run.lifecycle_state]}`}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 ${metaCls} ${tone[run.lifecycle_state]}`}
               >
                 {run.lifecycle_state === 'queued' || run.lifecycle_state === 'running' ? (
                   <Loader2 size={11} className="animate-spin" />
@@ -95,7 +98,7 @@ export function MatterRunsPane({
               <time className="font-mono text-meta text-ink-fg-2">
                 {new Date(run.queued_at).toLocaleString()}
               </time>
-              <span className="rounded-full bg-ink-3 px-2 py-1 text-meta">
+              <span className={cn('rounded-full bg-ink-3 px-2 py-1', metaCls)}>
                 {run.trigger_kind === 'manual'
                   ? t('matters.runs.manual', { defaultValue: '手动' })
                   : run.trigger_kind === 'event'

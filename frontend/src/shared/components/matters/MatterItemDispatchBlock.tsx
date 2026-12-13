@@ -16,6 +16,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, ChevronDown, ChevronRight, MessageSquare, Send, X } from 'lucide-react'
@@ -443,6 +444,7 @@ function DispatchLauncher({
   onConfirm(): void
 }): React.ReactElement | null {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   if (!canDispatch) return null
   if (!open) {
     return (
@@ -485,7 +487,7 @@ function DispatchLauncher({
       >
         <SelectTrigger
           aria-label={t('matters.dispatch.profile')}
-          className="h-7 w-auto min-w-[9rem] gap-1 text-micro"
+          className={cn('h-7 w-auto min-w-[9rem] gap-1', microCls)}
         >
           {t(`matters.dispatch.profiles.${profile}`)}
         </SelectTrigger>
@@ -497,7 +499,7 @@ function DispatchLauncher({
             <SelectItem key={option} value={option}>
               <span className="flex flex-col">
                 <span>{t(`matters.dispatch.profiles.${option}`)}</span>
-                <span className="text-micro text-ink-fg-3">
+                <span className={cn('text-ink-fg-3', microCls)}>
                   {t(`matters.dispatch.profileHints.${option}`)}
                 </span>
               </span>
@@ -511,7 +513,8 @@ function DispatchLauncher({
         disabled={pending}
         onClick={onConfirm}
         className={cn(
-          'inline-flex h-7 items-center gap-1 rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-micro font-medium',
+          'inline-flex h-7 items-center gap-1 rounded-md bg-[rgb(var(--c-accent))] px-2.5 font-medium',
+          microCls,
           'leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50'
         )}
       >

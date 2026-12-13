@@ -7,6 +7,8 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
@@ -86,6 +88,7 @@ function SkillMeta({
   extraNote?: React.ReactNode
 }): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   return (
     <>
       <div className="text-aux font-medium text-ink-fg">
@@ -110,7 +113,7 @@ function SkillMeta({
                 {t('settings.skills.scopes')}: {skill.scopes.join(', ')}
               </span>
             ) : null}
-            <span className="rounded-full border border-ink-border px-1.5 py-0.5 text-micro">
+            <span className={cn('rounded-full border border-ink-border px-1.5 py-0.5', microCls)}>
               {skill.sourceType === 'builtin' ? t('settings.skills.sourceBuiltin') : skill.sourceType === 'user_created' ? t('settings.skills.sourceUserCreated') : t('settings.skills.sourceThirdParty')}
             </span>
             {skill.sourceType !== 'builtin' ? (

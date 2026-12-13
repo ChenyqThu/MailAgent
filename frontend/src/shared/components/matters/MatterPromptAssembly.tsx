@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { Layers } from 'lucide-react'
 
 /**
@@ -40,6 +41,7 @@ const ORIGIN_CLASS: Record<AssemblyStep['origin'], string> = {
 
 export function MatterPromptAssembly(): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   return (
     <div className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2/50 p-3">
       <p className="flex items-center gap-1.5 text-meta font-medium text-ink-fg-1">
@@ -55,7 +57,7 @@ export function MatterPromptAssembly(): React.ReactElement {
                 {t(`matters.globalAgent.assembly.steps.${step.id}.name`)}
               </span>
               <span
-                className={`ml-1.5 rounded-full px-1.5 py-px text-micro ${ORIGIN_CLASS[step.origin]}`}
+                className={`ml-1.5 rounded-full px-1.5 py-px ${microCls} ${ORIGIN_CLASS[step.origin]}`}
               >
                 {t(`matters.globalAgent.assembly.origin.${step.origin}`)}
               </span>

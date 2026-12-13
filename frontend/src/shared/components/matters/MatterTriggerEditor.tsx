@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   AlertTriangle,
   ChevronDown,
@@ -91,6 +92,7 @@ export function MatterTriggerEditor({
   onChange(next: MatterTriggerEntry[]): void
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const addRef = useRef<HTMLButtonElement>(null)
@@ -306,7 +308,7 @@ export function MatterTriggerEditor({
         />
       </div>
 
-      <p className="mt-1.5 text-meta leading-5 text-ink-fg-3">
+      <p className={cn('mt-1.5 leading-5 text-ink-fg-3', metaCls)}>
         {activeCount > 0
           ? t('matters.trigger.activeHint', { count: activeCount })
           : t('matters.trigger.manualOnlyHint')}

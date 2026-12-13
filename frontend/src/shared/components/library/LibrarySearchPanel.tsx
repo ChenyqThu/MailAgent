@@ -26,6 +26,7 @@ import {
   type RefObject
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { RotateCcw, Search, X } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
@@ -230,6 +231,7 @@ export function LibrarySearchResults({
   onSelectFile(hit: LibrarySearchHit): void
 }): ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useLibraryApi()
   const search = useProgressiveLibrarySearch({
     api,
@@ -266,7 +268,10 @@ export function LibrarySearchResults({
       <div
         role="status"
         data-testid={search.isEnhancing ? 'library-search-enhancing' : undefined}
-        className="min-h-[29px] border-b border-ink-border-soft px-4 py-1.5 text-meta text-ink-fg-2"
+        className={cn(
+          'min-h-[29px] border-b border-ink-border-soft px-4 py-1.5 text-ink-fg-2',
+          metaCls
+        )}
       >
         {search.isEnhancing
           ? t('library.search.enhancingSemantic')

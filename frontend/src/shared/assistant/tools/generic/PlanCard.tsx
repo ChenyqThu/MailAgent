@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { Ban, CheckCircle2, Circle, CircleDashed, OctagonX } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import { cn } from '@shared/lib/cn'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
@@ -70,6 +71,7 @@ function asPlan(value: unknown): PlanUpdateValue | null {
  *  compact 1-line trace row; the latest top-level `plan_update` renders the live progress card. */
 export function PlanCard({ args, result }: ToolCallMessagePartProps): React.JSX.Element {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   const insideTimeline = useInsideProcessTimeline()
   const [showFolded, setShowFolded] = useState(false)
   const foldedRegionId = useId()
@@ -142,7 +144,8 @@ export function PlanCard({ args, result }: ToolCallMessagePartProps): React.JSX.
           />
           <span
             className={cn(
-              'mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-micro',
+              'mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5',
+              microCls,
               STATUS_STYLES[step.status]
             )}
             aria-label={t(`chat.planCard.status.${step.status}`)}

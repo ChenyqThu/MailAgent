@@ -2,7 +2,7 @@
 // 字面量之间二选一时，它看不到中文落进 11–12px 等宽字号。这里补上这两种：
 //   - 模板键：按开头的固定部分找 zh-CN 里同前缀的键，有一个是中文就提示；
 //   - cond ? t('a') : t('b')：两个键分别查。
-// 存量命中不少，只作提示（warn）；修法同样是 useCjkMonoSwap。
+// 存量已清零，按 error 启用、不设基线；修法同样是 useCjkMonoSwap。
 
 const { CJK_RANGE, getZhLocaleMap, getClassNameValue, hasMonoSize } =
   require('./no-cjk-in-mono-size.cjs')._internals

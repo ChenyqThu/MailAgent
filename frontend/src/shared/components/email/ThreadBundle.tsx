@@ -23,6 +23,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronDown, ChevronRight, MessageSquare } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
@@ -121,6 +122,7 @@ function ThreadItem({ email, expanded, onToggle }: ItemProps): React.ReactElemen
 
 export function ThreadBundle({ threadId, currentInternalId }: Props): React.ReactElement | null {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const mailApi = useMailApi()
 
   const q = useQuery({
@@ -189,7 +191,8 @@ export function ThreadBundle({ threadId, currentInternalId }: Props): React.Reac
           type="button"
           onClick={toggleAll}
           className={cn(
-            'ml-auto text-meta text-ink-fg-2 px-2 py-0.5 rounded',
+            'ml-auto text-ink-fg-2 px-2 py-0.5 rounded',
+            metaCls,
             'hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast',
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
           )}

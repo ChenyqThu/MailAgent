@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Copy, Loader2 } from 'lucide-react'
 
@@ -91,6 +92,7 @@ export function ConnectionSection({
   onOpenClientInstaller: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMailApi()
   const queryClient = useQueryClient()
   const { copied, copy: writeClipboard } = useClipboardCopy()
@@ -263,7 +265,7 @@ export function ConnectionSection({
             </Button>
           </div>
           {urlError ? (
-            <div role="alert" className="w-full text-meta text-fail">
+            <div role="alert" className={cn('w-full text-fail', metaCls)}>
               {t(`settings.mcp.publicUrl.errors.${urlError}`)}
             </div>
           ) : null}

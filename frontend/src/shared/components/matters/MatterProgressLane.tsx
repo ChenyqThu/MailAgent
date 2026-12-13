@@ -1,6 +1,7 @@
 import { createElement, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   ChevronRight,
   History,
@@ -272,6 +273,7 @@ function ProgressRow({
   // `const Icon = someFn(...)`（同 matterVocab.ts 的先例）；`createElement` 绕开的是写法。
   const icon = createElement(MATTER_PROGRESS_KIND_ICONS[entry.kind], { size: 12 })
   const mcpActor = mcpActorName(entry.actor_id)
+  const microCls = useCjkMonoSwap('text-micro')
   return (
     <div
       className="relative flex gap-[11px] py-[7px]"
@@ -331,11 +333,11 @@ function ProgressRow({
               {t('matters.timeline.agent')}
             </span>
           ) : (
-            <span className="text-micro text-ink-fg-3">
+            <span className={cn('text-ink-fg-3', microCls)}>
               · {t(`matters.eventActor.${entry.actor_kind}`, { defaultValue: entry.actor_kind })}
             </span>
           )}
-          <span className="text-micro text-ink-fg-3">
+          <span className={cn('text-ink-fg-3', microCls)}>
             · {t(`matters.progress.kind.${entry.kind}`)}
           </span>
         </div>
@@ -417,6 +419,7 @@ function ProgressComposer({
   onSubmit(draft: MatterProgressCreateInput): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [kind, setKind] = useState<MatterProgressKind>(entry?.kind ?? 'progress')
   const [title, setTitle] = useState(entry?.title ?? '')
   const [body, setBody] = useState(entry?.body ?? '')
@@ -458,7 +461,8 @@ function ProgressComposer({
               aria-pressed={active}
               onClick={() => setKind(value)}
               className={cn(
-                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-meta transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                metaCls,
                 active
                   ? 'border-ink-border bg-ink-3 text-ink-fg'
                   : 'border-ink-border-soft text-ink-fg-2 hover:bg-ink-2'

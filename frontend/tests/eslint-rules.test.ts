@@ -3,13 +3,26 @@
 // reports, so the assertions are implicit: if `ruleTester.run` completes,
 // the rule's selector + report() match the expected outputs.
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { RuleTester, type Rule } from 'eslint'
-import { describe, test } from 'vitest'
+import { afterAll, describe, test } from 'vitest'
 
 const require = createRequire(import.meta.url)
 const plugin = require('../eslint-rules/index.cjs') as {
   rules: Record<string, Rule.RuleModule>
+}
+const baselineLib = require('../eslint-rules/lib/baseline.cjs') as {
+  createBaseline(
+    context: Rule.RuleContext,
+    baselineFile: string
+  ): {
+    hit(descriptor: Rule.ReportDescriptor): void
+    exit: NonNullable<Rule.RuleListener['Program:exit']>
+  }
+  BASELINE_MESSAGES: Record<string, string>
 }
 
 const baseTester = new RuleTester({
@@ -263,3 +276,62 @@ for (const c of cases) {
     })
   })
 }
+
+// lib/baseline.cjs：用一条探针规则（每个 `bad` 标识符算一处命中）配临时基线文件验证计数语义。
+describe('lib/baseline.cjs', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eslint-baseline-'))
+  const baselinePath = join(dir, 'probe-baseline.json')
+  writeFileSync(baselinePath, JSON.stringify({ 'src/legacy.ts': 2 }))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  const probe: Rule.RuleModule = {
+    meta: {
+      type: 'problem',
+      messages: { hit: 'bad identifier', ...baselineLib.BASELINE_MESSAGES },
+      schema: []
+    },
+    create(context) {
+      const baseline = baselineLib.createBaseline(context, baselinePath)
+      return {
+        'Program:exit': baseline.exit,
+        Identifier(node) {
+          if (node.name === 'bad') baseline.hit({ node, messageId: 'hit' })
+        }
+      }
+    }
+  }
+
+  test('恰好等于基线不报；超出的每一处报错；低于基线报 baselineStale', () => {
+    baseTester.run('baseline-probe', probe, {
+      valid: [
+        { code: 'bad; bad', filename: 'src/legacy.ts' },
+        { code: 'good', filename: 'src/fresh.ts' }
+      ],
+      invalid: [
+        {
+          code: 'bad; bad; bad; bad',
+          filename: 'src/legacy.ts',
+          errors: [
+            { messageId: 'hit', column: 11 },
+            { messageId: 'hit', column: 16 }
+          ]
+        },
+        {
+          code: 'bad',
+          filename: 'src/legacy.ts',
+          errors: [{ messageId: 'baselineStale', line: 1, column: 1 }]
+        },
+        {
+          code: 'good',
+          filename: 'src/legacy.ts',
+          errors: [{ messageId: 'baselineStale' }]
+        },
+        {
+          code: 'bad',
+          filename: 'src/fresh.ts',
+          errors: [{ messageId: 'hit' }]
+        }
+      ]
+    })
+  })
+})

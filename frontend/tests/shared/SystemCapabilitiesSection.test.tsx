@@ -26,7 +26,7 @@ import type { ChatOpennessFlags } from '../../src/shared/api/types'
 
 // i18n — identity translation so assertions use the key string
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key })
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } })
 }))
 
 // TanStack Router — capture navigate() calls (cross-route jump to /agents)

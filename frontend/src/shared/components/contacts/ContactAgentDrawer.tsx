@@ -33,6 +33,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   ArrowRight,
   CheckCheck,
@@ -252,6 +253,7 @@ function ProfileBatchSection({
   whenLabel: (ms: number, now: number) => string
 }): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   const summary = useContactProfileDailySummary(true)
   const data = summary.data
 
@@ -295,7 +297,7 @@ function ProfileBatchSection({
                 {t('contacts.agent.runs.profileFailed', { count: data.failed })}
               </ContactPip>
             </div>
-            <p className="mt-2 text-micro leading-[1.6] text-ink-fg-3">
+            <p className={cn('mt-2 leading-[1.6] text-ink-fg-3', microCls)}>
               {data.last_attempted_at !== null
                 ? t('contacts.agent.runs.profileFoot', {
                     last: whenLabel(data.last_attempted_at, now),
@@ -433,6 +435,7 @@ function QueueBulkActions({
   onRun(action: ContactSuggestionBulkAction): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [armed, setArmed] = useState<ContactSuggestionBulkAction | null>(null)
 
   const fire = (action: ContactSuggestionBulkAction): void => {
@@ -443,7 +446,7 @@ function QueueBulkActions({
   return (
     <div className="mb-[9px] flex flex-wrap items-center gap-2 rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] px-3 py-2">
       <Sparkles size={13} aria-hidden className="shrink-0 text-ai" />
-      <span className="min-w-0 flex-1 text-meta text-ink-fg-1">
+      <span className={cn('min-w-0 flex-1 text-ink-fg-1', metaCls)}>
         {armed === null
           ? t('contacts.agent.bulk.prompt', { count: pendingCount })
           : t(

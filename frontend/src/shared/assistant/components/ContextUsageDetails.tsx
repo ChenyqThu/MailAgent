@@ -11,6 +11,7 @@
 //      明细就白开了。「离上限还有多远」由环本体 + 下面的 Remaining 行回答，各司其职。
 
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import { cn } from '@shared/lib/cn'
 
@@ -68,6 +69,7 @@ export function ContextUsageDetails({
   overflow: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   const { segments, hasSegments, used, limit, remaining, estimateExceedsTotal } = breakdown
 
   return (
@@ -115,7 +117,7 @@ export function ContextUsageDetails({
       )}
 
       {!hasSegments && (
-        <p className="mt-2 text-micro leading-snug text-ink-fg-3">
+        <p className={cn('mt-2 leading-snug text-ink-fg-3', microCls)}>
           {loading
             ? t('chat.contextUsage.segmentsLoading')
             : t('chat.contextUsage.segmentsUnavailable')}

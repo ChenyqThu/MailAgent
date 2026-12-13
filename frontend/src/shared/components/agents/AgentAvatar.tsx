@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { Dices } from 'lucide-react'
 
 import type { AgentAvatarConfig } from '@shared/api/types'
@@ -79,6 +80,7 @@ export function AgentAvatarEditor({
   onChange: (value: AgentAvatarConfig | null) => void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const theme = useBotAvatarTheme()
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploadErr, setUploadErr] = useState<AvatarImageFailure | null>(null)
@@ -251,14 +253,17 @@ export function AgentAvatarEditor({
           <div className="flex items-center gap-3">
             <AgentAvatar agentId={agentId} config={value} size={48} />
             {/* 有意不 truncate：上传态那句是「怎么换回去」的唯一提示，宁可折成两行也不要截断。 */}
-            <div className="min-w-0 flex-1 text-meta text-ink-fg-2">
+            <div className={cn('min-w-0 flex-1 text-ink-fg-2', metaCls)}>
               {uploaded ? t('agents.avatar.uploaded') : t('agents.avatar.uploadHint')}
             </div>
             <button
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="h-8 shrink-0 rounded-md border border-ink-border px-3 text-meta font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 disabled:opacity-50 motion-reduce:transition-none"
+              className={cn(
+                'h-8 shrink-0 rounded-md border border-ink-border px-3 font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 disabled:opacity-50 motion-reduce:transition-none',
+                metaCls
+              )}
             >
               {uploading ? t('agents.avatar.uploading') : t('agents.avatar.upload')}
             </button>
@@ -277,7 +282,7 @@ export function AgentAvatarEditor({
           </div>
 
           {uploadErr && (
-            <div className="text-meta text-fail" role="alert">
+            <div className={cn('text-fail', metaCls)} role="alert">
               {t(`agents.avatar.uploadErr.${uploadErr}`)}
             </div>
           )}
@@ -315,6 +320,7 @@ export function AgentIdentityHeader({
   meta?: React.ReactNode
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [editing, setEditing] = useState(false)
 
   return (
@@ -342,7 +348,10 @@ export function AgentIdentityHeader({
           type="button"
           aria-expanded={editing}
           onClick={() => setEditing((prev) => !prev)}
-          className="h-8 shrink-0 rounded-[var(--r-ctl)] border border-ink-border px-3 text-meta font-medium text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1 motion-reduce:transition-none"
+          className={cn(
+            'h-8 shrink-0 rounded-[var(--r-ctl)] border border-ink-border px-3 font-medium text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1 motion-reduce:transition-none',
+            metaCls
+          )}
         >
           {editing ? t('agents.avatar.collapse') : t('agents.avatar.change')}
         </button>

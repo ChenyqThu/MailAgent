@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react'
 import { PackageCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -87,6 +88,8 @@ const FILE_LIST_CAP = 8
 export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { toolName, args, result, respondToApproval } = props
   const { t } = useTranslation()
+  // 文件名保持等宽小字；末尾「等 N 个」是中文，单独换成可读字号。
+  const moreFilesCls = useCjkMonoSwap('', 'font-sans text-aux')
   const hashCopy = useClipboardCopy()
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
@@ -190,9 +193,13 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
             <div className="mt-1.5 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1.5">
               <div className="font-mono text-meta text-ink-fg-2">
                 {fileNames.slice(0, FILE_LIST_CAP).join('  ')}
-                {fileNames.length > FILE_LIST_CAP
-                  ? t('chat.skillInstallConfirmCard.moreFiles', { count: fileNames.length })
-                  : ''}
+                {fileNames.length > FILE_LIST_CAP ? (
+                  <span className={moreFilesCls}>
+                    {t('chat.skillInstallConfirmCard.moreFiles', { count: fileNames.length })}
+                  </span>
+                ) : (
+                  ''
+                )}
               </div>
             </div>
             {facts.secretNames.length > 0 ? (

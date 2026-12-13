@@ -32,6 +32,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, MessageCircle } from 'lucide-react'
 
@@ -256,6 +257,7 @@ function ReadFailure({
 
 function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [nowSec, setNowSec] = React.useState(() => Math.floor(Date.now() / 1000))
   React.useEffect(() => {
     const id = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000)
@@ -276,7 +278,7 @@ function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): 
       >
         {code}
       </div>
-      <div className="mt-1 text-meta text-ink-fg-2">
+      <div className={cn('mt-1 text-ink-fg-2', metaCls)}>
         {expired
           ? t('settings.imFeishu.pair.expired')
           : t('settings.imFeishu.pair.countdown', {
@@ -292,6 +294,7 @@ function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): 
 
 export function ImFeishuSection(): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const qc = useQueryClient()
   const isWeb = isWebBuild()
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
@@ -628,7 +631,7 @@ export function ImFeishuSection(): React.ReactElement {
         <div className="text-aux font-medium text-ink-fg">
           {t('settings.imFeishu.credential.title')}
         </div>
-        <div className="mt-0.5 text-meta text-ink-fg-2">
+        <div className={cn('mt-0.5 text-ink-fg-2', metaCls)}>
           {s?.credential_present
             ? t('settings.imFeishu.credential.present', {
                 appId: s.bot_app_id || '—',

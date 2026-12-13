@@ -35,6 +35,7 @@ function MetaRow({ label, value }: { label: string; value: React.ReactNode }): R
 
 function ExpandableValue({ text, max = 100 }: { text: string; max?: number }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [shown, setShown] = useState(false)
   if (text.length <= max) return <span className="text-ink-fg-1">{text}</span>
   return (
@@ -44,7 +45,8 @@ function ExpandableValue({ text, max = 100 }: { text: string; max?: number }): R
         type="button"
         onClick={() => setShown((v) => !v)}
         className={cn(
-          'text-meta text-coral hover:text-coral-hover',
+          'text-coral hover:text-coral-hover',
+          metaCls,
           'transition-colors duration-fast ml-1 align-baseline',
           'focus:outline-none focus-visible:underline'
         )}
@@ -109,6 +111,7 @@ function RecipientChipsValue({
   resolved: Record<string, ContactChipDto | null> | undefined
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [expanded, setExpanded] = useState(false)
   const shown = expanded ? entries : entries.slice(0, RECIPIENT_FOLD_LIMIT)
   const hiddenCount = entries.length - RECIPIENT_FOLD_LIMIT
@@ -126,7 +129,8 @@ function RecipientChipsValue({
           type="button"
           onClick={() => setExpanded((value) => !value)}
           className={cn(
-            'text-meta text-coral hover:text-coral-hover',
+            'text-coral hover:text-coral-hover',
+            metaCls,
             'transition-colors duration-fast align-baseline',
             'focus:outline-none focus-visible:underline'
           )}
@@ -323,6 +327,7 @@ export function EmailDetailMetaGrid({
   resolvedContacts
 }: EmailDetailMetaGridProps): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [propsExpanded, setPropsExpanded] = useState(false)
   const morePropsId = useId()
 
@@ -464,7 +469,8 @@ export function EmailDetailMetaGrid({
             type="button"
             onClick={() => setPropsExpanded((v) => !v)}
             className={cn(
-              'mt-1.5 inline-flex items-center gap-1 text-meta text-ink-fg-2',
+              'mt-1.5 inline-flex items-center gap-1 text-ink-fg-2',
+              metaCls,
               'hover:text-ink-fg-1 transition-colors duration-fast',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 rounded'
             )}

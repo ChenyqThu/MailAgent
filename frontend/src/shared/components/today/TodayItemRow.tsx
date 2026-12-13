@@ -19,6 +19,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { TFunction } from 'i18next'
 import { MoreHorizontal, type LucideIcon } from 'lucide-react'
 
@@ -456,6 +457,7 @@ function DispatchAnswerForm({
   t: TFunction
 }): React.ReactElement {
   const fieldId = useId()
+  const metaCls = useCjkMonoSwap('text-meta')
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const [text, setTextState] = useState(() => readMatterEditDraft<string>(draftKey) ?? '')
   const setText = (next: string): void => {
@@ -488,7 +490,7 @@ function DispatchAnswerForm({
       data-testid="today-dispatch-answer"
       className="space-y-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2/70 p-2.5"
     >
-      <label className="block text-meta text-ink-fg-2" htmlFor={fieldId}>
+      <label className={cn('block text-ink-fg-2', metaCls)} htmlFor={fieldId}>
         {question != null && question.length > 0 ? question : t('today.dispatch.answerLabel')}
       </label>
       {options.length > 0 && (

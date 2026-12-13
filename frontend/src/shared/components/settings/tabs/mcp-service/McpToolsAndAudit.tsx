@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, RefreshCw } from 'lucide-react'
 
@@ -143,6 +144,7 @@ function ToolGroupBlock({
 
 function ToolRow({ tool }: { tool: McpExposedTool }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const readOnly = tool.annotations.readOnlyHint
   return (
     <Row
@@ -154,7 +156,7 @@ function ToolRow({ tool }: { tool: McpExposedTool }): React.ReactElement {
         </span>
       }
     >
-      <span className={cn('text-meta', readOnly ? 'text-ink-fg-2' : 'text-warn')}>
+      <span className={cn(metaCls, readOnly ? 'text-ink-fg-2' : 'text-warn')}>
         {readOnly ? t('settings.mcp.tools.suggestAuto') : t('settings.mcp.tools.suggestAsk')}
       </span>
     </Row>
@@ -216,6 +218,7 @@ export function AuditSection(): React.ReactElement {
 
 function AuditRow({ entry }: { entry: McpAuditEntry }): React.ReactElement {
   const { t } = useTranslation()
+  const statusCls = useCjkMonoSwap('text-meta font-mono')
   const ok = entry.status === 'ok'
   const helper = [
     formatEpoch(entry.created_at),
@@ -230,7 +233,7 @@ function AuditRow({ entry }: { entry: McpAuditEntry }): React.ReactElement {
       label={<span className="font-mono">{entry.tool ?? entry.route}</span>}
       helper={helper}
     >
-      <span className={cn('text-meta font-mono', ok ? 'text-ok' : 'text-fail')}>
+      <span className={cn(statusCls, ok ? 'text-ok' : 'text-fail')}>
         {ok ? t('settings.mcp.audit.ok') : (entry.error_code ?? t('settings.mcp.audit.failed'))}
       </span>
     </Row>

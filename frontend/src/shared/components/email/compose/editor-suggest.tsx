@@ -9,6 +9,7 @@
 
 import { useImperativeHandle, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { SuggestionKeyDownProps } from '@tiptap/suggestion'
 
 import { cn } from '@shared/lib/cn'
@@ -85,6 +86,8 @@ export function SlashMenu({
   ref?: React.Ref<SuggestMenuHandle>
 }): React.ReactElement | null {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
+  const microCls = useCjkMonoSwap('text-micro')
   const [index, setIndex] = useSuggestKeyboard(items, command, ref)
   if (items.length === 0) return null
   return (
@@ -108,10 +111,10 @@ export function SlashMenu({
               <ItemIcon size={15} strokeWidth={2} />
             </span>
             <span className="flex flex-col min-w-0">
-              <span className="text-meta text-ink-fg truncate">
+              <span className={cn('text-ink-fg truncate', metaCls)}>
                 {t(`compose.editor.${it.labelKey}`)}
               </span>
-              <span className="text-micro text-ink-fg-3 truncate">
+              <span className={cn('text-ink-fg-3 truncate', microCls)}>
                 {t(`compose.editor.${it.subtitleKey}`)}
               </span>
             </span>

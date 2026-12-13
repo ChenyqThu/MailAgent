@@ -22,6 +22,8 @@
 import { useEffect, useState } from 'react'
 import { FilePlus2, FilePenLine } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type DraftComposeCardProps } from '../a2ui'
@@ -124,6 +126,7 @@ function Field({
 export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { toolName, args, result, toolCallId, respondToApproval } = props
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
   const isUpdate = data.kind === 'update'
@@ -369,7 +372,7 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
             {data.userEdited ? t('chat.draftComposeCard.withYourEdits') : ''}
           </div>
           {summary}
-          <div className="text-meta text-ink-fg-2">
+          <div className={cn('text-ink-fg-2', metaCls)}>
             {data.draftsFolder
               ? t('chat.draftComposeCard.folder', { folder: data.draftsFolder })
               : t('chat.draftComposeCard.savedToDrafts')}

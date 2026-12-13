@@ -16,7 +16,7 @@ import { act, createElement } from 'react'
 import type { SkillSummary } from '../../src/shared/api/types'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key })
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } })
 }))
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }))

@@ -27,7 +27,9 @@ import { createElement } from 'react'
 const { tMock } = vi.hoisted(() => ({
   tMock: vi.fn((key: string, _opts?: Record<string, unknown>) => key)
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: tMock, i18n: { language: 'en-US' } })
+}))
 
 const { envState, applyEnvPatch } = vi.hoisted(() => ({
   envState: {

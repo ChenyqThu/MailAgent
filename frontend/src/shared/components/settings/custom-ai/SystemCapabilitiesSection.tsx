@@ -25,6 +25,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { useNavigate } from '@tanstack/react-router'
@@ -252,6 +253,7 @@ interface CapabilityRow {
 
 export function SystemCapabilitiesSection(): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   const navigate = useNavigate()
   const flags = useOpennessFlags(true)
 
@@ -408,7 +410,10 @@ export function SystemCapabilitiesSection(): React.ReactElement {
           trailing={
             ref.enabled ? undefined : (
               <span
-                className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-3"
+                className={cn(
+                  'inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-ink-fg-3',
+                  microCls
+                )}
                 title={t(
                   `settings.systemCapabilities.${ref.enabled === false ? 'disabled' : 'unknown'}Tip`
                 )}

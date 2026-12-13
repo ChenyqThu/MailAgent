@@ -15,6 +15,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronRight, ExternalLink, FileChartLine, Zap } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 
@@ -146,6 +147,7 @@ export function TeamRunTranscript({
   agentName: string
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const qc = useQueryClient()
   // 两种台账在这一处归一，下面不再第二次判 kind。唯一的形状差是时间：run_log 的
   // createdAt 是 ISO 字符串，async_jobs run 行是 epoch 数（isoMs / epochMs 各管一侧）。
@@ -266,7 +268,10 @@ export function TeamRunTranscript({
         >
           {triggerBubble}
           <div
-            className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-meta text-ink-fg-3"
+            className={cn(
+              'mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-ink-fg-3',
+              metaCls
+            )}
             title={run.error ?? undefined}
           >
             {run.error

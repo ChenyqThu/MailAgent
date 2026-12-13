@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronDown, ChevronRight, Hourglass, Link2, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
 
 import type { ReportAgentConfig } from '@shared/api/types'
@@ -175,6 +176,7 @@ function ItemGroup({
 } & ItemRowCallbacks &
   ItemDispatchProps): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   // 一次 O(n) 分桶：行内 `dispatches.filter(...)` 是 O(行数 × 派发数)。
   const dispatchesByItem = useMemo(() => {
     const byItem = new Map<number, MatterItemDispatch[]>()
@@ -359,7 +361,8 @@ function ItemGroup({
                         {showStatusPip ? (
                           <span
                             className={cn(
-                              'inline-flex items-center rounded-full border px-1.5 py-0.5 text-micro',
+                              'inline-flex items-center rounded-full border px-1.5 py-0.5',
+                              microCls,
                               MATTER_TONE_CHIP_CLASS[
                                 MATTER_ITEM_STATUS_TONES[item.status as MatterItemStatus]
                               ]

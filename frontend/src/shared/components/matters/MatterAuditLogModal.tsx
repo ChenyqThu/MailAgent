@@ -1,5 +1,6 @@
 import { createElement, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
   ArrowRight,
   BellOff,
@@ -295,6 +296,7 @@ function AuditRow({
   onToggle(): void
 }): React.ReactElement {
   const { head } = group
+  const microCls = useCjkMonoSwap('text-micro')
   const visual = eventVisual(head)
   // 🔴 `const Icon = eventVisual(...)` + `<Icon/>` 会撞 eslint `react-hooks/static-components`
   // （调用表达式证明不了每次 render 拿到同一个组件身份）。`createElement` 绕开的是**写法**，
@@ -338,11 +340,11 @@ function AuditRow({
               {t('matters.timeline.agent')}
             </span>
           ) : (
-            <span className="text-micro text-ink-fg-3">
+            <span className={cn('text-ink-fg-3', microCls)}>
               · {t(`matters.eventActor.${head.actor_kind}`, { defaultValue: head.actor_kind })}
             </span>
           )}
-          <span className="text-micro text-ink-fg-3">
+          <span className={cn('text-ink-fg-3', microCls)}>
             · {t(`matters.eventSource.${head.source}`, { defaultValue: head.source })}
           </span>
         </div>
@@ -353,7 +355,10 @@ function AuditRow({
               type="button"
               onClick={onToggle}
               aria-expanded={expanded}
-              className="mt-1 inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              className={cn(
+                'mt-1 inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1 py-0.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                microCls
+              )}
             >
               {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
               {expanded

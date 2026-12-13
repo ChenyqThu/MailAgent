@@ -8,6 +8,7 @@
  */
 
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import type { MatterItemDispatchState } from '@shared/api/types/matter'
 import { cn } from '@shared/lib/cn'
@@ -23,13 +24,15 @@ export function MatterDispatchStateBadge({
   className?: string
 }): React.ReactElement {
   const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
   const Icon = MATTER_DISPATCH_STATE_ICONS[state]
   return (
     <span
       data-testid="dispatch-state-badge"
       data-state={state}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-micro',
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5',
+        microCls,
         MATTER_TONE_CHIP_CLASS[MATTER_DISPATCH_STATE_TONES[state]],
         className
       )}

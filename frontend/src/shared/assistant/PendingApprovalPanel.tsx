@@ -36,6 +36,7 @@
 import { useId, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { qk } from '@shared/lib/queryKeys'
@@ -192,6 +193,7 @@ export function PendingApprovalPanel({
   onDecideBusyChange?: (busy: boolean, sessionId: number | null) => void
 }): React.ReactElement | null {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const qc = useQueryClient()
   // Prefix-shared with qk.agentApprovalPending(sessionId) so existing invalidations
   // (AgentRecordView's settle handler) still hit; refreshKey extends the key without breaking them.
@@ -371,7 +373,10 @@ export function PendingApprovalPanel({
               type="button"
               aria-expanded={editOpen}
               onClick={() => setEditOpen(!editOpen)}
-              className="rounded-md text-meta text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2"
+              className={cn(
+                'rounded-md text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2',
+                metaCls
+              )}
             >
               {editOpen
                 ? t('agents.custom.runs.editParamsClose')

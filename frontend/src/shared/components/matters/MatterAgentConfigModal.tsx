@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { Loader2, Settings, Shield, Sparkles, X } from 'lucide-react'
 
 import type { ReportAgentConfig } from '@shared/api/types'
@@ -136,6 +137,7 @@ export function MatterAgentConfigModal({
   onReopen
 }: MatterAgentConfigModalProps): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   /**
    * 🔴 草稿只在挂载时初始化，所以提交必须带**打开那一刻**的版本号。用父组件当前最新的
    * `matter.version` 会架空乐观锁：在 v3 打开模态、别处把排程改成 Y 并刷新到 v4，模态里
@@ -661,7 +663,7 @@ export function MatterAgentConfigModal({
           ) : null}
           <div className="flex items-center gap-2.5">
             <Shield size={12} className="shrink-0 text-ink-fg-3" />
-            <span className="min-w-0 flex-1 text-meta leading-5 text-ink-fg-3">
+            <span className={cn('min-w-0 flex-1 leading-5 text-ink-fg-3', metaCls)}>
               {agentOn
                 ? t('matters.agentConfig.summaryActive', { plan: planLabel })
                 : t('matters.agentConfig.summaryDisabled')}

@@ -3,6 +3,7 @@
 
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { formatFileSize } from '@shared/format'
@@ -20,6 +21,7 @@ interface Props {
 
 export function OtherFilePreview({ file, onOpenExternal, onReveal }: Props): ReactElement {
   const { t } = useTranslation()
+  const metaLineCls = useCjkMonoSwap('font-mono text-meta')
   const tone = libraryIconTone(file)
   const I = tone.Icon
   return (
@@ -36,7 +38,7 @@ export function OtherFilePreview({ file, onOpenExternal, onReveal }: Props): Rea
             <I size={24} strokeWidth={1.7} className={tone.text} />
           </span>
           <div className="mt-3 text-aux text-ink-fg">{file.filename}</div>
-          <div className="mt-0.5 font-mono text-meta tabular-nums text-ink-fg-2">
+          <div className={cn('mt-0.5 tabular-nums text-ink-fg-2', metaLineCls)}>
             {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'} ·{' '}
             {t(`library.common.kind.${file.kind}`)}
           </div>

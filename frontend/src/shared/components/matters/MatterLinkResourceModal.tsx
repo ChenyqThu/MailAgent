@@ -17,6 +17,7 @@
 import { useMemo, useState } from 'react'
 import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { FolderTree, Link2, Loader2, Mail, Paperclip, Search, Sparkles } from 'lucide-react'
 
 import { createLibraryApi } from '@shared/api/library'
@@ -843,6 +844,7 @@ function LinkTab({
   rowsLoaded: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   return (
     <div className="space-y-3">
       <textarea
@@ -898,7 +900,7 @@ function LinkTab({
                     </span>
                   </div>
                   <div className="mt-1 truncate font-mono text-meta text-ink-fg-3">{card.url}</div>
-                  <div className="mt-1 text-meta leading-4 text-ink-fg-2">
+                  <div className={cn('mt-1 leading-4 text-ink-fg-2', metaCls)}>
                     {/* 🔴 只有真判定为 connected 才说「已连接」。unknown（闸关 / 在途 / 这家没
                         connector）说的是那句在**所有**状态下都成立的地板保证。 */}
                     {state === 'connected'

@@ -15,6 +15,8 @@
 
 import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import { Clock3, RotateCcw, X } from 'lucide-react'
 
 import type { LibraryFile, LibraryHistoryEntry } from '@shared/api/types/library'
@@ -56,6 +58,7 @@ function SnapshotBody({
   historyId: number
 }): ReactElement {
   const { t } = useTranslation()
+  const emptyCls = useCjkMonoSwap('font-mono text-micro')
   const snapshot = useLibraryHistorySnapshotQuery(fileId, historyId)
   if (snapshot.isPending) return <Skeleton rows={3} className="mt-2" width="2/3" />
   if (snapshot.isError) {
@@ -72,7 +75,10 @@ function SnapshotBody({
   return (
     <pre
       data-testid="library-history-snapshot"
-      className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 font-mono text-micro leading-5 text-ink-fg-1 scrollbar-thin"
+      className={cn(
+        'mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 leading-5 text-ink-fg-1 scrollbar-thin',
+        text === '' ? emptyCls : 'font-mono text-micro'
+      )}
     >
       {text === '' ? t('library.history.snapshotEmpty') : text}
     </pre>

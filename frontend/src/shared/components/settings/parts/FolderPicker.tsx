@@ -7,6 +7,7 @@
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { Folder, Loader2, RefreshCw, Server } from 'lucide-react'
 
 import type { FolderDiscoverResult } from '@shared/api/types'
@@ -61,6 +62,7 @@ function errorCode(e: unknown): string | undefined {
 
 export function FolderPicker(): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const mailApi = useMailApi()
   const qc = useQueryClient()
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
@@ -321,7 +323,7 @@ export function FolderPicker(): React.ReactElement {
           <RefreshCw size={13} strokeWidth={2} className={cn(isFetching && 'animate-spin')} />
           {t('settings.folder.picker.refresh', { defaultValue: '刷新' })}
         </button>
-        <span className="text-meta text-ink-fg-2 truncate">
+        <span className={cn('text-ink-fg-2 truncate', metaCls)}>
           {isReady
             ? t('settings.folder.picker.summary', {
                 defaultValue: '共 {count} 个文件夹',

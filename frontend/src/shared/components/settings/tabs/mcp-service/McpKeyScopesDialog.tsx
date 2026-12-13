@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 
@@ -41,6 +42,7 @@ export function KeyScopesDialog({
   onUpdated: (key: McpApiKey) => void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMailApi()
   const scopeText = useScopeText()
   const editing = target.mode === 'edit' ? target.key : null
@@ -235,7 +237,7 @@ export function KeyScopesDialog({
                             >
                               {t(`settings.mcp.presets.${b}.label`)}
                             </label>
-                            <div className="text-meta text-ink-fg-2 mt-0.5 leading-relaxed">
+                            <div className={cn('text-ink-fg-2 mt-0.5 leading-relaxed', metaCls)}>
                               {t(`settings.mcp.presets.${b}.desc`)}
                             </div>
                           </div>

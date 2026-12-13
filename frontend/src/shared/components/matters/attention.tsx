@@ -1,5 +1,6 @@
 import { BellOff, Check, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import type { Matter, MatterAttentionSignal } from '@shared/api/types/matter'
 import { cn } from '@shared/lib/cn'
@@ -11,13 +12,15 @@ import { ATTENTION_META, attentionTone } from './attentionMeta'
 
 export function AttentionPip({ signal }: { signal: MatterAttentionSignal }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const meta = ATTENTION_META[signal.kind]
   const tone = attentionTone(signal)
   const Icon = meta.icon
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta',
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5',
+        metaCls,
         tone === 'critical'
           ? 'bg-fail/10 text-fail'
           : tone === 'warn'

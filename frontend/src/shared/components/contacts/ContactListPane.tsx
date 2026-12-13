@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { List, type ListImperativeAPI } from 'react-window'
 import {
   ArrowUpDown,
@@ -117,6 +118,7 @@ export interface ContactListPaneProps {
 
 export function ContactListPane(props: ContactListPaneProps): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [sortMenuOpen, setSortMenuOpen] = useState(false)
   const [groupMenuOpen, setGroupMenuOpen] = useState(false)
   const [qInput, setQInput] = useState('')
@@ -420,7 +422,8 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
                   aria-pressed={on}
                   onClick={() => props.onKindFilterToggle(bucket)}
                   className={cn(
-                    'rounded-full border px-[9px] py-[3px] text-meta leading-4 transition-colors duration-fast ease-standard',
+                    'rounded-full border px-[9px] py-[3px] leading-4 transition-colors duration-fast ease-standard',
+                    metaCls,
                     on
                       ? 'border-coral/30 bg-coral/10 text-coral'
                       : 'border-ink-border text-ink-fg-2 hover:bg-ink-fg/[0.06] hover:text-ink-fg-1'

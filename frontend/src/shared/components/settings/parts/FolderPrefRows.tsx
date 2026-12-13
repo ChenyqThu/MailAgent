@@ -22,6 +22,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { Check, Lock, RotateCcw } from 'lucide-react'
 
 import {
@@ -117,6 +118,7 @@ export function PrefColumnHeader({
   globalAi: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
 
   const head = (kind: PrefToggleKind, globalOn: boolean): React.ReactElement => (
     <HoverTip
@@ -129,7 +131,7 @@ export function PrefColumnHeader({
     >
       <span
         className={cn(
-          'text-meta',
+          metaCls,
           globalOn ? 'text-ink-fg-2' : 'text-ink-fg-3 line-through decoration-ink-fg-3/60'
         )}
       >
@@ -219,6 +221,7 @@ export function FolderIconPicker({
   onClose: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [pos, setPos] = React.useState<{ top: number; left: number }>({
     top: anchor.rect.bottom + 6,
@@ -320,7 +323,7 @@ export function FolderIconPicker({
         {/* 落库存的就是左边这个 key，右边是它的动效说明。 */}
         <div className="mt-2 flex items-baseline gap-2 px-0.5">
           <span className="shrink-0 font-mono text-meta text-ink-fg-2">{shown ?? 'folder'}</span>
-          <span className="min-w-0 flex-1 truncate text-meta text-ink-fg-3">
+          <span className={cn('min-w-0 flex-1 truncate text-ink-fg-3', metaCls)}>
             {shown
               ? t(`settings.folder.picker.icon.motion.${shown}`)
               : t('settings.folder.picker.icon.unset')}

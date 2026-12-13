@@ -290,6 +290,7 @@ function Provenance({
   onRefresh(): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const provenanceClass = useCjkMonoSwap('font-mono text-micro leading-[1.5]')
   const window = document.evidence_window
   const ago =
@@ -320,7 +321,8 @@ function Provenance({
         disabled={busy}
         onClick={onRefresh}
         className={cn(
-          'inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 py-1 text-meta transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] disabled:pointer-events-none disabled:opacity-70',
+          'inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 py-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] disabled:pointer-events-none disabled:opacity-70',
+          metaCls,
           busy ? 'text-ai' : 'text-ink-fg-1'
         )}
       >
@@ -352,6 +354,7 @@ export function ContactProfileCard({
   mailCount
 }: ContactProfileCardProps): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const locale = i18n.language || 'zh-CN'
   const navigate = useNavigate()
   const openAgentConfig = useAgentsNavigation((state) => state.openConfig)
@@ -514,7 +517,7 @@ export function ContactProfileCard({
               </ContactPip>
             ) : null}
           </div>
-          <div className="mt-[3px] text-meta text-ink-fg-3">
+          <div className={cn('mt-[3px] text-ink-fg-3', metaCls)}>
             {queued
               ? t('contacts.profile.queuedHint', { n: mailCount, min: profile.profile_min })
               : t('contacts.profile.thresholdHint', {
