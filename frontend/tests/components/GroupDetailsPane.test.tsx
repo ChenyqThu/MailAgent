@@ -557,7 +557,7 @@ describe('GroupDetailsPane', () => {
     expect(screen.queryByRole('combobox', { name: '主持人位' })).toBeNull()
     expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     mockGetGroupConfig.mockResolvedValue(PAYLOAD)
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     await waitFor(() => expect(screen.getByLabelText('本群通知')).toBeTruthy())
   })
 

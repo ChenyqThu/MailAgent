@@ -348,7 +348,7 @@ describe('MatterLinkPopover — 候选列表的加载与失败', () => {
     expect(screen.queryByText(i18n.t('matters.capture.noCandidates'))).toBeNull()
 
     mattersApi.list.mockResolvedValue({ items: [], next_cursor: null })
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     expect(await screen.findByText(i18n.t('matters.capture.noCandidates'))).toBeTruthy()
   })
 })

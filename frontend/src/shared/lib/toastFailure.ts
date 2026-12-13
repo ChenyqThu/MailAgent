@@ -5,20 +5,37 @@ import type { TFunction } from 'i18next'
 import { toastError, toastSuccess, useToastStore, type ToastAction } from '@shared/state/toast'
 
 import { describeError } from './describeError'
+import { redactSecrets } from './redactSecrets'
 
 interface ToastFailureInput {
   /** 哪个动作失败。 */
   title: string
+  /**
+   * 抛出来的错误。没有 error 对象的汇总提示（一批里有几条没成功）传 null：这时不补原因，
+   * 第二行只有调用方给的 `detail`。
+   */
   error: unknown
   t: TFunction
   /** 默认用 describeError 的说法。标题已经写清原因和下一步时传 null。 */
   detail?: string | null
+  /** 追加进「复制详情」的原文（逐条失败明细等）。密钥会先去掉。 */
+  details?: string
   /** 能挽回时的主要动作（例如「重新打开」），「复制详情」退到第二个。这样的提示不会自动消失。 */
   action?: ToastAction
 }
 
-export function toastFailure({ title, error, t, detail, action }: ToastFailureInput): number {
-  const { message, details } = describeError(error, t)
+export function toastFailure({
+  title,
+  error,
+  t,
+  detail,
+  details: extra,
+  action
+}: ToastFailureInput): number {
+  const described = error === null ? null : describeError(error, t)
+  const details = [described?.details, extra !== undefined ? redactSecrets(extra) : undefined]
+    .filter((part) => part !== undefined && part !== '')
+    .join('\n')
   const copyDetails: ToastAction | undefined =
     details === ''
       ? undefined
@@ -36,7 +53,7 @@ export function toastFailure({ title, error, t, detail, action }: ToastFailureIn
   return useToastStore.getState().push({
     variant: 'error',
     title,
-    detail: detail === null ? undefined : (detail ?? message),
+    detail: detail === null ? undefined : (detail ?? described?.message),
     ttlMs: action ? 0 : 8000,
     action: action ?? copyDetails,
     secondaryAction: action && copyDetails

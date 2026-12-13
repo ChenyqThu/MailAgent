@@ -265,3 +265,9 @@ export function useOptimisticMutation<TData, TVariables = void>(
 
   return mutation
 }
+
+/** Select、Switch 这类控件在请求进行中显示刚选的值，请求结束后回到服务端的值。
+ *  不走乐观缓存的 mutation 用它，控件不会在请求期间弹回旧值。 */
+export function pendingValue<V>(mutation: { isPending: boolean; variables?: V }, server: V): V {
+  return (mutation.isPending ? mutation.variables : undefined) ?? server
+}

@@ -626,7 +626,7 @@ describe('打不开时', () => {
     await screen.findByText('这封邮件没能打开')
     expect(document.body.textContent).not.toContain('boom')
     expect(screen.getByRole('button', { name: '返回列表' })).toBeTruthy()
-    await click('重试')
+    await click('重新加载')
     await screen.findByRole('button', { name: '标记完成' })
   })
 })

@@ -283,7 +283,7 @@ describe('技能包读取失败', () => {
     expect(await screen.findByText('没能读取这个技能已存的密钥')).toBeTruthy()
     expect(screen.queryByText('（无已存密钥）')).toBeNull()
     chat.listSkillSecretMeta.mockResolvedValue([{ name: 'DEMO_KEY', updatedAt: null }])
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText('DEMO_KEY')).toBeTruthy()
   })
 
@@ -295,7 +295,7 @@ describe('技能包读取失败', () => {
     fireEvent.click(await screen.findByLabelText('配置 demo'))
     expect(await screen.findByText('没能读取这个技能已存的密钥')).toBeTruthy()
     expect(screen.queryByText('尚无已存密钥。')).toBeNull()
-    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy()
   })
   test('技能包配置读失败 → 不一直转圈，能重新加载', async () => {
     chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
@@ -335,7 +335,7 @@ describe('技能包读取失败', () => {
     expect(screen.queryByText('没能读取这个技能已存的密钥')).toBeNull()
     chat.getSkillConfig.mockResolvedValue({ region: 'eu' })
     chat.listSkillSecretMeta.mockResolvedValue([{ name: 'DEMO_KEY', updatedAt: null }])
-    for (const btn of screen.getAllByRole('button', { name: '重试' })) fireEvent.click(btn)
+    for (const btn of screen.getAllByRole('button', { name: '重新加载' })) fireEvent.click(btn)
     await waitFor(() => expect(screen.queryByText(/刷新失败，显示的是/)).toBeNull())
   })
 })

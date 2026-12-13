@@ -22,20 +22,18 @@ import {
   useId,
   useMemo,
   useRef,
-  useState,
-  type ReactNode
+  useState
 } from 'react'
 import { useAui } from '@assistant-ui/react'
 import { Check, ChevronDown, Loader2, RotateCcw, ShieldQuestion, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
-import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { FailureInline } from '@shared/components/feedback/FailureInline'
 import { Button } from '@shared/components/ui/button'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
-import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { SPRING_PRESS, SPRING_SWAP } from '@shared/lib/motion-tokens'
 // 纯逻辑面拆去 _cardShell.lib.ts（08-02 review F9），组件侧按需引回。
 import {
@@ -339,7 +337,7 @@ export function ApprovalActions({
           transition={anim.transition}
         >
           {error && (
-            <CardFailure
+            <FailureInline
               title={t('chat.approvalShell.actionFailed')}
               error={error.cause}
               className="mb-2 rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5"
@@ -453,34 +451,8 @@ export function ApprovalActions({
   )
 }
 
-/** 卡片里就地显示的失败：哪一步没成，加上原因和下一步。原始报错只在「复制详情」里。
- *  `described` 给了就不再用 describeError 归类（工具失败结果走 describeToolError）。 */
-export function CardFailure({
-  title,
-  error,
-  described,
-  action,
-  className
-}: {
-  title: string
-  error?: unknown
-  described?: DescribedError
-  action?: ReactNode
-  className?: string
-}): React.JSX.Element {
-  const { t } = useTranslation()
-  const { message, details } = described ?? describeError(error, t)
-  return (
-    <div className={cn('flex items-start gap-2 text-meta text-fail', className)}>
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{title}</p>
-        <p>{message}</p>
-      </div>
-      {details !== '' && <CopyDetailsButton details={details} />}
-      {action}
-    </div>
-  )
-}
+/** 卡片里就地显示的失败，和全应用的行内失败是同一个组件。 */
+export { FailureInline as CardFailure }
 
 /** 审批卡执行失败：原因、「复制详情」，加一个「让 AI 重试」。重试只把一句话填进输入框，
  *  由用户看过再发 —— 失败的写操作不该被一键原样重放。 */
@@ -511,7 +483,7 @@ export function ToolRunFailure({
       ?.focus()
   }
   return (
-    <CardFailure
+    <FailureInline
       title={title}
       described={described ?? { kind: 'generic', message: t('errors.generic'), details: '' }}
       className="text-aux"

@@ -181,14 +181,14 @@ describe('加载失败', () => {
     renderList({ isError: true, error: new Error('boom'), dataUpdatedAt: 0, isMailboxEmpty: true })
     expect(screen.getByText('邮件列表没能加载')).toBeTruthy()
     expect(screen.queryByText('收件箱已清空')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 
   test('取到过数据：不换成错误页', () => {
     renderList({ isError: true, error: new Error('boom') })
     expect(screen.queryByText('邮件列表没能加载')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 })

@@ -205,7 +205,7 @@ describe('MentionPopover — search', () => {
 
     const hit = fakeHit({ internal_id: 7, subject: 'Redis 迁移' })
     mockEmailSearch.mockResolvedValue({ items: [hit], total_indexed: 1 } as unknown as SearchResult)
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     await waitFor(() => expect(screen.getByText('Redis 迁移')).toBeTruthy())
   })
 })

@@ -266,7 +266,7 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     expect(screen.queryByText(i18n.t('contacts.agent.empty.title'))).toBeNull()
     expect(document.body.textContent).not.toContain('HTTP 500')
     listSuggestions.mockResolvedValue({ items: [], next_cursor: null })
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText(i18n.t('contacts.agent.empty.title'))).toBeTruthy()
   })
 

@@ -20,13 +20,14 @@ import { DomainError, type MailAgentDomainClient } from '../python/domainClient'
 import type { ApprovalGuard } from '../security/approval'
 import { hashOutbound, signSendApprovalToken } from '../security/sendToken'
 import type { OutboundPayload } from '../../shared/assistant/tools/security/hashOutboundPayload'
+import { SEND_UNDO_SECONDS } from '../../shared/lib/outbound'
 import { auditedSendTool, type GatewayApprovalMode, type GatewayToolAuditCollector } from './types'
 import type { AgentContextMode } from './policy'
 import { emailPrepareSendSchema, type EmailPrepareSendInput } from './schemas'
 
 /** Seconds an approved send waits in the backend send queue before it goes out — the same undo
- *  window as the composer (SEND_UNDO_SECONDS in the compose pendingSends module). */
-export const SEND_UNDO_SECONDS = 10
+ *  window as the composer. */
+export { SEND_UNDO_SECONDS }
 
 /** Name of the high-risk send tool the gateway exposes when MAILAGENT_AI_SDK_SEND_TOOL is on. */
 export const GATEWAY_SEND_TOOL_NAMES = ['email_prepare_send'] as const

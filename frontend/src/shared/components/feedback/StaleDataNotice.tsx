@@ -1,4 +1,4 @@
-// 刷新失败但手里还有上一次的数据：保留内容，在上方加一行说明它可能过期，并给「重试」。
+// 刷新失败但手里还有上一次的数据：保留内容，在上方加一行说明它可能过期，并给「重新加载」。
 // TanStack Query 在 refetch 失败时会留着旧 data、同时 isError 为 true —— 这时用它，
 // 不要把已经能看的内容整块换成 QueryErrorState。
 
@@ -40,7 +40,7 @@ export function StaleDataNotice({
       {onRetry && (
         <Button variant="ghost" size="sm" onClick={onRetry} className="h-6 shrink-0 px-2">
           <RefreshCw strokeWidth={2} />
-          {t('common.retry')}
+          {t('common.reload')}
         </Button>
       )}
     </div>

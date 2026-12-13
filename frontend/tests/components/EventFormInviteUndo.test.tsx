@@ -188,7 +188,8 @@ describe('有与会者时', () => {
     const err = useToastStore.getState().items.find((i) => i.variant === 'error')
     expect(err?.title).toContain('没能创建「客户对齐会」')
     // 超时等错误下请求可能已经生效，重试会建出两份、再发一遍邀请：不给「重试」。
-    expect(err?.action).toBeUndefined()
+    expect(err?.action?.label).toBe('common.copyDetails')
+    expect(err?.secondaryAction).toBeUndefined()
     expect(peekEventDraft('new')?.summary).toBe('客户对齐会')
   })
 })

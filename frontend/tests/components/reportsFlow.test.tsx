@@ -304,7 +304,7 @@ describe('状态', () => {
     api.report.get.mockRejectedValueOnce(new Error('down'))
     open(rows[0].id)
     expect(await screen.findByText('报告内容没加载出来')).toBeTruthy()
-    fireEvent.click(button('重试'))
+    fireEvent.click(button('重新加载'))
     expect(await screen.findByText('读到了')).toBeTruthy()
   })
 

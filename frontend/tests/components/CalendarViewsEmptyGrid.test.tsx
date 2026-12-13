@@ -262,7 +262,7 @@ describe('读取失败', () => {
     render(<WeekView date={MONDAY} onSelect={() => {}} />)
     expect(screen.getByText('架构周会')).toBeTruthy()
     expect(screen.getByText('errors.staleData')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /common\.retry/ }))
+    fireEvent.click(screen.getByRole('button', { name: /common\.reload/ }))
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 

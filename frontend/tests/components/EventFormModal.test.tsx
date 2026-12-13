@@ -485,7 +485,8 @@ test('「这一场及以后」没等到回应：提醒先看日历，不给「�
   await waitFor(() => expect(useToastStore.getState().items[0]?.variant).toBe('error'))
   const toast = useToastStore.getState().items[0]
   expect(toast.detail).toContain('免得拆出两个系列')
-  expect(toast.action).toBeUndefined()
+  expect(toast.action?.label).toBe('common.copyDetails')
+  expect(toast.secondaryAction).toBeUndefined()
   // 让用户去看的日历得是最新的，否则看到的还是改之前的样子。
   expect(syncTrigger).toHaveBeenCalledTimes(1)
   vi.restoreAllMocks()

@@ -159,12 +159,12 @@ describe('加载与失败', () => {
     const { qc } = renderView()
     expect(await screen.findByText(i18n.t('library.folder.loadFailed'))).toBeTruthy()
     expect(screen.queryByText(/ECONNREFUSED/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     await screen.findByText('a.md')
 
     api.folder.mockRejectedValue(new Error('down'))
     await act(() => qc.invalidateQueries({ queryKey: ['library'] }))
-    expect(await screen.findByRole('button', { name: i18n.t('common.retry') })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: i18n.t('common.reload') })).toBeTruthy()
     expect(screen.getByText('a.md')).toBeTruthy()
   })
 

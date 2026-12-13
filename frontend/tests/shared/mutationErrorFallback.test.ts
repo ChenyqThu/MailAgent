@@ -41,6 +41,10 @@ describe('写操作失败兜底', () => {
     expect(titles()).toEqual([])
     await vi.advanceTimersByTimeAsync(0)
     expect(titles()).toEqual(['errors.generic'])
+    // 原始报错不进正文，放在「复制详情」里。
+    const [toast] = useToastStore.getState().items
+    expect(toast.detail).toBeUndefined()
+    expect(toast.action?.label).toBe('common.copyDetails')
   })
 
   test('useMutation 的 onError 自己提示过：不重复', async () => {

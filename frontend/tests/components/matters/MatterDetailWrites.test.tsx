@@ -422,7 +422,7 @@ describe('资料和干系人没读出来', () => {
 
     mattersApi.listResources.mockResolvedValue([])
     mattersApi.listStakeholders.mockResolvedValue([])
-    for (const button of screen.getAllByRole('button', { name: i18n.t('common.retry') })) {
+    for (const button of screen.getAllByRole('button', { name: i18n.t('common.reload') })) {
       fireEvent.click(button)
     }
     expect(await screen.findByText(i18n.t('matters.context.noResourcesTitle'))).toBeTruthy()

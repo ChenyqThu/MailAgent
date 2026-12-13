@@ -44,6 +44,7 @@ const KIND_BY_CODE: Readonly<Record<string, ErrorKind>> = {
   // 服务端：功能开关关着时端点拒绝（403）。
   E_DISABLED: 'forbidden',
   E_VERSION_CONFLICT: 'conflict',
+  E_CONFLICT: 'conflict',
   E_NOT_FOUND: 'notFound',
   E_INVALID_ARG: 'invalid',
   E_UPSTREAM: 'upstream',
@@ -95,6 +96,7 @@ function kindOfStatus(status: number | undefined): ErrorKind {
   if (status === 403) return 'forbidden'
   if (status === 404) return 'notFound'
   if (status === 409) return 'conflict'
+  if (status === 422) return 'invalid'
   if (status === 429) return 'rateLimited'
   if (status >= 500) return 'server'
   return 'generic'
@@ -110,7 +112,20 @@ export function errorKindOf(err: unknown): ErrorKind {
     : kind
 }
 
-export function describeError(err: unknown, t: TFunction): DescribedError {
+export interface DescribeErrorOptions {
+  /**
+   * 本领域特有的失败原因，按错误码（`E_CONFLICT`）或 HTTP 状态（`409`、`422`）给出整句文案，
+   * 同时命中时错误码优先。通用说法对不上这个场景时用（例如 409 在这里是「ID 已被占用」，不是
+   * 「内容已在别处被修改」）。文案由调用方用 t() 取好，写清原因和下一步。
+   */
+  codeText?: Partial<Record<string, string>>
+}
+
+export function describeError(
+  err: unknown,
+  t: TFunction,
+  opts?: DescribeErrorOptions
+): DescribedError {
   const fields = readFields(err)
   const kind = errorKindOf(err)
   const details = [
@@ -121,5 +136,8 @@ export function describeError(err: unknown, t: TFunction): DescribedError {
   ]
     .filter((line): line is string => line !== null)
     .join('\n')
-  return { kind, message: t(`errors.${kind}`), details: redactSecrets(details) }
+  const override =
+    (fields.code !== undefined ? opts?.codeText?.[fields.code] : undefined) ??
+    (fields.httpStatus !== undefined ? opts?.codeText?.[String(fields.httpStatus)] : undefined)
+  return { kind, message: override ?? t(`errors.${kind}`), details: redactSecrets(details) }
 }

@@ -11,7 +11,8 @@ const toasts: Array<{ title: string; action?: { onClick: () => void } }> = []
 vi.mock('@shared/state/toast', () => ({
   useToastStore: {
     getState: () => ({
-      push: (toast: { title: string; action?: { onClick: () => void } }) => toasts.push(toast)
+      push: (toast: { title: string; action?: { onClick: () => void } }) => toasts.push(toast),
+      dismiss: () => {}
     })
   },
   toastError: vi.fn(),

@@ -170,7 +170,7 @@ describe('BrowserCookieManagerPanel', () => {
     expect(await screen.findByText(title)).toBeTruthy()
     expect(document.body.textContent).not.toContain('sqlite3')
     expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText(row)).toBeTruthy()
     expect(screen.queryByText(title)).toBeNull()
   })

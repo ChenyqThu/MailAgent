@@ -1,0 +1,53 @@
+{
+  "A": {
+    "shared/assistant/inspector/InspectorArtifactPreview.tsx": 1,
+    "shared/components/agents/groups/GroupChatView.tsx": 2,
+    "shared/components/calendar/EventFormModal.tsx": 1,
+    "shared/components/calendar/views/AgendaView.tsx": 1,
+    "shared/components/calendar/views/TimelineView.tsx": 1,
+    "shared/components/connectors/ConnectorsConsolePage.tsx": 1,
+    "shared/components/connectors/ManagedLocalSections.tsx": 1,
+    "shared/components/contacts/ContactAgentDrawer.tsx": 1,
+    "shared/components/contacts/ContactsWorkspace.tsx": 1,
+    "shared/components/email/BatchActionBar.tsx": 1,
+    "shared/components/email/EmailDetail.tsx": 1,
+    "shared/components/email/EmailListHeader.tsx": 1,
+    "shared/components/email/FolderMenu.tsx": 1,
+    "shared/components/layout/CalendarLayout.tsx": 3,
+    "shared/components/layout/Sidebar.tsx": 4,
+    "shared/components/layout/peek/MailPeekList.tsx": 1,
+    "shared/components/library/FolderPickerDialog.tsx": 1,
+    "shared/components/library/LibraryFilePickerDialog.tsx": 1,
+    "shared/components/matters/MatterDetail.tsx": 6,
+    "shared/components/matters/MatterStakeholderPicker.tsx": 1,
+    "shared/components/settings/LibrarySection.tsx": 1,
+    "shared/components/settings/custom-ai/NotionAgentSkillConfig.tsx": 1,
+    "shared/components/settings/custom-ai/SkillPacksSection.tsx": 1,
+    "shared/components/settings/custom-ai/SkillsSection.tsx": 1,
+    "shared/components/settings/tabs/AccountsTab.tsx": 1,
+    "shared/components/settings/tabs/mcp-service/McpToolsAndAudit.tsx": 1
+  },
+  "C": {
+    "shared/assistant/tools/mail/SendApprovalCard.tsx": 1,
+    "shared/components/agents/custom-agent/AutomationPolicySection.tsx": 1,
+    "shared/components/calendar/CalendarSourcePanel.tsx": 2,
+    "shared/components/chat/MentionPopover.tsx": 1,
+    "shared/components/connectors/ConnectorsConsolePage.tsx": 3,
+    "shared/components/contacts/MergeContactsDialog.tsx": 2,
+    "shared/components/email/EmailDetail.tsx": 1,
+    "shared/components/email/compose/contact-suggest.ts": 1,
+    "shared/components/matters/MatterItemDispatchBlock.tsx": 1,
+    "shared/components/matters/MatterLinkResourceModal.tsx": 2,
+    "shared/components/matters/useMatterListRows.ts": 2,
+    "shared/components/settings/custom-ai/NotionAgentSkillConfig.tsx": 1,
+    "shared/components/settings/custom-ai/SkillPacksSection.tsx": 2,
+    "shared/components/settings/custom-ai/SkillsSection.tsx": 1,
+    "shared/components/settings/tabs/AiTab.tsx": 1,
+    "shared/components/settings/tabs/MattersTab.tsx": 1,
+    "shared/components/today/useTodaySections.ts": 3
+  },
+  "D": {
+    "shared/components/contacts/ContactAgentDrawer.tsx": 1,
+    "shared/components/matters/MatterRelationsSection.tsx": 1
+  }
+}

@@ -1,4 +1,4 @@
-// 查询失败的共享兜底：与 EmptyState 同一排版，但明确说「没加载出来」并给出「重试」。
+// 查询失败的共享兜底：与 EmptyState 同一排版，但明确说「没加载出来」并给出「重新加载」。
 // 查询 reject（retry 耗尽）时渲染它，不要落进空态分支 —— 空态那句话会被读成「你没有数据」。
 //
 // 用法约定（D10）：读接口失败一律抛错，只有 404 仍按空返回；每个查询按 isPending → isError →
@@ -53,11 +53,11 @@ interface QueryErrorStateProps {
   title: ReactNode
   /** 不传时，有 `error` 就用 describeError 给的原因和下一步。 */
   hint?: ReactNode
-  /** 默认 common.retry。 */
+  /** 默认 common.reload：这里是重新读数据。重新执行一个失败的动作才叫「重试」。 */
   retryLabel?: ReactNode
   /** 触发对应 query 的 refetch。 */
   onRetry: () => void
-  /** 重试正在进行：按钮禁用。 */
+  /** 重新加载正在进行：按钮禁用。 */
   retrying?: boolean
   /** 查询的 error；传了才出「复制详情」。 */
   error?: unknown
@@ -88,7 +88,7 @@ export function QueryErrorState({
         <div className="flex items-center gap-1.5">
           <Button variant="secondary" size="sm" disabled={retrying} onClick={onRetry}>
             <RefreshCw strokeWidth={2} />
-            {retryLabel ?? t('common.retry')}
+            {retryLabel ?? t('common.reload')}
           </Button>
           {described !== null && described.details !== '' && (
             <CopyDetailsButton details={described.details} />

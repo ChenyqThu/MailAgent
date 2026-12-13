@@ -50,7 +50,7 @@ describe('正文', () => {
     renderFrame()
     await screen.findByText('正文没能加载')
     expect(document.body.textContent).not.toContain('boom')
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await screen.findByText('这封邮件没有正文')
   })
 

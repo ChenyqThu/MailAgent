@@ -1,10 +1,10 @@
-// 日历写操作和同步失败时给用户看的话：原因加下一步。原始报错只进 console，不上界面。
+// 日历写操作和同步失败时给用户看的话：原因加下一步。原始报错只进 console 和「复制详情」。
 
 import type { TFunction } from 'i18next'
 
 import { describeError } from '@shared/lib/describeError'
 import { asWriteError } from '@shared/lib/ipcErrors'
-import { useToastStore } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 
 export function calendarErrorText(err: unknown, t: TFunction): string {
   switch (asWriteError(err).code) {
@@ -47,8 +47,9 @@ export function calendarSyncErrorText(lastError: string, t: TFunction): string {
 /** 重发同一个请求也不会成功的错误，不给「重试」。 */
 const NOT_RETRYABLE = new Set(['E_NOT_FOUND', 'E_INVALID_ARG', 'E_OCCURRENCE_NOT_ISOLATED'])
 
-/** 日历操作失败的提示，停留 8 秒。`onRetry` 重发同一个请求；超时的写入可能已经生效，重复执行
- *  会产生副作用的操作（新建日程）不要传。 */
+/** 日历操作失败的提示。原因由调用方用 `calendarErrorText` 写进 `title` 或 `detail`，这里不再补
+ *  第二行，免得同一句原因出现两遍。`onRetry` 重发同一个请求，带了它的提示不会自动消失；超时的
+ *  写入可能已经生效，重复执行会产生副作用的操作（新建日程）不要传。 */
 export function toastCalendarFailure(input: {
   title: string
   detail?: string
@@ -59,11 +60,11 @@ export function toastCalendarFailure(input: {
   const { title, detail, error, t, onRetry } = input
   console.error('[calendar]', title, error)
   const code = asWriteError(error).code
-  useToastStore.getState().push({
-    variant: 'error',
+  toastFailure({
     title,
-    detail,
-    ttlMs: 8000,
+    error,
+    t,
+    detail: detail ?? null,
     action:
       onRetry && !(code && NOT_RETRYABLE.has(code))
         ? { label: t('calendar.error.retry', '重试'), onClick: onRetry }

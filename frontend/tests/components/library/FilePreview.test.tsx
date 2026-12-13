@@ -598,7 +598,7 @@ describe('加载与解析', () => {
     api.file.mockRejectedValueOnce(new Error('boom')).mockResolvedValue(detail({}))
     renderPreview()
     expect(await screen.findByText(i18n.t('library.preview.loadFailed'))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     expect(await screen.findByText('note.md')).toBeTruthy()
   })
 

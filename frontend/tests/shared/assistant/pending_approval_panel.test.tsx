@@ -296,7 +296,7 @@ describe('PendingApprovalPanel — paused marker (R7)', () => {
     expect(await screen.findByText('没能确认这次审批的状态')).toBeTruthy()
     expect(document.querySelector('[data-in-record-approval-expired]')).toBeNull()
     mockFetchPending.mockResolvedValue(MANUAL_HIT)
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByRole('button', { name: '批准' })).toBeTruthy()
   })
 

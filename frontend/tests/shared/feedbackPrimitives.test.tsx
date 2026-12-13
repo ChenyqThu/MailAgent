@@ -39,7 +39,9 @@ describe('QueryErrorState', () => {
     expect(screen.getByText(i18n.t('errors.network'))).toBeTruthy()
     expect(screen.queryByText(/ECONNREFUSED/)).toBeNull()
 
-    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    // 这里是重新读数据，默认按钮叫「重新加载」，不叫「重试」。
+    expect(screen.queryByText(i18n.t('common.retry'))).toBeNull()
+    fireEvent.click(screen.getByText(i18n.t('common.reload')))
     expect(onRetry).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByText(i18n.t('common.copyDetails')))
@@ -59,7 +61,7 @@ describe('QueryErrorState', () => {
 })
 
 describe('StaleDataNotice', () => {
-  test('说明显示的是哪个时刻的数据，并能重试', () => {
+  test('说明显示的是哪个时刻的数据，并能重新加载', () => {
     const onRetry = vi.fn()
     const at = new Date(2026, 11, 9, 9, 5).getTime()
     render(<StaleDataNotice updatedAt={at} onRetry={onRetry} />)
@@ -70,7 +72,7 @@ describe('StaleDataNotice', () => {
       minute: '2-digit'
     })
     expect(screen.getByText(i18n.t('errors.staleData', { time }))).toBeTruthy()
-    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    fireEvent.click(screen.getByText(i18n.t('common.reload')))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 })

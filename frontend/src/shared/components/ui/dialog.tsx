@@ -15,6 +15,11 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import {
+  blocksOutsideDismiss,
+  nudgeBlockedOverlay,
+  type OverlayDismiss
+} from '@shared/lib/overlayDismiss'
 
 export const Dialog = DialogPrimitive.Root
 export const DialogTrigger = DialogPrimitive.Trigger
@@ -38,44 +43,71 @@ export const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+export interface DialogContentProps extends React.ComponentPropsWithoutRef<
+  typeof DialogPrimitive.Content
+> {
+  /**
+   * 点弹窗外面时怎么办，见 `OverlayDismiss`。带输入框的弹窗传 `{ dirty: 有没保存的改动 }`，
+   * 纯展示的传 `'free'`；不传等同 `'free'`。Esc、× 和取消按钮不受影响。
+   */
+  dismiss?: OverlayDismiss
+}
+
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        'fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4',
-        // 投影走 `.glass-pop` 自带的 --pop-shadow（同 popover.tsx）：再挂 `shadow-[…]` 是死类。
-        'glass-pop border border-ink-border-soft rounded-[var(--r-pop)] p-6',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out',
-        'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-        'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
-        className
-      )}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close
+  DialogContentProps
+>(({ className, children, dismiss, onPointerDownOutside, onInteractOutside, ...props }, ref) => {
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+  return (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        ref={(node) => {
+          contentRef.current = node
+          if (typeof ref === 'function') ref(node)
+          else if (ref) ref.current = node
+        }}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event)
+          if (!blocksOutsideDismiss(dismiss)) return
+          nudgeBlockedOverlay(contentRef.current)
+          if (typeof dismiss === 'object') dismiss.onBlocked?.()
+        }}
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event)
+          if (blocksOutsideDismiss(dismiss)) event.preventDefault()
+        }}
         className={cn(
-          'absolute right-4 top-4 rounded-md p-1 text-ink-fg-2',
-          // `transform` joins the list so the §9.3 press-scale animates (#14).
-          'transition-[color,background-color,transform] duration-fast ease-standard',
-          'hover:bg-ink-3 hover:text-ink-fg',
-          'active:scale-[0.96]',
-          // `focus-visible` + coral/70 no offset, unified with the primitives.
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-          'disabled:pointer-events-none'
+          'fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4',
+          // 投影走 `.glass-pop` 自带的 --pop-shadow（同 popover.tsx）：再挂 `shadow-[…]` 是死类。
+          'glass-pop border border-ink-border-soft rounded-[var(--r-pop)] p-6',
+          'data-[state=open]:animate-in data-[state=closed]:animate-out',
+          'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+          'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+          className
         )}
+        {...props}
       >
-        <X className="size-4" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-))
+        {children}
+        <DialogPrimitive.Close
+          className={cn(
+            'absolute right-4 top-4 rounded-md p-1 text-ink-fg-2',
+            // `transform` joins the list so the §9.3 press-scale animates (#14).
+            'transition-[color,background-color,transform] duration-fast ease-standard',
+            'hover:bg-ink-3 hover:text-ink-fg',
+            'active:scale-[0.96]',
+            // `focus-visible` + coral/70 no offset, unified with the primitives.
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+            'disabled:pointer-events-none'
+          )}
+        >
+          <X className="size-4" />
+          <span className="sr-only">Close</span>
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  )
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 export function DialogHeader({

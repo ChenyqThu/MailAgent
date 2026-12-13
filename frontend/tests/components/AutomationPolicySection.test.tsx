@@ -239,7 +239,7 @@ describe('技能挂载', () => {
     expect(await screen.findByText('没能读取技能清单。')).toBeTruthy()
     expect(screen.queryByText(/还没有给它挂技能/)).toBeNull()
     chat.listSkills.mockResolvedValueOnce([{ name: 'email' }] as never)
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText('还没有给它挂技能。')).toBeTruthy()
   })
 

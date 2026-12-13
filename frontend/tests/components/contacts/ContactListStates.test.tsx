@@ -63,7 +63,7 @@ describe('通讯录列表 · 没有行时', () => {
     const props = renderPane({ error: new Error('x'), staleSince: null })
     expect(screen.getByText('通讯录没加载出来')).toBeTruthy()
     expect(screen.queryByText(BUILDING)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(props.onRetry).toHaveBeenCalledTimes(1)
   })
 
@@ -90,7 +90,7 @@ describe('通讯录列表 · 没有行时', () => {
     expect(failed.onLoadMore).not.toHaveBeenCalled()
     // 后面的页没读到，还不能断定「没有」。
     expect(screen.queryByText('选中的类型里没有联系人')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(failed.onRetry).toHaveBeenCalledTimes(1)
   })
 

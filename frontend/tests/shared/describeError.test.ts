@@ -92,6 +92,40 @@ describe('describeError', () => {
     expect(fromString.details).toContain('boom')
   })
 
+  test('E_CONFLICT 和 422 没带别的信息时也有人话', () => {
+    expect(describeError({ code: 'E_CONFLICT', message: 'agent id taken' }, t).kind).toBe(
+      'conflict'
+    )
+    expect(describeError(apiError('x', 'E_SOMETHING', 422), t).kind).toBe('invalid')
+  })
+
+  test('codeText：领域自己的码用自己的说法，按错误码或 HTTP 状态覆盖', () => {
+    const taken = describeError(apiError("agent 'weekly' already exists", 'E_CONFLICT', 409), t, {
+      codeText: { E_CONFLICT: '这个 ID 已经被别的 Agent 用了，换一个再保存。' }
+    })
+    expect(taken.kind).toBe('conflict')
+    expect(taken.message).toBe('这个 ID 已经被别的 Agent 用了，换一个再保存。')
+    expect(taken.details).toContain('E_CONFLICT')
+    expect(taken.details).toContain("agent 'weekly' already exists")
+
+    const byStatus = describeError(apiError('regex: unterminated group', 'E_INVALID_ARG', 422), t, {
+      codeText: { 422: '触发条件里的正则写错了，请检查括号是否成对。' }
+    })
+    expect(byStatus.message).toBe('触发条件里的正则写错了，请检查括号是否成对。')
+
+    const codeWins = describeError(apiError('x', 'E_CONFLICT', 409), t, {
+      codeText: { E_CONFLICT: '按码', 409: '按状态' }
+    })
+    expect(codeWins.message).toBe('按码')
+  })
+
+  test('codeText 没覆盖到的码照常走通用说法', () => {
+    const described = describeError(apiError('x', 'E_NETWORK'), t, {
+      codeText: { E_CONFLICT: '撞名了' }
+    })
+    expect(described.message).toBe(i18n.t('errors.network'))
+  })
+
   test('跟随界面语言', async () => {
     await i18n.changeLanguage('en-US')
     const described = describeError(apiError('x', 'E_UPSTREAM'), i18n.t.bind(i18n))

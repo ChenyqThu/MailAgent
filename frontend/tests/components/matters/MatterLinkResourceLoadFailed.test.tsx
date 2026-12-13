@@ -86,7 +86,7 @@ describe('关联资料弹窗：读不到时说没读到，不说「没有」', (
     expect(screen.queryByText('没有可关联的邮件')).toBeNull()
 
     mailApi.email.list.mockResolvedValue([])
-    fireEvent.click(screen.getByRole('button', { name: /重试/ }))
+    fireEvent.click(screen.getByRole('button', { name: /重新加载/ }))
     expect(await screen.findByText('没有可关联的邮件')).toBeTruthy()
   })
 

@@ -10,6 +10,7 @@
 import type { ComposeDraftOpts, ScheduledSend, SseEvent } from '@shared/api/types'
 import type { DraftSnapshot } from '@shared/state/tab-workspace'
 import { offerUndo, setDeferredHidden } from '@shared/lib/deferredCommit'
+import { SEND_UNDO_SECONDS } from '@shared/lib/outbound'
 import { toastFailure } from '@shared/lib/toastFailure'
 import {
   composePlaceKey,
@@ -26,8 +27,7 @@ import { readComposeTabDraft, type ComposeTabDraft } from './composeTabDraft'
 import { EMAIL_DRAFT_HIDE_SCOPE, putBackCompose, refreshDraftLists } from './draftActions'
 import { tr, type ComposeContext } from './reopenCompose'
 
-/** 撤销窗口。界面提示与后台排队用同一个数。 */
-export const SEND_UNDO_SECONDS = 10
+export { SEND_UNDO_SECONDS }
 
 const POLL_MS = 5_000
 const MAX_POLLS = 24

@@ -324,7 +324,7 @@ describe('ComposerToolsMenu — 技能二级', () => {
     expect(await screen.findByText('chat.tools.skillsLoadError')).toBeTruthy()
     expect(screen.queryByText('chat.tools.skillsEmpty')).toBeNull()
     chatApi.listSkills.mockResolvedValue(SKILLS)
-    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.reload' }))
     expect(
       await screen.findByRole('switch', { name: 'settings.skills.enabled · Email' })
     ).toBeTruthy()

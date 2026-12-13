@@ -1,9 +1,10 @@
 import { MutationCache } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 
-import { errorToastCount, toastError } from '@shared/state/toast'
+import { errorToastCount } from '@shared/state/toast'
 
 import { describeError } from './describeError'
+import { toastFailure } from './toastFailure'
 
 /**
  * 写操作失败的全局兜底：一次 mutation 失败了，而没有任何人弹过失败提示，就弹一条统一的，
@@ -34,7 +35,9 @@ export function createMutationCacheWithErrorFallback(t: TFunction): MutationCach
     // 调用处的 onError 这时已经同步跑完，mutateAsync 的 catch 还要再等几个微任务；
     // 推到下一个宏任务再看有没有人提示过。
     setTimeout(() => {
-      if (errorToastCount() === before) toastError(describeError(error, t).message)
+      if (errorToastCount() === before) {
+        toastFailure({ title: describeError(error, t).message, error, t, detail: null })
+      }
     }, 0)
   })
   return cache

@@ -342,7 +342,7 @@ describe('读取失败与已合并', () => {
     await screen.findByText('这份档案没打开')
     fireEvent.click(screen.getByRole('button', { name: '回到列表' }))
     expect(onBack).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await notesBox()
   })
 
