@@ -30,15 +30,17 @@ export function useExitingRows<T>(
   const signature = keys.join('\n')
   const [seen, setSeen] = useState({ signature, rows })
   const [departed, setDeparted] = useState<Departed<T>[]>([])
+  // 这一遍就用新算出的离开行，不等状态生效后的重渲染：否则中间那一遍的行集少了离开的行，
+  // 按行集签名缓存的东西（如 react-window 的 useDynamicRowHeight）会被白白作废。
+  let exiting = departed
   if (seen.signature !== signature) {
     const now = new Set(keys)
     const gone = seen.rows
       .map((item, index) => ({ key: keyOf(item), item, index }))
       .filter((row) => !now.has(row.key))
+    exiting = animate && !reduce ? [...departed.filter((row) => !now.has(row.key)), ...gone] : []
     setSeen({ signature, rows })
-    setDeparted(
-      animate && !reduce ? [...departed.filter((row) => !now.has(row.key)), ...gone] : []
-    )
+    setDeparted(exiting)
   }
 
   useEffect(() => {
@@ -48,7 +50,7 @@ export function useExitingRows<T>(
   }, [departed])
 
   const merged: ExitingRow<T>[] = rows.map((item, i) => ({ key: keys[i]!, item, leaving: false }))
-  for (const { key, item, index } of [...departed].sort((a, b) => a.index - b.index)) {
+  for (const { key, item, index } of [...exiting].sort((a, b) => a.index - b.index)) {
     merged.splice(Math.min(index, merged.length), 0, { key, item, leaving: true })
   }
   return merged

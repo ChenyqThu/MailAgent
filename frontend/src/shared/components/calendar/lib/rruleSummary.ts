@@ -8,7 +8,7 @@
 // （中文「每周一、三」是黏着的，英文要 "on"），把差异留在词条里比在这里写
 // `if (lang === 'zh')` 干净。
 
-import { WEEKDAYS, parseRRule, type RRuleFreq, type RRuleState } from './rrule'
+import { WEEKDAYS, buildRRule, parseRRule, type RRuleFreq, type RRuleState } from './rrule'
 
 export interface RRuleSummaryLabels {
   /** freq=NONE 时的整句，如「不重复」。 */
@@ -144,4 +144,37 @@ export function describeRRule(rrule: string, t: RRuleLabelLookup): string {
   return isLossy(rrule, state)
     ? t('calendar.shared.customRepeat', '自定义重复')
     : summarizeRRule(state, rruleSummaryLabels(t))
+}
+
+/** RRULE 的规范形：键名大写、去掉默认值、BYDAY 排序、UNTIL 只比日期（编辑器按日期存 UNTIL）。
+ *  WKST 只在「每 N 周、一周里不止一天」时影响落在哪几天，其余情况去掉不改变含义；默认就是 MO。 */
+function canonicalRRule(rrule: string): string {
+  const parts = new Map<string, string>()
+  for (const token of rrule.trim().replace(/^RRULE:/i, '').split(';')) {
+    const [rawKey, rawValue] = token.split('=')
+    const key = rawKey?.trim().toUpperCase()
+    const value = rawValue?.trim().toUpperCase()
+    if (key && value) parts.set(key, value)
+  }
+  if (parts.get('INTERVAL') === '1') parts.delete('INTERVAL')
+  const byday = parts.get('BYDAY')
+  if (byday !== undefined) parts.set('BYDAY', byday.split(',').map((d) => d.trim()).sort().join(','))
+  const until = parts.get('UNTIL')
+  if (until !== undefined) parts.set('UNTIL', until.slice(0, 8))
+  const weekStartMatters =
+    parts.get('FREQ') === 'WEEKLY' && parts.has('INTERVAL') && (parts.get('BYDAY') ?? '').includes(',')
+  if (!weekStartMatters || parts.get('WKST') === 'MO') parts.delete('WKST')
+  return [...parts]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(';')
+}
+
+/** 重复规则编辑器能不能原样表达这条规则：解析再生成之后与原规则一致才算。
+ *  不能的（每月第几个周几、BYMONTHDAY、BYSETPOS……）表单只读显示，免得一碰控件就把原规则简化掉。
+ *  没有重复规则时可编辑。 */
+export function isRRuleEditable(rrule: string | null | undefined): boolean {
+  if (!rrule || !rrule.trim()) return true
+  const rebuilt = buildRRule(parseRRule(rrule))
+  return rebuilt !== '' && canonicalRRule(rebuilt) === canonicalRRule(rrule)
 }

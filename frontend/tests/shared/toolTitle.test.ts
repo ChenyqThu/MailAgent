@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, test } from 'vitest'
 
-import { TITLED_TOOL_NAMES, toolTitleKey } from '@shared/components/chat/tool_steps'
+import { TITLED_TOOL_NAMES, toolTitle, toolTitleKey } from '@shared/components/chat/tool_steps'
+import i18n from '../../src/shared/i18n'
 import enCommon from '../../src/shared/i18n/locales/en-US'
 import zhCommon from '../../src/shared/i18n/locales/zh-CN'
 
@@ -75,5 +76,20 @@ describe('toolTitleKey — graceful degradation', () => {
   test('an unknown / future tool returns null → the card shows the raw identifier', () => {
     expect(toolTitleKey('future_tool_x')).toBeNull()
     expect(toolTitleKey('')).toBeNull()
+  })
+})
+
+describe('toolTitle', () => {
+  test('认得的工具显示人话标题，title 恒为原 ID', () => {
+    const en = i18n.getFixedT('en-US')
+    const zh = i18n.getFixedT('zh-CN')
+    expect(toolTitle('email_get', en)).toEqual({ text: enTitles.email_get, title: 'email_get' })
+    expect(toolTitle('email_get', zh)).toEqual({ text: zhTitles.email_get, title: 'email_get' })
+  })
+  test('认不出的工具显示原 ID', () => {
+    expect(toolTitle('future_tool_x', i18n.getFixedT('en-US'))).toEqual({
+      text: 'future_tool_x',
+      title: 'future_tool_x'
+    })
   })
 })

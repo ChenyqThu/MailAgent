@@ -20,10 +20,14 @@
  * float、`matter_*` 是毫秒 int、`report.generated_at` 是秒）—— 同 `todayGroups` 的纪律。
  */
 
+import type { TFunction } from 'i18next'
+
 import type { AgendaEntry, ReportListItem } from '@shared/api/types'
 import type { MatterAttentionKind } from '@shared/api/types/matter'
 import type { TodayReplyItem } from '@shared/api/types/today'
 import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
+import { ageLabel } from '@shared/lib/ageLabel'
+import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
 import {
@@ -214,6 +218,13 @@ export function buildReplyItems(reply: readonly TodayReplyItem[]): TodaySectionI
     })
   }
   return items
+}
+
+/** 「待回邮件」一行的原因：处理方式 + 收到多久。后端只给 action 与 waitedMs，句子按界面语言在这里组。
+ *  action 为空时返回空串（按缺席渲染，不兜底）。 */
+export function replyWhyText(item: { action: string; waitedMs: number }, t: TFunction): string {
+  const action = actionTypeLabel(item.action, t)
+  return action === null ? '' : t('today.why.reply', { action, age: ageLabel(t, item.waitedMs) })
 }
 
 /** 「智能体产出」里的报告部分（当天生成的那几份）。 */

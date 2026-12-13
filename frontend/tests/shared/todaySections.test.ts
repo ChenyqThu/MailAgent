@@ -18,6 +18,7 @@ import {
   buildTodaySections,
   isDueSignalKind,
   remainingLabel,
+  replyWhyText,
   splitDueSignals,
   type TodaySectionBuildContext
 } from '@shared/components/today/todaySections'
@@ -26,6 +27,7 @@ import type {
   TodayRunItem,
   TodaySignalItem
 } from '@shared/components/today/todayGroups'
+import i18n from '../../src/shared/i18n'
 
 const NOW = Date.UTC(2026, 7, 31, 12, 0, 0)
 
@@ -425,5 +427,23 @@ describe('remainingLabel', () => {
   test('已经开始 → 空串（调用方换一句「已经开始」，不显示负数）', () => {
     expect(remainingLabel(t, 0)).toBe('')
     expect(remainingLabel(t, -60_000)).toBe('')
+  })
+})
+
+describe('replyWhyText', () => {
+  test('处理方式和等待时长按界面语言组句', () => {
+    const zh = i18n.getFixedT('zh-CN')
+    const en = i18n.getFixedT('en-US')
+    expect(replyWhyText({ action: '需要回复', waitedMs: 3 * 3_600_000 }, zh)).toBe(
+      '需要回复 · 3 小时前收到'
+    )
+    expect(replyWhyText({ action: '需要决策', waitedMs: 30_000 }, zh)).toBe('需要决策 · 刚刚收到')
+    const enText = replyWhyText({ action: '需要回复', waitedMs: 2 * 86_400_000 }, en)
+    expect(enText).toBe(`${en('actionType.reply')} · received 2 d ago`)
+    expect(enText).not.toMatch(/[\u4e00-\u9fff]/)
+  })
+
+  test('没有处理方式时返回空串，按缺席渲染', () => {
+    expect(replyWhyText({ action: '', waitedMs: 1000 }, i18n.getFixedT('zh-CN'))).toBe('')
   })
 })

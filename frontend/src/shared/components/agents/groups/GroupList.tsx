@@ -19,9 +19,9 @@ import { useRegisterPaletteCommands } from '@shared/components/command/paletteCo
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
-import { LeavingRow } from '../LeavingRow'
+import { LeavingRow } from '@shared/components/ui/LeavingRow'
 import { SessionSearchBox, SessionSearchEmpty } from '../SessionSearchBox'
-import { useExitingRows } from '../useExitingRows'
+import { useExitingRows } from '@shared/hooks/useExitingRows'
 import { useListRowNav } from '../useListRowNav'
 import { useSessionFilter } from '../useSessionFilter'
 import type { GroupMemberMeta } from './members'

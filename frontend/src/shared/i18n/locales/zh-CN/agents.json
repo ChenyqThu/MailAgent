@@ -384,6 +384,16 @@
       },
       "assistantAuthor": "通用 Agent"
     },
+    "mailAction": {
+      "markRead": "标为已读",
+      "star": "加星",
+      "moveToFolder": "移到文件夹",
+      "tag": "加标签",
+      "archive": "归档",
+      "flag": "标旗",
+      "reply": "回复",
+      "forward": "转发"
+    },
     "block": {
       "source": "溯源",
       "manualAction": "需要你手动处理",

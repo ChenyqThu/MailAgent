@@ -384,6 +384,16 @@
       },
       "assistantAuthor": "General Agent"
     },
+    "mailAction": {
+      "markRead": "Mark as read",
+      "star": "Star",
+      "moveToFolder": "Move to folder",
+      "tag": "Tag",
+      "archive": "Archive",
+      "flag": "Flag",
+      "reply": "Reply",
+      "forward": "Forward"
+    },
     "block": {
       "source": "Source",
       "manualAction": "Needs you to handle it",

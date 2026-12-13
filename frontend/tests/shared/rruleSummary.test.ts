@@ -17,6 +17,7 @@ import {
 } from '../../src/shared/components/calendar/lib/rrule'
 import {
   describeRRule,
+  isRRuleEditable,
   rruleSummaryLabels,
   summarizeRRule
 } from '../../src/shared/components/calendar/lib/rruleSummary'
@@ -134,5 +135,31 @@ describe('只读展示：编辑器表达不了的规则不硬翻', () => {
     ['FREQ=HOURLY;INTERVAL=6', '自定义重复']
   ])('%s → %s', (rrule, text) => {
     expect(zh(rrule)).toBe(text)
+  })
+})
+
+describe('isRRuleEditable：编辑器能原样表达的规则才可编辑', () => {
+  test.each([
+    ['', true],
+    ['FREQ=DAILY', true],
+    ['FREQ=WEEKLY;BYDAY=MO,WE', true],
+    ['RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=WE,MO;WKST=SU', true],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=10', true],
+    ['FREQ=MONTHLY;INTERVAL=3', true],
+    ['FREQ=YEARLY', true],
+    ['FREQ=WEEKLY;BYDAY=FR;UNTIL=20270101T075959Z', true],
+    ['freq=weekly;byday=mo', true],
+    ['FREQ=MONTHLY;BYMONTHDAY=15', false],
+    ['FREQ=MONTHLY;BYDAY=2TU', false],
+    ['FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2', false],
+    ['FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1', false],
+    ['FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR', false],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;WKST=SU', true],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TU;WKST=MO', true],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TU;WKST=SU', false],
+    ['FREQ=HOURLY;INTERVAL=6', false],
+    ['FREQ=WEEKLY;COUNT=0', false]
+  ])('%s → %s', (rrule, editable) => {
+    expect(isRRuleEditable(rrule)).toBe(editable)
   })
 })

@@ -784,7 +784,13 @@
     "copied": "Copied",
     "copyFailed": "Couldn't copy",
     "undo": "Undo",
-    "langEnglish": "In English"
+    "langEnglish": "In English",
+    "labelValue": "{label}: {value}",
+    "unknownValue": "Unrecognized",
+    "unknownAgent": "Unknown agent",
+    "unlink": "Unlink",
+    "pauseInChat": "Pause in this chat",
+    "token": "{n, plural, one {# token} other {# tokens}}"
   },
   "toast": {
     "dismiss": "Dismiss"
@@ -985,7 +991,8 @@
     "why": {
       "meetUpcoming": "Starts {time}",
       "meetPast": "Started {time}",
-      "report": "{cadence}, generated today"
+      "report": "{cadence}, generated today",
+      "reply": "{action} · received {age}"
     },
     "meta": {
       "nextMeet": "Next {time}",

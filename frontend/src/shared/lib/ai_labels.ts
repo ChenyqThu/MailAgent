@@ -71,6 +71,45 @@ export function reportPriorityLabel(value: string, t: TFunction): string {
   return key === undefined ? value : t(`list.priority.${key}`)
 }
 
+/** 分类结果里的建议操作（src/llm_agent/schema.py MAIL_ACTIONS_ENUM，如「✅ Marked as Read」）→
+ *  agents.json `agents.mailAction.*` 的键。按去掉 emoji 后的英文认。 */
+const MAIL_ACTION_KEY: Record<string, string> = {
+  'marked as read': 'markRead',
+  starred: 'star',
+  'moved to folder': 'moveToFolder',
+  tagged: 'tag',
+  archived: 'archive',
+  flagged: 'flag',
+  replied: 'reply',
+  forwarded: 'forward'
+}
+
+/** 建议操作的界面文字，跟随界面语言、不带 emoji；没收录的原样显示。 */
+export function mailActionLabel(value: string, t: TFunction): string {
+  const words = value
+    .replace(/[^A-Za-z ]/g, '')
+    .trim()
+    .toLowerCase()
+  const key = Object.hasOwn(MAIL_ACTION_KEY, words) ? MAIL_ACTION_KEY[words] : undefined
+  return key === undefined ? value : t(`agents.mailAction.${key}`)
+}
+
+/** 报告里邮件条目的徽章：新报告给键（badge_keys），老报告只有中文（badges）。 */
+const REPORT_BADGE_KEY: Record<string, string> = {
+  replied: 'replied',
+  flagged: 'flagged',
+  pinned: 'pinned',
+  已回复: 'replied',
+  已标旗: 'flagged',
+  置顶: 'pinned'
+}
+
+/** 报告徽章的界面文字（agents.json `agents.block.badge.*`），跟随界面语言；没收录的原样显示。 */
+export function reportBadgeLabel(key: string, t: TFunction): string {
+  const badge = Object.hasOwn(REPORT_BADGE_KEY, key) ? REPORT_BADGE_KEY[key] : undefined
+  return badge === undefined ? key : t(`agents.block.badge.${badge}`)
+}
+
 const ACTION_LABEL_MAP: Record<string, string> = {
   需要回复: 'REPLY',
   需要决策: 'DECIDE',

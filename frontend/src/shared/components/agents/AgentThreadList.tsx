@@ -39,12 +39,12 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
-import { LeavingRow } from './LeavingRow'
+import { LeavingRow } from '@shared/components/ui/LeavingRow'
 import { MenuKbd } from './MenuKbd'
 import { SessionSearchBox, SessionSearchEmpty } from './SessionSearchBox'
 // 行标题与主标签面包屑共用同一条口径（见 sessionTitle.ts 的头注）。
 import { titleOf } from './sessionTitle'
-import { useExitingRows } from './useExitingRows'
+import { useExitingRows } from '@shared/hooks/useExitingRows'
 import { useListRowNav, type ListRowNav } from './useListRowNav'
 import { useSessionFilter } from './useSessionFilter'
 

@@ -63,8 +63,8 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
 import { AgentAvatar } from '../AgentAvatar'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
-import { LeavingRow } from '../LeavingRow'
-import { useExitingRows } from '../useExitingRows'
+import { LeavingRow } from '@shared/components/ui/LeavingRow'
+import { useExitingRows } from '@shared/hooks/useExitingRows'
 import type { GroupCandidate, GroupMemberMeta } from './members'
 
 import {

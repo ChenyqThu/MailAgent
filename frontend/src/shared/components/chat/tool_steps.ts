@@ -4,6 +4,8 @@
 // adapter; what survives is the name→kind classifier + prettyJson consumed by
 // the assistant-ui ToolTraceCard (the generic tool-call fallback card).
 
+import type { TFunction } from 'i18next'
+
 /** Tool kind classification for the tool trace card. Maps a tool_name to one of
  *  six visual buckets (icon + accent token), per handoff §2.4. */
 export type ToolKind = 'search' | 'read' | 'task' | 'write' | 'cmd' | 'link'
@@ -210,6 +212,12 @@ export const TITLED_TOOL_NAMES: ReadonlySet<string> = new Set([
  *  render, never a missing-translation placeholder). */
 export function toolTitleKey(name: string): string | null {
   return TITLED_TOOL_NAMES.has(name) ? `chat.toolTitle.${name}` : null
+}
+
+/** 工具的界面标题：认得的用人话，认不出的显示原 ID。title 恒为原 ID，放进 HoverTip 或次要小字。 */
+export function toolTitle(name: string, t: TFunction): { text: string; title: string } {
+  const key = toolTitleKey(name)
+  return { text: key === null ? name : t(key), title: name }
 }
 
 /** Pretty-print arbitrary JSON-ish input. Accepts a value (live event input) or

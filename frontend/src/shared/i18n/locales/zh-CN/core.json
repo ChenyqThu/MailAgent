@@ -784,7 +784,13 @@
     "copied": "已复制",
     "copyFailed": "复制失败",
     "undo": "撤销",
-    "langEnglish": "英文邮件"
+    "langEnglish": "英文邮件",
+    "labelValue": "{label}：{value}",
+    "unknownValue": "未识别的值",
+    "unknownAgent": "未知 Agent",
+    "unlink": "解除关联",
+    "pauseInChat": "在这个对话里暂停",
+    "token": "{n} token"
   },
   "toast": {
     "dismiss": "关闭提示"
@@ -985,7 +991,8 @@
     "why": {
       "meetUpcoming": "{time} 开始",
       "meetPast": "{time} 已经开始",
-      "report": "{cadence}，今天生成的"
+      "report": "{cadence}，今天生成的",
+      "reply": "{action} · {age}收到"
     },
     "meta": {
       "nextMeet": "下一场 {time}",
