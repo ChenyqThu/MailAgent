@@ -51,6 +51,7 @@ import {
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { isWebBuild } from '@shared/lib/buildTarget'
 import { cn } from '@shared/lib/cn'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { StatusChip } from '@shared/components/feedback/StatusChip'
 import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
@@ -166,9 +167,7 @@ function ReplyDraftHero({
     setCrafting(true)
     try {
       await mailApi.email.createDraft({ internalId, body })
-      toastSuccess(
-        t(draftsOnServer ? 'ai.replySuggestion.savedToDrafts' : 'toolbarToast.draftOk')
-      )
+      toastSuccess(t(draftsOnServer ? 'ai.replySuggestion.savedToDrafts' : 'toolbarToast.draftOk'))
     } catch (err) {
       const code = asWriteError(err).code
       const key =
@@ -277,10 +276,7 @@ function ReplyDraftHero({
         >
           <CollapseChevron expanded={!collapsed} strokeWidth={2.25} className="text-coral" />
           <MessageSquare size={12} strokeWidth={2.25} className="text-coral" />
-          <span
-            className={cn(titleClass, 'text-coral')}
-            style={{ letterSpacing: '0.08em' }}
-          >
+          <span className={cn(titleClass, 'text-coral')} style={{ letterSpacing: '0.08em' }}>
             {t('ai.fields.replySuggestion')}
             {(savedBody !== null || body !== persistedBody) && (
               <span className="ml-1 text-ink-fg-2 normal-case">
@@ -293,12 +289,7 @@ function ReplyDraftHero({
           <div className="ml-auto flex items-center gap-1">
             {editing ? (
               <>
-                <button
-                  type="button"
-                  onClick={cancelEdit}
-                  disabled={saving}
-                  className={actionBtn}
-                >
+                <button type="button" onClick={cancelEdit} disabled={saving} className={actionBtn}>
                   {t('ai.replySuggestion.cancel')}
                 </button>
                 <button
@@ -419,6 +410,25 @@ function analysisStatusOf(fields: AIFields, rerunPending: boolean): AnalysisStat
     default:
       return fields.ai_review_status ?? 'none'
   }
+}
+
+type AiErrorReason = 'timeout' | 'quota' | 'tooLong' | 'auth' | 'model' | 'notion' | 'other'
+
+// 分析失败时后端只存了一句原始报错（多是英文异常）。按关键词归成几类说人话，原文只进「复制详情」。
+const AI_ERROR_PATTERNS: ReadonlyArray<readonly [AiErrorReason, RegExp]> = [
+  ['notion', /notion_page_id|not synced to notion/i],
+  ['auth', /\b401\b|\b403\b|unauthori[sz]ed|api[ _-]?key|authentication|permission denied/i],
+  ['quota', /\b429\b|rate.?limit|quota|insufficient|credit|billing|balance/i],
+  ['tooLong', /context.?length|too long|maximum.*tokens|token limit|max_tokens|\b413\b/i],
+  ['timeout', /time(d)?.?out|deadline/i],
+  [
+    'model',
+    /model.*(not found|does not exist|unavailable)|overloaded|\b5\d\d\b|upstream|unavailable/i
+  ]
+]
+
+function aiErrorReason(raw: string): AiErrorReason {
+  return AI_ERROR_PATTERNS.find(([, re]) => re.test(raw))?.[0] ?? 'other'
 }
 
 export function AIFieldsBlock({
@@ -556,7 +566,11 @@ export function AIFieldsBlock({
         >
           <AlertTriangle size={12} strokeWidth={2} className="shrink-0 text-warn" />
           {fields.last_error ? (
-            <HoverTip text={fields.last_error} side="bottom" portal>
+            <HoverTip
+              text={t(`ai.fields.errorReason.${aiErrorReason(fields.last_error)}`)}
+              side="bottom"
+              portal
+            >
               <span tabIndex={0} className="text-aux text-ink-fg-1">
                 {t(`ai.fields.status.${status}`)}
               </span>
@@ -567,6 +581,7 @@ export function AIFieldsBlock({
           <Button variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
             {t('ai.fields.reanalyze')}
           </Button>
+          {fields.last_error && <CopyDetailsButton details={fields.last_error} />}
         </div>
       )}
 

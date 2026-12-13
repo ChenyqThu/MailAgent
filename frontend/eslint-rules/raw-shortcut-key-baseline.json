@@ -1,10 +1,6 @@
 {
   "src/shared/assistant/tools/approvalKeyboard.ts": 1,
   "src/shared/components/agents/AgentComposer.tsx": 1,
-  "src/shared/components/email/EmailBodyFrame.tsx": 7,
-  "src/shared/components/email/compose/ComposePanel.tsx": 1,
   "src/shared/components/library/FolderView.tsx": 3,
-  "src/shared/components/matters/MatterCreateDialog.tsx": 1,
-  "src/shared/components/matters/matterKeys.ts": 1,
   "src/shared/components/tabs/TabStrip.tsx": 4
 }

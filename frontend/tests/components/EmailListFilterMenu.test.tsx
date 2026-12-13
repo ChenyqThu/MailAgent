@@ -102,7 +102,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('筛选菜单 — 结构', () => {
-  test('六条筛选项齐全（未读/旗标/收件人是我/具有附件/优先级/分类/同步失败）', async () => {
+  test('六条筛选项齐全（未读/旗标/收件人是我/具有附件/优先级/分类/未写入 Notion）', async () => {
     await renderHeader()
     openMenu()
     const menu = screen.getByRole('menu', { name: 'Filter mail' })
@@ -112,7 +112,7 @@ describe('筛选菜单 — 结构', () => {
     expect(within(menu).getByRole('menuitemcheckbox', { name: /Has attachments/ })).toBeTruthy()
     expect(within(menu).getByRole('menuitem', { name: /Priority/ })).toBeTruthy()
     expect(within(menu).getByRole('menuitem', { name: /Category/ })).toBeTruthy()
-    expect(within(menu).getByRole('menuitemcheckbox', { name: /Sync failed/ })).toBeTruthy()
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /Not written to Notion/ })).toBeTruthy()
   })
 
   test('行尾展示各轴计数与快捷键（快捷键在菜单关着时也生效，这里只验标注）', async () => {

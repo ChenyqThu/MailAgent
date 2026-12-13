@@ -199,7 +199,11 @@ function normalizeSwatchColor(raw: string): string {
 }
 
 function normalizeFontFamily(raw: string): string {
-  return raw.replace(/['"]/g, '').replace(/\s*,\s*/g, ',').trim().toLowerCase()
+  return raw
+    .replace(/['"]/g, '')
+    .replace(/\s*,\s*/g, ',')
+    .trim()
+    .toLowerCase()
 }
 
 /** swatch 色板按钮：6 列网格（hue 列 × 浅→深行）+ 末行「清除」格 + 中性色；
@@ -237,20 +241,20 @@ function SwatchPopoverButton({
     setOpen(false)
   }
   const swatch = (c: string): React.ReactElement => (
-    <button
-      key={c}
-      type="button"
-      title={c}
-      aria-label={c}
-      onClick={() => pick(c)}
-      className={cn(
-        'size-5 rounded-full border transition-transform duration-fast hover:scale-110',
-        normalizedCurrent === normalizeSwatchColor(c)
-          ? 'border-coral ring-1 ring-coral'
-          : 'border-ink-border/40'
-      )}
-      style={{ background: c }}
-    />
+    <HoverTip key={c} text={c} asChild>
+      <button
+        type="button"
+        aria-label={c}
+        onClick={() => pick(c)}
+        className={cn(
+          'size-5 rounded-full border transition-transform duration-fast hover:scale-110',
+          normalizedCurrent === normalizeSwatchColor(c)
+            ? 'border-coral ring-1 ring-coral'
+            : 'border-ink-border/40'
+        )}
+        style={{ background: c }}
+      />
+    </HoverTip>
   )
   return (
     <>
@@ -277,15 +281,16 @@ function SwatchPopoverButton({
         >
           <div className="grid grid-cols-6 gap-1.5">
             {colors.map(swatch)}
-            <button
-              type="button"
-              title={clearTitle}
-              aria-label={clearTitle}
-              onClick={() => pick(null)}
-              className="size-5 rounded-full border border-ink-border/60 grid place-items-center text-ink-fg-3 transition-transform duration-fast hover:scale-110"
-            >
-              <Ban size={13} strokeWidth={1.8} />
-            </button>
+            <HoverTip text={clearTitle} asChild>
+              <button
+                type="button"
+                aria-label={clearTitle}
+                onClick={() => pick(null)}
+                className="size-5 rounded-full border border-ink-border/60 grid place-items-center text-ink-fg-3 transition-transform duration-fast hover:scale-110"
+              >
+                <Ban size={13} strokeWidth={1.8} />
+              </button>
+            </HoverTip>
             {neutrals.map(swatch)}
           </div>
           <button
@@ -491,7 +496,6 @@ function TableInsertPopover({ editor }: { editor: Editor }): React.ReactElement 
               <button
                 key={`${rows}-${cols}`}
                 type="button"
-                title={label}
                 aria-label={label}
                 onMouseEnter={() => setHoveredSize({ rows, cols })}
                 onMouseDown={(event) => event.preventDefault()}
@@ -1166,7 +1170,11 @@ export function ComposeFormatToolbar({
           applyLabel={t('compose.editor.linkApply')}
           onChange={setLinkValue}
           onApply={applyLink}
-          onClose={() => setLinkOpen(false)}
+          onClose={() => {
+            setLinkOpen(false)
+            // 取消也要把焦点还给正文：留在 body 上，接着打的字没处去，再按 Esc 会关掉整个撰写。
+            editor.chain().focus().run()
+          }}
           extra={
             fmt.link ? (
               <FmtBtn
@@ -1187,7 +1195,10 @@ export function ComposeFormatToolbar({
           applyLabel={t('compose.editor.imageApply')}
           onChange={setImageValue}
           onApply={applyImage}
-          onClose={() => setImageOpen(false)}
+          onClose={() => {
+            setImageOpen(false)
+            editor.chain().focus().run()
+          }}
           extra={
             <FmtBtn
               icon={<ImageUp size={13} strokeWidth={2} />}

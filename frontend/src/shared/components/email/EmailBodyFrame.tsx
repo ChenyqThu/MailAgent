@@ -21,9 +21,13 @@ import { Minus, Plus, RotateCw, X } from 'lucide-react'
 import { request } from '@shared/api/http_client'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
+import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { tryInvokeIpc } from '@shared/ipc/client'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
+import type { ShortcutId } from '@shared/keymap'
 import { useAppearance, type BodyFont } from '@shared/state/appearance'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { adaptHtmlForDarkMode } from '@shared/lib/emailDarkMode'
@@ -688,7 +692,7 @@ export function EmailBodyFrame({
             {fullBodyQ.isFetching
               ? t('emailDetail.bodyLoadingFull')
               : fullBodyQ.isError
-                ? t('common.retry')
+                ? t('common.reload')
                 : t('emailDetail.bodyShowFull')}
           </button>
         </div>
@@ -1039,6 +1043,14 @@ interface ImageLightboxProps {
 // Exported so the attachment strip (ThreadAttachmentBar)
 // reuse the exact same zoom/rotate/pan lightbox for image previews instead of
 // forking a second one.
+const VIEWER_KEYS: ReadonlyArray<ShortcutId> = [
+  'viewerZoomIn',
+  'viewerZoomOut',
+  'viewerReset',
+  'viewerRotate',
+  'viewerClose'
+]
+
 export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.ReactPortal | null {
   const { t } = useTranslation()
   const [scale, setScale] = useState(1)
@@ -1074,23 +1086,24 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
     setPan({ x: 0, y: 0 })
   }, [])
 
+  useKeymapPresence(VIEWER_KEYS)
   useEffect(() => {
     // 图片盖住整个页面：单键只归它用，否则按 R 旋转图片会同时打开回复。
     function onKey(e: KeyboardEvent): void {
       // 预览开着时仍能打开 ⌘K 面板，在里面打字不能转图片、也不能被拦下。
       if (e.key !== 'Escape' && isEditableTarget(e.target)) return
       if (!e.metaKey && !e.ctrlKey) e.stopPropagation()
-      if (e.key === 'Escape') {
+      if (matchesKeymap(e, 'viewerClose')) {
         onClose()
         return
       }
-      if (e.key === '+' || e.key === '=') {
+      if (matchesKeymap(e, 'viewerZoomIn')) {
         setScale((s) => Math.min(SCALE_MAX, s * 1.25))
-      } else if (e.key === '-' || e.key === '_') {
+      } else if (matchesKeymap(e, 'viewerZoomOut')) {
         setScale((s) => Math.max(SCALE_MIN, s / 1.25))
-      } else if (e.key === 'r' || e.key === 'R') {
+      } else if (matchesKeymap(e, 'viewerRotate')) {
         setRotation((r) => (r + 90) % 360)
-      } else if (e.key === '0') {
+      } else if (matchesKeymap(e, 'viewerReset')) {
         reset()
       }
     }
@@ -1121,21 +1134,17 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
     dragRef.current = null
   }
 
-  // Click on the backdrop (not the image / not the toolbar) closes the
-  // lightbox — common UX pattern.
-  function onBackdropClick(e: React.MouseEvent<HTMLDivElement>): void {
-    if (e.target === e.currentTarget) onClose()
-  }
-
+  // 点遮罩本身（不是图片、不是工具条）关闭预览；拖图片时松手落在遮罩上不算。
   const node = (
-    <div
+    <OverlayScrim
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('emailDetail.lightbox.ariaLabel')}
       tabIndex={-1}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink-0/85 outline-none backdrop-blur-sm"
-      onClick={onBackdropClick}
+      className="z-[100] flex items-center justify-center bg-ink-0/85 outline-none backdrop-blur-sm"
+      dismiss="free"
+      onDismiss={onClose}
       onWheel={onWheel}
     >
       {imgError ? (
@@ -1172,66 +1181,86 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
         className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-ink-border-soft bg-ink-1/85 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md"
         onClick={(e) => e.stopPropagation()}
       >
-        <LightboxBtn
-          label={`${t('emailDetail.lightbox.zoomOut')} (-)`}
-          onClick={() => setScale((s) => Math.max(SCALE_MIN, s / 1.25))}
+        <HoverTip
+          text={t('emailDetail.lightbox.zoomOut')}
+          shortcut="viewerZoomOut"
+          side="top"
+          asChild
         >
-          <Minus className="size-4" />
-        </LightboxBtn>
+          <LightboxBtn
+            label={t('emailDetail.lightbox.zoomOut')}
+            onClick={() => setScale((s) => Math.max(SCALE_MIN, s / 1.25))}
+          >
+            <Minus className="size-4" />
+          </LightboxBtn>
+        </HoverTip>
         <span className="min-w-[3.5rem] text-center font-mono text-aux text-ink-fg-1 tabular-nums">
           {Math.round(scale * 100)}%
         </span>
-        <LightboxBtn
-          label={`${t('emailDetail.lightbox.zoomIn')} (+)`}
-          onClick={() => setScale((s) => Math.min(SCALE_MAX, s * 1.25))}
+        <HoverTip
+          text={t('emailDetail.lightbox.zoomIn')}
+          shortcut="viewerZoomIn"
+          side="top"
+          asChild
         >
-          <Plus className="size-4" />
-        </LightboxBtn>
+          <LightboxBtn
+            label={t('emailDetail.lightbox.zoomIn')}
+            onClick={() => setScale((s) => Math.min(SCALE_MAX, s * 1.25))}
+          >
+            <Plus className="size-4" />
+          </LightboxBtn>
+        </HoverTip>
         <span className="mx-1 h-5 w-px bg-ink-border-soft" />
-        <LightboxBtn
-          label={`${t('emailDetail.lightbox.rotate')} (R)`}
-          onClick={() => setRotation((r) => (r + 90) % 360)}
+        <HoverTip
+          text={t('emailDetail.lightbox.rotate')}
+          shortcut="viewerRotate"
+          side="top"
+          asChild
         >
-          <RotateCw className="size-4" />
-        </LightboxBtn>
-        <button
-          type="button"
-          onClick={reset}
-          className="rounded-md px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
-          aria-label={`${t('emailDetail.lightbox.reset')} (0)`}
-        >
-          {t('emailDetail.lightbox.reset')}
-        </button>
+          <LightboxBtn
+            label={t('emailDetail.lightbox.rotate')}
+            onClick={() => setRotation((r) => (r + 90) % 360)}
+          >
+            <RotateCw className="size-4" />
+          </LightboxBtn>
+        </HoverTip>
+        <HoverTip shortcut="viewerReset" side="top" asChild>
+          <button
+            type="button"
+            onClick={reset}
+            className="rounded-md px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
+          >
+            {t('emailDetail.lightbox.reset')}
+          </button>
+        </HoverTip>
         <span className="mx-1 h-5 w-px bg-ink-border-soft" />
-        <LightboxBtn label={`${t('emailDetail.lightbox.close')} (Esc)`} onClick={onClose}>
-          <X className="size-4" />
-        </LightboxBtn>
+        <HoverTip text={t('emailDetail.lightbox.close')} shortcut="viewerClose" side="top" asChild>
+          <LightboxBtn label={t('emailDetail.lightbox.close')} onClick={onClose}>
+            <X className="size-4" />
+          </LightboxBtn>
+        </HoverTip>
       </div>
-    </div>
+    </OverlayScrim>
   )
 
   if (typeof document === 'undefined') return null
   return createPortal(node, document.body)
 }
 
+/** 预览工具条上的图标按钮。外面套 HoverTip asChild，悬停提示由它挂上来的事件驱动。 */
 function LightboxBtn({
   label,
-  onClick,
-  children
-}: {
-  label: string
-  onClick: () => void
-  children: React.ReactNode
-}): React.ReactElement {
+  ...rest
+}: { label: string } & Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  'type' | 'aria-label' | 'className'
+>): React.ReactElement {
   return (
     <button
       type="button"
-      onClick={onClick}
+      {...rest}
       aria-label={label}
-      title={label}
       className="rounded-md p-1.5 text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus:outline-none focus:ring-2 focus:ring-coral/70"
-    >
-      {children}
-    </button>
+    />
   )
 }

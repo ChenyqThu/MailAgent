@@ -2,7 +2,13 @@
 
 import type { TFunction } from 'i18next'
 
-import { toastError, toastSuccess, useToastStore, type ToastAction } from '@shared/state/toast'
+import {
+  toastError,
+  toastSuccess,
+  useToastStore,
+  type ToastAction,
+  type ToastInput
+} from '@shared/state/toast'
 
 import { describeError } from './describeError'
 import { redactSecrets } from './redactSecrets'
@@ -22,6 +28,8 @@ interface ToastFailureInput {
   details?: string
   /** 能挽回时的主要动作（例如「重新打开」），「复制详情」退到第二个。这样的提示不会自动消失。 */
   action?: ToastAction
+  /** 提示关掉时调用（同 ToastInput.onClose）。 */
+  onClose?: ToastInput['onClose']
 }
 
 export function toastFailure({
@@ -30,7 +38,8 @@ export function toastFailure({
   t,
   detail,
   details: extra,
-  action
+  action,
+  onClose
 }: ToastFailureInput): number {
   const described = error === null ? null : describeError(error, t)
   const details = [described?.details, extra !== undefined ? redactSecrets(extra) : undefined]
@@ -56,6 +65,7 @@ export function toastFailure({
     detail: detail === null ? undefined : (detail ?? described?.message),
     ttlMs: action ? 0 : 8000,
     action: action ?? copyDetails,
-    secondaryAction: action && copyDetails
+    secondaryAction: action && copyDetails,
+    onClose
   })
 }

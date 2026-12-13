@@ -236,3 +236,59 @@ describe('EmailDetail — AI 卡片不串到下一封', () => {
     await waitFor(() => expect(screen.queryByText('给 101 的回复')).toBeNull())
   })
 })
+
+describe('EmailDetail — 换一封邮件从顶部开始（mail-n01）', () => {
+  const mailRow = (id: number): Record<string, unknown> => ({
+    internal_id: id,
+    subject: `S${id}`,
+    sender: 'a@x.com',
+    to_addr: 'me@acme.com',
+    cc_addr: '',
+    mailbox: '收件箱',
+    is_read: true,
+    is_important: false,
+    attachments: []
+  })
+
+  test('上一封滚到下半部分，下一封打开时滚动位置归零', async () => {
+    const { screen, waitFor } = await import('@testing-library/react')
+    mockGet.mockImplementation(async (id: number) => mailRow(id))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (id: number): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EmailDetail internalId={id} />
+      </QueryClientProvider>
+    )
+    const { rerender, container } = render(ui(101))
+    await screen.findByRole('heading', { name: 'S101' })
+    const scroller = container.querySelector<HTMLElement>('.email-detail-scroll')!
+    scroller.scrollTop = 500
+    expect(scroller.scrollTop).toBe(500)
+    rerender(ui(102))
+    await screen.findByRole('heading', { name: 'S102' })
+    await waitFor(() =>
+      expect(container.querySelector<HTMLElement>('.email-detail-scroll')!.scrollTop).toBe(0)
+    )
+  })
+  test('上一封的 AI 分析还挂着、这封的在路上：先放同位置的占位（mail-n09）', async () => {
+    const { screen } = await import('@testing-library/react')
+    mockGet.mockImplementation(async (id: number) => mailRow(id))
+    mockAiFields.mockImplementation((id: number) =>
+      id === 101
+        ? Promise.resolve({ internal_id: 101, llm_status: 'done', ai_review_status: 'reviewed' })
+        : new Promise(() => {})
+    )
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (id: number): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EmailDetail internalId={id} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(101))
+    await screen.findByRole('heading', { name: 'S101' })
+    expect(screen.queryByTestId('ai-fields-skeleton')).toBeNull()
+    rerender(ui(102))
+    await screen.findByRole('heading', { name: 'S102' })
+    expect(screen.getByTestId('ai-fields-skeleton')).toBeTruthy()
+  })
+})

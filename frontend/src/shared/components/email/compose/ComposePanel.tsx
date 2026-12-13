@@ -27,7 +27,7 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { matchesKeymap, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { isEditableTarget, isInsideOverlay } from '@shared/hooks/useShortcut'
 import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
@@ -38,7 +38,6 @@ import { offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import { sanitizeEmailHtml } from '@shared/lib/emailSanitize'
 import { parseAddressList } from '@shared/lib/mail_parse'
@@ -54,7 +53,7 @@ import { splitQuoteHtml } from '@shared/lib/quoteSplit'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { desktopMacEnabled } from '@shared/navigation/useNavGates'
-import { isWebBuild } from '@shared/lib/buildTarget'
+import { caps } from '@shared/lib/caps'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import {
   forgetSavedReply,
@@ -89,7 +88,8 @@ import {
   toastDraftSaved
 } from './draftActions'
 import { useComposeGuard, type ComposeGuardHandle } from './useComposeGuard'
-import { buildComposeExtensions } from './editor-extensions'
+import { buildComposeExtensions, type SlashActions } from './editor-extensions'
+import { applyIfUnchanged, captureEditorDoc } from './editorGuard'
 import { AttachmentTray } from './AttachmentTray'
 import { MAX_ATTACHMENT_MB } from './attachmentLimits'
 import { needsReattach, useComposeAttachments } from './useComposeAttachments'
@@ -164,7 +164,7 @@ function withoutPlanned(
 const EDITOR_PROPS: NonNullable<UseEditorOptions['editorProps']> = {
   handleDOMEvents: {
     // ⌘↩ 是发送。编辑器自己会把它当换行，而且抢在快捷键之前。
-    keydown: (_view, evt) => evt.key === 'Enter' && (usesCommandKey() ? evt.metaKey : evt.ctrlKey)
+    keydown: (_view, evt) => matchesKeymap(evt, 'composeSend')
   }
 }
 
@@ -187,6 +187,20 @@ interface Props {
   initialCc?: readonly string[]
   /** 08-27 标签工作区 —— 每标签 compose 现场快照（overlay 三模式 + draft-edit）。 */
   initialTabDraft?: ComposeTabDraft | null
+}
+
+/** 存草稿的时间：今天只写时分，不是今天的带上日期，免得昨天存的看着像今天。 */
+function savedAtLabel(ms: number): string {
+  const at = new Date(ms)
+  const sameDay = at.toDateString() === new Date().toDateString()
+  return sameDay
+    ? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : at.toLocaleString([], {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
 }
 
 /** Inner panel — keyed on (internalId, mode) by the caller so a mode switch
@@ -288,9 +302,18 @@ function ComposePanelBody({
   // @mention 选中联系人 → 不在任何收件人字段时自动加进 To (契约 D4)。
   const mentionPickRef = useRef<(contact: ContactSuggestion) => void>(() => {})
 
-  // eslint-disable-next-line react-hooks/refs -- onMentionPick 只在 suggestion 菜单选中事件触发 (纯事件时序), buildComposeExtensions 构造期不调用它; ref 间接层保证读到最新处理器。
+  // 斜杠菜单里的撰写动作（签名、附件、AI 改写等）。同样经 ref 间接层，处理器在下面定义后接上。
+  const slashActionsRef = useRef<SlashActions>({ run: () => {}, available: () => false })
+
+  // eslint-disable-next-line react-hooks/refs -- onMentionPick / slashActions 只在 suggestion 菜单事件里调用 (纯事件时序), buildComposeExtensions 构造期不调用它们; ref 间接层保证读到最新处理器。
   const [extensions] = useState(() =>
-    buildComposeExtensions({ onMentionPick: (contact) => mentionPickRef.current(contact) })
+    buildComposeExtensions({
+      onMentionPick: (contact) => mentionPickRef.current(contact),
+      slashActions: {
+        run: (id) => slashActionsRef.current.run(id),
+        available: (id) => slashActionsRef.current.available(id)
+      }
+    })
   )
   const editor = useEditor({
     extensions,
@@ -729,7 +752,7 @@ function ComposePanelBody({
     if (!canRedraft || redrafting || editor === null) return
     setRedrafting(true)
     setRedraftLate(null)
-    const docAtStart = editor.state.doc
+    const docAtStart = captureEditorDoc(editor)
     try {
       await mailApi.llm.run(internalId, { force: true })
       // 其他回复方式备好的内容是按旧建议生成的；详情里的 AI 卡片也要换成新的分析。
@@ -747,11 +770,12 @@ function ComposePanelBody({
         return
       }
       // 等待期间用户接着写了：不整段换掉，让用户选。
-      if (editor.state.doc !== docAtStart) {
-        setRedraftLate(html)
-        return
-      }
-      applyRedraft(html)
+      applyIfUnchanged(
+        editor,
+        docAtStart,
+        () => applyRedraft(html),
+        () => setRedraftLate(html)
+      )
     } catch (err) {
       toastFailure({
         title: t('compose.aiRedraftFail'),
@@ -786,8 +810,8 @@ function ComposePanelBody({
       editor.off('transaction', sync)
     }
   }, [editor, signature])
-  // 远程 web 版没有改写服务；判断方式和「从资料库选附件」一样按构建目标。
-  const rewriteBlocked = isWebBuild()
+  // 远程 web 版没有改写服务。
+  const rewriteBlocked = !caps.aiRewrite
     ? t('compose.aiRewrite.unsupported')
     : rewriteView.rich
       ? t('compose.aiRewrite.richBlocked')
@@ -814,7 +838,7 @@ function ComposePanelBody({
       toastInfo(t('compose.aiRewrite.empty'))
       return
     }
-    const docAtStart = editor.state.doc
+    const docAtStart = captureEditorDoc(editor)
     setRewriting(true)
     try {
       const result = await mailApi.email.aiRewrite(text, instruction)
@@ -836,33 +860,37 @@ function ComposePanelBody({
         return
       }
       // 等结果期间用户又改了正文：原来的位置已经对不上，不替换。
-      if (editor.state.doc !== docAtStart) {
-        toastInfo(t('compose.aiRewrite.changed'))
-        return
-      }
-      const before = editor.getHTML()
-      // 单独成一步：⌘Z 只退回这次改写，不连带之前刚打的字。
-      const chain = editor
-        .chain()
-        .focus()
-        .command(({ tr }) => {
-          closeHistory(tr)
-          return true
-        })
-      if (scope && scope.end === editor.state.doc.content.size)
-        chain.setContent(plaintextToHtml(result.text), { emitUpdate: true }).run()
-      else if (scope) chain.insertContentAt({ from: 0, to: scope.end }, plaintextToHtml(result.text)).run()
-      else if (result.text.includes('\n'))
-        chain.insertContentAt({ from, to }, plaintextToHtml(result.text)).run()
-      else chain.insertContentAt({ from, to }, { type: 'text', text: result.text }).run()
-      setRewriteBefore(before)
-      rewriteUndoToastRef.current = offerUndo({
-        title: t(whole ? 'compose.aiRewrite.doneBody' : 'compose.aiRewrite.doneSelection'),
-        undo: () => {
-          if (!editor.isDestroyed)
-            editor.chain().focus().setContent(before, { emitUpdate: true }).run()
-        }
-      })
+      applyIfUnchanged(
+        editor,
+        docAtStart,
+        () => {
+          const before = editor.getHTML()
+          // 单独成一步：⌘Z 只退回这次改写，不连带之前刚打的字。
+          const chain = editor
+            .chain()
+            .focus()
+            .command(({ tr }) => {
+              closeHistory(tr)
+              return true
+            })
+          if (scope && scope.end === editor.state.doc.content.size)
+            chain.setContent(plaintextToHtml(result.text), { emitUpdate: true }).run()
+          else if (scope)
+            chain.insertContentAt({ from: 0, to: scope.end }, plaintextToHtml(result.text)).run()
+          else if (result.text.includes('\n'))
+            chain.insertContentAt({ from, to }, plaintextToHtml(result.text)).run()
+          else chain.insertContentAt({ from, to }, { type: 'text', text: result.text }).run()
+          setRewriteBefore(before)
+          rewriteUndoToastRef.current = offerUndo({
+            title: t(whole ? 'compose.aiRewrite.doneBody' : 'compose.aiRewrite.doneSelection'),
+            undo: () => {
+              if (!editor.isDestroyed)
+                editor.chain().focus().setContent(before, { emitUpdate: true }).run()
+            }
+          })
+        },
+        () => toastInfo(t('compose.aiRewrite.changed'))
+      )
     } finally {
       if (mountedRef.current) setRewriting(false)
     }
@@ -1118,6 +1146,33 @@ function ComposePanelBody({
   } = useComposeGuard({ isDirty: hasUnsaved, saveBeforeClose, onCleanClose: closeClean })
 
   const busy = savePending || sendPending || closing || awaiting !== null
+
+  useEffect(() => {
+    slashActionsRef.current = {
+      available: (id) => {
+        if (busy) return false
+        if (id === 'signature') return !!signature
+        if (id === 'attach') return true
+        if (id === 'library') return libraryPickerAvailable
+        return canRewrite && caps.aiRewrite && !rewriting
+      },
+      run: (id) => {
+        if (id === 'signature') insertSignature()
+        else if (id === 'attach') attachments.fileInputRef.current?.click()
+        else if (id === 'library') setLibraryPickerOpen(true)
+        else {
+          // 没选中文字时改光标所在这一段；这一段是空的就照旧改整封正文。
+          if (editor !== null && editor.state.selection.empty) {
+            const { $from } = editor.state.selection
+            if ($from.parent.textContent.trim() !== '') {
+              editor.commands.setTextSelection({ from: $from.start(), to: $from.end() })
+            }
+          }
+          void rewrite(id)
+        }
+      }
+    }
+  })
 
   // 这封邮件另有一封存过的回复草稿（方式不同，或者那封后来在草稿箱里改过）：提示可以接着写。
   const [savedOther, setSavedOther] = useState(() =>
@@ -1537,7 +1592,7 @@ function ComposePanelBody({
       },
       {
         id: 'aiDraftReply',
-        label: t('palette.commands.aiDraftReply'),
+        label: t('compose.aiRedraftCommand'),
         keywords: ['ai draft reply redraft', 'AI 起草回复 重新起草'],
         icon: Sparkles,
         enabled: canRedraft && !busy && !redrafting,
@@ -1548,7 +1603,12 @@ function ComposePanelBody({
           ['polish', 'aiRewritePolish', 'ai polish rewrite improve', 'AI 改写 润色'],
           ['shorten', 'aiRewriteShorten', 'ai shorten rewrite concise', 'AI 改写 缩短 精简'],
           ['formal', 'aiRewriteFormal', 'ai formal rewrite professional', 'AI 改写 正式'],
-          ['translate', 'aiRewriteTranslate', 'ai translate rewrite english chinese', 'AI 翻译 中英']
+          [
+            'translate',
+            'aiRewriteTranslate',
+            'ai translate rewrite english chinese',
+            'AI 翻译 中英'
+          ]
         ] as const
       ).map(([instruction, labelKey, en, zh]) => ({
         id: labelKey,
@@ -1732,10 +1792,7 @@ function ComposePanelBody({
       {offerSavedOther && (
         <ComposeNoticeBar
           message={t('compose.savedReply.notice', {
-            time: new Date(savedOther.savedAtMs).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit'
-            }),
+            time: savedAtLabel(savedOther.savedAtMs),
             mode: t(
               savedOther.mode === 'reply-all'
                 ? 'compose.modeReplyAll'
@@ -1780,7 +1837,9 @@ function ComposePanelBody({
         <ComposeNoticeBar
           message={t('compose.aiRewrite.notice')}
           actionLabel={t('compose.aiRewrite.restore')}
-          onAction={() => editor?.chain().focus().setContent(rewriteBefore, { emitUpdate: true }).run()}
+          onAction={() =>
+            editor?.chain().focus().setContent(rewriteBefore, { emitUpdate: true }).run()
+          }
           onDismiss={() => setRewriteBefore(null)}
         />
       )}

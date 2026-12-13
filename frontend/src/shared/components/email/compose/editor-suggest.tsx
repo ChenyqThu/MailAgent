@@ -7,7 +7,7 @@
 // 键盘导航：组件经 React 19 ref-as-prop 暴露 SuggestMenuHandle.onKeyDown
 // （↑/↓ 循环、Enter 选中）；Escape 在 render 工厂层直接销毁浮层。
 
-import { useImperativeHandle, useState } from 'react'
+import { Fragment, useImperativeHandle, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { SuggestionKeyDownProps } from '@tiptap/suggestion'
@@ -16,6 +16,7 @@ import { cn } from '@shared/lib/cn'
 import type { ContactSuggestion } from '@shared/api/types'
 
 import type { SlashItem } from './editor-extensions'
+import { isFailedMentionLookup } from './mentionLookup'
 
 /** 键盘导航句柄 — render 工厂的 onKeyDown 转发进来。 */
 export interface SuggestMenuHandle {
@@ -92,33 +93,46 @@ export function SlashMenu({
   if (items.length === 0) return null
   return (
     <div className={cn(MENU_SURFACE, 'w-60 max-h-72')}>
-      <div className="px-2.5 pt-1 pb-0.5 text-micro font-medium uppercase tracking-wide text-ink-fg-3">
-        {t('compose.editor.slashGroupBasic')}
-      </div>
       {items.map((it, i) => {
         const ItemIcon = it.icon
+        const groupStart = i === 0 || items[i - 1]?.group !== it.group
         return (
-          <button
-            key={it.id}
-            type="button"
-            // onMouseDown preventDefault: 保住编辑器选区/焦点，点击不触发 blur。
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => command(it)}
-            onMouseEnter={() => setIndex(i)}
-            className={cn(ITEM_ROW, i === index ? 'bg-ink-3' : 'hover:bg-ink-3')}
-          >
-            <span className="w-7 h-7 rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-2/50 grid place-items-center text-ink-fg-2 shrink-0">
-              <ItemIcon size={15} strokeWidth={2} />
-            </span>
-            <span className="flex flex-col min-w-0">
-              <span className={cn('text-ink-fg truncate', metaCls)}>
-                {t(`compose.editor.${it.labelKey}`)}
+          <Fragment key={it.id}>
+            {groupStart && (
+              <div
+                className={cn(
+                  'px-2.5 pt-1 pb-0.5 font-medium uppercase tracking-wide text-ink-fg-3',
+                  microCls
+                )}
+              >
+                {t(
+                  it.group === 'basic'
+                    ? 'compose.editor.slashGroupBasic'
+                    : 'compose.editor.slashGroupActions'
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              // onMouseDown preventDefault: 保住编辑器选区/焦点，点击不触发 blur。
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => command(it)}
+              onMouseEnter={() => setIndex(i)}
+              className={cn(ITEM_ROW, i === index ? 'bg-ink-3' : 'hover:bg-ink-3')}
+            >
+              <span className="w-7 h-7 rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-2/50 grid place-items-center text-ink-fg-2 shrink-0">
+                <ItemIcon size={15} strokeWidth={2} />
               </span>
-              <span className={cn('text-ink-fg-3 truncate', microCls)}>
-                {t(`compose.editor.${it.subtitleKey}`)}
+              <span className="flex flex-col min-w-0">
+                <span className={cn('text-ink-fg truncate', metaCls)}>
+                  {t(`compose.editor.${it.labelKey}`)}
+                </span>
+                <span className={cn('text-ink-fg-3 truncate', microCls)}>
+                  {t(`compose.editor.${it.subtitleKey}`)}
+                </span>
               </span>
-            </span>
-          </button>
+            </button>
+          </Fragment>
         )
       })}
     </div>
@@ -135,6 +149,7 @@ export function MentionMenu({
   items,
   command,
   onPick,
+  query = '',
   ref
 }: {
   items: ContactSuggestion[]
@@ -148,8 +163,21 @@ export function MentionMenu({
     onPick?.(c)
     command({ id: c.email, label: c.name?.trim() ? c.name : c.email })
   }
+  const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const [index, setIndex] = useSuggestKeyboard(items, select, ref)
-  if (items.length === 0) return null
+  if (items.length === 0) {
+    // 只敲了 @ 还没输字时不出菜单；输了字却没结果要说清是没这个人还是查不到。
+    const failed = isFailedMentionLookup(items)
+    if (!failed && query.trim() === '') return null
+    return (
+      <div className={cn(MENU_SURFACE, 'w-64')} role="status">
+        <p className={cn('px-2.5 py-1.5 text-ink-fg-2', metaCls)}>
+          {failed ? t('compose.editor.mentionFailed') : t('compose.recipient.noMatch')}
+        </p>
+      </div>
+    )
+  }
   return (
     <div className={cn(MENU_SURFACE, 'w-64 max-h-60')}>
       {items.map((c, i) => (

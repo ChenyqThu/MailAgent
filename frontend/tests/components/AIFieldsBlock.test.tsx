@@ -92,9 +92,25 @@ describe('状态', () => {
     expect(screen.queryByText('正在分析…')).toBeNull()
     expect(screen.queryByText(/E_UPSTREAM/)).toBeNull()
     fireEvent.focus(screen.getByText('AI 没能分析这封邮件'))
-    expect(screen.getByText(/E_UPSTREAM 502/)).toBeTruthy()
+    expect(document.querySelector('[role="tooltip"]')?.textContent).not.toContain('E_UPSTREAM')
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('AI 服务暂时不可用')
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '重新分析' }))
     expect(onRerun).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    ['Request timed out after 60s', '等太久没有回应'],
+    ['429 Too Many Requests: rate limit exceeded', '额度'],
+    ["This model's maximum context length is 128000 tokens", '太长'],
+    ['401 Unauthorized: invalid api key', '设置'],
+    ['email not synced to Notion yet (notion_page_id empty)', 'Notion']
+  ])('失败原因按报错归类成看得懂的话：%s', (raw, expected) => {
+    show(fields({ llm_status: 'gave_up', ai_review_status: 'pending', last_error: raw }))
+    fireEvent.focus(screen.getByText('AI 没能分析这封邮件'))
+    const tip = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+    expect(tip).toContain(expected)
+    expect(tip).not.toContain(raw)
   })
 
   test('还会自动重试的失败', () => {

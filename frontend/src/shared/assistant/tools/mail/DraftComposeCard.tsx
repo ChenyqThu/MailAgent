@@ -24,29 +24,13 @@ import { FilePlus2, FilePenLine } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
+import { formatList } from '@shared/lib/formatList'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type DraftComposeCardProps } from '../a2ui'
 import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
-
-// Resolve serve-api base URL for the "before" fetch (mirrors CalendarApprovalCard — intentionally
-// duplicated rather than coupling a shared tool card to the settings module).
-function resolveApiBaseUrl(): string {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-  if (env?.VITE_BUILD_TARGET === 'web') {
-    return env.VITE_API_BASE_URL ?? '/api'
-  }
-  let port = 8200
-  try {
-    const raw = new URLSearchParams(window.location.search).get('apiPort')
-    const n = raw != null ? Number.parseInt(raw, 10) : NaN
-    if (Number.isFinite(n) && n > 0) port = n
-  } catch {
-    /* non-renderer test environment */
-  }
-  return `http://127.0.0.1:${port}/api`
-}
 
 /** The server-fact subset the update card renders (GET /api/email/{id} record). */
 interface DraftFacts {
@@ -125,7 +109,7 @@ function Field({
 
 export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { toolName, args, result, toolCallId, respondToApproval } = props
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
@@ -255,13 +239,22 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
         </>
       )}
       {data.to.length > 0 && (
-        <Row label={t('chat.draftComposeCard.to')} value={data.to.join('，')} />
+        <Row
+          label={t('chat.draftComposeCard.to')}
+          value={formatList(data.to, i18n.language, 'unit')}
+        />
       )}
       {data.cc.length > 0 && (
-        <Row label={t('chat.draftComposeCard.cc')} value={data.cc.join('，')} />
+        <Row
+          label={t('chat.draftComposeCard.cc')}
+          value={formatList(data.cc, i18n.language, 'unit')}
+        />
       )}
       {data.bcc.length > 0 && (
-        <Row label={t('chat.draftComposeCard.bcc')} value={data.bcc.join('，')} />
+        <Row
+          label={t('chat.draftComposeCard.bcc')}
+          value={formatList(data.bcc, i18n.language, 'unit')}
+        />
       )}
     </div>
   )

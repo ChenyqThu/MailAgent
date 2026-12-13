@@ -23,6 +23,7 @@ import { tabsInert } from '@shared/state/tab-workspace-bridge'
 import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
 
 import { composeSubmitErrorDetail } from './composeErrorText'
+import { outboundTitle } from './outboundTitle'
 import { readComposeTabDraft, type ComposeTabDraft } from './composeTabDraft'
 import { EMAIL_DRAFT_HIDE_SCOPE, putBackCompose, refreshDraftLists } from './draftActions'
 import { tr, type ComposeContext } from './reopenCompose'
@@ -188,7 +189,7 @@ function showDraftAgain(send: PendingSend): void {
 function settleSent(send: PendingSend): void {
   settle(send)
   dropStoredSend(send.scheduleId)
-  if (!send.adopted) toastSuccess(tr('compose.toast.sendOk'))
+  if (!send.adopted) toastSuccess(outboundTitle(send.snapshot, 'sent', tr))
   if (send.draftRowId === null) return
   setTimeout(
     () => void refreshDraftLists(send.ctx).finally(() => showDraftAgain(send)),
@@ -204,11 +205,17 @@ interface SendError {
   message: string | null
 }
 
-function describeSendFailure({ code, message }: SendError): Parameters<typeof toastFailure>[0] {
+/** `snapshot`：本机记着这封的内容时传进来，标题写明主题和收件人。 */
+function describeSendFailure(
+  { code, message }: SendError,
+  snapshot?: ComposeTabDraft
+): Parameters<typeof toastFailure>[0] {
   const unknown = code === RESULT_UNKNOWN
   const error = { code: code ?? undefined, message: message ?? '' }
   return {
-    title: tr(unknown ? 'compose.toast.sendResultUnknown' : 'compose.toast.sendNotSent'),
+    title: snapshot
+      ? outboundTitle(snapshot, unknown ? 'unknown' : 'failed', tr)
+      : tr(unknown ? 'compose.toast.sendResultUnknown' : 'compose.toast.sendNotSent'),
     error,
     t: tr,
     detail: unknown ? null : composeSubmitErrorDetail(error, tr)
@@ -231,16 +238,33 @@ function settleFailed(send: PendingSend, error: SendError): void {
     writeRecoverySlot(slotKey, snapshot)
   }
   const toastId = toastFailure({
-    ...describeSendFailure(error),
+    ...describeSendFailure(error, send.snapshot),
     action: {
       label: tr('compose.toast.reopen'),
       onClick: () => {
         failureToasts.delete(send.scheduleId)
         if (claimStoredSend(send)) putBackCompose({ ...send, snapshot, slotKey })
       }
-    }
+    },
+    // 关闭在点「重新打开」的处理之前通知，等它跑完再看这封是不是已经放回去了。
+    onClose: () => queueMicrotask(() => keepAfterClose(send, snapshot))
   })
   if (send.stored) watchClaim(send.scheduleId, toastId)
+}
+
+/**
+ * 失败提示关掉了（点 ×、被别的提示挤掉、点了「复制详情」），内容却没重新打开：放进本地恢复槽，
+ * 在同一处再写信时接着写（写新邮件就是下一次「写邮件」）。本机记录随之取走，免得下次启动再提示一份。
+ */
+function keepAfterClose(send: PendingSend, snapshot: ComposeTabDraft): void {
+  // 已经重新打开，或别的窗口取走了记录。
+  if (!failureToasts.has(send.scheduleId)) return
+  failureToasts.delete(send.scheduleId)
+  if (!claimStoredSend(send)) return
+  writeRecoverySlot(
+    send.place.mode === 'new' ? createNewSlotKey() : composePlaceKey(send.place),
+    snapshot
+  )
 }
 
 function settleUndone(send: PendingSend): void {
@@ -269,27 +293,10 @@ function onUndoFailed(send: PendingSend, error: unknown): void {
   if (pendingSends.has(send.scheduleId) && send.dueAt > Date.now()) offerSendUndo(send)
 }
 
-/** 连着发出几封时，每条提示要看得出是哪一封：写上主题和收件人。 */
-function scheduledTitle({ snapshot }: PendingSend, seconds: number): string {
-  const recipients = [...snapshot.to, ...snapshot.cc, ...snapshot.bcc]
-  if (recipients.length === 0) return tr('compose.toast.sendScheduled', { n: seconds })
-  const name =
-    recipients.length === 1
-      ? recipients[0]
-      : tr('compose.toast.recipientAndMore', {
-          name: recipients[0],
-          others: recipients.length - 1
-        })
-  const subject = snapshot.subject.trim()
-  return subject === ''
-    ? tr('compose.toast.sendScheduledNoSubject', { n: seconds, name })
-    : tr('compose.toast.sendScheduledTo', { n: seconds, name, subject })
-}
-
 function offerSendUndo(send: PendingSend): void {
   const windowMs = send.dueAt - Date.now()
   send.toastId = offerUndo({
-    title: scheduledTitle(send, Math.ceil(windowMs / 1000)),
+    title: outboundTitle(send.snapshot, 'queued', tr, Math.ceil(windowMs / 1000)),
     windowMs,
     undo: () => send.ctx.api.email.cancelScheduledSend(send.scheduleId),
     onUndone: () => settleUndone(send),

@@ -107,12 +107,25 @@ describe('EmailToolbar — write button wiring', () => {
 
   test('列表两头的「上一封 / 下一封」：仍能聚焦，并说明为什么点不了', () => {
     render(<EmailToolbar onPrev={vi.fn()} />)
-    const next = screen.getByRole('button', { name: '下一封 · J · 已经是最后一封' })
+    const next = screen.getByRole('button', { name: '下一封 · 已经是最后一封' })
     expect(next.getAttribute('aria-disabled')).toBe('true')
     expect((next as HTMLButtonElement).disabled).toBe(false)
     fireEvent.focus(next)
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('已经是最后一封')
-    expect(screen.getByRole('button', { name: '上一封 · K' })).toBeTruthy()
+    const prev = screen.getByRole('button', { name: '上一封' })
+    fireEvent.focus(prev)
+    expect(
+      [...document.querySelectorAll('[role="tooltip"]')].some((tip) => tip.textContent === '上一封K')
+    ).toBe(true)
+  })
+
+  test('「更多」里有「移到…」，选了以后弹出文件夹菜单', () => {
+    const setOpen = vi.fn()
+    render(
+      <EmailToolbar moveTo={{ open: false, setOpen, internalId: 7, onMove: vi.fn() }} />
+    )
+    pickMore(/移到/)
+    expect(setOpen).toHaveBeenCalledWith(true)
   })
 
   test('已读按钮写点下去会怎样，不带「按下」的高亮', () => {

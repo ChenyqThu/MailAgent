@@ -34,14 +34,22 @@ import { Suggestion } from '@tiptap/suggestion'
 import type { SuggestionKeyDownProps, SuggestionOptions, SuggestionProps } from '@tiptap/suggestion'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import {
+  FileDown,
   Heading1,
   Heading2,
   Heading3,
+  Languages,
   List,
   ListOrdered,
   Minus,
+  Paperclip,
+  PenLine,
+  Scissors,
+  Sparkles,
   SquareCode,
+  Table2,
   TextQuote,
+  Wand2,
   type LucideIcon
 } from 'lucide-react'
 
@@ -55,6 +63,7 @@ import {
 import { toastError } from '@shared/state/toast'
 
 import { MentionMenu, SlashMenu, type SuggestMenuHandle } from './editor-suggest'
+import { markFailedMentionLookup } from './mentionLookup'
 
 // ── Suggestion render 桥（ReactRenderer） ─────────────────────────────
 
@@ -160,19 +169,40 @@ export function createSuggestionRender<I, S, P extends SuggestRenderBaseProps<I,
 
 // ── slash 块菜单 ──────────────────────────────────────────────────────
 
+/** 斜杠菜单里交给撰写面板执行的动作：签名、附件、资料库、AI 改写。 */
+export type SlashActionId =
+  | 'signature'
+  | 'attach'
+  | 'library'
+  | 'polish'
+  | 'shorten'
+  | 'formal'
+  | 'translate'
+
+/** 撰写面板接住斜杠动作。`available` 为假的动作不出现在菜单里。 */
+export interface SlashActions {
+  run: (id: SlashActionId) => void
+  available: (id: SlashActionId) => boolean
+}
+
 /** slash 菜单项 — label/subtitle 走 i18n key（compose.editor.*），kw 为拉丁/拼音关键字。 */
 export interface SlashItem {
   id: string
+  /** basic = 排版块；action = 撰写动作（签名、附件、AI 改写等）。 */
+  group: 'basic' | 'action'
   labelKey: string
   subtitleKey: string
   icon: LucideIcon
   kw: readonly string[]
+  /** 撰写动作：先删掉斜杠片段，再交给面板。 */
+  action?: SlashActionId
   run: (editor: Editor, range: Range) => void
 }
 
 export const SLASH_ITEMS: readonly SlashItem[] = [
   {
     id: 'h1',
+    group: 'basic',
     labelKey: 'heading1',
     subtitleKey: 'slashH1Sub',
     icon: Heading1,
@@ -182,6 +212,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'h2',
+    group: 'basic',
     labelKey: 'heading2',
     subtitleKey: 'slashH2Sub',
     icon: Heading2,
@@ -191,6 +222,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'h3',
+    group: 'basic',
     labelKey: 'heading3',
     subtitleKey: 'slashH3Sub',
     icon: Heading3,
@@ -200,6 +232,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'ul',
+    group: 'basic',
     labelKey: 'bulletList',
     subtitleKey: 'slashUlSub',
     icon: List,
@@ -208,6 +241,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'ol',
+    group: 'basic',
     labelKey: 'orderedList',
     subtitleKey: 'slashOlSub',
     icon: ListOrdered,
@@ -216,6 +250,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'quote',
+    group: 'basic',
     labelKey: 'blockquote',
     subtitleKey: 'slashQuoteSub',
     icon: TextQuote,
@@ -224,6 +259,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'code',
+    group: 'basic',
     labelKey: 'codeBlock',
     subtitleKey: 'slashCodeSub',
     icon: SquareCode,
@@ -232,26 +268,68 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
   },
   {
     id: 'hr',
+    group: 'basic',
     labelKey: 'divider',
     subtitleKey: 'slashHrSub',
     icon: Minus,
     kw: ['hr', 'divider', 'line', 'fenge'],
     run: (editor, range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run()
-  }
+  },
+  {
+    id: 'table',
+    group: 'action',
+    labelKey: 'table',
+    subtitleKey: 'slashTableSub',
+    icon: Table2,
+    kw: ['table', 'biaoge'],
+    run: (editor, range) =>
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertTable({ rows: 3, cols: 3, withHeaderRow: false })
+        .run()
+  },
+  ...(
+    [
+      ['signature', 'slashSignature', 'slashSignatureSub', PenLine, ['signature', 'qianming']],
+      ['attach', 'slashAttach', 'slashAttachSub', Paperclip, ['attach', 'file', 'fujian']],
+      ['library', 'slashLibrary', 'slashLibrarySub', FileDown, ['library', 'ziliaoku']],
+      ['polish', 'slashPolish', 'slashPolishSub', Sparkles, ['polish', 'ai', 'runse']],
+      ['shorten', 'slashShorten', 'slashShortenSub', Scissors, ['shorten', 'ai', 'suoduan']],
+      ['formal', 'slashFormal', 'slashFormalSub', Wand2, ['formal', 'ai', 'zhengshi']],
+      ['translate', 'slashTranslate', 'slashTranslateSub', Languages, ['translate', 'ai', 'fanyi']]
+    ] as const
+  ).map(
+    ([action, labelKey, subtitleKey, icon, kw]): SlashItem => ({
+      id: action,
+      group: 'action',
+      labelKey,
+      subtitleKey,
+      icon,
+      kw,
+      action,
+      run: (editor, range) => editor.chain().focus().deleteRange(range).run()
+    })
+  )
 ]
 
-/** slash 过滤 — 匹配本地化标题（i18n 单例，插件回调里无 hook 可用）或 kw。 */
-export function filterSlashItems(query: string): SlashItem[] {
+/** slash 过滤 — 匹配本地化标题（i18n 单例，插件回调里无 hook 可用）或 kw。
+ *  撰写动作只在面板接了、且当前能用时列出。 */
+export function filterSlashItems(query: string, actions?: SlashActions): SlashItem[] {
   const q = query.trim().toLowerCase()
-  if (!q) return [...SLASH_ITEMS]
-  return SLASH_ITEMS.filter((it) => {
+  const usable = SLASH_ITEMS.filter(
+    (it) => it.action === undefined || (actions !== undefined && actions.available(it.action))
+  )
+  if (!q) return usable
+  return usable.filter((it) => {
     const label = i18n.t(`compose.editor.${it.labelKey}`).toLowerCase()
     return label.includes(q) || it.kw.some((k) => k.includes(q))
   })
 }
 
 /** "/" 触发的 slash 命令扩展 — 独立 PluginKey，避免与 Mention 的 suggestion 冲突。 */
-function createSlashExtension(): Extension {
+function createSlashExtension(actions?: SlashActions): Extension {
   return Extension.create({
     name: 'composeSlash',
     addProseMirrorPlugins() {
@@ -262,8 +340,11 @@ function createSlashExtension(): Extension {
           char: '/',
           allowSpaces: false,
           startOfLine: false,
-          command: ({ editor, range, props }) => props.run(editor, range),
-          items: ({ query }) => filterSlashItems(query),
+          command: ({ editor, range, props }) => {
+            props.run(editor, range)
+            if (props.action !== undefined) actions?.run(props.action)
+          },
+          items: ({ query }) => filterSlashItems(query, actions),
           render: createSuggestionRender(SlashMenu)
         })
       ]
@@ -503,12 +584,14 @@ export function createMentionSuggestion(
     char: '@',
     items: async ({ query }): Promise<ContactSuggestion[]> => {
       const gen = ++generation
-      // 数据源失败（离线/后端异常）不能炸编辑器 → 静默空列表（菜单隐藏）。
+      // 数据源失败（离线/后端异常）不能炸编辑器 → 空列表，并记下这次是查失败了，菜单据此
+      // 说「查不到」而不是「没有匹配」。
       let result: ContactSuggestion[]
       try {
         result = (await fetchContacts(query)).slice(0, MENTION_CONTACT_LIMIT)
       } catch {
         result = []
+        markFailedMentionLookup(result)
       }
       itemsGeneration.set(result, gen)
       return result
@@ -578,6 +661,8 @@ const ComposeHighlight = Highlight.extend({
 // ── 装配工厂 ─────────────────────────────────────────────────────────
 
 export interface ComposeExtensionsOptions extends ComposeMentionOptions {
+  /** 斜杠菜单的「撰写动作」一组；不传就只有排版块。 */
+  slashActions?: SlashActions
   /**
    * 可选 Placeholder 扩展文案。注意生产 ComposeEditor 自绘空态浮层已覆盖
    * placeholder 展示；传入本项需配套 `[data-placeholder]` CSS 才可见。
@@ -620,7 +705,7 @@ export function buildComposeExtensions(options: ComposeExtensionsOptions = {}): 
       HTMLAttributes: { class: 'compose-mention text-coral font-medium' },
       suggestion: createMentionSuggestion(options)
     }),
-    createSlashExtension(),
+    createSlashExtension(options.slashActions),
     createLinkPasteExtension(),
     createInlineImageExtension()
   ]

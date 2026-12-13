@@ -90,7 +90,13 @@ describe('useEmailDetailTranslation', () => {
     await waitFor(() => expect(result.current.activeSegments).toEqual(SEGMENTS))
     expect(result.current.translateError?.code).toBe('E_CACHE_WRITE_FAILED')
     expect(result.current.hasCache).toBe(false)
-    expect(result.current.translateStatus).toBe('error')
+    // 译文在显示，只是没存下来：按钮照常是「显示原文」，能切回原文再切回译文。
+    expect(result.current.translateStatus).toBe('translatedUnsaved')
+    act(() => result.current.translateOrToggle())
+    expect(result.current.translateStatus).toBe('idle')
+    expect(mockTranslateBatch).toHaveBeenCalledTimes(1)
+    act(() => result.current.translateOrToggle())
+    expect(result.current.translateStatus).toBe('translatedUnsaved')
 
     act(() => {
       result.current.dismissTranslateError()

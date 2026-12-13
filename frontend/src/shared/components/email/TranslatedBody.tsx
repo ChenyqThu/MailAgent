@@ -40,6 +40,7 @@ import {
   splitStreamingMarkdownBlocks
 } from '@shared/assistant/components/alluviumStream'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 interface Props {
   text: string
@@ -170,19 +171,20 @@ export function TranslatedBody({
             {children}
           </a>
           {canOpenInline && (
-            <button
-              type="button"
-              aria-label={browserLabel}
-              title={browserLabel}
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                onOpenLinkInBrowser(href)
-              }}
-              className="ml-1 inline-flex size-5 items-center justify-center rounded align-middle text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-coral"
-            >
-              <Globe size={12} strokeWidth={1.75} />
-            </button>
+            <HoverTip text={browserLabel} asChild>
+              <button
+                type="button"
+                aria-label={browserLabel}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  onOpenLinkInBrowser(href)
+                }}
+                className="ml-1 inline-flex size-5 items-center justify-center rounded align-middle text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-coral"
+              >
+                <Globe size={12} strokeWidth={1.75} />
+              </button>
+            </HoverTip>
           )}
         </span>
       )

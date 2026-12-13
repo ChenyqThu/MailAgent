@@ -27,6 +27,8 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ChevronDown, ChevronRight, MessageSquare } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { formatRelativeTime } from '@shared/format'
 import { parseSender } from '@shared/lib/mail_parse'
@@ -48,6 +50,7 @@ interface ItemProps {
 }
 
 function ThreadItem({ email, expanded, onToggle }: ItemProps): React.ReactElement {
+  const { t } = useTranslation()
   const mailApi = useMailApi()
   const parsed = parseSender(email.sender)
   const senderName = email.sender_name || parsed.name || email.sender
@@ -94,19 +97,20 @@ function ThreadItem({ email, expanded, onToggle }: ItemProps): React.ReactElemen
         </span>
         <span className="text-ink-fg-3 shrink-0 text-meta">·</span>
         <span className="flex-1 text-aux text-ink-fg-1 truncate">
-          {email.subject || '(no subject)'}
+          {email.subject || t('emailRow.noSubject')}
         </span>
         <span className="shrink-0 text-meta font-mono text-ink-fg-2 tabular-nums">{time}</span>
       </button>
       {expanded && (
         <div className="px-3 pb-4 pt-1">
-          {detailQ.isLoading && (
-            <div className="text-aux text-ink-fg-2 animate-pulse py-2">Loading…</div>
-          )}
+          {detailQ.isLoading && <Skeleton rows={3} className="py-2" />}
           {detailQ.isError && (
-            <div className="text-aux text-fail py-2">
-              {detailQ.error instanceof Error ? detailQ.error.message : 'Body load failed.'}
-            </div>
+            <QueryErrorState
+              title={t('emailDetail.bodyError')}
+              error={detailQ.error}
+              retrying={detailQ.isFetching}
+              onRetry={() => void detailQ.refetch()}
+            />
           )}
           {detailQ.data && (
             <EmailBodyFrame

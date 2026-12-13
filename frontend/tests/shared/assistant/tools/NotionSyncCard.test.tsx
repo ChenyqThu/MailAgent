@@ -36,8 +36,8 @@ afterEach(() => cleanup())
 describe('NotionSyncCard — pending', () => {
   test('shows the resync prompt + approve/reject; no editable textarea (preview tier)', () => {
     render(<NotionSyncCard {...mockProps({})} />)
-    expect(screen.getByText(/重新把邮件 #42 推送到 Notion/)).toBeTruthy()
-    expect(screen.getByText('重新同步')).toBeTruthy()
+    expect(screen.getByText(/把邮件 #42 重新写入 Notion/)).toBeTruthy()
+    expect(screen.getByText('重新写入')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
     expect(screen.queryByRole('textbox')).toBeNull()
   })
@@ -45,7 +45,7 @@ describe('NotionSyncCard — pending', () => {
   test('approve → respondToApproval(true); reject → respondToApproval(false)', async () => {
     const respondToApproval = vi.fn()
     render(<NotionSyncCard {...mockProps({ respondToApproval })} />)
-    fireEvent.click(screen.getByText('重新同步'))
+    fireEvent.click(screen.getByText('重新写入'))
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
 
     cleanup()

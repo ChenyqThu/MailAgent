@@ -6,6 +6,7 @@
 //   S → flag 三态 cycle (none → flagged → done → none)
 //   U → toggle read / unread
 //   E → 标记完成，并换到相邻的一封
+//   P → 置顶 / 取消置顶（折叠线程按整条线程算，与行上的置顶图标一致）
 
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,6 +21,7 @@ import {
   type EmailFlagFields
 } from '@shared/hooks/useEmailFlagMutation'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useTogglePin } from '@shared/hooks/usePinnedSync'
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
@@ -27,12 +29,14 @@ import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '../state/active-email'
 import { useBatch } from '../state/batch'
 import { isComposerActive } from '../state/compose'
+import { usePinned } from '../state/pinned'
 
 export function useInboxActionShortcuts(): void {
   const { t } = useTranslation()
   const client = useQueryClient()
   const { write } = useEmailFlagMutation()
   const markDone = useMarkEmailDone()
+  const togglePin = useTogglePin()
 
   const onActive = useCallback(
     (evt: KeyboardEvent, act: (id: number, flags: EmailFlagFields) => void): boolean => {
@@ -75,7 +79,21 @@ export function useInboxActionShortcuts(): void {
     },
     [client, onActive, markDone]
   )
+  const pin = useCallback(
+    (evt: KeyboardEvent) =>
+      onActive(evt, (id) => {
+        const members = useActiveEmail.getState().collapsedThreads.get(id)
+        const pinned = usePinned.getState().pinned
+        const threadPinned = members !== undefined && members.some((m) => pinned.includes(m))
+        void togglePin(
+          id,
+          threadPinned ? { memberIds: [...members], cascadeThread: true } : undefined
+        )
+      }),
+    [onActive, togglePin]
+  )
   useKeymapShortcut('toggleFlag', toggleFlag)
   useKeymapShortcut('toggleRead', toggleRead)
   useKeymapShortcut('markDone', done)
+  useKeymapShortcut('togglePin', pin)
 }

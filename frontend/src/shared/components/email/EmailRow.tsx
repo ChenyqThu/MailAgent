@@ -29,7 +29,6 @@ import { cn } from '@shared/lib/cn'
 import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
 import { formatRelativeTime } from '@shared/format'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import {
   FLAG_NEXT_LABEL_KEY,
@@ -45,6 +44,8 @@ import { useActiveEmail } from '@shared/state/active-email'
 import type { EnrichedEmailMeta, AIPriority } from '@shared/api/types'
 
 import { EmailRowMenu } from './EmailRowMenu'
+import { MoveToMenu } from './MoveToMenu'
+import { useMoveToFolder } from './useMoveToFolder'
 import type { ThreadHeadAgg } from './emailListRows'
 
 interface Props {
@@ -179,6 +180,28 @@ const importantSvg = (
     />
   </svg>
 )
+/** 行右键菜单里的「移到…」。只在打开时挂载：每一行都背着文件夹查询不划算。 */
+function RowMoveToMenu({
+  internalId,
+  triggerRef,
+  onClose
+}: {
+  internalId: number
+  triggerRef: React.RefObject<HTMLElement | null>
+  onClose: () => void
+}): React.ReactElement {
+  const moveToFolder = useMoveToFolder()
+  return (
+    <MoveToMenu
+      open
+      onClose={onClose}
+      triggerRef={triggerRef}
+      ids={[internalId]}
+      onMove={(imapName, label) => void moveToFolder(internalId, imapName, label)}
+    />
+  )
+}
+
 // CSS 钩子 .ricon-flag[data-flag-state=…] 的取值。
 const FLAG_STATE_ATTR: Record<FlagState, '0' | '1' | '2'> = { none: '0', flagged: '1', done: '2' }
 
@@ -197,6 +220,7 @@ function EmailRowInner({
   const rowRef = useRef<HTMLElement>(null)
   // null = 还没打开过，菜单不挂载。
   const [menuOpen, setMenuOpen] = useState<boolean | null>(null)
+  const [moveOpen, setMoveOpen] = useState(false)
   const retainEmail = (): void => {
     useActiveEmail
       .getState()
@@ -334,26 +358,37 @@ function EmailRowInner({
           的背景与定位都基于这格 (CSS .email-row.thread-chevron-cell). */}
       <span className="thread-chevron-cell" aria-hidden={!threadChevron?.isHead}>
         {threadChevron?.isHead && (
-          <button
-            type="button"
-            aria-label={
+          <HoverTip
+            asChild
+            portal
+            text={
               threadChevron.expanded
                 ? t('emailRow.collapseThread')
                 : t('emailRow.expandThread', { n: threadChevron.count ?? 2 })
             }
-            aria-expanded={threadChevron.expanded ?? false}
-            onClick={stopAnd(() => threadChevron.onToggle?.())}
-            className="thread-chevron-btn"
+            shortcut="threadToggle"
           >
-            <ChevronDown
-              size={12}
-              strokeWidth={2}
-              className={cn(
-                'transition-transform duration-base ease-out',
-                threadChevron.expanded ? 'rotate-0' : '-rotate-90'
-              )}
-            />
-          </button>
+            <button
+              type="button"
+              aria-label={
+                threadChevron.expanded
+                  ? t('emailRow.collapseThread')
+                  : t('emailRow.expandThread', { n: threadChevron.count ?? 2 })
+              }
+              aria-expanded={threadChevron.expanded ?? false}
+              onClick={stopAnd(() => threadChevron.onToggle?.())}
+              className="thread-chevron-btn"
+            >
+              <ChevronDown
+                size={12}
+                strokeWidth={2}
+                className={cn(
+                  'transition-transform duration-base ease-out',
+                  threadChevron.expanded ? 'rotate-0' : '-rotate-90'
+                )}
+              />
+            </button>
+          </HoverTip>
         )}
         {/* round 7: child 行不再画竖向 tether 线 — 线程归属已由选中态的
             左侧通高 accent 条 + child 行 inset tint 表达, 不连续的竖线
@@ -395,7 +430,7 @@ function EmailRowInner({
         <div className="subject-row">
           <span className="subject-text">{email.subject || t('emailRow.noSubject')}</span>
           <span className="row-actions">
-            <HoverTip text={shortcutHint(t(FLAG_NEXT_LABEL_KEY[flagState]), 'toggleFlag')} portal>
+            <HoverTip text={t(FLAG_NEXT_LABEL_KEY[flagState])} shortcut="toggleFlag" portal>
               <button
                 type="button"
                 className="ricon ricon-flag"
@@ -406,7 +441,11 @@ function EmailRowInner({
                 {flagSvgEl}
               </button>
             </HoverTip>
-            <HoverTip text={t(pinned ? 'palette.commands.unpin' : 'palette.commands.pin')} portal>
+            <HoverTip
+              text={t(pinned ? 'palette.commands.unpin' : 'palette.commands.pin')}
+              shortcut="togglePin"
+              portal
+            >
               <button
                 type="button"
                 className="ricon ricon-pin"
@@ -454,7 +493,16 @@ function EmailRowInner({
             {failed && (
               <>
                 {(email.ai_priority || actionLabel) && <span className="sep">·</span>}
-                <span className="ai-failed ai-bit">{t('emailRow.syncFailed')}</span>
+                <HoverTip
+                  text={t(
+                    email.sync_status === 'dead_letter'
+                      ? 'emailRow.syncDeadHint'
+                      : 'emailRow.syncFailedHint'
+                  )}
+                  portal
+                >
+                  <span className="ai-failed ai-bit">{t('emailRow.syncFailed')}</span>
+                </HoverTip>
               </>
             )}
             {isNew && (
@@ -483,8 +531,18 @@ function EmailRowInner({
           onClose={() => setMenuOpen(false)}
           triggerRef={rowRef}
           onOpenInNewTab={retainEmail}
+          isKeyTarget={selected}
           onCycleFlag={handleFlagClick}
           onTogglePin={handlePinClick}
+          notionFailed={failed}
+          onMoveTo={() => setMoveOpen(true)}
+        />
+      )}
+      {moveOpen && (
+        <RowMoveToMenu
+          internalId={email.internal_id}
+          triggerRef={rowRef}
+          onClose={() => setMoveOpen(false)}
         />
       )}
     </article>

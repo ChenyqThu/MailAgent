@@ -20,7 +20,7 @@
     "filter": {
       "unread": "Unread",
       "flagged": "Flagged",
-      "failed": "Sync failed"
+      "failed": "Not written to Notion"
     },
     "group": {
       "pinned": "Pinned",
@@ -189,6 +189,8 @@
       "reveal": "Show in folder",
       "downloadDerived": "Download converted {format} ({size})",
       "moreFor": "More actions for {name}",
+      "jumpToMessage": "Go to this email",
+      "fromSource": "From {sender}",
       "savedTo": "Saved to Downloads: {name}",
       "savedAll": "Saved {n, plural, =1 {1 attachment} other {# attachments}} to Downloads",
       "openBlocked": "For your safety, this type of file can't be opened directly. Download it first, then open it from Downloads if you trust the sender.",
@@ -224,7 +226,10 @@
     "expandThread": "Expand thread ({n, plural, =1 {1 message} other {# messages}})",
     "collapseThread": "Collapse thread",
     "important": "Important",
-    "syncFailed": "SYNC FAILED",
+    "syncFailed": "Not written to Notion",
+    "syncFailedHint": "This email wasn't written to Notion. Right-click it and choose “Write to Notion again”.",
+    "syncDeadHint": "Writing this email to Notion failed several times. Right-click it and choose “Write to Notion again”.",
+    "rewriteNotion": "Write to Notion again",
     "new": "NEW",
     "attachmentCount": "{count, plural, one {# attachment} other {# attachments}}",
     "menu": "Message actions",
@@ -249,6 +254,15 @@
         "retrying": "Analysis failed. It will retry automatically.",
         "pending": "Analyzing…",
         "reviewed": "Analyzed"
+      },
+      "errorReason": {
+        "timeout": "The AI service took too long to respond. Click “Re-analyze” to try again.",
+        "quota": "The AI service ran out of quota or hit its rate limit. Re-analyze later, or pick another model in Settings.",
+        "tooLong": "This email is longer than the model can read at once. Pick a model that handles longer content in Settings.",
+        "auth": "The AI service refused access. The key may have expired. Check the model and key in Settings.",
+        "model": "The AI service is unavailable right now. Re-analyze later, or pick another model in Settings.",
+        "notion": "This email hasn't been written to Notion yet. It'll be analyzed once it is.",
+        "other": "The analysis didn't finish. Click “Re-analyze” to try again."
       },
       "analyze": "Analyze",
       "reanalyze": "Re-analyze"
@@ -327,14 +341,16 @@
     "subjectPlaceholder": "(no subject)",
     "send": "Send",
     "saveDraftClose": "Save and close",
-    "saveDraftCloseHint": "Saves as a draft and closes. To save without closing, press",
+    "saveDraftCloseHint": "Saves as a draft and closes ({key} does the same). To save without closing, press",
     "savedAt": "Saved {time}",
     "newTitle": "New email",
+    "scrimBlocked": "You have unsaved changes, so clicking outside won't close this. Press {key} or click × to save a draft and close.",
     "savedReply": {
       "notice": "You saved a “{mode}” draft at {time}",
       "continue": "Continue that draft"
     },
     "discard": "Discard",
+    "discardHint": "Discard unsaved changes. You can undo within {n} seconds.",
     "cancel": "Cancel",
     "close": "Close",
     "untitled": "(no subject)",
@@ -349,6 +365,7 @@
     "aiRedraftEmpty": "AI didn't suggest a reply this time. The body wasn't changed.",
     "aiRedraftFail": "AI couldn't draft a reply",
     "aiRedraftItem": "Redraft the reply",
+    "aiRedraftCommand": "AI: redraft the reply (replaces the body)",
     "aiRedraftLate": "The new AI draft is ready. You changed the body while waiting, so it wasn't replaced.",
     "aiRedraftReplace": "Replace body",
     "aiRedraftAppend": "Add at the end",
@@ -493,6 +510,7 @@
       "codeBlock": "Code block",
       "divider": "Divider",
       "image": "Insert image",
+      "mentionFailed": "Couldn't look up contacts. Try again later.",
       "imageUrl": "Image URL",
       "imageApply": "Insert",
       "imageFromFile": "Insert image from file",
@@ -525,7 +543,23 @@
       "slashOlSub": "Numbered list",
       "slashQuoteSub": "Quote a passage",
       "slashCodeSub": "Monospace code",
-      "slashHrSub": "Horizontal rule"
+      "slashHrSub": "Horizontal rule",
+      "slashGroupActions": "Compose actions",
+      "slashTableSub": "Insert a 3×3 table",
+      "slashSignature": "Signature",
+      "slashSignatureSub": "Insert your signature here",
+      "slashAttach": "Attachment",
+      "slashAttachSub": "Choose files to attach",
+      "slashLibrary": "Library",
+      "slashLibrarySub": "Attach a file from the library",
+      "slashPolish": "Polish",
+      "slashPolishSub": "AI polishes this paragraph or the selection",
+      "slashShorten": "Shorten",
+      "slashShortenSub": "AI makes this paragraph shorter",
+      "slashFormal": "More formal",
+      "slashFormalSub": "AI makes this paragraph more formal",
+      "slashTranslate": "Translate",
+      "slashTranslateSub": "AI translates this paragraph between Chinese and English"
     },
     "sendConfirm": {
       "title": "{n, plural, one {Send to # recipient?} other {Send to # recipients?}}",
@@ -540,12 +574,7 @@
     },
     "toast": {
       "draftOk": "Draft saved to Drafts",
-      "sendOk": "Email sent",
       "sending": "Sending…",
-      "sendScheduled": "{n, plural, one {Sending in # second} other {Sending in # seconds}}",
-      "sendScheduledTo": "“{subject}” goes to {name} in {n, plural, one {# second} other {# seconds}}",
-      "sendScheduledNoSubject": "Sending to {name} in {n, plural, one {# second} other {# seconds}}",
-      "recipientAndMore": "{name} and {others, plural, one {# other} other {# others}}",
       "sendUndone": "Send undone. Your message is back in the composer.",
       "undoTooLateSending": "The email is already being sent, so it can't be undone",
       "undoTooLateSent": "The email has already been sent, so it can't be undone",
@@ -583,7 +612,7 @@
     "deleteDraft": "Delete draft",
     "signature": "Signature",
     "signatureInsert": "Insert signature at cursor",
-    "signatureEmpty": "No signature set (configure in Settings → Accounts)",
+    "signatureEmpty": "No signature yet. You can add one in Settings → Accounts & Sync",
     "importance": "Importance",
     "importanceHigh": "High",
     "importanceNormal": "Normal",
@@ -595,10 +624,12 @@
     }
   },
   "toolbarToast": {
+    "rewriteNotionOk": "Written to Notion",
+    "rewriteNotionFail": "Couldn't write to Notion",
     "draftOk": "Mail.app reply draft opened",
     "draftFailNoBin": "The Mail.app account isn't set. Add it in Settings, then retry.",
     "draftFailAuto": "macOS isn't letting MailAgent control Mail.app. Allow it in System Settings → Privacy & Security → Automation.",
-    "draftFailMail": "Mail.app didn't respond. Make sure it's open, then try again.",
+    "draftFailMail": "Mail.app didn't respond. Make sure it's open, then draft again.",
     "draftFailGeneric": "Couldn't create the draft",
     "resyncOk": "Resynced to Notion",
     "resyncOkDry": "Dry run finished. Nothing was written.",
@@ -616,7 +647,7 @@
     "llmOk": "Analysis finished",
     "llmOkDry": "Dry run finished. Nothing was written.",
     "llmFailGeneric": "Couldn't analyze this message",
-    "llmFailNotSynced": "This message hasn't synced to Notion yet. Try again after it syncs."
+    "llmFailNotSynced": "This message hasn't been written to Notion yet. Try again after it's written."
   },
   "toolbarConfirm": {
     "resyncTitle": "Resync to Notion?",
@@ -649,8 +680,31 @@
     "resyncMenu": "Resync Notion…",
     "collapsedNote": "{n, plural, =1 {1 of them is} other {# of them are}} in collapsed groups",
     "estimate": "~{seconds}s · ${cost}",
-    "exit": "Exit (Esc)",
-    "exitTooltip": "Exit batch mode (Esc)"
+    "exit": "Exit",
+    "exitTooltip": "Exit batch mode",
+    "pin": "Pin",
+    "unpin": "Unpin"
+  },
+  "emailPalette": {
+    "list": {
+      "title": "Mail list",
+      "unreadOff": "Stop showing unread mail only",
+      "flaggedOff": "Stop showing flagged mail only",
+      "hasAttachOff": "Stop showing mail with attachments only",
+      "sortDir": "Change sort direction: {dir}"
+    },
+    "batch": {
+      "title": "{n, plural, =1 {1 selected email} other {# selected emails}}",
+      "markRead": "{n, plural, =1 {Mark 1 selected email as read} other {Mark # selected emails as read}}",
+      "markUnread": "{n, plural, =1 {Mark 1 selected email as unread} other {Mark # selected emails as unread}}",
+      "flag": "{n, plural, =1 {Flag 1 selected email} other {Flag # selected emails}}",
+      "unflag": "{n, plural, =1 {Unflag 1 selected email} other {Unflag # selected emails}}",
+      "markDone": "{n, plural, =1 {Mark 1 selected email as done} other {Mark # selected emails as done}}",
+      "pin": "{n, plural, =1 {Pin 1 selected email} other {Pin # selected emails}}",
+      "unpin": "{n, plural, =1 {Unpin 1 selected email} other {Unpin # selected emails}}",
+      "archive": "{n, plural, =1 {Archive 1 selected email} other {Archive # selected emails}}",
+      "moveTo": "{n, plural, =1 {Move 1 selected email to…} other {Move # selected emails to…}}"
+    }
   },
   "batchToast": {
     "running": "{op}: {done}/{total}",
@@ -691,6 +745,7 @@
     "cacheWriteFailed": "Translation shown for now, but saving cache failed (re-opening will need re-translation)",
     "retry": "Retry",
     "showOriginal": "Show original",
+    "unsavedNote": "This translation wasn't saved. Reopening the email will translate it again.",
     "showTranslation": "Show translation",
     "retranslate": "Re-translate",
     "noKey": "The AI service key isn't set. Add it in Settings, then retry.",
@@ -844,6 +899,40 @@
       "authTitle": "Sign-in expiry",
       "lastRefresh": "Last refreshed: {time}",
       "oauthErrorHint": "Sign-in may have expired. Re-authenticate to restore it, or switch the mail source back to Mail.app."
+    }
+  },
+  "mailToolCard": {
+    "draftReply": {
+      "title": "Reply draft",
+      "modeReply": "Reply to sender",
+      "modeReplyAll": "Reply all",
+      "pendingHint": "Reply to message #{id} · {mode} (edit before confirming if needed)",
+      "to": "To",
+      "cc": "Cc",
+      "bcc": "Bcc",
+      "derivedPlaceholder": "Leave empty to fill in as Reply all",
+      "approve": "Create draft",
+      "done": "Draft created.",
+      "doneEdited": "Draft created (with your edits).",
+      "folder": "Folder",
+      "savedToDrafts": "Saved to Drafts",
+      "error": "Couldn't create the draft",
+      "emptyBody": "(empty)"
+    },
+    "notionWrite": {
+      "title": "Write to Notion again",
+      "pendingHint": "Write message #{id} to Notion again",
+      "pendingDetail": "Rebuilds its Notion page from the locally saved message. Running it again won't create extra pages.",
+      "approve": "Write again",
+      "recreated": "Notion page rebuilt.",
+      "updated": "Notion page updated.",
+      "unchanged": "The Notion page is already up to date.",
+      "error": "Couldn't write to Notion",
+      "email": "Message #{id}",
+      "oldPage": "Old page {id}…",
+      "noOldPage": "(no old page)",
+      "newPage": "New page {id}…",
+      "noNewPage": "(none)"
     }
   }
 }

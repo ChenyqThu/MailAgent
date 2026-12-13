@@ -3,7 +3,19 @@
 
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, CircleCheck, Flag, Mail, MailOpen, Pin, PinOff, SquareCheck } from 'lucide-react'
+import {
+  Archive,
+  CircleCheck,
+  Flag,
+  FolderInput,
+  Mail,
+  MailOpen,
+  Pin,
+  PinOff,
+  RefreshCcw,
+  SquareCheck
+} from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useArchiveEmail } from '@shared/hooks/useArchiveEmail'
@@ -13,11 +25,15 @@ import {
   useMarkEmailDone,
   type FlagState
 } from '@shared/hooks/useEmailFlagMutation'
+import { useMailApi } from '@shared/hooks/useMailApi'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
-import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { rowMenuShortcut } from '@shared/hooks/useKeymapShortcut'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
+import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useBatch } from '@shared/state/batch'
 import { useComposeStore } from '@shared/state/compose'
+import { toastSuccess } from '@shared/state/toast'
 import type { EnrichedEmailMeta } from '@shared/api/types'
 
 interface EmailRowMenuProps {
@@ -28,9 +44,15 @@ interface EmailRowMenuProps {
   onClose: () => void
   triggerRef: RefObject<HTMLElement | null>
   onOpenInNewTab: () => void
+  /** 这一行就是按键的作用对象（高亮的那一行）：只有这时菜单上才标键位。 */
+  isKeyTarget: boolean
   /** 与行内的旗标、置顶按钮是同一个动作。 */
   onCycleFlag: () => void
   onTogglePin: () => void
+  /** 打开「移到…」菜单（锚在这一行上）。 */
+  onMoveTo: () => void
+  /** 这封没写进 Notion：菜单里给「重新写入 Notion」。 */
+  notionFailed: boolean
 }
 
 export function EmailRowMenu({
@@ -41,10 +63,15 @@ export function EmailRowMenu({
   onClose,
   triggerRef,
   onOpenInNewTab,
+  isKeyTarget,
   onCycleFlag,
-  onTogglePin
+  onTogglePin,
+  onMoveTo,
+  notionFailed
 }: EmailRowMenuProps): React.ReactElement {
   const { t } = useTranslation()
+  const mailApi = useMailApi()
+  const queryClient = useQueryClient()
   const { write } = useEmailFlagMutation()
   const markDone = useMarkEmailDone()
   const archive = useArchiveEmail()
@@ -58,7 +85,7 @@ export function EmailRowMenu({
       id: 'toggle-read',
       label: email.is_read ? t('toolbar.markUnread') : t('toolbar.markRead'),
       icon: email.is_read ? <Mail size={13} /> : <MailOpen size={13} />,
-      shortcut: shortcutDisplay('toggleRead'),
+      shortcutId: rowMenuShortcut('toggleRead', isKeyTarget),
       onSelect: () => write({ ids: [email.internal_id], opts: { isRead: !email.is_read } })
     },
     {
@@ -66,7 +93,7 @@ export function EmailRowMenu({
       id: 'toggle-flag',
       label: t(FLAG_NEXT_LABEL_KEY[flagState]),
       icon: <Flag size={13} />,
-      shortcut: shortcutDisplay('toggleFlag'),
+      shortcutId: rowMenuShortcut('toggleFlag', isKeyTarget),
       onSelect: onCycleFlag
     },
     // 已标旗时上一项就是「标记完成」，不重复列。
@@ -77,7 +104,7 @@ export function EmailRowMenu({
             id: 'mark-done',
             label: t('toolbar.markDone'),
             icon: <CircleCheck size={13} />,
-            shortcut: shortcutDisplay('markDone'),
+            shortcutId: rowMenuShortcut('markDone', isKeyTarget),
             disabled: composing,
             onSelect: () => markDone(email.internal_id)
           }
@@ -88,6 +115,7 @@ export function EmailRowMenu({
       id: 'toggle-pin',
       label: pinned ? t('palette.commands.unpin') : t('palette.commands.pin'),
       icon: pinned ? <PinOff size={13} /> : <Pin size={13} />,
+      shortcutId: rowMenuShortcut('togglePin', isKeyTarget),
       onSelect: onTogglePin
     },
     ...(canArchive
@@ -97,25 +125,56 @@ export function EmailRowMenu({
             id: 'archive',
             label: t('toolbar.archive'),
             icon: <Archive size={13} />,
-            shortcut: shortcutDisplay('archiveEmail'),
+            shortcutId: rowMenuShortcut('archiveEmail', isKeyTarget),
             disabled: composing,
             onSelect: () => void archive(email.internal_id)
+          },
+          {
+            kind: 'action' as const,
+            id: 'move-to',
+            label: t('batchbar.moveTo'),
+            icon: <FolderInput size={13} />,
+            disabled: composing,
+            onSelect: onMoveTo
           }
         ]
       : []),
     { kind: 'separator', id: 'triage-end' }
   ]
 
+  // 只补写缺的那一页，不覆盖 Notion 里已有的页面。
+  const rewriteNotion = async (): Promise<void> => {
+    try {
+      await mailApi.email.resync(email.internal_id, { dryRun: false, replaceExisting: false })
+      toastSuccess(t('toolbarToast.rewriteNotionOk'))
+      await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
+    } catch (err) {
+      toastFailure({ title: t('toolbarToast.rewriteNotionFail'), error: err, t })
+    }
+  }
+
   const items: PopmenuItem[] = [
     // 草稿打开就是编辑状态，没有这些处理动作。
     ...(isDraftsMailbox(email.mailbox) ? [] : triage),
+    ...(notionFailed
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'rewrite-notion',
+            label: t('emailRow.rewriteNotion'),
+            icon: <RefreshCcw size={13} />,
+            onSelect: () => void rewriteNotion()
+          },
+          { kind: 'separator' as const, id: 'notion-end' }
+        ]
+      : []),
     { kind: 'action', id: 'retain-email', label: t('tabs.openInNewTab'), onSelect: onOpenInNewTab },
     {
       kind: 'action',
       id: 'add-to-batch',
       label: t('emailRow.addToBatch'),
       icon: <SquareCheck size={13} />,
-      shortcut: shortcutDisplay('toggleBatchSelect'),
+      shortcutId: rowMenuShortcut('toggleBatchSelect', isKeyTarget),
       onSelect: () => {
         const batch = useBatch.getState()
         batch.enter()

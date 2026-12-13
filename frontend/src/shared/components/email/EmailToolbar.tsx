@@ -29,11 +29,12 @@ import {
   Check,
   ChevronDown,
   Flag,
+  FolderInput,
   Loader2
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { ariaKeyShortcuts, shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
+import { ariaKeyShortcuts, shortcutDisplay } from '@shared/lib/formatShortcut'
 import type { ShortcutId } from '@shared/keymap'
 import {
   AnimatedIconActiveProvider,
@@ -63,6 +64,7 @@ import { FLAG_NEXT_LABEL_KEY, type FlagState } from '@shared/hooks/useEmailFlagM
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import type { ComposeMode } from '@shared/api/types'
 
+import { MoveToMenu } from './MoveToMenu'
 import { ResyncConfirmDialog } from './ResyncConfirmDialog'
 
 // 🔴 本文件里所有向下溢出 header 的浮层都必须 portal 到 body、并把 HoverTip 切到 portal
@@ -78,7 +80,8 @@ const FLAG_LABEL_KEY: Readonly<Record<FlagState, string>> = {
   done: 'toolbar.done'
 }
 
-export type TranslateStatus = 'idle' | 'loading' | 'translated' | 'error'
+/** translatedUnsaved：译文在显示，但没写进缓存，重新打开要再翻一次。 */
+export type TranslateStatus = 'idle' | 'loading' | 'translated' | 'translatedUnsaved' | 'error'
 
 type Density = 'wide' | 'medium' | 'narrow'
 
@@ -162,6 +165,15 @@ interface ToolbarProps {
 
   /** 「为这封邮件新建日程」。没有日历界面（Windows）时不传，菜单里就没有这一项。 */
   onCreateEvent?: () => void
+
+  /** 「移到…」：「更多」里的一项，选了以后在「更多」按钮下弹出文件夹菜单（⌘K 也经这里打开）。
+   *  邮件源不能移动邮件时不传。 */
+  moveTo?: {
+    open: boolean
+    setOpen: (open: boolean) => void
+    internalId: number
+    onMove: (imapName: string, label: string) => void
+  }
 
   onPrev?: () => void
   onNext?: () => void
@@ -313,6 +325,7 @@ interface PrimaryBtnProps {
   label: string
   showLabel: boolean
   hoverHint?: string
+  shortcut?: ShortcutId
   pending?: boolean
   disabled?: boolean
   onClick?: () => void
@@ -323,6 +336,7 @@ function PrimaryBtn({
   label,
   showLabel,
   hoverHint,
+  shortcut,
   pending,
   disabled,
   onClick
@@ -366,9 +380,21 @@ function PrimaryBtn({
       {showLabel && <span className="whitespace-nowrap">{label}</span>}
     </button>
   )
-  if (showLabel) return btn
+  if (showLabel) {
+    if (shortcut === undefined || isDisabled) return btn
+    return (
+      <HoverTip shortcut={shortcut} side="bottom" portal>
+        {btn}
+      </HoverTip>
+    )
+  }
   return (
-    <HoverTip text={hoverHint ?? label} side="bottom" portal>
+    <HoverTip
+      text={hoverHint ?? label}
+      shortcut={isDisabled ? undefined : shortcut}
+      side="bottom"
+      portal
+    >
       {btn}
     </HoverTip>
   )
@@ -458,10 +484,10 @@ function ComposeSplitButton({
   const savedHint = t('toolbar.savedDraftHint')
   const replySaved = savedDraftModes.includes('reply')
   const otherSaved = savedDraftModes.some((mode) => mode !== 'reply')
-  const items: { mode: ComposeMode; label: string; shortcut: ShortcutId }[] = [
-    { mode: 'reply', label: t('toolbar.reply'), shortcut: 'reply' },
-    { mode: 'reply-all', label: t('toolbar.replyAll'), shortcut: 'replyAll' },
-    { mode: 'forward', label: t('toolbar.forward'), shortcut: 'forward' }
+  const items: { mode: ComposeMode; label: string; shortcutId: ShortcutId }[] = [
+    { mode: 'reply', label: t('toolbar.reply'), shortcutId: 'reply' },
+    { mode: 'reply-all', label: t('toolbar.replyAll'), shortcutId: 'replyAll' },
+    { mode: 'forward', label: t('toolbar.forward'), shortcutId: 'forward' }
   ]
 
   return (
@@ -469,11 +495,8 @@ function ComposeSplitButton({
       <div className="flex items-stretch btn-cta rounded-[var(--r-ctl)] overflow-hidden">
         {/* Primary action — reply. */}
         <HoverTip
-          text={
-            replySaved
-              ? `${shortcutHint(label, 'reply')} · ${savedHint}`
-              : shortcutHint(label, 'reply')
-          }
+          text={replySaved ? `${label} · ${savedHint}` : label}
+          shortcut="reply"
           side="bottom"
           portal
           className="flex"
@@ -559,7 +582,7 @@ function ComposeSplitButton({
                 key={it.mode}
                 type="button"
                 role="menuitem"
-                aria-keyshortcuts={ariaKeyShortcuts(shortcutDisplay(it.shortcut) ?? '')}
+                aria-keyshortcuts={ariaKeyShortcuts(shortcutDisplay(it.shortcutId) ?? '')}
                 onClick={() => pick(it.mode)}
                 className={cn(
                   'w-full flex items-center justify-between gap-3 px-3 py-1.5 text-aux',
@@ -573,7 +596,7 @@ function ComposeSplitButton({
                   </span>
                 )}
                 <span aria-hidden="true">
-                  <Kbd shortcut={it.shortcut} className="text-[10px]" />
+                  <Kbd shortcut={it.shortcutId} className="text-[10px]" />
                 </span>
               </button>
             ))}
@@ -587,6 +610,7 @@ function ComposeSplitButton({
 interface IconOnlyBtnProps {
   icon: React.ReactNode
   label: string
+  shortcut?: ShortcutId
   active?: boolean
   pressed?: boolean
   /** 点不了时的原因，接在名称后面，提示和读屏都读得到。 */
@@ -597,6 +621,7 @@ interface IconOnlyBtnProps {
 function IconOnlyBtn({
   icon,
   label,
+  shortcut,
   active,
   pressed,
   blockedReason,
@@ -629,7 +654,7 @@ function IconOnlyBtn({
     </button>
   )
   return (
-    <HoverTip text={name} side="bottom" portal>
+    <HoverTip text={name} shortcut={isDisabled ? undefined : shortcut} side="bottom" portal>
       {btn}
     </HoverTip>
   )
@@ -647,7 +672,8 @@ function TranslateButton({
   const [iconActive, setIconActive] = useState(false)
   const isError = status === 'error'
   const isLoading = status === 'loading'
-  const isTranslated = status === 'translated'
+  const isTranslated = status === 'translated' || status === 'translatedUnsaved'
+  const note = status === 'translatedUnsaved' ? t('translate.unsavedNote') : undefined
 
   const label = isLoading
     ? t('translate.loading')
@@ -700,9 +726,15 @@ function TranslateButton({
       {showLabel && <span className="whitespace-nowrap">{label}</span>}
     </button>
   )
-  if (showLabel) return btn
+  if (showLabel) {
+    return (
+      <HoverTip text={note} shortcut="translate" side="bottom" portal>
+        {btn}
+      </HoverTip>
+    )
+  }
   return (
-    <HoverTip text={shortcutHint(label, 'translate')} side="bottom" portal>
+    <HoverTip text={note ? `${label} · ${note}` : label} shortcut="translate" side="bottom" portal>
       {btn}
     </HoverTip>
   )
@@ -770,6 +802,7 @@ export function EmailToolbar({
   notionUrl,
   onOpenDetached,
   onCreateEvent,
+  moveTo,
   onPrev,
   onNext,
   onBack
@@ -803,6 +836,17 @@ export function EmailToolbar({
   const flagNext = t(FLAG_NEXT_LABEL_KEY[flagState])
 
   const moreItems: PopmenuItem[] = [
+    ...(moveTo
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'move-to',
+            label: t('batchbar.moveTo'),
+            icon: <FolderInput size={13} strokeWidth={2} />,
+            onSelect: () => moveTo.setOpen(true)
+          }
+        ]
+      : []),
     {
       kind: 'action',
       id: 'resync',
@@ -879,14 +923,16 @@ export function EmailToolbar({
       {/* <lg 返回列表 — 详情覆盖态的返回入口（EmailDetail 主分支传 onBack）。
           lg:hidden 在桌面三栏并排时收起 → 零回归。 */}
       {onBack && (
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
-          className="lg:hidden shrink-0 p-1.5 -ml-0.5 mr-0.5 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast"
-        >
-          <ArrowLeft size={16} strokeWidth={2} />
-        </button>
+        <HoverTip text={t('toolbar.backToList', { defaultValue: '返回列表' })} asChild>
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
+            className="lg:hidden shrink-0 p-1.5 -ml-0.5 mr-0.5 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast"
+          >
+            <ArrowLeft size={16} strokeWidth={2} />
+          </button>
+        </HoverTip>
       )}
       {/* Primary CTA — DESIGN.md §2.2 "one CTA per surface". Sprint 13:
           the label flips on at medium density so the headline action stays
@@ -906,7 +952,7 @@ export function EmailToolbar({
           icon={<RocketIcon size={14} strokeWidth={2} />}
           label={draftLabel}
           showLabel={wantsPrimaryLabel}
-          hoverHint={shortcutHint(draftLabel, 'reply')}
+          shortcut="reply"
           pending={draftState?.pending}
           onClick={onCreateDraft}
         />
@@ -958,6 +1004,8 @@ export function EmailToolbar({
         label={t('toolbar.togglePin')}
         showLabel={wantsLabels}
         hoverHint={t(isPinned ? 'palette.commands.unpin' : 'palette.commands.pin')}
+        shortcut="togglePin"
+        alwaysHint
         active={isPinned}
         pressed={isPinned}
         pending={pinState?.pending}
@@ -1012,6 +1060,15 @@ export function EmailToolbar({
         triggerRef={moreRef}
         className="shrink-0 rounded-[var(--r-ctl)] hover:bg-ink-4"
       />
+      {moveTo?.open === true && (
+        <MoveToMenu
+          open
+          onClose={() => moveTo.setOpen(false)}
+          triggerRef={moreRef}
+          ids={[moveTo.internalId]}
+          onMove={moveTo.onMove}
+        />
+      )}
       {/* 菜单选完就收起，进行中的操作要在外面看得见。 */}
       {busyLabel !== null && (
         <HoverTip text={busyLabel} side="bottom" portal>
@@ -1029,14 +1086,16 @@ export function EmailToolbar({
       <div className="ml-auto flex items-center gap-1">
         <IconOnlyBtn
           icon={<ChevronUpIcon size={14} strokeWidth={2} />}
-          label={shortcutHint(t('toolbar.prev'), 'prevEmail')}
+          label={t('toolbar.prev')}
+          shortcut="prevEmail"
           // 两头都去不了时不说「第一封 / 最后一封」：独立窗口里没有列表可比。
           blockedReason={onNext ? t('toolbar.prevBlocked') : undefined}
           onClick={onPrev}
         />
         <IconOnlyBtn
           icon={<ChevronDownIcon size={14} strokeWidth={2} />}
-          label={shortcutHint(t('toolbar.next'), 'nextEmail')}
+          label={t('toolbar.next')}
+          shortcut="nextEmail"
           blockedReason={onPrev ? t('toolbar.nextBlocked') : undefined}
           onClick={onNext}
         />

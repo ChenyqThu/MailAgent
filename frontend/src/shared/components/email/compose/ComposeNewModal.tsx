@@ -10,19 +10,24 @@
 // clearProps transform, 与拖拽 translate 同层会互相覆盖。
 //
 // 关闭路径全部收敛到 store 的 close (T6 dirty 守卫的统一挂钩点): 点 scrim / 标题栏 × /
-// ESC (ComposePanelInner 的快捷键 → onClose) / 发送成功 / 放弃。挂载在
+// ESC (ComposePanelInner 的快捷键 → onClose) / 发送成功 / 放弃。写了内容时点 scrim 不关
+// （误点就把正在写的信搬进草稿箱太伤），只晃一下并提示用 Esc 或 × 存草稿关闭。挂载在
 // RootLayout (router-instance.tsx) 全局一次，任意路由都能由侧边栏按钮或 ⌘N 打开。
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Maximize2, Minimize2, PenLine, X } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { cn } from '@shared/lib/cn'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import type { OverlayDismiss } from '@shared/lib/overlayDismiss'
 import { useComposeNewStore } from '@shared/state/compose-new'
+import { toastInfo } from '@shared/state/toast'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 
 import { ComposePanelInner } from './ComposePanel'
 import { hostPendingSends } from './pendingSends'
@@ -55,6 +60,17 @@ export function ComposeNewModal(): React.ReactElement | null {
     if (g) g.attemptClose(close)
     else close()
   }, [close])
+  // 有没有改动要到点击那一刻才问守卫：用 getter，免得为了它每次输入都重渲浮窗外壳。
+  const scrimDismiss = useMemo<OverlayDismiss>(
+    () => ({
+      get dirty() {
+        return guardRef.current?.isDirty() ?? false
+      },
+      onBlocked: () =>
+        toastInfo(t('compose.scrimBlocked', { key: shortcutDisplay('composeClose') }))
+    }),
+    [t]
+  )
   // 最大化 / 拖拽位移 — 浮窗形态状态。关闭卸载后 store 重开会重挂 (状态自然复位)。
   const [maximized, setMaximized] = useState(false)
   const [pos, setPos] = useState({ x: 0, y: 0 })
@@ -112,11 +128,12 @@ export function ComposeNewModal(): React.ReactElement | null {
   if (!shouldRender) return null
 
   return createPortal(
-    <div
+    <OverlayScrim
       ref={scopeRef}
       tabIndex={-1}
-      onClick={guardedClose}
-      className="fixed inset-0 z-50 flex items-start justify-center px-4 py-[6vh] bg-black/40 focus:outline-none"
+      dismiss={scrimDismiss}
+      onDismiss={guardedClose}
+      className="z-50 flex items-start justify-center px-4 py-[6vh] bg-black/40 focus:outline-none"
     >
       {/* 拖拽位移层 — 独立于 GSAP 动画目标 (data-anim-card), 见文件头注释。 */}
       <div
@@ -150,28 +167,41 @@ export function ComposeNewModal(): React.ReactElement | null {
             <PenLine size={14} strokeWidth={2} className="text-ink-fg-2" />
             <span className="text-aux font-medium text-ink-fg">{t('compose.newTitle')}</span>
             <div className="ml-auto flex items-center gap-1">
-              <button
-                type="button"
-                aria-label={maximized ? t('compose.floatRestore') : t('compose.floatMaximize')}
-                title={maximized ? t('compose.floatRestore') : t('compose.floatMaximize')}
-                onClick={toggleMaximized}
-                className="w-7 h-7 grid place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+              <HoverTip
+                asChild
+                text={maximized ? t('compose.floatRestore') : t('compose.floatMaximize')}
+                side="bottom"
+                portal
               >
-                {maximized ? (
-                  <Minimize2 size={13} strokeWidth={2} />
-                ) : (
-                  <Maximize2 size={13} strokeWidth={2} />
-                )}
-              </button>
-              <button
-                type="button"
-                aria-label={t('compose.close')}
-                title={shortcutHint(t('compose.close'), 'composeClose')}
-                onClick={guardedClose}
-                className="w-7 h-7 grid place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+                <button
+                  type="button"
+                  aria-label={maximized ? t('compose.floatRestore') : t('compose.floatMaximize')}
+                  onClick={toggleMaximized}
+                  className="w-7 h-7 grid place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+                >
+                  {maximized ? (
+                    <Minimize2 size={13} strokeWidth={2} />
+                  ) : (
+                    <Maximize2 size={13} strokeWidth={2} />
+                  )}
+                </button>
+              </HoverTip>
+              <HoverTip
+                asChild
+                text={t('compose.saveDraftClose')}
+                shortcut="composeClose"
+                side="bottom"
+                portal
               >
-                <X size={14} strokeWidth={2} />
-              </button>
+                <button
+                  type="button"
+                  aria-label={t('compose.close')}
+                  onClick={guardedClose}
+                  className="w-7 h-7 grid place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+                >
+                  <X size={14} strokeWidth={2} />
+                </button>
+              </HoverTip>
             </div>
           </div>
           <ComposePanelInner
@@ -186,7 +216,7 @@ export function ComposeNewModal(): React.ReactElement | null {
           />
         </div>
       </div>
-    </div>,
+    </OverlayScrim>,
     document.body
   )
 }

@@ -14,6 +14,7 @@ import {
   CalendarPlus,
   CircleCheck,
   Flag,
+  FolderInput,
   FolderKanban,
   Forward,
   Languages,
@@ -58,12 +59,15 @@ import { openChatModal, startChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { openNewEvent } from '@shared/state/new-event'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { ComposeMode } from '@shared/api/types'
 
 import { EmailBodyFrame } from './EmailBodyFrame'
 import { EmailToolbar } from './EmailToolbar'
+import { useMoveToFolder } from './useMoveToFolder'
 import { ThreadAttachmentBar } from './ThreadAttachmentBar'
 import { useRegisterPaletteCommands } from '../command/paletteCommands'
 import { AIFieldsBlock } from '../ai/AIFieldsBlock'
@@ -105,14 +109,16 @@ function EmptyShell({ children }: { children: React.ReactNode }): React.ReactEle
       className="relative flex-1 min-w-0 bg-ink-3 flex items-center justify-center"
     >
       {belowLg && activeId !== null && (
-        <button
-          type="button"
-          onClick={() => setActive(null)}
-          aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
-          className="lg:hidden absolute top-2 left-2 inline-flex items-center justify-center w-8 h-8 rounded-md text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast"
-        >
-          <ArrowLeft size={16} strokeWidth={2} />
-        </button>
+        <HoverTip text={t('toolbar.backToList', { defaultValue: '返回列表' })} asChild>
+          <button
+            type="button"
+            onClick={() => setActive(null)}
+            aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
+            className="lg:hidden absolute top-2 left-2 inline-flex items-center justify-center w-8 h-8 rounded-md text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast"
+          >
+            <ArrowLeft size={16} strokeWidth={2} />
+          </button>
+        </HoverTip>
       )}
       {children}
     </main>
@@ -127,6 +133,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   const triggerV2Enabled = useTriggerV2Enabled()
   const isDetachedWindow = useDetachedMode((s) => s.isDetached)
   const [matterMenuOpen, setMatterMenuOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
   const matterAnchorRef = useRef<HTMLDivElement | null>(null)
   const togglePin = useTogglePin()
   const isPinned = usePinned((s) => (internalId !== null ? s.isPinned(internalId) : false))
@@ -136,6 +143,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   if (lastInternalId !== internalId) {
     setLastInternalId(internalId)
     setMatterMenuOpen(false)
+    setMoveOpen(false)
   }
 
   // 切邮件时用 keepPreviousData 让上一封 detail/ai 继续显示直到新数据到达，避免闪 Loading 态。
@@ -185,7 +193,8 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     queryKey: qk.email.thread(detailQ.data?.thread_id ?? null),
     queryFn: () => mailApi.email.listByThread(detailQ.data?.thread_id ?? null),
     enabled: mattersEnabled && Boolean(detailQ.data?.thread_id),
-    staleTime: 30_000
+    staleTime: 30_000,
+    meta: { optional: '只用来给新建事项预填这条线程有几封，读不到按 1 封算' }
   })
 
   const { enabled: contactsEnabled } = useContactsEnabled()
@@ -282,6 +291,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   )
   const flagState = knownFlagState ?? 'none'
   const canArchive = useMailBackendKind() !== 'applescript'
+  const moveToFolder = useMoveToFolder()
   // 写信面板盖住详情时，归档会切走这封邮件；关联事项的浮层则被面板挡住。
   const notComposing = !tabSync.composeOpenHere
   /** 正在写的是哪一种回复。 */
@@ -441,6 +451,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         label: isPinned ? t('palette.commands.unpin') : t('palette.commands.pin'),
         keywords: isPinned ? ['unpin', '取消置顶'] : ['pin', '置顶'],
         icon: isPinned ? PinOff : Pin,
+        shortcut: 'togglePin',
         run: () => {
           if (internalId !== null) void togglePin(internalId)
         }
@@ -448,7 +459,8 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       {
         id: 'translate',
         label:
-          translation.translateStatus === 'translated'
+          translation.translateStatus === 'translated' ||
+          translation.translateStatus === 'translatedUnsaved'
             ? t('translate.showOriginal')
             : translation.hasSegments
               ? t('translate.showTranslation')
@@ -467,6 +479,14 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         shortcut: 'archiveEmail',
         enabled: notComposing && canArchive,
         run: () => actions.handleArchive()
+      },
+      {
+        id: 'moveTo',
+        label: t('batchbar.moveTo'),
+        keywords: ['move to folder', '移到 移动 文件夹'],
+        icon: FolderInput,
+        enabled: notComposing && canArchive,
+        run: () => setMoveOpen(true)
       },
       {
         id: 'linkMatter',
@@ -669,6 +689,16 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               : undefined
           }
           onCreateEvent={canCreateEvent ? () => void createEventFromEmail() : undefined}
+          moveTo={
+            canArchive && notComposing
+              ? {
+                  open: moveOpen,
+                  setOpen: setMoveOpen,
+                  internalId: email.internal_id,
+                  onMove: (imapName, label) => void moveToFolder(email.internal_id, imapName, label)
+                }
+              : undefined
+          }
           onArchive={canArchive ? () => void actions.handleArchive() : undefined}
           onMarkDone={actions.handleMarkDone}
           onPrev={actions.onPrev}
@@ -717,7 +747,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
 
             {/* 切换邮件期间 ai 和 email 可能分属两封；key 让建议回复的编辑状态不带到下一封。 */}
             {ai?.internal_id === email.internal_id && (
-              <div className="mt-6">
+              <div className="mt-6 animate-in fade-in duration-150 motion-reduce:animate-none">
                 <AIFieldsBlock
                   key={email.internal_id}
                   fields={ai}
@@ -728,6 +758,21 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
                 />
               </div>
             )}
+            {/* 上一封的 AI 数据还挂着、这封的在路上：先占住位置，数据到了正文不被往下推。 */}
+            {ai?.internal_id !== email.internal_id &&
+              !aiQ.isError &&
+              (aiQ.isLoading || (aiQ.isPlaceholderData && aiQ.isFetching)) && (
+                <div
+                  data-testid="ai-fields-skeleton"
+                  aria-hidden
+                  className="mt-6 rounded-[var(--r-card)] border border-ink-border bg-ink-2/40"
+                >
+                  <div className="px-4 py-2 border-b [border-bottom-color:var(--hairline)]">
+                    <Skeleton rows={1} width="1/2" />
+                  </div>
+                  <Skeleton rows={3} className="px-4 py-3" />
+                </div>
+              )}
             {ai?.internal_id !== email.internal_id && aiQ.isError && (
               <div className="mt-6 flex items-center justify-between gap-4 rounded-lg border border-ink-border-soft bg-ink-2/40 px-4 py-3">
                 <p className="flex items-center gap-2 text-aux text-ink-fg-2">
@@ -741,7 +786,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
                   onClick={() => void aiQ.refetch()}
                 >
                   <RefreshCw strokeWidth={2} />
-                  {t('common.retry')}
+                  {t('common.reload')}
                 </Button>
               </div>
             )}

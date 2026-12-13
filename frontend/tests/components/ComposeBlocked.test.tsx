@@ -511,7 +511,7 @@ describe('排队后没发出去', () => {
         data: { schedule_id: 's-1', error_code: 'E_INVALID_ARG', error_message: 'raw' }
       })
     )
-    expect(toast('邮件没有发出')?.detail).toBe('请检查收件人和附件后重试。')
+    expect(toast(/^给 .* 的邮件没有发出$/)?.detail).toBe('请检查收件人和附件后重试。')
   })
 })
 
@@ -531,7 +531,7 @@ describe('发送结果未知', () => {
         data: { schedule_id: 's-1', error_code: 'E_SEND_RESULT_UNKNOWN', error_message: '' }
       })
     )
-    await undo(/不确定邮件有没有发出/)
+    await undo(/^不确定「不确定的信」有没有发给/)
     await waitFor(() => expect(subject().value).toBe('不确定的信'))
     expect(screen.getByText(/这封邮件可能已经发出/)).toBeTruthy()
     cleanup()

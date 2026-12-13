@@ -12,8 +12,11 @@ const { api, backend } = vi.hoisted(() => ({
     email: {
       flag: vi.fn(async (id: number) => ({ updated_ids: [id] })),
       archive: vi.fn(async () => ({})),
-      pin: vi.fn(async () => ({}))
-    }
+      pin: vi.fn(async () => ({})),
+      move: vi.fn(async () => ({ from_mailbox: '收件箱' })),
+      resync: vi.fn(async () => ({}))
+    },
+    folder: { getWhitelist: vi.fn(async () => ({ folders: ['Projects'] })) }
   }
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
@@ -27,7 +30,7 @@ import type { EnrichedEmailMeta } from '@shared/api/types'
 await i18n.changeLanguage('zh-CN')
 
 const onSelect = vi.fn()
-function renderRow(over: Partial<EnrichedEmailMeta> = {}): HTMLElement {
+function renderRow(over: Partial<EnrichedEmailMeta> = {}, selected = true): HTMLElement {
   const email = {
     internal_id: 101,
     message_id: '<m@x>',
@@ -48,7 +51,7 @@ function renderRow(over: Partial<EnrichedEmailMeta> = {}): HTMLElement {
   } as EnrichedEmailMeta
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
-      <EmailRow email={email} selected={false} onSelect={onSelect} />
+      <EmailRow email={email} selected={selected} onSelect={onSelect} />
     </QueryClientProvider>
   )
   return container.querySelector('article') as HTMLElement
@@ -71,18 +74,46 @@ afterEach(() => {
 describe('右键菜单', () => {
   test('列出这一行能做的事，并带上按键', () => {
     const labels = openMenu(renderRow())
-    expect(labels).toHaveLength(7)
+    expect(labels).toHaveLength(8)
     expect(labels[0]).toMatch(/^标为未读.*U$/)
     expect(labels[1]).toMatch(/^标旗.*S$/)
     expect(labels[2]).toMatch(/^标记完成.*E$/)
-    expect(labels[3]).toBe('置顶')
+    expect(labels[3]).toMatch(/^置顶.*P$/)
     expect(labels[4]).toMatch(/^归档/)
+    expect(labels[5]).toBe('移到…')
+  })
+
+  test('不是高亮的那一行：按键作用不到它，菜单不标键位', () => {
+    const labels = openMenu(renderRow({}, false))
+    expect(labels[0]).toBe('标为未读')
+    expect(labels[3]).toBe('置顶')
   })
 
   test('作用于被点的那一行', async () => {
     openMenu(renderRow())
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: /标为未读/ })))
     expect(api.email.flag).toHaveBeenCalledWith(101, { isRead: false })
+  })
+
+  test('移到…：弹出文件夹菜单，选了就把这一封移过去', async () => {
+    openMenu(renderRow())
+    fireEvent.click(screen.getByRole('menuitem', { name: '移到…' }))
+    const target = await screen.findByRole('menuitem', { name: 'Projects' })
+    await act(async () => void fireEvent.click(target))
+    expect(api.email.move).toHaveBeenCalledWith(101, 'Projects')
+  })
+
+  test('没写进 Notion 的邮件：标记有原因提示，菜单里能重新写入（不覆盖已有页面）', async () => {
+    const row = renderRow({ sync_status: 'failed' })
+    expect(row.textContent).toContain('未写入 Notion')
+    expect(row.textContent).not.toContain('同步失败')
+    openMenu(row)
+    await act(
+      async () => void fireEvent.click(screen.getByRole('menuitem', { name: '重新写入 Notion' }))
+    )
+    expect(api.email.resync).toHaveBeenCalledWith(101, { dryRun: false, replaceExisting: false })
+    cleanup()
+    expect(openMenu(renderRow()).some((l) => l.includes('Notion'))).toBe(false)
   })
 
   test('加入批量选择：进入批量模式并勾上', () => {

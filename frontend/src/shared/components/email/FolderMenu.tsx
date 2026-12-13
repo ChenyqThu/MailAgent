@@ -30,6 +30,7 @@ import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { flattenFolderTree, type FolderNode } from '@shared/lib/folderTree'
 import { DUR } from '@shared/lib/gsap'
@@ -81,49 +82,53 @@ function FolderRow({
   const [iconActive, setIconActive] = useState(false)
   return (
     <div className="flex items-center gap-0.5">
-      <button
-        type="button"
-        onClick={onSelect}
-        onPointerEnter={() => setIconActive(true)}
-        onPointerLeave={() => setIconActive(false)}
-        onFocus={() => setIconActive(true)}
-        onBlur={() => setIconActive(false)}
-        title={title}
-        style={depth > 0 ? { paddingLeft: `${8 + depth * 14}px` } : undefined}
-        className={cn(
-          'row relative flex-1 min-w-0 flex items-center gap-2 h-[30px] px-2 rounded-[var(--r-ctl)]',
-          'text-body text-left transition-colors duration-fast',
-          selected
-            ? 'row-selected acc-select text-ink-fg font-medium'
-            : 'text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg active:bg-ink-4'
-        )}
-      >
-        <AnimatedIconActiveProvider active={iconActive}>{icon}</AnimatedIconActiveProvider>
-        <span className="flex-1 truncate">{label}</span>
-        {count !== null && count > 0 ? (
-          <span className="shrink-0 text-meta font-mono text-ink-fg-2 tabular-nums">
-            {count.toLocaleString(i18n?.language || undefined)}
-          </span>
-        ) : null}
-      </button>
-      <button
-        type="button"
-        onClick={onTogglePin}
-        aria-pressed={pinned}
-        title={pinned ? t('list.folder.unpin') : t('list.folder.pin')}
-        aria-label={
-          pinned
-            ? t('list.folder.unpinNamed', { name: label })
-            : t('list.folder.pinNamed', { name: label })
-        }
-        className={cn(
-          'shrink-0 w-6 h-6 flex items-center justify-center rounded-[var(--r-ctl)]',
-          'transition-colors duration-fast',
-          pinned ? 'text-coral hover:bg-coral/15' : 'text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3'
-        )}
-      >
-        <Pin size={12} strokeWidth={2} fill={pinned ? 'currentColor' : 'none'} />
-      </button>
+      <HoverTip text={title === label ? '' : title} asChild>
+        <button
+          type="button"
+          onClick={onSelect}
+          onPointerEnter={() => setIconActive(true)}
+          onPointerLeave={() => setIconActive(false)}
+          onFocus={() => setIconActive(true)}
+          onBlur={() => setIconActive(false)}
+          style={depth > 0 ? { paddingLeft: `${8 + depth * 14}px` } : undefined}
+          className={cn(
+            'row relative flex-1 min-w-0 flex items-center gap-2 h-[30px] px-2 rounded-[var(--r-ctl)]',
+            'text-body text-left transition-colors duration-fast',
+            selected
+              ? 'row-selected acc-select text-ink-fg font-medium'
+              : 'text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg active:bg-ink-4'
+          )}
+        >
+          <AnimatedIconActiveProvider active={iconActive}>{icon}</AnimatedIconActiveProvider>
+          <span className="flex-1 truncate">{label}</span>
+          {count !== null && count > 0 ? (
+            <span className="shrink-0 text-meta font-mono text-ink-fg-2 tabular-nums">
+              {count.toLocaleString(i18n?.language || undefined)}
+            </span>
+          ) : null}
+        </button>
+      </HoverTip>
+      <HoverTip text={pinned ? t('list.folder.unpin') : t('list.folder.pin')} asChild>
+        <button
+          type="button"
+          onClick={onTogglePin}
+          aria-pressed={pinned}
+          aria-label={
+            pinned
+              ? t('list.folder.unpinNamed', { name: label })
+              : t('list.folder.pinNamed', { name: label })
+          }
+          className={cn(
+            'shrink-0 w-6 h-6 flex items-center justify-center rounded-[var(--r-ctl)]',
+            'transition-colors duration-fast',
+            pinned
+              ? 'text-coral hover:bg-coral/15'
+              : 'text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3'
+          )}
+        >
+          <Pin size={12} strokeWidth={2} fill={pinned ? 'currentColor' : 'none'} />
+        </button>
+      </HoverTip>
     </div>
   )
 }
@@ -138,7 +143,10 @@ export function FolderMenu({
   onPinRejected
 }: FolderMenuProps): React.ReactElement | null {
   const { t } = useTranslation()
-  const sechdrClass = useCjkMonoSwap('nav-panel-sechdr text-micro font-mono uppercase', 'nav-panel-sechdr text-aux')
+  const sechdrClass = useCjkMonoSwap(
+    'nav-panel-sechdr text-micro font-mono uppercase',
+    'nav-panel-sechdr text-aux'
+  )
   const view = useEmailFilter((s) => s.view)
   const customMailbox = useEmailFilter((s) => s.customMailbox)
   const togglePin = usePinnedFolders((s) => s.toggle)
@@ -155,7 +163,8 @@ export function FolderMenu({
     queryKey: qk.mailboxes(),
     queryFn: () => mailApi.email.listMailboxes(),
     staleTime: 30_000,
-    enabled: open
+    enabled: open,
+    meta: { optional: '只用来显示未读数，读不到就不显示数字' }
   })
   const mailboxes = mailboxData ?? []
 
@@ -216,9 +225,7 @@ export function FolderMenu({
         'max-h-[420px] overflow-y-auto scrollbar-thin'
       )}
     >
-      <h2 className={sechdrClass}>
-        {t('nav.section.mailboxes')}
-      </h2>
+      <h2 className={sechdrClass}>{t('nav.section.mailboxes')}</h2>
       {mailboxEntries.map((entry) => {
         const entryView = entry.view
         if (entryView === undefined) return null
@@ -242,9 +249,7 @@ export function FolderMenu({
       })}
       {folderRows.length > 0 ? (
         <>
-          <h2 className={sechdrClass}>
-            {t('nav.section.folders')}
-          </h2>
+          <h2 className={sechdrClass}>{t('nav.section.folders')}</h2>
           {folderRows.map(({ node, depth }) => (
             <FolderRow
               key={node.imapName}

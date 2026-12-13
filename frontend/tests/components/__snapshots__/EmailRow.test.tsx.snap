@@ -823,9 +823,13 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
         ·
       </span>
       <span
-        class="ai-failed ai-bit"
+        class="relative inline-flex items-center"
       >
-        SYNC FAILED
+        <span
+          class="ai-failed ai-bit"
+        >
+          Not written to Notion
+        </span>
       </span>
       <span
         class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
@@ -1681,9 +1685,13 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
         ·
       </span>
       <span
-        class="ai-failed ai-bit"
+        class="relative inline-flex items-center"
       >
-        SYNC FAILED
+        <span
+          class="ai-failed ai-bit"
+        >
+          Not written to Notion
+        </span>
       </span>
       <span
         class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"

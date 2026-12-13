@@ -20,7 +20,7 @@
     "filter": {
       "unread": "未读",
       "flagged": "已标旗",
-      "failed": "同步失败"
+      "failed": "未写入 Notion"
     },
     "group": {
       "pinned": "已置顶",
@@ -165,7 +165,7 @@
     "remoteImages": {
       "notice": "为保护隐私，已拦截 {n, plural, =1 {1 张远程图片} other {# 张远程图片}}。",
       "load": "加载图片",
-      "loadFailed": "这次没能加载远程图片，请再试一次。",
+      "loadFailed": "这次没能加载远程图片，可以点「加载图片」重新加载。",
       "partial": "还有 {n, plural, =1 {1 张远程图片} other {# 张远程图片}}没能加载。",
       "placeholderAlt": "已拦截的远程图片"
     },
@@ -189,6 +189,8 @@
       "reveal": "在文件夹中显示",
       "downloadDerived": "下载转换后的 {format}（{size}）",
       "moreFor": "{name} 的更多操作",
+      "jumpToMessage": "跳到这封邮件",
+      "fromSource": "来自 {sender}",
       "savedTo": "已保存到「下载」文件夹：{name}",
       "savedAll": "已保存 {n} 个附件到「下载」文件夹",
       "openBlocked": "为了安全，这类文件不能直接打开。可以先下载，确认来源可信后再从「下载」文件夹里打开。",
@@ -224,7 +226,10 @@
     "expandThread": "展开线程（{n} 封）",
     "collapseThread": "收起线程",
     "important": "重要",
-    "syncFailed": "同步失败",
+    "syncFailed": "未写入 Notion",
+    "syncFailedHint": "这封邮件没写进 Notion。可以在右键菜单里选「重新写入 Notion」。",
+    "syncDeadHint": "这封邮件多次写入 Notion 都没成功。可以在右键菜单里选「重新写入 Notion」。",
+    "rewriteNotion": "重新写入 Notion",
     "new": "新邮件",
     "attachmentCount": "{count} 个附件",
     "menu": "邮件操作",
@@ -249,6 +254,15 @@
         "retrying": "分析失败，稍后会自动重试",
         "pending": "正在分析…",
         "reviewed": "已分析"
+      },
+      "errorReason": {
+        "timeout": "AI 服务等太久没有回应。可以点「重新分析」再来一次。",
+        "quota": "AI 服务的额度或调用次数用完了。稍后再点「重新分析」，或到「设置」换一个模型。",
+        "tooLong": "这封邮件太长，超出了模型一次能读的长度。可以到「设置」换一个能读更长内容的模型。",
+        "auth": "AI 服务拒绝了访问，可能是密钥失效。请到「设置」检查模型和密钥。",
+        "model": "AI 服务暂时不可用。稍后点「重新分析」，或到「设置」换一个模型。",
+        "notion": "这封邮件还没写入 Notion，写入后会自动分析。",
+        "other": "分析没能完成。可以点「重新分析」再来一次。"
       },
       "analyze": "开始分析",
       "reanalyze": "重新分析"
@@ -327,14 +341,16 @@
     "subjectPlaceholder": "（无主题）",
     "send": "发送",
     "saveDraftClose": "存草稿并关闭",
-    "saveDraftCloseHint": "存成草稿后关闭。只保存不关闭按",
+    "saveDraftCloseHint": "存成草稿后关闭，按 {key} 也一样。只保存不关闭按",
     "savedAt": "已保存 {time}",
     "newTitle": "新邮件",
+    "scrimBlocked": "写了内容，点外面不会关闭。按 {key} 或点 × 存草稿并关闭。",
     "savedReply": {
       "notice": "你在 {time} 存过一封「{mode}」草稿",
       "continue": "接着写那一封"
     },
     "discard": "丢弃",
+    "discardHint": "丢弃没保存的内容，{n} 秒内可撤销",
     "cancel": "取消",
     "close": "关闭",
     "untitled": "（无主题）",
@@ -349,6 +365,7 @@
     "aiRedraftEmpty": "AI 这次没有给出回复建议，正文没有改动",
     "aiRedraftFail": "AI 没能起草回复",
     "aiRedraftItem": "重新起草回复",
+    "aiRedraftCommand": "AI 重新起草回复（换掉正文）",
     "aiRedraftLate": "AI 新起草的回复好了。你在等待期间改过正文，所以没有替换。",
     "aiRedraftReplace": "替换正文",
     "aiRedraftAppend": "插到末尾",
@@ -493,6 +510,7 @@
       "codeBlock": "代码块",
       "divider": "分割线",
       "image": "插入图片",
+      "mentionFailed": "联系人查不到，稍后再试",
       "imageUrl": "图片地址",
       "imageApply": "插入",
       "imageFromFile": "从文件选择图片",
@@ -525,7 +543,23 @@
       "slashOlSub": "编号列表",
       "slashQuoteSub": "引用一段文字",
       "slashCodeSub": "等宽代码",
-      "slashHrSub": "水平分隔线"
+      "slashHrSub": "水平分隔线",
+      "slashGroupActions": "撰写动作",
+      "slashTableSub": "插入 3×3 表格",
+      "slashSignature": "签名",
+      "slashSignatureSub": "在这里插入签名",
+      "slashAttach": "附件",
+      "slashAttachSub": "选择要附上的文件",
+      "slashLibrary": "资料库",
+      "slashLibrarySub": "从资料库选文件作附件",
+      "slashPolish": "润色",
+      "slashPolishSub": "AI 润色这一段或选中的文字",
+      "slashShorten": "缩短",
+      "slashShortenSub": "AI 把这一段改得更简短",
+      "slashFormal": "改正式",
+      "slashFormalSub": "AI 把这一段改得更正式",
+      "slashTranslate": "翻译",
+      "slashTranslateSub": "AI 把这一段中英互译"
     },
     "sendConfirm": {
       "title": "发送给 {n} 位收件人？",
@@ -540,12 +574,7 @@
     },
     "toast": {
       "draftOk": "草稿已保存到草稿箱",
-      "sendOk": "邮件已发送",
       "sending": "正在发送…",
-      "sendScheduled": "{n} 秒后发出",
-      "sendScheduledTo": "「{subject}」{n} 秒后发给 {name}",
-      "sendScheduledNoSubject": "{n} 秒后发给 {name}",
-      "recipientAndMore": "{name} 和另外 {others} 人",
       "sendUndone": "已撤销发送，邮件放回了撰写窗口",
       "undoTooLateSending": "邮件正在发出，来不及撤销了",
       "undoTooLateSent": "邮件已经发出，来不及撤销了",
@@ -583,7 +612,7 @@
     "deleteDraft": "删除草稿",
     "signature": "签名",
     "signatureInsert": "在光标处插入签名",
-    "signatureEmpty": "未设置签名（在 设置 → 账户 中配置）",
+    "signatureEmpty": "还没有签名，可以在「设置 → 账户与同步」里添加",
     "importance": "重要性",
     "importanceHigh": "高",
     "importanceNormal": "普通",
@@ -595,10 +624,12 @@
     }
   },
   "toolbarToast": {
+    "rewriteNotionOk": "已重新写入 Notion",
+    "rewriteNotionFail": "没能写入 Notion",
     "draftOk": "已打开 Mail.app 回复草稿",
     "draftFailNoBin": "还没有设置 Mail.app 里要用的邮箱账户。请到「设置」里填写后再试。",
     "draftFailAuto": "系统没有允许 MailAgent 控制 Mail.app。请到「系统设置 → 隐私与安全性 → 自动化」里打开。",
-    "draftFailMail": "Mail.app 没有响应。请确认它已经打开，再试一次。",
+    "draftFailMail": "Mail.app 没有响应。请确认它已经打开，再点一次起草。",
     "draftFailGeneric": "没能创建草稿",
     "resyncOk": "已重传到 Notion",
     "resyncOkDry": "试跑完成，没有写入任何内容",
@@ -616,7 +647,7 @@
     "llmOk": "分析完成",
     "llmOkDry": "试跑完成，没有写入任何内容",
     "llmFailGeneric": "没能分析这封邮件",
-    "llmFailNotSynced": "这封邮件还没有同步到 Notion，等同步完成后再试。"
+    "llmFailNotSynced": "这封邮件还没写入 Notion，写入后再试。"
   },
   "toolbarConfirm": {
     "resyncTitle": "重传到 Notion？",
@@ -649,8 +680,31 @@
     "resyncMenu": "重传 Notion…",
     "collapsedNote": "其中 {n} 封在折叠的分组里",
     "estimate": "预估 ~{seconds}s · ${cost}",
-    "exit": "退出 (Esc)",
-    "exitTooltip": "退出批量模式 (Esc)"
+    "exit": "退出",
+    "exitTooltip": "退出批量模式",
+    "pin": "置顶",
+    "unpin": "取消置顶"
+  },
+  "emailPalette": {
+    "list": {
+      "title": "邮件列表",
+      "unreadOff": "不再只看未读邮件",
+      "flaggedOff": "不再只看已标旗邮件",
+      "hasAttachOff": "不再只看有附件的邮件",
+      "sortDir": "排序方向改为：{dir}"
+    },
+    "batch": {
+      "title": "选中的 {n} 封邮件",
+      "markRead": "把选中的 {n} 封标为已读",
+      "markUnread": "把选中的 {n} 封标为未读",
+      "flag": "给选中的 {n} 封标旗",
+      "unflag": "取消选中的 {n} 封的旗标",
+      "markDone": "把选中的 {n} 封标记完成",
+      "pin": "置顶选中的 {n} 封",
+      "unpin": "取消置顶选中的 {n} 封",
+      "archive": "归档选中的 {n} 封",
+      "moveTo": "把选中的 {n} 封移到…"
+    }
   },
   "batchToast": {
     "running": "{op}：{done}/{total}",
@@ -691,6 +745,7 @@
     "cacheWriteFailed": "译文已临时显示，但写入缓存失败（重新打开需重新翻译）",
     "retry": "重试",
     "showOriginal": "显示原文",
+    "unsavedNote": "译文没存下来，重新打开要再翻一次",
     "showTranslation": "显示译文",
     "retranslate": "重新翻译",
     "noKey": "还没有配置 AI 服务的访问密钥。请到「设置」里填写后再试。",
@@ -844,6 +899,40 @@
       "authTitle": "登录到期",
       "lastRefresh": "最近刷新：{time}",
       "oauthErrorHint": "可能登录已失效：重新认证即可恢复，也可以把邮件源切回 Mail.app。"
+    }
+  },
+  "mailToolCard": {
+    "draftReply": {
+      "title": "回复草稿",
+      "modeReply": "仅答复发件人",
+      "modeReplyAll": "答复全部",
+      "pendingHint": "回复邮件 #{id} · {mode}（可编辑后再确认）",
+      "to": "收件人",
+      "cc": "抄送",
+      "bcc": "密送",
+      "derivedPlaceholder": "留空则按「答复全部」自动填写",
+      "approve": "创建草稿",
+      "done": "草稿已创建。",
+      "doneEdited": "草稿已创建（含你的修改）。",
+      "folder": "文件夹",
+      "savedToDrafts": "已存入草稿箱",
+      "error": "没能创建草稿",
+      "emptyBody": "（空）"
+    },
+    "notionWrite": {
+      "title": "重新写入 Notion",
+      "pendingHint": "把邮件 #{id} 重新写入 Notion",
+      "pendingDetail": "按本机保存的邮件重建它的 Notion 页面，重复执行也不会多出页面。",
+      "approve": "重新写入",
+      "recreated": "已重建 Notion 页面。",
+      "updated": "已更新 Notion 页面。",
+      "unchanged": "Notion 页面已是最新。",
+      "error": "没能写入 Notion",
+      "email": "邮件 #{id}",
+      "oldPage": "旧页面 {id}…",
+      "noOldPage": "（无旧页面）",
+      "newPage": "新页面 {id}…",
+      "noNewPage": "（无）"
     }
   }
 }

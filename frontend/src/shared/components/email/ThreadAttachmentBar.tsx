@@ -19,9 +19,9 @@
 //     THUMBNAIL_RENDER_LIMIT of them, to bound the readDataUrl fan-out); larger
 //     images / the rest / non-images show a type icon and read on preview-click;
 //   - each card labels its source (sender · relative time) and offers persistent
-//     preview (lightbox) / open / download plus a "More" menu. Clicking a card
-//     from an earlier message jumps to that message; clicking one of the open
-//     message's own cards opens the file itself.
+//     preview (lightbox) / open / download plus a "More" menu. Clicking any card
+//     opens the file itself; cards from an earlier message offer 「跳到这封邮件」
+//     in their "More" menu.
 //
 // This is the only place the open message's attachments appear, so the strip
 // starts expanded when it has any.
@@ -30,16 +30,19 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  CornerDownRight,
   Download,
   ExternalLink,
   Eye,
   FileDown,
   FolderOpen,
   LibraryBig,
+  Mail,
   Paperclip
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
@@ -47,7 +50,7 @@ import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useLibraryFileActions } from '@shared/components/library/useLibraryFileActions'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { isAttachmentOpenBlocked } from '@shared/lib/attachmentOpenPolicy'
-import { isWebBuild } from '@shared/lib/buildTarget'
+import { caps } from '@shared/lib/caps'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { formatFileSize, formatRelativeTime } from '@shared/format'
 import { parseSender } from '@shared/lib/mail_parse'
@@ -168,7 +171,7 @@ export function ThreadAttachmentBar({
   const titleClass = useCjkMonoSwap('text-meta font-mono uppercase')
   const libraryActions = useLibraryFileActions()
   // 网页版拿不到本机文件，只有预览和下载。
-  const canOpen = !isWebBuild()
+  const canOpen = caps.nativeFiles
 
   // Thread members. `EmailMeta` carries no attachment info (research §2), so the
   // list only tells us WHICH siblings to probe, plus their sender/date for the
@@ -470,7 +473,18 @@ export function ThreadAttachmentBar({
     t
   ])
 
-  const moreItems = (a: Attachment): PopmenuItem[] => [
+  const moreItems = (a: Attachment, sourceId: number): PopmenuItem[] => [
+    ...(sourceId !== activeInternalId
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'jump',
+            label: t('emailDetail.attachmentBar.jumpToMessage'),
+            icon: <Mail size={13} />,
+            onSelect: () => setActive(sourceId, { navTarget: true })
+          }
+        ]
+      : []),
     ...(canOpen
       ? [
           {
@@ -506,7 +520,21 @@ export function ThreadAttachmentBar({
       : [])
   ]
 
-  if (cards.length === 0) return null
+  if (cards.length === 0) {
+    // 较早回复的附件列表还在读：先占住标题行的位置，读到了不再把正文往下推。
+    if (fullyLoaded || siblingIds.length === 0) return null
+    return (
+      <div
+        data-testid="attachment-bar-placeholder"
+        aria-hidden
+        className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2/40 px-3 py-2"
+      >
+        <div className="flex min-h-[24px] items-center">
+          <Skeleton rows={1} width="1/2" className="flex-1" />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <section
@@ -514,7 +542,7 @@ export function ThreadAttachmentBar({
       // 主题 v3 圆角四档: 卡片档 = --r-card(12). 原 rounded-lg(8) 是 v1
       // Tailwind 圆角表的遗留 (DESIGN.md §4.2 已标 superseded), 与同页
       // AI Fields 卡 (--r-card) 对不齐 (owner 实机 review 点名)。
-      className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2/40 px-3 py-2"
+      className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2/40 px-3 py-2 animate-in fade-in duration-150 motion-reduce:animate-none"
     >
       {/* min-h 锁死行高 = 展开态最高子元素 ("全部下载" 按钮 py-1 + text-meta
           = 24px)。不锁的话折叠态行高只有 16px (toggle 无 padding), 展开时
@@ -608,16 +636,26 @@ export function ThreadAttachmentBar({
                 )}
               >
                 <HoverTip
-                  text={`${a.filename}\n${typeLabel} · ${sizeLabel}`}
+                  text={[
+                    a.filename,
+                    `${typeLabel} · ${sizeLabel}`,
+                    ...(!isActiveSource && src
+                      ? [
+                          t('emailDetail.attachmentBar.fromSource', {
+                            sender: src.date
+                              ? `${src.label} · ${formatRelativeTime(src.date)}`
+                              : src.label
+                          })
+                        ]
+                      : [])
+                  ].join('\n')}
                   side="bottom"
                   portal
                   className="w-full min-w-0"
                 >
                   <button
                     type="button"
-                    onClick={
-                      isActiveSource ? openFile : () => setActive(c.sourceId, { navTarget: true })
-                    }
+                    onClick={openFile}
                     className={cn(
                       'flex flex-col text-left w-full min-w-0',
                       'hover:bg-ink-4 transition-colors duration-fast'
@@ -674,9 +712,17 @@ export function ThreadAttachmentBar({
                         </div>
                       ) : (
                         src && (
-                          <div className="mt-0.5 text-meta text-ink-fg-3 truncate">
-                            {src.label}
-                            {src.date && <span> · {formatRelativeTime(src.date)}</span>}
+                          <div className="mt-0.5 flex items-center gap-0.5 text-meta text-ink-fg-3 min-w-0">
+                            <CornerDownRight
+                              size={10}
+                              strokeWidth={2}
+                              aria-hidden
+                              className="shrink-0"
+                            />
+                            <span className="truncate">
+                              {src.label}
+                              {src.date && <span> · {formatRelativeTime(src.date)}</span>}
+                            </span>
                           </div>
                         )
                       )}
@@ -687,51 +733,54 @@ export function ThreadAttachmentBar({
                   hit area below the a11y floor. */}
                 <div className="flex items-center gap-0.5 px-1.5 pb-1 pt-0.5">
                   {isImage && (
-                    <button
-                      type="button"
-                      aria-label={t('emailDetail.attachmentBar.preview')}
-                      title={t('emailDetail.attachmentBar.preview')}
-                      onClick={() => void preview(a)}
-                      className={cn(
-                        'grid place-items-center w-6 h-6 rounded cursor-pointer',
-                        'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
-                        'transition-colors duration-fast'
-                      )}
-                    >
-                      <Eye size={13} strokeWidth={2} />
-                    </button>
+                    <HoverTip asChild text={t('emailDetail.attachmentBar.preview')} portal>
+                      <button
+                        type="button"
+                        aria-label={t('emailDetail.attachmentBar.preview')}
+                        onClick={() => void preview(a)}
+                        className={cn(
+                          'grid place-items-center w-6 h-6 rounded cursor-pointer',
+                          'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
+                          'transition-colors duration-fast'
+                        )}
+                      >
+                        <Eye size={13} strokeWidth={2} />
+                      </button>
+                    </HoverTip>
                   )}
                   {canOpen && (
+                    <HoverTip asChild text={t('emailDetail.attachmentBar.open')} portal>
+                      <button
+                        type="button"
+                        aria-label={t('emailDetail.attachmentBar.open')}
+                        onClick={() => void openInSystem(a, 'open')}
+                        className={cn(
+                          'grid place-items-center w-6 h-6 rounded cursor-pointer',
+                          'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
+                          'transition-colors duration-fast'
+                        )}
+                      >
+                        <ExternalLink size={13} strokeWidth={2} />
+                      </button>
+                    </HoverTip>
+                  )}
+                  <HoverTip asChild text={t('emailDetail.attachmentBar.download')} portal>
                     <button
                       type="button"
-                      aria-label={t('emailDetail.attachmentBar.open')}
-                      title={t('emailDetail.attachmentBar.open')}
-                      onClick={() => void openInSystem(a, 'open')}
+                      aria-label={t('emailDetail.attachmentBar.download')}
+                      onClick={() => void download(a)}
                       className={cn(
                         'grid place-items-center w-6 h-6 rounded cursor-pointer',
                         'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
                         'transition-colors duration-fast'
                       )}
                     >
-                      <ExternalLink size={13} strokeWidth={2} />
+                      <Download size={13} strokeWidth={2} />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={t('emailDetail.attachmentBar.download')}
-                    title={t('emailDetail.attachmentBar.download')}
-                    onClick={() => void download(a)}
-                    className={cn(
-                      'grid place-items-center w-6 h-6 rounded cursor-pointer',
-                      'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
-                      'transition-colors duration-fast'
-                    )}
-                  >
-                    <Download size={13} strokeWidth={2} />
-                  </button>
+                  </HoverTip>
                   <OverflowMenu
                     label={t('emailDetail.attachmentBar.moreFor', { name: a.filename })}
-                    items={moreItems(a)}
+                    items={moreItems(a, c.sourceId)}
                     width={248}
                     className="h-6 w-6 rounded text-ink-fg-3"
                   />

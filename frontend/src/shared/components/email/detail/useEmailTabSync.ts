@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useViewMemory } from '@shared/hooks/useViewMemory'
 import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
@@ -25,8 +26,6 @@ import {
   clearObjectTabDraft,
   clearTabCloseRequest,
   closeObjectTab,
-  getObjectTabScroll,
-  saveObjectTabScroll,
   setObjectTabTitle,
   tabsInert,
   useTabCloseGuard,
@@ -263,34 +262,11 @@ export function useEmailTabSync({
     if (detailData.subject) setObjectTabTitle('email', internalId, detailData.subject)
   }, [internalId, detailData])
 
-  // 每标签滚动位置：onScroll 只写 ref，切走落快照；切回在详情就绪后恢复一次。
-  const lastScrollTopRef = useRef(0)
-  useEffect(() => {
-    if (internalId === null) return
-    const id = internalId
-    return () => {
-      saveObjectTabScroll('email', id, lastScrollTopRef.current)
-    }
-  }, [internalId])
-
-  const scrollRestoredForRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (internalId === null) return
-    if (detailData?.internal_id !== internalId) return
-    if (scrollRestoredForRef.current === internalId) return
-    scrollRestoredForRef.current = internalId
-    const stored = getObjectTabScroll('email', internalId)
-    lastScrollTopRef.current = 0
-    const el = bodyScopeRef.current
-    if (el && stored > 0) {
-      el.scrollTop = stored
-      lastScrollTopRef.current = el.scrollTop
-    }
-  }, [internalId, detailData, bodyScopeRef])
-
-  const handleBodyScroll = useCallback((scrollTop: number) => {
-    lastScrollTopRef.current = scrollTop
-  }, [])
+  // 每标签滚动位置：切走记下，切回在详情就绪后恢复；第一次打开的邮件从顶部开始。
+  const { onScroll: handleBodyScroll } = useViewMemory('email', internalId, {
+    scrollRef: bodyScopeRef,
+    ready: internalId !== null && detailData?.internal_id === internalId
+  })
 
   // Warm reply / reply-all compose plans after 600ms settle. 存过的回复草稿也先查一下还在不在，
   // 按回复时就不用等。

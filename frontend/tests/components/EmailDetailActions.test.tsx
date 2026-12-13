@@ -356,7 +356,7 @@ describe('旗标与已读', () => {
     })
     const strip = screen.getByText('AI 分析没能读取').parentElement!
     await act(async () => {
-      fireEvent.click(within(strip).getByRole('button', { name: '重试' }))
+      fireEvent.click(within(strip).getByRole('button', { name: '重新加载' }))
     })
     await waitFor(() => expect(screen.queryByText('AI 分析没能读取')).toBeNull())
   })
@@ -594,14 +594,14 @@ describe('重新分析', () => {
     expect(toasts()[0].title).toBe('没能分析这封邮件')
   })
 
-  test('还没同步到 Notion：说明要等同步，不说邮件不在了', async () => {
+  test('还没写入 Notion：说明要等写入，不说邮件不在了', async () => {
     await openUnanalyzed()
     api.llm.run.mockRejectedValue(
       Object.assign(new Error('email not synced to Notion yet'), { code: 'E_NOT_FOUND' })
     )
     await click('开始分析')
     await waitFor(() => expect(toasts()).toHaveLength(1))
-    expect(toasts()[0].detail).toBe('这封邮件还没有同步到 Notion，等同步完成后再试。')
+    expect(toasts()[0].detail).toBe('这封邮件还没写入 Notion，写入后再试。')
   })
 
   test('成功后丢掉按旧建议备好的回复内容', async () => {

@@ -11,16 +11,17 @@
 // (buildToolA2UIPayload) so the card and the audit payload can never diverge.
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { PenLine } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
+import { formatList } from '@shared/lib/formatList'
+
 import { buildToolA2UIPayload, type DraftReplyCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import {
-  deriveCardPhase,
-  postApprovalEdit,
-  toolErrorDetail
-} from '../_cardShell.lib'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 function propsOf(args: unknown, result: unknown): DraftReplyCardProps {
   const payload = buildToolA2UIPayload('email_draft_reply', { args, result })
@@ -43,9 +44,10 @@ function parseRecipients(text: string): string[] {
 
 export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { args, result, toolCallId, respondToApproval } = props
+  const { t } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   const phase = deriveCardPhase(props)
   const data = propsOf(args, result)
-  const errorDetail = phase === 'error' ? toolErrorDetail(result) : null
   // composer-parity dogfood-2 #3 — the proposed fields stream in (input-streaming → input-available),
   // so the card first mounts while args are still empty; a plain useState latched '' and never caught
   // up → the textarea stayed empty until execution. Track the user's own edit separately and, until
@@ -85,15 +87,22 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
   const onReject = (reason?: string): Promise<void> =>
     respondToApproval({ approved: false, reason })
 
-  const modeLabel = data.mode === 'reply' ? '仅答复发件人' : '答复全部'
+  const modeLabel = t(
+    data.mode === 'reply'
+      ? 'mailToolCard.draftReply.modeReply'
+      : 'mailToolCard.draftReply.modeReplyAll'
+  )
+  const title = t('mailToolCard.draftReply.title')
 
   return (
-    <CardFrame icon={<PenLine size={13} strokeWidth={2} />} title="回复草稿" phase={phase}>
+    <CardFrame icon={<PenLine size={13} strokeWidth={2} />} title={title} phase={phase}>
       {phase === 'pending' ? (
         <div className="space-y-2">
-          <div className="text-aux text-ink-fg-2">{`回复邮件 #${data.internalId} · ${modeLabel}（可编辑后再确认）`}</div>
+          <div className="text-aux text-ink-fg-2">
+            {t('mailToolCard.draftReply.pendingHint', { id: data.internalId, mode: modeLabel })}
+          </div>
           <RecipientField
-            label="收件人"
+            label={t('mailToolCard.draftReply.to')}
             value={toText}
             onChange={(v) => {
               setEdited(true)
@@ -101,7 +110,7 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
             }}
           />
           <RecipientField
-            label="抄送"
+            label={t('mailToolCard.draftReply.cc')}
             value={ccText}
             onChange={(v) => {
               setEdited(true)
@@ -110,7 +119,7 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
           />
           {(data.bcc.length > 0 || bccText.length > 0) && (
             <RecipientField
-              label="密送"
+              label={t('mailToolCard.draftReply.bcc')}
               value={bccText}
               onChange={(v) => {
                 setEdited(true)
@@ -131,30 +140,34 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
           <ApprovalActions
             onApprove={onApprove}
             onReject={onReject}
-            approveLabel="创建草稿"
+            approveLabel={t('mailToolCard.draftReply.approve')}
             rejectReason
           />
         </div>
       ) : phase === 'done' ? (
         <div className="space-y-1.5">
           <div className="text-aux text-ink-fg">
-            草稿已创建{data.userEdited ? '（含你的修改）' : ''}。
+            {t(
+              data.userEdited
+                ? 'mailToolCard.draftReply.doneEdited'
+                : 'mailToolCard.draftReply.done'
+            )}
           </div>
           <RecipientSummary data={data} />
-          <div className="text-meta text-ink-fg-2">
-            {data.mailbox ? `文件夹：${data.mailbox}` : '已存入草稿箱'}
+          <div className={cn(metaCls, 'text-ink-fg-2')}>
+            {data.mailbox
+              ? t('common.labelValue', {
+                  label: t('mailToolCard.draftReply.folder'),
+                  value: data.mailbox
+                })
+              : t('mailToolCard.draftReply.savedToDrafts')}
             {data.draftId ? ` · ${data.draftId}` : ''}
           </div>
           <DraftBodyPreview body={data.bodyMarkdown} />
         </div>
       ) : phase === 'error' ? (
-        // issue #70 — surface the reason the part already carries instead of only the generic line.
-        <div className="space-y-1">
-          <div className="text-aux text-fail">创建草稿失败，请重试或让助手重新发起。</div>
-          {errorDetail != null && (
-            <div className="break-words font-mono text-meta text-ink-fg-2">{errorDetail}</div>
-          )}
-        </div>
+        // issue #70 — 说出失败原因（原文进「复制详情」），并可让 AI 重试。
+        <ToolRunFailure title={t('mailToolCard.draftReply.error')} action={title} result={result} />
       ) : (
         <>
           <RecipientSummary data={data} />
@@ -176,13 +189,14 @@ function RecipientField({
   value: string
   onChange: (v: string) => void
 }): React.JSX.Element {
+  const { t } = useTranslation()
   return (
     <div>
       <div className="mb-0.5 text-meta font-medium text-ink-fg-2">{label}</div>
       <input
         type="text"
         value={value}
-        placeholder="留空＝自动按答复全部派生"
+        placeholder={t('mailToolCard.draftReply.derivedPlaceholder')}
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus:border-coral/50"
         aria-label={label}
@@ -193,21 +207,33 @@ function RecipientField({
 
 /** Read-only recipient-override summary (done / authorized states); hidden when derived. */
 function RecipientSummary({ data }: { data: DraftReplyCardProps }): React.JSX.Element | null {
+  const { t, i18n } = useTranslation()
+  const metaCls = useCjkMonoSwap('text-meta')
   if (data.to.length === 0 && data.cc.length === 0 && data.bcc.length === 0) return null
+  const line = (key: 'to' | 'cc' | 'bcc', list: string[]): React.JSX.Element | null =>
+    list.length > 0 ? (
+      <div>
+        {t('common.labelValue', {
+          label: t(`mailToolCard.draftReply.${key}`),
+          value: formatList(list, i18n.language, 'unit')
+        })}
+      </div>
+    ) : null
   return (
-    <div className="text-meta text-ink-fg-2">
-      {data.to.length > 0 && <div>{`收件人：${data.to.join('，')}`}</div>}
-      {data.cc.length > 0 && <div>{`抄送：${data.cc.join('，')}`}</div>}
-      {data.bcc.length > 0 && <div>{`密送：${data.bcc.join('，')}`}</div>}
+    <div className={cn(metaCls, 'text-ink-fg-2')}>
+      {line('to', data.to)}
+      {line('cc', data.cc)}
+      {line('bcc', data.bcc)}
     </div>
   )
 }
 
 /** Read-only body preview (done / authorized / terminal states). */
 function DraftBodyPreview({ body }: { body: string }): React.JSX.Element {
+  const { t } = useTranslation()
   return (
     <pre className="scrollbar-thin mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-meta leading-relaxed text-ink-fg-1">
-      {body || '（空）'}
+      {body || t('mailToolCard.draftReply.emptyBody')}
     </pre>
   )
 }

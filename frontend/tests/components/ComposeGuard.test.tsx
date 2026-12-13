@@ -358,6 +358,26 @@ describe('ComposeNewModal 离开守卫 — scrim/× 经守卫桥', () => {
     expect(mockDraft).not.toHaveBeenCalled()
   })
 
+  test('写了内容 → 点遮罩不关，提示按 Esc 或点 × 存草稿并关闭（compose-n06）', async () => {
+    await openNewModalReady()
+    const scrim = screen.getByRole('dialog').parentElement!.parentElement!
+    fireEvent.change(screen.getByLabelText('主题'), { target: { value: '写了一半' } })
+    fireEvent.pointerDown(scrim)
+    fireEvent.click(scrim)
+    expect(useComposeNewStore.getState().open).toBe(true)
+    expect(mockDraft).not.toHaveBeenCalled()
+    expect(useToastStore.getState().items.some((i) => /Esc/.test(i.title))).toBe(true)
+  })
+
+  test('没写过 → 点遮罩直接关', async () => {
+    await openNewModalReady()
+    const scrim = screen.getByRole('dialog').parentElement!.parentElement!
+    fireEvent.pointerDown(scrim)
+    fireEvent.click(scrim)
+    await waitFor(() => expect(useComposeNewStore.getState().open).toBe(false))
+    expect(mockDraft).not.toHaveBeenCalled()
+  })
+
   test('发送确认框 (portal 到 body) 内 Tab → 浮窗 trap 不抢焦点 (codex F3)', async () => {
     await openNewModalReady()
     const toField = screen.getByLabelText('收件人')

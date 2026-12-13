@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@shared/lib/cn'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 
 interface ResyncConfirmProps {
   open: boolean
@@ -50,13 +51,14 @@ export function ResyncConfirmDialog({
 
   if (!shouldRender) return null
   return createPortal(
-    <div
+    <OverlayScrim
       ref={scopeRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="resync-confirm-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onCancel}
+      className="z-50 flex items-center justify-center bg-black/40"
+      dismiss="free"
+      onDismiss={onCancel}
       onKeyDown={handleKeyDown}
     >
       <div
@@ -120,7 +122,7 @@ export function ResyncConfirmDialog({
           </button>
         </div>
       </div>
-    </div>,
+    </OverlayScrim>,
     document.body
   )
 }

@@ -169,8 +169,8 @@ describe('matchesKeymap', () => {
   })
 
   test('没接线的条目恒为 false', () => {
-    expect(shortcutDisplay('viewerRotate')).toBeUndefined()
-    expect(matchesKeymap(evt({ key: 'r' }), 'viewerRotate')).toBe(false)
+    expect(shortcutDisplay('delete')).toBeUndefined()
+    expect(matchesKeymap(evt({ key: 'Backspace', metaKey: true }), 'delete')).toBe(false)
   })
 
   test('接受 React 的合成事件', () => {
@@ -203,11 +203,11 @@ describe('HoverTip', () => {
 
   test('只传 shortcut 而这条键位没接线：不出提示', () => {
     render(
-      <HoverTip shortcut="viewerRotate">
-        <button type="button">旋转</button>
+      <HoverTip shortcut="delete">
+        <button type="button">删除</button>
       </HoverTip>
     )
-    fireEvent.mouseEnter(screen.getByText('旋转').parentElement!)
+    fireEvent.mouseEnter(screen.getByText('删除').parentElement!)
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
@@ -304,13 +304,13 @@ describe('Popmenu 的 shortcutId 和 requires', () => {
     renderItems([
       {
         kind: 'action',
-        id: 'rotate',
-        label: '旋转',
-        shortcutId: 'viewerRotate',
+        id: 'delete',
+        label: '删除',
+        shortcutId: 'delete',
         onSelect: () => {}
       }
     ])
-    const item = screen.getByRole('menuitem', { name: '旋转' })
+    const item = screen.getByRole('menuitem', { name: '删除' })
     expect(item.querySelector('kbd')).toBeNull()
     expect(item.hasAttribute('aria-keyshortcuts')).toBe(false)
   })

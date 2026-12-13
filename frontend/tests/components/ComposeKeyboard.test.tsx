@@ -300,6 +300,23 @@ describe('次要操作的键位和 ⌘K', () => {
     expect(click).toHaveBeenCalledTimes(1)
   })
 
+  test('抄送、密送、附件的悬停提示带键位；没有签名时「签名」仍可聚焦并说明去哪添加（compose-n07）', async () => {
+    await openOverlay()
+    const tipOf = (el: HTMLElement): string => {
+      fireEvent.focus(el)
+      const text = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+      fireEvent.blur(el)
+      return text
+    }
+    expect(tipOf(screen.getByRole('button', { name: '抄送' }))).toMatch(/^显示抄送⇧⌘C$/)
+    expect(tipOf(screen.getByRole('button', { name: '附件' }))).toMatch(/^附件⇧⌘A$/)
+    const signature = screen.getByRole('button', { name: '签名' })
+    expect(signature.getAttribute('aria-disabled')).toBe('true')
+    expect((signature as HTMLButtonElement).disabled).toBe(false)
+    expect(tipOf(signature)).toContain('设置 → 账户与同步')
+    expect(tipOf(screen.getByRole('button', { name: '丢弃' }))).toContain('8 秒内可撤销')
+  })
+
   test('⌘K 里有撰写自己的操作，排在最前；显示过的抄送不再列出', async () => {
     await openOverlay()
     const ids = (): string[] =>
@@ -352,7 +369,7 @@ describe('AI 重新起草', () => {
     api.llm.run.mockRejectedValue(Object.assign(new Error('nf'), { code: 'E_NOT_FOUND' }))
     await clickRedraft()
     const failed = useToastStore.getState().items.find((i) => i.title === 'AI 没能起草回复')
-    expect(failed?.detail).toBe('这封邮件还没有同步到 Notion，等同步完成后再试。')
+    expect(failed?.detail).toBe('这封邮件还没写入 Notion，写入后再试。')
     expect(prose().textContent).toBe('AI 写的建议')
   })
 

@@ -498,7 +498,7 @@ const CATALOG = [
     scope: 'inbox',
     spec: 'right left',
     display: '→ / ←',
-    wired: false,
+    wired: true,
     surface: exempt('navigation')
   }),
   binding({
@@ -506,7 +506,7 @@ const CATALOG = [
     scope: 'inbox',
     spec: 'p',
     display: 'P',
-    wired: false,
+    wired: true,
     surface: MANUAL
   }),
   // ── Row ───────────────────────────────────────────────────────────────
@@ -517,7 +517,7 @@ const CATALOG = [
     scope: 'row',
     labelKey: 'shortcutHelp.binding.toggleBatchSelect',
     wired: true,
-    surface: AUTO
+    surface: MANUAL
   },
   binding({
     id: 'batchExtendDown',
@@ -581,17 +581,17 @@ const CATALOG = [
     scope: 'row',
     spec: 'p',
     display: 'P',
-    wired: false,
+    wired: true,
     surface: MANUAL
   }),
   // ── 图片预览（全屏看图）───────────────────────────────────────────────
-  // 预览层在捕获阶段自己处理按键并拦住，R 不会落到收件箱的「回复」上。
+  // 预览层在捕获阶段按键位表匹配按键并拦住，R 不会落到收件箱的「回复」上。
   binding({
     id: 'viewerZoomIn',
     scope: 'viewer',
     spec: '+ =',
     display: '+',
-    wired: false,
+    wired: true,
     surface: exempt('navigation')
   }),
   binding({
@@ -599,7 +599,7 @@ const CATALOG = [
     scope: 'viewer',
     spec: '- _',
     display: '-',
-    wired: false,
+    wired: true,
     surface: exempt('navigation')
   }),
   binding({
@@ -607,7 +607,7 @@ const CATALOG = [
     scope: 'viewer',
     spec: '0',
     display: '0',
-    wired: false,
+    wired: true,
     surface: exempt('navigation')
   }),
   binding({
@@ -615,7 +615,7 @@ const CATALOG = [
     scope: 'viewer',
     spec: 'r',
     display: 'R',
-    wired: false,
+    wired: true,
     surface: exempt('navigation')
   }),
   binding({
@@ -623,7 +623,7 @@ const CATALOG = [
     scope: 'viewer',
     spec: 'esc',
     display: 'Esc',
-    wired: false,
+    wired: true,
     surface: exempt('dismiss')
   }),
   // ── Compose ───────────────────────────────────────────────────────────

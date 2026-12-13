@@ -34,6 +34,8 @@ import { useBatchSelectionShortcuts } from '@shared/hooks/useBatchSelectionShort
 import { useEmailKeyboardNav } from '@shared/hooks/useEmailKeyboardNav'
 import { useInboxActionShortcuts } from '@shared/hooks/useInboxActionShortcuts'
 import { useEmailListRows } from '@shared/hooks/useEmailListRows'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useSelectMailbox } from '@shared/hooks/useSelectMailbox'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
@@ -42,6 +44,7 @@ import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Button } from '@shared/components/ui/button'
 import { isAuthExpired } from '@shared/components/davmail/reauthUi'
 import { qk } from '@shared/lib/queryKeys'
+import { isComposerActive } from '@shared/state/compose'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { useEmailFilter } from '@shared/state/email-filter'
 
@@ -49,6 +52,25 @@ import { BatchActionBar } from './BatchActionBar'
 import { EmailListHeader } from './EmailListHeader'
 import { EmailListSkeleton } from './EmailListSkeleton'
 import { VirtualRow, type RowProps } from './EmailListVirtualRow'
+import type { ListRow } from './emailListRows'
+
+type EmailListRow = Extract<ListRow, { type: 'email' }>
+
+/** 高亮的那一行所在线程的母行；不在线程里时为 null。 */
+function cursorThreadHead(rows: ReadonlyArray<ListRow>): EmailListRow | null {
+  const cursor = rows.find(
+    (row): row is EmailListRow =>
+      row.type === 'email' && row.bundleSelected && row.thread !== undefined
+  )
+  if (cursor?.thread === undefined) return null
+  const { threadId } = cursor.thread
+  return (
+    rows.find(
+      (row): row is EmailListRow =>
+        row.type === 'email' && row.thread?.isHead === true && row.thread.threadId === threadId
+    ) ?? null
+  )
+}
 
 function subscribeOnline(onChange: () => void): () => void {
   window.addEventListener('online', onChange)
@@ -266,6 +288,34 @@ export function EmailList(): React.ReactElement {
   useLayoutEffect(() => {
     rowsRef.current = rows
   }, [rows])
+  // → 展开高亮行所在的线程，← 收起它并把高亮放回母行。与 J/K 一样不看焦点在哪个面板。
+  const toggleThreadByKey = useCallback(
+    (evt: KeyboardEvent): boolean => {
+      if (evt.repeat || isComposerActive({ walking: true }) || isInsideOverlay(evt.target)) {
+        return false
+      }
+      const head = cursorThreadHead(rowsRef.current)
+      if (head?.thread?.isHead !== true) return false
+      const { threadId, expanded } = head.thread
+      const headId = head.email.internal_id
+      if (evt.key === 'ArrowRight') {
+        if (expanded) return false
+        evt.preventDefault()
+        handleExpandThread(threadId, headId)
+        return true
+      }
+      if (!expanded) return false
+      evt.preventDefault()
+      handleToggleThread(threadId)
+      if (useActiveEmail.getState().activeInternalId !== headId) {
+        setActive(headId, { mode: 'replace' })
+      }
+      return true
+    },
+    [handleExpandThread, handleToggleThread, setActive]
+  )
+  useKeymapShortcut('threadToggle', toggleThreadByKey)
+
   const handleSelect = useCallback(
     (id: number): void => {
       let title: string | undefined

@@ -196,7 +196,7 @@ describe('ComposeFormatToolbar — 命令接线（新装配）', () => {
       editor.commands.selectAll()
     })
     fireEvent.click(screen.getByLabelText('字体颜色'))
-    fireEvent.click(await screen.findByTitle('#4DA6F0'))
+    fireEvent.click(await screen.findByRole('button', { name: '#4DA6F0' }))
     // 断言按文档状态（swatch 应用后选区可能落到空段, getAttributes 读光标处）。
     expect(editor.getHTML()).toContain('#4DA6F0')
   })
@@ -222,7 +222,7 @@ describe('ComposeFormatToolbar — 命令接线（新装配）', () => {
       editor.commands.selectAll()
     })
     fireEvent.click(screen.getByLabelText('高亮'))
-    fireEvent.click(await screen.findByTitle('#FCE7A2'))
+    fireEvent.click(await screen.findByRole('button', { name: '#FCE7A2' }))
     expect(editor.isActive('highlight')).toBe(true)
     expect(editor.getAttributes('highlight').color).toBe('#FCE7A2')
   })
@@ -233,7 +233,7 @@ describe('ComposeFormatToolbar — 命令接线（新装配）', () => {
       editor.commands.selectAll()
     })
     fireEvent.click(screen.getByLabelText('高亮'))
-    fireEvent.click(await screen.findByTitle('#FCE7A2'))
+    fireEvent.click(await screen.findByRole('button', { name: '#FCE7A2' }))
     expect(editor.getAttributes('textStyle').backgroundColor).toBe('#FCE7A2')
     expect(editor.isActive('highlight')).toBe(false)
   })
@@ -436,7 +436,7 @@ describe('工具栏交互焦点与往返还原', () => {
       editor.commands.focus('end')
     })
     fireEvent.click(screen.getByLabelText('字体颜色'))
-    fireEvent.click(await screen.findByTitle('#CC2F24'))
+    fireEvent.click(await screen.findByRole('button', { name: '#CC2F24' }))
     await waitFor(() => expect(document.activeElement).toBe(pm))
     act(() => {
       editor.commands.insertContent('RedTail')
@@ -453,7 +453,7 @@ describe('工具栏交互焦点与往返还原', () => {
       editor.commands.selectAll()
     })
     fireEvent.click(screen.getByLabelText('字体颜色'))
-    const swatchBtn = await screen.findByTitle('#CC2F24')
+    const swatchBtn = await screen.findByRole('button', { name: '#CC2F24' })
     expect(swatchBtn.className).toContain('ring-coral')
   })
 
@@ -561,9 +561,42 @@ describe('table paste normalization', () => {
 })
 
 describe('slash 块菜单', () => {
-  test('filterSlashItems：空查询返回全部 8 项', () => {
-    expect(filterSlashItems('')).toHaveLength(SLASH_ITEMS.length)
-    expect(SLASH_ITEMS).toHaveLength(8)
+  test('filterSlashItems：面板没接撰写动作时只有排版块和表格', () => {
+    expect(filterSlashItems('').map((i) => i.id)).toEqual([
+      'h1',
+      'h2',
+      'h3',
+      'ul',
+      'ol',
+      'quote',
+      'code',
+      'hr',
+      'table'
+    ])
+  })
+
+  test('撰写动作一组：能用的才列出；选中先删掉斜杠片段再交给面板（compose-n12）', () => {
+    const run = vi.fn()
+    const actions = { run, available: (id: string) => id !== 'library' }
+    const ids = filterSlashItems('', actions).map((i) => i.id)
+    expect(ids).toEqual(
+      expect.arrayContaining(['signature', 'attach', 'polish', 'shorten', 'formal', 'translate'])
+    )
+    expect(ids).not.toContain('library')
+    expect(filterSlashItems('润色', actions).map((i) => i.id)).toEqual(['polish'])
+    expect(filterSlashItems('fujian', actions).map((i) => i.id)).toEqual(['attach'])
+
+    const editor = renderEditor({ content: '<p>你好/</p>' })
+    const polish = SLASH_ITEMS.find((i) => i.id === 'polish')!
+    act(() => polish.run(editor, { from: 3, to: 4 }))
+    expect(editor.getText()).toBe('你好')
+  })
+
+  test('/表格：删掉斜杠片段并插入 3×3 表格', () => {
+    const editor = renderEditor({ content: '<p>/</p>' })
+    act(() => SLASH_ITEMS.find((i) => i.id === 'table')!.run(editor, { from: 1, to: 2 }))
+    expect(editor.getHTML()).toContain('<table')
+    expect(editor.getText()).not.toContain('/')
   })
 
   test('filterSlashItems：kw / 本地化标题 / 拼音均可过滤', () => {
@@ -604,13 +637,24 @@ describe('@mention', () => {
     expect(items).toHaveLength(6)
   })
 
-  test('createMentionSuggestion.items：数据源抛错 → 静默空列表', async () => {
+  test('createMentionSuggestion.items：数据源抛错 → 空列表，菜单说联系人查不到（compose-n10）', async () => {
     const sugg = createMentionSuggestion({
       fetchContacts: vi.fn(async () => {
         throw new Error('offline')
       })
     })
-    await expect(sugg.items!({ query: 'x', editor: null as never })).resolves.toEqual([])
+    const items = await sugg.items!({ query: 'x', editor: null as never })
+    expect(items).toEqual([])
+    render(<MentionMenu items={items} command={vi.fn()} query="x" />)
+    expect(screen.getByText('联系人查不到，稍后再试')).toBeTruthy()
+  })
+
+  test('MentionMenu：输入了字却没有匹配 → 一行「没有匹配的联系人」；只敲了 @ 时不出菜单', () => {
+    const { unmount } = render(<MentionMenu items={[]} command={vi.fn()} query="zz" />)
+    expect(screen.getByText('没有匹配的联系人')).toBeTruthy()
+    unmount()
+    const { container } = render(<MentionMenu items={[]} command={vi.fn()} query="" />)
+    expect(container.textContent).toBe('')
   })
 
   test('MentionMenu：点击项 → onPick(contact) + command({id,label})；无姓名回退邮箱', () => {
@@ -793,6 +837,18 @@ describe('链接弹框 scheme 处理', () => {
     fireEvent.change(input, { target: { value: 'example.com' } })
     fireEvent.click(screen.getByLabelText('应用'))
     expect(editor.getAttributes('link').href).toBe('https://example.com')
+  })
+
+  test('链接框、图片框按 Esc 取消：焦点回到正文（compose-n11）', async () => {
+    const editor = renderEditor()
+    fireEvent.click(screen.getByLabelText('链接'))
+    fireEvent.keyDown(screen.getByPlaceholderText('链接地址'), { key: 'Escape' })
+    expect(screen.queryByPlaceholderText('链接地址')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(editor.view.dom))
+    act(() => (document.activeElement as HTMLElement).blur())
+    fireEvent.click(screen.getByLabelText('插入图片'))
+    fireEvent.keyDown(screen.getByPlaceholderText('图片地址'), { key: 'Escape' })
+    await waitFor(() => expect(document.activeElement).toBe(editor.view.dom))
   })
 
   test('mailto: 输入不被补全', () => {

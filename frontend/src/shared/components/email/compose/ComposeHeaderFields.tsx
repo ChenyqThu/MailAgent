@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useRouter } from '@tanstack/react-router'
 import {
   ChevronDown,
   FileDown,
@@ -20,16 +21,15 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
+import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
+import { scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import type {
-  ComposeImportance,
-  ComposeMode,
-  ComposeRewriteInstruction
-} from '@shared/api/types'
+import type { ComposeImportance, ComposeMode, ComposeRewriteInstruction } from '@shared/api/types'
 
 import { isOverlayMode, type ComposeTabDraftMode } from './composeTabDraft'
 import { RecipientField } from './RecipientField'
@@ -59,24 +59,25 @@ function ImportanceSelect({
   )
   return (
     <div className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`${t('compose.importance')}: ${current}`}
-        title={t('compose.importance')}
-        className={cn(
-          'inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-meta font-mono',
-          'hover:bg-ink-3/60 transition-colors duration-fast',
-          tone
-        )}
-      >
-        <Flag size={12} strokeWidth={2} fill={value === 'high' ? 'currentColor' : 'none'} />
-        {current}
-        <ChevronDown size={11} strokeWidth={2} />
-      </button>
+      <HoverTip asChild text={t('compose.importance')} portal>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`${t('compose.importance')}: ${current}`}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-meta font-mono',
+            'hover:bg-ink-3/60 transition-colors duration-fast',
+            tone
+          )}
+        >
+          <Flag size={12} strokeWidth={2} fill={value === 'high' ? 'currentColor' : 'none'} />
+          {current}
+          <ChevronDown size={11} strokeWidth={2} />
+        </button>
+      </HoverTip>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}
@@ -378,6 +379,20 @@ export function ComposeActionHeader({
   const { ref: headerRef, collapsed } = useCollapseWhenCrowded()
   const attachLabel = t('compose.attach')
   const pickAttachment = (): void => fileInputRef.current?.click()
+  // 还没有签名时「签名」照样能点：带去「设置 → 账户与同步」的签名一节。没有路由（测试、独立窗口
+  // 外壳）时只说明去哪设置；写新邮件浮窗盖在页面上，跳过去也看不见，同样只说明。
+  const router = useRouter({ warn: false })
+  const openSignatureSettings =
+    router && mode !== 'new'
+      ? (): void => {
+          void router.navigate({
+            to: '/settings',
+            search: { tab: 'accounts', anchor: SETTINGS_ANCHORS.signature }
+          })
+          scrollToAnchorWhenReady(SETTINGS_ANCHORS.signature)
+        }
+      : undefined
+  const signatureAction = signature ? onInsertSignature : openSignatureSettings
   const moreItems: PopmenuItem[] = [
     {
       kind: 'action',
@@ -385,15 +400,15 @@ export function ComposeActionHeader({
       label: t('compose.signature'),
       description: signature ? undefined : t('compose.signatureEmpty'),
       icon: <PenLine size={14} strokeWidth={2} />,
-      disabled: !signature || busy,
-      onSelect: onInsertSignature
+      disabled: signatureAction === undefined || busy,
+      onSelect: () => signatureAction?.()
     },
     {
       kind: 'action',
       id: 'attach',
       label: attachLabel,
       icon: <Paperclip size={14} strokeWidth={2} />,
-      shortcut: shortcutDisplay('composeAttach'),
+      shortcutId: 'composeAttach',
       disabled: busy,
       onSelect: pickAttachment
     },
@@ -437,19 +452,32 @@ export function ComposeActionHeader({
           {t('compose.send')}
         </button>
       </HoverTip>
-      <button
-        type="button"
-        onClick={onDiscard}
-        disabled={busy}
-        className="gbtn gbtn-bare"
-        style={{ height: '34px' }}
+      <HoverTip
+        asChild
+        text={
+          isDraftEdit
+            ? t('compose.deleteDraft')
+            : t('compose.discardHint', { n: UNDO_WINDOW_MS / 1000 })
+        }
+        side="bottom"
+        portal
       >
-        <Trash2 size={13} strokeWidth={2} />
-        {isDraftEdit ? t('compose.deleteDraft') : t('compose.discard')}
-      </button>
+        <button
+          type="button"
+          onClick={onDiscard}
+          disabled={busy}
+          className="gbtn gbtn-bare"
+          style={{ height: '34px' }}
+        >
+          <Trash2 size={13} strokeWidth={2} />
+          {isDraftEdit ? t('compose.deleteDraft') : t('compose.discard')}
+        </button>
+      </HoverTip>
       {/* 按钮是存完关闭；只存不关用 ⌘S，提示里写明。 */}
       <HoverTip
-        text={saveBlocked ?? t('compose.saveDraftCloseHint')}
+        text={
+          saveBlocked ?? t('compose.saveDraftCloseHint', { key: shortcutDisplay('composeClose') })
+        }
         shortcut={saveBlocked === null ? 'composeSaveDraft' : undefined}
         side="bottom"
         portal
@@ -483,28 +511,37 @@ export function ComposeActionHeader({
         <OverflowMenu items={moreItems} align="start" portal={false} className="shrink-0" />
       ) : (
         <>
-          <button
-            type="button"
-            onClick={onInsertSignature}
-            disabled={!signature || busy}
-            className="gbtn gbtn-bare"
-            style={{ height: '34px' }}
-            title={signature ? t('compose.signatureInsert') : t('compose.signatureEmpty')}
+          <HoverTip
+            asChild
+            text={signature ? t('compose.signatureInsert') : t('compose.signatureEmpty')}
+            side="bottom"
+            portal
           >
-            <PenLine size={13} strokeWidth={2} />
-            {t('compose.signature')}
-          </button>
-          <button
-            type="button"
-            onClick={pickAttachment}
-            disabled={busy}
-            className="gbtn gbtn-bare"
-            style={{ height: '34px' }}
-            title={shortcutHint(attachLabel, 'composeAttach')}
-          >
-            <Paperclip size={13} strokeWidth={2} />
-            {attachLabel}
-          </button>
+            <button
+              type="button"
+              onClick={() => signatureAction?.()}
+              disabled={busy}
+              aria-disabled={!signature || undefined}
+              aria-description={signature ? undefined : t('compose.signatureEmpty')}
+              className={cn('gbtn gbtn-bare', !signature && 'opacity-60')}
+              style={{ height: '34px' }}
+            >
+              <PenLine size={13} strokeWidth={2} />
+              {t('compose.signature')}
+            </button>
+          </HoverTip>
+          <HoverTip asChild text={attachLabel} shortcut="composeAttach" side="bottom" portal>
+            <button
+              type="button"
+              onClick={pickAttachment}
+              disabled={busy}
+              className="gbtn gbtn-bare"
+              style={{ height: '34px' }}
+            >
+              <Paperclip size={13} strokeWidth={2} />
+              {attachLabel}
+            </button>
+          </HoverTip>
           {libraryPickerAvailable && (
             <button
               type="button"
@@ -512,7 +549,6 @@ export function ComposeActionHeader({
               disabled={busy}
               className="gbtn gbtn-bare"
               style={{ height: '34px' }}
-              title={t('library.compose.pickFromLibrary')}
             >
               <FileDown size={13} strokeWidth={2} />
               {t('library.compose.pickFromLibrary')}
@@ -686,25 +722,27 @@ export function ComposeHeaderFields({
             )}
           >
             {!ccVisible && (
-              <button
-                type="button"
-                onClick={onShowCc}
-                title={shortcutHint(t('compose.showCc'), 'composeShowCc')}
-                className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
-              >
-                {t('compose.cc')}
-              </button>
+              <HoverTip asChild text={t('compose.showCc')} shortcut="composeShowCc" portal>
+                <button
+                  type="button"
+                  onClick={onShowCc}
+                  className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
+                >
+                  {t('compose.cc')}
+                </button>
+              </HoverTip>
             )}
             {!ccVisible && !bccVisible && <span className="text-ink-fg-3">·</span>}
             {!bccVisible && (
-              <button
-                type="button"
-                onClick={onShowBcc}
-                title={shortcutHint(t('compose.showBcc'), 'composeShowBcc')}
-                className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
-              >
-                {t('compose.bcc')}
-              </button>
+              <HoverTip asChild text={t('compose.showBcc')} shortcut="composeShowBcc" portal>
+                <button
+                  type="button"
+                  onClick={onShowBcc}
+                  className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
+                >
+                  {t('compose.bcc')}
+                </button>
+              </HoverTip>
             )}
           </div>
         )}

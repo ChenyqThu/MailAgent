@@ -63,9 +63,9 @@ export function useEmailDetailTranslation({
   const [errorByKey, setErrorByKey] = useState<
     Record<string, { code: string; message: string } | null>
   >({})
-  const [ephemeralByKey, setEphemeralByKey] = useState<
-    Record<string, TranslationSegment[] | null>
-  >({})
+  const [ephemeralByKey, setEphemeralByKey] = useState<Record<string, TranslationSegment[] | null>>(
+    {}
+  )
 
   // The cleanup is a real side-effect (renderer → main IPC), so it stays in an effect.
   useEffect(() => {
@@ -206,8 +206,8 @@ export function useEmailDetailTranslation({
   }, [activeKey])
 
   const showTranslation = activeKey ? Boolean(showByKey[activeKey]) : false
-  const translateError = activeKey ? errorByKey[activeKey] ?? null : null
-  const ephemeralSegments = activeKey ? ephemeralByKey[activeKey] ?? null : null
+  const translateError = activeKey ? (errorByKey[activeKey] ?? null) : null
+  const ephemeralSegments = activeKey ? (ephemeralByKey[activeKey] ?? null) : null
 
   const rawCache = translationCacheQ.data
   const cache = rawCache && rawCache.internalId === internalId ? rawCache : null
@@ -219,16 +219,22 @@ export function useEmailDetailTranslation({
   const isTranslating =
     (translateMut.isPending && translateMut.variables === internalId) ||
     (retranslateMut.isPending && retranslateMut.variables === internalId)
-  const translateStatus: TranslateStatus = translateError
-    ? 'error'
-    : isTranslating
-      ? 'loading'
-      : showTranslation && hasDisplaySegments
-        ? 'translated'
-        : 'idle'
+  // 译文拿到了、只是没写进缓存：照常当「已翻译」，按钮仍是「显示原文」；重试只留在头部提示条上。
+  const unsaved = translateError?.code === 'E_CACHE_WRITE_FAILED' && hasDisplaySegments
+  const translateStatus: TranslateStatus =
+    translateError && !unsaved
+      ? 'error'
+      : isTranslating
+        ? 'loading'
+        : showTranslation && hasDisplaySegments
+          ? unsaved
+            ? 'translatedUnsaved'
+            : 'translated'
+          : 'idle'
 
-  // 译文没能写进缓存时带着错误条，按钮写的是「重试」，这时重新翻译。
-  const canToggle = cacheSegments !== null || (hasDisplaySegments && translateError === null)
+  // 真失败时按钮写的是「重试」，这时重新翻译。
+  const canToggle =
+    cacheSegments !== null || (hasDisplaySegments && (translateError === null || unsaved))
   const translateOrToggle = useCallback((): void => {
     if (isTranslating) return
     if (canToggle) toggleTranslation()

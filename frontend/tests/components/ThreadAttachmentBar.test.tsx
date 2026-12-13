@@ -20,7 +20,7 @@
 //   - image originals ≤ 1 MB get a real thumbnail; larger images / non-images
 //     fall back to a type icon (no data-URL read);
 //   - returns null when nothing is in scope;
-//   - clicking a card jumps to that message (setActive navTarget);
+//   - clicking any card opens the file; jumping to its message lives in 「更多」;
 //   - [H1] "Download all" is disabled until every sibling list settles, then
 //     downloads the COMPLETE in-scope set (not the click-moment snapshot); a
 //     failed sibling list surfaces an explicit partial warning;
@@ -31,8 +31,14 @@
 // `await expandBar()` first.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+// 桌面端：附件能交给系统应用打开（caps.nativeFiles）。
+vi.mock('@shared/ipc/client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  canInvokeElectronIpc: () => true
+}))
 
 const macLibrary = vi.hoisted(() => vi.fn(() => true))
 vi.mock('@shared/navigation/useNavGates', async (importOriginal) => ({
@@ -518,17 +524,32 @@ describe('ThreadAttachmentBar', () => {
     expect(container.querySelector('section[aria-label="Thread attachments"]')).toBeNull()
   })
 
-  test('clicking a card jumps to that message via setActive(navTarget)', async () => {
+  test('较早回复的附件还在读：先占住位置；读完没有附件就收掉', async () => {
     mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
-    mockAttList.mockResolvedValue([
-      att({ id: 20, filename: 'reply.png', size_bytes: 500, content_type: 'image/png' })
-    ])
+    let resolveList!: (v: unknown[]) => void
+    mockAttList.mockReturnValue(new Promise((r) => (resolveList = r)))
+    renderBar({ ...baseProps, activeAttachments: [] })
+    expect(await screen.findByTestId('attachment-bar-placeholder')).toBeTruthy()
+    await act(async () => resolveList([]))
+    await waitFor(() => expect(screen.queryByTestId('attachment-bar-placeholder')).toBeNull())
+  })
+
+  test('点较早回复的附件卡片也是打开文件；跳到那封邮件放在「更多」里', async () => {
+    mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
+    mockAttList.mockResolvedValue([att({ id: 20, internal_id: 2, filename: 'reply.docx' })])
 
     renderBar({ ...baseProps, activeAttachments: [] })
     await expandBar()
 
-    const card = await screen.findByText('reply.png')
+    const card = await screen.findByText('reply.docx')
+    fireEvent.mouseEnter(card.closest('button')?.parentElement as HTMLElement)
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('From Bob')
     fireEvent.click(card)
+    await waitFor(() => expect(mockOpen).toHaveBeenCalledWith(20))
+    expect(useActiveEmail.getState().navTargetId).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for reply.docx' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Go to this email' }))
     expect(useActiveEmail.getState().activeInternalId).toBe(2)
     expect(useActiveEmail.getState().navTargetId).toBe(2)
   })

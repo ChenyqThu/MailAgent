@@ -9,13 +9,13 @@ import { ChevronDown, ExternalLink, Languages, RotateCcw } from 'lucide-react'
 
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { formatDate, formatRelativeTime } from '@shared/format'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { parseAddressList, parseSender } from '@shared/lib/mail_parse'
 import type { EmailDetail } from '@shared/api/types'
 import type { ContactChipDto } from '@shared/api/types/contact'
@@ -251,10 +251,6 @@ export function EmailDetailSubjectBar({
           <button
             type="button"
             onClick={hasCache ? onToggleTranslation : onStartTranslate}
-            title={shortcutHint(
-              hasCache ? t('translate.showTranslation') : t('translate.label'),
-              'translate'
-            )}
             className={cn(
               'mt-2 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md',
               'text-aux text-coral border border-coral/30 bg-coral/10',
@@ -268,23 +264,23 @@ export function EmailDetailSubjectBar({
         )}
         {langIsEn && !isTranslating && hasCache && showTranslation && (
           <div className="mt-2 inline-flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleTranslation}
-              title={shortcutHint(t('translate.showOriginal'), 'translate')}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md',
-                'text-aux text-ink-fg-1 border border-ink-border bg-ink-4/40',
-                'hover:bg-ink-4 transition-colors duration-fast'
-              )}
-            >
-              <Languages size={13} strokeWidth={2} />
-              {t('translate.showOriginal')}
-            </button>
+            <HoverTip shortcut="translate" asChild>
+              <button
+                type="button"
+                onClick={onToggleTranslation}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md',
+                  'text-aux text-ink-fg-1 border border-ink-border bg-ink-4/40',
+                  'hover:bg-ink-4 transition-colors duration-fast'
+                )}
+              >
+                <Languages size={13} strokeWidth={2} />
+                {t('translate.showOriginal')}
+              </button>
+            </HoverTip>
             <button
               type="button"
               onClick={onRetranslate}
-              title={t('translate.retranslate')}
               className={cn(
                 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md',
                 'text-aux text-ink-fg-2 border border-ink-border bg-transparent',

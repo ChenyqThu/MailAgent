@@ -1,15 +1,18 @@
 // chat-panel P4 Phase 04a — NotionSyncCard (email_resync, preview tier).
 //
-// The rich card for re-pushing an email to Notion from the SQLite SSoT. preview tier =
+// The rich card for re-writing an email to Notion from the local SQLite SSoT. preview tier =
 // approve / reject only (no editable fields). While pending it shows the target email + a
 // short explanation; once it runs it shows the old → new Notion page id and the action taken
 // (created / updated). Renders from the SHARED a2ui mapper so card + audit can't diverge.
 
 import { RefreshCw } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type NotionSyncCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 function propsOf(args: unknown, result: unknown): NotionSyncCardProps {
@@ -19,21 +22,25 @@ function propsOf(args: unknown, result: unknown): NotionSyncCardProps {
 
 export function NotionSyncCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { args, result, respondToApproval } = props
+  const { t } = useTranslation()
   const phase = deriveCardPhase(props)
   const data = propsOf(args, result)
+  const title = t('mailToolCard.notionWrite.title')
 
   return (
-    <CardFrame icon={<RefreshCw size={13} strokeWidth={2} />} title="同步到 Notion" phase={phase}>
+    <CardFrame icon={<RefreshCw size={13} strokeWidth={2} />} title={title} phase={phase}>
       {phase === 'pending' ? (
         <>
-          <div className="text-aux text-ink-fg">{`重新把邮件 #${data.internalId} 推送到 Notion`}</div>
+          <div className="text-aux text-ink-fg">
+            {t('mailToolCard.notionWrite.pendingHint', { id: data.internalId })}
+          </div>
           <div className="mt-1 text-aux text-ink-fg-2">
-            从本地 SQLite SSoT 重建该邮件的 Notion 页面（幂等，可安全重复）。
+            {t('mailToolCard.notionWrite.pendingDetail')}
           </div>
           <ApprovalActions
             onApprove={() => respondToApproval({ approved: true })}
             onReject={(reason) => respondToApproval({ approved: false, reason })}
-            approveLabel="重新同步"
+            approveLabel={t('mailToolCard.notionWrite.approve')}
             rejectReason
           />
         </>
@@ -41,18 +48,24 @@ export function NotionSyncCard(props: ToolCallMessagePartProps): React.JSX.Eleme
         <div className="space-y-1">
           <div className="text-aux text-ink-fg">
             {data.action === 'recreated'
-              ? '已重建 Notion 页面。'
+              ? t('mailToolCard.notionWrite.recreated')
               : data.action === 'updated'
-                ? '已更新 Notion 页面。'
-                : 'Notion 页面已同步。'}
+                ? t('mailToolCard.notionWrite.updated')
+                : t('mailToolCard.notionWrite.unchanged')}
           </div>
           <PageMapping oldId={data.oldPageId} newId={data.newPageId} />
         </div>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">同步失败，请重试或让助手重新发起。</div>
+        <ToolRunFailure
+          title={t('mailToolCard.notionWrite.error')}
+          action={title}
+          result={result}
+        />
       ) : (
         <>
-          <div className="text-aux text-ink-fg">{`邮件 #${data.internalId}`}</div>
+          <div className="text-aux text-ink-fg">
+            {t('mailToolCard.notionWrite.email', { id: data.internalId })}
+          </div>
           <TerminalBanner phase={phase} />
         </>
       )}
@@ -67,12 +80,18 @@ function PageMapping({
   oldId?: string | null
   newId?: string | null
 }): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const monoCls = useCjkMonoSwap('text-meta font-mono')
   if (!oldId && !newId) return null
   return (
-    <div className="text-meta font-mono text-ink-fg-2">
-      {oldId ? `旧页面 ${oldId.slice(0, 8)}…` : '（无旧页面）'}
+    <div className={cn(monoCls, 'text-ink-fg-2')}>
+      {oldId
+        ? t('mailToolCard.notionWrite.oldPage', { id: oldId.slice(0, 8) })
+        : t('mailToolCard.notionWrite.noOldPage')}
       {' → '}
-      {newId ? `新页面 ${newId.slice(0, 8)}…` : '（无）'}
+      {newId
+        ? t('mailToolCard.notionWrite.newPage', { id: newId.slice(0, 8) })
+        : t('mailToolCard.notionWrite.noNewPage')}
     </div>
   )
 }

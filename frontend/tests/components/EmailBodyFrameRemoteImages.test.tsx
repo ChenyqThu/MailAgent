@@ -141,7 +141,7 @@ describe('EmailBodyFrame — 远程图片', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '加载图片' }))
 
-    expect(await screen.findByText('这次没能加载远程图片，请再试一次。')).toBeTruthy()
+    expect(await screen.findByText('这次没能加载远程图片，可以点「加载图片」重新加载。')).toBeTruthy()
     const img = bodyImg(container)
     expect(img?.hasAttribute('src')).toBe(false)
     expect(img?.classList.contains('mailagent-remote-image')).toBe(true)
@@ -154,7 +154,7 @@ describe('EmailBodyFrame — 远程图片', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '加载图片' }))
 
-    expect(await screen.findByText('这次没能加载远程图片，请再试一次。')).toBeTruthy()
+    expect(await screen.findByText('这次没能加载远程图片，可以点「加载图片」重新加载。')).toBeTruthy()
     expect(bodyImg(container)?.hasAttribute('src')).toBe(false)
   })
 

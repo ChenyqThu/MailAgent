@@ -170,7 +170,7 @@ describe('文件夹选择器 — 触发器', () => {
     expect(await screen.findByText('收件箱')).toBeTruthy()
   })
 
-  test('自定义文件夹: 显示叶子段, 完整路径进 title', async () => {
+  test('自定义文件夹: 显示叶子段, 完整路径在悬停提示里', async () => {
     mockGetWhitelist.mockResolvedValue({ folders: ['Proj', 'Proj/Q2'] })
     mockDiscover.mockResolvedValue(
       discoverData(
@@ -182,7 +182,9 @@ describe('文件夹选择器 — 触发器', () => {
     useEmailFilter.getState().setCustomMailbox('项目/2026 Q2', ['项目', '2026 Q2'])
     const trigger = await screen.findByRole('button', { name: /切换文件夹/ })
     await waitFor(() => expect(trigger.textContent).toContain('2026 Q2'))
-    expect(trigger.getAttribute('title')).toBe('项目/2026 Q2')
+    expect(trigger.hasAttribute('title')).toBe(false)
+    fireEvent.mouseEnter(trigger)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('项目/2026 Q2')
   })
 })
 

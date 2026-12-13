@@ -18,6 +18,7 @@ import { useActiveEmail } from '@shared/state/active-email'
 import { useBatch } from '@shared/state/batch'
 import { registerDraftEditor, useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
+import { useCommandContext } from '@shared/state/command-context'
 
 const IDS = [1, 2, 3]
 
@@ -104,4 +105,28 @@ test('草稿正在改：全部不生效；没改也没有焦点：J 照常翻页
   fireEvent.keyDown(document.body, { key: 'j' })
   expect(useActiveEmail.getState().activeInternalId).toBe(3)
   unregister()
+})
+
+test('按住 X 不放：只勾选一次，不来回翻', () => {
+  fireEvent.keyDown(document.body, { key: 'x' })
+  fireEvent.keyDown(document.body, { key: 'x', repeat: true })
+  expect(useBatch.getState().selectedIds).toEqual([2])
+})
+
+test('从 ⌘K 运行「选中或取消选中当前邮件」：焦点还在面板里也照样勾选', () => {
+  const command = useCommandContext
+    .getState()
+    .registrations.flatMap((r) => r.commands)
+    .find((c) => c.shortcut === 'toggleBatchSelect')
+  expect(command).toBeDefined()
+  // 面板先关、再执行命令，执行时焦点还停在面板的输入框里。
+  const dialog = document.createElement('section')
+  dialog.setAttribute('role', 'dialog')
+  const input = document.createElement('input')
+  dialog.appendChild(input)
+  document.body.appendChild(dialog)
+  input.focus()
+  void command!.run()
+  dialog.remove()
+  expect(useBatch.getState().selectedIds).toEqual([2])
 })

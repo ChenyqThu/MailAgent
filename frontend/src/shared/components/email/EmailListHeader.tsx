@@ -28,7 +28,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Filter, ListChecks } from 'lucide-react'
+import { ArrowDownUp, ChevronDown, Filter, Inbox, ListChecks } from 'lucide-react'
 
 import {
   ALL_CATEGORIES,
@@ -39,8 +39,7 @@ import {
 import { useBatch } from '@shared/state/batch'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
-import { shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
+import { useKeymapAction } from '@shared/hooks/useKeymapShortcut'
 import { useSyncedFolderTree } from '@shared/hooks/useSyncedFolderTree'
 import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { MAIL_VIEW_ENTRIES, useSelectMailbox } from '@shared/hooks/useSelectMailbox'
@@ -51,11 +50,13 @@ import { EMAIL_SORT_KEYS, type EmailSortKey } from '@shared/lib/emailSort'
 import { flattenFolderTree } from '@shared/lib/folderTree'
 import { folderUnreadCount, mailboxViewCount, viewCountIsUnread } from '@shared/lib/mailboxCounts'
 import { qk } from '@shared/lib/queryKeys'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { FolderGlyph, SquarePenIcon } from '@shared/components/icons'
 import { navLabel } from '@shared/navigation/registry'
-import { isComposerActive } from '@shared/state/compose'
-import { openNewCompose } from '@shared/state/compose-new'
+import { useComposeStore } from '@shared/state/compose'
+import { openNewCompose, useComposeNewStore } from '@shared/state/compose-new'
 import { MAX_PINNED_FOLDERS, pinnedFolderKey, usePinnedFolders } from '@shared/state/pinned-folders'
 import { toastInfo } from '@shared/state/toast'
 import type { AIPriority } from '@shared/api/types'
@@ -205,7 +206,8 @@ export function EmailListHeader({
   const { data: mailboxData } = useQuery({
     queryKey: qk.mailboxes(),
     queryFn: () => mailApi.email.listMailboxes(),
-    staleTime: 30_000
+    staleTime: 30_000,
+    meta: { optional: '只用来显示未读数，读不到就不显示数字' }
   })
   const mailboxes = mailboxData ?? []
 
@@ -271,27 +273,54 @@ export function EmailListHeader({
     currentViewEntry.icon()
   )
 
-  // 三条最常用筛选轴的直达键（keymap.ts 已登记 scope=inbox）。菜单**关着**也生效
-  // —— 这些键的价值就在于不必先打开菜单。
-  // useCallback 不是装饰：useShortcut 的 effect 依赖 handler 引用，内联箭头函数会让
-  // 它每次 render 都退订重订（列表面每 5s 轮询就重渲一轮）。zustand action 引用稳定。
-  const kbUnread = useCallback(() => {
-    toggleBool('unread')
-    return true
-  }, [toggleBool])
-  const kbFlagged = useCallback(() => {
-    toggleFlagMark('flagged')
-    return true
-  }, [toggleFlagMark])
-  const kbAttach = useCallback(() => {
-    // 写信时 ⇧⌘A 是添加附件。
-    if (isComposerActive()) return false
-    toggleBool('hasAttach')
-    return true
-  }, [toggleBool])
-  useKeymapShortcut('filterUnread', kbUnread)
-  useKeymapShortcut('filterFlagged', kbFlagged)
-  useKeymapShortcut('filterHasAttach', kbAttach)
+  // 三条最常用筛选轴的直达键（keymap.ts 已登记 scope=inbox），同时进 ⌘K。菜单**关着**也生效
+  // —— 这些键的价值就在于不必先打开菜单。开关类命令按当前状态写命令名。
+  useKeymapAction('filterUnread', () => toggleBool('unread'), {
+    paletteLabel: unread ? t('emailPalette.list.unreadOff') : undefined
+  })
+  useKeymapAction('filterFlagged', () => toggleFlagMark('flagged'), {
+    paletteLabel: flagMark === 'flagged' ? t('emailPalette.list.flaggedOff') : undefined
+  })
+  // 写信时 ⇧⌘A 是添加附件。
+  const replyComposing = useComposeStore((s) => s.open)
+  const newComposing = useComposeNewStore((s) => s.open)
+  useKeymapAction('filterHasAttach', () => toggleBool('hasAttach'), {
+    enabled: !replyComposing && !newComposing,
+    paletteLabel: hasAttach ? t('emailPalette.list.hasAttachOff') : undefined
+  })
+
+  // ⌘K 里这一页能做的事：排序方向、进入批量、回到收件箱。
+  const otherDir = sortDir === 'desc' ? 'asc' : 'desc'
+  const isInbox = customMailbox === null && view === 'inbox'
+  useRegisterPaletteCommands(
+    'mail-list',
+    [
+      {
+        id: 'toggleSort',
+        label: t('emailPalette.list.sortDir', { dir: t(DIR_LABEL_KEY[sortKey][otherDir]) }),
+        keywords: ['sort order direction', '排序 顺序 方向'],
+        icon: ArrowDownUp,
+        run: () => setSortDir(otherDir)
+      },
+      {
+        id: 'enterBatch',
+        label: t('list.batch.enter'),
+        keywords: ['batch select multiple', '批量 多选'],
+        icon: ListChecks,
+        enabled: batchMode === 'off',
+        run: enterBatch
+      },
+      {
+        id: 'backToInbox',
+        label: t('emailList.empty.backToInbox'),
+        keywords: ['inbox', '收件箱'],
+        icon: Inbox,
+        enabled: !isInbox,
+        run: () => selectView('inbox')
+      }
+    ],
+    { title: t('emailPalette.list.title'), level: 'page' }
+  )
 
   const priCount = selectedPriorities.size
   const catCount = selectedCategories.size
@@ -305,7 +334,7 @@ export function EmailListHeader({
       label: t('emailList.filter.unread'),
       checked: unread,
       count: counts.unread,
-      shortcut: shortcutDisplay('filterUnread'),
+      shortcutId: 'filterUnread',
       onToggle: () => toggleBool('unread')
     },
     {
@@ -325,7 +354,7 @@ export function EmailListHeader({
           label: t('emailList.filter.flagged'),
           checked: flagMark === 'flagged',
           count: counts.flagged,
-          shortcut: shortcutDisplay('filterFlagged'),
+          shortcutId: 'filterFlagged',
           onSelect: () => toggleFlagMark('flagged')
         },
         {
@@ -353,7 +382,7 @@ export function EmailListHeader({
       label: t('list.filter.hasAttach'),
       checked: hasAttach,
       count: counts.hasAttach,
-      shortcut: shortcutDisplay('filterHasAttach'),
+      shortcutId: 'filterHasAttach',
       onToggle: () => toggleBool('hasAttach')
     },
     {
@@ -475,25 +504,26 @@ export function EmailListHeader({
     <div className="relative px-3 pt-2.5 pb-2 border-b [border-bottom-color:var(--hairline)]">
       {/* ── 第一行 ─────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-1">
-        <button
-          ref={folderTriggerRef}
-          type="button"
-          className={cn(
-            'flex items-center gap-1.5 min-w-0 h-7 pl-1.5 pr-2 rounded-[var(--r-ctl)]',
-            'text-ink-fg hover:bg-ink-3 transition-colors duration-fast'
-          )}
-          title={currentTitle}
-          aria-expanded={folderOpen}
-          onClick={() => {
-            setFolderOpen((o) => !o)
-            setFilterOpen(false)
-          }}
-        >
-          {currentIcon}
-          <span className="truncate text-aux font-semibold">{currentLabel}</span>
-          <ChevronDown size={13} strokeWidth={2} className="shrink-0 text-ink-fg-2" />
-          <span className="sr-only">{t('list.folder.trigger')}</span>
-        </button>
+        <HoverTip asChild text={currentTitle} side="bottom" portal>
+          <button
+            ref={folderTriggerRef}
+            type="button"
+            className={cn(
+              'flex items-center gap-1.5 min-w-0 h-7 pl-1.5 pr-2 rounded-[var(--r-ctl)]',
+              'text-ink-fg hover:bg-ink-3 transition-colors duration-fast'
+            )}
+            aria-expanded={folderOpen}
+            onClick={() => {
+              setFolderOpen((o) => !o)
+              setFilterOpen(false)
+            }}
+          >
+            {currentIcon}
+            <span className="truncate text-aux font-semibold">{currentLabel}</span>
+            <ChevronDown size={13} strokeWidth={2} className="shrink-0 text-ink-fg-2" />
+            <span className="sr-only">{t('list.folder.trigger')}</span>
+          </button>
+        </HoverTip>
         <div className="flex-1" />
         {pinChips.map((chip) => {
           // 有未读时可及名补一句 —— chip 只有图标，红点对读屏是不可见的。
@@ -501,48 +531,50 @@ export function EmailListHeader({
             ? t('list.folder.pinUnread', { name: chip.label })
             : chip.label
           return (
-            <button
-              key={pinnedFolderKey(chip.pin)}
-              type="button"
-              onClick={chip.onClick}
-              title={chipName}
-              aria-label={chipName}
-              aria-current={chip.active ? 'true' : undefined}
-              className={cn(
-                'relative shrink-0 w-7 h-7 rounded-[var(--r-ctl)] flex items-center justify-center',
-                'transition-colors duration-fast',
-                chip.active
-                  ? 'text-coral bg-coral/10'
-                  : 'text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3'
-              )}
-            >
-              {chip.icon}
-              {chip.unread && (
-                // 未读点 —— 6px accent 圆点，与 rail 的 `.railbadge[data-shape=dot]` 和列表
-                // 行的未读点同一套 token 与尺寸（不显数字：chip 只有 28px，数字在下拉与
-                // peek 浮窗里已经有了）。2px 底色描边把它从图标笔画里切出来，同 rail。
-                <span
-                  data-pin-unread-dot
-                  aria-hidden="true"
-                  className="absolute top-[3px] right-[3px] w-1.5 h-1.5 rounded-full bg-coral/100"
-                  style={{ boxShadow: '0 0 0 2px rgb(var(--ink-0) / 0.6)' }}
-                />
-              )}
-            </button>
+            <HoverTip key={pinnedFolderKey(chip.pin)} asChild text={chipName} side="bottom" portal>
+              <button
+                type="button"
+                onClick={chip.onClick}
+                aria-label={chipName}
+                aria-current={chip.active ? 'true' : undefined}
+                className={cn(
+                  'relative shrink-0 w-7 h-7 rounded-[var(--r-ctl)] flex items-center justify-center',
+                  'transition-colors duration-fast',
+                  chip.active
+                    ? 'text-coral bg-coral/10'
+                    : 'text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3'
+                )}
+              >
+                {chip.icon}
+                {chip.unread && (
+                  // 未读点 —— 6px accent 圆点，与 rail 的 `.railbadge[data-shape=dot]` 和列表
+                  // 行的未读点同一套 token 与尺寸（不显数字：chip 只有 28px，数字在下拉与
+                  // peek 浮窗里已经有了）。2px 底色描边把它从图标笔画里切出来，同 rail。
+                  <span
+                    data-pin-unread-dot
+                    aria-hidden="true"
+                    className="absolute top-[3px] right-[3px] w-1.5 h-1.5 rounded-full bg-coral/100"
+                    style={{ boxShadow: '0 0 0 2px rgb(var(--ink-0) / 0.6)' }}
+                  />
+                )}
+              </button>
+            </HoverTip>
           )
         })}
         {pinChips.length > 0 && (
           <span className="shrink-0 w-px h-4 mx-0.5 bg-ink-border" aria-hidden="true" />
         )}
-        <button
-          type="button"
-          onClick={() => openNewCompose()}
-          className="list-cta shrink-0 h-7 flex items-center gap-1.5 px-2.5 rounded-[var(--r-ctl)] text-aux font-medium transition-[filter] duration-fast"
-          aria-label={t('nav.composeNew')}
-        >
-          <SquarePenIcon size={13} strokeWidth={2} className="shrink-0" />
-          <span>{t('nav.composeNew')}</span>
-        </button>
+        <HoverTip asChild shortcut="composeNew" side="bottom" portal>
+          <button
+            type="button"
+            onClick={() => openNewCompose()}
+            className="list-cta shrink-0 h-7 flex items-center gap-1.5 px-2.5 rounded-[var(--r-ctl)] text-aux font-medium transition-[filter] duration-fast"
+            aria-label={t('nav.composeNew')}
+          >
+            <SquarePenIcon size={13} strokeWidth={2} className="shrink-0" />
+            <span>{t('nav.composeNew')}</span>
+          </button>
+        </HoverTip>
       </div>
 
       {/* ── 第二行 —— 🔴 行高由右端 28px 工具钮定，与有没有分栏无关（切文件夹不跳）─ */}
@@ -598,42 +630,46 @@ export function EmailListHeader({
           )}
         </div>
         <div className="flex-1" />
-        <button
-          type="button"
-          className={
-            // 主题 v3 C8/批 4: 工具钮档 rounded-md(6) → token 化 --r-ctl
-            batchMode === 'on'
-              ? 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-coral bg-coral/10 flex items-center justify-center transition-colors duration-fast'
-              : 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 flex items-center justify-center transition-colors duration-fast'
-          }
-          title={
-            batchMode === 'on'
-              ? shortcutHint(t('list.batch.exit'), 'batchExit')
-              : shortcutHint(t('list.batch.enter'), 'toggleBatchSelect')
-          }
-          aria-label={batchMode === 'on' ? t('list.batch.exit') : t('list.batch.enter')}
-          aria-pressed={batchMode === 'on'}
-          onClick={() => (batchMode === 'on' ? exitBatch() : enterBatch())}
+        <HoverTip
+          asChild
+          text={batchMode === 'on' ? t('list.batch.exit') : t('list.batch.enter')}
+          shortcut={batchMode === 'on' ? 'batchExit' : 'toggleBatchSelect'}
+          side="bottom"
+          portal
         >
-          <ListChecks size={13} strokeWidth={2} />
-        </button>
-        <button
-          ref={filterTriggerRef}
-          type="button"
-          className="filter-btn shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 flex items-center justify-center transition-colors duration-fast"
-          title={t('list.filter.button')}
-          aria-label={t('list.filter.button')}
-          aria-haspopup="menu"
-          aria-expanded={filterOpen}
-          aria-controls="filter-pop"
-          data-active={filterActive ? 'true' : 'false'}
-          onClick={() => {
-            setFilterOpen((o) => !o)
-            setFolderOpen(false)
-          }}
-        >
-          <Filter size={13} strokeWidth={2} />
-        </button>
+          <button
+            type="button"
+            className={
+              // 主题 v3 C8/批 4: 工具钮档 rounded-md(6) → token 化 --r-ctl
+              batchMode === 'on'
+                ? 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-coral bg-coral/10 flex items-center justify-center transition-colors duration-fast'
+                : 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 flex items-center justify-center transition-colors duration-fast'
+            }
+            aria-label={batchMode === 'on' ? t('list.batch.exit') : t('list.batch.enter')}
+            aria-pressed={batchMode === 'on'}
+            onClick={() => (batchMode === 'on' ? exitBatch() : enterBatch())}
+          >
+            <ListChecks size={13} strokeWidth={2} />
+          </button>
+        </HoverTip>
+        <HoverTip asChild text={t('list.filter.button')} side="bottom" portal>
+          <button
+            ref={filterTriggerRef}
+            type="button"
+            className="filter-btn shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 flex items-center justify-center transition-colors duration-fast"
+            aria-label={t('list.filter.button')}
+            aria-haspopup="menu"
+            aria-expanded={filterOpen}
+            aria-controls="filter-pop"
+            data-active={filterActive ? 'true' : 'false'}
+            onClick={() => {
+              setFilterOpen((o) => !o)
+              setFolderOpen(false)
+            }}
+          >
+            <Filter size={13} strokeWidth={2} />
+          </button>
+        </HoverTip>
       </div>
 
       <FolderMenu
