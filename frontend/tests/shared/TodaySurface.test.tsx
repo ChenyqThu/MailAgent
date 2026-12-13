@@ -912,8 +912,12 @@ describe('P4c 五节', () => {
   })
 
   test('会议行的 why 说的是几点开始（不是空话），时刻按应用语言格式化', async () => {
-    state.agenda = [agendaEntry()]
-    state.today = { reply: [], nextHardPoint: agendaEntry() }
+    // 末尾断言时间线的「现在」线：同上，钳在今天之内，否则本地 22:30 之后会跨到明天而失败。
+    const entry = agendaEntry({
+      startIso: new Date(Math.min(Date.now() + 90 * 60_000, endOfToday())).toISOString()
+    })
+    state.agenda = [entry]
+    state.today = { reply: [], nextHardPoint: entry }
     await renderSurface()
     await waitFor(() => expect(screen.getByTestId('today-section-item')).toBeTruthy())
     // 测试进程的系统语言是英文（02:30 PM）；应用是中文时要显示 14:30。
