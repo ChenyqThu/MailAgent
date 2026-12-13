@@ -10,7 +10,9 @@ import { Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { CalendarEventOccurrence } from '@shared/api/types'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { ConflictMark } from './ConflictMark'
 import { RespMark } from './RespMark'
 import { respStateOf, respStateText } from './lib/respState'
@@ -114,10 +116,18 @@ export function EventBlock({
       t('calendar.invite.conflictCount', '与 {n} 场日程重叠', { n: conflictCount }),
     resp && respStateText(resp, t)
   ].filter(Boolean)
+  // 能拖的日程（自己是组织者）在悬停提示末行写出键盘改期，否则只有「?」帮助里看得到。
+  const rescheduleHint =
+    onReschedule &&
+    t('calendar.block.rescheduleHint', '拖动或按 {time} / {day} 改时间', {
+      time: shortcutDisplay('calNudgeTime') ?? '',
+      day: shortcutDisplay('calNudgeDay') ?? ''
+    })
 
   return (
     // 2.5 — 根从 <button> 改 <div role="button"> (EmailRow 同款): Join 需要
     // 内嵌真 <button>, 嵌套 button 非法. Enter/Space 激活语义手动补齐.
+    <HoverTip asChild text={[...facts, rescheduleHint].filter(Boolean).join('\n')}>
     <div
       role="button"
       tabIndex={0}
@@ -146,7 +156,6 @@ export function EventBlock({
           onClick?.()
         }
       }}
-      title={facts.join('\n')}
       aria-label={facts.join(' · ')}
     >
       <div className="e-time">
@@ -165,21 +174,22 @@ export function EventBlock({
       </div>
       {!short && h > 52 && event.location && <div className="e-loc">{event.location}</div>}
       {joinLink && (
-        <button
-          type="button"
-          className="evt-join"
-          // 想点 Join 时手抖几 px 不该把会议改期掉 — 这颗钮不参与拖拽起手.
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            openMeetingLink(joinLink)
-          }}
-          title={t('calendar.join.button', '加入会议')}
-          aria-label={t('calendar.join.button', '加入会议')}
-        >
-          <Video size={10} strokeWidth={2.4} aria-hidden />
-          {t('calendar.join.short', '入会')}
-        </button>
+        <HoverTip asChild text={t('calendar.join.button', '加入会议')}>
+          <button
+            type="button"
+            className="evt-join"
+            // 想点 Join 时手抖几 px 不该把会议改期掉 — 这颗钮不参与拖拽起手.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              openMeetingLink(joinLink)
+            }}
+            aria-label={t('calendar.join.button', '加入会议')}
+          >
+            <Video size={10} strokeWidth={2.4} aria-hidden />
+            {t('calendar.join.short', '入会')}
+          </button>
+        </HoverTip>
       )}
       {onReschedule && (
         // 底缘改时长手柄. 纯交互热区 (无描边无底色), 靠 ns-resize 光标提示;
@@ -202,5 +212,6 @@ export function EventBlock({
         />
       )}
     </div>
+    </HoverTip>
   )
 }

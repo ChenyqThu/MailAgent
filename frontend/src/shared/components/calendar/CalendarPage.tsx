@@ -10,11 +10,13 @@ import { Calendar as CalendarIcon, RefreshCw } from 'lucide-react'
 import type { RecurringInviteItem } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { describeError } from '@shared/lib/describeError'
+import { capReason } from '@shared/lib/caps'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { toastSuccess } from '@shared/state/toast'
 import { CalendarQueryError } from './CalendarQueryError'
 import { calendarCapabilities } from './lib/capabilities'
 import { describeRRule } from './lib/rruleSummary'
@@ -87,31 +89,35 @@ function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
           // 阶段 3 (#11) — caps.replay 门控 (HttpApi eventReplay 已接通, 两端 true).
           <span className="empty-field">—</span>
         ) : canReplay ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              onReplay({
-                icalUid: item.ical_uid,
-                title: item.subject || t('calendar.shared.untitled', '未命名日程')
-              })
-            }
-            className={cn(
-              'inline-flex items-center gap-1 text-[12px] cursor-pointer',
-              'text-coral hover:underline',
-              'disabled:opacity-60 disabled:cursor-wait disabled:no-underline'
-            )}
-            title={t('calendar.recurring.replayTitle', '把这个周期会议重新同步到 Notion')}
+          <HoverTip
+            asChild
+            text={t('calendar.recurring.replayTitle', '把这个周期会议重新写入 Notion')}
           >
-            {pending && <RefreshCw size={11} strokeWidth={2} className="animate-spin" />}
-            {t('calendar.replay', '同步到 Notion')}
-          </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                onReplay({
+                  icalUid: item.ical_uid,
+                  title: item.subject || t('calendar.shared.untitled', '未命名日程')
+                })
+              }
+              className={cn(
+                'inline-flex items-center gap-1 text-[12px] cursor-pointer',
+                'text-coral hover:underline',
+                'disabled:opacity-60 disabled:cursor-wait disabled:no-underline'
+              )}
+            >
+              {pending && <RefreshCw size={11} strokeWidth={2} className="animate-spin" />}
+              {t('calendar.replay', '写入 Notion')}
+            </button>
+          </HoverTip>
         ) : (
           <span
             className="text-ink-fg-3 text-[12px]"
-            title={t('calendar.recurring.replayNoUid', '这个会议缺少唯一标识，无法同步到 Notion')}
+            title={t('calendar.recurring.replayNoUid', '这个会议缺少唯一标识，没法写入 Notion')}
           >
-            {t('calendar.replay', '同步到 Notion')}
+            {t('calendar.replay', '写入 Notion')}
           </span>
         )}
       </td>
@@ -134,23 +140,24 @@ export function CalendarPage(): React.ReactElement {
     queryFn: () => mailApi.calendar.recurringDiscover({ since }),
     staleTime: 5 * 60_000, // 5min cache, recurring 列表变化慢
     refetchOnWindowFocus: false, // 不靠 focus 刷
-    refetchOnMount: 'always' // 切到 recurring tab 主动刷
+    refetchOnMount: 'always', // 切到 recurring tab 主动刷
+    enabled: caps.discover
   })
 
   const replayMut = useMutation({
     mutationFn: ({ icalUid }: ReplayTarget) => mailApi.calendar.eventReplay({ icalUid }),
     onMutate: ({ icalUid }) => setPending((s) => new Set(s).add(icalUid)),
     onSuccess: (_d, { title }) => {
-      toastSuccess(t('calendar.replayOk', '已把「{title}」重新同步到 Notion', { title }))
+      toastSuccess(t('calendar.replayOk', '已把「{title}」重新写入 Notion', { title }))
       void qc.invalidateQueries({ queryKey: qk.calendar.recurring() })
     },
-    onError: (err: unknown, { title }) => {
-      toastError(
-        t('calendar.replayFail', '没能把「{title}」同步到 Notion：{cause}', {
-          title,
-          cause: describeError(err, t).message
-        })
-      )
+    onError: (error: unknown, target) => {
+      toastFailure({
+        title: t('calendar.replayFail', '没能把「{title}」写入 Notion', { title: target.title }),
+        error,
+        t,
+        action: { label: t('common.retry', '重试'), onClick: () => replayMut.mutate(target) }
+      })
     },
     onSettled: (_d, _e, { icalUid }) => {
       setPending((prev) => {
@@ -171,46 +178,62 @@ export function CalendarPage(): React.ReactElement {
           {RANGES.map((r) => {
             const label = t(`calendar.recurring.range.${r.key}`)
             return (
-              <button
+              <HoverTip
                 key={r.offsetDays}
-                type="button"
-                onClick={() => setDays(r.offsetDays)}
-                className={cn('view-chip', r.offsetDays === days && 'is-active')}
-                title={t('calendar.recurring.scanRangeTitle', '扫描最近 {range}', { range: label })}
+                asChild
+                text={t('calendar.recurring.scanRangeTitle', '列出最近 {range} 的周期会议', {
+                  range: label
+                })}
               >
-                {label}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setDays(r.offsetDays)}
+                  className={cn('view-chip', r.offsetDays === days && 'is-active')}
+                >
+                  {label}
+                </button>
+              </HoverTip>
             )
           })}
         </div>
         {/* 阶段 3 (#11) — caps.discover 门控: recurringDiscover 在 HttpApi 仍是
             stub (legacy Notion-mirror 运维面), web 下继续隐藏扫描按钮. */}
         {caps.discover && (
-          <button
-            type="button"
-            onClick={() => void listQ.refetch()}
-            disabled={listQ.isFetching}
-            className="today-btn ml-auto"
-            title={t(
-              'calendar.recurring.scanTitle',
-              '重新查找邮件里的周期会议邀请（可能要几分钟）'
-            )}
+          <HoverTip
+            asChild
+            text={t('calendar.recurring.scanTitle', '重新读取周期会议列表')}
           >
-            <RefreshCw
-              size={13}
-              strokeWidth={2}
-              className={cn(listQ.isFetching && 'animate-spin')}
-            />
-            {listQ.isFetching
-              ? t('calendar.recurring.scanning', '扫描中…')
-              : t('calendar.recurring.scan', '扫描')}
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!listQ.isFetching) void listQ.refetch()
+              }}
+              aria-disabled={listQ.isFetching || undefined}
+              aria-busy={listQ.isFetching || undefined}
+              className="today-btn ml-auto"
+            >
+              <RefreshCw
+                size={13}
+                strokeWidth={2}
+                className={cn(listQ.isFetching && 'animate-spin')}
+              />
+              {listQ.isFetching
+                ? t('calendar.recurring.scanning', '扫描中…')
+                : t('calendar.recurring.scan', '扫描')}
+            </button>
+          </HoverTip>
         )}
       </div>
 
       {/* table — sticky header via .rec-table th CSS */}
       <div className="flex-1 min-h-0 overflow-auto scrollbar-thin">
-        {listQ.isFetching && !listQ.data ? (
+        {!caps.discover ? (
+          // 网页版读不到周期会议列表（接口只在桌面端有）：说清楚，不显示成「加载失败」。
+          <EmptyState
+            icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
+            title={capReason('calendarDiscover', t) ?? ''}
+          />
+        ) : listQ.isFetching && !listQ.data ? (
           // 首次挂载 fetch 中 — skeleton 占位; 已有 data 的后台 refetch 不闪屏
           <div className="p-3">
             <SkeletonRow />
@@ -225,10 +248,7 @@ export function CalendarPage(): React.ReactElement {
           <EmptyState
             icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
             title={t('calendar.empty.recurring', '未发现周期会议')}
-            hint={t(
-              'calendar.emptyHint',
-              '换个时间范围试试，或点「扫描」查找邮件里的周期会议邀请。'
-            )}
+            hint={t('calendar.emptyHint', '换个时间范围试试，或点「扫描」重新读取。')}
           />
         ) : (
           <table className="rec-table">

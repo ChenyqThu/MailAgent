@@ -5,11 +5,10 @@ import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
-import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useCalendarReplies } from '@shared/state/calendar-replies'
 import type { CalendarEventSource, RsvpResponse } from '@shared/api/types'
 
@@ -69,8 +68,6 @@ export function RsvpButtons({
   useKeymapShortcut('calAccept', (evt) => replyByKey(evt, 'accept'), keys)
   useKeymapShortcut('calTentative', (evt) => replyByKey(evt, 'tentative'), keys)
   useKeymapShortcut('calDecline', (evt) => replyByKey(evt, 'decline'), keys)
-  const hint = (label: string, id: ShortcutId): string =>
-    shortcuts ? shortcutHint(label, id) : label
 
   return (
     <>
@@ -87,46 +84,52 @@ export function RsvpButtons({
         />
       )}
       <div className={rowClassName}>
-        <button
-          type="button"
-          className={cn('btn-rsvp', status === 'ACCEPTED' && 'sel')}
-          aria-pressed={status === 'ACCEPTED'}
-          disabled={disabled}
-          onClick={() => onReply('accept')}
-          title={hint(
-            t('calendar.drawer.rsvp.acceptTitle', '接受邀请，并发邮件告诉组织者'),
-            'calAccept'
-          )}
+        <HoverTip
+          asChild
+          text={t('calendar.drawer.rsvp.acceptTitle', '接受邀请，并发邮件告诉组织者')}
+          shortcut={shortcuts ? 'calAccept' : undefined}
         >
-          <Check size={13} strokeWidth={2} />
-          {t('calendar.drawer.rsvp.accept', '接受')}
-        </button>
-        <button
-          type="button"
-          className={cn('btn-rsvp', status === 'TENTATIVE' && 'sel')}
-          aria-pressed={status === 'TENTATIVE'}
-          disabled={disabled}
-          onClick={() => onReply('tentative')}
-          title={hint(
-            t('calendar.drawer.rsvp.tentativeTitle', '暂定参加，并发邮件告诉组织者'),
-            'calTentative'
-          )}
+          <button
+            type="button"
+            className={cn('btn-rsvp', status === 'ACCEPTED' && 'sel')}
+            aria-pressed={status === 'ACCEPTED'}
+            disabled={disabled}
+            onClick={() => onReply('accept')}
+          >
+            <Check size={13} strokeWidth={2} />
+            {t('calendar.drawer.rsvp.accept', '接受')}
+          </button>
+        </HoverTip>
+        <HoverTip
+          asChild
+          text={t('calendar.drawer.rsvp.tentativeTitle', '暂定参加，并发邮件告诉组织者')}
+          shortcut={shortcuts ? 'calTentative' : undefined}
         >
-          {t('calendar.drawer.rsvp.tentative', '暂定')}
-        </button>
-        <button
-          type="button"
-          className={cn('btn-rsvp', status === 'DECLINED' && 'sel')}
-          aria-pressed={status === 'DECLINED'}
-          disabled={disabled}
-          onClick={() => onReply('decline')}
-          title={hint(
-            t('calendar.drawer.rsvp.declineTitle', '拒绝邀请，并发邮件告诉组织者'),
-            'calDecline'
-          )}
+          <button
+            type="button"
+            className={cn('btn-rsvp', status === 'TENTATIVE' && 'sel')}
+            aria-pressed={status === 'TENTATIVE'}
+            disabled={disabled}
+            onClick={() => onReply('tentative')}
+          >
+            {t('calendar.drawer.rsvp.tentative', '暂定')}
+          </button>
+        </HoverTip>
+        <HoverTip
+          asChild
+          text={t('calendar.drawer.rsvp.declineTitle', '拒绝邀请，并发邮件告诉组织者')}
+          shortcut={shortcuts ? 'calDecline' : undefined}
         >
-          {t('calendar.drawer.rsvp.decline', '拒绝')}
-        </button>
+          <button
+            type="button"
+            className={cn('btn-rsvp', status === 'DECLINED' && 'sel')}
+            aria-pressed={status === 'DECLINED'}
+            disabled={disabled}
+            onClick={() => onReply('decline')}
+          >
+            {t('calendar.drawer.rsvp.decline', '拒绝')}
+          </button>
+        </HoverTip>
       </div>
     </>
   )

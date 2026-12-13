@@ -38,6 +38,8 @@ import {
 
 import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import type { ShortcutId } from '@shared/keymap'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
@@ -49,8 +51,7 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorKindOf } from '@shared/lib/describeError'
-import { shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
-import { canInvokeElectronIpc } from '@shared/ipc/client'
+import { caps } from '@shared/lib/caps'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
 import { useLibraryTree } from '@shared/state/library-tree'
@@ -82,7 +83,7 @@ import { ImagePreview } from './ImagePreview'
 import { activatesFocusedControl, isLibraryContentKey } from './libraryKeys'
 import { MarkdownEditor, type MarkdownMode } from './MarkdownEditor'
 import { OtherFilePreview } from './OtherFilePreview'
-import { ParsedTextView } from './ParsedTextView'
+import { OpenWithButton, ParsedTextView } from './ParsedTextView'
 import { FileStatusPill, Notice, Pill, SourcePill, TextStatusPill } from './parts'
 import type { LibraryFileActions } from './useLibraryFileActions'
 
@@ -152,7 +153,7 @@ interface ActionSpec {
   disabled?: boolean
   /** 开关型动作的当前状态。 */
   pressed?: boolean
-  title?: string
+  shortcutId?: ShortcutId
 }
 
 /** 返回入口。从搜索结果打开的文件回到结果列表，其余回到当前文件夹。 */
@@ -171,16 +172,17 @@ function BackLink({
       ? t('library.preview.back', { folder })
       : t('library.search.backToResults', { q: searchQuery })
   return (
-    <button
-      type="button"
-      onClick={onBack}
-      title={shortcutHint(label, 'libraryBack')}
-      data-testid="library-preview-back"
-      className="-ml-1 mb-2 flex max-w-full items-center gap-1 rounded px-1 py-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-    >
-      <ArrowLeft size={13} strokeWidth={2} aria-hidden className="shrink-0" />
-      <span className="truncate">{label}</span>
-    </button>
+    <HoverTip asChild text={label} shortcut="libraryBack">
+      <button
+        type="button"
+        onClick={onBack}
+        data-testid="library-preview-back"
+        className="-ml-1 mb-2 flex max-w-full items-center gap-1 rounded px-1 py-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+      >
+        <ArrowLeft size={13} strokeWidth={2} aria-hidden className="shrink-0" />
+        <span className="truncate">{label}</span>
+      </button>
+    </HoverTip>
   )
 }
 
@@ -301,6 +303,18 @@ function FileHeader({
   const tone = libraryIconTone(file)
   const I = tone.Icon
   const path = displayPath(file.path, t)
+  const primaryButton = (
+    <Button
+      size="sm"
+      disabled={primary.disabled}
+      aria-pressed={primary.pressed}
+      variant={primary.pressed ? 'secondary' : 'default'}
+      onClick={primary.onClick}
+    >
+      {primary.icon}
+      {primary.label}
+    </Button>
+  )
   return (
     <header className="border-b border-ink-border px-4 py-3">
       {/* dogfood 0903：预览面**整块顶掉**文件夹视图（不是抽屉、不是分栏），所以没有返回入口时
@@ -338,31 +352,24 @@ function FileHeader({
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          <Button
-            size="sm"
-            disabled={primary.disabled}
-            aria-pressed={primary.pressed}
-            title={primary.title}
-            variant={primary.pressed ? 'secondary' : 'default'}
-            onClick={primary.onClick}
-          >
-            {primary.icon}
-            {primary.label}
-          </Button>
+          {primary.shortcutId === undefined ? (
+            primaryButton
+          ) : (
+            <HoverTip asChild text={primary.label} shortcut={primary.shortcutId}>
+              {primaryButton}
+            </HoverTip>
+          )}
           <Button size="sm" variant="secondary" onClick={onChat}>
             <Sparkles size={13} aria-hidden />
             {t('library.actions.chat')}
           </Button>
           {onHistory ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              title={shortcutHint(t('library.actions.history'), 'libraryHistory')}
-              onClick={onHistory}
-            >
-              <Clock3 size={13} aria-hidden />
-              {t('library.actions.history')}
-            </Button>
+            <HoverTip asChild text={t('library.actions.history')} shortcut="libraryHistory">
+              <Button size="sm" variant="secondary" onClick={onHistory}>
+                <Clock3 size={13} aria-hidden />
+                {t('library.actions.history')}
+              </Button>
+            </HoverTip>
           ) : null}
           <OverflowMenu items={menu} />
         </div>
@@ -505,7 +512,7 @@ export function FilePreview({
             id: 'open',
             label: openActionLabel(file, t),
             keywords: ['open', 'download', '打开', '下载'],
-            icon: canInvokeElectronIpc() ? ExternalLink : Download,
+            icon: caps.nativeFiles ? ExternalLink : Download,
             enabled: present && !mountUnavailable,
             run: () => actions.open(file)
           },
@@ -651,7 +658,7 @@ export function FilePreview({
   const openSpec: ActionSpec = {
     id: 'open',
     label: openActionLabel(file, t),
-    icon: canInvokeElectronIpc() ? (
+    icon: caps.nativeFiles ? (
       <ExternalLink size={13} aria-hidden />
     ) : (
       <Download size={13} aria-hidden />
@@ -664,7 +671,7 @@ export function FilePreview({
     ? {
         id: 'edit',
         label: editLabel,
-        title: shortcutHint(editLabel, editing ? 'libraryBack' : 'libraryEdit'),
+        shortcutId: editing ? 'libraryBack' : 'libraryEdit',
         pressed: editing,
         icon: <Pencil size={13} aria-hidden />,
         onClick: () => setMode(editing ? 'read' : 'edit')
@@ -716,7 +723,7 @@ export function FilePreview({
       id: 'rename',
       label: t('library.actions.rename'),
       icon: <TextCursorInput size={13} aria-hidden />,
-      shortcut: shortcutDisplay('libraryRename'),
+      shortcutId: 'libraryRename',
       disabled: !present,
       onSelect: () => actions.rename(file)
     })
@@ -734,7 +741,7 @@ export function FilePreview({
       // F12：挂载区那条是「移到系统废纸篓」——不是库内 `.trash`，文案在这里就分开。
       label: t(deleteActionLabelKey(file)),
       icon: <Trash2 size={13} aria-hidden />,
-      shortcut: shortcutDisplay('libraryTrash'),
+      shortcutId: 'libraryTrash',
       tone: 'danger',
       disabled: trashBlocked,
       description: trashBlocked ? (desktopOnly ?? undefined) : undefined,
@@ -783,8 +790,8 @@ export function FilePreview({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin">
         {mountUnavailable ? (
           // 挂载不可用 = 一次盘都不读；元信息与历史仍在（design §8.2）。
-          <div className="grid flex-1 place-items-center px-6 py-10 text-center text-meta text-ink-fg-3">
-            {t('library.preview.noInline')}
+          <div className="grid flex-1 place-items-center px-6 py-10 text-center text-aux text-ink-fg-3">
+            {t('library.preview.mountOffline')}
           </div>
         ) : file.kind === 'markdown' ? (
           <MarkdownEditor
@@ -794,11 +801,20 @@ export function FilePreview({
             onModeChange={setMode}
             onSaved={nameFromHeading}
           />
-        ) : file.kind === 'html' && present ? (
+        ) : file.kind === 'html' && present && caps.libPreviewHtml ? (
           <HtmlPreview file={file} />
-        ) : file.kind === 'html' && (parsedMarkdown ?? '').trim() === '' ? (
+        ) : file.kind === 'html' &&
+          present &&
+          text.isSuccess &&
+          (parsedMarkdown ?? '').trim() === '' ? (
+          // 网页版没有桌面端的 libpreview:// 协议，网页框只会是一片白；也没有解析文字可看。
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center text-aux text-ink-fg-3">
+            <span>{t('library.preview.htmlWebOnly')}</span>
+            <OpenWithButton file={file} onOpen={() => actions.open(file)} />
+          </div>
+        ) : file.kind === 'html' && !present && (parsedMarkdown ?? '').trim() === '' ? (
           // 原件不在了，网页框只会指向一个空地址：说明原因，不留一片白。
-          <div className="grid flex-1 place-items-center px-6 py-10 text-center text-meta text-ink-fg-3">
+          <div className="grid flex-1 place-items-center px-6 py-10 text-center text-aux text-ink-fg-3">
             {t('library.preview.imageMissing')}
           </div>
         ) : file.kind === 'image' ? (

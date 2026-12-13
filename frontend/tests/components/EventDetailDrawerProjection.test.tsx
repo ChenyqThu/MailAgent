@@ -316,11 +316,11 @@ describe('EventDetailDrawer — matter 投影形态', () => {
     expect(screen.getAllByText('把终稿发给法务').length).toBeGreaterThan(0)
   })
 
-  test('取不到详情 → 说清没取到 + 重试, 不留空壳', async () => {
+  test('取不到详情 → 说清没取到 + 重新加载, 不留空壳', async () => {
     matterGet.mockRejectedValue(new Error('boom'))
     renderDrawer(matterEntry())
     await waitFor(() => expect(screen.getByText('没取到这件事的详情')).toBeTruthy())
-    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy()
   })
 
   test('「去事项」跳转 + 关抽屉清槽位', async () => {

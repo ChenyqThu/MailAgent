@@ -209,6 +209,24 @@ describe('资料库：打开再返回', () => {
     expect(searchBox().value).toBe('')
     expect(screen.queryByTestId('library-search-row')).toBeNull()
   })
+
+  test('从左栏速览浮层换文件夹（只改 store）：搜索结果也收起', async () => {
+    renderPage()
+    fireEvent.change(searchBox(), { target: { value: '正文' } })
+    await screen.findAllByTestId('library-search-row')
+    act(() => useLibraryTree.getState().revealPath('agent-docs'))
+    expect(searchBox().value).toBe('')
+    expect(screen.queryByTestId('library-search-row')).toBeNull()
+  })
+
+  test('从搜索结果打开文件：不因为跳到它所在的文件夹而丢掉搜索', async () => {
+    renderPage()
+    act(() => useLibraryTree.getState().revealPath('agent-docs'))
+    fireEvent.change(searchBox(), { target: { value: '正文' } })
+    fireEvent.click((await screen.findAllByTestId('library-search-row'))[0])
+    const back = await screen.findByTestId('library-preview-back')
+    expect(back.textContent).toBe(i18n.t('library.search.backToResults', { q: '正文' }))
+  })
 })
 
 describe('资料库：按键', () => {
@@ -250,6 +268,23 @@ describe('资料库：按键', () => {
       1,
       expect.objectContaining({ content: '改过', expected_hash: 'h1' })
     )
+  })
+
+  test('保存中按钮写「正在保存…」；存好不弹提示，正文上方短暂写「已保存」', async () => {
+    renderPage()
+    await openFile(1)
+    press('Enter')
+    const box = await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
+    let finish!: (v: unknown) => void
+    api.writeFile.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    fireEvent.change(box, { target: { value: '改过' } })
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }))
+    const saving = await screen.findByRole('button', { name: i18n.t('library.preview.saving') })
+    expect(saving.getAttribute('aria-busy')).toBe('true')
+    await act(async () => finish({ ...FILES[0], content_hash: 'h2' }))
+    await waitFor(() => expect(box.isConnected).toBe(false))
+    expect(screen.getByText(i18n.t('library.preview.savedInline'))).toBeTruthy()
+    expect(useToastStore.getState().items).toEqual([])
   })
 
   test('/ 聚焦搜索框；焦点在资料库以外（例如对话面板）时 ↩ / Esc 不接', async () => {

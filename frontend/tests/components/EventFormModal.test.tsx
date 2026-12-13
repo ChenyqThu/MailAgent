@@ -49,6 +49,11 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
 
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
 import { RESCHEDULE_PENDING_SCOPE } from '../../src/shared/components/calendar/hooks/useEventReschedule'
+import {
+  __resetEventDrafts,
+  eventDraftKey,
+  peekEventDraft
+} from '../../src/shared/components/calendar/lib/eventFormDrafts'
 import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
 import {
   __resetDeferredCommits,
@@ -107,6 +112,7 @@ function makeOccurrence(
 afterEach(() => {
   cleanup()
   __resetDeferredCommits()
+  __resetEventDrafts()
   __resetToastStore()
   useCalendarTimeOverrides.getState()._reset()
   syncTrigger.mockReset().mockResolvedValue({})
@@ -143,6 +149,8 @@ describe('EventFormModal — edit 与会者 dirty (Phase 4·#4 数据安全)', (
   test('不碰与会者 → eventUpdate 不带 attendees / clearAttendees (保留)', async () => {
     renderModal(makeOccurrence({ attendees: [{ email: 'alice@x.com', name: 'Alice' }] }))
     fireEvent.click(screen.getByText('保存'))
+    expect(eventUpdate).not.toHaveBeenCalled()
+    flushDeferredCommits()
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     const opts = eventUpdate.mock.calls[0][0]
     expect(opts).not.toHaveProperty('attendees')
@@ -153,6 +161,7 @@ describe('EventFormModal — edit 与会者 dirty (Phase 4·#4 数据安全)', (
     renderModal(makeOccurrence({ attendees: [{ email: 'alice@x.com', name: 'Alice' }] }))
     fireEvent.click(screen.getByLabelText('移除 {email}')) // × 删唯一 chip
     fireEvent.click(screen.getByText('保存'))
+    flushDeferredCommits()
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     const opts = eventUpdate.mock.calls[0][0]
     expect(opts.clearAttendees).toBe(true)
@@ -165,10 +174,73 @@ describe('EventFormModal — edit 与会者 dirty (Phase 4·#4 数据安全)', (
     fireEvent.change(input, { target: { value: 'bob@x.com' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     fireEvent.click(screen.getByText('保存'))
+    flushDeferredCommits()
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     const opts = eventUpdate.mock.calls[0][0]
     expect(opts.attendees).toEqual([{ email: 'bob@x.com' }])
     expect(opts).not.toHaveProperty('clearAttendees')
+  })
+})
+
+describe('EventFormModal — 有与会者的会议：保存先进撤销窗口', () => {
+  test('关表单、先按新标题显示；撤销 = 请求从没发出，内容留成草稿', async () => {
+    const onClose = vi.fn()
+    const occ = makeOccurrence({ attendees: [{ email: 'alice@x.com', name: 'Alice' }] })
+    renderModal(occ, onClose)
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '周会（改）' } })
+    fireEvent.click(screen.getByText('保存'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(eventUpdate).not.toHaveBeenCalled()
+    expect(useToastStore.getState().items[0]?.title).toBe('已保存「{title}」，将通知与会者')
+    expect(useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]?.summary).toBe(
+      '周会（改）'
+    )
+    const undo = useToastStore.getState().items[0]?.action
+    expect(undo).toBeTruthy()
+    undo!.onClick()
+    flushDeferredCommits()
+    await Promise.resolve()
+    expect(eventUpdate).not.toHaveBeenCalled()
+    expect(useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]).toBeUndefined()
+    expect(peekEventDraft(eventDraftKey(occ))?.summary).toBe('周会（改）')
+  })
+
+  test('没有与会者的日程照旧直接保存', async () => {
+    renderModal(makeOccurrence())
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('EventFormModal — 表单表达不了的重复规则', () => {
+  afterEach(() => {
+    stableDetail.rrule = ''
+  })
+
+  test('只读显示，不预填成简化规则；不解锁就不提交 rrule', async () => {
+    stableDetail.rrule = 'FREQ=MONTHLY;BYDAY=2TU'
+    renderModal(makeOccurrence())
+    expect(await screen.findByText(/（这里不能修改）/)).toBeTruthy()
+    expect(screen.queryByLabelText('重复间隔')).toBeNull()
+    fireEvent.click(screen.getByText('保存'))
+    fireEvent.click(await screen.findByRole('button', { name: /整个系列/ }))
+    await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
+    expect(eventUpdate.mock.calls[0][0]).not.toHaveProperty('rrule')
+  })
+
+  test('点「改成简单规则」才出现控件，并说明会替换原规则', async () => {
+    stableDetail.rrule = 'FREQ=MONTHLY;BYDAY=2TU'
+    renderModal(makeOccurrence())
+    fireEvent.click(await screen.findByRole('button', { name: '改成简单规则' }))
+    expect(screen.getByText('保存后会替换原来的重复规则。')).toBeTruthy()
+    expect(screen.queryByText(/（这里不能修改）/)).toBeNull()
+  })
+
+  test('表单表达得了的规则照常可编辑', async () => {
+    stableDetail.rrule = 'FREQ=WEEKLY;BYDAY=MO'
+    renderModal(makeOccurrence())
+    await waitFor(() => expect(screen.getByTestId('rrule-summary')).toBeTruthy())
+    expect(screen.queryByText(/（这里不能修改）/)).toBeNull()
   })
 })
 

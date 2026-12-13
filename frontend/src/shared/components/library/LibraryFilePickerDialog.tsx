@@ -152,7 +152,7 @@ function FolderFiles({
     return (
       <div
         data-testid="library-picker-empty-folder"
-        className="px-2 py-6 text-center text-meta text-ink-fg-3"
+        className="px-2 py-6 text-center text-aux text-ink-fg-3"
       >
         {t('library.picker.emptyFolder')}
       </div>
@@ -173,7 +173,7 @@ function FolderFiles({
           type="button"
           onClick={() => void pages.fetchNextPage()}
           disabled={pages.isFetchingNextPage}
-          className="w-full rounded-[var(--r-ctl)] px-3 py-2 text-meta text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
+          className="w-full rounded-[var(--r-ctl)] px-3 py-2 text-aux text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
         >
           {t('library.folder.loadMore')}
         </button>
@@ -230,7 +230,7 @@ function SearchFiles({
           className="grid place-items-center gap-1 px-6 py-10 text-center"
         >
           <div className="text-aux text-ink-fg-1">{t('library.search.empty')}</div>
-          <div className="text-meta text-ink-fg-3">{t('library.search.emptyHint')}</div>
+          <div className="text-aux text-ink-fg-3">{t('library.search.emptyHint')}</div>
         </div>
       ) : null}
     </div>
@@ -326,6 +326,16 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
               <div className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-1">
                 {tree.isPending ? (
                   <Skeleton rows={4} className="p-2" width="2/3" />
+                ) : tree.isError && tree.data === undefined ? (
+                  <QueryErrorState
+                    title={t('library.tree.loadFailed')}
+                    hint={libraryErrorText(tree.error, t)}
+                    retryLabel={t('common.reload')}
+                    onRetry={() => void tree.refetch()}
+                    retrying={tree.isFetching}
+                    error={tree.error}
+                    className="py-6"
+                  />
                 ) : (
                   <FileTree
                     nodes={nodes}

@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgendaEntry } from '@shared/api/types'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { Disclosure } from '@shared/components/ui/Disclosure'
-import { shortcutHint } from '@shared/lib/formatShortcut'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { MetaRow } from './MetaRow'
 import { pad, ymd } from '../lib/format'
@@ -104,15 +104,16 @@ export function ProjectionShell({
             )}
           </h2>
         </div>
-        <button
-          type="button"
-          className="dw-close"
-          onClick={onClose}
-          title={shortcutHint(t('calendar.drawer.closeTitle', '关闭'), 'calClose')}
-          aria-label={t('calendar.shared.closeAria', '关闭')}
-        >
-          <X size={16} strokeWidth={2} />
-        </button>
+        <HoverTip asChild text={t('calendar.drawer.closeTitle', '关闭')} shortcut="calClose">
+          <button
+            type="button"
+            className="dw-close"
+            onClick={onClose}
+            aria-label={t('calendar.shared.closeAria', '关闭')}
+          >
+            <X size={16} strokeWidth={2} />
+          </button>
+        </HoverTip>
       </div>
 
       <div className="dw-body scrollbar-thin">
@@ -124,10 +125,12 @@ export function ProjectionShell({
 
       <div className="dw-foot">
         <div className="owner-ops-row">
-          <button type="button" className="btn-op edit" onClick={onJump} title={jumpTitle}>
+<HoverTip asChild text={jumpTitle}>
+          <button type="button" className="btn-op edit" onClick={onJump}>
             {jumpIcon}
             {jumpLabel}
           </button>
+          </HoverTip>
         </div>
         <div className="ops-note">{note}</div>
         <Disclosure className="mt-2.5" title={t('calendar.drawer.techDetails', '技术详情')}>

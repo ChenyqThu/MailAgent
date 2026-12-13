@@ -122,7 +122,7 @@ describe('资料库 peek', () => {
       expect(rowLabels(container)).toEqual([
         '邮件附件',
         '对话附件',
-        'Agents 文档',
+        'Agent 文档',
         '我的文档',
         'notes',
         '废纸篓'

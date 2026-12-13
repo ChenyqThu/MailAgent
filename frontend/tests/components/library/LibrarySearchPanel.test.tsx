@@ -154,6 +154,99 @@ describe('P2-L7 资料库页内搜索', () => {
     await waitFor(() => expect(screen.getByText(i18n.t('library.search.noSemantic'))).toBeTruthy())
   })
 
+  test('语义没开：说明附在数量后面，不顶掉数量', async () => {
+    api.search.mockResolvedValue(
+      response({ search_mode: 'fts', semantic: { available: false, model: null, chunks: 0 } })
+    )
+    renderResults('客单价')
+    const status = await screen.findByRole('status')
+    await waitFor(() =>
+      expect(status.textContent).toContain(i18n.t('library.search.resultCount', { n: 1 }))
+    )
+    expect(status.textContent).toContain(i18n.t('library.search.noSemantic'))
+  })
+
+  test('只有纯语义命中挂「按意思匹配」，关键词命中不挂标记', async () => {
+    api.search.mockResolvedValue(
+      response({
+        hits: [
+          hit({ id: 1, path: 'my-docs/a.md', filename: 'a.md', lane: 'fts' }),
+          hit({ id: 2, path: 'my-docs/b.md', filename: 'b.md', lane: 'both' }),
+          hit({ id: 3, path: 'my-docs/c.md', filename: 'c.md', lane: 'vec' })
+        ]
+      })
+    )
+    renderResults('客单价')
+    const rows = await screen.findAllByTestId('library-search-row')
+    const tag = i18n.t('library.search.matchVec')
+    expect(rows.map((r) => r.textContent?.includes(tag))).toEqual([false, false, true])
+  })
+
+  test('结果被截断：状态行写「显示前 N 个」，底部给「显示更多」，点了多要一页', async () => {
+    api.search.mockResolvedValue(response({ has_more: true, files_has_more: true }))
+    renderResults('客单价')
+    const status = await screen.findByRole('status')
+    await waitFor(() =>
+      expect(status.textContent).toContain(i18n.t('library.search.resultCountPartial', { n: 1 }))
+    )
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('listCoverage.showMore') }))
+    await waitFor(() =>
+      expect(api.search).toHaveBeenLastCalledWith('客单价', 60, 'hybrid', expect.anything(), {
+        includeAttachments: true
+      })
+    )
+  })
+
+  test('邮件附件多于 3 个：先露 3 个，其余点开', async () => {
+    const attachment = (n: number): LibrarySearchHit =>
+      hit({
+        id: null,
+        attachment_id: n,
+        is_projection: true,
+        filename: `附件${n}.pdf`,
+        path: `mail-attachments/附件${n}.pdf`,
+        parent_path: 'mail-attachments',
+        snippet: ''
+      })
+    api.search.mockResolvedValue(response({ hits: [hit(), ...[1, 2, 3, 4, 5].map(attachment)] }))
+    renderResults('附件')
+    expect(await screen.findAllByTestId('library-search-row')).toHaveLength(4)
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('library.search.moreAttachments', { n: 2 }) })
+    )
+    expect(screen.getAllByTestId('library-search-row')).toHaveLength(6)
+  })
+
+  test('展开过的附件小节，换了搜索词又只先露 3 个', async () => {
+    const attachment = (n: number): LibrarySearchHit =>
+      hit({
+        id: null,
+        attachment_id: n,
+        is_projection: true,
+        filename: `附件${n}.pdf`,
+        path: `mail-attachments/附件${n}.pdf`,
+        parent_path: 'mail-attachments',
+        snippet: ''
+      })
+    api.search.mockResolvedValue(response({ hits: [hit(), ...[1, 2, 3, 4, 5].map(attachment)] }))
+    const { rerender } = renderWith('附件')
+    await screen.findAllByTestId('library-search-row')
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('library.search.moreAttachments', { n: 2 }) })
+    )
+    expect(screen.getAllByTestId('library-search-row')).toHaveLength(6)
+    rerender('报价附件')
+    await waitFor(() =>
+      expect(api.search).toHaveBeenLastCalledWith('报价附件', 30, 'hybrid', expect.anything(), {
+        includeAttachments: true
+      })
+    )
+    await waitFor(() => expect(screen.getAllByTestId('library-search-row')).toHaveLength(4))
+    expect(
+      screen.getByRole('button', { name: i18n.t('library.search.moreAttachments', { n: 2 }) })
+    ).toBeTruthy()
+  })
+
   test('语义就绪时不挂那句提示', async () => {
     renderResults('客单价')
     await screen.findByTestId('library-search-row')
@@ -235,11 +328,15 @@ describe('P2-L7 资料库页内搜索', () => {
         includeAttachments: true
       }
     )
-    expect(rows[1].textContent).toContain(i18n.t('library.search.fromMailAttachment'))
-    expect(rows[1].textContent).toContain('Q3 报价 · Alice')
-    expect(rows[1].getAttribute('data-file-key')).toBe('a:7')
-    expect(rows[0].textContent).not.toContain(i18n.t('library.search.fromMailAttachment'))
-    fireEvent.click(rows[1])
+    // 附件单独一节放在最上面，不沉到库内文件后面。
+    expect(rows[0].textContent).toContain(i18n.t('library.search.fromMailAttachment'))
+    expect(rows[0].textContent).toContain('Q3 报价 · Alice')
+    expect(rows[0].getAttribute('data-file-key')).toBe('a:7')
+    expect(rows[1].textContent).not.toContain(i18n.t('library.search.fromMailAttachment'))
+    expect(
+      screen.getByRole('region', { name: i18n.t('library.search.attachmentsSection') })
+    ).toBeTruthy()
+    fireEvent.click(rows[0])
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: null, attachment_id: 7 }))
   })
 

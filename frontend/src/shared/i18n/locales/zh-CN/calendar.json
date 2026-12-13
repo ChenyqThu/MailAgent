@@ -1,7 +1,7 @@
 {
   "calendar": {
     "title": "周期会议",
-    "subtitle": "扫描 {since} 起的邀请，可以单独同步到 Notion 日历",
+    "subtitle": "扫描 {since} 起的邀请，可以单独写入 Notion 日历",
     "loading": "加载中…",
     "empty": {
       "day": "这一天没有日程",
@@ -16,28 +16,28 @@
       "neverSynced": "日历尚未同步",
       "neverSyncedHint": "日历还没同步过。点「立即同步」拉取 Exchange 日历。",
       "syncFailed": "日历同步失败",
-      "syncFailedHint": "最近一次同步没有成功：{cause}。点「重新同步」再试一次。",
+      "syncFailedHint": "最近一次同步没有成功：{cause}。点「重新同步」重试。",
       "actionSyncNow": "立即同步",
       "actionResync": "重新同步",
       "syncing": "同步中…"
     },
-    "emptyHint": "换个时间范围试试，或点「扫描」查找邮件里的周期会议邀请。",
-    "replay": "同步到 Notion",
-    "replayOk": "已把「{title}」重新同步到 Notion",
-    "replayFail": "没能把「{title}」同步到 Notion：{cause}",
+    "emptyHint": "换个时间范围试试，或点「扫描」重新读取。",
+    "replay": "写入 Notion",
+    "replayOk": "已把「{title}」重新写入 Notion",
+    "replayFail": "没能把「{title}」写入 Notion",
     "recurring": {
       "scan": "扫描",
       "scanning": "扫描中…",
-      "scanTitle": "重新查找邮件里的周期会议邀请（可能要几分钟）",
-      "scanRangeTitle": "扫描最近 {range}",
+      "scanTitle": "重新读取周期会议列表",
+      "scanRangeTitle": "列出最近 {range} 的周期会议",
       "range": {
         "days30": "30 天",
         "days90": "90 天",
         "halfYear": "半年",
         "oneYear": "1 年"
       },
-      "replayTitle": "把这个周期会议重新同步到 Notion",
-      "replayNoUid": "这个会议缺少唯一标识，无法同步到 Notion"
+      "replayTitle": "把这个周期会议重新写入 Notion",
+      "replayNoUid": "这个会议缺少唯一标识，没法写入 Notion"
     },
     "col": {
       "subject": "标题",
@@ -125,7 +125,7 @@
     "statusbar": {
       "autoSync": "自动同步",
       "syncFailed": "同步失败：{cause}",
-      "eventCount": "{n} 个日程",
+      "eventCount": "同步范围内 {n} 个日程（周期会议算一个）",
       "recurringCount": "{n} 个周期会议",
       "popoverTitle": "同步详情",
       "lastSync": "上次同步",
@@ -156,7 +156,6 @@
       "progressNone": "还没有进展",
       "loadFailedLabel": "事项详情",
       "loadFailed": "没取到这件事的详情",
-      "retry": "重试",
       "goMatter": "去事项",
       "goMatterTitle": "在「事项」里打开这件事",
       "matterNote": "这个日期来自事项，要改时间或内容请到事项里改",
@@ -200,7 +199,9 @@
         "title": "这场日程 · {title}",
         "acceptThis": "接受（仅这一场）",
         "tentativeThis": "暂定（仅这一场）",
-        "declineThis": "拒绝（仅这一场）"
+        "declineThis": "拒绝（仅这一场）",
+        "nudgeLater": "推后 15 分钟",
+        "nudgeNextDay": "挪到后一天"
       },
       "aiPrompt": {
         "followUp": "请结合日历里的会议「{title}」（时间：{time}{organizer}）和相关邮件，帮我整理当前情况和下一步跟进建议。",
@@ -303,6 +304,9 @@
         "endUntil": "直到日期",
         "countSuffix": "次",
         "seriesHint": "修改重复规则将应用到整个系列",
+        "locked": "{rule}（这里不能修改）",
+        "simplify": "改成简单规则",
+        "simplifyHint": "保存后会替换原来的重复规则。",
         "intervalAria": "重复间隔",
         "bydayAria": "每周重复日",
         "endAria": "结束方式",
@@ -362,6 +366,10 @@
       "createFailedKept": "填的内容已保留，再新建日程时可以恢复。",
       "toastUpdated": "已保存「{title}」",
       "toastUpdatedPartial": "已保存「{title}」，{what}的修改没有保存",
+      "toastUpdatedNotify": "已保存「{title}」，将通知与会者",
+      "updateNotifySubtitle": "{seconds} 秒后保存到 Exchange 日历",
+      "updateReverted": "已撤销，没有保存对「{title}」的修改，也没有通知与会者",
+      "updateFailedKept": "改过的内容已保留，再编辑这个日程时可以恢复。",
       "toastErrCreate": "没能创建「{title}」：{cause}",
       "toastErrUpdate": "没能保存「{title}」：{cause}",
       "createCheckFirst": "再点「创建」之前，先看看日历里是不是已经有这场日程，免得建出两份。",
@@ -392,6 +400,9 @@
       "unreachable": "连不上 Exchange 日历",
       "other": "服务器返回了意外的结果"
     },
+    "block": {
+      "rescheduleHint": "拖动或按 {time} / {day} 改时间"
+    },
     "invite": {
       "title": "会议邀请",
       "cancelled": "会议已取消",
@@ -402,7 +413,8 @@
       "conflictMore": "… 还有 {n} 场",
       "notInCalendar": "尚未同步到日历",
       "seriesEnded": "这个系列近期没有场次，显示的是第一场的时间",
-      "viewInCalendar": "在日历中查看"
+      "viewInCalendar": "在日历中查看",
+      "loadFailed": "没读到这封邮件的会议信息"
     },
     "syncTriggered": "日历已同步",
     "syncTriggerFail": "日历同步没有成功：{cause}",
@@ -413,7 +425,7 @@
     },
     "error": {
       "title": "日历数据加载失败",
-      "hint": "暂时连不上本地日历服务。稍等几秒后点「重试」。",
+      "hint": "暂时连不上本地日历服务。稍等几秒后点「重新加载」。",
       "retry": "重试",
       "loadShort": "加载失败"
     },
@@ -471,6 +483,9 @@
       "viewMonth": "切到月视图",
       "viewAgenda": "切到列表视图",
       "sync": "立即同步日历",
+      "prev": "上一段时间",
+      "next": "下一段时间",
+      "viewRecurring": "切到周期会议视图",
       "quickEvent": "新建日程「{title}」"
     },
     "fromEmail": {
@@ -488,7 +503,8 @@
       "emptyMail": "还没有同步到任何邮箱日历",
       "emptyMatter": "本月没有事项排期",
       "emptyAgent": "本月没有 Agent 排程",
-      "loadFailed": "没能读取"
+      "loadFailed": "没能读取",
+      "loading": "正在读取…"
     }
   }
 }

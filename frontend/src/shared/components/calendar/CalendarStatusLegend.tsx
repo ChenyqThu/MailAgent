@@ -33,7 +33,9 @@ export function CalendarStatusLegend(): React.ReactElement {
   const aria = t('calendar.toolbar.legend.aria', '日程状态图例')
   return (
     <div className="cal-legend">
-      <button type="button" className="nav-btn" aria-label={aria} title={aria}>
+      {/* 悬停 / 聚焦时下面的整块图例就是说明，不再叠一个原生 title 或 HoverTip。 */}
+      {/* eslint-disable-next-line mailagent/icon-button-needs-tip -- 提示是下面的 .cal-legend-tip 图例 */}
+      <button type="button" className="nav-btn" aria-label={aria}>
         <Info size={13} strokeWidth={2} />
       </button>
       <div className="cal-legend-tip glass-pop" role="tooltip">

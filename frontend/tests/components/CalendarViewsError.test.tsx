@@ -3,7 +3,7 @@
 // F21 (阶段 0.4) — 日历查询错误态回归: query reject 不得再伪装成
 // EmptyState「无日程」假空态. 覆盖 WeekView / MonthView (P5 起两者主数据都是
 // useCalendarAgenda, mock 它返回 isError) + CalendarPage recurring
-// (真 useQuery + reject 的 mailApi). 断言: 错误 UI 渲染 + [重试] 触发
+// (真 useQuery + reject 的 mailApi). 断言: 错误 UI 渲染 + [重新加载] 触发
 // refetch + 有旧数据时后台错误不轰掉已在屏内容 (keepPreviousData 语义).
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -123,12 +123,12 @@ afterEach(() => {
 })
 
 describe('WeekView 错误态 (F21)', () => {
-  test('agenda query 失败且无数据 → 错误屏替代假空态, [重试] 调 agenda refetch', () => {
+  test('agenda query 失败且无数据 → 错误屏替代假空态, [重新加载] 调 agenda refetch', () => {
     hookState.isError = false
     render(<WeekView onSelect={() => {}} />)
     expect(screen.getByText('日历数据加载失败')).toBeTruthy()
     expect(screen.queryByText('这一周没有日程')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /重试/ }))
+    fireEvent.click(screen.getByRole('button', { name: /重新加载|common.reload/ }))
     expect(agendaRefetchSpy).toHaveBeenCalledTimes(1)
   })
 
@@ -142,11 +142,11 @@ describe('WeekView 错误态 (F21)', () => {
 })
 
 describe('MonthView 错误态 (F21)', () => {
-  test('agenda query 失败且无数据 → 错误屏替代假空态, [重试] 调 refetch', () => {
+  test('agenda query 失败且无数据 → 错误屏替代假空态, [重新加载] 调 refetch', () => {
     render(<MonthView onSelect={() => {}} />)
     expect(screen.getByText('日历数据加载失败')).toBeTruthy()
     expect(screen.queryByText('这个月没有日程')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /重试/ }))
+    fireEvent.click(screen.getByRole('button', { name: /重新加载|common.reload/ }))
     expect(agendaRefetchSpy).toHaveBeenCalledTimes(1)
   })
 
@@ -171,13 +171,13 @@ describe('CalendarPage recurring 错误态 (F21)', () => {
     )
   }
 
-  test('recurringDiscover reject → 错误屏替代「未发现周期会议」, [重试] 重新 fetch', async () => {
+  test('recurringDiscover reject → 错误屏替代「未发现周期会议」, [重新加载] 重新 fetch', async () => {
     recurringDiscover.mockRejectedValue(new Error('ipc down'))
     renderPage()
     await waitFor(() => expect(screen.getByText('日历数据加载失败')).toBeTruthy())
     expect(screen.queryByText('未发现周期会议')).toBeNull()
     expect(recurringDiscover).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: /重试/ }))
+    fireEvent.click(screen.getByRole('button', { name: /重新加载|common.reload/ }))
     await waitFor(() => expect(recurringDiscover).toHaveBeenCalledTimes(2))
   })
 })

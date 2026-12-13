@@ -16,11 +16,12 @@ import {
 import { Button } from '@shared/components/ui/button'
 import { FileTree, type FileTreeNode } from '@shared/components/ui/FileTree'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { PROJECTION_SLUG, TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryTree } from '@shared/state/library-tree'
 
 import { useLibraryTreeQuery } from './hooks'
-import { displayPath, rootLabelKey } from './fileMeta'
+import { displayPath, libraryErrorText, rootLabelKey } from './fileMeta'
 import {
   ancestorPaths,
   BUILT_IN_ROOT_SLUGS,
@@ -163,6 +164,16 @@ export function FolderPickerDialog({
           <div className="max-h-64 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-1 scrollbar-thin">
             {tree.isPending ? (
               <Skeleton rows={4} className="p-2" width="2/3" />
+            ) : tree.isError && tree.data === undefined ? (
+              <QueryErrorState
+                title={t('library.tree.loadFailed')}
+                hint={libraryErrorText(tree.error, t)}
+                retryLabel={t('common.reload')}
+                onRetry={() => void tree.refetch()}
+                retrying={tree.isFetching}
+                error={tree.error}
+                className="py-6"
+              />
             ) : (
               <FileTree
                 nodes={nodes}

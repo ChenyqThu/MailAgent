@@ -1647,7 +1647,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   color: rgb(var(--ink-fg-1));
   font-family: inherit;
 }
-.btn-op:active:not(:disabled) {
+.btn-op:active:not(:disabled):not([aria-disabled='true']) {
   transform: scale(0.98);
 }
 .btn-op.edit {
@@ -1656,18 +1656,19 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   color: rgb(var(--c-accent-fg));
   font-weight: 600;
 }
-.btn-op.edit:hover:not(:disabled) { background: rgb(var(--c-accent-hi)); }
+.btn-op.edit:hover:not(:disabled):not([aria-disabled='true']) { background: rgb(var(--c-accent-hi)); }
 .btn-op.delete {
   background: transparent;
   border-color: rgb(var(--c-accent) / 0.5);
   color: rgb(var(--c-accent));
 }
-.btn-op.delete:hover:not(:disabled) {
+.btn-op.delete:hover:not(:disabled):not([aria-disabled='true']) {
   background: rgb(var(--c-accent) / 0.12);
   border-color: rgb(var(--c-accent));
 }
 .btn-op:disabled,
-.btn-op[disabled] {
+.btn-op[disabled],
+.btn-op[aria-disabled='true'] {
   opacity: 0.42;
   cursor: not-allowed;
   background: rgb(var(--ink-3) / 0.4);
@@ -1675,7 +1676,8 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   border-color: rgb(var(--ink-border-soft));
 }
 .btn-op:disabled:hover,
-.btn-op[disabled]:hover {
+.btn-op[disabled]:hover,
+.btn-op[aria-disabled='true']:hover {
   background: rgb(var(--ink-3) / 0.4);
   color: rgb(var(--ink-fg-3));
   border-color: rgb(var(--ink-border-soft));

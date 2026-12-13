@@ -41,7 +41,7 @@ describe('LibraryWriteCard', () => {
     expect(screen.getByText('我的文档 / 合同 / a.md').getAttribute('title')).toBe(
       'my-docs/合同/a.md'
     )
-    expect(screen.getByText('Agents 文档 / a.md')).toBeTruthy()
+    expect(screen.getByText('Agent 文档 / a.md')).toBeTruthy()
   })
 
   test('AI 给的路径不在已知的根下 → 原样显示，不露出文案代号', () => {

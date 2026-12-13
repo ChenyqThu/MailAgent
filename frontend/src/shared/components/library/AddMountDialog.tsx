@@ -92,8 +92,11 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
             <label className="block">
               <span className="mb-1 block text-aux text-ink-fg-1">{t('library.mount.label')}</span>
               <Input value={label} onChange={(e) => setLabel(e.target.value)} />
-              <span className="mt-1 block font-mono text-meta text-ink-fg-3">
-                @{trimmed === '' ? mountLabelFromPath(absPath) : trimmed}
+              <span className="mt-1 block text-aux text-ink-fg-3">
+                {t('common.labelValue', {
+                  label: t('library.mount.agentPath'),
+                  value: `@${trimmed === '' ? mountLabelFromPath(absPath) : trimmed}`
+                })}
               </span>
             </label>
 
@@ -113,7 +116,7 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
               </p>
             </div>
 
-            <p className="text-meta text-ink-fg-3">{t('library.mount.skipHint')}</p>
+            <p className="text-aux text-ink-fg-3">{t('library.mount.skipHint')}</p>
 
             {refused !== null ? (
               <Notice tone="fail">

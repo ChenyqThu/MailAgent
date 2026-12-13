@@ -299,6 +299,40 @@ describe('FilePreview 状态面', () => {
     expect(document.querySelector('iframe')).toBeNull()
   })
 
+  test.each([
+    ['有解析文字：显示解析出的正文', 'page text', null],
+    ['没有解析文字：说明网页版看不了，给「下载原件」', '', 'library.preview.htmlWebOnly']
+  ])('网页版打开网页文件（%s），不放一个白框', async (_name, markdown, notice) => {
+    vi.stubEnv('VITE_BUILD_TARGET', 'web')
+    desktop.value = false
+    actions = stubActions()
+    api.file.mockResolvedValue(
+      detail({ kind: 'html', mime: 'text/html', filename: 'a.html', content: null })
+    )
+    api.text.mockResolvedValue({
+      file_id: 1,
+      text_status: 'extracted',
+      markdown,
+      extractor: 'html',
+      truncated: false,
+      source_hash: null,
+      content_hash: null,
+      stale: false,
+      hint: null
+    })
+    renderPreview()
+    if (notice === null) expect(await screen.findByText('page text')).toBeTruthy()
+    else {
+      const text = await screen.findByText(i18n.t(notice))
+      const download = Array.from(
+        (text.parentElement as HTMLElement).querySelectorAll('button')
+      ).map((b) => b.textContent?.trim())
+      expect(download).toEqual(['Download original'])
+    }
+    expect(document.querySelector('iframe')).toBeNull()
+    vi.unstubAllEnvs()
+  })
+
   test('网页版：「打开」换成「下载原件」，访达禁用并说明只有桌面应用能做', async () => {
     desktop.value = false
     actions = stubActions()

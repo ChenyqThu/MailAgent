@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 资料库左树的加载态与失败态（library-07）：
-//   · 读失败时树顶说「文件夹列表没能加载出来」并给「重试」，不画成几个空根目录了事；
+//   · 读失败时树顶说「文件夹列表没能加载出来」并给「重新加载」，不画成几个空根目录了事；
 //   · 加载中挂载分组的位置先用骨架占住，不先露出废纸篓再被挤下去；
 //   · 不可用的挂载根，警告图标悬停说明原因。
 
@@ -88,13 +88,13 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('资料库左树：加载中 / 读失败', () => {
-  test('读失败 → 树顶说「没能加载出来」+ 重试；重试成功后提示消失', async () => {
+  test('读失败 → 树顶说「没能加载出来」+ 重新加载；读到后提示消失', async () => {
     api.tree.mockRejectedValueOnce(Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' }))
     api.tree.mockResolvedValueOnce(TREE)
     renderTree()
 
     await waitFor(() => expect(screen.getByText(i18n.t('library.tree.loadFailed'))).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     await waitFor(() => expect(screen.queryByText(i18n.t('library.tree.loadFailed'))).toBeNull())
     expect(api.tree).toHaveBeenCalledTimes(2)
   })

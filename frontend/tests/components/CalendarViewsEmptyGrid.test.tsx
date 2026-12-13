@@ -298,7 +298,7 @@ describe('表头与回复状态', () => {
     )
   })
 
-  test('月视图胶囊和跨天色带带回复状态，悬停和读屏都能读到', () => {
+  test('月视图胶囊和跨天色带带回复状态，悬停和读屏都能读到', async () => {
     eventsState.data = [
       occ(),
       occ({
@@ -325,7 +325,8 @@ describe('表头与回复状态', () => {
     const { container } = render(<MonthView date={MONDAY} onSelect={() => {}} />)
     const chip = container.querySelector<HTMLElement>('.m-evt')!
     expect(chip.dataset.resp).toBe('NEEDS-ACTION')
-    expect(chip.getAttribute('title')).toContain('待回复')
+    fireEvent.mouseEnter(chip)
+    expect((await screen.findByRole('tooltip')).textContent).toContain('待回复')
     expect(chip.textContent).toContain('待回复')
     expect(chip.querySelector('.cal-resp-mark')).not.toBeNull()
     const band = container.querySelector<HTMLElement>('.m-band')!

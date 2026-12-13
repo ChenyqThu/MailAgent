@@ -6,6 +6,7 @@
 import { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 
@@ -71,75 +72,75 @@ export function RecurrenceScopeDialog({
   const day = date.toLocaleDateString(i18n?.language, { month: 'short', day: 'numeric' })
 
   return (
-    <div
-      ref={scopeRef}
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onKeyDown={handleTab}
-      onClick={(e) => {
-        // 表单的遮罩点击会关表单，别让这次点击冒上去。
-        e.stopPropagation()
-        if (e.target === e.currentTarget) onCancel()
-      }}
-    >
-      <div data-anim-card className="glass-pop p-5 rounded-[var(--r-pop)] max-w-[340px] mx-4">
-        <div id={titleId} className="text-lead text-ink-fg font-medium mb-1">
-          {verb === 'delete'
-            ? t('calendar.recurrenceScope.titleDelete', '删除「{title}」', { title: name })
-            : t('calendar.recurrenceScope.titleSave', '保存对「{title}」的修改', { title: name })}
+    // 点击不往上冒：下面表单的遮罩、抽屉所在的页面都不该收到这次点击。
+    <div className="contents" role="presentation" onClick={(e) => e.stopPropagation()}>
+      <OverlayScrim
+        ref={scopeRef}
+        className="z-[110] flex items-center justify-center bg-black/40"
+        dismiss="free"
+        onDismiss={onCancel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onKeyDown={handleTab}
+      >
+        <div data-anim-card className="glass-pop p-5 rounded-[var(--r-pop)] max-w-[340px] mx-4">
+          <div id={titleId} className="text-lead text-ink-fg font-medium mb-1">
+            {verb === 'delete'
+              ? t('calendar.recurrenceScope.titleDelete', '删除「{title}」', { title: name })
+              : t('calendar.recurrenceScope.titleSave', '保存对「{title}」的修改', { title: name })}
+          </div>
+          <div className="text-aux text-ink-fg-2 mb-4">{body}</div>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              className={preferSeries ? 'btn-ghost' : 'btn-primary'}
+              data-autofocus={preferSeries ? undefined : true}
+              aria-describedby={partialHint ? partialId : undefined}
+              onClick={() => onSelect('this')}
+            >
+              {verb === 'delete'
+                ? t('calendar.recurrenceScope.deleteThis', '删除 {date} 这一场', { date: day })
+                : t('calendar.recurrenceScope.saveThis', '只改 {date} 这一场', { date: day })}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-describedby={partialHint ? partialId : undefined}
+              onClick={() => onSelect('future')}
+            >
+              {verb === 'delete'
+                ? t('calendar.recurrenceScope.deleteFuture', '删除这一场及以后')
+                : t('calendar.recurrenceScope.saveFuture', '改这一场及以后')}
+            </button>
+            {partialHint && (
+              <div id={partialId} className="text-meta text-ink-fg-2 text-center">
+                {partialHint}
+              </div>
+            )}
+            <button
+              type="button"
+              className={preferSeries ? 'btn-primary' : 'btn-ghost'}
+              data-autofocus={preferSeries ? true : undefined}
+              disabled={seriesDisabled}
+              aria-describedby={seriesHint ? hintId : undefined}
+              onClick={() => onSelect('series')}
+            >
+              {verb === 'delete'
+                ? t('calendar.recurrenceScope.deleteSeries', '删除整个系列')
+                : t('calendar.recurrenceScope.saveSeries', '改整个系列')}
+            </button>
+            {seriesHint && (
+              <div id={hintId} className="text-meta text-ink-fg-3 text-center">
+                {seriesHint}
+              </div>
+            )}
+            <button type="button" className="text-aux text-ink-fg-3 mt-1" onClick={onCancel}>
+              {t('calendar.shared.cancel', '取消')}
+            </button>
+          </div>
         </div>
-        <div className="text-aux text-ink-fg-2 mb-4">{body}</div>
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            className={preferSeries ? 'btn-ghost' : 'btn-primary'}
-            data-autofocus={preferSeries ? undefined : true}
-            aria-describedby={partialHint ? partialId : undefined}
-            onClick={() => onSelect('this')}
-          >
-            {verb === 'delete'
-              ? t('calendar.recurrenceScope.deleteThis', '删除 {date} 这一场', { date: day })
-              : t('calendar.recurrenceScope.saveThis', '只改 {date} 这一场', { date: day })}
-          </button>
-          <button
-            type="button"
-            className="btn-ghost"
-            aria-describedby={partialHint ? partialId : undefined}
-            onClick={() => onSelect('future')}
-          >
-            {verb === 'delete'
-              ? t('calendar.recurrenceScope.deleteFuture', '删除这一场及以后')
-              : t('calendar.recurrenceScope.saveFuture', '改这一场及以后')}
-          </button>
-          {partialHint && (
-            <div id={partialId} className="text-meta text-ink-fg-2 text-center">
-              {partialHint}
-            </div>
-          )}
-          <button
-            type="button"
-            className={preferSeries ? 'btn-primary' : 'btn-ghost'}
-            data-autofocus={preferSeries ? true : undefined}
-            disabled={seriesDisabled}
-            aria-describedby={seriesHint ? hintId : undefined}
-            onClick={() => onSelect('series')}
-          >
-            {verb === 'delete'
-              ? t('calendar.recurrenceScope.deleteSeries', '删除整个系列')
-              : t('calendar.recurrenceScope.saveSeries', '改整个系列')}
-          </button>
-          {seriesHint && (
-            <div id={hintId} className="text-meta text-ink-fg-3 text-center">
-              {seriesHint}
-            </div>
-          )}
-          <button type="button" className="text-aux text-ink-fg-3 mt-1" onClick={onCancel}>
-            {t('calendar.shared.cancel', '取消')}
-          </button>
-        </div>
-      </div>
+      </OverlayScrim>
     </div>
   )
 }

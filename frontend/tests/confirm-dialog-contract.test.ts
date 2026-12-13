@@ -16,9 +16,7 @@ const EXEMPT: readonly RegExp[] = [
 ]
 
 /** 还没迁到 ConfirmDialog 的手写危险确认框：文件 → 处数。 */
-const KNOWN: Readonly<Record<string, number>> = {
-  'shared/components/library/useLibraryFileActions.tsx': 1
-}
+const KNOWN: Readonly<Record<string, number>> = {}
 
 type JsxOpening = ts.JsxOpeningElement | ts.JsxSelfClosingElement
 

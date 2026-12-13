@@ -11,18 +11,10 @@ import { useTranslation } from 'react-i18next'
 import type { InfiniteData } from '@tanstack/react-query'
 
 import type { LibraryFile, LibraryFolderPage } from '@shared/api/types/library'
-import { Button } from '@shared/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@shared/components/ui/dialog'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { deferCommit, offerUndo } from '@shared/lib/deferredCommit'
-import { canInvokeElectronIpc } from '@shared/ipc/client'
+import { caps } from '@shared/lib/caps'
 import { TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
 import { toastSuccess } from '@shared/state/toast'
@@ -119,7 +111,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       const target = openTargetOf(file)
       if (!target) return
       // 网页版没有系统应用可用：下载原件。
-      if (!canInvokeElectronIpc()) {
+      if (!caps.nativeFiles) {
         const link = document.createElement('a')
         link.href =
           target.kind === 'file'
@@ -311,6 +303,8 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       if (file.id === null) return
       const id = file.id
       setRestoringIds((prev) => new Set(prev).add(id))
+      // 恢复几乎总能成：这一行先离开废纸篓，没恢复成再重读废纸篓把它带回来。
+      dropFromFolder(TRASH_SLUG, id)
       void (async () => {
         try {
           await settlePendingTrash(file.parent_path, file.filename)
@@ -325,6 +319,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           await invalidate.changed({ folders: [TRASH_SLUG, restored.parent_path], fileId: id })
         } catch (err) {
           toastLibraryFailure(t('library.trash.restoreFailed'), err, t)
+          await invalidate.folder(TRASH_SLUG)
         } finally {
           setRestoringIds((prev) => {
             const next = new Set(prev)
@@ -334,7 +329,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         }
       })()
     },
-    [api, invalidate, openToast, t]
+    [api, dropFromFolder, invalidate, openToast, t]
   )
 
   const saveParsedMarkdown = useCallback(
@@ -394,44 +389,31 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
             onRename={(filename) => renameFile(renaming, filename)}
           />
         ) : null}
-        <Dialog
+        <ConfirmDialog
           open={confirm !== null}
           onOpenChange={(next) => {
             if (!next) setConfirm(null)
           }}
-        >
-          {confirm ? (
-            <DialogContent className="w-[480px]">
-              <DialogHeader>
-                <DialogTitle>
-                  {confirm.kind === 'purge'
-                    ? t('library.trash.deleteForeverConfirmTitle', { name: confirm.file.filename })
-                    : t('library.trash.deleteConfirmTitleMount', { name: confirm.file.filename })}
-                </DialogTitle>
-                <DialogDescription>
-                  {confirm.kind === 'purge'
-                    ? t('library.trash.deleteForeverConfirmBody')
-                    : t('library.trash.deleteConfirmBodyMount')}
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void runConfirm()}
-                >
-                  {confirm.kind === 'purge'
-                    ? t('library.trash.deleteForeverConfirm')
-                    : t('library.trash.moveToSystemTrash')}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          ) : null}
-        </Dialog>
+          title={
+            confirm === null
+              ? ''
+              : confirm.kind === 'purge'
+                ? t('library.trash.deleteForeverConfirmTitle', { name: confirm.file.filename })
+                : t('library.trash.deleteConfirmTitleMount', { name: confirm.file.filename })
+          }
+          description={
+            confirm?.kind === 'purge'
+              ? t('library.trash.deleteForeverConfirmBody')
+              : t('library.trash.deleteConfirmBodyMount')
+          }
+          confirmLabel={
+            confirm?.kind === 'purge'
+              ? t('library.trash.deleteForeverConfirm')
+              : t('library.trash.moveToSystemTrash')
+          }
+          busy={busy}
+          onConfirm={() => void runConfirm()}
+        />
       </>
     ),
     [busy, confirm, picker, renameFile, renaming, runConfirm, runPicker, t]

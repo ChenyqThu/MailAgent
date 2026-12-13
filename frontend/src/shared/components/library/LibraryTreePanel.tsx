@@ -466,7 +466,7 @@ export function LibraryTreePanel({
             value={searchQuery}
             onChange={onSearchChange}
             inputRef={searchInputRef}
-            shortcut="librarySearch"
+            showShortcut
             onEnterResults={onEnterSearchResults}
           />
           <div className="relative">
@@ -476,7 +476,10 @@ export function LibraryTreePanel({
               text={
                 sortLocked
                   ? t('library.folder.sortDisabledHint')
-                  : `${t('library.folder.sortAria')}：${t(SORT_LABEL_KEY[sortKey])}`
+                  : t('common.labelValue', {
+                      label: t('library.folder.sortAria'),
+                      value: t(SORT_LABEL_KEY[sortKey])
+                    })
               }
             >
               {/* 用 aria-disabled 而不是 disabled：锁住时也要能聚焦、能悬停，才看得到原因。 */}
@@ -487,7 +490,10 @@ export function LibraryTreePanel({
                 aria-expanded={sortOpen}
                 aria-label={
                   sortLocked
-                    ? `${t('library.folder.sortAria')}：${t('library.folder.sortDisabledHint')}`
+                    ? t('common.labelValue', {
+                        label: t('library.folder.sortAria'),
+                        value: t('library.folder.sortDisabledHint')
+                      })
                     : t('library.folder.sortAria')
                 }
                 data-testid="library-tree-sort"
@@ -545,7 +551,7 @@ export function LibraryTreePanel({
               onClick={() => void tree.refetch()}
             >
               <RotateCcw size={13} aria-hidden />
-              {t('common.retry')}
+              {t('common.reload')}
             </Button>
           </Notice>
         )}
@@ -696,8 +702,11 @@ function RenameMountBody({
         <label className="block">
           <span className="mb-1 block text-aux text-ink-fg-1">{t('library.mount.label')}</span>
           <Input value={label} onChange={(e) => setLabel(e.target.value)} autoFocus />
-          <span className="mt-1 block font-mono text-meta text-ink-fg-3">
-            @{trimmed === '' ? target.label : trimmed}
+          <span className="mt-1 block text-aux text-ink-fg-3">
+            {t('common.labelValue', {
+              label: t('library.mount.agentPath'),
+              value: `@${trimmed === '' ? target.label : trimmed}`
+            })}
           </span>
         </label>
         <DialogFooter>

@@ -33,6 +33,7 @@ import { shortTime } from '../lib/format'
 import { isAgendaEntrySelected } from '../lib/monthGrid'
 import { weekdayLong } from '../lib/weekdays'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { cn } from '@shared/lib/cn'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
@@ -97,14 +98,11 @@ export function AgendaView({
   const fromIso = start.toISOString()
   const toIso = addDays(start, rangeDays).toISOString()
 
-  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = useCalendarAgenda(
-    { fromIso, toIso },
-    sources,
-    true,
-    excluded
-  )
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } =
+    useCalendarAgenda({ fromIso, toIso }, sources, true, excluded)
   // mail 条目解析用的同窗口 occurrences — 与 Layout j/k 巡航同 queryKey,
   // react-query 缓存命中, 零额外 IPC。
+  // query-optional: 只用来给邮箱日程补回复状态、冲突和能不能拖；读不到时日程照常列出。
   const { data: windowEvents } = useCalendarEventsInWindow({ fromIso, toIso })
   const handleEntryClick = useAgendaEntryClick(onSelect, windowEvents)
 
@@ -238,62 +236,70 @@ export function AgendaView({
               return (
                 // 2.5 — 行根从 <button> 改 <div role="button"> (EmailRow 同款):
                 // 行尾 Join 是真 <button>, 嵌套 button 非法.
-                <div
+                <HoverTip
                   key={`${entry.id}-${section.key}`}
-                  role="button"
-                  tabIndex={0}
-                  className={cn(
-                    'ag-row',
-                    isAgendaEntrySelected(entry, selectedKey) && 'is-selected'
-                  )}
-                  data-src={agendaSrc(entry)}
-                  data-resp={(occ?.response_status || '').toUpperCase() || undefined}
-                  data-status={(occ?.status || '').toUpperCase() || undefined}
-                  onClick={() => handleEntryClick(entry)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      handleEntryClick(entry)
-                    }
-                  }}
-                  title={[entry.title || untitled, respText].filter(Boolean).join(' · ')}
+                  asChild
+                  text={[entry.title || untitled, respText].filter(Boolean).join(' · ')}
                 >
-                  <div className="ag-time">{timeLabel(row)}</div>
-                  <div className="ag-main">
-                    <span className="ag-bar" aria-hidden />
-                    <span className={cn('ag-title', !entry.title && 'empty-field')}>
-                      {entry.title || untitled}
-                    </span>
-                    {tag && <span className="ag-tag">{tag}</span>}
-                    {conflictCount > 0 && <ConflictMark count={conflictCount} />}
-                    {resp && (
-                      <>
-                        <RespMark state={resp} />
-                        <span className="sr-only">{respText}</span>
-                      </>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className={cn(
+                      'ag-row',
+                      isAgendaEntrySelected(entry, selectedKey) && 'is-selected'
                     )}
-                    {occ && hasMeetingLink(occ) && (
-                      <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />
-                    )}
-                    {showLoc && <span className="ag-loc">{occ.location}</span>}
-                    {joinLink && (
-                      <button
-                        type="button"
-                        className="ag-join"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          openMeetingLink(joinLink)
-                        }}
-                        title={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
-                          p: MEETING_PROVIDER_LABEL[joinLink.provider]
-                        })}
-                      >
-                        <Video size={10} strokeWidth={2.4} aria-hidden />
-                        {t('calendar.join.short', '入会')}
-                      </button>
-                    )}
+                    data-src={agendaSrc(entry)}
+                    data-resp={(occ?.response_status || '').toUpperCase() || undefined}
+                    data-status={(occ?.status || '').toUpperCase() || undefined}
+                    onClick={() => handleEntryClick(entry)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        handleEntryClick(entry)
+                      }
+                    }}
+                  >
+                    <div className="ag-time">{timeLabel(row)}</div>
+                    <div className="ag-main">
+                      <span className="ag-bar" aria-hidden />
+                      <span className={cn('ag-title', !entry.title && 'empty-field')}>
+                        {entry.title || untitled}
+                      </span>
+                      {tag && <span className="ag-tag">{tag}</span>}
+                      {conflictCount > 0 && <ConflictMark count={conflictCount} />}
+                      {resp && (
+                        <>
+                          <RespMark state={resp} />
+                          <span className="sr-only">{respText}</span>
+                        </>
+                      )}
+                      {occ && hasMeetingLink(occ) && (
+                        <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />
+                      )}
+                      {showLoc && <span className="ag-loc">{occ.location}</span>}
+                      {joinLink && (
+                        <HoverTip
+                          asChild
+                          text={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
+                            p: MEETING_PROVIDER_LABEL[joinLink.provider]
+                          })}
+                        >
+                          <button
+                            type="button"
+                            className="ag-join"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openMeetingLink(joinLink)
+                            }}
+                          >
+                            <Video size={10} strokeWidth={2.4} aria-hidden />
+                            {t('calendar.join.short', '入会')}
+                          </button>
+                        </HoverTip>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </HoverTip>
               )
             })}
           </section>

@@ -118,6 +118,16 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     expect(screen.getByText('还没有同步到任何邮箱日历')).toBeTruthy()
   })
 
+  test('还在读时说正在读取，不先闪一句「没有」', () => {
+    agendaState.data = undefined
+    namesState.data = undefined
+    render(<CalendarSourcePanel />)
+    expect(screen.getAllByText('正在读取…')).toHaveLength(3)
+    expect(screen.queryByText('还没有同步到任何邮箱日历')).toBeNull()
+    expect(screen.queryByText('本月没有事项排期')).toBeNull()
+    expect(screen.queryByText('本月没有 Agent 排程')).toBeNull()
+  })
+
   test('读失败时说没能读取，不说成「没有」', () => {
     agendaState.data = undefined
     agendaState.isError = true
@@ -129,13 +139,13 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     expect(screen.queryByText('还没有同步到任何邮箱日历')).toBeNull()
   })
 
-  test('读失败的组就地给「重试」：邮箱重读日历名单，事项和 Agent 重读这个月的日程', () => {
+  test('读失败的组就地给「重新加载」：邮箱重读日历名单，事项和 Agent 重读这个月的日程', () => {
     agendaState.data = undefined
     agendaState.isError = true
     namesState.data = undefined
     namesState.isError = true
     render(<CalendarSourcePanel />)
-    const retries = screen.getAllByRole('button', { name: '重试' })
+    const retries = screen.getAllByRole('button', { name: '重新加载' })
     expect(retries).toHaveLength(3)
     fireEvent.click(retries[0]!)
     expect(namesRefetch).toHaveBeenCalledTimes(1)
@@ -144,11 +154,11 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     expect(agendaRefetch).toHaveBeenCalledTimes(1)
   })
 
-  test('只有名单读失败时，事项和 Agent 组不出「重试」', () => {
+  test('只有名单读失败时，事项和 Agent 组不出「重新加载」', () => {
     namesState.data = undefined
     namesState.isError = true
     render(<CalendarSourcePanel />)
-    expect(screen.getAllByRole('button', { name: '重试' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: '重新加载' })).toHaveLength(1)
   })
 
   test('成员: 邮箱来自 calendar 名, 事项/Agent 从 agenda 聚合 (去重 + 行动项归父事项)', () => {

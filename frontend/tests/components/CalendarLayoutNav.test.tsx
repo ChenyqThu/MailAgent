@@ -407,7 +407,10 @@ test('⌘K：登记日历命令，当前视图不列；有马上要开的会时�
     '切到日视图',
     '切到月视图',
     '切到列表视图',
-    '立即同步日历'
+    '立即同步日历',
+    '上一段时间',
+    '下一段时间',
+    '切到周期会议视图'
   ])
   const release = useCalendarView.getState().holdBlockingOverlay
   let undo = (): void => {}

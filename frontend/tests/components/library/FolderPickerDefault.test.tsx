@@ -122,3 +122,25 @@ describe('选择器里新建文件夹', () => {
     ).toBe(true)
   })
 })
+
+describe('读不到文件夹树', () => {
+  test('说没读到并给「重新加载」，不当成没有文件夹', async () => {
+    api.tree.mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <FolderPickerDialog
+          open
+          onOpenChange={vi.fn()}
+          mode="keep"
+          file={{ filename: 'a.md' }}
+          onConfirm={vi.fn()}
+        />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByText(i18n.t('library.tree.loadFailed'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    expect(await screen.findByRole('tree')).toBeTruthy()
+  })
+})

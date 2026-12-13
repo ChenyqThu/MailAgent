@@ -22,8 +22,10 @@
 
 import {
   AlertTriangle,
+  CalendarArrowUp,
   Check,
   CircleHelp,
+  Clock,
   Crown,
   ExternalLink,
   Lock,
@@ -62,6 +64,8 @@ import { useCalendarEvent } from './hooks/useCalendarEvents'
 import { activatesOnEnter, calendarKeysYield } from './hooks/useCalendarShortcuts'
 import { useEventRsvp } from './hooks/useEventRsvp'
 import { useEventDelete } from './hooks/useEventDelete'
+import { useEventReschedule } from './hooks/useEventReschedule'
+import { nudgeByDays, nudgeByMinutes, nudgedTimes } from './hooks/useNudgeShortcuts'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
 import { displayOccurrence, isPendingCreateUid, type RecurrenceScope } from './lib/pendingWrites'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
@@ -82,11 +86,11 @@ import type {
 import type { ShortcutId } from '@shared/keymap'
 import type { PaletteCommand } from '@shared/state/command-context'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
 import { Disclosure } from '@shared/components/ui/Disclosure'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Drawer } from '@shared/components/ui/drawer'
 import { qk } from '@shared/lib/queryKeys'
 import { eventDay, eventStartMs } from './lib/eventDays'
@@ -519,6 +523,13 @@ export function EventDetailDrawer({
   )
   useKeymapShortcut('calDeleteEvent', (evt) => byKey(evt, requestDelete), { enabled: canOperate })
 
+  // ⌘K 改期与 ⌥ 方向键同一判据：列表数据里的这一场（不是临时拼的），自己是组织者，不是全天。
+  const reschedule = useEventReschedule()
+  const canNudge = canOperate && !!target?.status && !target.is_all_day
+  const nudge = (shift: (ms: number) => number): void => {
+    if (target) reschedule(target, nudgedTimes(target, shift))
+  }
+
   const reply = useEventRsvp()
   const rsvpCommand = (
     response: RsvpResponse,
@@ -570,6 +581,24 @@ export function EventDetailDrawer({
         shortcut: 'calEditEvent',
         enabled: isOwner && caps.write && !seriesUnknown,
         run: openEdit
+      },
+      {
+        id: 'nudgeLater',
+        label: t('calendar.drawer.palette.nudgeLater', '推后 15 分钟'),
+        keywords: ['later 15 minutes reschedule', '推后 改期'],
+        icon: Clock,
+        shortcut: 'calNudgeTime',
+        enabled: canNudge,
+        run: () => nudge(nudgeByMinutes(1))
+      },
+      {
+        id: 'nudgeTomorrow',
+        label: t('calendar.drawer.palette.nudgeNextDay', '挪到后一天'),
+        keywords: ['next day tomorrow reschedule', '挪到明天 后一天 改期'],
+        icon: CalendarArrowUp,
+        shortcut: 'calNudgeDay',
+        enabled: canNudge,
+        run: () => nudge(nudgeByDays(1))
       },
       rsvpCommand('accept', Check, 'calAccept'),
       rsvpCommand('tentative', CircleHelp, 'calTentative'),
@@ -660,15 +689,20 @@ export function EventDetailDrawer({
                   )}
                 </h2>
               </div>
-              <button
-                type="button"
-                className="dw-close"
-                onClick={onClose}
-                title={shortcutHint(t('calendar.drawer.closeTitle', '关闭'), 'calClose')}
-                aria-label={t('calendar.shared.closeAria', '关闭')}
+              <HoverTip
+                asChild
+                text={t('calendar.drawer.closeTitle', '关闭')}
+                shortcut="calClose"
               >
-                <X size={16} strokeWidth={2} />
-              </button>
+                <button
+                  type="button"
+                  className="dw-close"
+                  onClick={onClose}
+                  aria-label={t('calendar.shared.closeAria', '关闭')}
+                >
+                  <X size={16} strokeWidth={2} />
+                </button>
+              </HoverTip>
             </div>
 
             <div ref={bodyRef} className="dw-body scrollbar-thin">
@@ -779,17 +813,21 @@ export function EventDetailDrawer({
                   label={t('calendar.drawer.meta.meetingLink', '会议链接')}
                 >
                   {meetingLink && !joinNow && (
-                    <button
-                      type="button"
-                      className="cal-join-btn"
-                      onClick={() => openMeetingLink(meetingLink)}
-                      title={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
+                    <HoverTip
+                      asChild
+                      text={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
                         p: MEETING_PROVIDER_LABEL[meetingLink.provider]
                       })}
                     >
-                      <Video size={13} strokeWidth={2.2} />
-                      {t('calendar.join.button', '加入会议')}
-                    </button>
+                      <button
+                        type="button"
+                        className="cal-join-btn"
+                        onClick={() => openMeetingLink(meetingLink)}
+                      >
+                        <Video size={13} strokeWidth={2.2} />
+                        {t('calendar.join.button', '加入会议')}
+                      </button>
+                    </HoverTip>
                   )}
                   {occurrence.url ? (
                     <a
@@ -825,11 +863,14 @@ export function EventDetailDrawer({
                 {sourceEmail ? (
                   // 阶段2·2.3 — 来源邀请邮件摘要卡: 点击跳 inbox 并选中定位该行
                   // (F13 阶段0 只回 inbox 不定位, 此处接真联动).
+                  <HoverTip
+                    asChild
+                    text={t('calendar.drawer.sourceEmail.openTitle', '在收件箱中定位该邮件')}
+                  >
                   <button
                     type="button"
                     className="cal-srcmail"
                     onClick={() => openSourceEmailInInbox(sourceEmail)}
-                    title={t('calendar.drawer.sourceEmail.openTitle', '在收件箱中定位该邮件')}
                   >
                     <span className="cal-srcmail-subject truncate">
                       {sourceEmail.subject ||
@@ -849,6 +890,7 @@ export function EventDetailDrawer({
                     </span>
                     <ExternalLink size={11} strokeWidth={2} className="cal-srcmail-ext" />
                   </button>
+                  </HoverTip>
                 ) : sourceEmailLoading ? (
                   <span className="skel" style={{ width: '60%' }} />
                 ) : (
@@ -866,9 +908,9 @@ export function EventDetailDrawer({
                   <button
                     type="button"
                     className="ml-2 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
-                    onClick={refetchDetail}
+                    onClick={() => void refetchDetail()}
                   >
-                    {t('calendar.error.retry', '重试')}
+                    {t('common.reload', '重新加载')}
                   </button>
                 </MetaRow>
               ) : detailPending ? (
@@ -898,51 +940,65 @@ export function EventDetailDrawer({
                 attendee RSVP 区走 caps.rsvp (写端点就绪后两端 true). */}
             <div className="dw-foot">
               {joinNow && (
-                <button
-                  type="button"
-                  className="cal-join-btn w-full justify-center"
-                  onClick={() => openMeetingLink(joinNow)}
-                  title={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
+                <HoverTip
+                  asChild
+                  text={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
                     p: MEETING_PROVIDER_LABEL[joinNow.provider]
                   })}
                 >
-                  <Video size={13} strokeWidth={2.2} />
-                  {t('calendar.join.button', '加入会议')}
-                </button>
+                  <button
+                    type="button"
+                    className="cal-join-btn w-full justify-center"
+                    onClick={() => openMeetingLink(joinNow)}
+                  >
+                    <Video size={13} strokeWidth={2.2} />
+                    {t('calendar.join.button', '加入会议')}
+                  </button>
+                </HoverTip>
               )}
               {isOwner
                 ? caps.write && (
                     /* owner: 单行 [编辑.btn-op.edit] [删除.btn-op.delete] */
                     <div className="owner-ops-row">
-                      <button
-                        type="button"
-                        className={cn('btn-op', !joinNow && 'edit')}
-                        disabled={seriesUnknown}
-                        onClick={openEdit}
-                        title={
-                          seriesUnknown
-                            ? t(
-                                'calendar.drawer.ops.editPending',
-                                '还没读到这场日程的完整信息，暂时不能编辑'
-                              )
-                            : shortcutHint(
-                                t(
-                                  'calendar.drawer.ops.editTitle',
-                                  '编辑这个日程，保存后同步到 Exchange'
-                                ),
-                                'calEditEvent'
-                              )
-                        }
-                      >
-                        <Pencil size={13} strokeWidth={2} />
-                        {t('calendar.drawer.ops.edit', '编辑')}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-op delete"
-                        disabled={deletePending}
-                        onClick={requestDelete}
-                        title={shortcutHint(
+                      {seriesUnknown ? (
+                        <HoverTip
+                          asChild
+                          text={t(
+                            'calendar.drawer.ops.editPending',
+                            '还没读到这场日程的完整信息，暂时不能编辑'
+                          )}
+                        >
+                          <button
+                            type="button"
+                            className={cn('btn-op', !joinNow && 'edit')}
+                            aria-disabled
+                          >
+                            <Pencil size={13} strokeWidth={2} />
+                            {t('calendar.drawer.ops.edit', '编辑')}
+                          </button>
+                        </HoverTip>
+                      ) : (
+                        <HoverTip
+                          asChild
+                          text={t(
+                            'calendar.drawer.ops.editTitle',
+                            '编辑这个日程，保存后同步到 Exchange'
+                          )}
+                          shortcut="calEditEvent"
+                        >
+                          <button
+                            type="button"
+                            className={cn('btn-op', !joinNow && 'edit')}
+                            onClick={openEdit}
+                          >
+                            <Pencil size={13} strokeWidth={2} />
+                            {t('calendar.drawer.ops.edit', '编辑')}
+                          </button>
+                        </HoverTip>
+                      )}
+                      <HoverTip
+                        asChild
+                        text={
                           isSeries
                             ? t(
                                 'calendar.drawer.ops.deleteScopedTitle',
@@ -953,15 +1009,22 @@ export function EventDetailDrawer({
                                 'calendar.drawer.ops.deleteTitle',
                                 '删除这个日程，{seconds} 秒内可撤销',
                                 { seconds: CALENDAR_UNDO_MS / 1000 }
-                              ),
-                          'calDeleteEvent'
-                        )}
+                              )
+                        }
+                        shortcut="calDeleteEvent"
                       >
-                        <Trash2 size={13} strokeWidth={2} />
-                        {isSeries
-                          ? t('calendar.drawer.ops.deleteScoped', '删除…')
-                          : t('calendar.drawer.ops.delete', '删除')}
-                      </button>
+                        <button
+                          type="button"
+                          className="btn-op delete"
+                          aria-disabled={deletePending || undefined}
+                          onClick={requestDelete}
+                        >
+                          <Trash2 size={13} strokeWidth={2} />
+                          {isSeries
+                            ? t('calendar.drawer.ops.deleteScoped', '删除…')
+                            : t('calendar.drawer.ops.delete', '删除')}
+                        </button>
+                      </HoverTip>
                     </div>
                   )
                 : /* attendee: RSVP 高亮 + 第二行 disabled owner ops + 🔒 note */
@@ -987,21 +1050,12 @@ export function EventDetailDrawer({
                         />
                       </div>
                       <div className="owner-ops-row secondary">
-                        <button
-                          type="button"
-                          className="btn-op"
-                          disabled
-                          title={t('calendar.drawer.ops.ownerOnly', '只能由组织者修改')}
-                        >
+                        {/* 为什么不能改写在下面的 ops-note 里，按钮本身不再挂提示。 */}
+                        <button type="button" className="btn-op" disabled>
                           <Pencil size={13} strokeWidth={2} />
                           {t('calendar.drawer.ops.edit', '编辑')}
                         </button>
-                        <button
-                          type="button"
-                          className="btn-op"
-                          disabled
-                          title={t('calendar.drawer.ops.ownerOnly', '只能由组织者修改')}
-                        >
+                        <button type="button" className="btn-op" disabled>
                           <Trash2 size={13} strokeWidth={2} />
                           {t('calendar.drawer.ops.delete', '删除')}
                         </button>

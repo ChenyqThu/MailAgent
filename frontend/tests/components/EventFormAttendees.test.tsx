@@ -181,6 +181,16 @@ describe('与会者 · 接通讯录', () => {
     expect(contactSuggest).not.toHaveBeenCalled()
   })
 
+  test('chip 的 × 悬停说明与读屏一致，都是「移除 xx」，不说「关闭」', async () => {
+    renderModal(makeOccurrence({ attendees: [{ email: 'bob@acme.com' }] }))
+
+    const remove = await screen.findByRole('button', { name: '移除 bob@acme.com' })
+    expect(remove.getAttribute('title')).toBeNull()
+    fireEvent.mouseEnter(remove)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('移除 bob@acme.com')
+    expect(screen.queryByTitle('关闭')).toBeNull()
+  })
+
   test('通讯录里没有的合法邮箱：下拉给「添加」那一行，回车直接加', async () => {
     contactSuggest.mockResolvedValue([]) // 通讯录一条都没命中
     renderModal(null)

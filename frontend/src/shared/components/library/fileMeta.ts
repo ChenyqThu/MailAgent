@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { pickIconTone, type IconTone } from '@shared/components/email/attachmentPreview'
-import { canInvokeElectronIpc } from '@shared/ipc/client'
+import { caps } from '@shared/lib/caps'
 import { describeError } from '@shared/lib/describeError'
 import {
   ERROR_REASONS,
@@ -149,7 +149,7 @@ export function openWithApp(file: Pick<LibraryFile, 'filename' | 'mime'>): OpenW
 
 /** 「打开原件」的文案。网页版没有系统应用可交，同一个动作改成下载原件。 */
 export function openActionLabel(file: Pick<LibraryFile, 'filename' | 'mime'>, t: TFunction): string {
-  if (!canInvokeElectronIpc()) return t('library.actions.downloadOriginal')
+  if (!caps.nativeFiles) return t('library.actions.downloadOriginal')
   const app = openWithApp(file)
   return app
     ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) })
@@ -158,7 +158,7 @@ export function openActionLabel(file: Pick<LibraryFile, 'filename' | 'mime'>, t:
 
 /** 只有桌面应用做得到的动作（在访达中显示、移到系统废纸篓、添加文件夹）在网页版的禁用原因；桌面端为 null。 */
 export function desktopOnlyReason(t: TFunction): string | null {
-  return canInvokeElectronIpc() ? null : t('library.error.desktopOnly')
+  return caps.nativeFiles ? null : t('library.error.desktopOnly')
 }
 
 /** 「新建 Markdown」起的默认名（`未命名.md`、`未命名 2.md`…），用户还没给它起过名字。 */

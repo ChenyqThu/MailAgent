@@ -24,6 +24,7 @@ import { Check, Minus } from 'lucide-react'
 
 import type { AgendaSource } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
+import { useQueryView, type QueryView } from '@shared/hooks/useQueryView'
 import { useCalendarView } from '@shared/state/calendar-view'
 
 import { addDays, startOfMonth, startOfWeek, useCalendarNames } from './hooks/useCalendarEvents'
@@ -44,6 +45,7 @@ function SourceGroup({
   hint,
   emptyText,
   members,
+  loading,
   onRetry
 }: {
   source: AgendaSource
@@ -51,6 +53,8 @@ function SourceGroup({
   hint: string
   emptyText: string
   members: CalendarSourceMember[]
+  /** 还没读到：不能先显示空态。 */
+  loading: boolean
   /** 读失败时就地重读这一组。 */
   onRetry?: () => void
 }): React.ReactElement {
@@ -81,7 +85,11 @@ function SourceGroup({
         <span className="cal-src-hint">{hint}</span>
       </button>
 
-      {members.length === 0 ? (
+      {loading ? (
+        <div className="cal-src-empty" aria-busy="true">
+          {t('calendar.sources.loading', '正在读取…')}
+        </div>
+      ) : members.length === 0 ? (
         <div className="cal-src-empty">
           {emptyText}
           {onRetry && (
@@ -90,7 +98,7 @@ function SourceGroup({
               className="ml-1.5 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
               onClick={onRetry}
             >
-              {t('calendar.error.retry', '重试')}
+              {t('common.reload', '重新加载')}
             </button>
           )}
         </div>
@@ -131,18 +139,19 @@ export function CalendarSourcePanel(): React.ReactElement {
     toIso: gridEnd.toISOString()
   })
   const names = useCalendarNames()
-  const entries = agenda.data
-  const calendarNames = names.data
-  // 读失败时成员列表是空的，但不能说成「没有」。
-  const failed: Record<AgendaSource, boolean> = {
-    mail: names.isError && calendarNames === undefined,
-    matter: agenda.isError && entries === undefined,
-    agent: agenda.isError && entries === undefined
+  const namesView = useQueryView(names)
+  const agendaView = useQueryView(agenda)
+  // 还在读、读失败时成员列表是空的，但都不能说成「没有」。
+  const viewOf: Record<AgendaSource, QueryView<unknown>> = {
+    mail: namesView,
+    matter: agendaView,
+    agent: agendaView
   }
+  const failed = (s: AgendaSource): boolean => viewOf[s].status === 'error'
 
-  const all = entries ?? []
+  const all = 'data' in agendaView ? agendaView.data : []
   const membersOf: Record<AgendaSource, CalendarSourceMember[]> = {
-    mail: (calendarNames ?? []).map((name) => ({ id: name, label: name })),
+    mail: ('data' in namesView ? namesView.data : []).map((name) => ({ id: name, label: name })),
     matter: aggregateSourceMembers(all, 'matter'),
     agent: aggregateSourceMembers(all, 'agent')
   }
@@ -177,9 +186,10 @@ export function CalendarSourcePanel(): React.ReactElement {
           source={s}
           label={LABELS[s]}
           hint={HINTS[s]}
-          emptyText={failed[s] ? t('calendar.sources.loadFailed', '没能读取') : EMPTY[s]}
+          emptyText={failed(s) ? t('calendar.sources.loadFailed', '没能读取') : EMPTY[s]}
           members={membersOf[s]}
-          onRetry={failed[s] ? (s === 'mail' ? names.refetch : agenda.refetch) : undefined}
+          loading={viewOf[s].status === 'pending'}
+          onRetry={failed(s) ? (s === 'mail' ? names.refetch : agenda.refetch) : undefined}
         />
       ))}
     </div>

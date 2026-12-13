@@ -26,21 +26,22 @@ import {
   type RefObject
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useRouter } from '@tanstack/react-router'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { RotateCcw, Search, X } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import { LibrarySearchWarnings } from '@shared/components/command/LibraryHitRow'
 import { parseLibrarySnippet } from '@shared/components/command/paletteLibrary'
+import { ListCoverage } from '@shared/components/feedback/ListCoverage'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { formatFileSize } from '@shared/format'
+import { useQueryView } from '@shared/hooks/useQueryView'
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
-import type { ShortcutId } from '@shared/keymap'
-import type { LibrarySearchLane } from '@shared/libraryConstants'
 
 import {
   displayName,
@@ -56,12 +57,10 @@ import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hook
 import { DraftPill, Notice, Pill } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
 
-/** lane 徽标的词表。🔴 与 `hit.match`（filename / text）是**两个独立词表**，别混用。 */
-const LANE_LABEL_KEY: Record<LibrarySearchLane, string> = {
-  fts: 'library.search.matchFts',
-  vec: 'library.search.matchVec',
-  both: 'library.search.matchBoth'
-}
+/** 服务端单次最多给 100 条；「显示更多」每次多要一页，到顶为止。 */
+const SEARCH_MAX_LIMIT = 100
+/** 邮件附件小节先露出几条，其余点开再看：附件放在最上面，不能把库内文件整页挤下去。 */
+const ATTACHMENT_PEEK = 3
 
 /** 全库搜索的输入框。dogfood 0903 第 3 件后它住在**左树头部**（`LibraryTreePanel`），不再是
  *  内容区顶上那条通栏 —— 所以这里只画那一枚 pill，外框（padding / 分隔线）归头部管。
@@ -74,14 +73,14 @@ export function LibrarySearchBar({
   value,
   onChange,
   inputRef,
-  shortcut,
+  showShortcut = false,
   onEnterResults
 }: {
   value: string
   onChange(next: string): void
   inputRef?: RefObject<HTMLInputElement | null>
-  /** 聚焦这个框的快捷键，写进悬停提示。文件选择器里「/」不起作用，不传。 */
-  shortcut?: ShortcutId
+  /** 悬停提示里写聚焦这个框的「/」。文件选择器里这个键不起作用，不传。 */
+  showShortcut?: boolean
   /** 按 ↓：把焦点移到第一条结果上。 */
   onEnterResults?(): void
 }): ReactElement {
@@ -101,43 +100,48 @@ export function LibrarySearchBar({
   return (
     <label className="flex h-7 min-w-0 flex-1 items-center gap-[7px] rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 focus-within:border-coral/60">
       <Search size={13} aria-hidden className="shrink-0 text-ink-fg-3" />
-      <input
-        ref={inputRef}
-        title={shortcut && shortcutHint(t('library.search.placeholder'), shortcut)}
-        value={displayed}
-        onChange={(e) => {
-          const next = e.target.value
-          setDraft(next)
-          if (!composingRef.current) onChange(next)
-        }}
-        onCompositionStart={(e) => {
-          composingRef.current = true
-          setComposing(true)
-          setDraft(e.currentTarget.value)
-        }}
-        onCompositionEnd={(e) => {
-          composingRef.current = false
-          setComposing(false)
-          const next = e.currentTarget.value
-          setDraft(next)
-          onChange(next)
-        }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            if (displayed !== '') clear()
-            e.currentTarget.blur()
-          } else if (e.key === 'ArrowDown' && onEnterResults) {
-            e.preventDefault()
-            onEnterResults()
-          }
-        }}
-        data-testid="library-search-input"
-        placeholder={t('library.search.placeholder')}
-        aria-label={t('library.folder.searchLibraryPlaceholder')}
-        className="min-w-0 flex-1 bg-transparent text-body text-ink-fg outline-none placeholder:text-ink-fg-3"
-      />
+      <HoverTip
+        asChild
+        text={t('library.search.placeholder')}
+        shortcut={showShortcut ? 'librarySearch' : undefined}
+      >
+        <input
+          ref={inputRef}
+          value={displayed}
+          onChange={(e) => {
+            const next = e.target.value
+            setDraft(next)
+            if (!composingRef.current) onChange(next)
+          }}
+          onCompositionStart={(e) => {
+            composingRef.current = true
+            setComposing(true)
+            setDraft(e.currentTarget.value)
+          }}
+          onCompositionEnd={(e) => {
+            composingRef.current = false
+            setComposing(false)
+            const next = e.currentTarget.value
+            setDraft(next)
+            onChange(next)
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              if (displayed !== '') clear()
+              e.currentTarget.blur()
+            } else if (e.key === 'ArrowDown' && onEnterResults) {
+              e.preventDefault()
+              onEnterResults()
+            }
+          }}
+          data-testid="library-search-input"
+          placeholder={t('library.search.placeholder')}
+          aria-label={t('library.folder.searchLibraryPlaceholder')}
+          className="min-w-0 flex-1 bg-transparent text-body text-ink-fg outline-none placeholder:text-ink-fg-3"
+        />
+      </HoverTip>
       {displayed !== '' ? (
         <button
           type="button"
@@ -177,9 +181,10 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
           <span className="min-w-0 truncate text-aux text-ink-fg">{displayName(hit)}</span>
           <DraftPill fileId={hit.id} />
           {attachment ? <Pill tone="ink">{t('library.search.fromMailAttachment')}</Pill> : null}
-          <Pill tone={hit.lane === 'vec' ? 'ai' : hit.lane === 'both' ? 'accent' : 'info'}>
-            {t(LANE_LABEL_KEY[hit.lane])}
-          </Pill>
+          {/* 只在正文里找不到这个词时说明为什么它也在结果里；关键词命中不挂标记。 */}
+          {hit.lane === 'vec' ? (
+            <span className="text-aux text-ink-fg-3">{t('library.search.matchVec')}</span>
+          ) : null}
           <span className="ml-auto shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
             {fileTimeLabel(hit)}
             {hit.size_bytes != null ? ` · ${formatFileSize(hit.size_bytes)}` : ''}
@@ -232,20 +237,32 @@ export function LibrarySearchResults({
 }): ReactElement {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
+  const router = useRouter({ warn: false })
   const api = useLibraryApi()
+  const trimmed = query.trim()
+  // 「显示更多」加大的条数只对当时那个词有效，换了词回到一页。
+  const [more, setMore] = useState({ query: '', limit: SEARCH_PAGE_LIMIT })
+  const limit = more.query === trimmed ? more.limit : SEARCH_PAGE_LIMIT
+  // 展开的附件小节同样只对当时那个词有效。
+  const [attachmentsOpenFor, setAttachmentsOpenFor] = useState<string | null>(null)
+  const attachmentsOpen = attachmentsOpenFor === trimmed
   const search = useProgressiveLibrarySearch({
     api,
     query,
-    limit: SEARCH_PAGE_LIMIT,
+    limit,
     includeAttachments: true,
     queryKeyPrefix: qk.library.search()
   })
+  const view = useQueryView(search)
 
   const addressable = useWithoutPendingTrash(
     useMemo(() => (search.data?.hits ?? []).filter((hit) => refOf(hit) !== null), [search.data])
   )
+  const attachments = addressable.filter(isProjection)
+  const files = addressable.filter((hit) => !isProjection(hit))
+  const shownAttachments = attachmentsOpen ? attachments : attachments.slice(0, ATTACHMENT_PEEK)
 
-  if (query.trim() !== '' && search.isError && search.data === undefined) {
+  if (trimmed !== '' && search.isError && search.data === undefined) {
     return (
       <QueryErrorState
         title={t('library.search.failed')}
@@ -257,11 +274,19 @@ export function LibrarySearchResults({
       />
     )
   }
-  if (query.trim() === '' || search.data === undefined) {
+  if (trimmed === '' || search.data === undefined) {
     return <Skeleton rows={5} className="px-4 py-3" width="2/3" />
   }
 
   const { warnings, semantic } = search.data
+  const hasMore = search.data.has_more === true
+  const openSemanticSettings =
+    router === undefined
+      ? null
+      : (): void => void router.navigate({ to: '/settings', search: { tab: 'realtime' } })
+  const row = (hit: LibrarySearchHit): ReactElement => (
+    <HitRow key={hit.id ?? `a:${hit.attachment_id}`} hit={hit} onSelect={() => onSelectFile(hit)} />
+  )
   return (
     <div className="h-full min-h-0 overflow-y-auto scrollbar-thin" onKeyDown={moveRowFocus}>
       {/* 这一行始终占位，只换文字：语义结果开始和结束时，下面的列表都不会上下移动。 */}
@@ -269,17 +294,39 @@ export function LibrarySearchResults({
         role="status"
         data-testid={search.isEnhancing ? 'library-search-enhancing' : undefined}
         className={cn(
-          'min-h-[29px] border-b border-ink-border-soft px-4 py-1.5 text-ink-fg-2',
+          'flex min-h-[29px] flex-wrap items-center gap-x-1.5 border-b border-ink-border-soft px-4 py-1.5 text-ink-fg-2',
           metaCls
         )}
       >
-        {search.isEnhancing
-          ? t('library.search.enhancingSemantic')
-          : semantic?.available === false
-            ? t('library.search.noSemantic')
-            : addressable.length > 0
-              ? t('library.search.resultCount', { n: addressable.length })
-              : null}
+        {search.isEnhancing ? (
+          t('library.search.enhancingSemantic')
+        ) : (
+          <>
+            {addressable.length > 0 ? (
+              <span>
+                {t(hasMore ? 'library.search.resultCountPartial' : 'library.search.resultCount', {
+                  n: addressable.length
+                })}
+              </span>
+            ) : null}
+            {/* 语义检索没开：附在数量后面说一句，不顶掉数量；给去设置里开的入口。 */}
+            {semantic?.available === false ? (
+              <>
+                {addressable.length > 0 ? <span aria-hidden>·</span> : null}
+                <span className="text-ink-fg-3">{t('library.search.noSemantic')}</span>
+              </>
+            ) : null}
+            {semantic?.available === false && openSemanticSettings ? (
+              <button
+                type="button"
+                className="text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
+                onClick={openSemanticSettings}
+              >
+                {t('library.search.enableSemantic')}
+              </button>
+            ) : null}
+          </>
+        )}
       </div>
       {search.isError ? (
         <div className="px-4 py-2">
@@ -300,21 +347,59 @@ export function LibrarySearchResults({
         aria-busy={search.isPlaceholderData}
         className={cn('transition-opacity duration-fast', search.isPlaceholderData && 'opacity-60')}
       >
-        {addressable.map((hit) => (
-          <HitRow
-            key={hit.id ?? `a:${hit.attachment_id}`}
-            hit={hit}
-            onSelect={() => onSelectFile(hit)}
-          />
-        ))}
+        {/* 邮件附件单独一节放在最上面：和库内文件不按同一把尺子排序，混在后面会沉底。 */}
+        {attachments.length > 0 ? (
+          <section aria-label={t('library.search.attachmentsSection')}>
+            <div className="border-b border-ink-border-soft bg-ink-2/60 px-4 py-1 text-aux text-ink-fg-2">
+              {t('library.search.attachmentsSection')}
+            </div>
+            {shownAttachments.map(row)}
+            {attachments.length > shownAttachments.length ? (
+              <button
+                type="button"
+                className="w-full border-b border-ink-border-soft px-4 py-1.5 text-left text-aux text-ink-fg-2 hover:bg-ink-3/60"
+                onClick={() => setAttachmentsOpenFor(trimmed)}
+              >
+                {t('library.search.moreAttachments', {
+                  n: attachments.length - shownAttachments.length
+                })}
+              </button>
+            ) : null}
+          </section>
+        ) : null}
+        {attachments.length > 0 && files.length > 0 ? (
+          <div className="border-b border-ink-border-soft bg-ink-2/60 px-4 py-1 text-aux text-ink-fg-2">
+            {t('library.search.filesSection')}
+          </div>
+        ) : null}
+        {files.map(row)}
       </div>
+      {hasMore ? (
+        <ListCoverage
+          view={view}
+          shown={addressable.length}
+          hasMore
+          unitLabel={(n) => t('library.search.fileCount', { n })}
+          onMore={
+            limit < SEARCH_MAX_LIMIT
+              ? () =>
+                  setMore({
+                    query: trimmed,
+                    limit: Math.min(limit + SEARCH_PAGE_LIMIT, SEARCH_MAX_LIMIT)
+                  })
+              : undefined
+          }
+          loadingMore={search.isPlaceholderData}
+          className="px-4 py-2"
+        />
+      ) : null}
       {addressable.length === 0 && warnings.length === 0 ? (
         <div
           data-testid="library-search-empty"
           className="grid place-items-center gap-1 px-6 py-16 text-center"
         >
           <div className="text-aux text-ink-fg-1">{t('library.search.empty')}</div>
-          <div className="text-meta text-ink-fg-3">
+          <div className="text-aux text-ink-fg-3">
             {t('library.search.emptyHintWithAttachments')}
           </div>
         </div>

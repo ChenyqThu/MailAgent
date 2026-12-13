@@ -31,6 +31,7 @@ import { eventDay, eventDays } from './lib/eventDays'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
 import { seriesOverrideKey, type RecurrenceScope } from './lib/pendingWrites'
 import { buildRRule, parseRRule, defaultRRuleState, type RRuleState } from './lib/rrule'
+import { describeRRule, isRRuleEditable } from './lib/rruleSummary'
 import { resolveAttendeesUpdate } from './lib/attendees'
 import {
   clearEventDraft,
@@ -44,9 +45,10 @@ import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
-import { shortcutHint } from '@shared/lib/formatShortcut'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { Checkbox } from '@shared/components/ui/checkbox'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { qk } from '@shared/lib/queryKeys'
 import { usePendingCalendarCreates } from '@shared/state/calendar-pending-creates'
@@ -204,12 +206,15 @@ export function EventFormModal({
   // Phase 4·#1 — calendar 归属 (create 可选下拉; edit 只读展示, 跨 calendar
   // move 不在 scope). 仅 calendars.length > 1 时显示该字段.
   const [calendarName, setCalendarName] = useState('')
+  // query-optional: 读不到日历列表时不显示日历选择，新建落到默认日历。
   const { data: calendarNames } = useCalendarNames()
   const calendars = calendarNames ?? []
   // Phase 4·#3 — 重复规则 (RRuleEditor 受控). edit 时拉 detail 拿 rrule
   // (occurrence 无 rrule 字段); rruleDirty 防有损解析覆盖原复杂 RRULE.
   const [rruleState, setRruleState] = useState<RRuleState>(defaultRRuleState())
   const [rruleDirty, setRruleDirty] = useState(false)
+  /** 表单表达不了原规则时，用户明确点了「改成简单规则」才给控件。 */
+  const [rruleUnlocked, setRruleUnlocked] = useState(false)
   // Phase 4·#3c — 周期事件 edit 保存时弹 scope 对话 (改这一次/整系列)
   const [scopeDialogOpen, setScopeDialogOpen] = useState(false)
   const closeScopeDialog = useCallback(() => setScopeDialogOpen(false), [])
@@ -253,7 +258,7 @@ export function EventFormModal({
   const [errTime, setErrTime] = useState(false)
   const draftKey = eventDraftKey(occurrence)
   /** 打开时预填的内容：关掉时和它比，判断有没有改过。 */
-  const initialRef = useRef<EventFormDraft | null>(null)
+  const [initialValues, setInitialValues] = useState<EventFormDraft | null>(null)
   /** 上次收起的草稿，等用户决定要不要恢复。 */
   const [draftOffer, setDraftOffer] = useState<EventFormDraft | null>(null)
 
@@ -280,6 +285,7 @@ export function EventFormModal({
     setChips(v.chips)
     setRruleState(v.rruleState)
     setRruleDirty(v.rruleDirty)
+    setRruleUnlocked(v.rruleDirty)
     setAttendeesDirty(v.attendeesDirty)
     setDescriptionDirty(v.descriptionDirty)
   }
@@ -301,7 +307,7 @@ export function EventFormModal({
   })
   /** 和打开时相比改过没有。描述、与会者、重复规则看各自的 dirty（编辑时它们异步回填）。 */
   const isDirty = (): boolean => {
-    const init = initialRef.current
+    const init = initialValues
     if (!init) return false
     return (
       rruleDirty ||
@@ -362,9 +368,9 @@ export function EventFormModal({
         descriptionDirty: false
       }
     }
-    initialRef.current = initial
     const draft = peekEventDraft(draftKey)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 模态打开按 occurrence / 预填 / 草稿重置表单。React Compiler 迁移债：真重构需 key 重置 remount，预填等价性风险高于收益。effect 合理保留。
+    setInitialValues(initial)
     applyValues(resumeDraft && draft ? draft : initial)
     setDraftOffer(resumeDraft ? null : draft)
     setErrTitle(false)
@@ -392,6 +398,11 @@ export function EventFormModal({
       setDescription(detail.description || '')
     }
   }, [open, occurrence, detail, descriptionDirty])
+
+  const lockedRRule =
+    isEdit && !rruleUnlocked && detail?.rrule && !isRRuleEditable(detail.rrule)
+      ? detail.rrule
+      : null
 
   // 和打开时预填的起止相比：改没改时间、改没改开始日期（按当前生效的那组输入框比较）。
   const prefilled = base && prefillTimes(base)
@@ -423,13 +434,13 @@ export function EventFormModal({
           ]
         })
 
-  /** 编辑已经保存：同步回来之前，日历和抽屉先按新值显示。 */
+  /** 编辑已经保存（或进了撤销窗口）：同步回来之前，日历和抽屉先按新值显示。这一场换了身份
+   *  （整个系列改了时间、从这一场起拆成新系列）时返回换上去的那一场，由调用方交给 onReplaced。 */
   const showSaved = (
     occ: CalendarEventOccurrence,
     scope: RecurrenceScope | null,
-    form: { startIso: string; endIso: string },
-    newUid: string | undefined
-  ): void => {
+    form: { startIso: string; endIso: string }
+  ): CalendarEventOccurrence | null => {
     const store = useCalendarTimeOverrides.getState()
     // 地点清空时请求里不带这个字段，后端保留原值。
     const text = { summary, ...(location ? { location } : {}) }
@@ -447,13 +458,12 @@ export function EventFormModal({
     if (scope === 'series') {
       store.set(seriesOverrideKey(occ.ical_uid), text)
       // 单独改过的那一场不随整个系列变。
-      if (timeChanged && !occ.recurrence_id) onReplaced?.(replaced)
-      return
+      return timeChanged && !occ.recurrence_id ? replaced : null
     }
     const key = occurrenceKey(occ)
     if (!occ.is_recurrence_instance) dropOverrideAtStart(occ.id, startIso)
     store.set(key, { ...store.overrides[key], ...text, startIso, endIso, isAllDay })
-    if (scope === 'future') onReplaced?.({ ...replaced, ical_uid: newUid ?? occ.ical_uid })
+    return scope === 'future' ? replaced : null
   }
 
   // Phase 4·#2 — 全天: UTC midnight Z + end exclusive (inclusive endDate +1);
@@ -473,65 +483,81 @@ export function EventFormModal({
     isAllDay: isAllDay || undefined
   })
 
+  /** 编辑要发给后端的内容。范围只对周期会议的编辑有意义，其余传 null。 */
+  const buildUpdateOpts = (
+    occurrence: CalendarEventOccurrence,
+    scope: RecurrenceScope | null
+  ): EventUpdateOpts => {
+    const { startIso, endIso } = formIsos()
+    const builtRrule = buildRRule(rruleState)
+    const opts: EventUpdateOpts = {
+      icalUid: occurrence.ical_uid,
+      summary,
+      startIso,
+      endIso,
+      location: location || undefined,
+      // 阶段1·1.4 (F15) — dirty 才传: 未动 = undefined = 后端保留原值 (含
+      // detail 未到就保存的窗口, 不误清); 动了原样传, '' = 显式清空 (IPC 层
+      // !== undefined 才加 --description, writer 空串跳过 DESCRIPTION 行).
+      description: descriptionDirty ? description : undefined,
+      isAllDay
+    }
+    if (scope === 'this' || scope === 'future') {
+      // Phase 4·#3c/#3d — 改这一次 / 改未来 (split). recurrenceId = 该次原始
+      // dtstart (instance recurrence_id 或展开 start). occurrence override /
+      // split 不走 builder rrule, 也不改与会者 (继承 master, 跟 CLI/writer 一致).
+      opts.recurrenceId = occurrenceOriginIso(occurrence)
+      if (scope === 'future') opts.splitFuture = true
+    } else {
+      if (isRecurring) {
+        // 改整个系列：不能拿这一场的日期时间当系列起点（后端会把主事件 DTSTART
+        // 换成它，之前的场次全部消失）。没改时间就不传，后端保留原 DTSTART；改了
+        // 时间就按主事件自己的日期换算。范围对话框在读到主事件前不让选这一项。
+        opts.startIso = undefined
+        opts.endIso = undefined
+        opts.isAllDay = undefined
+        if (timeChanged) {
+          Object.assign(
+            opts,
+            seriesTimesOnMasterDate(seriesMaster!, {
+              isAllDay,
+              startLocal,
+              endLocal,
+              startDate,
+              endDate
+            }),
+            { isAllDay }
+          )
+        }
+      }
+      // 改整系列. rrule 仅用户动了重复段才传 (含 '' 删除); 没动保留原值
+      // (防 builder 有损解析破坏复杂规则).
+      if (rruleDirty) opts.rrule = builtRrule
+      // Phase 4·#4 — attendees 三态决策抽到 lib/attendees (可单测): 未 dirty 不传
+      // (后端保留原与会者 + partstat, 防退化触发 Exchange 重发邀请) / dirty 非空替换
+      // / dirty 删光 → clearAttendees 显式清空 (因不传语义现在=保留).
+      Object.assign(opts, resolveAttendeesUpdate(attendeesDirty, chips))
+    }
+    return opts
+  }
+
   const mut = useMutation({
-    // 范围只对周期会议的编辑有意义，其余传 null。
+    // 只有没有与会者的编辑和新建走这里：保存只动自己的日历，没有要撤回的外发。
     mutationFn: async (scope: RecurrenceScope | null) => {
-      const { startIso, endIso } = formIsos()
-      const builtRrule = buildRRule(rruleState)
       if (isEdit && occurrence) {
         // 这一场刚被拖动过、还在撤销窗口里：先发出去。晚于这次保存到达的话，会把时间改回拖动的
         // 位置。
         await commitDeferredFor(RESCHEDULE_PENDING_SCOPE, occurrenceKey(occurrence))
-        const opts: EventUpdateOpts = {
-          icalUid: occurrence.ical_uid,
-          summary,
-          startIso,
-          endIso,
-          location: location || undefined,
-          // 阶段1·1.4 (F15) — dirty 才传: 未动 = undefined = 后端保留原值 (含
-          // detail 未到就保存的窗口, 不误清); 动了原样传, '' = 显式清空 (IPC 层
-          // !== undefined 才加 --description, writer 空串跳过 DESCRIPTION 行).
-          description: descriptionDirty ? description : undefined,
-          isAllDay
-        }
-        if (scope === 'this' || scope === 'future') {
-          // Phase 4·#3c/#3d — 改这一次 / 改未来 (split). recurrenceId = 该次原始
-          // dtstart (instance recurrence_id 或展开 start). occurrence override /
-          // split 不走 builder rrule, 也不改与会者 (继承 master, 跟 CLI/writer 一致).
-          opts.recurrenceId = occurrenceOriginIso(occurrence)
-          if (scope === 'future') opts.splitFuture = true
-        } else {
-          if (isRecurring) {
-            // 改整个系列：不能拿这一场的日期时间当系列起点（后端会把主事件 DTSTART
-            // 换成它，之前的场次全部消失）。没改时间就不传，后端保留原 DTSTART；改了
-            // 时间就按主事件自己的日期换算。范围对话框在读到主事件前不让选这一项。
-            opts.startIso = undefined
-            opts.endIso = undefined
-            opts.isAllDay = undefined
-            if (timeChanged) {
-              Object.assign(
-                opts,
-                seriesTimesOnMasterDate(seriesMaster!, {
-                  isAllDay,
-                  startLocal,
-                  endLocal,
-                  startDate,
-                  endDate
-                }),
-                { isAllDay }
-              )
-            }
-          }
-          // 改整系列. rrule 仅用户动了重复段才传 (含 '' 删除); 没动保留原值
-          // (防 builder 有损解析破坏复杂规则).
-          if (rruleDirty) opts.rrule = builtRrule
-          // Phase 4·#4 — attendees 三态决策抽到 lib/attendees (可单测): 未 dirty 不传
-          // (后端保留原与会者 + partstat, 防退化触发 Exchange 重发邀请) / dirty 非空替换
-          // / dirty 删光 → clearAttendees 显式清空 (因不传语义现在=保留).
-          Object.assign(opts, resolveAttendeesUpdate(attendeesDirty, chips))
-        }
+        const opts = buildUpdateOpts(occurrence, scope)
         const saved = (await mailApi.calendar.eventUpdate(opts)) as SavedEvent | undefined
-        showSaved(occurrence, scope, { startIso, endIso }, saved?.new_ical_uid)
+        const replaced = showSaved(occurrence, scope, formIsos())
+        if (replaced) {
+          onReplaced?.(
+            scope === 'future'
+              ? { ...replaced, ical_uid: saved?.new_ical_uid ?? replaced.ical_uid }
+              : replaced
+          )
+        }
         return saved
       } else {
         return (await mailApi.calendar.eventCreate(createOpts())) as SavedEvent | undefined
@@ -649,6 +675,8 @@ export function EventFormModal({
 
   /** 新建时保存会给几个人发邀请。 */
   const inviteCount = isEdit ? 0 : chips.length
+  /** 编辑一场有与会者（原来有或现在有）的会议：保存会通知他们。 */
+  const notifiesAttendees = isEdit && (chips.length > 0 || (base?.attendees?.length ?? 0) > 0)
   const submitLabel = isEdit
     ? t('calendar.form.actions.save', '保存')
     : inviteCount > 0
@@ -725,6 +753,102 @@ export function EventFormModal({
     onClose()
   }
 
+  /** 有与会者的日程：Exchange 一收到修改就会通知与会者，所以先按新值显示、给撤销窗口，到点才真正
+   *  保存。撤销 = 请求从未发出。改动生效期间抽屉和日历显示新值，撤销或失败时退回。 */
+  const scheduleUpdate = (scope: RecurrenceScope | null): void => {
+    if (!occurrence) return
+    const occ = occurrence
+    const opts = buildUpdateOpts(occ, scope)
+    const values = currentValues()
+    const title = summary.trim().slice(0, 30)
+    const calName = calendarName || occ.calendar_name || undefined
+    const partialWhat =
+      seriesOnlyWhat !== null && (scope === 'this' || scope === 'future') ? seriesOnlyWhat : null
+    const store = useCalendarTimeOverrides.getState
+    const keys = [occurrenceKey(occ), seriesOverrideKey(occ.ical_uid)]
+    const before = keys.map((key) => [key, store().overrides[key]] as const)
+    const replaced = showSaved(occ, scope, formIsos())
+    if (replaced) onReplaced?.(replaced)
+    const restore = (): void => {
+      for (const [key, value] of before) {
+        if (value) store().set(key, value)
+        else store().clear(key)
+      }
+      if (replaced) onReplaced?.(occ)
+    }
+    // 撤销或失败时表单已经关了：内容存成草稿，下次编辑这个日程时可以恢复。
+    const keepDraft = (): void => saveEventDraft(draftKey, values)
+    const resumeAction = onResume
+      ? { action: { label: t('calendar.form.draft.resume', '继续编辑'), onClick: onResume } }
+      : {}
+    pushCalendarUndo({
+      title:
+        partialWhat === null
+          ? t('calendar.form.toastUpdatedNotify', '已保存「{title}」，将通知与会者', { title })
+          : t('calendar.form.toastUpdatedPartial', '已保存「{title}」，{what}的修改没有保存', {
+              title,
+              what: partialWhat
+            }),
+      subtitle: t('calendar.form.updateNotifySubtitle', '{seconds} 秒后保存到 Exchange 日历', {
+        seconds: CALENDAR_UNDO_MS / 1000
+      }),
+      onCommit: async () => {
+        // 这一场刚被拖动过、还在撤销窗口里：先发出去，免得晚到的拖动把时间改回去。
+        await commitDeferredFor(RESCHEDULE_PENDING_SCOPE, occurrenceKey(occ))
+        const saved = (await mailApi.calendar.eventUpdate(opts)) as SavedEvent | undefined
+        if (replaced && scope === 'future' && saved?.new_ical_uid) {
+          onReplaced?.({ ...replaced, ical_uid: saved.new_ical_uid })
+        }
+        void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
+        void qc.invalidateQueries({ queryKey: qk.calendar.event() })
+        await syncQuietly(mailApi, qc, saved?.calendar_name ?? calName)
+      },
+      onUndo: () => {
+        restore()
+        keepDraft()
+        useToastStore.getState().push({
+          variant: 'success',
+          title: t(
+            'calendar.form.updateReverted',
+            '已撤销，没有保存对「{title}」的修改，也没有通知与会者',
+            { title }
+          ),
+          ...resumeAction
+        })
+      },
+      // 不给「重试」：没等到回应的请求可能已经生效，再发一次会再通知一遍与会者。
+      onError: (error) => {
+        restore()
+        keepDraft()
+        const maybeApplied = asWriteError(error).code === 'E_CALDAV'
+        if (maybeApplied) void syncQuietly(mailApi, qc, calName)
+        toastCalendarFailure({
+          title: t('calendar.form.toastErrUpdate', '没能保存「{title}」：{cause}', {
+            title,
+            cause: calendarErrorText(error, t)
+          }),
+          detail:
+            maybeApplied && scope === 'future'
+              ? t(
+                  'calendar.form.splitCheckFirst',
+                  '再点「保存」之前，先看看这一场及以后的场次是不是已经改好，免得拆出两个系列。'
+                )
+              : t('calendar.form.updateFailedKept', '改过的内容已保留，再编辑这个日程时可以恢复。'),
+          error,
+          t
+        })
+      }
+    })
+    clearEventDraft(draftKey)
+    onClose()
+  }
+
+  /** 保存一次编辑：有与会者的进撤销窗口，其余直接保存。 */
+  const saveEdit = (scope: RecurrenceScope | null): void => {
+    if (notifiesAttendees) scheduleUpdate(scope)
+    else mut.mutate(scope)
+  }
+
   const handleSubmit = (): void => {
     if (mut.isPending || scopeDialogOpen) return
     if (!validate()) {
@@ -749,7 +873,8 @@ export function EventFormModal({
       scheduleCreate()
       return
     }
-    mut.mutate(null)
+    if (isEdit) saveEdit(null)
+    else mut.mutate(null)
   }
 
   // Phase 4·#4 — 用户动手改与会者（AttendeeField 只在加/删时回调；预填不走它）。
@@ -839,13 +964,12 @@ export function EventFormModal({
   if (!shouldRender) return null
 
   return (
-    <div
+    // 改过内容时点到外面不关，免得手滑；取消、×、Esc 照常关，内容存成草稿。
+    <OverlayScrim
       ref={scopeRef}
       className="efm-backdrop"
-      onClick={(e) => {
-        // 改过内容时点到外面不关，免得手滑；取消、×、Esc 照常关，内容存成草稿。
-        if (e.target === e.currentTarget && !isDirty()) requestClose()
-      }}
+      dismiss={{ dirty: isDirty() }}
+      onDismiss={requestClose}
       role="presentation"
     >
       <div
@@ -863,15 +987,16 @@ export function EventFormModal({
               ? t('calendar.form.titleEdit', '编辑日程')
               : t('calendar.form.titleCreate', '新建日程')}
           </h2>
-          <button
-            type="button"
-            className="efm-close"
-            onClick={requestClose}
-            aria-label={t('calendar.shared.close', '关闭')}
-            title={shortcutHint(t('calendar.shared.close', '关闭'), 'calClose')}
-          >
-            <X size={16} strokeWidth={2} />
-          </button>
+          <HoverTip asChild text={t('calendar.shared.close', '关闭')} shortcut="calClose">
+            <button
+              type="button"
+              className="efm-close"
+              onClick={requestClose}
+              aria-label={t('calendar.shared.close', '关闭')}
+            >
+              <X size={16} strokeWidth={2} />
+            </button>
+          </HoverTip>
         </div>
 
         <div className="efm-body scrollbar-thin">
@@ -1017,7 +1142,7 @@ export function EventFormModal({
                 ))}
               </select>
               {isEdit && (
-                <div className="mt-1.5 text-meta text-ink-fg-3">
+                <div className="mt-1.5 text-aux text-ink-fg-3">
                   {t(
                     'calendar.form.calendarEditLocked',
                     '换日历等于删掉再建一次，与会者已经给的回复会丢。要换日历，请新建一个日程。'
@@ -1027,15 +1152,43 @@ export function EventFormModal({
             </div>
           )}
 
-          {/* Phase 4·#3 — 重复规则 (RRULE builder) */}
-          <RRuleEditor
-            value={rruleState}
-            onChange={(next) => {
-              setRruleState(next)
-              setRruleDirty(true)
-            }}
-            seriesHint={isEdit && !!detail?.rrule}
-          />
+          {/* Phase 4·#3 — 重复规则 (RRULE builder)。表单表达不了的规则只读显示：控件一碰就会
+              把它换成简化后的规则。 */}
+          {lockedRRule ? (
+            <div className="ef-field">
+              <span className="ef-label">{t('calendar.form.repeat.label', '重复')}</span>
+              <div className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-1">
+                <span>
+                  {t('calendar.form.repeat.locked', '{rule}（这里不能修改）', {
+                    rule: describeRRule(lockedRRule, (key, dflt) => t(key, dflt))
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className="font-medium text-ink-fg hover:underline"
+                  onClick={() => setRruleUnlocked(true)}
+                >
+                  {t('calendar.form.repeat.simplify', '改成简单规则')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <RRuleEditor
+                value={rruleState}
+                onChange={(next) => {
+                  setRruleState(next)
+                  setRruleDirty(true)
+                }}
+                seriesHint={isEdit && !!detail?.rrule}
+              />
+              {rruleUnlocked && (
+                <div className="-mt-2 text-aux text-ink-fg-3">
+                  {t('calendar.form.repeat.simplifyHint', '保存后会替换原来的重复规则。')}
+                </div>
+              )}
+            </>
+          )}
 
           {/* 地点 */}
           <div className="ef-field">
@@ -1085,19 +1238,20 @@ export function EventFormModal({
           >
             {t('calendar.form.actions.cancel', '取消')}
           </button>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={handleSubmit}
-            disabled={mut.isPending}
-            title={shortcutHint(submitLabel, 'calSubmitEvent')}
-          >
-            {mut.isPending
-              ? isEdit
-                ? t('calendar.form.actions.saving', '保存中…')
-                : t('calendar.form.actions.creating', '创建中…')
-              : submitLabel}
-          </button>
+          <HoverTip asChild text={submitLabel} shortcut="calSubmitEvent">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleSubmit}
+              disabled={mut.isPending}
+            >
+              {mut.isPending
+                ? isEdit
+                  ? t('calendar.form.actions.saving', '保存中…')
+                  : t('calendar.form.actions.creating', '创建中…')
+                : submitLabel}
+            </button>
+          </HoverTip>
         </div>
 
         {isEdit && occurrence && (
@@ -1140,10 +1294,10 @@ export function EventFormModal({
         }
         onSelect={(scope) => {
           setScopeDialogOpen(false)
-          mut.mutate(scope)
+          saveEdit(scope)
         }}
         onCancel={closeScopeDialog}
       />
-    </div>
+    </OverlayScrim>
   )
 }

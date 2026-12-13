@@ -153,7 +153,7 @@ describe('EventDetailDrawer — 关联邮件真联动 (2.3)', () => {
     const onClose = vi.fn()
     renderDrawer(makeOccurrence(), onClose)
     await waitFor(() => expect(screen.getByText('会议邀请: 季度规划会')).toBeTruthy())
-    fireEvent.click(screen.getByTitle('在收件箱中定位该邮件'))
+    fireEvent.click(screen.getByText('会议邀请: 季度规划会'))
     expect(useActiveEmail.getState().activeInternalId).toBe(4711)
     expect(useActiveEmail.getState().navTargetId).toBe(4711)
     expect(useMailbox.getState().active).toBe('收件箱')

@@ -170,7 +170,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-          <div className="px-4 py-2 text-meta text-ink-fg-3">
+          <div className="px-4 py-2 text-aux text-ink-fg-3">
             {/* 条数与总量取自 `libraryConstants`（与 Python 侧有 parity 闸），不在文案里手抄数字。 */}
             {t('library.history.retention', {
               n: HISTORY_MAX_PER_FILE,
@@ -187,7 +187,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
               </Notice>
             </div>
           ) : entries.length === 0 ? (
-            <div className="px-4 py-3 text-meta text-ink-fg-3">{t('library.history.empty')}</div>
+            <div className="px-4 py-3 text-aux text-ink-fg-3">{t('library.history.empty')}</div>
           ) : (
             entries.map((entry, index) => {
               // 列表是新 → 旧，所以「上一版」在**后**一个下标；最老那条没有对照，不显示增减。

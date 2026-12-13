@@ -110,7 +110,7 @@ const handlers = { onTrashed: vi.fn(), onRestored: vi.fn() }
 
 /** 确认框写明是哪个文件，按钮说的也是「移到系统废纸篓」。 */
 async function confirmInDialog(): Promise<void> {
-  const dialog = await screen.findByRole('dialog')
+  const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toContain('note.md')
   fireEvent.click(
     within(dialog).getByRole('button', { name: i18n.t('library.trash.moveToSystemTrash') })
@@ -187,7 +187,7 @@ describe('挂载区删除（F12）', () => {
     fireEvent.click(
       await menuItem(i18n.t('library.actions.moveToTrash'))
     )
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(handlers.onTrashed).toHaveBeenCalled()
     expect(api.trashFile).not.toHaveBeenCalled()
 
@@ -241,6 +241,6 @@ describe('挂载区删除（F12）', () => {
     await waitFor(() => expect(trashLibraryTarget).toHaveBeenCalled())
     expect(api.rescan).not.toHaveBeenCalled()
     expect(api.trashFile).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
   })
 })

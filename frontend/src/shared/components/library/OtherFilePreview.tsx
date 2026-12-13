@@ -42,7 +42,7 @@ export function OtherFilePreview({ file, onOpenExternal, onReveal }: Props): Rea
             {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'} ·{' '}
             {t(`library.common.kind.${file.kind}`)}
           </div>
-          <div className="mt-1 text-meta text-ink-fg-3">{t('library.preview.noInline')}</div>
+          <div className="mt-1 text-aux text-ink-fg-3">{t('library.preview.noInline')}</div>
           <div className="mt-3 flex items-center justify-center gap-1.5">
             <OpenWithButton file={file} onOpen={onOpenExternal} />
             <RevealButton file={file} onReveal={onReveal} />

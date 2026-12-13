@@ -66,10 +66,15 @@ const EXITS: Readonly<Record<string, Exit>> = {
     status: 'not_outbound',
     note: '新建没有与会者的日程，只写自己的日历'
   },
+  'shared/components/calendar/EventFormModal.tsx::onCommit::calendar.eventUpdate': {
+    count: 1,
+    status: 'queued',
+    note: '表单编辑有与会者（原来有或现在有）的日程'
+  },
   'shared/components/calendar/EventFormModal.tsx::mutationFn::calendar.eventUpdate': {
     count: 1,
-    status: 'pending_owner',
-    note: '表单编辑日程，有与会者时立即保存并可能发更新通知；待改成 8 秒延迟提交'
+    status: 'not_outbound',
+    note: '表单编辑没有与会者的日程，只写自己的日历'
   },
   'ai-gateway/python/clientEmail.ts::sendApproved::POST /email/send-approved': {
     count: 1,

@@ -7,7 +7,13 @@
 // useCalendarNames: 拉 distinct calendar_name list (顶部 calendar 切换 chip).
 
 import { useCallback, useMemo, useState } from 'react'
-import { useQuery, useQueryClient, useMutation, keepPreviousData } from '@tanstack/react-query'
+import {
+  useQuery,
+  useQueryClient,
+  useMutation,
+  keepPreviousData,
+  type UseQueryResult
+} from '@tanstack/react-query'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 
@@ -172,24 +178,13 @@ export function pickSyncHead(
   return syncStatus?.find((s) => !s.last_error) ?? syncStatus?.[0]
 }
 
-export function useCalendarNames(): {
-  data: string[] | undefined
-  isLoading: boolean
-  isError: boolean
-  refetch: () => void
-} {
+export function useCalendarNames(): UseQueryResult<string[]> {
   const mailApi = useMailApi()
-  const q = useQuery({
+  return useQuery({
     queryKey: CALENDAR_NAMES_KEY,
     queryFn: () => mailApi.calendar.calendarNames(),
     staleTime: 5 * 60_000
   })
-  return {
-    data: q.data,
-    isLoading: q.isLoading,
-    isError: q.isError,
-    refetch: () => void q.refetch()
-  }
 }
 
 export function useCalendarSyncTrigger(): {

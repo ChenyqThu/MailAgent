@@ -220,6 +220,11 @@ export interface LibrarySearchResponse {
     chunks: number
   }
   hits: LibrarySearchHit[]
+  /** 有一路被 limit 截断了（库内文件、邮件附件各自最多 limit 条）。 */
+  has_more?: boolean
+  files_has_more?: boolean
+  /** 不带附件搜时恒为 false。 */
+  attachments_has_more?: boolean
   /** 机器可读的「查了但没查成」说明，如 `cjk_too_short:<字>`；正常时空数组。
    *  🔴 中文 1 字 query 走的就是这条腿：**出提示、不出结果** —— 渲染成「没有匹配的文件」
    *  等于把「这次根本没查」说成「查了没有」。 */

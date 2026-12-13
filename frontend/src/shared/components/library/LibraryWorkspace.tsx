@@ -12,7 +12,19 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useRouterState } from '@tanstack/react-router'
-import { FilePlus, FolderPlus, FolderTree, Search, TriangleAlert, Upload } from 'lucide-react'
+import {
+  FilePlus,
+  FolderOpen,
+  FolderPlus,
+  FolderTree,
+  LayoutGrid,
+  List,
+  Search,
+  TextCursorInput,
+  Trash2,
+  TriangleAlert,
+  Upload
+} from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
@@ -68,6 +80,7 @@ import { useRemoveMountWithUndo } from './mountHooks'
 import { revealLibraryTarget } from './libraryIpc'
 import { useLibraryFileActions } from './useLibraryFileActions'
 import { useLibraryFolderActions } from './useLibraryFolderActions'
+import { useAddMountFlow } from './useAddMountFlow'
 
 const LIBRARY_MAIN_PAGE: MainPage = 'library'
 
@@ -95,6 +108,8 @@ export function LibraryWorkspace(): ReactElement {
   const selectFile = useLibraryTree((s) => s.selectFile)
   const revealPath = useLibraryTree((s) => s.revealPath)
   const setExpanded = useLibraryTree((s) => s.setExpanded)
+  const view = useLibraryTree((s) => s.view)
+  const setView = useLibraryTree((s) => s.setView)
 
   // 投影行没有 library id（`id: null`），store 的 `selectedFileId` 装不下它 —— 另存一份
   // attachment 寻址。两者互斥：选中哪一种就把另一种清掉。
@@ -114,6 +129,30 @@ export function LibraryWorkspace(): ReactElement {
   }, [])
   const fileRef: LibraryFileRef | null =
     selectedFileId !== null ? { id: selectedFileId } : attachmentRef
+
+  // 别处（左栏速览浮层）直接改了 store 里的文件夹：和点左树一样，收起附件预览和搜索结果，
+  // 不然树跳过去了、内容区还盖着原来的东西。本页自己跳转时（从搜索结果打开文件、改名跟随）
+  // 先把 ownTreeMove 置上，不算。
+  const ownTreeMove = useRef(false)
+  useEffect(
+    () =>
+      useLibraryTree.subscribe((state, prev) => {
+        if (state.selectedPath === prev.selectedPath || ownTreeMove.current) return
+        setQuery('')
+        setFromSearch(false)
+        setAttachmentRef(null)
+        setCreatedId(null)
+      }),
+    []
+  )
+  const moveTree = useCallback((move: () => void): void => {
+    ownTreeMove.current = true
+    try {
+      move()
+    } finally {
+      ownTreeMove.current = false
+    }
+  }, [])
 
   const path = selectedPath ?? 'my-docs'
   // 当前文件夹落在哪个挂载根下（`mount.path` 恒 `@<label>`）—— ro / 不可用两档决定内容区
@@ -200,10 +239,10 @@ export function LibraryWorkspace(): ReactElement {
     (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
       setFromSearch(true)
       setCreatedId(null)
-      revealPath(file.parent_path)
+      moveTree(() => revealPath(file.parent_path))
       openFile(file)
     },
-    [openFile, revealPath]
+    [moveTree, openFile, revealPath]
   )
 
   // ── 键盘与焦点 ────────────────────────────────────────────────────────────
@@ -235,6 +274,10 @@ export function LibraryWorkspace(): ReactElement {
     [focusSearch]
   )
   useKeymapShortcut('librarySearch', onSearchKey)
+  const addMount = useAddMountFlow((next) => {
+    openFolder(next)
+    revealPath(next)
+  })
   useRegisterPaletteCommands(
     'library',
     [
@@ -245,6 +288,14 @@ export function LibraryWorkspace(): ReactElement {
         icon: Search,
         shortcut: 'librarySearch',
         run: focusSearch
+      },
+      {
+        id: 'addFolder',
+        label: t('library.mount.add'),
+        keywords: ['add folder', 'mount', '添加文件夹', '挂载'],
+        icon: FolderPlus,
+        requires: 'nativeFiles',
+        run: () => void addMount.begin()
       }
     ],
     { title: t('palette.context.library'), level: 'page' }
@@ -253,9 +304,7 @@ export function LibraryWorkspace(): ReactElement {
   const enterResults = useCallback((): void => {
     setFromSearch(false)
     requestAnimationFrame(() =>
-      contentRef.current
-        ?.querySelector<HTMLElement>('[data-testid="library-search-row"]')
-        ?.focus()
+      contentRef.current?.querySelector<HTMLElement>('[data-testid="library-search-row"]')?.focus()
     )
   }, [])
 
@@ -291,7 +340,7 @@ export function LibraryWorkspace(): ReactElement {
       const current = useLibraryTree.getState().selectedPath
       if (current === from || current?.startsWith(`${from}/`)) {
         const { selectedFileId } = useLibraryTree.getState()
-        selectFolder(to + current.slice(from.length))
+        moveTree(() => selectFolder(to + current.slice(from.length)))
         // 选文件夹会关掉正开着的文件；改名不该让它消失。
         selectFile(selectedFileId)
       }
@@ -416,6 +465,8 @@ export function LibraryWorkspace(): ReactElement {
     unknownMount ||
     (mount !== null && (mount.mode === 'ro' || mount.status !== 'ok'))
   const canCreateHere = !readonly && selectedPath !== null
+  // 根（顶层和挂载根）的改名、移除在左树的菜单里；这里只管根下面的子文件夹。
+  const subfolder = !readonly && path.includes('/')
 
   const onNewKey = useCallback(
     (event: KeyboardEvent): boolean => {
@@ -450,13 +501,48 @@ export function LibraryWorkspace(): ReactElement {
         label: t('library.tree.menu.newFolder'),
         keywords: ['new folder', '新建文件夹'],
         icon: FolderPlus,
+        enabled: canCreateHere,
         run: () => newFolderIn(path)
+      },
+      {
+        id: 'rename-folder',
+        label: t('library.tree.menu.renameFolder'),
+        keywords: ['rename folder', '重命名文件夹'],
+        icon: TextCursorInput,
+        enabled: subfolder,
+        run: () => folderActions.rename(path)
+      },
+      {
+        id: 'trash-folder',
+        label: t('library.tree.menu.trashFolder'),
+        keywords: ['delete folder', 'trash', '删除文件夹', '废纸篓'],
+        icon: Trash2,
+        // 挂载区的删除只走系统废纸篓，同左树菜单。
+        enabled: subfolder && !path.startsWith('@'),
+        run: () => folderActions.trash(path)
+      },
+      {
+        id: 'reveal-folder',
+        label: t('library.tree.menu.revealInFinder'),
+        keywords: ['finder', 'reveal', '访达'],
+        icon: FolderOpen,
+        enabled: !projection && !trash && offlineMount === null,
+        requires: 'nativeFiles',
+        run: () => void revealLibraryTarget({ kind: 'folder', path })
+      },
+      {
+        id: 'toggle-view',
+        label: t(view === 'grid' ? 'library.folder.switchToList' : 'library.folder.switchToGrid'),
+        keywords: ['grid', 'list', 'view', '网格', '列表', '视图'],
+        icon: view === 'grid' ? List : LayoutGrid,
+        enabled: !trash && !previewing && !searching,
+        run: () => setView(view === 'grid' ? 'list' : 'grid')
       }
     ],
     {
       title: t('palette.context.libraryFolder', { name: currentFolderLabel }),
       level: 'page',
-      enabled: canCreateHere
+      enabled: selectedPath !== null && !mountGone
     }
   )
 
@@ -498,9 +584,11 @@ export function LibraryWorkspace(): ReactElement {
                 void revealLibraryTarget({ kind: 'folder', path: folderPath })
               }
               onOpenDraft={(id) =>
-                void api.file(id).then(goToFile, (err: unknown) =>
-                  toastLibraryFailure(t('library.preview.loadFailed'), err, t)
-                )
+                void api
+                  .file(id)
+                  .then(goToFile, (err: unknown) =>
+                    toastLibraryFailure(t('library.preview.loadFailed'), err, t)
+                  )
               }
               folderActions={folderActions}
             />
@@ -573,8 +661,9 @@ export function LibraryWorkspace(): ReactElement {
                 onOpenFile={openFile}
                 onOpenFolder={openFolder}
                 onDropFiles={(files) => void upload(path, files)}
-                onNewMarkdown={() => newMarkdown(path)}
+                onNewMarkdown={(folder = path) => newMarkdown(folder)}
                 onNewFolder={() => newFolderIn(path)}
+                folderActions={folderActions}
                 onImport={() => importInto(path)}
                 onSearchLibrary={(q) => {
                   changeQuery(q)
@@ -591,6 +680,7 @@ export function LibraryWorkspace(): ReactElement {
         </div>
       </div>
       {folderActions.dialog}
+      {addMount.dialog}
       <input
         ref={fileInputRef}
         type="file"

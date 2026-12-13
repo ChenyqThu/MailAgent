@@ -8,7 +8,7 @@
 // 提示「已被改动」、显示当前版本（🔴 靠重拉 `GET /library/file/{id}`，409 body 到不了 UI）、
 // 保留我的文本不丢。「用我的覆盖」= 拿当前版本的 hash 再写一次；「放弃」= 回到当前版本。
 
-import { useCallback, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
@@ -17,14 +17,13 @@ import { isLibraryVersionConflict } from '@shared/api/library'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { formatFileSize } from '@shared/format'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
-import { shortcutHint } from '@shared/lib/formatShortcut'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
-import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { toastLibraryFailure } from './failure'
 import { libraryErrorReason, stripFrontmatter, type FrontmatterMeta } from './fileMeta'
@@ -51,6 +50,9 @@ export function FrontmatterLine({ meta }: { meta: FrontmatterMeta | null }): Rea
 
 /** 这次撤销没做成：放弃之后用户又在同一个文件里写了新的内容，恢复会盖掉它。 */
 class NewerDraftError extends Error {}
+
+/** 「已保存」在正文上方停留多久。 */
+const SAVED_NOTE_MS = 2500
 
 interface Props {
   file: LibraryFileDetail
@@ -79,6 +81,13 @@ export function MarkdownEditor({
   const text = draft?.text ?? content
   const note = draft?.note ?? ''
   const [saving, setSaving] = useState<'save' | 'overwrite' | null>(null)
+  // 存好了不弹提示（⌘S 按得勤，提示会排成一串），在正文上方短暂写一句。
+  const [justSaved, setJustSaved] = useState(false)
+  useEffect(() => {
+    if (!justSaved) return
+    const timer = window.setTimeout(() => setJustSaved(false), SAVED_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [justSaved])
 
   // 草稿是照着旧版本起的，文件已经变了 —— 保存时撞 409、应用重启后恢复草稿、编辑期间被别处改动，
   // 三种来路都落在这里。普通保存的途中不算：那时的「变了」就是自己刚写进去的。
@@ -113,12 +122,13 @@ export function MarkdownEditor({
         onModeChange('edit')
       },
       onUndoError: (err) =>
-        toastError(
-          t('undo.failed'),
-          err instanceof NewerDraftError
-            ? t('library.preview.discardUndoBlocked')
-            : describeError(err, t).message
-        )
+        toastFailure({
+          title: t('undo.failed'),
+          error: err instanceof NewerDraftError ? null : err,
+          detail:
+            err instanceof NewerDraftError ? t('library.preview.discardUndoBlocked') : undefined,
+          t
+        })
     })
   }
 
@@ -148,7 +158,7 @@ export function MarkdownEditor({
         onModeChange('read')
       }
       void invalidate.changed({ folders: [file.parent_path], fileId: id })
-      toastSuccess(t('library.preview.savedToast'))
+      setJustSaved(true)
       onSaved?.(draft.text)
     } catch (err) {
       if (isLibraryVersionConflict(err)) {
@@ -201,6 +211,11 @@ export function MarkdownEditor({
     const { body, meta } = stripFrontmatter(content)
     return (
       <div className="px-5 py-4">
+        {justSaved ? (
+          <div role="status" className="mb-2 text-aux text-ink-fg-3">
+            {t('library.preview.savedInline')}
+          </div>
+        ) : null}
         {draft !== undefined ? (
           <Notice tone="warn" className="mb-3">
             <span className="flex flex-wrap items-center justify-between gap-2">
@@ -224,7 +239,7 @@ export function MarkdownEditor({
             {t('library.preview.tooLargeToEdit', { size: formatFileSize(file.size_bytes ?? 0) })}
           </Notice>
         ) : body.trim() === '' ? (
-          <div className="text-meta text-ink-fg-3">{t('library.preview.noContent')}</div>
+          <div className="text-aux text-ink-fg-3">{t('library.preview.noContent')}</div>
         ) : (
           <TranslatedBody text={body} />
         )}
@@ -244,7 +259,7 @@ export function MarkdownEditor({
             <TriangleAlert size={14} strokeWidth={2} aria-hidden />
             {t('library.preview.conflictTitle')}
           </div>
-          <p className="mt-1 text-meta leading-relaxed text-ink-fg-1">
+          <p className="mt-1 text-aux leading-relaxed text-ink-fg-1">
             {t('library.preview.conflictBody')}
           </p>
           <div className="mt-2 flex items-center gap-1.5">
@@ -265,9 +280,7 @@ export function MarkdownEditor({
       <div className={cn('grid min-h-0 flex-1 gap-3', current !== null && 'grid-cols-2')}>
         <div className="flex min-h-0 flex-col">
           {current !== null ? (
-            <div className="mb-1 font-mono text-micro uppercase tracking-widest text-ink-fg-3">
-              {t('library.preview.mineUnsaved')}
-            </div>
+            <div className="mb-1 text-aux text-ink-fg-3">{t('library.preview.mineUnsaved')}</div>
           ) : null}
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             <textarea
@@ -289,22 +302,23 @@ export function MarkdownEditor({
               <Button size="sm" variant="ghost" disabled={saving !== null} onClick={discard}>
                 {t('library.preview.discardEdit')}
               </Button>
-              <Button
-                size="sm"
-                disabled={!canSave}
-                title={shortcutHint(t('common.save'), 'librarySave')}
-                onClick={() => void write(file.content_hash)}
-              >
-                {t('common.save')}
-              </Button>
+              <HoverTip asChild text={t('common.save')} shortcut="librarySave">
+                <Button
+                  size="sm"
+                  disabled={!canSave && saving !== 'save'}
+                  pending={saving === 'save'}
+                  pendingLabel={t('library.preview.saving')}
+                  onClick={() => void write(file.content_hash)}
+                >
+                  {t('common.save')}
+                </Button>
+              </HoverTip>
             </div>
           </div>
         </div>
         {current !== null ? (
           <div className="flex min-h-0 flex-col">
-            <div className="mb-1 font-mono text-micro uppercase tracking-widest text-ink-fg-3">
-              {t('library.preview.currentVersion')}
-            </div>
+            <div className="mb-1 text-aux text-ink-fg-3">{t('library.preview.currentVersion')}</div>
             <div
               data-testid="library-conflict-current"
               className="min-h-0 flex-1 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 scrollbar-thin"

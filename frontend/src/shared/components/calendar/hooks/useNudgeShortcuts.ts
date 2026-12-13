@@ -12,6 +12,33 @@ import { SNAP_MINUTES, addLocalDays } from '../lib/timeGrid'
 
 import { calendarKeysYield } from './useCalendarShortcuts'
 
+/** 推后 15 分钟（step 为负是提前）。 */
+export const nudgeByMinutes =
+  (step: number) =>
+  (ms: number): number =>
+    ms + step * SNAP_MINUTES * 60_000
+/** 挪到后一天（step 为负是前一天）。 */
+export const nudgeByDays =
+  (step: number) =>
+  (ms: number): number =>
+    addLocalDays(ms, step)
+
+/** 键盘和 ⌘K 共用：把这一场按 shift 挪动后的起止。刚改过还没同步回来时，从改过之后的时间接着挪。 */
+export function nudgedTimes(
+  occ: CalendarEventOccurrence,
+  shift: (ms: number) => number
+): EventRescheduleInput {
+  const shown = useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]
+  const startMs = Date.parse(shown?.startIso ?? occ.occurrence_start_iso)
+  const endMs = Date.parse(shown?.endIso ?? occ.occurrence_end_iso)
+  const nextStart = shift(startMs)
+  return {
+    startIso: new Date(nextStart).toISOString(),
+    endIso: new Date(nextStart + (endMs - startMs)).toISOString(),
+    mode: 'move'
+  }
+}
+
 export function useNudgeShortcuts(
   getTarget: () => CalendarEventOccurrence | null,
   onReschedule: ((occ: CalendarEventOccurrence, next: EventRescheduleInput) => void) | undefined
@@ -22,27 +49,18 @@ export function useNudgeShortcuts(
     // 全天日程挪 15 分钟没有意义，挪天要换全天的写法，留给编辑弹窗。
     if (!occ || occ.is_all_day || !onReschedule) return false
     evt.preventDefault()
-    // 刚改过还没同步回来时，从改过之后的时间接着挪。
-    const shown = useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]
-    const startMs = Date.parse(shown?.startIso ?? occ.occurrence_start_iso)
-    const endMs = Date.parse(shown?.endIso ?? occ.occurrence_end_iso)
-    const nextStart = shift(startMs)
-    onReschedule(occ, {
-      startIso: new Date(nextStart).toISOString(),
-      endIso: new Date(nextStart + (endMs - startMs)).toISOString(),
-      mode: 'move'
-    })
+    onReschedule(occ, nudgedTimes(occ, shift))
     return true
   }
   const enabled = { enabled: onReschedule !== undefined }
   useKeymapShortcut(
     'calNudgeTime',
-    (evt) => nudge(evt, (ms) => ms + (evt.key === 'ArrowUp' ? -1 : 1) * SNAP_MINUTES * 60_000),
+    (evt) => nudge(evt, nudgeByMinutes(evt.key === 'ArrowUp' ? -1 : 1)),
     enabled
   )
   useKeymapShortcut(
     'calNudgeDay',
-    (evt) => nudge(evt, (ms) => addLocalDays(ms, evt.key === 'ArrowLeft' ? -1 : 1)),
+    (evt) => nudge(evt, nudgeByDays(evt.key === 'ArrowLeft' ? -1 : 1)),
     enabled
   )
 }

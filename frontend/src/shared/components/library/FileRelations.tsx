@@ -26,6 +26,7 @@ import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { useMattersApi, useMattersEnabled } from '@shared/components/matters/hooks'
 import { mergeMatterResourceLinkHits } from '@shared/components/matters/matterResource'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { qk } from '@shared/lib/queryKeys'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -57,17 +58,23 @@ function RelationChip({
   testId?: string
   onClick(): void
 }): ReactElement {
-  return (
+  const chip = (
     <button
       type="button"
       onClick={onClick}
-      title={title}
       data-testid={testId}
       className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-ink-border bg-ink-2 px-2.5 py-1 text-meta text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
     >
       <span className="grid shrink-0 place-items-center text-ink-fg-3">{icon}</span>
       <span className="min-w-0 truncate">{children}</span>
     </button>
+  )
+  return title === undefined ? (
+    chip
+  ) : (
+    <HoverTip asChild text={title}>
+      {chip}
+    </HoverTip>
   )
 }
 
@@ -190,7 +197,7 @@ export function FileRelations({ file, onSelectFile }: FileRelationsProps): React
         </RelationChip>
       ) : null}
       {matters.length > 0 ? (
-        <span className="text-meta text-ink-fg-3">{t('library.preview.relatedMatters')}</span>
+        <span className="text-aux text-ink-fg-3">{t('library.preview.relatedMatters')}</span>
       ) : null}
       {matters.map((matter) => (
         <RelationChip

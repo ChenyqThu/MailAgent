@@ -148,7 +148,7 @@ describe('组织者', () => {
   test('还看不出是不是周期会议 → 编辑置灰，⌘E 也不开', async () => {
     renderDrawer(makeOccurrence({ status: '' }))
     await ready('删除')
-    expect(screen.getByRole('button', { name: '编辑' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: '编辑' }).getAttribute('aria-disabled')).toBe('true')
     pressEdit()
     expect(screen.queryByText('编辑日程')).toBeNull()
   })
@@ -162,9 +162,9 @@ describe('与会者', () => {
   ])('%s = %s；编辑和删除的键不起作用', async (key, name) => {
     renderDrawer(makeOccurrence({ organizer: 'boss@example.test' }))
     await waitFor(() =>
-      expect(screen.getByRole('button', { name }).getAttribute('title')).toMatch(
-        new RegExp(`${key.toUpperCase()}$`)
-      )
+      expect(
+        screen.getByRole('button', { name }).getAttribute('aria-keyshortcuts')?.toUpperCase()
+      ).toBe(key.toUpperCase())
     )
     pressEdit()
     press('Backspace')

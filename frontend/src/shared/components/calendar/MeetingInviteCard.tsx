@@ -1,7 +1,8 @@
 // 阶段 2.2 (UX-P0①) — 邮件详情会议邀请卡片 (Outlook 邀请卡模板答案)。
 //
 // 挂在 EmailDetail meta 区下方: emailCalendarLink (2.1 ical_uid 数据桥) 命中才
-// 渲染, null(非会议)/加载中/错误全部静默 —— 该反查是前端会议判定唯一来源。
+// 渲染, null(非会议)/加载中静默 —— 该反查是前端会议判定唯一来源。反查失败时说不准是不是
+// 邀请，只给一行说明和「重新加载」，不能整卡消失让人以为不是邀请。
 // 信息架构: 头部 (邀请/已取消 + 周期/本次例外 badge + 当日冲突 chip) → 行区
 // (时间/地点/组织者/与会人 +N 折叠) → 脚部 (RSVP 三键 + 在日历中查看)。
 //
@@ -45,6 +46,7 @@ import { occurrenceOriginIso } from './lib/occurrence-key'
 import { RsvpButtons } from './RsvpButtons'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { formatList } from '@shared/lib/formatList'
 import { qk } from '@shared/lib/queryKeys'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
 import type { CalendarEventOccurrence, EmailCalendarLink } from '@shared/api/types'
@@ -135,17 +137,17 @@ function conflictLines(t: TFunction, conflicts: ConflictCandidate[]): string {
 }
 
 export function MeetingInviteCard({ internalId }: Props): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const mailApi = useMailApi()
   const navigate = useNavigate()
 
-  // 会议判定 + 卡片数据 — null(非会议)/error 都不渲染 (retry:false 免非会议
-  // 邮件反复打 IPC)。60s staleTime 对齐 calendar 族其余查询。
+  // 会议判定 + 卡片数据 — null(非会议) 不渲染。失败只重试一次（非会议邮件也会走这里，
+  // 不能反复打 IPC）。60s staleTime 对齐 calendar 族其余查询。
   const linkQ = useQuery({
     queryKey: qk.calendar.emailLink(internalId),
     queryFn: () => mailApi.calendar.emailCalendarLink(internalId),
     staleTime: 60_000,
-    retry: false
+    retry: 1
   })
 
   // task 07-15 问题2 — userEmail 用于 RSVP 门控 (canRsvpFor 单源)。与 drawer /
@@ -233,7 +235,23 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
     )
   }, [conflictQ.data, link, occWindow])
 
-  if (!link) return null
+  if (!link) {
+    // 还在读、不是会议邮件：都不显示。
+    if (linkQ.isPending || !linkQ.isError) return null
+    return (
+      <div className="cal-invite-row text-aux text-ink-fg-3" role="status">
+        <Info size={13} strokeWidth={2} />
+        <span>{t('calendar.invite.loadFailed', '没读到这封邮件的会议信息')}</span>
+        <button
+          type="button"
+          className="ml-1.5 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
+          onClick={() => void linkQ.refetch()}
+        >
+          {t('common.reload', '重新加载')}
+        </button>
+      </div>
+    )
+  }
 
   // task 07-15 问题2 — event 行在库时按 organizer 门控 RSVP 区渲染 (canRsvpFor
   // 单源): 空 organizer / organizer=自己 → 整个三键区不渲染 (点击必失败)。
@@ -371,7 +389,7 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
                   {t('calendar.drawer.attendeeCount', '{n} 人', { n: attNames.length })}
                   <span className="cal-invite-attnames">
                     {' · '}
-                    {attNames.slice(0, 3).join('、')}
+                    {formatList(attNames.slice(0, 3), i18n.language, 'unit')}
                     {attNames.length > 3 ? ` +${attNames.length - 3}` : ''}
                   </span>
                 </span>

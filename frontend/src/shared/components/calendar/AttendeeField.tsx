@@ -22,6 +22,7 @@ import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import {
   ContactSuggestAddRow,
@@ -182,35 +183,37 @@ export function AttendeeField({ value, onChange }: Props): React.ReactElement {
           // 通讯录 display_name 权威 > 事件里带的 CN > 裸邮箱。名字是显示口径，
           // 地址才是真值，所以 title 恒带完整地址。
           const name = directoryNames.get(a.email.trim().toLowerCase()) ?? a.name ?? ''
+          const removeLabel = t('calendar.form.attendees.removeChip', '移除 {email}', {
+            email: a.email
+          })
           return (
             <span key={a.email} className="chip" title={name ? `${name} <${a.email}>` : a.email}>
               <RecipientAvatar name={name} email={a.email} size={16} />
               <span className="max-w-[200px] truncate">{name || a.email}</span>
-              <button
-                type="button"
-                className="chip-x"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  removeAt(idx)
-                }}
-                aria-label={t('calendar.form.attendees.removeChip', '移除 {email}', {
-                  email: a.email
-                })}
-                title={t('calendar.shared.closeAria', '关闭')}
-              >
-                <svg
-                  width="11"
-                  height="11"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
+              <HoverTip asChild text={removeLabel}>
+                <button
+                  type="button"
+                  className="chip-x"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    removeAt(idx)
+                  }}
+                  aria-label={removeLabel}
                 >
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  >
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </HoverTip>
             </span>
           )
         })}

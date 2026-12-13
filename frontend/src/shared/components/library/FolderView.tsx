@@ -23,18 +23,24 @@ import {
 import { useTranslation } from 'react-i18next'
 import {
   ChevronRight,
+  Eye,
   FilePlus2,
   Folder,
+  FolderInput,
+  FolderOpen,
   FolderPlus,
   Import,
   MoreHorizontal,
   RotateCcw,
   Search,
+  TextCursorInput,
   Trash2
 } from 'lucide-react'
 
 import type { LibraryFile, LibraryFolderEntry } from '@shared/api/types/library'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
@@ -43,9 +49,9 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { formatFileSize } from '@shared/format'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
+import { matchesKeymap } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { useLibraryTree } from '@shared/state/library-tree'
 
 import { TOP_LEVEL_SLUGS } from '@shared/libraryConstants'
@@ -70,8 +76,13 @@ import {
 } from './fileMeta'
 import { useLibraryFolderPages, useWithoutPendingTrash } from './hooks'
 import { ActorName, DraftPill, FileStatusPill, Pill, SourcePill, TextStatusPill } from './parts'
+import { revealLibraryTarget } from './libraryIpc'
 import type { LibraryFileActions } from './useLibraryFileActions'
-import { isUnderHiddenFolder, LIBRARY_FOLDER_HIDE_SCOPE } from './useLibraryFolderActions'
+import {
+  isUnderHiddenFolder,
+  LIBRARY_FOLDER_HIDE_SCOPE,
+  type LibraryFolderActions
+} from './useLibraryFolderActions'
 
 const FILTER_DEBOUNCE_MS = 250
 
@@ -140,6 +151,7 @@ function Tile({
       )}
     >
       {/* 图标只是点击面，键盘停靠留给文件名那一个按钮：每个文件只占一个 Tab。 */}
+      {/* eslint-disable-next-line mailagent/icon-button-needs-tip -- 对读屏隐藏的点击面，名字在旁边的文件名按钮上 */}
       <button
         type="button"
         tabIndex={-1}
@@ -174,15 +186,17 @@ function Tile({
           <DraftPill fileId={file.id} />
         </div>
       </button>
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t('library.folder.moreAria')}
-        onClick={(e) => onMenu(e.currentTarget)}
-        className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded text-ink-fg-3 opacity-60 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"
-      >
-        <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
-      </button>
+      <HoverTip asChild text={t('library.folder.moreAria')}>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t('library.folder.moreAria')}
+          onClick={(e) => onMenu(e.currentTarget)}
+          className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded text-ink-fg-3 opacity-60 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"
+        >
+          <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
+        </button>
+      </HoverTip>
     </div>
   )
 }
@@ -256,15 +270,17 @@ function Row({
       <span className="truncate text-meta text-ink-fg-2">
         {file.created_by === null ? '—' : <ActorName who={file.created_by} />}
       </span>
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t('library.folder.moreAria')}
-        onClick={(e) => onMenu(e.currentTarget)}
-        className="grid size-6 place-items-center rounded text-ink-fg-2 opacity-60 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg focus-visible:opacity-100 group-hover/row:opacity-100"
-      >
-        <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
-      </button>
+      <HoverTip asChild text={t('library.folder.moreAria')}>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t('library.folder.moreAria')}
+          onClick={(e) => onMenu(e.currentTarget)}
+          className="grid size-6 place-items-center rounded text-ink-fg-2 opacity-60 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg focus-visible:opacity-100 group-hover/row:opacity-100"
+        >
+          <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
+        </button>
+      </HoverTip>
     </div>
   )
 }
@@ -285,11 +301,13 @@ function FolderTile({
   entry,
   label,
   onOpen,
+  onContextMenu,
   ...roving
 }: {
   entry: LibraryFolderEntry
   label: string
   onOpen(): void
+  onContextMenu(event: MouseEvent<HTMLElement>): void
 } & RovingProps): ReactElement {
   const { t } = useTranslation()
   const count = folderCountLabel(entry, t)
@@ -297,6 +315,7 @@ function FolderTile({
     <button
       type="button"
       onClick={onOpen}
+      onContextMenu={onContextMenu}
       {...rovingAttrs(roving)}
       data-testid="library-folder-tile"
       aria-label={t('library.folder.openFolderAria', { name: label })}
@@ -321,16 +340,19 @@ function FolderRow({
   label,
   projection,
   onOpen,
+  onContextMenu,
   ...roving
 }: {
   entry: LibraryFolderEntry
   label: string
   projection: boolean
   onOpen(): void
+  onContextMenu(event: MouseEvent<HTMLElement>): void
 } & RovingProps): ReactElement {
   const { t } = useTranslation()
   return (
     <div
+      onContextMenu={onContextMenu}
       data-testid="library-folder-row"
       className="group/row grid items-center gap-3 border-b border-ink-border-soft px-3 py-1.5 text-aux hover:bg-ink-3/60"
       style={{ gridTemplateColumns: columns(projection) }}
@@ -349,7 +371,7 @@ function FolderRow({
       </button>
       <span className="font-mono text-meta tabular-nums text-ink-fg-3">—</span>
       <span className="font-mono text-meta tabular-nums text-ink-fg-3">—</span>
-      <span className="text-meta text-ink-fg-2">{t('library.folder.kindFolder')}</span>
+      <span className="text-aux text-ink-fg-2">{t('library.folder.kindFolder')}</span>
       <span className="truncate text-meta text-ink-fg-2">{folderCountLabel(entry, t)}</span>
       <span />
       <span />
@@ -380,10 +402,14 @@ function ListHeader({ projection }: { projection: boolean }): ReactElement {
 
 function TrashRow({
   file,
-  actions
+  actions,
+  onOpen,
+  roving
 }: {
   file: LibraryFile
   actions: LibraryFileActions
+  onOpen(): void
+  roving: RovingProps
 }): ReactElement {
   const { t } = useTranslation()
   const days = trashDaysLeft(file)
@@ -395,14 +421,23 @@ function TrashRow({
       className="flex items-center gap-3 border-b border-ink-border-soft px-4 py-2"
     >
       <div className="min-w-0 flex-1">
-        <div className="truncate text-aux text-ink-fg">{file.filename}</div>
+        {/* 永久删除之前先能看一眼内容：文件名打开预览（只读，预览里也能恢复）。 */}
+        <button
+          type="button"
+          onClick={onOpen}
+          data-file-key={fileKeyOf(file)}
+          {...rovingAttrs(roving)}
+          className="block max-w-full truncate text-left text-aux text-ink-fg hover:underline"
+        >
+          {file.filename}
+        </button>
         {/* 🔴 「原位置」= `parent_path`（软删时服务端**有意保留**它供 restore），不是 `path`
             —— 后者已经被搬成 `.trash/{id}/{filename}`，显示出来等于没说文件原来在哪。
             行是 truncate 的，长路径靠 title 兜住。 */}
         <div
           title={origin}
           data-trash-origin={file.parent_path}
-          className="truncate text-micro text-ink-fg-3"
+          className="truncate text-aux text-ink-fg-3"
         >
           {t('library.trash.originalLocation', { path: origin })}
         </div>
@@ -479,8 +514,11 @@ export interface FolderViewProps {
   /** 进入子文件夹（内容区双列同步：树也跟着展开 / 选中，见 LibraryWorkspace.openFolder）。 */
   onOpenFolder(path: string): void
   onDropFiles(files: File[]): void
-  onNewMarkdown(): void
+  /** 不传 `folder` 时建在当前文件夹。 */
+  onNewMarkdown(folder?: string): void
   onNewFolder(): void
+  /** 子文件夹的菜单和键位（改名、移到废纸篓、在里面新建）。不传就只有「打开」和「在访达中显示」。 */
+  folderActions?: LibraryFolderActions
   /** 选文件导入到这个文件夹。 */
   onImport(): void
   /** 这个文件夹里没找到：拿同一个词去搜整个资料库。 */
@@ -497,6 +535,7 @@ export function FolderView({
   onDropFiles,
   onNewMarkdown,
   onNewFolder,
+  folderActions,
   onImport,
   onSearchLibrary
 }: FolderViewProps): ReactElement {
@@ -562,6 +601,70 @@ export function FolderView({
   const shownMenuFile = menuFile ?? cursorMenu.payload
   const [dragging, setDragging] = useState(false)
   const dragDepth = useRef(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  // ⌘K 里的「这一行」：列表里最近聚焦过的那个文件（焦点随后进了 ⌘K 输入框，所以不看当前焦点）。
+  const focusedFile =
+    focusedKey === null ? null : (files.find((file) => navKeyOf(file) === focusedKey) ?? null)
+  const rowWritable = focusedFile !== null && !readonly && !isProjection(focusedFile)
+  useRegisterPaletteCommands(
+    'library-row',
+    focusedFile === null
+      ? []
+      : [
+          {
+            id: 'open',
+            label: t('library.folder.menuOpen'),
+            keywords: ['open', 'preview', '打开', '预览'],
+            icon: Eye,
+            run: () => onOpenFile(focusedFile)
+          },
+          {
+            id: 'reveal',
+            label: t('library.actions.reveal'),
+            keywords: ['finder', 'reveal', '访达'],
+            icon: FolderOpen,
+            enabled: focusedFile.status === 'present' && !trash,
+            requires: 'nativeFiles',
+            run: () => actions.reveal(focusedFile)
+          },
+          {
+            id: 'move',
+            label: t('library.actions.moveTo'),
+            keywords: ['move', '移动'],
+            icon: FolderInput,
+            enabled: rowWritable,
+            run: () => actions.move(focusedFile)
+          },
+          {
+            id: 'rename',
+            label: t('library.actions.rename'),
+            keywords: ['rename', '重命名', '改名'],
+            icon: TextCursorInput,
+            shortcut: 'libraryRename',
+            enabled: rowWritable && focusedFile.status === 'present',
+            run: () => actions.rename(focusedFile)
+          },
+          {
+            id: 'trash',
+            label: t(deleteActionLabelKey(focusedFile)),
+            keywords: ['delete', 'trash', '删除', '废纸篓'],
+            icon: Trash2,
+            shortcut: 'libraryTrash',
+            // 挂载区的删除交给系统废纸篓，网页版做不到（同行菜单）。
+            enabled: rowWritable && !(focusedFile.mount_id > 0 && desktopOnly !== null),
+            run: () => actions.trash(focusedFile)
+          }
+        ],
+    {
+      title: t('palette.context.libraryFile', {
+        name: focusedFile === null ? '' : displayName(focusedFile)
+      }),
+      level: 'object',
+      enabled: focusedFile !== null,
+      root: rootRef
+    }
+  )
 
   useEffect(() => {
     dragDepth.current = 0
@@ -608,7 +711,7 @@ export function FolderView({
         kind: 'action',
         id: 'rename',
         label: t('library.actions.rename'),
-        shortcut: shortcutDisplay('libraryRename'),
+        shortcutId: 'libraryRename',
         disabled: file.status !== 'present',
         onSelect: () => actions.rename(file)
       })
@@ -625,7 +728,7 @@ export function FolderView({
         id: 'del',
         // F12：挂载区删的是磁盘上的真文件、进系统废纸篓，文案必须与库内那条分开。
         label: t(deleteActionLabelKey(file)),
-        shortcut: shortcutDisplay('libraryTrash'),
+        shortcutId: 'libraryTrash',
         tone: 'danger',
         disabled: systemTrash,
         description: systemTrash ? (desktopOnly ?? undefined) : undefined,
@@ -642,6 +745,79 @@ export function FolderView({
   const openMenuAtCursor = (file: LibraryFile, event: MouseEvent<HTMLElement>): void => {
     setMenuFile(null)
     cursorMenu.openAt(event, file)
+  }
+
+  // 子文件夹的菜单：和左树上同一个文件夹的菜单给同样的动作。
+  const folderMenu = useCursorMenu<LibraryFolderEntry>()
+  // 根下面的子文件夹才能改名；挂载区的删除只走系统废纸篓（同左树）。
+  const folderWritable = !readonly && folderActions !== undefined
+  const canTrashFolder = (entry: LibraryFolderEntry): boolean =>
+    folderWritable && !entry.path.startsWith('@')
+  const folderMenuItems = ((): readonly PopmenuItem[] => {
+    const entry = folderMenu.payload
+    if (entry === null) return []
+    const items: PopmenuItem[] = [
+      {
+        kind: 'action',
+        id: 'open',
+        label: t('library.folder.menuOpen'),
+        onSelect: () => onOpenFolder(entry.path)
+      }
+    ]
+    if (!projection) {
+      items.push({
+        kind: 'action',
+        id: 'reveal',
+        label: t('library.tree.menu.revealInFinder'),
+        disabled: desktopOnly !== null,
+        description: desktopOnly ?? undefined,
+        onSelect: () => void revealLibraryTarget({ kind: 'folder', path: entry.path })
+      })
+    }
+    if (folderWritable) {
+      items.push(
+        { kind: 'separator', id: 's-new' },
+        {
+          kind: 'action',
+          id: 'newmd',
+          label: t('library.tree.menu.newMarkdown'),
+          onSelect: () => onNewMarkdown(entry.path)
+        },
+        {
+          kind: 'action',
+          id: 'newfolder',
+          label: t('library.tree.menu.newFolder'),
+          onSelect: () => folderActions.create(entry.path, (created) => onOpenFolder(created.path))
+        },
+        { kind: 'separator', id: 's-edit' },
+        {
+          kind: 'action',
+          id: 'rename-folder',
+          label: t('library.tree.menu.renameFolder'),
+          shortcutId: 'libraryRename',
+          onSelect: () => folderActions.rename(entry.path)
+        }
+      )
+      if (canTrashFolder(entry))
+        items.push({
+          kind: 'action',
+          id: 'trash-folder',
+          label: t('library.tree.menu.trashFolder'),
+          description: t('library.tree.menu.trashFolderHint'),
+          shortcutId: 'libraryTrash',
+          tone: 'danger',
+          onSelect: () => folderActions.trash(entry.path)
+        })
+    }
+    return items
+  })()
+  const openFolderMenu = (
+    entry: LibraryFolderEntry,
+    event: Parameters<typeof folderMenu.openAt>[0]
+  ): void => {
+    setMenuFile(null)
+    cursorMenu.close()
+    folderMenu.openAt(event, entry)
   }
 
   // 方向键在条目间移动（列表 ↑↓，网格两列 ←→↑↓）；Enter 是按钮本身的点击。
@@ -674,15 +850,41 @@ export function FolderView({
         { clientX: rect.left, clientY: rect.bottom, preventDefault: () => undefined },
         file
       )
-    } else if (
-      writable &&
-      (event.key === 'Delete' || (event.key === 'Backspace' && (event.metaKey || event.ctrlKey)))
-    ) {
+    } else if (writable && matchesKeymap(event, 'libraryTrash')) {
       event.preventDefault()
       if (!(file.mount_id > 0 && desktopOnly !== null)) actions.trash(file)
-    } else if (writable && event.key === 'F2' && file.status === 'present') {
+    } else if (writable && matchesKeymap(event, 'libraryRename') && file.status === 'present') {
       event.preventDefault()
       actions.rename(file)
+    }
+  }
+  const folderKeyDown = (
+    entry: LibraryFolderEntry,
+    event: KeyboardEvent<HTMLButtonElement>
+  ): void => {
+    if (moveFocus(event)) return
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault()
+      const rect = event.currentTarget.getBoundingClientRect()
+      openFolderMenu(entry, {
+        clientX: rect.left,
+        clientY: rect.bottom,
+        preventDefault: () => undefined
+      })
+    } else if (
+      folderActions !== undefined &&
+      canTrashFolder(entry) &&
+      matchesKeymap(event, 'libraryTrash')
+    ) {
+      event.preventDefault()
+      folderActions.trash(entry.path)
+    } else if (
+      folderActions !== undefined &&
+      folderWritable &&
+      matchesKeymap(event, 'libraryRename')
+    ) {
+      event.preventDefault()
+      folderActions.rename(entry.path)
     }
   }
   const roving = (navKey: string): RovingProps => ({ navKey, tabKey })
@@ -726,7 +928,7 @@ export function FolderView({
   const empty = !pages.isPending && files.length === 0 && folders.length === 0
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-border-soft px-4 py-2">
         {/* 文件夹级过滤：窄框贴工具条，与全库搜索（页头宽框 + 结果分组）形态刻意不同。 */}
         <label className="flex h-7 w-[220px] items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2">
@@ -743,10 +945,12 @@ export function FolderView({
         <div className="ml-auto flex items-center gap-2">
           {readonly || trash ? null : (
             <>
-              <Button size="sm" variant="secondary" onClick={onNewMarkdown}>
-                <FilePlus2 size={13} aria-hidden />
-                {t('library.tree.menu.newMarkdown')}
-              </Button>
+              <HoverTip asChild text={t('library.tree.menu.newMarkdown')} shortcut="libraryNew">
+                <Button size="sm" variant="secondary" onClick={() => onNewMarkdown()}>
+                  <FilePlus2 size={13} aria-hidden />
+                  {t('library.tree.menu.newMarkdown')}
+                </Button>
+              </HoverTip>
               <Button size="sm" variant="secondary" onClick={onImport}>
                 <Import size={13} aria-hidden />
                 {t('library.tree.menu.importFile')}
@@ -778,12 +982,12 @@ export function FolderView({
         data-dragging={dragging ? 'true' : undefined}
       >
         {projection ? (
-          <div className="sticky top-0 z-10 border-b border-ink-border-soft bg-ink-1/95 px-4 py-1.5 text-meta text-ink-fg-2">
+          <div className="sticky top-0 z-10 border-b border-ink-border-soft bg-ink-1/95 px-4 py-1.5 text-aux text-ink-fg-2">
             {t('library.tree.projectionNotice')}
           </div>
         ) : null}
         {trash ? (
-          <div className="border-b border-ink-border-soft px-4 py-1.5 text-meta text-ink-fg-2">
+          <div className="border-b border-ink-border-soft px-4 py-1.5 text-aux text-ink-fg-2">
             {t('library.trash.notice')}
           </div>
         ) : null}
@@ -850,9 +1054,15 @@ export function FolderView({
             </div>
           </div>
         ) : trash ? (
-          <div>
+          <div data-nav-list onFocus={rememberFocus}>
             {files.map((file) => (
-              <TrashRow key={file.id ?? file.path} file={file} actions={actions} />
+              <TrashRow
+                key={file.id ?? file.path}
+                file={file}
+                actions={actions}
+                onOpen={() => onOpenFile(file)}
+                roving={{ ...roving(navKeyOf(file)), onItemKeyDown: moveFocus }}
+              />
             ))}
           </div>
         ) : view === 'grid' ? (
@@ -863,8 +1073,9 @@ export function FolderView({
                 entry={entry}
                 label={folderLabel(entry)}
                 onOpen={() => onOpenFolder(entry.path)}
+                onContextMenu={(event) => openFolderMenu(entry, event)}
                 {...roving(`d:${entry.path}`)}
-                onItemKeyDown={moveFocus}
+                onItemKeyDown={(event) => folderKeyDown(entry, event)}
               />
             ))}
             {files.map((file) => (
@@ -889,8 +1100,9 @@ export function FolderView({
                 label={folderLabel(entry)}
                 projection={projection}
                 onOpen={() => onOpenFolder(entry.path)}
+                onContextMenu={(event) => openFolderMenu(entry, event)}
                 {...roving(`d:${entry.path}`)}
-                onItemKeyDown={moveFocus}
+                onItemKeyDown={(event) => folderKeyDown(entry, event)}
               />
             ))}
             {files.map((file) => (
@@ -935,6 +1147,20 @@ export function FolderView({
         ) : null}
 
         <span {...cursorMenu.anchorProps} />
+        <span {...folderMenu.anchorProps} />
+        {folderMenu.payload !== null ? (
+          <Popmenu
+            open
+            onClose={folderMenu.close}
+            ariaLabel={t('library.folder.fileMenuAria', { name: folderLabel(folderMenu.payload) })}
+            title={folderLabel(folderMenu.payload)}
+            portal
+            align="start"
+            width={252}
+            triggerRef={folderMenu.anchorRef}
+            items={folderMenuItems}
+          />
+        ) : null}
         {shownMenuFile ? (
           <Popmenu
             open

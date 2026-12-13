@@ -40,6 +40,7 @@ import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { useCalendarView } from '@shared/state/calendar-view'
@@ -91,25 +92,26 @@ function AgendaChip({
   const resp = respStateOf(occ)
   const respText = resp && respStateText(resp, t)
   return (
-    <button
-      type="button"
-      className={cn('m-evt', selected && 'is-selected')}
-      data-src={agendaSrc(entry)}
-      data-resp={(occ?.response_status || '').toUpperCase() || undefined}
-      data-status={(occ?.status || '').toUpperCase() || undefined}
-      onClick={onClick}
-      title={[entry.title, respText].filter(Boolean).join(' · ')}
-    >
-      <span className="m-evt-dot" aria-hidden />
-      <span className="m-evt-title">{entry.title}</span>
-      {resp && (
-        <>
-          <RespMark state={resp} />
-          <span className="sr-only">{respText}</span>
-        </>
-      )}
-      <span className="m-evt-time">{entry.allDay ? allDayLabel : shortTime(entry.startIso)}</span>
-    </button>
+    <HoverTip asChild text={[entry.title, respText].filter(Boolean).join(' · ')}>
+      <button
+        type="button"
+        className={cn('m-evt', selected && 'is-selected')}
+        data-src={agendaSrc(entry)}
+        data-resp={(occ?.response_status || '').toUpperCase() || undefined}
+        data-status={(occ?.status || '').toUpperCase() || undefined}
+        onClick={onClick}
+      >
+        <span className="m-evt-dot" aria-hidden />
+        <span className="m-evt-title">{entry.title}</span>
+        {resp && (
+          <>
+            <RespMark state={resp} />
+            <span className="sr-only">{respText}</span>
+          </>
+        )}
+        <span className="m-evt-time">{entry.allDay ? allDayLabel : shortTime(entry.startIso)}</span>
+      </button>
+    </HoverTip>
   )
 }
 
@@ -148,12 +150,13 @@ export function MonthView({
   const gridEnd = useMemo(() => addDays(gridStart, MONTH_WEEK_COUNT * 7), [gridStart])
   const currentMonth = monthStart.getMonth()
 
-  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = useCalendarAgenda(
-    { fromIso: gridStart.toISOString(), toIso: gridEnd.toISOString() },
-    sources,
-    true,
-    excluded
-  )
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } =
+    useCalendarAgenda(
+      { fromIso: gridStart.toISOString(), toIso: gridEnd.toISOString() },
+      sources,
+      true,
+      excluded
+    )
   // mail 条目点击解析用的同窗口 occurrences — 与 Layout j/k 巡航同 queryKey,
   // react-query 缓存命中, 零额外 IPC。
   const { data: windowEvents } = useCalendarEventsInWindow({
@@ -240,12 +243,13 @@ export function MonthView({
       <div className="relative">
         {dowRow}
         {(isError || entries.length === 0) && (
-          <div
-            data-calendar-notice
-            className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm"
-          >
+          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm">
             {isError && (
-              <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5" />
+              <StaleDataNotice
+                updatedAt={dataUpdatedAt}
+                onRetry={refetch}
+                className="mx-2 my-1.5"
+              />
             )}
             {entries.length === 0 && (
               <CalendarViewEmpty
@@ -269,27 +273,27 @@ export function MonthView({
                 .filter(Boolean)
                 .join(' · ')
               return (
-                <button
-                  key={`band-${band.entry.id}-${band.startCol}`}
-                  type="button"
-                  className={cn(
-                    'm-band',
-                    isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
-                  )}
-                  data-src={agendaSrc(band.entry)}
-                  data-resp={(occ?.response_status || '').toUpperCase() || undefined}
-                  data-status={(occ?.status || '').toUpperCase() || undefined}
-                  style={{
-                    left: `calc(${(band.startCol * 100) / 7}% + 4px)`,
-                    width: `calc(${(band.span * 100) / 7}% - 8px)`,
-                    top: 4 + band.lane * 20
-                  }}
-                  onClick={() => handleEntryClick(band.entry)}
-                  title={bandLabel}
-                  aria-label={bandLabel}
-                >
-                  {band.entry.title}
-                </button>
+                <HoverTip key={`band-${band.entry.id}-${band.startCol}`} asChild text={bandLabel}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'm-band',
+                      isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
+                    )}
+                    data-src={agendaSrc(band.entry)}
+                    data-resp={(occ?.response_status || '').toUpperCase() || undefined}
+                    data-status={(occ?.status || '').toUpperCase() || undefined}
+                    style={{
+                      left: `calc(${(band.startCol * 100) / 7}% + 4px)`,
+                      width: `calc(${(band.span * 100) / 7}% - 8px)`,
+                      top: 4 + band.lane * 20
+                    }}
+                    onClick={() => handleEntryClick(band.entry)}
+                    aria-label={bandLabel}
+                  >
+                    {band.entry.title}
+                  </button>
+                </HoverTip>
               )
             })}
             {week.days.map((cell) => {

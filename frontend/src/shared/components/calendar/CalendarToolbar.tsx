@@ -35,11 +35,10 @@ import {
   addDays
 } from './hooks/useCalendarEvents'
 import type { AgendaSource } from '@shared/api/types'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
-import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
-import { formatShortcut, shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
 import { type CalendarView } from '@shared/router-instance'
 import { useCalendarView } from '@shared/state/calendar-view'
 
@@ -65,12 +64,13 @@ function fmtRangeLabel(t: TFunction, view: CalendarView, d: Date): string {
 
 const SOURCE_ORDER: readonly AgendaSource[] = ['mail', 'matter', 'agent']
 
-const VIEW_SHORTCUTS: ReadonlyArray<readonly [CalendarView, ShortcutId]> = [
-  ['today', 'calViewDay'],
-  ['week', 'calViewWeek'],
-  ['month', 'calViewMonth'],
-  ['agenda', 'calViewAgenda']
-]
+const VIEW_SHORTCUTS = {
+  today: 'calViewDay',
+  week: 'calViewWeek',
+  month: 'calViewMonth',
+  agenda: 'calViewAgenda'
+} as const
+const MENU_VIEWS = Object.keys(VIEW_SHORTCUTS) as Array<keyof typeof VIEW_SHORTCUTS>
 
 interface Props {
   view: CalendarView
@@ -118,12 +118,12 @@ export function CalendarToolbar({
 
   const [viewMenuOpen, setViewMenuOpen] = useState(false)
   const viewTriggerRef = useRef<HTMLButtonElement>(null)
-  const viewItems: PopmenuItem[] = VIEW_SHORTCUTS.map(([v, shortcutId]) => ({
+  const viewItems: PopmenuItem[] = MENU_VIEWS.map((v) => ({
     kind: 'radio',
     id: v,
     label: VIEW_LABELS[v],
     checked: v === view,
-    shortcut: shortcutDisplay(shortcutId),
+    shortcutId: VIEW_SHORTCUTS[v],
     closeOnSelect: true,
     onSelect: () => onViewChange(v)
   }))
@@ -135,7 +135,7 @@ export function CalendarToolbar({
       id: 'recurring',
       label: VIEW_LABELS.recurring,
       checked: view === 'recurring',
-      shortcut: shortcutDisplay('calViewRecurring'),
+      shortcutId: 'calViewRecurring',
       closeOnSelect: true,
       onSelect: () => onViewChange('recurring')
     }
@@ -188,29 +188,27 @@ export function CalendarToolbar({
 
   return (
     <div className="shrink-0 px-5 pt-3 pb-2.5 flex items-center gap-2 min-w-0">
-      <button
-        type="button"
-        className="today-btn"
-        onClick={() => onDateChange(new Date())}
-        title={shortcutHint(t('calendar.toolbar.todayTitle', '跳到今天'), 'calToday')}
-      >
-        {t('calendar.toolbar.today', '今天')}
-      </button>
+      <HoverTip asChild text={t('calendar.toolbar.todayTitle', '跳到今天')} shortcut="calToday">
+        <button type="button" className="today-btn" onClick={() => onDateChange(new Date())}>
+          {t('calendar.toolbar.today', '今天')}
+        </button>
+      </HoverTip>
 
       {/* 视图下拉 — 「月 ▾」 */}
-      <button
-        ref={viewTriggerRef}
-        type="button"
-        className="nav-btn"
-        style={{ width: 'auto', padding: '0 9px', gap: 4, fontSize: 13 }}
-        onClick={() => setViewMenuOpen((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={viewMenuOpen}
-        title={t('calendar.toolbar.viewAria', '视图切换')}
-      >
-        <span>{VIEW_LABELS[view]}</span>
-        <ChevronDown size={12} strokeWidth={2.2} />
-      </button>
+      <HoverTip asChild text={t('calendar.toolbar.viewAria', '视图切换')}>
+        <button
+          ref={viewTriggerRef}
+          type="button"
+          className="nav-btn"
+          style={{ width: 'auto', padding: '0 9px', gap: 4, fontSize: 13 }}
+          onClick={() => setViewMenuOpen((v) => !v)}
+          aria-haspopup="menu"
+          aria-expanded={viewMenuOpen}
+        >
+          <span>{VIEW_LABELS[view]}</span>
+          <ChevronDown size={12} strokeWidth={2.2} />
+        </button>
+      </HoverTip>
       <Popmenu
         open={viewMenuOpen}
         onClose={() => setViewMenuOpen(false)}
@@ -224,24 +222,34 @@ export function CalendarToolbar({
       {/* date nav — agenda/recurring 隐藏 */}
       {showDateNav && (
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="nav-btn"
-            onClick={() => onDateChange(stepViewDate(view, -1, currentDate))}
-            aria-label={t('calendar.toolbar.prevAria', '上一段')}
-            title={`${t('calendar.toolbar.prevTitle', '上一段时间')} · ${formatShortcut('←')}`}
+          <HoverTip
+            asChild
+            text={t('calendar.toolbar.prevTitle', '上一段时间')}
+            shortcut="calPrevNext"
           >
-            <ChevronLeft size={14} strokeWidth={2.2} />
-          </button>
-          <button
-            type="button"
-            className="nav-btn"
-            onClick={() => onDateChange(stepViewDate(view, 1, currentDate))}
-            aria-label={t('calendar.toolbar.nextAria', '下一段')}
-            title={`${t('calendar.toolbar.nextTitle', '下一段时间')} · ${formatShortcut('→')}`}
+            <button
+              type="button"
+              className="nav-btn"
+              onClick={() => onDateChange(stepViewDate(view, -1, currentDate))}
+              aria-label={t('calendar.toolbar.prevAria', '上一段')}
+            >
+              <ChevronLeft size={14} strokeWidth={2.2} />
+            </button>
+          </HoverTip>
+          <HoverTip
+            asChild
+            text={t('calendar.toolbar.nextTitle', '下一段时间')}
+            shortcut="calPrevNext"
           >
-            <ChevronRight size={14} strokeWidth={2.2} />
-          </button>
+            <button
+              type="button"
+              className="nav-btn"
+              onClick={() => onDateChange(stepViewDate(view, 1, currentDate))}
+              aria-label={t('calendar.toolbar.nextAria', '下一段')}
+            >
+              <ChevronRight size={14} strokeWidth={2.2} />
+            </button>
+          </HoverTip>
         </div>
       )}
 
@@ -266,27 +274,28 @@ export function CalendarToolbar({
             matter/agent 恒显示), 控件恢复全视图常驻。 */}
         {calendars.length > 1 && (
           <>
-            <button
-              ref={filterTriggerRef}
-              type="button"
-              className="nav-btn"
-              style={{ width: 'auto', padding: '0 9px', gap: 5, fontSize: 13 }}
-              onClick={() => setCalFilterOpen((v) => !v)}
-              aria-haspopup="menu"
-              aria-expanded={calFilterOpen}
-              title={t('calendar.toolbar.calendarFilter.title', '按日历筛选')}
-            >
-              <ListFilter size={13} strokeWidth={2} />
-              <span>
-                {!sources.mail
-                  ? t('calendar.toolbar.calendarFilter.hidden', '邮箱日历已隐藏')
-                  : allSelected
-                    ? t('calendar.toolbar.calendarFilter.all', '全部日历')
-                    : t('calendar.toolbar.calendarFilter.selected', '{n} 个日历', {
-                        n: selectedCalendars.length
-                      })}
-              </span>
-            </button>
+            <HoverTip asChild text={t('calendar.toolbar.calendarFilter.title', '按日历筛选')}>
+              <button
+                ref={filterTriggerRef}
+                type="button"
+                className="nav-btn"
+                style={{ width: 'auto', padding: '0 9px', gap: 5, fontSize: 13 }}
+                onClick={() => setCalFilterOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={calFilterOpen}
+              >
+                <ListFilter size={13} strokeWidth={2} />
+                <span>
+                  {!sources.mail
+                    ? t('calendar.toolbar.calendarFilter.hidden', '邮箱日历已隐藏')
+                    : allSelected
+                      ? t('calendar.toolbar.calendarFilter.all', '全部日历')
+                      : t('calendar.toolbar.calendarFilter.selected', '{n} 个日历', {
+                          n: selectedCalendars.length
+                        })}
+                </span>
+              </button>
+            </HoverTip>
             <Popmenu
               open={calFilterOpen}
               onClose={() => setCalFilterOpen(false)}
@@ -301,19 +310,24 @@ export function CalendarToolbar({
         )}
 
         {/* sync — icon-only 急刷; 上次同步/错误态常驻在底部 statusbar */}
-        <button
-          type="button"
-          className="nav-btn"
-          onClick={() => trigger({ full: true })}
-          disabled={isPending}
-          aria-label={t('calendar.toolbar.syncBtn', '同步')}
-          title={shortcutHint(
-            t('calendar.toolbar.syncTitle', '立即同步日历（平时每分钟自动同步一次）'),
-            'calSync'
-          )}
+        <HoverTip
+          asChild
+          text={t('calendar.toolbar.syncTitle', '立即同步日历（平时每分钟自动同步一次）')}
+          shortcut="calSync"
         >
-          <RefreshCw size={13} strokeWidth={2} className={cn(isPending && 'animate-spin')} />
-        </button>
+          <button
+            type="button"
+            className="nav-btn"
+            onClick={() => {
+              if (!isPending) trigger({ full: true })
+            }}
+            aria-disabled={isPending || undefined}
+            aria-busy={isPending || undefined}
+            aria-label={t('calendar.toolbar.syncBtn', '同步')}
+          >
+            <RefreshCw size={13} strokeWidth={2} className={cn(isPending && 'animate-spin')} />
+          </button>
+        </HoverTip>
 
         {/* F3 (阶段2·2.6) — 状态形态图例入口 (hover/focus 显示 tip) */}
         <CalendarStatusLegend />
@@ -322,18 +336,16 @@ export function CalendarToolbar({
 
         {/* 阶段 3 (#11) — caps.write 门控 (serve-api 写端点就绪后两端可用)。 */}
         {caps.write && (
-          <button
-            type="button"
-            className="btn-coral"
-            onClick={onCreate}
-            title={shortcutHint(
-              t('calendar.toolbar.newTitle', '新建日程，保存后写入 Exchange 日历'),
-              'calNewEvent'
-            )}
+          <HoverTip
+            asChild
+            text={t('calendar.toolbar.newTitle', '新建日程，保存后写入 Exchange 日历')}
+            shortcut="calNewEvent"
           >
-            <Plus size={14} strokeWidth={2.4} />
-            <span>{t('calendar.toolbar.newBtn', '新建日程')}</span>
-          </button>
+            <button type="button" className="btn-coral" onClick={onCreate}>
+              <Plus size={14} strokeWidth={2.4} />
+              <span>{t('calendar.toolbar.newBtn', '新建日程')}</span>
+            </button>
+          </HoverTip>
         )}
       </div>
     </div>

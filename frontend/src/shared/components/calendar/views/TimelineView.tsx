@@ -19,6 +19,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CalendarQueryError } from '../CalendarQueryError'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { EventBlock, type EventRescheduleInput } from '../EventBlock'
 import {
   agendaSrc,
@@ -98,14 +99,11 @@ export function TimelineView({
   const fromIso = new Date(gridStartMs).toISOString()
   const toIso = addDays(new Date(gridStartMs), dayCount).toISOString()
 
-  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = useCalendarAgenda(
-    { fromIso, toIso },
-    sources,
-    true,
-    excluded
-  )
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } =
+    useCalendarAgenda({ fromIso, toIso }, sources, true, excluded)
   // mail 条目解析用的同窗口 occurrences — 与 Layout j/k 巡航同 queryKey,
   // react-query 缓存命中, 零额外 IPC。
+  // query-optional: 只用来给邮箱日程补回复状态、冲突和能不能拖；读不到时日程照常列出。
   const { data: windowEvents } = useCalendarEventsInWindow({ fromIso, toIso })
   const handleEntryClick = useAgendaEntryClick(onSelect, windowEvents)
 
@@ -180,7 +178,11 @@ export function TimelineView({
         {(isError || entries.length === 0) && (
           <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm">
             {isError && (
-              <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5" />
+              <StaleDataNotice
+                updatedAt={dataUpdatedAt}
+                onRetry={refetch}
+                className="mx-2 my-1.5"
+              />
             )}
             {entries.length === 0 && (
               <CalendarViewEmpty
@@ -210,27 +212,27 @@ export function TimelineView({
                 .filter(Boolean)
                 .join(' · ')
               return (
-                <button
-                  key={band.entry.id}
-                  type="button"
-                  className={cn(
-                    'm-band',
-                    isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
-                  )}
-                  data-src={agendaSrc(band.entry)}
-                  data-resp={(occ?.response_status || '').toUpperCase() || undefined}
-                  data-status={(occ?.status || '').toUpperCase() || undefined}
-                  style={{
-                    left: `calc(${(band.startCol * 100) / dayCount}% + 4px)`,
-                    width: `calc(${(band.span * 100) / dayCount}% - 8px)`,
-                    top: 3 + band.lane * BAND_STEP_PX
-                  }}
-                  onClick={() => handleEntryClick(band.entry)}
-                  title={bandLabel}
-                  aria-label={bandLabel}
-                >
-                  {band.entry.title}
-                </button>
+                <HoverTip key={band.entry.id} asChild text={bandLabel}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'm-band',
+                      isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
+                    )}
+                    data-src={agendaSrc(band.entry)}
+                    data-resp={(occ?.response_status || '').toUpperCase() || undefined}
+                    data-status={(occ?.status || '').toUpperCase() || undefined}
+                    style={{
+                      left: `calc(${(band.startCol * 100) / dayCount}% + 4px)`,
+                      width: `calc(${(band.span * 100) / dayCount}% - 8px)`,
+                      top: 3 + band.lane * BAND_STEP_PX
+                    }}
+                    onClick={() => handleEntryClick(band.entry)}
+                    aria-label={bandLabel}
+                  >
+                    {band.entry.title}
+                  </button>
+                </HoverTip>
               )
             })}
           </div>

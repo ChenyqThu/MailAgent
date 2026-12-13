@@ -1,12 +1,17 @@
 // 日历页的快捷键。单键走共享总线（useKeymapShortcut），G 开头的两键序列总线不认，自己在
 // capture 阶段监听：命中第二键时 preventDefault，总线就不会把同一个字母再当单键执行一遍。
+// 序列的第二个字母取自 keymap 的 spec（'g>d'），键位表仍是唯一来源。
 //
 // 除 Esc 外全部先问 calendarKeysYield：弹窗、菜单或写邮件浮窗盖在上面时，这些键不归日历。
 
 import { useEffect } from 'react'
+import { ChevronLeft, ChevronRight, Repeat } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { useKeymapPresence, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
+import { getShortcutById, type ShortcutId } from '@shared/keymap'
 import type { CalendarView } from '@shared/router-instance'
 import { useCalendarView } from '@shared/state/calendar-view'
 import { useComposeNewStore } from '@shared/state/compose-new'
@@ -25,13 +30,17 @@ interface ShortcutOpts {
   onOpenSelected?: () => void
 }
 
-const VIEW_KEYS: Readonly<Record<string, CalendarView>> = {
-  d: 'today',
-  w: 'week',
-  m: 'month',
-  a: 'agenda',
-  r: 'recurring'
-}
+const VIEW_SEQUENCES: ReadonlyArray<readonly [ShortcutId, CalendarView]> = [
+  ['calViewDay', 'today'],
+  ['calViewWeek', 'week'],
+  ['calViewMonth', 'month'],
+  ['calViewAgenda', 'agenda'],
+  ['calViewRecurring', 'recurring']
+]
+/** 第二个字母 → 视图，按 keymap 的 'g>x' 取。 */
+const VIEW_KEYS: Readonly<Record<string, CalendarView>> = Object.fromEntries(
+  VIEW_SEQUENCES.map(([id, view]) => [getShortcutById(id)!.spec.split('>')[1], view])
+)
 const SEQUENCE_MS = 800
 
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
@@ -62,8 +71,42 @@ export function activatesOnEnter(target: EventTarget | null): boolean {
 }
 
 export function useCalendarShortcuts(opts: ShortcutOpts): void {
+  const { t } = useTranslation()
   const { onView, onToday, onPrev, onNext, onSync, onNew } = opts
   const { onNextEvent, onPrevEvent, onOpenSelected } = opts
+  const blocked = useCalendarView((s) => s.blockingOverlays > 0)
+
+  // 页面层其余命令（新建、跳到今天、日 / 周 / 月 / 列表、同步）在 CalendarLayout 里登记。
+  useRegisterPaletteCommands(
+    'calendar-nav',
+    [
+      {
+        id: 'prev',
+        label: t('calendar.palette.prev', '上一段时间'),
+        keywords: ['previous period back', '上一段 上一周 上个月'],
+        icon: ChevronLeft,
+        shortcut: 'calPrevNext',
+        run: onPrev
+      },
+      {
+        id: 'next',
+        label: t('calendar.palette.next', '下一段时间'),
+        keywords: ['next period forward', '下一段 下一周 下个月'],
+        icon: ChevronRight,
+        shortcut: 'calPrevNext',
+        run: onNext
+      },
+      {
+        id: 'viewRecurring',
+        label: t('calendar.palette.viewRecurring', '切到周期会议视图'),
+        keywords: ['recurring meetings view', '周期会议 视图'],
+        icon: Repeat,
+        shortcut: 'calViewRecurring',
+        run: () => onView('recurring')
+      }
+    ],
+    { title: t('calendar.palette.title', '日历'), level: 'page', enabled: !blocked }
+  )
 
   const run = (evt: KeyboardEvent, action: () => void): boolean => {
     if (calendarKeysYield(evt.target)) return false

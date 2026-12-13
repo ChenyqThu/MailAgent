@@ -151,7 +151,7 @@ export function RRuleEditor({ value, onChange, seriesHint = false }: Props): Rea
       )}
 
       {repeats && seriesHint && (
-        <div className="mt-1 text-meta text-ink-fg-3">
+        <div className="mt-1 text-aux text-ink-fg-3">
           {t('calendar.form.repeat.seriesHint', '修改重复规则将应用到整个系列')}
         </div>
       )}

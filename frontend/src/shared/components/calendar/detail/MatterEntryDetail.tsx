@@ -111,7 +111,7 @@ export function MatterEntryDetail({
       )}
 
       {detail.isError ? (
-        // 取不到就说清楚取不到 + 给重试，不留一个看着像「这件事什么都没有」的空壳。
+        // 取不到就说清楚取不到 + 给重新加载，不留一个看着像「这件事什么都没有」的空壳。
         <MetaRow label={t('calendar.detail.loadFailedLabel', '事项详情')}>
           <div className="text-fail">{t('calendar.detail.loadFailed', '没取到这件事的详情')}</div>
           <button
@@ -119,7 +119,7 @@ export function MatterEntryDetail({
             className="link-row cal-linkbtn mt-1"
             onClick={() => void detail.refetch()}
           >
-            {t('calendar.detail.retry', '重试')}
+            {t('common.reload', '重新加载')}
           </button>
         </MetaRow>
       ) : matterId !== null && detail.isPending ? (

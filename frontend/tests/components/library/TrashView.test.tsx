@@ -11,10 +11,11 @@
 // 这样「两步确认」这条判据验的是产品里真的那条链，不是测试自己搭的。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const { api } = vi.hoisted(() => ({
+const { api, onOpenFile } = vi.hoisted(() => ({
+  onOpenFile: vi.fn(),
   api: {
     folder: vi.fn(),
     tree: vi.fn(),
@@ -82,7 +83,7 @@ function Harness(): React.JSX.Element {
         readonly
         trash
         actions={actions}
-        onOpenFile={vi.fn()}
+        onOpenFile={onOpenFile}
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}
@@ -144,21 +145,28 @@ describe('P2-L4 废纸篓视图', () => {
     await waitFor(() => expect(api.restoreFile).toHaveBeenCalledWith(7))
   })
 
-  test('恢复途中按钮禁用，连点也只发一次', async () => {
+  test('恢复：这一行立即离开废纸篓，不等请求回来；只发一次', async () => {
     let finish: (file: LibraryFile) => void = () => undefined
     api.restoreFile.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     renderTrash()
     await screen.findByTestId('library-trash-row')
     fireEvent.click(screen.getByTestId('library-trash-restore'))
-    const button = screen.getByTestId('library-trash-restore') as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-    fireEvent.click(button)
+    expect(screen.queryByTestId('library-trash-row')).toBeNull()
     await waitFor(() => expect(api.restoreFile).toHaveBeenCalledTimes(1))
 
     api.folder.mockResolvedValue(page([]))
     finish({ ...TRASHED, status: 'present' })
-    await waitFor(() => expect(screen.queryByTestId('library-trash-row')).toBeNull())
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(useToastStore.getState().items[0]?.variant).not.toBe('error')
+    expect(screen.queryByTestId('library-trash-row')).toBeNull()
     expect(api.restoreFile).toHaveBeenCalledTimes(1)
+  })
+
+  test('文件名可以点开预览，永久删除之前能看到内容', async () => {
+    renderTrash()
+    const row = await screen.findByTestId('library-trash-row')
+    fireEvent.click(within(row).getByRole('button', { name: /sow\.md/ }))
+    expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }))
   })
 
   test('原位置被占：说清原因，按钮放开可以再试', async () => {
@@ -176,7 +184,12 @@ describe('P2-L4 废纸篓视图', () => {
         i18n.t('library.error.restoreOccupied')
       )
     )
-    expect((screen.getByTestId('library-trash-restore') as HTMLButtonElement).disabled).toBe(false)
+    // 没恢复成：这一行回到废纸篓，按钮可以再点。
+    await waitFor(() =>
+      expect((screen.getByTestId('library-trash-restore') as HTMLButtonElement).disabled).toBe(
+        false
+      )
+    )
   })
 
   test('打开废纸篓时，还在撤销窗口里的文件立即真正移进来', async () => {

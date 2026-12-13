@@ -12,7 +12,7 @@ import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
-import { canInvokeElectronIpc } from '@shared/ipc/client'
+import { caps } from '@shared/lib/caps'
 
 import {
   desktopOnlyReason,
@@ -35,7 +35,7 @@ export function OpenWithButton({
   onOpen(): void
 }): ReactElement {
   const { t } = useTranslation()
-  const Icon = canInvokeElectronIpc() ? ExternalLink : Download
+  const Icon = caps.nativeFiles ? ExternalLink : Download
   return (
     <Button size="sm" variant="secondary" disabled={file.status !== 'present'} onClick={onOpen}>
       <Icon size={13} aria-hidden />
@@ -105,7 +105,7 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
         <div className="flex items-center gap-2">
           <Button size="sm" variant="secondary" onClick={() => void text.refetch()}>
             <RotateCcw size={13} aria-hidden />
-            {t('common.retry')}
+            {t('common.reload')}
           </Button>
           <OpenWithButton file={file} onOpen={onOpenExternal} />
         </div>
@@ -153,7 +153,7 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
             {failed ? (
               <Button size="sm" variant="secondary" onClick={() => void text.refetch()}>
                 <RotateCcw size={13} aria-hidden />
-                {t('common.retry')}
+                {t('common.reload')}
               </Button>
             ) : null}
             <OpenWithButton file={file} onOpen={onOpenExternal} />
@@ -174,7 +174,7 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
           <Pill tone="ink">{t('library.preview.ocrBadge')}</Pill>
         ) : null}
         {text.data.truncated ? (
-          <span className="text-meta text-ink-fg-3">{t('library.preview.truncated')}</span>
+          <span className="text-aux text-ink-fg-3">{t('library.preview.truncated')}</span>
         ) : null}
         <span className="ml-auto">
           <OpenWithButton file={file} onOpen={onOpenExternal} />
@@ -203,13 +203,13 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
         </div>
       ) : pdf ? (
         <div className="min-h-0 flex-1 overflow-auto rounded-[var(--r-card)] border border-ink-border bg-ink-2 scrollbar-thin">
-          <div className="border-b border-ink-border-soft px-3 py-1.5 text-meta text-ink-fg-3">
+          <div className="border-b border-ink-border-soft px-3 py-1.5 text-aux text-ink-fg-3">
             {t('library.preview.pdfParsedHint')}
           </div>
           {splitPdfPages(markdown).map((page, index, pages) => (
             <div key={`page-${index}`}>
               {pages.length > 1 ? (
-                <div className="px-4 pt-3 font-mono text-micro uppercase tracking-widest text-ink-fg-3">
+                <div className="px-4 pt-3 text-aux text-ink-fg-3">
                   {t('library.preview.pageSep', { n: index + 1 })}
                 </div>
               ) : null}

@@ -39,7 +39,8 @@ vi.mock('react-i18next', () => ({
         }
       }
       return s
-    }
+    },
+    i18n: { language: 'zh-CN' }
   })
 }))
 
@@ -169,6 +170,19 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     const { container } = renderCard()
     await waitFor(() => expect(emailCalendarLink).toHaveBeenCalledTimes(1))
     expect(container.querySelector('.cal-invite')).toBeNull()
+  })
+
+  test('反查失败：重试一次后给一行说明和「重新加载」，不静默消失', async () => {
+    emailCalendarLink.mockRejectedValue(Object.assign(new Error('timeout'), { code: 'E_TIMEOUT' }))
+    renderCard()
+    const note = await screen.findByText('没读到这封邮件的会议信息', undefined, { timeout: 4000 })
+    expect(note).toBeTruthy()
+    expect(emailCalendarLink).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).not.toContain('timeout')
+    emailCalendarLink.mockResolvedValue(makeLink())
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByText('会议邀请')).toBeTruthy()
+    expect(screen.queryByText('没读到这封邮件的会议信息')).toBeNull()
   })
 
   test('REQUEST 全要素: 时间/地点/组织者/与会人 +N 折叠 + 冲突 chip (排除自身与已取消)', async () => {

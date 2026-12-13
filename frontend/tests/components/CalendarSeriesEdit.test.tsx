@@ -60,6 +60,7 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
 import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
 import { seriesOverrideKey } from '../../src/shared/components/calendar/lib/pendingWrites'
+import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
@@ -125,6 +126,7 @@ function setTimes(start: string, end: string): void {
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
   __resetToastStore()
   useCalendarTimeOverrides.getState()._reset()
   eventUpdate.mockReset().mockResolvedValue({})
@@ -286,13 +288,12 @@ describe('改了与会者', () => {
     addAttendee()
     fireEvent.click(screen.getByText('保存'))
     fireEvent.click(await screen.findByRole('button', { name: '只改 {date} 这一场' }))
+    // 改过与会者 = 会通知人：先进撤销窗口。
+    expect(eventUpdate).not.toHaveBeenCalled()
+    expect(useToastStore.getState().items[0]?.title).toBe('已保存「{title}」，{what}的修改没有保存')
+    flushDeferredCommits()
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0]).not.toHaveProperty('attendees')
-    await waitFor(() =>
-      expect(useToastStore.getState().items[0]?.title).toBe(
-        '已保存「{title}」，{what}的修改没有保存'
-      )
-    )
   })
 
   test('没改与会者和重复规则：没有这句说明，默认焦点在「只改这一场」', async () => {

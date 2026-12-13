@@ -121,11 +121,40 @@ describe('⌘K 里的对象命令', () => {
     await ready('编辑')
     const g = group()!
     expect(g.title).toBe('这场日程 · 架构评审会')
-    expect(g.labels).toEqual(['加入会议', '编辑', 'AI 跟进这场会', '会前准备', '删除'])
+    expect(g.labels).toEqual([
+      '加入会议',
+      '编辑',
+      '推后 15 分钟',
+      '挪到后一天',
+      'AI 跟进这场会',
+      '会前准备',
+      '删除'
+    ])
     act(() => g.run('编辑'))
     expect(await screen.findByText('编辑日程')).toBeTruthy()
     // 编辑表单盖着时撤下，免得在表单上面又删掉这一场。
     await waitFor(() => expect(group()).toBeNull())
+  })
+
+  test('组织者: 「推后 15 分钟」和 ⌥↓ 走同一条改期，进撤销窗口', async () => {
+    const start = Date.now() + 2 * 3_600_000
+    renderDrawer(
+      occ({
+        occurrence_start_iso: new Date(start).toISOString(),
+        occurrence_end_iso: new Date(start + 3_600_000).toISOString()
+      })
+    )
+    await ready('编辑')
+    act(() => group()!.run('推后 15 分钟'))
+    await waitFor(() =>
+      expect(useToastStore.getState().items[0]?.title).toBe('已改期「架构评审会」')
+    )
+  })
+
+  test('全天日程没有改期命令', async () => {
+    renderDrawer(occ({ is_all_day: true }))
+    await ready('编辑')
+    expect(group()!.labels).not.toContain('推后 15 分钟')
   })
 
   test('与会者: 接受 / 暂定 / 拒绝，周期会议写明仅这一场；没有编辑和删除', async () => {
@@ -178,12 +207,12 @@ describe('编辑键', () => {
 })
 
 describe('详情读不到', () => {
-  test('描述那一行说没读到，并给重试', async () => {
+  test('描述那一行说没读到，并给「重新加载」', async () => {
     detailState.data = undefined
     detailState.isError = true
     renderDrawer(occ())
     expect(await screen.findByText('没读到描述和重复规则')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(detailRefetch).toHaveBeenCalledTimes(1)
   })
 })

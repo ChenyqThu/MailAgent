@@ -8,7 +8,7 @@
 // 4 种状态的 swatch/文案齐全。不测像素。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import type { AgendaEntry, CalendarEventOccurrence } from '../../src/shared/api/types'
 
@@ -160,7 +160,7 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     ['暂定', { response_status: 'TENTATIVE' }],
     ['已拒绝', { response_status: 'DECLINED' }],
     ['已取消', { status: 'CANCELLED', response_status: 'NEEDS-ACTION' }]
-  ])('EventBlock：「%s」写进悬停说明和可访问名称，块上有图标', (text, over) => {
+  ])('EventBlock：「%s」写进悬停说明和可访问名称，块上有图标', async (text, over) => {
     const start = todayIso(10)
     const event = makeOccurrence({
       ...over,
@@ -170,8 +170,21 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     })
     const { container } = render(<EventBlock event={event} topPx={0} heightPx={48} />)
     const block = screen.getByRole('button', { name: `周会 · 10:00 – 11:00 · ${text}` })
-    expect(block.getAttribute('title')).toContain(text)
+    fireEvent.mouseEnter(block)
+    expect((await screen.findByRole('tooltip')).textContent).toContain(text)
     expect(container.querySelector('.cal-resp-mark')).toBeTruthy()
+  })
+
+  test('EventBlock：能改期的块，悬停说明最后一行写拖动和改期键位', async () => {
+    const event = makeOccurrence({
+      summary: '周会',
+      occurrence_start_iso: todayIso(10),
+      occurrence_end_iso: todayIso(11)
+    })
+    render(<EventBlock event={event} topPx={0} heightPx={48} onReschedule={() => {}} />)
+    fireEvent.mouseEnter(screen.getByRole('button', { name: /^周会/ }))
+    const lines = (await screen.findByRole('tooltip')).textContent ?? ''
+    expect(lines).toMatch(/拖动或按 .+ \/ .+ 改时间/)
   })
 
   test('EventBlock：已接受的不加状态；地点和冲突数读得到', () => {
@@ -190,7 +203,7 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     expect(container.querySelector('.cal-resp-mark')).toBeNull()
   })
 
-  test('AgendaView 行 — data-resp/data-status + ag-bar/ag-title 结构', () => {
+  test('AgendaView 行 — data-resp/data-status + ag-bar/ag-title 结构', async () => {
     // P4d 起日程视图也走 agenda 三源主数据 — 状态同样靠同窗口 events 缓存解析回
     // occurrence, 解析链断了这两个 attr 就整体消失。
     hookState.data = [
@@ -239,8 +252,14 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     const rows = container.querySelectorAll('.ag-row')
     expect(rows).toHaveLength(2)
     expect(rows[0].getAttribute('data-resp')).toBe('TENTATIVE')
-    expect(rows[0].getAttribute('title')).toBe('状态形态样本 · 暂定')
-    expect(rows[1].getAttribute('title')).toBe('被取消的会 · 已取消')
+    // 悬停提示走 HoverTip：悬停时出 tooltip，不靠原生 title。
+    fireEvent.mouseEnter(rows[0])
+    expect((await screen.findByRole('tooltip')).textContent).toBe('状态形态样本 · 暂定')
+    fireEvent.mouseLeave(rows[0])
+    fireEvent.mouseEnter(rows[1])
+    await waitFor(() =>
+      expect(screen.getByRole('tooltip').textContent).toBe('被取消的会 · 已取消')
+    )
     expect(rows[0].querySelector('.ag-bar')).toBeTruthy()
     expect(rows[1].getAttribute('data-status')).toBe('CANCELLED')
     expect(rows[1].querySelector('.ag-title')).toBeTruthy()
