@@ -386,6 +386,9 @@ describe('FilePreview 状态面', () => {
     await screen.findByText('note.md')
     fireEvent.keyDown(document.body, { key: 'F2' })
     expect(actions.rename).toHaveBeenCalledTimes(1)
+    // 裸 Delete 只作用于聚焦的文件行；看着打开的文件时按 Delete 不能把它移进废纸篓。
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    expect(actions.trash).not.toHaveBeenCalled()
     fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true })
     expect(actions.trash).toHaveBeenCalledTimes(1)
     const ids = useCommandContext
