@@ -452,6 +452,17 @@ const CATALOG = [
     display: '⇧⌥W',
     wired: true
   }),
+  // /sessions 的对话顶栏：焦点在这个对话里（不在输入框）时，作用于当前打开的对话；键位与列表一致。
+  binding({ id: 'chatRename', scope: 'chat', spec: 'f2', display: 'F2', wired: true }),
+  binding({
+    id: 'chatDelete',
+    scope: 'chat',
+    spec: 'backspace delete',
+    display: '⌫',
+    wired: true
+  }),
+  binding({ id: 'chatArchive', scope: 'chat', spec: 'e', display: 'E', wired: true }),
+  binding({ id: 'chatPin', scope: 'chat', spec: 'p', display: 'P', wired: true }),
   // ── Approval card ─────────────────────────────────────────────────────
   // Own scope because ↩ means "approve" on a focused card and "send" in the composer.
   binding({ id: 'approvalApprove', scope: 'approval', spec: 'enter', display: '↩', wired: true }),

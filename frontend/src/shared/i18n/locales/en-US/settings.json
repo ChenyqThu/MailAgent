@@ -36,7 +36,7 @@
       "sourceBuiltin": "Builtin · product trusted",
       "sourceUserCreated": "User-created",
       "sourceThirdParty": "Third-party",
-      "currentHash": "Current package hash",
+      "currentHash": "Current package fingerprint",
       "argvPattern": "Allowed command arguments (one per line; start a regex with pattern:)",
       "cwdScope": "Working-directory scopes",
       "readScopes": "Read scopes",
@@ -191,7 +191,7 @@
       "custom": {
         "createTitle": "Add custom MCP connection",
         "editTitle": "Edit {name}",
-        "desc": "Connect a custom Streamable HTTP / SSE MCP endpoint or a local lazy-started stdio MCP process (headers and env secrets are encrypted at rest; desktop only).",
+        "desc": "Connect your own remote MCP service, or an MCP program started on this computer when needed (secrets are stored encrypted on this computer; editable on desktop only).",
         "displayName": "Display name",
         "displayNamePlaceholder": "e.g., GitHub Enterprise / Local Filesystem",
         "connectorId": "Connector ID",
@@ -230,9 +230,11 @@
         "deleteButton": "Delete",
         "deleteTitle": "Delete custom connection \"{name}\"?",
         "deleteDesc": "Stops any running local process for this connector and removes its encrypted secrets and tool manifest.",
-        "badgeStdio": "stdio",
-        "badgeHttp": "HTTP",
-        "badgeSse": "SSE"
+        "badgeStdio": "Local program (stdio)",
+        "badgeHttp": "Remote service (HTTP)",
+        "badgeSse": "Remote service (SSE)",
+        "rowLocal": "Custom · Local program",
+        "rowRemote": "Custom · Remote service"
       },
       "disconnectDialog": {
         "title": "Disconnect {name}?",
@@ -314,19 +316,19 @@
         "pixelPrivacyTitle": "Screenshots bypass text privacy masking",
         "pixelPrivacyBody": "Text is masked first, but what appears in screenshots can't be hidden and is sent to the AI model as is.",
         "browserModeTitle": "Chrome connection mode",
-        "browserModeHelper": "Choose how Browser Use attaches to a browser. Switching modes restarts the local MCP process on next call.",
+        "browserModeHelper": "Choose how Browser Use attaches to a browser. A new mode takes effect the next time it's used.",
         "recommendedBadge": "Recommended",
         "modes": {
           "cdp_chrome": {
-            "title": "Attach to running Chrome (CDP)",
+            "title": "Attach to the Chrome you have open",
             "desc": "Connects via Chrome Remote Debugging so existing logins and extensions stay available inside your everyday browser."
           },
           "extension": {
-            "title": "Playwright MCP Extension",
-            "desc": "Bridges through the Playwright MCP browser extension without launching Chrome with a debugging flag."
+            "title": "Chrome extension bridge",
+            "desc": "Takes over the current tab through a browser extension, without turning on a debugging port by hand."
           },
           "isolated_profile": {
-            "title": "Built-in persistent managed browser (Headless)",
+            "title": "Built-in dedicated browser (runs in the background by default)",
             "desc": "MailAgent-managed persistent browser profile that runs silently with zero Chrome debug prompts and supports one-click Chrome cookie import or manual sign-in window."
           }
         },
@@ -350,7 +352,7 @@
           "unknown": "Needs confirmation",
           "unsupported": "Not required on this OS"
         },
-        "headlessTitle": "Run silently in background (Headless)",
+        "headlessTitle": "Run in the background without a window",
         "headlessDesc": "Hides the browser window by default so automation never steals focus; turn this off or launch the dedicated window when visual inspection is needed. Changes apply from the next run.",
         "importChromeTitle": "Import login session from Chrome",
         "importChromeDesc": "Decrypts and copies cookies from your local Chrome profile into the built-in managed browser without affecting Chrome; open the dedicated window once for SSO/LocalStorage apps.",
@@ -375,7 +377,8 @@
         "serverUrlLabel": "Server URL (MCP Endpoint)",
         "serverUrlHint": "Point to the deployed Streamable HTTP `/mcp` endpoint (e.g. https://artifacts.example.com/mcp).",
         "tokenLabel": "Agent Access Token (Bearer)",
-        "tokenPlaceholder": "Paste your server AGENT_API_TOKEN",
+        "tokenPlaceholder": "Paste the access token from your server",
+        "tokenTechnical": "Server setting: AGENT_API_TOKEN",
         "tokenHint": "Encrypted in your local keychain; leave blank only for unauthenticated local dev servers.",
         "connectAndSync": "Connect & Sync",
         "webDisabled": "Self-hosted preset setup is only available from the desktop app."
@@ -411,8 +414,8 @@
           "artifact_server": "Artifact Server: publish interactive HTML dashboards, decks, and prototypes to your own Cloudflare/self-hosted workspace for versioned sharing and review comments.",
           "asana": "Asana: search tasks and projects, create tasks and comments, update tasks.",
           "atlassian": "Atlassian: Jira issues (search/create/edit/transition) + Confluence pages (search/read/create/edit).",
-          "browser_use": "Browser Use: control Chrome or an isolated browser via Playwright MCP — inspect tabs, fill forms, capture screenshots.",
-          "desktop_use": "Desktop Use: operate desktop apps via Agent Desktop MCP — accessibility tree, click, type, and screen capture.",
+          "browser_use": "Browser Use: control Chrome or a separate dedicated browser on this computer — read pages, fill forms, take screenshots and click.",
+          "desktop_use": "Desktop Use: operate desktop apps on this computer — read the buttons and text in a window, click, type, and take screenshots.",
           "figma": "Figma: read file structure and components, pull design variables, render nodes, comment.",
           "github": "GitHub: read repo content and READMEs, browse issues/PRs, open issues and comments.",
           "gmail": "Gmail: search and read mail and drafts, read contacts; drafting only — no sending.",
@@ -442,8 +445,7 @@
       "connectedAt": "Connected at {time}",
       "lastEventAt": "Last message received {time}",
       "noCredential": "No app credentials for the chat bot yet — fill in the App ID and App Secret under \"App credentials\" below and save.",
-      "conflict": "Another MailAgent instance was detected ({reason}). Feishu does not broadcast to multiple long-lived connections, so instances would steal each other's messages — this one deliberately did not connect. Keep only one running (when using the desktop app, first stop the background service started from the command line).",
-      "conflictUnknown": "reason unknown",
+      "conflict": "Another MailAgent background sync process is also connected to Feishu. Feishu delivers each message to only one of them at random, so this one is not connecting. Keep only one: if you use the desktop app, stop the background service started from the command line; if you use the command line, quit the desktop app.",
       "errors": {
         "credential": "The last connection failed: the app credentials couldn't be read. Save the App ID and App Secret again below, then restart the background services.",
         "auth": "The last connection failed: Feishu didn't accept these app credentials. Check the App ID and App Secret on the Feishu Open Platform, save them again, then restart the background services.",
@@ -831,6 +833,7 @@
         "buttonAria": "Change provider icon",
         "title": "Choose icon",
         "customPlaceholder": "1-2 chars or emoji",
+        "customAria": "Custom icon",
         "apply": "Apply",
         "reset": "Reset"
       },
@@ -869,6 +872,7 @@
         "manualPlaceholder": "Add a model manually: enter the model name from the provider's docs",
         "manualAdd": "Add",
         "searchPlaceholder": "Search model ID or name…",
+        "searchAria": "Search models",
         "filter": {
           "all": "All",
           "enabled": "Enabled",
@@ -1171,6 +1175,9 @@
         "addFailed": "Couldn't set secret “{name}”",
         "namePlaceholder": "Secret name (e.g. MY_API_KEY)",
         "valuePlaceholder": "Value",
+        "nameAria": "New secret name",
+        "valueAria": "New secret value",
+        "replaceAria": "New value for secret {name}",
         "add": "Add",
         "sectionTitle": "Secrets",
         "sectionDesc": "Secrets are write-only: the value is never shown after saving, only the name and update time. Values are stored encrypted and injected as environment variables when the script runs.",
@@ -1558,15 +1565,15 @@
         },
         "pocMode": {
           "label": "Use the built-in default key",
-          "helper": "On uses the built-in shared key. When off, enter your own cipher key below."
+          "helper": "On uses the built-in shared key. When off, enter your own encryption key below."
         },
         "cipherKey": {
-          "label": "Cipher key",
+          "label": "Encryption key",
           "helper": "The key DavMail uses to encrypt your sign-in. Stored only in this computer's settings file, not in the system keychain."
         },
         "managed": {
           "title": "Built-in DavMail ({version})",
-          "subtitle": "Automatically install and supervise a local DavMail bridge inside MailAgent without manual setup.",
+          "subtitle": "MailAgent installs and runs DavMail on this computer for you (the program that connects to your Microsoft 365 mailbox), with no manual setup.",
           "statusRunning": "Running",
           "statusRunningTip": "Local address 127.0.0.1, incoming mail port {imapPort}, outgoing mail port {smtpPort}",
           "statusStopped": "Installed (stopped)",
@@ -1612,7 +1619,7 @@
           "restartFail": "Couldn't restart DavMail",
           "stopOk": "DavMail stopped",
           "restartBackendNow": "Restart mail service now to apply changes",
-          "configChangedPending": "O365 settings or email changed. Click \"Apply & restart\" before authorizing.",
+          "configChangedPending": "The Microsoft 365 connection method or sign-in email changed. Click \"Apply & restart\" before authorizing.",
           "legacyCredentialsTitle": "Managed cipher key (auto-handled)",
           "legacyCredentialsHelper": "Built-in DavMail manages the encryption key automatically; edit manually only when switching to an external bridge.",
           "switchToExternalTitle": "Use an external self-hosted DavMail bridge",
@@ -1622,8 +1629,8 @@
           "switchToExternalFail": "Couldn't switch to your own DavMail server"
         },
         "advanced": {
-          "title": "External DavMail connection (Host / ports)",
-          "helper": "Host and ports for your external DavMail bridge; defaults 127.0.0.1 / 1143 / 1025 / 1080."
+          "title": "External DavMail connection (address and ports)",
+          "helper": "Address and ports of the DavMail you run yourself. Defaults: address 127.0.0.1, incoming mail 1143, outgoing mail 1025, calendar 1080."
         },
         "mailSyncMore": {
           "title": "More folder & sent-mail options",
@@ -1900,10 +1907,10 @@
       },
       "approval": {
         "title": "Agent action approval",
-        "helper": "Whether the agent needs per-action confirmation before write operations. Sending mail always asks (unless every recipient is on the whitelist).",
-        "autoReversibleLabel": "Skip confirmation for reversible actions",
+        "helper": "Whether the agent needs your approval for each write operation. Sending mail always needs approval (unless every recipient is on the whitelist).",
+        "autoReversibleLabel": "No approval needed for reversible actions",
         "autoReversibleHelper": "When on, actions you can undo run directly without waiting for your approval. Tools set to \"Needs approval\" below still wait for your approval.",
-        "managedByMode": "The permission mode is currently \"{mode}\" (switchable at the composer's bottom-left) and overrides this toggle; it takes effect again under \"Manual\".",
+        "managedByMode": "The permission mode is currently \"{mode}\" (switchable at the composer's bottom-left) and decides which actions need no approval; this toggle takes effect again under \"Manual\".",
         "modeUnknown": "Can't read the current permission mode (can't reach the background service; retries when you come back to this window). This toggle applies once the mode is confirmed as \"Manual\"."
       },
       "toolPrefs": {
@@ -1928,7 +1935,8 @@
         "danger": "Danger",
         "dangerConfirmTitle": "Set \"{tool}\" to No approval needed?",
         "dangerConfirmBody": "This action is irreversible or hands data to an external service; with no approval needed, the AI no longer waits for your approval. This confirmation appears only once.",
-        "confirm": "Confirm",
+        "confirmAuto": "Set to No approval needed",
+        "confirmAutoBulk": "Set all to No approval needed",
         "cancel": "Cancel",
         "group": {
           "email_write": "Email actions",
@@ -1953,10 +1961,10 @@
         },
         "bulkDone": "Updated {count} tools",
         "bulkFailed": "Couldn't change the approval settings",
-        "preset": "Accept-edits preset",
+        "preset": "No-approval preset for edits",
         "presetTip": "One click sets the 15 reversible edit / draft / web / file tools to No approval needed.",
-        "presetDone": "Accept-edits preset applied ({count} tools)",
-        "presetFailed": "Couldn't apply the accept-edits preset",
+        "presetDone": "No-approval preset for edits applied ({count} tools)",
+        "presetFailed": "Couldn't apply the no-approval preset for edits",
         "listActions": "Built-in tool actions",
         "reset": "Reset all built-in tools",
         "resetDone": "Restored the default approval on {count} tools",
@@ -1964,7 +1972,7 @@
         "restored": "{count, plural, one {Restored approval for # tool} other {Restored approval for # tools}}",
         "sendWhitelist": {
           "label": "Send whitelist",
-          "helper": "When every recipient is on the whitelist, the AI can send without asking. Enter full emails or @domain entries, separated by commas or new lines. Leave empty to always ask.",
+          "helper": "When every recipient is on the whitelist, the AI can send without approval. Enter full emails or @domain entries, separated by commas or new lines. Leave empty to always need approval.",
           "placeholder": "a@corp.test, @corp.test",
           "save": "Save",
           "saved": "Send whitelist saved ({count} entries)",
@@ -2470,7 +2478,6 @@
         "hint": "The address your Cloudflare tunnel forwards to this Mac, e.g. https://mcp.example.com/mcp. This hostname must not be behind Cloudflare Access.",
         "save": "Save",
         "probe": "Check",
-        "saved": "Public address saved",
         "saveFailed": "Failed to save public address",
         "errors": {
           "invalid": "Not a valid URL",

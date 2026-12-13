@@ -115,7 +115,7 @@
       "hiddenNotice": "Hidden: not shown under “People you email”; you can find it under All."
     },
     "section": {
-      "emails": "Email anchors",
+      "emails": "Email addresses",
       "identity": "Identity",
       "notes": "Notes",
       "notesHint": "Only you can see this",
@@ -235,8 +235,8 @@
       "offCta": "Enable the profile agent in Team",
       "threshold": "Not enough exchange yet",
       "thresholdHint": "Generated automatically after {min} messages ({n} so far, {need} to go). You can also generate one now.",
-      "queued": "Threshold met · waiting for the next batch",
-      "queuedHint": "{n} messages, past the {min} threshold. The profile agent runs in low-frequency batches and will write it next round — or generate it now.",
+      "queued": "Enough mail exchanged · waiting for the next round",
+      "queuedHint": "{n} messages, more than the {min} needed. The profile agent writes profiles every so often and will write this one next round — or generate it now.",
       "thresholdCta": "Generate now",
       "insufficient": "Not enough substance for a profile",
       "insufficientHint": "We read {n} messages, but they’re mostly forwards and one-line confirmations, so the model declined to write a profile this round. It will retry.",
@@ -327,8 +327,8 @@
       "bulkMergeSkipped": "{count} merge suggestions need one-by-one confirmation",
       "bulkBlocked": "{count} didn’t pass the checks · see “Blocked suggestions”",
       "bulkRemaining": "{count} still awaiting review · press again to keep going",
-      "scanQueued": "Governance scan queued · new suggestions land here when it finishes",
-      "scanCoalesced": "A governance scan is already running · reusing that one, nothing queued twice",
+      "scanQueued": "Contacts check scheduled · new suggestions land here when it finishes",
+      "scanCoalesced": "A contacts check is already running · waiting for that one, nothing scheduled twice",
       "promptSaved": "System prompt saved · takes effect on the next scan",
       "promptSaveFailed": "Could not save the system prompt"
     },
@@ -347,7 +347,7 @@
       "gotoConfigCta": "Configure",
       "empty": {
         "title": "Nothing to review",
-        "hint": "The agent runs one governance scan a day alongside the incremental mail sync; duplicates, missing fields and dead addresses queue up here."
+        "hint": "The agent checks your contacts once a day as new mail arrives; duplicates, missing details and dead addresses queue up here."
       },
       "blocked": {
         "title": "Blocked suggestions",
@@ -364,8 +364,8 @@
       },
       "queueTruncated": "Showing {shown} of {total} · bulk actions apply to every pending suggestion",
       "loadFailed": "Couldn't load all suggestions to review",
-      "scanFailed": "The last governance scan failed. An empty queue does not mean nothing was found. Reason: {error}",
-      "runNow": "Run a governance scan now",
+      "scanFailed": "The last contacts check failed. An empty queue does not mean nothing was found. Reason: {error}",
+      "runNow": "Check contacts now",
       "running": "Scanning…",
       "runs": {
         "runNote": "This only queues a scan — it does not wait for it to finish. The result lands in the history below. Normally it runs once a day alongside the incremental mail sync.",
@@ -382,13 +382,13 @@
         "detailFailed": "This run did not finish; see the reason above",
         "today": "Today {time}",
         "yesterday": "Yesterday {time}",
-        "historyTitle": "Governance scan history",
-        "historyEmpty": "No governance scan has run yet.",
+        "historyTitle": "Contacts check history",
+        "historyEmpty": "No contacts check has run yet.",
         "historyLoadFailed": "Could not load the scan history · “Last scan” above is still accurate",
         "produced": "{count} suggestions",
         "manual": "manual",
         "loading": "Loading…",
-        "profileTitle": "Profile batch",
+        "profileTitle": "Profile writing",
         "profileToday": "Processed today",
         "profileUnit": "people",
         "profileOk": "Written {count}",
@@ -396,12 +396,12 @@
         "profileFailed": "Failed {count}",
         "profileFoot": "Last round {last} · next scheduled daily at {hour}:00",
         "profileFootNever": "No round today yet · next scheduled daily at {hour}:00",
-        "profileLoadFailed": "Could not load the profile batch summary",
-        "skippedNote": "“Not enough evidence” is not a failure: when the traffic is below threshold, or the model judges the material too thin to conclude, it declines to write and the dossier keeps showing the not-generated state."
+        "profileLoadFailed": "Could not load the profile writing summary",
+        "skippedNote": "“Not enough evidence” is not a failure: when there isn't enough mail exchanged yet, or the model judges the material too thin to conclude, it declines to write and the dossier keeps showing the not-generated state."
       },
       "tools": {
         "footnote": "The three tools marked “Propose” only add suggestions to the review queue; they never change the record itself.",
-        "governanceOff": "The light-write tools are available in the main chat only — the daily governance scan gets no write tool at all."
+        "governanceOff": "The light-write tools are available in the main chat only — the daily contacts check gets no write tool at all."
       },
       "perm": {
         "read": "Read",
@@ -415,7 +415,7 @@
         "contact_propose_update": "Propose a field, a former address or a reclassification — queued for review, never written",
         "contact_propose_merge": "Propose a merge; adopting opens the prefilled merge preview",
         "contact_propose_relation": "Propose a manager link, queued for review",
-        "contact_set_kind": "Reclassify person / robot / list — direct write, reversible",
+        "contact_set_kind": "Mark a contact as a person, a robot or a mailing list — applied directly, reversible",
         "contact_mark_former_email": "Mark one address as former; no data deleted",
         "contact_refresh_profile": "Trigger one profile generation",
         "contact_update_fields": "Edit identity fields directly (name / org / title / phone / notes…); saving locks the field; needs approval every time",

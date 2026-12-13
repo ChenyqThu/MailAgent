@@ -122,7 +122,7 @@ function OnboardingFolderRow({
         ) : null}
 
         {isLarge && !node.is_system ? (
-          <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-px rounded text-[10px] font-mono bg-warn/15 text-warn">
+          <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-px rounded text-[11px] bg-warn/15 text-warn">
             <Icon name="clock" size={10} /> 首次同步较慢
           </span>
         ) : null}

@@ -782,7 +782,8 @@
       "gateMissing": "Ingest is on, but the settings below are missing — emails aren't being pushed to the knowledge base, so there's nothing to show here:",
       "gateMissingHow": "Fill in the ingest Client ID and Client Secret under Settings → Knowledge & Integrations → Knowledge Brain (KOS) → Advanced, then restart MailAgent.",
       "gateMissingAction": "Open settings",
-      "loadError": "Couldn't read the knowledge-base ingest stats"
+      "loadError": "Couldn't read the knowledge-base ingest stats",
+      "statusLoadError": "Couldn't read the knowledge-base ingest status"
     }
   },
   "searchTab": {

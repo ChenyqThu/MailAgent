@@ -12,11 +12,11 @@
     },
     "addCustomMcp": "添加自定义 MCP",
     "composioAccount": "Composio 账户",
-    "directTrackNote": "直连官方 MCP 端点（OAuth 授权页由服务方提供），不经任何第三方中转，也不需要 API Key。",
-    "managedLocalTrackNote": "在本机安装并作为独立本地 stdio 运行时工作，不经 Composio 云端中转，也无需第三方托管凭证。",
+    "directTrackNote": "直接连到服务方自己的接口，授权页面也由服务方提供，不经任何第三方中转，也不需要 API Key。",
+    "managedLocalTrackNote": "安装在这台电脑上，作为独立的本机程序运行，不经 Composio 云端中转，也不需要第三方保管凭证。",
     "toolCountUnknown": "工具清单连接后获取",
     "switchTrack": "改用另一种连接方式（会断开并清除当前配置）",
-    "supersededByDirect": "这条连接走的是 Composio 托管，而该服务已改为直连官方端点（不需要第三方授权）。用「改用另一种连接方式」断开并清除当前配置，再从目录直连重连。",
+    "supersededByDirect": "这条连接走的是 Composio 托管，而该服务已改为直接连到服务方（不需要第三方授权）。用「改用另一种连接方式」断开并清除当前配置，再从目录直连重连。",
     "updates": {
       "checkButton": "检查更新",
       "checking": "检查中…",
@@ -33,22 +33,22 @@
       "syncNow": "同步工具",
       "updatedToast": "已更新 {name}",
       "updateFailed": "更新失败",
-      "desktopUpstreamNote": "上游 GitHub 已发布新版（{upstream}），当前客户端使用已校验哈希的 {pinned}。"
+      "desktopUpstreamNote": "上游 GitHub 已发布新版（{upstream}），当前用的是已核对过文件指纹的 {pinned}。"
     },
     "builtinGroupDesc": {
       "email_write": "标记 / 归档 / 置顶 / 重传 Notion 等高频可逆的邮件操作。",
-      "draft": "起草与修改本机草稿；发送另有独立的确认卡兜底。",
-      "web": "联网检索与网页抓取（URL 与查询词是数据出境面）。",
+      "draft": "起草与修改本机草稿。发送邮件另有单独的审批，不受这里影响。",
+      "web": "联网检索与网页抓取（网址和搜索词会发给外部服务）。",
       "calendar": "日程改期 / 回复邀请 / 删除日程（删除为破坏性操作）。",
-      "capability": "技能开关与身份文档等能力面改动（均有历史与回滚补偿）。",
+      "capability": "技能开关、身份文档等改动（都有历史记录，可以撤回）。",
       "supply": "安装和卸载技能，创建、修改、读取和校验技能草稿。安装每次都要你确认两次。",
       "agents": "自定义 Agent 的创建 / 修改 / 删除 / 立即运行，以及从对话调用 Agent。",
       "exec": "读写本机文件、运行命令。命令默认每次都请你批准，免审批的命令在「自动化策略」里管理。",
-      "outbound": "发送邮件与外呼类工具（不可逆或数据出机，默认恒确认）。"
+      "outbound": "发送邮件，以及把数据交给外部服务的工具。这些操作不能撤回，或会把数据发出本机，默认需批准。"
     },
     "builtinReadOnlyTools": {
-      "supply": "本组还有不需要审批设置的只读工具：skill_draft_read、skill_draft_validate。",
-      "agents": "本组还有不需要审批设置的只读工具：custom_agent_list、custom_agent_get。"
+      "supply": "本组还有两个只读工具，不需要设置审批：读取技能草稿、检查技能草稿。",
+      "agents": "本组还有两个只读工具，不需要设置审批：列出自定义 Agent、查看自定义 Agent。"
     },
     "settingsLink": {
       "movedTitle": "已移到「工具与 MCP」",
@@ -411,7 +411,7 @@
       "enable": "启用此 Agent",
       "prompt": "报告 Prompt",
       "promptHint": "调报告的「口味」",
-      "promptNote": "计数、internal_ids、链接由系统权威回填；Prompt 只影响文案、分组与挑选。",
+      "promptNote": "邮件数量、邮件编号和链接由系统自动填写；Prompt 只影响措辞、分组和挑选哪些内容。",
       "contextDocs": "注入的身份文档",
       "contextDocsHint": "勾选后注入报告生成的系统提示",
       "contextDocsNote": "勾选的身份文档会注入报告生成的系统提示（默认 灵魂 + 用户偏好；全不勾 = 不注入）。",
@@ -435,7 +435,7 @@
       "model": "模型",
       "kos": "参考知识大脑",
       "kosHint": "对重点项目和发件人，附上知识大脑里的相关资料",
-      "promptPlaceholder": "留空 = 用内置默认幕僚 persona（按日 / 周 / 月自动套用）；在此输入可完全覆写",
+      "promptPlaceholder": "留空则用内置的默认写法（按日 / 周 / 月自动套用）；在这里输入会完全替换它",
       "triggerMode": "触发方式",
       "triggerHint": "回看的时间口径",
       "trigger": {
@@ -505,21 +505,22 @@
         "notion_context": "Notion 上下文页"
       },
       "contextPageId": "Notion 上下文页 ID",
-      "contextPageIdPlaceholder": "Notion 页面 ID（LLM_CONTEXT_PAGE_ID）",
-      "contextPageIdHint": "该 Notion 页面正文会作为参考上下文注入邮件分类提示（留空则不注入）。env LLM_CONTEXT_PAGE_ID，需重启后端生效。",
+      "contextPageIdPlaceholder": "Notion 页面 ID",
+      "contextPageIdHint": "这个 Notion 页面的正文会作为参考背景，加进邮件分类的提示里（留空则不加）。改动要重启后台服务才生效。",
+      "contextPageIdTechnical": "对应的配置项：LLM_CONTEXT_PAGE_ID",
       "doc": {
         "soul": "灵魂 / soul",
         "agent": "行为 / agent",
         "rules": "规则 / rules",
         "user": "用户偏好 / user"
       },
-      "webReadOnly": "远程 Web 为只读：启用状态、参考上下文源与 context page ID 不可修改（仅本地桌面端可改）；模型、fallback 与文档勾选仍可编辑。",
-      "fallback": "Fallback 备用模型",
+      "webReadOnly": "远程 Web 为只读：启用状态、参考上下文源与 Notion 上下文页 ID 不可修改（仅本地桌面端可改）；模型、备用模型与文档勾选仍可编辑。",
+      "fallback": "备用模型",
       "fallbackFollowGlobal": "跟随全局（{model}）",
       "fallbackGlobalUnset": "未设",
       "fallbackNone": "（不设）",
       "promptView": "分类 Prompt",
-      "promptViewHint": "实际用于邮件分类的 mailbox prompt 文件，收件箱与发件箱各一份；可直接编辑，保存即生效（无需重启）；身份/偏好由上方勾选的文档注入",
+      "promptViewHint": "实际用于邮件分类的提示词文件，收件箱与发件箱各一份；可直接编辑，保存即生效（无需重启）；身份/偏好由上方勾选的文档注入",
       "promptTab": {
         "inbox": "收件箱",
         "sent": "发件箱"
@@ -570,10 +571,10 @@
     "projectProgress": {
       "subtitle": "匹配的周报邮件自动解析 xlsx → 同步进 Notion 项目进度库",
       "masterOff": "总闸未开",
-      "masterOnNote": "总开关已开（环境变量 PROJECT_PROGRESS_SYNC_ENABLED）。下方启用开关与触发规则保存即生效。",
+      "masterOnNote": "总开关已开。下方启用开关与触发规则保存即生效。",
       "masterOffNote": "总开关未开：同步不会运行。可在下方打开「同步总开关」（保存后需重启服务生效）；启用开关与触发规则会照常保存。",
       "master": "同步总开关",
-      "masterHint": "环境变量 PROJECT_PROGRESS_SYNC_ENABLED；改后需重启后端生效",
+      "masterHint": "改后需重启后台服务才生效",
       "subjectPattern": "标题正则",
       "subjectPatternHint": "正则匹配邮件标题；命中才认定为项目周报（必填）",
       "subjectPlaceholder": "例如：\\[weekly\\] 项目进度",
@@ -581,14 +582,14 @@
       "senderPatternHint": "邮箱子串匹配（不区分大小写）；留空 = 任意发件人",
       "senderPlaceholder": "例如：weekly@corp.com",
       "database": "项目进度库 ID",
-      "databaseHint": "环境变量 PROJECT_PROGRESS_DATABASE_ID（Notion 数据库 UUID）；改后需重启生效",
+      "databaseHint": "Notion 数据库的 ID；改后需重启后台服务才生效",
       "databaseUnset": "（未配置 —— 同步会失败）",
       "filterBu": "BU 过滤（可选）",
-      "filterBuHint": "精确匹配 xlsx 的 BU 列，其他 BU 项目忽略；留空 = 不过滤。环境变量 PROJECT_PROGRESS_FILTER_BU；改后需重启生效",
+      "filterBuHint": "精确匹配表格里的 BU 列，其他 BU 的项目忽略；留空 = 不过滤。改后需重启后台服务才生效",
       "filterBuPlaceholder": "TPS-ENBU",
       "capability": "内置能力",
       "capabilityChip": "项目周报同步脚本 · 内置恒启用",
-      "capabilityNote": "执行为确定性 Python 同步脚本（xlsx 解析 → Notion 写入），不经 AI 引擎、不属于技能体系，无法挂载或卸载其他技能；要停用整个 Agent 请用上方启用开关。",
+      "capabilityNote": "由固定的同步脚本执行（读取表格，再写入 Notion），不经过 AI，也不能添加或移除技能；要停用整个 Agent 请用上方启用开关。",
       "webReadOnly": "远程 Web 为只读：总开关 / 项目库 ID / BU 过滤不可修改（仅本地桌面端可改）；启用开关与触发规则仍可编辑。",
       "envSaveError": "保存环境变量失败",
       "errEmptyTrigger": "标题正则与发件人不能同时为空（要停用请用上方启用开关）",
@@ -946,7 +947,7 @@
         "capability": {
           "domain_write": "自动执行写工具",
           "exec": "自动运行技能脚本",
-          "web": "放行联网域名"
+          "web": "访问联网域名免审批"
         },
         "modeDerived": "在哪些运行里生效：{mode}（跟随它的触发条件，不能单独选）",
         "mode": {
@@ -962,7 +963,7 @@
         "interpreterPlaceholder": "解释器绝对路径，如 /usr/bin/python3",
         "argsLabel": "附加参数",
         "argsHint": "每个参数都要限定为固定值、可选值、正则或目录范围之一，不能留成任意值。",
-        "argAdd": "添加参数位",
+        "argAdd": "添加参数",
         "argRemove": "移除",
         "argKind": {
           "pin": "固定值",
@@ -977,11 +978,11 @@
           "path_within": "绝对目录前缀，如 /Users/me/exports"
         },
         "cwdPin": "把工作目录锁定到这个技能的目录",
-        "errToolRequired": "请选择要放行的写工具。",
+        "errToolRequired": "请选择要免审批的写工具。",
         "errEntryRequired": "请选择技能与入口脚本。",
         "errInterpreterAbs": "解释器必须是绝对路径（以 / 开头）。",
-        "errArgEmpty": "参数位的值不能为空。",
-        "errOriginRequired": "请填写要放行的域名或完整 URL。",
+        "errArgEmpty": "参数的值不能为空。",
+        "errOriginRequired": "请填写访问时免审批的域名或完整网址。",
         "originPlaceholder": "域名或完整 URL，如 api.vendor.com 或 https://api.vendor.com",
         "originHint": "选「仅允许白名单域名」时，它打开这个网站不用你批准。保存后统一显示成「协议://域名:端口」；端口或子域不同都算不同网站，子域不会自动包含在内。",
         "warnTitle": "高危：免审批自动执行",
@@ -1001,7 +1002,7 @@
         "mounts": {
           "label": "技能",
           "hint": "它自动运行时能用哪些技能。没挂载的技能，它用不到其中的工具；在设置里停用的技能，挂载了也不能用。",
-          "defaultTag": "默认挂载集（email / search / report）",
+          "defaultTag": "默认技能：处理邮件、搜索、生成报告",
           "empty": "还没有给它挂技能。",
           "add": "挂载技能",
           "loadError": "没能读取技能清单。"
@@ -1127,7 +1128,7 @@
     "matterFollowup": {
       "title": "事项跟进",
       "badge": "按事项规则",
-      "settingsIntro": "这里是所有事项共用的跟进默认：任务契约改完点「保存」，模型和网页档改完即生效。单件事的跟进规则在那件事的页面里改。",
+      "settingsIntro": "这里是所有事项共用的跟进默认：指令改完点「保存」，模型和上网方式改完即生效。单件事的跟进规则在那件事的页面里改。",
       "perMatterTitle": "逐事项的跟进规则",
       "perMatterNote": "多久跟一次、跟进时看什么，由每件事自己的跟进规则决定——在事项页里那件事的跟进设置中修改。"
     },

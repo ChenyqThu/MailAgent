@@ -26,7 +26,13 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import type { ReportAgentConfig } from '@shared/api/types'
 import { buildToolA2UIPayload, type CustomAgentApprovalCardProps } from '../a2ui'
-import { ApprovalActions, CardFailure, CardFrame, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardFailure,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 // Resolve serve-api base URL for direct fetch calls (mirrors SkillInstallConfirmCard —
@@ -486,7 +492,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
           })}
         </div>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.customAgentCard.failed')}</div>
+        <ToolRunFailure title={t('chat.customAgentCard.failed')} action={title} result={result} />
       ) : (
         <>
           <div className="break-all font-mono text-meta text-ink-fg">{data.agentId}</div>

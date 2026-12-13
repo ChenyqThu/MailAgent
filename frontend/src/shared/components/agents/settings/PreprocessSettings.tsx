@@ -28,6 +28,7 @@ import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/part
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { AgentIdentityHeader } from '../AgentAvatar'
+import { TechnicalDetails } from '../TechnicalDetails'
 import { useSetConfig } from '../hooks'
 import { EMAIL_PREPROCESS_AGENT_ID, IS_WEB, PREPROCESS_DOCS, envFlagOn } from '../shared'
 import { Field } from '../drawers/Field'
@@ -362,6 +363,10 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                   >
                     {t('agents.preprocess.contextPageIdHint')}
                   </div>
+                  <TechnicalDetails
+                    raw={t('agents.preprocess.contextPageIdTechnical')}
+                    className="mt-1"
+                  />
                 </div>
               )}
             </Field>

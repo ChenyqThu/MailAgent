@@ -545,6 +545,7 @@ export function ProviderModelsPanel({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('settings.providers.models.searchPlaceholder')}
+                aria-label={t('settings.providers.models.searchAria')}
                 className="h-8 pl-8 text-aux"
               />
             </div>

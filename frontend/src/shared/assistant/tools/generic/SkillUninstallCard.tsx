@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type SkillUninstallCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 // Mirrors SkillInstallConfirmCard.resolveApiBaseUrl (intentionally duplicated, same rationale).
@@ -121,7 +121,11 @@ export function SkillUninstallCard(props: ToolCallMessagePartProps): React.JSX.E
             : t('chat.skillUninstallCard.notExist', { name: data.skillName })}
         </div>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.skillUninstallCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.skillUninstallCard.error')}
+          action={t('chat.skillUninstallCard.title')}
+          result={result}
+        />
       ) : (
         <>
           <div className="font-mono text-meta text-ink-fg">{data.skillName}</div>

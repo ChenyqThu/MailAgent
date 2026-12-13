@@ -165,7 +165,7 @@ describe('保存语义 — prompt 默认态与头像 dirty', () => {
     renderSettings()
     fireEvent.change(
       screen.getByPlaceholderText(
-        '留空 = 用内置默认幕僚 persona（按日 / 周 / 月自动套用）；在此输入可完全覆写'
+        '留空则用内置的默认写法（按日 / 周 / 月自动套用）；在这里输入会完全替换它'
       ),
       { target: { value: '只写待我拍板的' } }
     )

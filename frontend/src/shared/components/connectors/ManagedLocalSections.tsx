@@ -275,7 +275,19 @@ export function ManagedBrowserModeSection({
         ) : null}
       </div>
 
-      <div className="mt-2.5 grid gap-2" role="radiogroup" aria-label={t('settings.connectors.managed.browserModeTitle')}>
+      <div
+        className="mt-2.5 grid gap-2"
+        role="radiogroup"
+        aria-label={t('settings.connectors.managed.browserModeTitle')}
+        onKeyDown={(e) => {
+          const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+          if (step === undefined || isWeb) return
+          e.preventDefault()
+          const index = (modes.indexOf(currentMode) + step + modes.length) % modes.length
+          handleSelectMode(modes[index])
+          e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus()
+        }}
+      >
         {modes.map((mode) => {
           const active = currentMode === mode
           return (
@@ -284,6 +296,7 @@ export function ManagedBrowserModeSection({
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={active || !modes.includes(currentMode) ? 0 : -1}
               disabled={isWeb}
               onClick={() => handleSelectMode(mode)}
               className={cn(

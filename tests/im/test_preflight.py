@@ -27,8 +27,10 @@ class TestConflictDetected:
         reason = detect_pm2_conflict(runner=_runner([_proc(pid=os.getpid() + 1)]))
         assert reason is not None
         assert TARGET_PROC in reason
-        # 理由要能直接照着做，不是「有冲突」三个字
-        assert "pm2 stop" in reason
+        # 先说人话：是另一个后台同步进程占着；命令留给照着做的人
+        assert reason.startswith("另一个后台同步进程")
+        assert "pm2 的" not in reason
+        assert f"pm2 stop {TARGET_PROC}" in reason
 
     def test_conflict_reported_when_pid_is_missing(self):
         """pm2 没报 pid（老版本 / 异常行）→ 判不出是不是自己 → 保守判冲突。"""

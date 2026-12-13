@@ -36,7 +36,7 @@
       "sourceBuiltin": "内置 · 产品可信",
       "sourceUserCreated": "用户创建",
       "sourceThirdParty": "第三方",
-      "currentHash": "当前包哈希",
+      "currentHash": "当前包指纹",
       "argvPattern": "允许的命令参数（每行一项；写正则时在前面加 pattern:）",
       "cwdScope": "工作目录范围",
       "readScopes": "读取范围",
@@ -191,7 +191,7 @@
       "custom": {
         "createTitle": "添加自定义 MCP 连接",
         "editTitle": "编辑 {name}",
-        "desc": "接入自定义远端 Streamable HTTP / SSE 服务或本机按需启动的 stdio MCP 进程（密钥静态加密落库，仅桌面端可写）。",
+        "desc": "接入你自己的远程 MCP 服务，或在本机按需启动的 MCP 程序（密钥加密保存在本机，只能在桌面端修改）。",
         "displayName": "显示名称",
         "displayNamePlaceholder": "如：GitHub Enterprise / 本地文件系统",
         "connectorId": "连接器 ID",
@@ -230,9 +230,11 @@
         "deleteButton": "删除",
         "deleteTitle": "删除自定义连接「{name}」？",
         "deleteDesc": "将停止相关本机子进程（如有），并删除此连接的加密凭证与工具清单配置。",
-        "badgeStdio": "stdio",
-        "badgeHttp": "HTTP",
-        "badgeSse": "SSE"
+        "badgeStdio": "本机程序（stdio）",
+        "badgeHttp": "远程服务（HTTP）",
+        "badgeSse": "远程服务（SSE）",
+        "rowLocal": "自定义 · 本机程序",
+        "rowRemote": "自定义 · 远程服务"
       },
       "disconnectDialog": {
         "title": "断开 {name}？",
@@ -314,19 +316,19 @@
         "pixelPrivacyTitle": "截图与画面不走文本脱敏",
         "pixelPrivacyBody": "文字内容会先脱敏，但截图里的画面无法遮挡，会原样发给 AI 模型。",
         "browserModeTitle": "浏览器连接模式",
-        "browserModeHelper": "选择 Browser Use 接管浏览器的方式；切换模式会在下次调用时重启本地 MCP 进程生效。",
+        "browserModeHelper": "选择 Browser Use 接管浏览器的方式；切换后从下一次使用时生效。",
         "recommendedBadge": "推荐",
         "modes": {
           "cdp_chrome": {
-            "title": "接管当前已打开的 Chrome（CDP）",
+            "title": "接管当前已打开的 Chrome",
             "desc": "通过 Chrome 远程调试接口接入你正在使用的浏览器，保留已有登录态与扩展。"
           },
           "extension": {
             "title": "Chrome 扩展桥接模式",
-            "desc": "通过 Playwright MCP 浏览器扩展桥接当前标签页，无需手动开启调试端口参数。"
+            "desc": "通过浏览器扩展接管当前标签页，不需要手动开启调试端口。"
           },
           "isolated_profile": {
-            "title": "内置专属持久化浏览器（Headless 默认）",
+            "title": "内置专属浏览器（默认在后台运行）",
             "desc": "由 MailAgent 托管的独立持久化浏览器配置，后台静默运行且零 Chrome 远程调试弹窗；支持一键从已有 Chrome 导入登录态或打开专属窗口手动登录。"
           }
         },
@@ -350,7 +352,7 @@
           "unknown": "待确认",
           "unsupported": "当前系统无需"
         },
-        "headlessTitle": "后台静默运行（Headless）",
+        "headlessTitle": "在后台运行，不显示窗口",
         "headlessDesc": "默认隐藏浏览器窗口在后台执行，不抢夺桌面焦点；需排查页面时可关闭此开关或点击右侧打开可见窗口。改动从下一次调用开始生效。",
         "importChromeTitle": "从已有 Chrome 导入登录态",
         "importChromeDesc": "从本机 Chrome 配置文件解密并导入当前 Cookie 至内置专属浏览器（不影响你正在使用的 Chrome）；复杂 SSO / LocalStorage 登录可打开专属窗口手登一次。",
@@ -375,7 +377,8 @@
         "serverUrlLabel": "服务地址（MCP Endpoint）",
         "serverUrlHint": "指向已部署服务暴露的 Streamable HTTP `/mcp` 端点（如 https://artifacts.example.com/mcp）。",
         "tokenLabel": "Agent 访问令牌（Bearer Token）",
-        "tokenPlaceholder": "粘贴服务端 AGENT_API_TOKEN",
+        "tokenPlaceholder": "粘贴服务端提供的访问令牌",
+        "tokenTechnical": "服务端配置项：AGENT_API_TOKEN",
         "tokenHint": "仅加密保存在本机系统钥匙串中；本机开发调试若未启用鉴权可留空。",
         "connectAndSync": "连接并同步工具",
         "webDisabled": "为保障本机钥匙串与出站连接安全，请在桌面客户端中完成连接。"
@@ -411,8 +414,8 @@
           "artifact_server": "Artifact Server：将交互看板、原型与报告发布到自有 Cloudflare/自建画布服务，生成版本化分享链接并回收团队评论。",
           "asana": "Asana：搜任务与项目、建任务与评论、改任务。",
           "atlassian": "Atlassian：Jira 议题（查/建/改/流转）+ Confluence 页面（搜/读/建/改）。",
-          "browser_use": "Browser Use：通过本机 Playwright MCP 控制 Chrome 或隔离浏览器——读网页、填表单、截屏与交互操作。",
-          "desktop_use": "Desktop Use：通过本机 Agent Desktop MCP 操作桌面应用——读取无障碍控件树、点击输入与桌面截屏。",
+          "browser_use": "Browser Use：在这台电脑上操作 Chrome 或单独的专属浏览器——读网页、填表单、截屏和点击操作。",
+          "desktop_use": "Desktop Use：在这台电脑上操作桌面应用——读取窗口里的按钮和文字、点击、输入和截屏。",
           "figma": "Figma：读文件结构与组件、取设计变量、渲染节点图、写评论。",
           "github": "GitHub：读仓库代码与 README、看 issue/PR、提 issue 与评论。",
           "gmail": "Gmail 邮箱：搜索/读取邮件与草稿、读取联系人；只给起草类写入，不给发信。",
@@ -442,8 +445,7 @@
       "connectedAt": "建立连接：{time}",
       "lastEventAt": "最近一次收到消息：{time}",
       "noCredential": "尚未配置对话 bot 的应用凭证 —— 在下面的「应用凭证」里填 App ID 与 App Secret 保存即可。",
-      "conflict": "检测到另一个 MailAgent 实例（{reason}）—— 飞书长连接不广播消息，多个实例会互相抢消息，故本实例有意不建立连接。请只保留一个（用桌面 App 时，先停掉命令行方式启动的后台服务）。",
-      "conflictUnknown": "原因未知",
+      "conflict": "另一个 MailAgent 后台同步进程也在连飞书。飞书的消息只会随机发给其中一个，所以这里先不连接。请只保留一个：用桌面 App 时，先停掉用命令行启动的后台服务；用命令行时，退出桌面 App。",
       "errors": {
         "credential": "最近一次连接失败：应用凭证读不出来。请在下面重新保存 App ID 和 App Secret，再重启后台服务。",
         "auth": "最近一次连接失败：飞书没有接受这组应用凭证。请到飞书开放平台核对 App ID 和 App Secret，重新保存后重启后台服务。",
@@ -831,6 +833,7 @@
         "buttonAria": "更换服务商图标",
         "title": "选择图标",
         "customPlaceholder": "1-2 个字符或 Emoji",
+        "customAria": "自定义图标",
         "apply": "应用",
         "reset": "恢复默认"
       },
@@ -869,6 +872,7 @@
         "manualPlaceholder": "手动添加模型：填写服务商文档里的模型名",
         "manualAdd": "添加",
         "searchPlaceholder": "搜索模型 ID 或名称…",
+        "searchAria": "搜索模型",
         "filter": {
           "all": "全部",
           "enabled": "已启用",
@@ -1171,6 +1175,9 @@
         "addFailed": "未能设置密钥「{name}」",
         "namePlaceholder": "密钥名（如 MY_API_KEY）",
         "valuePlaceholder": "值",
+        "nameAria": "新密钥的名称",
+        "valueAria": "新密钥的值",
+        "replaceAria": "密钥 {name} 的新值",
         "add": "添加",
         "sectionTitle": "密钥",
         "sectionDesc": "密钥只写不读：保存后不回显值，仅显示名称与更新时间。值加密存储，脚本执行时注入环境变量。",
@@ -1558,15 +1565,15 @@
         },
         "pocMode": {
           "label": "使用内置默认密钥",
-          "helper": "开启后用内置的共享密钥；关闭后需要在下面填写自己的 Cipher Key。"
+          "helper": "开启后用内置的共享密钥；关闭后需要在下面填写自己的加密密钥。"
         },
         "cipherKey": {
-          "label": "Cipher Key",
+          "label": "加密密钥",
           "helper": "DavMail 用来加密授权信息的密钥。只保存在这台电脑的配置文件里，不进系统钥匙串。"
         },
         "managed": {
           "title": "内置 DavMail（{version}）",
-          "subtitle": "由 MailAgent 自动部署并托管本机 DavMail 桥，免去手动安装与配置。",
+          "subtitle": "由 MailAgent 在这台电脑上自动安装并管理 DavMail（替你连接 Microsoft 365 邮箱的程序），不用手动安装和配置。",
           "statusRunning": "运行中",
           "statusRunningTip": "本机地址 127.0.0.1，收信端口 {imapPort}，发信端口 {smtpPort}",
           "statusStopped": "已部署（未运行）",
@@ -1612,7 +1619,7 @@
           "restartFail": "没能重启 DavMail",
           "stopOk": "DavMail 已停止",
           "restartBackendNow": "立即重启邮件服务使配置生效",
-          "configChangedPending": "O365 配置或登录邮箱已修改，请先点击「应用配置并重启」后再完成授权。",
+          "configChangedPending": "Microsoft 365 接入方式或登录邮箱已修改，请先点击「应用配置并重启」后再完成授权。",
           "legacyCredentialsTitle": "托管密钥详情（自动管理）",
           "legacyCredentialsHelper": "内置模式已自动生成并管理加密密钥；仅连接外部 DavMail 时才需要手动切换或修改。",
           "switchToExternalTitle": "改用外部自建 DavMail",
@@ -1622,8 +1629,8 @@
           "switchToExternalFail": "没能改用外部自建 DavMail"
         },
         "advanced": {
-          "title": "外部 DavMail 连接（Host / 端口）",
-          "helper": "外部自建 DavMail 桥的 host 与端口；默认 127.0.0.1 / 1143 / 1025 / 1080。"
+          "title": "外部 DavMail 连接（地址和端口）",
+          "helper": "你自己运行的 DavMail 的地址和端口。默认地址 127.0.0.1，收信端口 1143，发信端口 1025，日历端口 1080。"
         },
         "mailSyncMore": {
           "title": "更多文件夹与发件设置",
@@ -1900,10 +1907,10 @@
       },
       "approval": {
         "title": "Agent 操作审批",
-        "helper": "Agent 执行写操作前是否需要逐个确认。发送邮件始终需要确认（除非收件人全部在白名单内）。",
-        "autoReversibleLabel": "可逆操作免确认",
+        "helper": "Agent 执行写操作前是否需要逐个批准。发送邮件始终需批准（除非收件人全部在白名单内）。",
+        "autoReversibleLabel": "可逆操作免审批",
         "autoReversibleHelper": "开启后，能撤回的操作直接执行，不等你批准；下方单独设为「需批准」的工具仍会先等你批准。",
-        "managedByMode": "当前授权模式为「{mode}」（对话框左下角可切换），已接管审批放行；切回「手动授权」后此开关生效。",
+        "managedByMode": "当前授权模式为「{mode}」（对话框左下角可切换），由它决定哪些操作免审批；切回「手动授权」后此开关生效。",
         "modeUnknown": "无法读取当前授权模式（暂时连不上后台服务，回到这个窗口时会自动重试）；确认为「手动授权」后此开关生效。"
       },
       "toolPrefs": {
@@ -1928,7 +1935,8 @@
         "danger": "危险",
         "dangerConfirmTitle": "把「{tool}」设为免审批？",
         "dangerConfirmBody": "该操作不可逆或会把数据交给外部服务，设为免审批后，AI 不再等你批准。此确认只出现这一次。",
-        "confirm": "确认",
+        "confirmAuto": "设为免审批",
+        "confirmAutoBulk": "全部设为免审批",
         "cancel": "取消",
         "group": {
           "email_write": "邮件操作",
@@ -1953,10 +1961,10 @@
         },
         "bulkDone": "已更新 {count} 个工具",
         "bulkFailed": "没能批量修改审批方式",
-        "preset": "编辑放行预设",
+        "preset": "编辑类免审批预设",
         "presetTip": "一键把可逆编辑 / 草稿 / 联网 / 文件读写等 15 个工具设为免审批。",
-        "presetDone": "已套用编辑放行预设（{count} 个工具）",
-        "presetFailed": "没能套用编辑放行预设",
+        "presetDone": "已套用编辑类免审批预设（{count} 个工具）",
+        "presetFailed": "没能套用编辑类免审批预设",
         "listActions": "内置工具操作",
         "reset": "重置所有内置工具",
         "resetDone": "已把 {count} 个工具恢复为默认审批方式",
@@ -1964,7 +1972,7 @@
         "restored": "已恢复 {count} 个工具的审批方式",
         "sendWhitelist": {
           "label": "发送白名单",
-          "helper": "收件人全部在白名单里时，AI 发送邮件不用确认。可以填完整邮箱或 @域名，用逗号或换行分隔；留空时每次发送都要确认。",
+          "helper": "收件人全部在白名单里时，AI 发送邮件免审批。可以填完整邮箱或 @域名，用逗号或换行分隔；留空时每次发送都需批准。",
           "placeholder": "a@corp.test, @corp.test",
           "save": "保存",
           "saved": "发送白名单已保存（{count} 条）",
@@ -2470,7 +2478,6 @@
         "hint": "填写经 Cloudflare 隧道转发到本机的地址，例如 https://mcp.example.com/mcp。这个主机名不能挂 Cloudflare Access。",
         "save": "保存",
         "probe": "检测",
-        "saved": "已保存公网地址",
         "saveFailed": "保存公网地址失败",
         "errors": {
           "invalid": "不是有效的网址",

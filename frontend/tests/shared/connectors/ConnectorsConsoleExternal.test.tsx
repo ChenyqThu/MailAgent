@@ -454,6 +454,19 @@ describe('ConnectorsConsole — connected detail 信任可见性', () => {
     )
   })
 
+  test('左栏状态写进行的可访问名称，出错和需要重新授权分得开', async () => {
+    connectorApi.list.mockResolvedValue([
+      connector({ connector_id: 'notion', display_name: 'Notion', status: 'needs_reauth' }),
+      connector({ connector_id: 'linear', display_name: 'Linear', status: 'error' })
+    ])
+    renderUi()
+    const reauth = await externalRow('Notion')
+    const broken = await externalRow('Linear')
+    expect(reauth.textContent).toContain('settings.connectors.status.needsReauth')
+    expect(reauth.textContent).not.toContain('settings.connectors.status.error')
+    expect(broken.textContent).toContain('settings.connectors.status.error')
+  })
+
   test('needs_reauth → 主操作是「重新连接」，不是「连接」也没有同步', async () => {
     connectorApi.list.mockResolvedValue([
       connector({ connector_id: 'notion', display_name: 'Notion', status: 'needs_reauth' })
@@ -849,6 +862,18 @@ describe('ConnectorsConsole — 双轨目录（08-06 契约 §3）', () => {
     await waitFor(() => expect(connectorApi.setComposioKey).toHaveBeenCalledWith('ck_secret'))
     await waitFor(() => expect((input as HTMLInputElement).value).toBe(''))
   })
+
+  test('composio 账户面：粘贴 key 后按回车就保存；空值回车不提交', async () => {
+    connectorApi.list.mockResolvedValue([])
+    renderUi()
+    fireEvent.click(await externalRow('connectorsConsole.composioAccount'))
+    const input = await screen.findByLabelText('settings.connectors.catalog.keyLabel')
+    fireEvent.submit(input)
+    expect(connectorApi.setComposioKey).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: 'ck_enter' } })
+    fireEvent.submit(input)
+    await waitFor(() => expect(connectorApi.setComposioKey).toHaveBeenCalledWith('ck_enter'))
+  })
 })
 
 describe('ConnectorsConsole — 工具面变宽一次性概览', () => {
@@ -934,7 +959,14 @@ describe('ConnectorsConsole — 非 connected 行的主操作（补回）', () =
     ])
     renderUi()
     await selectConnector('Notion')
-    await waitFor(() => expect(screen.getByText('settings.connectors.status.error')).toBeTruthy())
+    // 左栏行里也有一份读屏用的状态文字；这里看的是右栏的药丸。
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByText('settings.connectors.status.error')
+          .some((el) => !el.classList.contains('sr-only'))
+      ).toBe(true)
+    )
     expect(screen.getByRole('button', { name: 'settings.connectors.connect' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'settings.connectors.reconnect' })).toBeNull()
     // 出站告知：执行路线按**行的 source** 如实标注（不靠 URL 长相猜）。
@@ -1128,7 +1160,11 @@ describe('ConnectorsConsole — 已配置目录条目不给第二个入口（补
     renderUi()
 
     const row = await externalRow('Legacy Server')
-    expect(row.textContent).toContain('SSE')
+    // 行尾说人话，协议名只在悬停里。
+    expect(row.textContent).toContain('settings.connectors.custom.rowRemote')
+    expect(row.textContent).not.toContain('SSE')
+    fireEvent.mouseEnter(within(row).getByText('settings.connectors.custom.rowRemote'))
+    expect(screen.getByRole('tooltip').textContent).toBe('SSE')
 
     fireEvent.click(row)
     await screen.findByText('settings.connectors.custom.badgeSse')
@@ -1201,16 +1237,23 @@ describe('ConnectorsConsole — Wave 3 managed_local（Browser Use / Desktop Use
     expect(screen.getByText('chrome://inspect/#remote-debugging')).toBeTruthy()
     expect(screen.getByText('0.0.41')).toBeTruthy()
 
+    // 单选组：Tab 只停在选中的那张上；方向键换选并立即生效。
+    const cdpRadio = screen.getByRole('radio', {
+      name: /settings\.connectors\.managed\.modes\.cdp_chrome\.title/
+    })
     const extRadio = screen.getByRole('radio', {
       name: /settings\.connectors\.managed\.modes\.extension\.title/
     })
-    fireEvent.click(extRadio)
+    expect(cdpRadio.tabIndex).toBe(0)
+    expect(extRadio.tabIndex).toBe(-1)
+    fireEvent.keyDown(cdpRadio, { key: 'ArrowDown' })
     await waitFor(() =>
       expect(connectorApi.setRuntimeOptions).toHaveBeenCalledWith('browser_use', {
         mode: 'extension',
         browser_mode: 'extension'
       })
     )
+    expect(document.activeElement).toBe(extRadio)
 
     fireEvent.click(
       screen.getByRole('button', { name: 'settings.connectors.managed.uninstallButton' })

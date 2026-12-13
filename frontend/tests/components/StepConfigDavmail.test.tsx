@@ -275,23 +275,37 @@ describe('StepConfig 说明还差哪几项', () => {
     fireEvent.click(next())
     await waitFor(() => expect(onNextMock).toHaveBeenCalledWith(true))
   })
-  test('状态没读到时写「正在检测」，失败写「检测失败」，都不说「尚未部署」；可以重新检测', async () => {
+  test('状态没读到时写「正在检测」，失败写「检测失败」，都不说「未部署」；可以重新检测', async () => {
     let reject!: (error: Error) => void
     invokeMock.mockImplementationOnce(() => new Promise((_resolve, rej) => (reject = rej)))
     invokeMock.mockResolvedValue(makeStatus())
     render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com', DAVMAIL_MANAGED: true }} />)
     expect(await screen.findByText('正在检测…')).toBeTruthy()
-    expect(screen.queryByText('尚未部署')).toBeNull()
+    expect(screen.queryByText('未部署')).toBeNull()
     expect(screen.queryByText(/没有 Java/)).toBeNull()
 
     await act(async () => reject(new Error('ipc down')))
     expect(screen.getByText(/检测失败/)).toBeTruthy()
-    expect(screen.queryByText('尚未部署')).toBeNull()
+    expect(screen.queryByText('未部署')).toBeNull()
     fireEvent.click(next())
     expect(screen.getByText(/还不知道 DavMail 的状态/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
-    expect(await screen.findByText('尚未部署')).toBeTruthy()
+    expect(await screen.findByText('未部署')).toBeTruthy()
+  })
+
+  test('状态标签和设置里的说法一致；运行中只写「运行中」，端口放进悬停说明', async () => {
+    invokeMock.mockResolvedValue(makeStatus({ installed: true, running: true }))
+    render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com', DAVMAIL_MANAGED: true }} />)
+    const pill = await screen.findByText('运行中')
+    expect(pill.getAttribute('title')).toMatch(/收信端口 \d+，发信端口 \d+/)
+    expect(document.body.textContent).not.toMatch(/IMAP \d|SMTP \d/)
+  })
+
+  test('部署了没运行写「已部署（未运行）」', async () => {
+    invokeMock.mockResolvedValue(makeStatus({ installed: true, running: false }))
+    render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com', DAVMAIL_MANAGED: true }} />)
+    expect(await screen.findByText('已部署（未运行）')).toBeTruthy()
   })
 
   test('Notion 密钥说明里的链接能打开集成页面', async () => {

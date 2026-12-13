@@ -161,7 +161,7 @@ describe('能碰什么 — 工具清单', () => {
     // 副标说「它读、它提议」，同屏列着写工具 —— 必须说清那一组治理扫描拿不到。
     expect(
       screen.getByText(
-        '标「写（轻）」的那一组只在主对话里可用，每天那轮治理扫描一件写工具都拿不到。'
+        '标「写（轻）」的那一组只在主对话里可用，每天那轮通讯录检查一件写工具都拿不到。'
       )
     ).toBeTruthy()
     const totalTools = CONTACT_TOOL_FACE_GROUPS.reduce((n, group) => n + group.tools.length, 0)

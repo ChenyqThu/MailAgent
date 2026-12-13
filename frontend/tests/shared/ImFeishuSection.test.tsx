@@ -343,6 +343,22 @@ describe('最近一次错误', () => {
     expect(screen.getByText('common.copyDetails')).toBeTruthy()
   })
 
+  test('实例冲突：正文说人话，后端原因（含命令）只在复制详情里', async () => {
+    wireFetch({
+      status: status({
+        conflict: true,
+        conflict_reason: '后台同步进程 mail-sync 正在运行。可在终端运行 `pm2 stop mail-sync`'
+      })
+    })
+    renderUi()
+    expect(await screen.findByText('settings.imFeishu.conflict')).toBeTruthy()
+    expect(screen.queryByText(/pm2/)).toBeNull()
+    for (const [key, opts] of tMock.mock.calls) {
+      if (key === 'settings.imFeishu.conflict') expect(opts?.reason).toBeUndefined()
+    }
+    expect(screen.getByText('common.copyDetails')).toBeTruthy()
+  })
+
   test('凭证读不出来 → 让用户重新保存凭证', async () => {
     wireFetch({ status: status({ connection_status: 'error', last_error: '飞书应用凭证缺失或不可解密' }) })
     renderUi()

@@ -23,6 +23,7 @@ vi.mock('@assistant-ui/react', async (importOriginal) => ({
 import i18n from '@shared/i18n'
 import { SimpleApprovalCard } from '@shared/assistant/tools/generic/SimpleApprovalCard'
 import { useCommandContext } from '@shared/state/command-context'
+import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -244,6 +245,21 @@ describe('SimpleApprovalCard — ⌘K 命令', () => {
       />
     )
     expect(commandsOf().has('approve')).toBe(false)
+  })
+
+  test('卡片所在的对话窗收起时不登记，展开后才出现', () => {
+    const card = (visible: boolean): React.JSX.Element => (
+      <ChatSurfaceVisibleContext.Provider value={visible}>
+        <SimpleApprovalCard
+          {...mockProps({ toolName: 'web_fetch', args: { url: 'https://example.test' } })}
+        />
+      </ChatSurfaceVisibleContext.Provider>
+    )
+    const { rerender } = render(card(false))
+    expect(commandsOf().has('approve')).toBe(false)
+    expect(commandsOf().has('reject')).toBe(false)
+    rerender(card(true))
+    expect(commandsOf().has('approve')).toBe(true)
   })
 })
 

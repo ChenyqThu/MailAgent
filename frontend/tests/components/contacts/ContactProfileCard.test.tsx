@@ -445,7 +445,7 @@ describe('ContactProfileCard · 四种「没有画像」文案语义不混', () 
       12
     )
 
-    expect(screen.getByText('还没到画像阈值')).toBeTruthy()
+    expect(screen.getByText('往来邮件还不够多')).toBeTruthy()
     // 三个数都来自投影：满 80 封、当前 12 封、还差 68 封。若前端硬编码 50 这条必红。
     expect(screen.getByText(/往来满 80 封后自动生成（当前 12 封，还差 68 封）/)).toBeTruthy()
     expect(screen.getByText('立即生成')).toBeTruthy()
@@ -457,9 +457,9 @@ describe('ContactProfileCard · 四种「没有画像」文案语义不混', () 
       121
     )
 
-    expect(screen.getByText('已达阈值 · 等下一轮批处理')).toBeTruthy()
-    expect(screen.queryByText('还没到画像阈值')).toBeNull()
-    expect(screen.getByText(/往来 121 封，已过 50 封阈值/)).toBeTruthy()
+    expect(screen.getByText('往来已够 · 等下一轮生成')).toBeTruthy()
+    expect(screen.queryByText('往来邮件还不够多')).toBeNull()
+    expect(screen.getByText(/往来 121 封，已超过 50 封/)).toBeTruthy()
   })
 
   test('证据不足：「已读过 n 封」读 attempted_mail_count 而不是往来总数', () => {

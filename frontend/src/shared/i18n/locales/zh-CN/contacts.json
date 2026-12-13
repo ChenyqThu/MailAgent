@@ -115,7 +115,7 @@
       "hiddenNotice": "已隐藏：不在「来往」里显示，到「全部」视图可以找到。"
     },
     "section": {
-      "emails": "邮箱锚点",
+      "emails": "邮箱地址",
       "identity": "身份信息",
       "notes": "手记",
       "notesHint": "只有你能看到",
@@ -233,13 +233,13 @@
       "off": "AI 画像未开启",
       "offHint": "开启后，画像 Agent 会低频批量读取你与 TA 的往来邮件，生成人物画像，并从签名档提出可采纳的建议值。画像只读邮件，不改身份字段。",
       "offCta": "到「团队」页开启画像 Agent",
-      "threshold": "还没到画像阈值",
+      "threshold": "往来邮件还不够多",
       "thresholdHint": "往来满 {min} 封后自动生成（当前 {n} 封，还差 {need} 封）。也可以现在手动生成一次。",
-      "queued": "已达阈值 · 等下一轮批处理",
-      "queuedHint": "往来 {n} 封，已过 {min} 封阈值。画像 Agent 低频跑批处理，下一轮会写入；不想等可以现在手动生成。",
+      "queued": "往来已够 · 等下一轮生成",
+      "queuedHint": "往来 {n} 封，已超过 {min} 封。画像 Agent 隔一段时间统一生成一次，下一轮会写入；不想等可以现在手动生成。",
       "thresholdCta": "立即生成",
       "insufficient": "往来内容尚不足以生成画像",
-      "insufficientHint": "已读过 {n} 封往来，但多为转发、单句确认一类内容，AI 判断证据不足，本轮没有写入画像。下轮批处理会再试。",
+      "insufficientHint": "已读过 {n} 封往来，但多为转发、单句确认一类内容，AI 判断证据不足，本轮没有写入画像。下一轮生成时会再试。",
       "retry": "重试",
       "failed": "上次更新失败",
       "notPerson": "已标为「{kind}」，不生成画像。如果判断错了，可以改判为「人」。"
@@ -327,8 +327,8 @@
       "bulkMergeSkipped": "{count} 条合并建议需逐条人工确认",
       "bulkBlocked": "{count} 条没有通过检查，留在「被拦下的建议」里",
       "bulkRemaining": "还剩 {count} 条待审 · 再点一次接着清",
-      "scanQueued": "治理扫描已排入队列 · 跑完后新建议会出现在这里",
-      "scanCoalesced": "已有一轮治理扫描在跑 · 复用那一轮，没有重复排队",
+      "scanQueued": "已安排检查通讯录 · 查完后新建议会出现在这里",
+      "scanCoalesced": "已有一轮通讯录检查在进行 · 等它查完，不会重复安排",
       "promptSaved": "系统提示词已保存 · 下一轮扫描生效",
       "promptSaveFailed": "系统提示词保存失败"
     },
@@ -347,7 +347,7 @@
       "gotoConfigCta": "去配置",
       "empty": {
         "title": "没有待审建议",
-        "hint": "Agent 每天随邮件增量跑一次治理扫描；发现同人、缺字段、停用地址时会在这里排队。"
+        "hint": "Agent 每天随新邮件检查一次通讯录；发现同一个人、缺少信息、停用的地址时会在这里排队。"
       },
       "blocked": {
         "title": "被拦下的建议",
@@ -364,8 +364,8 @@
       },
       "queueTruncated": "已显示 {shown} / 共 {total} 条 · 整批处置对全部待审生效",
       "loadFailed": "待审建议没有全部加载出来",
-      "scanFailed": "上次治理扫描失败。队列里没有新建议，不代表没发现问题。原因：{error}",
-      "runNow": "现在跑一次治理扫描",
+      "scanFailed": "上次通讯录检查失败。队列里没有新建议，不代表没发现问题。原因：{error}",
+      "runNow": "现在检查一次通讯录",
       "running": "扫描中…",
       "runs": {
         "runNote": "点了只是排入队列，不等扫描结束；结果落在下面的历史里。平时每天随邮件增量自动跑一次。",
@@ -382,13 +382,13 @@
         "detailFailed": "这一轮没有跑完，原因见上",
         "today": "今天 {time}",
         "yesterday": "昨天 {time}",
-        "historyTitle": "治理扫描历史",
-        "historyEmpty": "还没有跑过治理扫描。",
+        "historyTitle": "通讯录检查记录",
+        "historyEmpty": "还没有检查过通讯录。",
         "historyLoadFailed": "扫描历史读取失败 · 上面的「上次扫描」仍然是准的",
         "produced": "产出 {count} 条建议",
         "manual": "手动",
         "loading": "读取中…",
-        "profileTitle": "画像批处理",
+        "profileTitle": "画像生成",
         "profileToday": "今日已处理",
         "profileUnit": "人",
         "profileOk": "成功 {count}",
@@ -396,12 +396,12 @@
         "profileFailed": "失败 {count}",
         "profileFoot": "最近一轮 {last} · 下轮排程 每天 {hour}:00",
         "profileFootNever": "今天还没跑过 · 下轮排程 每天 {hour}:00",
-        "profileLoadFailed": "画像批处理汇总读取失败",
-        "skippedNote": "「证据不足」不是失败：往来邮件没到阈值、或模型判定材料不足以下结论时会主动拒写，档案页照常显示未生成态。"
+        "profileLoadFailed": "画像生成汇总读取失败",
+        "skippedNote": "「证据不足」不是失败：往来邮件还不够多，或 AI 判断材料不足以下结论时，会主动不写，档案页照常显示「未生成」。"
       },
       "tools": {
         "footnote": "标「建议」的三个工具只把建议放进待审队列，不改正式档案。",
-        "governanceOff": "标「写（轻）」的那一组只在主对话里可用，每天那轮治理扫描一件写工具都拿不到。"
+        "governanceOff": "标「写（轻）」的那一组只在主对话里可用，每天那轮通讯录检查一件写工具都拿不到。"
       },
       "perm": {
         "read": "读",
@@ -415,7 +415,7 @@
         "contact_propose_update": "提字段 / 曾用邮箱 / 改判建议，进待审队列，不直写",
         "contact_propose_merge": "提合并建议，采纳时打开预填的合并预览",
         "contact_propose_relation": "提上级建议，进待审队列",
-        "contact_set_kind": "改判 person / robot / list，可直写，可撤销",
+        "contact_set_kind": "把联系人改标成人、机器人或群发列表，可直接改，可撤销",
         "contact_mark_former_email": "把一个地址标为曾用，不删数据",
         "contact_refresh_profile": "触发一次画像生成",
         "contact_update_fields": "直接改身份字段（姓名 / 组织 / 职位 / 电话 / 手记…），保存后锁定该字段，每次都需批准",

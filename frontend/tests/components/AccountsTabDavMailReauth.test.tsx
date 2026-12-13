@@ -129,7 +129,7 @@ describe('AccountsTab — DavMail 重新认证入口', () => {
     renderTab()
 
     expect(await screen.findByText('改用外部自建 DavMail')).toBeTruthy()
-    expect(screen.queryByText('外部 DavMail 连接（Host / 端口）')).toBeNull()
+    expect(screen.queryByText('外部 DavMail 连接（地址和端口）')).toBeNull()
     expect(screen.queryByText('Exchange 账户登录')).toBeNull()
     expect(screen.getByText('邮件同步与文件夹')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /更多文件夹与发件设置/ }))

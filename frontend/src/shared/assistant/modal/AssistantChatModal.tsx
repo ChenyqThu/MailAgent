@@ -60,6 +60,7 @@ import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
 import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
@@ -488,6 +489,7 @@ function AssistantChatModalInner(): React.JSX.Element {
 
   return (
     <InspectorProvider sessionKey={`modal:${chat.activeSessionId ?? 'new'}`} shortcutEnabled={visible}>
+    <ChatSurfaceVisibleContext.Provider value={visible}>
       <div
         ref={rootRef}
         role="dialog"
@@ -607,6 +609,7 @@ function AssistantChatModalInner(): React.JSX.Element {
         <SessionInspectorPane presentation="overlay" />
       </div>
     </div>
+    </ChatSurfaceVisibleContext.Provider>
     </InspectorProvider>
   )
 }

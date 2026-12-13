@@ -353,7 +353,7 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     renderDrawer()
     await settleAgentStatus()
 
-    expect(screen.queryByText(/上次治理扫描失败/)).toBeNull()
+    expect(screen.queryByText(/上次通讯录检查失败/)).toBeNull()
   })
 
   test('succeeded → 不亮失败行（成功不需要额外噪声）', async () => {
@@ -368,7 +368,7 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     renderDrawer()
     await settleAgentStatus()
 
-    expect(screen.queryByText(/上次治理扫描失败/)).toBeNull()
+    expect(screen.queryByText(/上次通讯录检查失败/)).toBeNull()
   })
 })
 
@@ -481,10 +481,10 @@ describe('ContactAgentDrawer · 运行 tab', () => {
   test('主按钮从脚部上移进运行 tab —— 队列 tab 上看不到它', async () => {
     renderDrawer()
     await waitFor(() => expect(screen.getByText('待审建议 1')).toBeTruthy())
-    expect(screen.queryByText('现在跑一次治理扫描')).toBeNull()
+    expect(screen.queryByText('现在检查一次通讯录')).toBeNull()
 
     await openRunsTab()
-    expect(screen.getByText('现在跑一次治理扫描')).toBeTruthy()
+    expect(screen.getByText('现在检查一次通讯录')).toBeTruthy()
   })
 
   test('「现在跑一次」：coalesced 时说复用那一轮，不谎报排了新队', async () => {
@@ -497,9 +497,9 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     renderDrawer()
     await openRunsTab()
 
-    fireEvent.click(screen.getByText('现在跑一次治理扫描'))
+    fireEvent.click(screen.getByText('现在检查一次通讯录'))
     await waitFor(() =>
-      expect(toastInfo).toHaveBeenCalledWith('已有一轮治理扫描在跑 · 复用那一轮，没有重复排队')
+      expect(toastInfo).toHaveBeenCalledWith('已有一轮通讯录检查在进行 · 等它查完，不会重复安排')
     )
     expect(toastSuccess).not.toHaveBeenCalled()
   })
@@ -593,7 +593,7 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     renderDrawer()
     await openRunsTab()
 
-    await waitFor(() => expect(screen.getByText('治理扫描历史')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('通讯录检查记录')).toBeTruthy())
     expect(agentHistory).toHaveBeenCalledWith({ limit: 10 })
     expect(screen.getByText('产出 3 条建议')).toBeTruthy()
     // trigger_kind：manual 标一枚、schedule 是常态不标 —— 恰好一枚。
@@ -615,7 +615,7 @@ describe('ContactAgentDrawer · 运行 tab', () => {
       expect(screen.getByText('扫描历史读取失败 · 上面的「上次扫描」仍然是准的')).toBeTruthy()
     )
     // 页面其余部分照常在。
-    expect(screen.getByText('现在跑一次治理扫描')).toBeTruthy()
+    expect(screen.getByText('现在检查一次通讯录')).toBeTruthy()
   })
 
   test('画像批处理是只读镜子：三档计数出，但**不给开关**', async () => {
@@ -631,7 +631,7 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     renderDrawer()
     await openRunsTab()
 
-    await waitFor(() => expect(screen.getByText('画像批处理')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('画像生成')).toBeTruthy())
     expect(screen.getByText('18')).toBeTruthy()
     expect(screen.getByText('成功 12')).toBeTruthy()
     expect(screen.getByText('证据不足 5')).toBeTruthy()
@@ -645,8 +645,8 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     renderDrawer()
     await openRunsTab()
 
-    await waitFor(() => expect(screen.getByText('画像批处理汇总读取失败')).toBeTruthy())
-    expect(screen.getByText('治理扫描历史')).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('画像生成汇总读取失败')).toBeTruthy())
+    expect(screen.getByText('通讯录检查记录')).toBeTruthy()
   })
 })
 
@@ -671,7 +671,7 @@ describe('ContactAgentDrawer · 通知深链切 tab', () => {
     await waitFor(() => expect(screen.getByText('待审建议 1')).toBeTruthy())
 
     await openRunsTab()
-    expect(screen.getByText('现在跑一次治理扫描')).toBeTruthy()
+    expect(screen.getByText('现在检查一次通讯录')).toBeTruthy()
 
     act(() => {
       useContactNavigation.getState().openQueue()
@@ -680,7 +680,7 @@ describe('ContactAgentDrawer · 通知深链切 tab', () => {
     // 🔴 「待审建议 1」是 tab 按钮本身的标签，两个 tab 都常驻可见，不能拿它判活跃 tab；
     // 用 tab **body** 里只在队列 tab 才画的内容（PENDING 那条建议的类型名）。
     await waitFor(() => expect(screen.getByText('合并同人')).toBeTruthy())
-    expect(screen.queryByText('现在跑一次治理扫描')).toBeNull()
+    expect(screen.queryByText('现在检查一次通讯录')).toBeNull()
   })
 
   test('手动切 tab 后 close/reopen（nonce 不变）→ tab 保留上次值', async () => {
@@ -688,12 +688,12 @@ describe('ContactAgentDrawer · 通知深链切 tab', () => {
     await waitFor(() => expect(screen.getByText('待审建议 1')).toBeTruthy())
 
     await openRunsTab()
-    expect(screen.getByText('现在跑一次治理扫描')).toBeTruthy()
+    expect(screen.getByText('现在检查一次通讯录')).toBeTruthy()
 
     rerender(false)
     rerender(true)
 
-    expect(screen.getByText('现在跑一次治理扫描')).toBeTruthy()
+    expect(screen.getByText('现在检查一次通讯录')).toBeTruthy()
     expect(screen.queryByText('合并同人')).toBeNull()
   })
 })

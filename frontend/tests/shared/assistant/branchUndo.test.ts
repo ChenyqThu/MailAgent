@@ -24,26 +24,52 @@ afterEach(() => {
 
 function fakeThread(initialIds: string[]) {
   let ids = initialIds
+  let isRunning = false
+  let lastStatus: { type: string; reason?: string } = { type: 'complete' }
+  const listeners = new Set<() => void>()
+  const emit = (): void => {
+    for (const l of [...listeners]) l()
+  }
   const switchToBranch = vi.fn(({ branchId }: { branchId: string }) => {
     ids = [...ids.slice(0, -1), branchId]
+    emit()
   })
   const reload = vi.fn(() => {
     ids = [...ids.slice(0, -1), 'a-new']
   })
   const aui = {
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
     thread: {
       getState: () => ({
-        isRunning: false,
-        messages: ids.map((id, i) => ({ id, role: i % 2 === 0 ? 'user' : 'assistant' }))
+        isRunning,
+        messages: ids.map((id, i) => ({
+          id,
+          role: i % 2 === 0 ? 'user' : 'assistant',
+          status: i === ids.length - 1 ? lastStatus : { type: 'complete' }
+        }))
       }),
       cancelRun: vi.fn(),
       message: () => ({ reload, switchToBranch })
     }
   }
+  /** 模拟新回复开始生成、再以某种状态结束。 */
+  const run = (end: { type: string; reason?: string }): void => {
+    isRunning = true
+    lastStatus = { type: 'running' }
+    emit()
+    isRunning = false
+    lastStatus = end
+    emit()
+  }
   return {
     aui: aui as unknown as Parameters<typeof regenerateLastReply>[0],
     reload,
-    switchToBranch
+    switchToBranch,
+    run,
+    listenerCount: () => listeners.size
   }
 }
 
@@ -153,5 +179,52 @@ describe('标记早于落库', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+// 新回复中途停止或出错时这一轮不落库：原来的回复要翻回来，重新打开对话时还在。
+describe('新回复没有生成完', () => {
+  test('停止：原来的回复翻回来，提示还在，并能切回原来那一支', () => {
+    const setMessagesSuperseded = vi.fn(async () => {})
+    const { aui, run, switchToBranch, listenerCount } = fakeThread(['u-1', 'a-old'])
+    regenerateLastReply(aui, i18n.t, store(setMessagesSuperseded))
+    run({ type: 'incomplete', reason: 'cancelled' })
+
+    expect(setMessagesSuperseded).toHaveBeenLastCalledWith(7, ['a-old'], false)
+    const titles = useToastStore.getState().items.map((t) => t.title)
+    expect(titles).toContain(i18n.t('chat.branchUndo.stoppedKept'))
+    // 撤销提示已经没有意义（这一轮不会落库），换成这条。
+    expect(titles).not.toContain(i18n.t('chat.branchUndo.regenerated'))
+    expect(listenerCount()).toBe(0)
+
+    const kept = useToastStore
+      .getState()
+      .items.find((t) => t.title === i18n.t('chat.branchUndo.stoppedKept'))
+    kept!.action!.onClick()
+    expect(switchToBranch).toHaveBeenCalledWith({ branchId: 'a-old' })
+  })
+
+  test('出错：同样翻回来，提示写出错', () => {
+    const setMessagesSuperseded = vi.fn(async () => {})
+    const { aui, run } = fakeThread(['u-1', 'a-old'])
+    regenerateLastReply(aui, i18n.t, store(setMessagesSuperseded))
+    run({ type: 'incomplete', reason: 'error' })
+    expect(setMessagesSuperseded).toHaveBeenLastCalledWith(7, ['a-old'], false)
+    expect(useToastStore.getState().items.map((t) => t.title)).toContain(
+      i18n.t('chat.branchUndo.failedKept')
+    )
+  })
+
+  test('正常生成完：保留「已替换」，不再提示', () => {
+    const setMessagesSuperseded = vi.fn(async () => {})
+    const { aui, run, listenerCount } = fakeThread(['u-1', 'a-old'])
+    regenerateLastReply(aui, i18n.t, store(setMessagesSuperseded))
+    run({ type: 'complete' })
+    expect(setMessagesSuperseded).toHaveBeenCalledTimes(1)
+    expect(setMessagesSuperseded).toHaveBeenCalledWith(7, ['a-old'], true)
+    expect(useToastStore.getState().items.map((t) => t.title)).not.toContain(
+      i18n.t('chat.branchUndo.stoppedKept')
+    )
+    expect(listenerCount()).toBe(0)
   })
 })

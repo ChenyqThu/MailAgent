@@ -68,7 +68,10 @@
     "branchUndo": {
       "regenerated": "Regenerating. You can still get the previous reply back",
       "edited": "Asked again with your edit. You can still get the previous reply back",
-      "restored": "Previous reply restored"
+      "restored": "Previous reply restored",
+      "stoppedKept": "Stopped. The previous reply is still there",
+      "failedKept": "The new reply failed. The previous reply is still there",
+      "showOriginal": "Switch back to it"
     },
     "toolCalls": {
       "summary": "{count, plural, =1 {Used 1 tool} other {Used # tools}}",
@@ -386,6 +389,12 @@
         "done": "Done",
         "rejected": "Rejected",
         "expired": "Approval expired",
+        "queued": "Queued",
+        "sending": "Sending",
+        "sent": "Sent",
+        "cancelled": "Undone",
+        "notSent": "Not sent",
+        "sendUnknown": "Result unknown",
         "error": "Failed"
       },
       "announce": "An action is waiting for your approval",
@@ -561,10 +570,12 @@
     },
     "skillPublishCard": {
       "title": "Publish skill draft",
-      "factsError": "The server facts could not be loaded. Publishing is unavailable.",
-      "loading": "Loading verified draft facts…",
+      "factsError": "Couldn't read this skill draft, so what would be published can't be checked. To stay safe, you can only reject it for now.",
+      "loading": "Checking the skill draft…",
       "files": "{count} files",
-      "enabled": "Enabled after publish: {value}",
+      "checksum": "Checksum {hash}",
+      "enabledYes": "Turned on right after publishing",
+      "enabledNo": "Stays off after publishing",
       "replaceWarning": "This replaces the installed version; existing version trust becomes stale.",
       "approve": "Publish"
     },
@@ -638,7 +649,7 @@
       },
       "agentMemoryUpdate": {
         "title": "Update long-term memory",
-        "label": "The following full text will REPLACE memory.md — anything not included is lost (needs your approval):"
+        "label": "The following full text will replace long-term memory — anything not included is lost (needs your approval):"
       },
       "fallbackTitle": "Confirm action",
       "fallbackLabel": "The following operation will run — needs your approval:",
@@ -830,7 +841,7 @@
         "priceOutput": "Output",
         "priceCacheRead": "Cache read",
         "priceCacheWrite": "Cache write",
-        "priceUnit": "USD per 1M tokens",
+        "priceUnit": "In US dollars per 1 million tokens (a token is the unit models use to count text)",
         "released": "Released",
         "knowledge": "Knowledge cutoff",
         "deprecated": "Deprecated",
@@ -840,14 +851,14 @@
     },
     "contextUsage": {
       "label": "Context usage {used}",
-      "limitUnknown": "This model's context limit is unknown (self-hosted proxy / not in the catalog), so only the absolute value is shown.",
-      "overflowTip": "Above the limit recorded in the metadata catalog (proxy tier or a stale catalog)",
+      "limitUnknown": "We don't know how much this model can hold at once, so only the amount used is shown, without a ratio.",
+      "overflowTip": "Above the recorded limit. The record may be out of date, or your service allows more.",
       "detailsTitle": "Context details",
       "detailsSubtitle": "Last request",
       "segment": {
         "system": "System prompt (identity docs)",
         "tools": "Tools & other",
-        "memory": "Memory (memory.md)",
+        "memory": "Long-term memory",
         "messages": "Chat messages"
       },
       "totalUsed": "Total used",

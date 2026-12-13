@@ -13,7 +13,13 @@ import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type SystemDocApprovalCardProps } from '../a2ui'
-import { ApprovalActions, ApprovalIcon, CardFrame, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  ApprovalIcon,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 // doc name → i18n key suffix (labels live under chat.systemDocApprovalCard.doc.<key>).
@@ -88,7 +94,11 @@ export function SystemDocApprovalCard(props: ToolCallMessagePartProps): React.JS
           <span>{t('chat.systemDocApprovalCard.done', { label })}</span>
         </div>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.systemDocApprovalCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.systemDocApprovalCard.error')}
+          action={title}
+          result={result}
+        />
       ) : (
         <>
           <div className="text-aux text-ink-fg">

@@ -11,6 +11,7 @@ import type { TFunction } from 'i18next'
 import type { MailApi } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { offerUndo } from '@shared/lib/deferredCommit'
+import { useToastStore } from '@shared/state/toast'
 import { useChatComposerControls } from './composerControlsContext'
 
 export const BRANCH_UNDO_MS = 8_000
@@ -125,6 +126,48 @@ async function restoreBranch(
   ])
 }
 
+/**
+ * 新回复中途停止或出错时，这一轮不会落库（chatRunPersist 跳过中止的一轮）。原来那一支要翻回来，
+ * 否则重新打开对话时这条提问下面什么都没有。正常生成完（含停在待批准）才保留「已替换」。
+ */
+function keepOriginalIfUnfinished(
+  aui: Aui,
+  t: TFunction,
+  store: BranchStore,
+  replacedIds: string[],
+  opts: { isUndone: () => boolean; undoToastId: number; restore: () => Promise<void> }
+): void {
+  let sawRun = aui.thread.getState().isRunning
+  const stop = (): void => {
+    unsubscribe()
+    clearTimeout(timer)
+  }
+  const unsubscribe = aui.subscribe(() => {
+    const state = aui.thread.getState()
+    if (state.isRunning) {
+      sawRun = true
+      return
+    }
+    if (!sawRun) return
+    stop()
+    if (opts.isUndone()) return
+    const last = state.messages[state.messages.length - 1]
+    const status = last?.role === 'assistant' ? last.status : undefined
+    const failed = status?.type === 'incomplete' && status.reason === 'error'
+    const stopped = status?.type === 'incomplete' && status.reason === 'cancelled'
+    if (last?.role === 'assistant' && !failed && !stopped) return
+    void markSuperseded(store, replacedIds, false)
+    useToastStore.getState().dismiss(opts.undoToastId)
+    useToastStore.getState().push({
+      title: t(failed ? 'chat.branchUndo.failedKept' : 'chat.branchUndo.stoppedKept'),
+      ttlMs: BRANCH_UNDO_MS,
+      action: { label: t('chat.branchUndo.showOriginal'), onClick: () => void opts.restore() }
+    })
+  })
+  // 一直没开始（编辑后没发出去）或会话被关掉，都不再等。
+  const timer = setTimeout(stop, BRANCH_MARK_RETRY_MS)
+}
+
 /** 必须在替换发生之前调用：此刻显示的还是原来那一支。 */
 function offerBranchUndo(
   aui: Aui,
@@ -135,11 +178,21 @@ function offerBranchUndo(
 ): void {
   const replacedIds = branchIdsFrom(aui, index)
   void markSuperseded(store, replacedIds, true)
-  offerUndo({
+  let undone = false
+  const restore = (): Promise<void> => {
+    undone = true
+    return restoreBranch(aui, index, id, store, replacedIds)
+  }
+  const undoToastId = offerUndo({
     title: t(kind === 'regenerate' ? 'chat.branchUndo.regenerated' : 'chat.branchUndo.edited'),
     windowMs: BRANCH_UNDO_MS,
-    undo: () => restoreBranch(aui, index, id, store, replacedIds),
+    undo: restore,
     undoneTitle: t('chat.branchUndo.restored')
+  })
+  keepOriginalIfUnfinished(aui, t, store, replacedIds, {
+    isUndone: () => undone,
+    undoToastId,
+    restore
   })
 }
 

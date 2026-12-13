@@ -38,6 +38,7 @@ import { type ChatComposerControls } from '@shared/assistant/components/composer
 import { ThreadComposer } from '@shared/assistant/components/composer'
 import { ComposerDraftBridge } from '@shared/assistant/components/ComposerDraftBridge'
 import { useCommandContext } from '@shared/state/command-context'
+import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import { AgentThread } from '@shared/components/agents/AgentThread'
 import { SUGGEST_FOLLOWUPS_TOOL_NAME } from '@shared/assistant/followups'
@@ -526,6 +527,28 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
     const [group] = useCommandContext.getState().registrations
     expect(group!.level).toBe('page')
     expect(group!.title).toBe(i18n.t('palette.context.chat', { title: '周报' }))
+    view.unmount()
+  })
+
+  test('对话窗收起（还挂着）时 ⌘K 里没有这段对话的命令', async () => {
+    const seeded = [
+      fakeMessage({ id: 1, role: 'user', content: '总结一下' }),
+      fakeMessage({ id: 2, role: 'assistant', content: '好的。' })
+    ]
+    const host = (visible: boolean): React.JSX.Element => (
+      <ChatSurfaceVisibleContext.Provider value={visible}>
+        <AgentHarness sendDisabled={false} controls={{ onNewChat: vi.fn() }} initialMessages={seeded}>
+          <AgentComposer />
+        </AgentHarness>
+      </ChatSurfaceVisibleContext.Provider>
+    )
+    const view = render(host(true))
+    const ids = (): string[] =>
+      useCommandContext.getState().registrations.flatMap((r) => r.commands.map((c) => c.id))
+    await waitFor(() => expect(ids()).toContain('regenerate'))
+    view.rerender(host(false))
+    await waitFor(() => expect(ids()).not.toContain('regenerate'))
+    expect(ids()).not.toContain('newChat')
     view.unmount()
   })
 

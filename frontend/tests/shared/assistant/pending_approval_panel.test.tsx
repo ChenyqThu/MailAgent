@@ -43,6 +43,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 import i18n from '@shared/i18n'
 import { qk } from '@shared/lib/queryKeys'
 import { useToastStore } from '@shared/state/toast'
+import { useCommandContext } from '@shared/state/command-context'
 import { PendingApprovalPanel } from '@shared/assistant/PendingApprovalPanel'
 import { ApprovalGuard } from '../../../src/ai-gateway/security/approval'
 
@@ -104,6 +105,30 @@ describe('PendingApprovalPanel — manual session (agentName null)', () => {
     // 07-15 owner拍板 — the card must NOT point the user at the island
     const card = document.querySelector('[data-in-record-approval-card]')
     expect(card?.textContent ?? '').not.toContain('灵动岛')
+  })
+
+  test('⌘K 里有「去批准」「拒绝」：去批准只移焦点，拒绝和点按钮一样先要理由', async () => {
+    mockFetchPending.mockResolvedValue(MANUAL_HIT)
+    mockPostDecide.mockResolvedValue({ ok: true, status: 'completed' })
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+    await screen.findByText('boss@example.com')
+    const commands = new Map(
+      useCommandContext
+        .getState()
+        .registrations.flatMap((r) => r.commands)
+        .map((c) => [c.id, c])
+    )
+    expect(commands.get('approve')?.label).toBe('去批准：准备发送邮件')
+    void commands.get('approve')!.run()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '批准' }))
+    )
+    expect(mockPostDecide).not.toHaveBeenCalled()
+    void commands.get('reject')!.run()
+    fireEvent.click(await screen.findByRole('button', { name: '确认拒绝' }))
+    await waitFor(() =>
+      expect(mockPostDecide).toHaveBeenCalledWith({ approvalId: 'ap_m1', decision: 'reject' })
+    )
   })
 
   test('approve → {approvalId, decision:approve} + onDecided fires', async () => {

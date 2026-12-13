@@ -30,7 +30,6 @@ import { Check, ChevronDown, Loader2, RotateCcw, ShieldQuestion, X } from 'lucid
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
-import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
@@ -47,6 +46,7 @@ import {
   type CardPhase
 } from './_cardShell.lib'
 import { useApprovalCard, useApproveGuard } from './approvalKeyboard'
+import { useApprovalPaletteCommands } from './useApprovalPaletteCommands'
 
 /** The pill phase = the derived CardPhase, plus `approving` — a UI-only state that exists while a
  *  decision is in flight (the approve/reject handler's promise has not settled: an edit-tier
@@ -78,6 +78,12 @@ const PHASE_PILL: Record<CardPillPhase, { labelKey: string; klass: string }> = {
   error: { labelKey: 'chat.approvalShell.phase.error', klass: 'bg-fail/15 text-fail' }
 }
 
+/** 卡片自己更清楚结果时（例如 AI 代发进了发送队列）用它替换阶段胶囊。 */
+export interface CardPill {
+  labelKey: string
+  klass: string
+}
+
 /** What CardFrame publishes to the shell pieces nested in its body. Absent (a piece rendered
  *  outside a CardFrame — PendingApprovalPanel uses ApprovalActions standalone) → the pieces behave
  *  as if pending, i.e. exactly as before this context existed. */
@@ -94,64 +100,27 @@ export function CardFrame({
   icon,
   title,
   phase,
+  pill: pillOverride,
   children
 }: {
   icon: React.ReactNode
   title: string
   phase: CardPhase
+  pill?: CardPill
   children: React.ReactNode
 }): React.JSX.Element {
   const { t } = useTranslation()
   // A3 — `deciding` only ever refines the PENDING pill; every other phase reads straight through,
   // so a latched value can never leak into a terminal state (no reset effect needed).
   const [deciding, setDeciding] = useState(false)
-  const pill = PHASE_PILL[phase === 'pending' && deciding ? 'approving' : phase]
+  const pill = pillOverride ?? PHASE_PILL[phase === 'pending' && deciding ? 'approving' : phase]
   const ctx = useMemo<CardShellCtx>(() => ({ phase, setDeciding }), [phase])
   const titleId = useId()
   const { cardProps, statusRef } = useApprovalCard(
     phase === 'pending' ? 'card' : null,
     t('chat.approvalShell.announce')
   )
-  // ⌘K 里的「批准」只把焦点送到「批准」按钮上，仍要用户在按钮上再按一次 ↩：⌘K 之后顺手的回车
-  // 不能直接批准（与卡片自己的误触保护同一个原则）。面板关闭时会把焦点还回去，所以多试几帧。
-  const focusApprove = (): void => {
-    let frames = 0
-    const step = (): void => {
-      const button = cardProps.ref.current?.querySelector<HTMLButtonElement>(
-        '[data-approval-approve]'
-      )
-      if (!button || button.disabled) return
-      if (document.activeElement !== button) button.focus()
-      if (++frames < 10) window.requestAnimationFrame(step)
-    }
-    step()
-  }
-  useRegisterPaletteCommands(
-    'approvalCard',
-    [
-      {
-        id: 'approve',
-        label: t('chat.palette.goApprove', { action: title }),
-        keywords: ['approve allow', '批准 同意 允许'],
-        icon: Check,
-        run: focusApprove
-      },
-      {
-        id: 'reject',
-        label: t('chat.palette.reject', { action: title }),
-        keywords: ['reject deny', '拒绝 不批准'],
-        icon: X,
-        run: () =>
-          cardProps.ref.current
-            ?.querySelector<HTMLButtonElement>('[data-approval-reject]:not(:disabled)')
-            ?.click()
-      }
-    ],
-    {
-      title: t('chat.palette.approvalGroup', { action: title }),
-      enabled: phase === 'pending' && !deciding
-    }
-  )
+  useApprovalPaletteCommands(cardProps.ref, title, phase === 'pending' && !deciding)
   // 主题 v3 C8/批 4: 卡片档圆角 rounded-xl(12) → token 化 --r-card
   return (
     <CardShellContext.Provider value={ctx}>

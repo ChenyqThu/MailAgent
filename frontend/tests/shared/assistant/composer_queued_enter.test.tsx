@@ -451,6 +451,24 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
     expect(sendMessage).not.toHaveBeenCalled()
   })
 
+  test('排队模式的发送键和主发送键一样：悬停说明带回车键位，没有原生 title', async () => {
+    render(
+      <Harness
+        status="ready"
+        sendMessage={vi.fn(async () => {})}
+        controls={{ ...QUEUE_ON, onEnqueueQueuedInput: vi.fn(async () => true) }}
+      >
+        <AgentComposer />
+      </Harness>
+    )
+    const [send] = sendButtons()
+    expect(send!.getAttribute('title')).toBeNull()
+    fireEvent.mouseEnter(send!.parentElement!)
+    const tip = await screen.findByRole('tooltip')
+    expect(tip.textContent).toContain(i18n.t('chat.composer.send'))
+    expect(tip.querySelector('kbd')).not.toBeNull()
+  })
+
   // R3 —— Lexical 输入框在 sendDisabled 下**不会**变 disabled（用户照样能打字），所以入队键
   // 必须自己禁，否则「Enter 被守卫拒掉、点键却入队」。
   test('排队模式 + sendDisabled：入队键禁用', async () => {

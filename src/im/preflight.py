@@ -90,9 +90,9 @@ def detect_pm2_conflict(*, runner: Any = None) -> Optional[str]:
         if isinstance(pid, int) and pid == self_pid:
             continue  # 本进程**就是**那个 pm2 mail-sync —— 不是冲突
         return (
-            f"pm2 的 {TARGET_PROC} 正在运行（pid={pid}）且不是本进程（pid={self_pid}）。"
-            "飞书长连接不广播，两个实例同连会随机分走消息 → 本进程不建立连接。"
-            f"处置：只保留一个 —— 用打包 .app 就 `pm2 stop {TARGET_PROC}`，"
-            "用 pm2 就退出 .app。"
+            f"另一个后台同步进程（命令行启动的 {TARGET_PROC}，pid={pid}；本进程 pid={self_pid}）"
+            "也在连飞书，消息会被两边随机分走，所以本进程不建立连接。"
+            f"只保留一个：用桌面 App 时在终端运行 `pm2 stop {TARGET_PROC}`，"
+            "用命令行时退出桌面 App。"
         )
     return None

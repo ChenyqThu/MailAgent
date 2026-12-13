@@ -364,7 +364,13 @@ export function ComposioAccountPane({
       </h2>
       <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">{t(outboundNoticeKey())}</p>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <form
+        className="mt-3 flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!savingKey) void saveKey()
+        }}
+      >
         <Input
           type="password"
           value={keyDraft}
@@ -375,11 +381,7 @@ export function ComposioAccountPane({
           className="h-8 max-w-xs flex-1 text-aux"
           onChange={(e) => setKeyDraft(e.target.value)}
         />
-        <Button
-          size="sm"
-          disabled={savingKey || keyDraft.trim() === ''}
-          onClick={() => void saveKey()}
-        >
+        <Button type="submit" size="sm" disabled={savingKey || keyDraft.trim() === ''}>
           {savingKey ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {t('settings.connectors.catalog.keySave')}
         </Button>
@@ -390,12 +392,12 @@ export function ComposioAccountPane({
                 time: formatEpoch(status?.updated_at) ?? '—'
               })}
             </span>
-            <Button size="sm" variant="ghost" onClick={clearKey}>
+            <Button type="button" size="sm" variant="ghost" onClick={clearKey}>
               {t('settings.connectors.catalog.keyClear')}
             </Button>
           </>
         ) : null}
-      </div>
+      </form>
 
       {!configured ? (
         <div className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-4/40 p-3">

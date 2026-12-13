@@ -327,7 +327,7 @@ describe('DavMailManagedCard', () => {
 
     // 从 outlook_sim 切到 official_oidc：不应把 Outlook clientId/OOB redirect 泄漏到 Entra ID 输入框 (P2-3)
     fireEvent.click(screen.getByRole('tab', { name: /官方 Microsoft 365 接入/ }))
-    expect(await screen.findByText(/O365 配置或登录邮箱已修改/)).toBeTruthy()
+    expect(await screen.findByText(/Microsoft 365 接入方式或登录邮箱已修改/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Entra ID 参数/ }))
     expect((screen.getByPlaceholderText(/留空默认/) as HTMLInputElement).value).toBe('')
     expect((screen.getByPlaceholderText(/nativeclient/) as HTMLInputElement).value).toBe('')

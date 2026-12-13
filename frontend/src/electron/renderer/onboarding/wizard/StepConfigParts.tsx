@@ -470,12 +470,19 @@ export function DavmailFields({
                 ) : null}
               </div>
             ) : (
-              <span className={`pill ${managedStatus.running ? 'pill-ok' : 'pill-warn'}`}>
+              <span
+                className={`pill ${managedStatus.running ? 'pill-ok' : 'pill-warn'}`}
+                title={
+                  managedStatus.running
+                    ? `本机地址 127.0.0.1，收信端口 ${managedStatus.ports?.imapPort ?? 1143}，发信端口 ${managedStatus.ports?.smtpPort ?? 1025}`
+                    : undefined
+                }
+              >
                 {managedStatus.running
-                  ? `运行中 · IMAP ${managedStatus.ports?.imapPort ?? 1143} / SMTP ${managedStatus.ports?.smtpPort ?? 1025}`
+                  ? '运行中'
                   : managedStatus.installed
-                    ? '已部署，未启动'
-                    : '尚未部署'}
+                    ? '已部署（未运行）'
+                    : '未部署'}
               </span>
             )}
           </div>

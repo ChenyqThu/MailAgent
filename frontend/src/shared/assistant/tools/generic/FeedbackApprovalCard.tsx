@@ -18,7 +18,13 @@ import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { FEEDBACK_FREQUENCIES, FEEDBACK_KINDS } from '@shared/feedback/contract'
-import { ApprovalActions, CardFrame, CardParams, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardFrame,
+  CardParams,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 interface FeedbackArgs {
@@ -59,7 +65,7 @@ function parseArgs(args: unknown, argsText: string | undefined): FeedbackArgs {
 }
 
 export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
-  const { args, argsText, toolCallId, respondToApproval } = props
+  const { args, argsText, result, toolCallId, respondToApproval } = props
   const { t } = useTranslation()
   const phase = deriveCardPhase(props)
   const proposed = parseArgs(args, argsText)
@@ -235,7 +241,11 @@ export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX
         <div className="text-aux text-ink-fg">{t('chat.feedbackApprovalCard.sent')}</div>
       ) : phase === 'error' ? (
         // 🔴 失败可见：私有 API 的失效是静默的，这里必须明说「没发出去」。
-        <div className="text-aux text-fail">{t('chat.feedbackApprovalCard.failed')}</div>
+        <ToolRunFailure
+          title={t('chat.feedbackApprovalCard.failed')}
+          action={t('chat.feedbackApprovalCard.cardTitle')}
+          result={result}
+        />
       ) : (
         <>
           <CardParams items={params} />

@@ -321,7 +321,11 @@ export function BuiltinDetailPane({
                 }
               }}
             >
-              {t('settings.ai.toolPrefs.confirm')}
+              {t(
+                confirmDanger.kind === 'row'
+                  ? 'settings.ai.toolPrefs.confirmAuto'
+                  : 'settings.ai.toolPrefs.confirmAutoBulk'
+              )}
             </Button>
           </div>
         </div>

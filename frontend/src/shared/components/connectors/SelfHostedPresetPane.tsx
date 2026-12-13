@@ -7,6 +7,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import type { SelfHostedPresetEntry } from '@shared/api/types'
+import { TechnicalDetails } from '@shared/components/agents/TechnicalDetails'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { FieldError } from '@shared/components/settings/parts/FieldError'
@@ -155,6 +156,10 @@ export function SelfHostedPresetPane({
           <p className="mt-1 text-aux text-ink-fg-3">
             {t('settings.connectors.selfHosted.tokenHint')}
           </p>
+          <TechnicalDetails
+            raw={t('settings.connectors.selfHosted.tokenTechnical')}
+            className="mt-1"
+          />
         </div>
 
         {isWeb ? (

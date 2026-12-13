@@ -158,7 +158,7 @@ export function StepSync({
               </span>
               <span className="text-[15px] font-semibold text-ink-fg">{stages[stage]}</span>
             </div>
-            <span className="font-mono text-[12px] text-ink-fg-2 tabular-nums">
+            <span className="text-[12px] text-ink-fg-2 tabular-nums">
               已同步 {synced.toLocaleString()}
               {total > 0 ? ` / ${total.toLocaleString()}` : ''}
             </span>

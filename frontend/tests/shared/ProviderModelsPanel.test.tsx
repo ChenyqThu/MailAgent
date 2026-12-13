@@ -91,6 +91,11 @@ describe('ProviderModelsPanel × 模型元数据目录', () => {
     expect((out as HTMLInputElement).placeholder).toBe('64K')
   })
 
+  test('模型搜索框有读屏名称，不只靠 placeholder', () => {
+    mount([row({ id: 'claude-sonnet-4-5' }), row({ id: 'claude-opus-4-1' })])
+    expect(screen.getByLabelText('settings.providers.models.searchAria')).toBeTruthy()
+  })
+
   test('DB 行有值时行赢：value 是手填值，placeholder 不改写它', () => {
     mount([row({ id: 'claude-sonnet-4-5', maxOutput: 8192, contextWindow: 131072 })])
     const ctx = screen.getByLabelText('settings.providers.models.contextWindowAria')

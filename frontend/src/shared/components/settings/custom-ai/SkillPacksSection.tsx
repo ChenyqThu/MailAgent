@@ -599,6 +599,7 @@ function SkillSecretRow({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder={t('settings.skillPacks.secret.replacePlaceholder')}
+        aria-label={t('settings.skillPacks.secret.replaceAria', { name: secret.name })}
         autoComplete="new-password"
         spellCheck={false}
         className="h-7 w-40 text-aux"
@@ -876,6 +877,7 @@ function PackRow({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t('settings.skillPacks.secret.namePlaceholder')}
+                aria-label={t('settings.skillPacks.secret.nameAria')}
                 spellCheck={false}
                 className="h-7 w-44 font-mono text-aux"
               />
@@ -884,6 +886,7 @@ function PackRow({
                 value={newValue}
                 onChange={(e) => setNewValue(e.target.value)}
                 placeholder={t('settings.skillPacks.secret.valuePlaceholder')}
+                aria-label={t('settings.skillPacks.secret.valueAria')}
                 autoComplete="new-password"
                 spellCheck={false}
                 className="h-7 flex-1 text-aux"

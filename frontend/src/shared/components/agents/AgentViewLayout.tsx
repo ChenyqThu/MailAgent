@@ -131,6 +131,7 @@ function AgentViewLayoutInner(): React.ReactElement {
 
   const dragCleanupRef = useRef<(() => void) | null>(null)
   useEffect(() => () => dragCleanupRef.current?.(), [])
+  const chatPanelRef = useRef<HTMLDivElement>(null)
 
   const startResizeDrag = useCallback(
     (e: React.PointerEvent<HTMLDivElement>): void => {
@@ -431,7 +432,8 @@ function AgentViewLayoutInner(): React.ReactElement {
 
   if (narrow) {
     return mobileDetail ? (
-      <div className="flex h-full w-full flex-col">
+      // tabIndex：点在对话正文上也让焦点落进这里，顶栏的单键才有作用范围。
+      <div ref={chatPanelRef} tabIndex={-1} className="flex h-full w-full flex-col outline-none">
         <AgentChatHeaderBar
           sessionId={activeSessionId}
           sessionTitle={activeHeaderTitle}
@@ -441,6 +443,7 @@ function AgentViewLayoutInner(): React.ReactElement {
           browserActive={browserActive}
           narrow={true}
           onBack={() => setMobileDetail(false)}
+          panelRef={chatPanelRef}
           onNew={handleNewSession}
           onShare={handleShareActive}
           onToggleBrowser={() => openBrowserTab()}
@@ -475,7 +478,7 @@ function AgentViewLayoutInner(): React.ReactElement {
   return (
     <div className="flex h-full min-h-0">
       {list}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div ref={chatPanelRef} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
         <AgentChatHeaderBar
           sessionId={activeSessionId}
           sessionTitle={activeHeaderTitle}
@@ -483,6 +486,7 @@ function AgentViewLayoutInner(): React.ReactElement {
           isArchived={Boolean(activeHeaderSession?.archived)}
           browserOpen={effectiveSidebarOpen}
           browserActive={browserActive}
+          panelRef={chatPanelRef}
           onNew={handleNewSession}
           onShare={handleShareActive}
           onToggleBrowser={toggleBrowserSidebar}

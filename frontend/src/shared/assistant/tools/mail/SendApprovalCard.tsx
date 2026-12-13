@@ -17,6 +17,8 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import type { ScheduledSend } from '@shared/api/types'
+import { cn } from '@shared/lib/cn'
 import { plaintextToHtml } from '@shared/lib/plaintext_html'
 import { toastInfo } from '@shared/state/toast'
 import {
@@ -27,7 +29,13 @@ import { useComposeContext } from '@shared/components/email/compose/useComposeCo
 
 import { buildToolA2UIPayload, type SendApprovalCardProps } from '../a2ui'
 import { detectExternalRecipients, detectSensitiveTerms } from '../security/hashOutboundPayload'
-import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure,
+  type CardPill
+} from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 /** Mirrors the domain ApprovalGuard DEFAULT_APPROVAL_TTL_MS (5 min). The domain expiry is the
@@ -44,6 +52,33 @@ function propsOf(args: unknown, result: unknown): SendApprovalCardProps {
     subject: '',
     bodyMarkdown: ''
   }) as unknown as SendApprovalCardProps
+}
+
+const QUEUE_PILL = {
+  queued: { labelKey: 'chat.approvalShell.phase.queued', klass: 'bg-ink-3 text-ink-fg-2' },
+  sending: { labelKey: 'chat.approvalShell.phase.sending', klass: 'bg-info/15 text-info' },
+  sent: { labelKey: 'chat.approvalShell.phase.sent', klass: 'bg-ok/15 text-ok' },
+  cancelled: { labelKey: 'chat.approvalShell.phase.cancelled', klass: 'bg-ink-3 text-ink-fg-2' },
+  notSent: { labelKey: 'chat.approvalShell.phase.notSent', klass: 'bg-fail/15 text-fail' },
+  unknown: { labelKey: 'chat.approvalShell.phase.sendUnknown', klass: 'bg-warn/15 text-warn' }
+} satisfies Record<string, CardPill>
+
+/** 进了发送队列的代发：工具本身「完成」只代表排上队了，胶囊要跟着这封信实际的结果走。 */
+function queuedSendPill(
+  row: ScheduledSend | undefined,
+  lookupFailed: boolean,
+  counting: boolean
+): CardPill {
+  const status = row?.status
+  if (status === 'sent') return QUEUE_PILL.sent
+  if (status === 'cancelled') return QUEUE_PILL.cancelled
+  if (status === 'failed') {
+    return row?.error_code === 'E_SEND_RESULT_UNKNOWN' ? QUEUE_PILL.unknown : QUEUE_PILL.notSent
+  }
+  if (status === 'sending') return QUEUE_PILL.sending
+  // 倒计时里查不到状态时正文仍写「N 秒后发出」，胶囊跟正文一致。
+  if (status === undefined && lookupFailed && !counting) return QUEUE_PILL.unknown
+  return QUEUE_PILL.queued
 }
 
 /** Parse a recipients text field (comma / semicolon / newline separated) into a clean list. */
@@ -131,6 +166,10 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const onReject = (reason?: string): Promise<void> =>
     respondToApproval({ approved: false, reason })
 
+  if (phase === 'done' && data.scheduleId) {
+    return <QueuedSendStatus data={data} scheduleId={data.scheduleId} />
+  }
+
   return (
     <CardFrame
       icon={<Send size={13} strokeWidth={2} />}
@@ -193,8 +232,6 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
             rejectReason
           />
         </div>
-      ) : phase === 'done' && data.scheduleId ? (
-        <QueuedSendStatus data={data} scheduleId={data.scheduleId} />
       ) : phase === 'done' ? (
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-aux text-ink-fg">
@@ -207,7 +244,6 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           </div>
           <div className="text-meta text-ink-fg-2">
             {t('chat.sendApprovalCard.sentTo', { to: data.to.join('，') || '—' })}
-            {data.messageId ? ` · ${data.messageId}` : ''}
           </div>
         </div>
       ) : phase === 'error' ? (
@@ -337,29 +373,45 @@ function QueuedSendStatus({
   const undoable = !undoRequested && counting && (status === undefined || status === 'pending')
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-1.5 text-aux text-ink-fg">
-        <Send
-          size={13}
-          strokeWidth={2}
-          className={status === 'failed' ? 'shrink-0 text-fail' : 'shrink-0 text-ok'}
-        />
-        <span aria-live={counting ? 'off' : 'polite'}>{line}</span>
-        {undoable && (
-          <button
-            type="button"
-            onClick={() => {
-              if (undoScheduledSend(scheduleId)) setUndoRequested(true)
-              else toastInfo(t('chat.sendApprovalCard.undoGone'))
-            }}
-            className="ml-auto rounded-md px-1.5 py-0.5 text-aux font-medium text-coral hover:bg-coral/10"
-          >
-            {t('common.undo')}
-          </button>
-        )}
+    <CardFrame
+      icon={<Send size={13} strokeWidth={2} />}
+      title={t('chat.sendApprovalCard.title')}
+      phase="done"
+      pill={queuedSendPill(row, isError, counting)}
+    >
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 text-aux text-ink-fg">
+          <Send
+            size={13}
+            strokeWidth={2}
+            className={cn(
+              'shrink-0',
+              status === 'sent'
+                ? 'text-ok'
+                : status === 'failed'
+                  ? row?.error_code === 'E_SEND_RESULT_UNKNOWN'
+                    ? 'text-warn'
+                    : 'text-fail'
+                  : 'text-ink-fg-3'
+            )}
+          />
+          <span aria-live={counting ? 'off' : 'polite'}>{line}</span>
+          {undoable && (
+            <button
+              type="button"
+              onClick={() => {
+                if (undoScheduledSend(scheduleId)) setUndoRequested(true)
+                else toastInfo(t('chat.sendApprovalCard.undoGone'))
+              }}
+              className="ml-auto rounded-md px-1.5 py-0.5 text-aux font-medium text-coral hover:bg-coral/10"
+            >
+              {t('common.undo')}
+            </button>
+          )}
+        </div>
+        <div className="text-meta text-ink-fg-2">{to}</div>
       </div>
-      <div className="text-meta text-ink-fg-2">{to}</div>
-    </div>
+    </CardFrame>
   )
 }
 

@@ -25,12 +25,8 @@ import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type DraftComposeCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import {
-  deriveCardPhase,
-  postApprovalEdit,
-  toolErrorDetail
-} from '../_cardShell.lib'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 // Resolve serve-api base URL for the "before" fetch (mirrors CalendarApprovalCard — intentionally
 // duplicated rather than coupling a shared tool card to the settings module).
@@ -131,7 +127,6 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
   const isUpdate = data.kind === 'update'
-  const errorDetail = phase === 'error' ? toolErrorDetail(result) : null
 
   const [facts, setFacts] = useState<DraftFacts | null>(null)
   const [factsState, setFactsState] = useState<'idle' | 'loading' | 'ok' | 'missing' | 'error'>(
@@ -391,14 +386,7 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
           )}
         </div>
       ) : phase === 'error' ? (
-        // issue #70 — the generic sentence alone left the user (and anyone reading the thread
-        // later) with no idea WHY; the part already carries the reason, so show it.
-        <div className="space-y-1">
-          <div className="text-aux text-fail">{t('chat.draftComposeCard.error')}</div>
-          {errorDetail != null && (
-            <div className="break-words font-mono text-meta text-ink-fg-2">{errorDetail}</div>
-          )}
-        </div>
+        <ToolRunFailure title={t('chat.draftComposeCard.error')} action={title} result={result} />
       ) : (
         <>
           {summary}

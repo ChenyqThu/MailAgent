@@ -76,20 +76,32 @@ export function SkillPublishCard(props: ToolCallMessagePartProps): React.JSX.Ele
         factsError || !draftId ? (
           <div className="space-y-2">
             <div className="text-aux text-fail">{t('chat.skillPublishCard.factsError')}</div>
-            <button type="button" onClick={() => props.respondToApproval({ approved: false })}>
+            <button
+              type="button"
+              onClick={() => props.respondToApproval({ approved: false })}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-aux text-ink-fg-2 hover:bg-ink-3"
+            >
               <X size={12} />
+              {t('chat.approvalShell.cancel')}
             </button>
           </div>
         ) : facts ? (
           <div className="space-y-2 text-aux text-ink-fg-2">
             <div className="font-medium text-ink-fg">
-              {facts.name} · {facts.validation?.package_hash?.slice(0, 12) ?? '—'}
+              {facts.name}
+              {facts.validation?.package_hash
+                ? ` · ${t('chat.skillPublishCard.checksum', { hash: facts.validation.package_hash.slice(0, 8) })}`
+                : ''}
             </div>
             <div>{t('chat.skillPublishCard.files', { count: facts.files.length })}</div>
             <div className="break-all font-mono text-meta">
               {facts.files.map((file) => file.path).join('  ')}
             </div>
-            <div>{t('chat.skillPublishCard.enabled', { value: enabled ? 'yes' : 'no' })}</div>
+            <div>
+              {enabled
+                ? t('chat.skillPublishCard.enabledYes')
+                : t('chat.skillPublishCard.enabledNo')}
+            </div>
             {facts.replacesInstalled ? (
               <div className="text-fail">{t('chat.skillPublishCard.replaceWarning')}</div>
             ) : null}

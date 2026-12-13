@@ -474,13 +474,12 @@ export function ImFeishuSection(): React.ReactElement {
           <span className="text-warn">{t('settings.imFeishu.noCredential')}</span>
         ) : null}
         {s.conflict ? (
-          <span className="flex items-start gap-1 text-fail">
+          <span className="flex flex-wrap items-start gap-1 text-fail">
             <AlertTriangle className="mt-0.5 size-3 shrink-0" />
-            <span>
-              {t('settings.imFeishu.conflict', {
-                reason: s.conflict_reason || t('settings.imFeishu.conflictUnknown')
-              })}
-            </span>
+            <span>{t('settings.imFeishu.conflict')}</span>
+            {s.conflict_reason ? (
+              <CopyDetailsButton details={redactSecrets(s.conflict_reason)} />
+            ) : null}
           </span>
         ) : null}
         {s.last_error ? (

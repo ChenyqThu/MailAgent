@@ -76,6 +76,7 @@ import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useActiveEmail } from '@shared/state/active-email'
+import { useChatSurfaceVisible } from '@shared/assistant/chatSurfaceVisible'
 import { ComposerFrame } from '@shared/assistant/components/composer'
 import {
   useChatComposerControls,
@@ -793,6 +794,7 @@ export function AgentComposer({
   const lastIsReply = useAuiState((s) => s.thread.messages.at(-1)?.role === 'assistant')
   const inspector = useSessionInspector()
   const branchStore = useBranchStore()
+  const surfaceVisible = useChatSurfaceVisible()
   const sessionTitle = controls?.sessionTitle ?? null
   useRegisterPaletteCommands(
     'chatRun',
@@ -855,7 +857,9 @@ export function AgentComposer({
           ? t('chat.modal.title')
           : t('palette.context.chat', { title: sessionTitle }),
       // 浮窗在任何页面都能开着：排在眼前那个对象的命令后面，⌘K 直接回车不会停掉回复。
-      level: 'page'
+      level: 'page',
+      // 对话窗收起后不卸载：这时执行会在看不见的地方新建对话、重新生成。
+      enabled: surfaceVisible
     }
   )
 
@@ -1001,16 +1005,22 @@ export function AgentComposer({
                     disabled 判据与 Enter 那条守卫同源 —— sendDisabled 在事项对话里是持续状态，
                     只挡 Enter 会变成「回车被拒、点键却入队」。 */}
                 {queueModeActive && (
-                  <button
-                    type="button"
-                    aria-label={t('chat.composer.send')}
-                    title={t('chat.composer.send')}
-                    disabled={sendDisabled}
-                    onClick={() => void enqueueComposerText(aui, controls)}
-                    className="grid size-8 shrink-0 place-items-center rounded-full bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
+                  <HoverTip
+                    text={t('chat.composer.send')}
+                    shortcut="sendChat"
+                    portal
+                    className="shrink-0"
                   >
-                    <ArrowUp size={17} strokeWidth={2.5} />
-                  </button>
+                    <button
+                      type="button"
+                      aria-label={t('chat.composer.send')}
+                      disabled={sendDisabled}
+                      onClick={() => void enqueueComposerText(aui, controls)}
+                      className="grid size-8 shrink-0 place-items-center rounded-full bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
+                    >
+                      <ArrowUp size={17} strokeWidth={2.5} />
+                    </button>
+                  </HoverTip>
                 )}
               </div>
             </div>

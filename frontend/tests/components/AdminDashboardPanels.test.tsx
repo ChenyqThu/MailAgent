@@ -292,6 +292,19 @@ describe('SystemHealthRow — 只放能回答「要不要动手」的量', () =>
     await waitFor(() => expect(screen.queryByTestId('health-kos-dead')).not.toBeNull())
     expect(screen.getByTestId('health-kos-dead').textContent).toContain('4')
   })
+
+  test('KOS 状态读失败 → 格子不消失，说没读到，点开去入库区重新加载', async () => {
+    primeQueries()
+    kosStatsFn.mockRejectedValue(new Error('E_CLI_FAILED'))
+    statsFn.mockResolvedValue(stats())
+    renderPage()
+
+    const cell = await screen.findByTestId('health-kos-dead')
+    expect(cell.textContent).toContain(i18n.t('admin.healthRow.readFailed'))
+    expect(cell.textContent).not.toContain('E_CLI_FAILED')
+    fireEvent.click(cell)
+    expect(navigateFn).toHaveBeenCalledWith({ to: '/admin/llm', search: { focus: 'kos' } })
+  })
 })
 
 describe('AdminPage — 健康行的格子能点到对应区块', () => {

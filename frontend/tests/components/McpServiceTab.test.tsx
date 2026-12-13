@@ -652,6 +652,29 @@ describe('公网地址校验与引导', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  test('输入框按回车提交；成功只在行内显示「已保存」，不弹提示', async () => {
+    setEnv({})
+    applyEnvPatchMock.mockResolvedValue({ ok: true, changedKeys: [], restartRequired: false })
+    renderTab()
+    const input = await screen.findByLabelText('公网地址')
+    fireEvent.change(input, { target: { value: PUBLIC_URL } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() =>
+      expect(applyEnvPatchMock).toHaveBeenCalledWith({ MAILAGENT_MCP_PUBLIC_URL: PUBLIC_URL })
+    )
+    expect(await screen.findByText('已保存')).toBeTruthy()
+    expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  test('输入法组字中的回车不提交', async () => {
+    setEnv({})
+    renderTab()
+    const input = await screen.findByLabelText('公网地址')
+    fireEvent.change(input, { target: { value: PUBLIC_URL } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(applyEnvPatchMock).not.toHaveBeenCalled()
+  })
+
   test('没写成：说人话，原始错误码不进正文', async () => {
     setEnv({})
     applyEnvPatchMock.mockResolvedValue({

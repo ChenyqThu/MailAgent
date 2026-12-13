@@ -33,11 +33,42 @@ export interface LegacyFlowProps {
   onBack: () => void
 }
 
-const BACKFILL_TASKS = [
-  { name: '邮件正文和附件', sub: '约 1.5 到 2 小时，从 Mail.app 读取，运行时会拖慢收信' },
-  { name: '收件人、抄送和发件人', sub: '约 15 到 25 分钟，从 Notion 读取' },
-  { name: 'AI 优先级和待办', sub: '约 15 到 25 分钟，从 Notion 读取' }
+// command 以后端 `mailagent backfill` 实际提供的子命令为准；没有对应命令的项写 null，界面如实说明。
+const BACKFILL_TASKS: { name: string; sub: string; command: string | null }[] = [
+  {
+    name: '邮件正文和附件',
+    sub: '约 1.5 到 2 小时，从 Mail.app 读取，运行时会拖慢收信',
+    command: 'mailagent backfill body --all'
+  },
+  {
+    name: '收件人、抄送和发件人',
+    sub: '约 15 到 25 分钟，从 Notion 读取',
+    command: 'mailagent backfill metadata --all'
+  },
+  { name: 'AI 优先级和待办', sub: '约 15 到 25 分钟，从 Notion 读取', command: null }
 ]
+
+function BackfillCommand({ name, command }: { name: string; command: string }): React.JSX.Element {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="mt-2 flex items-center gap-2">
+      <code className="mono min-w-0 flex-1 truncate text-[12px] text-ink-fg-1">{command}</code>
+      <button
+        type="button"
+        className="btn-link shrink-0"
+        aria-label={`复制补全${name}的命令`}
+        onClick={() => {
+          void navigator.clipboard.writeText(command).then(
+            () => setCopied(true),
+            () => setCopied(false)
+          )
+        }}
+      >
+        {copied ? '已复制' : '复制'}
+      </button>
+    </div>
+  )
+}
 
 export function LegacyFlow({
   detect,
@@ -323,7 +354,7 @@ export function LegacyFlow({
                   {detect?.oldDataPath ?? '~/Documents/MailAgent'}
                 </div>
                 <div className="text-ink-fg-2">历史邮件</div>
-                <div className="font-mono text-[12px] text-ink-fg text-right">
+                <div className="text-[12px] text-ink-fg text-right tabular-nums">
                   {(detect?.emailCount ?? 0).toLocaleString()} 封
                 </div>
               </div>
@@ -367,7 +398,7 @@ export function LegacyFlow({
                   />
                   {phase === 'copy' ? '正在复制' : '正在升级'}
                 </span>
-                <span className="font-mono text-[12px] text-ink-fg-2">请稍候…</span>
+                <span className="text-[12px] text-ink-fg-2">请稍候…</span>
               </div>
               <ProgressBar indeterminate />
             </div>
@@ -454,13 +485,20 @@ export function LegacyFlow({
                 <li key={b.name} className="ds-card" style={{ padding: '12px 14px' }}>
                   <div className="text-[14px] text-ink-fg">{b.name}</div>
                   <div className="text-[12px] text-ink-fg-2 mt-0.5">{b.sub}</div>
+                  {b.command ? (
+                    <BackfillCommand name={b.name} command={b.command} />
+                  ) : (
+                    <div className="text-[12px] text-ink-fg-3 mt-2">
+                      还没有现成的命令，暂时只能保留旧数据里的这部分内容。
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
             <div className="mt-4">
               <Banner kind="info">
-                这些补全任务不会自动运行，目前也没有界面入口，需要用 MailAgent
-                的命令行工具运行。请先补全正文和收件人信息，再让 Notion 使用本机数据，否则 Notion
+                这些补全任务不会自动运行，目前也没有界面入口，需要在终端里运行上面的命令。同步到
+                Notion 时会用本机的数据，请先运行前两条命令补全正文和收件人信息，否则 Notion
                 里已有的内容可能被空值覆盖。
               </Banner>
             </div>
@@ -677,7 +715,7 @@ export function HalfFlow({ onComplete }: HalfFlowProps): React.JSX.Element {
         </p>
         {state === 'booting' && (
           <div className="w-full mt-7" style={{ maxWidth: 360 }}>
-            <div className="flex items-center justify-between mb-2 text-[12px] font-mono text-ink-fg-2">
+            <div className="flex items-center justify-between mb-2 text-[12px] text-ink-fg-2">
               <span className="flex items-center gap-2">
                 <Icon name="refresh" size={13} cls="spin" /> 正在启动后台服务…
               </span>

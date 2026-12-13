@@ -21,7 +21,7 @@
 // ConnectorQuickPanel.test.tsx 里测，那份文件的入口已随本包从「+」改成滑块。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -376,6 +376,25 @@ describe('ComposerToolsMenu — 响应式二级形态（方案 C）', () => {
     expect(flyout.className).toContain(`left-[${TOOLS_FLYOUT_LEFT}px]`)
     expect(flyout.className).toContain(`w-[${TOOLS_PANEL_W}px]`)
     expect((flyout as HTMLElement).style.left).toBe('')
+  })
+
+  test('键盘（flyout）：→ 把焦点移进二级第一个开关，↑↓ 在二级里移动，← 回到一级那一行', async () => {
+    stubWidth(800)
+    renderMenu()
+    await openMenu()
+    const skills = await screen.findByRole('menuitem', { name: SKILLS_ITEM })
+    skills.focus()
+    fireEvent.keyDown(skills, { key: 'ArrowRight' })
+    const flyout = await screen.findByRole('dialog', { name: SKILLS_ITEM })
+    const first = await within(flyout).findByRole('switch', { name: /Email/ })
+    await waitFor(() => expect(document.activeElement).toBe(first))
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(document.activeElement).not.toBe(first)
+    expect(flyout.contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: SKILLS_ITEM }))
   })
 
   test('🔴 flyout 形态下点二级内部不会把菜单关掉（风险 10 的第一个坑）', async () => {

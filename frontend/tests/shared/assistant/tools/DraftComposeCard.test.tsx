@@ -240,9 +240,11 @@ describe('DraftComposeCard — error detail', () => {
     expect(screen.queryByText(/Type validation failed/)).toBeNull()
   })
 
-  test('a coded domain failure is shown as-is', () => {
+  test('a coded domain failure reads as a reason; the raw text stays in 复制详情', () => {
     render(<DraftComposeCard {...errorProps({ error: '[E_UPSTREAM] imap append refused' })} />)
-    expect(screen.getByText('[E_UPSTREAM] imap append refused')).toBeTruthy()
+    expect(screen.queryByText(/E_UPSTREAM/)).toBeNull()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '让 AI 重试' })).toBeTruthy()
   })
 
   test('no usable detail → the generic sentence stands alone (no empty line)', () => {

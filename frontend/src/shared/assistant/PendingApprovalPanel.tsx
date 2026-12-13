@@ -49,6 +49,7 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { approvalFieldLabel, factHoldsAfter } from '@shared/assistant/approvalFields'
 import { PendingApprovalDetails } from '@shared/assistant/PendingApprovalDetails'
 import { ApprovalActions } from '@shared/assistant/tools/_cardShell'
+import { useApprovalPaletteCommands } from '@shared/assistant/tools/useApprovalPaletteCommands'
 import { useApprovalCard } from '@shared/assistant/tools/approvalKeyboard'
 import { formatToolDisplayTitle } from '@shared/assistant/tools/toolNarration'
 import {
@@ -254,6 +255,13 @@ export function PendingApprovalPanel({
     setRememberTool(false)
     setRememberDomain(false)
   }
+
+  // 与对话里的审批卡一样登记到 ⌘K：重新打开对话后待批准的就是这张卡。
+  useApprovalPaletteCommands(
+    cardProps.ref,
+    pending ? formatToolDisplayTitle(pending.toolName, t) : '',
+    pending != null
+  )
 
   const decide = async (decision: 'approve' | 'reject', reason?: string): Promise<void> => {
     if (!pending) return

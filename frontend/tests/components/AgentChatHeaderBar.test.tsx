@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
@@ -11,6 +11,7 @@ import type { SessionWorkspaceSnapshot } from '@shared/assistant/inspector/deriv
 import { formatSessionTranscriptMarkdown } from '@shared/assistant/formatSessionMarkdown'
 import { AgentChatHeaderBar } from '@shared/components/agents/AgentChatHeaderBar'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { getShortcutById } from '@shared/keymap'
 
 vi.mock('@shared/assistant/assistantIdentity', () => ({
   useAssistantIdentity: () => ({ name: 'Jarvis', avatar: null })
@@ -138,7 +139,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
     expect(callbacks.onRename).toHaveBeenCalledWith('Updated Title')
   })
 
-  test('more menu shows the list shortcuts; copy button says what it does', () => {
+  test('more menu shows the shortcuts; copy button says what it does', () => {
     render(
       <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
         <AgentChatHeaderBar
@@ -163,13 +164,148 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
     expect(i18n.t('agentView.share')).toMatch(/copy/i)
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     for (const [name, id] of [
-      ['Rename', 'sessionsRename'],
-      ['Archive', 'sessionsArchive'],
-      ['Delete chat', 'sessionsDelete']
+      ['Rename', 'chatRename'],
+      ['Archive', 'chatArchive'],
+      ['Delete chat', 'chatDelete']
     ] as const) {
       const item = screen.getByRole('button', { name })
       expect(item.querySelector('kbd')?.textContent).toBe(shortcutDisplay(id))
     }
+  })
+
+  test('P / E / F2 / ⌫ act on the open chat while focus is in the conversation, not in an input', () => {
+    const callbacks = {
+      onTogglePin: vi.fn(),
+      onArchive: vi.fn(),
+      onRestore: vi.fn(),
+      onDelete: vi.fn()
+    }
+    function Harness(): React.JSX.Element {
+      const panelRef = useRef<HTMLDivElement>(null)
+      return (
+        <div>
+          <button type="button">outside</button>
+          <div ref={panelRef} tabIndex={-1} data-testid="chat-panel">
+            <AgentChatHeaderBar
+              sessionId={10}
+              sessionTitle="Architecture Sync"
+              isPinned={false}
+              isArchived={false}
+              browserOpen={false}
+              browserActive={false}
+              panelRef={panelRef}
+              onNew={vi.fn()}
+              onShare={vi.fn()}
+              onToggleBrowser={vi.fn()}
+              onRename={vi.fn()}
+              {...callbacks}
+            />
+            <textarea aria-label="composer" />
+          </div>
+        </div>
+      )
+    }
+    render(
+      <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
+        <Harness />
+      </InspectorProvider>
+    )
+    const panel = screen.getByTestId('chat-panel')
+    panel.focus()
+    fireEvent.keyDown(panel, { key: 'p' })
+    fireEvent.keyDown(panel, { key: 'e' })
+    fireEvent.keyDown(panel, { key: 'Backspace' })
+    expect(callbacks.onTogglePin).toHaveBeenCalledTimes(1)
+    expect(callbacks.onArchive).toHaveBeenCalledTimes(1)
+    expect(callbacks.onDelete).toHaveBeenCalledTimes(1)
+
+    fireEvent.keyDown(panel, { key: 'F2' })
+    expect((screen.getByLabelText('Rename') as HTMLInputElement) === document.activeElement).toBe(
+      true
+    )
+    fireEvent.keyDown(screen.getByLabelText('Rename'), { key: 'Escape' })
+
+    // 输入框里是打字；焦点在对话外面时不归这里管。
+    const composer = screen.getByLabelText('composer')
+    composer.focus()
+    fireEvent.keyDown(composer, { key: 'p' })
+    const outside = screen.getByRole('button', { name: 'outside' })
+    outside.focus()
+    fireEvent.keyDown(outside, { key: 'e' })
+    expect(callbacks.onTogglePin).toHaveBeenCalledTimes(1)
+    expect(callbacks.onArchive).toHaveBeenCalledTimes(1)
+  })
+
+  test('focus on a pending approval card: ⌫ / E / P do not act on the whole chat', () => {
+    const callbacks = { onTogglePin: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn() }
+    function Harness(): React.JSX.Element {
+      const panelRef = useRef<HTMLDivElement>(null)
+      return (
+        <div ref={panelRef} tabIndex={-1}>
+          <AgentChatHeaderBar
+            sessionId={10}
+            sessionTitle="Architecture Sync"
+            isPinned={false}
+            isArchived={false}
+            browserOpen={false}
+            browserActive={false}
+            panelRef={panelRef}
+            onNew={vi.fn()}
+            onShare={vi.fn()}
+            onToggleBrowser={vi.fn()}
+            onRename={vi.fn()}
+            onRestore={vi.fn()}
+            {...callbacks}
+          />
+          {/* 待批准卡出现时会自己拿焦点；它的拒绝键是 ⌘⌫。 */}
+          <div data-approval-card="true" role="group" tabIndex={-1} data-testid="card">
+            <button type="button">Approve</button>
+          </div>
+        </div>
+      )
+    }
+    render(
+      <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
+        <Harness />
+      </InspectorProvider>
+    )
+    const card = screen.getByTestId('card')
+    card.focus()
+    fireEvent.keyDown(card, { key: 'Backspace' })
+    fireEvent.keyDown(card, { key: 'e' })
+    const approve = screen.getByRole('button', { name: 'Approve' })
+    approve.focus()
+    fireEvent.keyDown(approve, { key: 'p' })
+    expect(callbacks.onDelete).not.toHaveBeenCalled()
+    expect(callbacks.onArchive).not.toHaveBeenCalled()
+    expect(callbacks.onTogglePin).not.toHaveBeenCalled()
+  })
+
+  test('header and more menu show the chat-scoped keys', () => {
+    render(
+      <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
+        <AgentChatHeaderBar
+          sessionId={10}
+          sessionTitle="Architecture Sync"
+          isPinned={false}
+          isArchived={false}
+          browserOpen={false}
+          browserActive={false}
+          onNew={vi.fn()}
+          onShare={vi.fn()}
+          onToggleBrowser={vi.fn()}
+          onTogglePin={vi.fn()}
+          onRename={vi.fn()}
+          onArchive={vi.fn()}
+          onRestore={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      </InspectorProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const item = screen.getByRole('button', { name: 'Delete chat' })
+    expect(item.querySelector('kbd')?.textContent).toBe(shortcutDisplay('chatDelete'))
+    expect(getShortcutById('chatDelete')?.scope).toBe('chat')
   })
 
   test('archived chat: no pin button in the header, restore takes its place', () => {

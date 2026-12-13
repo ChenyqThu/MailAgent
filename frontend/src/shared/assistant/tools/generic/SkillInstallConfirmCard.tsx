@@ -20,7 +20,13 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 
 import { buildToolA2UIPayload, type SkillInstallConfirmCardProps } from '../a2ui'
-import { ApprovalActions, CardFailure, CardFrame, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardFailure,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 // Resolve serve-api base URL for direct fetch calls (mirrors CustomAiSection.resolveApiBaseUrl;
@@ -221,7 +227,11 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
               })}
         </div>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.skillInstallConfirmCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.skillInstallConfirmCard.error')}
+          action={t('chat.skillInstallConfirmCard.title')}
+          result={result}
+        />
       ) : (
         <>
           <div className="break-all font-mono text-meta text-ink-fg">{qid}</div>

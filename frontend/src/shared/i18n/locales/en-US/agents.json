@@ -12,11 +12,11 @@
     },
     "addCustomMcp": "Add custom MCP",
     "composioAccount": "Composio account",
-    "directTrackNote": "Connects directly to the official MCP endpoint (the OAuth page is the vendor's own) — no third-party relay, no API key required.",
-    "managedLocalTrackNote": "Installs and runs locally on this machine via stdio — no Composio cloud relay, zero credentials stored off-device.",
+    "directTrackNote": "Connects straight to the service's own interface, and the sign-in page is the service's own — no third-party relay, no API key required.",
+    "managedLocalTrackNote": "Installs on this computer and runs as a separate local program — no Composio cloud relay, and no credentials kept by a third party.",
     "toolCountUnknown": "Tool list arrives after connecting",
     "switchTrack": "Use the other connection method (disconnects and clears the current config)",
-    "supersededByDirect": "This connection runs through Composio, but the service now ships as a direct connection to the official endpoint (no third-party approval needed). Use “Use the other connection method” to disconnect and clear its config, then reconnect directly from the catalog.",
+    "supersededByDirect": "This connection runs through Composio, but the service now connects straight to the service itself (no third-party approval needed). Use “Use the other connection method” to disconnect and clear its config, then reconnect directly from the catalog.",
     "updates": {
       "checkButton": "Check updates",
       "checking": "Checking…",
@@ -33,22 +33,22 @@
       "syncNow": "Sync tools",
       "updatedToast": "Updated {name}",
       "updateFailed": "Update failed",
-      "desktopUpstreamNote": "Upstream GitHub released {upstream}; this client pins hash-verified {pinned}."
+      "desktopUpstreamNote": "Upstream GitHub released {upstream}; this app uses {pinned}, whose file fingerprint has been checked."
     },
     "builtinGroupDesc": {
       "email_write": "High-frequency reversible email actions: flag / archive / pin / resync to Notion.",
-      "draft": "Create and edit local drafts; sending has its own confirmation card.",
-      "web": "Web search and page fetching (URLs and query strings leave the machine).",
+      "draft": "Create and edit local drafts. Sending mail has its own approval and isn't affected here.",
+      "web": "Web search and page fetching (web addresses and search terms are sent to outside services).",
       "calendar": "Reschedule / RSVP / delete calendar events (delete is destructive).",
-      "capability": "Skill toggles and identity-document changes (all with history and rollback).",
+      "capability": "Skill toggles, identity-document changes and the like (all keep a history and can be undone).",
       "supply": "Installs and uninstalls skills, and creates, edits, reads and validates skill drafts. Every install asks you to confirm twice.",
       "agents": "Create / update / delete / run-now for Custom Agents, plus calling an Agent from chat.",
       "exec": "Reads and writes local files and runs commands. Commands ask for your approval each time by default; approval-free commands are managed under “Automation policy”.",
-      "outbound": "Sending email and outbound-call tools (irreversible or data-egress; always confirm by default)."
+      "outbound": "Sending email, and tools that hand data to outside services. These actions can't be undone or send data off this computer, so they need approval by default."
     },
     "builtinReadOnlyTools": {
-      "supply": "This group also includes read-only tools that need no approval setting: skill_draft_read and skill_draft_validate.",
-      "agents": "This group also includes read-only tools that need no approval setting: custom_agent_list and custom_agent_get."
+      "supply": "This group also has two read-only tools that need no approval setting: read a skill draft and check a skill draft.",
+      "agents": "This group also has two read-only tools that need no approval setting: list Custom Agents and view a Custom Agent."
     },
     "settingsLink": {
       "movedTitle": "Moved to Tools & MCP",
@@ -411,7 +411,7 @@
       "enable": "Enable this Agent",
       "prompt": "Report Prompt",
       "promptHint": "tune the report's voice",
-      "promptNote": "Counts, internal_ids and links are authoritatively filled by the system; the prompt only affects prose, grouping and selection.",
+      "promptNote": "Mail counts, email numbers and links are filled in by the system; the prompt only affects wording, grouping and what gets picked.",
       "contextDocs": "Injected identity docs",
       "contextDocsHint": "Checked docs are injected into the report-generation prompt",
       "contextDocsNote": "Checked identity docs are injected into the report-generation system prompt (default: SOUL + USER; none checked = no injection).",
@@ -435,7 +435,7 @@
       "model": "Model",
       "kos": "Consult Knowledge Brain",
       "kosHint": "For key projects and senders, add related notes from Knowledge Brain",
-      "promptPlaceholder": "Empty = built-in chief-of-staff persona (auto per daily/weekly/monthly); type to override",
+      "promptPlaceholder": "Leave empty to use the built-in default style (picked per daily/weekly/monthly); anything you type replaces it",
       "triggerMode": "Trigger",
       "triggerHint": "Lookback basis",
       "trigger": {
@@ -505,21 +505,22 @@
         "notion_context": "Notion context page"
       },
       "contextPageId": "Notion context page ID",
-      "contextPageIdPlaceholder": "Notion page ID (LLM_CONTEXT_PAGE_ID)",
-      "contextPageIdHint": "This Notion page's body is injected as reference context into the classification prompt (empty = not injected). env LLM_CONTEXT_PAGE_ID, restart required.",
+      "contextPageIdPlaceholder": "Notion page ID",
+      "contextPageIdHint": "This Notion page's body is added to the classification prompt as reference background (leave empty to add nothing). Changes take effect after the background service restarts.",
+      "contextPageIdTechnical": "Matching setting: LLM_CONTEXT_PAGE_ID",
       "doc": {
         "soul": "Soul",
         "agent": "Agent",
         "rules": "Rules",
         "user": "User prefs"
       },
-      "webReadOnly": "Remote web is read-only: enable state, reference context source and context page ID can't be changed (desktop only); model, fallback and doc selection remain editable.",
-      "fallback": "Fallback model",
+      "webReadOnly": "Remote web is read-only: enable state, reference context source and Notion context page ID can't be changed (desktop only); model, backup model and doc selection remain editable.",
+      "fallback": "Backup model",
       "fallbackFollowGlobal": "Follow global ({model})",
       "fallbackGlobalUnset": "not set",
       "fallbackNone": "(none)",
       "promptView": "Classification prompt",
-      "promptViewHint": "The mailbox prompt files actually used for classification — one for inbox, one for sent; edit directly, changes take effect on save (no restart needed); identity/preferences come from the docs checked above",
+      "promptViewHint": "The prompt files actually used for classification — one for inbox, one for sent; edit directly, changes take effect on save (no restart needed); identity/preferences come from the docs checked above",
       "promptTab": {
         "inbox": "Inbox",
         "sent": "Sent"
@@ -570,10 +571,10 @@
     "projectProgress": {
       "subtitle": "Matched report emails auto-parse xlsx → sync into the Notion progress database",
       "masterOff": "Master off",
-      "masterOnNote": "Master switch is on (env PROJECT_PROGRESS_SYNC_ENABLED). The enable toggle and trigger rules below take effect on save.",
+      "masterOnNote": "Master switch is on. The enable toggle and trigger rules below take effect on save.",
       "masterOffNote": "Master switch is off: the sync will not run. Turn on the master switch below (requires a service restart after saving); the enable toggle and trigger rules are still saved as usual.",
       "master": "Sync master switch",
-      "masterHint": "Env PROJECT_PROGRESS_SYNC_ENABLED; requires a backend restart to take effect",
+      "masterHint": "Takes effect after the background service restarts",
       "subjectPattern": "Subject regex",
       "subjectPatternHint": "Regex against the email subject; a match marks it as a project report (required)",
       "subjectPlaceholder": "e.g. \\[weekly\\] project progress",
@@ -581,14 +582,14 @@
       "senderPatternHint": "Case-insensitive substring match on the address; empty = any sender",
       "senderPlaceholder": "e.g. weekly@corp.com",
       "database": "Progress database ID",
-      "databaseHint": "Env PROJECT_PROGRESS_DATABASE_ID (Notion database UUID); requires a restart to take effect",
+      "databaseHint": "The Notion database ID; takes effect after the background service restarts",
       "databaseUnset": "(not configured — sync will fail)",
       "filterBu": "BU filter (optional)",
-      "filterBuHint": "Exact match on the xlsx BU column; other BUs are dropped; empty = no filter. Env PROJECT_PROGRESS_FILTER_BU; requires a restart",
+      "filterBuHint": "Exact match on the spreadsheet's BU column; other BUs are dropped; empty = no filter. Takes effect after the background service restarts",
       "filterBuPlaceholder": "TPS-ENBU",
       "capability": "Built-in capability",
       "capabilityChip": "Project report sync script · built-in, always on",
-      "capabilityNote": "Runs as a deterministic Python sync script (xlsx parsing → Notion writes) — it does not go through the AI engine and is not part of the skill system, so other skills can't be mounted; use the enable toggle above to stop the whole agent.",
+      "capabilityNote": "Runs as a fixed sync script (reads the spreadsheet, then writes to Notion). It doesn't use AI, and skills can't be added or removed; use the enable toggle above to stop the whole agent.",
       "webReadOnly": "Remote web is read-only: master switch / database ID / BU filter can't be changed (desktop only); the enable toggle and trigger rules remain editable.",
       "envSaveError": "Failed to save environment variables",
       "errEmptyTrigger": "Subject regex and sender cannot both be empty (use the enable toggle above to disable)",
@@ -946,7 +947,7 @@
         "capability": {
           "domain_write": "Auto-run write tool",
           "exec": "Auto-run skill script",
-          "web": "Allow web domain"
+          "web": "Visit web domain without approval"
         },
         "modeDerived": "Applies to: {mode} (follows its triggers; can't be picked separately)",
         "mode": {
@@ -977,11 +978,11 @@
           "path_within": "Absolute directory prefix, e.g. /Users/me/exports"
         },
         "cwdPin": "Pin the working directory to this skill's folder",
-        "errToolRequired": "Pick the write tool to allow.",
+        "errToolRequired": "Pick the write tool that needs no approval.",
         "errEntryRequired": "Pick a skill and its entry script.",
         "errInterpreterAbs": "The interpreter must be an absolute path (starting with /).",
         "errArgEmpty": "Argument values cannot be empty.",
-        "errOriginRequired": "Enter the domain or full URL to allow.",
+        "errOriginRequired": "Enter the domain or full web address that can be visited without approval.",
         "originPlaceholder": "Domain or full URL, e.g. api.vendor.com or https://api.vendor.com",
         "originHint": "With “Allowlisted domains only”, it can open this site without asking you. Saved as protocol://domain:port; a different port or subdomain counts as a different site, and subdomains aren't included automatically.",
         "warnTitle": "High risk: approval-free execution",
@@ -1001,7 +1002,7 @@
         "mounts": {
           "label": "Skills",
           "hint": "Which skills it can use while running on its own. It can't use tools from skills that aren't mounted, and mounting a skill that's turned off in Settings has no effect.",
-          "defaultTag": "default mount set (email / search / report)",
+          "defaultTag": "Default skills: mail handling, search, reports",
           "empty": "No skills attached yet.",
           "add": "Attach skills",
           "loadError": "Couldn't load the skill list."
@@ -1127,7 +1128,7 @@
     "matterFollowup": {
       "title": "Matter follow-up",
       "badge": "Per-matter rules",
-      "settingsIntro": "These follow-up defaults are shared by every matter: save the task contract with Save; model and web settings apply as soon as you change them. A single matter's own follow-up rule is edited on that matter's page.",
+      "settingsIntro": "These follow-up defaults are shared by every matter: save the instructions with Save; model and web access settings apply as soon as you change them. A single matter's own follow-up rule is edited on that matter's page.",
       "perMatterTitle": "Per-matter follow-up rules",
       "perMatterNote": "How often it follows up and what it looks at is decided by each matter's own follow-up rule — edit it in that matter's follow-up settings on the matters page."
     },

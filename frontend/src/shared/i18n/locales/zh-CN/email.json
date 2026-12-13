@@ -782,7 +782,8 @@
       "gateMissing": "入库开关已开，但以下配置缺失 —— 邮件不会被推进知识库，这里也就没有数据可显示：",
       "gateMissingHow": "在「设置 → 知识库与集成 → 知识大脑 (KOS) → 高级」里填好入库用的 Client ID 和 Client Secret，然后重启 MailAgent。",
       "gateMissingAction": "去设置",
-      "loadError": "没能读取知识库入库的统计"
+      "loadError": "没能读取知识库入库的统计",
+      "statusLoadError": "没能读取知识库入库状态"
     }
   },
   "searchTab": {

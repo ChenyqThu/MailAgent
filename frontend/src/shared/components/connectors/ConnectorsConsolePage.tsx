@@ -29,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
   Check,
+  KeyRound,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -45,6 +46,7 @@ import { useEnvStore } from '@shared/state/env'
 import { useDomainCollapsed, useNavShell } from '@shared/state/nav-shell'
 import { toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { fetchConnectorToolsEnabled } from '@shared/components/settings/custom-ai/shared'
 import { EnvField } from '@shared/components/settings/parts/EnvField'
@@ -62,6 +64,7 @@ import {
   COMPOSIO_KEY_CLEAR_SCOPE,
   isWebBuild,
   parseItemParam,
+  STATUS_LABEL_KEYS,
   resolveCatalogTrack,
   selectionToItemParam,
   toastConnectorFailure,
@@ -162,13 +165,22 @@ function moveSelection(event: React.KeyboardEvent<HTMLElement>): void {
   next.click()
 }
 
-/** 已连行的状态点：connected 绿勾 / error·needs_reauth 红点 / 其余灰点。 */
+/** 已连行的状态点：connected 绿勾 / error 红色感叹号 / needs_reauth 钥匙 / 其余灰点。
+ *  出问题的两种带悬停说明和读屏文字，不用点开也分得清是去重新授权还是去排查。 */
 function StatusDot({ status }: { status: ConnectorSummary['status'] }): React.ReactElement {
+  const { t } = useTranslation()
   if (status === 'connected') {
     return <Check className="size-3.5 shrink-0 text-ok" aria-hidden="true" />
   }
   if (status === 'error' || status === 'needs_reauth') {
-    return <AlertCircle className="size-3.5 shrink-0 text-fail" aria-hidden="true" />
+    const label = t(STATUS_LABEL_KEYS[status])
+    const Icon = status === 'error' ? AlertCircle : KeyRound
+    return (
+      <HoverTip text={label} side="right" portal className="shrink-0">
+        <Icon className="size-3.5 shrink-0 text-fail" aria-hidden="true" />
+        <span className="sr-only">{label}</span>
+      </HoverTip>
+    )
   }
   return <span aria-hidden="true" className="mx-1 size-1.5 shrink-0 rounded-full bg-ink-fg-3" />
 }
@@ -572,19 +584,29 @@ export function ConnectorsConsolePage(): React.ReactElement {
             key={c.connector_id}
             {...rowProps({ kind: 'connector', id: c.connector_id })}
             right={
-              <span className="text-aux text-ink-fg-3">
-                {c.is_custom === true
-                  ? c.transport === 'stdio'
-                    ? 'stdio'
-                    : c.transport === 'sse'
-                      ? 'SSE'
-                      : 'HTTP'
-                  : c.source === 'composio'
+              c.is_custom === true ? (
+                <HoverTip
+                  text={c.transport === 'stdio' ? 'stdio' : c.transport === 'sse' ? 'SSE' : 'HTTP'}
+                  side="left"
+                  portal
+                >
+                  <span className="text-aux text-ink-fg-3">
+                    {t(
+                      c.transport === 'stdio'
+                        ? 'settings.connectors.custom.rowLocal'
+                        : 'settings.connectors.custom.rowRemote'
+                    )}
+                  </span>
+                </HoverTip>
+              ) : (
+                <span className="text-aux text-ink-fg-3">
+                  {c.source === 'composio'
                     ? t('settings.connectors.viaComposio')
                     : c.source === 'managed_local'
                       ? t('settings.connectors.viaManagedLocal')
                       : t('settings.connectors.viaDirect')}
-              </span>
+                </span>
+              )
             }
           >
             <StatusDot status={c.status} />

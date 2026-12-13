@@ -190,7 +190,8 @@ describe('SendApprovalCard — done (output-available)', () => {
       />
     )
     expect(screen.getByText(/邮件已发送/)).toBeTruthy()
-    expect(screen.getByText(/sent-1@corp.test/)).toBeTruthy()
+    // Message-ID 对用户没有意义，不进正文。
+    expect(screen.queryByText(/sent-1@corp.test/)).toBeNull()
   })
 })
 
@@ -286,6 +287,39 @@ describe('SendApprovalCard — approved send waits 10 s and can be undone', () =
     await waitFor(() => expect(screen.getByText(/邮件已发送/)).toBeTruthy())
     expect(screen.queryByRole('button', { name: '撤销' })).toBeNull()
     expect(useToastStore.getState().items).toHaveLength(0)
+  })
+
+  test('the status pill follows the queued send, not the tool result', async () => {
+    renderQueued(new Date(Date.now() + 10_000).toISOString())
+    expect(await screen.findByText('排队中')).toBeTruthy()
+    expect(screen.queryByText(i18n.t('chat.approvalShell.phase.done'))).toBeNull()
+  })
+
+  test.each([
+    ['sent', '已发送'],
+    ['cancelled', '已撤销'],
+    ['failed', '没有发出']
+  ])('pill for a %s send says %s', async (status, label) => {
+    api.email.getScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status })
+    renderQueued(new Date(Date.now() - 60_000).toISOString())
+    expect(await screen.findByText(label)).toBeTruthy()
+    expect(screen.queryByText(i18n.t('chat.approvalShell.phase.done'))).toBeNull()
+  })
+
+  test('status lookup fails during the countdown: the pill still says queued, matching the line', async () => {
+    api.email.getScheduledSend.mockRejectedValue(new Error('offline'))
+    renderQueued(new Date(Date.now() + 10_000).toISOString())
+    await waitFor(() => expect(api.email.getScheduledSend).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.getByText(/10 秒后发出|9 秒后发出/)).toBeTruthy()
+    expect(screen.getByText('排队中')).toBeTruthy()
+    expect(screen.queryByText(i18n.t('chat.approvalShell.phase.sendUnknown'))).toBeNull()
+  })
+
+  test('status lookup failed after the countdown: the pill says the result is unknown', async () => {
+    api.email.getScheduledSend.mockRejectedValue(new Error('offline'))
+    renderQueued(new Date(Date.now() - 60_000).toISOString())
+    expect(await screen.findByText(i18n.t('chat.approvalShell.phase.sendUnknown'))).toBeTruthy()
   })
 
   test('undone elsewhere → the card says it was not sent', async () => {

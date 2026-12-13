@@ -574,4 +574,31 @@ describe('LegacyFlow', () => {
       Array.from(document.querySelectorAll('.wiz-footer button')).map((b) => b.textContent?.trim())
     ).toEqual(['进入主窗口'])
   })
+
+  test('补全任务给出能复制的命令；没有命令的那项如实说明', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    ipcMock.legacyInherit.mockResolvedValue({ ok: true })
+    ipcMock.legacyMigrate.mockResolvedValue({ ok: true, dbVersionBefore: 10, dbVersionAfter: 90 })
+    ipcMock.legacyVerify.mockResolvedValue({
+      verified: true,
+      checks: [{ key: 'email_rows', label: '能读到历史邮件', pass: true }]
+    })
+    render(
+      <LegacyFlow
+        detect={{ found: true, dbVersion: 10, emailCount: 3 }}
+        onComplete={noop}
+        onRollback={noop}
+        onBack={noop}
+      />
+    )
+    await click(/安全复制并迁移/)
+    await click(/查看补全建议/)
+    expect(screen.getByText('mailagent backfill body --all')).toBeTruthy()
+    expect(screen.getByText('mailagent backfill metadata --all')).toBeTruthy()
+    expect(screen.getByText(/还没有现成的命令/)).toBeTruthy()
+    await click(/复制补全邮件正文和附件的命令/)
+    expect(writeText).toHaveBeenCalledWith('mailagent backfill body --all')
+    expect(screen.getByText(/在终端里运行/)).toBeTruthy()
+  })
 })

@@ -82,6 +82,10 @@ const FLYOUT_POS_CLASS = 'left-[214px] w-[268px]'
 
 type ToolsView = 'root' | 'connectors' | 'skills'
 
+/** 并排二级里能用键盘走到的控件。 */
+const FLYOUT_CONTROL =
+  'button:not(:disabled), [role="switch"]:not([disabled]), a[href], input:not(:disabled)'
+
 /** 技能二级内容：一行一个 skill（名称 + 工具数 + 开关）。开关与设置页共用 `useSkillToggle`
  *  （同一个 `qk.skills()` 缓存），两处即时同步，不存在「这里开了、设置页还显示关」的分裂。 */
 function SkillsQuickContent(): React.JSX.Element {
@@ -230,6 +234,47 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
     triggerRef,
     focusKey: flyout ? 'root' : view
   })
+
+  // 并排形态下一级不换内容：→ 打开二级后把焦点送进二级第一个控件（二级可能还在入场，逐帧重试）。
+  const focusFlyoutSoon = (): void => {
+    let tries = 0
+    const step = (): void => {
+      const target = flyRef.current?.querySelector<HTMLElement>(FLYOUT_CONTROL)
+      target?.focus()
+      if (target && document.activeElement === target) return
+      if (++tries < 20) requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  }
+  const onRootKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[aria-haspopup]')
+    if (flyout && e.key === 'ArrowRight' && row !== null) {
+      e.preventDefault()
+      row.click()
+      focusFlyoutSoon()
+      return
+    }
+    onMenuKeyDown(e)
+  }
+  /** 二级里 ↑↓ 在开关和按钮之间移动，← 回到一级里展开它的那一行。开关本身就认空格和回车。 */
+  const onFlyoutKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      popRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus()
+      setView('root')
+      return
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const controls = Array.from(
+      flyRef.current?.querySelectorAll<HTMLElement>(FLYOUT_CONTROL) ?? []
+    )
+    if (controls.length === 0) return
+    e.preventDefault()
+    const at = controls.indexOf(document.activeElement as HTMLElement)
+    const step = e.key === 'ArrowDown' ? 1 : -1
+    const next = at < 0 ? 0 : Math.min(controls.length - 1, Math.max(0, at + step))
+    controls[next]?.focus()
+  }
 
   // 🔴 view 复位放在**开**的那一侧（不在 close()）：接了退场动画之后，关闭时把 view 拨回
   // 'root' 会让二级面板在淡出的 120ms 里当场变回一级菜单（ComposerPlusMenu 的同款教训，
@@ -391,7 +436,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
           ref={popRef}
           role={flyout || view === 'root' ? 'menu' : 'dialog'}
           aria-label={flyout || view === 'root' ? label : subLabel}
-          onKeyDown={onMenuKeyDown}
+          onKeyDown={onRootKeyDown}
           className={cn(
             POPOVER_SHELL,
             'left-0',
@@ -441,13 +486,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
           ref={flyRef}
           role="dialog"
           aria-label={subLabel}
-          onKeyDown={(e) => {
-            // ← 回到一级里展开它的那一行。
-            if (e.key !== 'ArrowLeft') return
-            e.preventDefault()
-            popRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus()
-            setView('root')
-          }}
+          onKeyDown={onFlyoutKeyDown}
           // 并排：贴着一级的右缘长出来（同一个 relative 容器里的绝对定位兄弟，见文件头
           // 「不 portal」的理由）。
           className={cn(POPOVER_SHELL, FLYOUT_POS_CLASS)}

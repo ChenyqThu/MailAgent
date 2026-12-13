@@ -10,7 +10,13 @@ import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type SkillToggleCardProps } from '../a2ui'
-import { ApprovalActions, ApprovalIcon, CardFrame, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  ApprovalIcon,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 function propsOf(toolName: string, args: unknown, result: unknown): SkillToggleCardProps {
@@ -60,7 +66,11 @@ export function SkillToggleCard(props: ToolCallMessagePartProps): React.JSX.Elem
           </span>
         </div>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.skillToggleCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.skillToggleCard.error')}
+          action={t(en ? 'chat.skillToggleCard.titleEnable' : 'chat.skillToggleCard.titleDisable')}
+          result={result}
+        />
       ) : (
         <>
           <div className="text-aux text-ink-fg">

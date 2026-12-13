@@ -32,18 +32,20 @@
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { AlertTriangle, Database } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Database, RefreshCw } from 'lucide-react'
 
 import type { KosIngestGate, KosStatsData } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import i18n from '@shared/i18n'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
 import { formatRelative } from '@shared/lib/formatRelative'
 import { qk } from '@shared/lib/queryKeys'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { Sparkline } from '@shared/components/ui/sparkline'
 import { SkeletonCard } from '@shared/components/feedback/LoadingSkeleton'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 
 import { StatCard } from './StatCard'
@@ -176,14 +178,41 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
   })
 
   const labelClass = useStatLabelClass()
+  // 「未探测 / 可达 / 不可达」在中文界面不放等宽字体。
+  const healthFont = useCjkMonoSwap('font-mono', 'font-sans')
 
   // ① 还没有数据（真·冷启 / 取数失败）→ 判据是「这台机器到底有没有这块区」：
   //    - 上一轮已知 active（换 range、5 分钟内重进）→ 在取就给占位骨架保住高度，
   //      取失败就说没读到并给「重新加载」，不能一直停在骨架上；
-  //    - 一无所知（首次进入）→ 仍整区不渲染。入库默认关 = 绝大多数机器，给它们
-  //      先闪一块骨架再抹掉，比什么都不显示更糟。
+  //    - 一无所知（首次进入）→ 在取时不渲染：入库默认关 = 绝大多数机器，给它们
+  //      先闪一块骨架再抹掉，比什么都不显示更糟。取失败则只给一行紧凑的失败说明，
+  //      不能无声消失（不知道入库开没开，所以不画区标题）。
   if (!statsQ.data) {
-    if (cachedGate(qc) !== 'active') return null
+    if (cachedGate(qc) !== 'active') {
+      if (!statsQ.isError) return null
+      const described = describeError(statsQ.error, t)
+      return (
+        <div
+          className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-2"
+          data-testid="kos-ingest-error"
+          data-section="kos"
+          role="status"
+        >
+          <AlertCircle className="size-3.5 shrink-0 text-coral" aria-hidden="true" />
+          <span>{t('kos.ingest.statusLoadError')}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={statsQ.isFetching}
+            onClick={() => void statsQ.refetch()}
+          >
+            <RefreshCw strokeWidth={2} />
+            {t('common.reload')}
+          </Button>
+          {described.details !== '' && <CopyDetailsButton details={described.details} />}
+        </div>
+      )
+    }
     if (!statsQ.isError) return <IngestSkeleton />
     return (
       <section className="space-y-3" data-testid="kos-ingest-error" data-section="kos">
@@ -340,9 +369,11 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
             <div className="flex items-center justify-between gap-3">
               <span className="text-ink-fg-2">{t('kos.ingest.healthLastCheck')}</span>
               {healthOk == null ? (
-                <span className="font-mono text-ink-fg-3">{t('kos.ingest.healthUnknown')}</span>
+                <span className={cn(healthFont, 'text-ink-fg-3')}>
+                  {t('kos.ingest.healthUnknown')}
+                </span>
               ) : (
-                <span className="font-mono" title={healthTitle}>
+                <span className={healthFont} title={healthTitle}>
                   <span className={healthOk ? 'text-ok' : 'text-fail'}>
                     {healthOk ? t('kos.ingest.healthOk') : t('kos.ingest.healthDown')}
                   </span>

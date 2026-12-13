@@ -16,10 +16,11 @@ import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch } from '@shared/state/env'
-import { toastSuccess } from '@shared/state/toast'
 
 import { envErrorDetail, settleEnvWrite } from '../../parts/envWrite'
 import { Row } from '../../parts/Row'
+import { SavedIndicator } from '../../parts/SavedIndicator'
+import { useSaveStatus } from '../../parts/saveStatus'
 import { Section } from '../../parts/Section'
 import {
   CLOUDFLARE_TUNNEL_DOCS_URL,
@@ -109,24 +110,28 @@ export function ConnectionSection({
     setDraft(savedPublicUrl)
   }
   const [saving, setSaving] = React.useState(false)
+  const [saveStatus, setSaveStatus] = useSaveStatus()
   const [probing, setProbing] = React.useState(false)
   const [urlError, setUrlError] = React.useState<PublicUrlError | null>(null)
 
   const trimmed = draft.trim()
 
   async function handleSave(): Promise<void> {
+    if (isWeb || saving || trimmed === savedPublicUrl) return
     const invalid = validatePublicUrl(trimmed)
     setUrlError(invalid)
     if (invalid) return
     setSaving(true)
+    setSaveStatus('saving')
     try {
       settleEnvWrite(
         await applyEnvPatch({ [PUBLIC_URL_ENV_KEY]: trimmed === '' ? null : trimmed }),
         { hotReload: true }
       )
-      toastSuccess(t('settings.mcp.publicUrl.saved'))
+      setSaveStatus('saved')
       void queryClient.invalidateQueries({ queryKey: qk.mcpService.status() })
     } catch (error) {
+      setSaveStatus('failed')
       toastFailure({
         title: t('settings.mcp.publicUrl.saveFailed'),
         error,
@@ -218,6 +223,7 @@ export function ConnectionSection({
         label={t('settings.mcp.publicUrl.label')}
         helper={probeLine ?? t('settings.mcp.publicUrl.hint')}
         htmlFor="mcp-public-url"
+        status={<SavedIndicator status={saveStatus} />}
       >
         <div className="flex flex-col items-end gap-1">
           <div className="flex items-center gap-1.5">
@@ -227,6 +233,11 @@ export function ConnectionSection({
               onChange={(e) => {
                 setDraft(e.target.value)
                 setUrlError(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                void handleSave()
               }}
               placeholder="https://mcp.example.com/mcp"
               className="w-[240px] font-mono"

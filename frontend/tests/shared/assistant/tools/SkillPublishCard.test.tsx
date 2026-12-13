@@ -60,7 +60,11 @@ describe('SkillPublishCard', () => {
 
     await waitFor(() => expect(screen.getByText(/server-triage/)).toBeTruthy())
     expect(screen.getByText(/SKILL\.md/)).toBeTruthy()
-    expect(screen.getByText(/abcdef012345/)).toBeTruthy()
+    // 校验码只给前 8 位并写明是什么；启用与否说人话，不是 yes / no。
+    expect(screen.getByText(/Checksum abcdef01\b/)).toBeTruthy()
+    expect(screen.queryByText(/abcdef012345/)).toBeNull()
+    expect(screen.getByText(i18n.t('chat.skillPublishCard.enabledNo'))).toBeTruthy()
+    expect(screen.queryByText(/: no$/)).toBeNull()
     expect(screen.queryByText('model-lie')).toBeNull()
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/agent/skills/drafts/mail-triage-012345abcdef'),

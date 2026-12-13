@@ -446,6 +446,7 @@ export function ProviderDetailPane({
                     value={customIconDraft}
                     onChange={(e) => setCustomIconDraft(e.target.value)}
                     placeholder={t('settings.providers.iconPicker.customPlaceholder')}
+                    aria-label={t('settings.providers.iconPicker.customAria')}
                     className="h-7 flex-1 text-aux"
                   />
                   <Button

@@ -257,6 +257,16 @@ export function SystemHealthRow({
       tone: dead > 0 ? 'warn' : 'ok',
       hint: t('admin.healthRow.kosDeadHint')
     })
+  } else if (kosGate === null && kosQ.isError) {
+    // 读失败时不知道入库开没开，但不能让这格无声消失：说没读到，点开去入库区重新加载。
+    items.push({
+      key: 'kos-dead',
+      target: 'kos-dead',
+      label: t('admin.healthRow.kosDead'),
+      value: t('admin.healthRow.readFailed'),
+      tone: 'warn',
+      hint: t('admin.healthRow.kosReadFailedHint')
+    })
   }
 
   // ⑦ Agent 待审批 —— 停在那儿等人点的 run；flag 关掉就整格不出现。

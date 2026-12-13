@@ -355,7 +355,8 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     expect(chatApi.setToolPref).not.toHaveBeenCalled()
     // 再来一次并确认 → 落库。
     fireEvent.click(within(seg).getByRole('button', { name: 'settings.ai.toolPrefs.tier.auto' }))
-    fireEvent.click(screen.getByText('settings.ai.toolPrefs.confirm'))
+    // 按钮写明会发生什么，不只写「确认」。
+    fireEvent.click(screen.getByRole('button', { name: 'settings.ai.toolPrefs.confirmAuto' }))
     await waitFor(() =>
       expect(chatApi.setToolPref).toHaveBeenCalledWith('calendar_event_delete', 'auto')
     )
@@ -378,7 +379,7 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     expect(
       screen.getByText('settings.ai.toolPrefs.dangerConfirmTitle:calendar_event_delete')
     ).toBeTruthy()
-    fireEvent.click(screen.getByText('settings.ai.toolPrefs.confirm'))
+    fireEvent.click(screen.getByRole('button', { name: 'settings.ai.toolPrefs.confirmAutoBulk' }))
     await waitFor(() =>
       expect(chatApi.bulkSetToolPrefs).toHaveBeenCalledWith({ tier: 'auto', group: 'calendar' })
     )

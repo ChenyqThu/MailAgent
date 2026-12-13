@@ -68,7 +68,10 @@
     "branchUndo": {
       "regenerated": "正在重新生成，原来的回复可以找回",
       "edited": "已按修改重新询问，原来的回复可以找回",
-      "restored": "已恢复原来的回复"
+      "restored": "已恢复原来的回复",
+      "stoppedKept": "已停止，原来的回复还在",
+      "failedKept": "新回复出错了，原来的回复还在",
+      "showOriginal": "切回原来的回复"
     },
     "toolCalls": {
       "summary": "{count, plural, =1 {使用了 1 个工具} other {使用了 # 个工具}}",
@@ -386,6 +389,12 @@
         "done": "已完成",
         "rejected": "已拒绝",
         "expired": "批准已过期",
+        "queued": "排队中",
+        "sending": "发送中",
+        "sent": "已发送",
+        "cancelled": "已撤销",
+        "notSent": "没有发出",
+        "sendUnknown": "结果不确定",
         "error": "失败"
       },
       "announce": "有一项操作等你批准",
@@ -509,7 +518,7 @@
       "exitCode": "退出码 {code}",
       "bytesWritten": "已写入 {bytes} 字节",
       "secretsInjected": "本次运行向命令的环境注入了 {count} 个已存密钥（仅显示名称，密钥值不出本机）：",
-      "firstRunRecorded": "已记录首次运行放行：{names}",
+      "firstRunRecorded": "已记录首次运行的批准：{names}",
       "error": "操作失败"
     },
     "systemDocApprovalCard": {
@@ -561,10 +570,12 @@
     },
     "skillPublishCard": {
       "title": "发布技能草稿",
-      "factsError": "无法加载服务端事实，不能发布。",
-      "loading": "正在加载已校验的草稿事实…",
+      "factsError": "没能读取这份技能草稿，无法核对要发布的内容。为安全起见，现在只能拒绝。",
+      "loading": "正在核对技能草稿…",
       "files": "{count} 个文件",
-      "enabled": "发布后启用：{value}",
+      "checksum": "校验码 {hash}",
+      "enabledYes": "发布后立即启用",
+      "enabledNo": "发布后先不启用",
       "replaceWarning": "将替换已安装版本；既有版本信任会变为失效。",
       "approve": "发布"
     },
@@ -638,7 +649,7 @@
       },
       "agentMemoryUpdate": {
         "title": "更新长期记忆",
-        "label": "将用以下全文覆盖 memory.md —— 未包含的旧记忆会丢失（需你批准）："
+        "label": "将用以下全文覆盖长期记忆 —— 没写进去的旧记忆会丢失（需你批准）："
       },
       "fallbackTitle": "确认操作",
       "fallbackLabel": "将执行以下操作，需你批准：",
@@ -830,7 +841,7 @@
         "priceOutput": "输出",
         "priceCacheRead": "缓存读取",
         "priceCacheWrite": "缓存写入",
-        "priceUnit": "单位：美元 / 百万 token",
+        "priceUnit": "单位：美元，按每 100 万个 token 计（token 是模型计算文字量的单位）",
         "released": "发布",
         "knowledge": "知识截止",
         "deprecated": "已弃用",
@@ -840,14 +851,14 @@
     },
     "contextUsage": {
       "label": "上下文占用 {used}",
-      "limitUnknown": "该模型的上下文上限未知（自建中转 / 目录未收录），故只报已用量、不画比例。",
-      "overflowTip": "已超过元数据目录记录的上限（中转档位或目录过时）",
+      "limitUnknown": "不知道这个模型一次最多能装下多少内容，所以只显示已经用了多少，不画比例。",
+      "overflowTip": "已超过记录里的上限。可能是记录过时，或你用的服务给的上限更高。",
       "detailsTitle": "上下文明细",
       "detailsSubtitle": "上一轮请求",
       "segment": {
         "system": "系统提示（身份文档）",
         "tools": "工具定义与其他",
-        "memory": "记忆（memory.md）",
+        "memory": "长期记忆",
         "messages": "聊天消息"
       },
       "totalUsed": "已用",

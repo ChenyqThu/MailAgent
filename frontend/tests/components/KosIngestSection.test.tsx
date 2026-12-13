@@ -117,14 +117,28 @@ describe('KosIngestSection — 门控', () => {
     expect(screen.queryByTestId('kos-gate-missing')).toBeNull()
   })
 
-  test('取数失败: 同样 null, 不渲染半截空壳', async () => {
-    statsFn.mockRejectedValue(new Error('E_CLI_FAILED'))
+  test('首次进入就取数失败：不无声消失，给一行紧凑的失败说明和「重新加载」', async () => {
+    statsFn.mockRejectedValueOnce(new Error('E_CLI_FAILED'))
+    renderUi()
+
+    const reload = await screen.findByRole('button', { name: '重新加载' })
+    expect(screen.getByText('没能读取知识库入库状态')).toBeTruthy()
+    expect(screen.queryByText(/E_CLI_FAILED/)).toBeNull()
+    // 不先确认入库开没开：不画区标题和骨架。
+    expect(screen.queryByTestId('kos-ingest-skeleton')).toBeNull()
+
+    statsFn.mockResolvedValue(sampleStats())
+    fireEvent.click(reload)
+    await waitFor(() => expect(screen.queryByText('120')).not.toBeNull())
+  })
+
+  test('首次取数失败、重试后发现入库没开：整区不渲染', async () => {
+    statsFn.mockRejectedValueOnce(new Error('E_CLI_FAILED'))
     const { container } = renderUi()
-
-    await waitFor(() => expect(statsFn).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 20))
-
-    expect(container.textContent).toBe('')
+    const reload = await screen.findByRole('button', { name: '重新加载' })
+    statsFn.mockResolvedValue(sampleStats({ enabled: false, gate: 'flag_off' }))
+    fireEvent.click(reload)
+    await waitFor(() => expect(container.textContent).toBe(''))
   })
 
   test('loading 期: 不闪空壳（先判 isLoading 再判 gate）', () => {
@@ -297,6 +311,8 @@ describe('KosIngestSection — 健康（非实时快照）', () => {
     await waitFor(() => expect(screen.queryByText('未探测')).not.toBeNull())
     // 「不可达」是异常态文案 —— 从未探测绝不能落到它身上。
     expect(screen.queryByText('不可达')).toBeNull()
+    // 中文不放等宽字体。
+    expect(screen.getByText('未探测').className).not.toContain('font-mono')
   })
 
   // 🔴 回归：上游曾返回「对象在、字段全 null」而不是 null。只判 `health == null`

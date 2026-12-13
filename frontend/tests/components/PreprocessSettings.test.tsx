@@ -233,9 +233,14 @@ describe('行 PATCH — dirty 追踪与恒发字段', () => {
 
   test('切参考上下文源 → 发 context_source，并露出 Notion 上下文页 ID 输入', async () => {
     await renderSettings()
-    expect(screen.queryByPlaceholderText('Notion 页面 ID（LLM_CONTEXT_PAGE_ID）')).toBeNull()
+    expect(screen.queryByPlaceholderText('Notion 页面 ID')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Notion 上下文页' }))
-    expect(screen.getByPlaceholderText('Notion 页面 ID（LLM_CONTEXT_PAGE_ID）')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Notion 页面 ID')).toBeTruthy()
+    // 配置项名只在收起的技术细节里，不进正文。
+    expect(screen.getByText(i18n.t('agents.preprocess.contextPageIdHint')).textContent).not.toMatch(
+      /LLM_CONTEXT_PAGE_ID|env/
+    )
+    expect(screen.getByText(i18n.t('agents.reports.technicalDetails'))).toBeTruthy()
     // 文档勾选此时不生效 —— 面上要说清，不能让人以为勾了就注入。
     expect(
       screen.getByText(

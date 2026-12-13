@@ -290,10 +290,10 @@ describe('内置工具档位', () => {
     expect(tiers.get('calendar_event_update')).toBe('deny')
   })
 
-  test('撤销编辑放行预设：原来没设过档的工具也回到「跟随默认」', async () => {
+  test('撤销编辑类免审批预设：原来没设过档的工具也回到「跟随默认」', async () => {
     renderPage('builtin:draft')
-    fireEvent.click(await screen.findByRole('button', { name: '编辑放行预设' }))
-    const title = '已套用编辑放行预设（2 个工具）'
+    fireEvent.click(await screen.findByRole('button', { name: '编辑类免审批预设' }))
+    const title = '已套用编辑类免审批预设（2 个工具）'
     await waitFor(() => expect(lastToast()?.title).toBe(title))
     expect(tiers.get('email_draft_reply')).toBe('auto')
 

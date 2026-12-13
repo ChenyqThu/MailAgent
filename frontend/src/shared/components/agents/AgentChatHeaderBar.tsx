@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
@@ -20,6 +20,7 @@ import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { useSessionInspector } from '@shared/assistant/inspector/inspectorContext'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
 import { AgentAvatar } from './AgentAvatar'
@@ -34,6 +35,8 @@ export interface AgentChatHeaderBarProps {
   readonly browserActive: boolean
   readonly narrow?: boolean
   readonly onBack?: () => void
+  /** 这个对话所在的区域；焦点在里面（不在输入框）时 P / E / F2 / ⌫ 作用于这个对话。 */
+  readonly panelRef?: RefObject<HTMLElement | null>
   readonly onNew: () => void
   readonly onShare: () => void
   readonly onToggleBrowser: () => void
@@ -63,6 +66,7 @@ export function AgentChatHeaderBar({
   browserActive,
   narrow = false,
   onBack,
+  panelRef,
   onNew,
   onShare,
   onToggleBrowser,
@@ -117,6 +121,29 @@ export function AgentChatHeaderBar({
     setEditing(true)
   }
 
+  const panelKeys = { enabled: hasPersistedSession && !editing && !moreOpen }
+  const actInPanel = useCallback(
+    (evt: KeyboardEvent, run: () => void): boolean => {
+      if (evt.repeat || !(evt.target instanceof Node)) return false
+      if (panelRef?.current?.contains(evt.target) !== true) return false
+      // 待批准卡出现时会自己拿焦点，它的拒绝是 ⌘⌫：这时按 ⌫ / E / P 不能落到整个对话上。
+      if (evt.target instanceof Element && evt.target.closest('[data-approval-card]')) return false
+      evt.preventDefault()
+      run()
+      return true
+    },
+    [panelRef]
+  )
+  useKeymapShortcut('chatRename', (evt) => actInPanel(evt, startRename), panelKeys)
+  useKeymapShortcut('chatDelete', (evt) => actInPanel(evt, onDelete), panelKeys)
+  useKeymapShortcut(
+    'chatArchive',
+    (evt) => actInPanel(evt, isArchived ? onRestore : onArchive),
+    panelKeys
+  )
+  // 归档的对话不能置顶，和顶栏、列表一致。
+  useKeymapShortcut('chatPin', (evt) => !isArchived && actInPanel(evt, onTogglePin), panelKeys)
+
   useRegisterPaletteCommands(
     'chat',
     [
@@ -125,7 +152,7 @@ export function AgentChatHeaderBar({
         label: t('agentView.rename'),
         keywords: ['rename chat', '改名 重命名对话'],
         icon: Pencil,
-        shortcut: 'sessionsRename',
+        shortcut: 'chatRename',
         run: startRename
       },
       {
@@ -133,7 +160,7 @@ export function AgentChatHeaderBar({
         label: t(isPinned ? 'agentView.unpin' : 'agentView.pin'),
         keywords: ['pin unpin chat', '置顶对话'],
         icon: isPinned ? PinOff : Pin,
-        shortcut: 'sessionsPin',
+        shortcut: 'chatPin',
         enabled: !isArchived,
         run: onTogglePin
       },
@@ -142,7 +169,7 @@ export function AgentChatHeaderBar({
         label: t(isArchived ? 'agentView.restore' : 'agentView.archive'),
         keywords: ['archive restore chat', '归档 恢复对话'],
         icon: isArchived ? ArchiveRestore : Archive,
-        shortcut: 'sessionsArchive',
+        shortcut: 'chatArchive',
         run: isArchived ? onRestore : onArchive
       },
       {
@@ -150,7 +177,7 @@ export function AgentChatHeaderBar({
         label: t('agentView.delete'),
         keywords: ['delete chat', '删除对话'],
         icon: Trash2,
-        shortcut: 'sessionsDelete',
+        shortcut: 'chatDelete',
         run: onDelete
       }
     ],
@@ -177,12 +204,7 @@ export function AgentChatHeaderBar({
             <ChevronLeft size={16} strokeWidth={2} />
           </button>
         )}
-        <AgentAvatar
-          agentId="main"
-          config={identity.avatar}
-          size={22}
-          className="shrink-0"
-        />
+        <AgentAvatar agentId="main" config={identity.avatar} size={22} className="shrink-0" />
         <span className="shrink-0 text-aux font-medium text-ink-fg">{agentName}</span>
         <span aria-hidden className="shrink-0 text-aux text-ink-fg-3">
           /
@@ -258,7 +280,8 @@ export function AgentChatHeaderBar({
               className={cn(
                 ICON_BTN,
                 'relative',
-                inspector.open && 'border-coral/40 bg-coral/10 text-coral hover:bg-coral/15 hover:text-coral'
+                inspector.open &&
+                  'border-coral/40 bg-coral/10 text-coral hover:bg-coral/15 hover:text-coral'
               )}
             >
               <PanelRight size={16} strokeWidth={1.75} />
@@ -281,7 +304,8 @@ export function AgentChatHeaderBar({
             className={cn(
               ICON_BTN,
               'relative',
-              browserOpen && 'border-coral/40 bg-coral/10 text-coral hover:bg-coral/15 hover:text-coral'
+              browserOpen &&
+                'border-coral/40 bg-coral/10 text-coral hover:bg-coral/15 hover:text-coral'
             )}
           >
             <Globe size={15} strokeWidth={1.75} />
@@ -296,7 +320,7 @@ export function AgentChatHeaderBar({
 
         {/* 归档的对话不能置顶（列表和 ⌘K 同样不给），这个位置换成「恢复」。 */}
         {isArchived ? (
-          <HoverTip text={t('agentView.restore')} shortcut="sessionsArchive" side="bottom">
+          <HoverTip text={t('agentView.restore')} shortcut="chatArchive" side="bottom">
             <button
               type="button"
               disabled={!hasPersistedSession}
@@ -310,7 +334,7 @@ export function AgentChatHeaderBar({
         ) : (
           <HoverTip
             text={t(isPinned ? 'agentView.unpin' : 'agentView.pin')}
-            shortcut="sessionsPin"
+            shortcut="chatPin"
             side="bottom"
           >
             <button
@@ -352,7 +376,7 @@ export function AgentChatHeaderBar({
             >
               <Pencil size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
               {t('agentView.rename')}
-              <MenuKbd shortcut="sessionsRename" />
+              <MenuKbd shortcut="chatRename" />
             </button>
             {isArchived ? (
               <button
@@ -365,7 +389,7 @@ export function AgentChatHeaderBar({
               >
                 <ArchiveRestore size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
                 {t('agentView.restore')}
-                <MenuKbd shortcut="sessionsArchive" />
+                <MenuKbd shortcut="chatArchive" />
               </button>
             ) : (
               <button
@@ -378,7 +402,7 @@ export function AgentChatHeaderBar({
               >
                 <Archive size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
                 {t('agentView.archive')}
-                <MenuKbd shortcut="sessionsArchive" />
+                <MenuKbd shortcut="chatArchive" />
               </button>
             )}
             <button
@@ -391,7 +415,7 @@ export function AgentChatHeaderBar({
             >
               <Trash2 size={13} strokeWidth={1.75} className="shrink-0" />
               {t('agentView.delete')}
-              <MenuKbd shortcut="sessionsDelete" />
+              <MenuKbd shortcut="chatDelete" />
             </button>
           </PopoverContent>
         </Popover>

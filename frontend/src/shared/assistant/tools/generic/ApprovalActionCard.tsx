@@ -9,7 +9,13 @@ import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
-import { ApprovalActions, ApprovalIcon, CardFrame, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  ApprovalIcon,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 import { emailActionSummary } from './emailActionText'
 import { EmailActionTarget } from './EmailActionTarget'
@@ -84,9 +90,16 @@ export function ApprovalActionCard(props: ToolCallMessagePartProps): React.JSX.E
           onReject={(reason) => respondToApproval({ approved: false, reason })}
           rejectReason
         />
+      ) : notFound ? (
+        // 邮件已经不在了，重试也没用。
+        <div className="mt-1 text-aux text-fail">{t('chat.approvalActionCard.notFound')}</div>
       ) : phase === 'error' ? (
-        <div className="mt-1 text-aux text-fail">
-          {notFound ? t('chat.approvalActionCard.notFound') : t('chat.approvalActionCard.error')}
+        <div className="mt-1">
+          <ToolRunFailure
+            title={t('chat.approvalActionCard.error')}
+            action={title}
+            result={result}
+          />
         </div>
       ) : (
         <TerminalBanner phase={phase} />
