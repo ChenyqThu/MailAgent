@@ -135,7 +135,8 @@ describe('GroupCreateCard', () => {
         })}
       />
     )
-    expect(screen.getByText(/已创建群聊「交换机升级评审」（#77）/)).toBeTruthy()
+    expect(screen.getByText('已创建群聊「交换机升级评审」。')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('#77')
     expect(screen.getByText(/主持人 \/ 响应模式没写进去/)).toBeTruthy()
 
     cleanup()
@@ -187,7 +188,8 @@ describe('GroupPostCard', () => {
         })}
       />
     )
-    expect(screen.getByText(/已发送（消息 #901）/)).toBeTruthy()
+    expect(screen.getByText('已发送。')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('#901')
     expect(screen.getByText('会回复：member-a、member-b')).toBeTruthy()
   })
 

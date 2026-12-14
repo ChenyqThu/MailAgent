@@ -36,8 +36,14 @@ interface NotionDbSelectDialogProps {
   /** main 重校验失败等的已本地化错误文案。 */
   errorText?: string | null
   onCancel: () => void
+  /** calendarDbId 为空串 = 不选日历库（日历库选填）。 */
   onSubmit: (emailDbId: string, calendarDbId: string) => void
+  /** 平台不支持日历时不出日历分组（与手填区一致）。 */
+  calendarVisible: boolean
 }
+
+/** 日历分组里「暂不写入日历」那一项的值（RadioGroup 用空串表示一项都没选）。 */
+const NO_CALENDAR = '__none__'
 
 function CandidateRow({
   candidate,
@@ -103,26 +109,28 @@ export function NotionDbSelectDialog({
   busy,
   errorText,
   onCancel,
-  onSubmit
+  onSubmit,
+  calendarVisible
 }: NotionDbSelectDialogProps): React.ReactElement {
   const { t } = useTranslation()
   const [emailId, setEmailId] = React.useState('')
-  const [calendarId, setCalendarId] = React.useState('')
+  const [calendarId, setCalendarId] = React.useState(NO_CALENDAR)
 
   // 候选换了（新一次授权）→ 清掉上一次的选择，避免提交一个不在本次列表里的 id。
   const [prevCandidates, setPrevCandidates] = React.useState(candidates)
   if (prevCandidates !== candidates) {
     setPrevCandidates(candidates)
     setEmailId('')
-    setCalendarId('')
+    setCalendarId(NO_CALENDAR)
   }
 
-  const canSubmit = emailId !== '' && calendarId !== '' && emailId !== calendarId && !busy
+  const calendarDbId = calendarVisible && calendarId !== NO_CALENDAR ? calendarId : ''
+  const canSubmit = emailId !== '' && emailId !== calendarDbId && !busy
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent
-        dismiss={{ dirty: busy || emailId !== '' || calendarId !== '' }}
+        dismiss={{ dirty: busy || emailId !== '' || calendarDbId !== '' }}
         className="max-w-xl"
       >
         <DialogHeader>
@@ -134,7 +142,7 @@ export function NotionDbSelectDialog({
           <DialogDescription>
             {t('settings.accounts.notion.oauth.select.description', {
               defaultValue:
-                '下面是本次授权能访问到的数据库。各选一个：邮件同步写入邮件库，会议邀请写入日历库。'
+                '下面是本次授权能访问到的数据库。选一个邮件库，邮件写入这里；日历库选填，选了才会把会议邀请写入 Notion。'
             })}
           </DialogDescription>
         </DialogHeader>
@@ -159,18 +167,27 @@ export function NotionDbSelectDialog({
             )}
           </div>
 
-          <div>
-            <div className="text-aux font-medium text-ink-fg mb-1">
-              {t('settings.accounts.notion.oauth.select.calendarGroup', { defaultValue: '日历库' })}
-            </div>
-            {candidates.length === 0 ? (
-              <div className="text-meta text-ink-fg-2">
-                {t('settings.accounts.notion.oauth.select.empty', {
-                  defaultValue: '没有可用的候选。'
+          {calendarVisible && (
+            <div>
+              <div className="text-aux font-medium text-ink-fg mb-1">
+                {t('settings.accounts.notion.oauth.select.calendarGroup', {
+                  defaultValue: '日历库'
                 })}
               </div>
-            ) : (
               <RadioGroup value={calendarId} onValueChange={setCalendarId} className="gap-0">
+                <div className="flex items-start gap-2.5 py-1.5">
+                  <RadioGroupItem
+                    value={NO_CALENDAR}
+                    id="notion-db-calendar-none"
+                    className="mt-1"
+                  />
+                  <label
+                    htmlFor="notion-db-calendar-none"
+                    className="block cursor-pointer text-aux text-ink-fg"
+                  >
+                    {t('settings.accounts.notion.oauth.select.noCalendar')}
+                  </label>
+                </div>
                 {candidates.map((c) => (
                   <CandidateRow
                     key={c.id}
@@ -180,8 +197,8 @@ export function NotionDbSelectDialog({
                   />
                 ))}
               </RadioGroup>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {errorText ? (
@@ -197,7 +214,7 @@ export function NotionDbSelectDialog({
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             {t('settings.accounts.notion.oauth.select.cancelAuth')}
           </Button>
-          <Button onClick={() => onSubmit(emailId, calendarId)} disabled={!canSubmit}>
+          <Button onClick={() => onSubmit(emailId, calendarDbId)} disabled={!canSubmit}>
             {t('settings.accounts.notion.oauth.select.confirm', { defaultValue: '使用所选数据库' })}
           </Button>
         </DialogFooter>

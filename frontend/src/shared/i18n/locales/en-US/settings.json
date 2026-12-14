@@ -472,7 +472,7 @@
         "unknown": "Status unknown",
         "connecting": "Connecting",
         "disconnected": "Disconnected",
-        "conflict": "Instance conflict",
+        "conflict": "Another place is using this Feishu app",
         "error": "Connection error",
         "stopped": "Stopped",
         "disabled": "Not enabled"
@@ -490,7 +490,7 @@
         "failed": "Could not save credentials",
         "invalidValue": "The App ID or App Secret contains a space, line break or invisible character. Copy it again from the Feishu console, then save.",
         "appIdChangeWarning": "Switching to a different Feishu app releases the bound account. You'll need to generate a new pairing code.",
-        "restartHint": "After saving, restart the background service (“Restart now” in the banner above) to connect with the new credentials.",
+        "restartHint": "After saving, click “Restart now” in the banner above to connect with the new credentials.",
         "setupGuide": "Setup guide",
         "platformHint": "Before saving the credentials, set up the app in the Feishu open platform: turn on the bot capability, request permission to receive direct messages, and choose long-lived connection in both the “Event subscription” and “Callback subscription” tabs.",
         "unbound": "A different Feishu app was detected, so the previously bound account was released (a binding only works with the app it was made for). Restart the background service, then generate a new pairing code.",
@@ -530,7 +530,7 @@
       "web": {
         "title": "Allow web access in Feishu chats",
         "desc": "Lets the AI search and fetch web pages from Feishu. Off by default: web content is untrusted, and a stolen Feishu account is not a stolen computer. Each call still needs approval.",
-        "restartHint": "Takes effect after restarting the app (the AI engine reads this once at startup).",
+        "restartHint": "Quit and reopen MailAgent for the change to take effect.",
         "webDisabled": "This switch cannot be changed from the remote web app — use the desktop app."
       },
       "approvals": {
@@ -550,12 +550,12 @@
       "alwaysOnBadge": "Always on",
       "alwaysOnTip": "Core capability. Always on, nothing to set up.",
       "enabledBadge": "On",
-      "enabledTip": "Controlled by the settings file. Changes take effect after you quit and reopen the app.",
+      "enabledTip": "Controlled by the config file. Changes take effect after you quit and reopen MailAgent.",
       "unknownBadge": "Unknown",
       "unknownTip": "Couldn't read whether this capability is on. The background service may still be starting.",
       "disabledBadge": "Not enabled",
-      "disabledTip": "This capability is turned off in the settings file. To turn it on, change the file, then quit and reopen the app.",
-      "controlledBy": "Controlled by env var:",
+      "disabledTip": "This capability is turned off in the config file. To turn it on, change the file, then quit and reopen MailAgent.",
+      "controlledBy": "Controlled by the config file, under:",
       "coreEmail": {
         "title": "Core email actions",
         "desc": "Lets the assistant draft replies, compose/forward drafts, edit drafts, flag, archive, pin, resync, and send email.",
@@ -563,12 +563,12 @@
       },
       "kos": {
         "title": "KOS knowledge brain",
-        "desc": "Lets the assistant search and read the Gbrain cross-domain knowledge graph: semantic retrieval, keyword full-text, read a whole page, find domain experts, list pages by type/tag, and see what links to a page.",
-        "control": "Read-only · always available; retrieval depends on whether Gbrain is configured."
+        "desc": "Lets the assistant search and read your knowledge base: semantic retrieval, keyword full-text, read a whole page, find domain experts, list pages by type/tag, and see what links to a page.",
+        "control": "Read-only · always available; retrieval depends on whether your knowledge base (Gbrain) is configured."
       },
       "selfMount": {
-        "title": "Self-config tools",
-        "desc": "Lets the assistant view and update its own identity docs, and find and turn on skills."
+        "title": "Find and turn on skills",
+        "desc": "Lets the assistant find available skills and turn them on as needed, and view and update its own identity docs."
       },
       "calendar": {
         "title": "Calendar tools (chat)",
@@ -579,8 +579,8 @@
         "desc": "Lets the assistant search your past AI conversation history (list / search / read)."
       },
       "config": {
-        "title": "Agent self-config",
-        "desc": "Lets the assistant view and adjust its own identity docs and memory (read / history / restore / update memory)."
+        "title": "Memory history and restore",
+        "desc": "Lets the assistant read and update its own memory, look through the change history, and restore an earlier version when needed."
       },
       "web": {
         "title": "Web access",
@@ -644,17 +644,17 @@
       "helper": "This model runs once per captured conversation turn — pick a fast, cheap small model (e.g. claude-haiku-4-5). Leave empty to use the default, Haiku. Takes effect after the background service restarts."
     },
     "userMdCompile": {
-      "title": "Compile Preferences from Memory",
+      "title": "Sort Preferences from Memory",
       "desc": "Merge AI-captured preference memories into user.md. Takes effect immediately after triggering manually.",
-      "button": "Compile from Memory",
-      "compiling": "Compiling…",
-      "noChange": "No new preferences found to compile",
-      "diffLabel": "Compile result (before / after)",
+      "button": "Sort from Memory",
+      "compiling": "Sorting…",
+      "noChange": "No new preferences found to add",
+      "diffLabel": "Result (before / after)",
       "rollback": "Restore previous version",
       "rollingBack": "Restoring…",
-      "rolledBackToast": "Restored user.md to its content before the compile",
-      "compileError": "Couldn't compile preferences",
-      "rollbackError": "Couldn't restore user.md to its content before the compile"
+      "rolledBackToast": "Restored user.md to its content before sorting",
+      "compileError": "Couldn't sort preferences",
+      "rollbackError": "Couldn't restore user.md to its content before sorting"
     },
     "standingDocs": {
       "title": "Identity & Memory Docs",
@@ -1068,14 +1068,14 @@
         "auto_title": "Auto-title",
         "compact": "Context compact",
         "search_agent": "AI search",
-        "paused_turn": "Paused approval turn",
+        "paused_turn": "Chats paused for your approval",
         "translate": "Translation",
         "nl_search": "NL search",
         "memory_capture": "Memory capture",
-        "user_md_compile": "Preference compile",
+        "user_md_compile": "Preference sorting",
         "contact_profile": "Contact profile",
         "task_extract": "Task extraction",
-        "py_loopback": "Background service calls"
+        "py_loopback": "Automatic background calls"
       },
       "probelog": {
         "title": "Probe & error diagnostics (latest 50)",
@@ -1440,7 +1440,7 @@
       },
       "skillCatalogPrompt": {
         "label": "Skill catalog prompt",
-        "helper": "Tells the AI which skills are available on every turn so it uses them more readily. Adds about 300 tokens per turn.",
+        "helper": "Tells the AI which skills are available on every turn so it uses them more readily. Each turn uses a little more of your model quota (about 300 tokens).",
         "restartHint": "Quit and reopen the App."
       },
       "memoryLayers": {
@@ -1459,7 +1459,7 @@
         "title": "Notion integration",
         "manual": {
           "title": "Enter token and database IDs manually",
-          "helper": "For a self-built internal integration, or when you need to point at different databases."
+          "helper": "Use an integration you created in Notion yourself, or point at different databases."
         },
         "oauth": {
           "connect": {
@@ -1473,6 +1473,7 @@
           "cancel": "Cancel",
           "dismiss": "Got it",
           "doneDetail": "Connected. Email database \"{emailDb}\", calendar database \"{calendarDb}\". Restart the background service to start writing to Notion.",
+          "doneDetailNoCalendar": "Connected. Email database \"{emailDb}\"; no calendar database picked, so meeting invites aren't written to Notion for now. Restart the background service to start writing to Notion.",
           "phase": {
             "waitingCallback": "The Notion authorization page is open in your browser — finish it there (keep this window open).",
             "exchanging": "Exchanging the authorization code…",
@@ -1504,8 +1505,9 @@
           },
           "select": {
             "title": "Pick the databases to use",
-            "description": "These are the databases this authorization can reach. Pick one of each: emails go to the email database, meeting invites to the calendar database.",
+            "description": "These are the databases this authorization can reach. Pick an email database for your mail. The calendar database is optional; pick one only if meeting invites should be written to Notion.",
             "emailGroup": "Email database",
+            "noCalendar": "Don't write the calendar for now",
             "calendarGroup": "Calendar database",
             "empty": "No candidates available.",
             "untitled": "(untitled)",
@@ -1527,19 +1529,19 @@
             "failTitle": "Removal failed"
           }
         },
-        "disabledNotice": "Notion is not configured: mirror sync, project weekly reports, and calendar sync are disabled. Emails sync locally only (list, search, and AI classification still work). Fill in the token and email database ID, then restart to enable. Configuring later only syncs new emails; earlier emails aren't filled in automatically. If you need one, open it and use \"Resync Notion\".",
+        "disabledNotice": "Notion is not configured: writing to Notion, project weekly reports, and writing the calendar to Notion are disabled. Emails sync locally only (list, search, and AI classification still work). Fill in the token and email database ID, then restart to enable. Configuring later only writes new emails to Notion; earlier emails aren't filled in automatically. If you need one, open it and use \"Rewrite to Notion\".",
         "token": {
           "label": "Notion token",
-          "helper": "Integration token, starts with ntn_ or secret_",
+          "helper": "The secret you copy from your Notion integration settings; starts with ntn_ or secret_",
           "placeholder": "ntn_xxx or secret_xxx"
         },
         "databaseId": {
           "label": "Email database ID",
-          "helper": "UUID of the Email Inbox database"
+          "helper": "The ID of your email database in Notion (the 32 characters before ? in the database link)"
         },
         "calendarDatabaseId": {
           "label": "Calendar database ID",
-          "helper": "Optional — leave empty to skip meeting invite sync"
+          "helper": "Optional; leave empty to not write meeting invites to Notion"
         }
       },
       "mail": {
@@ -1584,8 +1586,8 @@
       },
       "davmail": {
         "userEmail": {
-          "label": "IMAP/SMTP login",
-          "helper": "The username for signing in to DavMail, which is your email address"
+          "label": "Mailbox login",
+          "helper": "The username for signing in to DavMail, usually your email address"
         },
         "pocMode": {
           "label": "Use the built-in default key",
@@ -1792,7 +1794,7 @@
       },
       "lookbackDays": {
         "label": "Lookback days",
-        "helper": "How many recent days of mail to sync to Notion"
+        "helper": "How many days back mail is written to Notion"
       },
       "mailboxes": {
         "label": "Mailboxes to watch",
@@ -1815,7 +1817,7 @@
       "history": {
         "title": "Past mail",
         "helper": "Recover mail from before installation or missed during an outage. Covers Inbox and Sent. Mail already stored locally is skipped, and new mail keeps arriving as usual.",
-        "notionFloor": "Mail older than {date} is stored locally only and not pushed to Notion.",
+        "notionFloor": "Mail older than {date} is stored locally only and not written to Notion.",
         "since": "From",
         "until": "To",
         "start": "Start sync",
@@ -1840,7 +1842,7 @@
           "scanned": "Found",
           "existing": "Already stored",
           "added": "Added",
-          "notionSynced": "Pushed to Notion",
+          "notionSynced": "Written to Notion",
           "localOnly": "Local only",
           "failed": "Failed"
         },
@@ -1861,8 +1863,9 @@
       }
     },
     "ai": {
-      "title": "AI email preprocessing",
-      "helper": "This computer calls the AI to triage mail and set priorities, replacing the Email Agent in Notion. Daily, weekly and monthly reports use the same gateway and key below.",
+      "title": "AI gateway and default model",
+      "helper": "The gateway, key and default model shared by chats, reports and background AI tasks. The model for mail preprocessing is set separately on the Team page.",
+      "preprocessLink": "Open the Team page",
       "enabled": {
         "label": "Enable local LLM",
         "helper": "Pause the Notion Email Agent first, or add a Status filter to its automation"
@@ -2025,7 +2028,7 @@
       },
       "testGateway": {
         "label": "Check configuration",
-        "helper": "Only checks that the gateway address, API key and model are filled in. Doesn't connect to the gateway or use tokens",
+        "helper": "Only checks that the gateway address, API key and model are filled in. Doesn't connect to the gateway or cost anything",
         "button": "Check configuration",
         "running": "Checking…",
         "ok": "Configuration complete",
@@ -2859,7 +2862,7 @@
     "folder": {
       "section": {
         "title": "Custom folder sync",
-        "helper": "Pick the folders to sync into MailAgent; their mail gets full AI triage, Notion sync, and full-text search. None selected by default."
+        "helper": "Pick the folders to sync into MailAgent; their mail gets full AI triage, writing to Notion, and full-text search. None selected by default."
       },
       "window": {
         "pastDays": {

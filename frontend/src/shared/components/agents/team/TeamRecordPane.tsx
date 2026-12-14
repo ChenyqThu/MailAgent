@@ -363,7 +363,7 @@ export function TeamRecordPane({
     source === 'matter' && matterQ
   ].filter((query) => query !== false)
   const failedQueries = activeQueries.filter((query) => query.isError)
-  const retryFailed = (): void => {
+  const reloadFailed = (): void => {
     for (const query of failedQueries) query.refetch()
   }
 
@@ -576,7 +576,7 @@ export function TeamRecordPane({
         </div>
       )
     if (failedQueries.length > 0)
-      return <QueryErrorState fill title={t('team.record.loadFailed')} onRetry={retryFailed} />
+      return <QueryErrorState fill title={t('team.record.loadFailed')} onRetry={reloadFailed} />
     // 一条记录都没有：说清原因（prd「记录为空时说清原因，不能只写暂无」）。
     return (
       <div className="flex flex-1 items-center justify-center px-8 text-center">
@@ -718,10 +718,10 @@ export function TeamRecordPane({
                   {t('team.record.loadFailed')}
                   <button
                     type="button"
-                    onClick={retryFailed}
+                    onClick={reloadFailed}
                     className="font-medium text-ink-fg underline-offset-2 hover:underline"
                   >
-                    {t('common.retry')}
+                    {t('common.reload')}
                   </button>
                 </div>
               )}

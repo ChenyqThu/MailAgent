@@ -37,7 +37,7 @@ import { ChatComposerControlsProvider } from '@shared/assistant/components/compo
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import { ThreadComposer } from '@shared/assistant/components/composer'
 import { ComposerDraftBridge } from '@shared/assistant/components/ComposerDraftBridge'
-import { useCommandContext } from '@shared/state/command-context'
+import { selectPaletteGroups, useCommandContext } from '@shared/state/command-context'
 import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import { AgentThread } from '@shared/components/agents/AgentThread'
@@ -567,6 +567,35 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
     await waitFor(() => expect(ids()).toContain('regenerate'))
     expect(ids().slice(-2)).toEqual(['newChat', 'regenerate'])
     expect(ids()[0]).not.toBe('regenerate')
+    view.unmount()
+  })
+
+  test('⌘K 里只有一条「新建对话」：对话窗随 ⌥⌘N 登记的那条让给页级这条，仍排在最后', async () => {
+    const view = render(
+      <AgentHarness sendDisabled={false} controls={{ onNewChat: vi.fn() }}>
+        <AgentComposer />
+      </AgentHarness>
+    )
+    await waitFor(() =>
+      expect(
+        useCommandContext.getState().registrations.some((r) => r.commands.some((c) => c.id === 'newChat'))
+      ).toBe(true)
+    )
+    // 对话窗、独立窗口里 useKeymapAction('chatNew') 登记的那条（object 级，会排到页级前面）。
+    useCommandContext.getState().register({
+      key: 'keymap:chat:chatNew',
+      level: 'object',
+      title: '对话',
+      source: 'keymap',
+      commands: [{ id: 'chatNew', label: i18n.t('palette.keymap.chatNew'), shortcut: 'chatNew', run: vi.fn() }]
+    })
+    const commands = selectPaletteGroups(useCommandContext.getState().registrations).flatMap(
+      (r) => r.commands
+    )
+    const newChats = commands.filter((c) => c.shortcut === 'chatNew')
+    expect(newChats.map((c) => c.id)).toEqual(['newChat'])
+    expect(newChats[0]!.label).toBe(i18n.t('palette.keymap.chatNew'))
+    useCommandContext.getState().unregister('keymap:chat:chatNew')
     view.unmount()
   })
 

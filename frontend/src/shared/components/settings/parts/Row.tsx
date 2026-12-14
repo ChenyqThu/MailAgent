@@ -77,7 +77,7 @@ export function Row({
           )}
           {status}
         </div>
-        {helper ? <div className="text-meta text-ink-fg-2 mt-0.5">{helper}</div> : null}
+        {helper ? <div className="text-aux text-ink-fg-2 mt-0.5">{helper}</div> : null}
       </div>
       {trailing ? <div className="shrink-0 text-meta text-ink-fg-2">{trailing}</div> : null}
       <div className="shrink-0">{children}</div>

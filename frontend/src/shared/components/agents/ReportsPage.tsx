@@ -297,37 +297,22 @@ function reportIdOf(item: ReportListItem): string {
   return item.id
 }
 
-/** 报告页上这张列表的单键。只在报告页挂，导航速览里不挂。 */
+/** 报告页上这张列表的单键（导航与删除）。只在报告页挂，导航速览里不挂。
+ *  重新生成的 R 挂在 ReportDetailView 上：轻窗、列表收起、窄屏只有详情时也要能用。 */
 function ReportListKeys({
   nav,
-  openId,
-  run,
   onDelete
 }: {
   nav: ListRowNav<string>
-  /** 正打开着的那一份：重新生成的是它。 */
-  openId: string | null
-  run: ReportRun | null
   onDelete: (id: string) => void
 }): null {
   const remove = (id: string): void => {
     nav.keepFocus(id)
     onDelete(id)
   }
-  const regenerate = (evt: KeyboardEvent): boolean => {
-    if (evt.repeat || contactKeysYield(evt.target)) return false
-    // 焦点停在另一份报告上时，按 R 想重做的多半是那一份，不替用户猜。
-    const held = document.activeElement?.getAttribute('data-list-row') ?? null
-    if (held !== null && held !== openId) return false
-    if (run === null || run.kind !== 'regenerate' || run.busy) return false
-    evt.preventDefault()
-    run.start()
-    return true
-  }
   useKeymapShortcut('reportsNavDown', nav.moveDown)
   useKeymapShortcut('reportsNavUp', nav.moveUp)
   useKeymapShortcut('reportsDelete', (evt) => nav.actOnRow(evt, remove))
-  useKeymapShortcut('reportsRegenerate', regenerate)
   return null
 }
 
@@ -377,7 +362,7 @@ export function ReportList({
   agentNames: Record<string, string>
   agentAvatars: Record<string, AgentAvatarConfig | null | undefined>
   /** 传了才响应单键快捷键。 */
-  keys?: { openId: string | null; run: ReportRun | null; enabled: boolean }
+  keys?: { enabled: boolean }
 }): React.ReactElement {
   const { t } = useTranslation()
   const onScroll = (e: React.UIEvent<HTMLDivElement>): void => {
@@ -478,7 +463,7 @@ export function ReportList({
         onScroll={onScroll}
       >
         {keys?.enabled && onDelete && (
-          <ReportListKeys nav={nav} openId={keys.openId} run={keys.run} onDelete={onDelete} />
+          <ReportListKeys nav={nav} onDelete={onDelete} />
         )}
         {staleSince !== null && (
           <StaleDataNotice updatedAt={staleSince} onRetry={onReload} className="mb-2" />
@@ -812,6 +797,19 @@ export function ReportDetailView({
     enabled: status === 'ready'
   })
   const labels = run && runLabels(run, t)
+  const regenerate = (evt: KeyboardEvent): boolean => {
+    if (evt.repeat || contactKeysYield(evt.target)) return false
+    // 焦点停在另一份报告上时，按 R 想重做的多半是那一份，不替用户猜。
+    const held = document.activeElement?.getAttribute('data-list-row') ?? null
+    if (held !== null && held !== item.id) return false
+    if (run === null || run.kind !== 'regenerate' || run.busy) return false
+    evt.preventDefault()
+    run.start()
+    return true
+  }
+  useKeymapShortcut('reportsRegenerate', regenerate, {
+    enabled: run !== null && run.kind === 'regenerate' && !run.busy
+  })
   // console（定稿）→ 详情全宽，与 Agents/Chats tab 一致（消除右侧留白）；
   // document（长文阅读模式，当前未启用）→ 720 居中。空态/失败态各自内部已居中限宽。
   const docLayout = ctx.layout === 'document'
@@ -1206,7 +1204,7 @@ export function ReportsPage(): React.ReactElement {
             onFetchMore={list.fetchMore}
             agentNames={agentNames}
             agentAvatars={agentAvatars}
-            keys={{ openId: selectedId, run, enabled: true }}
+            keys={{ enabled: true }}
             fluid
           />
         )}
@@ -1241,7 +1239,7 @@ export function ReportsPage(): React.ReactElement {
           onFetchMore={list.fetchMore}
           agentNames={agentNames}
           agentAvatars={agentAvatars}
-          keys={{ openId: selectedId, run, enabled: !listCollapsed }}
+          keys={{ enabled: !listCollapsed }}
         />
       </div>
       {detail}

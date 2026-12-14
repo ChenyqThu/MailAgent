@@ -460,8 +460,8 @@ export default function TrayPopoverApp(): React.ReactElement {
               <Inbox className="size-5 opacity-60" aria-hidden="true" />
               <span className="text-aux">
                 {notifications.length === 0 && snapshot.notificationsError == null
-                  ? t('tray.emptyAll', { defaultValue: '今日收件与提醒已清空' })
-                  : t('tray.emptyReplies', { defaultValue: '今日收件已清空' })}
+                  ? t('tray.emptyAll', { defaultValue: '没有待回复的邮件，也没有未读提醒' })
+                  : t('tray.emptyReplies', { defaultValue: '没有待回复的邮件' })}
               </span>
             </div>
           ) : (

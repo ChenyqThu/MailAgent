@@ -126,12 +126,12 @@ describe('GroupPresenceRow — 写者半边', () => {
 })
 
 describe('GroupPresenceRow — 排队半边与空态', () => {
-  test('R4a 排队文案不变（≤ 3 逐名，≥ 4 收成 N 位）', () => {
+  test('R4a ≤ 3 逐名（按界面语言连接），≥ 4 收成 N 位', () => {
     const view = render(<GroupPresenceRow writer={null} queuedNames={['调研员', '跟进官']} />)
-    expect(screen.getByText('调研员、跟进官 排队中')).toBeTruthy()
+    expect(screen.getByText('调研员和跟进官 排队中')).toBeTruthy()
     expect(screen.queryByTestId('turn-presence')).toBeNull()
     view.rerender(<GroupPresenceRow writer={null} queuedNames={['A', 'B', 'C', 'D']} />)
-    expect(screen.getByText('A、B 等 4 位排队中')).toBeTruthy()
+    expect(screen.getByText('A、B 和另外 2 位排队中')).toBeTruthy()
   })
 
   test('R4b 两半同时在场 → 分两行（shimmer 与脉冲点不同行）', () => {
@@ -147,5 +147,28 @@ describe('GroupPresenceRow — 排队半边与空态', () => {
   test('R5 两半都空 → 整行不渲染', () => {
     const { container } = render(<GroupPresenceRow writer={null} queuedNames={[]} />)
     expect(container.firstChild).toBeNull()
+  })
+})
+
+describe('GroupPresenceRow — 排队名单', () => {
+  test('中文：名单按界面语言拼接，「另外 N 位」只数名单外的人', () => {
+    const view = render(<GroupPresenceRow writer={null} queuedNames={['甲', '乙', '丙']} />)
+    expect(screen.getByText('甲、乙和丙 排队中')).toBeTruthy()
+    view.rerender(<GroupPresenceRow writer={null} queuedNames={['甲', '乙', '丙', '丁', '戊']} />)
+    expect(screen.getByText('甲、乙 和另外 3 位排队中')).toBeTruthy()
+  })
+
+  test('英文：不夹中文顿号，「and N others」只数名单外的人', async () => {
+    await i18n.changeLanguage('en-US')
+    try {
+      const view = render(<GroupPresenceRow writer={null} queuedNames={['Ann', 'Bo']} />)
+      expect(screen.getByText('Ann and Bo queued')).toBeTruthy()
+      view.rerender(
+        <GroupPresenceRow writer={null} queuedNames={['Ann', 'Bo', 'Cy', 'Di', 'Ed']} />
+      )
+      expect(screen.getByText('Ann, Bo and 3 others queued')).toBeTruthy()
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
   })
 })

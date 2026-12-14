@@ -117,14 +117,29 @@ export function AddProviderDialog({
     setProbing(false)
   }
   const idHintId = React.useId()
-  // 上次打开时建议的 ID 可能已经被建掉了：重新打开时换一个没人用的。
+  // 每次打开都从默认模板重新开始，ID 按最新的服务商列表重新建议（上次的可能已经被建掉了）。
   const [wasOpen, setWasOpen] = React.useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open && existingIds.includes(id)) {
-      setId(suggestProviderSlug(template.custom ? 'custom-gw' : template.key, existingIds))
+    if (open) {
+      const first = PROVIDER_TEMPLATES[0]
+      setCategory('all')
+      setTemplateKey(first.key)
+      setProtocol(first.protocol)
+      setDisplayName(first.displayName)
+      setBaseUrl(first.baseUrl)
+      setId(suggestProviderSlug(first.key, existingIds))
+      setApiKey('')
+      setShowKey(false)
+      setShowAdvanced(false)
+      setProbeResult(null)
+      setProbing(false)
     }
   }
+  // 关掉时还没回来的那次测试，结果不能落到下次打开的表单上。
+  React.useEffect(() => {
+    if (!open) probeSeq.current += 1
+  }, [open])
   // 列表还没刷新到、却已被后台占用的 ID（创建时回 E_CONFLICT）。
   const [conflictIds, setConflictIds] = React.useState<readonly string[]>([])
   const [submitting, setSubmitting] = React.useState(false)
@@ -302,7 +317,9 @@ export function AddProviderDialog({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-aux font-medium">{templateLabel(tpl)}</div>
-                    <div className="truncate font-mono text-micro text-ink-fg-3">{tpl.protocol}</div>
+                    <div className="truncate font-mono text-micro text-ink-fg-3">
+                      {tpl.protocol}
+                    </div>
                   </div>
                 </button>
               )

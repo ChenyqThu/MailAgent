@@ -163,7 +163,6 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
                   value: data.mailbox
                 })
               : t('mailToolCard.draftReply.savedToDrafts')}
-            {data.draftId ? ` · ${data.draftId}` : ''}
           </div>
           <DraftBodyPreview body={data.bodyMarkdown} />
         </div>

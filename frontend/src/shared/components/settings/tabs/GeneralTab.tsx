@@ -46,6 +46,7 @@ import {
 } from '@shared/state/appearance'
 import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-workspace'
 import { SUPPORTED_LOCALES, type Locale } from '@shared/i18n'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { offerUndo, runUndoable } from '@shared/lib/deferredCommit'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
@@ -281,7 +282,7 @@ function Stepper({
     <div className="flex w-full items-center gap-3 px-4 py-3">
       <div className="flex-1 min-w-0">
         <div className="text-aux font-medium text-ink-fg">{label}</div>
-        <div className="text-meta text-ink-fg-2 mt-0.5">{meta}</div>
+        <div className="text-aux text-ink-fg-2 mt-0.5">{meta}</div>
       </div>
       <div className="inline-flex items-center gap-3 shrink-0">
         <button
@@ -424,7 +425,7 @@ function RadioRow({ selected, label, meta, right, onSelect }: RadioRowProps): Re
       <Rad selected={selected} />
       <div className="flex-1 min-w-0">
         <div className="text-aux font-medium text-ink-fg">{label}</div>
-        <div className="text-meta text-ink-fg-2 mt-0.5">{meta}</div>
+        <div className="text-aux text-ink-fg-2 mt-0.5">{meta}</div>
       </div>
       {right ? <span className="text-meta font-mono text-ink-fg-2 shrink-0">{right}</span> : null}
     </button>
@@ -441,10 +442,11 @@ function BlockHeader({
   title: React.ReactNode
   meta?: React.ReactNode
 }): React.ReactElement {
+  const metaCls = useCjkMonoSwap('text-meta font-mono')
   return (
     <div className="flex items-end justify-between mb-2.5">
       <h2 className="text-lead font-medium text-ink-fg">{title}</h2>
-      {meta ? <span className="text-meta font-mono text-ink-fg-2">{meta}</span> : null}
+      {meta ? <span className={cn(metaCls, 'text-ink-fg-2')}>{meta}</span> : null}
     </div>
   )
 }
@@ -492,6 +494,7 @@ function makeRovingKeyDown<T>(
 
 export function GeneralTab(): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const resetCls = useCjkMonoSwap('text-meta font-mono')
   const themeMode = useAppearance((s) => s.themeMode)
   const setThemeMode = useAppearance((s) => s.setThemeMode)
   const accent = useAppearance((s) => s.accent)
@@ -648,7 +651,7 @@ export function GeneralTab(): React.ReactElement {
               )
             })}
           </div>
-          <p className="text-meta text-ink-fg-2 leading-relaxed">
+          <p className="text-aux text-ink-fg-2 leading-relaxed">
             {t('settings.general.accent.note', {
               defaultValue:
                 '同步至灵动岛通知边框、收件列表选中条、AI 起草按钮、批量栏徽章。每次切换都会广播到 ping-island 桥接。'
@@ -680,7 +683,7 @@ export function GeneralTab(): React.ReactElement {
             />
           ))}
         </div>
-        <p className="text-meta text-ink-fg-2 mt-2.5 leading-relaxed">
+        <p className="text-aux text-ink-fg-2 mt-2.5 leading-relaxed">
           {t('settings.general.language.note', {
             defaultValue:
               '列表头 (MAILBOXES · AI FIELDS · ATTACHMENTS) 保持英文等宽体,与正文字号/密度无关。'
@@ -783,7 +786,8 @@ export function GeneralTab(): React.ReactElement {
               disabled={glassDisabled || Object.keys(glassKnobs).length === 0}
               className={cn(
                 'disabled:opacity-40 disabled:pointer-events-none',
-                'text-meta font-mono px-2 py-0.5 rounded border border-ink-border-soft',
+                resetCls,
+                'px-2 py-0.5 rounded border border-ink-border-soft',
                 'text-ink-fg-1 hover:bg-ink-fg/[0.06] transition-colors duration-fast',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
               )}
@@ -803,7 +807,7 @@ export function GeneralTab(): React.ReactElement {
                     {t(`settings.general.glass.knobs.${key}`)}
                   </div>
                   {key === 'blur' && vibOn ? (
-                    <div className="text-meta text-ink-fg-3 mt-0.5 leading-snug">
+                    <div className="text-aux text-ink-fg-3 mt-0.5 leading-snug">
                       {t('settings.general.glass.knobs.blurNote', { defaultValue: '' })}
                     </div>
                   ) : null}
@@ -825,7 +829,7 @@ export function GeneralTab(): React.ReactElement {
             )
           })}
         </div>
-        <p className="text-meta text-ink-fg-2 mt-2.5 leading-relaxed">
+        <p className="text-aux text-ink-fg-2 mt-2.5 leading-relaxed">
           {t('settings.general.glass.knobs.note', { defaultValue: '' })}
         </p>
       </section>
@@ -893,7 +897,7 @@ export function GeneralTab(): React.ReactElement {
             canInc={composeLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
           />
         </div>
-        <p className="text-meta text-ink-fg-2 mt-2.5 leading-relaxed">
+        <p className="text-aux text-ink-fg-2 mt-2.5 leading-relaxed">
           {t('settings.general.bodyText.note', {
             defaultValue:
               '字体、字号与行间距作用于邮件正文阅读区；撰写行距作用于撰写框，并随邮件一起发出（收件人看到的行距与你写时一致）。默认：阅读 1.15、撰写 1.5。列表、AI 字段与界面其它文字不受影响。'
@@ -920,7 +924,7 @@ export function GeneralTab(): React.ReactElement {
           <div className="flex items-center justify-between gap-4 p-4">
             <div>
               <div className="text-aux font-medium">{t('tabs.openEveryEmail')}</div>
-              <p className="text-meta text-ink-fg-2">{t('tabs.browseHint')}</p>
+              <p className="text-aux text-ink-fg-2">{t('tabs.browseHint')}</p>
             </div>
             <Switch
               checked={emailOpenInNewTab}
@@ -940,7 +944,7 @@ export function GeneralTab(): React.ReactElement {
             canInc={maxTabs < MAX_TABS_MAX}
           />
         </div>
-        <p className="text-meta text-ink-fg-2 mt-2.5 leading-relaxed">
+        <p className="text-aux text-ink-fg-2 mt-2.5 leading-relaxed">
           {t('settings.general.tabWorkspace.note', { defaultValue: '' })}
         </p>
       </section>
@@ -957,7 +961,7 @@ export function GeneralTab(): React.ReactElement {
                 <div className="text-aux font-medium text-ink-fg">
                   {t('settings.general.diagnostics.export.label', { defaultValue: '导出诊断包' })}
                 </div>
-                <p className="text-meta text-ink-fg-2 mt-1 leading-relaxed">
+                <p className="text-aux text-ink-fg-2 mt-1 leading-relaxed">
                   {t('settings.general.diagnostics.export.helper', {
                     defaultValue:
                       '打包近 7 天运行日志与脱敏配置快照，用于排查问题。生成可能需要约 1 分钟。'
@@ -996,7 +1000,7 @@ export function GeneralTab(): React.ReactElement {
                 <div className="text-aux font-medium text-ink-fg">
                   {t('settings.general.diagnostics.attachToFeedback.label')}
                 </div>
-                <p className="text-meta text-ink-fg-2 mt-1 leading-relaxed">
+                <p className="text-aux text-ink-fg-2 mt-1 leading-relaxed">
                   {t('settings.general.diagnostics.attachToFeedback.helper')}
                 </p>
               </div>

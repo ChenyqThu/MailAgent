@@ -840,7 +840,7 @@ const NOTION_OAUTH_PHASE_TEXT: Record<NotionOauthPhase, string> = {
   waiting_callback: '已在浏览器打开 Notion 授权页，请在那里完成授权。',
   exchanging: '正在完成授权…',
   discovering: '正在识别邮件库与日历库…',
-  need_selection: '请在下面各选一个数据库。',
+  need_selection: '请在下面选择要使用的数据库。',
   writing: '正在写入配置…',
   done: '授权完成。',
   error: '授权未完成。'
@@ -884,11 +884,21 @@ function notionCandidateLabel(c: NotionDbCandidate, role: 'email' | 'calendar'):
 export interface NotionAuthBlockProps {
   connected: NotionOauthDoneInfo | null
   onConnected: (info: NotionOauthDoneInfo) => void
+  /** 平台不支持日历时不出日历下拉（与手填区一致）。 */
+  calendarVisible: boolean
+}
+
+/** 「使用所选数据库」点不了时的原因；能点时为 null。日历库选填。 */
+function notionSelectionBlocker(emailId: string, calendarId: string): string | null {
+  if (emailId === '') return '还没选邮件库'
+  if (calendarId !== '' && calendarId === emailId) return '邮件库和日历库选了同一个库'
+  return null
 }
 
 export function NotionAuthBlock({
   connected,
-  onConnected
+  onConnected,
+  calendarVisible
 }: NotionAuthBlockProps): React.JSX.Element | null {
   // null = flag 还没问出来 (先不渲染, 免得按钮闪现后消失)。serve-api 此时通常还没起,
   // fetch 失败 → default-ON → true。
@@ -918,7 +928,8 @@ export function NotionAuthBlock({
 
   const busy = flow.busy || (flow.phase !== null && flow.phase !== 'error' && flow.phase !== 'done')
   const candidates = flow.candidates ?? []
-  const canSubmit = emailId !== '' && calendarId !== '' && emailId !== calendarId && !flow.busy
+  const blocker = notionSelectionBlocker(emailId, calendarId)
+  const canSubmit = blocker === null && !flow.busy
 
   if (connected) {
     return (
@@ -927,8 +938,9 @@ export function NotionAuthBlock({
           已连接 Notion{connected.workspaceName ? ` · ${connected.workspaceName}` : ''}
         </div>
         <div className="text-[12.5px] text-ink-fg-1">
-          邮件库「{connected.emailDbTitle || '未命名'}」、日历库「
-          {connected.calendarDbTitle || '未命名'}」已自动写入配置，不用再手动填写。
+          {connected.calendarDbTitle === null
+            ? `邮件库「${connected.emailDbTitle || '未命名'}」已自动写入配置，不用再手动填写。会议邀请暂不写入 Notion，之后可以在设置里补上日历库。`
+            : `邮件库「${connected.emailDbTitle || '未命名'}」、日历库「${connected.calendarDbTitle || '未命名'}」已自动写入配置，不用再手动填写。`}
         </div>
       </Banner>
     )
@@ -938,7 +950,7 @@ export function NotionAuthBlock({
     <Field
       label="连接 Notion（推荐）"
       icon="plug"
-      hint="在浏览器里完成授权，可以顺便复制官方模板。密钥和两个数据库 ID 会自动填好。也可以跳过，在下面手动填写。"
+      hint="在浏览器里完成授权，可以顺便复制官方模板。密钥和数据库 ID 会自动填好。也可以跳过，在下面手动填写。"
     >
       <div className="flex flex-col gap-2.5">
         <div>
@@ -990,32 +1002,33 @@ export function NotionAuthBlock({
                 ))}
               </select>
             </div>
-            <div className="selwrap">
-              <select
-                className="fld"
-                aria-label="日历库"
-                value={calendarId}
-                onChange={(e) => setCalendarId(e.target.value)}
-              >
-                <option value="" disabled>
-                  选择日历库
-                </option>
-                {candidates.map((c) => (
-                  <option key={c.id} value={c.id} disabled={!(c.role === 'calendar' && c.valid)}>
-                    {notionCandidateLabel(c, 'calendar')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
+            {calendarVisible && (
+              <div className="selwrap">
+                <select
+                  className="fld"
+                  aria-label="日历库"
+                  value={calendarId}
+                  onChange={(e) => setCalendarId(e.target.value)}
+                >
+                  <option value="">暂不写入日历</option>
+                  {candidates.map((c) => (
+                    <option key={c.id} value={c.id} disabled={!(c.role === 'calendar' && c.valid)}>
+                      {notionCandidateLabel(c, 'calendar')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 className="btn-primary"
                 disabled={!canSubmit}
-                onClick={() => flow.submitSelection(emailId, calendarId)}
+                onClick={() => flow.submitSelection(emailId, calendarVisible ? calendarId : '')}
               >
                 使用所选数据库
               </button>
+              {blocker !== null && <span className="text-[12.5px] text-ink-fg-2">{blocker}</span>}
             </div>
           </div>
         )}

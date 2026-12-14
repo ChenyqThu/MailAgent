@@ -33,6 +33,7 @@ import {
   type CustomAgentCapabilityPatch
 } from '@shared/lib/customAgentCapabilities'
 import { cn } from '@shared/lib/cn'
+import { formatList } from '@shared/lib/formatList'
 import { groupToolOptions } from '../toolGroups'
 import {
   deriveHeadlessMode,
@@ -46,6 +47,8 @@ import { Disclosure } from '@shared/components/ui/Disclosure'
 import { FieldErrorText } from '../drawers/Field'
 import { DangerBlock } from './DangerBlock'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { TechnicalDetails } from '../TechnicalDetails'
 
 const CALENDAR_READ_TOOL_SET = new Set<string>(CUSTOM_AGENT_CAPABILITY_TOOL_SETS.calendar.read)
 const CALENDAR_WRITE_TOOLS = CUSTOM_AGENT_CAPABILITY_TOOL_SETS.calendar.write.filter(
@@ -344,6 +347,7 @@ export function CapabilityCards({
   triggerKind,
   flags,
   toolOptions,
+  toolsLoad,
   connectorOptions,
   grantConnectors,
   onGrantConnectorsChange,
@@ -367,6 +371,9 @@ export function CapabilityCards({
   triggerKind: string | null
   flags: ChatOpennessFlags
   toolOptions: AgentRunToolOptions
+  /** 工具清单的读取状态：读失败时在能力区说明并给「重新加载」。清单没读到时说明保存会怎样，
+   *  新建（`summary`）和编辑各一句：新建用默认工具，编辑不改已有配置。 */
+  toolsLoad?: { loading: boolean; error: unknown; onReload: () => void }
   connectorOptions: ConnectorCardOption[]
   /** 🔴 服务端原始值（含 'write'）——展示层折叠成三档，但这份 map 必须无损往返。 */
   grantConnectors: ConnectorGrantMap
@@ -740,7 +747,15 @@ export function CapabilityCards({
                 update({ files })
               }}
             />
-            {execDisabled && <Guidance>{t('agents.custom.capabilities.execDisabled')}</Guidance>}
+            {execDisabled && (
+              <>
+                <Guidance>{t('agents.custom.capabilities.execDisabled')}</Guidance>
+                <TechnicalDetails
+                  className="mt-1"
+                  raw={t('agents.custom.capabilities.execDisabledDetails')}
+                />
+              </>
+            )}
             {execConfirming && !grantExec && (
               <div className="mt-2 space-y-2">
                 <DangerBlock>
@@ -982,11 +997,20 @@ export function CapabilityCards({
       {summary && (
         <p data-capability-summary className="mb-2.5 text-aux leading-relaxed text-ink-fg-2">
           {t('agents.custom.capabilityCards.summary', {
-            list: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(summaryItems)
+            list: formatList(summaryItems, i18n.language)
           })}
         </p>
       )}
 
+      {toolsDisabled && toolsLoad?.error != null && (
+        <QueryErrorState
+          className="mb-2.5"
+          title={t('agents.custom.tools.loadFailed')}
+          hint={t(summary ? 'agents.custom.tools.unavailableNew' : 'agents.custom.tools.unavailable')}
+          error={toolsLoad.error}
+          onRetry={toolsLoad.onReload}
+        />
+      )}
       {cardGrid('main')}
       {moreCards.length > 0 && (
         <Disclosure
@@ -995,9 +1019,7 @@ export function CapabilityCards({
           hint={
             moreOn.length > 0
               ? t('agents.custom.capabilityCards.moreOn', {
-                  list: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
-                    moreOn.map(cardTitle)
-                  )
+                  list: formatList(moreOn.map(cardTitle), i18n.language)
                 })
               : undefined
           }
@@ -1023,7 +1045,9 @@ export function CapabilityCards({
           {toolOptions.tools.length === 0 ? (
             <div>
               <p className="rounded-lg border border-ink-border-soft bg-ink-1/50 px-3 py-2.5 text-aux text-ink-fg-3">
-                {t('agents.custom.tools.unavailable')}
+                {toolsLoad?.loading
+                  ? t('agents.custom.tools.loading')
+                  : t(summary ? 'agents.custom.tools.unavailableNew' : 'agents.custom.tools.unavailable')}
               </p>
               {selectedTools.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">

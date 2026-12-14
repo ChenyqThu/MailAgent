@@ -118,7 +118,7 @@ describe('LlmDashboardPage', () => {
 
   test('死信和 DavMail 格跳到系统看板的对应区块', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /^死信：2/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^没写进 Notion：2/ }))
     expect(navigateFn).toHaveBeenLastCalledWith({
       to: '/admin/kanban',
       search: { focus: 'deadLetter' }

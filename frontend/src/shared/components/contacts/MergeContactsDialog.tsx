@@ -37,8 +37,8 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { formatList } from '@shared/lib/formatList'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastError } from '@shared/state/toast'
 
 import { Bar } from './ContactSkeleton'
 import { Monogram } from './Monogram'
@@ -232,10 +232,41 @@ export function MergeContactsDialog({
   )
   const variantUnion = ready ? mergeVariantUnion(a.name_variants, b.name_variants) : []
 
+  // 合并已经落地，只是取消勾选的曾用邮箱没改回在用：说清是这一步，重试只重做这一步。
+  const reportRestoreFailed = (winnerId: number, addresses: string[], error: unknown): void => {
+    toastFailure({
+      title: t('contacts.merge.restoreFormerFailed', {
+        emails: formatList(addresses, locale, 'unit')
+      }),
+      error,
+      t,
+      action: {
+        label: t('common.retry'),
+        onClick: () => {
+          void (async () => {
+            const still: string[] = []
+            let lastError: unknown = null
+            for (const address of addresses) {
+              try {
+                await api.setEmailFormer(winnerId, address, false)
+              } catch (retryError) {
+                still.push(address)
+                lastError = retryError
+              }
+            }
+            await queryClient.invalidateQueries({ queryKey: qk.contacts.all() })
+            if (still.length > 0) reportRestoreFailed(winnerId, still, lastError)
+          })()
+        }
+      }
+    })
+  }
+
   const merge = useMutation({
     mutationFn: async (): Promise<{
       detail: ContactMergeResult
       restoreFailed: string[]
+      restoreError: unknown
       adoptedSuggestion: number | null
     }> => {
       if (!winner || !loser || !primary) throw new Error('merge preview not ready')
@@ -251,6 +282,7 @@ export function MergeContactsDialog({
       // merge API 不清 former，这里补 unformer（幂等，走同一守卫）。失败不算
       // 合并失败（合并已落地，不能谎报「两条记录都未改动」），单独提示。
       const restoreFailed: string[] = []
+      let restoreError: unknown = null
       for (const email of emails) {
         if (
           email.former_at != null &&
@@ -259,8 +291,9 @@ export function MergeContactsDialog({
         ) {
           try {
             await api.setEmailFormer(winner.id, email.address, false)
-          } catch {
+          } catch (error) {
             restoreFailed.push(email.address)
+            restoreError = error
           }
         }
       }
@@ -277,9 +310,9 @@ export function MergeContactsDialog({
             () => null
           )
         : null
-      return { detail, restoreFailed, adoptedSuggestion }
+      return { detail, restoreFailed, restoreError, adoptedSuggestion }
     },
-    onSuccess: async ({ detail, restoreFailed, adoptedSuggestion }) => {
+    onSuccess: async ({ detail, restoreFailed, restoreError, adoptedSuggestion }) => {
       // contacts 全域失效（列表 + 两侧 detail/mails/matters）+ 受影响事项。
       const refresh = (): Promise<unknown> =>
         Promise.all([
@@ -316,9 +349,7 @@ export function MergeContactsDialog({
           })
         }
       })
-      if (restoreFailed.length > 0) {
-        toastError(t('contacts.toast.saveFailed'), restoreFailed.join(', '))
-      }
+      if (restoreFailed.length > 0) reportRestoreFailed(detail.id, restoreFailed, restoreError)
       await refresh()
       const winnerId = detail.id
       onOpenChange(false)
@@ -389,7 +420,7 @@ export function MergeContactsDialog({
                 listQuery.isError ? (
                   <InlineLoadError
                     text={t('contacts.empty.loadFailed')}
-                    onRetry={() => void listQuery.refetch()}
+                    onReload={() => void listQuery.refetch()}
                   />
                 ) : (
                   <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-aux text-ink-fg-3">
@@ -583,7 +614,7 @@ export function MergeContactsDialog({
             conflictsFailed ? (
               <InlineLoadError
                 text={t('contacts.merge.conflictsFailed')}
-                onRetry={() => {
+                onReload={() => {
                   if (mattersA.isError) void mattersA.refetch()
                   if (mattersB.isError) void mattersB.refetch()
                 }}

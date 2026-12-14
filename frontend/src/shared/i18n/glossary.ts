@@ -166,6 +166,27 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
         scope: /^(emailRow|emailList)\./
       }
     ]
+  },
+  {
+    concept: '通讯录 Agent 跑一轮，找出要整理的联系人',
+    zh: '检查',
+    en: 'check',
+    banned: [
+      {
+        id: 'contactsScan',
+        locale: 'zh-CN',
+        pattern: /扫描/,
+        use: '检查',
+        scope: /^contacts\.agent\./
+      },
+      {
+        id: 'contactsScan',
+        locale: 'en-US',
+        pattern: /\bscan/i,
+        use: 'check',
+        scope: /^contacts\.agent\./
+      }
+    ]
   }
 ]
 

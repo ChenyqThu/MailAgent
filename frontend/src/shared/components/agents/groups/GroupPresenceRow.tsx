@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentAvatarConfig } from '@shared/api/types'
 import { TurnPresenceRow } from '@shared/assistant/components/TurnPresence'
 import type { StallLevel, TurnStage } from '@shared/assistant/runtime/useTurnStage'
+import { formatList } from '@shared/lib/formatList'
 
 import { isAgentAvatarImage, resolveAgentAvatar } from '../agentAvatarIdentity'
 
@@ -31,17 +32,17 @@ export function GroupPresenceRow({
   writer: GroupPresenceWriter | null
   queuedNames: readonly string[]
 }): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   if (writer == null && queuedNames.length === 0) return null
   const avatar = writer?.avatar ?? null
   const queuedText =
     queuedNames.length === 0
       ? null
       : queuedNames.length <= 3
-        ? t('groupChat.queuedOne', { name: queuedNames.join('、') })
+        ? t('groupChat.queuedOne', { name: formatList(queuedNames, i18n.language) })
         : t('groupChat.queuedMany', {
-            names: queuedNames.slice(0, 2).join('、'),
-            count: queuedNames.length
+            names: formatList(queuedNames.slice(0, 2), i18n.language, 'unit'),
+            others: queuedNames.length - 2
           })
   return (
     <div className="flex flex-col gap-0.5" aria-live="polite">

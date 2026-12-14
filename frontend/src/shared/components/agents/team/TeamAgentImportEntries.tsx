@@ -14,10 +14,18 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FileUp } from 'lucide-react'
+import { ChevronDown, FileUp, X } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
 
 import type { ReportAgentConfig } from '@shared/api/types'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import {
+  AI_TAB_ANCHOR_IDS,
+  scrollToAnchorWhenReady
+} from '@shared/components/settings/aiTabAnchors'
+import { enumLabel } from '@shared/lib/enumLabel'
+import { formatList } from '@shared/lib/formatList'
 import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -60,12 +68,84 @@ const TEMPLATES: ReadonlyArray<{
   }
 ]
 
+interface UnmetDependency {
+  type: string
+  ref: string
+}
+
 interface ImportEnvelope {
   data?: {
     agent?: ReportAgentConfig
-    unmet_dependencies?: Array<{ type: string; ref: string }>
+    unmet_dependencies?: UnmetDependency[]
   }
   error?: { code?: string; message?: string }
+}
+
+/** 每类依赖去哪补齐。 */
+function openDependencyFix(navigate: ReturnType<typeof useNavigate>, type: string): void {
+  if (type === 'connector') {
+    void navigate({ to: '/connectors', search: { item: 'external' } })
+    return
+  }
+  const anchor = type === 'skill' ? AI_TAB_ANCHOR_IDS.skills : AI_TAB_ANCHOR_IDS.modelServices
+  void navigate({ to: '/settings', search: { tab: 'ai', anchor } })
+  scrollToAnchorWhenReady(anchor, AI_TAB_ANCHOR_IDS.gateway)
+}
+
+const FIXABLE_DEPENDENCY_TYPES = ['connector', 'skill', 'model'] as const
+
+/** 导入后「未满足依赖」的提示：类型说人话，每类给一个去补齐的入口，可以关掉。 */
+function UnmetDependencyNotice({
+  items,
+  onClose
+}: {
+  items: UnmetDependency[]
+  onClose: () => void
+}): React.ReactElement {
+  const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
+  const list = formatList(
+    items.map((item) =>
+      t('agents.custom.unmetDependencyItem', {
+        type: enumLabel(t, 'agents.custom.dependencyType', item.type, { onUnknown: 'generic' }).text,
+        ref: item.ref
+      })
+    ),
+    i18n.language,
+    'unit'
+  )
+  const types = FIXABLE_DEPENDENCY_TYPES.filter((type) => items.some((item) => item.type === type))
+  return (
+    <div className="flex items-start gap-1.5 text-aux leading-relaxed text-warn" data-team-import-notice>
+      <div className="min-w-0 flex-1">
+        <span data-team-import-notice-text>{t('agents.custom.unmetDependencies', { items: list })}</span>
+        {types.length > 0 && (
+          <span className="ml-1.5 inline-flex flex-wrap gap-x-2">
+            {types.map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => openDependencyFix(navigate, type)}
+                className="text-ink-fg-1 underline-offset-2 hover:underline"
+              >
+                {t(`agents.custom.dependencyFix.${type}`)}
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
+      <HoverTip asChild text={t('common.close')}>
+        <button
+          type="button"
+          aria-label={t('common.close')}
+          onClick={onClose}
+          className="shrink-0 rounded p-0.5 text-ink-fg-3 hover:text-ink-fg-1"
+        >
+          <X size={12} strokeWidth={2} aria-hidden />
+        </button>
+      </HoverTip>
+    </div>
+  )
 }
 
 export function TeamAgentImportEntries({
@@ -84,7 +164,7 @@ export function TeamAgentImportEntries({
   const [creating, setCreating] = useState(false)
   // 后端每次导入都会新建一个，同一帧里的第二次点击要靠 ref 挡住。
   const inFlight = useRef(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<UnmetDependency[] | null>(null)
 
   async function importAgent(readBody: () => Promise<Record<string, unknown>>): Promise<void> {
     if (inFlight.current) return
@@ -108,13 +188,7 @@ export function TeamAgentImportEntries({
         })
       await queryClient.invalidateQueries({ queryKey: qk.report.config() })
       const unmet = envelope.data?.unmet_dependencies ?? []
-      setNotice(
-        unmet.length
-          ? t('agents.custom.unmetDependencies', {
-              items: unmet.map((item) => `${item.type}: ${item.ref}`).join(', ')
-            })
-          : null
-      )
+      setNotice(unmet.length ? unmet : null)
       toastSuccess(t('agents.custom.createdDisabled', { name: agent.title }))
       onImported(agent.id)
     } catch (error) {
@@ -201,11 +275,7 @@ export function TeamAgentImportEntries({
         width={320}
         maxHeight={420}
       />
-      {notice !== null && (
-        <span className="text-micro leading-relaxed text-warn" data-team-import-notice>
-          {notice}
-        </span>
-      )}
+      {notice !== null && <UnmetDependencyNotice items={notice} onClose={() => setNotice(null)} />}
     </div>
   )
 }

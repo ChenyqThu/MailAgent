@@ -472,7 +472,7 @@
         "unknown": "状态未知",
         "connecting": "连接中",
         "disconnected": "已断开",
-        "conflict": "实例冲突",
+        "conflict": "另一处也在用这个飞书应用",
         "error": "连接异常",
         "stopped": "已停止",
         "disabled": "未启用"
@@ -490,7 +490,7 @@
         "failed": "保存凭证失败",
         "invalidValue": "App ID 或 App Secret 里带了空格、换行或看不见的字符，请从飞书后台重新复制后再保存。",
         "appIdChangeWarning": "换成另一个飞书应用后，当前绑定的账号会被解除，需要重新生成绑定码。",
-        "restartHint": "保存后需重启后台服务（点上方横幅的「立即重启」），才会用新凭证连接。",
+        "restartHint": "保存后点上方横幅的「立即重启」，才会用新凭证连接。",
         "setupGuide": "配置说明",
         "platformHint": "保存凭证前，先在飞书开放平台把这个应用配好：开启机器人能力，申请接收私聊消息的权限，并在「事件订阅」和「回调订阅」两个页签里都选择长连接。",
         "unbound": "检测到换了另一个飞书应用，原来绑定的账号已解绑（换了应用，旧的绑定不再有效）。重启后台服务后，请重新生成绑定码。",
@@ -530,7 +530,7 @@
       "web": {
         "title": "允许飞书对话联网",
         "desc": "开启后 AI 在飞书里可以搜网页 / 读网页。默认关：网页内容不可信，且飞书账号被盗不等于你的电脑被盗。开启后每次调用仍要在卡片上批准。",
-        "restartHint": "改动后需重启 App 才生效（AI 引擎启动时读取一次）。",
+        "restartHint": "改完退出并重新打开 MailAgent 才生效。",
         "webDisabled": "远程网页版不能改这个开关，请在桌面 App 内操作。"
       },
       "approvals": {
@@ -550,12 +550,12 @@
       "alwaysOnBadge": "始终开启",
       "alwaysOnTip": "核心能力，始终开启，不需要设置",
       "enabledBadge": "已开启",
-      "enabledTip": "由配置文件控制，改动后要退出并重新打开 App 才生效",
+      "enabledTip": "由配置文件控制，改完退出并重新打开 MailAgent 才生效",
       "unknownBadge": "状态未知",
       "unknownTip": "没能读取这项能力的开关状态，可能是后台服务还在启动",
       "disabledBadge": "未启用",
-      "disabledTip": "这项能力在配置文件里关闭了。要启用，改好配置文件后退出并重新打开 App。",
-      "controlledBy": "由环境变量控制：",
+      "disabledTip": "这项能力在配置文件里关闭了。要启用，改好配置文件后退出并重新打开 MailAgent。",
+      "controlledBy": "由配置文件控制，配置名：",
       "coreEmail": {
         "title": "核心邮件操作",
         "desc": "让助手起草回复、新建/转发草稿、编辑草稿、标记、归档、置顶、重新同步、发送邮件。",
@@ -563,12 +563,12 @@
       },
       "kos": {
         "title": "KOS 知识大脑",
-        "desc": "让助手检索并深读 Gbrain 跨域知识图谱：语义检索、关键词全文、读整页、找该领域最懂的人、按类型/标签列页、查谁引用了这一页。",
-        "control": "只读能力 · 始终可用；检索效果取决于是否已配置 Gbrain。"
+        "desc": "让助手检索并深读你的知识库：语义检索、关键词全文、读整页、找该领域最懂的人、按类型/标签列页、查谁引用了这一页。",
+        "control": "只读能力 · 始终可用；检索效果取决于知识库（Gbrain）是否已配置。"
       },
       "selfMount": {
-        "title": "自我配置工具",
-        "desc": "让助手查看和更新自己的身份文档，并发现、启用技能。"
+        "title": "发现和启用技能",
+        "desc": "让助手查找可用的技能并按需启用，也能查看和更新自己的身份文档。"
       },
       "calendar": {
         "title": "日历工具（聊天）",
@@ -579,8 +579,8 @@
         "desc": "让助手查找你以前和 AI 的对话（列出 / 搜索 / 读取）。"
       },
       "config": {
-        "title": "Agent 自配置",
-        "desc": "让助手查看并调整自身的身份文档与记忆（读取 / 历史 / 恢复 / 更新记忆）。"
+        "title": "记忆的历史与恢复",
+        "desc": "让助手读取和更新自己的记忆，翻看改动历史，需要时恢复到以前的版本。"
       },
       "web": {
         "title": "联网",
@@ -644,17 +644,17 @@
       "helper": "每记住一轮对话会调用一次这个模型，建议用快速便宜的小模型（如 claude-haiku-4-5）。留空时用默认的 Haiku。修改后需重启后台服务生效。"
     },
     "userMdCompile": {
-      "title": "从记忆编译偏好",
+      "title": "从记忆整理偏好",
       "desc": "将 AI 从对话中捕获的偏好类记忆合并进 user.md，手动触发后立即生效。",
-      "button": "从记忆编译偏好",
-      "compiling": "编译中…",
-      "noChange": "未发现可编译的新偏好",
-      "diffLabel": "编译结果（上：编译前 / 下：编译后）",
-      "rollback": "还原到编译前",
+      "button": "从记忆整理偏好",
+      "compiling": "整理中…",
+      "noChange": "没有发现可以整理进来的新偏好",
+      "diffLabel": "整理结果（上：整理前 / 下：整理后）",
+      "rollback": "还原到整理前",
       "rollingBack": "还原中…",
-      "rolledBackToast": "user.md 已还原到编译前的内容",
-      "compileError": "编译偏好失败",
-      "rollbackError": "未能把 user.md 还原到编译前"
+      "rolledBackToast": "user.md 已还原到整理前的内容",
+      "compileError": "没能整理偏好",
+      "rollbackError": "没能把 user.md 还原到整理前"
     },
     "standingDocs": {
       "title": "身份与记忆文档",
@@ -1068,14 +1068,14 @@
         "auto_title": "对话自动标题",
         "compact": "上下文压缩",
         "search_agent": "AI 智能搜索",
-        "paused_turn": "暂停审批片段",
+        "paused_turn": "等你批准时暂停的那段对话",
         "translate": "邮件翻译",
         "nl_search": "自然语言检索",
         "memory_capture": "记忆抽取",
-        "user_md_compile": "偏好档案编译",
+        "user_md_compile": "偏好档案整理",
         "contact_profile": "联系人画像",
         "task_extract": "任务抽取",
-        "py_loopback": "后台网关调用"
+        "py_loopback": "后台自动调用"
       },
       "probelog": {
         "title": "探测与异常诊断日志（最近 50 条）",
@@ -1440,7 +1440,7 @@
       },
       "skillCatalogPrompt": {
         "label": "技能目录提示",
-        "helper": "每轮对话都告诉 AI 有哪些技能可用，让它更容易想起来用；每轮约多用 300 token。",
+        "helper": "每轮对话都告诉 AI 有哪些技能可用，让它更容易想起来用；每轮对话会稍微多用一些模型额度（约 300 token）。",
         "restartHint": "需退出重开 App。"
       },
       "memoryLayers": {
@@ -1459,7 +1459,7 @@
         "title": "Notion 集成",
         "manual": {
           "title": "手动填写 Token 与数据库 ID",
-          "helper": "自建 internal integration 或需要指定其它数据库时用。"
+          "helper": "用你自己在 Notion 创建的集成，或需要指定其他数据库时用。"
         },
         "oauth": {
           "connect": {
@@ -1473,6 +1473,7 @@
           "cancel": "取消",
           "dismiss": "知道了",
           "doneDetail": "已连接。邮件库「{emailDb}」，日历库「{calendarDb}」。重启后台服务后开始写入 Notion。",
+          "doneDetailNoCalendar": "已连接。邮件库「{emailDb}」；没选日历库，会议邀请暂不写入 Notion。重启后台服务后开始写入 Notion。",
           "phase": {
             "waitingCallback": "已在浏览器打开 Notion 授权页，请在那里完成授权（本页保持打开）。",
             "exchanging": "正在换取访问令牌…",
@@ -1504,8 +1505,9 @@
           },
           "select": {
             "title": "选择要使用的数据库",
-            "description": "下面是本次授权能访问到的数据库。各选一个：邮件同步写入邮件库，会议邀请写入日历库。",
+            "description": "下面是本次授权能访问到的数据库。选一个邮件库，邮件写入这里；日历库选填，选了才会把会议邀请写入 Notion。",
             "emailGroup": "邮件库",
+            "noCalendar": "暂不写入日历",
             "calendarGroup": "日历库",
             "empty": "没有可用的候选。",
             "untitled": "（未命名）",
@@ -1527,19 +1529,19 @@
             "failTitle": "移除失败"
           }
         },
-        "disabledNotice": "Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。后补配置只同步新邮件，历史邮件不会自动补上；需要的话，打开邮件用「重传 Notion」逐封补推。",
+        "disabledNotice": "Notion 未配置：写入 Notion / 项目周报 / 日历写入 Notion 已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。后补配置只会把新邮件写入 Notion，历史邮件不会自动补上；需要的话，打开邮件用「重新写入 Notion」逐封补上。",
         "token": {
           "label": "Notion Token",
-          "helper": "Integration token，以 ntn_ 或 secret_ 开头",
+          "helper": "在 Notion 集成设置页复制的密钥，以 ntn_ 或 secret_ 开头",
           "placeholder": "ntn_xxx 或 secret_xxx"
         },
         "databaseId": {
           "label": "邮件数据库 ID",
-          "helper": "Email Inbox 数据库的 UUID"
+          "helper": "Notion 里邮件数据库的 ID（数据库链接中 ? 前面那 32 位）"
         },
         "calendarDatabaseId": {
           "label": "日历数据库 ID",
-          "helper": "可选 — 留空则跳过会议邀请同步"
+          "helper": "选填，留空就不把会议邀请写入 Notion"
         }
       },
       "mail": {
@@ -1584,8 +1586,8 @@
       },
       "davmail": {
         "userEmail": {
-          "label": "IMAP/SMTP 登录名",
-          "helper": "登录 DavMail 时用的用户名，也就是你的邮箱地址"
+          "label": "邮箱登录名",
+          "helper": "登录 DavMail 时用的用户名，通常就是你的邮箱地址"
         },
         "pocMode": {
           "label": "使用内置默认密钥",
@@ -1792,7 +1794,7 @@
       },
       "lookbackDays": {
         "label": "回溯天数",
-        "helper": "同步最近多少天的邮件到 Notion"
+        "helper": "写入 Notion 的邮件最早回溯多少天"
       },
       "mailboxes": {
         "label": "监听邮箱",
@@ -1815,7 +1817,7 @@
       "history": {
         "title": "历史邮件",
         "helper": "补回安装前或故障期间漏掉的邮件，覆盖收件箱和已发送。本地已有的邮件会跳过，新邮件照常接收。",
-        "notionFloor": "早于 {date} 的邮件只存本地，不推到 Notion。",
+        "notionFloor": "早于 {date} 的邮件只存本地，不写入 Notion。",
         "since": "起始日期",
         "until": "结束日期",
         "start": "开始同步",
@@ -1840,7 +1842,7 @@
           "scanned": "扫描到",
           "existing": "已有，跳过",
           "added": "新增",
-          "notionSynced": "推到 Notion",
+          "notionSynced": "已写入 Notion",
           "localOnly": "只存本地",
           "failed": "失败"
         },
@@ -1861,8 +1863,9 @@
       }
     },
     "ai": {
-      "title": "AI 邮件预处理",
-      "helper": "由本机调用 AI 完成邮件分类和优先级判断，取代 Notion 里的 Email Agent。日报、周报和月报也使用下面的网关和密钥。",
+      "title": "AI 网关与默认模型",
+      "helper": "对话、报告和后台 AI 任务共用的网关、密钥和默认模型。邮件预处理用的模型在团队页单独设置。",
+      "preprocessLink": "去团队页设置",
       "enabled": {
         "label": "启用本地 LLM",
         "helper": "需先在 Notion 端暂停 Email Agent 或加 Status 过滤"
@@ -2025,7 +2028,7 @@
       },
       "testGateway": {
         "label": "检查配置",
-        "helper": "只检查网关地址、API Key 和模型有没有填，不会连接网关，也不消耗 token",
+        "helper": "只检查网关地址、API Key 和模型有没有填，不会连接网关，也不会产生模型费用",
         "button": "检查配置",
         "running": "正在检查…",
         "ok": "配置完整",
@@ -2859,7 +2862,7 @@
     "folder": {
       "section": {
         "title": "自定义文件夹同步",
-        "helper": "选择要同步进 MailAgent 的文件夹；邮件将享受 AI 分类、Notion 同步、全文搜索等完整能力。默认一个不选。"
+        "helper": "选择要同步进 MailAgent 的文件夹；邮件将享受 AI 分类、写入 Notion、全文搜索等完整能力。默认一个不选。"
       },
       "window": {
         "pastDays": {

@@ -125,7 +125,7 @@ function CapabilityHelper({
   toolCount
 }: {
   desc: React.ReactNode
-  /** 控制来源：flag → 「由环境变量控制 <code>FLAG</code>」；always → 恒可用说明文案。 */
+  /** 控制来源：flag → 「由配置文件控制，配置名：<code>FLAG</code>」；always → 恒可用说明文案。 */
   source: CapabilitySource
   toolCount: number
 }): React.ReactElement {

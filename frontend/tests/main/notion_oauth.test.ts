@@ -722,6 +722,27 @@ describe('need_selection / selectDatabases（main 重校验）', () => {
   })
 })
 
+describe('selectDatabases：日历库选填', () => {
+  test('日历传空串 → 只校验并写邮件库，日历两键清空；done 事件不带日历标题', async () => {
+    baseDeps({ fetchImpl: routedFetch(searchRoutes()) })
+    const r = await startNotionOauth()
+    const id = r.ok ? r.attemptId : ''
+    await callback(activePort(), { state: __test__.currentState()!, code: CODE })
+    await waitUntil(() => phaseSeen('need_selection'))
+
+    expect(await selectDatabases(id, '', '')).toEqual({ ok: false, errorCode: 'selection_invalid' })
+    expect(await selectDatabases(id, 'ds-e1', '')).toEqual({ ok: true })
+    await waitUntil(() => phaseSeen('done'))
+    expect(patches).toHaveLength(1)
+    expect(patches[0]['EMAIL_DATABASE_ID']).toBe('db-e1')
+    expect(patches[0]['EMAIL_DATA_SOURCE_ID']).toBe('ds-e1')
+    // 新 token 看不到旧工作区的日历库：留着旧值会写错地方，所以一并清掉。
+    expect(patches[0]['CALENDAR_DATABASE_ID']).toBeNull()
+    expect(patches[0]['CALENDAR_DATA_SOURCE_ID']).toBeNull()
+    expectAllKeysManaged(patches[0])
+  })
+})
+
 describe('removeConnection', () => {
   test('七键全清（null = 注释掉），无「保留 token」路径', () => {
     const r = removeConnection()

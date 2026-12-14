@@ -1335,7 +1335,7 @@ describe('读失败', () => {
     expect(screen.getByText(i18n.t('today.subtitlePartial'))).toBeTruthy()
     expect(screen.queryByText(i18n.t('today.subtitle', { count: 0 }))).toBeNull()
 
-    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    fireEvent.click(screen.getByText(i18n.t('common.reload')))
     expect(refetchSignals).toHaveBeenCalledTimes(1)
     expect(refetchAgenda).not.toHaveBeenCalled()
   })
@@ -1369,7 +1369,7 @@ describe('读失败', () => {
     ])
     await waitFor(() => expect(screen.getByText(i18n.t('today.error', { sections }))).toBeTruthy())
     state.runsError = false
-    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    fireEvent.click(screen.getByText(i18n.t('common.reload')))
     await waitFor(() => expect(screen.queryByText(i18n.t('today.error', { sections }))).toBeNull())
   })
 
@@ -1392,7 +1392,7 @@ describe('读失败', () => {
     await waitFor(() =>
       expect(screen.getByText(i18n.t('today.error', { sections: meet }))).toBeTruthy()
     )
-    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    fireEvent.click(screen.getByText(i18n.t('common.reload')))
     expect(refetchAgenda).toHaveBeenCalledTimes(1)
   })
 })
@@ -1434,6 +1434,28 @@ describe('⌘K 命令', () => {
       signalId: 11,
       action: 'snoozed',
       reason: undefined
+    })
+  })
+
+  test('焦点在待回邮件行上：有「回复」这一条，执行后打开那封信的回复编辑器', async () => {
+    state.today = {
+      reply: [reply({ link: { kind: 'mail', internalId: 5001 } })],
+      nextHardPoint: null
+    }
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('关于 6.5 版本兼容表')).toBeTruthy())
+    expect(byId('replyTo')).toBeUndefined()
+    act(() => {
+      document.querySelector<HTMLElement>('[data-today-row]')!.focus()
+    })
+    await waitFor(() => expect(byId('replyTo')).toBeDefined())
+    expect(byId('replyTo')!.label).toContain('关于 6.5 版本兼容表')
+    ;(document.activeElement as HTMLElement).blur()
+    act(() => void byId('replyTo')!.run())
+    expect(useComposeStore.getState()).toMatchObject({
+      open: true,
+      internalId: 5001,
+      mode: 'reply'
     })
   })
 

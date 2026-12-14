@@ -80,7 +80,7 @@ export function UserMdCompileSection(): React.ReactElement | null {
 
         {result && result.changed ? (
           <div className="space-y-2">
-            <p className="text-micro text-ink-fg-3">{t('settings.userMdCompile.diffLabel')}</p>
+            <p className="text-aux text-ink-fg-3">{t('settings.userMdCompile.diffLabel')}</p>
             <pre className="text-micro text-ink-fg-2 whitespace-pre-wrap break-all font-mono leading-snug bg-ink-bg-2 rounded p-2 max-h-32 overflow-auto">
               {result.before.trim()}
             </pre>

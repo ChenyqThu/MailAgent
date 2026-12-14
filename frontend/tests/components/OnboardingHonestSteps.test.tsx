@@ -419,7 +419,7 @@ describe('StepPlugins', () => {
   test('没连 Notion 时不显示成已开启', () => {
     renderPlugins()
     expect(screen.getByText(/还没有连接 Notion/)).toBeTruthy()
-    expect(screen.getByRole('switch', { name: 'Notion 同步' }).getAttribute('aria-checked')).toBe(
+    expect(screen.getByRole('switch', { name: '写入 Notion' }).getAttribute('aria-checked')).toBe(
       'false'
     )
   })

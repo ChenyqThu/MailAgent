@@ -95,6 +95,15 @@ export const useAgentSettingsFieldIntent = create<{
   set: (intent) => set({ intent })
 }))
 
+/** 打开团队页里某个 Agent 的设置。 */
+export function navigateToAgentSettings(
+  navigate: ReturnType<typeof useNavigate>,
+  agentId: string
+): void {
+  useAgentsNavigation.getState().openConfig(agentId)
+  void navigate({ to: '/agents' })
+}
+
 /** 打开某个 Agent 的设置，并定位到其中一项。 */
 export function navigateToAgentSettingsField(
   navigate: ReturnType<typeof useNavigate>,

@@ -542,13 +542,16 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
               // 另外四个类目会让「未读数没清零」变成一件说不清的事。
               onClick={() => markAllRead.mutate(category ?? undefined)}
               className={cn(
-                'flex items-center gap-1.5 text-meta text-ink-fg-2',
+                'flex items-center gap-1.5 text-ink-fg-2',
+                metaCls,
                 'transition-colors duration-fast hover:text-ink-fg',
                 'disabled:opacity-40 disabled:cursor-default disabled:hover:text-ink-fg-2'
               )}
             >
               <CheckCheck size={12} strokeWidth={2} />
-              {t('notifications.markAllRead')}
+              {category === null
+                ? t('notifications.markAllRead')
+                : t('notifications.markCategoryRead')}
             </button>
           )}
           <button

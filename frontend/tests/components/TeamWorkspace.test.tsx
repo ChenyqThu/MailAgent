@@ -1074,7 +1074,7 @@ describe('记录面壳', () => {
     expect(row.querySelector('[data-record-status]')?.textContent).toBe('这一封没跑通')
     // 详情给出错误原文 + 耗时 + 重试次数，并写清为什么这么处置。
     await waitFor(() => expect(screen.getByText('upstream 529 overloaded')).toBeTruthy())
-    expect(screen.getByText('4.2s')).toBeTruthy()
+    expect(screen.getByText('4.2秒')).toBeTruthy()
     expect(screen.getAllByText('这一封没跑通').length).toBeGreaterThan(0)
   })
 
@@ -1317,9 +1317,16 @@ describe('导入 Agent / 用模板创建', () => {
     })
     expect(importBodyOf(importCalls()[0])).toEqual({ payload: { agent: { title: '会前准备' } } })
     // 提示留在清单列（跳去新成员的设置档后仍在），且把依赖插值出来 —— 不是字面 {items}。
-    expect(container.querySelector('[data-team-import-notice]')?.textContent).toBe(
-      '未满足依赖：skill: meeting_notes, connector: notion'
+    const notice = container.querySelector('[data-team-import-notice]')!
+    expect(notice.querySelector('[data-team-import-notice-text]')?.textContent).toBe(
+      '它用到的这些还没就绪：技能「meeting_notes」、连接器「notion」。'
     )
+    // 每类依赖给一个去补齐的入口；提示可以关掉。
+    expect(within(notice as HTMLElement).getByRole('button', { name: '去安装技能' })).toBeTruthy()
+    expect(within(notice as HTMLElement).getByRole('button', { name: '去连接' })).toBeTruthy()
+    expect(within(notice as HTMLElement).queryByRole('button', { name: '去设置模型' })).toBeNull()
+    fireEvent.click(within(notice as HTMLElement).getByRole('button', { name: '关闭' }))
+    expect(container.querySelector('[data-team-import-notice]')).toBeNull()
   })
 
   test('导入的内容不对：说清要选什么文件，且不跳转', async () => {

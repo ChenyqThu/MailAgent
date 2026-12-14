@@ -36,7 +36,7 @@
       "desktopUpstreamNote": "Upstream GitHub released {upstream}; this app uses {pinned}, whose file fingerprint has been checked."
     },
     "builtinGroupDesc": {
-      "email_write": "High-frequency reversible email actions: flag / archive / pin / resync to Notion.",
+      "email_write": "High-frequency reversible email actions: flag / archive / pin / write to Notion again.",
       "draft": "Create and edit local drafts. Sending mail has its own approval and isn't affected here.",
       "web": "Web search and page fetching (web addresses and search terms are sent to outside services).",
       "calendar": "Reschedule / RSVP / delete calendar events (delete is destructive).",
@@ -402,7 +402,7 @@
       "handOffPrompt": "The report suggests the following. Please help me with it:\n{suggestion}",
       "unknown": "This part can't be shown right now",
       "emailCount": "{total, plural, one {# email} other {# emails}}",
-      "flaggedCount": "{flagged, plural, one {# flagged} other {# flagged}}",
+      "flaggedCount": "{flagged, plural, one {# important} other {# important}}",
       "matter": {
         "open": "Open matter {id}",
         "due": "Due {value}",
@@ -425,7 +425,7 @@
     },
     "config": {
       "enable": "Enable this Agent",
-      "prompt": "Report Prompt",
+      "prompt": "Report prompt",
       "promptHint": "tune the report's voice",
       "promptNote": "Mail counts, email numbers and links are filled in by the system; the prompt only affects wording, grouping and what gets picked.",
       "contextDocs": "Injected identity docs",
@@ -491,7 +491,7 @@
       "newAgent": "New Search Agent",
       "newAgentHint": "Custom prompt, model & tools",
       "titlePlaceholder": "e.g. Mail search assistant",
-      "promptLabel": "Search Prompt",
+      "promptLabel": "Search prompt",
       "promptHint": "Built-in default search prompt below — edit to override; placeholders auto-filled at runtime",
       "promptPlaceholder": "Search agent system prompt",
       "tools": "Tools",
@@ -510,6 +510,7 @@
       "markReadAfterProcessingHint": "When off, AI still classifies, flags, and updates processing status without changing the message's current read state. Effective on save.",
       "restartHint": "Restart required",
       "modelFollowGlobal": "Follow global default ({model})",
+      "modelFollowGlobalUnnamed": "Follow global default",
       "contextDocs": "Injected identity docs",
       "contextDocsHint": "Checked docs are injected into the classification prompt",
       "contextDocsNote": "Checked identity docs are injected into the AI email-classification system prompt (default: SOUL + USER).",
@@ -542,7 +543,8 @@
         "sent": "Sent"
       },
       "promptEmpty": "File missing or empty — leave blank to classify with only the built-in hard constraints; saved content creates the file automatically",
-      "promptLoadError": "Failed to load classification prompt (local API service not ready?)",
+      "promptLoadError": "Couldn't load the classification prompt",
+      "promptLoading": "Loading the classification prompt…",
       "promptSaveError": "Failed to save classification prompt",
       "promptSaved": "Classification prompt saved — effective immediately (no restart needed)",
       "envSaveError": "Failed to save enable state",
@@ -673,7 +675,18 @@
       },
       "importFailed": "Couldn't create the agent",
       "importInvalidFile": "This isn't a valid agent configuration. Choose a .json file exported from MailAgent.",
-      "unmetDependencies": "Unmet dependencies: {items}",
+      "unmetDependencies": "Not set up yet: {items}.",
+      "unmetDependencyItem": "{type} “{ref}”",
+      "dependencyType": {
+        "connector": "connector",
+        "skill": "skill",
+        "model": "model"
+      },
+      "dependencyFix": {
+        "connector": "Connect",
+        "skill": "Install skills",
+        "model": "Set up models"
+      },
       "newTitle": "New agent",
       "newTileTitle": "New agent",
       "titlePlaceholder": "e.g. DMS approval helper",
@@ -755,7 +768,10 @@
       "tools": {
         "label": "Allowed tools",
         "hint": "Tools the agent may call at runtime (intersected within the matrix floor)",
-        "unavailable": "Tool list unavailable (service not ready or feature off); saving won't change the existing tool config.",
+        "unavailable": "The tool list hasn't loaded, so tools can't be changed right now. Saving won't change the existing tool setup.",
+        "unavailableNew": "The tool list hasn't loaded, so tools can't be picked right now. The new agent starts with the default tools; you can adjust them after saving.",
+        "loadFailed": "Couldn't load the tool list",
+        "loading": "Loading the tool list…",
         "writeTag": "Write tool (requires approval)",
         "writeBadge": "write",
         "group": {
@@ -773,7 +789,8 @@
       },
       "capabilities": {
         "webDisabled": "Web access is off app-wide, so you can't change this here and existing grants have no effect. Turn on “Web access” in Settings → Models & AI → System capabilities, then quit and reopen the app.",
-        "execDisabled": "Running commands is off app-wide, so you can't change this here and existing grants have no effect. (Set MAILAGENT_OPENNESS_EXEC_TOOLS in .env, then quit and reopen the app.)"
+        "execDisabled": "Running commands is off app-wide, so you can't change this here and existing grants have no effect. This switch isn't in the app; see Technical details below for how to turn it on, then quit and reopen the app.",
+        "execDisabledDetails": "MAILAGENT_OPENNESS_EXEC_TOOLS=true  (.env)"
       },
       "capabilityCards": {
         "label": "Capabilities & permissions",
@@ -936,7 +953,7 @@
         "rememberDomainHint": "From now on, it can open this domain while running on its own without asking you. Tick only for sources you trust.",
         "editParams": "Edit parameters",
         "editParamsClose": "Hide parameters",
-        "editParamsHint": "Only the fields below can be changed; the rest are pinned server-side. Approve to run the edited version.",
+        "editParamsHint": "Only the fields below can be changed; everything else stays as the AI proposed. Approve to run the edited version.",
         "rememberTool": "Remember: stop asking about this kind of action",
         "rememberToolHint": "Run “{tool}” in chats without asking from now on. Background agents aren't affected. Change it back in Settings → Tools & MCP.",
         "rememberToolFailed": "Approved, but the preference wasn't saved. You can set it in Settings → Tools & MCP.",
@@ -946,7 +963,7 @@
         "paramsUnreadable": "Couldn't read what would run. If you're not sure, reject it.",
         "approvalExpired": "This request wasn't approved in time, or the app restarted, so it expired and didn't run.",
         "approvalCheckFailed": "Couldn't check this approval's status",
-        "decideFailed": "Decision failed",
+        "decideFailed": "Couldn't submit your decision",
         "state": {
           "queued": "Queued",
           "running": "Running",
@@ -998,6 +1015,8 @@
         "argsHint": "Each argument must be limited to a fixed value, a list of allowed values, a pattern, or a folder. Any-value isn't allowed.",
         "argAdd": "Add argument",
         "argRemove": "Remove",
+        "argAny": "Any argument",
+        "otherRule": "Other rule",
         "argKind": {
           "pin": "Fixed value",
           "enum": "Allowed values",
@@ -1180,6 +1199,7 @@
       "noOutputError": "This run produced no output: {error}",
       "failedPartway": "This run failed partway: {error}",
       "runAgain": "Run again",
+      "runAgainNeedsEnable": "This agent is turned off. Turn it on to run it again",
       "adjustTimeLimit": "Adjust time limit",
       "rawPrompt": {
         "title": "Full trigger instructions",

@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react'
 import type { McpApiKey, McpKeyBase, McpKeyWithPlaintext } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import {
   Dialog,
@@ -297,7 +298,7 @@ export function KeyScopesDialog({
                             <div
                               id={descId}
                               className={cn(
-                                'text-meta mt-0.5 leading-relaxed',
+                                'text-aux mt-0.5 leading-relaxed',
                                 high ? 'text-warn' : 'text-ink-fg-2'
                               )}
                             >
@@ -476,16 +477,18 @@ export function KeyScopesDialog({
                                 key={tool.name}
                                 className="flex items-center justify-between gap-2 text-aux cursor-pointer"
                               >
-                                <span className="truncate font-mono text-meta text-ink-fg">
-                                  {tool.name}
-                                </span>
+                                <HoverTip text={tool.name}>
+                                  <span className="truncate text-aux text-ink-fg">
+                                    {tool.title || tool.name}
+                                  </span>
+                                </HoverTip>
                                 <span className="inline-flex shrink-0 items-center gap-1.5 text-aux text-ink-fg-2">
                                   <Checkbox
                                     checked={!isOff}
                                     onCheckedChange={(enabled) =>
                                       toggleDisabledTool(rawToolName, !enabled)
                                     }
-                                    aria-label={tool.name}
+                                    aria-label={tool.title || tool.name}
                                   />
                                   <span>
                                     {isOff

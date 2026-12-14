@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { Button } from '@shared/components/ui/button'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
@@ -325,12 +326,16 @@ export function NotionConnection(): React.ReactElement {
                 {flow.phase === 'error'
                   ? errorText(flow.errorCode)
                   : flow.doneInfo
-                    ? t('settings.accounts.notion.oauth.doneDetail', {
-                        emailDb: flow.doneInfo.emailDbTitle,
-                        calendarDb: flow.doneInfo.calendarDbTitle,
-                        defaultValue:
-                          '已连接。邮件库「{emailDb}」，日历库「{calendarDb}」。重启后端后开始同步到 Notion。'
-                      })
+                    ? flow.doneInfo.calendarDbTitle === null
+                      ? t('settings.accounts.notion.oauth.doneDetailNoCalendar', {
+                          emailDb: flow.doneInfo.emailDbTitle
+                        })
+                      : t('settings.accounts.notion.oauth.doneDetail', {
+                          emailDb: flow.doneInfo.emailDbTitle,
+                          calendarDb: flow.doneInfo.calendarDbTitle,
+                          defaultValue:
+                            '已连接。邮件库「{emailDb}」，日历库「{calendarDb}」。重启后台服务后开始写入 Notion。'
+                        })
                     : phaseText(flow.phase ?? 'waiting_callback')}
               </p>
             </div>
@@ -350,6 +355,7 @@ export function NotionConnection(): React.ReactElement {
         errorText={flow.errorCode ? errorText(flow.errorCode) : null}
         onCancel={flow.cancel}
         onSubmit={flow.submitSelection}
+        calendarVisible={calendarUiEnabled(detectUiPlatform())}
       />
 
       <RemoveConnectionDialog

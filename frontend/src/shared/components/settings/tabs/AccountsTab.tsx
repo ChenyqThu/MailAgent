@@ -411,10 +411,10 @@ function MailSourceSection(): React.ReactElement {
             envKey="USER_EMAIL"
             control="text"
             label={t('settings.accounts.davmail.userEmail.label', {
-              defaultValue: 'IMAP/SMTP 登录名'
+              defaultValue: '邮箱登录名'
             })}
             helper={t('settings.accounts.davmail.userEmail.helper', {
-              defaultValue: 'DavMail 用它作 IMAP/SMTP 登录名（= USER_EMAIL）'
+              defaultValue: '登录 DavMail 时用的用户名，通常就是你的邮箱地址'
             })}
           />
           <DavMailManagedCard userEmail={userEmailVal} />
@@ -976,7 +976,7 @@ function NotionSection(): React.ReactElement {
               defaultValue: '手动填写 Token 与数据库 ID'
             })}
             helper={t('settings.accounts.notion.manual.helper', {
-              defaultValue: '自建 internal integration 或需要指定其它数据库时用。'
+              defaultValue: '用你自己在 Notion 创建的集成，或需要指定其他数据库时用。'
             })}
           >
             {manualFields}

@@ -130,7 +130,7 @@ describe('BackendStatusBanner', () => {
 
     fail = false
     fetchMock.mockImplementation(async () => ({ ok: true }) as Response)
-    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    fireEvent.click(screen.getByText('重新检查'))
 
     await waitFor(() => expect(screen.queryByTestId('backend-status-banner')).toBeNull())
     await waitFor(() => expect(screen.getByTestId('target').textContent).toBe('loaded'))

@@ -42,6 +42,10 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+import { EMAIL_PREPROCESS_AGENT_ID } from '@shared/components/agents/shared'
+import { navigateToAgentSettings } from '@shared/components/agents/navigation'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { describeError } from '@shared/lib/describeError'
 import { toastSuccess } from '@shared/state/toast'
@@ -75,6 +79,7 @@ const NO_PROVIDERS: LlmProviderSummary[] = []
 
 export function AiTab(): React.ReactElement {
   const { t } = useTranslation()
+  const enabledLabelCls = useCjkMonoSwap('text-meta uppercase tracking-wider font-mono')
   const api = useMailApi()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -411,7 +416,21 @@ export function AiTab(): React.ReactElement {
           兜底链（R2 #2：预处理的模型与 fallback 均已拆到行级列，默认跟随这里的全局值）。
           其余为网关基建（API base/key、启用模型列表、test gateway），translate 等沿用不变。 */}
       <div id={AI_TAB_ANCHOR_IDS.gateway} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <Section title={t('settings.ai.title')} helper={t('settings.ai.helper')}>
+        <Section
+          title={t('settings.ai.title')}
+          helper={
+            <>
+              {t('settings.ai.helper')}{' '}
+              <button
+                type="button"
+                className="text-coral hover:underline"
+                onClick={() => navigateToAgentSettings(navigate, EMAIL_PREPROCESS_AGENT_ID)}
+              >
+                {t('settings.ai.preprocessLink')}
+              </button>
+            </>
+          }
+        >
           {!providerRegistryEnabled && (
             <EnvField
               envKey="LLM_API_BASE"
@@ -478,7 +497,7 @@ export function AiTab(): React.ReactElement {
                 <PopoverContent className="w-[280px] p-2">
                   {/* Refresh row */}
                   <div className="flex items-center justify-between mb-2 pb-2 border-b border-ink-border-soft">
-                    <span className="text-meta text-ink-fg-2 uppercase tracking-wider font-mono">
+                    <span className={cn(enabledLabelCls, 'text-ink-fg-2')}>
                       {t('settings.ai.enabledModels.label', { defaultValue: '启用模型列表' })}
                     </span>
                     <button
@@ -941,7 +960,7 @@ export function AiTab(): React.ReactElement {
               <div className="text-aux font-medium text-ink-fg">
                 {t('connectorsConsole.settingsLink.movedTitle')}
               </div>
-              <div className="mt-0.5 text-meta text-ink-fg-2">
+              <div className="mt-0.5 text-aux text-ink-fg-2">
                 {t('connectorsConsole.settingsLink.movedHelper')}
               </div>
             </div>

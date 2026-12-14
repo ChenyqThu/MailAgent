@@ -24,7 +24,7 @@ export const TOOL_DISPLAY_NAMES_ZH: Readonly<Record<string, string>> = {
   email_flag: '更新邮件标记',
   email_archive: '归档邮件',
   email_pin: '置顶邮件',
-  email_resync: '重新同步邮件',
+  email_resync: '重新写入 Notion',
   email_draft_reply: '起草回复',
   email_draft_compose: '起草新邮件',
   email_draft_update: '修改草稿',

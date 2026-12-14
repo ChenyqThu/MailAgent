@@ -389,7 +389,7 @@ export function LlmDashboardPage({ focus }: { focus?: 'kos' } = {}): React.React
               ))}
             </ul>
           )}
-          <dl className="text-meta text-ink-fg-3 space-y-0.5">
+          <dl className="text-aux text-ink-fg-3 space-y-0.5">
             <div className="flex gap-2">
               <dt className="text-ink-fg-2">{t('llm.selftestModel')}</dt>
               <dd className="font-mono">{selftest.primary_model || '—'}</dd>

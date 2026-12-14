@@ -59,7 +59,7 @@ export default function LibraryPeekList({ onNavigate }: PeekListProps): React.Re
         {q.isPending ? (
           <PeekSkeleton />
         ) : q.isError && q.data === undefined ? (
-          <PeekError onRetry={() => void q.refetch()} />
+          <PeekError onReload={() => void q.refetch()} />
         ) : rows.length === 0 ? (
           <PeekEmpty text={t('library.empty.folderTitle')} />
         ) : (

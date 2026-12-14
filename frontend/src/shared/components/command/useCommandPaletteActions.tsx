@@ -50,6 +50,10 @@ import {
 } from '@shared/navigation/registry'
 import { useVisibleNavEntries } from '@shared/navigation/useNavGates'
 import { openSettingsEntry } from '@shared/components/settings/openSettingsEntry'
+import {
+  AI_TAB_ANCHOR_IDS,
+  scrollToAnchorWhenReady
+} from '@shared/components/settings/aiTabAnchors'
 import { searchSettingsItems, settingsEntryTitle } from '@shared/components/settings/settingsSearchIndex'
 import { settingsTabLabelKey } from '@shared/components/settings/settingsTabMeta'
 import type { PaletteScopeVisibility } from './paletteMatters'
@@ -69,6 +73,7 @@ import {
   type RecallRow,
   type SettingsRow
 } from './commandPaletteTypes'
+import { aiSearchErrorCode, describeAiSearchError, type AiSearchError } from './aiSearchError'
 
 /** 批量重新分析同时在跑的封数上限。 */
 const RERUN_CONCURRENCY = 4
@@ -80,8 +85,8 @@ export interface PaletteAiState {
   setAiHits: React.Dispatch<React.SetStateAction<SearchHit[]>>
   aiSummary: string | null
   setAiSummary: React.Dispatch<React.SetStateAction<string | null>>
-  aiError: string | null
-  setAiError: React.Dispatch<React.SetStateAction<string | null>>
+  aiError: AiSearchError | null
+  setAiError: React.Dispatch<React.SetStateAction<AiSearchError | null>>
   aiCompleted: boolean
   setAiCompleted: React.Dispatch<React.SetStateAction<boolean>>
   aiPhase: SearchAgentPhase
@@ -124,6 +129,7 @@ export interface UseCommandPaletteActionsResult {
   activateContact: (contact: ContactRowDto) => void
   activateLibraryFile: (fileId: number) => void
   runAiSearch: () => Promise<void>
+  openAiModelSettings: () => void
   switchToPlainSearch: () => void
   toggleFacet: (token: string) => void
   saveCurrentSearch: () => void
@@ -254,33 +260,6 @@ export function useCommandPaletteActions({
     [router]
   )
 
-  const formatAiError = useCallback(
-    (code: string): string => {
-      switch (code) {
-        case 'E_NO_LLM_KEY':
-          return t('palette.ai.errNoKey')
-        case 'E_EMPTY':
-        case 'E_NO_OUTPUT':
-          return t('palette.ai.errEmpty')
-        case 'E_UNSUPPORTED':
-          return t('palette.ai.errUnsupported')
-        case 'E_TIMEOUT':
-          return t('palette.ai.errTimeout')
-        case 'E_QUOTA':
-          return t('palette.ai.errQuota')
-        case 'E_AGENT':
-        case 'E_BACKEND_CRASH':
-        case 'E_UPSTREAM':
-        case 'E_COST_BUDGET':
-        case 'E_MAX_ITER':
-          return t('palette.ai.errAgent')
-        default:
-          return t('palette.ai.errGeneric')
-      }
-    },
-    [t]
-  )
-
   const {
     aiSearching,
     setAiSearching,
@@ -333,12 +312,10 @@ export function useCommandPaletteActions({
       }
       const code = res.error?.code ?? ''
       if (code === 'E_ABORTED') return
-      setAiError(formatAiError(code))
+      setAiError(describeAiSearchError(code, t))
     } catch (err) {
       if (ac.signal.aborted) return
-      setAiError(
-        formatAiError(err instanceof Error ? ((err as Error & { code?: string }).code ?? '') : '')
-      )
+      setAiError(describeAiSearchError(aiSearchErrorCode(err), t))
     } finally {
       if (!ac.signal.aborted) setAiSearching(false)
     }
@@ -357,9 +334,18 @@ export function useCommandPaletteActions({
     mailApi,
     activeMailbox,
     setQuery,
-    t,
-    formatAiError
+    t
   ])
+
+  /** AI 检索报「还没设置模型」时的去处：关掉面板，打开设置的 AI 页并滚到模型那一节。 */
+  const openAiModelSettings = useCallback((): void => {
+    closeCommandPalette()
+    void navigate({
+      to: '/settings',
+      search: { tab: 'ai', anchor: AI_TAB_ANCHOR_IDS.modelServices }
+    })
+    scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.modelServices, AI_TAB_ANCHOR_IDS.gateway)
+  }, [navigate])
 
   const switchToPlainSearch = useCallback((): void => {
     if (aiAbortRef.current) {
@@ -988,6 +974,7 @@ export function useCommandPaletteActions({
     activateContact,
     activateLibraryFile,
     runAiSearch,
+    openAiModelSettings,
     switchToPlainSearch,
     toggleFacet,
     saveCurrentSearch,

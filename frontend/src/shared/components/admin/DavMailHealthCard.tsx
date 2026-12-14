@@ -25,8 +25,13 @@ import {
 } from 'lucide-react'
 
 import type { DavMailHealthData } from '@shared/api/types'
-import { authExpiryLabel, hasAuthProblem } from '@shared/components/davmail/reauthUi'
+import {
+  authExpiryLabel,
+  formatAuthTime,
+  hasAuthProblem
+} from '@shared/components/davmail/reauthUi'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { useEnvValue } from '@shared/components/settings/tabs/mcp-service/mcpServiceUtils'
 import { Button } from '@shared/components/ui/button'
@@ -92,7 +97,7 @@ function TechTip({ tip, children }: { tip: string; children: string }): React.Re
 }
 
 export function DavMailHealthCard(): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const mailApi = useMailApi()
   const openReauth = useDavMailReauthStore((s) => s.openDialog)
   const q = useQuery({
@@ -162,6 +167,7 @@ export function DavMailHealthCard(): React.ReactElement | null {
   const lvl = levelStyles(h.level)
   // 老后端不发 auth_days_left（undefined）→ 与「未记录」同样处理。
   const authDaysLeft = h.auth_days_left ?? null
+  const expiresAt = formatAuthTime(h.auth_expires_at, i18n.language)
   const authColor = authExpiryColor(authDaysLeft)
   // 认证类异常才把按钮提成主色。
   const authProblem = hasAuthProblem(h)
@@ -257,13 +263,22 @@ export function DavMailHealthCard(): React.ReactElement | null {
           </div>
           <div
             className={cn('text-aux font-medium', authColor)}
-            title={h.auth_expires_at ?? undefined}
             data-testid="davmail-auth-expiry"
           >
-            {authExpiryLabel(t, authDaysLeft)}
+            {expiresAt ? (
+              <TechTip tip={t('admin.davmail.expiresAt', { time: expiresAt })}>
+                {authExpiryLabel(t, authDaysLeft)}
+              </TechTip>
+            ) : (
+              authExpiryLabel(t, authDaysLeft)
+            )}
           </div>
           <div className="text-aux text-ink-fg-3 mt-1">
-            <TechTip tip={t('admin.davmail.tokenHint', { time: h.token_mtime_iso ?? '—' })}>
+            <TechTip
+              tip={t('admin.davmail.tokenHint', {
+                time: formatAuthTime(h.token_mtime_iso, i18n.language) ?? '—'
+              })}
+            >
               {t('davmailReauth.card.lastRefresh', {
                 time: formatRelative(h.token_mtime_iso, t)
               })}
@@ -329,18 +344,14 @@ export function DavMailHealthCard(): React.ReactElement | null {
                   </span>
                 )}
               </div>
-              <pre
-                className="text-meta font-mono text-ink-fg-1 whitespace-pre-wrap break-all"
-                title={h.last_oauth_error}
-              >
-                {h.last_oauth_error}
-              </pre>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-aux text-ink-fg-2">
+              <div className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-2">
                 <span>{t('davmailReauth.card.oauthErrorHint')}</span>
                 {/* 次要样式：此时登录到期格里的按钮已是主色，一屏不放两个主色按钮。 */}
                 <Button variant="secondary" size="sm" onClick={openReauth}>
                   {t('davmailReauth.entry.button')}
                 </Button>
+                {/* DavMail 日志原文只给排查用，不进正文。 */}
+                <CopyDetailsButton details={h.last_oauth_error} />
               </div>
             </div>
           </div>

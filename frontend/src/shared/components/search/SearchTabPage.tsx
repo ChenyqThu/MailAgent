@@ -63,6 +63,10 @@ import { useSearchHistory } from '@shared/state/search-history'
 import { useSearchTabPage } from '@shared/state/search-tab'
 import { openObjectTab } from '@shared/state/tab-workspace-bridge'
 import { toastSuccess } from '@shared/state/toast'
+import {
+  aiSearchErrorCode,
+  describeAiSearchError
+} from '@shared/components/command/aiSearchError'
 
 import { SearchRecallColumn } from './SearchRecallColumn'
 import { SearchRecentOpens } from './SearchRecentOpens'
@@ -157,34 +161,6 @@ export function SearchTabPage(): React.ReactElement {
   const queryTerms = useMemo(() => extractTerms(debouncedRaw), [debouncedRaw])
   const hasQuery = normalised.length > 0
 
-  // error 码 → 文案：palette formatAiError 的同一词表（palette.ai.*）。
-  const formatAiError = useCallback(
-    (code: string): string => {
-      switch (code) {
-        case 'E_NO_LLM_KEY':
-          return t('palette.ai.errNoKey')
-        case 'E_EMPTY':
-        case 'E_NO_OUTPUT':
-          return t('palette.ai.errEmpty')
-        case 'E_UNSUPPORTED':
-          return t('palette.ai.errUnsupported')
-        case 'E_TIMEOUT':
-          return t('palette.ai.errTimeout')
-        case 'E_QUOTA':
-          return t('palette.ai.errQuota')
-        case 'E_AGENT':
-        case 'E_BACKEND_CRASH':
-        case 'E_UPSTREAM':
-        case 'E_COST_BUDGET':
-        case 'E_MAX_ITER':
-          return t('palette.ai.errAgent')
-        default:
-          return t('palette.ai.errGeneric')
-      }
-    },
-    [t]
-  )
-
   const activeMailbox = useMailbox((s) => s.active)
 
   // agentic 搜索（palette F3/G-A7 的同一状态机；状态与在途 controller 在 store）：
@@ -219,18 +195,16 @@ export function SearchTabPage(): React.ReactElement {
       }
       const code = res.error?.code ?? ''
       if (code === 'E_ABORTED') return
-      useSearchTabPage.getState().failAiRun(formatAiError(code))
+      useSearchTabPage.getState().failAiRun(describeAiSearchError(code, t).text)
     } catch (err) {
       if (ac.signal.aborted) return
       useSearchTabPage
         .getState()
-        .failAiRun(
-          formatAiError(err instanceof Error ? ((err as Error & { code?: string }).code ?? '') : '')
-        )
+        .failAiRun(describeAiSearchError(aiSearchErrorCode(err), t).text)
     } finally {
       if (!ac.signal.aborted) useSearchTabPage.getState().endAiRun()
     }
-  }, [mailApi, activeMailbox, formatAiError, t])
+  }, [mailApi, activeMailbox, t])
 
   // ── 三路检索（与 palette 同 query key —— 缓存共享，后端路径同一条）────────────
 

@@ -19,6 +19,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 import i18n from '@shared/i18n'
 import { DavMailHealthCard } from '../../src/shared/components/admin/DavMailHealthCard'
+import { formatAuthTime } from '@shared/components/davmail/reauthUi'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { useEnvStore } from '@shared/state/env'
 
@@ -88,6 +89,24 @@ describe('DavMailHealthCard — 登录到期格', () => {
     expect(reauthButton().getAttribute('data-emphasis')).toBe('primary')
   })
 
+  test('到期时间悬停显示本地化的绝对时间，不露 ISO 原串', async () => {
+    const iso = '2026-12-20T06:00:00+00:00'
+    const cell = await renderCard(health({ auth_days_left: 6.2, auth_expires_at: iso }))
+    expect(cell.getAttribute('title')).toBeNull()
+    fireEvent.focus(screen.getByText('登录约 6 天后过期'))
+    const tip = screen.getByRole('tooltip').textContent ?? ''
+    expect(tip).toContain(`${formatAuthTime(iso, 'zh-CN')} 到期`)
+    expect(tip).not.toContain('T06:00')
+  })
+
+  test('formatAuthTime：按本地时区格式化，跨年带年份，坏值返回 null', () => {
+    const now = new Date('2026-06-01T00:00:00Z')
+    expect(formatAuthTime(null, 'zh-CN', now)).toBeNull()
+    expect(formatAuthTime('not-a-date', 'zh-CN', now)).toBeNull()
+    expect(formatAuthTime('2026-12-20T06:00:00Z', 'en-US', now)).not.toMatch(/2026/)
+    expect(formatAuthTime('2027-01-20T06:00:00Z', 'en-US', now)).toMatch(/2027/)
+  })
+
   test('无记录（null）→ 说明怎么开始计时，不显示天数', async () => {
     const cell = await renderCard(health({ auth_days_left: null }))
     expect(cell.textContent).toBe('未记录（在 App 内重新认证一次后开始计时）')
@@ -115,6 +134,9 @@ describe('DavMailHealthCard — 登录到期格', () => {
       })
     )
     expect(screen.queryByText(/O365Manual/)).toBeNull()
+    // DavMail 日志原文不进正文，只能「复制详情」。
+    expect(screen.queryByText(/AADSTS70043/)).toBeNull()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
     const buttons = screen.getAllByRole('button', { name: '重新认证' })
     expect(buttons).toHaveLength(2)
     fireEvent.click(buttons[1])
@@ -195,7 +217,7 @@ describe('DavMailHealthCard — 文案', () => {
     )
     expect(section.textContent).toContain('最近刷新：2 小时前')
     fireEvent.focus(screen.getByText('历史邮件编号补全已暂停'))
-    expect(screen.getByRole('tooltip').textContent).toContain('uid-mapper')
+    expect(screen.getByRole('tooltip').textContent).toContain('补编号')
   })
 
   test('英文：没有中文残留，次数用单复数', async () => {

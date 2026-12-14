@@ -758,10 +758,12 @@ export function useProjectProgressRuns(
 const EMPTY_TOOL_OPTIONS: AgentRunToolOptions = { tools: [], defaults: [] }
 
 /** S5 — custom agent allowed_tools 可选清单（后端权威投影，前端不硬编码工具名）。
- *  enabled=false（flag off / 抽屉未开）→ 不发请求；失败返 EMPTY_TOOL_OPTIONS。 */
+ *  enabled=false（flag off / 抽屉未开）→ 不发请求；失败返 EMPTY_TOOL_OPTIONS，`error` 带原因。 */
 export function useToolOptions(enabled: boolean): {
   options: AgentRunToolOptions
   isLoading: boolean
+  error: unknown
+  refetch: () => void
 } {
   const api = useMailApi()
   const q = useQuery({
@@ -770,7 +772,12 @@ export function useToolOptions(enabled: boolean): {
     enabled,
     staleTime: 60_000
   })
-  return { options: q.data ?? EMPTY_TOOL_OPTIONS, isLoading: q.isLoading }
+  return {
+    options: q.data ?? EMPTY_TOOL_OPTIONS,
+    isLoading: q.isLoading,
+    error: q.error,
+    refetch: () => void q.refetch()
+  }
 }
 
 // PR4 T3 — connector 行集合的稳定空单例（镜像 EMPTY_TOOL_OPTIONS 的引用稳定纪律）。

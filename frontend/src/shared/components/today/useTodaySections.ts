@@ -80,7 +80,7 @@ export interface TodaySectionsData {
   nowMs: number
   refreshRuns(): void
   /** 只重拉处于失败态的那几路。 */
-  retryFailed(): void
+  reloadFailed(): void
 }
 
 export function useTodaySections(): TodaySectionsData {
@@ -193,8 +193,8 @@ export function useTodaySections(): TodaySectionsData {
     failed,
     nowMs,
     refreshRuns: base.refreshRuns,
-    retryFailed: () => {
-      base.retryFailed()
+    reloadFailed: () => {
+      base.reloadFailed()
       if (today.isError) void today.refetch()
       if (agenda.isError) void agenda.refetch()
       if (reports.isError) void reports.refetch()

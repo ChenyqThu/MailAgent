@@ -125,12 +125,13 @@ type TriggerAdapter = {
 const RECENT_EMAIL_LIMIT = 5
 
 function emailMentionItem(
-  hit: Pick<SearchHit, 'internal_id' | 'subject' | 'sender'>
+  hit: Pick<SearchHit, 'internal_id' | 'subject' | 'sender'>,
+  noSubject: string
 ): Unstable_TriggerItem {
   return {
     id: `email-${hit.internal_id}`,
     type: 'email',
-    label: hit.subject || `#${hit.internal_id}`,
+    label: hit.subject || noSubject,
     description: hit.sender ?? undefined,
     metadata: { icon: 'email', internalId: hit.internal_id }
   }
@@ -144,6 +145,8 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
   isFailed: (inCategory: boolean) => boolean
   retry: () => void
 } {
+  const { t } = useTranslation()
+  const noSubject = t('chat.approvalActionCard.noSubject')
   const mailApi = useMailApi()
   const [items, setItems] = useState<readonly Unstable_TriggerItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -181,7 +184,7 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
         date_received?: string | null
       }
     ): Unstable_TriggerItem => {
-      const item = emailMentionItem(row)
+      const item = emailMentionItem(row, noSubject)
       hitsRef.current.set(item.id, {
         internal_id: row.internal_id,
         subject: row.subject,
@@ -192,7 +195,7 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
       })
       return item
     },
-    []
+    [noSubject]
   )
 
   const fetchNow = useCallback(
@@ -204,7 +207,7 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
         .then((res: SearchResult) => {
           if (seq !== seqRef.current) return
           const mapped = res.items.map((h) => {
-            const item = emailMentionItem(h)
+            const item = emailMentionItem(h, noSubject)
             hitsRef.current.set(item.id, h)
             return item
           })
@@ -220,7 +223,7 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
           if (seq === seqRef.current) setLoading(false)
         })
     },
-    [mailApi]
+    [mailApi, noSubject]
   )
 
   const loadRecent = useCallback(() => {
@@ -839,6 +842,8 @@ export function AgentComposer({
         label: t('agentView.newSession'),
         keywords: ['new chat conversation', '新建对话 新对话'],
         icon: MessageSquarePlus,
+        // 和对话窗随 ⌥⌘N 自动登记的那条是同一件事：带上键位，面板只留这一条。
+        shortcut: 'chatNew',
         enabled: onNewChat !== undefined,
         run: () => onNewChat?.()
       },

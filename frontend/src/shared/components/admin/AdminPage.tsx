@@ -37,6 +37,7 @@ import { formatRelative } from '@shared/lib/formatRelative'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { DavMailHealthCard } from '@shared/components/admin/DavMailHealthCard'
 import { revealSection } from '@shared/components/admin/revealSection'
+import { deadLetterReasonKey } from '@shared/components/admin/deadLetterReason'
 import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
 import { hasAuthProblem } from '@shared/components/davmail/reauthUi'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
@@ -388,11 +389,17 @@ function DeadLetterRow({
       <td className="px-3 py-2 text-aux font-mono text-ink-fg-2 tabular-nums">
         {item.retry_count}
       </td>
-      <td
-        className="px-3 py-2 text-aux text-fail max-w-[280px] truncate"
-        title={clampTitle(item.sync_error)}
-      >
-        {item.sync_error ?? '—'}
+      <td className="px-3 py-2 text-aux text-fail max-w-[280px]">
+        {item.sync_error ? (
+          <span className="inline-flex items-center gap-1">
+            <span className="truncate">
+              {t(`admin.deadLetterReason.${deadLetterReasonKey(item.sync_error)}`)}
+            </span>
+            <CopyDetailsButton details={item.sync_error} />
+          </span>
+        ) : (
+          '—'
+        )}
       </td>
       <td className="px-3 py-2 text-aux text-ink-fg-2">{formatRelative(item.updated_at, t)}</td>
       <td className="px-3 py-2 text-right">

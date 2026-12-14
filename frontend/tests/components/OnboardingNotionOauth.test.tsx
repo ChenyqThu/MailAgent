@@ -147,6 +147,53 @@ describe('Onboarding StepConfig — Notion 授权入口', () => {
     expect(screen.getByPlaceholderText('secret_xxxxxxxx…').getAttribute('value')).toBe('')
   })
 
+  test('日历库选填：工作区没有可用日历库时只选邮件库也能继续，点不了时说原因', async () => {
+    invokeMock.mockImplementation(async (channel: string) => {
+      if (channel === 'notionOauth:start') return { ok: true, attemptId: 'att-ob' }
+      if (channel === 'notionOauth:listDatabases') {
+        return [
+          { id: 'ds-mail', title: 'Email Inbox', role: 'email', valid: true, missing: [], warnings: [] }
+        ]
+      }
+      if (channel === 'notionOauth:selectDatabases') return { ok: true }
+      return undefined
+    })
+    renderStep()
+    const connectBtn = await screen.findByRole('button', { name: /连接 Notion/ })
+    await act(async () => {
+      fireEvent.click(connectBtn)
+    })
+    pushStatus({ attemptId: 'att-ob', phase: 'need_selection' })
+
+    const submit = await screen.findByRole('button', { name: '使用所选数据库' })
+    expect(submit.hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText('还没选邮件库')).toBeTruthy()
+    await screen.findByRole('option', { name: 'Email Inbox' })
+
+    fireEvent.change(screen.getByLabelText('邮件库'), { target: { value: 'ds-mail' } })
+    expect((screen.getByLabelText('日历库') as HTMLSelectElement).value).toBe('')
+    expect(screen.getByRole('option', { name: '暂不写入日历' })).toBeTruthy()
+    expect(submit.hasAttribute('disabled')).toBe(false)
+    expect(screen.queryByText('还没选邮件库')).toBeNull()
+    await act(async () => {
+      fireEvent.click(submit)
+    })
+    expect(invokeMock).toHaveBeenCalledWith('notionOauth:selectDatabases', {
+      attemptId: 'att-ob',
+      emailDbId: 'ds-mail',
+      calendarDbId: ''
+    })
+
+    pushStatus({
+      attemptId: 'att-ob',
+      phase: 'done',
+      workspaceName: 'Acme 空间',
+      emailDbTitle: 'Email Inbox'
+    })
+    expect(screen.getByText(/会议邀请暂不写入 Notion/)).toBeTruthy()
+    expect(screen.queryByText(/日历库「/)).toBeNull()
+  })
+
   test('授权失败 → 具体原因 + 指路手填，配置不动', async () => {
     renderStep()
 

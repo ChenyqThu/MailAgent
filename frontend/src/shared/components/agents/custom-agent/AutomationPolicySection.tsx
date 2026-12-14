@@ -2,6 +2,7 @@
 // 创建通道）+ per-agent skill 挂载。原样自 CustomAgentDrawer.tsx 抽出，逻辑逐字节不变。
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { describeError } from '@shared/lib/describeError'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -17,7 +18,10 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { cn } from '@shared/lib/cn'
+import { toolTitle } from '@shared/components/chat/tool_steps'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { Switch } from '../primitives'
 import {
@@ -46,28 +50,91 @@ interface PolicyArgSlot {
   value: string
 }
 
-/** matcher → 单行摘要（只读展示；放宽 = 删旧建新，无原地编辑）。受约束位显示 `<kind>`。 */
-function formatRuleMatcher(rule: ExecPolicyRule): string {
+type ExecArgPart = { kind: 'pin'; value: string } | { kind: 'any' } | { kind: 'arg'; argKind: string }
+
+/** 规则匹配的是什么（只读展示；放宽 = 删旧建新，无原地编辑）。 */
+type RuleMatcherView =
+  | { kind: 'tool'; name: string }
+  | { kind: 'origin'; origin: string }
+  | { kind: 'exec'; argv0: string; parts: ExecArgPart[] }
+  | { kind: 'other'; raw: string }
+
+function readRuleMatcher(rule: ExecPolicyRule): RuleMatcherView {
   const m = rule.matcher
   if (rule.capability === 'domain_write') {
-    return typeof m.tool === 'string' ? m.tool : '?'
+    return { kind: 'tool', name: typeof m.tool === 'string' ? m.tool : '?' }
   }
   if (rule.capability === 'web') {
     // origin 服务端已归一入库（canonical scheme://host:port，rev3.1 §4.2 ①）→ 直接展示。
-    return typeof m.origin === 'string' ? m.origin : '?'
+    return { kind: 'origin', origin: typeof m.origin === 'string' ? m.origin : '?' }
   }
   if (rule.capability === 'exec') {
-    const argv0 = typeof m.argv0_realpath === 'string' ? m.argv0_realpath : '?'
     const tmpl = Array.isArray(m.argv_template) ? m.argv_template : []
-    const parts = tmpl.map((it) => {
-      const o = it as { pin?: unknown; any?: unknown; arg?: { kind?: unknown } }
-      if (typeof o?.pin === 'string') return o.pin
-      if (o?.any === true) return '<any>'
-      return typeof o?.arg?.kind === 'string' ? `<${o.arg.kind}>` : '?'
-    })
-    return [argv0, ...parts].join(' ')
+    return {
+      kind: 'exec',
+      argv0: typeof m.argv0_realpath === 'string' ? m.argv0_realpath : '?',
+      parts: tmpl.map((it): ExecArgPart => {
+        const o = it as { pin?: unknown; any?: unknown; arg?: { kind?: unknown } }
+        if (typeof o?.pin === 'string') return { kind: 'pin', value: o.pin }
+        if (o?.any === true) return { kind: 'any' }
+        return { kind: 'arg', argKind: typeof o?.arg?.kind === 'string' ? o.arg.kind : '' }
+      })
+    }
   }
-  return JSON.stringify(m)
+  return { kind: 'other', raw: JSON.stringify(m) }
+}
+
+function execArgText(part: ExecArgPart, t: TFunction): string {
+  if (part.kind === 'pin') return part.value
+  if (part.kind === 'any') return t('agents.custom.policy.argAny')
+  return enumLabel(t, 'agents.custom.policy.argKind', part.argKind, { onUnknown: 'generic' }).text
+}
+
+/** 一句话说规则管的是什么：开关的读屏名、失败提示里用。 */
+function ruleMatcherText(view: RuleMatcherView, t: TFunction): string {
+  if (view.kind === 'tool') return toolTitle(view.name, t).text
+  if (view.kind === 'origin') return view.origin
+  if (view.kind === 'exec') return [view.argv0, ...view.parts.map((p) => execArgText(p, t))].join(' ')
+  return t('agents.custom.policy.otherRule')
+}
+
+/** 规则列表里的匹配内容：工具用人话名（原名在悬停提示），脚本参数拆成小块，认不出的规则给复制详情。 */
+function RuleMatcher({ view }: { view: RuleMatcherView }): React.ReactElement {
+  const { t } = useTranslation()
+  if (view.kind === 'tool') {
+    return (
+      <HoverTip text={view.name}>
+        <span className="text-aux text-ink-fg">{toolTitle(view.name, t).text}</span>
+      </HoverTip>
+    )
+  }
+  if (view.kind === 'origin') {
+    return <span className="break-all font-mono text-meta text-ink-fg">{view.origin}</span>
+  }
+  if (view.kind === 'exec') {
+    return (
+      <span className="flex flex-wrap items-center gap-1">
+        <span className="break-all font-mono text-meta text-ink-fg">{view.argv0}</span>
+        {view.parts.map((part, i) => (
+          <span
+            key={i}
+            className={cn(
+              'rounded border border-ink-border-soft bg-ink-2 px-1.5 py-px text-ink-fg-2',
+              part.kind === 'pin' ? 'break-all font-mono text-meta' : 'text-aux'
+            )}
+          >
+            {execArgText(part, t)}
+          </span>
+        ))}
+      </span>
+    )
+  }
+  return (
+    <span className="flex items-center gap-1.5 text-aux text-ink-fg-2">
+      {t('agents.custom.policy.otherRule')}
+      <CopyDetailsButton details={view.raw} />
+    </span>
+  )
 }
 
 /** 与设置页的执行策略列表共用：两处列的是同一批规则。 */
@@ -156,7 +223,7 @@ export function AutomationPolicySection({
   const entryAbs = skill && entryFile ? `${skill.dir}/${entryFile}` : ''
   const actionSummary =
     capability === 'domain_write'
-      ? tool
+      ? tool && toolTitle(tool, t).text
       : capability === 'web'
         ? origin.trim()
         : `${interpreter.trim()} ${entryAbs}`.trim()
@@ -266,7 +333,7 @@ export function AutomationPolicySection({
     errorTitle: ({ rule, restoring }) =>
       restoring
         ? t('agents.custom.policy.restoreFailed')
-        : t('settings.toggleFailed', { name: formatRuleMatcher(rule) }),
+        : t('settings.toggleFailed', { name: ruleMatcherText(readRuleMatcher(rule), t) }),
     onSuccess: (_data, { restoring }) => {
       if (restoring) toastSuccess(t('undo.done'))
     }
@@ -422,7 +489,7 @@ export function AutomationPolicySection({
                   <Switch
                     on={rule.enabled}
                     ariaLabel={t('agents.custom.policy.toggleAria', {
-                      name: formatRuleMatcher(rule)
+                      name: ruleMatcherText(readRuleMatcher(rule), t)
                     })}
                     onChange={(next) => toggle.mutate({ rule, next })}
                   />
@@ -439,16 +506,8 @@ export function AutomationPolicySection({
                     {t('agents.custom.policy.delete')}
                   </button>
                 </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontFamily: 'var(--font-mono, monospace)',
-                    fontSize: 12,
-                    color: 'rgb(var(--ink-fg))',
-                    wordBreak: 'break-all'
-                  }}
-                >
-                  {formatRuleMatcher(rule)}
+                <div className="mt-1.5">
+                  <RuleMatcher view={readRuleMatcher(rule)} />
                 </div>
                 <div style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))', marginTop: 3 }}>
                   {t('agents.custom.policy.hits', { n: rule.useCount })}
@@ -529,7 +588,7 @@ export function AutomationPolicySection({
                 <SelectContent className="z-[70]">
                   {writeToolChoices.map((name) => (
                     <SelectItem key={name} value={name}>
-                      {name}
+                      {toolTitle(name, t).text}
                     </SelectItem>
                   ))}
                 </SelectContent>

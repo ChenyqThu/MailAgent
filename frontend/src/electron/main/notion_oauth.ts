@@ -265,7 +265,7 @@ function finishError(att: Attempt, errorCode: NotionOauthErrorCode): void {
 
 function finishDone(
   att: Attempt,
-  info: { workspaceName: string; emailDbTitle: string; calendarDbTitle: string }
+  info: { workspaceName: string; emailDbTitle: string; calendarDbTitle?: string }
 ): void {
   if (att.finished) return
   att.phase = 'done'
@@ -707,8 +707,8 @@ export async function discoverFromSearch(token: string): Promise<InternalCandida
 function buildEnvPatch(
   att: Attempt,
   email: InternalCandidate,
-  cal: InternalCandidate
-): Record<string, string> {
+  cal: InternalCandidate | null
+): Record<string, string | null> {
   // 🔴 七键原子 patch；不写 NOTION_REFRESH_TOKEN（不落盘拍板）。
   // DATA_SOURCE 两键（候选的 `id` 就是选中的 data source id）：库发现/选择是 data
   // source 粒度，而 Python 解析侧没有这两个键时恒取 database 的 data_sources[0] ——
@@ -717,15 +717,20 @@ function buildEnvPatch(
   return {
     NOTION_TOKEN: att.token ?? '',
     EMAIL_DATABASE_ID: email.databaseId,
-    CALENDAR_DATABASE_ID: cal.databaseId,
+    // 没选日历库时清掉旧值：新 token 看不到旧工作区的日历库，留着会写错地方。
+    CALENDAR_DATABASE_ID: cal ? cal.databaseId : null,
     EMAIL_DATA_SOURCE_ID: email.id,
-    CALENDAR_DATA_SOURCE_ID: cal.id,
+    CALENDAR_DATA_SOURCE_ID: cal ? cal.id : null,
     NOTION_WORKSPACE_ID: att.workspaceId ?? '',
     NOTION_WORKSPACE_NAME: att.workspaceName ?? ''
   }
 }
 
-function writeAndFinish(att: Attempt, email: InternalCandidate, cal: InternalCandidate): void {
+function writeAndFinish(
+  att: Attempt,
+  email: InternalCandidate,
+  cal: InternalCandidate | null
+): void {
   setPhase(att, 'writing')
   const res = deps.writeEnvPatch(buildEnvPatch(att, email, cal))
   if (!res.ok) {
@@ -735,7 +740,7 @@ function writeAndFinish(att: Attempt, email: InternalCandidate, cal: InternalCan
   finishDone(att, {
     workspaceName: att.workspaceName ?? '',
     emailDbTitle: email.title,
-    calendarDbTitle: cal.title
+    ...(cal ? { calendarDbTitle: cal.title } : {})
   })
 }
 
@@ -883,7 +888,8 @@ export function listDatabases(attemptId: string): NotionDbCandidate[] {
 export type SelectResult = NotionOauthSelectResult
 
 /** main 侧重校验（不信任 renderer 传值）：两个 id 必须出自本 attempt 的候选列表、
- *  对当前 token 仍可见（重新 fetch）、schema 对目标角色合法、且指向不同库。 */
+ *  对当前 token 仍可见（重新 fetch）、schema 对目标角色合法、且指向不同库。
+ *  日历库选填：calendarDbId 为空串时只校验、只写邮件库。 */
 export async function selectDatabases(
   attemptId: string,
   emailDbId: string,
@@ -906,15 +912,16 @@ export async function selectDatabases(
   ) {
     return { ok: false, errorCode: 'selection_invalid' }
   }
+  const withCalendar = calendarDbId !== ''
   const emailCand = att.candidates.find((c) => c.id === emailDbId)
-  const calCand = att.candidates.find((c) => c.id === calendarDbId)
-  if (!emailCand || !calCand) return { ok: false, errorCode: 'selection_invalid' }
+  const calCand = withCalendar ? att.candidates.find((c) => c.id === calendarDbId) : null
+  if (!emailCand || calCand === undefined) return { ok: false, errorCode: 'selection_invalid' }
 
   let emailFetched: FetchedDataSource
-  let calFetched: FetchedDataSource
+  let calFetched: FetchedDataSource | null
   try {
     emailFetched = await fetchDataSource(att.token, emailDbId)
-    calFetched = await fetchDataSource(att.token, calendarDbId)
+    calFetched = calCand ? await fetchDataSource(att.token, calendarDbId) : null
   } catch {
     return { ok: false, errorCode: 'selection_invalid' }
   }
@@ -922,12 +929,18 @@ export async function selectDatabases(
     return { ok: false, errorCode: 'selection_invalid' }
 
   const emailV = validateDataSourceProperties('email', emailFetched.properties)
-  const calV = validateDataSourceProperties('calendar', calFetched.properties)
-  if (!emailV.valid || !calV.valid) return { ok: false, errorCode: 'selection_invalid' }
-
+  if (!emailV.valid) return { ok: false, errorCode: 'selection_invalid' }
   const emailDb = emailFetched.databaseId || emailCand.databaseId
+  if (!emailDb) return { ok: false, errorCode: 'selection_invalid' }
+
+  if (!calCand || !calFetched) {
+    writeAndFinish(att, { ...emailCand, databaseId: emailDb }, null)
+    return { ok: true }
+  }
+  const calV = validateDataSourceProperties('calendar', calFetched.properties)
+  if (!calV.valid) return { ok: false, errorCode: 'selection_invalid' }
   const calDb = calFetched.databaseId || calCand.databaseId
-  if (!emailDb || !calDb || emailDb === calDb) return { ok: false, errorCode: 'selection_invalid' }
+  if (!calDb || emailDb === calDb) return { ok: false, errorCode: 'selection_invalid' }
 
   writeAndFinish(att, { ...emailCand, databaseId: emailDb }, { ...calCand, databaseId: calDb })
   return { ok: true }

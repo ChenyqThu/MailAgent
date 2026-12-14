@@ -195,15 +195,18 @@ describe('「无需回复」乐观消失', () => {
     expect(row.messages?.map((m) => m.link.internalId)).toEqual([1])
   })
 
-  test('失败：行回到原位，并提示没成功', async () => {
-    dismiss.mockRejectedValue(Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' }))
+  test('失败：行回到原位，标题说是哪个动作没成功，「重试」再发一次', async () => {
+    dismiss.mockRejectedValueOnce(Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' }))
     renderRows()
     await dismissWholeThread(0)
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     expect(threadCount()).toBe(2)
     const [toast] = useToastStore.getState().items
-    expect([toast.variant, toast.title]).toEqual(['error', '操作失败，请重试'])
+    expect([toast.variant, toast.title]).toEqual(['error', '没能标为无需回复'])
     expect(toast.detail).toContain('连不上 MailAgent 后台服务')
+    expect(toast.action?.label).toBe('重试')
+    toast.action!.onClick()
+    await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(2))
   })
 
   test('撤销（⌘Z 同一路径）：行立刻回来，再调反向接口', async () => {

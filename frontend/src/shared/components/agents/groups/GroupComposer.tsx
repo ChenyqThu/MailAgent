@@ -54,6 +54,7 @@ import { cn } from '@shared/lib/cn'
 import type { ChatAttachment } from '@shared/lib/chat-attachments'
 import { toastError } from '@shared/state/toast'
 import { LiveBox, useLiveBox } from '@shared/hooks/liveBox'
+import { clearDraft, readDraft, writeDraft } from '@shared/hooks/useDraft'
 import { Loader } from '@shared/components/ui/loader'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { ComposerFrame } from '@shared/assistant/components/composer'
@@ -102,6 +103,9 @@ export interface GroupComposerHandle {
 
 export interface GroupComposerProps {
   handleRef?: Ref<GroupComposerHandle>
+  /** 没发出去的草稿按这个键暂存（群 id，话题面是话题 id）：正文和资料引用落盘，重启后还在；
+   *  附件是 File，只在本次运行内保留。不传就不存。 */
+  draftKey?: string | null
   onSend: (draft: GroupDraft) => Promise<void>
   /** 正在写入用户消息。 */
   sending: boolean
@@ -235,8 +239,30 @@ export function GroupComposer(props: GroupComposerProps): React.ReactElement {
   )
 }
 
+/** 把草稿放回输入框：接在已经写着的字后面，不覆盖。 */
+function putDraftBack(
+  aui: ReturnType<typeof useAui>,
+  pickedRefs: GroupLibraryRef[],
+  draft: Pick<GroupDraft, 'text' | 'libraryRefs' | 'files'>
+): void {
+  const current = aui.composer.getState().text
+  aui.composer.setText(current.trim().length > 0 ? `${current}\n${draft.text}` : draft.text)
+  for (const ref of draft.libraryRefs) {
+    if (!pickedRefs.some((r) => r.fileId === ref.fileId)) pickedRefs.push(ref)
+  }
+  // 加不上的附件由 adapter 自己提示。
+  for (const file of draft.files) aui.composer.addAttachment(file).catch(() => undefined)
+}
+
+/** 可落盘的那部分草稿（File 不能序列化，单独放内存）。 */
+interface StoredGroupDraft {
+  text: string
+  libraryRefs: GroupLibraryRef[]
+}
+
 function GroupComposerBody({
   handleRef,
+  draftKey = null,
   sending,
   replying,
   onStopRound,
@@ -255,24 +281,56 @@ function GroupComposerBody({
   const aui = useAui()
   const text = useAuiState((s) => s.composer.text)
   const hasImage = useAuiState((s) => s.composer.attachments.some((a) => a.type === 'image'))
+  const attachments = useAuiState((s) => s.composer.attachments)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const listId = useId()
   useImperativeHandle(
     handleRef,
     () => ({
-      restore: ({ text: restored, libraryRefs, files }) => {
-        const current = aui.composer.getState().text
-        aui.composer.setText(current.trim().length > 0 ? `${current}\n${restored}` : restored)
-        for (const ref of libraryRefs) {
-          if (!pickedRefs.current.some((r) => r.fileId === ref.fileId)) pickedRefs.current.push(ref)
-        }
-        // 加不上的附件由 adapter 自己提示。
-        for (const file of files) aui.composer.addAttachment(file).catch(() => undefined)
+      restore: (draft) => {
+        putDraftBack(aui, pickedRefs.current, draft)
         inputRef.current?.focus()
       }
     }),
     [aui, pickedRefs]
   )
+
+  // 草稿暂存：挂载时（换回这个群 / 话题）放回输入框，之后随输入写回。挂载那一次不写：
+  // 那时输入框还是空的，写下去会把刚要恢复的草稿清掉。发送后输入框清空，草稿随之清掉。
+  const draftMounted = useRef(false)
+  useEffect(() => {
+    if (draftKey === null) return
+    const stored = readDraft<StoredGroupDraft>(draftKey, 'local')
+    const files = readDraft<File[]>(draftKey, 'memory') ?? []
+    if (stored !== undefined || files.length > 0) {
+      putDraftBack(aui, pickedRefs.current, {
+        text: stored?.text ?? '',
+        libraryRefs: stored?.libraryRefs ?? [],
+        files
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (draftKey === null) return
+    if (!draftMounted.current) return
+    if (text.trim().length === 0) {
+      clearDraft(draftKey, 'local')
+      return
+    }
+    const libraryRefs = pickedRefs.current.filter((r) => text.includes(`@${r.name}`))
+    writeDraft(draftKey, { text, libraryRefs } satisfies StoredGroupDraft, 'local')
+  }, [draftKey, text, pickedRefs])
+  useEffect(() => {
+    if (draftKey === null) return
+    if (!draftMounted.current) return
+    const files = attachments.map((a) => a.file).filter((f): f is File => f != null)
+    if (files.length === 0) clearDraft(draftKey, 'memory')
+    else writeDraft(draftKey, files, 'memory')
+  }, [draftKey, attachments])
+  useEffect(() => {
+    draftMounted.current = true
+  }, [])
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   // P2-L13 「资料」组：走既有的 GET /library/search（⌘K / 事项关联 / agent 的 library_search

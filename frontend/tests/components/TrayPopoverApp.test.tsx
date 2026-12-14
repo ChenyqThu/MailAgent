@@ -64,13 +64,13 @@ describe('TrayPopoverApp 读取失败', () => {
     todayGet.mockResolvedValue(today())
     listNotifications.mockResolvedValue({ items: [] })
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-    await waitFor(() => expect(screen.getByText('今日收件与提醒已清空')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('没有待回复的邮件，也没有未读提醒')).toBeTruthy())
   })
 
   test('只有通知读不到 → 待回复为空时不说「提醒已清空」，切到通知说没能读取', async () => {
     listNotifications.mockImplementation(offline)
     render(<TrayPopoverApp />)
-    await waitFor(() => expect(screen.getByText('今日收件已清空')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('没有待回复的邮件')).toBeTruthy())
     fireEvent.click(screen.getByRole('tab', { name: /未读通知/ }))
     expect(screen.getByText('没能读取通知')).toBeTruthy()
     expect(screen.queryByText('暂无未读提醒')).toBeNull()
@@ -146,7 +146,7 @@ describe('TrayPopoverApp 首次读取与时长写法', () => {
     expect(screen.getByText('正在读取…')).toBeTruthy()
     expect(screen.queryByText(/已清空/)).toBeNull()
     await act(async () => resolveToday(today()))
-    await waitFor(() => expect(screen.getByText('今日收件与提醒已清空')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('没有待回复的邮件，也没有未读提醒')).toBeTruthy())
     expect(screen.queryByText('正在读取…')).toBeNull()
   })
 

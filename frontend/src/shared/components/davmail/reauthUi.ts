@@ -79,6 +79,25 @@ export function formatRemaining(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+/** 后端给的 ISO 时间（UTC）→ 本地时区、本地化的「月日 时:分」，不是今年时带年份。
+ *  空值或解析不了时返回 null。悬停说明用，正文仍用相对时间。 */
+export function formatAuthTime(
+  iso: string | null | undefined,
+  locale: string,
+  now: Date = new Date()
+): string | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleString(locale, {
+    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
 /** 登录到期的一句话（`auth_days_left`：负数 = 已过期，null = 没有交互认证记录）。 */
 export function authExpiryLabel(t: TFunction, daysLeft: number | null | undefined): string {
   if (daysLeft == null) return t('davmailReauth.expiry.unrecorded')

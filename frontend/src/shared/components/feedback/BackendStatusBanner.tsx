@@ -127,7 +127,7 @@ export function BackendStatusBanner(): React.ReactElement | null {
       </div>
       <Button variant="secondary" size="sm" className="shrink-0" onClick={() => void check(true)}>
         <RefreshCw strokeWidth={2} />
-        {t('common.retry')}
+        {t('common.recheck')}
       </Button>
       <HoverTip asChild text={t('common.close')}>
         <button

@@ -11,6 +11,7 @@ import { useNavigate } from '@tanstack/react-router'
 
 import type { ReportMatterItemBlock } from '@shared/api/types'
 import { enumLabel } from '@shared/lib/enumLabel'
+import { formatList } from '@shared/lib/formatList'
 import { formatMatterDueRelative } from '@shared/lib/matterDerive'
 import type { RenderCtx } from '../agents/lib'
 import { toneColor } from '../agents/lib'
@@ -70,7 +71,9 @@ export function MatterItemBlock({
   if (block.waiting_on?.length) {
     meta.push(
       <span key="waiting" style={{ fontSize: 11.5, color: 'rgb(var(--c-warn))' }}>
-        {t('agents.block.matter.waitingOn', { names: block.waiting_on.join('、') })}
+        {t('agents.block.matter.waitingOn', {
+          names: formatList(block.waiting_on, i18n.language)
+        })}
       </span>
     )
   }

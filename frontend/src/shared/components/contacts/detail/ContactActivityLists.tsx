@@ -74,7 +74,7 @@ export function ContactMailList({
       ) : query.isError && items.length === 0 ? (
         <InlineLoadError
           text={t('contacts.mail.loadFailed')}
-          onRetry={() => void query.refetch()}
+          onReload={() => void query.refetch()}
         />
       ) : items.length === 0 ? (
         <div className="py-3 text-meta text-ink-fg-3">{t('contacts.mail.empty')}</div>
@@ -139,7 +139,7 @@ export function ContactMailList({
       {query.isFetchNextPageError ? (
         <InlineLoadError
           text={t('contacts.mail.loadFailed')}
-          onRetry={() => void query.fetchNextPage()}
+          onReload={() => void query.fetchNextPage()}
         />
       ) : query.hasNextPage ? (
         <button
@@ -174,7 +174,7 @@ export function ContactMatterList({ contactId }: { contactId: number }): React.R
       ) : query.isError && query.data === undefined ? (
         <InlineLoadError
           text={t('contacts.matters.loadFailed')}
-          onRetry={() => void query.refetch()}
+          onReload={() => void query.refetch()}
         />
       ) : items.length === 0 ? (
         <div className="py-2 text-meta text-ink-fg-3">{t('contacts.matters.empty')}</div>

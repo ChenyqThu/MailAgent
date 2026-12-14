@@ -223,6 +223,20 @@ describe('KosIngestSection — gate 显因（issue #64）', () => {
 
 // issue #64 B1：窗口计数被读成「知识库总量」。
 describe('KosIngestSection — 窗口 vs 累计口径', () => {
+  test('错误分布按人话归类合并，错误码不进正文、只进「复制详情」', async () => {
+    statsFn.mockResolvedValue(
+      sampleStats({ by_error_code: { E_KOS_TOKEN_NETWORK: 2, E_KOS_NETWORK: 1, E_KOS_NEW_THING: 4 } })
+    )
+    renderUi()
+
+    await waitFor(() => expect(screen.queryByText('连不上知识大脑')).not.toBeNull())
+    const row = screen.getByText('连不上知识大脑').parentElement!
+    expect(row.textContent).toContain('3')
+    expect(screen.getByText('其他原因')).toBeTruthy()
+    expect(screen.queryByText(/E_KOS_/)).toBeNull()
+    expect(screen.getAllByRole('button', { name: '复制详情' }).length).toBeGreaterThan(0)
+  })
+
   test('已入库卡：窗口数是主值, 累计数并排出现', async () => {
     statsFn.mockResolvedValue(sampleStats())
     renderUi()

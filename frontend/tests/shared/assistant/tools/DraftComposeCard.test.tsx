@@ -8,13 +8,25 @@
 // done state surfaces a failed old-draft delete.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import i18n from '@shared/i18n'
 import { DraftComposeCard } from '@shared/assistant/tools/mail/DraftComposeCard'
 
 await i18n.changeLanguage('zh-CN')
+
+// 转发来源和更新草稿的兜底用 EmailActionTarget 读邮件标题，要有 QueryClient。
+const emailGet = vi.hoisted(() =>
+  vi.fn(async (id: number) => ({ internal_id: id, subject: '转发的原邮件', sender: 'wang@example.com' }))
+)
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({ email: { get: emailGet } }) }))
+
+function render(ui: React.ReactElement): ReturnType<typeof rtlRender> {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 function mockProps(over: Partial<ToolCallMessagePartProps>): ToolCallMessagePartProps {
   return {
@@ -183,6 +195,23 @@ describe('DraftComposeCard — update (before → after)', () => {
     render(<DraftComposeCard {...updateProps()} />)
     await waitFor(() => expect(screen.getByText(/没有找到这封草稿/)).toBeTruthy())
     expect(screen.getByText('保存修改')).toBeTruthy()
+  })
+
+  test('forward: the source row names the email by subject, never its internal #id', async () => {
+    render(
+      <DraftComposeCard
+        {...mockProps({
+          args: { mode: 'forward', internal_id: 1234, body_markdown: 'fyi', to: ['a@x.test'] },
+          status: { type: 'complete' },
+          approval: { id: 'apr-1', approved: true },
+          result: { drafts_folder: 'Drafts', final_to: ['a@x.test'] }
+        } as Partial<ToolCallMessagePartProps>)}
+      />
+    )
+    expect(screen.getByText('转发自')).toBeTruthy()
+    expect(await screen.findByText(/转发的原邮件/)).toBeTruthy()
+    expect(screen.getByText('（正文下方附原文引用）')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('#1234')
   })
 
   test('done + failed old-draft delete → the duplicate is called out', () => {

@@ -43,10 +43,10 @@ async function open(): Promise<void> {
       />
     </QueryClientProvider>
   )
-  await screen.findByText('email_flag')
+  await screen.findByText('更新邮件标记')
 }
 
-const ruleSwitch = (): HTMLElement => screen.getByRole('switch', { name: '启用规则「email_flag」' })
+const ruleSwitch = (): HTMLElement => screen.getByRole('switch', { name: '启用规则「更新邮件标记」' })
 const clickDelete = (): void => void fireEvent.click(screen.getByRole('button', { name: '删除' }))
 const toasts = (): (string | undefined)[] =>
   useToastStore.getState().items.map((toast) => toast.title)
@@ -92,12 +92,12 @@ describe('删除规则', () => {
     clickDelete()
     expect(chat.setPolicyRuleEnabled).toHaveBeenCalledWith(1, false)
     const id = await deleteToast()
-    expect(screen.queryByText('email_flag')).toBeNull()
+    expect(screen.queryByText('更新邮件标记')).toBeNull()
     expect(server[0].enabled).toBe(false)
     expect(chat.deletePolicyRule).not.toHaveBeenCalled()
     act(() => useToastStore.getState().dismiss(id))
     await waitFor(() => expect(server).toEqual([]))
-    expect(screen.queryByText('email_flag')).toBeNull()
+    expect(screen.queryByText('更新邮件标记')).toBeNull()
   })
 
   test('撤销：放回列表并重新启用', async () => {
@@ -164,7 +164,7 @@ describe('开关和读取', () => {
     fireEvent.click(ruleSwitch())
     await waitFor(() => expect(ruleSwitch().getAttribute('aria-checked')).toBe('false'))
     fail(new Error('boom'))
-    await waitFor(() => expect(toasts()).toContain('未能切换「email_flag」，已恢复原状态'))
+    await waitFor(() => expect(toasts()).toContain('未能切换「更新邮件标记」，已恢复原状态'))
     expect(ruleSwitch().getAttribute('aria-checked')).toBe('true')
   })
 
@@ -197,7 +197,7 @@ describe('开关和读取', () => {
     expect(screen.queryByText('还没有免审批规则。')).toBeNull()
     chat.listPolicyRules.mockImplementation(async () => server)
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-    expect(await screen.findByText('email_flag')).toBeTruthy()
+    expect(await screen.findByText('更新邮件标记')).toBeTruthy()
   })
 
   test('建脚本规则时技能读取失败，不说成「还没有安装技能」；能重新加载', async () => {
@@ -211,6 +211,37 @@ describe('开关和读取', () => {
     expect(screen.queryByText(/还没有安装技能/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText(/还没有安装技能/)).toBeTruthy()
+  })
+})
+
+describe('规则写成人话', () => {
+  test('写工具用人话名，原名在悬停提示里；脚本参数拆成小块，任意值写「任意参数」；认不出的规则给复制详情', async () => {
+    server = [
+      server[0],
+      {
+        ...server[0],
+        id: 2,
+        capability: 'exec',
+        matcher: {
+          v: 1,
+          argv0_realpath: '/usr/bin/python3',
+          argv_template: [{ pin: '/skills/a/run.py' }, { any: true }, { arg: { kind: 'path_within' } }]
+        }
+      },
+      { ...server[0], id: 3, capability: 'future_kind' as never, matcher: { v: 9, x: 1 } }
+    ]
+    await open()
+    expect(screen.queryByText('email_flag')).toBeNull()
+    fireEvent.focus(screen.getByText('更新邮件标记'))
+    expect(await screen.findByText('email_flag')).toBeTruthy()
+    expect(screen.getByText('/usr/bin/python3')).toBeTruthy()
+    expect(screen.getByText('/skills/a/run.py')).toBeTruthy()
+    expect(screen.getByText('任意参数')).toBeTruthy()
+    expect(screen.getByText('目录范围')).toBeTruthy()
+    expect(screen.queryByText(/<any>/)).toBeNull()
+    expect(screen.getByText('其他规则')).toBeTruthy()
+    expect(screen.queryByText(/"x":1/)).toBeNull()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
   })
 })
 

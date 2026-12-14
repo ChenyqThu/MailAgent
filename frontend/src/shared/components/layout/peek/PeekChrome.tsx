@@ -41,21 +41,21 @@ export function PeekEmpty({ text }: { text: string }): React.ReactElement {
   return <div className="px-4 py-6 text-center text-aux text-ink-fg-3">{text}</div>
 }
 
-/** 清单没读出来：一句话 + 「重试」（调对应 query 的 refetch）。不传 `text` 用各域共用的文案。 */
+/** 清单没读出来：一句话 + 「重新加载」（调对应 query 的 refetch）。不传 `text` 用各域共用的文案。 */
 export function PeekError({
   text,
-  onRetry
+  onReload
 }: {
   text?: string
-  onRetry(): void
+  onReload(): void
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
       <span className="text-aux text-ink-fg-2">{text ?? t('nav.peekError')}</span>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
+      <Button variant="secondary" size="sm" onClick={onReload}>
         <RefreshCw strokeWidth={2} />
-        {t('common.retry')}
+        {t('common.reload')}
       </Button>
     </div>
   )

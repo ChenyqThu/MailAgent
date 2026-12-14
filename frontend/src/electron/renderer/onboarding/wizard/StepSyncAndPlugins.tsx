@@ -12,7 +12,7 @@ import { PLUGINS, type PluginDef } from './plugins'
 
 /* ─── Step 4 · First init sync (real progress polling) ─────────────────────── */
 const SYNC_STAGES = ['准备本地数据库', '下载邮件']
-const NOTION_STAGE = '同步到 Notion'
+const NOTION_STAGE = '写入 Notion'
 
 /** 这么久没有任何变化，就说明后台服务可能没起来。 */
 const STALL_MS = 60_000
@@ -146,7 +146,7 @@ export function StepSync({
           {!ready
             ? '正在准备本地数据库并下载你的邮件。邮件较多时可能要几分钟，可以点「转入后台并继续」先往下走。'
             : notionConnected
-              ? '邮件正在下载，并会陆续同步到 Notion。这会在后台继续，可以先往下走。'
+              ? '邮件正在下载，并会陆续写入 Notion。这会在后台继续，可以先往下走。'
               : '邮件正在下载，只保存在这台电脑上。这会在后台继续，可以先往下走。'}
         </p>
 

@@ -206,7 +206,9 @@ export const qk = {
   },
 
   agent: {
-    skillsRegistry: () => ['agent', 'skills', 'registry'] as const
+    skillsRegistry: () => ['agent', 'skills', 'registry'] as const,
+    /** 邮件预处理的两份分类提示词文件（收件箱、发件箱）。 */
+    preprocessPrompts: () => ['agent', 'preprocess-prompts'] as const
   },
 
   aiGateway: {

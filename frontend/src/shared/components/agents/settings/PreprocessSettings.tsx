@@ -7,7 +7,8 @@
 // 身份文档内容改只读卡指路（判据 2，原内联 StandingDocsSection 移除 —— 单一可写面
 // 在 设置 → AI，主 Agent 页也还内联着同一个编辑器）；启用开关上页头（判据 3）。
 // 没有「什么时候动」区：它跟着收信自动跑，没有可配的触发（design §8.2）。
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 
@@ -21,6 +22,8 @@ import {
 } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { qk } from '@shared/lib/queryKeys'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
@@ -64,10 +67,10 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
   const api = useMailApi()
+  const qc = useQueryClient()
   const navigate = useNavigate()
 
   const [envSaving, setEnvSaving] = useState(false)
-  const [promptFiles, setPromptFiles] = useState<PromptFiles | 'loading' | 'error'>('loading')
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
   const [promptTab, setPromptTab] = useState<'inbox' | 'sent'>('inbox')
@@ -87,7 +90,16 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
     s.state.status === 'ready' ? (s.state.snapshot.values['LLM_CONTEXT_PAGE_ID'] ?? '') : null
   )
 
-  const loadedPrompts = typeof promptFiles === 'string' ? null : promptFiles
+  // 分类提示词：与运行时 PromptLoader 读同两份文件。窗口切回来不重读，免得覆盖正在看的内容。
+  const promptsQ = useQuery({
+    queryKey: qk.agent.preprocessPrompts(),
+    queryFn: async (): Promise<PromptFiles> => {
+      const [inbox, sent] = await Promise.all([api.prompts.read('inbox'), api.prompts.read('sent')])
+      return { inbox, sent }
+    },
+    refetchOnWindowFocus: false
+  })
+  const loadedPrompts = promptsQ.data ?? null
   // env 和 prompt 文件还没加载到时是 undefined。
   const form = useSettingsForm(cfg.id, {
     enabled: envEnabledRaw === null ? undefined : envFlagOn(envEnabledRaw),
@@ -106,25 +118,6 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
   })
   const { values, dirty } = form
   const { enabled = false, contextPageId = '', contextSource, contextDocs } = values
-
-  /* eslint-disable react-hooks/set-state-in-effect */
-  // 分类 prompt：挂载时经 mailApi.prompts.read 拉两份（与运行时 PromptLoader 同两份文件）。
-  useEffect(() => {
-    let cancelled = false
-    setPromptFiles('loading')
-    void Promise.all([api.prompts.read('inbox'), api.prompts.read('sent')])
-      .then(([inbox, sent]) => {
-        if (cancelled) return
-        setPromptFiles({ inbox, sent })
-      })
-      .catch(() => {
-        if (!cancelled) setPromptFiles('error')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [api.prompts])
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   const busy = isSaving || envSaving
   const saveState: StatefulButtonState = busy
@@ -181,6 +174,10 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
         setSaveFailed(true)
         return
       }
+      // 缓存跟着改：否则下次进来先拿到旧内容，会被当成「别处改过」。
+      qc.setQueryData<PromptFiles>(qk.agent.preprocessPrompts(), (prev) =>
+        prev ? { ...prev, [slot]: { ...prev[slot], content } } : prev
+      )
       form.markSaved({ [slot]: content })
       wrotePrompt = true
     }
@@ -272,12 +269,17 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                   </ChoiceChip>
                 ))}
               </div>
-              {promptFiles === 'loading' ? (
-                <div style={{ ...INPUT_STYLE, color: 'rgb(var(--ink-fg-3))' }}>…</div>
-              ) : promptFiles === 'error' ? (
-                <div style={{ ...INPUT_STYLE, color: 'rgb(var(--ink-fg-3))' }}>
-                  {t('agents.preprocess.promptLoadError')}
+              {promptsQ.isPending ? (
+                <div role="status" style={{ ...INPUT_STYLE, color: 'rgb(var(--ink-fg-3))' }}>
+                  {t('agents.preprocess.promptLoading')}
                 </div>
+              ) : loadedPrompts === null ? (
+                <QueryErrorState
+                  title={t('agents.preprocess.promptLoadError')}
+                  error={promptsQ.error}
+                  retrying={promptsQ.isFetching}
+                  onRetry={() => void promptsQ.refetch()}
+                />
               ) : (
                 <>
                   <textarea
@@ -295,7 +297,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                       resize: 'vertical'
                     }}
                   />
-                  {promptFiles[promptTab].path && (
+                  {loadedPrompts[promptTab].path && (
                     <div
                       style={{
                         fontSize: 11,
@@ -304,7 +306,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                         wordBreak: 'break-all'
                       }}
                     >
-                      {promptFiles[promptTab].path}
+                      {loadedPrompts[promptTab].path}
                     </div>
                   )}
                 </>
@@ -431,9 +433,10 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
                   <SelectItem value={FOLLOW_GLOBAL_MODEL}>
-                    {t('agents.preprocess.modelFollowGlobal', {
-                      model: envModelRaw || 'claude-sonnet-5'
-                    })}
+                    {/* 读不到全局模型（网页版、配置还在加载、没设）时不猜名字。 */}
+                    {envModelRaw
+                      ? t('agents.preprocess.modelFollowGlobal', { model: envModelRaw })
+                      : t('agents.preprocess.modelFollowGlobalUnnamed')}
                   </SelectItem>
                   <ModelSelectItems models={enabledModels} current={values.model || null} />
                 </SelectContent>

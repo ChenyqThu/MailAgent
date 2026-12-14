@@ -211,7 +211,13 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
     expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
   })
 
-  const AGENT = { id: 'dms_helper', title: '跟进员', type: 'custom' } as ReportAgentConfig
+  const AGENT = {
+    id: 'dms_helper',
+    title: '跟进员',
+    type: 'custom',
+    enabled: true,
+    trigger: { v: 2, triggers: [{ id: 't1', enabled: true, kind: 'email_filter' }] }
+  } as unknown as ReportAgentConfig
 
   test('失败的记录：页头有「再运行一次」，点了就重跑这个 Agent', async () => {
     const failed = { ...RUN, state: 'failed', error: 'E_GATEWAY_DOWN' }
@@ -252,6 +258,50 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
     })
     await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
     expect(screen.queryByRole('button', { name: '再运行一次' })).toBeNull()
+  })
+
+  test('已停用的自定义 Agent：「再运行一次」置灰并说明原因，点了不运行', async () => {
+    const failed = { ...RUN, state: 'failed', error: 'E_GATEWAY_DOWN' }
+    render(
+      <TeamRunTranscript
+        run={failed as AgentRunHistoryItem}
+        agentName="跟进员"
+        agent={{ ...AGENT, enabled: false }}
+      />,
+      { wrapper: makeQcWrapper() }
+    )
+    const btn = await screen.findByRole('button', { name: '再运行一次' })
+    expect(btn.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(btn)
+    expect(mockRunStart).not.toHaveBeenCalled()
+    fireEvent.focus(btn)
+    expect(await screen.findByText('这个 Agent 已停用，启用后才能再运行')).toBeTruthy()
+  })
+
+  test('「不定时」的自定义 Agent、画像这类不支持手动运行的成员：失败记录不出「再运行一次」', async () => {
+    const failed = { ...RUN, state: 'failed', error: 'E_GATEWAY_DOWN' }
+    render(
+      <TeamRunTranscript
+        run={failed as AgentRunHistoryItem}
+        agentName="跟进员"
+        agent={{ ...AGENT, trigger: null }}
+      />,
+      { wrapper: makeQcWrapper() }
+    )
+    await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
+    expect(document.querySelector('[data-run-again]')).toBeNull()
+    cleanup()
+    mockRunLogSteps.mockResolvedValue([])
+    render(
+      <TeamRunTranscript
+        run={{ ...RUN_LOG, agentId: 'contact_profile', state: 'failed', error: 'E_LLM' } as AgentRunLogItem}
+        agentName="联系人画像"
+        agent={{ id: 'contact_profile', title: '联系人画像', type: 'contact_profile', enabled: true } as unknown as ReportAgentConfig}
+      />,
+      { wrapper: makeQcWrapper() }
+    )
+    await waitFor(() => expect(mockRunLogSteps).toHaveBeenCalled())
+    expect(document.querySelector('[data-run-again]')).toBeNull()
   })
 
   test('成功的运行不出失败原因', async () => {

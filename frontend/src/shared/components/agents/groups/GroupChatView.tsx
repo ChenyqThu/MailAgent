@@ -783,6 +783,7 @@ export function GroupChatView({
 
       <GroupComposer
         handleRef={composerRef}
+        draftKey={`groupChat.composer.${sessionId}`}
         onSend={send}
         sending={sending && !replying}
         replying={replying}

@@ -575,9 +575,9 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     })
     renderDrawer()
     await openRunsTab()
-    await waitFor(() => expect(screen.getByText('扫描中…')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('检查中…')).toBeTruthy())
 
-    const button = screen.getByText('扫描中…').closest('button')
+    const button = screen.getByText('检查中…').closest('button')
     expect(button?.disabled).toBe(true)
     // 「上次扫描」行同时把进行中态说出来（与按钮同源，不各说各话）。
     expect(screen.getByText('正在读增量邮件与通讯录…')).toBeTruthy()
@@ -678,7 +678,7 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     await openRunsTab()
 
     await waitFor(() =>
-      expect(screen.getByText('扫描历史读取失败 · 上面的「上次扫描」仍然是准的')).toBeTruthy()
+      expect(screen.getByText('检查记录读取失败 · 上面的「上次检查」仍然是准的')).toBeTruthy()
     )
     // 页面其余部分照常在。
     expect(screen.getByText('现在检查一次通讯录')).toBeTruthy()

@@ -48,7 +48,7 @@ export default function ChatsPeekList({ onNavigate }: PeekListProps): React.Reac
         {q.isPending ? (
           <PeekSkeleton />
         ) : q.isError && q.data === undefined ? (
-          <PeekError onRetry={() => void q.refetch()} />
+          <PeekError onReload={() => void q.refetch()} />
         ) : items.length === 0 ? (
           <PeekEmpty text={t('agentView.emptyHistory')} />
         ) : (

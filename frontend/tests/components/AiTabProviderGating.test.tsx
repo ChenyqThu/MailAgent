@@ -22,6 +22,12 @@ const { getAutoCompact, setAutoCompact, testLlm } = vi.hoisted(() => ({
   setAutoCompact: vi.fn().mockImplementation(async (mode: 'on' | 'off') => mode)
 }))
 
+const navigateMock = vi.hoisted(() => vi.fn())
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigateMock
+}))
+
 vi.mock('../../src/shared/components/settings/CustomAiSection', () => ({
   CustomAiSection: () => null,
   StandingDocsSection: () => null
@@ -42,6 +48,8 @@ import i18n from '@shared/i18n'
 import { AiTab } from '../../src/shared/components/settings/tabs/AiTab'
 import { useEnvStore } from '@shared/state/env'
 import { useToastStore } from '@shared/state/toast'
+import { useAgentsNavigation } from '@shared/components/agents/navigation'
+import { EMAIL_PREPROCESS_AGENT_ID } from '@shared/components/agents/shared'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -110,6 +118,19 @@ afterEach(() => {
   chatCompactEnabled = false
   chatAutoCompactEnabled = false
   useEnvStore.setState({ state: { status: 'idle' } })
+})
+
+describe('AiTab — 网关分节讲用途', () => {
+  test('标题是「AI 网关与默认模型」，说明里能直接去团队页改预处理的模型', async () => {
+    registryEnabled = false
+    setReadyEnv()
+    renderUi()
+    expect((await screen.findAllByText('AI 网关与默认模型')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('AI 邮件预处理')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '去团队页设置' }))
+    expect(useAgentsNavigation.getState().targetAgentId).toBe(EMAIL_PREPROCESS_AGENT_ID)
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/agents' })
+  })
 })
 
 describe('AiTab — providerRegistryEnabled=false（默认，字节级现状）', () => {

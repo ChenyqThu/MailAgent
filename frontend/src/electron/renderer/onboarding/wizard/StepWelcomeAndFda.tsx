@@ -29,7 +29,7 @@ export function StepWelcome({
   eyebrow
 }: StepWelcomeProps): React.JSX.Element {
   const features: { ic: IconName; t: string; d: string }[] = [
-    { ic: 'mail', t: '实时同步', d: '邮件可以同步到 Notion 数据库' },
+    { ic: 'mail', t: '实时同步', d: '新邮件实时收到本机，也可以写入 Notion 数据库' },
     { ic: 'spark', t: 'AI 分类', d: '优先级 · 待办 · 起草回复' },
     { ic: 'lock', t: '本地优先', d: '邮件保存在这台电脑上' }
   ]
@@ -50,7 +50,7 @@ export function StepWelcome({
           <div className="eyebrow">{eyebrow}</div>
           <h1 className="wiz-h1">欢迎使用 MailAgent</h1>
           <p className="wiz-lede" style={{ textAlign: 'center' }}>
-            把邮件收到这台电脑上，可以同步到 Notion，并用 AI 帮你分类、起草回复。接下来约 5
+            把邮件收到这台电脑上，可以写入 Notion，并用 AI 帮你分类、起草回复。接下来约 5
             分钟完成设置。
           </p>
         </div>

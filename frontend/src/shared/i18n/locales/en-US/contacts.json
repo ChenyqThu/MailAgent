@@ -252,6 +252,7 @@
       "notPerson": "Marked as {kind}; no profile is generated. Reclassify as a person if that’s wrong."
     },
     "merge": {
+      "restoreFormerFailed": "Merged, but these addresses couldn’t be set back to in use: {emails}",
       "title": "Merge contacts",
       "sub": "Merge “{name}” with another record (usually a changed address)",
       "previewTitle": "Review the merge",
@@ -337,7 +338,7 @@
       "bulkReopenPartial": "{count} could not be put back in the queue; they may have been handled already",
       "scanQueued": "Contacts check scheduled · new suggestions land here when it finishes",
       "scanCoalesced": "A contacts check is already running · waiting for that one, nothing scheduled twice",
-      "promptSaved": "System prompt saved · takes effect on the next scan",
+      "promptSaved": "System prompt saved · takes effect on the next check",
       "promptSaveFailed": "Could not save the system prompt"
     },
     "agent": {
@@ -372,10 +373,10 @@
       "loadFailed": "Couldn't load all suggestions to review",
       "scanFailed": "The last contacts check failed. An empty queue does not mean nothing was found. Reason: {error}",
       "runNow": "Check contacts now",
-      "running": "Scanning…",
+      "running": "Checking…",
       "runs": {
-        "runNote": "This only queues a scan — it does not wait for it to finish. The result lands in the history below. Normally it runs once a day alongside the incremental mail sync.",
-        "lastScan": "Last scan",
+        "runNote": "This only queues a check — it does not wait for it to finish. The result lands in the check history below. Normally it runs once a day on new mail.",
+        "lastScan": "Last check",
         "status": {
           "queued": "Queued",
           "running": "Running",
@@ -390,7 +391,7 @@
         "yesterday": "Yesterday {time}",
         "historyTitle": "Contacts check history",
         "historyEmpty": "No contacts check has run yet.",
-        "historyLoadFailed": "Could not load the scan history · “Last scan” above is still accurate",
+        "historyLoadFailed": "Could not load the check history · “Last check” above is still accurate",
         "produced": "{count} suggestions",
         "manual": "manual",
         "loading": "Loading…",

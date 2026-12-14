@@ -37,3 +37,25 @@ export function formatFileSize(bytes: number, locale: string = 'zh-CN'): string 
   const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
   return `${fmt.format(value)} ${units[i]}`
 }
+
+/** 时长：zh「45秒」「3分钟12秒」、en「45s」「3m 12s」。单位跟随界面语言，不在代码里拼 s / m。
+ *  `fractionDigits` 只作用于不满一分钟的情况（如耗时 1.2 秒）。 */
+export function formatDuration(
+  seconds: number,
+  locale: string = 'zh-CN',
+  fractionDigits: number = 0
+): string {
+  const unit = (n: number, u: 'minute' | 'second', digits = 0): string =>
+    new Intl.NumberFormat(locale, {
+      style: 'unit',
+      unit: u,
+      unitDisplay: 'narrow',
+      maximumFractionDigits: digits
+    }).format(n)
+  if (Number(seconds.toFixed(fractionDigits)) < 60) return unit(seconds, 'second', fractionDigits)
+  const total = Math.round(seconds)
+  return new Intl.ListFormat(locale, { type: 'unit', style: 'narrow' }).format([
+    unit(Math.floor(total / 60), 'minute'),
+    unit(total % 60, 'second')
+  ])
+}

@@ -370,6 +370,17 @@ const cases: Case[] = [
       }
     ],
     invalid: [
+      // 死信的 sync_error、DavMail 的 last_oauth_error 也是后端原文。
+      {
+        code: 'const x = <td>{item.sync_error}</td>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'rawErrorText' }]
+      },
+      {
+        code: 'const x = <pre>{status.last_oauth_error}</pre>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'rawErrorText' }]
+      },
       {
         code: 'try { f() } catch (e) { setError(e.message) }',
         filename: NEW_TSX,
@@ -714,11 +725,44 @@ const cases: Case[] = [
     tester: jsxTester,
     valid: [
       { code: "const x = <Button onClick={() => void q.refetch()}>{t('common.reload')}</Button>", filename: NEW_TSX },
-      // 间接传入的回调可能真是重新执行动作，不判。
+      // 跨文件传进来的 onRetry 可能真是重新执行动作，不判。
       { code: "const x = <Button onClick={onRetry}>{t('common.retry')}</Button>", filename: NEW_TSX },
-      { code: "const x = <Button onClick={() => upload.retry(id)}>{t('common.retry')}</Button>", filename: NEW_TSX }
+      { code: "const x = <Button onClick={() => upload.retry(id)}>{t('common.retry')}</Button>", filename: NEW_TSX },
+      // 同文件里传进去的是重新执行动作，子组件写「重试」没错。
+      {
+        code: "function Err({ onRetry }) { return <button onClick={onRetry}>{t('common.retry')}</button> }\nconst x = <Err onRetry={() => upload.retry(id)} />",
+        filename: NEW_TSX
+      }
     ],
     invalid: [
+      // prop 叫 onReload：它就是重新读数据。
+      {
+        code: "function PeekError({ onReload }) { return <button onClick={onReload}>{t('common.retry')}</button> }",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'refetchSaysRetry' }]
+      },
+      // 名字以 reload 开头（只重拉读失败的几路，如今日页的 reloadFailed）。
+      {
+        code: "const x = <Button onClick={reloadFailed}>{t('common.retry')}</Button>",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'refetchSaysRetry' }]
+      },
+      {
+        code: "const x = <Button onClick={() => sections.reloadFailed()}>{t('common.retry')}</Button>",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'refetchSaysRetry' }]
+      },
+      // 同一个文件里把 refetch 经 onRetry 传给子组件，子组件的按钮写「重试」。
+      {
+        code: "function Err({ onRetry }) { return <button onClick={() => onRetry()}>{t('common.retry')}</button> }\nconst x = <Err onRetry={q.refetch} />",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'refetchSaysRetry' }]
+      },
+      {
+        code: "const Err = memo(function Err(props) { return <button onClick={props.onRetry}>{t('common.retry')}</button> })\nconst x = <Err onRetry={() => void refetchList()} />",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'refetchSaysRetry' }]
+      },
       {
         code: "const x = <Button onClick={() => void q.refetch()}>{t('common.retry')}</Button>",
         filename: NEW_TSX,

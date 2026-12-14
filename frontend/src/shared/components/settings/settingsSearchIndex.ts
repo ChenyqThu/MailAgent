@@ -266,8 +266,17 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.gateway,
     titleKey: 'settings.ai.title',
-    title: 'AI 网关与环境变量覆盖',
-    keywords: ['gateway', 'LLM_API_BASE', 'LLM_API_KEY', '网关']
+    title: 'AI 网关与默认模型',
+    keywords: [
+      'gateway',
+      'LLM_API_BASE',
+      'LLM_API_KEY',
+      '网关',
+      'default model',
+      'fallback model',
+      '默认模型',
+      '备用模型'
+    ]
   },
   {
     id: 'ai-translate',

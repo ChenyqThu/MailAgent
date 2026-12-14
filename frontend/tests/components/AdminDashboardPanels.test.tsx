@@ -193,6 +193,22 @@ describe('AdminPage — 死信「计数 + 展开」', () => {
     expect(screen.getAllByRole('button', { name: i18n.t('admin.retry') }).length).toBe(2)
   })
 
+  test('错误列写人话分类，后端原文只进「复制详情」', async () => {
+    primeQueries()
+    statsFn.mockResolvedValue(stats())
+    deadLetterListFn.mockResolvedValue([
+      { ...deadLetterRow(1), sync_error: 'httpx.ConnectError: [Errno 61] Connection refused' },
+      { ...deadLetterRow(2), sync_error: 'APIResponseError: Title is not a property that exists.' }
+    ])
+    renderPage()
+
+    fireEvent.click(await waitFor(() => screen.getByTestId('dead-letter-toggle')))
+    expect(screen.getByText('连不上 Notion')).toBeTruthy()
+    expect(screen.getByText('数据库字段和邮件对不上')).toBeTruthy()
+    expect(screen.queryByText(/ConnectError|is not a property/)).toBeNull()
+    expect(screen.getAllByRole('button', { name: '复制详情' })).toHaveLength(2)
+  })
+
   test('0 条时不出现展开按钮（没有可展开的东西）', async () => {
     primeQueries()
     statsFn.mockResolvedValue(stats())
@@ -342,7 +358,7 @@ describe('AdminPage — 健康行的格子能点到对应区块', () => {
 
   test('死信：先展开明细再滚动过去，焦点到标题', async () => {
     renderPage()
-    const cell = await screen.findByRole('button', { name: '死信：1，点击处理' })
+    const cell = await screen.findByRole('button', { name: '没写进 Notion：1，点击处理' })
     await screen.findByTestId('dead-letter-toggle')
     // 没展开就滚，页面不够长，明细会落在屏幕外。
     let expandedWhenScrolled = false
@@ -353,7 +369,7 @@ describe('AdminPage — 健康行的格子能点到对应区块', () => {
     expect(scrolled).toHaveBeenCalledWith('deadLetter')
     expect(expandedWhenScrolled).toBe(true)
     expect(document.activeElement?.tagName).toBe('H2')
-    expect(document.activeElement?.textContent).toContain('死信队列')
+    expect(document.activeElement?.textContent).toContain('没写进 Notion 的邮件')
   })
 
   test('没有问题的格子不是按钮', async () => {
@@ -384,7 +400,7 @@ describe('AdminPage — 健康行的格子能点到对应区块', () => {
   test('KOS 积压去用量看板', async () => {
     kosStatsFn.mockResolvedValue({ enabled: true, gate: 'active', dead_count: 4 })
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /^KOS 需人工：4/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^知识大脑入库需处理：4/ }))
     expect(navigateFn).toHaveBeenCalledWith({ to: '/admin/llm', search: { focus: 'kos' } })
   })
 

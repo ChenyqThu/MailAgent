@@ -43,7 +43,7 @@ export default function GroupsPeekList({ onNavigate }: PeekListProps): React.Rea
         {q.isPending ? (
           <PeekSkeleton />
         ) : q.isError && q.data === undefined ? (
-          <PeekError onRetry={() => void q.refetch()} />
+          <PeekError onReload={() => void q.refetch()} />
         ) : items.length === 0 ? (
           <PeekEmpty text={t('groupChat.emptyList')} />
         ) : (

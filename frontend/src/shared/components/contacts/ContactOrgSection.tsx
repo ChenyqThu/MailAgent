@@ -242,7 +242,7 @@ function PersonPickDialog({
               listQuery.isError ? (
                 <InlineLoadError
                   text={t('contacts.empty.loadFailed')}
-                  onRetry={() => void listQuery.refetch()}
+                  onReload={() => void listQuery.refetch()}
                 />
               ) : (
                 <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-meta text-ink-fg-3">

@@ -193,7 +193,7 @@ export function UpdatesTab(): React.ReactElement {
       {failure ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 px-4 py-3 text-meta text-fail"
+          className="flex items-center justify-between gap-3 px-4 py-3 text-aux text-fail"
         >
           <span>{failure.message}</span>
           {failure.details ? <CopyDetailsButton details={failure.details} /> : null}
@@ -233,7 +233,7 @@ export function UpdatesTab(): React.ReactElement {
           a subtle note so users aren't silently misled (acceptance criterion).
           status.enabled === false covers dev-disabled, flag-off, and unbound. */}
       {!status.enabled ? (
-        <div className="px-4 py-3 text-meta text-ink-fg-2 leading-relaxed">
+        <div className="px-4 py-3 text-aux text-ink-fg-2 leading-relaxed">
           {t('settings.update.unsignedNotice')}
         </div>
       ) : null}

@@ -117,8 +117,7 @@ export function GroupCreateCard(props: ToolCallMessagePartProps): React.JSX.Elem
         <div className="space-y-1.5">
           <p className="text-aux text-ink-fg">
             {t('chat.groupCreateCard.created', {
-              title: (typeof result.title === 'string' && result.title) || str(args, 'title'),
-              id: num(result, 'session_id') ?? '—'
+              title: (typeof result.title === 'string' && result.title) || str(args, 'title')
             })}
           </p>
           {/* 🔴 建群三步无事务：群建成了但群设置没写进去时必须说出来，否则主持人 / 响应模式
@@ -194,7 +193,7 @@ export function GroupPostCard(props: ToolCallMessagePartProps): React.JSX.Elemen
       ) : phase === 'done' && result ? (
         <div className="space-y-1.5">
           <p className="text-aux text-ink-fg">
-            {t('chat.groupPostCard.posted', { id: num(result, 'message_id') ?? '—' })}
+            {t('chat.groupPostCard.posted')}
           </p>
           <p className="text-meta text-ink-fg-2">
             {t('chat.groupPostCard.woke', {

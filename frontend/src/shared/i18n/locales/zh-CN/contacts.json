@@ -252,6 +252,7 @@
       "notPerson": "已标为「{kind}」，不生成画像。如果判断错了，可以改判为「人」。"
     },
     "merge": {
+      "restoreFormerFailed": "已合并，但这几个邮箱没能改回在用：{emails}",
       "title": "合并联系人",
       "sub": "把「{name}」与另一条记录合并成同一个人（换过邮箱的常见情况）",
       "previewTitle": "预览合并结果",
@@ -337,7 +338,7 @@
       "bulkReopenPartial": "{count} 条没能放回队列，可能已被处理过",
       "scanQueued": "已安排检查通讯录 · 查完后新建议会出现在这里",
       "scanCoalesced": "已有一轮通讯录检查在进行 · 等它查完，不会重复安排",
-      "promptSaved": "系统提示词已保存 · 下一轮扫描生效",
+      "promptSaved": "系统提示词已保存 · 下一次检查生效",
       "promptSaveFailed": "系统提示词保存失败"
     },
     "agent": {
@@ -372,10 +373,10 @@
       "loadFailed": "待审建议没有全部加载出来",
       "scanFailed": "上次通讯录检查失败。队列里没有新建议，不代表没发现问题。原因：{error}",
       "runNow": "现在检查一次通讯录",
-      "running": "扫描中…",
+      "running": "检查中…",
       "runs": {
-        "runNote": "点了只是排入队列，不等扫描结束；结果落在下面的历史里。平时每天随邮件增量自动跑一次。",
-        "lastScan": "上次扫描",
+        "runNote": "点了只是排入队列，不等检查结束；结果落在下面的检查记录里。平时每天随新邮件自动检查一次。",
+        "lastScan": "上次检查",
         "status": {
           "queued": "排队中",
           "running": "进行中",
@@ -390,7 +391,7 @@
         "yesterday": "昨天 {time}",
         "historyTitle": "通讯录检查记录",
         "historyEmpty": "还没有检查过通讯录。",
-        "historyLoadFailed": "扫描历史读取失败 · 上面的「上次扫描」仍然是准的",
+        "historyLoadFailed": "检查记录读取失败 · 上面的「上次检查」仍然是准的",
         "produced": "产出 {count} 条建议",
         "manual": "手动",
         "loading": "读取中…",

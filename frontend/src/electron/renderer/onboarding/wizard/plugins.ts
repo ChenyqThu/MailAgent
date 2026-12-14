@@ -19,8 +19,8 @@ export const PLUGINS: PluginDef[] = [
   {
     key: 'notion',
     icon: 'database',
-    name: 'Notion 同步',
-    desc: '把邮件同步到你的 Notion 数据库',
+    name: '写入 Notion',
+    desc: '把邮件写入你的 Notion 数据库',
     core: true
   },
   {

@@ -343,9 +343,9 @@ export function StepConfig({
     warns.CALENDAR_DATABASE_ID = '日历数据库 ID 通常是 32 位字母和数字'
   // Notion 两键成对才生效 (后端 notion_enabled = 双非空); 只填一个 → 非阻断提醒。
   if (form.NOTION_TOKEN && !form.EMAIL_DATABASE_ID && !warns.EMAIL_DATABASE_ID)
-    warns.EMAIL_DATABASE_ID = '填了密钥，还没填数据库 ID。两项都填才会同步到 Notion'
+    warns.EMAIL_DATABASE_ID = '填了密钥，还没填数据库 ID。两项都填才会写入 Notion'
   if (!form.NOTION_TOKEN && form.EMAIL_DATABASE_ID && !warns.NOTION_TOKEN)
-    warns.NOTION_TOKEN = '填了数据库 ID，还没填密钥。两项都填才会同步到 Notion'
+    warns.NOTION_TOKEN = '填了数据库 ID，还没填密钥。两项都填才会写入 Notion'
 
   const valid = Object.keys(errs).length === 0
   const showErr = (k: string): string | undefined => (touched[k] ? errs[k] : undefined)
@@ -368,7 +368,7 @@ export function StepConfig({
         <div className="eyebrow">{eyebrow}</div>
         <h1 className="wiz-h1">连接 Notion 与邮箱</h1>
         <p className="wiz-lede">
-          这些设置只保存在这台电脑上。Notion 可以不填：不填时邮件只保存在本机，邮件和会议不会同步到
+          这些设置只保存在这台电脑上。Notion 可以不填：不填时邮件只保存在本机，邮件和会议不会写入
           Notion，也没有项目周报，之后可以在「设置 → 账户与同步」里补上。
         </p>
 
@@ -496,6 +496,7 @@ export function StepConfig({
           </Field>
 
           <NotionAuthBlock
+            calendarVisible={calendarFieldVisible}
             connected={notionOauth}
             onConnected={(info) => {
               setNotionOauth(info)
@@ -565,7 +566,7 @@ export function StepConfig({
                   label="日历数据库 ID"
                   icon="calendar"
                   warn={warns.CALENDAR_DATABASE_ID}
-                  hint="选填。要把会议同步到 Notion 时再填，之后也能在设置里补上"
+                  hint="选填。要把会议写入 Notion 时再填，之后也能在设置里补上"
                 >
                   <input
                     className="fld mono"

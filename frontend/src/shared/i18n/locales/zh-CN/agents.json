@@ -36,7 +36,7 @@
       "desktopUpstreamNote": "上游 GitHub 已发布新版（{upstream}），当前用的是已核对过文件指纹的 {pinned}。"
     },
     "builtinGroupDesc": {
-      "email_write": "标记 / 归档 / 置顶 / 重传 Notion 等高频可逆的邮件操作。",
+      "email_write": "标记 / 归档 / 置顶 / 重新写入 Notion 等高频可逆的邮件操作。",
       "draft": "起草与修改本机草稿。发送邮件另有单独的审批，不受这里影响。",
       "web": "联网检索与网页抓取（网址和搜索词会发给外部服务）。",
       "calendar": "日程改期 / 回复邀请 / 删除日程（删除为破坏性操作）。",
@@ -136,7 +136,7 @@
     "slash": {
       "empty": "没有匹配的命令"
     },
-    "newSession": "新对话",
+    "newSession": "新建对话",
     "share": "复制对话（Markdown）",
     "shareCopied": "已复制 Markdown 对话内容",
     "shareEmpty": "这段对话还没有消息可复制",
@@ -425,9 +425,9 @@
     },
     "config": {
       "enable": "启用此 Agent",
-      "prompt": "报告 Prompt",
+      "prompt": "报告提示词",
       "promptHint": "调报告的「口味」",
-      "promptNote": "邮件数量、邮件编号和链接由系统自动填写；Prompt 只影响措辞、分组和挑选哪些内容。",
+      "promptNote": "邮件数量、邮件编号和链接由系统自动填写；提示词只影响措辞、分组和挑选哪些内容。",
       "contextDocs": "注入的身份文档",
       "contextDocsHint": "勾选后注入报告生成的系统提示",
       "contextDocsNote": "勾选的身份文档会注入报告生成的系统提示（默认 灵魂 + 用户偏好；全不勾 = 不注入）。",
@@ -491,9 +491,9 @@
       "newAgent": "新建搜索 Agent",
       "newAgentHint": "自定义提示词、模型与工具",
       "titlePlaceholder": "如 邮件搜索助手",
-      "promptLabel": "搜索 Prompt",
-      "promptHint": "下方为内置默认搜索 prompt，可直接覆写；占位符会在运行时自动替换",
-      "promptPlaceholder": "搜索 Agent 的系统 prompt",
+      "promptLabel": "搜索提示词",
+      "promptHint": "下方为内置默认搜索提示词，可直接覆写；占位符会在运行时自动替换",
+      "promptPlaceholder": "搜索 Agent 的系统提示词",
       "tools": "工具",
       "toolsHint": "搜索 Agent 可调用的工具（MVP 仅全文搜索）",
       "tool": {
@@ -510,6 +510,7 @@
       "markReadAfterProcessingHint": "关闭后，AI 仍会分类、标旗并更新处理状态，但不会改变邮件当前的已读/未读状态。保存即生效。",
       "restartHint": "需重启生效",
       "modelFollowGlobal": "跟随全局默认（{model}）",
+      "modelFollowGlobalUnnamed": "跟随全局默认",
       "contextDocs": "注入的身份文档",
       "contextDocsHint": "勾选后注入邮件分类的系统提示",
       "contextDocsNote": "勾选的身份文档会注入 AI 邮件分类的系统提示（默认 灵魂 + 用户偏好）。",
@@ -535,16 +536,17 @@
       "fallbackFollowGlobal": "跟随全局（{model}）",
       "fallbackGlobalUnset": "未设",
       "fallbackNone": "（不设）",
-      "promptView": "分类 Prompt",
+      "promptView": "分类提示词",
       "promptViewHint": "实际用于邮件分类的提示词文件，收件箱与发件箱各一份；可直接编辑，保存即生效（无需重启）；身份/偏好由上方勾选的文档注入",
       "promptTab": {
         "inbox": "收件箱",
         "sent": "发件箱"
       },
       "promptEmpty": "文件不存在或为空 —— 留空则分类时只用内置硬约束；输入内容保存后自动创建文件",
-      "promptLoadError": "分类 Prompt 加载失败（本机 API 服务未就绪？）",
-      "promptSaveError": "保存分类 Prompt 失败",
-      "promptSaved": "分类 Prompt 已保存，立即生效（无需重启）",
+      "promptLoadError": "分类提示词没能读取",
+      "promptLoading": "正在读取分类提示词…",
+      "promptSaveError": "保存分类提示词失败",
+      "promptSaved": "分类提示词已保存，立即生效（无需重启）",
       "envSaveError": "保存启用状态失败",
       "rowSaveError": "保存预处理配置失败"
     },
@@ -673,7 +675,18 @@
       },
       "importFailed": "没能创建 Agent",
       "importInvalidFile": "这份内容不是有效的 Agent 配置。请选择从 MailAgent 导出的 .json 文件。",
-      "unmetDependencies": "未满足依赖：{items}",
+      "unmetDependencies": "它用到的这些还没就绪：{items}。",
+      "unmetDependencyItem": "{type}「{ref}」",
+      "dependencyType": {
+        "connector": "连接器",
+        "skill": "技能",
+        "model": "模型"
+      },
+      "dependencyFix": {
+        "connector": "去连接",
+        "skill": "去安装技能",
+        "model": "去设置模型"
+      },
       "newTitle": "新建 Agent",
       "newTileTitle": "新建 Agent",
       "titlePlaceholder": "如 DMS 审批助手",
@@ -755,7 +768,10 @@
       "tools": {
         "label": "可用工具",
         "hint": "Agent 运行时允许调用的工具（在矩阵地板内取交集）",
-        "unavailable": "无法加载工具清单（服务未就绪或功能未开启）；本次保存不会改动已有工具配置。",
+        "unavailable": "工具清单还没读到，暂时不能调整工具；这次保存不会改动已有的工具配置。",
+        "unavailableNew": "工具清单还没读到，暂时不能挑选工具；新 Agent 会先用默认工具，保存后可以再来调整。",
+        "loadFailed": "工具清单没能读取",
+        "loading": "正在读取工具清单…",
         "writeTag": "写操作工具（需人工审批）",
         "writeBadge": "写",
         "group": {
@@ -773,7 +789,8 @@
       },
       "capabilities": {
         "webDisabled": "联网目前在全局关着，这里暂时不能改，已有的授权也不会生效。到「设置 → 模型与 AI → 系统能力」打开「联网」，再退出并重新打开应用。",
-        "execDisabled": "运行命令目前在全局关着，这里暂时不能改，已有的授权也不会生效。（由 .env 里的 MAILAGENT_OPENNESS_EXEC_TOOLS 控制，改后需退出并重新打开应用）"
+        "execDisabled": "运行命令目前在全局关着，这里暂时不能改，已有的授权也不会生效。这个总开关不在界面里，打开方法见下面的技术详情；改好后要退出并重新打开应用。",
+        "execDisabledDetails": "MAILAGENT_OPENNESS_EXEC_TOOLS=true  (.env)"
       },
       "capabilityCards": {
         "label": "能力与权限",
@@ -873,9 +890,9 @@
             "read": "只读",
             "write": "可写"
           },
-          "writeHint": "可写 Agents 文档与「可写」挂载根，不含「我的文档」。",
+          "writeHint": "可写 Agent 文档与「可写」挂载根，不含「我的文档」。",
           "readScope": "能读资料库里的所有位置，包括邮件附件。",
-          "headlessNote": "自动运行时，只有写入 Agents 文档免审批；挂载的文件夹只能读，移动和删除每次都要你批准。"
+          "headlessNote": "自动运行时，只有写入 Agent 文档免审批；挂载的文件夹只能读，移动和删除每次都要你批准。"
         },
         "summary": "它现在能用：{list}。",
         "summaryItem": "{name}（{tier}）",
@@ -936,7 +953,7 @@
         "rememberDomainHint": "以后它自动运行时打开这个域名，不再请你批准。只对你信任的来源勾选。",
         "editParams": "编辑参数",
         "editParamsClose": "收起参数",
-        "editParamsHint": "只有下列字段可改，其余参数由服务端锁定。改完点「批准」，执行的是改后的版本。",
+        "editParamsHint": "只有下列字段可以改，其他内容保持 AI 提出的原样。改完点「批准」，执行的是改后的版本。",
         "rememberTool": "记住：以后不再询问这类操作",
         "rememberToolHint": "以后在对话里直接执行「{tool}」，不再询问；后台自动运行的 Agent 不受影响。可在「设置 → 工具与 MCP」里改回。",
         "rememberToolFailed": "已批准，但没能记住这项偏好。可在「设置 → 工具与 MCP」里手动设置。",
@@ -946,7 +963,7 @@
         "paramsUnreadable": "没能读到要执行的内容。不确定的话请先拒绝。",
         "approvalExpired": "没有及时批准，或应用重启过，这次请求已失效，没有执行。",
         "approvalCheckFailed": "没能确认这次审批的状态",
-        "decideFailed": "决策失败",
+        "decideFailed": "没能提交你的决定",
         "state": {
           "queued": "排队中",
           "running": "运行中",
@@ -998,6 +1015,8 @@
         "argsHint": "每个参数都要限定为固定值、可选值、正则或目录范围之一，不能留成任意值。",
         "argAdd": "添加参数",
         "argRemove": "移除",
+        "argAny": "任意参数",
+        "otherRule": "其他规则",
         "argKind": {
           "pin": "固定值",
           "enum": "可选值",
@@ -1180,6 +1199,7 @@
       "noOutputError": "这次运行没有产生输出：{error}",
       "failedPartway": "这次运行中途失败：{error}",
       "runAgain": "再运行一次",
+      "runAgainNeedsEnable": "这个 Agent 已停用，启用后才能再运行",
       "adjustTimeLimit": "调整运行时限",
       "rawPrompt": {
         "title": "完整触发指令",

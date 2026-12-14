@@ -420,7 +420,7 @@ export function TeamWorkspace(): React.ReactElement {
       onSelect={selectMemberAndStopCreating}
       isLoading={isLoading}
       isError={isError}
-      onRetry={refetch}
+      onReload={refetch}
       fluid={narrow}
       showCreate={customAgentsEnabled}
       createSelected={creating}

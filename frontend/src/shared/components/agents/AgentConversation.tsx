@@ -1282,7 +1282,7 @@ export function AgentConversation({
             <button
               type="button"
               onClick={() => void healthQ.refetch()}
-              className="rounded px-2 py-0.5 font-mono text-meta text-fail transition-colors duration-fast hover:bg-fail/15"
+              className="rounded px-2 py-0.5 text-aux text-fail transition-colors duration-fast hover:bg-fail/15"
             >
               {t('chat.aiSdk.retryProbe')}
             </button>

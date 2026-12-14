@@ -117,7 +117,7 @@ describe('确认之前', () => {
     expect((await confirmButton()).disabled).toBe(true)
 
     api.listMatters.mockResolvedValue({ items: [shared], total: 1 })
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await waitFor(async () => expect((await confirmButton()).disabled).toBe(false))
     expect(screen.getByText(/TA 会在这个事项里出现两次/)).toBeTruthy()
   })
@@ -131,7 +131,7 @@ describe('确认之前', () => {
     })
     await screen.findByText(/共同参与的事项没读出来/)
     expect((await confirmButton()).disabled).toBe(true)
-    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy()
   })
 
   test('另一位的档案没读出来：说明原因，可以重试或换人', async () => {
@@ -183,6 +183,29 @@ describe('合并之后', () => {
     expect(api.undoMerge.mock.invocationCallOrder[0]!).toBeLessThan(
       api.reopenSuggestion.mock.invocationCallOrder[0]!
     )
+  })
+
+  test('合并成了、曾用邮箱没改回在用：说清是哪一步，给「重试」再改一次', async () => {
+    api.get.mockImplementation(async (id: number) => {
+      if (id === 1) return person(1, '张伟', 90)
+      const other = person(2, '张大伟', 10)
+      return { ...other, emails: [{ ...other.emails[0], former_at: 5 }] }
+    })
+    api.setEmailFormer.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce({})
+    mount()
+    await waitFor(async () => expect((await confirmButton()).disabled).toBe(false))
+    const former = screen.getByRole('checkbox')
+    fireEvent.click(former)
+    fireEvent.click(await confirmButton())
+    await waitFor(() => expect(onMerged).toHaveBeenCalledWith(1))
+    const failure = useToastStore
+      .getState()
+      .items.find((item) => item.title === '已合并，但这几个邮箱没能改回在用：2@x.com')
+    expect(failure).toBeTruthy()
+    expect(failure!.action!.label).toBe('重试')
+    failure!.action!.onClick()
+    await waitFor(() => expect(api.setEmailFormer).toHaveBeenCalledTimes(2))
+    expect(api.setEmailFormer).toHaveBeenLastCalledWith(1, '2@x.com', false)
   })
 
   test('采纳建议失败不影响合并，撤销时也不去放回', async () => {

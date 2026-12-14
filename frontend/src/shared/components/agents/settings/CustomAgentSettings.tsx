@@ -216,7 +216,8 @@ export function CustomAgentSettings({
   const triggerV2Enabled = useTriggerV2Enabled()
   const calendarTriggerEnabled = useCalendarTriggerEnabled()
   const agentPluginsEnabled = useAgentPluginsEnabled()
-  const { options: toolOptions } = useToolOptions(true)
+  const toolOptionsQuery = useToolOptions(true)
+  const toolOptions = toolOptionsQuery.options
   const opennessFlags = useOpennessFlags(true)
   // 🔴 必须同时看 flag：flag off 时 /api/connector 全 409，且与设置页共用 qk.connectors() 缓存。
   const connectorSummaries = useConnectorOptions(opennessFlags.connectorToolsEnabled === true)
@@ -397,7 +398,14 @@ export function CustomAgentSettings({
             ...row,
             model: values.model,
             trigger,
-            tool_policy: { ...buildToolPolicy(null), allowed_tools: selectedTools },
+            // 工具清单没读到时不传 allowed_tools，让后端套默认工具；传空数组会建出一个什么都不能做的 Agent。
+            tool_policy: {
+              ...buildToolPolicy(null),
+              ...(values.tools !== null ||
+              (!toolOptionsQuery.isLoading && toolOptionsQuery.error == null)
+                ? { allowed_tools: selectedTools }
+                : {})
+            },
             budget,
             ...(dirty.avatar ? { avatar: values.avatar } : {})
           }).then(() => id)
@@ -656,6 +664,11 @@ export function CustomAgentSettings({
               onGrantSessionsChange={(sessions) => edit({ sessions })}
               flags={opennessFlags}
               toolOptions={toolOptions}
+              toolsLoad={{
+                loading: toolOptionsQuery.isLoading,
+                error: toolOptionsQuery.error,
+                onReload: toolOptionsQuery.refetch
+              }}
               connectorOptions={connectorSummaries.map((c) => ({
                 id: c.connector_id,
                 label: c.display_name,

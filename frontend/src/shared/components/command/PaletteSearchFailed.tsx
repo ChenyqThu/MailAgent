@@ -64,7 +64,7 @@ export function ProviderFailedRow({
         <span className="text-ink-fg-3" aria-hidden>
           ·
         </span>
-        <span className="text-ink-fg">{t('common.retry')}</span>
+        <span className="text-ink-fg">{t('palette.email.searchAgain')}</span>
       </button>
     </div>
   )

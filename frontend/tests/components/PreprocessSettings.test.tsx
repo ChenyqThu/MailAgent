@@ -34,8 +34,7 @@ const { mockSave, mockApplyEnvPatch, mockPromptRead, mockPromptWrite, mockToastE
       mockPromptRead: read,
       mockPromptWrite: write,
       mockToastError: vi.fn(),
-      // 🔴 稳定单例：分类 prompt 的加载 effect 依赖 `api.prompts`，每次渲染换新引用会让它
-      // 无限重跑（永远停在 loading）。真 useMailApi 返回的是工厂单例，mock 必须遵守同一契约。
+      // 稳定单例：真 useMailApi 返回的是工厂单例，mock 遵守同一契约。
       STABLE_API: { prompts: { read, write } }
     }
   })
@@ -274,6 +273,24 @@ describe('分类 prompt — 只写 dirty 的那一份', () => {
     expect(mockPromptWrite).toHaveBeenCalledWith('inbox', '收件箱新规则')
   })
 
+  test('存好后离开再回来，先显示的是刚存的内容，不是缓存里的旧内容', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      createElement(QueryClientProvider, { client: qc }, children)
+    const first = render(createElement(PreprocessSettings, { cfg: makeCfg() }), { wrapper })
+    await waitFor(() => expect(screen.getByDisplayValue('inbox prompt')).toBeTruthy())
+    fireEvent.change(screen.getByDisplayValue('inbox prompt'), {
+      target: { value: '收件箱新规则' }
+    })
+    save()
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+    first.unmount()
+    // 回来时重新读还没返回：先用的是缓存。
+    mockPromptRead.mockImplementation(() => new Promise(() => {}))
+    render(createElement(PreprocessSettings, { cfg: makeCfg() }), { wrapper })
+    expect(screen.getByDisplayValue('收件箱新规则')).toBeTruthy()
+  })
+
   test('一份都没改 → 不写文件', async () => {
     await renderSettings()
     save()
@@ -283,6 +300,32 @@ describe('分类 prompt — 只写 dirty 的那一份', () => {
 })
 
 // 承接 PreprocessConfigDrawer.test 的两条文案闸（与渲染无关，随页面一起搬过来）。
+describe('分类提示词 — 读取', () => {
+  test('读取中说在读；读失败给「重新加载」，读到后正常编辑', async () => {
+    mockPromptRead.mockRejectedValueOnce(new Error('down'))
+    render(createElement(PreprocessSettings, { cfg: makeCfg() }), { wrapper: makeQcWrapper() })
+    expect(screen.getByText('正在读取分类提示词…')).toBeTruthy()
+    expect(await screen.findByText('分类提示词没能读取')).toBeTruthy()
+    expect(screen.queryByText(/本机 API 服务/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(screen.getByText('/tmp/prompts/email_inbox.md')).toBeTruthy())
+    expect(screen.queryByText('分类提示词没能读取')).toBeNull()
+  })
+})
+
+describe('模型 — 跟随全局', () => {
+  test('读不到全局模型时只写「跟随全局默认」，不猜模型名', async () => {
+    await renderSettings()
+    expect(screen.getByRole('combobox', { name: '主力' }).textContent).toBe('跟随全局默认')
+    cleanup()
+    setEnv({ LLM_AGENT_ENABLED: 'false', LLM_MODEL: 'gpt-5' })
+    await renderSettings()
+    expect(screen.getByRole('combobox', { name: '主力' }).textContent).toBe(
+      '跟随全局默认（gpt-5）'
+    )
+  })
+})
+
 describe('i18n — agents.preprocess 中英文案', () => {
   test('标已读开关中英都在', () => {
     expect(zhCommon.agents.preprocess.markReadAfterProcessing).toBe('预处理完成后自动标已读')

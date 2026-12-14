@@ -23,7 +23,7 @@ const {
 
 const BASELINE_FILE = 'raw-error-text-baseline.json'
 
-const RAW_FIELDS = new Set(['last_error', 'lastError', 'error_message'])
+const RAW_FIELDS = new Set(['last_error', 'lastError', 'error_message', 'sync_error', 'last_oauth_error'])
 const RAW_HELPERS = new Set(['toolErrorDetail', 'errText', 'errorMessage', 'readableIpcError'])
 const TEXT_PASSTHROUGH = new Set(['trim', 'slice', 'toString', 'substring'])
 const SINK_ATTRS = new Set([

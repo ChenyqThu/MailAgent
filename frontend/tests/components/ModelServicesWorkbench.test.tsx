@@ -222,6 +222,28 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
     expect(screen.queryByText('连接正常（42ms）')).toBeNull()
   })
 
+  test('AddProviderDialog：关掉再打开，回到默认模板，不停在上次选的模板和地址上', async () => {
+    wrap(<ModelServicesSection />)
+    await screen.findByText('Anthropic 主网关')
+    fireEvent.click(screen.getAllByText('添加')[0])
+    let dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByText('本地'))
+    fireEvent.click(within(dialog).getByText('Ollama（本地）'))
+    expect((within(dialog).getByLabelText('API 地址') as HTMLInputElement).value).toBe(
+      'http://127.0.0.1:11434/v1'
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(screen.getAllByText('添加')[0])
+    dialog = await screen.findByRole('dialog')
+    expect((within(dialog).getByLabelText('API 地址') as HTMLInputElement).value).toBe('')
+    expect((within(dialog).getByLabelText('名称') as HTMLInputElement).value).toBe('Anthropic')
+    expect(within(dialog).getByText('全部').closest('button')?.getAttribute('aria-pressed')).toBe(
+      'true'
+    )
+  })
+
   test('AddProviderDialog：ID 不合法时，收起高级区也能看到「创建」为什么不能点', async () => {
     wrap(<ModelServicesSection />)
     await screen.findByText('Anthropic 主网关')
@@ -277,9 +299,9 @@ describe('AddProviderDialog：ID 与已有服务商重复', () => {
     })
     fireEvent.click(within(dialog).getByRole('button', { name: '创建' }))
     expect(await within(dialog).findByText('已有服务商用了这个 ID，请换一个')).toBeTruthy()
-    expect(
-      within(dialog).getByRole('button', { name: /高级/ }).getAttribute('aria-expanded')
-    ).toBe('true')
+    expect(within(dialog).getByRole('button', { name: /高级/ }).getAttribute('aria-expanded')).toBe(
+      'true'
+    )
     expect(screen.queryByText('提交的内容有误')).toBeNull()
   })
 })
@@ -311,7 +333,9 @@ describe('ModelServicesSection ⌘K 与键盘', () => {
     runCommand('测试连接')
     await waitFor(() =>
       expect(
-        mockFetchCalls.some((c) => c.method === 'POST' && c.url.includes('/llm/providers/default/test'))
+        mockFetchCalls.some(
+          (c) => c.method === 'POST' && c.url.includes('/llm/providers/default/test')
+        )
       ).toBe(true)
     )
   })

@@ -34,7 +34,8 @@ import {
 export interface NotionOauthDoneInfo {
   workspaceName: string
   emailDbTitle: string
-  calendarDbTitle: string
+  /** null = 这次没选日历库（日历库选填）。 */
+  calendarDbTitle: string | null
 }
 
 export interface NotionOauthFlow {
@@ -49,6 +50,7 @@ export interface NotionOauthFlow {
   busy: boolean
   start: () => void
   cancel: () => void
+  /** calendarDbId 传空串 = 不选日历库。 */
   submitSelection: (emailDbId: string, calendarDbId: string) => void
   /** 收起「已完成 / 失败」提示，回到空闲态。 */
   dismiss: () => void
@@ -97,7 +99,7 @@ export function useNotionOauthFlow(options: UseNotionOauthFlowOptions = {}): Not
         const info: NotionOauthDoneInfo = {
           workspaceName: event.workspaceName ?? '',
           emailDbTitle: event.emailDbTitle ?? '',
-          calendarDbTitle: event.calendarDbTitle ?? ''
+          calendarDbTitle: event.calendarDbTitle ?? null
         }
         setDoneInfo(info)
         setCandidates(null)

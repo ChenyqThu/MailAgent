@@ -72,7 +72,7 @@ export function TodaySurface(): React.ReactElement {
     failed,
     nowMs,
     refreshRuns,
-    retryFailed
+    reloadFailed
   } = useTodaySections()
   const rootRef = useRef<HTMLDivElement>(null)
   const section = useTodaySection((s) => s.section)
@@ -168,7 +168,9 @@ export function TodaySurface(): React.ReactElement {
     () =>
       new Map(
         sections.flatMap((view) =>
-          view.rows.filter((item) => item.reply !== undefined).map((item) => [item.id, item] as const)
+          view.rows
+            .filter((item) => item.reply !== undefined)
+            .map((item) => [item.id, item] as const)
         )
       ),
     [sections]
@@ -260,7 +262,15 @@ export function TodaySurface(): React.ReactElement {
         enabled: focusedSignal !== undefined,
         run: () => actOnFocusedSignal('resolved')
       },
-      // 待回邮件行只有「处理完」一个动作，和 E 键一样是「无需回复」。
+      {
+        id: 'replyTo',
+        label: t('palette.today.replyTo', { title: focusedReply?.title ?? '' }),
+        enabled: focusedReply !== undefined && focusedReply.link.kind === 'mail',
+        run: () => {
+          if (focusedReply !== undefined) replyToItem(focusedReply)
+        }
+      },
+      // 待回邮件行的「处理完」和 E 键一样是「无需回复」。
       {
         id: 'replyDone',
         label: t('palette.today.replyDone', { title: focusedReply?.title ?? '' }),
@@ -300,7 +310,7 @@ export function TodaySurface(): React.ReactElement {
         id: 'retrySources',
         label: t('palette.today.retrySources'),
         enabled: isError,
-        run: retryFailed
+        run: reloadFailed
       }
     ],
     { title: t('palette.context.today'), level: 'page' }
@@ -362,10 +372,10 @@ export function TodaySurface(): React.ReactElement {
                     variant="ghost"
                     size="sm"
                     className="h-6 shrink-0 px-2"
-                    onClick={retryFailed}
+                    onClick={reloadFailed}
                   >
                     <RefreshCw strokeWidth={2} />
-                    {t('common.retry')}
+                    {t('common.reload')}
                   </Button>
                 </div>
               )}
@@ -377,9 +387,9 @@ export function TodaySurface(): React.ReactElement {
                   hint={t('today.loadFailed.hint')}
                   className="min-h-[280px]"
                   action={
-                    <Button variant="secondary" size="sm" onClick={retryFailed}>
+                    <Button variant="secondary" size="sm" onClick={reloadFailed}>
                       <RefreshCw strokeWidth={2} />
-                      {t('common.retry')}
+                      {t('common.reload')}
                     </Button>
                   }
                 />

@@ -192,14 +192,14 @@ describe('HistorySyncSection — 七种状态', () => {
     expect(button('开始同步').disabled).toBe(false)
     expect(screen.queryByRole('progressbar')).toBeNull()
     expect(screen.queryByTestId('history-sync-summary')).toBeNull()
-    expect(screen.getByText('早于 2026-01-01 的邮件只存本地，不推到 Notion。')).toBeTruthy()
+    expect(screen.getByText('早于 2026-01-01 的邮件只存本地，不写入 Notion。')).toBeTruthy()
   })
 
   test('Notion 未启用时不提 Notion 起始日期', async () => {
     getMock.mockResolvedValue(makeState({ notion_enabled: false }))
     renderSection()
     await status()
-    expect(screen.queryByText(/不推到 Notion/)).toBeNull()
+    expect(screen.queryByText(/不写入 Notion/)).toBeNull()
   })
 
   test('扫描中：开始按钮置灰，有取消，没有进度条', async () => {

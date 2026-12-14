@@ -425,7 +425,7 @@ describe('修改权限', () => {
     }
   })
 
-  test('命令行建的 custom 密钥没有修改入口，显示原始 scope 与说明', async () => {
+  test('命令行建的 custom 密钥没有修改入口，权限按中文名列出', async () => {
     setEnv({})
     mcpApi.listKeys.mockResolvedValue([
       makeKey({
@@ -439,12 +439,37 @@ describe('修改权限', () => {
     renderTab()
     const note = await screen.findByTestId('mcp-key-custom-scopes')
     expect(note.textContent).toBe(
-      '权限：email:read, attachment:read, email:draft。这个密钥由命令行创建，权限组合无法在这里修改。'
+      '权限：读邮件、读附件、起草回复。这个密钥由命令行创建，权限组合无法在这里修改。'
     )
     expect(screen.getByText(/mak_TEST… · 自定义/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: '修改权限' })).toBeNull()
     // 其余操作照旧
     expect(screen.getByRole('button', { name: '轮换' })).toBeTruthy()
+  })
+
+  test('停用工具列表按工具的中文标题列出，读屏也读标题，不露 mailagent_* 原始名', async () => {
+    setEnv({})
+    const key = makeKey({})
+    mcpApi.listKeys.mockResolvedValue([key])
+    mcpApi.getScopeOptions.mockResolvedValue({
+      ...SCOPE_OPTIONS,
+      available_tools: [
+        { name: 'mailagent_email_send', tool: 'email_send', title: '发送邮件', auth_scopes: ['email:write'] }
+      ]
+    })
+    const updateKeyPolicy = vi.fn().mockResolvedValue(key)
+    Object.assign(mcpApi, { updateKeyPolicy })
+    try {
+      renderTab()
+      fireEvent.click(await screen.findByRole('button', { name: '修改权限' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.click(await within(dialog).findByRole('button', { name: /高级权限细分/ }))
+      expect(within(dialog).getByText('发送邮件')).toBeTruthy()
+      expect(within(dialog).getByRole('checkbox', { name: '发送邮件' })).toBeTruthy()
+      expect(within(dialog).queryByText('mailagent_email_send')).toBeNull()
+    } finally {
+      delete (mcpApi as { updateKeyPolicy?: unknown }).updateKeyPolicy
+    }
   })
 
   test('已吊销的密钥没有修改入口', async () => {

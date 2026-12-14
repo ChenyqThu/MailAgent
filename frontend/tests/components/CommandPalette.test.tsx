@@ -1127,7 +1127,7 @@ describe('CommandPalette — agentic search (F3)', () => {
     expect(screen.queryByText(/AI 检索失败/)).toBeNull()
   })
 
-  test('error code (no key) surfaces a friendly banner, box unchanged', async () => {
+  test('error code (no key) surfaces a friendly banner with 「去设置」, box unchanged', async () => {
     mockRunSearchAgent.mockResolvedValueOnce({
       ok: false,
       hits: [],
@@ -1140,14 +1140,37 @@ describe('CommandPalette — agentic search (F3)', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '上周的合同' } })
     const row = await waitFor(() => screen.getByText(/AI 理解/))
     fireEvent.click(row)
-    await waitFor(() => screen.getByText(/请先在设置中配置 LLM/))
+    await waitFor(() => screen.getByText('还没设置 AI 模型，设置好就能用 AI 检索'))
     const input = screen.getByRole('combobox') as HTMLInputElement
     expect(input.value).toBe('上周的合同')
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '去设置' }))
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: '/settings',
+      search: { tab: 'ai', anchor: 'settings-ai-model-services' }
+    })
+  })
+
+  test('temporary failure offers 「重试」, which runs the AI search again', async () => {
+    mockRunSearchAgent.mockResolvedValueOnce({
+      ok: false,
+      hits: [],
+      summary: null,
+      error: { code: 'E_TIMEOUT', message: 'timeout' }
+    })
+    mockRunSearchAgent.mockResolvedValueOnce({ ok: true, hits: [], summary: null })
+    openPalette()
+    renderPalette()
+    await waitFor(() => screen.getByRole('combobox'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'x' } })
+    fireEvent.click(await waitFor(() => screen.getByText(/AI 理解/)))
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: '重试' })))
+    await waitFor(() => expect(mockRunSearchAgent).toHaveBeenCalledTimes(2))
   })
 
   test.each([
     ['E_TIMEOUT', /AI 检索超时/],
-    ['E_QUOTA', /AI 配额已用尽/],
+    ['E_QUOTA', /AI 额度已用完/],
     ['E_AGENT', /AI 检索出错/]
   ])('error code %s maps to its friendly banner', async (code, re) => {
     mockRunSearchAgent.mockResolvedValueOnce({

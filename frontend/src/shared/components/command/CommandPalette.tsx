@@ -16,6 +16,7 @@ import { IS_WEB, type ScopeItem } from './commandPaletteTypes'
 import { useCommandPaletteSearch } from './useCommandPaletteSearch'
 import { useCommandPaletteActions } from './useCommandPaletteActions'
 import { CommandPaletteList } from './CommandPaletteList'
+import type { AiSearchError } from './aiSearchError'
 
 export function CommandPalette(): React.ReactElement | null {
   const { t } = useTranslation()
@@ -32,7 +33,7 @@ export function CommandPalette(): React.ReactElement | null {
   const [aiSearching, setAiSearching] = useState(false)
   const [aiHits, setAiHits] = useState<SearchHit[]>([])
   const [aiSummary, setAiSummary] = useState<string | null>(null)
-  const [aiError, setAiError] = useState<string | null>(null)
+  const [aiError, setAiError] = useState<AiSearchError | null>(null)
   const [aiCompleted, setAiCompleted] = useState(false)
   const [aiPhase, setAiPhase] = useState<SearchAgentPhase>('searching')
   const [aiPhaseDetail, setAiPhaseDetail] = useState<string | null>(null)
@@ -324,9 +325,27 @@ export function CommandPalette(): React.ReactElement | null {
         )}
 
         {aiError && (
-          <div className="px-4 py-1.5 flex items-start gap-1.5 border-b border-ink-border-soft text-micro text-ink-fg-2 shrink-0">
-            <AlertTriangle size={12} strokeWidth={2} className="mt-px shrink-0 text-warn" />
-            <span className="leading-snug flex-1 min-w-0">{aiError}</span>
+          <div className="px-4 py-1.5 flex items-start gap-1.5 border-b border-ink-border-soft text-aux text-ink-fg-2 shrink-0">
+            <AlertTriangle size={12} strokeWidth={2} className="mt-[3px] shrink-0 text-warn" />
+            <span className="leading-snug flex-1 min-w-0">{aiError.text}</span>
+            {aiError.action === 'settings' && (
+              <button
+                type="button"
+                onClick={actions.openAiModelSettings}
+                className="shrink-0 rounded px-1.5 text-ink-fg-1 underline-offset-2 hover:underline"
+              >
+                {t('palette.ai.goSettings')}
+              </button>
+            )}
+            {aiError.action === 'retry' && (
+              <button
+                type="button"
+                onClick={() => void actions.runAiSearch()}
+                className="shrink-0 rounded px-1.5 text-ink-fg-1 underline-offset-2 hover:underline"
+              >
+                {t('common.retry')}
+              </button>
+            )}
             <HoverTip asChild side="bottom" text={t('palette.ai.dismiss')}>
               <button
                 type="button"

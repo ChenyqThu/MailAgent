@@ -67,7 +67,7 @@ export interface TodayData {
   /** 决策 / triage 之后把 run 那条拉回来（事项两条各自的 mutation 已带失效）。 */
   refreshRuns(): void
   /** 只重拉四条里读失败的那几条。 */
-  retryFailed(): void
+  reloadFailed(): void
 }
 
 export function useTodayData(): TodayData {
@@ -161,7 +161,7 @@ export function useTodayData(): TodayData {
     refreshRuns: () => {
       void queryClient.invalidateQueries({ queryKey: qk.agentRuns.all() })
     },
-    retryFailed: () => {
+    reloadFailed: () => {
       for (const query of [runs, proposals, signals, dispatches]) {
         if (query.isError) void query.refetch()
       }

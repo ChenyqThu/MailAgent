@@ -31,6 +31,7 @@ import type {
 } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { formatDuration } from '@shared/format'
 import { qk } from '@shared/lib/queryKeys'
 import { isRunLogItem } from '@shared/lib/agentRunItems'
 import { actionTypeLabel, categoryLabel, mailActionLabel } from '@shared/lib/ai_labels'
@@ -56,6 +57,7 @@ import { TechnicalDetails } from '../TechnicalDetails'
 import { EmailSourcePanel } from '../EmailSourcePanel'
 import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPanel } from '../lib'
 import { useReport, useRunLogSteps } from '../hooks'
+import { canRunNow } from '../agentRun'
 import { navigateToAgentSettingsField } from '../navigation'
 import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { runStepsToUIMessages, splitRunTranscript } from './runTranscript'
@@ -77,10 +79,9 @@ function fmtDateTime(ms: number, locale?: string): string {
   })
 }
 
-function fmtDuration(seconds: number | null | undefined): string | null {
+function fmtDuration(seconds: number | null | undefined, locale: string): string | null {
   if (seconds == null || seconds < 0) return null
-  if (seconds < 60) return `${Math.round(seconds)}s`
-  return `${Math.floor(seconds / 60)}m${Math.round(seconds % 60)}s`
+  return formatDuration(seconds, locale)
 }
 
 function DetailHeader({
@@ -196,7 +197,7 @@ export function TeamRunTranscript({
     [isLog, steps, split.rest]
   )
   const gatewayBaseUrl = useMemo(() => resolveAiGatewayBaseUrl() ?? '', [])
-  const duration = fmtDuration(view.durationSeconds)
+  const duration = fmtDuration(view.durationSeconds, i18n.language)
   const transcriptQ = isLog ? stepsQ : messagesQ
   // 产物入口：这次执行的 report 行已被记录列去重掉（teamTimeline），报告只能从这里进。
   // 跳转载荷复用 TeamReportDetail 那一处的 navigateToReport，不新造路由逻辑。
@@ -330,7 +331,9 @@ export function TeamRunTranscript({
   )
 }
 
-/** 失败的记录：就地再运行一次；超时类的失败再给一个直达「单次运行时限」的入口。 */
+/** 失败的记录：就地再运行一次；超时类的失败再给一个直达「单次运行时限」的入口。
+ *  「再运行一次」和页头「立即运行」同一个判断（canRunNow）：报告和定时的自定义 Agent 才有；
+ *  已停用的自定义 Agent 显示但置灰并说明原因，不替用户启用。 */
 function RunFailureActions({
   agent,
   error
@@ -344,6 +347,8 @@ function RunFailureActions({
   if (agent == null) return null
   const code = error ? /^E_[A-Z0-9_]+/.exec(error)?.[0] : undefined
   const timedOut = agent.type === 'custom' && (code === 'E_RUN_TIMEOUT' || code === 'E_BUDGET_TIME')
+  const runnable = canRunNow(agent)
+  const needsEnable = !runnable && agent.type === 'custom' && canRunNow({ ...agent, enabled: true })
   return (
     <>
       {timedOut && (
@@ -355,10 +360,26 @@ function RunFailureActions({
           {t('team.record.adjustTimeLimit')}
         </Button>
       )}
-      <Button variant="outline" size="sm" pending={isRunning} onClick={start} data-run-again>
-        <RotateCcw strokeWidth={2} />
-        {t('team.record.runAgain')}
-      </Button>
+      {runnable && (
+        <Button variant="outline" size="sm" pending={isRunning} onClick={start} data-run-again>
+          <RotateCcw strokeWidth={2} />
+          {t('team.record.runAgain')}
+        </Button>
+      )}
+      {needsEnable && (
+        <HoverTip asChild text={t('team.record.runAgainNeedsEnable')}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-disabled
+            className="cursor-not-allowed opacity-50"
+            data-run-again
+          >
+            <RotateCcw strokeWidth={2} />
+            {t('team.record.runAgain')}
+          </Button>
+        </HoverTip>
+      )}
     </>
   )
 }
@@ -440,7 +461,7 @@ function RunReportFullBlock({
 // 是「async_jobs 行但 result_json 没留下 sessionId」的 run（如通讯录治理的老行）。
 export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const duration = fmtDuration(run.durationSeconds)
+  const duration = fmtDuration(run.durationSeconds, i18n.language)
   const tokenTotal = useMemo(() => {
     if (run.tokens == null) return null
     let sum = 0
@@ -466,7 +487,7 @@ export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React
           {duration && (
             <>
               <dt className="text-ink-fg-3">{t('team.detail.duration')}</dt>
-              <dd className="font-mono">{duration}</dd>
+              <dd className="tabular-nums">{duration}</dd>
             </>
           )}
           {run.steps != null && (
@@ -555,7 +576,7 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
   const createdAt = epochMs(report.created_at)
   const duration =
     report.generated_at != null && report.created_at != null && generatedAt > createdAt
-      ? fmtDuration((generatedAt - createdAt) / 1000)
+      ? fmtDuration((generatedAt - createdAt) / 1000, i18n.language)
       : null
   return (
     <div
@@ -636,11 +657,14 @@ export function TeamProgressDetail({
 }: {
   progress: ProjectProgressRunItem
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const failed = progress.status === 'failed'
   const duration =
     progress.startedAt != null && progress.completedAt != null
-      ? fmtDuration(epochMs(progress.completedAt) / 1000 - epochMs(progress.startedAt) / 1000)
+      ? fmtDuration(
+          epochMs(progress.completedAt) / 1000 - epochMs(progress.startedAt) / 1000,
+          i18n.language
+        )
       : null
   return (
     <div
@@ -662,7 +686,7 @@ export function TeamProgressDetail({
                 ? t(PROGRESS_STATUS_KEYS[progress.status])
                 : progress.status}
             </span>
-            {duration && <span className="font-mono text-micro text-ink-fg-3">{duration}</span>}
+            {duration && <span className="text-micro tabular-nums text-ink-fg-3">{duration}</span>}
           </div>
           {progress.projectsTotal != null && (
             <p className="mt-2 text-aux text-ink-fg-2">
@@ -769,7 +793,7 @@ function LabelSection({
 // 本身就是一次执行（r10 §3.4）。所以这里不走 transcript 合成，而是把那一行的字段按
 // 「触发 → 输出 → 统计 → 失败原因」摆出来 —— 与项目周报详情同一种两节式。
 export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = useMailApi()
   const aiQ = useQuery({
     queryKey: qk.email.ai(email.internal_id),
@@ -785,7 +809,8 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
     actionTypeLabel(email.ai_action, t),
     email.ai_category ? categoryLabel(email.ai_category, t) : null
   ].filter((v): v is string => v != null && v !== '')
-  const latency = ai?.latency_ms != null ? `${(ai.latency_ms / 1000).toFixed(1)}s` : null
+  const latency =
+    ai?.latency_ms != null ? formatDuration(ai.latency_ms / 1000, i18n.language, 1) : null
   // 08-31 dogfood：`aiFields` 早就把整个 labels_json 送到前端了（handlers/email.ts:684），
   // 这里原来只渲染三个 chip —— owner「只看到处理概要，看不到详细过程」。
   const raw = ai?.labels_raw
@@ -912,7 +937,7 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
             {latency && (
               <>
                 <dt className="text-ink-fg-3">{t('team.detail.duration')}</dt>
-                <dd className="font-mono">{latency}</dd>
+                <dd className="tabular-nums">{latency}</dd>
               </>
             )}
             {ai?.input_tokens != null && ai?.output_tokens != null && (

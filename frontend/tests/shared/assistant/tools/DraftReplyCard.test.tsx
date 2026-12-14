@@ -187,7 +187,7 @@ describe('DraftReplyCard — recipient overrides (add/remove people on reply-all
 })
 
 describe('DraftReplyCard — done (output-available)', () => {
-  test('shows the draft id + mailbox + the edited-marker', () => {
+  test('shows the mailbox + the edited-marker, never the internal draft id', () => {
     render(
       <DraftReplyCard
         {...mockProps({
@@ -206,6 +206,6 @@ describe('DraftReplyCard — done (output-available)', () => {
     expect(screen.getByText(/草稿已创建/)).toBeTruthy()
     expect(screen.getByText(/含你的修改/)).toBeTruthy()
     expect(screen.getByText(/Drafts/)).toBeTruthy()
-    expect(screen.getByText(/reply_all_7/)).toBeTruthy()
+    expect(screen.queryByText(/reply_all_7/)).toBeNull()
   })
 })

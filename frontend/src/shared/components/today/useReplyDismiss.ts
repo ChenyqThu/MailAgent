@@ -69,6 +69,7 @@ export function useReplyDismiss(): UseMutationResult<
       }))
     ],
     errorTitle: t('today.replyActionFailed'),
+    retryable: true,
     onSuccess: ({ operationId }, _dismissed, { undo }) => {
       offerUndo({
         title: t('today.replyDismissed'),

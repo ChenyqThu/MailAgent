@@ -38,7 +38,7 @@ import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { toastSuccess } from '@shared/state/toast'
 
 import { DavMailAuthFlow } from './DavMailAuthFlow'
-import { authExpiryLabel, ManagedAuthError } from './reauthUi'
+import { authExpiryLabel, formatAuthTime, ManagedAuthError } from './reauthUi'
 
 interface OidcOverrides {
   clientId: string
@@ -145,7 +145,7 @@ export function DavMailManagedCard({
 }
 
 function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const api = useMailApi() as Partial<MailApi>
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
@@ -180,6 +180,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     retry: false
   })
   const authDaysLeft = davmailHealthQuery.data?.auth_days_left ?? null
+  const authExpiresAt = formatAuthTime(davmailHealthQuery.data?.auth_expires_at, i18n.language)
   const authLevel = authExpiryLevel(authDaysLeft)
 
   const hydratedRef = React.useRef(false)
@@ -710,9 +711,20 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                             ? 'text-warn'
                             : 'text-ink-fg-2'
                       )}
-                      title={davmailHealthQuery.data?.auth_expires_at ?? undefined}
                     >
-                      · {authExpiryLabel(t, authDaysLeft)}
+                      ·{' '}
+                      {authExpiresAt ? (
+                        <HoverTip portal text={t('admin.davmail.expiresAt', { time: authExpiresAt })}>
+                          <span
+                            tabIndex={0}
+                            className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+                          >
+                            {authExpiryLabel(t, authDaysLeft)}
+                          </span>
+                        </HoverTip>
+                      ) : (
+                        authExpiryLabel(t, authDaysLeft)
+                      )}
                     </span>
                   ) : null}
                 </div>

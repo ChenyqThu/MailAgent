@@ -162,7 +162,9 @@ describe('NotificationPanel — tab 行', () => {
     expect(hoisted.markAllRead).toHaveBeenCalledWith(undefined)
 
     fireEvent.click(screen.getByRole('tab', { name: '待办' }))
-    fireEvent.click(screen.getByRole('button', { name: /全部标为已读/ }))
+    // 分类页签下只标这一类，按钮要说清范围
+    expect(screen.queryByRole('button', { name: '全部标为已读' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '本类全部标为已读' }))
     expect(hoisted.markAllRead).toHaveBeenLastCalledWith('action_required')
   })
 
@@ -170,7 +172,7 @@ describe('NotificationPanel — tab 行', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('tab', { name: '审阅' })) // byCategory.reviews = 0
 
-    const button = screen.getByRole('button', { name: /全部标为已读/ })
+    const button = screen.getByRole('button', { name: '本类全部标为已读' })
     expect(button.hasAttribute('disabled')).toBe(true)
     fireEvent.click(button)
     expect(hoisted.markAllRead).not.toHaveBeenCalled()

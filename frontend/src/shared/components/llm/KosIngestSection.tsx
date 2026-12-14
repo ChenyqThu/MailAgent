@@ -40,6 +40,7 @@ import i18n from '@shared/i18n'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { formatRelative } from '@shared/lib/formatRelative'
 import { qk } from '@shared/lib/queryKeys'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
@@ -248,7 +249,19 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
   // 与上面三个窗口内计数不同量纲 —— hint 文案里标出来，别让人当成同一口径。
   const dead = data.dead_count ?? 0
   const pending = data.pending_retry ?? 0
-  const errorCodes = Object.entries(data.by_error_code ?? {}).sort((a, b) => b[1] - a[1])
+  const errorCodes = Object.entries(data.by_error_code ?? {})
+  // 错误码是给排查用的，正文按人话归类合并计数；原始分布只进「复制详情」。
+  const errorReasons = [
+    ...errorCodes
+      .reduce((acc, [code, n]) => {
+        const label = enumLabel(t, 'admin.kosErrorCode', code, {
+          onUnknown: 'generic',
+          genericKey: 'admin.kosErrorCode.other'
+        }).text
+        return acc.set(label, (acc.get(label) ?? 0) + n)
+      }, new Map<string, number>())
+      .entries()
+  ].sort((a, b) => b[1] - a[1])
   const daily = data.daily ?? []
   // 🔴 健康三态判定：null = 从未探测（≠ 异常）/ true = 可达 / false = 不可达。
   //
@@ -345,12 +358,15 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
             </div>
           ) : (
             <div className="space-y-1 text-aux">
-              {errorCodes.map(([code, n]) => (
-                <div key={code} className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-ink-fg-1 truncate">{code}</span>
+              {errorReasons.map(([label, n]) => (
+                <div key={label} className="flex items-center justify-between gap-3">
+                  <span className="text-ink-fg-1 truncate">{label}</span>
                   <span className="font-mono tabular-nums text-ink-fg">{fmtNumber(n)}</span>
                 </div>
               ))}
+              <CopyDetailsButton
+                details={errorCodes.map(([code, n]) => `${code}: ${n}`).join('\n')}
+              />
             </div>
           )}
         </div>

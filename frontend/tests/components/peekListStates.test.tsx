@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 导航速览浮层（shell-04）：
-//   · 列表读失败时说「没加载出来」并给「重试」，不再显示成空列表；
+//   · 列表读失败时说「没加载出来」并给「重新加载」，不再显示成空列表；
 //   · 报告速览不露垃圾桶（浮层里删除是空操作，点了 ✓ 报告还在）；
 //   · 事项速览空态不给「新建事项」（浮层里新建是空操作）；
 //   · 对话速览不显示正在撤销窗口里、待删除的对话（groups_reports-01）。
@@ -138,7 +138,7 @@ afterEach(() => {
 })
 
 describe('速览列表读失败', () => {
-  test('群聊：失败显示「没加载出来」+ 重试，不显示空列表；重试成功后才落空态', async () => {
+  test('群聊：失败显示「没加载出来」+ 重新加载，不显示空列表；重新加载成功后才落空态', async () => {
     listAllSessions.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'E_NETWORK' }))
     listAllSessions.mockResolvedValueOnce([])
     renderInRouter(<GroupsPeekList onNavigate={noop} />)
@@ -146,7 +146,7 @@ describe('速览列表读失败', () => {
     await waitFor(() => expect(screen.getByText(i18n.t('nav.peekError'))).toBeTruthy())
     expect(screen.queryByText(i18n.t('groupChat.emptyList'))).toBeNull()
 
-    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    fireEvent.click(screen.getByText(i18n.t('common.reload')))
     await waitFor(() => expect(screen.getByText(i18n.t('groupChat.emptyList'))).toBeTruthy())
     expect(listAllSessions).toHaveBeenCalledTimes(2)
   })

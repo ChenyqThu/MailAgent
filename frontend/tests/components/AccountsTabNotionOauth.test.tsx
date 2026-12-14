@@ -365,6 +365,35 @@ describe('AccountsTab — 库选择器', () => {
       calendarDbId: 'ds-warn'
     })
   })
+
+  test('日历库选填：只选邮件库也能提交，完成提示说会议邀请暂不写入', async () => {
+    await openSelector()
+
+    const [emailGroup, calendarGroup] = screen.getAllByRole('radiogroup')
+    expect(within(calendarGroup).getByLabelText('暂不写入日历').getAttribute('aria-checked')).toBe(
+      'true'
+    )
+    await act(async () => {
+      fireEvent.click(within(emailGroup).getByLabelText('Email Inbox'))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '使用所选数据库' }))
+    })
+    expect(invokeMock).toHaveBeenCalledWith('notionOauth:selectDatabases', {
+      attemptId: 'att-sel',
+      emailDbId: 'ds-ok',
+      calendarDbId: ''
+    })
+
+    pushStatus({
+      attemptId: 'att-sel',
+      phase: 'done',
+      workspaceName: 'Acme 空间',
+      emailDbTitle: 'Email Inbox'
+    })
+    expect(screen.getByText(/会议邀请暂不写入 Notion/)).toBeTruthy()
+    expect(screen.queryByText(/日历库「」/)).toBeNull()
+  })
 })
 
 describe('AccountsTab — 从本机移除连接', () => {

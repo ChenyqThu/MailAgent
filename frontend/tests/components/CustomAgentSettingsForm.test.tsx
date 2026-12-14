@@ -12,7 +12,10 @@ const { api, createAgent, run, TOOL_OPTIONS, runtime } = vi.hoisted(() => ({
   createAgent: vi.fn(),
   run: vi.fn(),
   TOOL_OPTIONS: { tools: [], defaults: ['email_get'] },
-  runtime: { multi: true }
+  runtime: {
+    multi: true,
+    toolsLoad: null as null | { error: unknown; refetch: () => void }
+  }
 }))
 
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
@@ -21,7 +24,10 @@ vi.mock('../../src/shared/components/agents/hooks', async (importOriginal) => ({
     .useSetConfig,
   useCreateAgent: () => ({ create: createAgent, isCreating: false }),
   useRunNow: () => ({ run, isRunning: false }),
-  useToolOptions: () => ({ options: TOOL_OPTIONS, isLoading: false }),
+  useToolOptions: () =>
+    runtime.toolsLoad
+      ? { options: { tools: [], defaults: [] }, isLoading: false, ...runtime.toolsLoad }
+      : { options: TOOL_OPTIONS, isLoading: false, error: null, refetch: () => {} },
   useOpennessFlags: () => ({}),
   useConnectorOptions: () => [],
   useTriggerV2Enabled: () => runtime.multi,
@@ -176,6 +182,7 @@ const toasts = (): (string | undefined)[] =>
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   runtime.multi = true
+  runtime.toolsLoad = null
   api.report.setConfig.mockReset().mockImplementation(async (_id: string, patch: object) => {
     server = { ...server, ...patch }
     return server
@@ -728,6 +735,23 @@ describe('新建', () => {
     cleanup()
     openCreate()
     expect(screen.getByPlaceholderText<HTMLInputElement>('如 DMS 审批助手').value).toBe('')
+  })
+
+  test('工具清单没读到：能力区说明并可重新加载；新建不写空工具清单，让后端用默认工具', async () => {
+    const refetch = vi.fn()
+    runtime.toolsLoad = { error: new Error('down'), refetch }
+    const onCreated = openCreate()
+    expect(screen.getByText('工具清单没能读取')).toBeTruthy()
+    expect(screen.getAllByText(/新 Agent 会先用默认工具/).length).toBeGreaterThan(0)
+    fireEvent.click(button('重新加载'))
+    expect(refetch).toHaveBeenCalledTimes(1)
+    fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), {
+      target: { value: 'Helper' }
+    })
+    clickCreate()
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('helper'))
+    const patch = api.report.setConfig.mock.calls[0][1]
+    expect(patch.tool_policy).not.toHaveProperty('allowed_tools')
   })
 
   test('同名的已经有了：id 自动加后缀再建，不让用户处理', async () => {

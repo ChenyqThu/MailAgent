@@ -169,7 +169,7 @@ describe('保存 — 编辑既有行', () => {
 
   test('回显的是内置默认 prompt；改过之后回传文本', () => {
     renderSettings()
-    const ta = screen.getByPlaceholderText('搜索 Agent 的系统 prompt') as HTMLTextAreaElement
+    const ta = screen.getByPlaceholderText('搜索 Agent 的系统提示词') as HTMLTextAreaElement
     expect(ta.value).toBe(DEFAULT_SEARCH_AGENT_PROMPT)
     fireEvent.change(ta, { target: { value: '只搜未读邮件' } })
     save()

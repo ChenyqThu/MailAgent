@@ -22,7 +22,7 @@ import ContactsPeekList from '@shared/components/layout/peek/ContactsPeekList'
 await i18n.changeLanguage('zh-CN')
 afterEach(cleanup)
 
-test('读取失败给重试；重试后没有人才说「还没有联系人」', async () => {
+test('读取失败给重新加载；重新加载后没有人才说「还没有联系人」', async () => {
   list.mockRejectedValueOnce(new Error('x'))
   render(
     <QueryClientProvider
@@ -35,6 +35,6 @@ test('读取失败给重试；重试后没有人才说「还没有联系人」',
   expect(screen.queryByText('还没有联系人')).toBeNull()
 
   list.mockResolvedValue({ items: [], total: 0, next_cursor: null })
-  fireEvent.click(screen.getByRole('button', { name: '重试' }))
+  fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
   await screen.findByText('还没有联系人')
 })

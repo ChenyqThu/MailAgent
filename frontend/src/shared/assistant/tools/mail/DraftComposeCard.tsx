@@ -30,6 +30,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type DraftComposeCardProps } from '../a2ui'
 import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import { EmailActionTarget } from '../generic/EmailActionTarget'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 /** The server-fact subset the update card renders (GET /api/email/{id} record). */
@@ -71,7 +72,7 @@ function parseRecipients(text: string): string[] {
     .filter((s) => s.length > 0)
 }
 
-function Row({ label, value }: { label: string; value: string }): React.JSX.Element {
+function Row({ label, value }: { label: string; value: React.ReactNode }): React.JSX.Element {
   return (
     <div className="flex items-baseline gap-2 text-aux">
       <span className="shrink-0 text-ink-fg-2">{label}</span>
@@ -218,7 +219,7 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
       {isUpdate ? (
         <Row
           label={t('chat.draftComposeCard.draft')}
-          value={facts?.subject || `#${String(data.internalId ?? '?')}`}
+          value={facts?.subject || <EmailActionTarget internalId={data.internalId ?? null} />}
         />
       ) : (
         <>
@@ -228,12 +229,18 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
           {data.mode === 'forward' && data.internalId != null && (
             <Row
               label={t('chat.draftComposeCard.forwardOf')}
-              value={t(
-                data.quoteOriginal === false
-                  ? 'chat.draftComposeCard.forwardSourceNoQuote'
-                  : 'chat.draftComposeCard.forwardSource',
-                { id: data.internalId }
-              )}
+              value={
+                <>
+                  <EmailActionTarget internalId={data.internalId} />{' '}
+                  <span className="text-ink-fg-2">
+                    {t(
+                      data.quoteOriginal === false
+                        ? 'chat.draftComposeCard.forwardSourceNoQuote'
+                        : 'chat.draftComposeCard.forwardSource'
+                    )}
+                  </span>
+                </>
+              }
             />
           )}
         </>

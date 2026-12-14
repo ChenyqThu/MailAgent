@@ -229,6 +229,17 @@ describe('ReportsPage — 窄屏单栏跟着 URL 走', () => {
     expect(screen.queryByText('昨天 8 封需要回')).toBeNull()
   })
 
+  test('窄屏只显示详情时，R 也能重新生成（键挂在详情上，不靠清单）', () => {
+    const start = vi.fn()
+    hoisted.run = { kind: 'regenerate', busy: false, start }
+    hoisted.narrow = true
+    hoisted.params = { reportId: 'daily-2026-08-27' }
+    render(<ReportsPage />)
+    expect(document.querySelector('[data-list-row]')).toBeNull()
+    press('r')
+    expect(start).toHaveBeenCalledTimes(1)
+  })
+
   test('无 $reportId → 显示清单；「返回列表」落回 /reports', () => {
     hoisted.narrow = true
     render(<ReportsPage />)

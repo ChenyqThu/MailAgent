@@ -241,7 +241,9 @@ function KeyRow({
           ) : null}
           {base == null ? (
             <span className="block mt-0.5" data-testid="mcp-key-custom-scopes">
-              {t('settings.mcp.keys.customScopes', { scopes: apiKey.scopes.join(', ') })}
+              {t('settings.mcp.keys.customScopes', {
+                scopes: joinLabels(i18n.language, apiKey.scopes.map(scopeText.label))
+              })}
             </span>
           ) : null}
         </span>

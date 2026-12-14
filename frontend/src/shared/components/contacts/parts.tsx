@@ -211,20 +211,20 @@ export function UnsavedMark({ onRetry }: { onRetry: () => void }): React.ReactEl
   )
 }
 
-/** 一小块内容没读出来：一句话 + 「重试」。 */
+/** 一小块内容没读出来：一句话 + 「重新加载」。 */
 export function InlineLoadError({
   text,
-  onRetry
+  onReload
 }: {
   text: string
-  onRetry: () => void
+  onReload: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
     <div role="status" className="flex items-center gap-2 py-2 text-meta text-ink-fg-2">
       <span>{text}</span>
-      <button type="button" onClick={onRetry} className="text-coral hover:opacity-80">
-        {t('common.retry')}
+      <button type="button" onClick={onReload} className="text-coral hover:opacity-80">
+        {t('common.reload')}
       </button>
     </div>
   )

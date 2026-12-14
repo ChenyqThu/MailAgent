@@ -35,7 +35,7 @@ export default function TeamPeekList({ onNavigate }: PeekListProps): React.React
         }}
         isLoading={isLoading}
         isError={isError}
-        onRetry={refetch}
+        onReload={refetch}
         fluid
       />
     </div>

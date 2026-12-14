@@ -201,3 +201,13 @@ describe('CapabilityCards — 不常用的能力收进「更多能力」', () =>
     expect(document.querySelector('[data-capability-summary]')).toBeNull()
   })
 })
+
+describe('CapabilityCards — 运行命令总开关关着', () => {
+  test('正文不出现变量名，变量名只在技术详情里', () => {
+    renderCards({ flags: { execToolsEnabled: false } })
+    const guidance = screen.getByText(/运行命令目前在全局关着/)
+    expect(guidance.textContent).not.toContain('MAILAGENT_OPENNESS_EXEC_TOOLS')
+    fireEvent.click(screen.getByRole('button', { name: /技术详情/ }))
+    expect(screen.getByText(/MAILAGENT_OPENNESS_EXEC_TOOLS=true/)).toBeTruthy()
+  })
+})

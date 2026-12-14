@@ -384,7 +384,7 @@ describe('读取失败与已合并', () => {
     expect(screen.getByText('TA 参与的事项').parentElement!.textContent).toBe('TA 参与的事项')
 
     api.listMails.mockResolvedValue({ items: [], total: 0, next_cursor: null })
-    fireEvent.click(within(mails.parentElement!).getByRole('button', { name: '重试' }))
+    fireEvent.click(within(mails.parentElement!).getByRole('button', { name: '重新加载' }))
     await screen.findByText('没有关联邮件')
   })
 

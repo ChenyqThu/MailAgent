@@ -216,7 +216,7 @@ export function TeamMemberList({
   onSelect,
   isLoading,
   isError,
-  onRetry,
+  onReload,
   fluid,
   showCreate,
   createSelected,
@@ -232,7 +232,7 @@ export function TeamMemberList({
   isLoading: boolean
   /** 除了「主助手」和「事项跟进」，其他成员都没读到。 */
   isError?: boolean
-  onRetry?: () => void
+  onReload?: () => void
   /** 窄窗单栏：占满宽、去右分割线（ReportsPage 同款）。 */
   fluid?: boolean
   /** 「新建 Agent」入口（MAILAGENT_CUSTOM_AGENTS_ENABLED 门控，design §8.4）。 */
@@ -389,10 +389,10 @@ export function TeamMemberList({
               {t('team.list.loadFailed')}
               <button
                 type="button"
-                onClick={onRetry}
+                onClick={onReload}
                 className="font-medium text-ink-fg underline-offset-2 hover:underline"
               >
-                {t('common.retry')}
+                {t('common.reload')}
               </button>
             </div>
           )}
