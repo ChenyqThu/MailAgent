@@ -9,7 +9,7 @@
 //   · 树里一个绝对路径都不出现，且**根本不去调** `GET /library/mounts`（唯一带 abs_path 的端点）。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const ABS_PATH = '/Users/someone/Documents/Omada/工作区'
@@ -46,6 +46,7 @@ vi.mock('@shared/ipc/client', async (importOriginal) => ({
 import i18n from '@shared/i18n'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { LibraryTreePanel } from '@shared/components/library/LibraryTreePanel'
+import { useCommandContext } from '@shared/state/command-context'
 import type { LibraryMountSummary, LibraryTreeResponse } from '@shared/api/types/library'
 
 const FOLDER_ACTIONS = { create: vi.fn(), rename: vi.fn(), trash: vi.fn(), dialog: null }
@@ -81,12 +82,12 @@ function tree(mounts: LibraryMountSummary[]): LibraryTreeResponse {
   }
 }
 
-function renderTree(): void {
+function renderTree(selectedPath = 'my-docs'): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(
     <QueryClientProvider client={qc}>
       <LibraryTreePanel
-        selectedPath="my-docs"
+        selectedPath={selectedPath}
         expanded={new Set(['__mounts__'])}
         searchQuery=""
         onSearchChange={vi.fn()}
@@ -248,6 +249,32 @@ describe('切只读（F5：不拒切）', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Set to writable' }))
 
     await waitFor(() => expect(api.patchMount).toHaveBeenCalledWith(7, { mode: 'rw' }))
+  })
+})
+
+describe('⌘K：选中挂载根时', () => {
+  function mountCommands(): { id: string; label: string; enabled?: boolean; run: () => void }[] {
+    return useCommandContext
+      .getState()
+      .registrations.filter((group) => group.title === 'Mounted folder · 工作区')
+      .flatMap((group) => group.commands)
+  }
+
+  test('列出改标签、设为只读、从资料库移除；设为只读发 PATCH mode=ro', async () => {
+    renderTree('@工作区')
+    await waitFor(() =>
+      expect(mountCommands().map((c) => c.id)).toEqual(['rename-label', 'toggle-mode', 'unmount'])
+    )
+    const toggle = mountCommands().find((c) => c.id === 'toggle-mode')!
+    expect(toggle.label).toBe('Set to read-only')
+    act(() => toggle.run())
+    await waitFor(() => expect(api.patchMount).toHaveBeenCalledWith(7, { mode: 'ro' }))
+  })
+
+  test('选中的不是挂载根：这组不出现', async () => {
+    renderTree('my-docs')
+    await screen.findByText('工作区')
+    expect(mountCommands()).toEqual([])
   })
 })
 

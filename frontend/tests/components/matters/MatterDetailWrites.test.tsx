@@ -29,7 +29,8 @@ const { mattersApi, applyUndo, pending } = vi.hoisted(() => ({
     listResources: vi.fn(async (): Promise<unknown[]> => []),
     listStakeholders: vi.fn(async () => []),
     patchResource: vi.fn(),
-    listResourceVersions: vi.fn()
+    listResourceVersions: vi.fn(),
+    permanentDelete: vi.fn()
   },
   applyUndo: vi.fn(),
   pending: {
@@ -834,6 +835,28 @@ describe('保留没写进去的输入', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect((await openDelete()).value).toBe('')
+  })
+})
+
+describe('永久删除进行中', () => {
+  test('再按回车或按住回车连发，不会再发一次', async () => {
+    server.matter = matter({ deleted_at: 5 })
+    mattersApi.permanentDelete.mockImplementation(() => new Promise(() => {}))
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
+    fireEvent.click(await screen.findByText(i18n.t('matters.actions.permanentDelete')))
+    const input = await screen.findByRole<HTMLInputElement>('textbox', {
+      name: i18n.t('matters.delete.title')
+    })
+    fireEvent.change(input, { target: { value: 'MAT-0042' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(mattersApi.permanentDelete).toHaveBeenCalledTimes(1))
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(mattersApi.permanentDelete).toHaveBeenCalledTimes(1)
+    expect(input.readOnly).toBe(true)
   })
 })
 

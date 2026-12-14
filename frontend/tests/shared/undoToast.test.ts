@@ -108,6 +108,26 @@ describe('toast store — 超额时保住撤销提示', () => {
     expect(items[items.length - 1].title).toBe(`n${MAX_VISIBLE - 1}`)
   })
 
+  test('带动作、不会自己消失的失败提示比撤销提示留得更久（发送失败不能被连续归档挤掉）', () => {
+    const failId = store().push({
+      variant: 'error',
+      title: '没能发出',
+      ttlMs: 0,
+      action: { label: '重新打开', onClick: () => {} }
+    })
+    for (let i = 0; i < MAX_VISIBLE; i++) {
+      store().push({
+        title: `u${i}`,
+        ttlMs: 8000,
+        action: { label: '撤销', kind: 'undo', onClick: () => {} }
+      })
+    }
+    const items = store().items
+    expect(items).toHaveLength(MAX_VISIBLE)
+    expect(items.some((t) => t.id === failId)).toBe(true)
+    expect(items.map((t) => t.title)).toEqual(['没能发出', 'u1', 'u2', 'u3'])
+  })
+
   test('全是撤销提示时挤掉最旧的一条，并以 evicted 通知它', () => {
     const closed: string[] = []
     for (let i = 0; i < MAX_VISIBLE; i++) {

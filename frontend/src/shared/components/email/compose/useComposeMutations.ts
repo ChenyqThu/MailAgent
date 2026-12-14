@@ -84,8 +84,15 @@ export interface ComposeMutationsController {
   savePending: boolean
   sendPending: boolean
   send: () => void
-  saveDraftAsync: () => Promise<SavedDraft>
+  /** `quiet`：失败不在这里提示，由调用方自己说（关闭后的后台保存要带「重新打开」）。 */
+  saveDraftAsync: (opts?: { quiet?: boolean }) => Promise<SavedDraft>
   buildPayload: () => ComposeDraftOpts
+}
+
+interface SaveVars {
+  payload: ComposeDraftOpts
+  revision: number
+  quiet: boolean
 }
 
 /** Builds compose payloads and owns the saveDraft / send mutations. */
@@ -181,18 +188,24 @@ export function useComposeMutations({
   }
 
   const saveMut = useMutation({
-    mutationFn: async () => {
-      const revision = revisionRef.current
-      const data = await mailApi.email.draft(buildPayload())
+    mutationFn: async ({ payload, revision }: SaveVars) => {
+      const data = await mailApi.email.draft(payload)
       return { data, revision }
     },
-    onError: (error: unknown) => reportFailure(t('compose.toast.draftFailGeneric'), error)
+    onError: (error: unknown, { quiet }: SaveVars) => {
+      if (!quiet) reportFailure(t('compose.toast.draftFailGeneric'), error)
+    }
   })
 
   // 草稿标签此刻指着的行。连着存两次时只换一次标签，所以不能用「这次保存之前的行」。
   const tabRowIdRef = useRef(internalId)
-  const save = async (): Promise<SavedDraft> => {
-    const { data, revision } = await saveMut.mutateAsync()
+  const save = async (quiet: boolean): Promise<SavedDraft> => {
+    // 当场取内容：关闭时面板随后就卸载，编辑器跟着销毁，请求真正发出时已经读不到了。
+    const { data, revision } = await saveMut.mutateAsync({
+      payload: buildPayload(),
+      revision: revisionRef.current,
+      quiet
+    })
     // 保存期间又输入了内容：那部分不在草稿里，不能标成已保存。
     const clean = revisionRef.current === revision
     if (clean) markClean()
@@ -236,8 +249,8 @@ export function useComposeMutations({
 
   // 单飞：顶部「保存草稿」和关闭时的保存共用。替换语义下并发存两次会多出一封草稿。
   const saveInflightRef = useRef<Promise<SavedDraft> | null>(null)
-  const saveDraftAsync = (): Promise<SavedDraft> => {
-    saveInflightRef.current ??= save().finally(() => {
+  const saveDraftAsync = (opts?: { quiet?: boolean }): Promise<SavedDraft> => {
+    saveInflightRef.current ??= save(opts?.quiet === true).finally(() => {
       saveInflightRef.current = null
     })
     return saveInflightRef.current

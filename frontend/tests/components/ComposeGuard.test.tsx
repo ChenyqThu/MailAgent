@@ -176,28 +176,35 @@ describe('ComposePanel 离开守卫 — 有改动就存成草稿再关', () => {
     expect(toastTitles()).toEqual(['收件人框里没写完的「li」没有保存'])
   })
 
-  test('存草稿失败 → 留在撰写里，内容还在，提示失败', async () => {
+  test('存草稿失败 → 面板已经关了，提示失败并能重新打开，内容还在', async () => {
     mockDraft.mockRejectedValue(Object.assign(new Error('boom'), { code: 'E_AUTH' }))
     await openReply()
     editSubject('改了')
     fireEvent.keyDown(document.body, { key: 'Escape' })
+    await waitFor(() => expect(panel()).toBeNull())
     await waitFor(() => expect(toastTitles()).toContain('草稿没能保存，内容已保留'))
-    expect(panel()).toBeTruthy()
-    expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('改了')
-    // 放开表单，可以接着改。
-    await waitFor(() => expect(screen.getByLabelText('主题').closest('[inert]')).toBeNull())
+    // 只有一条失败提示（保存本身不再另报一次）。
+    expect(toastTitles().filter((title) => title === '草稿没能保存，内容已保留')).toHaveLength(1)
+    const failed = useToastStore.getState().items.find((i) => i.title === '草稿没能保存，内容已保留')
+    expect(failed?.action?.label).toBe('重新打开')
+    act(() => useToastStore.getState().runAction(failed!.id))
+    await waitFor(() =>
+      expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('改了')
+    )
   })
 
-  test('保存期间锁住表单：这时输入的内容存不进草稿', async () => {
+  test('关闭不等邮件服务器：草稿还没存好面板就关了，存好后再提示', async () => {
     let resolveDraft!: (v: unknown) => void
     mockDraft.mockImplementation(() => new Promise((r) => (resolveDraft = r)))
     await openReply()
     editSubject('改了')
     fireEvent.keyDown(document.body, { key: 'Escape' })
-    await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
-    expect(screen.getByLabelText('主题').closest('[inert]')).toBeTruthy()
-    await act(async () => resolveDraft({ success: true, mirror_internal_id: 501 }))
     await waitFor(() => expect(panel()).toBeNull())
+    await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
+    expect(mockDraft.mock.calls[0][0].subject).toBe('改了')
+    expect(toastTitles()).not.toContain('已存为草稿')
+    await act(async () => resolveDraft({ success: true, mirror_internal_id: 501 }))
+    await waitFor(() => expect(toastTitles()).toContain('已存为草稿'))
   })
 
   test('丢弃 → 立即关闭、不存草稿；撤销把内容放回撰写窗口', async () => {

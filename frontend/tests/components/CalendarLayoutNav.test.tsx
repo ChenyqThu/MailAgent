@@ -373,6 +373,15 @@ test('同步失败：状态栏说清原因，点「重试」立即同步', () =>
   expect(trigger).toHaveBeenCalledWith({ full: true })
 })
 
+test('登录失效：状态栏的动作是「去重新登录」，打开「设置 → 账户与同步」', () => {
+  state.sync = [{ ...state.sync[0], last_error: 'CalDAV 401 Unauthorized' }]
+  renderLayout()
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '去重新登录' }))
+  expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'accounts' } })
+  expect(trigger).not.toHaveBeenCalled()
+})
+
 test('筛选按钮：邮箱日历整组关掉时如实显示，菜单里能直接开回来', () => {
   useCalendarView.setState({ sources: { ...DEFAULT_SOURCE_TOGGLES, mail: false } })
   renderLayout()
@@ -406,6 +415,7 @@ test('⌘K：登记日历命令，当前视图不列；有马上要开的会时�
   expect(commands()).toEqual([
     '新建日程',
     '跳到今天',
+    '跳到日期…',
     '上一段时间',
     '下一段时间',
     '切到日视图',
@@ -550,4 +560,44 @@ test('同步失败的原文不进状态栏，只在「技术详情」里给「�
   fireEvent.click(within(pop).getByRole('button', { name: '技术详情' }))
   expect(pop.textContent).not.toMatch(/ConnectionError/)
   expect(within(pop).getByRole('button', { name: /复制详情|common\.copyDetails/ })).toBeTruthy()
+})
+
+describe('跳到某一天', () => {
+  const pickDay = (label: string): void =>
+    void fireEvent.click(
+      within(screen.getByRole('group', { name: 'matters.datePicker.grid' })).getByRole('button', {
+        name: label
+      })
+    )
+
+  test('点期间标题打开日期选择；选中哪天就跳到那天，视图不变；Esc 关掉', async () => {
+    state.view = 'month'
+    useCalendarView.setState({ currentDate: new Date(2026, 11, 15) })
+    renderLayout()
+    fireEvent.click(screen.getByRole('button', { name: '2026 年 12 月' }))
+    pickDay(new Date(2026, 11, 24).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }))
+    expect(useCalendarView.getState().currentDate.getDate()).toBe(24)
+    expect(navigate).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'matters.datePicker.grid' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: '2026 年 12 月' }))
+    expect(screen.getByRole('group', { name: 'matters.datePicker.grid' })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'matters.datePicker.grid' })).toBeNull())
+  })
+
+  test('⌘K「跳到日期…」打开同一个日期选择；列表视图里不提供', () => {
+    state.view = 'week'
+    renderLayout()
+    const command = (): { enabled?: boolean; run: () => unknown } | undefined =>
+      useCommandContext
+        .getState()
+        .registrations.flatMap((r) => r.commands)
+        .find((c) => c.label === '跳到日期…')
+    act(() => void command()!.run())
+    expect(screen.getByRole('group', { name: 'matters.datePicker.grid' })).toBeTruthy()
+    cleanup()
+    state.view = 'agenda'
+    renderLayout()
+    expect(command()).toBeUndefined()
+  })
 })

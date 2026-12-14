@@ -87,13 +87,13 @@ describe('MatterLinkPopover — 候选列表加载失败', () => {
 
     await waitFor(() => expect(screen.getByText(/刷新失败，显示的是/)).toBeTruthy())
     expect(screen.getByText('供应商上线')).toBeTruthy()
-    expect(screen.queryByText('可加入的事项没能加载')).toBeNull()
+    expect(screen.queryByText('可添加的事项没能加载')).toBeNull()
   })
 
   test('没有候选数据时失败：显示失败态', async () => {
     mattersApi.list.mockRejectedValue(new Error('boom'))
     renderHost()
-    expect(await screen.findByText('可加入的事项没能加载')).toBeTruthy()
+    expect(await screen.findByText('可添加的事项没能加载')).toBeTruthy()
     expect(screen.queryByText(/刷新失败，显示的是/)).toBeNull()
   })
 })

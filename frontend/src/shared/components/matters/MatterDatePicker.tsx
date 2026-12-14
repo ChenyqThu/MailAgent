@@ -55,6 +55,8 @@ interface MatterDatePickerProps {
   align?: 'start' | 'end'
   /** 放在会裁切的滚动区里时打开（见 Popmenu 的 `portal`）。 */
   portal?: boolean
+  /** 没有「未设置」这一说的场合（日历跳到某天）传 false，不给「清除」。 */
+  clearable?: boolean
 }
 
 export function MatterDatePicker({
@@ -66,7 +68,8 @@ export function MatterDatePicker({
   triggerRef,
   ariaLabel,
   align = 'start',
-  portal
+  portal,
+  clearable = true
 }: MatterDatePickerProps): React.ReactElement {
   return (
     <Popmenu
@@ -81,7 +84,7 @@ export function MatterDatePicker({
       maxHeight={420}
     >
       {/* 只在 open 时挂载 ⇒ 每次打开都重新落到「当月 / 选中月」，不残留上次翻到的月份。 */}
-      <MatterCalendar value={value} now={now} onSelect={onSelect} />
+      <MatterCalendar value={value} now={now} onSelect={onSelect} clearable={clearable} />
     </Popmenu>
   )
 }
@@ -89,11 +92,13 @@ export function MatterDatePicker({
 function MatterCalendar({
   value,
   now,
-  onSelect
+  onSelect,
+  clearable
 }: {
   value: number | null
   now: number
   onSelect(value: number | null): void
+  clearable: boolean
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const microCls = useCjkMonoSwap('text-micro')
@@ -283,7 +288,7 @@ function MatterCalendar({
           )
         })}
         {/* 没设过值就没有「清除」—— 否则点它只会打出一次 `due_at: null` 的空写。 */}
-        {value != null ? (
+        {clearable && value != null ? (
           <button
             type="button"
             onClick={() => onSelect(null)}

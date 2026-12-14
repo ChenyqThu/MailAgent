@@ -393,12 +393,16 @@ export function ComposeActionHeader({
         }
       : undefined
   const signatureAction = signature ? onInsertSignature : openSignatureSettings
+  // 没有签名时的说明：能跳去设置就说清点了会离开、回来内容还在；不能跳就只说去哪添加。
+  const signatureEmptyHint = t(
+    openSignatureSettings ? 'compose.signatureEmptyGo' : 'compose.signatureEmpty'
+  )
   const moreItems: PopmenuItem[] = [
     {
       kind: 'action',
       id: 'signature',
       label: t('compose.signature'),
-      description: signature ? undefined : t('compose.signatureEmpty'),
+      description: signature ? undefined : signatureEmptyHint,
       icon: <PenLine size={14} strokeWidth={2} />,
       disabled: signatureAction === undefined || busy,
       onSelect: () => signatureAction?.()
@@ -513,7 +517,7 @@ export function ComposeActionHeader({
         <>
           <HoverTip
             asChild
-            text={signature ? t('compose.signatureInsert') : t('compose.signatureEmpty')}
+            text={signature ? t('compose.signatureInsert') : signatureEmptyHint}
             side="bottom"
             portal
           >
@@ -521,9 +525,9 @@ export function ComposeActionHeader({
               type="button"
               onClick={() => signatureAction?.()}
               disabled={busy}
-              aria-disabled={!signature || undefined}
-              aria-description={signature ? undefined : t('compose.signatureEmpty')}
-              className={cn('gbtn gbtn-bare', !signature && 'opacity-60')}
+              aria-disabled={signatureAction === undefined || undefined}
+              aria-description={signature ? undefined : signatureEmptyHint}
+              className={cn('gbtn gbtn-bare', signatureAction === undefined && 'opacity-60')}
               style={{ height: '34px' }}
             >
               <PenLine size={13} strokeWidth={2} />
@@ -804,15 +808,15 @@ export function ComposeHeaderFields({
   )
 }
 
-/** draftPlan 失败 banner (reply/forward only) — 收件人/正文预填失败时显式告知 + 重试。 */
+/** 回复 / 转发的预填或草稿读取失败：显式告知，并给「重新加载」（两处都只是重新读数据）。 */
 export function ComposePlanErrorBanner({
   title,
   hint,
-  onRetry
+  onReload
 }: {
   title: string
   hint: string
-  onRetry: () => void
+  onReload: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
@@ -823,11 +827,11 @@ export function ComposePlanErrorBanner({
       </div>
       <button
         type="button"
-        onClick={onRetry}
+        onClick={onReload}
         className="shrink-0 px-2.5 py-1.5 rounded text-aux text-fail hover:bg-fail/15 transition-colors duration-fast inline-flex items-center gap-1.5"
       >
         <RotateCcw size={11} strokeWidth={2} />
-        {t('compose.planRetry')}
+        {t('common.reload')}
       </button>
     </div>
   )

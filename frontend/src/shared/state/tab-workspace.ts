@@ -609,8 +609,19 @@ export const useTabWorkspace = create<TabWorkspaceState>((set, get) => {
       const state = get()
       const oldId = tabId(kind, oldTargetId)
       const source = state.tabs.find((t) => t.id === oldId)
-      if (source === undefined) return
       const newId = tabId(kind, newTargetId)
+      if (source === undefined) {
+        // 标签在保存返回之前就关了（关闭不等保存）：最近关闭栈里那一项换到新行，
+        // 重新打开时才不会指着已经删掉的旧草稿。
+        const wasClosed = (t: ClosedTab): boolean => t.kind === kind && t.targetId === oldTargetId
+        if (!state.closedStack.some(wasClosed)) return
+        commit({
+          closedStack: state.closedStack.map((t) =>
+            wasClosed(t) ? { ...t, targetId: newTargetId } : t
+          )
+        })
+        return
+      }
       const moved: TabDescriptor = { ...source, id: newId, targetId: newTargetId }
       // 先移除已存在的重复者（合并），再原位替换 —— 标签条位置跟着源标签走。
       const tabs = state.tabs.filter((t) => t.id !== newId).map((t) => (t.id === oldId ? moved : t))

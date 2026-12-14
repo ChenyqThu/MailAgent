@@ -21,17 +21,22 @@ import {
   Bot,
   Ellipsis,
   ExternalLink,
+  FolderMinus,
   Lock,
+  LockOpen,
   Mail,
   MessagesSquare,
   Plus,
   RotateCcw,
+  Tag,
   Trash2,
   TriangleAlert,
   User
 } from 'lucide-react'
 
 import type { LibraryTreeResponse } from '@shared/api/types/library'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import type { LibraryMountSummary } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
@@ -204,6 +209,70 @@ export function LibraryTreePanel({
     return node === undefined || node.kind === 'group' ? null : node
   }, [byPath, selectedPath])
 
+  // 🔴 切只读**不问**有没有文件正在编辑：F5 拍板是「编辑器降级只读并保留未保存文本」，
+  // 不是拒绝切换。降级由 `FilePreview` 按 `mount.mode` 自己完成（本次 PATCH 失效树查询
+  // → 它读到 ro → 编辑面收起，草稿留在 `state/library-drafts` 里）。
+  const toggleMountMode = useCallback(
+    (mount: LibraryMountSummary): void => {
+      const toMode = mount.mode === 'ro' ? 'rw' : 'ro'
+      void mounts.patch(mount.id, { mode: toMode }).catch((err: unknown) => {
+        toastLibraryFailure(
+          t(toMode === 'ro' ? 'library.tree.toReadonlyFailed' : 'library.tree.toWritableFailed'),
+          err,
+          t
+        )
+      })
+    },
+    [mounts, t]
+  )
+
+  // 选中挂载根时，节点菜单里的改标签、切只读 / 可写、从资料库移除在 ⌘K 里也能找到。
+  const selectedMount =
+    selectedNode?.kind === 'root' && selectedNode.mount !== null ? selectedNode : null
+  const mountOf = selectedMount?.mount ?? null
+  useRegisterPaletteCommands(
+    'library-mount',
+    mountOf === null || selectedMount === null
+      ? []
+      : [
+          {
+            id: 'rename-label',
+            label: t('library.tree.menu.renameLabel'),
+            keywords: ['rename', 'label', '改标签', '重命名'],
+            icon: Tag,
+            enabled: !selectedMount.unavailable,
+            run: () => setRenaming({ id: mountOf.id, label: mountOf.label })
+          },
+          {
+            id: 'toggle-mode',
+            label: t(
+              mountOf.mode === 'ro' ? 'library.tree.menu.toWritable' : 'library.tree.menu.toReadonly'
+            ),
+            keywords: ['readonly', 'writable', '只读', '可写'],
+            icon: mountOf.mode === 'ro' ? LockOpen : Lock,
+            enabled: !selectedMount.unavailable,
+            run: () => toggleMountMode(mountOf)
+          },
+          {
+            id: 'unmount',
+            label: t('library.tree.menu.unmount'),
+            keywords: ['remove', 'unmount', '移除', '挂载'],
+            icon: FolderMinus,
+            run: () =>
+              removeMount({
+                id: mountOf.id,
+                label: mountOf.label,
+                available: !selectedMount.unavailable
+              })
+          }
+        ],
+    {
+      title: t('library.tree.mountPaletteTitle', { name: mountOf?.label ?? '' }),
+      level: 'page',
+      enabled: mountOf !== null
+    }
+  )
+
   const nodes = useMemo(() => {
     const toNode = (node: LibraryTreeNode): FileTreeNode => {
       let name = node.name
@@ -348,20 +417,7 @@ export function LibraryTreePanel({
           label: t(
             toMode === 'ro' ? 'library.tree.menu.toReadonly' : 'library.tree.menu.toWritable'
           ),
-          // 🔴 切只读**不问**有没有文件正在编辑：F5 拍板是「编辑器降级只读并保留未保存文本」，
-          // 不是拒绝切换。降级由 `FilePreview` 按 `mount.mode` 自己完成（本次 PATCH 失效树查询
-          // → 它读到 ro → 编辑面收起，草稿留在 `state/library-drafts` 里）。
-          onSelect: () => {
-            void mounts.patch(mount.id, { mode: toMode }).catch((err: unknown) => {
-              toastLibraryFailure(
-                t(
-                  toMode === 'ro' ? 'library.tree.toReadonlyFailed' : 'library.tree.toWritableFailed'
-                ),
-                err,
-                t
-              )
-            })
-          }
+          onSelect: () => toggleMountMode(mount)
         },
         { kind: 'separator', id: 's0' },
         reveal,
@@ -420,13 +476,13 @@ export function LibraryTreePanel({
     desktopOnly,
     folderActions,
     menuPayload,
-    mounts,
     onImport,
     onNewMarkdown,
     onReveal,
     removeMount,
     showFolder,
-    t
+    t,
+    toggleMountMode
   ])
 
   const addFolderButton = (

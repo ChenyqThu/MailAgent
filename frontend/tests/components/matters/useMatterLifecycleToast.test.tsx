@@ -7,7 +7,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api, refresh } = vi.hoisted(() => ({
-  api: { archive: vi.fn(), trash: vi.fn(), reopen: vi.fn(), restore: vi.fn() },
+  api: { archive: vi.fn(), trash: vi.fn(), reopen: vi.fn(), restore: vi.fn(), patch: vi.fn() },
   refresh: vi.fn()
 }))
 
@@ -23,13 +23,19 @@ vi.mock('@shared/components/matters/matterMutation', async (importOriginal) => (
 }))
 
 import i18n from '@shared/i18n'
-import { useMatterLifecycle } from '@shared/components/matters/useMatterLifecycle'
+import {
+  useMatterLifecycle,
+  useMatterStatusWrite
+} from '@shared/components/matters/useMatterLifecycle'
+import type { Matter } from '@shared/api/types/matter'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  __resetToastStore()
 })
 
 describe('useMatterLifecycle', () => {
@@ -50,4 +56,19 @@ describe('useMatterLifecycle', () => {
       expect(refresh).toHaveBeenCalledWith(qc, 'MAT-0001')
     }
   )
+})
+
+describe('useMatterStatusWrite', () => {
+  test('改状态失败：提示写明是哪件事项、要改成什么', async () => {
+    api.patch.mockRejectedValue(new Error('boom'))
+    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const { result } = renderHook(() => useMatterStatusWrite(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    })
+    act(() =>
+      result.current({ public_id: 'MAT-0001', version: 3, title: '官网改版' } as Matter, 'waiting')
+    )
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(useToastStore.getState().items[0]!.title).toBe('没能把「官网改版」改为「等待中」')
+  })
 })

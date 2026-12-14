@@ -144,7 +144,7 @@
     "empty": {
       "default": "「{view}」里没有事项",
       "filtered": "当前筛选下没有事项",
-      "archived": "归档区为空",
+      "archived": "「已归档」里没有事项",
       "trash": "废纸篓为空",
       "search": "没有匹配「{query}」的事项",
       "hintDefault": "从收件箱里把一封邮件变成事项，或直接新建。",
@@ -290,8 +290,8 @@
         "hint": "这里只提示，不会阻止或自动合并。请核对理由后选择已有事项，或继续创建新的事项。",
         "loading": "正在检查重复事项…",
         "found": "可能已有 {count} 个类似的事项，在表单下方",
-        "confidence": "匹配置信度 {value}%",
-        "addExisting": "加入已有事项",
+        "confidence": "相似 {value}%",
+        "addExisting": "添加到已有事项",
         "openExisting": "打开已有事项",
         "nonBlocking": "没有合适的就忽略这些提示，继续创建。",
         "reason": {
@@ -378,12 +378,12 @@
         "bar": "竖条"
       },
       "colors": {
-        "--c-accent": "强调色",
-        "--c-info": "信息色",
-        "--c-ok": "成功色",
-        "--c-warn": "警告色",
-        "--c-crit": "严重色",
-        "--c-ai": "AI 色"
+        "--c-accent": "珊瑚",
+        "--c-info": "蓝",
+        "--c-ok": "绿",
+        "--c-warn": "琥珀",
+        "--c-crit": "红",
+        "--c-ai": "紫"
       }
     },
     "tabs": {
@@ -392,6 +392,14 @@
       "timeline": "进展",
       "label": "事项详情",
       "runs": "运行"
+    },
+    "typeLabel": {
+      "客户交付": "客户交付",
+      "商务": "商务",
+      "售前": "售前",
+      "问题": "问题",
+      "内部": "内部",
+      "产品": "产品"
     },
     "status": {
       "inbox": "收件",
@@ -966,7 +974,7 @@
     },
     "resource": {
       "type": "类型",
-      "lastActivity": "最近活动",
+      "lastChecked": "最近查看",
       "revision": "版本",
       "linkMethod": "关联方式",
       "manualConfirmed": "手动关联 · 已确认",
@@ -974,7 +982,7 @@
       "agentSuggested": "Agent 建议关联",
       "suggested": "待确认",
       "suggestedCount": "{count} 条待确认建议",
-      "suggestionConfidence": "置信度 {value}%",
+      "suggestionConfidence": "把握 {value}%",
       "confirmSuggestion": "确认关联",
       "rejectSuggestion": "不相关",
       "suggestionActionFailed": "无法更新资源建议",
@@ -987,7 +995,7 @@
       "bulkConfirmDone": "已确认 {applied} 条建议{skipped, plural, =0 {} other {，跳过 # 条}}",
       "bulkRejectDone": "已忽略 {applied} 条建议{skipped, plural, =0 {} other {，跳过 # 条}}",
       "visibility": "内容可见性",
-      "visibilityGlobalHint": "改档会影响该资料在所有事项下的可见性。",
+      "visibilityGlobalHint": "这里的改动会影响这份资料在所有事项里的可见性。",
       "visibilityChanged": "资料可见性已更新，将影响所有事项",
       "metadataOnlyConsequence": "仅元数据：Agent 只能看到标题、版本与时间，不读正文；已保存的片段与摘要会停止更新。",
       "excludedConsequence": "排除：Agent 完全看不到这份资料，连标题与时间都不进上下文。",
@@ -1036,7 +1044,7 @@
         "checkedAt": "最近查看",
         "supersededAt": "被取代于",
         "archivedSummary": "当时的摘要",
-        "emptyNotTracked": "这类资料不跟踪版本 —— 只有网页类资料在抓取内容时才会记下版本与哈希。",
+        "emptyNotTracked": "这类资料不记录版本 —— 只有网页类资料在抓取内容时才会记下版本，用来发现变化。",
         "emptyNeverChecked": "还没有查看过 —— 这份网页资料还没抓取过内容，抓取之后才会开始记录版本。",
         "emptyNoHistory": "只查到过这一版，还没有历史版本。",
         "footnote": "没有原文的历史版本 —— 正文不在本地，只记录每次查看时的版本、时间，以及当时的摘要与差异。要看历史正文，回 {name} 的版本记录。"
@@ -1048,8 +1056,8 @@
       "create": "创建新事项",
       "aiResearch": "AI 调研创建",
       "quickCreate": "快速新建",
-      "addExisting": "加入已有事项",
-      "addedToast": "已加入事项「{title}」",
+      "addExisting": "添加到已有事项",
+      "addedToast": "已添加到事项「{title}」",
       "search": "搜索事项",
       "open": "打开",
       "unlink": "解除关联",
@@ -1057,8 +1065,8 @@
       "threadPaused": "整条会话订阅已暂停",
       "singleLinked": "仅关联了这封邮件，未订阅整条会话",
       "belongsPrefix": "这封邮件属于事项",
-      "noCandidates": "没有可加入的进行中事项",
-      "candidatesFailed": "可加入的事项没能加载"
+      "noCandidates": "没有可添加的进行中事项",
+      "candidatesFailed": "可添加的事项没能加载"
     },
     "picker": {
       "title": "添加到事项",
@@ -1549,6 +1557,7 @@
     },
     "toast": {
       "saveFailed": "事项更新失败",
+      "statusChangeFailed": "没能把「{title}」改为「{status}」",
       "conflict": "这个事项刚在别处被改过，已载入最新内容。你的修改没有保存，请重新修改。",
       "createFailed": "事项创建失败",
       "notFound": "找不到这个事项",

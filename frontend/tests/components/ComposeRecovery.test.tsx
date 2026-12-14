@@ -195,16 +195,16 @@ describe('预填晚到或失败 (compose-04)', () => {
     expect(screen.queryByRole('button', { name: '插入建议回复' })).toBeNull()
   })
 
-  test('预填失败后写的内容关闭时存成草稿；重试成功不覆盖', async () => {
+  test('预填失败后写的内容关闭时存成草稿；重新加载成功不覆盖', async () => {
     mockDraftPlan.mockRejectedValueOnce(new Error('boom'))
     const guard: React.MutableRefObject<ComposeGuardHandle | null> = { current: null }
     mount(<ComposePanelInner internalId={42} mode="reply" onClose={() => {}} guardRef={guard} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: '重试' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy())
     editSubject('我自己写的主题')
     await typeBody('我自己写的正文')
     expect(guard.current?.isDirty()).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await waitFor(() => expect(screen.getByText('alice@acme.com')).toBeTruthy())
     expect(subjectField().value).toBe('我自己写的主题')
     expect(bodyText()).toContain('我自己写的正文')
@@ -259,13 +259,13 @@ describe('内容还没放回表单时 (compose-02)', () => {
     first.unmount()
   }
 
-  test('恢复时预填失败，重试成功 → 不盖掉恢复的内容，也不把删掉的抄送加回来', async () => {
+  test('恢复时预填失败，重新加载成功 → 不盖掉恢复的内容，也不把删掉的抄送加回来', async () => {
     await leaveReply()
     mockDraftPlan.mockRejectedValueOnce(new Error('boom'))
     mount(<ComposePanelInner internalId={42} mode="reply" onClose={() => {}} />)
     await waitFor(() => expect(subjectField().value).toBe('我改的主题'))
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: '重试' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '重新加载' })).toBeNull())
     // 引用块到了，说明预填已经落进表单。
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /引用/, expanded: true })).toBeTruthy()

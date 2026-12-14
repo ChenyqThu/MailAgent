@@ -601,13 +601,13 @@ describe('预览不出来时说对原因', () => {
     expect(fetchImage).not.toHaveBeenCalled()
   })
 
-  test('图片加载失败：说没加载出来，重试后显示', async () => {
+  test('图片加载失败：说没加载出来，「重新加载」后显示', async () => {
     api.file.mockResolvedValue(image({ size_bytes: 10 }))
     fetchImage.mockResolvedValueOnce({ ok: false, status: 500 })
     fetchImage.mockResolvedValueOnce({ ok: true, blob: async () => new Blob(['x']) })
     renderPreview()
     expect(await screen.findByText(i18n.t('library.preview.imageLoadFailed'))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
     const img = await screen.findByAltText('p.png')
     // 取到了但解不开，也算没加载出来。
     fireEvent.error(img)

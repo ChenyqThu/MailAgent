@@ -993,3 +993,16 @@ describe('reorderTab —— 拖拽排序', () => {
     expect(fresh.useTabWorkspace.getState().tabs[0].locked).toBe(false)
   })
 })
+
+describe('retargetTab — 标签已经关掉', () => {
+  test('最近关闭栈里的那一项换到新行', () => {
+    const ws = useTabWorkspace.getState()
+    ws.openTab('email', 99, '草稿')
+    useTabWorkspace.getState().closeTab('email:99')
+    useTabWorkspace.getState().retargetTab('email', 99, 1099)
+    expect(useTabWorkspace.getState().closedStack.at(-1)).toMatchObject({
+      kind: 'email',
+      targetId: 1099
+    })
+  })
+})

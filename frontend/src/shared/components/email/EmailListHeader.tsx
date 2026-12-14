@@ -62,6 +62,7 @@ import { toastInfo } from '@shared/state/toast'
 import type { AIPriority } from '@shared/api/types'
 
 import { FolderMenu } from './FolderMenu'
+import { reopenUnsentSend, useUnsentSendCount } from './compose/unsentSends'
 
 interface EmailListHeaderProps {
   /** Pipeline-derived live counts (tab-scoped) from EmailList — meta line +
@@ -109,6 +110,7 @@ export function EmailListHeader({
 }: EmailListHeaderProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const view = useEmailFilter((s) => s.view)
+  const unsentCount = useUnsentSendCount()
   // 多文件夹同步 (P3) — 当前自定义文件夹 (mailbox=display_name); 非空时列表只拉它。
   const customMailbox = useEmailFilter((s) => s.customMailbox)
   const customMailboxPath = useEmailFilter((s) => s.customMailboxPath)
@@ -563,6 +565,18 @@ export function EmailListHeader({
         })}
         {pinChips.length > 0 && (
           <span className="shrink-0 w-px h-4 mx-0.5 bg-ink-border" aria-hidden="true" />
+        )}
+        {unsentCount > 0 && (
+          <HoverTip asChild text={t('list.unsentHint')} side="bottom" portal>
+            <button
+              type="button"
+              onClick={reopenUnsentSend}
+              data-testid="unsent-sends"
+              className="shrink-0 h-7 flex items-center px-2 rounded-[var(--r-ctl)] text-aux font-medium text-fail bg-fail/10 hover:bg-fail/15 transition-colors duration-fast"
+            >
+              {t('list.unsent', { n: unsentCount })}
+            </button>
+          </HoverTip>
         )}
         <HoverTip asChild shortcut="composeNew" side="bottom" portal>
           <button

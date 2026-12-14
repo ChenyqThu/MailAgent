@@ -156,7 +156,11 @@ export function useMatterStatusWrite(): (matter: Matter, status: MatterStatus) =
       ),
       patchDetail(matter.public_id, { status })
     ],
-    errorTitle: t('matters.toast.saveFailed'),
+    errorTitle: ({ matter, status }) =>
+      t('matters.toast.statusChangeFailed', {
+        title: matter.title,
+        status: t(`matters.status.${status}`)
+      }),
     errorDetail: (error) => matterWriteErrorText(error, t),
     onSuccess: (result, { matter, status }) => {
       void refreshMatter(queryClient, matter.public_id)

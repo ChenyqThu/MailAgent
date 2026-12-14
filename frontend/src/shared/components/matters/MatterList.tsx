@@ -42,13 +42,14 @@ import { Popmenu } from '@shared/components/ui/Popmenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import {
   formatMatterAgo,
+  formatMatterDate,
   formatMatterDueRelative,
   nextAction,
   trashDaysRemaining
 } from '@shared/lib/matterDerive'
 import { useExitingRows } from '@shared/hooks/useExitingRows'
 import { useLandingFlash } from '@shared/hooks/useLandingFlash'
-import { openAttentionFor } from '@shared/lib/matterDerive'
+import { matterTypeLabel, openAttentionFor } from '@shared/lib/matterDerive'
 import type {
   MatterAttentionIndex,
   MatterNextActionKind,
@@ -704,7 +705,8 @@ export function MatterList({
               placeholder={t('matters.list.searchInView', { view: scopeLabel })}
               className="min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-ink-fg-2"
             />
-            {search ? null : (
+            {/* 速览复用这份清单但不接 /，没有 searchInputRef 时不显示键位。 */}
+            {search || !searchInputRef ? null : (
               <Kbd
                 shortcut="mattersSearch"
                 className="shrink-0 rounded border border-ink-border-soft bg-ink-1 px-1.5 py-0.5 font-mono text-meta leading-none text-ink-fg-3"
@@ -1409,7 +1411,7 @@ function MatterRow({
         </span>
         {matter.due_at !== null && dueTone !== null ? (
           <span
-            title={new Date(matter.due_at).toLocaleDateString()}
+            title={formatMatterDate(matter.due_at, locale)}
             className={cn(
               'shrink-0 text-micro tabular-nums',
               dueTone === 'neutral' ? 'text-ink-fg-3' : MATTER_TONE_TEXT_CLASS[dueTone]
@@ -1445,7 +1447,7 @@ function MatterRow({
               R3-#7 —— 类型恒在，靠左撑住这一行；无异常状态时右侧留空即可。 */}
           {matter.matter_type !== null ? (
             <span className="max-w-[8.5rem] shrink-0 truncate rounded-full border border-ink-border-soft bg-ink-2/65 px-2 py-0.5 font-mono text-meta text-ink-fg-2">
-              {matter.matter_type}
+              {matterTypeLabel(t, matter.matter_type)}
             </span>
           ) : null}
           <span className="flex-1" />

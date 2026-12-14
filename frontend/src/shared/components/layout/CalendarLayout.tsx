@@ -44,7 +44,11 @@ import {
 } from '../calendar/hooks/useCalendarEvents'
 import { resolveMailOccurrence } from '../calendar/lib/agendaLayout'
 import { isPendingCreateUid } from '../calendar/lib/pendingWrites'
-import { calendarSyncErrorText } from '../calendar/lib/calendarErrorText'
+import {
+  calendarSyncErrorKind,
+  calendarSyncErrorText,
+  openAccountSettings
+} from '../calendar/lib/calendarErrorText'
 import { calendarCapabilities } from '../calendar/lib/capabilities'
 import { eventDay, eventDays } from '../calendar/lib/eventDays'
 import { shortTime, ymd } from '../calendar/lib/format'
@@ -451,6 +455,7 @@ export function CalendarLayout(): React.ReactElement {
   }, [])
 
   const hasDateNav = view === 'today' || view === 'week' || view === 'month'
+  const [datePickerOpen, setDatePickerOpen] = useState(false)
   useCalendarShortcuts({
     onView: setView,
     onToday: handleToday,
@@ -526,6 +531,14 @@ export function CalendarLayout(): React.ReactElement {
         shortcut: 'calToday',
         enabled: hasDateNav,
         run: handleToday
+      },
+      {
+        id: 'jumpToDate',
+        label: t('calendar.palette.jumpToDate', '跳到日期…'),
+        keywords: ['go to date jump pick day', '跳到日期 某一天 选日期'],
+        icon: CalendarDays,
+        enabled: hasDateNav,
+        run: () => setDatePickerOpen(true)
       },
       {
         id: 'prev',
@@ -618,6 +631,8 @@ export function CalendarLayout(): React.ReactElement {
           selectedCalendars={selectedCalendars}
           onSelectedCalendarsChange={setSelectedCalendars}
           onCreate={() => openCreate()}
+          datePickerOpen={datePickerOpen}
+          onDatePickerOpenChange={setDatePickerOpen}
         />
       {/* CALENDAR-02 — 窄屏收窄横向 padding 多给 grid 空间 (week/month 7 列)。 */}
       <div className="flex-1 min-h-0 px-2 sm:px-5 pb-4">
@@ -699,16 +714,26 @@ export function CalendarLayout(): React.ReactElement {
                       cause: calendarSyncErrorText(lastError, t)
                     })}
                   </span>
-                  <button
-                    type="button"
-                    className="text-fail underline underline-offset-2 disabled:opacity-50"
-                    disabled={syncing}
-                    onClick={handleSync}
-                  >
-                    {syncing
-                      ? t('calendar.empty.syncing', '同步中…')
-                      : t('calendar.error.retry', '重试')}
-                  </button>
+                  {calendarSyncErrorKind(lastError) === 'auth' ? (
+                    <button
+                      type="button"
+                      className="text-fail underline underline-offset-2"
+                      onClick={() => openAccountSettings(navigate)}
+                    >
+                      {t('calendar.error.reauth', '去重新登录')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-fail underline underline-offset-2 disabled:opacity-50"
+                      disabled={syncing}
+                      onClick={handleSync}
+                    >
+                      {syncing
+                        ? t('calendar.empty.syncing', '同步中…')
+                        : t('calendar.error.retry', '重试')}
+                    </button>
+                  )}
                 </>
               ) : (
                 <span>

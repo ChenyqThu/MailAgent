@@ -188,7 +188,7 @@ describe('ComposePanel — 草稿编辑态 (draft-edit)', () => {
     // 空表单存下去会盖掉真正的草稿。
     expect(save.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByLabelText('主题').closest('[inert]')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
     expect(screen.queryByText('没能打开这封草稿')).toBeNull()
     expect(screen.getByLabelText('主题').closest('[inert]')).toBeNull()

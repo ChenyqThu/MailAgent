@@ -27,7 +27,7 @@ import type { CalendarEventOccurrence, EventUpdateOpts } from '@shared/api/types
 
 import type { EventRescheduleInput } from '../EventBlock'
 import { calendarErrorText, toastCalendarFailure } from '../lib/calendarErrorText'
-import { shortTime } from '../lib/format'
+import { isSameDay, timeRangeText } from '../lib/format'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from '../lib/occurrence-key'
 
 import { syncQuietly } from './syncQuietly'
@@ -94,7 +94,12 @@ export function useEventReschedule(): (
             'calendar.undo.rescheduledSubtitle',
             '{range} · {seconds} 秒后同步到 Exchange',
             {
-              range: `${shortTime(next.startIso)} – ${shortTime(next.endIso)}`,
+              range: timeRangeText(
+                next.startIso,
+                next.endIso,
+                !isSameDay(new Date(next.startIso), new Date(occ.occurrence_start_iso)),
+                t
+              ),
               seconds: CALENDAR_UNDO_MS / 1000
             }
           ),

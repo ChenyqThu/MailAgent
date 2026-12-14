@@ -524,14 +524,53 @@ describe('ThreadAttachmentBar', () => {
     expect(container.querySelector('section[aria-label="Thread attachments"]')).toBeNull()
   })
 
-  test('较早回复的附件还在读：先占住位置；读完没有附件就收掉', async () => {
+  /** 列表缓存里的线程成员行（带附件数），和邮件列表那份缓存同形。 */
+  function seedListCache(qc: QueryClient, rows: Array<{ id: number; attach: number }>): void {
+    qc.setQueryData(
+      ['emails', 'thread-enriched', rows.map((r) => r.id)],
+      rows.map((r) => ({ ...member(r.id, `M${r.id}`), attach_count: r.attach }))
+    )
+  }
+
+  test('列表缓存说较早回复有附件：线程列表还没读回来就先占住位置', async () => {
+    mockListByThread.mockReturnValue(new Promise(() => {}))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    seedListCache(qc, [
+      { id: 1, attach: 0 },
+      { id: 2, attach: 1 }
+    ])
+    render(wrap({ ...baseProps, activeAttachments: [] }, qc))
+    expect(screen.getByTestId('attachment-bar-placeholder')).toBeTruthy()
+  })
+
+  test('有较早回复、列表缓存说都没有附件：从头到尾不占位，正文不跳', async () => {
     mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
     let resolveList!: (v: unknown[]) => void
     mockAttList.mockReturnValue(new Promise((r) => (resolveList = r)))
-    renderBar({ ...baseProps, activeAttachments: [] })
-    expect(await screen.findByTestId('attachment-bar-placeholder')).toBeTruthy()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    seedListCache(qc, [
+      { id: 1, attach: 0 },
+      { id: 2, attach: 0 }
+    ])
+    render(wrap({ ...baseProps, activeAttachments: [] }, qc))
+    expect(screen.queryByTestId('attachment-bar-placeholder')).toBeNull()
+    await waitFor(() => expect(mockAttList).toHaveBeenCalled())
+    expect(screen.queryByTestId('attachment-bar-placeholder')).toBeNull()
     await act(async () => resolveList([]))
+    expect(screen.queryByTestId('attachment-bar-placeholder')).toBeNull()
+  })
+
+  test('占位只到附件读完为止：较早回复的附件到了就换成附件栏', async () => {
+    mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
+    let resolveList!: (v: unknown[]) => void
+    mockAttList.mockReturnValue(new Promise((r) => (resolveList = r)))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    seedListCache(qc, [{ id: 2, attach: 1 }])
+    render(wrap({ ...baseProps, activeAttachments: [] }, qc))
+    expect(screen.getByTestId('attachment-bar-placeholder')).toBeTruthy()
+    await act(async () => resolveList([att({ id: 20, internal_id: 2, filename: 'reply.docx' })]))
     await waitFor(() => expect(screen.queryByTestId('attachment-bar-placeholder')).toBeNull())
+    expect(document.querySelector('section[aria-label="Thread attachments"]')).not.toBeNull()
   })
 
   test('点较早回复的附件卡片也是打开文件；跳到那封邮件放在「更多」里', async () => {

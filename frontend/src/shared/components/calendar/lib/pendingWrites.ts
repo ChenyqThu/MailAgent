@@ -185,7 +185,20 @@ export function displayOccurrence(
   }
 }
 
-/** 标题、地点、回复状态换成新值；起止保持原样，occurrenceKey 才不会变。 */
+/** 这一场还没同步回来的改动（时间、标题、地点、与会者、描述）；没有就是 null。 */
+export function pendingOverrideFor(
+  occ: CalendarEventOccurrence,
+  overrides: Overrides
+): CalendarTimeOverride | null {
+  return overrideLookup(overrides)({
+    id: occ.id,
+    uid: occ.ical_uid,
+    recurrenceId: occ.recurrence_id,
+    startIso: occ.occurrence_start_iso
+  })
+}
+
+/** 标题、地点、与会者、回复状态换成新值；起止保持原样，occurrenceKey 才不会变。 */
 export function overlayOccurrences(
   occs: CalendarEventOccurrence[],
   overrides: Overrides,
@@ -206,6 +219,7 @@ export function overlayOccurrences(
       ...o,
       summary: ov?.summary ?? o.summary,
       location: ov?.location ?? o.location,
+      attendees: ov?.attendees ?? o.attendees,
       response_status: reply ?? o.response_status
     }
   })

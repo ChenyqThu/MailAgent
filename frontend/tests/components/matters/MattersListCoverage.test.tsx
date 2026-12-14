@@ -211,7 +211,7 @@ describe('从链接打开不在清单里的事项', () => {
     expect(detail.getAttribute('data-matter-id')).toBe(ARCHIVED.public_id)
     expect(useMatterWorkspace.getState().query.scope).toBe('archived')
     expect(useMatterNavigation.getState().targetPublicId).toBeNull()
-    await screen.findByText('归档区为空')
+    await screen.findByText('「已归档」里没有事项')
     expect(screen.getByTestId('matter-detail')).toBeTruthy()
 
     // 换筛选后它就是普通选中，不在可见集里照旧收起。
@@ -249,7 +249,7 @@ describe('进入事项页之前留下的状态', () => {
   test('先在速览里点开一个已归档事项，首次进入事项页不换成第一条', async () => {
     useMatterWorkspace.getState().revealMatter(ARCHIVED)
     renderWorkspace()
-    await screen.findByText('归档区为空')
+    await screen.findByText('「已归档」里没有事项')
     expect(screen.getByTestId('matter-detail').getAttribute('data-matter-id')).toBe(
       ARCHIVED.public_id
     )

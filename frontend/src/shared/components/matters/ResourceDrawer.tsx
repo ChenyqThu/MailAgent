@@ -37,6 +37,7 @@ import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { offerUndo } from '@shared/lib/deferredCommit'
+import { formatMatterDateTime } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
@@ -116,7 +117,7 @@ export function ResourceDrawer({
   onClose,
   onChanged
 }: ResourceDrawerProps): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
   const api = useMattersApi()
   const navigate = useNavigate()
@@ -492,10 +493,10 @@ export function ResourceDrawer({
                   </HoverTip>
                 </Meta>
               ) : null}
-              <Meta icon={<Clock size={12} />} label={t('matters.resource.lastActivity')}>
+              <Meta icon={<Clock size={12} />} label={t('matters.resource.lastChecked')}>
                 <span className="font-mono">
                   {resource.last_checked_at
-                    ? new Date(resource.last_checked_at).toLocaleString()
+                    ? formatMatterDateTime(resource.last_checked_at, i18n.language)
                     : '—'}
                 </span>
               </Meta>
@@ -749,6 +750,7 @@ function TrailRow({
   expanded?: boolean
   onToggle?: () => void
 }): React.ReactElement {
+  const { i18n } = useTranslation()
   const Chevron = expanded ? ChevronDown : ChevronRight
   return (
     <div className="flex gap-2.5 border-t border-ink-border-soft px-3 py-2.5 first:border-t-0">
@@ -764,7 +766,7 @@ function TrailRow({
         <div className="flex items-center gap-2">
           <span className="font-mono text-micro text-ink-fg-3">
             {timestampLabel}
-            {timestamp ? ` ${new Date(timestamp).toLocaleString()}` : ' —'}
+            {timestamp ? ` ${formatMatterDateTime(timestamp, i18n.language)}` : ' —'}
           </span>
           {isCurrent && currentLabel ? (
             <span className="rounded-[var(--r-ctl)] bg-coral/12 px-1.5 py-0.5 text-micro text-coral">

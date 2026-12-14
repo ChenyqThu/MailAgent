@@ -59,7 +59,7 @@ describe('EmailToolbar — write button wiring', () => {
   test('clicking 重传 Notion opens confirm dialog, dry-run path dispatches with dryRun=true', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
-    pickMore(/重传 Notion/)
+    pickMore(/覆盖 Notion 页面/)
     // Dialog mounted; the dry-run button is now in the DOM.
     const dryRunBtn = screen.getByRole('button', { name: '先试跑（不写入）' })
     fireEvent.click(dryRunBtn)
@@ -70,7 +70,7 @@ describe('EmailToolbar — write button wiring', () => {
   test('confirm dialog 「覆盖 Notion 页面」 path dispatches with dryRun=false', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
-    pickMore(/重传 Notion/)
+    pickMore(/覆盖 Notion 页面/)
     fireEvent.click(screen.getByRole('button', { name: '覆盖 Notion 页面' }))
     expect(onResync).toHaveBeenCalledWith({ dryRun: false })
   })
@@ -78,7 +78,7 @@ describe('EmailToolbar — write button wiring', () => {
   test('confirm dialog "取消" closes without dispatching', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
-    pickMore(/重传 Notion/)
+    pickMore(/覆盖 Notion 页面/)
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(onResync).not.toHaveBeenCalled()
     // Dialog is gone.
@@ -87,7 +87,7 @@ describe('EmailToolbar — write button wiring', () => {
 
   test('重传确认框关闭后，焦点回到「更多」', async () => {
     render(<EmailToolbar onResync={vi.fn()} />)
-    pickMore(/重传 Notion/)
+    pickMore(/覆盖 Notion 页面/)
     await waitFor(() =>
       expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
     )

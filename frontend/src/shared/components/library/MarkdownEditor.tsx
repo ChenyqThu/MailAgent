@@ -8,7 +8,7 @@
 // 提示「已被改动」、显示当前版本（🔴 靠重拉 `GET /library/file/{id}`，409 body 到不了 UI）、
 // 保留我的文本不丢。「用我的覆盖」= 拿当前版本的 hash 再写一次；「放弃」= 回到当前版本。
 
-import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
@@ -51,7 +51,7 @@ export function FrontmatterLine({ meta }: { meta: FrontmatterMeta | null }): Rea
 /** 这次撤销没做成：放弃之后用户又在同一个文件里写了新的内容，恢复会盖掉它。 */
 class NewerDraftError extends Error {}
 
-/** 「已保存」在正文上方停留多久。 */
+/** 「已保存」在保存按钮旁停留多久。 */
 const SAVED_NOTE_MS = 2500
 
 interface Props {
@@ -81,7 +81,9 @@ export function MarkdownEditor({
   const text = draft?.text ?? content
   const note = draft?.note ?? ''
   const [saving, setSaving] = useState<'save' | 'overwrite' | null>(null)
-  // 存好了不弹提示（⌘S 按得勤，提示会排成一串），在正文上方短暂写一句。
+  const boxRef = useRef<HTMLTextAreaElement>(null)
+  const editAreaRef = useRef<HTMLDivElement>(null)
+  // 存好了不弹提示（⌘S 按得勤，提示会排成一串），在保存按钮旁短暂写一句。
   const [justSaved, setJustSaved] = useState(false)
   useEffect(() => {
     if (!justSaved) return
@@ -150,12 +152,20 @@ export function MarkdownEditor({
       await new Promise((resolve) => setTimeout(resolve, 0))
       const { drafts, set, clear } = useLibraryDrafts.getState()
       const latest = drafts[id]
+      // 存完留在编辑里，和写邮件的 ⌘S 一样；收起编辑走 Esc 或「放弃修改」。
       if (latest !== undefined && latest.text !== draft.text) {
         // 保存途中又敲了字：这部分还没存，留在编辑框里接着改。
         set(id, { text: latest.text, note: '', baseHash: saved.content_hash })
       } else {
         clear(id)
-        onModeChange('read')
+      }
+      // 点「保存」按钮时焦点在按钮上：交还编辑框，接着打字不会落到资料库的单键命令上。
+      const active = document.activeElement
+      if (
+        active === document.body ||
+        (active instanceof HTMLButtonElement && editAreaRef.current?.contains(active) === true)
+      ) {
+        boxRef.current?.focus({ preventScroll: true })
       }
       void invalidate.changed({ folders: [file.parent_path], fileId: id })
       setJustSaved(true)
@@ -211,11 +221,6 @@ export function MarkdownEditor({
     const { body, meta } = stripFrontmatter(content)
     return (
       <div className="px-5 py-4">
-        {justSaved ? (
-          <div role="status" className="mb-2 text-aux text-ink-fg-3">
-            {t('library.preview.savedInline')}
-          </div>
-        ) : null}
         {draft !== undefined ? (
           <Notice tone="warn" className="mb-3">
             <span className="flex flex-wrap items-center justify-between gap-2">
@@ -249,7 +254,7 @@ export function MarkdownEditor({
 
   const current = conflicted ? stripFrontmatter(content) : null
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4">
+    <div ref={editAreaRef} className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4">
       {current !== null ? (
         <div
           role="alert"
@@ -284,6 +289,7 @@ export function MarkdownEditor({
           ) : null}
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             <textarea
+              ref={boxRef}
               autoFocus
               value={text}
               onChange={(e) => edit({ text: e.target.value })}
@@ -299,6 +305,11 @@ export function MarkdownEditor({
                 aria-label={t('library.history.changeNoteLabel')}
                 className="h-8 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus-visible:border-coral/60"
               />
+              {justSaved ? (
+                <span role="status" className="shrink-0 text-aux text-ink-fg-3">
+                  {t('library.preview.savedInline')}
+                </span>
+              ) : null}
               <Button size="sm" variant="ghost" disabled={saving !== null} onClick={discard}>
                 {t('library.preview.discardEdit')}
               </Button>

@@ -93,6 +93,7 @@ const renderResults = (query: string): QueryClient => renderWith(query).qc
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   api.search.mockResolvedValue(response())
 })
 
@@ -164,6 +165,24 @@ describe('P2-L7 资料库页内搜索', () => {
       expect(status.textContent).toContain(i18n.t('library.search.resultCount', { n: 1 }))
     )
     expect(status.textContent).toContain(i18n.t('library.search.noSemantic'))
+  })
+
+  test('语义没开的说明可以「不再提示」，记住之后再搜也不出现', async () => {
+    api.search.mockResolvedValue(
+      response({ search_mode: 'fts', semantic: { available: false, model: null, chunks: 0 } })
+    )
+    renderResults('客单价')
+    fireEvent.click(
+      await screen.findByRole('button', { name: i18n.t('library.search.hideSemanticNote') })
+    )
+    expect(screen.queryByText(i18n.t('library.search.noSemantic'))).toBeNull()
+    cleanup()
+    renderResults('毛利')
+    const status = await screen.findByRole('status')
+    await waitFor(() =>
+      expect(status.textContent).toContain(i18n.t('library.search.resultCount', { n: 1 }))
+    )
+    expect(screen.queryByText(i18n.t('library.search.noSemantic'))).toBeNull()
   })
 
   test('只有纯语义命中挂「按意思匹配」，关键词命中不挂标记', async () => {
@@ -343,7 +362,7 @@ describe('P2-L7 资料库页内搜索', () => {
   test('🔴 第一次搜索就失败：说没成功并给重试，不停在骨架屏', async () => {
     api.search.mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:8200'))
     renderResults('客单价')
-    const retry = await screen.findByRole('button', { name: i18n.t('library.search.retry') })
+    const retry = await screen.findByRole('button', { name: i18n.t('common.reload') })
     expect(screen.getByText(i18n.t('library.search.failed'))).toBeTruthy()
     // 原始报错不进正文。
     expect(screen.queryByText(/ECONNREFUSED/)).toBeNull()
@@ -363,7 +382,7 @@ describe('P2-L7 资料库页内搜索', () => {
     await screen.findByTestId('library-search-row')
     api.search.mockRejectedValue(new Error('down'))
     await act(() => qc.invalidateQueries({ queryKey: ['library', 'search'] }))
-    expect(await screen.findByRole('button', { name: i18n.t('library.search.retry') })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: i18n.t('common.reload') })).toBeTruthy()
     expect(screen.getByTestId('library-search-row')).toBeTruthy()
   })
 

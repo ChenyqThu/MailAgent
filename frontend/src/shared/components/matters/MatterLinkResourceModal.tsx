@@ -53,6 +53,7 @@ import { useConnectorQuickRows } from '@shared/hooks/useConnectorQuickRows'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { formatMatterDate } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -810,12 +811,13 @@ function MailPickRow({
   failed: boolean
   onToggle(): void
 }): React.ReactElement {
+  const { i18n } = useTranslation()
   return (
     <PickerRow on={on} failed={failed} onToggle={onToggle}>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body text-ink-fg">{row.subject}</span>
         <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
-          {[row.sender, row.date ? new Date(row.date).toLocaleDateString() : null]
+          {[row.sender, row.date ? formatMatterDate(row.date, i18n.language) : null]
             .filter(Boolean)
             .join(' · ')}
         </span>

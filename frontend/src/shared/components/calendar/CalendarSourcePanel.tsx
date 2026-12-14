@@ -128,7 +128,7 @@ function SourceGroup({
 }
 
 export function CalendarSourcePanel(): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const currentDate = useCalendarView((s) => s.currentDate)
 
   // 成员聚合窗口 = 当前月网格（与 MonthView 同一算法 ⇒ 同 queryKey ⇒ 同缓存）。
@@ -166,11 +166,13 @@ export function CalendarSourcePanel(): React.ReactElement {
     matter: t('calendar.sources.matterHint', '截止日 + 行动项排期'),
     agent: t('calendar.sources.agentHint', 'Agent 排程')
   }
-  // 空态说清为什么空（是「没有」还是「这个月没有」），不是一句「暂无」。
+  // 空态说清为什么空（是「没有」还是「这个月没有」），不是一句「暂无」。成员按正在看的那个月取，
+  // 翻到别的月份时写出是哪个月，不说「本月」。
+  const month = { monthName: currentDate.toLocaleDateString(i18n.language, { month: 'long' }) }
   const EMPTY: Record<AgendaSource, string> = {
     mail: t('calendar.sources.emptyMail', '还没有同步到任何邮箱日历'),
-    matter: t('calendar.sources.emptyMatter', '本月没有事项排期'),
-    agent: t('calendar.sources.emptyAgent', '本月没有 Agent 排程')
+    matter: t('calendar.sources.emptyMatter', '{monthName}没有事项排期', month),
+    agent: t('calendar.sources.emptyAgent', '{monthName}没有 Agent 排程', month)
   }
 
   return (

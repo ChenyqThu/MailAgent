@@ -88,7 +88,7 @@ describe('MatterList row', () => {
     renderList(matter(), { scope: 'archived', matters: [] })
 
     expect(screen.getByPlaceholderText('在「已归档」里搜索…')).toBeTruthy()
-    expect(screen.getByText('归档区为空')).toBeTruthy()
+    expect(screen.getByText('「已归档」里没有事项')).toBeTruthy()
   })
 
   // R-#7 —— critical 行改为整行淡色底，不再画左侧竖条（左侧 `w-[3px]` 条由 selected 独占）。

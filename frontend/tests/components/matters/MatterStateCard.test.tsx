@@ -78,7 +78,9 @@ describe('MatterDetail state card', () => {
     })
 
     expect(await screen.findByText('等待客户签署合同')).toBeTruthy()
-    expect(screen.getByText(/更新于/)).toBeTruthy()
+    // 时间跟界面语言走，不跟操作系统语言走。
+    const zhTime = new Date(2026, 7, 9, 10, 30).toLocaleString('zh-CN')
+    expect(screen.getByText(/更新于/).textContent).toContain(zhTime)
     expect(screen.getByText('由跟进 Agent 更新')).toBeTruthy()
     expect(screen.queryByText(/跟进 Agent 只能提出提案/)).toBeNull()
 

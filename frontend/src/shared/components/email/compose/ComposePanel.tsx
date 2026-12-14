@@ -84,6 +84,7 @@ import {
 } from './composeTabDraft'
 import { ComposeEditor, ComposeFormatToolbar } from './ComposeEditor'
 import { MANY_RECIPIENTS, SendConfirmDialog } from './ComposeDialogs'
+import { composeSubmitErrorDetail } from './composeErrorText'
 import {
   deleteDraftWithUndo,
   EMAIL_DRAFT_HIDE_SCOPE,
@@ -1099,7 +1100,6 @@ function ComposePanelBody({
       editor?.isEmpty === true
     if (blank) return closeClean
     const typingNote = typingNotSaved()
-    const focused = document.activeElement
     closeSavingRef.current = readComposeFocus(panelRef.current, editor)
     if (!settled) {
       const ready =
@@ -1108,26 +1108,30 @@ function ComposePanelBody({
       // 没保存的改动留在原处，下次打开这封草稿时再放回。
       if (!ready) return () => {}
     }
+    // 前面还有一次没返回的保存（顶部「保存草稿」）：先等它，之后的改动才好接着存。
     let earlier: SavedDraft | null = null
-    const finishWrite = beginWrite()
-    let finishing = false
-    try {
-      let saved = await saveRef.current()
-      // 接上了一次更早发起的保存，之后又有改动：再存一次。
-      if (!saved.clean && mountedRef.current) {
-        earlier = saved
-        saved = await saveRef.current()
-      }
-      if (!saved.clean) {
-        saved.retarget(true)
-        void refreshDraftLists(context)
+    if (savePending) {
+      try {
+        earlier = await saveRef.current()
+      } catch {
+        // 失败原因由那次保存自己提示，留在撰写里。
         return null
+      } finally {
+        closeSavingRef.current = null
       }
-      const savedSubject = getSnapshot()?.subject ?? subject
-      rememberSaved(saved)
-      finishing = true
-      return () => {
+    }
+    closeSavingRef.current = null
+    // 不等邮件服务器：面板马上关，草稿在后台存。卸载时内容会写进本地恢复槽，存好才清掉，
+    // 所以存不成也不会丢，提示里可以重新打开。
+    const snapshot = getSnapshot()
+    const reopenPlace: ComposePlace = isDraftEdit ? { mode, internalId: rowIdRef.current } : place
+    const finishWrite = beginWrite()
+    // 等的那次已经存下了全部内容：不用再存一次。
+    const saving = earlier?.clean === true ? Promise.resolve(earlier) : saveRef.current({ quiet: true })
+    void saving.then(
+      (saved) => {
         saved.retarget(false)
+        rememberSaved(saved)
         endSession()
         toastDraftSaved(
           {
@@ -1142,31 +1146,45 @@ function ComposePanelBody({
                 .filter(Boolean)
                 .join(' · ') || undefined,
             rowId: saved.rowId,
-            subject: savedSubject,
+            subject: snapshot?.subject ?? subject,
             discardable: !isDraftEdit
           },
           context
         )
         void refreshDraftLists(context)
         if (!mountedRef.current) closeAbandoned()
-        // 编辑中的草稿存完还在，只是换了一行，标签已经指过去了。
+        // 编辑中的草稿存完还在，只是换了一行。
         finishWrite(isDraftEdit ? 'kept' : 'gone')
+      },
+      (error: unknown) => {
+        finishWrite('kept')
+        // 前一次存成了，旧行已经删掉：标签要指过去。
+        if (earlier !== null) {
+          earlier.retarget(false)
+          void refreshDraftLists(context)
+        }
+        toastFailure({
+          title: t('compose.toast.draftFailGeneric'),
+          error,
+          t,
+          detail: composeSubmitErrorDetail(error, t),
+          action:
+            snapshot === null
+              ? undefined
+              : {
+                  label: t('compose.toast.reopen'),
+                  onClick: () =>
+                    putBackCompose({
+                      place: reopenPlace,
+                      snapshot: { ...snapshot, dirty: true },
+                      payload: null,
+                      ctx: context
+                    })
+                }
+        })
       }
-    } catch {
-      // 前一次存成了，旧行已经删掉。
-      if (earlier !== null) {
-        earlier.retarget(true)
-        void refreshDraftLists(context)
-      }
-      // 失败原因由保存本身提示。存的时候表单不可操作、焦点已经掉了，留下来就还给用户。
-      requestAnimationFrame(() => {
-        if (focused instanceof HTMLElement) focused.focus()
-      })
-      return null
-    } finally {
-      closeSavingRef.current = null
-      if (!finishing) finishWrite('kept')
-    }
+    )
+    return () => {}
   }
 
   const {
@@ -1269,7 +1287,6 @@ function ComposePanelBody({
   const draftLoading = isDraftEdit && !planApplied
   // 表单里的内容随时会被整份换掉，或正在存 / 发，这时的输入留不住。
   const locked =
-    closing ||
     sendPending ||
     awaiting !== null ||
     draftLoading ||
@@ -1781,14 +1798,14 @@ function ComposePanelBody({
         <ComposePlanErrorBanner
           title={t('compose.planError')}
           hint={t('compose.planErrorHint')}
-          onRetry={() => void planQ.refetch()}
+          onReload={() => void planQ.refetch()}
         />
       )}
       {isDraftEdit && draftQ.isError && (
         <ComposePlanErrorBanner
           title={t('compose.draftLoadError')}
           hint={describeError(draftQ.error, t).message}
-          onRetry={() => void draftQ.refetch()}
+          onReload={() => void draftQ.refetch()}
         />
       )}
       {(recovery !== null || sendUnknown) && dirty && (
@@ -1943,7 +1960,7 @@ function ComposePanelBody({
                 className="shrink-0 px-2.5 py-1.5 rounded text-aux text-fail hover:bg-fail/15 transition-colors duration-fast inline-flex items-center gap-1.5"
               >
                 <RotateCcw size={11} strokeWidth={2} />
-                {t('compose.planRetry')}
+                {t('common.reload')}
               </button>
             </div>
           )}

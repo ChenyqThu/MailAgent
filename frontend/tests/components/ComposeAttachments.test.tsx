@@ -313,7 +313,7 @@ describe('ComposePanel — forward 附件权威列表 (codex F1)', () => {
     mockEmailGet.mockRejectedValueOnce(new Error('network down'))
     await renderForwardAndWait()
     await waitFor(() =>
-      expect(screen.getByText('原邮件附件加载失败，重试成功前无法发送')).toBeTruthy()
+      expect(screen.getByText('原邮件的附件没能加载，重新加载成功之前不能发送')).toBeTruthy()
     )
     // 发送/保存草稿按钮均禁用 (硬阻断, 绝不静默丢原附件)。
     const sendBtn = screen.getByRole('button', { name: /^发送$/ })
@@ -323,7 +323,7 @@ describe('ComposePanel — forward 附件权威列表 (codex F1)', () => {
     )
     expect(mockSend).not.toHaveBeenCalled()
     // 重试 → hydrate 成功 → chips 出现, 发送恢复可用。
-    fireEvent.click(screen.getByRole('button', { name: /重试/ }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await waitForHydrated()
     await waitFor(() => expect(sendBtn.getAttribute('aria-disabled')).toBeNull())
   })

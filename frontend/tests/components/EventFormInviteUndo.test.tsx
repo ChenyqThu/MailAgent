@@ -125,7 +125,7 @@ describe('有与会者时', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1)
     const toast = useToastStore.getState().items[0]
-    expect(toast?.title).toBe('已创建「客户对齐会」，将邀请 2 位与会者')
+    expect(toast?.title).toBe('8 秒后创建「客户对齐会」并邀请 2 位与会者')
     expect(toast?.title).not.toContain('已发出')
     expect(toast?.action?.kind).toBe('undo')
     expect(eventCreate).not.toHaveBeenCalled()

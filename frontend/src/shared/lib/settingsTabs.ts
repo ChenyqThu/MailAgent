@@ -48,6 +48,7 @@ export const SETTINGS_ANCHORS = {
   logLevel: 'settings-realtime-log-level',
   dataLocation: 'settings-realtime-data-location',
   remote: 'settings-realtime-remote',
+  librarySemantic: 'settings-realtime-library-semantic',
   mcp: 'settings-connectors-mcp'
 } as const
 

@@ -56,6 +56,8 @@
     }
   },
   "list": {
+    "unsent": "{n, plural, one {# email not sent} other {# emails not sent}}",
+    "unsentHint": "Click to put it back in the composer",
     "category": {
       "product": "💼 Product",
       "meeting": "🤝 Meetings",
@@ -128,6 +130,12 @@
     }
   },
   "emailDetail": {
+    "props": {
+      "mailbox": "Folder",
+      "internalId": "Local ID",
+      "messageId": "Message-ID",
+      "notionUrl": "Notion page"
+    },
     "bodyAria": "Email body",
     "bodyLoadingAria": "Loading email body",
     "loading": "Loading…",
@@ -305,8 +313,8 @@
     "archive": "Archive",
     "archiveBlocked": "Archiving isn't available with the Mail.app mail source. Use “Mark as done” instead.",
     "flagUnknown": "Can't tell yet whether this email is done, so the flag can't be changed right now",
-    "resync": "Resync Notion",
-    "resyncPending": "Resyncing…",
+    "resync": "Overwrite Notion page…",
+    "resyncPending": "Overwriting Notion page…",
     "llmRun": "Re-analyze",
     "followupAgent": "Create follow-up Agent for this thread",
     "llmRunPending": "Analyzing…",
@@ -395,7 +403,7 @@
     },
     "attachmentRemove": "Remove {name}",
     "attachmentFailed": "Upload failed",
-    "forwardAttachError": "Failed to load the original email's attachments; sending is blocked until retry succeeds",
+    "forwardAttachError": "Couldn't load the original email's attachments. You can send once they reload.",
     "attachTray": {
       "summary": "{n, plural, one {# attachment} other {# attachments}} · {size} / {max} MB",
       "failedCount": "· {n} failed",
@@ -459,7 +467,6 @@
     "loadingPlan": "Loading…",
     "planError": "Couldn't fill in the recipients and quoted message",
     "planErrorHint": "You can add recipients yourself and send as usual, or click Retry.",
-    "planRetry": "Retry",
     "draftLoadError": "Couldn't open this draft",
     "recovered": "Restored the message you didn't send",
     "recoveredTrimmed": "Restored the message you didn't send. Images or some formatting in the body weren't kept, so you'll need to add them again.",
@@ -581,6 +588,9 @@
       "sendNotSent": "The email wasn't sent",
       "sendResultUnknown": "We can't tell whether the email was sent. Check Sent before sending it again.",
       "reopen": "Reopen",
+      "sendFailedKept": "Closing this won't lose it. It'll be back next time you write here.",
+      "sendFailedKeptWith": "{reason} Closing this won't lose it. It'll be back next time you write here.",
+      "keptForNextCompose": "That spot is in use. Your message is kept and will be back next time you write an email.",
       "putInDrafts": "Couldn't put the message back in the composer, so it's in Drafts",
       "savedAsDraft": "Saved as draft",
       "openDraft": "Open draft",
@@ -613,6 +623,7 @@
     "signature": "Signature",
     "signatureInsert": "Insert signature at cursor",
     "signatureEmpty": "No signature yet. You can add one in Settings → Accounts & Sync",
+    "signatureEmptyGo": "No signature yet. Click to add one in Settings → Accounts & Sync. What you're writing will still be here when you come back.",
     "importance": "Importance",
     "importanceHigh": "High",
     "importanceNormal": "Normal",
@@ -631,11 +642,11 @@
     "draftFailAuto": "macOS isn't letting MailAgent control Mail.app. Allow it in System Settings → Privacy & Security → Automation.",
     "draftFailMail": "Mail.app didn't respond. Make sure it's open, then draft again.",
     "draftFailGeneric": "Couldn't create the draft",
-    "resyncOk": "Resynced to Notion",
+    "resyncOk": "Notion page overwritten",
     "resyncOkDry": "Dry run finished. Nothing was written.",
-    "resyncFailAuth": "The access key needed for resync isn't set. Add it in Settings, then retry.",
-    "resyncFailPm2": "Background mail sync is running, so resync can't start yet. Try again after it finishes.",
-    "resyncFailGeneric": "Resync failed",
+    "resyncFailAuth": "The access key needed to write to Notion isn't set. Add it in Settings, then retry.",
+    "resyncFailPm2": "Background mail sync is running, so writing to Notion can't start yet. Try again after it finishes.",
+    "resyncFailGeneric": "Couldn't overwrite the Notion page",
     "archiveOk": "Archived",
     "archiveFail": "Archive failed",
     "movePartial": "{n, plural, =1 {1 message} other {# messages}} couldn't be moved and went back to the list",
@@ -650,11 +661,11 @@
     "llmFailNotSynced": "This message hasn't been written to Notion yet. Try again after it's written."
   },
   "toolbarConfirm": {
-    "resyncTitle": "Resync to Notion?",
-    "resyncBody": "Resyncing overwrites the Notion page with this email's current content. Do a dry run first to preview the changes (nothing is written), or resync now.",
+    "resyncTitle": "Overwrite the Notion page?",
+    "resyncBody": "This overwrites the Notion page with this email's current content. Do a dry run first to preview the changes (nothing is written), or overwrite now.",
     "resyncDry": "Dry run (no changes)",
     "resyncReal": "Overwrite Notion page",
-    "resyncBatchTitle": "Resync {n, plural, =1 {1 message} other {# messages}} to Notion?",
+    "resyncBatchTitle": "Overwrite Notion pages with {n, plural, =1 {1 message} other {# messages}}?",
     "resyncBatchBody": "This overwrites {n, plural, =1 {1 Notion page} other {# Notion pages}} with the messages' current content. Overwritten pages can't be restored.",
     "resyncBatchReal": "Overwrite {n, plural, =1 {1 page} other {# pages}}",
     "cancel": "Cancel"
@@ -676,8 +687,8 @@
     "moveTo": "Move to…",
     "moveInbox": "Inbox",
     "moveNoFolders": "No other folders are synced yet",
-    "resync": "Resync Notion",
-    "resyncMenu": "Resync Notion…",
+    "resync": "Overwrite Notion pages",
+    "resyncMenu": "Overwrite Notion pages…",
     "collapsedNote": "{n, plural, =1 {1 of them is} other {# of them are}} in collapsed groups",
     "estimate": "~{seconds}s · ${cost}",
     "exit": "Exit",
@@ -717,7 +728,11 @@
     "cancelBody": "Press cancel again to force-stop the current item, keeping completed progress.",
     "cancelStop": "Stop queuing",
     "cancelForce": "Force stop",
-    "cancelKeep": "Continue"
+    "cancelKeep": "Continue",
+    "pinned": "Pinned {n, plural, =1 {1 message} other {# messages}}",
+    "unpinned": "Unpinned {n, plural, =1 {1 message} other {# messages}}",
+    "pinFailed": "Couldn’t pin {n, plural, =1 {the message} other {these # messages}}. Nothing was changed.",
+    "unpinFailed": "Couldn’t unpin {n, plural, =1 {the message} other {these # messages}}. Nothing was changed."
   },
   "search": {
     "placeholder": "Search mail…",
@@ -767,7 +782,7 @@
   },
   "llm": {
     "title": "AI Usage",
-    "subtitle": "Unified AI gateway token spend, prompt cache hit rate, probe diagnostics, and email AI pipeline metrics.",
+    "subtitle": "How much AI you've used, how much hit the cache, whether the self-check passed, and how mail preprocessing is going.",
     "emailPipelineTitle": "Email AI Preprocessing Pipeline",
     "emailPipelineSubtitle": "Completion rates, latency, and per-model breakdown for background email classification.",
     "loading": "Loading…",
@@ -808,7 +823,7 @@
     "selftestRequestFailed": "Couldn't check the configuration",
     "selftestMissing": "Not filled in: {name}",
     "selftestModel": "Primary model",
-    "selftestApiBase": "API Base",
+    "selftestApiBase": "Service address",
     "selftestFallback": "Fallback"
   },
   "kos": {
@@ -818,7 +833,7 @@
       "failed": "Failed",
       "pendingRetry": "{n} awaiting retry (all-time)",
       "skipped": "Skipped",
-      "skippedHint": "Filtered by priority floor",
+      "skippedHint": "Below the priority floor, not ingested",
       "dead": "Needs attention (all-time)",
       "deadHint": "Needs manual attention — see the error codes below",
       "deadNone": "No manual attention needed",

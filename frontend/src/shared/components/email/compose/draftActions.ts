@@ -12,8 +12,9 @@ import {
   writeRecoverySlot,
   type ComposePlace
 } from '@shared/state/compose-recovery'
+import { openNewCompose } from '@shared/state/compose-new'
 import { tabsInert } from '@shared/state/tab-workspace-bridge'
-import { toastError, toastSuccess, useToastStore, type ToastAction } from '@shared/state/toast'
+import { toastSuccess, useToastStore, type ToastAction } from '@shared/state/toast'
 
 import { composeSubmitErrorDetail } from './composeErrorText'
 import type { ComposeTabDraft } from './composeTabDraft'
@@ -127,7 +128,12 @@ export function putBackCompose(
     })
   if (payload === null) {
     keepForNextTime()
-    toastError(tr('undo.failed'))
+    // 内容已经留着了，不是「没能撤销」：说清去处，并给一个直接接着写的入口。
+    useToastStore.getState().push({
+      variant: 'info',
+      title: tr('compose.toast.keptForNextCompose'),
+      action: tabsInert() ? undefined : { label: tr('nav.composeNew'), onClick: () => openNewCompose() }
+    })
     return
   }
   ctx.api.email.draft(payload).then(

@@ -159,8 +159,11 @@ function TranslationErrorBanner({
   return (
     <div
       className={cn(
-        'mt-2 flex items-start gap-3 px-3 py-2 rounded-md',
-        'text-aux text-fail border border-fail/30 bg-fail/10'
+        'mt-2 flex items-start gap-3 px-3 py-2 rounded-md text-aux border',
+        // 译文已经显示着，只是没存下来：这是提醒，不是失败。
+        isCacheWriteFailed
+          ? 'text-warn border-warn/30 bg-warn/10'
+          : 'text-fail border-fail/30 bg-fail/10'
       )}
     >
       <Languages size={14} strokeWidth={2} className="shrink-0 mt-0.5" />
@@ -180,7 +183,10 @@ function TranslationErrorBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="shrink-0 px-2 py-1 rounded text-aux text-fail hover:bg-fail/15 transition-colors duration-fast inline-flex items-center gap-1"
+          className={cn(
+            'shrink-0 px-2 py-1 rounded text-aux transition-colors duration-fast inline-flex items-center gap-1',
+            isCacheWriteFailed ? 'text-warn hover:bg-warn/15' : 'text-fail hover:bg-fail/15'
+          )}
         >
           <RotateCcw size={11} strokeWidth={2} />
           {t('translate.retry')}
@@ -201,7 +207,8 @@ interface EmailDetailSubjectBarProps {
   subject: string | null | undefined
   langIsEn: boolean
   isTranslating: boolean
-  hasCache: boolean
+  /** 有能显示的译文：缓存里的，或这次翻译完但没写进缓存的。 */
+  hasTranslation: boolean
   showTranslation: boolean
   translateError: { code: string; message: string } | null
   onStartTranslate: () => void
@@ -215,7 +222,7 @@ export function EmailDetailSubjectBar({
   subject,
   langIsEn,
   isTranslating,
-  hasCache,
+  hasTranslation,
   showTranslation,
   translateError,
   onStartTranslate,
@@ -247,10 +254,10 @@ export function EmailDetailSubjectBar({
           </h1>
         </div>
 
-        {langIsEn && !isTranslating && (!hasCache || !showTranslation) && (
+        {langIsEn && !isTranslating && (!hasTranslation || !showTranslation) && (
           <button
             type="button"
-            onClick={hasCache ? onToggleTranslation : onStartTranslate}
+            onClick={hasTranslation ? onToggleTranslation : onStartTranslate}
             className={cn(
               'mt-2 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md',
               'text-aux text-coral border border-coral/30 bg-coral/10',
@@ -258,11 +265,11 @@ export function EmailDetailSubjectBar({
             )}
           >
             <Languages size={13} strokeWidth={2} />
-            {hasCache ? t('translate.showTranslation') : t('translate.inlineCta')}
+            {hasTranslation ? t('translate.showTranslation') : t('translate.inlineCta')}
             <Kbd shortcut="translate" className="ml-0.5" />
           </button>
         )}
-        {langIsEn && !isTranslating && hasCache && showTranslation && (
+        {langIsEn && !isTranslating && hasTranslation && showTranslation && (
           <div className="mt-2 inline-flex items-center gap-2">
             <HoverTip shortcut="translate" asChild>
               <button
@@ -301,7 +308,7 @@ export function EmailDetailSubjectBar({
         {translateError && (
           <TranslationErrorBanner
             error={translateError}
-            onRetry={() => (hasCache ? onRetranslate() : onStartTranslate())}
+            onRetry={() => (hasTranslation ? onRetranslate() : onStartTranslate())}
             onDismiss={onDismissTranslateError}
           />
         )}
@@ -339,7 +346,7 @@ export function EmailDetailMetaGrid({
     ...(email.mailbox
       ? [
           {
-            label: 'Mailbox',
+            label: t('emailDetail.props.mailbox'),
             value: (
               <span className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-coral/100" />
@@ -350,13 +357,13 @@ export function EmailDetailMetaGrid({
         ]
       : []),
     {
-      label: 'internal_id',
+      label: t('emailDetail.props.internalId'),
       value: <span className="font-mono text-aux -ml-px">{email.internal_id}</span>
     },
     ...(email.message_id
       ? [
           {
-            label: 'message_id',
+            label: t('emailDetail.props.messageId'),
             value: <span className="font-mono text-aux break-all -ml-px">{email.message_id}</span>
           }
         ]
@@ -364,7 +371,7 @@ export function EmailDetailMetaGrid({
     ...(email.notion_url
       ? [
           {
-            label: 'Notion URL',
+            label: t('emailDetail.props.notionUrl'),
             value: (
               <a
                 href={email.notion_url}

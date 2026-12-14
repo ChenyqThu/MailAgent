@@ -3,11 +3,14 @@ import type { TFunction } from 'i18next'
 import { Check, CheckCheck, Loader2, Sparkles, X, XCircle } from 'lucide-react'
 
 import type { Matter, MatterResourceListItem } from '@shared/api/types/matter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { cn } from '@shared/lib/cn'
 import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { matterResourceTitle } from './matterResource'
 import { useMatterMutation } from './matterMutation'
+import { MATTER_LOW_CONFIDENCE } from './matterVocab'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { useRejectSuggestions } from './suggestionReject'
 
@@ -64,10 +67,19 @@ export function MatterSuggestedResourceActions({
         <span className="min-w-0 flex-1">
           {reason}
           {confidence === null ? null : (
-            <span className="ml-1 whitespace-nowrap text-ink-fg-3">
-              ·{' '}
-              {t('matters.resource.suggestionConfidence', { value: Math.round(confidence * 100) })}
-            </span>
+            <HoverTip asChild text={t('matters.review.confidenceHint')}>
+              <span
+                className={cn(
+                  'ml-1 whitespace-nowrap',
+                  confidence < MATTER_LOW_CONFIDENCE ? 'text-warn' : 'text-ink-fg-3'
+                )}
+              >
+                ·{' '}
+                {t('matters.resource.suggestionConfidence', {
+                  value: Math.round(confidence * 100)
+                })}
+              </span>
+            </HoverTip>
           )}
         </span>
       </div>

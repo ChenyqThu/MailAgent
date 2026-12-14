@@ -26,6 +26,7 @@ import {
 
 import type { JobEnqueueResult } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
+import { offerUndo } from '@shared/lib/deferredCommit'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useArchiveEmail } from '@shared/hooks/useArchiveEmail'
 import {
@@ -36,7 +37,7 @@ import {
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
-import { useTogglePin } from '@shared/hooks/usePinnedSync'
+import { useSetPinnedBatch } from '@shared/hooks/usePinnedSync'
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -110,7 +111,7 @@ export function BatchActionBar({
   const canMove = useMailBackendKind() !== 'applescript'
   const archive = useArchiveEmail()
   const moveToFolder = useMoveToFolder()
-  const togglePin = useTogglePin()
+  const setPinnedBatch = useSetPinnedBatch()
   const [resyncConfirm, setResyncConfirm] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
@@ -225,15 +226,34 @@ export function BatchActionBar({
   const runMoveTo = (imapName: string, label: string): void =>
     runMove((ids, onFailed) => void moveToFolder(ids, imapName, label, { onFailed }))
 
-  // 置顶：勾选的全都置顶了就全部取消，否则把没置顶的置顶。
+  // 置顶：勾选的全都置顶了就全部取消，否则把没置顶的置顶。整批全有或全无，只给一条提示。
   const pinnedIds = usePinned((s) => s.pinned)
   const selectedAllPinned = !empty && selectedIds.every((id) => pinnedIds.includes(id))
   const runTogglePin = (): void => {
     if (empty) return
     const target = !selectedAllPinned
-    const ids = selectedIds.filter((id) => usePinned.getState().pinned.includes(id) !== target)
-    for (const id of ids) void togglePin(id)
+    const selection = [...selectedIds]
+    const ids = selection.filter((id) => usePinned.getState().pinned.includes(id) !== target)
+    const startedIn = filterKey
     clear()
+    void setPinnedBatch(ids, target).then((result) => {
+      if (!result.ok) {
+        toastFailure({
+          title: t(target ? 'batchToast.pinFailed' : 'batchToast.unpinFailed', { n: ids.length }),
+          error: result.error,
+          t
+        })
+        restoreSelection(selection, startedIn)
+        return
+      }
+      offerUndo({
+        title: t(target ? 'batchToast.pinned' : 'batchToast.unpinned', { n: ids.length }),
+        undo: async () => {
+          const back = await setPinnedBatch(ids, !target)
+          if (!back.ok) throw back.error
+        }
+      })
+    })
   }
   const pinLabel = t(selectedAllPinned ? 'batchbar.unpin' : 'batchbar.pin')
 

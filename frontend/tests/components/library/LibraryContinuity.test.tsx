@@ -262,15 +262,22 @@ describe('资料库：按键', () => {
     fireEvent.change(box, { target: { value: '改过' } })
     press('s', { metaKey: true })
     press('s', { metaKey: true })
-    await waitFor(() => expect(box.isConnected).toBe(false))
+    await waitFor(() => expect(useLibraryDrafts.getState().drafts[1]).toBeUndefined())
     expect(api.writeFile).toHaveBeenCalledTimes(1)
     expect(api.writeFile).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ content: '改过', expected_hash: 'h1' })
     )
+    // 存完留在编辑里，焦点还在编辑框：接着打字不会触发资料库的单键命令。
+    expect(box.isConnected).toBe(true)
+    expect(document.activeElement).toBe(box)
+    press('n')
+    press('h')
+    expect(box.isConnected).toBe(true)
+    expect(document.activeElement).toBe(box)
   })
 
-  test('保存中按钮写「正在保存…」；存好不弹提示，正文上方短暂写「已保存」', async () => {
+  test('保存中按钮写「正在保存…」；存好不弹提示，保存按钮旁短暂写「已保存」', async () => {
     renderPage()
     await openFile(1)
     press('Enter')
@@ -282,8 +289,12 @@ describe('资料库：按键', () => {
     const saving = await screen.findByRole('button', { name: i18n.t('library.preview.saving') })
     expect(saving.getAttribute('aria-busy')).toBe('true')
     await act(async () => finish({ ...FILES[0], content_hash: 'h2' }))
-    await waitFor(() => expect(box.isConnected).toBe(false))
-    expect(screen.getByText(i18n.t('library.preview.savedInline'))).toBeTruthy()
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('library.preview.savedInline'))).toBeTruthy()
+    )
+    // 点按钮存的也留在编辑里，焦点交还编辑框。
+    expect(box.isConnected).toBe(true)
+    await waitFor(() => expect(document.activeElement).toBe(box))
     expect(useToastStore.getState().items).toEqual([])
   })
 
@@ -742,5 +753,49 @@ describe('资料库：没保存的修改', () => {
     fireEvent.click(entry)
     fireEvent.click(await screen.findByRole('menuitem', { name: /b\.md/ }))
     await waitFor(() => expect(useLibraryTree.getState().selectedFileId).toBe(2))
+  })
+
+  test('只是一时读不到（后台服务没连上）：不当成已删除，草稿不丢，点一下照常去打开', async () => {
+    const draft = { text: '没存', note: '', baseHash: 'h1' }
+    useLibraryDrafts.setState({ drafts: { 405: draft } })
+    api.file.mockImplementation(async (id: number) => {
+      if (id === 405) throw Object.assign(new Error('offline'), { code: 'E_NETWORK' })
+      return FILES.find((f) => f.id === id)
+    })
+    renderPage()
+    fireEvent.click(await screen.findByTestId('library-drafts-entry'))
+    const item = await screen.findByRole('menuitem', {
+      name: new RegExp(i18n.t('library.tree.draftUnreadable'))
+    })
+    expect(item.textContent).not.toContain(i18n.t('library.tree.draftGone'))
+    expect(item.textContent).not.toContain(i18n.t('library.tree.draftDiscard'))
+    const reads = api.file.mock.calls.filter(([id]) => id === 405).length
+    fireEvent.click(item)
+    expect(useLibraryDrafts.getState().drafts[405]).toEqual(draft)
+    // 照常去打开这个文件（这次还是读不到，由打开那一步说明原因）。
+    await waitFor(() =>
+      expect(api.file.mock.calls.filter(([id]) => id === 405).length).toBe(reads + 1)
+    )
+  })
+
+  test('文件读不到了：不显示内部编号，写「已删除的文件」，点一下丢弃这份草稿，可撤销', async () => {
+    const draft = { text: '没存', note: '', baseHash: 'h1' }
+    useLibraryDrafts.setState({ drafts: { 404: draft } })
+    api.file.mockImplementation(async (id: number) => {
+      if (id === 404) throw Object.assign(new Error('gone'), { code: 'E_NOT_FOUND' })
+      return FILES.find((f) => f.id === id)
+    })
+    renderPage()
+    const entry = await screen.findByTestId('library-drafts-entry')
+    fireEvent.click(entry)
+    const item = await screen.findByRole('menuitem', { name: /已删除的文件/ })
+    expect(item.textContent).toContain('丢弃这份草稿')
+    expect(item.textContent).not.toContain('#404')
+    fireEvent.click(item)
+    expect(useLibraryDrafts.getState().drafts[404]).toBeUndefined()
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.action?.kind).toBe('undo')
+    act(() => useToastStore.getState().runAction(toast!.id))
+    expect(useLibraryDrafts.getState().drafts[404]).toEqual(draft)
   })
 })

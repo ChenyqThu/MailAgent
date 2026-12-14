@@ -56,6 +56,8 @@
     }
   },
   "list": {
+    "unsent": "有 {n} 封没发出",
+    "unsentHint": "点一下放回撰写窗口",
     "category": {
       "product": "💼 产品管理",
       "meeting": "🤝 会议通知",
@@ -79,7 +81,7 @@
       "exit": "退出批量模式"
     },
     "filter": {
-      "button": "过滤邮件",
+      "button": "筛选邮件",
       "priority": "优先级",
       "category": "类别",
       "reset": "清除筛选",
@@ -89,7 +91,7 @@
       "flagMark": "旗标",
       "done": "已完成",
       "toMe": "收件人是我",
-      "hasAttach": "具有附件"
+      "hasAttach": "有附件"
     },
     "folder": {
       "trigger": "切换文件夹",
@@ -128,6 +130,12 @@
     }
   },
   "emailDetail": {
+    "props": {
+      "mailbox": "所在文件夹",
+      "internalId": "本地编号",
+      "messageId": "邮件 ID（Message-ID）",
+      "notionUrl": "Notion 页面"
+    },
     "bodyAria": "邮件正文",
     "bodyLoadingAria": "正在加载邮件正文",
     "loading": "加载中…",
@@ -136,7 +144,7 @@
       "hint": "想继续编辑，请在提示消失前点「撤销」。"
     },
     "notionOpen": "打开",
-    "threadCount": "本对话 {n, plural, =1 {1 封} other {# 封}}",
+    "threadCount": "本线程 {n, plural, =1 {1 封} other {# 封}}",
     "viewSource": "查看原文 (.eml)",
     "viewSourceBlocked": "查看原文 · 等待 Sprint 14 接 mailagent debug email-source",
     "moreProps": "{n, plural, =1 {更多属性 · 1} other {更多属性 · #}}",
@@ -179,7 +187,7 @@
       "loadError": "无法加载图片。"
     },
     "attachmentBar": {
-      "title": "本对话附件",
+      "title": "本线程附件",
       "thisMessage": "本封",
       "downloadAll": "全部下载",
       "loading": "加载中…",
@@ -305,8 +313,8 @@
     "archive": "归档",
     "archiveBlocked": "邮件源为 Mail.app 时不能归档，可改用「标记完成」",
     "flagUnknown": "还不知道这封邮件是否已完成，暂时不能改旗标",
-    "resync": "重传 Notion",
-    "resyncPending": "重传中…",
+    "resync": "覆盖 Notion 页面…",
+    "resyncPending": "正在覆盖 Notion 页面…",
     "llmRun": "重新分析",
     "followupAgent": "为此线程建立跟进 Agent",
     "llmRunPending": "正在分析…",
@@ -395,7 +403,7 @@
     },
     "attachmentRemove": "移除 {name}",
     "attachmentFailed": "上传失败",
-    "forwardAttachError": "原邮件附件加载失败，重试成功前无法发送",
+    "forwardAttachError": "原邮件的附件没能加载，重新加载成功之前不能发送",
     "attachTray": {
       "summary": "{n} 个附件 · {size} / {max} MB",
       "failedCount": "· {n} 个失败",
@@ -459,7 +467,6 @@
     "loadingPlan": "加载中…",
     "planError": "没能自动填好收件人和引用原文",
     "planErrorHint": "可以自己填写收件人后照常发送，或点「重试」。",
-    "planRetry": "重试",
     "draftLoadError": "没能打开这封草稿",
     "recovered": "已恢复上次没发出的内容",
     "recoveredTrimmed": "已恢复上次没发出的内容。正文里的图片或部分格式没有保留，需要重新添加。",
@@ -581,6 +588,9 @@
       "sendNotSent": "邮件没有发出",
       "sendResultUnknown": "不确定邮件有没有发出，请先到「已发送」确认，再决定是否重发",
       "reopen": "重新打开",
+      "sendFailedKept": "关掉也不会丢，下次在这里写信时会接着写。",
+      "sendFailedKeptWith": "{reason}关掉也不会丢，下次在这里写信时会接着写。",
+      "keptForNextCompose": "原来的位置正被占用，内容已经留着，下次写邮件时会接着写",
       "putInDrafts": "没能放回撰写窗口，已存到草稿箱",
       "savedAsDraft": "已存为草稿",
       "openDraft": "打开草稿",
@@ -613,6 +623,7 @@
     "signature": "签名",
     "signatureInsert": "在光标处插入签名",
     "signatureEmpty": "还没有签名，可以在「设置 → 账户与同步」里添加",
+    "signatureEmptyGo": "还没有签名。点一下去「设置 → 账户与同步」添加，回来时正在写的内容还在",
     "importance": "重要性",
     "importanceHigh": "高",
     "importanceNormal": "普通",
@@ -631,11 +642,11 @@
     "draftFailAuto": "系统没有允许 MailAgent 控制 Mail.app。请到「系统设置 → 隐私与安全性 → 自动化」里打开。",
     "draftFailMail": "Mail.app 没有响应。请确认它已经打开，再点一次起草。",
     "draftFailGeneric": "没能创建草稿",
-    "resyncOk": "已重传到 Notion",
+    "resyncOk": "已覆盖 Notion 页面",
     "resyncOkDry": "试跑完成，没有写入任何内容",
-    "resyncFailAuth": "还没有配置重传所需的访问密钥。请到「设置」里填写后再试。",
-    "resyncFailPm2": "后台邮件同步正在运行，暂时无法重传。请等同步结束后再试。",
-    "resyncFailGeneric": "重传失败",
+    "resyncFailAuth": "还没有配置写入 Notion 所需的访问密钥。请到「设置」里填写后再试。",
+    "resyncFailPm2": "后台邮件同步正在运行，暂时无法写入 Notion。请等同步结束后再试。",
+    "resyncFailGeneric": "没能覆盖 Notion 页面",
     "archiveOk": "已归档",
     "archiveFail": "归档失败",
     "movePartial": "{n} 封没能移走，已放回列表",
@@ -650,11 +661,11 @@
     "llmFailNotSynced": "这封邮件还没写入 Notion，写入后再试。"
   },
   "toolbarConfirm": {
-    "resyncTitle": "重传到 Notion？",
-    "resyncBody": "重传会用这封邮件的当前内容覆盖 Notion 页面。可以先试跑看看会改动什么（不写入），也可以直接重传。",
+    "resyncTitle": "覆盖 Notion 页面？",
+    "resyncBody": "会用这封邮件的当前内容覆盖 Notion 页面。可以先试跑看看会改动什么（不写入），也可以直接覆盖。",
     "resyncDry": "先试跑（不写入）",
     "resyncReal": "覆盖 Notion 页面",
-    "resyncBatchTitle": "重传 {n} 封邮件到 Notion？",
+    "resyncBatchTitle": "用 {n} 封邮件的内容覆盖 Notion 页面？",
     "resyncBatchBody": "会用这些邮件的当前内容覆盖 {n} 个 Notion 页面，覆盖后不能还原。",
     "resyncBatchReal": "覆盖 {n} 个页面",
     "cancel": "取消"
@@ -676,8 +687,8 @@
     "moveTo": "移到…",
     "moveInbox": "收件箱",
     "moveNoFolders": "还没有同步其他文件夹",
-    "resync": "重传 Notion",
-    "resyncMenu": "重传 Notion…",
+    "resync": "覆盖 Notion 页面",
+    "resyncMenu": "覆盖 Notion 页面…",
     "collapsedNote": "其中 {n} 封在折叠的分组里",
     "estimate": "预估 ~{seconds}s · ${cost}",
     "exit": "退出",
@@ -717,7 +728,11 @@
     "cancelBody": "再次按取消立即终止当前任务并保留已完成的进度。",
     "cancelStop": "停止排队",
     "cancelForce": "立即终止",
-    "cancelKeep": "继续"
+    "cancelKeep": "继续",
+    "pinned": "已置顶 {n} 封",
+    "unpinned": "已取消置顶 {n} 封",
+    "pinFailed": "没能置顶这 {n} 封，已全部恢复原状",
+    "unpinFailed": "没能取消置顶这 {n} 封，已全部恢复原状"
   },
   "search": {
     "placeholder": "搜索邮件…",
@@ -759,7 +774,7 @@
     "loadFailed": "线程加载失败",
     "count": "{n, plural, =1 {1 封} other {# 封}}",
     "current": "当前",
-    "bundleTitle": "对话中早期邮件",
+    "bundleTitle": "线程中较早的邮件",
     "bundleSummary": "{n, plural, =1 {1 封早期邮件} other {# 封早期邮件}}",
     "expandAll": "全部展开",
     "collapseAll": "全部收起",
@@ -767,7 +782,7 @@
   },
   "llm": {
     "title": "AI 用量",
-    "subtitle": "统一监控 AI 网关实时用量、提示词缓存命中率、探测诊断与邮件 AI 流水线状态。",
+    "subtitle": "看 AI 用了多少、缓存命中了多少、自检是否通过，以及邮件预处理的进度。",
     "emailPipelineTitle": "邮件 AI 预处理流水线",
     "emailPipelineSubtitle": "后台自动分类、抽取与摘要任务的成功率、延迟与按模型分布。",
     "loading": "加载中…",
@@ -808,7 +823,7 @@
     "selftestRequestFailed": "没能检查配置",
     "selftestMissing": "没有填写：{name}",
     "selftestModel": "主模型",
-    "selftestApiBase": "API Base",
+    "selftestApiBase": "服务地址",
     "selftestFallback": "备用模型"
   },
   "kos": {
@@ -818,7 +833,7 @@
       "failed": "失败",
       "pendingRetry": "待重试积压 {n} 封（全量）",
       "skipped": "已跳过",
-      "skippedHint": "被优先级门槛过滤",
+      "skippedHint": "优先级低于门槛，没有入库",
       "dead": "需人工介入（全量）",
       "deadHint": "需人工介入，见下方错误码分布",
       "deadNone": "无需人工介入",

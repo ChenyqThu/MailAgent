@@ -126,7 +126,7 @@ describe('标签创建流（设计 TagPicker + StylePicker）', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '样式' }))
     fireEvent.click(await screen.findByRole('button', { name: '方块' }))
-    fireEvent.click(screen.getByRole('button', { name: '严重色' }))
+    fireEvent.click(screen.getByRole('button', { name: '红' }))
     fireEvent.click(screen.getByText('创建标签「上线」'))
 
     await waitFor(() =>

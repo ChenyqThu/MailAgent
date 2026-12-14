@@ -651,12 +651,14 @@ describe('存草稿的同时又改了内容，再按 Esc', () => {
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:502'])
   })
 
-  test('第二次没存成：留在撰写里，标签指向第一次存成的草稿', async () => {
+  test('第二次没存成：照样关掉，提示能重新打开，标签指向第一次存成的草稿', async () => {
     api.email.draft.mockRejectedValue(new Error('boom'))
     const { onClose, finish } = await saveThenTypeThenEsc()
     await finish(FIRST)
     await waitFor(() => expect(hasToast('草稿没能保存，内容已保留')).toBe(true))
-    expect(onClose).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    const failed = useToastStore.getState().items.find((i) => i.title === '草稿没能保存，内容已保留')
+    expect(failed?.action?.label).toBe('重新打开')
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:501'])
   })
 })

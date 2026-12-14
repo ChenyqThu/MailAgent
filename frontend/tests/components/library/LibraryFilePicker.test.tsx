@@ -245,7 +245,7 @@ describe('资料库文件选择器', () => {
     renderPicker()
     fireEvent.click(screen.getByRole('tab', { name: '搜索' }))
     fireEvent.change(screen.getByTestId('library-search-input'), { target: { value: '合同' } })
-    fireEvent.click(await screen.findByRole('button', { name: i18n.t('library.search.retry') }))
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('common.reload') }))
     expect(await screen.findByLabelText('合同.pdf')).toBeTruthy()
   })
 

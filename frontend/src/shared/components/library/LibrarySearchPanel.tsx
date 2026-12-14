@@ -42,6 +42,8 @@ import { formatFileSize } from '@shared/format'
 import { useQueryView } from '@shared/hooks/useQueryView'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
+import { scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
 
 import {
   displayName,
@@ -56,6 +58,28 @@ import {
 import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hooks'
 import { DraftPill, Notice, Pill } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
+
+const SEMANTIC_NOTE_HIDDEN_KEY = 'mailagent.library.semanticNoteHidden.v1'
+
+/** 「没开语义检索」那句说明每次搜索都会出现；用户点过「不再提示」就记下来，跨重启有效。 */
+function useSemanticNoteHidden(): [boolean, () => void] {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return window.localStorage.getItem(SEMANTIC_NOTE_HIDDEN_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const hide = (): void => {
+    setHidden(true)
+    try {
+      window.localStorage.setItem(SEMANTIC_NOTE_HIDDEN_KEY, '1')
+    } catch {
+      // 存储不可用：这次会话里收起就好。
+    }
+  }
+  return [hidden, hide]
+}
 
 /** 服务端单次最多给 100 条；「显示更多」每次多要一页，到顶为止。 */
 const SEARCH_MAX_LIMIT = 100
@@ -239,6 +263,7 @@ export function LibrarySearchResults({
   const metaCls = useCjkMonoSwap('text-meta')
   const router = useRouter({ warn: false })
   const api = useLibraryApi()
+  const [semanticNoteHidden, hideSemanticNote] = useSemanticNoteHidden()
   const trimmed = query.trim()
   // 「显示更多」加大的条数只对当时那个词有效，换了词回到一页。
   const [more, setMore] = useState({ query: '', limit: SEARCH_PAGE_LIMIT })
@@ -267,7 +292,6 @@ export function LibrarySearchResults({
       <QueryErrorState
         title={t('library.search.failed')}
         hint={libraryErrorText(search.error, t)}
-        retryLabel={t('library.search.retry')}
         onRetry={() => void search.refetch()}
         error={search.error}
         className="py-16"
@@ -283,7 +307,14 @@ export function LibrarySearchResults({
   const openSemanticSettings =
     router === undefined
       ? null
-      : (): void => void router.navigate({ to: '/settings', search: { tab: 'realtime' } })
+      : (): void => {
+          void router.navigate({
+            to: '/settings',
+            search: { tab: 'realtime', anchor: SETTINGS_ANCHORS.librarySemantic }
+          })
+          scrollToAnchorWhenReady(SETTINGS_ANCHORS.librarySemantic)
+        }
+  const showSemanticNote = semantic?.available === false && !semanticNoteHidden
   const row = (hit: LibrarySearchHit): ReactElement => (
     <HitRow key={hit.id ?? `a:${hit.attachment_id}`} hit={hit} onSelect={() => onSelectFile(hit)} />
   )
@@ -310,19 +341,28 @@ export function LibrarySearchResults({
               </span>
             ) : null}
             {/* 语义检索没开：附在数量后面说一句，不顶掉数量；给去设置里开的入口。 */}
-            {semantic?.available === false ? (
+            {showSemanticNote ? (
               <>
                 {addressable.length > 0 ? <span aria-hidden>·</span> : null}
                 <span className="text-ink-fg-3">{t('library.search.noSemantic')}</span>
               </>
             ) : null}
-            {semantic?.available === false && openSemanticSettings ? (
+            {showSemanticNote && openSemanticSettings ? (
               <button
                 type="button"
                 className="text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
                 onClick={openSemanticSettings}
               >
                 {t('library.search.enableSemantic')}
+              </button>
+            ) : null}
+            {showSemanticNote ? (
+              <button
+                type="button"
+                className="text-ink-fg-3 hover:text-ink-fg-1"
+                onClick={hideSemanticNote}
+              >
+                {t('library.search.hideSemanticNote')}
               </button>
             ) : null}
           </>
@@ -335,7 +375,7 @@ export function LibrarySearchResults({
               {t('library.search.failed')}
               <Button size="sm" variant="secondary" onClick={() => void search.refetch()}>
                 <RotateCcw size={13} aria-hidden />
-                {t('library.search.retry')}
+                {t('common.reload')}
               </Button>
             </span>
           </Notice>

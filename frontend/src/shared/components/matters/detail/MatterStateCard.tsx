@@ -15,7 +15,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useDraft } from '@shared/hooks/useDraft'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
-import { formatMatterAgo } from '@shared/lib/matterDerive'
+import { formatMatterAgo, formatMatterDateTime } from '@shared/lib/matterDerive'
 
 import { isEscapeKey, isSubmitKey } from '../matterKeys'
 import { MatterSectionLabel } from './MatterDetailControls'
@@ -45,7 +45,7 @@ export function StateCard({
   onRegenerate?: () => void
   regenerating?: boolean
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const microCls = useCjkMonoSwap('text-micro')
   const hintId = useId()
   const draftKey = `${matter.public_id}:summary`
@@ -213,7 +213,7 @@ export function StateCard({
                 {matter.summary_at != null ? (
                   <span>
                     {t('matters.state.summaryUpdatedAt', {
-                      time: new Date(matter.summary_at).toLocaleString()
+                      time: formatMatterDateTime(matter.summary_at, i18n.language)
                     })}
                   </span>
                 ) : null}

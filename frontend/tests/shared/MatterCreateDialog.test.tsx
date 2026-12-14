@@ -53,10 +53,10 @@ test('shows explainable duplicate candidates without blocking creation', async (
   expect(await view.findByText('Existing vendor launch')).toBeTruthy()
   expect(view.getByText(reasonLabel)).toBeTruthy()
   expect(view.getByText(new RegExp(evidence))).toBeTruthy()
-  expect(view.getByText('匹配置信度 84%')).toBeTruthy()
+  expect(view.getByText('相似 84%')).toBeTruthy()
   expect(view.getByText('没有合适的就忽略这些提示，继续创建。')).toBeTruthy()
 
-  fireEvent.click(view.getByRole('button', { name: /加入已有事项/ }))
+  fireEvent.click(view.getByRole('button', { name: /添加到已有事项/ }))
   await waitFor(() => expect(onUseExisting).toHaveBeenCalledWith(expect.objectContaining({
     matter: expect.objectContaining({ public_id: 'MAT-0012' })
   }), 'thread'))

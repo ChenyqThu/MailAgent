@@ -30,6 +30,7 @@ import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError, type DescribedError } from '@shared/lib/describeError'
+import { formatMatterDateTime } from '@shared/lib/matterDerive'
 import { toastSuccess, useToastStore } from '@shared/state/toast'
 
 import { isDialogEscape, isSubmitKey } from './matterKeys'
@@ -636,13 +637,15 @@ export function MatterAgentConfigModal({
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-fg-3">{t('matters.agentBinding.next')}</dt>
                 <dd className="text-ink-fg-1">
-                  {next && next.kind === 'run' ? new Date(next.utcMs).toLocaleString() : '—'}
+                  {next && next.kind === 'run' ? formatMatterDateTime(next.utcMs, i18n.language) : '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-fg-3">{t('matters.agentBinding.last')}</dt>
                 <dd className="text-ink-fg-1">
-                  {latest?.completed_at ? new Date(latest.completed_at).toLocaleString() : '—'}
+                  {latest?.completed_at
+                    ? formatMatterDateTime(latest.completed_at, i18n.language)
+                    : '—'}
                 </dd>
               </div>
             </dl>

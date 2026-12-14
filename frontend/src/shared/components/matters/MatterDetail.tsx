@@ -47,7 +47,7 @@ import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
-import { formatMatterAgo } from '@shared/lib/matterDerive'
+import { formatMatterAgo, formatMatterDateTime } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { openMatterChat, startMatterChatWithPrompt } from '@shared/state/ai-chat-panel'
@@ -809,7 +809,7 @@ export function MatterDetail({
         t('matters.agentBinding.title')
       } · ${scheduleLabel ?? t('matters.runs.manual')}${
         nextRun && nextRun.kind === 'run'
-          ? ` · ${t('matters.agentBinding.next')} ${new Date(nextRun.utcMs).toLocaleString()}`
+          ? ` · ${t('matters.agentBinding.next')} ${formatMatterDateTime(nextRun.utcMs, i18n.language)}`
           : ''
       }`
     : t('matters.detail.agentUnbound')
@@ -949,7 +949,7 @@ export function MatterDetail({
                 <span aria-hidden className="text-ink-fg-3">
                   ·
                 </span>
-                <span title={new Date(matter.created_at).toLocaleString()}>
+                <span title={formatMatterDateTime(matter.created_at, i18n.language)}>
                   {t('matters.detail.created', {
                     date: formatMatterAgo(matter.created_at, now, i18n.language || 'zh-CN')
                   })}
@@ -1191,8 +1191,8 @@ export function MatterDetail({
                     portal
                     text={
                       oldestUpdate.agent_run_id == null
-                        ? new Date(oldestUpdate.created_at).toLocaleString()
-                        : `${new Date(oldestUpdate.created_at).toLocaleString()}\n${t('matters.review.run', { id: oldestUpdate.agent_run_id })}`
+                        ? formatMatterDateTime(oldestUpdate.created_at, i18n.language)
+                        : `${formatMatterDateTime(oldestUpdate.created_at, i18n.language)}\n${t('matters.review.run', { id: oldestUpdate.agent_run_id })}`
                     }
                   >
                     <span>
@@ -1417,8 +1417,16 @@ export function MatterDetail({
                 data-autofocus
                 value={deleteConfirmation}
                 onChange={(event) => setDeleteConfirmation(event.target.value)}
+                readOnly={permanentDelete.isPending}
                 onKeyDown={(event) => {
-                  if (isEnterKey(event) && canDelete) permanentDelete.mutate()
+                  if (
+                    isEnterKey(event) &&
+                    !event.repeat &&
+                    canDelete &&
+                    !permanentDelete.isPending
+                  ) {
+                    permanentDelete.mutate()
+                  }
                 }}
                 aria-labelledby="matter-delete-title"
                 aria-describedby="matter-delete-hint"

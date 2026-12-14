@@ -26,6 +26,8 @@
 
 import { create } from 'zustand'
 
+import type { CalendarEventAttendee } from '@shared/api/types'
+
 /** 乐观 override 存活时长 (ms)。见文件头: 盖住 8s 撤销窗口 + 60s worker 回填 + 余量。 */
 export const OVERRIDE_TTL_MS = 90_000
 
@@ -36,6 +38,9 @@ export interface CalendarTimeOverride {
   isAllDay?: boolean
   summary?: string
   location?: string
+  /** 带与会者的编辑要等撤销窗口过了才提交：这期间抽屉和再次编辑按改后的名单和描述显示。 */
+  attendees?: CalendarEventAttendee[]
+  description?: string
 }
 
 interface OverrideStore {

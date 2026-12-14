@@ -32,8 +32,10 @@ import { Pill } from '@shared/components/library/parts'
 import { formatFileSize } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { toastSuccess } from '@shared/state/toast'
 
+import { AI_TAB_ANCHOR_SCROLL_MT } from './aiTabAnchors'
 import { Row } from './parts/Row'
 import { Section } from './parts/Section'
 
@@ -342,7 +344,11 @@ function SemanticSection(): ReactElement {
 
   if (data === undefined) {
     return (
-      <Section title={t('library.settings.semanticTitle')}>
+      <Section
+        id={SETTINGS_ANCHORS.librarySemantic}
+        className={AI_TAB_ANCHOR_SCROLL_MT}
+        title={t('library.settings.semanticTitle')}
+      >
         {status.isError ? (
           <QueryErrorState
             title={t('library.settings.semanticLoadError')}
@@ -371,7 +377,11 @@ function SemanticSection(): ReactElement {
   }
 
   return (
-    <Section title={t('library.settings.semanticTitle')}>
+    <Section
+      id={SETTINGS_ANCHORS.librarySemantic}
+      className={AI_TAB_ANCHOR_SCROLL_MT}
+      title={t('library.settings.semanticTitle')}
+    >
       <Row
         label={t('library.settings.providerTitle')}
         helper={

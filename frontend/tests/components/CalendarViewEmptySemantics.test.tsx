@@ -14,8 +14,9 @@ import type {
   CalendarSyncStateItem
 } from '../../src/shared/api/types'
 
-const { eventsState, agendaState, syncState, trigger } = vi.hoisted(() => ({
+const { eventsState, agendaState, syncState, trigger, navigate } = vi.hoisted(() => ({
   trigger: vi.fn(),
+  navigate: vi.fn(),
   eventsState: {
     data: [] as CalendarEventOccurrence[] | undefined,
     isLoading: false,
@@ -85,7 +86,7 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
 // useAgendaEntryClick 链上的 useNavigate — 测试无 RouterProvider, 换 no-op。
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
-  return { ...actual, useNavigate: () => vi.fn() }
+  return { ...actual, useNavigate: () => navigate }
 })
 
 import { DayView } from '../../src/shared/components/calendar/views/DayView'
@@ -115,6 +116,7 @@ afterEach(() => {
   syncState.isLoading = false
   syncState.pending = false
   trigger.mockReset()
+  navigate.mockReset()
 })
 
 describe('WeekView 空态三语义 (S7)', () => {
@@ -168,10 +170,22 @@ describe('空态的下一步', () => {
     expect(screen.queryByRole('button', { name: '新建日程' })).toBeNull()
   })
 
-  test('同步失败 → 说清原因, 不露原始报错; 「重新同步」同步中置灰', () => {
+  test('登录失效 → 主动作是「去重新登录」, 打开「设置 → 账户与同步」, 不再叫人重新同步', () => {
     syncState.data = [makeSyncRow({ last_error: 'CalDAV 401 Unauthorized' })]
-    const { rerender } = render(<WeekView onSelect={() => {}} />)
+    render(<WeekView onSelect={() => {}} />)
     expect(screen.getByText(/邮箱登录已失效/)).toBeTruthy()
+    expect(screen.queryByText(/CalDAV/)).toBeNull()
+    expect(screen.queryByText(/点「重新同步」/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '重新同步' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '去重新登录' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'accounts' } })
+    expect(trigger).not.toHaveBeenCalled()
+  })
+
+  test('同步失败 → 说清原因, 不露原始报错; 「重新同步」同步中置灰', () => {
+    syncState.data = [makeSyncRow({ last_error: 'ConnectionRefusedError: CalDAV down' })]
+    const { rerender } = render(<WeekView onSelect={() => {}} />)
+    expect(screen.getByText(/连不上 Exchange 日历/)).toBeTruthy()
     expect(screen.queryByText(/CalDAV/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '重新同步' }))
     expect(trigger).toHaveBeenCalledTimes(1)

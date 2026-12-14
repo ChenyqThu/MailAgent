@@ -90,7 +90,7 @@ describe('MatterContextTab', () => {
 
     expect(view.getAllByText('待确认').length).toBeGreaterThan(0)
     expect(view.getByText('同一会话中的近期回复')).toBeTruthy()
-    expect(view.getByText(/置信度 76%/)).toBeTruthy()
+    expect(view.getByText(/把握 76%/)).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: /确认关联/ }))
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))

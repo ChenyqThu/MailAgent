@@ -46,6 +46,8 @@ import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { usesCommandKey } from '../../src/shared/lib/formatShortcut'
 import { useCommandContext } from '../../src/shared/state/command-context'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
+import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
+import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
 
 const ME = 'me@example.test'
 const BOSS = 'boss@example.test'
@@ -214,5 +216,25 @@ describe('详情读不到', () => {
     expect(await screen.findByText('没读到描述和重复规则')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(detailRefetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('刚改过、还没同步回来', () => {
+  afterEach(() => useCalendarTimeOverrides.getState()._reset())
+
+  test('与会者和描述按改后的显示', async () => {
+    const o = occ({ attendees: [{ email: 'alice@x.test', name: 'Alice' }] })
+    detailState.data = { ical_uid: 'uid-1', rrule: '', description: '旧议程' }
+    useCalendarTimeOverrides.getState().set(occurrenceKey(o), {
+      description: '新议程',
+      attendees: [
+        { email: 'alice@x.test', name: 'Alice' },
+        { email: 'bob@x.test', name: 'Bob' }
+      ]
+    })
+    renderDrawer(o)
+    expect(await screen.findByText('新议程')).toBeTruthy()
+    expect(screen.queryByText('旧议程')).toBeNull()
+    expect(screen.getByText(/Bob/)).toBeTruthy()
   })
 })

@@ -106,6 +106,8 @@ afterEach(() => {
   })
 })
 
+const monthName = (d: Date): string => d.toLocaleDateString('zh-CN', { month: 'long' })
+
 describe('CalendarSourcePanel — 分组与成员', () => {
   test('三组恒在; 窗口内没条目的组给空态短句而不是藏起来', () => {
     const { container } = render(<CalendarSourcePanel />)
@@ -113,9 +115,16 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     expect(checkedOf(/事项日历/)).toBe('true')
     expect(checkedOf(/Agent 日历/)).toBe('true')
     expect(container.querySelectorAll('.cal-srcgroup')).toHaveLength(3)
-    expect(screen.getByText('本月没有事项排期')).toBeTruthy()
-    expect(screen.getByText('本月没有 Agent 排程')).toBeTruthy()
+    expect(screen.getByText(`${monthName(new Date())}没有事项排期`)).toBeTruthy()
+    expect(screen.getByText(`${monthName(new Date())}没有 Agent 排程`)).toBeTruthy()
     expect(screen.getByText('还没有同步到任何邮箱日历')).toBeTruthy()
+  })
+
+  test('翻到别的月份：空态写出是哪个月，不说「本月」', () => {
+    useCalendarView.setState({ currentDate: new Date(2027, 2, 18) })
+    render(<CalendarSourcePanel />)
+    expect(screen.getByText(`${monthName(new Date(2027, 2, 18))}没有事项排期`)).toBeTruthy()
+    expect(screen.queryByText(/本月/)).toBeNull()
   })
 
   test('还在读时说正在读取，不先闪一句「没有」', () => {
@@ -124,8 +133,8 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     render(<CalendarSourcePanel />)
     expect(screen.getAllByText('正在读取…')).toHaveLength(3)
     expect(screen.queryByText('还没有同步到任何邮箱日历')).toBeNull()
-    expect(screen.queryByText('本月没有事项排期')).toBeNull()
-    expect(screen.queryByText('本月没有 Agent 排程')).toBeNull()
+    expect(screen.queryByText(/月没有事项排期/)).toBeNull()
+    expect(screen.queryByText(/月没有 Agent 排程/)).toBeNull()
   })
 
   test('读失败时说没能读取，不说成「没有」', () => {
@@ -135,7 +144,7 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     namesState.isError = true
     render(<CalendarSourcePanel />)
     expect(screen.getAllByText('没能读取')).toHaveLength(3)
-    expect(screen.queryByText('本月没有事项排期')).toBeNull()
+    expect(screen.queryByText(/月没有事项排期/)).toBeNull()
     expect(screen.queryByText('还没有同步到任何邮箱日历')).toBeNull()
   })
 

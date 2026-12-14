@@ -40,6 +40,7 @@ import {
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
+import { formatMatterDateTime, formatMatterTime } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 
 import { useMattersApi } from './hooks'
@@ -361,7 +362,7 @@ function AuditRow({
   onToggle(): void
 }): React.ReactElement {
   const { head } = group
-  const { t: tf } = useTranslation()
+  const { t: tf, i18n } = useTranslation()
   const microCls = useCjkMonoSwap('text-micro')
   const visual = eventVisual(head)
   // 🔴 `const Icon = eventVisual(...)` + `<Icon/>` 会撞 eslint `react-hooks/static-components`
@@ -394,7 +395,7 @@ function AuditRow({
         ) : null}
         <div className="mt-1 flex flex-wrap items-center gap-[7px]">
           <time className="font-mono text-micro text-ink-fg-3">
-            {new Date(head.happened_at).toLocaleString()}
+            {formatMatterDateTime(head.happened_at, i18n.language)}
           </time>
           {mcpActor != null ? (
             <span className="text-micro text-ink-fg-3">
@@ -453,12 +454,15 @@ function AuditRow({
  * 「这就是进展」），少了这一层，「新增了 3 条备注」展开后仍然一个字都读不到。
  */
 function MergedEntry({ event, t }: { event: MatterEvent; t: Translate }): React.ReactElement {
+  const { i18n } = useTranslation()
   const sentence = narrateEvent(event, t)
   return (
     <li className="text-micro leading-[1.55] text-ink-fg-3">
       <span className="text-ink-fg-2">{sentence.text}</span>
       {sentence.detail ? <span> · {sentence.detail}</span> : null}
-      <time className="ml-1.5 font-mono">{new Date(event.happened_at).toLocaleTimeString()}</time>
+      <time className="ml-1.5 font-mono">
+        {formatMatterTime(event.happened_at, i18n.language)}
+      </time>
       {sentence.body ? (
         <MatterNarrativeBody
           text={sentence.body.text}

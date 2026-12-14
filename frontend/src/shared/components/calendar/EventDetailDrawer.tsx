@@ -67,7 +67,12 @@ import { useEventDelete } from './hooks/useEventDelete'
 import { useEventReschedule } from './hooks/useEventReschedule'
 import { nudgeByDays, nudgeByMinutes, nudgedTimes } from './hooks/useNudgeShortcuts'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
-import { displayOccurrence, isPendingCreateUid, type RecurrenceScope } from './lib/pendingWrites'
+import {
+  displayOccurrence,
+  isPendingCreateUid,
+  pendingOverrideFor,
+  type RecurrenceScope
+} from './lib/pendingWrites'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -362,6 +367,11 @@ export function EventDetailDrawer({
   const detailFailed = detailError && !ownDetail
   // 详情还是上一场的也算没到：按住 J / K 换场时不能闪出上一场的描述和会议链接。
   const detailPending = !detailFailed && (isLoading || (!!detail && !ownDetail))
+  // 刚改过、还在撤销窗口或等同步回来的描述，先按新值显示。
+  const pendingDescription = target
+    ? pendingOverrideFor(target, overrides)?.description
+    : undefined
+  const description = pendingDescription ?? ownDetail?.description
   const deletePending = seriesUnknown && detailPending
 
   const deleteEvent = useEventDelete()
@@ -382,7 +392,7 @@ export function EventDetailDrawer({
   const meetingLink = extractMeetingLink({
     url: occurrence?.url,
     location: occurrence?.location,
-    description: ownDetail?.description
+    description
   })
   const hasMeeting = !!(
     meetingLink ||
@@ -923,14 +933,14 @@ export function EventDetailDrawer({
                 </MetaRow>
               ) : null}
 
-              {detailPending ? (
+              {detailPending && pendingDescription === undefined ? (
                 <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
                   <span className="skel" style={{ width: '88%' }} />
                   <span className="skel" style={{ width: '70%' }} />
                 </MetaRow>
-              ) : ownDetail?.description ? (
+              ) : description ? (
                 <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
-                  <div className="desc-box scrollbar-thin">{ownDetail.description}</div>
+                  <div className="desc-box scrollbar-thin">{description}</div>
                 </MetaRow>
               ) : null}
             </div>
@@ -982,7 +992,7 @@ export function EventDetailDrawer({
                           asChild
                           text={t(
                             'calendar.drawer.ops.editTitle',
-                            '编辑这个日程，保存后同步到 Exchange'
+                            '编辑这个日程，保存到 Exchange 日历'
                           )}
                           shortcut="calEditEvent"
                         >

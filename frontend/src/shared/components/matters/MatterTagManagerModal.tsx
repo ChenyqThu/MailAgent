@@ -530,25 +530,26 @@ function TagStylePopover({ tag, onChange }: TagStylePopoverProps): React.ReactEl
           <p className="mb-2 text-meta font-medium text-ink-fg-2">{t('matters.tags.color')}</p>
           <div className="grid grid-cols-6 gap-1">
             {MATTER_TAG_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                aria-label={t(`matters.tags.colors.${color}`)}
-                aria-pressed={tag.color === color}
-                onClick={() => onChange({ color })}
-                className={cn(
-                  'grid size-8 place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
-                  tag.color === color
-                    ? 'border-coral/50 bg-coral/10'
-                    : 'border-ink-border hover:bg-ink-3'
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-4 w-4 rounded-full"
-                  style={swatchStyle(color)}
-                />
-              </button>
+              <HoverTip asChild key={color} text={t(`matters.tags.colors.${color}`)}>
+                <button
+                  type="button"
+                  aria-label={t(`matters.tags.colors.${color}`)}
+                  aria-pressed={tag.color === color}
+                  onClick={() => onChange({ color })}
+                  className={cn(
+                    'grid size-8 place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
+                    tag.color === color
+                      ? 'border-coral/50 bg-coral/10'
+                      : 'border-ink-border hover:bg-ink-3'
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-4 rounded-full"
+                    style={swatchStyle(color)}
+                  />
+                </button>
+              </HoverTip>
             ))}
           </div>
         </div>

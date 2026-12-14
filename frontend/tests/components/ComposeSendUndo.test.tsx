@@ -43,6 +43,11 @@ import {
   readRecoverySlot,
   writeRecoverySlot
 } from '@shared/state/compose-recovery'
+import {
+  __resetUnsentSends,
+  reopenUnsentSend,
+  useUnsentSends
+} from '@shared/components/email/compose/unsentSends'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { __resetToastStore, useToastStore, type Toast } from '@shared/state/toast'
@@ -125,6 +130,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   __resetComposeRecovery()
   __resetPendingSends()
+  __resetUnsentSends()
   __resetToastStore()
   useComposeNewStore.setState({ open: false, session: 0, prefillTo: null, prefillCc: null })
   setEventsState('connected')
@@ -326,6 +332,7 @@ describe('发送结果', () => {
     const failed = toast(`「给同事的信」没有发给 ${INTERNAL}`)
     expect(failed?.ttlMs).toBe(0)
     expect(failed?.action?.label).toBe('重新打开')
+    expect(failed?.detail).toContain('关掉也不会丢，下次在这里写信时会接着写。')
     act(() => useToastStore.getState().runAction(failed!.id))
     await waitFor(() => expect(subjectField().value).toBe('给同事的信'))
   })
@@ -564,6 +571,17 @@ describe('发出它的窗口不在了（关窗、退出应用）', () => {
     await restart()
     expect(api.email.getScheduledSend).not.toHaveBeenCalled()
     expect(toast(/没有发给/)).toBeUndefined()
+  })
+
+  test('失败提示没了 → 写邮件入口旁留「有 1 封没发出」，点一下放回撰写窗口', async () => {
+    await queueNewMail()
+    sendEvent('failed', { error_code: 'E_SMTP', error_message: 'refused' })
+    expect(useUnsentSends.getState().items).toHaveLength(0)
+    await act(async () => useToastStore.getState().dismiss(toast(/没有发给/)!.id))
+    expect(useUnsentSends.getState().items).toHaveLength(1)
+    act(() => reopenUnsentSend())
+    expect(useUnsentSends.getState().items).toHaveLength(0)
+    await waitFor(() => expect(subjectField().value).toBe('给同事的信'))
   })
 
   test('点了失败提示里的「复制详情」→ 提示收起，内容同样进本地恢复', async () => {

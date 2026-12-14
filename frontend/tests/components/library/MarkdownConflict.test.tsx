@@ -177,7 +177,7 @@ describe('markdown 保存冲突（409）', () => {
     )
   })
 
-  test('没撞冲突时正常保存：带打开时读到的 hash，然后回只读态', async () => {
+  test('没撞冲突时正常保存：带打开时读到的 hash，存完留在编辑里', async () => {
     api.file.mockResolvedValue(detail({}))
     api.writeFile.mockResolvedValue(detail({ content: MINE, content_hash: 'newhash2222' }))
     renderPreview()
@@ -190,7 +190,8 @@ describe('markdown 保存冲突（409）', () => {
         expect.objectContaining({ expected_hash: 'oldhash0000', content: MINE })
       )
     )
-    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit' })).toBeNull())
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy())
+    expect(screen.getByRole('textbox', { name: 'Edit' })).toBeTruthy()
     expect(screen.queryByText('File was changed')).toBeNull()
   })
 })

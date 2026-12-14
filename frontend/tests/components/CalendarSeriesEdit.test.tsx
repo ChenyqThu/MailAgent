@@ -290,7 +290,9 @@ describe('改了与会者', () => {
     fireEvent.click(await screen.findByRole('button', { name: '只改 {date} 这一场' }))
     // 改过与会者 = 会通知人：先进撤销窗口。
     expect(eventUpdate).not.toHaveBeenCalled()
-    expect(useToastStore.getState().items[0]?.title).toBe('已保存「{title}」，{what}的修改没有保存')
+    expect(useToastStore.getState().items[0]?.title).toBe(
+      '「{title}」的修改 {seconds} 秒后保存，{what}的修改不会保存'
+    )
     flushDeferredCommits()
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0]).not.toHaveProperty('attendees')

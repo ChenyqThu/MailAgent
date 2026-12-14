@@ -204,6 +204,30 @@ describe('MatterSuggestedResourceBulkActions', () => {
 
 const toasts = () => useToastStore.getState().items
 
+describe('MatterSuggestedResourceActions 的把握', () => {
+  function renderOne(confidence: number) {
+    const item = resource(7, true)
+    item.link.confidence = confidence
+    const client = new QueryClient()
+    return render(
+      <QueryClientProvider client={client}>
+        <MatterSuggestedResourceActions matter={matter()} item={item} onChanged={vi.fn()} />
+      </QueryClientProvider>
+    )
+  }
+
+  test('和审阅同一个说法，低于 60% 用警示色', () => {
+    const low = renderOne(0.42)
+    const lowLabel = low.getByText(/把握 42%/)
+    expect(lowLabel.className).toContain('text-warn')
+    expect(low.queryByText(/置信度/)).toBeNull()
+    low.unmount()
+
+    const high = renderOne(0.82)
+    expect(high.getByText(/把握 82%/).className).not.toContain('text-warn')
+  })
+})
+
 /** 隐藏在提交结束后的下一个宏任务解除，等过它再断言「没有闪回来」。 */
 const settle = (): Promise<void> =>
   act(async () => {

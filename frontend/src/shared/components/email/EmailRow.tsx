@@ -30,6 +30,7 @@ import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
 import { formatRelativeTime } from '@shared/format'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { rowMenuShortcut } from '@shared/hooks/useKeymapShortcut'
 import {
   FLAG_NEXT_LABEL_KEY,
   flagStateOf,
@@ -366,7 +367,7 @@ function EmailRowInner({
                 ? t('emailRow.collapseThread')
                 : t('emailRow.expandThread', { n: threadChevron.count ?? 2 })
             }
-            shortcut="threadToggle"
+            shortcut={rowMenuShortcut('threadToggle', selected)}
           >
             <button
               type="button"
@@ -430,7 +431,11 @@ function EmailRowInner({
         <div className="subject-row">
           <span className="subject-text">{email.subject || t('emailRow.noSubject')}</span>
           <span className="row-actions">
-            <HoverTip text={t(FLAG_NEXT_LABEL_KEY[flagState])} shortcut="toggleFlag" portal>
+            <HoverTip
+              text={t(FLAG_NEXT_LABEL_KEY[flagState])}
+              shortcut={rowMenuShortcut('toggleFlag', selected)}
+              portal
+            >
               <button
                 type="button"
                 className="ricon ricon-flag"
@@ -443,7 +448,7 @@ function EmailRowInner({
             </HoverTip>
             <HoverTip
               text={t(pinned ? 'palette.commands.unpin' : 'palette.commands.pin')}
-              shortcut="togglePin"
+              shortcut={rowMenuShortcut('togglePin', selected)}
               portal
             >
               <button

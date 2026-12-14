@@ -34,7 +34,12 @@ import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
-import { formatMatterAgo, trashDaysRemaining } from '@shared/lib/matterDerive'
+import {
+  formatMatterAgo,
+  formatMatterDate,
+  matterTypeLabel,
+  trashDaysRemaining
+} from '@shared/lib/matterDerive'
 
 import { MatterDatePicker } from '../MatterDatePicker'
 import { isEnterKey, isEscapeKey } from '../matterKeys'
@@ -449,9 +454,16 @@ export function MatterTypeEditor({
     return list
   }, [value])
   const matches = keyword
-    ? allTypes.filter((type) => type.toLowerCase().includes(keyword.toLowerCase()))
+    ? allTypes.filter((type) =>
+        [type, matterTypeLabel(t, type)].some((text) =>
+          text.toLowerCase().includes(keyword.toLowerCase())
+        )
+      )
     : allTypes
-  const exact = allTypes.some((type) => type === keyword)
+  // 英文界面输入「Presales」时指的是内置的「售前」，不是新建一个自定义类型。
+  const exactType = allTypes.find((type) => type === keyword || matterTypeLabel(t, type) === keyword)
+  const exact = exactType !== undefined
+  const typeText = value === null ? t('matters.detail.typeUnset') : matterTypeLabel(t, value)
 
   const options: { key: string; label: string; selected: boolean; value: string | null }[] = [
     ...(keyword
@@ -466,7 +478,7 @@ export function MatterTypeEditor({
         ]),
     ...matches.map((type) => ({
       key: type,
-      label: type,
+      label: matterTypeLabel(t, type),
       selected: value === type,
       value: type
     })),
@@ -514,7 +526,7 @@ export function MatterTypeEditor({
       event.preventDefault()
       const active = options[activeIndex]
       if (active) pick(active.value)
-      else if (keyword) pick(keyword)
+      else if (keyword) pick(exactType ?? keyword)
     }
   }
 
@@ -540,7 +552,7 @@ export function MatterTypeEditor({
             open && 'bg-ink-fg/[0.06]'
           )}
         >
-          {value ?? t('matters.detail.typeUnset')}
+          {typeText}
           <ChevronDown size={8} className="shrink-0 opacity-[0.55]" />
         </button>
       </HoverTip>
@@ -611,7 +623,7 @@ export function DueDateControl({
   portal?: boolean
   onChange(value: number | null): void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // 0813 dogfood #21：原来点开是个裸 `<input type="date">`，现在换成日历 popover
   // （`MatterDatePicker`，默认落当月 + 标记今天 + 今天/本周/下周/本月快捷键）。
   // 写入语义一字未变 —— 仍是**本地零点的 epoch 毫秒**（服务端 `_require_epoch_ms` 硬闸）。
@@ -620,7 +632,7 @@ export function DueDateControl({
   const label =
     value == null
       ? t('matters.detail.noDue')
-      : t('matters.detail.due', { date: new Date(value).toLocaleDateString() })
+      : t('matters.detail.due', { date: formatMatterDate(value, i18n.language) })
   // 设计 detail.jsx:50 `DueButton`：未设置 = 虚线边框 + fg-3；已设置 = 按 due tone 上色的实线。
   const tone = matterDueTone(value, now)
 

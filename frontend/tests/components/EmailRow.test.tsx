@@ -127,11 +127,11 @@ describe('EmailRow — semantic behaviour', () => {
 
   test('旗标、置顶和线程折叠悬停有说明和键位；线程折叠按钮说明有几封', () => {
     const qc = new QueryClient()
-    const row = (expanded: boolean): React.ReactElement => (
+    const row = (expanded: boolean, selected = true): React.ReactElement => (
       <QueryClientProvider client={qc}>
         <EmailRow
           email={makeEmail()}
-          selected={false}
+          selected={selected}
           threadChevron={{ isHead: true, expanded, count: 3 }}
           onSelect={() => {}}
         />
@@ -149,6 +149,30 @@ describe('EmailRow — semantic behaviour', () => {
     expect(screen.getByRole('button', { name: 'Expand thread (3 messages)' })).toBeTruthy()
     rerender(row(true))
     expect(screen.getByRole('button', { name: 'Collapse thread' })).toBeTruthy()
+  })
+
+  test('不是按键作用对象的行：图标悬停只有说明，不标 S / P / → ←', () => {
+    const qc = new QueryClient()
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <EmailRow
+          email={makeEmail()}
+          selected={false}
+          threadChevron={{ isHead: true, expanded: false, count: 3 }}
+          onSelect={() => {}}
+        />
+      </QueryClientProvider>
+    )
+    fireEvent.mouseEnter(container.querySelector('.ricon-flag')!.parentElement!)
+    expect(screen.getByRole('tooltip').textContent).toBe('Flag')
+    fireEvent.mouseEnter(container.querySelector('.ricon-pin')!.parentElement!)
+    expect(screen.getAllByRole('tooltip').some((tip) => tip.textContent === 'Pin')).toBe(true)
+    fireEvent.mouseEnter(container.querySelector('.thread-chevron-btn')!)
+    expect(
+      screen
+        .getAllByRole('tooltip')
+        .some((tip) => tip.textContent === 'Expand thread (3 messages)')
+    ).toBe(true)
   })
 
   test('批量模式下，读屏能听到这一行选没选中', () => {

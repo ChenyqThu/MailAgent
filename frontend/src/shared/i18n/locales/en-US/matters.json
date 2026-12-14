@@ -144,7 +144,7 @@
     "empty": {
       "default": "No matters in “{view}”",
       "filtered": "No matters match the current filters",
-      "archived": "The archive is empty",
+      "archived": "No archived matters",
       "trash": "The trash is empty",
       "search": "No matters match “{query}”",
       "hintDefault": "Turn an inbox email into a matter, or create one directly.",
@@ -290,7 +290,7 @@
         "hint": "This is only a suggestion; creation is never blocked and nothing is merged automatically. Review the reasons, use an existing matter, or keep creating a new one.",
         "loading": "Checking for possible duplicates…",
         "found": "{count, plural, one {# similar matter may already exist} other {# similar matters may already exist}} — see below the form",
-        "confidence": "Match confidence {value}%",
+        "confidence": "{value}% similar",
         "addExisting": "Add to existing",
         "openExisting": "Open existing",
         "nonBlocking": "Ignore these suggestions if none fit and continue creating.",
@@ -378,12 +378,12 @@
         "bar": "Bar"
       },
       "colors": {
-        "--c-accent": "Accent",
-        "--c-info": "Info",
-        "--c-ok": "Success",
-        "--c-warn": "Warning",
-        "--c-crit": "Critical",
-        "--c-ai": "AI"
+        "--c-accent": "Coral",
+        "--c-info": "Blue",
+        "--c-ok": "Green",
+        "--c-warn": "Amber",
+        "--c-crit": "Red",
+        "--c-ai": "Purple"
       }
     },
     "tabs": {
@@ -392,6 +392,14 @@
       "timeline": "Progress",
       "label": "Matter details",
       "runs": "Runs"
+    },
+    "typeLabel": {
+      "客户交付": "Customer delivery",
+      "商务": "Business",
+      "售前": "Presales",
+      "问题": "Issue",
+      "内部": "Internal",
+      "产品": "Product"
     },
     "status": {
       "inbox": "Inbox",
@@ -966,7 +974,7 @@
     },
     "resource": {
       "type": "Type",
-      "lastActivity": "Last activity",
+      "lastChecked": "Last checked",
       "revision": "Revision",
       "linkMethod": "Link method",
       "manualConfirmed": "Linked manually · Confirmed",
@@ -1036,7 +1044,7 @@
         "checkedAt": "Last checked",
         "supersededAt": "Superseded",
         "archivedSummary": "Summary at the time",
-        "emptyNotTracked": "This kind of resource does not track versions — only web resources record a version and hash, and only when their content is fetched.",
+        "emptyNotTracked": "This kind of resource does not track versions — only web resources record a version, when their content is fetched, to spot changes.",
         "emptyNeverChecked": "Not checked yet — this web resource has never been fetched, so version tracking has not started.",
         "emptyNoHistory": "Only one version has been seen so far; there is no history yet.",
         "footnote": "No historical copies of the original — the body does not live here. We only record the version seen at each check, when it was seen, and the summary and diff we had at the time. For historical content, go to the version history in {name}."
@@ -1549,6 +1557,7 @@
     },
     "toast": {
       "saveFailed": "Could not update matter",
+      "statusChangeFailed": "Couldn’t change “{title}” to {status}",
       "conflict": "This matter was just changed elsewhere and the latest version is loaded. Your edit wasn't saved. Please make it again.",
       "createFailed": "Could not create matter",
       "notFound": "Couldn't find this matter",

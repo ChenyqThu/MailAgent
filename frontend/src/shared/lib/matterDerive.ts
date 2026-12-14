@@ -6,6 +6,9 @@ import type {
   MatterPriority,
   MatterUpdateSummary
 } from '@shared/api/types/matter'
+import type { TFunction } from 'i18next'
+
+import { enumLabel } from '@shared/lib/enumLabel'
 
 // 🔴 `MATTER_VIEWS` / `MatterView` / `filterView`（左轨 12 档视图模型）已随 v3 信息架构
 // （V3-01/V3-03）整体退役：视图列收敛成「事项 / 看板」两 tab + 查询模型
@@ -174,6 +177,24 @@ export function formatMatterDueRelative(dueAt: number, now: number, locale: stri
   }
   const days = Math.round((startOfDay(dueAt) - startOfDay(now)) / DAY)
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day')
+}
+
+/** 内置类型按界面语言显示（存储值仍是中文）；用户自定义的类型原样显示。 */
+export function matterTypeLabel(t: TFunction, type: string): string {
+  return enumLabel(t, 'matters.typeLabel', type, { onUnknown: 'raw' }).text
+}
+
+/** 事项里的时间一律按界面语言格式化；不传 locale 会落到操作系统语言，同一页中英混排。 */
+export function formatMatterDateTime(value: number | string, locale: string): string {
+  return new Date(value).toLocaleString(locale)
+}
+
+export function formatMatterDate(value: number | string, locale: string): string {
+  return new Date(value).toLocaleDateString(locale)
+}
+
+export function formatMatterTime(value: number | string, locale: string): string {
+  return new Date(value).toLocaleTimeString(locale)
 }
 
 export function trashDaysRemaining(matter: Matter, now = Date.now()): number | null {

@@ -36,6 +36,7 @@ import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
+import { formatMatterDateTime } from '@shared/lib/matterDerive'
 
 import {
   DueDateControl,
@@ -53,9 +54,7 @@ import {
   isLibraryFileResource,
   matterProviderName
 } from './matterResource'
-
-/** 把握低于这个值的变更用警示色，和提示里说的 60% 一致。 */
-const LOW_CONFIDENCE = 0.6
+import { MATTER_LOW_CONFIDENCE } from './matterVocab'
 
 // 逐项照设计原型 review.jsx 的 `CHANGE_KIND` 词表（icon + tone + label + hint 四件）。
 // 🔴 改动前三处不符：action/resource 的 tone 用了 ai（稿子是 info）、两条 hint 是空的、
@@ -126,7 +125,7 @@ export function MatterUpdateReview({
   onRerun,
   rerunBusy = false
 }: MatterUpdateReviewProps): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
   const sectionHeadCls = useCjkMonoSwap('text-meta font-semibold uppercase tracking-wide', 'text-aux font-semibold')
   // G-32 —— 遮罩 fadeIn + 卡片 popIn。只做进场：调用方是 `{reviewUpdate ? <Review …/> : null}`，
@@ -201,7 +200,7 @@ export function MatterUpdateReview({
   ]
     .filter((line) => line !== null)
     .join('\n')
-  const createdAt = new Date(update.created_at).toLocaleString()
+  const createdAt = formatMatterDateTime(update.created_at, i18n.language)
   const acceptLabel =
     changes.length === 0
       ? t('matters.review.acceptSummary')
@@ -515,7 +514,7 @@ function ChangeRow({
                 <span
                   className={cn(
                     'text-aux',
-                    confidence < LOW_CONFIDENCE ? 'text-warn' : 'text-ink-fg-3'
+                    confidence < MATTER_LOW_CONFIDENCE ? 'text-warn' : 'text-ink-fg-3'
                   )}
                 >
                   {t('matters.review.confidence', { value: Math.round(confidence * 100) })}

@@ -191,7 +191,7 @@ describe('添加到事项', () => {
       { expectedVersion: 3, reason: 'user_linked_library_file_from_preview' }
     )
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
-    expect(lastToast()?.title).toBe('已加入事项「年度预算」')
+    expect(lastToast()?.title).toBe('已添加到事项「年度预算」')
     await waitFor(() =>
       expect(
         screen.getAllByTestId('library-relation-matter').map((chip) => chip.textContent)

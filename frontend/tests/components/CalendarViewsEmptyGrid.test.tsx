@@ -187,7 +187,7 @@ describe('没有日程时网格照常画', () => {
   })
 
   test('同步失败时网格也在，提示仍说同步失败并给「重新同步」', () => {
-    syncState.data = [{ ...healthy, last_error: 'CalDAV 401 Unauthorized' }]
+    syncState.data = [{ ...healthy, last_error: 'ConnectionError: refused' }]
     const { container } = render(<WeekView date={MONDAY} onSelect={() => {}} />)
     expect(container.querySelectorAll('.day-col')).toHaveLength(7)
     expect(screen.getByText('日历同步失败')).toBeTruthy()

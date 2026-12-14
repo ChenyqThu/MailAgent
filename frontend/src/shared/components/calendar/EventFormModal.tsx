@@ -29,7 +29,11 @@ import { syncQuietly } from './hooks/syncQuietly'
 import { calendarErrorText, toastCalendarFailure } from './lib/calendarErrorText'
 import { eventDay, eventDays } from './lib/eventDays'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
-import { seriesOverrideKey, type RecurrenceScope } from './lib/pendingWrites'
+import {
+  pendingOverrideFor,
+  seriesOverrideKey,
+  type RecurrenceScope
+} from './lib/pendingWrites'
 import { buildRRule, parseRRule, defaultRRuleState, type RRuleState } from './lib/rrule'
 import { describeRRule, isRRuleEditable } from './lib/rruleSummary'
 import { resolveAttendeesUpdate } from './lib/attendees'
@@ -241,6 +245,9 @@ export function EventFormModal({
     !masterCandidate.recurrence_id
       ? masterCandidate
       : null
+  // 系列的重复规则。例外行自己的 detail 没有 rrule，要看主事件，否则表单会显示「不重复」也不锁，
+  // 选「整个系列」保存时用表单规则覆盖原规则。
+  const seriesRRule = detail?.rrule || seriesMaster?.rrule || null
   // Phase 4·#3c — 周期事件 edit 时保存弹 scope 对话。展开出来的场次、单独改过的场次、
   // 主事件本身都算；例外行没有 rrule，只看 detail.rrule 会漏掉它，直接改写整个系列。
   const isRecurring =
@@ -386,23 +393,26 @@ export function EventFormModal({
   useEffect(() => {
     if (open && occurrence && detail && !rruleDirty) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- detail.rrule 异步到达后预填 RRuleEditor（仅 edit+未 dirty，防覆盖用户编辑）。响应异步 detail 数据，effect 合理。React Compiler 迁移债。
-      setRruleState(parseRRule(detail.rrule))
+      setRruleState(parseRRule(seriesRRule))
     }
-  }, [open, occurrence, detail, rruleDirty])
+  }, [open, occurrence, detail, seriesRRule, rruleDirty])
 
   // 阶段1·1.4 (F15) — detail.description 到了回填描述框 (仅 edit + 未 dirty,
   // 防覆盖用户已输入). 照上方 rrule effect 模式.
   useEffect(() => {
     if (open && occurrence && detail && !descriptionDirty) {
+      // 刚改过、还没同步回来的描述优先，否则再编辑会看到并存回旧描述。
+      const pending = pendingOverrideFor(
+        occurrence,
+        useCalendarTimeOverrides.getState().overrides
+      )?.description
       // eslint-disable-next-line react-hooks/set-state-in-effect -- detail.description 异步到达后回填描述框（仅 edit+未 dirty），同上方 rrule effect。React Compiler 迁移债。
-      setDescription(detail.description || '')
+      setDescription(pending ?? (detail.description || ''))
     }
   }, [open, occurrence, detail, descriptionDirty])
 
   const lockedRRule =
-    isEdit && !rruleUnlocked && detail?.rrule && !isRRuleEditable(detail.rrule)
-      ? detail.rrule
-      : null
+    isEdit && !rruleUnlocked && seriesRRule && !isRRuleEditable(seriesRRule) ? seriesRRule : null
 
   // 和打开时预填的起止相比：改没改时间、改没改开始日期（按当前生效的那组输入框比较）。
   const prefilled = base && prefillTimes(base)
@@ -442,8 +452,23 @@ export function EventFormModal({
     form: { startIso: string; endIso: string }
   ): CalendarEventOccurrence | null => {
     const store = useCalendarTimeOverrides.getState()
-    // 地点清空时请求里不带这个字段，后端保留原值。
-    const text = { summary, ...(location ? { location } : {}) }
+    // 地点清空时请求里不带这个字段，后端保留原值。与会者只在改整个系列（或不是周期会议）时
+    // 提交，改这一场 / 以后各场不动与会者。
+    const prior = new Map(occ.attendees.map((a) => [a.email.toLowerCase(), a]))
+    const text = {
+      summary,
+      ...(location ? { location } : {}),
+      ...(descriptionDirty ? { description } : {}),
+      ...(attendeesDirty && scope !== 'this' && scope !== 'future'
+        ? {
+            attendees: chips.map((c) => ({
+              ...prior.get(c.email.toLowerCase()),
+              email: c.email,
+              name: c.name ?? prior.get(c.email.toLowerCase())?.name ?? null
+            }))
+          }
+        : {})
+    }
     const startIso = new Date(form.startIso).toISOString()
     const endIso = new Date(form.endIso).toISOString()
     const replaced: CalendarEventOccurrence = {
@@ -700,13 +725,12 @@ export function EventFormModal({
       calendarName: opts.calendarName
     })
     pushCalendarUndo({
-      title: t('calendar.form.toastCreatedInvite', '已创建「{title}」，将邀请 {n} 位与会者', {
-        title,
-        n: inviteCount
-      }),
-      subtitle: t('calendar.form.createInviteSubtitle', '{seconds} 秒后保存到 Exchange 日历', {
-        seconds: CALENDAR_UNDO_MS / 1000
-      }),
+      title: t(
+        'calendar.form.toastCreatedInvite',
+        '{seconds} 秒后创建「{title}」并邀请 {n} 位与会者',
+        { title, n: inviteCount, seconds: CALENDAR_UNDO_MS / 1000 }
+      ),
+      subtitle: t('calendar.form.createInviteSubtitle', '撤销则不会发出'),
       onCommit: async () => {
         const saved = (await mailApi.calendar.eventCreate(opts)) as SavedEvent | undefined
         pending().expire(pendingId)
@@ -784,14 +808,16 @@ export function EventFormModal({
     pushCalendarUndo({
       title:
         partialWhat === null
-          ? t('calendar.form.toastUpdatedNotify', '已保存「{title}」，将通知与会者', { title })
-          : t('calendar.form.toastUpdatedPartial', '已保存「{title}」，{what}的修改没有保存', {
+          ? t('calendar.form.toastUpdatedNotify', '「{title}」的修改 {seconds} 秒后保存并通知与会者', {
               title,
-              what: partialWhat
-            }),
-      subtitle: t('calendar.form.updateNotifySubtitle', '{seconds} 秒后保存到 Exchange 日历', {
-        seconds: CALENDAR_UNDO_MS / 1000
-      }),
+              seconds: CALENDAR_UNDO_MS / 1000
+            })
+          : t(
+              'calendar.form.toastUpdatedPartialLater',
+              '「{title}」的修改 {seconds} 秒后保存，{what}的修改不会保存',
+              { title, what: partialWhat, seconds: CALENDAR_UNDO_MS / 1000 }
+            ),
+      subtitle: t('calendar.form.updateNotifySubtitle', '撤销则不会发出'),
       onCommit: async () => {
         // 这一场刚被拖动过、还在撤销窗口里：先发出去，免得晚到的拖动把时间改回去。
         await commitDeferredFor(RESCHEDULE_PENDING_SCOPE, occurrenceKey(occ))
@@ -1180,7 +1206,7 @@ export function EventFormModal({
                   setRruleState(next)
                   setRruleDirty(true)
                 }}
-                seriesHint={isEdit && !!detail?.rrule}
+                seriesHint={isEdit && !!seriesRRule}
               />
               {rruleUnlocked && (
                 <div className="-mt-2 text-aux text-ink-fg-3">

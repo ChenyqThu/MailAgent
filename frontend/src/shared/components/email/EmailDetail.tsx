@@ -720,7 +720,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             subject={email.subject}
             langIsEn={langIsEn}
             isTranslating={translation.isTranslating}
-            hasCache={translation.hasCache}
+            hasTranslation={translation.hasSegments}
             showTranslation={translation.showTranslation}
             translateError={translation.translateError}
             onStartTranslate={translation.startTranslate}

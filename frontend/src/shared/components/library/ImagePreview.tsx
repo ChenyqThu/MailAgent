@@ -124,7 +124,7 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
               {failed ? (
                 <Button size="sm" variant="secondary" onClick={retry}>
                   <RotateCcw size={13} aria-hidden />
-                  {t('common.retry')}
+                  {t('common.reload')}
                 </Button>
               ) : null}
               <OpenWithButton file={file} onOpen={onOpenExternal} />

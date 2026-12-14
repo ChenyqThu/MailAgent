@@ -8,6 +8,7 @@
 
 import { Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
 import type { CalendarEventOccurrence } from '@shared/api/types'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -16,17 +17,23 @@ import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { ConflictMark } from './ConflictMark'
 import { RespMark } from './RespMark'
 import { respStateOf, respStateText } from './lib/respState'
-import { shortTime } from './lib/format'
+import { shortTime, timeRangeText } from './lib/format'
 import { extractMeetingLink, openMeetingLink } from './lib/meeting-link'
 import { useEventDrag } from './hooks/useEventDrag'
 import type { DragMode } from './lib/timeGrid'
 import type { CalendarTimeOverride } from '@shared/state/calendar-time-override'
 
-/** 拖拽预览：落点的起止时刻；换了天时前面带上新日期 (M/D)。 */
-function previewText(range: { startMs: number; endMs: number; dayOffset: number }): string {
-  const start = new Date(range.startMs)
-  const time = `${shortTime(start.toISOString())} – ${shortTime(new Date(range.endMs).toISOString())}`
-  return range.dayOffset === 0 ? time : `${start.getMonth() + 1}/${start.getDate()} ${time}`
+/** 拖拽预览：落点的起止时刻；换了天时前面带上新日期 (M/D 和星期)。 */
+function previewText(
+  range: { startMs: number; endMs: number; dayOffset: number },
+  t: TFunction
+): string {
+  return timeRangeText(
+    new Date(range.startMs).toISOString(),
+    new Date(range.endMs).toISOString(),
+    range.dayOffset !== 0,
+    t
+  )
 }
 
 export interface EventRescheduleInput {
@@ -127,7 +134,12 @@ export function EventBlock({
   return (
     // 2.5 — 根从 <button> 改 <div role="button"> (EmailRow 同款): Join 需要
     // 内嵌真 <button>, 嵌套 button 非法. Enter/Space 激活语义手动补齐.
-    <HoverTip asChild text={[...facts, rescheduleHint].filter(Boolean).join('\n')}>
+    <HoverTip
+      asChild
+      multiline
+      hideOnPointerDown
+      text={[...facts, rescheduleHint].filter(Boolean).join('\n')}
+    >
     <div
       role="button"
       tabIndex={0}
@@ -160,7 +172,7 @@ export function EventBlock({
     >
       <div className="e-time">
         <span>
-          {drag.previewRange ? previewText(drag.previewRange) : startTxt}
+          {drag.previewRange ? previewText(drag.previewRange, t) : startTxt}
         </span>
         {conflictCount > 0 && <ConflictMark count={conflictCount} />}
         {resp && <RespMark state={resp} />}
@@ -174,22 +186,21 @@ export function EventBlock({
       </div>
       {!short && h > 52 && event.location && <div className="e-loc">{event.location}</div>}
       {joinLink && (
-        <HoverTip asChild text={t('calendar.join.button', '加入会议')}>
-          <button
-            type="button"
-            className="evt-join"
-            // 想点 Join 时手抖几 px 不该把会议改期掉 — 这颗钮不参与拖拽起手.
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation()
-              openMeetingLink(joinLink)
-            }}
-            aria-label={t('calendar.join.button', '加入会议')}
-          >
-            <Video size={10} strokeWidth={2.4} aria-hidden />
-            {t('calendar.join.short', '入会')}
-          </button>
-        </HoverTip>
+        // 不再单独挂悬停说明：它在日程块里，块的说明已经在显示，两条会叠在一起。
+        <button
+          type="button"
+          className="evt-join"
+          // 想点 Join 时手抖几 px 不该把会议改期掉 — 这颗钮不参与拖拽起手.
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            openMeetingLink(joinLink)
+          }}
+          aria-label={t('calendar.join.button', '加入会议')}
+        >
+          <Video size={10} strokeWidth={2.4} aria-hidden />
+          {t('calendar.join.short', '入会')}
+        </button>
       )}
       {onReschedule && (
         // 底缘改时长手柄. 纯交互热区 (无描边无底色), 靠 ns-resize 光标提示;

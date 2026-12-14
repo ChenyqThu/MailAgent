@@ -16,7 +16,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { CalendarEventOccurrence } from '../../src/shared/api/types'
 
 // hoisted spies (vi.mock factory 在 hoist 后引用).
-const { eventCreate, eventUpdate, syncTrigger, stableDetail, stableNames } = vi.hoisted(() => ({
+const { eventCreate, eventUpdate, syncTrigger, stableDetail, masterDetail, stableNames } = vi.hoisted(() => ({
   syncTrigger: vi.fn(),
   eventCreate: vi.fn(),
   eventUpdate: vi.fn(),
@@ -25,6 +25,8 @@ const { eventCreate, eventUpdate, syncTrigger, stableDetail, stableNames } = vi.
   // setRruleState → re-render → detail 又新 → 无限循环 → vitest hang.
   // (生产里 react-query 在 staleTime 内 data 引用稳定, 故仅测试 mock 需注意.)
   stableDetail: { rrule: '', description: '', attendees: [] } as Record<string, unknown>,
+  /** 打开的是单独改过的那一场（例外行）时，按主事件查到的详情；没设 rrule 就跟 stableDetail 一样。 */
+  masterDetail: { ical_uid: 'uid-edit-1', recurrence_id: null, rrule: '' } as Record<string, unknown>,
   stableNames: ['日历'] as string[]
 }))
 
@@ -43,7 +45,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 // 避开 useCalendarEvent/Names 的 useQuery 异步: 直接返回非周期 detail.
 vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
   CALENDAR_EVENTS_KEY: ['calendar', 'events'],
-  useCalendarEvent: () => ({ data: stableDetail, isLoading: false }),
+  useCalendarEvent: (q: { recurrenceId: string | null } | null) => ({
+    data: q !== null && q.recurrenceId === null && masterDetail.rrule !== '' ? masterDetail : stableDetail,
+    isLoading: false
+  }),
   useCalendarNames: () => ({ data: stableNames, isLoading: false })
 }))
 
@@ -191,7 +196,10 @@ describe('EventFormModal — 有与会者的会议：保存先进撤销窗口', 
     fireEvent.click(screen.getByText('保存'))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(eventUpdate).not.toHaveBeenCalled()
-    expect(useToastStore.getState().items[0]?.title).toBe('已保存「{title}」，将通知与会者')
+    expect(useToastStore.getState().items[0]?.title).toBe(
+      '「{title}」的修改 {seconds} 秒后保存并通知与会者'
+    )
+    expect(useToastStore.getState().items[0]?.detail).toBe('撤销则不会发出')
     expect(useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]?.summary).toBe(
       '周会（改）'
     )
@@ -203,6 +211,30 @@ describe('EventFormModal — 有与会者的会议：保存先进撤销窗口', 
     expect(eventUpdate).not.toHaveBeenCalled()
     expect(useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]).toBeUndefined()
     expect(peekEventDraft(eventDraftKey(occ))?.summary).toBe('周会（改）')
+  })
+
+  test('加了与会者、改了描述：撤销窗口里按新名单和新描述显示，再打开编辑也是新描述', async () => {
+    const occ = makeOccurrence({
+      attendees: [{ email: 'alice@x.com', name: 'Alice', response: 'ACCEPTED' }]
+    })
+    renderModal(occ)
+    const input = screen.getByLabelText('与会者')
+    fireEvent.change(input, { target: { value: 'bob@x.com' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.change(screen.getByLabelText('描述'), { target: { value: '新议程' } })
+    fireEvent.click(screen.getByText('保存'))
+    expect(eventUpdate).not.toHaveBeenCalled()
+    const ov = useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]
+    expect(ov?.description).toBe('新议程')
+    expect(ov?.attendees).toEqual([
+      { email: 'alice@x.com', name: 'Alice', response: 'ACCEPTED' },
+      { email: 'bob@x.com', name: null }
+    ])
+    cleanup()
+    renderModal(occ)
+    await waitFor(() =>
+      expect((screen.getByLabelText('描述') as HTMLTextAreaElement).value).toBe('新议程')
+    )
   })
 
   test('没有与会者的日程照旧直接保存', async () => {
@@ -226,6 +258,17 @@ describe('EventFormModal — 表单表达不了的重复规则', () => {
     fireEvent.click(await screen.findByRole('button', { name: /整个系列/ }))
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0]).not.toHaveProperty('rrule')
+  })
+
+  test('从单独改过的那一场打开：按主事件的规则锁住，不预填成「不重复」', async () => {
+    masterDetail.rrule = 'FREQ=MONTHLY;BYDAY=2TU'
+    try {
+      renderModal(makeOccurrence({ recurrence_id: '20260601T090000Z' }))
+      expect(await screen.findByText(/（这里不能修改）/)).toBeTruthy()
+      expect(screen.queryByLabelText('重复间隔')).toBeNull()
+    } finally {
+      masterDetail.rrule = ''
+    }
   })
 
   test('点「改成简单规则」才出现控件，并说明会替换原规则', async () => {

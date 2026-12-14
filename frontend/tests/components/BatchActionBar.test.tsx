@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const { flag, batchResync, archive, move, getWhitelist } = vi.hoisted(() => ({
+const { flag, pin, batchResync, archive, move, getWhitelist } = vi.hoisted(() => ({
   flag: vi.fn(),
+  pin: vi.fn(),
   batchResync: vi.fn(),
   archive: vi.fn(),
   move: vi.fn(),
@@ -16,7 +17,7 @@ const { flag, batchResync, archive, move, getWhitelist } = vi.hoisted(() => ({
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
-    email: { flag, batchResync, archive, move },
+    email: { flag, pin, batchResync, archive, move },
     folder: { getWhitelist }
   })
 }))
@@ -33,6 +34,7 @@ import { useEnvStore } from '@shared/state/env'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useBatch } from '@shared/state/batch'
 import { useEmailFilter } from '@shared/state/email-filter'
+import { usePinned } from '@shared/state/pinned'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
@@ -374,17 +376,17 @@ describe('批量写入', () => {
     render(ui({ ids: [4, 3] }))
     act(() => useBatch.getState().enter())
     act(() => useBatch.getState().selectAll([4, 3]))
-    expect(screen.queryByRole('button', { name: '重传 Notion' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '覆盖 Notion 页面' })).toBeNull()
     await click('更多')
     await act(async () => {
-      fireEvent.click(await screen.findByRole('menuitem', { name: '重传 Notion…' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: '覆盖 Notion 页面…' }))
     })
-    expect(screen.getByRole('dialog').textContent).toContain('重传 2 封邮件到 Notion？')
+    expect(screen.getByRole('dialog').textContent).toContain('用 2 封邮件的内容覆盖 Notion 页面？')
     await click('取消')
     expect(batchResync).not.toHaveBeenCalled()
     await click('更多')
     await act(async () => {
-      fireEvent.click(await screen.findByRole('menuitem', { name: '重传 Notion…' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: '覆盖 Notion 页面…' }))
     })
     await click('覆盖 2 个页面')
     expect(batchResync).toHaveBeenCalledWith([3, 4])
@@ -397,13 +399,61 @@ describe('批量写入', () => {
     act(() => useBatch.getState().selectAll([4]))
     await click('更多')
     await act(async () => {
-      fireEvent.click(await screen.findByRole('menuitem', { name: '重传 Notion…' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: '覆盖 Notion 页面…' }))
     })
     await click('覆盖 1 个页面')
     expect(selected()).toEqual([4])
     const [toast] = useToastStore.getState().items
-    expect(toast.title).toBe('重传失败')
+    expect(toast.title).toBe('没能覆盖 Notion 页面')
     expect(toast.detail).not.toContain('E_NETWORK')
+  })
+})
+
+describe('批量置顶', () => {
+  const pinnedNow = (): number[] => [...usePinned.getState().pinned].sort((a, b) => b - a)
+  async function pickPin(): Promise<void> {
+    await click('更多')
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: '置顶' }))
+    })
+  }
+  beforeEach(() => {
+    pin.mockReset()
+    usePinned.getState().setPinned([])
+  })
+
+  test('全部成功：一条「已置顶 N 封」，撤销把这几封取消置顶', async () => {
+    pin.mockResolvedValue(true)
+    render(ui({ ids: [4, 3, 2, 1] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3]))
+    await pickPin()
+    expect(pinnedNow()).toEqual([4, 3])
+    expect(selected()).toEqual([])
+    const items = useToastStore.getState().items
+    expect(items).toHaveLength(1)
+    expect([items[0].title, items[0].action?.kind]).toEqual(['已置顶 2 封', 'undo'])
+    await act(async () => useToastStore.getState().runAction(items[0].id))
+    expect(pinnedNow()).toEqual([])
+    expect(pin).toHaveBeenCalledWith(4, false)
+    expect(pin).toHaveBeenCalledWith(3, false)
+  })
+
+  test('有一封失败：已置顶的反向写回，整批恢复原状，只出一条失败提示，选择还回来', async () => {
+    pin.mockImplementation(async (id: number, target: boolean) => {
+      if (id === 3 && target) throw Object.assign(new Error('boom'), { code: 'E_NETWORK' })
+      return true
+    })
+    render(ui({ ids: [4, 3, 2, 1] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3]))
+    await pickPin()
+    expect(pinnedNow()).toEqual([])
+    expect(pin).toHaveBeenCalledWith(4, false)
+    const items = useToastStore.getState().items
+    expect(items).toHaveLength(1)
+    expect(items[0].title).toBe('没能置顶这 2 封，已全部恢复原状')
+    expect(selected()).toEqual([4, 3])
   })
 })
 

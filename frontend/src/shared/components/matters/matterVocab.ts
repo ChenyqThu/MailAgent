@@ -195,3 +195,6 @@ export function matterDueTone(dueAt: number | null, now: number): MatterTone | n
   if (days <= 3) return 'warn'
   return 'neutral'
 }
+
+/** AI 把握低于这个值用警示色，和 matters.review.confidenceHint 里说的 60% 一致。 */
+export const MATTER_LOW_CONFIDENCE = 0.6

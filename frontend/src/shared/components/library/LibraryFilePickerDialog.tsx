@@ -204,7 +204,6 @@ function SearchFiles({
     return (
       <QueryErrorState
         title={t('library.search.failed')}
-        retryLabel={t('library.search.retry')}
         onRetry={() => void search.refetch()}
         error={search.error}
       />

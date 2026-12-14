@@ -5,6 +5,7 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { formatList } from '@shared/lib/formatList'
+import { formatMatterDateTime, matterTypeLabel } from '@shared/lib/matterDerive'
 import {
   ArrowRight,
   Briefcase,
@@ -534,7 +535,9 @@ export function MatterCreateDialog({
                   <div className="mt-1 truncate text-aux text-ink-fg-3">
                     {t('matters.create.sourceMeta', {
                       sender: source.sender,
-                      time: source.receivedAt ? new Date(source.receivedAt).toLocaleString() : '—',
+                      time: source.receivedAt
+                        ? formatMatterDateTime(source.receivedAt, i18n.language)
+                        : '—',
                       count: source.threadCount
                     })}
                   </div>
@@ -735,7 +738,7 @@ export function MatterCreateDialog({
                 <SelectItem value={TYPE_UNSET}>{t('matters.create.typeUnset')}</SelectItem>
                 {BUILTIN_MATTER_TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
-                    {type}
+                    {matterTypeLabel(t, type)}
                   </SelectItem>
                 ))}
                 <SelectItem value={TYPE_CUSTOM}>{t('matters.create.typeCustom')}</SelectItem>

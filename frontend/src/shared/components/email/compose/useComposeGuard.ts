@@ -1,4 +1,5 @@
-// 关闭撰写的守卫：没有改动直接关；有改动先存成草稿再关，存不成就留在撰写里。
+// 关闭撰写的守卫：没有改动直接关；有改动交给面板存草稿，面板说能关就关（草稿在后台存），
+// 说不能关（附件还在上传、正在发送）就留在撰写里。
 // 面板自己的关闭（Esc、保存草稿）和外部的关闭（写新邮件浮窗的遮罩与 ×、关标签）都走这里。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -14,7 +15,7 @@ export interface ComposeGuardHandle {
 interface UseComposeGuardArgs {
   /** 有没有未保存的内容。 */
   isDirty: () => boolean
-  /** 存成草稿。成功时返回收尾动作，紧接着关闭执行；不能关时返回 null，原因由它自己提示。 */
+  /** 准备关闭并存草稿。能关时返回收尾动作，紧接着关闭执行；不能关时返回 null，原因由它自己提示。 */
   saveBeforeClose: () => Promise<(() => void) | null>
   /** 没有改动、直接关闭之前调用。 */
   onCleanClose: () => void
@@ -25,7 +26,7 @@ export interface ComposeGuard {
   /** 不管有没有改动都先存成草稿再关（「保存草稿」按钮）。 */
   saveAndClose: (proceed: () => void) => void
   handle: ComposeGuardHandle
-  /** 正在存草稿、存完就关。 */
+  /** 正在准备关闭（等内容放进表单、等前一次保存返回）。 */
   closing: boolean
 }
 

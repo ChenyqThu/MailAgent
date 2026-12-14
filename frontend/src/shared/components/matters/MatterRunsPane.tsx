@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
+import { formatMatterDateTime } from '@shared/lib/matterDerive'
 import type { MatterRun, MatterUpdateSummary } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 
@@ -27,7 +28,7 @@ export function MatterRunsPane({
   onReview(updateId: number): void
   onCancel(runId: number): void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
   if (runs.length === 0)
     return (
@@ -96,7 +97,7 @@ export function MatterRunsPane({
                 {statusLabel}
               </span>
               <time className="font-mono text-meta text-ink-fg-2">
-                {new Date(run.queued_at).toLocaleString()}
+                {formatMatterDateTime(run.queued_at, i18n.language)}
               </time>
               <span className={cn('rounded-full bg-ink-3 px-2 py-1', metaCls)}>
                 {run.trigger_kind === 'manual'

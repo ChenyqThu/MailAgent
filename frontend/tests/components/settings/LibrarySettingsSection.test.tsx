@@ -54,6 +54,7 @@ import i18n from '@shared/i18n'
 import type { LibraryEmbedStatus } from '@shared/api/library'
 import type { LibraryMount } from '@shared/api/types/library'
 import { LibrarySection } from '@shared/components/settings/LibrarySection'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
 await i18n.changeLanguage('en-US')
 
@@ -185,6 +186,13 @@ describe('语义检索四态', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Reload' }).at(-1)!)
     expect(await screen.findByText(/matches keywords only/i)).toBeTruthy()
     expect(screen.queryByText("Couldn't load semantic search status")).toBeNull()
+  })
+
+  test('语义检索一节带设置锚点：资料库搜索里的「去开启」能直接落到这里', async () => {
+    renderSection()
+    expect(await screen.findByText(/matches keywords only/i)).toBeTruthy()
+    const section = document.getElementById(SETTINGS_ANCHORS.librarySemantic)
+    expect(section?.textContent).toMatch(/matches keywords only/i)
   })
 
   test('未下载：说明只按关键词搜索 + 一个下载按钮', async () => {

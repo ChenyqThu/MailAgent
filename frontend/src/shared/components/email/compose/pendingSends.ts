@@ -10,6 +10,7 @@
 import type { ComposeDraftOpts, ScheduledSend, SseEvent } from '@shared/api/types'
 import type { DraftSnapshot } from '@shared/state/tab-workspace'
 import { offerUndo, setDeferredHidden } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
 import { SEND_UNDO_SECONDS } from '@shared/lib/outbound'
 import { toastFailure } from '@shared/lib/toastFailure'
 import {
@@ -27,6 +28,7 @@ import { outboundTitle } from './outboundTitle'
 import { readComposeTabDraft, type ComposeTabDraft } from './composeTabDraft'
 import { EMAIL_DRAFT_HIDE_SCOPE, putBackCompose, refreshDraftLists } from './draftActions'
 import { tr, type ComposeContext } from './reopenCompose'
+import { noteUnsentSend } from './unsentSends'
 
 export { SEND_UNDO_SECONDS }
 
@@ -237,8 +239,14 @@ function settleFailed(send: PendingSend, error: SendError): void {
     slotKey = send.place.mode === 'new' ? createNewSlotKey() : composePlaceKey(send.place)
     writeRecoverySlot(slotKey, snapshot)
   }
+  const failure = describeSendFailure(error, send.snapshot)
+  const reason =
+    failure.detail === null ? null : (failure.detail ?? describeError(failure.error, tr).message)
   const toastId = toastFailure({
-    ...describeSendFailure(error, send.snapshot),
+    ...failure,
+    detail: reason
+      ? tr('compose.toast.sendFailedKeptWith', { reason })
+      : tr('compose.toast.sendFailedKept'),
     action: {
       label: tr('compose.toast.reopen'),
       onClick: () => {
@@ -254,17 +262,18 @@ function settleFailed(send: PendingSend, error: SendError): void {
 
 /**
  * 失败提示关掉了（点 ×、被别的提示挤掉、点了「复制详情」），内容却没重新打开：放进本地恢复槽，
- * 在同一处再写信时接着写（写新邮件就是下一次「写邮件」）。本机记录随之取走，免得下次启动再提示一份。
+ * 在同一处再写信时接着写（写新邮件就是下一次「写邮件」），写邮件入口旁也留个标记。本机记录随之取走，
+ * 免得下次启动再提示一份。
  */
 function keepAfterClose(send: PendingSend, snapshot: ComposeTabDraft): void {
   // 已经重新打开，或别的窗口取走了记录。
   if (!failureToasts.has(send.scheduleId)) return
   failureToasts.delete(send.scheduleId)
   if (!claimStoredSend(send)) return
-  writeRecoverySlot(
-    send.place.mode === 'new' ? createNewSlotKey() : composePlaceKey(send.place),
-    snapshot
-  )
+  const slotKey = send.place.mode === 'new' ? createNewSlotKey() : composePlaceKey(send.place)
+  writeRecoverySlot(slotKey, snapshot)
+  // 提示没了，用户可能以为信已经发出：写邮件入口旁留个标记。
+  noteUnsentSend({ slotKey, place: send.place, snapshot, ctx: send.ctx })
 }
 
 function settleUndone(send: PendingSend): void {

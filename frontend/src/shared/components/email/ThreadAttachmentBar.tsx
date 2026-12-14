@@ -28,7 +28,7 @@
 
 import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CornerDownRight,
   Download,
@@ -140,6 +140,33 @@ function priorSiblingIds(
   return out
 }
 
+// 邮件列表缓存里这条线程的成员行（列表行带 attach_count）。线程列表和各封的附件列表读回来之前，
+// 只能靠它判断较早的回复有没有附件，决定要不要先占位。
+function cachedThreadMembers(
+  client: QueryClient,
+  threadId: string | null
+): Array<{ internal_id: number; date_received: string | null; attach_count: number }> {
+  if (threadId == null || threadId === '') return []
+  const byId = new Map<
+    number,
+    { internal_id: number; date_received: string | null; attach_count: number }
+  >()
+  for (const [, data] of client.getQueriesData<unknown>({ queryKey: qk.emails.all() })) {
+    if (!Array.isArray(data)) continue
+    for (const row of data as Array<Record<string, unknown>>) {
+      const id = row?.internal_id
+      if (typeof id !== 'number' || row.thread_id !== threadId || byId.has(id)) continue
+      if (typeof row.attach_count !== 'number') continue
+      byId.set(id, {
+        internal_id: id,
+        date_received: typeof row.date_received === 'string' ? row.date_received : null,
+        attach_count: row.attach_count
+      })
+    }
+  }
+  return [...byId.values()]
+}
+
 export function ThreadAttachmentBar({
   threadId,
   activeInternalId,
@@ -185,6 +212,12 @@ export function ThreadAttachmentBar({
   })
 
   const members = useMemo(() => threadQ.data ?? [], [threadQ.data])
+  const earlierHasAttachments = useMemo(() => {
+    const withAttachments = cachedThreadMembers(queryClient, threadId).filter(
+      (m) => m.attach_count > 0
+    )
+    return priorSiblingIds(withAttachments, activeInternalId, activeDate).length > 0
+  }, [queryClient, threadId, activeInternalId, activeDate])
   // Filtering to in-scope siblings HERE (not at render) means a future reply's
   // attachment list is never even fetched — fewer requests, and the M3 thumbnail
   // fan-out narrows naturally.
@@ -521,8 +554,9 @@ export function ThreadAttachmentBar({
   ]
 
   if (cards.length === 0) {
-    // 较早回复的附件列表还在读：先占住标题行的位置，读到了不再把正文往下推。
-    if (fullyLoaded || siblingIds.length === 0) return null
+    // 列表缓存说较早的回复有附件、附件列表还在读：先占住标题行的位置，读到了不再把正文往下推。
+    // 没有这个依据就不占位，免得多数「有回复、无附件」的线程先插一条占位再收掉，正文跳两次。
+    if (fullyLoaded || !earlierHasAttachments) return null
     return (
       <div
         data-testid="attachment-bar-placeholder"

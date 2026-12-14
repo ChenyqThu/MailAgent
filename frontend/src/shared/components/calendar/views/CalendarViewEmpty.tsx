@@ -11,6 +11,7 @@
 // variant 'strip' 是浮在日 / 周 / 月网格顶部的一条提示（不占网格高度）：网格照常画，表头、时间轴和双击新建都还在。
 
 import { AlertTriangle, Calendar as CalendarIcon, EyeOff, RefreshCw } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import type { AgendaSource } from '@shared/api/types'
@@ -22,7 +23,11 @@ import {
   useCalendarSyncStatus,
   useCalendarSyncTrigger
 } from '../hooks/useCalendarEvents'
-import { calendarSyncErrorText } from '../lib/calendarErrorText'
+import {
+  calendarSyncErrorKind,
+  calendarSyncErrorText,
+  openAccountSettings
+} from '../lib/calendarErrorText'
 
 const ALL_SOURCES: readonly AgendaSource[] = ['mail', 'matter', 'agent']
 
@@ -46,6 +51,7 @@ export function CalendarViewEmpty({
   const setGroupAll = useCalendarView((s) => s.setGroupAll)
   const { data: syncStatus, isLoading } = useCalendarSyncStatus()
   const { trigger, isPending } = useCalendarSyncTrigger()
+  const navigate = useNavigate()
   const head = pickSyncHead(syncStatus)
   const neverSynced =
     !isLoading &&
@@ -97,14 +103,27 @@ export function CalendarViewEmpty({
   const iconSize = variant === 'strip' ? 14 : 20
 
   if (head?.last_error) {
-    return show(
-      <AlertTriangle size={iconSize} strokeWidth={1.75} />,
-      t('calendar.empty.syncFailed', '日历同步失败'),
-      t('calendar.empty.syncFailedHint', '最近一次同步没有成功：{cause}。点「重新同步」再试一次。', {
-        cause: calendarSyncErrorText(head.last_error, t)
-      }),
-      syncButton(t('calendar.empty.actionResync', '重新同步'))
-    )
+    const cause = calendarSyncErrorText(head.last_error, t)
+    // 登录失效时原因里已经写了去哪儿重新登录，按钮直接带过去；再同步一次只会再失败。
+    return calendarSyncErrorKind(head.last_error) === 'auth'
+      ? show(
+          <AlertTriangle size={iconSize} strokeWidth={1.75} />,
+          t('calendar.empty.syncFailed', '日历同步失败'),
+          t('calendar.empty.syncFailedAuthHint', '最近一次同步没有成功：{cause}。', { cause }),
+          <Button variant="secondary" size="sm" onClick={() => openAccountSettings(navigate)}>
+            {t('calendar.error.reauth', '去重新登录')}
+          </Button>
+        )
+      : show(
+          <AlertTriangle size={iconSize} strokeWidth={1.75} />,
+          t('calendar.empty.syncFailed', '日历同步失败'),
+          t(
+            'calendar.empty.syncFailedHint',
+            '最近一次同步没有成功：{cause}。点「重新同步」重试。',
+            { cause }
+          ),
+          syncButton(t('calendar.empty.actionResync', '重新同步'))
+        )
   }
   if (neverSynced) {
     return show(

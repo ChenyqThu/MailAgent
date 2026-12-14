@@ -10,9 +10,9 @@
 // Components stay zustand-shaped (`usePinned((s) => s.isPinned(id))`)
 // so EmailRow's existing subscriptions still work.
 
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { usePollingFallback } from '@shared/hooks/usePollingFallback'
@@ -21,6 +21,16 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 
 const PINNED_KEY = qk.pinnedIds()
+
+/** 只改这几封在 ['pinnedIds'] 缓存里的归属，不动别的行。 */
+function patchPinnedCache(client: QueryClient, ids: ReadonlyArray<number>, pinned: boolean): void {
+  if (ids.length === 0) return
+  const targets = new Set(ids)
+  client.setQueryData<number[]>(PINNED_KEY, (current) => {
+    const base = (current ?? [...usePinned.getState().pinned]).filter((v) => !targets.has(v))
+    return pinned ? [...base, ...ids] : base
+  })
+}
 
 /** Mount once (EmailList does this) — keeps the zustand mirror current. */
 export function usePinnedSync(): void {
@@ -102,7 +112,9 @@ export function useTogglePin(): (internalId: number, opts?: TogglePinOpts) => Pr
         rollback: () => {
           setPinnedOptimistic(wasPinned, true)
           setPinnedOptimistic(wasUnpinned, false)
-          queryClient.setQueryData<number[]>(PINNED_KEY, prev)
+          // 只还原这几封：整表写回 prev 会经 usePinnedSync 的 setPinned 抹掉同批其他行的在途结果。
+          patchPinnedCache(queryClient, wasPinned, true)
+          patchPinnedCache(queryClient, wasUnpinned, false)
         }
       }
     },
@@ -132,4 +144,38 @@ export function useTogglePin(): (internalId: number, opts?: TogglePinOpts) => Pr
       cascadeThread && opts?.memberIds && opts.memberIds.length > 0 ? opts.memberIds : [id]
     await mutation.mutateAsync({ id, targetPinned, optimisticIds, cascadeThread })
   }
+}
+
+export type BatchPinResult = { ok: true } | { ok: false; error: unknown }
+
+/**
+ * 批量置顶 / 取消置顶，全有或全无：界面先全部翻过去，所有请求结束后才定结果。
+ * 有一封没写成，已经写成的那些反向写回，界面整批恢复原状。不弹提示，由调用方给一条汇总。
+ */
+export function useSetPinnedBatch(): (
+  ids: ReadonlyArray<number>,
+  target: boolean
+) => Promise<BatchPinResult> {
+  const mailApi = useMailApi()
+  const queryClient = useQueryClient()
+  return useCallback(
+    async (ids, target) => {
+      const list = [...ids]
+      const { setPinnedOptimistic } = usePinned.getState()
+      await queryClient.cancelQueries({ queryKey: PINNED_KEY })
+      setPinnedOptimistic(list, target)
+      patchPinnedCache(queryClient, list, target)
+      const results = await Promise.allSettled(list.map((id) => mailApi.email.pin(id, target)))
+      const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+      if (failed) {
+        const written = list.filter((_, i) => results[i]!.status === 'fulfilled')
+        await Promise.allSettled(written.map((id) => mailApi.email.pin(id, !target)))
+        setPinnedOptimistic(list, !target)
+        patchPinnedCache(queryClient, list, !target)
+      }
+      void queryClient.invalidateQueries({ queryKey: PINNED_KEY })
+      return failed ? { ok: false, error: failed.reason } : { ok: true }
+    },
+    [mailApi, queryClient]
+  )
 }

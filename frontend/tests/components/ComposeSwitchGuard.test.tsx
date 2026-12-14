@@ -433,7 +433,7 @@ describe('标签关闭守卫 (dogfood 波3) — requestCloseTab 对 dirty 草稿
     return useTabWorkspace.getState().tabs.find((t) => t.id === 'email:99')?.draft
   }
 
-  test('请求关闭 → 存成草稿后关标签, 入最近关闭栈', async () => {
+  test('请求关闭 → 标签当场关掉，草稿在后台存；存好后最近关闭栈指向新行', async () => {
     let resolveDraft!: (v: unknown) => void
     mockDraft.mockImplementation(() => new Promise((r) => (resolveDraft = r)))
     await renderDirtyDraft99()
@@ -442,35 +442,42 @@ describe('标签关闭守卫 (dogfood 波3) — requestCloseTab 对 dirty 草稿
     })
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('dialog')).toBeNull()
-    // 存好之前标签还在。
-    expect(useTabWorkspace.getState().active).toBe('email:99')
-    expect(useTabCloseGuard.getState().pending?.tabId).toBe('email:99')
-    // 服务端换成了新的一行：关掉的是换行之后的标签。
+    // 不等邮件服务器：标签已经关了。
+    await waitFor(() =>
+      expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(false)
+    )
+    expect(useTabCloseGuard.getState().pending).toBeNull()
+    // 服务端换成了新的一行：重新打开最近关闭的标签时要打开新行。
     await act(async () => resolveDraft({ success: true, mirror_internal_id: 1099 }))
     await waitFor(() =>
-      expect(
-        useTabWorkspace
-          .getState()
-          .tabs.some((t) => t.kind === 'email' && [99, 1099].includes(t.targetId))
-      ).toBe(false)
+      expect(useTabWorkspace.getState().closedStack.at(-1)).toMatchObject({
+        kind: 'email',
+        targetId: 1099
+      })
     )
-    expect(useTabWorkspace.getState().closedStack.at(-1)).toMatchObject({
-      kind: 'email',
-      targetId: 1099
-    })
-    expect(useTabCloseGuard.getState().pending).toBeNull()
+    expect(
+      useTabWorkspace
+        .getState()
+        .tabs.some((t) => t.kind === 'email' && [99, 1099].includes(t.targetId))
+    ).toBe(false)
   })
 
-  test('存草稿失败 → 请求作废, 标签保留, 编辑增量仍在', async () => {
+  test('存草稿失败 → 标签已关，提示能重新打开，编辑增量还在', async () => {
     mockDraft.mockRejectedValue(new Error('boom'))
     await renderDirtyDraft99()
     act(() => {
       requestCloseTab('email:99')
     })
-    // 不收回请求的话，后面的 ⌘W 会一直没反应。
     await waitFor(() => expect(useTabCloseGuard.getState().pending).toBeNull())
-    expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(true)
-    expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('草稿99改了')
+    const failed = await waitFor(() => {
+      const item = useToastStore.getState().items.find((i) => i.action?.label === '重新打开')
+      expect(item).toBeTruthy()
+      return item!
+    })
+    act(() => useToastStore.getState().runAction(failed.id))
+    await waitFor(() =>
+      expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('草稿99改了')
+    )
   })
 })
 

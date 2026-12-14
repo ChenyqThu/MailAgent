@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 
 import type { Matter, MatterItem } from '../../src/shared/api/types/matter'
 import {
+  formatMatterDate,
+  formatMatterDateTime,
   hasNextAction,
   isMatterDueSoon,
   matterDueDayDiff,
@@ -209,5 +211,14 @@ describe('isMatterDueSoon / matterDueDayDiff', () => {
   test('matterDueDayDiff 按自然日取整（同一天差值为 0）', () => {
     expect(matterDueDayDiff(NOW, NOW)).toBe(0)
     expect(matterDueDayDiff(NOW - DAY, NOW)).toBe(-1)
+  })
+})
+
+describe('formatMatterDateTime / formatMatterDate', () => {
+  test('按传入的界面语言格式化，不落到操作系统语言', () => {
+    const at = new Date(2026, 2, 18, 15, 4).getTime()
+    expect(formatMatterDateTime(at, 'zh-CN')).toBe(new Date(at).toLocaleString('zh-CN'))
+    expect(formatMatterDateTime(at, 'en-US')).toBe(new Date(at).toLocaleString('en-US'))
+    expect(formatMatterDate(at, 'en-US')).toBe('3/18/2026')
   })
 })

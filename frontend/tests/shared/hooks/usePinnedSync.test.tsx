@@ -198,3 +198,30 @@ describe('useTogglePin — 线程虚拟头的级联取消', () => {
     expect(usePinned.getState().pinned).toEqual([101])
   })
 })
+
+describe('useTogglePin — 失败只还原自己这一封', () => {
+  test('一封失败回滚时，不抹掉同批另一封已经乐观写进缓存的置顶', async () => {
+    const { useTogglePin } = await import('@shared/hooks/usePinnedSync')
+    const { renderHook, act } = await import('@testing-library/react')
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(qk.pinnedIds(), [])
+    let fail!: (err: Error) => void
+    pinSpy.mockImplementationOnce(() => new Promise<boolean>((_, reject) => (fail = reject)))
+    const { result } = renderHook(() => useTogglePin(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    })
+    let first!: Promise<void>
+    await act(async () => {
+      first = result.current(101).catch(() => {})
+    })
+    await act(async () => {
+      await result.current(202)
+    })
+    await act(async () => {
+      fail(new Error('boom'))
+      await first
+    })
+    expect(qc.getQueryData<number[]>(qk.pinnedIds())).toEqual([202])
+    expect(usePinned.getState().pinned).toEqual([202])
+  })
+})

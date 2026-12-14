@@ -23,7 +23,10 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
+import { MatterDatePicker } from '@shared/components/matters/MatterDatePicker'
+import { startOfLocalDay } from '@shared/components/matters/matterDatePresets'
 import { CalendarStatusLegend } from './CalendarStatusLegend'
+import { useBlockCalendarKeys } from './hooks/useCalendarShortcuts'
 import { calendarCapabilities } from './lib/capabilities'
 
 const caps = calendarCapabilities()
@@ -36,6 +39,7 @@ import {
 } from './hooks/useCalendarEvents'
 import type { AgendaSource } from '@shared/api/types'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
@@ -85,6 +89,9 @@ interface Props {
   onSelectedCalendarsChange: (next: string[]) => void
   /** 打开新建弹窗 (挂在 Layout, 与 N 键、空态按钮共用)。 */
   onCreate: () => void
+  /** 「跳到某一天」的日期选择：点期间标题或 ⌘K「跳到日期…」打开。 */
+  datePickerOpen: boolean
+  onDatePickerOpenChange: (open: boolean) => void
 }
 
 export function CalendarToolbar({
@@ -95,7 +102,9 @@ export function CalendarToolbar({
   calendars,
   selectedCalendars,
   onSelectedCalendarsChange,
-  onCreate
+  onCreate,
+  datePickerOpen,
+  onDatePickerOpenChange
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const { trigger, isPending } = useCalendarSyncTrigger()
@@ -180,6 +189,10 @@ export function CalendarToolbar({
   ]
 
   const showDateNav = view === 'today' || view === 'week' || view === 'month'
+  const titleRef = useRef<HTMLButtonElement>(null)
+  const now = useNowTick(60_000)
+  const pickerOpen = datePickerOpen && showDateNav
+  useBlockCalendarKeys(pickerOpen)
   // P5 — 三源聚合接完日/周后, 源色点覆盖月/周/日三个网格视图 (agenda/recurring
   // 仍是单源列表, 不画)。
   const showSourceDots = view === 'today' || view === 'week' || view === 'month'
@@ -258,10 +271,41 @@ export function CalendarToolbar({
         </div>
       )}
 
-      {/* 期间标题 */}
-      <span className="text-lead text-ink-fg-1 font-mono tabular-nums whitespace-nowrap truncate min-w-0">
-        {rangeLabel}
-      </span>
+      {/* 期间标题：有日期可翻的视图里点开日期选择，选中哪天就跳到那天所在的这段，视图不变。 */}
+      {showDateNav ? (
+        <>
+          <HoverTip asChild text={t('calendar.toolbar.jumpToDate', '跳到某一天')}>
+            <button
+              ref={titleRef}
+              type="button"
+              className="text-lead text-ink-fg-1 font-mono tabular-nums whitespace-nowrap truncate min-w-0 rounded-[var(--r-ctl)] px-1 -mx-1 hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              onClick={() => onDatePickerOpenChange(!pickerOpen)}
+              aria-haspopup="menu"
+              aria-expanded={pickerOpen}
+            >
+              {rangeLabel}
+            </button>
+          </HoverTip>
+          <MatterDatePicker
+            open={pickerOpen}
+            onClose={() => onDatePickerOpenChange(false)}
+            value={startOfLocalDay(currentDate.getTime())}
+            now={now}
+            onSelect={(day) => {
+              onDatePickerOpenChange(false)
+              if (day !== null) onDateChange(new Date(day))
+            }}
+            triggerRef={titleRef}
+            ariaLabel={t('calendar.toolbar.jumpToDate', '跳到某一天')}
+            clearable={false}
+            portal
+          />
+        </>
+      ) : (
+        <span className="text-lead text-ink-fg-1 font-mono tabular-nums whitespace-nowrap truncate min-w-0">
+          {rangeLabel}
+        </span>
+      )}
 
       {/* 右簇 */}
       <div className="flex items-center gap-2 ml-auto shrink-0">

@@ -15,6 +15,7 @@ import {
   type UseQueryResult
 } from '@tanstack/react-query'
 import i18n from 'i18next'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -39,6 +40,7 @@ import { eventDays, eventStartMs } from '../lib/eventDays'
 import {
   calendarErrorText,
   calendarSyncErrorText,
+  openAccountSettings,
   toastCalendarFailure
 } from '../lib/calendarErrorText'
 import {
@@ -194,6 +196,7 @@ export function useCalendarSyncTrigger(): {
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const mut = useMutation({
     mutationFn: (opts?: SyncNowOpts) => mailApi.calendar.syncTrigger(opts ?? {}),
     onSuccess: (data, opts) => {
@@ -208,7 +211,8 @@ export function useCalendarSyncTrigger(): {
           }),
           error: failed,
           t,
-          onRetry: () => trigger(opts)
+          onRetry: () => trigger(opts),
+          onReauth: () => openAccountSettings(navigate)
         })
       } else {
         toastSuccess(t('calendar.syncTriggered', '日历已同步'))
@@ -225,7 +229,8 @@ export function useCalendarSyncTrigger(): {
         }),
         error,
         t,
-        onRetry: () => trigger(opts)
+        onRetry: () => trigger(opts),
+        onReauth: () => openAccountSettings(navigate)
       })
   })
   // F6 (review #H1) — mut.mutate 在 react-query v5 是 referentially stable,

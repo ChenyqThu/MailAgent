@@ -17,7 +17,7 @@
 //     不包外层 span（包了会打乱 absolute / w-full / flex-1 / grid 的布局），事件和 aria 直接并到子元素上
 // 要给禁用的按钮说明原因时，按钮用 aria-disabled 而不是 disabled：原生禁用的按钮收不到悬停和焦点。
 
-import { Children, cloneElement, isValidElement, useId, useRef, useState } from 'react'
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { cn } from '@shared/lib/cn'
@@ -47,6 +47,11 @@ interface HoverTipBaseProps {
    *  提示一律 portal 出去。子元素必须是能接这些属性并落到 DOM 上的元素（原生标签，或透传 props 的
    *  组件）。这个模式下 `className` 不生效。 */
   asChild?: boolean
+  /** 多行的事实说明（日程块的标题 / 时间 / 地点）：放宽到 240px、左对齐、正常行距，
+   *  并在悬停 400ms 后才出，免得鼠标划过一片块时满屏闪。 */
+  multiline?: boolean
+  /** 按下就收起，直到鼠标离开再进来：拖动的元素上提示会停在原位挡住落点。 */
+  hideOnPointerDown?: boolean
   children: React.ReactNode
 }
 
@@ -64,7 +69,7 @@ type HoverTipProps = HoverTipBaseProps &
 
 type TipHandlers = Pick<
   React.DOMAttributes<HTMLElement>,
-  'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur'
+  'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur' | 'onPointerDownCapture'
 >
 type ChildProps = TipHandlers & React.AriaAttributes
 
@@ -138,6 +143,11 @@ const CHIP_CLASS = cn(
   'glass-pop pointer-events-none select-none'
 )
 
+/** `multiline`：盖掉上面的宽度、对齐和行距。 */
+const MULTILINE_CLASS = 'max-w-[240px] text-left leading-snug'
+
+const MULTILINE_DELAY_MS = 400
+
 export function HoverTip({
   text,
   shortcut,
@@ -145,10 +155,16 @@ export function HoverTip({
   className,
   portal = false,
   asChild = false,
+  multiline = false,
+  hideOnPointerDown = false,
   children
 }: HoverTipProps): React.ReactElement {
   const [hover, setHover] = useState(false)
+  // multiline：鼠标已经进来、还在等延迟的那个锚点。离开或按下就清掉，计时随之取消。
+  const [waitingOn, setWaitingOn] = useState<Element | null>(null)
   const wrapperRef = useRef<HTMLSpanElement>(null)
+  // hideOnPointerDown：按下之后到鼠标离开（或焦点离开）之前不再出。按下可聚焦的元素会紧跟一次 focus，不拦就又冒出来。
+  const [pressed, setPressed] = useState(false)
   const tipId = useId()
   // Portal mode measures the anchor's viewport rect on enter and pins the
   // chip with `position: fixed`, so it escapes any clipping/scroll context.
@@ -159,11 +175,41 @@ export function HoverTip({
   const hasText = text !== undefined && text !== ''
   const empty = !hasText && keys === undefined
 
+  useEffect(() => {
+    if (waitingOn === null) return
+    const id = setTimeout(() => {
+      if (floating) setPos(portalPlacement(side, waitingOn.getBoundingClientRect()))
+      setHover(true)
+      setWaitingOn(null)
+    }, MULTILINE_DELAY_MS)
+    return () => clearTimeout(id)
+  }, [waitingOn, floating, side])
+
   const show = (anchor: Element | null): void => {
+    if (pressed) return
+    if (multiline && anchor) {
+      setWaitingOn(anchor)
+      return
+    }
     if (floating && anchor) setPos(portalPlacement(side, anchor.getBoundingClientRect()))
     setHover(true)
   }
-  const hide = (): void => setHover(false)
+  const hide = (): void => {
+    setWaitingOn(null)
+    setHover(false)
+  }
+  const leave = (): void => {
+    setPressed(false)
+    hide()
+  }
+  // 捕获阶段：块里的手柄（改时长）自己拦了冒泡，按下照样要收起。
+  const onPointerDownCapture = hideOnPointerDown
+    ? (): void => {
+        setPressed(true)
+        hide()
+      }
+    : undefined
+  const chipClass = cn(CHIP_CLASS, multiline && MULTILINE_CLASS)
   const content = (
     <>
       {text}
@@ -188,7 +234,7 @@ export function HoverTip({
               // 高于提示条（Toast 层 z-120）：提示条里的按钮挂悬停说明时，说明不能被提示条盖住。
               zIndex: 130
             }}
-            className={CHIP_CLASS}
+            className={chipClass}
           >
             {content}
           </span>,
@@ -198,7 +244,7 @@ export function HoverTip({
         <span
           id={tipId}
           role="tooltip"
-          className={cn('absolute z-50', SIDE_POSITION[side], CHIP_CLASS)}
+          className={cn('absolute z-50', SIDE_POSITION[side], chipClass)}
         >
           {content}
         </span>
@@ -224,9 +270,12 @@ export function HoverTip({
       <>
         {cloneElement(child, {
           onMouseEnter: chain((evt) => show(evt.currentTarget), own.onMouseEnter),
-          onMouseLeave: chain(hide, own.onMouseLeave),
+          onMouseLeave: chain(leave, own.onMouseLeave),
           onFocus: chain((evt) => show(evt.currentTarget), own.onFocus),
-          onBlur: chain(hide, own.onBlur),
+          onBlur: chain(leave, own.onBlur),
+          onPointerDownCapture: onPointerDownCapture
+            ? chain(onPointerDownCapture, own.onPointerDownCapture)
+            : own.onPointerDownCapture,
           'aria-describedby': describes ? tipId : own['aria-describedby'],
           'aria-keyshortcuts':
             own['aria-keyshortcuts'] ?? (keys === undefined ? undefined : ariaKeyShortcuts(keys))
@@ -241,9 +290,10 @@ export function HoverTip({
       ref={wrapperRef}
       className={cn('relative inline-flex items-center', className)}
       onMouseEnter={() => show(wrapperRef.current)}
-      onMouseLeave={hide}
+      onMouseLeave={leave}
       onFocus={() => show(wrapperRef.current)}
-      onBlur={hide}
+      onBlur={leave}
+      onPointerDownCapture={onPointerDownCapture}
     >
       {children}
       {chip}

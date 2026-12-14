@@ -112,14 +112,24 @@ function notifyClosed(toast: Toast, reason: ToastCloseReason): void {
 }
 
 /** 超过上限时挤掉谁。优先级从先到后：已有的普通提示、已有的撤销提示、刚推入的这条、
- *  进度提示；同级挤最旧的。撤销提示排在普通提示后面，是为了不让一串无关提示把撤销窗口
- *  提前挤没；进度提示代表还在跑的长任务，最后才动。 */
+ *  带动作且不会自己消失的失败提示、进度提示；同级挤最旧的。撤销提示排在普通提示后面，是为了
+ *  不让一串无关提示把撤销窗口提前挤没；失败提示（如「没能发出 · 重新打开」）挤掉了用户就
+ *  可能一直不知道事情没办成；进度提示代表还在跑的长任务，最后才动。 */
 function pickEvictIndex(items: Toast[], newId: number): number {
   let best = 0
   let bestRank = Number.POSITIVE_INFINITY
   items.forEach((t, i) => {
+    const stickyFailure = t.variant === 'error' && t.ttlMs === 0 && t.action !== undefined
     const rank =
-      t.progress !== undefined ? 3 : t.id === newId ? 2 : t.action?.kind === 'undo' ? 1 : 0
+      t.progress !== undefined
+        ? 4
+        : stickyFailure
+          ? 3
+          : t.id === newId
+            ? 2
+            : t.action?.kind === 'undo'
+              ? 1
+              : 0
     if (rank < bestRank) {
       best = i
       bestRank = rank

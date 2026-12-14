@@ -521,7 +521,9 @@ describe('排队后没发出去', () => {
         data: { schedule_id: 's-1', error_code: 'E_INVALID_ARG', error_message: 'raw' }
       })
     )
-    expect(toast(/^给 .* 的邮件没有发出$/)?.detail).toBe('请检查收件人和附件后重试。')
+    expect(toast(/^给 .* 的邮件没有发出$/)?.detail).toBe(
+      '请检查收件人和附件后重试。关掉也不会丢，下次在这里写信时会接着写。'
+    )
   })
 })
 
@@ -585,14 +587,16 @@ describe('还没返回就离开，又回到同一封', () => {
     expect(readRecoverySlot('reply:42')).toBeNull()
   })
 
-  test('存草稿：存好后关掉，不会多存一封；没存成就放开，内容还在', async () => {
+  test('存草稿：点了就关，回来时等那次保存；存好不会多存一封，没存成就放开，内容还在', async () => {
     const failing = deferred()
     api.email.draft.mockReturnValueOnce(failing.promise)
     const first = await openReply()
     fireEvent.change(subject(), { target: { value: '改了' } })
     fireEvent.click(saveButton())
-    await waitFor(() => expect(api.email.draft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(useComposeStore.getState().open).toBe(false))
+    expect(api.email.draft).toHaveBeenCalledTimes(1)
     first.unmount()
+    act(() => useComposeStore.getState().openCompose(42, 'reply'))
     const second = mount(<ComposePanel />)
     await waitFor(() => expect(subject().closest('[inert]')).toBeTruthy())
     await act(async () => failing.reject(new Error('x')))
@@ -602,8 +606,10 @@ describe('还没返回就离开，又回到同一封', () => {
     const ok = deferred()
     api.email.draft.mockReturnValueOnce(ok.promise)
     fireEvent.click(saveButton())
-    await waitFor(() => expect(api.email.draft).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(useComposeStore.getState().open).toBe(false))
+    expect(api.email.draft).toHaveBeenCalledTimes(2)
     second.unmount()
+    act(() => useComposeStore.getState().openCompose(42, 'reply'))
     mount(<ComposePanel />)
     await act(async () => ok.resolve({ mirror_internal_id: 501 }))
     await waitFor(() => expect(useComposeStore.getState().open).toBe(false))

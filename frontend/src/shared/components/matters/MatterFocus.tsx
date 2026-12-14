@@ -23,6 +23,7 @@ import {
   boardAttentionSignals,
   deriveFocusStats,
   formatMatterAgo,
+  formatMatterDate,
   formatMatterDueRelative,
   isLiveMatter,
   isMatterDueSoon
@@ -467,7 +468,7 @@ export function MatterFocus({
                     className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-ink-3"
                   >
                     <span
-                      title={new Date(matter.due_at as number).toLocaleDateString()}
+                      title={formatMatterDate(matter.due_at as number, locale)}
                       className={cn(
                         'w-[52px] shrink-0 font-mono text-meta tabular-nums',
                         tone === null || tone === 'neutral'

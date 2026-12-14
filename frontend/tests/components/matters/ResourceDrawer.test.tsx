@@ -255,7 +255,7 @@ describe('ResourceDrawer —— V3-21 可见性内嵌 segmented', () => {
     renderDrawer(resourceItem({ accessPolicy: 'allowed' }))
     expect(screen.queryByText(/Agent 只能看到标题、版本与时间/)).toBeNull()
     // 「改档影响所有事项」是本仓真实语义，任何档位都要在场。
-    expect(screen.getByText(/改档会影响该资料在所有事项下的可见性/)).toBeTruthy()
+    expect(screen.getByText(/会影响这份资料在所有事项里的可见性/)).toBeTruthy()
   })
 
   test('「排除」档也解释后果（设计只画了两档，第三档不能是哑开关）', () => {
@@ -268,7 +268,7 @@ describe('ResourceDrawer —— V3-18 属性行与边界', () => {
   test('六个属性行按设计顺序出现（原文地址随 URL 有无进出）', () => {
     renderDrawer(resourceItem({ canonicalUrl: 'https://www.notion.so/plan-v3' }))
     const labels = Array.from(document.querySelectorAll('dt')).map((node) => node.textContent)
-    expect(labels).toEqual(['类型', '来源', '原文地址', '最近活动', '关联方式', '内容可见性'])
+    expect(labels).toEqual(['类型', '来源', '原文地址', '最近查看', '关联方式', '内容可见性'])
   })
 
   test('关联方式说真话：未确认的资料是「Agent 建议关联」，不是写死的「手动关联 · 已确认」', () => {
@@ -309,7 +309,7 @@ const trailUrlItem = (): MatterResourceListItem =>
 describe('ResourceDrawer —— V3-22 版本轨迹', () => {
   test('这类资料不跟踪版本 → 说清是"这一类没有"，不是"还没查看过"', async () => {
     renderDrawer(resourceItem())
-    expect(await screen.findByText(/这类资料不跟踪版本/)).toBeTruthy()
+    expect(await screen.findByText(/这类资料不记录版本/)).toBeTruthy()
     expect(screen.getByText('版本轨迹')).toBeTruthy()
     expect(screen.queryByText(/还没有查看过/)).toBeNull()
     expect(screen.queryByText('当前')).toBeNull()
@@ -327,7 +327,7 @@ describe('ResourceDrawer —— V3-22 版本轨迹', () => {
       })
     )
     expect(await screen.findByText(/还没有查看过/)).toBeTruthy()
-    expect(screen.queryByText(/这类资料不跟踪版本/)).toBeNull()
+    expect(screen.queryByText(/这类资料不记录版本/)).toBeNull()
   })
 
   test('只查到过一版 → 渲染「当前」行 + 一句说明，不当空态处理', async () => {
@@ -338,7 +338,7 @@ describe('ResourceDrawer —— V3-22 版本轨迹', () => {
     const chip = screen.getByTitle('版本: abcdef0123456789')
     expect(chip.textContent).toBe('abcdef01')
     expect(screen.getByText(/只查到过这一版/)).toBeTruthy()
-    expect(screen.queryByText(/这类资料不跟踪版本/)).toBeNull()
+    expect(screen.queryByText(/这类资料不记录版本/)).toBeNull()
   })
 
   test('有历史版本 → 当前行在最前，历史行带 diff，展开才显示当时的摘要', async () => {

@@ -6,6 +6,10 @@
 // 不放 hooks/useCalendarEvents.ts 里, 那是 react-query hook 文件, format
 // helpers 是纯函数无 hook 依赖, 单独文件更清晰且单测友好.
 
+import type { TFunction } from 'i18next'
+
+import { weekdayLong } from './weekdays'
+
 /** 数字补零到 2 位 (e.g. 5 → "05"). 时分秒格式化用. */
 export function pad(n: number): string {
   return String(n).padStart(2, '0')
@@ -20,6 +24,20 @@ export function ymd(d: Date): string {
 export function shortTime(iso: string): string {
   const d = new Date(iso)
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 起止时刻「10:00 – 11:00」；`withDate` 时前面带上开始那天的 M/D 和星期（挪到了别的日子）。
+ *  拖动预览和改期的撤销提示共用，两处说法一致。 */
+export function timeRangeText(
+  startIso: string,
+  endIso: string,
+  withDate: boolean,
+  t: TFunction
+): string {
+  const time = `${shortTime(startIso)} – ${shortTime(endIso)}`
+  if (!withDate) return time
+  const start = new Date(startIso)
+  return `${start.getMonth() + 1}/${start.getDate()} ${weekdayLong(t, start.getDay())} ${time}`
 }
 
 /** 两个 Date 是否同一天 (本地时区, 不比时间). */

@@ -190,7 +190,7 @@ describe('WeekView 拖拽接线', () => {
 
     fireEvent.pointerDown(block, { button: 0, clientX: 300, clientY: 100 })
     fireEvent.pointerMove(window, { clientX: 410, clientY: 112 })
-    expect(block.querySelector('.e-time')!.textContent).toContain('7/16 10:15')
+    expect(block.querySelector('.e-time')!.textContent).toContain('7/16 周四 10:15')
     expect(block.style.transform).toBe('translateX(100px)')
     fireEvent.pointerUp(window)
     const next = onReschedule.mock.calls[0]![1] as { startIso: string; endIso: string }

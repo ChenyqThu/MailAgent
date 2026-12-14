@@ -49,3 +49,30 @@ test('有一个日历没成功 → 说没有成功和原因，不露原始报错
   expect(toast.variant).toBe('error')
   expect(toast.title).toBe('日历同步没有成功：连不上 Exchange 日历')
 })
+
+test('登录失效 → 不给「重试」，主动作是「去重新登录」', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const toast = await sync({
+    results: [{ calendar_name: '日历', error: 'CalDAV 401 Unauthorized' }]
+  })
+  expect(toast.title).toBe(
+    '日历同步没有成功：邮箱登录已失效，请到「设置 → 账户与同步」重新登录'
+  )
+  expect(toast.action?.label).toBe('去重新登录')
+  expect(toast.secondaryAction?.label).not.toBe('重试')
+})
+
+test('请求本身因登录失效被拒 → 同样不给「重试」', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  await i18n.changeLanguage('zh-CN')
+  syncTrigger.mockRejectedValue(
+    Object.assign(new Error('CalDAV PROPFIND 401 Unauthorized'), { code: 'E_CALDAV' })
+  )
+  const qc = new QueryClient()
+  const { result } = renderHook(() => useCalendarSyncTrigger(), {
+    wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  })
+  act(() => result.current.trigger())
+  await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+  expect(useToastStore.getState().items[0].action?.label).toBe('去重新登录')
+})
