@@ -1229,6 +1229,26 @@ class Config(BaseSettings):
         description="可选 HuggingFace 镜像源基址，用于加速本地语义模型下载（如 https://hf-mirror.com）。",
     )
 
+    # ============================================================
+    # Microsoft Teams Integration (M1, opt-in default OFF)
+    # ============================================================
+    teams_enabled: bool = Field(
+        default=False,
+        description="Opt-in gate for Microsoft Teams integration (D2). False = zero bridge spawn and zero outbound network.",
+    )
+    teams_bridge_port: int = Field(
+        default=18790,
+        description="Loopback HTTP port for Node Teams Bridge (127.0.0.1).",
+    )
+    teams_retention_days: Optional[int] = Field(
+        default=None,
+        description="Optional local Teams message retention limit in days (D4). None = follow server deletes only.",
+    )
+    teams_read_writeback: bool = Field(
+        default=False,
+        description="Whether reading a Teams conversation auto-syncs read horizon back to Teams (D3, default False).",
+    )
+
 # 全局配置实例
 config = Config()
 

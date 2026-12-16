@@ -190,8 +190,10 @@ def serve_api() -> None:
     # 也会跑 lifespan, 不能让测试进程替用户把信发出去。
     from src.config import config
     from src.services.scheduled_send import start_scheduled_send_worker
+    from src.teams.outbound import start_teams_outbound_worker
 
     start_scheduled_send_worker(config)
+    start_teams_outbound_worker(config)
 
     # 用 import string ("src.api.app:app") 而非 import 后的对象 (uvicorn reload/worker
     # 友好)；log_config=None 让 loguru/uvicorn 自身拥有日志 (与 serve 的 setup_logger

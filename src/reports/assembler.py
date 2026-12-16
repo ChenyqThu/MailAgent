@@ -13,10 +13,15 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Sequence, Set
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 from src.reports import models as m
-from src.reports.data import ReportEmailBrief, group_for_report
+from src.reports.data import (
+    ReportEmailBrief,
+    TeamsReportContext,
+    fetch_teams_report_context,
+    group_for_report,
+)
 from src.reports.matter_data import MatterBrief, matter_stats
 from src.reports.summarizer import ReportDraft
 
@@ -67,7 +72,9 @@ def _subtitle(report_date: str, cadence: str, now: datetime) -> tuple[str, str]:
 
 
 def _stat_row(
-    counts: Dict[str, Any], matter_briefs: Sequence[MatterBrief] = ()
+    counts: Dict[str, Any],
+    matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
 ) -> Dict[str, Any]:
     """统计卡。事项在场时**追加**两格（PRD R3：不改 stat_row schema，只多两个 stat）。"""
     stats = [
@@ -78,6 +85,15 @@ def _stat_row(
         stats.append(m.stat("matters_active", "推进中", mc["matters_active"], m.TONE_INFO))
         stats.append(
             m.stat("matters_attention", "需你决策", mc["matters_attention"], m.TONE_WARN)
+        )
+    if teams_context is not None:
+        stats.append(
+            m.stat(
+                "teams_attention",
+                "Teams 待关注",
+                int(teams_context.attention_open_count),
+                m.TONE_WARN,
+            )
         )
     return m.stat_row(stats)
 
@@ -207,6 +223,80 @@ def _matter_blocks(
     return blocks
 
 
+def _resolve_teams_context(
+    teams_context: Optional[TeamsReportContext],
+    window_start: str,
+    window_end: str,
+) -> Optional[TeamsReportContext]:
+    if teams_context is not None:
+        return teams_context
+    try:
+        from src.config import config as app_config
+
+        if not getattr(app_config, "teams_enabled", False):
+            return None
+        return fetch_teams_report_context(
+            app_config.sync_store_db_path,
+            window_start,
+            window_end,
+            enabled=True,
+        )
+    except Exception:  # noqa: BLE001 — graceful no-op when Teams DB absent/unconfigured
+        return None
+
+
+def _teams_blocks(teams_context: Optional[TeamsReportContext]) -> List[Dict[str, Any]]:
+    """Teams 摘要区：仅使用既有公开 block 类型，Teams 未启用或无数据时返回空列表。"""
+    if teams_context is None:
+        return []
+    if (
+        not teams_context.digests
+        and teams_context.attention_open_count <= 0
+        and not teams_context.top_conversations
+    ):
+        return []
+
+    parts: List[str] = []
+    if teams_context.top_conversations:
+        total_msgs = sum(int(c.get("message_count") or 0) for c in teams_context.top_conversations)
+        parts.append(f"活跃会话 {len(teams_context.top_conversations)} 个（{total_msgs} 条消息）")
+    if teams_context.digests:
+        parts.append(f"摘要 {len(teams_context.digests)} 条")
+    if teams_context.attention_open_count > 0:
+        parts.append(f"待关注 {teams_context.attention_open_count} 项")
+    intro = " · ".join(parts) if parts else "Teams 会话摘要"
+
+    blocks: List[Dict[str, Any]] = [m.section("teams", "Teams 动态", "info", intro)]
+    if teams_context.attention_items:
+        attn_lines = [
+            f"- {item.get('title') or item.get('conversation_id')}: "
+            f"{(item.get('sender_name') or '').strip()} "
+            f"{str(item.get('content_text') or '')[:80].strip()}".strip()
+            for item in teams_context.attention_items[:5]
+        ]
+        blocks.append(
+            m.callout(
+                "\n".join(attn_lines),
+                m.TONE_WARN,
+                f"Teams 待关注（{teams_context.attention_open_count}）",
+            )
+        )
+
+    points: List[str] = []
+    for d in teams_context.digests[:5]:
+        title = str(d.get("title") or d.get("conversation_id") or "Teams")
+        text = str(d.get("summary_text") or "").strip()
+        if text:
+            points.append(f"{title}：{text}")
+    for c in teams_context.top_conversations[:5]:
+        title = str(c.get("title") or c.get("conversation_id") or "Teams")
+        cnt = int(c.get("message_count") or 0)
+        points.append(f"活跃会话「{title}」：{cnt} 条消息")
+    if points:
+        blocks.append(m.key_points(points, "Teams 重点动态"))
+    return blocks
+
+
 def assemble_report_doc(
     *,
     draft: ReportDraft,
@@ -221,6 +311,7 @@ def assemble_report_doc(
     model: str,
     now: datetime,
     matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
 ) -> m.ReportDoc:
     """LLM draft → ReportDoc。email_refs 校验回真实 brief，每封最多出现一次。
 
@@ -232,12 +323,13 @@ def assemble_report_doc(
     brief_map = {b.internal_id: b for b in briefs if not b.is_outbound}
     subtitle, weekday = _subtitle(report_date, cadence, now)
 
+    resolved_teams = _resolve_teams_context(teams_context, window_start, window_end)
     blocks: List[Dict[str, Any]] = [
         m.header(_TITLE_BY_CADENCE.get(cadence, "邮件报告"), subtitle, weekday)
     ]
     if draft.overview.strip():
         blocks.append(m.overview(draft.overview.strip()))
-    blocks.append(_stat_row(counts, matter_briefs))
+    blocks.append(_stat_row(counts, matter_briefs, resolved_teams))
 
     # ── 板块重排（按信息重要度，而非 LLM 自然产出顺序）──────────────────────
     # header → overview → stat_row → highlights(核心要点) → key_points(你必须知道的
@@ -326,6 +418,7 @@ def assemble_report_doc(
             valid_email_ids=valid_ids,
         )
     )
+    blocks.extend(_teams_blocks(resolved_teams))
     blocks.extend(attention_blocks)
     blocks.extend(other_blocks)
     blocks.extend(fyi_blocks)
@@ -355,10 +448,12 @@ def assemble_fallback_doc(
     model: str,
     now: datetime,
     matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
 ) -> m.ReportDoc:
     """LLM 不可用时的降级报告：纯代码分组（group_for_report）+ 模板文案，无 LLM prose。"""
     groups = group_for_report(briefs)
     subtitle, weekday = _subtitle(report_date, cadence, now)
+    resolved_teams = _resolve_teams_context(teams_context, window_start, window_end)
     blocks: List[Dict[str, Any]] = [
         m.header(_TITLE_BY_CADENCE.get(cadence, "邮件报告"), subtitle, weekday),
         m.overview(
@@ -366,10 +461,11 @@ def assemble_fallback_doc(
             f"{counts.get('urgent', 0)} 封需关注，{counts.get('unread', 0)} 封未读。"
             f"（AI 摘要暂不可用，以下为按规则分组的明细。）"
         ),
-        _stat_row(counts, matter_briefs),
+        _stat_row(counts, matter_briefs, resolved_teams),
     ]
     # 降级模式下事项区照出（取数是确定性的，与 LLM 是否可用无关），只是没有 LLM 汇总句。
     blocks.extend(_matter_blocks(matter_briefs))
+    blocks.extend(_teams_blocks(resolved_teams))
     section_spec = [
         ("attention", "需要你亲自关注", "alert"),
         ("handled", "已自动处理", "check"),

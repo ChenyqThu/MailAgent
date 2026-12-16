@@ -16,7 +16,9 @@ from .models import (
 )
 from .resource_identity import (
     MAILAGENT_IDENTITY_KINDS,
+    TEAMS_PROVIDER,
     library_file_available,
+    msteams_resource_available,
     parse_resource_key,
 )
 
@@ -1127,6 +1129,8 @@ class MatterRepository:
         return results
 
     def resource_available(self, conn: sqlite3.Connection, provider: str, kind: str, external_key: str) -> bool:
+        if provider == TEAMS_PROVIDER:
+            return msteams_resource_available(kind, external_key)
         if provider != "mailagent":
             return True
         # 资料库文件（design §9.2）：判定经**注入的 resolver 回调**查 library.db —— matters

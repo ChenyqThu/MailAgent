@@ -508,3 +508,164 @@ def compute_report_counts(briefs: List[ReportEmailBrief]) -> Dict[str, Any]:
         "sent": sent,
         "by_category": by_category,
     }
+
+
+@dataclass
+class TeamsReportContext:
+    """Deterministic Teams digest, attention, and active-chat summary for reports."""
+
+    digests: List[Dict[str, Any]] = field(default_factory=list)
+    attention_open_count: int = 0
+    attention_items: List[Dict[str, Any]] = field(default_factory=list)
+    top_conversations: List[Dict[str, Any]] = field(default_factory=list)
+
+
+def fetch_teams_report_context(
+    sync_store_db_path: str,
+    window_start: Optional[str] = None,
+    window_end: Optional[str] = None,
+    *,
+    enabled: Optional[bool] = None,
+    digest_limit: int = 10,
+    attention_limit: int = 10,
+    conversation_limit: int = 10,
+) -> Optional[TeamsReportContext]:
+    """Fetch Teams report summary data when ``teams_enabled`` and ``teams_store.db`` exist.
+
+    Graceful no-op returning ``None`` when Teams is disabled or ``teams_store.db`` is absent.
+    """
+    import os
+    import urllib.parse
+
+    from src.config import config as app_config
+    from src.teams.db import resolve_teams_db_path
+    from src.teams.normalizer import parse_timestamp_ms
+
+    is_enabled = bool(getattr(app_config, "teams_enabled", False)) if enabled is None else bool(enabled)
+    if not is_enabled:
+        return None
+
+    teams_db_path = resolve_teams_db_path(sync_store_db_path)
+    if not teams_db_path or not os.path.isfile(teams_db_path):
+        return None
+
+    win_start_ms = parse_timestamp_ms(window_start) if window_start else None
+    win_end_ms = parse_timestamp_ms(window_end) if window_end else None
+
+    try:
+        quoted = urllib.parse.quote(os.path.abspath(teams_db_path))
+        conn = sqlite3.connect(f"file:{quoted}?mode=ro", uri=True, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+    except sqlite3.Error as exc:
+        logger.debug(f"[report] teams_store.db unavailable: {exc}")
+        return None
+
+    try:
+        has_digest = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='teams_digest'"
+        ).fetchone()
+        if has_digest is None:
+            return None
+
+        if win_start_ms is not None and win_end_ms is not None:
+            digest_rows = conn.execute(
+                """
+                SELECT d.id, d.conversation_id, d.first_message_id, d.last_message_id,
+                       COALESCE(json_array_length(d.member_message_ids_json), 0) AS message_count,
+                       COALESCE(d.ai_summary, '') AS summary_text,
+                       d.status, d.created_at_ms, d.updated_at_ms,
+                       COALESCE(NULLIF(c.display_name, ''), c.topic, d.conversation_id) AS title,
+                       c.chat_type
+                  FROM teams_digest d
+                  LEFT JOIN teams_conversation c
+                    ON c.account_id = d.account_id AND c.conversation_id = d.conversation_id
+                 WHERE d.updated_at_ms >= ? AND d.created_at_ms <= ?
+                 ORDER BY d.updated_at_ms DESC, d.id DESC
+                 LIMIT ?
+                """,
+                (win_start_ms, win_end_ms, max(1, int(digest_limit))),
+            ).fetchall()
+        else:
+            digest_rows = conn.execute(
+                """
+                SELECT d.id, d.conversation_id, d.first_message_id, d.last_message_id,
+                       COALESCE(json_array_length(d.member_message_ids_json), 0) AS message_count,
+                       COALESCE(d.ai_summary, '') AS summary_text,
+                       d.status, d.created_at_ms, d.updated_at_ms,
+                       COALESCE(NULLIF(c.display_name, ''), c.topic, d.conversation_id) AS title,
+                       c.chat_type
+                  FROM teams_digest d
+                  LEFT JOIN teams_conversation c
+                    ON c.account_id = d.account_id AND c.conversation_id = d.conversation_id
+                 ORDER BY d.updated_at_ms DESC, d.id DESC
+                 LIMIT ?
+                """,
+                (max(1, int(digest_limit)),),
+            ).fetchall()
+
+        open_cnt_row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM teams_attention WHERE state = 'open'"
+        ).fetchone()
+        attention_open_count = int(open_cnt_row["cnt"]) if open_cnt_row else 0
+
+        attention_rows = conn.execute(
+            """
+            SELECT a.id, a.conversation_id, a.trigger_message_id, a.reason, a.updated_at_ms,
+                   COALESCE(NULLIF(c.display_name, ''), c.topic, a.conversation_id) AS title,
+                   m.sender_name, m.content_text
+              FROM teams_attention a
+              LEFT JOIN teams_conversation c
+                ON c.account_id = a.account_id AND c.conversation_id = a.conversation_id
+              LEFT JOIN teams_message m
+                ON m.account_id = a.account_id
+               AND m.conversation_id = a.conversation_id
+               AND m.message_id = a.trigger_message_id
+             WHERE a.state = 'open'
+             ORDER BY a.updated_at_ms DESC, a.id DESC
+             LIMIT ?
+            """,
+            (max(1, int(attention_limit)),),
+        ).fetchall()
+
+        msg_where = "m.deleted_at_ms IS NULL AND m.kind NOT IN ('system', 'call')"
+        msg_params: List[Any] = []
+        if win_start_ms is not None and win_end_ms is not None:
+            msg_where += " AND m.sent_at_ms >= ? AND m.sent_at_ms <= ?"
+            msg_params.extend([win_start_ms, win_end_ms])
+        msg_params.append(max(1, int(conversation_limit)))
+
+        top_rows = conn.execute(
+            f"""
+            SELECT m.conversation_id,
+                   COALESCE(NULLIF(c.display_name, ''), c.topic, m.conversation_id) AS title,
+                   c.chat_type,
+                   COUNT(m.id) AS message_count,
+                   MAX(m.sent_at_ms) AS last_message_at_ms
+              FROM teams_message m
+              LEFT JOIN teams_conversation c
+                ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
+             WHERE {msg_where}
+             GROUP BY m.conversation_id
+             ORDER BY message_count DESC, last_message_at_ms DESC
+             LIMIT ?
+            """,
+            msg_params,
+        ).fetchall()
+
+        digests = [dict(r) for r in digest_rows]
+        attention_items = [dict(r) for r in attention_rows]
+        top_conversations = [dict(r) for r in top_rows]
+        if not digests and attention_open_count == 0 and not top_conversations:
+            return None
+
+        return TeamsReportContext(
+            digests=digests,
+            attention_open_count=attention_open_count,
+            attention_items=attention_items,
+            top_conversations=top_conversations,
+        )
+    except sqlite3.Error as exc:
+        logger.warning(f"[report] teams report query failed: {exc}")
+        return None
+    finally:
+        conn.close()

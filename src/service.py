@@ -902,6 +902,33 @@ class EmailNotionSyncApp:
                 logger.error(f"[im-feishu] failed to start (main loop continues): {e}")
                 self.im_feishu_worker = None
 
+            # Microsoft Teams 同步 worker (M1, opt-in: 启动监督循环以支持设置页动态开启；未启用时零出网、不建库)
+            teams_sync_task = None
+            self.teams_sync_worker = None
+            try:
+                from src.teams.bridge_client import TeamsBridgeClient
+                from src.teams.db import teams_db_for
+                from src.teams.sync_worker import TeamsSyncWorker
+
+                teams_bridge = TeamsBridgeClient(port=config.teams_bridge_port)
+                self.teams_sync_worker = TeamsSyncWorker(
+                    cfg=config,
+                    db_path=teams_db_for(config.sync_store_db_path),
+                    bridge=teams_bridge,
+                    lazy_people_resolver=True,
+                )
+                teams_sync_task = self._spawn_supervised(
+                    self.teams_sync_worker.run, "teams_sync"
+                )
+                logger.info(
+                    f"[teams-sync] supervisor loop registered (bridge_port={config.teams_bridge_port})"
+                )
+            except Exception as e:
+                logger.error(
+                    f"[teams-sync] failed to start (main loop continues): {e}"
+                )
+                self.teams_sync_worker = None
+
             # 等待关闭信号
             await self._shutdown_event.wait()
 
@@ -959,6 +986,10 @@ class EmailNotionSyncApp:
                 if self.im_feishu_worker:
                     self.im_feishu_worker.stop()
                 tasks.append(im_feishu_task)
+            if teams_sync_task:
+                if self.teams_sync_worker:
+                    self.teams_sync_worker.stop()
+                tasks.append(teams_sync_task)
             if fanout_task:
                 tasks.append(fanout_task)
             if job_worker_task:
@@ -970,6 +1001,10 @@ class EmailNotionSyncApp:
                 if self.calendar_sync_worker:
                     self.calendar_sync_worker.stop()
                 tasks.append(calendar_sync_task)
+            if teams_sync_task:
+                if self.teams_sync_worker:
+                    self.teams_sync_worker.stop()
+                tasks.append(teams_sync_task)
             for task in tasks:
                 task.cancel()
                 try:

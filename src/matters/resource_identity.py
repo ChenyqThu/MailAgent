@@ -11,12 +11,14 @@ from loguru import logger
 from src.library.constants import RESOURCE_KEY_PREFIX
 
 EMAIL_PROVIDER = "mailagent"
+TEAMS_PROVIDER = "msteams"
 
 #: mailagent 身份空间的 resource kind —— identity 由本模块发号（`parse_resource_key` /
 #: `normalize_resource_key` 只认这几个）、存在性可本地验证（`repository.resource_available`）。
 #: 提案 provider 白名单吃的是它的超集 `MAILAGENT_PROPOSAL_KINDS`（多一个 `file`）。
 #: 各处消费同一份集合，不许各抄一份（跨边界手抄常量纪律）。
 MAILAGENT_IDENTITY_KINDS = frozenset({"email", "thread", "event"})
+MSTEAMS_IDENTITY_KINDS = frozenset({"thread", "doc"})
 
 #: 提案通道允许 mailagent 认领的 kind = 身份空间 + `file`（资料库文件，design §9.2）。
 #: 🔴 `file` **有意不进** `MAILAGENT_IDENTITY_KINDS`：那个集合的成员会被
@@ -185,6 +187,85 @@ def library_resource_content(external_key: str) -> tuple[Optional[str], Optional
     return (summary or None), (text[:LIBRARY_EXCERPT_MAX_CHARS] or None)
 
 
+# ── Teams 原生锚点解析回调（Contract 2 §2.5：绝不接受 episode:<id>）────────────
+TeamsResourceResolver = Callable[..., Optional[Mapping[str, Any]]]
+
+_teams_resource_resolver: Optional[TeamsResourceResolver] = None
+
+
+def set_teams_resource_resolver(resolver: Optional[TeamsResourceResolver]) -> None:
+    """Register process-level ``msteams`` matter resource resolver (None = unset)."""
+    global _teams_resource_resolver
+    _teams_resource_resolver = resolver
+
+
+def parse_msteams_resource_key(external_key: str) -> tuple[str, str, Optional[int]]:
+    """Parse ``conv:<cid>``, ``thread:<cid>/<root_id>``, or ``msg:<cid>/<msg_id>``.
+
+    Strictly rejects ``episode:*`` or malformed shapes.
+    """
+    raw = str(external_key or "").strip()
+    prefix, sep, rest = raw.partition(":")
+    if not sep or not rest:
+        raise ValueError(f"invalid msteams resource key: {external_key!r}")
+    prefix = prefix.lower()
+    if prefix == "episode":
+        raise ValueError(f"forbidden episode anchor in msteams resource key: {external_key!r}")
+    if any(ch.isspace() or ord(ch) < 32 for ch in rest):
+        raise ValueError(f"invalid whitespace/control chars in msteams resource key: {external_key!r}")
+
+    if prefix == "conv":
+        return "conv", rest, None
+    if prefix in ("thread", "msg"):
+        conv_id, slash, msg_part = rest.rpartition("/")
+        if not slash or not conv_id or not msg_part.isdigit():
+            raise ValueError(f"invalid {prefix} msteams resource key: {external_key!r}")
+        return prefix, conv_id, int(msg_part)
+    raise ValueError(f"unsupported msteams anchor prefix {prefix!r}")
+
+
+def resolve_msteams_resource(
+    kind: str, external_key: str, *, with_text: bool = False
+) -> Optional[Mapping[str, Any]]:
+    resolver = _teams_resource_resolver
+    if resolver is None:
+        return None
+    try:
+        payload = resolver(kind, external_key, with_text=with_text)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"[matters] teams resolver failed for {external_key!r}: {exc}")
+        return None
+    return payload if isinstance(payload, Mapping) else None
+
+
+def msteams_resource_available(kind: str, external_key: str) -> bool:
+    """Fail-closed local existence check for ``provider='msteams'`` anchors."""
+    try:
+        anchor_kind, _, _ = parse_msteams_resource_key(external_key)
+    except ValueError:
+        return False
+    if kind == "thread" and anchor_kind not in ("conv", "thread"):
+        return False
+    if kind == "doc" and anchor_kind != "msg":
+        return False
+    if kind not in MSTEAMS_IDENTITY_KINDS:
+        return False
+    return resolve_msteams_resource(kind, external_key, with_text=False) is not None
+
+
+def msteams_resource_content(kind: str, external_key: str) -> tuple[Optional[str], Optional[str]]:
+    if not msteams_resource_available(kind, external_key):
+        return None, None
+    payload = resolve_msteams_resource(kind, external_key, with_text=True)
+    if payload is None:
+        return None, None
+    text = str(payload.get("text") or "").strip()
+    summary = str(payload.get("summary") or "").strip()
+    if not summary and text:
+        summary = text[:LIBRARY_SUMMARY_FALLBACK_CHARS]
+    return (summary or None), (text[:LIBRARY_EXCERPT_MAX_CHARS] or None)
+
+
 def parse_resource_key(key: str) -> tuple[str, str]:
     kind, separator, value = str(key or "").partition(":")
     if not separator or kind not in MAILAGENT_IDENTITY_KINDS or not value:
@@ -198,6 +279,29 @@ def parse_resource_key(key: str) -> tuple[str, str]:
 
 
 def normalize_resource_key(provider: str, kind: str, external_key: str) -> str:
+    if provider == TEAMS_PROVIDER:
+        if kind not in MSTEAMS_IDENTITY_KINDS:
+            raise MatterError(
+                "E_INVALID_ARG",
+                f"msteams resources only support kinds {sorted(MSTEAMS_IDENTITY_KINDS)}, got {kind!r}",
+            )
+        try:
+            anchor_kind, conv_id, msg_id = parse_msteams_resource_key(external_key)
+        except ValueError as exc:
+            raise MatterError("E_INVALID_ARG", str(exc)) from exc
+        if kind == "thread" and anchor_kind not in ("conv", "thread"):
+            raise MatterError(
+                "E_INVALID_ARG",
+                f"msteams thread resource requires conv: or thread: anchor, got {external_key!r}",
+            )
+        if kind == "doc" and anchor_kind != "msg":
+            raise MatterError(
+                "E_INVALID_ARG",
+                f"msteams doc resource requires msg: anchor, got {external_key!r}",
+            )
+        if anchor_kind == "conv":
+            return f"conv:{conv_id}"
+        return f"{anchor_kind}:{conv_id}/{msg_id}"
     if provider != EMAIL_PROVIDER or kind not in MAILAGENT_IDENTITY_KINDS:
         return external_key
     value = str(external_key or "").strip()

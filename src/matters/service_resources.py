@@ -30,11 +30,13 @@ from .proposal_scope import scope_from_resources
 from .resource_identity import (
     EMAIL_PROVIDER,
     MatterError,
+    TEAMS_PROVIDER,
     attachment_resource_key,
     email_resource_key,
     event_resource_key,
     evidence_fingerprint,
     library_resource_content,
+    msteams_resource_content,
     normalize_resource_key,
     rejection_resource_key,
     thread_resource_key,
@@ -1011,6 +1013,7 @@ class _MatterResourceMixin:
         if existing and existing["kind"] != kind:
             raise MatterError("E_RESOURCE_IDENTITY_CONFLICT", "resource identity already exists with another kind")
         data = self._with_library_content(provider, kind, external_key, data)
+        data = self._with_teams_content(provider, kind, external_key, data)
         summary = self._resource_summary_fields(conn, provider, kind, external_key, data, now)
         return self.repository.upsert_resource(conn, {
             "kind": kind, "provider": provider, "external_key": external_key,
@@ -1043,6 +1046,26 @@ class _MatterResourceMixin:
         if (data.get("access_policy") or "allowed") == "metadata_only":
             return data
         default_sum, excerpt = library_resource_content(external_key)
+        if default_sum is None and excerpt is None:
+            return data
+        values = dict(data)
+        if default_sum and not str(values.get("sum") or "").strip():
+            values["sum"] = default_sum
+            values["sum_src"] = MatterResourceSummarySource.AGENT.value
+        if excerpt:
+            metadata = dict(values.get("metadata") or {})
+            metadata.setdefault(URL_CACHE_TEXT_KEY, excerpt)
+            values["metadata"] = metadata
+        return values
+
+    def _with_teams_content(
+        self, provider: str, kind: str, external_key: str, data: Mapping[str, Any]
+    ) -> Mapping[str, Any]:
+        if provider != TEAMS_PROVIDER:
+            return data
+        if (data.get("access_policy") or "allowed") == "metadata_only":
+            return data
+        default_sum, excerpt = msteams_resource_content(kind, external_key)
         if default_sum is None and excerpt is None:
             return data
         values = dict(data)

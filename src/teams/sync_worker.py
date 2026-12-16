@@ -1,0 +1,1062 @@
+"""TeamsSyncWorker — adaptive polling, delta sync, 48:notifications pointers, and resumable backfill.
+
+Replaces upstream ``chatsvc-new-messages.js`` completely. Runs inside ``serve`` gated on
+``config.teams_enabled``. ZERO ``StdioSessionPool``, ZERO ``episode_id``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+from loguru import logger
+
+from src.teams.bridge_client import TeamsBridgeClient, TeamsBridgeError
+from src.teams.constants import (
+    ACTIVITY_STATE_BACKGROUND,
+    ACTIVITY_STATE_FOREGROUND_OTHER,
+    ACTIVITY_STATE_FOREGROUND_TEAMS,
+    ACTIVITY_STATE_IDLE_OR_BATTERY,
+    ACTIVITY_STATE_SLEEP,
+    BACKFILL_1ON1_DAYS,
+    BACKFILL_1ON1_MAX_MESSAGES,
+    BACKFILL_CHANNEL_DAYS,
+    BACKFILL_CONVERSATIONS_LIMIT,
+    BACKFILL_MAX_REQUESTS,
+    BACKFILL_MIN_SPACING_SEC,
+    BACKFILL_SMALL_GROUP_DAYS,
+    BACKFILL_SMALL_GROUP_MAX_MESSAGES,
+    LARGE_GROUP_MEMBER_LIMIT,
+    MS_PER_DAY,
+    POLL_INTERVAL_BACKGROUND_SEC,
+    POLL_INTERVAL_FOREGROUND_OTHER_SEC,
+    POLL_INTERVAL_FOREGROUND_TEAMS_SEC,
+    POLL_INTERVAL_IDLE_OR_BATTERY_SEC,
+    SMALL_GROUP_MEMBER_LIMIT,
+)
+from src.teams.db import teams_db_for
+from src.teams.meetings import TeamsMeetingLinker
+from src.teams.normalizer import (
+    canonical_conversation_id,
+    is_teams_virtual_stream,
+    normalize_message,
+    normalize_mri,
+    parse_timestamp_ms,
+)
+from src.teams.people_resolver import TeamsPeopleResolver
+from src.teams.repository import TeamsRepository
+
+_RETENTION_PRUNE_INTERVAL_MS = 3600 * 1000
+_MEETING_LINK_INTERVAL_MS = 15 * 60 * 1000
+_CSA_SYNC_INTERVAL_MS = 30 * 60 * 1000
+_ROSTER_RETRY_INTERVAL_MS = 24 * 3600 * 1000
+_BACKFILL_DONE_SENTINEL = "__DONE__"
+_ONE_ON_ONE_GUIDS_RE = re.compile(
+    r"^19:([0-9a-fA-F-]+)_([0-9a-fA-F-]+)@unq\.gbl\.spaces$"
+)
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def compute_poll_interval(activity_state: str) -> Optional[float]:
+    """Map client activity/power state to adaptive polling interval in seconds.
+
+    Returns ``None`` during ``sleep`` (polling stops until woken).
+    """
+    state = (activity_state or ACTIVITY_STATE_BACKGROUND).strip().lower()
+    if state == ACTIVITY_STATE_SLEEP:
+        return None
+    if state == ACTIVITY_STATE_FOREGROUND_TEAMS:
+        return POLL_INTERVAL_FOREGROUND_TEAMS_SEC
+    if state == ACTIVITY_STATE_FOREGROUND_OTHER:
+        return POLL_INTERVAL_FOREGROUND_OTHER_SEC
+    if state == ACTIVITY_STATE_IDLE_OR_BATTERY:
+        return POLL_INTERVAL_IDLE_OR_BATTERY_SEC
+    return POLL_INTERVAL_BACKGROUND_SEC
+
+
+def compute_default_sync_policy(
+    *,
+    chat_type: str,
+    member_count: int = 0,
+    is_muted: bool = False,
+    is_hidden: bool = False,
+    is_pinned: bool = False,
+    is_favorite: bool = False,
+    is_followed: bool = False,
+    spoke_within_30d: bool = False,
+    active_within_30d: bool = False,
+) -> str:
+    """Compute default sync policy per architecture-review-v1 §2 Q7 (groups <= 50 sync full)."""
+    if is_muted or is_hidden:
+        return "metadata_only"
+    if chat_type in ("oneOnOne", "notes"):
+        return "full"
+    if is_pinned or is_favorite:
+        return "full"
+    if chat_type == "group":
+        if member_count <= LARGE_GROUP_MEMBER_LIMIT:
+            return "full"
+        return "full" if spoke_within_30d else "mentions_only"
+    if chat_type == "meeting":
+        if member_count <= SMALL_GROUP_MEMBER_LIMIT and (spoke_within_30d or active_within_30d):
+            return "full"
+        return "mentions_only"
+    if chat_type == "channel":
+        return "full" if is_followed else "mentions_only"
+    return "mentions_only"
+
+
+def _infer_chat_type(raw_conv: dict[str, Any], conv_id: str) -> str:
+    tp = raw_conv.get("threadProperties") if isinstance(raw_conv.get("threadProperties"), dict) else {}
+    product_type = str(
+        raw_conv.get("chatType")
+        or raw_conv.get("chat_type")
+        or tp.get("productThreadType")
+        or tp.get("threadType")
+        or ""
+    ).strip().lower()
+
+    if conv_id == "48:notes" or product_type == "notes":
+        return "notes"
+    if "meeting_" in conv_id.lower() or "meeting" in product_type:
+        return "meeting"
+    if conv_id.endswith("@thread.tacv2") or product_type in ("space", "channel", "topic"):
+        return "channel"
+    if conv_id.endswith("@unq.gbl.spaces") or product_type == "oneonone":
+        return "oneOnOne"
+    return "group"
+
+
+def _parse_consumption_horizon(raw_horizon: Any) -> Optional[int]:
+    if not raw_horizon:
+        return None
+    s = str(raw_horizon).strip()
+    head = s.split(";", 1)[0].strip()
+    return int(head) if head.isdigit() else None
+
+
+def _parse_bool_flag(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    if isinstance(val, str):
+        return val.strip().lower() in ("true", "1", "yes")
+    return False
+
+
+def _parse_raw_conversation(
+    raw_conv: dict[str, Any],
+    *,
+    account_id: str,
+    self_mri: str,
+    existing: Optional[dict[str, Any]] = None,
+    favorite_ids: Optional[set[str]] = None,
+    now_ms: int,
+) -> dict[str, Any]:
+    conv_id = canonical_conversation_id(raw_conv.get("id") or raw_conv.get("conversationId"))
+    tp = raw_conv.get("threadProperties") if isinstance(raw_conv.get("threadProperties"), dict) else {}
+    props = raw_conv.get("properties") if isinstance(raw_conv.get("properties"), dict) else {}
+    last_msg = raw_conv.get("lastMessage") if isinstance(raw_conv.get("lastMessage"), dict) else {}
+
+    chat_type = _infer_chat_type(raw_conv, conv_id)
+    topic = tp.get("topic") or raw_conv.get("topic")
+    display_name = str(
+        raw_conv.get("displayName")
+        or raw_conv.get("display_name")
+        or topic
+        or tp.get("spaceName")
+        or ""
+    ).strip()
+    tenant_id = tp.get("tenantId") or raw_conv.get("tenantId")
+    team_id = tp.get("teamId") or tp.get("groupId") or raw_conv.get("teamId")
+    team_name = tp.get("spaceName") or raw_conv.get("teamName")
+    raw_pic = str(
+        tp.get("picture")
+        or tp.get("pictureUrl")
+        or props.get("picture")
+        or raw_conv.get("picture")
+        or raw_conv.get("pictureUrl")
+        or ""
+    ).strip()
+    if raw_pic.upper().startswith("URL@"):
+        raw_pic = raw_pic[4:].strip()
+    avatar_source_url = raw_pic if raw_pic.lower().startswith("https://") else None
+
+    raw_members = raw_conv.get("members")
+    if isinstance(raw_members, list):
+        member_count = len(raw_members)
+    else:
+        mc_raw = tp.get("memberCount") or raw_conv.get("memberCount") or 0
+        member_count = int(mc_raw) if str(mc_raw).isdigit() else 0
+
+    is_muted = _parse_bool_flag(props.get("muted") or tp.get("muted") or raw_conv.get("isMuted"))
+    is_hidden = _parse_bool_flag(props.get("hidden") or raw_conv.get("isHidden"))
+    is_pinned = _parse_bool_flag(props.get("pinned") or tp.get("isSticky") or raw_conv.get("isPinned"))
+    is_favorite = _parse_bool_flag(props.get("isfavorite") or raw_conv.get("isFavorite")) or (
+        favorite_ids is not None and conv_id in favorite_ids
+    )
+    is_followed = _parse_bool_flag(props.get("isfollowed") or tp.get("isFollowed") or is_favorite)
+
+    last_msg_id_raw = last_msg.get("id") or raw_conv.get("lastMessageId")
+    last_message_id = int(last_msg_id_raw) if str(last_msg_id_raw or "").strip().isdigit() else None
+    last_message_at_ms = (
+        parse_timestamp_ms(last_msg.get("originalarrivaltime"))
+        or parse_timestamp_ms(last_msg.get("composetime"))
+        or parse_timestamp_ms(props.get("lastimreceivedtime"))
+        or last_message_id
+    )
+    server_read_horizon_id = _parse_consumption_horizon(props.get("consumptionhorizon"))
+
+    last_from = normalize_mri(last_msg.get("from"))
+    norm_self = normalize_mri(self_mri)
+
+    if not display_name and chat_type == "oneOnOne":
+        if isinstance(raw_members, list):
+            for m in raw_members:
+                if not isinstance(m, dict):
+                    continue
+                m_mri = normalize_mri(m.get("mri") or m.get("id"))
+                if norm_self and m_mri == norm_self:
+                    continue
+                candidate = str(
+                    m.get("friendlyName") or m.get("displayName") or m.get("name") or ""
+                ).strip()
+                if candidate:
+                    display_name = candidate
+                    break
+        if not display_name and last_from and (not norm_self or last_from != norm_self):
+            candidate = str(
+                last_msg.get("imdisplayname") or last_msg.get("displayName") or ""
+            ).strip()
+            if candidate:
+                display_name = candidate
+
+    spoke_recently = bool(
+        last_from
+        and norm_self
+        and last_from == norm_self
+        and last_message_at_ms is not None
+        and (now_ms - last_message_at_ms) <= 30 * MS_PER_DAY
+    )
+    active_recently = bool(
+        last_message_at_ms is not None and (now_ms - last_message_at_ms) <= 30 * MS_PER_DAY
+    )
+    if not spoke_recently and existing and existing.get("sync_policy_effective") == "full" and chat_type in ("group", "meeting"):
+        spoke_recently = True
+
+    default_policy = compute_default_sync_policy(
+        chat_type=chat_type,
+        member_count=member_count,
+        is_muted=is_muted,
+        is_hidden=is_hidden,
+        is_pinned=is_pinned,
+        is_favorite=is_favorite,
+        is_followed=is_followed,
+        spoke_within_30d=spoke_recently,
+        active_within_30d=active_recently,
+    )
+    user_policy = existing.get("sync_policy_user") if existing else None
+    effective_policy = user_policy if user_policy is not None else default_policy
+
+    return {
+        "account_id": account_id,
+        "conversation_id": conv_id,
+        "chat_type": chat_type,
+        "topic": str(topic).strip() if topic else None,
+        "display_name": display_name,
+        "tenant_id": str(tenant_id) if tenant_id else None,
+        "team_id": str(team_id) if team_id else None,
+        "team_name": str(team_name) if team_name else None,
+        "avatar_source_url": avatar_source_url,
+        "member_count": member_count,
+        "server_read_horizon_id": server_read_horizon_id,
+        "sync_policy_user": user_policy,
+        "sync_policy_effective": effective_policy,
+        "is_muted": is_muted,
+        "is_pinned": is_pinned,
+        "is_favorite": is_favorite,
+        "last_message_id": last_message_id,
+        "last_message_at_ms": last_message_at_ms,
+    }
+
+
+class TeamsSyncWorker:
+    """Background sync worker for Microsoft Teams (runs inside ``serve``)."""
+
+    def __init__(
+        self,
+        *,
+        cfg: Any,
+        repo: Optional[TeamsRepository] = None,
+        db_path: Optional[str] = None,
+        bridge: TeamsBridgeClient,
+        people_resolver: Optional[TeamsPeopleResolver] = None,
+        lazy_people_resolver: bool = False,
+        meeting_linker: Optional[TeamsMeetingLinker] = None,
+        activity_state_provider: Optional[Callable[[], str]] = None,
+        backfill_min_spacing_sec: float = BACKFILL_MIN_SPACING_SEC,
+        backfill_max_requests: int = BACKFILL_MAX_REQUESTS,
+    ) -> None:
+        self.cfg = cfg
+        if db_path is not None:
+            self._db_path = str(db_path)
+        elif repo is not None:
+            self._db_path = str(repo.db.db_path)
+        else:
+            sync_db = getattr(cfg, "sync_store_db_path", "")
+            self._db_path = teams_db_for(sync_db) if sync_db else ""
+        self._repo = repo
+        self.bridge = bridge
+        self._people_resolver = people_resolver
+        self._lazy_people_resolver = bool(lazy_people_resolver)
+        self._meeting_linker = meeting_linker
+        self.activity_state_provider = activity_state_provider or (lambda: ACTIVITY_STATE_BACKGROUND)
+        self.backfill_min_spacing_sec = float(backfill_min_spacing_sec)
+        self.backfill_max_requests = int(backfill_max_requests)
+        self._stop = asyncio.Event()
+        self._was_sleeping = False
+
+    @property
+    def repo(self) -> TeamsRepository:
+        if self._repo is None:
+            self._repo = TeamsRepository(self._db_path)
+        return self._repo
+
+    @property
+    def people_resolver(self) -> Optional[TeamsPeopleResolver]:
+        if self._people_resolver is None and self._lazy_people_resolver:
+            self._people_resolver = TeamsPeopleResolver(
+                self.repo,
+                self.bridge,
+                sync_store_db_path=getattr(self.cfg, "sync_store_db_path", None),
+            )
+        return self._people_resolver
+
+    @people_resolver.setter
+    def people_resolver(self, value: Optional[TeamsPeopleResolver]) -> None:
+        self._people_resolver = value
+
+    @property
+    def meeting_linker(self) -> TeamsMeetingLinker:
+        if self._meeting_linker is None:
+            self._meeting_linker = TeamsMeetingLinker(
+                self.repo,
+                sync_store_db_path=getattr(self.cfg, "sync_store_db_path", None),
+            )
+        return self._meeting_linker
+
+    @meeting_linker.setter
+    def meeting_linker(self, value: Optional[TeamsMeetingLinker]) -> None:
+        self._meeting_linker = value
+
+    def stop(self) -> None:
+        """Signal the worker loop to stop gracefully."""
+        self._stop.set()
+
+    def _is_enabled(self) -> bool:
+        if self._repo is not None or (self._db_path and Path(self._db_path).is_file()):
+            try:
+                raw = self.repo.get_sync_state("teams.enabled")
+                if raw is not None:
+                    lowered = str(raw).strip().lower()
+                    if lowered in ("1", "true", "yes", "on"):
+                        return True
+                    if lowered in ("0", "false", "no", "off"):
+                        return False
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"[teams-sync] failed reading teams.enabled state: {exc}")
+        return bool(getattr(self.cfg, "teams_enabled", False))
+
+    def _retention_days(self) -> Optional[int]:
+        if self._repo is not None or (self._db_path and Path(self._db_path).is_file()):
+            try:
+                raw_state = self.repo.get_sync_state("teams.retention_days")
+                if raw_state is not None:
+                    s = str(raw_state).strip().lower()
+                    if s in ("", "none", "null"):
+                        return None
+                    val = int(s)
+                    return val if val > 0 else None
+            except (TypeError, ValueError):
+                pass
+        raw = getattr(self.cfg, "teams_retention_days", None)
+        if raw is None:
+            return None
+        try:
+            val = int(raw)
+            return val if val > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    def _set_progress(
+        self,
+        phase: str,
+        *,
+        started_at_ms: Optional[int],
+        conversations_total: int = 0,
+        conversations_synced: int = 0,
+        messages_synced: int = 0,
+        current_conversation: Optional[str] = None,
+        error: Optional[str] = None,
+        now_ms: Optional[int] = None,
+    ) -> None:
+        try:
+            payload = {
+                "phase": phase,
+                "startedAtMs": started_at_ms,
+                "updatedAtMs": _now_ms() if now_ms is None else int(now_ms),
+                "conversationsTotal": int(conversations_total),
+                "conversationsSynced": int(conversations_synced),
+                "messagesSynced": int(messages_synced),
+                "currentConversation": current_conversation,
+                "error": error,
+            }
+            self.repo.set_sync_state(
+                "teams.sync_progress_json",
+                json.dumps(payload, ensure_ascii=False),
+                now_ms=payload["updatedAtMs"],
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(f"[teams-sync] failed writing progress state: {exc}")
+
+    async def run(self) -> None:
+        """Supervised main polling loop (waits silently with zero network when disabled)."""
+        logger.info("[teams-sync] supervisor loop ready")
+        was_enabled = False
+        logged_waiting = False
+        try:
+            while not self._stop.is_set():
+                if not self._is_enabled():
+                    if was_enabled:
+                        logger.info("[teams-sync] teams.enabled flipped false; pausing loop (zero outbound network)")
+                        was_enabled = False
+                    elif not logged_waiting:
+                        logger.info("[teams-sync] disabled (waiting for opt-in; zero outbound network)")
+                        logged_waiting = True
+                    try:
+                        await asyncio.wait_for(self._stop.wait(), timeout=3.0)
+                        break
+                    except asyncio.TimeoutError:
+                        continue
+
+                if not was_enabled:
+                    logger.info("[teams-sync] worker enabled; starting sync loop")
+                    was_enabled = True
+                    logged_waiting = False
+
+                state = self.activity_state_provider()
+                interval = compute_poll_interval(state)
+                if interval is None:
+                    self._was_sleeping = True
+                    try:
+                        await asyncio.wait_for(self._stop.wait(), timeout=30.0)
+                        break
+                    except asyncio.TimeoutError:
+                        continue
+
+                if self._was_sleeping:
+                    self._was_sleeping = False
+                    logger.info("[teams-sync] waking from sleep; running immediate probe")
+
+                try:
+                    await self.run_once()
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    logger.error(f"[teams-sync] cycle error: {exc}")
+
+                try:
+                    await asyncio.wait_for(self._stop.wait(), timeout=interval)
+                    break
+                except asyncio.TimeoutError:
+                    pass
+        finally:
+            await self.bridge.aclose()
+            logger.info("[teams-sync] worker stopped")
+
+    async def run_once(
+        self,
+        *,
+        now_ms: Optional[int] = None,
+        show_discovering: bool = False,
+    ) -> dict[str, Any]:
+        """Execute one bounded sync cycle (1 conversations probe + deltas + activity + 0..1 backfill)."""
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        if not self._is_enabled():
+            return {"status": "disabled", "network_calls": 0}
+
+        # 1. Local-only bridge health check (no upstream Microsoft traffic)
+        try:
+            health = await self.bridge.get_health()
+        except TeamsBridgeError as exc:
+            logger.debug(f"[teams-sync] bridge health check failed [{exc.code}]: {exc.message}")
+            return {"status": "bridge_unavailable", "error_code": exc.code, "network_calls": 0}
+
+        auth_state_raw = str(health.get("authState") or "AUTH_REQUIRED").upper()
+        sync_paused = bool(health.get("syncPaused", False))
+        circuit_state = str(health.get("circuitState") or "CLOSED").upper()
+        acct_info = health.get("account") if isinstance(health.get("account"), dict) else {}
+
+        tenant_id = str(acct_info.get("tenantId") or "").strip()
+        user_mri = normalize_mri(acct_info.get("userMri")) or ""
+        account_id = f"{tenant_id}:{user_mri}" if (tenant_id and user_mri) else None
+
+        if account_id:
+            mapped_auth = "ok"
+            if sync_paused:
+                mapped_auth = "paused"
+            elif auth_state_raw in ("AUTH_REQUIRED", "REAUTH_REQUIRED"):
+                mapped_auth = "reauth_required" if auth_state_raw == "REAUTH_REQUIRED" else "disconnected"
+            self.repo.upsert_account(
+                account_id=account_id,
+                tenant_id=tenant_id,
+                user_mri=user_mri,
+                email=acct_info.get("email"),
+                display_name=acct_info.get("displayName"),
+                region=acct_info.get("region"),
+                teams_base_url=acct_info.get("teamsBaseUrl"),
+                auth_state=mapped_auth,
+                last_refresh_at_ms=health.get("lastRefreshAtMs"),
+                now_ms=ts,
+            )
+
+        if auth_state_raw in ("AUTH_REQUIRED", "REAUTH_REQUIRED"):
+            return {"status": "auth_blocked", "authState": auth_state_raw, "network_calls": 0}
+        if sync_paused:
+            return {"status": "paused", "network_calls": 0}
+        if circuit_state == "OPEN":
+            return {"status": "circuit_open", "network_calls": 0}
+        if not account_id:
+            return {"status": "no_account", "network_calls": 0}
+
+        purged_virtual = self.repo.purge_virtual_streams(account_id)
+        if purged_virtual > 0:
+            logger.info(f"[teams-sync] purged {purged_virtual} virtual 48:* stream conversation(s)")
+
+        # Mark initial onboarding in progress so pre-baseline backlog never spawns open attentions
+        baseline_ms = self.repo.get_onboarding_baseline_ms(account_id)
+        if baseline_ms is None:
+            self.repo.set_sync_state(f"onboarding.in_progress.{account_id}", "1", now_ms=ts)
+
+        # 2. Retention pruning (periodic, local SQLite only)
+        ret_days = self._retention_days()
+        if ret_days is not None:
+            last_pruned = self.repo.get_sync_state("retention.last_pruned_ms")
+            if last_pruned is None or (ts - int(last_pruned)) >= _RETENTION_PRUNE_INTERVAL_MS:
+                self.repo.prune_retention(account_id, ret_days, now_ms=ts)
+                self.repo.set_sync_state("retention.last_pruned_ms", str(ts), now_ms=ts)
+
+        is_initial = self.repo.get_sync_state("teams.last_sync_at_ms") is None
+        if show_discovering or is_initial:
+            self._set_progress("discovering", started_at_ms=ts, now_ms=ts)
+
+        # 3. Single conversations-list probe per cycle (Review Q7)
+        try:
+            conv_resp = await self.bridge.list_conversations(
+                limit=BACKFILL_CONVERSATIONS_LIMIT, priority="p1"
+            )
+        except TeamsBridgeError as exc:
+            logger.warning(f"[teams-sync] list_conversations failed [{exc.code}]: {exc.message}")
+            self._set_progress("error", started_at_ms=ts, error=exc.code)
+            return {"status": "probe_error", "error_code": exc.code, "network_calls": 1}
+
+        raw_convs = conv_resp.get("conversations") if isinstance(conv_resp, dict) else None
+        if not isinstance(raw_convs, list):
+            raw_convs = []
+
+        changed_full_convs: list[dict[str, Any]] = []
+        observed_mris: set[str] = set()
+        messages_ingested = 0
+        delta_fetches = 0
+
+        try:
+            for raw_conv in raw_convs:
+                if not isinstance(raw_conv, dict):
+                    continue
+                cid = canonical_conversation_id(raw_conv.get("id") or raw_conv.get("conversationId"))
+                if not cid or is_teams_virtual_stream(cid):
+                    continue
+
+                existing = self.repo.get_conversation(cid, account_id)
+                parsed = _parse_raw_conversation(
+                    raw_conv,
+                    account_id=account_id,
+                    self_mri=user_mri,
+                    existing=existing,
+                    now_ms=ts,
+                )
+                self.repo.upsert_conversation(parsed, now_ms=ts)
+                saved = self.repo.get_conversation(cid, account_id) or parsed
+
+                if parsed.get("chat_type") == "oneOnOne":
+                    m_guids = _ONE_ON_ONE_GUIDS_RE.match(cid)
+                    if m_guids:
+                        for g in (m_guids.group(1), m_guids.group(2)):
+                            cand = f"8:orgid:{g.lower()}"
+                            if not user_mri or cand != user_mri.lower():
+                                observed_mris.add(cand)
+
+                if saved.get("sync_policy_effective") != "full":
+                    continue
+                if saved.get("access_status") != "ok":
+                    continue
+
+                prev_last_id = existing.get("last_message_id") if existing else None
+                prev_last_at = existing.get("last_message_at_ms") if existing else None
+                prev_delta = existing.get("delta_token") if existing else None
+                new_last_id = parsed.get("last_message_id")
+                new_last_at = parsed.get("last_message_at_ms")
+
+                has_change = (
+                    prev_delta is None
+                    or (
+                        new_last_id is not None
+                        and (prev_last_id is None or new_last_id > prev_last_id)
+                    )
+                    or (
+                        new_last_at is not None
+                        and (prev_last_at is None or new_last_at > prev_last_at)
+                    )
+                )
+                if has_change:
+                    changed_full_convs.append(saved)
+
+            if changed_full_convs:
+                self._set_progress(
+                    "syncing_messages",
+                    started_at_ms=ts,
+                    conversations_total=len(changed_full_convs),
+                    conversations_synced=0,
+                    messages_synced=0,
+                )
+
+            # 3b. CSA teams & channels metadata sync (resolves 19:...@thread.tacv2 channel names)
+            if hasattr(self.bridge, "get_csa_teams") and self.repo.has_channels(account_id):
+                last_csa = self.repo.get_sync_state("csa.teams.last_synced_ms")
+                csa_due = (
+                    self.repo.has_unnamed_channels(account_id)
+                    or last_csa is None
+                    or (ts - int(last_csa)) >= _CSA_SYNC_INTERVAL_MS
+                )
+                if csa_due:
+                    try:
+                        csa_payload = await self.bridge.get_csa_teams()
+                        if isinstance(csa_payload, dict):
+                            self.repo.upsert_csa_channels(account_id, csa_payload, now_ms=ts)
+                        self.repo.set_sync_state("csa.teams.last_synced_ms", str(ts), now_ms=ts)
+                    except TeamsBridgeError as exc:
+                        logger.debug(f"[teams-sync] csa teams sync skipped [{exc.code}]: {exc.message}")
+
+            # 4. Delta sync ONLY for changed full-policy chats
+            aborted_early = False
+            for idx, conv in enumerate(changed_full_convs):
+                cid = conv["conversation_id"]
+                delta_token = conv.get("delta_token")
+                try:
+                    msg_resp = await self.bridge.get_messages(
+                        cid,
+                        limit=50,
+                        sync_state=delta_token,
+                        priority="p1",
+                    )
+                    delta_fetches += 1
+                except TeamsBridgeError as exc:
+                    if exc.code == "FORBIDDEN":
+                        self.repo.update_conversation_sync_progress(
+                            account_id, cid, access_status="forbidden", now_ms=ts
+                        )
+                        self.repo.update_meeting_link_access(cid, "external_forbidden")
+                        continue
+                    if exc.code == "NOT_FOUND":
+                        self.repo.update_conversation_sync_progress(
+                            account_id, cid, access_status="not_found", now_ms=ts
+                        )
+                        continue
+                    if exc.code in ("AUTH_REQUIRED", "REAUTH_REQUIRED", "SYNC_PAUSED", "CIRCUIT_OPEN"):
+                        aborted_early = True
+                        break
+                    logger.warning(f"[teams-sync] delta fetch {cid} failed [{exc.code}]: {exc.message}")
+                    continue
+
+                raw_msgs = msg_resp.get("messages") if isinstance(msg_resp, dict) else None
+                if isinstance(raw_msgs, list) and raw_msgs:
+                    ingest_stats = self.repo.ingest_raw_messages(
+                        cid,
+                        account_id,
+                        user_mri,
+                        raw_msgs,
+                        now_ms=ts,
+                    )
+                    messages_ingested += (
+                        ingest_stats["inserted"]
+                        + ingest_stats["updated"]
+                        + ingest_stats["tombstoned"]
+                    )
+                    observed_mris.update(ingest_stats.get("observed_mris", []))
+
+                meta = msg_resp.get("_metadata") if isinstance(msg_resp, dict) else None
+                next_sync_state = meta.get("syncState") if isinstance(meta, dict) else None
+                self.repo.update_conversation_sync_progress(
+                    account_id,
+                    cid,
+                    delta_token=next_sync_state if next_sync_state else delta_token,
+                    last_synced_at_ms=ts,
+                    now_ms=ts,
+                )
+                self._set_progress(
+                    "syncing_messages",
+                    started_at_ms=ts,
+                    conversations_total=len(changed_full_convs),
+                    conversations_synced=idx + 1,
+                    messages_synced=messages_ingested,
+                    current_conversation=conv.get("display_name") or conv.get("topic") or None,
+                )
+
+            # 4b. Unnamed full group/meeting roster enrichment (resolves topicless group member names & composite avatars)
+            if not aborted_early and hasattr(self.bridge, "get_roster"):
+                for rcid in self.repo.list_unnamed_roster_candidates(account_id, limit=5):
+                    rkey = f"roster.checked.{account_id}.{rcid}"
+                    last_checked = self.repo.get_sync_state(rkey)
+                    if last_checked is not None and (ts - int(last_checked)) < _ROSTER_RETRY_INTERVAL_MS:
+                        continue
+                    self.repo.set_sync_state(rkey, str(ts), now_ms=ts)
+                    try:
+                        roster_resp = await self.bridge.get_roster(rcid, priority="p2")
+                    except TeamsBridgeError as exc:
+                        if exc.code == "FORBIDDEN":
+                            self.repo.update_conversation_sync_progress(
+                                account_id, rcid, access_status="forbidden", now_ms=ts
+                            )
+                        elif exc.code == "NOT_FOUND":
+                            self.repo.update_conversation_sync_progress(
+                                account_id, rcid, access_status="not_found", now_ms=ts
+                            )
+                        elif exc.code in ("AUTH_REQUIRED", "REAUTH_REQUIRED", "SYNC_PAUSED", "CIRCUIT_OPEN"):
+                            break
+                        continue
+                    raw_members = roster_resp.get("members") if isinstance(roster_resp, dict) else None
+                    if isinstance(raw_members, list) and raw_members:
+                        norm_members: list[dict[str, Any]] = []
+                        for rm in raw_members:
+                            if not isinstance(rm, dict):
+                                continue
+                            m_id = normalize_mri(rm.get("id") or rm.get("rawId"))
+                            if not m_id:
+                                continue
+                            norm_members.append(
+                                {
+                                    "mri": m_id,
+                                    "display_name": rm.get("friendlyName") or None,
+                                    "role": rm.get("role"),
+                                    "resolved_at_ms": ts,
+                                }
+                            )
+                            observed_mris.add(m_id)
+                        if norm_members:
+                            self.repo.replace_conversation_members(
+                                account_id, rcid, norm_members, now_ms=ts
+                            )
+
+            # 5. Activity feed (48:notifications) pointer resolution (M0 S2)
+            activity_resolved = await self._sync_activity_feed(
+                account_id=account_id,
+                self_mri=user_mri,
+                observed_mris=observed_mris,
+                now_ms=ts,
+            )
+            messages_ingested += activity_resolved
+
+            # 6. Lazy backfill (at most 1 page per cycle, <=600 reqs spaced >=2h)
+            backfill_did_run = await self._maybe_run_backfill_step(
+                account_id=account_id,
+                self_mri=user_mri,
+                retention_days=ret_days,
+                observed_mris=observed_mris,
+                now_ms=ts,
+            )
+
+            # 6b. Re-normalize legacy/unresolved system event messages
+            unresolved_sys_mris = self.repo.renormalize_system_events(account_id)
+            observed_mris.update(unresolved_sys_mris)
+
+            # 7. Lazy people resolution for observed MRIs
+            resolver = self.people_resolver
+            if resolver is not None and observed_mris:
+                await resolver.resolve_mris(sorted(observed_mris), now_ms=ts)
+                self.repo.backfill_member_names_from_cache(account_id)
+                self.repo.renormalize_system_events(account_id)
+
+            # 8. Periodic dual-source calendar meeting linking (read-only sync_store.db)
+            meetings_linked = 0
+            if self.meeting_linker is not None and self.meeting_linker.has_calendar_store():
+                last_linked = self.repo.get_sync_state("meetings.last_linked_ms")
+                if last_linked is None or (ts - int(last_linked)) >= _MEETING_LINK_INTERVAL_MS:
+                    link_res = await self.meeting_linker.sync_all_links(self.bridge, now_ms=ts)
+                    meetings_linked = int(link_res["ics"]["linked"]) + int(
+                        link_res["calendar_view"]["matched"]
+                    )
+                    self.repo.set_sync_state("meetings.last_linked_ms", str(ts), now_ms=ts)
+
+            done_ms = _now_ms()
+            self.repo.set_sync_state("teams.last_sync_at_ms", str(done_ms), now_ms=done_ms)
+
+            # 9. Seal onboarding baseline once initial full-policy hydration has settled
+            if baseline_ms is None and not aborted_early:
+                rconn = self.repo.db.connect()
+                try:
+                    unhydrated = rconn.execute(
+                        """
+                        SELECT 1 FROM teams_conversation
+                         WHERE account_id = ?
+                           AND sync_policy_effective = 'full'
+                           AND access_status = 'ok'
+                           AND delta_token IS NULL
+                           AND last_synced_at_ms IS NULL
+                         LIMIT 1
+                        """,
+                        (account_id,),
+                    ).fetchone()
+                finally:
+                    rconn.close()
+                if unhydrated is None:
+                    sealed = self.repo.seal_onboarding_baseline(account_id, baseline_ms=done_ms)
+                    logger.info(
+                        f"[teams-sync] sealed onboarding baseline at {done_ms} "
+                        f"(cleared_attentions={sealed['dismissed_attentions']}, seen_convs={sealed['marked_conversations']})"
+                    )
+            self._set_progress(
+                "idle",
+                started_at_ms=ts,
+                conversations_total=len(changed_full_convs),
+                conversations_synced=len(changed_full_convs),
+                messages_synced=messages_ingested,
+                now_ms=done_ms,
+            )
+
+            return {
+                "status": "ok",
+                "conversations_seen": len(raw_convs),
+                "delta_fetches": delta_fetches,
+                "messages_ingested": messages_ingested,
+                "backfill_ran": backfill_did_run,
+                "meetings_linked": meetings_linked,
+            }
+        except Exception as exc:  # noqa: BLE001
+            self._set_progress(
+                "error",
+                started_at_ms=ts,
+                conversations_total=len(changed_full_convs),
+                messages_synced=messages_ingested,
+                error=exc.__class__.__name__,
+            )
+            raise
+
+    async def _sync_activity_feed(
+        self,
+        *,
+        account_id: str,
+        self_mri: str,
+        observed_mris: set[str],
+        now_ms: int,
+    ) -> int:
+        state_key = f"activity_feed.sync_state.{account_id}"
+        sync_state = self.repo.get_sync_state(state_key)
+        try:
+            resp = await self.bridge.get_activity_feed(limit=50, sync_state=sync_state)
+        except TeamsBridgeError as exc:
+            logger.debug(f"[teams-sync] activity-feed failed [{exc.code}]: {exc.message}")
+            return 0
+
+        items = resp.get("messages") if isinstance(resp, dict) else None
+        if not isinstance(items, list):
+            items = resp.get("items") if isinstance(resp, dict) and isinstance(resp.get("items"), list) else []
+
+        ingested = 0
+        for raw_item in items:
+            if not isinstance(raw_item, dict):
+                continue
+            res = normalize_message(
+                raw_item,
+                conversation_id="48:notifications",
+                account_id=account_id,
+                self_mri=self_mri,
+            )
+            if res.action != "activity_pointer" or res.pointer is None:
+                continue
+            ptr = res.pointer
+            if not ptr.source_conversation_id or not ptr.source_message_id:
+                continue
+
+            conv = self.repo.get_conversation(ptr.source_conversation_id, account_id)
+            if conv and conv.get("sync_policy_effective") in ("ignored", "metadata_only"):
+                continue
+            if conv is None:
+                self.repo.upsert_conversation(
+                    {
+                        "account_id": account_id,
+                        "conversation_id": ptr.source_conversation_id,
+                        "chat_type": _infer_chat_type({}, ptr.source_conversation_id),
+                        "display_name": "",
+                        "sync_policy_effective": "mentions_only",
+                    },
+                    now_ms=now_ms,
+                )
+
+            if self.repo.get_message(ptr.source_conversation_id, ptr.source_message_id, account_id) is not None:
+                continue
+
+            fetch_conv_id = ptr.source_conversation_id
+            if ptr.source_reply_chain_id is not None and ";messageid=" not in fetch_conv_id:
+                fetch_conv_id = f"{ptr.source_conversation_id};messageid={ptr.source_reply_chain_id}"
+
+            try:
+                src_msg = await self.bridge.get_message(
+                    fetch_conv_id, ptr.source_message_id, priority="p1"
+                )
+            except TeamsBridgeError as exc:
+                logger.debug(
+                    f"[teams-sync] activity pointer resolve {ptr.source_conversation_id}/{ptr.source_message_id} failed [{exc.code}]"
+                )
+                continue
+
+            if isinstance(src_msg, dict) and src_msg.get("id") is not None:
+                stats = self.repo.ingest_raw_messages(
+                    ptr.source_conversation_id,
+                    account_id,
+                    self_mri,
+                    [src_msg],
+                    now_ms=now_ms,
+                )
+                ingested += stats["inserted"] + stats["updated"] + stats["tombstoned"]
+                observed_mris.update(stats.get("observed_mris", []))
+
+        meta = resp.get("_metadata") if isinstance(resp, dict) else None
+        next_sync = meta.get("syncState") if isinstance(meta, dict) else None
+        if next_sync:
+            self.repo.set_sync_state(state_key, str(next_sync), now_ms=now_ms)
+        return ingested
+
+    async def _maybe_run_backfill_step(
+        self,
+        *,
+        account_id: str,
+        self_mri: str,
+        retention_days: Optional[int],
+        observed_mris: set[str],
+        now_ms: int,
+    ) -> bool:
+        used_key = f"backfill.requests_used.{account_id}"
+        last_at_key = f"backfill.last_request_at_ms.{account_id}"
+
+        used = int(self.repo.get_sync_state(used_key) or "0")
+        if used >= self.backfill_max_requests:
+            return False
+
+        last_req_ms = int(self.repo.get_sync_state(last_at_key) or "0")
+        if last_req_ms and (now_ms - last_req_ms) < int(self.backfill_min_spacing_sec * 1000):
+            return False
+
+        convs = self.repo.list_conversations(account_id, filter_kind="all", limit=BACKFILL_CONVERSATIONS_LIMIT)
+        target: Optional[dict[str, Any]] = None
+        for c in convs:
+            if c.get("sync_policy_effective") != "full" or c.get("access_status") != "ok":
+                continue
+            cursor = c.get("backfill_cursor")
+            if cursor == _BACKFILL_DONE_SENTINEL:
+                continue
+            target = c
+            break
+
+        if target is None:
+            return False
+
+        cid = target["conversation_id"]
+        chat_type = target.get("chat_type", "group")
+        if chat_type in ("oneOnOne", "notes"):
+            age_days = BACKFILL_1ON1_DAYS
+            max_msgs = BACKFILL_1ON1_MAX_MESSAGES
+        elif chat_type == "channel":
+            age_days = BACKFILL_CHANNEL_DAYS
+            max_msgs = BACKFILL_SMALL_GROUP_MAX_MESSAGES
+        else:
+            age_days = BACKFILL_SMALL_GROUP_DAYS
+            max_msgs = BACKFILL_SMALL_GROUP_MAX_MESSAGES
+
+        if retention_days is not None:
+            age_days = min(age_days, retention_days)
+        floor_ms = max(
+            int(target.get("backfill_floor_ms") or 0),
+            now_ms - age_days * MS_PER_DAY,
+        )
+
+        existing_count_rows = self.repo.list_messages(cid, account_id, limit=max_msgs)
+        if len(existing_count_rows["items"]) >= max_msgs:
+            self.repo.update_conversation_sync_progress(
+                account_id, cid, backfill_cursor=_BACKFILL_DONE_SENTINEL, backfill_floor_ms=floor_ms, now_ms=now_ms
+            )
+            return False
+
+        cursor_param = target.get("backfill_cursor")
+        self.repo.set_sync_state(used_key, str(used + 1), now_ms=now_ms)
+        self.repo.set_sync_state(last_at_key, str(now_ms), now_ms=now_ms)
+
+        try:
+            resp = await self.bridge.get_messages(
+                cid,
+                limit=50,
+                cursor=cursor_param,
+                priority="p2",
+            )
+        except TeamsBridgeError as exc:
+            if exc.code in ("FORBIDDEN", "NOT_FOUND"):
+                self.repo.update_conversation_sync_progress(
+                    account_id,
+                    cid,
+                    access_status="forbidden" if exc.code == "FORBIDDEN" else "not_found",
+                    now_ms=now_ms,
+                )
+                if exc.code == "FORBIDDEN":
+                    self.repo.update_meeting_link_access(cid, "external_forbidden")
+            return False
+
+        raw_msgs = resp.get("messages") if isinstance(resp, dict) else None
+        reached_floor = False
+        if isinstance(raw_msgs, list) and raw_msgs:
+            eligible: list[dict[str, Any]] = []
+            for rm in raw_msgs:
+                if not isinstance(rm, dict):
+                    continue
+                msg_ts = (
+                    parse_timestamp_ms(rm.get("originalarrivaltime"))
+                    or parse_timestamp_ms(rm.get("composetime"))
+                    or (int(rm["id"]) if str(rm.get("id") or "").isdigit() else None)
+                )
+                if msg_ts is not None and msg_ts < floor_ms:
+                    reached_floor = True
+                    continue
+                eligible.append(rm)
+            if eligible:
+                stats = self.repo.ingest_raw_messages(
+                    cid, account_id, self_mri, eligible, now_ms=now_ms
+                )
+                observed_mris.update(stats.get("observed_mris", []))
+
+        meta = resp.get("_metadata") if isinstance(resp, dict) else None
+        next_cursor = meta.get("backwardLink") if isinstance(meta, dict) else None
+        final_cursor = _BACKFILL_DONE_SENTINEL if (not next_cursor or reached_floor) else str(next_cursor)
+        self.repo.update_conversation_sync_progress(
+            account_id,
+            cid,
+            backfill_cursor=final_cursor,
+            backfill_floor_ms=floor_ms,
+            now_ms=now_ms,
+        )
+        return True

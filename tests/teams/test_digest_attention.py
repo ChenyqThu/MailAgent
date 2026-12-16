@@ -1,0 +1,345 @@
+"""Tests for M3 teams_digest segmentation and teams_attention self-reply auto-resolution."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from src.teams.db import TeamsDb
+from src.teams.digest import (
+    SEGMENTER_VERSION,
+    TeamsDigestEngine,
+    segment_conversation_messages,
+    validate_digest_topics,
+)
+from src.teams.normalizer import normalize_message
+from src.teams.repository import TeamsRepository
+
+ACCOUNT_ID = "tid-1:8:orgid:1111"
+SELF_MRI = "8:orgid:1111"
+ALICE_MRI = "8:orgid:2222"
+CAROL_MRI = "8:orgid:3333"
+DM_ID = "19:1111_2222@unq.gbl.spaces"
+GROUP_ID = "19:group1@thread.v2"
+
+
+def _seed(tmp_path: Path) -> TeamsRepository:
+    repo = TeamsRepository(TeamsDb(str(tmp_path / "teams_store.db")))
+    repo.upsert_account(account_id=ACCOUNT_ID, tenant_id="tid-1", user_mri=SELF_MRI, auth_state="ok")
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": DM_ID,
+            "chat_type": "oneOnOne",
+            "display_name": "Alice",
+            "sync_policy_effective": "full",
+            "ai_policy": "enabled",
+        }
+    )
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": GROUP_ID,
+            "chat_type": "group",
+            "display_name": "Product",
+            "sync_policy_effective": "full",
+            "ai_policy": "enabled",
+        }
+    )
+    return repo
+
+
+def test_digest_reply_graph_cross_day_and_topic_validation(tmp_path: Path) -> None:
+    repo = _seed(tmp_path)
+    day1 = 1_770_000_000_000
+    day2 = day1 + 26 * 3600 * 1000  # > 24h later
+
+    # Day 1 message 1000, Day 1 message 1001, Day 2 message 2000 quoting 1000
+    for mid, ts, text, qid in (
+        (1000, day1, "Should we ship v2 on Friday?", None),
+        (1001, day1 + 60_000, "Unrelated lunch note", None),
+        (2000, day2, "Yes, approved for Friday", 1000),
+    ):
+        raw = {
+            "id": str(mid),
+            "version": str(mid),
+            "from": ALICE_MRI,
+            "imdisplayname": "Alice",
+            "messagetype": "RichText/Html",
+            "originalarrivaltime": str(ts),
+            "content": (
+                f'<blockquote itemtype="http://schema.skype.com/Reply" itemid="{qid}"><p>q</p></blockquote><p>{text}</p>'
+                if qid
+                else f"<p>{text}</p>"
+            ),
+        }
+        repo.ingest_normalized_message(
+            ACCOUNT_ID,
+            GROUP_ID,
+            normalize_message(raw, conversation_id=GROUP_ID, account_id=ACCOUNT_ID, self_mri=SELF_MRI),
+        )
+
+    engine = TeamsDigestEngine(repo)
+    # Quiet > 90s -> should run
+    assert engine.should_run_digest(ACCOUNT_ID, GROUP_ID, now_ms=day2 + 100_000) is True
+    # Quiet < 90s (and no prior run) -> wait for debounce
+    assert engine.should_run_digest(ACCOUNT_ID, GROUP_ID, now_ms=day2 + 30_000) is False
+
+    def fake_llm(seg, msgs):
+        return {
+            "ai_summary": "Release decision",
+            "topics": [
+                {"title": "Release", "summary": "Ship Friday", "message_ids": [1000, 2000, 999999]},
+                {"title": "Bogus", "summary": "Hallucinated", "message_ids": [888888]},
+            ],
+        }
+
+    digests = engine.recompute_conversation_digests(
+        ACCOUNT_ID, GROUP_ID, summary_fn=fake_llm, now_ms=day2 + 100_000
+    )
+    assert len(digests) == 1
+    assert digests[0]["member_message_ids"] == [1000, 1001, 2000]
+    assert digests[0]["ai_topics"] == [
+        {"title": "Release", "summary": "Ship Friday", "message_ids": [1000, 2000]}
+    ]
+
+    # Idempotent: same last_message_id + segmenter_version -> should_run_digest returns False
+    assert engine.should_run_digest(ACCOUNT_ID, GROUP_ID, now_ms=day2 + 200_000) is False
+    assert repo.get_digest_by_key(ACCOUNT_ID, GROUP_ID, 2000, SEGMENTER_VERSION) is not None
+
+    # Validate topic helper directly
+    assert validate_digest_topics([{"title": "x", "messageIds": ["1000", "bad"]}], {1000}) == [
+        {"title": "x", "summary": "", "message_ids": [1000]}
+    ]
+
+    # Pure segmentation gap split when NOT linked by quote
+    segs = segment_conversation_messages(
+        [
+            {"message_id": 1, "sent_at_ms": 0, "kind": "user"},
+            {"message_id": 2, "sent_at_ms": 3_600_000 * 3, "kind": "user"},
+        ],
+        now_ms=3_600_000 * 5,
+    )
+    assert len(segs) == 2
+    assert segs[0].status == "closed"
+
+
+def test_attention_detection_and_mobile_self_reply_auto_resolve(tmp_path: Path) -> None:
+    repo = _seed(tmp_path)
+
+    # 1. DM direct question -> open attention, then ANY later self reply resolves it
+    q1 = normalize_message(
+        {
+            "id": "100",
+            "version": "100",
+            "from": ALICE_MRI,
+            "imdisplayname": "Alice",
+            "messagetype": "Text",
+            "originalarrivaltime": "1000",
+            "content": "Are you free at 3pm?",
+        },
+        conversation_id=DM_ID,
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    repo.ingest_normalized_message(ACCOUNT_ID, DM_ID, q1)
+    assert repo.count_open_attention(ACCOUNT_ID) == 1
+
+    # Synced reply from mobile (is_from_me=1)
+    r1 = normalize_message(
+        {
+            "id": "200",
+            "version": "200",
+            "from": SELF_MRI,
+            "imdisplayname": "Bob",
+            "messagetype": "Text",
+            "originalarrivaltime": "2000",
+            "content": "Yes, works for me",
+        },
+        conversation_id=DM_ID,
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    repo.ingest_normalized_message(ACCOUNT_ID, DM_ID, r1)
+    assert repo.count_open_attention(ACCOUNT_ID) == 0
+    answered = repo.list_attention(ACCOUNT_ID, states=("answered",), conversation_id=DM_ID)
+    assert len(answered) == 1
+    assert answered[0]["answered_by_message_id"] == 200
+
+    # 2. Group mention: unrelated reply later does NOT auto-resolve; quoted reply DOES
+    m_group = normalize_message(
+        {
+            "id": "300",
+            "version": "300",
+            "from": CAROL_MRI,
+            "imdisplayname": "Carol",
+            "messagetype": "Text",
+            "originalarrivaltime": "3000",
+            "content": "@Bob please review Q4 plan",
+            "properties": {
+                "mentions": f'[{{"mri":"{SELF_MRI}","mentionType":"person","displayName":"Bob"}}]'
+            },
+        },
+        conversation_id=GROUP_ID,
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    repo.ingest_normalized_message(ACCOUNT_ID, GROUP_ID, m_group)
+    assert repo.count_open_attention(ACCOUNT_ID) == 1
+
+    # Unrelated self message in group -> remains open!
+    unrelated = normalize_message(
+        {
+            "id": "310",
+            "version": "310",
+            "from": SELF_MRI,
+            "imdisplayname": "Bob",
+            "messagetype": "Text",
+            "originalarrivaltime": "4000",
+            "content": "Happy Friday everyone",
+        },
+        conversation_id=GROUP_ID,
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    repo.ingest_normalized_message(ACCOUNT_ID, GROUP_ID, unrelated)
+    assert repo.count_open_attention(ACCOUNT_ID) == 1
+
+    # Quoted reply to Carol's trigger -> auto-resolves!
+    quoted_reply = normalize_message(
+        {
+            "id": "320",
+            "version": "320",
+            "from": SELF_MRI,
+            "imdisplayname": "Bob",
+            "messagetype": "RichText/Html",
+            "originalarrivaltime": "5000",
+            "content": '<blockquote itemtype="http://schema.skype.com/Reply" itemid="300"><p>review</p></blockquote><p>Reviewed!</p>',
+        },
+        conversation_id=GROUP_ID,
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    repo.ingest_normalized_message(ACCOUNT_ID, GROUP_ID, quoted_reply)
+    assert repo.count_open_attention(ACCOUNT_ID) == 0
+
+
+def test_attention_dismiss_snooze_and_watch(tmp_path: Path) -> None:
+    repo = _seed(tmp_path)
+    repo.upsert_attention_open(
+        account_id=ACCOUNT_ID,
+        conversation_id=GROUP_ID,
+        trigger_message_id=900,
+        reason="mention",
+        now_ms=1000,
+    )
+    items = repo.list_attention(ACCOUNT_ID)
+    assert len(items) == 1
+    att_id = items[0]["id"]
+
+    snoozed = repo.snooze_attention(att_id, 999999, ACCOUNT_ID)
+    assert snoozed is not None and snoozed["state"] == "snoozed"
+    dismissed = repo.dismiss_attention(att_id, ACCOUNT_ID)
+    assert dismissed is not None and dismissed["state"] == "dismissed"
+
+    watch_res = repo.set_conversation_watch(GROUP_ID, True, ACCOUNT_ID)
+    assert watch_res == {
+        "conversation_id": GROUP_ID,
+        "watched": True,
+        "sync_policy_effective": "full",
+    }
+    assert repo.get_conversation_watch(GROUP_ID, ACCOUNT_ID) is True
+
+
+def test_onboarding_baseline_seals_history_and_notifies_post_baseline(tmp_path: Path) -> None:
+    import sqlite3
+    from src.mail.sync_store import SyncStore
+    from src.notify.center import NotifyCenter
+
+    sync_db_path = tmp_path / "sync_store.db"
+    SyncStore(str(sync_db_path))
+
+    teams_db = TeamsDb(str(tmp_path / "teams_store.db"))
+    repo = TeamsRepository(teams_db, sync_store_db_path=sync_db_path)
+    repo.upsert_account(account_id=ACCOUNT_ID, tenant_id="tid-1", user_mri=SELF_MRI, display_name="Bob")
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": GROUP_ID,
+            "chat_type": "group",
+            "display_name": "Release Squad",
+            "sync_policy_effective": "full",
+        },
+        now_ms=1000,
+    )
+
+    # Pre-baseline message while onboarding.in_progress=1 -> no attention & no notification
+    repo.set_sync_state(f"onboarding.in_progress.{ACCOUNT_ID}", "1", now_ms=1000)
+    repo.ingest_raw_messages(
+        GROUP_ID,
+        ACCOUNT_ID,
+        SELF_MRI,
+        [
+            {
+                "id": "2000",
+                "version": "2000",
+                "from": CAROL_MRI,
+                "imdisplayname": "Carol",
+                "messagetype": "Text",
+                "originalarrivaltime": "2000",
+                "content": "@Bob old backlog mention",
+                "properties": {
+                    "mentions": f'[{{"mri":"{SELF_MRI}","mentionType":"person","displayName":"Bob"}}]'
+                },
+            }
+        ],
+        now_ms=2000,
+    )
+    assert repo.count_open_attention(ACCOUNT_ID) == 0
+
+    # Seal baseline at ts=5000 -> clears unreads & stores baseline
+    repo.seal_onboarding_baseline(ACCOUNT_ID, baseline_ms=5000)
+    conv_sealed = repo.get_conversation(GROUP_ID, ACCOUNT_ID)
+    assert conv_sealed is not None and conv_sealed["local_seen_through_id"] == 2000
+
+    # Post-baseline mention -> opens attention AND publishes NotifyCenter action_required row
+    repo.ingest_raw_messages(
+        GROUP_ID,
+        ACCOUNT_ID,
+        SELF_MRI,
+        [
+            {
+                "id": "6000",
+                "version": "6000",
+                "from": CAROL_MRI,
+                "imdisplayname": "Carol",
+                "messagetype": "Text",
+                "originalarrivaltime": "6000",
+                "content": "@Bob new mention after onboarding",
+                "properties": {
+                    "mentions": f'[{{"mri":"{SELF_MRI}","mentionType":"person","displayName":"Bob"}}]'
+                },
+            }
+        ],
+        now_ms=6000,
+    )
+    assert repo.count_open_attention(ACCOUNT_ID) == 1
+
+    center = NotifyCenter(str(sync_db_path))
+    notifs = center.list(state="open", category="action_required")
+    assert notifs.total == 1
+    assert notifs.items[0]["source"] == "teams.attention"
+    assert notifs.items[0]["payload"]["link"] == {
+        "type": "route",
+        "to": "/teams",
+        "search": {"conversationId": GROUP_ID, "messageId": 6000},
+    }
+
+    # Dismissing the attention item also resolves the notification center item
+    att_id = repo.list_attention(ACCOUNT_ID)[0]["id"]
+    repo.dismiss_attention(att_id, ACCOUNT_ID)
+    assert center.list(state="open", category="action_required").total == 0
+    sconn = sqlite3.connect(str(sync_db_path))
+    try:
+        assert sconn.execute("SELECT state FROM notification WHERE source='teams.attention'").fetchone()[0] == "resolved"
+    finally:
+        sconn.close()

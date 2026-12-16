@@ -30,6 +30,8 @@ from .resource_identity import (
     EMAIL_PROVIDER,
     MAILAGENT_IDENTITY_KINDS,
     MAILAGENT_PROPOSAL_KINDS,
+    MSTEAMS_IDENTITY_KINDS,
+    TEAMS_PROVIDER,
     MatterError,
     normalize_resource_key,
     parse_library_resource_key,
@@ -41,7 +43,9 @@ from .resource_identity import (
 #: 值取自仓内既有用法，不新造：``mailagent`` = ``resource_identity.EMAIL_PROVIDER``；
 #: ``web`` = URL 资料的既有 provider 值（``add_resource`` 的 url 用例、url_fetch 缓存面）。
 WEB_PROVIDER = "web"
-PROPOSAL_BUILTIN_PROVIDERS: frozenset[str] = frozenset({EMAIL_PROVIDER, WEB_PROVIDER})
+PROPOSAL_BUILTIN_PROVIDERS: frozenset[str] = frozenset(
+    {EMAIL_PROVIDER, WEB_PROVIDER, TEAMS_PROVIDER}
+)
 
 #: 各 provider 允许的 resource kind。``MAILAGENT_IDENTITY_KINDS``（email/thread/event）
 #: 是 mailagent 的身份空间专属（``repository.resource_available`` 的存在性判定就钉在
@@ -53,6 +57,7 @@ PROPOSAL_BUILTIN_PROVIDERS: frozenset[str] = frozenset({EMAIL_PROVIDER, WEB_PROV
 _KINDS_BY_PROVIDER: dict[str, frozenset[str]] = {
     EMAIL_PROVIDER: MAILAGENT_PROPOSAL_KINDS,
     WEB_PROVIDER: frozenset({"url"}),
+    TEAMS_PROVIDER: MSTEAMS_IDENTITY_KINDS,
 }
 _CONNECTOR_KINDS: frozenset[str] = (
     frozenset(MATTER_RESOURCE_KINDS) - MAILAGENT_IDENTITY_KINDS
@@ -239,6 +244,11 @@ def _optional_diff(value: Any, *, provider: str, kind: str) -> Optional[str]:
 
 
 def _normalize_external_key(provider: str, kind: str, value: str) -> str:
+    if provider == TEAMS_PROVIDER:
+        try:
+            return normalize_resource_key(provider, kind, value)
+        except (MatterError, ValueError) as exc:
+            raise ResourceProposalError(REASON_KEY_INVALID, str(exc)) from exc
     if provider == EMAIL_PROVIDER:
         if kind == "file":
             # 🔴 提案通道只收**资料库**文件键。``normalize_resource_key`` 对 file 原样透传，
@@ -250,6 +260,11 @@ def _normalize_external_key(provider: str, kind: str, value: str) -> str:
             except ValueError as exc:
                 raise ResourceProposalError(REASON_KEY_INVALID, str(exc)) from exc
             return value
+        try:
+            return normalize_resource_key(provider, kind, value)
+        except (MatterError, ValueError) as exc:
+            raise ResourceProposalError(REASON_KEY_INVALID, str(exc)) from exc
+    if provider == TEAMS_PROVIDER:
         try:
             return normalize_resource_key(provider, kind, value)
         except (MatterError, ValueError) as exc:

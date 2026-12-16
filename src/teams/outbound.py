@@ -1,0 +1,1238 @@
+"""M2 ``teams_outbound`` state machine, tail reconciliation (M0 S3), and worker."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Optional, Sequence
+
+from loguru import logger
+
+from src.services.compose_staging import discard_staged, read_staged, staging_root
+from src.teams.bridge_client import TeamsBridgeClient, TeamsBridgeError
+from src.teams.db import TeamsDb, resolve_teams_db_path
+from src.teams.normalizer import canonical_conversation_id
+from src.teams.repository import TeamsRepository
+
+MAX_DELAY_SECONDS = 30
+SEND_RESULT_UNKNOWN_CODE = "E_SEND_RESULT_UNKNOWN"
+SEND_RESULT_UNKNOWN_MESSAGE = "发送结果未知，未在会话尾部确认到该消息"
+
+_AMBIGUOUS_BRIDGE_CODES = frozenset(("TIMEOUT", "NETWORK_ERROR", "UPSTREAM_ERROR"))
+_TRANSIENT_RECONCILE_CODES = frozenset(
+    (
+        "TIMEOUT",
+        "NETWORK_ERROR",
+        "UPSTREAM_ERROR",
+        "THROTTLED",
+        "CIRCUIT_OPEN",
+        "SYNC_PAUSED",
+        "AUTH_REQUIRED",
+        "AUTH_EXPIRED",
+        "REAUTH_REQUIRED",
+    )
+)
+
+
+_STAGE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _normalize_staged_attachments(
+    attachments: Sequence[dict[str, Any]],
+    *,
+    origin: str,
+) -> list[dict[str, Any]]:
+    if not attachments:
+        return []
+    if origin == "agent":
+        raise TeamsOutboundError(
+            "E_AGENT_ATTACHMENTS_FORBIDDEN",
+            "agent-originated Teams messages cannot include attachments in v1",
+            http_status=403,
+        )
+    out: list[dict[str, Any]] = []
+    for att in attachments:
+        if not isinstance(att, dict):
+            raise TeamsOutboundError(
+                "E_INVALID_ATTACHMENT_STAGE",
+                "attachment entry must be an object",
+            )
+        stage_id = str(att.get("stageId") or att.get("stage_id") or "").strip().lower()
+        sha256 = str(att.get("sha256") or "").strip().lower()
+        if not _STAGE_ID_RE.fullmatch(stage_id) or not _SHA256_HEX_RE.fullmatch(sha256):
+            raise TeamsOutboundError(
+                "E_INVALID_ATTACHMENT_STAGE",
+                "attachments must reference a valid 32-hex stageId and 64-hex sha256",
+            )
+        norm: dict[str, Any] = {"stageId": stage_id, "sha256": sha256}
+        for opt in ("filename", "size", "mime"):
+            if att.get(opt) is not None:
+                norm[opt] = att[opt]
+        out.append(norm)
+    return out
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def generate_client_message_id(now_ms: Optional[int] = None) -> str:
+    """Generate server-side numeric ``clientmessageid`` (``${epoch_ms}${6_digits}``)."""
+    ts = _now_ms() if now_ms is None else int(now_ms)
+    return f"{ts}{secrets.randbelow(1_000_000):06d}"
+
+
+class TeamsOutboundError(Exception):
+    """Domain error for ``teams_outbound`` operations."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        item: Optional[dict[str, Any]] = None,
+        http_status: int = 400,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.item = item
+        self.http_status = http_status
+
+
+class TeamsOutboundNotFoundError(TeamsOutboundError):
+    def __init__(self, message: str = "Outbound message not found") -> None:
+        super().__init__("E_NOT_FOUND", message, http_status=404)
+
+
+class TeamsOutboundStateError(TeamsOutboundError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        item: Optional[dict[str, Any]] = None,
+    ) -> None:
+        super().__init__("E_INVALID_STATE", message, item=item, http_status=409)
+
+
+def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    d = dict(row)
+    try:
+        d["mentions"] = json.loads(d.get("mentions_json") or "[]")
+    except (ValueError, TypeError):
+        d["mentions"] = []
+    try:
+        d["attachments"] = json.loads(d.get("attachments_json") or "[]")
+    except (ValueError, TypeError):
+        d["attachments"] = []
+    return d
+
+
+class TeamsOutboundStore:
+    """Per-operation SQLite store for ``teams_outbound`` (WAL + ``BEGIN IMMEDIATE``)."""
+
+    def __init__(self, db_or_path: str | Path | TeamsDb) -> None:
+        if isinstance(db_or_path, TeamsDb):
+            self.db = db_or_path
+        else:
+            self.db = TeamsDb(str(db_or_path))
+        self.db_path = self.db.db_path
+
+    def enqueue_user_send(
+        self,
+        account_id: str,
+        conversation_id: str,
+        body_markdown: str,
+        *,
+        reply_root_id: Optional[int] = None,
+        quoted_message_id: Optional[int] = None,
+        mentions: Sequence[dict[str, Any]] = (),
+        attachments: Sequence[dict[str, Any]] = (),
+        delay_seconds: int = 0,
+        now_ms: Optional[int] = None,
+    ) -> dict[str, Any]:
+        conv_id = canonical_conversation_id(conversation_id)
+        if not conv_id:
+            raise TeamsOutboundError("E_INVALID_INPUT", "conversation_id is required")
+        body_str = str(body_markdown or "")
+        if not body_str.strip() and not attachments:
+            raise TeamsOutboundError("E_INVALID_INPUT", "body_markdown is required")
+
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        clamped_delay = max(0, min(int(delay_seconds), MAX_DELAY_SECONDS))
+        send_at_ms = ts + clamped_delay * 1000
+        outbound_id = str(uuid.uuid4())
+        client_message_id = generate_client_message_id(ts)
+        norm_attachments = _normalize_staged_attachments(attachments, origin="user")
+        mentions_json = json.dumps(list(mentions), ensure_ascii=False, separators=(",", ":"))
+        attachments_json = json.dumps(norm_attachments, ensure_ascii=False, separators=(",", ":"))
+
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO teams_outbound (
+                    outbound_id, account_id, client_message_id, conversation_id,
+                    reply_root_id, quoted_message_id, body_markdown,
+                    mentions_json, attachments_json, origin,
+                    approved_at_ms, send_at_ms, status,
+                    created_at_ms, updated_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'user', ?, ?, 'queued', ?, ?)
+                RETURNING *
+                """,
+                (
+                    outbound_id,
+                    account_id,
+                    client_message_id,
+                    conv_id,
+                    int(reply_root_id) if reply_root_id is not None else None,
+                    int(quoted_message_id) if quoted_message_id is not None else None,
+                    body_str,
+                    mentions_json,
+                    attachments_json,
+                    ts,
+                    send_at_ms,
+                    ts,
+                    ts,
+                ),
+            ).fetchone()
+            return _row_to_dict(row)
+
+    def enqueue_agent_proposal(
+        self,
+        account_id: str,
+        conversation_id: str,
+        body_markdown: str,
+        *,
+        reply_root_id: Optional[int] = None,
+        quoted_message_id: Optional[int] = None,
+        mentions: Sequence[dict[str, Any]] = (),
+        attachments: Sequence[dict[str, Any]] = (),
+        origin_run_id: Optional[str] = None,
+        read_sources: Sequence[str] = (),
+        now_ms: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Create a ``status='proposed'`` agent draft enforcing Floor #1, #4, #5, #7."""
+        from src.teams.send_guard import (  # noqa: PLC0415
+            TeamsSendApprovalError,
+            validate_security_floors,
+        )
+
+        conv_id = canonical_conversation_id(conversation_id)
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        try:
+            evaluation = validate_security_floors(
+                self.db,
+                account_id=account_id,
+                conversation_id=conv_id,
+                reply_root_id=reply_root_id,
+                quoted_message_id=quoted_message_id,
+                body_markdown=body_markdown,
+                mentions=mentions,
+                attachments=attachments,
+                origin="agent",
+                read_sources=list(read_sources),
+                audience_confirmed=True,  # proposals are unapproved drafts; audience confirm happens at send
+                check_rate_floor=False,
+                now_ms=ts,
+            )
+        except TeamsSendApprovalError as exc:
+            raise TeamsOutboundError(exc.code, exc.message, http_status=exc.http_status) from exc
+
+        outbound_id = str(uuid.uuid4())
+        client_message_id = generate_client_message_id(ts)
+        mentions_json = json.dumps(evaluation.resolved_mentions, ensure_ascii=False, separators=(",", ":"))
+        read_sources_json = json.dumps(
+            [canonical_conversation_id(s) for s in read_sources if s],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO teams_outbound (
+                    outbound_id, account_id, client_message_id, conversation_id,
+                    reply_root_id, quoted_message_id, body_markdown,
+                    mentions_json, attachments_json, origin, origin_run_id,
+                    read_sources_json, content_hash, status,
+                    created_at_ms, updated_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', 'agent', ?, ?, ?, 'proposed', ?, ?)
+                RETURNING *
+                """,
+                (
+                    outbound_id,
+                    account_id,
+                    client_message_id,
+                    conv_id,
+                    int(reply_root_id) if reply_root_id is not None else None,
+                    int(quoted_message_id) if quoted_message_id is not None else None,
+                    str(body_markdown),
+                    mentions_json,
+                    origin_run_id,
+                    read_sources_json,
+                    evaluation.content_hash,
+                    ts,
+                    ts,
+                ),
+            ).fetchone()
+            return _row_to_dict(row)
+
+    def approve_proposal(
+        self,
+        outbound_id: str,
+        *,
+        body_markdown: Optional[str] = None,
+        delay_seconds: int = 0,
+        now_ms: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Approve a ``proposed`` draft into ``queued`` (target remains pinned)."""
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        clamped_delay = max(0, min(int(delay_seconds), MAX_DELAY_SECONDS))
+        with self.db.transaction() as conn:
+            existing = conn.execute(
+                "SELECT * FROM teams_outbound WHERE outbound_id = ?",
+                (outbound_id,),
+            ).fetchone()
+            if existing is None:
+                raise TeamsOutboundNotFoundError(f"Outbound message not found: {outbound_id}")
+            if existing["status"] != "proposed":
+                raise TeamsOutboundStateError(
+                    f"Cannot approve outbound message in status {existing['status']!r}",
+                    item=_row_to_dict(existing),
+                )
+            new_body = str(body_markdown) if body_markdown is not None else str(existing["body_markdown"])
+            if not new_body.strip():
+                raise TeamsOutboundError("E_INVALID_INPUT", "body_markdown is required")
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET body_markdown = ?,
+                       status = 'queued',
+                       approved_at_ms = ?,
+                       send_at_ms = ?,
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status = 'proposed'
+                RETURNING *
+                """,
+                (new_body, ts, ts + clamped_delay * 1000, ts, outbound_id),
+            ).fetchone()
+            return _row_to_dict(row)
+
+    def enqueue_approved_send(
+        self,
+        account_id: str,
+        conversation_id: str,
+        body_markdown: str,
+        *,
+        reply_root_id: Optional[int] = None,
+        quoted_message_id: Optional[int] = None,
+        mentions: Sequence[dict[str, Any]] = (),
+        attachments: Sequence[dict[str, Any]] = (),
+        origin: str = "agent",
+        origin_run_id: Optional[str] = None,
+        read_sources: Sequence[str] = (),
+        content_hash: Optional[str] = None,
+        proposed_outbound_id: Optional[str] = None,
+        delay_seconds: int = 0,
+        now_ms: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Queue an already double-guarded send (``status='queued'``)."""
+        conv_id = canonical_conversation_id(conversation_id)
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        clamped_delay = max(0, min(int(delay_seconds), MAX_DELAY_SECONDS))
+        outbound_id = str(uuid.uuid4())
+        client_message_id = generate_client_message_id(ts)
+        norm_attachments = _normalize_staged_attachments(attachments, origin=origin)
+        mentions_json = json.dumps(list(mentions), ensure_ascii=False, separators=(",", ":"))
+        attachments_json = json.dumps(norm_attachments, ensure_ascii=False, separators=(",", ":"))
+        read_sources_json = json.dumps(
+            [canonical_conversation_id(s) for s in read_sources if s],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        with self.db.transaction() as conn:
+            if proposed_outbound_id:
+                conn.execute(
+                    """
+                    UPDATE teams_outbound
+                       SET status = 'discarded', updated_at_ms = ?
+                     WHERE outbound_id = ? AND status = 'proposed'
+                    """,
+                    (ts, proposed_outbound_id),
+                )
+            row = conn.execute(
+                """
+                INSERT INTO teams_outbound (
+                    outbound_id, account_id, client_message_id, conversation_id,
+                    reply_root_id, quoted_message_id, body_markdown,
+                    mentions_json, attachments_json, origin, origin_run_id,
+                    read_sources_json, content_hash, approved_at_ms, send_at_ms,
+                    status, created_at_ms, updated_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)
+                RETURNING *
+                """,
+                (
+                    outbound_id,
+                    account_id,
+                    client_message_id,
+                    conv_id,
+                    int(reply_root_id) if reply_root_id is not None else None,
+                    int(quoted_message_id) if quoted_message_id is not None else None,
+                    str(body_markdown),
+                    mentions_json,
+                    attachments_json,
+                    origin,
+                    origin_run_id,
+                    read_sources_json,
+                    content_hash,
+                    ts,
+                    ts + clamped_delay * 1000,
+                    ts,
+                    ts,
+                ),
+            ).fetchone()
+            return _row_to_dict(row)
+
+    def get_outbound(self, outbound_id: str) -> Optional[dict[str, Any]]:
+        conn = self.db.connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM teams_outbound WHERE outbound_id = ?",
+                (outbound_id,),
+            ).fetchone()
+            return _row_to_dict(row) if row else None
+        finally:
+            conn.close()
+
+    def get_by_client_message_id(self, client_message_id: str) -> Optional[dict[str, Any]]:
+        conn = self.db.connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM teams_outbound WHERE client_message_id = ?",
+                (client_message_id,),
+            ).fetchone()
+            return _row_to_dict(row) if row else None
+        finally:
+            conn.close()
+
+    def list_outbound(
+        self,
+        conversation_id: Optional[str] = None,
+        account_id: Optional[str] = None,
+        *,
+        statuses: Optional[Sequence[str]] = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        conn = self.db.connect()
+        try:
+            clauses: list[str] = []
+            params: list[Any] = []
+            if account_id:
+                clauses.append("account_id = ?")
+                params.append(account_id)
+            if conversation_id is not None:
+                clauses.append("conversation_id = ?")
+                params.append(canonical_conversation_id(conversation_id))
+            if statuses:
+                ph = ",".join("?" for _ in statuses)
+                clauses.append(f"status IN ({ph})")
+                params.extend(statuses)
+            where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+            rows = conn.execute(
+                f"SELECT * FROM teams_outbound{where_sql} ORDER BY created_at_ms ASC LIMIT ?",
+                [*params, int(limit)],
+            ).fetchall()
+            return [_row_to_dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def list_unknown(self) -> list[dict[str, Any]]:
+        conn = self.db.connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM teams_outbound WHERE status = 'unknown' ORDER BY updated_at_ms ASC"
+            ).fetchall()
+            return [_row_to_dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def list_unfinished(self) -> list[dict[str, Any]]:
+        conn = self.db.connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM teams_outbound WHERE status IN ('queued', 'sending', 'unknown') "
+                "ORDER BY COALESCE(send_at_ms, created_at_ms) ASC"
+            ).fetchall()
+            return [_row_to_dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def cancel_outbound(
+        self, outbound_id: str, *, now_ms: Optional[int] = None
+    ) -> dict[str, Any]:
+        """Atomically transition ``queued -> cancelled`` (idempotent if already cancelled)."""
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'cancelled',
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status = 'queued'
+                RETURNING *
+                """,
+                (ts, outbound_id),
+            ).fetchone()
+            if row is None:
+                row = conn.execute(
+                    "SELECT * FROM teams_outbound WHERE outbound_id = ?",
+                    (outbound_id,),
+                ).fetchone()
+        if row is None:
+            raise TeamsOutboundNotFoundError(f"Outbound message not found: {outbound_id}")
+        item = _row_to_dict(row)
+        if item["status"] == "cancelled":
+            return item
+        raise TeamsOutboundStateError(
+            f"Cannot cancel outbound message in status {item['status']!r}",
+            item=item,
+        )
+
+    def retry_outbound(
+        self,
+        outbound_id: str,
+        *,
+        delay_seconds: int = 0,
+        now_ms: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Explicit user retry on ``failed`` row: assigns fresh numeric ``client_message_id``."""
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        clamped_delay = max(0, min(int(delay_seconds), MAX_DELAY_SECONDS))
+        new_client_id = generate_client_message_id(ts)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'queued',
+                       client_message_id = ?,
+                       send_at_ms = ?,
+                       server_message_id = NULL,
+                       error_code = NULL,
+                       error_message = NULL,
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status = 'failed'
+                RETURNING *
+                """,
+                (new_client_id, ts + clamped_delay * 1000, ts, outbound_id),
+            ).fetchone()
+            if row is None:
+                existing = conn.execute(
+                    "SELECT * FROM teams_outbound WHERE outbound_id = ?",
+                    (outbound_id,),
+                ).fetchone()
+            else:
+                existing = None
+        if row is not None:
+            return _row_to_dict(row)
+        if existing is None:
+            raise TeamsOutboundNotFoundError(f"Outbound message not found: {outbound_id}")
+        item = _row_to_dict(existing)
+        raise TeamsOutboundStateError(
+            f"Retry is only allowed for failed outbound messages (current: {item['status']!r})",
+            item=item,
+        )
+
+    def discard_outbound(
+        self, outbound_id: str, *, now_ms: Optional[int] = None
+    ) -> dict[str, Any]:
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'discarded',
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status IN ('proposed', 'failed')
+                RETURNING *
+                """,
+                (ts, outbound_id),
+            ).fetchone()
+            if row is None:
+                existing = conn.execute(
+                    "SELECT * FROM teams_outbound WHERE outbound_id = ?",
+                    (outbound_id,),
+                ).fetchone()
+            else:
+                existing = None
+        if row is not None:
+            return _row_to_dict(row)
+        if existing is None:
+            raise TeamsOutboundNotFoundError(f"Outbound message not found: {outbound_id}")
+        item = _row_to_dict(existing)
+        if item["status"] == "discarded":
+            return item
+        raise TeamsOutboundStateError(
+            f"Cannot discard outbound message in status {item['status']!r}",
+            item=item,
+        )
+
+    def claim_due(self, *, now_ms: Optional[int] = None) -> Optional[dict[str, Any]]:
+        """Atomically claim the earliest due ``queued`` row (``queued -> sending``)."""
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        conn = self.db.connect()
+        try:
+            due = conn.execute(
+                "SELECT 1 FROM teams_outbound WHERE status = 'queued' AND COALESCE(send_at_ms, 0) <= ? LIMIT 1",
+                (ts,),
+            ).fetchone()
+        finally:
+            conn.close()
+        if due is None:
+            return None
+
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'sending',
+                       updated_at_ms = ?
+                 WHERE status = 'queued'
+                   AND outbound_id = (
+                       SELECT outbound_id
+                         FROM teams_outbound
+                        WHERE status = 'queued' AND COALESCE(send_at_ms, 0) <= ?
+                        ORDER BY COALESCE(send_at_ms, 0) ASC, created_at_ms ASC
+                        LIMIT 1
+                   )
+                RETURNING *
+                """,
+                (ts, ts),
+            ).fetchone()
+        return _row_to_dict(row) if row else None
+
+    def claim_by_id(
+        self, outbound_id: str, *, now_ms: Optional[int] = None
+    ) -> Optional[dict[str, Any]]:
+        """Atomically claim a specific ``queued`` row (``queued -> sending``)."""
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'sending',
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status = 'queued'
+                RETURNING *
+                """,
+                (ts, outbound_id),
+            ).fetchone()
+        return _row_to_dict(row) if row else None
+
+    def mark_sent(
+        self,
+        outbound_id: str,
+        *,
+        server_message_id: Optional[int] = None,
+        now_ms: Optional[int] = None,
+    ) -> Optional[dict[str, Any]]:
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'sent',
+                       server_message_id = COALESCE(?, server_message_id),
+                       error_code = NULL,
+                       error_message = NULL,
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status IN ('sending', 'unknown')
+                RETURNING *
+                """,
+                (server_message_id, ts, outbound_id),
+            ).fetchone()
+        return _row_to_dict(row) if row else None
+
+    def mark_unknown(
+        self,
+        outbound_id: str,
+        *,
+        error_code: str = SEND_RESULT_UNKNOWN_CODE,
+        error_message: str = SEND_RESULT_UNKNOWN_MESSAGE,
+        now_ms: Optional[int] = None,
+    ) -> Optional[dict[str, Any]]:
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'unknown',
+                       error_code = ?,
+                       error_message = ?,
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status = 'sending'
+                RETURNING *
+                """,
+                (error_code, error_message, ts, outbound_id),
+            ).fetchone()
+        return _row_to_dict(row) if row else None
+
+    def mark_failed(
+        self,
+        outbound_id: str,
+        *,
+        error_code: str,
+        error_message: str,
+        now_ms: Optional[int] = None,
+    ) -> Optional[dict[str, Any]]:
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'failed',
+                       error_code = ?,
+                       error_message = ?,
+                       updated_at_ms = ?
+                 WHERE outbound_id = ? AND status IN ('sending', 'unknown')
+                RETURNING *
+                """,
+                (error_code, error_message, ts, outbound_id),
+            ).fetchone()
+        return _row_to_dict(row) if row else None
+
+    def recover_interrupted(self, *, now_ms: Optional[int] = None) -> list[dict[str, Any]]:
+        """Convert any interrupted ``sending`` rows to ``unknown`` on startup."""
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            rows = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'unknown',
+                       error_code = ?,
+                       error_message = ?,
+                       updated_at_ms = ?
+                 WHERE status = 'sending'
+                RETURNING *
+                """,
+                (
+                    SEND_RESULT_UNKNOWN_CODE,
+                    "Send interrupted before confirmation; reconciling conversation tail",
+                    ts,
+                ),
+            ).fetchall()
+        return [_row_to_dict(r) for r in rows]
+
+
+class TeamsOutboundWorker:
+    """Executes due ``teams_outbound`` rows and reconciles ``unknown`` via tail-GET (M0 S3)."""
+
+    def __init__(
+        self,
+        config: Any,
+        *,
+        store: Optional[TeamsOutboundStore] = None,
+        repo: Optional[TeamsRepository] = None,
+        bridge_factory: Optional[Callable[[], TeamsBridgeClient]] = None,
+        clock: Callable[[], float] = time.time,
+        poll_interval_sec: float = 0.5,
+    ) -> None:
+        self.config = config
+        db_path = (
+            store.db_path
+            if store is not None
+            else resolve_teams_db_path(getattr(config, "sync_store_db_path", None))
+        )
+        self._db_path = str(db_path)
+        self._store_override = store
+        self._repo_override = repo
+        self._bridge_factory = bridge_factory or (
+            lambda: TeamsBridgeClient(port=getattr(config, "teams_bridge_port", 18790))
+        )
+        self._clock = clock
+        self._poll_interval_sec = float(poll_interval_sec)
+
+    def _db_exists(self) -> bool:
+        return Path(self._db_path).is_file()
+
+    def _get_store(self) -> TeamsOutboundStore:
+        if self._store_override is None:
+            self._store_override = TeamsOutboundStore(self._db_path)
+        return self._store_override
+
+    def _get_repo(self) -> TeamsRepository:
+        if self._repo_override is None:
+            self._repo_override = TeamsRepository(self._db_path)
+        return self._repo_override
+
+    def _now_ms(self) -> int:
+        return int(self._clock() * 1000)
+
+    def recover(self) -> list[dict[str, Any]]:
+        """Convert interrupted ``sending`` rows to ``unknown`` on startup."""
+        if not self._db_exists():
+            return []
+        recovered = self._get_store().recover_interrupted(now_ms=self._now_ms())
+        for item in recovered:
+            logger.warning(
+                f"[teams-outbound] {item['outbound_id']} interrupted mid-send; "
+                f"moved to unknown for tail reconciliation"
+            )
+        return recovered
+
+    def _build_quote_context(self, item: dict[str, Any]) -> Optional[dict[str, Any]]:
+        quoted_id = item.get("quoted_message_id")
+        if quoted_id is None:
+            return None
+        quoted = self._get_repo().get_message(
+            item["conversation_id"], int(quoted_id), item.get("account_id")
+        )
+        if quoted is None:
+            return {
+                "senderMri": "",
+                "senderName": "Message",
+                "previewText": "",
+            }
+        sent_ms = quoted.get("sent_at_ms")
+        ts_label = None
+        if sent_ms:
+            ts_label = datetime.fromtimestamp(
+                int(sent_ms) / 1000, tz=timezone.utc
+            ).strftime("%Y-%m-%d %H:%M")
+        ctx: dict[str, Any] = {
+            "senderMri": str(quoted.get("sender_mri") or ""),
+            "senderName": str(quoted.get("sender_name") or quoted.get("sender_mri") or "Message"),
+            "previewText": str(quoted.get("content_text") or "")[:200],
+        }
+        if sent_ms:
+            ctx["sentAtMs"] = int(sent_ms)
+        if ts_label:
+            ctx["timestampLabel"] = ts_label
+        return ctx
+
+    @staticmethod
+    def _extract_server_message_id(resp: Any) -> Optional[int]:
+        if not isinstance(resp, dict):
+            return None
+        raw = resp.get("serverMessageId") or resp.get("originalArrivalTime")
+        if raw is None:
+            return None
+        s = str(raw).strip()
+        return int(s) if s.isdigit() else None
+
+    async def _send_item(self, item: dict[str, Any], bridge: TeamsBridgeClient) -> None:
+        store = self._get_store()
+        outbound_id = item["outbound_id"]
+        conv_id = item["conversation_id"]
+        quote_ctx = self._build_quote_context(item)
+        mentions = item.get("mentions") or None
+        raw_attachments = item.get("attachments") or []
+
+        uploaded_files: list[dict[str, Any]] = []
+        consumed_stage_ids: list[str] = []
+
+        if raw_attachments:
+            if item.get("origin") == "agent":
+                store.mark_failed(
+                    outbound_id,
+                    error_code="E_AGENT_ATTACHMENTS_FORBIDDEN",
+                    error_message="agent-originated Teams messages cannot include attachments in v1",
+                    now_ms=self._now_ms(),
+                )
+                return
+            for att in raw_attachments:
+                stage_id = str(att.get("stageId") or att.get("stage_id") or "").strip().lower()
+                expected_sha = str(att.get("sha256") or "").strip().lower()
+                if not _STAGE_ID_RE.fullmatch(stage_id) or not _SHA256_HEX_RE.fullmatch(expected_sha):
+                    store.mark_failed(
+                        outbound_id,
+                        error_code="E_INVALID_ATTACHMENT_STAGE",
+                        error_message="invalid staged attachment reference",
+                        now_ms=self._now_ms(),
+                    )
+                    return
+                staged = read_staged(self.config, stage_id)
+                if staged is None:
+                    store.mark_failed(
+                        outbound_id,
+                        error_code="E_INVALID_ATTACHMENT_STAGE",
+                        error_message=f"staged attachment not found: {stage_id}",
+                        now_ms=self._now_ms(),
+                    )
+                    return
+                staged_name, staged_bytes, _mime = staged
+                actual_sha = hashlib.sha256(staged_bytes).hexdigest().lower()
+                if not hmac.compare_digest(actual_sha, expected_sha):
+                    store.mark_failed(
+                        outbound_id,
+                        error_code="E_ATTACHMENT_HASH_MISMATCH",
+                        error_message=f"staged attachment sha256 mismatch for {stage_id}",
+                        now_ms=self._now_ms(),
+                    )
+                    return
+
+                stage_dir = (staging_root(self.config) / stage_id).resolve()
+                file_path = (stage_dir / staged_name).resolve()
+                if file_path.parent != stage_dir:
+                    store.mark_failed(
+                        outbound_id,
+                        error_code="E_INVALID_ATTACHMENT_STAGE",
+                        error_message="staged file path escapes staging directory",
+                        now_ms=self._now_ms(),
+                    )
+                    return
+
+                try:
+                    upload_resp = await bridge.upload_chat_file(
+                        conv_id, str(file_path), staged_name
+                    )
+                except TeamsBridgeError as exc:
+                    store.mark_failed(
+                        outbound_id,
+                        error_code=exc.code,
+                        error_message=exc.message,
+                        now_ms=self._now_ms(),
+                    )
+                    return
+                except Exception as exc:  # noqa: BLE001
+                    store.mark_failed(
+                        outbound_id,
+                        error_code="E_INTERNAL",
+                        error_message=str(exc) or type(exc).__name__,
+                        now_ms=self._now_ms(),
+                    )
+                    return
+
+                files_part = upload_resp.get("files") if isinstance(upload_resp, dict) else None
+                if isinstance(files_part, list):
+                    uploaded_files.extend(f for f in files_part if isinstance(f, dict))
+                consumed_stage_ids.append(stage_id)
+
+        async def _call_send() -> dict[str, Any]:
+            return await bridge.send_message(
+                conv_id,
+                client_message_id=item["client_message_id"],
+                content=item["body_markdown"],
+                content_type="markdown",
+                reply_to_message_id=item.get("reply_root_id"),
+                quoted_message_id=item.get("quoted_message_id"),
+                quoted_preview=quote_ctx.get("previewText") if quote_ctx else None,
+                quoted_sender_name=quote_ctx.get("senderName") if quote_ctx else None,
+                quoted_sender_mri=quote_ctx.get("senderMri") if quote_ctx else None,
+                quoted_sent_at_ms=quote_ctx.get("sentAtMs") if quote_ctx else None,
+                quoted_timestamp_label=quote_ctx.get("timestampLabel") if quote_ctx else None,
+                mentions=mentions,
+                files=uploaded_files or None,
+            )
+
+        try:
+            resp = await _call_send()
+        except TeamsBridgeError as exc:
+            if (
+                (exc.code == "NOT_FOUND" or exc.http_status == 404)
+                and conv_id.endswith("@unq.gbl.spaces")
+            ):
+                try:
+                    await bridge.ensure_one_on_one(conv_id)
+                    resp = await _call_send()
+                except TeamsBridgeError as exc2:
+                    self._handle_send_error(store, outbound_id, exc2)
+                    return
+                except Exception as exc2:  # noqa: BLE001
+                    store.mark_failed(
+                        outbound_id,
+                        error_code="E_INTERNAL",
+                        error_message=str(exc2) or type(exc2).__name__,
+                        now_ms=self._now_ms(),
+                    )
+                    return
+            else:
+                self._handle_send_error(store, outbound_id, exc)
+                return
+        except Exception as exc:  # noqa: BLE001
+            store.mark_failed(
+                outbound_id,
+                error_code="E_INTERNAL",
+                error_message=str(exc) or type(exc).__name__,
+                now_ms=self._now_ms(),
+            )
+            return
+
+        server_msg_id = self._extract_server_message_id(resp)
+        store.mark_sent(
+            outbound_id, server_message_id=server_msg_id, now_ms=self._now_ms()
+        )
+        for stage_id in consumed_stage_ids:
+            discard_staged(self.config, stage_id)
+
+    def _handle_send_error(
+        self,
+        store: TeamsOutboundStore,
+        outbound_id: str,
+        exc: TeamsBridgeError,
+    ) -> None:
+        ts = self._now_ms()
+        if exc.code in _AMBIGUOUS_BRIDGE_CODES or exc.http_status >= 500:
+            # Ambiguous outcome (timeout / network reset / 5xx): move to unknown for tail GET.
+            logger.warning(
+                f"[teams-outbound] {outbound_id} send outcome ambiguous [{exc.code}]; "
+                "marking unknown (no auto-retry)"
+            )
+            store.mark_unknown(
+                outbound_id,
+                error_code=exc.code,
+                error_message=exc.message,
+                now_ms=ts,
+            )
+            return
+
+        logger.warning(
+            f"[teams-outbound] {outbound_id} send failed [{exc.code}]: {exc.message}"
+        )
+        store.mark_failed(
+            outbound_id,
+            error_code=exc.code,
+            error_message=exc.message,
+            now_ms=ts,
+        )
+
+    async def reconcile_unknown_once(
+        self, *, bridge: Optional[TeamsBridgeClient] = None
+    ) -> int:
+        """Check conversation tail (limit=20) for every ``unknown`` row (M0 S3).
+
+        - Found matching ``clientmessageid`` -> ``unknown -> sent`` (+ ingest into ``teams_message``)
+        - Absent in tail -> ``unknown -> failed`` (``E_SEND_RESULT_UNKNOWN``, NEVER auto-resends)
+        """
+        if not self._db_exists():
+            return 0
+        store = self._get_store()
+        unknown_rows = store.list_unknown()
+        if not unknown_rows:
+            return 0
+
+        repo = self._get_repo()
+        acct = repo.get_primary_account()
+        self_mri = str(acct["user_mri"]) if acct else ""
+
+        owns_bridge = bridge is None
+        client = bridge or self._bridge_factory()
+        reconciled = 0
+        try:
+            for item in unknown_rows:
+                outbound_id = item["outbound_id"]
+                conv_id = item["conversation_id"]
+                try:
+                    resp = await client.get_messages(
+                        conv_id,
+                        limit=20,
+                        reply_to_message_id=item.get("reply_root_id"),
+                        priority="p0",
+                    )
+                except TeamsBridgeError as exc:
+                    if exc.code in _TRANSIENT_RECONCILE_CODES:
+                        continue
+                    store.mark_failed(
+                        outbound_id,
+                        error_code=exc.code,
+                        error_message=exc.message,
+                        now_ms=self._now_ms(),
+                    )
+                    reconciled += 1
+                    continue
+
+                raw_msgs = resp.get("messages") if isinstance(resp, dict) else None
+                matched: Optional[dict[str, Any]] = None
+                if isinstance(raw_msgs, list):
+                    for rm in raw_msgs:
+                        if (
+                            isinstance(rm, dict)
+                            and str(rm.get("clientmessageid") or "").strip()
+                            == item["client_message_id"]
+                        ):
+                            matched = rm
+                            break
+
+                if matched is not None:
+                    raw_id = matched.get("id")
+                    srv_id = int(raw_id) if str(raw_id or "").strip().isdigit() else None
+                    if item.get("account_id") and raw_id is not None:
+                        try:
+                            repo.ingest_raw_messages(
+                                conv_id,
+                                item["account_id"],
+                                self_mri,
+                                [matched],
+                                now_ms=self._now_ms(),
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning(
+                                f"[teams-outbound] reconcile ingest failed for {outbound_id}: {exc}"
+                            )
+                    store.mark_sent(
+                        outbound_id, server_message_id=srv_id, now_ms=self._now_ms()
+                    )
+                    for att in item.get("attachments") or []:
+                        sid = str(att.get("stageId") or att.get("stage_id") or "").strip().lower()
+                        if sid:
+                            discard_staged(self.config, sid)
+                else:
+                    store.mark_failed(
+                        outbound_id,
+                        error_code=SEND_RESULT_UNKNOWN_CODE,
+                        error_message=SEND_RESULT_UNKNOWN_MESSAGE,
+                        now_ms=self._now_ms(),
+                    )
+                reconciled += 1
+            return reconciled
+        finally:
+            if owns_bridge:
+                await client.aclose()
+
+    def _is_enabled(self) -> bool:
+        if self._db_exists():
+            try:
+                raw = self._get_repo().get_sync_state("teams.enabled")
+                if raw is not None:
+                    lowered = str(raw).strip().lower()
+                    if lowered in ("1", "true", "yes", "on"):
+                        return True
+                    if lowered in ("0", "false", "no", "off"):
+                        return False
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"[teams-outbound] failed reading teams.enabled state: {exc}")
+        return bool(getattr(self.config, "teams_enabled", False))
+
+    async def run_due_once_async(
+        self, *, bridge: Optional[TeamsBridgeClient] = None
+    ) -> int:
+        if not self._db_exists():
+            return 0
+        if not self._is_enabled():
+            return 0
+
+        store = self._get_store()
+        owns_bridge = bridge is None
+        client = bridge or self._bridge_factory()
+        handled = 0
+        try:
+            while True:
+                item = store.claim_due(now_ms=self._now_ms())
+                if item is None:
+                    return handled
+                await self._send_item(item, client)
+                handled += 1
+        finally:
+            if owns_bridge:
+                await client.aclose()
+
+    async def run_once_async(
+        self, *, bridge: Optional[TeamsBridgeClient] = None
+    ) -> dict[str, int]:
+        if not self._db_exists() or not self._is_enabled():
+            return {"reconciled": 0, "sent": 0}
+        owns_bridge = bridge is None
+        client = bridge or self._bridge_factory()
+        try:
+            reconciled = await self.reconcile_unknown_once(bridge=client)
+            sent = await self.run_due_once_async(bridge=client)
+            return {"reconciled": reconciled, "sent": sent}
+        finally:
+            if owns_bridge:
+                await client.aclose()
+
+    async def dispatch_outbound_async(
+        self,
+        outbound_id: str,
+        *,
+        bridge: Optional[TeamsBridgeClient] = None,
+    ) -> Optional[dict[str, Any]]:
+        """Immediately claim and send a ``delay_seconds=0`` queued outbound row."""
+        if not self._db_exists():
+            return None
+        store = self._get_store()
+        item = store.claim_by_id(outbound_id, now_ms=self._now_ms())
+        if item is None:
+            return store.get_outbound(outbound_id)
+
+        owns_bridge = bridge is None
+        client = bridge or self._bridge_factory()
+        try:
+            await self._send_item(item, client)
+            current = store.get_outbound(outbound_id)
+            if current and current["status"] == "unknown":
+                await self.reconcile_unknown_once(bridge=client)
+                current = store.get_outbound(outbound_id)
+            return current
+        finally:
+            if owns_bridge:
+                await client.aclose()
+
+    async def _thread_main(self, stop: threading.Event) -> None:
+        recovered = False
+        bridge = self._bridge_factory()
+        try:
+            while not stop.is_set():
+                try:
+                    if not recovered:
+                        self.recover()
+                        recovered = True
+                    await self.run_once_async(bridge=bridge)
+                except sqlite3.OperationalError as exc:
+                    logger.debug(f"[teams-outbound] database not ready: {exc}")
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(f"[teams-outbound] round failed: {exc}")
+
+                # Wait in small slices so stop.set() wakes cleanly without blocking shutdown
+                deadline = time.monotonic() + self._poll_interval_sec
+                while not stop.is_set():
+                    rem = deadline - time.monotonic()
+                    if rem <= 0:
+                        break
+                    await asyncio.sleep(min(rem, 0.1))
+        finally:
+            await bridge.aclose()
+
+    def run(self, stop: threading.Event) -> None:
+        """Daemon thread entry point (mirrors ``ScheduledSendWorker.run``)."""
+        asyncio.run(self._thread_main(stop))
+
+
+async def dispatch_outbound(
+    outbound_id: str,
+    *,
+    config: Any,
+    bridge: Optional[TeamsBridgeClient] = None,
+    db_path: Optional[str] = None,
+) -> Optional[dict[str, Any]]:
+    """On-demand immediate dispatch helper for ``delaySeconds == 0`` API sends."""
+    store = TeamsOutboundStore(db_path) if db_path else None
+    worker = TeamsOutboundWorker(config, store=store)
+    return await worker.dispatch_outbound_async(outbound_id, bridge=bridge)
+
+
+def start_teams_outbound_worker(
+    config: Any,
+    *,
+    stop_event: Optional[threading.Event] = None,
+    bridge_factory: Optional[Callable[[], TeamsBridgeClient]] = None,
+) -> threading.Thread:
+    """Start the ``teams_outbound`` daemon thread (called ONLY in ``serve_api``)."""
+    worker = TeamsOutboundWorker(config, bridge_factory=bridge_factory)
+    thread = threading.Thread(
+        target=worker.run,
+        args=(stop_event or threading.Event(),),
+        name="mailagent-teams-outbound",
+        daemon=True,
+    )
+    thread.start()
+    return thread
