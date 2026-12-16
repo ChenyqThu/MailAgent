@@ -17,7 +17,7 @@ from src.api.schemas.contacts import (
     ContactGovernanceProposalRequest,
     ContactGovernanceProposalResponse,
 )
-from src.contacts.governance import create_suggestion, notify_pending_suggestion
+from src.contacts.governance import create_suggestion, handle_new_suggestions_after_commit
 from src.contacts.repository import ContactRepository
 
 router = APIRouter(
@@ -51,5 +51,5 @@ async def propose_contact_governance(
     # BEGIN IMMEDIATE 立即持写锁, 块内调用 NotifyCenter (独立连接自己的
     # BEGIN IMMEDIATE) 会与这把锁循环等待死锁 (governance.create_suggestion 头注)。
     if result.get("created"):
-        notify_pending_suggestion(repo.db_path)
+        handle_new_suggestions_after_commit(repo.db_path, 1)
     return success_payload(result, request=request, source="contact-agent")

@@ -57,6 +57,7 @@ import type {
   ContactSuggestionListResponse
 } from '@shared/api/types/contact'
 import { CONTACT_SUGGESTION_BULK_SKIP_MERGE } from '@shared/api/types/contact'
+import { Button } from '@shared/components/ui/button'
 import { Drawer } from '@shared/components/ui/drawer'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
@@ -158,18 +159,26 @@ function useWhenLabel(): (ms: number, now: number) => string {
 
 /* ── 运行 tab ─────────────────────────────────────────────────────────── */
 
+function formatScanErrorDetails(error: string, detail?: string | null): string {
+  const trimmed = typeof detail === 'string' ? detail.trim() : ''
+  if (trimmed === '' || trimmed === error) return error
+  return `${error}: ${trimmed}`
+}
+
 /** 上次扫描状态行。三档各自说清「下一步该做什么」：失败带错误码 + 一句人话
  *  （`E_DISABLED` 的人话是「行停用了，去 Agents 页开」，不是干巴巴一个码）；
  *  成功说产出几条；进行中不给假进度条。 */
 function LastScanRow({
   status,
   error,
+  errorDetail,
   at,
   produced,
   now
 }: {
   status: ScanStatus
   error: string | null
+  errorDetail?: string | null
   /** epoch 毫秒；未知 → null（不画一个假时间）。 */
   at: number | null
   produced: number | null
@@ -201,7 +210,9 @@ function LastScanRow({
             {formatMatterAgo(at, now, i18n.language || 'zh-CN')}
           </span>
         ) : null}
-        {error !== null && error !== '' ? <CopyDetailsButton details={error} /> : null}
+        {error !== null && error !== '' ? (
+          <CopyDetailsButton details={formatScanErrorDetails(error, errorDetail)} />
+        ) : null}
       </div>
       <p className="mt-1 text-micro leading-[1.6] text-ink-fg-2 [text-wrap:pretty]">{detail}</p>
     </div>
@@ -240,7 +251,7 @@ function ScanHistoryRow({
         )}
       </span>
       {run.last_error !== null && run.last_error !== '' ? (
-        <CopyDetailsButton details={run.last_error} />
+        <CopyDetailsButton details={formatScanErrorDetails(run.last_error, run.last_error_detail)} />
       ) : null}
     </div>
   )
@@ -323,6 +334,7 @@ function RunsTab({
   now,
   lastScanStatus,
   lastScanError,
+  lastScanErrorDetail,
   lastScanAt,
   running,
   onRun
@@ -330,6 +342,7 @@ function RunsTab({
   now: number
   lastScanStatus: ScanStatus | null
   lastScanError: string | null
+  lastScanErrorDetail: string | null
   lastScanAt: number | null
   running: boolean
   onRun: () => void
@@ -371,6 +384,7 @@ function RunsTab({
             <LastScanRow
               status={lastScanStatus}
               error={lastScanError}
+              errorDetail={lastScanErrorDetail}
               at={lastScanAt}
               produced={produced}
               now={now}
@@ -425,13 +439,15 @@ function RunsTab({
  *  换成确认句再发（会话列表的行内删除确认同款，不为一次确认拉一个弹窗）。 */
 function QueueBulkActions({
   pendingCount,
+  hasMerge,
   adopting,
   onAdoptAll,
   onIgnoreAll
 }: {
   pendingCount: number
+  hasMerge: boolean
   adopting: boolean
-  onAdoptAll(): void
+  onAdoptAll(includeMerge?: boolean): void
   onIgnoreAll(): void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -477,12 +493,24 @@ function QueueBulkActions({
             type="button"
             onClick={() => {
               setArmed(false)
-              onAdoptAll()
+              onAdoptAll(false)
             }}
             className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
           >
             {t('contacts.agent.bulk.confirmAdoptCta', { count: pendingCount })}
           </button>
+          {hasMerge ? (
+            <button
+              type="button"
+              onClick={() => {
+                setArmed(false)
+                onAdoptAll(true)
+              }}
+              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ai/40 bg-ai/10 px-2.5 py-1 text-aux font-medium text-ai transition-colors duration-fast ease-standard hover:bg-ai/20 disabled:opacity-50"
+            >
+              {t('contacts.agent.bulk.confirmAdoptWithMergeCta')}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setArmed(false)}
@@ -551,7 +579,9 @@ export function ContactAgentDrawer({
   const agentStatus = useContactAgentStatus(open)
   const lastScanStatus = agentStatus.data?.last_scan_status ?? null
   const lastScanError = agentStatus.data?.last_scan_error ?? null
+  const lastScanErrorDetail = agentStatus.data?.last_scan_error_detail ?? null
   const lastScanAt = agentStatus.data?.last_scan_at ?? null
+  const autoAdoptEnabled = agentStatus.data?.auto_adopt === true
   const scanInFlight = lastScanStatus === 'queued' || lastScanStatus === 'running'
   // 相关人名字/头像的查表源。🔴 有意**不传 limit**：按往来密度截断会正好丢掉建议指向的
   // 那类冷门行（机器人 / 刚换的新地址），而查不到名字的卡只能显示 `#id`。
@@ -606,10 +636,38 @@ export function ContactAgentDrawer({
       })
   })
 
+  const dismissBlocked = useOptimisticMutation({
+    mutationFn: (suggestion: ContactGovernanceSuggestion) => api.ignoreSuggestion(suggestion.id),
+    optimistic: withoutSuggestion,
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: () => toastSuccess(t('contacts.toast.blockedDismissed'))
+  })
+
+  const reopenBlocked = useMutation({
+    mutationFn: (suggestion: ContactGovernanceSuggestion) => api.reopenSuggestion(suggestion.id),
+    onSuccess: async () => {
+      await invalidate()
+      toastSuccess(t('contacts.toast.blockedReopened'))
+    },
+    onError: saveFailed
+  })
+
+  const clearBlocked = useMutation({
+    mutationFn: () => api.bulkResolveSuggestions('clear_blocked'),
+    onSuccess: async (result: ContactSuggestionBulkResult) => {
+      await invalidate()
+      toastSuccess(t('contacts.toast.blockedCleared', { count: result.ignored }))
+    },
+    onError: saveFailed
+  })
+
   // 整批口：范围是服务端全量 pending（不传 id），逐条口保留。汇总里的 blocked / skipped
   // 不是错误，但也不能不说 —— 「点了全部采纳，队列却没清空」必须当场解释清楚。
   const bulkAdopt = useMutation({
-    mutationFn: () => api.bulkResolveSuggestions('adopt'),
+    mutationFn: (includeMerge: boolean = false) =>
+      includeMerge
+        ? api.bulkResolveSuggestions('adopt', { includeMerge: true })
+        : api.bulkResolveSuggestions('adopt'),
     onSuccess: async (result: ContactSuggestionBulkResult) => {
       await invalidate()
       const mergeSkipped = result.skipped.filter(
@@ -681,8 +739,8 @@ export function ContactAgentDrawer({
     !blocked.isPending &&
     pendingItems.length === 0 &&
     blockedItems.length === 0
-  // 只有整批采纳锁住全部卡片；单条处理和整批忽略时卡片已经先离开了队列。
-  const busy = bulkAdopt.isPending
+  // 只有整批采纳或清理被拦建议时锁住操作；单条处理和整批忽略时卡片已经先离开了队列。
+  const busy = bulkAdopt.isPending || clearBlocked.isPending || reopenBlocked.isPending
   // 🔴 待审计数以服务端全量为准（`pending_count`），不是已加载页的 length —— 队列端点
   // 服务端分页（默认 50 条一页），两个口径长期不一致正是「tab 数字与胶囊徽标各说各话」
   // 的病根。后端没给这个键时（老后端）退回已加载条数。
@@ -691,6 +749,8 @@ export function ContactAgentDrawer({
     pendingItems.length < (pending.data?.items.length ?? 0)
       ? 0
       : (agentStatus.data?.pending_count ?? pendingItems.length)
+  const hasMergeInQueue =
+    pendingItems.some((item) => item.type === 'merge') || pendingCount > pendingItems.length
 
   const renderCard = (suggestion: ContactGovernanceSuggestion): React.ReactElement => (
     <ContactSuggestionCard
@@ -701,13 +761,14 @@ export function ContactAgentDrawer({
       onAdopt={(item) => {
         const [a, b] = item.contact_ids
         if (item.type === 'merge' && a !== undefined && b !== undefined) {
-          onOpenChange(false)
           onMergePair([a, b], item.id)
           return
         }
         adopt.mutate(item)
       }}
       onIgnore={(item) => ignore.mutate(item)}
+      onDismissBlocked={(item) => dismissBlocked.mutate(item)}
+      onReopen={(item) => reopenBlocked.mutate(item)}
       onOpenPerson={(contactId) => {
         onOpenChange(false)
         onOpenPerson(contactId)
@@ -783,6 +844,14 @@ export function ContactAgentDrawer({
                 })}
               </p>
             ) : null}
+            {autoAdoptEnabled ? (
+              <div className="mb-2.5 flex items-center gap-2 rounded-[var(--r-card)] border border-ok/25 bg-ok/[0.06] px-3 py-2 text-aux text-ink-fg-1">
+                <CheckCheck size={13} aria-hidden className="shrink-0 text-ok" />
+                <span className="min-w-0 flex-1 leading-[1.5]">
+                  {t('contacts.agent.autoAdoptActive')}
+                </span>
+              </div>
+            ) : null}
             {queueEmpty && !loadError ? (
               <EmptyState
                 icon={<CircleCheckBig size={20} strokeWidth={1.5} />}
@@ -794,8 +863,9 @@ export function ContactAgentDrawer({
                 {pendingItems.length > 0 ? (
                   <QueueBulkActions
                     pendingCount={pendingCount}
+                    hasMerge={hasMergeInQueue}
                     adopting={bulkAdopt.isPending}
-                    onAdoptAll={() => bulkAdopt.mutate()}
+                    onAdoptAll={(includeMerge = false) => bulkAdopt.mutate(includeMerge)}
                     onIgnoreAll={ignoreAll}
                   />
                 ) : null}
@@ -817,6 +887,17 @@ export function ContactAgentDrawer({
                       icon={<ShieldAlert size={13} aria-hidden className="shrink-0 text-fail" />}
                       title={t('contacts.agent.blocked.title')}
                       count={blockedItems.length}
+                      right={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          pending={clearBlocked.isPending}
+                          onClick={() => clearBlocked.mutate()}
+                          className="h-auto shrink-0 px-1.5 py-0.5 text-aux font-normal text-ink-fg-2 hover:text-ink-fg"
+                        >
+                          {t('contacts.agent.blocked.clearAll')}
+                        </Button>
+                      }
                     />
                     <p className="mb-2 text-aux leading-[1.6] text-ink-fg-3">
                       {t('contacts.agent.blocked.hint')}
@@ -832,6 +913,7 @@ export function ContactAgentDrawer({
             now={now}
             lastScanStatus={lastScanStatus}
             lastScanError={lastScanError}
+            lastScanErrorDetail={lastScanErrorDetail}
             lastScanAt={lastScanAt}
             // 上一轮还在队列/在跑时也禁用 —— 否则再点一次只会被后端合流（coalesced），
             // 用户看到的又是「什么都没发生」。

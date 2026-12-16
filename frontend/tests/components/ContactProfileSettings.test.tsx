@@ -226,4 +226,11 @@ describe('启用与提示词追加段', () => {
     save()
     expect(lastPatch().prompt).toBe('已有的追加段')
   })
+
+  test('提供 default_prompt 时可折叠查看内置默认提示词模板', () => {
+    renderSettings({ default_prompt: 'NEVER mention boilerplate email greetings' })
+    expect(screen.queryByText('NEVER mention boilerplate email greetings')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '查看默认提示词' }))
+    expect(screen.getByText('NEVER mention boilerplate email greetings')).toBeTruthy()
+  })
 })

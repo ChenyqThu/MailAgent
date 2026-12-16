@@ -144,7 +144,8 @@ export interface ContactsApi {
    *  做只会清一半积压）。HTTP 恒 200：merge 类进 `skipped`、被守卫拦下的进 `blocked`，
    *  没做完的条数看 `remaining`。 */
   bulkResolveSuggestions(
-    action: ContactSuggestionBulkAction
+    action: ContactSuggestionBulkAction,
+    options?: { includeMerge?: boolean }
   ): Promise<ContactSuggestionBulkResult>
   /** 撤销整批忽略：把整批忽略返回的 `ignored_ids` 原样传回。逐条放回，放不回的进 `failed`。 */
   bulkReopenSuggestions(ids: number[]): Promise<ContactSuggestionBulkReopenResult>
@@ -283,8 +284,10 @@ export function createContactsApi(baseUrl: string): ContactsApi {
     reopenSuggestion(suggestionId) {
       return request(baseUrl, 'POST', `/contacts/suggestions/${segment(suggestionId)}/reopen`)
     },
-    bulkResolveSuggestions(action) {
-      return request(baseUrl, 'POST', '/contacts/suggestions/bulk', { body: { action } })
+    bulkResolveSuggestions(action, options) {
+      return request(baseUrl, 'POST', '/contacts/suggestions/bulk', {
+        body: options?.includeMerge ? { action, include_merge: true } : { action }
+      })
     },
     bulkReopenSuggestions(ids) {
       return request(baseUrl, 'POST', '/contacts/suggestions/bulk-reopen', { body: { ids } })

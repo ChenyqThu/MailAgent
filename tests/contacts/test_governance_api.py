@@ -195,16 +195,21 @@ def test_agent_status_exposes_latest_scan_result(api):
     with sqlite3.connect(path) as conn:
         conn.execute(
             "INSERT INTO async_jobs "
-            "(job_type, status, last_error, created_at, updated_at) "
-            "VALUES (?, 'failed', 'E_DISABLED', 123.0, 123.0)",
-            ("contact_governance",),
+            "(job_type, status, last_error, result_json, created_at, updated_at) "
+            "VALUES (?, 'failed', 'E_INTERNAL', ?, 123.0, 123.0)",
+            ("contact_governance", '{"errorMessage":"response validation failed: agentTitle required"}'),
         )
         conn.commit()
 
     failed = client.get("/api/contacts/agent/status")
     assert failed.status_code == 200
     assert failed.json()["data"]["last_scan_status"] == "failed"
-    assert failed.json()["data"]["last_scan_error"] == "E_DISABLED"
+    assert failed.json()["data"]["last_scan_error"] == "E_INTERNAL"
+    assert (
+        failed.json()["data"]["last_scan_error_detail"]
+        == "response validation failed: agentTitle required"
+    )
+    assert failed.json()["data"]["auto_adopt"] is False
 
 
 def test_agent_history_contract_order_limit_and_suggestion_count(api):
@@ -219,7 +224,7 @@ def test_agent_history_contract_order_limit_and_suggestion_count(api):
         conn.execute(
             "INSERT INTO async_jobs "
             "(job_type, status, result_json, last_error, created_at, updated_at) "
-            "VALUES ('contact_governance', 'failed', NULL, 'E_DISABLED', 20, 20)"
+            "VALUES ('contact_governance', 'failed', '{\"errorMessage\":\"boom detail\"}', 'E_DISABLED', 20, 20)"
         )
         conn.commit()
     response = client.get("/api/contacts/agent/history", params={"limit": 2})
@@ -228,8 +233,10 @@ def test_agent_history_contract_order_limit_and_suggestion_count(api):
     assert [item["status"] for item in items] == ["failed", "succeeded"]
     assert set(items[0]) == {
         "job_id", "status", "created_at", "started_at", "finished_at",
-        "last_error", "suggestions_created", "trigger_kind",
+        "last_error", "last_error_detail", "suggestions_created", "trigger_kind",
     }
+    assert items[0]["last_error_detail"] == "boom detail"
+    assert items[1]["last_error_detail"] is None
     assert items[0]["suggestions_created"] is None
     assert items[1]["suggestions_created"] == 2
     # async_jobs 存 epoch 秒，对外契约统一毫秒（daily-summary 同款）。
@@ -429,3 +436,34 @@ def test_bulk_reopen_rejects_an_empty_id_list(api):
     client, _, _ = api
     response = client.post("/api/contacts/suggestions/bulk-reopen", json={"ids": []})
     assert 400 <= response.status_code < 500
+
+
+def test_contact_governance_spec_endpoint_passes_response_validation(api, monkeypatch):
+    import src.api.routers.agent_runs as agent_runs
+    import src.config as config_module
+    from src.sync.async_jobs import AsyncJobRepository
+
+    client, _, path = api
+    repo = AsyncJobRepository(path)
+    job_id, _ = repo.enqueue(
+        job_type="contact_governance",
+        target_kind="contact_directory",
+        target_key="global",
+        params={"trigger_kind": "manual"},
+    )
+    claimed = repo.claim_next(types=("contact_governance",))
+    assert claimed is not None and claimed.job_id == job_id
+    repo.set_claim_token(job_id, "tok-gov-1")
+
+    monkeypatch.setattr(agent_runs, "get_job_repo", lambda: repo)
+    monkeypatch.setattr(agent_runs, "_custom_agents_enabled", lambda: True)
+    monkeypatch.setattr(
+        config_module,
+        "config",
+        SimpleNamespace(sync_store_db_path=path),
+    )
+    resp = client.get(f"/api/agent-runs/{job_id}/spec", headers={"X-Claim-Token": "tok-gov-1"})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()["data"]
+    assert data["agentId"] == "contact_governance_agent"
+    assert data["agentTitle"] == "通讯录治理"

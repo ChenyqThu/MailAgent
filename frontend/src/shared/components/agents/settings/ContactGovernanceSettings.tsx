@@ -47,6 +47,7 @@ const FALLBACK_NONE = '__none__'
 
 const DEFAULT_FIRE_HOUR = 4
 const DEFAULT_USE_KOS = true
+const DEFAULT_AUTO_ADOPT = false
 
 const PERMISSION_TONE: Record<ContactToolGroup['permission'], 'neutral' | 'info' | 'warn'> = {
   read: 'neutral',
@@ -56,19 +57,25 @@ const PERMISSION_TONE: Record<ContactToolGroup['permission'], 'neutral' | 'info'
 
 const TOOL_FACE_COUNT = CONTACT_TOOL_FACE_GROUPS.reduce((n, group) => n + group.tools.length, 0)
 
-function readTrigger(cfg: ReportAgentConfig): { fireHour: number; useKos: boolean } {
+function readTrigger(cfg: ReportAgentConfig): {
+  fireHour: number
+  useKos: boolean
+  autoAdopt: boolean
+} {
   const raw = cfg.trigger as unknown as
-    | { fire_hour?: unknown; use_kos?: unknown }
+    | { fire_hour?: unknown; use_kos?: unknown; auto_adopt?: unknown }
     | null
     | undefined
   const hour = raw?.fire_hour
   const kos = raw?.use_kos
+  const autoAdopt = raw?.auto_adopt
   return {
     fireHour:
       typeof hour === 'number' && Number.isInteger(hour) && hour >= 0 && hour <= 23
         ? hour
         : DEFAULT_FIRE_HOUR,
-    useKos: typeof kos === 'boolean' ? kos : DEFAULT_USE_KOS
+    useKos: typeof kos === 'boolean' ? kos : DEFAULT_USE_KOS,
+    autoAdopt: typeof autoAdopt === 'boolean' ? autoAdopt : DEFAULT_AUTO_ADOPT
   }
 }
 
@@ -147,8 +154,8 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
 
   const onSave = async (): Promise<void> => {
     setSaveFailed(false)
-    const { fireHour, useKos } = values
-    const scheduleDirty = dirty.fireHour || dirty.useKos
+    const { fireHour, useKos, autoAdopt } = values
+    const scheduleDirty = dirty.fireHour || dirty.useKos || dirty.autoAdopt
     if (scheduleDirty && (!Number.isInteger(fireHour) || fireHour < 0 || fireHour > 23)) {
       fieldError.show('fireHour', t('agents.contactGovernance.errFireHour'))
       setSaveFailed(true)
@@ -166,8 +173,10 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
             ? []
             : [values.fallbackModel]
     }
-    // 🔴 trigger_json 整列覆写：两个字段一起发（字面字段，不是 envelope）。
-    if (scheduleDirty) patch.trigger = { fire_hour: fireHour, use_kos: useKos }
+    // 🔴 trigger_json 整列覆写：三个字段一起发（字面字段，不是 envelope）。
+    if (scheduleDirty) {
+      patch.trigger = { fire_hour: fireHour, use_kos: useKos, auto_adopt: autoAdopt }
+    }
     if (dirty.avatar) patch.avatar = values.avatar
     try {
       if (Object.keys(patch).length > 0) await save(CONTACT_GOVERNANCE_AGENT_ID, patch)
@@ -403,6 +412,12 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
         ),
         specific: (
           <>
+            <SwitchCard
+              label={t('agents.contactGovernance.autoAdopt')}
+              hint={t('agents.contactGovernance.autoAdoptHint')}
+              on={values.autoAdopt}
+              onChange={(autoAdopt) => form.set({ autoAdopt })}
+            />
             <SwitchCard
               label={t('agents.contactGovernance.useKos')}
               hint={t('agents.contactGovernance.useKosHint')}

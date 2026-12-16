@@ -420,6 +420,16 @@
         "nextAction": "Next · {title}",
         "signals": "{count, plural, one {# signal} other {# signals}}"
       },
+      "teams": {
+        "open": "Open in Teams",
+        "attention": "Teams Attention ({count})",
+        "highlights": "Teams Highlights",
+        "meeting": "Meeting",
+        "digest": "Digest",
+        "chat": "Active chat",
+        "transcriptEntries": "Transcript archived ({count} entries)",
+        "messageCount": "{count, plural, one {# message} other {# messages}}"
+      },
       "badge": {
         "replied": "Replied",
         "flagged": "Flagged",
@@ -564,6 +574,8 @@
       "scheduleHint": "One governance scan per day at a fixed hour, alongside the incremental mail sync",
       "useKos": "Consult Knowledge Brain",
       "useKosHint": "Look up this person's page in Knowledge Brain before proposing identity changes; no effect when Knowledge Brain isn't connected.",
+      "autoAdopt": "Auto-adopt suggestions",
+      "autoAdoptHint": "When enabled, new governance suggestions (including contact merges) are applied automatically without daily manual confirmation. Merges stay undoable for 30 days, and conflicts remain under Blocked suggestions.",
       "prompt": "System prompt",
       "promptHint": "The default prompt is read-only; your addendum is appended after it",
       "promptDefaultToggle": "View the default prompt",
@@ -589,6 +601,7 @@
       "fallbackFollowGlobal": "Follow the global default",
       "fallbackNone": "No fallback",
       "promptAppend": "Prompt addendum",
+      "promptDefaultToggle": "View the default prompt",
       "promptAppendHint": "Appended after the built-in profile prompt; empty = built-in only",
       "promptAppendPlaceholder": "e.g. Watch for shifts in how they word contract terms.",
       "promptAppendNote": "The built-in prompt already pins the rule of citing only the supplied evidence and declining when it is thin; an addendum cannot override that.",

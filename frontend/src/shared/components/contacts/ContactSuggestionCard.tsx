@@ -28,7 +28,7 @@ import { FIELD_LABEL_KEY } from './contactFields'
 import { stripEvidenceRefs } from './evidenceRefs'
 import { Monogram } from './Monogram'
 import { ContactPip, OutOfFrameBadge } from './parts'
-import { blockReasonKey } from './suggestionBlockReason'
+import { blockReasonKey, isUnrecoverableBlockReason } from './suggestionBlockReason'
 
 /** 原型 `SUG_META` :7-13（icon + tone），键名换成 taxonomy 的 5 个值：原型的
  *  `field` / `former` 是展示层遗留，DB 的 CHECK 值域是 identity / former_email。 */
@@ -58,6 +58,8 @@ export interface ContactSuggestionCardProps {
   onAdopt(suggestion: ContactGovernanceSuggestion): void
   onIgnore(suggestion: ContactGovernanceSuggestion): void
   onOpenPerson(contactId: number): void
+  onDismissBlocked?(suggestion: ContactGovernanceSuggestion): void
+  onReopen?(suggestion: ContactGovernanceSuggestion): void
 }
 
 export function ContactSuggestionCard({
@@ -66,7 +68,9 @@ export function ContactSuggestionCard({
   busy,
   onAdopt,
   onIgnore,
-  onOpenPerson
+  onOpenPerson,
+  onDismissBlocked,
+  onReopen
 }: ContactSuggestionCardProps): React.ReactElement {
   const { t } = useTranslation()
   const meta = SUGGESTION_META[suggestion.type]
@@ -216,7 +220,30 @@ export function ContactSuggestionCard({
             </span>
           ))}
         </div>
-        {blocked ? null : (
+        {blocked ? (
+          <>
+            {onReopen && !isUnrecoverableBlockReason(suggestion.block_reason) ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onReopen(suggestion)}
+                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] disabled:pointer-events-none disabled:opacity-50"
+              >
+                {t('contacts.suggestion.reopen')}
+              </button>
+            ) : null}
+            {onDismissBlocked ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onDismissBlocked(suggestion)}
+                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg disabled:pointer-events-none disabled:opacity-50"
+              >
+                {t('contacts.suggestion.dismissBlocked')}
+              </button>
+            ) : null}
+          </>
+        ) : (
           <>
             <button
               type="button"

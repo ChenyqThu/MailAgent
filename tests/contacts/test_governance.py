@@ -485,6 +485,7 @@ def test_daily_tick_fires_once(db):
 
 def test_spec_shape(db, monkeypatch):
     import src.config as config_module
+    from src.api.schemas.agent import AgentRunSpecData
 
     _, path = db
     with sqlite3.connect(path) as conn:
@@ -509,7 +510,9 @@ def test_spec_shape(db, monkeypatch):
         result=None, last_error=None, started_at=None, finished_at=None,
     )
     spec = governance.assemble_contact_governance_spec(job)
+    AgentRunSpecData.model_validate(spec)
     assert spec["runKind"] == "contact_governance"
+    assert spec["agentTitle"] == "通讯录治理"
     assert spec["model"] == "provider:model"
     assert spec["fallbackModels"] == ["fallback:a"]
     assert spec["useKos"] is True
@@ -632,3 +635,85 @@ def test_default_prompt_has_five_categories_and_evidence_requirement():
     assert "通讯录管理员" in prompt
     assert all(f"{number}." in prompt for number in range(1, 6))
     assert "message_id" in prompt
+
+
+def test_blocked_suggestion_can_be_dismissed_reopened_and_cleared(db):
+    conn, _ = db
+    former = _proposal(conn, "former_email", [1], {"email": "alice@example.com"})
+    assert governance.adopt_suggestion(conn, former["id"], now_ms=4000)["status"] == "blocked"
+
+    reopened = governance.reopen_suggestion(conn, former["id"])
+    assert reopened == {"id": former["id"], "status": "pending"}
+    row = conn.execute(
+        "SELECT status, block_reason, decided_at FROM contact_suggestion WHERE id=?",
+        (former["id"],),
+    ).fetchone()
+    assert tuple(row) == ("pending", None, None)
+
+    assert governance.adopt_suggestion(conn, former["id"], now_ms=4100)["status"] == "blocked"
+    dismissed = governance.ignore_suggestion(conn, former["id"], now_ms=4200)
+    assert dismissed["status"] == "ignored"
+    # 被移除后同证据不再复活
+    duplicate = _proposal(conn, "former_email", [1], {"email": "alice@example.com"})
+    assert duplicate == {"id": former["id"], "created": False, "status": "ignored"}
+
+    # 批量清理被拦下的建议
+    former2 = _proposal(conn, "former_email", [1], {"email": "alice@example.com"}, evidence=[{"message_id": "m-new", "quote": "old"}])
+    assert governance.adopt_suggestion(conn, former2["id"], now_ms=4300)["status"] == "blocked"
+    cleared = governance.bulk_resolve_suggestions(conn, action="clear_blocked", now_ms=4400)
+    assert cleared["ignored"] == 1
+    assert cleared["ignored_ids"] == [former2["id"]]
+    assert cleared["remaining"] == 0
+
+
+def test_bulk_adopt_with_include_merge_and_auto_adopt(db):
+    conn, path = db
+    now_ms = 1_800_000_000_000
+    old_seen = now_ms - 90 * 86_400 * 1000
+    new_seen = now_ms - 1_000
+    conn.execute("UPDATE contact SET mail_count=20, last_seen_at=? WHERE id=1", (old_seen,))
+    conn.execute("UPDATE contact_email SET mail_count=20, last_seen_at=? WHERE contact_id=1", (old_seen,))
+    conn.execute("UPDATE contact SET mail_count=3, last_seen_at=? WHERE id=2", (new_seen,))
+    conn.execute(
+        "INSERT INTO contact_email (contact_id, email_normalized, is_primary, mail_count, last_seen_at, created_at) "
+        "VALUES (2, 'alice.new@example.com', 1, 3, ?, 1)",
+        (new_seen,),
+    )
+    identity = _proposal(conn)
+    merge = _proposal(conn, "merge", [1, 2], {"winner_contact_id": 1, "loser_contact_id": 2})
+
+    res = governance.bulk_resolve_suggestions(
+        conn, action="adopt", now_ms=now_ms, include_merge=True
+    )
+    assert res["adopted"] == 2
+    assert res["skipped"] == []
+    assert res["remaining"] == 0
+    assert sorted(res["contact_ids"]) == [1, 2]
+
+    # 保留方=1 (mail_count 更大), 主邮箱=alice.new@example.com (last_seen 最新), 旧邮箱自动标曾用 (>60天)
+    assert conn.execute("SELECT merged_into, organization FROM contact WHERE id=2").fetchone()[0] == 1
+    assert conn.execute("SELECT organization FROM contact WHERE id=1").fetchone()[0] == "ACME"
+    emails = {
+        r["email_normalized"]: (r["is_primary"], r["former_at"])
+        for r in conn.execute("SELECT email_normalized, is_primary, former_at FROM contact_email WHERE contact_id=1")
+    }
+    assert emails["alice.new@example.com"][0] == 1
+    assert emails["alice.new@example.com"][1] is None
+    assert emails["alice@example.com"][0] == 0
+    assert emails["alice@example.com"][1] == now_ms
+    # 合并记录存在 (支持 30 天内撤销)
+    merge_row = conn.execute("SELECT id, winner_id, loser_id FROM contact_merge").fetchone()
+    assert tuple(merge_row) == (1, 1, 2)
+    assert conn.execute("SELECT status FROM contact_suggestion WHERE id=?", (merge["id"],)).fetchone()[0] == "adopted"
+    assert conn.execute("SELECT status FROM contact_suggestion WHERE id=?", (identity["id"],)).fetchone()[0] == "adopted"
+
+    # auto_adopt 开关触发 handle_new_suggestions_after_commit
+    conn.execute(
+        "UPDATE report_agent SET trigger_json=? WHERE id='contact_governance_agent'",
+        (json.dumps({"fire_hour": 5, "auto_adopt": True}),),
+    )
+    auto_item = _proposal(conn, "kind", [3], {"kind": "robot"})
+    conn.commit()
+    governance.handle_new_suggestions_after_commit(path, 1)
+    assert conn.execute("SELECT status FROM contact_suggestion WHERE id=?", (auto_item["id"],)).fetchone()[0] == "adopted"
+    assert conn.execute("SELECT kind FROM contact WHERE id=3").fetchone()[0] == "robot"

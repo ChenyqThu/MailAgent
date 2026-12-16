@@ -51,16 +51,21 @@ export interface DialogContentProps extends React.ComponentPropsWithoutRef<
    * 纯展示的传 `'free'`。必填：每个弹窗都要显式决定。Esc、× 和取消按钮不受影响。
    */
   dismiss: OverlayDismiss
+  overlayClassName?: string
 }
 
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, dismiss, onPointerDownOutside, onInteractOutside, ...props }, ref) => {
+>(
+  (
+    { className, overlayClassName, children, dismiss, onPointerDownOutside, onInteractOutside, ...props },
+    ref
+  ) => {
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         ref={(node) => {
           contentRef.current = node

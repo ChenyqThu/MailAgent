@@ -276,13 +276,14 @@ async def bulk_resolve_governance_suggestions(
     body: ContactSuggestionBulkRequest,
     repo: ContactRepository = Depends(get_contact_repository),
 ):
-    """整批采纳 / 忽略待审建议 —— 范围是服务端全量 pending, body 只带动作。"""
+    """整批采纳 / 忽略待审建议 / 清理被拦下建议 —— 范围是服务端全量对应状态, body 只带动作。"""
     with repo.transaction() as conn:
         result = _call(
             contact_governance.bulk_resolve_suggestions,
             conn,
             action=body.action,
             now_ms=_now_ms(),
+            include_merge=body.include_merge,
         )
     if result["contact_ids"]:
         _publish_contact_changed(result["contact_ids"], scope="governance_bulk_adopt")

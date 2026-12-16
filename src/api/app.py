@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Optional
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -477,6 +477,20 @@ async def _handle_validation_error(
 @app.exception_handler(Exception)
 async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
     """兜底: 未捕获异常 → 500 E_INTERNAL envelope (不泄漏 traceback 给客户端)。"""
+    if isinstance(exc, ResponseValidationError):
+        errors = exc.errors()
+        parts: list[str] = []
+        for err in errors[:5]:
+            loc = ".".join(str(p) for p in err.get("loc", ()))
+            err_msg = str(err.get("msg", "invalid"))
+            parts.append(f"{loc}: {err_msg}" if loc else err_msg)
+        msg = (
+            f"response validation failed: {'; '.join(parts)}"
+            if parts
+            else "response validation failed"
+        )
+        logger.error(f"[api] {msg} path={request.url.path}")
+        return error_envelope("E_INTERNAL", msg, http_status=500, request=request, source="cli")
     return error_envelope(
         "E_INTERNAL",
         f"internal error: {exc.__class__.__name__}",

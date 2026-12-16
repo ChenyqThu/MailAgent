@@ -149,6 +149,6 @@ describe('ContactGovernanceSettings fire_hour 写回（变异 ①，治理形状
     expect(mockSave).toHaveBeenCalledTimes(1)
     const [agentId, patch] = mockSave.mock.calls[0]
     expect(agentId).toBe('contact_governance_agent')
-    expect(patch.trigger).toEqual({ fire_hour: 22, use_kos: false })
+    expect(patch.trigger).toEqual({ fire_hour: 22, use_kos: false, auto_adopt: false })
   })
 })

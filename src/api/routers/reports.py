@@ -368,6 +368,12 @@ async def set_config(request: Request, agent_id: str, body: Optional[dict[str, A
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite")
     updated = store.update_agent(agent_id, db_patch)
+    if existing.get("type") == "contact_governance" and updated is not None:
+        from src.contacts.governance import auto_adopt_pending_suggestions
+        from src.contacts.governance_config import get_contact_governance_agent_config
+
+        if get_contact_governance_agent_config(str(store.db_path)).auto_adopt:
+            await asyncio.to_thread(auto_adopt_pending_suggestions, str(store.db_path))
     return success_payload(
         wire.resolve_agent(updated) if updated else {}, request=request, source="sqlite"
     )

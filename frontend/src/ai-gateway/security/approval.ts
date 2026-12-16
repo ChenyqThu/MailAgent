@@ -271,10 +271,14 @@ export class ApprovalGuard {
         hasEditableFieldChange = true
       }
     }
+    const isAudienceConfirmOnly =
+      !hasEditableFieldChange &&
+      Object.keys(editedFields).length === 1 &&
+      Object.prototype.hasOwnProperty.call(editedFields, 'audience_confirmed')
     if (editedFields.audience_confirmed === true) {
       record.audienceConfirmed = true
     }
-    if (hasEditableFieldChange || !record.editedInput) {
+    if (!isAudienceConfirmOnly || !record.editedInput) {
       record.editedInput = effective
     }
     return record

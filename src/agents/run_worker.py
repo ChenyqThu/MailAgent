@@ -86,11 +86,12 @@ def describe_error_code(code: Optional[str]) -> str:
 
 
 class _GatewayPokeError(Exception):
-    """poke gateway 失败的结构化载体（code → async_jobs.last_error）。"""
+    """poke gateway 失败的结构化载体（code → async_jobs.last_error, message → result_json.errorMessage）。"""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, message: Optional[str] = None):
         super().__init__(code)
         self.code = code
+        self.message = message
 
 
 class AgentRunWorker:
@@ -189,10 +190,13 @@ class AgentRunWorker:
                 resp = await self._poke_gateway(job_id, claim_token, timeout_s)
                 status, result, last_error = self._map_response(resp)
             except _GatewayPokeError as exc:
-                status, result, last_error = "failed", None, exc.code
+                err_res = {"errorMessage": exc.message} if exc.message else None
+                status, result, last_error = "failed", err_res, exc.code
         except Exception as exc:  # noqa: BLE001 — 兜底：任何未预期异常也不留 running
             logger.error(f"[agent-run-worker] execute crash job_id={job_id}: {exc}", exc_info=True)
-            status, result, last_error = "failed", None, f"E_WORKER_CRASH: {type(exc).__name__}"
+            err_msg = f"{type(exc).__name__}: {exc}".strip()[:_ERROR_DETAIL_MAX_CHARS]
+            err_res = {"errorMessage": err_msg} if err_msg else None
+            status, result, last_error = "failed", err_res, f"E_WORKER_CRASH: {type(exc).__name__}"
         if suggestions_before is not None:
             suggestions_after = self._contact_suggestion_count()
             if suggestions_after is not None:
@@ -1009,9 +1013,8 @@ class AgentRunWorker:
         except httpx.HTTPError as exc:  # connect refused / DNS / 传输错误 → gateway 未起
             raise _GatewayPokeError("E_GATEWAY_DOWN") from exc
         if resp.status_code != 200:
-            raise _GatewayPokeError(
-                self._error_code_from(resp, f"E_GATEWAY_HTTP_{resp.status_code}")
-            )
+            code = self._error_code_from(resp, f"E_GATEWAY_HTTP_{resp.status_code}")
+            raise _GatewayPokeError(code, self._error_detail_from(resp, code))
         try:
             body = resp.json()
         except (ValueError, json.JSONDecodeError) as exc:
@@ -1036,6 +1039,9 @@ class AgentRunWorker:
             result["approval_state"] = "pending"
             return "succeeded", result, None
         err = resp.get("error") or "E_RUN_ERROR"
+        err_msg = resp.get("errorMessage")
+        if isinstance(err_msg, str) and err_msg.strip():
+            result["errorMessage"] = err_msg.strip()[:_ERROR_DETAIL_MAX_CHARS]
         return "failed", result, str(err)
 
     @staticmethod
@@ -1053,6 +1059,24 @@ class AgentRunWorker:
             if val is not None:
                 out[key] = val
         return out
+
+    @staticmethod
+    def _error_detail_from(resp: httpx.Response, code: str) -> Optional[str]:
+        """从 gateway 非 2xx 响应体抽可读错误详情（errorMessage / hint / error.message）。"""
+        try:
+            body = resp.json()
+        except (ValueError, json.JSONDecodeError):
+            return None
+        if not isinstance(body, dict):
+            return None
+        err_obj = body.get("error")
+        nested_msg = err_obj.get("message") if isinstance(err_obj, dict) else None
+        for candidate in (body.get("errorMessage"), body.get("hint"), nested_msg):
+            if isinstance(candidate, str):
+                text = candidate.strip()
+                if text and text != code:
+                    return text[:_ERROR_DETAIL_MAX_CHARS]
+        return None
 
     @staticmethod
     def _error_code_from(resp: httpx.Response, fallback: str) -> str:

@@ -420,6 +420,16 @@
         "nextAction": "下一步 · {title}",
         "signals": "{count} 条关注信号"
       },
+      "teams": {
+        "open": "打开 Teams 会话",
+        "attention": "Teams 待关注（{count}）",
+        "highlights": "Teams 重点动态",
+        "meeting": "会议",
+        "digest": "摘要",
+        "chat": "活跃会话",
+        "transcriptEntries": "已归档逐字稿（{count} 条发言）",
+        "messageCount": "{count} 条消息"
+      },
       "badge": {
         "replied": "已回复",
         "flagged": "已标旗",
@@ -564,6 +574,8 @@
       "scheduleHint": "每天固定时刻随邮件增量跑一次治理扫描",
       "useKos": "参考知识大脑",
       "useKosHint": "治理扫描先查知识大脑里这个人的页面，再提身份建议；没有接入知识大脑时不起作用。",
+      "autoAdopt": "自动采纳建议",
+      "autoAdoptHint": "开启后，每天新产出的治理建议（含同人合并）将自动采纳生效，无需每天手点确认；合并仍保留 30 天内可撤销记录，有冲突的建议留在「被拦下的建议」里。",
       "prompt": "系统提示词",
       "promptHint": "默认提示词只读；你写的追加段接在它之后",
       "promptDefaultToggle": "查看默认提示词",
@@ -589,6 +601,7 @@
       "fallbackFollowGlobal": "跟随全局",
       "fallbackNone": "不设兜底",
       "promptAppend": "提示词追加段",
+      "promptDefaultToggle": "查看默认提示词",
       "promptAppendHint": "接在内置画像提示词之后；留空 = 只用内置",
       "promptAppendPlaceholder": "例如：多留意对方在合同条款上的口径变化。",
       "promptAppendNote": "内置提示词已经钉死「只用给定邮件证据、不足就拒写」的纪律，追加段不会覆盖它。",

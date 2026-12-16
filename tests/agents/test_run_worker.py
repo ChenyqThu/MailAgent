@@ -201,6 +201,32 @@ def test_non_2xx_transmits_gateway_error_code(env, monkeypatch):
     assert job.last_error == "E_SPEC_ALREADY_CLAIMED"
 
 
+def test_non_2xx_and_200_error_preserve_error_message_in_result(env, monkeypatch):
+    repo, store = env
+    job_id = _claim_agent_job(repo)
+    _patch_client(
+        monkeypatch,
+        resp=_FakeResp(500, {"error": "E_INTERNAL", "hint": "response validation failed: agentTitle"}),
+    )
+    worker = AgentRunWorker(repo=repo, store=store)
+    _run(worker._execute(repo.get(job_id)))
+    job = repo.get(job_id)
+    assert job.status == "failed"
+    assert job.last_error == "E_INTERNAL"
+    assert job.result == {"errorMessage": "response validation failed: agentTitle"}
+
+    job_id_2 = _claim_agent_job(repo, agent_id="dms-2")
+    _patch_client(
+        monkeypatch,
+        resp=_FakeResp(200, {"ok": False, "outcome": "error", "error": "E_AGENT", "errorMessage": "upstream boom"}),
+    )
+    _run(worker._execute(repo.get(job_id_2)))
+    job_2 = repo.get(job_id_2)
+    assert job_2.status == "failed"
+    assert job_2.last_error == "E_AGENT"
+    assert job_2.result["errorMessage"] == "upstream boom"
+
+
 def test_bad_json_response_maps_to_failed(env, monkeypatch):
     repo, store = env
     job_id = _claim_agent_job(repo)

@@ -210,9 +210,9 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
     save()
 
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-    // 🔴 `use_kos` 没被碰过也要一起发：整列覆写下漏发就把它抹回缺省。
+    // 🔴 `use_kos` / `auto_adopt` 没被碰过也要一起发：整列覆写下漏发就把它抹回缺省。
     expect(mockSave).toHaveBeenCalledWith('contact_governance_agent', {
-      trigger: { fire_hour: 7, use_kos: true }
+      trigger: { fire_hour: 7, use_kos: true, auto_adopt: false }
     })
     await waitFor(() => expect(savePrompt).toHaveBeenCalledWith('我们公司分三个事业部。'))
   })
@@ -383,7 +383,33 @@ describe('它自己的设置 — 参考 KOS', () => {
 
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
     expect(mockSave).toHaveBeenCalledWith('contact_governance_agent', {
-      trigger: { fire_hour: 6, use_kos: false }
+      trigger: { fire_hour: 6, use_kos: false, auto_adopt: false }
+    })
+  })
+})
+
+describe('它自己的设置 — 自动采纳建议', () => {
+  function autoAdoptSwitch(): HTMLElement {
+    return screen.getByRole('switch', { name: '自动采纳建议' })
+  }
+
+  test('缺字段默认关；存过 true 如实回显开；拨动并保存时整列写回', async () => {
+    renderSettings()
+    expect(autoAdoptSwitch().getAttribute('aria-checked')).toBe('false')
+
+    cleanup()
+    clearSettingsDraft('contact_governance_agent')
+    renderSettings({
+      ...CFG,
+      trigger: { fire_hour: 5, use_kos: true, auto_adopt: true }
+    } as unknown as ReportAgentConfig)
+    expect(autoAdoptSwitch().getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(autoAdoptSwitch())
+    save()
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+    expect(mockSave).toHaveBeenCalledWith('contact_governance_agent', {
+      trigger: { fire_hour: 5, use_kos: true, auto_adopt: false }
     })
   })
 })

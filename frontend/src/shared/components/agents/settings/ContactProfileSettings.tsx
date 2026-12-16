@@ -7,6 +7,7 @@
 // 保存时三个一起原样写回，少发一个会把它抹成缺省。
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown } from 'lucide-react'
 
 import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import {
@@ -17,6 +18,7 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
+import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
@@ -25,7 +27,7 @@ import { useSetConfig } from '../hooks'
 import { CONTACT_PROFILE_AGENT_ID } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
-import { BuiltinToolsNote, SettingsScaffold } from './sections'
+import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
 import { DailyHourSchedule, ModelGroup, NumberInput, SettingRow, SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
 import { useSettingsForm } from './settingsDraft'
@@ -87,9 +89,13 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
   const { values, dirty } = form
   const enable = useAgentEnabled(cfg, form.isDirty)
   const fieldError = useFieldError<'fireHour' | 'dailyLimit'>()
+  const [defaultOpen, setDefaultOpen] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
+
+  const defaultPrompt = (cfg.default_prompt ?? '').trim()
+  const usingDefault = values.prompt.trim() === ''
 
   const busy = isSaving
   const saveState: StatefulButtonState = busy
@@ -171,13 +177,59 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
             label={t('agents.contactProfile.promptAppend')}
             hint={t('agents.contactProfile.promptAppendHint')}
           >
+            {defaultPrompt !== '' ? (
+              <div className="mb-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDefaultOpen((prev) => !prev)}
+                  aria-expanded={defaultOpen}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
+                >
+                  <ChevronDown
+                    size={12}
+                    aria-hidden
+                    className={cn(
+                      'transition-transform duration-fast ease-standard',
+                      defaultOpen && 'rotate-180'
+                    )}
+                  />
+                  {t('agents.contactProfile.promptDefaultToggle')}
+                </button>
+                <span aria-hidden className="flex-1" />
+                <span
+                  className={cn(
+                    'shrink-0 rounded-full px-2 py-0.5 text-micro',
+                    usingDefault ? 'bg-ok/[0.12] text-ok' : 'bg-ai/[0.12] text-ai'
+                  )}
+                >
+                  {t(
+                    usingDefault
+                      ? 'contacts.agent.prompt.usingDefault'
+                      : 'contacts.agent.prompt.customized'
+                  )}
+                </span>
+              </div>
+            ) : null}
+            {defaultOpen && defaultPrompt !== '' ? (
+              <ReadonlyCard title={t('agents.contactProfile.promptDefaultToggle')}>
+                <pre className="scrollbar-thin m-0 max-h-[260px] overflow-auto whitespace-pre-wrap font-mono text-micro leading-[1.7] text-ink-fg-2">
+                  {defaultPrompt}
+                </pre>
+              </ReadonlyCard>
+            ) : null}
             <textarea
               value={values.prompt}
               placeholder={t('agents.contactProfile.promptAppendPlaceholder')}
               onChange={(e) => form.set({ prompt: e.target.value })}
               rows={7}
               className="scrollbar-thin"
-              style={{ ...INPUT_STYLE, resize: 'vertical', lineHeight: 1.6, fontSize: 13 }}
+              style={{
+                ...INPUT_STYLE,
+                resize: 'vertical',
+                lineHeight: 1.6,
+                fontSize: 13,
+                marginTop: defaultPrompt !== '' ? 8 : 0
+              }}
             />
             <div
               style={{

@@ -437,7 +437,7 @@ export interface ContactSuggestionReopenResult {
 }
 
 /** POST /api/contacts/suggestions/bulk 的动作。 */
-export type ContactSuggestionBulkAction = 'adopt' | 'ignore'
+export type ContactSuggestionBulkAction = 'adopt' | 'ignore' | 'clear_blocked'
 
 /** merge 类在整批采纳里的跳过理由 (真合并的唯一路径是人工走合并预览二次确认)。
  *  手抄自 `src/contacts/governance.py::CONTACT_SUGGESTION_BULK_SKIP_MERGE` —— 漂了
@@ -492,6 +492,10 @@ export interface ContactAgentStatus {
   last_scan_status?: 'queued' | 'running' | 'succeeded' | 'failed' | null
   /** failed 时的错误码 / 短讯（如 `E_DISABLED`）。 */
   last_scan_error?: string | null
+  /** failed 时的详细错误信息（来自 result_json.errorMessage）。 */
+  last_scan_error_detail?: string | null
+  /** 是否开启新治理建议自动采纳（含同人合并）。 */
+  auto_adopt?: boolean
 }
 
 /** 一轮治理扫描（`async_jobs` 里 job_type=contact_governance 的一行）。
@@ -505,6 +509,7 @@ export interface ContactAgentHistoryItem {
   started_at: number | null
   finished_at: number | null
   last_error: string | null
+  last_error_detail?: string | null
   /** 这轮产出的待审建议条数；后端算不出时 null → 界面显「—」，不显 0（0 是「跑完了没发现」，
    *  与「不知道」是两回事）。 */
   suggestions_created: number | null

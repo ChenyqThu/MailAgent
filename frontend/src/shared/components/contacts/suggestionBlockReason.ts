@@ -12,7 +12,19 @@ const BLOCK_CODE_KEY: Record<string, string> = {
   E_CONTACT_EMAIL_NOT_FOUND: 'contacts.suggestion.blockCode.emailGone'
 }
 
+const UNRECOVERABLE_CODES = new Set([
+  'E_CONTACT_NOT_FOUND',
+  'E_NOT_FOUND',
+  'E_CONTACT_MERGED'
+])
+
 export function blockReasonKey(reason: string): string {
   const code = reason.split(':', 1)[0]!.trim()
   return BLOCK_CODE_KEY[code] ?? 'contacts.suggestion.blockCode.other'
+}
+
+export function isUnrecoverableBlockReason(reason: string | null | undefined): boolean {
+  if (!reason) return false
+  const code = reason.split(':', 1)[0]!.trim()
+  return UNRECOVERABLE_CODES.has(code)
 }

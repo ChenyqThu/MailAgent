@@ -317,6 +317,14 @@ def test_prompt_family_contains_skip_actions_gender_rules_and_custom_append():
     assert "[id:N] citations may refer only to NEW EMAIL EVIDENCE" in first
     assert "never silently absorb contradictions" in incremental
     assert "repeated new citation that supports an existing claim means 强化" in incremental
+    assert "Best Regards" in first
+    assert "NEVER mention boilerplate email greetings, sign-offs, or signature blocks" in first
+    assert "Strip boilerplate greetings, sign-offs" in incremental
+
+    from src.contacts.profile_prompts import default_profile_prompt
+
+    full_default = default_profile_prompt()
+    assert "HARD RULES:" in full_default and "INCREMENTAL UPDATE:" in full_default
 
 
 def test_profile_prompt_org_frame_injection_is_conditional():

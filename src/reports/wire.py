@@ -280,7 +280,7 @@ def resolve_agent(agent: Dict[str, Any]) -> Dict[str, Any]:
             if key in raw_budget:
                 budget[key] = raw_budget[key]
     avatar = _parse_obj(agent.get("avatar_json"))
-    return {
+    out: Dict[str, Any] = {
         "id": agent.get("id"),
         "type": agent_type,
         "enabled": bool(agent.get("enabled")),
@@ -310,6 +310,11 @@ def resolve_agent(agent: Dict[str, Any]) -> Dict[str, Any]:
         "avatar": avatar,  # v42: null=按 agent id 确定性派生
         "updated_at": agent.get("updated_at"),
     }
+    if agent_type == "contact_profile":
+        from src.contacts.profile_prompts import default_profile_prompt
+
+        out["default_prompt"] = default_profile_prompt()
+    return out
 
 
 def report_to_list_item(row: Dict[str, Any]) -> Dict[str, Any]:

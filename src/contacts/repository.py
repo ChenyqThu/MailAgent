@@ -160,8 +160,26 @@ def _rel_person(row: sqlite3.Row) -> dict:
     return {key: row[key] for key in _REL_FIELDS}
 
 
+def _extract_error_detail(raw_result: Any) -> Optional[str]:
+    if not raw_result:
+        return None
+    try:
+        data = json.loads(raw_result) if isinstance(raw_result, str) else raw_result
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    msg = data.get("errorMessage")
+    if isinstance(msg, str):
+        text = msg.strip()
+        if text:
+            return text
+    return None
+
+
 def get_governance_status(conn: sqlite3.Connection) -> dict[str, Any]:
     from src.contacts import governance as contact_governance
+    from src.contacts.governance_config import CONTACT_GOVERNANCE_AGENT_ID
 
     pending_count = int(
         conn.execute(
@@ -173,10 +191,22 @@ def get_governance_status(conn: sqlite3.Connection) -> dict[str, Any]:
         (contact_governance.CONTACT_GOVERNANCE_FIRE_KEY,),
     ).fetchone()
     latest_job = conn.execute(
-        "SELECT created_at, status, last_error FROM async_jobs WHERE job_type=? "
+        "SELECT created_at, status, last_error, result_json FROM async_jobs WHERE job_type=? "
         "ORDER BY job_id DESC LIMIT 1",
         (contact_governance.CONTACT_GOVERNANCE_JOB_TYPE,),
     ).fetchone()
+    auto_adopt = False
+    agent_row = conn.execute(
+        "SELECT trigger_json FROM report_agent WHERE id=?",
+        (CONTACT_GOVERNANCE_AGENT_ID,),
+    ).fetchone()
+    if agent_row and agent_row[0]:
+        try:
+            trigger = json.loads(agent_row[0])
+            if isinstance(trigger, dict) and isinstance(trigger.get("auto_adopt"), bool):
+                auto_adopt = trigger["auto_adopt"]
+        except (json.JSONDecodeError, TypeError):
+            pass
     return {
         "enabled": True,
         "pending_count": pending_count,
@@ -187,6 +217,10 @@ def get_governance_status(conn: sqlite3.Connection) -> dict[str, Any]:
         else None,
         "last_scan_status": latest_job[1] if latest_job else None,
         "last_scan_error": latest_job[2] if latest_job else None,
+        "last_scan_error_detail": (
+            _extract_error_detail(latest_job[3]) if latest_job else None
+        ),
+        "auto_adopt": auto_adopt,
     }
 
 
@@ -240,6 +274,7 @@ def list_governance_history(
                 "started_at": _ms(row["started_at"]),
                 "finished_at": _ms(row["finished_at"]),
                 "last_error": row["last_error"],
+                "last_error_detail": _extract_error_detail(row["result_json"]),
                 "suggestions_created": suggestions_created,
                 "trigger_kind": trigger_kind,
             }

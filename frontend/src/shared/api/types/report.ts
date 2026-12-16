@@ -351,6 +351,8 @@ export interface ContactGovernanceTrigger {
   fire_hour: number
   /** 治理扫描先查此人的 KOS（gbrain）wiki 再提身份建议。缺字段默认 true（同上）。 */
   use_kos: boolean
+  /** 新治理建议（含同人合并）自动采纳生效；冲突项仍留在「被拦下的建议」里。缺字段默认 false。 */
+  auto_adopt?: boolean
 }
 
 export type CustomAgentTriggerV2Entry = CustomAgentTrigger extends infer Trigger
@@ -417,6 +419,8 @@ export interface ReportAgentConfig {
   window_hours: number | null
   prompt: string
   prompt_is_default: boolean
+  /** type='contact_profile' 时后端提供的只读默认提示词模板，供设置页折叠查看。 */
+  default_prompt?: string | null
   model: string
   /** agent 可用工具白名单（wire 把 DB 的 JSON 字符串 parse 成数组）；search agent =
    *  ['email_search_fulltext']，report agent 历史上为空。NULL/非法 → 按 type 回退默认。 */

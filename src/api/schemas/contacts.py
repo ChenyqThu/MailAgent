@@ -104,7 +104,7 @@ class ContactProfileSuggestionIgnoreRequest(BaseModel):
 
 
 class ContactSuggestionBulkRequest(BaseModel):
-    """整批采纳 / 忽略待审建议。**不带 id 列表** —— 范围是服务端全量 pending
+    """整批采纳 / 忽略待审建议 / 清理被拦下建议。**不带 id 列表** —— 范围是服务端全量对应状态
     (队列是分页的, 按已加载页做只会清一半积压)。
 
     动作值域跟随本面惯例在域函数 (``governance.bulk_resolve_suggestions``) 校验,
@@ -112,6 +112,7 @@ class ContactSuggestionBulkRequest(BaseModel):
     """
 
     action: str = Field(min_length=1)
+    include_merge: bool = False
 
 
 class ContactSuggestionBulkReopenRequest(BaseModel):
@@ -486,6 +487,8 @@ class ContactAgentStatusResponse(BaseModel):
     last_scan_at: Optional[int] = None
     last_scan_status: Optional[str] = None
     last_scan_error: Optional[str] = None
+    last_scan_error_detail: Optional[str] = None
+    auto_adopt: bool = False
 
 
 class ContactAgentHistoryItemDto(BaseModel):
@@ -495,6 +498,7 @@ class ContactAgentHistoryItemDto(BaseModel):
     started_at: Optional[int] = None
     finished_at: Optional[int] = None
     last_error: Optional[str] = None
+    last_error_detail: Optional[str] = None
     suggestions_created: Optional[int] = None
     trigger_kind: Optional[str] = None
 

@@ -214,7 +214,7 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     await waitFor(() => expect(screen.getByText('没有待审建议')).toBeTruthy())
   })
 
-  test('merge 建议：打开预览不调采纳，只关抽屉并把 id 对和建议 id 交给合并预览', async () => {
+  test('merge 建议：打开预览不调采纳，也不关闭抽屉，只把 id 对和建议 id 交给合并预览', async () => {
     const onMergePair = vi.fn()
     const { onOpenChange } = renderDrawer({ onMergePair })
     await waitFor(() => expect(screen.getByText('打开合并预览')).toBeTruthy())
@@ -223,9 +223,50 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     expect(onMergePair).toHaveBeenCalledWith([1, 2], 11)
     // 在预览里取消也不能消耗这条建议：合并完成之前不标采纳。
     expect(adoptSuggestion).not.toHaveBeenCalled()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    // 抽屉保持打开，避免每次合并后都需要重新点开 Agent 抽屉。
+    expect(onOpenChange).not.toHaveBeenCalled()
     // 合并没有在这里落库，所以不该报「已采纳」那句成功文案。
     expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  test('被拦下的建议：支持单条移除、可恢复项放回待审、以及全部移除', async () => {
+    ignoreSuggestion.mockResolvedValue({ id: 12, status: 'ignored', decided_at: 1 })
+    reopenSuggestion.mockResolvedValue({ id: 12, status: 'pending' })
+    bulkResolveSuggestions.mockResolvedValue({
+      action: 'clear_blocked',
+      adopted: 0,
+      ignored: 2,
+      ignored_ids: [12, 19],
+      blocked: [],
+      skipped: [],
+      remaining: 0,
+      contact_ids: []
+    })
+    const mergedBlocked: ContactGovernanceSuggestion = {
+      ...BLOCKED,
+      id: 19,
+      block_reason: 'E_CONTACT_MERGED: contact 3 was merged into 1'
+    }
+    listSuggestions.mockImplementation(async ({ status }: { status: string }) =>
+      status === 'pending'
+        ? { items: [], next_cursor: null }
+        : { items: [BLOCKED, mergedBlocked], next_cursor: null }
+    )
+    renderDrawer()
+    await waitFor(() => expect(screen.getByText('全部移除')).toBeTruthy())
+
+    // 可恢复项（E_FIELD_LOCKED）同时有「放回待审」和「移除」；已合并项（E_CONTACT_MERGED）只有「移除」。
+    expect(screen.getAllByText('放回待审')).toHaveLength(1)
+    expect(screen.getAllByText('移除')).toHaveLength(2)
+
+    fireEvent.click(screen.getByText('放回待审'))
+    await waitFor(() => expect(reopenSuggestion).toHaveBeenCalledWith(12))
+
+    fireEvent.click(screen.getAllByText('移除')[0]!)
+    await waitFor(() => expect(ignoreSuggestion).toHaveBeenCalledWith(12))
+
+    fireEvent.click(screen.getByText('全部移除'))
+    await waitFor(() => expect(bulkResolveSuggestions).toHaveBeenCalledWith('clear_blocked'))
   })
 
   test('采纳被守卫拦下（错误信封）→ 重新拉两条队列 + 说清没写入任何字段', async () => {
@@ -488,6 +529,19 @@ describe('ContactAgentDrawer · 队列 tab 整批处置', () => {
     )
   })
 
+  test('确认态含合并建议时可点击「含合并一并采纳」触发后端自动合并', async () => {
+    bulkResolveSuggestions.mockResolvedValue({ ...BULK_RESULT, skipped: [], remaining: 0 })
+    renderDrawer()
+    await waitFor(() => expect(screen.getByText('全部采纳')).toBeTruthy())
+
+    fireEvent.click(screen.getByText('全部采纳'))
+    fireEvent.click(await screen.findByText('含合并一并采纳'))
+
+    await waitFor(() =>
+      expect(bulkResolveSuggestions).toHaveBeenCalledWith('adopt', { includeMerge: true })
+    )
+  })
+
   test('整批忽略：不再二次确认，卡片先拿掉，提示里能撤销，撤销按 ignored_ids 放回', async () => {
     bulkResolveSuggestions.mockResolvedValue({
       action: 'ignore' as const,
@@ -624,6 +678,31 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     expect(screen.getByText(i18n.t('contacts.agent.runs.detailFailed')).textContent).not.toContain(
       '错误码'
     )
+  })
+
+  test('有 last_scan_error_detail 时复制详情包含完整诊断原因而非仅错误码', async () => {
+    agentStatus.mockResolvedValue({
+      enabled: true,
+      pending_count: 0,
+      last_fire_day: '2026-08-19',
+      last_scan_at: 1_755_600_000_000,
+      last_scan_status: 'failed',
+      last_scan_error: 'E_INTERNAL',
+      last_scan_error_detail: 'response validation failed: agentTitle required'
+    })
+    renderDrawer()
+    await openRunsTab()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy())
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    fireEvent.click(screen.getByRole('button', { name: '复制详情' }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        'E_INTERNAL: response validation failed: agentTitle required'
+      )
+    )
+    vi.unstubAllGlobals()
   })
 
   test('历史列表：最近 10 轮，成功报产出条数，失败报原因', async () => {
