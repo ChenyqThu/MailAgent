@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.schemas.calendar import AgendaEntry
+from src.api.schemas.teams import TeamsAttentionItemDto
 
 
 class TodayReplyLink(BaseModel):
@@ -46,6 +47,7 @@ class TodayData(BaseModel):
 
     reply: list[TodayReplyItem]
     nextHardPoint: Optional[AgendaEntry]
+    teamsAttention: list[TeamsAttentionItemDto] = Field(default_factory=list)
 
 
 class TodayOperationData(BaseModel):

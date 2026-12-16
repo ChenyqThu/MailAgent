@@ -582,8 +582,21 @@ try:
 except Exception as _lib_resolver_err:  # noqa: BLE001 — degrade gracefully without blocking startup
     logger.warning(f"[library] matters resolver 未装上: {_lib_resolver_err}")
 
+# matters ← msteams resolver hook (fail-closed if unavailable; see src/teams/resource_resolver.py).
+try:
+    from src.teams.resource_resolver import install_teams_resolver
+
+    install_teams_resolver()
+except Exception as _teams_resolver_err:  # noqa: BLE001 — degrade gracefully without blocking startup
+    logger.warning(f"[teams] matters resolver 未装上: {_teams_resolver_err}")
+
 # AI SDK Gateway loopback proxy — registered after /api/ai/translation/* and before /app SPA catch-all.
 app.include_router(ai_gateway_proxy.router)
+
+# Microsoft Teams M1 API routes — mounted before /app SPA catch-all.
+from src.api.routers import teams as _teams_router  # noqa: E402
+
+app.include_router(_teams_router.router)
 
 
 @app.get("/api/health")

@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Optional
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -37,6 +38,25 @@ if TYPE_CHECKING:  # pragma: no cover
 router = APIRouter(prefix="/api", tags=["today"])
 
 
+def _load_teams_attention(cfg: "Config") -> list[dict[str, Any]]:
+    """Return open `teams_attention` DTOs ONLY when Teams is enabled and `teams_store.db` exists."""
+    try:
+        from src.api.routers.teams import _read_runtime_settings, attention_row_to_dto
+        from src.teams.db import teams_db_for
+        from src.teams.repository import TeamsRepository
+
+        db_path = teams_db_for(str(cfg.sync_store_db_path))
+        if not Path(db_path).is_file():
+            return []
+        repo = TeamsRepository(db_path)
+        if not _read_runtime_settings(repo, cfg)["enabled"]:
+            return []
+        rows = repo.list_attention(states=("open",), limit=20)
+        return [attention_row_to_dto(r).model_dump() for r in rows]
+    except Exception:  # noqa: BLE001 — Teams optional; never break /api/today
+        return []
+
+
 @router.get(
     "/today",
     dependencies=[Depends(verify_cf_access)],
@@ -54,7 +74,7 @@ async def get_today(
     ),
     reply_limit: int = Query(REPLY_LIMIT, alias="replyLimit", ge=1, le=200),
 ):
-    """``data = {reply: TodayReplyItem[], nextHardPoint: AgendaEntry | null}``。
+    """``data = {reply: TodayReplyItem[], nextHardPoint: AgendaEntry | null, teamsAttention: TeamsAttentionItemDto[]}``。
 
     ``reply`` 逐条带 ``action``（ai_action 原值）与 ``waitedMs``，原因句由前端按界面语言
     组织；组装不出原因的行不返回 —— 不兜底成一句套话。
@@ -87,11 +107,16 @@ async def get_today(
         zone=zone,
         reply_limit=reply_limit,
     )
+    data["teamsAttention"] = await asyncio.to_thread(_load_teams_attention, cfg)
     return success_payload(
         data,
         request=request,
         source="sqlite",
-        meta_extra={"replyCount": len(data["reply"]), "tz": tz},
+        meta_extra={
+            "replyCount": len(data["reply"]),
+            "teamsAttentionCount": len(data["teamsAttention"]),
+            "tz": tz,
+        },
     )
 
 

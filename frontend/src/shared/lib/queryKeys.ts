@@ -443,5 +443,18 @@ export const qk = {
     list: (state: string) => ['notifications', 'list', state] as const,
     unreadCount: () => ['notifications', 'unread-count'] as const,
     preferences: () => ['notifications', 'preferences'] as const
+  },
+
+  teams: {
+    all: () => ['teams'] as const,
+    ipcStatus: () => ['teams', 'ipc-status'] as const,
+    status: () => ['teams', 'status'] as const,
+    conversations: (filter: string, q: string) => ['teams', 'conversations', filter, q] as const,
+    conversation: (conversationId: string) =>
+      ['teams', 'conversation', conversationId] as const,
+    messages: (conversationId: string, around?: number | null) =>
+      ['teams', 'messages', conversationId, around ?? null] as const,
+    search: (q: string, conversationId: string | null, includeRemote: boolean) =>
+      ['teams', 'search', q, conversationId, includeRemote] as const
   }
 } as const

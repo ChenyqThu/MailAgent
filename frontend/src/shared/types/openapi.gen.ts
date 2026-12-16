@@ -283,6 +283,35 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_SetAIFieldsResult_: SuccessEnvelopeSetAIFieldsResult
   SuccessEnvelope_SkillManifest_: SuccessEnvelopeSkillManifest
   SuccessEnvelope_SystemAlertsData_: SuccessEnvelopeSystemAlertsData
+  SuccessEnvelope_TeamsAttachmentStageData_: SuccessEnvelopeTeamsAttachmentStageData
+  SuccessEnvelope_TeamsAttentionItemDto_: SuccessEnvelopeTeamsAttentionItemDto
+  SuccessEnvelope_TeamsAttentionListData_: SuccessEnvelopeTeamsAttentionListData
+  SuccessEnvelope_TeamsChannelFollowData_: SuccessEnvelopeTeamsChannelFollowData
+  SuccessEnvelope_TeamsChannelListData_: SuccessEnvelopeTeamsChannelListData
+  SuccessEnvelope_TeamsContactDensityListData_: SuccessEnvelopeTeamsContactDensityListData
+  SuccessEnvelope_TeamsContactSuggestionsSyncData_: SuccessEnvelopeTeamsContactSuggestionsSyncData
+  SuccessEnvelope_TeamsConversationDetailData_: SuccessEnvelopeTeamsConversationDetailData
+  SuccessEnvelope_TeamsConversationListData_: SuccessEnvelopeTeamsConversationListData
+  SuccessEnvelope_TeamsConversationPolicyData_: SuccessEnvelopeTeamsConversationPolicyData
+  SuccessEnvelope_TeamsDeleteMessageData_: SuccessEnvelopeTeamsDeleteMessageData
+  SuccessEnvelope_TeamsDigestListData_: SuccessEnvelopeTeamsDigestListData
+  SuccessEnvelope_TeamsDraftData_: SuccessEnvelopeTeamsDraftData
+  SuccessEnvelope_TeamsMarkSeenData_: SuccessEnvelopeTeamsMarkSeenData
+  SuccessEnvelope_TeamsMeetingByEventData_: SuccessEnvelopeTeamsMeetingByEventData
+  SuccessEnvelope_TeamsMeetingLinkDto_: SuccessEnvelopeTeamsMeetingLinkDto
+  SuccessEnvelope_TeamsMeetingSyncData_: SuccessEnvelopeTeamsMeetingSyncData
+  SuccessEnvelope_TeamsMeetingUnlinkData_: SuccessEnvelopeTeamsMeetingUnlinkData
+  SuccessEnvelope_TeamsMessagesListData_: SuccessEnvelopeTeamsMessagesListData
+  SuccessEnvelope_TeamsOutboundItemDto_: SuccessEnvelopeTeamsOutboundItemDto
+  SuccessEnvelope_TeamsOutboundListData_: SuccessEnvelopeTeamsOutboundListData
+  SuccessEnvelope_TeamsSearchData_: SuccessEnvelopeTeamsSearchData
+  SuccessEnvelope_TeamsSendApprovedData_: SuccessEnvelopeTeamsSendApprovedData
+  SuccessEnvelope_TeamsSettingsData_: SuccessEnvelopeTeamsSettingsData
+  SuccessEnvelope_TeamsStatusData_: SuccessEnvelopeTeamsStatusData
+  SuccessEnvelope_TeamsSyncNowData_: SuccessEnvelopeTeamsSyncNowData
+  SuccessEnvelope_TeamsTranscriptDetailData_: SuccessEnvelopeTeamsTranscriptDetailData
+  SuccessEnvelope_TeamsTranscriptSyncData_: SuccessEnvelopeTeamsTranscriptSyncData
+  SuccessEnvelope_TeamsWatchData_: SuccessEnvelopeTeamsWatchData
   SuccessEnvelope_ThreadAttachmentsData_: SuccessEnvelopeThreadAttachmentsData
   SuccessEnvelope_TodayData_: SuccessEnvelopeTodayData
   SuccessEnvelope_TodayOperationData_: SuccessEnvelopeTodayOperationData
@@ -6653,6 +6682,1023 @@ export interface SystemAlertItem {
   ts?: string | null
   [k: string]: unknown
 }
+export interface SuccessEnvelopeTeamsAttachmentStageData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsAttachmentStageData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/attachments/stage`.
+ */
+export interface TeamsAttachmentStageData {
+  stageId: string
+  filename: string
+  size: number
+  mime: string
+  sha256: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsAttentionItemDto {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsAttentionItemDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Serialized `teams_attention` item for `/api/teams/attention` and `/api/today`.
+ */
+export interface TeamsAttentionItemDto {
+  id: number
+  accountId: string
+  conversationId: string
+  conversationDisplayName?: string
+  chatType?: string | null
+  triggerMessageId: number
+  triggerThreadRootId?: number | null
+  triggerSenderMri?: string | null
+  triggerSenderName?: string | null
+  triggerPreview?: string | null
+  triggerSentAtMs?: number | null
+  reason: 'mention' | 'direct_question' | 'ai_request'
+  state: 'open' | 'answered' | 'dismissed' | 'snoozed'
+  answeredByMessageId?: number | null
+  snoozedUntilMs?: number | null
+  updatedAtMs: number
+  teamsWebUrl?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsAttentionListData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsAttentionListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/attention`.
+ */
+export interface TeamsAttentionListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  items: TeamsAttentionItemDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsChannelFollowData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsChannelFollowData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/channels/{conversation_id}/follow`.
+ */
+export interface TeamsChannelFollowData {
+  conversationId: string
+  followed: boolean
+  isFavorite: boolean
+  syncPolicyUser?: ('full' | 'mentions_only' | 'metadata_only' | 'ignored') | null
+  syncPolicyEffective: 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsChannelListData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsChannelListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/channels`.
+ */
+export interface TeamsChannelListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  items: TeamsChannelDto[]
+  syncedRemote?: boolean
+  bridgeStatus?: string | null
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * Serialized Teams channel (`chatType='channel'`) row with follow state.
+ */
+export interface TeamsChannelDto {
+  accountId: string
+  conversationId: string
+  teamId?: string | null
+  teamName?: string | null
+  topic?: string | null
+  displayName: string
+  isFavorite?: boolean
+  followed?: boolean
+  syncPolicyUser?: ('full' | 'mentions_only' | 'metadata_only' | 'ignored') | null
+  syncPolicyEffective?: 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
+  accessStatus?: string
+  lastMessageAtMs?: number | null
+  updatedAtMs?: number
+  teamsWebUrl?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsContactDensityListData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsContactDensityListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/contacts/density`.
+ */
+export interface TeamsContactDensityListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  items: TeamsContactDensityItemDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * Per-email Teams interaction density summary.
+ */
+export interface TeamsContactDensityItemDto {
+  email: string
+  mri: string
+  displayName?: string | null
+  jobTitle?: string | null
+  department?: string | null
+  companyName?: string | null
+  isExternal?: boolean
+  messageCount?: number
+  lastMessageAtMs?: number | null
+  conversationCount?: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsContactSuggestionsSyncData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsContactSuggestionsSyncData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/contacts/sync-suggestions`.
+ */
+export interface TeamsContactSuggestionsSyncData {
+  scannedProfiles?: number
+  matchedContacts?: number
+  suggestionsCreated?: number
+  suggestionsSkipped?: number
+  suggestions?: TeamsContactSuggestionCreatedDto[]
+  [k: string]: unknown
+}
+/**
+ * Created `contact_suggestion` (`type='identity'`) summary.
+ */
+export interface TeamsContactSuggestionCreatedDto {
+  id: number
+  contactId: number
+  email: string
+  type: string
+  field: string
+  value: string
+  status: string
+  evidenceFingerprint: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsConversationDetailData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsConversationDetailData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/conversations/{conversation_id}`.
+ */
+export interface TeamsConversationDetailData {
+  accountId: string
+  conversationId: string
+  chatType: 'oneOnOne' | 'group' | 'meeting' | 'channel' | 'notes'
+  topic?: string | null
+  displayName: string
+  tenantId?: string | null
+  teamId?: string | null
+  teamName?: string | null
+  hasExternalMembers?: boolean
+  memberCount?: number
+  serverReadHorizonId?: number | null
+  localSeenThroughId?: number | null
+  syncPolicyUser?: ('full' | 'mentions_only' | 'metadata_only' | 'ignored') | null
+  syncPolicyEffective?: 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
+  aiPolicy?: 'enabled' | 'disabled'
+  isMuted?: boolean
+  isPinned?: boolean
+  isFavorite?: boolean
+  isUnread?: boolean
+  openAttentionCount?: number
+  unreadMentionCount?: number
+  lastMessageId?: number | null
+  lastMessageAtMs?: number | null
+  lastMessagePreview?: string | null
+  lastSyncedAtMs?: number | null
+  accessStatus?: string
+  updatedAtMs: number
+  teamsWebUrl?: string | null
+  avatarUrl?: string | null
+  avatarMembers?: TeamsAvatarMemberDto[]
+  composerDraft?: string | null
+  backfillFloorMs?: number | null
+  isWatched?: boolean
+  members?: TeamsConversationMemberDto[]
+  [k: string]: unknown
+}
+/**
+ * Member descriptor for composite group avatars.
+ */
+export interface TeamsAvatarMemberDto {
+  mri: string
+  displayName?: string | null
+  avatarUrl?: string | null
+  [k: string]: unknown
+}
+/**
+ * Member entry from `teams_conversation_member`.
+ */
+export interface TeamsConversationMemberDto {
+  mri: string
+  displayName?: string | null
+  email?: string | null
+  role?: string | null
+  isExternal?: boolean
+  isBot?: boolean
+  resolvedAtMs: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsConversationListData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsConversationListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/conversations`.
+ */
+export interface TeamsConversationListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  items: TeamsConversationSummaryDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * Conversation row summary returned by `/api/teams/conversations`.
+ */
+export interface TeamsConversationSummaryDto {
+  accountId: string
+  conversationId: string
+  chatType: 'oneOnOne' | 'group' | 'meeting' | 'channel' | 'notes'
+  topic?: string | null
+  displayName: string
+  tenantId?: string | null
+  teamId?: string | null
+  teamName?: string | null
+  hasExternalMembers?: boolean
+  memberCount?: number
+  serverReadHorizonId?: number | null
+  localSeenThroughId?: number | null
+  syncPolicyUser?: ('full' | 'mentions_only' | 'metadata_only' | 'ignored') | null
+  syncPolicyEffective?: 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
+  aiPolicy?: 'enabled' | 'disabled'
+  isMuted?: boolean
+  isPinned?: boolean
+  isFavorite?: boolean
+  isUnread?: boolean
+  openAttentionCount?: number
+  unreadMentionCount?: number
+  lastMessageId?: number | null
+  lastMessageAtMs?: number | null
+  lastMessagePreview?: string | null
+  lastSyncedAtMs?: number | null
+  accessStatus?: string
+  updatedAtMs: number
+  teamsWebUrl?: string | null
+  avatarUrl?: string | null
+  avatarMembers?: TeamsAvatarMemberDto[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsConversationPolicyData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsConversationPolicyData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/conversations/{conversation_id}/policy`.
+ */
+export interface TeamsConversationPolicyData {
+  conversationId: string
+  syncPolicyUser?: ('full' | 'mentions_only' | 'metadata_only' | 'ignored') | null
+  syncPolicyEffective: 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
+  aiPolicy: 'enabled' | 'disabled'
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsDeleteMessageData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsDeleteMessageData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `DELETE /api/teams/conversations/{conversation_id}/messages/{message_id}`.
+ */
+export interface TeamsDeleteMessageData {
+  conversationId: string
+  messageId: number
+  deleted?: boolean
+  deletedAtMs: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsDigestListData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsDigestListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/conversations/{conversation_id}/digests`.
+ */
+export interface TeamsDigestListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  conversationId: string
+  items: TeamsDigestItemDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * Serialized `teams_digest` row with parsed topic & citation arrays.
+ */
+export interface TeamsDigestItemDto {
+  id: number
+  accountId: string
+  conversationId: string
+  firstMessageId: number
+  lastMessageId: number
+  memberMessageIds?: number[]
+  segmenterVersion: number
+  status: 'open' | 'closed'
+  aiSummary?: string | null
+  aiTopics?: {
+    [k: string]: unknown
+  }[]
+  citations?: {
+    [k: string]: unknown
+  }[]
+  createdAtMs: number
+  updatedAtMs: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsDraftData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsDraftData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `PUT /api/teams/conversations/{conversation_id}/draft`.
+ */
+export interface TeamsDraftData {
+  conversationId: string
+  draft?: string | null
+  updatedAtMs: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsMarkSeenData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsMarkSeenData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/conversations/{conversation_id}/seen`.
+ */
+export interface TeamsMarkSeenData {
+  conversationId: string
+  localSeenThroughId: number
+  serverReadHorizonId?: number | null
+  syncedToTeams?: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsMeetingByEventData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsMeetingByEventData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/meetings/by-event/{ical_uid}`.
+ */
+export interface TeamsMeetingByEventData {
+  icalUid: string
+  linked?: boolean
+  link?: TeamsMeetingLinkDto | null
+  links?: TeamsMeetingLinkDto[]
+  conversation?: TeamsConversationSummaryDto | null
+  transcripts?: TeamsTranscriptSummaryDto[]
+  [k: string]: unknown
+}
+/**
+ * Row from `teams_meeting_link`.
+ */
+export interface TeamsMeetingLinkDto {
+  icalUid: string
+  threadId: string
+  rootMessageId?: number | null
+  joinUrl?: string | null
+  linkSource: 'ics_xprop' | 'teams_goid' | 'manual'
+  accessStatus?: 'ok' | 'external_forbidden' | 'unknown'
+  linkedAtMs: number
+  [k: string]: unknown
+}
+/**
+ * Transcript metadata + optional `library.db` projection ID.
+ */
+export interface TeamsTranscriptSummaryDto {
+  id: number
+  accountId: string
+  threadId: string
+  recordingStartMs: number
+  recordingEndMs?: number | null
+  meetingTitle?: string | null
+  source: 'working_set_files' | 'ams_vtt'
+  driveId?: string | null
+  meetingCallId?: string | null
+  documentLink?: string | null
+  speakers?: string[]
+  entryCount?: number
+  ingestedAtMs: number
+  libraryFileId?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsMeetingLinkDto {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsMeetingLinkDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsMeetingSyncData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsMeetingSyncData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/meetings/sync`.
+ */
+export interface TeamsMeetingSyncData {
+  icsScanned?: number
+  icsLinked?: number
+  calendarViewFetched?: number
+  calendarViewMatched?: number
+  bridgeStatus?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsMeetingUnlinkData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsMeetingUnlinkData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `DELETE /api/teams/meetings/link`.
+ */
+export interface TeamsMeetingUnlinkData {
+  icalUid: string
+  threadId: string
+  unlinked: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsMessagesListData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsMessagesListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/conversations/{conversation_id}/messages`.
+ */
+export interface TeamsMessagesListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  conversationId: string
+  chatType: 'oneOnOne' | 'group' | 'meeting' | 'channel' | 'notes'
+  items: TeamsMessageDto[]
+  hasOlder?: boolean
+  hasNewer?: boolean
+  oldestCursor?: number | null
+  newestCursor?: number | null
+  fetchedFromBridge?: boolean
+  bridgeStatus?: string | null
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * Normalized Teams message item for UI rendering.
+ */
+export interface TeamsMessageDto {
+  id: number
+  accountId: string
+  conversationId: string
+  messageId: number
+  version: number
+  clientMessageId?: string | null
+  threadRootId?: number | null
+  kind: 'user' | 'system' | 'call' | 'card' | 'bot'
+  messageType: string
+  senderMri?: string | null
+  senderName?: string | null
+  isFromMe: boolean
+  sentAtMs: number
+  editedAtMs?: number | null
+  deletedAtMs?: number | null
+  subject?: string | null
+  importance?: string | null
+  contentText: string
+  contentHtml?: string | null
+  quotedMessageId?: number | null
+  quotedPreview?: string | null
+  mentionsMe?: boolean
+  hasAttachments?: boolean
+  mentions?: TeamsMessageMentionDto[]
+  attachments?: TeamsAttachmentDto[]
+  reactions?: {
+    [k: string]: unknown
+  }[]
+  replies?: TeamsMessageDto[]
+  replyCount?: number
+  teamsWebUrl?: string | null
+  [k: string]: unknown
+}
+/**
+ * Mention metadata extracted from a message.
+ */
+export interface TeamsMessageMentionDto {
+  ordinal: number
+  mentionType: 'person' | 'everyone' | 'team' | 'channel' | 'tag' | 'bot'
+  targetMri?: string | null
+  displayText: string
+  [k: string]: unknown
+}
+/**
+ * Sanitized attachment metadata (never exposes raw AMS URLs or tokens).
+ */
+export interface TeamsAttachmentDto {
+  id: number
+  ordinal: number
+  kind: 'image' | 'file' | 'card' | 'sticker' | 'recording' | 'link'
+  name?: string | null
+  mime?: string | null
+  sizeBytes?: number | null
+  cacheState?: 'remote' | 'cached' | 'gone'
+  mediaUrl?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsOutboundItemDto {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsOutboundItemDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Serialized `teams_outbound` row for optimistic UI rendering and mutations.
+ */
+export interface TeamsOutboundItemDto {
+  outboundId: string
+  clientMessageId: string
+  conversationId: string
+  replyRootId?: number | null
+  quotedMessageId?: number | null
+  bodyMarkdown: string
+  mentions?: TeamsOutboundMentionDto[]
+  attachments?: TeamsOutboundAttachmentDto[]
+  origin?: 'user' | 'agent'
+  status: 'draft' | 'proposed' | 'queued' | 'sending' | 'sent' | 'unknown' | 'failed' | 'cancelled' | 'discarded'
+  sendAtMs?: number | null
+  serverMessageId?: number | null
+  errorCode?: string | null
+  errorMessage?: string | null
+  createdAtMs: number
+  updatedAtMs: number
+  [k: string]: unknown
+}
+/**
+ * Mention entry attached to an outbound user message.
+ */
+export interface TeamsOutboundMentionDto {
+  mentionType?: 'person' | 'everyone' | 'team' | 'channel' | 'tag' | 'bot'
+  mri: string
+  displayName: string
+}
+/**
+ * Serialized staged attachment descriptor stored on `teams_outbound`.
+ */
+export interface TeamsOutboundAttachmentDto {
+  stageId: string
+  sha256?: string | null
+  filename?: string | null
+  size?: number | null
+  mime?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsOutboundListData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsOutboundListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/conversations/{conversation_id}/outbound`.
+ */
+export interface TeamsOutboundListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  conversationId: string
+  items: TeamsOutboundItemDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsSearchData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsSearchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/search`.
+ */
+export interface TeamsSearchData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  query: string
+  items: TeamsSearchHitDto[]
+  totalIndexed?: number
+  warnings?: string[]
+  remoteIncluded?: boolean
+  remoteStatus?: string | null
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * Single Teams search hit (local FTS5 or explicit remote Substrate hit).
+ */
+export interface TeamsSearchHitDto {
+  conversationId: string
+  conversationDisplayName?: string
+  chatType?: string | null
+  messageId?: number | null
+  threadRootId?: number | null
+  senderMri?: string | null
+  senderName?: string | null
+  sentAtMs?: number | null
+  subject?: string | null
+  contentText: string
+  snippet?: string
+  source?: 'local' | 'remote'
+  teamsWebUrl?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsSendApprovedData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsSendApprovedData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/send-approved` with 10-Floor audit metadata.
+ */
+export interface TeamsSendApprovedData {
+  outboundId: string
+  clientMessageId: string
+  conversationId: string
+  replyRootId?: number | null
+  quotedMessageId?: number | null
+  bodyMarkdown: string
+  mentions?: TeamsOutboundMentionDto[]
+  attachments?: TeamsOutboundAttachmentDto[]
+  origin?: 'user' | 'agent'
+  status: 'draft' | 'proposed' | 'queued' | 'sending' | 'sent' | 'unknown' | 'failed' | 'cancelled' | 'discarded'
+  sendAtMs?: number | null
+  serverMessageId?: number | null
+  errorCode?: string | null
+  errorMessage?: string | null
+  createdAtMs: number
+  updatedAtMs: number
+  conversationName?: string
+  chatType?: string
+  memberCount?: number
+  hasExternalMembers?: boolean
+  requiresAudienceConfirm?: boolean
+  crossConversationWarning?: boolean
+  detectedUrls?: string[]
+  resolvedMentions?: TeamsOutboundMentionDto[]
+  audienceConfirmed?: boolean
+  scheduled?: boolean
+  sent?: boolean
+  undoWindowSeconds?: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsSettingsData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsSettingsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/settings`.
+ */
+export interface TeamsSettingsData {
+  enabled: boolean
+  syncPaused: boolean
+  autoMarkReadOnView?: boolean
+  messageLayout?: 'split' | 'left'
+  retentionDays?: number | null
+  bridgeSynced?: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/status`.
+ */
+export interface TeamsStatusData {
+  enabled: boolean
+  connected: boolean
+  authState: string
+  syncPaused: boolean
+  circuitState?: string
+  circuitResetAtMs?: number | null
+  autoMarkReadOnView?: boolean
+  messageLayout?: 'split' | 'left'
+  retentionDays?: number | null
+  account?: TeamsAccountSummaryDto | null
+  attentionCount?: number
+  conversationCount?: number
+  legacyDirExists?: boolean
+  lastSyncAtMs?: number | null
+  syncProgress?: TeamsSyncProgressDto | null
+  interactiveAuthAtMs?: number | null
+  authExpiresAtMs?: number | null
+  authDaysLeft?: number | null
+  bridgePort: number
+  queueDepth?: TeamsQueueDepthDto | null
+  [k: string]: unknown
+}
+/**
+ * Sanitized active Teams account summary (never exposes raw tokens).
+ */
+export interface TeamsAccountSummaryDto {
+  accountId: string
+  tenantId: string
+  userMri: string
+  email?: string | null
+  displayName?: string | null
+  region?: string | null
+  teamsBaseUrl?: string | null
+  authState: string
+  lastRefreshAtMs?: number | null
+  [k: string]: unknown
+}
+/**
+ * Live background Teams sync progress snapshot.
+ */
+export interface TeamsSyncProgressDto {
+  phase?: 'idle' | 'discovering' | 'syncing_messages' | 'backfilling' | 'error'
+  startedAtMs?: number | null
+  updatedAtMs?: number | null
+  conversationsTotal?: number
+  conversationsSynced?: number
+  messagesSynced?: number
+  currentConversation?: string | null
+  error?: string | null
+  [k: string]: unknown
+}
+/**
+ * Bridge outbound queue depth counters.
+ */
+export interface TeamsQueueDepthDto {
+  p0?: number
+  p1?: number
+  p2?: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsSyncNowData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsSyncNowData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/sync`.
+ */
+export interface TeamsSyncNowData {
+  triggered: boolean
+  alreadyRunning?: boolean
+  syncProgress?: TeamsSyncProgressDto | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsTranscriptDetailData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsTranscriptDetailData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/transcripts/{transcript_id}`.
+ */
+export interface TeamsTranscriptDetailData {
+  id: number
+  accountId: string
+  threadId: string
+  recordingStartMs: number
+  recordingEndMs?: number | null
+  meetingTitle?: string | null
+  source: 'working_set_files' | 'ams_vtt'
+  driveId?: string | null
+  meetingCallId?: string | null
+  documentLink?: string | null
+  speakers?: string[]
+  entryCount?: number
+  ingestedAtMs: number
+  libraryFileId?: number | null
+  entries?: TeamsTranscriptEntryDto[]
+  [k: string]: unknown
+}
+/**
+ * Single utterance row from `teams_transcript_entry`.
+ */
+export interface TeamsTranscriptEntryDto {
+  ordinal: number
+  startOffsetMs: number
+  endOffsetMs: number
+  speakerName?: string
+  text: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsTranscriptSyncData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsTranscriptSyncData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/conversations/{conversation_id}/transcripts/sync`.
+ */
+export interface TeamsTranscriptSyncData {
+  status: string
+  threadId: string
+  transcript?: TeamsTranscriptSummaryDto | null
+  transcripts?: TeamsTranscriptSummaryDto[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsWatchData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsWatchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/conversations/{conversation_id}/watch`.
+ */
+export interface TeamsWatchData {
+  conversationId: string
+  watched: boolean
+  syncPolicyEffective: 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeThreadAttachmentsData {
   status?: 'success'
   schema_version?: number
@@ -6713,6 +7759,7 @@ export interface SuccessEnvelopeTodayData {
 export interface TodayData {
   reply: TodayReplyItem[]
   nextHardPoint: AgendaEntry | null
+  teamsAttention?: TeamsAttentionItemDto[]
   [k: string]: unknown
 }
 /**
