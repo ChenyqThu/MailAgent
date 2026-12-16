@@ -104,6 +104,15 @@
       "followup": { "label": "起草跟进邮件", "prompt": "为这个事项起草一封跟进邮件。" },
       "emails": { "label": "找相关邮件", "prompt": "找出和这个事项相关的邮件。" }
     },
+    "teamsWelcome": {
+      "title": "关于「{title}」，要怎么协助你？",
+      "hint": "已带上当前 Teams 会话上下文，可直接总结讨论或拟定回复填入回复框。"
+    },
+    "teamsQuickActions": {
+      "summarize": { "label": "总结群聊讨论", "prompt": "请读取当前 Teams 会话最近消息，用清晰要点总结核心结论、争议与待跟进事项。" },
+      "draftReply": { "label": "拟定答复并填入回复框", "prompt": "请根据当前 Teams 会话最新上下文，调用 teams_reply_propose 为我拟定一条得体简洁的回复草稿（不要直接发送）。" },
+      "todos": { "label": "提取需要我处理的事", "prompt": "请检查当前 Teams 会话里 @我 或需要我回应、确认的事项并逐条列出。" }
+    },
     "thinking": "思考中",
     "connecting": "连接中",
     "timing": {

@@ -9,7 +9,8 @@
       "missing": "This conversation no longer exists"
     },
     "fab": {
-      "label": "Chat about this page"
+      "label": "Chat about this page",
+      "teamsLabel": "Chat about this Teams thread"
     },
     "modal": {
       "title": "AI chat",
@@ -24,6 +25,7 @@
       "collapse": "Collapse to button",
       "history": "Chat history",
       "removeContext": "Remove email context",
+      "removeTeamsContext": "Remove Teams conversation context",
       "emailContextUntitled": "(no subject)"
     },
     "resizePanel": "Drag to resize panel",
@@ -217,7 +219,38 @@
       "library_move": "Move library file",
       "library_delete": "Delete library file",
       "artifact_write": "Create interactive artifact",
-      "artifact_publish_bundle": "Publish artifact to cloud"
+      "artifact_publish_bundle": "Publish artifact to cloud",
+      "teams_search": "Search Teams messages",
+      "teams_thread_read": "Read Teams conversation",
+      "teams_digest_read": "Read Teams digest",
+      "teams_reply_propose": "Propose Teams reply draft",
+      "teams_prepare_send": "Prepare Teams send"
+    },
+    "teamsSendApproval": {
+      "title": "Send Teams message",
+      "conversation": "Target conversation",
+      "threadContext": "Reply context",
+      "quotedContext": "Quoted message #{id}",
+      "threadRootContext": "Channel thread #{id}",
+      "mentions": "@ Mentions",
+      "body": "Message body (Markdown — only editable field)",
+      "bodyAria": "Edit Teams message body",
+      "urlsTitle": "{count, plural, one {# link detected in message} other {# links detected in message}}",
+      "crossConvWarning": "Cross-conversation notice: {detail}",
+      "audienceWarning": "Audience confirmation required: {count} members (large >10 or external guests).",
+      "audienceConfirmCheckbox": "I verified the target conversation and audience and confirm sending",
+      "approve": "Approve & Send",
+      "emptyBody": "Message body cannot be empty",
+      "queuedHint": "Queued for send ({seconds}s undo window)",
+      "sentHint": "Sent to Teams",
+      "error": "Failed to send Teams message"
+    },
+    "teamsReplyProposal": {
+      "title": "Suggested Teams Reply",
+      "conversation": "Target conversation",
+      "bodyLabel": "Proposed reply (edit before inserting)",
+      "fillBtn": "Fill into reply box",
+      "error": "Failed to draft Teams reply"
     },
     "planCard": {
       "title": "Plan",

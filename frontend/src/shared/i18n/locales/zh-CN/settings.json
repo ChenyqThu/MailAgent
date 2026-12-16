@@ -1467,6 +1467,56 @@
       }
     },
     "accounts": {
+      "teams": {
+        "title": "Microsoft Teams",
+        "helper": "作为一等本地信源同步单聊、群聊、频道与会议消息；默认关闭，需手动启用并登录。凭证仅保存在本机应用数据目录中。",
+        "enable": {
+          "label": "启用 Microsoft Teams 集成",
+          "helper": "关闭时零后台进程、零出网请求，导轨与搜索入口完全隐藏。"
+        },
+        "account": {
+          "label": "Teams 登录会话",
+          "notConnected": "尚未登录 Microsoft Teams",
+          "signIn": "登录 Teams",
+          "reSignIn": "重新登录",
+          "disconnect": "断开连接"
+        },
+        "pauseSync": {
+          "label": "暂停 Teams 同步",
+          "helper": "一键停止所有 Teams 出网请求；本地已同步消息与全文检索仍可离线查看。"
+        },
+        "autoMarkRead": {
+          "label": "查看时自动向 Teams 同步已读状态",
+          "helper": "默认关闭：在 MailAgent 里查看消息只更新本地阅读位置，不会向对方发送已读回执或清除原生客户端未读数。"
+        },
+        "messageLayout": {
+          "label": "将「我发送的」Teams 消息置于右侧",
+          "helper": "默认开启：采用左右分列气泡呈现（自己居右、他人居左）；关闭则恢复全部居左的紧凑时间线视图。"
+        },
+        "retention": {
+          "label": "本地消息保留天数",
+          "helper": "留空则默认跟随服务端删除/撤回；填入天数（如 90）将定期清理早于该期限的本地消息与媒体缓存。",
+          "placeholder": "跟随服务端"
+        },
+        "cleanupLegacy": {
+          "label": "检测到旧版 ~/.teams-mcp-server/ 会话目录",
+          "helper": "MailAgent 已完全隔离凭证存储；确认不再需要独立 msteams-mcp 后可手动清理该旧目录。",
+          "button": "清理旧版 ~/.teams-mcp-server/"
+        },
+        "enabledToast": "已启用 Microsoft Teams 集成",
+        "disabledToast": "已停用 Microsoft Teams 集成",
+        "signedInToast": "Microsoft Teams 登录成功",
+        "disconnectedToast": "已断开 Microsoft Teams 连接",
+        "savedToast": "Teams 设置已保存",
+        "updateFailed": "更新 Teams 设置失败",
+        "signInFailed": "Teams 登录失败",
+        "disconnectFailed": "断开 Teams 连接失败",
+        "desktopOnly": "Teams 登录与管理仅在桌面客户端中可用",
+        "retentionInvalid": "保留天数需为 1 到 3650 之间的整数，或留空",
+        "legacyCleanedToast": "已清理旧目录：{path}",
+        "legacyAlreadyGone": "旧版目录已不存在",
+        "legacyCleanFailed": "清理旧目录失败"
+      },
       "notion": {
         "title": "Notion 集成",
         "manual": {

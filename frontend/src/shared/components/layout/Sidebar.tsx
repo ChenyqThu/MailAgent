@@ -35,8 +35,6 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useIsBelowMd } from '@shared/hooks/useMediaQuery'
 import { usePollingFallback } from '@shared/hooks/usePollingFallback'
 import { caps } from '@shared/lib/caps'
-import { useDeferredHidden } from '@shared/lib/deferredCommit'
-import { isGroupRowUnread } from '@shared/lib/groupUnread'
 import { isInboxMailbox, mailboxForView } from '@shared/lib/mailboxSemantics'
 import { navigateToDomain } from '@shared/navigation/domain-location'
 import {
@@ -50,7 +48,6 @@ import {
 import { useVisibleNavEntries } from '@shared/navigation/useNavGates'
 import { useEmailFilter, type EmailView } from '@shared/state/email-filter'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
-import { GROUP_SESSION_HIDE_SCOPE } from '@shared/state/groups-view'
 import { useMailbox } from '@shared/state/mailbox'
 import { domainPref, RAIL_W, useNavShell } from '@shared/state/nav-shell'
 import { deriveAccount } from '@shared/lib/account'
@@ -60,6 +57,7 @@ import {
   useLiveItemDispatches,
   useMattersEnabled
 } from '@shared/components/matters/hooks'
+import { useTeamsEnabled, useTeamsStatus } from '@shared/components/teams/hooks'
 
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 
@@ -114,6 +112,12 @@ export function Sidebar(): React.ReactElement {
   const navEntries = useVisibleNavEntries()
   const sessionProvenanceEnabled = useSessionProvenanceEnabled()
   const mattersEnabled = useMattersEnabled()
+  const teamsEnabled = useTeamsEnabled()
+  const teamsStatus = useTeamsStatus({
+    enabled: teamsEnabled,
+    refetchIntervalMs: teamsEnabled ? 20_000 : false
+  })
+  const teamsAttention = teamsEnabled ? (teamsStatus.data?.attentionCount ?? 0) : 0
   // query-optional: 只用来挂导轨角标，读不到就不挂，不显示 0
   const matterAttention = useGlobalAttention(mattersEnabled)
   const matterAttentionCount = matterAttention.data?.items.length ?? 0
@@ -265,17 +269,6 @@ export function Sidebar(): React.ReactElement {
   // query-optional: 只用来挂事项格的进行中圆点，读不到就不挂
   const liveDispatches = useLiveItemDispatches(mattersEnabled)
   const matterRunning = liveDispatches.data?.items.length ?? 0
-  // query-optional: 只用来挂群聊格的未读圆点，读不到就不挂
-  const groupSessions = useQuery({
-    queryKey: qk.chat.groupOriginSessions(),
-    queryFn: () => mailApi.chat.listAllSessions({ origin: 'group' }),
-    staleTime: 30_000
-  })
-  // 撤销窗口里待删除的群不算：列表里已经看不到它，点却还亮着。
-  const hiddenGroups = useDeferredHidden(GROUP_SESSION_HIDE_SCOPE)
-  const groupUnread = (groupSessions.data ?? []).filter(
-    (s) => isGroupRowUnread(s) && !hiddenGroups.has(String(s.id))
-  ).length
 
   // 徽标数值按 registry 的 badge.kind 索引 —— rail 格只问「这一格挂哪个计数」，
   // 不逐处手接变量。
@@ -284,7 +277,8 @@ export function Sidebar(): React.ReactElement {
     matterAttention: matterAttentionCount,
     agentUnread: agentUnreadTotal,
     matterRunning,
-    groupUnread
+    groupUnread: 0,
+    teamsAttention
   }
 
   const handleViewClick = (entry: NavEntry, next: EmailView): void => {

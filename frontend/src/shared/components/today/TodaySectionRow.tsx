@@ -9,7 +9,7 @@
 // 两级的配方照原型 SpecBoard 的 `.titem.hot` / `.titem`（用 token，不硬写 alpha）。
 
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, FileText, Mail, type LucideIcon } from 'lucide-react'
+import { CalendarClock, FileText, Mail, MessageSquare, type LucideIcon } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 
@@ -19,14 +19,16 @@ import type { TodaySectionItem } from './todaySections'
 const SECTION_ROW_ICONS: Record<TodaySectionItem['source'], LucideIcon> = {
   mail: Mail,
   calendar: CalendarClock,
-  report: FileText
+  report: FileText,
+  teams: MessageSquare
 }
 
-/** 动作钮的文案 —— 只有 actionable 的行有。目前只有「待回邮件」是这一档。 */
+/** 动作钮的文案 —— 只有 actionable 的行有。目前只有「待回邮件」与 Teams 待回复是这一档。 */
 const ACTION_LABEL_KEY: Record<TodaySectionItem['source'], string> = {
   mail: 'today.action.openMail',
   calendar: 'today.action.openCalendar',
-  report: 'today.action.openReport'
+  report: 'today.action.openReport',
+  teams: 'today.action.openTeams'
 }
 
 export function TodaySectionRow({

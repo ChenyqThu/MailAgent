@@ -8,6 +8,7 @@ import { useMemo } from 'react'
 
 import { useContactsEnabled } from '@shared/components/contacts/hooks'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
+import { useTeamsEnabled } from '@shared/components/teams/hooks'
 import { isWebBuild } from '@shared/lib/buildTarget'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 
@@ -27,9 +28,10 @@ export function useNavGates(): Record<NavGate, boolean> {
   const { enabled: contacts } = useContactsEnabled()
   const calendar = calendarUiEnabled(detectUiPlatform())
   const desktopMac = desktopMacEnabled()
+  const teams = useTeamsEnabled()
   return useMemo(
-    () => ({ always: true, never: false, matters, contacts, calendar, desktopMac }),
-    [matters, contacts, calendar, desktopMac]
+    () => ({ always: true, never: false, matters, contacts, calendar, desktopMac, teams }),
+    [matters, contacts, calendar, desktopMac, teams]
   )
 }
 
@@ -58,6 +60,7 @@ export function resolveStaticNavGate(gate: NavGate): boolean {
       return desktopMacEnabled()
     case 'matters':
     case 'contacts':
+    case 'teams':
       return true
   }
 }

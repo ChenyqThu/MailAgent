@@ -417,7 +417,8 @@
       "reportsMeta": "日报 · 周报 · 自定义产出",
       "llmMeta": "模型调用、费用与缓存命中",
       "settingsMeta": "偏好与账户",
-      "libraryMeta": "本机文件夹里的资料"
+      "libraryMeta": "本机文件夹里的资料",
+      "teamsMeta": "Teams 对话与频道"
     },
     "email": {
       "countLabel": "{n} 封匹配 · 共 {total} 封已索引",
@@ -588,7 +589,8 @@
       "team": "团队",
       "reports": "报告",
       "ops": "运维",
-      "library": "资料库"
+      "library": "资料库",
+      "teams": "Teams"
     },
     "composeNew": "写邮件",
     "today": "今日",
@@ -616,7 +618,8 @@
       "matterAttention": "{count} 件事项需要关注",
       "agentUnread": "{count} 个 Agent 对话有新内容",
       "matterRunning": "有行动项正在执行",
-      "groupUnread": "群聊有未读消息"
+      "groupUnread": "群聊有未读消息",
+      "teamsAttention": "{count} 条 Teams 消息需要回复"
     },
     "drawer": "打开导航",
     "peekTitle": "{domain} · 预览",
@@ -693,6 +696,19 @@
       "expiresAt": "{time} 到期",
       "loadError": "无法读取 DavMail 运行状态"
     },
+    "teams": {
+      "title": "Microsoft Teams 通道",
+      "bridge": "本机 Bridge 进程",
+      "syncStatus": "会话与消息同步",
+      "conversationsCount": "{count} 个会话",
+      "lastSync": "上次同步：{time}",
+      "neverSynced": "尚未同步",
+      "noRefreshYet": "暂无刷新记录",
+      "rateLimitTitle": "限流熔断与队列",
+      "circuitClosed": "正常",
+      "circuitOpen": "已熔断降频",
+      "queueDepth": "待发请求队列：{count}"
+    },
     "syncStatus": {
       "synced": "已同步",
       "pending": "等待同步",
@@ -740,6 +756,10 @@
     "healthRow": {
       "openAction": "{label}：{value}，点击处理",
       "davmailLabel": "DavMail 邮件通道",
+      "teamsLabel": "Teams 通道",
+      "teams": {
+        "reauthRequired": "需重登录"
+      },
       "title": "系统健康",
       "backend": "后台服务",
       "up": "正常",
@@ -1055,7 +1075,8 @@
       "meetUpcoming": "{time} 开始",
       "meetPast": "{time} 已经开始",
       "report": "{cadence}，今天生成的",
-      "reply": "{action} · {age}收到"
+      "reply": "{action} · {age}收到",
+      "teamsAttention": "Teams {reason} · {age}收到"
     },
     "meta": {
       "nextMeet": "下一场 {time}",
@@ -1064,7 +1085,8 @@
     "action": {
       "openMail": "去回复",
       "openCalendar": "看日历",
-      "openReport": "看报告"
+      "openReport": "看报告",
+      "openTeams": "去回复"
     },
     "next": {
       "inMinutes": "还有 {n} 分钟",

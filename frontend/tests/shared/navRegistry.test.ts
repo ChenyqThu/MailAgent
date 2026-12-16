@@ -78,8 +78,8 @@ describe('nav registry — 条目自身的不变量', () => {
     //「打开通讯录」用例钉住（投影出来的行真能点、真会跳）。
     expect(navPaletteEntries(NAV_ENTRIES).map((e) => e.id)).toEqual([
       'today',
+      'teams',
       'sessions',
-      'groups',
       'kanban',
       'calendar',
       'matters',
@@ -151,12 +151,11 @@ describe('nav registry — 通知深链白名单', () => {
 })
 
 describe('nav registry — 全局快捷键', () => {
-  test('⌘, → 设置 · ⌘O → AI Chat · ⌘G → 群聊（组合键权威仍是 keymap.ts）', () => {
-    const spec = (id: 'settings' | 'sessions' | 'groups'): string | undefined =>
+  test('⌘, → 设置 · ⌘O → AI Chat（组合键权威仍是 keymap.ts）', () => {
+    const spec = (id: 'settings' | 'sessions'): string | undefined =>
       SHORTCUTS.find((s) => s.id === navEntry(id).shortcutId)?.spec
     expect(spec('settings')).toBe('cmd+,')
     expect(spec('sessions')).toBe('cmd+o')
-    expect(spec('groups')).toBe('cmd+g')
   })
 
   test('每个 shortcutId 在 keymap 里都存在（改了 id 不会静默变成不显示的键位）', () => {
@@ -205,14 +204,12 @@ describe('nav registry — i18n key 在两个 locale 都在', () => {
 })
 
 describe('nav registry — 域推导（导轨选中格 = 面板域）', () => {
-  test('每条路由归它该归的域；/sessions 归 chats、/groups 归 groups、/reports 归报告', () => {
+  test('每条路由归它该归的域；/sessions 归 chats、/teams 归 teams、/reports 归报告', () => {
     const cases: ReadonlyArray<[string, NavDomain]> = [
       ['/', 'mail'],
       ['/today', 'today'],
-      // 09-02 对话域拆分：两条路径各归各的域 —— 群聊若还归 chats，导轨会在 /groups 上
-      // 高亮 AI Chat 那一格，二级栏也会跟着切错。
       ['/sessions', 'chats'],
-      ['/groups', 'groups'],
+      ['/teams', 'teams'],
       ['/agents', 'agents'],
       ['/reports', 'reports'],
       ['/matters', 'matters'],

@@ -174,6 +174,27 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     title: 'Notion 数据库同步',
     keywords: ['notion', 'NOTION_TOKEN', 'EMAIL_DATABASE_ID', 'CALENDAR_DATABASE_ID', 'database']
   },
+  {
+    id: 'accounts-teams',
+    tab: 'accounts',
+    anchorId: SETTINGS_ANCHORS.teams,
+    titleKey: 'settings.accounts.teams.title',
+    title: 'Microsoft Teams',
+    keywords: [
+      'teams',
+      'microsoft teams',
+      'msteams',
+      'teams-mcp-server',
+      'retention',
+      'read horizon',
+      'sync',
+      'Teams',
+      '微软',
+      '已读回执',
+      '保留天数',
+      '暂停同步'
+    ]
+  },
 
   // ── 模型与 AI ──
   {

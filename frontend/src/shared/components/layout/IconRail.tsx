@@ -50,7 +50,8 @@ const BADGE_NOTE_KEY: Record<NavBadgeKind, string> = {
   matterAttention: 'nav.badge.matterAttention',
   agentUnread: 'nav.badge.agentUnread',
   matterRunning: 'nav.badge.matterRunning',
-  groupUnread: 'nav.badge.groupUnread'
+  groupUnread: 'nav.badge.groupUnread',
+  teamsAttention: 'nav.badge.teamsAttention'
 }
 
 /** 格角标：主角标计数 >0 → 数字（或 dot 形状）；否则次级点 >0 → dot；都没有 → 无。

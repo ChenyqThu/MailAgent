@@ -37,7 +37,6 @@ import {
 // 模块级常量：entry 是静态数据，没必要每次 render 再查一次。
 const settingsEntry = navEntry('settings')
 const generalAgentEntry = navEntry('sessions')
-const groupsEntry = navEntry('groups')
 
 // web 版写邮件、新标签、关标签是 ⌥ 组合，默认会被挡在输入框外；桌面版的 ⌘ 组合本来就不受影响。
 const IN_EDITABLE = { allowInEditable: true }
@@ -87,15 +86,6 @@ export function GlobalShortcuts(): null {
       evt.preventDefault()
       navigateToNavEntry(navigate, generalAgentEntry)
       openNewChatTab()
-    },
-    [navigate]
-  )
-
-  // ⌘G — 去群聊域 (/groups)。只导航，不建群。
-  const goGroups = useCallback(
-    (evt: KeyboardEvent) => {
-      evt.preventDefault()
-      navigateToNavEntry(navigate, groupsEntry)
     },
     [navigate]
   )
@@ -175,7 +165,6 @@ export function GlobalShortcuts(): null {
   useKeymapShortcut('settings', goSettings)
   useKeymapAction('openAiPanel', toggleChatModal)
   useKeymapShortcut('generalAgent', openNewChat)
-  useKeymapShortcut('groups', goGroups)
   // ⌘N — 写新邮件 (居中模态, ComposeNewModal 挂 RootLayout)。global scope: 任意
   // 页面可开, 与全局侧边栏「写邮件」按钮一致。焦点在输入框里也生效。
   useKeymapShortcut('composeNew', openCompose, IN_EDITABLE)

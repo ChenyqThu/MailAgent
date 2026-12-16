@@ -34,12 +34,14 @@ import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { REPORT_HIDE_SCOPE } from '@shared/components/agents/hideScope'
 import type { AgendaEntry, TodayData as TodayApiData } from '@shared/api/types'
+import type { TeamsAttentionItemDto } from '@shared/api/teams'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
 import {
   buildMeetItems,
   buildReplyItems,
   buildReportItems,
+  buildTeamsAttentionReplyItems,
   buildTodaySections,
   type TodaySectionBuildContext,
   type TodaySectionView
@@ -133,6 +135,10 @@ export function useTodaySections(): TodaySectionsData {
   )
 
   const data = today.data ?? EMPTY_TODAY
+  const teamsAttention = useMemo(
+    () => (data as TodayApiData & { teamsAttention?: TeamsAttentionItemDto[] }).teamsAttention ?? [],
+    [data]
+  )
 
   const sections = useMemo(
     () =>
@@ -140,13 +146,16 @@ export function useTodaySections(): TodaySectionsData {
         {
           groups: base.groups,
           meet: buildMeetItems(agenda.data ?? [], nowMs, ctx),
-          reply: buildReplyItems(data.reply, t),
+          reply: [
+            ...buildReplyItems(data.reply, t),
+            ...buildTeamsAttentionReplyItems(teamsAttention, nowMs, t)
+          ],
           reports: buildReportItems(visibleReports, window, ctx)
         },
         nowMs,
         ctx
       ),
-    [base.groups, agenda.data, data.reply, visibleReports, window, nowMs, ctx, t]
+    [base.groups, agenda.data, data.reply, teamsAttention, visibleReports, window, nowMs, ctx, t]
   )
 
   const byId = useMemo(

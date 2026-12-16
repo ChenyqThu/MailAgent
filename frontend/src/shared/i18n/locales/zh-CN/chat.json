@@ -9,7 +9,8 @@
       "missing": "对话不存在"
     },
     "fab": {
-      "label": "聊聊这封邮件"
+      "label": "聊聊这封邮件",
+      "teamsLabel": "聊聊这个 Teams 对话"
     },
     "modal": {
       "title": "AI 对话",
@@ -24,6 +25,7 @@
       "collapse": "收起为悬浮按钮",
       "history": "历史对话",
       "removeContext": "移除邮件上下文",
+      "removeTeamsContext": "移除 Teams 会话上下文",
       "emailContextUntitled": "(无主题)"
     },
     "resizePanel": "拖动调整面板宽度",
@@ -217,7 +219,38 @@
       "library_move": "移动资料库文件",
       "library_delete": "删除资料库文件",
       "artifact_write": "生成交互产物",
-      "artifact_publish_bundle": "发布产物到云端"
+      "artifact_publish_bundle": "发布产物到云端",
+      "teams_search": "搜索 Teams 消息",
+      "teams_thread_read": "读取 Teams 对话",
+      "teams_digest_read": "读取 Teams 摘要",
+      "teams_reply_propose": "起草 Teams 回复提案",
+      "teams_prepare_send": "准备发送 Teams 消息"
+    },
+    "teamsSendApproval": {
+      "title": "发送 Teams 消息",
+      "conversation": "目标会话",
+      "threadContext": "回复上下文",
+      "quotedContext": "引用消息 #{id}",
+      "threadRootContext": "频道主题 #{id}",
+      "mentions": "@ 提及",
+      "body": "消息正文（Markdown，仅可编辑此处）",
+      "bodyAria": "编辑 Teams 消息正文",
+      "urlsTitle": "消息中包含 {count} 个外部/非默认链接",
+      "crossConvWarning": "跨会话发送提醒：{detail}",
+      "audienceWarning": "受众确认：此会话共 {count} 位成员，包含外部/访客或大于 10 人。",
+      "audienceConfirmCheckbox": "我已核对会话名称与接收受众，确认发送至此对话",
+      "approve": "批准并发送",
+      "emptyBody": "正文不能为空",
+      "queuedHint": "已进入发送队列（{seconds} 秒内可撤销）",
+      "sentHint": "已发送至 Teams",
+      "error": "发送失败"
+    },
+    "teamsReplyProposal": {
+      "title": "Teams 回复草稿建议",
+      "conversation": "目标会话",
+      "bodyLabel": "拟定回复内容（可先编辑再填入回复框）",
+      "fillBtn": "填入回复框",
+      "error": "起草 Teams 回复失败"
     },
     "planCard": {
       "title": "计划",

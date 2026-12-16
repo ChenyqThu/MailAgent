@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert, RefreshCw, Sun } from 'lucide-react'
+import { CircleAlert, RefreshCw, Sun, X } from 'lucide-react'
 
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { StatusChip } from '@shared/components/feedback/StatusChip'
@@ -38,6 +38,8 @@ import { useActiveEmail } from '@shared/state/active-email'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
 import { openCompose } from '@shared/state/compose'
 import { getObjectTab } from '@shared/state/tab-workspace-bridge'
+import { useTeamsWorkspace } from '@shared/state/teams'
+import { TeamsConversationView } from '@shared/components/teams/TeamsConversationView'
 import { useTodaySection, type TodaySectionId } from '@shared/state/today-section'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
@@ -90,6 +92,11 @@ export function TodaySurface(): React.ReactElement {
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
+  const [teamsDrawer, setTeamsDrawer] = useState<{
+    conversationId: string
+    messageId: number
+    threadRootId: number | null
+  } | null>(null)
   const openMatter = useMatterNavigation((state) => state.open)
   const setActiveEmail = useActiveEmail((s) => s.setActive)
   const attentionAction = useAttentionAction()
@@ -138,6 +145,13 @@ export function TodaySurface(): React.ReactElement {
         return
       case 'report':
         navigateToReport(navigate, item.link.reportId)
+        return
+      case 'teams':
+        setTeamsDrawer({
+          conversationId: item.link.conversationId,
+          messageId: item.link.messageId,
+          threadRootId: item.link.threadRootId
+        })
         return
     }
   }
@@ -489,6 +503,62 @@ export function TodaySurface(): React.ReactElement {
         {/* 读失败且一条都没有时同理：「今天没有带时刻的条目」也是假话。 */}
         {isPending ? <TodayTimelineSkeleton /> : !blank && <TodayTimeline sections={sections} />}
       </div>
+
+      {teamsDrawer !== null && (
+        <div
+          data-testid="today-teams-drawer"
+          className="fixed inset-0 z-40"
+          onKeyDown={(evt) => {
+            if (evt.key === 'Escape') {
+              evt.stopPropagation()
+              setTeamsDrawer(null)
+            }
+          }}
+        >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={t('common.close')}
+            onClick={() => setTeamsDrawer(null)}
+            className="absolute inset-0 bg-black/35"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('teams.drawer.evidenceTitle')}
+            className="absolute inset-y-0 right-0 flex w-[480px] max-w-[92vw] flex-col border-l border-ink-border bg-ink-1 shadow-md"
+          >
+            <header className="flex items-center justify-between gap-2 border-b border-ink-border-soft px-4 py-3">
+              <h2 className="text-body font-semibold text-ink-fg">
+                {t('teams.drawer.evidenceTitle')}
+              </h2>
+              <button
+                type="button"
+                aria-label={t('common.close')}
+                onClick={() => setTeamsDrawer(null)}
+                className="rounded-[var(--r-ctl)] p-1.5 hover:bg-ink-3"
+              >
+                <X size={15} />
+              </button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
+              <TeamsConversationView
+                host="drawer"
+                conversationId={teamsDrawer.conversationId}
+                focusMessageId={teamsDrawer.messageId}
+                focusThreadRootId={teamsDrawer.threadRootId}
+                onOpenInTab={(convId, msgId) => {
+                  useTeamsWorkspace.getState().selectConversation(convId, {
+                    focusMessageId: msgId ?? null
+                  })
+                  void navigate({ to: '/teams' })
+                  setTeamsDrawer(null)
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

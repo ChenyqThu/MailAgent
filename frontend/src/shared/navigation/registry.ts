@@ -45,6 +45,7 @@ import {
   MAILBOX_ICON_COMPONENT,
   MailCheckIcon,
   MessageSquareIcon,
+  MessageSquareMoreIcon,
   SettingsIcon,
   SparklesIcon,
   SunIcon,
@@ -67,13 +68,14 @@ export type NavDomain =
   | 'agents'
   | 'reports'
   | 'library'
+  | 'teams'
   | 'ops'
   | 'settings'
 
-/** 对象域 = 内容会开成对象标签的三类（邮件 / 事项 / AI Chat 会话）；其余都是页面域
+/** 对象域 = 内容会开成对象标签的四类（邮件 / 事项 / AI Chat 会话 / Teams 会话）；其余都是页面域
  *  （P2 起轮流占用主标签的单例槽）。导轨在这两组之间画一条分隔线（原型 railsep）。
  *  09-02 对话域拆分：`chats` 升对象域（一个会话 = 一个标签），群聊留在页面域。 */
-export const NAV_OBJECT_DOMAINS: readonly NavDomain[] = ['mail', 'matters', 'chats']
+export const NAV_OBJECT_DOMAINS: readonly NavDomain[] = ['mail', 'teams', 'matters', 'chats']
 
 /** 可导航到的路由 path（TanStack 路由树里真实存在的那些）。 */
 export type NavPath =
@@ -81,6 +83,7 @@ export type NavPath =
   | '/today'
   | '/matters'
   | '/sessions'
+  | '/teams'
   | '/groups'
   | '/agents'
   | '/reports'
@@ -93,7 +96,14 @@ export type NavPath =
 
 /** 门控名。求值在 `useNavGates.ts`（那里才碰 hooks）。
  *  `desktopMac` = 资料库域（design §2.5）：整域只在 macOS 桌面客户端出现。 */
-export type NavGate = 'always' | 'never' | 'matters' | 'contacts' | 'calendar' | 'desktopMac'
+export type NavGate =
+  | 'always'
+  | 'never'
+  | 'matters'
+  | 'contacts'
+  | 'calendar'
+  | 'desktopMac'
+  | 'teams'
 
 /** 徽标的**数据来源**（数值由各通道自己取，registry 只说「这一行挂哪个计数」）。
  *  08-27 标签工作区批：草稿箱 / 已标旗 / 所有邮件三个总数随邮件域面板退役 —— 内建
@@ -108,6 +118,7 @@ export type NavBadgeKind =
    *  （09-02 对话域拆分前叫 chatUnread，口径一直是群聊，改名对齐它挂的那一格）。 */
   | 'matterRunning'
   | 'groupUnread'
+  | 'teamsAttention'
 
 export interface NavBadgeSpec {
   readonly kind: NavBadgeKind
@@ -122,7 +133,7 @@ export interface NavBadgeSpec {
 }
 
 /** keymap.ts 里的 binding id（组合键仍以 keymap 为准，registry 只引用它）。 */
-export type NavShortcutId = 'settings' | 'generalAgent' | 'groups'
+export type NavShortcutId = 'settings' | 'generalAgent'
 
 export type NavLabel = { readonly i18nKey: string } | { readonly literal: string }
 
@@ -225,7 +236,7 @@ const ENTRIES = [
     icon: () => createElement(SunIcon),
     gate: 'always',
     match: { exact: ['/today'] },
-    rail: { order: 2 },
+    rail: { order: 3 },
     palette: { order: 5, metaI18nKey: 'palette.jump.todayMeta' }
   },
 
@@ -301,13 +312,12 @@ const ENTRIES = [
     badge: { kind: 'matterAttention', rail: true },
     dot: { kind: 'matterRunning' },
     panel: { order: 0 },
-    rail: { order: 1 },
+    rail: { order: 2 },
     palette: { order: 30, metaI18nKey: 'palette.jump.mattersMeta' },
     preloadOnHover: true
   },
   // AI Chat 域（08-27 批从 agents 域拆出）：路由仍是 `/sessions`（十几处字面量，改路径
-  // 收益纯语义）。09-02 对话域拆分：群聊搬去 `groups` 域，本条只剩主 agent 会话；未读点
-  // 随之搬走（AI Chat 本批无徽标 —— 会话未读没有对应查询，加它是新决策）。
+  // 收益纯语义）。
   {
     id: 'sessions',
     domain: 'chats',
@@ -317,25 +327,34 @@ const ENTRIES = [
     icon: () => createElement(SparklesIcon, { className: 'text-coral' }),
     gate: 'always',
     match: { exact: ['/sessions'] },
-    rail: { order: 4 },
+    rail: { order: 5 },
     palette: { order: 10, metaI18nKey: 'palette.jump.generalAgentMeta' },
     shortcutId: 'generalAgent'
   },
-  // 群聊域（09-02 对话域拆分：原「AI｜群聊」分段的群聊那一半升一级域）。
+  // Microsoft Teams 对象域（一个会话 = 一个标签；位于邮件正下方；默认 opt-in 关闭，启用且连接后才显示）。
+  {
+    id: 'teams',
+    domain: 'teams',
+    to: '/teams',
+    label: { i18nKey: 'nav.domain.teams' },
+    icon: () => createElement(MessageSquareMoreIcon),
+    gate: 'teams',
+    match: { exact: ['/teams'] },
+    badge: { kind: 'teamsAttention', rail: true },
+    rail: { order: 1 },
+    palette: { order: 6, metaI18nKey: 'palette.jump.teamsMeta' },
+    notificationRoute: true,
+    preloadOnHover: true
+  },
+  // 群聊入口已下线（保留域词表兼容旧状态，gate:never 隐藏）。
   {
     id: 'groups',
     domain: 'groups',
     to: '/groups',
     label: { i18nKey: 'nav.domain.groups' },
     icon: () => createElement(UsersRoundIcon),
-    gate: 'always',
-    match: { exact: ['/groups'] },
-    // 群聊有未读 → 6px 点（不是数字：群聊消息数没有信号价值）。09-01 侧栏批建的这颗点
-    // 原本挂在对话格上，口径一直是 origin='group'，拆域后回到它该在的那一格。
-    badge: { kind: 'groupUnread', rail: true, shape: 'dot' },
-    rail: { order: 8 },
-    palette: { order: 15, metaI18nKey: 'palette.jump.groupsMeta', searchOnly: true },
-    shortcutId: 'groups'
+    gate: 'never',
+    match: { exact: ['/groups'] }
   },
   // 团队域（NavDomain 值仍是 'agents'，见类型定义处注释）。
   {
@@ -347,7 +366,7 @@ const ENTRIES = [
     gate: 'always',
     match: { exact: ['/agents'] },
     badge: { kind: 'agentUnread', rail: true },
-    rail: { order: 6 },
+    rail: { order: 7 },
     palette: { order: 40, metaI18nKey: 'palette.jump.customAiMeta', searchOnly: true },
     notificationRoute: true
   },
@@ -362,7 +381,7 @@ const ENTRIES = [
     icon: () => createElement(FileChartLineIcon),
     gate: 'always',
     match: { prefix: ['/reports'] },
-    rail: { order: 7 },
+    rail: { order: 8 },
     palette: { order: 45, metaI18nKey: 'palette.jump.reportsMeta' },
     preloadOnHover: true
   },
@@ -421,7 +440,7 @@ const ENTRIES = [
     match: { exact: ['/calendar'], prefix: ['/admin/calendar'] },
     // 无 panel 落位：日历域的二级栏是分组日历树（DomainPanel 直渲 CalendarSourcePanel），
     // 再放一行「日历」是重复。
-    rail: { order: 3 },
+    rail: { order: 4 },
     palette: { order: 25, metaI18nKey: 'palette.jump.calendarMeta' },
     notificationRoute: true,
     deeplinkKind: 'calendar'
@@ -435,7 +454,7 @@ const ENTRIES = [
     gate: 'contacts',
     match: { exact: ['/contacts'] },
     panel: { order: 0 },
-    rail: { order: 5 },
+    rail: { order: 6 },
     palette: {
       order: 60,
       labelI18nKey: 'palette.jump.contacts',
@@ -522,6 +541,11 @@ export const NAV_DOMAINS: Record<NavDomain, NavDomainMeta> = {
   library: {
     label: { i18nKey: 'nav.domain.library' },
     icon: () => createElement(FolderTreeIcon),
+    second: 'page'
+  },
+  teams: {
+    label: { i18nKey: 'nav.domain.teams' },
+    icon: () => createElement(MessageSquareMoreIcon),
     second: 'page'
   },
   ops: {
@@ -670,6 +694,9 @@ export function navigateToNavEntry(navigate: NavigateFn, entry: NavEntry): void 
     case '/sessions':
       void navigate({ to: '/sessions' })
       return
+    case '/teams':
+      void navigate({ to: '/teams' })
+      return
     case '/groups':
       void navigate({ to: '/groups' })
       return
@@ -739,6 +766,9 @@ export function preloadNavEntry(router: RouterLike, entry: NavEntry): void {
       return
     case '/library':
       void router.preloadRoute({ to: '/library' }).catch(() => {})
+      return
+    case '/teams':
+      void router.preloadRoute({ to: '/teams' }).catch(() => {})
       return
     default:
       return

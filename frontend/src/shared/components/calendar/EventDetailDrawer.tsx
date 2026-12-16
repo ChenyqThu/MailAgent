@@ -31,6 +31,7 @@ import {
   Lock,
   Mail,
   MapPin,
+  MessageSquare,
   Pencil,
   Sparkles,
   Trash2,
@@ -103,6 +104,9 @@ import { pad, shortTime, ymd } from './lib/format'
 import { AgendaProjectionDetail } from './detail/AgendaProjectionDetail'
 import { MetaRow } from './detail/MetaRow'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
+import { useTeamsEnabled } from '@shared/components/teams/hooks'
+
+import { CalendarTeamsSection } from './CalendarTeamsSection'
 import { useCalendarReplies } from '@shared/state/calendar-replies'
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { CALENDAR_UNDO_MS } from '@shared/state/calendar-undo'
@@ -261,6 +265,7 @@ export function EventDetailDrawer({
 
   const mailApi = useMailApi()
   const navigate = useNavigate()
+  const teamsEnabled = useTeamsEnabled()
 
   // Phase 2.5 §11.6 — userEmail 用于判 isOwner. 跟 Sidebar 同 query key,
   // react-query 缓存 share, settings 不会因 drawer 反复重拉.
@@ -863,6 +868,18 @@ export function EventDetailDrawer({
                   ) : joinNow ? (
                     <span>{MEETING_PROVIDER_LABEL[joinNow.provider]}</span>
                   ) : null}
+                </MetaRow>
+              )}
+
+              {teamsEnabled && (
+                <MetaRow
+                  icon={<MessageSquare size={13} strokeWidth={2} />}
+                  label={t('teams.meeting.sectionLabel', 'Teams 会议')}
+                >
+                  <CalendarTeamsSection
+                    occurrence={occurrence}
+                    onCloseParentDrawer={onClose}
+                  />
                 </MetaRow>
               )}
 

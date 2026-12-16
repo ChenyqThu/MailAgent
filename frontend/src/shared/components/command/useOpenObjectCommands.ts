@@ -4,10 +4,9 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { FileText, MessagesSquare, Users } from 'lucide-react'
+import { FileText, MessagesSquare } from 'lucide-react'
 
 import { MANUAL_CHAT_REPORT_AGENT_ID } from '@shared/api/reportBlocks'
-import { navigateToGroupSession } from '@shared/components/agents/groups/navigation'
 import { useReportConfig, useReportList } from '@shared/components/agents/hooks'
 import { reportNameOf } from '@shared/components/agents/reportName'
 import { titleOf } from '@shared/components/agents/sessionTitle'
@@ -16,7 +15,6 @@ import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { navigateToReport } from '@shared/navigation/registry'
 import { CHAT_SESSION_HIDE_SCOPE } from '@shared/state/active-chat'
-import { GROUP_SESSION_HIDE_SCOPE } from '@shared/state/groups-view'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import type { PaletteCommand } from '@shared/state/command-context'
 import { useCommandPalette } from '@shared/state/command-palette'
@@ -59,13 +57,6 @@ export function useOpenObjectCommands(): PaletteCommand[] {
     enabled
   })
   const hiddenChats = useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)
-  const hiddenGroups = useDeferredHidden(GROUP_SESSION_HIDE_SCOPE)
-  const { data: groups } = useQuery({
-    queryKey: qk.chat.groupOriginSessions(),
-    queryFn: () => api.chat.listAllSessions({ origin: 'group' }),
-    staleTime: STALE_MS,
-    enabled
-  })
   const { items: reports } = useReportList(undefined, { enabled })
   const { agents } = useReportConfig()
 
@@ -92,18 +83,6 @@ export function useOpenObjectCommands(): PaletteCommand[] {
           }))
       ),
       ...openCommands(
-        'openGroup',
-        Users,
-        (name) => t('palette.commands.openGroup', { name }),
-        (groups ?? [])
-          .filter((group) => !hiddenGroups.has(String(group.id)))
-          .map((group) => ({
-            id: String(group.id),
-            name: group.title?.trim() || t('groupChat.defaultTitle'),
-            open: () => navigateToGroupSession(navigate, group.id)
-          }))
-      ),
-      ...openCommands(
         'openReport',
         FileText,
         (name) => t('palette.commands.openReport', { name }),
@@ -116,5 +95,5 @@ export function useOpenObjectCommands(): PaletteCommand[] {
         }))
       )
     ]
-  }, [enabled, t, navigate, chats, hiddenChats, groups, hiddenGroups, reports, agents])
+  }, [enabled, t, navigate, chats, hiddenChats, reports, agents])
 }

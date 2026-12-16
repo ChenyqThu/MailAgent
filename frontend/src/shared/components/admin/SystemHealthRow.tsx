@@ -25,6 +25,8 @@ import { qk } from '@shared/lib/queryKeys'
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useAgentPendingCount, useCustomAgentsEnabled } from '@shared/components/agents/hooks'
+import { useTeamsEnabled, useTeamsStatus } from '@shared/components/teams/hooks'
+import { authExpiryLevel } from '@shared/lib/davmailThresholds'
 
 type Tone = 'ok' | 'warn' | 'fail' | 'unknown'
 
@@ -43,7 +45,13 @@ const VALUE_TEXT: Record<Tone, string> = {
 }
 
 /** 出问题时有地方可去的格子。去哪由所在页面决定（`onCellAction`）。 */
-export type HealthCellTarget = 'dead-letter' | 'davmail' | 'agent-pending' | 'kos-dead' | 'outbox'
+export type HealthCellTarget =
+  | 'dead-letter'
+  | 'davmail'
+  | 'teams'
+  | 'agent-pending'
+  | 'kos-dead'
+  | 'outbox'
 
 interface HealthItem {
   key: string
@@ -131,6 +139,11 @@ export function SystemHealthRow({
   const mailApi = useMailApi()
   const customAgentsEnabled = useCustomAgentsEnabled()
   const agentPending = useAgentPendingCount(customAgentsEnabled)
+  const teamsEnabled = useTeamsEnabled()
+  const teamsStatusQ = useTeamsStatus({
+    enabled: teamsEnabled,
+    refetchIntervalMs: teamsEnabled ? 30_000 : false
+  })
 
   const healthQ = useQuery({
     queryKey: qk.admin.health(),
@@ -213,6 +226,32 @@ export function SystemHealthRow({
             : level === 'ok'
               ? 'ok'
               : 'unknown'
+    })
+  }
+
+  // ③b Microsoft Teams —— 未启用且未连接时不占位。
+  if (teamsEnabled && teamsStatusQ.data) {
+    const ts = teamsStatusQ.data
+    const authState = String(ts.authState ?? 'AUTH_REQUIRED').toUpperCase()
+    const expiryLvl = authExpiryLevel(ts.authDaysLeft ?? null)
+    let tone: Tone = 'ok'
+    let val = t('admin.healthRow.davmail.ok')
+    if (authState === 'REAUTH_REQUIRED' || authState === 'AUTH_REQUIRED' || expiryLvl === 'critical') {
+      tone = 'fail'
+      val = t('admin.healthRow.teams.reauthRequired')
+    } else if (!ts.connected && !ts.syncPaused) {
+      tone = 'fail'
+      val = t('admin.healthRow.davmail.critical')
+    } else if (ts.syncPaused || ts.circuitState === 'OPEN' || expiryLvl === 'warning') {
+      tone = 'warn'
+      val = expiryLvl === 'warning' ? t('admin.healthRow.davmail.warning') : t('teams.freshness.paused')
+    }
+    items.push({
+      key: 'teams',
+      target: 'teams',
+      label: t('admin.healthRow.teamsLabel'),
+      value: val,
+      tone
     })
   }
 

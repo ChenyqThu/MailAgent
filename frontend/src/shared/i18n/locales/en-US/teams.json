@@ -1,0 +1,321 @@
+{
+  "teams": {
+    "filters": {
+      "ariaLabel": "Conversation filters",
+      "all": "All",
+      "attention": "Needs reply",
+      "mentions": "@Mentions",
+      "unread": "Unread",
+      "oneOnOne": "1:1",
+      "group": "Group",
+      "channel": "Channel",
+      "meeting": "Meeting"
+    },
+    "chatType": {
+      "oneOnOne": "1:1",
+      "group": "Group",
+      "channel": "Channel",
+      "meeting": "Meeting",
+      "notes": "Notes"
+    },
+    "policy": {
+      "full": "Full sync",
+      "mentions_only": "Mentions only",
+      "metadata_only": "Metadata only",
+      "ignored": "Ignored"
+    },
+    "sync": {
+      "pauseAction": "Pause Teams Sync",
+      "resumeAction": "Resume Sync",
+      "pausedToast": "Teams sync paused (zero outbound requests)",
+      "resumedToast": "Teams sync resumed",
+      "toggleFailed": "Failed to toggle Teams sync",
+      "syncNowAction": "Sync Now",
+      "triggeredToast": "Teams sync triggered",
+      "syncFailed": "Failed to trigger Teams sync",
+      "progressDiscovering": "Fetching Teams conversations…",
+      "progressMessages": "Syncing: {synced}/{total} chats · {messages} msgs",
+      "lastSyncedSummary": "Synced {time} · {count} chats"
+    },
+    "reauth": {
+      "quickBtn": "Re-authenticate",
+      "bannerExpired": "Teams sign-in expired (30-day session policy). Re-authenticate to resume sync.",
+      "bannerExpiring": "Teams sign-in expiring soon ({status})",
+      "dialogTitle": "Re-authenticate Microsoft Teams",
+      "dialogDesc": "Corporate policies typically enforce a 30-day re-login window. Sign in again to resume syncing without losing local history.",
+      "accountLabel": "Account",
+      "noAccount": "No active account",
+      "statusLabel": "Session status",
+      "expiredNow": "Expired / Re-auth required",
+      "expiresAtLabel": "Estimated expiry",
+      "lastRefreshLabel": "Last silent refresh",
+      "submitBtn": "Open Teams Sign-In",
+      "successToast": "Teams re-authenticated; syncing latest chats",
+      "failedTitle": "Teams re-authentication failed"
+    },
+    "search": {
+      "placeholder": "Search local Teams messages…",
+      "searching": "Searching…",
+      "resultCount": "{count, plural, one {# local match} other {# local matches}}",
+      "searchOlderOnTeams": "Search older messages on Teams",
+      "cjkTooShort": "Enter at least 2 Chinese characters to search",
+      "errorTitle": "Search failed",
+      "errorHint": "Please try again",
+      "emptyTitle": "No matching local messages",
+      "emptyHint": "Try “Search older messages on Teams” above to query server history"
+    },
+    "list": {
+      "unreadDot": "Unread messages",
+      "noPreview": "No message preview",
+      "needsReply": "{count, plural, one {# needs reply} other {# needs reply}}",
+      "errorTitle": "Couldn't load Teams conversations",
+      "errorHint": "Check local backend status and retry",
+      "emptyTitle": "No Teams conversations",
+      "emptyHint": "Conversations matching your filter will appear here once synced"
+    },
+    "header": {
+      "external": "External",
+      "externalMembersTip": "This conversation includes external or guest participants",
+      "memberCount": "{count, plural, one {# member} other {# members}}",
+      "refreshTip": "Refresh messages & avatars",
+      "layoutSplitTip": "Layout: My messages on right (click to switch to left-aligned)",
+      "layoutLeftTip": "Layout: All left-aligned (click to switch to split left/right)",
+      "layoutSplitSavedToast": "Switched to split left/right message layout",
+      "layoutLeftSavedToast": "Switched to compact left-aligned message layout",
+      "openAgent": "AI Agent",
+      "openAgentTip": "Open main AI Agent anchored to this Teams conversation",
+      "markReadSync": "Sync Read",
+      "markedReadSynced": "Marked as read and synced to Teams",
+      "markedReadLocal": "Updated local seen state",
+      "markReadFailed": "Failed to mark as read",
+      "openInTeams": "Open in Teams",
+      "forbiddenNotice": "Access forbidden for this external chat or meeting (retries paused)"
+    },
+    "freshness": {
+      "quasiRealtime": "Quasi-realtime (~10–30s refresh)",
+      "justSynced": "Synced just now · ~10–30s refresh",
+      "secondsAgo": "Synced {seconds}s ago · ~10–30s refresh",
+      "minutesAgo": "Synced {minutes}m ago · ~10–30s refresh",
+      "paused": "Teams sync paused",
+      "throttled": "Rate limited — sync throttled",
+      "reauthRequired": "Sign-in expired — re-authenticate in Settings"
+    },
+    "stream": {
+      "loadOlder": "Load older messages",
+      "loadOlderFailed": "Failed to load older messages",
+      "unreadDivider": "New messages",
+      "loadErrorTitle": "Failed to load messages",
+      "loadErrorHint": "Retry or check local storage",
+      "emptyTitle": "No messages yet",
+      "emptyHint": "Messages will appear here after syncing",
+      "emptyMentionsOnlyHint": "This chat is set to Mentions only — only messages mentioning you are synced"
+    },
+    "message": {
+      "unknownSender": "Unknown",
+      "mentionsMeBadge": "@You",
+      "edited": "(edited)",
+      "deleted": "This message was deleted",
+      "quotedFallback": "Quoted message",
+      "openInTeams": "Open in Microsoft Teams",
+      "quoteReply": "Quote reply",
+      "replyInThread": "Reply to thread",
+      "aiDraftReply": "Draft reply with AI",
+      "aiDraftReplyPrompt": "Read this Teams conversation and call teams_reply_propose to draft a reply for me (do not send) addressing {sender}'s message (message_id={messageId}: \"{excerpt}\").",
+      "recall": "Recall / delete",
+      "meBadge": "You",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "recallDialogTitle": "Delete this Teams message?",
+      "recallDialogDescription": "This will delete the message on Microsoft Teams and leave a deleted tombstone locally. This cannot be undone.",
+      "recallDialogConfirm": "Delete message",
+      "recalledToast": "Message deleted",
+      "recallFailed": "Failed to delete message",
+      "mediaGone": "Media deleted or unavailable",
+      "imageAlt": "Teams image",
+      "systemGroup": "{count, plural, one {# system / call event} other {# system / call events}}"
+    },
+    "outbound": {
+      "status": {
+        "draft": "Draft",
+        "proposed": "Proposed",
+        "queued": "Queued",
+        "sending": "Sending",
+        "sent": "Sent",
+        "unknown": "Verifying delivery…",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "discarded": "Discarded"
+      },
+      "queuedCountdown": "Sending in {seconds}s",
+      "queuedImminent": "Sending now…",
+      "undo": "Undo",
+      "cancelledToast": "Send cancelled",
+      "cancelFailed": "Failed to cancel send",
+      "unknownReconcileHint": "Confirming send outcome with Teams — never auto-retried",
+      "retry": "Retry",
+      "retriedToast": "Re-queued for sending",
+      "retryFailed": "Failed to retry message",
+      "discard": "Discard",
+      "discardedToast": "Message discarded",
+      "discardFailed": "Failed to discard message"
+    },
+    "composer": {
+      "placeholder": "Write a Markdown message, type @ to mention members…",
+      "ariaLabel": "Compose Teams message",
+      "replyingQuote": "Replying to {sender}",
+      "replyingThread": "Replying to channel thread",
+      "clearContext": "Clear reply context",
+      "mentionTitle": "Mention member",
+      "mentionTrigger": "Insert @ mention",
+      "mentionExternal": "External",
+      "mentionBot": "Bot",
+      "mentionEmpty": "No matching members",
+      "savingDraft": "Saving draft…",
+      "draftSaved": "Draft saved",
+      "draftSaveFailed": "Failed to save draft",
+      "send": "Send",
+      "sendUndoDelay": "{seconds}s undo window",
+      "sendImmediate": "Send now",
+      "sendShortcutHint": "{key} to send",
+      "sendQueuedToast": "Message queued for send",
+      "sendFailed": "Failed to send message",
+      "readOnlyNotice": "You do not have permission to send messages here",
+      "attachFile": "Attach file",
+      "aiAssist": "AI Draft",
+      "aiAssistDraftPrompt": "Read the latest messages in this Teams conversation and call teams_reply_propose to draft a reply for me (do not send).",
+      "uploadingAttachment": "Staging attachment…",
+      "attachmentTooLarge": "Attachments must be 15 MB or smaller",
+      "attachFailed": "Failed to stage attachment",
+      "removeAttachment": "Remove attachment {name}"
+    },
+    "attachment": {
+      "kind": {
+        "image": "Image",
+        "file": "File",
+        "card": "Card",
+        "sticker": "Sticker",
+        "recording": "Recording",
+        "link": "Link"
+      }
+    },
+    "channel": {
+      "showReplies": "Show {count, plural, one {# reply} other {# replies}}",
+      "hideReplies": "Hide {count, plural, one {# reply} other {# replies}}"
+    },
+    "drawer": {
+      "evidenceTitle": "Teams conversation",
+      "openInTab": "Open in Teams tab"
+    },
+    "disabled": {
+      "title": "Microsoft Teams is not enabled or connected",
+      "hint": "Teams integration is opt-in. Enable and sign in from Settings → Accounts.",
+      "openSettings": "Open Teams settings"
+    },
+    "emptySelection": {
+      "title": "Select a Teams conversation",
+      "hint": "Pick a 1:1 chat, group, channel, or meeting from the list or search local history"
+    },
+    "aiSidebar": {
+      "toggle": "Insights",
+      "title": "Conversation Insights",
+      "actionsTitle": "Actions",
+      "handToAgent": "Hand to Agent",
+      "handToAgentPrompt": "Review and help follow up on Microsoft Teams conversation \"{name}\" (ID: {conversationId}). Read recent messages and digests, then suggest next steps.",
+      "handToAgentToast": "Pre-filled Teams conversation context in AI Chat",
+      "linkToMatter": "Link to Matter",
+      "watchGroup": "Watch this group",
+      "watchingGroup": "Watching group",
+      "watchEnabledToast": "Group watch enabled",
+      "watchDisabledToast": "Group watch paused",
+      "watchFailed": "Failed to toggle group watch",
+      "digestTitle": "Conversation Digests",
+      "digestEmpty": "No digest segments yet",
+      "digestCitation": "Jump to #{id}",
+      "attentionTitle": "Needs Reply ({count})",
+      "attentionEmpty": "No open attention items",
+      "proposalsTitle": "Agent Proposed Drafts ({count})",
+      "proposalsEmpty": "No proposed drafts"
+    },
+    "attention": {
+      "reason": {
+        "mention": "Mentioned you",
+        "direct_question": "Direct question",
+        "ai_request": "Follow-up request"
+      },
+      "jump": "Jump",
+      "dismiss": "Dismiss",
+      "snooze": "Snooze 1h",
+      "dismissedToast": "Attention item dismissed",
+      "snoozedToast": "Snoozed for 1 hour",
+      "actionFailed": "Failed to update attention item"
+    },
+    "proposals": {
+      "neverAutoSendHint": "Agent-proposed drafts never auto-send",
+      "insertToComposer": "Insert into composer",
+      "insertedToast": "Inserted draft into composer",
+      "approveAndSend": "Approve & Send",
+      "approvedToast": "Approved draft queued for sending",
+      "approveFailed": "Failed to approve draft",
+      "discard": "Discard",
+      "audienceConfirmRequired": "Large (>10) or external audience requires explicit confirmation",
+      "audienceConfirmLabel": "Confirm sending to \"{name}\" ({count} members)"
+    },
+    "matterLink": {
+      "title": "Link Teams to Matter",
+      "searchPlaceholder": "Search matters…",
+      "linkedBadge": "Linked",
+      "linkAction": "Link",
+      "linkedToast": "Linked to matter \"{title}\"",
+      "linkFailed": "Failed to link matter",
+      "empty": "No active matters found",
+      "anchorConv": "Entire conversation",
+      "anchorMsg": "Message #{id}"
+    },
+    "meeting": {
+      "sectionLabel": "Teams Meeting",
+      "openChat": "Open Meeting Chat",
+      "unlink": "Unlink",
+      "unlinkedToast": "Unlinked Teams meeting chat",
+      "unlinkFailed": "Failed to unlink meeting chat",
+      "linkChat": "Link Teams Chat",
+      "linkPickerPlaceholder": "Search synced Teams conversations…",
+      "linkPickerEmpty": "No matching Teams conversations",
+      "linkAction": "Link",
+      "linkedToast": "Linked Teams meeting chat",
+      "linkFailed": "Failed to link Teams chat",
+      "notLinked": "No Teams meeting chat linked",
+      "externalForbidden": "Access restricted for external-tenant meeting chat or transcript",
+      "linkSource": {
+        "ics_xprop": "Matched via invite URL",
+        "teams_goid": "Matched via Teams calendar",
+        "manual": "Manually linked"
+      },
+      "transcriptsTitle": "Recordings & Transcripts",
+      "syncTranscripts": "Sync Transcripts",
+      "transcriptSyncedToast": "Transcripts synced",
+      "transcriptSyncFailed": "Failed to sync transcripts",
+      "transcriptMeta": "{count} entries · {speakers} speakers",
+      "viewTranscript": "View Transcript",
+      "openInLibrary": "Open in Library"
+    },
+    "transcript": {
+      "title": "Meeting Transcript",
+      "allSpeakers": "All speakers",
+      "searchPlaceholder": "Search transcript…",
+      "loadFailed": "Failed to load transcript",
+      "empty": "No matching transcript entries",
+      "speakerUnknown": "Unknown speaker"
+    },
+    "channels": {
+      "manageBtn": "Channels",
+      "title": "Teams Channels",
+      "refreshRemote": "Sync Channels",
+      "follow": "Follow (Full sync)",
+      "following": "Following",
+      "followedToast": "Channel followed (switched to full sync)",
+      "unfollowedToast": "Channel unfollowed (mentions only)",
+      "followFailed": "Failed to update channel follow state",
+      "empty": "No joined Teams channels found"
+    }
+  }
+}

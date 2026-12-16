@@ -1,0 +1,676 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { I18nextProvider } from 'react-i18next'
+import type { ToolCallMessagePartProps } from '@assistant-ui/react'
+
+import i18n from '@shared/i18n'
+import type {
+  TeamsAttentionItemDto,
+  TeamsConversationDetailDto,
+  TeamsDigestDto,
+  TeamsMessageDto,
+  TeamsOutboundItemDto,
+  TeamsStatusResponse
+} from '@shared/api/teams'
+import { TeamsReplyProposalCard } from '@shared/assistant/tools/teams/TeamsReplyProposalCard'
+import { TeamsSendApprovalCard } from '@shared/assistant/tools/teams/TeamsSendApprovalCard'
+import { buildToolA2UIPayload } from '@shared/assistant/tools/a2ui'
+import { resolveConversationContextSource } from '@shared/components/agents/conversationContextSource'
+import { TeamsConversationView } from '@shared/components/teams/TeamsConversationView'
+import { buildTeamsAttentionReplyItems } from '@shared/components/today/todaySections'
+import { TodaySurface } from '@shared/components/today/TodaySurface'
+import { useAIChatPanel } from '@shared/state/ai-chat-panel'
+import { resetTeamsWorkspace } from '@shared/state/teams'
+
+const mockStatus: TeamsStatusResponse = {
+  enabled: true,
+  connected: true,
+  authState: 'OK',
+  syncPaused: false,
+  circuitState: 'CLOSED',
+  circuitResetAtMs: null,
+  autoMarkReadOnView: false,
+  retentionDays: null,
+  account: {
+    accountId: 't1:8:orgid:me',
+    tenantId: 't1',
+    userMri: '8:orgid:me',
+    email: 'me@example.com',
+    displayName: 'Me',
+    region: 'amer',
+    teamsBaseUrl: 'https://teams.cloud.microsoft',
+    authState: 'OK',
+    lastRefreshAtMs: 1_768_919_000_000
+  },
+  attentionCount: 1,
+  legacyDirExists: false,
+  lastSyncAtMs: Date.now() - 4_000,
+  bridgePort: 18790,
+  queueDepth: { p0: 0, p1: 0, p2: 0 }
+}
+
+const mockConv: TeamsConversationDetailDto = {
+  accountId: 't1:8:orgid:me',
+  conversationId: '19:group-m3@thread.v2',
+  chatType: 'group',
+  topic: 'Customer Escalation',
+  displayName: 'Customer Escalation',
+  tenantId: 't1',
+  teamId: null,
+  teamName: null,
+  hasExternalMembers: true,
+  memberCount: 14,
+  serverReadHorizonId: 300,
+  localSeenThroughId: 301,
+  syncPolicyUser: null,
+  syncPolicyEffective: 'mentions_only',
+  aiPolicy: 'enabled',
+  isMuted: false,
+  isPinned: false,
+  isFavorite: false,
+  isUnread: true,
+  openAttentionCount: 1,
+  unreadMentionCount: 1,
+  lastMessageId: 301,
+  lastMessageAtMs: 1_768_920_000_000,
+  lastMessagePreview: 'Can you confirm ETA?',
+  lastSyncedAtMs: Date.now() - 4_000,
+  accessStatus: 'ok',
+  updatedAtMs: 1_768_920_000_000,
+  teamsWebUrl: 'https://teams.microsoft.com/l/chat/19%3Agroup-m3%40thread.v2',
+  composerDraft: null,
+  backfillFloorMs: null,
+  isWatched: false,
+  members: [
+    {
+      mri: '8:orgid:alice',
+      displayName: 'Alice Chen',
+      email: 'alice@example.com',
+      role: 'Member',
+      isExternal: false,
+      isBot: false,
+      resolvedAtMs: 1_768_919_000_000
+    },
+    {
+      mri: '8:orgid:guest-bob',
+      displayName: 'Bob Partner',
+      email: 'bob@partner.io',
+      role: 'Guest',
+      isExternal: true,
+      isBot: false,
+      resolvedAtMs: 1_768_919_000_000
+    }
+  ]
+}
+
+const mockMessages: TeamsMessageDto[] = [
+  {
+    id: 1,
+    accountId: 't1:8:orgid:me',
+    conversationId: '19:group-m3@thread.v2',
+    messageId: 301,
+    version: 301,
+    clientMessageId: null,
+    threadRootId: null,
+    kind: 'user',
+    messageType: 'RichText/Html',
+    senderMri: '8:orgid:alice',
+    senderName: 'Alice Chen',
+    isFromMe: false,
+    sentAtMs: 1_768_920_000_000,
+    editedAtMs: null,
+    deletedAtMs: null,
+    subject: null,
+    importance: null,
+    contentText: '@Me Can you confirm ETA?',
+    contentHtml: null,
+    quotedMessageId: null,
+    quotedPreview: null,
+    mentionsMe: true,
+    hasAttachments: false,
+    mentions: [],
+    attachments: [],
+    reactions: null,
+    replies: [],
+    replyCount: 0,
+    teamsWebUrl: 'https://teams.microsoft.com/l/message/19%3Agroup-m3%40thread.v2/301'
+  }
+]
+
+const mockDigests: TeamsDigestDto[] = [
+  {
+    id: 11,
+    accountId: 't1:8:orgid:me',
+    conversationId: mockConv.conversationId,
+    firstMessageId: 300,
+    lastMessageId: 301,
+    memberMessageIds: [300, 301],
+    segmenterVersion: 'v1',
+    status: 'open',
+    aiSummary: 'Alice asked for the release ETA for Customer Escalation.',
+    aiTopics: [{ title: 'ETA', summary: 'Confirmation requested on release readiness' }],
+    citations: [{ messageId: 301, senderName: 'Alice Chen', sentAtMs: 1_768_920_000_000 }],
+    createdAtMs: 1_768_920_010_000,
+    updatedAtMs: 1_768_920_010_000
+  }
+]
+
+const mockAttentionItem: TeamsAttentionItemDto = {
+  id: 51,
+  accountId: 't1:8:orgid:me',
+  conversationId: mockConv.conversationId,
+  conversationDisplayName: 'Customer Escalation',
+  chatType: 'group',
+  triggerMessageId: 301,
+  triggerThreadRootId: null,
+  triggerSenderMri: '8:orgid:alice',
+  triggerSenderName: 'Alice Chen',
+  triggerPreview: 'Can you confirm ETA?',
+  triggerSentAtMs: 1_768_920_000_000,
+  reason: 'mention',
+  state: 'open',
+  answeredByMessageId: null,
+  snoozedUntilMs: null,
+  updatedAtMs: 1_768_920_000_000,
+  teamsWebUrl: 'https://teams.microsoft.com/l/message/19%3Agroup-m3%40thread.v2/301'
+}
+
+const mockProposal: TeamsOutboundItemDto = {
+  outboundId: 'out-prop-1',
+  clientMessageId: null,
+  conversationId: mockConv.conversationId,
+  replyRootId: null,
+  quotedMessageId: 301,
+  bodyMarkdown: 'ETA is 5pm PST today.',
+  mentions: [],
+  origin: 'agent',
+  status: 'proposed',
+  sendAtMs: null,
+  serverMessageId: null,
+  errorCode: null,
+  errorMessage: null,
+  createdAtMs: 1_768_920_020_000,
+  updatedAtMs: 1_768_920_020_000
+}
+
+const apiMocks = {
+  status: vi.fn(),
+  updateSettings: vi.fn(),
+  listConversations: vi.fn(),
+  getConversation: vi.fn(),
+  updatePolicy: vi.fn(),
+  listMessages: vi.fn(),
+  markSeen: vi.fn(),
+  saveDraft: vi.fn(),
+  sendMessage: vi.fn(),
+  listOutbound: vi.fn(),
+  cancelOutbound: vi.fn(),
+  retryOutbound: vi.fn(),
+  discardOutbound: vi.fn(),
+  deleteMessage: vi.fn(),
+  listDigests: vi.fn(),
+  listAttention: vi.fn(),
+  dismissAttention: vi.fn(),
+  snoozeAttention: vi.fn(),
+  createProposal: vi.fn(),
+  approveProposal: vi.fn(),
+  sendApproved: vi.fn(),
+  setWatch: vi.fn(),
+  search: vi.fn()
+}
+
+const mattersApiMocks = {
+  list: vi.fn(),
+  lookupResourceLinks: vi.fn(),
+  linkResource: vi.fn()
+}
+
+const mailApiMocks = {
+  report: { listRuns: vi.fn(), list: vi.fn() },
+  today: { get: vi.fn(), dismiss: vi.fn(), undo: vi.fn() },
+  calendar: { listAgenda: vi.fn() }
+}
+
+const navigateMock = vi.fn()
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    useNavigate: () => navigateMock,
+    useRouter: () => ({ navigate: navigateMock })
+  }
+})
+
+vi.mock('@shared/api/teams', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shared/api/teams')>()
+  return {
+    ...actual,
+    getTeamsApi: () => apiMocks
+  }
+})
+
+vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shared/components/matters/hooks')>()
+  return {
+    ...actual,
+    useMattersApi: () => mattersApiMocks,
+    useMattersEnabled: () => false,
+    usePendingMatterUpdates: () => ({ data: [], isPending: false, isError: false, refetch: vi.fn() }),
+    useGlobalAttention: () => ({ data: [], isPending: false, isError: false, refetch: vi.fn() }),
+    useLiveItemDispatches: () => ({ data: [], isPending: false, isError: false, refetch: vi.fn() }),
+    matterLiveListOptions: () => ({
+      queryKey: ['matters', 'list'],
+      queryFn: async () => ({ items: [], next_cursor: null })
+    })
+  }
+})
+
+vi.mock('@shared/hooks/useMailApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shared/hooks/useMailApi')>()
+  return {
+    ...actual,
+    useMailApi: () => mailApiMocks
+  }
+})
+
+vi.mock('@shared/components/agents/hooks', () => ({
+  useReportConfig: () => ({ agents: [] })
+}))
+
+vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
+  localOlsonTz: () => 'America/Los_Angeles',
+  useCalendarAgenda: () => ({ data: [], isPending: false, isError: false, refetch: vi.fn() })
+}))
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
+  return {
+    ...actual,
+    useNavigate: () => vi.fn()
+  }
+})
+
+vi.mock('@shared/components/command/registerPaletteCommands', () => ({
+  useRegisterPaletteCommands: () => {}
+}))
+
+const postApprovalEditMock = vi.fn().mockResolvedValue(undefined)
+
+vi.mock('@shared/assistant/tools/_cardShell.lib', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shared/assistant/tools/_cardShell.lib')>()
+  return {
+    ...actual,
+    postApprovalEdit: (...args: unknown[]) => postApprovalEditMock(...args)
+  }
+})
+
+function Wrapper({ children }: { children: React.ReactNode }): React.ReactElement {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } }
+  })
+  return (
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    </I18nextProvider>
+  )
+}
+
+describe('TeamsAiSidebar inside TeamsConversationView', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en-US')
+    resetTeamsWorkspace()
+    useAIChatPanel.getState().hideChatModal()
+    vi.clearAllMocks()
+    apiMocks.status.mockResolvedValue(mockStatus)
+    apiMocks.getConversation.mockResolvedValue(mockConv)
+    apiMocks.listMessages.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'group',
+      items: mockMessages,
+      total: 1,
+      has_more: false,
+      next_cursor: null,
+      hasOlder: false,
+      hasNewer: false,
+      oldestCursor: 301,
+      newestCursor: 301,
+      fetchedFromBridge: false,
+      bridgeStatus: null
+    })
+    apiMocks.markSeen.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      localSeenThroughId: 301,
+      serverReadHorizonId: null,
+      syncedToTeams: false
+    })
+    apiMocks.listOutbound.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [mockProposal],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.listDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: mockDigests,
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.listAttention.mockResolvedValue({
+      items: [mockAttentionItem],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.dismissAttention.mockResolvedValue({ ...mockAttentionItem, state: 'dismissed' })
+    apiMocks.snoozeAttention.mockResolvedValue({ ...mockAttentionItem, state: 'snoozed' })
+    apiMocks.approveProposal.mockResolvedValue({ ...mockProposal, status: 'queued' })
+    apiMocks.discardOutbound.mockResolvedValue({ ...mockProposal, status: 'discarded' })
+    apiMocks.setWatch.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      watched: true,
+      syncPolicyEffective: 'full'
+    })
+    mattersApiMocks.list.mockResolvedValue({
+      items: [{ public_id: 'm-1', title: 'Q4 Escalation', version: 3, status: 'active' }]
+    })
+    mattersApiMocks.lookupResourceLinks.mockResolvedValue({ results: {} })
+    mattersApiMocks.linkResource.mockResolvedValue({ ok: true })
+  })
+
+  afterEach(() => cleanup())
+
+  test('renders digest citations, open attention controls, proposed drafts (audience confirm + insert + approve + discard), and actions (Hand to Agent, Link to Matter, Watch)', async () => {
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    // Insights sidebar is expanded by default
+    await waitFor(() => expect(screen.getByTestId('teams-ai-sidebar')).toBeTruthy())
+
+    // Opening pinned right-side AI drawer auto-collapses the Insights sidebar; toggling Insights closes AI drawer
+    useAIChatPanel.getState().setMode('sidebar')
+    useAIChatPanel.getState().openTeamsChat({
+      conversationId: mockConv.conversationId,
+      title: mockConv.displayName
+    })
+    await waitFor(() => expect(screen.queryByTestId('teams-ai-sidebar')).toBeNull())
+
+    fireEvent.click(screen.getByTestId('teams-ai-sidebar-toggle'))
+    await waitFor(() => expect(screen.getByTestId('teams-ai-sidebar')).toBeTruthy())
+    expect(useAIChatPanel.getState().visible).toBe(false)
+
+    // Digest + clickable citation
+    await waitFor(() => expect(screen.getByTestId('teams-digest-card')).toBeTruthy())
+    expect(screen.getByTestId('teams-digest-citation-btn')).toBeTruthy()
+
+    // Open attention actions (snooze + dismiss)
+    await waitFor(() => expect(screen.getByTestId('teams-sidebar-attention-item')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('teams-attention-snooze-btn'))
+    await waitFor(() => expect(apiMocks.snoozeAttention).toHaveBeenCalledWith(51, { minutes: 60 }))
+    fireEvent.click(screen.getByTestId('teams-attention-dismiss-btn'))
+    await waitFor(() => expect(apiMocks.dismissAttention).toHaveBeenCalledWith(51))
+
+    // Proposed draft: Approve blocked until Floor #8 audience confirmation checked
+    const approveBtn = screen.getByTestId('teams-proposal-approve-btn') as HTMLButtonElement
+    expect(approveBtn.disabled).toBe(true)
+
+    // Insert into composer
+    fireEvent.click(screen.getByTestId('teams-proposal-insert-btn'))
+    const composer = screen.getByTestId('teams-composer-input') as HTMLTextAreaElement
+    await waitFor(() => expect(composer.value).toBe('ETA is 5pm PST today.'))
+
+    // Confirm audience -> Approve & Send
+    fireEvent.click(screen.getByTestId('teams-proposal-audience-confirm'))
+    expect(approveBtn.disabled).toBe(false)
+    fireEvent.click(approveBtn)
+    await waitFor(() =>
+      expect(apiMocks.approveProposal).toHaveBeenCalledWith('out-prop-1', {
+        audienceConfirmed: true
+      })
+    )
+
+    // Watch group
+    fireEvent.click(screen.getByTestId('teams-ai-watch-btn'))
+    await waitFor(() =>
+      expect(apiMocks.setWatch).toHaveBeenCalledWith(mockConv.conversationId, true)
+    )
+
+    // Link to Matter binds native conv: anchor under provider='msteams'
+    fireEvent.click(screen.getByTestId('teams-ai-link-matter'))
+    const linkSubmit = await screen.findByTestId('teams-matter-link-submit')
+    fireEvent.click(linkSubmit)
+    await waitFor(() =>
+      expect(mattersApiMocks.linkResource).toHaveBeenCalledWith(
+        'm-1',
+        expect.objectContaining({
+          provider: 'msteams',
+          external_key: `conv:${mockConv.conversationId}`,
+          confirmed: true
+        }),
+        { expectedVersion: 3 }
+      )
+    )
+
+    // Hand to Agent opens chat dock with prompt (and auto-collapses pinned Insights sidebar)
+    fireEvent.click(screen.getByTestId('teams-ai-hand-to-agent'))
+    expect(useAIChatPanel.getState().visible).toBe(true)
+    expect(useAIChatPanel.getState().pendingPrompt?.text).toContain(mockConv.conversationId)
+    await waitFor(() => expect(screen.queryByTestId('teams-ai-sidebar')).toBeNull())
+  })
+})
+
+describe('TeamsSendApprovalCard 10 Structural Security Floors & A2UI', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en-US')
+    vi.clearAllMocks()
+    apiMocks.getConversation.mockResolvedValue(mockConv)
+  })
+
+  afterEach(() => cleanup())
+
+  test('maps teams_prepare_send via A2UI, shows cross-conv warning & URLs, enforces audience confirm, and posts body + audience_confirmed edit', async () => {
+    const args = {
+      conversation_id: mockConv.conversationId,
+      quoted_message_id: 301,
+      body_markdown: 'Check https://status.example.com/incident-42 before approving.',
+      mentions: [{ mri: '8:orgid:alice', display_name: 'Alice Chen', mention_type: 'person' }]
+    }
+    const result = {
+      conversation_id: mockConv.conversationId,
+      conversation_name: 'Customer Escalation',
+      chat_type: 'group',
+      member_count: 14,
+      has_external_members: true,
+      requires_audience_confirm: true,
+      cross_conversation_warning: 'Read from another chat 19:other@thread.v2',
+      detected_urls: ['https://status.example.com/incident-42'],
+      resolved_mentions: [{ mri: '8:orgid:alice', display_name: 'Alice Chen' }],
+      body_markdown: args.body_markdown
+    }
+
+    const payload = buildToolA2UIPayload('teams_prepare_send', { args, result })
+    expect(payload?.component).toBe('TeamsSendApprovalCard')
+
+    const respondToApproval = vi.fn().mockResolvedValue(undefined)
+    const partProps = {
+      toolCallId: 'tc-teams-1',
+      toolName: 'teams_prepare_send',
+      args,
+      result: undefined,
+      approval: { id: 'apr-1' },
+      status: { type: 'requires-action', reason: 'tool-calls' },
+      respondToApproval
+    } as unknown as ToolCallMessagePartProps
+
+    render(
+      <Wrapper>
+        <TeamsSendApprovalCard {...partProps} />
+      </Wrapper>
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId('teams-approval-conv-name').textContent).toBe('Customer Escalation')
+    )
+    expect(screen.getByTestId('teams-approval-urls').textContent).toContain(
+      'https://status.example.com/incident-42'
+    )
+    expect(screen.getByTestId('teams-approval-mentions').textContent).toContain('@Alice Chen')
+
+    // Audience confirm checkbox required (14 members + external)
+    const approveBtn = screen.getByRole('button', { name: 'Approve & Send' }) as HTMLButtonElement
+    expect(approveBtn.disabled).toBe(true)
+
+    fireEvent.click(screen.getByTestId('teams-approval-audience-confirm'))
+    expect(approveBtn.disabled).toBe(false)
+
+    fireEvent.change(screen.getByTestId('teams-approval-body'), {
+      target: { value: 'Edited body with https://status.example.com/incident-42' }
+    })
+    fireEvent.click(approveBtn)
+
+    await waitFor(() =>
+      expect(postApprovalEditMock).toHaveBeenCalledWith('tc-teams-1', {
+        body_markdown: 'Edited body with https://status.example.com/incident-42',
+        audience_confirmed: true
+      })
+    )
+    await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
+  })
+})
+
+describe('/today Teams attention drawer integration', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en-US')
+    vi.clearAllMocks()
+    apiMocks.status.mockResolvedValue(mockStatus)
+    apiMocks.getConversation.mockResolvedValue(mockConv)
+    apiMocks.listMessages.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'group',
+      items: mockMessages,
+      total: 1,
+      has_more: false,
+      next_cursor: null,
+      hasOlder: false,
+      hasNewer: false,
+      oldestCursor: 301,
+      newestCursor: 301,
+      fetchedFromBridge: false,
+      bridgeStatus: null
+    })
+    apiMocks.listOutbound.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [],
+      total: 0,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.listDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [],
+      total: 0,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.listAttention.mockResolvedValue({
+      items: [mockAttentionItem],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.markSeen.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      localSeenThroughId: 301,
+      serverReadHorizonId: null,
+      syncedToTeams: false
+    })
+    mailApiMocks.report.listRuns.mockResolvedValue({ items: [] })
+    mailApiMocks.report.list.mockResolvedValue({ items: [] })
+    mailApiMocks.today.get.mockResolvedValue({
+      reply: [],
+      nextHardPoint: null,
+      teamsAttention: [mockAttentionItem]
+    })
+  })
+
+  afterEach(() => cleanup())
+
+  test('buildTeamsAttentionReplyItems + clicking a Teams attention row in /today opens shared TeamsConversationView host="drawer"', async () => {
+    const items = buildTeamsAttentionReplyItems([mockAttentionItem], Date.now(), i18n.t)
+    expect(items).toHaveLength(1)
+    expect(items[0].source).toBe('teams')
+    expect(items[0].link.kind).toBe('teams')
+
+    render(
+      <Wrapper>
+        <TodaySurface />
+      </Wrapper>
+    )
+
+    const teamsRow = await screen.findByText('Customer Escalation')
+    fireEvent.click(teamsRow)
+
+    const drawer = await screen.findByTestId('today-teams-drawer')
+    expect(drawer).toBeTruthy()
+    const view = await screen.findByTestId('teams-conversation-view')
+    expect(view.getAttribute('data-teams-host')).toBe('drawer')
+  })
+
+  test('TeamsReplyProposalCard fills reply into TeamsComposer and resolveConversationContextSource prioritizes teams over stale email', async () => {
+    const src = resolveConversationContextSource({
+      sessionMatter: null,
+      sessionMatterUnresolved: false,
+      matterSeed: null,
+      teamsSeed: { conversationId: mockConv.conversationId, title: 'Customer Escalation' },
+      activeEmailId: 999
+    })
+    expect(src).toEqual({
+      kind: 'teams',
+      target: { conversationId: mockConv.conversationId, title: 'Customer Escalation' }
+    })
+
+    const proposalProps = {
+      type: 'tool-call',
+      toolCallId: 'tc-prop-1',
+      toolName: 'teams_reply_propose',
+      argsText: '',
+      args: {
+        conversation_id: mockConv.conversationId,
+        body_markdown: 'Proposed reply from Main Agent'
+      },
+      result: {
+        outbound_id: 'out-prop-99',
+        status: 'proposed',
+        conversation_id: mockConv.conversationId
+      },
+      status: { type: 'complete' },
+      addResult: vi.fn(),
+      resume: vi.fn()
+    } as unknown as ToolCallMessagePartProps
+
+    render(
+      <Wrapper>
+        <div>
+          <TeamsReplyProposalCard {...proposalProps} />
+          <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+        </div>
+      </Wrapper>
+    )
+
+    const proposalInput = (await screen.findByTestId(
+      'teams-reply-proposal-textarea'
+    )) as HTMLTextAreaElement
+    expect(proposalInput.value).toBe('Proposed reply from Main Agent')
+
+    fireEvent.click(screen.getByTestId('teams-reply-proposal-fill-btn'))
+    const composer = (await screen.findByTestId('teams-composer-input')) as HTMLTextAreaElement
+    await waitFor(() => expect(composer.value).toBe('Proposed reply from Main Agent'))
+  })
+})

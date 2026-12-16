@@ -55,7 +55,9 @@ import { ComposeNewModal } from './components/email/compose/ComposeNewModal'
 import { NewEventHost } from './components/calendar/NewEventHost'
 import { FeedbackDialog } from './components/feedback/FeedbackDialog'
 import { DavMailReauthDialog } from './components/davmail/DavMailReauthDialog'
+import { TeamsReauthDialog } from './components/teams/TeamsReauthDialog'
 import { useDavMailReauthStore } from './state/davmail-reauth'
+import { useTeamsReauthStore } from './state/teams-reauth'
 import { useMatterNavigation } from './components/matters/navigation'
 // task 08-20-notification-center M2 批 B4 — 系统通知点击深跳：main 的通知 fanout 经
 // 'notifications:navigate' 送来通知行 payload，这里用**单源解析器**收窄（不另抄判据）。
@@ -258,6 +260,10 @@ function useNotificationClickNavigation(): void {
         useDavMailReauthStore.getState().openDialog()
         return
       }
+      if (link.type === 'teams_reauth') {
+        useTeamsReauthStore.getState().openDialog()
+        return
+      }
       if (link.type === 'email') {
         useActiveEmail.getState().setActive(link.emailId, { navTarget: true })
         void navigate({ to: '/' })
@@ -304,6 +310,8 @@ function RootLayout(): React.ReactElement {
       <FeedbackDialog />
       {/* DavMail 重新认证弹窗 — 全局单实例, 入口在设置-账户 / 看板卡片 / 认证类通知。 */}
       <DavMailReauthDialog />
+      {/* Teams 重新认证弹窗 — 全局单实例, 入口在 Teams 对话列表 / 看板卡片 / 设置-账户 / 通知。 */}
+      <TeamsReauthDialog />
       {PopmenuShowcaseMount !== null && (
         <Suspense fallback={null}>
           <PopmenuShowcaseMount />
@@ -387,13 +395,13 @@ const sessionsRoute = createRoute({
   )
 })
 
-// /groups — 群聊域（09-02 对话域拆分：从 `/sessions` 的「AI｜群聊」分段里拆出来）。
-// 无搜索参数：选中哪个群是 groups-view store 的会话内状态，不进 URL（与 `/sessions`
-// 选中哪个会话同口径）。
+// /groups — 群聊域已下线，重访时兼容重定向至 `/sessions`。
 const groupsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/groups',
-  component: lazyRouteComponent(() => import('./components/layout/GroupsLayout'), 'GroupsLayout')
+  beforeLoad: () => {
+    throw redirect({ to: '/sessions', replace: true })
+  }
 })
 
 // /agents — 团队域（智能体清单与配置）。08-27 P3：报告与对话拆成各自的一级域
@@ -442,6 +450,12 @@ const mattersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/matters',
   component: lazyRouteComponent(() => import('./components/layout/MattersLayout'), 'MattersLayout')
+})
+
+const teamsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/teams',
+  component: lazyRouteComponent(() => import('./components/layout/TeamsLayout'), 'TeamsLayout')
 })
 
 // /search — 「新标签页」搜索标签（08-27 P2 补批 Lane S）的承载路由。⌘T / 标签条「+」
@@ -536,8 +550,8 @@ const adminLlmRoute = createRoute({
     search.focus === 'kos' ? { focus: 'kos' } : {}
 })
 
-// /admin/kanban?focus=deadLetter|davmail|outbox — 直达看板里的某个区块。
-export type KanbanFocus = 'deadLetter' | 'davmail' | 'outbox'
+// /admin/kanban?focus=deadLetter|davmail|teams|outbox — 直达看板里的某个区块。
+export type KanbanFocus = 'deadLetter' | 'davmail' | 'teams' | 'outbox'
 
 const adminKanbanRoute = createRoute({
   getParentRoute: () => adminRoute,
@@ -545,7 +559,9 @@ const adminKanbanRoute = createRoute({
   component: lazyRouteComponent(() => import('./components/layout/AdminLayout'), 'AdminLayout'),
   validateSearch: (search: Record<string, unknown>): { focus?: KanbanFocus } => {
     const focus = search.focus
-    return focus === 'deadLetter' || focus === 'davmail' || focus === 'outbox' ? { focus } : {}
+    return focus === 'deadLetter' || focus === 'davmail' || focus === 'teams' || focus === 'outbox'
+      ? { focus }
+      : {}
   }
 })
 
@@ -638,6 +654,7 @@ export const router = createRouter({
     agentsRoute,
     reportsRoute.addChildren([reportDetailRoute]),
     mattersRoute,
+    teamsRoute,
     searchRoute,
     browserRoute,
     contactsRoute,

@@ -40,6 +40,9 @@ import { offerUndo } from '@shared/lib/deferredCommit'
 import { formatMatterDateTime } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
+import { useTeamsWorkspace } from '@shared/state/teams'
+import { TeamsConversationView } from '@shared/components/teams/TeamsConversationView'
+import { parseTeamsMatterAnchor } from '@shared/components/teams/teamsMessageHelpers'
 import { toastSuccess } from '@shared/state/toast'
 import { useToastInset } from '@shared/state/toast-inset'
 
@@ -280,9 +283,14 @@ export function ResourceDrawer({
     (resource.kind === 'doc' && DOC_PROVIDER_ICONS[resource.provider.toLowerCase()]) ||
     RESOURCE_KIND_ICONS[resource.kind]
   const KindIcon = (isLibraryFile && LIBRARY_RESOURCE_ICON) || RESOURCE_KIND_ICONS[resource.kind]
+  const isTeamsResource = resource.provider.toLowerCase() === 'msteams'
+  const teamsAnchor = isTeamsResource ? parseTeamsMatterAnchor(resource.external_key) : null
   const canonicalUrl = resource.canonical_url
   const canOpenSource =
-    Boolean(canonicalUrl) || (mailId !== null && Number.isFinite(mailId)) || libraryFileId !== null
+    Boolean(canonicalUrl) ||
+    (mailId !== null && Number.isFinite(mailId)) ||
+    libraryFileId !== null ||
+    teamsAnchor !== null
   const metadata = resource.metadata ?? {}
   const excerpt = resourceExcerpt(metadata)
   // V3-16 —— 摘要是 v56 真列（批 M4），不是 metadata 里的缓存摘录。三键可能整组缺失
@@ -335,6 +343,15 @@ export function ResourceDrawer({
       // navTarget：跨域跳转目标可能不在当前列表，豁免 active-reset（08-27 标签工作区）。
       setActiveEmail(mailId, { navTarget: true })
       void navigate({ to: '/' })
+      onClose()
+      return
+    }
+    if (teamsAnchor !== null) {
+      useTeamsWorkspace.getState().selectConversation(teamsAnchor.conversationId, {
+        title: resource.title || undefined,
+        focusMessageId: teamsAnchor.focusMessageId
+      })
+      void navigate({ to: '/teams' })
       onClose()
       return
     }
@@ -537,6 +554,28 @@ export function ResourceDrawer({
             </div>
           </section>
 
+          {teamsAnchor ? (
+            <section>
+              <h3 className="mb-2 text-meta font-semibold uppercase tracking-[0.08em] text-ink-fg-2">
+                {t('teams.drawer.evidenceTitle')}
+              </h3>
+              <TeamsConversationView
+                host="drawer"
+                conversationId={teamsAnchor.conversationId}
+                focusMessageId={teamsAnchor.focusMessageId}
+                focusThreadRootId={teamsAnchor.focusThreadRootId}
+                onOpenInTab={(convId, msgId) => {
+                  useTeamsWorkspace.getState().selectConversation(convId, {
+                    title: resource.title || undefined,
+                    focusMessageId: msgId ?? null
+                  })
+                  void navigate({ to: '/teams' })
+                  onClose()
+                }}
+              />
+            </section>
+          ) : null}
+
           {/* V3-16 —— 资料摘要：这份资料**在说什么**的一到三句概括（`resource.sum`），
               标题右侧标注它的出处。与下面的「缓存摘录」是两个概念。 */}
           <section>
@@ -655,7 +694,7 @@ export function ResourceDrawer({
                       {t('matters.resource.versionTrail.emptyNoHistory')}
                     </p>
                   )}
-                  <p className="mt-2.5 flex gap-1.5 text-micro leading-[1.65] text-ink-fg-3">
+                  <p className="mt-2.5 flex gap-1.5 text-aux leading-[1.65] text-ink-fg-3">
                     <Info size={12} className="mt-0.5 shrink-0" />
                     <span>{t('matters.resource.versionTrail.footnote', { name: sourceName })}</span>
                   </p>

@@ -1,0 +1,321 @@
+{
+  "teams": {
+    "filters": {
+      "ariaLabel": "会话筛选",
+      "all": "全部",
+      "attention": "待处理",
+      "mentions": "提及我",
+      "unread": "未读",
+      "oneOnOne": "单聊",
+      "group": "群聊",
+      "channel": "频道",
+      "meeting": "会议"
+    },
+    "chatType": {
+      "oneOnOne": "单聊",
+      "group": "群聊",
+      "channel": "频道",
+      "meeting": "会议",
+      "notes": "备忘"
+    },
+    "policy": {
+      "full": "全量同步",
+      "mentions_only": "仅同步提及",
+      "metadata_only": "仅同步元数据",
+      "ignored": "已忽略"
+    },
+    "sync": {
+      "pauseAction": "暂停同步",
+      "resumeAction": "恢复同步",
+      "pausedToast": "已暂停 Teams 同步（零出网请求）",
+      "resumedToast": "已恢复 Teams 同步",
+      "toggleFailed": "切换 Teams 同步状态失败",
+      "syncNowAction": "立即同步",
+      "triggeredToast": "已触发 Teams 同步",
+      "syncFailed": "触发 Teams 同步失败",
+      "progressDiscovering": "正在拉取 Teams 会话列表…",
+      "progressMessages": "同步中：{synced}/{total} 个会话 · {messages} 条消息",
+      "lastSyncedSummary": "上次同步 {time} · {count} 个会话"
+    },
+    "reauth": {
+      "quickBtn": "重新登录授权",
+      "bannerExpired": "Teams 登录已过期（或企业 30 天会话到期），请重新授权以恢复同步",
+      "bannerExpiring": "Teams 登录即将到期（{status}）",
+      "dialogTitle": "重新登录 Microsoft Teams",
+      "dialogDesc": "按企业安全策略（常见 30 天上限），授权过期后需重新完成一次交互登录；已有本地历史不受影响，登录成功后将自动续传最新会话。",
+      "accountLabel": "当前账号",
+      "noAccount": "未记录账号",
+      "statusLabel": "凭据状态",
+      "expiredNow": "已过期 / 需重新登录",
+      "expiresAtLabel": "预计到期时间",
+      "lastRefreshLabel": "上次静默刷新",
+      "submitBtn": "打开 Teams 登录窗口",
+      "successToast": "Teams 重新授权成功，正在同步最新消息",
+      "failedTitle": "Teams 重新授权失败"
+    },
+    "search": {
+      "placeholder": "搜索本地 Teams 消息…",
+      "searching": "正在搜索…",
+      "resultCount": "{count} 条本地结果",
+      "searchOlderOnTeams": "在 Teams 上搜更早消息",
+      "cjkTooShort": "中文检索至少需要 2 个字",
+      "errorTitle": "搜索失败",
+      "errorHint": "请稍后重试",
+      "emptyTitle": "没有匹配的本地消息",
+      "emptyHint": "可点击上方「在 Teams 上搜更早消息」查询服务端历史"
+    },
+    "list": {
+      "unreadDot": "有未读消息",
+      "noPreview": "暂无消息预览",
+      "needsReply": "{count} 条待回复",
+      "errorTitle": "无法加载 Teams 会话",
+      "errorHint": "请检查后台服务连接后重试",
+      "emptyTitle": "暂无 Teams 会话",
+      "emptyHint": "同步完成后，符合筛选条件的对话会显示在这里"
+    },
+    "header": {
+      "external": "含外部成员",
+      "externalMembersTip": "此会话包含外部租户或访客成员",
+      "memberCount": "{count} 位成员",
+      "refreshTip": "刷新会话消息与头像",
+      "layoutSplitTip": "当前：我的消息居右（点击切换为全部居左）",
+      "layoutLeftTip": "当前：消息全部居左（点击切换为我的消息居右）",
+      "layoutSplitSavedToast": "已切换为左右分列气泡布局（我的消息居右）",
+      "layoutLeftSavedToast": "已切换为同侧紧凑布局（消息全部居左）",
+      "openAgent": "AI 助手",
+      "openAgentTip": "在右下角唤出主 Agent 带着此会话上下文对话",
+      "markReadSync": "同步已读",
+      "markedReadSynced": "已标为已读并同步到 Teams",
+      "markedReadLocal": "已更新本地已读位置",
+      "markReadFailed": "标为已读失败",
+      "openInTeams": "在 Teams 打开",
+      "forbiddenNotice": "无权限访问此外部会话或会议聊天（已停止同步重试）"
+    },
+    "freshness": {
+      "quasiRealtime": "准实时同步（约 10–30 秒）",
+      "justSynced": "刚刚同步 · 约 10–30 秒刷新",
+      "secondsAgo": "{seconds} 秒前同步 · 约 10–30 秒刷新",
+      "minutesAgo": "{minutes} 分钟前同步 · 约 10–30 秒刷新",
+      "paused": "Teams 同步已暂停",
+      "throttled": "请求被限流，同步已暂时降频",
+      "reauthRequired": "登录状态已失效，请前往设置重新登录"
+    },
+    "stream": {
+      "loadOlder": "加载更早的历史消息",
+      "loadOlderFailed": "加载更早消息失败",
+      "unreadDivider": "以下为未读消息",
+      "loadErrorTitle": "消息流加载失败",
+      "loadErrorHint": "请重试或检查本地存储状态",
+      "emptyTitle": "暂无消息",
+      "emptyHint": "同步后将显示此会话的消息",
+      "emptyMentionsOnlyHint": "当前会话为「仅同步提及」策略，仅拉取提及你的消息"
+    },
+    "message": {
+      "unknownSender": "未知成员",
+      "mentionsMeBadge": "@我",
+      "edited": "(已编辑)",
+      "deleted": "该消息已被删除",
+      "quotedFallback": "引用了一条消息",
+      "openInTeams": "在 Teams 中打开此消息",
+      "quoteReply": "引用回复",
+      "replyInThread": "回复此主题",
+      "aiDraftReply": "用 AI 拟定回复",
+      "aiDraftReplyPrompt": "请读取当前 Teams 会话上下文，针对 {sender} 的这条消息（message_id={messageId}：「{excerpt}」），先调用 teams_reply_propose 为我拟定一条得体回复草稿供我填入回复框（不要直接发送）。",
+      "recall": "撤回消息",
+      "meBadge": "我",
+      "today": "今天",
+      "yesterday": "昨天",
+      "recallDialogTitle": "撤回这条 Teams 消息？",
+      "recallDialogDescription": "将在 Microsoft Teams 中软删除此消息，本地会保留已删除标记且无法撤销。",
+      "recallDialogConfirm": "撤回消息",
+      "recalledToast": "消息已撤回",
+      "recallFailed": "撤回消息失败",
+      "mediaGone": "媒体已删除或不可用",
+      "imageAlt": "Teams 图片",
+      "systemGroup": "{count} 条系统 / 通话事件"
+    },
+    "outbound": {
+      "status": {
+        "draft": "草稿",
+        "proposed": "待确认",
+        "queued": "即将发送",
+        "sending": "正在发送",
+        "sent": "已发送",
+        "unknown": "确认发送状态中…",
+        "failed": "发送失败",
+        "cancelled": "已撤销",
+        "discarded": "已丢弃"
+      },
+      "queuedCountdown": "将于 {seconds} 秒后发送",
+      "queuedImminent": "即将发出…",
+      "undo": "撤销",
+      "cancelledToast": "已撤销发送",
+      "cancelFailed": "撤销发送失败",
+      "unknownReconcileHint": "正在向 Teams 确认发送结果，不会自动重发",
+      "retry": "重试发送",
+      "retriedToast": "已重新加入发送队列",
+      "retryFailed": "重试发送失败",
+      "discard": "丢弃",
+      "discardedToast": "已丢弃草稿",
+      "discardFailed": "丢弃失败"
+    },
+    "composer": {
+      "placeholder": "输入 Markdown 消息，输入 @ 提及成员…",
+      "ariaLabel": "撰写 Teams 消息",
+      "replyingQuote": "引用 {sender}",
+      "replyingThread": "回复频道主题",
+      "clearContext": "取消引用或主题回复",
+      "mentionTitle": "提及会话成员",
+      "mentionTrigger": "插入 @ 提及",
+      "mentionExternal": "外部",
+      "mentionBot": "机器人",
+      "mentionEmpty": "没有匹配的会话成员",
+      "savingDraft": "正在保存草稿…",
+      "draftSaved": "草稿已自动保存",
+      "draftSaveFailed": "草稿保存失败",
+      "send": "发送",
+      "sendUndoDelay": "支持 {seconds} 秒撤销",
+      "sendImmediate": "立即发送",
+      "sendShortcutHint": "{key} 发送",
+      "sendQueuedToast": "消息已进入发送队列",
+      "sendFailed": "发送消息失败",
+      "readOnlyNotice": "当前无权限向此会话发送消息",
+      "attachFile": "添加附件",
+      "aiAssist": "AI 帮写",
+      "aiAssistDraftPrompt": "请读取当前 Teams 会话最新上下文，调用 teams_reply_propose 为我拟定一条回复草稿（不要直接发送）。",
+      "uploadingAttachment": "正在暂存附件…",
+      "attachmentTooLarge": "单个附件不能超过 15 MB",
+      "attachFailed": "暂存附件失败",
+      "removeAttachment": "移除附件 {name}"
+    },
+    "attachment": {
+      "kind": {
+        "image": "图片",
+        "file": "文件",
+        "card": "卡片",
+        "sticker": "贴纸",
+        "recording": "会议录制",
+        "link": "链接"
+      }
+    },
+    "channel": {
+      "showReplies": "展开 {count} 条回复",
+      "hideReplies": "收起 {count} 条回复"
+    },
+    "drawer": {
+      "evidenceTitle": "Teams 对话证据",
+      "openInTab": "在 Teams 标签页打开"
+    },
+    "disabled": {
+      "title": "Microsoft Teams 尚未启用或连接",
+      "hint": "Teams 集成默认关闭。请前往「设置 → 账户与同步」启用并登录 Microsoft Teams。",
+      "openSettings": "前往 Teams 设置"
+    },
+    "emptySelection": {
+      "title": "选择一个 Teams 会话",
+      "hint": "从左侧列表选择单聊、群聊、频道或会议消息，也可通过搜索定位历史记录"
+    },
+    "aiSidebar": {
+      "toggle": "会话洞察",
+      "title": "会话洞察与事项",
+      "actionsTitle": "快捷操作",
+      "handToAgent": "交给 Agent 处理",
+      "handToAgentPrompt": "请帮我查看并跟进 Microsoft Teams 会话「{name}」（ID: {conversationId}），读取最新消息与摘要后给出回复建议。",
+      "handToAgentToast": "已将此 Teams 会话上下文填入 AI 对话",
+      "linkToMatter": "关联到事项",
+      "watchGroup": "关注此群聊",
+      "watchingGroup": "已开启群关注",
+      "watchEnabledToast": "已开启群聊自动跟进关注",
+      "watchDisabledToast": "已取消群聊关注",
+      "watchFailed": "切换群聊关注失败",
+      "digestTitle": "未读对话摘要",
+      "digestEmpty": "暂无分段摘要（开启 AI 分析或产生新对话段后生成）",
+      "digestCitation": "跳转引用 #{id}",
+      "attentionTitle": "待我处理（{count}）",
+      "attentionEmpty": "当前没有待处理事项",
+      "proposalsTitle": "Agent 建议草稿（{count}）",
+      "proposalsEmpty": "暂无 Agent 建议回复"
+    },
+    "attention": {
+      "reason": {
+        "mention": "@提及你",
+        "direct_question": "向你提问",
+        "ai_request": "请求跟进"
+      },
+      "jump": "定位消息",
+      "dismiss": "忽略",
+      "snooze": "稍后（1小时）",
+      "dismissedToast": "已忽略此待处理项",
+      "snoozedToast": "已推迟 1 小时提醒",
+      "actionFailed": "更新待处理状态失败"
+    },
+    "proposals": {
+      "neverAutoSendHint": "草稿由 Agent 起草，绝不自动发送",
+      "insertToComposer": "填入输入框",
+      "insertedToast": "已将建议草稿填入输入框",
+      "approveAndSend": "批准并发送",
+      "approvedToast": "建议回复已加入发送队列",
+      "approveFailed": "批准发送失败",
+      "discard": "丢弃",
+      "audienceConfirmRequired": "此会话含外部成员或超过 10 人，请先勾选确认再发送",
+      "audienceConfirmLabel": "确认发送至「{name}」（{count} 人）"
+    },
+    "matterLink": {
+      "title": "关联 Teams 对话到事项",
+      "searchPlaceholder": "搜索事项标题…",
+      "linkedBadge": "已关联",
+      "linkAction": "关联",
+      "linkedToast": "已关联到事项「{title}」",
+      "linkFailed": "关联事项失败",
+      "empty": "没有可关联的进行中事项",
+      "anchorConv": "整段会话",
+      "anchorMsg": "仅引用消息 #{id}"
+    },
+    "meeting": {
+      "sectionLabel": "Teams 会议",
+      "openChat": "打开会议聊天",
+      "unlink": "取消关联",
+      "unlinkedToast": "已取消关联 Teams 会议聊天",
+      "unlinkFailed": "取消关联失败",
+      "linkChat": "关联 Teams 聊天",
+      "linkPickerPlaceholder": "搜索已同步的 Teams 会话…",
+      "linkPickerEmpty": "未找到匹配的 Teams 会话",
+      "linkAction": "关联",
+      "linkedToast": "已关联会议聊天",
+      "linkFailed": "关联 Teams 聊天失败",
+      "notLinked": "暂未关联 Teams 会议聊天",
+      "externalForbidden": "无权访问此外部租户会议记录或聊天",
+      "linkSource": {
+        "ics_xprop": "日程链接自动匹配",
+        "teams_goid": "Teams 日历同步匹配",
+        "manual": "手动关联"
+      },
+      "transcriptsTitle": "会议纪要与逐字稿",
+      "syncTranscripts": "获取逐字稿",
+      "transcriptSyncedToast": "已更新会议逐字稿",
+      "transcriptSyncFailed": "获取逐字稿失败",
+      "transcriptMeta": "{count} 条发言 · {speakers} 位发言人",
+      "viewTranscript": "查看逐字稿",
+      "openInLibrary": "在资料库中打开"
+    },
+    "transcript": {
+      "title": "会议逐字稿",
+      "allSpeakers": "全部发言人",
+      "searchPlaceholder": "搜索逐字稿内容…",
+      "loadFailed": "加载逐字稿失败",
+      "empty": "没有匹配的发言记录",
+      "speakerUnknown": "未知发言人"
+    },
+    "channels": {
+      "manageBtn": "频道管理",
+      "title": "Teams 频道关注",
+      "refreshRemote": "同步远端频道",
+      "follow": "关注（全量同步）",
+      "following": "已关注",
+      "followedToast": "已关注频道（切换为全量同步）",
+      "unfollowedToast": "已取消关注（切换为仅同步提及）",
+      "followFailed": "更新频道关注状态失败",
+      "empty": "暂无已加入的 Teams 频道"
+    }
+  }
+}

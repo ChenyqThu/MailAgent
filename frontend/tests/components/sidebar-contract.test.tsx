@@ -30,14 +30,17 @@ import {
 } from '@tanstack/react-router'
 
 import i18n from '../../src/shared/i18n'
-import { setDeferredHidden } from '../../src/shared/lib/deferredCommit'
-import { GROUP_SESSION_HIDE_SCOPE } from '../../src/shared/state/groups-view'
 
 // 门控开关（gate 求值走这两个 hook + 平台判定）。默认全开，用例里按需关。
 // signals：09-01 侧栏批两个无数字状态点的数据源（事项进行中派发 / 群聊未读），用例里按需拨。
 // spies：需要跨 render 稳定引用的那几枚（mock 工厂每次调用都新建对象，断言调用次数要用它）。
 const { gates, signals, spies } = vi.hoisted(() => ({
-  gates: { matters: true, contacts: true, platform: 'darwin' as 'darwin' | 'win32' | 'other' },
+  gates: {
+    matters: true,
+    contacts: true,
+    teams: true,
+    platform: 'darwin' as 'darwin' | 'win32' | 'other'
+  },
   signals: { dispatches: 0, groupUnread: 0 },
   spies: { listEnriched: vi.fn().mockResolvedValue([]) }
 }))
@@ -179,6 +182,11 @@ vi.mock('@shared/components/contacts/hooks', () => ({
   useContactsEnabled: () => ({ enabled: gates.contacts, loading: false })
 }))
 
+vi.mock('@shared/components/teams/hooks', () => ({
+  useTeamsEnabled: () => gates.teams,
+  useTeamsStatus: () => ({ data: { attentionCount: 0 } })
+}))
+
 // Importing after the mocks are registered.
 import { Sidebar } from '../../src/shared/components/layout/Sidebar'
 import { GlobalShortcuts } from '../../src/shared/components/keyboard/GlobalShortcuts'
@@ -214,6 +222,7 @@ import { useFolderDraftStore } from '../../src/shared/components/settings/parts/
  *  页面域末位再加一格（rail.order 9 —— 群聊 8 与运维 10 之间那个空位），共十二格。 */
 const ALL_RAIL = [
   '邮件',
+  'Teams',
   '事项',
   'AI 对话',
   '今日',
@@ -221,7 +230,6 @@ const ALL_RAIL = [
   '通讯录',
   '团队',
   '报告',
-  '群聊',
   '资料库',
   '运维',
   '设置'
@@ -246,6 +254,7 @@ function makeWrappedRouter(
     '/',
     '/today',
     '/sessions',
+    '/teams',
     '/groups',
     '/agents',
     '/reports',
@@ -332,6 +341,7 @@ function projectedPanel(domain: NavDomain): string[] {
 beforeEach(async () => {
   gates.matters = true
   gates.contacts = true
+  gates.teams = true
   gates.platform = 'darwin'
   signals.dispatches = 0
   signals.groupUnread = 0
@@ -390,7 +400,7 @@ describe('nav shell 结构契约', () => {
 describe('IconRail ↔ nav registry 投影', () => {
   afterEach(() => cleanup())
 
-  test('门控全开：12 格，顺序 = 对象域组 → 页面域组（手写 + 投影两半）', async () => {
+  test('门控全开：12 格，顺序 = 对象域组（Teams 在邮件下方）→ 页面域组（手写 + 投影两半）', async () => {
     const { container } = await renderShell()
     expect(railLabels(container)).toEqual(ALL_RAIL)
     expect(railLabels(container)).toEqual(projectedRail())
@@ -401,11 +411,14 @@ describe('IconRail ↔ nav registry 投影', () => {
     expect(railLabels(container, '[data-nav-rail] .nav-rail-bottom')).toEqual(BOTTOM_RAIL)
   })
 
-  test('门控全关（matters / contacts off）：对应格消失', async () => {
+  test('门控全关（matters / contacts / teams off）：对应格消失', async () => {
     gates.matters = false
     gates.contacts = false
+    gates.teams = false
     const { container } = await renderShell()
-    expect(railLabels(container)).toEqual(ALL_RAIL.filter((l) => l !== '事项' && l !== '通讯录'))
+    expect(railLabels(container)).toEqual(
+      ALL_RAIL.filter((l) => l !== '事项' && l !== '通讯录' && l !== 'Teams')
+    )
   })
 
   // 09-03 资料库域：gate `desktopMac`（design §2.5）—— 远程 web 打不到 loopback serve-api，
@@ -432,11 +445,11 @@ describe('IconRail ↔ nav registry 投影', () => {
 
   // 09-02 对话域拆分：/sessions 与 /groups 各高亮各的格 —— 拆域后仍共用一格的话，
   // 在群聊里导轨会亮着 AI Chat（二级栏跟着切错域）。
-  test('选中格恰 1 且 = 当前路由归属域（/sessions 归 AI Chat、/groups 归群聊）', async () => {
+  test('选中格恰 1 且 = 当前路由归属域（/sessions 归 AI Chat、/teams 归 Teams）', async () => {
     for (const [path, label] of [
       ['/', '邮件'],
+      ['/teams', 'Teams'],
       ['/sessions', 'AI 对话'],
-      ['/groups', '群聊'],
       ['/admin/llm', '运维'],
       ['/admin/calendar', '日历']
     ] as const) {
@@ -476,13 +489,13 @@ describe('IconRail ↔ nav registry 投影', () => {
     const calls: unknown[] = []
     for (const label of [
       '邮件',
+      'Teams',
       '事项',
       '今日',
       '日历',
       '通讯录',
       '团队',
       '报告',
-      '群聊',
       '运维',
       '设置'
     ]) {
@@ -492,17 +505,16 @@ describe('IconRail ↔ nav registry 投影', () => {
         last?.search === undefined ? { to: last?.to } : { to: last?.to, search: last.search }
       )
     }
-    // 手写期望：search 缺省值也在这里钉死。08-27 P3：报告拿到自己的路由，团队与
-    // 报告不再共用 `/agents` + `?tab=`。
+    // 手写期望：search 缺省值也在这里钉死。
     expect(calls).toEqual([
       { to: '/', search: { view: 'inbox' } },
+      { to: '/teams' },
       { to: '/matters' },
       { to: '/today' },
       { to: '/admin/calendar' },
       { to: '/contacts' },
       { to: '/agents' },
       { to: '/reports' },
-      { to: '/groups' },
       { to: '/admin/kanban' },
       { to: '/settings', search: { tab: 'general' } }
     ])
@@ -589,13 +601,13 @@ describe('DomainPanel ↔ nav registry 投影', () => {
   // 'page'（报告清单列就是它的二级栏）；team（agents）P4a 转 'page'
   // （TeamWorkspace 自管清单列，过渡的 TeamNavPanel 退役）。
   // 09-02 对话域拆分：群聊的二级栏 = GroupChatWorkspace 自管的群清单列，同样落 'page'。
-  test('page 域（邮件/事项/通讯录/AI Chat/群聊/团队/报告）：无 DomainPanel', async () => {
+  test('page 域（邮件/Teams/事项/通讯录/AI Chat/团队/报告）：无 DomainPanel', async () => {
     for (const path of [
       '/',
+      '/teams',
       '/matters',
       '/contacts',
       '/sessions',
-      '/groups',
       '/agents',
       '/reports'
     ] as const) {
@@ -926,28 +938,10 @@ describe('全域 peek（09-01 侧栏批）', () => {
     navigate.mockRestore()
   })
 
-  // 09-02 对话域拆分：群聊是新的 page 域，peek 清单要显式登记进 NavPeek.PAGE_LISTS ——
-  // 那张表是 `Partial<Record<NavDomain, …>>`，漏登记**不会**编译红，只会在折叠态 hover
-  // 群聊格时浮出一个空面板（DomainPanel 对 page 域投影不出任何行）。故只能从这里钉。
-  test('折叠态聚焦群聊格 → peek 是群清单；点行选中该群并进 /groups', async () => {
+  test('折叠态已下线的 groups 不再出现', async () => {
     useNavShell.getState().setCollapsed('today', true)
-    const { container, router } = await renderShell('/today')
-    const navigate = vi.spyOn(router, 'navigate').mockImplementation(async () => {})
-    fireEvent.focus(railCell(container, 'groups'))
-    await waitFor(() => expect(container.querySelector('[data-nav-peek="groups"]')).toBeTruthy(), {
-      timeout: 1500
-    })
-    const rows = (): HTMLElement[] =>
-      Array.from(container.querySelectorAll<HTMLElement>('[data-nav-peek-list="groups"] .row'))
-    await waitFor(() => expect(rows()).toHaveLength(1), { timeout: 4000 })
-    expect(rows()[0].textContent).toContain('项目周会群')
-    fireEvent.click(rows()[0])
-    // 「跳到某个群」是两段动作，落地单源是 navigateToGroupSession（选群 + 进域）——
-    // 只导航不点名群，进去的是空态。
-    expect(useGroupsView.getState().activeGroupSessionId).toBe(900)
-    expect(navigate.mock.calls.at(-1)?.[0]).toEqual({ to: '/groups' })
-    await waitFor(() => expect(container.querySelector('[data-nav-peek]')).toBeNull())
-    navigate.mockRestore()
+    const { container } = await renderShell('/today')
+    expect(container.querySelector('[data-nav-rail] .nav-rail-cell[data-domain="groups"]')).toBeNull()
   })
 
   test('离开导轨 300ms 后关；切域时 peek 随之关', async () => {
@@ -971,38 +965,6 @@ describe('全域 peek（09-01 侧栏批）', () => {
 
 describe('状态点形状按 registry 单源（09-01 侧栏批）', () => {
   afterEach(() => cleanup())
-
-  // 09-02 对话域拆分：这颗点的口径一直是群聊（origin='group'），拆域后回到群聊格 ——
-  // 挂错格 = AI Chat 因为「别人在群里说话」亮点，而群聊本身不亮。
-  test('群聊格：群聊有未读 → 6px dot（不是数字）；无未读 → 无', async () => {
-    signals.groupUnread = 1
-    const { container } = await renderShell('/today')
-    await waitFor(() => {
-      const badge = railCell(container, 'groups').querySelector('.railbadge')
-      expect(badge?.getAttribute('data-shape')).toBe('dot')
-      expect(badge?.textContent).toBe('')
-    })
-    expect(railCell(container, 'groups').getAttribute('aria-label')).toBe('群聊 · 群聊有未读消息')
-    // AI Chat 格本批无徽标（会话未读没有对应查询，加它是新决策）。
-    expect(railCell(container, 'chats').querySelector('.railbadge')).toBeNull()
-    cleanup()
-    signals.groupUnread = 0
-    const { container: quiet } = await renderShell('/today')
-    await sleep(50)
-    expect(railCell(quiet, 'groups').querySelector('.railbadge')).toBeNull()
-  })
-
-  test('群聊格：有未读的群正在撤销窗口里等删除 → 不亮点', async () => {
-    signals.groupUnread = 1
-    setDeferredHidden(GROUP_SESSION_HIDE_SCOPE, [900], true)
-    try {
-      const { container } = await renderShell('/today')
-      await sleep(50)
-      expect(railCell(container, 'groups').querySelector('.railbadge')).toBeNull()
-    } finally {
-      setDeferredHidden(GROUP_SESSION_HIDE_SCOPE, [900], false)
-    }
-  })
 
   test('事项格：关注计数为 0 且有进行中派发 → dot', async () => {
     signals.dispatches = 2

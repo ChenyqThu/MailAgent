@@ -7,6 +7,7 @@ import email from './email.json'
 import library from './library.json'
 import matters from './matters.json'
 import settings from './settings.json'
+import teams from './teams.json'
 
 const common: typeof core &
   typeof email &
@@ -16,7 +17,8 @@ const common: typeof core &
   typeof agents &
   typeof contacts &
   typeof calendar &
-  typeof library = {
+  typeof library &
+  typeof teams = {
   ...core,
   ...email,
   ...settings,
@@ -25,7 +27,8 @@ const common: typeof core &
   ...agents,
   ...contacts,
   ...calendar,
-  ...library
+  ...library,
+  ...teams
 }
 
 export default common

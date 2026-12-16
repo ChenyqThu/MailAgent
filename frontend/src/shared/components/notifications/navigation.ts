@@ -40,6 +40,7 @@ import {
   useAIChatPanel
 } from '@shared/state/ai-chat-panel'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
+import { useTeamsWorkspace } from '@shared/state/teams'
 
 export { NOTIFICATION_ROUTE_TARGETS, type NotificationRouteTarget }
 
@@ -91,6 +92,8 @@ export type NotificationLink =
   /** DavMail 登录失效 / 即将过期（`davmail_watchdog.py` 的认证类告警）→ 打开全局重认证弹窗
    *  （`state/davmail-reauth.ts`）。 */
   | { type: 'davmail_reauth' }
+  /** Teams 登录失效 / 30 天到期提醒 → 打开 Teams 快速重认证弹窗（`state/teams-reauth.ts`）。 */
+  | { type: 'teams_reauth' }
   /** 重要/紧急邮件通知（`new_watcher.py` LLM review 完成后发布）→ 选中对应邮件并落收件箱。 */
   | { type: 'email'; emailId: number }
 
@@ -162,6 +165,7 @@ export function resolveNotificationLink(
   if (link.type === 'contact_queue') return { type: 'contact_queue' }
   if (link.type === 'updater_restart') return { type: 'updater_restart' }
   if (link.type === 'davmail_reauth') return { type: 'davmail_reauth' }
+  if (link.type === 'teams_reauth') return { type: 'teams_reauth' }
 
   if (link.type === 'matter') {
     const publicId = nonEmptyString(link.publicId)
@@ -209,6 +213,17 @@ export function navigateNotificationRoute(
     case '/settings':
       void navigate({ to: '/settings', search: { tab: clampSettingsTab(link.search?.tab) } })
       return
+    case '/teams': {
+      const cid = typeof link.search?.conversationId === 'string' ? link.search.conversationId.trim() : ''
+      const midRaw = link.search?.messageId
+      const mid =
+        typeof midRaw === 'number' && Number.isInteger(midRaw) && midRaw > 0 ? midRaw : null
+      if (cid) {
+        useTeamsWorkspace.getState().selectConversation(cid, { focusMessageId: mid })
+      }
+      void navigate({ to: '/teams' })
+      return
+    }
     case '/admin/calendar': {
       const rawView = link.search?.view
       const view =

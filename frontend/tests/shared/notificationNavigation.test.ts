@@ -111,6 +111,9 @@ describe('resolveNotificationLink — 真实信源形状', () => {
     expect(resolveNotificationLink({ link: { type: 'davmail_reauth' } })).toEqual({
       type: 'davmail_reauth'
     })
+    expect(resolveNotificationLink({ link: { type: 'teams_reauth' } })).toEqual({
+      type: 'teams_reauth'
+    })
     expect(resolveNotificationLink({ link: { type: 'davmail_reauth', daysLeft: 2 } })).toEqual({
       type: 'davmail_reauth'
     })

@@ -202,14 +202,13 @@ const CATALOG = [
     surface: MANUAL
   },
   {
-    // ⌘G — 去群聊域（/groups）。只导航不建群（建群是一次有成员选择的动作，不该被快捷键
-    // 直接触发）。⌘⇧O / ⌥⌘O / ⌘⇧A 已被邮件列表三个筛选占用，故用 ⌘G。
+    // ⌘G — 群聊域已下线。
     id: 'groups',
     spec: 'cmd+g',
     display: '⌘G',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.groups',
-    wired: true,
+    wired: false,
     surface: MANUAL
   },
   // ── 标签工作区（08-27 P2）— 注册在 GlobalShortcuts ──────────────────

@@ -63,6 +63,7 @@ import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
 import { settingsTabLabelKey } from '../settingsTabMeta'
+import { TeamsSettingsSection } from '../TeamsSettingsSection'
 
 /** backend 值域/平台过滤单源 = @shared/lib/mailBackend (禁止此处再写字面量表)。 */
 type MailBackend = MailBackendKind
@@ -1018,6 +1019,10 @@ export function AccountsTab({ syncSlot }: AccountsTabProps = {}): React.ReactEle
 
       <div id={SETTINGS_ANCHORS.notion} className={AI_TAB_ANCHOR_SCROLL_MT}>
         <NotionSection />
+      </div>
+
+      <div id={SETTINGS_ANCHORS.teams} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <TeamsSettingsSection />
       </div>
     </>
   )

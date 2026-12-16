@@ -104,6 +104,15 @@
       "followup": { "label": "Draft a follow-up", "prompt": "Draft a follow-up email for this matter." },
       "emails": { "label": "Find related emails", "prompt": "Find emails related to this matter." }
     },
+    "teamsWelcome": {
+      "title": "How can I help with \"{title}\"?",
+      "hint": "Current Teams conversation attached. Summarize the discussion or draft a reply to fill into the composer."
+    },
+    "teamsQuickActions": {
+      "summarize": { "label": "Summarize thread", "prompt": "Read the recent messages in this Teams conversation and summarize key decisions, open questions, and action items." },
+      "draftReply": { "label": "Draft reply to fill box", "prompt": "Based on the latest messages in this Teams conversation, call teams_reply_propose to draft a concise reply for me (do not send it)." },
+      "todos": { "label": "My action items", "prompt": "List any questions, @mentions, or action items directed at me in this Teams conversation." }
+    },
     "thinking": "Thinking",
     "connecting": "Connecting",
     "timing": {

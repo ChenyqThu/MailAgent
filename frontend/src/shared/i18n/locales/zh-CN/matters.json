@@ -1013,7 +1013,8 @@
         "atlassian": "Atlassian（Jira / Confluence）",
         "googledrive": "Google Drive",
         "figma": "Figma",
-        "github": "GitHub"
+        "github": "GitHub",
+        "msteams": "Microsoft Teams"
       },
       "canonicalUrl": "原文地址",
       "openInSource": "在 {name} 中打开",

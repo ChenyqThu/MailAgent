@@ -1467,6 +1467,56 @@
       }
     },
     "accounts": {
+      "teams": {
+        "title": "Microsoft Teams",
+        "helper": "Sync 1:1 chats, groups, channels, and meeting chats locally as a first-class source. Opt-in only; credentials stay inside MailAgent's isolated app data directory.",
+        "enable": {
+          "label": "Enable Microsoft Teams",
+          "helper": "When disabled, no bridge process is spawned and zero outbound requests are made."
+        },
+        "account": {
+          "label": "Teams session",
+          "notConnected": "Not signed in to Microsoft Teams",
+          "signIn": "Sign in",
+          "reSignIn": "Re-authenticate",
+          "disconnect": "Disconnect"
+        },
+        "pauseSync": {
+          "label": "Pause Teams Sync",
+          "helper": "Immediately stop all outbound Teams requests while keeping offline local reading and FTS5 search available."
+        },
+        "autoMarkRead": {
+          "label": "Auto-sync read status to Teams",
+          "helper": "Default OFF: reading in MailAgent only updates your local seen state and never sends read receipts or clears native Teams unread badges."
+        },
+        "messageLayout": {
+          "label": "Align my sent Teams messages to the right",
+          "helper": "Default ON: shows your own messages on the right and teammates on the left; turn off for a compact left-aligned timeline."
+        },
+        "retention": {
+          "label": "Local retention days",
+          "helper": "Leave empty to follow server deletions/recalls only, or enter days (e.g. 90) to prune older local messages and media cache.",
+          "placeholder": "Follow server"
+        },
+        "cleanupLegacy": {
+          "label": "Legacy ~/.teams-mcp-server/ directory detected",
+          "helper": "MailAgent stores Teams credentials separately. You can manually delete the legacy directory if standalone msteams-mcp is no longer needed.",
+          "button": "Clean up legacy ~/.teams-mcp-server/"
+        },
+        "enabledToast": "Microsoft Teams enabled",
+        "disabledToast": "Microsoft Teams disabled",
+        "signedInToast": "Signed in to Microsoft Teams",
+        "disconnectedToast": "Disconnected from Microsoft Teams",
+        "savedToast": "Teams settings saved",
+        "updateFailed": "Failed to update Teams settings",
+        "signInFailed": "Teams sign-in failed",
+        "disconnectFailed": "Failed to disconnect Teams",
+        "desktopOnly": "Teams sign-in and bridge management require the desktop app",
+        "retentionInvalid": "Retention days must be between 1 and 3650, or blank",
+        "legacyCleanedToast": "Removed legacy directory: {path}",
+        "legacyAlreadyGone": "Legacy directory already removed",
+        "legacyCleanFailed": "Failed to clean up legacy directory"
+      },
       "notion": {
         "title": "Notion integration",
         "manual": {

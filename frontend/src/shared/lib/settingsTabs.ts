@@ -38,6 +38,7 @@ export const SETTINGS_ANCHORS = {
   folderSync: 'settings-accounts-folder-sync',
   historySync: 'settings-accounts-history-sync',
   notion: 'settings-accounts-notion',
+  teams: 'settings-accounts-teams',
   notificationsDesktop: 'settings-notifications-desktop',
   mailNotify: 'settings-notifications-mail',
   meetingNotify: 'settings-notifications-meeting',

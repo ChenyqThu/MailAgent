@@ -4,7 +4,7 @@
 // useTabRouteSync 的 store→route 腿跟上 —— 搜索标签保留在原位（原型 recents pick 语义）。
 
 import { useTranslation } from 'react-i18next'
-import { Briefcase, Mail, MessagesSquare } from 'lucide-react'
+import { Briefcase, Mail, MessageSquareMore, MessagesSquare } from 'lucide-react'
 
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
@@ -19,13 +19,15 @@ import type { RecentEntry, RecentOpens } from './useRecentOpens'
 const KIND_ICON = {
   email: Mail,
   matter: Briefcase,
-  chat: MessagesSquare
+  chat: MessagesSquare,
+  teams: MessageSquareMore
 } as const satisfies Record<DomainTabKind, typeof Mail>
 
 const KIND_META_KEY = {
   email: 'searchTab.metaEmail',
   matter: 'searchTab.metaMatter',
-  chat: 'nav.domain.chats'
+  chat: 'nav.domain.chats',
+  teams: 'nav.domain.teams'
 } as const satisfies Record<DomainTabKind, string>
 
 export interface SearchRecentOpensProps {

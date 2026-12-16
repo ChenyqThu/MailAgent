@@ -701,12 +701,14 @@ describe('选择器', () => {
     expect(selectActiveTargetId(s(), 'email')).toBeNull()
   })
 
-  test('09-02 selectDockAnchorTab —— 邮件 / 事项标签给标签本体；主标签 / 搜索标签 null', () => {
+  test('09-02 selectDockAnchorTab —— 邮件 / 事项 / Teams 标签给标签本体；主标签 / 搜索标签 null', () => {
     expect(selectDockAnchorTab(s())).toBeNull()
     s().openTab('email', 1, '邮件一')
     expect(selectDockAnchorTab(s())?.id).toBe('email:1')
     s().openTab('matter', 12, '事项十二')
     expect(selectDockAnchorTab(s())?.id).toBe('matter:12')
+    s().openTab('teams', 99, 'AI 出图尝试')
+    expect(selectDockAnchorTab(s())?.id).toBe('teams:99')
     s().openTab('search', SEARCH_TARGET_ID, '搜索')
     expect(selectDockAnchorTab(s())).toBeNull()
     s().activateMain()

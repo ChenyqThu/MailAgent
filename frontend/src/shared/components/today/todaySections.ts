@@ -23,11 +23,13 @@
 import type { TFunction } from 'i18next'
 
 import type { AgendaEntry, ReportListItem } from '@shared/api/types'
+import type { TeamsAttentionItemDto } from '@shared/api/teams'
 import type { MatterAttentionKind } from '@shared/api/types/matter'
 import type { TodayReplyItem } from '@shared/api/types/today'
 import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { actionTypeLabel } from '@shared/lib/ai_labels'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
 import {
@@ -130,6 +132,13 @@ export type TodaySectionLink =
   | { kind: 'mail'; internalId: number }
   | TodaySectionCalendarLink
   | { kind: 'report'; reportId: string }
+  | {
+      kind: 'teams'
+      conversationId: string
+      messageId: number
+      threadRootId: number | null
+      attentionId: number
+    }
 
 export function calendarLinkOf(entry: AgendaEntry): TodaySectionCalendarLink {
   return {
@@ -145,7 +154,7 @@ export function calendarLinkOf(entry: AgendaEntry): TodaySectionCalendarLink {
 export interface TodaySectionItem {
   /** 跨源唯一（`{source}:{源实体主键}`）—— 同 `TodayItemBase` 的身份纪律。 */
   id: string
-  source: 'mail' | 'calendar' | 'report'
+  source: 'mail' | 'calendar' | 'report' | 'teams'
   title: string
   /** 一等字段：**为什么是今天**。空串 = 组装不出，渲染面按缺席处理，不编一句话填上。 */
   why: string
@@ -221,6 +230,41 @@ export function buildReplyItems(
     })
   }
   return items
+}
+
+export function buildTeamsAttentionReplyItems(
+  items: readonly TeamsAttentionItemDto[],
+  nowMs: number,
+  t: TFunction
+): TodaySectionItem[] {
+  const out: TodaySectionItem[] = []
+  for (const item of items) {
+    if (!Number.isFinite(item.triggerSentAtMs)) continue
+    const reasonText = enumLabel(t, 'teams.attention.reason', item.reason, {
+      onUnknown: 'generic'
+    }).text
+    const age = ageLabel(t, Math.max(0, nowMs - item.triggerSentAtMs))
+    const why = item.triggerPreview
+      ? `${item.triggerSenderName ? `${item.triggerSenderName}: ` : ''}${item.triggerPreview}`
+      : t('today.why.teamsAttention', { reason: reasonText, age })
+    out.push({
+      id: `teams:${item.id}`,
+      source: 'teams',
+      title: item.conversationDisplayName || item.triggerSenderName || item.conversationId,
+      why,
+      meta: item.triggerSenderName ?? '',
+      atMs: item.triggerSentAtMs,
+      actionable: true,
+      link: {
+        kind: 'teams',
+        conversationId: item.conversationId,
+        messageId: item.triggerMessageId,
+        threadRootId: item.triggerThreadRootId,
+        attentionId: item.id
+      }
+    })
+  }
+  return out
 }
 
 /** 「待回邮件」一行的原因：处理方式 + 收到多久。后端只给 action 与 waitedMs，句子按界面语言在这里组。

@@ -46,6 +46,7 @@ import { navigateToLibraryFile } from '@shared/components/library/deeplink'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
+import { useTeamsReauthStore } from '@shared/state/teams-reauth'
 
 import {
   useMarkAllNotificationsRead,
@@ -469,6 +470,9 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
         return
       case 'davmail_reauth':
         openDavMailReauth()
+        return
+      case 'teams_reauth':
+        useTeamsReauthStore.getState().openDialog()
         return
       case 'email':
         useActiveEmail.getState().setActive(link.emailId, { navTarget: true })

@@ -36,6 +36,7 @@ import { enumLabel, type EnumLabel } from '@shared/lib/enumLabel'
 import { formatRelative } from '@shared/lib/formatRelative'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { DavMailHealthCard } from '@shared/components/admin/DavMailHealthCard'
+import { TeamsHealthCard } from '@shared/components/admin/TeamsHealthCard'
 import { revealSection } from '@shared/components/admin/revealSection'
 import { deadLetterReasonKey } from '@shared/components/admin/deadLetterReason'
 import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
@@ -59,6 +60,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
+import { useTeamsReauthStore } from '@shared/state/teams-reauth'
 import { toastSuccess } from '@shared/state/toast'
 
 function formatBytes(bytes: number): string {
@@ -587,6 +589,9 @@ export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
       } else {
         revealSection(pageRef.current, 'davmail')
       }
+    } else if (target === 'teams') {
+      revealSection(pageRef.current, 'teams')
+      useTeamsReauthStore.getState().openDialog()
     } else if (target === 'outbox') {
       revealSection(pageRef.current, 'outbox')
     } else if (target === 'agent-pending') {
@@ -663,6 +668,9 @@ export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
 
       {/* roadmap §4.5 — DavMail backend health (hidden when watchdog hasn't ticked) */}
       <DavMailHealthCard />
+
+      {/* Microsoft Teams bridge & 30-day session health (hidden when disabled) */}
+      <TeamsHealthCard />
 
       {/* Health detail strip */}
       {healthQ.isLoading && (

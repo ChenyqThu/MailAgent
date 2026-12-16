@@ -11,17 +11,13 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 
 import { Switch } from '@shared/components/ui/switch'
-import { setLabs, type LabsFlagValue } from '@shared/api/groupSettings'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
-import { useLabsFlags } from '@shared/hooks/useLabsFlags'
 import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
-import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
@@ -122,65 +118,19 @@ function ExperimentalFlagRow({
   )
 }
 
-/** owner_settings 型实验行：热读生效 → 无 restartHint、无「重启后端」按钮；写走 serve-api
- *  （不是 .env），所以远程 web 上同样可写，不带 ExperimentalFlagRow 的 isWeb 禁用。 */
-function OwnerSettingRow({
-  label,
-  helper,
-  checked,
-  busy,
-  status,
-  onToggle
-}: {
-  label: string
-  helper: React.ReactNode
-  checked: boolean
-  busy: boolean
-  status?: React.ReactNode
-  onToggle: (checked: boolean) => void
-}): React.ReactElement {
-  return (
-    <Row label={label} helper={helper} status={status}>
-      <Switch checked={checked} disabled={busy} onCheckedChange={onToggle} aria-label={label} />
-    </Row>
-  )
-}
-
 function isEnabled(raw: string): boolean {
   return ['1', 'true'].includes(raw.trim().toLowerCase())
 }
 
 export function LabsTab(): React.ReactElement {
   const { t } = useTranslation()
-  const queryClient = useQueryClient()
   const envState = useEnvStore((s) => s.state)
   const [savingKey, setSavingKey] = React.useState<LabFlag | null>(null)
   const reopenKeys = useRestartStore((s) => s.reopenKeys)
-  const labs = useLabsFlags()
   const [saveStatus, setSaveStatus] = useSaveStatus()
-  const [statusRow, setStatusRow] = React.useState<LabFlag | 'groupAgents' | null>(null)
-  const rowStatus = (row: LabFlag | 'groupAgents'): React.ReactNode =>
+  const [statusRow, setStatusRow] = React.useState<LabFlag | null>(null)
+  const rowStatus = (row: LabFlag): React.ReactNode =>
     statusRow === row ? <SavedIndicator status={saveStatus} /> : null
-  const saveLabs = useMutation({
-    mutationFn: (next: LabsFlagValue) => setLabs({ groupAgents: next }),
-    onMutate: () => {
-      setStatusRow('groupAgents')
-      setSaveStatus('saving')
-    },
-    // 服务端回的是**落库后的**值（pessimistic）：直接写进缓存，群聊视图的下一次渲染就是新模态。
-    onSuccess: (flags) => {
-      queryClient.setQueryData(qk.labsFlags(), flags)
-      setSaveStatus('saved')
-    },
-    onError: (error) => {
-      setSaveStatus('failed')
-      toastFailure({
-        title: t('settings.toggleFailed', { name: t('settings.labs.groupAgents.label') }),
-        error,
-        t
-      })
-    }
-  })
 
   const ready = envState.status === 'ready'
   const values = ready ? envState.snapshot.values : {}
@@ -232,14 +182,6 @@ export function LabsTab(): React.ReactElement {
       </div>
 
       <Section title={t('settings.labs.section')}>
-        <OwnerSettingRow
-          label={t('settings.labs.groupAgents.label')}
-          helper={t('settings.labs.groupAgents.helper')}
-          checked={labs.groupAgents}
-          busy={labs.loading || saveLabs.isPending}
-          status={rowStatus('groupAgents')}
-          onToggle={(checked) => saveLabs.mutate(checked ? 'on' : 'off')}
-        />
         <ExperimentalFlagRow
           envKey="MAILAGENT_SKILL_CATALOG_PROMPT"
           checked={skillCatalog}

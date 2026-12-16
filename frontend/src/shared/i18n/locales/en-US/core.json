@@ -417,7 +417,8 @@
       "reportsMeta": "Daily · weekly · custom output",
       "llmMeta": "Model calls, spend and cache hits",
       "settingsMeta": "Preferences & accounts",
-      "libraryMeta": "Files in your local folders"
+      "libraryMeta": "Files in your local folders",
+      "teamsMeta": "Teams chats & channels"
     },
     "email": {
       "countLabel": "{n, plural, one {# match} other {# matches}} · {total} emails indexed",
@@ -588,7 +589,8 @@
       "team": "Team",
       "reports": "Reports",
       "ops": "Ops",
-      "library": "Library"
+      "library": "Library",
+      "teams": "Teams"
     },
     "composeNew": "Compose",
     "today": "Today",
@@ -616,7 +618,8 @@
       "matterAttention": "{count, plural, one {# matter needs attention} other {# matters need attention}}",
       "agentUnread": "{count, plural, one {# Agent chat has updates} other {# Agent chats have updates}}",
       "matterRunning": "Action items are running",
-      "groupUnread": "Unread group messages"
+      "groupUnread": "Unread group messages",
+      "teamsAttention": "{count, plural, one {# Teams message needs reply} other {# Teams messages need reply}}"
     },
     "drawer": "Open navigation",
     "peekTitle": "{domain} · peek",
@@ -693,6 +696,19 @@
       "expiresAt": "Expires {time}",
       "loadError": "Couldn't load DavMail status"
     },
+    "teams": {
+      "title": "Microsoft Teams bridge",
+      "bridge": "Local bridge process",
+      "syncStatus": "Conversation sync",
+      "conversationsCount": "{count, plural, one {# conversation} other {# conversations}}",
+      "lastSync": "Last synced: {time}",
+      "neverSynced": "Not synced yet",
+      "noRefreshYet": "No refresh recorded",
+      "rateLimitTitle": "Rate limit & queue",
+      "circuitClosed": "Healthy",
+      "circuitOpen": "Circuit open",
+      "queueDepth": "Queued requests: {count}"
+    },
     "syncStatus": {
       "synced": "Synced",
       "pending": "Waiting to sync",
@@ -740,6 +756,10 @@
     "healthRow": {
       "openAction": "{label}: {value}. Select to resolve",
       "davmailLabel": "DavMail bridge",
+      "teamsLabel": "Teams bridge",
+      "teams": {
+        "reauthRequired": "Re-auth required"
+      },
       "title": "System health",
       "backend": "Background service",
       "up": "Up",
@@ -1055,7 +1075,8 @@
       "meetUpcoming": "Starts {time}",
       "meetPast": "Started {time}",
       "report": "{cadence}, generated today",
-      "reply": "{action} · received {age}"
+      "reply": "{action} · received {age}",
+      "teamsAttention": "Teams {reason} · received {age}"
     },
     "meta": {
       "nextMeet": "Next {time}",
@@ -1064,7 +1085,8 @@
     "action": {
       "openMail": "Reply",
       "openCalendar": "Open calendar",
-      "openReport": "Open report"
+      "openReport": "Open report",
+      "openTeams": "Reply"
     },
     "next": {
       "inMinutes": "{n, plural, one {# min left} other {# min left}}",
