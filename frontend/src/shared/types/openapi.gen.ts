@@ -187,6 +187,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_LibraryEmbedProvidersProbeData_: SuccessEnvelopeLibraryEmbedProvidersProbeData
   SuccessEnvelope_LibraryEmbedStatusData_: SuccessEnvelopeLibraryEmbedStatusData
   SuccessEnvelope_LibraryFileHistorySnapshotData_: SuccessEnvelopeLibraryFileHistorySnapshotData
+  SuccessEnvelope_LibraryFileImageData_: SuccessEnvelopeLibraryFileImageData
   SuccessEnvelope_LibraryFileItemDto_: SuccessEnvelopeLibraryFileItemDto
   SuccessEnvelope_LibraryFileTextData_: SuccessEnvelopeLibraryFileTextData
   SuccessEnvelope_LibraryFolderData_: SuccessEnvelopeLibraryFolderData
@@ -283,6 +284,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_SetAIFieldsResult_: SuccessEnvelopeSetAIFieldsResult
   SuccessEnvelope_SkillManifest_: SuccessEnvelopeSkillManifest
   SuccessEnvelope_SystemAlertsData_: SuccessEnvelopeSystemAlertsData
+  SuccessEnvelope_TeamsAttachmentReadData_: SuccessEnvelopeTeamsAttachmentReadData
   SuccessEnvelope_TeamsAttachmentStageData_: SuccessEnvelopeTeamsAttachmentStageData
   SuccessEnvelope_TeamsAttentionItemDto_: SuccessEnvelopeTeamsAttentionItemDto
   SuccessEnvelope_TeamsAttentionListData_: SuccessEnvelopeTeamsAttentionListData
@@ -4281,6 +4283,24 @@ export interface LibraryFileHistorySnapshotData {
   content_snapshot: string
   [k: string]: unknown
 }
+export interface SuccessEnvelopeLibraryFileImageData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFileImageData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFileImageData {
+  available: boolean
+  media_type?: string | null
+  data?: string | null
+  size_bytes?: number | null
+  hint?: string | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeLibraryFileItemDto {
   status?: 'success'
   schema_version?: number
@@ -6691,6 +6711,43 @@ export interface SystemAlertItem {
   ts?: string | null
   [k: string]: unknown
 }
+export interface SuccessEnvelopeTeamsAttachmentReadData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsAttachmentReadData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `POST /api/teams/attachments/{attachment_id}/read`.
+ */
+export interface TeamsAttachmentReadData {
+  attachmentId: number
+  conversationId: string
+  messageId: number
+  kind: 'image' | 'file' | 'card' | 'sticker' | 'recording' | 'link'
+  filename?: string | null
+  mime?: string | null
+  sizeBytes?: number | null
+  libraryFileId?: number | null
+  libraryPath?: string | null
+  alreadyArchived?: boolean
+  status: string
+  extractor?: string | null
+  text?: string | null
+  offset?: number
+  returnedChars?: number
+  totalChars?: number
+  truncated?: boolean
+  nextOffset?: number | null
+  hint?: string | null
+  imageBase64?: string | null
+  imageMime?: string | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeTeamsAttachmentStageData {
   status?: 'success'
   schema_version?: number
@@ -7466,6 +7523,8 @@ export interface TeamsAttachmentDto {
   sizeBytes?: number | null
   cacheState?: 'remote' | 'cached' | 'gone'
   mediaUrl?: string | null
+  libraryFileId?: number | null
+  libraryPath?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTeamsOutboundItemDto {

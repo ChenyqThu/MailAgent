@@ -245,6 +245,7 @@ export const CORE_UNGATED_GATEWAY_TOOLS: ReadonlySet<string> = new Set([
   'teams_search',
   'teams_thread_read',
   'teams_digest_read',
+  'teams_attachment_read',
   'teams_reply_propose',
   'teams_prepare_send'
 ])

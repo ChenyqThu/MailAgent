@@ -395,10 +395,11 @@ export const GATEWAY_TOOL_CLASSES: Record<string, GatewayToolClass> = {
   file_read: 'exec',
   file_write: 'exec',
   computer_use_run: 'exec',
-  // Microsoft Teams M3 — 3 silent local-only reads, 1 artifact proposal, 1 manual-only blocking send.
+  // Microsoft Teams M3 — 4 silent local-only reads, 1 artifact proposal, 1 manual-only blocking send.
   teams_search: 'read',
   teams_thread_read: 'read',
   teams_digest_read: 'read',
+  teams_attachment_read: 'read',
   teams_reply_propose: 'artifact',
   teams_prepare_send: 'outbound'
 }

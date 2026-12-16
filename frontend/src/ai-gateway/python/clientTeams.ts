@@ -4,6 +4,8 @@
 
 import type { DomainHttpCore } from './clientCore'
 import type {
+  DomainTeamsAttachmentReadData,
+  DomainTeamsAttachmentReadRequest,
   DomainTeamsConversationDetail,
   DomainTeamsDigestList,
   DomainTeamsMessagesList,
@@ -27,6 +29,11 @@ export interface TeamsMethods {
     params?: { before?: number; after?: number; around?: number; limit?: number },
     signal?: AbortSignal
   ): Promise<DomainTeamsMessagesList>
+  readTeamsAttachment(
+    attachmentId: number,
+    req?: DomainTeamsAttachmentReadRequest,
+    signal?: AbortSignal
+  ): Promise<DomainTeamsAttachmentReadData>
   listTeamsDigests(
     conversationId: string,
     params?: { limit?: number },
@@ -95,6 +102,22 @@ export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
             limit: params?.limit,
             fetch_older: false
           },
+          signal
+        }
+      )
+    },
+
+    /** Archive/extract/OCR (and optional multimodal image read) for one Teams attachment. */
+    readTeamsAttachment(
+      attachmentId: number,
+      req: DomainTeamsAttachmentReadRequest = {},
+      signal?: AbortSignal
+    ): Promise<DomainTeamsAttachmentReadData> {
+      return http.req<DomainTeamsAttachmentReadData>(
+        'POST',
+        `/teams/attachments/${encodeURIComponent(String(attachmentId))}/read`,
+        {
+          body: req,
           signal
         }
       )

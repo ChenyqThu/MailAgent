@@ -35,6 +35,7 @@ from src.api.schemas import (
     LibraryEmbedStatusData,
     LibraryFileHistoryEntryDto,
     LibraryFileHistorySnapshotData,
+    LibraryFileImageData,
     LibraryFileItemDto,
     LibraryFilePurgeOrTrashData,
     LibraryFileTextData,
@@ -63,7 +64,15 @@ from src.library.artifact_bundle import (
     publish_artifact_bundle,
     resolve_preview_file,
 )
-from src.library.service import TEXT_KINDS, Actor, LibraryError, LibraryService, _cap_text
+from src.library.service import (
+    TEXT_KINDS,
+    VISION_IMAGE_MAX_BYTES,
+    Actor,
+    LibraryError,
+    LibraryService,
+    _cap_text,
+    encode_vision_image_payload,
+)
 
 router = APIRouter(
     prefix="/api/library",
@@ -483,6 +492,16 @@ def library_file_inline(request: Request, file_id: int, service: LibraryService 
 
 
 @router.get(
+    "/file/{file_id}/image",
+    response_model=SuccessEnvelope[LibraryFileImageData],
+    response_model_exclude_unset=True,
+)
+def library_file_image(request: Request, file_id: int, service: LibraryService = Depends(get_library_service)):
+    """多模态读图端点：返回 ≤ 5 MB 的栅格图片 base64，超限或非支持格式给 hint。"""
+    return _run(request, service.file_image_base64, file_id)
+
+
+@router.get(
     "/file/{file_id}/history/{history_id}",
     response_model=SuccessEnvelope[LibraryFileHistorySnapshotData],
     response_model_exclude_unset=True,
@@ -570,6 +589,24 @@ def library_attachment_inline(request: Request, attachment_id: int, repo=Depends
     """与 ``/file/{id}/inline`` 同形（Range 206）：base 根 = ``data/attachments/``，复用附件路由的守卫与流式管线。"""
     meta, path, total = _resolve_attachment_for_stream(repo, attachment_id)
     return _stream_response(meta, path, total, disposition="inline", range_header=request.headers.get("range"))
+
+
+@router.get(
+    "/attachment/{attachment_id}/image",
+    response_model=SuccessEnvelope[LibraryFileImageData],
+    response_model_exclude_unset=True,
+)
+def library_attachment_image(request: Request, attachment_id: int, repo=Depends(get_repository)):
+    """投影行（mail-attachments）多模态读图：同样守卫与 ≤ 5 MB 栅格限制。"""
+    meta, path, total = _resolve_attachment_for_stream(repo, attachment_id)
+    return _run(
+        request,
+        encode_vision_image_payload,
+        path,
+        mime_hint=getattr(meta, "content_type", None),
+        size_hint=total,
+        max_bytes=VISION_IMAGE_MAX_BYTES,
+    )
 
 
 # ---------------------------------------------------------------------------

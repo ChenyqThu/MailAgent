@@ -223,6 +223,7 @@
       "teams_search": "Search Teams messages",
       "teams_thread_read": "Read Teams conversation",
       "teams_digest_read": "Read Teams digest",
+      "teams_attachment_read": "Read Teams attachment",
       "teams_reply_propose": "Propose Teams reply draft",
       "teams_prepare_send": "Prepare Teams send"
     },

@@ -254,6 +254,44 @@ class TeamsAttachmentDto(BaseModel):
     sizeBytes: Optional[int] = None
     cacheState: Literal["remote", "cached", "gone"] = "remote"
     mediaUrl: Optional[str] = None
+    libraryFileId: Optional[int] = None
+    libraryPath: Optional[str] = None
+
+
+class TeamsAttachmentReadBody(BaseModel):
+    """Request body for `POST /api/teams/attachments/{attachment_id}/read`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    offset: StrictInt = Field(default=0, ge=0)
+    maxChars: StrictInt = Field(default=12000, ge=200, le=50000)
+    includeImage: StrictBool = False
+
+
+class TeamsAttachmentReadData(BaseModel):
+    """Payload for `POST /api/teams/attachments/{attachment_id}/read`."""
+
+    attachmentId: int
+    conversationId: str
+    messageId: int
+    kind: TeamsAttachmentKind
+    filename: Optional[str] = None
+    mime: Optional[str] = None
+    sizeBytes: Optional[int] = None
+    libraryFileId: Optional[int] = None
+    libraryPath: Optional[str] = None
+    alreadyArchived: bool = False
+    status: str
+    extractor: Optional[str] = None
+    text: Optional[str] = None
+    offset: int = 0
+    returnedChars: int = 0
+    totalChars: int = 0
+    truncated: bool = False
+    nextOffset: Optional[int] = None
+    hint: Optional[str] = None
+    imageBase64: Optional[str] = None
+    imageMime: Optional[str] = None
 
 
 class TeamsMessageDto(BaseModel):
@@ -1001,6 +1039,8 @@ __all__ = [
     "TeamsAccountSummaryDto",
     "TeamsAiPolicy",
     "TeamsAttachmentDto",
+    "TeamsAttachmentReadBody",
+    "TeamsAttachmentReadData",
     "TeamsAttachmentKind",
     "TeamsAttachmentStageBody",
     "TeamsAttachmentStageData",

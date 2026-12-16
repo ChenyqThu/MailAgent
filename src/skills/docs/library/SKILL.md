@@ -21,12 +21,15 @@ Read-only.
 - `library_search {q, limit?}` — plain keywords over extracted text and filenames (no field syntax;
   a single Chinese character is too short and comes back in `warnings`). `limit` is 1..50 (default
   20). `match` says whether the hit came from the file text or only its filename.
-- `library_read {file_id | attachment_id, max_chars?}` — pass exactly one id. `file_id` comes from
+- `library_read {file_id | attachment_id, max_chars?, include_image?}` — pass exactly one id. `file_id` comes from
   `library_list` / `library_search`; rows under `mail-attachments` have `is_projection: true` and
   no `file_id`, so read them with `attachment_id`. PDF, Office documents and images return the
-  server-side extracted markdown (`extractor` says how). `max_chars` is 200..12000 (default
-  12000); longer text is cut and `truncated` is `true`. When `text_status` is not `extracted`,
-  `content` is null and `hint` explains why (asking for a pending file starts its extraction).
+  server-side extracted markdown (`extractor` says how). When reading an image (`kind="image"`),
+  read OCR text first (`include_image` omitted/false); pass `include_image: true` when visual
+  multimodal inspection of the source image is needed (PNG/JPEG/WebP/GIF, `<= 5 MB`).
+  `max_chars` is 200..12000 (default 12000); longer text is cut and `truncated` is `true`. When
+  `text_status` is not `extracted`, `content` is null and `hint` explains why (asking for a
+  pending file starts its extraction).
 
 Every file row carries `file_id, path, name, size, mime, updated_at, source, content_hash, kind,
 text_status, status`. `path` is the virtual library path — pass it back unchanged.

@@ -44,6 +44,8 @@ from src.api.schemas.envelope import SuccessEnvelope
 from src.api.schemas.teams import (
     TeamsAccountSummaryDto,
     TeamsAttachmentDto,
+    TeamsAttachmentReadBody,
+    TeamsAttachmentReadData,
     TeamsAttachmentStageBody,
     TeamsAttachmentStageData,
     TeamsAttentionItemDto,
@@ -752,13 +754,23 @@ def _conversation_to_dto(row: Any) -> TeamsConversationSummaryDto:
     )
 
 
-def _attachment_to_dto(att: Any) -> TeamsAttachmentDto:
+def _attachment_to_dto(
+    att: Any,
+    *,
+    archived_info: Optional[dict[str, Any]] = None,
+) -> TeamsAttachmentDto:
     att_id = int(_get(att, "id"))
     kind = str(_get(att, "kind", "file"))
     cache_state = str(_get(att, "cache_state") or "remote")
     media_url: Optional[str] = None
     if kind in ("image", "sticker", "recording") and cache_state != "gone":
         media_url = f"/api/teams/media/{att_id}"
+    lib_file_id: Optional[int] = None
+    lib_path: Optional[str] = None
+    if isinstance(archived_info, dict) and archived_info.get("file_id") is not None:
+        lib_file_id = int(archived_info["file_id"])
+        raw_path = archived_info.get("virtual_path")
+        lib_path = str(raw_path) if raw_path is not None else None
     return TeamsAttachmentDto(
         id=att_id,
         ordinal=int(_get(att, "ordinal", 0) or 0),
@@ -768,7 +780,22 @@ def _attachment_to_dto(att: Any) -> TeamsAttachmentDto:
         sizeBytes=_get(att, "size_bytes"),
         cacheState=cache_state,  # type: ignore[arg-type]
         mediaUrl=media_url,
+        libraryFileId=lib_file_id,
+        libraryPath=lib_path,
     )
+
+
+def _collect_message_attachment_ids(raw_items: list[Any]) -> list[int]:
+    ids: list[int] = []
+    for msg in raw_items:
+        for att in _get(msg, "attachments") or []:
+            att_id = _get(att, "id")
+            if att_id is not None:
+                ids.append(int(att_id))
+        replies = _get(msg, "replies") or []
+        if replies:
+            ids.extend(_collect_message_attachment_ids(list(replies)))
+    return ids
 
 
 def _message_to_dto(
@@ -777,6 +804,7 @@ def _message_to_dto(
     chat_type: str,
     tenant_id: Optional[str] = None,
     team_id: Optional[str] = None,
+    archived_map: Optional[dict[int, dict[str, Any]]] = None,
 ) -> TeamsMessageDto:
     raw_atts = _get(msg, "attachments") or []
     raw_mentions = _get(msg, "mentions") or []
@@ -798,14 +826,28 @@ def _message_to_dto(
         )
         for m in raw_mentions
     ]
-    attachments = [_attachment_to_dto(a) for a in raw_atts]
+    attachments = [
+        _attachment_to_dto(
+            a,
+            archived_info=(archived_map or {}).get(int(_get(a, "id")))
+            if _get(a, "id") is not None
+            else None,
+        )
+        for a in raw_atts
+    ]
 
     reactions_parsed = _parse_json_field(_get(msg, "reactions_json"), [])
     if not isinstance(reactions_parsed, list):
         reactions_parsed = []
 
     replies_dto = [
-        _message_to_dto(r, chat_type=chat_type, tenant_id=tenant_id, team_id=team_id)
+        _message_to_dto(
+            r,
+            chat_type=chat_type,
+            tenant_id=tenant_id,
+            team_id=team_id,
+            archived_map=archived_map,
+        )
         for r in raw_replies
     ]
 
@@ -1586,8 +1628,27 @@ async def list_teams_messages(
     has_older = bool(result.get("has_older", False)) if isinstance(result, dict) else False
     has_newer = bool(result.get("has_newer", False)) if isinstance(result, dict) else False
 
+    att_ids = _collect_message_attachment_ids(raw_items)
+    archived_map: dict[int, dict[str, Any]] = {}
+    if att_ids:
+        def _lookup_archived() -> dict[int, dict[str, Any]]:
+            from src.teams.attachments_library import TeamsAttachmentLibraryService
+
+            lib_svc = _optional_library_service(str(cfg.sync_store_db_path), create_if_missing=False)
+            if lib_svc is None:
+                return {}
+            return TeamsAttachmentLibraryService(repo, None, lib_svc).lookup_archived_map(att_ids)
+
+        archived_map = await asyncio.to_thread(_lookup_archived)
+
     items_dto = [
-        _message_to_dto(m, chat_type=chat_type, tenant_id=tenant_id, team_id=team_id)
+        _message_to_dto(
+            m,
+            chat_type=chat_type,
+            tenant_id=tenant_id,
+            team_id=team_id,
+            archived_map=archived_map,
+        )
         for m in raw_items
     ]
     oldest_cursor = items_dto[0].messageId if items_dto else None
@@ -4230,6 +4291,194 @@ async def save_teams_attachment_to_library(
         fileId=int(file_id),
         virtualPath=str(virtual_path),
         alreadyArchived=already_archived,
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.post(
+    "/attachments/{attachment_id}/read",
+    response_model=SuccessEnvelope[TeamsAttachmentReadData],
+    response_model_exclude_unset=True,
+)
+async def read_teams_attachment_content(
+    attachment_id: int,
+    request: Request,
+    body: Optional[TeamsAttachmentReadBody] = Body(default=None),
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    att_lib_svc: Any = Depends(get_teams_attachment_library_service),
+) -> Any:
+    """Archive (if needed) a Teams attachment to Library, run text/OCR extraction, and optionally return image bytes."""
+    from src.library.constants import READ_TOOL_MAX_BYTES
+    from src.library.service import TEXT_KINDS, LibraryError
+
+    req_body = body or TeamsAttachmentReadBody()
+    att = await asyncio.to_thread(repo.get_attachment, attachment_id)
+    if att is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"Teams attachment {attachment_id} not found",
+            source="sqlite",
+        )
+    if att.get("deleted_at_ms") is not None or str(att.get("cache_state") or "") == "gone":
+        raise APIError(
+            "E_MEDIA_GONE",
+            f"Teams attachment {attachment_id} is no longer available",
+            http_status=410,
+            source="sqlite",
+        )
+
+    conv_id = str(att.get("conversation_id") or "")
+    conv = await asyncio.to_thread(repo.get_conversation, conv_id, account_id=att.get("account_id"))
+    if conv is not None and str(_get(conv, "ai_policy") or "enabled") != "enabled":
+        raise APIError(
+            "E_AI_POLICY_DISABLED",
+            "AI processing is disabled for this conversation",
+            http_status=403,
+            source="sqlite",
+        )
+
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"] and str(att.get("cache_state") or "") != "cached":
+        raise APIError(
+            "E_DISABLED",
+            "Teams integration is disabled",
+            http_status=409,
+            source="bridge",
+        )
+    if runtime["sync_paused"] and str(att.get("cache_state") or "") != "cached":
+        raise APIError(
+            "E_INVALID_STATE",
+            "Teams sync is paused",
+            http_status=503,
+            source="bridge",
+        )
+
+    if getattr(att_lib_svc, "library_service", None) is None:
+        lib_svc = _optional_library_service(str(cfg.sync_store_db_path), create_if_missing=True)
+        if lib_svc is None:
+            raise APIError(
+                "E_INVALID_STATE",
+                "Library service is unavailable",
+                http_status=503,
+                source="sqlite",
+            )
+        att_lib_svc.library_service = lib_svc
+
+    try:
+        maybe_coro = att_lib_svc.save_attachment_to_library(attachment_id, created_by="teams_agent")
+        archive_res = await maybe_coro if inspect.isawaitable(maybe_coro) else maybe_coro
+    except LookupError as exc:
+        raise APIError("E_NOT_FOUND", str(exc), source="sqlite") from exc
+    except FileNotFoundError as exc:
+        raise APIError("E_NOT_FOUND", str(exc), source="sqlite") from exc
+    except LibraryError as exc:
+        raise APIError(exc.code, exc.message, hint=exc.hint, source="library") from exc
+    except ValueError as exc:
+        raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
+    except Exception as exc:
+        raise _map_bridge_error(exc, default_msg="failed to read Teams attachment") from exc
+
+    file_id = archive_res.get("fileId") if archive_res.get("fileId") is not None else archive_res.get("file_id")
+    virtual_path = archive_res.get("virtualPath") if archive_res.get("virtualPath") is not None else archive_res.get("virtual_path")
+    already_archived = bool(
+        archive_res.get("alreadyArchived")
+        if "alreadyArchived" in archive_res
+        else archive_res.get("already_archived", False)
+    )
+    if file_id is None:
+        raise APIError("E_INTERNAL", "Attachment archival did not return fileId", http_status=500, source="sqlite")
+
+    lib_svc = att_lib_svc.library_service
+    resolved_file_id = int(file_id)
+
+    def _read_from_library() -> dict[str, Any]:
+        file_meta = lib_svc.file(resolved_file_id, max_bytes=READ_TOOL_MAX_BYTES)
+        kind_lib = str(file_meta.get("kind") or "other")
+        inline_content = file_meta.get("content")
+        if kind_lib in TEXT_KINDS and isinstance(inline_content, str):
+            full_text: Optional[str] = inline_content
+            status = "extracted"
+            extractor: Optional[str] = "native"
+            hint: Optional[str] = None
+        else:
+            text_res = lib_svc.file_text(resolved_file_id, max_bytes=READ_TOOL_MAX_BYTES)
+            status = str(text_res.get("text_status") or "pending")
+            raw_md = text_res.get("markdown")
+            full_text = str(raw_md) if (status == "extracted" and raw_md is not None) else None
+            extractor = text_res.get("extractor")
+            hint = text_res.get("hint")
+
+        offset = int(req_body.offset)
+        max_chars = int(req_body.maxChars)
+        sliced_text: Optional[str] = None
+        returned_chars = 0
+        total_chars = 0
+        truncated = False
+        next_offset: Optional[int] = None
+        if full_text is not None:
+            total_chars = len(full_text)
+            sliced_text = full_text[offset : offset + max_chars]
+            returned_chars = len(sliced_text)
+            if offset + returned_chars < total_chars:
+                truncated = True
+                next_offset = offset + returned_chars
+
+        image_base64: Optional[str] = None
+        image_mime: Optional[str] = None
+        if req_body.includeImage:
+            img_res = lib_svc.file_image_base64(resolved_file_id)
+            if img_res.get("available") and img_res.get("data"):
+                image_base64 = str(img_res["data"])
+                image_mime = str(img_res["media_type"] or "")
+            elif not hint and img_res.get("hint"):
+                hint = str(img_res["hint"])
+
+        return {
+            "filename": str(file_meta.get("filename") or att.get("name") or "") or None,
+            "mime": str(file_meta.get("mime") or att.get("mime") or "") or None,
+            "size_bytes": file_meta.get("size_bytes") if file_meta.get("size_bytes") is not None else att.get("size_bytes"),
+            "virtual_path": str(file_meta.get("path") or virtual_path or "") or None,
+            "status": status,
+            "extractor": extractor,
+            "text": sliced_text,
+            "offset": offset,
+            "returned_chars": returned_chars,
+            "total_chars": total_chars,
+            "truncated": truncated,
+            "next_offset": next_offset,
+            "hint": hint,
+            "image_base64": image_base64,
+            "image_mime": image_mime,
+        }
+
+    try:
+        read_res = await asyncio.to_thread(_read_from_library)
+    except LibraryError as exc:
+        raise APIError(exc.code, exc.message, hint=exc.hint, source="library") from exc
+
+    data = TeamsAttachmentReadData(
+        attachmentId=int(attachment_id),
+        conversationId=conv_id,
+        messageId=int(att.get("message_id") or 0),
+        kind=str(att.get("kind") or "file"),  # type: ignore[arg-type]
+        filename=read_res["filename"],
+        mime=read_res["mime"],
+        sizeBytes=read_res["size_bytes"],
+        libraryFileId=resolved_file_id,
+        libraryPath=read_res["virtual_path"],
+        alreadyArchived=already_archived,
+        status=read_res["status"],
+        extractor=read_res["extractor"],
+        text=read_res["text"],
+        offset=read_res["offset"],
+        returnedChars=read_res["returned_chars"],
+        totalChars=read_res["total_chars"],
+        truncated=read_res["truncated"],
+        nextOffset=read_res["next_offset"],
+        hint=read_res["hint"],
+        imageBase64=read_res["image_base64"],
+        imageMime=read_res["image_mime"],
     ).model_dump()
     return success_payload(data, request=request, source="sqlite")
 

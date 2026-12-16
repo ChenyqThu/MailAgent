@@ -346,6 +346,7 @@ from src.api.schemas.library import (
     LibraryEmbedStatusData,
     LibraryFileHistoryEntryDto,
     LibraryFileHistorySnapshotData,
+    LibraryFileImageData,
     LibraryFileItemDto,
     LibraryFilePurgeOrTrashData,
     LibraryFileTextData,
@@ -535,7 +536,7 @@ __all__ = [
     # library
     "LibraryEmbedProvidersProbeData", "LibraryEmbedStatusData",
     "LibraryFileHistoryEntryDto", "LibraryFileHistorySnapshotData",
-    "LibraryFileItemDto", "LibraryFilePurgeOrTrashData", "LibraryFileTextData",
+    "LibraryFileImageData", "LibraryFileItemDto", "LibraryFilePurgeOrTrashData", "LibraryFileTextData",
     "LibraryFolderData", "LibraryFolderNodeDto", "LibraryFolderTrashData", "LibraryMountRecordData",
     "LibraryMountSummaryDto", "LibraryPreviewTokenData", "LibraryPublishBundleData",
     "LibraryRecentData", "LibraryRescanData", "LibrarySearchData",

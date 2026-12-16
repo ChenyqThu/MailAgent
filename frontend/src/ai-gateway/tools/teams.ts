@@ -18,16 +18,23 @@ import {
 } from '../../shared/assistant/tools/security/hashTeamsOutbound'
 import { SEND_UNDO_SECONDS } from '../../shared/lib/outbound'
 import { DomainError, type MailAgentDomainClient } from '../python/domainClient'
-import type { DomainTeamsMentionWire, DomainTeamsMessageItem } from '../python/domainTypes'
+import type {
+  DomainTeamsAttachmentItem,
+  DomainTeamsMentionWire,
+  DomainTeamsMessageItem
+} from '../python/domainTypes'
 import type { ApprovalGuard } from '../security/approval'
 import { hashTeamsOutbound, signSendApprovalToken } from '../security/sendToken'
+import { connectorToolToModelOutput } from './connector'
 import type { AgentContextMode } from './policy'
 import {
+  teamsAttachmentReadSchema,
   teamsDigestReadSchema,
   teamsPrepareSendSchema,
   teamsReplyProposeSchema,
   teamsSearchSchema,
   teamsThreadReadSchema,
+  type TeamsAttachmentReadInput,
   type TeamsDigestReadInput,
   type TeamsMentionArg,
   type TeamsPrepareSendInput,
@@ -84,6 +91,22 @@ function clipText(value: string | null | undefined, max = TEAMS_CONTENT_MAX_CHAR
   return s.length > max ? `${s.slice(0, max)}…` : s
 }
 
+function formatAttachmentsForModel(
+  attachments?: readonly DomainTeamsAttachmentItem[]
+): Array<Record<string, unknown>> {
+  if (!Array.isArray(attachments) || attachments.length === 0) return []
+  return attachments.map((a) => ({
+    attachment_id: a.id,
+    kind: a.kind,
+    name: a.name ?? null,
+    mime: a.mime ?? null,
+    size_bytes: a.sizeBytes ?? null,
+    cache_state: a.cacheState ?? 'remote',
+    library_file_id: a.libraryFileId ?? null,
+    library_path: a.libraryPath ?? null
+  }))
+}
+
 function formatMessageForModel(
   conversationId: string,
   m: DomainTeamsMessageItem
@@ -92,6 +115,7 @@ function formatMessageForModel(
     conv: conversationId,
     msg: m.messageId
   })
+  const formattedAtts = formatAttachmentsForModel(m.attachments)
   return {
     message_id: m.messageId,
     thread_root_id: m.threadRootId ?? null,
@@ -114,24 +138,31 @@ function formatMessageForModel(
         }
       : {}),
     content_fenced: safeContent,
+    has_attachments: Boolean(m.hasAttachments || formattedAtts.length > 0),
+    ...(formattedAtts.length > 0 ? { attachments: formattedAtts } : {}),
     reply_count: m.replyCount ?? 0,
     ...(Array.isArray(m.replies) && m.replies.length > 0
       ? {
-          replies: m.replies.map((r) => ({
-            message_id: r.messageId,
-            sender_mri: r.senderMri ?? null,
-            sender_name: r.senderName ?? null,
-            is_from_me: r.isFromMe,
-            sent_at_ms: r.sentAtMs,
-            content_fenced: fenceUntrusted(
-              'TEAMS_MESSAGE',
-              clipText(stripSensitiveTeamsUrls(r.contentText)),
-              {
-                conv: conversationId,
-                msg: r.messageId
-              }
-            )
-          }))
+          replies: m.replies.map((r) => {
+            const replyAtts = formatAttachmentsForModel(r.attachments)
+            return {
+              message_id: r.messageId,
+              sender_mri: r.senderMri ?? null,
+              sender_name: r.senderName ?? null,
+              is_from_me: r.isFromMe,
+              sent_at_ms: r.sentAtMs,
+              content_fenced: fenceUntrusted(
+                'TEAMS_MESSAGE',
+                clipText(stripSensitiveTeamsUrls(r.contentText)),
+                {
+                  conv: conversationId,
+                  msg: r.messageId
+                }
+              ),
+              has_attachments: Boolean(r.hasAttachments || replyAtts.length > 0),
+              ...(replyAtts.length > 0 ? { attachments: replyAtts } : {})
+            }
+          })
         }
       : {})
   }
@@ -148,7 +179,8 @@ function toWireMentions(mentions: readonly TeamsMentionArg[] | undefined): Domai
 export const GATEWAY_TEAMS_READ_TOOL_NAMES = [
   'teams_search',
   'teams_thread_read',
-  'teams_digest_read'
+  'teams_digest_read',
+  'teams_attachment_read'
 ] as const
 
 export const GATEWAY_TEAMS_PROPOSE_TOOL_NAMES = ['teams_reply_propose'] as const
@@ -385,10 +417,77 @@ export function createTeamsReadTools(
     collector
   )
 
+  const teams_attachment_read = auditedReadTool(
+    {
+      name: 'teams_attachment_read',
+      description:
+        'Read one Microsoft Teams message attachment (image or file) via OCR/text extraction and Library archiving. ' +
+        'Step 1 (default include_image=false): downloads/caches the attachment, archives it into Library (`my-docs/teams-files/...`), ' +
+        'runs text extraction / macOS Vision OCR, and returns paginated fenced UNTRUSTED_ATTACHMENT_TEXT plus `library_file_id` and `library_path`. ' +
+        'Step 2: when OCR text is insufficient for a chart, diagram, or UI screenshot, call with `include_image: true` ' +
+        '(or call `library_read(file_id=library_file_id, include_image=true)`) to load the image into multimodal vision (<= 5 MB PNG/JPEG/WebP/GIF).',
+      inputSchema: teamsAttachmentReadSchema,
+      toModelOutput: connectorToolToModelOutput,
+      run: async (input: TeamsAttachmentReadInput, signal) => {
+        const res = await domain.readTeamsAttachment(
+          input.attachment_id,
+          {
+            offset: input.offset ?? 0,
+            maxChars: input.max_chars ?? TEAMS_CONTENT_MAX_CHARS,
+            includeImage: input.include_image === true
+          },
+          signal
+        )
+        if (res.conversationId) readSources.add(res.conversationId)
+        const fencedText =
+          res.text != null
+            ? fenceUntrusted('ATTACHMENT_TEXT', stripSensitiveTeamsUrls(res.text), {
+                attachment_id: res.attachmentId,
+                part: `${res.offset}-${res.offset + res.returnedChars}`
+              })
+            : null
+        return {
+          attachment_id: res.attachmentId,
+          conversation_id: res.conversationId,
+          message_id: res.messageId,
+          kind: res.kind,
+          filename: res.filename ?? null,
+          mime_type: res.mime ?? null,
+          size_bytes: res.sizeBytes ?? null,
+          library_file_id: res.libraryFileId ?? null,
+          library_path: res.libraryPath ?? null,
+          already_archived: Boolean(res.alreadyArchived),
+          status: res.status,
+          extractor: res.extractor ?? null,
+          text_content: fencedText,
+          offset: res.offset,
+          returned_chars: res.returnedChars,
+          total_chars: res.totalChars,
+          truncated: res.truncated,
+          next_offset: res.nextOffset ?? null,
+          hint: res.hint ?? null,
+          read_sources: Array.from(readSources),
+          ...(res.imageBase64 && res.imageMime
+            ? {
+                images: [
+                  {
+                    media_type: res.imageMime,
+                    data: res.imageBase64
+                  }
+                ]
+              }
+            : {})
+        }
+      }
+    },
+    collector
+  )
+
   return {
     teams_search,
     teams_thread_read,
-    teams_digest_read
+    teams_digest_read,
+    teams_attachment_read
   }
 }
 

@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import base64
 import codecs
 import hashlib
 import os
@@ -157,6 +158,72 @@ SCAN_SKIP_DIRS = frozenset({".git", "node_modules"})
 TREE_MAX_DIRS = 5000
 #: 可挂载性判据用到的保留目录。
 _MOUNT_REJECT_HOME_SUBDIRS = ("Library",)
+#: 多模态视觉读图支持的栅格 MIME 与单图上限（与连接器多模态限制对齐）。
+VISION_IMAGE_MIMES = frozenset({"image/png", "image/jpeg", "image/webp", "image/gif"})
+VISION_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+
+
+def sniff_vision_image_mime(raw: bytes, fallback_mime: Optional[str] = None) -> str:
+    """Detect raster image MIME from magic bytes, normalizing aliases such as image/jpg."""
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    if raw.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    cleaned = str(fallback_mime or "").split(";", 1)[0].strip().lower()
+    if cleaned == "image/jpg":
+        return "image/jpeg"
+    return cleaned or "application/octet-stream"
+
+
+def encode_vision_image_payload(
+    path: Path,
+    *,
+    mime_hint: Optional[str] = None,
+    size_hint: Optional[int] = None,
+    max_bytes: int = VISION_IMAGE_MAX_BYTES,
+) -> dict[str, Any]:
+    """Read and base64-encode a local raster image for multimodal inspection."""
+    try:
+        stat_size = path.stat().st_size
+    except OSError as exc:
+        raise LibraryError("E_NOT_FOUND", f"image file not readable: {exc}") from exc
+    effective_size = int(size_hint if size_hint is not None else stat_size)
+    if effective_size > max_bytes or stat_size > max_bytes:
+        actual = max(effective_size, stat_size)
+        return {
+            "available": False,
+            "media_type": mime_hint,
+            "data": None,
+            "size_bytes": actual,
+            "hint": (
+                f"Image size ({actual} bytes) exceeds the {max_bytes // (1024 * 1024)} MB "
+                "multimodal limit; rely on the extracted OCR text instead."
+            ),
+        }
+    raw = path.read_bytes()
+    resolved_mime = sniff_vision_image_mime(raw, mime_hint)
+    if resolved_mime not in VISION_IMAGE_MIMES:
+        return {
+            "available": False,
+            "media_type": resolved_mime,
+            "data": None,
+            "size_bytes": len(raw),
+            "hint": (
+                f"Unsupported multimodal image format ({resolved_mime}); "
+                "supported formats: PNG, JPEG, WebP, GIF."
+            ),
+        }
+    return {
+        "available": True,
+        "media_type": resolved_mime,
+        "data": base64.b64encode(raw).decode("ascii"),
+        "size_bytes": len(raw),
+        "hint": None,
+    }
 
 
 def _sha256(data: bytes) -> str:
@@ -683,6 +750,21 @@ class LibraryService:
                 raise LibraryError("E_NOT_FOUND", f"file {file_id} is {row['status']}")
             resolved = self._resolve_row(conn, row)
             return resolved.abs_path, str(row["filename"]), _mime(str(row["filename"])), int(row["size_bytes"] or 0)
+
+    def file_image_base64(
+        self,
+        file_id: int,
+        *,
+        max_bytes: int = VISION_IMAGE_MAX_BYTES,
+    ) -> dict[str, Any]:
+        """Return base64 image payload for multimodal model vision, or an explanatory hint."""
+        abs_path, _filename, mime, size = self.stream_target(file_id)
+        return encode_vision_image_payload(
+            Path(abs_path),
+            mime_hint=mime,
+            size_hint=size,
+            max_bytes=max_bytes,
+        )
 
     def files(self, file_ids: list[int]) -> list[dict[str, Any]]:
         conn = self.db.connect()

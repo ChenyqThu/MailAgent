@@ -158,6 +158,54 @@ class TeamsAttachmentLibraryService:
     def attachment_source_ref(attachment_id: int) -> str:
         return f"{_ATT_SOURCE_REF_PREFIX}{int(attachment_id)}"
 
+    def lookup_archived_map(self, attachment_ids: Sequence[int]) -> dict[int, dict[str, Any]]:
+        """Batch-resolve archived `library_file` entries for `msteams:attachment:<id>` refs."""
+        if self.library_service is None or not attachment_ids:
+            return {}
+        unique_ids = sorted({int(aid) for aid in attachment_ids if int(aid) > 0})
+        if not unique_ids:
+            return {}
+        refs = [self.attachment_source_ref(aid) for aid in unique_ids]
+        conn = self.library_service.db.connect()
+        try:
+            out: dict[int, dict[str, Any]] = {}
+            for offset in range(0, len(refs), 900):
+                chunk = refs[offset : offset + 900]
+                marks = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"""
+                    SELECT id, source_ref, rel_path, mount_id
+                      FROM library_file
+                     WHERE source = 'chat'
+                       AND status != 'trashed'
+                       AND source_ref IN ({marks})
+                     ORDER BY id DESC
+                    """,
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    m = _ATT_REF_RE.match(str(row["source_ref"] or ""))
+                    if not m:
+                        continue
+                    att_id = int(m.group(1))
+                    if att_id in out:
+                        continue
+                    file_id = int(row["id"])
+                    virtual_path = str(row["rel_path"] or "")
+                    if int(row["mount_id"] or 0) != 0:
+                        try:
+                            file_obj = self.library_service.file(file_id)
+                            virtual_path = str(file_obj["path"])
+                        except Exception:
+                            pass
+                    out[att_id] = {
+                        "file_id": file_id,
+                        "virtual_path": virtual_path,
+                    }
+            return out
+        finally:
+            conn.close()
+
     def _find_archived_file(
         self,
         source_ref: str,
@@ -301,12 +349,19 @@ class TeamsAttachmentLibraryService:
                 reason="too_large",
             )
         remote_ref = _parse_json_dict(row.get("remote_ref_json"))
+        resolved_content_type = content_type
+        if not resolved_content_type and content:
+            from src.library.service import sniff_vision_image_mime
+
+            sniffed = sniff_vision_image_mime(content, row.get("mime"))
+            if sniffed.startswith("image/"):
+                resolved_content_type = sniffed
         filename = _sanitize_attachment_filename(
             row.get("name"),
             att_id=att_id,
             remote_ref=remote_ref,
             mime=row.get("mime"),
-            content_type=content_type,
+            content_type=resolved_content_type,
         )
         sent_at_ms = row.get("sent_at_ms")
         ts_ms = int(sent_at_ms) if sent_at_ms else int(time.time() * 1000)

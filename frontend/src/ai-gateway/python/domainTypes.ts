@@ -671,6 +671,14 @@ export interface DomainLibrarySearch {
   warnings?: unknown
 }
 
+export interface DomainLibraryFileImageData {
+  available: boolean
+  media_type?: string | null
+  data?: string | null
+  size_bytes?: number | null
+  hint?: string | null
+}
+
 // ── Microsoft Teams M3 gateway client DTOs ───────────────────────────────────────────────────
 
 export interface DomainTeamsConversationMember {
@@ -695,6 +703,49 @@ export interface DomainTeamsConversationDetail {
   members: DomainTeamsConversationMember[]
 }
 
+export interface DomainTeamsAttachmentItem {
+  id: number
+  ordinal?: number
+  kind: string
+  name?: string | null
+  mime?: string | null
+  sizeBytes?: number | null
+  cacheState?: string
+  mediaUrl?: string | null
+  libraryFileId?: number | null
+  libraryPath?: string | null
+}
+
+export interface DomainTeamsAttachmentReadRequest {
+  offset?: number
+  maxChars?: number
+  includeImage?: boolean
+}
+
+export interface DomainTeamsAttachmentReadData {
+  attachmentId: number
+  conversationId: string
+  messageId: number
+  kind: string
+  filename?: string | null
+  mime?: string | null
+  sizeBytes?: number | null
+  libraryFileId?: number | null
+  libraryPath?: string | null
+  alreadyArchived?: boolean
+  status: string
+  extractor?: string | null
+  text?: string | null
+  offset: number
+  returnedChars: number
+  totalChars: number
+  truncated: boolean
+  nextOffset?: number | null
+  hint?: string | null
+  imageBase64?: string | null
+  imageMime?: string | null
+}
+
 export interface DomainTeamsMessageItem {
   id: number
   conversationId: string
@@ -714,6 +765,7 @@ export interface DomainTeamsMessageItem {
   quotedPreview?: string | null
   mentionsMe?: boolean
   hasAttachments?: boolean
+  attachments?: DomainTeamsAttachmentItem[]
   replyCount?: number
   replies?: DomainTeamsMessageItem[]
 }

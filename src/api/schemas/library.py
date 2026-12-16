@@ -131,6 +131,14 @@ class LibraryFileTextData(BaseModel):
     hint: Optional[str] = None
 
 
+class LibraryFileImageData(BaseModel):
+    available: bool
+    media_type: Optional[str] = None
+    data: Optional[str] = None
+    size_bytes: Optional[int] = None
+    hint: Optional[str] = None
+
+
 class _LibraryFileHistoryBaseDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -208,6 +216,7 @@ __all__ = [
     "LibraryEmbedStatusData",
     "LibraryFileHistoryEntryDto",
     "LibraryFileHistorySnapshotData",
+    "LibraryFileImageData",
     "LibraryFileItemDto",
     "LibraryFilePurgeOrTrashData",
     "LibraryFileTextData",

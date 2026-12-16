@@ -16,6 +16,35 @@ export const teamsThreadReadSchema = z.object({
 })
 export type TeamsThreadReadInput = z.infer<typeof teamsThreadReadSchema>
 
+export const teamsAttachmentReadSchema = z.object({
+  attachment_id: z
+    .number()
+    .int()
+    .positive()
+    .describe('Teams attachment ID from teams_thread_read message/reply attachments[].attachment_id.'),
+  offset: z
+    .number()
+    .int()
+    .min(0)
+    .max(500_000)
+    .optional()
+    .describe('0-based character offset for paging long extracted text (pass previous next_offset).'),
+  max_chars: z
+    .number()
+    .int()
+    .min(200)
+    .max(50_000)
+    .optional()
+    .describe('Maximum characters to return in this page (default 12000).'),
+  include_image: z
+    .boolean()
+    .optional()
+    .describe(
+      'Default false (reads OCR/extracted text first and archives into Library). Set true ONLY when OCR text is insufficient and you need multimodal visual inspection of an image attachment (<= 5 MB PNG/JPEG/WebP/GIF).'
+    )
+})
+export type TeamsAttachmentReadInput = z.infer<typeof teamsAttachmentReadSchema>
+
 export const teamsDigestReadSchema = z.object({
   conversation_id: z.string().min(1),
   limit: z.number().int().min(1).max(20).optional()

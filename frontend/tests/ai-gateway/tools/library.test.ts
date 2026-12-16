@@ -506,3 +506,71 @@ describe('library_search', () => {
     expect(desc).not.toMatch(/\b(from|to|in|subject|after|before|is|has|newer_than|filename):/)
   })
 })
+
+describe('library_read — optional multimodal include_image', () => {
+  test('when include_image=true on an image file, fetches /library/file/{id}/image, attaches multimodal toModelOutput, and redacts audit base64', async () => {
+    const collector: GatewayToolAuditCollector = []
+    const imgRow = {
+      ...ROW,
+      id: 77,
+      path: 'my-docs/teams-files/2026-06/chart.png',
+      rel_path: 'teams-files/2026-06/chart.png',
+      parent_path: 'my-docs/teams-files/2026-06',
+      filename: 'chart.png',
+      kind: 'image',
+      mime: 'image/png',
+      source: 'chat'
+    }
+    const t = tools((url) => {
+      if (url.includes('/library/file/77/image')) {
+        return okEnvelope({
+          available: true,
+          media_type: 'image/png',
+          data: 'iVBORw0KGgo=',
+          size_bytes: 512,
+          hint: null
+        })
+      }
+      if (url.includes('/library/file/77/text')) {
+        return okEnvelope({
+          file_id: 77,
+          text_status: 'extracted',
+          markdown: 'Revenue Chart Q4',
+          extractor: 'vision_ocr',
+          truncated: false,
+          source_hash: 'h1',
+          content_hash: 'h1',
+          stale: false
+        })
+      }
+      return okEnvelope({ ...imgRow, content: null, truncated: false, is_utf8: null })
+    }, collector)
+
+    const out = (await runTool(t.library_read, {
+      file_id: 77,
+      include_image: true
+    })) as Record<string, unknown>
+
+    expect(out.images).toEqual([{ media_type: 'image/png', data: 'iVBORw0KGgo=' }])
+    expect(String(out.content)).toContain('Revenue Chart Q4')
+
+    const modelOut = await t.library_read.toModelOutput?.({
+      toolCallId: 'tc-lib-img',
+      input: { file_id: 77, include_image: true },
+      output: out
+    })
+    expect(modelOut).toMatchObject({
+      type: 'content',
+      value: [
+        { type: 'text' },
+        { type: 'file', mediaType: 'image/png', data: { type: 'data', data: 'iVBORw0KGgo=' } }
+      ]
+    })
+    const auditOut = JSON.parse(collector[0].outputJson ?? '{}') as {
+      images?: Array<{ data?: string; omitted?: boolean; byte_length?: number }>
+    }
+    expect(auditOut.images?.[0]?.omitted).toBe(true)
+    expect(auditOut.images?.[0]?.data).toBeUndefined()
+    expect(auditOut.images?.[0]?.byte_length).toBeGreaterThan(0)
+  })
+})

@@ -1,6 +1,11 @@
 // Calendar reads/writes and Library reads/writes.
 import { DomainError, type DomainHttpCore, libraryActorWire } from './clientCore'
-import type { DomainLibraryActor, DomainLibraryFolder, DomainLibrarySearch } from './domainTypes'
+import type {
+  DomainLibraryActor,
+  DomainLibraryFileImageData,
+  DomainLibraryFolder,
+  DomainLibrarySearch
+} from './domainTypes'
 import type { LibrarySource } from '@shared/libraryConstants'
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- inferred for MailAgentDomainClient declaration merging
@@ -164,6 +169,26 @@ export function createCalendarLibraryMethods(http: DomainHttpCore) {
   ): Promise<Record<string, unknown>> {
     return http.req<Record<string, unknown>>('GET', `/library/attachment/${attachmentId}/text`, {
       query: { max_bytes: maxBytes },
+      signal
+    })
+  },
+
+  /** Optional multimodal image read for raster library files (<= 5 MB). */
+  libraryFileImage(
+    fileId: number,
+    signal?: AbortSignal
+  ): Promise<DomainLibraryFileImageData> {
+    return http.req<DomainLibraryFileImageData>('GET', `/library/file/${fileId}/image`, {
+      signal
+    })
+  },
+
+  /** Optional multimodal image read for projected mail-attachments raster images (<= 5 MB). */
+  libraryAttachmentImage(
+    attachmentId: number,
+    signal?: AbortSignal
+  ): Promise<DomainLibraryFileImageData> {
+    return http.req<DomainLibraryFileImageData>('GET', `/library/attachment/${attachmentId}/image`, {
       signal
     })
   },

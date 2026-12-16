@@ -197,6 +197,8 @@ export interface TeamsAttachmentDto {
   sizeBytes: number | null
   cacheState: 'remote' | 'cached' | 'gone' | string
   mediaUrl: string | null
+  libraryFileId?: number | null
+  libraryPath?: string | null
 }
 
 export interface TeamsMessageDto {
