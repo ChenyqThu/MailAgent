@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
@@ -16,7 +17,11 @@ import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 
-import { formatTeamsTimestamp } from './teamsMessageHelpers'
+import {
+  TEAMS_RICH_HTML_CLASS,
+  formatTeamsTimestamp,
+  renderTeamsMarkdownToHtml
+} from './teamsMessageHelpers'
 
 export interface TeamsOutboundItemProps {
   outbound: TeamsOutboundItemDto
@@ -68,6 +73,10 @@ export function TeamsOutboundItem({
           : 'bg-ink-4 text-ink-fg-2'
 
   const alignRight = messageLayout === 'split'
+  const renderedBodyHtml = useMemo(
+    () => (outbound.bodyMarkdown.trim() ? renderTeamsMarkdownToHtml(outbound.bodyMarkdown) : ''),
+    [outbound.bodyMarkdown]
+  )
 
   return (
     <div className={cn(compact ? 'px-3 py-1.5' : 'px-5 py-1.5')}>
@@ -201,9 +210,25 @@ export function TeamsOutboundItem({
         </div>
       )}
 
-      <p className="mt-1.5 whitespace-pre-wrap break-words text-body leading-relaxed text-ink-fg-1">
-        {outbound.bodyMarkdown}
-      </p>
+      {renderedBodyHtml ? (
+        <div
+          data-testid="teams-outbound-body"
+          className={cn(
+            'mt-1.5 break-words text-body leading-relaxed text-ink-fg-1',
+            TEAMS_RICH_HTML_CLASS
+          )}
+          dangerouslySetInnerHTML={{ __html: renderedBodyHtml }}
+        />
+      ) : (
+        outbound.bodyMarkdown && (
+          <p
+            data-testid="teams-outbound-body"
+            className="mt-1.5 whitespace-pre-wrap break-words text-body leading-relaxed text-ink-fg-1"
+          >
+            {outbound.bodyMarkdown}
+          </p>
+        )
+      )}
 
       {outbound.mentions && outbound.mentions.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">

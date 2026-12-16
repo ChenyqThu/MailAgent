@@ -80,6 +80,220 @@ export function parseTeamsReactions(raw: unknown): TeamsReactionItem[] {
 
 const SAFE_TEAMS_URI_REGEXP = /^(?:https?:|mailto:|tel:|\/api\/teams\/media\/)/i
 
+export const TEAMS_RICH_HTML_CLASS =
+  '[&_b]:font-semibold [&_strong]:font-semibold [&_i]:italic [&_em]:italic [&_u]:underline [&_s]:line-through [&_del]:line-through [&_mark]:rounded-sm [&_mark]:bg-warn/25 [&_mark]:px-0.5 [&_mark]:text-ink-fg [&_code]:rounded [&_code]:bg-ink-3 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_pre]:my-1.5 [&_pre]:overflow-x-auto [&_pre]:rounded-[var(--r-ctl)] [&_pre]:border [&_pre]:border-ink-border-soft [&_pre]:bg-ink-2 [&_pre]:p-2.5 [&_pre]:text-micro [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:text-coral [&_a]:underline [&_blockquote]:my-1.5 [&_blockquote]:rounded-[var(--r-ctl)] [&_blockquote]:border-l-2 [&_blockquote]:border-ink-border [&_blockquote]:bg-ink-2/80 [&_blockquote]:px-3 [&_blockquote]:py-1.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-0.5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:my-1.5 [&_table]:border-collapse [&_td]:border [&_td]:border-ink-border-soft [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-ink-border-soft [&_th]:bg-ink-3 [&_th]:px-2 [&_th]:py-1'
+
+const INLINE_SKIP_TAGS = new Set(['CODE', 'PRE', 'A', 'SCRIPT', 'STYLE', 'TEXTAREA'])
+const INLINE_MARKDOWN_TOKEN_RE =
+  /`([^`\n]+)`|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|(?<!\*)\*(?!\*)([^\n*]+?)(?<!\*)\*(?!\*)/g
+
+function upgradeInlineMarkdownNodes(doc: Document, root: HTMLElement): void {
+  const walk = (node: Node): void => {
+    if (node.nodeType === 1) {
+      const el = node as Element
+      if (INLINE_SKIP_TAGS.has(el.tagName)) return
+      for (const child of Array.from(el.childNodes)) {
+        walk(child)
+      }
+      return
+    }
+    if (node.nodeType !== 3) return
+    const text = node.nodeValue ?? ''
+    if (!text) return
+    INLINE_MARKDOWN_TOKEN_RE.lastIndex = 0
+    if (!INLINE_MARKDOWN_TOKEN_RE.test(text)) return
+    INLINE_MARKDOWN_TOKEN_RE.lastIndex = 0
+    const frag = doc.createDocumentFragment()
+    let lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = INLINE_MARKDOWN_TOKEN_RE.exec(text)) !== null) {
+      if (m.index > lastIndex) {
+        frag.appendChild(doc.createTextNode(text.slice(lastIndex, m.index)))
+      }
+      if (m[1] !== undefined) {
+        const el = doc.createElement('code')
+        el.textContent = m[1]
+        frag.appendChild(el)
+      } else if (m[2] !== undefined || m[3] !== undefined) {
+        const el = doc.createElement('strong')
+        el.textContent = m[2] ?? m[3] ?? ''
+        frag.appendChild(el)
+      } else if (m[4] !== undefined) {
+        const el = doc.createElement('del')
+        el.textContent = m[4]
+        frag.appendChild(el)
+      } else if (m[5] !== undefined) {
+        const el = doc.createElement('em')
+        el.textContent = m[5]
+        frag.appendChild(el)
+      }
+      lastIndex = m.index + m[0].length
+    }
+    if (lastIndex < text.length) {
+      frag.appendChild(doc.createTextNode(text.slice(lastIndex)))
+    }
+    node.parentNode?.replaceChild(frag, node)
+  }
+  walk(root)
+}
+
+function escapeMdHtmlChars(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function sanitizeMdLinkUrl(raw: string): string {
+  const trimmed = raw.trim()
+  const colon = trimmed.indexOf(':')
+  if (colon > 0 && !/[/?#]/.test(trimmed.slice(0, colon))) {
+    const scheme = trimmed.slice(0, colon).toLowerCase()
+    if (scheme !== 'http' && scheme !== 'https' && scheme !== 'mailto') return '#'
+  }
+  return trimmed
+}
+
+function renderMdInline(text: string): string {
+  const codeSpans: string[] = []
+  let work = text.replace(/`([^`\n]+)`/g, (_m, code: string) => {
+    const idx = codeSpans.length
+    codeSpans.push(`<code>${escapeMdHtmlChars(code)}</code>`)
+    return `\uE002CODE_${idx}\uE003`
+  })
+  work = escapeMdHtmlChars(work)
+  work = work.replace(/&lt;u&gt;([\s\S]+?)&lt;\/u&gt;/gi, '<u>$1</u>')
+  work = work.replace(/&lt;mark&gt;([\s\S]+?)&lt;\/mark&gt;/gi, '<mark>$1</mark>')
+  work = work.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, rawHref: string) => {
+    const safeUrl = sanitizeMdLinkUrl(rawHref).replace(/"/g, '&quot;')
+    return `<a href="${safeUrl}">${label}</a>`
+  })
+  work = work.replace(
+    /\*\*(.+?)\*\*|__(.+?)__/g,
+    (_m, a?: string, b?: string) => `<strong>${a ?? b ?? ''}</strong>`
+  )
+  work = work.replace(/~~(.+?)~~/g, '<del>$1</del>')
+  work = work.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
+  work = work.replace(/(?<![\w])_([^_\n]+)_(?![\w])/g, '<em>$1</em>')
+  work = work.replace(/\n/g, '<br>')
+  return work.replace(/\uE002CODE_(\d+)\uE003/g, (_m, i: string) => codeSpans[Number(i)] ?? '')
+}
+
+function isMdTableRow(line: string): boolean {
+  const t = line.trim()
+  return /^\|.*\|$/.test(t) && t.includes('|', 1)
+}
+
+function isMdTableSep(line: string): boolean {
+  const t = line.trim()
+  return /^\|[\s:|-]+\|$/.test(t) && t.includes('-', 1)
+}
+
+function splitMdTableCells(line: string): string[] {
+  const t = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  return t.split('|').map((c) => c.trim())
+}
+
+function markdownBlocksToRawHtml(markdown: string): string {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const blocks: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (line.trim() === '') {
+      i++
+      continue
+    }
+    if (/^```/.test(line.trim())) {
+      i++
+      const codeLines: string[] = []
+      while (i < lines.length && !/^```/.test(lines[i].trim())) {
+        codeLines.push(lines[i])
+        i++
+      }
+      if (i < lines.length) i++
+      blocks.push(`<pre><code>${escapeMdHtmlChars(codeLines.join('\n'))}</code></pre>`)
+      continue
+    }
+    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+      blocks.push('<hr>')
+      i++
+      continue
+    }
+    const heading = /^\s*(#{1,6})\s+(.+)$/.exec(line)
+    if (heading) {
+      const level = Math.min(6, Math.max(1, heading[1].length))
+      blocks.push(`<h${level}>${renderMdInline(heading[2])}</h${level}>`)
+      i++
+      continue
+    }
+    if (/^\s*>/.test(line)) {
+      const qLines: string[] = []
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        qLines.push(lines[i].replace(/^\s*>\s?/, ''))
+        i++
+      }
+      blocks.push(`<blockquote>${markdownBlocksToRawHtml(qLines.join('\n'))}</blockquote>`)
+      continue
+    }
+    if (i + 1 < lines.length && isMdTableRow(line) && isMdTableSep(lines[i + 1])) {
+      const header = splitMdTableCells(line)
+      i += 2
+      const bodyRows: string[][] = []
+      while (i < lines.length && isMdTableRow(lines[i])) {
+        bodyRows.push(splitMdTableCells(lines[i]))
+        i++
+      }
+      const thead = `<thead><tr>${header.map((c) => `<th>${renderMdInline(c)}</th>`).join('')}</tr></thead>`
+      const tbody =
+        bodyRows.length > 0
+          ? `<tbody>${bodyRows.map((cells) => `<tr>${cells.map((c) => `<td>${renderMdInline(c)}</td>`).join('')}</tr>`).join('')}</tbody>`
+          : ''
+      blocks.push(`<table>${thead}${tbody}</table>`)
+      continue
+    }
+    const ulMatch = /^\s*[-*]\s+(.+)$/.exec(line)
+    const olMatch = /^\s*\d+[.)]\s+(.+)$/.exec(line)
+    if (ulMatch || olMatch) {
+      const ordered = Boolean(olMatch)
+      const tag = ordered ? 'ol' : 'ul'
+      const itemRe = ordered ? /^\s*\d+[.)]\s+(.+)$/ : /^\s*[-*]\s+(.+)$/
+      const items: string[] = []
+      while (i < lines.length) {
+        const m = itemRe.exec(lines[i])
+        if (!m) break
+        items.push(`<li>${renderMdInline(m[1])}</li>`)
+        i++
+      }
+      blocks.push(`<${tag}>${items.join('')}</${tag}>`)
+      continue
+    }
+    const pLines: string[] = []
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !/^```/.test(lines[i].trim()) &&
+      !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[i]) &&
+      !/^\s*#{1,6}\s+/.test(lines[i]) &&
+      !/^\s*>/.test(lines[i]) &&
+      !/^\s*(?:[-*]|\d+[.)])\s+/.test(lines[i]) &&
+      !(i + 1 < lines.length && isMdTableRow(lines[i]) && isMdTableSep(lines[i + 1]))
+    ) {
+      pLines.push(lines[i])
+      i++
+    }
+    blocks.push(`<p>${renderMdInline(pLines.join('\n'))}</p>`)
+  }
+  return blocks.join('')
+}
+
+/** Render Teams Markdown (with optional safe inline `<u>` / `<mark>`) into sanitized HTML. */
+export function renderTeamsMarkdownToHtml(markdown: string): string {
+  if (!markdown || !markdown.trim()) return ''
+  return sanitizeTeamsHtml(markdownBlocksToRawHtml(markdown))
+}
+
 /**
  * Sanitize Teams message HTML and strictly strip any external/remote image `src`
  * so the renderer NEVER loads remote AMS URLs or leaks credentials.
@@ -91,6 +305,7 @@ export function sanitizeTeamsHtml(
 ): string {
   const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
+    ADD_TAGS: ['mark'],
     FORBID_TAGS: [
       'iframe',
       'object',
@@ -153,6 +368,8 @@ export function sanitizeTeamsHtml(
       link.setAttribute('target', '_blank')
       link.setAttribute('rel', 'noopener noreferrer')
     }
+
+    upgradeInlineMarkdownNodes(doc, doc.body)
 
     return doc.body.innerHTML.trim()
   } catch {

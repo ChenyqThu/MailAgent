@@ -184,6 +184,7 @@ const apiMocks = {
   approveProposal: vi.fn(),
   sendApproved: vi.fn(),
   setWatch: vi.fn(),
+  stageAttachment: vi.fn(),
   search: vi.fn()
 }
 
@@ -561,5 +562,77 @@ describe('TeamsConversationView M2 composer, @mentions, quote/thread reply, outb
     await waitFor(() =>
       expect(apiMocks.deleteMessage).toHaveBeenCalledWith(mockConv.conversationId, 201)
     )
+  })
+
+  test('renders markdown (**AAA**) inside outbound bubbles and supports composer formatting toolbar, emoji insertion, and clipboard image paste', async () => {
+    apiMocks.getConversation.mockResolvedValue({ ...mockConv, chatType: 'group' })
+    const mdOutbound = makeOutbound({
+      outboundId: 'out-md-1',
+      status: 'sent',
+      bodyMarkdown: 'Please check **AAA**'
+    })
+    apiMocks.listOutbound.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [mdOutbound],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.stageAttachment.mockResolvedValue({
+      stageId: 'b'.repeat(32),
+      filename: 'screenshot-test.png',
+      size: 9,
+      mime: 'image/png'
+    })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    const outboundBody = await screen.findByTestId('teams-outbound-body')
+    expect(outboundBody.querySelector('strong')?.textContent).toBe('AAA')
+
+    // 1. Toggle formatting toolbar & apply bold + inspect live preview
+    fireEvent.click(screen.getByTestId('teams-composer-format-toggle'))
+    expect(screen.getByTestId('teams-composer-format-bar')).toBeTruthy()
+
+    const textarea = screen.getByTestId('teams-composer-input') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'AAA', selectionStart: 3 } })
+    textarea.setSelectionRange(0, 3)
+    fireEvent.click(screen.getByTestId('teams-composer-format-bold'))
+
+    await waitFor(() => expect(textarea.value).toBe('**AAA**'))
+    const preview = screen.getByTestId('teams-composer-markdown-preview')
+    expect(preview.querySelector('strong')?.textContent).toBe('AAA')
+
+    // 2. Insert emoji via emoji picker
+    fireEvent.click(screen.getByTestId('teams-composer-emoji-btn'))
+    const emojiOptions = await screen.findAllByTestId('teams-emoji-option')
+    fireEvent.click(emojiOptions[0])
+    await waitFor(() => expect(textarea.value).toContain('👍'))
+
+    // 3. Paste image from clipboard -> auto-stages screenshot attachment
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], 'image.png', {
+      type: 'image/png'
+    })
+    Object.defineProperty(pngFile, 'arrayBuffer', {
+      value: async () => new Uint8Array([137, 80, 78, 71]).buffer
+    })
+    fireEvent.paste(textarea, {
+      clipboardData: {
+        items: [
+          {
+            kind: 'file',
+            type: 'image/png',
+            getAsFile: () => pngFile
+          }
+        ]
+      }
+    })
+
+    await waitFor(() => expect(apiMocks.stageAttachment).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('teams-staged-attachment-chip')).toBeTruthy()
   })
 })

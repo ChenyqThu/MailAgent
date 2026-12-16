@@ -42,10 +42,12 @@ import {
   type TeamsMatterActionTarget
 } from './TeamsMessageMatterActions'
 import {
+  TEAMS_RICH_HTML_CLASS,
   cleanTeamsHumanLabel,
   formatTeamsTimeShort,
   formatTeamsTimestamp,
   parseTeamsReactions,
+  renderTeamsMarkdownToHtml,
   sanitizeTeamsHtml
 } from './teamsMessageHelpers'
 
@@ -294,6 +296,14 @@ export function TeamsMessageItem({
     return clean.length > 0 ? clean : null
   }, [message.deletedAtMs, message.contentHtml, message.attachments])
 
+  const displayHtml = useMemo(() => {
+    if (message.deletedAtMs !== null) return null
+    if (sanitizedHtml) return sanitizedHtml
+    if (!message.contentText) return null
+    const mdHtml = renderTeamsMarkdownToHtml(message.contentText)
+    return mdHtml.length > 0 ? mdHtml : null
+  }, [message.deletedAtMs, sanitizedHtml, message.contentText])
+
   const reactions = useMemo(() => parseTeamsReactions(message.reactions), [message.reactions])
 
   const imageAttachments = message.attachments.filter((a) => a.kind === 'image')
@@ -354,10 +364,13 @@ export function TeamsMessageItem({
             </button>
           )}
 
-          {sanitizedHtml ? (
+          {displayHtml ? (
             <div
-              className="break-words text-body leading-relaxed text-ink-fg-1 [&_a]:text-coral [&_a]:underline [&_blockquote]:my-1.5 [&_blockquote]:rounded-[var(--r-ctl)] [&_blockquote]:border-l-2 [&_blockquote]:border-ink-border [&_blockquote]:bg-ink-2/80 [&_blockquote]:px-3 [&_blockquote]:py-1.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-0.5 [&_pre]:my-1.5 [&_pre]:overflow-x-auto [&_pre]:rounded-[var(--r-ctl)] [&_pre]:border [&_pre]:border-ink-border-soft [&_pre]:bg-ink-2 [&_pre]:p-2.5 [&_pre]:text-micro [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5"
-              dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+              className={cn(
+                'break-words text-body leading-relaxed text-ink-fg-1',
+                TEAMS_RICH_HTML_CLASS
+              )}
+              dangerouslySetInnerHTML={{ __html: displayHtml }}
             />
           ) : (
             <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-ink-fg-1">

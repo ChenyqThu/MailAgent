@@ -904,4 +904,69 @@ describe('Teams live sync progress, 30-day re-auth banner/dialog, and TeamsHealt
     expect(screen.getByTestId('teams-unread-divider')).toBeTruthy()
     expect(apiMocks.listMessages).toHaveBeenCalledTimes(1)
   })
+
+  test('renders inline markdown (**AAA**) as strong bold in both Text and RichText/Html historical messages', () => {
+    const rawHtmlWithMd = sanitizeTeamsHtml('<p>Hello **AAA** and `code`</p>')
+    expect(rawHtmlWithMd).toContain('<strong>AAA</strong>')
+    expect(rawHtmlWithMd).toContain('<code>code</code>')
+
+    apiMocks.getConversation.mockResolvedValue({ ...mockConv })
+    apiMocks.listMessages.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: mockConv.chatType,
+      items: [
+        {
+          id: 910,
+          accountId: mockConv.accountId,
+          conversationId: mockConv.conversationId,
+          messageId: 9100,
+          version: 9100,
+          clientMessageId: null,
+          threadRootId: null,
+          kind: 'user',
+          messageType: 'Text',
+          senderMri: '8:orgid:alice',
+          senderName: 'Alice',
+          isFromMe: false,
+          sentAtMs: 1_768_919_100_000,
+          editedAtMs: null,
+          deletedAtMs: null,
+          subject: null,
+          importance: null,
+          contentText: 'Status: **AAA**',
+          contentHtml: null,
+          quotedMessageId: null,
+          quotedPreview: null,
+          mentionsMe: false,
+          hasAttachments: false,
+          mentions: [],
+          attachments: [],
+          reactions: [],
+          replies: [],
+          replyCount: 0,
+          teamsWebUrl: 'https://teams.microsoft.com/l/message/9100'
+        }
+      ],
+      hasOlder: false,
+      hasNewer: false,
+      oldestCursor: 9100,
+      newestCursor: 9100,
+      fetchedFromBridge: false,
+      bridgeStatus: 'ok'
+    })
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+        </QueryClientProvider>
+      </I18nextProvider>
+    )
+
+    return waitFor(() => {
+      const strong = document.querySelector('strong')
+      expect(strong?.textContent).toBe('AAA')
+    })
+  })
 })

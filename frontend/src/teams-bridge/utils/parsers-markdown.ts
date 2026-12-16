@@ -16,6 +16,10 @@ function renderInline(text: string): string {
   // Escape HTML special chars before introducing markup.
   work = escapeHtmlChars(work)
 
+  // Preserve safe inline <u>underline</u> and <mark>highlight</mark> tags produced by the composer toolbar.
+  work = work.replace(/&lt;u&gt;([\s\S]+?)&lt;\/u&gt;/gi, '<u>$1</u>')
+  work = work.replace(/&lt;mark&gt;([\s\S]+?)&lt;\/mark&gt;/gi, '<mark>$1</mark>')
+
   // Links: [label](url)
   work = work.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, rawHref: string) => {
     const safeUrl = sanitizeLinkUrl(rawHref).replace(/"/g, '&quot;')
@@ -181,6 +185,8 @@ export function hasMarkdownFormatting(text: string): boolean {
   if (/\*\*.+?\*\*/.test(text) || /__.+?__/.test(text)) return true
   if (/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/.test(text)) return true
   if (/~~.+?~~/.test(text)) return true
+  if (/<(?:u|mark)>[\s\S]+?<\/(?:u|mark)>/i.test(text)) return true
+  if (/\[[^\]]+\]\([^)\s]+\)/.test(text)) return true
   if (/^\s*[-*]\s+/m.test(text)) return true
   if (/^\s*\d+[.)]\s+/m.test(text)) return true
   if (/^\s*>|^\s*#{1,6}\s|!\[[^\]]*\]\(/m.test(text)) return true

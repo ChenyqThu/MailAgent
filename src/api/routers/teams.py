@@ -192,6 +192,7 @@ _ALLOWED_HTML_TAGS = frozenset(
         "u",
         "s",
         "del",
+        "mark",
         "strike",
         "code",
         "pre",

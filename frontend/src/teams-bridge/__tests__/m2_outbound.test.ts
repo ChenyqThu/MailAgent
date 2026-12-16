@@ -14,6 +14,7 @@ import { _resetTokenRefreshForTests } from '../auth/token-refresh'
 import { setBridgeLocalToken, startBridgeServer } from '../server'
 import { clearRegionCache } from '../utils/auth-guards'
 import { OutboundScheduler, resetSchedulerForTests, setSchedulerForTests } from '../utils/http'
+import { hasMarkdownFormatting, markdownToTeamsHtml } from '../utils/parsers-markdown'
 
 function makeFakeJwt(payload: Record<string, unknown>): string {
   const h = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url')
@@ -417,5 +418,15 @@ describe('M2 bridge outbound routes, P1 #17 quoted reply, ensure-one-on-one & so
       'https://teams.cloud.microsoft/api/chatsvc/amer/v1/users/ME/conversations/19%3Achat%40thread.v2/messages/1797370538189?behavior=softDelete'
     )
     expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('converts **bold**, <u>underline</u>, and <mark>highlight</mark> to Teams HTML while escaping raw HTML', () => {
+    const md = '**AAA** and <u>**under**</u> and <mark>hi</mark> and <script>x</script>'
+    expect(hasMarkdownFormatting('<u>x</u>')).toBe(true)
+    const html = markdownToTeamsHtml(md)
+    expect(html).toContain('<b>AAA</b>')
+    expect(html).toContain('<u><b>under</b></u>')
+    expect(html).toContain('<mark>hi</mark>')
+    expect(html).toContain('&lt;script&gt;x&lt;/script&gt;')
   })
 })

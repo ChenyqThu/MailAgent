@@ -1,6 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent
+} from 'react'
 import { useTranslation } from 'react-i18next'
-import { AtSign, CornerUpLeft, Loader2, MessageSquare, Paperclip, Send, ShieldAlert, Sparkles, X } from 'lucide-react'
+import {
+  AtSign,
+  Bold,
+  Code,
+  CornerUpLeft,
+  Eye,
+  EyeOff,
+  FileCode2,
+  Heading2,
+  Highlighter,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Loader2,
+  MessageSquare,
+  Paperclip,
+  Quote,
+  RemoveFormatting,
+  SendHorizontal,
+  ShieldAlert,
+  Sparkles,
+  Strikethrough,
+  Trash2,
+  Underline,
+  X
+} from 'lucide-react'
 
 import {
   getTeamsApi,
@@ -12,16 +45,20 @@ import {
   type TeamsStagedAttachmentDto
 } from '@shared/api/teams'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { startTeamsChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { toastFailure } from '@shared/lib/toastFailure'
 
+import { TeamsEmojiPicker } from './TeamsEmojiPicker'
 import {
   MAX_TEAMS_ATTACHMENT_BYTES,
+  TEAMS_RICH_HTML_CLASS,
   arrayBufferToBase64,
   cleanTeamsHumanLabel,
-  formatBytesShort
+  formatBytesShort,
+  renderTeamsMarkdownToHtml
 } from './teamsMessageHelpers'
 
 export interface TeamsComposerProps {
@@ -44,6 +81,29 @@ export interface TeamsComposerProps {
 }
 
 const DRAFT_DEBOUNCE_MS = 600
+const ACCEPTED_ATTACHMENT_TYPES =
+  'image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,.zip,.tar,.gz'
+
+function TeamsFormatIcon({ className }: { className?: string }): React.ReactElement {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      width={15}
+      height={15}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M2.5 13 6 4.5 9.5 13" />
+      <path d="M3.7 10.2h4.6" />
+      <path d="m11 14 4.2-4.2a1.2 1.2 0 0 0-1.7-1.7L9.3 12.3 8.8 14.5 11 14Z" />
+    </svg>
+  )
+}
 
 function memberLabel(member: TeamsConversationMemberDto, fallback: string): string {
   return cleanTeamsHumanLabel(member.displayName) || member.email?.trim() || fallback
@@ -63,6 +123,45 @@ function detectMentionTrigger(
     start: atOffset,
     end: caret
   }
+}
+
+function makeClipboardFilename(file: File): string {
+  const rawName = (file.name || '').trim()
+  if (rawName && rawName !== 'image.png' && rawName !== 'blob') return rawName
+  const mime = (file.type || '').toLowerCase()
+  const extMap: Record<string, string> = {
+    'image/png': '.png',
+    'image/jpeg': '.jpg',
+    'image/webp': '.webp',
+    'image/gif': '.gif'
+  }
+  const ext = extMap[mime] ?? '.png'
+  const now = new Date()
+  const stamp = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+    '-',
+    String(now.getHours()).padStart(2, '0'),
+    String(now.getMinutes()).padStart(2, '0'),
+    String(now.getSeconds()).padStart(2, '0')
+  ].join('')
+  return `screenshot-${stamp}${ext}`
+}
+
+function isImageAttachment(mime: string | null | undefined, filename: string): boolean {
+  if (mime && mime.toLowerCase().startsWith('image/')) return true
+  return /\.(?:png|jpe?g|gif|webp|bmp|svg)$/i.test(filename)
+}
+
+function stripInlineMarkdown(input: string): string {
+  return input
+    .replace(/<\/?(?:u|mark)>/gi, '')
+    .replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_m, a?: string, b?: string) => a ?? b ?? '')
+    .replace(/~~(.+?)~~/g, '$1')
+    .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/^\s*(?:#{1,6}\s+|>\s?|[-*]\s+|\d+[.)]\s+)/gm, '')
 }
 
 export function TeamsComposer({
@@ -88,6 +187,7 @@ export function TeamsComposer({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const draftTimerRef = useRef<number | null>(null)
   const lastSavedTextRef = useRef<string | null>(null)
+  const previewUrlsRef = useRef<Record<string, string>>({})
 
   const [localDraft, setLocalDraft] = useState<string | null>(null)
   const [appliedOverrideNonce, setAppliedOverrideNonce] = useState<number>(0)
@@ -97,7 +197,14 @@ export function TeamsComposer({
   }
   const [selectedMentions, setSelectedMentions] = useState<TeamsOutboundMentionInput[]>([])
   const [stagedAttachments, setStagedAttachments] = useState<TeamsStagedAttachmentDto[]>([])
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({})
   const [stagingFile, setStagingFile] = useState(false)
+  const [isDraggingFile, setIsDraggingFile] = useState(false)
+  const [formatExpanded, setFormatExpanded] = useState(false)
+  const [previewEnabled, setPreviewEnabled] = useState(true)
+  const [linkBarOpen, setLinkBarOpen] = useState(false)
+  const [linkUrlInput, setLinkUrlInput] = useState('https://')
+  const [linkTextInput, setLinkTextInput] = useState('')
   const [mentionTrigger, setMentionTrigger] = useState<{
     query: string
     start: number
@@ -107,6 +214,21 @@ export function TeamsComposer({
   const [draftState, setDraftState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
   const body = localDraft ?? initialDraft ?? ''
+  const attachmentsUnsupported = chatType === 'channel'
+
+  const revokeAllPreviews = (): void => {
+    for (const url of Object.values(previewUrlsRef.current)) {
+      if (typeof URL.revokeObjectURL === 'function') {
+        try {
+          URL.revokeObjectURL(url)
+        } catch {
+          // ignore
+        }
+      }
+    }
+    previewUrlsRef.current = {}
+    setPreviewUrls({})
+  }
 
   useEffect(() => {
     return () => {
@@ -116,6 +238,30 @@ export function TeamsComposer({
       }
     }
   }, [conversationId])
+
+  useEffect(() => {
+    return () => {
+      for (const url of Object.values(previewUrlsRef.current)) {
+        if (typeof URL.revokeObjectURL === 'function') {
+          try {
+            URL.revokeObjectURL(url)
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+  }, [])
+
+  // Keep textarea height synced nicely with content when not manually dragged
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const minPx = formatExpanded ? 88 : compact ? 38 : 34
+    const nextHeight = Math.max(minPx, Math.min(el.scrollHeight, formatExpanded ? 220 : 144))
+    el.style.height = `${nextHeight}px`
+  }, [body, formatExpanded, compact])
 
   const filteredMembers = useMemo(() => {
     if (!mentionTrigger) return []
@@ -128,6 +274,11 @@ export function TeamsComposer({
     })
     return matches.slice(0, 8)
   }, [members, mentionTrigger])
+
+  const livePreviewHtml = useMemo(() => {
+    if (!formatExpanded || !previewEnabled || !body.trim()) return ''
+    return renderTeamsMarkdownToHtml(body)
+  }, [formatExpanded, previewEnabled, body])
 
   const scheduleDraftSave = (nextText: string): void => {
     if (draftTimerRef.current !== null) {
@@ -159,6 +310,133 @@ export function TeamsComposer({
     } else {
       setMentionTrigger(null)
     }
+  }
+
+  const applySelectionEdit = (
+    nextText: string,
+    selStart: number,
+    selEnd: number = selStart
+  ): void => {
+    setLocalDraft(nextText)
+    scheduleDraftSave(nextText)
+    setMentionTrigger(null)
+    window.requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(selStart, selEnd)
+    })
+  }
+
+  const wrapSelection = (
+    prefix: string,
+    suffix: string,
+    placeholder: string
+  ): void => {
+    if (disabled || sending) return
+    const start = textareaRef.current?.selectionStart ?? body.length
+    const end = textareaRef.current?.selectionEnd ?? body.length
+    const selected = body.slice(start, end)
+    if (selected.startsWith(prefix) && selected.endsWith(suffix) && selected.length >= prefix.length + suffix.length) {
+      const unwrapped = selected.slice(prefix.length, selected.length - suffix.length)
+      const next = body.slice(0, start) + unwrapped + body.slice(end)
+      applySelectionEdit(next, start, start + unwrapped.length)
+      return
+    }
+    const inner = selected || placeholder
+    const inserted = `${prefix}${inner}${suffix}`
+    const next = body.slice(0, start) + inserted + body.slice(end)
+    applySelectionEdit(next, start + prefix.length, start + prefix.length + inner.length)
+  }
+
+  const prefixSelectedLines = (mode: 'ul' | 'ol' | 'quote' | 'heading'): void => {
+    if (disabled || sending) return
+    const start = textareaRef.current?.selectionStart ?? body.length
+    const end = textareaRef.current?.selectionEnd ?? body.length
+    const lineStart = body.lastIndexOf('\n', Math.max(0, start - 1)) + 1
+    const rawLineEnd = body.indexOf('\n', end)
+    const lineEnd = rawLineEnd === -1 ? body.length : rawLineEnd
+    const block = body.slice(lineStart, lineEnd)
+    const lines = block.split('\n')
+
+    const prefixFor = (idx: number): string => {
+      if (mode === 'ul') return '- '
+      if (mode === 'ol') return `${idx + 1}. `
+      if (mode === 'quote') return '> '
+      return '### '
+    }
+
+    const updatedLines = lines.map((line, idx) => {
+      if (mode === 'ul' && /^\s*[-*]\s+/.test(line)) return line.replace(/^\s*[-*]\s+/, '')
+      if (mode === 'ol' && /^\s*\d+[.)]\s+/.test(line)) return line.replace(/^\s*\d+[.)]\s+/, '')
+      if (mode === 'quote' && /^\s*>\s?/.test(line)) return line.replace(/^\s*>\s?/, '')
+      if (mode === 'heading' && /^\s*#{1,6}\s+/.test(line)) return line.replace(/^\s*#{1,6}\s+/, '')
+      return `${prefixFor(idx)}${line}`
+    })
+    const replaced = updatedLines.join('\n')
+    const next = body.slice(0, lineStart) + replaced + body.slice(lineEnd)
+    applySelectionEdit(next, lineStart, lineStart + replaced.length)
+  }
+
+  const insertCodeBlock = (): void => {
+    if (disabled || sending) return
+    const start = textareaRef.current?.selectionStart ?? body.length
+    const end = textareaRef.current?.selectionEnd ?? body.length
+    const selected = body.slice(start, end)
+    const needLeadingNewline = start > 0 && body[start - 1] !== '\n' ? '\n' : ''
+    const inner = selected || 'code'
+    const inserted = `${needLeadingNewline}\`\`\`\n${inner}\n\`\`\`\n`
+    const next = body.slice(0, start) + inserted + body.slice(end)
+    const innerStart = start + needLeadingNewline.length + 4
+    applySelectionEdit(next, innerStart, innerStart + inner.length)
+  }
+
+  const handleClearFormatting = (): void => {
+    if (disabled || sending) return
+    const start = textareaRef.current?.selectionStart ?? 0
+    const end = textareaRef.current?.selectionEnd ?? 0
+    if (start === end) {
+      const cleaned = stripInlineMarkdown(body)
+      applySelectionEdit(cleaned, cleaned.length)
+      return
+    }
+    const selected = body.slice(start, end)
+    const cleaned = stripInlineMarkdown(selected)
+    const next = body.slice(0, start) + cleaned + body.slice(end)
+    applySelectionEdit(next, start, start + cleaned.length)
+  }
+
+  const openInlineLinkBar = (): void => {
+    if (disabled || sending) return
+    const start = textareaRef.current?.selectionStart ?? body.length
+    const end = textareaRef.current?.selectionEnd ?? body.length
+    const selected = body.slice(start, end).trim()
+    setFormatExpanded(true)
+    setLinkTextInput(selected)
+    setLinkUrlInput('https://')
+    setLinkBarOpen((prev) => !prev)
+  }
+
+  const applyInlineLink = (): void => {
+    const trimmedUrl = linkUrlInput.trim()
+    if (!trimmedUrl) return
+    const label = linkTextInput.trim() || trimmedUrl
+    const start = textareaRef.current?.selectionStart ?? body.length
+    const end = textareaRef.current?.selectionEnd ?? body.length
+    const snippet = `[${label}](${trimmedUrl})`
+    const next = body.slice(0, start) + snippet + body.slice(end)
+    setLinkBarOpen(false)
+    setLinkTextInput('')
+    setLinkUrlInput('https://')
+    applySelectionEdit(next, start + snippet.length)
+  }
+
+  const insertEmojiAtCursor = (emoji: string): void => {
+    if (disabled || sending) return
+    const start = textareaRef.current?.selectionStart ?? body.length
+    const end = textareaRef.current?.selectionEnd ?? body.length
+    const next = body.slice(0, start) + emoji + body.slice(end)
+    applySelectionEdit(next, start + emoji.length)
   }
 
   const insertMemberMention = (member: TeamsConversationMemberDto): void => {
@@ -216,30 +494,149 @@ export function TeamsComposer({
     textareaRef.current?.focus()
   }
 
-  const handleStageFile = async (file: File | undefined): Promise<void> => {
-    if (!file || disabled) return
-    if (file.size > MAX_TEAMS_ATTACHMENT_BYTES) {
+  const handleStageFiles = async (files: readonly File[]): Promise<void> => {
+    if (files.length === 0 || disabled) return
+    if (attachmentsUnsupported) {
       toastFailure({
-        title: t('teams.composer.attachmentTooLarge'),
-        error: new Error(t('teams.composer.attachmentTooLarge')),
+        title: t('teams.composer.channelAttachUnsupported'),
+        error: new Error(t('teams.composer.channelAttachUnsupported')),
         t
       })
       return
     }
+
+    const validFiles: File[] = []
+    for (const file of files) {
+      if (file.size > MAX_TEAMS_ATTACHMENT_BYTES) {
+        toastFailure({
+          title: t('teams.composer.attachmentTooLarge'),
+          error: new Error(t('teams.composer.attachmentTooLarge')),
+          t
+        })
+        continue
+      }
+      validFiles.push(file)
+    }
+    if (validFiles.length === 0) return
+
     setStagingFile(true)
     try {
-      const buf = await file.arrayBuffer()
-      const contentBase64 = arrayBufferToBase64(buf)
-      const staged = await getTeamsApi().stageAttachment({
-        filename: file.name,
-        contentBase64
-      })
-      setStagedAttachments((prev) => [...prev, staged])
+      for (const file of validFiles) {
+        const buf = await file.arrayBuffer()
+        const contentBase64 = arrayBufferToBase64(buf)
+        const staged = await getTeamsApi().stageAttachment({
+          filename: file.name,
+          contentBase64
+        })
+        let localPreview: string | undefined
+        if (
+          isImageAttachment(staged.mime ?? file.type, staged.filename || file.name) &&
+          typeof URL.createObjectURL === 'function'
+        ) {
+          try {
+            localPreview = URL.createObjectURL(file)
+          } catch {
+            localPreview = undefined
+          }
+        }
+        if (localPreview) {
+          previewUrlsRef.current = {
+            ...previewUrlsRef.current,
+            [staged.stageId]: localPreview
+          }
+          setPreviewUrls((prev) => ({ ...prev, [staged.stageId]: localPreview }))
+        }
+        setStagedAttachments((prev) => [...prev, staged])
+      }
     } catch (error) {
       toastFailure({ title: t('teams.composer.attachFailed'), error, t })
     } finally {
       setStagingFile(false)
     }
+  }
+
+  const removeStagedAttachment = (stageId: string): void => {
+    const existingPreview = previewUrlsRef.current[stageId]
+    if (existingPreview && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(existingPreview)
+      } catch {
+        // ignore
+      }
+    }
+    const { [stageId]: _removed, ...restPreviews } = previewUrlsRef.current
+    previewUrlsRef.current = restPreviews
+    setPreviewUrls(restPreviews)
+    setStagedAttachments((prev) => prev.filter((item) => item.stageId !== stageId))
+  }
+
+  const handleDiscardDraft = (): void => {
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current)
+      draftTimerRef.current = null
+    }
+    revokeAllPreviews()
+    lastSavedTextRef.current = null
+    setLocalDraft('')
+    setSelectedMentions([])
+    setStagedAttachments([])
+    setMentionTrigger(null)
+    setLinkBarOpen(false)
+    setDraftState('idle')
+    onClearQuoted()
+    onClearReplyRoot()
+    void onSaveDraft(null).catch(() => {})
+    textareaRef.current?.focus()
+  }
+
+  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => {
+    if (disabled || sending) return
+    const items = Array.from(e.clipboardData?.items ?? [])
+    const extracted: File[] = []
+    let hasImage = false
+    for (const item of items) {
+      if (item.kind !== 'file') continue
+      const f = item.getAsFile()
+      if (!f) continue
+      if ((f.type || '').toLowerCase().startsWith('image/')) {
+        hasImage = true
+      }
+      const normalizedName = makeClipboardFilename(f)
+      const namedFile =
+        normalizedName === f.name
+          ? f
+          : new File([f], normalizedName, { type: f.type || 'image/png' })
+      extracted.push(namedFile)
+    }
+    if (extracted.length === 0) return
+    if (hasImage) {
+      e.preventDefault()
+    }
+    void handleStageFiles(extracted)
+  }
+
+  const handleDragOver = (e: DragEvent<HTMLFormElement>): void => {
+    if (disabled || sending) return
+    const types = Array.from(e.dataTransfer?.types ?? [])
+    if (!types.includes('Files')) return
+    e.preventDefault()
+    if (!isDraggingFile) setIsDraggingFile(true)
+  }
+
+  const handleDragLeave = (e: DragEvent<HTMLFormElement>): void => {
+    if (!isDraggingFile) return
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+    setIsDraggingFile(false)
+  }
+
+  const handleDrop = (e: DragEvent<HTMLFormElement>): void => {
+    if (!isDraggingFile) setIsDraggingFile(false)
+    setIsDraggingFile(false)
+    if (disabled || sending) return
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    if (files.length === 0) return
+    e.preventDefault()
+    void handleStageFiles(files)
   }
 
   const submitSend = async (): Promise<void> => {
@@ -264,11 +661,13 @@ export function TeamsComposer({
           : undefined
     })
 
+    revokeAllPreviews()
     lastSavedTextRef.current = null
     setLocalDraft('')
     setSelectedMentions([])
     setStagedAttachments([])
     setMentionTrigger(null)
+    setLinkBarOpen(false)
     setDraftState('idle')
     onClearQuoted()
     onClearReplyRoot()
@@ -281,20 +680,170 @@ export function TeamsComposer({
     !stagingFile &&
     (body.trim().length > 0 || stagedAttachments.length > 0)
 
+  const formatButtonClass =
+    'inline-flex h-6 w-6 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg disabled:pointer-events-none disabled:opacity-40'
+  const actionIconClass =
+    'inline-flex h-7 w-7 items-center justify-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg disabled:pointer-events-none disabled:opacity-40'
+
+  const renderActionButtons = (): React.ReactElement => (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <HoverTip asChild text={t('teams.composer.formatToggle')}>
+        <button
+          type="button"
+          data-testid="teams-composer-format-toggle"
+          aria-label={t('teams.composer.formatToggle')}
+          aria-pressed={formatExpanded}
+          disabled={sending}
+          onClick={() => setFormatExpanded((v) => !v)}
+          className={cn(
+            actionIconClass,
+            formatExpanded && 'bg-coral/15 text-coral hover:bg-coral/20 hover:text-coral'
+          )}
+        >
+          <TeamsFormatIcon />
+        </button>
+      </HoverTip>
+
+      <TeamsEmojiPicker disabled={sending} onSelectEmoji={insertEmojiAtCursor} />
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept={ACCEPTED_ATTACHMENT_TYPES}
+        data-testid="teams-composer-file-input"
+        className="hidden"
+        onChange={(e) => {
+          const picked = Array.from(e.target.files ?? [])
+          e.target.value = ''
+          void handleStageFiles(picked)
+        }}
+      />
+      <HoverTip
+        asChild
+        text={
+          attachmentsUnsupported
+            ? t('teams.composer.channelAttachUnsupported')
+            : stagingFile
+              ? t('teams.composer.uploadingAttachment')
+              : t('teams.composer.attachFile')
+        }
+      >
+        <button
+          type="button"
+          data-testid="teams-composer-attach-btn"
+          disabled={stagingFile || sending || attachmentsUnsupported}
+          onClick={() => fileInputRef.current?.click()}
+          aria-label={t('teams.composer.attachFile')}
+          className={actionIconClass}
+        >
+          {stagingFile ? (
+            <Loader2 size={14} className="animate-spin text-coral" aria-hidden="true" />
+          ) : (
+            <Paperclip size={14} aria-hidden="true" />
+          )}
+        </button>
+      </HoverTip>
+
+      {members.length > 0 && (
+        <HoverTip asChild text={t('teams.composer.mentionTrigger')}>
+          <button
+            type="button"
+            data-testid="teams-composer-mention-trigger"
+            disabled={sending}
+            onClick={openMentionPicker}
+            aria-label={t('teams.composer.mentionTrigger')}
+            className={cn(
+              actionIconClass,
+              mentionTrigger && 'bg-coral/15 text-coral'
+            )}
+          >
+            <AtSign size={14} aria-hidden="true" />
+          </button>
+        </HoverTip>
+      )}
+
+      {!compact && (
+        <HoverTip asChild text={t('teams.composer.aiAssist')}>
+          <button
+            type="button"
+            data-testid="teams-composer-ai-btn"
+            disabled={sending}
+            onClick={() =>
+              startTeamsChatWithPrompt(
+                {
+                  conversationId,
+                  title: conversationTitle || conversationId,
+                  chatType
+                },
+                t('teams.composer.aiAssistDraftPrompt'),
+                false
+              )
+            }
+            aria-label={t('teams.composer.aiAssist')}
+            className="inline-flex h-7 items-center gap-1 rounded-[var(--r-ctl)] px-1.5 text-aux text-coral transition-colors hover:bg-coral/12 disabled:pointer-events-none disabled:opacity-40"
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            <span className="hidden sm:inline">{t('teams.composer.aiAssist')}</span>
+          </button>
+        </HoverTip>
+      )}
+
+      <span className="mx-1 h-4 w-px bg-ink-border-soft" aria-hidden="true" />
+
+      <HoverTip
+        asChild
+        text={
+          shortcutDisplay('composeSend')
+            ? `${t('teams.composer.send')} (${shortcutDisplay('composeSend')})`
+            : t('teams.composer.send')
+        }
+      >
+        <Button
+          type="submit"
+          variant={canSend ? 'default' : 'ghost'}
+          size="sm"
+          data-testid="teams-composer-send-btn"
+          aria-label={t('teams.composer.send')}
+          pending={sending}
+          disabled={!canSend}
+          className={cn(
+            'h-7 w-7 p-0',
+            !canSend && 'text-ink-fg-3'
+          )}
+        >
+          <SendHorizontal size={14} aria-hidden="true" />
+        </Button>
+      </HoverTip>
+    </div>
+  )
+
   return (
     <form
       data-testid="teams-composer"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
       onSubmit={(e) => {
         e.preventDefault()
         void submitSend()
       }}
       className={cn(
-        'relative shrink-0',
+        'relative shrink-0 transition-colors',
         compact
           ? 'border-t border-ink-border-soft bg-ink-2 px-3 py-2'
-          : 'mx-5 mb-3 mt-1 rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3.5 py-2.5 transition-colors focus-within:border-coral/50'
+          : 'mx-5 mb-3 mt-1 rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-2 focus-within:border-coral/50',
+        formatExpanded && !compact && 'border-b-2 border-b-coral/70',
+        isDraggingFile && 'border-coral/60 bg-coral/[0.04] ring-1 ring-coral/40'
       )}
     >
+      {/* Drag-and-Drop Visual Indicator */}
+      {isDraggingFile && (
+        <div className="pointer-events-none mb-1.5 flex items-center justify-center rounded border border-dashed border-coral/50 bg-coral/[0.06] py-1 text-aux text-coral">
+          {t('teams.composer.dropFilesHint')}
+        </div>
+      )}
+
       {/* @ Mention Autocomplete Popover */}
       {mentionTrigger && !disabled && (
         <div
@@ -402,198 +951,428 @@ export function TeamsComposer({
         </div>
       ) : (
         <>
-          <textarea
-            ref={textareaRef}
-            data-testid="teams-composer-input"
-            aria-label={t('teams.composer.ariaLabel')}
-            rows={compact ? 2 : 3}
-            value={body}
-            disabled={sending}
-            placeholder={t('teams.composer.placeholder')}
-            onChange={(e) => updateBodyText(e.target.value, e.target.selectionStart)}
-            onKeyDown={(e) => {
-              if (mentionTrigger && filteredMembers.length > 0) {
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault()
-                  setHighlightedIndex((i) => (i + 1) % filteredMembers.length)
-                  return
-                }
-                if (e.key === 'ArrowUp') {
-                  e.preventDefault()
-                  setHighlightedIndex(
-                    (i) => (i - 1 + filteredMembers.length) % filteredMembers.length
-                  )
-                  return
-                }
-                if (e.key === 'Enter' || e.key === 'Tab') {
-                  e.preventDefault()
-                  const picked = filteredMembers[highlightedIndex]
-                  if (picked) insertMemberMention(picked)
-                  return
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  setMentionTrigger(null)
-                  return
-                }
-              }
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                e.preventDefault()
-                void submitSend()
-              }
-            }}
-            className={cn(
-              'w-full resize-none bg-transparent px-1 py-1 text-body text-ink-fg placeholder:text-ink-fg-3 focus:outline-none',
-              compact && 'py-0.5'
-            )}
-          />
+          {/* Expanded Rich Formatting Toolbar (Screenshot 2) */}
+          {formatExpanded && (
+            <div
+              data-testid="teams-composer-format-bar"
+              className="mb-1.5 flex flex-wrap items-center justify-between gap-1 border-b border-ink-border-soft pb-1.5"
+            >
+              <div className="flex flex-wrap items-center gap-0.5">
+                <HoverTip asChild text={t('teams.composer.bold')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-bold"
+                    aria-label={t('teams.composer.bold')}
+                    disabled={sending}
+                    onClick={() => wrapSelection('**', '**', 'bold')}
+                    className={formatButtonClass}
+                  >
+                    <Bold size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.italic')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-italic"
+                    aria-label={t('teams.composer.italic')}
+                    disabled={sending}
+                    onClick={() => wrapSelection('*', '*', 'italic')}
+                    className={formatButtonClass}
+                  >
+                    <Italic size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.underline')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-underline"
+                    aria-label={t('teams.composer.underline')}
+                    disabled={sending}
+                    onClick={() => wrapSelection('<u>', '</u>', 'text')}
+                    className={formatButtonClass}
+                  >
+                    <Underline size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.strikethrough')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-strike"
+                    aria-label={t('teams.composer.strikethrough')}
+                    disabled={sending}
+                    onClick={() => wrapSelection('~~', '~~', 'text')}
+                    className={formatButtonClass}
+                  >
+                    <Strikethrough size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
 
+                <span className="mx-1 h-3.5 w-px bg-ink-border-soft" aria-hidden="true" />
+
+                <HoverTip asChild text={t('teams.composer.bulletList')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-ul"
+                    aria-label={t('teams.composer.bulletList')}
+                    disabled={sending}
+                    onClick={() => prefixSelectedLines('ul')}
+                    className={formatButtonClass}
+                  >
+                    <List size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.orderedList')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-ol"
+                    aria-label={t('teams.composer.orderedList')}
+                    disabled={sending}
+                    onClick={() => prefixSelectedLines('ol')}
+                    className={formatButtonClass}
+                  >
+                    <ListOrdered size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+
+                <span className="mx-1 h-3.5 w-px bg-ink-border-soft" aria-hidden="true" />
+
+                <HoverTip asChild text={t('teams.composer.highlight')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-highlight"
+                    aria-label={t('teams.composer.highlight')}
+                    disabled={sending}
+                    onClick={() => wrapSelection('<mark>', '</mark>', 'highlight')}
+                    className={formatButtonClass}
+                  >
+                    <Highlighter size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.heading')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-heading"
+                    aria-label={t('teams.composer.heading')}
+                    disabled={sending}
+                    onClick={() => prefixSelectedLines('heading')}
+                    className={formatButtonClass}
+                  >
+                    <Heading2 size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.clearFormat')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-clear"
+                    aria-label={t('teams.composer.clearFormat')}
+                    disabled={sending}
+                    onClick={handleClearFormatting}
+                    className={formatButtonClass}
+                  >
+                    <RemoveFormatting size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+
+                <span className="mx-1 h-3.5 w-px bg-ink-border-soft" aria-hidden="true" />
+
+                <HoverTip asChild text={t('teams.composer.quote')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-quote"
+                    aria-label={t('teams.composer.quote')}
+                    disabled={sending}
+                    onClick={() => prefixSelectedLines('quote')}
+                    className={formatButtonClass}
+                  >
+                    <Quote size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.insertLink')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-link"
+                    aria-label={t('teams.composer.insertLink')}
+                    disabled={sending}
+                    onClick={openInlineLinkBar}
+                    className={cn(formatButtonClass, linkBarOpen && 'bg-coral/15 text-coral')}
+                  >
+                    <Link2 size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.inlineCode')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-code"
+                    aria-label={t('teams.composer.inlineCode')}
+                    disabled={sending}
+                    onClick={() => wrapSelection('`', '`', 'code')}
+                    className={formatButtonClass}
+                  >
+                    <Code size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.codeBlock')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-format-codeblock"
+                    aria-label={t('teams.composer.codeBlock')}
+                    disabled={sending}
+                    onClick={insertCodeBlock}
+                    className={formatButtonClass}
+                  >
+                    <FileCode2 size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <HoverTip asChild text={t('teams.composer.previewToggle')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-preview-toggle"
+                    aria-label={t('teams.composer.previewToggle')}
+                    aria-pressed={previewEnabled}
+                    onClick={() => setPreviewEnabled((v) => !v)}
+                    className={cn(
+                      formatButtonClass,
+                      previewEnabled && 'bg-ink-3 text-ink-fg'
+                    )}
+                  >
+                    {previewEnabled ? (
+                      <Eye size={13} aria-hidden="true" />
+                    ) : (
+                      <EyeOff size={13} aria-hidden="true" />
+                    )}
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('teams.composer.discardDraft')}>
+                  <button
+                    type="button"
+                    data-testid="teams-composer-discard-draft"
+                    aria-label={t('teams.composer.discardDraft')}
+                    disabled={sending}
+                    onClick={handleDiscardDraft}
+                    className={cn(formatButtonClass, 'hover:text-danger')}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </HoverTip>
+              </div>
+            </div>
+          )}
+
+          {/* Inline Link Input Bar */}
+          {linkBarOpen && (
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-3/70 px-2 py-1">
+              <input
+                type="text"
+                value={linkTextInput}
+                onChange={(e) => setLinkTextInput(e.target.value)}
+                placeholder={t('teams.composer.insertLink')}
+                className="min-w-[100px] flex-1 bg-transparent text-aux text-ink-fg placeholder:text-ink-fg-3 focus:outline-none"
+              />
+              <input
+                type="url"
+                value={linkUrlInput}
+                onChange={(e) => setLinkUrlInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    applyInlineLink()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    setLinkBarOpen(false)
+                  }
+                }}
+                placeholder={t('teams.composer.linkPrompt')}
+                className="min-w-[160px] flex-[2] bg-transparent font-mono text-aux text-ink-fg placeholder:text-ink-fg-3 focus:outline-none"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={applyInlineLink}
+                className="h-6 px-2 text-aux"
+              >
+                OK
+              </Button>
+              <button
+                type="button"
+                aria-label={t('teams.composer.clearContext')}
+                onClick={() => setLinkBarOpen(false)}
+                className="rounded p-0.5 text-ink-fg-3 hover:bg-ink-4 hover:text-ink-fg"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
+          {/* Main Input Row (Compact Bar OR Expanded Multi-line Area) */}
+          <div className={cn(formatExpanded ? 'block' : 'flex items-end gap-1.5')}>
+            <textarea
+              ref={textareaRef}
+              data-testid="teams-composer-input"
+              aria-label={t('teams.composer.ariaLabel')}
+              rows={formatExpanded ? 4 : 1}
+              value={body}
+              disabled={sending}
+              placeholder={t('teams.composer.placeholder')}
+              onPaste={handlePaste}
+              onChange={(e) => updateBodyText(e.target.value, e.target.selectionStart)}
+              onKeyDown={(e) => {
+                if (mentionTrigger && filteredMembers.length > 0) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    setHighlightedIndex((i) => (i + 1) % filteredMembers.length)
+                    return
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    setHighlightedIndex(
+                      (i) => (i - 1 + filteredMembers.length) % filteredMembers.length
+                    )
+                    return
+                  }
+                  if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault()
+                    const picked = filteredMembers[highlightedIndex]
+                    if (picked) insertMemberMention(picked)
+                    return
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault()
+                    setMentionTrigger(null)
+                    return
+                  }
+                }
+                const mod = e.metaKey || e.ctrlKey
+                if (mod && e.key === 'Enter') {
+                  e.preventDefault()
+                  void submitSend()
+                  return
+                }
+                if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') {
+                  e.preventDefault()
+                  wrapSelection('**', '**', 'bold')
+                  return
+                }
+                if (mod && !e.shiftKey && e.key.toLowerCase() === 'i') {
+                  e.preventDefault()
+                  wrapSelection('*', '*', 'italic')
+                  return
+                }
+                if (mod && !e.shiftKey && e.key.toLowerCase() === 'u') {
+                  e.preventDefault()
+                  wrapSelection('<u>', '</u>', 'text')
+                  return
+                }
+                if (mod && e.shiftKey && e.key.toLowerCase() === 'x') {
+                  e.preventDefault()
+                  wrapSelection('~~', '~~', 'text')
+                  return
+                }
+                if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') {
+                  e.preventDefault()
+                  openInlineLinkBar()
+                }
+              }}
+              className={cn(
+                'w-full resize-none bg-transparent px-1 py-1 text-body leading-relaxed text-ink-fg placeholder:text-ink-fg-3 focus:outline-none',
+                !formatExpanded && 'min-h-[34px] max-h-36 flex-1 overflow-y-auto py-1',
+                formatExpanded && 'min-h-[88px] max-h-56 overflow-y-auto'
+              )}
+            />
+
+            {!formatExpanded && renderActionButtons()}
+          </div>
+
+          {/* Live Formatted Markdown Preview Strip (Expanded mode) */}
+          {livePreviewHtml && (
+            <div
+              data-testid="teams-composer-markdown-preview"
+              className="mt-1.5 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-3/50 px-2.5 py-1.5"
+            >
+              <div className="mb-0.5 text-aux font-medium text-ink-fg-3">
+                {t('teams.composer.previewLabel')}
+              </div>
+              <div
+                className={cn(
+                  'max-h-32 overflow-y-auto break-words text-body leading-relaxed text-ink-fg-1',
+                  TEAMS_RICH_HTML_CLASS
+                )}
+                dangerouslySetInnerHTML={{ __html: livePreviewHtml }}
+              />
+            </div>
+          )}
+
+          {/* Staged Attachment & Image Chips */}
           {stagedAttachments.length > 0 && (
             <div
               data-testid="teams-composer-staged-attachments"
               className="mt-2 flex flex-wrap gap-1.5"
             >
-              {stagedAttachments.map((att) => (
-                <span
-                  key={att.stageId}
-                  data-testid="teams-staged-attachment-chip"
-                  className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-3 px-2 py-0.5 text-aux text-ink-fg-1"
-                >
-                  <Paperclip size={11} className="shrink-0 text-coral" aria-hidden="true" />
-                  <span className="max-w-[180px] truncate">{att.filename}</span>
-                  <span className="font-mono text-micro text-ink-fg-3">
-                    {formatBytesShort(att.size)}
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="teams-staged-attachment-remove"
-                    aria-label={t('teams.composer.removeAttachment', { name: att.filename })}
-                    onClick={() =>
-                      setStagedAttachments((prev) =>
-                        prev.filter((item) => item.stageId !== att.stageId)
-                      )
-                    }
-                    className="rounded p-0.5 text-ink-fg-3 hover:bg-ink-4 hover:text-ink-fg"
+              {stagedAttachments.map((att) => {
+                const thumbUrl = previewUrls[att.stageId]
+                return (
+                  <span
+                    key={att.stageId}
+                    data-testid="teams-staged-attachment-chip"
+                    className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-3 px-2 py-1 text-aux text-ink-fg-1"
                   >
-                    <X size={11} />
-                  </button>
-                </span>
-              ))}
+                    {thumbUrl ? (
+                      <img
+                        src={thumbUrl}
+                        alt={att.filename}
+                        data-testid="teams-staged-attachment-thumb"
+                        className="h-7 w-7 shrink-0 rounded border border-ink-border-soft object-cover"
+                      />
+                    ) : (
+                      <Paperclip size={11} className="shrink-0 text-coral" aria-hidden="true" />
+                    )}
+                    <span className="max-w-[180px] truncate">{att.filename}</span>
+                    <span className="font-mono text-micro text-ink-fg-3">
+                      {formatBytesShort(att.size)}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="teams-staged-attachment-remove"
+                      aria-label={t('teams.composer.removeAttachment', { name: att.filename })}
+                      onClick={() => removeStagedAttachment(att.stageId)}
+                      className="rounded p-0.5 text-ink-fg-3 hover:bg-ink-4 hover:text-ink-fg"
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                )
+              })}
             </div>
           )}
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-aux text-ink-fg-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                data-testid="teams-composer-file-input"
-                className="hidden"
-                onChange={(e) => {
-                  const picked = e.target.files?.[0]
-                  e.target.value = ''
-                  void handleStageFile(picked)
-                }}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="teams-composer-attach-btn"
-                disabled={stagingFile}
-                onClick={() => fileInputRef.current?.click()}
-                aria-label={t('teams.composer.attachFile')}
-                className="h-7 gap-1 px-2 text-aux text-ink-fg-2"
-              >
-                {stagingFile ? (
-                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <Paperclip size={12} aria-hidden="true" />
+          {/* Footer / Expanded Bottom Bar */}
+          {(formatExpanded || draftState !== 'idle') && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-aux text-ink-fg-3">
+                {draftState === 'saving' && (
+                  <span data-testid="teams-draft-status">{t('teams.composer.savingDraft')}</span>
                 )}
-                <span>
-                  {stagingFile
-                    ? t('teams.composer.uploadingAttachment')
-                    : t('teams.composer.attachFile')}
-                </span>
-              </Button>
+                {draftState === 'saved' && (
+                  <span data-testid="teams-draft-status">{t('teams.composer.draftSaved')}</span>
+                )}
+                {draftState === 'error' && (
+                  <span data-testid="teams-draft-status" className="text-danger">
+                    {t('teams.composer.draftSaveFailed')}
+                  </span>
+                )}
+                {draftState === 'idle' && formatExpanded && !compact && (
+                  <span className="text-aux text-ink-fg-3">
+                    {t('teams.composer.sendUndoDelay', { seconds: 10 })}
+                  </span>
+                )}
+              </div>
 
-              {members.length > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-testid="teams-composer-mention-trigger"
-                  onClick={openMentionPicker}
-                  aria-label={t('teams.composer.mentionTrigger')}
-                  className="h-7 gap-1 px-2 text-aux text-ink-fg-2"
-                >
-                  <AtSign size={12} aria-hidden="true" />
-                  <span>{t('teams.composer.mentionTitle')}</span>
-                </Button>
-              )}
-
-              {!compact && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-testid="teams-composer-ai-btn"
-                  onClick={() =>
-                    startTeamsChatWithPrompt(
-                      {
-                        conversationId,
-                        title: conversationTitle || conversationId,
-                        chatType
-                      },
-                      t('teams.composer.aiAssistDraftPrompt'),
-                      false
-                    )
-                  }
-                  className="h-7 gap-1 px-2 text-aux text-coral hover:bg-coral/12"
-                >
-                  <Sparkles size={12} aria-hidden="true" />
-                  <span>{t('teams.composer.aiAssist')}</span>
-                </Button>
-              )}
-
-              {draftState === 'saving' && (
-                <span data-testid="teams-draft-status">{t('teams.composer.savingDraft')}</span>
-              )}
-              {draftState === 'saved' && (
-                <span data-testid="teams-draft-status">{t('teams.composer.draftSaved')}</span>
-              )}
-              {draftState === 'error' && (
-                <span data-testid="teams-draft-status" className="text-danger">
-                  {t('teams.composer.draftSaveFailed')}
-                </span>
-              )}
-              {draftState === 'idle' && chatType === 'channel' && replyRootId === null && (
-                <span className="hidden sm:inline">
-                  {t('teams.composer.sendShortcutHint', { key: shortcutDisplay('composeSend') ?? '' })}
-                </span>
-              )}
+              {formatExpanded && renderActionButtons()}
             </div>
-
-            <div className="flex items-center gap-2">
-              {!compact && (
-                <span className="text-aux text-ink-fg-3">
-                  {t('teams.composer.sendUndoDelay', { seconds: 10 })}
-                </span>
-              )}
-              <Button
-                type="submit"
-                variant="default"
-                size="sm"
-                data-testid="teams-composer-send-btn"
-                pending={sending}
-                disabled={!canSend}
-                className="h-7 gap-1.5 px-3 text-aux"
-              >
-                <Send size={12} aria-hidden="true" />
-                <span>{t('teams.composer.send')}</span>
-              </Button>
-            </div>
-          </div>
+          )}
         </>
       )}
     </form>
