@@ -52,6 +52,7 @@ import { createFeedbackTools, type FeedbackSubmitFn } from './feedback'
 import { createImageTools, type ImageGenToolDeps } from './image'
 import { createToolSearchTool } from './tool_search'
 import { createComputerUseTools, type ComputerUseToolDeps } from './computer_use'
+import { createTeamsProposeTools, createTeamsReadTools, createTeamsSendTools } from './teams'
 import {
   admitDynamicTools,
   applyContextModePolicy,
@@ -276,6 +277,12 @@ export interface BuildGatewayToolsOpts {
    *  `streamText` loop over active `mcp__browser_use__*` / `mcp__desktop_use__*` tools with
    *  optional parent-child session creation (`createAgentCallSession`). */
   computerUse?: ComputerUseToolDeps
+  /** Microsoft Teams M3 opt-in gate (default false -> zero Teams tools registered). */
+  teamsToolsEnabled?: boolean
+  /** Optional origin run id stamped on Teams proposals/sends. */
+  teamsOriginRunId?: string | null
+  /** Optional shared per-run readSources tracker for Teams Floor #4 cross-conversation checks. */
+  teamsReadSources?: Set<string>
 }
 
 /** Names of the read tools exposed by the gateway (for tests / observability). */
@@ -831,6 +838,39 @@ export function buildGatewayTools(
   // the post-admission deferred set and hides `tool_search` from `activeTools` when deferred = 0.
   if (opts.toolSearchEnabled) {
     tools.tool_search = createToolSearchTool({}, collector)
+  }
+  // Microsoft Teams M3 — opt-in only (`teamsToolsEnabled`). Reads (`read`) + propose (`artifact`)
+  // register across runs when enabled; `teams_prepare_send` (`outbound`) registers ONLY in `manual_chat`
+  // with approvalGuard + sendToolEnabled + sendSigningSecret (and NO bypass / NO recipient whitelist).
+  if (opts.teamsToolsEnabled) {
+    const teamsReadSources = opts.teamsReadSources ?? new Set<string>()
+    Object.assign(tools, createTeamsReadTools(opts.domain, collector, teamsReadSources))
+    if (opts.approvalGuard) {
+      Object.assign(
+        tools,
+        createTeamsProposeTools(opts.domain, collector, {
+          readSources: teamsReadSources,
+          originRunId: opts.teamsOriginRunId ?? null
+        })
+      )
+      if (
+        contextMode === 'manual_chat' &&
+        opts.writeToolsEnabled &&
+        opts.sendToolEnabled &&
+        opts.sendSigningSecret
+      ) {
+        Object.assign(
+          tools,
+          createTeamsSendTools(opts.domain, collector, opts.approvalGuard, {
+            signingSecret: opts.sendSigningSecret,
+            a2uiEnabled: opts.a2uiEnabled,
+            contextMode,
+            readSources: teamsReadSources,
+            originRunId: opts.teamsOriginRunId ?? null
+          })
+        )
+      }
+    }
   }
   // M4a — skill→tool gating after the full set is assembled, behind MAILAGENT_SKILL_SELF_MOUNT.
   // flag-off OR advertisedSkills null (Python hiccup → fail-open) → not called → byte-identical to the

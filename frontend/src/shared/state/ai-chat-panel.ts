@@ -18,6 +18,12 @@ export interface MatterChatTarget {
   title: string
 }
 
+export interface TeamsChatTarget {
+  conversationId: string
+  title: string
+  chatType?: string
+}
+
 /** assistant-modal (新大版本) — dock mode of the floating AI chat modal. `fullscreen` is an ACTION
  *  (navigate to the agent view), NOT a persisted dock mode, so only these two are cached. */
 export type AssistantMode = 'floating' | 'sidebar'
@@ -51,6 +57,11 @@ interface AIChatPanelStore {
   matterConversationEpoch: number
   openMatterChat(target: MatterChatTarget): void
   clearMatterChat(): void
+
+  teamsTarget: TeamsChatTarget | null
+  teamsConversationEpoch: number
+  openTeamsChat(target: TeamsChatTarget): void
+  clearTeamsChat(): void
 
   // 0812 —— 外部入口（邮件工具栏「创建事项」）把一条**指令**递给 dock 里的主 agent。
   // 走既有注入面：指令本身是一条普通用户消息，邮件引用仍由 AgentConversation 的 email context chip
@@ -147,11 +158,25 @@ export const useAIChatPanel = create<AIChatPanelStore>((set, get) => ({
     set((state) => ({
       visible: true,
       matterTarget: target,
+      teamsTarget: null,
       matterConversationEpoch: state.matterConversationEpoch + 1
     }))
   },
   clearMatterChat() {
     set({ matterTarget: null })
+  },
+  teamsTarget: null,
+  teamsConversationEpoch: 0,
+  openTeamsChat(target) {
+    set((state) => ({
+      visible: true,
+      teamsTarget: target,
+      matterTarget: null,
+      teamsConversationEpoch: state.teamsConversationEpoch + 1
+    }))
+  },
+  clearTeamsChat() {
+    set({ teamsTarget: null })
   },
   pendingPrompt: null,
   requestChatPrompt(text, emailId, library, prefillOnly) {
@@ -188,6 +213,7 @@ export const useAIChatPanel = create<AIChatPanelStore>((set, get) => ({
 export function openChatModal(): void {
   const state = useAIChatPanel.getState()
   state.clearMatterChat()
+  state.clearTeamsChat()
   state.openChatModal()
 }
 /** Minimise the modal back to the FAB (keeps the cached mode; next open restores it). */
@@ -220,6 +246,10 @@ export function openMatterChat(target: MatterChatTarget): void {
   useAIChatPanel.getState().openMatterChat(target)
 }
 
+export function openTeamsChat(target: TeamsChatTarget): void {
+  useAIChatPanel.getState().openTeamsChat(target)
+}
+
 /** 0812 —— 从别的界面把一条指令递给 dock 里的**主** agent（邮件工具栏「创建事项」）。
  *
  *  展开 dock（不换事项身份：这是一次通用请求，故先 clearMatterChat）+ 排队指令。真正「立即发出还是
@@ -228,6 +258,7 @@ export function openMatterChat(target: MatterChatTarget): void {
 export function startChatWithPrompt(text: string, emailId: number | null): void {
   const state = useAIChatPanel.getState()
   state.clearMatterChat()
+  state.clearTeamsChat()
   state.openChatModal()
   state.requestChatPrompt(text, emailId)
 }
@@ -242,6 +273,7 @@ export function startChatWithPrompt(text: string, emailId: number | null): void 
 export function startLibraryChatWithPrompt(file: LibraryMentionRef, text: string): void {
   const state = useAIChatPanel.getState()
   state.clearMatterChat()
+  state.clearTeamsChat()
   state.openChatModal()
   state.requestChatPrompt(text, null, file)
 }
@@ -251,8 +283,20 @@ export function startLibraryChatWithPrompt(file: LibraryMentionRef, text: string
 export function prefillChatPrompt(text: string): void {
   const state = useAIChatPanel.getState()
   state.clearMatterChat()
+  state.clearTeamsChat()
   state.openChatModal()
   state.requestChatPrompt(text, null, undefined, true)
+}
+
+/** Open the main-window assistant dock anchored to a specific Teams conversation and enqueue a prompt. */
+export function startTeamsChatWithPrompt(
+  target: TeamsChatTarget,
+  text: string,
+  prefillOnly?: boolean
+): void {
+  const state = useAIChatPanel.getState()
+  state.openTeamsChat(target)
+  state.requestChatPrompt(text, null, undefined, prefillOnly)
 }
 
 /** 0813 dogfood #17b —— 事项详情的「在对话中跟进」：唤出 dock **带着这件事的身份**，再把一条跟进

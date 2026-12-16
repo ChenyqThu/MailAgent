@@ -122,6 +122,8 @@ describe('componentRegistry — resolution', () => {
       'skill_uninstall',
       // task 08-27 P4a — 恒 HITL 的对外发送（改一改 / 不发 / 发送）。
       'submit_feedback',
+      'teams_prepare_send',
+      'teams_reply_propose',
       'update_system_md',
       'web_fetch',
       'web_search'
@@ -150,7 +152,9 @@ describe('componentRegistry — resolution', () => {
       'SkillPublishCard',
       'SkillToggleCard',
       'SkillUninstallCard',
-      'SystemDocApprovalCard'
+      'SystemDocApprovalCard',
+      'TeamsReplyProposalCard',
+      'TeamsSendApprovalCard'
     ])
   })
 

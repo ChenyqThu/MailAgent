@@ -30,13 +30,14 @@
 //   · 事项页「立即跟进」→ `startMatterChatWithPrompt` 有意**不**清事项 ⇒ 落到第 3 档。
 //   · 真要在事项对话里引一封邮件 → 走 `@` 提及（显式动作，与本判据正交，一个字节没动）。
 
-import type { MatterChatTarget } from '@shared/state/ai-chat-panel'
+import type { MatterChatTarget, TeamsChatTarget } from '@shared/state/ai-chat-panel'
 
 /** 一场对话默认带的上下文来源。**互斥单值** —— 这正是本类型存在的意义。 */
 export type ConversationContextSource =
   | { kind: 'matter'; target: MatterChatTarget }
   /** 是事项对话，但公共编号还没拿到（整个事项绑定退成惰性、sendDisabled 恒真）。 */
   | { kind: 'matter-unresolved' }
+  | { kind: 'teams'; target: TeamsChatTarget }
   | { kind: 'email'; emailId: number }
   | { kind: 'none' }
 
@@ -47,12 +48,17 @@ export function resolveConversationContextSource(input: {
   sessionMatterUnresolved: boolean
   /** dock 唤出时带的事项种子（`initialMatterTarget`）。 */
   matterSeed: MatterChatTarget | null
+  /** dock 唤出时带的 Teams 会话种子（`initialTeamsTarget`）。 */
+  teamsSeed?: TeamsChatTarget | null
   /** 环境态的活动邮件（`initialMentionEmailId` ← `useActiveEmail.activeInternalId`）。 */
   activeEmailId: number | null
 }): ConversationContextSource {
   if (input.sessionMatter !== null) return { kind: 'matter', target: input.sessionMatter }
   if (input.sessionMatterUnresolved) return { kind: 'matter-unresolved' }
   if (input.matterSeed !== null) return { kind: 'matter', target: input.matterSeed }
+  if (input.teamsSeed !== null && input.teamsSeed !== undefined) {
+    return { kind: 'teams', target: input.teamsSeed }
+  }
   if (input.activeEmailId !== null) return { kind: 'email', emailId: input.activeEmailId }
   return { kind: 'none' }
 }

@@ -132,5 +132,10 @@ export const TOOL_DISPLAY_NAMES_ZH: Readonly<Record<string, string>> = {
   plan_update: '更新计划',
   suggest_followups: '准备追问建议',
   submit_feedback: '提交产品反馈',
-  generate_image: '生成图片'
+  generate_image: '生成图片',
+  teams_search: '搜索 Teams 消息',
+  teams_thread_read: '读取 Teams 对话',
+  teams_digest_read: '读取 Teams 摘要',
+  teams_reply_propose: '起草 Teams 回复提案',
+  teams_prepare_send: '准备发送 Teams 消息'
 }

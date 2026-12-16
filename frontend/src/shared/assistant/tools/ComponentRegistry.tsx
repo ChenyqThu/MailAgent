@@ -14,6 +14,8 @@ import { A2UI_COMPONENTS } from './a2ui'
 import { DraftReplyCard } from './mail/DraftReplyCard'
 import { DraftComposeCard } from './mail/DraftComposeCard'
 import { SendApprovalCard } from './mail/SendApprovalCard'
+import { TeamsReplyProposalCard } from './teams/TeamsReplyProposalCard'
+import { TeamsSendApprovalCard } from './teams/TeamsSendApprovalCard'
 import { NotionSyncCard } from './notion/NotionSyncCard'
 import { ApprovalActionCard } from './generic/ApprovalActionCard'
 import { SystemDocApprovalCard } from './generic/SystemDocApprovalCard'
@@ -102,6 +104,16 @@ export const componentRegistry: ComponentRegistry = createComponentRegistry([
     component: A2UI_COMPONENTS.SendApprovalCard,
     toolNames: ['email_prepare_send'],
     render: SendApprovalCard
+  },
+  {
+    component: A2UI_COMPONENTS.TeamsSendApprovalCard,
+    toolNames: ['teams_prepare_send'],
+    render: TeamsSendApprovalCard
+  },
+  {
+    component: A2UI_COMPONENTS.TeamsReplyProposalCard,
+    toolNames: ['teams_reply_propose'],
+    render: TeamsReplyProposalCard
   },
   // M4b/M4c — self-mount approval cards (behind MAILAGENT_SKILL_SELF_MOUNT; discover_skills is a
   // silent read → no card → generic ToolTraceCard).

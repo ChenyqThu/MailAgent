@@ -240,7 +240,13 @@ export const CORE_UNGATED_GATEWAY_TOOLS: ReadonlySet<string> = new Set([
   'tool_search',
   // Computer Use operator sub-agent (WS-4): CORE_UNGATED because its access control is exec-class
   // venue isolation + approval guard, not a user Settings skill toggle.
-  'computer_use_run'
+  'computer_use_run',
+  // Microsoft Teams M3 tools: gated by opt-in teamsToolsEnabled + contextMode policy, never Settings skill toggles.
+  'teams_search',
+  'teams_thread_read',
+  'teams_digest_read',
+  'teams_reply_propose',
+  'teams_prepare_send'
 ])
 
 /** 删掉「归属 skill ∉ advertisedSkills 且无任一 advertised skill 仍拥有它 且非 collision-exempt」的

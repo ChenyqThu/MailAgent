@@ -7,13 +7,30 @@
 // only-export-components。
 
 import { matterPublicIdOf } from '@shared/components/matters/matterTabIdentity'
-import { openChatModal, openMatterChat, useAIChatPanel } from '@shared/state/ai-chat-panel'
+import { teamsConversationIdOf } from '@shared/components/teams/teamsTabIdentity'
+import {
+  openChatModal,
+  openMatterChat,
+  openTeamsChat,
+  useAIChatPanel
+} from '@shared/state/ai-chat-panel'
 import type { TabDescriptor } from '@shared/state/tab-workspace'
 
 export function openDockForTab(tab: TabDescriptor): void {
-  const publicId = tab.kind === 'matter' ? matterPublicIdOf(tab.targetId) : null
-  if (publicId !== null) {
-    openMatterChat({ id: tab.targetId, publicId, title: tab.title })
+  if (tab.kind === 'matter') {
+    const publicId = matterPublicIdOf(tab.targetId)
+    if (publicId !== null) {
+      openMatterChat({ id: tab.targetId, publicId, title: tab.title })
+    } else {
+      openChatModal()
+    }
+  } else if (tab.kind === 'teams') {
+    const convId = teamsConversationIdOf(tab.targetId)
+    if (convId !== null) {
+      openTeamsChat({ conversationId: convId, title: tab.title })
+    } else {
+      openChatModal()
+    }
   } else {
     openChatModal()
   }

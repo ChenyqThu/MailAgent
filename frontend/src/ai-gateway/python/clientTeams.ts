@@ -1,0 +1,141 @@
+// Microsoft Teams serve-api HTTP methods for the AI Gateway (never contacts Teams Bridge or
+// Microsoft directly — every read hits local teams_store.db and every write goes through Python
+// send_guard / TeamsOutboundStore).
+
+import type { DomainHttpCore } from './clientCore'
+import type {
+  DomainTeamsConversationDetail,
+  DomainTeamsDigestList,
+  DomainTeamsMessagesList,
+  DomainTeamsOutboundResult,
+  DomainTeamsProposalRequest,
+  DomainTeamsSearchData,
+  DomainTeamsSendApprovedRequest
+} from './domainTypes'
+
+export interface TeamsMethods {
+  searchTeamsMessages(
+    params: { q: string; conversationId?: string; limit?: number; offset?: number },
+    signal?: AbortSignal
+  ): Promise<DomainTeamsSearchData>
+  getTeamsConversation(
+    conversationId: string,
+    signal?: AbortSignal
+  ): Promise<DomainTeamsConversationDetail>
+  listTeamsMessages(
+    conversationId: string,
+    params?: { before?: number; after?: number; around?: number; limit?: number },
+    signal?: AbortSignal
+  ): Promise<DomainTeamsMessagesList>
+  listTeamsDigests(
+    conversationId: string,
+    params?: { limit?: number },
+    signal?: AbortSignal
+  ): Promise<DomainTeamsDigestList>
+  createTeamsProposal(
+    req: DomainTeamsProposalRequest,
+    signal?: AbortSignal
+  ): Promise<DomainTeamsOutboundResult>
+  sendTeamsApproved(
+    req: DomainTeamsSendApprovedRequest,
+    signal?: AbortSignal
+  ): Promise<DomainTeamsOutboundResult>
+}
+
+export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
+  return {
+    /** Local FTS5 search over teams_store.db (includeRemote defaults strictly false). */
+    searchTeamsMessages(
+      params: {
+        q: string
+        conversationId?: string
+        limit?: number
+        offset?: number
+      },
+      signal?: AbortSignal
+    ): Promise<DomainTeamsSearchData> {
+      return http.req<DomainTeamsSearchData>('GET', '/teams/search', {
+        query: {
+          q: params.q,
+          conversation_id: params.conversationId,
+          limit: params.limit,
+          offset: params.offset,
+          include_remote: false
+        },
+        signal
+      })
+    },
+
+    /** Fetch authoritative conversation metadata + roster from teams_store.db. */
+    getTeamsConversation(
+      conversationId: string,
+      signal?: AbortSignal
+    ): Promise<DomainTeamsConversationDetail> {
+      return http.req<DomainTeamsConversationDetail>(
+        'GET',
+        `/teams/conversations/${encodeURIComponent(conversationId)}`,
+        { signal }
+      )
+    },
+
+    /** Local DB conversation messages with bi-directional cursors (never sets fetch_older). */
+    listTeamsMessages(
+      conversationId: string,
+      params?: { before?: number; after?: number; around?: number; limit?: number },
+      signal?: AbortSignal
+    ): Promise<DomainTeamsMessagesList> {
+      return http.req<DomainTeamsMessagesList>(
+        'GET',
+        `/teams/conversations/${encodeURIComponent(conversationId)}/messages`,
+        {
+          query: {
+            before: params?.before,
+            after: params?.after,
+            around: params?.around,
+            limit: params?.limit,
+            fetch_older: false
+          },
+          signal
+        }
+      )
+    },
+
+    /** Fetch local AI digests for a conversation. */
+    listTeamsDigests(
+      conversationId: string,
+      params?: { limit?: number },
+      signal?: AbortSignal
+    ): Promise<DomainTeamsDigestList> {
+      return http.req<DomainTeamsDigestList>(
+        'GET',
+        `/teams/conversations/${encodeURIComponent(conversationId)}/digests`,
+        {
+          query: { limit: params?.limit },
+          signal
+        }
+      )
+    },
+
+    /** Create an agent-originated pending reply proposal (status='proposed', never sends). */
+    createTeamsProposal(
+      req: DomainTeamsProposalRequest,
+      signal?: AbortSignal
+    ): Promise<DomainTeamsOutboundResult> {
+      return http.req<DomainTeamsOutboundResult>('POST', '/teams/proposals', {
+        body: req,
+        signal
+      })
+    },
+
+    /** Submit a blocking-approved Teams send after TS double-guard signing -> Python 10-floor verification. */
+    sendTeamsApproved(
+      req: DomainTeamsSendApprovedRequest,
+      signal?: AbortSignal
+    ): Promise<DomainTeamsOutboundResult> {
+      return http.req<DomainTeamsOutboundResult>('POST', '/teams/send-approved', {
+        body: req,
+        signal
+      })
+    }
+  }
+}

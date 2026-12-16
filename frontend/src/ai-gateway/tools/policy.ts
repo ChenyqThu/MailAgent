@@ -394,7 +394,13 @@ export const GATEWAY_TOOL_CLASSES: Record<string, GatewayToolClass> = {
   run_command: 'exec',
   file_read: 'exec',
   file_write: 'exec',
-  computer_use_run: 'exec'
+  computer_use_run: 'exec',
+  // Microsoft Teams M3 — 3 silent local-only reads, 1 artifact proposal, 1 manual-only blocking send.
+  teams_search: 'read',
+  teams_thread_read: 'read',
+  teams_digest_read: 'read',
+  teams_reply_propose: 'artifact',
+  teams_prepare_send: 'outbound'
 }
 
 export function registerRuntimeToolClass(
@@ -466,6 +472,9 @@ export const MATTER_RUN_PROPOSE_TOOL = 'matter_update_propose'
 /** L4 批次3 (task 08-25) — the item-dispatch run's delivery channel. */
 export const MATTER_ITEM_REPORT_TOOL = 'matter_item_report'
 
+/** Microsoft Teams M3 — agent reply proposal artifact (unattended / follow-up safe). */
+export const TEAMS_PROPOSE_TOOL = 'teams_reply_propose'
+
 /** P2-L3 (task 09-03) — the ONE library write the three unattended belts admit, BY NAME. */
 export const LIBRARY_RUN_APPEND_TOOL: (typeof GATEWAY_LIBRARY_WRITE_TOOL_NAMES)[number] =
   'library_append'
@@ -473,7 +482,8 @@ export const LIBRARY_RUN_APPEND_TOOL: (typeof GATEWAY_LIBRARY_WRITE_TOOL_NAMES)[
 /** The artifact NAMES the matter_followup row admits. */
 export const MATTER_RUN_ARTIFACT_TOOLS: ReadonlySet<string> = new Set([
   MATTER_RUN_PROPOSE_TOOL,
-  MATTER_ITEM_REPORT_TOOL
+  MATTER_ITEM_REPORT_TOOL,
+  TEAMS_PROPOSE_TOOL
 ])
 
 /** Contact Directory WP7 — the THREE artifact NAMES the contact_governance row admits. */

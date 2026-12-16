@@ -25,6 +25,7 @@ import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceSt
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
+import { useTeamsWorkspace } from '@shared/state/teams'
 import {
   selectDockAnchorTab,
   useTabWorkspace,
@@ -38,8 +39,14 @@ function useDockAnchorTab(): TabDescriptor | null {
   const tab = useTabWorkspace(selectDockAnchorTab)
   const activeEmailId = useActiveEmail((s) => s.activeInternalId)
   const selectedMatterId = useMatterWorkspace((s) => s.selectedId)
+  const selectedTeamsId = useTeamsWorkspace((s) => s.selectedConversationId)
   if (tab === null) return null
-  const shown = tab.kind === 'email' ? activeEmailId !== null : selectedMatterId !== null
+  const shown =
+    tab.kind === 'email'
+      ? activeEmailId !== null
+      : tab.kind === 'matter'
+        ? selectedMatterId !== null
+        : selectedTeamsId !== null
   return shown ? tab : null
 }
 
@@ -49,15 +56,17 @@ export function ChatModalFab(): React.JSX.Element | null {
   const anchorTab = useDockAnchorTab()
   // 仅在有激活对象 + modal 未展开（最小化态）时显示。
   if (visible || anchorTab === null) return null
+  const label = anchorTab.kind === 'teams' ? t('chat.fab.teamsLabel') : t('chat.fab.label')
   return createPortal(
     <button
       type="button"
+      data-testid="chat-modal-fab"
       onClick={() => openDockForTab(anchorTab)}
-      aria-label={t('chat.fab.label')}
+      aria-label={label}
       className="group fixed bottom-8 right-5 z-40 flex items-center animate-in fade-in zoom-in-95 duration-300 ease-out motion-reduce:animate-none motion-reduce:transition-none"
     >
       {/* tip 朝左展开（钮贴着右边缘），方向与被它取代的那条 pill 一致。 */}
-      <HoverTip text={t('chat.fab.label')} shortcut="openAiPanel" side="left">
+      <HoverTip text={label} shortcut="openAiPanel" side="left">
         <ChatFabAvatar />
       </HoverTip>
     </button>,

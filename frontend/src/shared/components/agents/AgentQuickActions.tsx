@@ -26,8 +26,6 @@ interface Category {
   options: readonly string[]
 }
 
-// Category + sub-option keys mirror the agentView.quickActions.* i18n block (Phase 0). Icons are a code
-// concern (not translated). The sub-option i18n VALUES are the prompts sent on click.
 const CATEGORIES: readonly Category[] = [
   { key: 'summarize', icon: FileText, options: ['unread', 'weekly', 'sender'] },
   { key: 'draft', icon: Reply, options: ['followup', 'decline', 'thanks'] },
@@ -52,20 +50,25 @@ const MATTER_ACTIONS: ReadonlyArray<{ key: string; icon: LucideIcon }> = [
   { key: 'emails', icon: Search }
 ]
 
+/** 围绕当前 Teams 对话。文案在 agentView.teamsQuickActions.*，点击直接自动发送。 */
+const TEAMS_ACTIONS: ReadonlyArray<{ key: string; icon: LucideIcon }> = [
+  { key: 'summarize', icon: FileText },
+  { key: 'draftReply', icon: Reply },
+  { key: 'todos', icon: ListChecks }
+]
+
 const chipClass =
   'inline-flex h-auto items-center gap-1.5 whitespace-nowrap rounded-full border border-ink-border-soft px-3.5 py-1.5 text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3'
 
 export function AgentQuickActions({
   variant
 }: {
-  /** 'email' = 对话带着一封邮件；'matter' = 从事项打开的对话。省略 = 通用的五类。 */
-  variant?: 'email' | 'matter'
+  /** 'email' | 'matter' | 'teams'；省略 = 通用的五类。 */
+  variant?: 'email' | 'matter' | 'teams'
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState<string | null>(null)
   const active = CATEGORIES.find((c) => c.key === expanded) ?? null
-  // codex r2 [D] — quick actions autoSend through the thread (bypassing the composer form), so they
-  // honour the same sendDisabled fence (approval decide → server resume holds the session lease).
   const controls = useChatComposerControls()
   const sendDisabled = controls?.sendDisabled === true
 
@@ -109,9 +112,29 @@ export function AgentQuickActions({
     )
   }
 
+  if (variant === 'teams') {
+    return (
+      <div className="scrollbar-none w-full overflow-x-auto">
+        <div className="mx-auto flex w-max items-center gap-2">
+          {TEAMS_ACTIONS.map(({ key, icon: Icon }) => (
+            <ThreadPrimitive.Suggestion
+              key={key}
+              prompt={t(`agentView.teamsQuickActions.${key}.prompt`)}
+              autoSend
+              disabled={sendDisabled}
+              className={cn(chipClass, sendDisabled && 'cursor-not-allowed opacity-50')}
+            >
+              <Icon size={14} strokeWidth={1.75} className="text-coral" />
+              {t(`agentView.teamsQuickActions.${key}.label`)}
+            </ThreadPrimitive.Suggestion>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex w-full flex-col gap-2">
-      {/* category chips */}
       <div className="scrollbar-none w-full overflow-x-auto">
         <div className="mx-auto flex w-max items-center gap-2">
           {CATEGORIES.map((cat) => {
@@ -133,7 +156,6 @@ export function AgentQuickActions({
         </div>
       </div>
 
-      {/* sub-option chips — keyed by category so a switch retriggers the slide-in (base template idiom) */}
       {active && (
         <div
           key={active.key}

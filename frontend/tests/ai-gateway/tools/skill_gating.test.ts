@@ -99,7 +99,8 @@ function buildAllTools() {
     // 'untrusted_trigger', which strips capability_change/outbound and would blind the guard).
     contextMode: 'manual_chat',
     toolSearchEnabled: true,
-    computerUse: {}
+    computerUse: {},
+    teamsToolsEnabled: true
   })
   const grantedHeadless = buildGatewayTools({
     domain: mockDomain(() => okEnvelope([])),
@@ -339,6 +340,7 @@ describe('buildGatewayTools per-agent mount gating (S6 W3-1b)', () => {
       groupTools: { enabled: true, isGroupSession: false, hooks: fakeGroupHooks(), sessionId: 1 },
       toolSearchEnabled: true,
       computerUse: {},
+      teamsToolsEnabled: true,
       contextMode: 'manual_chat', // manual probe isolates the mount gate from the mode floor
       agentRunContext: { agentId: 'dms', skills: [] }
     })

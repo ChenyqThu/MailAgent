@@ -205,6 +205,7 @@ BUILTIN_TOOL_POLICIES: tuple[BuiltinToolPolicy, ...] = (
     BuiltinToolPolicy("computer_use_run", "exec", "ask", configurable=True, danger_auto=True),
     # ── C 组：真不可逆（D2=a，默认 ask 的体验税恰好为零）─────────────────────────
     BuiltinToolPolicy("email_prepare_send", "outbound", "ask", configurable=False),
+    BuiltinToolPolicy("teams_prepare_send", "outbound", "ask", configurable=False),
     BuiltinToolPolicy("notion_agent_chat", "outbound", "ask", danger_auto=True),
     # task 08-27 P4a：主 Agent 代发一条产品反馈（正文 + 可选邮箱 + 可选诊断包离开本机）。
     # 🔴 configurable=False 而不是 notion_agent_chat 那样的 danger_auto：owner 明确拍板

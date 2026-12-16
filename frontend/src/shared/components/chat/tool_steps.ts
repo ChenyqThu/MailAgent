@@ -203,6 +203,12 @@ export const TITLED_TOOL_NAMES: ReadonlySet<string> = new Set([
   'generate_image',
   // lazy tool discovery (WS-2)
   'tool_search',
+  // Microsoft Teams (M3)
+  'teams_search',
+  'teams_thread_read',
+  'teams_digest_read',
+  'teams_reply_propose',
+  'teams_prepare_send',
   // legacy (deleted engine, still present in persisted history)
   'plan_update'
 ])

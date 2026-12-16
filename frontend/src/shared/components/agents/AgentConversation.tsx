@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { Mail, Settings } from 'lucide-react'
+import { Mail, MessageSquareMore, Settings } from 'lucide-react'
 
 import type { ChatBackendKind, ChatSession, ReportAgentConfig, SearchHit } from '@shared/api/types'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
@@ -38,6 +38,7 @@ import {
   buildAgentMentionEnvelope,
   buildLibraryMentionEnvelope,
   buildMatterMentionEnvelope,
+  buildTeamsConversationContextEnvelope,
   renderEmailExcerptBlock,
   wrapUntrustedEmailContext,
   type LibraryMentionRef,
@@ -79,8 +80,9 @@ import {
   matterIdentityFromSession,
   useMatterConversation
 } from '@shared/components/matters/useMatterConversation'
-import { useAIChatPanel, type MatterChatTarget } from '@shared/state/ai-chat-panel'
+import { useAIChatPanel, type MatterChatTarget, type TeamsChatTarget } from '@shared/state/ai-chat-panel'
 import { notifyTabChatActivity } from '@shared/state/tab-workspace-bridge'
+import { teamsNumericId } from '@shared/components/teams/teamsTabIdentity'
 
 import { AgentThread } from './AgentThread'
 import { resolveConversationContextSource, seededEmailIdOf } from './conversationContextSource'
@@ -159,10 +161,8 @@ export interface AgentConversationProps {
    *  persist 在 localStorage、切邮箱不复位的**环境态**（「最后点过的那一行」），所以对话上下文是
    *  一件事项时它必须让位 —— 否则进事项页点对话会同时带出上一封邮件的 chip。 */
   initialMentionEmailId?: number
-  /** 0812 —— dock 以「事项对话」唤出时带的那件事。与 initialMentionEmailId 同性质：空会话上作为
-   *  一枚可移除的 context chip 提供，×掉就不再自动重新 seed。/sessions 不传 → 无 chip、无注入。
-   *  （**历史里选中**的 matter 会话不走这里，走 activeItem 自己的 anchor —— 见下方 sessionMatter。）*/
   initialMatterTarget?: MatterChatTarget
+  initialTeamsTarget?: TeamsChatTarget
   /** 0813 dogfood 轮 3 #3 —— 场地横向余量紧张（浮窗 / 抽屉 dock）：composer 工具行走紧凑变体
    *  （context 环只画环、不写数值）。/sessions 全页不传 → 现状。判定在场地、不在组件里。 */
   denseControls?: boolean
@@ -200,6 +200,7 @@ export function AgentConversation({
   welcomeAlign = 'center',
   initialMentionEmailId,
   initialMatterTarget,
+  initialTeamsTarget,
   denseControls,
   agentIdentity,
   composerDraft,
@@ -261,13 +262,19 @@ export function AgentConversation({
         sessionMatter,
         sessionMatterUnresolved: matterContextUnresolved,
         matterSeed: initialMatterTarget ?? null,
+        teamsSeed: initialTeamsTarget ?? null,
         activeEmailId: initialMentionEmailId ?? null
       }),
-    [sessionMatter, matterContextUnresolved, initialMatterTarget, initialMentionEmailId]
+    [
+      sessionMatter,
+      matterContextUnresolved,
+      initialMatterTarget,
+      initialTeamsTarget,
+      initialMentionEmailId
+    ]
   )
-  // 本宿主到底会不会产出邮件 chip —— 下面两处（种 chip 的 effect、待发指令的「给不出引用」闸）
-  // 必须共用这一个值，理由见 seededEmailIdOf 的注释。
   const seededEmailId = seededEmailIdOf(contextSource)
+  const seededTeamsTarget = contextSource.kind === 'teams' ? contextSource.target : null
 
   // ── composer controls (model / thinking / @mention / attachments) ──────────
   // W8 — per-session model. `sessionModel` is THREE-valued on purpose: undefined while the row is
@@ -352,6 +359,38 @@ export function AgentConversation({
       return null
     })
   }, [])
+  const chatIsEmptyForTeams = chat.activeSessionId === null && chat.messages.length === 0
+  const teamsSeedEpoch = useAIChatPanel((s) => s.teamsConversationEpoch)
+  const [removedTeams, setRemovedTeams] = useState<{ convId: string; epoch: number } | null>(null)
+  const [latchedTeams, setLatchedTeams] = useState<TeamsChatTarget | null>(null)
+  const isTeamsRemoved =
+    seededTeamsTarget !== null &&
+    removedTeams !== null &&
+    removedTeams.convId === seededTeamsTarget.conversationId &&
+    removedTeams.epoch === teamsSeedEpoch
+  const desiredTeamsWhileEmpty = isTeamsRemoved ? null : seededTeamsTarget
+  if (chatIsEmptyForTeams) {
+    const same =
+      latchedTeams?.conversationId === desiredTeamsWhileEmpty?.conversationId &&
+      latchedTeams?.title === desiredTeamsWhileEmpty?.title
+    if (!same) {
+      setLatchedTeams(desiredTeamsWhileEmpty)
+    }
+  } else if (
+    seededTeamsTarget === null &&
+    latchedTeams !== null &&
+    contextSource.kind !== 'none'
+  ) {
+    setLatchedTeams(null)
+  }
+  const teamsContext = latchedTeams
+  const onRemoveTeamsContext = useCallback((): void => {
+    setLatchedTeams((cur) => {
+      const target = cur ?? seededTeamsTarget
+      if (target) setRemovedTeams({ convId: target.conversationId, epoch: teamsSeedEpoch })
+      return null
+    })
+  }, [seededTeamsTarget, teamsSeedEpoch])
   const onAddMention = useCallback((hit: SearchHit): void => {
     setMentions((cur) => (cur.some((m) => m.internal_id === hit.internal_id) ? cur : [...cur, hit]))
   }, [])
@@ -423,26 +462,37 @@ export function AgentConversation({
   // 不动运行时内部就能拿到的最贴近「发出一轮」的时点。当轮带着的对象（当前邮件 context
   // chip / 邮件锚点会话 / 事项锚点）对应的标签 → locked，不再参与 LRU 自动淘汰。锁定目标
   // 走 ref：matterAnchor 在本 hook 之后才算得出来（同 matterAnchorRef 的既有理由）。
-  const chatLockTargetsRef = useRef<{ email: number | null; matter: number | null }>({
+  const chatLockTargetsRef = useRef<{
+    email: number | null
+    matter: number | null
+    teams: string | null
+  }>({
     email: null,
-    matter: null
+    matter: null,
+    teams: null
   })
   const buildInjectedContext = useCallback(async (): Promise<string> => {
     notifyTabChatActivity('email', chatLockTargetsRef.current.email)
     notifyTabChatActivity('matter', chatLockTargetsRef.current.matter)
+    notifyTabChatActivity(
+      'teams',
+      chatLockTargetsRef.current.teams ? teamsNumericId(chatLockTargetsRef.current.teams) : null
+    )
     const agentContext = buildAgentMentionEnvelope(agentMentions)
     // S4 —— 与 agent 信封同类（可信本地元数据），排在所有不可信围栏**之前**。
     const matterContext = buildMatterMentionEnvelope(activeMatterMentions)
     // P2-L8 —— 同为可信本地元数据（只有标识，正文由模型自己调 library_read 读）。
     const libraryContext = buildLibraryMentionEnvelope(libraryMentions)
+    const teamsContextBlock = buildTeamsConversationContextEnvelope(teamsContext)
     const emailContextBlock = await buildEmailContextBlock()
     const mentionContext = await buildMentionContext(mentions, mailApi)
     const attachmentContext = buildAttachmentBlock(attachments)
-    return `${agentContext}${matterContext}${libraryContext}${emailContextBlock}${attachmentContext}${mentionContext}`
+    return `${agentContext}${matterContext}${libraryContext}${teamsContextBlock}${emailContextBlock}${attachmentContext}${mentionContext}`
   }, [
     agentMentions,
     activeMatterMentions,
     libraryMentions,
+    teamsContext,
     buildEmailContextBlock,
     mentions,
     mailApi,
@@ -590,6 +640,7 @@ export function AgentConversation({
   const matterAnchor = matter.anchor
   const lockEmailTarget = emailContext?.internalId ?? emailAnchorId
   const lockMatterTarget = matterAnchor?.id ?? null
+  const lockTeamsTarget = teamsContext?.conversationId ?? null
   useLayoutEffect(() => {
     activeSessionIdRef.current = chat.activeSessionId
     navEpochRef.current = chat.navEpoch
@@ -601,7 +652,8 @@ export function AgentConversation({
     // 08-27 标签工作区 —— 锁定目标随最新一帧同步（send 时从 ref 读，见 buildInjectedContext）。
     chatLockTargetsRef.current = {
       email: lockEmailTarget,
-      matter: lockMatterTarget
+      matter: lockMatterTarget,
+      teams: lockTeamsTarget
     }
   }, [
     chat.activeSessionId,
@@ -612,7 +664,8 @@ export function AgentConversation({
     agentIdentity,
     matterAnchor,
     lockEmailTarget,
-    lockMatterTarget
+    lockMatterTarget,
+    lockTeamsTarget
   ])
   const inspectorEmailId = emailContext?.internalId ?? emailAnchorId
   const inspectorEmailSubject = emailContext?.subject ?? null
@@ -1112,22 +1165,33 @@ export function AgentConversation({
       onRemove={onRemoveEmailContext}
     />
   ) : null
-  // 0813 轮4批AE —— 平铺成 fragment 而不是再包一个 flex 容器：这一组 chip 现在落进 composer 框内
-  // 的 chip 行（ComposerChipRow），与附件 chips 是**同一条 flex-wrap 的兄弟**。包一层的话上下文
-  // chips 会自成一个换行上下文、与附件各换各的行，就不是 owner 要的 Notion 形态了。
-  // 空态仍由这里把关（都没有 → null），chip 行据此整个不渲染。
+  const teamsContextChip = teamsContext ? (
+    <ConversationContextChip
+      icon={<MessageSquareMore size={12} strokeWidth={2} className="shrink-0 text-coral" />}
+      label={teamsContext.title || teamsContext.conversationId}
+      removeLabel={t('chat.modal.removeTeamsContext')}
+      onRemove={onRemoveTeamsContext}
+    />
+  ) : null
   const contextChips =
-    emailContextChip || matter.chip ? (
+    emailContextChip || matter.chip || teamsContextChip ? (
       <>
         {matter.chip}
+        {teamsContextChip}
         {emailContextChip}
       </>
     ) : null
 
-  // 带着一封邮件的空对话：欢迎语和快捷提问都围绕它。移除那枚 chip 就回到通用的一套。
   const emailWelcome =
     emailContext !== null && matterAnchor === null && agentIdentity === undefined
       ? { title: t('agentView.emailWelcome.title'), hint: t('agentView.emailWelcome.hint') }
+      : undefined
+  const teamsWelcome =
+    teamsContext !== null && matterAnchor === null && agentIdentity === undefined
+      ? {
+          title: t('agentView.teamsWelcome.title', { title: teamsContext.title }),
+          hint: t('agentView.teamsWelcome.hint')
+        }
       : undefined
   // 从事项打开的空对话：欢迎语和快捷提问都围绕这件事项，不给「总结收件箱未读」这类全局提问。
   const matterWelcome =
@@ -1406,7 +1470,15 @@ export function AgentConversation({
                 <AgentThread
                   quickActions={
                     <AgentQuickActions
-                      variant={emailWelcome ? 'email' : matterWelcome ? 'matter' : undefined}
+                      variant={
+                        emailWelcome
+                          ? 'email'
+                          : matterWelcome
+                            ? 'matter'
+                            : teamsWelcome
+                              ? 'teams'
+                              : undefined
+                      }
                     />
                   }
                   onTurnComplete={handleTurnComplete}
@@ -1416,9 +1488,11 @@ export function AgentConversation({
                   runStatusSlot={runStatusSlot}
                   headerSlot={loadOlderBar}
                   scrollKeeper={scrollKeeper}
-                  // P4b —— 团队会话的空态（Logo + 名字 + 排程一句话）；带邮件 / 事项的对话各有
+                  // P4b —— 团队会话的空态（Logo + 名字 + 排程一句话）；带邮件 / Teams / 事项的对话各有
                   // 自己的一套；其余宿主走通用 welcome。
-                  welcomeOverride={agentIdentity?.welcome ?? emailWelcome ?? matterWelcome}
+                  welcomeOverride={
+                    agentIdentity?.welcome ?? emailWelcome ?? matterWelcome ?? teamsWelcome
+                  }
                 />
               </MatterChatSurfaceContext.Provider>
             </AiSdkRuntimeProvider>

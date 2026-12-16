@@ -102,6 +102,9 @@ export interface ApprovalRecord {
   /** Phase 04a — the effective input after a UI edit (set by applyEdit). undefined until the
    *  user edits; once set, verify() returns it as effectiveInput + userEdited. */
   editedInput?: unknown
+  /** Teams M3 Floor #8 — set ONLY via applyEdit when user confirms a large (>10) or external
+   *  Teams audience on the approval card (never writable from model input). */
+  audienceConfirmed?: boolean
   /** Phase 04b — blocking-tier (outbound send) only: a one-shot idempotency key generated at
    *  register time. Carried to the Python send-approved endpoint (its send ledger keys on it);
    *  undefined for preview/edit writes. */
@@ -261,12 +264,19 @@ export class ApprovalGuard {
     // second resolve is last-write-wins, which the single-renderer Electron flow never races.
     const base = (record.input ?? {}) as Record<string, unknown>
     const effective: Record<string, unknown> = { ...base }
+    let hasEditableFieldChange = false
     for (const field of record.editableFields) {
       if (Object.prototype.hasOwnProperty.call(editedFields, field)) {
         effective[field] = editedFields[field]
+        hasEditableFieldChange = true
       }
     }
-    record.editedInput = effective
+    if (editedFields.audience_confirmed === true) {
+      record.audienceConfirmed = true
+    }
+    if (hasEditableFieldChange || !record.editedInput) {
+      record.editedInput = effective
+    }
     return record
   }
 

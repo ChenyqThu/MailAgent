@@ -47,6 +47,7 @@ import {
   LIBRARY_RUN_APPEND_TOOL,
   MATTER_ITEM_REPORT_TOOL,
   MATTER_RUN_PROPOSE_TOOL,
+  TEAMS_PROPOSE_TOOL,
   normalizeContextMode,
   parseConnectorGrants,
   parseMatterRunWebFace,
@@ -598,6 +599,7 @@ export function wrapCfgForAgentRun(
             cls === 'read' ||
             name === MATTER_RUN_PROPOSE_TOOL ||
             name === LIBRARY_RUN_APPEND_TOOL ||
+            name === TEAMS_PROPOSE_TOOL ||
             matterRunAdmitsWeb(name, cls, webFace)
           )
             out[name] = t

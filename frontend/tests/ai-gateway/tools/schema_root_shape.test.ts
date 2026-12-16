@@ -49,7 +49,8 @@ function buildAllTools(): ToolSet {
     calendarToolsEnabled: true,
     notionAgentToolsEnabled: true,
     submitFeedback: async () => ({ submissionBlockId: 'blk-test' }),
-    groupTools: { enabled: true, isGroupSession: false, hooks: fakeGroupHooks(), sessionId: 1 }
+    groupTools: { enabled: true, isGroupSession: false, hooks: fakeGroupHooks(), sessionId: 1 },
+    teamsToolsEnabled: true
   })
 }
 

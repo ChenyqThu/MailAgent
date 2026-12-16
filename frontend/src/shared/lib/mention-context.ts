@@ -101,6 +101,32 @@ export interface LibraryMentionRef {
   size_bytes: number | null
 }
 
+export interface TeamsConversationContextRef {
+  conversationId: string
+  title: string
+  chatType?: string
+}
+
+/** Trusted local metadata for the active Teams conversation viewed by the user. */
+export function buildTeamsConversationContextEnvelope(
+  target: TeamsConversationContextRef | null
+): string {
+  if (!target) return ''
+  const chatTypeAttr = target.chatType ? ` chat_type="${escapeXml(target.chatType)}"` : ''
+  return [
+    '<current_teams_conversation>',
+    `  <conversation id="${escapeXml(target.conversationId)}" title="${escapeXml(target.title)}"${chatTypeAttr} />`,
+    '</current_teams_conversation>',
+    'The user is viewing the Microsoft Teams conversation above. Call teams_thread_read with the EXACT',
+    'id attribute as conversation_id (e.g. limit: 50) to read its messages before summarizing or answering.',
+    'When asked to draft or prepare a reply so the user can edit/send it themselves in the reply box,',
+    'call teams_reply_propose with this conversation_id and body_markdown (never auto-send; the UI card',
+    'lets the user insert the draft into the Teams reply composer with one click).',
+    '',
+    ''
+  ].join('\n')
+}
+
 /** Trusted local metadata for explicit @ library-file references. Same class as
  *  `buildAgentMentionEnvelope` / `buildMatterMentionEnvelope` (trusted, sits before the untrusted
  *  fences), and the same shape of instruction: hand the model an EXACT id and name the tool that

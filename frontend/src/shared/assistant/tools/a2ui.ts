@@ -170,7 +170,11 @@ export const A2UI_COMPONENTS = {
   // Wave 4 (Computer Use MCP Epic §5.4) — `computer_use_run` 任务级审批卡。展示 goal /
   // allowed_apps / allowed_domains / stop_before_submit / 像素脱敏告知，绝不落到无按钮
   // ToolTraceCard。
-  ComputerUseApprovalCard: 'ComputerUseApprovalCard'
+  ComputerUseApprovalCard: 'ComputerUseApprovalCard',
+  // Teams M3 — 10-Floor HITL approval card for `teams_prepare_send` (blocking tier) and
+  // proposal draft card for `teams_reply_propose` (fill into reply composer, never auto-send).
+  TeamsReplyProposalCard: 'TeamsReplyProposalCard',
+  TeamsSendApprovalCard: 'TeamsSendApprovalCard'
 } as const
 
 /** Which A2UI component renders a given gateway write tool. Unknown / read tools → null
@@ -190,6 +194,8 @@ export function componentForTool(toolName: string): string | null {
       return A2UI_COMPONENTS.ApprovalActionCard
     case 'email_prepare_send':
       return A2UI_COMPONENTS.SendApprovalCard
+    case 'teams_prepare_send':
+      return A2UI_COMPONENTS.TeamsSendApprovalCard
     case 'update_system_md':
       return A2UI_COMPONENTS.SystemDocApprovalCard
     case 'set_skill_enabled':
@@ -305,6 +311,29 @@ export interface SendApprovalCardProps {
   /** Approved and waiting in the send queue (undo window); the queued send's id and due time. */
   scheduleId?: string | null
   sendAt?: string | null
+}
+
+export interface TeamsSendApprovalCardProps {
+  conversationId: string
+  replyRootId?: number
+  quotedMessageId?: number
+  bodyMarkdown: string
+  mentions: Array<{ mri: string; displayName: string; mentionType?: string }>
+  conversationName?: string
+  chatType?: string
+  memberCount?: number
+  hasExternalMembers?: boolean
+  requiresAudienceConfirm?: boolean
+  crossConversationWarning?: string | null
+  detectedUrls?: string[]
+  resolvedMentions?: Array<{ mri: string; displayName: string }>
+  audienceConfirmed?: boolean
+  outboundId?: string | null
+  clientMessageId?: string | null
+  scheduled?: boolean
+  sent?: boolean
+  sendAtMs?: number | null
+  undoWindowSeconds?: number
 }
 
 /** update_system_md (M4b, edit tier) — the agent proposes new content for a Standing Context doc.
@@ -699,6 +728,73 @@ export function buildToolA2UIPayload(
       archivedToSent: result?.archived_to_sent === true,
       scheduleId: result?.scheduled === true ? (asStr(result.schedule_id) ?? null) : null,
       sendAt: asStr(result?.send_at) ?? null
+    }
+    return {
+      protocol: A2UI_PROTOCOL,
+      version: A2UI_VERSION,
+      component,
+      props: props as unknown as Record<string, unknown>,
+      audit: { risk: io.risk ?? 'blocking', requiresApproval }
+    }
+  }
+
+  if (component === A2UI_COMPONENTS.TeamsSendApprovalCard) {
+    const rawMentions = Array.isArray(args.mentions) ? args.mentions : []
+    const mentions = rawMentions
+      .map((entry) => {
+        const rec = asObj(entry)
+        const mri = asStr(rec?.mri) ?? ''
+        if (!mri) return null
+        return {
+          mri,
+          displayName: asStr(rec?.display_name) ?? mri,
+          mentionType: asStr(rec?.mention_type)
+        }
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+
+    const rawResolved = Array.isArray(result?.resolved_mentions) ? result.resolved_mentions : []
+    const resolvedMentions = rawResolved
+      .map((entry) => {
+        const rec = asObj(entry)
+        const mri = asStr(rec?.mri) ?? ''
+        const displayName = asStr(rec?.display_name) ?? asStr(rec?.displayName) ?? mri
+        return mri ? { mri, displayName } : null
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+
+    const props: TeamsSendApprovalCardProps = {
+      conversationId: asStr(result?.conversation_id) ?? asStr(args.conversation_id) ?? '',
+      replyRootId:
+        typeof args.reply_root_id === 'number' ? args.reply_root_id : undefined,
+      quotedMessageId:
+        typeof args.quoted_message_id === 'number' ? args.quoted_message_id : undefined,
+      bodyMarkdown: asStr(result?.body_markdown) ?? asStr(args.body_markdown) ?? '',
+      mentions,
+      conversationName: asStr(result?.conversation_name),
+      chatType: asStr(result?.chat_type),
+      memberCount: typeof result?.member_count === 'number' ? result.member_count : undefined,
+      hasExternalMembers:
+        typeof result?.has_external_members === 'boolean'
+          ? result.has_external_members
+          : undefined,
+      requiresAudienceConfirm:
+        typeof result?.requires_audience_confirm === 'boolean'
+          ? result.requires_audience_confirm
+          : undefined,
+      crossConversationWarning: asStr(result?.cross_conversation_warning) ?? null,
+      detectedUrls: Array.isArray(result?.detected_urls)
+        ? asStrArray(result.detected_urls)
+        : undefined,
+      resolvedMentions: resolvedMentions.length > 0 ? resolvedMentions : undefined,
+      audienceConfirmed: result?.audience_confirmed === true,
+      outboundId: asStr(result?.outbound_id) ?? null,
+      clientMessageId: asStr(result?.client_message_id) ?? null,
+      scheduled: result?.scheduled === true,
+      sent: result?.sent === true,
+      sendAtMs: typeof result?.send_at_ms === 'number' ? result.send_at_ms : null,
+      undoWindowSeconds:
+        typeof result?.undo_window_seconds === 'number' ? result.undo_window_seconds : undefined
     }
     return {
       protocol: A2UI_PROTOCOL,

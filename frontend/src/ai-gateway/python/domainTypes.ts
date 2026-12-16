@@ -670,3 +670,179 @@ export interface DomainLibrarySearch {
   hits?: unknown
   warnings?: unknown
 }
+
+// ── Microsoft Teams M3 gateway client DTOs ───────────────────────────────────────────────────
+
+export interface DomainTeamsConversationMember {
+  mri: string
+  displayName?: string | null
+  email?: string | null
+  role?: string | null
+  isExternal?: boolean
+  isBot?: boolean
+}
+
+export interface DomainTeamsConversationDetail {
+  accountId?: string
+  conversationId: string
+  chatType: string
+  topic?: string | null
+  displayName: string
+  hasExternalMembers: boolean
+  memberCount: number
+  aiPolicy?: string
+  syncPolicyEffective?: string
+  members: DomainTeamsConversationMember[]
+}
+
+export interface DomainTeamsMessageItem {
+  id: number
+  conversationId: string
+  messageId: number
+  threadRootId?: number | null
+  kind: string
+  messageType: string
+  senderMri?: string | null
+  senderName?: string | null
+  isFromMe: boolean
+  sentAtMs: number
+  editedAtMs?: number | null
+  deletedAtMs?: number | null
+  subject?: string | null
+  contentText: string
+  quotedMessageId?: number | null
+  quotedPreview?: string | null
+  mentionsMe?: boolean
+  hasAttachments?: boolean
+  replyCount?: number
+  replies?: DomainTeamsMessageItem[]
+}
+
+export interface DomainTeamsMessagesList {
+  conversationId: string
+  chatType: string
+  items: DomainTeamsMessageItem[]
+  hasOlder?: boolean
+  hasNewer?: boolean
+  oldestCursor?: number | null
+  newestCursor?: number | null
+}
+
+export interface DomainTeamsSearchHit {
+  conversationId: string
+  conversationDisplayName?: string
+  chatType?: string | null
+  messageId?: number | null
+  threadRootId?: number | null
+  senderMri?: string | null
+  senderName?: string | null
+  sentAtMs?: number | null
+  subject?: string | null
+  contentText: string
+  snippet?: string
+  source?: 'local' | 'remote'
+}
+
+export interface DomainTeamsSearchData {
+  query: string
+  items: DomainTeamsSearchHit[]
+  totalIndexed?: number
+  warnings?: string[]
+  has_more?: boolean
+  total?: number
+}
+
+export interface DomainTeamsDigestTopic {
+  title?: string
+  summary?: string
+  messageIds?: number[]
+  message_ids?: number[]
+}
+
+export interface DomainTeamsDigestItem {
+  id?: string | number
+  digestId?: string | number
+  conversationId: string
+  status?: string
+  firstMessageId?: number | null
+  lastMessageId?: number | null
+  memberMessageIds?: number[]
+  startMessageId?: number | null
+  endMessageId?: number | null
+  startAtMs?: number | null
+  endAtMs?: number | null
+  messageCount?: number
+  aiSummary?: string | null
+  aiTopics?: DomainTeamsDigestTopic[]
+  summaryMarkdown?: string
+  summary_markdown?: string
+  topics?: DomainTeamsDigestTopic[]
+  citations?: Array<Record<string, unknown>>
+  createdAtMs?: number
+  updatedAtMs?: number
+}
+
+export interface DomainTeamsDigestList {
+  conversationId?: string
+  items: DomainTeamsDigestItem[]
+}
+
+export interface DomainTeamsMentionWire {
+  mentionType?: string
+  mri: string
+  displayName?: string
+}
+
+export interface DomainTeamsProposalRequest {
+  conversationId: string
+  replyRootId?: number | null
+  quotedMessageId?: number | null
+  bodyMarkdown: string
+  mentions?: DomainTeamsMentionWire[]
+  attachments?: Array<{ stageId: string; sha256: string }>
+  readSources: string[]
+  originRunId?: string | null
+}
+
+export interface DomainTeamsSendApprovedRequest {
+  conversationId: string
+  replyRootId?: number | null
+  quotedMessageId?: number | null
+  bodyMarkdown: string
+  mentions?: DomainTeamsMentionWire[]
+  attachments?: Array<{ stageId: string; sha256: string }>
+  readSources: string[]
+  originRunId?: string | null
+  contentHash: string
+  idempotencyKey: string
+  approvalToken: string
+  expiresAt: number
+  audienceConfirmed: boolean
+  delaySeconds: number
+}
+
+export interface DomainTeamsOutboundResult {
+  outboundId: string
+  clientMessageId: string
+  conversationId: string
+  replyRootId?: number | null
+  quotedMessageId?: number | null
+  bodyMarkdown?: string
+  mentions?: DomainTeamsMentionWire[]
+  origin?: string
+  status: string
+  sendAtMs?: number | null
+  serverMessageId?: number | null
+  scheduled?: boolean
+  sent?: boolean
+  crossConversationWarning?: boolean
+  detectedUrls?: string[]
+  requiresAudienceConfirm?: boolean
+  conversationName?: string
+  chatType?: string
+  memberCount?: number
+  hasExternalMembers?: boolean
+  resolvedMentions?: DomainTeamsMentionWire[]
+  errorCode?: string | null
+  errorMessage?: string | null
+}

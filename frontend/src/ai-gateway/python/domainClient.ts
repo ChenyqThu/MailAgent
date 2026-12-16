@@ -10,6 +10,7 @@ import { DomainHttpCore, type DomainClientConfig } from './clientCore'
 import { createEmailMethods, type EmailMethods } from './clientEmail'
 import { createMattersMethods, type MattersMethods } from './clientMatters'
 import { createOpsMethods, type OpsMethods } from './clientOps'
+import { createTeamsMethods, type TeamsMethods } from './clientTeams'
 
 export { DomainError, DomainHttpCore, type DomainClientConfig } from './clientCore'
 export * from './domainTypes'
@@ -18,7 +19,8 @@ type DomainClientMethods = MattersMethods &
   EmailMethods &
   OpsMethods &
   AgentsMethods &
-  CalendarLibraryMethods
+  CalendarLibraryMethods &
+  TeamsMethods
 
 class MailAgentDomainClientImpl {
   private readonly http: DomainHttpCore
@@ -33,7 +35,8 @@ class MailAgentDomainClientImpl {
       createEmailMethods(this.http),
       createOpsMethods(this.http),
       createAgentsMethods(this.http),
-      createCalendarLibraryMethods(this.http)
+      createCalendarLibraryMethods(this.http),
+      createTeamsMethods(this.http)
     )
   }
 }

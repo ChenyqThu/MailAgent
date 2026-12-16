@@ -106,6 +106,7 @@ function buildAllTools(contextMode?: AgentContextMode) {
     // read (3) + artifact (3 proposals) + domain_write (3). The FORWARD/REVERSE drift guards
     // below must always see this default family, otherwise a missing GATEWAY_TOOL_CLASSES entry
     // could fail-close to 'exec' and stay green.
+    teamsToolsEnabled: true,
     ...(contextMode !== undefined ? { contextMode } : {})
   })
 }

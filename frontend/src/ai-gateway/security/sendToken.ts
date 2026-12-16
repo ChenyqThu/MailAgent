@@ -23,6 +23,10 @@ import {
   canonicalizeOutbound,
   type OutboundPayload
 } from '../../shared/assistant/tools/security/hashOutboundPayload'
+import {
+  canonicalizeTeamsOutbound,
+  type TeamsOutboundPayload
+} from '../../shared/assistant/tools/security/hashTeamsOutbound'
 
 /** sha256 hex of a UTF-8 string (the injected hasher for hashOutboundPayload). */
 export function sha256hex(input: string): string {
@@ -34,6 +38,12 @@ export function sha256hex(input: string): string {
  *  between approval and send → the email is NOT sent. */
 export function hashOutbound(payload: OutboundPayload): string {
   return sha256hex(canonicalizeOutbound(payload))
+}
+
+/** Content hash of a Teams outbound payload (`teams-v1` -> sha256 hex). Mirrors Python
+ *  `src/teams/send_guard.py::hash_teams_outbound`. */
+export function hashTeamsOutbound(payload: TeamsOutboundPayload): string {
+  return sha256hex(canonicalizeTeamsOutbound(payload))
 }
 
 /** The signed approval envelope (what the HMAC covers). Carried alongside the payload to the

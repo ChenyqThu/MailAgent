@@ -42,6 +42,7 @@ import {
 import { deriveExecRule, ExecRuleDeriveError } from '../exec_policy_matcher'
 import { runBuildDiagnostics, runSubmitFeedback } from '../handlers/feedback'
 import { getLocalApiToken } from '../local_token'
+import { getTeamsBridgeManager } from '../teams_bridge_manager'
 import { gatewayLogLine } from './persistenceGlue'
 import { peekAdvertisedSkills, readImageGenModelRef } from './ttlResolvers'
 
@@ -436,6 +437,15 @@ export function buildApprovalAndToolHooks(deps: {
         Boolean(customAgentCuPolicy) &&
         customAgentComputerUseChildTools != null &&
         Object.keys(customAgentComputerUseChildTools).length > 0
+      let teamsToolsEnabled = false
+      try {
+        teamsToolsEnabled = getTeamsBridgeManager().isEnabled()
+      } catch {
+        teamsToolsEnabled = false
+      }
+      const teamsOriginRunId = agentRunContext
+        ? `${agentRunContext.agentId}:${agentRunContext.jobId ?? ''}`
+        : null
       return buildGatewayTools(
         {
           domain: deps.domain,
@@ -608,7 +618,9 @@ export function buildApprovalAndToolHooks(deps: {
                       }
                     : {})
                 }
-              : undefined
+              : undefined,
+          teamsToolsEnabled,
+          teamsOriginRunId
         },
         collector
       )

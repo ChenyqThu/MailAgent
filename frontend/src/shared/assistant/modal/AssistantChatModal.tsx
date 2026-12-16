@@ -48,6 +48,7 @@ import {
 } from '@shared/state/ai-chat-panel'
 import { selectDockAnchorTab, useTabWorkspace, type TabId } from '@shared/state/tab-workspace'
 import { bindTabChatSession } from '@shared/state/tab-workspace-bridge'
+import { teamsConversationIdOf } from '@shared/components/teams/teamsTabIdentity'
 import { AgentConversation } from '@shared/components/agents/AgentConversation'
 import { titleOf } from '@shared/components/agents/sessionTitle'
 import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
@@ -103,10 +104,22 @@ function AssistantChatModalInner(): React.JSX.Element {
   const matterTarget = useAIChatPanel((s) => s.matterTarget)
   const matterConversationEpoch = useAIChatPanel((s) => s.matterConversationEpoch)
   const clearMatterChat = useAIChatPanel((s) => s.clearMatterChat)
+  const teamsTarget = useAIChatPanel((s) => s.teamsTarget)
+  const teamsConversationEpoch = useAIChatPanel((s) => s.teamsConversationEpoch)
+  const clearTeamsChat = useAIChatPanel((s) => s.clearTeamsChat)
   const pendingTabSession = useAIChatPanel((s) => s.pendingTabSession)
   const consumeTabSession = useAIChatPanel((s) => s.consumeTabSession)
   const pendingPrompt = useAIChatPanel((s) => s.pendingPrompt)
-  const anchorTabId = useTabWorkspace((s) => selectDockAnchorTab(s)?.id ?? null)
+  const anchorTab = useTabWorkspace(selectDockAnchorTab)
+  const anchorTabId = anchorTab?.id ?? null
+  const effectiveTeamsTarget = (() => {
+    if (teamsTarget !== null) return teamsTarget
+    if (matterTarget === null && anchorTab?.kind === 'teams') {
+      const convId = teamsConversationIdOf(anchorTab.targetId)
+      if (convId !== null) return { conversationId: convId, title: anchorTab.title }
+    }
+    return null
+  })()
   const [menuOpen, setMenuOpen] = useState(false)
   const modeButtonRef = useRef<HTMLButtonElement>(null)
   const sidebar = mode === 'sidebar'
@@ -216,6 +229,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   const chatNewSession = chat.newSession
   const chatSelectSession = chat.selectSession
   const matterTargetId = matterTarget?.id ?? null
+  const teamsTargetConvId = teamsTarget?.conversationId ?? null
   const chatIsFreshRef = useRef(false)
   const chatIsFresh = chat.activeSessionId === null && chat.messages.length === 0
 
@@ -271,6 +285,14 @@ function AssistantChatModalInner(): React.JSX.Element {
     if (chatIsFreshRef.current) return
     chatNewSession()
   }, [matterTargetId, matterConversationEpoch, chatNewSession, retargetOwner])
+
+  useEffect(() => {
+    if (teamsTargetConvId === null) return
+    if (pendingTabSessionRef.current !== null) return
+    retargetOwner()
+    if (chatIsFreshRef.current) return
+    chatNewSession()
+  }, [teamsTargetConvId, teamsConversationEpoch, chatNewSession, retargetOwner])
 
   // 09-02 —— 对象标签 ↔ dock 会话绑定（FAB / 切标签同步递来的一次性请求）。
   useEffect(() => {
@@ -330,13 +352,17 @@ function AssistantChatModalInner(): React.JSX.Element {
   const onFullscreen = (): void => {
     if (chat.activeSessionId != null) requestOpenAgentSession(chat.activeSessionId)
     clearMatterChat()
+    clearTeamsChat()
     void navigate({ to: '/sessions' })
     hideChatModal()
   }
   // 独立窗口只装邮件的对话：邮件锚定的那场，或者带着当前这封邮件的通用对话。事项对话不行，
   // 那边没有事项的上下文。
   const popoutEmailId =
-    !canOpenDetachedWindow() || matterTarget !== null || activeItem?.anchor_type === 'matter'
+    !canOpenDetachedWindow() ||
+    matterTarget !== null ||
+    effectiveTeamsTarget !== null ||
+    activeItem?.anchor_type === 'matter'
       ? null
       : activeItem?.anchor_type === 'email'
         ? (activeItem.email_id ?? null)
@@ -367,9 +393,11 @@ function AssistantChatModalInner(): React.JSX.Element {
   )
 
   const onNewSession = useCallback((): void => {
+    clearMatterChat()
+    clearTeamsChat()
     retargetOwner()
     chatNewSession()
-  }, [retargetOwner, chatNewSession])
+  }, [clearMatterChat, clearTeamsChat, retargetOwner, chatNewSession])
   useKeymapAction('chatNew', onNewSession, { enabled: visible, allowInEditable: true })
   const modeRow = (id: AssistantMode, label: string): PopmenuItem => ({
     kind: 'radio',
@@ -525,6 +553,7 @@ function AssistantChatModalInner(): React.JSX.Element {
                   // 显式换会话 = 不再跟着上一次的事项种子走（选中的会话若本身锚在某件事上，
                   // AgentConversation 会从它自己的 anchor 认出来）。这场对话从此属于当前锚标签。
                   clearMatterChat()
+                  clearTeamsChat()
                   retargetOwner()
                   void chat.selectSession(id)
                 }}
@@ -595,7 +624,9 @@ function AssistantChatModalInner(): React.JSX.Element {
             {/* P2-9 — local boundary: a streaming-render crash resets in place
             instead of blanking the whole window; switching session while
             crashed auto-clears via resetKeys. */}
-            <ChatPanelBoundary resetKeys={[chat.activeSessionId, matterConversationEpoch]}>
+            <ChatPanelBoundary
+              resetKeys={[chat.activeSessionId, matterConversationEpoch, teamsConversationEpoch]}
+            >
               <AgentConversation
                 chat={chat}
                 activeItem={activeItem}
@@ -603,6 +634,7 @@ function AssistantChatModalInner(): React.JSX.Element {
                 welcomeAlign="left"
                 initialMentionEmailId={activeEmailId ?? undefined}
                 initialMatterTarget={matterTarget ?? undefined}
+                initialTeamsTarget={effectiveTeamsTarget ?? undefined}
                 // 0813 #3 —— 浮窗 / 抽屉都是横向紧张的场地：工具行走紧凑档（context 环不写数值）。
                 denseControls
                 onNewChat={onNewSession}
