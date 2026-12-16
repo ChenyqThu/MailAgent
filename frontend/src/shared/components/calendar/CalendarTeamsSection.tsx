@@ -291,7 +291,13 @@ export function CalendarTeamsSection({
               </div>
 
               <div className="max-h-40 space-y-1 overflow-y-auto scrollbar-thin">
-                {(pickerQ.data?.items ?? []).length === 0 ? (
+                {pickerQ.isPending ? (
+                  <p className="py-2 text-center text-aux text-ink-fg-3">{t('common.loading')}</p>
+                ) : pickerQ.isError ? (
+                  <p className="py-2 text-center text-aux text-fail">
+                    {t('teams.meeting.linkFailed')}
+                  </p>
+                ) : (pickerQ.data?.items ?? []).length === 0 ? (
                   <p className="py-2 text-center text-aux text-ink-fg-3">
                     {t('teams.meeting.linkPickerEmpty')}
                   </p>

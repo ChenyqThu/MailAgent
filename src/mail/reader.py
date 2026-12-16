@@ -11,7 +11,7 @@ from email.utils import parsedate_to_datetime
 from loguru import logger
 from src.models import Email, Attachment
 from src.mail.applescript import MailAppScripts
-from src.mail.charset_utils import decode_text_part
+from src.mail.charset_utils import decode_part_payload, decode_text_part
 from src.mail.backend.davmail_backend import _decode_mime_header
 from src.config import config
 
@@ -516,7 +516,7 @@ class EmailReader:
                         if not content_type.startswith(skip_types):
                             try:
                                 # 获取数据
-                                payload = part.get_payload(decode=True)
+                                payload = decode_part_payload(part)
                                 if payload:
                                     # 使用 magic bytes 检测真实的 Content-Type
                                     detected_type = self._detect_content_type(payload, content_type, filename)
@@ -715,7 +715,7 @@ class EmailReader:
                         skip_types = ('text/calendar', 'text/vcard', 'application/ics')
                         if not part_content_type.startswith(skip_types):
                             try:
-                                payload = part.get_payload(decode=True)
+                                payload = decode_part_payload(part)
                                 if payload:
                                     # 使用 magic bytes 检测真实的 Content-Type
                                     detected_type = self._detect_content_type(payload, part_content_type, filename)
@@ -770,7 +770,7 @@ class EmailReader:
                             else:
                                 if not filename:
                                     continue  # 普通附件必须有文件名
-                                payload = part.get_payload(decode=True)
+                                payload = decode_part_payload(part)
                             if payload:
                                 regular_attachments.append({
                                     'filename': filename,
@@ -935,7 +935,7 @@ class EmailReader:
                 data = part.as_bytes()
                 content_type = 'message/rfc822'
             else:
-                data = part.get_payload(decode=True)
+                data = decode_part_payload(part)
                 if not data:
                     return
                 filename = _decode_attachment_filename(part)

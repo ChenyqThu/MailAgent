@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import {
   Bell,
   Bot,
+  Briefcase,
   Check,
   Clock,
   Eye,
@@ -22,6 +23,7 @@ import {
   type TeamsConversationDetailDto,
   type TeamsOutboundItemDto
 } from '@shared/api/teams'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
@@ -31,6 +33,11 @@ import { startTeamsChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { toastSuccess } from '@shared/state/toast'
 
 import { TeamsMatterLinkPopover } from './TeamsMatterLinkPopover'
+import {
+  TeamsCreateMatterFromMessageDialog,
+  TeamsLinkMessageToMatterDialog,
+  type TeamsMatterActionTarget
+} from './TeamsMessageMatterActions'
 import { formatTeamsTimestamp } from './teamsMessageHelpers'
 
 export interface TeamsAiSidebarProps {
@@ -43,6 +50,8 @@ export interface TeamsAiSidebarProps {
   onJumpToMessage: (messageId: number) => void
   onInsertDraft: (draft: TeamsOutboundItemDto) => void
   onOutboundMutated: () => void
+  onCreateMatter?: (target: TeamsMatterActionTarget) => void
+  onLinkMatter?: (target: TeamsMatterActionTarget) => void
   onClose?: () => void
 }
 
@@ -56,6 +65,8 @@ export function TeamsAiSidebar({
   onJumpToMessage,
   onInsertDraft,
   onOutboundMutated,
+  onCreateMatter,
+  onLinkMatter,
   onClose
 }: TeamsAiSidebarProps): React.ReactElement {
   const { t, i18n } = useTranslation()
@@ -63,6 +74,10 @@ export function TeamsAiSidebar({
   const qc = useQueryClient()
   const [linkOpen, setLinkOpen] = useState(false)
   const [confirmedDraftIds, setConfirmedDraftIds] = useState<Record<string, boolean>>({})
+  const [fallbackMatterAction, setFallbackMatterAction] = useState<{
+    mode: 'create' | 'link'
+    target: TeamsMatterActionTarget
+  } | null>(null)
 
   const digestsQ = useQuery({
     queryKey: ['teams', 'digests', conversationId],
@@ -357,10 +372,20 @@ export function TeamsAiSidebar({
         <div className="flex items-center gap-1.5">
           <Bell size={12} className="text-coral" aria-hidden="true" />
           <h4 className="text-aux font-semibold text-ink-fg-2">
-            {t('teams.aiSidebar.attentionTitle', { count: openAttention.length })}
+            {attentionQ.data
+              ? t('teams.aiSidebar.attentionTitle', { count: openAttention.length })
+              : t('teams.aiSidebar.attentionTitle', { count: 0 })}
           </h4>
         </div>
-        {openAttention.length === 0 ? (
+        {attentionQ.isPending ? (
+          <p className="text-aux text-ink-fg-3">{t('common.loading')}</p>
+        ) : attentionQ.isError ? (
+          <QueryErrorState
+            title={t('teams.attention.actionFailed')}
+            error={attentionQ.error}
+            onRetry={() => void attentionQ.refetch()}
+          />
+        ) : openAttention.length === 0 ? (
           <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.attentionEmpty')}</p>
         ) : (
           <div className="space-y-2">
@@ -429,6 +454,52 @@ export function TeamsAiSidebar({
                       <Check size={11} aria-hidden="true" />
                       <span>{t('teams.attention.dismiss')}</span>
                     </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      data-testid="teams-attention-create-matter-btn"
+                      onClick={() => {
+                        const target: TeamsMatterActionTarget = {
+                          conversationId,
+                          conversationTitle: convTitle,
+                          messageId: item.triggerMessageId,
+                          senderMri: item.triggerSenderMri,
+                          senderName: item.triggerSenderName,
+                          contentText: item.triggerPreview,
+                          teamsWebUrl: item.teamsWebUrl
+                        }
+                        if (onCreateMatter) onCreateMatter(target)
+                        else setFallbackMatterAction({ mode: 'create', target })
+                      }}
+                      className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                    >
+                      <Briefcase size={11} aria-hidden="true" />
+                      <span>{t('teams.matterLink.createMatterAction')}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      data-testid="teams-attention-link-matter-btn"
+                      onClick={() => {
+                        const target: TeamsMatterActionTarget = {
+                          conversationId,
+                          conversationTitle: convTitle,
+                          messageId: item.triggerMessageId,
+                          senderMri: item.triggerSenderMri,
+                          senderName: item.triggerSenderName,
+                          contentText: item.triggerPreview,
+                          teamsWebUrl: item.teamsWebUrl
+                        }
+                        if (onLinkMatter) onLinkMatter(target)
+                        else setFallbackMatterAction({ mode: 'link', target })
+                      }}
+                      className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                    >
+                      <Link2 size={11} aria-hidden="true" />
+                      <span>{t('teams.matterLink.linkExistingAction')}</span>
+                    </Button>
                   </div>
                 </div>
               )
@@ -440,7 +511,15 @@ export function TeamsAiSidebar({
       {/* Unread / Recent Digest Summaries */}
       <section className="space-y-2">
         <h4 className="text-aux font-semibold text-ink-fg-2">{t('teams.aiSidebar.digestTitle')}</h4>
-        {digests.length === 0 ? (
+        {digestsQ.isPending ? (
+          <p className="text-aux text-ink-fg-3">{t('common.loading')}</p>
+        ) : digestsQ.isError ? (
+          <QueryErrorState
+            title={t('teams.aiSidebar.digestTitle')}
+            error={digestsQ.error}
+            onRetry={() => void digestsQ.refetch()}
+          />
+        ) : digests.length === 0 ? (
           <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.digestEmpty')}</p>
         ) : (
           <div className="space-y-2">
@@ -487,6 +566,20 @@ export function TeamsAiSidebar({
           </div>
         )}
       </section>
+
+      {fallbackMatterAction?.mode === 'create' && (
+        <TeamsCreateMatterFromMessageDialog
+          target={fallbackMatterAction.target}
+          members={conversation?.members}
+          onClose={() => setFallbackMatterAction(null)}
+        />
+      )}
+      {fallbackMatterAction?.mode === 'link' && (
+        <TeamsLinkMessageToMatterDialog
+          target={fallbackMatterAction.target}
+          onClose={() => setFallbackMatterAction(null)}
+        />
+      )}
     </aside>
   )
 }

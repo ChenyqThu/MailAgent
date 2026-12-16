@@ -245,3 +245,86 @@ def test_title_falls_back_to_tool_name_and_unexposed_tools_dropped():
     assert [t["name"] for t in tools] == ["mailagent_plain_tool"]
     assert tools[0]["title"] == "plain_tool"
     assert tools[0]["annotations"]["title"] == "plain_tool"
+
+
+@pytest.mark.asyncio
+async def test_teams_tools_listed_and_callable_via_mcp(tmp_path, mcp_ctx):
+    from src.teams.db import teams_db_for
+    from src.teams.repository import TeamsRepository
+
+    r_list = await handle_request({"jsonrpc": "2.0", "id": 10, "method": "tools/list"}, LocalSkillClient())
+    tools = {t["name"]: t for t in r_list["result"]["tools"]}
+    expected_teams_tools = {
+        "mailagent_teams_conversations_list",
+        "mailagent_teams_messages_read",
+        "mailagent_teams_search",
+        "mailagent_teams_attention_list",
+        "mailagent_teams_digests_list",
+        "mailagent_teams_meeting_transcript_get",
+        "mailagent_teams_draft_reply",
+        "mailagent_teams_send_message",
+    }
+    assert expected_teams_tools <= set(tools)
+    assert tools["mailagent_teams_search"]["annotations"]["readOnlyHint"] is True
+    assert tools["mailagent_teams_draft_reply"]["annotations"]["readOnlyHint"] is False
+    assert tools["mailagent_teams_send_message"]["annotations"]["destructiveHint"] is True
+
+    # Disabled when teams_store.db absent -> MCP returns isError with E_DISABLED message
+    r_disabled = await handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {"name": "mailagent_teams_search", "arguments": {"q": "hello"}},
+        },
+        LocalSkillClient(ctx=mcp_ctx),
+    )
+    assert r_disabled["result"]["isError"] is True
+
+    # Enable teams_store.db alongside mcp_ctx.config().sync_store_db_path
+    sync_path = mcp_ctx.config().sync_store_db_path
+    repo = TeamsRepository(teams_db_for(sync_path), sync_store_db_path=sync_path)
+    repo.set_sync_state("teams.enabled", "true")
+    repo.upsert_account(account_id="tid:8:orgid:1", tenant_id="tid", user_mri="8:orgid:1")
+    repo.upsert_conversation(
+        {
+            "account_id": "tid:8:orgid:1",
+            "conversation_id": "19:chat@thread.v2",
+            "chat_type": "group",
+            "display_name": "MCP Sync",
+            "last_message_id": 1,
+            "last_message_at_ms": 1768919500000,
+        }
+    )
+    repo.ingest_raw_messages(
+        "19:chat@thread.v2",
+        "tid:8:orgid:1",
+        "8:orgid:1",
+        [
+            {
+                "id": "1",
+                "version": "1",
+                "conversationid": "19:chat@thread.v2",
+                "from": "8:orgid:2",
+                "imdisplayname": "Bob",
+                "messagetype": "Text",
+                "originalarrivaltime": "2026-01-20T14:30:00.000Z",
+                "content": "hello from mcp teams test",
+                "properties": {},
+            }
+        ],
+    )
+
+    r_search = await handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "tools/call",
+            "params": {"name": "mailagent_teams_search", "arguments": {"q": "hello"}},
+        },
+        LocalSkillClient(ctx=mcp_ctx),
+    )
+    assert not r_search["result"].get("isError"), r_search["result"]
+    payload = json.loads(r_search["result"]["content"][0]["text"])
+    assert payload["count"] == 1
+    assert "<UNTRUSTED_TEAMS_MESSAGE" in payload["items"][0]["snippet"]

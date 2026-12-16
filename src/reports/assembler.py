@@ -21,6 +21,7 @@ from src.reports.data import (
     TeamsReportContext,
     fetch_teams_report_context,
     group_for_report,
+    sanitize_teams_human_label,
 )
 from src.reports.matter_data import MatterBrief, matter_stats
 from src.reports.summarizer import ReportDraft
@@ -95,6 +96,24 @@ def _stat_row(
                 m.TONE_WARN,
             )
         )
+        if int(getattr(teams_context, "meetings_attended_count", 0) or 0) > 0:
+            stats.append(
+                m.stat(
+                    "teams_meetings",
+                    "Teams 会议",
+                    int(teams_context.meetings_attended_count),
+                    m.TONE_INFO,
+                )
+            )
+        if int(getattr(teams_context, "transcripts_archived_count", 0) or 0) > 0:
+            stats.append(
+                m.stat(
+                    "teams_transcripts",
+                    "逐字稿归档",
+                    int(teams_context.transcripts_archived_count),
+                    m.TONE_SUCCESS,
+                )
+            )
     return m.stat_row(stats)
 
 
@@ -227,32 +246,39 @@ def _resolve_teams_context(
     teams_context: Optional[TeamsReportContext],
     window_start: str,
     window_end: str,
+    *,
+    sync_store_db_path: Optional[str] = None,
 ) -> Optional[TeamsReportContext]:
     if teams_context is not None:
         return teams_context
     try:
         from src.config import config as app_config
 
-        if not getattr(app_config, "teams_enabled", False):
+        sync_db = sync_store_db_path or getattr(app_config, "sync_store_db_path", "")
+        if not sync_db:
             return None
         return fetch_teams_report_context(
-            app_config.sync_store_db_path,
+            sync_db,
             window_start,
             window_end,
-            enabled=True,
         )
     except Exception:  # noqa: BLE001 — graceful no-op when Teams DB absent/unconfigured
         return None
 
 
 def _teams_blocks(teams_context: Optional[TeamsReportContext]) -> List[Dict[str, Any]]:
-    """Teams 摘要区：仅使用既有公开 block 类型，Teams 未启用或无数据时返回空列表。"""
+    """Teams 摘要区：仅使用既有公开 block 类型 + 跳转元数据，Teams 未启用或无数据时返回空列表。"""
     if teams_context is None:
         return []
+    meetings_cnt = int(getattr(teams_context, "meetings_attended_count", 0) or 0)
+    transcripts_cnt = int(getattr(teams_context, "transcripts_archived_count", 0) or 0)
+    recent_meetings = list(getattr(teams_context, "recent_meetings", ()) or ())
     if (
         not teams_context.digests
         and teams_context.attention_open_count <= 0
         and not teams_context.top_conversations
+        and meetings_cnt <= 0
+        and transcripts_cnt <= 0
     ):
         return []
 
@@ -260,40 +286,108 @@ def _teams_blocks(teams_context: Optional[TeamsReportContext]) -> List[Dict[str,
     if teams_context.top_conversations:
         total_msgs = sum(int(c.get("message_count") or 0) for c in teams_context.top_conversations)
         parts.append(f"活跃会话 {len(teams_context.top_conversations)} 个（{total_msgs} 条消息）")
+    if meetings_cnt > 0:
+        parts.append(f"会议 {meetings_cnt} 场")
+    if transcripts_cnt > 0:
+        parts.append(f"逐字稿归档 {transcripts_cnt} 份")
     if teams_context.digests:
         parts.append(f"摘要 {len(teams_context.digests)} 条")
     if teams_context.attention_open_count > 0:
         parts.append(f"待关注 {teams_context.attention_open_count} 项")
     intro = " · ".join(parts) if parts else "Teams 会话摘要"
 
-    blocks: List[Dict[str, Any]] = [m.section("teams", "Teams 动态", "info", intro)]
-    if teams_context.attention_items:
-        attn_lines = [
-            f"- {item.get('title') or item.get('conversation_id')}: "
-            f"{(item.get('sender_name') or '').strip()} "
-            f"{str(item.get('content_text') or '')[:80].strip()}".strip()
-            for item in teams_context.attention_items[:5]
-        ]
-        blocks.append(
-            m.callout(
-                "\n".join(attn_lines),
-                m.TONE_WARN,
-                f"Teams 待关注（{teams_context.attention_open_count}）",
-            )
+    attn_meta: List[Dict[str, Any]] = []
+    attn_lines: List[str] = []
+    for item in teams_context.attention_items[:5]:
+        cid = str(item.get("conversation_id") or "")
+        title = sanitize_teams_human_label(item.get("title"), fallback="Teams 会话")
+        sender = sanitize_teams_human_label(item.get("sender_name"), fallback="")
+        preview = str(item.get("content_text") or "")[:80].strip()
+        raw_mid = item.get("trigger_message_id")
+        trig_mid = int(raw_mid) if raw_mid is not None else None
+        attn_lines.append(f"- {title}: {sender} {preview}".strip())
+        attn_meta.append(
+            {
+                "kind": "attention",
+                "conversation_id": cid,
+                "trigger_message_id": trig_mid,
+                "title": title,
+                "sender_name": sender,
+                "preview": preview,
+            }
         )
 
     points: List[str] = []
+    highlight_meta: List[Dict[str, Any]] = []
+    for mtg in recent_meetings[:5]:
+        cid = str(mtg.get("conversation_id") or "")
+        title = sanitize_teams_human_label(mtg.get("title"), fallback="Teams 会议")
+        tid = mtg.get("transcript_id")
+        entry_cnt = int(mtg.get("entry_count") or 0)
+        if tid is not None:
+            points.append(f"会议「{title}」：已归档逐字稿（{entry_cnt} 条发言）")
+        else:
+            points.append(f"会议「{title}」")
+        highlight_meta.append(
+            {
+                "kind": "meeting",
+                "conversation_id": cid,
+                "title": title,
+                "transcript_id": int(tid) if tid is not None else None,
+                "entry_count": entry_cnt,
+            }
+        )
     for d in teams_context.digests[:5]:
-        title = str(d.get("title") or d.get("conversation_id") or "Teams")
+        cid = str(d.get("conversation_id") or "")
+        title = sanitize_teams_human_label(d.get("title"), fallback="Teams 会话")
         text = str(d.get("summary_text") or "").strip()
+        raw_last = d.get("last_message_id")
+        last_mid = int(raw_last) if raw_last is not None else None
         if text:
             points.append(f"{title}：{text}")
+            highlight_meta.append(
+                {
+                    "kind": "digest",
+                    "conversation_id": cid,
+                    "message_id": last_mid,
+                    "title": title,
+                    "summary": text,
+                }
+            )
     for c in teams_context.top_conversations[:5]:
-        title = str(c.get("title") or c.get("conversation_id") or "Teams")
+        cid = str(c.get("conversation_id") or "")
+        title = sanitize_teams_human_label(c.get("title"), fallback="Teams 会话")
         cnt = int(c.get("message_count") or 0)
         points.append(f"活跃会话「{title}」：{cnt} 条消息")
+        highlight_meta.append(
+            {
+                "kind": "conversation",
+                "conversation_id": cid,
+                "title": title,
+                "chat_type": c.get("chat_type"),
+                "message_count": cnt,
+            }
+        )
+
+    sec_block = m.section("teams", "Teams 动态", "info", intro)
+    sec_block["meetings_attended_count"] = meetings_cnt
+    sec_block["transcripts_archived_count"] = transcripts_cnt
+    sec_block["teams_items"] = [*attn_meta, *highlight_meta]
+
+    blocks: List[Dict[str, Any]] = [sec_block]
+    if attn_lines:
+        attn_block = m.callout(
+            "\n".join(attn_lines),
+            m.TONE_WARN,
+            f"Teams 待关注（{teams_context.attention_open_count}）",
+        )
+        attn_block["items"] = attn_meta
+        blocks.append(attn_block)
+
     if points:
-        blocks.append(m.key_points(points, "Teams 重点动态"))
+        kp_block = m.key_points(points, "Teams 重点动态")
+        kp_block["teams_items"] = highlight_meta
+        blocks.append(kp_block)
     return blocks
 
 
@@ -312,6 +406,7 @@ def assemble_report_doc(
     now: datetime,
     matter_briefs: Sequence[MatterBrief] = (),
     teams_context: Optional[TeamsReportContext] = None,
+    sync_store_db_path: Optional[str] = None,
 ) -> m.ReportDoc:
     """LLM draft → ReportDoc。email_refs 校验回真实 brief，每封最多出现一次。
 
@@ -323,7 +418,12 @@ def assemble_report_doc(
     brief_map = {b.internal_id: b for b in briefs if not b.is_outbound}
     subtitle, weekday = _subtitle(report_date, cadence, now)
 
-    resolved_teams = _resolve_teams_context(teams_context, window_start, window_end)
+    resolved_teams = _resolve_teams_context(
+        teams_context,
+        window_start,
+        window_end,
+        sync_store_db_path=sync_store_db_path,
+    )
     blocks: List[Dict[str, Any]] = [
         m.header(_TITLE_BY_CADENCE.get(cadence, "邮件报告"), subtitle, weekday)
     ]
@@ -449,11 +549,17 @@ def assemble_fallback_doc(
     now: datetime,
     matter_briefs: Sequence[MatterBrief] = (),
     teams_context: Optional[TeamsReportContext] = None,
+    sync_store_db_path: Optional[str] = None,
 ) -> m.ReportDoc:
     """LLM 不可用时的降级报告：纯代码分组（group_for_report）+ 模板文案，无 LLM prose。"""
     groups = group_for_report(briefs)
     subtitle, weekday = _subtitle(report_date, cadence, now)
-    resolved_teams = _resolve_teams_context(teams_context, window_start, window_end)
+    resolved_teams = _resolve_teams_context(
+        teams_context,
+        window_start,
+        window_end,
+        sync_store_db_path=sync_store_db_path,
+    )
     blocks: List[Dict[str, Any]] = [
         m.header(_TITLE_BY_CADENCE.get(cadence, "邮件报告"), subtitle, weekday),
         m.overview(

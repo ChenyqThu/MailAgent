@@ -32,6 +32,9 @@ NON_ENVELOPE_ROUTES = {
     ("library", "/api/library/attachment/{attachment_id}/inline"),
     ("library", "/api/library/artifacts/preview/{token}"),
     ("library", "/api/library/artifacts/preview/{token}/{rel_path:path}"),
+    ("teams", "/api/teams/media/{attachment_id}"),
+    ("teams", "/api/teams/avatars/user"),
+    ("teams", "/api/teams/avatars/conversation/{conversation_id}"),
 }
 
 

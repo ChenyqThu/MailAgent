@@ -35,12 +35,17 @@ import type {
   SearchAgentPhase,
   SearchHit
 } from '@shared/api/types'
+import type { TeamsSearchHitDto } from '@shared/api/teams'
 import type { Matter } from '@shared/api/types/matter'
 import type { ContactRowDto } from '@shared/api/types/contact'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { navigateToLibraryFile } from '@shared/components/library/deeplink'
+import { useTeamsEnabled } from '@shared/components/teams/hooks'
+import { cleanTeamsHumanLabel } from '@shared/components/teams/teamsMessageHelpers'
+import { useSearchTabPage } from '@shared/state/search-tab'
+import { useTeamsWorkspace } from '@shared/state/teams'
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import {
   navigateToNavEntry,
@@ -115,6 +120,7 @@ export interface UseCommandPaletteActionsOptions {
   visibleMatterHits: Matter[]
   visibleContactHits: ContactRowDto[]
   libraryHits: Array<LibrarySearchHit & { id: number }>
+  teamsHits: TeamsSearchHitDto[]
   scopeVisibility: PaletteScopeVisibility
   failed: Readonly<Record<PaletteProvider, boolean>>
   stale: Readonly<Record<PaletteProvider, boolean>>
@@ -125,6 +131,8 @@ export interface UseCommandPaletteActionsOptions {
 
 export interface UseCommandPaletteActionsResult {
   activateHit: (hit: SearchHit) => void
+  activateTeamsHit: (hit: TeamsSearchHitDto) => void
+  openTeamsInSearchPage: () => void
   activateMatter: (matter: Matter) => void
   activateContact: (contact: ContactRowDto) => void
   activateLibraryFile: (fileId: number) => void
@@ -177,6 +185,7 @@ export function useCommandPaletteActions({
   visibleMatterHits,
   visibleContactHits,
   libraryHits,
+  teamsHits,
   scopeVisibility,
   failed,
   stale,
@@ -214,6 +223,7 @@ export function useCommandPaletteActions({
     open
   )
   const mattersEnabled = useMattersEnabled()
+  const teamsEnabled = useTeamsEnabled()
   const liveQuery = query.trim()
 
   const visibleNavEntries = useVisibleNavEntries()
@@ -259,6 +269,28 @@ export function useCommandPaletteActions({
     },
     [router]
   )
+
+  const activateTeamsHit = useCallback(
+    (hit: TeamsSearchHitDto): void => {
+      const safeTitle =
+        cleanTeamsHumanLabel(hit.conversationDisplayName) || t('palette.teams.unknownConversation')
+      closeCommandPalette()
+      useTeamsWorkspace.getState().selectConversation(hit.conversationId, {
+        title: safeTitle,
+        focusMessageId: hit.messageId
+      })
+      void navigate({ to: '/teams' })
+    },
+    [navigate, t]
+  )
+
+  const openTeamsInSearchPage = useCallback((): void => {
+    const q = query.trim()
+    closeCommandPalette()
+    if (q.length > 0) useSearchTabPage.getState().setQuery(q)
+    useSearchTabPage.getState().setActiveTab('teams')
+    void navigate({ to: '/search' })
+  }, [navigate, query])
 
   const {
     aiSearching,
@@ -830,6 +862,10 @@ export function useCommandPaletteActions({
       id: `library:${file.id}`,
       run: () => activateLibraryFile(file.id)
     }))
+    pushHits('teams', scopeVisibility.showTeams && teamsEnabled, teamsHits, (hit) => ({
+      id: `teams:${hit.conversationId}:${hit.messageId}`,
+      run: () => activateTeamsHit(hit)
+    }))
     if (scopeVisibility.showEmail) {
       for (const h of aiHits) {
         out.push({ id: `ai:${h.internal_id}`, group: 'ai', run: () => activateHit(h) })
@@ -852,6 +888,8 @@ export function useCommandPaletteActions({
     visibleMatterHits,
     visibleContactHits,
     libraryHits,
+    teamsHits,
+    teamsEnabled,
     aiHits,
     dedupedHits,
     actionItems,
@@ -862,6 +900,7 @@ export function useCommandPaletteActions({
     activateMatter,
     activateContact,
     activateLibraryFile,
+    activateTeamsHit,
     activateHit
   ])
 
@@ -970,6 +1009,8 @@ export function useCommandPaletteActions({
 
   return {
     activateHit,
+    activateTeamsHit,
+    openTeamsInSearchPage,
     activateMatter,
     activateContact,
     activateLibraryFile,

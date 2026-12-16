@@ -7,6 +7,7 @@ import os
 import re
 import sqlite3
 import time
+import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
@@ -380,6 +381,7 @@ class TeamsRepository:
         """Remove persisted Teams internal 48:* virtual streams (keeping 48:notes)."""
         cond = "(LOWER(conversation_id) LIKE '48:%' AND LOWER(conversation_id) != '48:notes')"
         files_to_unlink: list[str] = []
+        att_ids_to_purge: list[int] = []
         purged = 0
         with self.db.transaction() as conn:
             acct = self._resolve_account_id(conn, account_id) if account_id is None else account_id
@@ -389,14 +391,14 @@ class TeamsRepository:
             m_acct = "m.account_id = ? AND " if acct else ""
             att_rows = conn.execute(
                 f"""
-                SELECT a.cache_path
+                SELECT a.id, a.cache_path
                   FROM teams_attachment a
                   JOIN teams_message m ON m.id = a.message_rowid
                  WHERE {m_acct}{cond.replace('conversation_id', 'm.conversation_id')}
-                   AND a.cache_path IS NOT NULL
                 """,
                 params,
             ).fetchall()
+            att_ids_to_purge = [int(r["id"]) for r in att_rows]
             files_to_unlink = [str(r["cache_path"]) for r in att_rows if r["cache_path"]]
 
             msg_ids_sql = f"SELECT id FROM teams_message WHERE {acct_filter}{cond}"
@@ -424,6 +426,7 @@ class TeamsRepository:
 
         for path in files_to_unlink:
             _unlink_silent(path)
+        self._purge_library_attachments(att_ids_to_purge)
         return purged
 
     def upsert_conversation(self, conv: dict[str, Any], *, now_ms: Optional[int] = None) -> None:
@@ -1153,6 +1156,97 @@ class TeamsRepository:
         finally:
             conn.close()
 
+    @staticmethod
+    def _collect_attachment_cleanup_for_message(
+        conn: sqlite3.Connection,
+        message_rowid: int,
+    ) -> tuple[list[int], list[str]]:
+        rows = conn.execute(
+            "SELECT id, cache_path FROM teams_attachment WHERE message_rowid = ?",
+            (int(message_rowid),),
+        ).fetchall()
+        return (
+            [int(r["id"]) for r in rows],
+            [str(r["cache_path"]) for r in rows if r["cache_path"]],
+        )
+
+    def _purge_library_attachments(self, attachment_ids: Sequence[int]) -> int:
+        """Remove any ``msteams:attachment:<id>`` archive & FTS/vector rows from sibling ``library.db``."""
+        unique_ids = list(dict.fromkeys(int(aid) for aid in attachment_ids if aid is not None))
+        if not unique_ids:
+            return 0
+        if self.sync_store_db_path:
+            from src.library.db import library_db_for, library_root_for  # noqa: PLC0415
+
+            lib_db_path = library_db_for(self.sync_store_db_path)
+            lib_root = Path(library_root_for(self.sync_store_db_path)).resolve()
+        else:
+            db_parent = Path(self.db.db_path).resolve().parent
+            lib_db_path = str(db_parent / "library.db")
+            lib_root = (db_parent / "library").resolve()
+        if not os.path.isfile(lib_db_path):
+            return 0
+
+        source_refs = [f"msteams:attachment:{aid}" for aid in unique_ids]
+        file_ids: list[int] = []
+        rel_paths: list[str] = []
+        conn = sqlite3.connect(lib_db_path, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            tables = {
+                str(r["name"])
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if "library_file" not in tables:
+                return 0
+            for idx in range(0, len(source_refs), _IN_CHUNK_SIZE):
+                chunk = source_refs[idx : idx + _IN_CHUNK_SIZE]
+                ph = ", ".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT id, rel_path FROM library_file WHERE source = 'chat' AND source_ref IN ({ph})",
+                    chunk,
+                ).fetchall()
+                for r in rows:
+                    file_ids.append(int(r["id"]))
+                    if r["rel_path"]:
+                        rel_paths.append(str(r["rel_path"]))
+            if not file_ids:
+                return 0
+            with conn:
+                for idx in range(0, len(file_ids), _IN_CHUNK_SIZE):
+                    fid_chunk = file_ids[idx : idx + _IN_CHUNK_SIZE]
+                    fph = ", ".join("?" for _ in fid_chunk)
+                    for tbl in ("library_history", "library_chunk", "library_text"):
+                        if tbl in tables:
+                            conn.execute(
+                                f"DELETE FROM {tbl} WHERE file_id IN ({fph})",
+                                fid_chunk,
+                            )
+                    conn.execute(f"DELETE FROM library_file WHERE id IN ({fph})", fid_chunk)
+        except sqlite3.Error as exc:
+            logger.warning(f"[teams-repo] failed to purge library.db attachments: {exc}")
+            return 0
+        finally:
+            conn.close()
+
+        for rel in rel_paths:
+            try:
+                candidate = (lib_root / rel).resolve()
+                if candidate.is_relative_to(lib_root) and candidate.is_file():
+                    candidate.unlink()
+            except OSError as exc:
+                logger.warning(f"[teams-repo] failed to unlink library file {rel!r}: {exc}")
+        for fid in file_ids:
+            try:
+                trash_candidate = (lib_root / ".trash" / str(fid)).resolve()
+                if trash_candidate.is_relative_to(lib_root) and trash_candidate.is_file():
+                    trash_candidate.unlink()
+            except OSError:
+                pass
+        return len(file_ids)
+
     def mark_message_deleted_local(
         self,
         conversation_id: str,
@@ -1167,6 +1261,7 @@ class TeamsRepository:
         ts = _now_ms() if now_ms is None else int(now_ms)
         del_ts = ts if deleted_at_ms is None else int(deleted_at_ms)
         files_to_unlink: list[str] = []
+        att_ids_to_purge: list[int] = []
 
         with self.db.transaction() as conn:
             acct = self._resolve_account_id(conn, account_id)
@@ -1185,11 +1280,9 @@ class TeamsRepository:
 
             rowid = int(existing["id"])
             new_version = max(int(existing["version"]) + 1, del_ts)
-            cache_rows = conn.execute(
-                "SELECT cache_path FROM teams_attachment WHERE message_rowid = ? AND cache_path IS NOT NULL",
-                (rowid,),
-            ).fetchall()
-            files_to_unlink = [str(r["cache_path"]) for r in cache_rows if r["cache_path"]]
+            att_ids_to_purge, files_to_unlink = self._collect_attachment_cleanup_for_message(
+                conn, rowid
+            )
 
             conn.execute(
                 """
@@ -1224,6 +1317,7 @@ class TeamsRepository:
 
         for path in files_to_unlink:
             _unlink_silent(path)
+        self._purge_library_attachments(att_ids_to_purge)
 
         from src.teams.attention import TeamsAttentionEngine  # noqa: PLC0415
 
@@ -1282,6 +1376,7 @@ class TeamsRepository:
         conv_id = canonical_conversation_id(conversation_id or msg.conversation_id)
         ts = _now_ms() if now_ms is None else int(now_ms)
         files_to_unlink: list[str] = []
+        att_ids_to_purge: list[int] = []
         outcome: str
 
         with self.db.transaction() as conn:
@@ -1300,11 +1395,9 @@ class TeamsRepository:
             if result.action == "tombstone":
                 if existing is not None:
                     rowid = int(existing["id"])
-                    cache_rows = conn.execute(
-                        "SELECT cache_path FROM teams_attachment WHERE message_rowid = ? AND cache_path IS NOT NULL",
-                        (rowid,),
-                    ).fetchall()
-                    files_to_unlink = [str(r["cache_path"]) for r in cache_rows if r["cache_path"]]
+                    att_ids_to_purge, files_to_unlink = self._collect_attachment_cleanup_for_message(
+                        conn, rowid
+                    )
 
                     conn.execute(
                         """
@@ -1577,6 +1670,7 @@ class TeamsRepository:
 
         for path in files_to_unlink:
             _unlink_silent(path)
+        self._purge_library_attachments(att_ids_to_purge)
 
         if outcome in ("inserted", "updated", "tombstoned"):
             from src.teams.attention import TeamsAttentionEngine  # noqa: PLC0415
@@ -2361,6 +2455,7 @@ class TeamsRepository:
                 (int(attachment_id),),
             )
         _unlink_silent(old_path)
+        self._purge_library_attachments([int(attachment_id)])
 
     def evict_media_cache_lru(
         self,
@@ -2440,17 +2535,19 @@ class TeamsRepository:
         ts = _now_ms() if now_ms is None else int(now_ms)
         cutoff_ms = ts - int(retention_days) * MS_PER_DAY
         files_to_unlink: list[str] = []
+        att_ids_to_purge: list[int] = []
 
         with self.db.transaction() as conn:
             att_rows = conn.execute(
                 """
-                SELECT a.cache_path
+                SELECT a.id, a.cache_path
                   FROM teams_attachment a
                   JOIN teams_message m ON m.id = a.message_rowid
-                 WHERE m.account_id = ? AND m.sent_at_ms < ? AND a.cache_path IS NOT NULL
+                 WHERE m.account_id = ? AND m.sent_at_ms < ?
                 """,
                 (account_id, cutoff_ms),
             ).fetchall()
+            att_ids_to_purge = [int(r["id"]) for r in att_rows]
             files_to_unlink = [str(r["cache_path"]) for r in att_rows if r["cache_path"]]
 
             cur = conn.execute(
@@ -2470,6 +2567,7 @@ class TeamsRepository:
             )
 
         unlinked = sum(1 for p in files_to_unlink if _unlink_silent(p))
+        self._purge_library_attachments(att_ids_to_purge)
         return {"deleted_messages": deleted_count, "unlinked_files": unlinked}
 
     # ------------------------------------------------------------------
@@ -3517,6 +3615,162 @@ class TeamsRepository:
             out["speakers"] = _parse_json_safe(out.get("speakers_json"), [])
             out["entries"] = [dict(e) for e in entries]
             return out
+        finally:
+            conn.close()
+
+    def list_recent_transcript_candidates(
+        self,
+        account_id: str,
+        *,
+        since_ms: Optional[int] = None,
+        now_ms: Optional[int] = None,
+        limit: int = 2,
+        cooldown_ms: int = 6 * 3600 * 1000,
+    ) -> list[str]:
+        """Return meeting conversation IDs that ended in ``[since_ms, now_ms]`` and lack a transcript.
+
+        Eligible conversations have ``chat_type == 'meeting'``, ``access_status == 'ok'``,
+        zero ``teams_transcript`` rows, no ``external_forbidden`` link, are outside check
+        cooldown in ``teams_sync_state`` (``transcript.checked.<acct>.<conv>``), and show
+        at least one post-meeting signal in ``[since_ms, now_ms]``:
+          - ``RichText/Media_CallTranscript`` message
+          - ``Event/Call`` ended message
+          - linked ``calendar_event.dtend_utc`` in ``sync_store.db`` (read-only)
+        """
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        window_since = ts - 48 * 3600 * 1000 if since_ms is None else int(since_ms)
+        cooldown_cutoff = ts - max(0, int(cooldown_ms))
+        cap = max(1, int(limit))
+
+        conn = self.db.connect()
+        try:
+            acct = self._resolve_account_id(conn, account_id)
+            if not acct:
+                return []
+
+            rows = conn.execute(
+                """
+                SELECT c.conversation_id,
+                       COALESCE(c.last_message_at_ms, 0) AS last_msg_ms,
+                       (
+                           SELECT MAX(m.sent_at_ms)
+                             FROM teams_message m
+                            WHERE m.account_id = c.account_id
+                              AND m.conversation_id = c.conversation_id
+                              AND m.deleted_at_ms IS NULL
+                              AND m.sent_at_ms >= ?
+                              AND m.sent_at_ms <= ?
+                              AND (
+                                  m.message_type = 'RichText/Media_CallTranscript'
+                                  OR (
+                                      m.message_type = 'Event/Call'
+                                      AND (
+                                          m.content_text LIKE '通话已结束%'
+                                          OR EXISTS (
+                                              SELECT 1
+                                                FROM teams_message_raw r
+                                               WHERE r.message_rowid = m.id
+                                                 AND (
+                                                     LOWER(COALESCE(r.content_html, '')) LIKE '%<ended%'
+                                                     OR LOWER(COALESCE(r.content_html, '')) LIKE '%type="ended"%'
+                                                     OR LOWER(COALESCE(r.content_html, '')) LIKE '%type=''ended''%'
+                                                 )
+                                          )
+                                      )
+                                  )
+                              )
+                       ) AS signal_ms
+                  FROM teams_conversation c
+                 WHERE c.account_id = ?
+                   AND c.chat_type = 'meeting'
+                   AND c.access_status = 'ok'
+                   AND NOT EXISTS (
+                       SELECT 1
+                         FROM teams_transcript t
+                        WHERE t.account_id = c.account_id
+                          AND t.thread_id = c.conversation_id
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1
+                         FROM teams_meeting_link ml
+                        WHERE ml.thread_id = c.conversation_id
+                          AND ml.access_status = 'external_forbidden'
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1
+                         FROM teams_sync_state s
+                        WHERE s.key = ('transcript.checked.' || c.account_id || '.' || c.conversation_id)
+                          AND CAST(s.value AS INTEGER) > ?
+                   )
+                """,
+                (window_since, ts, acct, cooldown_cutoff),
+            ).fetchall()
+
+            if not rows:
+                return []
+
+            # Fetch calendar_event.dtend_utc links read-only when sync_store.db is present
+            calendar_dtend_by_thread: dict[str, int] = {}
+            sync_db = self.sync_store_db_path
+            if sync_db and os.path.isfile(sync_db):
+                link_rows = conn.execute(
+                    """
+                    SELECT LOWER(ical_uid) AS uid_l, thread_id
+                      FROM teams_meeting_link
+                     WHERE access_status != 'external_forbidden'
+                    """
+                ).fetchall()
+                if link_rows:
+                    threads_by_uid: dict[str, list[str]] = {}
+                    for lr in link_rows:
+                        threads_by_uid.setdefault(str(lr["uid_l"]), []).append(str(lr["thread_id"]))
+                    try:
+                        quoted = urllib.parse.quote(os.path.abspath(sync_db))
+                        sconn = sqlite3.connect(f"file:{quoted}?mode=ro", uri=True, timeout=5.0)
+                        sconn.row_factory = sqlite3.Row
+                        try:
+                            has_cal = sconn.execute(
+                                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='calendar_event'"
+                            ).fetchone()
+                            if has_cal is not None:
+                                ev_rows = sconn.execute(
+                                    """
+                                    SELECT LOWER(ical_uid) AS uid_l, dtend_utc
+                                      FROM calendar_event
+                                     WHERE deleted_at IS NULL
+                                       AND dtend_utc IS NOT NULL
+                                       AND (dtend_utc * 1000.0) >= ?
+                                       AND (dtend_utc * 1000.0) <= ?
+                                    """,
+                                    (float(window_since), float(ts)),
+                                ).fetchall()
+                                for er in ev_rows:
+                                    dtend_ms = int(float(er["dtend_utc"]) * 1000)
+                                    for tid in threads_by_uid.get(str(er["uid_l"]), []):
+                                        prev = calendar_dtend_by_thread.get(tid)
+                                        if prev is None or dtend_ms > prev:
+                                            calendar_dtend_by_thread[tid] = dtend_ms
+                        finally:
+                            sconn.close()
+                    except sqlite3.Error as exc:
+                        logger.debug(f"[teams-repo] calendar_event RO check skipped: {exc}")
+
+            scored: list[tuple[int, str]] = []
+            for r in rows:
+                cid = str(r["conversation_id"])
+                sig_ms = r["signal_ms"]
+                cal_ms = calendar_dtend_by_thread.get(cid)
+                if sig_ms is None and cal_ms is None:
+                    continue
+                best_ts = max(
+                    int(sig_ms) if sig_ms is not None else 0,
+                    int(cal_ms) if cal_ms is not None else 0,
+                    int(r["last_msg_ms"] or 0),
+                )
+                scored.append((best_ts, cid))
+
+            scored.sort(key=lambda item: (-item[0], item[1]))
+            return [cid for _, cid in scored[:cap]]
         finally:
             conn.close()
 

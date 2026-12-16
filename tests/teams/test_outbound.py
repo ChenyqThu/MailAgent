@@ -214,10 +214,12 @@ async def test_unknown_tail_reconciliation_found_vs_absent_no_auto_resend(tmp_pa
         raise AssertionError(f"Unexpected call: {request.method} {request.url.path}")
 
     bridge = TeamsBridgeClient(token="tok", transport=httpx.MockTransport(handler))
+    now_sec = 1_770_000_000.0
     worker = TeamsOutboundWorker(
         SimpleNamespace(teams_enabled=True, teams_bridge_port=18790),
         store=store,
         repo=repo,
+        clock=lambda: now_sec,
     )
 
     # Case A: timeout -> unknown (ZERO second POST), then found in tail -> sent + ingested
@@ -246,16 +248,51 @@ async def test_unknown_tail_reconciliation_found_vs_absent_no_auto_resend(tmp_pa
     assert repo.get_message(CONV_ID, 1770000010000, ACCOUNT_ID) is not None
     assert post_count == 1
 
-    # Case B: timeout -> unknown, absent in tail -> failed (E_SEND_RESULT_UNKNOWN, never auto-resends)
+    # Case B: timeout -> unknown; first miss & <30s misses keep status='unknown'; >=30s + >=2 misses -> failed
     item_b = store.enqueue_user_send(ACCOUNT_ID, CONV_ID, "Msg B", now_ms=2000)
     assert await worker.run_due_once_async(bridge=bridge) == 1
     assert post_count == 2
+    # 1st miss immediately -> stays unknown
+    assert await worker.reconcile_unknown_once(bridge=bridge) == 0
+    assert store.get_outbound(item_b["outbound_id"])["status"] == "unknown"
+    # 2nd miss before 30s grace -> still stays unknown
+    now_sec += 10.0
+    assert await worker.reconcile_unknown_once(bridge=bridge) == 0
+    assert store.get_outbound(item_b["outbound_id"])["status"] == "unknown"
+    # 3rd miss after >=30s grace -> transitions to failed (E_SEND_RESULT_UNKNOWN, never auto-resends)
+    now_sec += 25.0
     assert await worker.reconcile_unknown_once(bridge=bridge) == 1
     row_b_done = store.get_outbound(item_b["outbound_id"])
     assert row_b_done is not None
     assert row_b_done["status"] == "failed"
     assert row_b_done["error_code"] == SEND_RESULT_UNKNOWN_CODE
     assert post_count == 2  # NEVER auto-resent
+
+    # Case C: local teams_message client_message_id match resolves unknown -> sent without bridge tail match
+    item_c = store.enqueue_user_send(ACCOUNT_ID, CONV_ID, "Msg C", now_ms=3000)
+    assert await worker.run_due_once_async(bridge=bridge) == 1
+    repo.ingest_raw_messages(
+        CONV_ID,
+        ACCOUNT_ID,
+        SELF_MRI,
+        [
+            {
+                "id": "1770000030000",
+                "version": "1770000030000",
+                "conversationid": CONV_ID,
+                "from": SELF_MRI,
+                "imdisplayname": "Bob",
+                "messagetype": "RichText/Html",
+                "content": "<p>Msg C</p>",
+                "clientmessageid": item_c["client_message_id"],
+            }
+        ],
+    )
+    assert await worker.reconcile_unknown_once(bridge=bridge) == 1
+    row_c_done = store.get_outbound(item_c["outbound_id"])
+    assert row_c_done is not None and row_c_done["status"] == "sent"
+    assert row_c_done["server_message_id"] == 1770000030000
+    assert post_count == 3
     await bridge.aclose()
 
 

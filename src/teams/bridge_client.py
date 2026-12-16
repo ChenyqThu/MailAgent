@@ -472,6 +472,84 @@ class TeamsBridgeClient:
             json_body=body,
         )
 
+    async def download_sharepoint_file(
+        self,
+        *,
+        share_url: Optional[str] = None,
+        site_id: Optional[str] = None,
+        drive_id: Optional[str] = None,
+        item_id: Optional[str] = None,
+        max_bytes: int = 15 * 1024 * 1024,
+        priority: str = "p2",
+    ) -> tuple[bytes, str]:
+        """Download a SharePoint/OneDrive file via Graph Shares/Drives API on the bridge."""
+        body: dict[str, Any] = {
+            "maxBytes": int(max_bytes),
+            "priority": priority,
+        }
+        if share_url:
+            body["shareUrl"] = share_url
+        if site_id:
+            body["siteId"] = site_id
+        if drive_id:
+            body["driveId"] = drive_id
+        if item_id:
+            body["itemId"] = item_id
+
+        headers = {LOCAL_TOKEN_HEADER: self._get_token()}
+        client = self._get_client()
+        try:
+            resp = await client.post(
+                "/internal/v1/files/download",
+                json=body,
+                headers=headers,
+            )
+        except httpx.TimeoutException as exc:
+            raise TeamsBridgeError(
+                "TIMEOUT",
+                "Bridge SharePoint file download timed out",
+                http_status=504,
+                retryable=True,
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise TeamsBridgeError(
+                "NETWORK_ERROR",
+                f"Bridge unreachable: {exc}",
+                http_status=502,
+                retryable=True,
+            ) from exc
+
+        if resp.status_code >= 400:
+            if resp.status_code == 404:
+                code = "NOT_FOUND"
+            elif resp.status_code == 403:
+                code = "FORBIDDEN"
+            elif resp.status_code in (400, 413):
+                code = "INVALID_INPUT"
+            else:
+                code = "UPSTREAM_ERROR"
+            message = f"SharePoint download HTTP {resp.status_code}"
+            retryable = False
+            retry_after_ms = None
+            try:
+                err = resp.json().get("error")
+                if isinstance(err, dict):
+                    code = str(err.get("code") or code)
+                    message = str(err.get("message") or message)
+                    retryable = bool(err.get("retryable", False))
+                    retry_after_ms = err.get("retryAfterMs")
+            except ValueError:
+                pass
+            raise TeamsBridgeError(
+                code,
+                message,
+                http_status=resp.status_code,
+                retryable=retryable,
+                retry_after_ms=retry_after_ms,
+            )
+        content_type = resp.headers.get("content-type") or "application/octet-stream"
+        return resp.content, content_type
+
     # ------------------------------------------------------------------
     # M4 Calendar Meetings & Transcripts
     # ------------------------------------------------------------------

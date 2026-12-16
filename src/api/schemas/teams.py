@@ -563,6 +563,21 @@ class TeamsProposalApproveBody(BaseModel):
     audienceConfirmed: StrictBool = False
 
 
+class TeamsProposalApproveData(TeamsOutboundItemDto):
+    """Payload for `POST /api/teams/proposals/{outbound_id}/approve` with Floor #4/#6/#8 evaluation."""
+
+    conversationName: str = ""
+    chatType: str = ""
+    memberCount: int = 0
+    hasExternalMembers: bool = False
+    requiresAudienceConfirm: bool = False
+    crossConversationWarning: bool = False
+    readSources: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    detectedUrls: list[str] = Field(default_factory=list)
+    resolvedMentions: list[TeamsOutboundMentionDto] = Field(default_factory=list)
+
+
 class TeamsSendApprovedBody(BaseModel):
     """Request body for `POST /api/teams/send-approved` (Gateway `teams_prepare_send`)."""
 
@@ -870,6 +885,102 @@ class TeamsContactSuggestionsSyncData(BaseModel):
     suggestions: list[TeamsContactSuggestionCreatedDto] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------------------
+# M6 Ecosystem Linkage Schemas (Contacts / Library / Meetings / 1:1)
+# ---------------------------------------------------------------------------
+
+
+class TeamsContactActivityConversationDto(BaseModel):
+    """Single Teams conversation summary associated with a contact."""
+
+    conversationId: str
+    displayName: str
+    chatType: TeamsChatType
+    messageCount: int = 0
+    lastMessageAtMs: Optional[int] = None
+    lastMessagePreview: Optional[str] = None
+    memberCount: int = 0
+    teamsWebUrl: Optional[str] = None
+
+
+class TeamsContactActivityData(BaseModel):
+    """Payload for `GET /api/teams/contacts/{contact_id}/activity`."""
+
+    contactId: int
+    emails: list[str] = Field(default_factory=list)
+    primaryMri: Optional[str] = None
+    totalMessageCount: int = 0
+    lastMessageAtMs: Optional[int] = None
+    oneOnOneConversationId: Optional[str] = None
+    conversations: list[TeamsContactActivityConversationDto] = Field(default_factory=list)
+
+
+class TeamsSaveToLibraryData(BaseModel):
+    """Payload for `POST /api/teams/attachments/{attachment_id}/save-to-library`."""
+
+    fileId: int
+    virtualPath: str
+    alreadyArchived: bool = False
+
+
+class TeamsLibraryProvenanceDto(BaseModel):
+    """Resolved Teams provenance metadata for a `library.db` `source_ref`."""
+
+    kind: str
+    sourceRef: str
+    conversationId: Optional[str] = None
+    conversationTitle: Optional[str] = None
+    chatType: Optional[str] = None
+    messageId: Optional[int] = None
+    transcriptId: Optional[int] = None
+    attachmentId: Optional[int] = None
+
+
+class TeamsLibraryRefData(BaseModel):
+    """Payload for `GET /api/teams/library-ref`."""
+
+    provenance: Optional[TeamsLibraryProvenanceDto] = None
+
+
+class TeamsMeetingContextEventDto(BaseModel):
+    """Calendar event metadata linked to a Teams meeting conversation."""
+
+    eventId: Optional[int] = None
+    icalUid: str
+    summary: Optional[str] = None
+    dtstart: Optional[str] = None
+    dtend: Optional[str] = None
+    organizer: Optional[str] = None
+
+
+class TeamsMeetingContextData(BaseModel):
+    """Payload for `GET /api/teams/conversations/{conversation_id}/meeting-context`."""
+
+    linkedEvent: Optional[TeamsMeetingContextEventDto] = None
+    transcriptsCount: int = 0
+    latestTranscriptId: Optional[int] = None
+
+
+class TeamsEnsureOneOnOneBody(BaseModel):
+    """Request body for `POST /api/teams/conversations/ensure-one-on-one`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    contactId: Optional[StrictPositiveSQLiteId] = None
+    mri: Optional[str] = Field(default=None, min_length=1, max_length=256)
+    email: Optional[str] = Field(default=None, min_length=1, max_length=320)
+    displayName: Optional[str] = Field(default=None, max_length=256)
+    conversationId: Optional[str] = Field(default=None, min_length=1, max_length=256)
+
+
+class TeamsEnsureOneOnOneData(BaseModel):
+    """Payload for `POST /api/teams/conversations/ensure-one-on-one`."""
+
+    conversationId: str
+    created: bool = False
+    conversation: Optional[TeamsConversationSummaryDto] = None
+
+
 __all__ = [
     "TeamsAccountSummaryDto",
     "TeamsAiPolicy",
@@ -887,6 +998,8 @@ __all__ = [
     "TeamsChannelFollowData",
     "TeamsChannelListData",
     "TeamsChatType",
+    "TeamsContactActivityConversationDto",
+    "TeamsContactActivityData",
     "TeamsContactDensityItemDto",
     "TeamsContactDensityListData",
     "TeamsContactSuggestionCreatedDto",
@@ -904,10 +1017,16 @@ __all__ = [
     "TeamsDigestListData",
     "TeamsDraftBody",
     "TeamsDraftData",
+    "TeamsEnsureOneOnOneBody",
+    "TeamsEnsureOneOnOneData",
+    "TeamsLibraryProvenanceDto",
+    "TeamsLibraryRefData",
     "TeamsMarkSeenBody",
     "TeamsMarkSeenData",
     "TeamsMeetingAccessStatus",
     "TeamsMeetingByEventData",
+    "TeamsMeetingContextData",
+    "TeamsMeetingContextEventDto",
     "TeamsMeetingLinkCreateBody",
     "TeamsMeetingLinkDto",
     "TeamsMeetingLinkSource",
@@ -926,10 +1045,12 @@ __all__ = [
     "TeamsOutboundMentionDto",
     "TeamsOutboundStatus",
     "TeamsProposalApproveBody",
+    "TeamsProposalApproveData",
     "TeamsProposalAttachmentInput",
     "TeamsProposalCreateBody",
     "TeamsProposalMentionInput",
     "TeamsQueueDepthDto",
+    "TeamsSaveToLibraryData",
     "TeamsSearchData",
     "TeamsSearchHitDto",
     "TeamsSendApprovedBody",

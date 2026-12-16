@@ -96,7 +96,7 @@ def test_template_has_v2_trigger_id_and_valid_skills(plugin_client, monkeypatch)
     agent = response.json()["data"]["agent"]
     trigger = agent["trigger"]
     assert trigger["v"] == 2 and trigger["triggers"][0]["id"].startswith("trg_")
-    assert agent["tool_policy"]["skills"] == ["email", "search", "calendar"]
+    assert agent["tool_policy"]["skills"] == ["email", "search", "calendar", "teams"]
     assert store.get_agent(agent["id"])["enabled"] == 0
     # model=None 必须落 NULL 而非字面 'None'（config_patch_to_db 旧的无条件 str() 之坑）：
     # 否则导出吐 'None' 字符串、再导入报虚假的 model unmet。
@@ -116,8 +116,8 @@ def test_template_has_v2_trigger_id_and_valid_skills(plugin_client, monkeypatch)
     "template,title,shape,color,skills",
     [
         ("mail_digest", "邮件摘要", "capsule", "blue", ["email", "search"]),
-        ("followup_tracker", "跟进追踪", "kirby", "orange", ["email", "search"]),
-        ("meeting_scribe", "会议速记", "cloudee", "purple", ["calendar"]),
+        ("followup_tracker", "跟进追踪", "kirby", "orange", ["email", "search", "teams"]),
+        ("meeting_scribe", "会议速记", "cloudee", "purple", ["calendar", "teams"]),
     ],
 )
 def test_preset_templates_land_disabled_with_valid_avatar_and_skills(

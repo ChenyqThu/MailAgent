@@ -5,10 +5,11 @@ import type {
 } from '@shared/api/types/matter'
 import type { SearchHit } from '@shared/api/types'
 
-export type PaletteScope = 'all' | 'email' | 'matter' | 'contact' | 'library'
+export type PaletteScope = 'all' | 'email' | 'teams' | 'matter' | 'contact' | 'library'
 
 export interface PaletteScopeVisibility {
   showEmail: boolean
+  showTeams: boolean
   showMatter: boolean
   /** 通讯录 WP4「人」组：scope 'all' 与 'contact' 下可见。 */
   showContact: boolean
@@ -51,11 +52,12 @@ export function getMatterMatchDetails(
 }
 
 export function paletteScopeVisibility(scope: PaletteScope): PaletteScopeVisibility {
-  // 既有三档（all/email/matter）的可见性逐字不变；'contact' / 'library' 两档 = 只看
+  // 既有三档（all/email/matter）的可见性逐字不变；'contact' / 'library' / 'teams' 档 = 只看
   // 自己那一组（镜像 'matter' 档只看事项组的语义：email/jump/actions 全藏）。
-  const soloProvider = scope === 'contact' || scope === 'library'
+  const soloProvider = scope === 'contact' || scope === 'library' || scope === 'teams'
   return {
     showEmail: scope !== 'matter' && !soloProvider,
+    showTeams: scope === 'all' || scope === 'teams',
     showMatter: scope !== 'email' && !soloProvider,
     showContact: scope === 'all' || scope === 'contact',
     showLibrary: scope === 'all' || scope === 'library',

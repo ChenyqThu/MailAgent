@@ -482,3 +482,772 @@ async def test_virtual_48_streams_excluded_and_purged(tmp_path: Path) -> None:
     assert repo.get_conversation("48:mentions", acct) is None
     assert repo.get_conversation("48:calllogs", acct) is None
     await bridge.aclose()
+
+
+@pytest.mark.asyncio
+async def test_sync_worker_48h_transcript_pull_candidates_and_linkage(tmp_path: Path) -> None:
+    import sqlite3
+    from src.library.service import LibraryService
+    from src.mail.sync_store import SyncStore
+    from src.matters.repository import MatterRepository
+    from src.matters.resource_identity import set_teams_resource_resolver
+    from src.matters.service import MatterService
+    from src.teams.db import teams_db_for
+    from src.teams.resource_resolver import make_teams_resource_resolver
+
+    now = 1_770_000_000_000
+    acct = "tid-1:8:orgid:1111"
+    self_mri = "8:orgid:1111"
+    sync_path = str(tmp_path / "sync_store.db")
+    SyncStore(sync_path)
+
+    repo = TeamsRepository(teams_db_for(sync_path), sync_store_db_path=sync_path)
+    repo.upsert_account(account_id=acct, tenant_id="tid-1", user_mri=self_mri, display_name="Bob")
+
+    # 1. Meeting ended via Event/Call within 48h
+    m_call = "19:meeting_call@thread.v2"
+    # 2. Meeting ended via linked calendar_event.dtend within 48h
+    m_cal = "19:meeting_cal@thread.v2"
+    # 3. Meeting ended > 48h ago (must NOT be picked)
+    m_old = "19:meeting_old@thread.v2"
+    # 4. Meeting forbidden (must NOT be picked)
+    m_forb = "19:meeting_forb@thread.v2"
+    # 5. Meeting with RichText/Media_CallTranscript but already in cooldown (must NOT be picked)
+    m_cool = "19:meeting_cool@thread.v2"
+
+    for cid, acc_status in (
+        (m_call, "ok"),
+        (m_cal, "ok"),
+        (m_old, "ok"),
+        (m_forb, "forbidden"),
+        (m_cool, "ok"),
+    ):
+        repo.upsert_conversation(
+            {
+                "account_id": acct,
+                "conversation_id": cid,
+                "chat_type": "meeting",
+                "display_name": f"Meeting {cid}",
+                "sync_policy_effective": "full",
+                "access_status": acc_status,
+            },
+            now_ms=now,
+        )
+
+    repo.ingest_raw_messages(
+        m_call,
+        acct,
+        self_mri,
+        [
+            {
+                "id": str(now - 3600_000),
+                "version": str(now - 3600_000),
+                "from": self_mri,
+                "messagetype": "Event/Call",
+                "originalarrivaltime": str(now - 3600_000),
+                "content": '<partlist type="ended"><part><duration>600</duration></part></partlist>',
+            }
+        ],
+        now_ms=now,
+    )
+    repo.ingest_raw_messages(
+        m_old,
+        acct,
+        self_mri,
+        [
+            {
+                "id": str(now - 60 * 3600_000),
+                "version": str(now - 60 * 3600_000),
+                "from": self_mri,
+                "messagetype": "RichText/Media_CallTranscript",
+                "originalarrivaltime": str(now - 60 * 3600_000),
+                "content": "<p>transcript</p>",
+            }
+        ],
+        now_ms=now,
+    )
+    repo.ingest_raw_messages(
+        m_forb,
+        acct,
+        self_mri,
+        [
+            {
+                "id": str(now - 1800_000),
+                "version": str(now - 1800_000),
+                "from": self_mri,
+                "messagetype": "RichText/Media_CallTranscript",
+                "originalarrivaltime": str(now - 1800_000),
+                "content": "<p>transcript</p>",
+            }
+        ],
+        now_ms=now,
+    )
+    repo.ingest_raw_messages(
+        m_cool,
+        acct,
+        self_mri,
+        [
+            {
+                "id": str(now - 1200_000),
+                "version": str(now - 1200_000),
+                "from": self_mri,
+                "messagetype": "RichText/Media_CallTranscript",
+                "originalarrivaltime": str(now - 1200_000),
+                "content": "<p>transcript</p>",
+            }
+        ],
+        now_ms=now,
+    )
+    repo.set_sync_state(f"transcript.checked.{acct}.{m_cool}", str(now - 60_000), now_ms=now)
+
+    # Link m_cal to calendar_event ended 2h ago
+    uid_cal = "uid-cal-48h-1"
+    sconn = sqlite3.connect(sync_path)
+    try:
+        dt_end_sec = (now - 2 * 3600_000) / 1000.0
+        sconn.execute(
+            """
+            INSERT INTO calendar_event (
+                ical_uid, recurrence_id, sequence, calendar_name, summary,
+                dtstart_utc, dtend_utc, ics_raw, source, last_synced_at,
+                deleted_at, created_at, updated_at
+            ) VALUES (?, NULL, 0, 'Calendar', 'Cal Meeting', ?, ?, NULL, 'caldav', ?, NULL, ?, ?)
+            """,
+            (uid_cal, dt_end_sec - 1800.0, dt_end_sec, dt_end_sec, dt_end_sec, dt_end_sec),
+        )
+        sconn.commit()
+    finally:
+        sconn.close()
+    repo.upsert_meeting_link(ical_uid=uid_cal, thread_id=m_cal, link_source="manual", now_ms=now)
+
+    cands = repo.list_recent_transcript_candidates(
+        acct, since_ms=now - 48 * 3600_000, now_ms=now, limit=2
+    )
+    assert set(cands) == {m_call, m_cal}
+
+    # Link m_call to an open Matter and verify run_once pulls transcripts -> Library -> Matter proposal
+    matter_repo = MatterRepository(sync_path)
+    matter_svc = MatterService(matter_repo, clock_ms=lambda: now)
+    set_teams_resource_resolver(make_teams_resource_resolver(repo))
+    try:
+        matter = matter_svc.create_matter(
+            {"title": "Meeting Matter"}, idempotency_key="mtg-m1", source="desktop_ui"
+        )["matter"]
+        matter_svc.add_resource(
+            matter["public_id"],
+            {"provider": "msteams", "kind": "thread", "external_key": f"conv:{m_call}"},
+            expected_version=matter["version"],
+            idempotency_key="mtg-link-1",
+            source="desktop_ui",
+        )
+        lib_svc = LibraryService(
+            str(tmp_path / "library.db"), str(tmp_path / "library_root"), sync_path
+        )
+
+        transcript_paths: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path == "/internal/v1/health":
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "data": {
+                            "status": "ok",
+                            "authState": "OK",
+                            "syncPaused": False,
+                            "circuitState": "CLOSED",
+                            "account": {"tenantId": "tid-1", "userMri": self_mri},
+                        },
+                    },
+                )
+            if path == "/internal/v1/conversations":
+                return httpx.Response(200, json={"ok": True, "data": {"conversations": []}})
+            if path == "/internal/v1/activity-feed":
+                return httpx.Response(200, json={"ok": True, "data": {"messages": []}})
+            if path == "/internal/v1/calendar/meetings":
+                return httpx.Response(200, json={"ok": True, "data": {"meetings": []}})
+            if path.endswith("/messages"):
+                return httpx.Response(
+                    200, json={"ok": True, "data": {"messages": [], "_metadata": {}}}
+                )
+            if path.startswith("/internal/v1/transcripts/"):
+                transcript_paths.append(path)
+                tid_str = path.rsplit("/", 1)[-1]
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "data": {
+                            "source": "working_set_files",
+                            "threadId": tid_str,
+                            "meetingTitle": f"Synced {tid_str}",
+                            "recordingStartDateTime": "2026-02-01T10:00:00Z",
+                            "recordingEndDateTime": "2026-02-01T10:30:00Z",
+                            "entries": [
+                                {
+                                    "startOffset": "00:00:05.0000000",
+                                    "endOffset": "00:00:10.0000000",
+                                    "speakerDisplayName": "Bob",
+                                    "text": "Action item confirmed.",
+                                }
+                            ],
+                        },
+                    },
+                )
+            raise AssertionError(f"Unexpected path: {path}")
+
+        bridge = TeamsBridgeClient(token="tok", transport=httpx.MockTransport(handler))
+        worker = TeamsSyncWorker(
+            cfg=SimpleNamespace(teams_enabled=True, teams_retention_days=None, sync_store_db_path=sync_path),
+            repo=repo,
+            bridge=bridge,
+            library_service=lib_svc,
+            matter_repository=matter_repo,
+        )
+        res = await worker.run_once(now_ms=now)
+        assert res["status"] == "ok"
+        assert res["transcripts_synced"] == 2
+        assert len(transcript_paths) == 2
+
+        assert len(repo.list_transcripts_for_thread(m_call, acct)) == 1
+        assert len(repo.list_transcripts_for_thread(m_cal, acct)) == 1
+        with matter_repo.connect() as mconn:
+            updates = [
+                u
+                for u in matter_repo.list_updates(mconn, matter["id"])
+                if u["created_by_id"] == "teams_transcript"
+            ]
+            assert len(updates) == 1
+            assert updates[0]["review_status"] == "pending"
+
+        # 2nd run immediately: zero new transcript pulls
+        transcript_paths.clear()
+        res2 = await worker.run_once(now_ms=now + 5000)
+        assert res2["transcripts_synced"] == 0
+        assert transcript_paths == []
+        await bridge.aclose()
+    finally:
+        set_teams_resource_resolver(None)
+
+
+@pytest.mark.asyncio
+async def test_sync_worker_file_archiving_contact_projection_and_digest_proposal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+    import sys
+    import types
+    from src.contacts.service import upsert_contact_for_email
+    from src.library.service import LibraryService
+    from src.mail.sync_store import SyncStore
+    from src.matters.repository import MatterRepository
+    from src.matters.resource_identity import set_teams_resource_resolver
+    from src.matters.service import MatterService
+    from src.teams.digest import TeamsDigestEngine
+    from src.teams.db import teams_db_for
+    from src.teams.resource_resolver import make_teams_resource_resolver
+
+    now = 1_770_000_000_000
+    acct = "tid-1:8:orgid:1111"
+    self_mri = "8:orgid:1111"
+    alice_mri = "8:orgid:2222"
+    conv_id = "19:linked_proj@thread.v2"
+
+    sync_path = str(tmp_path / "sync_store.db")
+    SyncStore(sync_path)
+    repo = TeamsRepository(teams_db_for(sync_path), sync_store_db_path=sync_path)
+    repo.upsert_account(account_id=acct, tenant_id="tid-1", user_mri=self_mri, display_name="Bob")
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": conv_id,
+            "chat_type": "group",
+            "display_name": "Project Phoenix",
+            "sync_policy_effective": "full",
+            "ai_policy": "enabled",
+        },
+        now_ms=now - 200_000,
+    )
+    repo.ingest_raw_messages(
+        conv_id,
+        acct,
+        self_mri,
+        [
+            {
+                "id": str(now - 200_000),
+                "version": str(now - 200_000),
+                "from": alice_mri,
+                "imdisplayname": "Alice",
+                "messagetype": "Text",
+                "originalarrivaltime": str(now - 200_000),
+                "content": "Phoenix milestone A signed off.",
+            }
+        ],
+        now_ms=now - 200_000,
+    )
+    repo.upsert_person_cache(
+        [
+            {
+                "mri": alice_mri,
+                "display_name": "Alice",
+                "email": "alice@example.com",
+                "department": "Engineering",
+                "job_title": "Staff Engineer",
+                "company_name": "Acme",
+                "resolved_at_ms": now - 200_000,
+            }
+        ],
+        now_ms=now - 200_000,
+    )
+
+    # Seed contact matching alice@example.com without department/role_title
+    cconn = sqlite3.connect(sync_path)
+    try:
+        upsert_contact_for_email(cconn, email="alice@example.com", now=now, display_name="Alice")
+        cconn.commit()
+    finally:
+        cconn.close()
+
+    # Seed open matter linked to conv:<conv_id>
+    matter_repo = MatterRepository(sync_path)
+    matter_svc = MatterService(matter_repo, clock_ms=lambda: now)
+    set_teams_resource_resolver(make_teams_resource_resolver(repo))
+    try:
+        matter = matter_svc.create_matter(
+            {"title": "Phoenix Delivery"}, idempotency_key="phx-1", source="desktop_ui"
+        )["matter"]
+        matter_svc.add_resource(
+            matter["public_id"],
+            {"provider": "msteams", "kind": "thread", "external_key": f"conv:{conv_id}"},
+            expected_version=matter["version"],
+            idempotency_key="phx-link-1",
+            source="desktop_ui",
+        )
+
+        lib_svc = LibraryService(
+            str(tmp_path / "library.db"), str(tmp_path / "library_root"), sync_path
+        )
+
+        # Stub optional src.teams.attachments_library module to verify lazy import & limit=5
+        archive_calls: list[tuple[str | None, int]] = []
+
+        class _StubAttLibService:
+            def __init__(self, repo_arg, bridge_arg, lib_arg) -> None:
+                self.r = repo_arg
+                self.b = bridge_arg
+                self.l = lib_arg
+
+            async def archive_pending_files(self, *, account_id=None, limit=5):
+                archive_calls.append((account_id, limit))
+                return {"archived": 2}
+
+        fake_mod = types.ModuleType("src.teams.attachments_library")
+        fake_mod.TeamsAttachmentLibraryService = _StubAttLibService  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "src.teams.attachments_library", fake_mod)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path == "/internal/v1/health":
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "data": {
+                            "status": "ok",
+                            "authState": "OK",
+                            "syncPaused": False,
+                            "circuitState": "CLOSED",
+                            "account": {"tenantId": "tid-1", "userMri": self_mri},
+                        },
+                    },
+                )
+            if path == "/internal/v1/conversations":
+                return httpx.Response(200, json={"ok": True, "data": {"conversations": []}})
+            if path == "/internal/v1/activity-feed":
+                return httpx.Response(200, json={"ok": True, "data": {"messages": []}})
+            if path == "/internal/v1/calendar/meetings":
+                return httpx.Response(200, json={"ok": True, "data": {"meetings": []}})
+            if path.endswith("/messages"):
+                return httpx.Response(
+                    200, json={"ok": True, "data": {"messages": [], "_metadata": {}}}
+                )
+            raise AssertionError(f"Unexpected path: {path}")
+
+        bridge = TeamsBridgeClient(token="tok", transport=httpx.MockTransport(handler))
+        worker = TeamsSyncWorker(
+            cfg=SimpleNamespace(teams_enabled=True, teams_retention_days=None, sync_store_db_path=sync_path),
+            repo=repo,
+            bridge=bridge,
+            library_service=lib_svc,
+            matter_repository=matter_repo,
+        )
+
+        res1 = await worker.run_once(now_ms=now)
+        assert res1["status"] == "ok"
+        assert res1["files_archived"] == 2
+        assert archive_calls == [(acct, 5)]
+        assert res1["contacts_projected"] >= 1
+        assert repo.get_sync_state("contacts.last_projected_ms") == str(now)
+        assert res1["digest_proposals"] == 1
+
+        # Verify pending update + exact dedupe_key format in sync_store.db
+        digests = repo.list_digests(conv_id, acct)
+        assert len(digests) == 1
+        digest_id = digests[0]["id"]
+        with matter_repo.connect() as mconn:
+            updates = [
+                u
+                for u in matter_repo.list_updates(mconn, matter["id"])
+                if u["created_by_id"] == "teams_digest"
+            ]
+            assert len(updates) == 1
+            assert updates[0]["review_status"] == "pending"
+            ev = mconn.execute(
+                "SELECT dedupe_key FROM matter_event WHERE update_id = ?",
+                (updates[0]["id"],),
+            ).fetchone()
+            assert ev is not None
+            assert ev["dedupe_key"] == f"msteams:digest_proposal:{matter['id']}:{digest_id}"
+
+        # Idempotent re-invocation of propose_matter_updates_for_digest produces 0 duplicates
+        engine = TeamsDigestEngine(repo, matter_repository=matter_repo, sync_store_db_path=sync_path)
+        assert engine.propose_matter_updates_for_digest(digests[0], now_ms=now + 1000) == []
+
+        # Second run within 6h throttles contact projection and produces 0 duplicate digest proposals
+        res2 = await worker.run_once(now_ms=now + 60_000)
+        assert res2["contacts_projected"] == 0
+        assert repo.get_sync_state("contacts.last_projected_ms") == str(now)
+        assert res2["digest_proposals"] == 0
+
+        # Run after 6h triggers contact projection again
+        res3 = await worker.run_once(now_ms=now + 6 * 3600_000 + 1000)
+        assert repo.get_sync_state("contacts.last_projected_ms") == str(now + 6 * 3600_000 + 1000)
+        assert res3["status"] == "ok"
+        await bridge.aclose()
+    finally:
+        set_teams_resource_resolver(None)
+
+
+def _seed_library_archive_for_att(
+    lib_db_path: str,
+    lib_root: Path,
+    *,
+    mount_id: int,
+    att_id: int,
+    rel_path: str,
+    text_body: str,
+) -> int:
+    from src.library.db import LibraryDb  # noqa: PLC0415
+    from src.library.repository import LibraryRepository  # noqa: PLC0415
+
+    ldb = LibraryDb(lib_db_path)
+    lrepo = LibraryRepository(ldb)
+    lib_root.mkdir(parents=True, exist_ok=True)
+    disk_file = lib_root / rel_path
+    disk_file.parent.mkdir(parents=True, exist_ok=True)
+    disk_file.write_text(text_body, encoding="utf-8")
+
+    with ldb.transaction() as conn:
+        fid = lrepo.insert_file(
+            conn,
+            mount_id=mount_id,
+            rel_path=rel_path,
+            rel_key=rel_path,
+            parent_path=str(Path(rel_path).parent),
+            filename=Path(rel_path).name,
+            kind="text",
+            size_bytes=len(text_body.encode("utf-8")),
+            mtime=1_770_000_000.0,
+            content_hash="abc",
+            source="chat",
+            source_ref=f"msteams:attachment:{att_id}",
+            status="present",
+            text_status="extracted",
+            created_at=1_770_000_000.0,
+            updated_at=1_770_000_000.0,
+        )
+        lrepo.upsert_text(
+            conn,
+            fid,
+            filename=Path(rel_path).name,
+            text=text_body,
+            extractor="plain",
+            source_hash="abc",
+            truncated=False,
+            extracted_at=1_770_000_000.0,
+        )
+        conn.execute(
+            """
+            INSERT INTO library_chunk (
+                file_id, model, idx, char_start, char_end, text_hash, source_hash, vec, created_at
+            ) VALUES (?, 'test-embed', 0, 0, ?, 'h0', 'abc', ?, 1770000000.0)
+            """,
+            (fid, len(text_body), b"\x00\x01\x02\x03"),
+        )
+        lrepo.insert_history(
+            conn,
+            file_id=fid,
+            old_hash=None,
+            new_hash="abc",
+            content_snapshot=text_body,
+            changed_by="system",
+            change_note=f"msteams:attachment:{att_id}",
+            created_at=1_770_000_000.0,
+        )
+    return fid
+
+
+def test_tombstone_purges_archived_attachment_from_library_db(tmp_path: Path) -> None:
+    from src.library.constants import MOUNT_MODES  # noqa: PLC0415
+    from src.library.db import LibraryDb, library_db_for, library_root_for  # noqa: PLC0415
+    from src.library.repository import LibraryRepository  # noqa: PLC0415
+    from src.mail.sync_store import SyncStore  # noqa: PLC0415
+    from src.teams.db import teams_db_for  # noqa: PLC0415
+
+    sync_db = str(tmp_path / "sync_store.db")
+    SyncStore(sync_db)
+    repo = TeamsRepository(TeamsDb(teams_db_for(sync_db)), sync_store_db_path=sync_db)
+    lib_db_path = library_db_for(sync_db)
+    lib_root = Path(library_root_for(sync_db))
+    ldb = LibraryDb(lib_db_path)
+    lrepo = LibraryRepository(ldb)
+    with ldb.transaction() as lconn:
+        mount_id = lrepo.insert_mount(
+            lconn,
+            label="managed",
+            abs_path=str(lib_root),
+            mode=MOUNT_MODES[0],
+            added_at=1_770_000_000.0,
+        )
+
+    acct = "tid-1:8:orgid:1"
+    conv_id = "19:d4-purge@thread.v2"
+    now_ms = 1_770_000_000_000
+    repo.upsert_account(account_id=acct, tenant_id="tid-1", user_mri="8:orgid:1")
+    repo.upsert_conversation(
+        {"account_id": acct, "conversation_id": conv_id, "chat_type": "group", "sync_policy_effective": "full"},
+        now_ms=now_ms,
+    )
+
+    msg1_id = now_ms - 10_000
+    msg2_id = now_ms - 5_000
+    msg3_id = now_ms - 1_000
+    repo.ingest_raw_messages(
+        conv_id,
+        acct,
+        "8:orgid:1",
+        [
+            {
+                "id": str(msg1_id),
+                "version": str(msg1_id),
+                "from": "8:orgid:2",
+                "imdisplayname": "Alice",
+                "messagetype": "RichText/Html",
+                "originalarrivaltime": str(msg1_id),
+                "content": "<p>secret file one</p>",
+            },
+            {
+                "id": str(msg2_id),
+                "version": str(msg2_id),
+                "from": "8:orgid:2",
+                "imdisplayname": "Alice",
+                "messagetype": "RichText/Html",
+                "originalarrivaltime": str(msg2_id),
+                "content": "<p>secret file two</p>",
+            },
+            {
+                "id": str(msg3_id),
+                "version": str(msg3_id),
+                "from": "8:orgid:2",
+                "imdisplayname": "Alice",
+                "messagetype": "RichText/Html",
+                "originalarrivaltime": str(msg3_id),
+                "content": "<p>keep file three</p>",
+            },
+        ],
+        now_ms=now_ms,
+    )
+
+    def _add_att(mid: int, name: str) -> int:
+        from src.teams.constants import ATTACHMENT_KINDS  # noqa: PLC0415
+
+        m = repo.get_message(conv_id, mid, acct)
+        assert m is not None
+        with repo.db.transaction() as tconn:
+            cur = tconn.execute(
+                """
+                INSERT INTO teams_attachment (
+                    message_rowid, ordinal, kind, name, remote_ref_json, cache_state, sha256
+                ) VALUES (?, 0, ?, ?, '{}', 'remote', 'abc')
+                """,
+                (m["id"], ATTACHMENT_KINDS[0], name),
+            )
+            return int(cur.lastrowid)
+
+    att1 = _add_att(msg1_id, "secret1.txt")
+    att2 = _add_att(msg2_id, "secret2.txt")
+    att3 = _add_att(msg3_id, "keep3.txt")
+
+    fid1 = _seed_library_archive_for_att(
+        lib_db_path, lib_root, mount_id=mount_id, att_id=att1,
+        rel_path="Teams/secret1.txt", text_body="ConfidentialD4TokenOne",
+    )
+    fid2 = _seed_library_archive_for_att(
+        lib_db_path, lib_root, mount_id=mount_id, att_id=att2,
+        rel_path="Teams/secret2.txt", text_body="ConfidentialD4TokenTwo",
+    )
+    fid3 = _seed_library_archive_for_att(
+        lib_db_path, lib_root, mount_id=mount_id, att_id=att3,
+        rel_path="Teams/keep3.txt", text_body="SurvivorTokenThree",
+    )
+
+    # 1. Local delete tombstone purges att1 from library.db + disk
+    repo.mark_message_deleted_local(conv_id, msg1_id, acct, deleted_at_ms=now_ms)
+    # 2. Server delete tombstone (via ingest_raw_messages) purges att2 from library.db + disk
+    repo.ingest_raw_messages(
+        conv_id,
+        acct,
+        "8:orgid:1",
+        [
+            {
+                "id": str(msg2_id),
+                "version": str(msg2_id + 1000),
+                "from": "8:orgid:2",
+                "messagetype": "RichText/Html",
+                "originalarrivaltime": str(msg2_id),
+                "properties": {"deletetime": str(msg2_id + 1000)},
+                "content": "",
+            }
+        ],
+        now_ms=now_ms + 1000,
+    )
+
+    lconn = ldb.connect()
+    try:
+        for fid, token, rel in (
+            (fid1, "ConfidentialD4TokenOne", "Teams/secret1.txt"),
+            (fid2, "ConfidentialD4TokenTwo", "Teams/secret2.txt"),
+        ):
+            assert lconn.execute("SELECT 1 FROM library_file WHERE id=?", (fid,)).fetchone() is None
+            assert lconn.execute("SELECT 1 FROM library_text WHERE file_id=?", (fid,)).fetchone() is None
+            assert lconn.execute("SELECT 1 FROM library_chunk WHERE file_id=?", (fid,)).fetchone() is None
+            assert lconn.execute("SELECT 1 FROM library_history WHERE file_id=?", (fid,)).fetchone() is None
+            assert lconn.execute("SELECT rowid FROM library_fts WHERE library_fts MATCH ?", (token,)).fetchall() == []
+            assert not (lib_root / rel).exists()
+
+        # Unrelated attachment 3 stays intact
+        assert lconn.execute("SELECT 1 FROM library_file WHERE id=?", (fid3,)).fetchone() is not None
+        assert len(lconn.execute("SELECT rowid FROM library_fts WHERE library_fts MATCH ?", ("SurvivorTokenThree",)).fetchall()) == 1
+        assert (lib_root / "Teams/keep3.txt").is_file()
+    finally:
+        lconn.close()
+
+
+def test_prune_retention_purges_archived_attachment_from_library_db(tmp_path: Path) -> None:
+    from src.library.constants import MOUNT_MODES  # noqa: PLC0415
+    from src.library.db import LibraryDb, library_db_for, library_root_for  # noqa: PLC0415
+    from src.library.repository import LibraryRepository  # noqa: PLC0415
+    from src.mail.sync_store import SyncStore  # noqa: PLC0415
+    from src.teams.constants import MS_PER_DAY  # noqa: PLC0415
+    from src.teams.db import teams_db_for  # noqa: PLC0415
+
+    sync_db = str(tmp_path / "sync_store.db")
+    SyncStore(sync_db)
+    repo = TeamsRepository(TeamsDb(teams_db_for(sync_db)), sync_store_db_path=sync_db)
+    lib_db_path = library_db_for(sync_db)
+    lib_root = Path(library_root_for(sync_db))
+    ldb = LibraryDb(lib_db_path)
+    lrepo = LibraryRepository(ldb)
+    with ldb.transaction() as lconn:
+        mount_id = lrepo.insert_mount(
+            lconn,
+            label="managed",
+            abs_path=str(lib_root),
+            mode=MOUNT_MODES[0],
+            added_at=1_770_000_000.0,
+        )
+
+    acct = "tid-1:8:orgid:1"
+    conv_id = "19:retention-purge@thread.v2"
+    now_ms = 1_770_000_000_000
+    old_ts = now_ms - 45 * MS_PER_DAY
+    fresh_ts = now_ms - 2 * MS_PER_DAY
+
+    repo.upsert_account(account_id=acct, tenant_id="tid-1", user_mri="8:orgid:1")
+    repo.upsert_conversation(
+        {"account_id": acct, "conversation_id": conv_id, "chat_type": "group", "sync_policy_effective": "full"},
+        now_ms=now_ms,
+    )
+    repo.ingest_raw_messages(
+        conv_id,
+        acct,
+        "8:orgid:1",
+        [
+            {
+                "id": str(old_ts),
+                "version": str(old_ts),
+                "from": "8:orgid:2",
+                "messagetype": "RichText/Html",
+                "originalarrivaltime": str(old_ts),
+                "content": "<p>expired message</p>",
+            },
+            {
+                "id": str(fresh_ts),
+                "version": str(fresh_ts),
+                "from": "8:orgid:2",
+                "messagetype": "RichText/Html",
+                "originalarrivaltime": str(fresh_ts),
+                "content": "<p>recent message</p>",
+            },
+        ],
+        now_ms=now_ms,
+    )
+
+    old_msg = repo.get_message(conv_id, old_ts, acct)
+    fresh_msg = repo.get_message(conv_id, fresh_ts, acct)
+    assert old_msg is not None and fresh_msg is not None
+
+    with repo.db.transaction() as tconn:
+        from src.teams.constants import ATTACHMENT_KINDS  # noqa: PLC0415
+
+        old_att = int(
+            tconn.execute(
+                "INSERT INTO teams_attachment (message_rowid, ordinal, kind, name, remote_ref_json, cache_state) "
+                "VALUES (?, 0, ?, 'expired.txt', '{}', 'remote')",
+                (old_msg["id"], ATTACHMENT_KINDS[0]),
+            ).lastrowid
+        )
+        fresh_att = int(
+            tconn.execute(
+                "INSERT INTO teams_attachment (message_rowid, ordinal, kind, name, remote_ref_json, cache_state) "
+                "VALUES (?, 0, ?, 'fresh.txt', '{}', 'remote')",
+                (fresh_msg["id"], ATTACHMENT_KINDS[0]),
+            ).lastrowid
+        )
+
+    old_fid = _seed_library_archive_for_att(
+        lib_db_path, lib_root, mount_id=mount_id, att_id=old_att,
+        rel_path="Teams/expired.txt", text_body="ExpiredRetentionSecret",
+    )
+    fresh_fid = _seed_library_archive_for_att(
+        lib_db_path, lib_root, mount_id=mount_id, att_id=fresh_att,
+        rel_path="Teams/fresh.txt", text_body="FreshRetentionKeep",
+    )
+
+    prune_res = repo.prune_retention(acct, retention_days=30, now_ms=now_ms)
+    assert prune_res["deleted_messages"] == 1
+
+    lconn = ldb.connect()
+    try:
+        assert lconn.execute("SELECT 1 FROM library_file WHERE id=?", (old_fid,)).fetchone() is None
+        assert lconn.execute("SELECT 1 FROM library_chunk WHERE file_id=?", (old_fid,)).fetchone() is None
+        assert lconn.execute("SELECT rowid FROM library_fts WHERE library_fts MATCH ?", ("ExpiredRetentionSecret",)).fetchall() == []
+        assert not (lib_root / "Teams/expired.txt").exists()
+
+        assert lconn.execute("SELECT 1 FROM library_file WHERE id=?", (fresh_fid,)).fetchone() is not None
+        assert len(lconn.execute("SELECT rowid FROM library_fts WHERE library_fts MATCH ?", ("FreshRetentionKeep",)).fetchall()) == 1
+        assert (lib_root / "Teams/fresh.txt").is_file()
+    finally:
+        lconn.close()

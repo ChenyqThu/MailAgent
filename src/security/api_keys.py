@@ -68,6 +68,9 @@ KNOWN_SCOPES: frozenset[str] = frozenset(
         "matters:read",
         "agents:read",
         "agents:run",
+        "teams:read",
+        "teams:draft",
+        "teams:write",
     }
 )
 
@@ -81,6 +84,7 @@ READ_ONLY_SCOPES: tuple[str, ...] = (
     "library:read",
     "matters:read",
     "agents:read",
+    "teams:read",
 )
 
 # 交接 key（全部只读 + 两个触发型执行能力：报告生成 / 手动跑一次自定义 agent）。
@@ -97,6 +101,7 @@ DRAFTER_SCOPES: tuple[str, ...] = (
     "email:read",
     "attachment:read",
     "email:draft",
+    "teams:draft",
 )
 
 # 完整写 key：发信 + 起草。``email:write`` **不隐含** ``email:draft``（has_scopes 是精确
@@ -107,6 +112,8 @@ WRITER_SCOPES: tuple[str, ...] = (
     "attachment:read",
     "email:draft",
     "email:write",
+    "teams:draft",
+    "teams:write",
 )
 
 # 预设名 → scope 组（CLI ``api-key create --preset`` 与设置页「MCP 服务」共用这一份）。
@@ -129,8 +136,10 @@ EXTRA_WRITE_SCOPES: tuple[str, ...] = (
     "email:draft",
     "email:organize",
     "matters:write",
+    "teams:draft",
     "calendar:write",
     "email:write",
+    "teams:write",
 )
 
 # 触发型执行能力（非单纯 read，用于设置页细粒度勾选项分类）。

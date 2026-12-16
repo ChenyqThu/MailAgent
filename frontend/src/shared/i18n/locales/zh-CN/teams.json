@@ -189,6 +189,11 @@
       "removeAttachment": "移除附件 {name}"
     },
     "attachment": {
+      "saveToLibrary": "存入资料库",
+      "savedToLibrary": "已存入资料库",
+      "savedToLibraryToast": "已将附件存入资料库",
+      "alreadyInLibraryToast": "该附件已在资料库中",
+      "saveToLibraryFailed": "存入资料库失败",
       "kind": {
         "image": "图片",
         "file": "文件",
@@ -258,10 +263,18 @@
       "approveFailed": "批准发送失败",
       "discard": "丢弃",
       "audienceConfirmRequired": "此会话含外部成员或超过 10 人，请先勾选确认再发送",
-      "audienceConfirmLabel": "确认发送至「{name}」（{count} 人）"
+      "audienceConfirmLabel": "确认发送至「{name}」（{count} 人）",
+      "crossConvReadSourcesDetail": "内容来源于其他已读会话（{sources}），未在目标会话中读取",
+      "crossConvDefaultDetail": "消息引用的信息未从当前目标会话读取，请注意勿外泄敏感内容"
     },
     "matterLink": {
       "title": "关联 Teams 对话到事项",
+      "createMatterAction": "新建事项",
+      "linkExistingAction": "关联到已有事项",
+      "linkExistingTitle": "关联 Teams 消息到已有事项",
+      "linkExistingDesc": "将「{name}」作为证据关联到进行中的事项。",
+      "createdToast": "已新建事项「{title}」并关联 Teams 消息",
+      "createFailed": "新建事项失败",
       "searchPlaceholder": "搜索事项标题…",
       "linkedBadge": "已关联",
       "linkAction": "关联",
@@ -274,9 +287,9 @@
     "meeting": {
       "sectionLabel": "Teams 会议",
       "openChat": "打开会议聊天",
-      "unlink": "取消关联",
-      "unlinkedToast": "已取消关联 Teams 会议聊天",
-      "unlinkFailed": "取消关联失败",
+      "unlink": "解除关联",
+      "unlinkedToast": "已解除关联 Teams 会议聊天",
+      "unlinkFailed": "解除关联失败",
       "linkChat": "关联 Teams 聊天",
       "linkPickerPlaceholder": "搜索已同步的 Teams 会话…",
       "linkPickerEmpty": "未找到匹配的 Teams 会话",
@@ -296,6 +309,8 @@
       "transcriptSyncFailed": "获取逐字稿失败",
       "transcriptMeta": "{count} 条发言 · {speakers} 位发言人",
       "viewTranscript": "查看逐字稿",
+      "viewInCalendar": "在日历中查看",
+      "transcriptCountBadge": "{count} 份逐字稿",
       "openInLibrary": "在资料库中打开"
     },
     "transcript": {

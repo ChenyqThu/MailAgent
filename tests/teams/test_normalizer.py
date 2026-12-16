@@ -591,3 +591,51 @@ def test_parse_call_recording_transcript_and_purge_from_fts(tmp_path: Path) -> N
     # Ensure converted transcript row was purged from all 3 FTS5 tables
     search_hits = repo.search_messages("scopeId", account_id=ACCOUNT_ID)
     assert search_hits.hits == []
+
+
+def test_normalizer_rejects_spoofed_ams_and_transcript_hostnames() -> None:
+    spoofed_html = (
+        '<p>'
+        '<img src="https://evil.example.com/v1/objects/abc?asyncgw=1" itemtype="http://schema.skype.com/AMSImage">'
+        '<img src="https://evil-asyncgw.com/v1/objects/def">'
+        '<img src="http://us-api.asm.skype.com/v1/objects/insecure">'
+        '<img src="https://statics.teams.cdn.office.net/evergreen-assets/emoji.png" alt="🙂">'
+        '<item type="amsTranscript" uri="https://evil.example.com/asm.skype.com/v1/objects/tr"></item>'
+        '</p>'
+    )
+    res = normalize_message(
+        {
+            "id": "1768922000000",
+            "version": "1768922000000",
+            "conversationid": "19:chat_1@thread.v2",
+            "from": SELF_MRI,
+            "messagetype": "RichText/Html",
+            "content": spoofed_html,
+        },
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    assert res.attachments == []
+    assert "🙂" in res.message.content_text
+
+    valid_html = (
+        '<p>'
+        '<img src="https://as-prod.asyncgw.teams.microsoft.com/v1/objects/ok-1/views/img" itemtype="http://schema.skype.com/AMSImage">'
+        '<item type="amsTranscript" uri="https://us-api.asm.skype.com/v1/objects/tr-1/views/vtt"></item>'
+        '</p>'
+    )
+    res_ok = normalize_message(
+        {
+            "id": "1768922001000",
+            "version": "1768922001000",
+            "conversationid": "19:chat_1@thread.v2",
+            "from": SELF_MRI,
+            "messagetype": "RichText/Html",
+            "content": valid_html,
+        },
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    assert len(res_ok.attachments) == 2
+    assert res_ok.attachments[0].kind == "image"
+    assert res_ok.attachments[1].kind == "recording"

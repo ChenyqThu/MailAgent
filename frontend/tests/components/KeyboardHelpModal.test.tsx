@@ -123,8 +123,7 @@ describe('KeyboardHelpModal', () => {
   test('renders the AI Chat / Groups navigation bindings', () => {
     openKeyboardHelp()
     renderModal()
-    for (const display of ['⌘O', '⌘G']) {
-      expect(screen.getAllByText(display).length, display).toBeGreaterThan(0)
-    }
+    expect(screen.getAllByText('⌘O').length).toBeGreaterThan(0)
+    expect(screen.queryByText('⌘G')).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ Replaces upstream ``chatsvc-new-messages.js`` completely. Runs inside ``serve`` 
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import re
 import time
@@ -54,6 +55,9 @@ _RETENTION_PRUNE_INTERVAL_MS = 3600 * 1000
 _MEETING_LINK_INTERVAL_MS = 15 * 60 * 1000
 _CSA_SYNC_INTERVAL_MS = 30 * 60 * 1000
 _ROSTER_RETRY_INTERVAL_MS = 24 * 3600 * 1000
+_TRANSCRIPT_WINDOW_MS = 48 * 3600 * 1000
+_TRANSCRIPT_COOLDOWN_MS = 6 * 3600 * 1000
+_CONTACT_PROJECTION_INTERVAL_MS = 6 * 3600 * 1000
 _BACKFILL_DONE_SENTINEL = "__DONE__"
 _ONE_ON_ONE_GUIDS_RE = re.compile(
     r"^19:([0-9a-fA-F-]+)_([0-9a-fA-F-]+)@unq\.gbl\.spaces$"
@@ -301,6 +305,10 @@ class TeamsSyncWorker:
         people_resolver: Optional[TeamsPeopleResolver] = None,
         lazy_people_resolver: bool = False,
         meeting_linker: Optional[TeamsMeetingLinker] = None,
+        library_service: Optional[Any] = None,
+        matter_repository: Optional[Any] = None,
+        transcript_service: Optional[Any] = None,
+        digest_engine: Optional[Any] = None,
         activity_state_provider: Optional[Callable[[], str]] = None,
         backfill_min_spacing_sec: float = BACKFILL_MIN_SPACING_SEC,
         backfill_max_requests: int = BACKFILL_MAX_REQUESTS,
@@ -318,6 +326,14 @@ class TeamsSyncWorker:
         self._people_resolver = people_resolver
         self._lazy_people_resolver = bool(lazy_people_resolver)
         self._meeting_linker = meeting_linker
+        self._library_service = library_service
+        self._matter_repository = matter_repository
+        self._transcript_service = transcript_service
+        self._digest_engine = digest_engine
+        self.sync_store_db_path: Optional[str] = (
+            getattr(cfg, "sync_store_db_path", None)
+            or (repo.sync_store_db_path if repo is not None else None)
+        )
         self.activity_state_provider = activity_state_provider or (lambda: ACTIVITY_STATE_BACKGROUND)
         self.backfill_min_spacing_sec = float(backfill_min_spacing_sec)
         self.backfill_max_requests = int(backfill_max_requests)
@@ -356,6 +372,69 @@ class TeamsSyncWorker:
     @meeting_linker.setter
     def meeting_linker(self, value: Optional[TeamsMeetingLinker]) -> None:
         self._meeting_linker = value
+
+    def _resolve_sync_store_db_path(self) -> Optional[str]:
+        return self.sync_store_db_path or getattr(self.cfg, "sync_store_db_path", None) or self.repo.sync_store_db_path
+
+    def _resolve_library_service(self) -> Optional[Any]:
+        if self._library_service is not None:
+            return self._library_service
+        sync_db = self._resolve_sync_store_db_path()
+        if not sync_db:
+            return None
+        try:
+            from src.library.db import resolve_library_db_path, resolve_library_root
+            from src.library.service import LibraryService
+
+            lib_db = resolve_library_db_path(sync_db)
+            if not Path(lib_db).is_file():
+                return None
+            self._library_service = LibraryService(
+                lib_db, resolve_library_root(sync_db), sync_db
+            )
+            return self._library_service
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(f"[teams-sync] optional library service unavailable: {exc}")
+            return None
+
+    def _resolve_matter_repository(self) -> Optional[Any]:
+        if self._matter_repository is not None:
+            return self._matter_repository
+        sync_db = self._resolve_sync_store_db_path()
+        if not sync_db or not Path(sync_db).is_file():
+            return None
+        try:
+            from src.matters.repository import MatterRepository
+
+            self._matter_repository = MatterRepository(sync_db)
+            return self._matter_repository
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(f"[teams-sync] optional matter repository unavailable: {exc}")
+            return None
+
+    def _resolve_transcript_service(self) -> Any:
+        if self._transcript_service is not None:
+            return self._transcript_service
+        from src.teams.transcripts import TeamsTranscriptService
+
+        return TeamsTranscriptService(
+            self.repo,
+            library_service=self._resolve_library_service(),
+            matter_repository=self._resolve_matter_repository(),
+            bridge=self.bridge,
+            sync_store_db_path=self._resolve_sync_store_db_path(),
+        )
+
+    def _resolve_digest_engine(self) -> Any:
+        if self._digest_engine is not None:
+            return self._digest_engine
+        from src.teams.digest import TeamsDigestEngine
+
+        return TeamsDigestEngine(
+            self.repo,
+            matter_repository=self._resolve_matter_repository(),
+            sync_store_db_path=self._resolve_sync_store_db_path(),
+        )
 
     def stop(self) -> None:
         """Signal the worker loop to stop gracefully."""
@@ -789,8 +868,15 @@ class TeamsSyncWorker:
 
             # 7. Lazy people resolution for observed MRIs
             resolver = self.people_resolver
+            new_profiles_resolved = False
             if resolver is not None and observed_mris:
-                await resolver.resolve_mris(sorted(observed_mris), now_ms=ts)
+                sorted_mris = sorted(observed_mris)
+                prev_cached = self.repo.get_cached_persons(
+                    sorted_mris,
+                    min_resolved_at_ms=ts - getattr(resolver, "cache_ttl_ms", 30 * MS_PER_DAY),
+                )
+                resolved_map = await resolver.resolve_mris(sorted_mris, now_ms=ts)
+                new_profiles_resolved = any(m not in prev_cached for m in resolved_map)
                 self.repo.backfill_member_names_from_cache(account_id)
                 self.repo.renormalize_system_events(account_id)
 
@@ -804,6 +890,150 @@ class TeamsSyncWorker:
                         link_res["calendar_view"]["matched"]
                     )
                     self.repo.set_sync_state("meetings.last_linked_ms", str(ts), now_ms=ts)
+
+            # 8b. 48h post-meeting auto transcript pull (D-M6-3, capped at 2/cycle)
+            transcripts_synced = 0
+            if not aborted_early:
+                candidates = self.repo.list_recent_transcript_candidates(
+                    account_id,
+                    since_ms=ts - _TRANSCRIPT_WINDOW_MS,
+                    now_ms=ts,
+                    limit=2,
+                    cooldown_ms=_TRANSCRIPT_COOLDOWN_MS,
+                )
+                if candidates:
+                    transcript_svc = self._resolve_transcript_service()
+                    for cand in candidates:
+                        cid = cand["conversation_id"] if isinstance(cand, dict) else str(cand)
+                        try:
+                            if hasattr(transcript_svc, "sync_for_thread"):
+                                sync_res = await transcript_svc.sync_for_thread(
+                                    cid,
+                                    account_id=account_id,
+                                    bridge=self.bridge,
+                                    priority="p2",
+                                    now_ms=ts,
+                                )
+                            else:
+                                sync_res = await transcript_svc.sync_thread_transcripts(
+                                    cid,
+                                    account_id=account_id,
+                                    bridge=self.bridge,
+                                    priority="p2",
+                                    project_library=True,
+                                    propose_matter_update=True,
+                                    skip_if_forbidden=True,
+                                    now_ms=ts,
+                                )
+                            transcript_obj = (
+                                sync_res.get("transcript") if isinstance(sync_res, dict) else None
+                            )
+                            if isinstance(transcript_obj, dict) and transcript_obj.get("id") is not None:
+                                tid = int(transcript_obj["id"])
+                                lib_id = transcript_obj.get("library_file_id")
+                                if lib_id is None and getattr(transcript_svc, "library_service", None) is not None:
+                                    lib_res = transcript_svc.project_to_library(tid)
+                                    if isinstance(lib_res, dict) and lib_res.get("id") is not None:
+                                        lib_id = int(lib_res["id"])
+                                if (
+                                    "matter_proposals" not in transcript_obj
+                                    and getattr(transcript_svc, "matter_repository", None) is not None
+                                ):
+                                    transcript_svc.propose_matter_updates_for_transcript(
+                                        tid,
+                                        library_file_id=lib_id,
+                                        now_ms=ts,
+                                    )
+                                transcripts_synced += 1
+                            self.repo.set_sync_state(
+                                f"transcript.checked.{account_id}.{cid}", str(ts), now_ms=ts
+                            )
+                        except TeamsBridgeError as exc:
+                            if exc.code in (
+                                "AUTH_REQUIRED",
+                                "REAUTH_REQUIRED",
+                                "SYNC_PAUSED",
+                                "CIRCUIT_OPEN",
+                            ):
+                                aborted_early = True
+                                break
+                            self.repo.set_sync_state(
+                                f"transcript.checked.{account_id}.{cid}", str(ts), now_ms=ts
+                            )
+                            logger.debug(
+                                f"[teams-sync] transcript pull {cid} skipped [{exc.code}]: {exc.message}"
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            self.repo.set_sync_state(
+                                f"transcript.checked.{account_id}.{cid}", str(ts), now_ms=ts
+                            )
+                            logger.warning(f"[teams-sync] transcript pull {cid} failed: {exc}")
+
+            # 8c. Auto Teams file archiving (D-M6-2, max 5 files/cycle when library_service available)
+            files_archived = 0
+            if not aborted_early:
+                lib_svc = self._resolve_library_service()
+                if lib_svc is not None:
+                    try:
+                        from src.teams.attachments_library import TeamsAttachmentLibraryService
+                    except ImportError:
+                        TeamsAttachmentLibraryService = None  # type: ignore[assignment]
+                    if TeamsAttachmentLibraryService is not None:
+                        try:
+                            att_svc = TeamsAttachmentLibraryService(self.repo, self.bridge, lib_svc)
+                            arch_res = att_svc.archive_pending_files(
+                                account_id=account_id, limit=5
+                            )
+                            if inspect.isawaitable(arch_res):
+                                arch_res = await arch_res
+                            if isinstance(arch_res, dict):
+                                files_archived = int(
+                                    arch_res.get("archived")
+                                    or arch_res.get("archived_count")
+                                    or 0
+                                )
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning(f"[teams-sync] file auto-archiving failed: {exc}")
+
+            # 8d. Throttled contact identity suggestions (every 6h or when new profiles resolved)
+            contacts_projected = 0
+            sync_db_for_contacts = self._resolve_sync_store_db_path()
+            if sync_db_for_contacts and Path(sync_db_for_contacts).is_file():
+                last_proj = self.repo.get_sync_state("contacts.last_projected_ms")
+                proj_due = (
+                    new_profiles_resolved
+                    or last_proj is None
+                    or (ts - int(last_proj)) >= _CONTACT_PROJECTION_INTERVAL_MS
+                )
+                if proj_due:
+                    try:
+                        from src.teams.contacts_projection import TeamsContactProjection
+
+                        proj_res = TeamsContactProjection(
+                            self.repo, sync_db_for_contacts
+                        ).sync_contact_suggestions(now_ms=ts)
+                        self.repo.set_sync_state(
+                            "contacts.last_projected_ms", str(ts), now_ms=ts
+                        )
+                        if isinstance(proj_res, dict):
+                            contacts_projected = int(proj_res.get("suggestions_created") or 0)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(f"[teams-sync] contact projection failed: {exc}")
+
+            # 8e. Ongoing digest -> linked matter pending updates
+            digest_proposals = 0
+            try:
+                digest_engine = self._resolve_digest_engine()
+                for lcid in digest_engine.list_linked_conversation_ids():
+                    if digest_engine.should_run_digest(account_id, lcid, now_ms=ts):
+                        digests = digest_engine.recompute_conversation_digests(
+                            account_id, lcid, now_ms=ts
+                        )
+                        digest_proposals += sum(
+                            len(d.get("matter_proposals") or []) for d in digests
+                        )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"[teams-sync] linked digest proposal failed: {exc}")
 
             done_ms = _now_ms()
             self.repo.set_sync_state("teams.last_sync_at_ms", str(done_ms), now_ms=done_ms)
@@ -848,6 +1078,10 @@ class TeamsSyncWorker:
                 "messages_ingested": messages_ingested,
                 "backfill_ran": backfill_did_run,
                 "meetings_linked": meetings_linked,
+                "transcripts_synced": transcripts_synced,
+                "files_archived": files_archived,
+                "contacts_projected": contacts_projected,
+                "digest_proposals": digest_proposals,
             }
         except Exception as exc:  # noqa: BLE001
             self._set_progress(

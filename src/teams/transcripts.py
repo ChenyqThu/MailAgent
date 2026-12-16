@@ -89,17 +89,36 @@ def _format_iso_utc(ms: Optional[int]) -> str:
     return datetime.fromtimestamp(int(ms) / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
+_RAW_TEAMS_ID_RE = re.compile(r"^(?:8:|19:|28:|48:)", re.IGNORECASE)
+_MS_URL_RE = re.compile(r"(?:sharepoint(?:-df|-mil)?\.com|asyncgw\.teams\.microsoft\.com|asm\.skype\.com)", re.IGNORECASE)
+
+
+def _clean_transcript_label(value: Any, *, fallback: str = "") -> str:
+    s = str(value or "").strip()
+    if not s:
+        return fallback
+    if _RAW_TEAMS_ID_RE.match(s) or _MS_URL_RE.search(s):
+        return fallback
+    return s
+
+
 def render_transcript_markdown(detail: Mapping[str, Any]) -> str:
-    """Render deterministic Markdown for ``library.db`` projection."""
-    title = str(detail.get("meeting_title") or "").strip() or "Teams Meeting Transcript"
+    """Render deterministic Markdown for ``library.db`` projection (never leaks raw URLs or 19:/8: IDs)."""
+    transcript_id = int(detail["id"])
+    title = _clean_transcript_label(detail.get("meeting_title"), fallback="Teams Meeting Transcript")
     rec_start = detail.get("recording_start_ms")
     rec_end = detail.get("recording_end_ms")
-    speakers = [str(s) for s in (detail.get("speakers") or []) if str(s).strip()]
+    speakers = [
+        cleaned
+        for s in (detail.get("speakers") or [])
+        if (cleaned := _clean_transcript_label(s, fallback=""))
+    ]
     lines = [
         f"# {title}",
         "",
-        f"- **Transcript ID**: {int(detail['id'])}",
-        f"- **Thread ID**: `{detail['thread_id']}`",
+        f"- **Transcript ID**: {transcript_id}",
+        f"- **Meeting**: {title}",
+        f"- **Reference**: `{_TRANSCRIPT_SOURCE_REF_PREFIX}{transcript_id}`",
         f"- **Source**: `{detail['source']}`",
         f"- **Recorded Start**: {_format_iso_utc(rec_start)}",
     ]
@@ -107,13 +126,11 @@ def render_transcript_markdown(detail: Mapping[str, Any]) -> str:
         lines.append(f"- **Recorded End**: {_format_iso_utc(rec_end)}")
     if speakers:
         lines.append(f"- **Speakers**: {', '.join(speakers)}")
-    if detail.get("document_link"):
-        lines.append(f"- **Source Link**: {detail['document_link']}")
     lines.extend(["", "## Transcript", ""])
 
     for entry in detail.get("entries") or []:
         ts_label = _format_offset_label(int(entry.get("start_offset_ms") or 0))
-        speaker = str(entry.get("speaker_name") or "").strip() or "Speaker"
+        speaker = _clean_transcript_label(entry.get("speaker_name"), fallback="Speaker")
         body = str(entry.get("text") or "").strip()
         if not body:
             continue
@@ -326,8 +343,12 @@ class TeamsTranscriptService:
         ts = _now_ms() if now_ms is None else int(now_ms)
         lib_id = library_file_id if library_file_id is not None else self.get_library_file_id(transcript_id)
 
-        speakers = [str(s) for s in (detail.get("speakers") or []) if str(s).strip()]
-        meeting_title = str(detail.get("meeting_title") or "").strip() or "Teams 会议"
+        speakers = [
+            cleaned
+            for s in (detail.get("speakers") or [])
+            if (cleaned := _clean_transcript_label(s, fallback=""))
+        ]
+        meeting_title = _clean_transcript_label(detail.get("meeting_title"), fallback="Teams 会议")
         summary = (
             f"会议《{meeting_title}》已同步纪要/转录（{int(detail.get('entry_count') or 0)} 条发言"
             + (f"，参会人：{', '.join(speakers[:5])}" if speakers else "")
@@ -344,8 +365,6 @@ class TeamsTranscriptService:
                     "title": f"{meeting_title} (Transcript)",
                 }
             )
-        if detail.get("document_link"):
-            progress_refs.append({"type": "url", "url": str(detail["document_link"])})
 
         change_entry = {
             "id": f"msteams-transcript-progress-{int(transcript_id)}",

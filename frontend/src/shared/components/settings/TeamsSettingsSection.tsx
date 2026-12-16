@@ -28,6 +28,7 @@ export function TeamsSettingsSection(): React.ReactElement {
   const preload = getTeamsPreloadApi()
 
   const ipcQ = useTeamsIpcStatus()
+  // query-optional: 与 IPC 状态互补，读取失败时仍保留设置项渲染
   const statusQ = useTeamsStatus({ enabled: true })
 
   const ipc = ipcQ.data

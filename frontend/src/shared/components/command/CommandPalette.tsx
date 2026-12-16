@@ -124,6 +124,7 @@ export function CommandPalette(): React.ReactElement | null {
     visibleMatterHits: search.visibleMatterHits,
     visibleContactHits: search.visibleContactHits,
     libraryHits: search.libraryHits,
+    teamsHits: search.teamsHits,
     scopeVisibility: search.scopeVisibility,
     failed: search.failed,
     stale: search.stale,
@@ -184,11 +185,13 @@ export function CommandPalette(): React.ReactElement | null {
       id: 'all',
       count:
         search.emailProviderCount +
+        (search.teamsEnabled ? search.teamsHits.length : 0) +
         search.visibleMatterHits.length +
         search.visibleContactHits.length +
         search.libraryHits.length
     },
     { id: 'email', count: search.emailProviderCount },
+    ...(search.teamsEnabled ? [{ id: 'teams', count: search.teamsHits.length } as const] : []),
     ...(search.mattersEnabled
       ? [{ id: 'matter', count: search.visibleMatterHits.length } as const]
       : []),
@@ -359,7 +362,8 @@ export function CommandPalette(): React.ReactElement | null {
           </div>
         )}
 
-        {(search.mattersEnabled || search.contactsEnabled || !IS_WEB) && search.hasQuery ? (
+        {(search.teamsEnabled || search.mattersEnabled || search.contactsEnabled || !IS_WEB) &&
+        search.hasQuery ? (
           <div className="flex shrink-0 items-center gap-1.5 border-b border-ink-border-soft px-4 py-1.5">
             {scopeItems.map((item) => (
               <button

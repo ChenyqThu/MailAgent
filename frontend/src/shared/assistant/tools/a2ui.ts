@@ -324,7 +324,8 @@ export interface TeamsSendApprovalCardProps {
   memberCount?: number
   hasExternalMembers?: boolean
   requiresAudienceConfirm?: boolean
-  crossConversationWarning?: string | null
+  crossConversationWarning?: string | boolean | null
+  readSources?: string[]
   detectedUrls?: string[]
   resolvedMentions?: Array<{ mri: string; displayName: string }>
   audienceConfirmed?: boolean
@@ -763,16 +764,39 @@ export function buildToolA2UIPayload(
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
 
+    const conversationId = asStr(result?.conversation_id) ?? asStr(args.conversation_id) ?? ''
+    const readSources = asStrArray(
+      result?.read_sources ?? result?.readSources ?? args.read_sources ?? args.readSources
+    )
+    const rawCross =
+      result?.cross_conversation_warning ??
+      result?.crossConversationWarning ??
+      args.cross_conversation_warning ??
+      args.crossConversationWarning
+    let crossConversationWarning: string | boolean | null = null
+    if (typeof rawCross === 'string') {
+      crossConversationWarning = rawCross.trim() || null
+    } else if (rawCross === true) {
+      crossConversationWarning = true
+    } else if (
+      rawCross !== false &&
+      readSources.length > 0 &&
+      conversationId.length > 0 &&
+      !readSources.includes(conversationId)
+    ) {
+      crossConversationWarning = true
+    }
+
     const props: TeamsSendApprovalCardProps = {
-      conversationId: asStr(result?.conversation_id) ?? asStr(args.conversation_id) ?? '',
+      conversationId,
       replyRootId:
         typeof args.reply_root_id === 'number' ? args.reply_root_id : undefined,
       quotedMessageId:
         typeof args.quoted_message_id === 'number' ? args.quoted_message_id : undefined,
       bodyMarkdown: asStr(result?.body_markdown) ?? asStr(args.body_markdown) ?? '',
       mentions,
-      conversationName: asStr(result?.conversation_name),
-      chatType: asStr(result?.chat_type),
+      conversationName: asStr(result?.conversation_name) ?? asStr(args.conversation_name),
+      chatType: asStr(result?.chat_type) ?? asStr(args.chat_type),
       memberCount: typeof result?.member_count === 'number' ? result.member_count : undefined,
       hasExternalMembers:
         typeof result?.has_external_members === 'boolean'
@@ -782,10 +806,13 @@ export function buildToolA2UIPayload(
         typeof result?.requires_audience_confirm === 'boolean'
           ? result.requires_audience_confirm
           : undefined,
-      crossConversationWarning: asStr(result?.cross_conversation_warning) ?? null,
+      crossConversationWarning,
+      readSources: readSources.length > 0 ? readSources : undefined,
       detectedUrls: Array.isArray(result?.detected_urls)
         ? asStrArray(result.detected_urls)
-        : undefined,
+        : Array.isArray(args.detected_urls)
+          ? asStrArray(args.detected_urls)
+          : undefined,
       resolvedMentions: resolvedMentions.length > 0 ? resolvedMentions : undefined,
       audienceConfirmed: result?.audience_confirmed === true,
       outboundId: asStr(result?.outbound_id) ?? null,

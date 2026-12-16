@@ -268,9 +268,9 @@ describe('CommandPalette — rendering', () => {
     openPalette()
     renderPalette()
     await waitFor(() => screen.getByRole('combobox'))
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '群聊' } })
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '团队' } })
     await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText('群聊'))
+    await waitFor(() => screen.getByText('团队'))
     expect(screen.queryByText('AI 对话')).toBeNull()
     expect(screen.queryByText('收件箱')).toBeNull()
     vi.useRealTimers()
@@ -730,9 +730,9 @@ describe('CommandPalette — open behaviour', () => {
     openPalette()
     renderPalette()
     fireEvent.change(await waitFor(() => screen.getByRole('combobox')), {
-      target: { value: '群聊' }
+      target: { value: '团队' }
     })
-    fireEvent.click(await waitFor(() => screen.getByText('群聊')))
+    fireEvent.click(await waitFor(() => screen.getByText('团队')))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     act(openPalette)
     const reopened = (await waitFor(() => screen.getByRole('combobox'))) as HTMLInputElement

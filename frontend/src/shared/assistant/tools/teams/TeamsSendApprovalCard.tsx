@@ -49,7 +49,8 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
     queryKey: qk.teams.conversation(data.conversationId),
     queryFn: () => getTeamsApi().getConversation(data.conversationId),
     enabled: Boolean(data.conversationId),
-    staleTime: 15_000
+    staleTime: 15_000,
+    meta: { optional: '会话元数据用于补全名称与成员提示，读取失败时仍可用工具参数审批' }
   })
 
   const conv = convQ.data
@@ -173,7 +174,7 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
         <div className="space-y-2.5" data-testid="teams-send-approval-card">
           <CardParams items={targetParams} />
 
-          {data.crossConversationWarning && (
+          {Boolean(data.crossConversationWarning) && (
             <div
               data-testid="teams-approval-cross-conv-warning"
               className="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/12 px-2.5 py-2 text-aux text-warn"
@@ -181,7 +182,14 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
               <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>
                 {t('chat.teamsSendApproval.crossConvWarning', {
-                  detail: data.crossConversationWarning
+                  detail:
+                    typeof data.crossConversationWarning === 'string'
+                      ? data.crossConversationWarning
+                      : data.readSources && data.readSources.length > 0
+                        ? t('teams.proposals.crossConvReadSourcesDetail', {
+                            sources: data.readSources.join(', ')
+                          })
+                        : t('teams.proposals.crossConvDefaultDetail')
                 })}
               </span>
             </div>

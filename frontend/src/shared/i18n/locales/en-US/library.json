@@ -504,6 +504,13 @@
       "prompt": "About {mention}, I'd like to ask:",
       "attachmentPrompt": "About the attachment “{name}” on the email “{subject}” (attachment ID {id}), I'd like to ask:",
       "attachmentPromptNoSubject": "About the email attachment “{name}” (attachment ID {id}), I'd like to ask:"
+    },
+    "teamsProvenance": {
+      "sourceTranscript": "From Teams meeting transcript",
+      "sourceAttachment": "From Teams file attachment",
+      "fallbackTitle": "Teams conversation",
+      "openConversation": "Open original Teams chat",
+      "viewTranscript": "View structured transcript"
     }
   }
 }

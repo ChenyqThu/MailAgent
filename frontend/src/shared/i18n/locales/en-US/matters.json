@@ -852,7 +852,8 @@
       "tabs": {
         "mail": "Mail & threads",
         "link": "Links",
-        "file": "Attachments"
+        "file": "Attachments",
+        "teams": "Teams"
       },
       "submit": "Link",
       "selected": "{count} selected",
@@ -893,7 +894,18 @@
       "fileEmptyTitle": "No attachments in this matter's mail",
       "fileEmptyHint": "Link some mail with attachments first and they will show up here.",
       "fileLoadFailed": "Couldn't load attachments",
-      "libraryLoadFailed": "Couldn't search the library"
+      "libraryLoadFailed": "Couldn't search the library",
+      "teamsSearchPlaceholder": "Search Teams chats or local messages…",
+      "teamsGroupSuggested": "Suggested Teams conversations",
+      "teamsGroupSuggestedHint": "Matched by matter title and stakeholders",
+      "teamsReasonTitle": "Conversation matches matter title",
+      "teamsReasonStakeholder": "Stakeholder participates in this conversation",
+      "teamsGroupMessages": "Matching Teams messages",
+      "teamsGroupConversations": "Matching Teams conversations",
+      "teamsGroupRecent": "Recent Teams conversations",
+      "teamsLoadFailed": "Couldn't load Teams conversations or messages",
+      "teamsEmptyTitle": "No Teams conversations or messages to link",
+      "teamsEmptyHint": "Try entering keywords to search local Teams messages."
     },
     "relations": {
       "title": "Related matters",

@@ -14,6 +14,7 @@ function resolveBuildTarget(): string | undefined {
 export const IS_WEB = resolveBuildTarget() === 'web'
 
 export const MAX_EMAIL_HITS = 50
+export const MAX_TEAMS_PALETTE_HITS = 5
 export const MAX_JUMP_MAILBOXES = 3
 // 通讯录 WP4「人」组：面板展示 8 条；服务端 limit 取 16 留出客户端滤 hidden 的余量。
 export const MAX_CONTACT_HITS = 8
@@ -36,7 +37,7 @@ export const FIXED_FACETS: ReadonlyArray<{ token: string; labelKey: string }> = 
 ]
 
 /** 可以单独出错、单独重试的几路搜索。 */
-export type PaletteProvider = 'matter' | 'contact' | 'library' | 'email'
+export type PaletteProvider = 'matter' | 'contact' | 'library' | 'email' | 'teams'
 
 export type Group =
   | PaletteProvider

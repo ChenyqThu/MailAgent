@@ -5,9 +5,12 @@
 // 危险操作全收进「更多操作」菜单（🔒 不放行内悬浮危险钮）；「合并」不渲染（WP3）。
 
 import { memo, useRef, useState, type RefObject } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, EyeOff, MoreHorizontal, UsersRound } from 'lucide-react'
+import { ChevronLeft, EyeOff, MessageSquare, MoreHorizontal, UsersRound } from 'lucide-react'
 
+import { getTeamsApi } from '@shared/api/teams'
 import type {
   ContactDetailDto,
   ContactLockableField,
@@ -17,6 +20,7 @@ import type {
 import { CONTACT_FUNCTION_VALUES, CONTACT_SENIORITY_VALUES } from '@shared/api/types/contact'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { useTeamsEnabled } from '@shared/components/teams/hooks'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
@@ -34,7 +38,9 @@ import { asWriteError } from '@shared/lib/ipcErrors'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { openNewCompose } from '@shared/state/compose-new'
+import { useTeamsWorkspace } from '@shared/state/teams'
 import { toastSuccess } from '@shared/state/toast'
 
 import { ContactOrgSection } from './ContactOrgSection'
@@ -49,6 +55,7 @@ import {
   useContactMails,
   useContactMatters,
   useContactPatch,
+  useContactTeamsActivity,
   useContactsApi,
   useInvalidateContact
 } from './hooks'
@@ -67,7 +74,11 @@ import {
   UnsavedMark
 } from './parts'
 import { ContactActionKeys } from './detail/ContactActionKeys'
-import { ContactMailList, ContactMatterList } from './detail/ContactActivityLists'
+import {
+  ContactMailList,
+  ContactMatterList,
+  ContactTeamsList
+} from './detail/ContactActivityLists'
 import { EmailAnchorRow, EnumRow, FieldRow, GenderRow } from './detail/ContactFieldRows'
 
 // ── 档案页 ────────────────────────────────────────────────────────────────────
@@ -228,9 +239,11 @@ function ContactDetailView({
   onMergeRequest
 }: ContactDetailProps): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
   const locale = i18n.language || 'zh-CN'
   const exchangeMetaCls = useCjkMonoSwap('font-mono text-meta', 'text-aux')
   const api = useContactsApi()
+  const teamsEnabled = useTeamsEnabled()
   const invalidate = useInvalidateContact()
   const detailQuery = useContactDetail(contactId, true)
   const detail = detailQuery.data
@@ -244,6 +257,40 @@ function ContactDetailView({
   //   子组件用同一 queryKey 各自再声明一次，react-query 按 key 去重 ⇒ 请求数不变。
   useContactMails(contactId, mailDirection)
   useContactMatters(contactId, true)
+  const teamsActivityQ = useContactTeamsActivity(contactId, teamsEnabled)
+
+  const openTeamsChatMutation = useMutation({
+    mutationFn: async (opts: {
+      existingConvId: string | null
+      primaryMri: string | null
+      email: string | null
+      displayName: string | null
+    }) => {
+      if (opts.existingConvId) {
+        return { conversationId: opts.existingConvId, title: opts.displayName ?? opts.email }
+      }
+      const teamsApi = getTeamsApi()
+      const res = await teamsApi.ensureOneOnOne({
+        contactId,
+        mri: opts.primaryMri ?? undefined,
+        email: opts.email ?? undefined,
+        displayName: opts.displayName ?? undefined
+      })
+      return {
+        conversationId: res.conversationId,
+        title: res.conversation?.displayName ?? opts.displayName ?? opts.email
+      }
+    },
+    onSuccess: (res) => {
+      useTeamsWorkspace.getState().selectConversation(res.conversationId, {
+        title: res.title ?? undefined
+      })
+      void navigate({ to: '/teams' })
+    },
+    onError: (error) => {
+      toastFailure({ title: t('contacts.teams.openChatFailed'), error, t })
+    }
+  })
 
   const [nameEditing, setNameEditing] = useState(false)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
@@ -682,6 +729,30 @@ function ContactDetailView({
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <BackToPerson contactId={contactId} rootRef={dossierRef} />
+            {teamsEnabled &&
+              (teamsActivityQ.data?.oneOnOneConversationId ||
+                teamsActivityQ.data?.primaryMri ||
+                primaryEmail) && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-testid="contact-teams-dm-btn"
+                  pending={openTeamsChatMutation.isPending}
+                  onClick={() =>
+                    openTeamsChatMutation.mutate({
+                      existingConvId: teamsActivityQ.data?.oneOnOneConversationId ?? null,
+                      primaryMri: teamsActivityQ.data?.primaryMri ?? null,
+                      email: primaryEmail,
+                      displayName: detail.display_name
+                    })
+                  }
+                  className="h-7 gap-1 px-2.5 text-aux"
+                >
+                  <MessageSquare size={12} className="text-coral" aria-hidden="true" />
+                  <span>{t('contacts.action.teamsChat')}</span>
+                </Button>
+              )}
             <button
               type="button"
               onClick={compose}
@@ -929,13 +1000,14 @@ function ContactDetailView({
               「我」得能挂进汇报线，画像同理（上面那张卡不再对 self 特判）。 */}
           {detail.kind === 'person' ? <ContactOrgSection detail={detail} /> : null}
 
-          {/* ── 关联邮件 / 关联事项 ── */}
+          {/* ── 关联邮件 / 关联事项 / Teams 往来 ── */}
           <ContactMailList
             contactId={contactId}
             direction={mailDirection}
             onDirectionChange={setMailDirection}
           />
           <ContactMatterList contactId={contactId} />
+          <ContactTeamsList contactId={contactId} />
         </div>
       </div>
     </div>

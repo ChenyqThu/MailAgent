@@ -22,6 +22,7 @@ import { EmailHitRow } from './EmailHitRow'
 import { LibraryHitRow, LibrarySearchWarnings } from './LibraryHitRow'
 import { MatterHitRow } from './MatterHitRow'
 import { PersonHitRow } from './PersonHitRow'
+import { TeamsHitRow } from '@shared/components/search/TeamsHitRow'
 import { HINT_CJK_CLASS, HINT_MONO_CLASS, KBD_CLASS, RowHint } from './PaletteRowHint'
 import { PaletteThinkingPhrases } from './PaletteThinkingPhrases'
 import { EmailSearchFailedTile, ProviderFailedRow } from './PaletteSearchFailed'
@@ -169,6 +170,7 @@ export function CommandPaletteList({
   const { t } = useTranslation()
   const syntaxLabelCls = useCjkMonoSwap('text-micro uppercase tracking-wide', 'text-aux')
   const footerTextCls = useCjkMonoSwap(HINT_MONO_CLASS, HINT_CJK_CLASS)
+  const linkActionCls = useCjkMonoSwap('text-micro', 'text-aux')
   const {
     hasQuery,
     scopeVisibility,
@@ -183,6 +185,10 @@ export function CommandPaletteList({
     libraryHits,
     libraryWarnings,
     isSearchingLibrary,
+    teamsEnabled,
+    teamsHits,
+    teamsWarnings,
+    isSearchingTeams,
     isSearching,
     dedupedHits,
     totalIndexed,
@@ -202,6 +208,8 @@ export function CommandPaletteList({
     activateMatter,
     activateContact,
     activateLibraryFile,
+    activateTeamsHit,
+    openTeamsInSearchPage,
     activateHit,
     switchToPlainSearch
   } = actions
@@ -214,6 +222,7 @@ export function CommandPaletteList({
   const matterStartIdx = startOf('matter')
   const contactStartIdx = startOf('contact')
   const libraryStartIdx = startOf('library')
+  const teamsStartIdx = startOf('teams')
   const aiStartIdx = startOf('ai')
   const emailStartIdx = startOf('email')
   const actionStartIdx = startOf('actions')
@@ -614,6 +623,99 @@ export function CommandPaletteList({
                   {!isSearchingLibrary ? (
                     <div className="text-center text-aux text-ink-fg-3">
                       {t('library.search.emptyHint')}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+
+        {teamsEnabled &&
+        scopeVisibility.showTeams &&
+        hasQuery &&
+        (teamsHits.length > 0 || teamsWarnings.length > 0 || scope === 'teams' || failed.teams) ? (
+          <>
+            <GroupHeader
+              title={t('palette.teams.title')}
+              countLabel={failed.teams ? undefined : String(teamsHits.length)}
+              aside={
+                isSearchingTeams ? (
+                  <>
+                    <Loader2
+                      size={12}
+                      strokeWidth={2}
+                      className="animate-spin text-ink-fg-2 motion-reduce:animate-none"
+                      aria-hidden
+                    />
+                    <span>{t('palette.searching')}</span>
+                  </>
+                ) : undefined
+              }
+            />
+            <LibrarySearchWarnings warnings={teamsWarnings} className="px-5 pb-1 pt-0.5" />
+            {failed.teams ? (
+              <ProviderFailedRow
+                flatIdx={teamsStartIdx}
+                selected={teamsStartIdx === highlight}
+                onRetry={() => retry('teams')}
+              />
+            ) : teamsHits.length > 0 ? (
+              <>
+                <div className="space-y-px px-3">
+                  {teamsHits.map((hit, index) => {
+                    const idx = teamsStartIdx + index
+                    return (
+                      <TeamsHitRow
+                        key={`${hit.conversationId}:${hit.messageId}`}
+                        hit={hit}
+                        flatIdx={idx}
+                        selected={idx === highlight}
+                        setHighlight={ignoreRowEnter}
+                        queryTerms={queryTerms}
+                        onActivate={() => activateTeamsHit(hit)}
+                      />
+                    )
+                  })}
+                </div>
+                <div className="px-5 pt-0.5 pb-1">
+                  <button
+                    type="button"
+                    onClick={openTeamsInSearchPage}
+                    className={cn(
+                      linkActionCls,
+                      'text-ink-fg-2 hover:text-ink-fg inline-flex items-center gap-1 transition'
+                    )}
+                  >
+                    <SearchIcon size={11} strokeWidth={2} className="shrink-0" aria-hidden />
+                    <span>{t('palette.teams.viewInSearch')}</span>
+                  </button>
+                </div>
+              </>
+            ) : teamsWarnings.length === 0 ? (
+              <div className="px-5">
+                <div className="empty-tile">
+                  {isSearchingTeams ? (
+                    <Loader2
+                      size={18}
+                      strokeWidth={1.75}
+                      className="animate-spin text-ink-fg-3 motion-reduce:animate-none"
+                      aria-hidden
+                    />
+                  ) : (
+                    <SearchIcon
+                      size={18}
+                      strokeWidth={1.75}
+                      className="text-ink-fg-3"
+                      aria-hidden
+                    />
+                  )}
+                  <div className="text-aux text-ink-fg-1">
+                    {isSearchingTeams ? t('palette.searching') : t('palette.teams.emptyTitle')}
+                  </div>
+                  {!isSearchingTeams ? (
+                    <div className="text-center text-aux text-ink-fg-3">
+                      {t('palette.teams.emptyHint')}
                     </div>
                   ) : null}
                 </div>

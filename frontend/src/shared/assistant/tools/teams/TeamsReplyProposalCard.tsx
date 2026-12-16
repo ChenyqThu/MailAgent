@@ -69,7 +69,8 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
     queryKey: qk.teams.conversation(data.conversationId),
     queryFn: () => getTeamsApi().getConversation(data.conversationId),
     enabled: Boolean(data.conversationId),
-    staleTime: 15_000
+    staleTime: 15_000,
+    meta: { optional: '会话元数据用于补全名称与类型标签，读取失败时仍可用工具参数审批' }
   })
 
   const conv = convQ.data

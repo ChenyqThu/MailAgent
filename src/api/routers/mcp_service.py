@@ -52,7 +52,7 @@ router = APIRouter(
 UI_KEY_PRESETS: tuple[str, ...] = ("readonly", "handoff", "drafter")
 
 # 额外写权限的风险档（设置页据此给警示色）：会通知其他人或不可撤回的为 high。
-_HIGH_RISK_EXTRAS = frozenset({"calendar:write", "email:write"})
+_HIGH_RISK_EXTRAS = frozenset({"calendar:write", "email:write", "teams:write"})
 
 _AUDIT_LIMIT_MAX = 100
 _PROBE_TIMEOUT_SECONDS = 5.0

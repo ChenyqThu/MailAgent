@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, Hash, RefreshCw, X } from 'lucide-react'
 
 import { getTeamsApi, type TeamsChannelListResponse } from '@shared/api/teams'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
@@ -88,7 +89,15 @@ export function TeamsChannelsPopover({
         </div>
       </div>
 
-      {channels.length === 0 ? (
+      {channelsQ.isPending ? (
+        <p className="py-2 text-center text-aux text-ink-fg-3">{t('common.loading')}</p>
+      ) : channelsQ.isError ? (
+        <QueryErrorState
+          title={t('teams.channels.title')}
+          error={channelsQ.error}
+          onRetry={() => void channelsQ.refetch()}
+        />
+      ) : channels.length === 0 ? (
         <p className="py-2 text-center text-aux text-ink-fg-3">{t('teams.channels.empty')}</p>
       ) : (
         <div className="max-h-56 space-y-1 overflow-y-auto scrollbar-thin">

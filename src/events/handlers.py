@@ -18,7 +18,7 @@ from loguru import logger
 
 from src.config import config
 from src.llm_agent.preprocess_config import get_preprocess_config
-from src.mail.charset_utils import decode_mime_bytes
+from src.mail.charset_utils import decode_text_part
 from src.mail.ingest_provenance import should_suppress_reconcile_notify
 from src.mail.mailbox_semantics import is_sent_mailbox
 from src.mail.sync_store import SyncStore
@@ -1084,13 +1084,9 @@ class EventHandlers:
                 for part in msg.walk():
                     ct = part.get_content_type()
                     if ct == "text/html" and not html_body:
-                        payload = part.get_payload(decode=True)
-                        if payload:
-                            html_body = decode_mime_bytes(payload, part.get_content_charset())
+                        html_body = decode_text_part(part)
                     elif ct == "text/plain" and not plain_body:
-                        payload = part.get_payload(decode=True)
-                        if payload:
-                            plain_body = decode_mime_bytes(payload, part.get_content_charset())
+                        plain_body = decode_text_part(part)
             except Exception as e:
                 logger.warning(f"MIME parse error for {internal_id}: {e}")
 

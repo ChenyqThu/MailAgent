@@ -96,7 +96,7 @@ function ConversationVirtualRow({
         style={selected ? { background: 'var(--sel-wash)' } : undefined}
         className={cn(
           'row flex w-full items-start gap-2.5 rounded-[var(--r-row)] px-2.5 py-2.5 text-left transition-colors duration-fast',
-          selected ? 'row-selected text-ink-fg' : 'text-ink-fg-1 hover:bg-ink-3/70'
+          selected ? 'row-selected acc-select text-ink-fg' : 'text-ink-fg-1 hover:bg-ink-3'
         )}
       >
         <span className="relative mt-0.5 shrink-0">
@@ -112,7 +112,7 @@ function ConversationVirtualRow({
           {conv.isUnread && (
             <span
               aria-label={t('teams.list.unreadDot')}
-              className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-coral/100 ring-2 ring-ink-2"
+              className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-coral/100 ring-2 ring-ink-1"
             />
           )}
         </span>
@@ -192,6 +192,7 @@ export function TeamsConversationList(): React.ReactElement {
   const includeRemote = isSearchMode && remoteQuery === debouncedQuery
 
   const ipcQ = useTeamsIpcStatus()
+  // query-optional: 同步状态条为增强提示，读取失败时不阻断会话列表
   const statusQ = useTeamsStatus({
     enabled: true,
     refetchIntervalMs: (d) => {
@@ -362,13 +363,13 @@ export function TeamsConversationList(): React.ReactElement {
   return (
     <aside
       aria-label={t('nav.domain.teams')}
-      className="flex h-full w-full flex-col border-r border-ink-border-soft bg-ink-2"
+      className="flex h-full w-full flex-col border-r border-ink-border bg-ink-1/55"
     >
       {/* Header + Channels Manager + Manual Sync + Quick Pause Sync toggle */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border-soft px-3 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-lead font-semibold text-ink-fg">{t('nav.domain.teams')}</span>
-          {items.length > 0 && (
+          {!convsQ.isPending && !convsQ.isError && items.length > 0 && (
             <span className="rounded-full bg-ink-3 px-2 py-0.5 font-mono text-micro tabular-nums text-ink-fg-3">
               {items.length}
             </span>
@@ -472,7 +473,7 @@ export function TeamsConversationList(): React.ReactElement {
       {isSyncing && (
         <div
           data-testid="teams-sync-progress-banner"
-          className="shrink-0 border-b border-ink-border-soft bg-coral/5 px-3 py-2 text-aux"
+          className="shrink-0 border-b border-ink-border bg-coral/5 px-3 py-2 text-aux"
         >
           <div className="flex items-center justify-between gap-2 text-ink-fg-1">
             <span className="flex items-center gap-1.5 truncate font-medium">
@@ -516,8 +517,8 @@ export function TeamsConversationList(): React.ReactElement {
         </div>
       )}
 
-      {!isSyncing && statusQ.data?.lastSyncAtMs && (
-        <div className="shrink-0 border-b border-ink-border-soft px-3 py-1 text-aux text-ink-fg-3">
+      {!isSyncing && !convsQ.isPending && !convsQ.isError && statusQ.data?.lastSyncAtMs && (
+        <div className="shrink-0 border-b border-ink-border px-3 py-1 text-aux text-ink-fg-3">
           {t('teams.sync.lastSyncedSummary', {
             time: formatRelativeTime(new Date(statusQ.data.lastSyncAtMs).toISOString(), i18n.language),
             count: items.length
@@ -536,7 +537,7 @@ export function TeamsConversationList(): React.ReactElement {
       )}
 
       {/* Search bar + single-row filter strip */}
-      <div className="shrink-0 space-y-2 border-b border-ink-border-soft px-3 py-2.5">
+      <div className="shrink-0 space-y-2 border-b border-ink-border px-3 py-2.5">
         <div className="relative">
           <Search
             size={13}
@@ -548,7 +549,7 @@ export function TeamsConversationList(): React.ReactElement {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('teams.search.placeholder')}
             aria-label={t('teams.search.placeholder')}
-            className="h-8 border-ink-border-soft bg-ink-3/70 pl-8 pr-7 text-aux focus:border-coral/50"
+            className="h-8 border-ink-border bg-ink-2 pl-8 pr-7 text-aux focus:border-coral/50"
           />
           {searchQuery.length > 0 && (
             <button
@@ -598,7 +599,7 @@ export function TeamsConversationList(): React.ReactElement {
       <div className="min-h-0 flex-1 overflow-hidden">
         {isSearchMode ? (
           <div className="flex h-full flex-col">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border-soft bg-ink-1/40 px-3 py-1.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border bg-ink-1/40 px-3 py-1.5">
               <span className="text-aux text-ink-fg-3">
                 {searchQ.data
                   ? t('teams.search.resultCount', { count: searchQ.data.items.length })

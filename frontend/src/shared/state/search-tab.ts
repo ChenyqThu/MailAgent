@@ -5,17 +5,81 @@
 // 之后：FTS 结果视图由 query + react-query 缓存（qk.palette.*，与 ⌘K 共享）自然回放，
 // AI 结果态直接存活；agentic run 也因此可以**离场续跑**（切走不 abort，回来看结果）。
 //
-// 🔴 有意不持久化（无 localStorage）：需求是「会话内保持」，刷新 / 重启回空态即可。
-// 也因此这里没有形状版本与迁移负担。
-//
-// 这次提升顺带修掉 dev 下的「首次输入被重置」：并行改动落在 router-instance 的
-// import 图（registry.ts 等）时，router-instance 因导出非组件值不能 Fast Refresh，
-// HMR 会重建 router 单例 ⇒ 整棵路由树 remount，组件本地 state 全丢。模块级 store
-// 不在那条失效链里（本文件不 import registry / router），remount 后组件回读即恢复。
+// query / activeTab 是会话内状态（不持久化）；分类标签顺序（tabOrder）通过 localStorage
+// 持久化在 `mailagent.search.tabOrder.v1` 下，并在读取与写入时自动清洗未知或缺失的分类。
 
 import { create } from 'zustand'
 
 import type { SearchAgentPhase, SearchHit } from '@shared/api/types'
+
+export type SearchCategoryId = 'email' | 'teams' | 'library' | 'matters' | 'contacts'
+
+export const DEFAULT_SEARCH_TAB_ORDER: readonly SearchCategoryId[] = [
+  'email',
+  'teams',
+  'library',
+  'matters',
+  'contacts'
+]
+
+export const SEARCH_TAB_ORDER_STORAGE_KEY = 'mailagent.search.tabOrder.v1'
+
+export function isSearchCategoryId(value: unknown): value is SearchCategoryId {
+  return (
+    typeof value === 'string' &&
+    (DEFAULT_SEARCH_TAB_ORDER as readonly string[]).includes(value)
+  )
+}
+
+/** Reconcile a persisted or user-reordered tab list so it always contains every
+ *  canonical SearchCategoryId exactly once, preserving valid order first and
+ *  appending any missing IDs in default order. */
+export function reconcileSearchTabOrder(raw: unknown): SearchCategoryId[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_SEARCH_TAB_ORDER]
+  const seen = new Set<SearchCategoryId>()
+  const out: SearchCategoryId[] = []
+  for (const item of raw) {
+    if (isSearchCategoryId(item) && !seen.has(item)) {
+      seen.add(item)
+      out.push(item)
+    }
+  }
+  for (const id of DEFAULT_SEARCH_TAB_ORDER) {
+    if (!seen.has(id)) {
+      seen.add(id)
+      out.push(id)
+    }
+  }
+  return out
+}
+
+function readPersistedTabOrder(): SearchCategoryId[] {
+  try {
+    const storage =
+      typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+        ? globalThis.localStorage
+        : undefined
+    if (!storage) return [...DEFAULT_SEARCH_TAB_ORDER]
+    const raw = storage.getItem(SEARCH_TAB_ORDER_STORAGE_KEY)
+    if (!raw) return [...DEFAULT_SEARCH_TAB_ORDER]
+    return reconcileSearchTabOrder(JSON.parse(raw) as unknown)
+  } catch {
+    return [...DEFAULT_SEARCH_TAB_ORDER]
+  }
+}
+
+function writePersistedTabOrder(order: readonly SearchCategoryId[]): void {
+  try {
+    const storage =
+      typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+        ? globalThis.localStorage
+        : undefined
+    if (!storage) return
+    storage.setItem(SEARCH_TAB_ORDER_STORAGE_KEY, JSON.stringify(order))
+  } catch {
+    /* ignore storage errors */
+  }
+}
 
 /** AI 态的静止形状。`setQuery` / `beginAiRun` 都从它重置 —— palette 的 onChange
  *  同规则（改 query 即清上一轮 agentic 结果，让普通 FTS 干净接管）。 */
@@ -40,6 +104,8 @@ function abortCurrentRun(): void {
 
 interface SearchTabPageState {
   readonly query: string
+  readonly activeTab: SearchCategoryId
+  readonly tabOrder: SearchCategoryId[]
   readonly aiSearching: boolean
   readonly aiHits: SearchHit[]
   readonly aiSummary: string | null
@@ -48,6 +114,8 @@ interface SearchTabPageState {
   readonly aiPhase: SearchAgentPhase
   readonly aiPhaseDetail: string | null
 
+  setActiveTab(id: SearchCategoryId): void
+  reorderTabs(nextOrder: readonly SearchCategoryId[]): void
   /** 输入 / chip / 历史回放的唯一写入口：写 query + 清 AI 态 + abort 在途 run。 */
   setQuery(next: string): void
   /** 开始一次 agentic run。已在途 → null（并发由这里拦，调用方直接 return）；
@@ -65,7 +133,20 @@ interface SearchTabPageState {
 
 export const useSearchTabPage = create<SearchTabPageState>((set, get) => ({
   query: '',
+  activeTab: 'email',
+  tabOrder: readPersistedTabOrder(),
   ...AI_IDLE,
+
+  setActiveTab(id) {
+    if (!isSearchCategoryId(id)) return
+    set({ activeTab: id })
+  },
+
+  reorderTabs(nextOrder) {
+    const reconciled = reconcileSearchTabOrder(nextOrder)
+    writePersistedTabOrder(reconciled)
+    set({ tabOrder: reconciled })
+  },
 
   setQuery(next) {
     abortCurrentRun()
@@ -109,5 +190,10 @@ export const useSearchTabPage = create<SearchTabPageState>((set, get) => ({
 /** 测试用复位（模块级 controller + store 一起归零）。生产代码不要调。 */
 export function _resetSearchTabForTest(): void {
   abortCurrentRun()
-  useSearchTabPage.setState({ query: '', ...AI_IDLE })
+  useSearchTabPage.setState({
+    query: '',
+    activeTab: 'email',
+    tabOrder: [...DEFAULT_SEARCH_TAB_ORDER],
+    ...AI_IDLE
+  })
 }

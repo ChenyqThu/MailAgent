@@ -2763,6 +2763,18 @@
         "email_write": {
           "label": "Send mail",
           "desc": "Sends real email and cannot be undone. Mail an external agent reads may carry injected instructions, so keep it on \"needs approval\" in the client."
+        },
+        "teams_read": {
+          "label": "Read Teams",
+          "desc": "Read locally synced Teams conversations, messages, attention items, digests, and meeting transcripts."
+        },
+        "teams_draft": {
+          "label": "Draft Teams replies",
+          "desc": "Creates reviewable Teams reply proposals or local drafts without sending."
+        },
+        "teams_write": {
+          "label": "Send Teams messages",
+          "desc": "High-risk: sends real Microsoft Teams messages (enforces confirm=true, rate cap, and 10s undo window). Keep on \"needs approval\" in the client."
         }
       },
       "revealed": {

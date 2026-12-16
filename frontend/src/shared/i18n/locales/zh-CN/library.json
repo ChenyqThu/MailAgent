@@ -504,6 +504,13 @@
       "prompt": "关于 {mention}，我想问：",
       "attachmentPrompt": "关于邮件「{subject}」的附件「{name}」（附件编号 {id}），我想问：",
       "attachmentPromptNoSubject": "关于邮件附件「{name}」（附件编号 {id}），我想问："
+    },
+    "teamsProvenance": {
+      "sourceTranscript": "来自 Teams 会议逐字稿",
+      "sourceAttachment": "来自 Teams 文件附件",
+      "fallbackTitle": "Teams 会话",
+      "openConversation": "打开原 Teams 会话",
+      "viewTranscript": "查看结构化逐字稿"
     }
   }
 }

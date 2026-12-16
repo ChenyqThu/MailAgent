@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, Link2, Search, X } from 'lucide-react'
 
 import { useMattersApi } from '@shared/components/matters/hooks'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -45,7 +46,8 @@ export function TeamsMatterLinkPopover({
   const lookupQ = useQuery({
     queryKey: qk.matters.resourceLookup('msteams', [externalKey]),
     queryFn: () => mattersApi.lookupResourceLinks('msteams', [externalKey]),
-    staleTime: 10_000
+    staleTime: 10_000,
+    meta: { optional: '已关联徽章为增强提示，读取失败时仍可关联事项' }
   })
 
   const mattersQ = useQuery({
@@ -70,7 +72,7 @@ export function TeamsMatterLinkPopover({
         {
           provider: 'msteams',
           external_key: externalKey,
-          kind: 'thread',
+          kind: externalKey.startsWith('msg:') ? 'doc' : 'thread',
           canonical_url: teamsWebUrl || null,
           title: conversationTitle || conversationId,
           confirmed: true
@@ -145,7 +147,15 @@ export function TeamsMatterLinkPopover({
       </div>
 
       <div className="max-h-40 space-y-1 overflow-y-auto scrollbar-thin">
-        {matters.length === 0 ? (
+        {mattersQ.isPending ? (
+          <p className="py-2 text-center text-aux text-ink-fg-3">{t('common.loading')}</p>
+        ) : mattersQ.isError ? (
+          <QueryErrorState
+            title={t('matters.capture.candidatesFailed')}
+            error={mattersQ.error}
+            onRetry={() => void mattersQ.refetch()}
+          />
+        ) : matters.length === 0 ? (
           <p className="py-2 text-center text-aux text-ink-fg-3">{t('teams.matterLink.empty')}</p>
         ) : (
           matters.map((matter) => {

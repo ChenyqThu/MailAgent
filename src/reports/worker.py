@@ -396,32 +396,37 @@ async def run_report_once(
 
         # 事项取数放在 empty 早退之后：没邮件的那天报告整份都不生成，事项也无处可放。
         matter_briefs = _safe_matter_briefs(db_path, win_start_dt, win_end_dt, rid)
+        teams_context = _safe_teams_context(db_path, win_start, win_end, rid)
         try:
             allowlist = connector_tool_allowlist_of(agent)
-            agentic_kwargs: Dict[str, Any] = {
-                "briefs": briefs,
-                "counts": counts,
-                "db_path": db_path,
-                "matter_briefs": matter_briefs,
-                "kos_enabled": kos_is_available(),
-                "cadence": cadence,
-                "now": n,
-                "persona_prompt": agent.get("prompt"),
-                "model": agent.get("model"),
-                "context_docs": _parse_context_docs(agent.get("context_docs_json")),
+            extra_agentic_kwargs: Dict[str, Any] = {}
+            if allowlist:
+                extra_agentic_kwargs["connector_tool_allowlist"] = allowlist
+            if teams_context is not None:
+                extra_agentic_kwargs["teams_context"] = teams_context
+            draft = await agentic_fn(
+                briefs=briefs,
+                counts=counts,
+                db_path=db_path,
+                matter_briefs=matter_briefs,
+                kos_enabled=kos_is_available(),
+                cadence=cadence,
+                now=n,
+                persona_prompt=agent.get("prompt"),
+                model=agent.get("model"),
+                context_docs=_parse_context_docs(agent.get("context_docs_json")),
                 # MCP connector PR3：报告 Agent 的 per-connector 天花板（行的
                 # tool_policy.grant_connectors；未配 → () → 不挂任何 connector 工具）。
-                "connector_grants": connector_grants_of(agent),
-                "client": client,
-            }
-            if allowlist:
-                agentic_kwargs["connector_tool_allowlist"] = allowlist
-            draft = await agentic_fn(**agentic_kwargs)
+                connector_grants=connector_grants_of(agent),
+                client=client,
+                **extra_agentic_kwargs,
+            )
             doc = assemble_report_doc(
                 draft=draft, briefs=briefs, counts=counts, agent_id=agent["id"],
                 cadence=cadence, report_date=report_date, window_start=win_start,
                 window_end=win_end, generated_at=n.isoformat(), model=draft.model, now=n,
-                matter_briefs=matter_briefs,
+                matter_briefs=matter_briefs, teams_context=teams_context,
+                sync_store_db_path=db_path,
             )
             cost_usd = (
                 estimate_cost_usd(
@@ -490,7 +495,8 @@ async def run_report_once(
                 briefs=briefs, counts=counts, agent_id=agent["id"], cadence=cadence,
                 report_date=report_date, window_start=win_start, window_end=win_end,
                 generated_at=n.isoformat(), model="", now=n,
-                matter_briefs=matter_briefs,
+                matter_briefs=matter_briefs, teams_context=teams_context,
+                sync_store_db_path=db_path,
             )
             store.finish_report(
                 rid, status="ready", blocks_json=doc.to_json(), counts_json=counts_json,
@@ -645,6 +651,17 @@ def _safe_matter_briefs(
     except Exception as e:  # noqa: BLE001 — 事项取数不得影响报告生成
         logger.warning(f"[report] {rid} 事项取数失败 → 本次报告不含事项区: {e}")
         return []
+
+
+def _safe_teams_context(
+    db_path: str, window_start: str, window_end: str, rid: str
+) -> Optional[rdata.TeamsReportContext]:
+    """Teams 取数的守护壳：Teams 未启用或取数异常时返回 None（零影响）。"""
+    try:
+        return rdata.fetch_teams_report_context(db_path, window_start, window_end)
+    except Exception as e:  # noqa: BLE001 — Teams 取数不得影响报告生成
+        logger.warning(f"[report] {rid} Teams 取数失败 → 本次报告不含 Teams 区: {e}")
+        return None
 
 
 def _period_bounds(cadence: str, n: datetime) -> Tuple[str, str, str, int]:
@@ -880,8 +897,10 @@ async def _run_aggregate(
             if missing > 0
             else ""
         )
-        matter_briefs = _safe_matter_briefs(
-            db_path, *_period_window(start_date, end_date, n), rid
+        p_start, p_end = _period_window(start_date, end_date, n)
+        matter_briefs = _safe_matter_briefs(db_path, p_start, p_end, rid)
+        teams_context = _safe_teams_context(
+            db_path, p_start.isoformat(), p_end.isoformat(), rid
         )
         run_steps.append(
             {
@@ -893,12 +912,20 @@ async def _run_aggregate(
             }
         )
         try:
+            extra_agg_kwargs: Dict[str, Any] = (
+                {"teams_context": teams_context} if teams_context is not None else {}
+            )
             draft = await aggregate_fn(
-                sub_reports=subs, cadence=cadence, now=gen_now,
+                sub_reports=subs,
+                cadence=cadence,
+                now=gen_now,
                 matter_briefs=matter_briefs,
-                persona_prompt=agent.get("prompt"), model=agent.get("model"),
+                persona_prompt=agent.get("prompt"),
+                model=agent.get("model"),
                 context_docs=_parse_context_docs(agent.get("context_docs_json")),
-                missing_note=missing_note, client=client,
+                missing_note=missing_note,
+                client=client,
+                **extra_agg_kwargs,
             )
             model_used = draft.model
             run_steps.append(
@@ -938,7 +965,8 @@ async def _run_aggregate(
             draft=draft, briefs=[], counts=counts, agent_id=agent["id"],
             cadence=cadence, report_date=report_date, window_start=start_date,
             window_end=end_date, generated_at=gen_now.isoformat(), model=model_used, now=gen_now,
-            matter_briefs=matter_briefs,
+            matter_briefs=matter_briefs, teams_context=teams_context,
+            sync_store_db_path=db_path,
         )
         agg_cost_usd = (
             estimate_cost_usd(

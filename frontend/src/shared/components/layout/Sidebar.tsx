@@ -113,6 +113,7 @@ export function Sidebar(): React.ReactElement {
   const sessionProvenanceEnabled = useSessionProvenanceEnabled()
   const mattersEnabled = useMattersEnabled()
   const teamsEnabled = useTeamsEnabled()
+  // query-optional: 只用来挂导轨角标，读不到就不挂，不显示 0
   const teamsStatus = useTeamsStatus({
     enabled: teamsEnabled,
     refetchIntervalMs: teamsEnabled ? 20_000 : false

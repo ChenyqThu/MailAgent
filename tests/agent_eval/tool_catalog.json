@@ -146,10 +146,10 @@
     "library_delete":          { "domain": "library",    "tier": "edit",    "write": true, "gateway_only": true, "tool_class": "domain_write", "default_approval": "ask" },
     "artifact_write":          { "domain": "library",    "tier": "edit",    "write": true, "gateway_only": true, "headless_excluded": true, "tool_class": "domain_write", "default_approval": "auto" },
     "artifact_publish_bundle": { "domain": "library",    "tier": "edit",    "write": true, "gateway_only": true, "headless_excluded": true, "tool_class": "domain_write", "default_approval": "ask" },
-    "teams_search":            { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "tool_class": "read" },
-    "teams_thread_read":       { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "tool_class": "read" },
-    "teams_digest_read":       { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "tool_class": "read" },
-    "teams_reply_propose":     { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "tool_class": "artifact" },
+    "teams_search":            { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "headless_excluded": true, "tool_class": "read" },
+    "teams_thread_read":       { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "headless_excluded": true, "tool_class": "read" },
+    "teams_digest_read":       { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "headless_excluded": true, "tool_class": "read" },
+    "teams_reply_propose":     { "domain": "teams",      "tier": "silent",  "write": false, "gateway_only": true, "headless_excluded": true, "tool_class": "artifact" },
     "teams_prepare_send":      { "domain": "teams",      "tier": "edit",    "write": true,  "gateway_only": true, "tool_class": "outbound" }
   }
 }

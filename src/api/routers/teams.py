@@ -20,6 +20,7 @@ import asyncio
 import base64
 import binascii
 import hashlib
+import inspect
 import json
 import logging
 import mimetypes
@@ -53,6 +54,8 @@ from src.api.schemas.teams import (
     TeamsChannelFollowBody,
     TeamsChannelFollowData,
     TeamsChannelListData,
+    TeamsContactActivityConversationDto,
+    TeamsContactActivityData,
     TeamsContactDensityItemDto,
     TeamsContactDensityListData,
     TeamsContactSuggestionCreatedDto,
@@ -70,9 +73,15 @@ from src.api.schemas.teams import (
     TeamsDigestListData,
     TeamsDraftBody,
     TeamsDraftData,
+    TeamsEnsureOneOnOneBody,
+    TeamsEnsureOneOnOneData,
+    TeamsLibraryProvenanceDto,
+    TeamsLibraryRefData,
     TeamsMarkSeenBody,
     TeamsMarkSeenData,
     TeamsMeetingByEventData,
+    TeamsMeetingContextData,
+    TeamsMeetingContextEventDto,
     TeamsMeetingLinkCreateBody,
     TeamsMeetingLinkDto,
     TeamsMeetingSyncBody,
@@ -87,8 +96,10 @@ from src.api.schemas.teams import (
     TeamsOutboundListData,
     TeamsOutboundMentionDto,
     TeamsProposalApproveBody,
+    TeamsProposalApproveData,
     TeamsProposalCreateBody,
     TeamsQueueDepthDto,
+    TeamsSaveToLibraryData,
     TeamsSearchData,
     TeamsSearchHitDto,
     TeamsSendApprovedBody,
@@ -333,6 +344,33 @@ def get_teams_contact_projection(
     from src.teams.contacts_projection import TeamsContactProjection
 
     return TeamsContactProjection(repo, sync_store_db_path=str(cfg.sync_store_db_path))
+
+
+def get_teams_attachment_library_service(
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
+) -> Any:
+    """Lazy-import and construct `TeamsAttachmentLibraryService` (M6)."""
+    try:
+        from src.teams.attachments_library import TeamsAttachmentLibraryService
+    except ImportError as exc:
+        raise APIError(
+            "E_NOT_IMPLEMENTED",
+            "Teams attachment library service is not available",
+            http_status=501,
+            source="sqlite",
+        ) from exc
+
+    lib_svc = _optional_library_service(str(cfg.sync_store_db_path), create_if_missing=True)
+    if lib_svc is None:
+        raise APIError(
+            "E_INVALID_STATE",
+            "Library service is unavailable",
+            http_status=503,
+            source="sqlite",
+        )
+    return TeamsAttachmentLibraryService(repo, bridge, lib_svc)
 
 
 # ---------------------------------------------------------------------------
@@ -3053,7 +3091,7 @@ async def create_teams_proposal(
 
 @router.post(
     "/proposals/{outbound_id}/approve",
-    response_model=SuccessEnvelope[TeamsOutboundItemDto],
+    response_model=SuccessEnvelope[TeamsProposalApproveData],
     response_model_exclude_unset=True,
 )
 async def approve_teams_proposal(
@@ -3094,9 +3132,15 @@ async def approve_teams_proposal(
     if not eff_body.strip():
         raise APIError("E_INVALID_ARG", "bodyMarkdown must not be empty", source="sqlite")
 
+    parsed_read_sources = _parse_json_field(existing.get("read_sources_json"), None)
+    read_sources_list = (
+        [str(s).strip() for s in parsed_read_sources if isinstance(s, str) and s.strip()]
+        if isinstance(parsed_read_sources, list)
+        else []
+    )
     audience_confirmed = bool(body.audienceConfirmed) if body is not None else False
     try:
-        await asyncio.to_thread(
+        evaluation = await asyncio.to_thread(
             validate_security_floors,
             outbound_store.db,
             account_id=str(existing["account_id"]),
@@ -3107,7 +3151,7 @@ async def approve_teams_proposal(
             mentions=existing.get("mentions") or (),
             attachments=existing.get("attachments") or (),
             origin=str(existing.get("origin") or "agent"),
-            read_sources=_parse_json_field(existing.get("read_sources_json"), None),
+            read_sources=parsed_read_sources,
             audience_confirmed=audience_confirmed,
             proposed_outbound_id=outbound_id,
             check_rate_floor=True,
@@ -3142,7 +3186,30 @@ async def approve_teams_proposal(
         if dispatched is not None:
             item = dispatched
 
-    return success_payload(_outbound_to_dto(item).model_dump(), request=request, source="sqlite")
+    base_dto = _outbound_to_dto(item)
+    resolved_mentions_dto = [
+        TeamsOutboundMentionDto(
+            mentionType=str(m.get("mentionType") or "person"),  # type: ignore[arg-type]
+            mri=str(m.get("mri") or ""),
+            displayName=str(m.get("displayName") or m.get("mri") or ""),
+        )
+        for m in evaluation.resolved_mentions
+    ]
+    warnings: list[str] = ["cross_conversation_warning"] if evaluation.cross_conversation_warning else []
+    data = TeamsProposalApproveData(
+        **base_dto.model_dump(),
+        conversationName=evaluation.conversation_name,
+        chatType=evaluation.chat_type,
+        memberCount=evaluation.member_count,
+        hasExternalMembers=evaluation.has_external_members,
+        requiresAudienceConfirm=evaluation.requires_audience_confirm,
+        crossConversationWarning=evaluation.cross_conversation_warning,
+        readSources=read_sources_list,
+        warnings=warnings,
+        detectedUrls=evaluation.detected_urls,
+        resolvedMentions=resolved_mentions_dto,
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
 
 
 @router.post(
@@ -3829,5 +3896,345 @@ async def sync_teams_contact_suggestions(
         suggestionsCreated=int(res.get("suggestions_created", 0) or 0),
         suggestionsSkipped=int(res.get("suggestions_skipped", 0) or 0),
         suggestions=suggestions,
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
+
+
+# ---------------------------------------------------------------------------
+# M6 Cross-Domain Ecosystem Linkage Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _extract_bare_orgid(identifier: Optional[str]) -> Optional[str]:
+    if not identifier:
+        return None
+    val = str(identifier).strip().lower()
+    if val.startswith("8:orgid:"):
+        val = val[len("8:orgid:") :]
+    elif val.startswith("orgid:"):
+        val = val[len("orgid:") :]
+    val = val.strip()
+    return val or None
+
+
+def _build_one_on_one_conv_id(mri_a: Optional[str], mri_b: Optional[str]) -> Optional[str]:
+    oid_a = _extract_bare_orgid(mri_a)
+    oid_b = _extract_bare_orgid(mri_b)
+    if not oid_a or not oid_b:
+        return None
+    lo, hi = sorted([oid_a, oid_b])
+    return f"19:{lo}_{hi}@unq.gbl.spaces"
+
+
+def _sanitize_human_title(value: Any, fallback: str = "") -> str:
+    text = str(value or "").strip()
+    if not text or text.lower().startswith(("8:", "19:", "28:", "48:")):
+        return fallback
+    return text
+
+
+@router.get(
+    "/contacts/{contact_id}/activity",
+    response_model=SuccessEnvelope[TeamsContactActivityData],
+    response_model_exclude_unset=True,
+)
+async def get_teams_contact_activity(
+    contact_id: int,
+    request: Request,
+    projection: "TeamsContactProjection" = Depends(get_teams_contact_projection),
+) -> Any:
+    """Return Teams activity summary and shared conversations for a contact."""
+    res = await asyncio.to_thread(projection.get_contact_activity, contact_id)
+    convs_dto = [
+        TeamsContactActivityConversationDto(
+            conversationId=str(c["conversationId"]),
+            displayName=_sanitize_human_title(
+                c.get("displayName"),
+                _fallback_chat_title(str(c.get("chatType") or "group")),
+            ),
+            chatType=str(c.get("chatType") or "group"),  # type: ignore[arg-type]
+            messageCount=int(c.get("messageCount", 0) or 0),
+            lastMessageAtMs=c.get("lastMessageAtMs"),
+            lastMessagePreview=c.get("lastMessagePreview"),
+            memberCount=int(c.get("memberCount", 0) or 0),
+            teamsWebUrl=_build_teams_web_url(
+                str(c["conversationId"]),
+                chat_type=str(c.get("chatType") or "group"),
+                tenant_id=c.get("tenantId"),
+                team_id=c.get("teamId"),
+                display_name=c.get("displayName"),
+            ),
+        )
+        for c in (res.get("conversations") or [])
+    ]
+    data = TeamsContactActivityData(
+        contactId=int(res.get("contactId", contact_id)),
+        emails=[str(e) for e in (res.get("emails") or [])],
+        primaryMri=res.get("primaryMri"),
+        totalMessageCount=int(res.get("totalMessageCount", 0) or 0),
+        lastMessageAtMs=res.get("lastMessageAtMs"),
+        oneOnOneConversationId=res.get("oneOnOneConversationId"),
+        conversations=convs_dto,
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.post(
+    "/attachments/{attachment_id}/save-to-library",
+    response_model=SuccessEnvelope[TeamsSaveToLibraryData],
+    response_model_exclude_unset=True,
+)
+async def save_teams_attachment_to_library(
+    attachment_id: int,
+    request: Request,
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    att_lib_svc: Any = Depends(get_teams_attachment_library_service),
+) -> Any:
+    """Archive a Teams attachment (file or inline image) into `library.db`."""
+    att = await asyncio.to_thread(repo.get_attachment, attachment_id)
+    if att is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"Teams attachment {attachment_id} not found",
+            source="sqlite",
+        )
+    if str(att.get("cache_state") or "") == "gone":
+        raise APIError(
+            "E_MEDIA_GONE",
+            f"Teams attachment {attachment_id} is no longer available",
+            http_status=410,
+            source="sqlite",
+        )
+
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"] and str(att.get("cache_state") or "") != "cached":
+        raise APIError(
+            "E_DISABLED",
+            "Teams integration is disabled",
+            http_status=409,
+            source="bridge",
+        )
+    if runtime["sync_paused"] and str(att.get("cache_state") or "") != "cached":
+        raise APIError(
+            "E_INVALID_STATE",
+            "Teams sync is paused",
+            http_status=503,
+            source="bridge",
+        )
+
+    try:
+        maybe_coro = att_lib_svc.save_attachment_to_library(attachment_id, created_by="user")
+        res = await maybe_coro if inspect.isawaitable(maybe_coro) else maybe_coro
+    except LookupError as exc:
+        raise APIError("E_NOT_FOUND", str(exc), source="sqlite") from exc
+    except FileNotFoundError as exc:
+        raise APIError("E_NOT_FOUND", str(exc), source="sqlite") from exc
+    except ValueError as exc:
+        raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
+    except Exception as exc:
+        raise _map_bridge_error(exc, default_msg="failed to archive Teams attachment to library") from exc
+
+    if not isinstance(res, dict):
+        raise APIError(
+            "E_INTERNAL",
+            "Unexpected response from TeamsAttachmentLibraryService",
+            http_status=500,
+            source="sqlite",
+        )
+    file_id = res.get("fileId") if res.get("fileId") is not None else res.get("file_id")
+    virtual_path = res.get("virtualPath") if res.get("virtualPath") is not None else res.get("virtual_path")
+    already_archived = bool(
+        res.get("alreadyArchived") if "alreadyArchived" in res else res.get("already_archived", False)
+    )
+    if file_id is None or virtual_path is None:
+        raise APIError(
+            "E_INTERNAL",
+            "Attachment archival did not return fileId and virtualPath",
+            http_status=500,
+            source="sqlite",
+        )
+    data = TeamsSaveToLibraryData(
+        fileId=int(file_id),
+        virtualPath=str(virtual_path),
+        alreadyArchived=already_archived,
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.get(
+    "/library-ref",
+    response_model=SuccessEnvelope[TeamsLibraryRefData],
+    response_model_exclude_unset=True,
+)
+async def get_teams_library_ref(
+    request: Request,
+    source_ref: str = Query(..., alias="sourceRef", min_length=1, max_length=512),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+) -> Any:
+    """Resolve Teams provenance metadata for a `library.db` `source_ref`."""
+    try:
+        from src.teams.attachments_library import TeamsAttachmentLibraryService
+    except ImportError as exc:
+        raise APIError(
+            "E_NOT_IMPLEMENTED",
+            "Teams attachment library service is not available",
+            http_status=501,
+            source="sqlite",
+        ) from exc
+
+    def _resolve() -> Any:
+        return TeamsAttachmentLibraryService.resolve_library_provenance(repo, source_ref)
+
+    raw_prov = await asyncio.to_thread(_resolve)
+    if inspect.isawaitable(raw_prov):
+        raw_prov = await raw_prov
+
+    provenance: Optional[TeamsLibraryProvenanceDto] = None
+    if isinstance(raw_prov, dict):
+        chat_type = raw_prov.get("chatType") or raw_prov.get("chat_type")
+        conv_title = raw_prov.get("conversationTitle") or raw_prov.get("conversation_title")
+        provenance = TeamsLibraryProvenanceDto(
+            kind=str(raw_prov.get("kind") or ""),
+            sourceRef=str(raw_prov.get("sourceRef") or raw_prov.get("source_ref") or source_ref),
+            conversationId=raw_prov.get("conversationId") or raw_prov.get("conversation_id"),
+            conversationTitle=_sanitize_human_title(
+                conv_title,
+                _fallback_chat_title(str(chat_type or "group")),
+            )
+            if conv_title is not None
+            else None,
+            chatType=str(chat_type) if chat_type is not None else None,
+            messageId=raw_prov.get("messageId") if raw_prov.get("messageId") is not None else raw_prov.get("message_id"),
+            transcriptId=raw_prov.get("transcriptId") if raw_prov.get("transcriptId") is not None else raw_prov.get("transcript_id"),
+            attachmentId=raw_prov.get("attachmentId") if raw_prov.get("attachmentId") is not None else raw_prov.get("attachment_id"),
+        )
+
+    data = TeamsLibraryRefData(provenance=provenance).model_dump()
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.get(
+    "/conversations/{conversation_id}/meeting-context",
+    response_model=SuccessEnvelope[TeamsMeetingContextData],
+    response_model_exclude_unset=True,
+)
+async def get_teams_conversation_meeting_context(
+    conversation_id: str,
+    request: Request,
+    linker: "TeamsMeetingLinker" = Depends(get_teams_meeting_linker),
+) -> Any:
+    """Return linked calendar event metadata and transcript counts for a Teams conversation."""
+    res = await asyncio.to_thread(linker.get_meeting_context_for_conversation, conversation_id)
+    raw_ev = res.get("linkedEvent")
+    linked_event: Optional[TeamsMeetingContextEventDto] = None
+    if isinstance(raw_ev, dict) and raw_ev.get("icalUid"):
+        linked_event = TeamsMeetingContextEventDto(
+            eventId=raw_ev.get("eventId"),
+            icalUid=str(raw_ev["icalUid"]),
+            summary=raw_ev.get("summary"),
+            dtstart=raw_ev.get("dtstart"),
+            dtend=raw_ev.get("dtend"),
+            organizer=raw_ev.get("organizer"),
+        )
+    data = TeamsMeetingContextData(
+        linkedEvent=linked_event,
+        transcriptsCount=int(res.get("transcriptsCount", 0) or 0),
+        latestTranscriptId=res.get("latestTranscriptId"),
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.post(
+    "/conversations/ensure-one-on-one",
+    response_model=SuccessEnvelope[TeamsEnsureOneOnOneData],
+    response_model_exclude_unset=True,
+)
+async def ensure_teams_one_on_one_conversation(
+    body: TeamsEnsureOneOnOneBody,
+    request: Request,
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
+    projection: "TeamsContactProjection" = Depends(get_teams_contact_projection),
+) -> Any:
+    """Ensure a 1:1 Teams conversation exists for a contact/MRI/email and return its ID."""
+    conv_id = str(body.conversationId or "").strip() or None
+    target_mri: Optional[str] = None
+    resolved_name: Optional[str] = _sanitize_human_title(body.displayName) or None
+
+    primary_acct = await asyncio.to_thread(repo.get_primary_account)
+    if conv_id is None:
+        target_mri, cache_name = await asyncio.to_thread(
+            projection.resolve_one_on_one_target,
+            contact_id=body.contactId,
+            mri=body.mri,
+            email=body.email,
+        )
+        if not resolved_name and cache_name:
+            resolved_name = _sanitize_human_title(cache_name) or None
+        if primary_acct is None or not target_mri:
+            raise APIError(
+                "E_NOT_FOUND",
+                "Could not resolve a Teams identity for 1:1 conversation",
+                source="sqlite",
+            )
+        conv_id = _build_one_on_one_conv_id(primary_acct.get("user_mri"), target_mri)
+        if not conv_id:
+            raise APIError(
+                "E_INVALID_ARG",
+                "Target user MRI does not have a valid Azure AD object ID",
+                source="sqlite",
+            )
+    elif not conv_id.endswith("@unq.gbl.spaces"):
+        raise APIError(
+            "E_INVALID_ARG",
+            "conversationId must be a valid 1:1 @unq.gbl.spaces ID",
+            source="sqlite",
+        )
+
+    existing = await asyncio.to_thread(repo.get_conversation, conv_id)
+    if existing is not None:
+        data = TeamsEnsureOneOnOneData(
+            conversationId=conv_id,
+            created=False,
+            conversation=_conversation_to_dto(existing),
+        ).model_dump()
+        return success_payload(data, request=request, source="sqlite")
+
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"]:
+        raise APIError("E_DISABLED", "Teams integration is disabled", http_status=409, source="bridge")
+    if runtime["sync_paused"]:
+        raise APIError("E_INVALID_STATE", "Teams sync is paused", http_status=503, source="bridge")
+
+    try:
+        res = await bridge.ensure_one_on_one(conv_id)
+    except Exception as exc:
+        raise _map_bridge_error(exc, default_msg="failed to ensure Teams 1:1 conversation") from exc
+
+    final_conv_id = str((res or {}).get("conversationId") or conv_id)
+    if primary_acct is not None:
+        def _upsert_conv() -> Optional[dict[str, Any]]:
+            repo.upsert_conversation(
+                {
+                    "account_id": str(primary_acct["account_id"]),
+                    "conversation_id": final_conv_id,
+                    "chat_type": "oneOnOne",
+                    "display_name": resolved_name or _fallback_chat_title("oneOnOne"),
+                    "sync_policy_effective": "full",
+                    "member_count": 2,
+                }
+            )
+            return repo.get_conversation(final_conv_id)
+
+        conv_row = await asyncio.to_thread(_upsert_conv)
+    else:
+        conv_row = None
+
+    data = TeamsEnsureOneOnOneData(
+        conversationId=final_conv_id,
+        created=bool((res or {}).get("created", True)),
+        conversation=_conversation_to_dto(conv_row) if conv_row is not None else None,
     ).model_dump()
     return success_payload(data, request=request, source="sqlite")

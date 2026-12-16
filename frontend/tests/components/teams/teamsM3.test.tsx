@@ -543,6 +543,53 @@ describe('TeamsSendApprovalCard 10 Structural Security Floors & A2UI', () => {
     )
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
   })
+
+  test('preserves boolean cross_conversation_warning in A2UI and warns pre-run from args.read_sources', async () => {
+    const argsWithReadSources = {
+      conversation_id: mockConv.conversationId,
+      body_markdown: 'Following up on the customer escalation.',
+      read_sources: ['19:other@thread.v2']
+    }
+
+    // 1) Post-run boolean true must NOT be dropped by asStr()
+    const postPayload = buildToolA2UIPayload('teams_prepare_send', {
+      args: argsWithReadSources,
+      result: {
+        conversation_id: mockConv.conversationId,
+        cross_conversation_warning: true,
+        read_sources: ['19:other@thread.v2']
+      }
+    })
+    expect(postPayload?.props.crossConversationWarning).toBe(true)
+    expect(postPayload?.props.readSources).toEqual(['19:other@thread.v2'])
+
+    // 2) Pre-run (result undefined): args.read_sources omitting target triggers warning BEFORE approval
+    const prePayload = buildToolA2UIPayload('teams_prepare_send', {
+      args: argsWithReadSources,
+      result: undefined
+    })
+    expect(prePayload?.props.crossConversationWarning).toBe(true)
+
+    const partProps = {
+      toolCallId: 'tc-teams-cross',
+      toolName: 'teams_prepare_send',
+      args: argsWithReadSources,
+      result: undefined,
+      approval: { id: 'apr-cross' },
+      status: { type: 'requires-action', reason: 'tool-calls' },
+      respondToApproval: vi.fn().mockResolvedValue(undefined)
+    } as unknown as ToolCallMessagePartProps
+
+    render(
+      <Wrapper>
+        <TeamsSendApprovalCard {...partProps} />
+      </Wrapper>
+    )
+
+    const banner = await screen.findByTestId('teams-approval-cross-conv-warning')
+    expect(banner.textContent).toContain('19:other@thread.v2')
+    expect(banner.textContent).not.toContain('true')
+  })
 })
 
 describe('/today Teams attention drawer integration', () => {

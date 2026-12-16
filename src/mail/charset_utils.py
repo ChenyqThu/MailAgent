@@ -7,7 +7,17 @@
 解码 — 超集对合法子集字节的解码结果逐字节一致, 仅对子集外字节有差异, 零回归.
 """
 
+import quopri
 from typing import Optional
+
+_ENCODED_CTES = frozenset({
+    "quoted-printable",
+    "base64",
+    "x-uuencode",
+    "uuencode",
+    "uue",
+    "x-uue",
+})
 
 # 声明 charset (lower + 去引号) → Python codec 超集
 _SUPERSET_CODEC = {
@@ -67,15 +77,61 @@ def decode_mime_bytes(payload: bytes, charset: Optional[str]) -> str:
         return payload.decode("utf-8", errors="replace")
 
 
+def _encode_unicode_payload(raw: str, charset: Optional[str]) -> tuple[bytes, str]:
+    """已解码 Unicode str 按声明 charset 编码回 bytes; 字符集不兼容时退回 utf-8."""
+    codec = normalize_charset(charset)
+    try:
+        return raw.encode(codec), codec
+    except (LookupError, UnicodeEncodeError):
+        return raw.encode("utf-8", errors="replace"), "utf-8"
+
+
+def decode_part_payload(part) -> Optional[bytes]:
+    """叶子 MIME part → bytes, 修复 message_from_string 下 8bit 文本附件落入 raw-unicode-escape."""
+    if part.is_multipart():
+        return None
+    cte = str(part.get("content-transfer-encoding", "") or "").strip().lower()
+    raw = getattr(part, "_payload", None)
+    if isinstance(raw, str):
+        try:
+            bpayload = raw.encode("ascii", "surrogateescape")
+        except UnicodeEncodeError:
+            encoded, _ = _encode_unicode_payload(raw, part.get_content_charset())
+            if cte not in _ENCODED_CTES:
+                return encoded
+            if cte == "quoted-printable":
+                return quopri.decodestring(encoded)
+        else:
+            if cte not in _ENCODED_CTES:
+                return bpayload
+    return part.get_payload(decode=True)
+
+
 def decode_text_part(part) -> str:
     """text/* MIME part → str, 取代 ``EmailMessage.get_content()`` 的解码步.
 
     ``get_content()`` 内部 ``content.decode(声明charset, errors='replace')``,
-    gb2312 声明 + GBK 字节会产出 U+FFFD. payload 为 None (罕见结构) 时
-    fallback 原 ``get_content()`` 行为 (调用方均为 policy.default 的
-    EmailMessage).
+    gb2312 声明 + GBK 字节会产出 U+FFFD; 另外 ``message_from_string`` 解析出的
+    8bit 非 ASCII str 走 ``get_payload(decode=True)`` 会触发 stdlib 的
+    ``raw-unicode-escape`` 编码退化.
     """
+    if part.is_multipart():
+        return ""
+    cte = str(part.get("content-transfer-encoding", "") or "").strip().lower()
+    raw = getattr(part, "_payload", None)
+    if isinstance(raw, str):
+        try:
+            bpayload = raw.encode("ascii", "surrogateescape")
+        except UnicodeEncodeError:
+            if cte not in _ENCODED_CTES:
+                return raw
+            if cte == "quoted-printable":
+                encoded, codec = _encode_unicode_payload(raw, part.get_content_charset())
+                return decode_mime_bytes(quopri.decodestring(encoded), codec)
+        else:
+            if cte not in _ENCODED_CTES:
+                return decode_mime_bytes(bpayload, part.get_content_charset())
     payload = part.get_payload(decode=True)
     if payload is None:
-        return part.get_content()
+        return part.get_content() if hasattr(part, "get_content") else ""
     return decode_mime_bytes(payload, part.get_content_charset())

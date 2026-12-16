@@ -852,7 +852,8 @@
       "tabs": {
         "mail": "邮件与会话",
         "link": "链接",
-        "file": "附件"
+        "file": "附件",
+        "teams": "Teams"
       },
       "submit": "关联",
       "selected": "已选 {count} 项",
@@ -893,7 +894,18 @@
       "fileEmptyTitle": "本事项的邮件里没有附件",
       "fileEmptyHint": "先在「邮件与会话」页关联带附件的邮件，它们的附件就会出现在这里。",
       "fileLoadFailed": "没能读取附件",
-      "libraryLoadFailed": "没能搜索资料库"
+      "libraryLoadFailed": "没能搜索资料库",
+      "teamsSearchPlaceholder": "搜索 Teams 会话或本地消息…",
+      "teamsGroupSuggested": "建议的 Teams 会话",
+      "teamsGroupSuggestedHint": "按事项标题与干系人匹配",
+      "teamsReasonTitle": "会话名称或内容匹配事项主题",
+      "teamsReasonStakeholder": "干系人在该会话中有互动",
+      "teamsGroupMessages": "匹配的 Teams 消息",
+      "teamsGroupConversations": "匹配的 Teams 会话",
+      "teamsGroupRecent": "最近的 Teams 会话",
+      "teamsLoadFailed": "没能读取 Teams 会话或消息",
+      "teamsEmptyTitle": "没有可关联的 Teams 会话或消息",
+      "teamsEmptyHint": "试试输入关键词搜索本地 Teams 消息。"
     },
     "relations": {
       "title": "关联事项",

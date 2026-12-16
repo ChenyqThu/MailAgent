@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from loguru import logger
 
 from src.models import CalendarEvent, EventStatus, Attendee
+from src.mail.charset_utils import decode_text_part
 
 
 @dataclass
@@ -137,9 +138,8 @@ class ICalendarParser:
             # 遍历 MIME 部分，查找 text/calendar
             for part in msg.walk():
                 if part.get_content_type() == 'text/calendar':
-                    payload = part.get_payload(decode=True)
-                    if payload:
-                        ical_content = payload.decode('utf-8', errors='replace')
+                    ical_content = decode_text_part(part)
+                    if ical_content:
                         return self._parse_icalendar(ical_content)
 
             return None

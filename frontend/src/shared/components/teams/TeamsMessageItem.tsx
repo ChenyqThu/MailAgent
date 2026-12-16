@@ -1,12 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  BookmarkPlus,
+  Briefcase,
+  Check,
   ChevronDown,
   ChevronRight,
   CornerUpLeft,
   ExternalLink,
   FileText,
   ImageOff,
+  Link2,
+  Loader2,
   MessageSquare,
   Phone,
   Reply,
@@ -16,6 +21,7 @@ import {
 } from 'lucide-react'
 
 import {
+  getTeamsApi,
   resolveTeamsMediaUrl,
   type TeamsAttachmentDto,
   type TeamsMessageDto,
@@ -25,8 +31,15 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 
 import { TeamsAvatar } from './TeamsAvatar'
+import {
+  TeamsCreateMatterFromMessageDialog,
+  TeamsLinkMessageToMatterDialog,
+  type TeamsMatterActionTarget
+} from './TeamsMessageMatterActions'
 import {
   cleanTeamsHumanLabel,
   formatTeamsTimeShort,
@@ -34,6 +47,66 @@ import {
   parseTeamsReactions,
   sanitizeTeamsHtml
 } from './teamsMessageHelpers'
+
+function SaveToLibraryButton({
+  attachmentId
+}: {
+  attachmentId: number
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const handleSave = async (e: React.MouseEvent): Promise<void> => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (saving || saved) return
+    const api = getTeamsApi()
+    if (typeof api.saveAttachmentToLibrary !== 'function') return
+    setSaving(true)
+    try {
+      const res = await api.saveAttachmentToLibrary(attachmentId)
+      setSaved(true)
+      toastSuccess(
+        res.alreadyArchived
+          ? t('teams.attachment.alreadyInLibraryToast')
+          : t('teams.attachment.savedToLibraryToast')
+      )
+    } catch (error) {
+      toastFailure({ title: t('teams.attachment.saveToLibraryFailed'), error, t })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      data-testid="teams-att-save-library-btn"
+      disabled={saving || saved}
+      onClick={(e) => {
+        void handleSave(e)
+      }}
+      className={cn(
+        'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-aux transition-colors',
+        saved
+          ? 'bg-ok/15 text-ok'
+          : 'bg-ink-3/80 text-ink-fg-2 hover:bg-coral/15 hover:text-coral disabled:opacity-60'
+      )}
+    >
+      {saving ? (
+        <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+      ) : saved ? (
+        <Check size={11} aria-hidden="true" />
+      ) : (
+        <BookmarkPlus size={11} aria-hidden="true" />
+      )}
+      <span>
+        {saved ? t('teams.attachment.savedToLibrary') : t('teams.attachment.saveToLibrary')}
+      </span>
+    </button>
+  )
+}
 
 function TeamsLazyImage({
   attachment
@@ -54,20 +127,23 @@ function TeamsLazyImage({
 
   const src = resolveTeamsMediaUrl(attachment.mediaUrl, attachment.id)
   return (
-    <a
-      href={src}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="block max-w-sm overflow-hidden rounded-md border border-ink-border bg-ink-2"
-    >
-      <img
-        src={src}
-        alt={attachment.name ?? t('teams.message.imageAlt')}
-        loading="lazy"
-        onError={() => setFailed(true)}
-        className="max-h-72 w-auto object-contain"
-      />
-    </a>
+    <div className="inline-flex flex-col items-start gap-1">
+      <a
+        href={src}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block max-w-sm overflow-hidden rounded-md border border-ink-border bg-ink-2"
+      >
+        <img
+          src={src}
+          alt={attachment.name ?? t('teams.message.imageAlt')}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="max-h-72 w-auto object-contain"
+        />
+      </a>
+      <SaveToLibraryButton attachmentId={attachment.id} />
+    </div>
   )
 }
 
@@ -92,7 +168,11 @@ function TeamsAttachmentChip({
     >
       <FileText size={12} className="shrink-0 text-ink-fg-3" aria-hidden="true" />
       <span className="max-w-[200px] truncate">{attachment.name ?? kindLabel.text}</span>
-      {isGone && <span className="text-ink-fg-3">({t('teams.message.mediaGone')})</span>}
+      {isGone ? (
+        <span className="text-ink-fg-3">({t('teams.message.mediaGone')})</span>
+      ) : (
+        <SaveToLibraryButton attachmentId={attachment.id} />
+      )}
     </div>
   )
 }
@@ -169,6 +249,8 @@ export interface TeamsMessageItemProps {
   onThreadReply?: (rootMessageId: number, preview: string) => void
   onAiDraftReply?: (message: TeamsMessageDto) => void
   onRecallMessage?: (message: TeamsMessageDto) => void
+  onCreateMatter?: (message: TeamsMessageDto) => void
+  onLinkMatter?: (message: TeamsMessageDto) => void
 }
 
 export function TeamsMessageItem({
@@ -183,10 +265,27 @@ export function TeamsMessageItem({
   onQuoteReply,
   onThreadReply,
   onAiDraftReply,
-  onRecallMessage
+  onRecallMessage,
+  onCreateMatter,
+  onLinkMatter
 }: TeamsMessageItemProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const [repliesExpanded, setRepliesExpanded] = useState(false)
+  const [fallbackMatterAction, setFallbackMatterAction] = useState<{
+    mode: 'create' | 'link'
+    target: TeamsMatterActionTarget
+  } | null>(null)
+
+  const buildFallbackTarget = (msg: TeamsMessageDto): TeamsMatterActionTarget => ({
+    conversationId: msg.conversationId,
+    conversationTitle: msg.conversationId,
+    messageId: msg.messageId,
+    senderMri: msg.senderMri,
+    senderName: msg.senderName,
+    contentText: msg.contentText,
+    subject: msg.subject,
+    teamsWebUrl: msg.teamsWebUrl
+  })
 
   const sanitizedHtml = useMemo(() => {
     if (message.deletedAtMs !== null || !message.contentHtml) return null
@@ -394,6 +493,46 @@ export function TeamsMessageItem({
               </button>
             </HoverTip>
           )}
+          {!isDeleted && (
+            <>
+              <HoverTip asChild text={t('teams.matterLink.createMatterAction')}>
+                <button
+                  type="button"
+                  data-testid="teams-msg-create-matter-btn"
+                  aria-label={t('teams.matterLink.createMatterAction')}
+                  onClick={() => {
+                    if (onCreateMatter) onCreateMatter(message)
+                    else
+                      setFallbackMatterAction({
+                        mode: 'create',
+                        target: buildFallbackTarget(message)
+                      })
+                  }}
+                  className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+                >
+                  <Briefcase size={12} />
+                </button>
+              </HoverTip>
+              <HoverTip asChild text={t('teams.matterLink.linkExistingAction')}>
+                <button
+                  type="button"
+                  data-testid="teams-msg-link-matter-btn"
+                  aria-label={t('teams.matterLink.linkExistingAction')}
+                  onClick={() => {
+                    if (onLinkMatter) onLinkMatter(message)
+                    else
+                      setFallbackMatterAction({
+                        mode: 'link',
+                        target: buildFallbackTarget(message)
+                      })
+                  }}
+                  className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+                >
+                  <Link2 size={12} />
+                </button>
+              </HoverTip>
+            </>
+          )}
           {!isDeleted && message.isFromMe && onRecallMessage && (
             <HoverTip asChild text={t('teams.message.recall')}>
               <button
@@ -490,6 +629,8 @@ export function TeamsMessageItem({
                       onQuoteReply={onQuoteReply}
                       onAiDraftReply={onAiDraftReply}
                       onRecallMessage={onRecallMessage}
+                      onCreateMatter={onCreateMatter}
+                      onLinkMatter={onLinkMatter}
                     />
                   ))}
                 </div>
@@ -614,6 +755,8 @@ export function TeamsMessageItem({
                         onQuoteReply={onQuoteReply}
                         onAiDraftReply={onAiDraftReply}
                         onRecallMessage={onRecallMessage}
+                        onCreateMatter={onCreateMatter}
+                        onLinkMatter={onLinkMatter}
                       />
                     ))}
                   </div>
@@ -622,6 +765,19 @@ export function TeamsMessageItem({
             )}
           </div>
         </div>
+      )}
+
+      {fallbackMatterAction?.mode === 'create' && (
+        <TeamsCreateMatterFromMessageDialog
+          target={fallbackMatterAction.target}
+          onClose={() => setFallbackMatterAction(null)}
+        />
+      )}
+      {fallbackMatterAction?.mode === 'link' && (
+        <TeamsLinkMessageToMatterDialog
+          target={fallbackMatterAction.target}
+          onClose={() => setFallbackMatterAction(null)}
+        />
       )}
     </article>
   )

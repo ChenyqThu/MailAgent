@@ -493,6 +493,7 @@
       "scope": {
         "all": "All",
         "email": "Email",
+        "teams": "Teams",
         "matter": "Matters",
         "contact": "Contacts",
         "library": "Library"
@@ -517,6 +518,14 @@
       "showKnown": "Show only people you correspond with",
       "lockName": "Lock the name so cleanup leaves it alone",
       "unlockName": "Unlock the name"
+    },
+    "teams": {
+      "title": "Teams",
+      "emptyTitle": "No matching Teams messages",
+      "emptyHint": "Try a conversation name, sender, or message keyword",
+      "viewInSearch": "View Teams results in Search",
+      "unknownConversation": "Teams conversation",
+      "unknownSender": "Unknown member"
     },
     "history": {
       "title": "Recent searches",
@@ -1238,6 +1247,17 @@
     },
     "footer": {
       "ai24h": "AI usage, last 24 hours"
+    }
+  },
+  "searchCategories": {
+    "ariaLabel": "Search category tabs",
+    "dragHint": "Drag to reorder search tabs",
+    "tabs": {
+      "email": "Email",
+      "teams": "Teams",
+      "library": "Library",
+      "matters": "Matters",
+      "contacts": "Contacts"
     }
   }
 }

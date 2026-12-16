@@ -31,6 +31,7 @@ import {
 import { markAsRead } from './api/chatsvc-readstatus'
 import { getCalendarView } from './api/calendar-api'
 import { getFavoritesRaw, getMyTeamsAndChannels } from './api/csa-api'
+import { downloadGraphFile } from './api/graph-files-api'
 import { fetchMediaBytes, type MediaAuthMode } from './api/media-proxy'
 import { fetchUserAvatar, resolveProfiles } from './api/profile-api'
 import { searchMessages } from './api/substrate-api'
@@ -493,6 +494,66 @@ export async function handleBridgeRequest(
         return
       }
       sendOk(res, result.value)
+      return
+    }
+
+    // Graph / SharePoint file download (binary stream, P2 default, overrideable to P0)
+    if (method === 'POST' && pathname === '/internal/v1/files/download') {
+      const body = await readJsonBody(req)
+      const shareUrl =
+        typeof body.shareUrl === 'string' && body.shareUrl.trim() ? body.shareUrl.trim() : undefined
+      const siteId =
+        typeof body.siteId === 'string' && body.siteId.trim() ? body.siteId.trim() : undefined
+      const driveId =
+        typeof body.driveId === 'string' && body.driveId.trim() ? body.driveId.trim() : undefined
+      const itemId =
+        typeof body.itemId === 'string' && body.itemId.trim() ? body.itemId.trim() : undefined
+
+      let maxBytes: number | undefined
+      if (body.maxBytes !== undefined) {
+        if (typeof body.maxBytes !== 'number' || !Number.isFinite(body.maxBytes) || body.maxBytes <= 0) {
+          sendErr(res, createError('INVALID_INPUT', 'maxBytes must be a positive number'), 400)
+          return
+        }
+        maxBytes = body.maxBytes
+      }
+
+      let priority: PriorityLane = 'P2_BACKFILL'
+      if (body.priority !== undefined) {
+        if (typeof body.priority !== 'string') {
+          sendErr(res, createError('INVALID_INPUT', 'priority must be p0 or p2'), 400)
+          return
+        }
+        const lower = body.priority.toLowerCase()
+        if (lower === 'p0' || lower === 'p0_interactive') priority = 'P0_INTERACTIVE'
+        else if (lower === 'p2' || lower === 'p2_backfill') priority = 'P2_BACKFILL'
+        else if (lower === 'p1' || lower === 'p1_delta') priority = 'P1_DELTA'
+        else {
+          sendErr(res, createError('INVALID_INPUT', 'priority must be p0 or p2'), 400)
+          return
+        }
+      }
+
+      const result = await downloadGraphFile({
+        shareUrl,
+        siteId,
+        driveId,
+        itemId,
+        maxBytes,
+        priority
+      })
+      if (!result.ok) {
+        const { httpStatus, ...cleanErr } = result.error
+        sendErr(res, cleanErr, httpStatus)
+        return
+      }
+      res.writeHead(200, {
+        'Content-Type': result.value.contentType,
+        'Content-Length': String(result.value.size),
+        'X-File-Size': String(result.value.size),
+        'Cache-Control': 'no-store'
+      })
+      res.end(result.value.body)
       return
     }
 

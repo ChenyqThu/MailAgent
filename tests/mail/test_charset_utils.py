@@ -135,3 +135,140 @@ class TestReaderEndToEnd:
         assert email_obj is not None
         assert TRAD in email_obj.content
         assert "�" not in email_obj.content
+
+
+class TestEightBitMimeStringParsing:
+    """1000031857 乱码回归: message_from_string + CTE=8bit 非 ASCII 不得退化为 raw-unicode-escape."""
+
+    FINGERPRINT = (
+        "OMADA INTEL · 竞品重大发布\n"
+        "MikroTik全线涨价，Omada迎替代窗口\n"
+        "ID: 1ykrj3t · r/mikrotik · Trigger at 2026-12-15 · 🟡 P2 级\n"
+        "📢 核心舆情概要 EXECUTIVE BRIEF\n"
+        "hAP ax³ 涨 57.58%"
+    )
+
+    @staticmethod
+    def _raw_8bit_html_bytes(body_html: str) -> bytes:
+        return (
+            "Subject: [Omada Pulse P2 Alert] 1ykrj3t\r\n"
+            "MIME-Version: 1.0\r\n"
+            'Content-Type: text/html; charset="utf-8"\r\n'
+            "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            f"{body_html}"
+        ).encode("utf-8")
+
+    def test_decode_text_part_8bit_utf8_from_string_and_bytes(self):
+        raw = self._raw_8bit_html_bytes(f"<p>{self.FINGERPRINT}</p>")
+        msg_str = email.message_from_string(raw.decode("utf-8"), policy=policy.default)
+        msg_bytes = email.message_from_bytes(raw, policy=policy.default)
+
+        for decoded in (decode_text_part(msg_str), decode_text_part(msg_bytes)):
+            assert "竞品重大发布" in decoded
+            assert "OMADA INTEL · 竞品重大发布" in decoded
+            assert "📢 核心舆情概要 EXECUTIVE BRIEF" in decoded
+            assert "🟡 P2 级" in decoded
+            assert "hAP ax³ 涨 57.58%" in decoded
+            assert "\\u7ade" not in decoded
+            assert "\\U0001f4e2" not in decoded
+            assert "\ufffd" not in decoded
+
+    def test_decode_text_part_8bit_gb2312_declared_from_bytes_uses_gb18030(self):
+        raw = (
+            b'Content-Type: text/html; charset="gb2312"\r\n'
+            b"Content-Transfer-Encoding: 8bit\r\n\r\n"
+            + TRAD.encode("gb18030")
+        )
+        msg = email.message_from_bytes(raw, policy=policy.default)
+        out = decode_text_part(msg)
+        assert out == TRAD
+        assert "\ufffd" not in out
+
+    def test_decode_text_part_8bit_gb2312_declared_from_unicode_string_no_mojibake(self):
+        """AppleScript source 等已解码 Unicode str 即使头声明 charset=gb2312 也不得二次误解码."""
+        source = (
+            'Content-Type: text/html; charset="gb2312"\r\n'
+            "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            "<p>你好世界</p>"
+        )
+        msg = email.message_from_string(source, policy=policy.default)
+        out = decode_text_part(msg)
+        assert out == "<p>你好世界</p>"
+        assert "浣犲ソ" not in out
+
+    def test_decode_text_part_quoted_printable_with_raw_unicode_in_string(self):
+        """QP 含未转义非 ASCII (’ / ►) 时保留字符且正确解 =3D."""
+        source = (
+            'Content-Type: text/html; charset="utf-8"\r\n'
+            "Content-Transfer-Encoding: quoted-printable\r\n\r\n"
+            '<a href="https://example.com?a=3D1">Enroll Now\xa0► Plan’s</a>'
+        )
+        msg = email.message_from_string(source, policy=policy.default)
+        out = decode_text_part(msg)
+        assert 'href="https://example.com?a=1"' in out
+        assert "Enroll Now\xa0► Plan’s" in out
+        assert "\\u25ba" not in out
+        assert "\\u2019" not in out
+
+    def test_decode_text_part_compat32_message_from_string(self):
+        """compat32 (events/handlers.py 形态) 下 8bit UTF-8 同样不退化."""
+        raw = self._raw_8bit_html_bytes(f"<p>{self.FINGERPRINT}</p>")
+        msg = email.message_from_string(raw.decode("utf-8"))
+        out = decode_text_part(msg)
+        assert "📢 核心舆情概要 EXECUTIVE BRIEF" in out
+        assert "hAP ax³ 涨 57.58%" in out
+        assert "\\u7ade" not in out
+        assert "\ufffd" not in out
+
+    def test_parse_email_source_8bit_multipart_and_single_part(self):
+        multipart_source = (
+            "MIME-Version: 1.0\r\n"
+            "Message-ID: <1000031857@example.com>\r\n"
+            "Subject: [Omada Pulse P2 Alert] 1ykrj3t\r\n"
+            "From: community_review.erd@tp-link.com.hk\r\n"
+            "To: lucien.chen@omadanetworks.com\r\n"
+            "Date: Tue, 15 Dec 2026 00:07:47 +0000\r\n"
+            'Content-Type: multipart/alternative; boundary="ALT"\r\n\r\n'
+            "--ALT\r\n"
+            'Content-Type: text/plain; charset="utf-8"\r\n'
+            "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            "请使用支持 HTML 的邮件客户端查看此邮件。\r\n"
+            "--ALT\r\n"
+            'Content-Type: text/html; charset="utf-8"\r\n'
+            "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            f"<html><body><p>{self.FINGERPRINT}</p></body></html>\r\n"
+            "--ALT--\r\n"
+        )
+        email_obj = EmailReader().parse_email_source(
+            source=multipart_source, message_id="<1000031857@example.com>"
+        )
+        assert email_obj is not None
+        assert email_obj.content_type == "text/html"
+        assert "OMADA INTEL · 竞品重大发布" in email_obj.content
+        assert "📢 核心舆情概要 EXECUTIVE BRIEF" in email_obj.content
+        assert "🟡 P2 级" in email_obj.content
+        assert "hAP ax³ 涨 57.58%" in email_obj.content
+        assert "\\u7ade" not in email_obj.content
+        assert "\\U0001f4e2" not in email_obj.content
+        assert "\ufffd" not in email_obj.content
+
+        single_plain_source = (
+            "MIME-Version: 1.0\r\n"
+            "Message-ID: <1000031857-plain@example.com>\r\n"
+            "Subject: Plain 8bit\r\n"
+            "From: sender@example.com\r\n"
+            "To: me@example.com\r\n"
+            'Content-Type: text/plain; charset="utf-8"\r\n'
+            "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            f"{self.FINGERPRINT}\r\n"
+        )
+        plain_obj = EmailReader().parse_email_source(
+            source=single_plain_source, message_id="<1000031857-plain@example.com>"
+        )
+        assert plain_obj is not None
+        assert plain_obj.content_type == "text/plain"
+        assert "OMADA INTEL · 竞品重大发布" in plain_obj.content
+        assert "📢 核心舆情概要 EXECUTIVE BRIEF" in plain_obj.content
+        assert "hAP ax³ 涨 57.58%" in plain_obj.content
+        assert "\\u7ade" not in plain_obj.content
+        assert "\ufffd" not in plain_obj.content

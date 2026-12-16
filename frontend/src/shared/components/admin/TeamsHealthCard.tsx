@@ -49,6 +49,7 @@ export function TeamsHealthCard(): React.ReactElement | null {
   const teamsEnabled = useTeamsEnabled()
   const enabledFlag = Boolean(teamsEnabled || ipcQ.data?.enabled || ipcQ.data?.hasSession)
 
+  // query-optional: 与 IPC 健康状态互补，后台未就绪时按 IPC/降级态展示
   const statusQ = useTeamsStatus({
     enabled: enabledFlag,
     refetchIntervalMs: enabledFlag ? 10_000 : false

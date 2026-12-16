@@ -71,6 +71,7 @@ EXPECTED_DEFAULT_AUTO = {
 # 供应链两卡 / custom-agent CRUD（run_now 除外）。
 EXPECTED_FIXED_ASK = {
     "email_prepare_send",
+    "teams_prepare_send",
     "run_command",
     "skill_install",
     "skill_install_confirm",

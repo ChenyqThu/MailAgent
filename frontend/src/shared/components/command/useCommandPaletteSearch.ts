@@ -6,6 +6,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { extractTerms } from '@shared/lib/highlight_terms'
 import type { MailboxSummary, SearchHit } from '@shared/api/types'
+import { getTeamsApi, type TeamsSearchHitDto } from '@shared/api/teams'
 import type { Matter, MatterResourceLookupResponse } from '@shared/api/types/matter'
 import type { ContactRowDto } from '@shared/api/types/contact'
 import type { LibrarySearchHit } from '@shared/api/types/library'
@@ -13,6 +14,7 @@ import { useMattersApi, useMattersEnabled } from '@shared/components/matters/hoo
 import { useContactsApi, useContactsEnabled } from '@shared/components/contacts/hooks'
 import { useLibraryApi } from '@shared/components/library/hooks'
 import { useProgressiveLibrarySearch } from '@shared/components/library/useProgressiveLibrarySearch'
+import { useTeamsEnabled } from '@shared/components/teams/hooks'
 import {
   type ProgressiveEmailSearchResult,
   useProgressiveEmailSearch
@@ -31,6 +33,7 @@ import {
   IS_WEB,
   MAX_CONTACT_HITS,
   MAX_EMAIL_HITS,
+  MAX_TEAMS_PALETTE_HITS,
   type PaletteProvider
 } from './commandPaletteTypes'
 
@@ -43,6 +46,7 @@ export interface UseCommandPaletteSearchOptions {
 }
 
 export interface UseCommandPaletteSearchResult {
+  teamsEnabled: boolean
   mattersEnabled: boolean
   contactsEnabled: boolean
   debouncedRaw: string
@@ -67,6 +71,9 @@ export interface UseCommandPaletteSearchResult {
   libraryHits: Array<LibrarySearchHit & { id: number }>
   libraryWarnings: string[]
   isSearchingLibrary: boolean
+  teamsHits: TeamsSearchHitDto[]
+  teamsWarnings: string[]
+  isSearchingTeams: boolean
   /** 哪几路搜索失败了、没有结果可显示。 */
   failed: Readonly<Record<PaletteProvider, boolean>>
   /** 哪几路显示的还是上一次查询的结果。 */
@@ -86,6 +93,7 @@ export function useCommandPaletteSearch({
 }: UseCommandPaletteSearchOptions): UseCommandPaletteSearchResult {
   const { t } = useTranslation()
   const mailApi = useMailApi()
+  const teamsEnabled = useTeamsEnabled()
   const mattersApi = useMattersApi()
   const mattersEnabled = useMattersEnabled()
   const contactsApi = useContactsApi()
@@ -217,7 +225,26 @@ export function useCommandPaletteSearch({
     libraryQ.isPlaceholderData || IS_WEB ? [] : (libraryQ.data?.warnings ?? [])
   const isSearchingLibrary = (libraryQ.isFetching || libraryQ.isEnhancing) && hasQuery
 
+  const teamsQ = useQuery({
+    queryKey: [...qk.teams.search(normalised, null, false), 'palette'] as const,
+    queryFn: () => getTeamsApi().search({ q: normalised, limit: MAX_TEAMS_PALETTE_HITS }),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    enabled: open && teamsEnabled && hasQuery
+  })
+  const teamsHits: TeamsSearchHitDto[] = useMemo(
+    () =>
+      teamsEnabled && hasQuery
+        ? (teamsQ.data?.items ?? []).slice(0, MAX_TEAMS_PALETTE_HITS)
+        : [],
+    [teamsEnabled, hasQuery, teamsQ.data?.items]
+  )
+  const teamsWarnings: string[] =
+    !teamsEnabled || teamsQ.isPlaceholderData ? [] : (teamsQ.data?.warnings ?? [])
+  const isSearchingTeams = teamsEnabled && teamsQ.isFetching && hasQuery
+
   const { refetch: refetchEmail } = searchQ
+  const { refetch: refetchTeams } = teamsQ
   const { refetch: refetchMatters } = mattersQ
   const { refetch: refetchContacts } = contactsQ
   const { refetch: refetchLibrary } = libraryQ
@@ -225,16 +252,18 @@ export function useCommandPaletteSearch({
     (provider: PaletteProvider): void => {
       const refetch = {
         email: refetchEmail,
+        teams: refetchTeams,
         matter: refetchMatters,
         contact: refetchContacts,
         library: refetchLibrary
       }[provider]
       void refetch()
     },
-    [refetchEmail, refetchMatters, refetchContacts, refetchLibrary]
+    [refetchEmail, refetchTeams, refetchMatters, refetchContacts, refetchLibrary]
   )
 
   const emailFailed = hasQuery && searchQ.isError
+  const teamsFailed = hasQuery && teamsEnabled && teamsQ.isError && teamsQ.data === undefined
   const mattersFailed =
     hasQuery && mattersEnabled && mattersQ.isError && mattersQ.data === undefined
   const contactsFailed =
@@ -244,31 +273,34 @@ export function useCommandPaletteSearch({
   const failed = useMemo(
     () => ({
       email: emailFailed,
+      teams: teamsFailed,
       matter: mattersFailed,
       contact: contactsFailed,
       library: libraryFailed
     }),
-    [emailFailed, mattersFailed, contactsFailed, libraryFailed]
+    [emailFailed, teamsFailed, mattersFailed, contactsFailed, libraryFailed]
   )
 
   const behind = liveQuery !== normalised
   const emailStale = behind || searchQ.isPlaceholderData
+  const teamsStale = behind || teamsQ.isPlaceholderData
   const mattersStale = behind || mattersQ.isPlaceholderData
   const contactsStale = behind || contactsQ.isPlaceholderData
   const libraryStale = behind || libraryQ.isPlaceholderData
   const stale = useMemo(
     () => ({
       email: emailStale,
+      teams: teamsStale,
       matter: mattersStale,
       contact: contactsStale,
       library: libraryStale
     }),
-    [emailStale, mattersStale, contactsStale, libraryStale]
+    [emailStale, teamsStale, mattersStale, contactsStale, libraryStale]
   )
   const isSettling =
     liveQuery !== '' &&
     (behind ||
-      [searchQ, mattersQ, contactsQ, libraryQ].some(
+      [searchQ, teamsQ, mattersQ, contactsQ, libraryQ].some(
         (q) => q.isFetching && (q.data === undefined || q.isPlaceholderData)
       ))
 
@@ -308,6 +340,7 @@ export function useCommandPaletteSearch({
   })
 
   return {
+    teamsEnabled,
     mattersEnabled,
     contactsEnabled,
     debouncedRaw,
@@ -332,6 +365,9 @@ export function useCommandPaletteSearch({
     libraryHits,
     libraryWarnings,
     isSearchingLibrary,
+    teamsHits,
+    teamsWarnings,
+    isSearchingTeams,
     failed,
     stale,
     isSettling,

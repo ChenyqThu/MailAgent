@@ -10,12 +10,89 @@ import { getBridgeUserAgent } from '../utils/api-config'
 
 export type MediaAuthMode = 'skypetoken' | 'bearer_teams' | 'bearer_graph'
 
+const SKYPETOKEN_MEDIA_HOST_SUFFIXES = [
+  '.asyncgw.teams.microsoft.com',
+  '.asm.skype.com'
+] as const
+
+const BEARER_TEAMS_EXACT_HOSTS = new Set<string>([
+  'teams.microsoft.com',
+  'teams.cloud.microsoft',
+  'teams.chat.microsoft.com',
+  'teams.live.com',
+  'teams.microsoft.us',
+  'dod.teams.microsoft.us',
+  'chatsvcagg.teams.microsoft.com',
+  'presence.teams.microsoft.com',
+  'api.spaces.skype.com',
+  'substrate.office.com',
+  'ic3.teams.office.com'
+])
+
+const BEARER_TEAMS_HOST_SUFFIXES = ['.ng.msg.teams.microsoft.com'] as const
+
+function assertMediaHostForAuthMode(
+  parsed: URL,
+  authMode: MediaAuthMode
+): Result<void, BridgeError> {
+  const rawHost = parsed.hostname.toLowerCase()
+  const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost
+
+  if (authMode === 'skypetoken') {
+    const okHost = SKYPETOKEN_MEDIA_HOST_SUFFIXES.some(
+      (suffix) => host.endsWith(suffix) && host.length > suffix.length
+    )
+    if (!okHost) {
+      return err(
+        createError(
+          'HOST_NOT_ALLOWED',
+          `Host "${host}" is not allowed for authMode=skypetoken`
+        )
+      )
+    }
+    return ok(undefined)
+  }
+
+  if (authMode === 'bearer_graph') {
+    if (host !== 'graph.microsoft.com') {
+      return err(
+        createError(
+          'HOST_NOT_ALLOWED',
+          `Host "${host}" is not allowed for authMode=bearer_graph`
+        )
+      )
+    }
+    return ok(undefined)
+  }
+
+  if (authMode === 'bearer_teams') {
+    const okHost =
+      BEARER_TEAMS_EXACT_HOSTS.has(host) ||
+      BEARER_TEAMS_HOST_SUFFIXES.some(
+        (suffix) => host.endsWith(suffix) && host.length > suffix.length
+      )
+    if (!okHost) {
+      return err(
+        createError(
+          'HOST_NOT_ALLOWED',
+          `Host "${host}" is not allowed for authMode=bearer_teams`
+        )
+      )
+    }
+    return ok(undefined)
+  }
+
+  return err(createError('INVALID_INPUT', `Unsupported authMode: ${String(authMode)}`))
+}
+
 export async function fetchMediaBytes(
   rawUrl: string,
   authMode: MediaAuthMode
 ): Promise<Result<{ body: Buffer; contentType: string; status: number }, BridgeError>> {
   const allowed = assertAllowedCredentialHost(rawUrl)
   if (!allowed.ok) return allowed
+  const modeAllowed = assertMediaHostForAuthMode(allowed.value, authMode)
+  if (!modeAllowed.ok) return modeAllowed
 
   const buildHeaders = async (): Promise<Result<Record<string, string>, BridgeError>> => {
     const base: Record<string, string> = { 'User-Agent': getBridgeUserAgent() }

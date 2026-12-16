@@ -518,6 +518,169 @@ class TeamsReportContext:
     attention_open_count: int = 0
     attention_items: List[Dict[str, Any]] = field(default_factory=list)
     top_conversations: List[Dict[str, Any]] = field(default_factory=list)
+    meetings_attended_count: int = 0
+    transcripts_archived_count: int = 0
+    recent_meetings: List[Dict[str, Any]] = field(default_factory=list)
+
+
+_TEAMS_CHAT_TYPE_FALLBACK = {
+    "oneOnOne": "Teams 私聊",
+    "meeting": "Teams 会议",
+    "channel": "Teams 频道",
+    "notes": "Notes",
+    "group": "Teams 群聊",
+}
+
+
+def sanitize_teams_human_label(raw: Any, fallback: str = "") -> str:
+    """Strip raw Teams MRI / thread IDs (``19:...``, ``8:orgid:...``) from display labels."""
+    from src.teams.normalizer import _RAW_MRI_RE, _clean_human_name
+
+    s = str(raw or "").strip()
+    if not s:
+        return fallback
+    cleaned = _clean_human_name(s)
+    if not cleaned:
+        return fallback
+    stripped = _RAW_MRI_RE.sub("", cleaned).strip(" ·,-")
+    return stripped or fallback
+
+
+def is_teams_runtime_enabled(
+    sync_store_db_path: Optional[str] = None,
+    *,
+    enabled: Optional[bool] = None,
+) -> bool:
+    """Resolve runtime Teams gate: ``teams_store.db::teams_sync_state('teams.enabled')`` first,
+    falling back to ``app_config.teams_enabled`` ONLY when unset.
+    """
+    if enabled is not None:
+        return bool(enabled)
+
+    import os
+    import urllib.parse
+
+    from src.config import config as app_config
+    from src.teams.db import resolve_teams_db_path
+
+    try:
+        effective_sync = sync_store_db_path or getattr(app_config, "sync_store_db_path", "")
+        teams_db_path = resolve_teams_db_path(effective_sync) if effective_sync else ""
+    except Exception:  # noqa: BLE001
+        teams_db_path = ""
+
+    if teams_db_path and os.path.isfile(teams_db_path):
+        try:
+            quoted = urllib.parse.quote(os.path.abspath(teams_db_path))
+            conn = sqlite3.connect(f"file:{quoted}?mode=ro", uri=True, timeout=5.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                has_state = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='teams_sync_state'"
+                ).fetchone()
+                if has_state is not None:
+                    row = conn.execute(
+                        "SELECT value FROM teams_sync_state WHERE key = 'teams.enabled' LIMIT 1"
+                    ).fetchone()
+                    if row is not None and row["value"] is not None:
+                        lowered = str(row["value"]).strip().lower()
+                        if lowered in ("1", "true", "yes", "on"):
+                            return True
+                        if lowered in ("0", "false", "no", "off"):
+                            return False
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            pass
+
+    return bool(getattr(app_config, "teams_enabled", False))
+
+
+def _resolve_teams_conv_title(
+    conn: sqlite3.Connection,
+    *,
+    account_id: Optional[str],
+    conversation_id: str,
+    display_name: Any = None,
+    topic: Any = None,
+    team_name: Any = None,
+    chat_type: Any = None,
+    cache: Optional[Dict[str, str]] = None,
+) -> str:
+    if cache is not None and conversation_id in cache:
+        return cache[conversation_id]
+
+    ct = str(chat_type or "group").strip()
+    disp = sanitize_teams_human_label(display_name)
+    top = sanitize_teams_human_label(topic)
+    tname = sanitize_teams_human_label(team_name)
+
+    title = ""
+    if ct == "channel":
+        ch_label = disp or top
+        if tname and ch_label and tname.lower() != ch_label.lower() and tname.lower() not in ch_label.lower():
+            title = f"{tname} · {ch_label}"
+        else:
+            title = ch_label or tname
+    elif ct == "notes":
+        title = disp or top or "Notes"
+    else:
+        title = disp or top
+
+    if not title and account_id:
+        self_mri = (
+            account_id.split(":", 1)[1].strip().lower()
+            if ":" in account_id
+            else ""
+        )
+        try:
+            member_rows = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(tm.display_name, ''), NULLIF(pc.display_name, '')) AS name,
+                       LOWER(tm.mri) AS mri
+                  FROM teams_conversation_member tm
+                  LEFT JOIN teams_person_cache pc ON LOWER(pc.mri) = LOWER(tm.mri)
+                 WHERE tm.account_id = ? AND tm.conversation_id = ?
+                 LIMIT 6
+                """,
+                (account_id, conversation_id),
+            ).fetchall()
+            peer_names: List[str] = []
+            for mr in member_rows:
+                mri = str(mr["mri"] or "")
+                if self_mri and mri == self_mri:
+                    continue
+                cleaned = sanitize_teams_human_label(mr["name"])
+                if cleaned and cleaned not in peer_names:
+                    peer_names.append(cleaned)
+            if not peer_names:
+                msg_rows = conn.execute(
+                    """
+                    SELECT DISTINCT COALESCE(NULLIF(m.sender_name, ''), NULLIF(pc.display_name, '')) AS name
+                      FROM teams_message m
+                      LEFT JOIN teams_person_cache pc ON LOWER(pc.mri) = LOWER(m.sender_mri)
+                     WHERE m.account_id = ? AND m.conversation_id = ?
+                       AND m.is_from_me = 0 AND m.deleted_at_ms IS NULL
+                     ORDER BY m.message_id DESC
+                     LIMIT 5
+                    """,
+                    (account_id, conversation_id),
+                ).fetchall()
+                for mr in msg_rows:
+                    cleaned = sanitize_teams_human_label(mr["name"])
+                    if cleaned and cleaned not in peer_names:
+                        peer_names.append(cleaned)
+            if peer_names:
+                title = peer_names[0] if ct == "oneOnOne" else ", ".join(peer_names[:3])
+        except sqlite3.Error:
+            pass
+
+    if not title:
+        title = _TEAMS_CHAT_TYPE_FALLBACK.get(ct, "Teams 会话")
+
+    if cache is not None:
+        cache[conversation_id] = title
+    return title
 
 
 def fetch_teams_report_context(
@@ -530,19 +693,17 @@ def fetch_teams_report_context(
     attention_limit: int = 10,
     conversation_limit: int = 10,
 ) -> Optional[TeamsReportContext]:
-    """Fetch Teams report summary data when ``teams_enabled`` and ``teams_store.db`` exist.
+    """Fetch Teams report summary data when runtime Teams is enabled and ``teams_store.db`` exists.
 
     Graceful no-op returning ``None`` when Teams is disabled or ``teams_store.db`` is absent.
     """
     import os
     import urllib.parse
 
-    from src.config import config as app_config
     from src.teams.db import resolve_teams_db_path
     from src.teams.normalizer import parse_timestamp_ms
 
-    is_enabled = bool(getattr(app_config, "teams_enabled", False)) if enabled is None else bool(enabled)
-    if not is_enabled:
+    if not is_teams_runtime_enabled(sync_store_db_path, enabled=enabled):
         return None
 
     teams_db_path = resolve_teams_db_path(sync_store_db_path)
@@ -567,19 +728,21 @@ def fetch_teams_report_context(
         if has_digest is None:
             return None
 
+        title_cache: Dict[str, str] = {}
+
         if win_start_ms is not None and win_end_ms is not None:
             digest_rows = conn.execute(
                 """
-                SELECT d.id, d.conversation_id, d.first_message_id, d.last_message_id,
+                SELECT d.id, d.account_id, d.conversation_id, d.first_message_id, d.last_message_id,
                        COALESCE(json_array_length(d.member_message_ids_json), 0) AS message_count,
                        COALESCE(d.ai_summary, '') AS summary_text,
                        d.status, d.created_at_ms, d.updated_at_ms,
-                       COALESCE(NULLIF(c.display_name, ''), c.topic, d.conversation_id) AS title,
-                       c.chat_type
+                       c.display_name, c.topic, c.team_name, c.chat_type
                   FROM teams_digest d
                   LEFT JOIN teams_conversation c
                     ON c.account_id = d.account_id AND c.conversation_id = d.conversation_id
                  WHERE d.updated_at_ms >= ? AND d.created_at_ms <= ?
+                   AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
                  ORDER BY d.updated_at_ms DESC, d.id DESC
                  LIMIT ?
                 """,
@@ -588,15 +751,15 @@ def fetch_teams_report_context(
         else:
             digest_rows = conn.execute(
                 """
-                SELECT d.id, d.conversation_id, d.first_message_id, d.last_message_id,
+                SELECT d.id, d.account_id, d.conversation_id, d.first_message_id, d.last_message_id,
                        COALESCE(json_array_length(d.member_message_ids_json), 0) AS message_count,
                        COALESCE(d.ai_summary, '') AS summary_text,
                        d.status, d.created_at_ms, d.updated_at_ms,
-                       COALESCE(NULLIF(c.display_name, ''), c.topic, d.conversation_id) AS title,
-                       c.chat_type
+                       c.display_name, c.topic, c.team_name, c.chat_type
                   FROM teams_digest d
                   LEFT JOIN teams_conversation c
                     ON c.account_id = d.account_id AND c.conversation_id = d.conversation_id
+                 WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
                  ORDER BY d.updated_at_ms DESC, d.id DESC
                  LIMIT ?
                 """,
@@ -604,14 +767,21 @@ def fetch_teams_report_context(
             ).fetchall()
 
         open_cnt_row = conn.execute(
-            "SELECT COUNT(*) AS cnt FROM teams_attention WHERE state = 'open'"
+            """
+            SELECT COUNT(*) AS cnt
+              FROM teams_attention a
+              LEFT JOIN teams_conversation c
+                ON c.account_id = a.account_id AND c.conversation_id = a.conversation_id
+             WHERE a.state = 'open'
+               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+            """
         ).fetchone()
         attention_open_count = int(open_cnt_row["cnt"]) if open_cnt_row else 0
 
         attention_rows = conn.execute(
             """
-            SELECT a.id, a.conversation_id, a.trigger_message_id, a.reason, a.updated_at_ms,
-                   COALESCE(NULLIF(c.display_name, ''), c.topic, a.conversation_id) AS title,
+            SELECT a.id, a.account_id, a.conversation_id, a.trigger_message_id, a.reason, a.updated_at_ms,
+                   c.display_name, c.topic, c.team_name, c.chat_type,
                    m.sender_name, m.content_text
               FROM teams_attention a
               LEFT JOIN teams_conversation c
@@ -621,13 +791,17 @@ def fetch_teams_report_context(
                AND m.conversation_id = a.conversation_id
                AND m.message_id = a.trigger_message_id
              WHERE a.state = 'open'
+               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
              ORDER BY a.updated_at_ms DESC, a.id DESC
              LIMIT ?
             """,
             (max(1, int(attention_limit)),),
         ).fetchall()
 
-        msg_where = "m.deleted_at_ms IS NULL AND m.kind NOT IN ('system', 'call')"
+        msg_where = (
+            "m.deleted_at_ms IS NULL AND m.kind NOT IN ('system', 'call') "
+            "AND COALESCE(c.ai_policy, 'enabled') != 'disabled'"
+        )
         msg_params: List[Any] = []
         if win_start_ms is not None and win_end_ms is not None:
             msg_where += " AND m.sent_at_ms >= ? AND m.sent_at_ms <= ?"
@@ -636,26 +810,244 @@ def fetch_teams_report_context(
 
         top_rows = conn.execute(
             f"""
-            SELECT m.conversation_id,
-                   COALESCE(NULLIF(c.display_name, ''), c.topic, m.conversation_id) AS title,
-                   c.chat_type,
+            SELECT m.account_id, m.conversation_id,
+                   c.display_name, c.topic, c.team_name, c.chat_type,
                    COUNT(m.id) AS message_count,
                    MAX(m.sent_at_ms) AS last_message_at_ms
               FROM teams_message m
               LEFT JOIN teams_conversation c
                 ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
              WHERE {msg_where}
-             GROUP BY m.conversation_id
+             GROUP BY m.account_id, m.conversation_id
              ORDER BY message_count DESC, last_message_at_ms DESC
              LIMIT ?
             """,
             msg_params,
         ).fetchall()
 
-        digests = [dict(r) for r in digest_rows]
-        attention_items = [dict(r) for r in attention_rows]
-        top_conversations = [dict(r) for r in top_rows]
-        if not digests and attention_open_count == 0 and not top_conversations:
+        digests: List[Dict[str, Any]] = []
+        for r in digest_rows:
+            d = dict(r)
+            d["title"] = _resolve_teams_conv_title(
+                conn,
+                account_id=d.get("account_id"),
+                conversation_id=str(d["conversation_id"]),
+                display_name=d.get("display_name"),
+                topic=d.get("topic"),
+                team_name=d.get("team_name"),
+                chat_type=d.get("chat_type"),
+                cache=title_cache,
+            )
+            digests.append(d)
+
+        attention_items: List[Dict[str, Any]] = []
+        for r in attention_rows:
+            a = dict(r)
+            a["title"] = _resolve_teams_conv_title(
+                conn,
+                account_id=a.get("account_id"),
+                conversation_id=str(a["conversation_id"]),
+                display_name=a.get("display_name"),
+                topic=a.get("topic"),
+                team_name=a.get("team_name"),
+                chat_type=a.get("chat_type"),
+                cache=title_cache,
+            )
+            a["sender_name"] = sanitize_teams_human_label(a.get("sender_name"), fallback="同事")
+            attention_items.append(a)
+
+        top_conversations: List[Dict[str, Any]] = []
+        for r in top_rows:
+            c = dict(r)
+            c["title"] = _resolve_teams_conv_title(
+                conn,
+                account_id=c.get("account_id"),
+                conversation_id=str(c["conversation_id"]),
+                display_name=c.get("display_name"),
+                topic=c.get("topic"),
+                team_name=c.get("team_name"),
+                chat_type=c.get("chat_type"),
+                cache=title_cache,
+            )
+            top_conversations.append(c)
+
+        # Meetings attended & transcripts archived in window
+        has_transcript = (
+            conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='teams_transcript'"
+            ).fetchone()
+            is not None
+        )
+        transcripts_archived_count = 0
+        recent_meetings: List[Dict[str, Any]] = []
+        seen_meeting_threads: set[str] = set()
+
+        if has_transcript:
+            if win_start_ms is not None and win_end_ms is not None:
+                tr_cnt_row = conn.execute(
+                    """
+                    SELECT COUNT(*) AS cnt
+                      FROM teams_transcript t
+                      LEFT JOIN teams_conversation c
+                        ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
+                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                       AND (
+                           (t.recording_start_ms >= ? AND t.recording_start_ms <= ?)
+                           OR (t.ingested_at_ms >= ? AND t.ingested_at_ms <= ?)
+                       )
+                    """,
+                    (win_start_ms, win_end_ms, win_start_ms, win_end_ms),
+                ).fetchone()
+                tr_rows = conn.execute(
+                    """
+                    SELECT t.id AS transcript_id, t.account_id, t.thread_id AS conversation_id,
+                           t.meeting_title, t.recording_start_ms, t.recording_end_ms,
+                           t.entry_count, t.speakers_json,
+                           c.display_name, c.topic, c.team_name, c.chat_type
+                      FROM teams_transcript t
+                      LEFT JOIN teams_conversation c
+                        ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
+                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                       AND (
+                           (t.recording_start_ms >= ? AND t.recording_start_ms <= ?)
+                           OR (t.ingested_at_ms >= ? AND t.ingested_at_ms <= ?)
+                       )
+                     ORDER BY t.recording_start_ms DESC, t.id DESC
+                     LIMIT 5
+                    """,
+                    (win_start_ms, win_end_ms, win_start_ms, win_end_ms),
+                ).fetchall()
+            else:
+                tr_cnt_row = conn.execute(
+                    """
+                    SELECT COUNT(*) AS cnt
+                      FROM teams_transcript t
+                      LEFT JOIN teams_conversation c
+                        ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
+                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                    """
+                ).fetchone()
+                tr_rows = conn.execute(
+                    """
+                    SELECT t.id AS transcript_id, t.account_id, t.thread_id AS conversation_id,
+                           t.meeting_title, t.recording_start_ms, t.recording_end_ms,
+                           t.entry_count, t.speakers_json,
+                           c.display_name, c.topic, c.team_name, c.chat_type
+                      FROM teams_transcript t
+                      LEFT JOIN teams_conversation c
+                        ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
+                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                     ORDER BY t.recording_start_ms DESC, t.id DESC
+                     LIMIT 5
+                    """
+                ).fetchall()
+            transcripts_archived_count = int(tr_cnt_row["cnt"]) if tr_cnt_row else 0
+            for tr in tr_rows:
+                td = dict(tr)
+                cid = str(td["conversation_id"])
+                seen_meeting_threads.add(cid)
+                title = sanitize_teams_human_label(td.get("meeting_title")) or _resolve_teams_conv_title(
+                    conn,
+                    account_id=td.get("account_id"),
+                    conversation_id=cid,
+                    display_name=td.get("display_name"),
+                    topic=td.get("topic"),
+                    team_name=td.get("team_name"),
+                    chat_type=td.get("chat_type") or "meeting",
+                    cache=title_cache,
+                )
+                try:
+                    speakers_raw = json.loads(td.get("speakers_json") or "[]")
+                    speakers = [
+                        s
+                        for s in (
+                            sanitize_teams_human_label(sp)
+                            for sp in (speakers_raw if isinstance(speakers_raw, list) else [])
+                        )
+                        if s
+                    ]
+                except (json.JSONDecodeError, TypeError):
+                    speakers = []
+                recent_meetings.append(
+                    {
+                        "conversation_id": cid,
+                        "title": title,
+                        "transcript_id": int(td["transcript_id"]),
+                        "entry_count": int(td.get("entry_count") or 0),
+                        "speakers": speakers,
+                        "recording_start_ms": td.get("recording_start_ms"),
+                    }
+                )
+
+        if win_start_ms is not None and win_end_ms is not None:
+            mtg_rows = conn.execute(
+                """
+                SELECT c.account_id, c.conversation_id, c.display_name, c.topic, c.team_name,
+                       c.chat_type, MAX(m.sent_at_ms) AS last_at_ms, COUNT(m.id) AS msg_cnt
+                  FROM teams_conversation c
+                  JOIN teams_message m
+                    ON m.account_id = c.account_id AND m.conversation_id = c.conversation_id
+                 WHERE c.chat_type = 'meeting'
+                   AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                   AND m.deleted_at_ms IS NULL
+                   AND m.sent_at_ms >= ? AND m.sent_at_ms <= ?
+                 GROUP BY c.account_id, c.conversation_id
+                 ORDER BY last_at_ms DESC
+                """,
+                (win_start_ms, win_end_ms),
+            ).fetchall()
+        else:
+            mtg_rows = conn.execute(
+                """
+                SELECT c.account_id, c.conversation_id, c.display_name, c.topic, c.team_name,
+                       c.chat_type, MAX(m.sent_at_ms) AS last_at_ms, COUNT(m.id) AS msg_cnt
+                  FROM teams_conversation c
+                  JOIN teams_message m
+                    ON m.account_id = c.account_id AND m.conversation_id = c.conversation_id
+                 WHERE c.chat_type = 'meeting'
+                   AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                   AND m.deleted_at_ms IS NULL
+                 GROUP BY c.account_id, c.conversation_id
+                 ORDER BY last_at_ms DESC
+                """
+            ).fetchall()
+
+        meeting_thread_ids = set(seen_meeting_threads)
+        for mr in mtg_rows:
+            cid = str(mr["conversation_id"])
+            meeting_thread_ids.add(cid)
+            if len(recent_meetings) < 5 and cid not in seen_meeting_threads:
+                seen_meeting_threads.add(cid)
+                title = _resolve_teams_conv_title(
+                    conn,
+                    account_id=mr["account_id"],
+                    conversation_id=cid,
+                    display_name=mr["display_name"],
+                    topic=mr["topic"],
+                    team_name=mr["team_name"],
+                    chat_type=mr["chat_type"] or "meeting",
+                    cache=title_cache,
+                )
+                recent_meetings.append(
+                    {
+                        "conversation_id": cid,
+                        "title": title,
+                        "transcript_id": None,
+                        "entry_count": 0,
+                        "speakers": [],
+                        "recording_start_ms": mr["last_at_ms"],
+                        "message_count": int(mr["msg_cnt"] or 0),
+                    }
+                )
+        meetings_attended_count = len(meeting_thread_ids)
+
+        if (
+            not digests
+            and attention_open_count == 0
+            and not top_conversations
+            and meetings_attended_count == 0
+            and transcripts_archived_count == 0
+        ):
             return None
 
         return TeamsReportContext(
@@ -663,6 +1055,9 @@ def fetch_teams_report_context(
             attention_open_count=attention_open_count,
             attention_items=attention_items,
             top_conversations=top_conversations,
+            meetings_attended_count=meetings_attended_count,
+            transcripts_archived_count=transcripts_archived_count,
+            recent_meetings=recent_meetings,
         )
     except sqlite3.Error as exc:
         logger.warning(f"[report] teams report query failed: {exc}")

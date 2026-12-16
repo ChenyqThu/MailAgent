@@ -43,10 +43,11 @@ describe('palette matter helpers', () => {
   })
 
   test('filters provider groups by scope', () => {
-    // 通讯录 WP4 + 资料库 P2-L7：既有三档（all/email/matter）语义不变，
-    // contact / library 两组随 all 可见。
+    // 通讯录 WP4 + 资料库 P2-L7 + Teams M6：既有三档（all/email/matter）语义不变，
+    // contact / library / teams 三组随 all 可见。
     expect(paletteScopeVisibility('all')).toEqual({
       showEmail: true,
+      showTeams: true,
       showMatter: true,
       showContact: true,
       showLibrary: true,
@@ -54,6 +55,7 @@ describe('palette matter helpers', () => {
     })
     expect(paletteScopeVisibility('email')).toEqual({
       showEmail: true,
+      showTeams: false,
       showMatter: false,
       showContact: false,
       showLibrary: false,
@@ -61,7 +63,19 @@ describe('palette matter helpers', () => {
     })
     expect(paletteScopeVisibility('matter')).toEqual({
       showEmail: false,
+      showTeams: false,
       showMatter: true,
+      showContact: false,
+      showLibrary: false,
+      showNonProviderGroups: false
+    })
+  })
+
+  test("scope 'teams' shows only the teams group", () => {
+    expect(paletteScopeVisibility('teams')).toEqual({
+      showEmail: false,
+      showTeams: true,
+      showMatter: false,
       showContact: false,
       showLibrary: false,
       showNonProviderGroups: false
@@ -71,6 +85,7 @@ describe('palette matter helpers', () => {
   test("scope 'contact' shows only the contact group (WP4, mirrors 'matter' semantics)", () => {
     expect(paletteScopeVisibility('contact')).toEqual({
       showEmail: false,
+      showTeams: false,
       showMatter: false,
       showContact: true,
       showLibrary: false,
@@ -81,6 +96,7 @@ describe('palette matter helpers', () => {
   test("scope 'library' shows only the library group (P2-L7, mirrors 'contact')", () => {
     expect(paletteScopeVisibility('library')).toEqual({
       showEmail: false,
+      showTeams: false,
       showMatter: false,
       showContact: false,
       showLibrary: true,

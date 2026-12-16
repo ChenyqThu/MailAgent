@@ -303,7 +303,11 @@ def validate_security_floors(
     check_rate_floor: bool = True,
     now_ms: Optional[int] = None,
 ) -> TeamsSecurityEvaluation:
-    """Enforce Structural Security Floors #1, #3-#10 against ``teams_store.db``."""
+    """Enforce Structural Security Floors #1 (when ``proposed_outbound_id`` is supplied) and #4-#10 against ``teams_store.db``.
+
+    Floor #2 (``teams-v1`` hash + HMAC + expiry) is enforced by ``verify_teams_send_approval``;
+    Floor #3 (explicit target card display) is enforced by the AI Gateway / ``TeamsSendApprovalCard.tsx`` UI.
+    """
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
     conv_id = canonical_conversation_id(conversation_id)
     if not conv_id:
@@ -348,10 +352,11 @@ def validate_security_floors(
                 http_status=404,
             )
 
-        # Floor #1: Target pinning against proposed row if provided
+        # Floor #1: Target pinning & immutability against proposed row when provided
+        effective_read_sources = read_sources
         if proposed_outbound_id:
             prop = conn.execute(
-                "SELECT conversation_id, reply_root_id, quoted_message_id, origin "
+                "SELECT conversation_id, reply_root_id, quoted_message_id, origin, status, read_sources_json "
                 "FROM teams_outbound WHERE outbound_id = ? AND account_id = ?",
                 (proposed_outbound_id, account_id),
             ).fetchone()
@@ -361,8 +366,19 @@ def validate_security_floors(
                     f"proposed outbound {proposed_outbound_id} not found",
                     http_status=404,
                 )
+            if str(prop["status"]) != "proposed":
+                raise TeamsSendApprovalError(
+                    "E_INVALID_STATE",
+                    f"proposed outbound {proposed_outbound_id} is in status {prop['status']!r}, expected 'proposed'",
+                    http_status=409,
+                )
+            if str(prop["origin"]) != str(origin):
+                raise TeamsSendApprovalError(
+                    "E_TARGET_PIN_MISMATCH",
+                    "proposed outbound origin cannot be changed",
+                )
             if (
-                prop["conversation_id"] != conv_id
+                canonical_conversation_id(str(prop["conversation_id"])) != conv_id
                 or prop["reply_root_id"] != (int(reply_root_id) if reply_root_id is not None else None)
                 or prop["quoted_message_id"] != (int(quoted_message_id) if quoted_message_id is not None else None)
             ):
@@ -370,6 +386,15 @@ def validate_security_floors(
                     "E_TARGET_PIN_MISMATCH",
                     "target conversation/reply_root_id/quoted_message_id is pinned and cannot be changed",
                 )
+            if effective_read_sources is None and prop["read_sources_json"]:
+                import json
+
+                try:
+                    parsed_sources = json.loads(str(prop["read_sources_json"]))
+                    if isinstance(parsed_sources, list):
+                        effective_read_sources = [str(s) for s in parsed_sources if s]
+                except (TypeError, ValueError):
+                    effective_read_sources = None
 
         # Floor #5 (part 2): Validate mention types & targets against teams_conversation_member
         member_rows = conn.execute(
@@ -464,9 +489,9 @@ def validate_security_floors(
 
         # Floor #4: Cross-conversation exfiltration warning
         cross_warning = False
-        if read_sources is not None:
-            norm_sources = {canonical_conversation_id(s) for s in read_sources if s}
-            if conv_id not in norm_sources:
+        if effective_read_sources is not None:
+            norm_sources = {canonical_conversation_id(s) for s in effective_read_sources if s}
+            if norm_sources and conv_id not in norm_sources:
                 cross_warning = True
 
         # Floor #6: URLs in body
@@ -532,7 +557,7 @@ def verify_and_reserve_teams_send(
         now_ms=ts,
     )
 
-    # Floors #1, #3-#10
+    # Floors #1 (when proposed_outbound_id supplied) & #4-#10 (Floor #3 is UI card display)
     evaluation = validate_security_floors(
         db,
         account_id=account_id,

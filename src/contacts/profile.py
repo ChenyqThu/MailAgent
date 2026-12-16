@@ -66,6 +66,7 @@ class ProfileEvidence:
     first_internal_id: Optional[int]
     last_internal_id: Optional[int]
     internal_ids: tuple[int, ...] = ()
+    teams_context_text: str = ""
 
 
 def _json_dict(raw: Any) -> Dict[str, Any]:
@@ -124,6 +125,129 @@ def _kos_reference(
         marker = "…[truncated]"
         content = content[: PROFILE_KOS_REFERENCE_CHAR_BUDGET - len(marker)] + marker
     return fence_untrusted("KOS_REFERENCE", content)
+
+
+PROFILE_TEAMS_CONTEXT_CHAR_BUDGET = 2_500
+
+
+def _teams_context_reference(
+    conn: sqlite3.Connection,
+    *,
+    contact_id: int,
+    db_path: str,
+) -> str:
+    """Return ``<UNTRUSTED_TEAMS_MESSAGE>``-wrapped Teams history only when enabled and present."""
+    import urllib.parse
+
+    from src.skills.builtin.teams import (
+        _clean_human_or_none,
+        _fence_teams_message,
+        _strip_sensitive_teams_urls,
+    )
+    from src.skills.context import is_teams_runtime_enabled_for_sync_db
+
+    enabled, teams_db_path = is_teams_runtime_enabled_for_sync_db(db_path, cfg=app_config)
+    if not enabled or not teams_db_path:
+        return ""
+
+    emails = [
+        str(r[0]).strip().lower()
+        for r in conn.execute(
+            "SELECT email_normalized FROM contact_email WHERE contact_id=?",
+            (contact_id,),
+        ).fetchall()
+        if r and r[0]
+    ]
+    if not emails:
+        return ""
+
+    try:
+        quoted = urllib.parse.quote(teams_db_path)
+        tconn = sqlite3.connect(f"file:{quoted}?mode=ro", uri=True, timeout=5.0)
+        tconn.row_factory = sqlite3.Row
+    except sqlite3.Error as exc:
+        logger.debug(f"[contact-profile] teams_store.db unavailable: {exc}")
+        return ""
+
+    try:
+        has_cache = tconn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='teams_person_cache'"
+        ).fetchone()
+        if has_cache is None:
+            return ""
+        ph = ",".join("?" for _ in emails)
+        person_rows = tconn.execute(
+            f"SELECT DISTINCT LOWER(TRIM(mri)) AS mri FROM teams_person_cache "
+            f"WHERE LOWER(TRIM(email)) IN ({ph})",
+            emails,
+        ).fetchall()
+        member_rows = tconn.execute(
+            f"SELECT DISTINCT LOWER(TRIM(mri)) AS mri FROM teams_conversation_member "
+            f"WHERE LOWER(TRIM(email)) IN ({ph})",
+            emails,
+        ).fetchall()
+        mris = sorted(
+            {str(r["mri"]) for r in [*person_rows, *member_rows] if r["mri"]}
+        )
+        if not mris:
+            return ""
+
+        m_ph = ",".join("?" for _ in mris)
+        stats_row = tconn.execute(
+            f"""
+            SELECT COUNT(*) AS msg_count,
+                   COUNT(DISTINCT m.conversation_id) AS conv_count
+              FROM teams_message m
+              LEFT JOIN teams_conversation c
+                ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
+             WHERE LOWER(TRIM(m.sender_mri)) IN ({m_ph})
+               AND m.deleted_at_ms IS NULL
+               AND m.kind NOT IN ('system', 'call')
+               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+            """,
+            mris,
+        ).fetchone()
+        msg_count = int(stats_row["msg_count"] or 0) if stats_row else 0
+        conv_count = int(stats_row["conv_count"] or 0) if stats_row else 0
+        if msg_count == 0:
+            return ""
+
+        recent_rows = tconn.execute(
+            f"""
+            SELECT m.conversation_id, m.message_id, m.sent_at_ms, m.content_text,
+                   COALESCE(NULLIF(c.display_name, ''), NULLIF(c.topic, ''), c.chat_type) AS conv_title,
+                   c.chat_type
+              FROM teams_message m
+              LEFT JOIN teams_conversation c
+                ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
+             WHERE LOWER(TRIM(m.sender_mri)) IN ({m_ph})
+               AND m.deleted_at_ms IS NULL
+               AND m.kind NOT IN ('system', 'call')
+               AND TRIM(m.content_text) != ''
+               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+             ORDER BY m.sent_at_ms DESC
+             LIMIT 8
+            """,
+            mris,
+        ).fetchall()
+    except sqlite3.Error as exc:
+        logger.debug(f"[contact-profile] failed reading Teams context: {exc}")
+        return ""
+    finally:
+        tconn.close()
+
+    lines = [f"teams_stats: messages={msg_count}, conversations={conv_count}"]
+    for r in recent_rows:
+        conv_title = _clean_human_or_none(r["conv_title"]) or str(r["chat_type"] or "chat")
+        snippet = _strip_sensitive_teams_urls(str(r["content_text"] or "").strip())
+        if len(snippet) > 280:
+            snippet = snippet[:280] + "…"
+        lines.append(f"[{conv_title}] {snippet}")
+    body = "\n".join(lines)
+    if len(body) > PROFILE_TEAMS_CONTEXT_CHAR_BUDGET:
+        marker = "…[truncated]"
+        body = body[: PROFILE_TEAMS_CONTEXT_CHAR_BUDGET - len(marker)] + marker
+    return _fence_teams_message(body, contact_id=contact_id, source="teams")
 
 
 def build_profile_evidence(
@@ -212,6 +336,15 @@ def build_profile_evidence(
         )
         if reference:
             sections.append("KOS REFERENCE (BACKGROUND ONLY; DO NOT CITE):\n" + reference)
+    teams_context_text = _teams_context_reference(
+        conn,
+        contact_id=contact_id,
+        db_path=db_path,
+    )
+    if teams_context_text:
+        sections.append(
+            "TEAMS CONTEXT (BACKGROUND ONLY; DO NOT CITE):\n" + teams_context_text
+        )
     if mode == "incremental":
         sections.append(
             "EXISTING PROFILE (BACKGROUND ONLY; DO NOT CITE):\n"
@@ -228,6 +361,7 @@ def build_profile_evidence(
         first_internal_id=min(ids) if ids else None,
         last_internal_id=max(ids) if ids else None,
         internal_ids=tuple(ids),
+        teams_context_text=teams_context_text,
     )
 
 
@@ -556,6 +690,7 @@ async def generate_contact_profile(
                             target_gender=str(row["gender"] or ""),
                             custom_prompt=cfg.prompt,
                             org_frame_text=render_org_frame(org_frame),
+                            teams_context_text=evidence.teams_context_text,
                         ),
                     }
                 ],
@@ -622,9 +757,8 @@ async def generate_contact_profile(
         # 提交后广播: 画像生成完成, detail/list 即时刷新 (不等 3s 轮询)。
         _publish_contact_changed(contact_id, scope="profile")
         # 通知中心: 必须在上面的 with 块 commit 之后才能调 (否则与其写锁死锁, 见
-        # governance.create_suggestion 头注); 每条真正新建的建议各计次一次。
-        for _ in range(created_count):
-            governance.notify_pending_suggestion(db_path)
+        # governance.create_suggestion 头注); 开启自动采纳时就地自动采纳，否则逐条计次通知。
+        governance.handle_new_suggestions_after_commit(db_path, created_count)
         return "ok"
     except (LLMCallError, ValidationError, ValueError, TypeError, sqlite3.Error) as exc:
         _finish_failed(db_path, contact_id, now_ms=now_ms, error=str(exc))

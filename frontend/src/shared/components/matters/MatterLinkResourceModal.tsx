@@ -18,9 +18,23 @@ import { useMemo, useState } from 'react'
 import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { FolderTree, Link2, Loader2, Mail, Paperclip, Search, Sparkles } from 'lucide-react'
+import {
+  FolderTree,
+  Link2,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Paperclip,
+  Search,
+  Sparkles
+} from 'lucide-react'
 
 import { createLibraryApi } from '@shared/api/library'
+import {
+  getTeamsApi,
+  type TeamsConversationSummaryDto,
+  type TeamsSearchHitDto
+} from '@shared/api/teams'
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import type {
   Matter,
@@ -52,7 +66,10 @@ import {
 import { useConnectorQuickRows } from '@shared/hooks/useConnectorQuickRows'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useTeamsEnabled } from '@shared/components/teams/hooks'
+import { cleanTeamsHumanLabel, formatTeamsTimestamp } from '@shared/components/teams/teamsMessageHelpers'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { formatMatterDate } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { toastSuccess } from '@shared/state/toast'
@@ -70,11 +87,11 @@ import { isMatterStaleError, useMatterMutation } from './matterMutation'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { useMatterUndoToast } from './useMatterUndoToast'
 
-export type MatterLinkResourceTab = 'mail' | 'link' | 'file' | 'library'
+export type MatterLinkResourceTab = 'mail' | 'link' | 'file' | 'library' | 'teams'
 
 const NO_FAILED: ReadonlySet<string> = new Set()
 
-/** 四个 tab 里勾中的资料共用一套键，用来记哪几份没关联上。 */
+/** 五个 tab 里勾中的资料共用一套键，用来记哪几份没关联上。 */
 const pickKey = (tab: MatterLinkResourceTab, id: string | number): string => `${tab}:${id}`
 
 const MAIL_SEARCH_LIMIT = 25
@@ -117,6 +134,24 @@ interface LibraryPickRow {
   path: string
 }
 
+interface TeamsPickRow {
+  externalKey: string
+  kind: 'thread' | 'doc'
+  title: string
+  canonicalUrl: string | null
+}
+
+interface TeamsConvCandidateRow {
+  conversation: TeamsConversationSummaryDto
+  externalKey: string
+  reason?: string
+}
+
+interface TeamsMsgHitPickRow {
+  hit: TeamsSearchHitDto
+  externalKey: string
+}
+
 export function MatterLinkResourceModal({
   matter,
   resources,
@@ -128,14 +163,17 @@ export function MatterLinkResourceModal({
   const { t } = useTranslation()
   const api = useMattersApi()
   const mailApi = useMailApi()
+  const teamsEnabled = useTeamsEnabled()
   const pushUndoToast = useMatterUndoToast()
 
   const [tab, setTab] = useState<MatterLinkResourceTab>(initialTab)
   const [search, setSearch] = useState('')
   const [librarySearch, setLibrarySearch] = useState('')
+  const [teamsSearch, setTeamsSearch] = useState('')
   const [mailPicked, setMailPicked] = useState<number[]>([])
   const [attachmentPicked, setAttachmentPicked] = useState<string[]>([])
   const [libraryPicked, setLibraryPicked] = useState<LibraryPickRow[]>([])
+  const [teamsPicked, setTeamsPicked] = useState<TeamsPickRow[]>([])
   const [rawLinks, setRawLinks] = useState('')
   const [linkOff, setLinkOff] = useState<string[]>([])
   const [subscribeThread, setSubscribeThread] = useState(true)
@@ -148,12 +186,14 @@ export function MatterLinkResourceModal({
   if (prevModalSync.open !== open || prevModalSync.initialTab !== initialTab) {
     setPrevModalSync({ open, initialTab })
     if (open) {
-      setTab(initialTab)
+      setTab(initialTab === 'teams' && !teamsEnabled ? 'mail' : initialTab)
       setSearch('')
       setLibrarySearch('')
+      setTeamsSearch('')
       setMailPicked([])
       setAttachmentPicked([])
       setLibraryPicked([])
+      setTeamsPicked([])
       setRawLinks('')
       setLinkOff([])
       setSubscribeThread(true)
@@ -300,12 +340,132 @@ export function MatterLinkResourceModal({
     [library.data, linkedKeys]
   )
 
+  // ── tab ⑤ 数据（Teams 会话建议 + 本地 FTS 搜索） ─────────────────────────
+  const teamsApi = useMemo(() => getTeamsApi(), [])
+  const teamsActive = open && tab === 'teams' && teamsEnabled
+  const normalisedTeamsQuery = useDebouncedValue(teamsSearch.trim(), MAIL_SEARCH_DEBOUNCE_MS)
+
+  const stakeholdersQ = useQuery({
+    queryKey: qk.matters.stakeholders(matter.public_id),
+    queryFn: () => api.listStakeholders(matter.public_id),
+    enabled: teamsActive,
+    staleTime: 30_000
+  })
+
+  const teamsConvsQ = useQuery({
+    queryKey: qk.teams.conversations('all', ''),
+    queryFn: () => teamsApi.listConversations({ filter: 'all', limit: 100 }),
+    enabled: teamsActive,
+    staleTime: 15_000
+  })
+
+  const stakeholderContactIds = useMemo(
+    () =>
+      (stakeholdersQ.data ?? [])
+        .map((s) => s.contact_id)
+        .filter((id): id is number => typeof id === 'number' && id > 0)
+        .slice(0, 3),
+    [stakeholdersQ.data]
+  )
+
+  const stakeholderTeamsActivityQ = useQuery({
+    queryKey: ['matters', 'teams-stakeholder-activity', matter.public_id, stakeholderContactIds],
+    queryFn: async () => {
+      if (typeof teamsApi.getContactActivity !== 'function') return [] as string[]
+      const results = await Promise.all(
+        stakeholderContactIds.map((cid) =>
+          teamsApi
+            .getContactActivity(cid)
+            .then((res) => res.conversations.map((c) => c.conversationId))
+            .catch(() => [] as string[])
+        )
+      )
+      return Array.from(new Set(results.flat()))
+    },
+    enabled: teamsActive && stakeholderContactIds.length > 0,
+    staleTime: 30_000
+  })
+
+  const teamsSearchQ = useQuery({
+    queryKey: qk.teams.search(normalisedTeamsQuery, null, false),
+    queryFn: () =>
+      teamsApi.search({ q: normalisedTeamsQuery, limit: 25, includeRemote: false }),
+    enabled: teamsActive && normalisedTeamsQuery.length > 0,
+    staleTime: 15_000
+  })
+
+  const { suggestedTeamsRows, otherTeamsConvRows } = useMemo(() => {
+    const titleKeywords = matter.title
+      .toLowerCase()
+      .split(/[\s,.;:!?/\\()[\]{}"'，。；：！？、（）【】]+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 2)
+    const stakeholderTerms = (stakeholdersQ.data ?? [])
+      .flatMap((s) => {
+        const email = (s.email_normalized ?? '').trim().toLowerCase()
+        const local = email.includes('@') ? email.split('@')[0] : ''
+        const name = (s.display_name ?? '').trim().toLowerCase()
+        return [email, local, name]
+      })
+      .filter((term) => term.length >= 2)
+    const activityConvSet = new Set(stakeholderTeamsActivityQ.data ?? [])
+    const queryLower = normalisedTeamsQuery.toLowerCase()
+
+    const suggested: TeamsConvCandidateRow[] = []
+    const others: TeamsConvCandidateRow[] = []
+
+    for (const conv of teamsConvsQ.data?.items ?? []) {
+      const externalKey = `conv:${conv.conversationId}`
+      if (linkedKeys.has(externalKey)) continue
+
+      const haystack = `${conv.displayName ?? ''} ${conv.topic ?? ''} ${conv.lastMessagePreview ?? ''}`.toLowerCase()
+      if (queryLower && !haystack.includes(queryLower)) continue
+
+      const matchedStakeholder =
+        activityConvSet.has(conv.conversationId) ||
+        stakeholderTerms.some((term) => haystack.includes(term))
+      const matchedTitle = titleKeywords.some((kw) => haystack.includes(kw))
+
+      if (matchedStakeholder || matchedTitle) {
+        suggested.push({
+          conversation: conv,
+          externalKey,
+          reason: matchedStakeholder
+            ? t('matters.linkResource.teamsReasonStakeholder')
+            : t('matters.linkResource.teamsReasonTitle')
+        })
+      } else {
+        others.push({ conversation: conv, externalKey })
+      }
+    }
+    return { suggestedTeamsRows: suggested, otherTeamsConvRows: others }
+  }, [
+    linkedKeys,
+    matter.title,
+    normalisedTeamsQuery,
+    stakeholderTeamsActivityQ.data,
+    stakeholdersQ.data,
+    t,
+    teamsConvsQ.data?.items
+  ])
+
+  const teamsMessageRows: TeamsMsgHitPickRow[] = useMemo(() => {
+    if (!normalisedTeamsQuery) return []
+    return (teamsSearchQ.data?.items ?? [])
+      .map((hit) => ({
+        hit,
+        externalKey: `msg:${hit.conversationId}/${hit.messageId}`
+      }))
+      .filter((row) => !linkedKeys.has(row.externalKey))
+  }, [linkedKeys, normalisedTeamsQuery, teamsSearchQ.data?.items])
+
   // ── 提交 ─────────────────────────────────────────────────────────────────
   const pickedKeys = [
     ...mailPicked.map((id) => pickKey('mail', id)),
     ...activeLinkCards.map((card) => pickKey('link', card.url)),
     ...attachmentPicked.map((key) => pickKey('file', key)),
-    ...libraryPicked.map((row) => pickKey('library', row.fileId))
+    ...libraryPicked.map((row) => pickKey('library', row.fileId)),
+    ...teamsPicked.map((row) => pickKey('teams', row.externalKey))
   ]
   // 剩下的全是上次没成功的，提交就是重试。
   const retrying = pickedKeys.length > 0 && pickedKeys.every((key) => failed.has(key))
@@ -315,6 +475,9 @@ export function MatterLinkResourceModal({
     setAttachmentPicked((current) => current.filter((key) => !done.has(pickKey('file', key))))
     setLibraryPicked((current) =>
       current.filter((row) => !done.has(pickKey('library', row.fileId)))
+    )
+    setTeamsPicked((current) =>
+      current.filter((row) => !done.has(pickKey('teams', row.externalKey)))
     )
     // 链接的选择来自粘贴的文本，成功的要从文本里去掉。
     if (activeLinkCards.some((card) => done.has(pickKey('link', card.url)))) {
@@ -395,6 +558,19 @@ export function MatterLinkResourceModal({
             confirmed: true
           },
           reason: 'user_linked_library_file_from_context'
+        })),
+        ...teamsPicked.map((row) => ({
+          key: pickKey('teams', row.externalKey),
+          input: {
+            provider: 'msteams',
+            kind: row.kind,
+            external_key: row.externalKey,
+            canonical_url: row.canonicalUrl,
+            title: row.title,
+            pinned,
+            confirmed: true
+          },
+          reason: 'user_linked_teams_from_context'
         }))
       ]
       // 🔴 逐条串行 + 每条用**上一条返回的 version**：`add_resource` 是带 CAS 的写，一批并发
@@ -495,7 +671,17 @@ export function MatterLinkResourceModal({
       icon: FolderTree,
       count: libraryPicked.length,
       labelKey: 'library.matter.tabLibrary'
-    }
+    },
+    ...(teamsEnabled
+      ? [
+          {
+            key: 'teams' as const,
+            icon: MessageSquare,
+            count: teamsPicked.length,
+            labelKey: 'matters.linkResource.tabs.teams'
+          }
+        ]
+      : [])
   ]
 
   return (
@@ -507,6 +693,7 @@ export function MatterLinkResourceModal({
             mailPicked.length > 0 ||
             attachmentPicked.length > 0 ||
             libraryPicked.length > 0 ||
+            teamsPicked.length > 0 ||
             rawLinks.trim() !== ''
         }}
         className="max-h-[84vh] w-[660px] max-w-[calc(100vw-2rem)] grid-rows-[auto_auto_1fr_auto]"
@@ -637,6 +824,35 @@ export function MatterLinkResourceModal({
                 setLibraryPicked((current) =>
                   current.some((item) => item.fileId === row.fileId)
                     ? current.filter((item) => item.fileId !== row.fileId)
+                    : [...current, row]
+                )
+              }
+            />
+          ) : null}
+
+          {tab === 'teams' && teamsEnabled ? (
+            <TeamsTab
+              suggestedRows={suggestedTeamsRows}
+              otherConvRows={otherTeamsConvRows}
+              messageRows={teamsMessageRows}
+              search={teamsSearch}
+              activeQuery={normalisedTeamsQuery}
+              onSearch={setTeamsSearch}
+              loading={teamsConvsQ.isPending || teamsSearchQ.fetchStatus === 'fetching'}
+              loadError={
+                teamsSearchQ.isError
+                  ? { error: teamsSearchQ.error, onRetry: () => void teamsSearchQ.refetch() }
+                  : teamsConvsQ.isError
+                    ? { error: teamsConvsQ.error, onRetry: () => void teamsConvsQ.refetch() }
+                    : null
+              }
+              warnings={teamsSearchQ.data?.warnings ?? []}
+              picked={teamsPicked}
+              failed={failed}
+              onToggle={(row) =>
+                setTeamsPicked((current) =>
+                  current.some((item) => item.externalKey === row.externalKey)
+                    ? current.filter((item) => item.externalKey !== row.externalKey)
                     : [...current, row]
                 )
               }
@@ -1120,6 +1336,213 @@ function LibraryTab({
           // `email.list({limit})` 就是这个形状），前端这里把它接上即可，本组件其余不动。
           title={activeQuery ? t('library.search.empty') : t('library.matter.searchPrompt')}
           hint={activeQuery ? t('library.search.emptyHint') : undefined}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+// ── tab ⑤ Teams 会话与消息 ──────────────────────────────────────────────────
+
+function TeamsTab({
+  suggestedRows,
+  otherConvRows,
+  messageRows,
+  search,
+  activeQuery,
+  onSearch,
+  loading,
+  loadError,
+  warnings,
+  picked,
+  failed,
+  onToggle
+}: {
+  suggestedRows: TeamsConvCandidateRow[]
+  otherConvRows: TeamsConvCandidateRow[]
+  messageRows: TeamsMsgHitPickRow[]
+  search: string
+  activeQuery: string
+  onSearch(value: string): void
+  loading: boolean
+  loadError: LoadError | null
+  warnings: readonly string[]
+  picked: TeamsPickRow[]
+  failed: ReadonlySet<string>
+  onToggle(row: TeamsPickRow): void
+}): React.ReactElement {
+  const { t, i18n } = useTranslation()
+  const empty =
+    suggestedRows.length === 0 && otherConvRows.length === 0 && messageRows.length === 0
+  return (
+    <div data-testid="matter-link-teams-tab" className="space-y-3">
+      <label className="flex items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5">
+        <Search size={13} className="shrink-0 text-ink-fg-3" />
+        <input
+          data-testid="matter-link-teams-search"
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
+          placeholder={t('matters.linkResource.teamsSearchPlaceholder')}
+          className="min-w-0 flex-1 bg-transparent text-aux outline-none placeholder:text-ink-fg-3"
+        />
+        {loading ? <Loader2 size={12} className="shrink-0 animate-spin text-ink-fg-3" /> : null}
+      </label>
+
+      {warnings.includes('cjk_too_short') ? (
+        <p className="text-aux leading-5 text-warn">{t('teams.search.cjkTooShort')}</p>
+      ) : null}
+
+      {suggestedRows.length > 0 ? (
+        <PickerGroup
+          label={t('matters.linkResource.teamsGroupSuggested')}
+          count={suggestedRows.length}
+          hint={t('matters.linkResource.teamsGroupSuggestedHint')}
+        >
+          {suggestedRows.map(({ conversation: conv, externalKey, reason }) => {
+            const title =
+              cleanTeamsHumanLabel(conv.displayName) ||
+              cleanTeamsHumanLabel(conv.topic) ||
+              conv.conversationId
+            return (
+              <PickerRow
+                key={externalKey}
+                on={picked.some((item) => item.externalKey === externalKey)}
+                failed={failed.has(pickKey('teams', externalKey))}
+                onToggle={() =>
+                  onToggle({
+                    externalKey,
+                    kind: 'thread',
+                    title,
+                    canonicalUrl: conv.teamsWebUrl || null
+                  })
+                }
+              >
+                <MessageSquare size={13} className="mt-0.5 shrink-0 text-ink-fg-3" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-body text-ink-fg">{title}</span>
+                  <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
+                    {[
+                      enumLabel(t, 'teams.chatType', conv.chatType, { onUnknown: 'generic' }).text,
+                      conv.lastMessageAtMs
+                        ? formatTeamsTimestamp(conv.lastMessageAtMs, i18n.language)
+                        : null
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  {reason ? (
+                    <span className="mt-1 flex items-start gap-1.5 text-meta leading-4 text-ai">
+                      <Sparkles size={11} className="mt-0.5 shrink-0" />
+                      <span className="min-w-0 flex-1">{reason}</span>
+                    </span>
+                  ) : null}
+                </span>
+              </PickerRow>
+            )
+          })}
+        </PickerGroup>
+      ) : null}
+
+      {messageRows.length > 0 ? (
+        <PickerGroup
+          label={t('matters.linkResource.teamsGroupMessages')}
+          count={messageRows.length}
+        >
+          {messageRows.map(({ hit, externalKey }) => {
+            const convTitle =
+              cleanTeamsHumanLabel(hit.conversationDisplayName) || hit.conversationId
+            const sender = cleanTeamsHumanLabel(hit.senderName)
+            const msgTitle = `${convTitle} #${hit.messageId}`
+            return (
+              <PickerRow
+                key={externalKey}
+                on={picked.some((item) => item.externalKey === externalKey)}
+                failed={failed.has(pickKey('teams', externalKey))}
+                onToggle={() =>
+                  onToggle({
+                    externalKey,
+                    kind: 'doc',
+                    title: msgTitle,
+                    canonicalUrl: hit.teamsWebUrl || null
+                  })
+                }
+              >
+                <MessageSquare size={13} className="mt-0.5 shrink-0 text-coral" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-body text-ink-fg">
+                    {sender ? `${sender} · ${convTitle}` : convTitle}
+                  </span>
+                  <span className="mt-0.5 block truncate text-meta text-ink-fg-2">
+                    {hit.snippet || hit.contentText}
+                  </span>
+                  <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
+                    {hit.sentAtMs ? formatTeamsTimestamp(hit.sentAtMs, i18n.language) : ''}
+                  </span>
+                </span>
+              </PickerRow>
+            )
+          })}
+        </PickerGroup>
+      ) : null}
+
+      {otherConvRows.length > 0 ? (
+        <PickerGroup
+          label={t(
+            activeQuery
+              ? 'matters.linkResource.teamsGroupConversations'
+              : 'matters.linkResource.teamsGroupRecent'
+          )}
+          count={otherConvRows.length}
+        >
+          {otherConvRows.map(({ conversation: conv, externalKey }) => {
+            const title =
+              cleanTeamsHumanLabel(conv.displayName) ||
+              cleanTeamsHumanLabel(conv.topic) ||
+              conv.conversationId
+            return (
+              <PickerRow
+                key={externalKey}
+                on={picked.some((item) => item.externalKey === externalKey)}
+                failed={failed.has(pickKey('teams', externalKey))}
+                onToggle={() =>
+                  onToggle({
+                    externalKey,
+                    kind: 'thread',
+                    title,
+                    canonicalUrl: conv.teamsWebUrl || null
+                  })
+                }
+              >
+                <MessageSquare size={13} className="mt-0.5 shrink-0 text-ink-fg-3" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-body text-ink-fg">{title}</span>
+                  <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
+                    {[
+                      enumLabel(t, 'teams.chatType', conv.chatType, { onUnknown: 'generic' }).text,
+                      conv.lastMessagePreview || null
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+              </PickerRow>
+            )
+          })}
+        </PickerGroup>
+      ) : null}
+
+      {empty && !loading && loadError ? (
+        <QueryErrorState
+          title={t('matters.linkResource.teamsLoadFailed')}
+          error={loadError.error}
+          onRetry={loadError.onRetry}
+        />
+      ) : null}
+      {empty && !loading && !loadError ? (
+        <EmptyState
+          icon={<MessageSquare size={22} />}
+          title={t('matters.linkResource.teamsEmptyTitle')}
+          hint={t('matters.linkResource.teamsEmptyHint')}
         />
       ) : null}
     </div>

@@ -8,6 +8,7 @@ import type { UseMutationResult } from '@tanstack/react-query'
 
 import { createContactsApi } from '@shared/api/contacts'
 import type { ContactProfileRefreshResult, ContactsApi } from '@shared/api/contacts'
+import { getTeamsApi, type TeamsContactActivityResponse } from '@shared/api/teams'
 import type { EnrichedEmailMeta } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import type {
@@ -558,6 +559,20 @@ export function useInvalidateContact(): (contactId?: number) => Promise<void> {
         : Promise.resolve()
     ])
   }
+}
+
+export function useContactTeamsActivity(
+  contactId: number,
+  enabled: boolean
+): ReturnType<typeof useQuery<TeamsContactActivityResponse>> {
+  const api = getTeamsApi()
+  return useQuery<TeamsContactActivityResponse>({
+    queryKey: ['teams', 'contact-activity', contactId],
+    queryFn: () => api.getContactActivity(contactId),
+    enabled: enabled && typeof api.getContactActivity === 'function',
+    staleTime: 30_000,
+    retry: false
+  })
 }
 
 export type { ContactMailDirection }

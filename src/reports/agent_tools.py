@@ -11,9 +11,13 @@ loop 的 final_tool（命中即收尾、不执行 handler）。这样 agent_tool
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Tuple
+import os
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from src.agents.fence import sanitize_untrusted
 from src.repository.email_repository import EmailRepository
+from src.reports.data import is_teams_runtime_enabled, sanitize_teams_human_label
 
 ToolHandler = Callable[[Dict[str, Any]], str]
 
@@ -89,6 +93,68 @@ SCHEMA_KOS_QUERY: Dict[str, Any] = {
     },
 }
 
+SCHEMA_SEARCH_TEAMS_MESSAGES: Dict[str, Any] = {
+    "name": "search_teams_messages",
+    "description": (
+        "全文搜索本地 Teams 消息库（私聊/群聊/频道/会议），用于确认邮件相关进展是否在 Teams 中已有回复或闭环。"
+    ),
+    "input_schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["query"],
+        "properties": {
+            "query": {"type": "string", "description": "搜索关键词"},
+            "conversation_id": {
+                "type": "string",
+                "description": "可选，限定某会话 conversation_id",
+            },
+            "limit": {"type": "integer", "description": "默认 10，上限 25"},
+        },
+    },
+}
+
+SCHEMA_GET_TEAMS_THREAD: Dict[str, Any] = {
+    "name": "get_teams_thread",
+    "description": "按 conversation_id 读取本地 Teams 会话近期消息与摘要上下文。",
+    "input_schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["conversation_id"],
+        "properties": {
+            "conversation_id": {"type": "string", "description": "Teams 会话 conversation_id"},
+            "limit": {"type": "integer", "description": "最多返回消息条数（默认 20，上限 50）"},
+        },
+    },
+}
+
+
+def fence_untrusted_teams_text(
+    text: Any,
+    *,
+    source: str,
+    conversation_id: str,
+    message_id: Optional[int] = None,
+) -> str:
+    """Wrap external Teams text in explicit untrusted delimiters and neutralize nested fence tags."""
+    raw = str(text or "").strip()
+    safe = sanitize_untrusted(raw)
+    safe_conv = sanitize_untrusted(str(conversation_id or "")).replace('"', "'")
+    safe_src = sanitize_untrusted(str(source or "teams")).replace('"', "'")
+    mid_attr = f' message_id="{int(message_id)}"' if message_id is not None else ""
+    return (
+        f'<UNTRUSTED_TEAMS_MESSAGE source="{safe_src}" '
+        f'conversation_id="{safe_conv}"{mid_attr}>\n{safe}\n</UNTRUSTED_TEAMS_MESSAGE>'
+    )
+
+
+def _fmt_teams_ms(ms: Any) -> str:
+    if ms is None:
+        return ""
+    try:
+        return datetime.fromtimestamp(int(ms) / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except (TypeError, ValueError, OSError):
+        return ""
+
 
 # ── 结果格式化（→ 紧凑字符串回灌）──────────────────────────────────────────────
 
@@ -131,12 +197,13 @@ def _fmt_kos_hits(hits: List[Dict[str, Any]]) -> str:
 # ── 构造工具集 ─────────────────────────────────────────────────────────────────
 
 def build_report_tools(
-    db_path: str, *, kos_enabled: bool
+    db_path: str, *, kos_enabled: bool, teams_enabled: bool = False
 ) -> Tuple[List[Dict[str, Any]], Dict[str, ToolHandler]]:
     """日报 agentic loop 的**辅助**工具集（不含 build_report 终止工具，由 summarizer 追加）。
 
     返回 ``(tools_schema_list, handlers)``。handlers 闭包复用一个 EmailRepository（每次
-    工具调用自开/关 sqlite 连接，轻量）。``kos_enabled=False`` 时不挂 kos_query。
+    工具调用自开/关 sqlite 连接，轻量）。``kos_enabled=False`` 时不挂 kos_query；
+    ``teams_enabled=False`` 时不挂 Teams 工具。
     """
     repo = EmailRepository(db_path)
 
@@ -188,6 +255,133 @@ def build_report_tools(
         except Exception as e:  # noqa: BLE001 — KOS 不可达不阻断 loop
             return f"error: KOS 查询失败: {e!r}"
 
+    def _teams_repo_if_ready() -> Tuple[Optional[Any], Optional[str]]:
+        try:
+            from src.teams.db import resolve_teams_db_path
+            from src.teams.repository import TeamsRepository
+
+            tdb = resolve_teams_db_path(db_path)
+            if not tdb or not os.path.isfile(tdb):
+                return None, "error: Teams 本地库未初始化"
+            return TeamsRepository(tdb, sync_store_db_path=db_path), None
+        except Exception as e:  # noqa: BLE001
+            return None, f"error: Teams 仓库不可用: {e!r}"
+
+    def _search_teams_messages(inp: Dict[str, Any]) -> str:
+        q = (inp.get("query") or "").strip()
+        if not q:
+            return "error: query 不能为空"
+        trepo, err = _teams_repo_if_ready()
+        if err is not None or trepo is None:
+            return err or "error: Teams 仓库不可用"
+        limit = max(1, min(_coerce_int(inp.get("limit")) or 10, 25))
+        conv_id = (inp.get("conversation_id") or "").strip() or None
+        if conv_id:
+            target_conv = trepo.get_conversation(conv_id)
+            if target_conv is not None and target_conv.get("ai_policy") == "disabled":
+                return "error: 该 Teams 会话已关闭 AI 策略（ai_policy='disabled'）"
+        try:
+            res = trepo.search_messages(q, conversation_id=conv_id, limit=min(limit * 3, 75))
+        except Exception as e:  # noqa: BLE001
+            return f"error: Teams 搜索失败: {e!r}"
+        if not res.hits:
+            return "(无匹配 Teams 消息)"
+        conv_policy_cache: Dict[str, str] = {}
+        lines: List[str] = []
+        for h in res.hits:
+            cid = h.conversation_id
+            if cid not in conv_policy_cache:
+                c_row = trepo.get_conversation(cid)
+                conv_policy_cache[cid] = str(c_row.get("ai_policy") or "enabled") if c_row else "enabled"
+            if conv_policy_cache[cid] == "disabled":
+                continue
+            conv_title = sanitize_untrusted(
+                sanitize_teams_human_label(h.conversation_display_name, fallback="Teams 会话")
+            )
+            sender = sanitize_untrusted(
+                sanitize_teams_human_label(h.sender_name, fallback="同事")
+            )
+            when = _fmt_teams_ms(h.sent_at_ms)
+            fenced = fence_untrusted_teams_text(
+                h.content_text or h.snippet,
+                source="teams_search",
+                conversation_id=h.conversation_id,
+                message_id=h.message_id,
+            )
+            lines.append(
+                f"- 会话「{conv_title}」({h.chat_type}) | conversation_id={h.conversation_id} "
+                f"| msg_id={h.message_id} | 发送人={sender} | 时间={when}\n{fenced}"
+            )
+            if len(lines) >= limit:
+                break
+        return "\n".join(lines) if lines else "(无匹配 Teams 消息)"
+
+    def _get_teams_thread(inp: Dict[str, Any]) -> str:
+        cid = (inp.get("conversation_id") or "").strip()
+        if not cid:
+            return "error: conversation_id 不能为空"
+        trepo, err = _teams_repo_if_ready()
+        if err is not None or trepo is None:
+            return err or "error: Teams 仓库不可用"
+        limit = max(1, min(_coerce_int(inp.get("limit")) or 20, 50))
+        try:
+            conv = trepo.get_conversation(cid)
+            if conv is None:
+                return f"(未找到 Teams 会话 {cid})"
+            if conv.get("ai_policy") == "disabled":
+                return "error: 该 Teams 会话已关闭 AI 策略（ai_policy='disabled'），禁止读取"
+            title = sanitize_untrusted(
+                sanitize_teams_human_label(
+                    conv.get("resolved_display_name") or conv.get("display_name") or conv.get("topic"),
+                    fallback="Teams 会话",
+                )
+            )
+            msg_res = trepo.list_messages(cid, limit=limit)
+            msgs = msg_res.get("items") or []
+            digests = trepo.list_digests(cid, limit=3)
+        except Exception as e:  # noqa: BLE001
+            return f"error: 读取 Teams 会话失败: {e!r}"
+
+        out: List[str] = [
+            f"会话「{title}」({conv.get('chat_type', 'group')}) | conversation_id={cid}"
+        ]
+        if digests:
+            out.append("近期分段摘要：")
+            for d in digests:
+                sum_text = str(d.get("ai_summary") or "").strip()
+                if sum_text:
+                    out.append(
+                        fence_untrusted_teams_text(
+                            sum_text,
+                            source="teams_digest",
+                            conversation_id=cid,
+                            message_id=d.get("last_message_id"),
+                        )
+                    )
+        if not msgs:
+            out.append("(该会话暂无本地消息)")
+            return "\n".join(out)
+        out.append("消息列表（按时间升序）：")
+        for msg in msgs:
+            if msg.get("deleted_at_ms") is not None:
+                continue
+            sender = (
+                "我"
+                if msg.get("is_from_me")
+                else sanitize_untrusted(
+                    sanitize_teams_human_label(msg.get("sender_name"), fallback="同事")
+                )
+            )
+            when = _fmt_teams_ms(msg.get("sent_at_ms"))
+            fenced = fence_untrusted_teams_text(
+                msg.get("content_text") or "",
+                source="teams_thread",
+                conversation_id=cid,
+                message_id=msg.get("message_id"),
+            )
+            out.append(f"- msg_id={msg.get('message_id')} | {sender} | {when}\n{fenced}")
+        return "\n".join(out)
+
     tools: List[Dict[str, Any]] = [
         SCHEMA_GET_EMAIL_BODY,
         SCHEMA_SEARCH_EMAILS,
@@ -201,6 +395,10 @@ def build_report_tools(
     if kos_enabled:
         tools.append(SCHEMA_KOS_QUERY)
         handlers["kos_query"] = _kos_query
+    if teams_enabled:
+        tools.extend([SCHEMA_SEARCH_TEAMS_MESSAGES, SCHEMA_GET_TEAMS_THREAD])
+        handlers["search_teams_messages"] = _search_teams_messages
+        handlers["get_teams_thread"] = _get_teams_thread
     return tools, handlers
 
 
@@ -210,5 +408,18 @@ def kos_is_available() -> bool:
         from src.kos.client import KOSClient
 
         return KOSClient().configured
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def teams_is_available(sync_store_db_path: Optional[str] = None) -> bool:
+    """后端判 Teams 是否启用且本地 ``teams_store.db`` 存在。"""
+    try:
+        from src.teams.db import resolve_teams_db_path
+
+        if not is_teams_runtime_enabled(sync_store_db_path):
+            return False
+        tdb = resolve_teams_db_path(sync_store_db_path)
+        return bool(tdb and os.path.isfile(tdb))
     except Exception:  # noqa: BLE001
         return False

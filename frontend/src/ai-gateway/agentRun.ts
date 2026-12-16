@@ -79,6 +79,14 @@ import type { AgentRunSpec, HeadlessAgentResult } from '../shared/api/types'
  *  (HEADLESS_TOOL_OPTIONS dropped them the same batch). */
 const SESSION_TOOL_NAMES: ReadonlySet<string> = new Set(GATEWAY_SESSION_TOOL_NAMES)
 
+/** Microsoft Teams M3/M6 — read & propose tools admitted when custom agent mounts the `teams` skill. */
+const TEAMS_HEADLESS_SKILL_TOOLS: ReadonlySet<string> = new Set([
+  'teams_search',
+  'teams_thread_read',
+  'teams_digest_read',
+  'teams_reply_propose'
+])
+
 export const DEFAULT_AGENT_RUN_SECONDS = 1800
 export const MAX_AGENT_RUN_SECONDS = 1800
 
@@ -633,6 +641,7 @@ export function wrapCfgForAgentRun(
           name === 'plan_update' ||
           name === 'tool_search' ||
           SESSION_TOOL_NAMES.has(name) ||
+          (TEAMS_HEADLESS_SKILL_TOOLS.has(name) && ctx.skills?.includes('teams')) ||
           (cls === 'exec' && name !== 'computer_use_run') ||
           (name === 'computer_use_run' && isCustomAgentComputerUseEnabled(ctx.modeGrants)) ||
           cls === 'web' ||

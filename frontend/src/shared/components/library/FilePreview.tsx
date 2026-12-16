@@ -92,6 +92,7 @@ import { MarkdownEditor, type MarkdownMode } from './MarkdownEditor'
 import { OtherFilePreview } from './OtherFilePreview'
 import { OpenWithButton, ParsedTextView } from './ParsedTextView'
 import { FileStatusPill, Notice, Pill, SourcePill, TextStatusPill } from './parts'
+import { TeamsProvenanceBar } from './TeamsProvenanceBar'
 import type { LibraryFileActions } from './useLibraryFileActions'
 
 /** 不内联的两类（design §2.4 最后一行）：视频 / 音频，以及 iCloud 未下载的占位文件。
@@ -860,6 +861,7 @@ export function FilePreview({
       />
       {/* dogfood 0903 第 2 件：这份资料与邮件 / 会话 / 原文件 / 事项的关联（design §9.2 的
           「反向」那条）。数据全来自已有的列与已有的端点，本组件不新造关联。 */}
+      <TeamsProvenanceBar file={file} />
       <FileRelations file={file} onSelectFile={onSelectFile} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin">
         {mountUnavailable ? (

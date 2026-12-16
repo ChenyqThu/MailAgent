@@ -6,10 +6,12 @@ import {
   AlertTriangle,
   AlignLeft,
   ArrowUp,
+  Calendar,
   CheckCheck,
   Clock,
   Columns2,
   ExternalLink,
+  FileText,
   Loader2,
   Maximize2,
   MessageSquareMore,
@@ -24,6 +26,7 @@ import {
   getTeamsApi,
   type TeamsConversationDetailDto,
   type TeamsConversationSummaryDto,
+  type TeamsMeetingContextResponse,
   type TeamsMessageDto,
   type TeamsMessageLayout,
   type TeamsOutboundItemDto,
@@ -41,6 +44,7 @@ import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { useCalendarFocus } from '@shared/state/calendar-focus'
 import { resetFailedTeamsAvatarCache, useTeamsWorkspace } from '@shared/state/teams'
 import {
   hideChatModal,
@@ -54,12 +58,20 @@ import { TeamsAiSidebar } from './TeamsAiSidebar'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsComposer } from './TeamsComposer'
 import { TeamsMessageItem, TeamsSystemEventsGroup } from './TeamsMessageItem'
+import {
+  TeamsCreateMatterFromMessageDialog,
+  TeamsLinkMessageToMatterDialog,
+  type TeamsMatterActionTarget
+} from './TeamsMessageMatterActions'
 import { TeamsOutboundItem } from './TeamsOutboundItem'
+import { TeamsTranscriptViewer } from './TeamsTranscriptViewer'
 import {
   buildTeamsStreamRows,
   cleanTeamsHumanLabel,
   formatFreshnessSeconds,
   formatTeamsDayLabel,
+  formatTeamsTimestamp,
+  useOptionalNavigate,
   type TeamsStreamRow
 } from './teamsMessageHelpers'
 
@@ -92,6 +104,8 @@ interface StreamRowProps {
   onThreadReply: (rootMessageId: number, preview: string) => void
   onAiDraftReply: (message: TeamsMessageDto) => void
   onRecallMessage: (message: TeamsMessageDto) => void
+  onCreateMatter: (message: TeamsMessageDto) => void
+  onLinkMatter: (message: TeamsMessageDto) => void
   onCancelOutbound: (outboundId: string) => void
   onRetryOutbound: (outboundId: string) => void
   onDiscardOutbound: (outboundId: string) => void
@@ -116,6 +130,8 @@ function StreamVirtualRow({
   onThreadReply,
   onAiDraftReply,
   onRecallMessage,
+  onCreateMatter,
+  onLinkMatter,
   onCancelOutbound,
   onRetryOutbound,
   onDiscardOutbound
@@ -190,6 +206,8 @@ function StreamVirtualRow({
           onThreadReply={onThreadReply}
           onAiDraftReply={onAiDraftReply}
           onRecallMessage={onRecallMessage}
+          onCreateMatter={onCreateMatter}
+          onLinkMatter={onLinkMatter}
         />
       )}
     </div>
@@ -224,9 +242,10 @@ function TeamsConversationViewInner({
   onOpenInTab,
   onTitleResolved
 }: TeamsConversationViewProps): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = getTeamsApi()
   const qc = useQueryClient()
+  const navigate = useOptionalNavigate()
   const isDrawer = host === 'drawer'
 
   const initialFocus = focusMessageId ?? focusThreadRootId ?? null
@@ -241,6 +260,11 @@ function TeamsConversationViewInner({
   const [replyRootId, setReplyRootId] = useState<number | null>(focusThreadRootId)
   const [replyThreadPreview, setReplyThreadPreview] = useState<string | null>(null)
   const [recallTarget, setRecallTarget] = useState<TeamsMessageDto | null>(null)
+  const [matterAction, setMatterAction] = useState<{
+    mode: 'create' | 'link'
+    target: TeamsMatterActionTarget
+  } | null>(null)
+  const [activeTranscriptId, setActiveTranscriptId] = useState<number | null>(null)
   const [draftOverride, setDraftOverride] = useState<{ text: string; nonce: number } | null>(null)
   const [drawerSidebarOpen, setDrawerSidebarOpen] = useState(false)
   const [layoutOverride, setLayoutOverride] = useState<TeamsMessageLayout | null>(null)
@@ -313,6 +337,7 @@ function TeamsConversationViewInner({
     queryKey: outboundQueryKey,
     queryFn: () => api.listOutbound(conversationId, { limit: 50 }),
     staleTime: 2_000,
+    meta: { optional: '发送队列为叠加状态，读取失败时不阻断会话消息浏览' },
     refetchInterval: (query) => {
       const items = query.state.data?.items ?? []
       const hasInflight = items.some(
@@ -381,6 +406,16 @@ function TeamsConversationViewInner({
   const hasOlder = hasOlderOverride ?? messagesQ.data?.hasOlder ?? false
   const oldestCursor = oldestCursorOverride ?? messagesQ.data?.oldestCursor ?? messages[0]?.messageId ?? null
   const chatType = convQ.data?.chatType ?? messagesQ.data?.chatType ?? 'group'
+
+  const meetingContextQ = useQuery<TeamsMeetingContextResponse>({
+    queryKey: ['teams', 'meeting-context', conversationId],
+    queryFn: () => api.getMeetingContext(conversationId),
+    enabled: chatType === 'meeting' && typeof api.getMeetingContext === 'function',
+    staleTime: 30_000,
+    retry: false,
+    meta: { optional: '会议上下文栏为增强导航，读取失败时不渲染栏位且不阻断消息浏览' }
+  })
+  const meetingCtx = meetingContextQ.data
 
   const streamRows = useMemo(
     () =>
@@ -886,6 +921,34 @@ function TeamsConversationViewInner({
     onThreadReply: handleThreadReply,
     onAiDraftReply: handleAiDraftReply,
     onRecallMessage: (msg) => setRecallTarget(msg),
+    onCreateMatter: (msg) =>
+      setMatterAction({
+        mode: 'create',
+        target: {
+          conversationId,
+          conversationTitle: convTitle,
+          messageId: msg.messageId,
+          senderMri: msg.senderMri,
+          senderName: msg.senderName,
+          contentText: msg.contentText,
+          subject: msg.subject,
+          teamsWebUrl: msg.teamsWebUrl
+        }
+      }),
+    onLinkMatter: (msg) =>
+      setMatterAction({
+        mode: 'link',
+        target: {
+          conversationId,
+          conversationTitle: convTitle,
+          messageId: msg.messageId,
+          senderMri: msg.senderMri,
+          senderName: msg.senderName,
+          contentText: msg.contentText,
+          subject: msg.subject,
+          teamsWebUrl: msg.teamsWebUrl
+        }
+      }),
     onCancelOutbound: (id) => cancelOutboundMutation.mutate(id),
     onRetryOutbound: (id) => retryOutboundMutation.mutate(id),
     onDiscardOutbound: (id) => discardOutboundMutation.mutate(id)
@@ -1091,6 +1154,78 @@ function TeamsConversationViewInner({
         </div>
       )}
 
+      {chatType === 'meeting' &&
+        (meetingCtx?.linkedEvent || (meetingCtx?.transcriptsCount ?? 0) > 0) && (
+          <div
+            data-testid="teams-meeting-reverse-bar"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-border-soft bg-ink-2/50 px-5 py-2 text-aux"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-ink-fg-2">
+              <Calendar size={13} className="shrink-0 text-coral" aria-hidden="true" />
+              <span className="truncate font-medium text-ink-fg">
+                {meetingCtx?.linkedEvent?.summary || convTitle}
+              </span>
+              {meetingCtx?.linkedEvent?.dtstart &&
+                Number.isFinite(Date.parse(meetingCtx.linkedEvent.dtstart)) && (
+                  <span className="shrink-0 font-mono text-micro text-ink-fg-3">
+                    {formatTeamsTimestamp(
+                      Date.parse(meetingCtx.linkedEvent.dtstart),
+                      i18n.language
+                    )}
+                  </span>
+                )}
+              {(meetingCtx?.transcriptsCount ?? 0) > 0 && (
+                <span className="shrink-0 rounded-full bg-ink-3 px-2 py-0.5 text-aux text-ink-fg-2">
+                  {t('teams.meeting.transcriptCountBadge', {
+                    count: meetingCtx?.transcriptsCount ?? 0
+                  })}
+                </span>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {meetingCtx?.linkedEvent && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-testid="teams-meeting-view-calendar-btn"
+                  onClick={() => {
+                    const ev = meetingCtx.linkedEvent
+                    if (!ev) return
+                    const dateMs = ev.dtstart ? Date.parse(ev.dtstart) : NaN
+                    useCalendarFocus.getState().request({
+                      dateIso: Number.isFinite(dateMs)
+                        ? new Date(dateMs).toISOString()
+                        : new Date().toISOString(),
+                      icalUid: ev.icalUid,
+                      recurrenceId: null,
+                      openDrawer: true
+                    })
+                    navigate?.({ to: '/admin/calendar', search: { view: 'today' } })
+                  }}
+                  className="h-6 gap-1 px-2 text-aux"
+                >
+                  <Calendar size={11} aria-hidden="true" />
+                  <span>{t('teams.meeting.viewInCalendar')}</span>
+                </Button>
+              )}
+              {meetingCtx?.latestTranscriptId != null && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-testid="teams-meeting-view-transcript-btn"
+                  onClick={() => setActiveTranscriptId(meetingCtx.latestTranscriptId)}
+                  className="h-6 gap-1 px-2 text-aux text-coral"
+                >
+                  <FileText size={11} aria-hidden="true" />
+                  <span>{t('teams.meeting.viewTranscript')}</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
       <div className={cn('flex min-h-0 flex-1', isDrawer ? 'flex-col' : 'flex-row')}>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Virtualized Message Stream */}
@@ -1203,10 +1338,40 @@ function TeamsConversationViewInner({
               void qc.invalidateQueries({ queryKey: outboundQueryKey })
               void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
             }}
+            onCreateMatter={(target) => setMatterAction({ mode: 'create', target })}
+            onLinkMatter={(target) => setMatterAction({ mode: 'link', target })}
             onClose={toggleSidebar}
           />
         )}
       </div>
+
+      {matterAction?.mode === 'create' && (
+        <TeamsCreateMatterFromMessageDialog
+          target={matterAction.target}
+          members={conv?.members}
+          onClose={() => setMatterAction(null)}
+        />
+      )}
+      {matterAction?.mode === 'link' && (
+        <TeamsLinkMessageToMatterDialog
+          target={matterAction.target}
+          onClose={() => setMatterAction(null)}
+        />
+      )}
+
+      {activeTranscriptId !== null && (
+        <TeamsTranscriptViewer
+          transcriptId={activeTranscriptId}
+          open={activeTranscriptId !== null}
+          onOpenChange={(next) => {
+            if (!next) setActiveTranscriptId(null)
+          }}
+          onOpenLibraryFile={(fileId) => {
+            navigate?.({ to: '/library', search: { file: fileId } as never })
+            setActiveTranscriptId(null)
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={recallTarget !== null}

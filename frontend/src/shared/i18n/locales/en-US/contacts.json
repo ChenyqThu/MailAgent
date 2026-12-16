@@ -75,6 +75,7 @@
     },
     "action": {
       "compose": "New email",
+      "teamsChat": "Teams Chat",
       "merge": "Merge with another record…",
       "kindRobot": "Reclassify as robot",
       "kindList": "Reclassify as list",
@@ -127,7 +128,8 @@
       "notes": "Notes",
       "notesHint": "Only you can see this",
       "mails": "Messages",
-      "matters": "Matters they’re in"
+      "matters": "Matters they’re in",
+      "teams": "Teams activity"
     },
     "field": {
       "name": "Display name",
@@ -211,6 +213,13 @@
     "matters": {
       "empty": "No matters reference them yet",
       "loadFailed": "Couldn't load related matters"
+    },
+    "teams": {
+      "totalMessages": "{count, plural, one {# message} other {# messages}}",
+      "convMessages": "{count} msgs",
+      "empty": "No Teams conversations yet",
+      "loadFailed": "Couldn't load Teams activity",
+      "openChatFailed": "Failed to open Teams 1:1 chat"
     },
     "peek": {
       "loadFailed": "Couldn't load contacts",
@@ -330,6 +339,9 @@
       "suggestionAdopted": "Suggestion adopted",
       "suggestionIgnored": "Suggestion dismissed · may return with new evidence",
       "suggestionBlocked": "Not adopted · it stays in the queue and nothing was written",
+      "blockedDismissed": "Blocked suggestion removed",
+      "blockedReopened": "Returned to pending review",
+      "blockedCleared": "Removed {count} blocked suggestions",
       "bulkAdopted": "Adopted {count} suggestions",
       "bulkIgnored": "Dismissed {count} suggestions",
       "bulkMergeSkipped": "{count} merge suggestions need one-by-one confirmation",
@@ -360,14 +372,17 @@
       },
       "blocked": {
         "title": "Blocked suggestions",
-        "hint": "These failed a consistency check on adoption (they'd clash with existing data). Nothing was written; they stay in the queue."
+        "hint": "These failed a consistency check on adoption (they'd clash with existing data). Nothing was written; they stay in the queue.",
+        "clearAll": "Remove all"
       },
+      "autoAdoptActive": "Auto-adopt is on · new suggestions (including merges) apply automatically; conflicts stay below",
       "bulk": {
         "prompt": "{count} suggestions to review",
         "adopt": "Adopt all",
         "ignore": "Dismiss all",
         "confirmAdopt": "Adopting writes these {count} suggestions into the matching contacts. Merge suggestions among them are skipped; confirm those one by one",
-        "confirmAdoptCta": "Adopt {count}"
+        "confirmAdoptCta": "Adopt {count}",
+        "confirmAdoptWithMergeCta": "Adopt all incl. merges"
       },
       "queueTruncated": "Showing {shown} of {total} · bulk actions apply to every pending suggestion",
       "loadFailed": "Couldn't load all suggestions to review",
@@ -454,6 +469,8 @@
       "adopt": "Adopt",
       "openMerge": "Open merge preview",
       "ignore": "Dismiss",
+      "reopen": "Retry review",
+      "dismissBlocked": "Remove",
       "blocked": "Blocked",
       "blockReason": "Reason · {reason}",
       "blockCode": {

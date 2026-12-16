@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -298,7 +300,7 @@ def test_send_undo_queue_cancel_and_mention_validation(outbound_env) -> None:
 
 
 def test_send_immediate_retry_and_discard(outbound_env) -> None:
-    client, _, _, bridge, _ = outbound_env
+    client, repo, store, bridge, cfg = outbound_env
 
     # 1. Immediate send (delaySeconds=0) succeeds
     r_ok = client.post(
@@ -316,23 +318,36 @@ def test_send_immediate_retry_and_discard(outbound_env) -> None:
     assert client.post(f"/api/teams/outbound/{d_ok['outboundId']}/cancel").status_code == 409
     assert client.post(f"/api/teams/outbound/{d_ok['outboundId']}/retry").status_code == 409
 
-    # 2. Timeout -> unknown -> tail-GET absent -> failed -> explicit retry succeeds
+    # 2. Timeout -> stays unknown on immediate miss -> >=30s + >=2nd miss -> failed -> explicit retry succeeds
     bridge.calls.clear()
     bridge.raise_on["send_message"] = TeamsBridgeError("TIMEOUT", "timed out", http_status=504)
     bridge.tail_messages = []
-    r_fail = client.post(
+    r_unknown = client.post(
         "/api/teams/conversations/19:group1@thread.v2/send",
         json={"bodyMarkdown": "Retry me", "delaySeconds": 0},
     )
-    assert r_fail.status_code == 200
-    d_fail = r_fail.json()["data"]
+    assert r_unknown.status_code == 200
+    d_unknown = r_unknown.json()["data"]
+    assert d_unknown["status"] == "unknown"
+    old_cid = d_unknown["clientMessageId"]
+
+    from src.teams.outbound import TeamsOutboundWorker
+
+    future_worker = TeamsOutboundWorker(
+        cfg,
+        store=store,
+        repo=repo,
+        clock=lambda: time.time() + 35.0,
+    )
+    assert asyncio.run(future_worker.reconcile_unknown_once(bridge=bridge)) == 1
+    d_fail = store.get_outbound(d_unknown["outboundId"])
+    assert d_fail is not None
     assert d_fail["status"] == "failed"
-    assert d_fail["errorCode"] == "E_SEND_RESULT_UNKNOWN"
-    old_cid = d_fail["clientMessageId"]
+    assert d_fail["error_code"] == "E_SEND_RESULT_UNKNOWN"
 
     # Explicit user retry clears failure, assigns fresh clientMessageId, and sends
     bridge.raise_on.pop("send_message", None)
-    r_retry = client.post(f"/api/teams/outbound/{d_fail['outboundId']}/retry")
+    r_retry = client.post(f"/api/teams/outbound/{d_unknown['outboundId']}/retry")
     assert r_retry.status_code == 200
     d_retry = r_retry.json()["data"]
     assert d_retry["status"] == "sent"

@@ -174,3 +174,24 @@ def test_folded_disposition_header_real_form(capture_extracted):
     assert email_obj is not None
     names = _regular_filenames(capture_extracted["extracted"])
     assert "运维报告.html" in names
+
+
+def test_8bit_utf8_text_file_attachment_preserves_utf8_bytes(capture_extracted):
+    """8bit UTF-8 text/plain 附件在 message_from_string 下保留原始 UTF-8 字节, 不落入 raw-unicode-escape."""
+    body_text = "纪要 · 📢 hAP ax³"
+    block = "\n".join([
+        'Content-Type: text/plain; charset="utf-8"; name="notes.txt"',
+        "Content-Transfer-Encoding: 8bit",
+        'Content-Disposition: attachment; filename="notes.txt"',
+        "",
+        body_text,
+    ])
+    email_obj = EmailReader().parse_email_source(
+        _build_source([block]), "<att-test@example.com>"
+    )
+    assert email_obj is not None
+    atts = [a for a in capture_extracted["extracted"] if a.get("content_id") is None]
+    assert len(atts) == 1
+    assert atts[0]["filename"] == "notes.txt"
+    assert atts[0]["data"] == body_text.encode("utf-8")
+    assert b"\\u" not in atts[0]["data"]

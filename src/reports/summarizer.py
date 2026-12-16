@@ -14,19 +14,27 @@ from typing import Any, Collection, Dict, List, Mapping, Optional, Sequence, Tup
 
 from loguru import logger
 
+from src.agents.fence import sanitize_untrusted
 from src.connectors.llm_tools import build_connector_llm_tools
 from src.llm_agent.client import LLMClient, LLMResult
 from src.llm_agent.processor import _build_cache_control
-from src.reports.agent_tools import build_report_tools
+from src.reports.agent_tools import (
+    build_report_tools,
+    fence_untrusted_teams_text,
+)
 from src.reports.data import (
     ReportEmailBrief,
+    TeamsReportContext,
     ThreadGroup,
     _parse_dt,
     build_thread_groups,
+    fetch_teams_report_context,
     group_for_report,
+    is_teams_runtime_enabled,
+    sanitize_teams_human_label,
 )
 from src.reports.matter_data import MatterBrief, fmt_due
-from src.reports.prompts import get_default_prompt
+from src.reports.prompts import get_default_prompt, get_teams_prompt_clause
 
 _BEIJING = timezone(timedelta(hours=8))
 
@@ -419,12 +427,113 @@ def _thread_lines(groups: List[ThreadGroup], ai_summary_max_chars: int) -> List[
     return lines
 
 
+def _teams_block(teams_context: Optional[TeamsReportContext]) -> str:
+    """Teams 协作动态段（取自本地 teams_store.db 的已知事实 + UNTRUSTED 原文围栏）。
+
+    Teams 未启用或无数据时返回空串（零噪音）。
+    """
+    if teams_context is None:
+        return ""
+    meetings_cnt = int(getattr(teams_context, "meetings_attended_count", 0) or 0)
+    transcripts_cnt = int(getattr(teams_context, "transcripts_archived_count", 0) or 0)
+    recent_meetings = list(getattr(teams_context, "recent_meetings", ()) or ())
+    if (
+        not teams_context.digests
+        and teams_context.attention_open_count <= 0
+        and not teams_context.top_conversations
+        and meetings_cnt <= 0
+        and transcripts_cnt <= 0
+    ):
+        return ""
+
+    lines = [
+        "\n## Teams 协作动态（代码取自本地 teams_store.db 的已知事实，勿改）",
+        f"- 概览：待关注 {int(teams_context.attention_open_count)} 项"
+        f" | 会议 {meetings_cnt} 场"
+        f" | 逐字稿归档 {transcripts_cnt} 份"
+        f" | 分段摘要 {len(teams_context.digests)} 条",
+    ]
+    if teams_context.attention_items:
+        lines.append("\n### Teams 待我处理（@提及 / 待回复）")
+        for item in teams_context.attention_items[:8]:
+            cid = sanitize_untrusted(str(item.get("conversation_id") or ""))
+            title = sanitize_untrusted(
+                sanitize_teams_human_label(item.get("title"), fallback="Teams 会话")
+            )
+            sender = sanitize_untrusted(
+                sanitize_teams_human_label(item.get("sender_name"), fallback="同事")
+            )
+            mid = item.get("trigger_message_id")
+            fenced = fence_untrusted_teams_text(
+                item.get("content_text") or "",
+                source="teams_attention",
+                conversation_id=cid,
+                message_id=int(mid) if mid is not None else None,
+            )
+            lines.append(
+                f"- 会话「{title}」(conversation_id={cid}, trigger_message_id={mid}) 发送人={sender}\n{fenced}"
+            )
+    if teams_context.digests:
+        lines.append("\n### Teams 群聊/会话分段摘要")
+        for d in teams_context.digests[:8]:
+            cid = sanitize_untrusted(str(d.get("conversation_id") or ""))
+            title = sanitize_untrusted(
+                sanitize_teams_human_label(d.get("title"), fallback="Teams 会话")
+            )
+            summary_text = str(d.get("summary_text") or "").strip()
+            if not summary_text:
+                continue
+            last_mid = d.get("last_message_id")
+            fenced = fence_untrusted_teams_text(
+                summary_text,
+                source="teams_digest",
+                conversation_id=cid,
+                message_id=int(last_mid) if last_mid is not None else None,
+            )
+            lines.append(
+                f"- 会话「{title}」(conversation_id={cid}, status={d.get('status', 'open')}, "
+                f"messages={int(d.get('message_count') or 0)})\n{fenced}"
+            )
+    if recent_meetings:
+        lines.append("\n### 近期 Teams 会议与逐字稿")
+        for mtg in recent_meetings[:5]:
+            cid = sanitize_untrusted(str(mtg.get("conversation_id") or ""))
+            title = sanitize_untrusted(
+                sanitize_teams_human_label(mtg.get("title"), fallback="Teams 会议")
+            )
+            tid = mtg.get("transcript_id")
+            entry_cnt = int(mtg.get("entry_count") or 0)
+            speakers = [
+                sanitize_untrusted(s)
+                for s in (
+                    sanitize_teams_human_label(sp) for sp in (mtg.get("speakers") or [])
+                )
+                if s
+            ]
+            sp_txt = f" | 参会人：{'、'.join(speakers[:5])}" if speakers else ""
+            tr_txt = f" | transcript_id={tid}（{entry_cnt} 条发言）" if tid is not None else ""
+            lines.append(f"- 会议「{title}」(conversation_id={cid}{tr_txt}{sp_txt})")
+    if teams_context.top_conversations:
+        lines.append("\n### 活跃 Teams 会话")
+        for c in teams_context.top_conversations[:6]:
+            cid = sanitize_untrusted(str(c.get("conversation_id") or ""))
+            title = sanitize_untrusted(
+                sanitize_teams_human_label(c.get("title"), fallback="Teams 会话")
+            )
+            lines.append(
+                f"- 会话「{title}」(conversation_id={cid}, type={c.get('chat_type', 'group')}): "
+                f"{int(c.get('message_count') or 0)} 条消息"
+            )
+    return "\n".join(lines)
+
+
 def _build_user(
     *,
     briefs: List[ReportEmailBrief],
     counts: Dict[str, Any],
     groups: Dict[str, List[ReportEmailBrief]],
     matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
     now: Optional[datetime] = None,
     ai_summary_max_chars: int = 100,
 ) -> str:
@@ -435,6 +544,9 @@ def _build_user(
     matters = _matters_block(matter_briefs, now or datetime.now(_BEIJING))
     if matters:
         parts.append(matters)
+    teams_block = _teams_block(teams_context)
+    if teams_block:
+        parts.append(teams_block)
     # 只枚举收件类邮件供 LLM 引用（email_refs）；发件箱仅参与「已发出」统计，不进清单。
     inbound = [b for b in briefs if not b.is_outbound]
     if inbound:
@@ -448,12 +560,23 @@ def _build_user(
 
 
 def _build_system_agentic(
-    persona: str, now: datetime, kos_enabled: bool, context_docs: Optional[List[str]] = None
+    persona: str,
+    now: datetime,
+    kos_enabled: bool,
+    context_docs: Optional[List[str]] = None,
+    *,
+    teams_enabled: bool = False,
 ) -> List[Dict[str, Any]]:
     """agentic 日报 system：persona + 工具说明 + 收尾约束。"""
     weekday_cn = "一二三四五六日"[now.weekday()]
     from src.agent_config.task_context import build_task_identity_context
     kos_tool = "- kos_query(query)：查 Gbrain 知识库里跨人 / 项目 / 历史的背景\n" if kos_enabled else ""
+    teams_tools = (
+        "- search_teams_messages(query)：全文搜 Teams 群聊 / 私聊 / 会议消息\n"
+        "- get_teams_thread(conversation_id)：按 conversation_id 读取 Teams 会话上下文\n"
+        if teams_enabled
+        else ""
+    )
     identity = (
         build_task_identity_context()
         if context_docs is None
@@ -470,6 +593,7 @@ def _build_system_agentic(
         + "- search_emails(query)：全文搜相关邮件（清单外 / 跨线程）\n"
         + "- search_attachments(query)：搜附件文本里的事实 / 数字\n"
         + kos_tool
+        + teams_tools
         + f"**先读摘要、只在确有必要时下钻**；信息够了就调 {_TOOL_NAME} 收尾产出报告。"
         + _FIXED_RULES
     )
@@ -487,6 +611,7 @@ def _build_user_agentic(
     groups: Dict[str, List[ReportEmailBrief]],
     thread_groups: List[ThreadGroup],
     matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
     now: Optional[datetime] = None,
     ai_summary_max_chars: int = 120,
 ) -> str:
@@ -500,6 +625,9 @@ def _build_user_agentic(
     matters = _matters_block(matter_briefs, now or datetime.now(_BEIJING))
     if matters:
         parts.append(matters)
+    teams_block = _teams_block(teams_context)
+    if teams_block:
+        parts.append(teams_block)
     if any(not b.is_outbound for b in briefs):
         lines = [
             "\n## 邮件清单（按线程分组 = 同一件事；组内按时刻升序；"
@@ -525,11 +653,26 @@ def _model_chain(model: Optional[str]) -> List[str]:
     return chain
 
 
+def _resolve_persona_with_teams(
+    persona_prompt: Optional[str],
+    cadence: str,
+    *,
+    teams_active: bool,
+) -> str:
+    if persona_prompt and persona_prompt.strip():
+        if teams_active and "Teams 协作" not in persona_prompt:
+            return persona_prompt.rstrip() + "\n\n" + get_teams_prompt_clause(cadence).lstrip()
+        return persona_prompt
+    return get_default_prompt(cadence, teams_enabled=teams_active)
+
+
 async def summarize_report(
     *,
     briefs: List[ReportEmailBrief],
     counts: Dict[str, Any],
     matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
+    teams_enabled: Optional[bool] = None,
     cadence: str = "daily",
     now: Optional[datetime] = None,
     persona_prompt: Optional[str] = None,
@@ -544,7 +687,13 @@ async def summarize_report(
     context_docs 为行级身份文档勾选（None=默认 soul+user；[]=不注入）。
     """
     now = now or datetime.now(_BEIJING)
-    persona = persona_prompt if (persona_prompt and persona_prompt.strip()) else get_default_prompt(cadence)
+    teams_active = bool(
+        teams_context is not None
+        and (teams_enabled is None or teams_enabled)
+        and _teams_block(teams_context)
+    )
+    resolved_teams = teams_context if teams_active else None
+    persona = _resolve_persona_with_teams(persona_prompt, cadence, teams_active=teams_active)
     groups = group_for_report(briefs)
 
     own_client = client is None
@@ -557,6 +706,7 @@ async def summarize_report(
                 counts=counts,
                 groups=groups,
                 matter_briefs=matter_briefs,
+                teams_context=resolved_teams,
                 now=now,
             ),
             tool_schema=REPORT_TOOL_SCHEMA,
@@ -575,6 +725,8 @@ async def summarize_report_agentic(
     counts: Dict[str, Any],
     db_path: str,
     matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
+    teams_enabled: Optional[bool] = None,
     cadence: str = "daily",
     now: Optional[datetime] = None,
     persona_prompt: Optional[str] = None,
@@ -597,11 +749,38 @@ async def summarize_report_agentic(
     空 / flag off → 工具集与本 task 前逐字节相同。
     """
     now = now or datetime.now(_BEIJING)
-    persona = persona_prompt if (persona_prompt and persona_prompt.strip()) else get_default_prompt(cadence)
+    runtime_teams_enabled = is_teams_runtime_enabled(db_path, enabled=teams_enabled)
+    # If caller injected teams_context directly in unit tests without teams_store.db, allow unless explicitly disabled
+    if teams_enabled is None and teams_context is not None and not runtime_teams_enabled:
+        import os
+        from src.teams.db import resolve_teams_db_path
+
+        tdb = resolve_teams_db_path(db_path) if db_path else ""
+        if not tdb or not os.path.isfile(tdb):
+            runtime_teams_enabled = True
+
+    resolved_teams = teams_context
+    if resolved_teams is None and runtime_teams_enabled:
+        resolved_teams = fetch_teams_report_context(
+            db_path,
+            (now - timedelta(hours=24)).isoformat(),
+            now.isoformat(),
+            enabled=True,
+        )
+    if not runtime_teams_enabled:
+        resolved_teams = None
+
+    teams_active = bool(runtime_teams_enabled and resolved_teams is not None and _teams_block(resolved_teams))
+    if not teams_active:
+        resolved_teams = None
+
+    persona = _resolve_persona_with_teams(persona_prompt, cadence, teams_active=teams_active)
     groups = group_for_report(briefs)
     # 线程聚合投影（含全历史状态）——payload 按事件串联，LLM 才能看到「你已表态」。
     thread_groups = build_thread_groups(db_path, briefs)
-    aux_tools, handlers = build_report_tools(db_path, kos_enabled=kos_enabled)
+    aux_tools, handlers = build_report_tools(
+        db_path, kos_enabled=kos_enabled, teams_enabled=teams_active
+    )
     conn_tools, conn_handlers = build_connector_llm_tools(
         connector_grants,
         caller="report_agent",
@@ -615,13 +794,20 @@ async def summarize_report_agentic(
     client = client or LLMClient()
     try:
         result = await client.run_tool_loop(
-            system_blocks=_build_system_agentic(persona, now, kos_enabled, context_docs=context_docs),
+            system_blocks=_build_system_agentic(
+                persona,
+                now,
+                kos_enabled,
+                context_docs=context_docs,
+                teams_enabled=teams_active,
+            ),
             user_content=_build_user_agentic(
                 briefs=briefs,
                 counts=counts,
                 groups=groups,
                 thread_groups=thread_groups,
                 matter_briefs=matter_briefs,
+                teams_context=resolved_teams,
                 now=now,
             ),
             tools=tools,
@@ -751,6 +937,7 @@ def _build_user_aggregate(
     missing_note: str,
     matter_briefs: Sequence[MatterBrief] = (),
     now: Optional[datetime] = None,
+    teams_context: Optional[TeamsReportContext] = None,
 ) -> str:
     # 方案 A：周报/月报都综合「日报」（月报不再综合周报，避免跨月周归属错位）。
     sub_unit = "日报"
@@ -766,6 +953,9 @@ def _build_user_aggregate(
     matters = _matters_block(matter_briefs, now or datetime.now(_BEIJING))
     if matters:
         parts.append(matters)
+    teams_block = _teams_block(teams_context)
+    if teams_block:
+        parts.append(teams_block)
     for s in subs:
         block = f"\n### {s['date']} {s['headline']}".rstrip()
         if s["overview"]:
@@ -781,6 +971,8 @@ async def summarize_aggregate(
     sub_reports: List[Dict[str, Any]],
     cadence: str,
     matter_briefs: Sequence[MatterBrief] = (),
+    teams_context: Optional[TeamsReportContext] = None,
+    teams_enabled: Optional[bool] = None,
     now: Optional[datetime] = None,
     persona_prompt: Optional[str] = None,
     model: Optional[str] = None,
@@ -791,7 +983,13 @@ async def summarize_aggregate(
     """层级聚合：日报综合成上层（周报 / 月报）。单次 classify（输入已是
     浓缩摘要，无需 agentic）。raises LLMCallError on failure（caller 降级）。"""
     now = now or datetime.now(_BEIJING)
-    persona = persona_prompt if (persona_prompt and persona_prompt.strip()) else get_default_prompt(cadence)
+    teams_active = bool(
+        teams_context is not None
+        and (teams_enabled is None or teams_enabled)
+        and _teams_block(teams_context)
+    )
+    resolved_teams = teams_context if teams_active else None
+    persona = _resolve_persona_with_teams(persona_prompt, cadence, teams_active=teams_active)
     subs = [_extract_sub_summary(r) for r in sub_reports]
 
     own_client = client is None
@@ -800,7 +998,12 @@ async def summarize_aggregate(
         result = await client.classify(
             system_blocks=_build_system(persona, now, context_docs=context_docs),
             user_content=_build_user_aggregate(
-                subs, cadence, missing_note, matter_briefs, now
+                subs,
+                cadence,
+                missing_note,
+                matter_briefs,
+                now,
+                teams_context=resolved_teams,
             ),
             tool_schema=REPORT_TOOL_SCHEMA,
             tool_name=_TOOL_NAME,

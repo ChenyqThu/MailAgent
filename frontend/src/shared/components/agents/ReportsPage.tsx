@@ -12,13 +12,19 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { ChevronRight, MessageSquare, RefreshCw, Trash2 } from 'lucide-react'
 
-import type { AgentAvatarConfig, ReportCadence, ReportListItem } from '@shared/api/types'
+import type {
+  AgentAvatarConfig,
+  ReportBlock,
+  ReportCadence,
+  ReportListItem
+} from '@shared/api/types'
 import { MANUAL_CHAT_REPORT_AGENT_ID, REPORT_CADENCES } from '@shared/api/reportBlocks'
 import { cn } from '@shared/lib/cn'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { canOpenDetachedWindow, useDetachedMode } from '@shared/state/detached-mode'
+import { useTeamsWorkspace } from '@shared/state/teams'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
 import { resolveStaticNavGate } from '@shared/navigation/useNavGates'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
@@ -772,17 +778,363 @@ function EmptyState({ item }: { item: ReportListItem }): React.ReactElement {
   )
 }
 
+export interface TeamsReportNavTarget {
+  conversationId: string
+  title?: string
+  focusMessageId?: number | null
+}
+
+interface TeamsReportBlockItem {
+  kind: 'attention' | 'digest' | 'meeting' | 'conversation'
+  conversation_id: string
+  title: string
+  trigger_message_id?: number | null
+  message_id?: number | null
+  sender_name?: string
+  preview?: string
+  summary?: string
+  message_count?: number
+  transcript_id?: number | null
+  entry_count?: number
+}
+
+interface ExtractedTeamsSection {
+  title: string
+  intro?: string
+  attentionTitle?: string
+  attentionItems: TeamsReportBlockItem[]
+  highlightItems: TeamsReportBlockItem[]
+}
+
+function parseTeamsItems(raw: unknown): TeamsReportBlockItem[] {
+  if (!Array.isArray(raw)) return []
+  const out: TeamsReportBlockItem[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const rec = entry as Record<string, unknown>
+    const convId = typeof rec.conversation_id === 'string' ? rec.conversation_id.trim() : ''
+    if (!convId) continue
+    const kindRaw = typeof rec.kind === 'string' ? rec.kind : 'conversation'
+    const kind: TeamsReportBlockItem['kind'] =
+      kindRaw === 'attention' ||
+      kindRaw === 'digest' ||
+      kindRaw === 'meeting' ||
+      kindRaw === 'conversation'
+        ? kindRaw
+        : 'conversation'
+    out.push({
+      kind,
+      conversation_id: convId,
+      title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : 'Teams',
+      trigger_message_id:
+        typeof rec.trigger_message_id === 'number' ? rec.trigger_message_id : null,
+      message_id: typeof rec.message_id === 'number' ? rec.message_id : null,
+      sender_name: typeof rec.sender_name === 'string' ? rec.sender_name : undefined,
+      preview: typeof rec.preview === 'string' ? rec.preview : undefined,
+      summary: typeof rec.summary === 'string' ? rec.summary : undefined,
+      message_count: typeof rec.message_count === 'number' ? rec.message_count : undefined,
+      transcript_id: typeof rec.transcript_id === 'number' ? rec.transcript_id : null,
+      entry_count: typeof rec.entry_count === 'number' ? rec.entry_count : undefined
+    })
+  }
+  return out
+}
+
+function splitTeamsSectionBlocks(blocks: ReportBlock[]): {
+  before: ReportBlock[]
+  teams: ExtractedTeamsSection | null
+  after: ReportBlock[]
+} {
+  const secIdx = blocks.findIndex(
+    (b) => b.type === 'section' && (b as Record<string, unknown>).id === 'teams'
+  )
+  if (secIdx < 0) {
+    return { before: blocks, teams: null, after: [] }
+  }
+  const secRec = blocks[secIdx] as Record<string, unknown>
+  let endIdx = secIdx + 1
+  let attentionTitle: string | undefined
+  let attentionItems: TeamsReportBlockItem[] = []
+  let highlightItems: TeamsReportBlockItem[] = []
+
+  while (endIdx < blocks.length) {
+    const cur = blocks[endIdx] as Record<string, unknown>
+    if (cur.type === 'callout') {
+      const curItems = parseTeamsItems(cur.items)
+      const isTeamsCallout =
+        curItems.length > 0 || (typeof cur.title === 'string' && cur.title.startsWith('Teams'))
+      if (!isTeamsCallout) break
+      attentionTitle = typeof cur.title === 'string' ? cur.title : undefined
+      attentionItems = curItems
+      endIdx++
+      continue
+    }
+    if (cur.type === 'key_points') {
+      const curItems = parseTeamsItems(cur.teams_items)
+      const isTeamsPoints =
+        curItems.length > 0 || (typeof cur.title === 'string' && cur.title.startsWith('Teams'))
+      if (!isTeamsPoints) break
+      highlightItems = curItems
+      endIdx++
+      continue
+    }
+    break
+  }
+
+  if (attentionItems.length === 0 && highlightItems.length === 0) {
+    const fallbackItems = parseTeamsItems(secRec.teams_items)
+    if (fallbackItems.length === 0) {
+      return { before: blocks, teams: null, after: [] }
+    }
+    attentionItems = fallbackItems.filter((it) => it.kind === 'attention')
+    highlightItems = fallbackItems.filter((it) => it.kind !== 'attention')
+  }
+
+  return {
+    before: blocks.slice(0, secIdx),
+    teams: {
+      title: typeof secRec.title === 'string' && secRec.title ? secRec.title : 'Teams 动态',
+      intro: typeof secRec.intro === 'string' ? secRec.intro : undefined,
+      attentionTitle,
+      attentionItems,
+      highlightItems
+    },
+    after: blocks.slice(endIdx)
+  }
+}
+
+function TeamsReportSection({
+  section,
+  dense,
+  onOpenTeams
+}: {
+  section: ExtractedTeamsSection
+  dense: boolean
+  onOpenTeams: (target: TeamsReportNavTarget) => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+
+  const activate = (item: TeamsReportBlockItem): void => {
+    onOpenTeams({
+      conversationId: item.conversation_id,
+      title: item.title,
+      focusMessageId: item.trigger_message_id ?? item.message_id ?? null
+    })
+  }
+
+  const kindLabel = (item: TeamsReportBlockItem): string => {
+    if (item.kind === 'meeting') return t('agents.block.teams.meeting')
+    if (item.kind === 'digest') return t('agents.block.teams.digest')
+    return t('agents.block.teams.chat')
+  }
+
+  return (
+    <section
+      data-testid="teams-report-section"
+      style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+    >
+      <div className="flex items-center" style={{ gap: 9 }}>
+        <span style={{ color: 'rgb(var(--c-info))', display: 'flex' }}>
+          <MessageSquare size={15} />
+        </span>
+        <h2 style={{ fontSize: 14, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
+          {section.title}
+        </h2>
+        {section.intro && (
+          <span style={{ fontSize: 12.5, color: 'rgb(var(--ink-fg-2))' }}>· {section.intro}</span>
+        )}
+      </div>
+
+      {section.attentionItems.length > 0 && (
+        <div
+          style={{
+            padding: dense ? '10px 12px' : '12px 14px',
+            borderRadius: 10,
+            background: 'rgb(var(--c-warn) / 0.08)',
+            border: '1px solid rgb(var(--c-warn) / 0.28)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'rgb(var(--c-warn))' }}>
+            {section.attentionTitle ??
+              t('agents.block.teams.attention', { count: section.attentionItems.length })}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {section.attentionItems.map((item, idx) => (
+              <button
+                key={`${item.conversation_id}-${item.trigger_message_id ?? idx}`}
+                type="button"
+                data-testid="teams-report-item"
+                onClick={() => activate(item)}
+                className="flex items-center justify-between text-left transition-colors duration-fast hover:bg-ink-fg/5"
+                style={{
+                  gap: 10,
+                  padding: '6px 8px',
+                  borderRadius: 7,
+                  border: 0,
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  width: '100%'
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 500,
+                      color: 'rgb(var(--ink-fg))',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {item.title}
+                    {item.sender_name ? ` · ${item.sender_name}` : ''}
+                  </div>
+                  {item.preview && (
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        color: 'rgb(var(--ink-fg-2))',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        marginTop: 1
+                      }}
+                    >
+                      {item.preview}
+                    </div>
+                  )}
+                </div>
+                <span
+                  aria-label={t('agents.block.teams.open')}
+                  style={{ color: 'rgb(var(--ink-fg-3))', flexShrink: 0, display: 'flex' }}
+                >
+                  <ChevronRight size={14} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {section.highlightItems.length > 0 && (
+        <div
+          style={{
+            padding: dense ? '12px 14px' : '14px 16px',
+            borderRadius: 10,
+            background: 'rgb(var(--ink-1))',
+            border: '1px solid rgb(var(--ink-border-soft))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
+            {t('agents.block.teams.highlights')}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {section.highlightItems.map((item, idx) => {
+              const detailText =
+                item.summary ??
+                (item.kind === 'meeting' && item.transcript_id != null
+                  ? t('agents.block.teams.transcriptEntries', { count: item.entry_count ?? 0 })
+                  : item.message_count != null
+                    ? t('agents.block.teams.messageCount', { count: item.message_count })
+                    : '')
+              return (
+                <button
+                  key={`${item.kind}-${item.conversation_id}-${idx}`}
+                  type="button"
+                  data-testid="teams-report-item"
+                  onClick={() => activate(item)}
+                  className="flex items-center justify-between text-left transition-colors duration-fast hover:bg-ink-fg/5"
+                  style={{
+                    gap: 10,
+                    padding: '6px 8px',
+                    borderRadius: 7,
+                    border: 0,
+                    background: 'transparent',
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                    width: '100%'
+                  }}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="flex items-center" style={{ gap: 6 }}>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 500,
+                          color: 'rgb(var(--c-accent))',
+                          background: 'rgb(var(--c-accent) / 0.10)',
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                          flexShrink: 0
+                        }}
+                      >
+                        {kindLabel(item)}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 500,
+                          color: 'rgb(var(--ink-fg))',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {item.title}
+                      </span>
+                    </div>
+                    {detailText && (
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          color: 'rgb(var(--ink-fg-2))',
+                          marginTop: 2,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {detailText}
+                      </div>
+                    )}
+                  </div>
+                  <span
+                    aria-label={t('agents.block.teams.open')}
+                    style={{ color: 'rgb(var(--ink-fg-3))', flexShrink: 0, display: 'flex' }}
+                  >
+                    <ChevronRight size={14} />
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 /** 详情本体。导出是给 P5 轻窗（DetachedShell 的报告分支）复用的 —— 那里没有清单列，
  *  `item` 直接喂 `report.get()` 返回的 ReportDetail（ReportListItem 的超集）。 */
 export function ReportDetailView({
   item,
   ctx,
-  run
+  run,
+  onOpenTeams
 }: {
   item: ReportListItem
   ctx: RenderCtx
   /** null = 这份报告不能再跑，不出按钮。 */
   run: ReportRun | null
+  onOpenTeams?: (target: TeamsReportNavTarget) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
@@ -950,7 +1302,36 @@ export function ReportDetailView({
                 fallback={({ reset }) => <RenderErrorState onRetry={reset} />}
               >
                 {/* 换一份报告就从默认折叠开始；分节展开状态按序号记，不能带到下一份。 */}
-                <BlockRenderer key={item.id} blocks={report.doc.blocks} ctx={ctx} />
+                {(() => {
+                  const split = splitTeamsSectionBlocks(report.doc.blocks)
+                  const handleTeams =
+                    onOpenTeams ??
+                    ((target: TeamsReportNavTarget) => {
+                      useTeamsWorkspace.getState().selectConversation(target.conversationId, {
+                        title: target.title,
+                        focusMessageId: target.focusMessageId ?? null
+                      })
+                    })
+                  if (!split.teams) {
+                    return <BlockRenderer key={item.id} blocks={report.doc.blocks} ctx={ctx} />
+                  }
+                  const gap = ctx.dense ? 12 : 16
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap }}>
+                      {split.before.length > 0 && (
+                        <BlockRenderer key={`${item.id}-before`} blocks={split.before} ctx={ctx} />
+                      )}
+                      <TeamsReportSection
+                        section={split.teams}
+                        dense={ctx.dense}
+                        onOpenTeams={handleTeams}
+                      />
+                      {split.after.length > 0 && (
+                        <BlockRenderer key={`${item.id}-after`} blocks={split.after} ctx={ctx} />
+                      )}
+                    </div>
+                  )
+                })()}
               </ErrorBoundary>
             ) : (
               <QueryErrorState
@@ -1122,8 +1503,16 @@ export function ReportsPage(): React.ReactElement {
     }
   )
 
+  const handleOpenTeams = (target: TeamsReportNavTarget): void => {
+    useTeamsWorkspace.getState().selectConversation(target.conversationId, {
+      title: target.title,
+      focusMessageId: target.focusMessageId ?? null
+    })
+    void navigate({ to: '/teams' })
+  }
+
   const detail = selected ? (
-    <ReportDetailView item={selected} ctx={ctx} run={run} />
+    <ReportDetailView item={selected} ctx={ctx} run={run} onOpenTeams={handleOpenTeams} />
   ) : unlisted.isError ? (
     <div className="flex flex-1 items-center justify-center">
       <QueryErrorState

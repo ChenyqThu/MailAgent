@@ -708,6 +708,7 @@ def test_chat_config_skill_catalog_lists_every_builtin(
         "email_organize",
         "matter_write",
         "artifact_studio",
+        "teams",
     }
     assert set(catalog[0]) == {
         "name",

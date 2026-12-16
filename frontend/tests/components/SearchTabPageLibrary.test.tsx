@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 //
-// P2-L7 —— `/search` 页的资料库组：
-//   · 与 ⌘K 共用同一个 query key + limit（GET /library/search，limit=8）；
-//   · 🔴 组序 = flat 键盘序：Library 组渲染在 Email 之前，且 ⏎（highlight 0）打开的是
-//     第一条库文件而不是第一封邮件 —— 这条同时钉住 SearchResultGroups 的渲染顺序与
-//     SearchTabPage 的 flat 构造顺序（两处靠注释互指，漂了这里就红）；
-//   · 中文 1 个字：出 warning 不出结果（组仍要渲染，否则提示无处可去）；
+// P2-L7 + M6 Tabbed Search —— `/search` 页的资料库分类 Tab：
+//   · 与 ⌘K 共用同一个 query key + limit（GET /library/search，limit=8），在默认激活邮件 Tab 时
+//     仍然并行触发，Tab 徽标实时显示命中数量；
+//   · 切换到 `library` Tab 后只渲染资料库结果，且 ⏎（highlight 0）打开第一条库文件；
+//   · 中文 1 个字：出 warning 不出结果（资料库 Tab 内仍要渲染，否则提示无处可去）；
 //   · 点击 = 深链 `/library?file={id}`。
-// mock 形状照 tests/components/SearchTabPage.test.tsx。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -63,6 +61,10 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => ({
 vi.mock('@shared/components/contacts/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useContactsEnabled: () => ({ enabled: false })
+}))
+vi.mock('@shared/components/teams/hooks', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useTeamsEnabled: () => false
 }))
 
 import i18n from '@shared/i18n'
@@ -163,8 +165,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('SearchTabPage — 资料库组', () => {
-  test('输入 query → library.search(q, 8, fts)，命中行与 [ ] 高亮就位', async () => {
+describe('SearchTabPage — 资料库 Tab', () => {
+  test('输入 query → 并行发 library.search(q, 8, fts)，切到资料库 Tab 后命中行与 [ ] 高亮就位', async () => {
     renderPage()
     fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: 'redis' } })
     await waitFor(
@@ -172,29 +174,28 @@ describe('SearchTabPage — 资料库组', () => {
         expect(mockLibrarySearch).toHaveBeenCalledWith('redis', 8, 'fts', expect.any(AbortSignal)),
       { timeout: 2000 }
     )
+    // 默认停在邮件 Tab，但资料库 Tab 徽标已实时更新为 1。
+    await waitFor(() => expect(screen.getByTestId('search-tab-count-library').textContent).toBe('1'))
+    expect(screen.queryByText('我的文档 / notes / runbook.md')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('search-tab-library'))
     const row = (await screen.findByText('我的文档 / notes / runbook.md')).closest(
       'li'
     ) as HTMLElement
     expect(Array.from(row.querySelectorAll('mark')).map((m) => m.textContent)).toEqual(['redis'])
   })
 
-  test('🔴 组序：Library 组渲染在 Email 之前，且 ⏎ 打开的是第一条库文件', async () => {
+  test('切到资料库 Tab 后只渲染资料库面板，且 ⏎ 打开的是第一条库文件', async () => {
     renderPage()
     const input = screen.getByPlaceholderText(PLACEHOLDER)
     fireEvent.change(input, { target: { value: 'redis' } })
-    await screen.findByText('我的文档 / notes / runbook.md')
+    await waitFor(() => expect(screen.getByTestId('search-tab-count-library').textContent).toBe('1'))
     await screen.findByText('timeout debug session', { exact: false })
 
-    // ① 渲染顺序（SearchResultGroups）。组头由「标题 / · / 计数」三个 span 拼成，
-    // textContent 里没有空格，所以按前缀找。
-    const heads = Array.from(document.body.querySelectorAll('h2')).map((h) => h.textContent ?? '')
-    const libraryAt = heads.findIndex((text) => text.startsWith('资料库'))
-    const emailAt = heads.findIndex((text) => text.startsWith('邮件'))
-    expect(libraryAt).toBeGreaterThanOrEqual(0)
-    expect(emailAt).toBeGreaterThanOrEqual(0)
-    expect(libraryAt).toBeLessThan(emailAt)
+    fireEvent.click(screen.getByTestId('search-tab-library'))
+    await screen.findByText('我的文档 / notes / runbook.md')
+    expect(screen.queryByText('timeout debug session', { exact: false })).toBeNull()
 
-    // ② flat 键盘序（SearchTabPage）：highlight 从 0 起，⏎ 必须落在资料库第一行。
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(mockPush).toHaveBeenCalledWith('/library?file=31')
     expect(mockNavigate).not.toHaveBeenCalledWith({ to: '/', search: { view: 'inbox' } })
@@ -203,12 +204,14 @@ describe('SearchTabPage — 资料库组', () => {
   test('点击命中行 = 深链 /library?file={id}', async () => {
     renderPage()
     fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: 'redis' } })
+    await waitFor(() => expect(screen.getByTestId('search-tab-count-library').textContent).toBe('1'))
+    fireEvent.click(screen.getByTestId('search-tab-library'))
     const path = await screen.findByText('我的文档 / notes / runbook.md')
     fireEvent.click(path.closest('li') as HTMLElement)
     expect(mockPush).toHaveBeenCalledWith('/library?file=31')
   })
 
-  test('中文 1 个字：资料库组仍渲染，只出 warning 不出命中行', async () => {
+  test('中文 1 个字：资料库 Tab 仍渲染，只出 warning 不出命中行', async () => {
     mockLibrarySearch.mockResolvedValue({
       query: '合',
       mode: 'too_short',
@@ -217,6 +220,7 @@ describe('SearchTabPage — 资料库组', () => {
     })
     renderPage()
     fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: '合' } })
+    fireEvent.click(screen.getByTestId('search-tab-library'))
     await screen.findByText('至少输入 2 个字')
     expect(screen.queryByText('我的文档 / notes / runbook.md')).toBeNull()
   })

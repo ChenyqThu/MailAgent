@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Inbox, Send, UsersRound } from 'lucide-react'
+import { ChevronRight, Inbox, MessageSquare, Send, UsersRound } from 'lucide-react'
 
 import { CONTACT_MAIL_DIRECTIONS } from '@shared/api/types/contact'
 import type { ContactMailDirection } from '@shared/api/types/contact'
@@ -9,14 +9,17 @@ import type { MatterStatus } from '@shared/api/types/matter'
 import { MatterPip } from '@shared/components/matters/MatterPip'
 import { MATTER_STATUS_ICONS, MATTER_STATUS_TONES } from '@shared/components/matters/matterVocab'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
+import { useTeamsEnabled } from '@shared/components/teams/hooks'
+import { cleanTeamsHumanLabel } from '@shared/components/teams/teamsMessageHelpers'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { useActiveEmail } from '@shared/state/active-email'
+import { useTeamsWorkspace } from '@shared/state/teams'
 
-import { useContactMails, useContactMatters } from '../hooks'
+import { useContactMails, useContactMatters, useContactTeamsActivity } from '../hooks'
 import { Bar } from '../ContactSkeleton'
 import { InlineLoadError, SecHead } from '../parts'
 
@@ -204,6 +207,95 @@ export function ContactMatterList({ contactId }: { contactId: number }): React.R
                 {matter.role ? (
                   <span className="shrink-0 truncate text-meta text-ink-fg-3">{matter.role}</span>
                 ) : null}
+                <ChevronRight size={13} className="shrink-0 text-ink-fg-3" />
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
+
+// ── Teams 往来 ────────────────────────────────────────────────────────────────
+
+export function ContactTeamsList({ contactId }: { contactId: number }): React.ReactElement | null {
+  const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
+  const teamsEnabled = useTeamsEnabled()
+  const now = useNowTick()
+  const query = useContactTeamsActivity(contactId, teamsEnabled)
+
+  if (!teamsEnabled) return null
+
+  const conversations = query.data?.conversations ?? []
+  const totalMsgCount = query.data?.totalMessageCount ?? 0
+
+  return (
+    <section data-testid="contact-teams-section">
+      <SecHead
+        title={t('contacts.section.teams')}
+        count={query.data ? conversations.length : undefined}
+        right={
+          totalMsgCount > 0 ? (
+            <span className="text-aux tabular-nums text-ink-fg-3">
+              {t('contacts.teams.totalMessages', { count: totalMsgCount })}
+            </span>
+          ) : undefined
+        }
+      />
+      {query.isPending ? (
+        <ActivitySkeleton />
+      ) : query.isError && query.data === undefined ? (
+        <InlineLoadError
+          text={t('contacts.teams.loadFailed')}
+          onReload={() => void query.refetch()}
+        />
+      ) : conversations.length === 0 ? (
+        <div className="py-2 text-aux text-ink-fg-3">{t('contacts.teams.empty')}</div>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {conversations.map((conv) => {
+            const title = cleanTeamsHumanLabel(conv.displayName) || conv.conversationId
+            return (
+              <button
+                key={conv.conversationId}
+                type="button"
+                data-testid="contact-teams-conv-row"
+                onClick={() => {
+                  useTeamsWorkspace.getState().selectConversation(conv.conversationId, { title })
+                  void navigate({ to: '/teams' })
+                }}
+                className="flex w-full items-center gap-2.5 rounded-[var(--r-row)] border border-ink-border bg-ink-2 px-2.5 py-2 text-left transition-colors duration-fast ease-standard hover:border-ink-fg-3"
+              >
+                <MessageSquare size={13} aria-hidden className="shrink-0 text-coral" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="min-w-0 truncate text-body font-medium text-ink-fg">
+                      {title}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
+                      {enumLabel(t, 'teams.chatType', conv.chatType, { onUnknown: 'generic' }).text}
+                    </span>
+                  </span>
+                  {conv.lastMessagePreview ? (
+                    <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
+                      {conv.lastMessagePreview}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-0.5">
+                  {conv.lastMessageAtMs != null ? (
+                    <span className="text-micro tabular-nums text-ink-fg-3">
+                      {formatMatterAgo(conv.lastMessageAtMs, now, i18n.language || 'zh-CN')}
+                    </span>
+                  ) : null}
+                  {conv.messageCount > 0 ? (
+                    <span className="text-aux tabular-nums text-ink-fg-3">
+                      {t('contacts.teams.convMessages', { count: conv.messageCount })}
+                    </span>
+                  ) : null}
+                </span>
                 <ChevronRight size={13} className="shrink-0 text-ink-fg-3" />
               </button>
             )

@@ -49,7 +49,10 @@ describe('domainDefaultEntry', () => {
   // 后来新增的域 —— 而它失效是**静默**的（boot 目标取不到 entry ⇒ route→tab 腿
   // 整个会话不再收敛，没有任何报错）。
   test('每个域都有一条缺省落点（rail 派生），且 domain 一致', () => {
-    const domains = Object.keys(NAV_DOMAINS) as Array<keyof typeof NAV_DOMAINS>
+    expect(domainDefaultEntry('groups')).toBeNull()
+    const domains = (Object.keys(NAV_DOMAINS) as Array<keyof typeof NAV_DOMAINS>).filter(
+      (d) => d !== 'groups'
+    )
     expect(domains.length).toBeGreaterThanOrEqual(10)
     for (const domain of domains) {
       const entry = domainDefaultEntry(domain)

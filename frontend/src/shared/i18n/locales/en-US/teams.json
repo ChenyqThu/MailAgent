@@ -69,7 +69,7 @@
       "noPreview": "No message preview",
       "needsReply": "{count, plural, one {# needs reply} other {# needs reply}}",
       "errorTitle": "Couldn't load Teams conversations",
-      "errorHint": "Check local backend status and retry",
+      "errorHint": "Check local background service status and retry",
       "emptyTitle": "No Teams conversations",
       "emptyHint": "Conversations matching your filter will appear here once synced"
     },
@@ -189,6 +189,11 @@
       "removeAttachment": "Remove attachment {name}"
     },
     "attachment": {
+      "saveToLibrary": "Save to Library",
+      "savedToLibrary": "Saved to Library",
+      "savedToLibraryToast": "Attachment saved to Library",
+      "alreadyInLibraryToast": "Attachment is already in Library",
+      "saveToLibraryFailed": "Failed to save attachment to Library",
       "kind": {
         "image": "Image",
         "file": "File",
@@ -258,10 +263,18 @@
       "approveFailed": "Failed to approve draft",
       "discard": "Discard",
       "audienceConfirmRequired": "Large (>10) or external audience requires explicit confirmation",
-      "audienceConfirmLabel": "Confirm sending to \"{name}\" ({count} members)"
+      "audienceConfirmLabel": "Confirm sending to \"{name}\" ({count} members)",
+      "crossConvReadSourcesDetail": "Context read from other conversations ({sources}) rather than this target chat",
+      "crossConvDefaultDetail": "Context was not read from the target conversation; verify nothing confidential leaks across chats"
     },
     "matterLink": {
       "title": "Link Teams to Matter",
+      "createMatterAction": "New Matter",
+      "linkExistingAction": "Link to Matter",
+      "linkExistingTitle": "Link Teams Message to Matter",
+      "linkExistingDesc": "Attach \"{name}\" as evidence to an active matter.",
+      "createdToast": "Created matter \"{title}\" and linked Teams message",
+      "createFailed": "Failed to create matter",
       "searchPlaceholder": "Search matters…",
       "linkedBadge": "Linked",
       "linkAction": "Link",
@@ -296,6 +309,8 @@
       "transcriptSyncFailed": "Failed to sync transcripts",
       "transcriptMeta": "{count} entries · {speakers} speakers",
       "viewTranscript": "View Transcript",
+      "viewInCalendar": "View in Calendar",
+      "transcriptCountBadge": "{count, plural, one {# transcript} other {# transcripts}}",
       "openInLibrary": "Open in Library"
     },
     "transcript": {

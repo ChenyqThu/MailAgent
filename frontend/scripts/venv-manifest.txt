@@ -1,5 +1,5 @@
 # venv-manifest.txt — 嵌入式 CPython 运行时体积审计快照 (每次 provision 覆写, 由 build-python-venv.sh 生成)
-generated_at: 2026-12-16T03:39:20Z
+generated_at: 2026-12-16T17:31:42Z
 arch: arm64
 pbs_tag: 20260510
 pyver: 3.11.15
@@ -16,8 +16,8 @@ total_size: 449M
      13900K  numpy
      11856K  PIL
      10852K  qh3
+     10224K  src
      10096K  cryptography
-      9996K  src
       9240K  Crypto
       9168K  objc
       9104K  sqlalchemy

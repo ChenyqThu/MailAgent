@@ -75,6 +75,7 @@
     },
     "action": {
       "compose": "写邮件",
+      "teamsChat": "Teams 私聊",
       "merge": "合并到另一条记录…",
       "kindRobot": "改判为机器人",
       "kindList": "改判为群发列表",
@@ -127,7 +128,8 @@
       "notes": "手记",
       "notesHint": "只有你能看到",
       "mails": "关联邮件",
-      "matters": "TA 参与的事项"
+      "matters": "TA 参与的事项",
+      "teams": "Teams 往来"
     },
     "field": {
       "name": "常用名",
@@ -211,6 +213,13 @@
     "matters": {
       "empty": "还没有事项挂到 TA 身上",
       "loadFailed": "关联事项没加载出来"
+    },
+    "teams": {
+      "totalMessages": "共 {count} 条消息",
+      "convMessages": "{count} 条",
+      "empty": "暂无 Teams 往来记录",
+      "loadFailed": "Teams 往来没加载出来",
+      "openChatFailed": "打开 Teams 私聊失败"
     },
     "peek": {
       "loadFailed": "联系人没加载出来",
@@ -330,6 +339,9 @@
       "suggestionAdopted": "已采纳这条建议",
       "suggestionIgnored": "已忽略这条建议 · 下轮有新证据时可能再提",
       "suggestionBlocked": "建议未采纳 · 已留在队列里，没有写入任何字段",
+      "blockedDismissed": "已移除这条被拦下的建议",
+      "blockedReopened": "已放回待审队列",
+      "blockedCleared": "已移除 {count} 条被拦下的建议",
       "bulkAdopted": "已采纳 {count} 条建议",
       "bulkIgnored": "已忽略 {count} 条建议",
       "bulkMergeSkipped": "{count} 条合并建议需逐条人工确认",
@@ -360,14 +372,17 @@
       },
       "blocked": {
         "title": "被拦下的建议",
-        "hint": "采纳时没通过一致性检查（会和已有数据冲突），所以没写入任何字段，仍留在队列里。"
+        "hint": "采纳时没通过一致性检查（会和已有数据冲突），所以没写入任何字段，仍留在队列里。",
+        "clearAll": "全部移除"
       },
+      "autoAdoptActive": "已开启自动采纳 · 新建议（含同人合并）会自动生效，有冲突的留在下方",
       "bulk": {
         "prompt": "{count} 条待审建议",
         "adopt": "全部采纳",
         "ignore": "全部忽略",
         "confirmAdopt": "采纳会把这 {count} 条建议写进对应联系人的资料；其中的合并建议不处理，要逐条确认",
-        "confirmAdoptCta": "采纳 {count} 条"
+        "confirmAdoptCta": "采纳 {count} 条",
+        "confirmAdoptWithMergeCta": "含合并一并采纳"
       },
       "queueTruncated": "已显示 {shown} / 共 {total} 条 · 整批处置对全部待审生效",
       "loadFailed": "待审建议没有全部加载出来",
@@ -454,6 +469,8 @@
       "adopt": "采纳",
       "openMerge": "打开合并预览",
       "ignore": "忽略",
+      "reopen": "放回待审",
+      "dismissBlocked": "移除",
       "blocked": "已拦下",
       "blockReason": "原因 · {reason}",
       "blockCode": {

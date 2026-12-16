@@ -52,6 +52,16 @@ export interface HttpRequestOptions extends Omit<RequestInit, 'method' | 'redire
   rebuildHeaders?: () => HeadersInit | Promise<HeadersInit>
 }
 
+export interface RawFetchOptions extends Omit<RequestInit, 'method' | 'redirect'> {
+  method?: string
+  priority?: PriorityLane
+  timeoutMs?: number
+  allowNonCredentialHost?: boolean
+  /** When true, 3xx responses are returned as ok(Response) for manual redirect handling. */
+  allowRedirectStatus?: boolean
+  rebuildHeaders?: () => HeadersInit | Promise<HeadersInit>
+}
+
 export interface SchedulerConfig {
   refillRatePerSec?: number
   burstCapacity?: number
@@ -779,6 +789,163 @@ export class OutboundScheduler {
         )
       )
     }
+  }
+
+  getFetchFn(): typeof fetch {
+    return this.fetchFn
+  }
+
+  /**
+   * Execute a scheduled request returning the raw `Response` (optionally preserving 3xx redirects)
+   * so callers such as Graph file download can follow pre-authenticated CDN redirects without credentials.
+   */
+  async fetchRaw(
+    rawUrl: string,
+    options: RawFetchOptions = {}
+  ): Promise<Result<Response, BridgeError>> {
+    const method = (options.method ?? 'GET').toUpperCase()
+    const lane: PriorityLane = options.priority ?? 'P1_DELTA'
+    const timeoutMs = options.timeoutMs ?? 30_000
+    const allowRedirectStatus = options.allowRedirectStatus === true
+
+    let parsedUrl: URL
+    if (options.allowNonCredentialHost) {
+      try {
+        parsedUrl = new URL(rawUrl)
+      } catch {
+        return err(createError('INVALID_INPUT', 'Invalid request URL', { retryable: false }))
+      }
+    } else {
+      const allowed = assertAllowedCredentialHost(rawUrl)
+      if (!allowed.ok) return allowed
+      parsedUrl = allowed.value
+    }
+
+    const {
+      priority: _p,
+      timeoutMs: _t,
+      allowNonCredentialHost: _a,
+      allowRedirectStatus: _r,
+      rebuildHeaders,
+      method: _method,
+      ...baseFetchInit
+    } = options
+
+    return this.enqueue<Response>(lane, parsedUrl.hostname, async () => {
+      let headers: HeadersInit | undefined = baseFetchInit.headers
+      let didAuthRefresh = false
+
+      const runOnce = async (hdrs: HeadersInit | undefined): Promise<Result<Response, BridgeError>> => {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        try {
+          const response = await this.fetchFn(parsedUrl.toString(), {
+            ...baseFetchInit,
+            method,
+            headers: hdrs,
+            redirect: 'manual',
+            signal: controller.signal
+          })
+          clearTimeout(timer)
+
+          if (response.status >= 300 && response.status < 400) {
+            if (allowRedirectStatus) {
+              return ok(response)
+            }
+            const location = response.headers.get('location') ?? '(none)'
+            return err(
+              createError(
+                'HOST_NOT_ALLOWED',
+                `Blocked automatic ${response.status} redirect to ${location} (credential safety)`,
+                { retryable: false }
+              )
+            )
+          }
+
+          if (!response.ok) {
+            const retryAfterMs = extractRetryAfter(response.headers, this.nowFn())
+            const errorText = await response.text().catch(() => '')
+            const code = classifyHttpError(response.status, errorText)
+            return err(
+              createError(code, `HTTP ${response.status}: ${errorText || response.statusText}`, {
+                retryAfterMs
+              })
+            )
+          }
+
+          return ok(response)
+        } catch (error) {
+          clearTimeout(timer)
+          if (error instanceof Error) {
+            if (error.name === 'AbortError' || error.name === 'TimeoutError') {
+              return err(
+                createError('TIMEOUT', `Request timed out after ${timeoutMs}ms`, { retryable: true })
+              )
+            }
+            if (
+              error.message.includes('ECONNRESET') ||
+              error.message.includes('ETIMEDOUT') ||
+              error.message.includes('ENOTFOUND') ||
+              error.message.includes('EAI_AGAIN') ||
+              error.message.includes('fetch failed')
+            ) {
+              return err(createError('NETWORK_ERROR', error.message, { retryable: true }))
+            }
+          }
+          return err(
+            createError(
+              'UPSTREAM_ERROR',
+              error instanceof Error ? error.message : String(error),
+              { retryable: false }
+            )
+          )
+        }
+      }
+
+      const single = await runOnce(headers)
+      if (single.ok) {
+        this.recordSuccess(lane)
+        return single
+      }
+
+      const error = single.error
+      if (error.code === 'FORBIDDEN' || error.code === 'HOST_NOT_ALLOWED') {
+        return single
+      }
+      if (error.code === 'THROTTLED') {
+        const waitMs = this.recordThrottle(error.retryAfterMs)
+        return err(
+          createError('THROTTLED', error.message, {
+            retryable: true,
+            retryAfterMs: waitMs
+          })
+        )
+      }
+      if (error.code === 'AUTH_EXPIRED' && (method === 'GET' || method === 'HEAD')) {
+        if (!didAuthRefresh && this.onUnauthorizedRefresh) {
+          didAuthRefresh = true
+          const refreshed = await this.onUnauthorizedRefresh()
+          if (!refreshed.ok) return refreshed
+          if (rebuildHeaders) {
+            headers = await rebuildHeaders()
+          }
+          const retried = await runOnce(headers)
+          if (retried.ok) {
+            this.recordSuccess(lane)
+          } else if (retried.error.code === 'THROTTLED') {
+            const waitMs = this.recordThrottle(retried.error.retryAfterMs)
+            return err(
+              createError('THROTTLED', retried.error.message, {
+                retryable: true,
+                retryAfterMs: waitMs
+              })
+            )
+          }
+          return retried
+        }
+      }
+      return single
+    })
   }
 }
 

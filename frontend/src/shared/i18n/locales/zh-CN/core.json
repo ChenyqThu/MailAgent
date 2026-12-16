@@ -493,6 +493,7 @@
       "scope": {
         "all": "全部",
         "email": "邮件",
+        "teams": "Teams",
         "matter": "事项",
         "contact": "联系人",
         "library": "资料库"
@@ -517,6 +518,14 @@
       "showKnown": "只看有来往的人",
       "lockName": "锁定姓名，自动整理不再改它",
       "unlockName": "解锁姓名"
+    },
+    "teams": {
+      "title": "Teams",
+      "emptyTitle": "没有匹配的 Teams 消息",
+      "emptyHint": "试试会话名称、发送人或消息里的关键词",
+      "viewInSearch": "在搜索页查看 Teams 结果",
+      "unknownConversation": "Teams 对话",
+      "unknownSender": "未知成员"
     },
     "history": {
       "title": "最近搜索",
@@ -1238,6 +1247,17 @@
     },
     "footer": {
       "ai24h": "近 24 小时 AI 用量"
+    }
+  },
+  "searchCategories": {
+    "ariaLabel": "搜索分类标签",
+    "dragHint": "可拖动调整分类标签顺序",
+    "tabs": {
+      "email": "邮件",
+      "teams": "Teams",
+      "library": "资料库",
+      "matters": "事项",
+      "contacts": "联系人"
     }
   }
 }

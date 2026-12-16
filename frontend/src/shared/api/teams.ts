@@ -446,13 +446,26 @@ export interface TeamsSendApprovedResponse extends TeamsOutboundItemDto {
   memberCount: number
   hasExternalMembers: boolean
   requiresAudienceConfirm: boolean
-  crossConversationWarning: string | null
+  crossConversationWarning: boolean | string | null
   detectedUrls: string[]
   resolvedMentions: TeamsOutboundMentionInput[]
   audienceConfirmed: boolean
   scheduled: boolean
   sent: boolean
   undoWindowSeconds: number
+}
+
+export interface TeamsProposalApproveResponse extends TeamsOutboundItemDto {
+  conversationName?: string
+  chatType?: TeamsChatType
+  memberCount?: number
+  hasExternalMembers?: boolean
+  requiresAudienceConfirm?: boolean
+  crossConversationWarning?: boolean
+  readSources?: string[]
+  warnings?: string[]
+  detectedUrls?: string[]
+  resolvedMentions?: TeamsOutboundMentionInput[]
 }
 
 export interface TeamsWatchResponse {
@@ -636,6 +649,77 @@ export interface TeamsSearchResponse {
   remoteStatus: string | null
 }
 
+export interface TeamsContactActivityConversationDto {
+  conversationId: string
+  displayName: string
+  chatType: TeamsChatType
+  messageCount: number
+  lastMessageAtMs: number | null
+  lastMessagePreview: string | null
+  memberCount: number
+  teamsWebUrl?: string | null
+}
+
+export interface TeamsContactActivityResponse {
+  contactId: number
+  emails: string[]
+  primaryMri: string | null
+  totalMessageCount: number
+  lastMessageAtMs: number | null
+  oneOnOneConversationId: string | null
+  conversations: TeamsContactActivityConversationDto[]
+}
+
+export interface TeamsSaveToLibraryResponse {
+  fileId: number
+  virtualPath: string
+  alreadyArchived: boolean
+}
+
+export interface TeamsLibraryProvenanceDto {
+  kind: string
+  sourceRef: string
+  conversationId: string | null
+  conversationTitle: string | null
+  chatType: string | null
+  messageId: number | null
+  transcriptId: number | null
+  attachmentId: number | null
+}
+
+export interface TeamsLibraryRefResponse {
+  provenance: TeamsLibraryProvenanceDto | null
+}
+
+export interface TeamsMeetingContextEventDto {
+  eventId?: number | null
+  icalUid: string
+  summary: string | null
+  dtstart: string | null
+  dtend: string | null
+  organizer: string | null
+}
+
+export interface TeamsMeetingContextResponse {
+  linkedEvent: TeamsMeetingContextEventDto | null
+  transcriptsCount: number
+  latestTranscriptId: number | null
+}
+
+export interface TeamsEnsureOneOnOneBody {
+  contactId?: number
+  mri?: string
+  email?: string
+  displayName?: string
+  conversationId?: string
+}
+
+export interface TeamsEnsureOneOnOneResponse {
+  conversationId: string
+  created: boolean
+  conversation: TeamsConversationSummaryDto | null
+}
+
 export interface TeamsApi {
   status(): Promise<TeamsStatusResponse>
   syncNow(): Promise<TeamsSyncNowResponse>
@@ -686,7 +770,10 @@ export interface TeamsApi {
     body?: { snoozedUntilMs?: number; minutes?: number }
   ): Promise<TeamsAttentionItemDto>
   createProposal(body: TeamsCreateProposalBody): Promise<TeamsOutboundItemDto>
-  approveProposal(outboundId: string, body?: TeamsApproveProposalBody): Promise<TeamsOutboundItemDto>
+  approveProposal(
+    outboundId: string,
+    body?: TeamsApproveProposalBody
+  ): Promise<TeamsProposalApproveResponse>
   sendApproved(body: TeamsSendApprovedBody): Promise<TeamsSendApprovedResponse>
   setWatch(conversationId: string, watched: boolean): Promise<TeamsWatchResponse>
   getMeetingByEvent(icalUid: string): Promise<TeamsMeetingByEventResponse>
@@ -725,6 +812,11 @@ export interface TeamsApi {
     offset?: number
     includeRemote?: boolean
   }): Promise<TeamsSearchResponse>
+  getContactActivity(contactId: number): Promise<TeamsContactActivityResponse>
+  saveAttachmentToLibrary(attachmentId: number): Promise<TeamsSaveToLibraryResponse>
+  getLibraryRef(sourceRef: string): Promise<TeamsLibraryRefResponse>
+  getMeetingContext(conversationId: string): Promise<TeamsMeetingContextResponse>
+  ensureOneOnOne(body: TeamsEnsureOneOnOneBody): Promise<TeamsEnsureOneOnOneResponse>
 }
 
 function seg(value: string): string {
@@ -881,7 +973,7 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
       return request<TeamsOutboundItemDto>(baseUrl, 'POST', '/teams/proposals', { body })
     },
     approveProposal(outboundId, body) {
-      return request<TeamsOutboundItemDto>(
+      return request<TeamsProposalApproveResponse>(
         baseUrl,
         'POST',
         `/teams/proposals/${seg(outboundId)}/approve`,
@@ -983,6 +1075,40 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
           include_remote: opts.includeRemote ?? false
         }
       })
+    },
+    getContactActivity(contactId) {
+      return request<TeamsContactActivityResponse>(
+        baseUrl,
+        'GET',
+        `/teams/contacts/${seg(String(contactId))}/activity`
+      )
+    },
+    saveAttachmentToLibrary(attachmentId) {
+      return request<TeamsSaveToLibraryResponse>(
+        baseUrl,
+        'POST',
+        `/teams/attachments/${seg(String(attachmentId))}/save-to-library`
+      )
+    },
+    getLibraryRef(sourceRef) {
+      return request<TeamsLibraryRefResponse>(baseUrl, 'GET', '/teams/library-ref', {
+        query: { sourceRef }
+      })
+    },
+    getMeetingContext(conversationId) {
+      return request<TeamsMeetingContextResponse>(
+        baseUrl,
+        'GET',
+        `/teams/conversations/${seg(conversationId)}/meeting-context`
+      )
+    },
+    ensureOneOnOne(body) {
+      return request<TeamsEnsureOneOnOneResponse>(
+        baseUrl,
+        'POST',
+        '/teams/conversations/ensure-one-on-one',
+        { body }
+      )
     }
   }
 }

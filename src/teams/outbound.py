@@ -42,6 +42,11 @@ _TRANSIENT_RECONCILE_CODES = frozenset(
         "REAUTH_REQUIRED",
     )
 )
+_UNKNOWN_RECONCILE_GRACE_MS = 30_000
+_UNKNOWN_RECONCILE_MIN_MISSES = 2
+_RECONCILE_TAIL_LIMIT = 50
+_RECONCILE_START_LOOKBACK_MS = 60_000
+_RECONCILE_MISS_PREFIX = "outbound.reconcile_miss."
 
 
 _STAGE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
@@ -1005,13 +1010,80 @@ class TeamsOutboundWorker:
             now_ms=ts,
         )
 
+    @staticmethod
+    def _find_local_message_by_client_id(
+        repo: TeamsRepository,
+        account_id: Optional[str],
+        conversation_id: str,
+        client_message_id: str,
+    ) -> Optional[int]:
+        if not client_message_id:
+            return None
+        conn = repo.db.connect()
+        try:
+            if account_id:
+                row = conn.execute(
+                    """
+                    SELECT message_id
+                      FROM teams_message
+                     WHERE account_id = ? AND conversation_id = ? AND client_message_id = ?
+                     LIMIT 1
+                    """,
+                    (account_id, conversation_id, client_message_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    SELECT message_id
+                      FROM teams_message
+                     WHERE conversation_id = ? AND client_message_id = ?
+                     LIMIT 1
+                    """,
+                    (conversation_id, client_message_id),
+                ).fetchone()
+            return int(row["message_id"]) if row and row["message_id"] is not None else None
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _get_reconcile_misses(repo: TeamsRepository, outbound_id: str) -> int:
+        raw = repo.get_sync_state(f"{_RECONCILE_MISS_PREFIX}{outbound_id}")
+        if not raw:
+            return 0
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return int(parsed.get("misses") or 0)
+        except (ValueError, TypeError):
+            pass
+        return int(raw) if str(raw).isdigit() else 0
+
+    @staticmethod
+    def _set_reconcile_misses(
+        repo: TeamsRepository, outbound_id: str, misses: int, now_ms: int
+    ) -> None:
+        repo.set_sync_state(
+            f"{_RECONCILE_MISS_PREFIX}{outbound_id}",
+            json.dumps({"misses": int(misses), "last_check_ms": int(now_ms)}),
+            now_ms=now_ms,
+        )
+
+    @staticmethod
+    def _clear_reconcile_misses(repo: TeamsRepository, outbound_id: str) -> None:
+        with repo.db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM teams_sync_state WHERE key = ?",
+                (f"{_RECONCILE_MISS_PREFIX}{outbound_id}",),
+            )
+
     async def reconcile_unknown_once(
         self, *, bridge: Optional[TeamsBridgeClient] = None
     ) -> int:
-        """Check conversation tail (limit=20) for every ``unknown`` row (M0 S3).
+        """Check local store + conversation tail (limit=50) for every ``unknown`` row (M0 S3).
 
-        - Found matching ``clientmessageid`` -> ``unknown -> sent`` (+ ingest into ``teams_message``)
-        - Absent in tail -> ``unknown -> failed`` (``E_SEND_RESULT_UNKNOWN``, NEVER auto-resends)
+        - Found matching ``clientmessageid`` (locally or in tail) -> ``unknown -> sent``
+        - Absent in tail: requires BOTH ``now_ms - updated_at_ms >= 30_000`` AND at least
+          2 reconciliation misses before transitioning ``unknown -> failed`` (NEVER auto-resends).
         """
         if not self._db_exists():
             return 0
@@ -1031,10 +1103,35 @@ class TeamsOutboundWorker:
             for item in unknown_rows:
                 outbound_id = item["outbound_id"]
                 conv_id = item["conversation_id"]
+                now_ms = self._now_ms()
+
+                local_srv_id = self._find_local_message_by_client_id(
+                    repo,
+                    item.get("account_id"),
+                    conv_id,
+                    str(item.get("client_message_id") or ""),
+                )
+                if local_srv_id is not None:
+                    store.mark_sent(outbound_id, server_message_id=local_srv_id, now_ms=now_ms)
+                    self._clear_reconcile_misses(repo, outbound_id)
+                    for att in item.get("attachments") or []:
+                        sid = str(att.get("stageId") or att.get("stage_id") or "").strip().lower()
+                        if sid:
+                            discard_staged(self.config, sid)
+                    reconciled += 1
+                    continue
+
+                created_at_ms = int(item.get("created_at_ms") or 0)
+                start_time_ms = (
+                    max(0, created_at_ms - _RECONCILE_START_LOOKBACK_MS)
+                    if created_at_ms > 0
+                    else None
+                )
                 try:
                     resp = await client.get_messages(
                         conv_id,
-                        limit=20,
+                        limit=_RECONCILE_TAIL_LIMIT,
+                        start_time=start_time_ms,
                         reply_to_message_id=item.get("reply_root_id"),
                         priority="p0",
                     )
@@ -1045,8 +1142,9 @@ class TeamsOutboundWorker:
                         outbound_id,
                         error_code=exc.code,
                         error_message=exc.message,
-                        now_ms=self._now_ms(),
+                        now_ms=now_ms,
                     )
+                    self._clear_reconcile_misses(repo, outbound_id)
                     reconciled += 1
                     continue
 
@@ -1072,27 +1170,39 @@ class TeamsOutboundWorker:
                                 item["account_id"],
                                 self_mri,
                                 [matched],
-                                now_ms=self._now_ms(),
+                                now_ms=now_ms,
                             )
                         except Exception as exc:  # noqa: BLE001
                             logger.warning(
                                 f"[teams-outbound] reconcile ingest failed for {outbound_id}: {exc}"
                             )
                     store.mark_sent(
-                        outbound_id, server_message_id=srv_id, now_ms=self._now_ms()
+                        outbound_id, server_message_id=srv_id, now_ms=now_ms
                     )
+                    self._clear_reconcile_misses(repo, outbound_id)
                     for att in item.get("attachments") or []:
                         sid = str(att.get("stageId") or att.get("stage_id") or "").strip().lower()
                         if sid:
                             discard_staged(self.config, sid)
+                    reconciled += 1
                 else:
-                    store.mark_failed(
-                        outbound_id,
-                        error_code=SEND_RESULT_UNKNOWN_CODE,
-                        error_message=SEND_RESULT_UNKNOWN_MESSAGE,
-                        now_ms=self._now_ms(),
-                    )
-                reconciled += 1
+                    misses = self._get_reconcile_misses(repo, outbound_id) + 1
+                    entered_unknown_ms = int(item.get("updated_at_ms") or created_at_ms or now_ms)
+                    elapsed_ms = now_ms - entered_unknown_ms
+                    if (
+                        misses >= _UNKNOWN_RECONCILE_MIN_MISSES
+                        and elapsed_ms >= _UNKNOWN_RECONCILE_GRACE_MS
+                    ):
+                        store.mark_failed(
+                            outbound_id,
+                            error_code=SEND_RESULT_UNKNOWN_CODE,
+                            error_message=SEND_RESULT_UNKNOWN_MESSAGE,
+                            now_ms=now_ms,
+                        )
+                        self._clear_reconcile_misses(repo, outbound_id)
+                        reconciled += 1
+                    else:
+                        self._set_reconcile_misses(repo, outbound_id, misses, now_ms)
             return reconciled
         finally:
             if owns_bridge:

@@ -259,6 +259,56 @@ def test_ten_security_floors_for_proposals_and_approved_sends(tmp_path: Path) ->
         )
     assert pin_err.value.code == "E_TARGET_PIN_MISMATCH"
 
+    # Floor #1: Origin mismatch rejected and read_sources_json inherited for Floor #4
+    prop_cross = store.enqueue_agent_proposal(
+        ACCOUNT_ID,
+        CONV_SMALL,
+        "Cross source check",
+        read_sources=[CONV_LARGE_EXT],
+        now_ms=now,
+    )
+    chash_cross = hash_teams_outbound(CONV_SMALL, None, None, "Cross source check", [], [])
+    tok_cross = sign_teams_approval_token(SECRET, chash_cross, "idem-cross-inherit", exp)
+    ev_cross = verify_and_reserve_teams_send(
+        db,
+        account_id=ACCOUNT_ID,
+        conversation_id=CONV_SMALL,
+        reply_root_id=None,
+        quoted_message_id=None,
+        body_markdown="Cross source check",
+        token=tok_cross,
+        content_hash=chash_cross,
+        idempotency_key="idem-cross-inherit",
+        expires_at=exp,
+        origin="agent",
+        proposed_outbound_id=prop_cross["outbound_id"],
+        secret=SECRET,
+        now_ms=now,
+    )
+    assert ev_cross.cross_conversation_warning is True
+
+    # Non-proposed status rejected by Floor #1
+    store.discard_outbound(prop_cross["outbound_id"])
+    tok_disc = sign_teams_approval_token(SECRET, chash_cross, "idem-disc", exp)
+    with pytest.raises(TeamsSendApprovalError) as st_err:
+        verify_and_reserve_teams_send(
+            db,
+            account_id=ACCOUNT_ID,
+            conversation_id=CONV_SMALL,
+            reply_root_id=None,
+            quoted_message_id=None,
+            body_markdown="Cross source check",
+            token=tok_disc,
+            content_hash=chash_cross,
+            idempotency_key="idem-disc",
+            expires_at=exp,
+            origin="agent",
+            proposed_outbound_id=prop_cross["outbound_id"],
+            secret=SECRET,
+            now_ms=now,
+        )
+    assert st_err.value.code == "E_INVALID_STATE"
+
     # Floor #8: Large / external audience requires audience_confirmed=True
     chash_ext = hash_teams_outbound(CONV_LARGE_EXT, None, None, "Hello partner", [], [])
     tok_ext = sign_teams_approval_token(SECRET, chash_ext, "idem-ext", exp)

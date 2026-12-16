@@ -120,8 +120,10 @@ def test_scope_options(skill_client):
         {"scope": "email:draft", "risk": "low"},
         {"scope": "email:organize", "risk": "low"},
         {"scope": "matters:write", "risk": "low"},
+        {"scope": "teams:draft", "risk": "low"},
         {"scope": "calendar:write", "risk": "high"},
         {"scope": "email:write", "risk": "high"},
+        {"scope": "teams:write", "risk": "high"},
     ]
 
 

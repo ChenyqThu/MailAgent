@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Clock, FileText, Search, Users } from 'lucide-react'
 
@@ -18,7 +17,11 @@ import {
 } from '@shared/components/ui/dialog'
 import { cn } from '@shared/lib/cn'
 
-import { formatTeamsTimestamp, formatTranscriptOffsetMs } from './teamsMessageHelpers'
+import {
+  formatTeamsTimestamp,
+  formatTranscriptOffsetMs,
+  useOptionalNavigate
+} from './teamsMessageHelpers'
 
 export interface TeamsTranscriptViewerProps {
   transcriptId: number | null
@@ -34,7 +37,7 @@ export function TeamsTranscriptViewer({
   onOpenLibraryFile
 }: TeamsTranscriptViewerProps): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const navigate = useNavigate()
+  const navigate = useOptionalNavigate()
   const [selectedSpeaker, setSelectedSpeaker] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [activeOrdinal, setActiveOrdinal] = useState<number | null>(null)
@@ -83,7 +86,7 @@ export function TeamsTranscriptViewer({
     if (onOpenLibraryFile) {
       onOpenLibraryFile(detail.libraryFileId)
     } else {
-      void navigate({
+      navigate?.({
         to: '/library',
         search: { file: detail.libraryFileId } as never
       })

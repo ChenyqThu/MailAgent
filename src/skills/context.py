@@ -16,6 +16,72 @@ if TYPE_CHECKING:
     from src.reports.store import ReportStore
     from src.repository import EmailRepository
     from src.services.context import ServiceContext
+    from src.teams.outbound import TeamsOutboundStore
+    from src.teams.repository import TeamsRepository
+
+
+def is_teams_runtime_enabled_for_sync_db(
+    sync_store_db_path: Optional[str],
+    cfg: Optional["Config"] = None,
+) -> tuple[bool, Optional[str]]:
+    """Resolve ``(enabled, teams_db_path)`` for a specific ``sync_store.db`` path."""
+    import os
+    import sqlite3
+    import urllib.parse
+
+    from src.teams.db import resolve_teams_db_path
+
+    if cfg is None:
+        try:
+            from src.config import config as _cfg_singleton
+
+            cfg = _cfg_singleton
+        except Exception:  # noqa: BLE001 — 裸 worktree 无 .env
+            cfg = None
+
+    resolved_sync = sync_store_db_path or (
+        getattr(cfg, "sync_store_db_path", None) if cfg is not None else None
+    )
+    teams_db_path = resolve_teams_db_path(resolved_sync)
+    if not teams_db_path or not os.path.isfile(teams_db_path):
+        return False, teams_db_path
+
+    raw: Optional[str] = None
+    try:
+        quoted = urllib.parse.quote(os.path.abspath(teams_db_path))
+        conn = sqlite3.connect(f"file:{quoted}?mode=ro", uri=True, timeout=5.0)
+        try:
+            has_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='teams_sync_state'"
+            ).fetchone()
+            if has_table is not None:
+                row = conn.execute(
+                    "SELECT value FROM teams_sync_state WHERE key = 'teams.enabled'"
+                ).fetchone()
+                if row is not None:
+                    raw = str(row[0])
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        raw = None
+
+    if raw is not None:
+        lowered = raw.strip().lower()
+        if lowered in ("1", "true", "yes", "on"):
+            return True, teams_db_path
+        if lowered in ("0", "false", "no", "off"):
+            return False, teams_db_path
+
+    return (
+        bool(getattr(cfg, "teams_enabled", False)) if cfg is not None else False,
+        teams_db_path,
+    )
+
+
+def is_teams_runtime_enabled(cfg: Optional["Config"] = None) -> tuple[bool, Optional[str]]:
+    """Return ``(enabled, teams_db_path)`` checking ``teams_sync_state('teams.enabled')``
+    with fallback to ``cfg.teams_enabled``, without creating ``teams_store.db``."""
+    return is_teams_runtime_enabled_for_sync_db(None, cfg=cfg)
 
 
 class SkillContext:
@@ -27,10 +93,16 @@ class SkillContext:
         repository: Optional["EmailRepository"] = None,
         report_store: Optional["ReportStore"] = None,
         config: Optional["Config"] = None,
+        teams_repo: Optional["TeamsRepository"] = None,
+        teams_outbound_store: Optional["TeamsOutboundStore"] = None,
     ) -> None:
         self._repo = repository
         self._report_store = report_store
         self._config = config
+        self._teams_repo = teams_repo
+        self._teams_repo_injected = teams_repo is not None
+        self._teams_outbound_store = teams_outbound_store
+        self._teams_outbound_injected = teams_outbound_store is not None
         self._service_ctx: Optional["ServiceContext"] = None
         # invoke_skill 在 dispatch 前写入本次调用的 confirm 标志（发信/草稿 handler 据此把
         # 真实 confirm 透传给 service 二次校验，而非硬编码 True —— 防御纵深，见 invoke.py）。
@@ -78,3 +150,43 @@ class SkillContext:
         from src.skills.builtin._common import api_router
 
         return api_router("library").get_library_service()
+
+    def _ensure_teams_enabled(self) -> str:
+        from src.skills.errors import SkillError
+
+        enabled, teams_db_path = is_teams_runtime_enabled(self.config())
+        if not enabled or not teams_db_path:
+            raise SkillError(
+                "E_DISABLED",
+                "Teams integration is disabled or not initialized",
+                http_status=409,
+                hint="enable Microsoft Teams integration in Settings before using Teams tools",
+            )
+        return teams_db_path
+
+    def teams_repo(self) -> "TeamsRepository":
+        if self._teams_repo_injected and self._teams_repo is not None:
+            return self._teams_repo
+        teams_db_path = self._ensure_teams_enabled()
+        if self._teams_repo is None or self._teams_repo.db.db_path != teams_db_path:
+            from src.teams.repository import TeamsRepository
+
+            cfg = self.config()
+            self._teams_repo = TeamsRepository(
+                teams_db_path,
+                sync_store_db_path=getattr(cfg, "sync_store_db_path", None),
+            )
+        return self._teams_repo
+
+    def teams_outbound_store(self) -> "TeamsOutboundStore":
+        if self._teams_outbound_injected and self._teams_outbound_store is not None:
+            return self._teams_outbound_store
+        teams_db_path = self._ensure_teams_enabled()
+        if (
+            self._teams_outbound_store is None
+            or self._teams_outbound_store.db_path != teams_db_path
+        ):
+            from src.teams.outbound import TeamsOutboundStore
+
+            self._teams_outbound_store = TeamsOutboundStore(teams_db_path)
+        return self._teams_outbound_store

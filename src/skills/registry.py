@@ -56,6 +56,7 @@ class BoundSkill:
     # mcp) carry private prompt_fragment guidance + are owner-runtime oriented in the
     # MVP, so they are owner-only (build_manifest hides them from is_agent principals).
     external_exposed: bool = True
+    availability_fn: Optional[Callable[[], SkillAvailability]] = None
 
 
 def _server_version() -> str:
@@ -84,6 +85,7 @@ def code_builtin_skills() -> tuple[BoundSkill, ...]:
         report,
         search,
         skill_creator,
+        teams,
     )
 
     return (
@@ -102,6 +104,7 @@ def code_builtin_skills() -> tuple[BoundSkill, ...]:
         email_organize.build_skill(),
         matter_write.build_skill(),
         artifact_studio.build_skill(),
+        teams.build_skill(),
     )
 
 
@@ -242,6 +245,11 @@ def build_manifest(principal: Any = None, *, generated_at: Optional[str] = None)
         # document itself is what the model reads, on demand, via skill_read.
         if skill.tools and not visible:
             continue
+        availability = (
+            skill.availability_fn()
+            if skill.availability_fn is not None
+            else skill.availability
+        )
         skills_out.append(
             SkillDef(
                 name=skill.name,
@@ -249,7 +257,7 @@ def build_manifest(principal: Any = None, *, generated_at: Optional[str] = None)
                 title=skill.title,
                 description=skill.description,
                 default_enabled=skill.default_enabled,
-                availability=skill.availability,
+                availability=availability,
                 prompt_fragment=skill.prompt_fragment,
                 docs_path=skill.docs_path,
                 tools=visible,

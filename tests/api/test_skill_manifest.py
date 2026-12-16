@@ -81,6 +81,16 @@ EXPECTED_TOOLS = {
         "matter_item_update": ("write", "preview", ["matters:write"], True),
     },
     "artifact_studio": {},
+    "teams": {
+        "teams_conversations_list": ("read", "none", ["teams:read"], True),
+        "teams_messages_read": ("read", "none", ["teams:read"], True),
+        "teams_search": ("read", "none", ["teams:read"], True),
+        "teams_attention_list": ("read", "none", ["teams:read"], True),
+        "teams_digests_list": ("read", "none", ["teams:read"], True),
+        "teams_meeting_transcript_get": ("read", "none", ["teams:read"], True),
+        "teams_draft_reply": ("write", "edit", ["teams:draft"], True),
+        "teams_send_message": ("send", "edit", ["teams:write"], True),
+    },
 }
 
 

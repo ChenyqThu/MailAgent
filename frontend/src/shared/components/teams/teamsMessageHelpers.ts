@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify'
+import { useRouter } from '@tanstack/react-router'
 
 import {
   resolveTeamsMediaUrl,
@@ -467,4 +468,13 @@ export function cleanTeamsHumanLabel(value: string | null | undefined): string |
   if (!s) return null
   if (/^(?:8:|19:|28:|48:)/i.test(s)) return null
   return s
+}
+
+/** Optional router navigation hook safe in router-less component unit tests. */
+export function useOptionalNavigate(): ((opts: { to: string; search?: unknown }) => void) | null {
+  const router = useRouter({ warn: false })
+  if (!router || typeof router.navigate !== 'function') return null
+  return (opts) => {
+    void router.navigate(opts as never)
+  }
 }

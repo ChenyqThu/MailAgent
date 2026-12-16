@@ -16,6 +16,7 @@ Strict boundary invariant:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -44,6 +45,27 @@ _MEETUP_JOIN_RE = re.compile(r"/meetup-join/([^/?\s\"'<>]+)", re.IGNORECASE)
 
 def _now_ms() -> int:
     return int(time.time() * 1000)
+
+
+def _utc_ts_to_iso(value: Any) -> Optional[str]:
+    """Convert numeric epoch seconds (or ISO string) from `calendar_event` to ISO-8601 UTC."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return None
+        try:
+            num = float(stripped)
+        except ValueError:
+            return stripped
+        value = num
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        ts = float(value)
+        if ts > 1e12:
+            ts /= 1000.0
+        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    return None
 
 
 def unfold_ics_lines(ics_raw: str) -> str:
@@ -434,3 +456,90 @@ class TeamsMeetingLinker:
                 logger.warning(f"[teams-meetings] calendarView link sync failed: {exc}")
                 view_res["error"] = str(exc)
         return {"ics": ics_res, "calendar_view": view_res}
+
+    def get_meeting_context_for_conversation(self, conversation_id: str) -> dict[str, Any]:
+        """Return linked calendar event metadata + transcript counts for a meeting conversation."""
+        thread_id = canonical_conversation_id(conversation_id)
+        links = self.repo.get_links_for_thread(thread_id)
+
+        conn_teams = self.repo.db.connect()
+        try:
+            tr_rows = conn_teams.execute(
+                """
+                SELECT id
+                  FROM teams_transcript
+                 WHERE thread_id = ?
+                 ORDER BY recording_start_ms DESC, id DESC
+                """,
+                (thread_id,),
+            ).fetchall()
+        finally:
+            conn_teams.close()
+
+        transcripts_count = len(tr_rows)
+        latest_transcript_id = int(tr_rows[0]["id"]) if tr_rows else None
+
+        linked_event: Optional[dict[str, Any]] = None
+        if links:
+            primary_uid = str(links[0].get("ical_uid") or "").strip()
+            if primary_uid:
+                cal_row: Optional[sqlite3.Row] = None
+                conn_cal = self._connect_sync_store_ro()
+                if conn_cal is not None:
+                    try:
+                        cols = {
+                            str(r["name"])
+                            for r in conn_cal.execute("PRAGMA table_info(calendar_event)").fetchall()
+                        }
+                        sel_id = "id" if "id" in cols else "NULL AS id"
+                        sel_sum = "summary" if "summary" in cols else "NULL AS summary"
+                        sel_start = "dtstart_utc" if "dtstart_utc" in cols else "NULL AS dtstart_utc"
+                        sel_end = "dtend_utc" if "dtend_utc" in cols else "NULL AS dtend_utc"
+                        sel_org = "organizer" if "organizer" in cols else "NULL AS organizer"
+                        order_parts: list[str] = []
+                        if "recurrence_id" in cols:
+                            order_parts.append("(recurrence_id IS NOT NULL) ASC")
+                        if "updated_at" in cols:
+                            order_parts.append("updated_at DESC")
+                        order_sql = (
+                            f"ORDER BY {', '.join(order_parts)}" if order_parts else ""
+                        )
+                        del_sql = "AND deleted_at IS NULL" if "deleted_at" in cols else ""
+                        cal_row = conn_cal.execute(
+                            f"""
+                            SELECT {sel_id}, ical_uid, {sel_sum}, {sel_start}, {sel_end}, {sel_org}
+                              FROM calendar_event
+                             WHERE LOWER(ical_uid) = LOWER(?)
+                               {del_sql}
+                             {order_sql}
+                             LIMIT 1
+                            """,
+                            (primary_uid,),
+                        ).fetchone()
+                    finally:
+                        conn_cal.close()
+
+                if cal_row is not None:
+                    linked_event = {
+                        "eventId": int(cal_row["id"]) if cal_row["id"] is not None else None,
+                        "icalUid": str(cal_row["ical_uid"] or primary_uid),
+                        "summary": str(cal_row["summary"]) if cal_row["summary"] is not None else None,
+                        "dtstart": _utc_ts_to_iso(cal_row["dtstart_utc"]),
+                        "dtend": _utc_ts_to_iso(cal_row["dtend_utc"]),
+                        "organizer": str(cal_row["organizer"]) if cal_row["organizer"] else None,
+                    }
+                else:
+                    linked_event = {
+                        "eventId": None,
+                        "icalUid": primary_uid,
+                        "summary": None,
+                        "dtstart": None,
+                        "dtend": None,
+                        "organizer": None,
+                    }
+
+        return {
+            "linkedEvent": linked_event,
+            "transcriptsCount": transcripts_count,
+            "latestTranscriptId": latest_transcript_id,
+        }

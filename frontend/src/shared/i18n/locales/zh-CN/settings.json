@@ -2763,6 +2763,18 @@
         "email_write": {
           "label": "发信",
           "desc": "真实发出邮件，无法撤回。外部 Agent 读到的邮件可能夹带指令，建议在客户端保持「需批准」。"
+        },
+        "teams_read": {
+          "label": "读 Teams",
+          "desc": "读取已同步的 Teams 会话、消息、待处理项、分段摘要与会议逐字稿（纯本地只读）。"
+        },
+        "teams_draft": {
+          "label": "起草 Teams 回复",
+          "desc": "仅创建可审阅/可撤销的 Teams 回复建议草稿，不会直接发出。"
+        },
+        "teams_write": {
+          "label": "发送 Teams 消息",
+          "desc": "高危权限：直接向 Teams 发送消息（含 10 秒撤销窗口与显式确认约束）。建议在客户端保持「需批准」。"
         }
       },
       "revealed": {

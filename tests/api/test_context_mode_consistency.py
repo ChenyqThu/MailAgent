@@ -474,10 +474,10 @@ def test_matter_venue_admits_artifact_by_name_including_item_report():
         r"MATTER_RUN_ARTIFACT_TOOLS[^=]*=\s*new Set\(\[(?P<members>.*?)\]\)", src, re.DOTALL
     )
     assert names, "MATTER_RUN_ARTIFACT_TOOLS 抽取失败 —— 习语变了，更新本闸"
-    assert {"MATTER_RUN_PROPOSE_TOOL", "MATTER_ITEM_REPORT_TOOL"} == set(
+    assert {"MATTER_RUN_PROPOSE_TOOL", "MATTER_ITEM_REPORT_TOOL", "TEAMS_PROPOSE_TOOL"} == set(
         re.findall(r"[A-Z][A-Z0-9_]+", names.group("members"))
     ), (
-        "matter venue 的 artifact 名单变了：期望恰为两条交付通道（跟进提案 + 行动项交付）"
+        "matter venue 的 artifact 名单变了：期望恰为三条交付通道（跟进提案 + 行动项交付 + Teams 回复提案）"
         "—— 多一个成员就是多一条无人值守的写通道"
     )
 

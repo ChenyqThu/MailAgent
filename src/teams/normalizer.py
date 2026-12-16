@@ -31,6 +31,8 @@ _BLOCKQUOTE_RE = re.compile(
 _ITEMTYPE_REPLY_RE = re.compile(r'itemtype\s*=\s*["\']http://schema\.skype\.com/Reply["\']', re.IGNORECASE)
 _ITEMID_NUM_RE = re.compile(r'itemid\s*=\s*["\'](\d+)["\']', re.IGNORECASE)
 _AMS_OBJECT_ID_RE = re.compile(r"/v1/objects/([^/?#]+)", re.IGNORECASE)
+_AMS_HOST_SUFFIXES = (".asyncgw.teams.microsoft.com", ".asm.skype.com")
+_TEAMS_STATIC_CDN_HOSTS = frozenset(("statics.teams.cdn.office.net",))
 _CALL_TYPE_RE = re.compile(r'<partlist\b[^>]*\btype\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
 _CALL_DURATION_RE = re.compile(r"<duration>(\d+)</duration>", re.IGNORECASE)
 _TIMESPAN_RE = re.compile(
@@ -207,6 +209,35 @@ class NormalizeResult:
     avatar_source_url: Optional[str] = None
 
 
+def _parsed_https_hostname(raw_url: str) -> Optional[str]:
+    s = (raw_url or "").strip()
+    if not s:
+        return None
+    try:
+        parsed = urllib.parse.urlparse(s)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() != "https" or parsed.username or parsed.password:
+        return None
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    return host or None
+
+
+def _is_allowed_ams_url(raw_url: str) -> bool:
+    host = _parsed_https_hostname(raw_url)
+    if not host:
+        return False
+    return any(
+        host.endswith(suffix) and len(host) > len(suffix)
+        for suffix in _AMS_HOST_SUFFIXES
+    )
+
+
+def _is_allowed_teams_static_cdn_url(raw_url: str) -> bool:
+    host = _parsed_https_hostname(raw_url)
+    return bool(host and host in _TEAMS_STATIC_CDN_HOSTS)
+
+
 class _TeamsHtmlParser(HTMLParser):
     """Extract clean text, inline emojis, AMS images, and recording items from Teams HTML."""
 
@@ -246,12 +277,12 @@ class _TeamsHtmlParser(HTMLParser):
                 return
             src = attr_map.get("src", "").strip()
             if src and self.collect_attachments:
-                if (
-                    "schema.skype.com/amsimage" in itemtype
-                    or "/v1/objects/" in src
-                    or "asyncgw" in src.lower()
-                    or "asm.skype.com" in src.lower()
-                ):
+                if _is_allowed_teams_static_cdn_url(src):
+                    alt = attr_map.get("alt") or attr_map.get("title") or ""
+                    if alt:
+                        self._parts.append(alt)
+                    return
+                if _is_allowed_ams_url(src):
                     m = _AMS_OBJECT_ID_RE.search(src)
                     ref: dict[str, Any] = {"authMode": "skypetoken", "url": src}
                     if m:
@@ -278,7 +309,7 @@ class _TeamsHtmlParser(HTMLParser):
                 self._parts.append(alt)
         elif t == "item" and attr_map.get("type", "").lower() == "amstranscript":
             uri = attr_map.get("uri", "").strip()
-            if uri and self.collect_attachments:
+            if uri and self.collect_attachments and _is_allowed_ams_url(uri):
                 ref = {"authMode": "skypetoken", "url": uri}
                 m = _AMS_OBJECT_ID_RE.search(uri)
                 if m:
