@@ -69,8 +69,10 @@ const apiMocks = {
   discardOutbound: vi.fn(),
   deleteMessage: vi.fn(),
   listDigests: vi.fn(),
+  generateDigests: vi.fn(),
   listAttention: vi.fn(),
   dismissAttention: vi.fn(),
+  resolveAttention: vi.fn(),
   snoozeAttention: vi.fn(),
   createProposal: vi.fn(),
   approveProposal: vi.fn(),
@@ -271,6 +273,13 @@ beforeEach(async () => {
     next_cursor: null
   })
   apiMocks.listDigests.mockResolvedValue({
+    conversationId: mockMeetingConv.conversationId,
+    items: [],
+    total: 0,
+    has_more: false,
+    next_cursor: null
+  })
+  apiMocks.generateDigests.mockResolvedValue({
     conversationId: mockMeetingConv.conversationId,
     items: [],
     total: 0,

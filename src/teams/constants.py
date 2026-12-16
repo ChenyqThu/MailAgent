@@ -148,3 +148,6 @@ PERSON_CACHE_TTL_MS: int = PERSON_CACHE_TTL_DAYS * MS_PER_DAY
 
 # Media cache LRU default cap (256 MB)
 DEFAULT_MEDIA_CACHE_MAX_BYTES: int = 256 * 1024 * 1024
+
+# Default lightweight model for Teams unread/segment digests
+DEFAULT_TEAMS_DIGEST_MODEL: str = "claude-haiku-4-5"

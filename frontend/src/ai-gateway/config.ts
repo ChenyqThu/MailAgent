@@ -351,6 +351,7 @@ export type GatewayUsageSurface =
   | 'user_md_compile'
   | 'contact_profile'
   | 'task_extract'
+  | 'teams_digest'
   | 'py_loopback'
 
 export interface GatewayUsageEvent {

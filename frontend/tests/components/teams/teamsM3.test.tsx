@@ -33,6 +33,8 @@ const mockStatus: TeamsStatusResponse = {
   circuitResetAtMs: null,
   autoMarkReadOnView: false,
   retentionDays: null,
+  digestEnabled: false,
+  digestModel: 'claude-haiku-4-5',
   account: {
     accountId: 't1:8:orgid:me',
     tenantId: 't1',
@@ -211,8 +213,10 @@ const apiMocks = {
   discardOutbound: vi.fn(),
   deleteMessage: vi.fn(),
   listDigests: vi.fn(),
+  generateDigests: vi.fn(),
   listAttention: vi.fn(),
   dismissAttention: vi.fn(),
+  resolveAttention: vi.fn(),
   snoozeAttention: vi.fn(),
   createProposal: vi.fn(),
   approveProposal: vi.fn(),
@@ -360,6 +364,13 @@ describe('TeamsAiSidebar inside TeamsConversationView', () => {
       has_more: false,
       next_cursor: null
     })
+    apiMocks.generateDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: mockDigests,
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
     apiMocks.listAttention.mockResolvedValue({
       items: [mockAttentionItem],
       total: 1,
@@ -367,6 +378,7 @@ describe('TeamsAiSidebar inside TeamsConversationView', () => {
       next_cursor: null
     })
     apiMocks.dismissAttention.mockResolvedValue({ ...mockAttentionItem, state: 'dismissed' })
+    apiMocks.resolveAttention.mockResolvedValue({ ...mockAttentionItem, state: 'answered' })
     apiMocks.snoozeAttention.mockResolvedValue({ ...mockAttentionItem, state: 'snoozed' })
     apiMocks.approveProposal.mockResolvedValue({ ...mockProposal, status: 'queued' })
     apiMocks.discardOutbound.mockResolvedValue({ ...mockProposal, status: 'discarded' })
@@ -410,8 +422,10 @@ describe('TeamsAiSidebar inside TeamsConversationView', () => {
     await waitFor(() => expect(screen.getByTestId('teams-digest-card')).toBeTruthy())
     expect(screen.getByTestId('teams-digest-citation-btn')).toBeTruthy()
 
-    // Open attention actions (snooze + dismiss)
+    // Open attention actions (resolve + snooze + dismiss)
     await waitFor(() => expect(screen.getByTestId('teams-sidebar-attention-item')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('teams-attention-resolve-btn'))
+    await waitFor(() => expect(apiMocks.resolveAttention).toHaveBeenCalledWith(51))
     fireEvent.click(screen.getByTestId('teams-attention-snooze-btn'))
     await waitFor(() => expect(apiMocks.snoozeAttention).toHaveBeenCalledWith(51, { minutes: 60 }))
     fireEvent.click(screen.getByTestId('teams-attention-dismiss-btn'))
@@ -719,5 +733,110 @@ describe('/today Teams attention drawer integration', () => {
     fireEvent.click(screen.getByTestId('teams-reply-proposal-fill-btn'))
     const composer = (await screen.findByTestId('teams-composer-input')) as HTMLTextAreaElement
     await waitFor(() => expect(composer.value).toBe('Proposed reply from Main Agent'))
+  })
+
+  test('TeamsAiSidebar offers one-click enable when digestEnabled=false and manual generate when digestEnabled=true', async () => {
+    const emptyDigests = {
+      conversationId: mockConv.conversationId,
+      items: [],
+      total: 0,
+      has_more: false,
+      next_cursor: null
+    }
+    const generatedDigests = {
+      conversationId: mockConv.conversationId,
+      items: [
+        {
+          id: 91,
+          accountId: mockConv.accountId,
+          conversationId: mockConv.conversationId,
+          firstMessageId: 300,
+          lastMessageId: 301,
+          memberMessageIds: [300, 301],
+          segmenterVersion: 1,
+          status: 'open' as const,
+          aiSummary: 'Alice confirmed ETA for Friday release.',
+          aiTopics: [
+            { title: 'Release ETA', summary: 'Shipping on Friday', messageIds: [301] }
+          ],
+          citations: [{ messageId: 301, senderName: 'Alice Chen', sentAtMs: 1_768_920_000_000 }],
+          createdAtMs: 1_768_920_010_000,
+          updatedAtMs: 1_768_920_010_000
+        }
+      ],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    }
+
+    apiMocks.listDigests.mockResolvedValue(emptyDigests)
+    apiMocks.updateSettings.mockResolvedValue({
+      enabled: true,
+      syncPaused: false,
+      autoMarkReadOnView: false,
+      retentionDays: null,
+      digestEnabled: true,
+      digestModel: 'claude-haiku-4-5',
+      bridgeSynced: false
+    })
+    apiMocks.generateDigests.mockResolvedValue(generatedDigests)
+
+    const { unmount } = render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    if (!screen.queryByTestId('teams-ai-sidebar')) {
+      fireEvent.click(await screen.findByTestId('teams-ai-sidebar-toggle'))
+    }
+    const enableBtn = await screen.findByTestId('teams-digest-enable-btn')
+    fireEvent.click(enableBtn)
+
+    await waitFor(() =>
+      expect(apiMocks.updateSettings).toHaveBeenCalledWith({ digestEnabled: true })
+    )
+    await waitFor(() =>
+      expect(apiMocks.generateDigests).toHaveBeenCalledWith(mockConv.conversationId, {
+        unreadAfterId: 301,
+        force: false
+      })
+    )
+    expect(await screen.findByText('Alice confirmed ETA for Friday release.')).toBeTruthy()
+    expect(screen.getByText('Alice Chen #301')).toBeTruthy()
+
+    unmount()
+    resetTeamsWorkspace()
+
+    apiMocks.status.mockResolvedValue({ ...mockStatus, digestEnabled: true })
+    apiMocks.listDigests.mockResolvedValue(emptyDigests)
+    apiMocks.generateDigests.mockClear()
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    if (!screen.queryByTestId('teams-ai-sidebar')) {
+      fireEvent.click(await screen.findByTestId('teams-ai-sidebar-toggle'))
+    }
+    // Auto-on-open digest runs once for unread conversation, then manual Refresh passes force=true
+    await waitFor(() =>
+      expect(apiMocks.generateDigests).toHaveBeenCalledWith(mockConv.conversationId, {
+        unreadAfterId: 301,
+        force: false
+      })
+    )
+    apiMocks.generateDigests.mockClear()
+
+    const genBtn = await screen.findByTestId('teams-digest-generate-btn')
+    fireEvent.click(genBtn)
+    await waitFor(() =>
+      expect(apiMocks.generateDigests).toHaveBeenCalledWith(mockConv.conversationId, {
+        unreadAfterId: 301,
+        force: true
+      })
+    )
   })
 })

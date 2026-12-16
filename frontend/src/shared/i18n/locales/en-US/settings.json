@@ -1087,6 +1087,7 @@
         "user_md_compile": "Preference sorting",
         "contact_profile": "Contact profile",
         "task_extract": "Task extraction",
+        "teams_digest": "Teams digest",
         "py_loopback": "Automatic background calls"
       },
       "probelog": {
@@ -1991,6 +1992,14 @@
         "enabledHelper": "After the first turn, generate a title with the chosen model and save it; a manual rename always wins.",
         "modelLabel": "Title model",
         "modelHelper": "Model used to generate the title — a fast, cheap small model (e.g. haiku) is recommended."
+      },
+      "teamsDigest": {
+        "title": "Teams unread conversation digest",
+        "helper": "Summarize unread or watched Teams conversations into topic bullets with message citations in the right AI sidebar.",
+        "enabledLabel": "Auto-summarize unread conversations",
+        "enabledHelper": "When on, segments of unread Teams messages are summarized automatically during sync or on open (cached idempotently per segment).",
+        "modelLabel": "Digest model",
+        "modelHelper": "Model used to summarize Teams segments; defaults to fast, lightweight Haiku (claude-haiku-4-5)."
       },
       "autoCompact": {
         "title": "Automatic context compact",

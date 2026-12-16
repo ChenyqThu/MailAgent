@@ -31,6 +31,7 @@ from src.teams.constants import (
     BACKFILL_MIN_SPACING_SEC,
     BACKFILL_SMALL_GROUP_DAYS,
     BACKFILL_SMALL_GROUP_MAX_MESSAGES,
+    DEFAULT_TEAMS_DIGEST_MODEL,
     LARGE_GROUP_MEMBER_LIMIT,
     MS_PER_DAY,
     POLL_INTERVAL_BACKGROUND_SEC,
@@ -1020,18 +1021,53 @@ class TeamsSyncWorker:
                     except Exception as exc:  # noqa: BLE001
                         logger.warning(f"[teams-sync] contact projection failed: {exc}")
 
-            # 8e. Ongoing digest -> linked matter pending updates
+            # 8e. Ongoing digest -> linked matter pending updates + optional LLM unread digests
             digest_proposals = 0
             try:
                 digest_engine = self._resolve_digest_engine()
-                for lcid in digest_engine.list_linked_conversation_ids():
-                    if digest_engine.should_run_digest(account_id, lcid, now_ms=ts):
-                        digests = digest_engine.recompute_conversation_digests(
-                            account_id, lcid, now_ms=ts
-                        )
-                        digest_proposals += sum(
-                            len(d.get("matter_proposals") or []) for d in digests
-                        )
+                digest_enabled_raw = self.repo.get_sync_state("teams.digest_enabled")
+                digest_enabled = str(digest_enabled_raw or "").strip().lower() in (
+                    "1",
+                    "true",
+                    "yes",
+                    "on",
+                )
+                if digest_enabled:
+                    digest_model = (
+                        str(self.repo.get_sync_state("teams.digest_model") or "").strip()
+                        or DEFAULT_TEAMS_DIGEST_MODEL
+                    )
+                    for cid in digest_engine.list_digest_candidate_conversation_ids(
+                        account_id, now_ms=ts
+                    ):
+                        try:
+                            digests = await digest_engine.recompute_conversation_digests_with_llm(
+                                account_id,
+                                cid,
+                                model=digest_model,
+                                now_ms=ts,
+                            )
+                            digest_proposals += sum(
+                                len(d.get("matter_proposals") or []) for d in digests
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            self.repo.set_sync_state(
+                                f"digest.last_run_ms.{account_id}.{cid}",
+                                str(ts),
+                                now_ms=ts,
+                            )
+                            logger.warning(
+                                f"[teams-sync] llm digest failed conv={cid}: {exc}"
+                            )
+                else:
+                    for lcid in digest_engine.list_linked_conversation_ids():
+                        if digest_engine.should_run_digest(account_id, lcid, now_ms=ts):
+                            digests = digest_engine.recompute_conversation_digests(
+                                account_id, lcid, now_ms=ts
+                            )
+                            digest_proposals += sum(
+                                len(d.get("matter_proposals") or []) for d in digests
+                            )
             except Exception as exc:  # noqa: BLE001
                 logger.warning(f"[teams-sync] linked digest proposal failed: {exc}")
 

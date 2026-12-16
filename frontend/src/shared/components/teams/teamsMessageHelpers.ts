@@ -311,6 +311,15 @@ export function buildTeamsStreamRows(
         if (!VISIBLE_OUTBOUND_STATUSES.has(item.status)) return false
         if (item.clientMessageId && clientIds.has(item.clientMessageId)) return false
         if (item.serverMessageId !== null && serverIds.has(item.serverMessageId)) return false
+        if (
+          item.status === 'sent' &&
+          opts.hasOlder &&
+          messages.length > 0 &&
+          item.serverMessageId !== null &&
+          item.serverMessageId < messages[0].messageId
+        ) {
+          return false
+        }
         return true
       })
       .sort((a, b) => a.createdAtMs - b.createdAtMs)

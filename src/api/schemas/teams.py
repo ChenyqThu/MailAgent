@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.schemas.envelope import ListCoverageFields
 from src.api.schemas.strict import StrictBool, StrictInt, StrictPositiveSQLiteId
+from src.teams.constants import DEFAULT_TEAMS_DIGEST_MODEL
 
 TeamsChatType = Literal["oneOnOne", "group", "meeting", "channel", "notes"]
 TeamsConversationFilter = Literal[
@@ -95,6 +96,8 @@ class TeamsStatusData(BaseModel):
     autoMarkReadOnView: bool = False
     messageLayout: TeamsMessageLayout = "split"
     retentionDays: Optional[int] = None
+    digestEnabled: bool = False
+    digestModel: str = DEFAULT_TEAMS_DIGEST_MODEL
     account: Optional[TeamsAccountSummaryDto] = None
     attentionCount: int = 0
     conversationCount: int = 0
@@ -126,6 +129,8 @@ class TeamsSettingsBody(BaseModel):
     autoMarkReadOnView: Optional[StrictBool] = None
     messageLayout: Optional[TeamsMessageLayout] = None
     retentionDays: Optional[StrictInt] = Field(default=None, ge=1, le=3650)
+    digestEnabled: Optional[StrictBool] = None
+    digestModel: Optional[str] = Field(default=None, min_length=1, max_length=200)
 
 
 class TeamsSettingsData(BaseModel):
@@ -136,6 +141,8 @@ class TeamsSettingsData(BaseModel):
     autoMarkReadOnView: bool = False
     messageLayout: TeamsMessageLayout = "split"
     retentionDays: Optional[int] = None
+    digestEnabled: bool = False
+    digestModel: str = DEFAULT_TEAMS_DIGEST_MODEL
     bridgeSynced: bool = False
 
 
@@ -480,6 +487,15 @@ class TeamsDigestListData(ListCoverageFields):
 
     conversationId: str
     items: list[TeamsDigestItemDto]
+
+
+class TeamsDigestGenerateBody(BaseModel):
+    """Request body for `POST /api/teams/conversations/{conversation_id}/digests/generate`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    unreadAfterId: Optional[int] = Field(default=None, ge=0)
+    force: StrictBool = False
 
 
 class TeamsAttentionItemDto(BaseModel):

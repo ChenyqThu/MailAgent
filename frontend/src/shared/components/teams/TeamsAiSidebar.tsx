@@ -1,16 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
   Bell,
   Bot,
   Briefcase,
-  Check,
+  CheckCircle2,
   Clock,
   Eye,
   FileInput,
   Link2,
+  RefreshCw,
   Send,
+  Settings2,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -21,10 +24,13 @@ import {
   getTeamsApi,
   type TeamsAttentionItemDto,
   type TeamsConversationDetailDto,
-  type TeamsOutboundItemDto
+  type TeamsOutboundItemDto,
+  type TeamsStatusResponse
 } from '@shared/api/teams'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { AI_TAB_ANCHOR_IDS, scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
@@ -33,6 +39,7 @@ import { startTeamsChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { toastSuccess } from '@shared/state/toast'
 
 import { TeamsMatterLinkPopover } from './TeamsMatterLinkPopover'
+import { useTeamsStatus } from './hooks'
 import {
   TeamsCreateMatterFromMessageDialog,
   TeamsLinkMessageToMatterDialog,
@@ -47,6 +54,7 @@ export interface TeamsAiSidebarProps {
   compact?: boolean
   focusMessageId?: number | null
   focusThreadRootId?: number | null
+  unreadAfterId?: number | null
   onJumpToMessage: (messageId: number) => void
   onInsertDraft: (draft: TeamsOutboundItemDto) => void
   onOutboundMutated: () => void
@@ -62,6 +70,7 @@ export function TeamsAiSidebar({
   compact = false,
   focusMessageId = null,
   focusThreadRootId = null,
+  unreadAfterId = null,
   onJumpToMessage,
   onInsertDraft,
   onOutboundMutated,
@@ -70,6 +79,7 @@ export function TeamsAiSidebar({
   onClose
 }: TeamsAiSidebarProps): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const router = useRouter({ warn: false })
   const api = getTeamsApi()
   const qc = useQueryClient()
   const [linkOpen, setLinkOpen] = useState(false)
@@ -78,12 +88,86 @@ export function TeamsAiSidebar({
     mode: 'create' | 'link'
     target: TeamsMatterActionTarget
   } | null>(null)
+  const autoDigestKeyRef = useRef<string | null>(null)
+
+  const statusQ = useTeamsStatus({ enabled: true })
+  const digestEnabled = statusQ.data?.digestEnabled ?? false
+  const aiDisabled = conversation?.aiPolicy === 'disabled'
 
   const digestsQ = useQuery({
     queryKey: ['teams', 'digests', conversationId],
     queryFn: () => api.listDigests(conversationId, { limit: 10 }),
     staleTime: 20_000
   })
+
+  const generateDigestMutation = useMutation({
+    mutationFn: (opts: { unreadAfterId?: number | null; force?: boolean; manual?: boolean }) =>
+      api.generateDigests(conversationId, {
+        unreadAfterId: opts.unreadAfterId,
+        force: opts.force
+      }),
+    onSuccess: (data, vars) => {
+      qc.setQueryData(['teams', 'digests', conversationId], data)
+      if (vars.manual) {
+        toastSuccess(t('teams.aiSidebar.digestGeneratedToast'))
+      }
+    },
+    onError: (error, vars) => {
+      if (vars.manual) {
+        toastFailure({ title: t('teams.aiSidebar.digestGenerateFailed'), error, t })
+      }
+    }
+  })
+
+  const enableDigestMutation = useMutation({
+    mutationFn: () => api.updateSettings({ digestEnabled: true }),
+    onSuccess: async (res) => {
+      qc.setQueryData<TeamsStatusResponse | undefined>(qk.teams.status(), (prev) =>
+        prev ? { ...prev, ...res } : prev
+      )
+      await qc.invalidateQueries({ queryKey: qk.teams.status() })
+      if (!aiDisabled) {
+        generateDigestMutation.mutate({ unreadAfterId, force: false, manual: true })
+      }
+    },
+    onError: (error) => {
+      toastFailure({ title: t('teams.aiSidebar.digestGenerateFailed'), error, t })
+    }
+  })
+
+  const { mutate: mutateGenerateDigest } = generateDigestMutation
+  const digestsList = digestsQ.data?.items
+  useEffect(() => {
+    if (
+      !digestEnabled ||
+      aiDisabled ||
+      digestsQ.isPending ||
+      digestsQ.isError ||
+      unreadAfterId === null ||
+      conversation?.lastMessageId == null ||
+      typeof api.generateDigests !== 'function'
+    ) {
+      return
+    }
+    const lastMid = conversation.lastMessageId
+    const covered = (digestsList ?? []).some((d) => d.lastMessageId >= lastMid)
+    if (covered) return
+    const key = `${conversationId}:${lastMid}`
+    if (autoDigestKeyRef.current === key) return
+    autoDigestKeyRef.current = key
+    mutateGenerateDigest({ unreadAfterId, force: false, manual: false })
+  }, [
+    aiDisabled,
+    api,
+    conversation?.lastMessageId,
+    conversationId,
+    digestEnabled,
+    digestsList,
+    digestsQ.isError,
+    digestsQ.isPending,
+    mutateGenerateDigest,
+    unreadAfterId
+  ])
 
   const attentionQ = useQuery({
     queryKey: ['teams', 'attention', conversationId],
@@ -107,11 +191,25 @@ export function TeamsAiSidebar({
     }
   })
 
+  const resolveMutation = useMutation({
+    mutationFn: (attentionId: number) => api.resolveAttention(attentionId),
+    onSuccess: () => {
+      toastSuccess(t('teams.attention.resolvedToast'))
+      void qc.invalidateQueries({ queryKey: ['teams', 'attention'] })
+      void qc.invalidateQueries({ queryKey: ['today'] })
+      void qc.invalidateQueries({ queryKey: qk.teams.all() })
+    },
+    onError: (error) => {
+      toastFailure({ title: t('teams.attention.actionFailed'), error, t })
+    }
+  })
+
   const dismissMutation = useMutation({
     mutationFn: (attentionId: number) => api.dismissAttention(attentionId),
     onSuccess: () => {
       toastSuccess(t('teams.attention.dismissedToast'))
       void qc.invalidateQueries({ queryKey: ['teams', 'attention'] })
+      void qc.invalidateQueries({ queryKey: ['today'] })
       void qc.invalidateQueries({ queryKey: qk.teams.all() })
     },
     onError: (error) => {
@@ -124,6 +222,7 @@ export function TeamsAiSidebar({
     onSuccess: () => {
       toastSuccess(t('teams.attention.snoozedToast'))
       void qc.invalidateQueries({ queryKey: ['teams', 'attention'] })
+      void qc.invalidateQueries({ queryKey: ['today'] })
       void qc.invalidateQueries({ queryKey: qk.teams.all() })
     },
     onError: (error) => {
@@ -393,6 +492,8 @@ export function TeamsAiSidebar({
               const reasonLabel = enumLabel(t, 'teams.attention.reason', item.reason, {
                 onUnknown: 'generic'
               })
+              const isResolving =
+                resolveMutation.isPending && resolveMutation.variables === item.id
               const isDismissing =
                 dismissMutation.isPending && dismissMutation.variables === item.id
               const isSnoozing = snoozeMutation.isPending && snoozeMutation.variables === item.id
@@ -431,10 +532,23 @@ export function TeamsAiSidebar({
                     <Button
                       type="button"
                       size="sm"
+                      variant="secondary"
+                      data-testid="teams-attention-resolve-btn"
+                      pending={isResolving}
+                      disabled={isDismissing || isSnoozing}
+                      onClick={() => resolveMutation.mutate(item.id)}
+                      className="h-6 gap-1 border-ok/30 bg-ok/10 px-2 text-aux text-ok hover:bg-ok/18"
+                    >
+                      <CheckCircle2 size={11} aria-hidden="true" />
+                      <span>{t('teams.attention.resolve')}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
                       variant="ghost"
                       data-testid="teams-attention-snooze-btn"
                       pending={isSnoozing}
-                      disabled={isDismissing}
+                      disabled={isResolving || isDismissing}
                       onClick={() => snoozeMutation.mutate(item.id)}
                       className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
                     >
@@ -447,11 +561,11 @@ export function TeamsAiSidebar({
                       variant="ghost"
                       data-testid="teams-attention-dismiss-btn"
                       pending={isDismissing}
-                      disabled={isSnoozing}
+                      disabled={isResolving || isSnoozing}
                       onClick={() => dismissMutation.mutate(item.id)}
                       className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
                     >
-                      <Check size={11} aria-hidden="true" />
+                      <X size={11} aria-hidden="true" />
                       <span>{t('teams.attention.dismiss')}</span>
                     </Button>
                     <Button
@@ -510,19 +624,98 @@ export function TeamsAiSidebar({
 
       {/* Unread / Recent Digest Summaries */}
       <section className="space-y-2">
-        <h4 className="text-aux font-semibold text-ink-fg-2">{t('teams.aiSidebar.digestTitle')}</h4>
-        {digestsQ.isPending ? (
-          <p className="text-aux text-ink-fg-3">{t('common.loading')}</p>
+        <div className="flex items-center justify-between gap-1.5">
+          <h4 className="text-aux font-semibold text-ink-fg-2">{t('teams.aiSidebar.digestTitle')}</h4>
+          <div className="flex items-center gap-1">
+            {digestEnabled && !aiDisabled && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-testid="teams-digest-generate-btn"
+                disabled={generateDigestMutation.isPending}
+                onClick={() =>
+                  generateDigestMutation.mutate({
+                    unreadAfterId,
+                    force: digests.length > 0,
+                    manual: true
+                  })
+                }
+                className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+              >
+                <RefreshCw
+                  size={11}
+                  aria-hidden="true"
+                  className={cn(generateDigestMutation.isPending && 'animate-spin')}
+                />
+                <span>
+                  {digests.length > 0
+                    ? t('teams.aiSidebar.digestRefresh')
+                    : t('teams.aiSidebar.digestGenerate')}
+                </span>
+              </Button>
+            )}
+            {router && (
+              <HoverTip asChild text={t('teams.aiSidebar.digestModelSettings')}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="teams-digest-settings-btn"
+                  aria-label={t('teams.aiSidebar.digestModelSettings')}
+                  onClick={() => {
+                    void router.navigate({ to: '/settings', search: { tab: 'ai' } })
+                    scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.teamsDigest)
+                  }}
+                  className="h-6 w-6 p-0 text-ink-fg-3 hover:text-ink-fg-1"
+                >
+                  <Settings2 size={12} aria-hidden="true" />
+                </Button>
+              </HoverTip>
+            )}
+          </div>
+        </div>
+        {digestsQ.isPending || (generateDigestMutation.isPending && digests.length === 0) ? (
+          <p className="text-aux text-ink-fg-3">
+            {generateDigestMutation.isPending
+              ? t('teams.aiSidebar.digestGenerating')
+              : t('common.loading')}
+          </p>
         ) : digestsQ.isError ? (
           <QueryErrorState
             title={t('teams.aiSidebar.digestTitle')}
             error={digestsQ.error}
             onRetry={() => void digestsQ.refetch()}
           />
+        ) : digests.length === 0 && !digestEnabled && !aiDisabled ? (
+          <div className="space-y-2 rounded-[var(--r-ctl)] border border-dashed border-ink-border bg-ink-3/30 p-2.5">
+            <p className="text-aux leading-relaxed text-ink-fg-2">
+              {t('teams.aiSidebar.digestDisabledHint')}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              data-testid="teams-digest-enable-btn"
+              pending={enableDigestMutation.isPending || generateDigestMutation.isPending}
+              onClick={() => enableDigestMutation.mutate()}
+              className="h-7 gap-1.5 px-2.5 text-aux"
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              <span>{t('teams.aiSidebar.digestEnableAction')}</span>
+            </Button>
+          </div>
         ) : digests.length === 0 ? (
-          <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.digestEmpty')}</p>
+          <p className="text-aux text-ink-fg-3">
+            {digestEnabled && !aiDisabled
+              ? t('teams.aiSidebar.digestEmptyEnabled')
+              : t('teams.aiSidebar.digestEmpty')}
+          </p>
         ) : (
           <div className="space-y-2">
+            {generateDigestMutation.isPending && (
+              <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.digestGenerating')}</p>
+            )}
             {digests.map((digest) => (
               <div
                 key={digest.id}

@@ -16,7 +16,15 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Loader2, RefreshCw, ChevronDown } from 'lucide-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import {
+  DEFAULT_TEAMS_DIGEST_MODEL,
+  getTeamsApi,
+  type TeamsSettingsUpdateBody,
+  type TeamsStatusResponse
+} from '@shared/api/teams'
+import { useTeamsStatus } from '@shared/components/teams/hooks'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useUpstreamModels, useEnabledModels, FALLBACK_MODELS } from '@shared/hooks/useLlmModels'
@@ -101,6 +109,33 @@ export function AiTab(): React.ReactElement {
   const [autoTitleModel, setAutoTitleModel] = React.useState<string>(
     () => readAutoTitleSettings().model
   )
+  const teamsStatusQ = useTeamsStatus({ enabled: true })
+  const teamsDigestEnabled = teamsStatusQ.data?.digestEnabled ?? false
+  const teamsDigestModel = teamsStatusQ.data?.digestModel || DEFAULT_TEAMS_DIGEST_MODEL
+  const teamsDigestMutation = useMutation({
+    mutationFn: (patch: TeamsSettingsUpdateBody) => getTeamsApi().updateSettings(patch),
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: qk.teams.status() })
+      const prev = qc.getQueryData<TeamsStatusResponse>(qk.teams.status())
+      qc.setQueryData<TeamsStatusResponse | undefined>(qk.teams.status(), (cur) =>
+        cur ? { ...cur, ...patch } : cur
+      )
+      return { prev }
+    },
+    onError: (error, _patch, context) => {
+      if (context?.prev) {
+        qc.setQueryData(qk.teams.status(), context.prev)
+      }
+      toastFailure({
+        title: t('settings.toggleFailed', { name: t('settings.ai.teamsDigest.title') }),
+        error,
+        t
+      })
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.teams.status() })
+    }
+  })
   const compactFlags = useChatCompactFlags()
   const autoCompactQuery = useQuery({
     queryKey: qk.chat.autoCompact(),
@@ -844,6 +879,74 @@ export function AiTab(): React.ReactElement {
                   </SelectContent>
                 </Select>
               )}
+            </Row>
+          )}
+        </Section>
+      </div>
+
+      <div id={AI_TAB_ANCHOR_IDS.teamsDigest} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <Section
+          title={t('settings.ai.teamsDigest.title')}
+          helper={t('settings.ai.teamsDigest.helper')}
+        >
+          <Row
+            label={t('settings.ai.teamsDigest.enabledLabel')}
+            helper={t('settings.ai.teamsDigest.enabledHelper')}
+          >
+            <Switch
+              data-testid="teams-digest-enabled-switch"
+              checked={teamsDigestEnabled}
+              disabled={teamsDigestMutation.isPending}
+              onCheckedChange={(checked) => {
+                teamsDigestMutation.mutate({ digestEnabled: checked })
+              }}
+            />
+          </Row>
+          {teamsDigestEnabled && (
+            <Row
+              label={t('settings.ai.teamsDigest.modelLabel')}
+              helper={t('settings.ai.teamsDigest.modelHelper')}
+            >
+              {(() => {
+                const base = enabledModels.length > 0 ? enabledModels : FALLBACK_MODELS
+                const withDefault = base.includes(DEFAULT_TEAMS_DIGEST_MODEL)
+                  ? base
+                  : [DEFAULT_TEAMS_DIGEST_MODEL, ...base]
+                const digestModelOptions = withDefault.includes(teamsDigestModel)
+                  ? withDefault
+                  : [...withDefault, teamsDigestModel]
+                return providerRegistryEnabled ? (
+                  <ModelSelect
+                    value={teamsDigestModel}
+                    onValueChange={(v) => {
+                      teamsDigestMutation.mutate({ digestModel: v })
+                    }}
+                    disabled={teamsDigestMutation.isPending}
+                    models={digestModelOptions}
+                    providers={providers}
+                    ariaLabel={t('settings.ai.teamsDigest.modelLabel')}
+                  />
+                ) : (
+                  <Select
+                    value={teamsDigestModel}
+                    disabled={teamsDigestMutation.isPending}
+                    onValueChange={(v) => {
+                      teamsDigestMutation.mutate({ digestModel: v })
+                    }}
+                  >
+                    <SelectTrigger className="w-[200px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {digestModelOptions.map((id) => (
+                        <SelectItem key={id} value={id}>
+                          {id}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )
+              })()}
             </Row>
           )}
         </Section>

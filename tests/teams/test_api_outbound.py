@@ -299,6 +299,41 @@ def test_send_undo_queue_cancel_and_mention_validation(outbound_env) -> None:
     assert r_list2.json()["data"]["items"] == []
 
 
+def test_list_outbound_includes_recent_sent_only_within_window(outbound_env) -> None:
+    client, _, store, _, _ = outbound_env
+
+    # 1. Recent sent row appears in GET /outbound
+    r_sent = client.post(
+        "/api/teams/conversations/19:group1@thread.v2/send",
+        json={"bodyMarkdown": "Recently sent", "delaySeconds": 0},
+    )
+    assert r_sent.status_code == 200
+    sent_item = r_sent.json()["data"]
+    assert sent_item["status"] == "sent"
+
+    r_list = client.get("/api/teams/conversations/19:group1@thread.v2/outbound")
+    assert r_list.status_code == 200
+    assert [it["outboundId"] for it in r_list.json()["data"]["items"]] == [sent_item["outboundId"]]
+
+    # 2. Old sent row (>15 minutes ago) is excluded, while queued/cancelled/discarded behave properly
+    old_ms = int(time.time() * 1000) - 20 * 60 * 1000
+    old_row = store.enqueue_user_send(
+        ACCOUNT_ID,
+        "19:group1@thread.v2",
+        "Old sent",
+        delay_seconds=0,
+        now_ms=old_ms,
+    )
+    store.claim_by_id(old_row["outbound_id"], now_ms=old_ms)
+    store.mark_sent(old_row["outbound_id"], server_message_id=77770099, now_ms=old_ms)
+
+    r_list2 = client.get("/api/teams/conversations/19:group1@thread.v2/outbound")
+    assert r_list2.status_code == 200
+    ids = [it["outboundId"] for it in r_list2.json()["data"]["items"]]
+    assert sent_item["outboundId"] in ids
+    assert old_row["outbound_id"] not in ids
+
+
 def test_send_immediate_retry_and_discard(outbound_env) -> None:
     client, repo, store, bridge, cfg = outbound_env
 

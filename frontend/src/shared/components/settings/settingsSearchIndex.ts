@@ -334,6 +334,24 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     ]
   },
   {
+    id: 'ai-teams-digest',
+    tab: 'ai',
+    anchorId: AI_TAB_ANCHOR_IDS.teamsDigest,
+    titleKey: 'settings.ai.teamsDigest.title',
+    title: 'Teams 未读对话摘要',
+    keywords: [
+      'teams',
+      'digest',
+      'unread',
+      'summary',
+      'haiku',
+      'claude-haiku-4-5',
+      '未读',
+      '对话摘要',
+      '未读对话摘要'
+    ]
+  },
+  {
     id: 'ai-approval',
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.approval,

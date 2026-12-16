@@ -301,6 +301,9 @@ function TeamsConversationViewInner({
     [conversationId]
   )
 
+  const [scrollToTailNonce, setScrollToTailNonce] = useState(0)
+  const seenSentIdsRef = useRef<Set<string>>(new Set())
+
   const statusQ = useTeamsStatus({ enabled: true, refetchIntervalMs: 20_000 })
   const status = statusQ.data
   const canPoll = Boolean(
@@ -329,7 +332,10 @@ function TeamsConversationViewInner({
         limit: 50
       }),
     staleTime: 10_000,
-    refetchInterval: canPoll && aroundMessageId === null ? 15_000 : false,
+    refetchInterval: (query) => {
+      const stillHasNewer = query.state.data?.hasNewer ?? false
+      return canPoll && !stillHasNewer ? 15_000 : false
+    },
     refetchIntervalInBackground: false
   })
 
@@ -340,11 +346,16 @@ function TeamsConversationViewInner({
     meta: { optional: '发送队列为叠加状态，读取失败时不阻断会话消息浏览' },
     refetchInterval: (query) => {
       const items = query.state.data?.items ?? []
-      const hasInflight = items.some(
+      const now = Date.now()
+      const hasUrgent = items.some(
         (item) =>
-          item.status === 'queued' || item.status === 'sending' || item.status === 'unknown'
+          item.status === 'sending' ||
+          item.status === 'unknown' ||
+          (item.status === 'queued' && item.sendAtMs !== null && item.sendAtMs - now <= 2_000)
       )
-      if (hasInflight) return 1_500
+      if (hasUrgent) return 500
+      const hasQueued = items.some((item) => item.status === 'queued')
+      if (hasQueued) return 1_500
       return canPoll ? 15_000 : false
     },
     refetchIntervalInBackground: false
@@ -354,10 +365,24 @@ function TeamsConversationViewInner({
   const hasQueuedOutbound = outboundItems.some((item) => item.status === 'queued')
 
   useEffect(() => {
-    const intervalMs = hasQueuedOutbound ? 1_000 : 5_000
+    const intervalMs = hasQueuedOutbound ? 100 : 5_000
     const timer = window.setInterval(() => setNowMs(Date.now()), intervalMs)
     return () => window.clearInterval(timer)
   }, [hasQueuedOutbound])
+
+  useEffect(() => {
+    let newlySent = false
+    for (const item of outboundItems) {
+      if (item.status === 'sent' && !seenSentIdsRef.current.has(item.outboundId)) {
+        seenSentIdsRef.current.add(item.outboundId)
+        newlySent = true
+      }
+    }
+    if (!newlySent) return
+    void qc.invalidateQueries({ queryKey: ['teams', 'messages', conversationId] })
+    void qc.invalidateQueries({ queryKey: ['teams', 'attention'] })
+    void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
+  }, [conversationId, outboundItems, qc])
 
   const messages = useMemo(
     () => mergeMessagesChronologically(olderMessages, messagesQ.data?.items ?? []),
@@ -403,6 +428,7 @@ function TeamsConversationViewInner({
     })
   }
 
+  const hasNewer = messagesQ.data?.hasNewer ?? false
   const hasOlder = hasOlderOverride ?? messagesQ.data?.hasOlder ?? false
   const oldestCursor = oldestCursorOverride ?? messagesQ.data?.oldestCursor ?? messages[0]?.messageId ?? null
   const chatType = convQ.data?.chatType ?? messagesQ.data?.chatType ?? 'group'
@@ -422,10 +448,10 @@ function TeamsConversationViewInner({
       buildTeamsStreamRows(messages, {
         hasOlder,
         chatType,
-        outbound: aroundMessageId === null ? outboundItems : [],
+        outbound: !hasNewer ? outboundItems : [],
         unreadAfterId: aroundMessageId === null ? entryHorizon.unreadAfterId : null
       }),
-    [messages, hasOlder, chatType, aroundMessageId, outboundItems, entryHorizon.unreadAfterId]
+    [messages, hasOlder, hasNewer, chatType, aroundMessageId, outboundItems, entryHorizon.unreadAfterId]
   )
 
   const rowSignature = streamRows.map((r) => r.key).join('|')
@@ -532,6 +558,28 @@ function TeamsConversationViewInner({
   ])
 
   useEffect(() => {
+    if (scrollToTailNonce === 0 || streamRows.length === 0) return
+    const applyTailScroll = (): void => {
+      const rowsNow = streamRowsRef.current
+      if (rowsNow.length === 0) return
+      try {
+        listRef.current?.scrollToRow({ index: rowsNow.length - 1, align: 'end' })
+      } catch {
+        /* ignore unmounted list */
+      }
+    }
+    applyTailScroll()
+    const raf = window.requestAnimationFrame(applyTailScroll)
+    const t1 = window.setTimeout(applyTailScroll, 60)
+    const t2 = window.setTimeout(applyTailScroll, 160)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+    }
+  }, [scrollToTailNonce, streamRows.length])
+
+  useEffect(() => {
     if (highlightedId === null) return
     const timer = window.setTimeout(() => setHighlightedId(null), 2500)
     return () => window.clearTimeout(timer)
@@ -589,7 +637,6 @@ function TeamsConversationViewInner({
     return maxId > 0 ? maxId : null
   }, [messages])
 
-  const hasNewer = messagesQ.data?.hasNewer ?? false
   const targetSeenMessageId = useMemo(() => {
     const convLastId = convQ.data?.lastMessageId ?? 0
     const streamMax = maxLoadedMessageId ?? 0
@@ -770,20 +817,26 @@ function TeamsConversationViewInner({
     [conversationId, outboundQueryKey, qc]
   )
 
+  const revealTailForOutbound = useCallback((): void => {
+    setNowMs(Date.now())
+    if (aroundMessageId !== null) {
+      if (!hasNewer) {
+        setOlderMessages(messages)
+      } else {
+        setOlderMessages([])
+        setHasOlderOverride(null)
+        setOldestCursorOverride(null)
+      }
+      setAroundMessageId(null)
+    }
+    setScrollToTailNonce((n) => n + 1)
+  }, [aroundMessageId, hasNewer, messages])
+
   const sendMutation = useMutation({
     mutationFn: (body: TeamsSendMessageBody) => api.sendMessage(conversationId, body),
     onSuccess: (created) => {
       upsertOutboundCache(created)
-      window.requestAnimationFrame(() => {
-        const count = streamRowsRef.current.length
-        if (count > 0) {
-          try {
-            listRef.current?.scrollToRow({ index: count - 1, align: 'end' })
-          } catch {
-            /* ignore unmounted list */
-          }
-        }
-      })
+      revealTailForOutbound()
       toastSuccess(t('teams.composer.sendQueuedToast'))
       void qc.invalidateQueries({ queryKey: outboundQueryKey })
       void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
@@ -797,11 +850,28 @@ function TeamsConversationViewInner({
     mutationFn: (outboundId: string) => api.cancelOutbound(outboundId),
     onSuccess: (updated) => {
       upsertOutboundCache(updated)
+      if (updated.bodyMarkdown.trim().length > 0) {
+        setDraftOverride((prev) => ({
+          text: updated.bodyMarkdown,
+          nonce: (prev?.nonce ?? 0) + 1
+        }))
+        if (updated.replyRootId !== null) {
+          setReplyRootId(updated.replyRootId)
+        }
+        if (updated.quotedMessageId !== null) {
+          const match = messages.find((m) => m.messageId === updated.quotedMessageId)
+          if (match) setQuotedMessage(match)
+        }
+        if (typeof api.saveDraft === 'function') {
+          void Promise.resolve(api.saveDraft(conversationId, updated.bodyMarkdown)).catch(() => {})
+        }
+      }
       toastSuccess(t('teams.outbound.cancelledToast'))
       void qc.invalidateQueries({ queryKey: outboundQueryKey })
     },
     onError: (error) => {
       toastFailure({ title: t('teams.outbound.cancelFailed'), error, t })
+      void qc.invalidateQueries({ queryKey: outboundQueryKey })
     }
   })
 
@@ -1319,6 +1389,7 @@ function TeamsConversationViewInner({
             compact={isDrawer}
             focusMessageId={focusMessageId}
             focusThreadRootId={focusThreadRootId}
+            unreadAfterId={entryHorizon.unreadAfterId}
             onJumpToMessage={handleJumpToMessage}
             onInsertDraft={(draft) => {
               setDraftOverride((prev) => ({
@@ -1335,6 +1406,7 @@ function TeamsConversationViewInner({
               toastSuccess(t('teams.proposals.insertedToast'))
             }}
             onOutboundMutated={() => {
+              revealTailForOutbound()
               void qc.invalidateQueries({ queryKey: outboundQueryKey })
               void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
             }}

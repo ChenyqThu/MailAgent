@@ -243,8 +243,10 @@ const apiMocks = {
   discardOutbound: vi.fn(),
   deleteMessage: vi.fn(),
   listDigests: vi.fn(),
+  generateDigests: vi.fn(),
   listAttention: vi.fn(),
   dismissAttention: vi.fn(),
+  resolveAttention: vi.fn(),
   snoozeAttention: vi.fn(),
   createProposal: vi.fn(),
   approveProposal: vi.fn(),
@@ -390,6 +392,13 @@ describe('TeamsConversationView dual-host (tab & drawer)', () => {
       next_cursor: null
     })
     apiMocks.listDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [],
+      total: 0,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.generateDigests.mockResolvedValue({
       conversationId: mockConv.conversationId,
       items: [],
       total: 0,
@@ -670,6 +679,13 @@ describe('Teams live sync progress, 30-day re-auth banner/dialog, and TeamsHealt
       syncProgress: null
     })
     apiMocks.listDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [],
+      total: 0,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.generateDigests.mockResolvedValue({
       conversationId: mockConv.conversationId,
       items: [],
       total: 0,

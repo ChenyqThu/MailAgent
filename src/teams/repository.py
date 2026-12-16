@@ -1122,6 +1122,7 @@ class TeamsRepository:
         account_id: Optional[str] = None,
         *,
         statuses: Optional[Sequence[str]] = None,
+        sent_since_ms: Optional[int] = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         """List ``teams_outbound`` rows (optionally filtered by conversation and statuses)."""
@@ -1136,16 +1137,27 @@ class TeamsRepository:
                 clauses.append("conversation_id = ?")
                 params.append(canonical_conversation_id(conversation_id))
             if statuses:
-                ph = ",".join("?" for _ in statuses)
-                clauses.append(f"status IN ({ph})")
-                params.extend(statuses)
+                if sent_since_ms is not None and "sent" in statuses:
+                    non_sent = [s for s in statuses if s != "sent"]
+                    if non_sent:
+                        ph = ",".join("?" for _ in non_sent)
+                        clauses.append(f"(status IN ({ph}) OR (status = 'sent' AND updated_at_ms >= ?))")
+                        params.extend(non_sent)
+                        params.append(int(sent_since_ms))
+                    else:
+                        clauses.append("status = 'sent' AND updated_at_ms >= ?")
+                        params.append(int(sent_since_ms))
+                else:
+                    ph = ",".join("?" for _ in statuses)
+                    clauses.append(f"status IN ({ph})")
+                    params.extend(statuses)
             sql = (
                 "SELECT * FROM teams_outbound "
                 f"WHERE {' AND '.join(clauses)} "
-                "ORDER BY created_at_ms ASC LIMIT ?"
+                "ORDER BY created_at_ms DESC, rowid DESC LIMIT ?"
             )
             params.append(int(limit))
-            rows = conn.execute(sql, params).fetchall()
+            rows = list(reversed(conn.execute(sql, params).fetchall()))
             out: list[dict[str, Any]] = []
             for r in rows:
                 d = dict(r)
@@ -3104,6 +3116,40 @@ class TeamsRepository:
                 """
                 UPDATE teams_attention
                    SET state = 'dismissed',
+                       updated_at_ms = ?
+                 WHERE id = ? AND account_id = ?
+                RETURNING *
+                """,
+                (ts, int(attention_id), acct),
+            ).fetchone()
+            out = dict(row) if row else None
+        if out is not None:
+            from src.teams.attention import resolve_attention_notification  # noqa: PLC0415
+
+            resolve_attention_notification(
+                self.sync_store_db_path,
+                str(out["account_id"]),
+                str(out["conversation_id"]),
+                int(out["trigger_message_id"]),
+            )
+        return out
+
+    def resolve_attention(
+        self,
+        attention_id: int,
+        account_id: Optional[str] = None,
+        *,
+        now_ms: Optional[int] = None,
+    ) -> Optional[dict[str, Any]]:
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            acct = self._resolve_account_id(conn, account_id)
+            if not acct:
+                return None
+            row = conn.execute(
+                """
+                UPDATE teams_attention
+                   SET state = 'answered',
                        updated_at_ms = ?
                  WHERE id = ? AND account_id = ?
                 RETURNING *

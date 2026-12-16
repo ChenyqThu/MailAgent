@@ -209,6 +209,7 @@ def test_m3_endpoints_require_auth(m3_env, monkeypatch: pytest.MonkeyPatch) -> N
         ("GET", "/api/teams/conversations/19:dm1@unq.gbl.spaces/digests"),
         ("GET", "/api/teams/attention"),
         ("POST", "/api/teams/attention/1/dismiss"),
+        ("POST", "/api/teams/attention/1/resolve"),
         ("POST", "/api/teams/attention/1/snooze"),
         ("POST", "/api/teams/proposals"),
         ("POST", "/api/teams/proposals/out-1/approve"),
@@ -259,6 +260,28 @@ def test_digests_attention_and_watch(m3_env) -> None:
     r_dis = client.post(f"/api/teams/attention/{att_id}/dismiss")
     assert r_dis.status_code == 200
     assert r_dis.json()["data"]["state"] == "dismissed"
+
+
+def test_resolve_attention_marks_answered_and_clears_open_and_today(m3_env) -> None:
+    client, _, _, _, _, _ = m3_env
+
+    r_att = client.get("/api/teams/attention?state=open")
+    assert r_att.status_code == 200
+    items = r_att.json()["data"]["items"]
+    assert len(items) == 1
+    att_id = items[0]["id"]
+
+    r_res = client.post(f"/api/teams/attention/{att_id}/resolve")
+    assert r_res.status_code == 200
+    assert r_res.json()["data"]["state"] == "answered"
+
+    r_open_after = client.get("/api/teams/attention?state=open")
+    assert r_open_after.status_code == 200
+    assert r_open_after.json()["data"]["items"] == []
+
+    r_today = client.get("/api/today")
+    assert r_today.status_code == 200
+    assert r_today.json()["data"]["teamsAttention"] == []
 
 
 def test_proposals_create_and_approve_with_audience_floor(m3_env) -> None:
@@ -477,3 +500,87 @@ def test_app_installs_teams_resource_resolver_and_rejects_episode(m3_env) -> Non
         assert TEAMS_PROVIDER == "msteams"
     finally:
         set_teams_resource_resolver(None)
+
+
+def test_digest_settings_roundtrip_and_on_demand_generate_route(
+    m3_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, repo, _, _, _, _ = m3_env
+    from src.teams import digest as digest_mod
+
+    # Defaults on status
+    st0 = client.get("/api/teams/status")
+    assert st0.status_code == 200
+    assert st0.json()["data"]["digestEnabled"] is False
+    assert st0.json()["data"]["digestModel"] == "claude-haiku-4-5"
+
+    # Settings update round-trip
+    upd = client.post(
+        "/api/teams/settings",
+        json={"digestEnabled": True, "digestModel": "claude-haiku-4-5"},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["data"]["digestEnabled"] is True
+    assert upd.json()["data"]["digestModel"] == "claude-haiku-4-5"
+
+    # Seed messages in DM conversation and stub LLM call
+    repo.ingest_raw_messages(
+        "19:dm1@unq.gbl.spaces",
+        ACCOUNT_ID,
+        SELF_MRI,
+        [
+            {
+                "id": "5100",
+                "version": "5100",
+                "from": OTHER_MRI,
+                "imdisplayname": "Alice Chen",
+                "messagetype": "Text",
+                "originalarrivaltime": "5100",
+                "content": "Please confirm API schema freeze.",
+            }
+        ],
+        now_ms=5100,
+    )
+
+    seen_models: list[str] = []
+
+    async def _fake_summarize(seg, seg_msgs, *, conv_title="", model="", client=None):
+        seen_models.append(model)
+        return {
+            "ai_summary": "Alice asked to confirm API schema freeze.",
+            "topics": [
+                {"title": "Schema Freeze", "summary": "Confirm readiness", "message_ids": [5100]}
+            ],
+            "citations": [
+                {"messageId": 5100, "senderName": "Alice Chen", "sentAtMs": 5100}
+            ],
+        }
+
+    monkeypatch.setattr(digest_mod, "summarize_segment_with_llm", _fake_summarize)
+
+    gen = client.post(
+        "/api/teams/conversations/19:dm1@unq.gbl.spaces/digests/generate",
+        json={"unreadAfterId": 5000, "force": False},
+    )
+    assert gen.status_code == 200
+    assert seen_models == ["claude-haiku-4-5"]
+    items = gen.json()["data"]["items"]
+    assert len(items) == 2
+    assert items[0]["lastMessageId"] == 5100
+    assert items[0]["aiSummary"] == "Alice asked to confirm API schema freeze."
+    assert items[0]["citations"] == [
+        {"messageId": 5100, "senderName": "Alice Chen", "sentAtMs": 5100}
+    ]
+
+    # Disabled aiPolicy returns 409 E_AI_POLICY_DISABLED
+    pol = client.post(
+        "/api/teams/conversations/19:dm1@unq.gbl.spaces/policy",
+        json={"aiPolicy": "disabled"},
+    )
+    assert pol.status_code == 200
+    gen_dis = client.post(
+        "/api/teams/conversations/19:dm1@unq.gbl.spaces/digests/generate",
+        json={},
+    )
+    assert gen_dis.status_code == 409
+    assert gen_dis.json()["error"]["code"] == "E_AI_POLICY_DISABLED"

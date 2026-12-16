@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
+  CheckCheck,
   Clock,
   CornerUpLeft,
   HelpCircle,
@@ -47,17 +48,24 @@ export function TeamsOutboundItem({
     onUnknown: 'generic'
   })
 
-  const remainingSec =
+  const baseStartMs = outbound.origin === 'agent' ? outbound.updatedAtMs : outbound.createdAtMs
+  const totalWindowMs =
+    outbound.sendAtMs !== null ? Math.max(1_000, outbound.sendAtMs - baseStartMs) : 10_000
+  const clampedRemainingMs =
     outbound.status === 'queued' && outbound.sendAtMs !== null
-      ? Math.max(0, Math.ceil((outbound.sendAtMs - nowMs) / 1000))
+      ? Math.max(0, Math.min(totalWindowMs, outbound.sendAtMs - nowMs))
       : 0
+  const remainingSec = Math.ceil(clampedRemainingMs / 1000)
+  const progressRatio = totalWindowMs > 0 ? clampedRemainingMs / totalWindowMs : 0
 
   const badgeTone =
     outbound.status === 'failed'
       ? 'bg-danger/15 text-danger'
-      : outbound.status === 'unknown' || outbound.status === 'queued'
-        ? 'bg-warn/15 text-warn'
-        : 'bg-ink-4 text-ink-fg-2'
+      : outbound.status === 'sent'
+        ? 'bg-ok/15 text-ok'
+        : outbound.status === 'unknown' || outbound.status === 'queued'
+          ? 'bg-warn/15 text-warn'
+          : 'bg-ink-4 text-ink-fg-2'
 
   const alignRight = messageLayout === 'split'
 
@@ -92,6 +100,7 @@ export function TeamsOutboundItem({
           >
             {outbound.status === 'sending' && <Loader2 size={11} className="animate-spin" />}
             {outbound.status === 'queued' && <Clock size={11} aria-hidden="true" />}
+            {outbound.status === 'sent' && <CheckCheck size={11} aria-hidden="true" />}
             {outbound.status === 'unknown' && <HelpCircle size={11} aria-hidden="true" />}
             {outbound.status === 'failed' && <AlertCircle size={11} aria-hidden="true" />}
             <span>{statusLabel.text}</span>
@@ -159,6 +168,24 @@ export function TeamsOutboundItem({
           </time>
         </div>
       </div>
+
+      {outbound.status === 'queued' && outbound.sendAtMs !== null && (
+        <div
+          role="progressbar"
+          data-testid="teams-outbound-progress"
+          aria-label={t('teams.outbound.queuedCountdown', { seconds: remainingSec })}
+          aria-valuemin={0}
+          aria-valuemax={Math.max(1, Math.round(totalWindowMs / 1000))}
+          aria-valuenow={remainingSec}
+          className="mt-2 h-1 w-full overflow-hidden rounded-full bg-ink-4/70"
+        >
+          <div
+            data-testid="teams-outbound-progress-fill"
+            className="h-full w-full origin-left rounded-full bg-coral/100 transition-transform duration-100 ease-linear"
+            style={{ transform: `scaleX(${progressRatio.toFixed(4)})` }}
+          />
+        </div>
+      )}
 
       {(outbound.quotedMessageId !== null || outbound.replyRootId !== null) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-aux text-ink-fg-3">

@@ -1087,6 +1087,7 @@
         "user_md_compile": "偏好档案整理",
         "contact_profile": "联系人画像",
         "task_extract": "任务抽取",
+        "teams_digest": "Teams 对话摘要",
         "py_loopback": "后台自动调用"
       },
       "probelog": {
@@ -1991,6 +1992,14 @@
         "enabledHelper": "开启后首轮对话结束，用所选模型生成标题并写入；手动改名始终优先保留。",
         "modelLabel": "标题模型",
         "modelHelper": "生成标题用的模型，建议用快速便宜的小模型（如 haiku）。"
+      },
+      "teamsDigest": {
+        "title": "Teams 未读对话摘要",
+        "helper": "为未读或重点关注的 Teams 对话分段提炼要点与消息引用，在对话右侧 AI 栏展示。",
+        "enabledLabel": "自动生成未读对话摘要",
+        "enabledHelper": "开启后在后台同步新消息或打开未读对话时自动分段提炼摘要（按消息段幂等缓存，不重复消耗额度）。",
+        "modelLabel": "摘要模型",
+        "modelHelper": "用于提炼 Teams 对话摘要的模型，默认使用快速轻量的 Haiku（claude-haiku-4-5）。"
       },
       "autoCompact": {
         "title": "自动压缩上下文",

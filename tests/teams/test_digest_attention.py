@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from src.llm_agent.client import LLMResult
 from src.teams.db import TeamsDb
 from src.teams.digest import (
     SEGMENTER_VERSION,
@@ -343,3 +346,113 @@ def test_onboarding_baseline_seals_history_and_notifies_post_baseline(tmp_path: 
         assert sconn.execute("SELECT state FROM notification WHERE source='teams.attention'").fetchone()[0] == "resolved"
     finally:
         sconn.close()
+
+
+@pytest.mark.asyncio
+async def test_llm_digest_summarization_idempotency_and_candidates(tmp_path: Path) -> None:
+    repo = _seed(tmp_path)
+    base_ts = 1_770_100_000_000
+    for mid, text in (
+        (100, "Let us align on Q3 API migration timeline."),
+        (101, "Confirmed: cutover is next Tuesday."),
+    ):
+        raw = {
+            "id": str(mid),
+            "version": str(mid),
+            "from": ALICE_MRI,
+            "imdisplayname": "Alice",
+            "messagetype": "Text",
+            "originalarrivaltime": str(base_ts + mid),
+            "content": text,
+        }
+        repo.ingest_normalized_message(
+            ACCOUNT_ID,
+            GROUP_ID,
+            normalize_message(raw, conversation_id=GROUP_ID, account_id=ACCOUNT_ID, self_mri=SELF_MRI),
+        )
+
+    # Keep GROUP_ID unread (horizon 100 < last_message_id 101)
+    repo.mark_local_seen(GROUP_ID, 100, ACCOUNT_ID)
+
+    # Disabled conversation must NOT become a candidate even if unread
+    disabled_cid = "19:disabled@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": disabled_cid,
+            "chat_type": "group",
+            "display_name": "Muted Disabled",
+            "sync_policy_effective": "full",
+            "ai_policy": "disabled",
+            "last_message_id": 500,
+            "last_message_at_ms": base_ts,
+        }
+    )
+
+    engine = TeamsDigestEngine(repo)
+    candidates = engine.list_digest_candidate_conversation_ids(ACCOUNT_ID, now_ms=base_ts + 200_000)
+    assert candidates == [GROUP_ID]
+
+    calls: list[dict] = []
+
+    class _FakeLLMClient:
+        async def classify(self, **kwargs):
+            calls.append(kwargs)
+            return LLMResult(
+                tool_input={
+                    "summary": "对齐了 Q3 API 迁移时间表，周二切换。",
+                    "topics": [
+                        {
+                            "title": "迁移排期",
+                            "summary": "下周二执行切换",
+                            "message_ids": [101, 999999],
+                        }
+                    ],
+                    "citation_message_ids": [101, 888888],
+                },
+                input_tokens=120,
+                output_tokens=45,
+                cache_creation_input_tokens=0,
+                cache_read_input_tokens=0,
+                model="claude-haiku-4-5",
+                latency_ms=80,
+            )
+
+        async def close(self) -> None:
+            return None
+
+    fake_client = _FakeLLMClient()
+    digests = await engine.recompute_conversation_digests_with_llm(
+        ACCOUNT_ID,
+        GROUP_ID,
+        client=fake_client,
+        only_after_message_id=100,
+        now_ms=base_ts + 200_000,
+    )
+    assert len(calls) == 1
+    assert calls[0]["model_chain"] == ["claude-haiku-4-5"]
+    assert calls[0]["usage_surface"] == "teams_digest"
+    assert len(digests) == 1
+    assert digests[0]["ai_summary"] == "对齐了 Q3 API 迁移时间表，周二切换。"
+    assert digests[0]["ai_topics"] == [
+        {"title": "迁移排期", "summary": "下周二执行切换", "message_ids": [101]}
+    ]
+    assert digests[0]["citations"] == [
+        {
+            "messageId": 101,
+            "senderName": "Alice",
+            "sentAtMs": base_ts + 101,
+        }
+    ]
+
+    # Repeat without force -> idempotent cache hit, 0 extra LLM calls
+    digests_cached = await engine.recompute_conversation_digests_with_llm(
+        ACCOUNT_ID,
+        GROUP_ID,
+        client=fake_client,
+        only_after_message_id=100,
+        now_ms=base_ts + 210_000,
+    )
+    assert len(calls) == 1
+    assert len(digests_cached) == 1
+    assert engine.list_digest_candidate_conversation_ids(ACCOUNT_ID, now_ms=base_ts + 210_000) == []

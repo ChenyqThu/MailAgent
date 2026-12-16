@@ -7710,6 +7710,8 @@ export interface TeamsSettingsData {
   autoMarkReadOnView?: boolean
   messageLayout?: 'split' | 'left'
   retentionDays?: number | null
+  digestEnabled?: boolean
+  digestModel?: string
   bridgeSynced?: boolean
   [k: string]: unknown
 }
@@ -7736,6 +7738,8 @@ export interface TeamsStatusData {
   autoMarkReadOnView?: boolean
   messageLayout?: 'split' | 'left'
   retentionDays?: number | null
+  digestEnabled?: boolean
+  digestModel?: string
   account?: TeamsAccountSummaryDto | null
   attentionCount?: number
   conversationCount?: number

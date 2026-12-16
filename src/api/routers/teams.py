@@ -69,6 +69,7 @@ from src.api.schemas.teams import (
     TeamsConversationPolicyData,
     TeamsConversationSummaryDto,
     TeamsDeleteMessageData,
+    TeamsDigestGenerateBody,
     TeamsDigestItemDto,
     TeamsDigestListData,
     TeamsDraftBody,
@@ -119,6 +120,7 @@ from src.api.schemas.teams import (
     TeamsWatchData,
 )
 from src.repository.attachment_store import AttachmentStore
+from src.teams.constants import DEFAULT_TEAMS_DIGEST_MODEL
 
 if TYPE_CHECKING:
     from src.config import Config
@@ -308,6 +310,16 @@ def get_teams_meeting_linker(
     return TeamsMeetingLinker(repo, sync_store_db_path=cfg.sync_store_db_path)
 
 
+def get_teams_digest_engine(
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+) -> Any:
+    """Return a TeamsDigestEngine backed by `teams_store.db` + optional `sync_store.db`."""
+    from src.teams.digest import TeamsDigestEngine
+
+    return TeamsDigestEngine(repo, sync_store_db_path=str(cfg.sync_store_db_path))
+
+
 def _optional_library_service(sync_store_db_path: str, *, create_if_missing: bool = False) -> Any:
     try:
         from src.library.db import resolve_library_db_path, resolve_library_root
@@ -409,12 +421,16 @@ def _read_runtime_settings(repo: "TeamsRepository", cfg: "Config") -> dict[str, 
     auto_read_raw = repo.get_sync_state("teams.auto_mark_read_on_view")
     layout_raw = repo.get_sync_state("teams.message_layout")
     retention_raw = repo.get_sync_state("teams.retention_days")
+    digest_enabled_raw = repo.get_sync_state("teams.digest_enabled")
+    digest_model_raw = repo.get_sync_state("teams.digest_model")
 
     enabled = _parse_bool_str(enabled_raw, cfg_enabled)
     sync_paused = _parse_bool_str(paused_raw, False)
     auto_mark_read_on_view = _parse_bool_str(auto_read_raw, cfg_writeback)
     layout_str = str(layout_raw or "split").strip().lower()
     message_layout = "left" if layout_str == "left" else "split"
+    digest_enabled = _parse_bool_str(digest_enabled_raw, False)
+    digest_model = str(digest_model_raw or "").strip() or DEFAULT_TEAMS_DIGEST_MODEL
     if retention_raw is not None:
         retention_days = (
             None
@@ -430,6 +446,8 @@ def _read_runtime_settings(repo: "TeamsRepository", cfg: "Config") -> dict[str, 
         "auto_mark_read_on_view": auto_mark_read_on_view,
         "message_layout": message_layout,
         "retention_days": retention_days,
+        "digest_enabled": digest_enabled,
+        "digest_model": digest_model,
         "bridge_port": int(getattr(cfg, "teams_bridge_port", 18790) or 18790),
     }
 
@@ -1098,6 +1116,8 @@ async def get_teams_status(
         autoMarkReadOnView=bool(runtime["auto_mark_read_on_view"]),
         messageLayout=runtime["message_layout"],
         retentionDays=runtime["retention_days"],
+        digestEnabled=bool(runtime["digest_enabled"]),
+        digestModel=str(runtime["digest_model"]),
         account=account_dto,
         attentionCount=int(attention_count or 0),
         conversationCount=int(conversation_count or 0),
@@ -1258,6 +1278,15 @@ async def update_teams_settings(
                     setattr(cfg, "teams_retention_days", body.retentionDays)
                 except Exception:  # noqa: BLE001
                     pass
+        if "digestEnabled" in fields_set and body.digestEnabled is not None:
+            repo.set_sync_state(
+                "teams.digest_enabled",
+                "true" if body.digestEnabled else "false",
+            )
+        if "digestModel" in fields_set and body.digestModel is not None:
+            cleaned_model = body.digestModel.strip()
+            if cleaned_model:
+                repo.set_sync_state("teams.digest_model", cleaned_model)
         return _read_runtime_settings(repo, cfg)
 
     runtime = await asyncio.to_thread(_persist)
@@ -1280,6 +1309,8 @@ async def update_teams_settings(
         autoMarkReadOnView=bool(runtime["auto_mark_read_on_view"]),
         messageLayout=runtime["message_layout"],
         retentionDays=runtime["retention_days"],
+        digestEnabled=bool(runtime["digest_enabled"]),
+        digestModel=str(runtime["digest_model"]),
         bridgeSynced=bridge_synced,
     ).model_dump()
     return success_payload(data, request=request, source="sqlite")
@@ -2628,7 +2659,7 @@ async def list_teams_conversation_outbound(
     account_id: Optional[str] = Query(None, alias="accountId"),
     repo: "TeamsRepository" = Depends(get_teams_repo),
 ) -> Any:
-    """List active/recent outbound rows (`proposed|queued|sending|unknown|failed`) for optimistic UI."""
+    """List active/recent outbound rows (`proposed|queued|sending|sent|unknown|failed`) for optimistic UI."""
     conv = await asyncio.to_thread(repo.get_conversation, conversation_id, account_id=account_id)
     if conv is None:
         raise APIError(
@@ -2638,15 +2669,17 @@ async def list_teams_conversation_outbound(
         )
     resolved_account_id = str(_get(conv, "account_id"))
     pinned_conv_id = str(_get(conv, "conversation_id"))
+    recent_sent_cutoff_ms = int(time.time() * 1000) - 15 * 60 * 1000
     rows = await asyncio.to_thread(
         repo.list_outbound,
         pinned_conv_id,
         account_id=resolved_account_id,
-        statuses=("proposed", "queued", "sending", "unknown", "failed"),
+        statuses=("proposed", "queued", "sending", "sent", "unknown", "failed"),
+        sent_since_ms=recent_sent_cutoff_ms,
         limit=limit + 1,
     )
     has_more = len(rows) > limit
-    page_rows = rows[:limit]
+    page_rows = rows[-limit:] if has_more else rows
     items = [_outbound_to_dto(r) for r in page_rows]
     data = TeamsOutboundListData(
         conversationId=pinned_conv_id,
@@ -2831,6 +2864,41 @@ async def delete_teams_message(
 # ---------------------------------------------------------------------------
 
 
+def _normalize_digest_citations(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    normalized: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for c in raw:
+        if not isinstance(c, dict):
+            continue
+        raw_mid = c.get("messageId") if c.get("messageId") is not None else c.get("message_id")
+        try:
+            mid = int(raw_mid)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        if mid <= 0 or mid in seen:
+            continue
+        seen.add(mid)
+        sender_raw = c.get("senderName") if c.get("senderName") is not None else c.get("sender")
+        sender = str(sender_raw).strip() if sender_raw is not None else None
+        sent_raw = c.get("sentAtMs") if c.get("sentAtMs") is not None else c.get("sent_at_ms")
+        sent_ms: Optional[int] = None
+        if sent_raw is not None:
+            try:
+                sent_ms = int(sent_raw)
+            except (TypeError, ValueError):
+                sent_ms = None
+        normalized.append(
+            {
+                "messageId": mid,
+                "senderName": sender or None,
+                "sentAtMs": sent_ms,
+            }
+        )
+    return normalized
+
+
 def _digest_to_dto(row: Any) -> TeamsDigestItemDto:
     member_ids = _get(row, "member_message_ids")
     if member_ids is None:
@@ -2853,7 +2921,7 @@ def _digest_to_dto(row: Any) -> TeamsDigestItemDto:
         status=str(_get(row, "status", "open")),  # type: ignore[arg-type]
         aiSummary=_get(row, "ai_summary"),
         aiTopics=ai_topics if isinstance(ai_topics, list) else [],
-        citations=citations if isinstance(citations, list) else [],
+        citations=_normalize_digest_citations(citations),
         createdAtMs=int(_get(row, "created_at_ms", 0) or 0),
         updatedAtMs=int(_get(row, "updated_at_ms", 0) or 0),
     )
@@ -2913,6 +2981,84 @@ async def list_teams_conversation_digests(
         )
     resolved_account_id = str(_get(conv, "account_id"))
     pinned_conv_id = str(_get(conv, "conversation_id"))
+    rows = await asyncio.to_thread(
+        repo.list_digests,
+        pinned_conv_id,
+        account_id=resolved_account_id,
+        limit=limit + 1,
+    )
+    has_more = len(rows) > limit
+    page_rows = rows[:limit]
+    items = [_digest_to_dto(r) for r in page_rows]
+    data = TeamsDigestListData(
+        conversationId=pinned_conv_id,
+        items=items,
+        has_more=has_more,
+        next_cursor=None,
+        total=len(items),
+    ).model_dump()
+    return success_payload(
+        data,
+        request=request,
+        source="sqlite",
+        meta_extra={"count": len(items), "has_more": has_more},
+    )
+
+
+@router.post(
+    "/conversations/{conversation_id}/digests/generate",
+    response_model=SuccessEnvelope[TeamsDigestListData],
+    response_model_exclude_unset=True,
+)
+async def generate_teams_conversation_digests(
+    conversation_id: str,
+    request: Request,
+    body: Optional[TeamsDigestGenerateBody] = None,
+    limit: int = Query(20, ge=1, le=100),
+    account_id: Optional[str] = Query(None, alias="accountId"),
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    digest_engine: Any = Depends(get_teams_digest_engine),
+) -> Any:
+    """Generate/refresh LLM segment digests for a conversation on demand."""
+    from src.llm_agent.client import LLMCallError
+
+    conv = await asyncio.to_thread(repo.get_conversation, conversation_id, account_id=account_id)
+    if conv is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"Teams conversation {conversation_id!r} not found",
+            source="sqlite",
+        )
+    if str(_get(conv, "ai_policy") or "enabled") != "enabled":
+        raise APIError(
+            "E_AI_POLICY_DISABLED",
+            "AI processing is disabled for this conversation",
+            http_status=409,
+            source="sqlite",
+        )
+
+    resolved_account_id = str(_get(conv, "account_id"))
+    pinned_conv_id = str(_get(conv, "conversation_id"))
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    model = str(runtime["digest_model"] or DEFAULT_TEAMS_DIGEST_MODEL)
+
+    try:
+        await digest_engine.recompute_conversation_digests_with_llm(
+            resolved_account_id,
+            pinned_conv_id,
+            model=model,
+            only_after_message_id=(body.unreadAfterId if body else None),
+            force=bool(body.force if body else False),
+        )
+    except LLMCallError as exc:
+        raise APIError(
+            "E_LLM_FAILED",
+            str(exc),
+            http_status=502,
+            source="llm",
+        ) from exc
+
     rows = await asyncio.to_thread(
         repo.list_digests,
         pinned_conv_id,
@@ -2997,6 +3143,32 @@ async def dismiss_teams_attention(
     """Dismiss a `teams_attention` item (`state -> 'dismissed'`)."""
     updated = await asyncio.to_thread(
         repo.dismiss_attention,
+        attention_id,
+        account_id=account_id,
+    )
+    if updated is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"Teams attention {attention_id} not found",
+            source="sqlite",
+        )
+    return success_payload(attention_row_to_dto(updated).model_dump(), request=request, source="sqlite")
+
+
+@router.post(
+    "/attention/{attention_id}/resolve",
+    response_model=SuccessEnvelope[TeamsAttentionItemDto],
+    response_model_exclude_unset=True,
+)
+async def resolve_teams_attention(
+    attention_id: int,
+    request: Request,
+    account_id: Optional[str] = Query(None, alias="accountId"),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+) -> Any:
+    """Mark a `teams_attention` item solved (`state -> 'answered'`)."""
+    updated = await asyncio.to_thread(
+        repo.resolve_attention,
         attention_id,
         account_id=account_id,
     )

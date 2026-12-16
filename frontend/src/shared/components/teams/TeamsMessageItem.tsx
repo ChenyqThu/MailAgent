@@ -4,6 +4,7 @@ import {
   BookmarkPlus,
   Briefcase,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronRight,
   CornerUpLeft,
@@ -578,6 +579,15 @@ export function TeamsMessageItem({
               <time className="font-mono text-micro tabular-nums text-ink-fg-3">
                 {formatTeamsTimestamp(message.sentAtMs, i18n.language)}
               </time>
+              {message.isFromMe && !isDeleted && (
+                <span
+                  data-testid="teams-msg-sent-badge"
+                  className="inline-flex items-center gap-0.5 text-aux text-ok"
+                >
+                  <CheckCheck size={11} aria-hidden="true" />
+                  <span>{t('teams.outbound.status.sent')}</span>
+                </span>
+              )}
             </div>
           )}
 
@@ -695,6 +705,15 @@ export function TeamsMessageItem({
                 <time className="font-mono text-micro tabular-nums text-ink-fg-3">
                   {formatTeamsTimestamp(message.sentAtMs, i18n.language)}
                 </time>
+                {message.isFromMe && !isDeleted && (
+                  <span
+                    data-testid="teams-msg-sent-badge"
+                    className="inline-flex items-center gap-0.5 text-aux text-ok"
+                  >
+                    <CheckCheck size={11} aria-hidden="true" />
+                    <span>{t('teams.outbound.status.sent')}</span>
+                  </span>
+                )}
                 {isEdited && (
                   <span data-testid="teams-edited-marker" className="text-aux text-ink-fg-3">
                     {t('teams.message.edited')}

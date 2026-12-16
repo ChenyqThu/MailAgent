@@ -175,8 +175,10 @@ const apiMocks = {
   discardOutbound: vi.fn(),
   deleteMessage: vi.fn(),
   listDigests: vi.fn(),
+  generateDigests: vi.fn(),
   listAttention: vi.fn(),
   dismissAttention: vi.fn(),
+  resolveAttention: vi.fn(),
   snoozeAttention: vi.fn(),
   createProposal: vi.fn(),
   approveProposal: vi.fn(),
@@ -297,6 +299,13 @@ describe('TeamsConversationView M2 composer, @mentions, quote/thread reply, outb
       has_more: false,
       next_cursor: null
     })
+    apiMocks.generateDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [],
+      total: 0,
+      has_more: false,
+      next_cursor: null
+    })
     apiMocks.listAttention.mockResolvedValue({
       items: [],
       total: 0,
@@ -389,9 +398,84 @@ describe('TeamsConversationView M2 composer, @mentions, quote/thread reply, outb
       })
     )
 
-    // Optimistic queued row renders with countdown and Undo button
+    // Optimistic queued row renders with countdown, progressbar, and Undo button
     await waitFor(() => expect(screen.getByTestId('teams-outbound-item')).toBeTruthy())
+    expect(screen.getByTestId('teams-outbound-progress')).toBeTruthy()
     expect(screen.getByTestId('teams-outbound-undo-btn')).toBeTruthy()
+  })
+
+  test('renders queued outbound + countdown progress bar when opened with focusMessageId, and restores body on Undo', async () => {
+    const queuedReply = makeOutbound({
+      outboundId: 'out-focus-1',
+      bodyMarkdown: 'Restored after undo',
+      status: 'queued'
+    })
+    apiMocks.sendMessage.mockImplementation(async () => {
+      apiMocks.listOutbound.mockResolvedValue({
+        conversationId: mockConv.conversationId,
+        items: [queuedReply],
+        total: 1,
+        has_more: false,
+        next_cursor: null
+      })
+      return queuedReply
+    })
+    apiMocks.cancelOutbound.mockResolvedValue({ ...queuedReply, status: 'cancelled' })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView
+          host="tab"
+          conversationId={mockConv.conversationId}
+          focusMessageId={200}
+        />
+      </Wrapper>
+    )
+
+    const textarea = (await screen.findByTestId('teams-composer-input')) as HTMLTextAreaElement
+    await waitFor(() => expect(textarea.value).toBe('Saved draft text'))
+
+    fireEvent.change(textarea, {
+      target: { value: 'Restored after undo', selectionStart: 19 }
+    })
+    fireEvent.click(screen.getByTestId('teams-composer-send-btn'))
+
+    await waitFor(() => expect(screen.getByTestId('teams-outbound-item')).toBeTruthy())
+    expect(screen.getByTestId('teams-outbound-progress')).toBeTruthy()
+    const undoBtn = screen.getByTestId('teams-outbound-undo-btn')
+
+    fireEvent.click(undoBtn)
+    await waitFor(() => expect(apiMocks.cancelOutbound).toHaveBeenCalledWith('out-focus-1'))
+    await waitFor(() => expect(textarea.value).toBe('Restored after undo'))
+  })
+
+  test('renders sent outbound row with Sent badge before synced message arrives, without undo or progressbar', async () => {
+    const sentPendingSync = makeOutbound({
+      outboundId: 'out-sent-1',
+      clientMessageId: '1768920999000111222',
+      status: 'sent',
+      serverMessageId: 999,
+      bodyMarkdown: 'Delivered pending sync'
+    })
+    apiMocks.listOutbound.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [sentPendingSync],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    const outboundEl = await screen.findByTestId('teams-outbound-item')
+    expect(outboundEl.getAttribute('data-teams-outbound-status')).toBe('sent')
+    expect(screen.getByTestId('teams-outbound-status-badge').textContent).toContain('Sent')
+    expect(screen.queryByTestId('teams-outbound-undo-btn')).toBeNull()
+    expect(screen.queryByTestId('teams-outbound-progress')).toBeNull()
   })
 
   test('renders queued Undo -> cancel, unknown reconciling state, and failed Retry / Discard actions', async () => {

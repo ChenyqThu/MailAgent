@@ -18,6 +18,7 @@ export type TeamsChatType = 'oneOnOne' | 'group' | 'meeting' | 'channel' | 'note
 export type TeamsSyncPolicy = 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
 export type TeamsAiPolicy = 'enabled' | 'disabled'
 export type TeamsMessageLayout = 'split' | 'left'
+export const DEFAULT_TEAMS_DIGEST_MODEL = 'claude-haiku-4-5'
 export type TeamsConversationFilter =
   | 'all'
   | 'attention'
@@ -68,6 +69,8 @@ export interface TeamsStatusResponse {
   autoMarkReadOnView: boolean
   messageLayout?: TeamsMessageLayout
   retentionDays: number | null
+  digestEnabled?: boolean
+  digestModel?: string
   account: TeamsAccountDto | null
   attentionCount: number
   conversationCount?: number
@@ -93,6 +96,8 @@ export interface TeamsSettingsUpdateBody {
   autoMarkReadOnView?: boolean
   messageLayout?: TeamsMessageLayout
   retentionDays?: number | null
+  digestEnabled?: boolean
+  digestModel?: string
 }
 
 export interface TeamsSettingsUpdateResponse {
@@ -101,6 +106,8 @@ export interface TeamsSettingsUpdateResponse {
   autoMarkReadOnView: boolean
   messageLayout?: TeamsMessageLayout
   retentionDays: number | null
+  digestEnabled?: boolean
+  digestModel?: string
   bridgeSynced: boolean
 }
 
@@ -372,6 +379,11 @@ export interface TeamsDigestListResponse {
   total: number
   has_more: boolean
   next_cursor: string | null
+}
+
+export interface TeamsGenerateDigestsBody {
+  unreadAfterId?: number | null
+  force?: boolean
 }
 
 export type TeamsAttentionReason = 'mention' | 'direct_question' | 'ai_request' | string
@@ -758,6 +770,10 @@ export interface TeamsApi {
   discardOutbound(outboundId: string): Promise<TeamsOutboundItemDto>
   deleteMessage(conversationId: string, messageId: number): Promise<TeamsDeleteMessageResponse>
   listDigests(conversationId: string, opts?: { limit?: number }): Promise<TeamsDigestListResponse>
+  generateDigests(
+    conversationId: string,
+    body?: TeamsGenerateDigestsBody
+  ): Promise<TeamsDigestListResponse>
   listAttention(opts?: {
     state?: TeamsAttentionState | 'all'
     conversationId?: string
@@ -765,6 +781,7 @@ export interface TeamsApi {
     offset?: number
   }): Promise<TeamsAttentionListResponse>
   dismissAttention(attentionId: number): Promise<TeamsAttentionItemDto>
+  resolveAttention(attentionId: number): Promise<TeamsAttentionItemDto>
   snoozeAttention(
     attentionId: number,
     body?: { snoozedUntilMs?: number; minutes?: number }
@@ -944,6 +961,14 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
         { query: { limit: opts.limit ?? 20 } }
       )
     },
+    generateDigests(conversationId, body = {}) {
+      return request<TeamsDigestListResponse>(
+        baseUrl,
+        'POST',
+        `/teams/conversations/${seg(conversationId)}/digests/generate`,
+        { body }
+      )
+    },
     listAttention(opts = {}) {
       return request<TeamsAttentionListResponse>(baseUrl, 'GET', '/teams/attention', {
         query: {
@@ -959,6 +984,13 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
         baseUrl,
         'POST',
         `/teams/attention/${seg(String(attentionId))}/dismiss`
+      )
+    },
+    resolveAttention(attentionId) {
+      return request<TeamsAttentionItemDto>(
+        baseUrl,
+        'POST',
+        `/teams/attention/${seg(String(attentionId))}/resolve`
       )
     },
     snoozeAttention(attentionId, body) {
