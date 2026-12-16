@@ -7,6 +7,8 @@ import {
   type EmbeddedBrowserPreloadApi,
   type EmbeddedBrowserState
 } from '@shared/embeddedBrowserContract'
+import { TEAMS_IPC } from '@shared/lib/ipcChannels'
+import type { TeamsIpcStatus, TeamsPreloadApi } from '@shared/teamsBridgeContract'
 
 // task 08-20-notification-center M2 批 B4 — 系统通知点击深跳。payload 是通知行的
 // payload_json（deep-link 在 payload.link），renderer 侧经单源解析器收窄，这里不校验。
@@ -43,6 +45,23 @@ const embeddedBrowser: EmbeddedBrowserPreloadApi = {
   }
 }
 
+const teams: TeamsPreloadApi = {
+  status: () => ipcRenderer.invoke(TEAMS_IPC.status),
+  login: () => ipcRenderer.invoke(TEAMS_IPC.login),
+  logout: () => ipcRenderer.invoke(TEAMS_IPC.logout),
+  pause: () => ipcRenderer.invoke(TEAMS_IPC.pause),
+  resume: () => ipcRenderer.invoke(TEAMS_IPC.resume),
+  cleanupLegacy: () => ipcRenderer.invoke(TEAMS_IPC.cleanupLegacy),
+  setEnabled: (enabled: boolean) => ipcRenderer.invoke(TEAMS_IPC.setEnabled, enabled),
+  onStatusChanged(handler: (status: TeamsIpcStatus) => void): () => void {
+    const listener = (_event: Electron.IpcRendererEvent, status: TeamsIpcStatus): void => {
+      handler(status)
+    }
+    ipcRenderer.on(TEAMS_IPC.statusChanged, listener)
+    return () => ipcRenderer.removeListener(TEAMS_IPC.statusChanged, listener)
+  }
+}
+
 const api = {
   notifications: {
     onNavigate(handler: (payload: NotificationNavigatePayload) => void): () => void {
@@ -56,7 +75,8 @@ const api = {
       return () => ipcRenderer.removeListener('notifications:navigate', listener)
     }
   },
-  embeddedBrowser
+  embeddedBrowser,
+  teams
 }
 
 if (process.contextIsolated) {

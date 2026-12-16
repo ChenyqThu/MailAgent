@@ -23,6 +23,8 @@ import { getDavMailManager } from './davmail_manager'
 import { finishPendingWorkBeforeQuit } from './quit_drain'
 import { watchEnvClear } from './secret_clear'
 import { registerDavmailManagedHandlers } from './handlers/davmail_managed'
+import { registerTeamsHandlers } from './handlers/teams'
+import { getTeamsBridgeManager } from './teams_bridge_manager'
 import { getLocalApiToken } from './local_token'
 import { registerEmbeddedBrowser, type EmbeddedBrowserController } from './embedded_browser'
 // chat-panel P4 Phase 02 — pure port resolver (config.ts only type-imports `ai`,
@@ -575,10 +577,17 @@ app.whenReady().then(async () => {
   registerEnvHandlers(watchEnvClear)
   registerServicesHandlers()
   registerDavmailManagedHandlers()
+  registerTeamsHandlers()
   registerBackendStopHook(() => getDavMailManager().stop())
+  registerBackendStopHook(() => getTeamsBridgeManager().stop())
   registerBackendQuitDrain(finishPendingWorkBeforeQuit)
   // 这里就挂上退出钩子：DavMail 可能先于后台启动，此时退出也要把它停掉。
   registerBackendQuitHook()
+  // Opt-in gate (Owner Decision D2): only spawn Teams Bridge if user explicitly enabled Teams.
+  const teamsBridgeMgr = getTeamsBridgeManager()
+  if (teamsBridgeMgr.isEnabled()) {
+    void teamsBridgeMgr.startAndWaitReady()
+  }
   // 打包 P2/P3 — onboarding 向导 IPC (status / complete)。
   registerOnboardingHandlers()
   // task 08-27 P4a — 快捷反馈 (截图 / 诊断包 / 提交 / 台账 / 表单页降级)。

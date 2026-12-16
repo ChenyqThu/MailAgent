@@ -8,3 +8,15 @@
 /** serve-api 软门控就绪广播：main `backend_lifecycle.waitApiReady` → renderer
  *  `useApiReadyRefresh`（失效开窗那一瞬打空的 serve-api 系 query）。 */
 export const API_READY_CHANNEL = 'mailagent:api-ready'
+
+/** Microsoft Teams Bridge IPC channels (main ↔ renderer). */
+export const TEAMS_IPC = {
+  status: 'teams:status',
+  login: 'teams:login',
+  logout: 'teams:logout',
+  pause: 'teams:pause',
+  resume: 'teams:resume',
+  cleanupLegacy: 'teams:cleanupLegacy',
+  setEnabled: 'teams:setEnabled',
+  statusChanged: 'teams:statusChanged'
+} as const

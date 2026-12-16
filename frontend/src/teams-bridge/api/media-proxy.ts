@@ -1,0 +1,70 @@
+/**
+ * Authenticated media/AMS proxy helper (`GET /internal/v1/media/fetch`).
+ * Validates target URL against assertAllowedCredentialHost (P0 #4) and streams bytes.
+ */
+import { createError, type BridgeError } from '../types/errors'
+import { err, ok, type Result } from '../types/result'
+import { requireGraphTokenAsync, requireMessageAuth } from '../utils/auth-guards'
+import { assertAllowedCredentialHost, httpRequest } from '../utils/http'
+import { getBridgeUserAgent } from '../utils/api-config'
+
+export type MediaAuthMode = 'skypetoken' | 'bearer_teams' | 'bearer_graph'
+
+export async function fetchMediaBytes(
+  rawUrl: string,
+  authMode: MediaAuthMode
+): Promise<Result<{ body: Buffer; contentType: string; status: number }, BridgeError>> {
+  const allowed = assertAllowedCredentialHost(rawUrl)
+  if (!allowed.ok) return allowed
+
+  const buildHeaders = async (): Promise<Result<Record<string, string>, BridgeError>> => {
+    const base: Record<string, string> = { 'User-Agent': getBridgeUserAgent() }
+    if (authMode === 'skypetoken') {
+      const auth = requireMessageAuth()
+      if (!auth.ok) return auth
+      return ok({
+        ...base,
+        Authorization: `skype_token ${auth.value.skypeToken}`,
+        Cookie: `skypetoken_asm=${auth.value.skypeToken}`
+      })
+    }
+    if (authMode === 'bearer_teams') {
+      const auth = requireMessageAuth()
+      if (!auth.ok) return auth
+      return ok({
+        ...base,
+        Authorization: `Bearer ${auth.value.authToken}`
+      })
+    }
+    if (authMode === 'bearer_graph') {
+      const graphToken = await requireGraphTokenAsync()
+      if (!graphToken.ok) return graphToken
+      return ok({
+        ...base,
+        Authorization: `Bearer ${graphToken.value}`
+      })
+    }
+    return err(createError('INVALID_INPUT', `Unsupported authMode: ${String(authMode)}`))
+  }
+
+  const hdrs = await buildHeaders()
+  if (!hdrs.ok) return hdrs
+
+  const response = await httpRequest<Buffer>(rawUrl, {
+    method: 'GET',
+    priority: 'P0_INTERACTIVE',
+    responseType: 'buffer',
+    headers: hdrs.value,
+    rebuildHeaders: async () => {
+      const fresh = await buildHeaders()
+      return fresh.ok ? fresh.value : {}
+    }
+  })
+  if (!response.ok) return response
+
+  return ok({
+    body: response.value.data,
+    contentType: response.value.headers.get('content-type') || 'application/octet-stream',
+    status: response.value.status
+  })
+}

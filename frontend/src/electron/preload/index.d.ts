@@ -1,5 +1,6 @@
 import type { ElectronAPI } from '@electron-toolkit/preload'
 import type { EmbeddedBrowserPreloadApi } from '../../shared/embeddedBrowserContract'
+import type { TeamsPreloadApi } from '../../shared/teamsBridgeContract'
 
 interface NotificationNavigatePayload {
   id: number
@@ -11,6 +12,7 @@ interface MailAgentPreloadApi {
     onNavigate(handler: (payload: NotificationNavigatePayload) => void): () => void
   }
   embeddedBrowser?: EmbeddedBrowserPreloadApi
+  teams?: TeamsPreloadApi
 }
 
 declare global {

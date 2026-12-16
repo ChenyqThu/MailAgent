@@ -54,6 +54,7 @@ import Database from 'better-sqlite3'
 import { resolveAiGatewayPort } from '../../ai-gateway/config'
 import { API_READY_CHANNEL } from '@shared/lib/ipcChannels'
 import { DEFAULT_API_PORT, DEFAULT_SSE_PORT } from '@shared/lib/ports'
+import { DEFAULT_TEAMS_BRIDGE_PORT, TEAMS_DATA_DIR_NAME } from '@shared/teamsBridgeContract'
 import { getMailagentCommand } from './cli_runner'
 import { STALE_CMD_MARKER } from './py_cli_bootstrap'
 import { pythonStdioEnv } from './python_stdio_env'
@@ -461,6 +462,22 @@ export function resolveSsePort(): number {
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_SSE_PORT
 }
 
+export function resolveTeamsBridgePort(): number {
+  const raw = process.env.TEAMS_BRIDGE_PORT
+  const n = raw != null ? Number.parseInt(raw, 10) : NaN
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_TEAMS_BRIDGE_PORT
+}
+
+export function resolveTeamsDataDir(dataRoot: string = resolveDataRoot()): string {
+  const fromEnv = process.env.TEAMS_DATA_DIR?.trim()
+  if (fromEnv) return fromEnv
+  try {
+    return join(app.getPath('userData'), TEAMS_DATA_DIR_NAME)
+  } catch {
+    return join(dataRoot, TEAMS_DATA_DIR_NAME)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 启动自愈 — spawn 前清理上次退出残留的孤儿 mailagent 进程 (占 9200/8200)
 //
@@ -834,6 +851,8 @@ export class BackendLifecycleManager {
       //     用户可在 app .env 覆盖 (bootstrapDotenv 已注入 process.env, `||` 透传非空值)。
       MAILAGENT_PARENT_WATCHDOG: '1',
       MAILAGENT_MEM_LIMIT_MB: process.env.MAILAGENT_MEM_LIMIT_MB || '4096',
+      TEAMS_BRIDGE_PORT: String(resolveTeamsBridgePort()),
+      TEAMS_DATA_DIR: resolveTeamsDataDir(dataRoot),
       // 08-12 win-port — Windows 上 python.exe 的 stdio 默认跟随控制台 code page
       // (cp1252), 后端的中文日志/异常一输出就 UnicodeEncodeError 把进程打崩。
       // 非 win32 返回空对象 → darwin 的 env 逐字节不变 (见 python_stdio_env.ts)。

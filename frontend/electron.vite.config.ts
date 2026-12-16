@@ -32,7 +32,10 @@ export default defineConfig({
     },
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/electron/main/index.ts') }
+        input: {
+          index: resolve(__dirname, 'src/electron/main/index.ts'),
+          'teams-bridge/index': resolve(__dirname, 'src/teams-bridge/index.ts')
+        }
       }
     }
   },
