@@ -37,6 +37,11 @@ NON_ENVELOPE_ROUTES = {
     ("teams", "/api/teams/avatars/conversation/{conversation_id}"),
 }
 
+# 仅在 frontend/out/web（或 MAILAGENT_SPA_DIR）存在时才由 app.py 动态挂载的路由
+OPTIONAL_NON_ENVELOPE_ROUTES = {
+    ("app", "/"),
+}
+
 
 def test_all_json_routes_openapi_declare_typed_success_envelopes():
     """Every JSON APIRoute across the entire FastAPI app must emit SuccessEnvelope_* in OpenAPI."""
@@ -99,8 +104,9 @@ def test_all_json_routes_openapi_declare_typed_success_envelopes():
     assert seen_excluded_modules == NON_ENVELOPE_MODULES, (
         f"stale NON_ENVELOPE_MODULES entries: {NON_ENVELOPE_MODULES - seen_excluded_modules}"
     )
-    assert seen_allowlisted == NON_ENVELOPE_ROUTES, (
-        f"stale NON_ENVELOPE_ROUTES entries: {NON_ENVELOPE_ROUTES - seen_allowlisted}"
+    stale_allowlisted = (NON_ENVELOPE_ROUTES - seen_allowlisted) - OPTIONAL_NON_ENVELOPE_ROUTES
+    assert not stale_allowlisted, (
+        f"stale NON_ENVELOPE_ROUTES entries: {stale_allowlisted}"
     )
     assert typed_ops >= 420, f"expected >=420 typed OpenAPI operations, got {typed_ops}"
 

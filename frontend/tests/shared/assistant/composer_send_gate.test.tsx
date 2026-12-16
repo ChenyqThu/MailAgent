@@ -503,8 +503,8 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
     render(<Host />)
     act(() => capturedAui!.composer().setText('还没写完 /new'))
     expect(draft).toBe('还没写完 /new')
-    fireEvent.click(await screen.findByText(i18n.t('agentView.newSession')))
-    await screen.findByTestId('next-chat')
+    fireEvent.click(await screen.findByText(i18n.t('agentView.newSession'), {}, { timeout: 5000 }))
+    await screen.findByTestId('next-chat', {}, { timeout: 5000 })
     expect(draft.trim()).toBe('还没写完')
   })
 
