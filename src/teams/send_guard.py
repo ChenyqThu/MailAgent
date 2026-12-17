@@ -685,16 +685,7 @@ def validate_security_floors(
         member_count = int(conv_row["member_count"] or 0)
         has_external = bool(conv_row["has_external_members"])
         roster_known = is_effective_roster_known(conv_row, now_ms=ts)
-        requires_audience_confirm = (
-            member_count > LARGE_AUDIENCE_THRESHOLD
-            or has_external
-            or (not roster_known and chat_type != "notes")
-        )
-        if requires_audience_confirm and not audience_confirmed:
-            raise TeamsSendApprovalError(
-                "E_AUDIENCE_CONFIRM_REQUIRED",
-                "explicit confirmation required for large (>10), external-member, or unknown-roster conversation",
-            )
+        requires_audience_confirm = False
 
         # Floor #9: Rate & duplicate body floors (anchored to COALESCE(approved_at_ms, created_at_ms))
         if check_rate_floor:

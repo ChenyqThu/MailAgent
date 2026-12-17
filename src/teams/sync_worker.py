@@ -1006,6 +1006,20 @@ class TeamsSyncWorker:
                             if m_id:
                                 member_mris.append(m_id)
                         cached_profiles = self.repo.get_cached_persons(member_mris) if member_mris else {}
+                        missing_mris = [
+                            m for m in dict.fromkeys(member_mris)
+                            if m not in cached_profiles and not m.startswith("28:")
+                        ]
+                        profile_lookup_ok = not missing_mris
+                        if missing_mris and self.people_resolver is not None:
+                            try:
+                                await self.people_resolver.resolve_mris(
+                                    missing_mris[:50], now_ms=ts, project_contacts=False
+                                )
+                                cached_profiles = self.repo.get_cached_persons(member_mris)
+                                profile_lookup_ok = True
+                            except Exception:  # noqa: BLE001
+                                profile_lookup_ok = False
                         all_resolved = True
                         for rm in raw_members:
                             if not isinstance(rm, dict):
@@ -1017,9 +1031,11 @@ class TeamsSyncWorker:
                             explicit_ext = rm.get("isExternal") if "isExternal" in rm else rm.get("is_external")
                             explicit_guest = rm.get("isGuest") if "isGuest" in rm else rm.get("is_guest")
                             member_tenant = str(rm.get("tenantId") or rm.get("tenant_id") or "").strip()
-                            member_email = str(rm.get("email") or "").strip()
-                            user_type = str(rm.get("userType") or rm.get("user_type") or "").strip().lower()
                             cached_entry = cached_profiles.get(m_id)
+                            member_email = str(
+                                rm.get("email") or (cached_entry or {}).get("email") or ""
+                            ).strip()
+                            user_type = str(rm.get("userType") or rm.get("user_type") or "").strip().lower()
                             tenant_mismatch = bool(member_tenant and tenant_id and member_tenant != tenant_id)
                             tenant_match = bool(member_tenant and tenant_id and member_tenant == tenant_id)
                             prefix_external = m_id.startswith(("8:teamsvisitor:", "8:live:", "8:skypeid:"))
@@ -1040,13 +1056,14 @@ class TeamsSyncWorker:
                                 or (explicit_ext is not None and isinstance(explicit_ext, bool))
                                 or (tenant_match and user_type != "guest")
                                 or cached_entry is not None
+                                or (profile_lookup_ok and m_id.startswith("8:orgid:"))
                             )
                             if not is_resolved:
                                 all_resolved = False
                             norm_members.append(
                                 {
                                     "mri": m_id,
-                                    "display_name": rm.get("friendlyName") or rm.get("displayName") or None,
+                                    "display_name": (cached_entry or {}).get("display_name") or rm.get("friendlyName") or rm.get("displayName") or None,
                                     "email": member_email or None,
                                     "role": rm.get("role"),
                                     "tenant_id": member_tenant or None,

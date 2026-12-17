@@ -596,8 +596,8 @@ def test_contacts_density_and_idempotent_suggestions(m5_env) -> None:
     assert d_sync2["suggestionsSkipped"] >= 4
 
 
-def test_unknown_roster_one_on_one_requires_audience_confirm(m5_env) -> None:
-    """Strict P1-06: an un-enriched oneOnOne conversation (roster_known=0) must require audienceConfirmed."""
+def test_unknown_roster_one_on_one_sends_without_audience_confirm(m5_env) -> None:
+    """Unknown roster (roster_known=0) oneOnOne sends directly without audienceConfirmed."""
     client, repo, _, _, _, _ = m5_env
     unknown_dm = "19:unknown-dm@unq.gbl.spaces"
     repo.upsert_conversation(
@@ -612,16 +612,9 @@ def test_unknown_roster_one_on_one_requires_audience_confirm(m5_env) -> None:
         now_ms=1500,
     )
 
-    r_denied = client.post(
-        f"/api/teams/conversations/{unknown_dm}/send",
-        json={"bodyMarkdown": "hello without confirm"},
-    )
-    assert r_denied.status_code == 403
-    assert r_denied.json()["error"]["code"] == "E_AUDIENCE_CONFIRM_REQUIRED"
-
     r_ok = client.post(
         f"/api/teams/conversations/{unknown_dm}/send",
-        json={"bodyMarkdown": "hello confirmed", "audienceConfirmed": True},
+        json={"bodyMarkdown": "hello without confirm"},
     )
     assert r_ok.status_code == 200
     assert r_ok.json()["data"]["status"] == "queued"

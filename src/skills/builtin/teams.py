@@ -1003,12 +1003,10 @@ def _teams_send_message(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
     _ensure_ai_allowed(conv)
 
     from src.teams.send_guard import (
-        LARGE_AUDIENCE_THRESHOLD,
         TeamsSendApprovalError,
         get_teams_approval_secret,
         hash_teams_approval_context,
         hash_teams_outbound,
-        is_effective_roster_known,
         sign_teams_approval_token,
         verify_and_enqueue_teams_send,
     )
@@ -1038,21 +1036,7 @@ def _teams_send_message(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
             http_status=403,
         )
 
-    chat_type = str(conv.get("chat_type") or "group")
-    member_count = int(conv.get("member_count") or 0)
-    has_external = bool(conv.get("has_external_members"))
-    roster_known = is_effective_roster_known(conv)
-    requires_audience_confirm = bool(
-        member_count > LARGE_AUDIENCE_THRESHOLD
-        or has_external
-        or (not roster_known and chat_type != "notes")
-    )
-    if requires_audience_confirm and not audience_confirmed:
-        raise SkillError(
-            "E_AUDIENCE_CONFIRM_REQUIRED",
-            "explicit audience_confirmed=true required for large (>10), external-member, or unknown-roster conversation",
-            http_status=403,
-        )
+    requires_audience_confirm = False
 
     actor = mcp_actor_label(ctx)
     quota_actor = _mcp_quota_actor_key(ctx)

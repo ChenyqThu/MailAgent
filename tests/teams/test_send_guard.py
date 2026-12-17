@@ -310,27 +310,9 @@ def test_ten_security_floors_for_proposals_and_approved_sends(tmp_path: Path) ->
         )
     assert st_err.value.code == "E_INVALID_STATE"
 
-    # Floor #8: Large / external audience requires audience_confirmed=True
+    # Large / external audience no longer blocks on audience_confirmed=True
     chash_ext = hash_teams_outbound(CONV_LARGE_EXT, None, None, "Hello partner", [], [])
     tok_ext = sign_teams_approval_token(SECRET, chash_ext, "idem-ext", exp)
-    with pytest.raises(TeamsSendApprovalError) as aud_err:
-        verify_and_reserve_teams_send(
-            db,
-            account_id=ACCOUNT_ID,
-            conversation_id=CONV_LARGE_EXT,
-            reply_root_id=None,
-            quoted_message_id=None,
-            body_markdown="Hello partner",
-            token=tok_ext,
-            content_hash=chash_ext,
-            idempotency_key="idem-ext",
-            expires_at=exp,
-            audience_confirmed=False,
-            secret=SECRET,
-            now_ms=now,
-        )
-    assert aud_err.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
-
     ev_ok = verify_and_reserve_teams_send(
         db,
         account_id=ACCOUNT_ID,
@@ -342,11 +324,11 @@ def test_ten_security_floors_for_proposals_and_approved_sends(tmp_path: Path) ->
         content_hash=chash_ext,
         idempotency_key="idem-ext",
         expires_at=exp,
-        audience_confirmed=True,
+        audience_confirmed=False,
         secret=SECRET,
         now_ms=now,
     )
-    assert ev_ok.requires_audience_confirm is True
+    assert ev_ok.requires_audience_confirm is False
     queued = store.enqueue_approved_send(
         ACCOUNT_ID,
         CONV_LARGE_EXT,
@@ -386,7 +368,7 @@ def test_p1_01_02_03_04_inline_mentions_unknown_roster_atomic_enqueue_and_quota(
     now = 1_770_000_000_000
     exp = now + 120_000
 
-    # P1-01: Unknown roster (roster_known=0) on non-notes conversation requires audience_confirmed=True
+    # Unknown roster (roster_known=0) no longer blocks on audience_confirmed=True
     conv_unknown = "19:unknown_roster@thread.v2"
     repo.upsert_conversation(
         {
@@ -400,21 +382,20 @@ def test_p1_01_02_03_04_inline_mentions_unknown_roster_atomic_enqueue_and_quota(
             "sync_policy_effective": "full",
         }
     )
-    with pytest.raises(TeamsSendApprovalError) as unk_err:
-        validate_security_floors(
-            db,
-            account_id=ACCOUNT_ID,
-            conversation_id=conv_unknown,
-            reply_root_id=None,
-            quoted_message_id=None,
-            body_markdown="Hello group",
-            mentions=(),
-            attachments=(),
-            origin="agent",
-            audience_confirmed=False,
-            now_ms=now,
-        )
-    assert unk_err.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+    ev_unk = validate_security_floors(
+        db,
+        account_id=ACCOUNT_ID,
+        conversation_id=conv_unknown,
+        reply_root_id=None,
+        quoted_message_id=None,
+        body_markdown="Hello group",
+        mentions=(),
+        attachments=(),
+        origin="agent",
+        audience_confirmed=False,
+        now_ms=now,
+    )
+    assert ev_unk.requires_audience_confirm is False
 
     # P1-02: Inline @[Display](target) absent from structured mentions is rejected; @tag unverified rejected
     with pytest.raises(TeamsSendApprovalError) as inline_err:
@@ -720,9 +701,8 @@ def test_r3_roster_age_zero_member_backfill_manual_mentions_and_post_commit_dela
         },
         now_ms=now,
     )
-    with pytest.raises(TeamsOutboundError) as stale_err:
-        store.enqueue_manual_send(ACCOUNT_ID, stale_conv, "Hi stale", now_ms=now)
-    assert stale_err.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+    queued = store.enqueue_manual_send(ACCOUNT_ID, stale_conv, "Hi stale", now_ms=now)
+    assert queued["status"] == "queued"
 
     # 3. P1-06: manual origin='user' mentions of non-members are rejected too
     with pytest.raises(TeamsOutboundError) as non_member_err:

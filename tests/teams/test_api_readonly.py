@@ -1007,3 +1007,73 @@ def test_mention_pills_roster_sync_people_search_and_human_only_add_members(team
         txt = p.read_text(encoding="utf-8")
         assert "add_conversation_members" not in txt
         assert "add_members" not in txt
+
+
+def test_get_conversation_rehydrates_unverified_roster_via_profile_list(teams_env) -> None:
+    """Existing roster_known=0 group with cached rows re-hydrates from resolve_profiles list payload."""
+    client, repo, bridge, cfg = teams_env
+    cfg.teams_enabled = True
+    conv_id = "19:5d1c2ed9cb254610a69ba3e209786cec@thread.v2"
+    departed_mri = "8:orgid:99999999-9999-9999-9999-999999999999"
+
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": conv_id,
+            "chat_type": "group",
+            "display_name": "Omada Central Sales Guide + Training",
+            "sync_policy_effective": "full",
+            "roster_known": False,
+            "roster_verified_at_ms": None,
+        },
+        now_ms=1_768_900_000_000,
+    )
+    repo.replace_conversation_members(
+        ACCOUNT_ID,
+        conv_id,
+        [
+            {"mri": SELF_MRI, "display_name": None, "role": "Admin", "is_resolved": False},
+            {"mri": OTHER_MRI, "display_name": None, "role": "User", "is_resolved": False},
+            {"mri": departed_mri, "display_name": None, "role": "User", "is_resolved": False},
+        ],
+        now_ms=1_768_900_000_000,
+    )
+
+    async def _get_roster(conversation_id: str, *, priority: str = "p0"):
+        bridge.calls.append(("get_roster", conversation_id))
+        return {
+            "members": [
+                {"id": SELF_MRI, "role": "Admin"},
+                {"id": OTHER_MRI, "role": "User"},
+                {"id": departed_mri, "role": "User"},
+            ]
+        }
+
+    async def _resolve_profiles(mris: list[str], *, priority: str = "p0"):
+        bridge.calls.append(("resolve_profiles", list(mris)))
+        return {
+            "profiles": [
+                {"mri": SELF_MRI, "displayName": "Me", "email": "me@contoso.com"},
+                {"mri": OTHER_MRI, "displayName": "Alice Chen", "email": "alice@contoso.com"},
+            ],
+            "unresolved": [departed_mri],
+        }
+
+    bridge.get_roster = _get_roster  # type: ignore[attr-defined]
+    bridge.resolve_profiles = _resolve_profiles  # type: ignore[attr-defined]
+
+    r = client.get(f"/api/teams/conversations/{conv_id.replace(':', '%3A').replace('@', '%40')}")
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert data["rosterKnown"] is True
+    assert data["memberCount"] == 3
+    assert data["hasExternalMembers"] is False
+    assert any(c[0] == "resolve_profiles" for c in bridge.calls)
+
+    members = repo.get_conversation_members(conv_id, account_id=ACCOUNT_ID)
+    by_mri = {m["mri"]: m for m in members}
+    assert by_mri[OTHER_MRI]["display_name"] == "Alice Chen"
+    assert by_mri[OTHER_MRI]["email"] == "alice@contoso.com"
+    assert by_mri[departed_mri]["is_external"] == 0
+    assert int(by_mri[departed_mri]["resolved_at_ms"]) > 1_768_900_000_000
+

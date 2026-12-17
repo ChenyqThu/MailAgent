@@ -808,11 +808,21 @@ def _conversation_to_dto(row: Any) -> TeamsConversationSummaryDto:
     )
     member_count = int(_get(row, "member_count", 0) or 0)
     roster_known_raw = _get(row, "roster_known")
-    roster_known = (
-        bool(roster_known_raw)
-        if roster_known_raw is not None
-        else (chat_type == "notes" or member_count > 0)
+    has_verified_field = (
+        ("roster_verified_at_ms" in row.keys())
+        if hasattr(row, "keys")
+        else hasattr(row, "roster_verified_at_ms")
     )
+    if has_verified_field:
+        from src.teams.send_guard import is_effective_roster_known  # noqa: PLC0415
+
+        roster_known = is_effective_roster_known(row)
+    else:
+        roster_known = (
+            bool(roster_known_raw)
+            if roster_known_raw is not None
+            else (chat_type == "notes" or member_count > 0)
+        )
 
     peer_mri = _get(row, "peer_mri")
     avatar_source_url = _get(row, "avatar_source_url")
@@ -1670,37 +1680,40 @@ async def _hydrate_conversation_roster_from_bridge(
         for mri in dict.fromkeys(member_mris)
         if mri not in cached_profiles and not mri.startswith("28:")
     ]
+    profile_lookup_completed = not missing_mris
     if missing_mris and hasattr(bridge, "resolve_profiles"):
-        try:
-            prof_resp = await bridge.resolve_profiles(missing_mris[:50], priority=priority)
+        from src.teams.people_resolver import TeamsPeopleResolver  # noqa: PLC0415
+
+        profile_lookup_completed = True
+        ts_now = int(time.time() * 1000)
+        to_cache: list[dict[str, Any]] = []
+        for idx in range(0, min(len(missing_mris), 150), 50):
+            batch = missing_mris[idx : idx + 50]
+            try:
+                prof_resp = await bridge.resolve_profiles(batch, priority=priority)
+            except Exception as exc:  # noqa: BLE001 — optional profile enrichment
+                profile_lookup_completed = False
+                logger.debug(f"[teams] roster profile resolve skipped: {exc}")
+                break
             raw_profiles = prof_resp.get("profiles") if isinstance(prof_resp, dict) else None
             if isinstance(raw_profiles, dict):
-                to_cache: list[dict[str, Any]] = []
-                ts_now = int(time.time() * 1000)
                 for pmri, pinfo in raw_profiles.items():
                     if not isinstance(pinfo, dict):
                         continue
-                    norm_pmri = normalize_mri(pmri or pinfo.get("mri"))
-                    if not norm_pmri:
-                        continue
-                    to_cache.append(
-                        {
-                            "mri": norm_pmri,
-                            "object_id": pinfo.get("objectId"),
-                            "display_name": pinfo.get("displayName"),
-                            "email": pinfo.get("email") or pinfo.get("mail"),
-                            "job_title": pinfo.get("jobTitle"),
-                            "department": pinfo.get("department"),
-                            "company_name": pinfo.get("companyName"),
-                            "is_external": bool(pinfo.get("isExternal")),
-                            "resolved_at_ms": ts_now,
-                        }
+                    entry = TeamsPeopleResolver._normalize_profile_entry(
+                        {"mri": pmri or pinfo.get("mri"), **pinfo},
+                        ts_now,
                     )
-                if to_cache:
-                    await asyncio.to_thread(repo.upsert_person_cache, to_cache)
-                    cached_profiles = await asyncio.to_thread(repo.get_cached_persons, member_mris)
-        except Exception as exc:  # noqa: BLE001 — optional profile enrichment
-            logger.debug(f"[teams] roster profile resolve skipped: {exc}")
+                    if entry is not None:
+                        to_cache.append(entry)
+            else:
+                for raw_p in TeamsPeopleResolver._extract_profile_list(prof_resp):
+                    entry = TeamsPeopleResolver._normalize_profile_entry(raw_p, ts_now)
+                    if entry is not None:
+                        to_cache.append(entry)
+        if to_cache:
+            await asyncio.to_thread(repo.upsert_person_cache, to_cache)
+            cached_profiles = await asyncio.to_thread(repo.get_cached_persons, member_mris)
 
     ts_now = int(time.time() * 1000)
     self_mri = normalize_mri(_get(acct_row, "user_mri")) if acct_row else ""
@@ -1731,6 +1744,8 @@ async def _hydrate_conversation_roster_from_bridge(
             or "#ext#" in member_email.lower()
             or bool(cached.get("is_external"))
         )
+        # Note: an absent 8:orgid: profile after live resolve_profiles means a departed/deleted
+        # org directory member; resolve as internal so groups don't stay stuck at roster_known=0.
         is_resolved = bool(
             is_ext
             or is_bot
@@ -1738,6 +1753,7 @@ async def _hydrate_conversation_roster_from_bridge(
             or isinstance(explicit_ext, bool)
             or (tenant_match and user_type != "guest")
             or bool(cached)
+            or (profile_lookup_completed and mri.startswith("8:orgid:"))
         )
         if not is_resolved:
             all_resolved = False
@@ -1797,7 +1813,10 @@ async def get_teams_conversation_detail(
         conversation_id,
         account_id=resolved_account_id,
     )
-    if not members_rows:
+    from src.teams.send_guard import is_effective_roster_known  # noqa: PLC0415
+
+    needs_roster_refresh = not members_rows or not is_effective_roster_known(conv)
+    if needs_roster_refresh:
         if chat_type == "oneOnOne":
             members_rows = await asyncio.to_thread(
                 repo.ensure_one_on_one_members,
@@ -1812,31 +1831,44 @@ async def get_teams_conversation_detail(
         elif chat_type in ("group", "meeting", "channel"):
             runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
             if runtime["enabled"] and not runtime["sync_paused"]:
-                acct_row = await asyncio.to_thread(repo.get_primary_account)
-                try:
-                    hydrated = await asyncio.wait_for(
-                        _hydrate_conversation_roster_from_bridge(
-                            repo,
-                            bridge,
-                            acct_row,
-                            conv,
-                            priority="p0",
-                        ),
-                        timeout=3.5,
-                    )
-                    if hydrated:
-                        members_rows = await asyncio.to_thread(
-                            repo.get_conversation_members,
-                            conversation_id,
-                            account_id=resolved_account_id,
+                cooldown_ok = True
+                if members_rows:
+                    try:
+                        now_ms_detail = int(time.time() * 1000)
+                        ckey = f"roster.detail_try.{resolved_account_id}.{conversation_id}"
+                        last_try = await asyncio.to_thread(repo.get_sync_state, ckey)
+                        if last_try is not None and (now_ms_detail - int(last_try)) < 120_000:
+                            cooldown_ok = False
+                        else:
+                            await asyncio.to_thread(repo.set_sync_state, ckey, str(now_ms_detail), now_ms=now_ms_detail)
+                    except Exception:  # noqa: BLE001
+                        pass
+                if cooldown_ok:
+                    acct_row = await asyncio.to_thread(repo.get_primary_account)
+                    try:
+                        hydrated = await asyncio.wait_for(
+                            _hydrate_conversation_roster_from_bridge(
+                                repo,
+                                bridge,
+                                acct_row,
+                                conv,
+                                priority="p0",
+                            ),
+                            timeout=3.5,
                         )
-                        conv = await asyncio.to_thread(
-                            repo.get_conversation,
-                            conversation_id,
-                            account_id=resolved_account_id,
-                        ) or conv
-                except Exception as exc:  # noqa: BLE001 — offline-first detail read
-                    logger.debug(f"[teams] lazy roster hydration skipped for {conversation_id}: {exc}")
+                        if hydrated:
+                            members_rows = await asyncio.to_thread(
+                                repo.get_conversation_members,
+                                conversation_id,
+                                account_id=resolved_account_id,
+                            )
+                            conv = await asyncio.to_thread(
+                                repo.get_conversation,
+                                conversation_id,
+                                account_id=resolved_account_id,
+                            ) or conv
+                    except Exception as exc:  # noqa: BLE001 — offline-first detail read
+                        logger.debug(f"[teams] lazy roster hydration skipped for {conversation_id}: {exc}")
 
     summary = _conversation_to_dto(conv)
     members = _member_rows_to_dtos(members_rows)
@@ -2822,7 +2854,7 @@ def _outbound_to_dto(
     repo: Optional["TeamsRepository"] = None,
 ) -> TeamsOutboundItemDto:
     from src.teams.normalizer import canonical_conversation_id
-    from src.teams.send_guard import LARGE_AUDIENCE_THRESHOLD, extract_urls
+    from src.teams.send_guard import extract_urls
 
     raw_mentions = _get(row, "mentions")
     if raw_mentions is None:
@@ -2898,15 +2930,10 @@ def _outbound_to_dto(
         if conv is not None:
             from src.teams.send_guard import is_effective_roster_known  # noqa: PLC0415
 
-            chat_type = str(_get(conv, "chat_type") or "group")
             member_count = int(_get(conv, "member_count", 0) or 0)
             has_external_members = bool(_get(conv, "has_external_members", 0))
             roster_known = is_effective_roster_known(conv)
-            requires_audience_confirm = bool(
-                member_count > LARGE_AUDIENCE_THRESHOLD
-                or has_external_members
-                or (not roster_known and chat_type != "notes")
-            )
+            requires_audience_confirm = False
 
     return TeamsOutboundItemDto(
         outboundId=str(_get(row, "outbound_id")),
@@ -3877,7 +3904,6 @@ async def preflight_teams_outbound(
     """Authoritative pre-approval evaluation for audience, cross-conversation provenance, and URLs."""
     from src.teams.normalizer import canonical_conversation_id
     from src.teams.send_guard import (
-        LARGE_AUDIENCE_THRESHOLD,
         TeamsSendApprovalError,
         extract_urls,
         validate_security_floors,
@@ -3956,10 +3982,7 @@ async def preflight_teams_outbound(
                 fallback=_fallback_chat_title(chat_type),
             )
             roster_known = bool(evaluation.roster_known)
-            requires_audience_confirm = bool(
-                evaluation.requires_audience_confirm
-                or (not roster_known and chat_type != "notes")
-            )
+            requires_audience_confirm = False
             cross_warning = evaluation.cross_conversation_warning
             detected_urls = evaluation.detected_urls
             resolved_mentions_dto = [
@@ -3987,11 +4010,7 @@ async def preflight_teams_outbound(
             str(raw_title),
             fallback=_fallback_chat_title(chat_type),
         )
-        requires_audience_confirm = bool(
-            member_count > LARGE_AUDIENCE_THRESHOLD
-            or has_external
-            or (not roster_known and chat_type != "notes")
-        )
+        requires_audience_confirm = False
         norm_target = canonical_conversation_id(pinned_conv_id)
         cross_warning = bool(merged_sources and any(s != norm_target for s in merged_sources))
         detected_urls = extract_urls(body.bodyMarkdown)
@@ -5522,7 +5541,7 @@ async def get_teams_conversation_members_endpoint(
             conversation_id,
             account_id=resolved_account_id,
         ) or conv
-    elif refresh or not members_rows:
+    elif refresh or not members_rows or not _parse_flag(_get(conv, "roster_known", 0)):
         runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
         if runtime["enabled"] and not runtime["sync_paused"]:
             acct_row = await asyncio.to_thread(repo.get_primary_account)

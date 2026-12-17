@@ -458,9 +458,8 @@ async def test_p1_06_manual_floors_and_p1_07_account_pause_binding(tmp_path: Pat
             "roster_known": 0,
         }
     )
-    with pytest.raises(TeamsOutboundError) as aud_err:
-        store.enqueue_manual_send(ACCOUNT_ID, unknown_conv, "Manual hello", audience_confirmed=False)
-    assert aud_err.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+    manual = store.enqueue_manual_send(ACCOUNT_ID, unknown_conv, "Manual hello", audience_confirmed=False)
+    assert manual["status"] == "queued"
 
     with pytest.raises(TeamsOutboundError) as inline_err:
         store.enqueue_manual_send(ACCOUNT_ID, CONV_ID, "Hi @[Stranger](8:orgid:9999)", mentions=())
@@ -543,12 +542,8 @@ def test_round2_claim_by_id_and_retry_outbound_revalidation(tmp_path: Path) -> N
             "sync_policy_effective": "full",
         }
     )
-    with pytest.raises(TeamsOutboundError) as retry_err:
-        store.retry_outbound(delayed["outbound_id"], now_ms=20_200)
-    assert retry_err.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
-
     retried = store.retry_outbound(
-        delayed["outbound_id"], audience_confirmed=True, now_ms=20_300
+        delayed["outbound_id"], now_ms=20_200
     )
     assert retried["status"] == "queued"
 

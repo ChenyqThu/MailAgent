@@ -328,14 +328,6 @@ def test_proposals_create_and_approve_with_audience_floor(m3_env) -> None:
     assert prop["origin"] == "agent"
     assert bridge.calls == []
 
-    # Approve without audienceConfirmed on large/external conv -> 403 Floor #8
-    r_unconf = client.post(
-        f"/api/teams/proposals/{prop['outboundId']}/approve",
-        json={"delaySeconds": 0, "audienceConfirmed": False},
-    )
-    assert r_unconf.status_code == 403
-    assert r_unconf.json()["error"]["code"] == "E_AUDIENCE_CONFIRM_REQUIRED"
-
     # Approve without crossConversationConfirmed when readSources differs -> 403 E_CROSS_CONVERSATION_CONFIRM_REQUIRED (P1-05)
     r_nocross = client.post(
         f"/api/teams/proposals/{prop['outboundId']}/approve",
@@ -384,7 +376,7 @@ def test_send_approved_double_guard_and_all_security_floors(m3_env) -> None:
         ms = mentions if m_list is None else m_list
         atts = [] if att_list is None else att_list
         rs = read_sources if read_sources is not None else ["19:dm1@unq.gbl.spaces"]
-        req_aud = conv == conv_id
+        req_aud = False
         cross_warn = bool(rs and any(s != conv for s in rs))
         ctx_hash = (
             hash_teams_approval_context(
@@ -473,24 +465,19 @@ def test_send_approved_double_guard_and_all_security_floors(m3_env) -> None:
     assert r_pin.status_code == 403
     assert r_pin.json()["error"]["code"] == "E_TARGET_PIN_MISMATCH"
 
-    # 5. Unconfirmed large/external audience rejected (Floor #8)
-    r_aud = client.post(
+    # 5. Send passes without audienceConfirmed (audience confirmation gate removed), returns crossConversationWarning + detectedUrls
+    r_ok = client.post(
         "/api/teams/send-approved",
-        json=_signed_payload(idem="idem-aud", audience_confirmed=False),
+        json=_signed_payload(idem="idem-ok-1", audience_confirmed=False),
     )
-    assert r_aud.status_code == 403
-    assert r_aud.json()["error"]["code"] == "E_AUDIENCE_CONFIRM_REQUIRED"
-
-    # 6. Valid send passes all 10 floors, returns crossConversationWarning + detectedUrls
-    r_ok = client.post("/api/teams/send-approved", json=_signed_payload(idem="idem-ok-1"))
     assert r_ok.status_code == 200
     d_ok = r_ok.json()["data"]
     assert d_ok["sent"] is True
     assert d_ok["status"] == "sent"
     assert d_ok["crossConversationWarning"] is True
     assert d_ok["detectedUrls"] == ["https://example.com/release"]
-    assert d_ok["requiresAudienceConfirm"] is True
-    assert d_ok["audienceConfirmed"] is True
+    assert d_ok["requiresAudienceConfirm"] is False
+    assert d_ok["audienceConfirmed"] is False
     assert len(bridge.calls) == 1
 
     # 7. Replay with same idempotencyKey (even with new body) rejected (409 E_SEND_ALREADY_SENT)

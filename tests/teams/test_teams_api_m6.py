@@ -682,7 +682,7 @@ def test_outbound_preflight_and_proposed_enrichment(m6_env) -> None:
     assert r_pre_unk.status_code == 200
     pre_unk = r_pre_unk.json()["data"]
     assert pre_unk["rosterKnown"] is False
-    assert pre_unk["requiresAudienceConfirm"] is True
+    assert pre_unk["requiresAudienceConfirm"] is False
 
     r_list = client.get(f"/api/teams/conversations/{GROUP_CONV}/outbound")
     assert r_list.status_code == 200

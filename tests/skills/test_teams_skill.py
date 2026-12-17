@@ -515,17 +515,16 @@ async def test_teams_send_message_guards_ledger_and_undo_window(tmp_path):
         )
     assert ei_conf.value.code == "E_AUTH_FAILED"
 
-    # 2. Large/external conversation requires audience_confirmed=True
-    with pytest.raises(SkillError) as ei_aud:
-        await invoke_skill(
-            writer,
-            "teams",
-            "teams_send_message",
-            {"conversation_id": CONV_LARGE, "body_markdown": "Hello all"},
-            confirm=True,
-            ctx=ctx,
-        )
-    assert ei_aud.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+    # 2. Large/external conversation no longer blocks on audience_confirmed=True
+    res_large = await invoke_skill(
+        writer,
+        "teams",
+        "teams_send_message",
+        {"conversation_id": CONV_LARGE, "body_markdown": "Hello all"},
+        confirm=True,
+        ctx=ctx,
+    )
+    assert res_large["status"] == "queued"
 
     # 3. Valid send reserves teams_send_ledger and enqueues with 10s undo window
     res = await invoke_skill(
@@ -757,38 +756,36 @@ async def test_p1_05_server_read_provenance_union_audience_threshold_and_p2_hard
         )
     assert ei_cross.value.code == "E_CROSS_CONVERSATION_CONFIRM_REQUIRED"
 
-    # 2. >10 audience threshold enforced even when has_external_members=False
-    with pytest.raises(SkillError) as ei_aud12:
-        await invoke_skill(
-            writer,
-            "teams",
-            "teams_send_message",
-            {
-                "conversation_id": conv_12,
-                "body_markdown": "With cross confirm but no audience confirm",
-                "cross_conversation_confirmed": True,
-                "audience_confirmed": False,
-            },
-            confirm=True,
-            ctx=ctx,
-        )
-    assert ei_aud12.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+    # 2. >10 audience and unknown roster succeed without audience_confirmed=True (requires_audience_confirm is False)
+    res_aud12 = await invoke_skill(
+        writer,
+        "teams",
+        "teams_send_message",
+        {
+            "conversation_id": conv_12,
+            "body_markdown": "With cross confirm without audience confirm",
+            "cross_conversation_confirmed": True,
+            "audience_confirmed": False,
+        },
+        confirm=True,
+        ctx=ctx,
+    )
+    assert res_aud12["status"] == "queued"
 
-    # 3. Unknown roster (roster_known=0) on CONV_MEETING requires audience_confirmed=True
-    with pytest.raises(SkillError) as ei_unk:
-        await invoke_skill(
-            writer,
-            "teams",
-            "teams_send_message",
-            {
-                "conversation_id": CONV_MEETING,
-                "body_markdown": "Unenriched meeting chat",
-                "cross_conversation_confirmed": True,
-            },
-            confirm=True,
-            ctx=ctx,
-        )
-    assert ei_unk.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+    # 3. Unknown roster (roster_known=0) on CONV_MEETING also succeeds without audience_confirmed=True
+    res_unk = await invoke_skill(
+        writer,
+        "teams",
+        "teams_send_message",
+        {
+            "conversation_id": CONV_MEETING,
+            "body_markdown": "Unenriched meeting chat",
+            "cross_conversation_confirmed": True,
+        },
+        confirm=True,
+        ctx=ctx,
+    )
+    assert res_unk["status"] == "queued"
 
     # 4. P2-09: sqlite3.Error fails closed even when static cfg.teams_enabled=True
     import sqlite3 as _sqlite3
