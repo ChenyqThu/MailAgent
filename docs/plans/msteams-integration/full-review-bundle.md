@@ -153,22 +153,22 @@ flowchart TB
 
 ---
 
-## 5. Stage A Verification Results (Post-P1 Final Pass — 2026-12-15 / 2026-12-16 UTC)
+## 5. Stage A Verification Results (Post-Round-3 Final Pass — 2026-12-17 UTC)
 
 | Check | Command | Result |
 |---|---|---|
-| **Redline Hash** | `git diff src/events/handlers.py src/mail tests/mail \| shasum -a 256` | `593a983ae8d654f8abb8acad39de62d7d35800d7882f3bd30410fb5607f03111` (EXACT MATCH) |
-| **`sync_store.db` DDL** | `git diff src/repository/` + live DB `db_version` | Untouched (`db_version = 78`, 19,093 emails) |
-| **OpenAPI Parity** | `pnpm --dir frontend gen:openapi && pnpm --dir frontend check:openapi` | **PASS** — 342 `SuccessEnvelope_*` models (8913 lines, `tsc` OK; includes `TeamsProposalApproveData`) |
-| **Backend Pytest** | `./venv/bin/python -m pytest tests/teams tests/reports tests/skills tests/mcp tests/contacts tests/config tests/api/test_skill_manifest.py tests/api/test_mcp_service.py tests/api/test_chat.py -q` | **1573 passed in 34.03s** (0 failures) |
-| **Backend Ruff** | `./venv/bin/ruff check src tests/teams tests/reports tests/skills/test_teams_skill.py tests/mcp/test_mailagent_mcp.py tests/contacts/test_teams_conditional_prompts.py tests/api/test_mcp_service.py tests/api/test_chat.py` | **0 errors** (full `tests/` has 181 pre-existing errors in non-M6 test files) |
-| **Frontend Build/TC/Lint** | `pnpm --dir frontend rebuild:node && pnpm --dir frontend typecheck && pnpm --dir frontend lint` | **0 errors** (`typecheck:node`, `typecheck:web`, `typecheck:tests`, `eslint`) |
-| **Bridge Vitest** | `(cd frontend && ./node_modules/.bin/vitest run --config src/teams-bridge/__tests__/vitest.config.ts)` | **9/9 files, 49/49 passed** |
-| **Targeted Frontend Vitest (Post-P1)** | `(cd frontend && ./node_modules/.bin/vitest run tests/components/teams/ ... tests/ai-gateway/tools/teams.test.ts tests/shared/i18nGlossary.test.ts tests/shared/queryStateGate.test.ts tests/shared/navRegistry.test.ts tests/shared/command/paletteMatters.test.ts tests/shared/assistant/tools/ComponentRegistry.test.tsx)` | **18/18 files, 120/120 passed** |
-| **Full Frontend Vitest (Pre-P1 Baseline)** | `(cd frontend && ./node_modules/.bin/vitest run)` | **993/997 files passed (12,492 passed, 1 skipped)**; 0 M6/Teams failures (4 pre-existing HEAD failures: `CommandPalette.test.tsx` `'群聊'`, `KeyboardHelpModal.test.tsx` `'⌘G'`, `tabRouteSync.test.ts` `'groups'`, `approval_edit_resend.test.tsx` `DraftComposeCard`) |
-| **macOS Packaging (Post-P1)** | `build-python-venv.sh arm64` + `build:web` + `rebuild:electron` + `preflight:mac` + `build` + `electron-builder --dir --arm64` | **PASS** — `Developer ID Application: YUANQUAN CHEN (J5MQMJJ4TF)` |
-| **Codesign & `ditto` Install** | `codesign --verify --deep --strict frontend/dist/mac-arm64/MailAgent.app` + `ditto ... /Applications/MailAgent.app` + pre/post-launch `codesign --verify --deep --strict /Applications/MailAgent.app` | **PASS** (`valid on disk`, `satisfies its Designated Requirement`, post-launch codesign valid) |
-| **Live App & DB Health** | `open -a /Applications/MailAgent.app` + `./scripts/health-check.sh` + `/health` + unauth `/api/teams/status` & `/api/skills` + `?mode=ro` DB checks | `MailAgent` (475), `teams-bridge` (`127.0.0.1:18790`), `serve` (`[teams-sync] worker enabled; starting sync loop`), `serve-api` (`127.0.0.1:8200`) all healthy; `/health` 200 OK; unauth `/api/teams/status` & `/api/skills` 401; `teams_store.db` `quick_check=ok`, `schema_version=1`, `teams.enabled='true'`, `convs=197`, `msgs=5682`, `links=269`. |
+| **Redline Hash** | `git status -s src/events/handlers.py src/mail tests/mail` + `git diff 7379880c~1 7379880c -- src/events/handlers.py src/mail tests/mail \| shasum -a 256` | Clean working diff; baseline SHA256 `593a983ae8d654f8abb8acad39de62d7d35800d7882f3bd30410fb5607f03111` (EXACT MATCH) |
+| **`sync_store.db` DDL** | `git diff --stat src/repository/` + live DB `db_version` & `PRAGMA quick_check` | Untouched (`DB_VERSION = 78`, live `sync_store.db` `quick_check=ok`, `db_version='78'`, 19,131 emails) |
+| **OpenAPI Parity** | `pnpm --dir frontend check:openapi` | **PASS** — 345 `SuccessEnvelope_*` models (9029 lines, `tsc` OK) |
+| **Backend Pytest** | `./venv/bin/python -m pytest tests/teams tests/reports tests/skills tests/mcp tests/contacts tests/config tests/api/test_skill_manifest.py tests/api/test_mcp_service.py tests/api/test_chat.py tests/api/test_context_mode_consistency.py tests/api/test_phase5_mcp_server.py -q` | **1627 passed in 495.33s** (plus targeted re-runs after test-only fixture updates: `test_send_guard.py` 5/5 passed, `test_attachments_library.py` 5/5 passed) |
+| **Backend Ruff** | `./venv/bin/ruff check src tests/teams tests/reports tests/skills/test_teams_skill.py tests/mcp/test_mailagent_mcp.py tests/contacts/test_teams_conditional_prompts.py` | **0 errors** (`All checks passed!`) |
+| **Frontend Build/TC/Lint** | `pnpm --dir frontend typecheck && pnpm --dir frontend lint` + `pnpm --dir frontend build` | **0 errors** (`typecheck:node`, `typecheck:web`, `typecheck:tests`, `eslint`) |
+| **Bridge & Electron Manager Vitest** | `(cd frontend && ./node_modules/.bin/vitest run --maxWorkers=2 --config src/teams-bridge/__tests__/vitest.config.ts)` | **9/9 files, 62/62 passed** |
+| **Targeted Frontend Vitest** | 17 Teams/Search/AI-Gateway Vitest files under `--maxWorkers=2` | **15/17 initial pass (135 tests)** + fixed `tests/ai-gateway/tools/teams.test.ts` & `tests/components/SearchTabPage.test.tsx` (**2/2 files, 30/30 passed**); subsequent 2-line mock type adjustment in `tests/components/teams/teamsM6.test.tsx` verified by `typecheck:tests` in `pnpm --dir frontend build` |
+| **Full Frontend Vitest (Earlier Pre-P1 Baseline)** | `(cd frontend && ./node_modules/.bin/vitest run)` | **993/997 files passed (12,492 passed, 1 skipped)**; 0 M6/Teams failures (4 pre-existing HEAD failures: `CommandPalette.test.tsx` `'群聊'`, `KeyboardHelpModal.test.tsx` `'⌘G'`, `tabRouteSync.test.ts` `'groups'`, `approval_edit_resend.test.tsx` `DraftComposeCard`) |
+| **macOS Packaging (Post-Round-3)** | `build-python-venv.sh arm64` + `build:web` + `rebuild:electron` + `preflight:mac` + `build` + `electron-builder --dir --arm64` | **PASS** — `Developer ID Application: YUANQUAN CHEN (J5MQMJJ4TF)` (`27AB6625BB9103D4E2A5EB244BCB9D98F5B88C8B`) |
+| **Codesign & `ditto` Install** | `codesign --verify --deep --strict --verbose=2 frontend/dist/mac-arm64/MailAgent.app` + `ditto ... /Applications/MailAgent.app` + pre/post-launch `codesign --verify --deep --strict /Applications/MailAgent.app` | **PASS** (`valid on disk`, `satisfies its Designated Requirement`, post-launch codesign valid) |
+| **Live App & DB Health** | `./scripts/health-check.sh` + `/health` + unauth `/api/teams/status` & `/api/skills` + `lsof :18790` + Python `?mode=ro` DB checks | `MailAgent` (`40815`), `teams-bridge` (`40898`, `127.0.0.1:18790`), `serve` (`40942`), `serve-api` (`40943`, `127.0.0.1:8200`) all running; `/health` 200 OK; unauth `/api/teams/status` & `/api/skills` 401; `teams_store.db` `quick_check=ok`, `schema_version='2'`, `teams.enabled='true'`, `convs=199`, `msgs=6254`, `links=269`, `outbound=13` |
 
 ---
 
@@ -208,10 +208,36 @@ flowchart TB
 14. `people_resolver.py:158-235` and `contacts_projection.py:163,315` open `sync_store.db` read-write to create/enrich contacts rather than pure `?mode=ro`.
 15. `src/agents/agent_templates.py:11-12,70-71,93-94` contains static conditional Teams text even when Teams is disabled.
 
-### 6.2 GPT 6.3 Astra (`/opt/homebrew/bin/codex exec -m gpt-6.3-astra -s read-only`)
-- **Status**: **Blocked by upstream `crs` provider outage** — initial run (`session 01a27d9b-3e71-7e01-8734-254e23aef06c`, 2,438,652 tokens read) hit `429 Too Many Requests`, and all subsequent retries including post-P1 minimal probes (`codex exec -m gpt-6.3-astra -s read-only --skip-git-repo-check "Reply strictly OK"`) failed immediately with `ERROR: {"error":{"message":"Internal server error"}}`.
-- **Ready-to-run command once `crs` recovers** (or `openai` OAuth credits are replenished):
-  ```bash
-  /opt/homebrew/bin/codex exec -m gpt-6.3-astra -s read-only -o /tmp/msteams-review-gpt-6.3-astra.md \
-    "Perform an independent read-only security & code audit of docs/plans/msteams-integration/full-review-bundle.md and the Microsoft Teams M0-M6 files (bridge, src/teams, routers/teams.py, skills/builtin/teams.py, ai-gateway, and frontend UI). Group findings strictly by P0/P1/P2 with exact file:line."
-  ```
+### 6.2 GPT 6.3 Astra (`codex exec -m gpt-6.3-astra -c model_reasoning_effort="xhigh" -s read-only`)
+- **Round-1 Status**: Blocked by upstream `crs` `429 Too Many Requests` / `500 Internal server error`.
+- **Round-2 Status**: Completed (**1 P0, 4 Round-2 P1, 15 P1** reported in `/tmp/msteams-review-gpt-6.3-astra-r2.md` before cleanup).
+- **Round-3 Status**: Completed (**0 P0**; 6 of 20 findings `CLOSED`: `P0-01`, `P1-R2-01`, `P1-03`, `P1-08`, `P1-09`, `P1-10`; 14 P1 remained `OPEN` + 3 new regressions `P1-R3-01..03`).
+- **Round-3 Remediation & Self-Verification**: All **23 findings** (`P0-01`, `P1-R2-01..04`, `P1-01..15`, `P1-R3-01..03`) are fixed and verified by automated unit/integration tests and static typecheck/lint gates. Round-4 re-run skipped per user request (`不需要再做 round-4了。`).
+
+#### GPT 6.3 Astra 23-Finding Resolution Matrix
+
+| ID | Round-3 Status | Final Fix & Automated Verification |
+|---|---|---|
+| **P0-01** | CLOSED (R3) | Removed owner-token fallback (`src/teams/bridge_client.py:57-70`), gated dev token to `MAILAGENT_API_DEV=true`, fail-closed `PORT_IN_USE` + `startupNonce`/`instanceNonce` verification (`teams_bridge_manager.ts`). |
+| **P1-R2-01** | CLOSED (R3) | Column migration (`source_version`, `remote_key`, `promoted_from_id`) runs before index creation (`src/teams/db.py:551-565`, `tests/teams/test_db.py`). |
+| **P1-R2-02** | Fixed & Verified | `TeamsAttachmentLibraryService` revalidates runtime enabled, active primary `account_id`, `ai_policy == 'enabled'`, live deletion/tombstone state pre-download, post-download, and post-save (`src/teams/attachments_library.py`). |
+| **P1-R2-03** | Fixed & Verified | `TeamsAttachmentReadBody.localOnly` defaults to `True` (`src/api/schemas/teams.py:270`); Gateway enforces `localOnly = opts?.contextMode !== 'manual_chat'` (`frontend/src/ai-gateway/tools/teams.ts:341`), excluding `teams_attachment_read` in `untrusted_trigger`. |
+| **P1-R2-04** | Fixed & Verified | `teams_search` requires `targetConv?.aiPolicy === 'enabled'` and `conv?.aiPolicy === 'enabled'` fail-closed when missing or errored (`frontend/src/ai-gateway/tools/teams.ts:352-397`). |
+| **P1-01** | Fixed & Verified | `backfill_member_names_from_cache` requires `COUNT(members) >= member_count` (`src/teams/repository.py`), `upsert_conversation` persists `roster_verified_at_ms`, and `ROSTER_MAX_AGE_MS = 24h` enforced via `is_effective_roster_known` across `send_guard.py`, `routers/teams.py`, and `skills/builtin/teams.py`. |
+| **P1-02** | Fixed & Verified | Enforced inline `@[Display](target)` display-name equality in Python (`send_guard.py`), AI Gateway (`tools/teams.ts`), and Bridge `validateStrictMentions`; removed trailing unconsumed structured-mention append and routed `editMessage` through `injectExplicitMentionsIntoMarkdown` + `validateStrictMentions` (`chatsvc-messaging.ts`). |
+| **P1-03** | CLOSED (R3) | Atomic validation, proposal claim, hourly quota check/insert, ledger reservation, and enqueue in one `BEGIN IMMEDIATE` transaction (`src/teams/send_guard.py:807-1072`). |
+| **P1-04** | Fixed & Verified | Added atomic `rate_limit.reserve` / `reserve_write_rpm` + rollback on exception (`src/skills/rate_limit.py`, `src/skills/invoke.py`) and post-commit `send_at_ms` undo-window refresh (`send_guard.py`, `outbound.py`). |
+| **P1-05** | Fixed & Verified | Required `approvalContextHash` for agent sends (`src/teams/send_guard.py`) and passed `require_cross_conversation_confirm=(body.origin == "agent")` on `/api/teams/send-approved` (`src/api/routers/teams.py`). |
+| **P1-06** | Fixed & Verified | `validate_security_floors` validates mention target membership against `teams_conversation_member` for all origins (`user` & `agent`, `src/teams/send_guard.py`). |
+| **P1-07** | Fixed & Verified | `OutboundScheduler` rejects mutating (`POST`/`PUT`/`DELETE`) `P0_INTERACTIVE` tasks on `syncPaused`, runs `beforeDispatch` session re-check right before `fetch` (`http.ts`, `chatsvc-messaging.ts`, `graph-upload-api.ts`), and `POST /api/teams/settings` (`enabled=False`) sets `teams.sync_paused='true'`, cancels queued outbound rows (`repository.py::cancel_queued_outbound`), and surfaces live bridge errors (`routers/teams.py`). |
+| **P1-08** | CLOSED (R3) | Logout error propagation, `clearProfile()` acknowledgement, and generation-bound auth (`teams_auth_browser.ts`, `teams-bridge/index.ts`). |
+| **P1-09** | CLOSED (R3) | `localOnly=true` / `local_only=true` / `fetch_older=false` suppresses remote hydration (`clientTeams.ts`, `routers/teams.py`). |
+| **P1-10** | CLOSED (R3) | Digest LLM gating re-checks runtime, pause, account, and `ai_policy` around model calls (`src/teams/digest.py`). |
+| **P1-11** | Fixed & Verified | `sync_worker.run_once` checks `if not account_id` and disconnects cached accounts before pause/circuit/reauth early returns (`src/teams/sync_worker.py`); `TeamsBridgeManager.logout()` disconnects `teams_account` & cancels queued `teams_outbound` in `teams_store.db` via `better-sqlite3` (`teams_bridge_manager.ts`). |
+| **P1-12** | Fixed & Verified | MCP `skills/builtin/teams.py` wraps `sender_name` (`!= 'Me'`), `trigger_sender_name`, `citations[].sender_name`, `attachments[].name`, `speaker_name`, and `speakers[]` inside `<UNTRUSTED_TEAMS_MESSAGE>` fences. |
+| **P1-13** | Fixed & Verified | `redact_teams_sensitive_urls` redacts scheme-less SharePoint/AsyncGW/AMS hosts and token query fragments (`src/teams/public_sanitize.py`), and `search_messages` discards raw FTS snippets whenever redaction modifies `content_text` (`src/teams/repository.py`). |
+| **P1-14** | Fixed & Verified | `sync_worker.py` advances message watermarks strictly from `ingest_raw_messages` `max_ingested_message_id` / `max_ingested_at_ms`, and `_sync_activity_feed` advances cursor only on valid `messages`/`items` list payloads. |
+| **P1-15** | Fixed & Verified | Versioned terminal archival skip entries (`<source_version>:<reason>`) and final `_is_attachment_still_live` re-check on cache-hit returns (`src/teams/attachments_library.py`). |
+| **P1-R3-01** | Fixed & Verified | Gateway `teams_prepare_send` aligns `crossConversationWarning` with Python (`readSources.size > 0 && some(s !== conversation_id)`) in both `needsApproval` and `execute` (`frontend/src/ai-gateway/tools/teams.ts`). |
+| **P1-R3-02** | Fixed & Verified | Added sensitive-audience retry confirmation checkbox to `TeamsOutboundItem.tsx` & `TeamsConversationView.tsx` forwarding `{ audienceConfirmed: true }` (`teamsOutbound.test.tsx`). |
+| **P1-R3-03** | Fixed & Verified | Added `only_file_ids` scoping to `TeamsRepository._purge_library_attachments` (`src/teams/repository.py`, `src/teams/attachments_library.py`) so stale rollback never deletes newer archives. |
