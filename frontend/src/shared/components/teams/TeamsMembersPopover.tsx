@@ -25,6 +25,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/p
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
+import { describeError } from '@shared/lib/describeError'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -271,12 +272,26 @@ export function TeamsMembersPopover({
             )}
 
             <div className="max-h-48 space-y-1 overflow-y-auto scrollbar-thin">
-              {peopleQ.isFetching ? (
+              {peopleQuery.trim().length === 0 ? null : peopleQ.isPending || peopleQ.isFetching ? (
                 <div className="flex items-center gap-1.5 px-2 py-2 text-aux text-ink-fg-3">
                   <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                   <span>{t('common.loading')}</span>
                 </div>
-              ) : peopleQuery.trim().length > 0 && (peopleQ.data?.items.length ?? 0) === 0 ? (
+              ) : peopleQ.isError ? (
+                <div className="flex items-center justify-between gap-2 px-2 py-2">
+                  <span className="min-w-0 flex-1 text-aux text-fail">
+                    {describeError(peopleQ.error, t).message}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void peopleQ.refetch()}
+                  >
+                    {t('common.reload')}
+                  </Button>
+                </div>
+              ) : (peopleQ.data?.items.length ?? 0) === 0 ? (
                 <p className="px-2 py-2 text-aux text-ink-fg-3">
                   {t('teams.members.addSearchEmpty')}
                 </p>

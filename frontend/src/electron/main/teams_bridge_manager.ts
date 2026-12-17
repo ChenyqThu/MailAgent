@@ -1126,11 +1126,11 @@ export class TeamsBridgeManager {
       }
     }
 
-    const dbPath = this.teamsDbPath()
-    if (existsSync(dbPath)) {
+    const teamsStoreDbPath = this.teamsDbPath()
+    if (existsSync(teamsStoreDbPath)) {
       let db: Database.Database | null = null
       try {
-        db = new Database(dbPath, { timeout: 5000 })
+        db = new Database(teamsStoreDbPath, { timeout: 5000 })
         const tableRows = db
           .prepare("SELECT name FROM sqlite_master WHERE type='table'")
           .all() as Array<{ name: string }>

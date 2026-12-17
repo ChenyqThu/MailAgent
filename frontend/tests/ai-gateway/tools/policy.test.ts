@@ -1061,6 +1061,7 @@ describe('buildGatewayTools × contextMode (registration-time filter wiring)', (
   // in manual_chat. The class matrix's "reads register everywhere" deliberately does not apply to
   // it — see the registration comment in tools/index.ts.
   const VENUE_GATED_READ_TOOLS = new Set(['suggest_followups', ...CONDITIONAL_HEADLESS_READ_TOOLS])
+  const UNTRUSTED_TRIGGER_GATED_READ_TOOLS = new Set(['teams_attachment_read'])
 
   test.each(['untrusted_trigger', 'cron_headless', 'im_chat'] as const)(
     '%s → every capability_change/exec/web/outbound tool absent from the ToolSet; read + domain_write present',
@@ -1075,7 +1076,10 @@ describe('buildGatewayTools × contextMode (registration-time filter wiring)', (
         expect(tools[name], `${name} must not register in ${mode}`).toBeUndefined()
       }
       for (const name of [...CLASSES_OF('read'), ...CLASSES_OF('domain_write')]) {
-        if (VENUE_GATED_READ_TOOLS.has(name)) {
+        if (
+          VENUE_GATED_READ_TOOLS.has(name) ||
+          (mode === 'untrusted_trigger' && UNTRUSTED_TRIGGER_GATED_READ_TOOLS.has(name))
+        ) {
           expect(
             tools[name],
             `${name} is venue/grant-gated — must NOT register in this ${mode} build`

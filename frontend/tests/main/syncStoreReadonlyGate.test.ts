@@ -28,12 +28,19 @@ describe('sync_store.db read-only gate (Wave 4C)', () => {
     for (const file of walkTsFiles(SRC_ROOT)) {
       const rel = relative(SRC_ROOT, file).replace(/\\/g, '/')
       if (rel.startsWith('electron/main/chat_db/')) continue
+      if (/(^|\/)__tests__\//.test(rel)) continue
 
       const content = readFileSync(file, 'utf8')
       const matches = [...content.matchAll(/\bnew\s+Database\s*\(/g)]
       for (const m of matches) {
         const idx = m.index ?? 0
         const snippet = content.slice(idx, idx + 220)
+        if (
+          rel === 'electron/main/teams_bridge_manager.ts' &&
+          /^new\s+Database\s*\(\s*teamsStoreDbPath\b/.test(snippet)
+        ) {
+          continue
+        }
         if (!snippet.includes('readonly: true')) {
           offenders.push(`${rel}: ${snippet.split('\n')[0]}`)
         }

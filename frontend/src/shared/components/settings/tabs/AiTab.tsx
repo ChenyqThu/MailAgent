@@ -891,16 +891,45 @@ export function AiTab(): React.ReactElement {
         >
           <Row
             label={t('settings.ai.teamsDigest.enabledLabel')}
-            helper={t('settings.ai.teamsDigest.enabledHelper')}
+            helper={
+              teamsStatusQ.isError ? (
+                <span className="block text-fail">
+                  {describeError(teamsStatusQ.error, t).message}
+                </span>
+              ) : (
+                t('settings.ai.teamsDigest.enabledHelper')
+              )
+            }
           >
-            <Switch
-              data-testid="teams-digest-enabled-switch"
-              checked={teamsDigestEnabled}
-              disabled={teamsDigestMutation.isPending}
-              onCheckedChange={(checked) => {
-                teamsDigestMutation.mutate({ digestEnabled: checked })
-              }}
-            />
+            <div className="flex items-center gap-2">
+              {teamsStatusQ.isError ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={teamsStatusQ.isFetching}
+                  onClick={() => void teamsStatusQ.refetch()}
+                >
+                  {t('common.reload')}
+                </Button>
+              ) : teamsStatusQ.isPending ? (
+                <Loader2
+                  className="size-3.5 animate-spin text-ink-fg-3"
+                  aria-label={t('common.loading')}
+                />
+              ) : null}
+              <Switch
+                data-testid="teams-digest-enabled-switch"
+                checked={teamsDigestEnabled}
+                disabled={
+                  teamsStatusQ.isPending ||
+                  teamsStatusQ.isError ||
+                  teamsDigestMutation.isPending
+                }
+                onCheckedChange={(checked) => {
+                  teamsDigestMutation.mutate({ digestEnabled: checked })
+                }}
+              />
+            </div>
           </Row>
           {teamsDigestEnabled && (
             <Row

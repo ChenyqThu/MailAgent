@@ -340,6 +340,7 @@ function TeamsConversationViewInner({
   const [scrollToTailNonce, setScrollToTailNonce] = useState(0)
   const seenSentIdsRef = useRef<Set<string>>(new Set())
 
+  // query-optional: 同步状态为增强提示，读取失败时不阻断会话消息浏览
   const statusQ = useTeamsStatus({ enabled: true, refetchIntervalMs: 20_000 })
   const status = statusQ.data
   const canPoll = Boolean(
@@ -1481,7 +1482,7 @@ function TeamsConversationViewInner({
           </div>
           {debouncedConvSearch.length > 0 && (
             <div className="mt-2 max-h-48 space-y-1 overflow-y-auto scrollbar-thin">
-              {convSearchQ.isFetching ? (
+              {convSearchQ.isPending || convSearchQ.isFetching ? (
                 <div className="flex items-center gap-1.5 px-1 py-1 text-aux text-ink-fg-3">
                   <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                   <span>{t('common.loading')}</span>
