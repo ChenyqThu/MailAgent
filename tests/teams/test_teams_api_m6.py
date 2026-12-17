@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -154,6 +155,7 @@ def m6_env(tmp_path: Path) -> Iterator[tuple[Any, ...]]:
     )
     repo.set_sync_state("teams.enabled", "true")
 
+    fresh_now = int(time.time() * 1000)
     repo.upsert_conversation(
         {
             "account_id": ACCOUNT_ID,
@@ -163,7 +165,7 @@ def m6_env(tmp_path: Path) -> Iterator[tuple[Any, ...]]:
             "sync_policy_effective": "full",
             "member_count": 2,
         },
-        now_ms=2000,
+        now_ms=fresh_now - 1000,
     )
     repo.upsert_conversation(
         {
@@ -174,7 +176,7 @@ def m6_env(tmp_path: Path) -> Iterator[tuple[Any, ...]]:
             "sync_policy_effective": "full",
             "member_count": 4,
         },
-        now_ms=1500,
+        now_ms=fresh_now - 1500,
     )
     repo.upsert_conversation(
         {
@@ -185,7 +187,7 @@ def m6_env(tmp_path: Path) -> Iterator[tuple[Any, ...]]:
             "sync_policy_effective": "full",
             "member_count": 3,
         },
-        now_ms=3000,
+        now_ms=fresh_now,
     )
 
     repo.upsert_person_cache(
@@ -218,7 +220,7 @@ def m6_env(tmp_path: Path) -> Iterator[tuple[Any, ...]]:
             {"mri": SELF_MRI, "display_name": "Me", "email": "me@example.com"},
             {"mri": ALICE_MRI, "display_name": "Alice Chen", "email": "alice@example.com"},
         ],
-        now_ms=1000,
+        now_ms=fresh_now,
     )
 
     repo.ingest_raw_messages(
@@ -511,9 +513,16 @@ def test_approve_proposal_surfaces_floor4_cross_conversation_warning(m6_env) -> 
         "Sharing summary from our DM",
         read_sources=[DM_CONV],
     )
-    r_cross = client.post(
+    r_cross_unconf = client.post(
         f"/api/teams/proposals/{cross_prop['outbound_id']}/approve",
         json={"audienceConfirmed": True, "delaySeconds": 10},
+    )
+    assert r_cross_unconf.status_code == 403
+    assert r_cross_unconf.json()["error"]["code"] == "E_CROSS_CONVERSATION_CONFIRM_REQUIRED"
+
+    r_cross = client.post(
+        f"/api/teams/proposals/{cross_prop['outbound_id']}/approve",
+        json={"audienceConfirmed": True, "crossConversationConfirmed": True, "delaySeconds": 10},
     )
     assert r_cross.status_code == 200
     cross_data = r_cross.json()["data"]
@@ -538,3 +547,309 @@ def test_approve_proposal_surfaces_floor4_cross_conversation_warning(m6_env) -> 
     assert same_data["crossConversationWarning"] is False
     assert same_data["readSources"] == [GROUP_CONV]
     assert same_data["warnings"] == []
+
+
+def test_local_only_messages_skips_bridge_hydration(m6_env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """P1-09: localOnly=true / local_only=true skips initial bridge hydration completely."""
+    client, repo, bridge, _, _ = m6_env
+    conv_id = "19:unhydrated-local-only@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": conv_id,
+            "chat_type": "group",
+            "display_name": "Unhydrated Chat",
+            "sync_policy_effective": "full",
+            "delta_token": None,
+        },
+        now_ms=2000,
+    )
+    called: list[str] = []
+
+    async def _fail_if_called(cid: str, **kwargs: Any) -> dict[str, Any]:
+        called.append(cid)
+        raise AssertionError("bridge.get_messages must not be called when localOnly=true")
+
+    monkeypatch.setattr(bridge, "get_messages", _fail_if_called, raising=False)
+
+    r1 = client.get(f"/api/teams/conversations/{conv_id}/messages", params={"localOnly": "true"})
+    assert r1.status_code == 200
+    assert r1.json()["data"]["fetchedFromBridge"] is False
+    assert called == []
+
+    r2 = client.get(f"/api/teams/conversations/{conv_id}/messages", params={"local_only": "true"})
+    assert r2.status_code == 200
+    assert r2.json()["data"]["fetchedFromBridge"] is False
+    assert called == []
+
+
+def test_disabled_integration_gates_digest_and_proposal_endpoints(m6_env) -> None:
+    """P1-10: global teams.enabled=false blocks digests/generate and proposals before side effects."""
+    client, repo, _, cfg, _ = m6_env
+    from src.api.routers.teams import get_teams_digest_engine
+
+    engine_calls: list[str] = []
+
+    class _SentinelDigestEngine:
+        async def generate_for_conversation(self, *args: Any, **kwargs: Any) -> Any:
+            engine_calls.append("called")
+            raise AssertionError("digest_engine must not run when Teams integration is disabled")
+
+    prev_override = app.dependency_overrides.get(get_teams_digest_engine)
+    app.dependency_overrides[get_teams_digest_engine] = lambda: _SentinelDigestEngine()
+    prev_sync_enabled = repo.get_sync_state("teams.enabled")
+    cfg.teams_enabled = False
+    repo.set_sync_state("teams.enabled", "false")
+    try:
+        r_digest = client.post(
+            f"/api/teams/conversations/{GROUP_CONV}/digests/generate",
+            json={"force": True},
+        )
+        assert r_digest.status_code == 403
+        assert r_digest.json()["error"]["code"] == "E_DISABLED"
+        assert engine_calls == []
+
+        r_prop = client.post(
+            "/api/teams/proposals",
+            json={
+                "conversationId": GROUP_CONV,
+                "bodyMarkdown": "Should be blocked",
+            },
+        )
+        assert r_prop.status_code == 403
+        assert r_prop.json()["error"]["code"] == "E_DISABLED"
+    finally:
+        cfg.teams_enabled = True
+        repo.set_sync_state("teams.enabled", prev_sync_enabled or "true")
+        if prev_override is None:
+            app.dependency_overrides.pop(get_teams_digest_engine, None)
+        else:
+            app.dependency_overrides[get_teams_digest_engine] = prev_override
+
+
+def test_outbound_preflight_and_proposed_enrichment(m6_env) -> None:
+    """P1-05: preflight and GET /outbound surface cross-conv, readSources, URLs, and audience fields."""
+    client, repo, _, cfg, _ = m6_env
+    from src.teams.db import teams_db_for
+    from src.teams.outbound import TeamsOutboundStore
+
+    store = TeamsOutboundStore(teams_db_for(cfg.sync_store_db_path))
+    body_md = "Sharing notes from DM: see https://example.com/brief for details."
+    prop = store.enqueue_agent_proposal(
+        ACCOUNT_ID,
+        GROUP_CONV,
+        body_md,
+        read_sources=[DM_CONV],
+    )
+
+    r_pre = client.post(
+        "/api/teams/outbound/preflight",
+        json={
+            "conversationId": GROUP_CONV,
+            "bodyMarkdown": body_md,
+            "readSources": [DM_CONV],
+        },
+    )
+    assert r_pre.status_code == 200
+    pre = r_pre.json()["data"]
+    assert pre["crossConversationWarning"] is True
+    assert pre["readSources"] == [DM_CONV]
+    assert pre["detectedUrls"] == ["https://example.com/brief"]
+    assert pre["requiresAudienceConfirm"] is False
+    assert pre["rosterKnown"] is True
+    assert pre["memberCount"] == 2
+
+    # Unknown-roster conversation must require audience confirmation preflight
+    unknown_conv = "19:unknown-roster-preflight@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": unknown_conv,
+            "chat_type": "group",
+            "display_name": "Unknown Roster Group",
+            "sync_policy_effective": "full",
+            "member_count": 2,
+        },
+        now_ms=2500,
+    )
+    r_pre_unk = client.post(
+        "/api/teams/outbound/preflight",
+        json={
+            "conversationId": unknown_conv,
+            "bodyMarkdown": body_md,
+        },
+    )
+    assert r_pre_unk.status_code == 200
+    pre_unk = r_pre_unk.json()["data"]
+    assert pre_unk["rosterKnown"] is False
+    assert pre_unk["requiresAudienceConfirm"] is True
+
+    r_list = client.get(f"/api/teams/conversations/{GROUP_CONV}/outbound")
+    assert r_list.status_code == 200
+    items = [item for item in r_list.json()["data"]["items"] if item["outboundId"] == prop["outbound_id"]]
+    assert len(items) == 1
+    item = items[0]
+    assert item["crossConversationWarning"] is True
+    assert item["readSources"] == [DM_CONV]
+    assert item["detectedUrls"] == ["https://example.com/brief"]
+    assert item["requiresAudienceConfirm"] is False
+    assert item["rosterKnown"] is True
+
+
+def test_p1_13_redacts_sensitive_urls_and_raw_ids_across_api_surfaces(m6_env) -> None:
+    """P1-13: SharePoint/AMS URLs and raw MRI/thread IDs are redacted in API display fields."""
+    client, repo, _, _, _ = m6_env
+    raw_conv = "19:secret-room@thread.v2"
+    bare_raw_conv = "19:bare-raw-topic@thread.v2"
+    sp_url = "https://contoso.sharepoint.com/sites/eng/Shared%20Documents/roadmap.docx?web=1"
+    ams_url = "https://us-api.asm.skype.com/v1/objects/0-cus-d1-abc/views/imgpsh_fullsize"
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": bare_raw_conv,
+            "chat_type": "group",
+            "display_name": bare_raw_conv,
+            "topic": bare_raw_conv,
+            "sync_policy_effective": "full",
+        },
+        now_ms=2900,
+    )
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": raw_conv,
+            "chat_type": "group",
+            "display_name": raw_conv,
+            "topic": "8:orgid:99999999-9999-9999-9999-999999999999",
+            "sync_policy_effective": "full",
+            "last_message_preview": f"See {sp_url}",
+        },
+        now_ms=3000,
+    )
+    raw_sender_mri = "8:orgid:77777777-7777-7777-7777-777777777777"
+    repo.ingest_raw_messages(
+        raw_conv,
+        ACCOUNT_ID,
+        SELF_MRI,
+        [
+            {
+                "id": "9001",
+                "version": "9001",
+                "originalarrivaltime": "2026-06-05T10:00:00.000Z",
+                "from": raw_sender_mri,
+                "imdisplayname": raw_sender_mri,
+                "messagetype": "RichText/Html",
+                "content": f'<p>SecretLinkAlpha <a href="{sp_url}">doc</a> <img src="{ams_url}" alt="pic.png"></p>',
+                "properties": {},
+            },
+            {
+                "id": "9002",
+                "version": "9002",
+                "originalarrivaltime": "2026-06-05T10:01:00.000Z",
+                "from": ALICE_MRI,
+                "imdisplayname": ALICE_MRI,
+                "messagetype": "RichText/Html",
+                "content": f'<p>AliceLink <a href="{sp_url}">doc</a></p>',
+                "properties": {},
+            },
+        ],
+        now_ms=3000,
+    )
+
+    r_convs = client.get("/api/teams/conversations")
+    assert r_convs.status_code == 200
+    bare_row = next(c for c in r_convs.json()["data"]["items"] if c["conversationId"] == bare_raw_conv)
+    assert bare_row["displayName"] == "未命名群聊"
+    assert bare_row["topic"] is None
+    conv_row = next(c for c in r_convs.json()["data"]["items"] if c["conversationId"] == raw_conv)
+    assert not str(conv_row["displayName"] or "").startswith("19:")
+    assert conv_row["topic"] is None
+    assert "sharepoint.com" not in (conv_row["lastMessagePreview"] or "")
+
+    r_msgs = client.get(f"/api/teams/conversations/{raw_conv}/messages", params={"localOnly": "true"})
+    assert r_msgs.status_code == 200
+    msg_row = next(m for m in r_msgs.json()["data"]["items"] if m["messageId"] == 9001)
+    assert msg_row["senderMri"] == raw_sender_mri
+    assert msg_row["senderName"] is None
+    assert "sharepoint.com" not in (msg_row["contentText"] or "")
+    assert "sharepoint.com" not in (msg_row["contentHtml"] or "")
+    assert "asm.skype.com" not in (msg_row["contentHtml"] or "")
+
+    r_search = client.get("/api/teams/search", params={"q": "SecretLinkAlpha"})
+    assert r_search.status_code == 200
+    hits = [h for h in r_search.json()["data"]["items"] if h["conversationId"] == raw_conv]
+    assert len(hits) == 1
+    assert hits[0]["senderName"] is None
+    assert not str(hits[0]["conversationDisplayName"] or "").startswith("19:")
+    assert "sharepoint.com" not in (hits[0]["snippet"] or "")
+
+    r_act = client.get("/api/teams/contacts/1/activity")
+    assert r_act.status_code == 200
+    act_data = r_act.json()["data"]
+    assert act_data["primaryMri"] == ALICE_MRI
+    for conv in act_data["conversations"]:
+        assert "sharepoint.com" not in (conv.get("lastMessagePreview") or "")
+        assert not str(conv.get("displayName") or "").startswith(("8:", "19:", "48:"))
+
+
+def test_media_fetch_returns_410_when_message_recalled_mid_download(
+    m6_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P1-15: recalling or editing a message during media download aborts cache write with 410 Gone."""
+    client, repo, bridge, cfg, _ = m6_env
+    ams_url = "https://us-api.asm.skype.com/v1/objects/0-cus-d1-race/views/imgpsh_fullsize"
+    repo.ingest_raw_messages(
+        GROUP_CONV,
+        ACCOUNT_ID,
+        SELF_MRI,
+        [
+            {
+                "id": "9501",
+                "version": "9501",
+                "originalarrivaltime": "2026-06-05T11:00:00.000Z",
+                "from": ALICE_MRI,
+                "imdisplayname": "Alice Chen",
+                "messagetype": "RichText/Html",
+                "content": f'<p><img src="{ams_url}" alt="race.png"></p>',
+                "properties": {},
+            }
+        ],
+        now_ms=4000,
+    )
+    r_msgs = client.get(f"/api/teams/conversations/{GROUP_CONV}/messages", params={"localOnly": "true"})
+    assert r_msgs.status_code == 200
+    msg_9501 = next(m for m in r_msgs.json()["data"]["items"] if m["messageId"] == 9501)
+    att_id = msg_9501["attachments"][0]["id"]
+
+    async def _fetch_then_recall(url: str, *, auth_mode: str = "skypetoken") -> tuple[bytes, str]:
+        repo.ingest_raw_messages(
+            GROUP_CONV,
+            ACCOUNT_ID,
+            SELF_MRI,
+            [
+                {
+                    "id": "9501",
+                    "version": "9502",
+                    "originalarrivaltime": "2026-06-05T11:00:00.000Z",
+                    "from": ALICE_MRI,
+                    "imdisplayname": "Alice Chen",
+                    "messagetype": "RichText/Html",
+                    "content": "",
+                    "properties": {"deletetime": "2026-06-05T11:01:00.000Z"},
+                }
+            ],
+            now_ms=4100,
+        )
+        return (b"\x89PNG\r\n\x1a\nfake", "image/png")
+
+    monkeypatch.setattr(bridge, "fetch_media", _fetch_then_recall, raising=False)
+
+    r_media = client.get(f"/api/teams/media/{att_id}")
+    assert r_media.status_code == 410
+
+    att_row = repo.get_attachment(att_id)
+    assert att_row is not None
+    assert att_row["cache_path"] is None
+    media_dir = Path(cfg.sync_store_db_path).parent / "teams_media"
+    if media_dir.exists():
+        assert list(media_dir.rglob(f"*{att_id}*")) == []

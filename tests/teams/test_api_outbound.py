@@ -109,6 +109,7 @@ def outbound_env(
         auth_state="ok",
         now_ms=1000,
     )
+    fresh_now = int(time.time() * 1000)
     repo.upsert_conversation(
         {
             "account_id": ACCOUNT_ID,
@@ -118,7 +119,7 @@ def outbound_env(
             "member_count": 2,
             "sync_policy_effective": "full",
         },
-        now_ms=1000,
+        now_ms=fresh_now,
     )
     repo.replace_conversation_members(
         ACCOUNT_ID,
@@ -127,7 +128,7 @@ def outbound_env(
             {"mri": SELF_MRI, "display_name": "Bob", "role": "Admin"},
             {"mri": OTHER_MRI, "display_name": "Alice Chen", "role": "User"},
         ],
-        now_ms=1000,
+        now_ms=fresh_now,
     )
     repo.ingest_raw_messages(
         "19:group1@thread.v2",
@@ -446,3 +447,28 @@ def test_teams_outbound_worker_mounted_in_serve_api_never_lifespan() -> None:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
     ]
     assert "start_teams_outbound_worker" in called
+
+
+def test_consumed_proposal_id_discards_proposed_draft_on_manual_send(outbound_env) -> None:
+    client, _repo, store, _bridge, _cfg = outbound_env
+    proposal = store.enqueue_agent_proposal(
+        account_id=ACCOUNT_ID,
+        conversation_id="19:group1@thread.v2",
+        body_markdown="Draft reply from agent",
+        read_sources=["19:group1@thread.v2"],
+    )
+    prop_id = proposal["outbound_id"]
+
+    res = client.post(
+        "/api/teams/conversations/19:group1@thread.v2/send",
+        json={
+            "bodyMarkdown": "Edited reply sent manually",
+            "consumedProposalId": prop_id,
+        },
+    )
+    assert res.status_code == 200
+    assert res.json()["data"]["status"] == "queued"
+
+    consumed = store.get_outbound(prop_id)
+    assert consumed is not None
+    assert consumed["status"] == "discarded"

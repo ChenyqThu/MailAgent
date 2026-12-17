@@ -131,6 +131,7 @@ class TeamsSettingsBody(BaseModel):
     retentionDays: Optional[StrictInt] = Field(default=None, ge=1, le=3650)
     digestEnabled: Optional[StrictBool] = None
     digestModel: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    uiLanguage: Optional[Literal["zh-CN", "en-US"]] = None
 
 
 class TeamsSettingsData(BaseModel):
@@ -167,6 +168,7 @@ class TeamsConversationSummaryDto(BaseModel):
     teamName: Optional[str] = None
     hasExternalMembers: bool = False
     memberCount: int = 0
+    rosterKnown: bool = False
     serverReadHorizonId: Optional[int] = None
     localSeenThroughId: Optional[int] = None
     syncPolicyUser: Optional[TeamsSyncPolicy] = None
@@ -187,6 +189,8 @@ class TeamsConversationSummaryDto(BaseModel):
     teamsWebUrl: Optional[str] = None
     avatarUrl: Optional[str] = None
     avatarMembers: list[TeamsAvatarMemberDto] = Field(default_factory=list)
+    hasDraft: bool = False
+    draftPreview: Optional[str] = None
 
 
 class TeamsConversationListData(ListCoverageFields):
@@ -266,6 +270,7 @@ class TeamsAttachmentReadBody(BaseModel):
     offset: StrictInt = Field(default=0, ge=0)
     maxChars: StrictInt = Field(default=12000, ge=200, le=50000)
     includeImage: StrictBool = False
+    localOnly: StrictBool = True
 
 
 class TeamsAttachmentReadData(BaseModel):
@@ -378,6 +383,7 @@ class TeamsSearchHitDto(BaseModel):
     contentText: str
     snippet: str = ""
     source: Literal["local", "remote"] = "local"
+    aiPolicy: Optional[str] = None
     teamsWebUrl: Optional[str] = None
 
 
@@ -452,6 +458,8 @@ class TeamsSendBody(BaseModel):
     mentions: list[TeamsOutboundMentionDto] = Field(default_factory=list, max_length=50)
     attachments: list[TeamsSendAttachmentInput] = Field(default_factory=list, max_length=10)
     delaySeconds: Optional[StrictInt] = Field(default=None, ge=0, le=30)
+    audienceConfirmed: StrictBool = False
+    consumedProposalId: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
 class TeamsOutboundItemDto(BaseModel):
@@ -467,12 +475,21 @@ class TeamsOutboundItemDto(BaseModel):
     attachments: list[TeamsOutboundAttachmentDto] = Field(default_factory=list)
     origin: Literal["user", "agent"] = "user"
     status: TeamsOutboundStatus
+    approvedAtMs: Optional[int] = None
     sendAtMs: Optional[int] = None
     serverMessageId: Optional[int] = None
     errorCode: Optional[str] = None
     errorMessage: Optional[str] = None
     createdAtMs: int
     updatedAtMs: int
+    readSources: list[str] = Field(default_factory=list)
+    readSourceLabels: list[str] = Field(default_factory=list)
+    crossConversationWarning: Optional[bool] = None
+    detectedUrls: list[str] = Field(default_factory=list)
+    requiresAudienceConfirm: Optional[bool] = None
+    rosterKnown: Optional[bool] = None
+    memberCount: Optional[int] = None
+    hasExternalMembers: Optional[bool] = None
 
 
 class TeamsOutboundListData(ListCoverageFields):
@@ -512,6 +529,7 @@ class TeamsDigestItemDto(BaseModel):
     lastMessageId: int
     memberMessageIds: list[int] = Field(default_factory=list)
     segmenterVersion: int
+    digestKind: Literal["unread", "today"] = "unread"
     status: Literal["open", "closed"]
     aiSummary: Optional[str] = None
     aiTopics: list[dict[str, Any]] = Field(default_factory=list)
@@ -533,6 +551,9 @@ class TeamsDigestGenerateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     unreadAfterId: Optional[int] = Field(default=None, ge=0)
+    kind: Literal["unread", "today"] = "unread"
+    todayStartMs: Optional[StrictInt] = Field(default=None, ge=0)
+    locale: Optional[str] = Field(default=None, max_length=16)
     force: StrictBool = False
 
 
@@ -615,6 +636,8 @@ class TeamsProposalApproveBody(BaseModel):
     bodyMarkdown: Optional[str] = Field(default=None, max_length=20000)
     delaySeconds: Optional[StrictInt] = Field(default=None, ge=0, le=30)
     audienceConfirmed: StrictBool = False
+    consumedProposalId: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    crossConversationConfirmed: StrictBool = False
 
 
 class TeamsProposalApproveData(TeamsOutboundItemDto):
@@ -624,9 +647,11 @@ class TeamsProposalApproveData(TeamsOutboundItemDto):
     chatType: str = ""
     memberCount: int = 0
     hasExternalMembers: bool = False
+    rosterKnown: bool = False
     requiresAudienceConfirm: bool = False
     crossConversationWarning: bool = False
     readSources: list[str] = Field(default_factory=list)
+    readSourceLabels: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     detectedUrls: list[str] = Field(default_factory=list)
     resolvedMentions: list[TeamsOutboundMentionDto] = Field(default_factory=list)
@@ -650,9 +675,19 @@ class TeamsSendApprovedBody(BaseModel):
     contentHash: str = Field(..., min_length=64, max_length=64)
     idempotencyKey: str = Field(..., min_length=1, max_length=128)
     approvalToken: str = Field(..., min_length=64, max_length=128)
+    approvalContextHash: Optional[str] = Field(default=None, min_length=64, max_length=64)
     expiresAt: StrictInt
     audienceConfirmed: StrictBool = False
+    crossConversationConfirmed: StrictBool = False
     delaySeconds: Optional[StrictInt] = Field(default=None, ge=0, le=30)
+
+
+class TeamsOutboundRetryBody(BaseModel):
+    """Optional request body for `POST /api/teams/outbound/{outbound_id}/retry`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    audienceConfirmed: StrictBool = False
 
 
 class TeamsSendApprovedData(TeamsOutboundItemDto):
@@ -662,6 +697,7 @@ class TeamsSendApprovedData(TeamsOutboundItemDto):
     chatType: str = ""
     memberCount: int = 0
     hasExternalMembers: bool = False
+    rosterKnown: bool = False
     requiresAudienceConfirm: bool = False
     crossConversationWarning: bool = False
     detectedUrls: list[str] = Field(default_factory=list)
@@ -670,6 +706,39 @@ class TeamsSendApprovedData(TeamsOutboundItemDto):
     scheduled: bool = False
     sent: bool = False
     undoWindowSeconds: int = 0
+
+
+class TeamsOutboundPreflightBody(BaseModel):
+    """Request body for `POST /api/teams/outbound/preflight`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversationId: str = Field(..., min_length=1, max_length=256)
+    replyRootId: Optional[StrictPositiveSQLiteId] = None
+    quotedMessageId: Optional[StrictPositiveSQLiteId] = None
+    bodyMarkdown: str = Field(default="", max_length=20000)
+    mentions: list[TeamsProposalMentionInput] = Field(default_factory=list, max_length=50)
+    readSources: Optional[list[str]] = Field(default=None, max_length=200)
+    proposedOutboundId: Optional[str] = Field(default=None, max_length=128)
+
+
+class TeamsOutboundPreflightData(BaseModel):
+    """Authoritative pre-approval evaluation for `POST /api/teams/outbound/preflight`."""
+
+    accountId: str = ""
+    conversationId: str
+    conversationName: str = ""
+    chatType: str = ""
+    memberCount: int = 0
+    hasExternalMembers: bool = False
+    rosterKnown: bool = False
+    requiresAudienceConfirm: bool = False
+    crossConversationWarning: bool = False
+    readSources: list[str] = Field(default_factory=list)
+    readSourceLabels: list[str] = Field(default_factory=list)
+    detectedUrls: list[str] = Field(default_factory=list)
+    resolvedMentions: list[TeamsOutboundMentionDto] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class TeamsWatchBody(BaseModel):
@@ -1035,13 +1104,57 @@ class TeamsEnsureOneOnOneData(BaseModel):
     conversation: Optional[TeamsConversationSummaryDto] = None
 
 
+class TeamsConversationMembersData(BaseModel):
+    """Payload for `GET` / `POST /api/teams/conversations/{conversation_id}/members`."""
+
+    conversationId: str
+    chatType: TeamsChatType
+    rosterKnown: bool = False
+    memberCount: int = 0
+    hasExternalMembers: bool = False
+    syncedRemote: bool = False
+    items: list[TeamsConversationMemberDto] = Field(default_factory=list)
+
+
+class TeamsPersonSuggestionDto(BaseModel):
+    """Directory person hit returned by `GET /api/teams/people/search`."""
+
+    mri: str
+    displayName: str
+    email: Optional[str] = None
+    jobTitle: Optional[str] = None
+    department: Optional[str] = None
+    companyName: Optional[str] = None
+    isExternal: bool = False
+    avatarUrl: Optional[str] = None
+
+
+class TeamsPeopleSearchData(ListCoverageFields):
+    """Payload for `GET /api/teams/people/search`."""
+
+    query: str
+    remoteIncluded: bool = False
+    items: list[TeamsPersonSuggestionDto] = Field(default_factory=list)
+
+
+class TeamsAddMembersBody(BaseModel):
+    """Human-only request body for `POST /api/teams/conversations/{conversation_id}/members`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mris: list[str] = Field(..., min_length=1, max_length=20)
+    shareHistoryMode: Literal["all", "none", "days"] = "all"
+    shareHistoryDays: StrictInt = Field(default=1, ge=1, le=365)
+
+
 __all__ = [
     "TeamsAccountSummaryDto",
+    "TeamsAddMembersBody",
     "TeamsAiPolicy",
     "TeamsAttachmentDto",
+    "TeamsAttachmentKind",
     "TeamsAttachmentReadBody",
     "TeamsAttachmentReadData",
-    "TeamsAttachmentKind",
     "TeamsAttachmentStageBody",
     "TeamsAttachmentStageData",
     "TeamsAttentionItemDto",
@@ -1065,6 +1178,7 @@ __all__ = [
     "TeamsConversationFilter",
     "TeamsConversationListData",
     "TeamsConversationMemberDto",
+    "TeamsConversationMembersData",
     "TeamsConversationPolicyBody",
     "TeamsConversationPolicyData",
     "TeamsConversationSummaryDto",
@@ -1099,7 +1213,12 @@ __all__ = [
     "TeamsOutboundItemDto",
     "TeamsOutboundListData",
     "TeamsOutboundMentionDto",
+    "TeamsOutboundPreflightBody",
+    "TeamsOutboundPreflightData",
+    "TeamsOutboundRetryBody",
     "TeamsOutboundStatus",
+    "TeamsPeopleSearchData",
+    "TeamsPersonSuggestionDto",
     "TeamsProposalApproveBody",
     "TeamsProposalApproveData",
     "TeamsProposalAttachmentInput",

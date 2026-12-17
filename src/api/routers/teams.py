@@ -29,7 +29,7 @@ import re
 import secrets
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Optional, Sequence
 from urllib.parse import quote, urlparse
 
 from bs4 import BeautifulSoup, NavigableString, Tag
@@ -43,6 +43,7 @@ from src.api.deps import get_settings
 from src.api.schemas.envelope import SuccessEnvelope
 from src.api.schemas.teams import (
     TeamsAccountSummaryDto,
+    TeamsAddMembersBody,
     TeamsAttachmentDto,
     TeamsAttachmentReadBody,
     TeamsAttachmentReadData,
@@ -67,6 +68,7 @@ from src.api.schemas.teams import (
     TeamsConversationFilter,
     TeamsConversationListData,
     TeamsConversationMemberDto,
+    TeamsConversationMembersData,
     TeamsConversationPolicyBody,
     TeamsConversationPolicyData,
     TeamsConversationSummaryDto,
@@ -98,6 +100,11 @@ from src.api.schemas.teams import (
     TeamsOutboundItemDto,
     TeamsOutboundListData,
     TeamsOutboundMentionDto,
+    TeamsOutboundPreflightBody,
+    TeamsOutboundPreflightData,
+    TeamsOutboundRetryBody,
+    TeamsPeopleSearchData,
+    TeamsPersonSuggestionDto,
     TeamsProposalApproveBody,
     TeamsProposalApproveData,
     TeamsProposalCreateBody,
@@ -123,6 +130,11 @@ from src.api.schemas.teams import (
 )
 from src.repository.attachment_store import AttachmentStore
 from src.teams.constants import DEFAULT_TEAMS_DIGEST_MODEL
+from src.teams.public_sanitize import (
+    clean_teams_public_label,
+    is_sensitive_teams_url,
+    redact_teams_sensitive_urls,
+)
 
 if TYPE_CHECKING:
     from src.config import Config
@@ -320,7 +332,7 @@ def get_teams_digest_engine(
     """Return a TeamsDigestEngine backed by `teams_store.db` + optional `sync_store.db`."""
     from src.teams.digest import TeamsDigestEngine
 
-    return TeamsDigestEngine(repo, sync_store_db_path=str(cfg.sync_store_db_path))
+    return TeamsDigestEngine(repo, sync_store_db_path=str(cfg.sync_store_db_path), cfg=cfg)
 
 
 def _optional_library_service(sync_store_db_path: str, *, create_if_missing: bool = False) -> Any:
@@ -532,20 +544,29 @@ def sanitize_teams_html(
     attachments: list[dict[str, Any]] | list[Any],
     *,
     deleted_at_ms: Optional[int] = None,
+    mentions: Sequence[Any] = (),
+    self_mri: Optional[str] = None,
+    mentions_me: bool = False,
 ) -> Optional[str]:
-    """Sanitize raw Teams HTML and rewrite remote AMS image URLs to `/api/teams/media/{id}`.
-
-    Security guarantees:
-      - Returns ``None`` for deleted tombstones.
-      - Strips all ``<script>``, ``<style>``, ``<iframe>``, ``<svg>``, ``on*``, ``style``,
-        and ``javascript:`` / ``data:`` URLs.
-      - Replaces inline Emoji ``<img>`` tags with their ``alt`` text (zero external CDN requests).
-      - Rewrites matched AMS ``<img>`` ``src`` to ``/api/teams/media/{attachment_id}``.
-      - Strips/replaces any unmatched external ``<img src>`` so the renderer NEVER receives
-        remote AMS URLs, tokens, or unproxied tracking pixels.
-    """
+    """Sanitize raw Teams HTML and rewrite remote AMS image URLs to `/api/teams/media/{id}`."""
     if deleted_at_ms is not None or not content_html:
         return None
+
+    from src.teams.normalizer import normalize_mri as _norm_mri
+
+    norm_self_mri = _norm_mri(self_mri) if self_mri else None
+    mention_by_ordinal: dict[int, dict[str, Any]] = {}
+    for m in mentions or ():
+        ord_raw = _get(m, "ordinal")
+        if ord_raw is not None:
+            try:
+                mention_by_ordinal[int(ord_raw)] = {
+                    "mention_type": str(_get(m, "mention_type") or _get(m, "mentionType") or "person"),
+                    "target_mri": _norm_mri(_get(m, "target_mri") or _get(m, "targetMri")),
+                    "display_text": str(_get(m, "display_text") or _get(m, "displayText") or ""),
+                }
+            except (TypeError, ValueError):
+                pass
 
     url_to_att_id: dict[str, int] = {}
     object_id_to_att_id: dict[str, int] = {}
@@ -576,6 +597,51 @@ def sanitize_teams_html(
         if name in _DANGEROUS_HTML_TAGS:
             tag.decompose()
 
+    # 1b. Convert Teams schema.skype.com/Mention spans and <at> elements into styled mention pills
+    for tag in list(soup.find_all(True)):
+        if not isinstance(tag, Tag) or tag.parent is None:
+            continue
+        name = (tag.name or "").lower()
+        itemtype = str(tag.get("itemtype") or "").lower()
+        if tag.name == "readonly" and "schema.skype.com/mention" in itemtype:
+            continue
+        is_mention_tag = (
+            (name == "span" and "schema.skype.com/mention" in itemtype)
+            or name == "at"
+        )
+        if not is_mention_tag:
+            continue
+        txt = tag.get_text(" ", strip=True)
+        if not txt:
+            continue
+        is_me = False
+        raw_itemid = tag.get("itemid")
+        matched_m: Optional[dict[str, Any]] = None
+        if raw_itemid is not None:
+            try:
+                matched_m = mention_by_ordinal.get(int(str(raw_itemid).strip()))
+            except (TypeError, ValueError):
+                matched_m = None
+        if matched_m is not None:
+            mtype = str(matched_m.get("mention_type") or "person")
+            tmri = matched_m.get("target_mri")
+            if mtype in ("everyone", "team", "channel"):
+                is_me = True
+            elif norm_self_mri and tmri and norm_self_mri == tmri:
+                is_me = True
+        elif mentions_me and len(mention_by_ordinal) <= 1:
+            is_me = True
+
+        mention_span = soup.new_tag("span")
+        mention_span.attrs = {
+            "class": "teams-mention",
+            "data-teams-mention": "1",
+            "data-teams-mention-me": "1" if is_me else "0",
+        }
+        display_label = txt if txt.startswith("@") else f"@{txt}"
+        mention_span.string = redact_teams_sensitive_urls(display_label)
+        tag.replace_with(mention_span)
+
     # 2. Process remaining tags: unwrap disallowed, sanitize attrs, rewrite <img>
     for tag in list(soup.find_all(True)):
         if not isinstance(tag, Tag) or tag.parent is None:
@@ -584,6 +650,14 @@ def sanitize_teams_html(
 
         if name not in _ALLOWED_HTML_TAGS:
             tag.unwrap()
+            continue
+
+        if name == "span" and tag.get("data-teams-mention") == "1":
+            tag.attrs = {
+                "class": "teams-mention",
+                "data-teams-mention": "1",
+                "data-teams-mention-me": "1" if tag.get("data-teams-mention-me") == "1" else "0",
+            }
             continue
 
         if name == "blockquote":
@@ -635,27 +709,55 @@ def sanitize_teams_html(
             for safe_k in ("alt", "title", "width", "height"):
                 val = tag.get(safe_k)
                 if val is not None:
-                    new_attrs[safe_k] = val
+                    if safe_k in ("alt", "title") and isinstance(val, str):
+                        cleaned_attr = redact_teams_sensitive_urls(val)
+                        new_attrs[safe_k] = clean_teams_public_label(cleaned_attr, fallback="[图片]" if safe_k == "alt" else "")
+                    else:
+                        new_attrs[safe_k] = val
             tag.attrs = new_attrs
             continue
 
         # Generic allowed tag: keep only safe attributes
         cleaned_attrs: dict[str, Any] = {}
+        drop_sensitive_link = False
         for attr_k, attr_v in list(tag.attrs.items()):
             k_lower = attr_k.lower()
             if k_lower.startswith("on") or k_lower == "style":
                 continue
             if k_lower in _GLOBAL_SAFE_ATTRS:
-                cleaned_attrs[attr_k] = attr_v
+                if k_lower in ("alt", "title") and isinstance(attr_v, str):
+                    cleaned_attrs[attr_k] = redact_teams_sensitive_urls(attr_v)
+                else:
+                    cleaned_attrs[attr_k] = attr_v
             elif name == "a" and k_lower == "href":
                 href = str(attr_v or "").strip()
+                if is_sensitive_teams_url(href):
+                    drop_sensitive_link = True
+                    break
                 scheme = urlparse(href).scheme.lower()
                 if scheme in ("http", "https", "mailto"):
                     cleaned_attrs["href"] = href
                     cleaned_attrs["rel"] = "noopener noreferrer"
                     cleaned_attrs["target"] = "_blank"
 
+        if drop_sensitive_link:
+            inner_text = tag.get_text(" ", strip=True)
+            safe_label = (
+                "[Teams 链接]"
+                if (not inner_text or is_sensitive_teams_url(inner_text))
+                else redact_teams_sensitive_urls(inner_text)
+            )
+            tag.replace_with(NavigableString(safe_label))
+            continue
+
         tag.attrs = cleaned_attrs
+
+    for text_node in list(soup.find_all(string=True)):
+        if isinstance(text_node, NavigableString):
+            raw_txt = str(text_node)
+            redacted_txt = redact_teams_sensitive_urls(raw_txt)
+            if redacted_txt != raw_txt:
+                text_node.replace_with(NavigableString(redacted_txt))
 
     return str(soup)
 
@@ -684,9 +786,33 @@ def _conversation_to_dto(row: Any) -> TeamsConversationSummaryDto:
         or _get(row, "topic")
         or ""
     )
-    display_name = str(raw_name).strip()
-    if not display_name or display_name.lower().startswith(("19:", "48:", "8:")):
-        display_name = _fallback_chat_title(chat_type)
+    display_name = clean_teams_public_label(
+        str(raw_name),
+        fallback=_fallback_chat_title(chat_type),
+    )
+    raw_topic = _get(row, "topic")
+    topic = (
+        clean_teams_public_label(str(raw_topic), fallback="") or None
+        if raw_topic is not None
+        else None
+    )
+    raw_team_name = _get(row, "team_name")
+    team_name = (
+        clean_teams_public_label(str(raw_team_name), fallback="") or None
+        if raw_team_name is not None
+        else None
+    )
+    raw_preview = _get(row, "last_message_preview")
+    last_message_preview = (
+        redact_teams_sensitive_urls(str(raw_preview)) if raw_preview is not None else None
+    )
+    member_count = int(_get(row, "member_count", 0) or 0)
+    roster_known_raw = _get(row, "roster_known")
+    roster_known = (
+        bool(roster_known_raw)
+        if roster_known_raw is not None
+        else (chat_type == "notes" or member_count > 0)
+    )
 
     peer_mri = _get(row, "peer_mri")
     avatar_source_url = _get(row, "avatar_source_url")
@@ -700,7 +826,7 @@ def _conversation_to_dto(row: Any) -> TeamsConversationSummaryDto:
     avatar_members = [
         TeamsAvatarMemberDto(
             mri=str(_get(m, "mri", "")),
-            displayName=_get(m, "display_name"),
+            displayName=clean_teams_public_label(_get(m, "display_name"), fallback="") or None,
             avatarUrl=f"/api/teams/avatars/user?mri={quote(str(_get(m, 'mri', '')), safe='')}"
             if _get(m, "mri")
             else None,
@@ -714,18 +840,23 @@ def _conversation_to_dto(row: Any) -> TeamsConversationSummaryDto:
     last_msg_id = _get(row, "last_message_id")
     watermark = max(int(local_seen or 0), int(server_horizon or 0))
     is_unread = bool(last_msg_id is not None and int(last_msg_id) > watermark)
+    raw_draft = _get(row, "composer_draft")
+    draft_str = str(raw_draft).strip() if raw_draft is not None else ""
+    has_draft = bool(draft_str)
+    draft_preview = re.sub(r"\s+", " ", draft_str)[:80] if has_draft else None
 
     return TeamsConversationSummaryDto(
         accountId=account_id,
         conversationId=conv_id,
         chatType=chat_type,  # type: ignore[arg-type]
-        topic=_get(row, "topic"),
+        topic=topic,
         displayName=display_name,
         tenantId=tenant_id,
         teamId=team_id,
-        teamName=_get(row, "team_name"),
+        teamName=team_name,
         hasExternalMembers=bool(_get(row, "has_external_members", 0)),
-        memberCount=int(_get(row, "member_count", 0) or 0),
+        memberCount=member_count,
+        rosterKnown=roster_known,
         serverReadHorizonId=server_horizon,
         localSeenThroughId=local_seen,
         syncPolicyUser=_get(row, "sync_policy_user"),
@@ -739,7 +870,7 @@ def _conversation_to_dto(row: Any) -> TeamsConversationSummaryDto:
         unreadMentionCount=int(_get(row, "unread_mention_count", 0) or 0),
         lastMessageId=last_msg_id,
         lastMessageAtMs=_get(row, "last_message_at_ms"),
-        lastMessagePreview=_get(row, "last_message_preview"),
+        lastMessagePreview=last_message_preview,
         lastSyncedAtMs=_get(row, "last_synced_at_ms"),
         accessStatus=str(_get(row, "access_status") or "ok"),
         updatedAtMs=int(_get(row, "updated_at_ms", 0) or 0),
@@ -752,6 +883,8 @@ def _conversation_to_dto(row: Any) -> TeamsConversationSummaryDto:
         ),
         avatarUrl=avatar_url,
         avatarMembers=avatar_members,
+        hasDraft=has_draft,
+        draftPreview=draft_preview,
     )
 
 
@@ -772,11 +905,17 @@ def _attachment_to_dto(
         lib_file_id = int(archived_info["file_id"])
         raw_path = archived_info.get("virtual_path")
         lib_path = str(raw_path) if raw_path is not None else None
+    raw_name = _get(att, "name")
+    att_name = (
+        clean_teams_public_label(str(raw_name), fallback="附件" if kind == "file" else "媒体")
+        if raw_name is not None
+        else None
+    )
     return TeamsAttachmentDto(
         id=att_id,
         ordinal=int(_get(att, "ordinal", 0) or 0),
         kind=kind,  # type: ignore[arg-type]
-        name=_get(att, "name"),
+        name=att_name,
         mime=_get(att, "mime"),
         sizeBytes=_get(att, "size_bytes"),
         cacheState=cache_state,  # type: ignore[arg-type]
@@ -811,11 +950,17 @@ def _message_to_dto(
     raw_mentions = _get(msg, "mentions") or []
     raw_replies = _get(msg, "replies") or []
     deleted_at_ms = _get(msg, "deleted_at_ms")
+    acct_id_str = str(_get(msg, "account_id") or "")
+    self_mri_derived = acct_id_str.split(":", 1)[1].strip() if ":" in acct_id_str else None
+    mentions_me_val = bool(_get(msg, "mentions_me", 0))
 
     content_html = sanitize_teams_html(
         _get(msg, "content_html"),
         raw_atts,
         deleted_at_ms=deleted_at_ms,
+        mentions=raw_mentions,
+        self_mri=self_mri_derived,
+        mentions_me=mentions_me_val,
     )
 
     mentions = [
@@ -823,7 +968,7 @@ def _message_to_dto(
             ordinal=int(_get(m, "ordinal", 0) or 0),
             mentionType=str(_get(m, "mention_type", "person")),  # type: ignore[arg-type]
             targetMri=_get(m, "target_mri"),
-            displayText=str(_get(m, "display_text") or ""),
+            displayText=clean_teams_public_label(_get(m, "display_text"), fallback=""),
         )
         for m in raw_mentions
     ]
@@ -867,17 +1012,21 @@ def _message_to_dto(
         kind=str(_get(msg, "kind", "user")),  # type: ignore[arg-type]
         messageType=str(_get(msg, "message_type", "Text")),
         senderMri=_get(msg, "sender_mri"),
-        senderName=_get(msg, "sender_name"),
+        senderName=clean_teams_public_label(_get(msg, "sender_name"), fallback="") or None,
         isFromMe=bool(_get(msg, "is_from_me", 0)),
         sentAtMs=int(_get(msg, "sent_at_ms")),
         editedAtMs=_get(msg, "edited_at_ms"),
         deletedAtMs=deleted_at_ms,
-        subject=_get(msg, "subject"),
+        subject=clean_teams_public_label(_get(msg, "subject"), fallback="") or None,
         importance=_get(msg, "importance"),
-        contentText=str(_get(msg, "content_text") or ""),
+        contentText=redact_teams_sensitive_urls(str(_get(msg, "content_text") or "")),
         contentHtml=content_html,
         quotedMessageId=_get(msg, "quoted_message_id"),
-        quotedPreview=_get(msg, "quoted_preview"),
+        quotedPreview=(
+            redact_teams_sensitive_urls(str(_get(msg, "quoted_preview")))
+            if _get(msg, "quoted_preview") is not None
+            else None
+        ),
         mentionsMe=bool(_get(msg, "mentions_me", 0)),
         hasAttachments=bool(_get(msg, "has_attachments", 0)),
         mentions=mentions,
@@ -1116,7 +1265,12 @@ async def get_teams_status(
                         p2=int(qd.get("p2", 0) or 0),
                     )
                 b_acc = health.get("account")
-                if account_dto is None and isinstance(b_acc, dict) and b_acc.get("userMri"):
+                if str(health.get("authState") or "").upper() == "AUTH_REQUIRED":
+                    await asyncio.to_thread(repo.disconnect_all_accounts)
+                    account_dto = None
+                    attention_count = 0
+                    conversation_count = 0
+                elif account_dto is None and isinstance(b_acc, dict) and b_acc.get("userMri"):
                     tenant_id = str(b_acc.get("tenantId") or "")
                     user_mri = str(b_acc.get("userMri") or "")
                     account_dto = TeamsAccountSummaryDto(
@@ -1289,6 +1443,12 @@ async def update_teams_settings(
     def _persist() -> dict[str, Any]:
         if "enabled" in fields_set and body.enabled is not None:
             repo.set_sync_state("teams.enabled", "true" if body.enabled else "false")
+            if body.enabled is False:
+                repo.set_sync_state("teams.sync_paused", "true")
+                repo.cancel_queued_outbound(
+                    error_code="E_DISABLED",
+                    error_message="Teams integration is disabled",
+                )
             if hasattr(cfg, "teams_enabled"):
                 try:
                     setattr(cfg, "teams_enabled", bool(body.enabled))
@@ -1330,20 +1490,42 @@ async def update_teams_settings(
             cleaned_model = body.digestModel.strip()
             if cleaned_model:
                 repo.set_sync_state("teams.digest_model", cleaned_model)
+        if "uiLanguage" in fields_set and body.uiLanguage is not None:
+            repo.set_sync_state(
+                "teams.ui_language",
+                "en-US" if body.uiLanguage == "en-US" else "zh-CN",
+            )
         return _read_runtime_settings(repo, cfg)
 
     runtime = await asyncio.to_thread(_persist)
 
+    from src.teams.bridge_client import TeamsBridgeError  # noqa: PLC0415
+
+    def _is_bridge_offline(exc: TeamsBridgeError) -> bool:
+        return exc.code == "NETWORK_ERROR" or (
+            exc.code == "AUTH_REQUIRED" and "unavailable" in str(exc.message).lower()
+        )
+
     bridge_synced = False
-    if "syncPaused" in fields_set and body.syncPaused is not None and runtime["enabled"]:
+    if "enabled" in fields_set and body.enabled is False:
+        try:
+            await bridge.pause_sync()
+            bridge_synced = True
+        except TeamsBridgeError as exc:
+            if not _is_bridge_offline(exc):
+                raise _map_bridge_error(exc) from exc
+            logger.debug(f"[teams] bridge pause sync on disable skipped (offline): {exc.code}")
+    elif "syncPaused" in fields_set and body.syncPaused is not None and runtime["enabled"]:
         try:
             if body.syncPaused:
                 await bridge.pause_sync()
             else:
                 await bridge.resume_sync()
             bridge_synced = True
-        except Exception as exc:  # noqa: BLE001 — bridge may not be running yet
-            logger.debug(f"[teams] bridge pause/resume sync skipped: {exc.__class__.__name__}")
+        except TeamsBridgeError as exc:
+            if not _is_bridge_offline(exc):
+                raise _map_bridge_error(exc) from exc
+            logger.debug(f"[teams] bridge pause/resume sync skipped (offline): {exc.code}")
             bridge_synced = False
 
     data = TeamsSettingsData(
@@ -1424,6 +1606,169 @@ async def list_teams_conversations(
     )
 
 
+def _member_rows_to_dtos(rows: Sequence[Any]) -> list[TeamsConversationMemberDto]:
+    return [
+        TeamsConversationMemberDto(
+            mri=str(_get(m, "mri")),
+            displayName=clean_teams_public_label(_get(m, "display_name"), fallback="") or None,
+            email=_get(m, "email"),
+            role=_get(m, "role"),
+            isExternal=bool(_get(m, "is_external", 0)),
+            isBot=bool(_get(m, "is_bot", 0)),
+            resolvedAtMs=int(_get(m, "resolved_at_ms", 0) or 0),
+        )
+        for m in rows
+    ]
+
+
+def _parse_flag(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val or "").strip().lower() in ("1", "true", "yes")
+
+
+async def _hydrate_conversation_roster_from_bridge(
+    repo: "TeamsRepository",
+    bridge: "TeamsBridgeClient",
+    acct_row: Optional[Any],
+    conv_row: Any,
+    *,
+    priority: str = "p0",
+) -> bool:
+    """Hydrate conversation members from local synthesis (1:1) or Teams Bridge roster + profiles."""
+    from src.teams.normalizer import normalize_mri
+
+    conv_id = str(_get(conv_row, "conversation_id") or "")
+    acct_id = str(_get(conv_row, "account_id") or "")
+    chat_type = str(_get(conv_row, "chat_type") or "group")
+    if not conv_id or not acct_id:
+        return False
+
+    if chat_type == "oneOnOne":
+        synthesized = await asyncio.to_thread(repo.ensure_one_on_one_members, conv_id, acct_id)
+        return len(synthesized) > 0
+
+    if chat_type not in ("group", "meeting", "channel"):
+        return False
+
+    roster_resp = await bridge.get_roster(conv_id, priority=priority)
+    raw_members = roster_resp.get("members") if isinstance(roster_resp, dict) else None
+    if not isinstance(raw_members, list) or not raw_members:
+        return False
+
+    member_mris: list[str] = []
+    for rm in raw_members:
+        if not isinstance(rm, dict):
+            continue
+        mri = normalize_mri(rm.get("id") or rm.get("rawId") or rm.get("mri"))
+        if mri:
+            member_mris.append(mri)
+
+    cached_profiles = await asyncio.to_thread(repo.get_cached_persons, member_mris) if member_mris else {}
+    missing_mris = [
+        mri
+        for mri in dict.fromkeys(member_mris)
+        if mri not in cached_profiles and not mri.startswith("28:")
+    ]
+    if missing_mris and hasattr(bridge, "resolve_profiles"):
+        try:
+            prof_resp = await bridge.resolve_profiles(missing_mris[:50], priority=priority)
+            raw_profiles = prof_resp.get("profiles") if isinstance(prof_resp, dict) else None
+            if isinstance(raw_profiles, dict):
+                to_cache: list[dict[str, Any]] = []
+                ts_now = int(time.time() * 1000)
+                for pmri, pinfo in raw_profiles.items():
+                    if not isinstance(pinfo, dict):
+                        continue
+                    norm_pmri = normalize_mri(pmri or pinfo.get("mri"))
+                    if not norm_pmri:
+                        continue
+                    to_cache.append(
+                        {
+                            "mri": norm_pmri,
+                            "object_id": pinfo.get("objectId"),
+                            "display_name": pinfo.get("displayName"),
+                            "email": pinfo.get("email") or pinfo.get("mail"),
+                            "job_title": pinfo.get("jobTitle"),
+                            "department": pinfo.get("department"),
+                            "company_name": pinfo.get("companyName"),
+                            "is_external": bool(pinfo.get("isExternal")),
+                            "resolved_at_ms": ts_now,
+                        }
+                    )
+                if to_cache:
+                    await asyncio.to_thread(repo.upsert_person_cache, to_cache)
+                    cached_profiles = await asyncio.to_thread(repo.get_cached_persons, member_mris)
+        except Exception as exc:  # noqa: BLE001 — optional profile enrichment
+            logger.debug(f"[teams] roster profile resolve skipped: {exc}")
+
+    ts_now = int(time.time() * 1000)
+    self_mri = normalize_mri(_get(acct_row, "user_mri")) if acct_row else ""
+    tenant_id = str(_get(acct_row, "tenant_id") or "").strip().lower() if acct_row else ""
+    norm_members: list[dict[str, Any]] = []
+    all_resolved = True
+    for rm in raw_members:
+        if not isinstance(rm, dict):
+            continue
+        mri = normalize_mri(rm.get("id") or rm.get("rawId") or rm.get("mri"))
+        if not mri:
+            continue
+        is_bot = mri.startswith("28:")
+        cached = cached_profiles.get(mri) or {}
+        explicit_ext = rm.get("isExternal") if "isExternal" in rm else rm.get("is_external")
+        explicit_guest = rm.get("isGuest") if "isGuest" in rm else rm.get("is_guest")
+        member_tenant = str(rm.get("tenantId") or rm.get("tenant_id") or "").strip().lower()
+        member_email = str(rm.get("email") or cached.get("email") or "").strip()
+        user_type = str(rm.get("userType") or rm.get("user_type") or "").strip().lower()
+        tenant_mismatch = bool(member_tenant and tenant_id and member_tenant != tenant_id)
+        tenant_match = bool(member_tenant and tenant_id and member_tenant == tenant_id)
+        is_ext = bool(
+            _parse_flag(explicit_ext)
+            or _parse_flag(explicit_guest)
+            or user_type == "guest"
+            or tenant_mismatch
+            or mri.startswith(("8:teamsvisitor:", "8:live:", "8:skypeid:"))
+            or "#ext#" in member_email.lower()
+            or bool(cached.get("is_external"))
+        )
+        is_resolved = bool(
+            is_ext
+            or is_bot
+            or (self_mri and mri == self_mri)
+            or isinstance(explicit_ext, bool)
+            or (tenant_match and user_type != "guest")
+            or bool(cached)
+        )
+        if not is_resolved:
+            all_resolved = False
+        norm_members.append(
+            {
+                "mri": mri,
+                "display_name": cached.get("display_name") or rm.get("friendlyName") or rm.get("displayName") or None,
+                "email": member_email or None,
+                "role": rm.get("role"),
+                "tenant_id": member_tenant or None,
+                "user_type": user_type or None,
+                "is_guest": _parse_flag(explicit_guest),
+                "is_external": is_ext if is_resolved else None,
+                "external_resolved": is_resolved,
+                "is_bot": is_bot,
+                "resolved_at_ms": ts_now,
+            }
+        )
+    if not norm_members:
+        return False
+    await asyncio.to_thread(
+        repo.upsert_conversation_members,
+        acct_id,
+        conv_id,
+        norm_members,
+        all_external_resolved=all_resolved,
+        now_ms=ts_now,
+    )
+    return True
+
+
 @router.get(
     "/conversations/{conversation_id}",
     response_model=SuccessEnvelope[TeamsConversationDetailData],
@@ -1433,7 +1778,9 @@ async def get_teams_conversation_detail(
     conversation_id: str,
     request: Request,
     account_id: Optional[str] = Query(None, alias="accountId"),
+    cfg: "Config" = Depends(get_settings),
     repo: "TeamsRepository" = Depends(get_teams_repo),
+    bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
 ) -> Any:
     """Get conversation metadata, sync/AI policy, and member roster."""
     conv = await asyncio.to_thread(repo.get_conversation, conversation_id, account_id=account_id)
@@ -1443,28 +1790,60 @@ async def get_teams_conversation_detail(
             f"Teams conversation {conversation_id!r} not found",
             source="sqlite",
         )
+    resolved_account_id = str(_get(conv, "account_id"))
+    chat_type = str(_get(conv, "chat_type") or "group")
     members_rows = await asyncio.to_thread(
         repo.get_conversation_members,
         conversation_id,
-        account_id=_get(conv, "account_id"),
+        account_id=resolved_account_id,
     )
+    if not members_rows:
+        if chat_type == "oneOnOne":
+            members_rows = await asyncio.to_thread(
+                repo.ensure_one_on_one_members,
+                conversation_id,
+                resolved_account_id,
+            )
+            conv = await asyncio.to_thread(
+                repo.get_conversation,
+                conversation_id,
+                account_id=resolved_account_id,
+            ) or conv
+        elif chat_type in ("group", "meeting", "channel"):
+            runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+            if runtime["enabled"] and not runtime["sync_paused"]:
+                acct_row = await asyncio.to_thread(repo.get_primary_account)
+                try:
+                    hydrated = await asyncio.wait_for(
+                        _hydrate_conversation_roster_from_bridge(
+                            repo,
+                            bridge,
+                            acct_row,
+                            conv,
+                            priority="p0",
+                        ),
+                        timeout=3.5,
+                    )
+                    if hydrated:
+                        members_rows = await asyncio.to_thread(
+                            repo.get_conversation_members,
+                            conversation_id,
+                            account_id=resolved_account_id,
+                        )
+                        conv = await asyncio.to_thread(
+                            repo.get_conversation,
+                            conversation_id,
+                            account_id=resolved_account_id,
+                        ) or conv
+                except Exception as exc:  # noqa: BLE001 — offline-first detail read
+                    logger.debug(f"[teams] lazy roster hydration skipped for {conversation_id}: {exc}")
+
     summary = _conversation_to_dto(conv)
-    members = [
-        TeamsConversationMemberDto(
-            mri=str(_get(m, "mri")),
-            displayName=_get(m, "display_name"),
-            email=_get(m, "email"),
-            role=_get(m, "role"),
-            isExternal=bool(_get(m, "is_external", 0)),
-            isBot=bool(_get(m, "is_bot", 0)),
-            resolvedAtMs=int(_get(m, "resolved_at_ms", 0) or 0),
-        )
-        for m in members_rows
-    ]
+    members = _member_rows_to_dtos(members_rows)
     is_watched = await asyncio.to_thread(
         repo.get_conversation_watch,
         conversation_id,
-        account_id=_get(conv, "account_id"),
+        account_id=resolved_account_id,
     )
     data = TeamsConversationDetailData(
         **summary.model_dump(),
@@ -1540,6 +1919,8 @@ async def list_teams_messages(
     around: Optional[int] = Query(None, ge=1),
     limit: int = Query(50, ge=1, le=200),
     fetch_older: bool = Query(False),
+    local_only: bool = Query(False, alias="localOnly"),
+    local_only_snake: Optional[bool] = Query(None, alias="local_only", include_in_schema=False),
     account_id: Optional[str] = Query(None, alias="accountId"),
     cfg: "Config" = Depends(get_settings),
     repo: "TeamsRepository" = Depends(get_teams_repo),
@@ -1561,9 +1942,11 @@ async def list_teams_messages(
 
     fetched_from_bridge = False
     bridge_status: Optional[str] = None
+    effective_local_only = bool(local_only or local_only_snake)
 
     should_hydrate_initial = (
-        not fetch_older
+        not effective_local_only
+        and not fetch_older
         and before is None
         and after is None
         and around is None
@@ -1571,7 +1954,7 @@ async def list_teams_messages(
         and _get(conv, "access_status") == "ok"
     )
 
-    if fetch_older or should_hydrate_initial:
+    if not effective_local_only and (fetch_older or should_hydrate_initial):
         runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
         if not runtime["enabled"]:
             bridge_status = "disabled"
@@ -1778,6 +2161,7 @@ async def search_teams_messages(
     limit: int = Query(30, ge=1, le=100),
     offset: int = Query(0, ge=0),
     include_remote: bool = Query(False),
+    ai_only: bool = Query(False, alias="aiOnly"),
     account_id: Optional[str] = Query(None, alias="accountId"),
     cfg: "Config" = Depends(get_settings),
     repo: "TeamsRepository" = Depends(get_teams_repo),
@@ -1789,6 +2173,7 @@ async def search_teams_messages(
         q,
         account_id=account_id,
         conversation_id=conversation_id,
+        ai_only=ai_only,
         limit=limit,
         offset=offset,
     )
@@ -1808,17 +2193,21 @@ async def search_teams_messages(
         hits.append(
             TeamsSearchHitDto(
                 conversationId=cid,
-                conversationDisplayName=str(_get(h, "conversation_display_name") or ""),
+                conversationDisplayName=clean_teams_public_label(
+                    _get(h, "conversation_display_name"),
+                    fallback=_fallback_chat_title(str(chat_type or "group")),
+                ),
                 chatType=chat_type,
                 messageId=mid,
                 threadRootId=root_id,
                 senderMri=_get(h, "sender_mri"),
-                senderName=_get(h, "sender_name"),
+                senderName=clean_teams_public_label(_get(h, "sender_name"), fallback="") or None,
                 sentAtMs=_get(h, "sent_at_ms"),
-                subject=_get(h, "subject"),
-                contentText=str(_get(h, "content_text") or ""),
-                snippet=str(_get(h, "snippet") or ""),
+                subject=clean_teams_public_label(_get(h, "subject"), fallback="") or None,
+                contentText=redact_teams_sensitive_urls(str(_get(h, "content_text") or "")),
+                snippet=redact_teams_sensitive_urls(str(_get(h, "snippet") or "")),
                 source="local",
+                aiPolicy=str(_get(h, "ai_policy") or "enabled"),
                 teamsWebUrl=_build_teams_web_url(
                     cid,
                     chat_type=chat_type,
@@ -1856,21 +2245,35 @@ async def search_teams_messages(
                     mid = int(mid_raw) if mid_raw is not None and str(mid_raw).isdigit() else None
                     if (cid, mid) in seen_keys:
                         continue
+                    hit_ai_policy = "enabled"
+                    if ai_only:
+                        rconv = await asyncio.to_thread(repo.get_conversation, cid, account_id=account_id)
+                        if rconv is None or str(_get(rconv, "ai_policy") or "") != "enabled":
+                            continue
+                        hit_ai_policy = str(_get(rconv, "ai_policy") or "enabled")
                     seen_keys.add((cid, mid))
                     hits.append(
                         TeamsSearchHitDto(
                             conversationId=cid,
-                            conversationDisplayName=str(r.get("conversationDisplayName") or ""),
+                            conversationDisplayName=clean_teams_public_label(
+                                r.get("conversationDisplayName"),
+                                fallback=_fallback_chat_title(str(r.get("chatType") or "group")),
+                            ),
                             chatType=r.get("chatType"),
                             messageId=mid,
                             threadRootId=r.get("threadRootId"),
                             senderMri=r.get("senderMri"),
-                            senderName=r.get("senderName"),
+                            senderName=clean_teams_public_label(r.get("senderName"), fallback="") or None,
                             sentAtMs=r.get("sentAtMs"),
-                            subject=r.get("subject"),
-                            contentText=str(r.get("contentText") or r.get("content") or ""),
-                            snippet=str(r.get("snippet") or r.get("contentText") or ""),
+                            subject=clean_teams_public_label(r.get("subject"), fallback="") or None,
+                            contentText=redact_teams_sensitive_urls(
+                                str(r.get("contentText") or r.get("content") or "")
+                            ),
+                            snippet=redact_teams_sensitive_urls(
+                                str(r.get("snippet") or r.get("contentText") or "")
+                            ),
                             source="remote",
+                            aiPolicy=hit_ai_policy,
                             teamsWebUrl=_build_teams_web_url(
                                 cid,
                                 chat_type=r.get("chatType"),
@@ -1922,7 +2325,7 @@ async def get_teams_media(
         raise APIError("E_NOT_FOUND", f"Teams attachment {attachment_id} not found", source="sqlite")
 
     cache_state = str(_get(att, "cache_state") or "remote")
-    if cache_state == "gone":
+    if cache_state == "gone" or _get(att, "deleted_at_ms") is not None:
         raise APIError(
             "E_NOT_FOUND",
             "Teams media attachment is no longer available",
@@ -1967,13 +2370,15 @@ async def get_teams_media(
         if att is None:
             raise APIError("E_NOT_FOUND", f"Teams attachment {attachment_id} not found", source="sqlite")
         cache_state = str(_get(att, "cache_state") or "remote")
-        if cache_state == "gone":
+        if cache_state == "gone" or _get(att, "deleted_at_ms") is not None:
             raise APIError(
                 "E_NOT_FOUND",
                 "Teams media attachment is no longer available",
                 http_status=410,
                 source="sqlite",
             )
+        snapshot_msg_version = _get(att, "message_version")
+        snapshot_source_version = _get(att, "source_version")
         if cache_state == "cached" and _get(att, "cache_path"):
             guarded = _resolve_guarded_media_path(media_root, str(_get(att, "cache_path")))
             if guarded.is_file():
@@ -2026,7 +2431,18 @@ async def get_teams_media(
             code = str(getattr(exc, "code", "") or "").upper()
             http_st = int(getattr(exc, "http_status", 0) or 0)
             if code == "NOT_FOUND" or http_st in (404, 410):
-                await asyncio.to_thread(repo.mark_attachment_gone, attachment_id)
+                await asyncio.to_thread(
+                    repo.mark_attachment_gone,
+                    attachment_id,
+                    expected_message_version=(
+                        int(snapshot_msg_version) if snapshot_msg_version is not None else None
+                    ),
+                    expected_source_version=(
+                        int(snapshot_source_version)
+                        if snapshot_source_version is not None
+                        else None
+                    ),
+                )
                 raise APIError(
                     "E_NOT_FOUND",
                     "Teams media attachment is no longer available",
@@ -2059,14 +2475,34 @@ async def get_teams_media(
             raw_bytes,
         )
         now_ms = int(time.time() * 1000)
-        await asyncio.to_thread(
-            repo.mark_attachment_cached,
+        committed = await asyncio.to_thread(
+            repo.mark_attachment_cached_if_live,
             attachment_id,
             stored_path,
             sha256,
+            expected_message_version=(
+                int(snapshot_msg_version) if snapshot_msg_version is not None else None
+            ),
+            expected_source_version=(
+                int(snapshot_source_version) if snapshot_source_version is not None else None
+            ),
             size_bytes=len(raw_bytes),
-            accessed_at_ms=now_ms,
+            now_ms=now_ms,
         )
+        if not committed:
+            def _cleanup_stale_file() -> None:
+                try:
+                    target_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+            await asyncio.to_thread(_cleanup_stale_file)
+            raise APIError(
+                "E_NOT_FOUND",
+                "Teams media attachment was recalled or replaced during download",
+                http_status=410,
+                source="sqlite",
+            )
 
         # Enforce LRU size cap across teams_media cache
         await asyncio.to_thread(
@@ -2349,7 +2785,45 @@ async def get_teams_conversation_avatar(
 # ---------------------------------------------------------------------------
 
 
-def _outbound_to_dto(row: Any) -> TeamsOutboundItemDto:
+def _resolve_read_source_labels(
+    repo: Optional["TeamsRepository"],
+    account_id: Optional[str],
+    read_sources: list[str],
+) -> list[str]:
+    if not read_sources:
+        return []
+    labels: list[str] = []
+    for src in read_sources:
+        label: Optional[str] = None
+        if repo is not None:
+            try:
+                c = repo.get_conversation(src, account_id=account_id)
+            except Exception:  # noqa: BLE001
+                c = None
+            if c is not None:
+                raw_title = (
+                    _get(c, "resolved_display_name")
+                    or _get(c, "display_name")
+                    or _get(c, "topic")
+                    or ""
+                )
+                label = clean_teams_public_label(
+                    str(raw_title),
+                    fallback=_fallback_chat_title(str(_get(c, "chat_type") or "group")),
+                )
+        labels.append(label or clean_teams_public_label(src, fallback="Teams 会话"))
+    return labels
+
+
+def _outbound_to_dto(
+    row: Any,
+    *,
+    conv: Any = None,
+    repo: Optional["TeamsRepository"] = None,
+) -> TeamsOutboundItemDto:
+    from src.teams.normalizer import canonical_conversation_id
+    from src.teams.send_guard import LARGE_AUDIENCE_THRESHOLD, extract_urls
+
     raw_mentions = _get(row, "mentions")
     if raw_mentions is None:
         raw_mentions = _parse_json_field(_get(row, "mentions_json"), [])
@@ -2391,23 +2865,75 @@ def _outbound_to_dto(row: Any) -> TeamsOutboundItemDto:
                 )
             )
 
+    status = str(_get(row, "status"))
+    body_markdown = str(_get(row, "body_markdown") or "")
+    conv_id = str(_get(row, "conversation_id"))
+    raw_sources = _get(row, "read_sources")
+    if raw_sources is None:
+        raw_sources = _parse_json_field(_get(row, "read_sources_json"), [])
+    read_sources = (
+        [
+            canonical_conversation_id(str(s).strip())
+            for s in raw_sources
+            if isinstance(s, str) and s.strip()
+        ]
+        if isinstance(raw_sources, list)
+        else []
+    )
+    read_sources = [s for s in read_sources if s]
+
+    cross_warning: Optional[bool] = None
+    read_source_labels: list[str] = []
+    detected_urls: list[str] = []
+    requires_audience_confirm: Optional[bool] = None
+    roster_known: Optional[bool] = None
+    member_count: Optional[int] = None
+    has_external_members: Optional[bool] = None
+    if read_sources:
+        read_source_labels = _resolve_read_source_labels(repo, _get(row, "account_id"), read_sources)
+    if status == "proposed":
+        detected_urls = extract_urls(body_markdown)
+        norm_target = canonical_conversation_id(conv_id)
+        cross_warning = bool(read_sources and any(s != norm_target for s in read_sources))
+        if conv is not None:
+            from src.teams.send_guard import is_effective_roster_known  # noqa: PLC0415
+
+            chat_type = str(_get(conv, "chat_type") or "group")
+            member_count = int(_get(conv, "member_count", 0) or 0)
+            has_external_members = bool(_get(conv, "has_external_members", 0))
+            roster_known = is_effective_roster_known(conv)
+            requires_audience_confirm = bool(
+                member_count > LARGE_AUDIENCE_THRESHOLD
+                or has_external_members
+                or (not roster_known and chat_type != "notes")
+            )
+
     return TeamsOutboundItemDto(
         outboundId=str(_get(row, "outbound_id")),
         clientMessageId=str(_get(row, "client_message_id")),
-        conversationId=str(_get(row, "conversation_id")),
+        conversationId=conv_id,
         replyRootId=_get(row, "reply_root_id"),
         quotedMessageId=_get(row, "quoted_message_id"),
-        bodyMarkdown=str(_get(row, "body_markdown") or ""),
+        bodyMarkdown=body_markdown,
         mentions=mentions,
         attachments=attachments,
         origin=str(_get(row, "origin") or "user"),  # type: ignore[arg-type]
-        status=str(_get(row, "status")),  # type: ignore[arg-type]
+        status=status,  # type: ignore[arg-type]
+        approvedAtMs=_get(row, "approved_at_ms"),
         sendAtMs=_get(row, "send_at_ms"),
         serverMessageId=_get(row, "server_message_id"),
         errorCode=_get(row, "error_code"),
         errorMessage=_get(row, "error_message"),
         createdAtMs=int(_get(row, "created_at_ms", 0) or 0),
         updatedAtMs=int(_get(row, "updated_at_ms", 0) or 0),
+        readSources=read_sources,
+        readSourceLabels=read_source_labels,
+        crossConversationWarning=cross_warning,
+        detectedUrls=detected_urls,
+        requiresAudienceConfirm=requires_audience_confirm,
+        rosterKnown=roster_known,
+        memberCount=member_count,
+        hasExternalMembers=has_external_members,
     )
 
 
@@ -2676,7 +3202,7 @@ async def send_teams_message(
     delay_seconds = DEFAULT_SEND_UNDO_SECONDS if body.delaySeconds is None else int(body.delaySeconds)
 
     def _enqueue_and_clear_draft() -> dict[str, Any]:
-        row = outbound_store.enqueue_user_send(
+        row = outbound_store.enqueue_manual_send(
             resolved_account_id,
             pinned_conv_id,
             body.bodyMarkdown,
@@ -2685,6 +3211,9 @@ async def send_teams_message(
             mentions=normalized_mentions,
             attachments=staged_attachments,
             delay_seconds=delay_seconds,
+            audience_confirmed=bool(body.audienceConfirmed),
+            consumed_proposal_id=body.consumedProposalId,
+            runtime_enabled=bool(runtime["enabled"]),
         )
         repo.save_composer_draft(pinned_conv_id, None, account_id=resolved_account_id)
         return row
@@ -2706,7 +3235,7 @@ async def send_teams_message(
         if dispatched is not None:
             item = dispatched
 
-    return success_payload(_outbound_to_dto(item).model_dump(), request=request, source="sqlite")
+    return success_payload(_outbound_to_dto(item, conv=conv, repo=repo).model_dump(), request=request, source="sqlite")
 
 
 @router.get(
@@ -2742,7 +3271,7 @@ async def list_teams_conversation_outbound(
     )
     has_more = len(rows) > limit
     page_rows = rows[-limit:] if has_more else rows
-    items = [_outbound_to_dto(r) for r in page_rows]
+    items = [_outbound_to_dto(r, conv=conv, repo=repo) for r in page_rows]
     data = TeamsOutboundListData(
         conversationId=pinned_conv_id,
         items=items,
@@ -2784,6 +3313,7 @@ async def cancel_teams_outbound(
 async def retry_teams_outbound(
     outbound_id: str,
     request: Request,
+    body: Optional[TeamsOutboundRetryBody] = Body(default=None),
     cfg: "Config" = Depends(get_settings),
     repo: "TeamsRepository" = Depends(get_teams_repo),
     outbound_store: "TeamsOutboundStore" = Depends(get_teams_outbound_store),
@@ -2796,8 +3326,15 @@ async def retry_teams_outbound(
     if runtime["sync_paused"]:
         raise APIError("E_INVALID_STATE", "Teams sync is paused", http_status=503, source="bridge")
 
+    audience_confirmed = bool(body.audienceConfirmed) if body is not None else False
     try:
-        item = await asyncio.to_thread(outbound_store.retry_outbound, outbound_id, delay_seconds=0)
+        item = await asyncio.to_thread(
+            outbound_store.retry_outbound,
+            outbound_id,
+            delay_seconds=0,
+            audience_confirmed=audience_confirmed,
+            runtime_enabled=bool(runtime["enabled"]),
+        )
     except Exception as exc:
         raise _map_outbound_error(exc) from exc
 
@@ -2943,7 +3480,11 @@ def _normalize_digest_citations(raw: Any) -> list[dict[str, Any]]:
             continue
         seen.add(mid)
         sender_raw = c.get("senderName") if c.get("senderName") is not None else c.get("sender")
-        sender = str(sender_raw).strip() if sender_raw is not None else None
+        sender = (
+            clean_teams_public_label(str(sender_raw), fallback="") or None
+            if sender_raw is not None
+            else None
+        )
         sent_raw = c.get("sentAtMs") if c.get("sentAtMs") is not None else c.get("sent_at_ms")
         sent_ms: Optional[int] = None
         if sent_raw is not None:
@@ -2954,7 +3495,7 @@ def _normalize_digest_citations(raw: Any) -> list[dict[str, Any]]:
         normalized.append(
             {
                 "messageId": mid,
-                "senderName": sender or None,
+                "senderName": sender,
                 "sentAtMs": sent_ms,
             }
         )
@@ -2972,6 +3513,22 @@ def _digest_to_dto(row: Any) -> TeamsDigestItemDto:
     if citations is None:
         citations = _parse_json_field(_get(row, "citations_json"), [])
 
+    raw_summary = _get(row, "ai_summary")
+    ai_summary = (
+        redact_teams_sensitive_urls(str(raw_summary)) if raw_summary is not None else None
+    )
+    sanitized_topics: list[dict[str, Any]] = []
+    if isinstance(ai_topics, list):
+        for t in ai_topics:
+            if not isinstance(t, dict):
+                continue
+            item = dict(t)
+            if isinstance(item.get("title"), str):
+                item["title"] = redact_teams_sensitive_urls(item["title"])
+            if isinstance(item.get("summary"), str):
+                item["summary"] = redact_teams_sensitive_urls(item["summary"])
+            sanitized_topics.append(item)
+
     return TeamsDigestItemDto(
         id=int(_get(row, "id")),
         accountId=str(_get(row, "account_id", "")),
@@ -2980,9 +3537,10 @@ def _digest_to_dto(row: Any) -> TeamsDigestItemDto:
         lastMessageId=int(_get(row, "last_message_id", 0)),
         memberMessageIds=[int(x) for x in member_ids] if isinstance(member_ids, list) else [],
         segmenterVersion=int(_get(row, "segmenter_version", 1)),
+        digestKind=str(_get(row, "digest_kind") or "unread"),  # type: ignore[arg-type]
         status=str(_get(row, "status", "open")),  # type: ignore[arg-type]
-        aiSummary=_get(row, "ai_summary"),
-        aiTopics=ai_topics if isinstance(ai_topics, list) else [],
+        aiSummary=ai_summary,
+        aiTopics=sanitized_topics,
         citations=_normalize_digest_citations(citations),
         createdAtMs=int(_get(row, "created_at_ms", 0) or 0),
         updatedAtMs=int(_get(row, "updated_at_ms", 0) or 0),
@@ -2995,17 +3553,23 @@ def attention_row_to_dto(row: Any) -> TeamsAttentionItemDto:
     chat_type = _get(row, "chat_type")
     trig_msg_id = int(_get(row, "trigger_message_id", 0))
     trig_root_id = _get(row, "trigger_thread_root_id")
+    raw_preview = _get(row, "trigger_preview")
     return TeamsAttentionItemDto(
         id=int(_get(row, "id")),
         accountId=str(_get(row, "account_id", "")),
         conversationId=conv_id,
-        conversationDisplayName=str(_get(row, "conversation_display_name") or ""),
+        conversationDisplayName=clean_teams_public_label(
+            _get(row, "conversation_display_name"),
+            fallback=_fallback_chat_title(str(chat_type or "group")),
+        ),
         chatType=chat_type,
         triggerMessageId=trig_msg_id,
         triggerThreadRootId=trig_root_id,
         triggerSenderMri=_get(row, "trigger_sender_mri"),
-        triggerSenderName=_get(row, "trigger_sender_name"),
-        triggerPreview=_get(row, "trigger_preview"),
+        triggerSenderName=clean_teams_public_label(_get(row, "trigger_sender_name"), fallback="") or None,
+        triggerPreview=(
+            redact_teams_sensitive_urls(str(raw_preview)) if raw_preview is not None else None
+        ),
         triggerSentAtMs=_get(row, "trigger_sent_at_ms"),
         reason=str(_get(row, "reason", "mention")),  # type: ignore[arg-type]
         state=str(_get(row, "state", "open")),  # type: ignore[arg-type]
@@ -3085,6 +3649,15 @@ async def generate_teams_conversation_digests(
     """Generate/refresh LLM segment digests for a conversation on demand."""
     from src.llm_agent.client import LLMCallError
 
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"]:
+        raise APIError(
+            "E_DISABLED",
+            "Microsoft Teams integration is disabled",
+            http_status=403,
+            source="sqlite",
+        )
+
     conv = await asyncio.to_thread(repo.get_conversation, conversation_id, account_id=account_id)
     if conv is None:
         raise APIError(
@@ -3102,8 +3675,14 @@ async def generate_teams_conversation_digests(
 
     resolved_account_id = str(_get(conv, "account_id"))
     pinned_conv_id = str(_get(conv, "conversation_id"))
-    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
     model = str(runtime["digest_model"] or DEFAULT_TEAMS_DIGEST_MODEL)
+    req_locale = body.locale.strip() if (body and body.locale) else None
+    if req_locale:
+        await asyncio.to_thread(
+            repo.set_sync_state,
+            "teams.ui_language",
+            "en-US" if req_locale.lower().startswith("en") else "zh-CN",
+        )
 
     try:
         await digest_engine.recompute_conversation_digests_with_llm(
@@ -3111,6 +3690,9 @@ async def generate_teams_conversation_digests(
             pinned_conv_id,
             model=model,
             only_after_message_id=(body.unreadAfterId if body else None),
+            kind=(body.kind if body else "unread"),
+            today_start_ms=(body.todayStartMs if body else None),
+            locale=req_locale,
             force=bool(body.force if body else False),
         )
     except LLMCallError as exc:
@@ -3280,6 +3862,165 @@ async def snooze_teams_attention(
 
 
 @router.post(
+    "/outbound/preflight",
+    response_model=SuccessEnvelope[TeamsOutboundPreflightData],
+    response_model_exclude_unset=True,
+)
+async def preflight_teams_outbound(
+    body: TeamsOutboundPreflightBody,
+    request: Request,
+    account_id: Optional[str] = Query(None, alias="accountId"),
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    outbound_store: "TeamsOutboundStore" = Depends(get_teams_outbound_store),
+) -> Any:
+    """Authoritative pre-approval evaluation for audience, cross-conversation provenance, and URLs."""
+    from src.teams.normalizer import canonical_conversation_id
+    from src.teams.send_guard import (
+        LARGE_AUDIENCE_THRESHOLD,
+        TeamsSendApprovalError,
+        extract_urls,
+        validate_security_floors,
+    )
+
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"]:
+        raise APIError(
+            "E_DISABLED",
+            "Microsoft Teams integration is disabled",
+            http_status=403,
+            source="sqlite",
+        )
+
+    conv = await asyncio.to_thread(repo.get_conversation, body.conversationId, account_id=account_id)
+    if conv is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"Teams conversation {body.conversationId!r} not found",
+            source="sqlite",
+        )
+
+    resolved_account_id = str(_get(conv, "account_id"))
+    pinned_conv_id = str(_get(conv, "conversation_id"))
+    chat_type = str(_get(conv, "chat_type") or "group")
+
+    merged_sources: list[str] = []
+    seen_sources: set[str] = set()
+    if body.proposedOutboundId:
+        prop = await asyncio.to_thread(outbound_store.get_outbound, body.proposedOutboundId)
+        if prop is not None:
+            parsed_prop_sources = _parse_json_field(prop.get("read_sources_json"), [])
+            if isinstance(parsed_prop_sources, list):
+                for s in parsed_prop_sources:
+                    norm = canonical_conversation_id(str(s).strip())
+                    if norm and norm not in seen_sources:
+                        seen_sources.add(norm)
+                        merged_sources.append(norm)
+    if body.readSources is not None:
+        for s in body.readSources:
+            norm = canonical_conversation_id(str(s).strip())
+            if norm and norm not in seen_sources:
+                seen_sources.add(norm)
+                merged_sources.append(norm)
+
+    effective_sources: Optional[list[str]] = (
+        merged_sources if (body.readSources is not None or body.proposedOutboundId) else None
+    )
+
+    from src.teams.send_guard import is_effective_roster_known  # noqa: PLC0415
+
+    member_count = int(_get(conv, "member_count", 0) or 0)
+    has_external = bool(_get(conv, "has_external_members", 0))
+    roster_known = is_effective_roster_known(conv)
+
+    if body.bodyMarkdown.strip():
+        try:
+            evaluation = await asyncio.to_thread(
+                validate_security_floors,
+                outbound_store.db,
+                account_id=resolved_account_id,
+                conversation_id=pinned_conv_id,
+                reply_root_id=body.replyRootId,
+                quoted_message_id=body.quotedMessageId,
+                body_markdown=body.bodyMarkdown,
+                mentions=[m.model_dump() for m in body.mentions],
+                attachments=(),
+                origin="agent",
+                read_sources=effective_sources,
+                audience_confirmed=True,
+                proposed_outbound_id=body.proposedOutboundId,
+                check_rate_floor=False,
+            )
+            conv_name = clean_teams_public_label(
+                evaluation.conversation_name,
+                fallback=_fallback_chat_title(chat_type),
+            )
+            roster_known = bool(evaluation.roster_known)
+            requires_audience_confirm = bool(
+                evaluation.requires_audience_confirm
+                or (not roster_known and chat_type != "notes")
+            )
+            cross_warning = evaluation.cross_conversation_warning
+            detected_urls = evaluation.detected_urls
+            resolved_mentions_dto = [
+                TeamsOutboundMentionDto(
+                    mentionType=str(m.get("mentionType") or "person"),  # type: ignore[arg-type]
+                    mri=str(m.get("mri") or ""),
+                    displayName=clean_teams_public_label(
+                        str(m.get("displayName") or m.get("mri") or ""),
+                        fallback="",
+                    )
+                    or str(m.get("mri") or ""),
+                )
+                for m in evaluation.resolved_mentions
+            ]
+        except TeamsSendApprovalError as exc:
+            raise APIError(exc.code, exc.message, http_status=exc.http_status, source="sqlite") from exc
+    else:
+        raw_title = (
+            _get(conv, "resolved_display_name")
+            or _get(conv, "display_name")
+            or _get(conv, "topic")
+            or ""
+        )
+        conv_name = clean_teams_public_label(
+            str(raw_title),
+            fallback=_fallback_chat_title(chat_type),
+        )
+        requires_audience_confirm = bool(
+            member_count > LARGE_AUDIENCE_THRESHOLD
+            or has_external
+            or (not roster_known and chat_type != "notes")
+        )
+        norm_target = canonical_conversation_id(pinned_conv_id)
+        cross_warning = bool(merged_sources and any(s != norm_target for s in merged_sources))
+        detected_urls = extract_urls(body.bodyMarkdown)
+        resolved_mentions_dto = []
+
+    read_source_labels = await asyncio.to_thread(
+        _resolve_read_source_labels, repo, resolved_account_id, merged_sources
+    )
+    warnings = ["cross_conversation_warning"] if cross_warning else []
+    data = TeamsOutboundPreflightData(
+        accountId=resolved_account_id,
+        conversationId=pinned_conv_id,
+        conversationName=conv_name,
+        chatType=chat_type,
+        memberCount=member_count,
+        hasExternalMembers=has_external,
+        rosterKnown=roster_known,
+        requiresAudienceConfirm=requires_audience_confirm,
+        crossConversationWarning=cross_warning,
+        readSources=merged_sources,
+        readSourceLabels=read_source_labels,
+        detectedUrls=detected_urls,
+        resolvedMentions=resolved_mentions_dto,
+        warnings=warnings,
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.post(
     "/proposals",
     response_model=SuccessEnvelope[TeamsOutboundItemDto],
     response_model_exclude_unset=True,
@@ -3288,10 +4029,19 @@ async def create_teams_proposal(
     body: TeamsProposalCreateBody,
     request: Request,
     account_id: Optional[str] = Query(None, alias="accountId"),
+    cfg: "Config" = Depends(get_settings),
     repo: "TeamsRepository" = Depends(get_teams_repo),
     outbound_store: "TeamsOutboundStore" = Depends(get_teams_outbound_store),
 ) -> Any:
     """Create a `status='proposed'` agent draft (`teams_reply_propose`). Never sends."""
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"]:
+        raise APIError(
+            "E_DISABLED",
+            "Microsoft Teams integration is disabled",
+            http_status=403,
+            source="sqlite",
+        )
     conv = await asyncio.to_thread(repo.get_conversation, body.conversationId, account_id=account_id)
     if conv is None:
         raise APIError(
@@ -3320,7 +4070,7 @@ async def create_teams_proposal(
     except Exception as exc:
         raise _map_outbound_error(exc) from exc
 
-    return success_payload(_outbound_to_dto(item).model_dump(), request=request, source="sqlite")
+    return success_payload(_outbound_to_dto(item, conv=conv, repo=repo).model_dump(), request=request, source="sqlite")
 
 
 @router.post(
@@ -3338,75 +4088,47 @@ async def approve_teams_proposal(
     bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
 ) -> Any:
     """Approve a `proposed` draft in the UI -> queues `teams_outbound` (and dispatches if delaySeconds=0)."""
-    from src.teams.send_guard import TeamsSendApprovalError, validate_security_floors
-
     runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
     if not runtime["enabled"]:
         raise APIError("E_DISABLED", "Teams integration is disabled", http_status=409, source="bridge")
     if runtime["sync_paused"]:
         raise APIError("E_INVALID_STATE", "Teams sync is paused", http_status=503, source="bridge")
 
-    existing = await asyncio.to_thread(outbound_store.get_outbound, outbound_id)
-    if existing is None:
-        raise APIError("E_NOT_FOUND", f"Outbound proposal {outbound_id!r} not found", source="sqlite")
-    if existing["status"] != "proposed":
-        raise APIError(
-            "E_INVALID_STATE",
-            f"Cannot approve outbound message in status {existing['status']!r}",
-            http_status=409,
-            source="sqlite",
-            data=_outbound_to_dto(existing).model_dump(),
-        )
-
     eff_body = (
         body.bodyMarkdown
         if (body is not None and body.bodyMarkdown is not None)
-        else str(existing["body_markdown"])
+        else None
     )
-    if not eff_body.strip():
+    if eff_body is not None and not eff_body.strip():
         raise APIError("E_INVALID_ARG", "bodyMarkdown must not be empty", source="sqlite")
 
-    parsed_read_sources = _parse_json_field(existing.get("read_sources_json"), None)
-    read_sources_list = (
-        [str(s).strip() for s in parsed_read_sources if isinstance(s, str) and s.strip()]
-        if isinstance(parsed_read_sources, list)
-        else []
-    )
     audience_confirmed = bool(body.audienceConfirmed) if body is not None else False
-    try:
-        evaluation = await asyncio.to_thread(
-            validate_security_floors,
-            outbound_store.db,
-            account_id=str(existing["account_id"]),
-            conversation_id=str(existing["conversation_id"]),
-            reply_root_id=existing.get("reply_root_id"),
-            quoted_message_id=existing.get("quoted_message_id"),
-            body_markdown=eff_body,
-            mentions=existing.get("mentions") or (),
-            attachments=existing.get("attachments") or (),
-            origin=str(existing.get("origin") or "agent"),
-            read_sources=parsed_read_sources,
-            audience_confirmed=audience_confirmed,
-            proposed_outbound_id=outbound_id,
-            check_rate_floor=True,
-        )
-    except TeamsSendApprovalError as exc:
-        raise APIError(exc.code, exc.message, http_status=exc.http_status, source="sqlite") from exc
-
+    cross_confirmed = bool(body.crossConversationConfirmed) if body is not None else False
     delay_seconds = (
         DEFAULT_SEND_UNDO_SECONDS
         if (body is None or body.delaySeconds is None)
         else int(body.delaySeconds)
     )
     try:
-        item = await asyncio.to_thread(
-            outbound_store.approve_proposal,
+        item, evaluation = await asyncio.to_thread(
+            outbound_store.approve_proposal_with_floors,
             outbound_id,
             body_markdown=eff_body,
             delay_seconds=delay_seconds,
+            audience_confirmed=audience_confirmed,
+            cross_conversation_confirmed=cross_confirmed,
+            require_cross_conversation_confirm=True,
+            runtime_enabled=bool(runtime["enabled"]),
         )
     except Exception as exc:
         raise _map_outbound_error(exc) from exc
+
+    parsed_read_sources = _parse_json_field(item.get("read_sources_json"), None)
+    read_sources_list = (
+        [str(s).strip() for s in parsed_read_sources if isinstance(s, str) and s.strip()]
+        if isinstance(parsed_read_sources, list)
+        else []
+    )
 
     if delay_seconds == 0:
         from src.teams.outbound import dispatch_outbound
@@ -3420,25 +4142,49 @@ async def approve_teams_proposal(
         if dispatched is not None:
             item = dispatched
 
-    base_dto = _outbound_to_dto(item)
+    base_dto = _outbound_to_dto(item, repo=repo)
     resolved_mentions_dto = [
         TeamsOutboundMentionDto(
             mentionType=str(m.get("mentionType") or "person"),  # type: ignore[arg-type]
             mri=str(m.get("mri") or ""),
-            displayName=str(m.get("displayName") or m.get("mri") or ""),
+            displayName=clean_teams_public_label(
+                str(m.get("displayName") or m.get("mri") or ""),
+                fallback="",
+            )
+            or str(m.get("mri") or ""),
         )
         for m in evaluation.resolved_mentions
     ]
     warnings: list[str] = ["cross_conversation_warning"] if evaluation.cross_conversation_warning else []
+    base_payload = base_dto.model_dump(
+        exclude={
+            "readSources",
+            "readSourceLabels",
+            "crossConversationWarning",
+            "detectedUrls",
+            "requiresAudienceConfirm",
+            "rosterKnown",
+            "memberCount",
+            "hasExternalMembers",
+        }
+    )
+    read_source_labels = await asyncio.to_thread(
+        _resolve_read_source_labels, repo, item.get("account_id"), read_sources_list
+    )
     data = TeamsProposalApproveData(
-        **base_dto.model_dump(),
-        conversationName=evaluation.conversation_name,
+        **base_payload,
+        conversationName=clean_teams_public_label(
+            evaluation.conversation_name,
+            fallback=_fallback_chat_title(evaluation.chat_type),
+        ),
         chatType=evaluation.chat_type,
         memberCount=evaluation.member_count,
         hasExternalMembers=evaluation.has_external_members,
+        rosterKnown=bool(getattr(evaluation, "roster_known", True)),
         requiresAudienceConfirm=evaluation.requires_audience_confirm,
         crossConversationWarning=evaluation.cross_conversation_warning,
         readSources=read_sources_list,
+        readSourceLabels=read_source_labels,
         warnings=warnings,
         detectedUrls=evaluation.detected_urls,
         resolvedMentions=resolved_mentions_dto,
@@ -3460,11 +4206,11 @@ async def send_approved_teams_message(
     outbound_store: "TeamsOutboundStore" = Depends(get_teams_outbound_store),
     bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
 ) -> Any:
-    """Gateway `teams_prepare_send` endpoint: double guard (HMAC + teams-v1 + 10 Floors) + ledger reserve."""
+    """Gateway `teams_prepare_send` endpoint: atomic double guard (HMAC + teams-v1 + 10 Floors) + ledger + enqueue."""
     from src.teams.send_guard import (
         TeamsSendApprovalError,
         TeamsSendLedger,
-        verify_and_reserve_teams_send,
+        verify_and_enqueue_teams_send,
     )
 
     runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
@@ -3493,10 +4239,13 @@ async def send_approved_teams_message(
     else:
         raw_attachments = []
 
+    delay_seconds = (
+        DEFAULT_SEND_UNDO_SECONDS if body.delaySeconds is None else int(body.delaySeconds)
+    )
     try:
-        evaluation = await asyncio.to_thread(
-            verify_and_reserve_teams_send,
-            outbound_store.db,
+        item, evaluation = await asyncio.to_thread(
+            verify_and_enqueue_teams_send,
+            outbound_store,
             account_id=resolved_account_id,
             conversation_id=pinned_conv_id,
             reply_root_id=body.replyRootId,
@@ -3509,32 +4258,18 @@ async def send_approved_teams_message(
             idempotency_key=body.idempotencyKey,
             expires_at=int(body.expiresAt),
             origin=body.origin,
+            origin_run_id=body.originRunId,
             read_sources=body.readSources,
             audience_confirmed=bool(body.audienceConfirmed),
+            cross_conversation_confirmed=bool(body.crossConversationConfirmed),
+            require_cross_conversation_confirm=(body.origin == "agent"),
+            approval_context_hash=body.approvalContextHash,
             proposed_outbound_id=body.proposedOutboundId,
+            delay_seconds=delay_seconds,
+            runtime_enabled=bool(runtime["enabled"]),
         )
     except TeamsSendApprovalError as exc:
         raise APIError(exc.code, exc.message, http_status=exc.http_status, source="bridge") from exc
-
-    delay_seconds = (
-        DEFAULT_SEND_UNDO_SECONDS if body.delaySeconds is None else int(body.delaySeconds)
-    )
-    item = await asyncio.to_thread(
-        outbound_store.enqueue_approved_send,
-        resolved_account_id,
-        pinned_conv_id,
-        body.bodyMarkdown,
-        reply_root_id=body.replyRootId,
-        quoted_message_id=body.quotedMessageId,
-        mentions=evaluation.resolved_mentions,
-        attachments=raw_attachments,
-        origin=body.origin,
-        origin_run_id=body.originRunId,
-        read_sources=body.readSources or (),
-        content_hash=evaluation.content_hash,
-        proposed_outbound_id=body.proposedOutboundId,
-        delay_seconds=delay_seconds,
-    )
 
     if delay_seconds == 0:
         from src.teams.outbound import dispatch_outbound
@@ -3560,16 +4295,35 @@ async def send_approved_teams_message(
         TeamsOutboundMentionDto(
             mentionType=str(m.get("mentionType") or "person"),  # type: ignore[arg-type]
             mri=str(m.get("mri") or ""),
-            displayName=str(m.get("displayName") or m.get("mri") or ""),
+            displayName=clean_teams_public_label(
+                str(m.get("displayName") or m.get("mri") or ""),
+                fallback="",
+            )
+            or str(m.get("mri") or ""),
         )
         for m in evaluation.resolved_mentions
     ]
+    base_payload = base_dto.model_dump(
+        exclude={
+            "readSources",
+            "crossConversationWarning",
+            "detectedUrls",
+            "requiresAudienceConfirm",
+            "rosterKnown",
+            "memberCount",
+            "hasExternalMembers",
+        }
+    )
     data = TeamsSendApprovedData(
-        **base_dto.model_dump(),
-        conversationName=evaluation.conversation_name,
+        **base_payload,
+        conversationName=clean_teams_public_label(
+            evaluation.conversation_name,
+            fallback=_fallback_chat_title(evaluation.chat_type),
+        ),
         chatType=evaluation.chat_type,
         memberCount=evaluation.member_count,
         hasExternalMembers=evaluation.has_external_members,
+        rosterKnown=bool(getattr(evaluation, "roster_known", True)),
         requiresAudienceConfirm=evaluation.requires_audience_confirm,
         crossConversationWarning=evaluation.cross_conversation_warning,
         detectedUrls=evaluation.detected_urls,
@@ -3636,18 +4390,34 @@ def _transcript_summary_to_dto(row: Any) -> TeamsTranscriptSummaryDto:
     speakers = _get(row, "speakers")
     if speakers is None:
         speakers = _parse_json_field(_get(row, "speakers_json"), [])
+    raw_doc_link = _get(row, "document_link")
+    if raw_doc_link is not None:
+        doc_str = str(raw_doc_link).strip()
+        safe_doc_link = (
+            None
+            if (not doc_str or is_sensitive_teams_url(doc_str))
+            else redact_teams_sensitive_urls(doc_str)
+        )
+    else:
+        safe_doc_link = None
+    safe_speakers: list[str] = []
+    if isinstance(speakers, list):
+        for s in speakers:
+            cleaned = clean_teams_public_label(str(s), fallback="")
+            if cleaned:
+                safe_speakers.append(cleaned)
     return TeamsTranscriptSummaryDto(
         id=int(_get(row, "id")),
         accountId=str(_get(row, "account_id", "")),
         threadId=str(_get(row, "thread_id", "")),
         recordingStartMs=int(_get(row, "recording_start_ms", 0) or 0),
         recordingEndMs=_get(row, "recording_end_ms"),
-        meetingTitle=_get(row, "meeting_title"),
+        meetingTitle=clean_teams_public_label(_get(row, "meeting_title"), fallback="") or None,
         source=str(_get(row, "source", "working_set_files")),  # type: ignore[arg-type]
         driveId=_get(row, "drive_id"),
         meetingCallId=_get(row, "meeting_call_id"),
-        documentLink=_get(row, "document_link"),
-        speakers=[str(s) for s in speakers] if isinstance(speakers, list) else [],
+        documentLink=safe_doc_link,
+        speakers=safe_speakers,
         entryCount=int(_get(row, "entry_count", 0) or 0),
         ingestedAtMs=int(_get(row, "ingested_at_ms", 0) or 0),
         libraryFileId=_get(row, "library_file_id"),
@@ -3828,8 +4598,8 @@ async def get_teams_transcript_detail(
             ordinal=int(_get(e, "ordinal", 0)),
             startOffsetMs=int(_get(e, "start_offset_ms", 0)),
             endOffsetMs=int(_get(e, "end_offset_ms", 0)),
-            speakerName=str(_get(e, "speaker_name") or ""),
-            text=str(_get(e, "text") or ""),
+            speakerName=clean_teams_public_label(_get(e, "speaker_name"), fallback=""),
+            text=redact_teams_sensitive_urls(str(_get(e, "text") or "")),
         )
         for e in (_get(detail, "entries") or [])
     ]
@@ -3922,7 +4692,23 @@ def _channel_to_dto(row: Any) -> TeamsChannelDto:
     conv_id = str(_get(row, "conversation_id", ""))
     team_id = _get(row, "team_id")
     tenant_id = _get(row, "tenant_id")
-    display_name = str(_get(row, "display_name") or _get(row, "topic") or conv_id)
+    raw_display = _get(row, "display_name") or _get(row, "topic") or ""
+    display_name = clean_teams_public_label(
+        str(raw_display),
+        fallback=_fallback_chat_title("channel"),
+    )
+    raw_topic = _get(row, "topic")
+    topic = (
+        clean_teams_public_label(str(raw_topic), fallback="") or None
+        if raw_topic is not None
+        else None
+    )
+    raw_team_name = _get(row, "team_name")
+    team_name = (
+        clean_teams_public_label(str(raw_team_name), fallback="") or None
+        if raw_team_name is not None
+        else None
+    )
     is_fav = bool(_get(row, "is_favorite", False))
     sync_eff = str(_get(row, "sync_policy_effective") or "mentions_only")
     followed = bool(_get(row, "followed")) if "followed" in (row if isinstance(row, dict) else {}) else bool(is_fav or sync_eff == "full")
@@ -3930,8 +4716,8 @@ def _channel_to_dto(row: Any) -> TeamsChannelDto:
         accountId=str(_get(row, "account_id", "")),
         conversationId=conv_id,
         teamId=team_id,
-        teamName=_get(row, "team_name"),
-        topic=_get(row, "topic"),
+        teamName=team_name,
+        topic=topic,
         displayName=display_name,
         isFavorite=is_fav,
         followed=followed,
@@ -4072,7 +4858,7 @@ async def get_teams_contacts_density(
         TeamsContactDensityItemDto(
             email=str(r["email"]),
             mri=str(r.get("mri") or ""),
-            displayName=r.get("display_name"),
+            displayName=clean_teams_public_label(r.get("display_name"), fallback="") or None,
             jobTitle=r.get("job_title"),
             department=r.get("department"),
             companyName=r.get("company_name"),
@@ -4161,10 +4947,10 @@ def _build_one_on_one_conv_id(mri_a: Optional[str], mri_b: Optional[str]) -> Opt
 
 
 def _sanitize_human_title(value: Any, fallback: str = "") -> str:
-    text = str(value or "").strip()
-    if not text or text.lower().startswith(("8:", "19:", "28:", "48:")):
-        return fallback
-    return text
+    return clean_teams_public_label(
+        str(value or ""),
+        fallback=fallback,
+    )
 
 
 @router.get(
@@ -4189,7 +4975,11 @@ async def get_teams_contact_activity(
             chatType=str(c.get("chatType") or "group"),  # type: ignore[arg-type]
             messageCount=int(c.get("messageCount", 0) or 0),
             lastMessageAtMs=c.get("lastMessageAtMs"),
-            lastMessagePreview=c.get("lastMessagePreview"),
+            lastMessagePreview=(
+                redact_teams_sensitive_urls(str(c.get("lastMessagePreview")))
+                if c.get("lastMessagePreview") is not None
+                else None
+            ),
             memberCount=int(c.get("memberCount", 0) or 0),
             teamsWebUrl=_build_teams_web_url(
                 str(c["conversationId"]),
@@ -4226,7 +5016,7 @@ async def save_teams_attachment_to_library(
     att_lib_svc: Any = Depends(get_teams_attachment_library_service),
 ) -> Any:
     """Archive a Teams attachment (file or inline image) into `library.db`."""
-    att = await asyncio.to_thread(repo.get_attachment, attachment_id)
+    att = await asyncio.to_thread(repo.get_attachment_for_active_account, attachment_id)
     if att is None:
         raise APIError(
             "E_NOT_FOUND",
@@ -4314,11 +5104,36 @@ async def read_teams_attachment_content(
     from src.library.service import TEXT_KINDS, LibraryError
 
     req_body = body or TeamsAttachmentReadBody()
-    att = await asyncio.to_thread(repo.get_attachment, attachment_id)
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"]:
+        raise APIError(
+            "E_DISABLED",
+            "Teams integration is disabled",
+            http_status=409,
+            source="bridge",
+        )
+
+    active_acct = await asyncio.to_thread(repo.get_active_primary_account)
+    if active_acct is None:
+        raise APIError(
+            "E_AUTH_REQUIRED",
+            "No active Teams account",
+            http_status=403,
+            source="sqlite",
+        )
+
+    att = await asyncio.to_thread(repo.get_attachment_for_active_account, attachment_id)
     if att is None:
         raise APIError(
             "E_NOT_FOUND",
             f"Teams attachment {attachment_id} not found",
+            source="sqlite",
+        )
+    if str(att.get("conversation_ai_policy") or "") != "enabled":
+        raise APIError(
+            "E_AI_POLICY_DISABLED",
+            "AI processing is disabled for this conversation",
+            http_status=403,
             source="sqlite",
         )
     if att.get("deleted_at_ms") is not None or str(att.get("cache_state") or "") == "gone":
@@ -4330,23 +5145,6 @@ async def read_teams_attachment_content(
         )
 
     conv_id = str(att.get("conversation_id") or "")
-    conv = await asyncio.to_thread(repo.get_conversation, conv_id, account_id=att.get("account_id"))
-    if conv is not None and str(_get(conv, "ai_policy") or "enabled") != "enabled":
-        raise APIError(
-            "E_AI_POLICY_DISABLED",
-            "AI processing is disabled for this conversation",
-            http_status=403,
-            source="sqlite",
-        )
-
-    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
-    if not runtime["enabled"] and str(att.get("cache_state") or "") != "cached":
-        raise APIError(
-            "E_DISABLED",
-            "Teams integration is disabled",
-            http_status=409,
-            source="bridge",
-        )
     if runtime["sync_paused"] and str(att.get("cache_state") or "") != "cached":
         raise APIError(
             "E_INVALID_STATE",
@@ -4367,8 +5165,20 @@ async def read_teams_attachment_content(
         att_lib_svc.library_service = lib_svc
 
     try:
-        maybe_coro = att_lib_svc.save_attachment_to_library(attachment_id, created_by="teams_agent")
+        save_kwargs: dict[str, Any] = {
+            "created_by": "teams_agent",
+            "expected_account_id": str(active_acct["account_id"]),
+            "require_ai_enabled": True,
+        }
+        if req_body.localOnly:
+            save_kwargs["local_only"] = True
+        maybe_coro = att_lib_svc.save_attachment_to_library(attachment_id, **save_kwargs)
         archive_res = await maybe_coro if inspect.isawaitable(maybe_coro) else maybe_coro
+    except PermissionError as exc:
+        msg = str(exc)
+        if "E_AI_POLICY_DISABLED" in msg:
+            raise APIError("E_AI_POLICY_DISABLED", msg, http_status=403, source="sqlite") from exc
+        raise APIError("E_REMOTE_FETCH_FORBIDDEN", msg, http_status=403, source="sqlite") from exc
     except LookupError as exc:
         raise APIError("E_NOT_FOUND", str(exc), source="sqlite") from exc
     except FileNotFoundError as exc:
@@ -4418,8 +5228,9 @@ async def read_teams_attachment_content(
         truncated = False
         next_offset: Optional[int] = None
         if full_text is not None:
-            total_chars = len(full_text)
-            sliced_text = full_text[offset : offset + max_chars]
+            safe_full_text = redact_teams_sensitive_urls(full_text)
+            total_chars = len(safe_full_text)
+            sliced_text = safe_full_text[offset : offset + max_chars]
             returned_chars = len(sliced_text)
             if offset + returned_chars < total_chars:
                 truncated = True
@@ -4463,7 +5274,11 @@ async def read_teams_attachment_content(
         conversationId=conv_id,
         messageId=int(att.get("message_id") or 0),
         kind=str(att.get("kind") or "file"),  # type: ignore[arg-type]
-        filename=read_res["filename"],
+        filename=(
+            clean_teams_public_label(str(read_res["filename"]), fallback="附件")
+            if read_res["filename"]
+            else None
+        ),
         mime=read_res["mime"],
         sizeBytes=read_res["size_bytes"],
         libraryFileId=resolved_file_id,
@@ -4471,7 +5286,11 @@ async def read_teams_attachment_content(
         alreadyArchived=already_archived,
         status=read_res["status"],
         extractor=read_res["extractor"],
-        text=read_res["text"],
+        text=(
+            redact_teams_sensitive_urls(str(read_res["text"]))
+            if read_res["text"] is not None
+            else None
+        ),
         offset=read_res["offset"],
         returnedChars=read_res["returned_chars"],
         totalChars=read_res["total_chars"],
@@ -4660,3 +5479,287 @@ async def ensure_teams_one_on_one_conversation(
         conversation=_conversation_to_dto(conv_row) if conv_row is not None else None,
     ).model_dump()
     return success_payload(data, request=request, source="sqlite")
+
+
+@router.get(
+    "/conversations/{conversation_id}/members",
+    response_model=SuccessEnvelope[TeamsConversationMembersData],
+    response_model_exclude_unset=True,
+)
+async def get_teams_conversation_members_endpoint(
+    conversation_id: str,
+    request: Request,
+    refresh: bool = Query(False),
+    account_id: Optional[str] = Query(None, alias="accountId"),
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
+) -> Any:
+    """List synced conversation members with optional live bridge roster refresh."""
+    conv = await asyncio.to_thread(repo.get_conversation, conversation_id, account_id=account_id)
+    if conv is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"Teams conversation {conversation_id!r} not found",
+            source="sqlite",
+        )
+    resolved_account_id = str(_get(conv, "account_id"))
+    chat_type = str(_get(conv, "chat_type") or "group")
+    members_rows = await asyncio.to_thread(
+        repo.get_conversation_members,
+        conversation_id,
+        account_id=resolved_account_id,
+    )
+    synced_remote = False
+    if chat_type == "oneOnOne" and (not members_rows or refresh):
+        members_rows = await asyncio.to_thread(
+            repo.ensure_one_on_one_members,
+            conversation_id,
+            resolved_account_id,
+        )
+        conv = await asyncio.to_thread(
+            repo.get_conversation,
+            conversation_id,
+            account_id=resolved_account_id,
+        ) or conv
+    elif refresh or not members_rows:
+        runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+        if runtime["enabled"] and not runtime["sync_paused"]:
+            acct_row = await asyncio.to_thread(repo.get_primary_account)
+            try:
+                synced_remote = await asyncio.wait_for(
+                    _hydrate_conversation_roster_from_bridge(
+                        repo, bridge, acct_row, conv, priority="p0"
+                    ),
+                    timeout=6.0,
+                )
+            except Exception as exc:  # noqa: BLE001
+                if refresh and not members_rows:
+                    raise _map_bridge_error(exc, default_msg="failed to refresh members") from exc
+                logger.debug(f"[teams] member refresh skipped for {conversation_id}: {exc}")
+            if synced_remote:
+                members_rows = await asyncio.to_thread(
+                    repo.get_conversation_members,
+                    conversation_id,
+                    account_id=resolved_account_id,
+                )
+                conv = await asyncio.to_thread(
+                    repo.get_conversation,
+                    conversation_id,
+                    account_id=resolved_account_id,
+                ) or conv
+
+    items = _member_rows_to_dtos(members_rows)
+    data = TeamsConversationMembersData(
+        conversationId=str(_get(conv, "conversation_id")),
+        chatType=chat_type,  # type: ignore[arg-type]
+        rosterKnown=bool(_get(conv, "roster_known", 0)),
+        memberCount=int(_get(conv, "member_count", len(items)) or len(items)),
+        hasExternalMembers=bool(_get(conv, "has_external_members", 0)),
+        syncedRemote=synced_remote,
+        items=items,
+    ).model_dump()
+    return success_payload(data, request=request, source="bridge" if synced_remote else "sqlite")
+
+
+@router.get(
+    "/people/search",
+    response_model=SuccessEnvelope[TeamsPeopleSearchData],
+    response_model_exclude_unset=True,
+)
+async def search_teams_people(
+    request: Request,
+    q: str = Query(..., min_length=1, max_length=128),
+    limit: int = Query(15, ge=1, le=30),
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
+) -> Any:
+    """Search directory people (local person cache merged with live Substrate suggestions)."""
+    from src.teams.normalizer import normalize_mri
+
+    local_hits = await asyncio.to_thread(repo.search_cached_persons, q, limit=limit)
+    merged_by_mri: dict[str, dict[str, Any]] = {}
+    for p in local_hits:
+        mri = normalize_mri(p.get("mri"))
+        if mri:
+            merged_by_mri[mri] = {**p, "mri": mri}
+
+    remote_included = False
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if runtime["enabled"] and not runtime["sync_paused"]:
+        try:
+            remote_res = await asyncio.wait_for(
+                bridge.search_people(q, limit=limit, priority="p0"),
+                timeout=5.0,
+            )
+            results = remote_res.get("results") if isinstance(remote_res, dict) else None
+            if isinstance(results, list):
+                remote_included = True
+                to_cache: list[dict[str, Any]] = []
+                ts_now = int(time.time() * 1000)
+                for r in results:
+                    if not isinstance(r, dict):
+                        continue
+                    mri = normalize_mri(r.get("mri"))
+                    if not mri:
+                        continue
+                    email = r.get("email")
+                    is_ext = bool(email and "#ext#" in str(email).lower())
+                    entry = {
+                        "mri": mri,
+                        "object_id": r.get("id"),
+                        "display_name": clean_teams_public_label(r.get("displayName"), fallback="") or email or mri,
+                        "email": email,
+                        "job_title": r.get("jobTitle"),
+                        "department": r.get("department"),
+                        "company_name": r.get("companyName"),
+                        "is_external": is_ext,
+                        "resolved_at_ms": ts_now,
+                    }
+                    merged_by_mri.setdefault(mri, entry)
+                    to_cache.append(entry)
+                if to_cache:
+                    await asyncio.to_thread(repo.upsert_person_cache, to_cache, now_ms=ts_now)
+        except Exception as exc:  # noqa: BLE001 — degrade cleanly to local cache
+            logger.debug(f"[teams] remote people search fallback to cache: {exc}")
+
+    items = [
+        TeamsPersonSuggestionDto(
+            mri=p["mri"],
+            displayName=clean_teams_public_label(p.get("display_name"), fallback=p.get("email") or p["mri"]),
+            email=p.get("email"),
+            jobTitle=p.get("job_title"),
+            department=p.get("department"),
+            companyName=p.get("company_name"),
+            isExternal=bool(p.get("is_external", False)),
+            avatarUrl=f"/api/teams/avatars/user?mri={quote(p['mri'], safe='')}",
+        )
+        for p in list(merged_by_mri.values())[:limit]
+    ]
+    data = TeamsPeopleSearchData(
+        query=q,
+        remoteIncluded=remote_included,
+        items=items,
+        total=len(items),
+        has_more=False,
+        next_cursor=None,
+    ).model_dump()
+    return success_payload(data, request=request, source="bridge" if remote_included else "sqlite")
+
+
+@router.post(
+    "/conversations/{conversation_id}/members",
+    response_model=SuccessEnvelope[TeamsConversationMembersData],
+    response_model_exclude_unset=True,
+)
+async def add_teams_group_members(
+    conversation_id: str,
+    body: TeamsAddMembersBody,
+    request: Request,
+    account_id: Optional[str] = Query(None, alias="accountId"),
+    cfg: "Config" = Depends(get_settings),
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+    bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
+) -> Any:
+    """Human-only UI route to add members to a standard Teams group chat (`chatType == 'group'`)."""
+    from src.teams.normalizer import normalize_mri
+
+    conv = await asyncio.to_thread(repo.get_conversation, conversation_id, account_id=account_id)
+    if conv is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"Teams conversation {conversation_id!r} not found",
+            source="sqlite",
+        )
+    chat_type = str(_get(conv, "chat_type") or "group")
+    pinned_conv_id = str(_get(conv, "conversation_id"))
+    resolved_account_id = str(_get(conv, "account_id"))
+    if chat_type != "group" or not re.match(r"^19:(?!meeting_)[^@]+@thread\.v2$", pinned_conv_id, re.I):
+        raise APIError(
+            "E_INVALID_ARG",
+            "Only standard group chats support adding members",
+            http_status=400,
+            source="sqlite",
+        )
+
+    runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
+    if not runtime["enabled"]:
+        raise APIError("E_DISABLED", "Teams integration is disabled", http_status=409, source="bridge")
+    if runtime["sync_paused"]:
+        raise APIError("E_INVALID_STATE", "Teams sync is paused", http_status=503, source="bridge")
+
+    acct_row = await asyncio.to_thread(repo.get_primary_account)
+    if acct_row is None or str(_get(acct_row, "account_id")) != resolved_account_id:
+        raise APIError("E_ACCOUNT_CHANGED", "Active Teams account mismatch", http_status=409, source="sqlite")
+
+    share_time: Optional[int] = None
+    if body.shareHistoryMode == "all":
+        share_time = 1
+    elif body.shareHistoryMode == "days":
+        share_time = max(1, int(time.time() * 1000) - int(body.shareHistoryDays) * 86_400_000)
+
+    payload_members: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw_mri in body.mris:
+        mri = normalize_mri(raw_mri)
+        if not mri or mri in seen:
+            continue
+        seen.add(mri)
+        entry: dict[str, Any] = {"mri": mri, "role": "Admin"}
+        if share_time is not None:
+            entry["shareHistoryTime"] = share_time
+        payload_members.append(entry)
+
+    if not payload_members:
+        raise APIError("E_INVALID_ARG", "At least one valid member MRI is required", source="sqlite")
+
+    expected_gen: Optional[int] = None
+    try:
+        health = await bridge.get_health()
+        if isinstance(health, dict) and isinstance(health.get("sessionGeneration"), (int, float)):
+            expected_gen = int(health["sessionGeneration"])
+    except Exception:  # noqa: BLE001
+        pass
+
+    try:
+        await bridge.add_conversation_members(
+            pinned_conv_id,
+            payload_members,
+            expected_user_mri=_get(acct_row, "user_mri"),
+            expected_tenant_id=_get(acct_row, "tenant_id"),
+            expected_session_generation=expected_gen,
+        )
+    except Exception as exc:
+        raise _map_bridge_error(exc, default_msg="failed to add members to Teams group chat") from exc
+
+    await asyncio.to_thread(repo.invalidate_conversation_roster, resolved_account_id, pinned_conv_id)
+    synced_remote = False
+    try:
+        synced_remote = await _hydrate_conversation_roster_from_bridge(
+            repo, bridge, acct_row, conv, priority="p0"
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug(f"[teams] post-add roster refresh skipped for {pinned_conv_id}: {exc}")
+
+    members_rows = await asyncio.to_thread(
+        repo.get_conversation_members,
+        pinned_conv_id,
+        account_id=resolved_account_id,
+    )
+    updated_conv = await asyncio.to_thread(
+        repo.get_conversation,
+        pinned_conv_id,
+        account_id=resolved_account_id,
+    ) or conv
+    items = _member_rows_to_dtos(members_rows)
+    data = TeamsConversationMembersData(
+        conversationId=pinned_conv_id,
+        chatType=chat_type,  # type: ignore[arg-type]
+        rosterKnown=bool(_get(updated_conv, "roster_known", 0)),
+        memberCount=int(_get(updated_conv, "member_count", len(items)) or len(items)),
+        hasExternalMembers=bool(_get(updated_conv, "has_external_members", 0)),
+        syncedRemote=synced_remote,
+        items=items,
+    ).model_dump()
+    return success_payload(data, request=request, source="bridge")

@@ -295,6 +295,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_TeamsContactSuggestionsSyncData_: SuccessEnvelopeTeamsContactSuggestionsSyncData
   SuccessEnvelope_TeamsConversationDetailData_: SuccessEnvelopeTeamsConversationDetailData
   SuccessEnvelope_TeamsConversationListData_: SuccessEnvelopeTeamsConversationListData
+  SuccessEnvelope_TeamsConversationMembersData_: SuccessEnvelopeTeamsConversationMembersData
   SuccessEnvelope_TeamsConversationPolicyData_: SuccessEnvelopeTeamsConversationPolicyData
   SuccessEnvelope_TeamsDeleteMessageData_: SuccessEnvelopeTeamsDeleteMessageData
   SuccessEnvelope_TeamsDigestListData_: SuccessEnvelopeTeamsDigestListData
@@ -310,6 +311,8 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_TeamsMessagesListData_: SuccessEnvelopeTeamsMessagesListData
   SuccessEnvelope_TeamsOutboundItemDto_: SuccessEnvelopeTeamsOutboundItemDto
   SuccessEnvelope_TeamsOutboundListData_: SuccessEnvelopeTeamsOutboundListData
+  SuccessEnvelope_TeamsOutboundPreflightData_: SuccessEnvelopeTeamsOutboundPreflightData
+  SuccessEnvelope_TeamsPeopleSearchData_: SuccessEnvelopeTeamsPeopleSearchData
   SuccessEnvelope_TeamsProposalApproveData_: SuccessEnvelopeTeamsProposalApproveData
   SuccessEnvelope_TeamsSaveToLibraryData_: SuccessEnvelopeTeamsSaveToLibraryData
   SuccessEnvelope_TeamsSearchData_: SuccessEnvelopeTeamsSearchData
@@ -7020,6 +7023,7 @@ export interface TeamsConversationDetailData {
   teamName?: string | null
   hasExternalMembers?: boolean
   memberCount?: number
+  rosterKnown?: boolean
   serverReadHorizonId?: number | null
   localSeenThroughId?: number | null
   syncPolicyUser?: ('full' | 'mentions_only' | 'metadata_only' | 'ignored') | null
@@ -7040,6 +7044,8 @@ export interface TeamsConversationDetailData {
   teamsWebUrl?: string | null
   avatarUrl?: string | null
   avatarMembers?: TeamsAvatarMemberDto[]
+  hasDraft?: boolean
+  draftPreview?: string | null
   composerDraft?: string | null
   backfillFloorMs?: number | null
   isWatched?: boolean
@@ -7103,6 +7109,7 @@ export interface TeamsConversationSummaryDto {
   teamName?: string | null
   hasExternalMembers?: boolean
   memberCount?: number
+  rosterKnown?: boolean
   serverReadHorizonId?: number | null
   localSeenThroughId?: number | null
   syncPolicyUser?: ('full' | 'mentions_only' | 'metadata_only' | 'ignored') | null
@@ -7123,6 +7130,32 @@ export interface TeamsConversationSummaryDto {
   teamsWebUrl?: string | null
   avatarUrl?: string | null
   avatarMembers?: TeamsAvatarMemberDto[]
+  hasDraft?: boolean
+  draftPreview?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsConversationMembersData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsConversationMembersData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET` / `POST /api/teams/conversations/{conversation_id}/members`.
+ */
+export interface TeamsConversationMembersData {
+  conversationId: string
+  chatType: 'oneOnOne' | 'group' | 'meeting' | 'channel' | 'notes'
+  rosterKnown?: boolean
+  memberCount?: number
+  hasExternalMembers?: boolean
+  syncedRemote?: boolean
+  items?: TeamsConversationMemberDto[]
+  minItems?: 0
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTeamsConversationPolicyData {
@@ -7198,6 +7231,7 @@ export interface TeamsDigestItemDto {
   lastMessageId: number
   memberMessageIds?: number[]
   segmenterVersion: number
+  digestKind?: 'unread' | 'today'
   status: 'open' | 'closed'
   aiSummary?: string | null
   aiTopics?: {
@@ -7551,12 +7585,21 @@ export interface TeamsOutboundItemDto {
   attachments?: TeamsOutboundAttachmentDto[]
   origin?: 'user' | 'agent'
   status: 'draft' | 'proposed' | 'queued' | 'sending' | 'sent' | 'unknown' | 'failed' | 'cancelled' | 'discarded'
+  approvedAtMs?: number | null
   sendAtMs?: number | null
   serverMessageId?: number | null
   errorCode?: string | null
   errorMessage?: string | null
   createdAtMs: number
   updatedAtMs: number
+  readSources?: string[]
+  readSourceLabels?: string[]
+  crossConversationWarning?: boolean | null
+  detectedUrls?: string[]
+  requiresAudienceConfirm?: boolean | null
+  rosterKnown?: boolean | null
+  memberCount?: number | null
+  hasExternalMembers?: boolean | null
   [k: string]: unknown
 }
 /**
@@ -7600,6 +7643,73 @@ export interface TeamsOutboundListData {
   minItems?: 0
   [k: string]: unknown
 }
+export interface SuccessEnvelopeTeamsOutboundPreflightData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsOutboundPreflightData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Authoritative pre-approval evaluation for `POST /api/teams/outbound/preflight`.
+ */
+export interface TeamsOutboundPreflightData {
+  accountId?: string
+  conversationId: string
+  conversationName?: string
+  chatType?: string
+  memberCount?: number
+  hasExternalMembers?: boolean
+  rosterKnown?: boolean
+  requiresAudienceConfirm?: boolean
+  crossConversationWarning?: boolean
+  readSources?: string[]
+  readSourceLabels?: string[]
+  detectedUrls?: string[]
+  resolvedMentions?: TeamsOutboundMentionDto[]
+  warnings?: string[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsPeopleSearchData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsPeopleSearchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `GET /api/teams/people/search`.
+ */
+export interface TeamsPeopleSearchData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  query: string
+  remoteIncluded?: boolean
+  items?: TeamsPersonSuggestionDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * Directory person hit returned by `GET /api/teams/people/search`.
+ */
+export interface TeamsPersonSuggestionDto {
+  mri: string
+  displayName: string
+  email?: string | null
+  jobTitle?: string | null
+  department?: string | null
+  companyName?: string | null
+  isExternal?: boolean
+  avatarUrl?: string | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeTeamsProposalApproveData {
   status?: 'success'
   schema_version?: number
@@ -7624,21 +7734,24 @@ export interface TeamsProposalApproveData {
   attachments?: TeamsOutboundAttachmentDto[]
   origin?: 'user' | 'agent'
   status: 'draft' | 'proposed' | 'queued' | 'sending' | 'sent' | 'unknown' | 'failed' | 'cancelled' | 'discarded'
+  approvedAtMs?: number | null
   sendAtMs?: number | null
   serverMessageId?: number | null
   errorCode?: string | null
   errorMessage?: string | null
   createdAtMs: number
   updatedAtMs: number
-  conversationName?: string
-  chatType?: string
+  readSources?: string[]
+  readSourceLabels?: string[]
+  crossConversationWarning?: boolean
+  detectedUrls?: string[]
+  requiresAudienceConfirm?: boolean
+  rosterKnown?: boolean
   memberCount?: number
   hasExternalMembers?: boolean
-  requiresAudienceConfirm?: boolean
-  crossConversationWarning?: boolean
-  readSources?: string[]
+  conversationName?: string
+  chatType?: string
   warnings?: string[]
-  detectedUrls?: string[]
   resolvedMentions?: TeamsOutboundMentionDto[]
   [k: string]: unknown
 }
@@ -7703,6 +7816,7 @@ export interface TeamsSearchHitDto {
   contentText: string
   snippet?: string
   source?: 'local' | 'remote'
+  aiPolicy?: string | null
   teamsWebUrl?: string | null
   [k: string]: unknown
 }
@@ -7730,19 +7844,23 @@ export interface TeamsSendApprovedData {
   attachments?: TeamsOutboundAttachmentDto[]
   origin?: 'user' | 'agent'
   status: 'draft' | 'proposed' | 'queued' | 'sending' | 'sent' | 'unknown' | 'failed' | 'cancelled' | 'discarded'
+  approvedAtMs?: number | null
   sendAtMs?: number | null
   serverMessageId?: number | null
   errorCode?: string | null
   errorMessage?: string | null
   createdAtMs: number
   updatedAtMs: number
-  conversationName?: string
-  chatType?: string
-  memberCount?: number
-  hasExternalMembers?: boolean
-  requiresAudienceConfirm?: boolean
+  readSources?: string[]
+  readSourceLabels?: string[]
   crossConversationWarning?: boolean
   detectedUrls?: string[]
+  requiresAudienceConfirm?: boolean
+  rosterKnown?: boolean
+  memberCount?: number
+  hasExternalMembers?: boolean
+  conversationName?: string
+  chatType?: string
   resolvedMentions?: TeamsOutboundMentionDto[]
   audienceConfirmed?: boolean
   scheduled?: boolean

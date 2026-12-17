@@ -185,6 +185,7 @@ def m5_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[An
         display_name="Me",
         auth_state="ok",
     )
+    fresh_now = int(time.time() * 1000)
     repo.upsert_conversation(
         {
             "account_id": ACCOUNT_ID,
@@ -194,7 +195,16 @@ def m5_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[An
             "sync_policy_effective": "full",
             "member_count": 2,
         },
-        now_ms=1000,
+        now_ms=fresh_now,
+    )
+    repo.replace_conversation_members(
+        ACCOUNT_ID,
+        DM_CONV,
+        [
+            {"mri": SELF_MRI, "display_name": "Me", "email": "me@example.com"},
+            {"mri": ALICE_MRI, "display_name": "Alice Chen", "email": "alice@example.com"},
+        ],
+        now_ms=fresh_now,
     )
     repo.upsert_conversation(
         {
@@ -584,3 +594,34 @@ def test_contacts_density_and_idempotent_suggestions(m5_env) -> None:
     d_sync2 = r_sync2.json()["data"]
     assert d_sync2["suggestionsCreated"] == 0
     assert d_sync2["suggestionsSkipped"] >= 4
+
+
+def test_unknown_roster_one_on_one_requires_audience_confirm(m5_env) -> None:
+    """Strict P1-06: an un-enriched oneOnOne conversation (roster_known=0) must require audienceConfirmed."""
+    client, repo, _, _, _, _ = m5_env
+    unknown_dm = "19:unknown-dm@unq.gbl.spaces"
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": unknown_dm,
+            "chat_type": "oneOnOne",
+            "display_name": "Unknown Roster DM",
+            "sync_policy_effective": "full",
+            "member_count": 2,
+        },
+        now_ms=1500,
+    )
+
+    r_denied = client.post(
+        f"/api/teams/conversations/{unknown_dm}/send",
+        json={"bodyMarkdown": "hello without confirm"},
+    )
+    assert r_denied.status_code == 403
+    assert r_denied.json()["error"]["code"] == "E_AUDIENCE_CONFIRM_REQUIRED"
+
+    r_ok = client.post(
+        f"/api/teams/conversations/{unknown_dm}/send",
+        json={"bodyMarkdown": "hello confirmed", "audienceConfirmed": True},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["data"]["status"] == "queued"

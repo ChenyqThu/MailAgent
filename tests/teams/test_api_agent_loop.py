@@ -39,6 +39,7 @@ from src.teams.outbound import TeamsOutboundStore  # noqa: E402
 from src.teams.repository import TeamsRepository  # noqa: E402
 from src.teams.resource_resolver import make_teams_resource_resolver  # noqa: E402
 from src.teams.send_guard import (  # noqa: E402
+    hash_teams_approval_context,
     hash_teams_outbound,
     sign_teams_approval_token,
 )
@@ -335,10 +336,22 @@ def test_proposals_create_and_approve_with_audience_floor(m3_env) -> None:
     assert r_unconf.status_code == 403
     assert r_unconf.json()["error"]["code"] == "E_AUDIENCE_CONFIRM_REQUIRED"
 
-    # Approve with audienceConfirmed=True -> sends immediately
-    r_app = client.post(
+    # Approve without crossConversationConfirmed when readSources differs -> 403 E_CROSS_CONVERSATION_CONFIRM_REQUIRED (P1-05)
+    r_nocross = client.post(
         f"/api/teams/proposals/{prop['outboundId']}/approve",
         json={"delaySeconds": 0, "audienceConfirmed": True},
+    )
+    assert r_nocross.status_code == 403
+    assert r_nocross.json()["error"]["code"] == "E_CROSS_CONVERSATION_CONFIRM_REQUIRED"
+
+    # Approve with audienceConfirmed=True & crossConversationConfirmed=True -> sends immediately
+    r_app = client.post(
+        f"/api/teams/proposals/{prop['outboundId']}/approve",
+        json={
+            "delaySeconds": 0,
+            "audienceConfirmed": True,
+            "crossConversationConfirmed": True,
+        },
     )
     assert r_app.status_code == 200
     assert r_app.json()["data"]["status"] == "sent"
@@ -361,22 +374,42 @@ def test_send_approved_double_guard_and_all_security_floors(m3_env) -> None:
         att_list: list[dict[str, Any]] | None = None,
         exp: int = expires_at,
         audience_confirmed: bool = True,
+        cross_confirmed: bool = True,
         read_sources: list[str] | None = None,
         proposed_id: str | None = None,
         override_token: str | None = None,
         override_hash: str | None = None,
+        include_context_hash: bool = True,
     ) -> dict[str, Any]:
         ms = mentions if m_list is None else m_list
         atts = [] if att_list is None else att_list
+        rs = read_sources if read_sources is not None else ["19:dm1@unq.gbl.spaces"]
+        req_aud = conv == conv_id
+        cross_warn = bool(rs and any(s != conv for s in rs))
+        ctx_hash = (
+            hash_teams_approval_context(
+                account_id=ACCOUNT_ID,
+                conversation_id=conv,
+                read_sources=rs,
+                requires_audience_confirm=req_aud,
+                audience_confirmed=audience_confirmed,
+                cross_conversation_warning=cross_warn,
+                cross_conversation_confirmed=cross_confirmed,
+            )
+            if include_context_hash
+            else None
+        )
         chash = override_hash or hash_teams_outbound(conv, None, 5000, body, ms, atts)
-        tok = override_token or sign_teams_approval_token(SECRET, chash, idem, exp)
-        return {
+        tok = override_token or sign_teams_approval_token(
+            SECRET, chash, idem, exp, context_hash=ctx_hash
+        )
+        payload = {
             "conversationId": conv,
             "quotedMessageId": 5000,
             "bodyMarkdown": body,
             "mentions": ms,
             "attachments": atts,
-            "readSources": read_sources if read_sources is not None else ["19:dm1@unq.gbl.spaces"],
+            "readSources": rs,
             "origin": "agent",
             "proposedOutboundId": proposed_id,
             "contentHash": chash,
@@ -384,8 +417,27 @@ def test_send_approved_double_guard_and_all_security_floors(m3_env) -> None:
             "approvalToken": tok,
             "expiresAt": exp,
             "audienceConfirmed": audience_confirmed,
+            "crossConversationConfirmed": cross_confirmed,
             "delaySeconds": 0,
         }
+        if ctx_hash is not None:
+            payload["approvalContextHash"] = ctx_hash
+        return payload
+
+    # 0. Missing approvalContextHash / missing crossConversationConfirmed fail closed (P1-05)
+    r_no_ctx = client.post(
+        "/api/teams/send-approved",
+        json=_signed_payload(idem="idem-no-ctx", include_context_hash=False),
+    )
+    assert r_no_ctx.status_code == 400
+    assert r_no_ctx.json()["error"]["code"] == "E_SEND_INVALID"
+
+    r_no_cross = client.post(
+        "/api/teams/send-approved",
+        json=_signed_payload(idem="idem-no-cross", cross_confirmed=False),
+    )
+    assert r_no_cross.status_code == 403
+    assert r_no_cross.json()["error"]["code"] == "E_CROSS_CONVERSATION_CONFIRM_REQUIRED"
 
     # 1. Bad signature rejected (Floor #2)
     r_bad_sig = client.post(
@@ -544,7 +596,7 @@ def test_digest_settings_roundtrip_and_on_demand_generate_route(
 
     seen_models: list[str] = []
 
-    async def _fake_summarize(seg, seg_msgs, *, conv_title="", model="", client=None):
+    async def _fake_summarize(seg, seg_msgs, *, conv_title="", model="", client=None, **_kw):
         seen_models.append(model)
         return {
             "ai_summary": "Alice asked to confirm API schema freeze.",
@@ -565,7 +617,8 @@ def test_digest_settings_roundtrip_and_on_demand_generate_route(
     assert gen.status_code == 200
     assert seen_models == ["claude-haiku-4-5"]
     items = gen.json()["data"]["items"]
-    assert len(items) == 2
+    assert len(items) == 1
+    assert items[0]["digestKind"] == "unread"
     assert items[0]["lastMessageId"] == 5100
     assert items[0]["aiSummary"] == "Alice asked to confirm API schema freeze."
     assert items[0]["citations"] == [

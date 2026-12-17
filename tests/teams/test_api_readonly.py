@@ -859,3 +859,151 @@ def test_watermark_uses_max_of_local_and_server_horizon(teams_env) -> None:
 
     unread_items = client.get("/api/teams/conversations?filter=unread").json()["data"]["items"]
     assert all(c["conversationId"] != "19:wm-max@thread.v2" for c in unread_items)
+
+
+def test_mention_pills_roster_sync_people_search_and_human_only_add_members(teams_env) -> None:
+    from src.api.routers.teams import sanitize_teams_html
+    from src.teams.normalizer import normalize_message
+
+    client, repo, bridge, cfg = teams_env
+    cfg.teams_enabled = True
+
+    # 1. sanitize_teams_html transforms Teams Mention spans & <at> into mention pills
+    rendered = sanitize_teams_html(
+        '<p><span itemtype="http://schema.skype.com/Mention" itemid="0">Bob</span> check with <at itemid="1">@Alice</at></p>',
+        attachments=[],
+        mentions=[
+            {"ordinal": 0, "targetMri": SELF_MRI, "displayText": "Bob"},
+            {"ordinal": 1, "targetMri": OTHER_MRI, "displayText": "Alice"},
+        ],
+        self_mri=SELF_MRI,
+    )
+    assert 'data-teams-mention="1"' in rendered
+    assert 'data-teams-mention-me="1"' in rendered
+    assert 'data-teams-mention-me="0"' in rendered
+    assert "@Bob" in rendered
+    assert "@Alice" in rendered
+
+    # 2. 1:1 DM automatically hydrates 2 members via ensure_one_on_one_members
+    dm_id = "19:11111111-1111-1111-1111-111111111111_22222222-2222-2222-2222-222222222222@unq.gbl.spaces"
+    repo.upsert_person_cache(
+        [
+            {
+                "mri": OTHER_MRI,
+                "display_name": "Alice",
+                "email": "alice@contoso.com",
+            }
+        ],
+        now_ms=1_768_900_000_000,
+    )
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": dm_id,
+            "chat_type": "oneOnOne",
+            "display_name": "Alice",
+            "sync_policy_effective": "full",
+            "member_count": 0,
+            "roster_known": False,
+        },
+        now_ms=1_768_900_000_000,
+    )
+    dm_detail = client.get(f"/api/teams/conversations/{dm_id}").json()["data"]
+    assert dm_detail["rosterKnown"] is True
+    assert dm_detail["memberCount"] == 2
+    assert len(dm_detail["members"]) == 2
+
+    # 3. ThreadActivity/AddMember invalidates conversation roster_verified_at_ms for incremental refresh
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": "19:roster-inv@thread.v2",
+            "chat_type": "group",
+            "display_name": "Roster Group",
+            "sync_policy_effective": "full",
+            "roster_known": True,
+            "roster_verified_at_ms": 1_768_900_000_000,
+        },
+        now_ms=1_768_900_000_000,
+    )
+    repo.ingest_normalized_message(
+        ACCOUNT_ID,
+        "19:roster-inv@thread.v2",
+        normalize_message(
+            {
+                "id": "9001",
+                "version": "9001",
+                "from": OTHER_MRI,
+                "imdisplayname": "Alice",
+                "messagetype": "ThreadActivity/AddMember",
+                "originalarrivaltime": "1768900010000",
+                "content": "<addmember><initiator>8:orgid:alice</initiator></addmember>",
+            },
+            conversation_id="19:roster-inv@thread.v2",
+            account_id=ACCOUNT_ID,
+            self_mri=SELF_MRI,
+        ),
+        now_ms=1_768_900_010_000,
+    )
+    conv_after = repo.get_conversation("19:roster-inv@thread.v2", account_id=ACCOUNT_ID)
+    assert conv_after is not None and conv_after["roster_verified_at_ms"] is None
+
+    # 4. /people/search + group-only POST /conversations/{id}/members (rejected on 1:1 & never exposed as AI tool)
+    async def _search_people(query: str, *, limit: int = 15, priority: str = "p0"):
+        return {
+            "results": [
+                {
+                    "mri": "8:orgid:33333333-3333-3333-3333-333333333333",
+                    "displayName": "Carol Lin",
+                    "email": "carol@contoso.com",
+                    "jobTitle": "PM",
+                    "department": "Product",
+                    "companyName": "Contoso",
+                }
+            ]
+        }
+
+    async def _add_members(conversation_id: str, members: list[dict[str, Any]], **kwargs: Any):
+        bridge.calls.append(("add_conversation_members", (conversation_id, members, kwargs)))
+        return {"conversationId": conversation_id, "addedCount": len(members)}
+
+    async def _get_roster(conversation_id: str, *, priority: str = "p0"):
+        return {
+            "members": [
+                {"id": OTHER_MRI, "friendlyName": "Alice", "role": "User"},
+                {
+                    "id": "8:orgid:33333333-3333-3333-3333-333333333333",
+                    "friendlyName": "Carol Lin",
+                    "role": "User",
+                },
+            ]
+        }
+
+    bridge.search_people = _search_people  # type: ignore[attr-defined]
+    bridge.add_conversation_members = _add_members  # type: ignore[attr-defined]
+    bridge.get_roster = _get_roster  # type: ignore[attr-defined]
+
+    ps = client.get("/api/teams/people/search?q=Carol")
+    assert ps.status_code == 200
+    assert ps.json()["data"]["items"][0]["displayName"] == "Carol Lin"
+
+    bad_add = client.post(
+        f"/api/teams/conversations/{dm_id}/members",
+        json={"mris": ["8:orgid:33333333-3333-3333-3333-333333333333"]},
+    )
+    assert bad_add.status_code == 400
+
+    ok_add = client.post(
+        "/api/teams/conversations/19%3Aroster-inv%40thread.v2/members",
+        json={"mris": ["8:orgid:33333333-3333-3333-3333-333333333333"], "shareHistoryMode": "all"},
+    )
+    assert ok_add.status_code == 200
+    assert ok_add.json()["data"]["syncedRemote"] is True
+
+    # Confirm add_conversation_members is NEVER exposed as an AI tool
+    from pathlib import Path
+    tools_root = Path(__file__).resolve().parents[2] / "src" / "llm_agent" / "tools"
+    for p in tools_root.rglob("*.py"):
+        txt = p.read_text(encoding="utf-8")
+        assert "add_conversation_members" not in txt
+        assert "add_members" not in txt

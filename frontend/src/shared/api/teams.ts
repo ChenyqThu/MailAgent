@@ -98,6 +98,7 @@ export interface TeamsSettingsUpdateBody {
   retentionDays?: number | null
   digestEnabled?: boolean
   digestModel?: string
+  uiLanguage?: 'zh-CN' | 'en-US'
 }
 
 export interface TeamsSettingsUpdateResponse {
@@ -128,6 +129,7 @@ export interface TeamsConversationSummaryDto {
   teamName: string | null
   hasExternalMembers: boolean
   memberCount: number
+  rosterKnown?: boolean
   serverReadHorizonId: number | null
   localSeenThroughId: number | null
   syncPolicyUser: TeamsSyncPolicy | null
@@ -148,6 +150,8 @@ export interface TeamsConversationSummaryDto {
   teamsWebUrl: string
   avatarUrl?: string | null
   avatarMembers?: TeamsAvatarMemberDto[]
+  hasDraft?: boolean
+  draftPreview?: string | null
 }
 
 export interface TeamsConversationListResponse {
@@ -307,12 +311,21 @@ export interface TeamsOutboundItemDto {
   attachments?: TeamsOutboundAttachmentRef[]
   origin: 'user' | 'ai_draft' | 'ai_auto' | string
   status: TeamsOutboundStatus
+  approvedAtMs?: number | null
   sendAtMs: number | null
   serverMessageId: number | null
   errorCode: string | null
   errorMessage: string | null
   createdAtMs: number
   updatedAtMs: number
+  readSources?: string[]
+  readSourceLabels?: string[]
+  crossConversationWarning?: boolean | string | null
+  detectedUrls?: string[]
+  requiresAudienceConfirm?: boolean
+  rosterKnown?: boolean
+  memberCount?: number
+  hasExternalMembers?: boolean
 }
 
 export interface TeamsOutboundListResponse {
@@ -336,6 +349,8 @@ export interface TeamsSendMessageBody {
   mentions?: TeamsOutboundMentionInput[]
   attachments?: Array<{ stageId: string }>
   delaySeconds?: number | null
+  audienceConfirmed?: boolean
+  consumedProposalId?: string | null
 }
 
 export interface TeamsDeleteMessageResponse {
@@ -367,6 +382,7 @@ export interface TeamsDigestDto {
   lastMessageId: number
   memberMessageIds: number[]
   segmenterVersion: string
+  digestKind?: 'unread' | 'today' | string
   status: 'open' | 'closed' | string
   aiSummary: string | null
   aiTopics: TeamsDigestTopicDto[]
@@ -385,6 +401,9 @@ export interface TeamsDigestListResponse {
 
 export interface TeamsGenerateDigestsBody {
   unreadAfterId?: number | null
+  kind?: 'unread' | 'today'
+  todayStartMs?: number | null
+  locale?: string
   force?: boolean
 }
 
@@ -411,6 +430,8 @@ export interface TeamsAttentionItemDto {
   teamsWebUrl: string
   avatarUrl?: string | null
   avatarMembers?: TeamsAvatarMemberDto[]
+  hasDraft?: boolean
+  draftPreview?: string | null
 }
 
 export interface TeamsAttentionListResponse {
@@ -435,6 +456,7 @@ export interface TeamsApproveProposalBody {
   bodyMarkdown?: string
   delaySeconds?: number
   audienceConfirmed?: boolean
+  crossConversationConfirmed?: boolean
 }
 
 export interface TeamsSendApprovedBody {
@@ -449,8 +471,10 @@ export interface TeamsSendApprovedBody {
   contentHash: string
   idempotencyKey: string
   approvalToken: string
+  approvalContextHash?: string
   expiresAt: number
   audienceConfirmed: boolean
+  crossConversationConfirmed?: boolean
   delaySeconds: number
 }
 
@@ -459,6 +483,7 @@ export interface TeamsSendApprovedResponse extends TeamsOutboundItemDto {
   chatType: TeamsChatType
   memberCount: number
   hasExternalMembers: boolean
+  rosterKnown?: boolean
   requiresAudienceConfirm: boolean
   crossConversationWarning: boolean | string | null
   detectedUrls: string[]
@@ -474,12 +499,41 @@ export interface TeamsProposalApproveResponse extends TeamsOutboundItemDto {
   chatType?: TeamsChatType
   memberCount?: number
   hasExternalMembers?: boolean
+  rosterKnown?: boolean
   requiresAudienceConfirm?: boolean
   crossConversationWarning?: boolean
   readSources?: string[]
+  readSourceLabels?: string[]
   warnings?: string[]
   detectedUrls?: string[]
   resolvedMentions?: TeamsOutboundMentionInput[]
+}
+
+export interface TeamsOutboundPreflightBody {
+  conversationId: string
+  replyRootId?: number | null
+  quotedMessageId?: number | null
+  bodyMarkdown?: string
+  mentions?: TeamsOutboundMentionInput[]
+  readSources?: string[]
+  proposedOutboundId?: string | null
+}
+
+export interface TeamsOutboundPreflightResponse {
+  accountId?: string
+  conversationId: string
+  conversationName: string
+  chatType: TeamsChatType | string
+  memberCount: number
+  hasExternalMembers: boolean
+  rosterKnown: boolean
+  requiresAudienceConfirm: boolean
+  crossConversationWarning: boolean
+  readSources: string[]
+  readSourceLabels?: string[]
+  detectedUrls: string[]
+  resolvedMentions: TeamsOutboundMentionInput[]
+  warnings: string[]
 }
 
 export interface TeamsWatchResponse {
@@ -577,6 +631,8 @@ export interface TeamsChannelDto {
   teamsWebUrl: string
   avatarUrl?: string | null
   avatarMembers?: TeamsAvatarMemberDto[]
+  hasDraft?: boolean
+  draftPreview?: string | null
 }
 
 export interface TeamsChannelListResponse {
@@ -734,6 +790,42 @@ export interface TeamsEnsureOneOnOneResponse {
   conversation: TeamsConversationSummaryDto | null
 }
 
+export interface TeamsConversationMembersResponse {
+  conversationId: string
+  chatType: TeamsChatType
+  rosterKnown: boolean
+  memberCount: number
+  hasExternalMembers: boolean
+  syncedRemote: boolean
+  items: TeamsConversationMemberDto[]
+}
+
+export interface TeamsPersonSuggestionDto {
+  mri: string
+  displayName: string
+  email: string | null
+  jobTitle: string | null
+  department: string | null
+  companyName: string | null
+  isExternal: boolean
+  avatarUrl: string | null
+}
+
+export interface TeamsPeopleSearchResponse {
+  query: string
+  remoteIncluded: boolean
+  items: TeamsPersonSuggestionDto[]
+  total: number
+  has_more: boolean
+  next_cursor: string | null
+}
+
+export interface TeamsAddMembersBody {
+  mris: string[]
+  shareHistoryMode?: 'all' | 'none' | 'days'
+  shareHistoryDays?: number
+}
+
 export interface TeamsApi {
   status(): Promise<TeamsStatusResponse>
   syncNow(): Promise<TeamsSyncNowResponse>
@@ -758,6 +850,7 @@ export interface TeamsApi {
       around?: number
       limit?: number
       fetchOlder?: boolean
+      localOnly?: boolean
     }
   ): Promise<TeamsMessagesResponse>
   markSeen(
@@ -768,7 +861,10 @@ export interface TeamsApi {
   sendMessage(conversationId: string, body: TeamsSendMessageBody): Promise<TeamsOutboundItemDto>
   listOutbound(conversationId: string, opts?: { limit?: number }): Promise<TeamsOutboundListResponse>
   cancelOutbound(outboundId: string): Promise<TeamsOutboundItemDto>
-  retryOutbound(outboundId: string): Promise<TeamsOutboundItemDto>
+  retryOutbound(
+    outboundId: string,
+    body?: { audienceConfirmed?: boolean }
+  ): Promise<TeamsOutboundItemDto>
   discardOutbound(outboundId: string): Promise<TeamsOutboundItemDto>
   deleteMessage(conversationId: string, messageId: number): Promise<TeamsDeleteMessageResponse>
   listDigests(conversationId: string, opts?: { limit?: number }): Promise<TeamsDigestListResponse>
@@ -789,6 +885,7 @@ export interface TeamsApi {
     body?: { snoozedUntilMs?: number; minutes?: number }
   ): Promise<TeamsAttentionItemDto>
   createProposal(body: TeamsCreateProposalBody): Promise<TeamsOutboundItemDto>
+  preflightOutbound(body: TeamsOutboundPreflightBody): Promise<TeamsOutboundPreflightResponse>
   approveProposal(
     outboundId: string,
     body?: TeamsApproveProposalBody
@@ -836,6 +933,12 @@ export interface TeamsApi {
   getLibraryRef(sourceRef: string): Promise<TeamsLibraryRefResponse>
   getMeetingContext(conversationId: string): Promise<TeamsMeetingContextResponse>
   ensureOneOnOne(body: TeamsEnsureOneOnOneBody): Promise<TeamsEnsureOneOnOneResponse>
+  listMembers(conversationId: string, refresh?: boolean): Promise<TeamsConversationMembersResponse>
+  searchPeople(q: string, limit?: number): Promise<TeamsPeopleSearchResponse>
+  addMembers(
+    conversationId: string,
+    body: TeamsAddMembersBody
+  ): Promise<TeamsConversationMembersResponse>
 }
 
 function seg(value: string): string {
@@ -890,7 +993,8 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
             after: opts.after,
             around: opts.around,
             limit: opts.limit ?? 50,
-            fetch_older: opts.fetchOlder
+            fetch_older: opts.fetchOlder,
+            localOnly: opts.localOnly
           }
         }
       )
@@ -934,11 +1038,12 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
         `/teams/outbound/${seg(outboundId)}/cancel`
       )
     },
-    retryOutbound(outboundId) {
+    retryOutbound(outboundId, body) {
       return request<TeamsOutboundItemDto>(
         baseUrl,
         'POST',
-        `/teams/outbound/${seg(outboundId)}/retry`
+        `/teams/outbound/${seg(outboundId)}/retry`,
+        body ? { body } : undefined
       )
     },
     discardOutbound(outboundId) {
@@ -1005,6 +1110,11 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
     },
     createProposal(body) {
       return request<TeamsOutboundItemDto>(baseUrl, 'POST', '/teams/proposals', { body })
+    },
+    preflightOutbound(body) {
+      return request<TeamsOutboundPreflightResponse>(baseUrl, 'POST', '/teams/outbound/preflight', {
+        body
+      })
     },
     approveProposal(outboundId, body) {
       return request<TeamsProposalApproveResponse>(
@@ -1141,6 +1251,27 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
         baseUrl,
         'POST',
         '/teams/conversations/ensure-one-on-one',
+        { body }
+      )
+    },
+    listMembers(conversationId, refresh = false) {
+      return request<TeamsConversationMembersResponse>(
+        baseUrl,
+        'GET',
+        `/teams/conversations/${seg(conversationId)}/members`,
+        { query: { refresh } }
+      )
+    },
+    searchPeople(q, limit = 15) {
+      return request<TeamsPeopleSearchResponse>(baseUrl, 'GET', '/teams/people/search', {
+        query: { q, limit }
+      })
+    },
+    addMembers(conversationId, body) {
+      return request<TeamsConversationMembersResponse>(
+        baseUrl,
+        'POST',
+        `/teams/conversations/${seg(conversationId)}/members`,
         { body }
       )
     }
