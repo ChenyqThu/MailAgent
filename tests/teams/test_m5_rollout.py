@@ -238,9 +238,19 @@ def test_reports_teams_integration_graceful_and_populated(
             "conversation_id": DM_CONV,
             "chat_type": "oneOnOne",
             "display_name": "Alice",
+            "member_count": 2,
             "sync_policy_default": "full",
             "sync_policy_effective": "full",
         },
+        now_ms=1000,
+    )
+    repo.replace_conversation_members(
+        ACCOUNT_ID,
+        DM_CONV,
+        [
+            {"mri": SELF_MRI, "display_name": "Bob"},
+            {"mri": "8:orgid:alice", "display_name": "Alice"},
+        ],
         now_ms=1000,
     )
     msg_ts = int(datetime(2026, 2, 1, 10, 0, tzinfo=timezone.utc).timestamp() * 1000)
@@ -405,9 +415,19 @@ async def test_staged_attachment_send_and_channel_follow(
             "conversation_id": DM_CONV,
             "chat_type": "oneOnOne",
             "display_name": "Alice",
+            "member_count": 2,
             "sync_policy_default": "full",
             "sync_policy_effective": "full",
         },
+        now_ms=1000,
+    )
+    repo.replace_conversation_members(
+        ACCOUNT_ID,
+        DM_CONV,
+        [
+            {"mri": SELF_MRI, "display_name": "Bob"},
+            {"mri": "8:orgid:alice", "display_name": "Alice"},
+        ],
         now_ms=1000,
     )
 

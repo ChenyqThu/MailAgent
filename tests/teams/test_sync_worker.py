@@ -672,6 +672,14 @@ async def test_sync_worker_48h_transcript_pull_candidates_and_linkage(tmp_path: 
                 return httpx.Response(
                     200, json={"ok": True, "data": {"messages": [], "_metadata": {}}}
                 )
+            if path.endswith("/roster"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "data": {"members": [{"id": self_mri, "friendlyName": "Bob"}]},
+                    },
+                )
             if path.startswith("/internal/v1/transcripts/"):
                 transcript_paths.append(path)
                 tid_str = path.rsplit("/", 1)[-1]
@@ -872,6 +880,14 @@ async def test_sync_worker_file_archiving_contact_projection_and_digest_proposal
             if path.endswith("/messages"):
                 return httpx.Response(
                     200, json={"ok": True, "data": {"messages": [], "_metadata": {}}}
+                )
+            if path.endswith("/roster"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "data": {"members": [{"id": self_mri, "friendlyName": "Bob"}]},
+                    },
                 )
             raise AssertionError(f"Unexpected path: {path}")
 
@@ -1251,3 +1267,529 @@ def test_prune_retention_purges_archived_attachment_from_library_db(tmp_path: Pa
         assert (lib_root / "Teams/fresh.txt").is_file()
     finally:
         lconn.close()
+
+
+@pytest.mark.asyncio
+async def test_p1_01_and_p1_14_roster_preservation_dirty_retry_activity_queue_and_quiet_reconcile(
+    tmp_path: Path,
+) -> None:
+    now = 1_770_000_000_000
+    acct = "tid-1:8:orgid:1111"
+    self_mri = "8:orgid:1111"
+    conv_ext = "19:extgroup@thread.v2"
+    conv_quiet = "19:quiet@thread.v2"
+    conv_act_target = "19:act_target@thread.v2"
+
+    repo = TeamsRepository(TeamsDb(str(tmp_path / "teams_store.db")))
+    repo.set_sync_state("teams.enabled", "true", now_ms=now)
+    repo.upsert_account(account_id=acct, tenant_id="tid-1", user_mri=self_mri, auth_state="ok", now_ms=now)
+
+    # Seed conv_ext with authoritative external member -> subsequent summary upsert without roster_known=1
+    # MUST NOT overwrite has_external_members=1 back to 0 (P1-01).
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": conv_ext,
+            "chat_type": "group",
+            "display_name": "Partner Group",
+            "sync_policy_effective": "full",
+            "delta_token": "tok-ext-1",
+            "last_message_id": 100,
+            "last_message_at_ms": now - 300_000,
+            "ingested_last_message_id": 100,
+            "ingested_last_message_at_ms": now - 300_000,
+            "sync_dirty": 0,
+        },
+        now_ms=now - 300_000,
+    )
+    repo.upsert_conversation_members(
+        acct,
+        conv_ext,
+        [
+            {"mri": self_mri, "display_name": "Bob", "is_external": False},
+            {"mri": "8:orgid:ext-guest", "display_name": "Guest", "is_external": True},
+        ],
+        now_ms=now - 300_000,
+    )
+    assert repo.get_conversation(conv_ext, acct)["has_external_members"] == 1
+    assert repo.get_conversation(conv_ext, acct)["roster_known"] == 1
+
+    # Seed conv_quiet with stale last_synced_at_ms and existing message 500
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": conv_quiet,
+            "chat_type": "group",
+            "display_name": "Quiet Squad",
+            "sync_policy_effective": "full",
+            "delta_token": "tok-quiet-1",
+            "last_message_id": 500,
+            "last_message_at_ms": now - 300_000,
+            "ingested_last_message_id": 500,
+            "ingested_last_message_at_ms": now - 300_000,
+            "last_synced_at_ms": now - 300_000,
+            "sync_dirty": 0,
+        },
+        now_ms=now - 300_000,
+    )
+    repo.ingest_raw_messages(
+        conv_quiet,
+        acct,
+        self_mri,
+        [
+            {
+                "id": "500",
+                "version": "500",
+                "from": "8:orgid:2222",
+                "imdisplayname": "Alice",
+                "messagetype": "Text",
+                "originalarrivaltime": str(now - 300_000),
+                "content": "Original quiet message",
+            }
+        ],
+        now_ms=now - 300_000,
+    )
+
+    cycle = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/internal/v1/health":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "status": "ok",
+                        "authState": "OK",
+                        "syncPaused": False,
+                        "circuitState": "CLOSED",
+                        "account": {"tenantId": "tid-1", "userMri": self_mri},
+                    },
+                },
+            )
+        if path == "/internal/v1/conversations":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "conversations": [
+                            {
+                                "id": conv_ext,
+                                "threadProperties": {"productThreadType": "Group", "topic": "Partner Group"},
+                                "hasExternalMembers": False,  # summary must NOT wipe out has_external_members=1
+                                "lastMessage": {"id": "101", "originalarrivaltime": str(now)},
+                            }
+                        ]
+                    },
+                },
+            )
+        if path == f"/internal/v1/conversations/{conv_ext}/messages":
+            if cycle == 1:
+                return httpx.Response(
+                    502, json={"ok": False, "error": {"code": "UPSTREAM_ERROR", "message": "boom"}}
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "messages": [
+                            {
+                                "id": "101",
+                                "version": "101",
+                                "from": "8:orgid:ext-guest",
+                                "imdisplayname": "Guest",
+                                "messagetype": "Text",
+                                "originalarrivaltime": str(now),
+                                "content": "Retried delta message 101",
+                            }
+                        ],
+                        "_metadata": {"syncState": "tok-ext-2"},
+                    },
+                },
+            )
+        if path == f"/internal/v1/conversations/{conv_quiet}/messages":
+            # Quiet-chat syncState reconciliation returns an edit for message 500 without changing last_message_id!
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "messages": [
+                            {
+                                "id": "500",
+                                "version": "501",
+                                "from": "8:orgid:2222",
+                                "imdisplayname": "Alice",
+                                "messagetype": "Text",
+                                "originalarrivaltime": str(now - 300_000),
+                                "content": "Edited quiet message",
+                            }
+                        ],
+                        "_metadata": {"syncState": "tok-quiet-2"},
+                    },
+                },
+            )
+        if path == f"/internal/v1/conversations/{conv_quiet}/roster":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "members": [
+                            {"id": self_mri, "friendlyName": "Bob", "tenantId": "tid-1", "userType": "Member"},
+                            {"id": "8:orgid:2222", "friendlyName": "Alice", "tenantId": "tid-1", "userType": "Member"},
+                        ]
+                    },
+                },
+            )
+        if path == "/internal/v1/activity-feed":
+            if cycle == 1:
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "data": {
+                            "messages": [
+                                {
+                                    "id": "9002",
+                                    "version": "9002",
+                                    "conversationid": "48:notifications",
+                                    "messagetype": "Text",
+                                    "content": "",
+                                    "properties": {
+                                        "activity": {
+                                            "activityType": "mentionInChat",
+                                            "sourceThreadId": conv_act_target,
+                                            "sourceMessageId": "777",
+                                        }
+                                    },
+                                }
+                            ],
+                            "_metadata": {"syncState": "act-tok-2"},
+                        },
+                    },
+                )
+            return httpx.Response(
+                200, json={"ok": True, "data": {"messages": [], "_metadata": {"syncState": "act-tok-2"}}}
+            )
+        if path == f"/internal/v1/conversations/{conv_act_target}/messages/777":
+            if cycle == 1:
+                return httpx.Response(
+                    502, json={"ok": False, "error": {"code": "UPSTREAM_ERROR", "message": "transient"}}
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "id": "777",
+                        "version": "777",
+                        "conversationid": conv_act_target,
+                        "from": "8:orgid:3333",
+                        "imdisplayname": "Carol",
+                        "messagetype": "Text",
+                        "content": "Retried activity pointer",
+                    },
+                },
+            )
+        if path == "/internal/v1/profiles/resolve":
+            return httpx.Response(200, json={"ok": True, "data": {"profiles": []}})
+        raise AssertionError(f"Unexpected path: {path}")
+
+    bridge = TeamsBridgeClient(token="tok", transport=httpx.MockTransport(handler))
+    worker = TeamsSyncWorker(
+        cfg=SimpleNamespace(teams_enabled=True, teams_retention_days=None),
+        repo=repo,
+        bridge=bridge,
+        backfill_min_spacing_sec=999999.0,
+    )
+    try:
+        # Cycle 1: conv_ext delta fails (sync_dirty stays 1, watermark stays 100);
+        # conv_quiet reconciles edit via rotating quiet-chat syncState AND gets roster_known=1;
+        # activity pointer 777 fails (retry_queue persisted, activity sync_state NOT advanced).
+        cycle = 1
+        await worker.run_once(now_ms=now)
+        ext_c1 = repo.get_conversation(conv_ext, acct)
+        assert ext_c1["has_external_members"] == 1  # P1-01 preserved!
+        assert ext_c1["sync_dirty"] == 1  # P1-14 dirty kept on failed delta!
+        assert ext_c1["ingested_last_message_id"] == 100
+        assert repo.get_message(conv_ext, 101, acct) is None
+
+        quiet_c1 = repo.get_conversation(conv_quiet, acct)
+        assert quiet_c1["roster_known"] == 1  # P1-01 proactive roster for named group!
+        assert quiet_c1["delta_token"] == "tok-quiet-2"
+        assert repo.get_message(conv_quiet, 500, acct)["content_text"] == "Edited quiet message"
+
+        assert repo.get_sync_state(f"activity_feed.sync_state.{acct}") is None
+        retry_q1 = json.loads(repo.get_sync_state(f"activity.retry_queue.{acct}") or "[]")
+        assert len(retry_q1) == 1 and retry_q1[0]["source_message_id"] == 777
+
+        # Cycle 2: retries dirty conv_ext + activity.retry_queue -> both succeed and watermarks advance!
+        cycle = 2
+        await worker.run_once(now_ms=now + 5000)
+        ext_c2 = repo.get_conversation(conv_ext, acct)
+        assert ext_c2["sync_dirty"] == 0
+        assert ext_c2["ingested_last_message_id"] == 101
+        assert ext_c2["delta_token"] == "tok-ext-2"
+        assert repo.get_message(conv_ext, 101, acct) is not None
+        assert repo.get_message(conv_act_target, 777, acct) is not None
+        assert repo.get_sync_state(f"activity_feed.sync_state.{acct}") == "act-tok-2"
+        assert json.loads(repo.get_sync_state(f"activity.retry_queue.{acct}") or "[]") == []
+    finally:
+        await bridge.aclose()
+
+
+@pytest.mark.asyncio
+async def test_round2_auth_required_malformed_payload_activity_reedit_and_seeded_quiet(
+    tmp_path: Path,
+) -> None:
+    repo = TeamsRepository(TeamsDb(str(tmp_path / "teams_store.db")))
+    acct = "tid-r2:8:orgid:1111"
+    self_mri = "8:orgid:1111"
+    conv_dirty = "19:dirty_r2@thread.v2"
+    conv_seeded = "19:seeded_r2@thread.v2"
+    now = 1_770_500_000_000
+
+    repo.set_sync_state("teams.enabled", "true")
+    repo.upsert_account(account_id=acct, tenant_id="tid-r2", user_mri=self_mri, auth_state="ok")
+    for cid, tok in ((conv_dirty, "tok-d0"), (conv_seeded, None)):
+        repo.upsert_conversation(
+            {
+                "account_id": acct,
+                "conversation_id": cid,
+                "chat_type": "group",
+                "display_name": cid,
+                "sync_policy_effective": "full",
+                "ai_policy": "enabled",
+                "delta_token": tok,
+                "last_message_id": 100,
+                "last_message_at_ms": now - 10_000,
+                "ingested_last_message_id": 100,
+                "ingested_last_message_at_ms": now - 10_000,
+                "last_synced_at_ms": now - 1_000_000 if tok is None else now,
+                "sync_dirty": 1 if cid == conv_dirty else 0,
+            },
+            now_ms=now,
+        )
+    repo.ingest_raw_messages(
+        conv_seeded,
+        acct,
+        self_mri,
+        [
+            {
+                "id": "100",
+                "version": "100",
+                "from": "8:orgid:2222",
+                "imdisplayname": "Bob",
+                "messagetype": "Text",
+                "originalarrivaltime": str(now - 10_000),
+                "content": "Initial message",
+            }
+        ],
+        now_ms=now - 10_000,
+    )
+
+    assert conv_seeded in [
+        c["conversation_id"]
+        for c in repo.list_quiet_reconcile_candidates(acct, max_synced_at_ms=now - 100)
+    ]
+
+    mode = "malformed"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/internal/v1/health":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "authState": "auth_required" if mode == "auth_err" else "ok",
+                        "syncPaused": False,
+                        "account": {"tenantId": "tid-r2", "userMri": self_mri},
+                    },
+                },
+            )
+        if path == "/internal/v1/conversations":
+            return httpx.Response(200, json={"ok": True, "data": {"conversations": []}})
+        if path == "/internal/v1/activity-feed":
+            if mode == "malformed":
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "data": {
+                            "messages": [
+                                {
+                                    "id": "900",
+                                    "type": "Message",
+                                    "messagetype": "ThreadActivity/Mention",
+                                    "originalarrivaltime": str(now),
+                                    "properties": {
+                                        "activity": {
+                                            "activityType": "mentionInChat",
+                                            "sourceThreadId": conv_seeded,
+                                            "sourceMessageId": "100",
+                                        }
+                                    },
+                                }
+                            ],
+                            "_metadata": {"syncState": "act-1"},
+                        },
+                    },
+                )
+            return httpx.Response(200, json={"ok": True, "data": {"messages": [], "_metadata": {}}})
+        if "/messages" in path and conv_dirty in path:
+            # Malformed messages type must NOT clear sync_dirty or advance ingested watermark
+            return httpx.Response(200, json={"ok": True, "data": {"messages": "corrupt", "_metadata": {}}})
+        if "/messages/100" in path:
+            # Equal-version tombstone promotion via Activity pointer re-fetch
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "id": "100",
+                        "version": "100",
+                        "from": "8:orgid:2222",
+                        "messagetype": "Text",
+                        "originalarrivaltime": str(now - 10_000),
+                        "properties": {"deletetime": str(now)},
+                        "content": "",
+                    },
+                },
+            )
+        if "/messages" in path and conv_seeded in path:
+            return httpx.Response(
+                200,
+                json={"ok": True, "data": {"messages": [], "_metadata": {"syncState": "tok-seed-1"}}},
+            )
+        if "/roster" in path:
+            return httpx.Response(
+                200,
+                json={"ok": True, "data": {"members": [{"mri": self_mri, "displayName": "Self"}]}},
+            )
+        return httpx.Response(200, json={"ok": True, "data": {"profiles": []}})
+
+    bridge = TeamsBridgeClient(token="tok", transport=httpx.MockTransport(handler))
+    worker = TeamsSyncWorker(
+        cfg=SimpleNamespace(teams_enabled=True, teams_retention_days=None),
+        repo=repo,
+        bridge=bridge,
+        backfill_min_spacing_sec=999999.0,
+    )
+    try:
+        await worker.run_once(now_ms=now)
+        assert repo.get_conversation(conv_dirty, acct)["sync_dirty"] == 1
+        assert repo.get_conversation(conv_dirty, acct)["ingested_last_message_id"] == 100
+        # Activity pointer re-fetched msg 100 and promoted equal-version tombstone
+        msg_100 = repo.get_message(conv_seeded, 100, acct)
+        assert msg_100 is not None and msg_100["deleted_at_ms"] is not None
+
+        # AUTH_REQUIRED disconnects stale account row
+        mode = "auth_err"
+        await worker.run_once(now_ms=now + 1000)
+        assert repo.get_account(acct)["auth_state"] == "disconnected"
+    finally:
+        await bridge.aclose()
+
+
+@pytest.mark.asyncio
+async def test_r3_missing_account_while_paused_malformed_activity_and_schemeless_url_redaction(
+    tmp_path: Path,
+) -> None:
+    """Regression coverage for P1-11, P1-13, P1-14."""
+    from types import SimpleNamespace
+
+    from src.teams.bridge_client import TeamsBridgeClient
+    from src.teams.sync_worker import TeamsSyncWorker
+
+    db = TeamsDb(str(tmp_path / "teams_store.db"))
+    repo = TeamsRepository(db)
+    now = 1_770_000_300_000
+    acct = "tid-r3:8:orgid:1111"
+    self_mri = "8:orgid:1111"
+    conv_id = "19:r3-sanitize@thread.v2"
+
+    repo.upsert_account(account_id=acct, tenant_id="tid-r3", user_mri=self_mri, auth_state="ok", now_ms=now)
+    repo.set_sync_state("teams.enabled", "true")
+    repo.set_sync_state(f"activity_feed.sync_state.{acct}", "act-cursor-prev")
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": conv_id,
+            "chat_type": "group",
+            "display_name": "Sanitize Room",
+            "sync_policy_effective": "full",
+            "ai_policy": "enabled",
+        },
+        now_ms=now,
+    )
+    repo.ingest_raw_messages(
+        conv_id,
+        acct,
+        self_mri,
+        [
+            {
+                "id": "555",
+                "version": "555",
+                "from": "8:orgid:2222",
+                "imdisplayname": "Bob",
+                "messagetype": "Text",
+                "originalarrivaltime": str(now),
+                "content": "Deployment doc contoso.sharepoint.com/sites/eng/secret.docx?skypetoken=tok999 ready",
+            }
+        ],
+        now_ms=now,
+    )
+
+    # P1-13: scheme-less SharePoint host and skypetoken query fragments are redacted in FTS search hits
+    search_res = repo.search_messages("Deployment secret", limit=10)
+    assert len(search_res.hits) == 1
+    hit = search_res.hits[0]
+    assert "sharepoint.com" not in hit.content_text
+    assert "skypetoken" not in hit.content_text
+    assert "sharepoint.com" not in hit.snippet
+    assert "skypetoken" not in hit.snippet
+
+    health_payload = {
+        "authState": "ok",
+        "syncPaused": True,
+        "account": None,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/internal/v1/health":
+            return httpx.Response(200, json={"ok": True, "data": health_payload})
+        if request.url.path == "/internal/v1/activity-feed":
+            return httpx.Response(
+                200,
+                json={"ok": True, "data": {"messages": "not-a-list", "_metadata": {"syncState": "bad-cursor"}}},
+            )
+        return httpx.Response(200, json={"ok": True, "data": {}})
+
+    bridge = TeamsBridgeClient(token="tok-r3", transport=httpx.MockTransport(handler))
+    worker = TeamsSyncWorker(
+        cfg=SimpleNamespace(teams_enabled=True, teams_retention_days=None),
+        repo=repo,
+        bridge=bridge,
+    )
+    try:
+        # P1-14: malformed activity feed payload must NOT advance cursor
+        await worker._sync_activity_feed(
+            account_id=acct,
+            self_mri=self_mri,
+            observed_mris=set(),
+            now_ms=now,
+        )
+        assert repo.get_sync_state(f"activity_feed.sync_state.{acct}") == "act-cursor-prev"
+
+        # P1-11: missing account_id while syncPaused=True still disconnects cached accounts
+        res = await worker.run_once(now_ms=now + 1000)
+        assert res["status"] == "no_account"
+        assert repo.get_account(acct)["auth_state"] == "disconnected"
+    finally:
+        await bridge.aclose()

@@ -22,17 +22,22 @@ def test_resolve_local_api_token_env_and_dev_mode(
     token_file.write_text("dev-secret-123\n", encoding="utf-8")
 
     # Prod mode (MAILAGENT_API_DEV unset) + no env token -> None (never reads dev token)
+    monkeypatch.delenv("TEAMS_BRIDGE_LOCAL_TOKEN", raising=False)
     monkeypatch.delenv("MAILAGENT_LOCAL_API_TOKEN", raising=False)
     monkeypatch.delenv("MAILAGENT_API_DEV", raising=False)
     assert resolve_local_api_token(tmp_path) is None
 
-    # Dev mode -> falls back to bridge.dev.token
+    # Owner token MAILAGENT_LOCAL_API_TOKEN alone MUST NOT act as bridge credential in prod mode
+    monkeypatch.setenv("MAILAGENT_LOCAL_API_TOKEN", "owner-token-should-not-pass")
+    assert resolve_local_api_token(tmp_path) is None
+
+    # Dev mode -> falls back to bridge.dev.token (still never reads MAILAGENT_LOCAL_API_TOKEN)
     monkeypatch.setenv("MAILAGENT_API_DEV", "true")
     assert resolve_local_api_token(tmp_path) == "dev-secret-123"
 
-    # Explicit MAILAGENT_LOCAL_API_TOKEN wins over dev token
-    monkeypatch.setenv("MAILAGENT_LOCAL_API_TOKEN", "prod-token-999")
-    assert resolve_local_api_token(tmp_path) == "prod-token-999"
+    # TEAMS_BRIDGE_LOCAL_TOKEN wins over dev token
+    monkeypatch.setenv("TEAMS_BRIDGE_LOCAL_TOKEN", "dedicated-bridge-token-777")
+    assert resolve_local_api_token(tmp_path) == "dedicated-bridge-token-777"
 
 
 @pytest.mark.asyncio
@@ -82,10 +87,22 @@ async def test_bridge_client_headers_routes_and_error_mapping() -> None:
 async def test_bridge_client_missing_token_raises_auth_required(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("MAILAGENT_LOCAL_API_TOKEN", raising=False)
+    monkeypatch.delenv("TEAMS_BRIDGE_LOCAL_TOKEN", raising=False)
+    monkeypatch.setenv("MAILAGENT_LOCAL_API_TOKEN", "owner-token-must-be-rejected")
     monkeypatch.delenv("MAILAGENT_API_DEV", raising=False)
     client = TeamsBridgeClient(teams_data_dir=tmp_path)
     with pytest.raises(TeamsBridgeError) as exc_info:
         await client.get_health()
     assert exc_info.value.code == "AUTH_REQUIRED"
     assert exc_info.value.http_status == 401
+
+
+@pytest.mark.asyncio
+async def test_bridge_client_disables_trust_env_and_redirects() -> None:
+    client = TeamsBridgeClient(token="tok-abc")
+    http_client = client._get_client()
+    try:
+        assert http_client._trust_env is False
+        assert http_client.follow_redirects is False
+    finally:
+        await client.aclose()

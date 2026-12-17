@@ -185,7 +185,9 @@ def test_tombstone_d4_cleanup_and_retention_pruning(tmp_path: Path) -> None:
     repo = TeamsRepository(db)
     _seed_account_and_conv(repo)
 
-    img_path = tmp_path / "cached_img.png"
+    media_dir = tmp_path / "teams_media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    img_path = media_dir / "cached_img.png"
     img_path.write_bytes(b"fake-png-bytes")
 
     # Insert message 1 with image + mention
@@ -291,3 +293,248 @@ def test_tombstone_d4_cleanup_and_retention_pruning(tmp_path: Path) -> None:
     assert conv["backfill_floor_ms"] == now_ts - 30 * 86_400_000
     assert repo.get_message(CONV_ID, recent_ts, ACCOUNT_ID) is not None
     assert repo.get_message(CONV_ID, old_ts + 1, ACCOUNT_ID) is None
+
+
+def test_p2_08_atomic_v1_to_v2_migration_and_future_version_rejection(tmp_path: Path) -> None:
+    import pytest
+
+    from src.teams.constants import TEAMS_SCHEMA_VERSION
+
+    db_path = tmp_path / "legacy.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE teams_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO teams_meta (key, value) VALUES ('schema_version', '1');
+            CREATE TABLE teams_account (
+                account_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_mri TEXT NOT NULL,
+                email TEXT, display_name TEXT, region TEXT, teams_base_url TEXT,
+                auth_state TEXT NOT NULL DEFAULT 'ok', last_refresh_at_ms INTEGER, updated_at_ms INTEGER NOT NULL
+            );
+            INSERT INTO teams_account VALUES ('a1', 't1', '8:orgid:1', NULL, NULL, NULL, NULL, 'ok', NULL, 100);
+            CREATE TABLE teams_conversation (
+                account_id TEXT NOT NULL, conversation_id TEXT NOT NULL, chat_type TEXT NOT NULL,
+                topic TEXT, display_name TEXT NOT NULL DEFAULT '', tenant_id TEXT, team_id TEXT,
+                team_name TEXT, has_external_members INTEGER NOT NULL DEFAULT 0,
+                member_count INTEGER NOT NULL DEFAULT 0, server_read_horizon_id INTEGER,
+                local_seen_through_id INTEGER, sync_policy_user TEXT,
+                sync_policy_effective TEXT NOT NULL DEFAULT 'mentions_only',
+                ai_policy TEXT NOT NULL DEFAULT 'enabled', delta_token TEXT,
+                backfill_cursor TEXT, backfill_floor_ms INTEGER,
+                is_muted INTEGER NOT NULL DEFAULT 0, is_pinned INTEGER NOT NULL DEFAULT 0,
+                is_favorite INTEGER NOT NULL DEFAULT 0, composer_draft TEXT,
+                last_message_id INTEGER, last_message_at_ms INTEGER, last_synced_at_ms INTEGER,
+                access_status TEXT NOT NULL DEFAULT 'ok', updated_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (account_id, conversation_id)
+            );
+            CREATE TABLE teams_conversation_member (
+                account_id TEXT NOT NULL, conversation_id TEXT NOT NULL, mri TEXT NOT NULL,
+                display_name TEXT, email TEXT, role TEXT,
+                is_external INTEGER NOT NULL DEFAULT 0, is_bot INTEGER NOT NULL DEFAULT 0,
+                resolved_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (account_id, conversation_id, mri)
+            );
+            INSERT INTO teams_conversation (account_id, conversation_id, chat_type, updated_at_ms)
+            VALUES ('a1', '19:grp@thread.v2', 'group', 100),
+                   ('a1', '48:notes', 'notes', 100),
+                   ('a1', '19:unknown@thread.v2', 'group', 100);
+            INSERT INTO teams_conversation_member (account_id, conversation_id, mri, resolved_at_ms)
+            VALUES ('a1', '19:grp@thread.v2', '8:orgid:1', 100);
+            CREATE TABLE teams_message (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id TEXT NOT NULL, conversation_id TEXT NOT NULL,
+                message_id INTEGER NOT NULL, version INTEGER NOT NULL,
+                client_message_id TEXT, thread_root_id INTEGER,
+                kind TEXT NOT NULL, message_type TEXT NOT NULL,
+                sender_mri TEXT, sender_name TEXT,
+                is_from_me INTEGER NOT NULL, sent_at_ms INTEGER NOT NULL,
+                edited_at_ms INTEGER, deleted_at_ms INTEGER,
+                subject TEXT, importance TEXT,
+                content_text TEXT NOT NULL DEFAULT '',
+                quoted_message_id INTEGER, quoted_preview TEXT,
+                mentions_me INTEGER NOT NULL DEFAULT 0, has_attachments INTEGER NOT NULL DEFAULT 0,
+                reactions_json TEXT, normalizer_version INTEGER NOT NULL, ingested_at_ms INTEGER NOT NULL
+            );
+            INSERT INTO teams_message (id, account_id, conversation_id, message_id, version, kind, message_type, is_from_me, sent_at_ms, content_text, normalizer_version, ingested_at_ms)
+            VALUES (1, 'a1', '19:grp@thread.v2', 1001, 1001, 'user', 'Text', 0, 100, 'hi', 1, 100);
+            CREATE TABLE teams_attachment (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                message_rowid INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+                kind TEXT NOT NULL, name TEXT, mime TEXT, size_bytes INTEGER,
+                remote_ref_json TEXT NOT NULL, cache_state TEXT NOT NULL DEFAULT 'remote',
+                cache_path TEXT, sha256 TEXT, last_accessed_at_ms INTEGER
+            );
+            INSERT INTO teams_attachment (message_rowid, ordinal, kind, name, remote_ref_json)
+            VALUES (1, 0, 'image', 'a.png', '{"url":"https://x.test/a"}');
+            CREATE TABLE teams_outbound (
+                outbound_id TEXT PRIMARY KEY,
+                account_id TEXT NOT NULL,
+                client_message_id TEXT NOT NULL UNIQUE,
+                conversation_id TEXT NOT NULL,
+                reply_root_id INTEGER,
+                quoted_message_id INTEGER,
+                body_markdown TEXT NOT NULL,
+                mentions_json TEXT NOT NULL DEFAULT '[]',
+                attachments_json TEXT NOT NULL DEFAULT '[]',
+                origin TEXT NOT NULL,
+                origin_run_id TEXT,
+                read_sources_json TEXT,
+                content_hash TEXT,
+                approved_at_ms INTEGER,
+                send_at_ms INTEGER,
+                status TEXT NOT NULL,
+                server_message_id INTEGER,
+                error_code TEXT,
+                error_message TEXT,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            INSERT INTO teams_outbound (
+                outbound_id, account_id, client_message_id, conversation_id,
+                body_markdown, origin, status, created_at_ms, updated_at_ms
+            ) VALUES
+                ('out-prop', 'a1', '100', '19:grp@thread.v2', 'draft body', 'agent', 'proposed', 100, 100),
+                ('out-q', 'a1', '101', '19:grp@thread.v2', 'queued body', 'user', 'queued', 101, 101),
+                ('out-sent', 'a1', '102', '19:grp@thread.v2', 'sent body', 'user', 'sent', 102, 102);
+            """
+        )
+        conn.commit()
+
+    db = TeamsDb(str(db_path))
+    with db.connect() as conn:
+        assert conn.execute("SELECT value FROM teams_meta WHERE key='schema_version'").fetchone()[0] == str(TEAMS_SCHEMA_VERSION)
+        conv_cols = {r["name"] for r in conn.execute("PRAGMA table_info(teams_conversation)").fetchall()}
+        assert {"roster_known", "roster_verified_at_ms", "ingested_last_message_id", "ingested_last_message_at_ms", "sync_dirty"} <= conv_cols
+        att_cols = {r["name"] for r in conn.execute("PRAGMA table_info(teams_attachment)").fetchall()}
+        assert {"remote_key", "source_version"} <= att_cols
+        out_cols = {r["name"] for r in conn.execute("PRAGMA table_info(teams_outbound)").fetchall()}
+        assert "promoted_from_id" in out_cols
+        idx_names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='teams_outbound'").fetchall()}
+        assert "idx_teams_outbound_promoted_from" in idx_names
+        rows_out = {r["outbound_id"]: r["status"] for r in conn.execute("SELECT outbound_id, status FROM teams_outbound").fetchall()}
+        assert rows_out == {"out-prop": "proposed", "out-q": "queued", "out-sent": "sent"}
+        quota_tbl = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='teams_mcp_quota_ledger'").fetchone()
+        assert quota_tbl is not None
+
+        rk_grp = conn.execute("SELECT roster_known FROM teams_conversation WHERE conversation_id='19:grp@thread.v2'").fetchone()[0]
+        rk_notes = conn.execute("SELECT roster_known FROM teams_conversation WHERE conversation_id='48:notes'").fetchone()[0]
+        rk_unk = conn.execute("SELECT roster_known FROM teams_conversation WHERE conversation_id='19:unknown@thread.v2'").fetchone()[0]
+        assert rk_grp == 0
+        assert rk_notes == 1
+        assert rk_unk == 0
+
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO teams_meta (key, value) VALUES ('schema_version', ?)",
+            (str(TEAMS_SCHEMA_VERSION + 99),),
+        )
+        conn.commit()
+    with pytest.raises(RuntimeError, match="Unsupported teams_store.db schema_version"):
+        TeamsDb(str(db_path))
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT value FROM teams_meta WHERE key='schema_version'").fetchone()[0] == str(TEAMS_SCHEMA_VERSION + 99)
+
+
+def test_p1_15_attachment_identity_preservation_edit_purge_and_live_cache_publish(tmp_path: Path) -> None:
+    from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sensitive_urls
+
+    assert "[Teams 链接]" in redact_teams_sensitive_urls("See https://contoso.sharepoint.com/sites/eng/q4.pdf?skypetoken=abc.")
+    assert "[Teams 链接]" in redact_teams_sensitive_urls("https://us-api.asm.skype.com/v1/objects/1/views/img")
+    assert "[Teams 链接]" in redact_teams_sensitive_urls("https://cdn.example.com/a?tempauth=xyz")
+    assert clean_teams_public_label("8:orgid:1111", fallback="User") == "User"
+    assert clean_teams_public_label("19:group123@thread.v2", fallback="Group") == "Group"
+    assert clean_teams_public_label("28:bot-123", fallback="Bot") == "Bot"
+    assert clean_teams_public_label("48:notifications", fallback="Feed") == "Feed"
+    assert clean_teams_public_label("  Engineering Core  ", fallback="Group") == "Engineering Core"
+
+    db = TeamsDb(str(tmp_path / "teams_store.db"))
+    repo = TeamsRepository(db)
+    _seed_account_and_conv(repo)
+
+    media_dir = tmp_path / "teams_media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    outside_file = tmp_path / "outside.png"
+    outside_file.write_bytes(b"keep-me")
+    inside_file = media_dir / "keep_img.png"
+    inside_file.write_bytes(b"img-bytes")
+
+    res1 = normalize_message(
+        {
+            "id": "1700000001000",
+            "version": "1700000001000",
+            "from": "8:orgid:2222",
+            "imdisplayname": "Alice",
+            "messagetype": "RichText/Html",
+            "content": '<p>Two imgs <img src="https://us-api.asm.skype.com/v1/objects/objA/views/img" itemtype="http://schema.skype.com/AMSImage"><img src="https://us-api.asm.skype.com/v1/objects/objB/views/img" itemtype="http://schema.skype.com/AMSImage"></p>',
+        },
+        conversation_id=CONV_ID,
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    assert repo.ingest_normalized_message(ACCOUNT_ID, CONV_ID, res1) == "inserted"
+    msg1 = repo.get_message(CONV_ID, 1700000001000, ACCOUNT_ID)
+    assert msg1 is not None and len(msg1["attachments"]) == 2
+    att_a_id = msg1["attachments"][0]["id"]
+    att_b_id = msg1["attachments"][1]["id"]
+    assert repo.mark_attachment_cached_if_live(
+        att_a_id, str(inside_file), "shaA", expected_message_version=1700000001000
+    ) is True
+    assert repo.mark_attachment_cached_if_live(
+        att_b_id, str(outside_file), "shaB", expected_message_version=999
+    ) is False
+    repo.mark_attachment_cached(att_b_id, str(outside_file), "shaB", size_bytes=7)
+
+    res2 = normalize_message(
+        {
+            "id": "1700000001000",
+            "version": "1700000002000",
+            "from": "8:orgid:2222",
+            "imdisplayname": "Alice",
+            "messagetype": "RichText/Html",
+            "content": '<p>Edited <img src="https://us-api.asm.skype.com/v1/objects/objA/views/img" itemtype="http://schema.skype.com/AMSImage"><img src="https://us-api.asm.skype.com/v1/objects/objC/views/img" itemtype="http://schema.skype.com/AMSImage"></p>',
+        },
+        conversation_id=CONV_ID,
+        account_id=ACCOUNT_ID,
+        self_mri=SELF_MRI,
+    )
+    assert repo.ingest_normalized_message(ACCOUNT_ID, CONV_ID, res2) == "updated"
+    msg2 = repo.get_message(CONV_ID, 1700000001000, ACCOUNT_ID)
+    assert msg2 is not None
+    assert msg2["attachments"][0]["id"] == att_a_id
+    assert msg2["attachments"][0]["cache_state"] == "cached"
+    assert inside_file.exists()
+    assert outside_file.exists()
+    assert msg2["attachments"][1]["id"] != att_b_id
+
+    repo.mark_message_deleted_local(CONV_ID, 1700000001000, ACCOUNT_ID)
+    assert not inside_file.exists()
+    assert repo.mark_attachment_cached_if_live(att_a_id, str(inside_file), "shaA") is False
+
+
+def test_p1_11_transcript_active_account_isolation(tmp_path: Path) -> None:
+    db = TeamsDb(str(tmp_path / "teams_store.db"))
+    repo = TeamsRepository(db)
+    acct1 = "tid-1:8:orgid:1111"
+    acct2 = "tid-2:8:orgid:9999"
+    repo.upsert_account(account_id=acct1, tenant_id="tid-1", user_mri="8:orgid:1111", auth_state="ok", now_ms=100)
+    repo.upsert_account(account_id=acct2, tenant_id="tid-2", user_mri="8:orgid:9999", auth_state="ok", now_ms=200)
+
+    tr1 = repo.upsert_transcript(
+        account_id=acct1,
+        thread_id="19:m@thread.v2",
+        recording_start_ms=1000,
+        meeting_title="Acct1 Meeting",
+        entries=[{"ordinal": 0, "start_offset_ms": 0, "end_offset_ms": 1000, "speaker_name": "A", "text": "Secret 1"}],
+        now_ms=1000,
+    )
+    # Active primary is acct2 (updated_at_ms=200) -> acct1 transcript must NOT be returned!
+    assert repo.get_transcript(int(tr1["id"])) is None
+    assert repo.get_transcript_detail(int(tr1["id"])) is None
+    assert repo.list_transcripts_for_thread("19:m@thread.v2") == []
+    # Explicit acct1 works
+    assert repo.get_transcript(int(tr1["id"]), account_id=acct1) is not None
+    # Disconnected primary account -> returns None / []
+    repo.update_account_auth_state(acct1, "disconnected", now_ms=300)
+    repo.update_account_auth_state(acct2, "disconnected", now_ms=400)
+    assert repo.get_transcript(int(tr1["id"])) is None
+    assert repo.list_transcripts_for_thread("19:m@thread.v2") == []

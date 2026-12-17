@@ -56,6 +56,8 @@ _RETENTION_PRUNE_INTERVAL_MS = 3600 * 1000
 _MEETING_LINK_INTERVAL_MS = 15 * 60 * 1000
 _CSA_SYNC_INTERVAL_MS = 30 * 60 * 1000
 _ROSTER_RETRY_INTERVAL_MS = 24 * 3600 * 1000
+_QUIET_RECONCILE_MIN_AGE_MS = 60 * 1000
+_QUIET_RECONCILE_BATCH_LIMIT = 3
 _TRANSCRIPT_WINDOW_MS = 48 * 3600 * 1000
 _TRANSCRIPT_COOLDOWN_MS = 6 * 3600 * 1000
 _CONTACT_PROJECTION_INTERVAL_MS = 6 * 3600 * 1000
@@ -196,11 +198,33 @@ def _parse_raw_conversation(
     avatar_source_url = raw_pic if raw_pic.lower().startswith("https://") else None
 
     raw_members = raw_conv.get("members")
+    has_external_members = _parse_bool_flag(
+        raw_conv.get("hasExternalMembers")
+        or raw_conv.get("has_external_members")
+        or tp.get("hasExternalMembers")
+        or props.get("hasExternalMembers")
+    )
     if isinstance(raw_members, list):
         member_count = len(raw_members)
+        if not has_external_members:
+            for m in raw_members:
+                if not isinstance(m, dict):
+                    continue
+                m_mri = normalize_mri(m.get("mri") or m.get("id")) or ""
+                if (
+                    _parse_bool_flag(m.get("isExternal") or m.get("is_external"))
+                    or str(m.get("userType") or "").strip().lower() == "guest"
+                    or m_mri.startswith(("8:teamsvisitor:", "8:live:"))
+                ):
+                    has_external_members = True
+                    break
     else:
         mc_raw = tp.get("memberCount") or raw_conv.get("memberCount") or 0
         member_count = int(mc_raw) if str(mc_raw).isdigit() else 0
+    roster_known = bool(
+        chat_type == "notes"
+        or _parse_bool_flag(raw_conv.get("roster_known") or raw_conv.get("rosterKnown"))
+    )
 
     is_muted = _parse_bool_flag(props.get("muted") or tp.get("muted") or raw_conv.get("isMuted"))
     is_hidden = _parse_bool_flag(props.get("hidden") or raw_conv.get("isHidden"))
@@ -281,7 +305,9 @@ def _parse_raw_conversation(
         "team_id": str(team_id) if team_id else None,
         "team_name": str(team_name) if team_name else None,
         "avatar_source_url": avatar_source_url,
+        "has_external_members": has_external_members,
         "member_count": member_count,
+        "roster_known": roster_known,
         "server_read_horizon_id": server_read_horizon_id,
         "sync_policy_user": user_policy,
         "sync_policy_effective": effective_policy,
@@ -435,6 +461,7 @@ class TeamsSyncWorker:
             self.repo,
             matter_repository=self._resolve_matter_repository(),
             sync_store_db_path=self._resolve_sync_store_db_path(),
+            cfg=self.cfg,
         )
 
     def stop(self) -> None:
@@ -608,14 +635,17 @@ class TeamsSyncWorker:
                 now_ms=ts,
             )
 
+        if not account_id:
+            self.repo.disconnect_all_accounts(now_ms=ts)
+            return {"status": "no_account", "network_calls": 0}
         if auth_state_raw in ("AUTH_REQUIRED", "REAUTH_REQUIRED"):
+            if auth_state_raw == "AUTH_REQUIRED":
+                self.repo.disconnect_all_accounts(now_ms=ts)
             return {"status": "auth_blocked", "authState": auth_state_raw, "network_calls": 0}
         if sync_paused:
             return {"status": "paused", "network_calls": 0}
         if circuit_state == "OPEN":
             return {"status": "circuit_open", "network_calls": 0}
-        if not account_id:
-            return {"status": "no_account", "network_calls": 0}
 
         purged_virtual = self.repo.purge_virtual_streams(account_id)
         if purged_virtual > 0:
@@ -689,25 +719,37 @@ class TeamsSyncWorker:
                 if saved.get("access_status") != "ok":
                     continue
 
-                prev_last_id = existing.get("last_message_id") if existing else None
-                prev_last_at = existing.get("last_message_at_ms") if existing else None
+                prev_ingested_id = (
+                    int(existing.get("ingested_last_message_id") or 0) if existing else 0
+                )
+                prev_ingested_at = (
+                    int(existing.get("ingested_last_message_at_ms") or 0) if existing else 0
+                )
                 prev_delta = existing.get("delta_token") if existing else None
                 new_last_id = parsed.get("last_message_id")
                 new_last_at = parsed.get("last_message_at_ms")
 
                 has_change = (
-                    prev_delta is None
+                    bool(saved.get("sync_dirty"))
+                    or prev_delta is None
                     or (
                         new_last_id is not None
-                        and (prev_last_id is None or new_last_id > prev_last_id)
+                        and int(new_last_id) > prev_ingested_id
                     )
                     or (
-                        new_last_at is not None
-                        and (prev_last_at is None or new_last_at > prev_last_at)
+                        (new_last_id is None or prev_ingested_id == 0)
+                        and new_last_at is not None
+                        and int(new_last_at) > prev_ingested_at
                     )
                 )
                 if has_change:
                     changed_full_convs.append(saved)
+
+            seen_changed_cids = {c["conversation_id"] for c in changed_full_convs}
+            for dirty_conv in self.repo.list_dirty_full_conversations(account_id):
+                if dirty_conv["conversation_id"] not in seen_changed_cids:
+                    changed_full_convs.append(dirty_conv)
+                    seen_changed_cids.add(dirty_conv["conversation_id"])
 
             if changed_full_convs:
                 self._set_progress(
@@ -767,7 +809,21 @@ class TeamsSyncWorker:
                     continue
 
                 raw_msgs = msg_resp.get("messages") if isinstance(msg_resp, dict) else None
-                if isinstance(raw_msgs, list) and raw_msgs:
+                if not isinstance(raw_msgs, list):
+                    logger.warning(f"[teams-sync] delta fetch {cid} returned malformed messages payload; keeping sync_dirty")
+                    continue
+
+                max_msg_id = (
+                    int(conv["ingested_last_message_id"])
+                    if conv.get("ingested_last_message_id") is not None
+                    else None
+                )
+                max_msg_at = (
+                    int(conv["ingested_last_message_at_ms"])
+                    if conv.get("ingested_last_message_at_ms") is not None
+                    else None
+                )
+                if raw_msgs:
                     ingest_stats = self.repo.ingest_raw_messages(
                         cid,
                         account_id,
@@ -781,6 +837,20 @@ class TeamsSyncWorker:
                         + ingest_stats["tombstoned"]
                     )
                     observed_mris.update(ingest_stats.get("observed_mris", []))
+                    stat_msg_id = ingest_stats.get("max_ingested_message_id")
+                    if isinstance(stat_msg_id, int):
+                        max_msg_id = (
+                            stat_msg_id
+                            if max_msg_id is None
+                            else max(max_msg_id, stat_msg_id)
+                        )
+                    stat_msg_at = ingest_stats.get("max_ingested_at_ms")
+                    if isinstance(stat_msg_at, int):
+                        max_msg_at = (
+                            stat_msg_at
+                            if max_msg_at is None
+                            else max(max_msg_at, stat_msg_at)
+                        )
 
                 meta = msg_resp.get("_metadata") if isinstance(msg_resp, dict) else None
                 next_sync_state = meta.get("syncState") if isinstance(meta, dict) else None
@@ -789,6 +859,9 @@ class TeamsSyncWorker:
                     cid,
                     delta_token=next_sync_state if next_sync_state else delta_token,
                     last_synced_at_ms=ts,
+                    ingested_last_message_id=max_msg_id,
+                    ingested_last_message_at_ms=max_msg_at,
+                    sync_dirty=0,
                     now_ms=ts,
                 )
                 self._set_progress(
@@ -800,16 +873,116 @@ class TeamsSyncWorker:
                     current_conversation=conv.get("display_name") or conv.get("topic") or None,
                 )
 
-            # 4b. Unnamed full group/meeting roster enrichment (resolves topicless group member names & composite avatars)
-            if not aborted_early and hasattr(self.bridge, "get_roster"):
-                for rcid in self.repo.list_unnamed_roster_candidates(account_id, limit=5):
+            # 4a. Rotating quiet-chat syncState reconciliation (edits & recalls without newer last_message_id)
+            if not aborted_early:
+                quiet_cands = self.repo.list_quiet_reconcile_candidates(
+                    account_id,
+                    exclude_ids=sorted(seen_changed_cids),
+                    max_synced_at_ms=ts - _QUIET_RECONCILE_MIN_AGE_MS,
+                    limit=_QUIET_RECONCILE_BATCH_LIMIT,
+                )
+                for qconv in quiet_cands:
+                    qcid = qconv["conversation_id"]
+                    q_delta = qconv.get("delta_token")
+                    try:
+                        q_resp = await self.bridge.get_messages(
+                            qcid,
+                            limit=50,
+                            sync_state=q_delta,
+                            priority="p2",
+                        )
+                        delta_fetches += 1
+                    except TeamsBridgeError as exc:
+                        if exc.code == "FORBIDDEN":
+                            self.repo.update_conversation_sync_progress(
+                                account_id, qcid, access_status="forbidden", now_ms=ts
+                            )
+                            self.repo.update_meeting_link_access(qcid, "external_forbidden")
+                            continue
+                        if exc.code == "NOT_FOUND":
+                            self.repo.update_conversation_sync_progress(
+                                account_id, qcid, access_status="not_found", now_ms=ts
+                            )
+                            continue
+                        if exc.code in ("AUTH_REQUIRED", "REAUTH_REQUIRED", "SYNC_PAUSED", "CIRCUIT_OPEN"):
+                            aborted_early = True
+                            break
+                        logger.debug(f"[teams-sync] quiet reconcile {qcid} failed [{exc.code}]: {exc.message}")
+                        continue
+
+                    q_msgs = q_resp.get("messages") if isinstance(q_resp, dict) else None
+                    if not isinstance(q_msgs, list):
+                        logger.warning(f"[teams-sync] quiet reconcile {qcid} returned malformed messages payload")
+                        continue
+
+                    q_max_id = (
+                        int(qconv["ingested_last_message_id"])
+                        if qconv.get("ingested_last_message_id") is not None
+                        else None
+                    )
+                    q_max_at = (
+                        int(qconv["ingested_last_message_at_ms"])
+                        if qconv.get("ingested_last_message_at_ms") is not None
+                        else None
+                    )
+                    if q_msgs:
+                        q_stats = self.repo.ingest_raw_messages(
+                            qcid,
+                            account_id,
+                            user_mri,
+                            q_msgs,
+                            now_ms=ts,
+                        )
+                        messages_ingested += (
+                            q_stats["inserted"]
+                            + q_stats["updated"]
+                            + q_stats["tombstoned"]
+                        )
+                        observed_mris.update(q_stats.get("observed_mris", []))
+                        for rm in q_msgs:
+                            if not isinstance(rm, dict):
+                                continue
+                            raw_id = str(rm.get("id") or "").strip()
+                            if raw_id.isdigit():
+                                mid_val = int(raw_id)
+                                q_max_id = mid_val if q_max_id is None else max(q_max_id, mid_val)
+                            mat_val = (
+                                parse_timestamp_ms(rm.get("originalarrivaltime"))
+                                or parse_timestamp_ms(rm.get("composetime"))
+                            )
+                            if mat_val is not None:
+                                q_max_at = mat_val if q_max_at is None else max(q_max_at, mat_val)
+
+                    q_meta = q_resp.get("_metadata") if isinstance(q_resp, dict) else None
+                    q_next_sync = q_meta.get("syncState") if isinstance(q_meta, dict) else None
+                    self.repo.update_conversation_sync_progress(
+                        account_id,
+                        qcid,
+                        delta_token=q_next_sync if q_next_sync else q_delta,
+                        last_synced_at_ms=ts,
+                        ingested_last_message_id=q_max_id,
+                        ingested_last_message_at_ms=q_max_at,
+                        sync_dirty=0,
+                        now_ms=ts,
+                    )
+
+            # 4b. Proactive full group/meeting roster enrichment (populates roster_known & has_external_members)
+            roster_fn = getattr(self.bridge, "get_roster", None) or getattr(
+                self.bridge, "get_conversation_roster", None
+            )
+            if not aborted_early and callable(roster_fn):
+                for rcid in self.repo.list_unknown_roster_candidates(
+                    account_id,
+                    stale_before_ms=ts - 6 * 3600 * 1000,
+                    limit=5,
+                ):
                     rkey = f"roster.checked.{account_id}.{rcid}"
                     last_checked = self.repo.get_sync_state(rkey)
                     if last_checked is not None and (ts - int(last_checked)) < _ROSTER_RETRY_INTERVAL_MS:
                         continue
                     self.repo.set_sync_state(rkey, str(ts), now_ms=ts)
                     try:
-                        roster_resp = await self.bridge.get_roster(rcid, priority="p2")
+                        roster_resp = await roster_fn(rcid, priority="p2")
                     except TeamsBridgeError as exc:
                         if exc.code == "FORBIDDEN":
                             self.repo.update_conversation_sync_progress(
@@ -825,24 +998,74 @@ class TeamsSyncWorker:
                     raw_members = roster_resp.get("members") if isinstance(roster_resp, dict) else None
                     if isinstance(raw_members, list) and raw_members:
                         norm_members: list[dict[str, Any]] = []
+                        member_mris: list[str] = []
                         for rm in raw_members:
                             if not isinstance(rm, dict):
                                 continue
-                            m_id = normalize_mri(rm.get("id") or rm.get("rawId"))
+                            m_id = normalize_mri(rm.get("id") or rm.get("rawId") or rm.get("mri"))
+                            if m_id:
+                                member_mris.append(m_id)
+                        cached_profiles = self.repo.get_cached_persons(member_mris) if member_mris else {}
+                        all_resolved = True
+                        for rm in raw_members:
+                            if not isinstance(rm, dict):
+                                continue
+                            m_id = normalize_mri(rm.get("id") or rm.get("rawId") or rm.get("mri"))
                             if not m_id:
                                 continue
+                            is_bot = m_id.startswith("28:")
+                            explicit_ext = rm.get("isExternal") if "isExternal" in rm else rm.get("is_external")
+                            explicit_guest = rm.get("isGuest") if "isGuest" in rm else rm.get("is_guest")
+                            member_tenant = str(rm.get("tenantId") or rm.get("tenant_id") or "").strip()
+                            member_email = str(rm.get("email") or "").strip()
+                            user_type = str(rm.get("userType") or rm.get("user_type") or "").strip().lower()
+                            cached_entry = cached_profiles.get(m_id)
+                            tenant_mismatch = bool(member_tenant and tenant_id and member_tenant != tenant_id)
+                            tenant_match = bool(member_tenant and tenant_id and member_tenant == tenant_id)
+                            prefix_external = m_id.startswith(("8:teamsvisitor:", "8:live:", "8:skypeid:"))
+                            email_external = "#ext#" in member_email.lower()
+                            is_ext = bool(
+                                _parse_bool_flag(explicit_ext)
+                                or _parse_bool_flag(explicit_guest)
+                                or user_type == "guest"
+                                or tenant_mismatch
+                                or prefix_external
+                                or email_external
+                                or (cached_entry and bool(cached_entry.get("is_external")))
+                            )
+                            is_resolved = bool(
+                                is_ext
+                                or is_bot
+                                or m_id == user_mri
+                                or (explicit_ext is not None and isinstance(explicit_ext, bool))
+                                or (tenant_match and user_type != "guest")
+                                or cached_entry is not None
+                            )
+                            if not is_resolved:
+                                all_resolved = False
                             norm_members.append(
                                 {
                                     "mri": m_id,
-                                    "display_name": rm.get("friendlyName") or None,
+                                    "display_name": rm.get("friendlyName") or rm.get("displayName") or None,
+                                    "email": member_email or None,
                                     "role": rm.get("role"),
+                                    "tenant_id": member_tenant or None,
+                                    "user_type": user_type or None,
+                                    "is_guest": _parse_bool_flag(explicit_guest),
+                                    "is_external": is_ext if is_resolved else None,
+                                    "external_resolved": is_resolved,
+                                    "is_bot": is_bot,
                                     "resolved_at_ms": ts,
                                 }
                             )
                             observed_mris.add(m_id)
                         if norm_members:
-                            self.repo.replace_conversation_members(
-                                account_id, rcid, norm_members, now_ms=ts
+                            self.repo.upsert_conversation_members(
+                                account_id,
+                                rcid,
+                                norm_members,
+                                all_external_resolved=all_resolved,
+                                now_ms=ts,
                             )
 
             # 5. Activity feed (48:notifications) pointer resolution (M0 S2)
@@ -1129,6 +1352,68 @@ class TeamsSyncWorker:
             )
             raise
 
+    async def _resolve_activity_pointer(
+        self,
+        *,
+        account_id: str,
+        self_mri: str,
+        source_thread_id: str,
+        source_message_id: int,
+        source_reply_chain_id: Optional[int],
+        observed_mris: set[str],
+        now_ms: int,
+    ) -> tuple[str, int]:
+        """Resolve one activity pointer; returns ``('ok'|'drop'|'retry', ingested_count)``."""
+        conv = self.repo.get_conversation(source_thread_id, account_id)
+        if conv and conv.get("sync_policy_effective") in ("ignored", "metadata_only"):
+            return "drop", 0
+        if conv is None:
+            self.repo.upsert_conversation(
+                {
+                    "account_id": account_id,
+                    "conversation_id": source_thread_id,
+                    "chat_type": _infer_chat_type({}, source_thread_id),
+                    "display_name": "",
+                    "sync_policy_effective": "mentions_only",
+                },
+                now_ms=now_ms,
+            )
+
+        fetch_conv_id = source_thread_id
+        if source_reply_chain_id is not None and ";messageid=" not in fetch_conv_id:
+            fetch_conv_id = f"{source_thread_id};messageid={source_reply_chain_id}"
+
+        try:
+            src_msg = await self.bridge.get_message(
+                fetch_conv_id, source_message_id, priority="p1"
+            )
+        except TeamsBridgeError as exc:
+            logger.debug(
+                f"[teams-sync] activity pointer resolve {source_thread_id}/{source_message_id} failed [{exc.code}]"
+            )
+            if exc.code in ("FORBIDDEN", "NOT_FOUND"):
+                return "drop", 0
+            return "retry", 0
+
+        if isinstance(src_msg, dict) and src_msg.get("id") is not None:
+            try:
+                stats = self.repo.ingest_raw_messages(
+                    source_thread_id,
+                    account_id,
+                    self_mri,
+                    [src_msg],
+                    now_ms=now_ms,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    f"[teams-sync] activity pointer ingest failed {source_thread_id}/{source_message_id}: {exc}"
+                )
+                return "retry", 0
+            ing = stats["inserted"] + stats["updated"] + stats["tombstoned"]
+            observed_mris.update(stats.get("observed_mris", []))
+            return "ok", ing
+        return "retry", 0
+
     async def _sync_activity_feed(
         self,
         *,
@@ -1138,18 +1423,78 @@ class TeamsSyncWorker:
         now_ms: int,
     ) -> int:
         state_key = f"activity_feed.sync_state.{account_id}"
+        retry_key = f"activity.retry_queue.{account_id}"
         sync_state = self.repo.get_sync_state(state_key)
+
+        raw_retry = self.repo.get_sync_state(retry_key)
+        retry_queue: list[dict[str, Any]] = []
+        if raw_retry:
+            try:
+                parsed_retry = json.loads(raw_retry)
+                if isinstance(parsed_retry, list):
+                    retry_queue = [p for p in parsed_retry if isinstance(p, dict)]
+            except (ValueError, TypeError):
+                retry_queue = []
+
+        ingested = 0
+        remaining_retry: list[dict[str, Any]] = []
+        seen_retry_keys: set[tuple[str, int]] = set()
+        had_transient_failure = False
+
+        def _enqueue_retry(tid: str, mid: int, rcid: Optional[int]) -> None:
+            k = (tid, int(mid))
+            if k in seen_retry_keys:
+                return
+            seen_retry_keys.add(k)
+            remaining_retry.append(
+                {
+                    "source_thread_id": tid,
+                    "source_message_id": int(mid),
+                    "source_reply_chain_id": int(rcid) if rcid is not None else None,
+                }
+            )
+
+        for ptr_item in retry_queue:
+            tid = canonical_conversation_id(ptr_item.get("source_thread_id") or "")
+            raw_mid = ptr_item.get("source_message_id")
+            if not tid or raw_mid is None:
+                continue
+            mid = int(raw_mid)
+            raw_rcid = ptr_item.get("source_reply_chain_id")
+            rcid = int(raw_rcid) if raw_rcid is not None else None
+            outcome, cnt = await self._resolve_activity_pointer(
+                account_id=account_id,
+                self_mri=self_mri,
+                source_thread_id=tid,
+                source_message_id=mid,
+                source_reply_chain_id=rcid,
+                observed_mris=observed_mris,
+                now_ms=now_ms,
+            )
+            ingested += cnt
+            if outcome == "retry":
+                had_transient_failure = True
+                _enqueue_retry(tid, mid, rcid)
+
         try:
             resp = await self.bridge.get_activity_feed(limit=50, sync_state=sync_state)
         except TeamsBridgeError as exc:
             logger.debug(f"[teams-sync] activity-feed failed [{exc.code}]: {exc.message}")
-            return 0
+            self.repo.set_sync_state(
+                retry_key, json.dumps(remaining_retry, separators=(",", ":")), now_ms=now_ms
+            )
+            return ingested
 
-        items = resp.get("messages") if isinstance(resp, dict) else None
-        if not isinstance(items, list):
-            items = resp.get("items") if isinstance(resp, dict) and isinstance(resp.get("items"), list) else []
+        has_valid_list = isinstance(resp, dict) and (
+            isinstance(resp.get("messages"), list) or isinstance(resp.get("items"), list)
+        )
+        items: list[Any] = []
+        if isinstance(resp, dict):
+            if isinstance(resp.get("messages"), list):
+                items = list(resp["messages"])
+            elif isinstance(resp.get("items"), list):
+                items = list(resp["items"])
 
-        ingested = 0
         for raw_item in items:
             if not isinstance(raw_item, dict):
                 continue
@@ -1165,52 +1510,31 @@ class TeamsSyncWorker:
             if not ptr.source_conversation_id or not ptr.source_message_id:
                 continue
 
-            conv = self.repo.get_conversation(ptr.source_conversation_id, account_id)
-            if conv and conv.get("sync_policy_effective") in ("ignored", "metadata_only"):
-                continue
-            if conv is None:
-                self.repo.upsert_conversation(
-                    {
-                        "account_id": account_id,
-                        "conversation_id": ptr.source_conversation_id,
-                        "chat_type": _infer_chat_type({}, ptr.source_conversation_id),
-                        "display_name": "",
-                        "sync_policy_effective": "mentions_only",
-                    },
-                    now_ms=now_ms,
-                )
-
-            if self.repo.get_message(ptr.source_conversation_id, ptr.source_message_id, account_id) is not None:
-                continue
-
-            fetch_conv_id = ptr.source_conversation_id
-            if ptr.source_reply_chain_id is not None and ";messageid=" not in fetch_conv_id:
-                fetch_conv_id = f"{ptr.source_conversation_id};messageid={ptr.source_reply_chain_id}"
-
-            try:
-                src_msg = await self.bridge.get_message(
-                    fetch_conv_id, ptr.source_message_id, priority="p1"
-                )
-            except TeamsBridgeError as exc:
-                logger.debug(
-                    f"[teams-sync] activity pointer resolve {ptr.source_conversation_id}/{ptr.source_message_id} failed [{exc.code}]"
-                )
-                continue
-
-            if isinstance(src_msg, dict) and src_msg.get("id") is not None:
-                stats = self.repo.ingest_raw_messages(
+            outcome, cnt = await self._resolve_activity_pointer(
+                account_id=account_id,
+                self_mri=self_mri,
+                source_thread_id=ptr.source_conversation_id,
+                source_message_id=ptr.source_message_id,
+                source_reply_chain_id=ptr.source_reply_chain_id,
+                observed_mris=observed_mris,
+                now_ms=now_ms,
+            )
+            ingested += cnt
+            if outcome == "retry":
+                had_transient_failure = True
+                _enqueue_retry(
                     ptr.source_conversation_id,
-                    account_id,
-                    self_mri,
-                    [src_msg],
-                    now_ms=now_ms,
+                    ptr.source_message_id,
+                    ptr.source_reply_chain_id,
                 )
-                ingested += stats["inserted"] + stats["updated"] + stats["tombstoned"]
-                observed_mris.update(stats.get("observed_mris", []))
+
+        self.repo.set_sync_state(
+            retry_key, json.dumps(remaining_retry, separators=(",", ":")), now_ms=now_ms
+        )
 
         meta = resp.get("_metadata") if isinstance(resp, dict) else None
         next_sync = meta.get("syncState") if isinstance(meta, dict) else None
-        if next_sync:
+        if has_valid_list and next_sync and not had_transient_failure and not remaining_retry:
             self.repo.set_sync_state(state_key, str(next_sync), now_ms=now_ms)
         return ingested
 

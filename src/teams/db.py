@@ -43,399 +43,394 @@ def _sql_in(values: Sequence[str]) -> str:
     return ", ".join(f"'{v}'" for v in values)
 
 
-_DDL = f"""
--- ============================================================================
--- 1. Metadata & Sync State
--- ============================================================================
-CREATE TABLE IF NOT EXISTS teams_meta (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS teams_sync_state (
-    key           TEXT PRIMARY KEY,
-    value         TEXT NOT NULL,
-    updated_at_ms INTEGER NOT NULL
-);
-
--- ============================================================================
--- 2. Account & Identity Cache
--- ============================================================================
-CREATE TABLE IF NOT EXISTS teams_account (
-    account_id         TEXT PRIMARY KEY,
-    tenant_id          TEXT NOT NULL,
-    user_mri           TEXT NOT NULL,
-    email              TEXT,
-    display_name       TEXT,
-    region             TEXT,
-    teams_base_url     TEXT,
-    auth_state         TEXT NOT NULL DEFAULT 'unknown'
-                       CHECK (auth_state IN ({_sql_in(AUTH_STATES)})),
-    last_refresh_at_ms INTEGER,
-    updated_at_ms      INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS teams_person_cache (
-    mri            TEXT PRIMARY KEY,
-    object_id      TEXT,
-    display_name   TEXT,
-    email          TEXT,
-    job_title      TEXT,
-    department     TEXT,
-    company_name   TEXT,
-    is_external    INTEGER NOT NULL DEFAULT 0 CHECK (is_external IN (0, 1)),
-    resolved_at_ms INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_person_email ON teams_person_cache(email);
-
--- ============================================================================
--- 3. Conversations & Membership
--- ============================================================================
-CREATE TABLE IF NOT EXISTS teams_conversation (
-    account_id              TEXT NOT NULL,
-    conversation_id         TEXT NOT NULL,
-    chat_type               TEXT NOT NULL
-                            CHECK (chat_type IN ({_sql_in(CHAT_TYPES)})),
-    topic                   TEXT,
-    display_name            TEXT NOT NULL DEFAULT '',
-    tenant_id               TEXT,
-    team_id                 TEXT,
-    team_name               TEXT,
-    avatar_source_url       TEXT,
-    has_external_members    INTEGER NOT NULL DEFAULT 0 CHECK (has_external_members IN (0, 1)),
-    member_count            INTEGER NOT NULL DEFAULT 0 CHECK (member_count >= 0),
-    server_read_horizon_id  INTEGER,
-    local_seen_through_id   INTEGER,
-    sync_policy_user        TEXT
-                            CHECK (sync_policy_user IS NULL OR sync_policy_user IN ({_sql_in(SYNC_POLICIES)})),
-    sync_policy_effective   TEXT NOT NULL DEFAULT 'mentions_only'
-                            CHECK (sync_policy_effective IN ({_sql_in(SYNC_POLICIES)})),
-    ai_policy               TEXT NOT NULL DEFAULT 'enabled'
-                            CHECK (ai_policy IN ({_sql_in(AI_POLICIES)})),
-    delta_token             TEXT,
-    backfill_cursor         TEXT,
-    backfill_floor_ms       INTEGER,
-    is_muted                INTEGER NOT NULL DEFAULT 0 CHECK (is_muted IN (0, 1)),
-    is_pinned               INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1)),
-    is_favorite             INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
-    composer_draft          TEXT,
-    last_message_id         INTEGER,
-    last_message_at_ms      INTEGER,
-    last_synced_at_ms       INTEGER,
-    access_status           TEXT NOT NULL DEFAULT 'ok'
-                            CHECK (access_status IN ({_sql_in(ACCESS_STATUSES)})),
-    updated_at_ms           INTEGER NOT NULL,
-    PRIMARY KEY (account_id, conversation_id),
-    FOREIGN KEY (account_id) REFERENCES teams_account(account_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_conv_activity
-    ON teams_conversation(account_id, last_message_at_ms DESC);
-CREATE INDEX IF NOT EXISTS idx_teams_conv_policy
-    ON teams_conversation(account_id, sync_policy_effective, access_status);
-
-CREATE TABLE IF NOT EXISTS teams_conversation_member (
-    account_id      TEXT NOT NULL,
-    conversation_id TEXT NOT NULL,
-    mri             TEXT NOT NULL,
-    display_name    TEXT,
-    email           TEXT,
-    role            TEXT,
-    is_external     INTEGER NOT NULL DEFAULT 0 CHECK (is_external IN (0, 1)),
-    is_bot          INTEGER NOT NULL DEFAULT 0 CHECK (is_bot IN (0, 1)),
-    resolved_at_ms  INTEGER NOT NULL,
-    PRIMARY KEY (account_id, conversation_id, mri),
-    FOREIGN KEY (account_id, conversation_id)
-        REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
-);
-
--- ============================================================================
--- 4. Messages (Fact Layer — NO episode_id, NO derived foreign keys)
--- ============================================================================
-CREATE TABLE IF NOT EXISTS teams_message (
-    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id         TEXT NOT NULL,
-    conversation_id    TEXT NOT NULL,
-    message_id         INTEGER NOT NULL,
-    version            INTEGER NOT NULL,
-    client_message_id  TEXT,
-    thread_root_id     INTEGER,
-    kind               TEXT NOT NULL CHECK (kind IN ({_sql_in(MESSAGE_KINDS)})),
-    message_type       TEXT NOT NULL,
-    sender_mri         TEXT,
-    sender_name        TEXT,
-    is_from_me         INTEGER NOT NULL CHECK (is_from_me IN (0, 1)),
-    sent_at_ms         INTEGER NOT NULL,
-    edited_at_ms       INTEGER,
-    deleted_at_ms      INTEGER,
-    subject            TEXT,
-    importance         TEXT,
-    content_text       TEXT NOT NULL DEFAULT '',
-    quoted_message_id  INTEGER,
-    quoted_preview     TEXT,
-    mentions_me        INTEGER NOT NULL DEFAULT 0 CHECK (mentions_me IN (0, 1)),
-    has_attachments    INTEGER NOT NULL DEFAULT 0 CHECK (has_attachments IN (0, 1)),
-    reactions_json     TEXT,
-    normalizer_version INTEGER NOT NULL,
-    ingested_at_ms     INTEGER NOT NULL,
-    UNIQUE (account_id, conversation_id, message_id),
-    FOREIGN KEY (account_id, conversation_id)
-        REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_msg_conv_timeline
-    ON teams_message(account_id, conversation_id, message_id DESC);
-CREATE INDEX IF NOT EXISTS idx_teams_msg_thread_root
-    ON teams_message(account_id, conversation_id, thread_root_id, message_id ASC)
-    WHERE thread_root_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_teams_msg_client_id
-    ON teams_message(account_id, conversation_id, client_message_id)
-    WHERE client_message_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_teams_msg_sent_at
-    ON teams_message(account_id, sent_at_ms);
-
-CREATE TABLE IF NOT EXISTS teams_message_raw (
-    message_rowid   INTEGER PRIMARY KEY
-                    REFERENCES teams_message(id) ON DELETE CASCADE,
-    content_html    TEXT,
-    properties_json TEXT
-);
-
-CREATE TABLE IF NOT EXISTS teams_message_mention (
-    message_rowid INTEGER NOT NULL
-                  REFERENCES teams_message(id) ON DELETE CASCADE,
-    ordinal       INTEGER NOT NULL,
-    mention_type  TEXT NOT NULL CHECK (mention_type IN ({_sql_in(MENTION_TYPES)})),
-    target_mri    TEXT,
-    display_text  TEXT NOT NULL,
-    PRIMARY KEY (message_rowid, ordinal)
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_mention_target
-    ON teams_message_mention(target_mri);
-
-CREATE TABLE IF NOT EXISTS teams_attachment (
-    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-    message_rowid       INTEGER NOT NULL
+_DDL_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS teams_meta (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS teams_sync_state (
+        key           TEXT PRIMARY KEY,
+        value         TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+    )
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_account (
+        account_id         TEXT PRIMARY KEY,
+        tenant_id          TEXT NOT NULL,
+        user_mri           TEXT NOT NULL,
+        email              TEXT,
+        display_name       TEXT,
+        region             TEXT,
+        teams_base_url     TEXT,
+        auth_state         TEXT NOT NULL DEFAULT 'unknown'
+                           CHECK (auth_state IN ({_sql_in(AUTH_STATES)})),
+        last_refresh_at_ms INTEGER,
+        updated_at_ms      INTEGER NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS teams_person_cache (
+        mri            TEXT PRIMARY KEY,
+        object_id      TEXT,
+        display_name   TEXT,
+        email          TEXT,
+        job_title      TEXT,
+        department     TEXT,
+        company_name   TEXT,
+        is_external    INTEGER NOT NULL DEFAULT 0 CHECK (is_external IN (0, 1)),
+        resolved_at_ms INTEGER NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_person_email ON teams_person_cache(email)",
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_conversation (
+        account_id                 TEXT NOT NULL,
+        conversation_id            TEXT NOT NULL,
+        chat_type                  TEXT NOT NULL
+                                   CHECK (chat_type IN ({_sql_in(CHAT_TYPES)})),
+        topic                      TEXT,
+        display_name               TEXT NOT NULL DEFAULT '',
+        tenant_id                  TEXT,
+        team_id                    TEXT,
+        team_name                  TEXT,
+        avatar_source_url          TEXT,
+        has_external_members       INTEGER NOT NULL DEFAULT 0 CHECK (has_external_members IN (0, 1)),
+        member_count               INTEGER NOT NULL DEFAULT 0 CHECK (member_count >= 0),
+        roster_known               INTEGER NOT NULL DEFAULT 0 CHECK (roster_known IN (0, 1)),
+        roster_verified_at_ms      INTEGER,
+        server_read_horizon_id     INTEGER,
+        local_seen_through_id      INTEGER,
+        sync_policy_user           TEXT
+                                   CHECK (sync_policy_user IS NULL OR sync_policy_user IN ({_sql_in(SYNC_POLICIES)})),
+        sync_policy_effective      TEXT NOT NULL DEFAULT 'mentions_only'
+                                   CHECK (sync_policy_effective IN ({_sql_in(SYNC_POLICIES)})),
+        ai_policy                  TEXT NOT NULL DEFAULT 'enabled'
+                                   CHECK (ai_policy IN ({_sql_in(AI_POLICIES)})),
+        delta_token                TEXT,
+        backfill_cursor            TEXT,
+        backfill_floor_ms          INTEGER,
+        is_muted                   INTEGER NOT NULL DEFAULT 0 CHECK (is_muted IN (0, 1)),
+        is_pinned                  INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1)),
+        is_favorite                INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
+        composer_draft             TEXT,
+        last_message_id            INTEGER,
+        last_message_at_ms         INTEGER,
+        ingested_last_message_id   INTEGER,
+        ingested_last_message_at_ms INTEGER,
+        sync_dirty                 INTEGER NOT NULL DEFAULT 0 CHECK (sync_dirty IN (0, 1)),
+        last_synced_at_ms          INTEGER,
+        access_status              TEXT NOT NULL DEFAULT 'ok'
+                                   CHECK (access_status IN ({_sql_in(ACCESS_STATUSES)})),
+        updated_at_ms              INTEGER NOT NULL,
+        PRIMARY KEY (account_id, conversation_id),
+        FOREIGN KEY (account_id) REFERENCES teams_account(account_id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_conv_activity ON teams_conversation(account_id, last_message_at_ms DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_teams_conv_policy ON teams_conversation(account_id, sync_policy_effective, access_status)",
+    """
+    CREATE TABLE IF NOT EXISTS teams_conversation_member (
+        account_id      TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        mri             TEXT NOT NULL,
+        display_name    TEXT,
+        email           TEXT,
+        role            TEXT,
+        is_external     INTEGER NOT NULL DEFAULT 0 CHECK (is_external IN (0, 1)),
+        is_bot          INTEGER NOT NULL DEFAULT 0 CHECK (is_bot IN (0, 1)),
+        resolved_at_ms  INTEGER NOT NULL,
+        PRIMARY KEY (account_id, conversation_id, mri),
+        FOREIGN KEY (account_id, conversation_id)
+            REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
+    )
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_message (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id         TEXT NOT NULL,
+        conversation_id    TEXT NOT NULL,
+        message_id         INTEGER NOT NULL,
+        version            INTEGER NOT NULL,
+        client_message_id  TEXT,
+        thread_root_id     INTEGER,
+        kind               TEXT NOT NULL CHECK (kind IN ({_sql_in(MESSAGE_KINDS)})),
+        message_type       TEXT NOT NULL,
+        sender_mri         TEXT,
+        sender_name        TEXT,
+        is_from_me         INTEGER NOT NULL CHECK (is_from_me IN (0, 1)),
+        sent_at_ms         INTEGER NOT NULL,
+        edited_at_ms       INTEGER,
+        deleted_at_ms      INTEGER,
+        subject            TEXT,
+        importance         TEXT,
+        content_text       TEXT NOT NULL DEFAULT '',
+        quoted_message_id  INTEGER,
+        quoted_preview     TEXT,
+        mentions_me        INTEGER NOT NULL DEFAULT 0 CHECK (mentions_me IN (0, 1)),
+        has_attachments    INTEGER NOT NULL DEFAULT 0 CHECK (has_attachments IN (0, 1)),
+        reactions_json     TEXT,
+        normalizer_version INTEGER NOT NULL,
+        ingested_at_ms     INTEGER NOT NULL,
+        UNIQUE (account_id, conversation_id, message_id),
+        FOREIGN KEY (account_id, conversation_id)
+            REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_msg_conv_timeline ON teams_message(account_id, conversation_id, message_id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_teams_msg_thread_root ON teams_message(account_id, conversation_id, thread_root_id, message_id ASC) WHERE thread_root_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_teams_msg_client_id ON teams_message(account_id, conversation_id, client_message_id) WHERE client_message_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_teams_msg_sent_at ON teams_message(account_id, sent_at_ms)",
+    """
+    CREATE TABLE IF NOT EXISTS teams_message_raw (
+        message_rowid   INTEGER PRIMARY KEY
                         REFERENCES teams_message(id) ON DELETE CASCADE,
-    ordinal             INTEGER NOT NULL,
-    kind                TEXT NOT NULL CHECK (kind IN ({_sql_in(ATTACHMENT_KINDS)})),
-    name                TEXT,
-    mime                TEXT,
-    size_bytes          INTEGER,
-    remote_ref_json     TEXT NOT NULL,
-    cache_state         TEXT NOT NULL DEFAULT 'remote'
-                        CHECK (cache_state IN ({_sql_in(CACHE_STATES)})),
-    cache_path          TEXT,
-    sha256              TEXT,
-    last_accessed_at_ms INTEGER,
-    UNIQUE (message_rowid, ordinal)
-);
+        content_html    TEXT,
+        properties_json TEXT
+    )
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_message_mention (
+        message_rowid INTEGER NOT NULL
+                      REFERENCES teams_message(id) ON DELETE CASCADE,
+        ordinal       INTEGER NOT NULL,
+        mention_type  TEXT NOT NULL CHECK (mention_type IN ({_sql_in(MENTION_TYPES)})),
+        target_mri    TEXT,
+        display_text  TEXT NOT NULL,
+        PRIMARY KEY (message_rowid, ordinal)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_mention_target ON teams_message_mention(target_mri)",
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_attachment (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        message_rowid       INTEGER NOT NULL
+                            REFERENCES teams_message(id) ON DELETE CASCADE,
+        ordinal             INTEGER NOT NULL,
+        kind                TEXT NOT NULL CHECK (kind IN ({_sql_in(ATTACHMENT_KINDS)})),
+        name                TEXT,
+        mime                TEXT,
+        size_bytes          INTEGER,
+        remote_ref_json     TEXT NOT NULL,
+        remote_key          TEXT,
+        source_version      INTEGER,
+        cache_state         TEXT NOT NULL DEFAULT 'remote'
+                            CHECK (cache_state IN ({_sql_in(CACHE_STATES)})),
+        cache_path          TEXT,
+        sha256              TEXT,
+        last_accessed_at_ms INTEGER,
+        UNIQUE (message_rowid, ordinal)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_att_cache_lru ON teams_attachment(cache_state, last_accessed_at_ms ASC) WHERE cache_state = 'cached'",
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS teams_message_fts USING fts5(
+        content_text, subject, sender_name,
+        content='teams_message', content_rowid='id',
+        tokenize='porter unicode61 remove_diacritics 2'
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS teams_message_fts_trigram USING fts5(
+        content_text, subject, sender_name,
+        content='teams_message', content_rowid='id',
+        tokenize='trigram'
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS teams_message_fts_cjk2 USING fts5(
+        content_bg, subject_bg, sender_bg,
+        tokenize='unicode61'
+    )
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS teams_msg_fts_ai AFTER INSERT ON teams_message
+    WHEN NEW.kind NOT IN ('system', 'call') AND NEW.deleted_at_ms IS NULL
+    BEGIN
+        INSERT INTO teams_message_fts(rowid, content_text, subject, sender_name)
+        VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
+        INSERT INTO teams_message_fts_trigram(rowid, content_text, subject, sender_name)
+        VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS teams_msg_fts_au_del
+    AFTER UPDATE OF content_text, subject, sender_name, kind, deleted_at_ms ON teams_message
+    WHEN OLD.kind NOT IN ('system', 'call') AND OLD.deleted_at_ms IS NULL
+    BEGIN
+        INSERT INTO teams_message_fts(teams_message_fts, rowid, content_text, subject, sender_name)
+        VALUES ('delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, ''));
+        INSERT INTO teams_message_fts_trigram(teams_message_fts_trigram, rowid, content_text, subject, sender_name)
+        VALUES ('delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, ''));
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS teams_msg_fts_au_ins
+    AFTER UPDATE OF content_text, subject, sender_name, kind, deleted_at_ms ON teams_message
+    WHEN NEW.kind NOT IN ('system', 'call') AND NEW.deleted_at_ms IS NULL
+    BEGIN
+        INSERT INTO teams_message_fts(rowid, content_text, subject, sender_name)
+        VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
+        INSERT INTO teams_message_fts_trigram(rowid, content_text, subject, sender_name)
+        VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS teams_msg_fts_ad AFTER DELETE ON teams_message
+    BEGIN
+        INSERT INTO teams_message_fts(teams_message_fts, rowid, content_text, subject, sender_name)
+        SELECT 'delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, '')
+        WHERE OLD.kind NOT IN ('system', 'call') AND OLD.deleted_at_ms IS NULL;
+        INSERT INTO teams_message_fts_trigram(teams_message_fts_trigram, rowid, content_text, subject, sender_name)
+        SELECT 'delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, '')
+        WHERE OLD.kind NOT IN ('system', 'call') AND OLD.deleted_at_ms IS NULL;
+        DELETE FROM teams_message_fts_cjk2 WHERE rowid = OLD.id;
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS teams_msg_cjk2_purge_on_tombstone
+    AFTER UPDATE OF kind, deleted_at_ms ON teams_message
+    WHEN NEW.kind IN ('system', 'call') OR NEW.deleted_at_ms IS NOT NULL
+    BEGIN
+        DELETE FROM teams_message_fts_cjk2 WHERE rowid = OLD.id;
+    END
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_outbound (
+        outbound_id        TEXT PRIMARY KEY,
+        account_id         TEXT NOT NULL,
+        client_message_id  TEXT NOT NULL UNIQUE,
+        conversation_id    TEXT NOT NULL,
+        reply_root_id      INTEGER,
+        quoted_message_id  INTEGER,
+        body_markdown      TEXT NOT NULL,
+        mentions_json      TEXT NOT NULL DEFAULT '[]',
+        attachments_json   TEXT NOT NULL DEFAULT '[]',
+        origin             TEXT NOT NULL CHECK (origin IN ({_sql_in(OUTBOUND_ORIGINS)})),
+        origin_run_id      TEXT,
+        read_sources_json  TEXT,
+        content_hash       TEXT,
+        approved_at_ms     INTEGER,
+        send_at_ms         INTEGER,
+        status             TEXT NOT NULL CHECK (status IN ({_sql_in(OUTBOUND_STATUSES)})),
+        server_message_id  INTEGER,
+        error_code         TEXT,
+        error_message      TEXT,
+        promoted_from_id   TEXT,
+        created_at_ms      INTEGER NOT NULL,
+        updated_at_ms      INTEGER NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_outbound_due ON teams_outbound(status, send_at_ms ASC) WHERE status IN ('queued', 'sending', 'unknown')",
+    "CREATE INDEX IF NOT EXISTS idx_teams_outbound_conv ON teams_outbound(account_id, conversation_id, created_at_ms DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS teams_mcp_quota_ledger (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor_key      TEXT NOT NULL,
+        operation      TEXT NOT NULL,
+        reserved_at_ms INTEGER NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_mcp_quota_actor_op ON teams_mcp_quota_ledger(actor_key, operation, reserved_at_ms DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS teams_send_ledger (
+        idempotency_key   TEXT PRIMARY KEY,
+        content_hash      TEXT NOT NULL,
+        reserved_at_ms    INTEGER NOT NULL,
+        sent_at_ms        INTEGER,
+        server_message_id INTEGER,
+        client_message_id TEXT
+    )
+    """,
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_digest (
+        id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id              TEXT NOT NULL,
+        conversation_id         TEXT NOT NULL,
+        first_message_id        INTEGER NOT NULL,
+        last_message_id         INTEGER NOT NULL,
+        member_message_ids_json TEXT NOT NULL,
+        segmenter_version       INTEGER NOT NULL,
+        digest_kind             TEXT NOT NULL DEFAULT 'unread'
+                                CHECK (digest_kind IN ('unread', 'today')),
+        status                  TEXT NOT NULL CHECK (status IN ({_sql_in(DIGEST_STATUSES)})),
+        ai_summary              TEXT,
+        ai_topics_json          TEXT,
+        citations_json          TEXT,
+        created_at_ms           INTEGER NOT NULL,
+        updated_at_ms           INTEGER NOT NULL,
+        UNIQUE (account_id, conversation_id, digest_kind),
+        FOREIGN KEY (account_id, conversation_id)
+            REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_digest_conv ON teams_digest(account_id, conversation_id, last_message_id DESC)",
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_attention (
+        id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id             TEXT NOT NULL,
+        conversation_id        TEXT NOT NULL,
+        trigger_message_id     INTEGER NOT NULL,
+        reason                 TEXT NOT NULL CHECK (reason IN ({_sql_in(ATTENTION_REASONS)})),
+        state                  TEXT NOT NULL CHECK (state IN ({_sql_in(ATTENTION_STATES)})),
+        answered_by_message_id INTEGER,
+        snoozed_until_ms       INTEGER,
+        updated_at_ms          INTEGER NOT NULL,
+        UNIQUE (account_id, conversation_id, trigger_message_id, reason),
+        FOREIGN KEY (account_id, conversation_id)
+            REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_attention_open ON teams_attention(account_id, state, updated_at_ms DESC) WHERE state = 'open'",
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_meeting_link (
+        ical_uid        TEXT NOT NULL,
+        thread_id       TEXT NOT NULL,
+        root_message_id INTEGER,
+        join_url        TEXT,
+        link_source     TEXT NOT NULL CHECK (link_source IN ({_sql_in(MEETING_LINK_SOURCES)})),
+        access_status   TEXT NOT NULL DEFAULT 'ok' CHECK (access_status IN ({_sql_in(MEETING_ACCESS_STATUSES)})),
+        linked_at_ms    INTEGER NOT NULL,
+        PRIMARY KEY (ical_uid, thread_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_teams_meeting_thread ON teams_meeting_link(thread_id)",
+    f"""
+    CREATE TABLE IF NOT EXISTS teams_transcript (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id         TEXT NOT NULL,
+        thread_id          TEXT NOT NULL,
+        recording_start_ms INTEGER NOT NULL,
+        recording_end_ms   INTEGER,
+        meeting_title      TEXT,
+        source             TEXT NOT NULL CHECK (source IN ({_sql_in(TRANSCRIPT_SOURCES)})),
+        drive_id           TEXT,
+        meeting_call_id    TEXT,
+        document_link      TEXT,
+        speakers_json      TEXT NOT NULL DEFAULT '[]',
+        entry_count        INTEGER NOT NULL DEFAULT 0,
+        ingested_at_ms     INTEGER NOT NULL,
+        UNIQUE (account_id, thread_id, recording_start_ms)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS teams_transcript_entry (
+        transcript_id   INTEGER NOT NULL
+                        REFERENCES teams_transcript(id) ON DELETE CASCADE,
+        ordinal         INTEGER NOT NULL,
+        start_offset_ms INTEGER NOT NULL,
+        end_offset_ms   INTEGER NOT NULL,
+        speaker_name    TEXT NOT NULL DEFAULT '',
+        text            TEXT NOT NULL,
+        PRIMARY KEY (transcript_id, ordinal)
+    )
+    """,
+)
 
-CREATE INDEX IF NOT EXISTS idx_teams_att_cache_lru
-    ON teams_attachment(cache_state, last_accessed_at_ms ASC)
-    WHERE cache_state = 'cached';
-
--- ============================================================================
--- 5. 3-Way Parallel FTS5 (Owner Decision D5)
---    Non-FTS invariant: kind IN ('system','call') and deleted_at_ms IS NOT NULL
---    are NEVER present in any of the 3 FTS5 tables.
--- ============================================================================
-CREATE VIRTUAL TABLE IF NOT EXISTS teams_message_fts USING fts5(
-    content_text, subject, sender_name,
-    content='teams_message', content_rowid='id',
-    tokenize='porter unicode61 remove_diacritics 2'
-);
-
-CREATE VIRTUAL TABLE IF NOT EXISTS teams_message_fts_trigram USING fts5(
-    content_text, subject, sender_name,
-    content='teams_message', content_rowid='id',
-    tokenize='trigram'
-);
-
-CREATE VIRTUAL TABLE IF NOT EXISTS teams_message_fts_cjk2 USING fts5(
-    content_bg, subject_bg, sender_bg,
-    tokenize='unicode61'
-);
-
-CREATE TRIGGER IF NOT EXISTS teams_msg_fts_ai AFTER INSERT ON teams_message
-WHEN NEW.kind NOT IN ('system', 'call') AND NEW.deleted_at_ms IS NULL
-BEGIN
-    INSERT INTO teams_message_fts(rowid, content_text, subject, sender_name)
-    VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
-    INSERT INTO teams_message_fts_trigram(rowid, content_text, subject, sender_name)
-    VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
-END;
-
-CREATE TRIGGER IF NOT EXISTS teams_msg_fts_au_del
-AFTER UPDATE OF content_text, subject, sender_name, kind, deleted_at_ms ON teams_message
-WHEN OLD.kind NOT IN ('system', 'call') AND OLD.deleted_at_ms IS NULL
-BEGIN
-    INSERT INTO teams_message_fts(teams_message_fts, rowid, content_text, subject, sender_name)
-    VALUES ('delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, ''));
-    INSERT INTO teams_message_fts_trigram(teams_message_fts_trigram, rowid, content_text, subject, sender_name)
-    VALUES ('delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, ''));
-END;
-
-CREATE TRIGGER IF NOT EXISTS teams_msg_fts_au_ins
-AFTER UPDATE OF content_text, subject, sender_name, kind, deleted_at_ms ON teams_message
-WHEN NEW.kind NOT IN ('system', 'call') AND NEW.deleted_at_ms IS NULL
-BEGIN
-    INSERT INTO teams_message_fts(rowid, content_text, subject, sender_name)
-    VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
-    INSERT INTO teams_message_fts_trigram(rowid, content_text, subject, sender_name)
-    VALUES (NEW.id, NEW.content_text, COALESCE(NEW.subject, ''), COALESCE(NEW.sender_name, ''));
-END;
-
-CREATE TRIGGER IF NOT EXISTS teams_msg_fts_ad AFTER DELETE ON teams_message
-BEGIN
-    INSERT INTO teams_message_fts(teams_message_fts, rowid, content_text, subject, sender_name)
-    SELECT 'delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, '')
-    WHERE OLD.kind NOT IN ('system', 'call') AND OLD.deleted_at_ms IS NULL;
-    INSERT INTO teams_message_fts_trigram(teams_message_fts_trigram, rowid, content_text, subject, sender_name)
-    SELECT 'delete', OLD.id, OLD.content_text, COALESCE(OLD.subject, ''), COALESCE(OLD.sender_name, '')
-    WHERE OLD.kind NOT IN ('system', 'call') AND OLD.deleted_at_ms IS NULL;
-    DELETE FROM teams_message_fts_cjk2 WHERE rowid = OLD.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS teams_msg_cjk2_purge_on_tombstone
-AFTER UPDATE OF kind, deleted_at_ms ON teams_message
-WHEN NEW.kind IN ('system', 'call') OR NEW.deleted_at_ms IS NOT NULL
-BEGIN
-    DELETE FROM teams_message_fts_cjk2 WHERE rowid = OLD.id;
-END;
-
--- ============================================================================
--- 6. Outbound State Machine & Double-Guard Send Ledger
--- ============================================================================
-CREATE TABLE IF NOT EXISTS teams_outbound (
-    outbound_id        TEXT PRIMARY KEY,
-    account_id         TEXT NOT NULL,
-    client_message_id  TEXT NOT NULL UNIQUE,
-    conversation_id    TEXT NOT NULL,
-    reply_root_id      INTEGER,
-    quoted_message_id  INTEGER,
-    body_markdown      TEXT NOT NULL,
-    mentions_json      TEXT NOT NULL DEFAULT '[]',
-    attachments_json   TEXT NOT NULL DEFAULT '[]',
-    origin             TEXT NOT NULL CHECK (origin IN ({_sql_in(OUTBOUND_ORIGINS)})),
-    origin_run_id      TEXT,
-    read_sources_json  TEXT,
-    content_hash       TEXT,
-    approved_at_ms     INTEGER,
-    send_at_ms         INTEGER,
-    status             TEXT NOT NULL CHECK (status IN ({_sql_in(OUTBOUND_STATUSES)})),
-    server_message_id  INTEGER,
-    error_code         TEXT,
-    error_message      TEXT,
-    created_at_ms      INTEGER NOT NULL,
-    updated_at_ms      INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_outbound_due
-    ON teams_outbound(status, send_at_ms ASC)
-    WHERE status IN ('queued', 'sending', 'unknown');
-CREATE INDEX IF NOT EXISTS idx_teams_outbound_conv
-    ON teams_outbound(account_id, conversation_id, created_at_ms DESC);
-
-CREATE TABLE IF NOT EXISTS teams_send_ledger (
-    idempotency_key   TEXT PRIMARY KEY,
-    content_hash      TEXT NOT NULL,
-    reserved_at_ms    INTEGER NOT NULL,
-    sent_at_ms        INTEGER,
-    server_message_id INTEGER,
-    client_message_id TEXT
-);
-
--- ============================================================================
--- 7. Derived AI Layer (Recomputable; never referenced outside teams_store.db)
--- ============================================================================
-CREATE TABLE IF NOT EXISTS teams_digest (
-    id                      INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id              TEXT NOT NULL,
-    conversation_id         TEXT NOT NULL,
-    first_message_id        INTEGER NOT NULL,
-    last_message_id         INTEGER NOT NULL,
-    member_message_ids_json TEXT NOT NULL,
-    segmenter_version       INTEGER NOT NULL,
-    status                  TEXT NOT NULL CHECK (status IN ({_sql_in(DIGEST_STATUSES)})),
-    ai_summary              TEXT,
-    ai_topics_json          TEXT,
-    citations_json          TEXT,
-    created_at_ms           INTEGER NOT NULL,
-    updated_at_ms           INTEGER NOT NULL,
-    UNIQUE (account_id, conversation_id, last_message_id, segmenter_version),
-    FOREIGN KEY (account_id, conversation_id)
-        REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_digest_conv
-    ON teams_digest(account_id, conversation_id, last_message_id DESC);
-
-CREATE TABLE IF NOT EXISTS teams_attention (
-    id                     INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id             TEXT NOT NULL,
-    conversation_id        TEXT NOT NULL,
-    trigger_message_id     INTEGER NOT NULL,
-    reason                 TEXT NOT NULL CHECK (reason IN ({_sql_in(ATTENTION_REASONS)})),
-    state                  TEXT NOT NULL CHECK (state IN ({_sql_in(ATTENTION_STATES)})),
-    answered_by_message_id INTEGER,
-    snoozed_until_ms       INTEGER,
-    updated_at_ms          INTEGER NOT NULL,
-    UNIQUE (account_id, conversation_id, trigger_message_id, reason),
-    FOREIGN KEY (account_id, conversation_id)
-        REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_attention_open
-    ON teams_attention(account_id, state, updated_at_ms DESC)
-    WHERE state = 'open';
-
--- ============================================================================
--- 8. Meeting Links & Structured Transcripts
--- ============================================================================
-CREATE TABLE IF NOT EXISTS teams_meeting_link (
-    ical_uid        TEXT NOT NULL,
-    thread_id       TEXT NOT NULL,
-    root_message_id INTEGER,
-    join_url        TEXT,
-    link_source     TEXT NOT NULL CHECK (link_source IN ({_sql_in(MEETING_LINK_SOURCES)})),
-    access_status   TEXT NOT NULL DEFAULT 'ok' CHECK (access_status IN ({_sql_in(MEETING_ACCESS_STATUSES)})),
-    linked_at_ms    INTEGER NOT NULL,
-    PRIMARY KEY (ical_uid, thread_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_teams_meeting_thread ON teams_meeting_link(thread_id);
-
-CREATE TABLE IF NOT EXISTS teams_transcript (
-    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id         TEXT NOT NULL,
-    thread_id          TEXT NOT NULL,
-    recording_start_ms INTEGER NOT NULL,
-    recording_end_ms   INTEGER,
-    meeting_title      TEXT,
-    source             TEXT NOT NULL CHECK (source IN ({_sql_in(TRANSCRIPT_SOURCES)})),
-    drive_id           TEXT,
-    meeting_call_id    TEXT,
-    document_link      TEXT,
-    speakers_json      TEXT NOT NULL DEFAULT '[]',
-    entry_count        INTEGER NOT NULL DEFAULT 0,
-    ingested_at_ms     INTEGER NOT NULL,
-    UNIQUE (account_id, thread_id, recording_start_ms)
-);
-
-CREATE TABLE IF NOT EXISTS teams_transcript_entry (
-    transcript_id   INTEGER NOT NULL
-                    REFERENCES teams_transcript(id) ON DELETE CASCADE,
-    ordinal         INTEGER NOT NULL,
-    start_offset_ms INTEGER NOT NULL,
-    end_offset_ms   INTEGER NOT NULL,
-    speaker_name    TEXT NOT NULL DEFAULT '',
-    text            TEXT NOT NULL,
-    PRIMARY KEY (transcript_id, ordinal)
-);
-"""
+_DDL = ";\n".join(stmt.strip() for stmt in _DDL_STATEMENTS) + ";"
 
 
 def teams_db_for(sync_store_db_path: str) -> str:
@@ -481,7 +476,7 @@ class TeamsDb:
 
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
-        self._ensure_schema()
+        self.initialize()
 
     def connect(self) -> sqlite3.Connection:
         parent = os.path.dirname(os.path.abspath(self.db_path))
@@ -506,21 +501,142 @@ class TeamsDb:
         finally:
             conn.close()
 
-    def _ensure_schema(self) -> None:
+    def initialize(self) -> None:
+        """Atomically initialize or migrate ``teams_store.db`` inside one ``BEGIN IMMEDIATE`` transaction."""
         conn = self.connect()
         try:
             conn.execute("PRAGMA journal_mode = WAL")
-            conn.executescript(_DDL)
-            cols = {
+            conn.execute("BEGIN IMMEDIATE")
+
+            meta_exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'teams_meta'"
+            ).fetchone()
+            if meta_exists is not None:
+                ver_row = conn.execute(
+                    "SELECT value FROM teams_meta WHERE key = 'schema_version'"
+                ).fetchone()
+                if ver_row is not None:
+                    try:
+                        existing_ver = int(str(ver_row["value"]).strip())
+                    except (TypeError, ValueError) as exc:
+                        raise RuntimeError(
+                            f"Invalid teams_store.db schema_version: {ver_row['value']!r}"
+                        ) from exc
+                    if existing_ver > TEAMS_SCHEMA_VERSION:
+                        raise RuntimeError(
+                            f"Unsupported teams_store.db schema_version {existing_ver} > {TEAMS_SCHEMA_VERSION}"
+                        )
+
+            for stmt in _DDL_STATEMENTS:
+                conn.execute(stmt)
+
+            conv_cols = {
                 str(r["name"])
                 for r in conn.execute("PRAGMA table_info(teams_conversation)").fetchall()
             }
-            if "avatar_source_url" not in cols:
-                conn.execute("ALTER TABLE teams_conversation ADD COLUMN avatar_source_url TEXT")
+            conv_additions = (
+                ("avatar_source_url", "TEXT"),
+                ("roster_known", "INTEGER NOT NULL DEFAULT 0 CHECK (roster_known IN (0, 1))"),
+                ("roster_verified_at_ms", "INTEGER"),
+                ("ingested_last_message_id", "INTEGER"),
+                ("ingested_last_message_at_ms", "INTEGER"),
+                ("sync_dirty", "INTEGER NOT NULL DEFAULT 0 CHECK (sync_dirty IN (0, 1))"),
+            )
+            for col_name, col_def in conv_additions:
+                if col_name not in conv_cols:
+                    conn.execute(f"ALTER TABLE teams_conversation ADD COLUMN {col_name} {col_def}")
+
+            att_cols = {
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(teams_attachment)").fetchall()
+            }
+            for col_name, col_def in (("remote_key", "TEXT"), ("source_version", "INTEGER")):
+                if col_name not in att_cols:
+                    conn.execute(f"ALTER TABLE teams_attachment ADD COLUMN {col_name} {col_def}")
+
+            outbound_cols = {
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(teams_outbound)").fetchall()
+            }
+            if "promoted_from_id" not in outbound_cols:
+                conn.execute("ALTER TABLE teams_outbound ADD COLUMN promoted_from_id TEXT")
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_teams_outbound_promoted_from "
+                "ON teams_outbound(promoted_from_id) WHERE promoted_from_id IS NOT NULL"
+            )
+
+            conn.execute(
+                """
+                UPDATE teams_conversation
+                   SET roster_known = 1
+                 WHERE roster_known = 0
+                   AND chat_type = 'notes'
+                """
+            )
+
+            digest_cols = {
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(teams_digest)").fetchall()
+            }
+            if "digest_kind" not in digest_cols:
+                conn.execute(
+                    f"""
+                    CREATE TABLE teams_digest_v2 (
+                        id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+                        account_id              TEXT NOT NULL,
+                        conversation_id         TEXT NOT NULL,
+                        first_message_id        INTEGER NOT NULL,
+                        last_message_id         INTEGER NOT NULL,
+                        member_message_ids_json TEXT NOT NULL,
+                        segmenter_version       INTEGER NOT NULL,
+                        digest_kind             TEXT NOT NULL DEFAULT 'unread'
+                                                CHECK (digest_kind IN ('unread', 'today')),
+                        status                  TEXT NOT NULL CHECK (status IN ({_sql_in(DIGEST_STATUSES)})),
+                        ai_summary              TEXT,
+                        ai_topics_json          TEXT,
+                        citations_json          TEXT,
+                        created_at_ms           INTEGER NOT NULL,
+                        updated_at_ms           INTEGER NOT NULL,
+                        UNIQUE (account_id, conversation_id, digest_kind),
+                        FOREIGN KEY (account_id, conversation_id)
+                            REFERENCES teams_conversation(account_id, conversation_id) ON DELETE CASCADE
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    INSERT INTO teams_digest_v2 (
+                        id, account_id, conversation_id, first_message_id, last_message_id,
+                        member_message_ids_json, segmenter_version, digest_kind, status,
+                        ai_summary, ai_topics_json, citations_json, created_at_ms, updated_at_ms
+                    )
+                    SELECT id, account_id, conversation_id, first_message_id, last_message_id,
+                           member_message_ids_json, segmenter_version, 'unread', status,
+                           ai_summary, ai_topics_json, citations_json, created_at_ms, updated_at_ms
+                      FROM teams_digest
+                     WHERE id IN (
+                         SELECT MAX(id)
+                           FROM teams_digest
+                          GROUP BY account_id, conversation_id
+                     )
+                    """
+                )
+                conn.execute("DROP TABLE teams_digest")
+                conn.execute("ALTER TABLE teams_digest_v2 RENAME TO teams_digest")
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_teams_digest_conv ON teams_digest(account_id, conversation_id, last_message_id DESC)"
+                )
+
             conn.execute(
                 "INSERT OR REPLACE INTO teams_meta (key, value) VALUES ('schema_version', ?)",
                 (str(TEAMS_SCHEMA_VERSION),),
             )
             conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             conn.close()
+
+    def _ensure_schema(self) -> None:
+        self.initialize()

@@ -202,10 +202,18 @@ def test_read_teams_attachment_enforces_ai_policy_and_archives_text_paginated(at
     assert r_denied.status_code == 403
     assert r_denied.json()["error"]["code"] == "E_AI_POLICY_DISABLED"
 
+    # 1b. Omitted localOnly defaults to True (fail-closed)
+    r_default_local = client.post(
+        f"/api/teams/attachments/{file_att_id}/read",
+        json={"offset": 0, "maxChars": 200, "includeImage": False},
+    )
+    assert r_default_local.status_code == 403
+    assert r_default_local.json()["error"]["code"] == "E_REMOTE_FETCH_FORBIDDEN"
+
     # 2. First page of text file archives into library + returns paginated text
     r_page1 = client.post(
         f"/api/teams/attachments/{file_att_id}/read",
-        json={"offset": 0, "maxChars": 200, "includeImage": False},
+        json={"offset": 0, "maxChars": 200, "includeImage": False, "localOnly": False},
     )
     assert r_page1.status_code == 200, r_page1.text
     d1 = r_page1.json()["data"]
@@ -249,7 +257,7 @@ def test_read_teams_image_attachment_multimodal_and_library_image_endpoint(att_r
     # 1. Requesting image with includeImage=True returns base64 + archives with .png extension
     r_img = client.post(
         f"/api/teams/attachments/{img_att_id}/read",
-        json={"includeImage": True},
+        json={"includeImage": True, "localOnly": False},
     )
     assert r_img.status_code == 200, r_img.text
     d = r_img.json()["data"]
@@ -268,10 +276,44 @@ def test_read_teams_image_attachment_multimodal_and_library_image_endpoint(att_r
     assert base64.b64decode(lib_img["data"]) == TINY_PNG
 
     # 3. Library /file/{id}/image on a non-image file returns available=False + hint
-    r_txt = client.post(f"/api/teams/attachments/{file_att_id}/read", json={})
+    r_txt = client.post(f"/api/teams/attachments/{file_att_id}/read", json={"localOnly": False})
     txt_file_id = r_txt.json()["data"]["libraryFileId"]
     r_non_img = client.get(f"/api/library/file/{txt_file_id}/image")
     assert r_non_img.status_code == 200
     non_img = r_non_img.json()["data"]
     assert non_img["available"] is False
     assert "Unsupported" in non_img["hint"]
+
+
+def test_round2_local_only_and_policy_and_account_isolation(att_read_env) -> None:
+    client, repo, _lib_svc = att_read_env
+    file_att_id = _att_id_by_conv_kind(repo, CONV_ENABLED, "file")
+    disabled_att_id = _att_id_by_conv_kind(repo, CONV_DISABLED, "image")
+
+    # 1. localOnly=True rejects remote download on unarchived attachment (P1-R2-03)
+    r_local = client.post(
+        f"/api/teams/attachments/{file_att_id}/read",
+        json={"localOnly": True},
+    )
+    assert r_local.status_code == 403
+    assert r_local.json()["error"]["code"] == "E_REMOTE_FETCH_FORBIDDEN"
+
+    # 2. Conversation ai_policy='disabled' is rejected fail-closed (P1-R2-02)
+    r_dis = client.post(
+        f"/api/teams/attachments/{disabled_att_id}/read",
+        json={},
+    )
+    assert r_dis.status_code in (403, 404)
+
+    # 3. Switching active account hides old account's attachments (P1-R2-02)
+    repo.upsert_account(
+        account_id="tid-other:8:orgid:9999",
+        tenant_id="tid-other",
+        user_mri="8:orgid:9999",
+        auth_state="ok",
+    )
+    r_other = client.post(
+        f"/api/teams/attachments/{file_att_id}/read",
+        json={},
+    )
+    assert r_other.status_code == 404

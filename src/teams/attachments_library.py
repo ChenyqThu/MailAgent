@@ -18,6 +18,7 @@ from src.library.constants import TRASH_SLUG, UPLOAD_MAX_BYTES
 from src.library.service import LibraryError
 from src.repository.attachment_store import AttachmentStore
 from src.teams.bridge_client import TeamsBridgeClient, TeamsBridgeError
+from src.teams.public_sanitize import clean_teams_public_label
 from src.teams.repository import TeamsRepository
 
 _LIBRARY_FILES_ROOT = "my-docs/teams-files"
@@ -49,7 +50,7 @@ _CHAT_TYPE_FALLBACK_TITLES: dict[str, str] = {
 def _clean_human_title(candidates: Sequence[Optional[str]], chat_type: str) -> str:
     """Return the first non-empty candidate that is not a raw MRI, thread ID, or UUID."""
     for raw in candidates:
-        s = str(raw or "").strip()
+        s = clean_teams_public_label(raw, fallback="")
         if not s:
             continue
         if _RAW_ID_RE.match(s) or _UUID_RE.match(s):
@@ -211,9 +212,34 @@ class TeamsAttachmentLibraryService:
         source_ref: str,
         *,
         include_trashed: bool = False,
+        attachment_id: Optional[int] = None,
+        expected_source_version: Optional[int] = None,
     ) -> Optional[dict[str, Any]]:
         if self.library_service is None:
             return None
+        if attachment_id is not None and expected_source_version is not None:
+            stored_ver_raw = self.repo.get_sync_state(
+                f"attachment.library_src_ver.{int(attachment_id)}"
+            )
+            if (
+                stored_ver_raw is not None and int(stored_ver_raw) != int(expected_source_version)
+            ) or (stored_ver_raw is None and int(expected_source_version) > 1):
+                lconn = self.library_service.db.connect()
+                try:
+                    stale_ids = [
+                        int(sr["id"])
+                        for sr in lconn.execute(
+                            "SELECT id FROM library_file WHERE source = 'chat' AND source_ref = ?",
+                            (source_ref,),
+                        ).fetchall()
+                    ]
+                finally:
+                    lconn.close()
+                if stale_ids:
+                    self.repo._purge_library_attachments(
+                        [int(attachment_id)], only_file_ids=stale_ids
+                    )
+                return None
         conn = self.library_service.db.connect()
         try:
             status_clause = "" if include_trashed else " AND status != 'trashed'"
@@ -263,21 +289,27 @@ class TeamsAttachmentLibraryService:
         finally:
             conn.close()
 
-    def _list_skipped_attachment_ids(self) -> set[int]:
+    def _list_skipped_attachment_versions(self) -> dict[int, Optional[int]]:
         conn = self.repo.db.connect()
         try:
             rows = conn.execute(
-                "SELECT key FROM teams_sync_state WHERE key LIKE ?",
+                "SELECT key, value FROM teams_sync_state WHERE key LIKE ?",
                 (f"{_SKIP_STATE_PREFIX}%",),
             ).fetchall()
-            out: set[int] = set()
+            out: dict[int, Optional[int]] = {}
             for r in rows:
                 suffix = str(r["key"])[len(_SKIP_STATE_PREFIX) :]
-                if suffix.isdigit():
-                    out.add(int(suffix))
+                if not suffix.isdigit():
+                    continue
+                val = str(r["value"] or "")
+                ver_prefix, sep, _ = val.partition(":")
+                out[int(suffix)] = int(ver_prefix) if (sep and ver_prefix.isdigit()) else None
             return out
         finally:
             conn.close()
+
+    def _list_skipped_attachment_ids(self) -> set[int]:
+        return set(self._list_skipped_attachment_versions().keys())
 
     async def _download_attachment_bytes(
         self,
@@ -287,17 +319,29 @@ class TeamsAttachmentLibraryService:
     ) -> tuple[bytes, Optional[str]]:
         cache_state = str(row.get("cache_state") or "")
         cache_path = str(row.get("cache_path") or "").strip()
-        if cache_state == "cached" and cache_path and os.path.isfile(cache_path):
-            size = os.path.getsize(cache_path)
-            if size > UPLOAD_MAX_BYTES:
-                raise TeamsBridgeError(
-                    "INVALID_INPUT",
-                    f"Cached attachment size {size} exceeds {UPLOAD_MAX_BYTES} bytes",
-                    http_status=413,
-                    retryable=False,
-                )
-            with open(cache_path, "rb") as fh:
-                return fh.read(), row.get("mime")
+        if cache_state == "cached" and cache_path:
+            try:
+                media_root = self.repo._resolve_media_root().resolve()
+                raw_p = Path(cache_path)
+                resolved_p = (raw_p if raw_p.is_absolute() else media_root / raw_p).resolve()
+                if (
+                    not raw_p.is_symlink()
+                    and resolved_p != media_root
+                    and resolved_p.is_relative_to(media_root)
+                    and resolved_p.is_file()
+                ):
+                    size = resolved_p.stat().st_size
+                    if size > UPLOAD_MAX_BYTES:
+                        raise TeamsBridgeError(
+                            "INVALID_INPUT",
+                            f"Cached attachment size {size} exceeds {UPLOAD_MAX_BYTES} bytes",
+                            http_status=413,
+                            retryable=False,
+                        )
+                    with open(resolved_p, "rb") as fh:
+                        return fh.read(), row.get("mime")
+            except OSError:
+                pass
 
         target = _extract_download_target(row)
         has_sp_ref = bool(
@@ -398,11 +442,89 @@ class TeamsAttachmentLibraryService:
             except Exception as exc:  # noqa: BLE001
                 logger.warning(f"[teams-library] _kick_index failed file_id={file_id}: {exc}")
 
+        self.repo.set_sync_state(
+            f"attachment.library_src_ver.{att_id}",
+            str(int(row.get("source_version") or 1)),
+        )
+
         return {
             "file_id": file_id,
             "virtual_path": str(created["path"]),
             "already_archived": False,
         }
+
+    def _is_attachment_still_live(
+        self,
+        att_id: int,
+        *,
+        expected_source_version: Optional[int],
+        expected_message_version: Optional[int],
+        expected_account_id: Optional[str] = None,
+        require_ai_enabled: bool = False,
+        require_auto_archive_eligible: bool = False,
+        require_not_paused: bool = False,
+    ) -> bool:
+        en_raw = self.repo.get_sync_state("teams.enabled")
+        if en_raw is not None and str(en_raw).strip().lower() in ("0", "false", "no", "off"):
+            return False
+        if require_not_paused:
+            p_raw = self.repo.get_sync_state("teams.sync_paused")
+            if p_raw is not None and str(p_raw).strip().lower() in ("1", "true", "yes", "on"):
+                return False
+        active_acct = self.repo.get_active_primary_account()
+        if active_acct is None or not active_acct.get("account_id"):
+            return False
+        active_acct_id = str(active_acct["account_id"])
+        if expected_account_id is not None and active_acct_id != str(expected_account_id):
+            return False
+
+        conn = self.repo.db.connect()
+        try:
+            row = conn.execute(
+                """
+                SELECT a.cache_state, a.source_version,
+                       m.account_id, m.deleted_at_ms, m.version AS message_version,
+                       c.ai_policy, c.roster_known, c.has_external_members,
+                       c.member_count, c.sync_policy_effective
+                  FROM teams_attachment a
+                  JOIN teams_message m ON m.id = a.message_rowid
+                  JOIN teams_conversation c
+                    ON c.account_id = m.account_id
+                   AND c.conversation_id = m.conversation_id
+                 WHERE a.id = ?
+                 LIMIT 1
+                """,
+                (int(att_id),),
+            ).fetchone()
+            if row is None:
+                return False
+            if str(row["account_id"] or "") != active_acct_id:
+                return False
+            if row["deleted_at_ms"] is not None or str(row["cache_state"] or "") == "gone":
+                return False
+            if (require_ai_enabled or require_auto_archive_eligible) and str(row["ai_policy"] or "") != "enabled":
+                return False
+            if require_auto_archive_eligible:
+                if (
+                    int(row["roster_known"] or 0) != 1
+                    or int(row["has_external_members"] or 0) != 0
+                    or int(row["member_count"] or 0) <= 0
+                    or str(row["sync_policy_effective"] or "") != "full"
+                ):
+                    return False
+            if (
+                expected_source_version is not None
+                and int(row["source_version"] or 1) != int(expected_source_version)
+            ):
+                return False
+            if (
+                expected_message_version is not None
+                and int(row["message_version"]) != int(expected_message_version)
+            ):
+                return False
+            return True
+        finally:
+            conn.close()
 
     async def archive_pending_files(
         self,
@@ -416,15 +538,17 @@ class TeamsAttachmentLibraryService:
 
         safe_limit = max(1, int(limit))
         archived_refs = self._list_archived_attachment_refs()
-        skipped_ids = self._list_skipped_attachment_ids()
+        skipped_versions = self._list_skipped_attachment_versions()
 
         conn = self.repo.db.connect()
         try:
             rows = conn.execute(
                 """
                 SELECT a.id, a.message_rowid, a.ordinal, a.kind, a.name, a.mime,
-                       a.size_bytes, a.remote_ref_json, a.cache_state, a.cache_path,
-                       m.account_id, m.conversation_id, m.message_id, m.sent_at_ms
+                       a.size_bytes, a.remote_ref_json, a.source_version,
+                       a.cache_state, a.cache_path,
+                       m.account_id, m.conversation_id, m.message_id, m.sent_at_ms,
+                       m.version AS message_version
                   FROM teams_attachment a
                   JOIN teams_message m ON m.id = a.message_rowid
                   JOIN teams_conversation c
@@ -433,9 +557,11 @@ class TeamsAttachmentLibraryService:
                  WHERE a.kind = 'file'
                    AND a.cache_state != 'gone'
                    AND m.deleted_at_ms IS NULL
+                   AND c.roster_known = 1
+                   AND c.has_external_members = 0
+                   AND c.member_count > 0
                    AND c.sync_policy_effective = 'full'
                    AND c.ai_policy = 'enabled'
-                   AND c.has_external_members = 0
                    AND (? IS NULL OR m.account_id = ?)
                  ORDER BY m.sent_at_ms DESC, a.id DESC
                 """,
@@ -447,8 +573,11 @@ class TeamsAttachmentLibraryService:
         candidates: list[dict[str, Any]] = []
         for r in rows:
             att_id = int(r["id"])
-            if att_id in skipped_ids:
-                continue
+            cur_src_ver = int(r["source_version"] or 1)
+            if att_id in skipped_versions:
+                skip_ver = skipped_versions[att_id]
+                if skip_ver == cur_src_ver or (skip_ver is None and cur_src_ver == 1):
+                    continue
             if self.attachment_source_ref(att_id) in archived_refs:
                 continue
             candidates.append(dict(r))
@@ -465,10 +594,13 @@ class TeamsAttachmentLibraryService:
                 break
             att_id = int(row["id"])
             skip_key = f"{_SKIP_STATE_PREFIX}{att_id}"
+            exp_src_ver = int(row.get("source_version") or 1)
+            exp_msg_ver = int(row["message_version"]) if row.get("message_version") is not None else None
+            row_acct = str(row["account_id"])
 
             size_bytes = row.get("size_bytes")
             if size_bytes is not None and int(size_bytes) > UPLOAD_MAX_BYTES:
-                self.repo.set_sync_state(skip_key, "oversize")
+                self.repo.set_sync_state(skip_key, f"{exp_src_ver}:oversize")
                 skipped += 1
                 continue
 
@@ -476,7 +608,7 @@ class TeamsAttachmentLibraryService:
                 content, content_type = await self._download_attachment_bytes(row, priority="p2")
             except TeamsBridgeError as exc:
                 if exc.http_status in (400, 403, 404, 413) or exc.code in _TERMINAL_BRIDGE_CODES:
-                    self.repo.set_sync_state(skip_key, f"{exc.code}:{exc.http_status}")
+                    self.repo.set_sync_state(skip_key, f"{exp_src_ver}:{exc.code}:{exc.http_status}")
                     skipped += 1
                     continue
                 errors += 1
@@ -492,7 +624,19 @@ class TeamsAttachmentLibraryService:
                 continue
 
             if len(content) > UPLOAD_MAX_BYTES:
-                self.repo.set_sync_state(skip_key, "oversize")
+                self.repo.set_sync_state(skip_key, f"{exp_src_ver}:oversize")
+                skipped += 1
+                continue
+
+            if not self._is_attachment_still_live(
+                att_id,
+                expected_source_version=exp_src_ver,
+                expected_message_version=exp_msg_ver,
+                expected_account_id=row_acct,
+                require_ai_enabled=True,
+                require_auto_archive_eligible=True,
+                require_not_paused=True,
+            ):
                 skipped += 1
                 continue
 
@@ -504,14 +648,28 @@ class TeamsAttachmentLibraryService:
                     content_type=content_type,
                     created_by="teams_sync",
                 )
+                if not self._is_attachment_still_live(
+                    att_id,
+                    expected_source_version=exp_src_ver,
+                    expected_message_version=exp_msg_ver,
+                    expected_account_id=row_acct,
+                    require_ai_enabled=True,
+                    require_auto_archive_eligible=True,
+                    require_not_paused=True,
+                ):
+                    self.repo._purge_library_attachments(
+                        [att_id], only_file_ids=[int(saved["file_id"])]
+                    )
+                    skipped += 1
+                    continue
                 archived += 1
                 file_ids.append(int(saved["file_id"]))
             except LibraryError as exc:
                 if exc.data and exc.data.get("reason") == "too_large":
-                    self.repo.set_sync_state(skip_key, "oversize")
+                    self.repo.set_sync_state(skip_key, f"{exp_src_ver}:oversize")
                     skipped += 1
                 elif exc.code == "E_AUTH_FAILED":
-                    self.repo.set_sync_state(skip_key, "unsupported")
+                    self.repo.set_sync_state(skip_key, f"{exp_src_ver}:unsupported")
                     skipped += 1
                 else:
                     errors += 1
@@ -532,31 +690,30 @@ class TeamsAttachmentLibraryService:
         attachment_id: int,
         *,
         created_by: str = "user",
+        local_only: bool = False,
+        expected_account_id: Optional[str] = None,
+        require_ai_enabled: bool = False,
     ) -> dict[str, Any]:
         """On-demand single-attachment archiver (``priority='p0'``, supports file/image/etc.)."""
         if self.library_service is None:
             raise ValueError("LibraryService instance is required")
 
         att_id = int(attachment_id)
-        source_ref = self.attachment_source_ref(att_id)
-        existing = self._find_archived_file(source_ref, include_trashed=False)
-        if existing is not None:
-            return {
-                "file_id": int(existing["file_id"]),
-                "virtual_path": str(existing["virtual_path"]),
-                "already_archived": True,
-            }
-
         conn = self.repo.db.connect()
         try:
             row = conn.execute(
                 """
                 SELECT a.id, a.message_rowid, a.ordinal, a.kind, a.name, a.mime,
-                       a.size_bytes, a.remote_ref_json, a.cache_state, a.cache_path,
+                       a.size_bytes, a.remote_ref_json, a.source_version,
+                       a.cache_state, a.cache_path,
                        m.account_id, m.conversation_id, m.message_id, m.sent_at_ms,
-                       m.deleted_at_ms
+                       m.deleted_at_ms, m.version AS message_version,
+                       c.ai_policy AS conversation_ai_policy
                   FROM teams_attachment a
                   JOIN teams_message m ON m.id = a.message_rowid
+                  JOIN teams_conversation c
+                    ON c.account_id = m.account_id
+                   AND c.conversation_id = m.conversation_id
                  WHERE a.id = ?
                  LIMIT 1
                 """,
@@ -568,8 +725,51 @@ class TeamsAttachmentLibraryService:
         if row is None:
             raise LookupError(f"Teams attachment {att_id} not found")
         row_dict = dict(row)
+        active = self.repo.get_active_primary_account()
+        active_acct_id = str(active["account_id"]) if active and active.get("account_id") else None
+        eff_acct = expected_account_id if expected_account_id is not None else active_acct_id
+        if not active_acct_id or eff_acct != active_acct_id or str(row_dict.get("account_id") or "") != active_acct_id:
+            raise LookupError(f"Teams attachment {att_id} not found for active account")
+        if require_ai_enabled and str(row_dict.get("conversation_ai_policy") or "") != "enabled":
+            raise PermissionError("E_AI_POLICY_DISABLED: AI processing is disabled for this conversation")
         if row_dict.get("deleted_at_ms") is not None or row_dict.get("cache_state") == "gone":
             raise LookupError(f"Teams attachment {att_id} has been deleted")
+
+        exp_src_ver = int(row_dict.get("source_version") or 1)
+        exp_msg_ver = (
+            int(row_dict["message_version"])
+            if row_dict.get("message_version") is not None
+            else None
+        )
+        source_ref = self.attachment_source_ref(att_id)
+        existing = self._find_archived_file(
+            source_ref,
+            include_trashed=False,
+            attachment_id=att_id,
+            expected_source_version=exp_src_ver,
+        )
+        if existing is not None:
+            if not self._is_attachment_still_live(
+                att_id,
+                expected_source_version=exp_src_ver,
+                expected_message_version=exp_msg_ver,
+                expected_account_id=eff_acct,
+                require_ai_enabled=require_ai_enabled,
+            ):
+                self.repo._purge_library_attachments(
+                    [att_id], only_file_ids=[int(existing["file_id"])]
+                )
+                raise LookupError(f"Teams attachment {att_id} is no longer live or permitted")
+            return {
+                "file_id": int(existing["file_id"]),
+                "virtual_path": str(existing["virtual_path"]),
+                "already_archived": True,
+            }
+
+        if local_only:
+            raise PermissionError(
+                "E_REMOTE_FETCH_FORBIDDEN: remote attachment download and Library archival are disabled in localOnly mode"
+            )
 
         size_bytes = row_dict.get("size_bytes")
         if size_bytes is not None and int(size_bytes) > UPLOAD_MAX_BYTES:
@@ -580,13 +780,31 @@ class TeamsAttachmentLibraryService:
             )
 
         content, content_type = await self._download_attachment_bytes(row_dict, priority="p0")
-        return self._save_to_library(
+        if not self._is_attachment_still_live(
+            att_id,
+            expected_source_version=exp_src_ver,
+            expected_message_version=exp_msg_ver,
+            expected_account_id=eff_acct,
+            require_ai_enabled=require_ai_enabled,
+        ):
+            raise LookupError(f"Teams attachment {att_id} was deleted or disabled during download")
+        saved = self._save_to_library(
             att_id=att_id,
             row=row_dict,
             content=content,
             content_type=content_type,
             created_by=created_by,
         )
+        if not self._is_attachment_still_live(
+            att_id,
+            expected_source_version=exp_src_ver,
+            expected_message_version=exp_msg_ver,
+            expected_account_id=eff_acct,
+            require_ai_enabled=require_ai_enabled,
+        ):
+            self.repo._purge_library_attachments([att_id], only_file_ids=[int(saved["file_id"])])
+            raise LookupError(f"Teams attachment {att_id} was deleted or disabled during archival")
+        return saved
 
     @staticmethod
     def resolve_library_provenance(

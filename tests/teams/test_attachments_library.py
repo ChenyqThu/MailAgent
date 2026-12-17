@@ -41,6 +41,9 @@ def _seed_teams_base(sync_path: str) -> TeamsRepository:
             "chat_type": "group",
             "display_name": "Q4 Launch Team",
             "sync_policy_effective": "full",
+            "roster_known": 1,
+            "member_count": 3,
+            "has_external_members": 0,
         },
         now_ms=1_770_000_000_000,
     )
@@ -321,7 +324,7 @@ async def test_archive_pending_files_ingest_skip_and_idempotency(tmp_path: Path)
         # Terminal skip keys recorded
         assert repo.get_sync_state(f"library.att_skip.{att_403}") is not None
         assert repo.get_sync_state(f"library.att_skip.{att_404}") is not None
-        assert repo.get_sync_state(f"library.att_skip.{att_oversize_meta}") == "oversize"
+        assert repo.get_sync_state(f"library.att_skip.{att_oversize_meta}") == "1:oversize"
         assert repo.get_sync_state(f"library.att_skip.{att_413}") is not None
         assert repo.get_sync_state(f"library.att_skip.{att_unsupported}") is not None
 
@@ -570,5 +573,179 @@ async def test_archive_pending_files_policy_gates_and_delete_archived_attachment
                 lconn.execute("SELECT 1 FROM library_text WHERE file_id = ?", (fid,)).fetchone()
                 is None
             )
+    finally:
+        await bridge.aclose()
+
+
+@pytest.mark.asyncio
+async def test_round2_archive_recall_rollback_and_mark_gone_version_guard(tmp_path: Path) -> None:
+    sync_path = str(tmp_path / "sync_store.db")
+    repo = _seed_teams_base(sync_path)
+    lib_svc = LibraryService(str(tmp_path / "library.db"), str(tmp_path / "library_root"), sync_path)
+    sent_ms = 1_770_000_000_000
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": CONV_GROUP,
+            "chat_type": "group",
+            "display_name": "Group Live",
+            "sync_policy_effective": "full",
+            "ai_policy": "enabled",
+            "has_external_members": 0,
+            "member_count": 3,
+            "roster_known": 1,
+        },
+        now_ms=sent_ms,
+    )
+    att_live = _insert_message_and_attachment(
+        repo,
+        conversation_id=CONV_GROUP,
+        message_id=750,
+        sent_at_ms=sent_ms,
+        name="race_recall.txt",
+        mime="text/plain",
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        # Simulate recall/deletion occurring mid-download before archive completes
+        repo.mark_message_deleted_local(CONV_GROUP, 750, ACCOUNT_ID)
+        return httpx.Response(200, content=b"recalled content", headers={"Content-Type": "text/plain"})
+
+    bridge = TeamsBridgeClient(token="tok-r2", transport=httpx.MockTransport(handler))
+    svc = TeamsAttachmentLibraryService(repo, bridge, lib_svc)
+    try:
+        res = await svc.archive_pending_files(account_id=ACCOUNT_ID, limit=10)
+        assert res["archived"] == 0
+        assert res["skipped"] == 1
+        with lib_svc.db.connect() as lconn:
+            assert (
+                lconn.execute(
+                    "SELECT 1 FROM library_file WHERE source_ref = ?",
+                    (f"msteams:attachment:{att_live}",),
+                ).fetchone()
+                is None
+            )
+
+        att_v = _insert_message_and_attachment(
+            repo,
+            conversation_id=CONV_GROUP,
+            message_id=751,
+            sent_at_ms=sent_ms + 1000,
+            name="versioned.txt",
+            mime="text/plain",
+        )
+        assert (
+            repo.mark_attachment_gone(
+                att_v, expected_message_version=999999, expected_source_version=1
+            )
+            is False
+        )
+        assert repo.get_attachment(att_v)["cache_state"] != "gone"
+        assert repo.mark_attachment_gone(att_v, expected_source_version=1) is True
+        assert repo.get_attachment(att_v)["cache_state"] == "gone"
+
+        # Verify roster_known=0, member_count=0 is skipped without archiving
+        conv_unk = "19:round2_unknown_roster@thread.v2"
+        repo.upsert_conversation(
+            {
+                "account_id": ACCOUNT_ID,
+                "conversation_id": conv_unk,
+                "chat_type": "group",
+                "display_name": "Unknown R2",
+                "sync_policy_effective": "full",
+                "ai_policy": "enabled",
+                "has_external_members": 0,
+                "member_count": 0,
+                "roster_known": 0,
+            },
+            now_ms=sent_ms + 2000,
+        )
+        att_unk = _insert_message_and_attachment(
+            repo,
+            conversation_id=conv_unk,
+            message_id=752,
+            sent_at_ms=sent_ms + 2000,
+            name="unk_r2.txt",
+            mime="text/plain",
+        )
+        res_unk = await svc.archive_pending_files(account_id=ACCOUNT_ID, limit=10)
+        assert res_unk["archived"] == 0
+        with lib_svc.db.connect() as lconn:
+            assert (
+                lconn.execute(
+                    "SELECT 1 FROM library_file WHERE source_ref = ?",
+                    (f"msteams:attachment:{att_unk}",),
+                ).fetchone()
+                is None
+            )
+
+        # P1-R3-03 + P1-15: _purge_library_attachments(only_file_ids=...) preserves newer archive rows
+        att_ver = _insert_message_and_attachment(
+            repo,
+            conversation_id=CONV_GROUP,
+            message_id=753,
+            sent_at_ms=sent_ms + 3000,
+            name="replacement.txt",
+            mime="text/plain",
+        )
+        repo.set_sync_state(f"library.att_skip.{att_ver}", "1:transient")
+        assert svc._list_skipped_attachment_versions().get(att_ver) == 1
+        repo.set_sync_state(f"library.att_skip.{att_ver}", "2:transient")
+        assert svc._list_skipped_attachment_versions().get(att_ver) == 2
+
+        with lib_svc.db.transaction() as lconn:
+            mounts = lib_svc.repo.list_mounts(lconn)
+            mount_id = (
+                mounts[0]["id"]
+                if mounts
+                else lib_svc.repo.insert_mount(
+                    lconn,
+                    label="managed",
+                    abs_path=str(tmp_path / "library_root"),
+                    mode="rw",
+                    added_at=1.0,
+                )
+            )
+            old_fid = lib_svc.repo.insert_file(
+                lconn,
+                mount_id=mount_id,
+                rel_path="my-docs/teams-files/2026-06/old.txt",
+                rel_key="my-docs/teams-files/2026-06/old.txt",
+                parent_path="my-docs/teams-files/2026-06",
+                filename="old.txt",
+                kind="text",
+                size_bytes=3,
+                mtime=1.0,
+                content_hash="oldhash",
+                source="chat",
+                source_ref=f"msteams:attachment:{att_ver}",
+                status="present",
+                text_status="extracted",
+                created_at=1.0,
+                updated_at=1.0,
+            )
+            new_fid = lib_svc.repo.insert_file(
+                lconn,
+                mount_id=mount_id,
+                rel_path="my-docs/teams-files/2026-06/new.txt",
+                rel_key="my-docs/teams-files/2026-06/new.txt",
+                parent_path="my-docs/teams-files/2026-06",
+                filename="new.txt",
+                kind="text",
+                size_bytes=3,
+                mtime=2.0,
+                content_hash="newhash",
+                source="chat",
+                source_ref=f"msteams:attachment:{att_ver}",
+                status="present",
+                text_status="extracted",
+                created_at=2.0,
+                updated_at=2.0,
+            )
+        purged = repo._purge_library_attachments([att_ver], only_file_ids=[old_fid])
+        assert purged == 1
+        with lib_svc.db.connect() as lconn:
+            assert lconn.execute("SELECT 1 FROM library_file WHERE id = ?", (old_fid,)).fetchone() is None
+            assert lconn.execute("SELECT 1 FROM library_file WHERE id = ?", (new_fid,)).fetchone() is not None
     finally:
         await bridge.aclose()

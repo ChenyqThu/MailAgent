@@ -12,6 +12,7 @@ from src.matters.resource_identity import (
     set_teams_resource_resolver,
 )
 from src.teams.db import resolve_teams_db_path, teams_db_for
+from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sensitive_urls
 
 logger = logging.getLogger(__name__)
 
@@ -43,36 +44,80 @@ def make_teams_resource_resolver(
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA busy_timeout = 10000")
         try:
+            acct_row = conn.execute(
+                """
+                SELECT account_id
+                  FROM teams_account
+                 WHERE auth_state != 'disconnected'
+                 ORDER BY updated_at_ms DESC
+                 LIMIT 1
+                """
+            ).fetchone()
+            if acct_row is None or not acct_row["account_id"]:
+                return None
+            active_account_id = str(acct_row["account_id"])
+
+            has_state = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='teams_sync_state'"
+            ).fetchone()
+            if has_state is not None:
+                en_row = conn.execute(
+                    "SELECT value FROM teams_sync_state WHERE key = 'teams.enabled' LIMIT 1"
+                ).fetchone()
+                if en_row is not None and str(en_row["value"]).strip().lower() in (
+                    "0",
+                    "false",
+                    "no",
+                    "off",
+                ):
+                    return None
+
             if anchor_kind == "conv":
                 conv = conn.execute(
-                    "SELECT conversation_id, display_name, topic, chat_type "
-                    "FROM teams_conversation WHERE conversation_id = ? LIMIT 1",
-                    (conv_id,),
+                    """
+                    SELECT conversation_id, display_name, topic, chat_type
+                      FROM teams_conversation
+                     WHERE account_id = ?
+                       AND conversation_id = ?
+                       AND ai_policy != 'disabled'
+                     LIMIT 1
+                    """,
+                    (active_account_id, conv_id),
                 ).fetchone()
                 if conv is None:
                     return None
+                conv_dict = dict(conv)
+                title = (
+                    clean_teams_public_label(conv_dict.get("display_name"))
+                    or clean_teams_public_label(conv_dict.get("topic"))
+                    or f"Teams {conv_dict.get('chat_type') or 'chat'}"
+                )
+                conv_dict["display_name"] = title
+                if conv_dict.get("topic"):
+                    conv_dict["topic"] = clean_teams_public_label(conv_dict.get("topic"))
                 if not with_text:
-                    return dict(conv)
+                    return conv_dict
                 recent = conn.execute(
                     """
                     SELECT sender_name, content_text
                       FROM teams_message
-                     WHERE conversation_id = ?
+                     WHERE account_id = ?
+                       AND conversation_id = ?
                        AND kind NOT IN ('system', 'call')
                        AND deleted_at_ms IS NULL
                      ORDER BY message_id DESC
                      LIMIT 10
                     """,
-                    (conv_id,),
+                    (active_account_id, conv_id),
                 ).fetchall()
                 lines = [
-                    f"{r['sender_name'] or 'User'}: {r['content_text']}"
+                    f"{clean_teams_public_label(r['sender_name'], fallback='User')}: "
+                    f"{redact_teams_sensitive_urls(r['content_text'])}"
                     for r in reversed(recent)
                     if r["content_text"]
                 ]
-                title = conv["display_name"] or conv["topic"] or conv_id
                 return {
-                    **dict(conv),
+                    **conv_dict,
                     "summary": f"Teams {conv['chat_type']}: {title}",
                     "text": "\n".join(lines),
                 }
@@ -81,41 +126,55 @@ def make_teams_resource_resolver(
                 assert msg_id is not None
                 row = conn.execute(
                     """
-                    SELECT id, conversation_id, message_id, sender_name, subject, content_text
-                      FROM teams_message
-                     WHERE conversation_id = ?
-                       AND (message_id = ? OR thread_root_id = ?)
-                       AND deleted_at_ms IS NULL
-                     ORDER BY message_id ASC
+                    SELECT m.id, m.conversation_id, m.message_id, m.sender_name, m.subject, m.content_text
+                      FROM teams_message m
+                      JOIN teams_conversation c
+                        ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
+                     WHERE m.account_id = ?
+                       AND m.conversation_id = ?
+                       AND (m.message_id = ? OR m.thread_root_id = ?)
+                       AND m.deleted_at_ms IS NULL
+                       AND c.ai_policy != 'disabled'
+                     ORDER BY m.message_id ASC
                      LIMIT 1
                     """,
-                    (conv_id, msg_id, msg_id),
+                    (active_account_id, conv_id, msg_id, msg_id),
                 ).fetchone()
                 if row is None:
                     return None
+                row_dict = dict(row)
+                row_dict["sender_name"] = clean_teams_public_label(row_dict.get("sender_name"), fallback="User")
+                if row_dict.get("subject"):
+                    row_dict["subject"] = redact_teams_sensitive_urls(row_dict.get("subject"))
+                row_dict["content_text"] = redact_teams_sensitive_urls(row_dict.get("content_text"))
                 if not with_text:
-                    return dict(row)
+                    return row_dict
                 thread_rows = conn.execute(
                     """
-                    SELECT sender_name, content_text
-                      FROM teams_message
-                     WHERE conversation_id = ?
-                       AND (message_id = ? OR thread_root_id = ?)
-                       AND kind NOT IN ('system', 'call')
-                       AND deleted_at_ms IS NULL
-                     ORDER BY message_id ASC
+                    SELECT m.sender_name, m.content_text
+                      FROM teams_message m
+                      JOIN teams_conversation c
+                        ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
+                     WHERE m.account_id = ?
+                       AND m.conversation_id = ?
+                       AND (m.message_id = ? OR m.thread_root_id = ?)
+                       AND m.kind NOT IN ('system', 'call')
+                       AND m.deleted_at_ms IS NULL
+                       AND c.ai_policy != 'disabled'
+                     ORDER BY m.message_id ASC
                      LIMIT 20
                     """,
-                    (conv_id, msg_id, msg_id),
+                    (active_account_id, conv_id, msg_id, msg_id),
                 ).fetchall()
                 lines = [
-                    f"{r['sender_name'] or 'User'}: {r['content_text']}"
+                    f"{clean_teams_public_label(r['sender_name'], fallback='User')}: "
+                    f"{redact_teams_sensitive_urls(r['content_text'])}"
                     for r in thread_rows
                     if r["content_text"]
                 ]
                 return {
-                    **dict(row),
-                    "summary": row["subject"] or (lines[0][:300] if lines else None),
+                    **row_dict,
+                    "summary": row_dict.get("subject") or (lines[0][:300] if lines else None),
                     "text": "\n".join(lines),
                 }
 
@@ -123,21 +182,32 @@ def make_teams_resource_resolver(
             assert msg_id is not None
             msg = conn.execute(
                 """
-                SELECT id, conversation_id, message_id, sender_name, subject, content_text
-                  FROM teams_message
-                 WHERE conversation_id = ? AND message_id = ? AND deleted_at_ms IS NULL
+                SELECT m.id, m.conversation_id, m.message_id, m.sender_name, m.subject, m.content_text
+                  FROM teams_message m
+                  JOIN teams_conversation c
+                    ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
+                 WHERE m.account_id = ?
+                   AND m.conversation_id = ?
+                   AND m.message_id = ?
+                   AND m.deleted_at_ms IS NULL
+                   AND c.ai_policy != 'disabled'
                  LIMIT 1
                 """,
-                (conv_id, msg_id),
+                (active_account_id, conv_id, msg_id),
             ).fetchone()
             if msg is None:
                 return None
+            msg_dict = dict(msg)
+            msg_dict["sender_name"] = clean_teams_public_label(msg_dict.get("sender_name"), fallback="User")
+            if msg_dict.get("subject"):
+                msg_dict["subject"] = redact_teams_sensitive_urls(msg_dict.get("subject"))
+            msg_dict["content_text"] = redact_teams_sensitive_urls(msg_dict.get("content_text"))
             if not with_text:
-                return dict(msg)
-            text = f"{msg['sender_name'] or 'User'}: {msg['content_text'] or ''}".strip()
+                return msg_dict
+            text = f"{msg_dict['sender_name']}: {msg_dict['content_text']}".strip()
             return {
-                **dict(msg),
-                "summary": msg["subject"] or text[:300],
+                **msg_dict,
+                "summary": msg_dict.get("subject") or text[:300],
                 "text": text,
             }
         except sqlite3.Error as exc:

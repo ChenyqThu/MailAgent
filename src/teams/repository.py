@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -23,9 +24,10 @@ from src.teams.constants import (
     MS_PER_DAY,
     NON_FTS_KINDS,
     NORMALIZER_VERSION,
+    TEAMS_MEDIA_DIRNAME,
     TRANSCRIPT_SOURCES,
 )
-from src.teams.db import TeamsDb
+from src.teams.db import TeamsDb, resolve_teams_media_dir
 from src.teams.normalizer import (
     NormalizeResult,
     canonical_conversation_id,
@@ -34,6 +36,7 @@ from src.teams.normalizer import (
     parse_call_or_media_event,
     parse_system_event,
 )
+from src.teams.public_sanitize import redact_teams_sensitive_urls
 
 _ONE_ON_ONE_M_RE = re.compile(
     r"^19:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_"
@@ -50,16 +53,82 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-def _unlink_silent(path: Optional[str]) -> bool:
+def _unlink_quietly(path: Optional[str], *, media_root: Optional[Path] = None) -> bool:
+    """Unlink a cached media file ONLY if it resolves strictly inside ``<DATA_ROOT>/teams_media``."""
     if not path:
         return False
     try:
-        if os.path.isfile(path):
-            os.unlink(path)
+        resolved_root = (
+            media_root.resolve()
+            if media_root is not None
+            else Path(resolve_teams_media_dir()).resolve()
+        )
+        raw_p = Path(path)
+        if raw_p.is_symlink():
+            logger.warning(f"[teams-repo] refusing to unlink symlink media path: {path!r}")
+            return False
+        candidate = (raw_p if raw_p.is_absolute() else resolved_root / raw_p).resolve()
+        if candidate == resolved_root or not candidate.is_relative_to(resolved_root):
+            logger.warning(
+                f"[teams-repo] refusing to unlink cached media outside teams_media root: {path!r}"
+            )
+            return False
+        if candidate.is_file():
+            candidate.unlink()
             return True
     except OSError as exc:
         logger.warning(f"[teams-repo] failed to unlink cached media {path!r}: {exc}")
     return False
+
+
+def _unlink_silent(path: Optional[str], *, media_root: Optional[Path] = None) -> bool:
+    return _unlink_quietly(path, media_root=media_root)
+
+
+def compute_attachment_remote_key(
+    att: Any,
+    *,
+    seen_keys: Optional[set[str]] = None,
+) -> str:
+    """Compute a deterministic remote identity key for an attachment."""
+    if isinstance(att, Mapping):
+        kind = str(att.get("kind") or "file")
+        ordinal = int(att.get("ordinal") or 0)
+        name = str(att.get("name") or "")
+        raw_ref = att.get("remote_ref_json")
+    else:
+        kind = str(getattr(att, "kind", "file") or "file")
+        ordinal = int(getattr(att, "ordinal", 0) or 0)
+        name = str(getattr(att, "name", "") or "")
+        raw_ref = getattr(att, "remote_ref_json", None)
+
+    ref = _parse_json_safe(raw_ref, {}) if isinstance(raw_ref, str) else (raw_ref if isinstance(raw_ref, Mapping) else {})
+    ident: Optional[str] = None
+    if isinstance(ref, Mapping):
+        sp_ids = ref.get("sharepointIds") if isinstance(ref.get("sharepointIds"), Mapping) else {}
+        for key in ("id", "itemid", "itemId", "objectId", "objectUrl", "fileUrl", "url"):
+            val = ref.get(key)
+            if isinstance(val, str) and val.strip():
+                ident = f"{key}:{val.strip()}"
+                break
+        if ident is None and isinstance(sp_ids, Mapping):
+            sp_item = sp_ids.get("itemId")
+            if isinstance(sp_item, str) and sp_item.strip():
+                ident = f"sharepointItemId:{sp_item.strip()}"
+
+    if ident is not None:
+        digest = hashlib.sha256(f"{kind}:{ident}".encode("utf-8")).hexdigest()[:32]
+        base_key = f"ref:{digest}"
+    else:
+        base_key = f"{kind}:{ordinal}:{name}"
+
+    if seen_keys is not None:
+        key = base_key
+        if key in seen_keys:
+            key = f"{base_key}#{ordinal}"
+        seen_keys.add(key)
+        return key
+    return base_key
 
 
 def _parse_json_safe(raw: Optional[str], default: Any) -> Any:
@@ -106,6 +175,7 @@ class TeamsSearchHit:
     snippet: str
     rank: float
     source: str = "local"
+    ai_policy: str = "enabled"
 
 
 @dataclass
@@ -155,6 +225,17 @@ class TeamsRepository:
             sibling = Path(self.db.db_path).resolve().parent / "sync_store.db"
             self.sync_store_db_path = str(sibling) if sibling.is_file() else None
 
+    def _resolve_media_root(self) -> Path:
+        if self.sync_store_db_path:
+            parent = Path(self.sync_store_db_path).resolve().parent
+            base_root = parent.parent if parent.name == "data" else parent
+            return base_root / TEAMS_MEDIA_DIRNAME
+        if self.db.db_path and self.db.db_path != ":memory:":
+            parent = Path(self.db.db_path).resolve().parent
+            base_root = parent.parent if parent.name == "data" else parent
+            return base_root / TEAMS_MEDIA_DIRNAME
+        return Path(resolve_teams_media_dir()).resolve()
+
     # ------------------------------------------------------------------
     # Sync state & account
     # ------------------------------------------------------------------
@@ -200,6 +281,17 @@ class TeamsRepository:
     ) -> dict[str, Any]:
         ts = _now_ms() if now_ms is None else int(now_ms)
         with self.db.transaction() as conn:
+            if auth_state != "disconnected":
+                conn.execute(
+                    """
+                    UPDATE teams_account
+                       SET auth_state = 'disconnected',
+                           updated_at_ms = ?
+                     WHERE account_id != ?
+                       AND auth_state != 'disconnected'
+                    """,
+                    (ts, account_id),
+                )
             conn.execute(
                 """
                 INSERT INTO teams_account (
@@ -236,6 +328,42 @@ class TeamsRepository:
             ).fetchone()
             return dict(row)
 
+    def disconnect_all_accounts(self, *, now_ms: Optional[int] = None) -> int:
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                """
+                UPDATE teams_account
+                   SET auth_state = 'disconnected',
+                       updated_at_ms = ?
+                 WHERE auth_state != 'disconnected'
+                """,
+                (ts,),
+            )
+            return int(cur.rowcount or 0)
+
+    def cancel_queued_outbound(
+        self,
+        *,
+        error_code: str = "E_DISABLED",
+        error_message: str = "Teams integration is disabled",
+        now_ms: Optional[int] = None,
+    ) -> int:
+        ts = _now_ms() if now_ms is None else int(now_ms)
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                """
+                UPDATE teams_outbound
+                   SET status = 'cancelled',
+                       error_code = ?,
+                       error_message = ?,
+                       updated_at_ms = ?
+                 WHERE status = 'queued'
+                """,
+                (error_code, error_message, ts),
+            )
+            return int(cur.rowcount or 0)
+
     def get_account(self, account_id: str) -> Optional[dict[str, Any]]:
         conn = self.db.connect()
         try:
@@ -252,6 +380,21 @@ class TeamsRepository:
         try:
             row = conn.execute(
                 "SELECT * FROM teams_account ORDER BY updated_at_ms DESC LIMIT 1"
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def get_active_primary_account(self) -> Optional[dict[str, Any]]:
+        conn = self.db.connect()
+        try:
+            row = conn.execute(
+                """
+                SELECT * FROM teams_account
+                 WHERE auth_state != 'disconnected'
+                 ORDER BY updated_at_ms DESC
+                 LIMIT 1
+                """
             ).fetchone()
             return dict(row) if row else None
         finally:
@@ -282,7 +425,13 @@ class TeamsRepository:
         if account_id:
             return account_id
         row = conn.execute(
-            "SELECT account_id FROM teams_account ORDER BY updated_at_ms DESC LIMIT 1"
+            """
+            SELECT account_id
+              FROM teams_account
+             WHERE auth_state != 'disconnected'
+             ORDER BY updated_at_ms DESC
+             LIMIT 1
+            """
         ).fetchone()
         return str(row["account_id"]) if row else None
 
@@ -424,8 +573,9 @@ class TeamsRepository:
             cur = conn.execute(f"DELETE FROM teams_conversation WHERE {acct_filter}{cond}", params)
             purged = int(cur.rowcount or 0)
 
+        media_root = self._resolve_media_root()
         for path in files_to_unlink:
-            _unlink_silent(path)
+            _unlink_quietly(path, media_root=media_root)
         self._purge_library_attachments(att_ids_to_purge)
         return purged
 
@@ -433,21 +583,47 @@ class TeamsRepository:
         ts = _now_ms() if now_ms is None else int(now_ms)
         conv_id = canonical_conversation_id(conv["conversation_id"])
         account_id = conv["account_id"]
+        chat_type = conv.get("chat_type", "group")
         avatar_source_url = _clean_avatar_source_url(conv.get("avatar_source_url"))
+        roster_known = 1 if (conv.get("roster_known") or chat_type == "notes") else 0
+        roster_verified_at_ms = (
+            conv.get("roster_verified_at_ms")
+            if "roster_verified_at_ms" in conv
+            else (ts if roster_known == 1 else None)
+        )
+        delta_token = conv.get("delta_token")
+        last_msg_id = conv.get("last_message_id")
+        last_msg_at = conv.get("last_message_at_ms")
+        ingested_last_id = conv.get("ingested_last_message_id")
+        ingested_last_at = conv.get("ingested_last_message_at_ms")
+        if "sync_dirty" in conv and conv.get("sync_dirty") is not None:
+            sync_dirty = 1 if conv.get("sync_dirty") else 0
+        else:
+            sync_dirty = (
+                1
+                if (
+                    delta_token is None
+                    or (last_msg_id is not None and int(last_msg_id) > int(ingested_last_id or 0))
+                    or (last_msg_at is not None and int(last_msg_at) > int(ingested_last_at or 0))
+                )
+                else 0
+            )
         with self.db.transaction() as conn:
             conn.execute(
                 """
                 INSERT INTO teams_conversation (
                     account_id, conversation_id, chat_type, topic, display_name,
                     tenant_id, team_id, team_name, avatar_source_url,
-                    has_external_members, member_count,
+                    has_external_members, member_count, roster_known, roster_verified_at_ms,
                     server_read_horizon_id, local_seen_through_id,
                     sync_policy_user, sync_policy_effective, ai_policy,
                     delta_token, backfill_cursor, backfill_floor_ms,
                     is_muted, is_pinned, is_favorite,
-                    last_message_id, last_message_at_ms, last_synced_at_ms,
+                    last_message_id, last_message_at_ms,
+                    ingested_last_message_id, ingested_last_message_at_ms,
+                    sync_dirty, last_synced_at_ms,
                     access_status, updated_at_ms
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(account_id, conversation_id) DO UPDATE SET
                     chat_type = excluded.chat_type,
                     topic = COALESCE(excluded.topic, teams_conversation.topic),
@@ -462,8 +638,20 @@ class TeamsRepository:
                         NULLIF(excluded.avatar_source_url, ''),
                         teams_conversation.avatar_source_url
                     ),
-                    has_external_members = excluded.has_external_members,
+                    roster_known = CASE
+                        WHEN excluded.roster_known = 1 THEN 1
+                        ELSE teams_conversation.roster_known
+                    END,
+                    roster_verified_at_ms = COALESCE(
+                        teams_conversation.roster_verified_at_ms,
+                        excluded.roster_verified_at_ms
+                    ),
+                    has_external_members = CASE
+                        WHEN excluded.roster_known = 1 THEN excluded.has_external_members
+                        ELSE MAX(teams_conversation.has_external_members, excluded.has_external_members)
+                    END,
                     member_count = CASE
+                        WHEN excluded.roster_known = 1 THEN excluded.member_count
                         WHEN excluded.member_count > 0 THEN excluded.member_count
                         ELSE teams_conversation.member_count
                     END,
@@ -496,12 +684,24 @@ class TeamsRepository:
                             THEN excluded.last_message_at_ms
                         ELSE teams_conversation.last_message_at_ms
                     END,
+                    sync_dirty = CASE
+                        WHEN teams_conversation.sync_dirty = 1 THEN 1
+                        WHEN teams_conversation.delta_token IS NULL THEN 1
+                        WHEN excluded.last_message_id IS NOT NULL
+                             AND excluded.last_message_id > COALESCE(teams_conversation.ingested_last_message_id, 0)
+                            THEN 1
+                        WHEN (excluded.last_message_id IS NULL OR COALESCE(teams_conversation.ingested_last_message_id, 0) = 0)
+                             AND excluded.last_message_at_ms IS NOT NULL
+                             AND excluded.last_message_at_ms > COALESCE(teams_conversation.ingested_last_message_at_ms, 0)
+                            THEN 1
+                        ELSE teams_conversation.sync_dirty
+                    END,
                     updated_at_ms = excluded.updated_at_ms
                 """,
                 (
                     account_id,
                     conv_id,
-                    conv.get("chat_type", "group"),
+                    chat_type,
                     conv.get("topic"),
                     conv.get("display_name") or "",
                     conv.get("tenant_id"),
@@ -510,19 +710,24 @@ class TeamsRepository:
                     avatar_source_url,
                     1 if conv.get("has_external_members") else 0,
                     int(conv.get("member_count") or 0),
+                    roster_known,
+                    roster_verified_at_ms,
                     conv.get("server_read_horizon_id"),
                     conv.get("local_seen_through_id"),
                     conv.get("sync_policy_user"),
                     conv.get("sync_policy_effective", "mentions_only"),
                     conv.get("ai_policy", "enabled"),
-                    conv.get("delta_token"),
+                    delta_token,
                     conv.get("backfill_cursor"),
                     conv.get("backfill_floor_ms"),
                     1 if conv.get("is_muted") else 0,
                     1 if conv.get("is_pinned") else 0,
                     1 if conv.get("is_favorite") else 0,
-                    conv.get("last_message_id"),
-                    conv.get("last_message_at_ms"),
+                    last_msg_id,
+                    last_msg_at,
+                    ingested_last_id,
+                    ingested_last_at,
+                    sync_dirty,
                     conv.get("last_synced_at_ms"),
                     conv.get("access_status", "ok"),
                     ts,
@@ -900,12 +1105,238 @@ class TeamsRepository:
         finally:
             conn.close()
 
+    def ensure_one_on_one_members(
+        self,
+        conversation_id: str,
+        account_id: Optional[str] = None,
+        *,
+        now_ms: Optional[int] = None,
+    ) -> list[dict[str, Any]]:
+        """Synthesize and persist 2-participant roster for 1:1 chats when ``teams_conversation_member`` is empty."""
+        conv_id = canonical_conversation_id(conversation_id)
+        conn = self.db.connect()
+        try:
+            acct = self._resolve_account_id(conn, account_id)
+            if not acct:
+                return []
+            existing = conn.execute(
+                """
+                SELECT * FROM teams_conversation_member
+                 WHERE account_id = ? AND conversation_id = ?
+                 ORDER BY COALESCE(display_name, mri) COLLATE NOCASE ASC
+                """,
+                (acct, conv_id),
+            ).fetchall()
+            if existing:
+                return [dict(r) for r in existing]
+
+            conv = conn.execute(
+                "SELECT chat_type, display_name FROM teams_conversation WHERE account_id = ? AND conversation_id = ?",
+                (acct, conv_id),
+            ).fetchone()
+            if conv is None or str(conv["chat_type"]) != "oneOnOne":
+                return []
+
+            acct_row = conn.execute(
+                "SELECT user_mri, email, display_name, tenant_id FROM teams_account WHERE account_id = ?",
+                (acct,),
+            ).fetchone()
+            if acct_row is None:
+                return []
+            self_mri = normalize_mri(str(acct_row["user_mri"] or "")) or str(acct_row["user_mri"] or "").strip().lower()
+            peer_mri: Optional[str] = None
+            m_g = _ONE_ON_ONE_M_RE.match(conv_id)
+            if m_g:
+                for guid in (m_g.group(1), m_g.group(2)):
+                    cand = f"8:orgid:{guid.lower()}"
+                    if cand != self_mri:
+                        peer_mri = cand
+                        break
+            if not peer_mri:
+                sender_row = conn.execute(
+                    """
+                    SELECT sender_mri FROM teams_message
+                     WHERE account_id = ? AND conversation_id = ? AND is_from_me = 0
+                       AND sender_mri IS NOT NULL
+                     ORDER BY message_id DESC LIMIT 1
+                    """,
+                    (acct, conv_id),
+                ).fetchone()
+                if sender_row:
+                    peer_mri = normalize_mri(str(sender_row["sender_mri"]))
+
+            if not self_mri or not peer_mri:
+                return []
+
+            ts = _now_ms() if now_ms is None else int(now_ms)
+            person_rows = conn.execute(
+                """
+                SELECT LOWER(mri) AS mri_l, display_name, email, is_external
+                  FROM teams_person_cache
+                 WHERE LOWER(mri) IN (?, ?)
+                """,
+                (self_mri, peer_mri),
+            ).fetchall()
+            cached = {str(r["mri_l"]): dict(r) for r in person_rows}
+
+            peer_msg = conn.execute(
+                """
+                SELECT sender_name FROM teams_message
+                 WHERE account_id = ? AND conversation_id = ? AND LOWER(sender_mri) = ?
+                   AND sender_name IS NOT NULL AND sender_name != ''
+                 ORDER BY message_id DESC LIMIT 1
+                """,
+                (acct, conv_id, peer_mri),
+            ).fetchone()
+            peer_cache = cached.get(peer_mri) or {}
+            peer_name = (
+                _clean_display_candidate(peer_cache.get("display_name"))
+                or _clean_display_candidate(peer_msg["sender_name"] if peer_msg else None)
+                or _clean_display_candidate(conv["display_name"])
+            )
+            self_cache = cached.get(self_mri) or {}
+            self_name = (
+                _clean_display_candidate(acct_row["display_name"])
+                or _clean_display_candidate(self_cache.get("display_name"))
+            )
+            members_payload = [
+                {
+                    "mri": self_mri,
+                    "display_name": self_name,
+                    "email": acct_row["email"] or self_cache.get("email"),
+                    "role": "Admin",
+                    "is_external": False,
+                    "external_resolved": True,
+                    "is_bot": False,
+                    "resolved_at_ms": ts,
+                },
+                {
+                    "mri": peer_mri,
+                    "display_name": peer_name,
+                    "email": peer_cache.get("email"),
+                    "role": "Admin",
+                    "is_external": bool(peer_cache.get("is_external")) if peer_cache else None,
+                    "external_resolved": bool(peer_cache) or not peer_mri.startswith(("8:teamsvisitor:", "8:live:", "8:skypeid:")),
+                    "is_bot": peer_mri.startswith("28:"),
+                    "resolved_at_ms": ts,
+                },
+            ]
+        finally:
+            conn.close()
+
+        self.replace_conversation_members(
+            acct,
+            conv_id,
+            members_payload,
+            all_external_resolved=True,
+            now_ms=ts,
+        )
+        return self.get_conversation_members(conv_id, acct)
+
+    def invalidate_conversation_roster(self, account_id: str, conversation_id: str) -> None:
+        """Clear roster verification timestamp & cooldown so membership updates refresh incrementally."""
+        conv_id = canonical_conversation_id(conversation_id)
+        if not account_id or not conv_id:
+            return
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE teams_conversation
+                   SET roster_verified_at_ms = NULL
+                 WHERE account_id = ? AND conversation_id = ?
+                """,
+                (account_id, conv_id),
+            )
+            conn.execute(
+                "DELETE FROM teams_sync_state WHERE key = ?",
+                (f"roster.checked.{account_id}.{conv_id}",),
+            )
+
+    def search_cached_persons(
+        self,
+        query: str,
+        *,
+        account_id: Optional[str] = None,
+        limit: int = 15,
+    ) -> list[dict[str, Any]]:
+        """Search locally cached directory profiles and synced conversation members."""
+        q = (query or "").strip()
+        if not q:
+            return []
+        like = f"%{escape_like_value(q)}%"
+        lim = max(1, min(int(limit), 50))
+        conn = self.db.connect()
+        try:
+            acct = self._resolve_account_id(conn, account_id)
+            by_mri: dict[str, dict[str, Any]] = {}
+            for row in conn.execute(
+                """
+                SELECT mri, display_name, email, job_title, department, company_name, is_external
+                  FROM teams_person_cache
+                 WHERE LOWER(mri) NOT LIKE '28:%'
+                   AND (
+                       COALESCE(display_name, '') LIKE ? ESCAPE '\\'
+                       OR COALESCE(email, '') LIKE ? ESCAPE '\\'
+                   )
+                 ORDER BY COALESCE(display_name, email, mri) COLLATE NOCASE ASC
+                 LIMIT ?
+                """,
+                (like, like, lim),
+            ).fetchall():
+                mri = normalize_mri(str(row["mri"] or ""))
+                if not mri or mri in by_mri:
+                    continue
+                by_mri[mri] = {
+                    "mri": mri,
+                    "display_name": _clean_display_candidate(row["display_name"]) or str(row["email"] or mri),
+                    "email": row["email"],
+                    "job_title": row["job_title"],
+                    "department": row["department"],
+                    "company_name": row["company_name"],
+                    "is_external": bool(row["is_external"]),
+                }
+            if acct and len(by_mri) < lim:
+                for row in conn.execute(
+                    """
+                    SELECT DISTINCT LOWER(mri) AS mri_l, display_name, email, is_external
+                      FROM teams_conversation_member
+                     WHERE account_id = ?
+                       AND is_bot = 0
+                       AND LOWER(mri) NOT LIKE '28:%'
+                       AND (
+                           COALESCE(display_name, '') LIKE ? ESCAPE '\\'
+                           OR COALESCE(email, '') LIKE ? ESCAPE '\\'
+                       )
+                     ORDER BY COALESCE(display_name, email, mri) COLLATE NOCASE ASC
+                     LIMIT ?
+                    """,
+                    (acct, like, like, lim),
+                ).fetchall():
+                    mri = normalize_mri(str(row["mri_l"] or ""))
+                    if not mri or mri in by_mri:
+                        continue
+                    by_mri[mri] = {
+                        "mri": mri,
+                        "display_name": _clean_display_candidate(row["display_name"]) or str(row["email"] or mri),
+                        "email": row["email"],
+                        "job_title": None,
+                        "department": None,
+                        "company_name": None,
+                        "is_external": bool(row["is_external"]),
+                    }
+                    if len(by_mri) >= lim:
+                        break
+            return list(by_mri.values())[:lim]
+        finally:
+            conn.close()
+
     def replace_conversation_members(
         self,
         account_id: str,
         conversation_id: str,
         members: Sequence[dict[str, Any]],
         *,
+        all_external_resolved: Optional[bool] = None,
         now_ms: Optional[int] = None,
     ) -> None:
         conv_id = canonical_conversation_id(conversation_id)
@@ -917,11 +1348,66 @@ class TeamsRepository:
             )
             has_ext = 0
             count = 0
+            unresolved_external = False
+            acct_row = conn.execute(
+                "SELECT tenant_id, user_mri FROM teams_account WHERE account_id = ?",
+                (account_id,),
+            ).fetchone()
+            acct_tenant = str(acct_row["tenant_id"] or "").strip().lower() if acct_row else ""
+            acct_self_mri = (
+                normalize_mri(str(acct_row["user_mri"])) or str(acct_row["user_mri"] or "").strip().lower()
+                if acct_row
+                else ""
+            )
+
+            mris_lower: list[str] = []
+            for m in members:
+                mri = str(m.get("mri") or "").strip().lower()
+                if mri:
+                    mris_lower.append(mri)
+            cached_ext: dict[str, int] = {}
+            for idx in range(0, len(mris_lower), _IN_CHUNK_SIZE):
+                chunk = mris_lower[idx : idx + _IN_CHUNK_SIZE]
+                ph = ",".join("?" for _ in chunk)
+                for row in conn.execute(
+                    f"SELECT LOWER(mri) AS mri_l, is_external FROM teams_person_cache WHERE LOWER(mri) IN ({ph})",
+                    chunk,
+                ).fetchall():
+                    cached_ext[str(row["mri_l"])] = int(row["is_external"] or 0)
+
             for m in members:
                 mri = str(m.get("mri") or "").strip().lower()
                 if not mri:
                     continue
-                is_ext = 1 if m.get("is_external") else 0
+                is_bot = bool(m.get("is_bot") or mri.startswith("28:"))
+                explicit_ext = m.get("is_external")
+                member_tenant = str(m.get("tenant_id") or m.get("tenantId") or "").strip().lower()
+                member_email = str(m.get("email") or "").strip()
+                user_type = str(m.get("user_type") or m.get("userType") or "").strip().lower()
+                tenant_mismatch = bool(member_tenant and acct_tenant and member_tenant != acct_tenant)
+                prefix_external = mri.startswith(("8:teamsvisitor:", "8:live:", "8:skypeid:"))
+                email_external = "#ext#" in member_email.lower()
+                guest_flag = bool(m.get("is_guest") or m.get("isGuest") or user_type == "guest")
+                cached_flag = cached_ext.get(mri)
+
+                if (
+                    bool(explicit_ext)
+                    or tenant_mismatch
+                    or prefix_external
+                    or email_external
+                    or guest_flag
+                    or cached_flag == 1
+                ):
+                    is_ext = 1
+                elif explicit_ext is not None and not bool(explicit_ext):
+                    is_ext = 0
+                elif m.get("external_resolved") is False:
+                    is_ext = 0
+                    if not is_bot and mri != acct_self_mri:
+                        unresolved_external = True
+                else:
+                    is_ext = 0
+
                 if is_ext:
                     has_ext = 1
                 conn.execute(
@@ -939,19 +1425,48 @@ class TeamsRepository:
                         m.get("email"),
                         m.get("role"),
                         is_ext,
-                        1 if (m.get("is_bot") or mri.startswith("28:")) else 0,
+                        1 if is_bot else 0,
                         int(m.get("resolved_at_ms") or ts),
                     ),
                 )
                 count += 1
+            eff_resolved = (
+                bool(all_external_resolved)
+                if all_external_resolved is not None
+                else (count > 0 and not unresolved_external)
+            )
+            roster_known_val = 1 if (count > 0 and eff_resolved) else 0
+            verified_at_val = ts if roster_known_val == 1 else None
             conn.execute(
                 """
                 UPDATE teams_conversation
-                   SET member_count = ?, has_external_members = ?, updated_at_ms = ?
+                   SET member_count = ?,
+                       has_external_members = ?,
+                       roster_known = ?,
+                       roster_verified_at_ms = ?,
+                       updated_at_ms = ?
                  WHERE account_id = ? AND conversation_id = ?
                 """,
-                (count, has_ext, ts, account_id, conv_id),
+                (count, has_ext, roster_known_val, verified_at_val, ts, account_id, conv_id),
             )
+
+    def upsert_conversation_members(
+        self,
+        account_id: str,
+        conversation_id: str,
+        members: Sequence[dict[str, Any]],
+        *,
+        all_external_resolved: Optional[bool] = None,
+        now_ms: Optional[int] = None,
+    ) -> None:
+        """Store conversation roster and mark ``roster_known = 1`` once external status is resolved."""
+        self.replace_conversation_members(
+            account_id,
+            conversation_id,
+            members,
+            all_external_resolved=all_external_resolved,
+            now_ms=now_ms,
+        )
 
     def update_conversation_policy(
         self,
@@ -1011,6 +1526,9 @@ class TeamsRepository:
         backfill_cursor: Any = _UNSET,
         backfill_floor_ms: Any = _UNSET,
         last_synced_at_ms: Optional[int] = None,
+        ingested_last_message_id: Any = _UNSET,
+        ingested_last_message_at_ms: Any = _UNSET,
+        sync_dirty: Optional[int] = None,
         access_status: Optional[str] = None,
         now_ms: Optional[int] = None,
     ) -> None:
@@ -1030,6 +1548,19 @@ class TeamsRepository:
         if last_synced_at_ms is not None:
             sets.append("last_synced_at_ms = ?")
             params.append(int(last_synced_at_ms))
+        if ingested_last_message_id is not _UNSET and ingested_last_message_id is not None:
+            sets.append(
+                "ingested_last_message_id = MAX(COALESCE(ingested_last_message_id, 0), ?)"
+            )
+            params.append(int(ingested_last_message_id))
+        if ingested_last_message_at_ms is not _UNSET and ingested_last_message_at_ms is not None:
+            sets.append(
+                "ingested_last_message_at_ms = MAX(COALESCE(ingested_last_message_at_ms, 0), ?)"
+            )
+            params.append(int(ingested_last_message_at_ms))
+        if sync_dirty is not None:
+            sets.append("sync_dirty = ?")
+            params.append(1 if sync_dirty else 0)
         if access_status is not None:
             sets.append("access_status = ?")
             params.append(access_status)
@@ -1038,6 +1569,67 @@ class TeamsRepository:
                 f"UPDATE teams_conversation SET {', '.join(sets)} WHERE account_id = ? AND conversation_id = ?",
                 [*params, account_id, conv_id],
             )
+
+    def list_dirty_full_conversations(self, account_id: str) -> list[dict[str, Any]]:
+        """Return all active ``full``-policy conversations with ``sync_dirty = 1``."""
+        conn = self.db.connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT *
+                  FROM teams_conversation
+                 WHERE account_id = ?
+                   AND sync_policy_effective = 'full'
+                   AND access_status = 'ok'
+                   AND sync_dirty = 1
+                 ORDER BY COALESCE(last_message_at_ms, 0) DESC
+                """,
+                (account_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
+    def list_quiet_reconcile_candidates(
+        self,
+        account_id: str,
+        *,
+        exclude_ids: Sequence[str] = (),
+        max_synced_at_ms: Optional[int] = None,
+        limit: int = 3,
+    ) -> list[dict[str, Any]]:
+        """Return oldest-synced active ``full``-policy chats (including seeded rows with ``delta_token IS NULL``)."""
+        conn = self.db.connect()
+        try:
+            clauses = [
+                "account_id = ?",
+                "sync_policy_effective = 'full'",
+                "access_status = 'ok'",
+                "(LOWER(conversation_id) = '48:notes' OR LOWER(conversation_id) NOT LIKE '48:%')",
+            ]
+            params: list[Any] = [account_id]
+            if max_synced_at_ms is not None:
+                clauses.append("COALESCE(last_synced_at_ms, 0) <= ?")
+                params.append(int(max_synced_at_ms))
+            excl = [canonical_conversation_id(c) for c in exclude_ids if c]
+            if excl:
+                ph = ",".join("?" for _ in excl)
+                clauses.append(f"conversation_id NOT IN ({ph})")
+                params.extend(excl)
+            params.append(max(1, int(limit)))
+            rows = conn.execute(
+                f"""
+                SELECT *
+                  FROM teams_conversation
+                 WHERE {' AND '.join(clauses)}
+                 ORDER BY COALESCE(last_synced_at_ms, 0) ASC, conversation_id ASC
+                 LIMIT ?
+                """,
+                params,
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
 
     def mark_local_seen(
         self,
@@ -1182,10 +1774,22 @@ class TeamsRepository:
             [str(r["cache_path"]) for r in rows if r["cache_path"]],
         )
 
-    def _purge_library_attachments(self, attachment_ids: Sequence[int]) -> int:
+    def _purge_library_attachments(
+        self,
+        attachment_ids: Sequence[int],
+        *,
+        only_file_ids: Optional[Sequence[int]] = None,
+    ) -> int:
         """Remove any ``msteams:attachment:<id>`` archive & FTS/vector rows from sibling ``library.db``."""
         unique_ids = list(dict.fromkeys(int(aid) for aid in attachment_ids if aid is not None))
         if not unique_ids:
+            return 0
+        only_id_set = (
+            {int(fid) for fid in only_file_ids if fid is not None}
+            if only_file_ids is not None
+            else None
+        )
+        if only_id_set is not None and not only_id_set:
             return 0
         if self.sync_store_db_path:
             from src.library.db import library_db_for, library_root_for  # noqa: PLC0415
@@ -1221,7 +1825,10 @@ class TeamsRepository:
                     chunk,
                 ).fetchall()
                 for r in rows:
-                    file_ids.append(int(r["id"]))
+                    fid = int(r["id"])
+                    if only_id_set is not None and fid not in only_id_set:
+                        continue
+                    file_ids.append(fid)
                     if r["rel_path"]:
                         rel_paths.append(str(r["rel_path"]))
             if not file_ids:
@@ -1327,8 +1934,9 @@ class TeamsRepository:
             )
             conn.execute("DELETE FROM teams_message_fts_cjk2 WHERE rowid = ?", (rowid,))
 
+        media_root = self._resolve_media_root()
         for path in files_to_unlink:
-            _unlink_silent(path)
+            _unlink_quietly(path, media_root=media_root)
         self._purge_library_attachments(att_ids_to_purge)
 
         from src.teams.attention import TeamsAttentionEngine  # noqa: PLC0415
@@ -1401,8 +2009,17 @@ class TeamsRepository:
                 (account_id, conv_id, msg.message_id),
             ).fetchone()
 
-            if existing is not None and msg.version <= int(existing["version"]):
-                return "ignored_stale_version"
+            if existing is not None:
+                existing_ver = int(existing["version"])
+                is_equal_tombstone_promotion = (
+                    result.action == "tombstone"
+                    and msg.version == existing_ver
+                    and existing["deleted_at_ms"] is None
+                )
+                if msg.version < existing_ver or (
+                    msg.version == existing_ver and not is_equal_tombstone_promotion
+                ):
+                    return "ignored_stale_version"
 
             if result.action == "tombstone":
                 if existing is not None:
@@ -1604,47 +2221,150 @@ class TeamsRepository:
                         (rowid, m.ordinal, m.mention_type, m.target_mri, m.display_text),
                     )
 
-                existing_att_cache = {
-                    int(r["ordinal"]): dict(r)
-                    for r in conn.execute(
-                        "SELECT ordinal, cache_state, cache_path, sha256, last_accessed_at_ms FROM teams_attachment WHERE message_rowid = ?",
-                        (rowid,),
-                    ).fetchall()
-                }
-                conn.execute("DELETE FROM teams_attachment WHERE message_rowid = ?", (rowid,))
-                for a in result.attachments:
-                    prev_cache = existing_att_cache.get(a.ordinal)
-                    if prev_cache and prev_cache["cache_state"] == "cached":
-                        c_state = "cached"
-                        c_path = prev_cache["cache_path"]
-                        c_sha = prev_cache["sha256"]
-                        c_acc = prev_cache["last_accessed_at_ms"]
+                existing_att_rows = conn.execute(
+                    """
+                    SELECT id, ordinal, kind, name, mime, size_bytes, remote_ref_json,
+                           remote_key, source_version, cache_state, cache_path, sha256,
+                           last_accessed_at_ms
+                      FROM teams_attachment
+                     WHERE message_rowid = ?
+                     ORDER BY ordinal ASC, id ASC
+                    """,
+                    (rowid,),
+                ).fetchall()
+                existing_by_key: dict[str, dict[str, Any]] = {}
+                existing_seen_keys: set[str] = set()
+                for r in existing_att_rows:
+                    rd = dict(r)
+                    rkey = str(rd.get("remote_key") or "").strip()
+                    if not rkey:
+                        rkey = compute_attachment_remote_key(rd, seen_keys=existing_seen_keys)
                     else:
-                        c_state = a.cache_state
-                        c_path = None
-                        c_sha = None
-                        c_acc = None
+                        existing_seen_keys.add(rkey)
+                    rd["_resolved_remote_key"] = rkey
+                    if rkey not in existing_by_key:
+                        existing_by_key[rkey] = rd
+
+                incoming_seen_keys: set[str] = set()
+                incoming_with_keys: list[tuple[Any, str]] = []
+                for a in result.attachments:
+                    rkey = compute_attachment_remote_key(a, seen_keys=incoming_seen_keys)
+                    incoming_with_keys.append((a, rkey))
+
+                incoming_keys_set = {rkey for _, rkey in incoming_with_keys}
+                removed_rows = [
+                    rd
+                    for rkey, rd in existing_by_key.items()
+                    if rkey not in incoming_keys_set
+                ]
+                for rd in removed_rows:
+                    att_ids_to_purge.append(int(rd["id"]))
+                    if rd.get("cache_path"):
+                        files_to_unlink.append(str(rd["cache_path"]))
+                    conn.execute("DELETE FROM teams_attachment WHERE id = ?", (int(rd["id"]),))
+
+                kept_ids = [
+                    int(existing_by_key[rkey]["id"])
+                    for _, rkey in incoming_with_keys
+                    if rkey in existing_by_key
+                ]
+                for idx_k, kid in enumerate(kept_ids, start=1):
                     conn.execute(
-                        """
-                        INSERT INTO teams_attachment (
-                            message_rowid, ordinal, kind, name, mime, size_bytes,
-                            remote_ref_json, cache_state, cache_path, sha256, last_accessed_at_ms
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            rowid,
-                            a.ordinal,
-                            a.kind,
-                            a.name,
-                            a.mime,
-                            a.size_bytes,
-                            a.remote_ref_json,
-                            c_state,
-                            c_path,
-                            c_sha,
-                            c_acc,
-                        ),
+                        "UPDATE teams_attachment SET ordinal = ? WHERE id = ?",
+                        (-idx_k - 1000, kid),
                     )
+
+                for a, rkey in incoming_with_keys:
+                    prev = existing_by_key.get(rkey)
+                    if prev is not None:
+                        prev_id = int(prev["id"])
+                        prev_src_ver = int(prev.get("source_version") or 1)
+                        ref_changed = (
+                            str(prev.get("remote_ref_json") or "") != str(a.remote_ref_json or "")
+                            or str(prev.get("kind") or "") != str(a.kind)
+                            or (
+                                a.size_bytes is not None
+                                and prev.get("size_bytes") is not None
+                                and int(prev["size_bytes"]) != int(a.size_bytes)
+                            )
+                        )
+                        if ref_changed:
+                            if prev.get("cache_path"):
+                                files_to_unlink.append(str(prev["cache_path"]))
+                            att_ids_to_purge.append(prev_id)
+                            conn.execute(
+                                """
+                                UPDATE teams_attachment
+                                   SET ordinal = ?,
+                                       kind = ?,
+                                       name = ?,
+                                       mime = ?,
+                                       size_bytes = ?,
+                                       remote_ref_json = ?,
+                                       remote_key = ?,
+                                       source_version = ?,
+                                       cache_state = 'remote',
+                                       cache_path = NULL,
+                                       sha256 = NULL,
+                                       last_accessed_at_ms = NULL
+                                 WHERE id = ?
+                                """,
+                                (
+                                    a.ordinal,
+                                    a.kind,
+                                    a.name,
+                                    a.mime,
+                                    a.size_bytes,
+                                    a.remote_ref_json,
+                                    rkey,
+                                    prev_src_ver + 1,
+                                    prev_id,
+                                ),
+                            )
+                        else:
+                            conn.execute(
+                                """
+                                UPDATE teams_attachment
+                                   SET ordinal = ?,
+                                       name = ?,
+                                       mime = COALESCE(?, mime),
+                                       size_bytes = COALESCE(?, size_bytes),
+                                       remote_key = ?,
+                                       source_version = ?
+                                 WHERE id = ?
+                                """,
+                                (
+                                    a.ordinal,
+                                    a.name,
+                                    a.mime,
+                                    a.size_bytes,
+                                    rkey,
+                                    prev_src_ver,
+                                    prev_id,
+                                ),
+                            )
+                    else:
+                        conn.execute(
+                            """
+                            INSERT INTO teams_attachment (
+                                message_rowid, ordinal, kind, name, mime, size_bytes,
+                                remote_ref_json, remote_key, source_version,
+                                cache_state, cache_path, sha256, last_accessed_at_ms
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)
+                            """,
+                            (
+                                rowid,
+                                a.ordinal,
+                                a.kind,
+                                a.name,
+                                a.mime,
+                                a.size_bytes,
+                                a.remote_ref_json,
+                                rkey,
+                                1,
+                                a.cache_state,
+                            ),
+                        )
 
                 self._sync_cjk2_row(
                     conn,
@@ -1680,9 +2400,18 @@ class TeamsRepository:
                 ),
             )
 
+        media_root = self._resolve_media_root()
         for path in files_to_unlink:
-            _unlink_silent(path)
+            _unlink_quietly(path, media_root=media_root)
         self._purge_library_attachments(att_ids_to_purge)
+
+        if outcome in ("inserted", "updated") and msg.message_type in (
+            "ThreadActivity/AddMember",
+            "ThreadActivity/DeleteMember",
+            "ThreadActivity/MemberJoined",
+            "ThreadActivity/MemberLeft",
+        ):
+            self.invalidate_conversation_roster(account_id, conv_id)
 
         if outcome in ("inserted", "updated", "tombstoned"):
             from src.teams.attention import TeamsAttentionEngine  # noqa: PLC0415
@@ -1947,6 +2676,59 @@ class TeamsRepository:
         finally:
             conn.close()
 
+    def list_unknown_roster_candidates(
+        self,
+        account_id: str,
+        *,
+        stale_before_ms: Optional[int] = None,
+        limit: int = 5,
+    ) -> list[str]:
+        """Return active group/meeting/channel conversation IDs whose roster is unknown or stale."""
+        conn = self.db.connect()
+        try:
+            if stale_before_ms is not None:
+                rows = conn.execute(
+                    """
+                    SELECT c.conversation_id
+                      FROM teams_conversation c
+                     WHERE c.account_id = ?
+                       AND c.chat_type IN ('group', 'meeting', 'channel')
+                       AND c.sync_policy_effective = 'full'
+                       AND c.access_status = 'ok'
+                       AND (
+                           c.roster_known = 0
+                           OR COALESCE(c.roster_verified_at_ms, 0) <= ?
+                       )
+                     ORDER BY
+                       CASE WHEN c.roster_known = 0 THEN 0 ELSE 1 END ASC,
+                       CASE WHEN c.display_name = '' AND COALESCE(c.topic, '') = '' THEN 0 ELSE 1 END ASC,
+                       COALESCE(c.roster_verified_at_ms, 0) ASC,
+                       COALESCE(c.last_message_at_ms, 0) DESC
+                     LIMIT ?
+                    """,
+                    (account_id, int(stale_before_ms), int(limit)),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT c.conversation_id
+                      FROM teams_conversation c
+                     WHERE c.account_id = ?
+                       AND c.chat_type IN ('group', 'meeting', 'channel')
+                       AND c.sync_policy_effective = 'full'
+                       AND c.access_status = 'ok'
+                       AND c.roster_known = 0
+                     ORDER BY
+                       CASE WHEN c.display_name = '' AND COALESCE(c.topic, '') = '' THEN 0 ELSE 1 END ASC,
+                       COALESCE(c.last_message_at_ms, 0) DESC
+                     LIMIT ?
+                    """,
+                    (account_id, int(limit)),
+                ).fetchall()
+            return [str(r["conversation_id"]) for r in rows]
+        finally:
+            conn.close()
+
     def backfill_member_names_from_cache(self, account_id: str) -> int:
         ts = _now_ms()
         with self.db.transaction() as conn:
@@ -1961,11 +2743,83 @@ class TeamsRepository:
                            NULLIF(email, ''),
                            (SELECT NULLIF(pc.email, '') FROM teams_person_cache pc WHERE LOWER(pc.mri) = LOWER(teams_conversation_member.mri))
                        ),
+                       is_external = CASE
+                           WHEN is_external = 1 THEN 1
+                           WHEN COALESCE((SELECT pc.is_external FROM teams_person_cache pc WHERE LOWER(pc.mri) = LOWER(teams_conversation_member.mri)), 0) = 1 THEN 1
+                           ELSE is_external
+                       END,
                        resolved_at_ms = ?
                  WHERE account_id = ?
-                   AND (display_name IS NULL OR display_name = '' OR email IS NULL OR email = '')
+                   AND (
+                       display_name IS NULL OR display_name = ''
+                       OR email IS NULL OR email = ''
+                       OR (
+                           is_external = 0
+                           AND COALESCE((SELECT pc.is_external FROM teams_person_cache pc WHERE LOWER(pc.mri) = LOWER(teams_conversation_member.mri)), 0) = 1
+                       )
+                   )
                 """,
                 (ts, account_id),
+            )
+            conn.execute(
+                """
+                UPDATE teams_conversation
+                   SET has_external_members = CASE
+                           WHEN EXISTS (
+                               SELECT 1 FROM teams_conversation_member m
+                                WHERE m.account_id = teams_conversation.account_id
+                                  AND m.conversation_id = teams_conversation.conversation_id
+                                  AND m.is_external = 1
+                           ) THEN 1
+                           ELSE has_external_members
+                       END,
+                       roster_known = CASE
+                           WHEN member_count > 0
+                            AND (
+                                SELECT COUNT(*) FROM teams_conversation_member m0
+                                 WHERE m0.account_id = teams_conversation.account_id
+                                   AND m0.conversation_id = teams_conversation.conversation_id
+                            ) >= teams_conversation.member_count
+                            AND NOT EXISTS (
+                               SELECT 1 FROM teams_conversation_member m
+                                WHERE m.account_id = teams_conversation.account_id
+                                  AND m.conversation_id = teams_conversation.conversation_id
+                                  AND m.is_bot = 0
+                                  AND LOWER(m.mri) != LOWER(COALESCE((SELECT a.user_mri FROM teams_account a WHERE a.account_id = teams_conversation.account_id), ''))
+                                  AND m.is_external = 0
+                                  AND NOT EXISTS (
+                                      SELECT 1 FROM teams_person_cache pc
+                                       WHERE LOWER(pc.mri) = LOWER(m.mri)
+                                  )
+                           ) THEN 1
+                           ELSE roster_known
+                       END,
+                       roster_verified_at_ms = CASE
+                           WHEN roster_known = 1 THEN COALESCE(roster_verified_at_ms, ?)
+                           WHEN member_count > 0
+                            AND (
+                                SELECT COUNT(*) FROM teams_conversation_member m0
+                                 WHERE m0.account_id = teams_conversation.account_id
+                                   AND m0.conversation_id = teams_conversation.conversation_id
+                            ) >= teams_conversation.member_count
+                            AND NOT EXISTS (
+                               SELECT 1 FROM teams_conversation_member m
+                                WHERE m.account_id = teams_conversation.account_id
+                                  AND m.conversation_id = teams_conversation.conversation_id
+                                  AND m.is_bot = 0
+                                  AND LOWER(m.mri) != LOWER(COALESCE((SELECT a.user_mri FROM teams_account a WHERE a.account_id = teams_conversation.account_id), ''))
+                                  AND m.is_external = 0
+                                  AND NOT EXISTS (
+                                      SELECT 1 FROM teams_person_cache pc
+                                       WHERE LOWER(pc.mri) = LOWER(m.mri)
+                                  )
+                           ) THEN ?
+                           ELSE roster_verified_at_ms
+                       END
+                 WHERE account_id = ?
+                   AND chat_type IN ('group', 'meeting')
+                """,
+                (ts, ts, account_id),
             )
             return int(cur.rowcount or 0)
 
@@ -2096,6 +2950,8 @@ class TeamsRepository:
 
         observed_mris: set[str] = set()
         avatar_source_url: Optional[str] = None
+        max_ingested_message_id: Optional[int] = None
+        max_ingested_at_ms: Optional[int] = None
         for raw_msg in raw_messages:
             res = normalize_message(
                 raw_msg,
@@ -2111,6 +2967,15 @@ class TeamsRepository:
             if res.message is not None:
                 if res.message.sender_mri:
                     observed_mris.add(res.message.sender_mri)
+                if status in ("inserted", "updated", "tombstoned", "ignored_stale_version"):
+                    mid = int(res.message.message_id)
+                    if max_ingested_message_id is None or mid > max_ingested_message_id:
+                        max_ingested_message_id = mid
+                    sat = res.message.sent_at_ms
+                    if sat is not None:
+                        sat_int = int(sat)
+                        if max_ingested_at_ms is None or sat_int > max_ingested_at_ms:
+                            max_ingested_at_ms = sat_int
                 if (
                     baseline_ms is not None
                     and not had_delta_before
@@ -2145,7 +3010,12 @@ class TeamsRepository:
                 account_id, conv_id, backfill_cursor=backfill_cursor, now_ms=now_ms
             )
 
-        return {**counts, "observed_mris": sorted(observed_mris)}
+        return {
+            **counts,
+            "observed_mris": sorted(observed_mris),
+            "max_ingested_message_id": max_ingested_message_id,
+            "max_ingested_at_ms": max_ingested_at_ms,
+        }
 
     # ------------------------------------------------------------------
     # Message queries (offline-first read API)
@@ -2402,12 +3272,39 @@ class TeamsRepository:
         try:
             row = conn.execute(
                 """
-                SELECT a.*, m.account_id, m.conversation_id, m.message_id, m.deleted_at_ms
+                SELECT a.*, m.account_id, m.conversation_id, m.message_id, m.deleted_at_ms,
+                       m.version AS message_version
                   FROM teams_attachment a
                   JOIN teams_message m ON m.id = a.message_rowid
                  WHERE a.id = ?
                 """,
                 (int(attachment_id),),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def get_attachment_for_active_account(self, attachment_id: int) -> Optional[dict[str, Any]]:
+        """Resolve an attachment strictly within the single active account and its conversation."""
+        conn = self.db.connect()
+        try:
+            acct = self._resolve_account_id(conn, None)
+            if not acct:
+                return None
+            row = conn.execute(
+                """
+                SELECT a.*, m.account_id, m.conversation_id, m.message_id, m.deleted_at_ms,
+                       m.version AS message_version, c.ai_policy AS conversation_ai_policy
+                  FROM teams_attachment a
+                  JOIN teams_message m ON m.id = a.message_rowid
+                  JOIN teams_conversation c
+                    ON c.account_id = m.account_id
+                   AND c.conversation_id = m.conversation_id
+                 WHERE a.id = ?
+                   AND m.account_id = ?
+                 LIMIT 1
+                """,
+                (int(attachment_id), acct),
             ).fetchone()
             return dict(row) if row else None
         finally:
@@ -2447,14 +3344,95 @@ class TeamsRepository:
                 (cache_path, sha256, size_bytes, ts, int(attachment_id)),
             )
 
-    def mark_attachment_gone(self, attachment_id: int) -> None:
+    def mark_attachment_cached_if_live(
+        self,
+        attachment_id: int,
+        cache_path: str,
+        sha256: str,
+        *,
+        expected_message_version: Optional[int] = None,
+        expected_source_version: Optional[int] = None,
+        size_bytes: Optional[int] = None,
+        accessed_at_ms: Optional[int] = None,
+        now_ms: Optional[int] = None,
+    ) -> bool:
+        """Atomically publish cached bytes ONLY if the attachment and message are still live."""
+        ts = (
+            int(accessed_at_ms)
+            if accessed_at_ms is not None
+            else (_now_ms() if now_ms is None else int(now_ms))
+        )
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT a.id, a.cache_state, a.source_version,
+                       m.deleted_at_ms, m.version AS message_version
+                  FROM teams_attachment a
+                  JOIN teams_message m ON m.id = a.message_rowid
+                 WHERE a.id = ?
+                """,
+                (int(attachment_id),),
+            ).fetchone()
+            if row is None:
+                return False
+            if row["deleted_at_ms"] is not None or str(row["cache_state"] or "") == "gone":
+                return False
+            if (
+                expected_message_version is not None
+                and int(row["message_version"]) != int(expected_message_version)
+            ):
+                return False
+            if (
+                expected_source_version is not None
+                and int(row["source_version"] or 1) != int(expected_source_version)
+            ):
+                return False
+            conn.execute(
+                """
+                UPDATE teams_attachment
+                   SET cache_state = 'cached',
+                       cache_path = ?,
+                       sha256 = ?,
+                       size_bytes = COALESCE(?, size_bytes),
+                       last_accessed_at_ms = ?
+                 WHERE id = ?
+                """,
+                (cache_path, sha256, size_bytes, ts, int(attachment_id)),
+            )
+            return True
+
+    def mark_attachment_gone(
+        self,
+        attachment_id: int,
+        *,
+        expected_message_version: Optional[int] = None,
+        expected_source_version: Optional[int] = None,
+    ) -> bool:
         old_path: Optional[str] = None
         with self.db.transaction() as conn:
             row = conn.execute(
-                "SELECT cache_path FROM teams_attachment WHERE id = ?",
+                """
+                SELECT a.cache_path, a.source_version,
+                       m.version AS message_version
+                  FROM teams_attachment a
+                  JOIN teams_message m ON m.id = a.message_rowid
+                 WHERE a.id = ?
+                """,
                 (int(attachment_id),),
             ).fetchone()
-            if row and row["cache_path"]:
+            if row is None:
+                return False
+            if (
+                expected_source_version is not None
+                and int(row["source_version"] or 1) != int(expected_source_version)
+            ):
+                return False
+            if (
+                expected_message_version is not None
+                and int(row["message_version"] or 0) != int(expected_message_version)
+            ):
+                return False
+            if row["cache_path"]:
                 old_path = str(row["cache_path"])
             conn.execute(
                 """
@@ -2466,8 +3444,9 @@ class TeamsRepository:
                 """,
                 (int(attachment_id),),
             )
-        _unlink_silent(old_path)
+        _unlink_quietly(old_path, media_root=self._resolve_media_root())
         self._purge_library_attachments([int(attachment_id)])
+        return True
 
     def evict_media_cache_lru(
         self,
@@ -2526,8 +3505,9 @@ class TeamsRepository:
                 total_bytes -= sz
                 evicted_count += 1
 
+        media_root = self._resolve_media_root()
         for path in to_unlink:
-            _unlink_silent(path)
+            _unlink_quietly(path, media_root=media_root)
         return evicted_count
 
     # ------------------------------------------------------------------
@@ -2578,7 +3558,8 @@ class TeamsRepository:
                 (cutoff_ms, ts, account_id),
             )
 
-        unlinked = sum(1 for p in files_to_unlink if _unlink_silent(p))
+        media_root = self._resolve_media_root()
+        unlinked = sum(1 for p in files_to_unlink if _unlink_quietly(p, media_root=media_root))
         self._purge_library_attachments(att_ids_to_purge)
         return {"deleted_messages": deleted_count, "unlinked_files": unlinked}
 
@@ -2651,6 +3632,7 @@ class TeamsRepository:
         *,
         account_id: Optional[str] = None,
         conversation_id: Optional[str] = None,
+        ai_only: bool = False,
         limit: int = 30,
         offset: int = 0,
     ) -> TeamsSearchResult:
@@ -2769,7 +3751,7 @@ class TeamsRepository:
                     f"SELECT m.id, m.account_id, m.conversation_id, m.message_id, "
                     f"       m.thread_root_id, m.sender_mri, m.sender_name, "
                     f"       m.sent_at_ms, m.subject, m.content_text, "
-                    f"       c.display_name AS conversation_display_name, c.chat_type "
+                    f"       c.display_name AS conversation_display_name, c.chat_type, c.ai_policy "
                     f"  FROM teams_message m "
                     f"  JOIN teams_conversation c "
                     f"    ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id "
@@ -2778,6 +3760,8 @@ class TeamsRepository:
                     f"   AND m.kind NOT IN ('system', 'call') "
                     f"   AND m.deleted_at_ms IS NULL"
                 )
+                if ai_only:
+                    sql += " AND c.ai_policy = 'enabled'"
                 if conv_filter:
                     sql += " AND m.conversation_id = ?"
                     params.append(conv_filter)
@@ -2828,13 +3812,21 @@ class TeamsRepository:
             hits: list[TeamsSearchHit] = []
             for rid in page_ids:
                 r = allowed_rows[rid]
-                snip = snippets.get(rid)
-                if not snip:
-                    content = str(r["content_text"] or "")
-                    if cjk2_terms:
-                        snip = _build_cjk_snippet(content, cjk2_terms[0])
+                raw_content = str(r["content_text"] or "")
+                redacted_content = redact_teams_sensitive_urls(raw_content)
+                snip = None if redacted_content != raw_content else snippets.get(rid)
+                if snip:
+                    plain_snip = snip.replace("<mark>", "").replace("</mark>", "")
+                    redacted_plain = redact_teams_sensitive_urls(plain_snip)
+                    if redacted_plain != plain_snip:
+                        snip = redacted_plain
                     else:
-                        snip = content[:160] + ("..." if len(content) > 160 else "")
+                        snip = redact_teams_sensitive_urls(snip)
+                else:
+                    if cjk2_terms:
+                        snip = _build_cjk_snippet(redacted_content, cjk2_terms[0])
+                    else:
+                        snip = redacted_content[:160] + ("..." if len(redacted_content) > 160 else "")
                 hits.append(
                     TeamsSearchHit(
                         message_rowid=rid,
@@ -2848,9 +3840,10 @@ class TeamsRepository:
                         sender_name=r["sender_name"],
                         sent_at_ms=int(r["sent_at_ms"]),
                         subject=r["subject"],
-                        content_text=str(r["content_text"] or ""),
+                        content_text=redacted_content,
                         snippet=snip,
                         rank=-rrf_scores.get(rid, 0.0),
+                        ai_policy=str(r["ai_policy"] or "enabled"),
                     )
                 )
 
@@ -2871,6 +3864,7 @@ class TeamsRepository:
     @staticmethod
     def _hydrate_digest_row(row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
+        d["digest_kind"] = str(d.get("digest_kind") or "unread")
         d["member_message_ids"] = _parse_json_safe(d.get("member_message_ids_json"), [])
         d["ai_topics"] = _parse_json_safe(d.get("ai_topics_json"), [])
         d["citations"] = _parse_json_safe(d.get("citations_json"), [])
@@ -2882,21 +3876,73 @@ class TeamsRepository:
         conversation_id: str,
         last_message_id: int,
         segmenter_version: int,
+        *,
+        digest_kind: Optional[str] = None,
     ) -> Optional[dict[str, Any]]:
         conv_id = canonical_conversation_id(conversation_id)
+        conn = self.db.connect()
+        try:
+            if digest_kind:
+                row = conn.execute(
+                    """
+                    SELECT * FROM teams_digest
+                     WHERE account_id = ? AND conversation_id = ?
+                       AND last_message_id = ? AND segmenter_version = ?
+                       AND digest_kind = ?
+                    """,
+                    (account_id, conv_id, int(last_message_id), int(segmenter_version), digest_kind),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    SELECT * FROM teams_digest
+                     WHERE account_id = ? AND conversation_id = ?
+                       AND last_message_id = ? AND segmenter_version = ?
+                     ORDER BY CASE digest_kind WHEN 'unread' THEN 0 ELSE 1 END ASC
+                     LIMIT 1
+                    """,
+                    (account_id, conv_id, int(last_message_id), int(segmenter_version)),
+                ).fetchone()
+            return self._hydrate_digest_row(row) if row else None
+        finally:
+            conn.close()
+
+    def get_digest_by_kind(
+        self,
+        account_id: str,
+        conversation_id: str,
+        digest_kind: str = "unread",
+    ) -> Optional[dict[str, Any]]:
+        conv_id = canonical_conversation_id(conversation_id)
+        kind = digest_kind if digest_kind in ("unread", "today") else "unread"
         conn = self.db.connect()
         try:
             row = conn.execute(
                 """
                 SELECT * FROM teams_digest
-                 WHERE account_id = ? AND conversation_id = ?
-                   AND last_message_id = ? AND segmenter_version = ?
+                 WHERE account_id = ? AND conversation_id = ? AND digest_kind = ?
+                 LIMIT 1
                 """,
-                (account_id, conv_id, int(last_message_id), int(segmenter_version)),
+                (account_id, conv_id, kind),
             ).fetchone()
             return self._hydrate_digest_row(row) if row else None
         finally:
             conn.close()
+
+    def delete_digest_by_kind(
+        self,
+        account_id: str,
+        conversation_id: str,
+        digest_kind: str,
+    ) -> int:
+        conv_id = canonical_conversation_id(conversation_id)
+        kind = digest_kind if digest_kind in ("unread", "today") else "unread"
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                "DELETE FROM teams_digest WHERE account_id = ? AND conversation_id = ? AND digest_kind = ?",
+                (account_id, conv_id, kind),
+            )
+            return int(cur.rowcount or 0)
 
     def upsert_digest(
         self,
@@ -2908,12 +3954,14 @@ class TeamsRepository:
         member_message_ids: Sequence[int],
         segmenter_version: int,
         status: str,
+        digest_kind: str = "unread",
         ai_summary: Optional[str] = None,
         ai_topics: Optional[Sequence[dict[str, Any]]] = None,
         citations: Optional[Sequence[dict[str, Any]]] = None,
         now_ms: Optional[int] = None,
     ) -> dict[str, Any]:
         conv_id = canonical_conversation_id(conversation_id)
+        kind = digest_kind if digest_kind in ("unread", "today") else "unread"
         ts = _now_ms() if now_ms is None else int(now_ms)
         members_json = json.dumps([int(x) for x in member_message_ids], separators=(",", ":"))
         topics_json = json.dumps(list(ai_topics or []), ensure_ascii=False, separators=(",", ":"))
@@ -2923,13 +3971,15 @@ class TeamsRepository:
                 """
                 INSERT INTO teams_digest (
                     account_id, conversation_id, first_message_id, last_message_id,
-                    member_message_ids_json, segmenter_version, status,
+                    member_message_ids_json, segmenter_version, digest_kind, status,
                     ai_summary, ai_topics_json, citations_json,
                     created_at_ms, updated_at_ms
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(account_id, conversation_id, last_message_id, segmenter_version) DO UPDATE SET
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(account_id, conversation_id, digest_kind) DO UPDATE SET
                     first_message_id = excluded.first_message_id,
+                    last_message_id = excluded.last_message_id,
                     member_message_ids_json = excluded.member_message_ids_json,
+                    segmenter_version = excluded.segmenter_version,
                     status = excluded.status,
                     ai_summary = COALESCE(excluded.ai_summary, teams_digest.ai_summary),
                     ai_topics_json = excluded.ai_topics_json,
@@ -2944,6 +3994,7 @@ class TeamsRepository:
                     int(last_message_id),
                     members_json,
                     int(segmenter_version),
+                    kind,
                     status,
                     ai_summary,
                     topics_json,
@@ -2971,7 +4022,8 @@ class TeamsRepository:
                 """
                 SELECT * FROM teams_digest
                  WHERE account_id = ? AND conversation_id = ?
-                 ORDER BY last_message_id DESC, id DESC
+                 ORDER BY CASE digest_kind WHEN 'unread' THEN 0 ELSE 1 END ASC,
+                          last_message_id DESC, id DESC
                  LIMIT ?
                 """,
                 (acct, conv_id, int(limit)),
@@ -3597,24 +4649,17 @@ class TeamsRepository:
             return []
         conn = self.db.connect()
         try:
-            if account_id:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM teams_transcript
-                     WHERE thread_id = ? AND account_id = ?
-                     ORDER BY recording_start_ms DESC, id DESC
-                    """,
-                    (tid, account_id),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT * FROM teams_transcript
-                     WHERE thread_id = ?
-                     ORDER BY recording_start_ms DESC, id DESC
-                    """,
-                    (tid,),
-                ).fetchall()
+            acct = self._resolve_account_id(conn, account_id)
+            if not acct:
+                return []
+            rows = conn.execute(
+                """
+                SELECT * FROM teams_transcript
+                 WHERE thread_id = ? AND account_id = ?
+                 ORDER BY recording_start_ms DESC, id DESC
+                """,
+                (tid, acct),
+            ).fetchall()
             out: list[dict[str, Any]] = []
             for r in rows:
                 d = dict(r)
@@ -3624,12 +4669,19 @@ class TeamsRepository:
         finally:
             conn.close()
 
-    def get_transcript(self, transcript_id: int) -> Optional[dict[str, Any]]:
+    def get_transcript(
+        self,
+        transcript_id: int,
+        account_id: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
         conn = self.db.connect()
         try:
+            acct = self._resolve_account_id(conn, account_id)
+            if not acct:
+                return None
             row = conn.execute(
-                "SELECT * FROM teams_transcript WHERE id = ?",
-                (int(transcript_id),),
+                "SELECT * FROM teams_transcript WHERE id = ? AND account_id = ?",
+                (int(transcript_id), acct),
             ).fetchone()
             if row is None:
                 return None
@@ -3639,12 +4691,19 @@ class TeamsRepository:
         finally:
             conn.close()
 
-    def get_transcript_detail(self, transcript_id: int) -> Optional[dict[str, Any]]:
+    def get_transcript_detail(
+        self,
+        transcript_id: int,
+        account_id: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
         conn = self.db.connect()
         try:
+            acct = self._resolve_account_id(conn, account_id)
+            if not acct:
+                return None
             row = conn.execute(
-                "SELECT * FROM teams_transcript WHERE id = ?",
-                (int(transcript_id),),
+                "SELECT * FROM teams_transcript WHERE id = ? AND account_id = ?",
+                (int(transcript_id), acct),
             ).fetchone()
             if row is None:
                 return None

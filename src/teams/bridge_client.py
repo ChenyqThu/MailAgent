@@ -50,13 +50,13 @@ def _default_teams_data_dir() -> Path:
 def resolve_local_api_token(teams_data_dir: Optional[str | Path] = None) -> Optional[str]:
     """Resolve ``X-MailAgent-Local-Token`` from env or dev-only ``bridge.dev.token``.
 
-    Packaged/production mode ONLY uses ``MAILAGENT_LOCAL_API_TOKEN``.
-    Fallback to ``<teams_data_dir>/bridge.dev.token`` occurs ONLY when
-    ``MAILAGENT_API_DEV=true``.
+    Reads ``TEAMS_BRIDGE_LOCAL_TOKEN`` (dedicated Teams Bridge secret) or
+    ``<teams_data_dir>/bridge.dev.token`` ONLY when ``MAILAGENT_API_DEV=true``.
+    Never falls back to ``MAILAGENT_LOCAL_API_TOKEN``.
     """
-    env_token = os.environ.get("MAILAGENT_LOCAL_API_TOKEN", "").strip()
-    if env_token:
-        return env_token
+    bridge_token = os.environ.get("TEAMS_BRIDGE_LOCAL_TOKEN", "").strip()
+    if bridge_token:
+        return bridge_token
 
     is_dev = os.environ.get("MAILAGENT_API_DEV", "").strip().lower() == "true"
     if not is_dev:
@@ -112,6 +112,8 @@ class TeamsBridgeClient:
             kwargs: dict[str, Any] = {
                 "base_url": self.base_url,
                 "timeout": self._timeout,
+                "trust_env": False,
+                "follow_redirects": False,
             }
             if self._transport is not None:
                 kwargs["transport"] = self._transport
@@ -371,6 +373,9 @@ class TeamsBridgeClient:
         subject: Optional[str] = None,
         mentions: Optional[Sequence[dict[str, Any]]] = None,
         files: Optional[Sequence[dict[str, Any]]] = None,
+        expected_user_mri: Optional[str] = None,
+        expected_tenant_id: Optional[str] = None,
+        expected_session_generation: Optional[int] = None,
     ) -> dict[str, Any]:
         cid = urllib.parse.quote(conversation_id, safe="")
         body: dict[str, Any] = {
@@ -400,6 +405,12 @@ class TeamsBridgeClient:
             body["mentions"] = list(mentions)
         if files is not None:
             body["files"] = list(files)
+        if expected_user_mri is not None:
+            body["expectedUserMri"] = expected_user_mri
+        if expected_tenant_id is not None:
+            body["expectedTenantId"] = expected_tenant_id
+        if expected_session_generation is not None:
+            body["expectedSessionGeneration"] = int(expected_session_generation)
         return await self._request_json(
             "POST",
             f"/internal/v1/conversations/{cid}/messages",
@@ -448,6 +459,42 @@ class TeamsBridgeClient:
             f"/internal/v1/conversations/{cid}/ensure-one-on-one",
         )
 
+    async def search_people(
+        self,
+        query: str,
+        *,
+        limit: int = 15,
+        priority: str = "p0",
+    ) -> dict[str, Any]:
+        return await self._request_json(
+            "POST",
+            "/internal/v1/people/search",
+            json_body={"query": query, "limit": limit, "priority": priority},
+        )
+
+    async def add_conversation_members(
+        self,
+        conversation_id: str,
+        members: Sequence[dict[str, Any]],
+        *,
+        expected_user_mri: Optional[str] = None,
+        expected_tenant_id: Optional[str] = None,
+        expected_session_generation: Optional[int] = None,
+    ) -> dict[str, Any]:
+        cid = urllib.parse.quote(conversation_id, safe="")
+        body: dict[str, Any] = {"members": list(members)}
+        if expected_user_mri is not None:
+            body["expectedUserMri"] = expected_user_mri
+        if expected_tenant_id is not None:
+            body["expectedTenantId"] = expected_tenant_id
+        if expected_session_generation is not None:
+            body["expectedSessionGeneration"] = int(expected_session_generation)
+        return await self._request_json(
+            "POST",
+            f"/internal/v1/conversations/{cid}/members",
+            json_body=body,
+        )
+
     # ------------------------------------------------------------------
     # M5 Staged File Upload for Chat Attachments
     # ------------------------------------------------------------------
@@ -457,6 +504,10 @@ class TeamsBridgeClient:
         conversation_id: str,
         file_path: str,
         file_name: Optional[str] = None,
+        *,
+        expected_user_mri: Optional[str] = None,
+        expected_tenant_id: Optional[str] = None,
+        expected_session_generation: Optional[int] = None,
     ) -> dict[str, Any]:
         """Upload a staged file inside ``TEAMS_UPLOAD_ROOTS`` and share read-only with members."""
         body: dict[str, Any] = {
@@ -466,6 +517,12 @@ class TeamsBridgeClient:
         }
         if file_name:
             body["fileName"] = file_name
+        if expected_user_mri is not None:
+            body["expectedUserMri"] = expected_user_mri
+        if expected_tenant_id is not None:
+            body["expectedTenantId"] = expected_tenant_id
+        if expected_session_generation is not None:
+            body["expectedSessionGeneration"] = int(expected_session_generation)
         return await self._request_json(
             "POST",
             "/internal/v1/files/upload-chat",

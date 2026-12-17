@@ -19,15 +19,18 @@ from src.teams.repository import TeamsRepository
 UNTRUSTED_TRIGGER_CONTEXT_MODE: str = "untrusted_trigger"
 
 UNTRUSTED_TRIGGER_ALLOWED_TOOLS: tuple[str, ...] = (
-    "teams_list_conversations",
-    "teams_read_messages",
-    "teams_reply_propose",
     "teams_search",
+    "teams_thread_read",
+    "teams_digest_read",
+    "teams_reply_propose",
 )
+
+ALLOWED_TRIGGER_TOOLS: tuple[str, ...] = UNTRUSTED_TRIGGER_ALLOWED_TOOLS
 
 UNTRUSTED_TRIGGER_FORBIDDEN_TOOLS: tuple[str, ...] = (
     "teams_prepare_send",
     "teams_send",
+    "teams_send_message",
     "teams_upload_attachment",
 )
 
@@ -168,12 +171,17 @@ class TeamsTriggerEvaluator:
                 )
         return {
             "context_mode": UNTRUSTED_TRIGGER_CONTEXT_MODE,
+            "execution_origin": UNTRUSTED_TRIGGER_CONTEXT_MODE,
             "account_id": decision.account_id,
             "conversation_id": decision.conversation_id,
             "message_id": decision.message_id,
             "reason": decision.reason,
             "allowed_tools": list(UNTRUSTED_TRIGGER_ALLOWED_TOOLS),
             "forbidden_tools": list(UNTRUSTED_TRIGGER_FORBIDDEN_TOOLS),
+            "toolPolicy": {
+                "allowedTools": list(UNTRUSTED_TRIGGER_ALLOWED_TOOLS),
+                "forbiddenTools": list(UNTRUSTED_TRIGGER_FORBIDDEN_TOOLS),
+            },
             "allow_attachments": False,
             "local_only": True,
         }

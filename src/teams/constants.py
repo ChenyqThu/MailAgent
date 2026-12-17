@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import FrozenSet, Tuple
 
 TEAMS_DB_FILENAME: str = "teams_store.db"
-TEAMS_SCHEMA_VERSION: int = 1
+TEAMS_SCHEMA_VERSION: int = 2
 NORMALIZER_VERSION: int = 3
 
 TEAMS_MEDIA_DIRNAME: str = "teams_media"

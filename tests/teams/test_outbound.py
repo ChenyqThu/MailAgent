@@ -47,9 +47,20 @@ def _seed_store(tmp_path: Path) -> tuple[TeamsDb, TeamsRepository, TeamsOutbound
                 "conversation_id": cid,
                 "chat_type": ctype,
                 "display_name": "Test Chat",
+                "member_count": 2,
                 "sync_policy_effective": "full",
             }
         )
+        repo.replace_conversation_members(
+            ACCOUNT_ID,
+            cid,
+            [
+                {"mri": SELF_MRI, "display_name": "Bob"},
+                {"mri": "8:orgid:22222222-2222-2222-2222-222222222222", "display_name": "Alice"},
+                {"mri": "8:orgid:2222", "display_name": "Alice"},
+            ],
+        )
+    repo.set_sync_state("teams.enabled", "true")
     return db, repo, TeamsOutboundStore(db)
 
 
@@ -297,7 +308,7 @@ async def test_unknown_tail_reconciliation_found_vs_absent_no_auto_resend(tmp_pa
 
 
 @pytest.mark.asyncio
-async def test_ensure_one_on_one_on_404_sends_once(tmp_path: Path) -> None:
+async def test_ensure_one_on_one_on_404_requires_explicit_retry(tmp_path: Path) -> None:
     _, repo, store = _seed_store(tmp_path)
     calls: list[str] = []
     ensured = False
@@ -327,6 +338,17 @@ async def test_ensure_one_on_one_on_404_sends_once(tmp_path: Path) -> None:
                     },
                 },
             )
+        if request.url.path == "/internal/v1/health":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "authState": "ok",
+                        "account": {"tenantId": "tid-1", "userMri": SELF_MRI},
+                    },
+                },
+            )
         raise AssertionError(f"Unexpected call: {request.url.path}")
 
     bridge = TeamsBridgeClient(token="tok", transport=httpx.MockTransport(handler))
@@ -335,15 +357,31 @@ async def test_ensure_one_on_one_on_404_sends_once(tmp_path: Path) -> None:
         store=store,
         repo=repo,
     )
-    item = store.enqueue_user_send(ACCOUNT_ID, DM_CONV_ID, "First DM", now_ms=1000)
+    item = store.enqueue_manual_send(ACCOUNT_ID, DM_CONV_ID, "First DM", now_ms=1000)
     await worker.run_due_once_async(bridge=bridge)
 
+    # P1-06: NO automatic second POST after 404; initializes 1:1 and marks failed with explicit retry code
+    after_404 = store.get_outbound(item["outbound_id"])
+    assert after_404 is not None
+    assert after_404["status"] == "failed"
+    assert after_404["error_code"] == "E_CONVERSATION_INITIALIZED_RETRY_REQUIRED"
+    assert calls == [
+        "/internal/v1/health",
+        f"/internal/v1/conversations/{DM_CONV_ID}/messages",
+        f"/internal/v1/conversations/{DM_CONV_ID}/ensure-one-on-one",
+    ]
+
+    # Explicit user retry then succeeds
+    store.retry_outbound(item["outbound_id"], delay_seconds=0, now_ms=2000)
+    await worker.run_due_once_async(bridge=bridge)
     done = store.get_outbound(item["outbound_id"])
     assert done is not None and done["status"] == "sent"
     assert done["server_message_id"] == 1770000020000
     assert calls == [
+        "/internal/v1/health",
         f"/internal/v1/conversations/{DM_CONV_ID}/messages",
         f"/internal/v1/conversations/{DM_CONV_ID}/ensure-one-on-one",
+        "/internal/v1/health",
         f"/internal/v1/conversations/{DM_CONV_ID}/messages",
     ]
     await bridge.aclose()
@@ -363,7 +401,9 @@ def test_draft_list_outbound_and_local_delete_tombstone(tmp_path: Path) -> None:
     assert len(repo.list_outbound(CONV_ID, ACCOUNT_ID, statuses=("queued",))) == 1
 
     # Seed a message with cached media and verify mark_message_deleted_local cleans up per D4
-    media_file = tmp_path / "own_img.png"
+    media_dir = tmp_path / "teams_media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    media_file = media_dir / "own_img.png"
     media_file.write_bytes(b"imgdata")
     res = normalize_message(
         {
@@ -398,3 +438,126 @@ def test_draft_list_outbound_and_local_delete_tombstone(tmp_path: Path) -> None:
         assert conn.execute("SELECT COUNT(*) FROM teams_message_raw WHERE message_rowid = ?", (msg["id"],)).fetchone()[0] == 0
     finally:
         conn.close()
+
+
+@pytest.mark.asyncio
+async def test_p1_06_manual_floors_and_p1_07_account_pause_binding(tmp_path: Path) -> None:
+    from src.teams.outbound import TeamsOutboundError
+
+    _, repo, store = _seed_store(tmp_path)
+
+    # P1-06: enqueue_manual_send enforces Floor #8 (large/external/unknown roster) and inline mentions
+    unknown_conv = "19:unknown_manual@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": unknown_conv,
+            "chat_type": "group",
+            "display_name": "Unknown Manual",
+            "member_count": 3,
+            "roster_known": 0,
+        }
+    )
+    with pytest.raises(TeamsOutboundError) as aud_err:
+        store.enqueue_manual_send(ACCOUNT_ID, unknown_conv, "Manual hello", audience_confirmed=False)
+    assert aud_err.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+
+    with pytest.raises(TeamsOutboundError) as inline_err:
+        store.enqueue_manual_send(ACCOUNT_ID, CONV_ID, "Hi @[Stranger](8:orgid:9999)", mentions=())
+    assert inline_err.value.code == "E_UNAPPROVED_INLINE_MENTION"
+
+    # P1-07: claim_due skips rows whose account is not active auth_state='ok' and fails on bridge account mismatch
+    item = store.enqueue_manual_send(ACCOUNT_ID, CONV_ID, "Bound to account 1", delay_seconds=0, now_ms=1000)
+
+    def mismatch_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/internal/v1/health":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "authState": "ok",
+                        "account": {"tenantId": "tid-OTHER", "userMri": "8:orgid:other"},
+                    },
+                },
+            )
+        raise AssertionError(f"Send must NOT run when bridge account mismatches: {request.url.path}")
+
+    bridge = TeamsBridgeClient(token="tok", transport=httpx.MockTransport(mismatch_handler))
+    worker = TeamsOutboundWorker(
+        SimpleNamespace(teams_enabled=True, teams_bridge_port=18790),
+        store=store,
+        repo=repo,
+    )
+    await worker.run_due_once_async(bridge=bridge)
+    failed = store.get_outbound(item["outbound_id"])
+    assert failed is not None
+    assert failed["status"] == "failed"
+    assert failed["error_code"] == "E_ACCOUNT_CHANGED"
+
+    # Disconnected account -> claim_due returns None
+    item2 = store.enqueue_manual_send(ACCOUNT_ID, CONV_ID, "Wait while paused", delay_seconds=0, now_ms=2000)
+    repo.set_sync_state("teams.sync_paused", "true")
+    assert store.claim_due(now_ms=2000) is None
+    repo.set_sync_state("teams.sync_paused", "false")
+    repo.upsert_account(account_id=ACCOUNT_ID, tenant_id="tid-1", user_mri=SELF_MRI, auth_state="disconnected")
+    assert store.claim_due(now_ms=2000) is None
+    assert store.get_outbound(item2["outbound_id"])["status"] == "queued"
+    await bridge.aclose()
+
+
+def test_round2_claim_by_id_and_retry_outbound_revalidation(tmp_path: Path) -> None:
+    from src.teams.outbound import TeamsOutboundError
+
+    _, repo, store = _seed_store(tmp_path)
+    repo.upsert_account(
+        account_id="tid-1:8:orgid:other",
+        tenant_id="tid-1",
+        user_mri="8:orgid:other",
+        auth_state="ok",
+    )
+    # Reactivate primary ACCOUNT_ID
+    repo.upsert_account(account_id=ACCOUNT_ID, tenant_id="tid-1", user_mri=SELF_MRI, auth_state="ok")
+
+    # 1. claim_by_id enforces send_at_ms undo delay and auth_state='ok' (P1-04)
+    delayed = store.enqueue_manual_send(
+        ACCOUNT_ID, CONV_ID, "Delayed immediate check", delay_seconds=10, now_ms=10_000
+    )
+    assert store.claim_by_id(delayed["outbound_id"], now_ms=19_999) is None
+    claimed = store.claim_by_id(delayed["outbound_id"], now_ms=20_000)
+    assert claimed is not None and claimed["outbound_id"] == delayed["outbound_id"]
+
+    store.mark_failed(
+        delayed["outbound_id"], error_code="UPSTREAM_ERROR", error_message="err", now_ms=20_100
+    )
+
+    # 2. retry_outbound re-validates security floors and active account (P1-06)
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": CONV_ID,
+            "chat_type": "group",
+            "display_name": "Now External",
+            "member_count": 15,
+            "has_external_members": True,
+            "sync_policy_effective": "full",
+        }
+    )
+    with pytest.raises(TeamsOutboundError) as retry_err:
+        store.retry_outbound(delayed["outbound_id"], now_ms=20_200)
+    assert retry_err.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+
+    retried = store.retry_outbound(
+        delayed["outbound_id"], audience_confirmed=True, now_ms=20_300
+    )
+    assert retried["status"] == "queued"
+
+    repo.upsert_account(
+        account_id=ACCOUNT_ID, tenant_id="tid-1", user_mri=SELF_MRI, auth_state="disconnected"
+    )
+    assert store.claim_by_id(delayed["outbound_id"], now_ms=20_300) is None
+    store.mark_failed(
+        delayed["outbound_id"], error_code="UPSTREAM_ERROR", error_message="err2", now_ms=20_400
+    )
+    with pytest.raises(TeamsOutboundError):
+        store.retry_outbound(delayed["outbound_id"], audience_confirmed=True, now_ms=20_500)
