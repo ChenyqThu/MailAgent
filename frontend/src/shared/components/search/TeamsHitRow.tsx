@@ -6,7 +6,10 @@ import { MessageSquareMore } from 'lucide-react'
 
 import type { TeamsSearchHitDto } from '@shared/api/teams'
 import { RowHint } from '@shared/components/command/PaletteRowHint'
-import { cleanTeamsHumanLabel } from '@shared/components/teams/teamsMessageHelpers'
+import {
+  cleanTeamsHumanLabel,
+  redactTeamsSensitiveUrls
+} from '@shared/components/teams/teamsMessageHelpers'
 import { formatRelativeTime } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
@@ -58,7 +61,7 @@ export function TeamsHitRow({
   )
 
   const snippetHtml = useMemo(() => {
-    const raw = (hit.snippet || hit.contentText || '').trim()
+    const raw = redactTeamsSensitiveUrls((hit.snippet || hit.contentText || '').trim())
     if (!raw) return ''
     if (/<\/?mark>/i.test(raw)) {
       return DOMPurify.sanitize(raw, SNIPPET_PURIFY)

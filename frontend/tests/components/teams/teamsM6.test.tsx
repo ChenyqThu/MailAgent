@@ -397,23 +397,36 @@ describe('Teams M6 UI deliverables', () => {
     expect(searchInput.className).toContain('border-ink-border')
   })
 
-  test('TeamsMessageItem attachment chip save-to-library calls saveAttachmentToLibrary', async () => {
-    render(
+  test('TeamsMessageItem omits Save-to-Library button, opens remote files in Teams, and shows in-library badge when archived', async () => {
+    const { rerender } = render(
       <Wrapper>
         <TeamsMessageItem message={mockMessageWithFile} isChannelPost={false} />
       </Wrapper>
     )
 
-    const saveBtn = screen.getByTestId('teams-att-save-library-btn')
-    expect(saveBtn.textContent).toContain('存入资料库')
-    fireEvent.click(saveBtn)
+    expect(screen.queryByTestId('teams-att-save-library-btn')).toBeNull()
+    const openTeamsBtn = screen.getByTestId('teams-att-open-teams-btn')
+    expect(openTeamsBtn).toBeTruthy()
 
-    await waitFor(() => {
-      expect(apiMocks.saveAttachmentToLibrary).toHaveBeenCalledWith(88)
-    })
-    await waitFor(() => {
-      expect(saveBtn.textContent).toContain('已存入资料库')
-    })
+    const archivedMsg: TeamsMessageDto = {
+      ...mockMessageWithFile,
+      attachments: [
+        {
+          ...mockMessageWithFile.attachments[0],
+          libraryFileId: 88
+        }
+      ]
+    }
+    rerender(
+      <Wrapper>
+        <TeamsMessageItem message={archivedMsg} isChannelPost={false} />
+      </Wrapper>
+    )
+
+    const inLibBtn = screen.getByTestId('teams-att-open-library-btn')
+    expect(inLibBtn.textContent).toContain('已在资料库')
+    fireEvent.click(inLibBtn)
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/library', search: { file: '88' } })
   })
 
   test('TeamsConversationView meeting reverse bar navigates to /admin/calendar and opens TeamsTranscriptViewer', async () => {

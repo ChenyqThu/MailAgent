@@ -252,7 +252,11 @@ const apiMocks = {
   approveProposal: vi.fn(),
   sendApproved: vi.fn(),
   setWatch: vi.fn(),
-  search: vi.fn()
+  search: vi.fn(),
+  listMembers: vi.fn(),
+  searchPeople: vi.fn(),
+  addMembers: vi.fn(),
+  ensureOneOnOne: vi.fn()
 }
 
 vi.mock('@shared/api/teams', async (importOriginal) => {
@@ -464,23 +468,18 @@ describe('TeamsConversationView dual-host (tab & drawer)', () => {
     // M2 composer is mounted at the bottom of the dual-host conversation view
     expect(screen.getByTestId('teams-composer')).toBeTruthy()
 
-    // Header "AI Agent" button removed (bottom-right FAB owns main agent entry); layout toggle switches split <-> left
+    // Header "AI Agent" & "layout toggle" buttons are removed from conversation header
     expect(screen.queryByTestId('teams-open-main-agent-btn')).toBeNull()
+    expect(screen.queryByTestId('teams-layout-toggle-btn')).toBeNull()
     expect(
       document.querySelector('[data-teams-message-id="104"]')?.getAttribute('data-align')
     ).toBe('right')
     expect(
       document.querySelector('[data-teams-message-id="101"]')?.getAttribute('data-align')
     ).toBe('left')
-    fireEvent.click(screen.getByTestId('teams-layout-toggle-btn'))
-    await waitFor(() =>
-      expect(apiMocks.updateSettings).toHaveBeenCalledWith({ messageLayout: 'left' })
-    )
-    await waitFor(() =>
-      expect(
-        document.querySelector('[data-teams-message-id="104"]')?.getAttribute('data-align')
-      ).toBe('left')
-    )
+    // Icon-only markRead & openInTeams buttons + search & members toggles are present
+    expect(screen.getByTestId('teams-conv-search-toggle')).toBeTruthy()
+    expect(screen.getByTestId('teams-members-toggle')).toBeTruthy()
   })
 
   test('renders host="drawer" with open-in-tab action using the same component', async () => {
@@ -968,5 +967,207 @@ describe('Teams live sync progress, 30-day re-auth banner/dialog, and TeamsHealt
       const strong = document.querySelector('strong')
       expect(strong?.textContent).toBe('AAA')
     })
+  })
+
+  test('renders incoming mention pills, supports CJK/space @ mentions, tiered freshness, conv search, and TeamsMembersPopover addMembers', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const mentionHtml = sanitizeTeamsHtml(
+      '<p><span itemtype="http://schema.skype.com/Mention" data-teams-mention="1" data-teams-mention-me="1">Alice Chen</span> please review</p>'
+    )
+    expect(mentionHtml).toContain('data-teams-mention="1"')
+    expect(mentionHtml).toContain('data-teams-mention-me="1"')
+    expect(mentionHtml).toContain('@Alice Chen')
+
+    const twoHoursAgo = Date.now() - 2 * 3600 * 1000 - 30_000
+    apiMocks.getConversation.mockResolvedValue({
+      ...mockConv,
+      chatType: 'group',
+      memberCount: 2,
+      hasExternalMembers: false,
+      rosterKnown: true,
+      lastSyncedAtMs: twoHoursAgo,
+      members: [
+        {
+          mri: '8:orgid:alice',
+          displayName: 'Alice Chen',
+          email: 'alice@example.com',
+          role: 'Member',
+          isExternal: false,
+          isBot: false,
+          resolvedAtMs: twoHoursAgo
+        },
+        {
+          mri: '8:orgid:sam',
+          displayName: 'Sam Smith',
+          email: 'sam@example.com',
+          role: 'Member',
+          isExternal: false,
+          isBot: false,
+          resolvedAtMs: twoHoursAgo
+        }
+      ]
+    })
+    apiMocks.listMessages.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'group',
+      items: mockMessages,
+      total: mockMessages.length,
+      has_more: false,
+      next_cursor: null,
+      hasOlder: false,
+      hasNewer: false,
+      oldestCursor: 101,
+      newestCursor: 104,
+      fetchedFromBridge: false,
+      bridgeStatus: null
+    })
+    apiMocks.listMembers.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'group',
+      rosterKnown: true,
+      memberCount: 2,
+      hasExternalMembers: false,
+      syncedRemote: false,
+      items: [
+        {
+          mri: '8:orgid:alice',
+          displayName: 'Alice Chen',
+          email: 'alice@example.com',
+          role: 'Member',
+          isExternal: false,
+          isBot: false,
+          resolvedAtMs: twoHoursAgo
+        },
+        {
+          mri: '8:orgid:sam',
+          displayName: 'Sam Smith',
+          email: 'sam@example.com',
+          role: 'Member',
+          isExternal: false,
+          isBot: false,
+          resolvedAtMs: twoHoursAgo
+        }
+      ]
+    })
+    apiMocks.searchPeople.mockResolvedValue({
+      query: 'Bob',
+      remoteIncluded: true,
+      items: [
+        {
+          mri: '8:orgid:bob',
+          displayName: 'Bob Lin',
+          email: 'bob@example.com',
+          jobTitle: 'Engineer',
+          department: 'R&D',
+          companyName: null,
+          isExternal: false,
+          avatarUrl: null
+        }
+      ],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.addMembers.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'group',
+      rosterKnown: true,
+      memberCount: 3,
+      hasExternalMembers: false,
+      syncedRemote: true,
+      items: []
+    })
+    apiMocks.search.mockResolvedValue({
+      query: 'Alpha',
+      items: [
+        {
+          conversationId: mockConv.conversationId,
+          conversationTitle: 'Engineering Releases',
+          chatType: 'group',
+          messageId: 101,
+          senderName: 'Alice',
+          sentAtMs: twoHoursAgo,
+          contentText: 'Alpha release check',
+          snippet: 'Alpha release check',
+          teamsWebUrl: null
+        }
+      ],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.sendMessage.mockResolvedValue({
+      outboundId: 'out-1',
+      conversationId: mockConv.conversationId,
+      status: 'queued',
+      bodyMarkdown: '你好 @Sam Smith',
+      replyRootId: null,
+      quotedMessageId: null,
+      sendAtMs: Date.now() + 10_000,
+      sentAtMs: null,
+      createdAtMs: Date.now(),
+      updatedAtMs: Date.now()
+    })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    // Tiered freshness displays hours rather than thousands of minutes, without polling interval noise
+    await waitFor(() =>
+      expect(screen.getByTestId('teams-freshness-indicator').textContent).toContain('2 小时前同步')
+    )
+    expect(screen.getByTestId('teams-freshness-indicator').textContent).not.toContain('10–30')
+
+    // In-conversation search
+    fireEvent.click(screen.getByTestId('teams-conv-search-toggle'))
+    const searchInput = await screen.findByTestId('teams-conv-search-input')
+    fireEvent.change(searchInput, { target: { value: 'Alpha' } })
+    const hit = await screen.findByTestId('teams-conv-search-hit')
+    expect(hit.textContent).toContain('Alpha release check')
+
+    // Member popover & group Add Member
+    fireEvent.click(screen.getByTestId('teams-members-toggle'))
+    await waitFor(() => expect(screen.getByTestId('teams-members-popover')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('teams-members-add-toggle'))
+    fireEvent.change(screen.getByTestId('teams-members-add-search-input'), {
+      target: { value: 'Bob' }
+    })
+    const candidate = await screen.findByTestId('teams-members-person-candidate')
+    fireEvent.click(candidate)
+    fireEvent.click(screen.getByTestId('teams-members-add-confirm-btn'))
+    await waitFor(() =>
+      expect(apiMocks.addMembers).toHaveBeenCalledWith(mockConv.conversationId, {
+        mris: ['8:orgid:bob'],
+        shareHistoryMode: 'all'
+      })
+    )
+
+    // CJK + space @ mention trigger & auto-match on send
+    const composer = screen.getByTestId('teams-composer-input') as HTMLTextAreaElement
+    fireEvent.change(composer, {
+      target: { value: '你好@Sam S', selectionStart: 8, selectionEnd: 8 }
+    })
+    const option = await screen.findByTestId('teams-mention-option')
+    expect(option.textContent).toContain('Sam Smith')
+
+    // Also test manually typing @Alice Chen without clicking autocomplete
+    fireEvent.change(composer, {
+      target: { value: '你好 @Alice Chen @Sam Smith 请确认', selectionStart: 3, selectionEnd: 3 }
+    })
+    fireEvent.click(screen.getByTestId('teams-composer-send-btn'))
+    await waitFor(() =>
+      expect(apiMocks.sendMessage).toHaveBeenCalledWith(
+        mockConv.conversationId,
+        expect.objectContaining({
+          mentions: expect.arrayContaining([
+            expect.objectContaining({ mri: '8:orgid:alice', displayName: 'Alice Chen' }),
+            expect.objectContaining({ mri: '8:orgid:sam', displayName: 'Sam Smith' })
+          ])
+        })
+      )
+    )
   })
 })

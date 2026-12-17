@@ -65,8 +65,17 @@ export interface TeamsComposerProps {
   conversationId: string
   conversationTitle?: string
   chatType: TeamsChatType | string
+  memberCount?: number
+  hasExternalMembers?: boolean
+  rosterKnown?: boolean
   initialDraft: string | null
-  draftOverride?: { text: string; nonce: number } | null
+  draftOverride?: {
+    text: string
+    nonce: number
+    mentions?: TeamsOutboundMentionInput[]
+    proposedOutboundId?: string | null
+    append?: boolean
+  } | null
   members: readonly TeamsConversationMemberDto[]
   disabled?: boolean
   compact?: boolean
@@ -114,15 +123,65 @@ function detectMentionTrigger(
   caret: number
 ): { query: string; start: number; end: number } | null {
   const before = text.slice(0, caret)
-  const match = /(?:^|\s)@([^\s@]*)$/.exec(before)
-  if (!match) return null
+  const lastNewline = before.lastIndexOf('\n')
   const atOffset = before.lastIndexOf('@')
-  if (atOffset < 0) return null
+  if (atOffset < 0 || atOffset < lastNewline) return null
+  if (atOffset > 0 && /[A-Za-z0-9._+-]/.test(before[atOffset - 1] ?? '')) {
+    return null
+  }
+  const query = before.slice(atOffset + 1)
+  if (query.length > 40 || (query.match(/\s/g)?.length ?? 0) > 2) return null
   return {
-    query: match[1] ?? '',
+    query,
     start: atOffset,
     end: caret
   }
+}
+
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function resolveMentionsForSend(
+  body: string,
+  selected: readonly TeamsOutboundMentionInput[],
+  members: readonly TeamsConversationMemberDto[],
+  unknownFallback: string
+): TeamsOutboundMentionInput[] {
+  const resolved: TeamsOutboundMentionInput[] = []
+  const seenMris = new Set<string>()
+  const addMention = (mention: TeamsOutboundMentionInput): void => {
+    if (seenMris.has(mention.mri)) return
+    seenMris.add(mention.mri)
+    resolved.push(mention)
+  }
+
+  for (const m of selected) {
+    if (m.displayName && body.toLowerCase().includes(`@${m.displayName.toLowerCase()}`)) {
+      addMention(m)
+    }
+  }
+
+  const sortedMembers = [...members].sort((a, b) => {
+    const la = memberLabel(a, unknownFallback).length
+    const lb = memberLabel(b, unknownFallback).length
+    return lb - la
+  })
+  for (const member of sortedMembers) {
+    if (seenMris.has(member.mri)) continue
+    const label = memberLabel(member, unknownFallback).trim()
+    if (!label) continue
+    const re = new RegExp(`@${escapeRegExpLiteral(label)}(?=$|[\\s\\p{P}])`, 'iu')
+    if (re.test(body)) {
+      addMention({
+        mentionType: member.isBot ? 'bot' : 'person',
+        mri: member.mri,
+        displayName: label
+      })
+    }
+  }
+
+  return resolved
 }
 
 function makeClipboardFilename(file: File): string {
@@ -168,6 +227,9 @@ export function TeamsComposer({
   conversationId,
   conversationTitle,
   chatType,
+  memberCount = 0,
+  hasExternalMembers = false,
+  rosterKnown = true,
   initialDraft,
   draftOverride = null,
   members,
@@ -189,13 +251,38 @@ export function TeamsComposer({
   const lastSavedTextRef = useRef<string | null>(null)
   const previewUrlsRef = useRef<Record<string, string>>({})
 
+  const [prevConversationId, setPrevConversationId] = useState(conversationId)
   const [localDraft, setLocalDraft] = useState<string | null>(null)
+  const [selectedMentions, setSelectedMentions] = useState<TeamsOutboundMentionInput[]>([])
+  const [activeProposalId, setActiveProposalId] = useState<string | null>(null)
   const [appliedOverrideNonce, setAppliedOverrideNonce] = useState<number>(0)
+  if (prevConversationId !== conversationId) {
+    setPrevConversationId(conversationId)
+    setActiveProposalId(null)
+    setSelectedMentions([])
+  }
   if (draftOverride && draftOverride.nonce !== appliedOverrideNonce) {
     setAppliedOverrideNonce(draftOverride.nonce)
-    setLocalDraft(draftOverride.text)
+    if (draftOverride.append) {
+      const currentBody = localDraft ?? initialDraft ?? ''
+      const needsSpace = currentBody.length > 0 && !/\s$/.test(currentBody)
+      const nextBody = `${currentBody}${needsSpace ? ' ' : ''}${draftOverride.text}`
+      setLocalDraft(nextBody)
+    } else {
+      setLocalDraft(draftOverride.text)
+      setActiveProposalId(draftOverride.proposedOutboundId ?? null)
+    }
+    if (draftOverride.mentions && draftOverride.mentions.length > 0) {
+      setSelectedMentions((prev) => {
+        if (!draftOverride.append) return [...draftOverride.mentions!]
+        const next = [...prev]
+        for (const item of draftOverride.mentions!) {
+          if (!next.some((m) => m.mri === item.mri)) next.push(item)
+        }
+        return next
+      })
+    }
   }
-  const [selectedMentions, setSelectedMentions] = useState<TeamsOutboundMentionInput[]>([])
   const [stagedAttachments, setStagedAttachments] = useState<TeamsStagedAttachmentDto[]>([])
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({})
   const [stagingFile, setStagingFile] = useState(false)
@@ -212,6 +299,11 @@ export function TeamsComposer({
   } | null>(null)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const [draftState, setDraftState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [audienceConfirmed, setAudienceConfirmed] = useState(false)
+
+  const requiresAudienceConfirm = Boolean(
+    hasExternalMembers || memberCount > 10 || (rosterKnown === false && chatType !== 'notes')
+  )
 
   const body = localDraft ?? initialDraft ?? ''
   const attachmentsUnsupported = chatType === 'channel'
@@ -305,7 +397,17 @@ export function TeamsComposer({
     scheduleDraftSave(nextText)
     if (typeof caretPos === 'number' && members.length > 0) {
       const trigger = detectMentionTrigger(nextText, caretPos)
-      setMentionTrigger(trigger)
+      if (trigger && trigger.query.includes(' ')) {
+        const q = trigger.query.trim().toLowerCase()
+        const anyMatch = members.some(
+          (m) =>
+            (m.displayName ?? '').toLowerCase().includes(q) ||
+            (m.email ?? '').toLowerCase().includes(q)
+        )
+        setMentionTrigger(anyMatch ? trigger : null)
+      } else {
+        setMentionTrigger(trigger)
+      }
       setHighlightedIndex(0)
     } else {
       setMentionTrigger(null)
@@ -641,14 +743,27 @@ export function TeamsComposer({
 
   const submitSend = async (): Promise<void> => {
     const trimmed = body.trim()
-    if ((!trimmed && stagedAttachments.length === 0) || sending || stagingFile || disabled) return
+    if (
+      (!trimmed && stagedAttachments.length === 0) ||
+      sending ||
+      stagingFile ||
+      disabled ||
+      (requiresAudienceConfirm && !audienceConfirmed)
+    ) {
+      return
+    }
 
     if (draftTimerRef.current !== null) {
       window.clearTimeout(draftTimerRef.current)
       draftTimerRef.current = null
     }
 
-    const activeMentions = selectedMentions.filter((m) => body.includes(`@${m.displayName}`))
+    const activeMentions = resolveMentionsForSend(
+      trimmed,
+      selectedMentions,
+      members,
+      t('teams.message.unknownSender')
+    )
 
     await onSend({
       bodyMarkdown: trimmed,
@@ -658,17 +773,21 @@ export function TeamsComposer({
       attachments:
         stagedAttachments.length > 0
           ? stagedAttachments.map((a) => ({ stageId: a.stageId }))
-          : undefined
+          : undefined,
+      ...(activeProposalId ? { consumedProposalId: activeProposalId } : {}),
+      ...(requiresAudienceConfirm ? { audienceConfirmed: true } : {})
     })
 
     revokeAllPreviews()
     lastSavedTextRef.current = null
     setLocalDraft('')
     setSelectedMentions([])
+    setActiveProposalId(null)
     setStagedAttachments([])
     setMentionTrigger(null)
     setLinkBarOpen(false)
     setDraftState('idle')
+    setAudienceConfirmed(false)
     onClearQuoted()
     onClearReplyRoot()
   }
@@ -678,6 +797,7 @@ export function TeamsComposer({
     !disabled &&
     !sending &&
     !stagingFile &&
+    (!requiresAudienceConfirm || audienceConfirmed) &&
     (body.trim().length > 0 || stagedAttachments.length > 0)
 
   const formatButtonClass =
@@ -777,7 +897,8 @@ export function TeamsComposer({
                   chatType
                 },
                 t('teams.composer.aiAssistDraftPrompt'),
-                false
+                true,
+                { preferSidebar: true }
               )
             }
             aria-label={t('teams.composer.aiAssist')}
@@ -790,6 +911,15 @@ export function TeamsComposer({
       )}
 
       <span className="mx-1 h-4 w-px bg-ink-border-soft" aria-hidden="true" />
+
+      {!compact && shortcutDisplay('composeSend') && (
+        <span
+          data-testid="teams-composer-send-hint"
+          className="hidden select-none px-1 text-aux text-ink-fg-3 md:inline"
+        >
+          {t('teams.composer.sendShortcutHint', { key: shortcutDisplay('composeSend') })}
+        </span>
+      )}
 
       <HoverTip
         asChild
@@ -1346,6 +1476,37 @@ export function TeamsComposer({
                 )
               })}
             </div>
+          )}
+
+          {/* Audience Confirmation Banner (Large >10 / External / Unknown Roster) */}
+          {requiresAudienceConfirm && (
+            <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-[var(--r-ctl)] border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-aux text-warn">
+              <input
+                type="checkbox"
+                data-testid="teams-composer-audience-confirm"
+                checked={audienceConfirmed}
+                onChange={(e) => setAudienceConfirmed(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                {rosterKnown === false && memberCount <= 10 && !hasExternalMembers
+                  ? t('teams.proposals.audienceConfirmUnknownLabel', {
+                      name:
+                        cleanTeamsHumanLabel(conversationTitle) ||
+                        t(`teams.untitled.${chatType}`, {
+                          defaultValue: t('teams.untitled.default')
+                        })
+                    })
+                  : t('teams.proposals.audienceConfirmLabel', {
+                      name:
+                        cleanTeamsHumanLabel(conversationTitle) ||
+                        t(`teams.untitled.${chatType}`, {
+                          defaultValue: t('teams.untitled.default')
+                        }),
+                      count: memberCount
+                    })}
+              </span>
+            </label>
           )}
 
           {/* Footer / Expanded Bottom Bar */}

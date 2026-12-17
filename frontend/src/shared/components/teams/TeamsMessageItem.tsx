@@ -1,18 +1,18 @@
+import { useRouter } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  BookmarkPlus,
   Briefcase,
   Check,
   CheckCheck,
   ChevronDown,
   ChevronRight,
+  Copy,
   CornerUpLeft,
   ExternalLink,
   FileText,
   ImageOff,
   Link2,
-  Loader2,
   MessageSquare,
   Phone,
   Reply,
@@ -22,7 +22,6 @@ import {
 } from 'lucide-react'
 
 import {
-  getTeamsApi,
   resolveTeamsMediaUrl,
   type TeamsAttachmentDto,
   type TeamsMessageDto,
@@ -32,7 +31,6 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
-import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
 import { TeamsAvatar } from './TeamsAvatar'
@@ -51,70 +49,47 @@ import {
   sanitizeTeamsHtml
 } from './teamsMessageHelpers'
 
-function SaveToLibraryButton({
-  attachmentId
+function InLibraryBadge({
+  libraryFileId,
+  onOpenLibraryFile
 }: {
-  attachmentId: number
+  libraryFileId: string
+  onOpenLibraryFile?: (fileId: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const router = useRouter({ warn: false })
 
-  const handleSave = async (e: React.MouseEvent): Promise<void> => {
+  const handleOpen = (e: React.MouseEvent): void => {
     e.preventDefault()
     e.stopPropagation()
-    if (saving || saved) return
-    const api = getTeamsApi()
-    if (typeof api.saveAttachmentToLibrary !== 'function') return
-    setSaving(true)
-    try {
-      const res = await api.saveAttachmentToLibrary(attachmentId)
-      setSaved(true)
-      toastSuccess(
-        res.alreadyArchived
-          ? t('teams.attachment.alreadyInLibraryToast')
-          : t('teams.attachment.savedToLibraryToast')
-      )
-    } catch (error) {
-      toastFailure({ title: t('teams.attachment.saveToLibraryFailed'), error, t })
-    } finally {
-      setSaving(false)
+    if (onOpenLibraryFile) {
+      onOpenLibraryFile(libraryFileId)
+      return
     }
+    void router?.navigate({ to: '/library', search: { file: libraryFileId } as never })
   }
 
   return (
     <button
       type="button"
-      data-testid="teams-att-save-library-btn"
-      disabled={saving || saved}
-      onClick={(e) => {
-        void handleSave(e)
-      }}
-      className={cn(
-        'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-aux transition-colors',
-        saved
-          ? 'bg-ok/15 text-ok'
-          : 'bg-ink-3/80 text-ink-fg-2 hover:bg-coral/15 hover:text-coral disabled:opacity-60'
-      )}
+      data-testid="teams-att-open-library-btn"
+      onClick={handleOpen}
+      className="inline-flex items-center gap-1 rounded bg-ok/15 px-1.5 py-0.5 text-aux text-ok transition-colors hover:bg-ok/25"
     >
-      {saving ? (
-        <Loader2 size={11} className="animate-spin" aria-hidden="true" />
-      ) : saved ? (
-        <Check size={11} aria-hidden="true" />
-      ) : (
-        <BookmarkPlus size={11} aria-hidden="true" />
-      )}
-      <span>
-        {saved ? t('teams.attachment.savedToLibrary') : t('teams.attachment.saveToLibrary')}
-      </span>
+      <Check size={11} aria-hidden="true" />
+      <span>{t('teams.attachment.inLibrary')}</span>
     </button>
   )
 }
 
 function TeamsLazyImage({
-  attachment
+  attachment,
+  onPreviewImage,
+  onOpenLibraryFile
 }: {
   attachment: TeamsAttachmentDto
+  onPreviewImage?: (src: string, alt: string) => void
+  onOpenLibraryFile?: (fileId: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const [failed, setFailed] = useState(false)
@@ -129,31 +104,41 @@ function TeamsLazyImage({
   }
 
   const src = resolveTeamsMediaUrl(attachment.mediaUrl, attachment.id)
+  const alt = attachment.name ?? t('teams.message.imageAlt')
   return (
     <div className="inline-flex flex-col items-start gap-1">
-      <a
-        href={src}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="block max-w-sm overflow-hidden rounded-md border border-ink-border bg-ink-2"
+      <button
+        type="button"
+        data-testid="teams-img-preview-btn"
+        onClick={() => onPreviewImage?.(src, alt)}
+        className="block max-w-sm cursor-zoom-in overflow-hidden rounded-md border border-ink-border bg-ink-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-coral"
       >
         <img
           src={src}
-          alt={attachment.name ?? t('teams.message.imageAlt')}
+          alt={alt}
           loading="lazy"
           onError={() => setFailed(true)}
           className="max-h-72 w-auto object-contain"
         />
-      </a>
-      <SaveToLibraryButton attachmentId={attachment.id} />
+      </button>
+      {attachment.libraryFileId != null && (
+        <InLibraryBadge
+          libraryFileId={String(attachment.libraryFileId)}
+          onOpenLibraryFile={onOpenLibraryFile}
+        />
+      )}
     </div>
   )
 }
 
 function TeamsAttachmentChip({
-  attachment
+  attachment,
+  teamsWebUrl,
+  onOpenLibraryFile
 }: {
   attachment: TeamsAttachmentDto
+  teamsWebUrl?: string | null
+  onOpenLibraryFile?: (fileId: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const isGone = attachment.cacheState === 'gone'
@@ -173,9 +158,22 @@ function TeamsAttachmentChip({
       <span className="max-w-[200px] truncate">{attachment.name ?? kindLabel.text}</span>
       {isGone ? (
         <span className="text-ink-fg-3">({t('teams.message.mediaGone')})</span>
-      ) : (
-        <SaveToLibraryButton attachmentId={attachment.id} />
-      )}
+      ) : attachment.libraryFileId != null ? (
+        <InLibraryBadge
+          libraryFileId={String(attachment.libraryFileId)}
+          onOpenLibraryFile={onOpenLibraryFile}
+        />
+      ) : teamsWebUrl ? (
+        <button
+          type="button"
+          data-testid="teams-att-open-teams-btn"
+          onClick={() => openExternalUrl(teamsWebUrl)}
+          className="inline-flex items-center gap-1 rounded bg-ink-3/80 px-1.5 py-0.5 text-aux text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+        >
+          <ExternalLink size={11} aria-hidden="true" />
+          <span>{t('teams.message.openInTeams')}</span>
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -254,6 +252,8 @@ export interface TeamsMessageItemProps {
   onRecallMessage?: (message: TeamsMessageDto) => void
   onCreateMatter?: (message: TeamsMessageDto) => void
   onLinkMatter?: (message: TeamsMessageDto) => void
+  onPreviewImage?: (src: string, alt: string) => void
+  onOpenLibraryFile?: (fileId: string) => void
 }
 
 export function TeamsMessageItem({
@@ -270,7 +270,9 @@ export function TeamsMessageItem({
   onAiDraftReply,
   onRecallMessage,
   onCreateMatter,
-  onLinkMatter
+  onLinkMatter,
+  onPreviewImage,
+  onOpenLibraryFile
 }: TeamsMessageItemProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const [repliesExpanded, setRepliesExpanded] = useState(false)
@@ -281,7 +283,7 @@ export function TeamsMessageItem({
 
   const buildFallbackTarget = (msg: TeamsMessageDto): TeamsMatterActionTarget => ({
     conversationId: msg.conversationId,
-    conversationTitle: msg.conversationId,
+    conversationTitle: t('teams.untitled.default'),
     messageId: msg.messageId,
     senderMri: msg.senderMri,
     senderName: msg.senderName,
@@ -370,6 +372,16 @@ export function TeamsMessageItem({
                 'break-words text-body leading-relaxed text-ink-fg-1',
                 TEAMS_RICH_HTML_CLASS
               )}
+              onClick={(e) => {
+                const target = e.target as HTMLElement | null
+                const img = target?.closest('img')
+                if (!img) return
+                e.preventDefault()
+                const src = img.currentSrc || img.getAttribute('src') || ''
+                if (src) {
+                  onPreviewImage?.(src, img.getAttribute('alt') ?? t('teams.message.imageAlt'))
+                }
+              }}
               dangerouslySetInnerHTML={{ __html: displayHtml }}
             />
           ) : (
@@ -401,7 +413,12 @@ export function TeamsMessageItem({
           {standaloneImages.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {standaloneImages.map((att) => (
-                <TeamsLazyImage key={att.id} attachment={att} />
+                <TeamsLazyImage
+                  key={att.id}
+                  attachment={att}
+                  onPreviewImage={onPreviewImage}
+                  onOpenLibraryFile={onOpenLibraryFile}
+                />
               ))}
             </div>
           )}
@@ -409,7 +426,12 @@ export function TeamsMessageItem({
           {nonImageAttachments.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {nonImageAttachments.map((att) => (
-                <TeamsAttachmentChip key={att.id} attachment={att} />
+                <TeamsAttachmentChip
+                  key={att.id}
+                  attachment={att}
+                  teamsWebUrl={message.teamsWebUrl}
+                  onOpenLibraryFile={onOpenLibraryFile}
+                />
               ))}
             </div>
           )}
@@ -491,6 +513,25 @@ export function TeamsMessageItem({
                 className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
               >
                 <Reply size={12} />
+              </button>
+            </HoverTip>
+          )}
+          {!isDeleted && (message.contentText || message.subject) && (
+            <HoverTip asChild text={t('teams.message.copy')}>
+              <button
+                type="button"
+                data-testid="teams-msg-copy-btn"
+                aria-label={t('teams.message.copy')}
+                onClick={() => {
+                  const text = [message.subject, message.contentText].filter(Boolean).join('\n\n')
+                  if (!text) return
+                  void navigator.clipboard?.writeText(text).then(() => {
+                    toastSuccess(t('teams.message.copiedToast'))
+                  })
+                }}
+                className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <Copy size={12} />
               </button>
             </HoverTip>
           )}
@@ -789,6 +830,8 @@ export function TeamsMessageItem({
                         onRecallMessage={onRecallMessage}
                         onCreateMatter={onCreateMatter}
                         onLinkMatter={onLinkMatter}
+                        onPreviewImage={onPreviewImage}
+                        onOpenLibraryFile={onOpenLibraryFile}
                       />
                     ))}
                   </div>

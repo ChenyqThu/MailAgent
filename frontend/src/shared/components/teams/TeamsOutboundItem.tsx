@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
@@ -12,13 +12,18 @@ import {
   Undo2
 } from 'lucide-react'
 
-import type { TeamsMessageLayout, TeamsOutboundItemDto } from '@shared/api/teams'
+import type {
+  TeamsMessageDto,
+  TeamsMessageLayout,
+  TeamsOutboundItemDto
+} from '@shared/api/teams'
 import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 
 import {
   TEAMS_RICH_HTML_CLASS,
+  cleanTeamsHumanLabel,
   formatTeamsTimestamp,
   renderTeamsMarkdownToHtml
 } from './teamsMessageHelpers'
@@ -26,34 +31,41 @@ import {
 export interface TeamsOutboundItemProps {
   outbound: TeamsOutboundItemDto
   nowMs: number
+  quotedMessage?: TeamsMessageDto | null
   compact?: boolean
   messageLayout?: TeamsMessageLayout
   cancelling?: boolean
   retrying?: boolean
   discarding?: boolean
+  requiresAudienceConfirm?: boolean
   onCancel?: (outboundId: string) => void
-  onRetry?: (outboundId: string) => void
+  onRetry?: (outboundId: string, audienceConfirmed?: boolean) => void
   onDiscard?: (outboundId: string) => void
 }
 
 export function TeamsOutboundItem({
   outbound,
   nowMs,
+  quotedMessage = null,
   compact = false,
   messageLayout = 'split',
   cancelling = false,
   retrying = false,
   discarding = false,
+  requiresAudienceConfirm = false,
   onCancel,
   onRetry,
   onDiscard
 }: TeamsOutboundItemProps): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const [retryAudienceConfirmed, setRetryAudienceConfirmed] = useState(false)
   const statusLabel = enumLabel(t, 'teams.outbound.status', outbound.status, {
     onUnknown: 'generic'
   })
 
-  const baseStartMs = outbound.origin === 'agent' ? outbound.updatedAtMs : outbound.createdAtMs
+  const baseStartMs =
+    outbound.approvedAtMs ??
+    (outbound.origin === 'agent' ? outbound.updatedAtMs : outbound.createdAtMs)
   const totalWindowMs =
     outbound.sendAtMs !== null ? Math.max(1_000, outbound.sendAtMs - baseStartMs) : 10_000
   const clampedRemainingMs =
@@ -147,8 +159,13 @@ export function TeamsOutboundItem({
               size="sm"
               data-testid="teams-outbound-retry-btn"
               pending={retrying}
-              disabled={discarding}
-              onClick={() => onRetry(outbound.outboundId)}
+              disabled={discarding || (requiresAudienceConfirm && !retryAudienceConfirmed)}
+              onClick={() =>
+                onRetry(
+                  outbound.outboundId,
+                  requiresAudienceConfirm ? retryAudienceConfirmed : undefined
+                )
+              }
               className="h-6 gap-1 px-2 text-aux"
             >
               <RotateCcw size={11} aria-hidden="true" />
@@ -198,12 +215,17 @@ export function TeamsOutboundItem({
 
       {(outbound.quotedMessageId !== null || outbound.replyRootId !== null) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-aux text-ink-fg-3">
-          <CornerUpLeft size={11} className="text-coral/80" aria-hidden="true" />
+          <CornerUpLeft size={11} className="shrink-0 text-coral/80" aria-hidden="true" />
           {outbound.quotedMessageId !== null && (
-            <span>
+            <span className="max-w-full truncate">
               {t('teams.composer.replyingQuote', {
-                sender: `#${outbound.quotedMessageId}`
+                sender: quotedMessage
+                  ? cleanTeamsHumanLabel(quotedMessage.senderName) || t('teams.message.unknownSender')
+                  : `#${outbound.quotedMessageId}`
               })}
+              {quotedMessage?.contentText?.trim()
+                ? `: ${quotedMessage.contentText.trim().slice(0, 60)}`
+                : ''}
             </span>
           )}
           {outbound.replyRootId !== null && <span>{t('teams.composer.replyingThread')}</span>}
@@ -261,6 +283,18 @@ export function TeamsOutboundItem({
         <p data-testid="teams-outbound-unknown-hint" className="mt-1.5 text-aux text-warn">
           {t('teams.outbound.unknownReconcileHint')}
         </p>
+      )}
+
+      {outbound.status === 'failed' && requiresAudienceConfirm && onRetry && (
+        <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 rounded bg-warn/12 px-2 py-1 text-aux text-warn">
+          <input
+            type="checkbox"
+            data-testid="teams-outbound-retry-audience-confirm"
+            checked={retryAudienceConfirmed}
+            onChange={(e) => setRetryAudienceConfirmed(e.target.checked)}
+          />
+          <span>{t('teams.outbound.retryAudienceConfirm')}</span>
+        </label>
       )}
 
       {outbound.status === 'failed' && (outbound.errorMessage || outbound.errorCode) && (

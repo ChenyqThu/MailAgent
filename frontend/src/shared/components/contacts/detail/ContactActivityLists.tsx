@@ -10,7 +10,10 @@ import { MatterPip } from '@shared/components/matters/MatterPip'
 import { MATTER_STATUS_ICONS, MATTER_STATUS_TONES } from '@shared/components/matters/matterVocab'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
-import { cleanTeamsHumanLabel } from '@shared/components/teams/teamsMessageHelpers'
+import {
+  cleanTeamsHumanLabel,
+  redactTeamsSensitiveUrls
+} from '@shared/components/teams/teamsMessageHelpers'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
@@ -256,7 +259,11 @@ export function ContactTeamsList({ contactId }: { contactId: number }): React.Re
       ) : (
         <div className="flex flex-col gap-1.5">
           {conversations.map((conv) => {
-            const title = cleanTeamsHumanLabel(conv.displayName) || conv.conversationId
+            const title =
+              cleanTeamsHumanLabel(conv.displayName) ||
+              t(`teams.untitled.${conv.chatType}`, {
+                defaultValue: t('teams.untitled.default')
+              })
             return (
               <button
                 key={conv.conversationId}
@@ -280,7 +287,7 @@ export function ContactTeamsList({ contactId }: { contactId: number }): React.Re
                   </span>
                   {conv.lastMessagePreview ? (
                     <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
-                      {conv.lastMessagePreview}
+                      {redactTeamsSensitiveUrls(conv.lastMessagePreview)}
                     </span>
                   ) : null}
                 </span>

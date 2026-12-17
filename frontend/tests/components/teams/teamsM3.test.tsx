@@ -601,7 +601,8 @@ describe('TeamsSendApprovalCard 10 Structural Security Floors & A2UI', () => {
     )
 
     const banner = await screen.findByTestId('teams-approval-cross-conv-warning')
-    expect(banner.textContent).toContain('19:other@thread.v2')
+    expect(banner.textContent).toContain('Untitled Teams Chat')
+    expect(banner.textContent).not.toContain('19:other@thread.v2')
     expect(banner.textContent).not.toContain('true')
   })
 })
@@ -798,7 +799,9 @@ describe('/today Teams attention drawer integration', () => {
     )
     await waitFor(() =>
       expect(apiMocks.generateDigests).toHaveBeenCalledWith(mockConv.conversationId, {
+        kind: 'unread',
         unreadAfterId: 301,
+        locale: 'en-US',
         force: false
       })
     )
@@ -824,7 +827,9 @@ describe('/today Teams attention drawer integration', () => {
     // Auto-on-open digest runs once for unread conversation, then manual Refresh passes force=true
     await waitFor(() =>
       expect(apiMocks.generateDigests).toHaveBeenCalledWith(mockConv.conversationId, {
+        kind: 'unread',
         unreadAfterId: 301,
+        locale: 'en-US',
         force: false
       })
     )
@@ -834,9 +839,190 @@ describe('/today Teams attention drawer integration', () => {
     fireEvent.click(genBtn)
     await waitFor(() =>
       expect(apiMocks.generateDigests).toHaveBeenCalledWith(mockConv.conversationId, {
+        kind: 'unread',
         unreadAfterId: 301,
+        locale: 'en-US',
         force: true
       })
+    )
+  })
+
+  test('auto-triggers today digest when conversation has messages sent today', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const now = Date.now()
+    apiMocks.status.mockResolvedValue({ ...mockStatus, digestEnabled: true })
+    apiMocks.getConversation.mockResolvedValue({
+      ...mockConv,
+      isUnread: false,
+      unreadMentionCount: 0,
+      lastMessageId: 301,
+      lastMessageAtMs: now - 5_000,
+      serverReadHorizonId: 301,
+      localSeenThroughId: 301
+    })
+    apiMocks.listMessages.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'group',
+      items: [{ ...mockMessages[0], sentAtMs: now - 5_000 }],
+      total: 1,
+      has_more: false,
+      next_cursor: null,
+      hasOlder: false,
+      hasNewer: false,
+      oldestCursor: 301,
+      newestCursor: 301,
+      fetchedFromBridge: false,
+      bridgeStatus: null
+    })
+    apiMocks.listDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [],
+      total: 0,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.generateDigests.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [
+        {
+          ...mockDigests[0],
+          digestKind: 'today',
+          aiSummary: '今日消息已总结。'
+        }
+      ],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    if (!screen.queryByTestId('teams-ai-sidebar')) {
+      fireEvent.click(await screen.findByTestId('teams-ai-sidebar-toggle'))
+    }
+    await waitFor(() =>
+      expect(apiMocks.generateDigests).toHaveBeenCalledWith(mockConv.conversationId, {
+        kind: 'today',
+        todayStartMs: expect.any(Number),
+        locale: 'zh-CN',
+        force: false
+      })
+    )
+    expect(await screen.findByText('今日消息已总结。')).toBeTruthy()
+  })
+
+  test('P1-05/P1-12/P1-13: sidebar surfaces proposal provenance/URLs/unknown-roster gate, AI reply omits excerpt, and raw 19: title falls back cleanly', async () => {
+    await i18n.changeLanguage('en-US')
+    const rawConvTitle = '19:unlabelled-secret@thread.v2'
+    apiMocks.getConversation.mockResolvedValue({
+      ...mockConv,
+      chatType: 'oneOnOne',
+      displayName: rawConvTitle,
+      topic: null,
+      memberCount: 2,
+      hasExternalMembers: false,
+      rosterKnown: false
+    })
+    apiMocks.listMessages.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'oneOnOne',
+      items: [
+        {
+          ...mockMessages[0],
+          senderName: 'Alice Chen',
+          contentText: 'SUPER_SECRET_EXCERPT_DO_NOT_INJECT_AS_USER_PROMPT'
+        }
+      ],
+      total: 1,
+      has_more: false,
+      next_cursor: null,
+      hasOlder: false,
+      hasNewer: false,
+      oldestCursor: 301,
+      newestCursor: 301,
+      fetchedFromBridge: false,
+      bridgeStatus: null
+    })
+    apiMocks.listOutbound.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [
+        {
+          ...mockProposal,
+          crossConversationWarning: true,
+          readSources: ['19:dm-source@unq.gbl.spaces'],
+          readSourceLabels: ['Private Chat'],
+          detectedUrls: ['https://example.com/status-report'],
+          requiresAudienceConfirm: true,
+          rosterKnown: false,
+          memberCount: 2,
+          hasExternalMembers: false
+        }
+      ],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    // P1-13: Raw 19: title must NOT render; localized untitled fallback appears instead
+    expect((await screen.findAllByText('Private Chat')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText(rawConvTitle)).toBeNull()
+
+    // P1-05: Proposed draft card surfaces cross-conv warning, readSources, detectedUrls, and unknown-roster confirmation
+    if (!screen.queryByTestId('teams-ai-sidebar')) {
+      fireEvent.click(await screen.findByTestId('teams-ai-sidebar-toggle'))
+    }
+    expect(await screen.findByTestId('teams-proposal-cross-conv-warning')).toBeTruthy()
+    expect(screen.getByTestId('teams-proposal-read-sources').textContent).toContain('Private Chat')
+    expect(screen.getByTestId('teams-proposal-read-sources').textContent).not.toContain(
+      '19:dm-source@unq.gbl.spaces'
+    )
+    expect(screen.getByTestId('teams-proposal-urls').textContent).toContain(
+      'https://example.com/status-report'
+    )
+    const approveBtn = screen.getByTestId('teams-proposal-approve-btn') as HTMLButtonElement
+    expect(approveBtn.disabled).toBe(true)
+    fireEvent.click(screen.getByTestId('teams-proposal-audience-confirm'))
+    expect(approveBtn.disabled).toBe(false)
+
+    // P1-12: AI draft reply button opens sidebar prefill-only with messageId; untrusted excerpt/sender stays in teamsTarget.targetMessage
+    const aiReplyBtn = await screen.findByTestId('teams-msg-ai-reply-btn')
+    fireEvent.click(aiReplyBtn)
+    const chatState = useAIChatPanel.getState()
+    expect(chatState.mode).toBe('sidebar')
+    expect(chatState.pendingPrompt?.prefillOnly).toBe(true)
+    expect(chatState.teamsTarget?.targetMessage?.messageId).toBe(301)
+    const pendingPrompt = chatState.pendingPrompt?.text ?? ''
+    expect(pendingPrompt).toContain('301')
+    expect(pendingPrompt).not.toContain('SUPER_SECRET_EXCERPT_DO_NOT_INJECT_AS_USER_PROMPT')
+    expect(pendingPrompt).not.toContain('Alice Chen')
+
+    // Re-open Teams Insights sidebar and verify "Insert to Composer" -> Send forwards consumedProposalId
+    fireEvent.click(screen.getByTestId('teams-ai-sidebar-toggle'))
+    apiMocks.sendMessage.mockResolvedValue({
+      ...mockProposal,
+      status: 'queued'
+    })
+    fireEvent.click(await screen.findByTestId('teams-proposal-insert-btn'))
+    expect(await screen.findByTestId('teams-proposal-inserted-badge')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('teams-composer-audience-confirm'))
+    fireEvent.click(screen.getByTestId('teams-composer-send-btn'))
+    await waitFor(() =>
+      expect(apiMocks.sendMessage).toHaveBeenCalledWith(
+        mockConv.conversationId,
+        expect.objectContaining({
+          consumedProposalId: mockProposal.outboundId
+        })
+      )
     )
   })
 })

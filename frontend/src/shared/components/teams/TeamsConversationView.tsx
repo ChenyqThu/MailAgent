@@ -4,12 +4,11 @@ import { List, useDynamicRowHeight, type ListImperativeAPI, type RowComponentPro
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
-  AlignLeft,
+  ArrowDown,
   ArrowUp,
   Calendar,
   CheckCheck,
   Clock,
-  Columns2,
   ExternalLink,
   FileText,
   Loader2,
@@ -18,8 +17,10 @@ import {
   PanelRight,
   PauseCircle,
   RefreshCw,
+  Search,
   ShieldAlert,
-  Users
+  Users,
+  X
 } from 'lucide-react'
 
 import {
@@ -31,6 +32,7 @@ import {
   type TeamsMessageLayout,
   type TeamsOutboundItemDto,
   type TeamsOutboundListResponse,
+  type TeamsOutboundMentionInput,
   type TeamsSendMessageBody
 } from '@shared/api/teams'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
@@ -38,6 +40,12 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle
+} from '@shared/components/ui/dialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
@@ -57,6 +65,7 @@ import { useTeamsStatus } from './hooks'
 import { TeamsAiSidebar } from './TeamsAiSidebar'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsComposer } from './TeamsComposer'
+import { TeamsMembersPopover } from './TeamsMembersPopover'
 import { TeamsMessageItem, TeamsSystemEventsGroup } from './TeamsMessageItem'
 import {
   TeamsCreateMatterFromMessageDialog,
@@ -71,6 +80,7 @@ import {
   formatFreshnessSeconds,
   formatTeamsDayLabel,
   formatTeamsTimestamp,
+  redactTeamsSensitiveUrls,
   useOptionalNavigate,
   type TeamsStreamRow
 } from './teamsMessageHelpers'
@@ -89,6 +99,7 @@ const DEFAULT_STREAM_HEIGHT = 520
 
 interface StreamRowProps {
   rows: readonly TeamsStreamRow[]
+  messagesById: ReadonlyMap<number, TeamsMessageDto>
   highlightedId: number | null
   compact: boolean
   messageLayout: TeamsMessageLayout
@@ -98,6 +109,7 @@ interface StreamRowProps {
   cancellingId: string | null
   retryingId: string | null
   discardingId: string | null
+  outboundRetryRequiresAudienceConfirm: boolean
   onLoadOlder: () => void
   onJumpToMessage: (messageId: number) => void
   onQuoteReply: (message: TeamsMessageDto) => void
@@ -106,8 +118,10 @@ interface StreamRowProps {
   onRecallMessage: (message: TeamsMessageDto) => void
   onCreateMatter: (message: TeamsMessageDto) => void
   onLinkMatter: (message: TeamsMessageDto) => void
+  onPreviewImage: (src: string, alt: string) => void
+  onOpenLibraryFile: (fileId: string) => void
   onCancelOutbound: (outboundId: string) => void
-  onRetryOutbound: (outboundId: string) => void
+  onRetryOutbound: (outboundId: string, audienceConfirmed?: boolean) => void
   onDiscardOutbound: (outboundId: string) => void
 }
 
@@ -115,6 +129,7 @@ function StreamVirtualRow({
   index,
   style,
   rows,
+  messagesById,
   highlightedId,
   compact,
   messageLayout,
@@ -124,6 +139,7 @@ function StreamVirtualRow({
   cancellingId,
   retryingId,
   discardingId,
+  outboundRetryRequiresAudienceConfirm,
   onLoadOlder,
   onJumpToMessage,
   onQuoteReply,
@@ -132,6 +148,8 @@ function StreamVirtualRow({
   onRecallMessage,
   onCreateMatter,
   onLinkMatter,
+  onPreviewImage,
+  onOpenLibraryFile,
   onCancelOutbound,
   onRetryOutbound,
   onDiscardOutbound
@@ -183,11 +201,17 @@ function StreamVirtualRow({
         <TeamsOutboundItem
           outbound={row.outbound}
           nowMs={nowMs}
+          quotedMessage={
+            row.outbound.quotedMessageId !== null
+              ? (messagesById.get(row.outbound.quotedMessageId) ?? null)
+              : null
+          }
           compact={compact}
           messageLayout={messageLayout}
           cancelling={cancellingId === row.outbound.outboundId}
           retrying={retryingId === row.outbound.outboundId}
           discarding={discardingId === row.outbound.outboundId}
+          requiresAudienceConfirm={outboundRetryRequiresAudienceConfirm}
           onCancel={onCancelOutbound}
           onRetry={onRetryOutbound}
           onDiscard={onDiscardOutbound}
@@ -208,6 +232,8 @@ function StreamVirtualRow({
           onRecallMessage={onRecallMessage}
           onCreateMatter={onCreateMatter}
           onLinkMatter={onLinkMatter}
+          onPreviewImage={onPreviewImage}
+          onOpenLibraryFile={onOpenLibraryFile}
         />
       )}
     </div>
@@ -265,9 +291,22 @@ function TeamsConversationViewInner({
     target: TeamsMatterActionTarget
   } | null>(null)
   const [activeTranscriptId, setActiveTranscriptId] = useState<number | null>(null)
-  const [draftOverride, setDraftOverride] = useState<{ text: string; nonce: number } | null>(null)
+  const [draftOverride, setDraftOverride] = useState<{
+    text: string
+    nonce: number
+    mentions?: TeamsOutboundMentionInput[]
+    proposedOutboundId?: string | null
+    append?: boolean
+  } | null>(null)
   const [drawerSidebarOpen, setDrawerSidebarOpen] = useState(false)
-  const [layoutOverride, setLayoutOverride] = useState<TeamsMessageLayout | null>(null)
+  const [unconsumedProposalCount, setUnconsumedProposalCount] = useState<number | null>(null)
+  const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null)
+  const [convSearchOpen, setConvSearchOpen] = useState(false)
+  const [convSearchInput, setConvSearchInput] = useState('')
+  const [debouncedConvSearch, setDebouncedConvSearch] = useState('')
+  const [convSearchIncludeRemote, setConvSearchIncludeRemote] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false)
   const tabSidebarOpen = useTeamsWorkspace((s) => s.aiSidebarOpen)
   const setTabSidebarOpen = useTeamsWorkspace((s) => s.setAiSidebarOpen)
   const avatarRefreshNonce = useTeamsWorkspace((s) => s.avatarRefreshNonce)
@@ -388,6 +427,38 @@ function TeamsConversationViewInner({
     () => mergeMessagesChronologically(olderMessages, messagesQ.data?.items ?? []),
     [olderMessages, messagesQ.data?.items]
   )
+  const messagesById = useMemo(() => {
+    const map = new Map<number, TeamsMessageDto>()
+    for (const m of messages) {
+      map.set(m.messageId, m)
+      if (m.replies) {
+        for (const r of m.replies) map.set(r.messageId, r)
+      }
+    }
+    return map
+  }, [messages])
+
+  useEffect(() => {
+    if (!convSearchOpen) return
+    const timer = window.setTimeout(() => setDebouncedConvSearch(convSearchInput.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [convSearchInput, convSearchOpen])
+
+  const convSearchQ = useQuery({
+    queryKey: ['teams', 'conv-search', conversationId, debouncedConvSearch, convSearchIncludeRemote],
+    queryFn: () =>
+      api.search({
+        q: debouncedConvSearch,
+        conversationId,
+        limit: 20,
+        includeRemote: convSearchIncludeRemote
+      }),
+    enabled:
+      convSearchOpen &&
+      debouncedConvSearch.length > 0 &&
+      typeof api.search === 'function',
+    staleTime: 15_000
+  })
 
   const composerInjection = useTeamsWorkspace((s) => s.composerInjection)
   const consumeComposerInjection = useTeamsWorkspace((s) => s.consumeComposerInjection)
@@ -397,7 +468,9 @@ function TeamsConversationViewInner({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraftOverride((prev) => ({
       text: composerInjection.bodyMarkdown,
-      nonce: (prev?.nonce ?? 0) + 1
+      nonce: (prev?.nonce ?? 0) + 1,
+      mentions: composerInjection.mentions,
+      proposedOutboundId: composerInjection.proposedOutboundId ?? null
     }))
     if (composerInjection.replyRootId != null) {
       setReplyRootId(composerInjection.replyRootId)
@@ -455,16 +528,21 @@ function TeamsConversationViewInner({
   )
 
   const rowSignature = streamRows.map((r) => r.key).join('|')
-  const messageLayout: TeamsMessageLayout = layoutOverride ?? status?.messageLayout ?? 'split'
+  const messageLayout: TeamsMessageLayout = status?.messageLayout ?? 'split'
   const rowHeight = useDynamicRowHeight({
     defaultRowHeight: DEFAULT_ROW_HEIGHT,
     key: `${conversationId}:${messageLayout}:${rowSignature}`
   })
 
   const listRef = useRef<ListImperativeAPI | null>(null)
+  const streamContainerRef = useRef<HTMLDivElement | null>(null)
+  const initialFocusRef = useRef<number | null>(initialFocus)
   const scrolledInitialRef = useRef<string | null>(null)
   const initialScrollSettledRef = useRef(false)
   const userInteractedScrollRef = useRef(false)
+  const isPinnedToBottomRef = useRef<boolean>(initialFocus === null)
+  const topVisibleRowKeyRef = useRef<string | null>(null)
+  const topVisibleOffsetPxRef = useRef<number>(0)
   const scrollCleanupRef = useRef<(() => void) | null>(null)
   const streamRowsRef = useRef(streamRows)
 
@@ -485,20 +563,21 @@ function TeamsConversationViewInner({
 
   useEffect(() => {
     if (streamRows.length === 0) return
-    if (highlightedId === null && !entryHorizon.captured && !convQ.isError) return
+    const focusTarget = initialFocusRef.current
+    if (focusTarget === null && !entryHorizon.captured && !convQ.isError) return
 
     let mode: 'focus' | 'unread' | 'tail' = 'tail'
     let targetKey = `${conversationId}:tail`
-    if (highlightedId !== null) {
+    if (focusTarget !== null) {
       const focusIdx = streamRows.findIndex(
         (r) =>
           r.type === 'message' &&
-          (r.message.messageId === highlightedId ||
-            r.message.replies?.some((rep) => rep.messageId === highlightedId))
+          (r.message.messageId === focusTarget ||
+            r.message.replies?.some((rep) => rep.messageId === focusTarget))
       )
       if (focusIdx < 0) return
       mode = 'focus'
-      targetKey = `${conversationId}:focus:${highlightedId}`
+      targetKey = `${conversationId}:focus:${focusTarget}`
     } else if (unreadDividerIndex >= 0) {
       mode = 'unread'
       targetKey = `${conversationId}:unread`
@@ -513,12 +592,12 @@ function TeamsConversationViewInner({
       const rowsNow = streamRowsRef.current
       if (rowsNow.length === 0) return
       try {
-        if (mode === 'focus' && highlightedId !== null) {
+        if (mode === 'focus' && focusTarget !== null) {
           const idx = rowsNow.findIndex(
             (r) =>
               r.type === 'message' &&
-              (r.message.messageId === highlightedId ||
-                r.message.replies?.some((rep) => rep.messageId === highlightedId))
+              (r.message.messageId === focusTarget ||
+                r.message.replies?.some((rep) => rep.messageId === focusTarget))
           )
           if (idx >= 0) listRef.current?.scrollToRow({ index: idx, align: 'center' })
         } else if (mode === 'unread') {
@@ -552,10 +631,59 @@ function TeamsConversationViewInner({
     convQ.isError,
     conversationId,
     entryHorizon.captured,
-    highlightedId,
     streamRows,
     unreadDividerIndex
   ])
+
+  useEffect(() => {
+    const container = streamContainerRef.current
+    if (!container || typeof ResizeObserver === 'undefined') return
+    let prevWidth: number | null = null
+    let rafId = 0
+    let timerId = 0
+
+    const restoreScroll = (): void => {
+      if (!initialScrollSettledRef.current) return
+      const rowsNow = streamRowsRef.current
+      if (rowsNow.length === 0) return
+      try {
+        if (isPinnedToBottomRef.current) {
+          listRef.current?.scrollToRow({ index: rowsNow.length - 1, align: 'end' })
+          return
+        }
+        const anchorKey = topVisibleRowKeyRef.current
+        if (!anchorKey) return
+        const idx = rowsNow.findIndex((r) => r.key === anchorKey)
+        if (idx < 0) return
+        listRef.current?.scrollToRow({ index: idx, align: 'start' })
+        const listEl = listRef.current?.element
+        if (listEl && topVisibleOffsetPxRef.current !== 0) {
+          listEl.scrollTop -= topVisibleOffsetPxRef.current
+        }
+      } catch {
+        /* ignore unmounted list */
+      }
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const nextWidth = entries[0]?.contentRect.width
+      if (typeof nextWidth !== 'number') return
+      const prev = prevWidth
+      prevWidth = nextWidth
+      if (prev === null || Math.abs(nextWidth - prev) < 4) return
+      window.cancelAnimationFrame(rafId)
+      window.clearTimeout(timerId)
+      rafId = window.requestAnimationFrame(restoreScroll)
+      timerId = window.setTimeout(restoreScroll, 60)
+    })
+    observer.observe(container)
+
+    return () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(rafId)
+      window.clearTimeout(timerId)
+    }
+  }, [conversationId])
 
   useEffect(() => {
     if (scrollToTailNonce === 0 || streamRows.length === 0) return
@@ -617,6 +745,7 @@ function TeamsConversationViewInner({
         listRef.current?.scrollToRow({ index: idx, align: 'center' })
         return
       }
+      initialFocusRef.current = targetMessageId
       scrolledInitialRef.current = null
       setAroundMessageId(targetMessageId)
       setHighlightedId(targetMessageId)
@@ -788,7 +917,11 @@ function TeamsConversationViewInner({
         ? t('teams.freshness.justSynced')
         : freshnessSec < 60
           ? t('teams.freshness.secondsAgo', { seconds: freshnessSec })
-          : t('teams.freshness.minutesAgo', { minutes: Math.floor(freshnessSec / 60) })
+          : freshnessSec < 3600
+            ? t('teams.freshness.minutesAgo', { minutes: Math.floor(freshnessSec / 60) })
+            : freshnessSec < 86400
+              ? t('teams.freshness.hoursAgo', { hours: Math.floor(freshnessSec / 3600) })
+              : t('teams.freshness.daysAgo', { days: Math.floor(freshnessSec / 86400) })
   }
 
   const chatTypeLabel = enumLabel(t, 'teams.chatType', chatType, { onUnknown: 'generic' })
@@ -840,6 +973,7 @@ function TeamsConversationViewInner({
       toastSuccess(t('teams.composer.sendQueuedToast'))
       void qc.invalidateQueries({ queryKey: outboundQueryKey })
       void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
+      void qc.invalidateQueries({ queryKey: ['teams', 'conversations'] })
     },
     onError: (error) => {
       toastFailure({ title: t('teams.composer.sendFailed'), error, t })
@@ -876,7 +1010,10 @@ function TeamsConversationViewInner({
   })
 
   const retryOutboundMutation = useMutation({
-    mutationFn: (outboundId: string) => api.retryOutbound(outboundId),
+    mutationFn: (vars: { outboundId: string; audienceConfirmed?: boolean }) =>
+      vars.audienceConfirmed
+        ? api.retryOutbound(vars.outboundId, { audienceConfirmed: true })
+        : api.retryOutbound(vars.outboundId),
     onSuccess: (updated) => {
       upsertOutboundCache(updated)
       toastSuccess(t('teams.outbound.retriedToast'))
@@ -931,49 +1068,44 @@ function TeamsConversationViewInner({
     setReplyThreadPreview(preview)
   }, [])
 
-  const convTitle = conv?.displayName ?? conversationId
-  const insightsCount =
-    outboundItems.filter((item) => item.status === 'proposed').length +
-    (conv?.openAttentionCount ?? 0)
-
-  const toggleLayoutMutation = useMutation({
-    mutationFn: (next: TeamsMessageLayout) => api.updateSettings({ messageLayout: next }),
-    onMutate: (next) => {
-      setLayoutOverride(next)
-    },
-    onSuccess: (res, vars) => {
-      const nextLayout = res?.messageLayout ?? vars
-      setLayoutOverride(nextLayout)
-      toastSuccess(
-        nextLayout === 'split'
-          ? t('teams.header.layoutSplitSavedToast')
-          : t('teams.header.layoutLeftSavedToast')
-      )
-      void qc.invalidateQueries({ queryKey: qk.teams.status() })
-    },
-    onError: (error) => {
-      setLayoutOverride(null)
-      toastFailure({ title: t('settings.accounts.teams.updateFailed'), error, t })
-    }
+  const fallbackTitle = t(`teams.untitled.${chatType}`, {
+    defaultValue: t('teams.untitled.default')
   })
+  const convTitle =
+    cleanTeamsHumanLabel(conv?.displayName) || cleanTeamsHumanLabel(conv?.topic) || fallbackTitle
+  const insightsCount =
+    (unconsumedProposalCount ?? outboundItems.filter((item) => item.status === 'proposed').length) +
+    (conv?.openAttentionCount ?? 0)
 
   const handleAiDraftReply = useCallback(
     (msg: TeamsMessageDto): void => {
-      const sender = cleanTeamsHumanLabel(msg.senderName) || t('teams.message.unknownSender')
-      const rawExcerpt = (msg.contentText || t('teams.message.quotedFallback')).replace(/\s+/g, ' ').trim()
-      const excerpt = rawExcerpt.length > 90 ? `${rawExcerpt.slice(0, 87)}...` : rawExcerpt
       const prompt = t('teams.message.aiDraftReplyPrompt', {
-        sender,
-        messageId: msg.messageId,
-        excerpt
+        messageId: msg.messageId
       })
-      startTeamsChatWithPrompt({ conversationId, title: convTitle, chatType }, prompt, false)
+      startTeamsChatWithPrompt(
+        {
+          conversationId,
+          title: convTitle,
+          chatType,
+          targetMessage: {
+            messageId: msg.messageId,
+            threadRootId: msg.threadRootId,
+            senderName: msg.senderName,
+            sentAtMs: msg.sentAtMs,
+            excerpt: redactTeamsSensitiveUrls(msg.contentText || '').slice(0, 280)
+          }
+        },
+        prompt,
+        true,
+        { preferSidebar: true }
+      )
     },
     [chatType, convTitle, conversationId, t]
   )
 
   const rowProps: StreamRowProps = {
     rows: streamRows,
+    messagesById,
     highlightedId,
     compact: isDrawer,
     messageLayout,
@@ -981,10 +1113,18 @@ function TeamsConversationViewInner({
     loadingOlder,
     nowMs,
     cancellingId: cancelOutboundMutation.isPending ? (cancelOutboundMutation.variables ?? null) : null,
-    retryingId: retryOutboundMutation.isPending ? (retryOutboundMutation.variables ?? null) : null,
+    retryingId: retryOutboundMutation.isPending
+      ? (retryOutboundMutation.variables?.outboundId ?? null)
+      : null,
     discardingId: discardOutboundMutation.isPending
       ? (discardOutboundMutation.variables ?? null)
       : null,
+    outboundRetryRequiresAudienceConfirm: Boolean(
+      conv &&
+        ((conv.memberCount ?? 0) > 10 ||
+          conv.hasExternalMembers ||
+          (conv.rosterKnown === false && conv.chatType !== 'notes'))
+    ),
     onLoadOlder: () => void loadOlder(),
     onJumpToMessage: handleJumpToMessage,
     onQuoteReply: handleQuoteReply,
@@ -1019,8 +1159,12 @@ function TeamsConversationViewInner({
           teamsWebUrl: msg.teamsWebUrl
         }
       }),
+    onPreviewImage: (src, alt) => setPreviewImage({ src, alt }),
+    onOpenLibraryFile: (fileId) =>
+      navigate?.({ to: '/library', search: { file: fileId } as never }),
     onCancelOutbound: (id) => cancelOutboundMutation.mutate(id),
-    onRetryOutbound: (id) => retryOutboundMutation.mutate(id),
+    onRetryOutbound: (outboundId, audienceConfirmed) =>
+      retryOutboundMutation.mutate({ outboundId, audienceConfirmed }),
     onDiscardOutbound: (id) => discardOutboundMutation.mutate(id)
   }
 
@@ -1028,7 +1172,7 @@ function TeamsConversationViewInner({
     <section
       data-teams-host={host}
       data-testid="teams-conversation-view"
-      aria-label={conv?.displayName ?? t('nav.domain.teams')}
+      aria-label={convTitle}
       className={cn(
         'flex min-h-0 flex-1 flex-col bg-ink-3',
         isDrawer && 'rounded-[var(--r-card)] border border-ink-border bg-ink-2'
@@ -1077,10 +1221,19 @@ function TeamsConversationViewInner({
 
             <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-aux text-ink-fg-3">
               {conv && conv.memberCount > 0 && (
-                <span className="inline-flex items-center gap-1 tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (chatType !== 'notes') setMembersOpen(true)
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1 tabular-nums',
+                    chatType !== 'notes' && 'hover:text-ink-fg'
+                  )}
+                >
                   <Users size={11} aria-hidden="true" />
                   <span>{t('teams.header.memberCount', { count: conv.memberCount })}</span>
-                </span>
+                </button>
               )}
               <span
                 data-testid="teams-freshness-indicator"
@@ -1120,48 +1273,86 @@ function TeamsConversationViewInner({
             </Button>
           </HoverTip>
 
-          <HoverTip
-            asChild
-            text={
-              messageLayout === 'split'
-                ? t('teams.header.layoutSplitTip')
-                : t('teams.header.layoutLeftTip')
-            }
-          >
+          <HoverTip asChild text={t('teams.convSearch.toggleTip')}>
             <Button
               type="button"
-              variant={messageLayout === 'split' ? 'secondary' : 'ghost'}
+              variant={convSearchOpen ? 'secondary' : 'ghost'}
               size="sm"
-              data-testid="teams-layout-toggle-btn"
-              aria-label={
-                messageLayout === 'split'
-                  ? t('teams.header.layoutSplitTip')
-                  : t('teams.header.layoutLeftTip')
-              }
-              aria-pressed={messageLayout === 'split'}
-              pending={toggleLayoutMutation.isPending}
-              onClick={() =>
-                toggleLayoutMutation.mutate(messageLayout === 'split' ? 'left' : 'split')
-              }
+              data-testid="teams-conv-search-toggle"
+              aria-label={t('teams.convSearch.toggleTip')}
+              aria-pressed={convSearchOpen}
+              onClick={() => setConvSearchOpen((v) => !v)}
               className="h-7 w-7 px-0"
             >
-              {messageLayout === 'split' ? <Columns2 size={13} /> : <AlignLeft size={13} />}
+              <Search size={13} />
             </Button>
           </HoverTip>
 
-          {targetSeenMessageId !== null && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="teams-mark-read-sync-btn"
-              pending={markReadMutation.isPending}
-              onClick={() => markReadMutation.mutate()}
-              className="h-7 gap-1 px-2.5 text-aux"
+          {chatType !== 'notes' && (
+            <TeamsMembersPopover
+              conversationId={conversationId}
+              chatType={chatType}
+              initialMembers={conv?.members ?? []}
+              memberCount={conv?.memberCount ?? 0}
+              teamsWebUrl={conv?.teamsWebUrl}
+              avatarRefreshNonce={avatarRefreshNonce}
+              open={membersOpen}
+              onOpenChange={setMembersOpen}
+              onMentionMember={(member) => {
+                const label = cleanTeamsHumanLabel(member.displayName) || member.email?.trim()
+                if (!label) return
+                setDraftOverride((prev) => ({
+                  text: `@${label} `,
+                  nonce: (prev?.nonce ?? 0) + 1,
+                  append: true,
+                  mentions: [
+                    {
+                      mentionType: member.isBot ? 'bot' : 'person',
+                      mri: member.mri,
+                      displayName: label
+                    }
+                  ]
+                }))
+              }}
+              onOpenOneOnOne={(dmConvId) => {
+                if (isDrawer && onOpenInTab) onOpenInTab(dmConvId, null)
+                else useTeamsWorkspace.getState().selectConversation(dmConvId)
+              }}
             >
-              <CheckCheck size={13} />
-              <span>{t('teams.header.markReadSync')}</span>
-            </Button>
+              <span className="inline-flex">
+                <HoverTip asChild text={t('teams.members.toggleTip')}>
+                  <Button
+                    type="button"
+                    variant={membersOpen ? 'secondary' : 'ghost'}
+                    size="sm"
+                    data-testid="teams-members-toggle"
+                    aria-label={t('teams.members.toggleTip')}
+                    aria-expanded={membersOpen}
+                    onClick={() => setMembersOpen((v) => !v)}
+                    className="h-7 w-7 px-0"
+                  >
+                    <Users size={13} />
+                  </Button>
+                </HoverTip>
+              </span>
+            </TeamsMembersPopover>
+          )}
+
+          {targetSeenMessageId !== null && (
+            <HoverTip asChild text={t('teams.header.markReadSync')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="teams-mark-read-sync-btn"
+                aria-label={t('teams.header.markReadSync')}
+                pending={markReadMutation.isPending}
+                onClick={() => markReadMutation.mutate()}
+                className="h-7 w-7 px-0"
+              >
+                <CheckCheck size={13} />
+              </Button>
+            </HoverTip>
           )}
 
           {conv?.teamsWebUrl && (
@@ -1173,10 +1364,9 @@ function TeamsConversationViewInner({
                 data-testid="teams-open-native-btn"
                 aria-label={t('teams.header.openInTeams')}
                 onClick={() => openExternalUrl(conv.teamsWebUrl)}
-                className="h-7 gap-1 px-2 text-aux"
+                className="h-7 w-7 px-0"
               >
-                <ExternalLink size={12} />
-                {!isDrawer && <span>{t('teams.header.openInTeams')}</span>}
+                <ExternalLink size={13} />
               </Button>
             </HoverTip>
           )}
@@ -1216,6 +1406,99 @@ function TeamsConversationViewInner({
           </HoverTip>
         </div>
       </header>
+
+      {convSearchOpen && (
+        <div
+          data-testid="teams-conv-search-bar"
+          className="border-b border-ink-border-soft bg-ink-2/70 px-4 py-2"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex min-w-0 flex-1 items-center">
+              <Search
+                size={13}
+                className="pointer-events-none absolute left-2.5 text-ink-fg-3"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={convSearchInput}
+                onChange={(e) => setConvSearchInput(e.target.value)}
+                placeholder={t('teams.convSearch.placeholder')}
+                data-testid="teams-conv-search-input"
+                className="h-8 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 pl-8 pr-3 text-body text-ink-fg placeholder:text-ink-fg-3 focus:border-coral/50 focus:outline-none"
+              />
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-aux text-ink-fg-2">
+              <input
+                type="checkbox"
+                checked={convSearchIncludeRemote}
+                onChange={(e) => setConvSearchIncludeRemote(e.target.checked)}
+              />
+              <span>{t('teams.convSearch.searchRemote')}</span>
+            </label>
+            <HoverTip asChild text={t('teams.convSearch.closeTip')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="teams-conv-search-close"
+                aria-label={t('teams.convSearch.closeTip')}
+                onClick={() => {
+                  setConvSearchOpen(false)
+                  setConvSearchInput('')
+                  setDebouncedConvSearch('')
+                }}
+                className="h-7 w-7 px-0"
+              >
+                <X size={13} />
+              </Button>
+            </HoverTip>
+          </div>
+          {debouncedConvSearch.length > 0 && (
+            <div className="mt-2 max-h-48 space-y-1 overflow-y-auto scrollbar-thin">
+              {convSearchQ.isFetching ? (
+                <div className="flex items-center gap-1.5 px-1 py-1 text-aux text-ink-fg-3">
+                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                  <span>{t('common.loading')}</span>
+                </div>
+              ) : convSearchQ.isError ? (
+                <p className="px-1 py-1 text-aux text-danger">{t('teams.convSearch.errorTitle')}</p>
+              ) : (convSearchQ.data?.items.length ?? 0) === 0 ? (
+                <p className="px-1 py-1 text-aux text-ink-fg-3">{t('teams.convSearch.noResults')}</p>
+              ) : (
+                <>
+                  <div className="px-1 text-aux text-ink-fg-3">
+                    {t('teams.convSearch.resultCount', {
+                      count: convSearchQ.data?.items.length ?? 0
+                    })}
+                  </div>
+                  {(convSearchQ.data?.items ?? []).map((hit) => (
+                    <button
+                      key={`${hit.messageId}-${hit.sentAtMs}`}
+                      type="button"
+                      data-testid="teams-conv-search-hit"
+                      onClick={() => {
+                        handleJumpToMessage(hit.messageId)
+                      }}
+                      className="flex w-full items-baseline justify-between gap-2 rounded-[var(--r-ctl)] px-2 py-1 text-left transition-colors hover:bg-ink-3"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-1">
+                        <span className="mr-1.5 font-medium text-ink-fg">
+                          {cleanTeamsHumanLabel(hit.senderName) || t('teams.message.unknownSender')}
+                        </span>
+                        <span>{redactTeamsSensitiveUrls(hit.snippet || hit.contentText)}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
+                        {formatTeamsTimestamp(hit.sentAtMs, i18n.language)}
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {conv?.accessStatus === 'forbidden' && (
         <div className="flex items-center gap-2 border-b border-warn/30 bg-warn/10 px-4 py-2 text-aux text-warn">
@@ -1300,12 +1583,32 @@ function TeamsConversationViewInner({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Virtualized Message Stream */}
           <div
-            className={cn('min-h-0 flex-1', isDrawer && 'min-h-[240px] max-h-[380px]')}
+            ref={streamContainerRef}
+            className={cn('relative min-h-0 flex-1', isDrawer && 'min-h-[240px] max-h-[380px]')}
             onWheel={() => {
               userInteractedScrollRef.current = true
             }}
             onPointerDown={() => {
               userInteractedScrollRef.current = true
+            }}
+            onScrollCapture={(e) => {
+              const el = e.target as HTMLElement | null
+              if (!el || el.scrollHeight <= el.clientHeight) return
+              const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+              isPinnedToBottomRef.current = !hasNewer && dist <= 48
+              setShowScrollToBottom(hasNewer || dist > 180)
+              const anchorKey = topVisibleRowKeyRef.current
+              if (anchorKey) {
+                const escaped =
+                  typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                    ? CSS.escape(anchorKey)
+                    : anchorKey.replace(/["\\]/g, '\\$&')
+                const rowEl = el.querySelector(`[data-teams-stream-row="${escaped}"]`)
+                if (rowEl) {
+                  topVisibleOffsetPxRef.current =
+                    rowEl.getBoundingClientRect().top - el.getBoundingClientRect().top
+                }
+              }
             }}
           >
             {messagesQ.isLoading && streamRows.length === 0 ? (
@@ -1337,6 +1640,7 @@ function TeamsConversationViewInner({
                 rowProps={rowProps}
                 defaultHeight={isDrawer ? 300 : DEFAULT_STREAM_HEIGHT}
                 onRowsRendered={({ startIndex }) => {
+                  topVisibleRowKeyRef.current = streamRowsRef.current[startIndex]?.key ?? null
                   if (
                     initialScrollSettledRef.current &&
                     userInteractedScrollRef.current &&
@@ -1351,6 +1655,23 @@ function TeamsConversationViewInner({
                 style={{ height: '100%' }}
               />
             )}
+            {showScrollToBottom && streamRows.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                data-testid="teams-scroll-to-bottom-btn"
+                onClick={() => {
+                  isPinnedToBottomRef.current = true
+                  setShowScrollToBottom(false)
+                  revealTailForOutbound()
+                }}
+                className="glass-pop absolute bottom-3 right-4 z-10 h-7 gap-1 rounded-full border border-ink-border-soft px-2.5 text-aux text-ink-fg-1"
+              >
+                <ArrowDown size={12} aria-hidden="true" />
+                <span>{t('teams.stream.scrollToBottom')}</span>
+              </Button>
+            )}
           </div>
 
           {/* Shared M2 Markdown Composer */}
@@ -1358,6 +1679,9 @@ function TeamsConversationViewInner({
             conversationId={conversationId}
             conversationTitle={convTitle}
             chatType={chatType}
+            memberCount={conv?.memberCount}
+            hasExternalMembers={conv?.hasExternalMembers}
+            rosterKnown={conv?.rosterKnown}
             initialDraft={conv?.composerDraft ?? null}
             draftOverride={draftOverride}
             members={conv?.members ?? []}
@@ -1374,6 +1698,7 @@ function TeamsConversationViewInner({
             }}
             onSaveDraft={async (draft) => {
               await api.saveDraft(conversationId, draft)
+              void qc.invalidateQueries({ queryKey: ['teams', 'conversations'] })
             }}
             onSend={async (body) => {
               await sendMutation.mutateAsync(body)
@@ -1386,6 +1711,7 @@ function TeamsConversationViewInner({
             conversationId={conversationId}
             conversation={conv}
             outboundItems={outboundItems}
+            messages={messages}
             compact={isDrawer}
             focusMessageId={focusMessageId}
             focusThreadRootId={focusThreadRootId}
@@ -1394,7 +1720,9 @@ function TeamsConversationViewInner({
             onInsertDraft={(draft) => {
               setDraftOverride((prev) => ({
                 text: draft.bodyMarkdown,
-                nonce: (prev?.nonce ?? 0) + 1
+                nonce: (prev?.nonce ?? 0) + 1,
+                mentions: draft.mentions,
+                proposedOutboundId: draft.outboundId
               }))
               if (draft.replyRootId !== null) {
                 setReplyRootId(draft.replyRootId)
@@ -1405,6 +1733,7 @@ function TeamsConversationViewInner({
               }
               toastSuccess(t('teams.proposals.insertedToast'))
             }}
+            onUnconsumedProposalCountChange={setUnconsumedProposalCount}
             onOutboundMutated={() => {
               revealTailForOutbound()
               void qc.invalidateQueries({ queryKey: outboundQueryKey })
@@ -1444,6 +1773,29 @@ function TeamsConversationViewInner({
           }}
         />
       )}
+
+      <Dialog
+        open={previewImage !== null}
+        onOpenChange={(open) => {
+          if (!open) setPreviewImage(null)
+        }}
+      >
+        <DialogContent dismiss="free" data-testid="teams-image-lightbox" className="max-w-4xl p-4">
+          <DialogTitle className="truncate pr-6 text-body">
+            {previewImage?.alt ?? t('teams.message.zoomPreview')}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {t('teams.message.zoomPreview')}
+          </DialogDescription>
+          {previewImage && (
+            <img
+              src={previewImage.src}
+              alt={previewImage.alt}
+              className="mx-auto max-h-[78vh] w-auto max-w-full rounded-[var(--r-ctl)] object-contain"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={recallTarget !== null}

@@ -635,4 +635,89 @@ describe('TeamsConversationView M2 composer, @mentions, quote/thread reply, outb
     await waitFor(() => expect(apiMocks.stageAttachment).toHaveBeenCalledTimes(1))
     expect(await screen.findByTestId('teams-staged-attachment-chip')).toBeTruthy()
   })
+
+  test('P1-06: composer gates send on audience confirmation when rosterKnown is false and forwards audienceConfirmed', async () => {
+    apiMocks.getConversation.mockResolvedValue({
+      ...mockConv,
+      chatType: 'oneOnOne',
+      memberCount: 2,
+      hasExternalMembers: false,
+      rosterKnown: false,
+      composerDraft: null
+    })
+    apiMocks.sendMessage.mockResolvedValue(makeOutbound({ status: 'queued' }))
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    const textarea = (await screen.findByTestId('teams-composer-input')) as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'Hello unknown roster' } })
+
+    const sendBtn = screen.getByTestId('teams-composer-send-btn') as HTMLButtonElement
+    const confirmCheckbox = await screen.findByTestId('teams-composer-audience-confirm')
+    expect(sendBtn.disabled).toBe(true)
+
+    fireEvent.click(confirmCheckbox)
+    expect(sendBtn.disabled).toBe(false)
+
+    fireEvent.click(sendBtn)
+    await waitFor(() =>
+      expect(apiMocks.sendMessage).toHaveBeenCalledWith(
+        mockConv.conversationId,
+        expect.objectContaining({
+          bodyMarkdown: 'Hello unknown roster',
+          audienceConfirmed: true
+        })
+      )
+    )
+  })
+
+  test('P1-R3-02: failed retry in sensitive conversation requires audience confirmation checkbox and forwards audienceConfirmed', async () => {
+    apiMocks.getConversation.mockResolvedValue({
+      ...mockConv,
+      chatType: 'group',
+      memberCount: 25,
+      hasExternalMembers: true,
+      rosterKnown: false,
+      composerDraft: null
+    })
+    const failed = makeOutbound({
+      outboundId: 'out-f-sens',
+      status: 'failed',
+      bodyMarkdown: 'Retry external send',
+      errorCode: 'E_AUDIENCE_CONFIRM_REQUIRED',
+      errorMessage: 'Confirm audience'
+    })
+    apiMocks.listOutbound.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      items: [failed],
+      total: 1,
+      has_more: false,
+      next_cursor: null
+    })
+    apiMocks.retryOutbound.mockResolvedValue({ ...failed, status: 'queued' })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="drawer" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    const retryBtn = (await screen.findByTestId('teams-outbound-retry-btn')) as HTMLButtonElement
+    const retryConfirm = await screen.findByTestId('teams-outbound-retry-audience-confirm')
+    expect(retryBtn.disabled).toBe(true)
+
+    fireEvent.click(retryConfirm)
+    expect(retryBtn.disabled).toBe(false)
+
+    fireEvent.click(retryBtn)
+    await waitFor(() =>
+      expect(apiMocks.retryOutbound).toHaveBeenCalledWith('out-f-sens', {
+        audienceConfirmed: true
+      })
+    )
+  })
 })

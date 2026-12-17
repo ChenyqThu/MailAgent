@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import {
   Briefcase,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Eye,
   FileInput,
   Link2,
@@ -24,6 +25,7 @@ import {
   getTeamsApi,
   type TeamsAttentionItemDto,
   type TeamsConversationDetailDto,
+  type TeamsMessageDto,
   type TeamsOutboundItemDto,
   type TeamsStatusResponse
 } from '@shared/api/teams'
@@ -38,6 +40,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { startTeamsChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { toastSuccess } from '@shared/state/toast'
 
+import { extractUrlsFromMarkdown } from '@shared/assistant/tools/security/hashTeamsOutbound'
 import { TeamsMatterLinkPopover } from './TeamsMatterLinkPopover'
 import { useTeamsStatus } from './hooks'
 import {
@@ -45,12 +48,17 @@ import {
   TeamsLinkMessageToMatterDialog,
   type TeamsMatterActionTarget
 } from './TeamsMessageMatterActions'
-import { formatTeamsTimestamp } from './teamsMessageHelpers'
+import {
+  cleanTeamsHumanLabel,
+  formatTeamsTimestamp,
+  redactTeamsSensitiveUrls
+} from './teamsMessageHelpers'
 
 export interface TeamsAiSidebarProps {
   conversationId: string
   conversation: TeamsConversationDetailDto | undefined
   outboundItems: readonly TeamsOutboundItemDto[]
+  messages?: readonly TeamsMessageDto[]
   compact?: boolean
   focusMessageId?: number | null
   focusThreadRootId?: number | null
@@ -58,6 +66,7 @@ export interface TeamsAiSidebarProps {
   onJumpToMessage: (messageId: number) => void
   onInsertDraft: (draft: TeamsOutboundItemDto) => void
   onOutboundMutated: () => void
+  onUnconsumedProposalCountChange?: (count: number) => void
   onCreateMatter?: (target: TeamsMatterActionTarget) => void
   onLinkMatter?: (target: TeamsMatterActionTarget) => void
   onClose?: () => void
@@ -67,6 +76,7 @@ export function TeamsAiSidebar({
   conversationId,
   conversation,
   outboundItems,
+  messages = [],
   compact = false,
   focusMessageId = null,
   focusThreadRootId = null,
@@ -74,6 +84,7 @@ export function TeamsAiSidebar({
   onJumpToMessage,
   onInsertDraft,
   onOutboundMutated,
+  onUnconsumedProposalCountChange,
   onCreateMatter,
   onLinkMatter,
   onClose
@@ -84,12 +95,28 @@ export function TeamsAiSidebar({
   const qc = useQueryClient()
   const [linkOpen, setLinkOpen] = useState(false)
   const [confirmedDraftIds, setConfirmedDraftIds] = useState<Record<string, boolean>>({})
+  const [insertedProposalIds, setInsertedProposalIds] = useState<Record<string, boolean>>({})
   const [fallbackMatterAction, setFallbackMatterAction] = useState<{
     mode: 'create' | 'link'
     target: TeamsMatterActionTarget
   } | null>(null)
   const autoDigestKeyRef = useRef<string | null>(null)
 
+  const digestLocale = useMemo(() => {
+    const lang = (i18n.resolvedLanguage || i18n.language || '').toLowerCase()
+    return lang.startsWith('en') ? 'en-US' : 'zh-CN'
+  }, [i18n.resolvedLanguage, i18n.language])
+
+  const todayStartDate = new Date()
+  todayStartDate.setHours(0, 0, 0, 0)
+  const todayStartMs = todayStartDate.getTime()
+
+  const convLastMessageAtMs = conversation?.lastMessageAtMs ?? null
+  const hasTodayMessages =
+    messages.some((m) => m.sentAtMs >= todayStartMs) ||
+    (convLastMessageAtMs !== null && convLastMessageAtMs >= todayStartMs)
+
+  // query-optional: 仅读取 digestEnabled 开关状态，读取失败时保持只读关闭态
   const statusQ = useTeamsStatus({ enabled: true })
   const digestEnabled = statusQ.data?.digestEnabled ?? false
   const aiDisabled = conversation?.aiPolicy === 'disabled'
@@ -101,11 +128,38 @@ export function TeamsAiSidebar({
   })
 
   const generateDigestMutation = useMutation({
-    mutationFn: (opts: { unreadAfterId?: number | null; force?: boolean; manual?: boolean }) =>
-      api.generateDigests(conversationId, {
-        unreadAfterId: opts.unreadAfterId,
+    mutationFn: async (opts: {
+      kind?: 'unread' | 'today'
+      both?: boolean
+      unreadAfterId?: number | null
+      todayStartMs?: number | null
+      force?: boolean
+      manual?: boolean
+    }) => {
+      if (opts.both) {
+        await api.generateDigests(conversationId, {
+          kind: 'unread',
+          unreadAfterId: opts.unreadAfterId,
+          locale: digestLocale,
+          force: opts.force
+        })
+        return api.generateDigests(conversationId, {
+          kind: 'today',
+          todayStartMs: opts.todayStartMs ?? todayStartMs,
+          locale: digestLocale,
+          force: opts.force
+        })
+      }
+      const targetKind = opts.kind ?? 'unread'
+      return api.generateDigests(conversationId, {
+        kind: targetKind,
+        ...(targetKind === 'today'
+          ? { todayStartMs: opts.todayStartMs ?? todayStartMs }
+          : { unreadAfterId: opts.unreadAfterId }),
+        locale: digestLocale,
         force: opts.force
-      }),
+      })
+    },
     onSuccess: (data, vars) => {
       qc.setQueryData(['teams', 'digests', conversationId], data)
       if (vars.manual) {
@@ -127,7 +181,14 @@ export function TeamsAiSidebar({
       )
       await qc.invalidateQueries({ queryKey: qk.teams.status() })
       if (!aiDisabled) {
-        generateDigestMutation.mutate({ unreadAfterId, force: false, manual: true })
+        generateDigestMutation.mutate({
+          kind: unreadAfterId !== null ? 'unread' : 'today',
+          both: unreadAfterId !== null && hasTodayMessages,
+          unreadAfterId,
+          todayStartMs,
+          force: false,
+          manual: true
+        })
       }
     },
     onError: (error) => {
@@ -143,29 +204,47 @@ export function TeamsAiSidebar({
       aiDisabled ||
       digestsQ.isPending ||
       digestsQ.isError ||
-      unreadAfterId === null ||
       conversation?.lastMessageId == null ||
       typeof api.generateDigests !== 'function'
     ) {
       return
     }
     const lastMid = conversation.lastMessageId
-    const covered = (digestsList ?? []).some((d) => d.lastMessageId >= lastMid)
-    if (covered) return
-    const key = `${conversationId}:${lastMid}`
+    const unreadCovered = (digestsList ?? []).some(
+      (d) => (d.digestKind ?? 'unread') === 'unread' && d.lastMessageId >= lastMid
+    )
+    const todayCovered = (digestsList ?? []).some(
+      (d) => d.digestKind === 'today' && d.lastMessageId >= lastMid
+    )
+    const needsUnread = unreadAfterId !== null && !unreadCovered
+    const needsToday = hasTodayMessages && !todayCovered
+    if (!needsUnread && !needsToday) return
+
+    const modeKey = needsUnread && needsToday ? 'both' : needsToday ? 'today' : 'unread'
+    const key = `${conversationId}:${modeKey}:${lastMid}:${digestLocale}`
     if (autoDigestKeyRef.current === key) return
     autoDigestKeyRef.current = key
-    mutateGenerateDigest({ unreadAfterId, force: false, manual: false })
+    mutateGenerateDigest({
+      kind: modeKey === 'today' ? 'today' : 'unread',
+      both: modeKey === 'both',
+      unreadAfterId,
+      todayStartMs,
+      force: false,
+      manual: false
+    })
   }, [
     aiDisabled,
     api,
     conversation?.lastMessageId,
     conversationId,
     digestEnabled,
+    digestLocale,
     digestsList,
     digestsQ.isError,
     digestsQ.isPending,
+    hasTodayMessages,
     mutateGenerateDigest,
+    todayStartMs,
     unreadAfterId
   ])
 
@@ -254,12 +333,35 @@ export function TeamsAiSidebar({
   })
 
   const proposals = outboundItems.filter((item) => item.status === 'proposed')
+  const unconsumedProposalCount = proposals.filter(
+    (item) => insertedProposalIds[item.outboundId] !== true
+  ).length
+  useEffect(() => {
+    onUnconsumedProposalCountChange?.(unconsumedProposalCount)
+  }, [onUnconsumedProposalCountChange, unconsumedProposalCount])
+
   const openAttention: TeamsAttentionItemDto[] = attentionQ.data?.items ?? []
-  const digests = digestsQ.data?.items ?? []
-  const convTitle = conversation?.displayName ?? conversationId
+  const rawDigests = digestsQ.data?.items ?? []
+  const digests = rawDigests.filter((d) => {
+    const kind = d.digestKind ?? 'unread'
+    if (kind === 'unread' && unreadAfterId === null) return false
+    return true
+  })
+  const chatType = conversation?.chatType ?? 'group'
+  const fallbackTitle = t(`teams.untitled.${chatType}`, {
+    defaultValue: t('teams.untitled.default')
+  })
+  const convTitle =
+    cleanTeamsHumanLabel(conversation?.displayName) ||
+    cleanTeamsHumanLabel(conversation?.topic) ||
+    fallbackTitle
   const isWatched = conversation?.isWatched === true
-  const needsAudienceConfirm = Boolean(
-    conversation && (conversation.memberCount > 10 || conversation.hasExternalMembers)
+  const convRosterKnown = conversation?.rosterKnown ?? true
+  const convNeedsAudienceConfirm = Boolean(
+    conversation &&
+      (conversation.memberCount > 10 ||
+        conversation.hasExternalMembers ||
+        (convRosterKnown === false && conversation.chatType !== 'notes'))
   )
 
   const handleHandToAgent = (): void => {
@@ -374,22 +476,117 @@ export function TeamsAiSidebar({
             <p className="text-aux text-ink-fg-3">{t('teams.proposals.neverAutoSendHint')}</p>
             {proposals.map((draft) => {
               const confirmed = confirmedDraftIds[draft.outboundId] === true
-              const approveDisabled = needsAudienceConfirm && !confirmed
+              const draftReadSources = draft.readSources ?? []
+              const draftSafeSourceLabels = (
+                draft.readSourceLabels && draft.readSourceLabels.length > 0
+                  ? draft.readSourceLabels
+                  : draftReadSources
+              ).map((s) => cleanTeamsHumanLabel(s) || t('teams.untitled.default'))
+              const draftCrossWarning =
+                draft.crossConversationWarning === true ||
+                (draftReadSources.length > 0 &&
+                  draftReadSources.some((src) => src !== conversationId))
+              const draftUrls =
+                draft.detectedUrls && draft.detectedUrls.length > 0
+                  ? draft.detectedUrls
+                  : extractUrlsFromMarkdown(draft.bodyMarkdown)
+              const draftMemberCount = draft.memberCount ?? conversation?.memberCount ?? 0
+              const draftRosterKnown = draft.rosterKnown ?? convRosterKnown
+              const draftNeedsAudienceConfirm = Boolean(
+                draft.requiresAudienceConfirm ??
+                  (convNeedsAudienceConfirm ||
+                    draftMemberCount > 10 ||
+                    draft.hasExternalMembers ||
+                    (draftRosterKnown === false && chatType !== 'notes'))
+              )
+              const approveDisabled = draftNeedsAudienceConfirm && !confirmed
               const isApproving =
                 approveMutation.isPending && approveMutation.variables?.outboundId === draft.outboundId
               const isDiscarding =
                 discardMutation.isPending && discardMutation.variables === draft.outboundId
+              const isInserted = insertedProposalIds[draft.outboundId] === true
               return (
                 <div
                   key={draft.outboundId}
                   data-testid="teams-proposed-draft-card"
-                  className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/70 p-2.5"
+                  className={cn(
+                    'rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/70 p-2.5 transition-opacity',
+                    isInserted && 'opacity-75'
+                  )}
                 >
+                  {isInserted && (
+                    <div
+                      data-testid="teams-proposal-inserted-badge"
+                      className="mb-1.5 inline-flex items-center gap-1 rounded bg-ok/12 px-1.5 py-0.5 text-aux font-medium text-ok"
+                    >
+                      <CheckCircle2 size={11} aria-hidden="true" />
+                      <span>{t('teams.aiSidebar.insertedStatus')}</span>
+                    </div>
+                  )}
                   <p className="whitespace-pre-wrap break-words text-body text-ink-fg-1">
                     {draft.bodyMarkdown}
                   </p>
 
-                  {needsAudienceConfirm && (
+                  {draftCrossWarning && (
+                    <div
+                      data-testid="teams-proposal-cross-conv-warning"
+                      className="mt-2 flex items-start gap-1.5 rounded border border-warn/40 bg-warn/12 p-2 text-aux text-warn"
+                    >
+                      <ShieldAlert size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 break-words">
+                        {t('chat.teamsSendApproval.crossConvWarning', {
+                          detail:
+                            draftSafeSourceLabels.length > 0
+                              ? t('teams.proposals.crossConvReadSourcesDetail', {
+                                  sources: draftSafeSourceLabels.join(', ')
+                                })
+                              : t('teams.proposals.crossConvDefaultDetail')
+                        })}
+                      </span>
+                    </div>
+                  )}
+
+                  {draftSafeSourceLabels.length > 0 && (
+                    <div
+                      data-testid="teams-proposal-read-sources"
+                      className="mt-2 rounded border border-ink-border-soft bg-ink-2/70 px-2 py-1.5 text-aux text-ink-fg-2"
+                    >
+                      <div className="font-medium text-ink-fg-1">
+                        {t('teams.proposals.readSourcesTitle', {
+                          count: draftSafeSourceLabels.length
+                        })}
+                      </div>
+                      <ul className="mt-0.5 space-y-0.5 text-micro text-ink-fg-3">
+                        {draftSafeSourceLabels.map((label, idx) => (
+                          <li key={`${draftReadSources[idx] ?? idx}`} className="truncate">
+                            {label}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {draftUrls.length > 0 && (
+                    <div
+                      data-testid="teams-proposal-urls"
+                      className="mt-2 rounded border border-warn/30 bg-warn/10 px-2 py-1.5 text-aux"
+                    >
+                      <div className="flex items-center gap-1 font-medium text-warn">
+                        <Link2 size={11} aria-hidden="true" />
+                        <span>{t('teams.proposals.urlsTitle', { count: draftUrls.length })}</span>
+                      </div>
+                      <ul className="mt-0.5 space-y-0.5 font-mono text-micro text-ink-fg-1">
+                        {draftUrls.map((url) => (
+                          <li key={url} className="flex items-center gap-1 break-all">
+                            <ExternalLink size={10} className="shrink-0 text-warn" aria-hidden="true" />
+                            <span>{url}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {draftNeedsAudienceConfirm && (
                     <label className="mt-2 flex cursor-pointer items-start gap-2 rounded bg-warn/12 p-2 text-aux text-warn">
                       <input
                         type="checkbox"
@@ -405,10 +602,15 @@ export function TeamsAiSidebar({
                       />
                       <span>
                         <ShieldAlert size={12} className="mr-1 inline" aria-hidden="true" />
-                        {t('teams.proposals.audienceConfirmLabel', {
-                          name: convTitle,
-                          count: conversation?.memberCount ?? 0
-                        })}
+                        {draftRosterKnown === false &&
+                        draftMemberCount <= 10 &&
+                        !draft.hasExternalMembers &&
+                        !conversation?.hasExternalMembers
+                          ? t('teams.proposals.audienceConfirmUnknownLabel', { name: convTitle })
+                          : t('teams.proposals.audienceConfirmLabel', {
+                              name: convTitle,
+                              count: draftMemberCount
+                            })}
                       </span>
                     </label>
                   )}
@@ -419,7 +621,13 @@ export function TeamsAiSidebar({
                       size="sm"
                       variant="secondary"
                       data-testid="teams-proposal-insert-btn"
-                      onClick={() => onInsertDraft(draft)}
+                      onClick={() => {
+                        setInsertedProposalIds((prev) => ({
+                          ...prev,
+                          [draft.outboundId]: true
+                        }))
+                        onInsertDraft(draft)
+                      }}
                       className="h-6 gap-1 px-2 text-aux"
                     >
                       <FileInput size={11} aria-hidden="true" />
@@ -436,7 +644,8 @@ export function TeamsAiSidebar({
                       onClick={() =>
                         approveMutation.mutate({
                           outboundId: draft.outboundId,
-                          audienceConfirmed: needsAudienceConfirm ? confirmed : false
+                          audienceConfirmed: draftNeedsAudienceConfirm ? confirmed : false,
+                          ...(draftCrossWarning ? { crossConversationConfirmed: true } : {})
                         })
                       }
                       className="h-6 gap-1 px-2 text-aux"
@@ -515,8 +724,10 @@ export function TeamsAiSidebar({
                     </time>
                   </div>
                   <p className="mt-1 line-clamp-2 text-aux text-ink-fg-1">
-                    {item.triggerSenderName ? `${item.triggerSenderName}: ` : ''}
-                    {item.triggerPreview}
+                    {cleanTeamsHumanLabel(item.triggerSenderName)
+                      ? `${cleanTeamsHumanLabel(item.triggerSenderName)}: `
+                      : ''}
+                    {redactTeamsSensitiveUrls(item.triggerPreview)}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Button
@@ -636,7 +847,10 @@ export function TeamsAiSidebar({
                 disabled={generateDigestMutation.isPending}
                 onClick={() =>
                   generateDigestMutation.mutate({
+                    kind: unreadAfterId !== null ? 'unread' : 'today',
+                    both: unreadAfterId !== null && hasTodayMessages,
                     unreadAfterId,
+                    todayStartMs,
                     force: digests.length > 0,
                     manual: true
                   })
@@ -716,46 +930,64 @@ export function TeamsAiSidebar({
             {generateDigestMutation.isPending && (
               <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.digestGenerating')}</p>
             )}
-            {digests.map((digest) => (
-              <div
-                key={digest.id}
-                data-testid="teams-digest-card"
-                className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/50 p-2.5"
-              >
-                {digest.aiSummary && (
-                  <p className="whitespace-pre-wrap text-aux leading-relaxed text-ink-fg-1">
-                    {digest.aiSummary}
-                  </p>
-                )}
-                {digest.aiTopics && digest.aiTopics.length > 0 && (
-                  <ul className="mt-1.5 space-y-1 text-aux text-ink-fg-2">
-                    {digest.aiTopics.map((topic, idx) => (
-                      <li key={idx} className="border-l-2 border-coral/50 pl-2">
-                        {topic.title && <span className="font-medium text-ink-fg">{topic.title}: </span>}
-                        {topic.summary && <span>{topic.summary}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {digest.citations && digest.citations.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {digest.citations.map((cit) => (
-                      <button
-                        key={cit.messageId}
-                        type="button"
-                        data-testid="teams-digest-citation-btn"
-                        onClick={() => onJumpToMessage(cit.messageId)}
-                        className="rounded bg-coral/12 px-1.5 py-0.5 text-aux text-coral hover:bg-coral/20"
-                      >
-                        {cit.senderName
-                          ? `${cit.senderName} #${cit.messageId}`
-                          : t('teams.aiSidebar.digestCitation', { id: cit.messageId })}
-                      </button>
-                    ))}
+            {digests.map((digest) => {
+              const digestKind = digest.digestKind ?? 'unread'
+              return (
+                <div
+                  key={digest.id}
+                  data-testid="teams-digest-card"
+                  className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/50 p-2.5"
+                >
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span
+                      data-testid={`teams-digest-kind-${digestKind}`}
+                      className={cn(
+                        'rounded px-1.5 py-0.5 text-aux font-medium',
+                        digestKind === 'today'
+                          ? 'bg-coral/12 text-coral'
+                          : 'bg-ink-2 text-ink-fg-2'
+                      )}
+                    >
+                      {digestKind === 'today'
+                        ? t('teams.aiSidebar.todayDigestLabel')
+                        : t('teams.aiSidebar.unreadDigestLabel')}
+                    </span>
                   </div>
-                )}
-              </div>
-            ))}
+                  {digest.aiSummary && (
+                    <p className="whitespace-pre-wrap text-aux leading-relaxed text-ink-fg-1">
+                      {digest.aiSummary}
+                    </p>
+                  )}
+                  {digest.aiTopics && digest.aiTopics.length > 0 && (
+                    <ul className="mt-1.5 space-y-1 text-aux text-ink-fg-2">
+                      {digest.aiTopics.map((topic, idx) => (
+                        <li key={idx} className="border-l-2 border-coral/50 pl-2">
+                          {topic.title && <span className="font-medium text-ink-fg">{topic.title}: </span>}
+                          {topic.summary && <span>{topic.summary}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {digest.citations && digest.citations.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {digest.citations.map((cit) => (
+                        <button
+                          key={cit.messageId}
+                          type="button"
+                          data-testid="teams-digest-citation-btn"
+                          onClick={() => onJumpToMessage(cit.messageId)}
+                          className="rounded bg-coral/12 px-1.5 py-0.5 text-aux text-coral hover:bg-coral/20"
+                        >
+                          {cit.senderName
+                            ? `${cit.senderName} #${cit.messageId}`
+                            : t('teams.aiSidebar.digestCitation', { id: cit.messageId })}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </section>

@@ -67,7 +67,11 @@ import { useConnectorQuickRows } from '@shared/hooks/useConnectorQuickRows'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
-import { cleanTeamsHumanLabel, formatTeamsTimestamp } from '@shared/components/teams/teamsMessageHelpers'
+import {
+  cleanTeamsHumanLabel,
+  formatTeamsTimestamp,
+  redactTeamsSensitiveUrls
+} from '@shared/components/teams/teamsMessageHelpers'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { formatMatterDate } from '@shared/lib/matterDerive'
@@ -1402,7 +1406,9 @@ function TeamsTab({
             const title =
               cleanTeamsHumanLabel(conv.displayName) ||
               cleanTeamsHumanLabel(conv.topic) ||
-              conv.conversationId
+              t(`teams.untitled.${conv.chatType}`, {
+                defaultValue: t('teams.untitled.default')
+              })
             return (
               <PickerRow
                 key={externalKey}
@@ -1450,7 +1456,10 @@ function TeamsTab({
         >
           {messageRows.map(({ hit, externalKey }) => {
             const convTitle =
-              cleanTeamsHumanLabel(hit.conversationDisplayName) || hit.conversationId
+              cleanTeamsHumanLabel(hit.conversationDisplayName) ||
+              t(`teams.untitled.${hit.chatType}`, {
+                defaultValue: t('teams.untitled.default')
+              })
             const sender = cleanTeamsHumanLabel(hit.senderName)
             const msgTitle = `${convTitle} #${hit.messageId}`
             return (
@@ -1473,7 +1482,7 @@ function TeamsTab({
                     {sender ? `${sender} · ${convTitle}` : convTitle}
                   </span>
                   <span className="mt-0.5 block truncate text-meta text-ink-fg-2">
-                    {hit.snippet || hit.contentText}
+                    {redactTeamsSensitiveUrls(hit.snippet || hit.contentText)}
                   </span>
                   <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
                     {hit.sentAtMs ? formatTeamsTimestamp(hit.sentAtMs, i18n.language) : ''}
@@ -1498,7 +1507,9 @@ function TeamsTab({
             const title =
               cleanTeamsHumanLabel(conv.displayName) ||
               cleanTeamsHumanLabel(conv.topic) ||
-              conv.conversationId
+              t(`teams.untitled.${conv.chatType}`, {
+                defaultValue: t('teams.untitled.default')
+              })
             return (
               <PickerRow
                 key={externalKey}
@@ -1519,7 +1530,9 @@ function TeamsTab({
                   <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
                     {[
                       enumLabel(t, 'teams.chatType', conv.chatType, { onUnknown: 'generic' }).text,
-                      conv.lastMessagePreview || null
+                      conv.lastMessagePreview
+                        ? redactTeamsSensitiveUrls(conv.lastMessagePreview)
+                        : null
                     ]
                       .filter(Boolean)
                       .join(' · ')}

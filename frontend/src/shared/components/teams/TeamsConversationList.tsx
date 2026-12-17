@@ -45,6 +45,7 @@ import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
 import { useTeamsIpcStatus, useTeamsStatus } from './hooks'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsChannelsPopover } from './TeamsChannelsPopover'
+import { cleanTeamsHumanLabel, redactTeamsSensitiveUrls } from './teamsMessageHelpers'
 import { registerTeamsIdentity } from './teamsTabIdentity'
 
 const FILTERS: ReadonlyArray<{ id: TeamsConversationFilter; labelKey: string }> = [
@@ -78,7 +79,13 @@ function ConversationVirtualRow({
   const { t } = useTranslation()
   const conv = items[index]
   const selected = conv.conversationId === selectedId
-  const convTitle = conv.displayName || conv.topic || conv.conversationId
+  const fallbackTitle = t(`teams.untitled.${conv.chatType}`, {
+    defaultValue: t('teams.untitled.default')
+  })
+  const convTitle =
+    cleanTeamsHumanLabel(conv.displayName) ||
+    cleanTeamsHumanLabel(conv.topic) ||
+    fallbackTitle
   const isPartial =
     conv.syncPolicyEffective === 'mentions_only' || conv.syncPolicyEffective === 'metadata_only'
   const policyLabel = isPartial
@@ -135,7 +142,16 @@ function ConversationVirtualRow({
           </div>
 
           <p className="mt-0.5 truncate text-aux leading-snug text-ink-fg-3">
-            {conv.lastMessagePreview || t('teams.list.noPreview')}
+            {conv.hasDraft && conv.draftPreview ? (
+              <>
+                <span data-testid="teams-list-draft-prefix" className="mr-1 font-medium text-coral">
+                  {t('teams.list.draftPrefix')}
+                </span>
+                <span>{redactTeamsSensitiveUrls(conv.draftPreview)}</span>
+              </>
+            ) : (
+              redactTeamsSensitiveUrls(conv.lastMessagePreview) || t('teams.list.noPreview')
+            )}
           </p>
 
           {(conv.openAttentionCount > 0 || conv.unreadMentionCount > 0 || policyLabel !== null) && (
@@ -323,21 +339,30 @@ export function TeamsConversationList(): React.ReactElement {
 
   const handleSelectConv = useCallback(
     (conv: TeamsConversationSummaryDto) => {
+      const fallback = t(`teams.untitled.${conv.chatType}`, {
+        defaultValue: t('teams.untitled.default')
+      })
       selectConversation(conv.conversationId, {
-        title: conv.displayName || conv.topic || conv.conversationId
+        title:
+          cleanTeamsHumanLabel(conv.displayName) ||
+          cleanTeamsHumanLabel(conv.topic) ||
+          fallback
       })
     },
-    [selectConversation]
+    [selectConversation, t]
   )
 
   const handleSelectSearchHit = useCallback(
     (hit: TeamsSearchHitDto) => {
+      const fallback = t(`teams.untitled.${hit.chatType}`, {
+        defaultValue: t('teams.untitled.default')
+      })
       selectConversation(hit.conversationId, {
-        title: hit.conversationDisplayName || hit.conversationId,
+        title: cleanTeamsHumanLabel(hit.conversationDisplayName) || fallback,
         focusMessageId: hit.messageId
       })
     },
-    [selectConversation]
+    [selectConversation, t]
   )
 
   const items = useMemo(() => convsQ.data?.items ?? [], [convsQ.data?.items])
@@ -665,15 +690,20 @@ export function TeamsConversationList(): React.ReactElement {
                     >
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="truncate text-aux font-medium text-ink-fg">
-                          {hit.conversationDisplayName}
+                          {cleanTeamsHumanLabel(hit.conversationDisplayName) ||
+                            t(`teams.untitled.${hit.chatType}`, {
+                              defaultValue: t('teams.untitled.default')
+                            })}
                         </span>
                         <span className="shrink-0 font-mono text-micro text-ink-fg-3">
                           {formatRelativeTime(new Date(hit.sentAtMs).toISOString(), i18n.language)}
                         </span>
                       </div>
                       <div className="mt-0.5 truncate text-aux text-ink-fg-2">
-                        {hit.senderName ? `${hit.senderName}: ` : ''}
-                        {hit.snippet || hit.contentText}
+                        {cleanTeamsHumanLabel(hit.senderName)
+                          ? `${cleanTeamsHumanLabel(hit.senderName)}: `
+                          : ''}
+                        {redactTeamsSensitiveUrls(hit.snippet || hit.contentText)}
                       </div>
                     </button>
                   ))}

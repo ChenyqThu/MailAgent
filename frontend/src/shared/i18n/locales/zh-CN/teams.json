@@ -1,5 +1,13 @@
 {
   "teams": {
+    "untitled": {
+      "oneOnOne": "私聊会话",
+      "group": "未命名群聊",
+      "channel": "未命名频道",
+      "meeting": "未命名会议",
+      "notes": "个人备忘",
+      "default": "未命名 Teams 会话"
+    },
     "filters": {
       "ariaLabel": "会话筛选",
       "all": "全部",
@@ -67,6 +75,7 @@
     "list": {
       "unreadDot": "有未读消息",
       "noPreview": "暂无消息预览",
+      "draftPrefix": "[草稿]",
       "needsReply": "{count} 条待回复",
       "errorTitle": "无法加载 Teams 会话",
       "errorHint": "请检查后台服务连接后重试",
@@ -92,10 +101,12 @@
       "forbiddenNotice": "无权限访问此外部会话或会议聊天（已停止同步重试）"
     },
     "freshness": {
-      "quasiRealtime": "准实时同步（约 10–30 秒）",
-      "justSynced": "刚刚同步 · 约 10–30 秒刷新",
-      "secondsAgo": "{seconds} 秒前同步 · 约 10–30 秒刷新",
-      "minutesAgo": "{minutes} 分钟前同步 · 约 10–30 秒刷新",
+      "quasiRealtime": "实时同步已连接",
+      "justSynced": "刚刚同步",
+      "secondsAgo": "{seconds} 秒前同步",
+      "minutesAgo": "{minutes} 分钟前同步",
+      "hoursAgo": "{hours} 小时前同步",
+      "daysAgo": "{days} 天前同步",
       "paused": "Teams 同步已暂停",
       "throttled": "请求被限流，同步已暂时降频",
       "reauthRequired": "登录状态已失效，请前往设置重新登录"
@@ -104,6 +115,8 @@
       "loadOlder": "加载更早的历史消息",
       "loadOlderFailed": "加载更早消息失败",
       "unreadDivider": "以下为未读消息",
+      "scrollToBottom": "回到底部",
+      "scrollToNewMessages": "查看新消息",
       "loadErrorTitle": "消息流加载失败",
       "loadErrorHint": "请重试或检查本地存储状态",
       "emptyTitle": "暂无消息",
@@ -120,7 +133,11 @@
       "quoteReply": "引用回复",
       "replyInThread": "回复此主题",
       "aiDraftReply": "用 AI 拟定回复",
-      "aiDraftReplyPrompt": "请读取当前 Teams 会话上下文，针对 {sender} 的这条消息（message_id={messageId}：「{excerpt}」），先调用 teams_reply_propose 为我拟定一条得体回复草稿供我填入回复框（不要直接发送）。",
+      "aiDraftReplyPrompt": "请结合当前会话上下文，帮我拟定对消息 #{messageId} 的回复草稿（不要直接发送）。补充说明：",
+      "copy": "复制消息",
+      "copiedToast": "已复制消息内容",
+      "zoomPreview": "查看大图",
+      "lightboxClose": "关闭预览",
       "recall": "撤回消息",
       "meBadge": "我",
       "today": "今天",
@@ -153,6 +170,7 @@
       "cancelFailed": "撤销发送失败",
       "unknownReconcileHint": "正在向 Teams 确认发送结果，不会自动重发",
       "retry": "重试发送",
+      "retryAudienceConfirm": "确认向大群、含外部成员或成员未核实的会话重试发送",
       "retriedToast": "已重新加入发送队列",
       "retryFailed": "重试发送失败",
       "discard": "丢弃",
@@ -183,7 +201,7 @@
       "attachFile": "添加附件或图片",
       "channelAttachUnsupported": "频道消息暂不支持直接上传文件",
       "aiAssist": "AI 帮写",
-      "aiAssistDraftPrompt": "请读取当前 Teams 会话最新上下文，调用 teams_reply_propose 为我拟定一条回复草稿（不要直接发送）。",
+      "aiAssistDraftPrompt": "请结合当前会话最新消息，帮我拟定一条回复草稿（不要直接发送）。补充说明：",
       "uploadingAttachment": "正在暂存…",
       "attachmentTooLarge": "单个附件不能超过 15 MB",
       "attachFailed": "暂存附件失败",
@@ -217,6 +235,9 @@
     "attachment": {
       "saveToLibrary": "存入资料库",
       "savedToLibrary": "已存入资料库",
+      "inLibrary": "已在资料库",
+      "openInLibraryTip": "在资料库中查看此附件",
+      "openInTeamsTip": "在 Teams 中查看原附件",
       "savedToLibraryToast": "已将附件存入资料库",
       "alreadyInLibraryToast": "该附件已在资料库中",
       "saveToLibraryFailed": "存入资料库失败",
@@ -259,10 +280,12 @@
       "watchEnabledToast": "已开启群聊自动跟进关注",
       "watchDisabledToast": "已取消群聊关注",
       "watchFailed": "切换群聊关注失败",
-      "digestTitle": "未读对话摘要",
-      "digestEmpty": "暂无分段摘要（开启 AI 分析或产生新对话段后生成）",
-      "digestEmptyEnabled": "暂无分段摘要，可点击右上角「生成摘要」提炼近期对话",
-      "digestDisabledHint": "尚未开启自动摘要。开启后默认使用轻量模型（Haiku）分段提炼未读对话要点。",
+      "digestTitle": "对话摘要",
+      "unreadDigestLabel": "未读摘要",
+      "todayDigestLabel": "今日摘要",
+      "digestEmpty": "暂无对话摘要（开启 AI 分析或有新消息后自动生成）",
+      "digestEmptyEnabled": "暂无未读或今日消息摘要，有新消息时将自动更新",
+      "digestDisabledHint": "尚未开启自动摘要。开启后默认使用轻量模型（Haiku）提炼未读与今日对话要点。",
       "digestEnableAction": "开启未读对话摘要",
       "digestGenerate": "生成摘要",
       "digestRefresh": "刷新",
@@ -274,7 +297,8 @@
       "attentionTitle": "待我处理（{count}）",
       "attentionEmpty": "当前没有待处理事项",
       "proposalsTitle": "Agent 建议草稿（{count}）",
-      "proposalsEmpty": "暂无 Agent 建议回复"
+      "proposalsEmpty": "暂无 Agent 建议回复",
+      "insertedStatus": "已填入输入框 · 发送后自动移除"
     },
     "attention": {
       "reason": {
@@ -299,8 +323,14 @@
       "approvedToast": "建议回复已加入发送队列",
       "approveFailed": "批准发送失败",
       "discard": "丢弃",
-      "audienceConfirmRequired": "此会话含外部成员或超过 10 人，请先勾选确认再发送",
+      "consumedCompleted": "已填入输入框并发送",
+      "approvedCompleted": "已批准并加入发送队列",
+      "discardedCompleted": "草稿已移除",
+      "audienceConfirmRequired": "此会话含外部成员、超过 10 人或成员名单未核验，请先勾选确认再发送",
       "audienceConfirmLabel": "确认发送至「{name}」（{count} 人）",
+      "audienceConfirmUnknownLabel": "成员名单尚未完全核验，确认发送至「{name}」",
+      "readSourcesTitle": "引用上下文来源（{count}）",
+      "urlsTitle": "检测到外发链接（{count}）",
       "crossConvReadSourcesDetail": "内容来源于其他已读会话（{sources}），未在目标会话中读取",
       "crossConvDefaultDetail": "消息引用的信息未从当前目标会话读取，请注意勿外泄敏感内容"
     },
@@ -368,6 +398,36 @@
       "unfollowedToast": "已取消关注（切换为仅同步提及）",
       "followFailed": "更新频道关注状态失败",
       "empty": "暂无已加入的 Teams 频道"
+    },
+    "convSearch": {
+      "toggleTip": "搜索本会话消息",
+      "placeholder": "搜索本会话消息…",
+      "closeTip": "关闭会话搜索",
+      "noResults": "此会话中未找到匹配消息",
+      "resultCount": "{count} 条匹配",
+      "searchRemote": "含云端历史",
+      "errorTitle": "会话内搜索失败"
+    },
+    "members": {
+      "toggleTip": "会话成员",
+      "title": "会话成员（{count}）",
+      "refreshTip": "刷新成员列表",
+      "filterPlaceholder": "筛选成员姓名或邮箱…",
+      "empty": "暂无已同步成员",
+      "mentionAction": "@提及",
+      "dmAction": "发私信",
+      "dmFailed": "打开私聊失败",
+      "dmOpenedToast": "已切换到单聊会话",
+      "addMemberToggle": "添加成员",
+      "addSearchPlaceholder": "搜索同事姓名或邮箱添加到群聊…",
+      "addSearchEmpty": "未找到匹配的联系人",
+      "alreadyMember": "已在群中",
+      "shareHistoryAll": "共享全部聊天记录",
+      "shareHistoryNone": "不共享历史记录",
+      "addConfirm": "添加到群聊（{count}）",
+      "addedToast": "已添加成员到群聊",
+      "addFailed": "添加成员失败",
+      "manageInTeams": "在 Teams 中管理成员"
     }
   }
 }

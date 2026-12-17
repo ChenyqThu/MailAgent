@@ -81,7 +81,7 @@ export function parseTeamsReactions(raw: unknown): TeamsReactionItem[] {
 const SAFE_TEAMS_URI_REGEXP = /^(?:https?:|mailto:|tel:|\/api\/teams\/media\/)/i
 
 export const TEAMS_RICH_HTML_CLASS =
-  '[&_b]:font-semibold [&_strong]:font-semibold [&_i]:italic [&_em]:italic [&_u]:underline [&_s]:line-through [&_del]:line-through [&_mark]:rounded-sm [&_mark]:bg-warn/25 [&_mark]:px-0.5 [&_mark]:text-ink-fg [&_code]:rounded [&_code]:bg-ink-3 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_pre]:my-1.5 [&_pre]:overflow-x-auto [&_pre]:rounded-[var(--r-ctl)] [&_pre]:border [&_pre]:border-ink-border-soft [&_pre]:bg-ink-2 [&_pre]:p-2.5 [&_pre]:text-micro [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:text-coral [&_a]:underline [&_blockquote]:my-1.5 [&_blockquote]:rounded-[var(--r-ctl)] [&_blockquote]:border-l-2 [&_blockquote]:border-ink-border [&_blockquote]:bg-ink-2/80 [&_blockquote]:px-3 [&_blockquote]:py-1.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-0.5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:my-1.5 [&_table]:border-collapse [&_td]:border [&_td]:border-ink-border-soft [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-ink-border-soft [&_th]:bg-ink-3 [&_th]:px-2 [&_th]:py-1'
+  '[&_b]:font-semibold [&_strong]:font-semibold [&_i]:italic [&_em]:italic [&_u]:underline [&_s]:line-through [&_del]:line-through [&_mark]:rounded-sm [&_mark]:bg-warn/25 [&_mark]:px-0.5 [&_mark]:text-ink-fg [&_code]:rounded [&_code]:bg-ink-3 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_pre]:my-1.5 [&_pre]:overflow-x-auto [&_pre]:rounded-[var(--r-ctl)] [&_pre]:border [&_pre]:border-ink-border-soft [&_pre]:bg-ink-2 [&_pre]:p-2.5 [&_pre]:text-micro [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:text-coral [&_a]:underline [&_blockquote]:my-1.5 [&_blockquote]:rounded-[var(--r-ctl)] [&_blockquote]:border-l-2 [&_blockquote]:border-ink-border [&_blockquote]:bg-ink-2/80 [&_blockquote]:px-3 [&_blockquote]:py-1.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-0.5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:my-1.5 [&_table]:border-collapse [&_td]:border [&_td]:border-ink-border-soft [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-ink-border-soft [&_th]:bg-ink-3 [&_th]:px-2 [&_th]:py-1 [&_img]:cursor-zoom-in [&_[data-teams-mention="1"]]:inline-block [&_[data-teams-mention="1"]]:rounded [&_[data-teams-mention="1"]]:bg-coral/12 [&_[data-teams-mention="1"]]:px-1 [&_[data-teams-mention="1"]]:font-medium [&_[data-teams-mention="1"]]:text-coral [&_[data-teams-mention-me="1"]]:bg-coral/20 [&_[data-teams-mention-me="1"]]:font-semibold [&_[data-teams-mention-me="1"]]:ring-1 [&_[data-teams-mention-me="1"]]:ring-coral/35'
 
 const INLINE_SKIP_TAGS = new Set(['CODE', 'PRE', 'A', 'SCRIPT', 'STYLE', 'TEXTAREA'])
 const INLINE_MARKDOWN_TOKEN_RE =
@@ -305,7 +305,8 @@ export function sanitizeTeamsHtml(
 ): string {
   const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
-    ADD_TAGS: ['mark'],
+    ADD_TAGS: ['mark', 'at'],
+    ADD_ATTR: ['itemtype', 'itemid', 'data-teams-mention', 'data-teams-mention-me'],
     FORBID_TAGS: [
       'iframe',
       'object',
@@ -365,8 +366,31 @@ export function sanitizeTeamsHtml(
 
     const links = Array.from(doc.body.querySelectorAll('a'))
     for (const link of links) {
+      const href = (link.getAttribute('href') ?? '').trim()
+      if (href && isSensitiveTeamsUrl(href)) {
+        const text = (link.textContent ?? '').trim()
+        const safeText = isSensitiveTeamsUrl(text) ? '[Teams 链接]' : redactTeamsSensitiveUrls(text)
+        link.replaceWith(doc.createTextNode(safeText || '[Teams 链接]'))
+        continue
+      }
       link.setAttribute('target', '_blank')
       link.setAttribute('rel', 'noopener noreferrer')
+    }
+
+    const rawMentions = Array.from(
+      doc.body.querySelectorAll('at, span[itemtype*="Mention"], span[data-teams-mention="1"]')
+    )
+    for (const mNode of rawMentions) {
+      const label = (mNode.textContent ?? '').trim().replace(/^@+/, '')
+      if (!label) continue
+      const pill = doc.createElement('span')
+      pill.setAttribute('data-teams-mention', '1')
+      pill.setAttribute(
+        'data-teams-mention-me',
+        mNode.getAttribute('data-teams-mention-me') === '1' ? '1' : '0'
+      )
+      pill.textContent = `@${label}`
+      mNode.replaceWith(pill)
     }
 
     upgradeInlineMarkdownNodes(doc, doc.body)
@@ -688,12 +712,63 @@ export function formatBytesShort(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** Reject raw Teams MRIs / thread IDs (8:orgid:, 19:, 28:, 48:) from human display slots. */
+const SENSITIVE_TEAMS_URL_RE = /https?:\/\/[^\s<>"')[\]]+/gi
+const SENSITIVE_TEAMS_PARAM_RE = /(?:[?&#]|^)(?:skypetoken|access_token|tempauth|graphtoken)=/i
+const SENSITIVE_TEAMS_HOSTS = new Set([
+  'sharepoint.com',
+  'sharepoint-df.com',
+  'asyncgw.teams.microsoft.com',
+  'asm.skype.com',
+  'ng.msg.teams.microsoft.com',
+  'svc.skype.com'
+])
+const SENSITIVE_TEAMS_SUFFIXES = [
+  '.sharepoint.com',
+  '.sharepoint-df.com',
+  '.asyncgw.teams.microsoft.com',
+  '.asm.skype.com',
+  '.ng.msg.teams.microsoft.com',
+  '.svc.skype.com'
+]
+
+function isSensitiveTeamsUrl(url: string): boolean {
+  if (!url) return false
+  if (SENSITIVE_TEAMS_PARAM_RE.test(url)) return true
+  try {
+    const host = new URL(url).hostname.trim().toLowerCase().replace(/\.+$/, '')
+    if (!host) return false
+    if (SENSITIVE_TEAMS_HOSTS.has(host)) return true
+    return SENSITIVE_TEAMS_SUFFIXES.some((s) => host.endsWith(s))
+  } catch {
+    return true
+  }
+}
+
+/** Redact SharePoint / AsyncGW / AMS / token-bearing URLs from Teams text before display. */
+export function redactTeamsSensitiveUrls(
+  value: string | null | undefined,
+  placeholder = '[Teams 链接]'
+): string {
+  const text = value ?? ''
+  if (!text) return ''
+  return text.replace(SENSITIVE_TEAMS_URL_RE, (matched) => {
+    const stripped = matched.replace(/[.,;:!?]+$/, '')
+    const suffix = matched.slice(stripped.length)
+    if (!stripped) return matched
+    return isSensitiveTeamsUrl(stripped) ? `${placeholder}${suffix}` : matched
+  })
+}
+
+const RAW_TEAMS_ID_EMBED_RE = /(?:8:orgid:|8:teamsvisitor:|8:live:|8:spool:|8:acs:|19:|28:|48:)\S+/i
+
+/** Reject raw Teams MRIs / thread IDs (8:orgid:, 19:, 28:, 48:) and redact sensitive URLs. */
 export function cleanTeamsHumanLabel(value: string | null | undefined): string | null {
   const s = (value ?? '').trim()
   if (!s) return null
   if (/^(?:8:|19:|28:|48:)/i.test(s)) return null
-  return s
+  if (RAW_TEAMS_ID_EMBED_RE.test(s)) return null
+  const redacted = redactTeamsSensitiveUrls(s).trim()
+  return redacted || null
 }
 
 /** Optional router navigation hook safe in router-less component unit tests. */

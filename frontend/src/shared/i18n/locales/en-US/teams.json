@@ -1,5 +1,13 @@
 {
   "teams": {
+    "untitled": {
+      "oneOnOne": "Private Chat",
+      "group": "Untitled Group Chat",
+      "channel": "Untitled Channel",
+      "meeting": "Untitled Meeting",
+      "notes": "Personal Notes",
+      "default": "Untitled Teams Chat"
+    },
     "filters": {
       "ariaLabel": "Conversation filters",
       "all": "All",
@@ -67,6 +75,7 @@
     "list": {
       "unreadDot": "Unread messages",
       "noPreview": "No message preview",
+      "draftPrefix": "[Draft]",
       "needsReply": "{count, plural, one {# needs reply} other {# needs reply}}",
       "errorTitle": "Couldn't load Teams conversations",
       "errorHint": "Check local background service status and retry",
@@ -92,10 +101,12 @@
       "forbiddenNotice": "Access forbidden for this external chat or meeting (retries paused)"
     },
     "freshness": {
-      "quasiRealtime": "Quasi-realtime (~10–30s refresh)",
-      "justSynced": "Synced just now · ~10–30s refresh",
-      "secondsAgo": "Synced {seconds}s ago · ~10–30s refresh",
-      "minutesAgo": "Synced {minutes}m ago · ~10–30s refresh",
+      "quasiRealtime": "Live sync active",
+      "justSynced": "Synced just now",
+      "secondsAgo": "Synced {seconds}s ago",
+      "minutesAgo": "Synced {minutes}m ago",
+      "hoursAgo": "Synced {hours}h ago",
+      "daysAgo": "Synced {days}d ago",
       "paused": "Teams sync paused",
       "throttled": "Rate limited — sync throttled",
       "reauthRequired": "Sign-in expired — re-authenticate in Settings"
@@ -104,6 +115,8 @@
       "loadOlder": "Load older messages",
       "loadOlderFailed": "Failed to load older messages",
       "unreadDivider": "New messages",
+      "scrollToBottom": "Scroll to bottom",
+      "scrollToNewMessages": "New messages",
       "loadErrorTitle": "Failed to load messages",
       "loadErrorHint": "Retry or check local storage",
       "emptyTitle": "No messages yet",
@@ -120,7 +133,11 @@
       "quoteReply": "Quote reply",
       "replyInThread": "Reply to thread",
       "aiDraftReply": "Draft reply with AI",
-      "aiDraftReplyPrompt": "Read this Teams conversation and call teams_reply_propose to draft a reply for me (do not send) addressing {sender}'s message (message_id={messageId}: \"{excerpt}\").",
+      "aiDraftReplyPrompt": "Based on this conversation's context, draft a reply to message #{messageId} for me (do not send). Additional context: ",
+      "copy": "Copy message",
+      "copiedToast": "Message copied",
+      "zoomPreview": "View full image",
+      "lightboxClose": "Close preview",
       "recall": "Recall / delete",
       "meBadge": "You",
       "today": "Today",
@@ -153,6 +170,7 @@
       "cancelFailed": "Failed to cancel send",
       "unknownReconcileHint": "Confirming send outcome with Teams — never auto-retried",
       "retry": "Retry",
+      "retryAudienceConfirm": "Confirm sending to large, external, or unverified audience",
       "retriedToast": "Re-queued for sending",
       "retryFailed": "Failed to retry message",
       "discard": "Discard",
@@ -183,7 +201,7 @@
       "attachFile": "Attach files or images",
       "channelAttachUnsupported": "Channel threads do not support file uploads yet",
       "aiAssist": "AI Draft",
-      "aiAssistDraftPrompt": "Read the latest messages in this Teams conversation and call teams_reply_propose to draft a reply for me (do not send).",
+      "aiAssistDraftPrompt": "Based on the latest messages in this conversation, draft a reply for me (do not send). Additional context: ",
       "uploadingAttachment": "Staging…",
       "attachmentTooLarge": "Attachments must be 15 MB or smaller",
       "attachFailed": "Failed to stage attachment",
@@ -217,6 +235,9 @@
     "attachment": {
       "saveToLibrary": "Save to Library",
       "savedToLibrary": "Saved to Library",
+      "inLibrary": "In Library",
+      "openInLibraryTip": "View this attachment in Library",
+      "openInTeamsTip": "Open original attachment in Teams",
       "savedToLibraryToast": "Attachment saved to Library",
       "alreadyInLibraryToast": "Attachment is already in Library",
       "saveToLibraryFailed": "Failed to save attachment to Library",
@@ -260,9 +281,11 @@
       "watchDisabledToast": "Group watch paused",
       "watchFailed": "Failed to toggle group watch",
       "digestTitle": "Conversation Digests",
-      "digestEmpty": "No digest segments yet",
-      "digestEmptyEnabled": "No segment digests yet. Click \"Summarize\" above to summarize recent messages.",
-      "digestDisabledHint": "Unread digests are turned off. Enable to summarize unread segments with a lightweight model (Haiku).",
+      "unreadDigestLabel": "Unread Digest",
+      "todayDigestLabel": "Today's Digest",
+      "digestEmpty": "No digest summaries yet",
+      "digestEmptyEnabled": "No unread or today's messages to summarize yet",
+      "digestDisabledHint": "Digests are turned off. Enable to summarize unread and today's messages with a lightweight model (Haiku).",
       "digestEnableAction": "Enable unread digests",
       "digestGenerate": "Summarize",
       "digestRefresh": "Refresh",
@@ -274,7 +297,8 @@
       "attentionTitle": "Needs Reply ({count})",
       "attentionEmpty": "No open attention items",
       "proposalsTitle": "Agent Proposed Drafts ({count})",
-      "proposalsEmpty": "No proposed drafts"
+      "proposalsEmpty": "No proposed drafts",
+      "insertedStatus": "In composer · removed on send"
     },
     "attention": {
       "reason": {
@@ -299,8 +323,14 @@
       "approvedToast": "Approved draft queued for sending",
       "approveFailed": "Failed to approve draft",
       "discard": "Discard",
-      "audienceConfirmRequired": "Large (>10) or external audience requires explicit confirmation",
+      "consumedCompleted": "Inserted & sent",
+      "approvedCompleted": "Approved & queued",
+      "discardedCompleted": "Draft removed",
+      "audienceConfirmRequired": "Large (>10), external, or unverified-roster audience requires explicit confirmation",
       "audienceConfirmLabel": "Confirm sending to \"{name}\" ({count} members)",
+      "audienceConfirmUnknownLabel": "Member roster not yet verified — confirm sending to \"{name}\"",
+      "readSourcesTitle": "Read sources ({count})",
+      "urlsTitle": "Outbound URLs ({count})",
       "crossConvReadSourcesDetail": "Context read from other conversations ({sources}) rather than this target chat",
       "crossConvDefaultDetail": "Context was not read from the target conversation; verify nothing confidential leaks across chats"
     },
@@ -368,6 +398,36 @@
       "unfollowedToast": "Channel unfollowed (mentions only)",
       "followFailed": "Failed to update channel follow state",
       "empty": "No joined Teams channels found"
+    },
+    "convSearch": {
+      "toggleTip": "Search in conversation",
+      "placeholder": "Search messages in this chat…",
+      "closeTip": "Close search",
+      "noResults": "No matching messages in this chat",
+      "resultCount": "{count, plural, one {# match} other {# matches}}",
+      "searchRemote": "Include Teams history",
+      "errorTitle": "In-conversation search failed"
+    },
+    "members": {
+      "toggleTip": "Conversation members",
+      "title": "Members ({count})",
+      "refreshTip": "Refresh members",
+      "filterPlaceholder": "Filter members…",
+      "empty": "No synced members yet",
+      "mentionAction": "@Mention",
+      "dmAction": "Direct message",
+      "dmFailed": "Failed to open direct chat",
+      "dmOpenedToast": "Switched to 1:1 chat",
+      "addMemberToggle": "Add member",
+      "addSearchPlaceholder": "Search name or email to add…",
+      "addSearchEmpty": "No matching people found",
+      "alreadyMember": "Already in chat",
+      "shareHistoryAll": "Include all chat history",
+      "shareHistoryNone": "Don't include chat history",
+      "addConfirm": "Add ({count})",
+      "addedToast": "Added member(s) to group chat",
+      "addFailed": "Failed to add member",
+      "manageInTeams": "Manage members in Teams"
     }
   }
 }
