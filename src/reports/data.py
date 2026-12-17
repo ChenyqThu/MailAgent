@@ -533,13 +533,14 @@ _TEAMS_CHAT_TYPE_FALLBACK = {
 
 
 def sanitize_teams_human_label(raw: Any, fallback: str = "") -> str:
-    """Strip raw Teams MRI / thread IDs (``19:...``, ``8:orgid:...``) from display labels."""
+    """Strip raw Teams MRI / thread IDs (``19:...``, ``8:orgid:...``) and sensitive URLs from display labels."""
     from src.teams.normalizer import _RAW_MRI_RE, _clean_human_name
+    from src.teams.public_sanitize import clean_teams_public_label
 
-    s = str(raw or "").strip()
-    if not s:
+    cleaned_public = clean_teams_public_label(raw, fallback="")
+    if not cleaned_public:
         return fallback
-    cleaned = _clean_human_name(s)
+    cleaned = _clean_human_name(cleaned_public)
     if not cleaned:
         return fallback
     stripped = _RAW_MRI_RE.sub("", cleaned).strip(" ·,-")
@@ -702,6 +703,7 @@ def fetch_teams_report_context(
 
     from src.teams.db import resolve_teams_db_path
     from src.teams.normalizer import parse_timestamp_ms
+    from src.teams.public_sanitize import redact_teams_sensitive_urls
 
     if not is_teams_runtime_enabled(sync_store_db_path, enabled=enabled):
         return None
@@ -728,6 +730,19 @@ def fetch_teams_report_context(
         if has_digest is None:
             return None
 
+        acct_row = conn.execute(
+            """
+            SELECT account_id
+              FROM teams_account
+             WHERE auth_state != 'disconnected'
+             ORDER BY updated_at_ms DESC
+             LIMIT 1
+            """
+        ).fetchone()
+        if acct_row is None or not acct_row["account_id"]:
+            return None
+        active_account_id = str(acct_row["account_id"])
+
         title_cache: Dict[str, str] = {}
 
         if win_start_ms is not None and win_end_ms is not None:
@@ -739,14 +754,15 @@ def fetch_teams_report_context(
                        d.status, d.created_at_ms, d.updated_at_ms,
                        c.display_name, c.topic, c.team_name, c.chat_type
                   FROM teams_digest d
-                  LEFT JOIN teams_conversation c
+                  JOIN teams_conversation c
                     ON c.account_id = d.account_id AND c.conversation_id = d.conversation_id
-                 WHERE d.updated_at_ms >= ? AND d.created_at_ms <= ?
-                   AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                 WHERE d.account_id = ?
+                   AND d.updated_at_ms >= ? AND d.created_at_ms <= ?
+                   AND c.ai_policy != 'disabled'
                  ORDER BY d.updated_at_ms DESC, d.id DESC
                  LIMIT ?
                 """,
-                (win_start_ms, win_end_ms, max(1, int(digest_limit))),
+                (active_account_id, win_start_ms, win_end_ms, max(1, int(digest_limit))),
             ).fetchall()
         else:
             digest_rows = conn.execute(
@@ -757,24 +773,27 @@ def fetch_teams_report_context(
                        d.status, d.created_at_ms, d.updated_at_ms,
                        c.display_name, c.topic, c.team_name, c.chat_type
                   FROM teams_digest d
-                  LEFT JOIN teams_conversation c
+                  JOIN teams_conversation c
                     ON c.account_id = d.account_id AND c.conversation_id = d.conversation_id
-                 WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                 WHERE d.account_id = ?
+                   AND c.ai_policy != 'disabled'
                  ORDER BY d.updated_at_ms DESC, d.id DESC
                  LIMIT ?
                 """,
-                (max(1, int(digest_limit)),),
+                (active_account_id, max(1, int(digest_limit))),
             ).fetchall()
 
         open_cnt_row = conn.execute(
             """
             SELECT COUNT(*) AS cnt
               FROM teams_attention a
-              LEFT JOIN teams_conversation c
+              JOIN teams_conversation c
                 ON c.account_id = a.account_id AND c.conversation_id = a.conversation_id
-             WHERE a.state = 'open'
-               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
-            """
+             WHERE a.account_id = ?
+               AND a.state = 'open'
+               AND c.ai_policy != 'disabled'
+            """,
+            (active_account_id,),
         ).fetchone()
         attention_open_count = int(open_cnt_row["cnt"]) if open_cnt_row else 0
 
@@ -784,25 +803,26 @@ def fetch_teams_report_context(
                    c.display_name, c.topic, c.team_name, c.chat_type,
                    m.sender_name, m.content_text
               FROM teams_attention a
-              LEFT JOIN teams_conversation c
+              JOIN teams_conversation c
                 ON c.account_id = a.account_id AND c.conversation_id = a.conversation_id
               LEFT JOIN teams_message m
                 ON m.account_id = a.account_id
                AND m.conversation_id = a.conversation_id
                AND m.message_id = a.trigger_message_id
-             WHERE a.state = 'open'
-               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+             WHERE a.account_id = ?
+               AND a.state = 'open'
+               AND c.ai_policy != 'disabled'
              ORDER BY a.updated_at_ms DESC, a.id DESC
              LIMIT ?
             """,
-            (max(1, int(attention_limit)),),
+            (active_account_id, max(1, int(attention_limit))),
         ).fetchall()
 
         msg_where = (
-            "m.deleted_at_ms IS NULL AND m.kind NOT IN ('system', 'call') "
-            "AND COALESCE(c.ai_policy, 'enabled') != 'disabled'"
+            "m.account_id = ? AND m.deleted_at_ms IS NULL AND m.kind NOT IN ('system', 'call') "
+            "AND c.ai_policy != 'disabled'"
         )
-        msg_params: List[Any] = []
+        msg_params: List[Any] = [active_account_id]
         if win_start_ms is not None and win_end_ms is not None:
             msg_where += " AND m.sent_at_ms >= ? AND m.sent_at_ms <= ?"
             msg_params.extend([win_start_ms, win_end_ms])
@@ -815,7 +835,7 @@ def fetch_teams_report_context(
                    COUNT(m.id) AS message_count,
                    MAX(m.sent_at_ms) AS last_message_at_ms
               FROM teams_message m
-              LEFT JOIN teams_conversation c
+              JOIN teams_conversation c
                 ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
              WHERE {msg_where}
              GROUP BY m.account_id, m.conversation_id
@@ -828,6 +848,7 @@ def fetch_teams_report_context(
         digests: List[Dict[str, Any]] = []
         for r in digest_rows:
             d = dict(r)
+            d["summary_text"] = redact_teams_sensitive_urls(d.get("summary_text") or "")
             d["title"] = _resolve_teams_conv_title(
                 conn,
                 account_id=d.get("account_id"),
@@ -843,6 +864,7 @@ def fetch_teams_report_context(
         attention_items: List[Dict[str, Any]] = []
         for r in attention_rows:
             a = dict(r)
+            a["content_text"] = redact_teams_sensitive_urls(a.get("content_text") or "")
             a["title"] = _resolve_teams_conv_title(
                 conn,
                 account_id=a.get("account_id"),
@@ -888,15 +910,16 @@ def fetch_teams_report_context(
                     """
                     SELECT COUNT(*) AS cnt
                       FROM teams_transcript t
-                      LEFT JOIN teams_conversation c
+                      JOIN teams_conversation c
                         ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
-                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                     WHERE t.account_id = ?
+                       AND c.ai_policy != 'disabled'
                        AND (
                            (t.recording_start_ms >= ? AND t.recording_start_ms <= ?)
                            OR (t.ingested_at_ms >= ? AND t.ingested_at_ms <= ?)
                        )
                     """,
-                    (win_start_ms, win_end_ms, win_start_ms, win_end_ms),
+                    (active_account_id, win_start_ms, win_end_ms, win_start_ms, win_end_ms),
                 ).fetchone()
                 tr_rows = conn.execute(
                     """
@@ -905,9 +928,10 @@ def fetch_teams_report_context(
                            t.entry_count, t.speakers_json,
                            c.display_name, c.topic, c.team_name, c.chat_type
                       FROM teams_transcript t
-                      LEFT JOIN teams_conversation c
+                      JOIN teams_conversation c
                         ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
-                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                     WHERE t.account_id = ?
+                       AND c.ai_policy != 'disabled'
                        AND (
                            (t.recording_start_ms >= ? AND t.recording_start_ms <= ?)
                            OR (t.ingested_at_ms >= ? AND t.ingested_at_ms <= ?)
@@ -915,17 +939,19 @@ def fetch_teams_report_context(
                      ORDER BY t.recording_start_ms DESC, t.id DESC
                      LIMIT 5
                     """,
-                    (win_start_ms, win_end_ms, win_start_ms, win_end_ms),
+                    (active_account_id, win_start_ms, win_end_ms, win_start_ms, win_end_ms),
                 ).fetchall()
             else:
                 tr_cnt_row = conn.execute(
                     """
                     SELECT COUNT(*) AS cnt
                       FROM teams_transcript t
-                      LEFT JOIN teams_conversation c
+                      JOIN teams_conversation c
                         ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
-                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
-                    """
+                     WHERE t.account_id = ?
+                       AND c.ai_policy != 'disabled'
+                    """,
+                    (active_account_id,),
                 ).fetchone()
                 tr_rows = conn.execute(
                     """
@@ -934,12 +960,14 @@ def fetch_teams_report_context(
                            t.entry_count, t.speakers_json,
                            c.display_name, c.topic, c.team_name, c.chat_type
                       FROM teams_transcript t
-                      LEFT JOIN teams_conversation c
+                      JOIN teams_conversation c
                         ON c.account_id = t.account_id AND c.conversation_id = t.thread_id
-                     WHERE COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                     WHERE t.account_id = ?
+                       AND c.ai_policy != 'disabled'
                      ORDER BY t.recording_start_ms DESC, t.id DESC
                      LIMIT 5
-                    """
+                    """,
+                    (active_account_id,),
                 ).fetchall()
             transcripts_archived_count = int(tr_cnt_row["cnt"]) if tr_cnt_row else 0
             for tr in tr_rows:
@@ -987,14 +1015,15 @@ def fetch_teams_report_context(
                   FROM teams_conversation c
                   JOIN teams_message m
                     ON m.account_id = c.account_id AND m.conversation_id = c.conversation_id
-                 WHERE c.chat_type = 'meeting'
-                   AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                 WHERE c.account_id = ?
+                   AND c.chat_type = 'meeting'
+                   AND c.ai_policy != 'disabled'
                    AND m.deleted_at_ms IS NULL
                    AND m.sent_at_ms >= ? AND m.sent_at_ms <= ?
                  GROUP BY c.account_id, c.conversation_id
                  ORDER BY last_at_ms DESC
                 """,
-                (win_start_ms, win_end_ms),
+                (active_account_id, win_start_ms, win_end_ms),
             ).fetchall()
         else:
             mtg_rows = conn.execute(
@@ -1004,12 +1033,14 @@ def fetch_teams_report_context(
                   FROM teams_conversation c
                   JOIN teams_message m
                     ON m.account_id = c.account_id AND m.conversation_id = c.conversation_id
-                 WHERE c.chat_type = 'meeting'
-                   AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+                 WHERE c.account_id = ?
+                   AND c.chat_type = 'meeting'
+                   AND c.ai_policy != 'disabled'
                    AND m.deleted_at_ms IS NULL
                  GROUP BY c.account_id, c.conversation_id
                  ORDER BY last_at_ms DESC
-                """
+                """,
+                (active_account_id,),
             ).fetchall()
 
         meeting_thread_ids = set(seen_meeting_threads)

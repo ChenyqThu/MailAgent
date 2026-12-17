@@ -183,7 +183,7 @@ def test_governance_prompt_and_spec_conditional_on_teams(tmp_path, monkeypatch):
     assert "Teams 协作背景参考" in spec_on["prompt"]["taskPrompt"]
     assert "email_metadata.message_id" in spec_on["prompt"]["taskPrompt"]
 
-    # 3. Non-empty teams_context_text wraps in <UNTRUSTED_TEAMS_MESSAGE>
+    # 3. Non-empty teams_context_text wraps in <UNTRUSTED_TEAMS_MESSAGE> ONLY when Teams is enabled
     prompt_ctx = governance._effective_prompt(
         teams_context_text="Recent Teams message from Alice",
         use_teams=True,
@@ -192,11 +192,35 @@ def test_governance_prompt_and_spec_conditional_on_teams(tmp_path, monkeypatch):
     assert "<UNTRUSTED_TEAMS_MESSAGE" in prompt_ctx
     assert "</UNTRUSTED_TEAMS_MESSAGE>" in prompt_ctx
 
+    # 4. P2-05: Disabled Teams emits ZERO Teams guidance or context even if teams_context_text is passed
+    prompt_ctx_disabled = governance._effective_prompt(
+        teams_context_text="Recent Teams message from Alice",
+        use_teams=False,
+        sync_store_db_path=str(sync_db),
+    )
+    assert "Teams" not in prompt_ctx_disabled
+    assert "teams_" not in prompt_ctx_disabled
+    assert "UNTRUSTED_TEAMS_MESSAGE" not in prompt_ctx_disabled
 
-def test_agent_templates_include_teams_skill_with_graceful_fallback():
+
+def test_agent_templates_conditional_teams_and_canonical_tools():
+    from src.agents.agent_templates import get_agent_template
+
     for key in ("meeting_prep", "followup_tracker", "meeting_scribe"):
-        tpl = AGENT_TEMPLATES[key]
-        assert "teams" in tpl["tool_policy"]["skills"], key
-        assert "Teams" in tpl["prompt"] or "teams" in tpl["prompt"]
-        assert "不可用" in tpl["prompt"] or "未接入 Teams" in tpl["prompt"]
-        assert "不得报错" in tpl["prompt"]
+        # Disabled / static base template -> zero Teams prompt text & zero 'teams' skill
+        base_tpl = AGENT_TEMPLATES[key]
+        assert "teams" not in base_tpl["tool_policy"]["skills"], key
+        assert "Teams" not in base_tpl["prompt"]
+        assert "teams_" not in base_tpl["prompt"]
+        assert "teams_meeting_transcript_get" not in base_tpl["prompt"]
+
+        off_tpl = get_agent_template(key, teams_enabled=False)
+        assert "teams" not in off_tpl["tool_policy"]["skills"]
+        assert "Teams" not in off_tpl["prompt"]
+
+        # Enabled -> includes 'teams' skill and canonical gateway tool names only
+        on_tpl = get_agent_template(key, teams_enabled=True)
+        assert "teams" in on_tpl["tool_policy"]["skills"], key
+        assert "Teams" in on_tpl["prompt"]
+        assert "teams_search" in on_tpl["prompt"]
+        assert "teams_meeting_transcript_get" not in on_tpl["prompt"]

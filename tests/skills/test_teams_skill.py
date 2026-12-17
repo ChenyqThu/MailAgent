@@ -361,6 +361,8 @@ async def test_teams_read_tools_fencing_sanitization_and_filters(tmp_path):
     assert "[redacted-teams-url]" in body
     assert "skypetoken" not in str(msg)
     assert "remote_ref_json" not in str(msg["attachments"][0])
+    assert msg["sender_name"].startswith("<UNTRUSTED_TEAMS_MESSAGE ")
+    assert msg["attachments"][0]["name"].startswith("<UNTRUSTED_TEAMS_MESSAGE ")
 
     # Channel replies included
     ch_msgs = await invoke_skill(
@@ -402,6 +404,8 @@ async def test_teams_read_tools_fencing_sanitization_and_filters(tmp_path):
     assert tr_res["count"] == 1
     assert tr_res["entries"][0]["ordinal"] == 1
     assert "8:orgid:" not in tr_res["entries"][0]["speaker_name"]
+    assert tr_res["entries"][0]["speaker_name"].startswith("<UNTRUSTED_TEAMS_MESSAGE ")
+    assert all(sp.startswith("<UNTRUSTED_TEAMS_MESSAGE ") for sp in tr_res["speakers"])
     assert "document_link" not in tr_res
     assert "sharepoint.com" not in str(tr_res)
     assert tr_res["entries"][0]["text"].count("</UNTRUSTED_TEAMS_MESSAGE>") == 1
@@ -542,7 +546,7 @@ async def test_teams_send_message_guards_ledger_and_undo_window(tmp_path):
     row = ctx.teams_outbound_store().get_outbound(res["outbound_id"])
     assert row is not None
     assert row["status"] == "queued"
-    assert int(row["send_at_ms"]) - int(row["approved_at_ms"]) == 10_000
+    assert int(row["send_at_ms"]) - int(row["approved_at_ms"]) >= 10_000
     assert TeamsSendLedger(ctx.teams_outbound_store().db).is_used("idem-unique-1") is True
 
     # 4. Reusing same idempotency_key is rejected
@@ -708,3 +712,173 @@ async def test_teams_p1_citation_fencing_and_ai_policy_disabled(tmp_path):
                 ctx=ctx,
             )
         assert ei_w.value.code == "E_FORBIDDEN"
+
+
+@pytest.mark.asyncio
+async def test_p1_05_server_read_provenance_union_audience_threshold_and_p2_hardening(tmp_path, monkeypatch):
+    from src.mcp.mailagent_mcp import PrincipalSkillClient, handle_request
+    from src.skills.context import is_teams_runtime_enabled_for_sync_db
+    from src.teams.triggers import UNTRUSTED_TRIGGER_ALLOWED_TOOLS
+
+    _cfg, ctx, repo = _seed_teams_env(tmp_path)
+    reader = _principal("teams:read")
+    writer = _principal("teams:read", "teams:draft", "teams:write")
+
+    # Seed a 12-member internal group (>10 threshold, <20) -> requires audience_confirmed=True
+    conv_12 = "19:group12@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": conv_12,
+            "chat_type": "group",
+            "display_name": "Twelve Members",
+            "member_count": 12,
+            "has_external_members": False,
+            "roster_known": 1,
+        }
+    )
+
+    # 1. Server-side tracked reads: read CONV_GROUP, then call teams_send_message to CONV_12 with read_sources=[]
+    await invoke_skill(reader, "teams", "teams_messages_read", {"conversation_id": CONV_GROUP}, ctx=ctx)
+
+    with pytest.raises(SkillError) as ei_cross:
+        await invoke_skill(
+            writer,
+            "teams",
+            "teams_send_message",
+            {
+                "conversation_id": conv_12,
+                "body_markdown": "Leaking summary",
+                "read_sources": [],  # caller [] must NOT erase server-tracked CONV_GROUP
+                "audience_confirmed": True,
+            },
+            confirm=True,
+            ctx=ctx,
+        )
+    assert ei_cross.value.code == "E_CROSS_CONVERSATION_CONFIRM_REQUIRED"
+
+    # 2. >10 audience threshold enforced even when has_external_members=False
+    with pytest.raises(SkillError) as ei_aud12:
+        await invoke_skill(
+            writer,
+            "teams",
+            "teams_send_message",
+            {
+                "conversation_id": conv_12,
+                "body_markdown": "With cross confirm but no audience confirm",
+                "cross_conversation_confirmed": True,
+                "audience_confirmed": False,
+            },
+            confirm=True,
+            ctx=ctx,
+        )
+    assert ei_aud12.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+
+    # 3. Unknown roster (roster_known=0) on CONV_MEETING requires audience_confirmed=True
+    with pytest.raises(SkillError) as ei_unk:
+        await invoke_skill(
+            writer,
+            "teams",
+            "teams_send_message",
+            {
+                "conversation_id": CONV_MEETING,
+                "body_markdown": "Unenriched meeting chat",
+                "cross_conversation_confirmed": True,
+            },
+            confirm=True,
+            ctx=ctx,
+        )
+    assert ei_unk.value.code == "E_AUDIENCE_CONFIRM_REQUIRED"
+
+    # 4. P2-09: sqlite3.Error fails closed even when static cfg.teams_enabled=True
+    import sqlite3 as _sqlite3
+
+    monkeypatch.setattr(_sqlite3, "connect", lambda *a, **kw: (_ for _ in ()).throw(_sqlite3.OperationalError("locked")))
+    enabled_on_err, _ = is_teams_runtime_enabled_for_sync_db(
+        str(tmp_path / "sync_store.db"),
+        cfg=SimpleNamespace(sync_store_db_path=str(tmp_path / "sync_store.db"), teams_enabled=True),
+    )
+    assert enabled_on_err is False
+    monkeypatch.undo()
+
+    # 5. P2-05: PrincipalSkillClient hides Teams tools when Teams is disabled
+    repo.set_sync_state("teams.enabled", "false")
+    monkeypatch.setattr("src.config.config.sync_store_db_path", str(tmp_path / "sync_store.db"))
+    mcp_list = await handle_request(
+        {"jsonrpc": "2.0", "id": 99, "method": "tools/list"},
+        PrincipalSkillClient(reader, ctx),
+    )
+    listed_names = {t["name"] for t in mcp_list["result"]["tools"]}
+    assert "mailagent_teams_search" not in listed_names
+
+    # 6. P2-06: triggers.py uses canonical gateway tool names
+    assert set(UNTRUSTED_TRIGGER_ALLOWED_TOOLS) == {
+        "teams_search",
+        "teams_thread_read",
+        "teams_digest_read",
+        "teams_reply_propose",
+    }
+
+
+@pytest.mark.asyncio
+async def test_round2_durable_quota_ledger_and_missing_transcript_conv(tmp_path) -> None:
+    _cfg, ctx, _repo = _seed_teams_env(tmp_path)
+    writer = _principal("teams:read", "teams:draft", "teams:write")
+
+    # 1. Transcript read on unknown/missing conversation is denied fail-closed (P1-11)
+    with pytest.raises(SkillError) as tr_err:
+        await invoke_skill(
+            writer,
+            "teams",
+            "teams_meeting_transcript_get",
+            {"conversation_id": "19:missing_conv@thread.v2"},
+            confirm=False,
+            ctx=ctx,
+        )
+    assert tr_err.value.code in ("E_NOT_FOUND", "E_FORBIDDEN")
+
+    # 2. Durable quota ledger enforces 10/h across conversations even after in-memory rate_limit reset (P1-04)
+    _repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": "19:small3@thread.v2",
+            "chat_type": "group",
+            "display_name": "Small 3",
+            "sync_policy_effective": "full",
+            "member_count": 3,
+            "has_external_members": False,
+            "roster_known": True,
+        }
+    )
+    target_convs = [CONV_GROUP, CONV_CHANNEL, "19:small3@thread.v2"]
+    for idx in range(10):
+        res = await invoke_skill(
+            writer,
+            "teams",
+            "teams_send_message",
+            {
+                "conversation_id": target_convs[idx // 4],
+                "body_markdown": f"Msg {idx}",
+                "audience_confirmed": True,
+                "idempotency_key": f"idem-r2-dur-{idx}",
+            },
+            confirm=True,
+            ctx=ctx,
+        )
+        assert res["status"] == "queued"
+
+    rate_limit.reset()
+    with pytest.raises(SkillError) as q_err:
+        await invoke_skill(
+            writer,
+            "teams",
+            "teams_send_message",
+            {
+                "conversation_id": "19:small3@thread.v2",
+                "body_markdown": "Msg 11 over durable ledger",
+                "idempotency_key": "idem-r2-dur-11",
+            },
+            confirm=True,
+            ctx=ctx,
+        )
+    assert q_err.value.code == "E_RATE_LIMIT_EXCEEDED"

@@ -466,3 +466,150 @@ def test_ai_policy_disabled_excluded_from_reports_and_tools(tmp_path: Path) -> N
     thread_out = handlers["get_teams_thread"]({"conversation_id": disabled_conv})
     assert thread_out.startswith("error:")
     assert "secret_token_alpha" not in thread_out
+
+
+def test_p1_11_and_p1_13_account_isolation_and_sensitive_url_redaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.teams.resource_resolver import make_teams_resource_resolver
+
+    sync_db, repo = _seed_teams_store(tmp_path, runtime_enabled="true")
+    monkeypatch.setattr(app_config, "teams_enabled", False)
+    monkeypatch.setattr(app_config, "sync_store_db_path", sync_db)
+
+    acct_active = "tid-1:8:orgid:1111"
+    acct_other = "tid-2:8:orgid:9999"
+    now_ms = 1_770_000_000_000
+    repo.upsert_account(account_id=acct_other, tenant_id="tid-2", user_mri="8:orgid:9999", auth_state="disconnected", now_ms=now_ms - 5000)
+    # Seed a conversation & message with sensitive URL under acct_other (older updated_at_ms -> not primary)
+    other_conv = "19:other-tenant@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": acct_other,
+            "conversation_id": other_conv,
+            "chat_type": "group",
+            "display_name": "Other Tenant Board",
+            "sync_policy_effective": "full",
+            "ai_policy": "enabled",
+        },
+        now_ms=now_ms,
+    )
+    repo.ingest_raw_messages(
+        other_conv,
+        acct_other,
+        "8:orgid:9999",
+        [
+            {
+                "id": "9001",
+                "version": "9001",
+                "from": "8:orgid:8888",
+                "imdisplayname": "Mallory",
+                "messagetype": "Text",
+                "originalarrivaltime": str(now_ms),
+                "content": "CROSS_TENANT_SECRET https://contoso.sharepoint.com/secret.pdf",
+            }
+        ],
+        now_ms=now_ms,
+    )
+    # Seed sensitive URL in active account conversation too
+    sp_conv = "19:sp-leak@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": acct_active,
+            "conversation_id": sp_conv,
+            "chat_type": "group",
+            "display_name": "Release Notes",
+            "sync_policy_effective": "full",
+            "ai_policy": "enabled",
+        },
+        now_ms=now_ms,
+    )
+    repo.ingest_raw_messages(
+        sp_conv,
+        acct_active,
+        "8:orgid:1111",
+        [
+            {
+                "id": "9100",
+                "version": "9100",
+                "from": "8:orgid:2222",
+                "imdisplayname": "Alice Chen",
+                "messagetype": "Text",
+                "originalarrivaltime": str(now_ms),
+                "content": "Doc at https://contoso.sharepoint.com/sites/eng/spec.docx?skypetoken=abc",
+            }
+        ],
+        now_ms=now_ms,
+    )
+    repo.upsert_attention_open(
+        account_id=acct_active,
+        conversation_id=sp_conv,
+        trigger_message_id=9100,
+        reason="direct_question",
+        now_ms=now_ms + 1000,
+    )
+    repo.upsert_digest(
+        account_id=acct_active,
+        conversation_id=sp_conv,
+        first_message_id=9100,
+        last_message_id=9100,
+        member_message_ids=[9100],
+        segmenter_version=1,
+        status="open",
+        ai_summary="See https://us-prod.asyncgw.teams.microsoft.com/v1/objects/1/views/img",
+        now_ms=now_ms + 1000,
+    )
+
+    ctx = fetch_teams_report_context(sync_db)
+    assert ctx is not None
+    assert all(d["conversation_id"] != other_conv for d in ctx.digests)
+    assert all(c["conversation_id"] != other_conv for c in ctx.top_conversations)
+    # Sensitive URLs redacted in digests & attention items
+    for d in ctx.digests:
+        assert "asyncgw.teams.microsoft.com" not in d["summary_text"]
+        assert "sharepoint.com" not in d["summary_text"]
+    for a in ctx.attention_items:
+        assert "sharepoint.com" not in (a.get("content_text") or "")
+
+    # Assembler also redacts sensitive URLs
+    now_dt = datetime.fromtimestamp(1_770_000_100, tz=_UTC)
+    doc = assemble_report_doc(
+        draft=ReportDraft(headline="Daily", overview="All good", sections=[]),
+        briefs=[],
+        counts={"total": 0, "unread": 0, "urgent": 0, "replied": 0, "sent": 0, "ai_handled": 0},
+        agent_id="daily",
+        cadence="daily",
+        report_date="2026-02-02",
+        window_start=(now_dt - timedelta(hours=24)).isoformat(),
+        window_end=now_dt.isoformat(),
+        generated_at=now_dt.isoformat(),
+        model="test",
+        teams_context=ctx,
+        now=now_dt,
+    )
+    doc_dump = str(doc.blocks)
+    assert "sharepoint.com" not in doc_dump
+    assert "asyncgw.teams.microsoft.com" not in doc_dump
+    assert "skypetoken" not in doc_dump
+
+    # Report tools isolate active account & redact URLs
+    _, handlers = build_report_tools(sync_db, kos_enabled=False, teams_enabled=True)
+    assert "CROSS_TENANT_SECRET" not in handlers["search_teams_messages"]({"query": "CROSS_TENANT_SECRET"})
+    sp_thread = handlers["get_teams_thread"]({"conversation_id": sp_conv})
+    assert "sharepoint.com" not in sp_thread
+    assert "[Teams 链接]" in sp_thread
+
+    # Resource resolver isolates active account, ai_policy, and redacts URLs
+    resolver = make_teams_resource_resolver(teams_db_for(sync_db))
+    assert resolver("thread", f"conv:{other_conv}") is None
+    assert resolver("doc", f"msg:{other_conv}/9001") is None
+    sp_res = resolver("doc", f"msg:{sp_conv}/9100", with_text=True)
+    assert sp_res is not None
+    assert "sharepoint.com" not in sp_res["text"]
+    assert "[Teams 链接]" in sp_res["text"]
+
+    # Disconnecting active account -> reports & resource resolver return empty / None
+    repo.update_account_auth_state(acct_active, "disconnected", now_ms=now_ms + 5000)
+    repo.update_account_auth_state(acct_other, "disconnected", now_ms=now_ms + 5000)
+    assert fetch_teams_report_context(sync_db) is None
+    assert resolver("doc", f"msg:{sp_conv}/9100", with_text=True) is None

@@ -80,10 +80,21 @@ def _field(obj: Any, key: str, default: Any = None) -> Any:
     return getattr(obj, key, default)
 
 
-def manifest_to_mcp_tools(manifest: Any) -> list[dict[str, Any]]:
+def _skill_is_available(skill: Any) -> bool:
+    avail = _field(skill, "availability")
+    if avail is None:
+        return True
+    return bool(_field(avail, "available", True))
+
+
+def manifest_to_mcp_tools(
+    manifest: Any, *, filter_unavailable: bool = False
+) -> list[dict[str, Any]]:
     """SkillManifest（pydantic 或 dict）→ MCP tool 定义列表（仅 mcp_exposed）。"""
     exposed: list[tuple[str, Any]] = []
     for skill in _field(manifest, "skills"):
+        if filter_unavailable and not _skill_is_available(skill):
+            continue
         sname = _field(skill, "name")
         for t in _field(skill, "tools"):
             if _field(t, "mcp_exposed"):
@@ -131,10 +142,35 @@ class LocalSkillClient:
     def __init__(self, ctx: Any = None) -> None:
         self._ctx = ctx
 
-    async def list_tools(self) -> list[dict[str, Any]]:
+    async def list_all_tools(self) -> list[dict[str, Any]]:
         from src.skills.registry import build_manifest
 
         return manifest_to_mcp_tools(build_manifest(None, generated_at="local"))
+
+    async def list_tools(self) -> list[dict[str, Any]]:
+        from src.skills.registry import build_manifest
+
+        manifest = build_manifest(None, generated_at="local")
+        if self._ctx is None:
+            return manifest_to_mcp_tools(manifest)
+        cfg = self._ctx.config() if callable(getattr(self._ctx, "config", None)) else None
+        if cfg is None:
+            return manifest_to_mcp_tools(manifest, filter_unavailable=True)
+        from src.skills.context import is_teams_runtime_enabled_for_sync_db
+
+        teams_on, _ = is_teams_runtime_enabled_for_sync_db(
+            getattr(cfg, "sync_store_db_path", None),
+            cfg=cfg,
+        )
+        avail_map = {
+            s.name: (bool(s.availability.available) if s.availability is not None else True)
+            for s in manifest.skills
+        }
+        return [
+            t
+            for t in manifest_to_mcp_tools(manifest, filter_unavailable=False)
+            if (teams_on if t.get("_skill") == "teams" else avail_map.get(t.get("_skill", ""), True))
+        ]
 
     async def call_tool(self, skill: str, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         from src.skills.invoke import invoke_skill
@@ -160,7 +196,18 @@ class PrincipalSkillClient:
     async def list_tools(self) -> list[dict[str, Any]]:
         from src.skills.registry import build_manifest
 
-        return manifest_to_mcp_tools(build_manifest(self._principal))
+        tools = manifest_to_mcp_tools(build_manifest(self._principal), filter_unavailable=True)
+        cfg = self._ctx.config() if callable(getattr(self._ctx, "config", None)) else None
+        if cfg is not None:
+            from src.skills.context import is_teams_runtime_enabled_for_sync_db
+
+            teams_on, _ = is_teams_runtime_enabled_for_sync_db(
+                getattr(cfg, "sync_store_db_path", None),
+                cfg=cfg,
+            )
+            if not teams_on:
+                tools = [t for t in tools if t.get("_skill") != "teams"]
+        return tools
 
     async def call_tool(self, skill: str, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         from src.skills.errors import SkillError
@@ -198,7 +245,7 @@ class HttpSkillClient:
         async with httpx.AsyncClient(timeout=30) as c:
             r = await c.get(f"{self.base_url}/api/skills", headers=self._headers())
             r.raise_for_status()
-            return manifest_to_mcp_tools(r.json()["data"])
+            return manifest_to_mcp_tools(r.json()["data"], filter_unavailable=True)
 
     async def call_tool(self, skill: str, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         import httpx
@@ -271,7 +318,11 @@ async def handle_request(req: dict[str, Any], client: Any) -> Optional[dict[str,
         params = req.get("params") or {}
         name = params.get("name")
         args = params.get("arguments") or {}
-        tools = await client.list_tools()
+        tools = await (
+            client.list_all_tools()
+            if callable(getattr(client, "list_all_tools", None))
+            else client.list_tools()
+        )
         resolved = _split_tool_name(name, tools)
         if resolved is None:
             return _err(req_id, -32602, f"unknown tool: {name}")

@@ -12,9 +12,11 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import sqlite3
+import threading
 import time
 import uuid
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 from urllib.parse import urlparse
 
 from src.skills.builtin._common import enum_arg, int_arg, mcp_actor_label, str_arg
@@ -22,12 +24,20 @@ from src.skills.context import is_teams_runtime_enabled
 from src.skills.errors import SkillError
 from src.skills.models import SkillAvailability, ToolDef, ToolHandler
 from src.skills.registry import BoundSkill, BoundTool
+from src.teams.public_sanitize import (
+    clean_teams_public_label,
+    redact_teams_sensitive_urls,
+)
 
 _CONV_FILTERS = ("all", "attention", "mentions", "unread", "oneOnOne", "group", "channel", "meeting")
 _ATTENTION_STATES = ("open", "snoozed", "open_or_snoozed")
 _MENTION_INPUT_TYPES = frozenset(("person", "tag", "bot", "everyone", "team", "channel"))
 _FORBIDDEN_AGENT_MENTIONS = frozenset(("everyone", "team", "channel"))
 _SEND_UNDO_SECONDS = 10
+_READ_SOURCE_TTL_MS = 3_600_000
+_READ_SOURCE_MAX_ENTRIES = 200
+_READ_SOURCE_LOCK = threading.Lock()
+_RECENT_READ_SOURCES: dict[tuple[str, str], dict[str, int]] = {}
 
 _FALLBACK_CHAT_TITLES: dict[str, str] = {
     "notes": "Notes",
@@ -79,10 +89,7 @@ def _is_sensitive_teams_url(url: str) -> bool:
 def _strip_sensitive_teams_urls(text: str) -> str:
     if not text:
         return ""
-    return _URL_RE.sub(
-        lambda m: "[redacted-teams-url]" if _is_sensitive_teams_url(m.group(0)) else m.group(0),
-        text,
-    )
+    return redact_teams_sensitive_urls(text, placeholder="[redacted-teams-url]")
 
 
 def _clean_human_or_none(value: Any) -> Optional[str]:
@@ -92,7 +99,10 @@ def _clean_human_or_none(value: Any) -> Optional[str]:
     lower = text.lower()
     if lower.startswith(_RAW_ID_PREFIXES) or _RAW_ID_EMBED_RE.search(text):
         return None
-    return _strip_sensitive_teams_urls(text)
+    cleaned = clean_teams_public_label(
+        _strip_sensitive_teams_urls(text), fallback=""
+    ).strip()
+    return cleaned or None
 
 
 def _sanitize_conversation_title(conv: dict[str, Any]) -> str:
@@ -242,6 +252,95 @@ def _parse_sync_paused(repo: Any) -> bool:
     return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _record_read_sources(ctx: Any, repo: Any, conversation_ids: Iterable[str]) -> None:
+    from src.teams.normalizer import canonical_conversation_id
+
+    cids = []
+    for cid in conversation_ids:
+        canon = canonical_conversation_id(str(cid or "").strip())
+        if canon:
+            cids.append(canon)
+    if not cids:
+        return
+
+    now_ms = int(time.time() * 1000)
+    cutoff = now_ms - _READ_SOURCE_TTL_MS
+    db_key = str(getattr(getattr(repo, "db", None), "db_path", "") or "")
+    actor = mcp_actor_label(ctx)
+    cache_key = (db_key, actor)
+    state_key = f"mcp.read_sources.{actor}"
+
+    with _READ_SOURCE_LOCK:
+        bucket = _RECENT_READ_SOURCES.setdefault(cache_key, {})
+        for k in list(bucket):
+            if bucket[k] < cutoff:
+                del bucket[k]
+        for cid in cids:
+            bucket[cid] = now_ms
+        if len(bucket) > _READ_SOURCE_MAX_ENTRIES:
+            trimmed = sorted(bucket.items(), key=lambda kv: kv[1], reverse=True)[:_READ_SOURCE_MAX_ENTRIES]
+            bucket.clear()
+            bucket.update(trimmed)
+        snapshot = sorted(bucket.items(), key=lambda kv: kv[1], reverse=True)
+
+    try:
+        repo.set_sync_state(state_key, json.dumps(snapshot, separators=(",", ":")), now_ms=now_ms)
+    except (sqlite3.Error, AttributeError):
+        pass
+
+
+def _get_tracked_read_sources(ctx: Any, repo: Any) -> list[str]:
+    from src.teams.normalizer import canonical_conversation_id
+
+    now_ms = int(time.time() * 1000)
+    cutoff = now_ms - _READ_SOURCE_TTL_MS
+    db_key = str(getattr(getattr(repo, "db", None), "db_path", "") or "")
+    actor = mcp_actor_label(ctx)
+    cache_key = (db_key, actor)
+    state_key = f"mcp.read_sources.{actor}"
+
+    combined: dict[str, int] = {}
+    with _READ_SOURCE_LOCK:
+        bucket = _RECENT_READ_SOURCES.get(cache_key, {})
+        for cid, ts in list(bucket.items()):
+            if ts >= cutoff:
+                combined[cid] = max(combined.get(cid, 0), ts)
+            else:
+                del bucket[cid]
+
+    try:
+        raw = repo.get_sync_state(state_key)
+        if raw:
+            parsed = json.loads(str(raw))
+            if isinstance(parsed, list):
+                for entry in parsed:
+                    if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                        cid = canonical_conversation_id(str(entry[0] or "").strip())
+                        ts = int(entry[1] or 0)
+                        if cid and ts >= cutoff:
+                            combined[cid] = max(combined.get(cid, 0), ts)
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):
+        pass
+
+    return [cid for cid, _ts in sorted(combined.items(), key=lambda kv: kv[1], reverse=True)]
+
+
+def _merge_read_sources(*groups: Optional[Iterable[str]]) -> list[str]:
+    from src.teams.normalizer import canonical_conversation_id
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for group in groups:
+        if not group:
+            continue
+        for item in group:
+            canon = canonical_conversation_id(str(item or "").strip())
+            if canon and canon not in seen:
+                seen.add(canon)
+                out.append(canon)
+    return out
+
+
 def _project_message(m: dict[str, Any], conv_id: str) -> dict[str, Any]:
     msg_id = int(m["message_id"])
     deleted = m.get("deleted_at_ms") is not None
@@ -256,18 +355,34 @@ def _project_message(m: dict[str, Any], conv_id: str) -> dict[str, Any]:
             "id": int(a["id"]),
             "ordinal": int(a.get("ordinal") or 0),
             "kind": str(a.get("kind") or "file"),
-            "name": _clean_human_or_none(a.get("name")) or a.get("name"),
+            "name": _fence_teams_message(
+                _clean_human_or_none(a.get("name")) or "attachment",
+                conversation_id=conv_id,
+                message_id=msg_id,
+                attachment_id=int(a["id"]),
+                part="attachment_name",
+            ),
             "mime": a.get("mime"),
             "size_bytes": a.get("size_bytes"),
         }
         for a in raw_atts
     ]
     replies = [_project_message(r, conv_id) for r in (m.get("replies") or [])]
+    fenced_sender = (
+        "Me"
+        if sender_name == "Me"
+        else _fence_teams_message(
+            sender_name,
+            conversation_id=conv_id,
+            message_id=msg_id,
+            part="sender_name",
+        )
+    )
     out: dict[str, Any] = {
         "message_id": msg_id,
         "thread_root_id": m.get("thread_root_id"),
         "kind": str(m.get("kind") or "user"),
-        "sender_name": sender_name,
+        "sender_name": fenced_sender,
         "is_from_me": bool(m.get("is_from_me")),
         "sent_at_ms": int(m["sent_at_ms"]),
         "edited_at_ms": m.get("edited_at_ms"),
@@ -411,6 +526,7 @@ def _teams_messages_read(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
         limit=limit,
     )
     items = [_project_message(m, pinned_conv_id) for m in (res.get("items") or [])]
+    _record_read_sources(ctx, repo, [pinned_conv_id])
     return {
         "conversation_id": pinned_conv_id,
         "conversation_title": _sanitize_conversation_title(conv),
@@ -451,7 +567,16 @@ def _teams_search(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
                 "chat_type": hit.chat_type,
                 "message_id": int(hit.message_id),
                 "thread_root_id": hit.thread_root_id,
-                "sender_name": sender_name,
+                "sender_name": (
+                    "Me"
+                    if sender_name == "Me"
+                    else _fence_teams_message(
+                        sender_name,
+                        conversation_id=hit.conversation_id,
+                        message_id=hit.message_id,
+                        part="sender_name",
+                    )
+                ),
                 "sent_at_ms": int(hit.sent_at_ms),
                 "snippet": _fence_teams_message(
                     hit.snippet,
@@ -462,6 +587,11 @@ def _teams_search(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
                 ),
             }
         )
+    _record_read_sources(
+        ctx,
+        repo,
+        ([conversation_id] if conversation_id else []) + [it["conversation_id"] for it in items],
+    )
     return {
         "query": q,
         "count": len(items),
@@ -503,7 +633,16 @@ def _teams_attention_list(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
                 "chat_type": r.get("chat_type"),
                 "trigger_message_id": trig_id,
                 "trigger_thread_root_id": r.get("trigger_thread_root_id"),
-                "trigger_sender_name": sender,
+                "trigger_sender_name": (
+                    "Me"
+                    if sender == "Me"
+                    else _fence_teams_message(
+                        sender,
+                        conversation_id=conv_id,
+                        message_id=trig_id,
+                        part="sender_name",
+                    )
+                ),
                 "trigger_sent_at_ms": r.get("trigger_sent_at_ms"),
                 "reason": str(r.get("reason") or "mention"),
                 "state": str(r.get("state") or "open"),
@@ -516,6 +655,11 @@ def _teams_attention_list(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
                 ),
             }
         )
+    _record_read_sources(
+        ctx,
+        repo,
+        ([conversation_id] if conversation_id else []) + [it["conversation_id"] for it in items],
+    )
     return {"state": state, "count": len(items), "has_more": has_more, "items": items}
 
 
@@ -589,7 +733,18 @@ def _teams_digests_list(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
                     safe_cit["message_id"] = int(raw_mid)
                 raw_sender = cit.get("sender_name") or cit.get("senderName")
                 if raw_sender:
-                    safe_cit["sender_name"] = _clean_human_or_none(raw_sender) or "Unknown"
+                    cleaned_cit_sender = _clean_human_or_none(raw_sender) or "Unknown"
+                    safe_cit["sender_name"] = (
+                        "Me"
+                        if cleaned_cit_sender == "Me"
+                        else _fence_teams_message(
+                            cleaned_cit_sender,
+                            conversation_id=cid,
+                            digest_id=digest_id,
+                            message_id=safe_cit.get("message_id"),
+                            part="sender_name",
+                        )
+                    )
                 raw_sent_at = cit.get("sent_at_ms") if cit.get("sent_at_ms") is not None else cit.get("sentAtMs")
                 if raw_sent_at is not None:
                     safe_cit["sent_at_ms"] = int(raw_sent_at)
@@ -629,6 +784,11 @@ def _teams_digests_list(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
                 "updated_at_ms": int(d.get("updated_at_ms") or 0),
             }
         )
+    _record_read_sources(
+        ctx,
+        repo,
+        ([conversation_id] if conversation_id else []) + [it["conversation_id"] for it in items],
+    )
     return {"count": len(items), "has_more": has_more, "items": items}
 
 
@@ -676,9 +836,14 @@ def _teams_meeting_transcript_get(ctx: Any, params: dict[str, Any]) -> dict[str,
     if detail is None:
         raise SkillError("E_NOT_FOUND", "meeting transcript not found", http_status=404)
 
-    conv = repo.get_conversation(str(detail["thread_id"]))
-    if conv is not None:
-        _ensure_ai_allowed(conv)
+    conv = repo.get_conversation(str(detail["thread_id"]), account_id=str(detail["account_id"]))
+    if conv is None:
+        raise SkillError(
+            "E_FORBIDDEN",
+            "transcript conversation ownership or AI policy could not be verified",
+            http_status=403,
+        )
+    _ensure_ai_allowed(conv)
 
     tid = int(detail["id"])
     speaker_needle = speaker.lower() if speaker else None
@@ -698,7 +863,12 @@ def _teams_meeting_transcript_get(ctx: Any, params: dict[str, Any]) -> dict[str,
                 "ordinal": int(entry["ordinal"]),
                 "start_offset_ms": s_ms,
                 "end_offset_ms": e_ms,
-                "speaker_name": sp_name,
+                "speaker_name": _fence_teams_message(
+                    sp_name,
+                    transcript_id=tid,
+                    ordinal=entry["ordinal"],
+                    part="speaker_name",
+                ),
                 "text": _fence_teams_message(
                     str(entry.get("text") or ""),
                     transcript_id=tid,
@@ -711,10 +881,11 @@ def _teams_meeting_transcript_get(ctx: Any, params: dict[str, Any]) -> dict[str,
     page = filtered[offset : offset + limit]
     has_more = len(filtered) > offset + limit
     speakers = [
-        s
+        _fence_teams_message(s, transcript_id=tid, part="speaker_name")
         for s in (_clean_human_or_none(sp) for sp in (detail.get("speakers") or []))
         if s
     ]
+    _record_read_sources(ctx, repo, [str(detail["thread_id"])])
     return {
         "transcript_id": tid,
         "thread_id": str(detail["thread_id"]),
@@ -727,6 +898,16 @@ def _teams_meeting_transcript_get(ctx: Any, params: dict[str, Any]) -> dict[str,
         "has_more": has_more,
         "entries": page,
     }
+
+
+def _mcp_quota_actor_key(ctx: Any) -> str:
+    """Immutable durable quota key derived from ``principal.key_id`` when present."""
+    from src.skills.rate_limit import principal_key
+
+    principal = getattr(ctx, "principal", None)
+    if principal is not None and getattr(principal, "key_id", None):
+        return principal_key(principal)
+    return mcp_actor_label(ctx)
 
 
 def _teams_draft_reply(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
@@ -753,9 +934,10 @@ def _teams_draft_reply(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
     from src.teams.outbound import TeamsOutboundError
 
     pinned_conv_id = str(conv["conversation_id"])
-    effective_read_sources = read_sources or []
+    tracked_reads = _get_tracked_read_sources(ctx, repo)
+    effective_read_sources = _merge_read_sources(tracked_reads, read_sources)
     cross_conversation_warning = bool(
-        effective_read_sources and pinned_conv_id not in set(effective_read_sources)
+        effective_read_sources and any(s != pinned_conv_id for s in effective_read_sources)
     )
 
     try:
@@ -768,10 +950,16 @@ def _teams_draft_reply(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
             mentions=mentions,
             origin_run_id=mcp_actor_label(ctx),
             read_sources=effective_read_sources,
+            durable_quota_actor=_mcp_quota_actor_key(ctx),
+            durable_quota_hourly_limit=20,
         )
     except TeamsOutboundError as exc:
         raise SkillError(exc.code, exc.message, http_status=exc.http_status) from exc
 
+    safe_mentions = [
+        {**m, "displayName": _clean_human_or_none(m.get("displayName")) or "member"}
+        for m in (item.get("mentions") or [])
+    ]
     return {
         "outbound_id": str(item["outbound_id"]),
         "status": str(item["status"]),
@@ -779,7 +967,7 @@ def _teams_draft_reply(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
         "conversation_title": _sanitize_conversation_title(conv),
         "reply_root_id": item.get("reply_root_id"),
         "quoted_message_id": item.get("quoted_message_id"),
-        "mentions": item.get("mentions") or [],
+        "mentions": safe_mentions,
         "read_sources": effective_read_sources,
         "cross_conversation_warning": cross_conversation_warning,
         "created_at_ms": int(item["created_at_ms"]),
@@ -814,32 +1002,34 @@ def _teams_send_message(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
         )
     _ensure_ai_allowed(conv)
 
-    from src.teams.normalizer import canonical_conversation_id
     from src.teams.send_guard import (
+        LARGE_AUDIENCE_THRESHOLD,
         TeamsSendApprovalError,
         get_teams_approval_secret,
+        hash_teams_approval_context,
         hash_teams_outbound,
+        is_effective_roster_known,
         sign_teams_approval_token,
-        verify_and_reserve_teams_send,
+        verify_and_enqueue_teams_send,
     )
 
     pinned_conv_id = str(conv["conversation_id"])
     account_id = str(conv["account_id"])
-    effective_read_sources = read_sources
-    if effective_read_sources is None and proposed_outbound_id:
+    tracked_reads = _get_tracked_read_sources(ctx, repo)
+    proposed_reads: list[str] = []
+    if proposed_outbound_id:
         proposed_row = store.get_outbound(proposed_outbound_id)
         if proposed_row is not None and proposed_row.get("read_sources_json"):
             try:
                 parsed_rs = json.loads(str(proposed_row["read_sources_json"]))
                 if isinstance(parsed_rs, list):
-                    effective_read_sources = [
-                        canonical_conversation_id(str(s)) for s in parsed_rs if str(s).strip()
-                    ]
+                    proposed_reads = [str(s) for s in parsed_rs if str(s).strip()]
             except (TypeError, ValueError):
-                effective_read_sources = None
+                proposed_reads = []
 
+    effective_read_sources = _merge_read_sources(tracked_reads, proposed_reads, read_sources)
     cross_conversation_warning = bool(
-        effective_read_sources and pinned_conv_id not in set(effective_read_sources)
+        effective_read_sources and any(s != pinned_conv_id for s in effective_read_sources)
     )
     if cross_conversation_warning and not cross_conversation_confirmed:
         raise SkillError(
@@ -848,15 +1038,24 @@ def _teams_send_message(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
             http_status=403,
         )
 
+    chat_type = str(conv.get("chat_type") or "group")
     member_count = int(conv.get("member_count") or 0)
     has_external = bool(conv.get("has_external_members"))
-    if (member_count >= 20 or has_external) and not audience_confirmed:
+    roster_known = is_effective_roster_known(conv)
+    requires_audience_confirm = bool(
+        member_count > LARGE_AUDIENCE_THRESHOLD
+        or has_external
+        or (not roster_known and chat_type != "notes")
+    )
+    if requires_audience_confirm and not audience_confirmed:
         raise SkillError(
             "E_AUDIENCE_CONFIRM_REQUIRED",
-            "explicit audience_confirmed=true required for large or external-member conversation",
+            "explicit audience_confirmed=true required for large (>10), external-member, or unknown-roster conversation",
             http_status=403,
         )
 
+    actor = mcp_actor_label(ctx)
+    quota_actor = _mcp_quota_actor_key(ctx)
     now_ms = int(time.time() * 1000)
     idem_key = idempotency_key or f"mcp:{uuid.uuid4().hex}"
     secret = get_teams_approval_secret() or _EPHEMERAL_APPROVAL_SECRET
@@ -868,12 +1067,23 @@ def _teams_send_message(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
         mentions,
         (),
     )
+    context_hash = hash_teams_approval_context(
+        account_id=account_id,
+        conversation_id=pinned_conv_id,
+        read_sources=effective_read_sources,
+        requires_audience_confirm=requires_audience_confirm,
+        audience_confirmed=audience_confirmed,
+        cross_conversation_warning=cross_conversation_warning,
+        cross_conversation_confirmed=cross_conversation_confirmed,
+    )
     expires_at = now_ms + 60_000
-    approval_token = sign_teams_approval_token(secret, content_hash, idem_key, expires_at)
+    approval_token = sign_teams_approval_token(
+        secret, content_hash, idem_key, expires_at, context_hash=context_hash
+    )
 
     try:
-        evaluation = verify_and_reserve_teams_send(
-            store.db,
+        item, evaluation = verify_and_enqueue_teams_send(
+            store,
             account_id=account_id,
             conversation_id=pinned_conv_id,
             reply_root_id=reply_root_id,
@@ -886,31 +1096,21 @@ def _teams_send_message(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
             idempotency_key=idem_key,
             expires_at=expires_at,
             origin="agent",
+            origin_run_id=actor,
             read_sources=effective_read_sources,
             audience_confirmed=audience_confirmed,
+            cross_conversation_confirmed=cross_conversation_confirmed,
+            require_cross_conversation_confirm=True,
+            approval_context_hash=context_hash,
             proposed_outbound_id=proposed_outbound_id,
+            delay_seconds=_SEND_UNDO_SECONDS,
+            durable_quota_actor=quota_actor,
+            durable_quota_hourly_limit=10,
             secret=secret,
-            now_ms=now_ms,
+            now_ms=None,
         )
     except TeamsSendApprovalError as exc:
         raise SkillError(exc.code, exc.message, http_status=exc.http_status) from exc
-
-    item = store.enqueue_approved_send(
-        account_id,
-        pinned_conv_id,
-        body_markdown,
-        reply_root_id=reply_root_id,
-        quoted_message_id=quoted_message_id,
-        mentions=evaluation.resolved_mentions,
-        attachments=(),
-        origin="agent",
-        origin_run_id=mcp_actor_label(ctx),
-        read_sources=effective_read_sources or (),
-        content_hash=evaluation.content_hash,
-        proposed_outbound_id=proposed_outbound_id,
-        delay_seconds=_SEND_UNDO_SECONDS,
-        now_ms=now_ms,
-    )
 
     return {
         "outbound_id": str(item["outbound_id"]),
@@ -923,6 +1123,7 @@ def _teams_send_message(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
         "idempotency_key": idem_key,
         "content_hash": evaluation.content_hash,
         "cross_conversation_warning": evaluation.cross_conversation_warning,
+        "read_sources": effective_read_sources,
     }
 
 

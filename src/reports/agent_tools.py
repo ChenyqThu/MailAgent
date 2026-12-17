@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from src.agents.fence import sanitize_untrusted
 from src.repository.email_repository import EmailRepository
 from src.reports.data import is_teams_runtime_enabled, sanitize_teams_human_label
+from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sensitive_urls
 
 ToolHandler = Callable[[Dict[str, Any]], str]
 
@@ -136,7 +137,7 @@ def fence_untrusted_teams_text(
     message_id: Optional[int] = None,
 ) -> str:
     """Wrap external Teams text in explicit untrusted delimiters and neutralize nested fence tags."""
-    raw = str(text or "").strip()
+    raw = redact_teams_sensitive_urls(str(text or "").strip())
     safe = sanitize_untrusted(raw)
     safe_conv = sanitize_untrusted(str(conversation_id or "")).replace('"', "'")
     safe_src = sanitize_untrusted(str(source or "teams")).replace('"', "'")
@@ -255,33 +256,41 @@ def build_report_tools(
         except Exception as e:  # noqa: BLE001 — KOS 不可达不阻断 loop
             return f"error: KOS 查询失败: {e!r}"
 
-    def _teams_repo_if_ready() -> Tuple[Optional[Any], Optional[str]]:
+    def _teams_repo_if_ready() -> Tuple[Optional[Any], Optional[str], Optional[str]]:
         try:
             from src.teams.db import resolve_teams_db_path
             from src.teams.repository import TeamsRepository
 
             tdb = resolve_teams_db_path(db_path)
             if not tdb or not os.path.isfile(tdb):
-                return None, "error: Teams 本地库未初始化"
-            return TeamsRepository(tdb, sync_store_db_path=db_path), None
+                return None, None, "error: Teams 本地库未初始化"
+            trepo = TeamsRepository(tdb, sync_store_db_path=db_path)
+            acct = trepo.get_active_primary_account()
+            if acct is None or not acct.get("account_id"):
+                return None, None, "error: Teams 账号未连接"
+            return trepo, str(acct["account_id"]), None
         except Exception as e:  # noqa: BLE001
-            return None, f"error: Teams 仓库不可用: {e!r}"
+            return None, None, f"error: Teams 仓库不可用: {e!r}"
 
     def _search_teams_messages(inp: Dict[str, Any]) -> str:
         q = (inp.get("query") or "").strip()
         if not q:
             return "error: query 不能为空"
-        trepo, err = _teams_repo_if_ready()
-        if err is not None or trepo is None:
+        trepo, acct, err = _teams_repo_if_ready()
+        if err is not None or trepo is None or not acct:
             return err or "error: Teams 仓库不可用"
         limit = max(1, min(_coerce_int(inp.get("limit")) or 10, 25))
         conv_id = (inp.get("conversation_id") or "").strip() or None
         if conv_id:
-            target_conv = trepo.get_conversation(conv_id)
-            if target_conv is not None and target_conv.get("ai_policy") == "disabled":
+            target_conv = trepo.get_conversation(conv_id, account_id=acct)
+            if target_conv is None:
+                return "(未找到对应 Teams 会话)"
+            if target_conv.get("ai_policy") == "disabled":
                 return "error: 该 Teams 会话已关闭 AI 策略（ai_policy='disabled'）"
         try:
-            res = trepo.search_messages(q, conversation_id=conv_id, limit=min(limit * 3, 75))
+            res = trepo.search_messages(
+                q, account_id=acct, conversation_id=conv_id, limit=min(limit * 3, 75)
+            )
         except Exception as e:  # noqa: BLE001
             return f"error: Teams 搜索失败: {e!r}"
         if not res.hits:
@@ -291,26 +300,35 @@ def build_report_tools(
         for h in res.hits:
             cid = h.conversation_id
             if cid not in conv_policy_cache:
-                c_row = trepo.get_conversation(cid)
-                conv_policy_cache[cid] = str(c_row.get("ai_policy") or "enabled") if c_row else "enabled"
+                c_row = trepo.get_conversation(cid, account_id=acct)
+                conv_policy_cache[cid] = (
+                    str(c_row.get("ai_policy") or "enabled") if c_row else "disabled"
+                )
             if conv_policy_cache[cid] == "disabled":
                 continue
             conv_title = sanitize_untrusted(
-                sanitize_teams_human_label(h.conversation_display_name, fallback="Teams 会话")
+                clean_teams_public_label(
+                    sanitize_teams_human_label(h.conversation_display_name, fallback="Teams 会话"),
+                    fallback="Teams 会话",
+                )
             )
             sender = sanitize_untrusted(
-                sanitize_teams_human_label(h.sender_name, fallback="同事")
+                clean_teams_public_label(
+                    sanitize_teams_human_label(h.sender_name, fallback="同事"),
+                    fallback="同事",
+                )
             )
             when = _fmt_teams_ms(h.sent_at_ms)
+            body = redact_teams_sensitive_urls(str(h.content_text or h.snippet or "").strip())
             fenced = fence_untrusted_teams_text(
-                h.content_text or h.snippet,
+                f"会话「{conv_title}」 | 发送人={sender}\n{body}".strip(),
                 source="teams_search",
                 conversation_id=h.conversation_id,
                 message_id=h.message_id,
             )
             lines.append(
-                f"- 会话「{conv_title}」({h.chat_type}) | conversation_id={h.conversation_id} "
-                f"| msg_id={h.message_id} | 发送人={sender} | 时间={when}\n{fenced}"
+                f"- ({h.chat_type}) | conversation_id={h.conversation_id} "
+                f"| msg_id={h.message_id} | 时间={when}\n{fenced}"
             )
             if len(lines) >= limit:
                 break
@@ -320,35 +338,43 @@ def build_report_tools(
         cid = (inp.get("conversation_id") or "").strip()
         if not cid:
             return "error: conversation_id 不能为空"
-        trepo, err = _teams_repo_if_ready()
-        if err is not None or trepo is None:
+        trepo, acct, err = _teams_repo_if_ready()
+        if err is not None or trepo is None or not acct:
             return err or "error: Teams 仓库不可用"
         limit = max(1, min(_coerce_int(inp.get("limit")) or 20, 50))
         try:
-            conv = trepo.get_conversation(cid)
+            conv = trepo.get_conversation(cid, account_id=acct)
             if conv is None:
                 return f"(未找到 Teams 会话 {cid})"
             if conv.get("ai_policy") == "disabled":
                 return "error: 该 Teams 会话已关闭 AI 策略（ai_policy='disabled'），禁止读取"
             title = sanitize_untrusted(
-                sanitize_teams_human_label(
-                    conv.get("resolved_display_name") or conv.get("display_name") or conv.get("topic"),
+                clean_teams_public_label(
+                    sanitize_teams_human_label(
+                        conv.get("resolved_display_name") or conv.get("display_name") or conv.get("topic"),
+                        fallback="Teams 会话",
+                    ),
                     fallback="Teams 会话",
                 )
             )
-            msg_res = trepo.list_messages(cid, limit=limit)
+            msg_res = trepo.list_messages(cid, account_id=acct, limit=limit)
             msgs = msg_res.get("items") or []
-            digests = trepo.list_digests(cid, limit=3)
+            digests = trepo.list_digests(cid, account_id=acct, limit=3)
         except Exception as e:  # noqa: BLE001
             return f"error: 读取 Teams 会话失败: {e!r}"
 
         out: List[str] = [
-            f"会话「{title}」({conv.get('chat_type', 'group')}) | conversation_id={cid}"
+            f"conversation_id={cid} ({conv.get('chat_type', 'group')})",
+            fence_untrusted_teams_text(
+                f"会话「{title}」",
+                source="teams_thread_meta",
+                conversation_id=cid,
+            ),
         ]
         if digests:
             out.append("近期分段摘要：")
             for d in digests:
-                sum_text = str(d.get("ai_summary") or "").strip()
+                sum_text = redact_teams_sensitive_urls(str(d.get("ai_summary") or "").strip())
                 if sum_text:
                     out.append(
                         fence_untrusted_teams_text(
@@ -369,17 +395,34 @@ def build_report_tools(
                 "我"
                 if msg.get("is_from_me")
                 else sanitize_untrusted(
-                    sanitize_teams_human_label(msg.get("sender_name"), fallback="同事")
+                    clean_teams_public_label(
+                        sanitize_teams_human_label(msg.get("sender_name"), fallback="同事"),
+                        fallback="同事",
+                    )
                 )
             )
             when = _fmt_teams_ms(msg.get("sent_at_ms"))
+            body_text = redact_teams_sensitive_urls(str(msg.get("content_text") or ""))
+            att_parts: List[str] = []
+            for att in msg.get("attachments") or []:
+                if not isinstance(att, dict):
+                    continue
+                akind = str(att.get("kind") or "file").strip() or "file"
+                aname = clean_teams_public_label(att.get("name"), fallback=akind)
+                att_parts.append(f"{akind}:{aname}")
+            if att_parts:
+                body_text = f"{body_text}\n[attachments: {', '.join(att_parts)}]".strip()
+            sender_line = "我" if msg.get("is_from_me") else f"发送人={sender}"
+            fenced_payload = f"{sender_line}\n{body_text}".strip()
             fenced = fence_untrusted_teams_text(
-                msg.get("content_text") or "",
+                fenced_payload,
                 source="teams_thread",
                 conversation_id=cid,
                 message_id=msg.get("message_id"),
             )
-            out.append(f"- msg_id={msg.get('message_id')} | {sender} | {when}\n{fenced}")
+            out.append(
+                f"- msg_id={msg.get('message_id')} | is_from_me={bool(msg.get('is_from_me'))} | {when}\n{fenced}"
+            )
         return "\n".join(out)
 
     tools: List[Dict[str, Any]] = [

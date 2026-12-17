@@ -211,11 +211,13 @@ async def invoke_skill(
 
     _validate_input(tdef.input_schema, params)
 
-    # 配额闸（只对显式声明 rate_limit 的 tool 生效，当前 = email_draft）：这里只**判定**
-    # 额度够不够，计数放到 handler 成功返回之后 —— _validate_input 只查 required，形状错
-    # （如 mode='bogus'）或 service 连不上等**没有副作用**的调用，都不该吃掉草稿额度。
-    rate_limit.check(principal, skill_name, tool_name, tdef.rate_limit)
-    rate_limit.check_write_rpm(principal, tdef.auth_scopes)
+    # 原子化配额预留：在单把锁内 check + append，失败（无副作用）时自动回滚，消除并发超发 TOCTOU。
+    tool_reservation = rate_limit.reserve(principal, skill_name, tool_name, tdef.rate_limit)
+    try:
+        write_reservation = rate_limit.reserve_write_rpm(principal, tdef.auth_scopes)
+    except BaseException:
+        rate_limit.unreserve(tool_reservation)
+        raise
 
     if ctx is None:
         ctx = SkillContext()
@@ -224,18 +226,18 @@ async def invoke_skill(
     ctx.confirm = confirm is True
     ctx.principal = principal
 
-    if tool.blocking:
-        # 同步阻塞 handler（如 report_run 跑 LLM）：放线程池，别堵 event loop。
-        result = await asyncio.to_thread(tool.handler, ctx, params)
-    else:
-        result = tool.handler(ctx, params)
-        if inspect.isawaitable(result):
-            result = await result
-
-    # 副作用已经发生（草稿已 APPEND）→ 此刻计数。返回值形状不对（下面的 E_INTERNAL）也照记，
-    # 因为写已经落地了。
-    rate_limit.record(principal, skill_name, tool_name, tdef.rate_limit)
-    rate_limit.record_write_rpm(principal, tdef.auth_scopes)
+    try:
+        if tool.blocking:
+            # 同步阻塞 handler（如 report_run 跑 LLM）：放线程池，别堵 event loop。
+            result = await asyncio.to_thread(tool.handler, ctx, params)
+        else:
+            result = tool.handler(ctx, params)
+            if inspect.isawaitable(result):
+                result = await result
+    except BaseException:
+        rate_limit.unreserve_write_rpm(write_reservation)
+        rate_limit.unreserve(tool_reservation)
+        raise
 
     if not isinstance(result, dict):
         raise SkillError(

@@ -35,6 +35,7 @@ from src.reports.data import (
 )
 from src.reports.matter_data import MatterBrief, fmt_due
 from src.reports.prompts import get_default_prompt, get_teams_prompt_clause
+from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sensitive_urls
 
 _BEIJING = timezone(timedelta(hours=8))
 
@@ -458,40 +459,50 @@ def _teams_block(teams_context: Optional[TeamsReportContext]) -> str:
         for item in teams_context.attention_items[:8]:
             cid = sanitize_untrusted(str(item.get("conversation_id") or ""))
             title = sanitize_untrusted(
-                sanitize_teams_human_label(item.get("title"), fallback="Teams 会话")
+                clean_teams_public_label(
+                    sanitize_teams_human_label(item.get("title"), fallback="Teams 会话"),
+                    fallback="Teams 会话",
+                )
             )
             sender = sanitize_untrusted(
-                sanitize_teams_human_label(item.get("sender_name"), fallback="同事")
+                clean_teams_public_label(
+                    sanitize_teams_human_label(item.get("sender_name"), fallback="同事"),
+                    fallback="同事",
+                )
             )
             mid = item.get("trigger_message_id")
+            raw_content = redact_teams_sensitive_urls(item.get("content_text") or "").strip()
             fenced = fence_untrusted_teams_text(
-                item.get("content_text") or "",
+                f"会话「{title}」 | 发送人={sender}\n{raw_content}".strip(),
                 source="teams_attention",
                 conversation_id=cid,
                 message_id=int(mid) if mid is not None else None,
             )
             lines.append(
-                f"- 会话「{title}」(conversation_id={cid}, trigger_message_id={mid}) 发送人={sender}\n{fenced}"
+                f"- (conversation_id={cid}, trigger_message_id={mid})\n{fenced}"
             )
     if teams_context.digests:
         lines.append("\n### Teams 群聊/会话分段摘要")
         for d in teams_context.digests[:8]:
             cid = sanitize_untrusted(str(d.get("conversation_id") or ""))
             title = sanitize_untrusted(
-                sanitize_teams_human_label(d.get("title"), fallback="Teams 会话")
+                clean_teams_public_label(
+                    sanitize_teams_human_label(d.get("title"), fallback="Teams 会话"),
+                    fallback="Teams 会话",
+                )
             )
-            summary_text = str(d.get("summary_text") or "").strip()
+            summary_text = redact_teams_sensitive_urls(str(d.get("summary_text") or "").strip())
             if not summary_text:
                 continue
             last_mid = d.get("last_message_id")
             fenced = fence_untrusted_teams_text(
-                summary_text,
+                f"会话「{title}」\n{summary_text}",
                 source="teams_digest",
                 conversation_id=cid,
                 message_id=int(last_mid) if last_mid is not None else None,
             )
             lines.append(
-                f"- 会话「{title}」(conversation_id={cid}, status={d.get('status', 'open')}, "
+                f"- (conversation_id={cid}, status={d.get('status', 'open')}, "
                 f"messages={int(d.get('message_count') or 0)})\n{fenced}"
             )
     if recent_meetings:
@@ -499,30 +510,48 @@ def _teams_block(teams_context: Optional[TeamsReportContext]) -> str:
         for mtg in recent_meetings[:5]:
             cid = sanitize_untrusted(str(mtg.get("conversation_id") or ""))
             title = sanitize_untrusted(
-                sanitize_teams_human_label(mtg.get("title"), fallback="Teams 会议")
+                clean_teams_public_label(
+                    sanitize_teams_human_label(mtg.get("title"), fallback="Teams 会议"),
+                    fallback="Teams 会议",
+                )
             )
             tid = mtg.get("transcript_id")
             entry_cnt = int(mtg.get("entry_count") or 0)
             speakers = [
                 sanitize_untrusted(s)
                 for s in (
-                    sanitize_teams_human_label(sp) for sp in (mtg.get("speakers") or [])
+                    clean_teams_public_label(sanitize_teams_human_label(sp), fallback="")
+                    for sp in (mtg.get("speakers") or [])
                 )
                 if s
             ]
             sp_txt = f" | 参会人：{'、'.join(speakers[:5])}" if speakers else ""
-            tr_txt = f" | transcript_id={tid}（{entry_cnt} 条发言）" if tid is not None else ""
-            lines.append(f"- 会议「{title}」(conversation_id={cid}{tr_txt}{sp_txt})")
+            tr_txt = f", transcript_id={tid}, entries={entry_cnt}" if tid is not None else ""
+            fenced_mtg = fence_untrusted_teams_text(
+                f"会议「{title}」{sp_txt}",
+                source="teams_meeting",
+                conversation_id=cid,
+                message_id=int(tid) if tid is not None else None,
+            )
+            lines.append(f"- (conversation_id={cid}{tr_txt})\n{fenced_mtg}")
     if teams_context.top_conversations:
         lines.append("\n### 活跃 Teams 会话")
         for c in teams_context.top_conversations[:6]:
             cid = sanitize_untrusted(str(c.get("conversation_id") or ""))
             title = sanitize_untrusted(
-                sanitize_teams_human_label(c.get("title"), fallback="Teams 会话")
+                clean_teams_public_label(
+                    sanitize_teams_human_label(c.get("title"), fallback="Teams 会话"),
+                    fallback="Teams 会话",
+                )
+            )
+            fenced_conv = fence_untrusted_teams_text(
+                f"会话「{title}」",
+                source="teams_conversation",
+                conversation_id=cid,
             )
             lines.append(
-                f"- 会话「{title}」(conversation_id={cid}, type={c.get('chat_type', 'group')}): "
-                f"{int(c.get('message_count') or 0)} 条消息"
+                f"- (conversation_id={cid}, type={c.get('chat_type', 'group')}, "
+                f"messages={int(c.get('message_count') or 0)})\n{fenced_conv}"
             )
     return "\n".join(lines)
 

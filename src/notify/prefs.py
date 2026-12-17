@@ -230,11 +230,17 @@ def sync_meeting_prep_preset_agent(
             report_store.update_agent(MEETING_PREP_PRESET_AGENT_ID, {"enabled": 0})
         return None
 
-    from src.agents.agent_templates import AGENT_TEMPLATES
+    from src.agents.agent_templates import get_agent_template
     from src.agents.trigger import normalize_agent_config_patch
     from src.reports import wire
 
-    tpl = dict(AGENT_TEMPLATES["meeting_prep"])
+    tpl = get_agent_template(
+        "meeting_prep",
+        sync_store_db_path=(
+            getattr(report_store, "db_path", None)
+            or getattr(report_store, "_db_path", None)
+        ),
+    )
     lead_minutes = int(prefs.get("meetingPrepLeadMinutes") or 30)
     auto_before = prefs.get("meetingPrepMode") == "auto_before"
     trigger_patch = {

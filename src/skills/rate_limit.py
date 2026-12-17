@@ -109,6 +109,51 @@ def record(
         _prune(bucket, stamp, window).append(stamp)
 
 
+def reserve(
+    principal: Any,
+    skill_name: str,
+    tool_name: str,
+    spec: Optional[dict[str, Any]],
+    *,
+    now: Optional[float] = None,
+) -> Optional[tuple[tuple[str, str, str], float]]:
+    """原子化判定并预留一个配额槽位（单把锁内 check + record）。"""
+    parsed = _parse(spec)
+    if parsed is None:
+        return None
+    limit, window = parsed
+    stamp = time.monotonic() if now is None else now
+    bucket = (principal_key(principal), skill_name, tool_name)
+    with _LOCK:
+        hits = _prune(bucket, stamp, window)
+        if len(hits) >= limit:
+            retry_after = max(1, int(hits[0] + window - stamp) + 1)
+            raise SkillError(
+                "E_RATE_LIMITED",
+                f"tool {skill_name}.{tool_name} rate limit exceeded "
+                f"({limit} calls / {int(window)}s)",
+                http_status=429,
+                hint=f"retry in ~{retry_after}s",
+            )
+        hits.append(stamp)
+    return bucket, stamp
+
+
+def unreserve(reservation: Optional[tuple[tuple[str, str, str], float]]) -> None:
+    """回滚 ``reserve`` 预留的一枚时间戳（仅用于 handler 异常退出，无副作用时释放）。"""
+    if reservation is None:
+        return
+    bucket, stamp = reservation
+    with _LOCK:
+        hits = _HITS.get(bucket)
+        if not hits:
+            return
+        try:
+            hits.remove(stamp)
+        except ValueError:
+            pass
+
+
 def _prune(bucket: tuple[str, str, str], stamp: float, window: float) -> "deque[float]":
     """滑窗内的调用时刻（就地丢弃出窗的）。调用方须持 _LOCK。"""
     hits = _HITS[bucket]
@@ -175,6 +220,43 @@ def record_write_rpm(
     bucket = (principal_key(principal), *_WRITE_RPM_BUCKET_KEY)
     with _LOCK:
         _prune(bucket, stamp, _WRITE_RPM_WINDOW_SECONDS).append(stamp)
+
+
+def reserve_write_rpm(
+    principal: Any,
+    auth_scopes: Iterable[str],
+    *,
+    now: Optional[float] = None,
+) -> Optional[tuple[tuple[str, str, str], float]]:
+    """原子化判定并预留 write_rpm 槽位（单把锁内 check + append）。"""
+    limit = getattr(principal, "write_rpm_limit", None)
+    if (
+        limit is None
+        or isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or limit <= 0
+        or not _is_write_or_run_tool(auth_scopes)
+    ):
+        return None
+    stamp = time.monotonic() if now is None else now
+    bucket = (principal_key(principal), *_WRITE_RPM_BUCKET_KEY)
+    with _LOCK:
+        hits = _prune(bucket, stamp, _WRITE_RPM_WINDOW_SECONDS)
+        if len(hits) >= limit:
+            retry_after = max(1, int(hits[0] + _WRITE_RPM_WINDOW_SECONDS - stamp) + 1)
+            raise SkillError(
+                "E_RATE_LIMITED",
+                f"API key write rate limit exceeded ({limit} writes / 60s)",
+                http_status=429,
+                hint=f"retry in ~{retry_after}s",
+            )
+        hits.append(stamp)
+    return bucket, stamp
+
+
+def unreserve_write_rpm(reservation: Optional[tuple[tuple[str, str, str], float]]) -> None:
+    """回滚 ``reserve_write_rpm`` 预留的一枚时间戳。"""
+    unreserve(reservation)
 
 
 def reset() -> None:

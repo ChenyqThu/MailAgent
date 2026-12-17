@@ -8,7 +8,7 @@ from typing import Any
 
 from src.agent_config.llm_providers import get_llm_provider_store
 from src.agent_config.store import get_agent_config_store
-from src.agents.agent_templates import AGENT_TEMPLATES
+from src.agents.agent_templates import AGENT_TEMPLATES, get_agent_template
 from src.agents.trigger import normalize_agent_config_patch
 from src.reports import wire
 
@@ -84,7 +84,10 @@ def import_custom_agent(body: dict[str, Any], store: Any) -> dict[str, Any]:
         template = body.get("template")
         if not isinstance(template, str) or template not in AGENT_TEMPLATES:
             raise KeyError(str(template))
-        agent = dict(AGENT_TEMPLATES[template])
+        agent = get_agent_template(
+            template,
+            sync_store_db_path=getattr(store, "db_path", None) or getattr(store, "_db_path", None),
+        )
     else:
         payload = body.get("payload")
         if not isinstance(payload, dict):

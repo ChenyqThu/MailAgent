@@ -62,8 +62,11 @@ def is_teams_runtime_enabled_for_sync_db(
                     raw = str(row[0])
         finally:
             conn.close()
-    except sqlite3.Error:
-        raw = None
+    except (sqlite3.Error, OSError) as exc:
+        from loguru import logger
+
+        logger.warning(f"[teams-runtime] failed to read teams_sync_state: {type(exc).__name__}")
+        return False, teams_db_path
 
     if raw is not None:
         lowered = raw.strip().lower()

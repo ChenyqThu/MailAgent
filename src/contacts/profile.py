@@ -139,12 +139,12 @@ def _teams_context_reference(
     """Return ``<UNTRUSTED_TEAMS_MESSAGE>``-wrapped Teams history only when enabled and present."""
     import urllib.parse
 
-    from src.skills.builtin.teams import (
-        _clean_human_or_none,
-        _fence_teams_message,
-        _strip_sensitive_teams_urls,
-    )
     from src.skills.context import is_teams_runtime_enabled_for_sync_db
+    from src.teams.public_sanitize import (
+        clean_teams_public_label,
+        fence_teams_untrusted,
+        redact_teams_sensitive_urls,
+    )
 
     enabled, teams_db_path = is_teams_runtime_enabled_for_sync_db(db_path, cfg=app_config)
     if not enabled or not teams_db_path:
@@ -175,6 +175,19 @@ def _teams_context_reference(
         ).fetchone()
         if has_cache is None:
             return ""
+        acct_row = tconn.execute(
+            """
+            SELECT account_id
+              FROM teams_account
+             WHERE auth_state != 'disconnected'
+             ORDER BY updated_at_ms DESC
+             LIMIT 1
+            """
+        ).fetchone()
+        if acct_row is None or not acct_row["account_id"]:
+            return ""
+        active_account_id = str(acct_row["account_id"])
+
         ph = ",".join("?" for _ in emails)
         person_rows = tconn.execute(
             f"SELECT DISTINCT LOWER(TRIM(mri)) AS mri FROM teams_person_cache "
@@ -183,8 +196,8 @@ def _teams_context_reference(
         ).fetchall()
         member_rows = tconn.execute(
             f"SELECT DISTINCT LOWER(TRIM(mri)) AS mri FROM teams_conversation_member "
-            f"WHERE LOWER(TRIM(email)) IN ({ph})",
-            emails,
+            f"WHERE account_id = ? AND LOWER(TRIM(email)) IN ({ph})",
+            [active_account_id, *emails],
         ).fetchall()
         mris = sorted(
             {str(r["mri"]) for r in [*person_rows, *member_rows] if r["mri"]}
@@ -198,14 +211,15 @@ def _teams_context_reference(
             SELECT COUNT(*) AS msg_count,
                    COUNT(DISTINCT m.conversation_id) AS conv_count
               FROM teams_message m
-              LEFT JOIN teams_conversation c
+              JOIN teams_conversation c
                 ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
-             WHERE LOWER(TRIM(m.sender_mri)) IN ({m_ph})
+             WHERE m.account_id = ?
+               AND LOWER(TRIM(m.sender_mri)) IN ({m_ph})
                AND m.deleted_at_ms IS NULL
                AND m.kind NOT IN ('system', 'call')
-               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+               AND c.ai_policy != 'disabled'
             """,
-            mris,
+            [active_account_id, *mris],
         ).fetchone()
         msg_count = int(stats_row["msg_count"] or 0) if stats_row else 0
         conv_count = int(stats_row["conv_count"] or 0) if stats_row else 0
@@ -218,17 +232,18 @@ def _teams_context_reference(
                    COALESCE(NULLIF(c.display_name, ''), NULLIF(c.topic, ''), c.chat_type) AS conv_title,
                    c.chat_type
               FROM teams_message m
-              LEFT JOIN teams_conversation c
+              JOIN teams_conversation c
                 ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
-             WHERE LOWER(TRIM(m.sender_mri)) IN ({m_ph})
+             WHERE m.account_id = ?
+               AND LOWER(TRIM(m.sender_mri)) IN ({m_ph})
                AND m.deleted_at_ms IS NULL
                AND m.kind NOT IN ('system', 'call')
                AND TRIM(m.content_text) != ''
-               AND COALESCE(c.ai_policy, 'enabled') != 'disabled'
+               AND c.ai_policy != 'disabled'
              ORDER BY m.sent_at_ms DESC
              LIMIT 8
             """,
-            mris,
+            [active_account_id, *mris],
         ).fetchall()
     except sqlite3.Error as exc:
         logger.debug(f"[contact-profile] failed reading Teams context: {exc}")
@@ -238,8 +253,10 @@ def _teams_context_reference(
 
     lines = [f"teams_stats: messages={msg_count}, conversations={conv_count}"]
     for r in recent_rows:
-        conv_title = _clean_human_or_none(r["conv_title"]) or str(r["chat_type"] or "chat")
-        snippet = _strip_sensitive_teams_urls(str(r["content_text"] or "").strip())
+        conv_title = clean_teams_public_label(
+            r["conv_title"], fallback=str(r["chat_type"] or "chat")
+        )
+        snippet = redact_teams_sensitive_urls(str(r["content_text"] or "").strip())
         if len(snippet) > 280:
             snippet = snippet[:280] + "…"
         lines.append(f"[{conv_title}] {snippet}")
@@ -247,7 +264,7 @@ def _teams_context_reference(
     if len(body) > PROFILE_TEAMS_CONTEXT_CHAR_BUDGET:
         marker = "…[truncated]"
         body = body[: PROFILE_TEAMS_CONTEXT_CHAR_BUDGET - len(marker)] + marker
-    return _fence_teams_message(body, contact_id=contact_id, source="teams")
+    return fence_teams_untrusted(body, contact_id=contact_id, source="teams")
 
 
 def build_profile_evidence(

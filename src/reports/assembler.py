@@ -25,6 +25,7 @@ from src.reports.data import (
 )
 from src.reports.matter_data import MatterBrief, matter_stats
 from src.reports.summarizer import ReportDraft
+from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sensitive_urls
 
 # section.summary 内的跳转标记：[锚文本](#email-<internal_id>)。
 _SUMMARY_LINK_RE = re.compile(r"\[([^\]]+)\]\(#email-(\d+)\)")
@@ -300,9 +301,15 @@ def _teams_blocks(teams_context: Optional[TeamsReportContext]) -> List[Dict[str,
     attn_lines: List[str] = []
     for item in teams_context.attention_items[:5]:
         cid = str(item.get("conversation_id") or "")
-        title = sanitize_teams_human_label(item.get("title"), fallback="Teams 会话")
-        sender = sanitize_teams_human_label(item.get("sender_name"), fallback="")
-        preview = str(item.get("content_text") or "")[:80].strip()
+        title = clean_teams_public_label(
+            sanitize_teams_human_label(item.get("title"), fallback="Teams 会话"),
+            fallback="Teams 会话",
+        )
+        sender = clean_teams_public_label(
+            sanitize_teams_human_label(item.get("sender_name"), fallback=""),
+            fallback="",
+        )
+        preview = redact_teams_sensitive_urls(str(item.get("content_text") or "")).strip()[:80].strip()
         raw_mid = item.get("trigger_message_id")
         trig_mid = int(raw_mid) if raw_mid is not None else None
         attn_lines.append(f"- {title}: {sender} {preview}".strip())
@@ -321,7 +328,10 @@ def _teams_blocks(teams_context: Optional[TeamsReportContext]) -> List[Dict[str,
     highlight_meta: List[Dict[str, Any]] = []
     for mtg in recent_meetings[:5]:
         cid = str(mtg.get("conversation_id") or "")
-        title = sanitize_teams_human_label(mtg.get("title"), fallback="Teams 会议")
+        title = clean_teams_public_label(
+            sanitize_teams_human_label(mtg.get("title"), fallback="Teams 会议"),
+            fallback="Teams 会议",
+        )
         tid = mtg.get("transcript_id")
         entry_cnt = int(mtg.get("entry_count") or 0)
         if tid is not None:
@@ -339,8 +349,11 @@ def _teams_blocks(teams_context: Optional[TeamsReportContext]) -> List[Dict[str,
         )
     for d in teams_context.digests[:5]:
         cid = str(d.get("conversation_id") or "")
-        title = sanitize_teams_human_label(d.get("title"), fallback="Teams 会话")
-        text = str(d.get("summary_text") or "").strip()
+        title = clean_teams_public_label(
+            sanitize_teams_human_label(d.get("title"), fallback="Teams 会话"),
+            fallback="Teams 会话",
+        )
+        text = redact_teams_sensitive_urls(str(d.get("summary_text") or "").strip())
         raw_last = d.get("last_message_id")
         last_mid = int(raw_last) if raw_last is not None else None
         if text:
@@ -356,7 +369,10 @@ def _teams_blocks(teams_context: Optional[TeamsReportContext]) -> List[Dict[str,
             )
     for c in teams_context.top_conversations[:5]:
         cid = str(c.get("conversation_id") or "")
-        title = sanitize_teams_human_label(c.get("title"), fallback="Teams 会话")
+        title = clean_teams_public_label(
+            sanitize_teams_human_label(c.get("title"), fallback="Teams 会话"),
+            fallback="Teams 会话",
+        )
         cnt = int(c.get("message_count") or 0)
         points.append(f"活跃会话「{title}」：{cnt} 条消息")
         highlight_meta.append(
