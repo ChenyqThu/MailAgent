@@ -538,3 +538,91 @@ def test_p1_11_transcript_active_account_isolation(tmp_path: Path) -> None:
     repo.update_account_auth_state(acct2, "disconnected", now_ms=400)
     assert repo.get_transcript(int(tr1["id"])) is None
     assert repo.list_transcripts_for_thread("19:m@thread.v2") == []
+
+
+def test_migration_backfill_ingested_watermark_and_large_nameless_roster(tmp_path: Path) -> None:
+    db_path = tmp_path / "teams_store.db"
+    db = TeamsDb(str(db_path))
+    repo = TeamsRepository(db)
+    acct = "tid-mig:8:orgid:1111"
+    self_mri = "8:orgid:1111"
+    now = 1_770_000_000_000
+
+    repo.upsert_account(account_id=acct, tenant_id="tid-mig", user_mri=self_mri, auth_state="ok", now_ms=now)
+    cid_chat = "19:mig-chat@thread.v2"
+    cid_large = "19:mig-large@thread.v2"
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": cid_chat,
+            "chat_type": "group",
+            "display_name": "Mig Chat",
+            "sync_policy_effective": "full",
+            "delta_token": "tok-1",
+            "last_message_id": 500,
+            "last_message_at_ms": now,
+            "ingested_last_message_id": None,
+            "ingested_last_message_at_ms": None,
+            "sync_dirty": 1,
+        },
+        now_ms=now,
+    )
+    repo.ingest_raw_messages(
+        cid_chat,
+        acct,
+        self_mri,
+        [
+            {
+                "id": "500",
+                "version": "500",
+                "from": "8:orgid:2222",
+                "imdisplayname": "Bob",
+                "messagetype": "Text",
+                "originalarrivaltime": str(now),
+                "content": "hello",
+            }
+        ],
+        now_ms=now,
+    )
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": cid_large,
+            "chat_type": "group",
+            "display_name": "Mig Large",
+            "sync_policy_effective": "full",
+            "delta_token": "tok-2",
+            "last_message_id": 100,
+            "last_message_at_ms": now,
+            "ingested_last_message_id": 100,
+            "ingested_last_message_at_ms": now,
+            "sync_dirty": 0,
+        },
+        now_ms=now,
+    )
+    members = [
+        {"mri": f"8:orgid:{i:08x}", "display_name": f"User {i}" if i < 50 else None, "is_resolved": True}
+        for i in range(60)
+    ]
+    repo.replace_conversation_members(acct, cid_large, members, all_external_resolved=True, now_ms=now)
+
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE teams_conversation SET ingested_last_message_id = NULL, ingested_last_message_at_ms = NULL, sync_dirty = 1 WHERE conversation_id = ?",
+            (cid_chat,),
+        )
+        conn.execute("DELETE FROM teams_meta WHERE key = 'migration_backfill_ingested_watermark_v1'")
+        conn.commit()
+
+    db2 = TeamsDb(str(db_path))
+    repo2 = TeamsRepository(db2)
+    c_chat = repo2.get_conversation(cid_chat, acct)
+    assert c_chat is not None
+    assert c_chat["ingested_last_message_id"] == 500
+    assert c_chat["sync_dirty"] == 0
+
+    c_large = repo2.get_conversation(cid_large, acct)
+    assert c_large is not None
+    assert c_large["roster_known"] == 0
+    assert c_large["roster_verified_at_ms"] is None
+

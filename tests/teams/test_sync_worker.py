@@ -1793,3 +1793,177 @@ async def test_r3_missing_account_while_paused_malformed_activity_and_schemeless
         assert repo.get_account(acct)["auth_state"] == "disconnected"
     finally:
         await bridge.aclose()
+
+
+@pytest.mark.asyncio
+async def test_empty_delta_advances_ingested_watermark_and_roster_resolves_65_in_single_batch(
+    tmp_path: Path,
+) -> None:
+    db = TeamsDb(str(tmp_path / "teams_store.db"))
+    repo = TeamsRepository(db)
+    acct = "tid-w:8:orgid:1111"
+    self_mri = "8:orgid:1111"
+    conv_gap = "19:gap-delta@thread.v2"
+    conv_65 = "19:group-65@thread.v2"
+    conv_fail = "19:group-fail@thread.v2"
+    now = 1_770_600_000_000
+
+    repo.set_sync_state("teams.enabled", "true")
+    repo.upsert_account(account_id=acct, tenant_id="tid-w", user_mri=self_mri, auth_state="ok", now_ms=now)
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": conv_gap,
+            "chat_type": "group",
+            "display_name": "Gap Delta Group",
+            "sync_policy_effective": "full",
+            "delta_token": "tok-gap-1",
+            "last_message_id": 900,
+            "last_message_at_ms": now - 10_000,
+            "ingested_last_message_id": 500,
+            "ingested_last_message_at_ms": now - 50_000,
+            "last_synced_at_ms": now,
+            "roster_known": True,
+            "sync_dirty": 1,
+        },
+        now_ms=now,
+    )
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": conv_65,
+            "chat_type": "group",
+            "display_name": "Singapore Soon 65",
+            "sync_policy_effective": "full",
+            "delta_token": "tok-65",
+            "last_message_id": 100,
+            "last_message_at_ms": now - 20_000,
+            "ingested_last_message_id": 100,
+            "ingested_last_message_at_ms": now - 20_000,
+            "last_synced_at_ms": now,
+            "roster_known": False,
+            "sync_dirty": 0,
+        },
+        now_ms=now,
+    )
+    repo.upsert_conversation(
+        {
+            "account_id": acct,
+            "conversation_id": conv_fail,
+            "chat_type": "group",
+            "display_name": "Fail Profile Group",
+            "sync_policy_effective": "full",
+            "delta_token": "tok-fail",
+            "last_message_id": 100,
+            "last_message_at_ms": now - 30_000,
+            "ingested_last_message_id": 100,
+            "ingested_last_message_at_ms": now - 30_000,
+            "last_synced_at_ms": now,
+            "roster_known": False,
+            "sync_dirty": 0,
+        },
+        now_ms=now,
+    )
+
+    mris_65 = [f"8:orgid:00000000-0000-0000-0000-{i:012d}" for i in range(65)]
+    mris_fail = [f"8:orgid:10000000-0000-0000-0000-{i:012d}" for i in range(5)]
+    delta_fetches: list[str] = []
+    profile_batches: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/internal/v1/health":
+            return httpx.Response(
+                200,
+                json={"ok": True, "data": {"authState": "ok", "syncPaused": False, "account": {"tenantId": "tid-w", "userMri": self_mri}}},
+            )
+        if path == "/internal/v1/conversations":
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "conversations": [
+                            {
+                                "id": conv_gap,
+                                "type": "Conversation",
+                                "threadProperties": {"threadType": "chat", "topic": "Gap Delta Group"},
+                                "lastMessage": {"id": "900", "originalarrivaltime": str(now - 10_000), "from": mris_65[0]},
+                            }
+                        ]
+                    },
+                },
+            )
+        if "/messages" in path:
+            if "syncState" in request.url.params:
+                delta_fetches.append(path)
+            return httpx.Response(200, json={"ok": True, "data": {"messages": [], "_metadata": {"syncState": "tok-gap-2"}}})
+        if path == "/internal/v1/activity-feed":
+            return httpx.Response(200, json={"ok": True, "data": {"messages": [], "_metadata": {}}})
+        if f"/conversations/{conv_65.replace(':', '%3A').replace('@', '%40')}/roster" in path or conv_65 in path:
+            return httpx.Response(
+                200,
+                json={"ok": True, "data": {"members": [{"id": m, "role": "User"} for m in mris_65]}},
+            )
+        if conv_fail in path and "/roster" in path:
+            return httpx.Response(
+                200,
+                json={"ok": True, "data": {"members": [{"id": m, "role": "User"} for m in mris_fail]}},
+            )
+        if path == "/internal/v1/profiles/resolve":
+            body = json.loads(request.content.decode("utf-8"))
+            batch = body.get("mris") or []
+            profile_batches.append(len(batch))
+            if batch and batch[0] in mris_fail:
+                return httpx.Response(503, json={"ok": False, "error": {"code": "UPSTREAM_ERROR", "message": "busy"}})
+            return httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "data": {
+                        "profiles": [
+                            {"mri": m, "displayName": f"User {idx}", "email": f"u{idx}@contoso.com"}
+                            for idx, m in enumerate(batch)
+                        ]
+                    },
+                },
+            )
+        raise AssertionError(f"Unexpected path: {path}")
+
+    bridge = TeamsBridgeClient(token="tok-w", transport=httpx.MockTransport(handler))
+    worker = TeamsSyncWorker(
+        cfg=SimpleNamespace(teams_enabled=True, teams_retention_days=None),
+        repo=repo,
+        bridge=bridge,
+        backfill_min_spacing_sec=999999.0,
+    )
+    try:
+        # Cycle 1: empty delta catches up ingested_last_message_id -> 900, and 65-member group resolves in 1 batch
+        res1 = await worker.run_once(now_ms=now)
+        c_gap = repo.get_conversation(conv_gap, acct)
+        assert c_gap is not None
+        assert c_gap["ingested_last_message_id"] == 900
+        assert c_gap["sync_dirty"] == 0
+        assert res1["delta_fetches"] == 1
+        assert len(delta_fetches) == 1
+
+        c_65 = repo.get_conversation(conv_65, acct)
+        assert c_65 is not None
+        assert c_65["roster_known"] == 1
+        assert c_65["member_count"] == 65
+        assert 65 in profile_batches
+        members_65 = repo.get_conversation_members(conv_65, account_id=acct)
+        assert all(m["display_name"] for m in members_65)
+
+        c_fail = repo.get_conversation(conv_fail, acct)
+        assert c_fail is not None
+        assert c_fail["member_count"] == 5
+        assert c_fail["roster_known"] == 0
+
+        # Cycle 2: no repeat delta fetch for conv_gap!
+        delta_fetches.clear()
+        res2 = await worker.run_once(now_ms=now + 10_000)
+        assert res2["delta_fetches"] == 0
+        assert delta_fetches == []
+    finally:
+        await bridge.aclose()

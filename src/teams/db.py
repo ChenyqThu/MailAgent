@@ -627,6 +627,72 @@ class TeamsDb:
                     "CREATE INDEX IF NOT EXISTS idx_teams_digest_conv ON teams_digest(account_id, conversation_id, last_message_id DESC)"
                 )
 
+            mig_row = conn.execute(
+                "SELECT value FROM teams_meta WHERE key = 'migration_backfill_ingested_watermark_v1'"
+            ).fetchone()
+            if mig_row is None:
+                conn.execute(
+                    """
+                    UPDATE teams_conversation
+                       SET ingested_last_message_id = NULLIF(
+                               MAX(
+                                   COALESCE(ingested_last_message_id, 0),
+                                   COALESCE(
+                                       (SELECT MAX(m.message_id) FROM teams_message m
+                                         WHERE m.account_id = teams_conversation.account_id
+                                           AND m.conversation_id = teams_conversation.conversation_id),
+                                       0
+                                   )
+                               ),
+                               0
+                           ),
+                           ingested_last_message_at_ms = NULLIF(
+                               MAX(
+                                   COALESCE(ingested_last_message_at_ms, 0),
+                                   COALESCE(
+                                       (SELECT MAX(m.sent_at_ms) FROM teams_message m
+                                         WHERE m.account_id = teams_conversation.account_id
+                                           AND m.conversation_id = teams_conversation.conversation_id),
+                                       0
+                                   )
+                               ),
+                               0
+                           )
+                     WHERE delta_token IS NOT NULL
+                    """
+                )
+                conn.execute(
+                    """
+                    UPDATE teams_conversation
+                       SET sync_dirty = 0
+                     WHERE delta_token IS NOT NULL
+                       AND sync_dirty = 1
+                       AND COALESCE(last_message_id, 0) <= COALESCE(ingested_last_message_id, 0)
+                       AND (
+                           last_message_id IS NOT NULL
+                           OR COALESCE(last_message_at_ms, 0) <= COALESCE(ingested_last_message_at_ms, 0)
+                       )
+                    """
+                )
+                conn.execute(
+                    """
+                    UPDATE teams_conversation
+                       SET roster_known = 0,
+                           roster_verified_at_ms = NULL
+                     WHERE member_count > 50
+                       AND EXISTS (
+                           SELECT 1 FROM teams_conversation_member m
+                            WHERE m.account_id = teams_conversation.account_id
+                              AND m.conversation_id = teams_conversation.conversation_id
+                              AND m.is_bot = 0
+                              AND (m.display_name IS NULL OR m.display_name = '')
+                       )
+                    """
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO teams_meta (key, value) VALUES ('migration_backfill_ingested_watermark_v1', '1')"
+                )
+
             conn.execute(
                 "INSERT OR REPLACE INTO teams_meta (key, value) VALUES ('schema_version', ?)",
                 (str(TEAMS_SCHEMA_VERSION),),

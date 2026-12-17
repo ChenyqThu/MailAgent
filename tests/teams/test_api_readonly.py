@@ -1010,11 +1010,13 @@ def test_mention_pills_roster_sync_people_search_and_human_only_add_members(team
 
 
 def test_get_conversation_rehydrates_unverified_roster_via_profile_list(teams_env) -> None:
-    """Existing roster_known=0 group with cached rows re-hydrates from resolve_profiles list payload."""
+    """GET /conversations/{id} stays pure SQLite; GET /members hydrates >50 members in 100-MRI batches and fails loudly when empty."""
     client, repo, bridge, cfg = teams_env
     cfg.teams_enabled = True
     conv_id = "19:5d1c2ed9cb254610a69ba3e209786cec@thread.v2"
+    conv_empty = "19:empty-fail@thread.v2"
     departed_mri = "8:orgid:99999999-9999-9999-9999-999999999999"
+    extra_mris = [f"8:orgid:77777777-7777-7777-7777-{i:012d}" for i in range(62)]
 
     repo.upsert_conversation(
         {
@@ -1038,37 +1040,62 @@ def test_get_conversation_rehydrates_unverified_roster_via_profile_list(teams_en
         ],
         now_ms=1_768_900_000_000,
     )
+    repo.upsert_conversation(
+        {
+            "account_id": ACCOUNT_ID,
+            "conversation_id": conv_empty,
+            "chat_type": "group",
+            "display_name": "Empty Timeout Group",
+            "sync_policy_effective": "full",
+            "roster_known": False,
+            "roster_verified_at_ms": None,
+        },
+        now_ms=1_768_900_000_000,
+    )
+
+    all_mris = [SELF_MRI, OTHER_MRI, departed_mri, *extra_mris]
 
     async def _get_roster(conversation_id: str, *, priority: str = "p0"):
         bridge.calls.append(("get_roster", conversation_id))
-        return {
-            "members": [
-                {"id": SELF_MRI, "role": "Admin"},
-                {"id": OTHER_MRI, "role": "User"},
-                {"id": departed_mri, "role": "User"},
-            ]
-        }
+        if conversation_id == conv_empty:
+            raise TeamsBridgeError("TIMEOUT", "Bridge request timed out", http_status=504)
+        return {"members": [{"id": m, "role": "User"} for m in all_mris]}
 
     async def _resolve_profiles(mris: list[str], *, priority: str = "p0"):
         bridge.calls.append(("resolve_profiles", list(mris)))
         return {
             "profiles": [
-                {"mri": SELF_MRI, "displayName": "Me", "email": "me@contoso.com"},
-                {"mri": OTHER_MRI, "displayName": "Alice Chen", "email": "alice@contoso.com"},
+                {
+                    "mri": m,
+                    "displayName": "Alice Chen" if m == OTHER_MRI else f"User {m[-4:]}",
+                    "email": "alice@contoso.com" if m == OTHER_MRI else f"{m[-4:]}@contoso.com",
+                }
+                for m in mris
+                if m != departed_mri
             ],
-            "unresolved": [departed_mri],
+            "unresolved": 1 if departed_mri in mris else 0,
         }
 
     bridge.get_roster = _get_roster  # type: ignore[attr-defined]
     bridge.resolve_profiles = _resolve_profiles  # type: ignore[attr-defined]
 
-    r = client.get(f"/api/teams/conversations/{conv_id.replace(':', '%3A').replace('@', '%40')}")
-    assert r.status_code == 200
-    data = r.json()["data"]
-    assert data["rosterKnown"] is True
-    assert data["memberCount"] == 3
-    assert data["hasExternalMembers"] is False
-    assert any(c[0] == "resolve_profiles" for c in bridge.calls)
+    # 1. GET /conversations/{id} stays pure SQLite (zero bridge blocking)
+    r_detail = client.get(f"/api/teams/conversations/{conv_id.replace(':', '%3A').replace('@', '%40')}")
+    assert r_detail.status_code == 200
+    assert r_detail.json()["data"]["rosterKnown"] is False
+    assert not any(c[0] in ("get_roster", "resolve_profiles") for c in bridge.calls)
+
+    # 2. GET /conversations/{id}/members hydrates all 65 members in a single <=100 batch
+    r_members = client.get(
+        f"/api/teams/conversations/{conv_id.replace(':', '%3A').replace('@', '%40')}/members"
+    )
+    assert r_members.status_code == 200
+    mdata = r_members.json()["data"]
+    assert mdata["rosterKnown"] is True
+    assert mdata["memberCount"] == 65
+    assert len(mdata["items"]) == 65
+    prof_calls = [c[1] for c in bridge.calls if c[0] == "resolve_profiles"]
+    assert len(prof_calls) == 1 and len(prof_calls[0]) == 65
 
     members = repo.get_conversation_members(conv_id, account_id=ACCOUNT_ID)
     by_mri = {m["mri"]: m for m in members}
@@ -1076,4 +1103,10 @@ def test_get_conversation_rehydrates_unverified_roster_via_profile_list(teams_en
     assert by_mri[OTHER_MRI]["email"] == "alice@contoso.com"
     assert by_mri[departed_mri]["is_external"] == 0
     assert int(by_mri[departed_mri]["resolved_at_ms"]) > 1_768_900_000_000
+
+    # 3. GET /conversations/{id}/members with empty local roster surfaces error instead of 200 items=[]
+    r_err = client.get(
+        f"/api/teams/conversations/{conv_empty.replace(':', '%3A').replace('@', '%40')}/members"
+    )
+    assert r_err.status_code == 504
 

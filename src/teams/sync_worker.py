@@ -34,6 +34,7 @@ from src.teams.constants import (
     DEFAULT_TEAMS_DIGEST_MODEL,
     LARGE_GROUP_MEMBER_LIMIT,
     MS_PER_DAY,
+    PERSON_RESOLVE_BATCH_SIZE,
     POLL_INTERVAL_BACKGROUND_SEC,
     POLL_INTERVAL_FOREGROUND_OTHER_SEC,
     POLL_INTERVAL_FOREGROUND_TEAMS_SEC,
@@ -852,6 +853,29 @@ class TeamsSyncWorker:
                             else max(max_msg_at, stat_msg_at)
                         )
 
+                probed_last_id = (
+                    int(conv["last_message_id"])
+                    if conv.get("last_message_id") is not None
+                    else None
+                )
+                if probed_last_id is not None:
+                    max_msg_id = (
+                        probed_last_id
+                        if max_msg_id is None
+                        else max(max_msg_id, probed_last_id)
+                    )
+                probed_last_at = (
+                    int(conv["last_message_at_ms"])
+                    if conv.get("last_message_at_ms") is not None
+                    else None
+                )
+                if probed_last_at is not None:
+                    max_msg_at = (
+                        probed_last_at
+                        if max_msg_at is None
+                        else max(max_msg_at, probed_last_at)
+                    )
+
                 meta = msg_resp.get("_metadata") if isinstance(msg_resp, dict) else None
                 next_sync_state = meta.get("syncState") if isinstance(meta, dict) else None
                 self.repo.update_conversation_sync_progress(
@@ -953,6 +977,21 @@ class TeamsSyncWorker:
                             if mat_val is not None:
                                 q_max_at = mat_val if q_max_at is None else max(q_max_at, mat_val)
 
+                    q_probed_id = (
+                        int(qconv["last_message_id"])
+                        if qconv.get("last_message_id") is not None
+                        else None
+                    )
+                    if q_probed_id is not None:
+                        q_max_id = q_probed_id if q_max_id is None else max(q_max_id, q_probed_id)
+                    q_probed_at = (
+                        int(qconv["last_message_at_ms"])
+                        if qconv.get("last_message_at_ms") is not None
+                        else None
+                    )
+                    if q_probed_at is not None:
+                        q_max_at = q_probed_at if q_max_at is None else max(q_max_at, q_probed_at)
+
                     q_meta = q_resp.get("_metadata") if isinstance(q_resp, dict) else None
                     q_next_sync = q_meta.get("syncState") if isinstance(q_meta, dict) else None
                     self.repo.update_conversation_sync_progress(
@@ -974,7 +1013,7 @@ class TeamsSyncWorker:
                 for rcid in self.repo.list_unknown_roster_candidates(
                     account_id,
                     stale_before_ms=ts - 6 * 3600 * 1000,
-                    limit=5,
+                    limit=10,
                 ):
                     rkey = f"roster.checked.{account_id}.{rcid}"
                     last_checked = self.repo.get_sync_state(rkey)
@@ -993,10 +1032,13 @@ class TeamsSyncWorker:
                                 account_id, rcid, access_status="not_found", now_ms=ts
                             )
                         elif exc.code in ("AUTH_REQUIRED", "REAUTH_REQUIRED", "SYNC_PAUSED", "CIRCUIT_OPEN"):
+                            aborted_early = True
                             break
                         continue
                     raw_members = roster_resp.get("members") if isinstance(roster_resp, dict) else None
                     if isinstance(raw_members, list) and raw_members:
+                        from src.teams.people_resolver import TeamsPeopleResolver
+
                         norm_members: list[dict[str, Any]] = []
                         member_mris: list[str] = []
                         for rm in raw_members:
@@ -1010,16 +1052,49 @@ class TeamsSyncWorker:
                             m for m in dict.fromkeys(member_mris)
                             if m not in cached_profiles and not m.startswith("28:")
                         ]
-                        profile_lookup_ok = not missing_mris
-                        if missing_mris and self.people_resolver is not None:
-                            try:
-                                await self.people_resolver.resolve_mris(
-                                    missing_mris[:50], now_ms=ts, project_contacts=False
+                        checked_mris: set[str] = set()
+                        resolve_fn = getattr(self.bridge, "resolve_profiles", None)
+                        if missing_mris and callable(resolve_fn):
+                            to_cache: list[dict[str, Any]] = []
+                            for b_idx in range(0, len(missing_mris), PERSON_RESOLVE_BATCH_SIZE):
+                                batch = missing_mris[b_idx : b_idx + PERSON_RESOLVE_BATCH_SIZE]
+                                try:
+                                    prof_resp = await resolve_fn(batch, priority="p2")
+                                except TeamsBridgeError as exc:
+                                    if exc.code in (
+                                        "AUTH_REQUIRED",
+                                        "REAUTH_REQUIRED",
+                                        "SYNC_PAUSED",
+                                        "CIRCUIT_OPEN",
+                                    ):
+                                        aborted_early = True
+                                    break
+                                except Exception:  # noqa: BLE001
+                                    break
+                                raw_profiles = (
+                                    prof_resp.get("profiles")
+                                    if isinstance(prof_resp, dict)
+                                    else None
                                 )
+                                if isinstance(raw_profiles, dict):
+                                    for pmri, pinfo in raw_profiles.items():
+                                        if not isinstance(pinfo, dict):
+                                            continue
+                                        entry = TeamsPeopleResolver._normalize_profile_entry(
+                                            {"mri": pmri or pinfo.get("mri"), **pinfo},
+                                            ts,
+                                        )
+                                        if entry is not None:
+                                            to_cache.append(entry)
+                                else:
+                                    for raw_p in TeamsPeopleResolver._extract_profile_list(prof_resp):
+                                        entry = TeamsPeopleResolver._normalize_profile_entry(raw_p, ts)
+                                        if entry is not None:
+                                            to_cache.append(entry)
+                                checked_mris.update(batch)
+                            if to_cache:
+                                self.repo.upsert_person_cache(to_cache, now_ms=ts)
                                 cached_profiles = self.repo.get_cached_persons(member_mris)
-                                profile_lookup_ok = True
-                            except Exception:  # noqa: BLE001
-                                profile_lookup_ok = False
                         all_resolved = True
                         for rm in raw_members:
                             if not isinstance(rm, dict):
@@ -1056,7 +1131,7 @@ class TeamsSyncWorker:
                                 or (explicit_ext is not None and isinstance(explicit_ext, bool))
                                 or (tenant_match and user_type != "guest")
                                 or cached_entry is not None
-                                or (profile_lookup_ok and m_id.startswith("8:orgid:"))
+                                or (m_id in checked_mris and m_id.startswith("8:orgid:"))
                             )
                             if not is_resolved:
                                 all_resolved = False
