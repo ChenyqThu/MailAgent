@@ -391,11 +391,15 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
       </AgentHarness>
     )
 
-    act(() => capturedAui!.composer().setText('/'))
+    await act(async () => {
+      capturedAui!.composer().setText('/')
+    })
     fireEvent.click(await screen.findByText(label))
     await waitFor(() => expect(capturedAui!.composer().getState().text).toBe(prompt))
 
-    act(() => capturedAui!.composer().setText('只看今天的 /'))
+    await act(async () => {
+      capturedAui!.composer().setText('只看今天的 /')
+    })
     fireEvent.click(await screen.findByText(label))
     await waitFor(() =>
       expect(capturedAui!.composer().getState().text).toBe(`只看今天的 ${prompt}`)
@@ -412,7 +416,9 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
         <AgentComposer />
       </AgentHarness>
     )
-    act(() => capturedAui!.composer().setText('/'))
+    await act(async () => {
+      capturedAui!.composer().setText('/')
+    })
     await screen.findByText(i18n.t('agentView.quickActions.summarize.label'))
     expect(screen.queryByText(label)).toBeNull()
     unmount()
@@ -422,7 +428,9 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
         <AgentComposer />
       </AgentHarness>
     )
-    act(() => capturedAui!.composer().setText('/'))
+    await act(async () => {
+      capturedAui!.composer().setText('/')
+    })
     fireEvent.click(await screen.findByText(label))
     await waitFor(() => expect(onNewChat).toHaveBeenCalledTimes(1))
   })
@@ -442,10 +450,14 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
           <AgentComposer />
         </AgentHarness>
       )
-      act(() => capturedAui!.composer().setText('/'))
+      await act(async () => {
+        capturedAui!.composer().setText('/')
+      })
       fireEvent.click(await screen.findByText(i18n.t(labelKey)))
       await waitFor(() => expect(capturedAui!.composer().getState().text).toBe(i18n.t(promptKey)))
-      act(() => capturedAui!.composer().setText('/'))
+      await act(async () => {
+        capturedAui!.composer().setText('/')
+      })
       await screen.findByText(i18n.t(labelKey))
       expect(screen.queryByText(i18n.t('agentView.quickActions.summarize.label'))).toBeNull()
     }
@@ -475,7 +487,9 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
         <AgentComposer />
       </AgentHarness>
     )
-    act(() => capturedAui!.composer().setText('/'))
+    await act(async () => {
+      capturedAui!.composer().setText('/')
+    })
     fireEvent.click(await screen.findByText(i18n.t('chat.palette.switchModel')))
     await waitFor(() =>
       expect(screen.getByRole('menu', { name: i18n.t('chat.composer.model') })).toBeTruthy()
@@ -484,6 +498,7 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
   })
 
   test('/new 换掉当前输入框时，留给旧对话的草稿里没有「/new」', async () => {
+    stubChatFetch()
     let draft = ''
     function Host(): React.ReactElement {
       const [open, setOpen] = useState(true)
@@ -501,10 +516,19 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
       )
     }
     render(<Host />)
-    act(() => capturedAui!.composer().setText('还没写完 /new'))
+    await act(async () => {
+      capturedAui!.composer().setText('还没写完 /new')
+    })
     expect(draft).toBe('还没写完 /new')
-    fireEvent.click(await screen.findByText(i18n.t('agentView.newSession'), {}, { timeout: 5000 }))
-    await screen.findByTestId('next-chat', {}, { timeout: 5000 })
+    await waitFor(
+      () => {
+        if (!screen.queryByTestId('next-chat')) {
+          fireEvent.click(screen.getByText(i18n.t('agentView.newSession')))
+        }
+        expect(screen.getByTestId('next-chat')).toBeTruthy()
+      },
+      { timeout: 5000 }
+    )
     expect(draft.trim()).toBe('还没写完')
   })
 
