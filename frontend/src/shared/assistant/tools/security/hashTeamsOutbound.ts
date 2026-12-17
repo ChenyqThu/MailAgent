@@ -16,7 +16,7 @@
 
 export const TEAMS_OUTBOUND_CANONICAL_VERSION = 'teams-v1' as const
 
-export const FORBIDDEN_AGENT_TEAMS_MENTION_TYPES = new Set(['everyone', 'team', 'channel'])
+export const FORBIDDEN_AGENT_TEAMS_MENTION_TYPES = new Set(['everyone', 'team', 'channel', 'tag'])
 export const MAX_AGENT_TEAMS_MENTIONS = 10
 export const LARGE_TEAMS_AUDIENCE_THRESHOLD = 10
 
@@ -158,4 +158,44 @@ export function validateTeamsAgentMentions(
     }
   }
   return { ok: true }
+}
+
+export const TEAMS_APPROVAL_CONTEXT_VERSION = 'teams-ctx-v1' as const
+
+export interface TeamsApprovalContextPayload {
+  accountId: string
+  conversationId: string
+  readSources?: readonly string[]
+  requiresAudienceConfirm: boolean
+  audienceConfirmed: boolean
+  crossConversationWarning: boolean
+  crossConversationConfirmed: boolean
+}
+
+/** Canonical approval-context string mirroring ``send_guard.py::canonicalize_teams_approval_context``. */
+export function canonicalizeTeamsApprovalContext(payload: TeamsApprovalContextPayload): string {
+  const uniqueSources = Array.from(
+    new Set(
+      (payload.readSources ?? [])
+        .map((s) => String(s ?? '').trim().replace(/;messageid=\d+$/i, ''))
+        .filter(Boolean)
+    )
+  ).sort()
+  return [
+    TEAMS_APPROVAL_CONTEXT_VERSION,
+    (payload.accountId ?? '').trim(),
+    (payload.conversationId ?? '').trim().replace(/;messageid=\d+$/i, ''),
+    uniqueSources.join(','),
+    payload.requiresAudienceConfirm ? '1' : '0',
+    payload.audienceConfirmed ? '1' : '0',
+    payload.crossConversationWarning ? '1' : '0',
+    payload.crossConversationConfirmed ? '1' : '0'
+  ].join('\n')
+}
+
+export function hashTeamsApprovalContextPayload(
+  payload: TeamsApprovalContextPayload,
+  sha256hex: (input: string) => string
+): string {
+  return sha256hex(canonicalizeTeamsApprovalContext(payload))
 }

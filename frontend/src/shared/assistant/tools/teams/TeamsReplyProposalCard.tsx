@@ -3,12 +3,18 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
-import { Check, Copy, FileInput, MessageSquareMore } from 'lucide-react'
+import { Check, CheckCircle2, Copy, FileInput, MessageSquareMore } from 'lucide-react'
 
-import { getTeamsApi, type TeamsConversationDetailDto } from '@shared/api/teams'
+import {
+  getTeamsApi,
+  type TeamsConversationDetailDto,
+  type TeamsOutboundListResponse,
+  type TeamsOutboundMentionInput
+} from '@shared/api/teams'
 import { Button } from '@shared/components/ui/button'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
+import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useTeamsWorkspace } from '@shared/state/teams'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -21,12 +27,42 @@ interface TeamsProposalData {
   quotedMessageId: number | null
   replyRootId: number | null
   outboundId: string | null
+  mentions: TeamsOutboundMentionInput[]
 }
 
 function asObj(val: unknown): Record<string, unknown> | null {
   return val && typeof val === 'object' && !Array.isArray(val)
     ? (val as Record<string, unknown>)
     : null
+}
+
+function parseMentions(raw: unknown): TeamsOutboundMentionInput[] {
+  if (!Array.isArray(raw)) return []
+  const out: TeamsOutboundMentionInput[] = []
+  for (const item of raw) {
+    const obj = asObj(item)
+    if (!obj) continue
+    const mri = typeof obj.mri === 'string' ? obj.mri.trim() : ''
+    const displayName =
+      typeof obj.displayName === 'string'
+        ? obj.displayName.trim()
+        : typeof obj.display_name === 'string'
+          ? obj.display_name.trim()
+          : ''
+    if (!mri || !displayName) continue
+    const mentionType =
+      typeof obj.mentionType === 'string'
+        ? obj.mentionType
+        : typeof obj.mention_type === 'string'
+          ? obj.mention_type
+          : undefined
+    out.push({
+      mri,
+      displayName,
+      ...(mentionType ? { mentionType: mentionType as TeamsOutboundMentionInput['mentionType'] } : {})
+    })
+  }
+  return out
 }
 
 function readProposalData(args: unknown, result: unknown): TeamsProposalData {
@@ -40,12 +76,14 @@ function readProposalData(args: unknown, result: unknown): TeamsProposalData {
     typeof rawQuoted === 'number' && Number.isFinite(rawQuoted) ? rawQuoted : null
   const replyRootId = typeof rawRoot === 'number' && Number.isFinite(rawRoot) ? rawRoot : null
   const outboundId = typeof r?.outbound_id === 'string' ? r.outbound_id : null
+  const mentions = parseMentions(r?.mentions ?? a?.mentions)
   return {
     conversationId,
     bodyMarkdown,
     quotedMessageId,
     replyRootId,
-    outboundId
+    outboundId,
+    mentions
   }
 }
 
@@ -72,6 +110,21 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
     staleTime: 15_000,
     meta: { optional: '会话元数据用于补全名称与类型标签，读取失败时仍可用工具参数审批' }
   })
+
+  const outboundQ = useQuery<TeamsOutboundListResponse>({
+    queryKey: ['teams', 'outbound', data.conversationId],
+    queryFn: () => getTeamsApi().listOutbound(data.conversationId, { limit: 50 }),
+    enabled: Boolean(data.conversationId && data.outboundId),
+    staleTime: 10_000,
+    meta: { optional: '查询草稿状态以在发送或丢弃后自动收起操作区' }
+  })
+
+  const trackedStatus =
+    data.outboundId && outboundQ.data?.items
+      ? outboundQ.data.items.find((item) => item.outboundId === data.outboundId)?.status ?? null
+      : null
+  const isConsumedOrFinished =
+    trackedStatus !== null && trackedStatus !== 'proposed' && trackedStatus !== 'draft'
 
   const conv = convQ.data
   const conversationName = conv?.displayName || data.conversationId
@@ -117,8 +170,14 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
       conversationId: data.conversationId,
       bodyMarkdown: body,
       quotedMessageId: data.quotedMessageId,
-      replyRootId: data.replyRootId
+      replyRootId: data.replyRootId,
+      mentions: data.mentions,
+      proposedOutboundId: data.outboundId
     })
+    const chatPanel = useAIChatPanel.getState()
+    if (chatPanel.visible && chatPanel.mode === 'floating') {
+      chatPanel.hideChatModal()
+    }
     void navigate({ to: '/teams' })
     toastSuccess(t('teams.proposals.insertedToast'))
   }
@@ -146,6 +205,18 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
           action="teams_reply_propose"
           result={result}
         />
+      ) : isConsumedOrFinished ? (
+        <div
+          data-testid="teams-reply-proposal-completed"
+          className="flex items-center gap-2 rounded-[var(--r-ctl)] border border-ok/30 bg-ok/10 px-2.5 py-2 text-aux text-ok"
+        >
+          <CheckCircle2 size={13} aria-hidden="true" />
+          <span>
+            {trackedStatus === 'discarded'
+              ? t('teams.proposals.consumedCompleted')
+              : t('teams.proposals.approvedCompleted')}
+          </span>
+        </div>
       ) : (
         <div className="space-y-2.5" data-testid="teams-reply-proposal-card">
           {params.length > 0 && <CardParams items={params} />}

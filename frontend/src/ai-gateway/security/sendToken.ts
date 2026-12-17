@@ -25,6 +25,8 @@ import {
 } from '../../shared/assistant/tools/security/hashOutboundPayload'
 import {
   canonicalizeTeamsOutbound,
+  hashTeamsApprovalContextPayload,
+  type TeamsApprovalContextPayload,
   type TeamsOutboundPayload
 } from '../../shared/assistant/tools/security/hashTeamsOutbound'
 
@@ -46,6 +48,11 @@ export function hashTeamsOutbound(payload: TeamsOutboundPayload): string {
   return sha256hex(canonicalizeTeamsOutbound(payload))
 }
 
+/** Signed context hash binding account, target, readSources, audience & disclosure confirmations. */
+export function hashTeamsApprovalContext(payload: TeamsApprovalContextPayload): string {
+  return hashTeamsApprovalContextPayload(payload, sha256hex)
+}
+
 /** The signed approval envelope (what the HMAC covers). Carried alongside the payload to the
  *  send-approved endpoint; Python rebuilds the signing message and verifies the signature. */
 export interface SendApprovalEnvelope {
@@ -53,11 +60,16 @@ export interface SendApprovalEnvelope {
   idempotencyKey: string
   /** epoch ms — the approval expiry (Python rejects an expired token). */
   expiresAt: number
+  /** Optional `teams-ctx-v1` approval context hash binding provenance & audience state. */
+  contextHash?: string
 }
 
 /** The exact message the HMAC signs. 🔴 Python (send_guard.py `_signing_message`) MUST build
  *  the identical string. Fixed order, '.'-joined; expiresAt stringified in base-10. */
 export function sendApprovalSigningMessage(env: SendApprovalEnvelope): string {
+  if (env.contextHash) {
+    return [env.contentHash, env.idempotencyKey, String(env.expiresAt), env.contextHash].join('.')
+  }
   return [env.contentHash, env.idempotencyKey, String(env.expiresAt)].join('.')
 }
 

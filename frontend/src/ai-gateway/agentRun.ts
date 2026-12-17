@@ -84,7 +84,6 @@ const TEAMS_HEADLESS_SKILL_TOOLS: ReadonlySet<string> = new Set([
   'teams_search',
   'teams_thread_read',
   'teams_digest_read',
-  'teams_attachment_read',
   'teams_reply_propose'
 ])
 
@@ -602,6 +601,7 @@ export function wrapCfgForAgentRun(
       const webFace = ctx.matterWebFace ?? MATTER_RUN_WEB_FACE_DEFAULT
       const out: ToolSet = {}
       for (const [name, t] of Object.entries(built)) {
+        if (mode === 'untrusted_trigger' && name === 'teams_attachment_read') continue
         const cls = classOfTool(name)
         if (matterReadFace) {
           if (

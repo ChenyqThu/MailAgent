@@ -844,7 +844,10 @@ export function buildGatewayTools(
   // with approvalGuard + sendToolEnabled + sendSigningSecret (and NO bypass / NO recipient whitelist).
   if (opts.teamsToolsEnabled) {
     const teamsReadSources = opts.teamsReadSources ?? new Set<string>()
-    Object.assign(tools, createTeamsReadTools(opts.domain, collector, teamsReadSources))
+    Object.assign(
+      tools,
+      createTeamsReadTools(opts.domain, collector, teamsReadSources, { contextMode })
+    )
     if (opts.approvalGuard) {
       Object.assign(
         tools,

@@ -18,10 +18,19 @@ export interface MatterChatTarget {
   title: string
 }
 
+export interface TeamsTargetMessageRef {
+  messageId: number
+  threadRootId?: number | null
+  senderName?: string | null
+  sentAtMs?: number
+  excerpt?: string
+}
+
 export interface TeamsChatTarget {
   conversationId: string
   title: string
   chatType?: string
+  targetMessage?: TeamsTargetMessageRef
 }
 
 /** assistant-modal (新大版本) — dock mode of the floating AI chat modal. `fullscreen` is an ACTION
@@ -292,9 +301,13 @@ export function prefillChatPrompt(text: string): void {
 export function startTeamsChatWithPrompt(
   target: TeamsChatTarget,
   text: string,
-  prefillOnly?: boolean
+  prefillOnly?: boolean,
+  options?: { preferSidebar?: boolean }
 ): void {
   const state = useAIChatPanel.getState()
+  if (options?.preferSidebar) {
+    state.setMode('sidebar')
+  }
   state.openTeamsChat(target)
   state.requestChatPrompt(text, null, undefined, prefillOnly)
 }

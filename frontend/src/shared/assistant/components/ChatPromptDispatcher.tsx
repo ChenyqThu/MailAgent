@@ -97,9 +97,23 @@ export function ChatPromptDispatcher({
     const thread = aui.thread
     const busy = sendDisabled || thread.getState().isRunning
     if (busy || request.prefillOnly === true) {
-      // 预填：用户自己按回车。这里不清空已有草稿之外的东西 —— setText 覆盖的是 composer 内容，
-      // 与用户点「创建事项」的意图一致。
+      // Focus before setText so caret lands at the end of prefilled text.
+      const focusComposer = (): void => {
+        if (typeof document === 'undefined') return
+        const el = document.querySelector<HTMLElement>(
+          '.aui-composer-root [contenteditable="true"], .aui-composer-root textarea, form [contenteditable="true"]'
+        )
+        el?.focus()
+        if (el instanceof HTMLTextAreaElement) {
+          const len = request.text.length
+          el.setSelectionRange(len, len)
+        }
+      }
+      focusComposer()
       aui.composer.setText(request.text)
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => focusComposer())
+      }
       if (request.library) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setPendingMention({ text: request.text, ref: request.library })

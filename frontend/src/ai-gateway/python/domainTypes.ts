@@ -720,6 +720,7 @@ export interface DomainTeamsAttachmentReadRequest {
   offset?: number
   maxChars?: number
   includeImage?: boolean
+  localOnly?: boolean
 }
 
 export interface DomainTeamsAttachmentReadData {
@@ -793,6 +794,7 @@ export interface DomainTeamsSearchHit {
   contentText: string
   snippet?: string
   source?: 'local' | 'remote'
+  aiPolicy?: string | null
 }
 
 export interface DomainTeamsSearchData {
@@ -868,8 +870,10 @@ export interface DomainTeamsSendApprovedRequest {
   contentHash: string
   idempotencyKey: string
   approvalToken: string
+  approvalContextHash?: string
   expiresAt: number
   audienceConfirmed: boolean
+  crossConversationConfirmed?: boolean
   delaySeconds: number
 }
 

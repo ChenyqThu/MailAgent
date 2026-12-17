@@ -372,7 +372,8 @@ export function AgentConversation({
   if (chatIsEmptyForTeams) {
     const same =
       latchedTeams?.conversationId === desiredTeamsWhileEmpty?.conversationId &&
-      latchedTeams?.title === desiredTeamsWhileEmpty?.title
+      latchedTeams?.title === desiredTeamsWhileEmpty?.title &&
+      latchedTeams?.targetMessage?.messageId === desiredTeamsWhileEmpty?.targetMessage?.messageId
     if (!same) {
       setLatchedTeams(desiredTeamsWhileEmpty)
     }

@@ -8,6 +8,7 @@ import type {
   DomainTeamsAttachmentReadRequest,
   DomainTeamsConversationDetail,
   DomainTeamsDigestList,
+  DomainTeamsMentionWire,
   DomainTeamsMessagesList,
   DomainTeamsOutboundResult,
   DomainTeamsProposalRequest,
@@ -15,9 +16,34 @@ import type {
   DomainTeamsSendApprovedRequest
 } from './domainTypes'
 
+export interface DomainTeamsPreflightRequest {
+  conversationId: string
+  replyRootId?: number | null
+  quotedMessageId?: number | null
+  bodyMarkdown: string
+  mentions?: DomainTeamsMentionWire[]
+  readSources: string[]
+}
+
+export interface DomainTeamsPreflightData {
+  accountId?: string
+  conversationId: string
+  conversationName?: string
+  chatType?: string
+  memberCount?: number
+  hasExternalMembers?: boolean
+  rosterKnown?: boolean
+  requiresAudienceConfirm?: boolean
+  crossConversationWarning?: boolean
+  readSources?: string[]
+  readSourceLabels?: string[]
+  detectedUrls?: string[]
+  resolvedMentions?: DomainTeamsMentionWire[]
+}
+
 export interface TeamsMethods {
   searchTeamsMessages(
-    params: { q: string; conversationId?: string; limit?: number; offset?: number },
+    params: { q: string; conversationId?: string; limit?: number; offset?: number; aiOnly?: boolean },
     signal?: AbortSignal
   ): Promise<DomainTeamsSearchData>
   getTeamsConversation(
@@ -43,6 +69,10 @@ export interface TeamsMethods {
     req: DomainTeamsProposalRequest,
     signal?: AbortSignal
   ): Promise<DomainTeamsOutboundResult>
+  preflightTeamsOutbound(
+    req: DomainTeamsPreflightRequest,
+    signal?: AbortSignal
+  ): Promise<DomainTeamsPreflightData>
   sendTeamsApproved(
     req: DomainTeamsSendApprovedRequest,
     signal?: AbortSignal
@@ -58,6 +88,7 @@ export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
         conversationId?: string
         limit?: number
         offset?: number
+        aiOnly?: boolean
       },
       signal?: AbortSignal
     ): Promise<DomainTeamsSearchData> {
@@ -67,7 +98,8 @@ export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
           conversation_id: params.conversationId,
           limit: params.limit,
           offset: params.offset,
-          include_remote: false
+          include_remote: false,
+          ...(params.aiOnly !== undefined ? { aiOnly: params.aiOnly } : {})
         },
         signal
       })
@@ -85,7 +117,7 @@ export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
       )
     },
 
-    /** Local DB conversation messages with bi-directional cursors (never sets fetch_older). */
+    /** Local DB conversation messages with bi-directional cursors (strictly local-only, never sets fetch_older). */
     listTeamsMessages(
       conversationId: string,
       params?: { before?: number; after?: number; around?: number; limit?: number },
@@ -100,7 +132,9 @@ export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
             after: params?.after,
             around: params?.around,
             limit: params?.limit,
-            fetch_older: false
+            fetch_older: false,
+            localOnly: true,
+            local_only: true
           },
           signal
         }
@@ -145,6 +179,17 @@ export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
       signal?: AbortSignal
     ): Promise<DomainTeamsOutboundResult> {
       return http.req<DomainTeamsOutboundResult>('POST', '/teams/proposals', {
+        body: req,
+        signal
+      })
+    },
+
+    /** Server-side preflight for Floor #3/#4/#6/#8 metadata before user approval. */
+    preflightTeamsOutbound(
+      req: DomainTeamsPreflightRequest,
+      signal?: AbortSignal
+    ): Promise<DomainTeamsPreflightData> {
+      return http.req<DomainTeamsPreflightData>('POST', '/teams/outbound/preflight', {
         body: req,
         signal
       })

@@ -5,6 +5,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { ExternalLink, Link2, Send, ShieldAlert, Users } from 'lucide-react'
 
 import { getTeamsApi, type TeamsConversationDetailDto } from '@shared/api/teams'
+import { cleanTeamsHumanLabel } from '@shared/components/teams/teamsMessageHelpers'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 
@@ -54,12 +55,23 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
   })
 
   const conv = convQ.data
-  const conversationName = data.conversationName || conv?.displayName || data.conversationId
   const chatType = data.chatType || conv?.chatType || 'group'
+  const fallbackConvName = t(`teams.untitled.${chatType}`, {
+    defaultValue: t('teams.untitled.default')
+  })
+  const conversationName =
+    cleanTeamsHumanLabel(data.conversationName) ||
+    cleanTeamsHumanLabel(conv?.displayName) ||
+    fallbackConvName
   const memberCount = data.memberCount ?? conv?.memberCount ?? 0
   const hasExternalMembers = data.hasExternalMembers ?? conv?.hasExternalMembers ?? false
+  const rosterKnown =
+    (data as unknown as { rosterKnown?: boolean }).rosterKnown ?? conv?.rosterKnown ?? true
   const requiresAudienceConfirm = Boolean(
-    data.requiresAudienceConfirm || memberCount > 10 || hasExternalMembers
+    data.requiresAudienceConfirm ||
+      memberCount > 10 ||
+      hasExternalMembers ||
+      (rosterKnown === false && chatType !== 'notes')
   )
 
   const resolvedMentions = useMemo(() => {
@@ -181,16 +193,26 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
             >
               <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>
-                {t('chat.teamsSendApproval.crossConvWarning', {
-                  detail:
-                    typeof data.crossConversationWarning === 'string'
-                      ? data.crossConversationWarning
-                      : data.readSources && data.readSources.length > 0
-                        ? t('teams.proposals.crossConvReadSourcesDetail', {
-                            sources: data.readSources.join(', ')
-                          })
-                        : t('teams.proposals.crossConvDefaultDetail')
-                })}
+                {(() => {
+                  const safeLabels = (
+                    data.readSourceLabels && data.readSourceLabels.length > 0
+                      ? data.readSourceLabels
+                      : data.readSources ?? []
+                  )
+                    .map((s) => cleanTeamsHumanLabel(s) || t('teams.untitled.default'))
+                    .filter(Boolean)
+                  return t('chat.teamsSendApproval.crossConvWarning', {
+                    detail:
+                      typeof data.crossConversationWarning === 'string'
+                        ? cleanTeamsHumanLabel(data.crossConversationWarning) ||
+                          t('teams.proposals.crossConvDefaultDetail')
+                        : safeLabels.length > 0
+                          ? t('teams.proposals.crossConvReadSourcesDetail', {
+                              sources: safeLabels.join(', ')
+                            })
+                          : t('teams.proposals.crossConvDefaultDetail')
+                  })
+                })()}
               </span>
             </div>
           )}

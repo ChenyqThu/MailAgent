@@ -3,7 +3,7 @@
 
 import { create } from 'zustand'
 
-import type { TeamsConversationFilter } from '@shared/api/teams'
+import type { TeamsConversationFilter, TeamsOutboundMentionInput } from '@shared/api/teams'
 import {
   registerTeamsIdentity,
   teamsConversationIdOf,
@@ -18,6 +18,8 @@ export interface TeamsComposerInjection {
   bodyMarkdown: string
   quotedMessageId?: number | null
   replyRootId?: number | null
+  mentions?: TeamsOutboundMentionInput[]
+  proposedOutboundId?: string | null
   nonce: number
 }
 

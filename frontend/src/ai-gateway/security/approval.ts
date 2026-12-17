@@ -105,6 +105,14 @@ export interface ApprovalRecord {
   /** Teams M3 Floor #8 — set ONLY via applyEdit when user confirms a large (>10) or external
    *  Teams audience on the approval card (never writable from model input). */
   audienceConfirmed?: boolean
+  /** Teams P1-05 — immutable preflight snapshot frozen before card approval & verified at execute. */
+  teamsPreflightSnapshot?: {
+    accountId?: string
+    conversationId: string
+    readSources: string[]
+    requiresAudienceConfirm: boolean
+    crossConversationWarning: boolean
+  }
   /** Phase 04b — blocking-tier (outbound send) only: a one-shot idempotency key generated at
    *  register time. Carried to the Python send-approved endpoint (its send ledger keys on it);
    *  undefined for preview/edit writes. */
