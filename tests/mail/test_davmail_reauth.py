@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
@@ -922,3 +923,34 @@ async def test_complete_reauth_serializes_concurrent_token_writes(tmp_path):
     assert r2.ok is True
     assert call_order == ["verify_start_c1", "verify_fail_c1", "verify_ok_c2"]
     assert decrypt_token(read_token_value(settings.token_file, USER), CIPHER, settings.fingerprint) == f"refresh-{code2}"
+
+
+def test_token_lock_windows_msvcrt_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[int, int, int]] = []
+    attempts = 0
+
+    class _StubMsvcrt:
+        LK_NBLCK = 2
+        LK_UNLCK = 0
+
+        @staticmethod
+        def locking(fd: int, mode: int, nbytes: int) -> None:
+            nonlocal attempts
+            calls.append((fd, mode, nbytes))
+            if mode == 2 and attempts == 0:
+                attempts += 1
+                raise OSError("locked")
+
+    monkeypatch.setattr(mod, "_fcntl", None)
+    monkeypatch.setattr(mod, "_msvcrt", _StubMsvcrt)
+
+    lock_path = tmp_path / "token.dat.lock"
+    fd = mod._acquire_token_lock_fd(lock_path, timeout_sec=1.0)
+    assert isinstance(fd, int)
+    assert calls == [(fd, 2, 1), (fd, 2, 1)]
+
+    mod._release_token_lock_fd(fd)
+    assert calls == [(fd, 2, 1), (fd, 2, 1), (fd, 0, 1)]
+    with pytest.raises(OSError):
+        os.fstat(fd)
+

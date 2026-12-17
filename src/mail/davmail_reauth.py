@@ -19,7 +19,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import fcntl
+try:
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt as _msvcrt
+except ImportError:  # pragma: no cover - POSIX
+    _msvcrt = None  # type: ignore[assignment]
 import json
 import os
 import re
@@ -611,19 +619,31 @@ async def _managed_noop_restart() -> tuple[bool, str]:
 
 
 def _acquire_token_lock_fd(lock_path: Path, timeout_sec: float = 30.0) -> int:
-    """获取跨进程排他锁（非阻塞 flock 轮询 + 有限超时），避免与 asyncio 线程/进程写竞争。"""
+    """获取跨进程排他锁（非阻塞 flock / msvcrt 轮询 + 有限超时），避免与 asyncio 线程/进程写竞争。"""
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
     deadline = time.monotonic() + timeout_sec
     try:
         while True:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if _fcntl is not None:
+                try:
+                    _fcntl.flock(fd, _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+                    return fd
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"timed out waiting for token lock {lock_path}")
+                    time.sleep(0.02)
+            elif _msvcrt is not None:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    _msvcrt.locking(fd, _msvcrt.LK_NBLCK, 1)
+                    return fd
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"timed out waiting for token lock {lock_path}")
+                    time.sleep(0.02)
+            else:
                 return fd
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"timed out waiting for token lock {lock_path}")
-                time.sleep(0.02)
     except BaseException:
         os.close(fd)
         raise
@@ -631,7 +651,11 @@ def _acquire_token_lock_fd(lock_path: Path, timeout_sec: float = 30.0) -> int:
 
 def _release_token_lock_fd(fd: int) -> None:
     try:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+        if _fcntl is not None:
+            _fcntl.flock(fd, _fcntl.LOCK_UN)
+        elif _msvcrt is not None:
+            os.lseek(fd, 0, os.SEEK_SET)
+            _msvcrt.locking(fd, _msvcrt.LK_UNLCK, 1)
     finally:
         os.close(fd)
 
