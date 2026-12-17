@@ -525,8 +525,12 @@ export class OutboundScheduler {
       }
     }
 
-    if (this.tokens < 1) {
-      return { ok: false, waitMs: Math.ceil((1 - this.tokens) / this.refillRatePerMs) }
+    const bgRequiredTokens = 1 + Math.min(2, Math.max(0, this.burstCapacity - 1))
+    if (this.tokens < bgRequiredTokens) {
+      return {
+        ok: false,
+        waitMs: Math.ceil((bgRequiredTokens - this.tokens) / this.refillRatePerMs)
+      }
     }
 
     return { ok: true, waitMs: 0 }

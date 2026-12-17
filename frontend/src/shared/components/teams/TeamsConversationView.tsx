@@ -360,6 +360,40 @@ function TeamsConversationViewInner({
     }
   }, [conversationId, convQ.data?.displayName, onTitleResolved])
 
+  const rosterHydratedConvRef = useRef<string | null>(null)
+  const convData = convQ.data
+  useEffect(() => {
+    if (
+      !canPoll ||
+      !convData ||
+      convData.chatType === 'notes' ||
+      convData.chatType === 'oneOnOne' ||
+      (convData.rosterKnown && convData.members.length > 0) ||
+      rosterHydratedConvRef.current === conversationId ||
+      typeof api.listMembers !== 'function'
+    ) {
+      return
+    }
+    let cancelled = false
+    rosterHydratedConvRef.current = conversationId
+    void Promise.resolve(api.listMembers(conversationId, false))
+      .then((res) => {
+        if (cancelled) return
+        if (res && Array.isArray(res.items) && res.items.length > 0) {
+          qc.setQueryData(['teams', 'members', conversationId], res)
+          void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
+        }
+      })
+      .catch(() => {
+        if (!cancelled && rosterHydratedConvRef.current === conversationId) {
+          rosterHydratedConvRef.current = null
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [canPoll, convData, conversationId, api, qc])
+
   const messagesQ = useQuery({
     queryKey: qk.teams.messages(conversationId, aroundMessageId),
     queryFn: () =>

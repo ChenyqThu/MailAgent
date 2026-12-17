@@ -1170,4 +1170,54 @@ describe('Teams live sync progress, 30-day re-auth banner/dialog, and TeamsHealt
       )
     )
   })
+
+  test('@ mention autocomplete renders >8 members without truncation', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const nowMs = Date.now()
+    const twelveMembers = Array.from({ length: 12 }, (_, idx) => ({
+      mri: `8:orgid:m-${idx + 1}`,
+      displayName: `Member ${idx + 1}`,
+      email: `member${idx + 1}@example.com`,
+      role: 'Member',
+      isExternal: false,
+      isBot: false,
+      resolvedAtMs: nowMs
+    }))
+    apiMocks.getConversation.mockResolvedValue({
+      ...mockConv,
+      chatType: 'group',
+      memberCount: 12,
+      rosterKnown: true,
+      members: twelveMembers
+    })
+    apiMocks.listMessages.mockResolvedValue({
+      conversationId: mockConv.conversationId,
+      chatType: 'group',
+      items: mockMessages,
+      total: mockMessages.length,
+      has_more: false,
+      next_cursor: null,
+      hasOlder: false,
+      hasNewer: false,
+      oldestCursor: 101,
+      newestCursor: 104,
+      fetchedFromBridge: false,
+      bridgeStatus: null
+    })
+
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+
+    await screen.findByText('12 位成员')
+    const composer = (await screen.findByTestId('teams-composer-input')) as HTMLTextAreaElement
+    fireEvent.change(composer, {
+      target: { value: '@', selectionStart: 1, selectionEnd: 1 }
+    })
+    await waitFor(() =>
+      expect(screen.getAllByTestId('teams-mention-option').length).toBe(12)
+    )
+  })
 })

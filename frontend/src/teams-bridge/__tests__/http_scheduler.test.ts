@@ -306,4 +306,55 @@ describe('OutboundScheduler & credential host allowlist (P0 #2, #3, #4)', () => 
     if (!guarded.ok) expect(guarded.error.code).toBe('AUTH_REQUIRED')
     expect(seenUrls.some((u) => u.endsWith('/guarded'))).toBe(false)
   })
+
+  it('reserves burst tokens for P0_INTERACTIVE so P1 saturation does not starve interactive calls', async () => {
+    const order: string[] = []
+    const now = 5_000_000
+    const fetchSpy = vi.fn(async (url: RequestInfo | URL) => {
+      order.push(String(url).split('/').pop() || '')
+      return jsonRes({ ok: true }, 200)
+    })
+
+    const scheduler = new OutboundScheduler({
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      nowFn: () => now,
+      burstCapacity: 5,
+      refillRatePerSec: 0.5,
+      maxConcurrent: 2,
+      hostMinSpacingMs: {}
+    })
+
+    // Drain P1 across 4 concurrent calls; P1 stops at the 2-token P0 reserve (runs 3, keeps 2 for P0)
+    const p1a = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/p1-1', {
+      priority: 'P1_DELTA'
+    })
+    const p1b = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/p1-2', {
+      priority: 'P1_DELTA'
+    })
+    const p1c = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/p1-3', {
+      priority: 'P1_DELTA'
+    })
+    const p1d = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/p1-4', {
+      priority: 'P1_DELTA'
+    })
+    await Promise.all([p1a, p1b, p1c])
+    await new Promise((r) => setTimeout(r, 20))
+    // p1-4 must still be queued waiting for P0 reserve to refill
+    expect(order).toEqual(['p1-1', 'p1-2', 'p1-3'])
+
+    // Two back-to-back P0_INTERACTIVE requests (get_roster + resolve_profiles) use the reserved 2 tokens immediately!
+    const p0a = await scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/p0-roster', {
+      priority: 'P0_INTERACTIVE'
+    })
+    const p0b = await scheduler.request(
+      'https://teams.cloud.microsoft/api/chatsvc/amer/v1/p0-profiles',
+      { priority: 'P0_INTERACTIVE' }
+    )
+    expect(p0a.ok).toBe(true)
+    expect(p0b.ok).toBe(true)
+    expect(order).toEqual(['p1-1', 'p1-2', 'p1-3', 'p0-roster', 'p0-profiles'])
+
+    scheduler.setSyncPaused(true)
+    await p1d
+  })
 })

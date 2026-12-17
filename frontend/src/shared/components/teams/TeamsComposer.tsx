@@ -244,6 +244,7 @@ export function TeamsComposer({
   const { t } = useTranslation()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const mentionListRef = useRef<HTMLDivElement>(null)
   const draftTimerRef = useRef<number | null>(null)
   const lastSavedTextRef = useRef<string | null>(null)
   const previewUrlsRef = useRef<Record<string, string>>({})
@@ -356,8 +357,16 @@ export function TeamsComposer({
       const email = (m.email ?? '').toLowerCase()
       return name.includes(q) || email.includes(q)
     })
-    return matches.slice(0, 8)
+    return matches
   }, [members, mentionTrigger])
+
+  useEffect(() => {
+    if (!mentionTrigger) return
+    const el = mentionListRef.current?.querySelector<HTMLElement>(
+      `[data-mention-idx="${highlightedIndex}"]`
+    )
+    el?.scrollIntoView?.({ block: 'nearest' })
+  }, [highlightedIndex, mentionTrigger])
 
   const livePreviewHtml = useMemo(() => {
     if (!formatExpanded || !previewEnabled || !body.trim()) return ''
@@ -965,6 +974,7 @@ export function TeamsComposer({
       {/* @ Mention Autocomplete Popover */}
       {mentionTrigger && !disabled && (
         <div
+          ref={mentionListRef}
           role="listbox"
           data-testid="teams-mention-autocomplete"
           aria-label={t('teams.composer.mentionTitle')}
@@ -984,6 +994,7 @@ export function TeamsComposer({
                   type="button"
                   role="option"
                   aria-selected={active}
+                  data-mention-idx={idx}
                   data-testid="teams-mention-option"
                   onMouseDown={(e) => {
                     e.preventDefault()
