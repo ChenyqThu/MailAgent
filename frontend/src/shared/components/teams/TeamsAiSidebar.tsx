@@ -94,7 +94,6 @@ export function TeamsAiSidebar({
   const api = getTeamsApi()
   const qc = useQueryClient()
   const [linkOpen, setLinkOpen] = useState(false)
-  const [confirmedDraftIds, setConfirmedDraftIds] = useState<Record<string, boolean>>({})
   const [insertedProposalIds, setInsertedProposalIds] = useState<Record<string, boolean>>({})
   const [fallbackMatterAction, setFallbackMatterAction] = useState<{
     mode: 'create' | 'link'
@@ -356,13 +355,6 @@ export function TeamsAiSidebar({
     cleanTeamsHumanLabel(conversation?.topic) ||
     fallbackTitle
   const isWatched = conversation?.isWatched === true
-  const convRosterKnown = conversation?.rosterKnown ?? true
-  const convNeedsAudienceConfirm = Boolean(
-    conversation &&
-      (conversation.memberCount > 10 ||
-        conversation.hasExternalMembers ||
-        (convRosterKnown === false && conversation.chatType !== 'notes'))
-  )
 
   const handleHandToAgent = (): void => {
     const prompt = t('teams.aiSidebar.handToAgentPrompt', {
@@ -475,7 +467,6 @@ export function TeamsAiSidebar({
           <div className="space-y-2">
             <p className="text-aux text-ink-fg-3">{t('teams.proposals.neverAutoSendHint')}</p>
             {proposals.map((draft) => {
-              const confirmed = confirmedDraftIds[draft.outboundId] === true
               const draftReadSources = draft.readSources ?? []
               const draftSafeSourceLabels = (
                 draft.readSourceLabels && draft.readSourceLabels.length > 0
@@ -490,16 +481,6 @@ export function TeamsAiSidebar({
                 draft.detectedUrls && draft.detectedUrls.length > 0
                   ? draft.detectedUrls
                   : extractUrlsFromMarkdown(draft.bodyMarkdown)
-              const draftMemberCount = draft.memberCount ?? conversation?.memberCount ?? 0
-              const draftRosterKnown = draft.rosterKnown ?? convRosterKnown
-              const draftNeedsAudienceConfirm = Boolean(
-                draft.requiresAudienceConfirm ??
-                  (convNeedsAudienceConfirm ||
-                    draftMemberCount > 10 ||
-                    draft.hasExternalMembers ||
-                    (draftRosterKnown === false && chatType !== 'notes'))
-              )
-              const approveDisabled = draftNeedsAudienceConfirm && !confirmed
               const isApproving =
                 approveMutation.isPending && approveMutation.variables?.outboundId === draft.outboundId
               const isDiscarding =
@@ -586,35 +567,6 @@ export function TeamsAiSidebar({
                     </div>
                   )}
 
-                  {draftNeedsAudienceConfirm && (
-                    <label className="mt-2 flex cursor-pointer items-start gap-2 rounded bg-warn/12 p-2 text-aux text-warn">
-                      <input
-                        type="checkbox"
-                        data-testid="teams-proposal-audience-confirm"
-                        checked={confirmed}
-                        onChange={(e) =>
-                          setConfirmedDraftIds((prev) => ({
-                            ...prev,
-                            [draft.outboundId]: e.target.checked
-                          }))
-                        }
-                        className="mt-0.5"
-                      />
-                      <span>
-                        <ShieldAlert size={12} className="mr-1 inline" aria-hidden="true" />
-                        {draftRosterKnown === false &&
-                        draftMemberCount <= 10 &&
-                        !draft.hasExternalMembers &&
-                        !conversation?.hasExternalMembers
-                          ? t('teams.proposals.audienceConfirmUnknownLabel', { name: convTitle })
-                          : t('teams.proposals.audienceConfirmLabel', {
-                              name: convTitle,
-                              count: draftMemberCount
-                            })}
-                      </span>
-                    </label>
-                  )}
-
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Button
                       type="button"
@@ -640,11 +592,11 @@ export function TeamsAiSidebar({
                       variant="default"
                       data-testid="teams-proposal-approve-btn"
                       pending={isApproving}
-                      disabled={approveDisabled || isDiscarding}
+                      disabled={isDiscarding}
                       onClick={() =>
                         approveMutation.mutate({
                           outboundId: draft.outboundId,
-                          audienceConfirmed: draftNeedsAudienceConfirm ? confirmed : false,
+                          audienceConfirmed: false,
                           ...(draftCrossWarning ? { crossConversationConfirmed: true } : {})
                         })
                       }

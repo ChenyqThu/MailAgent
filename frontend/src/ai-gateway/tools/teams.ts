@@ -14,7 +14,6 @@ import { fenceUntrusted, sanitizeUntrusted } from '../../shared/assistant/contex
 import {
   extractUrlsFromMarkdown,
   FORBIDDEN_AGENT_TEAMS_MENTION_TYPES,
-  LARGE_TEAMS_AUDIENCE_THRESHOLD,
   MAX_AGENT_TEAMS_MENTIONS,
   validateTeamsAgentMentions
 } from '../../shared/assistant/tools/security/hashTeamsOutbound'
@@ -842,21 +841,12 @@ export function createTeamsSendTools(
           }
         })
 
-        // Floor #8: fail closed unless human explicitly confirmed large (>10), external, or unknown-roster audience.
+        // Audience sensitivity metadata is informational only; human approval on the card is sufficient.
         const rosterKnown =
           (conv as { rosterKnown?: boolean }).rosterKnown ??
           (conv.chatType === 'notes' || conv.memberCount > 0)
-        const requiresAudienceConfirm =
-          conv.memberCount > LARGE_TEAMS_AUDIENCE_THRESHOLD ||
-          conv.hasExternalMembers ||
-          (!rosterKnown && conv.chatType !== 'notes')
+        const requiresAudienceConfirm = false
         const audienceConfirmed = record.audienceConfirmed === true
-        if (requiresAudienceConfirm && !audienceConfirmed) {
-          throw new DomainError(
-            'E_AUDIENCE_CONFIRM_REQUIRED',
-            'explicit confirmation required for large (>10), external-member, or unknown-roster Teams conversation'
-          )
-        }
 
         // Floor #4 & #6 (immutable read_sources from gateway run Set + any preflight-pinned sources)
         const preflightInput = record.input as Record<string, unknown> | undefined
@@ -1027,12 +1017,7 @@ export function createTeamsSendTools(
           ? ((conv as { rosterKnown?: boolean }).rosterKnown ??
               (chatType === 'notes' || memberCount > 0))
           : false)
-      const requiresAudienceConfirm = Boolean(
-        preflight?.requiresAudienceConfirm ??
-          (memberCount > LARGE_TEAMS_AUDIENCE_THRESHOLD ||
-            hasExternalMembers ||
-            (!rosterKnown && chatType !== 'notes'))
-      )
+      const requiresAudienceConfirm = false
       const conversationName = cleanTeamsPublicLabel(
         preflight?.conversationName ?? conv?.displayName,
         cleanTeamsPublicLabel(input.conversation_id, 'Teams Conversation')

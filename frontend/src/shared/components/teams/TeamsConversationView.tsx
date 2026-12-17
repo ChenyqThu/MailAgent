@@ -109,7 +109,6 @@ interface StreamRowProps {
   cancellingId: string | null
   retryingId: string | null
   discardingId: string | null
-  outboundRetryRequiresAudienceConfirm: boolean
   onLoadOlder: () => void
   onJumpToMessage: (messageId: number) => void
   onQuoteReply: (message: TeamsMessageDto) => void
@@ -139,7 +138,6 @@ function StreamVirtualRow({
   cancellingId,
   retryingId,
   discardingId,
-  outboundRetryRequiresAudienceConfirm,
   onLoadOlder,
   onJumpToMessage,
   onQuoteReply,
@@ -211,7 +209,6 @@ function StreamVirtualRow({
           cancelling={cancellingId === row.outbound.outboundId}
           retrying={retryingId === row.outbound.outboundId}
           discarding={discardingId === row.outbound.outboundId}
-          requiresAudienceConfirm={outboundRetryRequiresAudienceConfirm}
           onCancel={onCancelOutbound}
           onRetry={onRetryOutbound}
           onDiscard={onDiscardOutbound}
@@ -1119,12 +1116,6 @@ function TeamsConversationViewInner({
     discardingId: discardOutboundMutation.isPending
       ? (discardOutboundMutation.variables ?? null)
       : null,
-    outboundRetryRequiresAudienceConfirm: Boolean(
-      conv &&
-        ((conv.memberCount ?? 0) > 10 ||
-          conv.hasExternalMembers ||
-          (conv.rosterKnown === false && conv.chatType !== 'notes'))
-    ),
     onLoadOlder: () => void loadOlder(),
     onJumpToMessage: handleJumpToMessage,
     onQuoteReply: handleQuoteReply,

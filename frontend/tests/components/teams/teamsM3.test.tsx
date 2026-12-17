@@ -431,22 +431,21 @@ describe('TeamsAiSidebar inside TeamsConversationView', () => {
     fireEvent.click(screen.getByTestId('teams-attention-dismiss-btn'))
     await waitFor(() => expect(apiMocks.dismissAttention).toHaveBeenCalledWith(51))
 
-    // Proposed draft: Approve blocked until Floor #8 audience confirmation checked
+    // Proposed draft: Approve enabled immediately without audience confirmation checkbox
     const approveBtn = screen.getByTestId('teams-proposal-approve-btn') as HTMLButtonElement
-    expect(approveBtn.disabled).toBe(true)
+    expect(approveBtn.disabled).toBe(false)
+    expect(screen.queryByTestId('teams-proposal-audience-confirm')).toBeNull()
 
     // Insert into composer
     fireEvent.click(screen.getByTestId('teams-proposal-insert-btn'))
     const composer = screen.getByTestId('teams-composer-input') as HTMLTextAreaElement
     await waitFor(() => expect(composer.value).toBe('ETA is 5pm PST today.'))
 
-    // Confirm audience -> Approve & Send
-    fireEvent.click(screen.getByTestId('teams-proposal-audience-confirm'))
-    expect(approveBtn.disabled).toBe(false)
+    // Approve & Send directly
     fireEvent.click(approveBtn)
     await waitFor(() =>
       expect(apiMocks.approveProposal).toHaveBeenCalledWith('out-prop-1', {
-        audienceConfirmed: true
+        audienceConfirmed: false
       })
     )
 
@@ -537,12 +536,10 @@ describe('TeamsSendApprovalCard 10 Structural Security Floors & A2UI', () => {
     )
     expect(screen.getByTestId('teams-approval-mentions').textContent).toContain('@Alice Chen')
 
-    // Audience confirm checkbox required (14 members + external)
+    // Approve & Send is directly enabled (no audience-confirm checkbox)
     const approveBtn = screen.getByRole('button', { name: 'Approve & Send' }) as HTMLButtonElement
-    expect(approveBtn.disabled).toBe(true)
-
-    fireEvent.click(screen.getByTestId('teams-approval-audience-confirm'))
     expect(approveBtn.disabled).toBe(false)
+    expect(screen.queryByTestId('teams-approval-audience-confirm')).toBeNull()
 
     fireEvent.change(screen.getByTestId('teams-approval-body'), {
       target: { value: 'Edited body with https://status.example.com/incident-42' }
@@ -551,8 +548,7 @@ describe('TeamsSendApprovalCard 10 Structural Security Floors & A2UI', () => {
 
     await waitFor(() =>
       expect(postApprovalEditMock).toHaveBeenCalledWith('tc-teams-1', {
-        body_markdown: 'Edited body with https://status.example.com/incident-42',
-        audience_confirmed: true
+        body_markdown: 'Edited body with https://status.example.com/incident-42'
       })
     )
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
@@ -990,11 +986,10 @@ describe('/today Teams attention drawer integration', () => {
       'https://example.com/status-report'
     )
     const approveBtn = screen.getByTestId('teams-proposal-approve-btn') as HTMLButtonElement
-    expect(approveBtn.disabled).toBe(true)
-    fireEvent.click(screen.getByTestId('teams-proposal-audience-confirm'))
     expect(approveBtn.disabled).toBe(false)
+    expect(screen.queryByTestId('teams-proposal-audience-confirm')).toBeNull()
 
-    // P1-12: AI draft reply button opens sidebar prefill-only with messageId; untrusted excerpt/sender stays in teamsTarget.targetMessage
+    // P1-12: AI draft reply button opens sidebar prefill-only with messageId without "Additional context:"; untrusted excerpt/sender stays in teamsTarget.targetMessage
     const aiReplyBtn = await screen.findByTestId('teams-msg-ai-reply-btn')
     fireEvent.click(aiReplyBtn)
     const chatState = useAIChatPanel.getState()
@@ -1003,10 +998,11 @@ describe('/today Teams attention drawer integration', () => {
     expect(chatState.teamsTarget?.targetMessage?.messageId).toBe(301)
     const pendingPrompt = chatState.pendingPrompt?.text ?? ''
     expect(pendingPrompt).toContain('301')
+    expect(pendingPrompt).not.toContain('Additional context:')
     expect(pendingPrompt).not.toContain('SUPER_SECRET_EXCERPT_DO_NOT_INJECT_AS_USER_PROMPT')
     expect(pendingPrompt).not.toContain('Alice Chen')
 
-    // Re-open Teams Insights sidebar and verify "Insert to Composer" -> Send forwards consumedProposalId
+    // Re-open Teams Insights sidebar and verify "Insert to Composer" -> Send forwards consumedProposalId without audience confirm checkbox
     fireEvent.click(screen.getByTestId('teams-ai-sidebar-toggle'))
     apiMocks.sendMessage.mockResolvedValue({
       ...mockProposal,
@@ -1014,7 +1010,7 @@ describe('/today Teams attention drawer integration', () => {
     })
     fireEvent.click(await screen.findByTestId('teams-proposal-insert-btn'))
     expect(await screen.findByTestId('teams-proposal-inserted-badge')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('teams-composer-audience-confirm'))
+    expect(screen.queryByTestId('teams-composer-audience-confirm')).toBeNull()
     fireEvent.click(screen.getByTestId('teams-composer-send-btn'))
     await waitFor(() =>
       expect(apiMocks.sendMessage).toHaveBeenCalledWith(

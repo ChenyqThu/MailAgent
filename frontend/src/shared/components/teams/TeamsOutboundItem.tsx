@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
@@ -52,13 +52,11 @@ export function TeamsOutboundItem({
   cancelling = false,
   retrying = false,
   discarding = false,
-  requiresAudienceConfirm = false,
   onCancel,
   onRetry,
   onDiscard
 }: TeamsOutboundItemProps): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const [retryAudienceConfirmed, setRetryAudienceConfirmed] = useState(false)
   const statusLabel = enumLabel(t, 'teams.outbound.status', outbound.status, {
     onUnknown: 'generic'
   })
@@ -159,13 +157,8 @@ export function TeamsOutboundItem({
               size="sm"
               data-testid="teams-outbound-retry-btn"
               pending={retrying}
-              disabled={discarding || (requiresAudienceConfirm && !retryAudienceConfirmed)}
-              onClick={() =>
-                onRetry(
-                  outbound.outboundId,
-                  requiresAudienceConfirm ? retryAudienceConfirmed : undefined
-                )
-              }
+              disabled={discarding}
+              onClick={() => onRetry(outbound.outboundId)}
               className="h-6 gap-1 px-2 text-aux"
             >
               <RotateCcw size={11} aria-hidden="true" />
@@ -283,18 +276,6 @@ export function TeamsOutboundItem({
         <p data-testid="teams-outbound-unknown-hint" className="mt-1.5 text-aux text-warn">
           {t('teams.outbound.unknownReconcileHint')}
         </p>
-      )}
-
-      {outbound.status === 'failed' && requiresAudienceConfirm && onRetry && (
-        <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 rounded bg-warn/12 px-2 py-1 text-aux text-warn">
-          <input
-            type="checkbox"
-            data-testid="teams-outbound-retry-audience-confirm"
-            checked={retryAudienceConfirmed}
-            onChange={(e) => setRetryAudienceConfirmed(e.target.checked)}
-          />
-          <span>{t('teams.outbound.retryAudienceConfirm')}</span>
-        </label>
       )}
 
       {outbound.status === 'failed' && (outbound.errorMessage || outbound.errorCode) && (

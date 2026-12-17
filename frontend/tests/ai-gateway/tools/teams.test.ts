@@ -390,29 +390,22 @@ describe('M3 Teams Gateway tools, teams-v1 canonicalization & 10 Security Floors
       executeOf(sendTool)(smallInput, { toolCallId: 'call-small', messages: [] })
     ).rejects.toThrow('E_APPROVAL_USED')
 
-    // 3) Large / external conversation without audience_confirmed -> E_AUDIENCE_CONFIRM_REQUIRED (Floor #8)
+    // 3) Large / external conversation sends directly without audience_confirmed + cross_conversation_warning=true
     const largeInput = {
       conversation_id: '19:large@thread.v2',
       body_markdown: 'All hands update'
     }
     await needsApprovalOf(sendTool)(largeInput, { toolCallId: 'call-large-1', messages: [] })
-    await expect(
-      executeOf(sendTool)(largeInput, { toolCallId: 'call-large-1', messages: [] })
-    ).rejects.toThrow('E_AUDIENCE_CONFIRM_REQUIRED')
-
-    // 4) Large / external conversation WITH card audience_confirmed -> succeeds + cross_conversation_warning=true (Floor #4 & #8)
-    await needsApprovalOf(sendTool)(largeInput, { toolCallId: 'call-large-2', messages: [] })
-    guard.applyEdit('call-large-2', { audience_confirmed: true })
     const largeRes = (await executeOf(sendTool)(largeInput, {
-      toolCallId: 'call-large-2',
+      toolCallId: 'call-large-1',
       messages: []
     })) as {
       audience_confirmed: boolean
       requires_audience_confirm: boolean
       cross_conversation_warning: boolean
     }
-    expect(largeRes.audience_confirmed).toBe(true)
-    expect(largeRes.requires_audience_confirm).toBe(true)
+    expect(largeRes.audience_confirmed).toBe(false)
+    expect(largeRes.requires_audience_confirm).toBe(false)
     expect(largeRes.cross_conversation_warning).toBe(true)
 
     // 5) Non-member mention rejected (Floor #5)
@@ -886,18 +879,18 @@ describe('M3 Teams Gateway tools, teams-v1 canonicalization & 10 Security Floors
     expect(a2uiPre?.props.crossConversationWarning).toBe(true)
     expect(a2uiPre?.props.readSources).toEqual(['19:source-room@thread.v2'])
     expect(a2uiPre?.props.detectedUrls).toEqual(['https://example.com/status'])
-    expect(a2uiPre?.props.requiresAudienceConfirm).toBe(true)
+    expect(a2uiPre?.props.requiresAudienceConfirm).toBe(false)
     expect(a2uiPre?.props.rosterKnown).toBe(false)
     expect(String(a2uiPre?.props.conversationName)).not.toContain('sharepoint.com')
     expect(String(a2uiPre?.props.conversationName)).not.toContain('UNTRUSTED_TEAMS_CONVERSATION_TITLE_END')
 
-    // Approving without audience_confirmed on unknown roster fails closed
-    await expect(
-      executeOf(tools.teams_prepare_send)(rawSendInput, {
-        toolCallId: 'tc-preflight-1',
-        messages: []
-      })
-    ).rejects.toThrow('E_AUDIENCE_CONFIRM_REQUIRED')
+    // Approving unknown roster succeeds without audience_confirmed checkbox
+    const preUnkRes = (await executeOf(tools.teams_prepare_send)(rawSendInput, {
+      toolCallId: 'tc-preflight-1',
+      messages: []
+    })) as { requires_audience_confirm: boolean; cross_conversation_warning: boolean }
+    expect(preUnkRes.requires_audience_confirm).toBe(false)
+    expect(preUnkRes.cross_conversation_warning).toBe(true)
 
     // P1-02: Inline @[Display](target) absent from structured mentions is rejected
     const badInlineInput = {

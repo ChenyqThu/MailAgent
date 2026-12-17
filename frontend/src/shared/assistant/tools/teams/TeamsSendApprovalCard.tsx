@@ -44,8 +44,6 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
     setBody(data.bodyMarkdown)
   }
 
-  const [audienceConfirmed, setAudienceConfirmed] = useState(data.audienceConfirmed === true)
-
   const convQ = useQuery<TeamsConversationDetailDto>({
     queryKey: qk.teams.conversation(data.conversationId),
     queryFn: () => getTeamsApi().getConversation(data.conversationId),
@@ -65,14 +63,6 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
     fallbackConvName
   const memberCount = data.memberCount ?? conv?.memberCount ?? 0
   const hasExternalMembers = data.hasExternalMembers ?? conv?.hasExternalMembers ?? false
-  const rosterKnown =
-    (data as unknown as { rosterKnown?: boolean }).rosterKnown ?? conv?.rosterKnown ?? true
-  const requiresAudienceConfirm = Boolean(
-    data.requiresAudienceConfirm ||
-      memberCount > 10 ||
-      hasExternalMembers ||
-      (rosterKnown === false && chatType !== 'notes')
-  )
 
   const resolvedMentions = useMemo(() => {
     if (data.resolvedMentions && data.resolvedMentions.length > 0) {
@@ -163,12 +153,11 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
   }
 
   const trimmedEmpty = body.trim().length === 0
-  const approveBlocked = trimmedEmpty || (requiresAudienceConfirm && !audienceConfirmed)
+  const approveBlocked = trimmedEmpty
 
   const onApprove = async (): Promise<void> => {
     await postApprovalEdit(toolCallId, {
-      body_markdown: body,
-      ...(requiresAudienceConfirm ? { audience_confirmed: true } : {})
+      body_markdown: body
     })
     await respondToApproval({ approved: true })
   }
@@ -259,26 +248,6 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
                 ))}
               </ul>
             </div>
-          )}
-
-          {requiresAudienceConfirm && (
-            <label className="flex cursor-pointer items-start gap-2 rounded-md border border-warn/40 bg-warn/10 px-2.5 py-2 text-aux text-warn">
-              <input
-                type="checkbox"
-                data-testid="teams-approval-audience-confirm"
-                checked={audienceConfirmed}
-                onChange={(e) => setAudienceConfirmed(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                <span className="block font-medium">
-                  {t('chat.teamsSendApproval.audienceWarning', { count: memberCount })}
-                </span>
-                <span className="block text-ink-fg-1">
-                  {t('chat.teamsSendApproval.audienceConfirmCheckbox')}
-                </span>
-              </span>
-            </label>
           )}
 
           <ApprovalActions

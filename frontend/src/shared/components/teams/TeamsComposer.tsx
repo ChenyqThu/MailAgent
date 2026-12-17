@@ -227,9 +227,6 @@ export function TeamsComposer({
   conversationId,
   conversationTitle,
   chatType,
-  memberCount = 0,
-  hasExternalMembers = false,
-  rosterKnown = true,
   initialDraft,
   draftOverride = null,
   members,
@@ -299,11 +296,6 @@ export function TeamsComposer({
   } | null>(null)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const [draftState, setDraftState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  const [audienceConfirmed, setAudienceConfirmed] = useState(false)
-
-  const requiresAudienceConfirm = Boolean(
-    hasExternalMembers || memberCount > 10 || (rosterKnown === false && chatType !== 'notes')
-  )
 
   const body = localDraft ?? initialDraft ?? ''
   const attachmentsUnsupported = chatType === 'channel'
@@ -747,8 +739,7 @@ export function TeamsComposer({
       (!trimmed && stagedAttachments.length === 0) ||
       sending ||
       stagingFile ||
-      disabled ||
-      (requiresAudienceConfirm && !audienceConfirmed)
+      disabled
     ) {
       return
     }
@@ -774,8 +765,7 @@ export function TeamsComposer({
         stagedAttachments.length > 0
           ? stagedAttachments.map((a) => ({ stageId: a.stageId }))
           : undefined,
-      ...(activeProposalId ? { consumedProposalId: activeProposalId } : {}),
-      ...(requiresAudienceConfirm ? { audienceConfirmed: true } : {})
+      ...(activeProposalId ? { consumedProposalId: activeProposalId } : {})
     })
 
     revokeAllPreviews()
@@ -787,7 +777,6 @@ export function TeamsComposer({
     setMentionTrigger(null)
     setLinkBarOpen(false)
     setDraftState('idle')
-    setAudienceConfirmed(false)
     onClearQuoted()
     onClearReplyRoot()
   }
@@ -797,7 +786,6 @@ export function TeamsComposer({
     !disabled &&
     !sending &&
     !stagingFile &&
-    (!requiresAudienceConfirm || audienceConfirmed) &&
     (body.trim().length > 0 || stagedAttachments.length > 0)
 
   const formatButtonClass =
@@ -1476,37 +1464,6 @@ export function TeamsComposer({
                 )
               })}
             </div>
-          )}
-
-          {/* Audience Confirmation Banner (Large >10 / External / Unknown Roster) */}
-          {requiresAudienceConfirm && (
-            <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-[var(--r-ctl)] border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-aux text-warn">
-              <input
-                type="checkbox"
-                data-testid="teams-composer-audience-confirm"
-                checked={audienceConfirmed}
-                onChange={(e) => setAudienceConfirmed(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                {rosterKnown === false && memberCount <= 10 && !hasExternalMembers
-                  ? t('teams.proposals.audienceConfirmUnknownLabel', {
-                      name:
-                        cleanTeamsHumanLabel(conversationTitle) ||
-                        t(`teams.untitled.${chatType}`, {
-                          defaultValue: t('teams.untitled.default')
-                        })
-                    })
-                  : t('teams.proposals.audienceConfirmLabel', {
-                      name:
-                        cleanTeamsHumanLabel(conversationTitle) ||
-                        t(`teams.untitled.${chatType}`, {
-                          defaultValue: t('teams.untitled.default')
-                        }),
-                      count: memberCount
-                    })}
-              </span>
-            </label>
           )}
 
           {/* Footer / Expanded Bottom Bar */}
