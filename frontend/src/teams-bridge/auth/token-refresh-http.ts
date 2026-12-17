@@ -15,9 +15,10 @@ import { assertAllowedCredentialHost } from '../utils/http'
 import * as log from '../utils/logger'
 import {
   clearTokenCache,
+  getSessionGeneration,
   getTeamsOrigin,
   readSessionState,
-  writeSessionState
+  saveSessionState
 } from './session-store'
 import { decodeJwtPayload } from './token-extractor'
 
@@ -176,9 +177,10 @@ async function refreshAccessToken(
           error_description?: string
         }
         aadErrorCode = errorJson.error ?? ''
-        errorDetail = errorJson.error_description || `${aadErrorCode}: ${errorText}`
+        const rawDetail = errorJson.error_description || `${aadErrorCode}: ${errorText}`
+        errorDetail = log.redactSecrets(rawDetail).slice(0, 512)
       } catch {
-        errorDetail = `HTTP ${response.status}: ${errorText.slice(0, 200)}`
+        errorDetail = `HTTP ${response.status}: ${log.redactSecrets(errorText).slice(0, 200)}`
       }
 
       if (
@@ -254,7 +256,7 @@ async function exchangeSkypeToken(
       return err(
         createError(
           response.status === 403 ? 'FORBIDDEN' : 'AUTH_EXPIRED',
-          `Skype token exchange failed: HTTP ${response.status}: ${errorText.slice(0, 200)}`,
+          `Skype token exchange failed: HTTP ${response.status}: ${log.redactSecrets(errorText).slice(0, 200)}`,
           { retryable: false }
         )
       )
@@ -394,10 +396,12 @@ function updateSkypeCookies(
 export async function refreshTokensViaHttp(
   resource: 'core' | 'graph' = 'core'
 ): Promise<Result<void, BridgeError>> {
-  const state = readSessionState()
-  if (!state) {
+  const startGen = getSessionGeneration()
+  const rawState = readSessionState()
+  if (!rawState) {
     return err(createError('AUTH_REQUIRED', 'No session state found; sign-in required.'))
   }
+  const state = structuredClone(rawState)
 
   const extracted = extractMsalCacheInfo(state)
   if ('missing' in extracted) {
@@ -423,6 +427,9 @@ export async function refreshTokensViaHttp(
   )
 
   for (const scope of scopes) {
+    if (getSessionGeneration() !== startGen) {
+      return err(createError('AUTH_REQUIRED', 'Session cleared during token refresh', { retryable: false }))
+    }
     const result = await refreshAccessToken(
       cacheInfo.tenantId,
       cacheInfo.clientId,
@@ -430,6 +437,9 @@ export async function refreshTokensViaHttp(
       scope.scopes,
       scope.onDemand === 'graph'
     )
+    if (getSessionGeneration() !== startGen) {
+      return err(createError('AUTH_REQUIRED', 'Session cleared during token refresh', { retryable: false }))
+    }
     if (!result.ok) {
       if (resource !== 'core') return result
       if (result.error.code === 'REAUTH_REQUIRED' || result.error.code === 'AUTH_EXPIRED') {
@@ -473,7 +483,13 @@ export async function refreshTokensViaHttp(
 
   let skypeTokenRefreshed = false
   if (skypeSpaces) {
+    if (getSessionGeneration() !== startGen) {
+      return err(createError('AUTH_REQUIRED', 'Session cleared during token refresh', { retryable: false }))
+    }
     const skypeResult = await exchangeSkypeToken(skypeSpaces.access_token)
+    if (getSessionGeneration() !== startGen) {
+      return err(createError('AUTH_REQUIRED', 'Session cleared during token refresh', { retryable: false }))
+    }
     if (skypeResult.ok) {
       updateSkypeCookies(
         state,
@@ -498,7 +514,13 @@ export async function refreshTokensViaHttp(
     state.lastGraphRefreshAtMs = now
   }
 
-  await writeSessionState(state)
+  if (getSessionGeneration() !== startGen) {
+    return err(createError('AUTH_REQUIRED', 'Session cleared during token refresh', { retryable: false }))
+  }
+  const saved = await saveSessionState(state, startGen)
+  if (!saved || getSessionGeneration() !== startGen) {
+    return err(createError('AUTH_REQUIRED', 'Session cleared during token refresh', { retryable: false }))
+  }
   if (resource === 'core') clearTokenCache()
 
   log.info(

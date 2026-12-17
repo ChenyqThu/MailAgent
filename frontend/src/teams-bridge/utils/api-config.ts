@@ -90,6 +90,8 @@ export const CHATSVC_API = {
     `${baseUrl}/api/chatsvc/${region}/v1/users/ME/conversations/${encodeURIComponent(conversationId)}/messages/${messageId}/properties?name=emotions`,
   createThread: (region: string, baseUrl = DEFAULT_TEAMS_BASE_URL): string =>
     `${baseUrl}/api/chatsvc/${region}/v1/threads`,
+  addMembers: (region: string, threadId: string, baseUrl = DEFAULT_TEAMS_BASE_URL): string =>
+    `${baseUrl}/api/chatsvc/${region}/v1/threads/${encodeURIComponent(threadId)}/members`,
   singleMessage: (
     region: string,
     conversationId: string,

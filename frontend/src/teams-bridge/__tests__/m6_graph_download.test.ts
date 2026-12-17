@@ -6,6 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { TeamsSessionState } from '@shared/teamsBridgeContract'
 
+import {
+  resetDownloadLookupFnForTests,
+  setDownloadLookupFnForTests
+} from '../api/graph-files-api'
+import { MEDIA_PROXY_MAX_BYTES } from '../api/media-proxy'
 import { clearMasterKey, setMasterKeyHex } from '../auth/crypto'
 import {
   _resetSessionStoreForTests,
@@ -114,6 +119,7 @@ describe('M6 bridge Graph file download (POST /internal/v1/files/download)', () 
     setBridgeLocalToken(localToken)
     await writeSessionState(buildTestSessionState())
     syncAuthStateFromSession()
+    setDownloadLookupFnForTests(async () => [{ address: '52.105.1.10', family: 4 }])
 
     const started = await startBridgeServer({ port: 0 })
     server = started.server
@@ -122,6 +128,7 @@ describe('M6 bridge Graph file download (POST /internal/v1/files/download)', () 
 
   afterEach(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
+    resetDownloadLookupFnForTests()
     resetSchedulerForTests()
     clearMasterKey()
     _resetTokenRefreshForTests()
@@ -230,7 +237,9 @@ describe('M6 bridge Graph file download (POST /internal/v1/files/download)', () 
       'https://[::1]/secret.pdf',
       'https://169.254.169.254/latest/meta-data',
       'https://10.0.0.5/internal.pdf',
-      'https://192.168.1.10/router.pdf'
+      'https://192.168.1.10/router.pdf',
+      'https://contoso.sharepoint.com:8443/non443.pdf',
+      'https://evil-cdn.example.com/untrusted.pdf'
     ]
 
     for (const badLocation of badRedirects) {
@@ -410,5 +419,131 @@ describe('M6 bridge Graph file download (POST /internal/v1/files/download)', () 
       expect(res.status, `${tc.authMode} -> ${tc.url}`).toBe(200)
     }
     expect(calls).toHaveLength(allowedCases.length)
+  })
+
+  it('rejects Graph redirects whose DNS resolves to private/loopback/link-local/CGNAT IPs (P2-01)', async () => {
+    const privateIps = [
+      '127.0.0.1',
+      '10.0.0.5',
+      '169.254.169.254',
+      '100.64.1.2',
+      '172.16.0.1',
+      '192.168.1.1',
+      '::1',
+      'fc00::1',
+      'fe80::1',
+      '::ffff:127.0.0.1'
+    ]
+    for (const ip of privateIps) {
+      setDownloadLookupFnForTests(async () => [{ address: ip, family: ip.includes(':') ? 6 : 4 }])
+      const calls: string[] = []
+      setSchedulerForTests(
+        new OutboundScheduler({
+          refillRatePerSec: 100,
+          burstCapacity: 20,
+          p2RefillRatePerSec: 100,
+          p2BurstCapacity: 20,
+          fetchFn: async (input) => {
+            calls.push(String(input))
+            return new Response(null, {
+              status: 302,
+              headers: { Location: 'https://cdn.sharepoint.com/file.pdf' }
+            })
+          }
+        })
+      )
+
+      const res = await fetch(`http://127.0.0.1:${port}/internal/v1/files/download`, {
+        method: 'POST',
+        headers: { 'X-MailAgent-Local-Token': localToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ driveId: 'drv-1', itemId: 'itm-dns' })
+      })
+      expect(res.status, ip).toBe(403)
+      const body = (await res.json()) as { error: { code: string } }
+      expect(body.error.code).toBe('HOST_NOT_ALLOWED')
+      expect(calls).toHaveLength(1)
+    }
+  })
+
+  it('caps media-proxy streaming at 25 MB and caps/redacts upstream error bodies at 512 chars (P2-02)', async () => {
+    expect(MEDIA_PROXY_MAX_BYTES).toBe(25 * 1024 * 1024)
+
+    // 1. Oversize Content-Length rejected before buffering
+    setSchedulerForTests(
+      new OutboundScheduler({
+        refillRatePerSec: 100,
+        burstCapacity: 20,
+        fetchFn: async () =>
+          new Response(new Uint8Array(0), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Content-Length': String(MEDIA_PROXY_MAX_BYTES + 1)
+            }
+          })
+      })
+    )
+    const bigMediaRes = await fetch(
+      `http://127.0.0.1:${port}/internal/v1/media/fetch?url=${encodeURIComponent('https://as-prod.asyncgw.teams.microsoft.com/v1/objects/big')}&authMode=skypetoken`,
+      { headers: { 'X-MailAgent-Local-Token': localToken } }
+    )
+    expect(bigMediaRes.status).toBe(400)
+    const bigMediaJson = (await bigMediaRes.json()) as { error: { code: string; message: string } }
+    expect(bigMediaJson.error.code).toBe('INVALID_INPUT')
+
+    // 2. Oversize chunked media stream aborts cleanly
+    let cancelled = false
+    let pulls = 0
+    setSchedulerForTests(
+      new OutboundScheduler({
+        refillRatePerSec: 100,
+        burstCapacity: 20,
+        fetchFn: async () => {
+          const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+              pulls += 1
+              if (pulls <= 30) {
+                controller.enqueue(new Uint8Array(1024 * 1024)) // 1 MB chunks -> >25 MB
+              } else {
+                controller.close()
+              }
+            },
+            cancel() {
+              cancelled = true
+            }
+          })
+          return new Response(stream, {
+            status: 200,
+            headers: { 'Content-Type': 'application/octet-stream' }
+          })
+        }
+      })
+    )
+    const streamRes = await fetch(
+      `http://127.0.0.1:${port}/internal/v1/media/fetch?url=${encodeURIComponent('https://as-prod.asyncgw.teams.microsoft.com/v1/objects/stream-big')}&authMode=skypetoken`,
+      { headers: { 'X-MailAgent-Local-Token': localToken } }
+    )
+    expect(streamRes.status).toBe(400)
+    expect(cancelled).toBe(true)
+    expect(pulls).toBeLessThan(30)
+
+    // 3. Upstream error body is redacted and capped at 512 chars
+    const secretJwt = makeJwt({ sub: 'super-secret-claim' })
+    const longErr = `Authorization: Bearer ${secretJwt} ` + 'X'.repeat(1000)
+    setSchedulerForTests(
+      new OutboundScheduler({
+        refillRatePerSec: 100,
+        burstCapacity: 20,
+        fetchFn: async () => new Response(longErr, { status: 500 })
+      })
+    )
+    const errRes = await fetch(
+      `http://127.0.0.1:${port}/internal/v1/media/fetch?url=${encodeURIComponent('https://as-prod.asyncgw.teams.microsoft.com/v1/objects/err')}&authMode=skypetoken`,
+      { headers: { 'X-MailAgent-Local-Token': localToken } }
+    )
+    expect(errRes.status).toBe(502)
+    const errJson = (await errRes.json()) as { error: { message: string } }
+    expect(errJson.error.message).not.toContain('super-secret-claim')
+    expect(errJson.error.message.length).toBeLessThanOrEqual('HTTP 500: '.length + 512)
   })
 })

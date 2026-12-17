@@ -7,7 +7,12 @@ import {
 } from '../constants'
 import { createError, type BridgeError } from '../types/errors'
 import { err, ok, type Result } from '../types/result'
-import { requireGraphTokenAsync, requireMessageAuthWithConfig } from '../utils/auth-guards'
+import {
+  assertOutboundSessionMatch,
+  requireGraphTokenAsync,
+  requireMessageAuthWithConfig,
+  type ExpectedOutboundSession
+} from '../utils/auth-guards'
 import { openLocalUpload, parseUploadRoots, type OpenedLocalUpload } from '../utils/local-files'
 import { extractOneOnOneMemberIds, getRosterRaw } from './chatsvc-messaging'
 import { grantReadAccess, uploadChatFile, type UploadedDriveItem } from './graph-upload-api'
@@ -75,7 +80,8 @@ export function selectRecipients(
 
 export async function prepareChatAttachments(
   conversationId: string,
-  filePaths: string[]
+  filePaths: string[],
+  expectedSession?: ExpectedOutboundSession
 ): Promise<
   Result<
     {
@@ -94,6 +100,9 @@ export async function prepareChatAttachments(
 
   const roots = parseUploadRoots(process.env[UPLOAD_ROOTS_ENV])
   if (!roots.ok) return roots
+
+  const sessionCheck = assertOutboundSessionMatch(expectedSession)
+  if (!sessionCheck.ok) return sessionCheck
 
   const authResult = requireMessageAuthWithConfig()
   if (!authResult.ok) return authResult
@@ -146,11 +155,15 @@ export async function prepareChatAttachments(
     }> = []
 
     for (const file of opened) {
-      const item = await uploadChatFile(file, tokenRes.value)
+      const preUploadCheck = assertOutboundSessionMatch(expectedSession)
+      if (!preUploadCheck.ok) return preUploadCheck
+      const item = await uploadChatFile(file, tokenRes.value, expectedSession)
       if (!item.ok) return item
       let sharedWith = 0
       if (objectIds.length > 0) {
-        const grant = await grantReadAccess(item.value.id, objectIds, tokenRes.value)
+        const preShareCheck = assertOutboundSessionMatch(expectedSession)
+        if (!preShareCheck.ok) return preShareCheck
+        const grant = await grantReadAccess(item.value.id, objectIds, tokenRes.value, expectedSession)
         sharedWith = grant.granted.length
         if (grant.failed.length > 0) {
           warnings.push(`Failed sharing ${item.value.name} with ${grant.failed.length} member(s)`)

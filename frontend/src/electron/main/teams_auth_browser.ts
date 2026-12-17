@@ -405,9 +405,9 @@ export class ElectronPartitionAuthBrowser implements TeamsAuthBrowser {
 
   async clearProfile(): Promise<void> {
     const sess = this.getSession()
-    await sess.clearStorageData().catch(() => undefined)
-    await sess.clearCache().catch(() => undefined)
-    await sess.cookies.flushStore().catch(() => undefined)
+    await sess.clearStorageData()
+    await sess.clearCache()
+    await sess.cookies.flushStore()
   }
 }
 

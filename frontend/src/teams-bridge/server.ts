@@ -18,6 +18,7 @@ import { prepareChatAttachments } from './api/chat-attachments'
 import { getActivityFeedRaw } from './api/chatsvc-activity'
 import { getConversationsRaw } from './api/chatsvc-conversations'
 import {
+  addGroupChatMembers,
   deleteMessage,
   editMessage,
   ensureOneOnOneThread,
@@ -26,6 +27,7 @@ import {
   getSingleMessageRaw,
   getThreadMessagesRaw,
   sendMessage,
+  type AddGroupChatMemberInput,
   type SendMessageMention
 } from './api/chatsvc-messaging'
 import { markAsRead } from './api/chatsvc-readstatus'
@@ -34,11 +36,11 @@ import { getFavoritesRaw, getMyTeamsAndChannels } from './api/csa-api'
 import { downloadGraphFile } from './api/graph-files-api'
 import { fetchMediaBytes, type MediaAuthMode } from './api/media-proxy'
 import { fetchUserAvatar, resolveProfiles } from './api/profile-api'
-import { searchMessages } from './api/substrate-api'
+import { searchMessages, searchPeople } from './api/substrate-api'
 import { getTranscriptContent } from './api/transcript-api'
 import {
-  clearSessionState,
   cleanupLegacyDir,
+  getSessionGeneration,
   legacyDirExists,
   readPersistedBridgeConfig,
   readSessionState,
@@ -57,9 +59,9 @@ import {
   computeInteractiveAuthExpiry,
   getAuthState,
   getNextProactiveRefreshAtMs,
+  logoutSession,
   refreshCoreTokens,
   refreshGraphToken,
-  setAuthState,
   syncAuthStateFromSession
 } from './auth/token-refresh'
 import { createError, httpStatusForErrorCode, type BridgeError } from './types/errors'
@@ -76,6 +78,7 @@ export interface BridgeServerHooks {
 }
 
 let expectedLocalToken: string | null = null
+let expectedStartupNonce: string | null = null
 let activeHooks: BridgeServerHooks = {}
 
 export function setBridgeLocalToken(token: string): void {
@@ -84,6 +87,14 @@ export function setBridgeLocalToken(token: string): void {
 
 export function getBridgeLocalToken(): string | null {
   return expectedLocalToken
+}
+
+export function setBridgeStartupNonce(nonce: string | null): void {
+  expectedStartupNonce = nonce ? nonce.trim() : null
+}
+
+export function getBridgeStartupNonce(): string | null {
+  return expectedStartupNonce
 }
 
 export function setBridgeServerHooks(hooks: BridgeServerHooks): void {
@@ -154,15 +165,17 @@ async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, u
   return parsed as Record<string, unknown>
 }
 
-export function buildHealthPayload(): TeamsBridgeHealth {
+export function buildHealthPayload(): TeamsBridgeHealth & { instanceNonce?: string } {
   syncAuthStateFromSession()
   const schedulerStatus = getScheduler().getStatus()
   const session = readSessionState()
   const expiry = computeInteractiveAuthExpiry(session)
   return {
     status: 'ok',
+    ...(expectedStartupNonce ? { instanceNonce: expectedStartupNonce } : {}),
     authState: getAuthState(),
     syncPaused: schedulerStatus.syncPaused,
+    sessionGeneration: getSessionGeneration(),
     circuitState: schedulerStatus.circuitState,
     circuitResetAtMs: schedulerStatus.circuitResetAtMs,
     account: getAccountSummary(session),
@@ -296,10 +309,12 @@ export async function handleBridgeRequest(
     }
 
     if (method === 'POST' && pathname === '/internal/v1/auth/logout') {
-      await clearSessionState()
+      const body = await readJsonBody(req).catch(() => ({}))
+      await logoutSession()
       clearRegionCache()
-      setAuthState('AUTH_REQUIRED')
-      await activeHooks.requestClearBrowserProfile?.().catch(() => undefined)
+      if (body.skipBrowserClearIpc !== true && activeHooks.requestClearBrowserProfile) {
+        await activeHooks.requestClearBrowserProfile()
+      }
       sendOk(res, buildAuthStatusPayload())
       return
     }
@@ -398,6 +413,24 @@ export async function handleBridgeRequest(
       return
     }
 
+    // Substrate people search (for human group add-member UI)
+    if (method === 'POST' && pathname === '/internal/v1/people/search') {
+      const body = await readJsonBody(req)
+      const query = typeof body.query === 'string' ? body.query : ''
+      const limit = typeof body.limit === 'number' ? body.limit : undefined
+      const priority = parsePriority(
+        typeof body.priority === 'string' ? body.priority : undefined,
+        'P0_INTERACTIVE'
+      )
+      const result = await searchPeople(query, { limit, priority })
+      if (!result.ok) {
+        sendErr(res, result.error)
+        return
+      }
+      sendOk(res, result.value)
+      return
+    }
+
     // Calendar meetings
     if (method === 'GET' && pathname === '/internal/v1/calendar/meetings') {
       const startDate = url.searchParams.get('startDate') ?? undefined
@@ -488,7 +521,18 @@ export async function handleBridgeRequest(
         sendErr(res, createError('INVALID_INPUT', 'conversationId and filePath(s) are required'))
         return
       }
-      const result = await prepareChatAttachments(conversationId, filePaths)
+      const expectedGen =
+        typeof body.expectedSessionGeneration === 'number' &&
+        Number.isFinite(body.expectedSessionGeneration)
+          ? Math.trunc(body.expectedSessionGeneration)
+          : undefined
+      const result = await prepareChatAttachments(conversationId, filePaths, {
+        expectedUserMri:
+          typeof body.expectedUserMri === 'string' ? body.expectedUserMri : undefined,
+        expectedTenantId:
+          typeof body.expectedTenantId === 'string' ? body.expectedTenantId : undefined,
+        expectedSessionGeneration: expectedGen
+      })
       if (!result.ok) {
         sendErr(res, result.error)
         return
@@ -695,7 +739,17 @@ export async function handleBridgeRequest(
             : undefined,
           files: Array.isArray(body.files)
             ? (body.files as Array<Record<string, unknown>>)
-            : undefined
+            : undefined,
+          strictMentions: true,
+          expectedUserMri:
+            typeof body.expectedUserMri === 'string' ? body.expectedUserMri : undefined,
+          expectedTenantId:
+            typeof body.expectedTenantId === 'string' ? body.expectedTenantId : undefined,
+          expectedSessionGeneration:
+            typeof body.expectedSessionGeneration === 'number' &&
+            Number.isFinite(body.expectedSessionGeneration)
+              ? Math.trunc(body.expectedSessionGeneration)
+              : undefined
         })
         if (!result.ok) {
           sendErr(res, result.error)
@@ -711,6 +765,32 @@ export async function handleBridgeRequest(
       const conversationId = decodeURIComponent(convRosterMatch[1])
       const priority = parsePriority(url.searchParams.get('priority'), 'P1_DELTA')
       const result = await getRosterRaw(conversationId, priority)
+      if (!result.ok) {
+        sendErr(res, result.error)
+        return
+      }
+      sendOk(res, result.value)
+      return
+    }
+
+    const convMembersMatch = /^\/internal\/v1\/conversations\/([^/]+)\/members$/.exec(pathname)
+    if (method === 'POST' && convMembersMatch) {
+      const conversationId = decodeURIComponent(convMembersMatch[1])
+      const body = await readJsonBody(req)
+      const members = Array.isArray(body.members)
+        ? (body.members as AddGroupChatMemberInput[])
+        : []
+      const result = await addGroupChatMembers(conversationId, members, {
+        expectedUserMri:
+          typeof body.expectedUserMri === 'string' ? body.expectedUserMri : undefined,
+        expectedTenantId:
+          typeof body.expectedTenantId === 'string' ? body.expectedTenantId : undefined,
+        expectedSessionGeneration:
+          typeof body.expectedSessionGeneration === 'number' &&
+          Number.isFinite(body.expectedSessionGeneration)
+            ? Math.trunc(body.expectedSessionGeneration)
+            : undefined
+      })
       if (!result.ok) {
         sendErr(res, result.error)
         return
@@ -796,8 +876,12 @@ export function createBridgeServer(hooks: BridgeServerHooks = {}): http.Server {
 
 export async function startBridgeServer(opts: {
   port?: number
+  startupNonce?: string
   hooks?: BridgeServerHooks
 } = {}): Promise<{ server: http.Server; port: number }> {
+  if (opts.startupNonce !== undefined) {
+    setBridgeStartupNonce(opts.startupNonce)
+  }
   const rawPort = opts.port ?? Number(process.env.TEAMS_BRIDGE_PORT ?? DEFAULT_TEAMS_BRIDGE_PORT)
   const port = Number.isFinite(rawPort) && rawPort >= 0 ? rawPort : DEFAULT_TEAMS_BRIDGE_PORT
   const server = createBridgeServer(opts.hooks)

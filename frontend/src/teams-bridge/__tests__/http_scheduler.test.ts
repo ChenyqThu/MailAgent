@@ -231,4 +231,79 @@ describe('OutboundScheduler & credential host allowlist (P0 #2, #3, #4)', () => 
     expect(pausedP1.ok).toBe(false)
     if (!pausedP1.ok) expect(pausedP1.error.code).toBe('SYNC_PAUSED')
   })
+
+  it('rejects queued mutating P0_INTERACTIVE requests on setSyncPaused(true) and enforces beforeDispatch before fetch (P1-07)', async () => {
+    let releaseP0!: () => void
+    const p0Gate = new Promise<void>((resolve) => {
+      releaseP0 = resolve
+    })
+    const seenUrls: string[] = []
+    const fetchSpy = vi.fn(async (url: RequestInfo | URL) => {
+      const s = String(url)
+      seenUrls.push(s)
+      if (s.endsWith('/blocker')) {
+        await p0Gate
+      }
+      return jsonRes({ ok: true }, 200)
+    })
+
+    const scheduler = new OutboundScheduler({
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      maxConcurrent: 2,
+      burstCapacity: 5
+    })
+
+    // Occupy background + 1 P0 slot? Note maxConcurrent=2 and burstCapacity allows queuing when 2 are in flight:
+    const p1Blocker = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/blocker', {
+      priority: 'P1_DELTA'
+    })
+    const p0Blocker = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/blocker', {
+      priority: 'P0_INTERACTIVE'
+    })
+    await Promise.resolve()
+
+    const queuedPost = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/send-later', {
+      method: 'POST',
+      priority: 'P0_INTERACTIVE'
+    })
+    const queuedGet = scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/read-later', {
+      method: 'GET',
+      priority: 'P0_INTERACTIVE'
+    })
+
+    // Pausing immediately drains & rejects queued mutating P0 tasks while keeping queued GET
+    scheduler.setSyncPaused(true)
+    const pausedPostRes = await queuedPost
+    expect(pausedPostRes.ok).toBe(false)
+    if (!pausedPostRes.ok) expect(pausedPostRes.error.code).toBe('SYNC_PAUSED')
+
+    // New mutating P0 request while paused fails immediately
+    const directPausedPost = await scheduler.request(
+      'https://teams.cloud.microsoft/api/chatsvc/amer/v1/send-now',
+      { method: 'POST', priority: 'P0_INTERACTIVE' }
+    )
+    expect(directPausedPost.ok).toBe(false)
+    if (!directPausedPost.ok) expect(directPausedPost.error.code).toBe('SYNC_PAUSED')
+
+    releaseP0()
+    await p1Blocker
+    await p0Blocker
+    const getRes = await queuedGet
+    expect(getRes.ok).toBe(true)
+    expect(seenUrls.some((u) => u.endsWith('/send-later') || u.endsWith('/send-now'))).toBe(false)
+
+    // beforeDispatch failure blocks fetchFn right before dispatch
+    scheduler.setSyncPaused(false)
+    const guarded = await scheduler.request('https://teams.cloud.microsoft/api/chatsvc/amer/v1/guarded', {
+      method: 'POST',
+      priority: 'P0_INTERACTIVE',
+      beforeDispatch: () => ({
+        ok: false,
+        error: { code: 'AUTH_REQUIRED', message: 'session switched', retryable: false }
+      })
+    })
+    expect(guarded.ok).toBe(false)
+    if (!guarded.ok) expect(guarded.error.code).toBe('AUTH_REQUIRED')
+    expect(seenUrls.some((u) => u.endsWith('/guarded'))).toBe(false)
+  })
 })

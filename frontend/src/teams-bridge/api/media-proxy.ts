@@ -10,6 +10,8 @@ import { getBridgeUserAgent } from '../utils/api-config'
 
 export type MediaAuthMode = 'skypetoken' | 'bearer_teams' | 'bearer_graph'
 
+export const MEDIA_PROXY_MAX_BYTES = 25 * 1024 * 1024
+
 const SKYPETOKEN_MEDIA_HOST_SUFFIXES = [
   '.asyncgw.teams.microsoft.com',
   '.asm.skype.com'
@@ -131,6 +133,7 @@ export async function fetchMediaBytes(
     method: 'GET',
     priority: 'P0_INTERACTIVE',
     responseType: 'buffer',
+    maxResponseBytes: MEDIA_PROXY_MAX_BYTES,
     headers: hdrs.value,
     rebuildHeaders: async () => {
       const fresh = await buildHeaders()

@@ -4,6 +4,7 @@
 import { GRAPH_UNAVAILABLE_TTL_MS, TOKEN_REFRESH_THRESHOLD_MS } from '../constants'
 import {
   clearTokenCache,
+  getSessionGeneration,
   readSessionState
 } from '../auth/session-store'
 import {
@@ -13,6 +14,7 @@ import {
   extractRegionConfig,
   extractSkypeSpacesToken,
   extractSubstrateToken,
+  getAccountSummary,
   getUserProfile,
   getValidSubstrateToken
 } from '../auth/token-extractor'
@@ -26,6 +28,69 @@ import { createError, type BridgeError } from '../types/errors'
 import { err, ok, type Result } from '../types/result'
 import type { MessageAuth, RegionConfig } from '../types/teams'
 import { DEFAULT_TEAMS_BASE_URL } from './api-config'
+import { getScheduler } from './http'
+
+export interface ExpectedOutboundSession {
+  expectedUserMri?: string
+  expectedTenantId?: string
+  expectedSessionGeneration?: number
+}
+
+/** Reject outbound dispatch whenever bridge sync is paused or live session identity/generation changed. */
+export function assertOutboundSessionMatch(
+  expected?: ExpectedOutboundSession
+): Result<void, BridgeError> {
+  if (getScheduler().isSyncPaused()) {
+    return err(createError('SYNC_PAUSED', 'Teams sync is paused', { retryable: false }))
+  }
+  if (!expected) return ok(undefined)
+
+  if (
+    expected.expectedSessionGeneration !== undefined &&
+    getSessionGeneration() !== expected.expectedSessionGeneration
+  ) {
+    return err(
+      createError('AUTH_REQUIRED', 'Bridge session generation changed before dispatch', {
+        retryable: false
+      })
+    )
+  }
+
+  const acct = getAccountSummary(readSessionState())
+  if (
+    (expected.expectedUserMri !== undefined || expected.expectedTenantId !== undefined) &&
+    !acct
+  ) {
+    return err(
+      createError('AUTH_REQUIRED', 'Bridge authenticated account missing before dispatch', {
+        retryable: false
+      })
+    )
+  }
+  if (expected.expectedUserMri && acct) {
+    const liveMri = (acct.userMri || '').trim().toLowerCase()
+    const expMri = expected.expectedUserMri.trim().toLowerCase()
+    if (!liveMri || liveMri !== expMri) {
+      return err(
+        createError('AUTH_REQUIRED', 'Bridge authenticated user changed before dispatch', {
+          retryable: false
+        })
+      )
+    }
+  }
+  if (expected.expectedTenantId && acct) {
+    const liveTid = (acct.tenantId || '').trim()
+    const expTid = expected.expectedTenantId.trim()
+    if (!liveTid || liveTid !== expTid) {
+      return err(
+        createError('AUTH_REQUIRED', 'Bridge authenticated tenant changed before dispatch', {
+          retryable: false
+        })
+      )
+    }
+  }
+  return ok(undefined)
+}
 
 const DEFAULT_REGION = 'amer'
 let cachedRegionConfig: RegionConfig | null | undefined = undefined

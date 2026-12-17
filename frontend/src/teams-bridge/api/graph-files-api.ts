@@ -1,3 +1,4 @@
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
 import { invalidateAccessToken } from '../auth/token-extractor'
@@ -5,13 +6,48 @@ import { DOWNLOAD_INACTIVITY_TIMEOUT_MS } from '../constants'
 import { classifyHttpError, createError, type BridgeError } from '../types/errors'
 import { err, ok, type Result } from '../types/result'
 import type { PriorityLane } from '../types/teams'
-import { assertAllowedCredentialHost, getScheduler, httpRequest } from '../utils/http'
+import {
+  assertAllowedCredentialHost,
+  DEFAULT_MAX_ERROR_BODY_CHARS,
+  getScheduler,
+  httpRequest,
+  readBoundedErrorText
+} from '../utils/http'
+import { redactSecrets } from '../utils/logger'
 import { requireGraphTokenAsync } from '../utils/auth-guards'
 
 const SHAREPOINT_HOST = /\.sharepoint(?:-df|-mil)?\.(?:com|us|de|cn)$/
 export const GRAPH_DOWNLOAD_MAX_BYTES = 15 * 1024 * 1024
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const MAX_DOWNLOAD_REDIRECTS = 2
+
+const ALLOWED_DOWNLOAD_REDIRECT_HOST_SUFFIXES = [
+  '.sharepoint.com',
+  '.sharepoint-df.com',
+  '.1drv.com',
+  '.onedrive.com',
+  '.office.com',
+  '.microsoft.com',
+  '.msecnd.net',
+  '.akamaihd.net',
+  '.azureedge.net'
+] as const
+
+export type DownloadDnsLookupFn = (
+  hostname: string,
+  options: { all: true }
+) => Promise<Array<{ address: string; family: number }>>
+
+let activeDownloadLookupFn: DownloadDnsLookupFn = (hostname, options) =>
+  dnsLookup(hostname, options)
+
+export function setDownloadLookupFnForTests(fn: DownloadDnsLookupFn): void {
+  activeDownloadLookupFn = fn
+}
+
+export function resetDownloadLookupFnForTests(): void {
+  activeDownloadLookupFn = (hostname, options) => dnsLookup(hostname, options)
+}
 
 export function isSharePointUrl(url: string | undefined): url is string {
   if (!url) return false
@@ -126,6 +162,89 @@ export interface GraphDownloadError extends BridgeError {
  * Validates a Graph 3xx `@microsoft.graph.downloadUrl` / SharePoint CDN redirect target.
  * Rejects non-HTTPS, userinfo, loopback/local hostnames, and all IP literals (public or private).
  */
+function isDisallowedIpv4Octets(a: number, b: number, c: number, _d: number): boolean {
+  if (a === 0) return true // 0.0.0.0/8
+  if (a === 10) return true // 10.0.0.0/8
+  if (a === 100 && b >= 64 && b <= 127) return true // 100.64.0.0/10 CGNAT
+  if (a === 127) return true // 127.0.0.0/8 loopback
+  if (a === 169 && b === 254) return true // 169.254.0.0/16 link-local
+  if (a === 172 && b >= 16 && b <= 31) return true // 172.16.0.0/12 private
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true // 192.0.0.0/24, 192.0.2.0/24
+  if (a === 192 && b === 168) return true // 192.168.0.0/16 private
+  if (a === 198 && (b === 18 || b === 19)) return true // 198.18.0.0/15
+  if (a === 198 && b === 51 && c === 100) return true // 198.51.100.0/24
+  if (a === 203 && b === 0 && c === 113) return true // 203.0.113.0/24
+  if (a >= 224) return true // 224.0.0.0/4 multicast + 240.0.0.0/4 reserved
+  return false
+}
+
+function parseIpv6Groups(raw: string): number[] | null {
+  const withoutZone = raw.split('%')[0].toLowerCase()
+  const parts = withoutZone.split('::')
+  if (parts.length > 2) return null
+
+  const parseSegmentList = (segStr: string): number[] | null => {
+    if (!segStr) return []
+    const items = segStr.split(':')
+    const out: number[] = []
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]
+      if (item.includes('.')) {
+        if (i !== items.length - 1) return null
+        const octets = item.split('.').map((n) => Number.parseInt(n, 10))
+        if (octets.length !== 4 || octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) {
+          return null
+        }
+        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3])
+      } else {
+        if (!/^[0-9a-f]{1,4}$/.test(item)) return null
+        out.push(Number.parseInt(item, 16))
+      }
+    }
+    return out
+  }
+
+  const left = parseSegmentList(parts[0])
+  if (!left) return null
+  if (parts.length === 1) {
+    return left.length === 8 ? left : null
+  }
+  const right = parseSegmentList(parts[1])
+  if (!right) return null
+  const missing = 8 - left.length - right.length
+  if (missing < 1) return null
+  return [...left, ...new Array<number>(missing).fill(0), ...right]
+}
+
+export function isDisallowedIpAddress(ip: string): boolean {
+  const clean = ip.trim().split('%')[0]
+  const ver = isIP(clean)
+  if (ver === 4) {
+    const octets = clean.split('.').map((n) => Number.parseInt(n, 10))
+    if (octets.length !== 4) return true
+    return isDisallowedIpv4Octets(octets[0], octets[1], octets[2], octets[3])
+  }
+  if (ver === 6) {
+    const g = parseIpv6Groups(clean)
+    if (!g) return true
+    if (g.slice(0, 7).every((x) => x === 0) && (g[7] === 0 || g[7] === 1)) return true
+    if (g.slice(0, 5).every((x) => x === 0) && (g[5] === 0xffff || g[5] === 0)) {
+      const a = (g[6] >> 8) & 0xff
+      const b = g[6] & 0xff
+      const c = (g[7] >> 8) & 0xff
+      const d = g[7] & 0xff
+      return isDisallowedIpv4Octets(a, b, c, d)
+    }
+    if (g[0] === 0x0064 && g[1] === 0xff9b) return true
+    if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true
+    if ((g[0] & 0xfe00) === 0xfc00) return true
+    if ((g[0] & 0xffc0) === 0xfe80) return true
+    if ((g[0] & 0xff00) === 0xff00) return true
+    return false
+  }
+  return true
+}
+
 export function assertSafeDownloadRedirectUrl(rawUrl: string): Result<URL, BridgeError> {
   let parsed: URL
   try {
@@ -150,6 +269,14 @@ export function assertSafeDownloadRedirectUrl(rawUrl: string): Result<URL, Bridg
     )
   }
 
+  if (parsed.port !== '' && parsed.port !== '443') {
+    return err(
+      createError('HOST_NOT_ALLOWED', `Non-443 redirect port "${parsed.port}" rejected`, {
+        retryable: false
+      })
+    )
+  }
+
   const rawHost = parsed.hostname.toLowerCase()
   const bareHost = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost
   if (!bareHost || isIP(bareHost) !== 0) {
@@ -166,6 +293,7 @@ export function assertSafeDownloadRedirectUrl(rawUrl: string): Result<URL, Bridg
     bareHost.endsWith('.local') ||
     bareHost.endsWith('.internal') ||
     bareHost.endsWith('.arpa') ||
+    bareHost.endsWith('.') ||
     !bareHost.includes('.')
   ) {
     return err(
@@ -175,7 +303,60 @@ export function assertSafeDownloadRedirectUrl(rawUrl: string): Result<URL, Bridg
     )
   }
 
+  const allowedSuffix = ALLOWED_DOWNLOAD_REDIRECT_HOST_SUFFIXES.some(
+    (suffix) => bareHost.endsWith(suffix) && bareHost.length > suffix.length
+  )
+  if (!allowedSuffix) {
+    return err(
+      createError(
+        'HOST_NOT_ALLOWED',
+        `Redirect host "${bareHost}" is not in the verified Microsoft download allowlist`,
+        { retryable: false }
+      )
+    )
+  }
+
   return ok(parsed)
+}
+
+export async function assertSafeDownloadRedirectDns(
+  rawUrl: string,
+  lookupFn: DownloadDnsLookupFn = activeDownloadLookupFn
+): Promise<Result<URL, BridgeError>> {
+  const urlRes = assertSafeDownloadRedirectUrl(rawUrl)
+  if (!urlRes.ok) return urlRes
+  const host = urlRes.value.hostname.toLowerCase()
+  let records: Array<{ address: string; family: number }>
+  try {
+    records = await lookupFn(host, { all: true })
+  } catch (error) {
+    return err(
+      createError(
+        'HOST_NOT_ALLOWED',
+        `DNS lookup failed for redirect host "${host}": ${error instanceof Error ? error.message : String(error)}`,
+        { retryable: false }
+      )
+    )
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    return err(
+      createError('HOST_NOT_ALLOWED', `Redirect host "${host}" resolved to no addresses`, {
+        retryable: false
+      })
+    )
+  }
+  for (const rec of records) {
+    if (!rec?.address || isDisallowedIpAddress(rec.address)) {
+      return err(
+        createError(
+          'HOST_NOT_ALLOWED',
+          `Redirect host "${host}" resolved to disallowed IP "${rec?.address ?? ''}"`,
+          { retryable: false }
+        )
+      )
+    }
+  }
+  return urlRes
 }
 
 function buildGraphDownloadTargetUrl(opts: GraphDownloadOptions): Result<string, GraphDownloadError> {
@@ -351,7 +532,7 @@ export async function downloadGraphFile(
           })
         )
       }
-      const validatedUrl = assertSafeDownloadRedirectUrl(location)
+      const validatedUrl = await assertSafeDownloadRedirectDns(location)
       if (!validatedUrl.ok) return validatedUrl
 
       // Fetch pre-authenticated CDN URL with ZERO Microsoft credentials (no Authorization/Authentication/Cookie/skypetoken)
@@ -382,10 +563,11 @@ export async function downloadGraphFile(
     }
 
     if (!currentResponse.ok) {
-      const errText = await currentResponse.text().catch(() => '')
+      const errText = await readBoundedErrorText(currentResponse, DEFAULT_MAX_ERROR_BODY_CHARS)
       const code = classifyHttpError(currentResponse.status, errText)
+      const detail = errText || redactSecrets(currentResponse.statusText).slice(0, DEFAULT_MAX_ERROR_BODY_CHARS)
       return err(
-        createError(code, `Download HTTP ${currentResponse.status}: ${errText || currentResponse.statusText}`, {
+        createError(code, `Download HTTP ${currentResponse.status}: ${detail}`, {
           retryable: code === 'TIMEOUT' || code === 'NETWORK_ERROR' || code === 'THROTTLED'
         })
       )

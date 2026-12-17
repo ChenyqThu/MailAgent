@@ -59,7 +59,12 @@ import { getMailagentCommand } from './cli_runner'
 import { STALE_CMD_MARKER } from './py_cli_bootstrap'
 import { pythonStdioEnv } from './python_stdio_env'
 import { resolveDataRoot, resolveDbPath } from './db'
-import { getLocalApiToken, LOCAL_TOKEN_ENV } from './local_token'
+import {
+  getLocalApiToken,
+  getTeamsBridgeToken,
+  LOCAL_TOKEN_ENV,
+  TEAMS_BRIDGE_TOKEN_ENV
+} from './local_token'
 
 // ---------------------------------------------------------------------------
 // DB 就绪判据 (复用 admin.py:193 health 逻辑, 但直读不走 CLI fork)
@@ -838,6 +843,7 @@ export class BackendLifecycleManager {
       // dual-auth 本地腿)。同一单例也供 events_bridge 带 header → 两端同值。getLocalApiToken
       // 首次取用即 randomBytes 生成, 进程级常驻。
       [LOCAL_TOKEN_ENV]: getLocalApiToken(),
+      [TEAMS_BRIDGE_TOKEN_ENV]: getTeamsBridgeToken(),
       // Phase 4 WP-4C — serve (后台分类/报告/记忆) 与 serve-api (web ai_gateway_proxy) 共用同一
       // 嵌入式 ai-gateway loopback 端口单源，配对 MAILAGENT_LOCAL_API_TOKEN 调 /api/ai/internal/complete。
       MAILAGENT_AI_GATEWAY_PORT: String(resolveAiGatewayPort()),

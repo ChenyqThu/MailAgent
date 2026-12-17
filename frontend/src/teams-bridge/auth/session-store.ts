@@ -35,6 +35,16 @@ export interface PersistedBridgeConfig {
 }
 
 let configuredDataDir: string | null = null
+let sessionGeneration = 0
+
+export function getSessionGeneration(): number {
+  return sessionGeneration
+}
+
+export function incrementSessionGeneration(): number {
+  sessionGeneration += 1
+  return sessionGeneration
+}
 
 export function setTeamsDataDir(dir: string): void {
   const trimmed = dir.trim()
@@ -186,26 +196,46 @@ class MemorySessionCache {
     }
   }
 
-  async setState(nextState: TeamsSessionState): Promise<void> {
+  async setState(nextState: TeamsSessionState, expectedGeneration?: number): Promise<boolean> {
+    if (expectedGeneration !== undefined && expectedGeneration !== sessionGeneration) {
+      return false
+    }
     decryptStorageState(nextState)
-    this.state = nextState
-    this.loaded = true
-    this.tokenCache = null
     const serialized = JSON.stringify(encryptSessionJson(JSON.stringify(nextState)), null, 2)
     const filePath = sessionStatePath()
-    const op = this.writeQueue.then(() => atomicWriteFile0600(filePath, serialized))
-    this.writeQueue = op.catch(() => undefined)
-    await op
+    const op = this.writeQueue.then(async () => {
+      if (expectedGeneration !== undefined && expectedGeneration !== sessionGeneration) {
+        return false
+      }
+      await atomicWriteFile0600(filePath, serialized)
+      if (expectedGeneration !== undefined && expectedGeneration !== sessionGeneration) {
+        return false
+      }
+      this.state = nextState
+      this.loaded = true
+      this.tokenCache = null
+      return true
+    })
+    this.writeQueue = op.then(
+      () => undefined,
+      () => undefined
+    )
+    return op
   }
 
   async clear(): Promise<void> {
+    incrementSessionGeneration()
     this.state = null
     this.loaded = true
     this.tokenCache = null
     await this.writeQueue.catch(() => undefined)
     const filePath = sessionStatePath()
-    if (fs.existsSync(filePath)) {
-      await fsp.unlink(filePath).catch(() => undefined)
+    try {
+      await fsp.unlink(filePath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        throw error
+      }
     }
   }
 
@@ -234,9 +264,14 @@ export function readSessionState(): TeamsSessionState | null {
   return memorySessionCache.getState()
 }
 
-export async function writeSessionState(state: TeamsSessionState): Promise<void> {
-  await memorySessionCache.setState(state)
+export async function writeSessionState(
+  state: TeamsSessionState,
+  expectedGeneration?: number
+): Promise<boolean> {
+  return memorySessionCache.setState(state, expectedGeneration)
 }
+
+export const saveSessionState = writeSessionState
 
 export async function clearSessionState(): Promise<void> {
   await memorySessionCache.clear()
@@ -354,5 +389,6 @@ export function getTeamsOrigin(state: TeamsSessionState): TeamsStorageOrigin | n
 
 export function _resetSessionStoreForTests(): void {
   configuredDataDir = null
+  sessionGeneration = 0
   memorySessionCache.resetMemoryOnly()
 }

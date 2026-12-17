@@ -10,6 +10,10 @@ import { err, ok, type Result } from '../types/result'
 import { GRAPH_API } from '../utils/api-config'
 import { httpRequest } from '../utils/http'
 import type { OpenedLocalUpload } from '../utils/local-files'
+import {
+  assertOutboundSessionMatch,
+  type ExpectedOutboundSession
+} from '../utils/auth-guards'
 import { graphAuthError, isSharePointUrl } from './graph-files-api'
 
 const CONFLICT_BEHAVIOR = 'rename'
@@ -46,12 +50,13 @@ export function uniqueIdFromETag(eTag?: string): string | undefined {
 
 export async function uploadChatFile(
   file: OpenedLocalUpload,
-  token: string
+  token: string,
+  expectedSession?: ExpectedOutboundSession
 ): Promise<Result<UploadedDriveItem, BridgeError>> {
   const uploaded =
     file.size <= GRAPH_SIMPLE_UPLOAD_MAX_BYTES
-      ? await simpleUpload(file, token)
-      : await sessionUpload(file, token)
+      ? await simpleUpload(file, token, expectedSession)
+      : await sessionUpload(file, token, expectedSession)
   if (!uploaded.ok) return uploaded
 
   const item = await getUploadedItem(uploaded.value.id, token)
@@ -60,14 +65,16 @@ export async function uploadChatFile(
   await httpRequest(GRAPH_API.driveItem(uploaded.value.id), {
     method: 'DELETE',
     priority: 'P0_INTERACTIVE',
-    headers: bearer(token)
+    headers: bearer(token),
+    beforeDispatch: () => assertOutboundSessionMatch(expectedSession)
   }).catch(() => undefined)
   return item
 }
 
 async function simpleUpload(
   file: OpenedLocalUpload,
-  token: string
+  token: string,
+  expectedSession?: ExpectedOutboundSession
 ): Promise<Result<{ id: string; webUrl?: string }, BridgeError>> {
   let body: Buffer
   try {
@@ -88,7 +95,8 @@ async function simpleUpload(
       priority: 'P0_INTERACTIVE',
       headers: { ...bearer(token), 'Content-Type': 'application/octet-stream' },
       body: new Uint8Array(body),
-      timeoutMs: GRAPH_UPLOAD_REQUEST_TIMEOUT_MS
+      timeoutMs: GRAPH_UPLOAD_REQUEST_TIMEOUT_MS,
+      beforeDispatch: () => assertOutboundSessionMatch(expectedSession)
     }
   )
   if (!response.ok) return err(graphFailure(response.error, token, `Uploading ${file.name} failed`))
@@ -100,7 +108,8 @@ async function simpleUpload(
 
 async function sessionUpload(
   file: OpenedLocalUpload,
-  token: string
+  token: string,
+  expectedSession?: ExpectedOutboundSession
 ): Promise<Result<{ id: string; webUrl?: string }, BridgeError>> {
   const session = await httpRequest<{ uploadUrl?: string }>(
     GRAPH_API.driveCreateUploadSession(TEAMS_CHAT_FILES_FOLDER, file.name),
@@ -110,7 +119,8 @@ async function sessionUpload(
       headers: { ...bearer(token), 'Content-Type': 'application/json' },
       body: JSON.stringify({
         item: { '@microsoft.graph.conflictBehavior': CONFLICT_BEHAVIOR, name: file.name }
-      })
+      }),
+      beforeDispatch: () => assertOutboundSessionMatch(expectedSession)
     }
   )
   if (!session.ok) {
@@ -146,7 +156,8 @@ async function sessionUpload(
         'Content-Type': 'application/octet-stream'
       },
       body: new Uint8Array(chunk),
-      timeoutMs: GRAPH_UPLOAD_REQUEST_TIMEOUT_MS
+      timeoutMs: GRAPH_UPLOAD_REQUEST_TIMEOUT_MS,
+      beforeDispatch: () => assertOutboundSessionMatch(expectedSession)
     })
     if (!response.ok) {
       if (!isLast) {
@@ -211,7 +222,8 @@ async function getUploadedItem(
 export async function grantReadAccess(
   itemId: string,
   objectIds: string[],
-  token: string
+  token: string,
+  expectedSession?: ExpectedOutboundSession
 ): Promise<{ granted: string[]; failed: Array<{ objectId: string; error: BridgeError }> }> {
   const granted: string[] = []
   const failed: Array<{ objectId: string; error: BridgeError }> = []
@@ -226,7 +238,8 @@ export async function grantReadAccess(
         requireSignIn: true,
         sendInvitation: false,
         roles: ['read']
-      })
+      }),
+      beforeDispatch: () => assertOutboundSessionMatch(expectedSession)
     })
     if (response.ok) {
       granted.push(...batch)

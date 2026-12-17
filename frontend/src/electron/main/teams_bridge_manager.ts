@@ -14,8 +14,10 @@
  * - Exponential crash-restart backoff `[2000, 5000, 10_000, 30_000]` ms, max 5 restarts,
  *   slow retry `60_000` ms thereafter, reset after 5m stable run.
  */
+import Database from 'better-sqlite3'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:net'
 import {
   app,
   safeStorage,
@@ -38,7 +40,7 @@ import {
   writeSync,
   type WriteStream
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import { AUTH_REMIND_DAYS } from '@shared/lib/davmailThresholds'
 import {
@@ -62,9 +64,9 @@ import {
 import { cleanupLegacyDir, legacyDirExists } from '../../teams-bridge/auth/session-store'
 import { redactSecrets } from '../../teams-bridge/utils/logger'
 import { rotateLogChain } from './backend_lifecycle'
-import { resolveDataRoot } from './db'
+import { resolveDataRoot, resolveDbPath } from './db'
 import { mainDirname } from './lib/esm-paths'
-import { getLocalApiToken, LOCAL_TOKEN_HEADER } from './local_token'
+import { getTeamsBridgeToken, LOCAL_TOKEN_HEADER } from './local_token'
 import { publishNotificationToCenter } from './notification_fanout'
 import { createTeamsAuthBrowser, TeamsAuthError } from './teams_auth_browser'
 
@@ -99,6 +101,8 @@ export interface TeamsBridgeManagerDeps {
   resolveStagingDir?: () => string
   resolveEntryPath?: () => string
   resolvePort?: () => number
+  resolveTeamsDbPath?: () => string
+  getBridgeTokenFn?: () => string
   getLocalToken?: () => string
   safeStorage?: SafeStorageLike
   forkProcess?: (
@@ -111,7 +115,8 @@ export interface TeamsBridgeManagerDeps {
   fetchFn?: typeof fetch
   createWriteStreamFn?: typeof createWriteStream
   onStatusChanged?: (status: TeamsIpcStatus) => void
-  staleSweep?: (port: number) => void
+  staleSweep?: (port: number) => void | Promise<void>
+  crashStableRunMs?: number
 }
 
 function atomicWriteSync0600(targetPath: string, payload: string | Buffer): void {
@@ -146,16 +151,44 @@ function atomicWriteSync0600(targetPath: string, payload: string | Buffer): void
   }
 }
 
-function defaultStaleBridgeSweep(port: number): void {
-  if (process.platform === 'win32') return
+function listListeningPids(port: number): number[] {
+  if (process.platform === 'win32') return []
   try {
     const out = execFileSync('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], {
       encoding: 'utf8',
       timeout: 3000
     })
+    const pids: number[] = []
     for (const line of out.split('\n')) {
       const pid = Number.parseInt(line.trim(), 10)
-      if (!Number.isFinite(pid) || pid <= 0 || pid === process.pid) continue
+      if (Number.isFinite(pid) && pid > 0 && pid !== process.pid) {
+        pids.push(pid)
+      }
+    }
+    return pids
+  } catch (error) {
+    const status =
+      error && typeof error === 'object' && 'status' in error
+        ? (error as { status?: number }).status
+        : undefined
+    const stdout =
+      error && typeof error === 'object' && 'stdout' in error
+        ? String((error as { stdout?: unknown }).stdout ?? '')
+        : ''
+    if (status === 1 && stdout.trim() === '') {
+      return []
+    }
+    return []
+  }
+}
+
+export async function defaultStaleBridgeSweep(port: number): Promise<void> {
+  if (!Number.isFinite(port) || port <= 0) return
+
+  if (process.platform !== 'win32') {
+    const pids = listListeningPids(port)
+    const killedBridgePids: number[] = []
+    for (const pid of pids) {
       let cmd = ''
       try {
         cmd = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], {
@@ -168,13 +201,45 @@ function defaultStaleBridgeSweep(port: number): void {
       if (!cmd.includes('teams-bridge')) continue
       try {
         process.kill(pid, 'SIGTERM')
+        killedBridgePids.push(pid)
       } catch {
         /* ignore */
       }
     }
-  } catch {
-    /* no listener */
+
+    if (killedBridgePids.length > 0) {
+      const waitDeadline = Date.now() + 800
+      while (Date.now() < waitDeadline) {
+        const stillListening = listListeningPids(port)
+        if (!killedBridgePids.some((pid) => stillListening.includes(pid))) break
+        await new Promise((r) => setTimeout(r, 50))
+      }
+    }
+
+    const remaining = listListeningPids(port)
+    if (remaining.length > 0) {
+      throw Object.assign(
+        new Error(`Port 127.0.0.1:${port} is already in use (pid ${remaining.join(', ')})`),
+        { bridgeCode: 'PORT_IN_USE' }
+      )
+    }
   }
+
+  // Fail closed if any listener (including unrelated or cross-user processes) still holds port
+  await new Promise<void>((resolve, reject) => {
+    const probeServer = createServer()
+    probeServer.once('error', (err: NodeJS.ErrnoException) => {
+      reject(
+        Object.assign(
+          new Error(`Port 127.0.0.1:${port} is already in use (${err.code ?? err.message})`),
+          { bridgeCode: 'PORT_IN_USE' }
+        )
+      )
+    })
+    probeServer.listen(port, TEAMS_BRIDGE_HOST, () => {
+      probeServer.close((closeErr) => (closeErr ? reject(closeErr) : resolve()))
+    })
+  })
 }
 
 export class TeamsBridgeManager {
@@ -183,7 +248,8 @@ export class TeamsBridgeManager {
   private readonly customResolveStagingDir?: () => string
   private readonly customResolveEntryPath?: () => string
   private readonly customResolvePort?: () => number
-  private readonly getLocalTokenFn: () => string
+  private readonly customResolveTeamsDbPath?: () => string
+  private readonly getBridgeTokenFn: () => string
   private readonly safeStorageApi: SafeStorageLike
   private readonly forkFn: (
     modulePath: string,
@@ -195,7 +261,8 @@ export class TeamsBridgeManager {
   private readonly fetchFn: typeof fetch
   private readonly createWriteStreamFn: typeof createWriteStream
   private readonly statusListeners = new Set<(status: TeamsIpcStatus) => void>()
-  private readonly staleSweepFn: (port: number) => void
+  private readonly staleSweepFn: (port: number) => void | Promise<void>
+  private readonly crashStableRunMs: number
 
   private child: UtilityProcessLike | null = null
   private logStream: WriteStream | null = null
@@ -204,6 +271,7 @@ export class TeamsBridgeManager {
   private spawnedAt: number | null = null
   private restartAttempts = 0
   private restartTimer: NodeJS.Timeout | null = null
+  private stableRunTimer: NodeJS.Timeout | null = null
   private stopInFlight: Promise<void> | null = null
   private bridgeReady = false
   private startInFlight: Promise<boolean> | null = null
@@ -216,7 +284,8 @@ export class TeamsBridgeManager {
     this.customResolveStagingDir = deps.resolveStagingDir
     this.customResolveEntryPath = deps.resolveEntryPath
     this.customResolvePort = deps.resolvePort
-    this.getLocalTokenFn = deps.getLocalToken ?? getLocalApiToken
+    this.customResolveTeamsDbPath = deps.resolveTeamsDbPath
+    this.getBridgeTokenFn = deps.getBridgeTokenFn ?? deps.getLocalToken ?? getTeamsBridgeToken
     this.safeStorageApi = deps.safeStorage ?? safeStorage
     this.forkFn =
       deps.forkProcess ??
@@ -228,6 +297,7 @@ export class TeamsBridgeManager {
     this.createWriteStreamFn = deps.createWriteStreamFn ?? createWriteStream
     if (deps.onStatusChanged) this.statusListeners.add(deps.onStatusChanged)
     this.staleSweepFn = deps.staleSweep ?? defaultStaleBridgeSweep
+    this.crashStableRunMs = deps.crashStableRunMs ?? CRASH_STABLE_RUN_MS
   }
 
   onStatusChanged(listener: (status: TeamsIpcStatus) => void): () => void {
@@ -385,6 +455,7 @@ export class TeamsBridgeManager {
       mkdirSync(dirname(logPath), { recursive: true })
       rotateLogChain(logPath)
       const stream = this.createWriteStreamFn(logPath, { flags: 'w' })
+      stream.on('error', () => undefined)
       this.logStream = stream
       child.stdout?.on('data', (chunk: Buffer | string) => {
         const text = redactSecrets(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
@@ -494,7 +565,29 @@ export class TeamsBridgeManager {
     }
 
     if (msg.type === 'request-clear-browser-profile') {
-      void this.getAuthBrowser().clearProfile().catch(() => undefined)
+      void this.getAuthBrowser()
+        .clearProfile()
+        .then(
+          () => {
+            child.postMessage({
+              type: 'browser-clear-result',
+              requestId: msg.requestId,
+              ok: true
+            })
+          },
+          (error: unknown) => {
+            console.error('[teams_bridge_manager] request-clear-browser-profile failed', error)
+            const code: BridgeErrorCode =
+              error instanceof TeamsAuthError ? error.code : 'BROWSER_ERROR'
+            child.postMessage({
+              type: 'browser-clear-result',
+              requestId: msg.requestId,
+              ok: false,
+              code,
+              message: error instanceof Error ? error.message : String(error)
+            })
+          }
+        )
     }
   }
 
@@ -545,6 +638,10 @@ export class TeamsBridgeManager {
       clearTimeout(this.restartTimer)
       this.restartTimer = null
     }
+    if (this.stableRunTimer) {
+      clearTimeout(this.stableRunTimer)
+      this.stableRunTimer = null
+    }
     this.intentionallyStopped = false
 
     let masterKeyHex: string
@@ -564,9 +661,18 @@ export class TeamsBridgeManager {
 
     const port = this.resolvePort()
     try {
-      this.staleSweepFn(port)
-    } catch {
-      /* fail-open */
+      await this.staleSweepFn(port)
+    } catch (error) {
+      const code =
+        error && typeof error === 'object' && 'bridgeCode' in error
+          ? String((error as { bridgeCode: unknown }).bridgeCode)
+          : 'PORT_IN_USE'
+      this.lastError = {
+        code,
+        message: error instanceof Error ? error.message : String(error)
+      }
+      void this.emitStatusChanged()
+      return false
     }
 
     const dataDir = this.resolveDataDir()
@@ -591,6 +697,22 @@ export class TeamsBridgeManager {
     }
     // Guarantee secrets are never passed in env or argv
     delete env.TEAMS_MASTER_KEY
+    delete env.TEAMS_BRIDGE_LOCAL_TOKEN
+    delete env.MAILAGENT_LOCAL_API_TOKEN
+
+    const startupNonce = randomBytes(16).toString('hex')
+    const bridgeToken = this.getBridgeTokenFn()
+
+    let resolveListening!: (ok: boolean) => void
+    let settledListening = false
+    const settleListening = (val: boolean): void => {
+      if (settledListening) return
+      settledListening = true
+      resolveListening(val)
+    }
+    const listeningPromise = new Promise<boolean>((resolve) => {
+      resolveListening = resolve
+    })
 
     this.bridgeReady = false
     const child = this.forkFn(entryPath, [], {
@@ -603,10 +725,28 @@ export class TeamsBridgeManager {
     this.attachLogDrain(child)
 
     child.on('message', (msg) => {
+      const m = msg as
+        | { type?: unknown; startupNonce?: unknown }
+        | undefined
+      if (
+        m &&
+        typeof m === 'object' &&
+        m.type === 'bridge-listening' &&
+        m.startupNonce === startupNonce &&
+        this.child === child
+      ) {
+        settleListening(true)
+        return
+      }
       this.handleChildMessage(child, msg)
     })
 
     child.on('exit', (code) => {
+      settleListening(false)
+      if (this.stableRunTimer) {
+        clearTimeout(this.stableRunTimer)
+        this.stableRunTimer = null
+      }
       if (this.child === child) {
         this.child = null
         this.bridgeReady = false
@@ -614,7 +754,7 @@ export class TeamsBridgeManager {
       }
       if (!this.intentionallyStopped) {
         console.error(`[teams_bridge_manager] bridge exited unexpectedly (code=${code})`)
-        if (this.spawnedAt !== null && Date.now() - this.spawnedAt >= CRASH_STABLE_RUN_MS) {
+        if (this.spawnedAt !== null && Date.now() - this.spawnedAt >= this.crashStableRunMs) {
           this.restartAttempts = 0
         }
         this.scheduleCrashRestart()
@@ -628,22 +768,48 @@ export class TeamsBridgeManager {
         ? browser.getSanitizedUserAgent()
         : undefined
 
-    // Transfer master key & local API token strictly in-memory over utilityProcess.postMessage
-    child.postMessage({
+    // Transfer master key, dedicated bridge token, and startupNonce strictly in-memory via postMessage
+    const initPayload = {
       type: 'init-secrets',
       masterKeyHex,
-      localApiToken: this.getLocalTokenFn(),
+      localApiToken: bridgeToken,
+      startupNonce,
       ...(userAgent ? { userAgent } : {})
-    })
+    }
+    child.postMessage(initPayload as MainToBridgeMessage)
 
     const deadline = Date.now() + timeoutMs
+    const listeningTimer = setTimeout(() => settleListening(false), timeoutMs)
+    if (typeof listeningTimer.unref === 'function') listeningTimer.unref()
+    const listened = await listeningPromise
+    clearTimeout(listeningTimer)
+
+    if (!listened || this.child !== child) {
+      this.lastError = {
+        code: this.child === child ? 'TIMEOUT' : 'UPSTREAM_ERROR',
+        message:
+          this.child === child
+            ? `Teams Bridge did not emit bridge-listening on 127.0.0.1:${port} within ${timeoutMs}ms`
+            : `Teams Bridge exited before listening on 127.0.0.1:${port}`
+      }
+      return false
+    }
+
     while (Date.now() < deadline) {
       if (this.child !== child) return false
-      const health = await this.probeHealth(port)
+      const health = await this.probeHealth(port, startupNonce)
       if (health) {
         this.bridgeReady = true
-        this.restartAttempts = 0
         this.lastError = null
+        // P2-07: Only reset restartAttempts after CRASH_STABLE_RUN_MS of continuous uptime
+        if (this.stableRunTimer) clearTimeout(this.stableRunTimer)
+        this.stableRunTimer = setTimeout(() => {
+          this.stableRunTimer = null
+          if (this.child === child && this.bridgeReady) {
+            this.restartAttempts = 0
+          }
+        }, this.crashStableRunMs)
+        if (typeof this.stableRunTimer.unref === 'function') this.stableRunTimer.unref()
         void this.emitStatusChanged()
         return true
       }
@@ -652,23 +818,31 @@ export class TeamsBridgeManager {
 
     this.lastError = {
       code: 'TIMEOUT',
-      message: `Teams Bridge did not respond on 127.0.0.1:${port} within ${timeoutMs}ms`
+      message: `Teams Bridge did not respond with matching instanceNonce on 127.0.0.1:${port} within ${timeoutMs}ms`
     }
     return false
   }
 
-  private async probeHealth(port: number): Promise<TeamsBridgeHealth | null> {
+  private async probeHealth(
+    port: number,
+    expectedNonce: string
+  ): Promise<(TeamsBridgeHealth & { instanceNonce?: string }) | null> {
     try {
       const res = await this.fetchFn(`http://${TEAMS_BRIDGE_HOST}:${port}/internal/v1/health`, {
         method: 'GET',
         headers: {
-          [LOCAL_TOKEN_HEADER]: this.getLocalTokenFn()
+          [LOCAL_TOKEN_HEADER]: this.getBridgeTokenFn()
         },
         signal: AbortSignal.timeout(1500)
       })
       if (!res.ok) return null
-      const json = (await res.json()) as { ok?: boolean; data?: TeamsBridgeHealth }
-      return json.ok && json.data?.status === 'ok' ? json.data : null
+      const json = (await res.json()) as {
+        ok?: boolean
+        data?: TeamsBridgeHealth & { instanceNonce?: string }
+      }
+      if (!json.ok || json.data?.status !== 'ok') return null
+      if (json.data.instanceNonce !== expectedNonce) return null
+      return json.data
     } catch {
       return null
     }
@@ -685,7 +859,7 @@ export class TeamsBridgeManager {
         method,
         headers: {
           'Content-Type': 'application/json',
-          [LOCAL_TOKEN_HEADER]: this.getLocalTokenFn()
+          [LOCAL_TOKEN_HEADER]: this.getBridgeTokenFn()
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       })
@@ -724,6 +898,10 @@ export class TeamsBridgeManager {
     if (this.restartTimer) {
       clearTimeout(this.restartTimer)
       this.restartTimer = null
+    }
+    if (this.stableRunTimer) {
+      clearTimeout(this.stableRunTimer)
+      this.stableRunTimer = null
     }
     const child = this.child
     if (!child) {
@@ -906,16 +1084,101 @@ export class TeamsBridgeManager {
     return { ok: true, data: status }
   }
 
+  private teamsDbPath(): string {
+    if (this.customResolveTeamsDbPath) return this.customResolveTeamsDbPath()
+    const envPath = process.env['TEAMS_STORE_DB_PATH']?.trim()
+    if (envPath) return resolve(envPath)
+    return join(dirname(resolveDbPath()), 'teams_store.db')
+  }
+
   async logout(): Promise<TeamsIpcActionResult<TeamsIpcStatus>> {
+    let bridgeError: { code: BridgeErrorCode | string; message: string } | null = null
+    let browserError: { code: BridgeErrorCode | string; message: string } | null = null
+    let dbError: { code: BridgeErrorCode | string; message: string } | null = null
+
     if (this.isRunning() && this.bridgeReady) {
-      await this.callBridge('POST', '/internal/v1/auth/logout', {})
-    } else {
-      const stateFile = this.sessionStatePath()
-      if (existsSync(stateFile)) {
-        rmSync(stateFile, { force: true })
+      const res = await this.callBridge('POST', '/internal/v1/auth/logout', {
+        skipBrowserClearIpc: true
+      })
+      if (!res.ok) {
+        bridgeError = { code: res.code, message: res.message }
       }
-      await this.getAuthBrowser().clearProfile().catch(() => undefined)
+    } else {
+      try {
+        const stateFile = this.sessionStatePath()
+        if (existsSync(stateFile)) {
+          rmSync(stateFile)
+        }
+      } catch (err) {
+        bridgeError = {
+          code: 'UPSTREAM_ERROR',
+          message: err instanceof Error ? err.message : String(err)
+        }
+      }
     }
+
+    try {
+      await this.getAuthBrowser().clearProfile()
+    } catch (err) {
+      browserError = {
+        code: err instanceof TeamsAuthError ? err.code : 'BROWSER_ERROR',
+        message: err instanceof Error ? err.message : String(err)
+      }
+    }
+
+    const dbPath = this.teamsDbPath()
+    if (existsSync(dbPath)) {
+      let db: Database.Database | null = null
+      try {
+        db = new Database(dbPath, { timeout: 5000 })
+        const tableRows = db
+          .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+          .all() as Array<{ name: string }>
+        const tables = new Set(tableRows.map((r) => r.name))
+        const now = Date.now()
+        db.transaction(() => {
+          if (tables.has('teams_account')) {
+            db!
+              .prepare(
+                "UPDATE teams_account SET auth_state = 'disconnected', updated_at_ms = ? WHERE auth_state != 'disconnected'"
+              )
+              .run(now)
+          }
+          if (tables.has('teams_outbound')) {
+            db!
+              .prepare(
+                "UPDATE teams_outbound SET status = 'cancelled', error_code = 'AUTH_REQUIRED', error_message = 'Signed out of Teams', updated_at_ms = ? WHERE status = 'queued'"
+              )
+              .run(now)
+          }
+        })()
+      } catch (err) {
+        dbError = {
+          code: 'DB_ERROR',
+          message: err instanceof Error ? err.message : String(err)
+        }
+      } finally {
+        try {
+          db?.close()
+        } catch {
+          /* ignore close error */
+        }
+      }
+    }
+
+    if (bridgeError || browserError || dbError) {
+      const first = bridgeError ?? browserError ?? dbError!
+      const messages = [bridgeError?.message, browserError?.message, dbError?.message].filter(
+        Boolean
+      )
+      const combinedMessage = messages.join('; ')
+      void this.emitStatusChanged()
+      return {
+        ok: false,
+        error: { code: first.code, message: combinedMessage }
+      }
+    }
+
     const status = await this.getStatus()
     void this.emitStatusChanged()
     return { ok: true, data: status }

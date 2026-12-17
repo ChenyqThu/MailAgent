@@ -18,7 +18,11 @@ import { createError, type BridgeError } from '../types/errors'
 import { err, ok, type Result } from '../types/result'
 import type { PriorityLane, RawChatsvcMessage } from '../types/teams'
 import { CHATSVC_API, getMessagingHeaders, getSkypeAuthHeaders } from '../utils/api-config'
-import { requireMessageAuthWithConfig } from '../utils/auth-guards'
+import {
+  assertOutboundSessionMatch,
+  requireMessageAuthWithConfig,
+  type ExpectedOutboundSession
+} from '../utils/auth-guards'
 import { httpRequest } from '../utils/http'
 import { extractObjectId, normalizeMri } from '../utils/parsers-identifiers'
 import { escapeHtmlChars, sanitizeLinkUrl } from '../utils/parsers-html'
@@ -173,9 +177,10 @@ export async function getThreadMessagesRaw(
   })
   if (!response.ok) return response
 
-  const rawMessages = Array.isArray(response.value.data?.messages)
-    ? response.value.data.messages.map((m) => annotateRawMessage(m))
-    : []
+  if (!response.value.data || !Array.isArray(response.value.data.messages)) {
+    return err(createError('UPSTREAM_ERROR', 'Invalid messages payload from Teams'))
+  }
+  const rawMessages = response.value.data.messages.map((m) => annotateRawMessage(m))
   const meta = response.value.data?._metadata ?? {}
   const rewrittenSyncState = rewriteSyncStateUrl(
     typeof meta.syncState === 'string' ? meta.syncState : undefined,
@@ -257,7 +262,18 @@ export async function getRosterRaw(
 ): Promise<
   Result<
     {
-      members: Array<{ id: string; rawId: string; role?: string; friendlyName?: string }>
+      members: Array<{
+        id: string
+        rawId: string
+        mri?: string
+        role?: string
+        friendlyName?: string
+        email?: string
+        tenantId?: string
+        userType?: string
+        isGuest?: boolean
+        isExternal?: boolean
+      }>
       isChannel: boolean
       threadType?: string
       productThreadType?: string
@@ -277,7 +293,21 @@ export async function getRosterRaw(
   }
 
   const response = await httpRequest<{
-    members?: Array<{ id?: string; role?: string; friendlyName?: string }>
+    members?: Array<{
+      id?: string
+      mri?: string
+      role?: string
+      friendlyName?: string
+      displayName?: string
+      email?: string
+      userPrincipalName?: string
+      tenantId?: string
+      tenantid?: string
+      userType?: string
+      type?: string
+      isGuest?: boolean | string
+      isExternal?: boolean | string
+    }>
     properties?: { productThreadType?: string; threadType?: string }
   }>(url, {
     method: 'GET',
@@ -294,12 +324,41 @@ export async function getRosterRaw(
 
   const members = data.members
     .filter((m) => typeof m.id === 'string' && m.id.trim().length > 0)
-    .map((m) => ({
-      id: normalizeMri(m.id!),
-      rawId: m.id!,
-      ...(typeof m.role === 'string' ? { role: m.role } : {}),
-      ...(typeof m.friendlyName === 'string' ? { friendlyName: m.friendlyName } : {})
-    }))
+    .map((m) => {
+      const normalizedId = normalizeMri(m.id!)
+      const tenantIdRaw = typeof m.tenantId === 'string' ? m.tenantId : m.tenantid
+      const emailRaw = typeof m.email === 'string' ? m.email : m.userPrincipalName
+      const friendlyRaw = typeof m.friendlyName === 'string' ? m.friendlyName : m.displayName
+      const userTypeRaw = typeof m.userType === 'string' ? m.userType : m.type
+      const isGuestVal =
+        typeof m.isGuest === 'boolean'
+          ? m.isGuest
+          : typeof m.isGuest === 'string'
+            ? m.isGuest.toLowerCase() === 'true'
+            : undefined
+      const isExternalVal =
+        typeof m.isExternal === 'boolean'
+          ? m.isExternal
+          : typeof m.isExternal === 'string'
+            ? m.isExternal.toLowerCase() === 'true'
+            : undefined
+      return {
+        id: normalizedId,
+        rawId: m.id!,
+        mri: typeof m.mri === 'string' ? normalizeMri(m.mri) : normalizedId,
+        ...(typeof m.role === 'string' ? { role: m.role } : {}),
+        ...(typeof friendlyRaw === 'string' ? { friendlyName: friendlyRaw } : {}),
+        ...(typeof emailRaw === 'string' && emailRaw.trim() ? { email: emailRaw.trim() } : {}),
+        ...(typeof tenantIdRaw === 'string' && tenantIdRaw.trim()
+          ? { tenantId: tenantIdRaw.trim() }
+          : {}),
+        ...(typeof userTypeRaw === 'string' && userTypeRaw.trim()
+          ? { userType: userTypeRaw.trim() }
+          : {}),
+        ...(isGuestVal !== undefined ? { isGuest: isGuestVal } : {}),
+        ...(isExternalVal !== undefined ? { isExternal: isExternalVal } : {})
+      }
+    })
 
   const threadType = data.properties?.threadType
   const productThreadType = data.properties?.productThreadType
@@ -337,6 +396,10 @@ export interface SendMessageOptions {
   subject?: string
   mentions?: SendMessageMention[]
   files?: Array<Record<string, unknown>>
+  strictMentions?: boolean
+  expectedUserMri?: string
+  expectedTenantId?: string
+  expectedSessionGeneration?: number
 }
 
 export function buildMentionHtml(displayName: string, itemId: number, mri: string): string {
@@ -468,27 +531,111 @@ function escapeRegExp(value: string): string {
 }
 
 function normalizeMentionMriForMatch(mri: string): string {
-  const actual = getActualMri(mri).trim()
+  const actual = getActualMri(mri.trim()).trim()
   return actual ? normalizeMri(actual) : ''
+}
+
+function normalizeMentionTypeForMatch(mention: SendMessageMention): string {
+  const raw = mention.mentionType?.trim().toLowerCase()
+  if (raw) return raw
+  return isTagMention(mention.mri.trim()) ? 'tag' : 'person'
+}
+
+function validateStrictMentions(
+  resolved: SendMessageMention[],
+  explicit: SendMessageMention[] | undefined
+): Result<SendMessageMention[], BridgeError> {
+  const approved = (explicit ?? [])
+    .filter((m) => m.mri?.trim() && m.displayName?.trim())
+    .map((m) => ({
+      mri: m.mri.trim(),
+      displayName: m.displayName.trim(),
+      ...(m.mentionType?.trim() ? { mentionType: m.mentionType.trim() } : {})
+    }))
+
+  const consumedIndexes = new Set<number>()
+  const result: SendMessageMention[] = []
+
+  for (const inline of resolved) {
+    const inlineType = normalizeMentionTypeForMatch(inline)
+    const inlineMri = normalizeMentionMriForMatch(inline.mri)
+    const inlineDisplay = (inline.displayName ?? '').trim()
+    let matchedIndex = -1
+    if (inlineMri && inlineDisplay) {
+      matchedIndex = approved.findIndex(
+        (entry, idx) =>
+          !consumedIndexes.has(idx) &&
+          normalizeMentionTypeForMatch(entry) === inlineType &&
+          normalizeMentionMriForMatch(entry.mri) === inlineMri &&
+          entry.displayName === inlineDisplay
+      )
+      if (matchedIndex === -1) {
+        const existsInApproved = approved.some(
+          (entry) =>
+            normalizeMentionTypeForMatch(entry) === inlineType &&
+            normalizeMentionMriForMatch(entry.mri) === inlineMri &&
+            entry.displayName === inlineDisplay
+        )
+        if (existsInApproved) {
+          return err(
+            createError(
+              'INVALID_INPUT',
+              'Inline mention count exceeds approved mentions'
+            )
+          )
+        }
+      }
+    }
+    if (matchedIndex === -1) {
+      return err(createError('INVALID_INPUT', 'Unapproved inline mention in markdown content'))
+    }
+    consumedIndexes.add(matchedIndex)
+    result.push({ ...approved[matchedIndex] })
+  }
+
+  return ok(result)
 }
 
 function injectExplicitMentionsIntoMarkdown(
   content: string,
-  mentions: SendMessageMention[] | undefined
+  mentions: SendMessageMention[] | undefined,
+  strictMentions = true
 ): string {
   if (!mentions || mentions.length === 0) return content
-  const sorted = [...mentions]
-    .filter((m) => m.displayName?.trim() && m.mri?.trim())
-    .sort((a, b) => b.displayName.trim().length - a.displayName.trim().length)
+  const grouped = new Map<string, { name: string; mri: string; count: number }>()
+  for (const mention of mentions) {
+    const name = mention.displayName?.trim()
+    const mri = mention.mri?.trim()
+    if (!name || !mri) continue
+    const key = `${name}\u0000${normalizeMentionMriForMatch(mri) || mri}`
+    const prev = grouped.get(key)
+    if (prev) {
+      prev.count += 1
+    } else {
+      grouped.set(key, { name, mri, count: 1 })
+    }
+  }
 
+  const sorted = [...grouped.values()].sort((a, b) => b.name.length - a.name.length)
   let updated = content
-  for (const mention of sorted) {
-    const name = mention.displayName.trim()
-    const mri = mention.mri.trim()
+  for (const { name, mri, count } of sorted) {
     const explicitToken = `@[${name}](${mri})`
-    if (updated.includes(explicitToken)) continue
+    const existingPattern = new RegExp(escapeRegExp(explicitToken), 'g')
+    const existingCount = (updated.match(existingPattern) ?? []).length
+    const needed = strictMentions ? Math.max(0, count - existingCount) : Number.POSITIVE_INFINITY
+    if (needed === 0) continue
+
     const plainPattern = new RegExp(`(?<!\\w)@${escapeRegExp(name)}(?![\\w(\\[])`, 'g')
-    updated = updated.replace(plainPattern, explicitToken)
+    if (!strictMentions) {
+      updated = updated.replace(plainPattern, explicitToken)
+      continue
+    }
+    let replaced = 0
+    updated = updated.replace(plainPattern, (match) => {
+      if (replaced >= needed) return match
+      replaced += 1
+      return explicitToken
+    })
   }
   return updated
 }
@@ -548,17 +695,21 @@ export async function sendMessage(
     )
   }
 
+  const sessionCheck = assertOutboundSessionMatch(options)
+  if (!sessionCheck.ok) return sessionCheck
+
   const authResult = requireMessageAuthWithConfig()
   if (!authResult.ok) return authResult
   const { auth, region, baseUrl } = authResult.value
 
   const displayName = getUserDisplayName() || 'User'
   const requestedType = options.contentType ?? 'markdown'
+  const strictMentions = options.strictMentions !== false
   const hasExplicitMentions = Boolean(options.mentions && options.mentions.length > 0)
   const contentWithMentions =
     requestedType === 'html'
       ? content
-      : injectExplicitMentionsIntoMarkdown(content, options.mentions)
+      : injectExplicitMentionsIntoMarkdown(content, options.mentions, strictMentions)
   const hasMentionTokens = /@\[[^\]]+\]\([^)]+\)/.test(contentWithMentions)
   const effectiveType =
     requestedType === 'text' && (hasExplicitMentions || hasMentionTokens) && hasMentionTokens
@@ -566,6 +717,15 @@ export async function sendMessage(
       : requestedType
 
   const resolved = resolveMessageContent(contentWithMentions, effectiveType)
+
+  let allMentions: SendMessageMention[]
+  if (strictMentions) {
+    const validated = validateStrictMentions(resolved.mentions, options.mentions)
+    if (!validated.ok) return validated
+    allMentions = validated.value
+  } else {
+    allMentions = mergeResolvedAndExplicitMentions(resolved.mentions, options.mentions)
+  }
 
   let finalContent = resolved.content
   let finalMessageType = resolved.messagetype
@@ -587,7 +747,6 @@ export async function sendMessage(
     finalMessageType = 'RichText/Html'
   }
 
-  const allMentions = mergeResolvedAndExplicitMentions(resolved.mentions, options.mentions)
   const body: Record<string, unknown> = {
     content: finalContent,
     messagetype: finalMessageType,
@@ -611,11 +770,20 @@ export async function sendMessage(
   }
 
   const url = CHATSVC_API.messages(region, conversationId, options.replyToMessageId, baseUrl)
+  const expectedSession: ExpectedOutboundSession = {
+    expectedUserMri: options.expectedUserMri,
+    expectedTenantId: options.expectedTenantId,
+    expectedSessionGeneration: options.expectedSessionGeneration
+  }
+  const finalSessionCheck = assertOutboundSessionMatch(expectedSession)
+  if (!finalSessionCheck.ok) return finalSessionCheck
+
   const response = await httpRequest<Record<string, unknown>>(url, {
     method: 'POST',
     priority: 'P0_INTERACTIVE',
     headers: getMessagingHeaders(auth.skypeToken, auth.authToken, baseUrl),
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    beforeDispatch: () => assertOutboundSessionMatch(expectedSession)
   })
   if (!response.ok) return response
 
@@ -646,15 +814,31 @@ export async function editMessage(
   messageId: string,
   newContent: string,
   contentType: 'markdown' | 'text' | 'html' | 'auto' = 'markdown',
-  mentions?: SendMessageMention[]
+  mentions?: SendMessageMention[],
+  options?: ExpectedOutboundSession
 ): Promise<Result<{ messageId: string; conversationId: string }, BridgeError>> {
+  const sessionCheck = assertOutboundSessionMatch(options)
+  if (!sessionCheck.ok) return sessionCheck
+
   const authResult = requireMessageAuthWithConfig()
   if (!authResult.ok) return authResult
   const { auth, region, baseUrl } = authResult.value
 
   const displayName = getUserDisplayName() || 'User'
-  const resolved = resolveMessageContent(newContent, contentType)
-  const mergedMentions = [...resolved.mentions, ...(mentions ?? [])]
+  const hasExplicitMentions = Boolean(mentions && mentions.length > 0)
+  const contentWithMentions =
+    contentType === 'html'
+      ? newContent
+      : injectExplicitMentionsIntoMarkdown(newContent, mentions, true)
+  const hasMentionTokens = /@\[[^\]]+\]\([^)]+\)/.test(contentWithMentions)
+  const effectiveType =
+    contentType === 'text' && (hasExplicitMentions || hasMentionTokens) && hasMentionTokens
+      ? 'markdown'
+      : contentType
+  const resolved = resolveMessageContent(contentWithMentions, effectiveType)
+  const validatedMentions = validateStrictMentions(resolved.mentions, mentions)
+  if (!validatedMentions.ok) return validatedMentions
+  const mergedMentions = validatedMentions.value
 
   const body: Record<string, unknown> = {
     id: messageId,
@@ -674,7 +858,8 @@ export async function editMessage(
     method: 'PUT',
     priority: 'P0_INTERACTIVE',
     headers: getMessagingHeaders(auth.skypeToken, auth.authToken, baseUrl),
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    beforeDispatch: () => assertOutboundSessionMatch(options)
   })
   if (!response.ok) return response
   return ok({ messageId, conversationId })
@@ -682,11 +867,15 @@ export async function editMessage(
 
 export async function deleteMessage(
   conversationId: string,
-  messageId: string
+  messageId: string,
+  options?: ExpectedOutboundSession
 ): Promise<Result<{ messageId: string; conversationId: string; softDeleted: true }, BridgeError>> {
   if (!conversationId.trim() || !messageId.trim()) {
     return err(createError('INVALID_INPUT', 'conversationId and messageId are required'))
   }
+  const sessionCheck = assertOutboundSessionMatch(options)
+  if (!sessionCheck.ok) return sessionCheck
+
   const authResult = requireMessageAuthWithConfig()
   if (!authResult.ok) return authResult
   const { auth, region, baseUrl } = authResult.value
@@ -695,7 +884,8 @@ export async function deleteMessage(
   const response = await httpRequest(url, {
     method: 'DELETE',
     priority: 'P0_INTERACTIVE',
-    headers: getMessagingHeaders(auth.skypeToken, auth.authToken, baseUrl)
+    headers: getMessagingHeaders(auth.skypeToken, auth.authToken, baseUrl),
+    beforeDispatch: () => assertOutboundSessionMatch(options)
   })
   if (!response.ok) return response
   return ok({ messageId, conversationId, softDeleted: true })
@@ -722,7 +912,8 @@ export function buildOneOnOneThreadBody(memberIds: [string, string]): Record<str
 
 /** Explicit 1:1 thread creation endpoint (`POST /internal/v1/conversations/:id/ensure-one-on-one`). */
 export async function ensureOneOnOneThread(
-  conversationId: string
+  conversationId: string,
+  options?: ExpectedOutboundSession
 ): Promise<Result<{ conversationId: string; created: boolean }, BridgeError>> {
   const memberIds = extractOneOnOneMemberIds(conversationId)
   if (!memberIds) {
@@ -734,6 +925,9 @@ export async function ensureOneOnOneThread(
     )
   }
 
+  const sessionCheck = assertOutboundSessionMatch(options)
+  if (!sessionCheck.ok) return sessionCheck
+
   const authResult = requireMessageAuthWithConfig()
   if (!authResult.ok) return authResult
   const { auth, region, baseUrl } = authResult.value
@@ -742,10 +936,89 @@ export async function ensureOneOnOneThread(
     method: 'POST',
     priority: 'P0_INTERACTIVE',
     headers: getMessagingHeaders(auth.skypeToken, auth.authToken, baseUrl),
-    body: JSON.stringify(buildOneOnOneThreadBody(memberIds))
+    body: JSON.stringify(buildOneOnOneThreadBody(memberIds)),
+    beforeDispatch: () => assertOutboundSessionMatch(options)
   })
   if (!response.ok) return response
   return ok({ conversationId, created: true })
+}
+
+export interface AddGroupChatMemberInput {
+  mri: string
+  role?: 'Admin' | 'User'
+  shareHistoryTime?: number
+}
+
+const STANDARD_GROUP_THREAD_RE = /^19:(?!meeting_)[^@]+@thread\.v2$/i
+
+/**
+ * Adds members to a standard group chat (`19:...@thread.v2`), zero automatic retries.
+ * Strictly rejected for 1:1, meeting, channel, and system threads.
+ */
+export async function addGroupChatMembers(
+  conversationId: string,
+  members: AddGroupChatMemberInput[],
+  options?: ExpectedOutboundSession
+): Promise<Result<{ conversationId: string; addedCount: number }, BridgeError>> {
+  const convId = (conversationId ?? '').trim()
+  if (!STANDARD_GROUP_THREAD_RE.test(convId)) {
+    return err(
+      createError('INVALID_INPUT', 'Only standard group chats support adding members', {
+        retryable: false
+      })
+    )
+  }
+  if (!Array.isArray(members) || members.length === 0) {
+    return err(createError('INVALID_INPUT', 'members array must be non-empty'))
+  }
+
+  const seenMris = new Set<string>()
+  const cleaned: Array<{ id: string; role: 'Admin' | 'User'; shareHistoryTime?: number }> = []
+  for (const entry of members) {
+    if (!entry || typeof entry.mri !== 'string') continue
+    const normMri = normalizeMri(entry.mri)
+    const objectId = extractObjectId(normMri)
+    const canonicalMri = objectId ? `${MRI_ORGID_PREFIX}${objectId}` : normMri
+    if (!canonicalMri || !canonicalMri.startsWith('8:')) {
+      return err(createError('INVALID_INPUT', `Invalid member MRI: ${String(entry.mri)}`))
+    }
+    if (seenMris.has(canonicalMri)) continue
+    seenMris.add(canonicalMri)
+    const item: { id: string; role: 'Admin' | 'User'; shareHistoryTime?: number } = {
+      id: canonicalMri,
+      role: entry.role === 'User' ? 'User' : 'Admin'
+    }
+    if (
+      typeof entry.shareHistoryTime === 'number' &&
+      Number.isFinite(entry.shareHistoryTime) &&
+      entry.shareHistoryTime > 0
+    ) {
+      item.shareHistoryTime = Math.trunc(entry.shareHistoryTime)
+    }
+    cleaned.push(item)
+  }
+
+  if (cleaned.length === 0) {
+    return err(createError('INVALID_INPUT', 'No valid member MRIs provided'))
+  }
+
+  const sessionCheck = assertOutboundSessionMatch(options)
+  if (!sessionCheck.ok) return sessionCheck
+
+  const authResult = requireMessageAuthWithConfig()
+  if (!authResult.ok) return authResult
+  const { auth, region, baseUrl } = authResult.value
+
+  const url = CHATSVC_API.addMembers(region, convId, baseUrl)
+  const response = await httpRequest(url, {
+    method: 'POST',
+    priority: 'P0_INTERACTIVE',
+    headers: getMessagingHeaders(auth.skypeToken, auth.authToken, baseUrl),
+    body: JSON.stringify({ members: cleaned }),
+    beforeDispatch: () => assertOutboundSessionMatch(options)
+  })
+  if (!response.ok) return response
+  return ok({ conversationId: convId, addedCount: cleaned.length })
 }
 
 export function getOneOnOneChatId(otherUserIdentifier: string): Result<

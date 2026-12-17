@@ -11,6 +11,11 @@ import { getTranscriptContent } from '../api/transcript-api'
 import { clearMasterKey, setMasterKeyHex } from '../auth/crypto'
 import {
   _resetSessionStoreForTests,
+  clearSessionState,
+  getSessionGeneration,
+  readSessionState,
+  saveSessionState,
+  sessionStatePath,
   setTeamsDataDir,
   writeSessionState
 } from '../auth/session-store'
@@ -19,6 +24,8 @@ import {
   _resetTokenRefreshForTests,
   applyBrowserSessionResult,
   computeInteractiveAuthExpiry,
+  logoutSession,
+  refreshCoreTokens,
   refreshGraphToken,
   runProactiveRefreshTick,
   setSilentBrowserRefreshHandler
@@ -583,5 +590,68 @@ describe('teams-bridge API P0 #5-#9, proactive refresh & secret redaction', () =
     expect(clean).not.toContain('abc123456789')
     expect(clean).not.toContain('tok999')
     expect(clean).not.toContain('rt-xyz')
+  })
+
+  it('aborts in-flight refresh and refuses saveSessionState when logout increments sessionGeneration (P1-08)', async () => {
+    const startGen = getSessionGeneration()
+    let releaseFetch!: () => void
+    const fetchGate = new Promise<void>((resolve) => {
+      releaseFetch = resolve
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const s = String(url)
+      if (s.includes('/oauth2/v2.0/token')) {
+        await fetchGate
+        return new Response(
+          JSON.stringify({
+            access_token: makeFakeJwt({ oid: '111', exp: futureExp + 3600 }),
+            expires_in: 3600,
+            scope: 'https://substrate.office.com/SubstrateSearch-Internal.ReadWrite'
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      return new Response('{}', { status: 404 })
+    })
+
+    setSilentBrowserRefreshHandler(async () => ({
+      ok: false,
+      error: { code: 'AUTH_REQUIRED', message: 'logged out', retryable: false }
+    }))
+
+    const refreshPromise = refreshCoreTokens()
+    await new Promise((r) => setTimeout(r, 15))
+
+    await logoutSession()
+    expect(getSessionGeneration()).toBeGreaterThan(startGen)
+    expect(readSessionState()).toBeNull()
+
+    releaseFetch()
+    const refreshRes = await refreshPromise
+    expect(refreshRes.ok).toBe(false)
+    expect(readSessionState()).toBeNull()
+
+    // Direct saveSessionState with stale generation is refused
+    const wrote = await saveSessionState(
+      {
+        cookies: [],
+        origins: []
+      },
+      startGen
+    )
+    expect(wrote).toBe(false)
+    expect(readSessionState()).toBeNull()
+
+    // Propagates unlink errors when session file exists but cannot be removed
+    const fs = await import('node:fs')
+    const stateFile = sessionStatePath()
+    fs.writeFileSync(stateFile, '{"stale":true}')
+    fs.chmodSync(tempDir, 0o500)
+    try {
+      await expect(clearSessionState()).rejects.toThrow()
+    } finally {
+      fs.chmodSync(tempDir, 0o700)
+    }
   })
 })

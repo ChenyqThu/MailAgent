@@ -64,6 +64,7 @@ export interface TeamsBridgeHealth {
   status: 'ok'
   authState: TeamsAuthState
   syncPaused: boolean
+  sessionGeneration?: number
   circuitState: TeamsCircuitState
   circuitResetAtMs: number | null
   account: TeamsAccountSummary | null
@@ -217,6 +218,13 @@ export type MainToBridgeMessage =
       ok: false
       code: BridgeErrorCode
       message: string
+    }
+  | {
+      type: 'browser-clear-result'
+      requestId: string
+      ok: boolean
+      code?: BridgeErrorCode
+      message?: string
     }
   | {
       type: 'shutdown'

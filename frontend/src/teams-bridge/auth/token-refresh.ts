@@ -21,7 +21,14 @@ import { err, ok, type Result } from '../types/result'
 import { setBridgeUserAgent } from '../utils/api-config'
 import * as log from '../utils/logger'
 import { decryptStorageState } from './msal-cache-crypto'
-import { clearTokenCache, readSessionState, writeSessionState } from './session-store'
+import {
+  clearSessionState,
+  clearTokenCache,
+  getSessionGeneration,
+  incrementSessionGeneration,
+  readSessionState,
+  saveSessionState
+} from './session-store'
 import { extractGraphToken, extractSubstrateToken, getValidGraphToken } from './token-extractor'
 import { refreshTokensViaHttp } from './token-refresh-http'
 
@@ -89,8 +96,11 @@ function serializeRefresh<T>(fn: () => Promise<T>): Promise<T> {
 
 export async function applyBrowserSessionResult(
   browserResult: TeamsAuthBrowserResult,
-  opts: { interactive?: boolean } = {}
+  opts: { interactive?: boolean; expectedGeneration?: number } = {}
 ): Promise<Result<TeamsSessionState, BridgeError>> {
+  if (opts.expectedGeneration !== undefined && getSessionGeneration() !== opts.expectedGeneration) {
+    return err(createError('AUTH_REQUIRED', 'Session cleared during refresh', { retryable: false }))
+  }
   const now = Date.now()
   const existing = readSessionState()
   if (browserResult.userAgent) {
@@ -114,14 +124,20 @@ export async function applyBrowserSessionResult(
       createError('BROWSER_ERROR', 'Browser sign-in did not yield a valid Substrate token.')
     )
   }
-  await writeSessionState(nextState)
+  const saved = await saveSessionState(nextState, opts.expectedGeneration)
+  if (!saved || (opts.expectedGeneration !== undefined && getSessionGeneration() !== opts.expectedGeneration)) {
+    return err(createError('AUTH_REQUIRED', 'Session cleared during refresh', { retryable: false }))
+  }
   clearTokenCache()
   onSessionUpdated?.()
   setAuthState('OK')
   return ok(nextState)
 }
 
-async function runSilentBrowserRefresh(): Promise<Result<void, BridgeError>> {
+async function runSilentBrowserRefresh(startGen: number): Promise<Result<void, BridgeError>> {
+  if (getSessionGeneration() !== startGen) {
+    return err(createError('AUTH_REQUIRED', 'Session cleared during silent refresh', { retryable: false }))
+  }
   if (!silentBrowserRefreshFn) {
     return err(
       createError(
@@ -133,6 +149,9 @@ async function runSilentBrowserRefresh(): Promise<Result<void, BridgeError>> {
   }
   const current = readSessionState()
   const res = await silentBrowserRefreshFn(current, SILENT_REFRESH_TIMEOUT_MS)
+  if (getSessionGeneration() !== startGen) {
+    return err(createError('AUTH_REQUIRED', 'Session cleared during silent refresh', { retryable: false }))
+  }
   if (!res.ok) {
     if (res.error.code === 'REAUTH_REQUIRED' || res.error.code === 'AUTH_EXPIRED') {
       setAuthState('REAUTH_REQUIRED', res.error.message)
@@ -140,12 +159,16 @@ async function runSilentBrowserRefresh(): Promise<Result<void, BridgeError>> {
     }
     return res
   }
-  const applied = await applyBrowserSessionResult(res.value, { interactive: false })
+  const applied = await applyBrowserSessionResult(res.value, {
+    interactive: false,
+    expectedGeneration: startGen
+  })
   if (!applied.ok) return applied
   return ok(undefined)
 }
 
 async function refreshCoreTokensInternal(opts: { forceBrowser?: boolean } = {}): Promise<Result<void, BridgeError>> {
+  const startGen = getSessionGeneration()
   const session = readSessionState()
   if (!session) {
     setAuthState('AUTH_REQUIRED')
@@ -160,6 +183,9 @@ async function refreshCoreTokensInternal(opts: { forceBrowser?: boolean } = {}):
 
   if (!shouldPreferBrowser) {
     const httpResult = await refreshTokensViaHttp('core')
+    if (getSessionGeneration() !== startGen) {
+      return err(createError('AUTH_REQUIRED', 'Session cleared during core refresh', { retryable: false }))
+    }
     if (httpResult.ok && extractSubstrateToken()) {
       onSessionUpdated?.()
       setAuthState('OK')
@@ -169,7 +195,10 @@ async function refreshCoreTokensInternal(opts: { forceBrowser?: boolean } = {}):
     log.warn('token-refresh', `HTTP refresh failed, attempting silent browser refresh: ${reason}`)
   }
 
-  const browserResult = await runSilentBrowserRefresh()
+  if (getSessionGeneration() !== startGen) {
+    return err(createError('AUTH_REQUIRED', 'Session cleared during core refresh', { retryable: false }))
+  }
+  const browserResult = await runSilentBrowserRefresh(startGen)
   if (browserResult.ok) {
     return ok(undefined)
   }
@@ -195,7 +224,11 @@ export function refreshCoreTokens(opts: { forceBrowser?: boolean } = {}): Promis
  */
 export function refreshGraphToken(): Promise<Result<string, BridgeError>> {
   return serializeRefresh(async () => {
+    const startGen = getSessionGeneration()
     const first = await refreshTokensViaHttp('graph')
+    if (getSessionGeneration() !== startGen) {
+      return err(createError('AUTH_REQUIRED', 'Session cleared during Graph refresh', { retryable: false }))
+    }
     if (first.ok) {
       const token = getValidGraphToken()
       return token
@@ -213,7 +246,13 @@ export function refreshGraphToken(): Promise<Result<string, BridgeError>> {
       if (!coreRes.ok) {
         return coreRes
       }
+      if (getSessionGeneration() !== startGen) {
+        return err(createError('AUTH_REQUIRED', 'Session cleared during Graph refresh', { retryable: false }))
+      }
       const retry = await refreshTokensViaHttp('graph')
+      if (getSessionGeneration() !== startGen) {
+        return err(createError('AUTH_REQUIRED', 'Session cleared during Graph refresh', { retryable: false }))
+      }
       if (!retry.ok) {
         return retry
       }
@@ -225,6 +264,17 @@ export function refreshGraphToken(): Promise<Result<string, BridgeError>> {
 
     return first
   })
+}
+
+/**
+ * Increments sessionGeneration FIRST, clears coalesced refresh state, and wipes session state.
+ * Propagates disk unlink failures cleanly.
+ */
+export async function logoutSession(): Promise<void> {
+  incrementSessionGeneration()
+  inFlightCoreRefresh = undefined
+  setAuthState('AUTH_REQUIRED')
+  await clearSessionState()
 }
 
 /**

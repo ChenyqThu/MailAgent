@@ -15,10 +15,13 @@ import { randomBytes } from 'crypto'
 
 /** 子进程 env key — Python auth.py / sse_server.py 读它取期望 token。 */
 export const LOCAL_TOKEN_ENV = 'MAILAGENT_LOCAL_API_TOKEN'
-/** 自定义鉴权 header — auth.py / sse_server.py 校验它。 */
+/** Teams Bridge 专用子进程 env key — Python bridge_client.py 优先读它，与 owner API token 隔离。 */
+export const TEAMS_BRIDGE_TOKEN_ENV = 'TEAMS_BRIDGE_LOCAL_TOKEN'
+/** 自定义鉴权 header — auth.py / sse_server.py / teams-bridge 校验它。 */
 export const LOCAL_TOKEN_HEADER = 'X-MailAgent-Local-Token'
 
 let _token: string | null = null
+let _teamsBridgeToken: string | null = null
 
 /**
  * 进程内 per-session token (lazy 生成 + 缓存)。256-bit hex。
@@ -28,11 +31,39 @@ let _token: string | null = null
  * 门关 (向后兼容), 本函数仍可被 events_bridge 调用 (带个被忽略的 header 无害)。
  */
 export function getLocalApiToken(): string {
-  if (_token === null) _token = randomBytes(32).toString('hex')
+  if (_token === null) {
+    let next = randomBytes(32).toString('hex')
+    while (_teamsBridgeToken !== null && next === _teamsBridgeToken) {
+      next = randomBytes(32).toString('hex')
+    }
+    _token = next
+  }
   return _token
+}
+
+/**
+ * Dedicated per-session 256-bit hex token exclusively for Electron <-> Python <-> Teams Bridge
+ * loopback HTTP authentication (distinct from `getLocalApiToken()` used for Python owner API
+ * and send-approval HMAC signing).
+ */
+export function getTeamsBridgeToken(): string {
+  if (_teamsBridgeToken === null) {
+    let next = randomBytes(32).toString('hex')
+    while (_token !== null && next === _token) {
+      next = randomBytes(32).toString('hex')
+    }
+    _teamsBridgeToken = next
+  }
+  return _teamsBridgeToken
 }
 
 /** 单测重置 (避免跨用例单例状态串)。 */
 export function _resetLocalApiTokenForTests(): void {
   _token = null
+  _teamsBridgeToken = null
+}
+
+/** 单测重置 Teams Bridge 专用 token。 */
+export function _resetTeamsBridgeTokenForTests(): void {
+  _teamsBridgeToken = null
 }

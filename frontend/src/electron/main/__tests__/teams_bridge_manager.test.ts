@@ -46,8 +46,17 @@ import { TEAMS_IPC } from '@shared/lib/ipcChannels'
 import { TEAMS_AUTH_PARTITION, type MainToBridgeMessage } from '@shared/teamsBridgeContract'
 
 import { registerTeamsHandlers } from '../handlers/teams'
+import {
+  _resetLocalApiTokenForTests,
+  getLocalApiToken,
+  getTeamsBridgeToken
+} from '../local_token'
 import { ElectronPartitionAuthBrowser } from '../teams_auth_browser'
-import { TeamsBridgeManager, type UtilityProcessLike } from '../teams_bridge_manager'
+import {
+  defaultStaleBridgeSweep,
+  TeamsBridgeManager,
+  type UtilityProcessLike
+} from '../teams_bridge_manager'
 
 class FakeUtilityProcess extends EventEmitter implements UtilityProcessLike {
   pid = 42424
@@ -55,9 +64,25 @@ class FakeUtilityProcess extends EventEmitter implements UtilityProcessLike {
   stderr = new PassThrough()
   postedMessages: MainToBridgeMessage[] = []
   killed = false
+  autoEmitListening = true
+  overrideListeningNonce?: string
+  listeningPort = 18799
 
   postMessage(message: MainToBridgeMessage): void {
     this.postedMessages.push(message)
+    if (message.type === 'init-secrets' && this.autoEmitListening) {
+      const nonce =
+        this.overrideListeningNonce ??
+        (message as { startupNonce?: string }).startupNonce ??
+        ''
+      queueMicrotask(() => {
+        this.emit('message', {
+          type: 'bridge-listening',
+          startupNonce: nonce,
+          port: this.listeningPort
+        })
+      })
+    }
     if (message.type === 'shutdown') {
       queueMicrotask(() => this.emit('exit', 0))
     }
@@ -81,7 +106,9 @@ describe('TeamsBridgeManager, AuthBrowser & IPC handlers', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
+    _resetLocalApiTokenForTests()
     rmSync(tempRoot, { recursive: true, force: true })
   })
 
@@ -137,11 +164,15 @@ describe('TeamsBridgeManager, AuthBrowser & IPC handlers', () => {
       const s = String(url)
       if (s.endsWith('/internal/v1/health')) {
         healthCall++
+        const initMsg = fakeChild.postedMessages.find((m) => m.type === 'init-secrets') as
+          | { startupNonce?: string }
+          | undefined
         return new Response(
           JSON.stringify({
             ok: true,
             data: {
               status: 'ok',
+              instanceNonce: initMsg?.startupNonce,
               authState: 'AUTH_REQUIRED',
               syncPaused: false,
               circuitState: 'CLOSED',
@@ -281,5 +312,368 @@ describe('TeamsBridgeManager, AuthBrowser & IPC handlers', () => {
     expect(resumeRes.data.syncPaused).toBe(false)
 
     unsub()
+  })
+
+  it('uses dedicated getTeamsBridgeToken distinct from getLocalApiToken by default (P0-01)', async () => {
+    const ownerToken = getLocalApiToken()
+    const bridgeToken = getTeamsBridgeToken()
+    expect(bridgeToken).toMatch(/^[0-9a-f]{64}$/)
+    expect(bridgeToken).not.toBe(ownerToken)
+
+    const fakeChild = new FakeUtilityProcess()
+    const fetchSpy = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const hdrs = new Headers(init?.headers)
+      expect(hdrs.get('x-mailagent-local-token')).toBe(bridgeToken)
+      expect(hdrs.get('x-mailagent-local-token')).not.toBe(ownerToken)
+      const initMsg = fakeChild.postedMessages.find((m) => m.type === 'init-secrets') as
+        | { startupNonce?: string }
+        | undefined
+      if (String(url).endsWith('/internal/v1/health')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              status: 'ok',
+              instanceNonce: initMsg?.startupNonce,
+              authState: 'AUTH_REQUIRED',
+              syncPaused: false,
+              circuitState: 'CLOSED',
+              circuitResetAtMs: null,
+              account: null,
+              lastRefreshAtMs: null,
+              nextProactiveRefreshAtMs: null,
+              scheme: 'electron-partition',
+              queueDepth: { p0: 0, p1: 0, p2: 0 }
+            }
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            hasSession: false,
+            authState: 'AUTH_REQUIRED',
+            capabilities: { messaging: false, calendar: false, substrate: false, graph: false },
+            legacyDirExists: false,
+            account: null,
+            lastRefreshAtMs: null,
+            refreshTokenIssuedAtMs: null,
+            nextProactiveRefreshAtMs: null,
+            expiresAtMs: {
+              skypeToken: null,
+              substrateToken: null,
+              skypeSpacesToken: null,
+              graphToken: null
+            }
+          }
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    })
+
+    const mgr = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolvePort: () => 18799,
+      forkProcess: () => fakeChild,
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      staleSweep: () => undefined
+    })
+
+    const res = await mgr.setEnabled(true)
+    expect(res.ok).toBe(true)
+    const initMsg = fakeChild.postedMessages.find((m) => m.type === 'init-secrets') as
+      | { localApiToken?: string; startupNonce?: string }
+      | undefined
+    expect(initMsg?.localApiToken).toBe(bridgeToken)
+    expect(initMsg?.startupNonce).toMatch(/^[0-9a-f]{32}$/)
+    await mgr.stop()
+  })
+
+  it('fails closed with PORT_IN_USE before fork or probeHealth when port has a live listener (P0-01)', async () => {
+    const net = await import('node:net')
+    const occupiedServer = net.createServer()
+    await new Promise<void>((resolve) => {
+      occupiedServer.listen(0, '127.0.0.1', () => resolve())
+    })
+    const addr = occupiedServer.address()
+    const busyPort = typeof addr === 'object' && addr ? addr.port : 0
+
+    try {
+      await expect(defaultStaleBridgeSweep(busyPort)).rejects.toMatchObject({
+        bridgeCode: 'PORT_IN_USE'
+      })
+
+      const forkSpy = vi.fn()
+      const fetchSpy = vi.fn()
+      const mgr = new TeamsBridgeManager({
+        resolveDataDir: () => dataDir,
+        resolveLogRoot: () => tempRoot,
+        resolvePort: () => busyPort,
+        forkProcess: forkSpy,
+        fetchFn: fetchSpy as unknown as typeof fetch
+      })
+
+      const res = await mgr.setEnabled(true)
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.error.code).toBe('PORT_IN_USE')
+      expect(forkSpy).not.toHaveBeenCalled()
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      await new Promise<void>((resolve) => occupiedServer.close(() => resolve()))
+    }
+  })
+
+  it('awaits matching bridge-listening startupNonce before probeHealth and verifies health.instanceNonce (P0-01)', async () => {
+    const fakeChild = new FakeUtilityProcess()
+    fakeChild.autoEmitListening = false
+    const fetchSpy = vi.fn()
+
+    const mgr = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolvePort: () => 18799,
+      forkProcess: () => fakeChild,
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      staleSweep: () => undefined
+    })
+
+    // Wrong nonce in bridge-listening -> never calls probeHealth
+    await mgr.setEnabled(false)
+    const startPromise = (async () => {
+      ;(mgr as unknown as { writeConfigPatch: (p: { enabled: boolean }) => void }).writeConfigPatch({
+        enabled: true
+      })
+      return mgr.startAndWaitReady(120)
+    })()
+
+    await new Promise((r) => setTimeout(r, 10))
+    fakeChild.emit('message', { type: 'bridge-listening', startupNonce: 'wrong-nonce', port: 18799 })
+    expect(await startPromise).toBe(false)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    await mgr.stop()
+
+    // Matching bridge-listening, but mismatched health.instanceNonce -> fails ready
+    const fakeChild2 = new FakeUtilityProcess()
+    const fetchMismatch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          data: { status: 'ok', instanceNonce: 'imposter-nonce', authState: 'AUTH_REQUIRED' }
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+    const mgr2 = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolvePort: () => 18799,
+      forkProcess: () => fakeChild2,
+      fetchFn: fetchMismatch as unknown as typeof fetch,
+      staleSweep: () => undefined
+    })
+    ;(mgr2 as unknown as { writeConfigPatch: (p: { enabled: boolean }) => void }).writeConfigPatch({
+      enabled: true
+    })
+    const res2 = await mgr2.startAndWaitReady(350)
+    expect(res2).toBe(false)
+    expect(fetchMismatch).toHaveBeenCalled()
+    await mgr2.stop()
+  })
+
+  it('does not reset restartAttempts immediately on probeHealth; resets only after stable run timer (P2-07)', async () => {
+    vi.useFakeTimers()
+    const fakeChild = new FakeUtilityProcess()
+    const fetchSpy = vi.fn(async (url: RequestInfo | URL) => {
+      const initMsg = fakeChild.postedMessages.find((m) => m.type === 'init-secrets') as
+        | { startupNonce?: string }
+        | undefined
+      if (String(url).endsWith('/internal/v1/health')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              status: 'ok',
+              instanceNonce: initMsg?.startupNonce,
+              authState: 'AUTH_REQUIRED',
+              syncPaused: false,
+              circuitState: 'CLOSED',
+              circuitResetAtMs: null,
+              account: null,
+              lastRefreshAtMs: null,
+              nextProactiveRefreshAtMs: null,
+              scheme: 'electron-partition',
+              queueDepth: { p0: 0, p1: 0, p2: 0 }
+            }
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      return new Response('{}', { status: 404 })
+    })
+
+    const mgr = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolvePort: () => 18799,
+      forkProcess: () => fakeChild,
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      staleSweep: () => undefined,
+      crashStableRunMs: 1000
+    })
+
+    ;(mgr as unknown as { writeConfigPatch: (p: { enabled: boolean }) => void }).writeConfigPatch({
+      enabled: true
+    })
+    ;(mgr as unknown as { restartAttempts: number }).restartAttempts = 3
+
+    const readyPromise = mgr.startAndWaitReady(2000)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(await readyPromise).toBe(true)
+
+    // Immediately after readiness, restartAttempts must NOT be reset yet
+    expect((mgr as unknown as { restartAttempts: number }).restartAttempts).toBe(3)
+
+    // After continuous uptime >= crashStableRunMs, timer resets restartAttempts
+    await vi.advanceTimersByTimeAsync(1050)
+    expect((mgr as unknown as { restartAttempts: number }).restartAttempts).toBe(0)
+    await mgr.stop()
+  })
+
+  it('propagates bridge logout and clearProfile errors without swallowing them (P1-08)', async () => {
+    const clearProfile = vi.fn(async () => {
+      throw new Error('clearProfile disk error')
+    })
+    const fakeAuthBrowser = {
+      scheme: 'electron-partition' as const,
+      interactiveLogin: vi.fn(),
+      silentRefresh: vi.fn(),
+      clearProfile
+    }
+
+    const mgrOffline = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolvePort: () => 18799,
+      authBrowser: fakeAuthBrowser,
+      staleSweep: () => undefined
+    })
+
+    const failClear = await mgrOffline.logout()
+    expect(failClear.ok).toBe(false)
+    if (!failClear.ok) expect(failClear.error.message).toContain('clearProfile disk error')
+
+    // Bridge HTTP logout failure also returns ok: false
+    const fakeChild = new FakeUtilityProcess()
+    const fetchSpy = vi.fn(async (url: RequestInfo | URL) => {
+      const s = String(url)
+      const initMsg = fakeChild.postedMessages.find((m) => m.type === 'init-secrets') as
+        | { startupNonce?: string }
+        | undefined
+      if (s.endsWith('/internal/v1/health')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              status: 'ok',
+              instanceNonce: initMsg?.startupNonce,
+              authState: 'OK',
+              syncPaused: false,
+              circuitState: 'CLOSED',
+              circuitResetAtMs: null,
+              account: null,
+              lastRefreshAtMs: null,
+              nextProactiveRefreshAtMs: null,
+              scheme: 'electron-partition',
+              queueDepth: { p0: 0, p1: 0, p2: 0 }
+            }
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (s.endsWith('/internal/v1/auth/logout')) {
+        return new Response(
+          JSON.stringify({ ok: false, error: { code: 'UPSTREAM_ERROR', message: 'unlink failed' } }),
+          { status: 500, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      return new Response('{}', { status: 404 })
+    })
+
+    const clearOk = vi.fn(async () => undefined)
+    const mgrOnline = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolvePort: () => 18799,
+      forkProcess: () => fakeChild,
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      authBrowser: {
+        scheme: 'electron-partition',
+        interactiveLogin: vi.fn(),
+        silentRefresh: vi.fn(),
+        clearProfile: clearOk
+      },
+      staleSweep: () => undefined
+    })
+
+    ;(mgrOnline as unknown as { writeConfigPatch: (p: { enabled: boolean }) => void }).writeConfigPatch({
+      enabled: true
+    })
+    expect(await mgrOnline.startAndWaitReady(1000)).toBe(true)
+
+    const logoutRes = await mgrOnline.logout()
+    expect(logoutRes.ok).toBe(false)
+    if (!logoutRes.ok) expect(logoutRes.error.message).toContain('unlink failed')
+    expect(clearOk).toHaveBeenCalledTimes(1)
+    await mgrOnline.stop()
+  })
+
+  it('disconnects teams_account and cancels queued teams_outbound in teams_store.db on logout (P1-11)', async () => {
+    const Database = (await import('better-sqlite3')).default
+    const teamsDbPath = join(tempRoot, 'teams_store.db')
+    const seedDb = new Database(teamsDbPath)
+    seedDb.exec(`
+      CREATE TABLE teams_account (account_id TEXT PRIMARY KEY, auth_state TEXT NOT NULL, updated_at_ms INTEGER NOT NULL);
+      CREATE TABLE teams_outbound (outbound_id TEXT PRIMARY KEY, status TEXT NOT NULL, error_code TEXT, error_message TEXT, updated_at_ms INTEGER NOT NULL);
+      INSERT INTO teams_account VALUES ('acct-1', 'ok', 1000);
+      INSERT INTO teams_outbound VALUES ('out-q-1', 'queued', NULL, NULL, 1000);
+      INSERT INTO teams_outbound VALUES ('out-s-1', 'sent', NULL, NULL, 1000);
+    `)
+    seedDb.close()
+
+    const mgr = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolveTeamsDbPath: () => teamsDbPath,
+      authBrowser: {
+        scheme: 'electron-partition',
+        interactiveLogin: vi.fn(),
+        silentRefresh: vi.fn(),
+        clearProfile: vi.fn(async () => undefined)
+      },
+      staleSweep: () => undefined
+    })
+
+    const out = await mgr.logout()
+    expect(out.ok).toBe(true)
+
+    const verifyDb = new Database(teamsDbPath, { readonly: true })
+    const acct = verifyDb.prepare('SELECT auth_state FROM teams_account WHERE account_id = ?').get('acct-1') as {
+      auth_state: string
+    }
+    const qRow = verifyDb
+      .prepare('SELECT status, error_code FROM teams_outbound WHERE outbound_id = ?')
+      .get('out-q-1') as { status: string; error_code: string | null }
+    const sRow = verifyDb
+      .prepare('SELECT status FROM teams_outbound WHERE outbound_id = ?')
+      .get('out-s-1') as { status: string }
+    verifyDb.close()
+
+    expect(acct.auth_state).toBe('disconnected')
+    expect(qRow.status).toBe('cancelled')
+    expect(qRow.error_code).toBe('AUTH_REQUIRED')
+    expect(sRow.status).toBe('sent')
   })
 })

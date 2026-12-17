@@ -19,6 +19,7 @@ import {
 
 import { clearMasterKey, setMasterKeyHex } from './auth/crypto'
 import {
+  getSessionGeneration,
   setTeamsDataDir,
   unlinkDevTokenFile,
   writeDevTokenFile
@@ -31,16 +32,28 @@ import {
   stopProactiveRefreshTimer,
   syncAuthStateFromSession
 } from './auth/token-refresh'
-import { startBridgeServer, setBridgeLocalToken } from './server'
+import { setBridgeLocalToken, setBridgeStartupNonce, startBridgeServer } from './server'
 import { createError, type BridgeError } from './types/errors'
 import { err, ok, type Result } from './types/result'
 import { setBridgeUserAgent } from './utils/api-config'
 import { getScheduler } from './utils/http'
 import * as log from './utils/logger'
 
+type BridgeOutboundMessage =
+  | BridgeToMainMessage
+  | {
+      type: 'bridge-listening'
+      startupNonce: string
+      port: number
+    }
+
+type InitSecretsMessage = Extract<MainToBridgeMessage, { type: 'init-secrets' }> & {
+  startupNonce?: string
+}
+
 interface ParentPortLike {
   on(event: 'message', listener: (ev: { data: unknown }) => void): void
-  postMessage(msg: BridgeToMainMessage): void
+  postMessage(msg: BridgeOutboundMessage): void
   start?: () => void
 }
 
@@ -56,13 +69,21 @@ const pendingBrowserRequests = new Map<
   string,
   (msg: Extract<MainToBridgeMessage, { type: 'browser-auth-result' }>) => void
 >()
+const pendingBrowserClearRequests = new Map<
+  string,
+  (msg: Extract<MainToBridgeMessage, { type: 'browser-clear-result' }>) => void
+>()
 
 let activeServer: http.Server | null = null
 let devTokenWritten = false
 
-function postToParent(port: ParentPortLike | null, msg: BridgeToMainMessage): void {
+function postToParent(port: ParentPortLike | null, msg: BridgeOutboundMessage): void {
   try {
-    port?.postMessage(msg)
+    if (port) {
+      port.postMessage(msg)
+    } else if (typeof process.send === 'function') {
+      process.send(msg)
+    }
   } catch (e) {
     log.warn('index', `Failed to postMessage to main: ${e instanceof Error ? e.message : String(e)}`)
   }
@@ -153,19 +174,32 @@ export async function bootstrapTeamsBridge(): Promise<void> {
     postToParent(parentPort, { type: 'auth-state-changed', authState, reason })
   })
 
-  const startWithSecrets = async (
-    msg: Extract<MainToBridgeMessage, { type: 'init-secrets' }>
-  ): Promise<void> => {
+  const startWithSecrets = async (msg: InitSecretsMessage): Promise<void> => {
+    const startupNonce = typeof msg.startupNonce === 'string' ? msg.startupNonce : ''
     if (initialized) {
       // Allow token/key rotation if needed without restarting listener
       setMasterKeyHex(msg.masterKeyHex)
       setBridgeLocalToken(msg.localApiToken)
+      if (startupNonce) setBridgeStartupNonce(startupNonce)
       if (msg.userAgent) setBridgeUserAgent(msg.userAgent)
+      if (activeServer) {
+        const addr = activeServer.address()
+        const actualPort =
+          typeof addr === 'object' && addr
+            ? addr.port
+            : Number(process.env.TEAMS_BRIDGE_PORT ?? DEFAULT_TEAMS_BRIDGE_PORT)
+        postToParent(parentPort, {
+          type: 'bridge-listening',
+          startupNonce,
+          port: actualPort
+        })
+      }
       return
     }
     initialized = true
     setMasterKeyHex(msg.masterKeyHex)
     setBridgeLocalToken(msg.localApiToken)
+    setBridgeStartupNonce(startupNonce || null)
     if (msg.userAgent) setBridgeUserAgent(msg.userAgent)
 
     if (isDevMode) {
@@ -178,21 +212,66 @@ export async function bootstrapTeamsBridge(): Promise<void> {
     const port = Number(process.env.TEAMS_BRIDGE_PORT ?? DEFAULT_TEAMS_BRIDGE_PORT)
     const { server, port: actualPort } = await startBridgeServer({
       port,
+      startupNonce: startupNonce || undefined,
       hooks: {
         scheme,
         requestInteractiveLogin: async () => {
+          const startGen = getSessionGeneration()
           const authRes = await requestBrowserAuth(parentPort, {
             type: 'request-interactive-login',
             timeoutMs: 5 * 60 * 1000
           })
           if (!authRes.ok) return authRes
-          const applied = await applyBrowserSessionResult(authRes.value, { interactive: true })
+          const applied = await applyBrowserSessionResult(authRes.value, {
+            interactive: true,
+            expectedGeneration: startGen
+          })
           return applied.ok ? ok(undefined) : applied
         },
         requestClearBrowserProfile: async () => {
-          postToParent(parentPort, {
-            type: 'request-clear-browser-profile',
-            requestId: randomUUID()
+          if (!parentPort) {
+            throw Object.assign(new Error('Parent IPC port unavailable'), {
+              bridgeError: createError('BROWSER_ERROR', 'Parent IPC port unavailable', {
+                retryable: false
+              })
+            })
+          }
+          const requestId = randomUUID()
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(() => {
+              pendingBrowserClearRequests.delete(requestId)
+              reject(
+                Object.assign(new Error('Timed out clearing Electron browser profile'), {
+                  bridgeError: createError(
+                    'BROWSER_ERROR',
+                    'Timed out clearing Electron browser profile',
+                    { retryable: false }
+                  )
+                })
+              )
+            }, 15_000)
+
+            pendingBrowserClearRequests.set(requestId, (clearMsg) => {
+              clearTimeout(timer)
+              if (clearMsg.ok) {
+                resolve()
+              } else {
+                reject(
+                  Object.assign(new Error(clearMsg.message || 'Failed clearing browser profile'), {
+                    bridgeError: createError(
+                      clearMsg.code ?? 'BROWSER_ERROR',
+                      clearMsg.message || 'Failed clearing browser profile',
+                      { retryable: false }
+                    )
+                  })
+                )
+              }
+            })
+
+            postToParent(parentPort, {
+              type: 'request-clear-browser-profile',
+              requestId
+            })
           })
         }
       }
@@ -203,6 +282,11 @@ export async function bootstrapTeamsBridge(): Promise<void> {
       isPaused: () => getScheduler().isSyncPaused()
     })
 
+    postToParent(parentPort, {
+      type: 'bridge-listening',
+      startupNonce,
+      port: actualPort
+    })
     postToParent(parentPort, { type: 'ready', port: actualPort })
   }
 
@@ -232,6 +316,15 @@ export async function bootstrapTeamsBridge(): Promise<void> {
         const resolver = pendingBrowserRequests.get(msg.requestId)
         if (resolver) {
           pendingBrowserRequests.delete(msg.requestId)
+          resolver(msg)
+        }
+        return
+      }
+
+      if (msg.type === 'browser-clear-result') {
+        const resolver = pendingBrowserClearRequests.get(msg.requestId)
+        if (resolver) {
+          pendingBrowserClearRequests.delete(msg.requestId)
           resolver(msg)
         }
         return

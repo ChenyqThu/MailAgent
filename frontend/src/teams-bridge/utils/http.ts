@@ -31,6 +31,111 @@ import {
 import { classifyHttpError, createError, extractRetryAfter, type BridgeError } from '../types/errors'
 import { err, ok, type Result } from '../types/result'
 import type { PriorityLane } from '../types/teams'
+import { redactSecrets } from './logger'
+
+export const DEFAULT_MAX_ERROR_BODY_CHARS = 512
+export const DEFAULT_MAX_BUFFER_BYTES = 25 * 1024 * 1024
+
+export async function readBoundedErrorText(
+  response: Response,
+  maxChars: number = DEFAULT_MAX_ERROR_BODY_CHARS
+): Promise<string> {
+  let raw = ''
+  if (!response.body) {
+    raw = await response.text().catch(() => '')
+  } else {
+    const reader = response.body.getReader()
+    const maxBytes = Math.max(maxChars * 4, 2048)
+    const chunks: Buffer[] = []
+    let total = 0
+    try {
+      while (total < maxBytes) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value || value.byteLength === 0) continue
+        const remaining = maxBytes - total
+        const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
+        chunks.push(Buffer.from(slice.buffer, slice.byteOffset, slice.byteLength))
+        total += slice.byteLength
+        if (value.byteLength >= remaining) {
+          await reader.cancel('error body cap reached').catch(() => undefined)
+          break
+        }
+      }
+      if (total >= maxBytes) {
+        await reader.cancel('error body cap reached').catch(() => undefined)
+      }
+    } catch {
+      await reader.cancel().catch(() => undefined)
+    }
+    raw = Buffer.concat(chunks, total).toString('utf8')
+  }
+
+  const sanitized = redactSecrets(raw).trim()
+  if (sanitized.length <= maxChars) return sanitized
+  return `${sanitized.slice(0, Math.max(0, maxChars - 3))}...`
+}
+
+export async function readResponseBufferWithLimit(
+  response: Response,
+  maxBytes: number,
+  controller?: AbortController
+): Promise<Result<Buffer, BridgeError>> {
+  const clHeader = response.headers.get('content-length')
+  if (clHeader !== null) {
+    const cl = Number(clHeader.trim())
+    if (Number.isFinite(cl) && cl > maxBytes) {
+      await response.body?.cancel('maxBytes exceeded').catch(() => undefined)
+      controller?.abort()
+      return err(
+        createError(
+          'INVALID_INPUT',
+          `Response size (${cl} bytes) exceeds maxBytes cap (${maxBytes} bytes)`,
+          { retryable: false }
+        )
+      )
+    }
+  }
+
+  if (!response.body) {
+    const buf = Buffer.from(await response.arrayBuffer())
+    if (buf.byteLength > maxBytes) {
+      return err(
+        createError(
+          'INVALID_INPUT',
+          `Response size (${buf.byteLength} bytes) exceeds maxBytes cap (${maxBytes} bytes)`,
+          { retryable: false }
+        )
+      )
+    }
+    return ok(buf)
+  }
+
+  const reader = response.body.getReader()
+  const chunks: Buffer[] = []
+  let totalBytes = 0
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (!value || value.byteLength === 0) continue
+    totalBytes += value.byteLength
+    if (totalBytes > maxBytes) {
+      await reader.cancel('maxBytes exceeded').catch(() => undefined)
+      controller?.abort()
+      return err(
+        createError(
+          'INVALID_INPUT',
+          `Streamed response exceeds maxBytes cap (${maxBytes} bytes)`,
+          { retryable: false }
+        )
+      )
+    }
+    chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength))
+  }
+
+  return ok(Buffer.concat(chunks, totalBytes))
+}
 
 export interface HttpResponse<T = unknown> {
   status: number
@@ -48,8 +153,12 @@ export interface HttpRequestOptions extends Omit<RequestInit, 'method' | 'redire
   allowNonCredentialHost?: boolean
   /** Return raw ArrayBuffer/Buffer response instead of JSON/text parsing. */
   responseType?: 'auto' | 'buffer'
+  /** Maximum response bytes allowed when responseType is 'buffer' (defaults to 25 MB). */
+  maxResponseBytes?: number
   /** Optional header rebuilder invoked after a 401 refresh before the single GET retry. */
   rebuildHeaders?: () => HeadersInit | Promise<HeadersInit>
+  /** Optional pre-dispatch guard checked inside the scheduler right before issuing fetch. */
+  beforeDispatch?: () => Result<void, BridgeError>
 }
 
 export interface RawFetchOptions extends Omit<RequestInit, 'method' | 'redirect'> {
@@ -60,6 +169,7 @@ export interface RawFetchOptions extends Omit<RequestInit, 'method' | 'redirect'
   /** When true, 3xx responses are returned as ok(Response) for manual redirect handling. */
   allowRedirectStatus?: boolean
   rebuildHeaders?: () => HeadersInit | Promise<HeadersInit>
+  beforeDispatch?: () => Result<void, BridgeError>
 }
 
 export interface SchedulerConfig {
@@ -81,6 +191,7 @@ export interface SchedulerConfig {
 interface QueuedTask<T> {
   lane: PriorityLane
   host: string
+  isMutating: boolean
   run: () => Promise<Result<T, BridgeError>>
   resolve: (value: Result<T, BridgeError>) => void
 }
@@ -233,6 +344,7 @@ export class OutboundScheduler {
     this.syncPaused = paused
     if (paused) {
       this.rejectQueuedLanes(['P1_DELTA', 'P2_BACKFILL'], 'SYNC_PAUSED', 'Teams sync is paused')
+      this.rejectMutatingP0WhenPaused()
     } else {
       this.schedulePump(0)
     }
@@ -276,6 +388,20 @@ export class OutboundScheduler {
         task.resolve(err(createError(code, message, { retryAfterMs })))
       }
     }
+  }
+
+  private rejectMutatingP0WhenPaused(): void {
+    const p0Queue = this.queues.P0_INTERACTIVE
+    if (p0Queue.length === 0) return
+    const kept: Array<QueuedTask<unknown>> = []
+    for (const task of p0Queue) {
+      if (task.isMutating) {
+        task.resolve(err(createError('SYNC_PAUSED', 'Teams sync is paused', { retryable: false })))
+      } else {
+        kept.push(task)
+      }
+    }
+    this.queues.P0_INTERACTIVE = kept
   }
 
   private refreshCircuitState(): void {
@@ -431,9 +557,13 @@ export class OutboundScheduler {
           const queue = this.queues[lane]
           if (queue.length === 0) continue
 
-          if (this.syncPaused && lane !== 'P0_INTERACTIVE') {
-            this.rejectQueuedLanes([lane], 'SYNC_PAUSED', 'Teams sync is paused')
-            continue
+          if (this.syncPaused) {
+            if (lane !== 'P0_INTERACTIVE') {
+              this.rejectQueuedLanes([lane], 'SYNC_PAUSED', 'Teams sync is paused')
+              continue
+            }
+            this.rejectMutatingP0WhenPaused()
+            if (this.queues.P0_INTERACTIVE.length === 0) continue
           }
 
           this.refreshCircuitState()
@@ -522,11 +652,12 @@ export class OutboundScheduler {
   private enqueue<T>(
     lane: PriorityLane,
     host: string,
-    run: () => Promise<Result<T, BridgeError>>
+    run: () => Promise<Result<T, BridgeError>>,
+    isMutating = false
   ): Promise<Result<T, BridgeError>> {
     this.refreshCircuitState()
 
-    if (this.syncPaused && lane !== 'P0_INTERACTIVE') {
+    if (this.syncPaused && (lane !== 'P0_INTERACTIVE' || isMutating)) {
       return Promise.resolve(err(createError('SYNC_PAUSED', 'Teams sync is paused', { retryable: false })))
     }
 
@@ -570,6 +701,7 @@ export class OutboundScheduler {
       this.queues[lane].push({
         lane,
         host,
+        isMutating,
         run: run as () => Promise<Result<unknown, BridgeError>>,
         resolve: resolve as (v: Result<unknown, BridgeError>) => void
       })
@@ -607,7 +739,9 @@ export class OutboundScheduler {
       maxGetRetries: _m,
       allowNonCredentialHost: _a,
       responseType = 'auto',
+      maxResponseBytes,
       rebuildHeaders,
+      beforeDispatch,
       method: _method,
       ...baseFetchInit
     } = options
@@ -617,11 +751,19 @@ export class OutboundScheduler {
       let didAuthRefresh = false
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        if (this.syncPaused && !isIdempotentGet) {
+          return err(createError('SYNC_PAUSED', 'Teams sync is paused', { retryable: false }))
+        }
+        if (beforeDispatch) {
+          const guardRes = beforeDispatch()
+          if (!guardRes.ok) return guardRes
+        }
         const single = await this.fetchOnce<T>(
           parsedUrl.toString(),
           { ...baseFetchInit, method, headers },
           timeoutMs,
-          responseType
+          responseType,
+          maxResponseBytes
         )
 
         if (single.ok) {
@@ -666,7 +808,8 @@ export class OutboundScheduler {
               parsedUrl.toString(),
               { ...baseFetchInit, method, headers },
               timeoutMs,
-              responseType
+              responseType,
+              maxResponseBytes
             )
             if (retryAfterAuth.ok) {
               this.recordSuccess(lane)
@@ -697,14 +840,15 @@ export class OutboundScheduler {
       }
 
       return err(createError('UPSTREAM_ERROR', 'Request failed after retries'))
-    })
+    }, !isIdempotentGet)
   }
 
   private async fetchOnce<T>(
     url: string,
     init: RequestInit,
     timeoutMs: number,
-    responseType: 'auto' | 'buffer'
+    responseType: 'auto' | 'buffer',
+    maxResponseBytes: number = DEFAULT_MAX_BUFFER_BYTES
   ): Promise<Result<HttpResponse<T>, BridgeError>> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -715,11 +859,11 @@ export class OutboundScheduler {
         redirect: 'manual',
         signal: controller.signal
       })
-      clearTimeout(timer)
 
       // Never follow 3xx redirects automatically with credentials (P0 #4)
       if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location') ?? '(none)'
+        const location = redactSecrets(response.headers.get('location') ?? '(none)').slice(0, 512)
+        await response.body?.cancel().catch(() => undefined)
         return err(
           createError(
             'HOST_NOT_ALLOWED',
@@ -731,21 +875,23 @@ export class OutboundScheduler {
 
       if (!response.ok) {
         const retryAfterMs = extractRetryAfter(response.headers, this.nowFn())
-        const errorText = await response.text().catch(() => '')
+        const errorText = await readBoundedErrorText(response, DEFAULT_MAX_ERROR_BODY_CHARS)
         const code = classifyHttpError(response.status, errorText)
+        const detail = errorText || redactSecrets(response.statusText).slice(0, DEFAULT_MAX_ERROR_BODY_CHARS)
         return err(
-          createError(code, `HTTP ${response.status}: ${errorText || response.statusText}`, {
+          createError(code, `HTTP ${response.status}: ${detail}`, {
             retryAfterMs
           })
         )
       }
 
       if (responseType === 'buffer') {
-        const buf = Buffer.from(await response.arrayBuffer())
+        const bufRes = await readResponseBufferWithLimit(response, maxResponseBytes, controller)
+        if (!bufRes.ok) return bufRes
         return ok({
           status: response.status,
           headers: response.headers,
-          data: buf as unknown as T
+          data: bufRes.value as unknown as T
         })
       }
 
@@ -764,7 +910,6 @@ export class OutboundScheduler {
         data: data as T
       })
     } catch (error) {
-      clearTimeout(timer)
       if (error instanceof Error) {
         if (error.name === 'AbortError' || error.name === 'TimeoutError') {
           return err(
@@ -788,6 +933,8 @@ export class OutboundScheduler {
           { retryable: false }
         )
       )
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -806,6 +953,7 @@ export class OutboundScheduler {
     const method = (options.method ?? 'GET').toUpperCase()
     const lane: PriorityLane = options.priority ?? 'P1_DELTA'
     const timeoutMs = options.timeoutMs ?? 30_000
+    const isIdempotentGet = method === 'GET' || method === 'HEAD'
     const allowRedirectStatus = options.allowRedirectStatus === true
 
     let parsedUrl: URL
@@ -827,11 +975,19 @@ export class OutboundScheduler {
       allowNonCredentialHost: _a,
       allowRedirectStatus: _r,
       rebuildHeaders,
+      beforeDispatch,
       method: _method,
       ...baseFetchInit
     } = options
 
     return this.enqueue<Response>(lane, parsedUrl.hostname, async () => {
+      if (this.syncPaused && !isIdempotentGet) {
+        return err(createError('SYNC_PAUSED', 'Teams sync is paused', { retryable: false }))
+      }
+      if (beforeDispatch) {
+        const guardRes = beforeDispatch()
+        if (!guardRes.ok) return guardRes
+      }
       let headers: HeadersInit | undefined = baseFetchInit.headers
       let didAuthRefresh = false
 
@@ -849,10 +1005,12 @@ export class OutboundScheduler {
           clearTimeout(timer)
 
           if (response.status >= 300 && response.status < 400) {
+            clearTimeout(timer)
             if (allowRedirectStatus) {
               return ok(response)
             }
-            const location = response.headers.get('location') ?? '(none)'
+            const location = redactSecrets(response.headers.get('location') ?? '(none)').slice(0, 512)
+            await response.body?.cancel().catch(() => undefined)
             return err(
               createError(
                 'HOST_NOT_ALLOWED',
@@ -864,15 +1022,18 @@ export class OutboundScheduler {
 
           if (!response.ok) {
             const retryAfterMs = extractRetryAfter(response.headers, this.nowFn())
-            const errorText = await response.text().catch(() => '')
+            const errorText = await readBoundedErrorText(response, DEFAULT_MAX_ERROR_BODY_CHARS)
+            clearTimeout(timer)
             const code = classifyHttpError(response.status, errorText)
+            const detail = errorText || redactSecrets(response.statusText).slice(0, DEFAULT_MAX_ERROR_BODY_CHARS)
             return err(
-              createError(code, `HTTP ${response.status}: ${errorText || response.statusText}`, {
+              createError(code, `HTTP ${response.status}: ${detail}`, {
                 retryAfterMs
               })
             )
           }
 
+          clearTimeout(timer)
           return ok(response)
         } catch (error) {
           clearTimeout(timer)
