@@ -57,7 +57,11 @@ import {
   useLiveItemDispatches,
   useMattersEnabled
 } from '@shared/components/matters/hooks'
-import { useTeamsEnabled, useTeamsStatus } from '@shared/components/teams/hooks'
+import {
+  useReportTeamsActivity,
+  useTeamsEnabled,
+  useTeamsStatus
+} from '@shared/components/teams/hooks'
 
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 
@@ -113,6 +117,7 @@ export function Sidebar(): React.ReactElement {
   const sessionProvenanceEnabled = useSessionProvenanceEnabled()
   const mattersEnabled = useMattersEnabled()
   const teamsEnabled = useTeamsEnabled()
+  useReportTeamsActivity(teamsEnabled)
   // query-optional: 只用来挂导轨角标，读不到就不挂，不显示 0
   const teamsStatus = useTeamsStatus({
     enabled: teamsEnabled,

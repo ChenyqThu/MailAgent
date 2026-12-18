@@ -126,6 +126,11 @@ ACTIVITY_STATE_BACKGROUND: str = "background"
 ACTIVITY_STATE_IDLE_OR_BATTERY: str = "idle_or_battery"
 ACTIVITY_STATE_SLEEP: str = "sleep"
 
+# Written by PUT /api/teams/activity; the app repeats it every 60 s while a window is visible,
+# so an older report means the window is gone and the worker falls back to background.
+ACTIVITY_SYNC_STATE_KEY: str = "teams.activity_json"
+ACTIVITY_REPORT_TTL_MS: int = 150_000
+
 # Resumable initial backfill budget & limits (Review Q7 & M0 S5)
 BACKFILL_MAX_REQUESTS: int = 600
 BACKFILL_MIN_WINDOW_SEC: int = 7200  # >= 2h total spread

@@ -84,6 +84,9 @@ export interface TeamsStatusResponse {
   queueDepth: { p0: number; p1: number; p2: number } | null
 }
 
+/** What the user is looking at; decides how often the backend polls Teams. */
+export type TeamsActivityState = 'foreground_teams' | 'foreground_other' | 'background'
+
 export interface TeamsSyncNowResponse {
   triggered: boolean
   alreadyRunning: boolean
@@ -829,6 +832,7 @@ export interface TeamsAddMembersBody {
 export interface TeamsApi {
   status(): Promise<TeamsStatusResponse>
   syncNow(): Promise<TeamsSyncNowResponse>
+  reportActivity(state: TeamsActivityState): Promise<{ state: TeamsActivityState }>
   updateSettings(body: TeamsSettingsUpdateBody): Promise<TeamsSettingsUpdateResponse>
   listConversations(opts?: {
     filter?: TeamsConversationFilter
@@ -952,6 +956,9 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
     },
     syncNow() {
       return request<TeamsSyncNowResponse>(baseUrl, 'POST', '/teams/sync')
+    },
+    reportActivity(state) {
+      return request(baseUrl, 'PUT', '/teams/activity', { body: { state } })
     },
     updateSettings(body) {
       return request<TeamsSettingsUpdateResponse>(baseUrl, 'POST', '/teams/settings', { body })

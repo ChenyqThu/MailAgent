@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from src.teams import sync_worker
 from src.teams.bridge_client import TeamsBridgeClient
-from src.teams.constants import BACKFILL_MAX_REQUESTS
+from src.teams.constants import (
+    ACTIVITY_REPORT_TTL_MS,
+    ACTIVITY_SYNC_STATE_KEY,
+    BACKFILL_MAX_REQUESTS,
+)
 from src.teams.db import TeamsDb
 from src.teams.people_resolver import TeamsPeopleResolver
 from src.teams.repository import TeamsRepository
@@ -43,6 +50,47 @@ def test_adaptive_intervals_and_default_policies() -> None:
     assert compute_default_sync_policy(chat_type="channel", is_followed=True) == "full"
     assert compute_default_sync_policy(chat_type="oneOnOne", is_muted=True) == "metadata_only"
     assert compute_default_sync_policy(chat_type="group", is_hidden=True) == "metadata_only"
+
+
+def _idle_worker(tmp_path: Path) -> tuple[TeamsRepository, TeamsSyncWorker]:
+    repo = TeamsRepository(TeamsDb(str(tmp_path / "teams_store.db")))
+    worker = TeamsSyncWorker(
+        cfg=SimpleNamespace(teams_enabled=True),
+        repo=repo,
+        bridge=TeamsBridgeClient(port=18790),
+    )
+    return repo, worker
+
+
+def _report_activity(repo: TeamsRepository, state: str, *, age_ms: int = 0) -> None:
+    at_ms = int(time.time() * 1000) - age_ms
+    repo.set_sync_state(ACTIVITY_SYNC_STATE_KEY, json.dumps({"state": state, "atMs": at_ms}))
+
+
+def test_poll_interval_follows_reported_activity_until_it_goes_stale(tmp_path: Path) -> None:
+    repo, worker = _idle_worker(tmp_path)
+    assert worker.activity_state_provider() == "background"
+    _report_activity(repo, "foreground_teams")
+    assert worker.activity_state_provider() == "foreground_teams"
+    _report_activity(repo, "foreground_teams", age_ms=ACTIVITY_REPORT_TTL_MS + 1000)
+    assert worker.activity_state_provider() == "background"
+    repo.set_sync_state(ACTIVITY_SYNC_STATE_KEY, "not json")
+    assert worker.activity_state_provider() == "background"
+
+
+@pytest.mark.asyncio
+async def test_opening_teams_cuts_short_a_background_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, worker = _idle_worker(tmp_path)
+    monkeypatch.setattr(sync_worker, "_ACTIVITY_CHECK_SEC", 0.01)
+    monkeypatch.setattr(sync_worker, "POLL_INTERVAL_FOREGROUND_TEAMS_SEC", 0.05)
+
+    waiting = asyncio.create_task(worker._wait_for_next_cycle())
+    await asyncio.sleep(0.1)
+    assert not waiting.done()
+    _report_activity(repo, "foreground_teams")
+    await asyncio.wait_for(waiting, timeout=2.0)
 
 
 @pytest.mark.asyncio

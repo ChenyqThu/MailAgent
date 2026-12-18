@@ -24,6 +24,7 @@ TeamsConversationFilter = Literal[
 TeamsSyncPolicy = Literal["full", "mentions_only", "metadata_only", "ignored"]
 TeamsAiPolicy = Literal["enabled", "disabled"]
 TeamsMessageLayout = Literal["split", "left"]
+TeamsActivityState = Literal["foreground_teams", "foreground_other", "background"]
 TeamsMessageKind = Literal["user", "system", "call", "card", "bot"]
 TeamsAttachmentKind = Literal["image", "file", "card", "sticker", "recording", "link"]
 TeamsMentionType = Literal["person", "everyone", "team", "channel", "tag", "bot"]
@@ -109,6 +110,21 @@ class TeamsStatusData(BaseModel):
     authDaysLeft: Optional[float] = None
     bridgePort: int
     queueDepth: Optional[TeamsQueueDepthDto] = None
+
+
+class TeamsActivityBody(BaseModel):
+    """Request body for `PUT /api/teams/activity`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: TeamsActivityState
+
+
+class TeamsActivityData(BaseModel):
+    """Payload for `PUT /api/teams/activity`."""
+
+    state: TeamsActivityState
+    pollIntervalSec: float
 
 
 class TeamsSyncNowData(BaseModel):

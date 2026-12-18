@@ -42,7 +42,7 @@ import { resetFailedTeamsAvatarCache, useTeamsWorkspace } from '@shared/state/te
 import { useTeamsReauthStore } from '@shared/state/teams-reauth'
 import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
 
-import { useTeamsIpcStatus, useTeamsStatus } from './hooks'
+import { TEAMS_LOCAL_REFRESH_MS, useTeamsIpcStatus, useTeamsStatus } from './hooks'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsChannelsPopover } from './TeamsChannelsPopover'
 import { cleanTeamsHumanLabel, redactTeamsSensitiveUrls } from './teamsMessageHelpers'
@@ -295,8 +295,8 @@ export function TeamsConversationList(): React.ReactElement {
     queryKey: qk.teams.conversations(filter, ''),
     queryFn: () => api.listConversations({ filter, limit: 100 }),
     enabled: teamsEnabled,
-    staleTime: 10_000,
-    refetchInterval: !syncPaused && teamsEnabled ? 20_000 : false,
+    staleTime: TEAMS_LOCAL_REFRESH_MS,
+    refetchInterval: !syncPaused && teamsEnabled ? TEAMS_LOCAL_REFRESH_MS : false,
     refetchIntervalInBackground: false
   })
 

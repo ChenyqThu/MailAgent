@@ -284,6 +284,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_SetAIFieldsResult_: SuccessEnvelopeSetAIFieldsResult
   SuccessEnvelope_SkillManifest_: SuccessEnvelopeSkillManifest
   SuccessEnvelope_SystemAlertsData_: SuccessEnvelopeSystemAlertsData
+  SuccessEnvelope_TeamsActivityData_: SuccessEnvelopeTeamsActivityData
   SuccessEnvelope_TeamsAttachmentReadData_: SuccessEnvelopeTeamsAttachmentReadData
   SuccessEnvelope_TeamsAttachmentStageData_: SuccessEnvelopeTeamsAttachmentStageData
   SuccessEnvelope_TeamsAttentionItemDto_: SuccessEnvelopeTeamsAttentionItemDto
@@ -6712,6 +6713,24 @@ export interface SystemAlertItem {
   title: string
   message: string
   ts?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTeamsActivityData {
+  status?: 'success'
+  schema_version?: number
+  data: TeamsActivityData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Payload for `PUT /api/teams/activity`.
+ */
+export interface TeamsActivityData {
+  state: 'foreground_teams' | 'foreground_other' | 'background'
+  pollIntervalSec: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTeamsAttachmentReadData {

@@ -18,11 +18,13 @@ from loguru import logger
 
 from src.teams.bridge_client import TeamsBridgeClient, TeamsBridgeError
 from src.teams.constants import (
+    ACTIVITY_REPORT_TTL_MS,
     ACTIVITY_STATE_BACKGROUND,
     ACTIVITY_STATE_FOREGROUND_OTHER,
     ACTIVITY_STATE_FOREGROUND_TEAMS,
     ACTIVITY_STATE_IDLE_OR_BATTERY,
     ACTIVITY_STATE_SLEEP,
+    ACTIVITY_SYNC_STATE_KEY,
     BACKFILL_1ON1_DAYS,
     BACKFILL_1ON1_MAX_MESSAGES,
     BACKFILL_CHANNEL_DAYS,
@@ -53,12 +55,15 @@ from src.teams.normalizer import (
 from src.teams.people_resolver import TeamsPeopleResolver
 from src.teams.repository import TeamsRepository
 
+_ACTIVITY_CHECK_SEC = 2.0
 _RETENTION_PRUNE_INTERVAL_MS = 3600 * 1000
 _MEETING_LINK_INTERVAL_MS = 15 * 60 * 1000
 _CSA_SYNC_INTERVAL_MS = 30 * 60 * 1000
 _ROSTER_RETRY_INTERVAL_MS = 24 * 3600 * 1000
 _QUIET_RECONCILE_MIN_AGE_MS = 60 * 1000
 _QUIET_RECONCILE_BATCH_LIMIT = 3
+# Independent of the poll interval, so faster polling does not multiply these requests.
+_QUIET_RECONCILE_SPACING_MS = 55 * 1000
 _TRANSCRIPT_WINDOW_MS = 48 * 3600 * 1000
 _TRANSCRIPT_COOLDOWN_MS = 6 * 3600 * 1000
 _CONTACT_PROJECTION_INTERVAL_MS = 6 * 3600 * 1000
@@ -362,11 +367,12 @@ class TeamsSyncWorker:
             getattr(cfg, "sync_store_db_path", None)
             or (repo.sync_store_db_path if repo is not None else None)
         )
-        self.activity_state_provider = activity_state_provider or (lambda: ACTIVITY_STATE_BACKGROUND)
+        self.activity_state_provider = activity_state_provider or self._reported_activity_state
         self.backfill_min_spacing_sec = float(backfill_min_spacing_sec)
         self.backfill_max_requests = int(backfill_max_requests)
         self._stop = asyncio.Event()
         self._was_sleeping = False
+        self._last_quiet_reconcile_ms: Optional[int] = None
 
     @property
     def repo(self) -> TeamsRepository:
@@ -483,6 +489,36 @@ class TeamsSyncWorker:
                 logger.debug(f"[teams-sync] failed reading teams.enabled state: {exc}")
         return bool(getattr(self.cfg, "teams_enabled", False))
 
+    def _reported_activity_state(self) -> str:
+        """What the app last said the user is looking at; background once the report is stale."""
+        try:
+            raw = self.repo.get_sync_state(ACTIVITY_SYNC_STATE_KEY)
+            report = json.loads(raw) if raw else {}
+            if _now_ms() - int(report["atMs"]) <= ACTIVITY_REPORT_TTL_MS:
+                return str(report["state"])
+        except (KeyError, TypeError, ValueError):
+            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug(f"[teams-sync] failed reading activity state: {exc}")
+        return ACTIVITY_STATE_BACKGROUND
+
+    async def _wait_for_next_cycle(self) -> None:
+        """Wait out the poll interval, re-reading it so opening Teams shortens a wait in progress."""
+        started = time.monotonic()
+        while not self._stop.is_set():
+            interval = compute_poll_interval(self.activity_state_provider())
+            if interval is None:
+                return
+            remaining = interval - (time.monotonic() - started)
+            if remaining <= 0:
+                return
+            try:
+                await asyncio.wait_for(
+                    self._stop.wait(), timeout=min(remaining, _ACTIVITY_CHECK_SEC)
+                )
+            except asyncio.TimeoutError:
+                pass
+
     def _retention_days(self) -> Optional[int]:
         if self._repo is not None or (self._db_path and Path(self._db_path).is_file()):
             try:
@@ -560,9 +596,7 @@ class TeamsSyncWorker:
                     was_enabled = True
                     logged_waiting = False
 
-                state = self.activity_state_provider()
-                interval = compute_poll_interval(state)
-                if interval is None:
+                if compute_poll_interval(self.activity_state_provider()) is None:
                     self._was_sleeping = True
                     try:
                         await asyncio.wait_for(self._stop.wait(), timeout=30.0)
@@ -581,11 +615,7 @@ class TeamsSyncWorker:
                 except Exception as exc:  # noqa: BLE001
                     logger.error(f"[teams-sync] cycle error: {exc}")
 
-                try:
-                    await asyncio.wait_for(self._stop.wait(), timeout=interval)
-                    break
-                except asyncio.TimeoutError:
-                    pass
+                await self._wait_for_next_cycle()
         finally:
             await self.bridge.aclose()
             logger.info("[teams-sync] worker stopped")
@@ -898,7 +928,12 @@ class TeamsSyncWorker:
                 )
 
             # 4a. Rotating quiet-chat syncState reconciliation (edits & recalls without newer last_message_id)
-            if not aborted_early:
+            quiet_due = (
+                self._last_quiet_reconcile_ms is None
+                or ts - self._last_quiet_reconcile_ms >= _QUIET_RECONCILE_SPACING_MS
+            )
+            if not aborted_early and quiet_due:
+                self._last_quiet_reconcile_ms = ts
                 quiet_cands = self.repo.list_quiet_reconcile_candidates(
                     account_id,
                     exclude_ids=sorted(seen_changed_cids),

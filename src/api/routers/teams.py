@@ -43,6 +43,8 @@ from src.api.deps import get_settings
 from src.api.schemas.envelope import SuccessEnvelope
 from src.api.schemas.teams import (
     TeamsAccountSummaryDto,
+    TeamsActivityBody,
+    TeamsActivityData,
     TeamsAddMembersBody,
     TeamsAttachmentDto,
     TeamsAttachmentReadBody,
@@ -1433,6 +1435,30 @@ async def trigger_teams_sync(
         request=request,
         source="sqlite",
     )
+
+
+@router.put(
+    "/activity",
+    response_model=SuccessEnvelope[TeamsActivityData],
+)
+async def report_teams_activity(
+    body: TeamsActivityBody,
+    request: Request,
+    repo: "TeamsRepository" = Depends(get_teams_repo),
+) -> Any:
+    """Record what the user is looking at; the sync worker picks its poll interval from it."""
+    from src.teams.constants import ACTIVITY_SYNC_STATE_KEY  # noqa: PLC0415
+    from src.teams.sync_worker import compute_poll_interval  # noqa: PLC0415
+
+    await asyncio.to_thread(
+        repo.set_sync_state,
+        ACTIVITY_SYNC_STATE_KEY,
+        json.dumps({"state": body.state, "atMs": int(time.time() * 1000)}),
+    )
+    data = TeamsActivityData(
+        state=body.state, pollIntervalSec=compute_poll_interval(body.state)
+    ).model_dump()
+    return success_payload(data, request=request, source="sqlite")
 
 
 @router.post(

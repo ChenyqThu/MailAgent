@@ -1,14 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 
 import {
   getTeamsApi,
   getTeamsPreloadApi,
+  type TeamsActivityState,
   type TeamsIpcStatus,
   type TeamsStatusResponse
 } from '@shared/api/teams'
 import { caps } from '@shared/lib/caps'
 import { qk } from '@shared/lib/queryKeys'
+import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
 
 /**
  * Pure Electron IPC status probe (ZERO network calls).
@@ -94,4 +96,36 @@ export function useTeamsStatus(opts?: {
       typeof intervalOpt === 'function' ? (query) => intervalOpt(query.state.data) : intervalOpt,
     refetchIntervalInBackground: false
   })
+}
+
+/** How often the open Teams page re-reads the local store (loopback SQLite, no Teams traffic). */
+export const TEAMS_LOCAL_REFRESH_MS = 5_000
+
+/** Half of the backend's expiry window (ACTIVITY_REPORT_TTL_MS), so one lost report is harmless. */
+const ACTIVITY_HEARTBEAT_MS = 60_000
+
+function subscribeVisibility(onChange: () => void): () => void {
+  document.addEventListener('visibilitychange', onChange)
+  return () => document.removeEventListener('visibilitychange', onChange)
+}
+
+/** Tells the backend what the user is looking at, so new messages arrive faster on the Teams page. */
+export function useReportTeamsActivity(enabled: boolean): void {
+  const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden)
+  const onTeamsPage = useTabWorkspace((s) => s.active === MAIN_SLOT && s.mainPage === 'teams')
+  const state: TeamsActivityState = !visible
+    ? 'background'
+    : onTeamsPage
+      ? 'foreground_teams'
+      : 'foreground_other'
+
+  useEffect(() => {
+    if (!enabled) return
+    // Best effort: without a report the backend falls back to its background interval.
+    const report = (): void => void getTeamsApi().reportActivity(state).catch(() => {})
+    report()
+    if (state === 'background') return
+    const timer = window.setInterval(report, ACTIVITY_HEARTBEAT_MS)
+    return () => window.clearInterval(timer)
+  }, [enabled, state])
 }

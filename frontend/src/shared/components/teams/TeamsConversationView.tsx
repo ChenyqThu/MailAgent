@@ -61,7 +61,7 @@ import {
 } from '@shared/state/ai-chat-panel'
 import { toastSuccess } from '@shared/state/toast'
 
-import { useTeamsStatus } from './hooks'
+import { TEAMS_LOCAL_REFRESH_MS, useTeamsStatus } from './hooks'
 import { TeamsAiSidebar } from './TeamsAiSidebar'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsComposer } from './TeamsComposer'
@@ -404,8 +404,10 @@ function TeamsConversationViewInner({
       }),
     staleTime: 10_000,
     refetchInterval: (query) => {
-      const stillHasNewer = query.state.data?.hasNewer ?? false
-      return canPoll && !stillHasNewer ? 15_000 : false
+      const data = query.state.data
+      if (!canPoll || data?.hasNewer) return false
+      // A non-null bridgeStatus means this read also goes to Teams, so keep it infrequent.
+      return data && data.bridgeStatus === null ? TEAMS_LOCAL_REFRESH_MS : 15_000
     },
     refetchIntervalInBackground: false
   })

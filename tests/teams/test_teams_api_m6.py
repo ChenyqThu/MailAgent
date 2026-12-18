@@ -37,6 +37,7 @@ from src.teams.contacts_projection import TeamsContactProjection  # noqa: E402
 from src.teams.db import TeamsDb, teams_db_for  # noqa: E402
 from src.teams.meetings import TeamsMeetingLinker  # noqa: E402
 from src.teams.repository import TeamsRepository  # noqa: E402
+from src.teams.sync_worker import TeamsSyncWorker  # noqa: E402
 
 ACCOUNT_ID = "tid-1:8:orgid:11111111-1111-1111-1111-111111111111"
 SELF_MRI = "8:orgid:11111111-1111-1111-1111-111111111111"
@@ -853,3 +854,18 @@ def test_media_fetch_returns_410_when_message_recalled_mid_download(
     media_dir = Path(cfg.sync_store_db_path).parent / "teams_media"
     if media_dir.exists():
         assert list(media_dir.rglob(f"*{att_id}*")) == []
+
+
+def test_reported_activity_sets_the_sync_workers_poll_interval(m6_env: tuple[Any, ...]) -> None:
+    client, repo = m6_env[0], m6_env[1]
+    for state, interval in (
+        ("foreground_teams", 15.0),
+        ("foreground_other", 30.0),
+        ("background", 60.0),
+    ):
+        res = client.put("/api/teams/activity", json={"state": state})
+        assert res.status_code == 200
+        assert res.json()["data"] == {"state": state, "pollIntervalSec": interval}
+        worker = TeamsSyncWorker(cfg=_StubConfig(""), repo=repo, bridge=_FakeM6Bridge())
+        assert worker.activity_state_provider() == state
+    assert client.put("/api/teams/activity", json={"state": "sleep"}).status_code == 422
