@@ -2651,7 +2651,7 @@
         "editScopes": "Edit permissions",
         "scopesUpdated": "Updated permissions for “{label}”",
         "updateScopesFailed": "Failed to update permissions",
-        "customScopes": "Permissions: {scopes}. This key was created from the command line; its permission set cannot be changed here.",
+        "customScopes": "Permissions: {scopes}.",
         "state": {
           "revoked": "revoked",
           "expired": "expired"

@@ -5,7 +5,7 @@
 //      密钥 / 工具 / 调用记录三块**不发请求**。
 //   2. 新建 / 修改权限共用一个弹窗：基础档默认「只读」、额外写权限默认不勾；额外写权限的
 //      列表来自 `/scope-options`（前端不手抄 scope），高风险项用警示色；修改模式预填并走 PATCH；
-//      命令行建的 custom 密钥没有修改入口。
+//      自定义组合的密钥直接进逐项细选，预填现有权限。
 //   3. 明文只在「密钥已生成」弹窗里出现；关闭后 DOM 里不再有，列表接口也不带明文 ⇒ 取不回。
 //   4. 三个复制按钮写进剪贴板的都是真实明文；Notion 配置用公网地址，HTTP 客户端配置用本机地址。
 //   5. 轮换复用同一个弹窗；吊销必须先过确认。
@@ -425,26 +425,55 @@ describe('修改权限', () => {
     }
   })
 
-  test('命令行建的 custom 密钥没有修改入口，权限按中文名列出', async () => {
+  test('自定义组合的密钥可以逐项改权限：预填现有权限，只提交改动后的 scopes', async () => {
     setEnv({})
-    mcpApi.listKeys.mockResolvedValue([
-      makeKey({
-        scopes: ['email:read', 'attachment:read', 'email:draft'],
-        preset: 'drafter',
-        base: null,
-        extra: [],
-        custom: true
+    const updateKeyPolicy = vi.fn()
+    const key = makeKey({
+      scopes: ['email:read', 'report:run', 'email:draft'],
+      preset: null,
+      base: null,
+      extra: [],
+      custom: true
+    })
+    updateKeyPolicy.mockResolvedValue(key)
+    Object.assign(mcpApi, { updateKeyPolicy })
+    mcpApi.getScopeOptions.mockResolvedValue({
+      ...SCOPE_OPTIONS,
+      read_scopes: ['email:read', 'teams:read'],
+      write_scopes: [
+        { scope: 'email:draft', risk: 'low' },
+        { scope: 'report:run', risk: 'low' }
+      ]
+    })
+    mcpApi.listKeys.mockResolvedValue([key])
+    try {
+      renderTab()
+      const note = await screen.findByTestId('mcp-key-custom-scopes')
+      expect(note.textContent).toBe('权限：读邮件、生成报告、起草回复。')
+      expect(screen.getByText(/mak_TEST… · 自定义/)).toBeTruthy()
+
+      fireEvent.click(screen.getByRole('button', { name: '修改权限' }))
+      const dialog = await screen.findByRole('dialog')
+      const readEmail = await within(dialog).findByRole<HTMLInputElement>('checkbox', {
+        name: '读邮件'
       })
-    ])
-    renderTab()
-    const note = await screen.findByTestId('mcp-key-custom-scopes')
-    expect(note.textContent).toBe(
-      '权限：读邮件、读附件、起草回复。这个密钥由命令行创建，权限组合无法在这里修改。'
-    )
-    expect(screen.getByText(/mak_TEST… · 自定义/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '修改权限' })).toBeNull()
-    // 其余操作照旧
-    expect(screen.getByRole('button', { name: '轮换' })).toBeTruthy()
+      expect(readEmail.checked).toBe(true)
+      const readTeams = within(dialog).getByRole<HTMLInputElement>('checkbox', {
+        name: '读 Teams'
+      })
+      expect(readTeams.checked).toBe(false)
+
+      fireEvent.click(readTeams)
+      fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
+      await waitFor(() =>
+        expect(updateKeyPolicy).toHaveBeenCalledWith('k1', {
+          scopes: ['email:read', 'report:run', 'email:draft', 'teams:read']
+        })
+      )
+      expect(mcpApi.updateKeyScopes).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(mcpApi, 'updateKeyPolicy')
+    }
   })
 
   test('停用工具列表按工具的中文标题列出，读屏也读标题，不露 mailagent_* 原始名', async () => {

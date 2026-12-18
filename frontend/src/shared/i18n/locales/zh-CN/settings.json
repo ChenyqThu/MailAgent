@@ -2651,7 +2651,7 @@
         "editScopes": "修改权限",
         "scopesUpdated": "已更新「{label}」的权限",
         "updateScopesFailed": "修改权限失败",
-        "customScopes": "权限：{scopes}。这个密钥由命令行创建，权限组合无法在这里修改。",
+        "customScopes": "权限：{scopes}。",
         "state": {
           "revoked": "已吊销",
           "expired": "已过期"

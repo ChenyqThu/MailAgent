@@ -56,8 +56,10 @@ export function KeyScopesDialog({
   const [label, setLabel] = React.useState('')
   const [base, setBase] = React.useState<McpKeyBase>(editing?.base ?? 'readonly')
   const [extra, setExtra] = React.useState<readonly string[]>(editing?.extra ?? [])
-  const [advancedOpen, setAdvancedOpen] = React.useState(false)
-  const [granularMode, setGranularMode] = React.useState(false)
+  // 自定义组合套不进基础档（如升级后基础档多了新的只读权限），直接进逐项细选，避免保存时丢权限。
+  const startGranular = editing?.custom ?? false
+  const [advancedOpen, setAdvancedOpen] = React.useState(startGranular)
+  const [granularMode, setGranularMode] = React.useState(startGranular)
   const [granularScopes, setGranularScopes] = React.useState<string[]>(
     editing ? [...editing.scopes] : []
   )
@@ -176,7 +178,9 @@ export function KeyScopesDialog({
             label.trim() !== '' ||
             base !== (editing?.base ?? 'readonly') ||
             extra.join() !== (editing?.extra ?? []).join() ||
-            granularMode ||
+            granularMode !== startGranular ||
+            (granularMode &&
+              [...granularScopes].sort().join() !== [...(editing?.scopes ?? [])].sort().join()) ||
             ttlDirty ||
             rpmDirty ||
             toolsDirty

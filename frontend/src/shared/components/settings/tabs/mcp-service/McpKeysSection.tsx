@@ -251,11 +251,9 @@ function KeyRow({
     >
       {apiKey.active ? (
         <div className="flex items-center gap-1.5">
-          {base != null ? (
-            <Button size="sm" variant="ghost" onClick={onEditScopes} disabled={busy}>
-              {t('settings.mcp.keys.editScopes')}
-            </Button>
-          ) : null}
+          <Button size="sm" variant="ghost" onClick={onEditScopes} disabled={busy}>
+            {t('settings.mcp.keys.editScopes')}
+          </Button>
           <Button size="sm" variant="ghost" onClick={onRotate} disabled={busy}>
             {t('settings.mcp.keys.rotate')}
           </Button>
