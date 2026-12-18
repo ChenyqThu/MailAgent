@@ -11,6 +11,7 @@ import { qk } from '@shared/lib/queryKeys'
 
 import { buildToolA2UIPayload, type TeamsSendApprovalCardProps } from '../a2ui'
 import { extractUrlsFromMarkdown } from '../security/hashTeamsOutbound'
+import { TeamsAttachmentNames } from './TeamsAttachmentNames'
 import {
   ApprovalActions,
   CardFrame,
@@ -149,6 +150,14 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
           ))}
         </span>
       )
+    })
+  }
+
+  if (data.attachments && data.attachments.length > 0) {
+    targetParams.push({
+      id: 'attachments',
+      label: t('chat.teamsSendApproval.attachments'),
+      value: <TeamsAttachmentNames sources={data.attachments} />
     })
   }
 

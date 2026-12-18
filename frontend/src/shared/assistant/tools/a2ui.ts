@@ -313,6 +313,24 @@ export interface SendApprovalCardProps {
   sendAt?: string | null
 }
 
+/** One entry of the Teams tools' `attachments` input. */
+export interface TeamsAttachmentSource {
+  kind: 'library' | 'email'
+  id: number
+}
+
+export function readTeamsAttachmentSources(raw: unknown): TeamsAttachmentSource[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((entry): TeamsAttachmentSource[] => {
+    const rec = asObj(entry)
+    if (typeof rec?.library_file_id === 'number') return [{ kind: 'library', id: rec.library_file_id }]
+    if (typeof rec?.email_attachment_id === 'number') {
+      return [{ kind: 'email', id: rec.email_attachment_id }]
+    }
+    return []
+  })
+}
+
 export interface TeamsSendApprovalCardProps {
   conversationId: string
   replyRootId?: number
@@ -330,6 +348,7 @@ export interface TeamsSendApprovalCardProps {
   readSourceLabels?: string[]
   detectedUrls?: string[]
   resolvedMentions?: Array<{ mri: string; displayName: string }>
+  attachments?: TeamsAttachmentSource[]
   audienceConfirmed?: boolean
   outboundId?: string | null
   clientMessageId?: string | null
@@ -871,6 +890,7 @@ export function buildToolA2UIPayload(
       readSourceLabels: readSourceLabels.length > 0 ? readSourceLabels : undefined,
       detectedUrls,
       resolvedMentions: resolvedMentions.length > 0 ? resolvedMentions : undefined,
+      attachments: readTeamsAttachmentSources(args.attachments),
       audienceConfirmed: result?.audience_confirmed === true,
       outboundId: asStr(result?.outbound_id) ?? null,
       clientMessageId: asStr(result?.client_message_id) ?? null,

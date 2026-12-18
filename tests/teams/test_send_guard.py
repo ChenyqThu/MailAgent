@@ -216,7 +216,7 @@ def test_ten_security_floors_for_proposals_and_approved_sends(tmp_path: Path) ->
             mentions=[{"mentionType": "person", "mri": OUTSIDER_MRI, "displayName": "Outsider"}],
         )
 
-    # Floor #7: forbid attachments on unattended agent proposals
+    # Floor #7: attachments must reference a valid staged file
     with pytest.raises(TeamsOutboundError, match="attachments"):
         store.enqueue_agent_proposal(
             ACCOUNT_ID,

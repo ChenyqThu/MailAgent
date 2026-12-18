@@ -879,3 +879,170 @@ async def test_round2_durable_quota_ledger_and_missing_transcript_conv(tmp_path)
             ctx=ctx,
         )
     assert q_err.value.code == "E_RATE_LIMIT_EXCEEDED"
+
+
+BOB_MRI = "8:orgid:33333333-3333-3333-3333-333333333333"
+CONV_BOB = (
+    "19:11111111-1111-1111-1111-111111111111_33333333-3333-3333-3333-333333333333@unq.gbl.spaces"
+)
+
+
+class _FakeBridge:
+    def __init__(self, *, ensure_error: Exception | None = None) -> None:
+        self.ensured: list[str] = []
+        self._ensure_error = ensure_error
+
+    async def search_people(self, query, *, limit, priority):
+        return {
+            "results": [
+                {"mri": BOB_MRI, "displayName": "Bob Li", "email": "bob@example.com", "jobTitle": "PM"},
+                {"mri": SELF_MRI, "displayName": "Self User", "email": "self@example.com"},
+                {"mri": "8:teamsvisitor:abc", "displayName": "Bob Guest"},
+            ]
+        }
+
+    async def ensure_one_on_one(self, conversation_id):
+        if self._ensure_error is not None:
+            raise self._ensure_error
+        self.ensured.append(conversation_id)
+        return {"conversationId": conversation_id, "created": True}
+
+
+async def _send(ctx, conversation_id, tool="teams_send_message", body="Hi Bob"):
+    return await invoke_skill(
+        _principal("teams:read", "teams:draft", "teams:write"),
+        "teams",
+        tool,
+        {"conversation_id": conversation_id, "body_markdown": body},
+        confirm=True,
+        ctx=ctx,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "status"), [("teams_send_message", "queued"), ("teams_draft_reply", "proposed")]
+)
+async def test_teams_people_search_then_message_person_without_chat(tmp_path, tool, status):
+    cfg, _ctx, repo = _seed_teams_env(tmp_path)
+    bridge = _FakeBridge()
+    ctx = SkillContext(config=cfg, teams_bridge=bridge)
+
+    found = await invoke_skill(
+        _principal("teams:read"), "teams", "teams_people_search", {"query": "Bob"}, ctx=ctx
+    )
+    assert found["directory_included"] is True
+    by_name = {p["display_name"]: p for p in found["items"]}
+    assert by_name["Self User"]["conversation_id"] is None
+    assert by_name["Bob Li"]["conversation_id"] == CONV_BOB
+    assert by_name["Bob Li"]["has_existing_chat"] is False
+    assert by_name["Bob Guest"]["conversation_id"] is None
+    assert bridge.ensured == []
+
+    res = await _send(ctx, CONV_BOB, tool)
+    assert res["status"] == status
+    assert res["conversation_id"] == CONV_BOB
+    assert res["conversation_title"] == "Bob Li"
+    assert bridge.ensured == [CONV_BOB]
+    assert repo.get_conversation(CONV_BOB)["chat_type"] == "oneOnOne"
+
+    await _send(ctx, CONV_BOB, tool, body="One more thing")
+    assert bridge.ensured == [CONV_BOB]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "conversation_id",
+    [
+        CONV_BOB,  # never returned by a search, so the person is unknown
+        "19:22222222-2222-2222-2222-222222222222_33333333-3333-3333-3333-333333333333@unq.gbl.spaces",
+        "19:unknown@thread.v2",
+    ],
+)
+async def test_teams_send_rejects_conversations_it_cannot_open(tmp_path, conversation_id):
+    cfg, _ctx, repo = _seed_teams_env(tmp_path)
+    bridge = _FakeBridge()
+    with pytest.raises(SkillError) as ei:
+        await _send(SkillContext(config=cfg, teams_bridge=bridge), conversation_id)
+    assert ei.value.code == "E_NOT_FOUND"
+    assert "teams_people_search" in ei.value.hint
+    assert bridge.ensured == []
+    assert repo.get_conversation(conversation_id) is None
+
+
+@pytest.mark.asyncio
+async def test_teams_send_to_new_person_reports_bridge_auth_failure(tmp_path):
+    from src.teams.bridge_client import TeamsBridgeError
+
+    cfg, _ctx, repo = _seed_teams_env(tmp_path)
+    repo.upsert_person_cache([{"mri": BOB_MRI, "display_name": "Bob Li"}])
+    bridge = _FakeBridge(ensure_error=TeamsBridgeError("AUTH_REQUIRED", "expired", http_status=401))
+    with pytest.raises(SkillError) as ei:
+        await _send(SkillContext(config=cfg, teams_bridge=bridge), CONV_BOB)
+    assert ei.value.code == "E_AUTH_FAILED"
+    assert repo.get_conversation(CONV_BOB) is None
+
+
+def _with_library_file(ctx, monkeypatch, tmp_path, name="plan.pdf", content=b"plan"):
+    path = tmp_path / name
+    path.write_bytes(content)
+    library = SimpleNamespace(
+        stream_target=lambda file_id: (str(path), name, "application/octet-stream", len(content))
+    )
+    monkeypatch.setattr(ctx, "library_service", lambda: library)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool", ["teams_send_message", "teams_draft_reply"])
+async def test_teams_outbound_attaches_library_file(tmp_path, monkeypatch, tool):
+    from src.services.compose_staging import read_staged
+
+    cfg, ctx, _repo = _seed_teams_env(tmp_path)
+    _with_library_file(ctx, monkeypatch, tmp_path)
+    res = await invoke_skill(
+        _principal("teams:draft", "teams:write", "library:read"),
+        "teams",
+        tool,
+        {
+            "conversation_id": CONV_GROUP,
+            "body_markdown": "Plan attached",
+            "attachments": [{"library_file_id": 5}],
+        },
+        confirm=True,
+        ctx=ctx,
+    )
+    assert [a["filename"] for a in res["attachments"]] == ["plan.pdf"]
+    stored = ctx.teams_outbound_store().get_outbound(res["outbound_id"])["attachments"]
+    assert read_staged(cfg, stored[0]["stageId"])[1] == b"plan"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("conversation_id", "scopes", "attachment", "code"),
+    [
+        (CONV_GROUP, ["library:read"], {"email_attachment_id": 5}, "E_AUTH_FAILED"),
+        (CONV_GROUP, ["attachment:read"], {"library_file_id": 5}, "E_AUTH_FAILED"),
+        (CONV_CHANNEL, ["library:read"], {"library_file_id": 5}, "E_CHANNEL_FILE_UNSUPPORTED"),
+        (CONV_GROUP, ["library:read", "attachment:read"], {}, "E_INVALID_ARG"),
+    ],
+)
+async def test_teams_send_refuses_attachment(
+    tmp_path, monkeypatch, conversation_id, scopes, attachment, code
+):
+    _cfg, ctx, _repo = _seed_teams_env(tmp_path)
+    _with_library_file(ctx, monkeypatch, tmp_path)
+    with pytest.raises(SkillError) as ei:
+        await invoke_skill(
+            _principal("teams:write", *scopes),
+            "teams",
+            "teams_send_message",
+            {
+                "conversation_id": conversation_id,
+                "body_markdown": "Plan attached",
+                "attachments": [attachment],
+            },
+            confirm=True,
+            ctx=ctx,
+        )
+    assert ei.value.code == code
+    assert ctx.teams_outbound_store().list_outbound(conversation_id) == []

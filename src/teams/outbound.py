@@ -53,19 +53,15 @@ _STAGE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
+# Sent inside the message body; every other type goes out as a OneDrive file attachment.
+INLINE_IMAGE_MIMES = frozenset(("image/png", "image/jpeg", "image/gif", "image/webp"))
+
+
 def _normalize_staged_attachments(
     attachments: Sequence[dict[str, Any]],
-    *,
-    origin: str,
 ) -> list[dict[str, Any]]:
     if not attachments:
         return []
-    if origin == "agent":
-        raise TeamsOutboundError(
-            "E_AGENT_ATTACHMENTS_FORBIDDEN",
-            "agent-originated Teams messages cannot include attachments in v1",
-            http_status=403,
-        )
     out: list[dict[str, Any]] = []
     for att in attachments:
         if not isinstance(att, dict):
@@ -185,7 +181,7 @@ class TeamsOutboundStore:
 
         clamped_delay = max(0, min(int(delay_seconds), MAX_DELAY_SECONDS))
         outbound_id = str(uuid.uuid4())
-        norm_attachments = _normalize_staged_attachments(attachments, origin="user")
+        norm_attachments = _normalize_staged_attachments(attachments)
         attachments_json = json.dumps(norm_attachments, ensure_ascii=False, separators=(",", ":"))
 
         with self.db.transaction() as conn:
@@ -431,6 +427,9 @@ class TeamsOutboundStore:
             mentions_json = json.dumps(
                 evaluation.resolved_mentions, ensure_ascii=False, separators=(",", ":")
             )
+            attachments_json = json.dumps(
+                _normalize_staged_attachments(attachments), ensure_ascii=False, separators=(",", ":")
+            )
             row = conn.execute(
                 """
                 INSERT INTO teams_outbound (
@@ -439,7 +438,7 @@ class TeamsOutboundStore:
                     mentions_json, attachments_json, origin, origin_run_id,
                     read_sources_json, content_hash, status,
                     created_at_ms, updated_at_ms
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', 'agent', ?, ?, ?, 'proposed', ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'agent', ?, ?, ?, 'proposed', ?, ?)
                 RETURNING *
                 """,
                 (
@@ -451,6 +450,7 @@ class TeamsOutboundStore:
                     int(quoted_message_id) if quoted_message_id is not None else None,
                     str(body_markdown),
                     mentions_json,
+                    attachments_json,
                     origin_run_id,
                     read_sources_json,
                     evaluation.content_hash,
@@ -670,7 +670,7 @@ class TeamsOutboundStore:
         clamped_delay = max(0, min(int(delay_seconds), MAX_DELAY_SECONDS))
         outbound_id = str(uuid.uuid4())
         client_message_id = generate_client_message_id(ts)
-        norm_attachments = _normalize_staged_attachments(attachments, origin=origin)
+        norm_attachments = _normalize_staged_attachments(attachments)
         mentions_json = json.dumps(list(mentions), ensure_ascii=False, separators=(",", ":"))
         attachments_json = json.dumps(norm_attachments, ensure_ascii=False, separators=(",", ":"))
         read_sources_json = json.dumps(
@@ -1400,17 +1400,10 @@ class TeamsOutboundWorker:
         raw_attachments = item.get("attachments") or []
 
         uploaded_files: list[dict[str, Any]] = []
+        inline_images: list[dict[str, Any]] = []
         consumed_stage_ids: list[str] = []
 
         if raw_attachments:
-            if item.get("origin") == "agent":
-                store.mark_failed(
-                    outbound_id,
-                    error_code="E_AGENT_ATTACHMENTS_FORBIDDEN",
-                    error_message="agent-originated Teams messages cannot include attachments in v1",
-                    now_ms=self._now_ms(),
-                )
-                return
             for att in raw_attachments:
                 att_identity = await self._verify_dispatch_identity(store, item, bridge)
                 if att_identity is None:
@@ -1434,7 +1427,7 @@ class TeamsOutboundWorker:
                         now_ms=self._now_ms(),
                     )
                     return
-                staged_name, staged_bytes, _mime = staged
+                staged_name, staged_bytes, staged_mime = staged
                 actual_sha = hashlib.sha256(staged_bytes).hexdigest().lower()
                 if not hmac.compare_digest(actual_sha, expected_sha):
                     store.mark_failed(
@@ -1456,16 +1449,35 @@ class TeamsOutboundWorker:
                     )
                     return
 
+                identity_kwargs = {
+                    "expected_user_mri": att_identity["expected_user_mri"],
+                    "expected_tenant_id": att_identity["expected_tenant_id"],
+                    "expected_session_generation": att_identity["expected_session_generation"],
+                }
+                if staged_mime in INLINE_IMAGE_MIMES:
+                    try:
+                        inline_images.append(
+                            await bridge.upload_inline_image(conv_id, str(file_path), **identity_kwargs)
+                        )
+                        consumed_stage_ids.append(stage_id)
+                        continue
+                    except TeamsBridgeError as exc:
+                        if conv_id.endswith("@thread.tacv2"):  # channels cannot take files
+                            store.mark_failed(
+                                outbound_id,
+                                error_code=exc.code,
+                                error_message=exc.message,
+                                now_ms=self._now_ms(),
+                            )
+                            return
+                        logger.warning(
+                            f"[teams-outbound] inline image upload failed [{exc.code}], "
+                            f"sending it as a file instead: {exc.message}"
+                        )
+
                 try:
                     upload_kwargs = self._filter_supported_kwargs(
-                        bridge.upload_chat_file,
-                        {
-                            "expected_user_mri": att_identity["expected_user_mri"],
-                            "expected_tenant_id": att_identity["expected_tenant_id"],
-                            "expected_session_generation": att_identity[
-                                "expected_session_generation"
-                            ],
-                        },
+                        bridge.upload_chat_file, identity_kwargs
                     )
                     upload_resp = await bridge.upload_chat_file(
                         conv_id, str(file_path), staged_name, **upload_kwargs
@@ -1512,6 +1524,7 @@ class TeamsOutboundWorker:
                     "quoted_timestamp_label": quote_ctx.get("timestampLabel") if quote_ctx else None,
                     "mentions": mentions,
                     "files": uploaded_files or None,
+                    "inline_images": inline_images or None,
                     "expected_user_mri": send_identity["expected_user_mri"],
                     "expected_tenant_id": send_identity["expected_tenant_id"],
                     "expected_session_generation": send_identity[

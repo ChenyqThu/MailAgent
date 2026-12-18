@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import mimetypes
+import os
 import re
 import shutil
 import time
@@ -44,7 +45,7 @@ def staging_root(cfg: "Config") -> Path:
 
 def guess_mime(filename: str) -> str:
     """按扩展名猜 MIME, 兜底 application/octet-stream (仅标准库, 不引依赖)。"""
-    mime, _ = mimetypes.guess_type(filename)
+    mime, _ = mimetypes.guess_type(filename, strict=False)  # 严格表不含 image/webp
     return mime or "application/octet-stream"
 
 
@@ -98,6 +99,17 @@ def discard_staged(cfg: "Config", stage_id: str) -> None:
             shutil.rmtree(target_dir)
         except OSError as e:
             logger.warning(f"[compose-staging] discard {stage_id} failed: {e}")
+
+
+def retain_staged(cfg: "Config", stage_id: str, ttl_seconds: int) -> None:
+    """把一个暂存目录的保留时长改为从现在起 ``ttl_seconds``（``sweep_stale`` 按 mtime 判过期）。"""
+    if not _STAGE_ID_RE.fullmatch(stage_id or ""):
+        return
+    mtime = time.time() + ttl_seconds - STAGING_TTL_SECONDS
+    try:
+        os.utime(staging_root(cfg) / stage_id, (mtime, mtime))
+    except OSError as e:
+        logger.warning(f"[compose-staging] retain {stage_id} failed: {e}")
 
 
 def sweep_stale(cfg: "Config", ttl_seconds: int = STAGING_TTL_SECONDS) -> int:

@@ -408,4 +408,79 @@ describe('M5 staged attachment upload & TEAMS_UPLOAD_ROOTS symlink hardening', (
       roles: ['read']
     })
   })
+
+  it('uploads an inline image to the media store and references it below the escaped text', async () => {
+    const stageDir = join(stagingRoot, 'ffeeddccbbaa99887766554433221100')
+    mkdirSync(stageDir, { recursive: true })
+    const stagedFile = join(stageDir, 'shot.png')
+    writeFileSync(stagedFile, 'png-bytes')
+
+    const recorded: RecordedUploadRequest[] = []
+    setSchedulerForTests(
+      new OutboundScheduler({
+        refillRatePerSec: 100,
+        burst: 20,
+        hostMinSpacingMs: { middleTier: 0, chatsvc: 0, substrate: 0, graph: 0, auth: 0 },
+        fetchFn: async (input, init) => {
+          const url = String(input)
+          recorded.push({
+            url,
+            method: init?.method ?? 'GET',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            bodyText:
+              init?.body instanceof Uint8Array
+                ? Buffer.from(init.body).toString('utf8')
+                : String(init?.body ?? '')
+          })
+          const payload = url.endsWith('/v1/objects/') ? { id: '0-cus-d1-abcdef' } : {}
+          return new Response(JSON.stringify(payload), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        }
+      })
+    )
+    const post = async (path: string, body: unknown): Promise<Response> =>
+      fetch(`http://127.0.0.1:${port}${path}`, {
+        method: 'POST',
+        headers: { 'X-MailAgent-Local-Token': localToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+
+    const upload = await post('/internal/v1/files/upload-inline-image', {
+      conversationId: oneOnOneConvId,
+      filePath: stagedFile
+    })
+    const image = ((await upload.json()) as { data: { objectId: string; url: string } }).data
+    expect(image).toMatchObject({
+      objectId: '0-cus-d1-abcdef',
+      url: 'https://us-api.asm.skype.com/v1/objects/0-cus-d1-abcdef/views/imgo'
+    })
+    expect(recorded.map((r) => `${r.method} ${r.url}`)).toEqual([
+      'POST https://us-prod.asyncgw.teams.microsoft.com/v1/objects/',
+      'PUT https://us-prod.asyncgw.teams.microsoft.com/v1/objects/0-cus-d1-abcdef/content/imgpsh'
+    ])
+    expect(JSON.parse(recorded[0].bodyText).permissions).toEqual({ [oneOnOneConvId]: ['read'] })
+    expect(recorded[1].bodyText).toBe('png-bytes')
+
+    const messagesPath = `/internal/v1/conversations/${encodeURIComponent(oneOnOneConvId)}/messages`
+    const sent = await post(messagesPath, {
+      clientMessageId: '1234567890',
+      content: 'a < b',
+      inlineImages: [image]
+    })
+    expect(sent.status).toBe(200)
+    const message = JSON.parse(recorded[2].bodyText) as { content: string; messagetype: string }
+    expect(message.messagetype).toBe('RichText/Html')
+    expect(message.content).toMatch(/a &lt; b.*<img [^>]*itemtype="http:\/\/schema.skype.com\/AMSImage"/s)
+    expect(message.content).toContain(`src="${image.url}"`)
+
+    const forged = await post(messagesPath, {
+      clientMessageId: '1234567891',
+      content: 'x',
+      inlineImages: [{ ...image, url: 'https://evil.example/v1/objects/0-cus-d1-abcdef/views/imgo' }]
+    })
+    expect(forged.status).toBe(400)
+    expect(recorded).toHaveLength(3)
+  })
 })

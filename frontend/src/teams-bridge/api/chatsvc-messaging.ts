@@ -31,6 +31,7 @@ import {
   hasMarkdownFormatting,
   markdownToTeamsHtml
 } from '../utils/parsers-markdown'
+import { buildInlineImagesHtml, type InlineImageRef } from './inline-images'
 
 const REQUIRED_VIEW = 'msnp24Equivalent|supportsMessageProperties'
 
@@ -396,6 +397,8 @@ export interface SendMessageOptions {
   subject?: string
   mentions?: SendMessageMention[]
   files?: Array<Record<string, unknown>>
+  /** Uploaded with `uploadInlineImage`; shown below the text, in order. */
+  inlineImages?: InlineImageRef[]
   strictMentions?: boolean
   expectedUserMri?: string
   expectedTenantId?: string
@@ -729,6 +732,16 @@ export async function sendMessage(
 
   let finalContent = resolved.content
   let finalMessageType = resolved.messagetype
+  if (options.inlineImages && options.inlineImages.length > 0) {
+    const imagesHtml = buildInlineImagesHtml(options.inlineImages)
+    if (!imagesHtml.ok) return imagesHtml
+    const textHtml =
+      finalMessageType === 'Text' && finalContent
+        ? `<p>${escapeHtmlChars(finalContent)}</p>`
+        : finalContent
+    finalContent = `${content.trim() ? textHtml : ''}${imagesHtml.value}`
+    finalMessageType = 'RichText/Html'
+  }
   const quotedId = options.quotedMessageId?.trim()
   if (quotedId) {
     const rawSenderMri = options.quotedSenderMri ?? options.quoteContext?.senderMri

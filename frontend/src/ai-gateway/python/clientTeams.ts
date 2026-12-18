@@ -1,6 +1,6 @@
 // Microsoft Teams serve-api HTTP methods for the AI Gateway (never contacts Teams Bridge or
-// Microsoft directly — every read hits local teams_store.db and every write goes through Python
-// send_guard / TeamsOutboundStore).
+// Microsoft directly — every read hits local teams_store.db except searchTeamsPeople, which also
+// queries the Teams directory, and every write goes through Python send_guard / TeamsOutboundStore).
 
 import type { DomainHttpCore } from './clientCore'
 import type {
@@ -11,9 +11,11 @@ import type {
   DomainTeamsMentionWire,
   DomainTeamsMessagesList,
   DomainTeamsOutboundResult,
+  DomainTeamsPeopleSearchData,
   DomainTeamsProposalRequest,
   DomainTeamsSearchData,
-  DomainTeamsSendApprovedRequest
+  DomainTeamsSendApprovedRequest,
+  DomainTeamsStagedAttachment
 } from './domainTypes'
 
 export interface DomainTeamsPreflightRequest {
@@ -65,6 +67,15 @@ export interface TeamsMethods {
     params?: { limit?: number },
     signal?: AbortSignal
   ): Promise<DomainTeamsDigestList>
+  searchTeamsPeople(
+    params: { q: string; limit?: number },
+    signal?: AbortSignal
+  ): Promise<DomainTeamsPeopleSearchData>
+  ensureTeamsOneOnOne(conversationId: string, signal?: AbortSignal): Promise<void>
+  stageTeamsFile(
+    req: { libraryFileId?: number; emailAttachmentId?: number },
+    signal?: AbortSignal
+  ): Promise<DomainTeamsStagedAttachment>
   createTeamsProposal(
     req: DomainTeamsProposalRequest,
     signal?: AbortSignal
@@ -171,6 +182,36 @@ export function createTeamsMethods(http: DomainHttpCore): TeamsMethods {
           signal
         }
       )
+    },
+
+    /** Find people in the local cache and the Teams directory, with the ID of your 1:1 chat. */
+    searchTeamsPeople(
+      params: { q: string; limit?: number },
+      signal?: AbortSignal
+    ): Promise<DomainTeamsPeopleSearchData> {
+      return http.req<DomainTeamsPeopleSearchData>('GET', '/teams/people/search', {
+        query: { q: params.q, limit: params.limit },
+        signal
+      })
+    },
+
+    /** Open the 1:1 chat if it does not exist yet (the other person sees nothing until a message is sent). */
+    async ensureTeamsOneOnOne(conversationId: string, signal?: AbortSignal): Promise<void> {
+      await http.req('POST', '/teams/conversations/ensure-one-on-one', {
+        body: { conversationId },
+        signal
+      })
+    },
+
+    /** Copy a library file or an email attachment into staging so a Teams message can carry it. */
+    stageTeamsFile(
+      req: { libraryFileId?: number; emailAttachmentId?: number },
+      signal?: AbortSignal
+    ): Promise<DomainTeamsStagedAttachment> {
+      return http.req<DomainTeamsStagedAttachment>('POST', '/teams/attachments/stage-existing', {
+        body: req,
+        signal
+      })
     },
 
     /** Create an agent-originated pending reply proposal (status='proposed', never sends). */

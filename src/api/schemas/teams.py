@@ -621,7 +621,7 @@ class TeamsProposalMentionInput(BaseModel):
 
 
 class TeamsProposalAttachmentInput(BaseModel):
-    """Stage-only attachment input (agent proposals forbid attachments in v1)."""
+    """Stage-only attachment input."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -927,6 +927,15 @@ class TeamsAttachmentStageData(BaseModel):
     sha256: str
 
 
+class TeamsAttachmentStageExistingBody(BaseModel):
+    """Request body for `POST /api/teams/attachments/stage-existing` (exactly one id)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    libraryFileId: Optional[StrictPositiveSQLiteId] = None
+    emailAttachmentId: Optional[StrictPositiveSQLiteId] = None
+
+
 class TeamsChannelDto(BaseModel):
     """Serialized Teams channel (`chatType='channel'`) row with follow state."""
 
@@ -1143,6 +1152,8 @@ class TeamsPersonSuggestionDto(BaseModel):
     companyName: Optional[str] = None
     isExternal: bool = False
     avatarUrl: Optional[str] = None
+    conversationId: Optional[str] = None
+    hasExistingChat: bool = False
 
 
 class TeamsPeopleSearchData(ListCoverageFields):

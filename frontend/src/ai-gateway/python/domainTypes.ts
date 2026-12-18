@@ -841,10 +841,33 @@ export interface DomainTeamsDigestList {
   items: DomainTeamsDigestItem[]
 }
 
+export interface DomainTeamsPeopleSearchData {
+  remoteIncluded: boolean
+  items: Array<{
+    mri: string
+    displayName: string
+    email?: string | null
+    jobTitle?: string | null
+    department?: string | null
+    isExternal?: boolean
+    conversationId?: string | null
+    hasExistingChat?: boolean
+  }>
+}
+
 export interface DomainTeamsMentionWire {
   mentionType?: string
   mri: string
   displayName?: string
+}
+
+/** A file copied into the backend staging area, ready to be sent with a Teams message. */
+export interface DomainTeamsStagedAttachment {
+  stageId: string
+  sha256: string
+  filename: string
+  size: number
+  mime: string
 }
 
 export interface DomainTeamsProposalRequest {

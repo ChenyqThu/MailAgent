@@ -733,7 +733,7 @@ Mirrors `frontend/src/shared/assistant/tools/security/hashOutboundPayload.ts` (`
       displayName: string
     }>
     attachments: Array<{
-      stageId: string                    // compose_staging id (agent proposals forbid attachments in v1)
+      stageId: string                    // compose_staging id
       sha256: string                     // lowercase hex sha256 of staged file
     }>
   }

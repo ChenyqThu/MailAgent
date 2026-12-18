@@ -39,7 +39,7 @@ from pydantic import ValidationError
 
 from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
-from src.api.deps import get_settings
+from src.api.deps import get_repository, get_settings
 from src.api.schemas.envelope import SuccessEnvelope
 from src.api.schemas.teams import (
     TeamsAccountSummaryDto,
@@ -51,6 +51,7 @@ from src.api.schemas.teams import (
     TeamsAttachmentReadData,
     TeamsAttachmentStageBody,
     TeamsAttachmentStageData,
+    TeamsAttachmentStageExistingBody,
     TeamsAttentionItemDto,
     TeamsAttentionListData,
     TeamsAttentionSnoozeBody,
@@ -132,6 +133,11 @@ from src.api.schemas.teams import (
 )
 from src.repository.attachment_store import AttachmentStore
 from src.teams.constants import DEFAULT_TEAMS_DIGEST_MODEL, PERSON_RESOLVE_BATCH_SIZE
+from src.teams.outbound_files import (
+    MAX_TEAMS_ATTACHMENT_BYTES,
+    ensure_conversation_accepts,
+    retain_proposal_files,
+)
 from src.teams.public_sanitize import (
     clean_teams_public_label,
     is_sensitive_teams_url,
@@ -140,6 +146,7 @@ from src.teams.public_sanitize import (
 
 if TYPE_CHECKING:
     from src.config import Config
+    from src.repository import EmailRepository
     from src.teams.bridge_client import TeamsBridgeClient
     from src.teams.contacts_projection import TeamsContactProjection
     from src.teams.meetings import TeamsMeetingLinker
@@ -161,7 +168,6 @@ router = APIRouter(
 
 DEFAULT_MEDIA_CACHE_MAX_BYTES = 512 * 1024 * 1024  # 512 MiB LRU cap
 MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024  # 25 MiB single file cap
-MAX_TEAMS_ATTACHMENT_BYTES = 15 * 1024 * 1024  # 15 MiB Teams staged upload cap (M5)
 DEFAULT_SEND_UNDO_SECONDS = 10
 _STREAM_CHUNK = 64 * 1024
 _DEFAULT_MIME = "application/octet-stream"
@@ -1096,6 +1102,57 @@ def _map_bridge_error(exc: Exception, *, default_msg: str = "Teams bridge error"
     if code == "TIMEOUT":
         return APIError("E_UPSTREAM", "Teams bridge request timed out", http_status=504, source="bridge")
     return APIError("E_UPSTREAM", default_msg, http_status=status if 400 <= status < 600 else 502, source="bridge")
+
+
+def _map_attachment_read_error(exc: Exception) -> APIError:
+    """Say why an attachment could not be read, so the model knows whether a retry helps."""
+    code = str(getattr(exc, "code", "") or "").upper()
+    status = int(getattr(exc, "http_status", 502) or 502)
+    if status == 413:
+        return _attachment_too_large_error()
+    if code == "FORBIDDEN":
+        return APIError(
+            "E_AUTH_FAILED",
+            "No permission to download this file: it was not shared with this account, or sharing ended",
+            hint="Do not retry. Ask the user to request access from the sender.",
+            http_status=403,
+            source="bridge",
+        )
+    if code in ("NETWORK_ERROR", "TIMEOUT"):
+        return APIError(
+            "E_UPSTREAM",
+            "Temporary connection problem while downloading the Teams attachment",
+            hint="Retry the same call once.",
+            http_status=504 if code == "TIMEOUT" else 502,
+            source="bridge",
+        )
+    return _map_bridge_error(exc, default_msg="failed to read Teams attachment")
+
+
+def _attachment_too_large_error() -> APIError:
+    from src.library.constants import UPLOAD_MAX_BYTES
+
+    return APIError(
+        "E_INVALID_ARG",
+        f"Teams attachment is larger than the {UPLOAD_MAX_BYTES // (1024 * 1024)} MB read limit",
+        hint="Do not retry. Ask the user to open it in Teams or share a smaller file.",
+        http_status=413,
+        source="bridge",
+    )
+
+
+_DATA_URI_RE = re.compile(r"data:[\w.+/-]*(?:;[\w=.+-]+)*;base64,[A-Za-z0-9+/=]{200,}")
+_HTML_STYLE_RE = re.compile(r"<style\b[^>]*>.*?</style\s*>", re.IGNORECASE | re.DOTALL)
+
+
+def _compact_markup_source(text: str, kind: str) -> tuple[str, bool]:
+    """Drop CSS and base64 payloads, which can be 95% of an exported HTML page and carry no content.
+
+    Scripts stay: single-page exports keep their actual text in them.
+    """
+    compact = _HTML_STYLE_RE.sub("", text) if kind == "html" else text
+    compact = _DATA_URI_RE.sub("data:[embedded data omitted]", compact)
+    return compact, len(compact) != len(text)
 
 
 # ---------------------------------------------------------------------------
@@ -3051,9 +3108,12 @@ async def save_teams_conversation_draft(
     return success_payload(data, request=request, source="sqlite")
 
 
-def _resolve_staged_attachments(cfg: "Config", items: Any) -> list[dict[str, Any]]:
+def _resolve_staged_attachments(
+    cfg: "Config", items: Any, *, chat_type: str
+) -> list[dict[str, Any]]:
     """Resolve and SHA-256 verify stage-only attachment refs via `compose_staging` (Floor #7)."""
     from src.services.compose_staging import _STAGE_ID_RE, read_staged
+    from src.teams.outbound import TeamsOutboundError
 
     resolved: list[dict[str, Any]] = []
     for item in items:
@@ -3099,6 +3159,10 @@ def _resolve_staged_attachments(cfg: "Config", items: Any) -> list[dict[str, Any
                 "mime": mime,
             }
         )
+    try:
+        ensure_conversation_accepts(chat_type, resolved)
+    except TeamsOutboundError as exc:
+        raise _map_outbound_error(exc) from exc
     return resolved
 
 
@@ -3190,6 +3254,35 @@ async def stage_teams_attachment(
 
 
 @router.post(
+    "/attachments/stage-existing",
+    response_model=SuccessEnvelope[TeamsAttachmentStageData],
+    response_model_exclude_unset=True,
+)
+async def stage_existing_teams_attachment(
+    body: TeamsAttachmentStageExistingBody,
+    request: Request,
+    cfg: "Config" = Depends(get_settings),
+    email_repo: "EmailRepository" = Depends(get_repository),
+) -> Any:
+    """Stage a library file or an email attachment for a Teams message without re-uploading it."""
+    from src.teams.outbound_files import stage_existing_file
+
+    library = _optional_library_service(str(cfg.sync_store_db_path), create_if_missing=True)
+    try:
+        data = await asyncio.to_thread(
+            stage_existing_file,
+            cfg,
+            library=library,
+            email_repo=email_repo,
+            library_file_id=body.libraryFileId,
+            email_attachment_id=body.emailAttachmentId,
+        )
+    except Exception as exc:
+        raise _map_outbound_error(exc) from exc
+    return success_payload(data, request=request, source="cli")
+
+
+@router.post(
     "/conversations/{conversation_id}/send",
     response_model=SuccessEnvelope[TeamsOutboundItemDto],
     response_model_exclude_unset=True,
@@ -3222,10 +3315,11 @@ async def send_teams_message(
     if not body.bodyMarkdown.strip() and not body.attachments:
         raise APIError("E_INVALID_ARG", "bodyMarkdown or attachments required", source="sqlite")
 
-    staged_attachments = (
-        await asyncio.to_thread(_resolve_staged_attachments, cfg, body.attachments)
-        if body.attachments
-        else []
+    staged_attachments = await asyncio.to_thread(
+        _resolve_staged_attachments,
+        cfg,
+        body.attachments,
+        chat_type=str(_get(conv, "chat_type") or ""),
     )
 
     resolved_account_id = str(_get(conv, "account_id"))
@@ -4107,7 +4201,12 @@ async def create_teams_proposal(
     resolved_account_id = str(_get(conv, "account_id"))
     pinned_conv_id = str(_get(conv, "conversation_id"))
     mentions_payload = [m.model_dump() for m in body.mentions]
-    attachments_payload = [a.model_dump() for a in body.attachments]
+    attachments_payload = await asyncio.to_thread(
+        _resolve_staged_attachments,
+        cfg,
+        body.attachments,
+        chat_type=str(_get(conv, "chat_type") or ""),
+    )
 
     try:
         item = await asyncio.to_thread(
@@ -4124,6 +4223,7 @@ async def create_teams_proposal(
         )
     except Exception as exc:
         raise _map_outbound_error(exc) from exc
+    retain_proposal_files(cfg, attachments_payload)
 
     return success_payload(_outbound_to_dto(item, conv=conv, repo=repo).model_dump(), request=request, source="sqlite")
 
@@ -4285,14 +4385,12 @@ async def send_approved_teams_message(
     resolved_account_id = str(_get(conv, "account_id"))
     pinned_conv_id = str(_get(conv, "conversation_id"))
     raw_mentions = [m.model_dump() for m in body.mentions]
-    if body.origin == "agent":
-        raw_attachments = [a.model_dump(exclude_none=True) for a in body.attachments]
-    elif body.attachments:
-        raw_attachments = await asyncio.to_thread(
-            _resolve_staged_attachments, cfg, body.attachments
-        )
-    else:
-        raw_attachments = []
+    raw_attachments = await asyncio.to_thread(
+        _resolve_staged_attachments,
+        cfg,
+        body.attachments,
+        chat_type=str(_get(conv, "chat_type") or ""),
+    )
 
     delay_seconds = (
         DEFAULT_SEND_UNDO_SECONDS if body.delaySeconds is None else int(body.delaySeconds)
@@ -4980,27 +5078,6 @@ async def sync_teams_contact_suggestions(
 # ---------------------------------------------------------------------------
 
 
-def _extract_bare_orgid(identifier: Optional[str]) -> Optional[str]:
-    if not identifier:
-        return None
-    val = str(identifier).strip().lower()
-    if val.startswith("8:orgid:"):
-        val = val[len("8:orgid:") :]
-    elif val.startswith("orgid:"):
-        val = val[len("orgid:") :]
-    val = val.strip()
-    return val or None
-
-
-def _build_one_on_one_conv_id(mri_a: Optional[str], mri_b: Optional[str]) -> Optional[str]:
-    oid_a = _extract_bare_orgid(mri_a)
-    oid_b = _extract_bare_orgid(mri_b)
-    if not oid_a or not oid_b:
-        return None
-    lo, hi = sorted([oid_a, oid_b])
-    return f"19:{lo}_{hi}@unq.gbl.spaces"
-
-
 def _sanitize_human_title(value: Any, fallback: str = "") -> str:
     return clean_teams_public_label(
         str(value or ""),
@@ -5239,11 +5316,17 @@ async def read_teams_attachment_content(
     except FileNotFoundError as exc:
         raise APIError("E_NOT_FOUND", str(exc), source="sqlite") from exc
     except LibraryError as exc:
+        if exc.reason == "too_large":
+            raise _attachment_too_large_error() from exc
         raise APIError(exc.code, exc.message, hint=exc.hint, source="library") from exc
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
     except Exception as exc:
-        raise _map_bridge_error(exc, default_msg="failed to read Teams attachment") from exc
+        logger.warning(
+            f"[teams] attachment {attachment_id} read failed "
+            f"[{getattr(exc, 'code', type(exc).__name__)}]: {exc}"
+        )
+        raise _map_attachment_read_error(exc) from exc
 
     file_id = archive_res.get("fileId") if archive_res.get("fileId") is not None else archive_res.get("file_id")
     virtual_path = archive_res.get("virtualPath") if archive_res.get("virtualPath") is not None else archive_res.get("virtual_path")
@@ -5263,10 +5346,15 @@ async def read_teams_attachment_content(
         kind_lib = str(file_meta.get("kind") or "other")
         inline_content = file_meta.get("content")
         if kind_lib in TEXT_KINDS and isinstance(inline_content, str):
-            full_text: Optional[str] = inline_content
+            full_text: Optional[str]
+            full_text, compacted = _compact_markup_source(inline_content, kind_lib)
             status = "extracted"
             extractor: Optional[str] = "native"
-            hint: Optional[str] = None
+            hint: Optional[str] = (
+                "Styles and embedded base64 data were left out; all text and scripts are kept."
+                if compacted
+                else None
+            )
         else:
             text_res = lib_svc.file_text(resolved_file_id, max_bytes=READ_TOOL_MAX_BYTES)
             status = str(text_res.get("text_status") or "pending")
@@ -5455,6 +5543,12 @@ async def ensure_teams_one_on_one_conversation(
     projection: "TeamsContactProjection" = Depends(get_teams_contact_projection),
 ) -> Any:
     """Ensure a 1:1 Teams conversation exists for a contact/MRI/email and return its ID."""
+    from src.teams.direct_chat import (
+        create_one_on_one,
+        one_on_one_conversation_id,
+        one_on_one_peer_mri,
+    )
+
     conv_id = str(body.conversationId or "").strip() or None
     target_mri: Optional[str] = None
     resolved_name: Optional[str] = _sanitize_human_title(body.displayName) or None
@@ -5475,7 +5569,7 @@ async def ensure_teams_one_on_one_conversation(
                 "Could not resolve a Teams identity for 1:1 conversation",
                 source="sqlite",
             )
-        conv_id = _build_one_on_one_conv_id(primary_acct.get("user_mri"), target_mri)
+        conv_id = one_on_one_conversation_id(primary_acct.get("user_mri"), target_mri)
         if not conv_id:
             raise APIError(
                 "E_INVALID_ARG",
@@ -5498,6 +5592,19 @@ async def ensure_teams_one_on_one_conversation(
         ).model_dump()
         return success_payload(data, request=request, source="sqlite")
 
+    if body.conversationId:
+        peer_mri = one_on_one_peer_mri(conv_id, primary_acct["user_mri"] if primary_acct else None)
+        known_name = (
+            await asyncio.to_thread(repo.get_known_person_name, peer_mri) if peer_mri else None
+        )
+        if not known_name:
+            raise APIError(
+                "E_NOT_FOUND",
+                "conversationId does not belong to a known Teams person",
+                source="sqlite",
+            )
+        resolved_name = resolved_name or _sanitize_human_title(known_name) or None
+
     runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
     if not runtime["enabled"]:
         raise APIError("E_DISABLED", "Teams integration is disabled", http_status=409, source="bridge")
@@ -5505,32 +5612,19 @@ async def ensure_teams_one_on_one_conversation(
         raise APIError("E_INVALID_STATE", "Teams sync is paused", http_status=503, source="bridge")
 
     try:
-        res = await bridge.ensure_one_on_one(conv_id)
+        final_conv_id, created, conv_row = await create_one_on_one(
+            repo,
+            bridge,
+            account_id=str(primary_acct["account_id"]) if primary_acct is not None else None,
+            conversation_id=conv_id,
+            display_name=resolved_name or _fallback_chat_title("oneOnOne"),
+        )
     except Exception as exc:
         raise _map_bridge_error(exc, default_msg="failed to ensure Teams 1:1 conversation") from exc
 
-    final_conv_id = str((res or {}).get("conversationId") or conv_id)
-    if primary_acct is not None:
-        def _upsert_conv() -> Optional[dict[str, Any]]:
-            repo.upsert_conversation(
-                {
-                    "account_id": str(primary_acct["account_id"]),
-                    "conversation_id": final_conv_id,
-                    "chat_type": "oneOnOne",
-                    "display_name": resolved_name or _fallback_chat_title("oneOnOne"),
-                    "sync_policy_effective": "full",
-                    "member_count": 2,
-                }
-            )
-            return repo.get_conversation(final_conv_id)
-
-        conv_row = await asyncio.to_thread(_upsert_conv)
-    else:
-        conv_row = None
-
     data = TeamsEnsureOneOnOneData(
         conversationId=final_conv_id,
-        created=bool((res or {}).get("created", True)),
+        created=created,
         conversation=_conversation_to_dto(conv_row) if conv_row is not None else None,
     ).model_dump()
     return success_payload(data, request=request, source="sqlite")
@@ -5633,53 +5727,16 @@ async def search_teams_people(
     bridge: "TeamsBridgeClient" = Depends(get_teams_bridge_client),
 ) -> Any:
     """Search directory people (local person cache merged with live Substrate suggestions)."""
-    from src.teams.normalizer import normalize_mri
+    from src.teams.direct_chat import search_people
 
-    local_hits = await asyncio.to_thread(repo.search_cached_persons, q, limit=limit)
-    merged_by_mri: dict[str, dict[str, Any]] = {}
-    for p in local_hits:
-        mri = normalize_mri(p.get("mri"))
-        if mri:
-            merged_by_mri[mri] = {**p, "mri": mri}
-
-    remote_included = False
     runtime = await asyncio.to_thread(_read_runtime_settings, repo, cfg)
-    if runtime["enabled"] and not runtime["sync_paused"]:
-        try:
-            remote_res = await asyncio.wait_for(
-                bridge.search_people(q, limit=limit, priority="p0"),
-                timeout=5.0,
-            )
-            results = remote_res.get("results") if isinstance(remote_res, dict) else None
-            if isinstance(results, list):
-                remote_included = True
-                to_cache: list[dict[str, Any]] = []
-                ts_now = int(time.time() * 1000)
-                for r in results:
-                    if not isinstance(r, dict):
-                        continue
-                    mri = normalize_mri(r.get("mri"))
-                    if not mri:
-                        continue
-                    email = r.get("email")
-                    is_ext = bool(email and "#ext#" in str(email).lower())
-                    entry = {
-                        "mri": mri,
-                        "object_id": r.get("id"),
-                        "display_name": clean_teams_public_label(r.get("displayName"), fallback="") or email or mri,
-                        "email": email,
-                        "job_title": r.get("jobTitle"),
-                        "department": r.get("department"),
-                        "company_name": r.get("companyName"),
-                        "is_external": is_ext,
-                        "resolved_at_ms": ts_now,
-                    }
-                    merged_by_mri.setdefault(mri, entry)
-                    to_cache.append(entry)
-                if to_cache:
-                    await asyncio.to_thread(repo.upsert_person_cache, to_cache, now_ms=ts_now)
-        except Exception as exc:  # noqa: BLE001 — degrade cleanly to local cache
-            logger.debug(f"[teams] remote people search fallback to cache: {exc}")
+    people, remote_included = await search_people(
+        repo,
+        bridge,
+        q,
+        limit=limit,
+        remote=runtime["enabled"] and not runtime["sync_paused"],
+    )
 
     items = [
         TeamsPersonSuggestionDto(
@@ -5691,8 +5748,10 @@ async def search_teams_people(
             companyName=p.get("company_name"),
             isExternal=bool(p.get("is_external", False)),
             avatarUrl=f"/api/teams/avatars/user?mri={quote(p['mri'], safe='')}",
+            conversationId=p["conversation_id"],
+            hasExistingChat=p["has_existing_chat"],
         )
-        for p in list(merged_by_mri.values())[:limit]
+        for p in people
     ]
     data = TeamsPeopleSearchData(
         query=q,

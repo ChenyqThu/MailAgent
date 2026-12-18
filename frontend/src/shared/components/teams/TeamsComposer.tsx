@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  FileDown,
   Heading2,
   Highlighter,
   Italic,
@@ -40,14 +41,17 @@ import {
   type TeamsChatType,
   type TeamsConversationMemberDto,
   type TeamsMessageDto,
+  type TeamsOutboundAttachmentRef,
   type TeamsOutboundMentionInput,
-  type TeamsSendMessageBody,
-  type TeamsStagedAttachmentDto
+  type TeamsSendMessageBody
 } from '@shared/api/teams'
+import type { LibraryFile } from '@shared/api/types/library'
+import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { desktopMacEnabled } from '@shared/navigation/useNavGates'
 import { startTeamsChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { toastFailure } from '@shared/lib/toastFailure'
 
@@ -73,6 +77,7 @@ export interface TeamsComposerProps {
     text: string
     nonce: number
     mentions?: TeamsOutboundMentionInput[]
+    attachments?: TeamsOutboundAttachmentRef[]
     proposedOutboundId?: string | null
     append?: boolean
   } | null
@@ -92,6 +97,12 @@ export interface TeamsComposerProps {
 const DRAFT_DEBOUNCE_MS = 600
 const ACCEPTED_ATTACHMENT_TYPES =
   'image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,.zip,.tar,.gz'
+
+/** Types Teams shows inside the message (mirrors INLINE_IMAGE_MIMES in src/teams/outbound.py). */
+const INLINE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+
+/** The composer remounts per conversation; files not sent yet wait here for the user's return. */
+const unsentAttachments = new Map<string, TeamsOutboundAttachmentRef[]>()
 
 function TeamsFormatIcon({ className }: { className?: string }): React.ReactElement {
   return (
@@ -247,11 +258,17 @@ export function TeamsComposer({
   const mentionListRef = useRef<HTMLDivElement>(null)
   const draftTimerRef = useRef<number | null>(null)
   const lastSavedTextRef = useRef<string | null>(null)
+  const pendingDraftRef = useRef<string | null>(null)
+  const onSaveDraftRef = useRef(onSaveDraft)
   const previewUrlsRef = useRef<Record<string, string>>({})
 
   const [prevConversationId, setPrevConversationId] = useState(conversationId)
   const [localDraft, setLocalDraft] = useState<string | null>(null)
   const [selectedMentions, setSelectedMentions] = useState<TeamsOutboundMentionInput[]>([])
+  const [stagedAttachments, setStagedAttachments] = useState<TeamsOutboundAttachmentRef[]>(
+    () => unsentAttachments.get(conversationId) ?? []
+  )
+  const [libraryPickerOpen, setLibraryPickerOpen] = useState(false)
   const [activeProposalId, setActiveProposalId] = useState<string | null>(null)
   const [appliedOverrideNonce, setAppliedOverrideNonce] = useState<number>(0)
   if (prevConversationId !== conversationId) {
@@ -269,6 +286,8 @@ export function TeamsComposer({
     } else {
       setLocalDraft(draftOverride.text)
       setActiveProposalId(draftOverride.proposedOutboundId ?? null)
+      if (draftOverride.attachments?.length) setStagedAttachments(draftOverride.attachments)
+      else if (activeProposalId) setStagedAttachments([])
     }
     if (draftOverride.mentions && draftOverride.mentions.length > 0) {
       setSelectedMentions((prev) => {
@@ -281,7 +300,6 @@ export function TeamsComposer({
       })
     }
   }
-  const [stagedAttachments, setStagedAttachments] = useState<TeamsStagedAttachmentDto[]>([])
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({})
   const [stagingFile, setStagingFile] = useState(false)
   const [isDraggingFile, setIsDraggingFile] = useState(false)
@@ -299,7 +317,13 @@ export function TeamsComposer({
   const [draftState, setDraftState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
   const body = localDraft ?? initialDraft ?? ''
-  const attachmentsUnsupported = chatType === 'channel'
+  const imagesOnly = chatType === 'channel'
+  const libraryPickerAvailable = desktopMacEnabled()
+
+  useEffect(() => {
+    if (stagedAttachments.length > 0) unsentAttachments.set(conversationId, stagedAttachments)
+    else unsentAttachments.delete(conversationId)
+  }, [conversationId, stagedAttachments])
 
   const revokeAllPreviews = (): void => {
     for (const url of Object.values(previewUrlsRef.current)) {
@@ -315,11 +339,13 @@ export function TeamsComposer({
     setPreviewUrls({})
   }
 
+  // Leaving the conversation must not drop what was typed within the debounce window.
   useEffect(() => {
     return () => {
       if (draftTimerRef.current !== null) {
         window.clearTimeout(draftTimerRef.current)
         draftTimerRef.current = null
+        void onSaveDraftRef.current(pendingDraftRef.current).catch(() => {})
       }
     }
   }, [conversationId])
@@ -337,6 +363,10 @@ export function TeamsComposer({
       }
     }
   }, [])
+
+  useEffect(() => {
+    onSaveDraftRef.current = onSaveDraft
+  }, [onSaveDraft])
 
   // Keep textarea height synced nicely with content when not manually dragged
   useEffect(() => {
@@ -380,6 +410,7 @@ export function TeamsComposer({
     const normalized = nextText.trim().length > 0 ? nextText : null
     if (lastSavedTextRef.current === normalized) return
     setDraftState('saving')
+    pendingDraftRef.current = normalized
     draftTimerRef.current = window.setTimeout(() => {
       draftTimerRef.current = null
       void onSaveDraft(normalized)
@@ -597,19 +628,55 @@ export function TeamsComposer({
     textareaRef.current?.focus()
   }
 
-  const handleStageFiles = async (files: readonly File[]): Promise<void> => {
-    if (files.length === 0 || disabled) return
-    if (attachmentsUnsupported) {
+  /** Also reaches the stash, so a file that finishes staging after a chat switch is kept. */
+  const addStagedAttachment = (staged: TeamsOutboundAttachmentRef): void => {
+    unsentAttachments.set(conversationId, [
+      ...(unsentAttachments.get(conversationId) ?? []),
+      staged
+    ])
+    setStagedAttachments((prev) => [...prev, staged])
+  }
+
+  /** Channels take inline images only; everything else is dropped with a notice. */
+  const rejectUnsupported = <T,>(items: readonly T[], mimeOf: (item: T) => string | null): T[] => {
+    if (!imagesOnly) return [...items]
+    const accepted = items.filter((item) => INLINE_IMAGE_TYPES.includes(mimeOf(item) ?? ''))
+    if (accepted.length < items.length) {
       toastFailure({
         title: t('teams.composer.channelAttachUnsupported'),
         error: new Error(t('teams.composer.channelAttachUnsupported')),
         t
       })
-      return
     }
+    return accepted
+  }
+
+  const handleStageLibraryFiles = async (files: readonly LibraryFile[]): Promise<void> => {
+    const accepted = rejectUnsupported(files, (file) => file.mime)
+    if (accepted.length === 0) return
+    setStagingFile(true)
+    try {
+      for (const file of accepted) {
+        addStagedAttachment(
+          await getTeamsApi().stageExistingFile(
+            file.id !== null
+              ? { libraryFileId: file.id }
+              : { emailAttachmentId: file.attachment_id }
+          )
+        )
+      }
+    } catch (error) {
+      toastFailure({ title: t('teams.composer.attachFailed'), error, t })
+    } finally {
+      setStagingFile(false)
+    }
+  }
+
+  const handleStageFiles = async (files: readonly File[]): Promise<void> => {
+    if (files.length === 0 || disabled) return
 
     const validFiles: File[] = []
-    for (const file of files) {
+    for (const file of rejectUnsupported(files, (item) => item.type)) {
       if (file.size > MAX_TEAMS_ATTACHMENT_BYTES) {
         toastFailure({
           title: t('teams.composer.attachmentTooLarge'),
@@ -649,7 +716,7 @@ export function TeamsComposer({
           }
           setPreviewUrls((prev) => ({ ...prev, [staged.stageId]: localPreview }))
         }
-        setStagedAttachments((prev) => [...prev, staged])
+        addStagedAttachment(staged)
       }
     } catch (error) {
       toastFailure({ title: t('teams.composer.attachFailed'), error, t })
@@ -827,7 +894,7 @@ export function TeamsComposer({
         ref={fileInputRef}
         type="file"
         multiple
-        accept={ACCEPTED_ATTACHMENT_TYPES}
+        accept={imagesOnly ? INLINE_IMAGE_TYPES.join(',') : ACCEPTED_ATTACHMENT_TYPES}
         data-testid="teams-composer-file-input"
         className="hidden"
         onChange={(e) => {
@@ -839,17 +906,17 @@ export function TeamsComposer({
       <HoverTip
         asChild
         text={
-          attachmentsUnsupported
-            ? t('teams.composer.channelAttachUnsupported')
-            : stagingFile
-              ? t('teams.composer.uploadingAttachment')
+          stagingFile
+            ? t('teams.composer.uploadingAttachment')
+            : imagesOnly
+              ? t('teams.composer.channelAttachUnsupported')
               : t('teams.composer.attachFile')
         }
       >
         <button
           type="button"
           data-testid="teams-composer-attach-btn"
-          disabled={stagingFile || sending || attachmentsUnsupported}
+          disabled={stagingFile || sending}
           onClick={() => fileInputRef.current?.click()}
           aria-label={t('teams.composer.attachFile')}
           className={actionIconClass}
@@ -861,6 +928,21 @@ export function TeamsComposer({
           )}
         </button>
       </HoverTip>
+
+      {libraryPickerAvailable && (
+        <HoverTip asChild text={t('library.compose.pickFromLibrary')}>
+          <button
+            type="button"
+            data-testid="teams-composer-library-btn"
+            disabled={stagingFile || sending}
+            onClick={() => setLibraryPickerOpen(true)}
+            aria-label={t('library.compose.pickFromLibrary')}
+            className={actionIconClass}
+          >
+            <FileDown size={14} aria-hidden="true" />
+          </button>
+        </HoverTip>
+      )}
 
       {members.length > 0 && (
         <HoverTip asChild text={t('teams.composer.mentionTrigger')}>
@@ -1337,7 +1419,7 @@ export function TeamsComposer({
           )}
 
           {/* Main Input Row (Compact Bar OR Expanded Multi-line Area) */}
-          <div className={cn(formatExpanded ? 'block' : 'flex items-end gap-1.5')}>
+          <div className={cn(formatExpanded ? 'block' : 'flex flex-wrap items-end justify-end gap-1.5')}>
             <textarea
               ref={textareaRef}
               data-testid="teams-composer-input"
@@ -1407,7 +1489,7 @@ export function TeamsComposer({
               }}
               className={cn(
                 'w-full resize-none bg-transparent px-1 py-1 text-body leading-relaxed text-ink-fg placeholder:text-ink-fg-3 focus:outline-none',
-                !formatExpanded && 'min-h-[34px] max-h-36 flex-1 overflow-y-auto py-1',
+                !formatExpanded && 'min-h-[34px] max-h-36 min-w-48 flex-1 overflow-y-auto py-1',
                 formatExpanded && 'min-h-[88px] max-h-56 overflow-y-auto'
               )}
             />
@@ -1458,14 +1540,16 @@ export function TeamsComposer({
                     ) : (
                       <Paperclip size={11} className="shrink-0 text-coral" aria-hidden="true" />
                     )}
-                    <span className="max-w-[180px] truncate">{att.filename}</span>
-                    <span className="font-mono text-micro text-ink-fg-3">
-                      {formatBytesShort(att.size)}
-                    </span>
+                    <span className="max-w-[180px] truncate">{att.filename ?? att.stageId}</span>
+                    {typeof att.size === 'number' && (
+                      <span className="font-mono text-micro text-ink-fg-3">
+                        {formatBytesShort(att.size)}
+                      </span>
+                    )}
                     <button
                       type="button"
                       data-testid="teams-staged-attachment-remove"
-                      aria-label={t('teams.composer.removeAttachment', { name: att.filename })}
+                      aria-label={t('teams.composer.removeAttachment', { name: att.filename ?? att.stageId })}
                       onClick={() => removeStagedAttachment(att.stageId)}
                       className="rounded p-0.5 text-ink-fg-3 hover:bg-ink-4 hover:text-ink-fg"
                     >
@@ -1503,6 +1587,13 @@ export function TeamsComposer({
             </div>
           )}
         </>
+      )}
+      {libraryPickerAvailable && (
+        <LibraryFilePickerDialog
+          open={libraryPickerOpen}
+          onOpenChange={setLibraryPickerOpen}
+          onConfirm={(files) => void handleStageLibraryFiles(files)}
+        />
       )}
     </form>
   )

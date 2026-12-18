@@ -22,15 +22,8 @@ from src.services.compose_staging import read_staged, stage_attachment
 from src.teams.bridge_client import TeamsBridgeClient
 from src.teams.contacts_projection import TeamsContactProjection
 from src.teams.db import teams_db_for
-from src.teams.outbound import TeamsOutboundError, TeamsOutboundStore, TeamsOutboundWorker
+from src.teams.outbound import TeamsOutboundStore, TeamsOutboundWorker
 from src.teams.repository import TeamsRepository
-from src.teams.send_guard import (
-    TeamsSendApprovalError,
-    get_teams_approval_secret,
-    hash_teams_outbound,
-    sign_teams_approval_token,
-    verify_and_reserve_teams_send,
-)
 from src.teams.triggers import (
     UNTRUSTED_TRIGGER_CONTEXT_MODE,
     TeamsTriggerEvaluator,
@@ -475,42 +468,6 @@ async def test_staged_attachment_send_and_channel_follow(
     }
 
     store = TeamsOutboundStore(teams_db)
-    # Floor #7: agent-originated send/proposal MUST still reject attachments
-    with pytest.raises(TeamsOutboundError) as exc_agent:
-        store.enqueue_approved_send(
-            ACCOUNT_ID,
-            DM_CONV,
-            "Hello",
-            attachments=[att],
-            origin="agent",
-        )
-    assert exc_agent.value.code == "E_AGENT_ATTACHMENTS_FORBIDDEN"
-
-    # Floor #7 via double-guard also rejects agent attachments
-    monkeypatch.setenv("MAILAGENT_LOCAL_API_TOKEN", "test-secret-m5")
-    secret = get_teams_approval_secret()
-    bad_hash = hash_teams_outbound(DM_CONV, None, None, "Hello", [], [att])
-    bad_tok = sign_teams_approval_token(secret, bad_hash, "idem-bad", 9_999_999_999_999)
-    with pytest.raises(TeamsSendApprovalError) as exc_guard:
-        verify_and_reserve_teams_send(
-            teams_db,
-            secret=secret,
-            token=bad_tok,
-            content_hash=bad_hash,
-            idempotency_key="idem-bad",
-            expires_at=9_999_999_999_999,
-            account_id=ACCOUNT_ID,
-            conversation_id=DM_CONV,
-            reply_root_id=None,
-            quoted_message_id=None,
-            body_markdown="Hello",
-            mentions=[],
-            attachments=[att],
-            origin="agent",
-            now_ms=4000,
-        )
-    assert exc_guard.value.code == "E_AGENT_ATTACHMENTS_FORBIDDEN"
-
     # Enqueue valid user send with staged attachment, upload + send + discard staged dir
     queued = store.enqueue_user_send(
         ACCOUNT_ID,

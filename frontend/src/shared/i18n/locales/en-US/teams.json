@@ -199,7 +199,7 @@
       "sendFailed": "Failed to send message",
       "readOnlyNotice": "You do not have permission to send messages here",
       "attachFile": "Attach files or images",
-      "channelAttachUnsupported": "Channel threads do not support file uploads yet",
+      "channelAttachUnsupported": "Channels only support images (PNG, JPEG, GIF, WebP) for now",
       "aiAssist": "AI Draft",
       "aiAssistDraftPrompt": "Based on the latest messages in this conversation, draft a reply for me (do not send).",
       "uploadingAttachment": "Staging…",

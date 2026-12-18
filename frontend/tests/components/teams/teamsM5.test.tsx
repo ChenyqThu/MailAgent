@@ -126,12 +126,31 @@ const apiMocks = {
   getTranscript: vi.fn(),
   syncTranscripts: vi.fn(),
   stageAttachment: vi.fn(),
+  stageExistingFile: vi.fn(),
   listChannels: vi.fn(),
   followChannel: vi.fn(),
   getContactDensity: vi.fn(),
   syncContactSuggestions: vi.fn(),
   search: vi.fn()
 }
+
+const pickedLibraryFiles = vi.hoisted(() => ({ current: [] as unknown[] }))
+vi.mock('@shared/navigation/useNavGates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/navigation/useNavGates')>()),
+  desktopMacEnabled: () => true
+}))
+vi.mock('@shared/components/library/LibraryFilePickerDialog', () => ({
+  LibraryFilePickerDialog: ({
+    open,
+    onConfirm
+  }: {
+    open: boolean
+    onConfirm: (files: unknown[]) => void
+  }) =>
+    open ? (
+      <button data-testid="pick-library-files" onClick={() => onConfirm(pickedLibraryFiles.current)} />
+    ) : null
+}))
 
 vi.mock('@shared/api/teams', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/api/teams')>()
@@ -290,6 +309,79 @@ describe('M5 Staged Attachment Picker in TeamsComposer', () => {
     await waitFor(() =>
       expect(screen.getByTestId('teams-outbound-attachment-chip').textContent).toContain('spec.txt')
     )
+  })
+
+  const renderConversation = (): ReturnType<typeof render> =>
+    render(
+      <Wrapper>
+        <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
+      </Wrapper>
+    )
+  const pickFromLibrary = async (files: unknown[]): Promise<void> => {
+    pickedLibraryFiles.current = files
+    fireEvent.click(await screen.findByTestId('teams-composer-library-btn'))
+    fireEvent.click(await screen.findByTestId('pick-library-files'))
+  }
+  const stageFromLibrary = (body: { libraryFileId?: number; emailAttachmentId?: number }) =>
+    Promise.resolve({
+      stageId: String(body.libraryFileId ?? body.emailAttachmentId).repeat(32),
+      filename: body.libraryFileId ? 'chart.png' : 'quote.pdf',
+      size: 10,
+      mime: body.libraryFileId ? 'image/png' : 'application/pdf',
+      sha256: 'c'.repeat(64)
+    })
+  const libraryImage = { id: 3, mime: 'image/png' }
+  const mailAttachment = { id: null, attachment_id: 7, mime: 'application/pdf' }
+
+  test('library picks are attached, and survive leaving and reopening the conversation', async () => {
+    apiMocks.stageExistingFile.mockImplementation(stageFromLibrary)
+    const view = renderConversation()
+    await pickFromLibrary([libraryImage, mailAttachment])
+    await waitFor(() =>
+      expect(screen.getAllByTestId('teams-staged-attachment-chip')).toHaveLength(2)
+    )
+    expect(apiMocks.stageExistingFile.mock.calls).toEqual([
+      [{ libraryFileId: 3 }],
+      [{ emailAttachmentId: 7 }]
+    ])
+
+    view.unmount()
+    renderConversation()
+    for (const remove of await screen.findAllByTestId('teams-staged-attachment-remove')) {
+      fireEvent.click(remove)
+    }
+    expect(screen.queryByTestId('teams-staged-attachment-chip')).toBeNull()
+  })
+
+  test('a channel accepts images and refuses other files', async () => {
+    apiMocks.getConversation.mockResolvedValue({ ...mockConv, chatType: 'channel' })
+    apiMocks.stageExistingFile.mockImplementation(stageFromLibrary)
+    renderConversation()
+    await waitFor(() =>
+      expect(screen.getByTestId('teams-composer-file-input').getAttribute('accept')).toContain(
+        'image/png'
+      )
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('teams-composer-file-input').getAttribute('accept')).not.toContain(
+        '.pdf'
+      )
+    )
+    await pickFromLibrary([libraryImage, mailAttachment])
+    const chip = await screen.findByTestId('teams-staged-attachment-chip')
+    expect(chip.textContent).toContain('chart.png')
+    expect(apiMocks.stageExistingFile).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('teams-staged-attachment-remove'))
+  })
+
+  test('text typed right before leaving the conversation is still saved', async () => {
+    apiMocks.saveDraft.mockResolvedValue(undefined)
+    const view = renderConversation()
+    fireEvent.change(await screen.findByTestId('teams-composer-input'), {
+      target: { value: 'half a thought' }
+    })
+    view.unmount()
+    expect(apiMocks.saveDraft).toHaveBeenCalledWith(mockConv.conversationId, 'half a thought')
   })
 })
 

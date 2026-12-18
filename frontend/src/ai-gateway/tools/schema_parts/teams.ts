@@ -26,7 +26,6 @@ export const teamsAttachmentReadSchema = z.object({
     .number()
     .int()
     .min(0)
-    .max(500_000)
     .optional()
     .describe('0-based character offset for paging long extracted text (pass previous next_offset).'),
   max_chars: z
@@ -51,6 +50,12 @@ export const teamsDigestReadSchema = z.object({
 })
 export type TeamsDigestReadInput = z.infer<typeof teamsDigestReadSchema>
 
+export const teamsPeopleSearchSchema = z.object({
+  query: z.string().min(1).max(200).describe('Person name or email address.'),
+  limit: z.number().int().min(1).max(25).optional()
+})
+export type TeamsPeopleSearchInput = z.infer<typeof teamsPeopleSearchSchema>
+
 export const teamsMentionArgSchema = z.object({
   mri: z.string().min(1).max(256),
   display_name: z.string().min(1).max(256).optional(),
@@ -58,23 +63,49 @@ export const teamsMentionArgSchema = z.object({
 })
 export type TeamsMentionArg = z.infer<typeof teamsMentionArgSchema>
 
+export const teamsAttachmentArgSchema = z.object({
+  library_file_id: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('A library file (file_id from library_list / library_search).'),
+  email_attachment_id: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe('An email attachment (attachment_id of a mail-attachments row).')
+})
+const teamsAttachmentsArgSchema = z
+  .array(teamsAttachmentArgSchema)
+  .max(10)
+  .optional()
+  .describe(
+    'Files to send, each with exactly one id. PNG/JPEG/GIF/WebP images show inline below the text; ' +
+      'other types are attached as files (not supported in channels). Max 15 MB each.'
+  )
+export type TeamsAttachmentArg = z.infer<typeof teamsAttachmentArgSchema>
+
 export const teamsReplyProposeSchema = z.object({
   conversation_id: z.string().min(1),
   reply_root_id: z.number().int().positive().optional(),
   quoted_message_id: z.number().int().positive().optional(),
   body_markdown: z.string().min(1).max(20000),
-  mentions: z.array(teamsMentionArgSchema).max(10).optional()
+  mentions: z.array(teamsMentionArgSchema).max(10).optional(),
+  attachments: teamsAttachmentsArgSchema
 })
 export type TeamsReplyProposeInput = z.infer<typeof teamsReplyProposeSchema>
 
 /** High-risk blocking outbound send schema for Teams (`teams_prepare_send`).
- *  Targets (`conversation_id`, `reply_root_id`, `quoted_message_id`, `mentions`) are pinned;
- *  attachments and self-supplied `audience_confirmed` are omitted by design. */
+ *  Everything except `body_markdown` is pinned; self-supplied `audience_confirmed` is omitted
+ *  by design. */
 export const teamsPrepareSendSchema = z.object({
   conversation_id: z.string().min(1),
   reply_root_id: z.number().int().positive().optional(),
   quoted_message_id: z.number().int().positive().optional(),
   body_markdown: z.string().min(1).max(20000),
-  mentions: z.array(teamsMentionArgSchema).max(10).optional()
+  mentions: z.array(teamsMentionArgSchema).max(10).optional(),
+  attachments: teamsAttachmentsArgSchema
 })
 export type TeamsPrepareSendInput = z.infer<typeof teamsPrepareSendSchema>

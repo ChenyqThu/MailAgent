@@ -156,7 +156,7 @@ class TeamsBridgeClient:
         except httpx.HTTPError as exc:
             raise TeamsBridgeError(
                 "NETWORK_ERROR",
-                f"Bridge unreachable: {exc}",
+                f"Bridge unreachable: {type(exc).__name__} {exc}".rstrip(),
                 http_status=502,
                 retryable=(method.upper() == "GET"),
             ) from exc
@@ -373,6 +373,7 @@ class TeamsBridgeClient:
         subject: Optional[str] = None,
         mentions: Optional[Sequence[dict[str, Any]]] = None,
         files: Optional[Sequence[dict[str, Any]]] = None,
+        inline_images: Optional[Sequence[dict[str, Any]]] = None,
         expected_user_mri: Optional[str] = None,
         expected_tenant_id: Optional[str] = None,
         expected_session_generation: Optional[int] = None,
@@ -405,6 +406,8 @@ class TeamsBridgeClient:
             body["mentions"] = list(mentions)
         if files is not None:
             body["files"] = list(files)
+        if inline_images is not None:
+            body["inlineImages"] = list(inline_images)
         if expected_user_mri is not None:
             body["expectedUserMri"] = expected_user_mri
         if expected_tenant_id is not None:
@@ -529,6 +532,29 @@ class TeamsBridgeClient:
             json_body=body,
         )
 
+    async def upload_inline_image(
+        self,
+        conversation_id: str,
+        file_path: str,
+        *,
+        expected_user_mri: Optional[str] = None,
+        expected_tenant_id: Optional[str] = None,
+        expected_session_generation: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Upload a staged image to the Teams media store; returns the reference for ``send_message``."""
+        body: dict[str, Any] = {"conversationId": conversation_id, "filePath": str(file_path)}
+        if expected_user_mri is not None:
+            body["expectedUserMri"] = expected_user_mri
+        if expected_tenant_id is not None:
+            body["expectedTenantId"] = expected_tenant_id
+        if expected_session_generation is not None:
+            body["expectedSessionGeneration"] = int(expected_session_generation)
+        return await self._request_json(
+            "POST",
+            "/internal/v1/files/upload-inline-image",
+            json_body=body,
+        )
+
     async def download_sharepoint_file(
         self,
         *,
@@ -571,7 +597,7 @@ class TeamsBridgeClient:
         except httpx.HTTPError as exc:
             raise TeamsBridgeError(
                 "NETWORK_ERROR",
-                f"Bridge unreachable: {exc}",
+                f"Bridge unreachable: {type(exc).__name__} {exc}".rstrip(),
                 http_status=502,
                 retryable=True,
             ) from exc
@@ -675,7 +701,7 @@ class TeamsBridgeClient:
         except httpx.HTTPError as exc:
             raise TeamsBridgeError(
                 "NETWORK_ERROR",
-                f"Bridge unreachable: {exc}",
+                f"Bridge unreachable: {type(exc).__name__} {exc}".rstrip(),
                 http_status=502,
                 retryable=True,
             ) from exc
@@ -735,7 +761,7 @@ class TeamsBridgeClient:
         except httpx.HTTPError as exc:
             raise TeamsBridgeError(
                 "NETWORK_ERROR",
-                f"Bridge unreachable: {exc}",
+                f"Bridge unreachable: {type(exc).__name__} {exc}".rstrip(),
                 http_status=502,
                 retryable=True,
             ) from exc

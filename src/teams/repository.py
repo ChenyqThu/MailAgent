@@ -466,6 +466,25 @@ class TeamsRepository:
         finally:
             conn.close()
 
+    def get_known_person_name(self, mri: str) -> Optional[str]:
+        """Display name of someone seen in the directory cache or a synced roster, else None."""
+        clean = normalize_mri(mri)
+        if not clean:
+            return None
+        conn = self.db.connect()
+        try:
+            for table in ("teams_person_cache", "teams_conversation_member"):
+                row = conn.execute(
+                    f"SELECT COALESCE(NULLIF(TRIM(display_name), ''), NULLIF(TRIM(email), '')) AS name "
+                    f"FROM {table} WHERE LOWER(mri) = ? ORDER BY name IS NULL LIMIT 1",
+                    (clean,),
+                ).fetchone()
+                if row is not None and row["name"]:
+                    return str(row["name"])
+            return None
+        finally:
+            conn.close()
+
     def upsert_person_cache(self, entries: Sequence[dict[str, Any]], *, now_ms: Optional[int] = None) -> int:
         if not entries:
             return 0

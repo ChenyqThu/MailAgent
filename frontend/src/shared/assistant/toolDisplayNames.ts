@@ -137,6 +137,7 @@ export const TOOL_DISPLAY_NAMES_ZH: Readonly<Record<string, string>> = {
   teams_thread_read: '读取 Teams 对话',
   teams_digest_read: '读取 Teams 摘要',
   teams_attachment_read: '读取 Teams 附件',
+  teams_people_search: '查找 Teams 联系人',
   teams_reply_propose: '起草 Teams 回复提案',
   teams_prepare_send: '准备发送 Teams 消息'
 }

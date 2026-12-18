@@ -300,7 +300,7 @@ def test_proposals_create_and_approve_with_audience_floor(m3_env) -> None:
     assert r_bad_m.status_code == 403
     assert r_bad_m.json()["error"]["code"] == "E_AGENT_MENTION_FORBIDDEN"
 
-    # Reject attachments on agent proposal (Floor #7)
+    # Attachments must reference a staged file (Floor #7)
     r_bad_att = client.post(
         "/api/teams/proposals",
         json={
@@ -309,8 +309,8 @@ def test_proposals_create_and_approve_with_audience_floor(m3_env) -> None:
             "attachments": [{"stageId": "stg-1", "sha256": "a" * 64}],
         },
     )
-    assert r_bad_att.status_code == 403
-    assert r_bad_att.json()["error"]["code"] == "E_AGENT_ATTACHMENTS_FORBIDDEN"
+    assert r_bad_att.status_code == 400
+    assert r_bad_att.json()["error"]["code"] == "E_INVALID_ATTACHMENT_STAGE"
 
     # Valid agent proposal on large/external conversation
     r_prop = client.post(

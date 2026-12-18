@@ -224,6 +224,7 @@
       "teams_thread_read": "Read Teams conversation",
       "teams_digest_read": "Read Teams digest",
       "teams_attachment_read": "Read Teams attachment",
+      "teams_people_search": "Find Teams person",
       "teams_reply_propose": "Propose Teams reply draft",
       "teams_prepare_send": "Prepare Teams send"
     },
@@ -234,6 +235,11 @@
       "quotedContext": "Quoted message #{id}",
       "threadRootContext": "Channel thread #{id}",
       "mentions": "@ Mentions",
+      "attachments": "Attachments",
+      "attachmentId": {
+        "library": "Library file #{id}",
+        "email": "Email attachment #{id}"
+      },
       "body": "Message body (Markdown — only editable field)",
       "bodyAria": "Edit Teams message body",
       "urlsTitle": "{count, plural, one {# link detected in message} other {# links detected in message}}",

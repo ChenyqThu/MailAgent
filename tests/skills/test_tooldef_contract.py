@@ -28,6 +28,8 @@ tool」，本文件锁「这些 tool 的声明彼此以及与实现是否自洽�
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import re
 from pathlib import Path
 from typing import Any, Iterable, get_args
@@ -371,7 +373,13 @@ def _limit_tools() -> dict[str, BoundTool]:
 
 def _assert_limit_is_bounded(tool_id: str, tool: BoundTool) -> None:
     with pytest.raises((SkillError, _CtxTouched)) as ei:
-        tool.handler(_ExplodingCtx(), _synth_params(tool, limit=10**9))
+        result = tool.handler(_ExplodingCtx(), _synth_params(tool, limit=10**9))
+        if inspect.isawaitable(result):
+
+            async def _drain() -> None:
+                await result
+
+            asyncio.run(_drain())
     if isinstance(ei.value, _CtxTouched):
         pytest.fail(
             f"{tool_id}: limit=10**9 一路走到了数据访问（{ei.value}）—— 没有上界，"

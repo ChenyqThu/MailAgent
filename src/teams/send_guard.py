@@ -547,21 +547,15 @@ def validate_security_floors(
     if not (body_markdown or "").strip() and not attachments:
         raise TeamsSendApprovalError("E_INVALID_INPUT", "body_markdown is required", http_status=400)
 
-    # Floor #7: Attachments must be stage_id-only; agent proposals/sends forbid attachments in v1
-    if attachments:
-        if origin == "agent":
+    # Floor #7: Attachments must be stage_id-only
+    for att in attachments:
+        stage_id, sha256 = _extract_attachment_fields(att)
+        if not _STAGE_ID_RE.match(stage_id) or not _SHA256_HEX_RE.match(sha256):
             raise TeamsSendApprovalError(
-                "E_AGENT_ATTACHMENTS_FORBIDDEN",
-                "agent-originated Teams messages cannot include attachments in v1",
+                "E_INVALID_ATTACHMENT_STAGE",
+                "attachments must reference a valid compose_staging stage_id and sha256",
+                http_status=400,
             )
-        for att in attachments:
-            stage_id, sha256 = _extract_attachment_fields(att)
-            if not _STAGE_ID_RE.match(stage_id) or not _SHA256_HEX_RE.match(sha256):
-                raise TeamsSendApprovalError(
-                    "E_INVALID_ATTACHMENT_STAGE",
-                    "attachments must reference a valid compose_staging stage_id and sha256",
-                    http_status=400,
-                )
 
     # Floor #5 (part 1): Cap mentions & forbid @everyone/@team/@channel & unapproved inline mentions
     if len(mentions) > MAX_AGENT_MENTIONS and origin == "agent":
@@ -829,7 +823,7 @@ def verify_and_enqueue_teams_send(
     conv_id = canonical_conversation_id(conversation_id)
     clamped_delay = max(0, min(int(delay_seconds), MAX_DELAY_SECONDS))
     try:
-        norm_attachments = _normalize_staged_attachments(list(attachments), origin=origin)
+        norm_attachments = _normalize_staged_attachments(list(attachments))
     except TeamsOutboundError as exc:
         raise TeamsSendApprovalError(exc.code, exc.message, http_status=exc.http_status) from exc
 

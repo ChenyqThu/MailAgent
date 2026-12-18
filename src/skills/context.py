@@ -9,13 +9,15 @@ MCP in-process client 共用一份。lazy import config → 裸 worktree（无 .
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, Any, AsyncIterator, Optional
 
 if TYPE_CHECKING:
     from src.config import Config
     from src.reports.store import ReportStore
     from src.repository import EmailRepository
     from src.services.context import ServiceContext
+    from src.teams.bridge_client import TeamsBridgeClient
     from src.teams.outbound import TeamsOutboundStore
     from src.teams.repository import TeamsRepository
 
@@ -98,6 +100,7 @@ class SkillContext:
         config: Optional["Config"] = None,
         teams_repo: Optional["TeamsRepository"] = None,
         teams_outbound_store: Optional["TeamsOutboundStore"] = None,
+        teams_bridge: Optional["TeamsBridgeClient"] = None,
     ) -> None:
         self._repo = repository
         self._report_store = report_store
@@ -106,6 +109,7 @@ class SkillContext:
         self._teams_repo_injected = teams_repo is not None
         self._teams_outbound_store = teams_outbound_store
         self._teams_outbound_injected = teams_outbound_store is not None
+        self._teams_bridge = teams_bridge
         self._service_ctx: Optional["ServiceContext"] = None
         # invoke_skill 在 dispatch 前写入本次调用的 confirm 标志（发信/草稿 handler 据此把
         # 真实 confirm 透传给 service 二次校验，而非硬编码 True —— 防御纵深，见 invoke.py）。
@@ -193,3 +197,17 @@ class SkillContext:
 
             self._teams_outbound_store = TeamsOutboundStore(teams_db_path)
         return self._teams_outbound_store
+
+    @asynccontextmanager
+    async def teams_bridge(self) -> AsyncIterator["TeamsBridgeClient"]:
+        """每次调用新建并关闭（httpx client 绑 event loop，同 ``service_ctx``）。"""
+        if self._teams_bridge is not None:
+            yield self._teams_bridge
+            return
+        from src.teams.bridge_client import TeamsBridgeClient
+
+        client = TeamsBridgeClient(port=self.config().teams_bridge_port)
+        try:
+            yield client
+        finally:
+            await client.aclose()

@@ -317,3 +317,65 @@ def test_round2_local_only_and_policy_and_account_isolation(att_read_env) -> Non
         json={},
     )
     assert r_other.status_code == 404
+
+
+def _serve_file(monkeypatch: pytest.MonkeyPatch, content: bytes | Exception, mime: str = "text/html") -> None:
+    async def _download(self: _FakeAttBridge, **_kwargs: Any) -> tuple[bytes, str]:
+        if isinstance(content, Exception):
+            raise content
+        return content, mime
+
+    monkeypatch.setattr(_FakeAttBridge, "download_sharepoint_file", _download)
+
+
+def test_read_html_attachment_skips_css_and_embedded_fonts_but_keeps_scripts(att_read_env, monkeypatch) -> None:
+    client, repo, _lib = att_read_env
+    conn = repo.db.connect()
+    conn.execute("UPDATE teams_attachment SET name='plan.html' WHERE kind='file'")
+    conn.commit()
+    conn.close()
+    font = "QUJD" * 150_000
+    html = (
+        f"<html><head><style>@font-face{{src:url(data:font/woff2;base64,{font})}}</style></head>"
+        f"<body><h1>Support plan</h1><img src=\"data:image/png;base64,{font}\">"
+        "<script>const FAQ = {a: 'How do I reset the gateway?'}</script></body></html>"
+    )
+    _serve_file(monkeypatch, html.encode())
+    att_id = _att_id_by_conv_kind(repo, CONV_ENABLED, "file")
+
+    data = client.post(f"/api/teams/attachments/{att_id}/read", json={"localOnly": False}).json()["data"]
+
+    assert data["truncated"] is False
+    assert data["totalChars"] < 1000
+    assert "Support plan" in data["text"]
+    assert "How do I reset the gateway?" in data["text"]
+    assert "QUJDQUJD" not in data["text"]
+    assert "left out" in data["hint"]
+
+
+@pytest.mark.parametrize(
+    ("code", "upstream_status", "http_status", "message_part", "hint_part"),
+    [
+        ("INVALID_INPUT", 413, 413, "15 MB", "Do not retry"),
+        ("FORBIDDEN", 403, 403, "No permission", "request access"),
+        ("NETWORK_ERROR", 502, 502, "Temporary", "Retry"),
+    ],
+)
+def test_read_attachment_failure_says_why(
+    att_read_env, monkeypatch, code, upstream_status, http_status, message_part, hint_part
+) -> None:
+    from src.teams.bridge_client import TeamsBridgeError
+
+    client, repo, _lib = att_read_env
+    _serve_file(
+        monkeypatch,
+        TeamsBridgeError(code, "upstream detail", http_status=upstream_status, retryable=False),
+    )
+    att_id = _att_id_by_conv_kind(repo, CONV_ENABLED, "file")
+
+    resp = client.post(f"/api/teams/attachments/{att_id}/read", json={"localOnly": False})
+
+    assert resp.status_code == http_status
+    err = resp.json()["error"]
+    assert message_part in err["message"]
+    assert hint_part in err["hint"]

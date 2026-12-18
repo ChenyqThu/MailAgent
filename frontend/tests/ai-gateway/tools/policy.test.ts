@@ -1060,7 +1060,11 @@ describe('buildGatewayTools × contextMode (registration-time filter wiring)', (
   // interactive UI supply (end-of-message chips), registered only
   // in manual_chat. The class matrix's "reads register everywhere" deliberately does not apply to
   // it — see the registration comment in tools/index.ts.
-  const VENUE_GATED_READ_TOOLS = new Set(['suggest_followups', ...CONDITIONAL_HEADLESS_READ_TOOLS])
+  const VENUE_GATED_READ_TOOLS = new Set([
+    'suggest_followups',
+    'teams_people_search',
+    ...CONDITIONAL_HEADLESS_READ_TOOLS
+  ])
   const UNTRUSTED_TRIGGER_GATED_READ_TOOLS = new Set(['teams_attachment_read'])
 
   test.each(['untrusted_trigger', 'cron_headless', 'im_chat'] as const)(

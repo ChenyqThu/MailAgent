@@ -7727,6 +7727,8 @@ export interface TeamsPersonSuggestionDto {
   companyName?: string | null
   isExternal?: boolean
   avatarUrl?: string | null
+  conversationId?: string | null
+  hasExistingChat?: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTeamsProposalApproveData {

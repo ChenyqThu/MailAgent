@@ -224,6 +224,7 @@
       "teams_thread_read": "读取 Teams 对话",
       "teams_digest_read": "读取 Teams 摘要",
       "teams_attachment_read": "读取 Teams 附件",
+      "teams_people_search": "查找 Teams 联系人",
       "teams_reply_propose": "起草 Teams 回复提案",
       "teams_prepare_send": "准备发送 Teams 消息"
     },
@@ -234,6 +235,11 @@
       "quotedContext": "引用消息 #{id}",
       "threadRootContext": "频道主题 #{id}",
       "mentions": "@ 提及",
+      "attachments": "附件",
+      "attachmentId": {
+        "library": "资料库文件 #{id}",
+        "email": "邮件附件 #{id}"
+      },
       "body": "消息正文（Markdown，仅可编辑此处）",
       "bodyAria": "编辑 Teams 消息正文",
       "urlsTitle": "消息中包含 {count} 个外部/非默认链接",

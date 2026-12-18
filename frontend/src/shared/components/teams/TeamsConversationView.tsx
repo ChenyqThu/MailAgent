@@ -32,6 +32,7 @@ import {
   type TeamsMessageLayout,
   type TeamsOutboundItemDto,
   type TeamsOutboundListResponse,
+  type TeamsOutboundAttachmentRef,
   type TeamsOutboundMentionInput,
   type TeamsSendMessageBody
 } from '@shared/api/teams'
@@ -292,6 +293,7 @@ function TeamsConversationViewInner({
     text: string
     nonce: number
     mentions?: TeamsOutboundMentionInput[]
+    attachments?: TeamsOutboundAttachmentRef[]
     proposedOutboundId?: string | null
     append?: boolean
   } | null>(null)
@@ -504,6 +506,7 @@ function TeamsConversationViewInner({
       text: composerInjection.bodyMarkdown,
       nonce: (prev?.nonce ?? 0) + 1,
       mentions: composerInjection.mentions,
+      attachments: composerInjection.attachments,
       proposedOutboundId: composerInjection.proposedOutboundId ?? null
     }))
     if (composerInjection.replyRootId != null) {
@@ -1018,10 +1021,11 @@ function TeamsConversationViewInner({
     mutationFn: (outboundId: string) => api.cancelOutbound(outboundId),
     onSuccess: (updated) => {
       upsertOutboundCache(updated)
-      if (updated.bodyMarkdown.trim().length > 0) {
+      if (updated.bodyMarkdown.trim().length > 0 || updated.attachments?.length) {
         setDraftOverride((prev) => ({
           text: updated.bodyMarkdown,
-          nonce: (prev?.nonce ?? 0) + 1
+          nonce: (prev?.nonce ?? 0) + 1,
+          attachments: updated.attachments
         }))
         if (updated.replyRootId !== null) {
           setReplyRootId(updated.replyRootId)
@@ -1750,6 +1754,7 @@ function TeamsConversationViewInner({
                 text: draft.bodyMarkdown,
                 nonce: (prev?.nonce ?? 0) + 1,
                 mentions: draft.mentions,
+                attachments: draft.attachments,
                 proposedOutboundId: draft.outboundId
               }))
               if (draft.replyRootId !== null) {

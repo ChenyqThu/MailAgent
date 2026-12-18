@@ -34,6 +34,7 @@ import { markAsRead } from './api/chatsvc-readstatus'
 import { getCalendarView } from './api/calendar-api'
 import { getFavoritesRaw, getMyTeamsAndChannels } from './api/csa-api'
 import { downloadGraphFile } from './api/graph-files-api'
+import { uploadInlineImage, type InlineImageRef } from './api/inline-images'
 import { fetchMediaBytes, type MediaAuthMode } from './api/media-proxy'
 import { fetchUserAvatar, resolveProfiles } from './api/profile-api'
 import { searchMessages, searchPeople } from './api/substrate-api'
@@ -541,6 +542,33 @@ export async function handleBridgeRequest(
       return
     }
 
+    // Inline image upload (Teams media store)
+    if (method === 'POST' && pathname === '/internal/v1/files/upload-inline-image') {
+      const body = await readJsonBody(req)
+      const conversationId = typeof body.conversationId === 'string' ? body.conversationId : ''
+      const filePath = typeof body.filePath === 'string' ? body.filePath : ''
+      if (!conversationId || !filePath) {
+        sendErr(res, createError('INVALID_INPUT', 'conversationId and filePath are required'))
+        return
+      }
+      const result = await uploadInlineImage(conversationId, filePath, {
+        expectedUserMri: typeof body.expectedUserMri === 'string' ? body.expectedUserMri : undefined,
+        expectedTenantId:
+          typeof body.expectedTenantId === 'string' ? body.expectedTenantId : undefined,
+        expectedSessionGeneration:
+          typeof body.expectedSessionGeneration === 'number' &&
+          Number.isFinite(body.expectedSessionGeneration)
+            ? Math.trunc(body.expectedSessionGeneration)
+            : undefined
+      })
+      if (!result.ok) {
+        sendErr(res, result.error)
+        return
+      }
+      sendOk(res, result.value)
+      return
+    }
+
     // Graph / SharePoint file download (binary stream, P2 default, overrideable to P0)
     if (method === 'POST' && pathname === '/internal/v1/files/download') {
       const body = await readJsonBody(req)
@@ -734,6 +762,15 @@ export async function handleBridgeRequest(
                 })
               : undefined,
           subject: typeof body.subject === 'string' ? body.subject : undefined,
+          inlineImages: Array.isArray(body.inlineImages)
+            ? body.inlineImages.filter(
+                (item): item is InlineImageRef =>
+                  Boolean(item) &&
+                  typeof item === 'object' &&
+                  typeof (item as InlineImageRef).objectId === 'string' &&
+                  typeof (item as InlineImageRef).url === 'string'
+              )
+            : undefined,
           mentions: Array.isArray(body.mentions)
             ? (body.mentions as SendMessageMention[])
             : undefined,

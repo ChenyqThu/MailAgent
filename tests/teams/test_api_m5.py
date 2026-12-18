@@ -10,6 +10,7 @@ import sqlite3
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Iterator
 
 import pytest
@@ -26,7 +27,8 @@ os.environ.setdefault(
 from fastapi.testclient import TestClient  # noqa: E402
 
 from src.api.app import app  # noqa: E402
-from src.api.deps import get_settings  # noqa: E402
+from src.api.deps import get_repository, get_settings  # noqa: E402
+from src.api.routers import teams as teams_router  # noqa: E402
 from src.api.routers.teams import (  # noqa: E402
     MAX_TEAMS_ATTACHMENT_BYTES,
     get_teams_bridge_client,
@@ -35,7 +37,13 @@ from src.api.routers.teams import (  # noqa: E402
     get_teams_repo,
 )
 from src.mail.sync_store import SyncStore  # noqa: E402
-from src.services.compose_staging import read_staged, staging_root  # noqa: E402
+from src.services.compose_staging import (  # noqa: E402
+    read_staged,
+    stage_attachment,
+    staging_root,
+    sweep_stale,
+)
+from src.teams.bridge_client import TeamsBridgeError  # noqa: E402
 from src.teams.contacts_projection import TeamsContactProjection  # noqa: E402
 from src.teams.db import TeamsDb, teams_db_for  # noqa: E402
 from src.teams.outbound import TeamsOutboundStore  # noqa: E402
@@ -89,6 +97,15 @@ class _FakeM5Bridge:
 
     async def get_csa_teams(self) -> dict[str, Any]:
         return self.csa_payload
+
+    inline_upload_works = True
+
+    async def upload_inline_image(
+        self, conversation_id: str, file_path: str, **_identity: Any
+    ) -> dict[str, Any]:
+        if not self.inline_upload_works:
+            raise TeamsBridgeError("FORBIDDEN", "media store refused the upload")
+        return {"objectId": f"obj-{Path(file_path).name}"}
 
     async def upload_chat_file(
         self,
@@ -386,7 +403,7 @@ def test_stage_attachment_limits_and_staged_send_roundtrip(m5_env) -> None:
     assert r_missing.status_code == 400
     assert r_missing.json()["error"]["code"] == "E_INVALID_ATTACHMENT_STAGE"
 
-    # 4. Agent proposals & agent send-approved still forbid attachments (Floor #7)
+    # 4. Agent proposal keeps the staged file beyond the normal TTL, waiting for the owner
     r_prop_att = client.post(
         "/api/teams/proposals",
         json={
@@ -395,8 +412,10 @@ def test_stage_attachment_limits_and_staged_send_roundtrip(m5_env) -> None:
             "attachments": [{"stageId": stage_id, "sha256": expected_sha}],
         },
     )
-    assert r_prop_att.status_code == 403
-    assert r_prop_att.json()["error"]["code"] == "E_AGENT_ATTACHMENTS_FORBIDDEN"
+    assert r_prop_att.status_code == 200
+    assert r_prop_att.json()["data"]["attachments"][0]["filename"] == staged["filename"]
+    assert sweep_stale(cfg, ttl_seconds=0) == 0
+    assert read_staged(cfg, stage_id) is not None
 
     # 5. Valid user send with staged attachment uploads via compose_staging & discards after sent
     r_send = client.post(
@@ -443,24 +462,6 @@ def test_stage_attachment_limits_and_staged_send_roundtrip(m5_env) -> None:
         [{"stageId": stage_id2, "sha256": sha2}],
     )
     tok = sign_teams_approval_token(SECRET, chash, idem, exp_ms)
-
-    # Agent origin rejected even with valid hash/token
-    r_agent_rej = client.post(
-        "/api/teams/send-approved",
-        json={
-            "conversationId": DM_CONV,
-            "bodyMarkdown": "User send-approved with staged file",
-            "attachments": [{"stageId": stage_id2, "sha256": sha2}],
-            "origin": "agent",
-            "contentHash": chash,
-            "idempotencyKey": "m5-agent-att-rej",
-            "approvalToken": sign_teams_approval_token(SECRET, chash, "m5-agent-att-rej", exp_ms),
-            "expiresAt": exp_ms,
-            "delaySeconds": 0,
-        },
-    )
-    assert r_agent_rej.status_code == 403
-    assert r_agent_rej.json()["error"]["code"] == "E_AGENT_ATTACHMENTS_FORBIDDEN"
 
     # User origin with stageId ONLY succeeds and consumes staging
     r_user_ok = client.post(
@@ -618,3 +619,84 @@ def test_unknown_roster_one_on_one_sends_without_audience_confirm(m5_env) -> Non
     )
     assert r_ok.status_code == 200
     assert r_ok.json()["data"]["status"] == "queued"
+
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+def test_stage_existing_email_attachment_and_library_file(m5_env, tmp_path: Path, monkeypatch) -> None:
+    client, _, _, _, cfg, _ = m5_env
+    email_repo = SimpleNamespace(
+        get_attachment_record=lambda aid: SimpleNamespace(filename="quote.pdf") if aid == 7 else None,
+        get_attachment_bytes=lambda aid: b"pdf bytes",
+    )
+    library_file = tmp_path / "chart.png"
+    library_file.write_bytes(PNG_BYTES)
+    library = SimpleNamespace(
+        stream_target=lambda fid: (str(library_file), "chart.png", "image/png", len(PNG_BYTES))
+    )
+    monkeypatch.setattr(teams_router, "_optional_library_service", lambda *a, **k: library)
+    app.dependency_overrides[get_repository] = lambda: email_repo
+    try:
+        def stage(**body):
+            return client.post("/api/teams/attachments/stage-existing", json=body)
+
+        from_library = stage(libraryFileId=3).json()["data"]
+        assert (from_library["filename"], from_library["mime"]) == ("chart.png", "image/png")
+        assert read_staged(cfg, from_library["stageId"])[1] == PNG_BYTES
+
+        from_email = stage(emailAttachmentId=7).json()["data"]
+        assert from_email["filename"] == "quote.pdf"
+        assert from_email["sha256"] == hashlib.sha256(b"pdf bytes").hexdigest()
+
+        assert stage(emailAttachmentId=8).status_code == 404
+        assert stage().status_code == 400
+        assert stage(libraryFileId=3, emailAttachmentId=7).status_code == 400
+    finally:
+        app.dependency_overrides.pop(get_repository, None)
+
+
+@pytest.mark.parametrize("inline_upload_works", [True, False])
+def test_images_go_inline_and_other_types_stay_files(m5_env, inline_upload_works: bool) -> None:
+    client, _, _, bridge, cfg, _ = m5_env
+    bridge.inline_upload_works = inline_upload_works
+    stage_ids = [
+        stage_attachment(cfg, "shot.png", PNG_BYTES)["stage_id"],
+        stage_attachment(cfg, "notes.txt", b"notes")["stage_id"],
+    ]
+    resp = client.post(
+        f"/api/teams/conversations/{DM_CONV}/send",
+        json={
+            "bodyMarkdown": "",
+            "attachments": [{"stageId": s} for s in stage_ids],
+            "delaySeconds": 0,
+        },
+    )
+    assert resp.json()["data"]["status"] == "sent"
+    uploaded = [u["fileName"] for u in bridge.uploads]
+    if inline_upload_works:
+        assert uploaded == ["notes.txt"]
+        assert bridge.sends[0]["inline_images"] == [{"objectId": "obj-shot.png"}]
+    else:
+        assert uploaded == ["shot.png", "notes.txt"]
+        assert bridge.sends[0]["inline_images"] is None
+
+
+def test_channel_accepts_images_but_not_files(m5_env) -> None:
+    client, _, _, _, cfg, _ = m5_env
+
+    def propose(name: str, content: bytes):
+        staged = stage_attachment(cfg, name, content)
+        return client.post(
+            "/api/teams/proposals",
+            json={
+                "conversationId": CHANNEL_CONV,
+                "bodyMarkdown": "See attached",
+                "attachments": [{"stageId": staged["stage_id"]}],
+            },
+        )
+
+    assert propose("shot.png", PNG_BYTES).status_code == 200
+    rejected = propose("notes.txt", b"notes")
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == "E_CHANNEL_FILE_UNSUPPORTED"

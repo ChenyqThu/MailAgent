@@ -8,6 +8,7 @@ import { Check, CheckCircle2, Copy, FileInput, MessageSquareMore } from 'lucide-
 import {
   getTeamsApi,
   type TeamsConversationDetailDto,
+  type TeamsOutboundAttachmentRef,
   type TeamsOutboundListResponse,
   type TeamsOutboundMentionInput
 } from '@shared/api/teams'
@@ -18,8 +19,10 @@ import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useTeamsWorkspace } from '@shared/state/teams'
 import { toastSuccess } from '@shared/state/toast'
 
+import { readTeamsAttachmentSources, type TeamsAttachmentSource } from '../a2ui'
 import { CardFrame, CardParams, ToolRunFailure, type CardParam } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
+import { TeamsAttachmentNames } from './TeamsAttachmentNames'
 
 interface TeamsProposalData {
   conversationId: string
@@ -28,6 +31,8 @@ interface TeamsProposalData {
   replyRootId: number | null
   outboundId: string | null
   mentions: TeamsOutboundMentionInput[]
+  attachmentSources: TeamsAttachmentSource[]
+  stagedAttachments: TeamsOutboundAttachmentRef[]
 }
 
 function asObj(val: unknown): Record<string, unknown> | null {
@@ -65,6 +70,22 @@ function parseMentions(raw: unknown): TeamsOutboundMentionInput[] {
   return out
 }
 
+function parseStagedAttachments(raw: unknown): TeamsOutboundAttachmentRef[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((item) => {
+    const obj = asObj(item)
+    if (typeof obj?.stage_id !== 'string' || typeof obj.filename !== 'string') return []
+    return [
+      {
+        stageId: obj.stage_id,
+        filename: obj.filename,
+        ...(typeof obj.size === 'number' ? { size: obj.size } : {}),
+        ...(typeof obj.mime === 'string' ? { mime: obj.mime } : {})
+      }
+    ]
+  })
+}
+
 function readProposalData(args: unknown, result: unknown): TeamsProposalData {
   const a = asObj(args)
   const r = asObj(result)
@@ -83,7 +104,9 @@ function readProposalData(args: unknown, result: unknown): TeamsProposalData {
     quotedMessageId,
     replyRootId,
     outboundId,
-    mentions
+    mentions,
+    attachmentSources: readTeamsAttachmentSources(a?.attachments),
+    stagedAttachments: parseStagedAttachments(r?.attachment_files)
   }
 }
 
@@ -164,6 +187,14 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
     })
   }
 
+  if (data.attachmentSources.length > 0) {
+    params.push({
+      id: 'attachments',
+      label: t('chat.teamsSendApproval.attachments'),
+      value: <TeamsAttachmentNames sources={data.attachmentSources} />
+    })
+  }
+
   const handleFillComposer = (): void => {
     if (!data.conversationId) return
     useTeamsWorkspace.getState().injectComposerDraft({
@@ -172,6 +203,7 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
       quotedMessageId: data.quotedMessageId,
       replyRootId: data.replyRootId,
       mentions: data.mentions,
+      attachments: data.stagedAttachments,
       proposedOutboundId: data.outboundId
     })
     const chatPanel = useAIChatPanel.getState()

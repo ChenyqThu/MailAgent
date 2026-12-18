@@ -578,7 +578,7 @@ function isVersionConflict(e: unknown): e is DomainError {
 /** A server refusal reaches the model verbatim. normalizeToolError keeps only {code, message}, so
  *  the server's `hint` — the actionable half of a library refusal（「可写顶层：…」/「用「存到资料库」
  *  复制一份」）— is folded into the message here; code and data are untouched. */
-function surfaced<T>(p: Promise<T>): Promise<T> {
+export function surfaced<T>(p: Promise<T>): Promise<T> {
   return p.catch((e: unknown) => {
     if (e instanceof DomainError && e.hint) {
       throw new DomainError(e.code, `${e.message} (${e.hint})`, {

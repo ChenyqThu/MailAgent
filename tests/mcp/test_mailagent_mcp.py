@@ -261,6 +261,7 @@ async def test_teams_tools_listed_and_callable_via_mcp(tmp_path, mcp_ctx):
         "mailagent_teams_attention_list",
         "mailagent_teams_digests_list",
         "mailagent_teams_meeting_transcript_get",
+        "mailagent_teams_people_search",
         "mailagent_teams_draft_reply",
         "mailagent_teams_send_message",
     }

@@ -1219,4 +1219,174 @@ describe('M3 Teams Gateway tools, teams-v1 canonicalization & 10 Security Floors
       })
     ).rejects.toThrow('E_UNAPPROVED_INLINE_MENTION')
   })
+
+  test('teams_people_search is manual_chat-only and its conversation_id opens the 1:1 chat before preflight', async () => {
+    const direct =
+      '19:11111111-1111-1111-1111-111111111111_33333333-3333-3333-3333-333333333333@unq.gbl.spaces'
+    const calls: string[] = []
+    const domain = mockDomain((url) => {
+      const path = new URL(url).pathname.replace('/api/teams', '')
+      calls.push(path)
+      if (path === '/people/search') {
+        return okEnvelope({
+          remoteIncluded: true,
+          items: [
+            {
+              mri: '8:orgid:33333333-3333-3333-3333-333333333333',
+              displayName: 'Bob Li',
+              email: 'bob@example.com',
+              conversationId: direct,
+              hasExistingChat: false
+            }
+          ]
+        })
+      }
+      return okEnvelope({ conversationId: direct, conversationName: 'Bob Li', chatType: 'oneOnOne' })
+    })
+    const build = (contextMode: 'manual_chat' | 'im_chat'): Record<string, Tool> =>
+      buildGatewayTools({
+        domain,
+        writeToolsEnabled: true,
+        approvalGuard: new ApprovalGuard(),
+        sendToolEnabled: true,
+        sendSigningSecret: 'sec',
+        contextMode,
+        teamsToolsEnabled: true
+      })
+
+    const tools = build('manual_chat')
+    const found = (await executeOf(tools.teams_people_search)(
+      { query: 'Bob' },
+      { toolCallId: 'p1', messages: [] }
+    )) as { items: Array<Record<string, unknown>> }
+    expect(found.items).toEqual([
+      expect.objectContaining({
+        display_name: 'Bob Li',
+        conversation_id: direct,
+        has_existing_chat: false
+      })
+    ])
+
+    calls.length = 0
+    await needsApprovalOf(tools.teams_prepare_send)(
+      { conversation_id: direct, body_markdown: 'Hi' },
+      { toolCallId: 's1', messages: [] }
+    )
+    expect(calls).toEqual(['/conversations/ensure-one-on-one', '/outbound/preflight'])
+
+    calls.length = 0
+    await needsApprovalOf(tools.teams_prepare_send)(
+      { conversation_id: '19:group@thread.v2', body_markdown: 'Hi' },
+      { toolCallId: 's2', messages: [] }
+    )
+    expect(calls).toEqual(['/outbound/preflight'])
+
+    const im = build('im_chat')
+    expect(im.teams_people_search).toBeUndefined()
+    calls.length = 0
+    await executeOf(im.teams_reply_propose)(
+      { conversation_id: direct, body_markdown: 'Hi' },
+      { toolCallId: 'd1', messages: [] }
+    ).catch(() => undefined)
+    expect(calls).not.toContain('/conversations/ensure-one-on-one')
+  })
+
+  test('attachments are staged before the card and the same staged files are signed and sent', async () => {
+    const stage = (name: string) => ({
+      stageId: name === 'a.png' ? 'a'.repeat(32) : 'b'.repeat(32),
+      sha256: (name === 'a.png' ? 'c' : 'd').repeat(64),
+      filename: name,
+      size: 10,
+      mime: name === 'a.png' ? 'image/png' : 'application/pdf'
+    })
+    const bodies: Array<{ path: string; body: Record<string, unknown> }> = []
+    const domain = mockDomain((url, rawBody) => {
+      const path = new URL(url).pathname.replace('/api/teams', '')
+      const body = rawBody ? (JSON.parse(rawBody) as Record<string, unknown>) : {}
+      bodies.push({ path, body })
+      if (path === '/attachments/stage-existing') {
+        return okEnvelope(stage(body.libraryFileId ? 'a.png' : 'b.pdf'))
+      }
+      if (path === '/proposals') return okEnvelope({ outboundId: 'o1', status: 'proposed' })
+      return okEnvelope({
+        conversationId: '19:g@thread.v2',
+        chatType: 'group',
+        memberCount: 3,
+        members: [],
+        outboundId: 'o2',
+        status: 'queued'
+      })
+    })
+    const guard = new ApprovalGuard()
+    const tools = buildGatewayTools({
+      domain,
+      writeToolsEnabled: true,
+      approvalGuard: guard,
+      sendToolEnabled: true,
+      sendSigningSecret: 'sec',
+      contextMode: 'manual_chat',
+      teamsToolsEnabled: true
+    })
+    const input = {
+      conversation_id: '19:g@thread.v2',
+      body_markdown: 'See files',
+      attachments: [{ library_file_id: 3 }, { email_attachment_id: 7 }]
+    }
+    const refs = [stage('a.png'), stage('b.pdf')].map(({ stageId, sha256 }) => ({ stageId, sha256 }))
+    const call = { toolCallId: 'att1', messages: [] }
+
+    await needsApprovalOf(tools.teams_prepare_send)(input, call)
+    expect(guard.peek('att1')?.input).toMatchObject({
+      attachment_files: [{ filename: 'a.png' }, { filename: 'b.pdf' }]
+    })
+    await executeOf(tools.teams_prepare_send)(input, call)
+    expect(bodies.filter((b) => b.path === '/attachments/stage-existing').map((b) => b.body)).toEqual([
+      { libraryFileId: 3 },
+      { emailAttachmentId: 7 }
+    ])
+    const sent = bodies.find((b) => b.path === '/send-approved')?.body
+    expect(sent?.attachments).toEqual(refs)
+    expect(sent?.contentHash).toBe(
+      hashTeamsOutbound({
+        conversationId: input.conversation_id,
+        replyRootId: null,
+        quotedMessageId: null,
+        bodyMarkdown: input.body_markdown,
+        mentions: [],
+        attachments: refs
+      })
+    )
+
+    const proposed = (await executeOf(tools.teams_reply_propose)(input, {
+      toolCallId: 'att2',
+      messages: []
+    })) as { attachment_files: unknown[] }
+    expect(bodies.find((b) => b.path === '/proposals')?.body.attachments).toEqual(refs)
+    expect(proposed.attachment_files).toHaveLength(2)
+  })
+
+  test('teams_attachment_read pages past 500k characters and passes the server hint to the model', async () => {
+    const domain = mockDomain(() => ({
+      status: 413,
+      json: {
+        ok: false,
+        error: {
+          code: 'E_UPSTREAM',
+          message: 'Attachment is larger than the 15 MB read limit',
+          hint: 'Do not retry'
+        }
+      }
+    }))
+    const tools = buildGatewayTools({ domain, contextMode: 'manual_chat', teamsToolsEnabled: true })
+    const input = { attachment_id: 2949, offset: 780_000, max_chars: 50_000 }
+    const schema = tools.teams_attachment_read.inputSchema as {
+      safeParse: (v: unknown) => { success: boolean }
+    }
+    expect(schema.safeParse(input).success).toBe(true)
+    const outcome = await executeOf(tools.teams_attachment_read)(input, {
+      toolCallId: 'r1',
+      messages: []
+    }).catch((e: unknown) => String(e))
+    expect(JSON.stringify(outcome)).toContain('Do not retry')
+  })
 })

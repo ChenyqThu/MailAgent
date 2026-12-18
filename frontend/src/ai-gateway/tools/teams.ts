@@ -3,6 +3,8 @@
 //     - teams_search
 //     - teams_thread_read
 //     - teams_digest_read
+//   Directory lookup (manual_chat-ONLY, queries the Teams directory):
+//     - teams_people_search
 //   Artifact proposal (unattended / watch-group / matter_followup safe, never sends):
 //     - teams_reply_propose
 //   Blocking outbound send (manual_chat-ONLY, NO bypassMode, NO sendAutoFree, double-guarded):
@@ -23,7 +25,8 @@ import { DomainError, type MailAgentDomainClient } from '../python/domainClient'
 import type {
   DomainTeamsAttachmentItem,
   DomainTeamsMentionWire,
-  DomainTeamsMessageItem
+  DomainTeamsMessageItem,
+  DomainTeamsStagedAttachment
 } from '../python/domainTypes'
 import type { ApprovalGuard } from '../security/approval'
 import {
@@ -32,17 +35,21 @@ import {
   signSendApprovalToken
 } from '../security/sendToken'
 import { connectorToolToModelOutput } from './connector'
+import { surfaced } from './library'
 import type { AgentContextMode } from './policy'
 import {
   teamsAttachmentReadSchema,
   teamsDigestReadSchema,
+  teamsPeopleSearchSchema,
   teamsPrepareSendSchema,
   teamsReplyProposeSchema,
   teamsSearchSchema,
   teamsThreadReadSchema,
+  type TeamsAttachmentArg,
   type TeamsAttachmentReadInput,
   type TeamsDigestReadInput,
   type TeamsMentionArg,
+  type TeamsPeopleSearchInput,
   type TeamsPrepareSendInput,
   type TeamsReplyProposeInput,
   type TeamsSearchInput,
@@ -322,17 +329,57 @@ function toWireMentions(mentions: readonly TeamsMentionArg[] | undefined): Domai
   }))
 }
 
+/** Open the 1:1 chat a `teams_people_search` result points at, when the target is a 1:1 chat. */
+async function ensureDirectChat(
+  domain: MailAgentDomainClient,
+  conversationId: string,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!conversationId.trim().toLowerCase().endsWith('@unq.gbl.spaces')) return
+  await domain.ensureTeamsOneOnOne(conversationId, signal)
+}
+
+async function stageAttachments(
+  domain: MailAgentDomainClient,
+  attachments: readonly TeamsAttachmentArg[] | undefined,
+  signal?: AbortSignal
+): Promise<DomainTeamsStagedAttachment[]> {
+  const staged: DomainTeamsStagedAttachment[] = []
+  for (const item of attachments ?? []) {
+    staged.push(
+      await surfaced(
+        domain.stageTeamsFile(
+          { libraryFileId: item.library_file_id, emailAttachmentId: item.email_attachment_id },
+          signal
+        )
+      )
+    )
+  }
+  return staged
+}
+
+const toAttachmentRefs = (
+  staged: readonly DomainTeamsStagedAttachment[]
+): Array<{ stageId: string; sha256: string }> =>
+  staged.map(({ stageId, sha256 }) => ({ stageId, sha256 }))
+
+const toAttachmentFiles = (
+  staged: readonly DomainTeamsStagedAttachment[]
+): Array<{ stage_id: string; filename: string; size: number; mime: string }> =>
+  staged.map(({ stageId, filename, size, mime }) => ({ stage_id: stageId, filename, size, mime }))
+
 export const GATEWAY_TEAMS_READ_TOOL_NAMES = [
   'teams_search',
   'teams_thread_read',
   'teams_digest_read',
-  'teams_attachment_read'
+  'teams_attachment_read',
+  'teams_people_search'
 ] as const
 
 export const GATEWAY_TEAMS_PROPOSE_TOOL_NAMES = ['teams_reply_propose'] as const
 export const GATEWAY_TEAMS_SEND_TOOL_NAMES = ['teams_prepare_send'] as const
 
-/** Build the Teams read tools. Zero outbound Teams network calls (with localOnly enforced outside manual_chat). */
+/** Build the Teams read tools. Outside manual_chat they make zero outbound Teams network calls. */
 export function createTeamsReadTools(
   domain: MailAgentDomainClient,
   collector: GatewayToolAuditCollector = [],
@@ -634,15 +681,17 @@ export function createTeamsReadTools(
       inputSchema: teamsAttachmentReadSchema,
       toModelOutput: teamsReadToolToModelOutput,
       run: async (input: TeamsAttachmentReadInput, signal) => {
-        const res = await domain.readTeamsAttachment(
-          input.attachment_id,
-          {
-            offset: input.offset ?? 0,
-            maxChars: input.max_chars ?? TEAMS_CONTENT_MAX_CHARS,
-            includeImage: input.include_image === true,
-            localOnly: enforceLocalOnlyAttachment
-          },
-          signal
+        const res = await surfaced(
+          domain.readTeamsAttachment(
+            input.attachment_id,
+            {
+              offset: input.offset ?? 0,
+              maxChars: input.max_chars ?? TEAMS_CONTENT_MAX_CHARS,
+              includeImage: input.include_image === true,
+              localOnly: enforceLocalOnlyAttachment
+            },
+            signal
+          )
         )
         if (res.conversationId) readSources.add(res.conversationId)
         const fencedText =
@@ -697,11 +746,39 @@ export function createTeamsReadTools(
     collector
   )
 
+  const teams_people_search = auditedReadTool(
+    {
+      name: 'teams_people_search',
+      description:
+        'Find a person by name or email in the Teams directory and get the conversation_id of the 1:1 chat with them, ' +
+        'even if they have never chatted (has_existing_chat=false). Pass that conversation_id to teams_prepare_send or ' +
+        'teams_reply_propose. If several people match, ask the user which one is meant.',
+      inputSchema: teamsPeopleSearchSchema,
+      run: async (input: TeamsPeopleSearchInput, signal) => {
+        const res = await domain.searchTeamsPeople({ q: input.query, limit: input.limit ?? 10 }, signal)
+        return {
+          directory_included: res.remoteIncluded,
+          items: (res.items ?? []).map((p) => ({
+            display_name: cleanTeamsPublicLabel(p.displayName, 'Unknown'),
+            email: p.email ?? null,
+            job_title: p.jobTitle ? cleanTeamsPublicLabel(p.jobTitle) : null,
+            department: p.department ? cleanTeamsPublicLabel(p.department) : null,
+            is_external: p.isExternal === true,
+            conversation_id: p.conversationId ?? null,
+            has_existing_chat: p.hasExistingChat === true
+          }))
+        }
+      }
+    },
+    collector
+  )
+
   return {
     teams_search,
     teams_thread_read,
     teams_digest_read,
-    ...(opts?.contextMode === 'untrusted_trigger' ? {} : { teams_attachment_read })
+    ...(opts?.contextMode === 'untrusted_trigger' ? {} : { teams_attachment_read }),
+    ...(opts?.contextMode === 'manual_chat' ? { teams_people_search } : {})
   }
 }
 
@@ -712,6 +789,7 @@ export function createTeamsProposeTools(
   opts: {
     readSources?: Set<string>
     originRunId?: string | null
+    contextMode?: AgentContextMode
   } = {}
 ): Record<string, Tool> {
   const readSources = opts.readSources ?? new Set<string>()
@@ -721,7 +799,7 @@ export function createTeamsProposeTools(
       description:
         'Propose a draft reply for a Microsoft Teams conversation as a reviewable artifact (status=proposed). ' +
         'NEVER sends directly; the owner reviews, edits, approves, or discards the draft. ' +
-        'Supports optional reply_root_id (channel thread) and quoted_message_id. Zero attachments and no @everyone/@channel/@team mentions allowed.',
+        'Supports optional reply_root_id (channel thread), quoted_message_id, and attachments taken from the library or from emails. No @everyone/@channel/@team mentions allowed.',
       inputSchema: teamsReplyProposeSchema,
       run: async (input: TeamsReplyProposeInput, signal) => {
         const wireMentions = toWireMentions(input.mentions)
@@ -730,12 +808,16 @@ export function createTeamsProposeTools(
           throw new DomainError(mentionCheck.code, mentionCheck.message)
         }
         validateInlineMentionsMatchStructured(input.body_markdown, wireMentions)
+        if (opts.contextMode === 'manual_chat') {
+          await ensureDirectChat(domain, input.conversation_id, signal)
+        }
         if (typeof domain.getTeamsConversation === 'function') {
           const conv = await domain.getTeamsConversation(input.conversation_id, signal)
           if ((conv?.aiPolicy ?? 'enabled') === 'disabled') {
             throw new DomainError('E_FORBIDDEN', 'AI access is disabled for this Teams conversation')
           }
         }
+        const staged = await stageAttachments(domain, input.attachments, signal)
         const res = await domain.createTeamsProposal(
           {
             conversationId: input.conversation_id,
@@ -743,7 +825,7 @@ export function createTeamsProposeTools(
             quotedMessageId: input.quoted_message_id ?? null,
             bodyMarkdown: input.body_markdown,
             mentions: wireMentions,
-            attachments: [],
+            attachments: toAttachmentRefs(staged),
             readSources: Array.from(readSources),
             originRunId: opts.originRunId ?? null
           },
@@ -755,6 +837,7 @@ export function createTeamsProposeTools(
           conversation_id: res.conversationId,
           reply_root_id: res.replyRootId ?? null,
           quoted_message_id: res.quotedMessageId ?? null,
+          ...(staged.length > 0 ? { attachment_files: toAttachmentFiles(staged) } : {}),
           cross_conversation_warning:
             res.crossConversationWarning ??
             (readSources.size > 0 && Array.from(readSources).some((s) => s !== input.conversation_id))
@@ -788,7 +871,7 @@ export function createTeamsSendTools(
       description:
         'Prepare an outbound Microsoft Teams message ONLY after explicit human approval in a TeamsSendApprovalCard ' +
         '(blocking tier — permanently manual_chat-only with NO bypass or recipient auto-whitelist). ' +
-        'Target conversation_id, reply_root_id, quoted_message_id, and mentions are pinned (only body_markdown can be edited before approval).',
+        'attachments takes files from the library or from emails. Everything except body_markdown is pinned once the card is shown.',
       inputSchema: teamsPrepareSendSchema,
       // Floor #1: target fields pinned — ONLY body_markdown is editable on the card.
       editableFields: ['body_markdown'],
@@ -882,6 +965,14 @@ export function createTeamsSendTools(
             }
           }
         }
+        // The card showed these exact staged bytes, so the send must reuse them.
+        const attachments = snap?.attachments ?? []
+        if (attachments.length !== (input.attachments?.length ?? 0)) {
+          throw new DomainError(
+            'E_APPROVAL_CONTEXT_CHANGED',
+            'attachments were not prepared for this approval — please re-propose'
+          )
+        }
         const crossConversationConfirmed = Boolean(
           snap ? snap.crossConversationWarning : crossConversationWarning
         )
@@ -894,7 +985,7 @@ export function createTeamsSendTools(
           quotedMessageId: input.quoted_message_id ?? null,
           bodyMarkdown: body,
           mentions: resolvedMentions,
-          attachments: []
+          attachments
         })
         const contextHash = snap?.accountId
           ? hashTeamsApprovalContext({
@@ -921,7 +1012,7 @@ export function createTeamsSendTools(
             quotedMessageId: input.quoted_message_id ?? null,
             bodyMarkdown: body,
             mentions: resolvedMentions,
-            attachments: [],
+            attachments,
             readSources: readSourcesArr,
             originRunId: opts.originRunId ?? null,
             contentHash,
@@ -988,6 +1079,9 @@ export function createTeamsSendTools(
       const wireMentions = toWireMentions(input.mentions)
       const detectedUrls = extractUrlsFromMarkdown(input.body_markdown ?? '')
 
+      await ensureDirectChat(domain, input.conversation_id)
+      const staged = await stageAttachments(domain, input.attachments)
+
       let preflight: DomainTeamsPreflightData | null = null
       let conv: Awaited<ReturnType<MailAgentDomainClient['getTeamsConversation']>> | null = null
       if (typeof preflightCapable.preflightTeamsOutbound === 'function') {
@@ -1053,7 +1147,8 @@ export function createTeamsSendTools(
         conversationId: input.conversation_id,
         readSources: effectiveReadSources,
         requiresAudienceConfirm,
-        crossConversationWarning
+        crossConversationWarning,
+        attachments: toAttachmentRefs(staged)
       }
 
       // Stamp preflight metadata onto a shallow copy of rec.input WITHOUT mutating rawInput or rec.inputHash
@@ -1069,7 +1164,8 @@ export function createTeamsSendTools(
         read_source_labels: readSourceLabels,
         cross_conversation_warning: crossConversationWarning,
         detected_urls: preflight?.detectedUrls ?? detectedUrls,
-        resolved_mentions: resolvedMentions
+        resolved_mentions: resolvedMentions,
+        attachment_files: toAttachmentFiles(staged)
       }
       return need
     }

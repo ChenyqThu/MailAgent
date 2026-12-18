@@ -502,6 +502,24 @@ def test_ensure_one_on_one_endpoint(m6_env) -> None:
     assert bridge.ensure_calls == [expected_bob_conv]
 
 
+def test_ensure_one_on_one_by_conversation_id_requires_known_person(m6_env) -> None:
+    client, repo, bridge, _, _ = m6_env
+    carol_mri = "8:orgid:44444444-4444-4444-4444-444444444444"
+    carol_conv = (
+        "19:11111111-1111-1111-1111-111111111111_44444444-4444-4444-4444-444444444444@unq.gbl.spaces"
+    )
+    url = "/api/teams/conversations/ensure-one-on-one"
+
+    assert client.post(url, json={"conversationId": carol_conv}).status_code == 404
+    assert bridge.ensure_calls == []
+
+    repo.upsert_person_cache([{"mri": carol_mri, "display_name": "Carol Zhao"}])
+    resp = client.post(url, json={"conversationId": carol_conv})
+    assert resp.status_code == 200
+    assert resp.json()["data"]["conversation"]["displayName"] == "Carol Zhao"
+    assert bridge.ensure_calls == [carol_conv]
+
+
 def test_approve_proposal_surfaces_floor4_cross_conversation_warning(m6_env) -> None:
     client, _, _, cfg, _ = m6_env
     from src.teams.db import teams_db_for

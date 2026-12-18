@@ -112,6 +112,7 @@ export interface ApprovalRecord {
     readSources: string[]
     requiresAudienceConfirm: boolean
     crossConversationWarning: boolean
+    attachments: Array<{ stageId: string; sha256: string }>
   }
   /** Phase 04b — blocking-tier (outbound send) only: a one-shot idempotency key generated at
    *  register time. Carried to the Python send-approved endpoint (its send ledger keys on it);

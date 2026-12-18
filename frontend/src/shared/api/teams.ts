@@ -918,6 +918,11 @@ export interface TeamsApi {
     filename: string
     contentBase64: string
   }): Promise<TeamsStagedAttachmentDto>
+  /** 资料库文件或邮件附件直接作为 Teams 附件，不必先下载再上传。两个 id 二选一。 */
+  stageExistingFile(body: {
+    libraryFileId?: number
+    emailAttachmentId?: number
+  }): Promise<TeamsStagedAttachmentDto>
   listChannels(opts?: { syncRemote?: boolean; limit?: number }): Promise<TeamsChannelListResponse>
   followChannel(conversationId: string, followed: boolean): Promise<TeamsFollowChannelResponse>
   getContactDensity(opts?: {
@@ -1183,6 +1188,14 @@ export function createTeamsApi(baseUrl: string): TeamsApi {
       return request<TeamsStagedAttachmentDto>(baseUrl, 'POST', '/teams/attachments/stage', {
         body
       })
+    },
+    stageExistingFile(body) {
+      return request<TeamsStagedAttachmentDto>(
+        baseUrl,
+        'POST',
+        '/teams/attachments/stage-existing',
+        { body }
+      )
     },
     listChannels(opts = {}) {
       return request<TeamsChannelListResponse>(baseUrl, 'GET', '/teams/channels', {

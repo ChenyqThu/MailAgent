@@ -508,6 +508,20 @@ export function TeamsAiSidebar({
                     {draft.bodyMarkdown}
                   </p>
 
+                  {draft.attachments && draft.attachments.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {draft.attachments.map((att) => (
+                        <span
+                          key={att.stageId}
+                          data-testid="teams-proposal-attachment-chip"
+                          className="rounded border border-ink-border bg-ink-2 px-2 py-0.5 text-aux text-ink-fg-2"
+                        >
+                          {att.filename || att.stageId}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   {draftCrossWarning && (
                     <div
                       data-testid="teams-proposal-cross-conv-warning"

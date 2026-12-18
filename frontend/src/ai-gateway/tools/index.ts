@@ -853,7 +853,8 @@ export function buildGatewayTools(
         tools,
         createTeamsProposeTools(opts.domain, collector, {
           readSources: teamsReadSources,
-          originRunId: opts.teamsOriginRunId ?? null
+          originRunId: opts.teamsOriginRunId ?? null,
+          contextMode
         })
       )
       if (
