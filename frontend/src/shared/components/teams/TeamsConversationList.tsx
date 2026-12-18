@@ -46,7 +46,6 @@ import { useTeamsIpcStatus, useTeamsStatus } from './hooks'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsChannelsPopover } from './TeamsChannelsPopover'
 import { cleanTeamsHumanLabel, redactTeamsSensitiveUrls } from './teamsMessageHelpers'
-import { registerTeamsIdentity } from './teamsTabIdentity'
 
 const FILTERS: ReadonlyArray<{ id: TeamsConversationFilter; labelKey: string }> = [
   { id: 'all', labelKey: 'teams.filters.all' },
@@ -300,12 +299,6 @@ export function TeamsConversationList(): React.ReactElement {
     refetchInterval: !syncPaused && teamsEnabled ? 20_000 : false,
     refetchIntervalInBackground: false
   })
-
-  useEffect(() => {
-    for (const item of convsQ.data?.items ?? []) {
-      registerTeamsIdentity(item.conversationId)
-    }
-  }, [convsQ.data?.items])
 
   const searchQ = useQuery({
     queryKey: qk.teams.search(debouncedQuery, null, includeRemote),

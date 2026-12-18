@@ -20,40 +20,29 @@ import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 
 import { ChatFabAvatar } from '@shared/assistant/modal/ChatFabAvatar'
+import { useDockAnchor, type DockAnchor } from '@shared/assistant/modal/dockAnchor'
 import { openDockForTab } from '@shared/assistant/modal/dockForTab'
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
-import { useTeamsWorkspace } from '@shared/state/teams'
-import {
-  selectDockAnchorTab,
-  useTabWorkspace,
-  type TabDescriptor
-} from '@shared/state/tab-workspace'
 
-/** FAB 的锚对象：激活的邮件 / 事项标签，且它的详情正在显示 —— 窄屏「返回」/ 选中项掉出可见集
- *  这两种视图局部的取消选中会把投影清成 null，那时没有正文可聊，FAB 跟着藏。
- *  InboxLayout / MattersLayout 共用这一份判据。 */
-function useDockAnchorTab(): TabDescriptor | null {
-  const tab = useTabWorkspace(selectDockAnchorTab)
+/** FAB 的锚对象：激活的邮件 / 事项标签或选中的 Teams 会话，且它的详情正在显示 ——
+ *  窄屏「返回」/ 选中项掉出可见集这两种视图局部的取消选中会把投影清成 null，那时没有正文可聊，FAB 跟着藏。
+ *  InboxLayout / MattersLayout / TeamsLayout 共用这一份判据。 */
+function useShownDockAnchor(): DockAnchor | null {
+  const anchor = useDockAnchor()
   const activeEmailId = useActiveEmail((s) => s.activeInternalId)
   const selectedMatterId = useMatterWorkspace((s) => s.selectedId)
-  const selectedTeamsId = useTeamsWorkspace((s) => s.selectedConversationId)
-  if (tab === null) return null
-  const shown =
-    tab.kind === 'email'
-      ? activeEmailId !== null
-      : tab.kind === 'matter'
-        ? selectedMatterId !== null
-        : selectedTeamsId !== null
-  return shown ? tab : null
+  if (anchor?.kind === 'email' && activeEmailId === null) return null
+  if (anchor?.kind === 'matter' && selectedMatterId === null) return null
+  return anchor
 }
 
 export function ChatModalFab(): React.JSX.Element | null {
   const { t } = useTranslation()
   const visible = useAIChatPanel((s) => s.visible)
-  const anchorTab = useDockAnchorTab()
+  const anchorTab = useShownDockAnchor()
   // 仅在有激活对象 + modal 未展开（最小化态）时显示。
   if (visible || anchorTab === null) return null
   const label = anchorTab.kind === 'teams' ? t('chat.fab.teamsLabel') : t('chat.fab.label')

@@ -82,7 +82,6 @@ import {
 } from '@shared/components/matters/useMatterConversation'
 import { useAIChatPanel, type MatterChatTarget, type TeamsChatTarget } from '@shared/state/ai-chat-panel'
 import { notifyTabChatActivity } from '@shared/state/tab-workspace-bridge'
-import { teamsNumericId } from '@shared/components/teams/teamsTabIdentity'
 
 import { AgentThread } from './AgentThread'
 import { resolveConversationContextSource, seededEmailIdOf } from './conversationContextSource'
@@ -466,19 +465,13 @@ export function AgentConversation({
   const chatLockTargetsRef = useRef<{
     email: number | null
     matter: number | null
-    teams: string | null
   }>({
     email: null,
-    matter: null,
-    teams: null
+    matter: null
   })
   const buildInjectedContext = useCallback(async (): Promise<string> => {
     notifyTabChatActivity('email', chatLockTargetsRef.current.email)
     notifyTabChatActivity('matter', chatLockTargetsRef.current.matter)
-    notifyTabChatActivity(
-      'teams',
-      chatLockTargetsRef.current.teams ? teamsNumericId(chatLockTargetsRef.current.teams) : null
-    )
     const agentContext = buildAgentMentionEnvelope(agentMentions)
     // S4 —— 与 agent 信封同类（可信本地元数据），排在所有不可信围栏**之前**。
     const matterContext = buildMatterMentionEnvelope(activeMatterMentions)
@@ -641,7 +634,6 @@ export function AgentConversation({
   const matterAnchor = matter.anchor
   const lockEmailTarget = emailContext?.internalId ?? emailAnchorId
   const lockMatterTarget = matterAnchor?.id ?? null
-  const lockTeamsTarget = teamsContext?.conversationId ?? null
   useLayoutEffect(() => {
     activeSessionIdRef.current = chat.activeSessionId
     navEpochRef.current = chat.navEpoch
@@ -653,8 +645,7 @@ export function AgentConversation({
     // 08-27 标签工作区 —— 锁定目标随最新一帧同步（send 时从 ref 读，见 buildInjectedContext）。
     chatLockTargetsRef.current = {
       email: lockEmailTarget,
-      matter: lockMatterTarget,
-      teams: lockTeamsTarget
+      matter: lockMatterTarget
     }
   }, [
     chat.activeSessionId,
@@ -665,8 +656,7 @@ export function AgentConversation({
     agentIdentity,
     matterAnchor,
     lockEmailTarget,
-    lockMatterTarget,
-    lockTeamsTarget
+    lockMatterTarget
   ])
   const inspectorEmailId = emailContext?.internalId ?? emailAnchorId
   const inspectorEmailSubject = emailContext?.subject ?? null

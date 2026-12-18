@@ -41,9 +41,9 @@ const SCHEMA_VERSION = 1
  *  的新会话拿不到 session id，先用**递减负数**当临时 targetId（`nextTempChatId`），首发拿到
  *  真 id 后 `retargetTab` 换锚 —— 故 chat 是唯一 targetId 可能为负的种类，且负 id 标签不跨
  *  重启恢复（见 parseTab）。 */
-export type TabKind = 'email' | 'matter' | 'search' | 'chat' | 'browser' | 'teams'
+export type TabKind = 'email' | 'matter' | 'search' | 'chat' | 'browser'
 
-export const TAB_KINDS: readonly TabKind[] = ['email', 'matter', 'search', 'chat', 'browser', 'teams']
+export const TAB_KINDS: readonly TabKind[] = ['email', 'matter', 'search', 'chat', 'browser']
 
 /** 归属一级域的对象种类（= TabKind 减去无域的搜索/浏览器单例标签）。 */
 export type DomainTabKind = Exclude<TabKind, 'search' | 'browser'>
@@ -64,8 +64,7 @@ export const BROWSER_TARGET_ID = 0
 export const TAB_KIND_DOMAIN = {
   email: 'mail',
   matter: 'matters',
-  chat: 'chats',
-  teams: 'teams'
+  chat: 'chats'
 } as const satisfies Record<DomainTabKind, NavDomain>
 
 /** 对象域（会开标签的）。 */
@@ -85,6 +84,7 @@ const MAIN_PAGE_SET = {
   agents: true,
   reports: true,
   library: true,
+  teams: true,
   ops: true,
   settings: true
 } satisfies Record<MainPage, true>
@@ -732,11 +732,10 @@ export function selectActiveTargetId(state: Slice, kind: TabKind): number | null
   return tab !== null && tab.kind === kind ? tab.targetId : null
 }
 
-/** 09-02 —— AI Chat FAB / dock 的锚对象标签：激活的是邮件、事项或 Teams 标签时给它；主标签 / 搜索 /
- *  chat 标签 → null（chat 标签本身就是一场对话，没有 FAB 也不绑 dock 会话）。 */
+/** 09-02 —— AI Chat FAB / dock 的锚对象标签：激活的是邮件或事项标签时给它；主标签 / 搜索 /
+ *  chat 标签 → null（chat 标签本身就是一场对话，没有 FAB 也不绑 dock 会话）。Teams 页占主标签，
+ *  它的锚是页内选中的会话，见 assistant/modal/dockAnchor。 */
 export function selectDockAnchorTab(state: Slice): TabDescriptor | null {
   const tab = selectActiveTab(state)
-  return tab !== null && (tab.kind === 'email' || tab.kind === 'matter' || tab.kind === 'teams')
-    ? tab
-    : null
+  return tab !== null && (tab.kind === 'email' || tab.kind === 'matter') ? tab : null
 }

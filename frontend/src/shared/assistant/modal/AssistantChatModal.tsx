@@ -46,9 +46,6 @@ import {
   requestOpenAgentSession,
   type AssistantMode
 } from '@shared/state/ai-chat-panel'
-import { selectDockAnchorTab, useTabWorkspace, type TabId } from '@shared/state/tab-workspace'
-import { bindTabChatSession } from '@shared/state/tab-workspace-bridge'
-import { teamsConversationIdOf } from '@shared/components/teams/teamsTabIdentity'
 import { AgentConversation } from '@shared/components/agents/AgentConversation'
 import { titleOf } from '@shared/components/agents/sessionTitle'
 import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
@@ -60,6 +57,7 @@ import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider
 import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
 import { ChatModalHistoryDropdown } from './ChatModalHistoryDropdown'
+import { bindDockSession, getDockAnchor, teamsAnchorId, useDockAnchor } from './dockAnchor'
 import { openDockForTab } from './dockForTab'
 import { useActiveSessionItem } from './useActiveSessionItem'
 import {
@@ -110,13 +108,12 @@ function AssistantChatModalInner(): React.JSX.Element {
   const pendingTabSession = useAIChatPanel((s) => s.pendingTabSession)
   const consumeTabSession = useAIChatPanel((s) => s.consumeTabSession)
   const pendingPrompt = useAIChatPanel((s) => s.pendingPrompt)
-  const anchorTab = useTabWorkspace(selectDockAnchorTab)
+  const anchorTab = useDockAnchor()
   const anchorTabId = anchorTab?.id ?? null
   const effectiveTeamsTarget = (() => {
     if (teamsTarget !== null) return teamsTarget
     if (matterTarget === null && anchorTab?.kind === 'teams') {
-      const convId = teamsConversationIdOf(anchorTab.targetId)
-      if (convId !== null) return { conversationId: convId, title: anchorTab.title }
+      return { conversationId: anchorTab.conversationId, title: anchorTab.title }
     }
     return null
   })()
@@ -233,13 +230,13 @@ function AssistantChatModalInner(): React.JSX.Element {
   const chatIsFreshRef = useRef(false)
   const chatIsFresh = chat.activeSessionId === null && chat.messages.length === 0
 
-  // 09-02 —— dock 里这场对话**属于哪个对象标签**（email / matter）。会话变化的写回、切标签时的
-  // 同步判据都看它，而不是「此刻激活的标签」：「在对话中跟进」的指令还在飞时用户切走了标签，首发拿到
+  // 09-02 —— dock 里这场对话**属于哪个锚对象**（email / matter 标签，或 Teams 会话）。会话变化的写回、
+  // 切标签时的同步判据都看它，而不是「此刻激活的标签」：「在对话中跟进」的指令还在飞时用户切走了标签，首发拿到
   // 的会话 id 必须落回发起它的那个标签。每次显式重定向（FAB / 切标签同步 / 在对话中跟进 / header
   // 新建·换会话）都把它拨到当时的锚标签；主标签 / chat 标签激活时为 null（无处可记）。
-  const ownerTabRef = useRef<TabId | null>(anchorTabId)
+  const ownerTabRef = useRef<string | null>(anchorTabId)
   const retargetOwner = useCallback((): void => {
-    ownerTabRef.current = selectDockAnchorTab(useTabWorkspace.getState())?.id ?? null
+    ownerTabRef.current = getDockAnchor()?.id ?? null
   }, [])
   // 按绑定选会话时记下尝试的 id —— 它已被删除时由下方回落成新会话。
   const attemptedSelectRef = useRef<number | null>(null)
@@ -289,7 +286,9 @@ function AssistantChatModalInner(): React.JSX.Element {
   useEffect(() => {
     if (teamsTargetConvId === null) return
     if (pendingTabSessionRef.current !== null) return
-    retargetOwner()
+    // 指令带的是哪个 Teams 会话，对话就归哪个 —— 指令在飞时用户可能已经在页内切到别的会话。
+    if (getDockAnchor()?.kind === 'teams') ownerTabRef.current = teamsAnchorId(teamsTargetConvId)
+    else retargetOwner()
     if (chatIsFreshRef.current) return
     chatNewSession()
   }, [teamsTargetConvId, teamsConversationEpoch, chatNewSession, retargetOwner])
@@ -310,7 +309,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   const inFlight = pendingPrompt !== null || pendingTabSession !== null
   useEffect(() => {
     if (!visible || inFlight) return
-    const tab = selectDockAnchorTab(useTabWorkspace.getState())
+    const tab = getDockAnchor()
     if (tab === null || tab.id === ownerTabRef.current) return
     openDockForTab(tab)
   }, [visible, anchorTabId, inFlight])
@@ -345,7 +344,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   useEffect(() => {
     if (boundSessionRef.current === chat.activeSessionId) return
     boundSessionRef.current = chat.activeSessionId
-    bindTabChatSession(ownerTabRef.current, chat.activeSessionId)
+    bindDockSession(ownerTabRef.current, chat.activeSessionId)
   }, [chat.activeSessionId])
 
   // fullscreen = ACTION: park the active session for AgentViewLayout to select (P6), navigate, minimise.

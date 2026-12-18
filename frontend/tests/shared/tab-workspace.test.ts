@@ -154,12 +154,11 @@ describe('词表 ↔ registry', () => {
     expect([...Object.values(TAB_KIND_DOMAIN)].sort()).toEqual([...NAV_OBJECT_DOMAINS].sort())
   })
 
-  test('MAIN_PAGES = 全部域 − 对象域（九种承载，一个不多一个不少）', () => {
+  test('MAIN_PAGES = 全部域 − 对象域（十种承载，一个不多一个不少）', () => {
     const all = Object.keys(NAV_DOMAINS) as NavDomain[]
     const expected = all.filter((d) => !NAV_OBJECT_DOMAINS.includes(d))
     expect([...MAIN_PAGES].sort()).toEqual([...expected].sort())
-    // 09-03 资料库域进页面型承载（八 → 九）。
-    expect(MAIN_PAGES).toHaveLength(9)
+    expect(MAIN_PAGES).toHaveLength(10)
   })
 
   test('默认承载是 registry 里真实存在的域', () => {
@@ -701,14 +700,12 @@ describe('选择器', () => {
     expect(selectActiveTargetId(s(), 'email')).toBeNull()
   })
 
-  test('09-02 selectDockAnchorTab —— 邮件 / 事项 / Teams 标签给标签本体；主标签 / 搜索标签 null', () => {
+  test('09-02 selectDockAnchorTab —— 邮件 / 事项标签给标签本体；主标签 / 搜索标签 null', () => {
     expect(selectDockAnchorTab(s())).toBeNull()
     s().openTab('email', 1, '邮件一')
     expect(selectDockAnchorTab(s())?.id).toBe('email:1')
     s().openTab('matter', 12, '事项十二')
     expect(selectDockAnchorTab(s())?.id).toBe('matter:12')
-    s().openTab('teams', 99, 'AI 出图尝试')
-    expect(selectDockAnchorTab(s())?.id).toBe('teams:99')
     s().openTab('search', SEARCH_TARGET_ID, '搜索')
     expect(selectDockAnchorTab(s())).toBeNull()
     s().activateMain()
@@ -781,6 +778,25 @@ describe('持久化', () => {
     expect(tabs.map((t) => t.id)).toEqual(['email:1', 'matter:3'])
     expect(tabs[0].drawerOpen).toBe(true)
     expect(tabs[1]).toMatchObject({ title: '', locked: false, drawerOpen: false, scrollTop: 0 })
+  })
+
+  test('旧存档里的 Teams 标签丢弃；激活项指着它时回到主标签，其余标签不受影响', async () => {
+    const fresh = await reboot(
+      JSON.stringify({
+        v: 1,
+        maxTabs: 8,
+        mainPage: 'reports',
+        active: 'teams:99',
+        tabs: [
+          { kind: 'teams', targetId: 99, title: '某个会话', chatSessionId: 4 },
+          { kind: 'email', targetId: 1, title: '邮件一' }
+        ]
+      })
+    )
+    const state = fresh.useTabWorkspace.getState()
+    expect(state.tabs.map((t) => t.id)).toEqual(['email:1'])
+    expect(state.active).toBe(MAIN_SLOT)
+    expect(state.mainPage).toBe('reports')
   })
 
   test('09-02 存档里的 chatSessionId：正整数保留，其余（负数 / 0 / 非数）丢弃', async () => {

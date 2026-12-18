@@ -183,6 +183,7 @@ vi.mock('@shared/components/contacts/hooks', () => ({
 }))
 
 vi.mock('@shared/components/teams/hooks', () => ({
+  useReportTeamsActivity: () => undefined,
   useTeamsEnabled: () => gates.teams,
   useTeamsStatus: () => ({ data: { attentionCount: 0 } })
 }))
@@ -198,7 +199,7 @@ import {
 } from '../../src/shared/state/nav-shell'
 import {
   NAV_ENTRIES,
-  NAV_OBJECT_DOMAINS,
+  NAV_RAIL_UPPER_DOMAINS,
   navDomainLabel,
   navDomainPanelEntries,
   navLabel,
@@ -316,17 +317,17 @@ function panelRowLabels(container: HTMLElement): string[] {
 }
 
 /** registry 投影出的导轨格标签（门控全开）。
- *  🔴 DOM 序 = 「对象域组 → 分隔线 → 页面域组」，`rail.order` 只在组内比较。09-02 之前
+ *  🔴 DOM 序 = 「分隔线上组 → 分隔线 → 下组」，`rail.order` 只在组内比较。09-02 之前
  *  两者恰好同序（对象域占 order 0/1 这个前缀），AI Chat 升对象域后 order 4 排到了 today(2)
- *  前面 —— 投影这半必须跟着分组，否则钉的是那个巧合。分组判据取自 NAV_OBJECT_DOMAINS
+ *  前面 —— 投影这半必须跟着分组，否则钉的是那个巧合。分组判据取自 NAV_RAIL_UPPER_DOMAINS
  *  （与 IconRail 同一个单源），不在这里手抄第二份域名单。 */
 function projectedRail(): string[] {
   const cells = navRailEntries(NAV_ENTRIES.filter((e) => e.gate !== 'never'))
   const bottom = cells.filter((e) => e.domain === 'ops' || e.domain === 'settings')
   const top = cells.filter((e) => !bottom.includes(e))
   return [
-    ...top.filter((e) => NAV_OBJECT_DOMAINS.includes(e.domain)),
-    ...top.filter((e) => !NAV_OBJECT_DOMAINS.includes(e.domain)),
+    ...top.filter((e) => NAV_RAIL_UPPER_DOMAINS.includes(e.domain)),
+    ...top.filter((e) => !NAV_RAIL_UPPER_DOMAINS.includes(e.domain)),
     ...bottom
   ].map((e) => navDomainLabel(e.domain, i18n.t))
 }
@@ -400,7 +401,7 @@ describe('nav shell 结构契约', () => {
 describe('IconRail ↔ nav registry 投影', () => {
   afterEach(() => cleanup())
 
-  test('门控全开：12 格，顺序 = 对象域组（Teams 在邮件下方）→ 页面域组（手写 + 投影两半）', async () => {
+  test('门控全开：12 格，顺序 = 分隔线上组（Teams 在邮件下方）→ 下组（手写 + 投影两半）', async () => {
     const { container } = await renderShell()
     expect(railLabels(container)).toEqual(ALL_RAIL)
     expect(railLabels(container)).toEqual(projectedRail())

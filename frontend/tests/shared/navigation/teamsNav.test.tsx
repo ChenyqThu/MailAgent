@@ -14,8 +14,7 @@ import {
 } from '@shared/navigation/registry'
 import { useNavGates } from '@shared/navigation/useNavGates'
 import { reconcileRouteToTabs } from '@shared/navigation/useTabRouteSync'
-import { MAIN_SLOT, TAB_KIND_DOMAIN, useTabWorkspace } from '@shared/state/tab-workspace'
-import { registerTeamsIdentity, _resetTeamsIdentityForTest } from '@shared/components/teams/teamsTabIdentity'
+import { MAIN_PAGES, MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
 
 function Wrapper({ children }: { children: React.ReactNode }): React.ReactElement {
   const qc = new QueryClient({
@@ -35,7 +34,6 @@ function GateProbe(): React.ReactElement {
 
 describe('Teams navigation domain & opt-in gate (D2)', () => {
   beforeEach(() => {
-    _resetTeamsIdentityForTest()
     useTabWorkspace.setState({
       tabs: [],
       active: MAIN_SLOT,
@@ -50,9 +48,9 @@ describe('Teams navigation domain & opt-in gate (D2)', () => {
     delete (window as unknown as { api?: unknown }).api
   })
 
-  test('registry & tab-workspace register teams as an object domain with second=page and teamsAttention badge', () => {
-    expect(NAV_OBJECT_DOMAINS).toContain('teams')
-    expect(TAB_KIND_DOMAIN.teams).toBe('teams')
+  test('registry & tab-workspace register teams as a page domain with second=page and teamsAttention badge', () => {
+    expect(NAV_OBJECT_DOMAINS).not.toContain('teams')
+    expect(MAIN_PAGES).toContain('teams')
     expect(NAV_DOMAINS.teams.second).toBe('page')
 
     const entry = navEntry('teams')
@@ -143,15 +141,12 @@ describe('Teams navigation domain & opt-in gate (D2)', () => {
     await waitFor(() => expect(screen.getByTestId('teams-gate').textContent).toBe('true'))
   })
 
-  test('reconcileRouteToTabs("teams") activates most recent teams tab instead of mutating mainPage', () => {
-    const id1 = registerTeamsIdentity('19:chat-a@thread.v2')
-    const id2 = registerTeamsIdentity('19:chat-b@thread.v2')
-    useTabWorkspace.getState().openTab('teams', id1, 'Chat A')
-    useTabWorkspace.getState().openTab('teams', id2, 'Chat B')
+  test('reconcileRouteToTabs("teams") puts Teams on the shared main tab and leaves object tabs alone', () => {
     useTabWorkspace.getState().openTab('email', 99, 'Some Email')
 
     reconcileRouteToTabs('teams')
-    expect(useTabWorkspace.getState().active).toBe(`teams:${id2}`)
-    expect(useTabWorkspace.getState().mainPage).toBe('today')
+    expect(useTabWorkspace.getState().active).toBe(MAIN_SLOT)
+    expect(useTabWorkspace.getState().mainPage).toBe('teams')
+    expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:99'])
   })
 })

@@ -5,7 +5,6 @@ import { MessageSquareMore } from 'lucide-react'
 
 import { getTeamsApi } from '@shared/api/teams'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
-import { registerTeamsIdentity } from '@shared/components/teams/teamsTabIdentity'
 import { formatRelativeTime } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
@@ -48,7 +47,6 @@ export default function TeamsPeekList({ onNavigate }: PeekListProps): React.Reac
               key={conv.conversationId}
               type="button"
               onClick={() => {
-                registerTeamsIdentity(conv.conversationId)
                 selectConversation(conv.conversationId, {
                   title: conv.displayName || conv.topic || conv.conversationId
                 })

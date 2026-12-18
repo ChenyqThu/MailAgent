@@ -28,7 +28,7 @@ import {
 } from '@shared/components/icons'
 import {
   NAV_DOMAINS,
-  NAV_OBJECT_DOMAINS,
+  NAV_RAIL_UPPER_DOMAINS,
   navRailEntries,
   type NavBadgeKind,
   type NavDomain,
@@ -248,12 +248,11 @@ export function IconRail({
   const restartCount = restartLabels(changedKeys, t).length
   const cells = navRailEntries(entries)
   const top = cells.filter((e) => !BOTTOM_DOMAINS.includes(e.domain))
-  // 对象域（邮件 / 事项 / AI Chat）与页面域之间隔一条分隔线（原型 railsep）—— 前者点开
-  // 对象标签，后者轮流占用主标签，rail 上把这两种语义分开。
-  // 🔴 分组先于 rail.order：AI Chat 的 order 是 4，升对象域后它排在分隔线**上方**的
-  // 事项后面，而不是页面域里的今日(2) 后面。手写期望的闸见 sidebar-contract 的 ALL_RAIL。
-  const objectCells = top.filter((e) => NAV_OBJECT_DOMAINS.includes(e.domain))
-  const pageCells = top.filter((e) => !NAV_OBJECT_DOMAINS.includes(e.domain))
+  // 分隔线（原型 railsep）上方 = 邮件 / Teams / 事项 / AI Chat，下方 = 其余页面域。
+  // 🔴 分组先于 rail.order：AI Chat 的 order 虽大于今日，仍排在分隔线**上方**的事项后面。
+  // 手写期望的闸见 sidebar-contract 的 ALL_RAIL。
+  const upperCells = top.filter((e) => NAV_RAIL_UPPER_DOMAINS.includes(e.domain))
+  const lowerCells = top.filter((e) => !NAV_RAIL_UPPER_DOMAINS.includes(e.domain))
   const bottom = cells.filter((e) => BOTTOM_DOMAINS.includes(e.domain))
 
   const renderCell = (entry: NavEntry): React.ReactElement => {
@@ -303,11 +302,11 @@ export function IconRail({
         </HoverTip>
       </div>
       <div className="nav-rail-cells">
-        {objectCells.map(renderCell)}
-        {objectCells.length > 0 && pageCells.length > 0 && (
+        {upperCells.map(renderCell)}
+        {upperCells.length > 0 && lowerCells.length > 0 && (
           <div className="nav-rail-sep" aria-hidden />
         )}
-        {pageCells.map(renderCell)}
+        {lowerCells.map(renderCell)}
       </div>
       <div className="nav-rail-bottom">
         <span

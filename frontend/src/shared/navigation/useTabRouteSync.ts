@@ -97,8 +97,7 @@ function mostRecentOfKind(tabs: readonly TabDescriptor[], kind: TabKind): TabDes
 const OBJECT_DOMAIN_KIND = {
   mail: 'email',
   matters: 'matter',
-  chats: 'chat',
-  teams: 'teams'
+  chats: 'chat'
 } as const satisfies Record<ObjectDomain, DomainTabKind>
 
 /** 谓词而不是「取值返回 null」：`domain` 在下面的页面域分支要窄化成 `MainPage`

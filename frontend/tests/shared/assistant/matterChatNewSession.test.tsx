@@ -51,8 +51,11 @@ vi.mock('@shared/components/agents/AgentConversation', () => ({
 }))
 
 const { AssistantChatModal } = await import('@shared/assistant/modal/AssistantChatModal')
-const { useAIChatPanel, openMatterChat } = await import('@shared/state/ai-chat-panel')
+const { useAIChatPanel, openMatterChat, startTeamsChatWithPrompt } = await import(
+  '@shared/state/ai-chat-panel'
+)
 const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+const { resetTeamsWorkspace, useTeamsWorkspace } = await import('@shared/state/teams')
 
 await i18n.changeLanguage('zh-CN')
 
@@ -93,9 +96,12 @@ beforeEach(() => {
     visible: false,
     matterTarget: null,
     matterConversationEpoch: 0,
+    teamsTarget: null,
+    pendingPrompt: null,
     pendingTabSession: null
   })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT })
+  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, mainPage: 'today' })
+  resetTeamsWorkspace()
 })
 
 afterEach(cleanup)
@@ -292,5 +298,48 @@ describe('标签 ↔ dock 会话绑定（FAB 递来的请求）', () => {
     await act(async () => {})
     expect(chat.newSession).not.toHaveBeenCalled()
     expect(chatSessionOf('email:1')).toBe(5)
+  })
+})
+
+describe('Teams 会话 ↔ dock 会话绑定（Teams 占主标签，没有自己的标签）', () => {
+  const A = '19:a@thread.v2'
+  const B = '19:b@thread.v2'
+  const teams = (): ReturnType<typeof useTeamsWorkspace.getState> => useTeamsWorkspace.getState()
+
+  test('dock 开着在页内切会话 A→B→A：B 没绑 → 新会话；回 A → 回 A 绑的会话，上下文跟着换', async () => {
+    teams().bindChatSession(A, 5)
+    teams().selectConversation(A, { title: '会话 A' })
+    useAIChatPanel.getState().setVisible(true)
+    mount()
+    expect(chat.newSession).not.toHaveBeenCalled()
+
+    act(() => teams().selectConversation(B, { title: '会话 B' }))
+    await waitFor(() => expect(chat.newSession).toHaveBeenCalledTimes(1))
+    expect(useAIChatPanel.getState().teamsTarget).toEqual({ conversationId: B, title: '会话 B' })
+
+    act(() => teams().selectConversation(A, { title: '会话 A' }))
+    await waitFor(() => expect(chat.selectSession).toHaveBeenCalledWith(5))
+    expect(useAIChatPanel.getState().teamsTarget?.conversationId).toBe(A)
+  })
+
+  test('首发拿到会话 id → 记到选中的会话上', async () => {
+    setChatState({ activeSessionId: null })
+    teams().selectConversation(A)
+    useAIChatPanel.getState().setVisible(true)
+    const { rerender } = mount()
+    setChatState({ activeSessionId: 9 })
+    rerender()
+    await waitFor(() => expect(teams().chatSessions).toEqual({ [A]: 9 }))
+  })
+
+  test('指令还在飞时切到别的会话：对话仍归发起它的会话', async () => {
+    setChatState({ activeSessionId: null })
+    teams().selectConversation(A)
+    const { rerender } = mount()
+    act(() => startTeamsChatWithPrompt({ conversationId: A, title: '会话 A' }, '总结一下'))
+    act(() => teams().selectConversation(B))
+    setChatState({ activeSessionId: 9 })
+    rerender()
+    await waitFor(() => expect(teams().chatSessions).toEqual({ [A]: 9 }))
   })
 })

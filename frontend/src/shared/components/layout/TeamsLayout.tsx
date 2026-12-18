@@ -1,22 +1,21 @@
-import { useCallback } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { MessageSquareMore, Settings } from 'lucide-react'
+import { ArrowLeft, MessageSquareMore, Settings } from 'lucide-react'
 
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
 import { ChatModalFab } from '@shared/assistant/modal/ChatModalFab'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
 import { cn } from '@shared/lib/cn'
 import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
-import { setObjectTabTitle } from '@shared/state/tab-workspace-bridge'
+import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useTeamsWorkspace } from '@shared/state/teams'
 
 import { useTeamsEnabled } from '../teams/hooks'
 import { TeamsConversationList } from '../teams/TeamsConversationList'
 import { TeamsConversationView } from '../teams/TeamsConversationView'
-import { teamsNumericId } from '../teams/teamsTabIdentity'
 
 export function TeamsLayout(): React.ReactElement {
   const { t } = useTranslation()
@@ -29,10 +28,11 @@ export function TeamsLayout(): React.ReactElement {
   const selectedConversationId = useTeamsWorkspace((s) => s.selectedConversationId)
   const focusMessageId = useTeamsWorkspace((s) => s.focusMessageId)
 
-  const handleTitleResolved = useCallback((conversationId: string, title: string): void => {
-    const numericId = teamsNumericId(conversationId)
-    if (numericId !== null) setObjectTabTitle('teams', numericId, title)
-  }, [])
+  const selectedTitle = useTeamsWorkspace((s) => s.selectedTitle)
+  const setConversationTitle = useTeamsWorkspace((s) => s.setConversationTitle)
+  const selectConversation = useTeamsWorkspace((s) => s.selectConversation)
+
+  useMainBreadcrumb('teams', teamsEnabled ? selectedTitle : null)
 
   if (!teamsEnabled) {
     return (
@@ -79,17 +79,31 @@ export function TeamsLayout(): React.ReactElement {
             'flex min-h-0',
             belowLg
               ? selectedConversationId !== null
-                ? 'absolute inset-0 z-30'
+                ? 'absolute inset-0 z-30 flex-col bg-ink-3'
                 : 'hidden'
               : 'flex-1 min-w-0'
           )}
         >
+          {belowLg && selectedConversationId !== null && (
+            <div className="flex shrink-0 border-b border-ink-border px-2 py-1">
+              <HoverTip asChild text={t('toolbar.backToList')}>
+                <button
+                  type="button"
+                  onClick={() => selectConversation(null)}
+                  aria-label={t('toolbar.backToList')}
+                  className="inline-flex size-8 items-center justify-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+                >
+                  <ArrowLeft size={16} strokeWidth={2} />
+                </button>
+              </HoverTip>
+            </div>
+          )}
           {selectedConversationId ? (
             <TeamsConversationView
               host="tab"
               conversationId={selectedConversationId}
               focusMessageId={focusMessageId}
-              onTitleResolved={handleTitleResolved}
+              onTitleResolved={setConversationTitle}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center bg-ink-3 p-6">
