@@ -51,7 +51,11 @@ def _apply_local_output(ctx: typer.Context, output: Optional[str]) -> None:
 # ============================================================
 
 VALID_INCLUDE = {"body", "attachments", "all"}
-VALID_BODY_FORMATS = {"markdown", "html", "raw"}
+# 🔴 **没有 raw**（issue #72，与 skills 面 88e9458e 同一结论）：SSoT 只存 raw MIME 的
+# sha256，不存 MIME 本身。旧 raw 分支把 64 字符哈希当 ``content`` 返回，形状像正文、实为哈希。
+# 哈希没有丢 —— ``email get --include body`` / ``GET /api/email/{id}?include=body`` 的
+# ``body.raw_mime_sha256`` 如实投影它（src/services/wire.py::body_summary）。
+VALID_BODY_FORMATS = {"markdown", "html"}
 
 
 # wire dict 投影 (meta_to_dict / body_summary / attachment_to_dict /
@@ -178,20 +182,24 @@ def email_body(
     internal_id: int = typer.Argument(..., help="邮件 internal_id"),
     format_: str = typer.Option(
         "markdown", "--format", "-f",
-        help="markdown (default) / html / raw",
+        help="markdown (default) / html",
     ),
     output: Optional[str] = typer.Option(
         None, "-o", "--output",
         help="覆盖全局 --output (gh/kubectl 风格)",
     ),
 ) -> None:
-    """返回邮件正文 — markdown / html / raw_mime_sha256 (仅哈希)。"""
+    """返回邮件正文 — markdown / html。raw MIME 不入库, 哈希见 ``email get --include body``。"""
     cli: "CliContext" = ctx.obj
     _apply_local_output(ctx, output)
     fmt = format_.lower()
     if fmt not in VALID_BODY_FORMATS:
         raise emit_cli_error(cli, CliInvalidArgError(
-            f"--format must be one of {sorted(VALID_BODY_FORMATS)}, got {format_!r}"
+            f"--format must be one of {sorted(VALID_BODY_FORMATS)}, got {format_!r}",
+            hint=(
+                f"raw MIME 不入库; 哈希见 `mailagent email get {internal_id} --include body` "
+                "的 body.raw_mime_sha256"
+            ) if fmt == "raw" else None,
         ))
 
     repo = cli.email_repo
@@ -202,12 +210,7 @@ def email_body(
             hint="可能未经 v4 双写; 跑 `mailagent backfill body --internal-ids <id>` 回填",
         ))
 
-    if fmt == "markdown":
-        content = body_record.markdown
-    elif fmt == "html":
-        content = body_record.html
-    else:  # raw
-        content = body_record.raw_mime_sha256
+    content = body_record.markdown if fmt == "markdown" else body_record.html
 
     if content is None:
         raise emit_cli_error(cli, CliNotFoundError(
@@ -224,10 +227,7 @@ def email_body(
         "internal_id": internal_id,
         "format": fmt,
         "content": content,
-        "size_bytes": (
-            body_record.body_size_bytes
-            if fmt != "raw" else len(content) if content else 0
-        ),
+        "size_bytes": body_record.body_size_bytes,
         "truncated": False,
         "fetched_at": body_record.fetched_at,
         "fetched_source": body_record.fetched_source,

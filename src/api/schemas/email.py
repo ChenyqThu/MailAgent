@@ -43,7 +43,7 @@ VALID_SYNC_STATUSES: frozenset[str] = frozenset(get_args(SyncStatus))
 AIPriority = Literal["critical", "urgent", "important", "normal", "low"]
 Lang = Literal["zh", "en", "unknown"]
 
-BodyFormat = Literal["markdown", "html", "raw"]
+BodyFormat = Literal["markdown", "html"]  # 无 raw: SSoT 只存哈希 (issue #72)
 ComposeMode = Literal["reply", "reply-all", "forward", "new"]
 
 
@@ -199,8 +199,8 @@ class EmailRecord(BaseModel):
 class EmailBody(BaseModel):
     """`GET /api/email/{id}/body` data (email-body.schema.json).
 
-    Frontend alias: `EmailBody`. `content` is null in raw mode (only the
-    raw_mime_sha256 is meaningful there).
+    Frontend alias: `EmailBody`. No raw mode: only the raw MIME sha256 is
+    stored, and it is exposed as `body.raw_mime_sha256` on `GET /api/email/{id}`.
     """
 
     internal_id: int = Field(..., ge=0)

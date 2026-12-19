@@ -120,7 +120,7 @@ export interface ListOpts {
 }
 
 export interface BodyOpts {
-  format?: 'markdown' | 'html' | 'raw'
+  format?: 'markdown' | 'html'
   mode?: 'preview' | 'full'
 }
 

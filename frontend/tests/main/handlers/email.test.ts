@@ -278,10 +278,12 @@ describe('getEmailBody', () => {
     expect(sql).not.toContain('body_markdown')
   })
 
-  test('raw format returns only the sha256 hash', () => {
-    const body = handlers.getEmailBody(101, 'raw')
-    expect(body?.format).toBe('raw')
-    expect(body?.content).toBe('sha256-aaa-101')
+  test('a legacy untyped "raw" request never returns the sha256 hash as content (issue #72)', () => {
+    // IPC args are not type-checked at runtime; 'raw' is no longer a format.
+    const body = handlers.getEmailBody(101, 'raw' as unknown as 'markdown')
+    expect(body?.format).toBe('markdown')
+    expect(body?.content).not.toBe('sha256-aaa-101')
+    expect(body?.content).toContain('redis client')
   })
 
   test('missing internal_id returns null', () => {

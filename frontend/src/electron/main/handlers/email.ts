@@ -60,7 +60,8 @@ export interface ListOpts {
 }
 
 export interface BodyOpts {
-  format?: 'markdown' | 'html' | 'raw'
+  /** 无 raw：SSoT 只存 raw MIME 的哈希（issue #72），哈希走 email:get 的 body.raw_mime_sha256。 */
+  format?: 'markdown' | 'html'
   mode?: 'preview' | 'full'
 }
 
@@ -428,7 +429,9 @@ export function getEmail(internalId: number): EmailGet_EmailRecord | null {
 /** 与 Python EmailRepository.has_meeting_invite 同口径：email_meeting 有映射行；没有这张表按 false。 */
 function hasMeetingInvite(db: Database, internalId: number): boolean {
   try {
-    return prep(db, 'SELECT 1 FROM email_meeting WHERE internal_id = ?').get(internalId) !== undefined
+    return (
+      prep(db, 'SELECT 1 FROM email_meeting WHERE internal_id = ?').get(internalId) !== undefined
+    )
   } catch {
     return false
   }
@@ -440,15 +443,17 @@ export function getEmailBody(
   mode: BodyOpts['mode'] = 'full'
 ): MailagentEmailBody['data'] | null {
   const db = getDb()
-  const column =
-    format === 'raw' ? 'raw_mime_sha256' : format === 'html' ? 'body_html' : 'body_markdown'
-  const previewChars = format === 'html' ? EMAIL_BODY_HTML_SOURCE_CHARS : EMAIL_BODY_PREVIEW_CHARS
+  // IPC args are not type-checked at runtime: anything but 'html' (incl. a legacy 'raw') reads
+  // markdown and is reported as markdown — never the raw_mime_sha256 column (issue #72).
+  const fmt: 'markdown' | 'html' = format === 'html' ? 'html' : 'markdown'
+  const column = fmt === 'html' ? 'body_html' : 'body_markdown'
+  const previewChars = fmt === 'html' ? EMAIL_BODY_HTML_SOURCE_CHARS : EMAIL_BODY_PREVIEW_CHARS
   const contentSql =
-    mode === 'preview' && format !== 'raw'
+    mode === 'preview'
       ? `CASE WHEN body_size_bytes > ? THEN substr(${column}, 1, ?) ELSE ${column} END`
       : column
   const params =
-    mode === 'preview' && format !== 'raw'
+    mode === 'preview'
       ? [EMAIL_BODY_PREVIEW_THRESHOLD_BYTES, previewChars, internalId]
       : [internalId]
   const row = prep(
@@ -458,14 +463,12 @@ export function getEmailBody(
   ).get(...params) as EmailBodyContentRow | undefined
   if (!row) return null
   const truncated =
-    mode === 'preview' &&
-    format !== 'raw' &&
-    (row.body_size_bytes ?? 0) > EMAIL_BODY_PREVIEW_THRESHOLD_BYTES
+    mode === 'preview' && (row.body_size_bytes ?? 0) > EMAIL_BODY_PREVIEW_THRESHOLD_BYTES
   const content =
-    truncated && format === 'html' && row.content ? previewHtml(row.content) : row.content
+    truncated && fmt === 'html' && row.content ? previewHtml(row.content) : row.content
   return {
     internal_id: internalId,
-    format,
+    format: fmt,
     content,
     size_bytes: row.body_size_bytes ?? 0,
     truncated,

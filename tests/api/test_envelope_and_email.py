@@ -382,15 +382,21 @@ def test_email_body_html(client):
     assert "<b>redis</b>" in data["content"]
 
 
-def test_email_body_raw_returns_hash(client):
+def test_email_body_raw_rejected_with_hash_hint(client):
+    """issue #72: raw 曾把 raw_mime_sha256 当 content 返回 (形状像正文、实为哈希), 且与
+    schema「raw 模式 content 为 null」的声明矛盾。与 skills 面一致删掉 raw, 拒绝时指路。"""
     r = client.get(f"/api/email/{EMAIL_ID}/body", params={"format": "raw"})
+    assert r.status_code == 400
+    err = r.json()["error"]
+    assert err["code"] == "E_INVALID_ARG"
+    assert "raw_mime_sha256" in (err.get("hint") or "")
+
+
+def test_email_get_include_body_still_exposes_raw_hash(client):
+    """哈希没有丢: 仍从 GET /api/email/{id}?include=body 的 body.raw_mime_sha256 读。"""
+    r = client.get(f"/api/email/{EMAIL_ID}", params={"include": "body"})
     assert r.status_code == 200
-    data = r.json()["data"]
-    assert data["format"] == "raw"
-    # raw → content is the raw_mime_sha256 (64 hex chars), size_bytes = len(hash).
-    assert data["content"] == "a" * 64
-    assert data["size_bytes"] == 64
-    assert data["truncated"] is False
+    assert r.json()["data"]["body"]["raw_mime_sha256"] == "a" * 64
 
 
 def test_email_body_preview_and_full_modes(client, repo):
