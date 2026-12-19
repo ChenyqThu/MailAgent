@@ -1,6 +1,6 @@
 // 灵动 bot 头像 v2 —— framework-agnostic 引擎（零 React / 零 GSAP / 零外部依赖）。
 // 渲染管线自 v1 的「烘焙轮廓 + 弹簧 morph」换代为「参数化表情 + 3D 姿态投影」
-// （参照 avatar-lab standalone runtime，AGPL-3.0 上游，出处见 frontend/docs/bot-avatar.md）：
+// （参照 avatar-lab standalone runtime）：
 //   过渡 = 15 个表情参数逐字段插值（spring/smooth/snappy 缓动 + 角度就近解析），
 //   每帧经 poseFromExpression → renderAvatar 重投影出头/眼 path。
 // 保留 v1 的三条工程纪律（勿回退）：
