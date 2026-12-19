@@ -33,6 +33,7 @@ module.exports = {
     'no-build-target-probe': require('./rules/no-build-target-probe.cjs'),
     'no-title-on-interactive': require('./rules/no-title-on-interactive.cjs'),
     'icon-button-needs-tip': require('./rules/icon-button-needs-tip.cjs'),
-    'no-adhoc-scrim': require('./rules/no-adhoc-scrim.cjs')
+    'no-adhoc-scrim': require('./rules/no-adhoc-scrim.cjs'),
+    'no-literal-motion-timing': require('./rules/no-literal-motion-timing.cjs')
   }
 }

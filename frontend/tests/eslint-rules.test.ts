@@ -1120,6 +1120,142 @@ const cases: Case[] = [
         errors: [{ messageId: 'adhocScrim' }]
       }
     ]
+  },
+  {
+    rule: 'no-literal-motion-timing',
+    tester: tsxTester,
+    valid: [
+      // 值为 0（减少动效分支）、引用令牌的标识符与成员访问、非数字字面量都放过。
+      { code: 'const a = { duration: 0, delay: 0, stagger: 0 }', filename: NEW_TSX },
+      { code: 'const a = { duration: DUR.base, delay: DUR.fast * 2 }', filename: NEW_TSX },
+      { code: 'const a = { duration: MOTION_TOKENS.arm.duration / 1000 }', filename: NEW_TSX },
+      { code: 'const a = { duration: reduced ? 0 : DUR.base }', filename: NEW_TSX },
+      { code: 'const a = { duration: d, stagger: n }', filename: NEW_TSX },
+      { code: 'const a = { ...SPRING_PANEL, stiffness: s }', filename: NEW_TSX },
+      { code: 'const a = { transition: SPRING_LAYOUT }', filename: NEW_TSX },
+      { code: 'const a = { ease: EASE_OUT }', filename: NEW_TSX },
+      { code: "const a = { ease: 'standard' }", filename: NEW_TSX },
+      { code: "const a = { ease: [a, b, c, d] }", filename: NEW_TSX },
+      { code: 'const a = { ease: [] }', filename: NEW_TSX },
+      // 配置里的具名类、零值类、与时长无关的同前缀类。
+      {
+        code: 'const x = <div className="transition-colors duration-fast ease-standard" />',
+        filename: NEW_TSX
+      },
+      { code: 'const x = <div className="duration-base delay-0 duration-[0ms]" />', filename: NEW_TSX },
+      { code: 'const x = <div className="motion-reduce:duration-0 data-delay-200" />', filename: NEW_TSX },
+      { code: "const c = cn('duration-slow', open && 'ease-standard')", filename: NEW_TSX },
+      { code: "import x from './delay-200'", filename: NEW_TSX },
+      // 样式字符串里没有时间值，或时间为 0，或取自变量。
+      { code: "const a = { transition: 'none' }", filename: NEW_TSX },
+      { code: "const a = { transition: 'opacity 0s', animationDelay: '0ms' }", filename: NEW_TSX },
+      { code: 'const a = { transition: `opacity ${DUR.base}s` }', filename: NEW_TSX },
+      { code: "const a = { animation: 'pulse-crit var(--dur) infinite' }", filename: NEW_TSX },
+      // 计算属性名读不出来，放过。
+      { code: 'const a = { [key]: 0.3 }', filename: NEW_TSX },
+      // 与动效无关的同名属性无法从语法上区分，只要值不是上面要拦的形态就不报。
+      { code: "const a = { duration: '30 min', mass: kg }", filename: NEW_TSX }
+    ],
+    invalid: [
+      {
+        code: 'const a = { duration: 0.3, delay: 0.1, stagger: 0.04, repeatDelay: 2 }',
+        filename: NEW_TSX,
+        errors: [
+          { messageId: 'literalTiming', data: { key: 'duration' } },
+          { messageId: 'literalTiming', data: { key: 'delay' } },
+          { messageId: 'literalTiming', data: { key: 'stagger' } },
+          { messageId: 'literalTiming', data: { key: 'repeatDelay' } }
+        ]
+      },
+      {
+        code: 'const a = { staggerChildren: 0.05, delayChildren: 0.2 }',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalTiming' }, { messageId: 'literalTiming' }]
+      },
+      // 带 `as const`、负号、字符串键。
+      {
+        code: "const a = { duration: 0.3 as const, 'delay': -0.1 }",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalTiming' }, { messageId: 'literalTiming' }]
+      },
+      {
+        code: "const x = <motion.div transition={{ duration: 0.2 }} animate={{ opacity: 1 }} />",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalTiming' }]
+      },
+      {
+        code: "gsap.to(el, { x: 10, duration: 0.4, ease: 'standard' })",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalTiming' }]
+      },
+      // 内联弹簧：数字字面量一律报，包括 0。
+      {
+        code: "const a = { type: 'spring', stiffness: 400, damping: 30, mass: 0.5 }",
+        filename: NEW_TSX,
+        errors: [
+          { messageId: 'literalSpring', data: { key: 'stiffness' } },
+          { messageId: 'literalSpring', data: { key: 'damping' } },
+          { messageId: 'literalSpring', data: { key: 'mass' } }
+        ]
+      },
+      // 内联曲线：数字数组、cubic-bezier 字符串。
+      {
+        code: 'const a = { ease: [0.4, 0, 0.2, 1] }',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalEase' }]
+      },
+      {
+        code: "const a = { ease: [0.4, 0, 0.2, 1] as const, transition: { ease: 'cubic-bezier(0.4, 0, 0.2, 1)' } }",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalEase' }, { messageId: 'literalEase' }]
+      },
+      // Tailwind 数字类与任意值类：字符串、模板字符串、cn() 实参、带变体前缀。
+      {
+        code: 'const x = <div className="transition-opacity duration-200" />',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalClass', data: { cls: 'duration-200' } }]
+      },
+      {
+        code: 'const x = <div className="duration-[220ms] delay-150" />',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalClass' }]
+      },
+      {
+        code: "const c = cn('delay-[40ms]', open && 'md:duration-500')",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalClass' }, { messageId: 'literalClass' }]
+      },
+      {
+        code: 'const x = <div className={`ease-[cubic-bezier(0.4,0,0.2,1)] ${on ? "a" : "b"}`} />',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'literalClass', data: { cls: 'ease-[' } }]
+      },
+      // 样式属性字符串里带时间值。
+      {
+        code: "const a = { transition: 'opacity 200ms ease', transitionDuration: '0.2s' }",
+        filename: NEW_TSX,
+        errors: [
+          { messageId: 'literalStyleTime', data: { key: 'transition' } },
+          { messageId: 'literalStyleTime', data: { key: 'transitionDuration' } }
+        ]
+      },
+      {
+        code: "const a = { transitionDelay: '40ms', animation: 'pulse 2s infinite', animationDuration: '.5s', animationDelay: `120ms` }",
+        filename: NEW_TSX,
+        errors: [
+          { messageId: 'literalStyleTime' },
+          { messageId: 'literalStyleTime' },
+          { messageId: 'literalStyleTime' },
+          { messageId: 'literalStyleTime' }
+        ]
+      },
+      // 存量基线：登记的文件里，一处命中放行，超出的照报。
+      {
+        code: "const a = 'duration-500'; const b = 'duration-500'",
+        filename: 'src/shared/components/matters/MatterCreateDialog.tsx',
+        errors: [{ messageId: 'literalClass', column: 37 }]
+      }
+    ]
   }
 ]
 
@@ -1226,6 +1362,44 @@ describe('带基线的规则都接了 baselineStale', () => {
       })
     })
   }
+})
+
+// no-literal-motion-timing 只在事项、「今天」、决策、助手活动四个目录启用，按真实配置跑一遍。
+describe('no-literal-motion-timing 的启用范围', () => {
+  const eslint = new ESLint({
+    cwd: FRONTEND_ROOT,
+    cache: false,
+    ruleFilter: ({ ruleId }) => ruleId === 'mailagent/no-literal-motion-timing'
+  })
+  const code = 'export const a = { duration: 0.3 }\n'
+
+  async function count(file: string): Promise<number> {
+    const [result] = await eslint.lintText(code, { filePath: join(FRONTEND_ROOT, file) })
+    return result.messages.filter((m) => m.ruleId === 'mailagent/no-literal-motion-timing').length
+  }
+
+  test('四个目录里报错', async () => {
+    for (const file of [
+      'src/shared/components/matters/X.tsx',
+      'src/shared/components/matters/detail/X.ts',
+      'src/shared/components/today/X.tsx',
+      'src/shared/decisions/X.tsx',
+      'src/shared/agent-activity/X.ts'
+    ]) {
+      expect(await count(file), file).toBe(1)
+    }
+  })
+
+  test('其他目录不报', async () => {
+    for (const file of [
+      'src/shared/components/agents/X.tsx',
+      'src/shared/components/ui/X.tsx',
+      'src/shared/lib/X.ts',
+      'src/shared/decisionsX/X.ts'
+    ]) {
+      expect(await count(file), file).toBe(0)
+    }
+  })
 })
 
 // no-restricted-imports 的限定名单写在 eslint.config.mjs 里，这里按真实配置跑一遍。
