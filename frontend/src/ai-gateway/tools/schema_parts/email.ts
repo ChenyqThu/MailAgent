@@ -139,8 +139,7 @@ export type EmailDraftReplyInput = z.infer<typeof emailDraftReplySchema>
  *  validation retry the model fixes itself):
  *    - forward REQUIRES internal_id (the source email) + at least one recipient (the service
  *      rejects a recipient-less forward too);
- *    - 'new' REJECTS internal_id — a new draft has no source email, so passing one means the
- *      model meant forward (or email_draft_reply).
+ *    - 'new' IGNORES internal_id — a new draft has no source email (`run` posts the sentinel).
  *  quote_original is forward-only (a new draft has nothing to quote); default true.
  *
  *  🔴 issue #70 — a `.superRefine` is invisible to the model: `toJSONSchema` drops it, so the
@@ -149,7 +148,15 @@ export type EmailDraftReplyInput = z.infer<typeof emailDraftReplySchema>
  *  values (0 → -1 → 1.9e15 → 0) for a field that must simply be absent. The rules now live on the
  *  fields themselves via `.describe()` (that IS the model-visible surface) — the superRefine stays
  *  as the pre-approval-card backstop, not as the way the model learns the rule. Every retry message
- *  below therefore also states the corrective ACTION, not just the violated constraint. */
+ *  below therefore also states the corrective ACTION, not just the violated constraint.
+ *
+ *  🔴 issue #85 — 'new' used to REJECT any internal_id, and OpenAI-family models failed 30/30 even
+ *  after #70: they could not leave the field out at all and cycled through sentinels (0, -1,
+ *  1.9e15, Number.MIN_SAFE_INTEGER). So internal_id is now `.nullish()` (null is a legal "no value"
+ *  for a model that must fill every key) and 'new' simply ignores whatever arrives — it carries no
+ *  meaning there, the approval card only shows a source email for 'forward', and rejecting it only
+ *  made the tool unusable. Mistaking 'new' for 'forward' stays visible: the card shows a new draft
+ *  with no quoted original, which the user can reject. */
 export const emailDraftComposeSchema = z
   .object({
     mode: z
@@ -161,12 +168,12 @@ export const emailDraftComposeSchema = z
     internal_id: z
       .number()
       .int()
-      .optional()
+      .nullish()
       .describe(
         "mode 'forward' ONLY, where it is required: the internal_id of the email being forwarded. " +
-          "OMIT THIS FIELD ENTIRELY for mode 'new' — a new draft has no source email, so there is " +
-          'no id to pass and no placeholder (0 / -1 / any number) is accepted. To reply to an ' +
-          'email, use email_draft_reply instead of guessing an id here.'
+          "For mode 'new' omit it or pass null — a new draft has no source email, so there is no " +
+          'id to pass and any value given is ignored. To reply to an email, use email_draft_reply ' +
+          'instead of guessing an id here.'
       ),
     subject: z
       .string()
@@ -188,7 +195,7 @@ export const emailDraftComposeSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.mode === 'forward') {
-      if (v.internal_id === undefined) {
+      if (v.internal_id == null) {
         ctx.addIssue({
           code: 'custom',
           path: ['internal_id'],
@@ -205,16 +212,8 @@ export const emailDraftComposeSchema = z
             "mode 'forward' requires at least one recipient in `to`. Retry with the recipients filled in."
         })
       }
-    } else if (v.internal_id !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['internal_id'],
-        message:
-          "mode 'new' takes no internal_id (a new draft has no source email — use mode 'forward' to forward one, or email_draft_reply to reply to one). " +
-          'Retry with the SAME arguments and the internal_id field REMOVED — do not substitute 0, ' +
-          '-1 or any other placeholder value.'
-      })
     }
+    // mode 'new': internal_id is ignored, never rejected (issue #85 — see the doc comment above).
   })
 export type EmailDraftComposeInput = z.infer<typeof emailDraftComposeSchema>
 

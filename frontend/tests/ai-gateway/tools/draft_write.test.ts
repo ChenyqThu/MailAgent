@@ -127,7 +127,7 @@ describe('email_draft_compose — schema (cross-field rules fail BEFORE the appr
     ).toBe(false)
   })
 
-  test("mode 'new' REJECTS internal_id (a new draft has no source email)", () => {
+  test("mode 'new' ignores a stray internal_id instead of rejecting it (issue #85)", () => {
     expect(
       emailDraftComposeSchema.safeParse({
         mode: 'new',
@@ -135,7 +135,7 @@ describe('email_draft_compose — schema (cross-field rules fail BEFORE the appr
         body_markdown: 'hi',
         to: ['a@x.test']
       }).success
-    ).toBe(false)
+    ).toBe(true)
     // …and a recipient-less new draft is fine (the user may fill them in later).
     expect(
       emailDraftComposeSchema.safeParse({ mode: 'new', body_markdown: 'hi', to: [] }).success
@@ -178,6 +178,23 @@ describe('email_draft_compose — wire body + output', () => {
     // 🔴 the endpoint echoes the REQUEST id, so the tool must not surface an `internal_id` that
     // reads like "the new draft" (the created row's id is never returned).
     expect(out.internal_id).toBeUndefined()
+  })
+
+  test("mode 'new' with a stray sentinel internal_id still posts internalId=-1 (issue #85)", async () => {
+    const { tools, calls } = toolsOf({})
+    const out = (await approveAndRun(
+      tools.email_draft_compose,
+      emailDraftComposeSchema.parse({
+        mode: 'new',
+        internal_id: Number.MIN_SAFE_INTEGER,
+        subject: 'S',
+        body_markdown: 'hi',
+        to: ['a@x.test']
+      })
+    )) as Record<string, unknown>
+    expect(bodyOf(calls[0])).toMatchObject({ internalId: -1, mode: 'new' })
+    expect(bodyOf(calls[0])).not.toHaveProperty('quoteOriginal')
+    expect(out).toMatchObject({ mode: 'new', source_internal_id: null })
   })
 
   test("mode 'forward' posts the source internalId + quoteOriginal (default true, false honoured)", async () => {
