@@ -17,6 +17,11 @@
 //
 // Surface A is read through ai's OWN `asSchema` (not a hand-rolled conversion) so the assertion is
 // against exactly the bytes a provider receives.
+//
+// issue #85 then showed that for OpenAI-family models no amount of wording helped: they could not
+// leave `internal_id` out and cycled through sentinels (… → Number.MIN_SAFE_INTEGER), 30/30 failed.
+// So mode 'new' now IGNORES internal_id (and null is accepted) instead of rejecting it — section D.
+// Sections B/C still need a call that dies in validation; they now use a forward with no id.
 
 import { readFile } from 'node:fs/promises'
 
@@ -51,14 +56,13 @@ function modelVisibleProperties(schema: unknown): Record<string, { description?:
 }
 
 describe('A — the mode↔internal_id rule is on the model-visible JSON Schema', () => {
-  test('internal_id says it is forward-only and must be OMITTED for mode "new"', () => {
+  test('internal_id says it is forward-only and that mode "new" ignores it', () => {
     const d = modelVisibleProperties(emailDraftComposeSchema).internal_id?.description ?? ''
     expect(d).not.toBe('')
     expect(d).toMatch(/forward/i)
     expect(d).toMatch(/omit/i)
-    // The production loop was a hunt for a magic value — the schema has to say no value works.
-    expect(d).toMatch(/0/)
-    expect(d).toMatch(/-1/)
+    expect(d).toMatch(/null/)
+    expect(d).toMatch(/ignored/i)
   })
 
   test('mode flags that the two modes take different parameters', () => {
@@ -81,11 +85,9 @@ describe('A — the mode↔internal_id rule is on the model-visible JSON Schema'
   })
 })
 
-/** The exact call the production model kept making: a 'new' draft carrying an internal_id. */
+/** A call that still dies in input validation: a forward with no source email. */
 const BAD_CALL = {
-  mode: 'new',
-  internal_id: 0,
-  subject: 'S',
+  mode: 'forward',
   body_markdown: 'B',
   to: ['someone@example.test']
 }
@@ -149,7 +151,7 @@ function buildFailingRun(prompts: unknown[][] = []) {
 }
 
 describe('B — the validation message reaches the model on the next step', () => {
-  test('a mode-"new" call carrying internal_id gets the corrective text back', async () => {
+  test('a mode-"forward" call missing internal_id gets the corrective text back', async () => {
     const prompts: unknown[][] = []
     // Drain — the model messages for step 2 are only built once step 1 has finished.
     for await (const _ of buildFailingRun(prompts).fullStream) void _
@@ -160,11 +162,10 @@ describe('B — the validation message reaches the model on the next step', () =
       .map((m) => JSON.stringify(m.content))
       .join('\n')
     // The constraint…
-    expect(toolResults).toContain("mode 'new' takes no internal_id")
-    // …and the ACTION that fixes it. A message naming only the violated rule left the model
-    // guessing values; it has to say "drop the field, do not substitute a placeholder".
-    expect(toolResults).toMatch(/REMOVED/)
-    expect(toolResults).toMatch(/placeholder/i)
+    expect(toolResults).toContain("mode 'forward' requires internal_id")
+    // …and the ACTION that fixes it (a message naming only the violated rule leaves the model
+    // guessing).
+    expect(toolResults).toMatch(/Retry with the internal_id/)
     // execute never ran (the fetchImpl above would have thrown) — the call died in validation,
     // which is the whole point of keeping the rule in superRefine: no approval card for a call
     // that can only error.
@@ -216,6 +217,40 @@ describe('C — toUIMessageStream onError is present at every gateway call site'
     for await (const chunk of stream as AsyncIterable<{ type: string; errorText?: string }>) {
       if (chunk.type.includes('error') && chunk.errorText != null) errors.push(chunk.errorText)
     }
-    expect(errors.some((e) => e.includes("mode 'new' takes no internal_id"))).toBe(true)
+    expect(errors.some((e) => e.includes("mode 'forward' requires internal_id"))).toBe(true)
+  })
+})
+
+// ── D — issue #85: mode 'new' must not be unusable for models that cannot omit a field ──────
+
+describe('D — mode "new" ignores internal_id instead of rejecting it', () => {
+  const NEW_DRAFT = { mode: 'new', subject: 'S', body_markdown: 'B', to: ['a@example.test'] }
+
+  test.each([
+    ['null', null],
+    ['0', 0],
+    ['-1', -1],
+    ['1.9e15', 1900000000000000],
+    ['MIN_SAFE_INTEGER', Number.MIN_SAFE_INTEGER]
+  ])('accepts the sentinel %s the production models sent', (_label, value) => {
+    expect(emailDraftComposeSchema.safeParse({ ...NEW_DRAFT, internal_id: value }).success).toBe(
+      true
+    )
+  })
+
+  test('null is a legal value on the model-visible schema (for models that must fill every key)', () => {
+    const prop = JSON.stringify(modelVisibleProperties(emailDraftComposeSchema).internal_id)
+    expect(prop).toMatch(/"null"/)
+  })
+
+  test('forward still requires a real id — null is treated as missing', () => {
+    expect(
+      emailDraftComposeSchema.safeParse({
+        mode: 'forward',
+        internal_id: null,
+        body_markdown: 'B',
+        to: ['a@example.test']
+      }).success
+    ).toBe(false)
   })
 })

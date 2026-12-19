@@ -78,6 +78,18 @@ class TestEmailBody:
         assert payload["data"]["format"] == "html"
         assert "<p>" in payload["data"]["content"]
 
+    def test_body_raw_rejected_with_hash_hint(self, cli_runner, cli_env, seeded_db):
+        """issue #72: raw 曾把 raw_mime_sha256 当 content 输出。删掉 raw, 拒绝时指路到
+        `email get --include body` 的 body.raw_mime_sha256 (哈希本身没丢)。"""
+        result = _invoke_email(
+            cli_runner, "body", "12345", "--format", "raw",
+            "-o", "json", db_path=seeded_db,
+        )
+        assert result.exit_code == 2
+        payload = _extract_last_json_object(result.output)
+        assert payload["error"]["code"] == "E_INVALID_ARG"
+        assert "raw_mime_sha256" in (payload["error"].get("hint") or "")
+
     def test_body_not_found(self, cli_runner, empty_cli_env, empty_db):
         result = _invoke_email(
             cli_runner, "body", "12345", "-o", "json", db_path=empty_db,

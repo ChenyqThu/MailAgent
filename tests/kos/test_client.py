@@ -675,3 +675,69 @@ class TestTimeoutMessages:
         assert exc.value.code == "E_KOS_TOKEN_NETWORK"
         assert "token request timed out after" in str(exc.value)
         assert "KOS_TIMEOUT_SECONDS=30" in str(exc.value)
+
+
+# ============================================================
+# issue #74: 默认 (未注入) 路径每次请求的 client 用完即关
+# ============================================================
+
+class TestDefaultClientIsClosed:
+    @staticmethod
+    def _handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/token":
+            return httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
+        if req.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok"})
+        return httpx.Response(
+            200,
+            text=_sse_envelope(_tool_result([{"slug": "a"}])),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    def _patch_client_factory(self, monkeypatch) -> list[httpx.Client]:
+        created: list[httpx.Client] = []
+        real_client = httpx.Client
+        transport = httpx.MockTransport(self._handler)
+
+        def factory(*args, **kwargs):
+            c = real_client(transport=transport)
+            created.append(c)
+            return c
+
+        monkeypatch.setattr("src.kos.client.httpx.Client", factory)
+        return created
+
+    def test_each_request_client_closed(self, monkeypatch):
+        created = self._patch_client_factory(monkeypatch)
+        c = KOSClient(base_url="https://kos.test", client_id="id", client_secret="sec")
+        assert c.query("x") == [{"slug": "a"}]   # /token + /mcp
+        assert c.health() == {"status": "ok"}
+        assert len(created) == 3
+        assert all(h.is_closed for h in created)
+
+    def test_client_closed_even_when_request_raises(self, monkeypatch):
+        created: list[httpx.Client] = []
+        real_client = httpx.Client
+
+        def boom(req: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("down", request=req)
+
+        def factory(*args, **kwargs):
+            h = real_client(transport=httpx.MockTransport(boom))
+            created.append(h)
+            return h
+
+        monkeypatch.setattr("src.kos.client.httpx.Client", factory)
+        c = KOSClient(base_url="https://kos.test", client_id="id", client_secret="sec")
+        with pytest.raises(KOSError):
+            c.health()
+        assert len(created) == 1 and created[0].is_closed
+
+    def test_injected_client_not_closed(self):
+        injected = httpx.Client(transport=httpx.MockTransport(self._handler))
+        c = KOSClient(
+            base_url="https://kos.test", client_id="id", client_secret="sec",
+            http_client=injected,
+        )
+        c.query("x")
+        assert not injected.is_closed   # 注入方自己管生命周期

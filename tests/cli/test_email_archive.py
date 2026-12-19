@@ -182,3 +182,22 @@ def test_update_mailbox_changes_and_idempotent(seeded_db):
     assert store.update_mailbox(12345, "存档") is False
     # 不存在的 id → False
     assert store.update_mailbox(99999999, "存档") is False
+
+
+def test_update_mailbox_clears_source_folder_imap_uid(seeded_db):
+    """issue #84: MOVE 后旧 imap_uid 属于源文件夹 UID 空间, 必须清空 —— 否则会把目标
+    文件夹增量游标顶成幽灵高 UID, 且后续写操作的 fallback_uid 会在目标文件夹命中别的信。"""
+    from src.mail.sync_store import SyncStore
+
+    conn = sqlite3.connect(str(seeded_db))
+    conn.execute("UPDATE email_metadata SET imap_uid = 49167 WHERE internal_id = 12345")
+    conn.commit()
+    conn.close()
+    store = SyncStore(str(seeded_db))
+    assert store.update_mailbox(12345, "Jira") is True
+    conn = sqlite3.connect(str(seeded_db))
+    row = conn.execute(
+        "SELECT mailbox, imap_uid FROM email_metadata WHERE internal_id = 12345"
+    ).fetchone()
+    conn.close()
+    assert row == ("Jira", None)

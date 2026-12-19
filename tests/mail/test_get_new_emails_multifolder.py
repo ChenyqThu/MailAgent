@@ -51,6 +51,10 @@ class FakeImap:
         self._selected = folder
         uv = self._folders[folder]["uidvalidity"]
         self.untagged_responses = {"UIDVALIDITY": [str(uv).encode()]}
+        if "uidnext" in self._folders[folder]:     # 可选: SELECT 带 [UIDNEXT n]
+            self.untagged_responses["UIDNEXT"] = [
+                str(self._folders[folder]["uidnext"]).encode()
+            ]
         return ("OK", [b"1 EXISTS"])
 
     def uid(self, cmd, *args):
@@ -332,3 +336,109 @@ def test_check_for_changes_custom_probe_failure_isolated(monkeypatch):
     b._folder_status = MagicMock(side_effect=RuntimeError("boom"))
     has_new, cur, est = b.check_for_changes(50)   # INBOX 100>50 → 本就 has_new
     assert has_new is True   # 不因 custom probe 异常崩
+
+
+# ============================================================
+# issue #84: 幽灵高 UID 钳制 (跨文件夹移动遗留的源文件夹 UID)
+# ============================================================
+
+def _phantom_marker(phantom: int, legit: int):
+    """模拟 SQL 钳制: 不带 below → 被幽灵顶到 phantom; 带 below → 合法最大值。"""
+    return MagicMock(side_effect=lambda label, below=None: legit if below else phantom)
+
+
+def test_phantom_high_marker_clamped_by_select_uidnext(monkeypatch):
+    """marker (49167) >= SELECT 的 UIDNEXT (16465) → 改用 < UIDNEXT 的 MAX, 能取回新信。"""
+    folders = {
+        "INBOX": {"uidvalidity": 1, "uids": [], "messages": {}},
+        "Jira": {"uidvalidity": 1, "uidnext": 16465, "uids": [16266],
+                 "messages": {16266: ("moved@x", "Moved")}},
+    }
+    b = _backend(["Jira"], folders)
+    b._max_folder_imap_uid = _phantom_marker(49167, 16264)
+    b._get_folder_uidvalidity = MagicMock(return_value=1)
+    b._folder_status = MagicMock(side_effect=AssertionError("SELECT 已带 UIDNEXT, 不应再 STATUS"))
+    _patch_session(monkeypatch, b)
+    out = b.get_new_emails(0)
+    assert b._fake.search_criteria["Jira"] == ("UID", "16265:*")
+    b._max_folder_imap_uid.assert_called_with("Jira", below=16465)
+    assert any(e["mailbox"] == "Jira" for e in out)
+
+
+def test_phantom_marker_warns_once_per_folder(monkeypatch):
+    """幽灵 UID 每轮都会钳, 但同一文件夹同一幽灵值只告警一次 (不刷屏)。"""
+    folders = {
+        "INBOX": {"uidvalidity": 1, "uids": [], "messages": {}},
+        "Jira": {"uidvalidity": 1, "uidnext": 16465, "uids": [], "messages": {}},
+    }
+    b = _backend(["Jira"], folders)
+    b._max_folder_imap_uid = _phantom_marker(49167, 16264)
+    b._get_folder_uidvalidity = MagicMock(return_value=1)
+    _patch_session(monkeypatch, b)
+    fake_logger = MagicMock()
+    monkeypatch.setattr("src.mail.backend.davmail_backend.logger", fake_logger)
+    b.get_new_emails(0)
+    b.get_new_emails(0)
+    phantom_warnings = [
+        c for c in fake_logger.warning.call_args_list if "clamping" in str(c)
+    ]
+    assert len(phantom_warnings) == 1
+    assert b._fake.search_criteria["Jira"] == ("UID", "16265:*")
+
+
+def test_phantom_marker_uidnext_falls_back_to_status(monkeypatch):
+    """SELECT 没带 UIDNEXT → 另开会话 STATUS 拿 UIDNEXT 再钳。"""
+    folders = {
+        "INBOX": {"uidvalidity": 1, "uids": [], "messages": {}},
+        "Jira": {"uidvalidity": 1, "uids": [], "messages": {}},
+    }
+    b = _backend(["Jira"], folders)
+    b._max_folder_imap_uid = _phantom_marker(49167, 16264)
+    b._get_folder_uidvalidity = MagicMock(return_value=1)
+    b._folder_status = MagicMock(return_value=(16465, 1))
+    _patch_session(monkeypatch, b)
+    b.get_new_emails(0)
+    b._folder_status.assert_called_once_with("Jira")
+    assert b._fake.search_criteria["Jira"] == ("UID", "16265:*")
+
+
+def test_phantom_marker_clamped_to_zero_uses_since(monkeypatch):
+    """钳制后没有合法已导入行 (全是幽灵) → 退化日期下限重拉 (message_id 去重兜底)。"""
+    folders = {
+        "INBOX": {"uidvalidity": 1, "uids": [], "messages": {}},
+        "Jira": {"uidvalidity": 1, "uidnext": 16465, "uids": [], "messages": {}},
+    }
+    b = _backend(["Jira"], folders)
+    b._max_folder_imap_uid = _phantom_marker(49167, 0)
+    b._get_folder_uidvalidity = MagicMock(return_value=1)
+    _patch_session(monkeypatch, b)
+    b.get_new_emails(0)
+    assert b._fake.search_criteria["Jira"][0] == "SINCE"
+
+
+def test_normal_marker_not_requeried(monkeypatch):
+    """marker < UIDNEXT (正常情况) → 原样增量, 不重查、不告警。"""
+    folders = {
+        "INBOX": {"uidvalidity": 1, "uids": [], "messages": {}},
+        "Jira": {"uidvalidity": 1, "uidnext": 600, "uids": [], "messages": {}},
+    }
+    b = _backend(["Jira"], folders)
+    b._max_folder_imap_uid = MagicMock(return_value=500)
+    b._get_folder_uidvalidity = MagicMock(return_value=1)
+    _patch_session(monkeypatch, b)
+    b.get_new_emails(0)
+    assert b._fake.search_criteria["Jira"] == ("UID", "501:*")
+    b._max_folder_imap_uid.assert_called_once_with("Jira")
+
+
+def test_check_for_changes_clamps_phantom_custom_marker(monkeypatch):
+    """has_new 探测同样按 UIDNEXT 钳: 幽灵 marker 不再让估算恒为 0。"""
+    b = _backend(["Jira"], {})
+    b.get_current_max_row_id = MagicMock(return_value=100)   # INBOX 无新
+    b._folder_status = MagicMock(return_value=(16465, 1))
+    b._max_folder_imap_uid = _phantom_marker(49167, 16264)
+    b._get_folder_uidvalidity = MagicMock(return_value=1)
+    has_new, _cur, est = b.check_for_changes(100)
+    assert has_new is True
+    assert est == 16465 - (16264 + 1)
+    b._max_folder_imap_uid.assert_called_with("Jira", below=16465)

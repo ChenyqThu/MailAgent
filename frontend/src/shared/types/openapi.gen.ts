@@ -3575,12 +3575,12 @@ export interface SuccessEnvelopeEmailBody {
 /**
  * `GET /api/email/{id}/body` data (email-body.schema.json).
  *
- * Frontend alias: `EmailBody`. `content` is null in raw mode (only the
- * raw_mime_sha256 is meaningful there).
+ * Frontend alias: `EmailBody`. No raw mode: only the raw MIME sha256 is
+ * stored, and it is exposed as `body.raw_mime_sha256` on `GET /api/email/{id}`.
  */
 export interface EmailBody {
   internal_id: number
-  format: 'markdown' | 'html' | 'raw'
+  format: 'markdown' | 'html'
   content?: string | null
   size_bytes: number
   truncated?: boolean

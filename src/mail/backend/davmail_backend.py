@@ -340,6 +340,26 @@ def _read_uidvalidity_from_select(imap) -> Optional[int]:
     return None
 
 
+def _read_uidnext_from_select(imap) -> Optional[int]:
+    """从 ``imap.select(...)`` 后的 untagged response cache 读 UIDNEXT.
+
+    RFC 3501 §6.3.1: SELECT 必回 ``* OK [UIDNEXT n]``, imaplib 存进
+    ``untagged_responses['UIDNEXT']``。读不到返回 None (调用方自行回退)。
+    """
+    try:
+        ur = getattr(imap, "untagged_responses", {}) or {}
+        val = ur.get("UIDNEXT")
+        if val:
+            first = val[-1] if isinstance(val, list) else val
+            if isinstance(first, (bytes, bytearray)):
+                first = first.decode("utf-8", errors="replace")
+            n = int(str(first).strip())
+            return n if n > 0 else None
+    except (TypeError, ValueError, IndexError):
+        pass
+    return None
+
+
 def _lowest_visible_uid(imap) -> Optional[int]:
     """SELECT 后取视图内**最小 (最老) 的 UID** —— 单条按序号 FETCH, 不发 SEARCH.
 
@@ -1661,7 +1681,9 @@ class DavMailBackend(IMailBackend):
                     # UIDVALIDITY 变化 → 该文件夹需全量重拉 → 必触发。
                     custom_new += 1
                     continue
-                marker = self._max_folder_imap_uid(label)
+                # marker 按 uidnext 钳制 (与 Sent 同理, issue #84): 跨文件夹移动遗留的
+                # 幽灵高 UID 会让估算恒为 0 → 该文件夹永远不触发 has_new。
+                marker = self._max_folder_imap_uid(label, below=uidnext)
                 custom_new += max(0, uidnext - (marker + 1))
             except Exception as e:
                 logger.warning(
@@ -1869,10 +1891,15 @@ class DavMailBackend(IMailBackend):
                     f"{stored_uidvalidity}→{uv} → full re-pull (SINCE {date_floor})"
                 )
                 search_criteria = ("SINCE", date_floor or self._imap_date_floor())
-            elif folder_marker and folder_marker > 0:
-                search_criteria = ("UID", f"{folder_marker + 1}:*")
             else:
-                search_criteria = ("SINCE", date_floor or self._imap_date_floor())
+                if folder_marker and folder_marker > 0:
+                    folder_marker = self._clamp_folder_marker(
+                        imap, imap_folder, mailbox_label, folder_marker
+                    )
+                if folder_marker and folder_marker > 0:
+                    search_criteria = ("UID", f"{folder_marker + 1}:*")
+                else:
+                    search_criteria = ("SINCE", date_floor or self._imap_date_floor())
 
         key, arg = search_criteria
         typ, data = imap.uid("search", None, key, arg)
@@ -2831,11 +2858,16 @@ class DavMailBackend(IMailBackend):
 
     # ---- 多文件夹同步: per-folder marker / uidvalidity / 窗口 helper ----
 
-    def _max_folder_imap_uid(self, mailbox_label: str) -> int:
+    def _max_folder_imap_uid(self, mailbox_label: str, below: Optional[int] = None) -> int:
         """SQLite 里某 mailbox label 已导入的最大 davmail IMAP UID (派生增量游标)。
 
         通用版 _max_sent_imap_uid: 按 mailbox 字段 (中文 display name) + backend_origin='davmail'
         过滤。首次 (无该 folder 的 davmail 行) 返回 0 → 调用方退化窗口下限回填。
+
+        ``below`` 给定 (>0) 时只统计 ``imap_uid < below`` 的行, 语义同
+        ``_max_sent_imap_uid``: 传该文件夹当前 UIDNEXT, 把不可能属于本文件夹的幽灵高 UID
+        排除在游标外 (issue #84: 邮件从收件箱移进来后沿用了收件箱 UID → MAX 被顶到
+        49167, 而文件夹 UIDNEXT 才 16465 → ``UID 49168:*`` 恒空, 文件夹永久冻结)。
         """
         try:
             conn = sqlite3.connect(str(self.sync_store.db_path), timeout=10.0)
@@ -2851,6 +2883,9 @@ class DavMailBackend(IMailBackend):
                 if active_acct:
                     sql += " AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
                     params.append(active_acct)
+                if below is not None and below > 0:
+                    sql += " AND imap_uid < ?"
+                    params.append(int(below))
                 row = conn.execute(sql, params).fetchone()
                 return int(row[0]) if row and row[0] is not None else 0
             except Exception as e:
@@ -2861,6 +2896,40 @@ class DavMailBackend(IMailBackend):
         except Exception as e:
             logger.warning(f"[davmail-backend] _max_folder_imap_uid({mailbox_label!r}) connect failed: {e}")
             return 0
+
+    def _clamp_folder_marker(
+        self, imap, imap_folder: str, mailbox_label: str, marker: int
+    ) -> int:
+        """自定义文件夹增量游标的 UIDNEXT 钳制 (issue #84)。
+
+        合法的已导入 UID 必 < 文件夹 UIDNEXT; marker >= UIDNEXT 说明 SQLite 里混进了
+        不属于本文件夹 UID 空间的幽灵高 UID (典型: 邮件从收件箱移进来, 行里还留着
+        收件箱的 UID)。此时 ``UID marker+1:*`` 恒空, 文件夹永久不再取新信 —— 改用
+        ``< UIDNEXT`` 的 MAX 作游标, 并告警一次 (同一文件夹同一幽灵值只告警一次, 不刷屏)。
+
+        UIDNEXT 优先读本次 SELECT 的 untagged response (零额外往返), 读不到再另开会话
+        STATUS; 两者都拿不到时保持原 marker (行为与修复前一致)。只钳查询, 不改库里的
+        行: UIDNEXT 偶发异常 (如视图被截断) 时钳到 0 也只是退化成日期下限重拉,
+        message_id 去重兜底, 不会误伤数据。
+        """
+        uidnext = _read_uidnext_from_select(imap)
+        if not uidnext:
+            uidnext, _ = self._folder_status(imap_folder)
+        if not uidnext or uidnext <= 0 or marker < uidnext:
+            return marker
+        clamped = self._max_folder_imap_uid(mailbox_label, below=uidnext)
+        warned = getattr(self, "_phantom_uid_warned", None)
+        if warned is None:
+            warned = set()
+            self._phantom_uid_warned = warned
+        if (mailbox_label, marker) not in warned:
+            warned.add((mailbox_label, marker))
+            logger.warning(
+                f"[davmail-backend] {mailbox_label!r}: stored max imap_uid {marker} >= "
+                f"folder UIDNEXT {uidnext} (UID from another folder, likely a moved "
+                f"message) — clamping incremental marker to {clamped}"
+            )
+        return clamped
 
     def _folder_status(self, imap_name: str) -> tuple[int, Optional[int]]:
         """STATUS <folder> (UIDNEXT UIDVALIDITY) → (uidnext, uidvalidity)。失败返回 (0, None)。"""

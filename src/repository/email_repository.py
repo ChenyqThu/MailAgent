@@ -219,7 +219,6 @@ class EmailRepository(
         columns = {
             "markdown": "body_markdown",
             "html": "body_html",
-            "raw": "raw_mime_sha256",
         }
         column = columns.get(format_)
         if column is None:

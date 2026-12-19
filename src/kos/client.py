@@ -35,8 +35,9 @@ from __future__ import annotations
 import json
 import os
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 import httpx
 from loguru import logger
@@ -191,9 +192,8 @@ class KOSClient:
             )
         started = time.monotonic()
         try:
-            r = self._client().get(
-                f"{self.base_url}/health", timeout=self.health_timeout
-            )
+            with self._session() as http:
+                r = http.get(f"{self.base_url}/health", timeout=self.health_timeout)
             r.raise_for_status()
             return r.json()
         except httpx.HTTPStatusError as e:
@@ -300,11 +300,22 @@ class KOSClient:
     # Internal
     # ============================================================
 
-    def _client(self) -> httpx.Client:
-        """Lazy http_client. 单测可注入 mock; 生产默认 None → on-demand fresh client."""
+    @contextmanager
+    def _session(self) -> Iterator[httpx.Client]:
+        """一次请求用的 http client。
+
+        注入的 ``http_client`` (单测 MockTransport) 由调用方管生命周期, 原样复用。生产
+        默认每次请求开一个 client、用完即关 —— 之前 ``_client()`` 每次 new 一个却从不
+        close, 长驻进程 (new_watcher / serve-api) 里连接与 fd 随调用累积 (issue #74)。
+        不改成缓存单个长寿 client: chat 路由的 KOSClient 是跨请求线程共享的单例, 每次
+        独立 client 不引入跨线程共享状态。非流式请求在返回前已读完 body, 关闭后
+        ``r.json()`` / ``r.text`` 照常可用。
+        """
         if self._http is not None:
-            return self._http
-        return httpx.Client()
+            yield self._http
+            return
+        with httpx.Client() as client:
+            yield client
 
     @staticmethod
     def _build_rpc_body(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -325,16 +336,17 @@ class KOSClient:
         """POST /token client_credentials grant → 1h access_token."""
         started = time.monotonic()
         try:
-            r = self._client().post(
-                f"{self.base_url}/token",
-                data={
-                    "grant_type": "client_credentials",
-                    "client_id": self.client_id,
-                    "client_secret": self.client_secret,
-                    "scope": self.scope,
-                },
-                timeout=self.timeout,
-            )
+            with self._session() as http:
+                r = http.post(
+                    f"{self.base_url}/token",
+                    data={
+                        "grant_type": "client_credentials",
+                        "client_id": self.client_id,
+                        "client_secret": self.client_secret,
+                        "scope": self.scope,
+                    },
+                    timeout=self.timeout,
+                )
         except httpx.TimeoutException as e:
             note = _timeout_note(
                 time.monotonic() - started,
@@ -379,16 +391,17 @@ class KOSClient:
         token = self._get_token()
         started = time.monotonic()
         try:
-            r = self._client().post(
-                f"{self.base_url}/mcp",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json, text/event-stream",
-                },
-                json=body,
-                timeout=self.timeout,
-            )
+            with self._session() as http:
+                r = http.post(
+                    f"{self.base_url}/mcp",
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Content-Type": "application/json",
+                        "Accept": "application/json, text/event-stream",
+                    },
+                    json=body,
+                    timeout=self.timeout,
+                )
         except httpx.TimeoutException as e:
             # 超时 ≠ 不可达: KOS 在, 只是这次检索没跑完 (大库 + 向量检索)。文案要
             # 让 caller 分得清 —— 否则模型对着 "request failed" 只能猜要不要 fallback。

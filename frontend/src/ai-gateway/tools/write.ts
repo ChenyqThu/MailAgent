@@ -348,8 +348,8 @@ export function createWriteTools(
     name: 'email_draft_compose',
     description:
       'Create a NEW draft (mode "new") or FORWARD an existing email (mode "forward"). THE TWO ' +
-      'MODES TAKE DIFFERENT PARAMETERS — mode "new": OMIT internal_id entirely (a new draft has ' +
-      'no source email; 0 / -1 / any placeholder is rejected) and pass subject. mode "forward": ' +
+      'MODES TAKE DIFFERENT PARAMETERS — mode "new": no internal_id (omit it or pass null; a new ' +
+      'draft has no source email, so any value is ignored) and pass subject. mode "forward": ' +
       'internal_id = the email to forward; the original is quoted below your body (quote_original, ' +
       'default true) and its attachments ride along automatically, and the subject defaults to ' +
       '"Fwd: <original>" unless you pass one. The draft is saved to the Drafts folder — nothing ' +

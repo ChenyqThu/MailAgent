@@ -27,7 +27,7 @@ email send <internal_id> [--mode ...][--yes]   ✏️  (SMTP 真实发送，不�
 email unsubscribe <internal_id> [--dry-run/--no-mark-done]   ✏️
 ```
 
-关键点：`email get` 默认只返 metadata，`--include` 选择性附加；`email body --format raw` 仅返 `raw_mime_sha256` 哈希（不带原 MIME）；`email search` 是 FTS5 全文（语法见 [搜索 DSL](/agent/search-dsl/)）；`email flag` 把 intent 写 SQLite + `email_outbox` 双 target，FanoutWorker 异步派发到 Mail.app + Notion；`email pin`/`unpin` 只是本地/前端持久化标记，mail-sync 主进程不读不写；`email send` 复用 `email draft` 的构造逻辑保证「草稿预览 = 实际发送内容」，text 模式走交互确认，json 模式（前端/自动化）不带 `--yes` 直接拒绝；`email unsubscribe` 解析 `List-Unsubscribe` header（RFC 2369/8058）智能执行 one-click POST / 打开链接 / 打开 mailto，默认退订后标记邮件已完成。
+关键点：`email get` 默认只返 metadata，`--include` 选择性附加；`email body` 只有 markdown / html 两种格式（raw MIME 不入库，哈希用 `email get --include body` 读 `body.raw_mime_sha256`）；`email search` 是 FTS5 全文（语法见 [搜索 DSL](/agent/search-dsl/)）；`email flag` 把 intent 写 SQLite + `email_outbox` 双 target，FanoutWorker 异步派发到 Mail.app + Notion；`email pin`/`unpin` 只是本地/前端持久化标记，mail-sync 主进程不读不写；`email send` 复用 `email draft` 的构造逻辑保证「草稿预览 = 实际发送内容」，text 模式走交互确认，json 模式（前端/自动化）不带 `--yes` 直接拒绝；`email unsubscribe` 解析 `List-Unsubscribe` header（RFC 2369/8058）智能执行 one-click POST / 打开链接 / 打开 mailto，默认退订后标记邮件已完成。
 
 ```bash
 # 取主题

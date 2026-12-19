@@ -1384,6 +1384,43 @@ class TestAggregateRun:
         c = json.loads(rep["counts_json"])
         assert c["total"] == 20 and c["replied"] == 4    # 子报告 counts 汇总
 
+    def _seed_daily(self, store: ReportStore, agent_id: str, d: str, total: int) -> None:
+        rid = f"{agent_id}:daily:{d}"
+        store.create_report(report_id=rid, agent_id=agent_id, cadence="daily",
+                            report_date=d, window_start="s", window_end="e")
+        store.finish_report(rid, status="ready",
+                            blocks_json=json.dumps([{"type": "overview", "text": d}]),
+                            counts_json=json.dumps({"total": total}), headline=d)
+
+    def test_weekly_refuses_when_two_daily_agents_cover_same_days(self, db: Path):
+        """issue #51: 两个 daily agent 同期各有日报 → 改前两套被一起求和, counts 翻倍仍
+        ready。现在宁可 failed 并说清原因, 不发布翻倍的统计。"""
+        store = ReportStore(str(db))
+        for d in ["2026-05-26", "2026-05-27"]:
+            self._seed_daily(store, "daily_email_digest", d, 10)
+            self._seed_daily(store, "daily_work_digest", d, 10)
+        store.update_agent("weekly_email_digest", {"timezone": "Asia/Shanghai"})
+        wk = store.get_agent("weekly_email_digest")
+        rid = asyncio.run(run_report_once(store=store, db_path=str(db), agent=wk,
+                                          now=_NOW, aggregate_fn=self._mock_agg))
+        rep = store.get_report(rid)
+        assert rep["status"] == "failed"
+        assert "daily_email_digest" in rep["error"] and "daily_work_digest" in rep["error"]
+        assert "重复计数" in rep["error"]
+
+    def test_weekly_allows_daily_agent_switch_on_disjoint_days(self, db: Path):
+        """周中删旧建新日报 agent: 两个来源各管不同的天, 合并不重复 → 照常综合。"""
+        store = ReportStore(str(db))
+        self._seed_daily(store, "daily_email_digest", "2026-05-26", 10)
+        self._seed_daily(store, "daily_work_digest", "2026-05-27", 7)
+        store.update_agent("weekly_email_digest", {"timezone": "Asia/Shanghai"})
+        wk = store.get_agent("weekly_email_digest")
+        rid = asyncio.run(run_report_once(store=store, db_path=str(db), agent=wk,
+                                          now=_NOW, aggregate_fn=self._mock_agg))
+        rep = store.get_report(rid)
+        assert rep["status"] == "ready"
+        assert json.loads(rep["counts_json"])["total"] == 17
+
     def test_weekly_empty_when_no_subreports(self, db: Path):
         store = ReportStore(str(db))
         store.update_agent("weekly_email_digest", {"timezone": "Asia/Shanghai"})

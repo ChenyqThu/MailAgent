@@ -115,7 +115,11 @@ router = APIRouter(prefix="/api/email", tags=["email"])
 # ---------------------------------------------------------------------------
 
 VALID_INCLUDE = {"body", "attachments", "all"}
-VALID_BODY_FORMATS = {"markdown", "html", "raw"}
+# 🔴 **没有 raw**（issue #72，与 skills 面 88e9458e 同一结论）：SSoT 只存 raw MIME 的
+# sha256，不存 MIME 本身。旧 raw 分支把 64 字符哈希当 ``content`` 返回，形状像正文、实为哈希。
+# 哈希没有丢 —— ``email get --include body`` / ``GET /api/email/{id}?include=body`` 的
+# ``body.raw_mime_sha256`` 如实投影它（src/services/wire.py::body_summary）。
+VALID_BODY_FORMATS = {"markdown", "html"}
 VALID_STATUSES = _VALID_SYNC_STATUSES
 LIST_LIMIT_MAX = 500
 SEARCH_LIMIT_MAX = 200
@@ -362,10 +366,10 @@ async def get_email_body(
     request: Request,
     internal_id: int,
     repo: "EmailRepository" = Depends(get_repository),
-    format: str = Query("markdown", description="markdown (default) / html / raw"),
+    format: str = Query("markdown", description="markdown (default) / html"),
     mode: str = Query("full", description="full (default) / preview"),
 ):
-    """返回邮件正文 — markdown / html / raw (raw → content=raw_mime_sha256, 仅哈希)。
+    """返回邮件正文 — markdown / html。raw MIME 不入库, 哈希见 ``?include=body``。
 
     data = EmailBody (email-body.schema.json): {internal_id, format, content,
     size_bytes, truncated, fetched_at, fetched_source}。正文只投影请求格式单列；
@@ -377,6 +381,10 @@ async def get_email_body(
         raise APIError(
             "E_INVALID_ARG",
             f"format must be one of {sorted(VALID_BODY_FORMATS)}, got {format!r}",
+            hint=(
+                f"raw MIME 不入库; 哈希见 GET /api/email/{internal_id}?include=body "
+                "的 body.raw_mime_sha256"
+            ) if fmt == "raw" else None,
             source="sqlite",
         )
     if mode not in {"full", "preview"}:
@@ -398,7 +406,6 @@ async def get_email_body(
 
     truncated = (
         mode == "preview"
-        and fmt != "raw"
         and summary.body_size_bytes > EMAIL_BODY_PREVIEW_THRESHOLD_BYTES
     )
     max_chars = 0
@@ -428,9 +435,7 @@ async def get_email_body(
         "internal_id": internal_id,
         "format": fmt,
         "content": preview_html(content) if truncated and fmt == "html" else content,
-        "size_bytes": (
-            body_record.body_size_bytes if fmt != "raw" else len(content)
-        ),
+        "size_bytes": body_record.body_size_bytes,
         "truncated": truncated,
         "fetched_at": body_record.fetched_at,
         "fetched_source": body_record.fetched_source,

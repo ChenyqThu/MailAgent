@@ -777,6 +777,25 @@ def _warn_if_last_day_missing(
     )
 
 
+def _overlapping_subreport_sources(
+    subs: List[Dict[str, Any]], tz: Any
+) -> Dict[str, List[str]]:
+    """同一天被**不同 agent** 的子报告重复覆盖的日子 → ``{day: [agent_id, ...]}``。
+
+    周 / 月报的取数只按 cadence 选日报，不限定来源 agent（report_agent 表还没有「聚合
+    来源」字段）。有两个 daily agent 时两套日报会被一起选中，``_sum_counts`` 逐项翻倍
+    而报告照常 ready（issue #51）。归属日口径与 ``_warn_if_last_day_missing`` 相同
+    （窗口中点日，不可解析时退回 report_date）。只看「同一天多来源」而不是「出现过多个
+    agent」：周中删旧建新的日报 agent 各管不同的日子，合并不会重复计数，不该被拦。
+    """
+    by_day: Dict[str, set] = {}
+    for s in subs:
+        mid = _window_midpoint(s, tz)
+        day = mid.date().isoformat() if mid is not None else str(s.get("report_date") or "")
+        by_day.setdefault(day, set()).add(str(s.get("agent_id") or ""))
+    return {d: sorted(a) for d, a in sorted(by_day.items()) if len(a) > 1}
+
+
 def _sum_counts(subs: List[Dict[str, Any]]) -> Dict[str, Any]:
     """汇总子报告 counts_json（total/unread/urgent/replied/sent/ai_handled/flagged 求和）。"""
     keys = ("total", "unread", "urgent", "replied", "sent", "ai_handled", "flagged")
@@ -879,6 +898,16 @@ async def _run_aggregate(
         _warn_if_last_day_missing(
             subs, rid=rid, cadence=cadence, end_date=end_date, sub_unit=sub_unit, n=n
         )
+        overlap = _overlapping_subreport_sources(subs, n.tzinfo)
+        if overlap:
+            # 保底: 宁可失败并说清原因, 也不发布翻倍的统计 (issue #51)。走下方 except →
+            # status=failed + 告警通知 + run log, 与其它聚合失败同一出口。
+            agents = sorted({a for ids in overlap.values() for a in ids})
+            raise ValueError(
+                f"本期有 {len(overlap)} 天同时有多个日报 agent 的{sub_unit}"
+                f"（{', '.join(agents)}），合并会重复计数，已停止生成。"
+                f"请只保留一个启用的日报 agent（从下一个周期起生效）。"
+            )
 
         counts = _sum_counts(subs)
         counts_json = json.dumps(counts, ensure_ascii=False)
