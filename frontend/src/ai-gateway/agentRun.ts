@@ -36,6 +36,7 @@ import {
   extractSdkUsage,
   makeIdGenerator,
   makePersistOnFinish,
+  noteStreamError,
   prepareChatRun,
   responseMessageAwaitsApproval
 } from './chatRun'
@@ -861,11 +862,14 @@ async function runHeadlessAgentOnce(
       onError: (error: unknown) => {
         if (streamError == null) streamError = error
         console.error('[ai-gateway] agent-run stream error', error)
-        return reportStreamError(
-          cfg2.logEvent,
-          'agent_run_stream_error',
-          { sessionId: run.sessionId, model: run.modelId },
-          error
+        return noteStreamError(
+          run,
+          reportStreamError(
+            cfg2.logEvent,
+            'agent_run_stream_error',
+            { sessionId: run.sessionId, model: run.modelId },
+            error
+          )
         )
       },
       onFinish: async (args) => {

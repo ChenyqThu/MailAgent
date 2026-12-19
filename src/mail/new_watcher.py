@@ -381,6 +381,8 @@ class NewWatcher(_NewWatcherHooksMixin, _NewWatcherReconcileMixin):
         # KOS 失败重试 (issue #59, 第 6c 步) 的不健康冷却截止 (monotonic 秒):
         # 探活失败后到此刻之前整段跳过, 不必每个 5s tick 都对着倒掉的 KOS 探活。
         self._kos_unhealthy_until: Optional[float] = None
+        # issue #80 — 下次 KOS 自动对账的 monotonic 时刻 (None = 首个 6c tick 即扫)。
+        self._kos_reconcile_next_at: Optional[float] = None
         # task 06-10 (prd Fix 2d): fire-and-forget hook task (pp/llm/kos) 的强
         # 引用集合 — Python 3.11 asyncio loop 只弱引用 task, 无强引用的 pending
         # task 会被 GC 中途回收 (生产实证见 start() 里 _rollout_flush_task 注释)。

@@ -8,7 +8,13 @@ import {
   chatMessageToUIMessage,
   type MailAgentUIMessageMetadata
 } from '@shared/assistant/uiMessage'
-import { lastUserMessage, makeIdGenerator, makePersistOnFinish, prepareChatRun } from '../chatRun'
+import {
+  lastUserMessage,
+  makeIdGenerator,
+  makePersistOnFinish,
+  noteStreamError,
+  prepareChatRun
+} from '../chatRun'
 import { isPrivacyMaskError } from '../providerRef'
 import { corsHeadersFor, isBodyTooLarge, readJsonBody, writeJson } from '../httpUtil'
 import { shouldRecoverContextOverflow } from '../compact'
@@ -281,7 +287,8 @@ export async function handleChat(
         model: run.modelId,
         error: text
       })
-      return text
+      // #77 — the persisted assistant row carries this as status='error' + error_message.
+      return noteStreamError(run, text)
     },
     onFinish: makePersistOnFinish(cfg, run, { isClientGone })
   }
@@ -378,11 +385,14 @@ export async function handleChat(
           onError: (error: unknown) => {
             rawError = error
             console.error('[ai-gateway] /api/ai/chat stream error', error)
-            return reportStreamError(
-              cfg.logEvent,
-              'chat_stream_error',
-              { mode: run.contextMode ?? null, sessionId: run.sessionId, model: run.modelId },
-              error
+            return noteStreamError(
+              run,
+              reportStreamError(
+                cfg.logEvent,
+                'chat_stream_error',
+                { mode: run.contextMode ?? null, sessionId: run.sessionId, model: run.modelId },
+                error
+              )
             )
           },
           onFinish: (event) => {

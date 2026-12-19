@@ -865,3 +865,18 @@ def test_process_email_fills_daily_digest_date_from_email_date(monkeypatch):
     labels = asyncio.run(p.process_email(_fake_email(date=None)))
     assert labels.daily_digest_date == ""
 
+
+
+def test_final_constraints_require_category(monkeypatch):
+    """issue #76：末块（带 cache_control 的 Final hard constraints）必须有 category 必填约束。
+
+    #63 把 category 从 schema 硬 enum 降成 description 建议后，末块只剩 action_type 的硬约束，
+    模型大量省略 category。约束需同时保住自定义分类优先（#63）与内置 7 类兜底。"""
+    from src.llm_agent.schema import CATEGORY_ENUM
+
+    text = _system_text(monkeypatch, context_source="standing_docs", page_id="")
+    final = text.rsplit("Current mailbox =", 1)[1]
+    assert "`category` 必填" in final
+    assert "system prompt 里定义了分类体系就从中选" in final
+    for name in CATEGORY_ENUM:
+        assert name in final

@@ -152,7 +152,9 @@ function persistTurnWithJson(
   if (pausedRowId != null) {
     updateMessage(pausedRowId, {
       content: extractTextFromUIMessage(turn.responseMessage),
-      status: 'complete',
+      // #77 / #82 — the gateway's turn outcome (stream error / no text reply); omitted = complete.
+      status: turn.status ?? 'complete',
+      errorMessage: turn.errorMessage ?? null,
       model: turn.model,
       tokensInput: turn.usage?.inputTokens ?? null,
       tokensOutput: turn.usage?.outputTokens ?? null,
@@ -169,7 +171,8 @@ function persistTurnWithJson(
       sessionId: turn.sessionId,
       role: 'assistant',
       content: extractTextFromUIMessage(turn.responseMessage),
-      status: 'complete',
+      status: turn.status ?? 'complete',
+      errorMessage: turn.errorMessage ?? null,
       model: turn.model,
       tokensInput: turn.usage?.inputTokens ?? null,
       tokensOutput: turn.usage?.outputTokens ?? null,
@@ -242,10 +245,8 @@ function persistTurnWithJson(
 export function persistTurn(turn: PersistTurnInput): void | Promise<void> {
   if (turn.sessionId == null) return
   const userHeavy =
-    turn.userMessage != null &&
-    estimatePayloadChars(turn.userMessage) >= HEAVY_JSON_THRESHOLD_CHARS
-  const responseHeavy =
-    estimatePayloadChars(turn.responseMessage) >= HEAVY_JSON_THRESHOLD_CHARS
+    turn.userMessage != null && estimatePayloadChars(turn.userMessage) >= HEAVY_JSON_THRESHOLD_CHARS
+  const responseHeavy = estimatePayloadChars(turn.responseMessage) >= HEAVY_JSON_THRESHOLD_CHARS
   if (!userHeavy && !responseHeavy) {
     persistTurnWithJson(
       turn,
@@ -313,7 +314,8 @@ export async function captureTurnMemoryWithRetry(
 ): Promise<void> {
   const delays = opts?.delaysMs ?? MEMORY_CAPTURE_RETRY_DELAYS_MS
   const timeoutMs = opts?.timeoutMs ?? MEMORY_CAPTURE_ATTEMPT_TIMEOUT_MS
-  const delayFn = opts?.delayFn ?? ((ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)))
+  const delayFn =
+    opts?.delayFn ?? ((ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)))
 
   for (let attempt = 0; ; attempt++) {
     try {

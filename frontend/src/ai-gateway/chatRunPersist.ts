@@ -380,6 +380,95 @@ export function appendLengthTruncationWarning(
   } as MailAgentUIMessage
 }
 
+/** issue #77 — record a run's stream error for makePersistOnFinish, keeping the FIRST one (the
+ *  propagation chain re-reports the same failure wrapped in a plain Error; the first carries the
+ *  provider code / HTTP body). Returns `text` unchanged so an onError handler can
+ *  `return noteStreamError(run, reportStreamError(...))`. */
+export function noteStreamError(
+  run: Pick<PreparedChatRun, 'streamErrorText'>,
+  text: string
+): string {
+  if (run.streamErrorText == null || run.streamErrorText === '') run.streamErrorText = text
+  return text
+}
+
+/** Cap for ai_chat_messages.error_message (formatStreamError is already ~400-char bounded; this
+ *  only guards a pathological message). */
+export const TURN_ERROR_MESSAGE_MAX_CHARS = 2000
+
+/** issue #82 — the code prefix for a turn that finished cleanly (no error, not paused, not
+ *  aborted) without a single non-blank text part: the model ran tools / reasoning and never wrote
+ *  an answer. Exported for the vitest pin. */
+export const EMPTY_REPLY_ERROR_CODE = 'E_EMPTY_REPLY'
+
+/** The persisted-only notices appended (manual chat only) to a turn classifyTurnOutcome marks
+ *  'error' — same mechanism and rationale as LENGTH_TRUNCATION_WARNING_TEXT: the wire already
+ *  drained, so the notice shows on the next (re)load instead of an errorless / blank bubble. */
+export const EMPTY_REPLY_NOTICE_TEXT = '\n\n> ⚠️ 模型这一轮没有输出正文。可以重试，或换一个模型。'
+export const STREAM_ERROR_NOTICE_PREFIX = '\n\n> ⚠️ 回复中途出错：'
+
+export type TurnOutcome =
+  | { status: 'complete' }
+  | { status: 'error'; errorMessage: string; notice: string }
+
+function hasVisibleText(message: MailAgentUIMessage): boolean {
+  const parts = Array.isArray(message.parts) ? message.parts : []
+  return parts.some(
+    (p) =>
+      p != null &&
+      (p as { type?: unknown }).type === 'text' &&
+      typeof (p as { text?: unknown }).text === 'string' &&
+      (p as { text: string }).text.trim().length > 0
+  )
+}
+
+/** issues #77 / #82 — how did this (finished, non-aborted, non-paused) turn end?
+ *  1. a stream error was reported (noteStreamError) → 'error' with that text (#77: HTTP 200 +
+ *     in-stream `{"type":"error"}` used to persist as 'complete' with no trace);
+ *  2. finishReason 'error' without a reported text → 'error' with a generic reason;
+ *  3. no non-blank text part at all → 'error' E_EMPTY_REPLY (#82: tools/reasoning ran, no answer);
+ *  4. otherwise 'complete'.
+ *  Pure — classify the response BEFORE appendLengthTruncationWarning adds its own text part. */
+export function classifyTurnOutcome(
+  message: MailAgentUIMessage,
+  finishReason: string | undefined,
+  streamErrorText: string | null | undefined
+): TurnOutcome {
+  const err = typeof streamErrorText === 'string' ? streamErrorText.trim() : ''
+  if (err !== '') {
+    const oneLine = err.replace(/\s+/g, ' ')
+    return {
+      status: 'error',
+      errorMessage: err.slice(0, TURN_ERROR_MESSAGE_MAX_CHARS),
+      notice: `${STREAM_ERROR_NOTICE_PREFIX}${oneLine.length > 300 ? `${oneLine.slice(0, 300)}…` : oneLine}`
+    }
+  }
+  if (finishReason === 'error') {
+    const reason = 'E_STREAM_ERROR: 上游在回复中途出错（finishReason=error），没有拿到错误详情'
+    return {
+      status: 'error',
+      errorMessage: reason,
+      notice: `${STREAM_ERROR_NOTICE_PREFIX}${reason}`
+    }
+  }
+  if (!hasVisibleText(message)) {
+    return {
+      status: 'error',
+      errorMessage: `${EMPTY_REPLY_ERROR_CODE}: 模型结束了这一轮但没有输出正文（finishReason=${finishReason ?? 'unknown'}）`,
+      notice: EMPTY_REPLY_NOTICE_TEXT
+    }
+  }
+  return { status: 'complete' }
+}
+
+function appendTurnNotice(message: MailAgentUIMessage, notice: string): MailAgentUIMessage {
+  const parts = Array.isArray(message.parts) ? message.parts : []
+  return {
+    ...(message as object),
+    parts: [...parts, { type: 'text', text: notice }]
+  } as MailAgentUIMessage
+}
+
 export function extractSdkUsage(
   usage:
     | {
@@ -551,15 +640,37 @@ export function makePersistOnFinish(
     // harness-chat lane C (07-15, PRD §3) — finishReason==='length' fail-loud: append a visible
     // warning to what gets PERSISTED (see appendLengthTruncationWarning's doc comment for why this
     // can't reach the already-streamed wire). No-op for every other finish reason.
-    const persistedResponseMessage = prunePersistedToolImages(
-      appendLengthTruncationWarning(responseMessage as MailAgentUIMessage, finishReason)
+    //
+    // issues #77 / #82 — classify on the ORIGINAL response (before the length warning adds a text
+    // part). Every outcome lands in status / error_message. The visible notice is persisted for
+    // manual chat only: a headless agent run's finalAnswer is read from this row's content
+    // (GET /api/agent-runs/{id}), and its run outcome already carries the error. A length-truncated
+    // turn keeps its own warning instead of getting a second one.
+    const outcome = classifyTurnOutcome(
+      responseMessage as MailAgentUIMessage,
+      finishReason,
+      run.streamErrorText
     )
+    let finalResponseMessage = appendLengthTruncationWarning(
+      responseMessage as MailAgentUIMessage,
+      finishReason
+    )
+    if (
+      outcome.status === 'error' &&
+      finishReason !== 'length' &&
+      normalizeContextMode(run.contextMode) === 'manual_chat'
+    ) {
+      finalResponseMessage = appendTurnNotice(finalResponseMessage, outcome.notice)
+    }
+    const persistedResponseMessage = prunePersistedToolImages(finalResponseMessage)
     const turn: PersistTurnInput = {
       sessionId: run.sessionId,
       model: run.modelId,
       protocol: run.protocol,
       userMessage: lastUserMessage(run.rawMessages),
       responseMessage: persistedResponseMessage,
+      status: outcome.status,
+      errorMessage: outcome.status === 'error' ? outcome.errorMessage : null,
       usage,
       contextTokens: lastStepContextTokens(steps),
       toolCalls: run.auditEntries,
@@ -603,7 +714,10 @@ export function makePersistOnFinish(
     if (
       run.groupSpeakerRun !== true &&
       !runHasSuccessfulMemoryWrite(run) &&
-      finishReason !== 'length'
+      finishReason !== 'length' &&
+      // #77 / #82 — an errored or answerless turn (plus its appended notice) is not a turn to
+      // distill into memory.md; same reasoning as the truncated turn above.
+      outcome.status !== 'error'
     ) {
       try {
         cfg.captureTurnMemory?.(turn)

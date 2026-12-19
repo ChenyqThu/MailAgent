@@ -111,6 +111,12 @@ export interface PersistTurnInput {
   protocol?: ProviderProtocol
   userMessage: MailAgentUIMessage | null
   responseMessage: MailAgentUIMessage
+  /** issues #77 / #82 — how the turn ended (classifyTurnOutcome): 'error' for a stream error
+   *  (HTTP 200 + in-stream error event included) or a finished turn with no text reply.
+   *  Omitted = 'complete' (callers that predate this field keep writing exactly what they did). */
+  status?: 'complete' | 'error'
+  /** The reason behind status 'error' → ai_chat_messages.error_message. null/omitted otherwise. */
+  errorMessage?: string | null
   usage?: {
     inputTokens?: number | null
     outputTokens?: number | null
@@ -412,7 +418,9 @@ export interface AiGatewayConfig {
   /** P5 renderer invalidation signal after any queue state transition. */
   onQueuedInputChanged?: (sessionId: number) => void
   /** Mid-run queued input absorption called from streamText's prepareStep between tool steps. */
-  absorbQueuedInputInStep?: (sessionId: number) =>
+  absorbQueuedInputInStep?: (
+    sessionId: number
+  ) =>
     | Promise<{ envelope: string; rowIds: number[]; userMessageId: string } | null>
     | { envelope: string; rowIds: number[]; userMessageId: string }
     | null

@@ -17,7 +17,7 @@
           "required": [
             "enabled", "gate", "missing_keys", "days", "total", "total_all",
             "by_status", "by_status_all", "by_error_code",
-            "pending_retry", "dead_count", "health", "daily", "_source"
+            "pending_retry", "dead_count", "unledgered_recent", "health", "daily", "_source"
           ],
           "properties": {
             "enabled": {
@@ -66,6 +66,11 @@
               "type": "integer",
               "minimum": 0,
               "description": "status='dead' (超重试上限 / 永久类错误码) 的行数, 需人工介入。同样恒全量。"
+            },
+            "unledgered_recent": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "issue #80 — 近 7 天首次入库、synced 已超 30 分钟、kos_ingest_log 却一行都没有的邮件数 (推送从未发起, 多为 app 重启窗口)。判据与自动对账同源 (src/kos/ingest_log.py count_unledgered), 固定对账窗口、不受 days 影响; 草稿箱不计。正常为 0, 非 0 时自动对账会在下一轮补记为 pending 排队推送。"
             },
             "last_success_ts": {
               "type": ["number", "null"],

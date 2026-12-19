@@ -35,7 +35,7 @@ import { formatDuration } from '@shared/format'
 import { qk } from '@shared/lib/queryKeys'
 import { isRunLogItem } from '@shared/lib/agentRunItems'
 import { actionTypeLabel, categoryLabel, mailActionLabel } from '@shared/lib/ai_labels'
-import { runErrorText } from '@shared/lib/runErrorText'
+import { runErrorDetails, runErrorText } from '@shared/lib/runErrorText'
 import { navigateToReport } from '@shared/navigation/registry'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
@@ -289,7 +289,7 @@ export function TeamRunTranscript({
                 ? t('team.record.noOutputError', { error: runErrorText(run.error, t) })
                 : t('team.record.noOutput')}
             </span>
-            {run.error && <CopyDetailsButton details={run.error} />}
+            {run.error && <CopyDetailsButton details={runErrorDetails(run)} />}
           </div>
           {reportBlock}
         </div>
@@ -311,7 +311,7 @@ export function TeamRunTranscript({
                     <span className="min-w-0 flex-1">
                       {t('team.record.failedPartway', { error: runErrorText(run.error, t) })}
                     </span>
-                    <CopyDetailsButton details={run.error} />
+                    <CopyDetailsButton details={runErrorDetails(run)} />
                   </div>
                 )}
                 <InRecordApprovalPanel
@@ -506,8 +506,16 @@ export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React
             <>
               <dt className="text-ink-fg-3">{t('team.detail.error')}</dt>
               <dd className="flex items-center gap-2 text-fail [overflow-wrap:anywhere]">
-                <span className="min-w-0 flex-1">{runErrorText(run.error, t)}</span>
-                <CopyDetailsButton details={run.error} />
+                <span className="min-w-0 flex-1">
+                  {runErrorText(run.error, t)}
+                  {/* #78 — 上游给的原因原文（码之外的那一层），有才显示。 */}
+                  {run.errorMessage && (
+                    <span className="mt-0.5 block font-mono text-aux text-ink-fg-3">
+                      {run.errorMessage}
+                    </span>
+                  )}
+                </span>
+                <CopyDetailsButton details={runErrorDetails(run)} />
               </dd>
             </>
           )}

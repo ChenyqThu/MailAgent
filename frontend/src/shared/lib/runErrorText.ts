@@ -16,3 +16,15 @@ export function runErrorText(raw: string, t: TFunction): string {
   const { kind, message } = describeError({ code }, t)
   return kind === 'generic' || kind === 'server' ? t('runErrors.E_RUN_ERROR') : message
 }
+
+/** issue #78 — 「复制详情」的内容：错误码 + 原因原文（result_json.errorMessage）。原因缺失
+ *  （老行 / 只有码）时就是码本身，与改动前一致。 */
+export function runErrorDetails(run: {
+  error?: string | null
+  errorMessage?: string | null
+}): string {
+  const code = run.error ?? ''
+  const message = run.errorMessage?.trim() ?? ''
+  if (message === '') return code
+  return code === '' ? message : `${code}\n${message}`
+}

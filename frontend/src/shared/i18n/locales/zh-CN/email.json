@@ -832,6 +832,7 @@
       "pushed": "已入库",
       "failed": "失败",
       "pendingRetry": "待重试积压 {n} 封（全量）",
+      "unledgered": "未记账 {n} 封（近 7 天，自动补推中）",
       "skipped": "已跳过",
       "skippedHint": "优先级低于门槛，没有入库",
       "dead": "需人工介入（全量）",

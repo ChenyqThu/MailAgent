@@ -292,6 +292,8 @@ kos stats
 
 `kos_ingest_log` 表统计：status 分布 + 错误码分布 + 重试积压 + 健康。需 `MAILAGENT_KOS_INGEST_ENABLED` 开启才有数据。
 
+`unledgered_recent` 是近 7 天已同步、台账里却没有任何记录的邮件数（推送从未发起，多发生在 app 重启时）。后台每小时自动对账一次，把这些邮件补进推送队列，正常情况下这个数是 0。更早的漏推仍用 `scripts/backfill_kos_missed_ingest.py` 手动补。
+
 ```bash
 mailagent -o json kos stats | jq '.data'
 ```

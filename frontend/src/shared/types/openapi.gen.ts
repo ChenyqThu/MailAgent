@@ -709,6 +709,7 @@ export interface AgentRunHistoryItemData {
   createdAt?: number | string | null
   finishedAt?: number | string | null
   error?: string | null
+  errorMessage?: string | null
   steps?: number | unknown[] | null
   tokens?: {
     [k: string]: unknown
@@ -4193,6 +4194,7 @@ export interface KosStatsData {
   }
   pending_retry?: number
   dead_count?: number
+  unledgered_recent?: number
   last_success_ts?: number | null
   health?: KosHealthSnapshot | null
   daily?: KosDailyBucket[]

@@ -832,6 +832,7 @@
       "pushed": "Pushed",
       "failed": "Failed",
       "pendingRetry": "{n} awaiting retry (all-time)",
+      "unledgered": "{n} never logged (7 days, auto-requeued)",
       "skipped": "Skipped",
       "skippedHint": "Below the priority floor, not ingested",
       "dead": "Needs attention (all-time)",

@@ -51,6 +51,7 @@ from typing import Any, Optional, Union
 # sync_state 的 ``kos.*`` 键名单源在写侧 (``src/kos/ingest_log.py``) —— 读侧 import
 # 而不是手抄，改键名时两侧一起动。
 from src.kos.ingest_log import (
+    count_unledgered,
     STATE_HEALTH_CHECKED_AT,
     STATE_HEALTH_CONSEC_FAILURES,
     STATE_HEALTH_ERROR,
@@ -164,6 +165,10 @@ def collect_kos_stats(
         # 积压类恒全量 (见模块 docstring)。
         pending_retry = _count_status(conn, "failed")
         dead_count = _count_status(conn, "dead")
+        # issue #80 — 台账外的丢失: 近期 synced 却一行账都没有 (推送从未发起)。
+        # 判据与自动对账同源 (ingest_log.count_unledgered), 固定按对账窗口算、不跟 days 走;
+        # 正常应为 0 —— 非 0 = 对账还没轮到 / 刚补记进 pending 队列。
+        unledgered_recent = _count_unledgered(conn, now_ts)
 
         daily = _daily_buckets(conn, since_ts, days, now_ts)
     finally:
@@ -182,6 +187,7 @@ def collect_kos_stats(
         "by_error_code": by_error_code,
         "pending_retry": pending_retry,
         "dead_count": dead_count,
+        "unledgered_recent": unledgered_recent,
         "last_success_ts": _parse_ts(state.get(STATE_LAST_SUCCESS_AT)),
         "health": _health_block(state),
         "daily": daily,
@@ -312,6 +318,16 @@ def _status_histogram(
         key = row["status"] or _NULL_KEY
         counts[key] = counts.get(key, 0) + int(row["n"])
     return counts
+
+
+def _count_unledgered(conn: sqlite3.Connection, now_ts: float) -> int:
+    """count_unledgered 的容错包装: email_metadata 缺失 / 老库缺列 → 0 (不让整个看板挂)。"""
+    if not _table_exists(conn, "email_metadata"):
+        return 0
+    try:
+        return count_unledgered(conn, now_ts)
+    except sqlite3.Error:
+        return 0
 
 
 def _count_status(conn: sqlite3.Connection, status: str) -> int:
@@ -447,6 +463,7 @@ def _empty_stats(
         "by_error_code": {},
         "pending_retry": 0,
         "dead_count": 0,
+        "unledgered_recent": 0,
         "last_success_ts": _parse_ts(state.get(STATE_LAST_SUCCESS_AT)),
         "health": _health_block(state),
         "daily": _empty_daily(days, now_ts),

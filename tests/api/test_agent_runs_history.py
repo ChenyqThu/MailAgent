@@ -458,3 +458,28 @@ def test_auto_whitelist_breakdown_ledger_missing_is_null(client, runs_env, tmp_p
     it = client.get("/api/agent-runs").json()["data"][0]
     assert it["autoWhitelistedWrites"] is None
     assert it["autoWhitelistedBreakdown"] is None
+
+
+# ── issue #78：failed 行带人话原因 ──────────────────────────────────────────────
+
+
+def test_failed_run_exposes_error_message(client, runs_env, monkeypatch):
+    """last_error 仍是错误码；result_json.errorMessage 投影成 errorMessage（列表 + 单条）。"""
+    monkeypatch.setattr(agent_runs, "get_report_store", lambda: _AgentStoreStub())
+    job_id = _enqueue_run(runs_env.repo, "a")
+    runs_env.repo.mark_terminal(
+        job_id, status="failed", result={"errorMessage": "HTTP 503 server_is_overloaded"},
+        last_error="E_AGENT",
+    )
+    item = client.get("/api/agent-runs").json()["data"][0]
+    assert item["error"] == "E_AGENT"
+    assert item["errorMessage"] == "HTTP 503 server_is_overloaded"
+    one = client.get(f"/api/agent-runs/{job_id}").json()["data"]
+    assert one["errorMessage"] == "HTTP 503 server_is_overloaded"
+
+
+def test_run_without_error_message_returns_null(client, runs_env):
+    _enqueue_run(runs_env.repo, "a", status="succeeded", result=_COMPLETED)
+    _enqueue_run(runs_env.repo, "b", status="failed", result={"errorMessage": "   "})
+    items = client.get("/api/agent-runs").json()["data"]
+    assert [it.get("errorMessage") for it in items] == [None, None]
