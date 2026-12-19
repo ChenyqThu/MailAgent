@@ -1,0 +1,32 @@
+/* AssistantMark 的循环动画。时长都除以 --lab-speed（实验台慢放），
+ * 减少动效时组件根节点带 data-reduced，这里统一停掉。 */
+
+.am-root { --am-c: rgb(var(--ink-fg-2)); }
+
+.am-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: am-spin calc(1100ms / var(--lab-speed, 1)) linear infinite;
+}
+@keyframes am-spin { to { transform: rotate(360deg); } }
+
+.am-breathe { animation: am-breathe calc(2400ms / var(--lab-speed, 1)) ease-in-out infinite alternate; }
+@keyframes am-breathe {
+  from { opacity: 0.22; }
+  to { opacity: 0.75; }
+}
+
+.am-write {
+  transform-origin: 50% 80%;
+  animation: am-write calc(900ms / var(--lab-speed, 1)) ease-in-out infinite alternate;
+}
+@keyframes am-write {
+  from { transform: rotate(-4deg) translateY(0); }
+  to { transform: rotate(3deg) translateY(-0.5px); }
+}
+
+.am-root[data-reduced='true'] .am-spin,
+.am-root[data-reduced='true'] .am-breathe,
+.am-root[data-reduced='true'] .am-write {
+  animation: none;
+}

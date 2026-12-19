@@ -1,0 +1,22 @@
+{
+  // 原型目录不在 tsconfig.web.json 的 include 里，单独一份。
+  // 在 frontend/ 下执行：./node_modules/.bin/tsc --noEmit -p mockups/matters-motion/tsconfig.json
+  "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "baseUrl": "../..",
+    "paths": {
+      "@renderer/*": ["src/electron/renderer/*"],
+      "@shared/*": ["src/shared/*"]
+    },
+    "types": ["vite/client", "node"]
+  },
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    "../../src/electron/renderer/env.d.ts",
+    "../../src/electron/preload/*.d.ts"
+  ],
+  "exclude": ["./dist", "./node_modules"]
+}
