@@ -36,10 +36,12 @@
 
 ## 3. 需要所有者确认的事
 
-开工前：
+开工前的四件事已由所有者确认（2026-12-19）：
 
-- **PR #89 是否先合并。** 原型和本目录的文档都在分支 `claude/lucid-cerf-tzki35` 上。合并后各阶段从 `main` 拉分支；没合并就从这个分支拉。建议先合并：改动只有 `frontend/mockups/` 和 `docs/plans/`，不影响产品。
-- **`bot-avatar` 的许可证说明。** `frontend/src/shared/bot-avatar/` 的注释写着移植自一个 AGPL-3.0 的上游项目，并指向 `frontend/docs/bot-avatar.md`；这个文件在仓库里不存在，而仓库的 `LICENSE` 是 GPL-3.0。需要所有者确认来源和许可证是否相容。
+- **PR #89 已合并**（合并提交 `b3786587`）。各阶段从 `main` 拉分支。
+- **`bot-avatar` 不需要出处说明。** `frontend/src/shared/bot-avatar/` 注释里的出处和许可表述，以及指向已删除的 `frontend/docs/bot-avatar.md` 的引用，已清理。
+- **审批持久化（原 0-3）推迟到阶段 4。** 待审批请求在重启后失效是有意的安全下限，不是缺陷，依据见第 4 节「阶段 0 的工作包」。
+- **决策读模型做在后端。** 四类待办的聚合现在在前端（`todayGroups.ts`）。阶段 0 在后端另建只读接口，「今天」页不动；阶段 1B 切换时删掉前端那份。
 
 到对应阶段再问（方案第 10.3 节有建议答案）：
 
@@ -48,6 +50,7 @@
 | 分诊用哪个模型，每日主动预算多少 | 阶段 2 |
 | 日间查看的间隔、工作时段、免打扰时段 | 阶段 2 |
 | Gateway 是否拆成常驻进程 | 阶段 3 结束后 |
+| 待审批请求能否在重启后直接批准（原 0-3） | 阶段 4，和「凭决策卡的回答签发令牌」一起设计 |
 | 无人值守时是否允许自动回复 Teams | 阶段 4（默认保持禁止） |
 | 外部 Agent 能否通过 MCP 代答决策卡 | 阶段 5 |
 | 迷你窗是否要做 | 阶段 5 |
@@ -60,7 +63,7 @@
 
 | 顺序 | 阶段 | 交付 | 验收门 |
 |---|---|---|---|
-| 1 | 阶段 0 地基 | 修 Teams 进展正文字段；三条旁路改走服务层；审批持久化；深链支持事项；动效令牌合一；决策读模型 | 现有测试全部通过；读模型能返回四类现有待办 |
+| 1 | 阶段 0 地基 | 修 Teams 进展正文字段；三条旁路改走服务层；深链支持事项；动效令牌合一；决策读模型 | 现有测试全部通过；读模型能返回四类现有待办 |
 | 2 | 阶段 1A 共享层 | `shared/agent-activity/`、`shared/decisions/`，带测试；原型改为引用这两处 | 原型八个场景行为不变；共享组件不依赖聊天线程，也不依赖事项数据 |
 | 3 | 轨道 C 主对话动效对齐 | 聊天侧改用共享层，见第 5 节 | 聊天现有回归测试全部通过；所有者对前后对比签字 |
 | 3（并行） | 阶段 1B 决策与可见 | 「今天」页改为工作台；步骤回传与步骤清单；助手标记全局化；对外动作的「待确认」一拍；旧入口下线 | 四类待办只在决策队列作答；执行行动项时事项页实时显示步骤 |
@@ -71,18 +74,29 @@
 
 把轨道 C 排在阶段 1A 之后、与 1B 并行，原因是：聊天侧已经有真实的工具调用和审批数据流，共享组件先在这里接上真实运行，问题会比在事项页暴露得早；事项页还要等后端的步骤事件。
 
-### 阶段 0 的工作包（建议拆法）
+### 阶段 0 的工作包
 
-| 包 | 内容 | 主要位置 | 难度 |
-|---|---|---|---|
-| 0-1 | Teams 进展正文字段：提案写在 `progress.detail`，接受时读 `progress.body`，接受后正文丢失。先写一个能复现的测试，再修 | `src/teams/digest.py`、`src/teams/transcripts.py`、`src/matters/service_updates.py` | 常规 |
-| 0-2 | 三条旁路（邮件线程订阅、Teams 摘要、Teams 纪要）改走 `MatterService`，补上 SSE、校验和通知 | `src/mail/new_watcher_hooks.py`、`src/teams/` | 复杂 |
-| 0-3 | 审批持久化：现在存在 Gateway 进程内存里，30 分钟过期，重启即丢 | `frontend/src/ai-gateway/approvalStash.ts`、`src/mail/sync_store_schema.py` | 复杂，涉及安全 |
-| 0-4 | 深链支持事项和决策：`mailagent://matter/…`、`mailagent://decision/…` | `frontend/src/electron/main/deeplink.ts`、`frontend/src/shared/lib/deeplink_target.ts` | 常规 |
-| 0-5 | 动效令牌合一：12 个核心令牌写进 `motion-tokens.ts`，GSAP 侧的 `DUR` 和 `standard` 同源导出，加一条禁止字面量时长的 lint 规则 | `frontend/src/shared/lib/motion-tokens.ts`、`gsap.ts` | 常规 |
-| 0-6 | 决策读模型：一个只读接口，把提案审阅、提醒、派发问答、聊天审批四类待办按统一形状返回 | 新增路由，方案第 7.4 节 | 复杂，是后面所有阶段的契约 |
+对照代码核对后的拆法（2026-12-19）。分三批，每批两个包并行，同一批的两个包文件不重叠。
 
-0-6 的返回形状定下来之后先冻结成文档再让别的包依赖它，做法参考 `docs/plans/msteams-integration/m1-frozen-contracts.md`。
+| 批次 | 包 | 内容 | 主要位置 | 难度 |
+|---|---|---|---|---|
+| 1 | 0-1 | Teams 进展正文字段：提案把正文写在 `progress.detail`，接受提案和审阅界面都读 `progress.body`，接受后正文丢失。先写复现测试；写入方改成 `body`，接受时兼容已落库的 `detail` | `src/teams/digest.py`、`src/teams/transcripts.py`、`src/matters/service_progress.py`、`src/matters/service_updates.py` | 常规 |
+| 1 | 0-6a | 决策读模型契约：只出文档，冻结返回形状、排序和去重判据、分页、实时失效、Gateway 不可达时的表示 | `docs/plans/matters-assistant/decision-read-model-contract.md` | 复杂 |
+| 2 | 0-2 | 三条旁路（邮件线程订阅、Teams 摘要、Teams 纪要）改走事项服务层。新增「不绑定运行的系统提案」入口，复用现有的防编造校验；提交后发 `matter.changed`；加一条闸测试挡住 `src/matters/` 之外新增的直接写入 | `src/mail/new_watcher_hooks.py`、`src/teams/`、`src/matters/` | 复杂 |
+| 2 | 0-5 | 动效令牌合一：12 个核心令牌按原型当前默认值写进 `motion-tokens.ts`，`gsap.ts` 的曲线和时长改为从它导出，原型默认值改为取自它，加一条禁止字面量时长的 lint 规则 | `frontend/src/shared/lib/motion-tokens.ts`、`gsap.ts`、`frontend/eslint-rules/` | 常规 |
+| 3 | 0-6b | 决策读模型实现：`GET /api/decisions`，只读，按 0-6a 的契约返回四类待办 | 新增路由、schema、聚合模块 | 复杂 |
+| 3 | 0-4 | 深链支持事项：`mailagent://matter/MAT-0001` 解析并打开该事项 | `frontend/src/electron/main/deeplink.ts`、`frontend/src/shared/lib/deeplink_target.ts`、`router-instance.tsx` | 常规 |
+
+0-1 和 0-2 改同两个文件，必须串行。0-6b 依赖 0-6a 冻结的契约，冻结的写法参考 `docs/plans/msteams-integration/m1-frozen-contracts.md`。
+
+核对时改掉的四处前提：
+
+- **原 0-3 审批持久化不在阶段 0 做。** 待审批请求只存在 Gateway 内存里、重启后一律失效，是代码里写明的取舍（`frontend/src/ai-gateway/security/approval.ts`、`approvalStash.ts`、`frontend/src/shared/chat_model.ts` 的 `PausedApprovalMarker`）：被批准的参数有意不落盘。有效期也不是 30 分钟，普通工具 24 小时，对外发送类 2 小时。改它等于改一条安全下限，留到阶段 4。
+- **0-2 的旁路并非不进通知中心。** 议程 worker 会在 60 秒内从待审提案补出提醒。真正缺的是提交后的即时刷新和内容校验。
+- **0-4 只做事项深链。** 决策深链在阶段 0 没有落点，挪到阶段 1B。
+- **0-6 的四类待办已经在前端聚合。** `frontend/src/shared/components/today/todayGroups.ts` 把运行、提案、提醒、派发问答合成一份，`src/today/aggregate.py` 的文件头写明当时有意不搬到后端。前端的「运行」一类只含无人值守运行的审批；手动聊天里的审批没有任何地方聚合，由 0-6b 补上。
+
+另有一处直接写入不在本阶段范围：`src/contacts/service.py` 直接更新 `matter_stakeholder` 的联系人关联。
 
 阶段 1A 之后的工作包到时再拆，拆之前先读方案第 7 节和第 9.2 节，并对照当时的代码。
 
@@ -208,14 +222,14 @@
 - [x] 设计方案
 - [x] 动效原型（八个场景、收尾打磨、窄窗口适配）
 - [x] 头像评估：继续用 `BotAvatar`
-- [ ] PR #89 合并
-- [ ] 阶段 0 地基
+- [x] PR #89 合并
+- [ ] 阶段 0 地基（分支 `feat/matters-stage0-foundation`）
   - [ ] 0-1 Teams 进展正文字段
   - [ ] 0-2 三条旁路改走服务层
-  - [ ] 0-3 审批持久化
-  - [ ] 0-4 深链支持事项和决策
+  - [ ] 0-4 深链支持事项
   - [ ] 0-5 动效令牌合一
-  - [ ] 0-6 决策读模型
+  - [ ] 0-6a 决策读模型契约
+  - [ ] 0-6b 决策读模型实现
 - [ ] 阶段 1A 共享层
 - [ ] 轨道 C 主对话动效对齐
   - [ ] C0 审计和前后对比
@@ -226,6 +240,24 @@
 - [ ] 阶段 3 编排
 - [ ] 阶段 4 规则与缓冲
 - [ ] 阶段 5 环境表面
+
+### 开工前的基线（2026-12-19）
+
+在 `origin/main`（`63177f39`）加原型分支的合并结果上跑，文件内容与合并 PR #89 之后的 `main`（`b3786587`）相同，产品代码未改动。阶段 0 的「现有测试全部通过」以这组数字为准。
+
+| 检查 | 命令 | 结果 |
+|---|---|---|
+| 后端约定子集 | `./venv/bin/python -m pytest tests/config tests/agent_eval -q` | 431 通过 |
+| 后端全量 | `./venv/bin/python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/agent_eval` | 9901 通过，1 跳过 |
+| 前端类型检查 | `pnpm --dir frontend typecheck` | 通过 |
+| 前端 lint | `pnpm --dir frontend lint`；CI 口径 `pnpm exec eslint --no-cache --max-warnings=0 .` | 都通过 |
+| 前端全量测试 | `ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run`（在 `frontend/` 下） | 1011 个文件，12650 通过，1 跳过 |
+| 原型类型检查 | `./node_modules/.bin/tsc --noEmit -p mockups/matters-motion/tsconfig.json`（在 `frontend/` 下） | 通过 |
+
+两条跑测试时要知道的事：
+
+- `frontend/src/shared/types/cli.gen.ts` 不进 git，由 `pnpm --dir frontend gen:types` 从 `docs/cli-schema/` 生成。切分支或合入 `main` 之后要先重新生成，否则 `typecheck:tests` 会报一条与改动无关的类型错误。
+- 前端全量测试用上表的命令跑。不要用 `pnpm test` 或 `pnpm rebuild:node`，它们会把 `better-sqlite3` 换成 Node 的版本，之后打包出的应用打不开数据库。
 
 ## 9. 原型留下的备注
 
