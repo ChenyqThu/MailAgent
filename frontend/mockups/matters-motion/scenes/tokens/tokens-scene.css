@@ -1,0 +1,64 @@
+/* 令牌图鉴的场景样式。
+ * CSS 动画的时长一律写成 calc(<令牌变量> / var(--lab-speed))：
+ *   --tok-<令牌>-<参数> 由舞台根节点同步（带单位），--lab-speed 是播放速度（子树可覆盖）。
+ * 减少动效不靠这里的选择器：组件在 m.reduced 时干脆不挂动画类名。 */
+
+.tk-demo {
+  position: relative;
+  display: grid;
+  min-height: 156px;
+  place-items: center;
+  padding: 16px;
+  overflow: hidden;
+}
+
+/* 产品里的主按钮配方（surfaces.css .acc-cta 的底色），但不带它的 :active 缩放——
+   按下缩放由 press 令牌经 motion 驱动。 */
+.tk-cta {
+  background: linear-gradient(180deg, var(--cta-top), var(--cta-bot));
+  color: rgb(var(--c-cta-fg));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+/* 转动的环：不是令牌，周期固定 1.1 s，但同样跟随慢放。 */
+.tk-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tk-spin calc(1100ms / var(--lab-speed, 1)) linear infinite;
+}
+@keyframes tk-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 流光：背景位移（spec §8.11），高光用强调色，一周 = shimmer.period。 */
+.tk-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgb(var(--ink-fg-1)) 0%,
+    rgb(var(--ink-fg-1)) 38%,
+    rgb(var(--c-accent)) 50%,
+    rgb(var(--ink-fg-1)) 62%,
+    rgb(var(--ink-fg-1)) 100%
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tk-shimmer calc(var(--tok-shimmer-period) / var(--lab-speed, 1)) linear infinite;
+}
+@keyframes tk-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+/* 撤销倒计时条：一次性 CSS 动画，时长 = undo.duration。 */
+.tk-undo-bar {
+  transform-origin: left center;
+  animation: tk-undo calc(var(--tok-undo-duration) / var(--lab-speed, 1)) linear forwards;
+}
+@keyframes tk-undo {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
