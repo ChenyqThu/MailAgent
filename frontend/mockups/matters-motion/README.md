@@ -289,6 +289,24 @@ import { AssistantMark, ASSISTANT_STATES, ASSISTANT_STATE_NAME, type AssistantSt
 
 托盘图标：`TrayGlyph({ state: 'calm' | 'working' | 'attention', size, dnd, animated })`，`trayStateFor(assistantState)` 把助手状态换成托盘状态。
 
+## 「主对话：现在和改后」（`scenes/chat`，`#chat`）
+
+把聊天侧现在的动效和改后的方案左右并排，同一段脚本两栏同步走。依据是 `docs/plans/matters-assistant/chat-motion-audit.md` 第 5 节。窄窗口时两栏上下排。每一段都有单步按钮、「自动走一遍」，跟随外壳的重播。
+
+| 段 | 左栏「现在」 | 右栏「改后」 |
+|---|---|---|
+| 一个回合里的流光 | 真实 `AssistantMessage`（头像行、思考块、工具组头各自流光） | 同一份消息和同一批工具卡，同一时刻只有一处流光；可切流光周期「现状」和「令牌」 |
+| 工具卡状态槽 | 真实 `ToolTraceCard`（直接给 props，已过期那一态走不通运行时） | 同样的行版面，状态槽换成 `StepIcon` 变形；减少动效时可切「直接替换」「120 毫秒淡变」 |
+| 审批牌堆批掉一张 | 真实 `ApprovalDeck` 和真实审批卡 | 同一个审批卡，牌堆外壳不重挂、位置保持、`layout` 补位、计数用 `CountSwap` |
+| 回合头像行 | 真实 `TurnPresenceRow` | `AssistantMark` 指示层加换句；可切 28（32 缩到 0.875 倍近似）和 32 |
+| 时间线收起 | 真实 `AssistantMessage` 里的 `TurnProcessGroup` | 同样的版面，回合结束时步骤按 `deal` 间隔淡出再收起 |
+| 回答后的跟进建议 | 真实 `FollowupSuggestions` | 同一个建议按钮，按 `deal` 间隔依次进场 |
+
+- 左栏用 `useAISDKRuntime` 加假的消息列表挂真实组件（做法同 `frontend/tests/shared/assistant/TurnProcessGroup.test.tsx` 的 Harness），回调接本场景自己的状态，不调后端、不碰 `window.api`；界面语言固定 `zh-CN`。`host.tsx` 在子树挂载前往身份缓存里写入默认值，免得回合头像行去请求后端。
+- 左栏的真实组件只认**系统**的「减少动效」，不跟外壳上的开关和播放速度；右栏跟随外壳。场景顶部有一行说明。
+- 审批牌堆一段里，脚本的「批准」是点卡上真实的批准按钮；右栏不加拖动、抛出、键盘作答和待确认。
+- 假数据都在 `scenes/chat/data.ts`，全部虚构。
+
 ## 第二阶段的出口（组合场景从这里引）
 
 组合时从下面这些出口引入，先读对应文件的类型和注释，再读那个场景的 `index.tsx` 看用法。

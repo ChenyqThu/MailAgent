@@ -1,0 +1,45 @@
+/* 「主对话：现在和改后」的场景样式。只放版面和右栏的流光周期覆盖，不改产品里的任何样式。 */
+
+/* 两栏：容器够宽并排，窄了上下排 */
+.chat-cmp {
+  container-type: inline-size;
+}
+.chat-cmp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@container (min-width: 620px) {
+  .chat-cmp-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.chat-focus:focus-visible {
+  outline: 2px solid rgb(var(--c-accent));
+  outline-offset: 2px;
+}
+
+/* 右栏流光周期。ShimmerText.tsx 不改，所以在右栏的容器上覆盖两条动画的时长和曲线。
+   现状：沿用产品里的 1.8 秒（普通）和 2.6 秒（shiny）；令牌：1.6 秒线性，每周期从左扫到右一次。
+   两种都除以 --lab-speed，跟播放速度。选择器多一层 .shimmer-text，压过 chat-motion.css 里的同名规则。 */
+.chat-after[data-shimmer='now'] .shimmer-text .shimmer-text-win,
+.chat-after[data-shimmer='now'] .shimmer-text .shimmer-text-hi {
+  animation-duration: calc(1800ms / var(--lab-speed, 1));
+}
+.chat-after[data-shimmer='now'] .shimmer-shiny .shimmer-text-win,
+.chat-after[data-shimmer='now'] .shimmer-shiny .shimmer-text-hi {
+  animation-duration: calc(2600ms / var(--lab-speed, 1));
+}
+.chat-after[data-shimmer='token'] .shimmer-text .shimmer-text-win,
+.chat-after[data-shimmer='token'] .shimmer-text .shimmer-text-hi {
+  animation-duration: calc(var(--tok-shimmer-period, 1600ms) / var(--lab-speed, 1));
+  animation-timing-function: linear;
+  animation-direction: normal;
+}
+
+/* 第 5 段只对比时间线收起，两栏都不显示回合头像行 */
+.chat-no-presence [data-testid='turn-presence'] {
+  display: none;
+}
