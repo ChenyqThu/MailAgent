@@ -119,3 +119,34 @@ export const MOTION_TOKEN_CURVE = {
   undo: 'linear',
   wash: 'standard'
 } as const satisfies Partial<Record<MotionTokenName, MotionCurveName>>
+
+/** 助手标记的非核心参数（毫秒或倍数）。缺省值取自原型的标记旋钮，由动效环境按需改写。 */
+export const ASSISTANT_MARK_MOTION = {
+  spinPeriod: 1200,
+  breathePeriod: 3600,
+  writePeriod: 1700,
+  writeAmp: 3.5,
+  popScale: 1.28,
+  handoff: 90,
+  doneHold: 1800
+} as const
+
+/** 步骤图标的非核心参数（毫秒）。 */
+export const STEP_ICON_MOTION = {
+  spinPeriod: 1100
+} as const
+
+/** 步骤流的非核心参数（毫秒）。 */
+export const ACTIVITY_RUN_MOTION = {
+  focusDwell: 900,
+  toolMin: 400,
+  doneHold: 2400,
+  outputLead: 80
+} as const
+
+/** 决策牌堆的时长缺省值（毫秒）：待确认超时、进入待确认后多久才接受确认、发完后撤销条停留。 */
+export const DECK_TIMING_DEFAULTS = {
+  armMs: 4000,
+  armSettleMs: 400,
+  lingerMs: 2200
+} as const

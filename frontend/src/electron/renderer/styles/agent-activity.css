@@ -1,0 +1,104 @@
+/* 步骤流与助手标记（src/shared/agent-activity）的循环动画和步骤图标的颜色过渡。
+ * 时长一律由组件按动效环境（令牌、慢放）算好，写成内联的 CSS 变量传进来，这里不取常量。
+ * 减少动效与静帧（data-loop='false'）：循环停掉，状态靠形状区分。 */
+
+.aa-root { --aa-cutout-c: var(--aa-cutout, rgb(var(--ink-0))); }
+
+/* ── 助手标记 ────────────────────────────────────────────────────────── */
+
+/* 执行中：一道弧绕标记转动。静态时 rotate 属性给一个固定角度（弧落在右上）。
+ * 离开某状态时动画只是暂停（animation-play-state），不会瞬间回到起点：弧停在原处淡出，不会在淡出时跳一下。 */
+.aa-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  rotate: -90deg;
+}
+.aa-root[data-loop='true'] .aa-spin {
+  animation: aa-spin var(--aa-spin-period) linear infinite;
+  animation-play-state: paused;
+}
+.aa-root[data-loop='true'][data-visual='running'] .aa-spin { animation-play-state: running; }
+@keyframes aa-spin { to { transform: rotate(360deg); } }
+
+/* 查看中：环由淡到浓再回到淡，同时有极小的缩放（±1.5%），像呼吸。 */
+.aa-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.75;
+}
+.aa-root[data-loop='true'] .aa-breathe {
+  animation: aa-breathe var(--aa-breathe-period) ease-in-out infinite;
+  animation-play-state: paused;
+}
+.aa-root[data-loop='true'][data-visual='checking'] .aa-breathe { animation-play-state: running; }
+@keyframes aa-breathe {
+  0%, 100% { opacity: 0.32; transform: scale(0.985); }
+  50% { opacity: 1; transform: scale(1.025); }
+}
+
+.aa-root[data-loop='false'] .aa-spin,
+.aa-root[data-loop='false'] .aa-breathe { animation: none; }
+
+/* ── 步骤图标 ────────────────────────────────────────────────────────── */
+/* 颜色、线宽、虚线随 data-state 过渡，时长 --aa-si-dur、曲线 --aa-si-ease 由 StepIcon 内联给出。
+ * 几何（x / y / width / height / rx / r）由 StepIcon 里的 motion 补间，时长同一个令牌。 */
+
+.aa-si { overflow: visible; }
+
+.aa-si-body,
+.aa-si-arc {
+  transition:
+    fill var(--aa-si-dur) var(--aa-si-ease),
+    stroke var(--aa-si-dur) var(--aa-si-ease),
+    stroke-width var(--aa-si-dur) var(--aa-si-ease),
+    stroke-dasharray var(--aa-si-dur) var(--aa-si-ease),
+    opacity var(--aa-si-dur) var(--aa-si-ease);
+}
+
+.aa-si-body { fill: transparent; stroke: rgb(var(--ink-fg-3)); stroke-width: 1.5; }
+.aa-si[data-state='running'] .aa-si-body { stroke: rgb(var(--c-accent) / 0.2); stroke-width: 1.75; }
+.aa-si[data-state='stuck'] .aa-si-body { stroke: rgb(var(--ink-fg-3) / 0.28); stroke-width: 1.75; }
+.aa-si[data-state='done'] .aa-si-body { fill: rgb(var(--c-ok)); stroke: rgb(var(--c-ok)); stroke-width: 1.75; }
+.aa-si[data-state='waiting'] .aa-si-body { fill: rgb(var(--c-accent)); stroke: rgb(var(--c-accent)); stroke-width: 0; }
+.aa-si[data-state='stopped'] .aa-si-body { fill: rgb(var(--ink-fg-3)); stroke: rgb(var(--ink-fg-3)); stroke-width: 0; }
+.aa-si[data-state='failed'] .aa-si-body { fill: rgb(var(--c-fail)); stroke: rgb(var(--c-fail)); stroke-width: 0; }
+
+/* 弧：转动时是一段 13 / 45.5 的圆弧，卡住时同样两个数字变成短虚线 */
+.aa-si-arc {
+  opacity: 0;
+  stroke: rgb(var(--c-accent));
+  stroke-width: 1.75;
+  stroke-dasharray: 13 32.55;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aa-si-spin var(--aa-si-spin) linear infinite;
+  animation-play-state: paused; /* 不转的时候停在原地，淡出和裂开都从当前角度开始 */
+}
+.aa-si[data-state='running'] .aa-si-arc { opacity: 1; animation-play-state: running; }
+.aa-si[data-state='stuck'] .aa-si-arc {
+  opacity: 1;
+  stroke: rgb(var(--ink-fg-2));
+  stroke-width: 1.5;
+  stroke-dasharray: 3.2 2.49;
+}
+@keyframes aa-si-spin { to { transform: rotate(360deg); } }
+
+/* 勾的描绘（pathLength）由 motion 逐帧写 stroke-dasharray，这里不能再给它加 CSS 过渡，否则两边互相打架。 */
+.aa-si-check {
+  transition: opacity var(--aa-si-dur) var(--aa-si-ease);
+  stroke: rgb(var(--ink-0));
+  stroke-width: 1.8;
+  opacity: 0;
+}
+.aa-si[data-state='done'] .aa-si-check { opacity: 1; }
+
+/* 勾在圆盘填满一阵之后才出现，免得描线的起点先露出一个点 */
+.aa-si[data-state='done'] .aa-si-check {
+  transition-delay: calc(var(--aa-si-dur) * var(--aa-si-check-delay));
+}
+
+/* 减少动效：直接切换，环不转 */
+.aa-si[data-reduced='true'] .aa-si-body,
+.aa-si[data-reduced='true'] .aa-si-arc,
+.aa-si[data-reduced='true'] .aa-si-check { transition: none; }
+.aa-si[data-reduced='true'] .aa-si-arc { animation: none; }

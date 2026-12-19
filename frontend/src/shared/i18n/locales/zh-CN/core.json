@@ -1259,5 +1259,27 @@
       "matters": "事项",
       "contacts": "联系人"
     }
+  },
+  "agentActivity": {
+    "markState": {
+      "resting": "休息",
+      "checking": "查看中",
+      "running": "执行中",
+      "drafting": "写稿中",
+      "waiting": "等我",
+      "done": "完成",
+      "stuck": "卡住",
+      "error": "出错"
+    },
+    "stepOutput": "产出 · {title}",
+    "stepCounter": "第 {index} / {total} 步",
+    "waitingLine": "停在这里，等我回答",
+    "goAnswer": "去回答",
+    "toolCount": "{count} 次工具调用",
+    "toolLive": "· {count} 个进行中",
+    "toolRunning": "进行中",
+    "watchLive": "看它在做什么",
+    "collapseSteps": "收起步骤",
+    "expandSteps": "展开步骤"
   }
 }

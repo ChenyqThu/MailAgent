@@ -23,6 +23,7 @@ export function ShimmerText({
   text,
   neutral = false,
   shiny = false,
+  periodMs,
   className
 }: {
   /** 要流光的文字（同时用于 base 与 hi 两层，保证字形一致）。 */
@@ -33,6 +34,8 @@ export function ShimmerText({
    *  呈现柔和渐变扫光。复用 win/hi transform 抵消，避开官方 bg-clip-text + background-position
    *  在 Electron macOS 合成层/虚拟滚动里失效的坑（见本文件顶部注释）。 */
   shiny?: boolean
+  /** 扫光一周的时长（毫秒）。不传用 chat-motion.css 写死的 1.8 秒（shiny 为 2.6 秒）。 */
+  periodMs?: number
   className?: string
 }): React.ReactElement {
   const reduce = useReducedMotion()
@@ -41,7 +44,7 @@ export function ShimmerText({
 
   React.useEffect(() => {
     if (reduce) return
-    const durationMs = shiny ? 2600 : 1800
+    const durationMs = periodMs ?? (shiny ? 2600 : 1800)
     const collectAnimations = (): Animation[] => {
       const anims: Animation[] = []
       for (const el of [winRef.current, hiRef.current]) {
@@ -74,7 +77,9 @@ export function ShimmerText({
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
-  }, [reduce, shiny])
+  }, [reduce, shiny, periodMs])
+
+  const periodStyle = periodMs === undefined ? undefined : { animationDuration: `${periodMs}ms` }
 
   // reduce：静态实色文字（无动效），始终可读。
   if (reduce) {
@@ -94,8 +99,8 @@ export function ShimmerText({
       )}
     >
       <span className="shimmer-text-base">{text}</span>
-      <span ref={winRef} className="shimmer-text-win" aria-hidden="true">
-        <span ref={hiRef} className="shimmer-text-hi">
+      <span ref={winRef} className="shimmer-text-win" style={periodStyle} aria-hidden="true">
+        <span ref={hiRef} className="shimmer-text-hi" style={periodStyle}>
           {text}
         </span>
       </span>

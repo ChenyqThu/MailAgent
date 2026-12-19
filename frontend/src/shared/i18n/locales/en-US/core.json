@@ -1259,5 +1259,27 @@
       "matters": "Matters",
       "contacts": "Contacts"
     }
+  },
+  "agentActivity": {
+    "markState": {
+      "resting": "Resting",
+      "checking": "Checking",
+      "running": "Running",
+      "drafting": "Drafting",
+      "waiting": "Needs you",
+      "done": "Done",
+      "stuck": "Stuck",
+      "error": "Error"
+    },
+    "stepOutput": "Output · {title}",
+    "stepCounter": "Step {index} of {total}",
+    "waitingLine": "Paused here, waiting for your answer",
+    "goAnswer": "Answer",
+    "toolCount": "{count, plural, one {# tool call} other {# tool calls}}",
+    "toolLive": "· {count} in progress",
+    "toolRunning": "In progress",
+    "watchLive": "Watch live",
+    "collapseSteps": "Hide steps",
+    "expandSteps": "Show steps"
   }
 }
