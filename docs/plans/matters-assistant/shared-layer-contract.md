@@ -106,7 +106,7 @@
 
 - **焦点步骤**由组件派生：在 running 的步骤里取 `lastActivityAt` 最大的一个；切换前至少停留 `run.focusDwell`。原型做法在 `engine.ts:106-113`、`:385-402`。
 - **流光**：全页最多一处（`README.md:303`）。只有焦点步骤的流光行认领，key 是 `${claimKey}:${stepId}`。原型实现是模块级注册表，最晚认领的赢（`scenes/run/sim/shimmer.ts:48-73`），1A-1 把它搬进 `agent-activity/`。
-- **循环中的助手标记**：全页最多一个（`README.md:303`）。原型让调用方逐处传 `still`（如 `scenes/run/TaskRow.tsx:80`），产品改为标记自己认领：内部调用 `useMarkLoopClaim(key, !still && !reduced)`，没认领到就按静帧渲染。调用方仍可传 `still` 强制静帧，原型现有的 `still` 传法不用改。
+- **循环中的助手标记**：全页最多一个（`README.md:303`）。原型让调用方逐处传 `still`（如 `scenes/run/TaskRow.tsx:80`），产品改为标记自己认领：内部调用 `useMarkLoopClaim(key, wanted)`，没认领到就按静帧渲染。只有 checking、running、drafting 三个活动状态参与认领（`wanted` 是「没传 `still`、没有减少动效、画出来的状态是这三个之一」）：其余五个状态本身没有循环动画，如果也参与认领，后挂载的休息中标记会把循环从执行中的标记手里拿走。其余状态一律静帧，头像不眨眼；状态切换的过渡不受认领影响。调用方仍可传 `still` 强制静帧，原型现有的 `still` 传法不用改。
 - 两个注册表同一窗口内全局生效。托盘和迷你窗是不同渲染进程，各算各的（推断）。
 - 减少动效时不认领流光和循环（原型 `AssistantMark.tsx:463`）。
 
@@ -152,7 +152,7 @@
 见 `agent-activity/types.ts` 的 `AssistantMarkProps`、`StepIconProps`、`ActivityStepListProps`。和原型相比的取舍：
 
 - `AssistantMarkProps.label` 沿用原型语义：传了才显示状态文字（`AssistantMark.tsx:686-687`），不传就沉默。聊天侧 awaiting-approval 要沉默（`TurnPresence.tsx:17-18`），以后接入时不传 `label` 即可。
-- 原型的 `alive` 参数不进产品；它的作用由 `still` 和循环认领覆盖。1A-3 里用到 `alive` 的地方（`scenes/reduced/demos/MarkDemo.tsx:65`）改为传 `still`。
+- 原型的 `alive` 参数不进产品；它的作用由 `still` 和循环认领覆盖。认领到循环的标记头像是动的，其余是静帧；原型里休息状态的眨眼（只有这一处演示用到）不进产品。1A-3 里用到 `alive` 的地方（`scenes/reduced/demos/MarkDemo.tsx:65`）改为传 `still`。
 - `ActivityStepListProps` 不带 `chrome` 和实验台参数；原型 `RunPanel` 的外框属于场景。
 - `renderStepExtra` 用来在步骤下插入原型的回答预览（`scenes/run/AnswerPeek.tsx`）。产品里「去回答」跳到牌堆。
 - 产出卡片和总结行按 `deal` 错开出场（`scenes/run/OutputCard.tsx:1-2`），第一张产出卡等 `run.outputLead`。
@@ -205,7 +205,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 | review | `review.summary`；为空用通用文案（R-28） | 事项标题；按 `change_count`、`confidence` 组一句 | 接受（commit，accept）；不采纳（commit，reject，quiet）；去事项页逐项看（open） | 接受（`design.md:403-406` 的「全部接受」） |
 | reminder | 事项标题（R-30） | 按 `reminder.reason` 组句；没有原因码时用类型文案 | 处理完了（commit，resolve）；改期（later，snooze）；忽略（commit，dismiss，quiet）；去事项页（open） | 无（读模型契约第 14 节） |
 | answer | `answer.item_title`，回落事项标题（R-31） | `answer.question`，缺失用兜底文案 | `answer.options[]` 每项一个（commit，reply，带 `pickIndex`）；`freeText` 为真 | 无（读模型契约第 14 节） |
-| approve | `agent_title` 或 `session_title`（R-32） | 工具显示名；破坏性提示；触发方式和时刻 | 见下 | 无 |
+| approve | `agent_title` 或 `session_title`（R-32） | 工具显示名；破坏性提示；触发方式和时刻 | 见下 | 可作答时是 open（Enter 打开现有审批卡，不批准） |
 
 - `bucket='expired'` 的卡不进牌堆，由 1B 放在「已失效」分组（R-34）。
 - `answerable='no'`：只有 open，按原因码显示「已过期」或「已在别处处理」。
@@ -262,9 +262,10 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 |---|---|---|---|
 | `answerDelayMs` | `MOTION_TOKENS.undo.duration`（5000，`lib/motion-tokens.ts:106`） | 0 | 普通作答交给出口前的撤销窗口 |
 | `armMs` | 4000 | 旋钮 `armTimeout` | 「待确认」超时 |
+| `armSettleMs` | 400 | 原型没有这一项，改接时传 0 或用产品缺省，见 3.7 | 进入「待确认」后多久才接受确认 |
 | `lingerMs` | 2200 | 旋钮 `settledLinger` | 发完后撤销条停留 |
 
-`armMs`、`lingerMs` 的缺省值放在 `motion-tokens.ts` 的另外导出（4.1）。原型的 `rejudgeMs`、`batchGapMs`（`store.ts:48-54`）属于模拟出口，留在原型的模拟实现里。
+`armMs`、`armSettleMs`、`lingerMs` 的缺省值放在 `motion-tokens.ts` 的另外导出（4.1）。原型的 `rejudgeMs`、`batchGapMs`（`store.ts:48-54`）属于模拟出口，留在原型的模拟实现里。
 
 ### 3.6 普通作答的提交
 
@@ -284,10 +285,12 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 ### 3.7 对外动作
 
 1. 第一次按下进入「待确认」：按钮变成确认文案，`armMs` 内不确认就退回。这是牌面上**唯一**的一次确认。
+   进入「待确认」后的 `armSettleMs` 内，确认一律不接受，牌堆保持待确认：按住 Enter 的按键重复、鼠标双击的第二下都不会把「待确认」和「确认」连成一次。点击、键盘、拖动、脚本走同一条规则。数值和聊天侧审批卡的防误触时长一致（`assistant/tools/approvalKeyboard.ts` 的 `APPROVE_ARM_MS`）。界面另外忽略按键重复（3.9）。
 2. 确认后立即调用 `confirmOutbound`，带上改过的草稿正文。
 3. 返回 ok 且带 `undoMs`：阶段 `window`，撤销条从 `undoMs` 开始倒数。倒数只用于显示，**牌堆不决定何时发出**。
 4. 出口经 `report` 回报 `sending`、`sent`、`stopped`、`failed`，牌堆据此更新阶段和通知。
 5. 撤销：阶段为 `window` 时调用 `undo`；已发出时拒绝，提示「已经发出」。停止其余：阶段为 `sending` 时调用 `stopRest`。
+6. `confirmOutbound` 还没返回时按了撤销：记下这次请求。出口返回 ok 且有撤销窗口时接着调用 `undo`；如果出口先回报了 `sending`，立即按「停止其余」处理（有 `stopRest` 出口就调用，没有就提示不能撤销），不等出口返回。
 
 产品里窗口长度来自发送侧撤销队列，目前是 `SEND_UNDO_SECONDS = 10`（`lib/outbound.ts:4`），撰写窗口发信、AI 代发和后台排队共用这个数（`lib/outbound.ts:3`）。原型的模拟出口返回 `undoMs` 取 `undo` 令牌（5000），保持原型现在的 5 秒。
 
@@ -298,7 +301,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 由 1A-2a 实现，1B 首次接入接口。
 
 - **入参**：`DecisionQueryParams`（同读模型契约 8.1，`decision-read-model-contract.md:465-472`）。
-- **返回**：`DecisionQueueResult`。`cards` 已经过 `toDecisionCard` 转换，只含 `bucket='waiting'`。任一来源 `status` 不为 `ok` 或 `truncated=true` 时 `partial` 为真。
+- **返回**：`DecisionQueueResult`。`cards` 已经过 `toDecisionCard` 转换，只含 `bucket='waiting'`。任一来源 `status` 为 `failed` 或 `truncated=true` 时 `partial` 为真；功能开关关闭（`disabled`）不算不全。
 - **查询键**：1A 先在 `decisions/` 内部定义 `['decisions', 'list', params]`，1B 迁入 `lib/queryKeys.ts` 的 `qk.decisions.list(params)`（`decision-read-model-contract.md:493`）。
 - **重新请求**：`refetchInterval: 90_000`，`refetchOnWindowFocus: 'always'`，`staleTime: 4_000`（`decision-read-model-contract.md:502`）。SSE 和 IPC 的失效接线放在 1B。
 - 1A-2a 要准备 DTO 形状的固定数据，覆盖四种类型、两种来源、`answerable` 三种取值，用于测试。
@@ -338,7 +341,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 | `ASSISTANT_MARK_MOTION` | `spinPeriod` 1200、`breathePeriod` 3600、`writePeriod` 1700、`writeAmp` 3.5、`popScale` 1.28、`handoff` 90、`doneHold` 1800 | `parts/AssistantMark/knobs.ts:10-64` |
 | `STEP_ICON_MOTION` | `spinPeriod` 1100 | `parts/StepIcon/step-icon.css` 的 `si-spin` |
 | `ACTIVITY_RUN_MOTION` | `focusDwell` 900、`toolMin` 400、`doneHold` 2400、`outputLead` 80 | `scenes/run/tokens.ts:6-33` |
-| `DECK_TIMING_DEFAULTS` | `armMs` 4000、`lingerMs` 2200 | `scenes/deck/tokens.ts:79`、`:106` |
+| `DECK_TIMING_DEFAULTS` | `armMs` 4000、`armSettleMs` 400、`lingerMs` 2200 | `scenes/deck/tokens.ts:79`、`:106`；`armSettleMs` 是产品新增 |
 
 牌堆的版面参数（牌宽 600、牌高 392、紧凑牌高 216、错位 10 和 0.04、拖动阈值 120、倾角 4、抛出距离 1.05，`scenes/deck/tokens.ts:7-70`）不是动效参数，缺省值放在 `decisions/` 里，由 1A-2b 定义。
 
