@@ -248,6 +248,13 @@ function StackCard({
       scale.set(p.scale)
       veil.set(p.veil)
     }
+    // 动画的起点：用 jump 瞬移过去，不把这一下算成速度带进后面的弹簧
+    // （用 set 时「调到最前」从上方落下会先冲高几十像素，盖住牌堆上方的标题）
+    const startFrom = (p: Pose): void => {
+      y.jump(p.y, false)
+      scale.jump(p.scale, false)
+      veil.jump(p.veil, false)
+    }
     const mounting = prevSlot.current === null
     const changed = prevSlot.current !== slot
     prevSlot.current = slot
@@ -273,7 +280,7 @@ function StackCard({
     }
 
     if (hint?.kind === 'deal') {
-      settleTo({ ...to, y: to.y + 18 })
+      startFrom({ ...to, y: to.y + 18 })
       opacity.set(0)
       const t = m.deal(hint.index)
       run(y, to.y, t)
@@ -287,8 +294,8 @@ function StackCard({
     if (hint?.kind === 'return') {
       // 撤销：从抛出的方向飞回前牌
       const dir = hint.dir === 'right' ? 1 : -1
-      settleTo(to)
-      x.set(dir * g.width * 0.55)
+      startFrom(to)
+      x.jump(dir * g.width * 0.55, false)
       opacity.set(0)
       run(x, 0, m.spring('panel'))
       run(opacity, to.opacity, m.tween(m.tokens.throw.key * 0.6, { ease: 'out' }))
@@ -296,8 +303,8 @@ function StackCard({
     }
     if (hint?.kind === 'from-top') {
       // K / 调到最前：从上方落到前牌位置
-      settleTo({ ...to, y: to.y - 16 })
-      x.set(0)
+      startFrom({ ...to, y: to.y - 16 })
+      x.jump(0, false)
       opacity.set(0)
       run(y, to.y, m.spring('panel'))
       run(opacity, to.opacity, m.tween(m.tokens.throw.key * 0.6, { ease: 'out' }))
@@ -306,7 +313,7 @@ function StackCard({
     if (mounting) {
       // 新露出来的牌：从更深一层浮上来（加到底部的新卡只淡入，不碰前牌）
       const from = poseOf(slot + 1, g)
-      settleTo({ ...from, veil: to.veil })
+      startFrom({ ...from, veil: to.veil })
       opacity.set(0)
       run(y, to.y, m.spring('layout'))
       run(scale, to.scale, m.spring('layout'))
@@ -364,7 +371,10 @@ function StackCard({
     e.preventDefault()
     window.getSelection()?.removeAllRanges()
     // 焦点还在输入框里时拿回来，松手后键盘照样能用
-    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-entry]')) {
+    if (
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.closest('[data-entry]')
+    ) {
       document.activeElement.blur()
       onGrab()
     }
@@ -536,36 +546,45 @@ function DragLabel({
   note: string
 }): React.JSX.Element {
   const m = useLabMotion()
+  // 标签和提示是一组：同一块不透明的底，竖直放在牌面中部的前进一侧，不压来源行和标题
   return (
-    <motion.div
+    <div
       aria-hidden
       className={cn(
-        'pointer-events-none absolute top-3 z-30 flex flex-col',
-        side === 'right' ? 'left-4 items-start' : 'right-4 items-end'
+        'pointer-events-none absolute inset-y-0 z-30 flex items-center',
+        side === 'right' ? 'left-3' : 'right-3'
       )}
-      style={{ opacity }}
     >
-      <motion.span
-        initial={false}
-        animate={{ scale: active && !m.reduced ? 1.06 : 1 }}
-        transition={m.reduced ? m.instant : m.spring('swap')}
+      <motion.div
         className={cn(
-          'rounded-full px-2.5 text-meta font-semibold leading-6',
-          side === 'right'
-            ? active
-              ? 'dk-cta'
-              : 'bg-ink-3 text-coral shadow-[inset_0_0_0_1px_rgb(var(--c-accent)/0.6)] dark:bg-ink-2'
-            : active
-              ? 'bg-ink-fg-2 text-ink-0'
-              : 'bg-ink-3 text-ink-fg-1 shadow-[inset_0_0_0_1px_rgb(var(--ink-fg-2)/0.5)] dark:bg-ink-2'
+          'flex max-w-[260px] flex-col gap-1 rounded-[10px] bg-ink-3 p-1.5 pb-1 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(var(--ink-border)/0.7)] dark:bg-ink-2',
+          side === 'right' ? 'items-start' : 'items-end'
         )}
+        style={{ opacity }}
+        data-drag-label={side}
       >
-        {title}
-      </motion.span>
-      <span className="mt-1 rounded-[5px] bg-ink-3 px-1.5 text-micro leading-5 text-ink-fg-2 dark:bg-ink-2">
-        {active ? note : '再拖远一点'}
-      </span>
-    </motion.div>
+        <motion.span
+          initial={false}
+          animate={{ scale: active && !m.reduced ? 1.06 : 1 }}
+          transition={m.reduced ? m.instant : m.spring('swap')}
+          className={cn(
+            'rounded-full px-2.5 text-meta font-semibold leading-6',
+            side === 'right'
+              ? active
+                ? 'dk-cta'
+                : 'bg-ink-3 text-coral shadow-[inset_0_0_0_1px_rgb(var(--c-accent)/0.6)] dark:bg-ink-2'
+              : active
+                ? 'bg-ink-fg-2 text-ink-0'
+                : 'bg-ink-3 text-ink-fg-1 shadow-[inset_0_0_0_1px_rgb(var(--ink-fg-2)/0.5)] dark:bg-ink-2'
+          )}
+        >
+          {title}
+        </motion.span>
+        <span className="px-1 text-micro leading-5 text-ink-fg-2">
+          {active ? note : '再拖远一点'}
+        </span>
+      </motion.div>
+    </div>
   )
 }
 

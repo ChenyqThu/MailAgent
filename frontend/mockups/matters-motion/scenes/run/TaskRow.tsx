@@ -25,6 +25,8 @@ export interface TaskRowProps {
   onToggle?: () => void
   /** 展开后的内容（通常是 RunPanel） */
   children?: React.ReactNode
+  /** 标记静帧：同屏多行时只让一处循环（spec §8.1），其余行传 true */
+  markStill?: boolean
   className?: string
 }
 
@@ -52,6 +54,7 @@ export function TaskRow({
   expanded,
   onToggle,
   children,
+  markStill,
   className
 }: TaskRowProps): React.JSX.Element {
   const m = useLabMotion()
@@ -74,7 +77,7 @@ export function TaskRow({
         )}
       >
         <span className="grid w-[22px] shrink-0 place-items-center" style={{ ['--am-cutout' as string]: 'rgb(var(--ink-0))' }}>
-          <AssistantMark state={task.mark} size={22} count={task.count} />
+          <AssistantMark state={task.mark} size={22} count={task.count} still={markStill} />
         </span>
         <span className="w-[210px] shrink-0 truncate text-meta font-medium text-ink-fg">
           {task.title}

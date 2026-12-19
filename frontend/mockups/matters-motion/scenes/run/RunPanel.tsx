@@ -33,6 +33,8 @@ export interface RunPanelProps {
   onOpenOutput?: (output: RunOutput) => void
   /** 画外框和头部（缺省 true）。嵌进任务行展开区时传 false：只留清单、摘要和产出 */
   chrome?: boolean
+  /** 点步骤上的「去回答」：给了就交给外部（「今天」页把牌堆里那张卡调到最前），不展开示意预览 */
+  onGoAnswer?: (decisionId: string) => void
   className?: string
 }
 
@@ -40,6 +42,7 @@ export function RunPanel({
   sim,
   onOpenOutput,
   chrome = true,
+  onGoAnswer,
   className
 }: RunPanelProps): React.JSX.Element {
   const m = useLabMotion()
@@ -131,6 +134,7 @@ export function RunPanel({
                 runKey={script.id}
                 failure={variant.failure === 'error'}
                 onAnswered={sim.answer}
+                onGoAnswer={onGoAnswer}
               />
             ) : null}
           </AnimatePresence>

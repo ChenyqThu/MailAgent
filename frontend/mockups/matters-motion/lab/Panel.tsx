@@ -50,8 +50,8 @@ function sceneTitle(id: string): string {
 function knobGroups(sceneId: string): PanelGroup[] {
   return SCENE_KNOB_GROUPS.filter((g) => g.scene === sceneId).map((g, i) => ({
     id: `knobs:${g.scene}:${i}`,
-    title: sceneTitle(g.scene),
-    subtitle: '场景旋钮',
+    title: g.title ?? sceneTitle(g.scene),
+    subtitle: g.subtitle ?? '场景旋钮',
     params: Object.entries(g.defs).map(([key, d]) => ({
       key,
       label: d.label,

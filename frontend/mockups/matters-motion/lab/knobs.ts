@@ -32,13 +32,20 @@ export interface KnobGroup<K extends string = string> {
   /** 场景 id，必须等于目录名 scenes/<id>/ */
   readonly scene: string
   readonly defs: Readonly<Record<K, KnobDef>>
+  /**
+   * 面板里这一组的标题和副标题。缺省是「场景标题 · 场景旋钮」。
+   * 同一个场景下有两组时（例如部件自己的旋钮 + 场景的旋钮），给其中一组起个能区分的名字。
+   */
+  readonly title?: string
+  readonly subtitle?: string
 }
 
 export function defineKnobs<const D extends Record<string, KnobDef>>(
   scene: string,
-  defs: D
+  defs: D,
+  naming?: { title?: string; subtitle?: string }
 ): KnobGroup<Extract<keyof D, string>> {
-  return { brand: KNOB_BRAND, scene, defs }
+  return { brand: KNOB_BRAND, scene, defs, title: naming?.title, subtitle: naming?.subtitle }
 }
 
 export function isKnobGroup(value: unknown): value is KnobGroup {

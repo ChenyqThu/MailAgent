@@ -46,3 +46,6 @@ export type { RunVariant, RunVariantId } from './sim/variants'
 export { useRunView, taskModelOf, runLine } from './sim/view'
 export type { RunView } from './sim/view'
 export { useShimmerClaim } from './sim/shimmer'
+
+// 场景旋钮（流光停留、工具行最短显示、完成勾停留、产出提前量）：组合页想跟着调参面板走时用
+export { knobs as runKnobs } from './tokens'

@@ -30,6 +30,8 @@ export interface StepRowProps {
   failure?: boolean
   /** 点「已回答」 */
   onAnswered?: () => void
+  /** 点「去回答」：给了就交给外部（例如把牌堆里那张卡调到最前），不再展开示意预览 */
+  onGoAnswer?: (decisionId: string) => void
   /** 进入列表时的序号，用来错开（最多 5 项） */
   enterIndex?: number
 }
@@ -61,7 +63,8 @@ export function StepRow({
   focus,
   runKey,
   failure,
-  onAnswered
+  onAnswered,
+  onGoAnswer
 }: StepRowProps): React.JSX.Element {
   const m = useLabMotion()
   const toolsId = useId()
@@ -171,7 +174,10 @@ export function StepRow({
                     type="button"
                     data-go-answer=""
                     aria-expanded={answerOpen}
-                    onClick={() => setAnswerOpen((v) => !v)}
+                    onClick={() => {
+                      if (onGoAnswer && step.decisionId) onGoAnswer(step.decisionId)
+                      else setAnswerOpen((v) => !v)
+                    }}
                     className="shrink-0 rounded-[var(--r-ctl)] px-1 text-meta font-medium text-coral hover:bg-coral/10"
                   >
                     去回答
@@ -284,6 +290,8 @@ export interface StepListProps {
   runKey: string
   failure?: boolean
   onAnswered?: () => void
+  /** 见 StepRowProps.onGoAnswer */
+  onGoAnswer?: (decisionId: string) => void
   className?: string
 }
 
@@ -294,6 +302,7 @@ export function StepList({
   runKey,
   failure,
   onAnswered,
+  onGoAnswer,
   className
 }: StepListProps): React.JSX.Element {
   const m = useLabMotion()
@@ -317,6 +326,7 @@ export function StepList({
           runKey={runKey}
           failure={failure}
           onAnswered={onAnswered}
+          onGoAnswer={onGoAnswer}
         />
       ))}
     </motion.ul>

@@ -108,7 +108,7 @@ export function buildExport(
 
   const knobLines: string[] = []
   for (const group of knobGroups) {
-    knobLines.push(`//   ${group.scene} · ${sceneTitle(group.scene)}`)
+    knobLines.push(`//   ${group.scene} · ${group.title ?? sceneTitle(group.scene)}`)
     for (const [k, d] of Object.entries(group.defs)) {
       const key = knobKey(group.scene, k)
       const row = mark(key, `${group.scene}:${k}`, d.default)

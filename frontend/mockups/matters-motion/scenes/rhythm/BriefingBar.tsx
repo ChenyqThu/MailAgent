@@ -15,14 +15,14 @@
 //   </LayoutGroup>
 
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, Check, ChevronDown } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, History, Sunrise } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 
 import { formatAgo, matterById } from '../../fixtures'
 import type { Briefing, CatchUp, CatchUpItem, MeetingPrep } from '../../fixtures'
 import { useLabMotion } from '../../lab'
-import { AssistantMark } from '../../parts/AssistantMark'
+import { AssistantMark, MarkLabel } from '../../parts/AssistantMark'
 import { Reveal, RevealSegment } from './Reveal'
 import { Chip, PressButton } from './ui'
 import { useControllable } from './useControllable'
@@ -57,6 +57,15 @@ interface BriefingBarOwnProps {
   /** 变化即重播显现（非受控时同时把「已显现」清零；受控时请同时把 revealed 改回 false） */
   playKey?: number
   onAction?: (action: BriefingAction) => void
+  /**
+   * 覆盖「需要我」的计数（标记上的数字和「逐张过」的张数）。组合页里应当从牌堆取，
+   * 和牌堆、顶部状态句说同一个数；缺省按简报内容算。
+   */
+  count?: number
+  /**
+   * 不画助手标记，换成一个简报图标。页面顶部已经有全局的助手标记时用，免得同一个计数出现两遍。
+   */
+  hideMark?: boolean
   className?: string
 }
 
@@ -74,6 +83,8 @@ export function BriefingBar(props: BriefingBarProps): React.JSX.Element {
     onRevealedChange,
     playKey = 0,
     onAction,
+    count,
+    hideMark = false,
     className
   } = props
   const [expanded, setExpanded] = useControllable(expandedProp, defaultExpanded, onExpandedChange)
@@ -94,10 +105,10 @@ export function BriefingBar(props: BriefingBarProps): React.JSX.Element {
     ? props.briefing.headline
     : `离开期间有 ${props.catchUp.items.length} 件新事`
   const meta = isMorning ? props.briefing.date : props.catchUp.away
-  const needMe = isMorning
-    ? props.briefing.top.length
-    : props.catchUp.items.filter((i) => i.decisionId).length
-  const reviewCount = isMorning ? props.briefing.pendingDecisions : needMe
+  const needMe =
+    count ??
+    (isMorning ? props.briefing.top.length : props.catchUp.items.filter((i) => i.decisionId).length)
+  const reviewCount = count ?? (isMorning ? props.briefing.pendingDecisions : needMe)
 
   const toggle = (): void => setExpanded(!expanded)
   const t = m.reduced ? m.instant : m.spring('panel')
@@ -126,12 +137,21 @@ export function BriefingBar(props: BriefingBarProps): React.JSX.Element {
           aria-label={expanded ? '收起简报' : '展开简报'}
           className="rh-focus rh-focus-inset flex h-12 min-w-0 flex-1 items-center gap-3 rounded-[var(--r-card)] px-3 text-left"
         >
-          <AssistantMark
-            state={needMe > 0 ? 'waiting' : 'resting'}
-            size={22}
-            count={needMe}
-            label={label}
-          />
+          {hideMark ? (
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-ink-4/70 text-ink-fg-1">
+                {isMorning ? <Sunrise size={13} aria-hidden /> : <History size={13} aria-hidden />}
+              </span>
+              <MarkLabel text={label} size={22} tone="strong" />
+            </span>
+          ) : (
+            <AssistantMark
+              state={needMe > 0 ? 'waiting' : 'resting'}
+              size={22}
+              count={needMe}
+              label={label}
+            />
+          )}
           <span className="ml-auto shrink-0 text-meta text-ink-fg-3">{meta}</span>
         </button>
         {!isMorning ? (

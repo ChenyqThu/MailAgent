@@ -34,9 +34,9 @@ index.html       <title> 下一行是 claude:search 描述
 main.tsx         启动：读托管热数据 / localStorage → 应用主题 → 渲染外壳
 mockup.css       外壳样式（lab-*）
 lab/             外壳与运行时。场景只从 lab/index.ts 引入
-parts/           跨场景复用的部件（本阶段只有 AssistantMark）
+parts/           跨场景复用的部件：AssistantMark、StepIcon、TrayGlyph
 fixtures/        假数据：事项、决策卡、执行脚本、晨报、任务
-scenes/<id>/     一个场景一个目录（本阶段只有 tokens：令牌图鉴，也是写法范例）
+scenes/<id>/     一个场景一个目录：today（今天 · 工作台）、deck、run、mark、ambient、rhythm、reduced、tokens（写法范例）
 ```
 
 ## 怎样加一个场景
@@ -119,6 +119,8 @@ export const knobs = defineKnobs('deck', {
 - 文件必须叫 `tokens.ts`，导出名随意（会扫描所有 `defineKnobs` 的返回值）。
 - `defineKnobs` 的第一个参数必须等于场景 id。
 - `unit` 可选 `'ms' | 'px' | '×' | ''`。旋钮的 ms 值是「1× 速度下」的值，用的时候自己过 `m.ms()` 或 `useLabSequence`。
+- 可选的第三个参数改面板上的分组名：`defineKnobs(scene, defs, { title, subtitle })`。不给时标题是场景名、副标题是「场景旋钮」。
+  部件自己的旋钮（例如 `parts/AssistantMark/knobs.ts` 挂在 mark 场景下）用它和场景旋钮区分开，导出注释里的标题也跟着变。
 
 ## 运行时 API（`lab/index.ts`）
 
@@ -262,10 +264,61 @@ import { AssistantMark, ASSISTANT_STATES, ASSISTANT_STATE_NAME, type AssistantSt
 做完 = 勾徽标（描线），卡住 = 虚线环，出错 = 失败色环。减少动效时只淡入淡出，不转、不呼吸。
 指示的挖空描边色用 `--am-cutout` 设置（默认是应用底色 ink-0），放在卡片等别的底色上时覆盖它，例如 `style={{ '--am-cutout': 'rgb(var(--ink-2))' }}`。
 
-### `StepIcon`（暂在 `scenes/tokens/demos/StepIcon.tsx`）
+### `parts/StepIcon`
 
-步骤状态图标：`<StepIcon state="todo" | "running" | "done" | "waiting" | "stopped" size={16} />`，
-之间用 `morph` 令牌变形（圆 → 环 → 勾）。run 场景需要时可以挪到 `parts/`。
+步骤状态图标：`import { StepIcon, STEP_ICON_STATES, STEP_ICON_NAME } from '../../parts/StepIcon'`，
+`<StepIcon state="todo" | "running" | "stuck" | "done" | "waiting" | "stopped" | "failed" size={16} />`，
+之间用 `morph` 令牌变形（圆 → 环 → 勾）。run 场景的步骤清单和令牌图鉴都用它。
+
+### `parts/TrayGlyph`
+
+托盘图标：`TrayGlyph({ state: 'calm' | 'working' | 'attention', size, dnd, animated })`，`trayStateFor(assistantState)` 把助手状态换成托盘状态。
+
+## 第二阶段的出口（组合场景从这里引）
+
+组合时从下面这些出口引入，先读对应文件的类型和注释，再读那个场景的 `index.tsx` 看用法。
+
+- **决策牌堆**：`scenes/deck/api.ts`。状态机 `createDeckStore` / `useDeck` / `useDeckState` / `useDeckEvents`（数据驱动和真人操作走同一批方法：`append`、`primary`、`choose`、`setAside`、`confirm`、`undo`、`stopRest` 等）；界面 `DecisionDeck`（`density: 'full' | 'compact'`，同屏多副牌时 `keyboard` 只给一副开）、`DeckHeader`、`DecisionCardView`、`UndoBar`、`UndoTray`、`handleDeckKey`；数据 `DECK_CARDS`、`ARRIVALS`。
+- **运行可视化**：`scenes/run/api.ts`。`useRunSimulation(variant, options)`（`start`、`pause`、`resume`、`answer`、事件回调 `onNeedsMe`、`onDone` 等）和不依赖 React 的 `RunEngine`；组件 `RunPanel`（`chrome={false}` 可嵌进任务行；`onGoAnswer` 让步骤上的「去回答」交给页面处理）、`TaskRow`（根节点是 `<li>`；`markStill` 让行里的标记静帧）、`StepList`、`OutputCard`、`WashField`、`MatterInfoCard`、`SwapLine`；`useRunView`；全页流光认领 `useShimmerClaim`；旋钮 `runKnobs`。
+- **简报和节奏**：`scenes/rhythm/exports.ts`。`BriefingBar`（晨间简报和补课，展开与显现都可受控；`count` 用外部的数覆盖条上的计数，`hideMark` 在页面已有全局标记时不再放标记）、`BriefingPushDown`（要和简报条放在同一个 `LayoutGroup` 里）、`Reveal` / `RevealSegment`、`useStagger` / `StaggerItem` / `useStaggeredValue`（第 6 项起与第 5 项同时到位，列表错开统一用这个）、`CountSwap` / `ProgressCount`。
+- **助手标记**：`parts/AssistantMark`。可选 props：`still`（静帧，列表里非焦点的标记都加上）、`autoRest` 和 `onRest`（完成后自己回到休息）；另有 `MarkLabel`、`assistantLabel(state, { count, detail })`。
+- **托盘图标**：`parts/TrayGlyph`。
+- **步骤图标**：`parts/StepIcon`。
+
+组合时要守住的三条全页规则：流光最多一处（用 `useShimmerClaim`）；循环中的助手标记最多一处（其余加 `still`）；接收键盘的牌堆最多一副。
+
+## 「今天 · 工作台」（`scenes/today`，`#today`）
+
+第一个组合场景：简报条、「需要我」牌堆、「助手正在做」和今天其余的会议与截止排成一栏（约 720 px），共用一份状态。
+
+| 文件 | 内容 |
+|---|---|
+| `store.ts` | `createTodayStore()`：页面唯一的状态。里面有一副牌堆（`store.deck`）、每件 live 任务一个 `RunEngine`、快速添加、简报、截止的状态。`deriveTop(state, deckState)` 从这份状态推出顶部标记和那句话 |
+| `clock.ts` | `PageClock`：页面自己的虚拟时钟（1× 毫秒），跟实验台速度走，后台、暂停时停。延迟出现的「确认关闭」卡、已解决行的停留都挂在它上面 |
+| `director.ts` | 「演示一遍」的导演：脚本只调页面的公开入口（牌堆的 `primary` / `setAside`、`store.submitQuick` / `startProposals` / `goAnswer` ……），每一步先看当前状态再动 |
+| `data.ts` | 本页的假数据：牌堆里的 3 张卡、简报（计数从牌堆来）、会议与截止、三种运行脚本、快速添加的拆分 |
+| `Doing.tsx`、`NeedsMe.tsx`、`Agenda.tsx`、`Chrome.tsx` | 四块界面；`Chrome.tsx` 是演示条和顶部标记 |
+| `tokens.ts` | 本页旋钮：拆解时长、跨区移动、行离场、已解决停留、关闭卡延迟、顶部完成停留、镜头移动、打字间隔、演示节拍 |
+
+**一份状态**。顶部标记按优先级取：有卡在等 → 等我（「N 件事需要我」）；刚做完 → 做完（「已完成 · N 份产出」，停 `doneHold`）；
+快速添加在拆 → 在看；有任务在跑 → 在做 / 在写 / 卡住（「助手正在做 N 件事」）；都没有 → 休息（「没有事情在等」）。
+简报条上的数也取牌堆里的张数，不再各写各的。
+
+**跨区的连带变化**。
+- 运行中途问我：新卡用 `deck.append` 加到牌堆底部，前牌不动，只有计数跳一下；步骤上的「去回答」把那张卡调到最前，镜头移到牌堆。
+- 作答：`answer` 事件里认出是运行的卡，调那个 `RunEngine.answer()`，任务接着跑；撤销会把运行退回到问我的那一刻。
+- 任务跑完：进入「待审阅」，顶部标记打勾；`closeDelay` 之后来一张「确认关闭」卡。选「关闭」后行上显示「已解决」，停 `resolvedLinger` 再淡出，其余行补位。
+- 牌上的「让助手去 Notion 里找」「开始」会在「助手正在做」里生出新任务；回复卡发出后，会议与截止里那一行变成「已发送」。
+- 快速添加：一次可写几件事（换行、「；」、「。」分开），拆解 `splitMs` 后给出 开始 / 稍后，多件时有 全部开始 / 全部稍后。
+  开始的任务用 GSAP Flip 从拆解结果移进列表（同一个 `data-flip-id`），其余行让位。
+
+**自动演示**。「演示一遍」走两段：早上（展开简报 → 逐张过：回复草稿待确认再发送、让助手去 Notion 里找、稍后）和多步任务
+（快速添加「准备周四的方案评审」→ 5 步、前三步并行 → 中途问我 → 去回答 → 接着跑完 → 收起成摘要、产出出现 → 确认关闭卡）。
+可以暂停（页面一起冻结）、重来、结束；演示中点页面、滚动、按键或在快速添加里打字，都会把控制交给用户，演示停在那一拍，「继续演示」按当前状态接着走。
+
+**键盘**（先点一下页面空白处）：牌堆的 J / K / 1–4 / Enter / E / S / Z / Esc，另加 B 展开简报、N 或 / 进快速添加；快速添加里 Enter 提交、Esc 回到页面。
+
+开发时 `window.__today = { store, director }`，可以在控制台里用同一套入口驱动页面。
 
 ## 假数据（`fixtures/`）
 

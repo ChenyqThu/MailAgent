@@ -24,7 +24,7 @@ export const knobs = defineKnobs('deck', {
   },
   compactHeight: {
     label: '紧凑牌高',
-    default: 236,
+    default: 216,
     min: 180,
     max: 300,
     step: 4,
