@@ -87,6 +87,9 @@ export interface KosStatsData {
   pending_retry: number
   /** 需人工介入（重试已放弃）。 */
   dead_count: number
+  /** issue #80 — 近 7 天 synced 却一行台账都没有（推送从未发起，多为重启窗口）的邮件数。
+   *  固定对账窗口、不跟 `days` 走；正常为 0，非 0 时自动对账会补记排队。老后端缺省 → 当 0。 */
+  unledgered_recent?: number
   /** 台账里最近一次 pushed 的时间（epoch 秒）；无记录 → null。
    *  ⚠️ 这个值可能很陈旧（producer 记账上线前的存量全是 bulk 写的），
    *  渲染侧必须让人一眼看出旧，不能画成新鲜时间戳。 */

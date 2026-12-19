@@ -43,6 +43,8 @@ class KosStatsData(BaseModel):
     by_error_code: dict[str, int] = Field(default_factory=dict)
     pending_retry: int = 0
     dead_count: int = 0
+    # issue #80 — 近期 synced 却无台账行 (推送从未发起) 的邮件数; 自动对账会补记。
+    unledgered_recent: int = 0
     last_success_ts: Optional[float] = None
     health: Optional[KosHealthSnapshot] = None
     daily: list[KosDailyBucket] = Field(default_factory=list)

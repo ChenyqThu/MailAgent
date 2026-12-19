@@ -249,6 +249,8 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
   // 与上面三个窗口内计数不同量纲 —— hint 文案里标出来，别让人当成同一口径。
   const dead = data.dead_count ?? 0
   const pending = data.pending_retry ?? 0
+  // issue #80 — 台账外的丢失（推送从未发起）。只有非 0 才出现，跟在「待重试」后面。
+  const unledgered = data.unledgered_recent ?? 0
   const errorCodes = Object.entries(data.by_error_code ?? {})
   // 错误码是给排查用的，正文按人话归类合并计数；原始分布只进「复制详情」。
   const errorReasons = [
@@ -324,7 +326,16 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
         <StatCard
           label={t('kos.ingest.failed')}
           value={<NumberTicker value={failed} format={fmtNumber} />}
-          hint={t('kos.ingest.pendingRetry', { n: pending })}
+          hint={
+            unledgered > 0 ? (
+              <span data-testid="kos-unledgered">
+                {t('kos.ingest.pendingRetry', { n: pending })} ·{' '}
+                {t('kos.ingest.unledgered', { n: unledgered })}
+              </span>
+            ) : (
+              t('kos.ingest.pendingRetry', { n: pending })
+            )
+          }
         />
         <StatCard
           label={t('kos.ingest.skipped')}

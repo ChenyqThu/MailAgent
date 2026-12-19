@@ -68,6 +68,7 @@ def _print_text(data: dict) -> None:
         print(f"  {k:12} {v}  (all-time {data['by_status_all'].get(k, 0)})")
     print(f"pending_retry    {data['pending_retry']}")
     print(f"dead_count       {data['dead_count']}")
+    print(f"unledgered_7d    {data.get('unledgered_recent', 0)}")
     if data["by_error_code"]:
         print("by_error_code:")
         for k, v in sorted(data["by_error_code"].items(), key=lambda kv: (-kv[1], kv[0])):

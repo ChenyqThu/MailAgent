@@ -4194,6 +4194,7 @@ export interface KosStatsData {
   }
   pending_retry?: number
   dead_count?: number
+  unledgered_recent?: number
   last_success_ts?: number | null
   health?: KosHealthSnapshot | null
   daily?: KosDailyBucket[]

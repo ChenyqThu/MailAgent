@@ -225,7 +225,9 @@ describe('KosIngestSection — gate 显因（issue #64）', () => {
 describe('KosIngestSection — 窗口 vs 累计口径', () => {
   test('错误分布按人话归类合并，错误码不进正文、只进「复制详情」', async () => {
     statsFn.mockResolvedValue(
-      sampleStats({ by_error_code: { E_KOS_TOKEN_NETWORK: 2, E_KOS_NETWORK: 1, E_KOS_NEW_THING: 4 } })
+      sampleStats({
+        by_error_code: { E_KOS_TOKEN_NETWORK: 2, E_KOS_NETWORK: 1, E_KOS_NEW_THING: 4 }
+      })
     )
     renderUi()
 
@@ -458,7 +460,11 @@ describe('KosIngestSection — 取数门控与换 range 不塌版', () => {
   function renderWithClient(days: number) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const ui = (d: number) =>
-      createElement(QueryClientProvider, { client: qc }, createElement(KosIngestSection, { days: d }))
+      createElement(
+        QueryClientProvider,
+        { client: qc },
+        createElement(KosIngestSection, { days: d })
+      )
     const utils = render(ui(days))
     return { ...utils, setDays: (d: number) => utils.rerender(ui(d)) }
   }
@@ -480,7 +486,11 @@ describe('KosIngestSection — 取数门控与换 range 不塌版', () => {
     qc.setQueryData(qk.kos.statsDays(7), sampleStats())
     statsFn.mockRejectedValueOnce(new Error('E_CLI_FAILED'))
     render(
-      createElement(QueryClientProvider, { client: qc }, createElement(KosIngestSection, { days: 30 }))
+      createElement(
+        QueryClientProvider,
+        { client: qc },
+        createElement(KosIngestSection, { days: 30 })
+      )
     )
 
     const reload = await screen.findByRole('button', { name: '重新加载' })
@@ -505,5 +515,23 @@ describe('KosIngestSection — 取数门控与换 range 不塌版', () => {
 
     expect(screen.queryByTestId('kos-ingest-section')).not.toBeNull()
     expect(screen.queryByText('120')).not.toBeNull()
+  })
+})
+
+// issue #80 — 推送从未发起的邮件台账里一行都没有，以前看板结构性看不见。
+describe('KosIngestSection — 未记账（issue #80）', () => {
+  test('unledgered_recent=0 / 缺省: 不出现', async () => {
+    statsFn.mockResolvedValue(sampleStats())
+    renderUi()
+    await waitFor(() => expect(screen.queryByTestId('kos-ingest-section')).not.toBeNull())
+    expect(screen.queryByTestId('kos-unledgered')).toBeNull()
+  })
+
+  test('unledgered_recent>0: 跟在待重试后面说明数量与自动补推', async () => {
+    statsFn.mockResolvedValue(sampleStats({ unledgered_recent: 12 }))
+    renderUi()
+    const hint = await waitFor(() => screen.getByTestId('kos-unledgered'))
+    expect(hint.textContent).toContain('未记账 12 封')
+    expect(hint.textContent).toContain('待重试积压')
   })
 })

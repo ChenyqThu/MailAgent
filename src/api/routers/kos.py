@@ -50,7 +50,7 @@ async def kos_stats(
 
     返回 data = {enabled, gate, missing_keys, days, since_ts, total, total_all,
     by_status, by_status_all, by_error_code, pending_retry, dead_count,
-    last_success_ts, health{...}, daily[...]}。台账表不存在 (全新 install / KOS
+    unledgered_recent, last_success_ts, health{...}, daily[...]}。台账表不存在 (全新 install / KOS
     从未启用) → 同形状零值 + ``_source='table_missing'``。
 
     ``gate`` 三态 + ``missing_keys`` 是 issue #64 的显因契约: gate 不满足时渲染侧要

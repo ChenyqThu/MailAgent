@@ -34,6 +34,7 @@ from typing import Optional
 
 from loguru import logger
 
+from src.mail.mailbox_semantics import DRAFT_MAILBOX_LABELS
 from src.notify.center import NotifyCenter
 
 # ---- 错误码分类 (PRD §2.2 / D3) ---------------------------------------------
@@ -73,6 +74,83 @@ DEFER_CHECK_INTERVAL_SEC = 60  # 每轮就绪检查间隔 (LLM 含队列积压�
 # (实测 internal_id=1000010856), 超限后无标签也推 —— 等标签绝不能把
 # 「数据质量问题」变成「数据丢失问题」。
 DEFER_MAX_CHECKS = 60
+
+# ---- 自动对账: 补记「从未尝试」的邮件 (issue #80) ------------------------------
+# 推送 hook 是 fire-and-forget 后台任务, app 升级/重启时在途与未发起的推送随进程消失,
+# 一笔账都不落 —— 而重试队列 / 看板都以「至少落过一笔账」为前提, 这类丢失结构性不可见
+# (生产 91/1303 封, 81% 集中在两个版本更新日)。补法 = 低频扫「synced 但台账无行」的
+# 邮件, 补记成 pending 行, 交给 6c 既有的 deferred 消费 (等标签 → 探活 → 限速推 →
+# 失败退避) —— 不另起推送路径。
+# 判据与 bulk_ingest._candidates 同源思路, 但只收「无行」: failed/dead/skipped 已有
+# 各自归宿 (重试 / 人工 / 有意跳过), 不在这里翻案。
+# 窗口只看近 RECONCILE_LOOKBACK_SEC 内首次入库的邮件: 不加窗口 = 刚开 KOS 的机器
+# 会被自动做一次全量历史 bulk (那是用户手动决定的事)。更早的漏推仍走手动 bulk。
+RECONCILE_SOURCE = "reconcile"
+RECONCILE_INTERVAL_SEC = 3600  # 扫描节拍 (启动后首个 6c tick 先扫一次)
+RECONCILE_LOOKBACK_SEC = 7 * 86400
+# 宽限: 刚同步的邮件 hook 可能还在途 (KOS 慢时一次推送可达分钟级), 30 分钟内的不碰。
+RECONCILE_GRACE_SEC = 1800
+RECONCILE_BATCH_LIMIT = 200  # 单次补记上限; 消费仍按 6c 的 3 封/tick 限速
+
+# 与 hook 口径一致: 草稿箱只落本地、从不进 KOS (new_watcher 2.5 分支)。
+_UNLEDGERED_FROM_WHERE = (
+    "FROM email_metadata em "
+    "WHERE em.sync_status = 'synced' "
+    "AND em.created_at >= ? AND em.updated_at <= ? "
+    f"AND COALESCE(em.mailbox, '') NOT IN ({', '.join('?' * len(DRAFT_MAILBOX_LABELS))}) "
+    "AND NOT EXISTS (SELECT 1 FROM kos_ingest_log k WHERE k.internal_id = em.internal_id)"
+)
+
+
+def _unledgered_params(now: float) -> list:
+    return [
+        now - RECONCILE_LOOKBACK_SEC,
+        now - RECONCILE_GRACE_SEC,
+        *sorted(DRAFT_MAILBOX_LABELS),
+    ]
+
+
+def count_unledgered(conn: sqlite3.Connection, now: Optional[float] = None) -> int:
+    """近 RECONCILE_LOOKBACK_SEC 内 synced、过了宽限期、台账却一行都没有的邮件数。
+
+    看板「未记账」指标 (src/kos/stats.py) 与 enqueue_unledgered 共用同一份判据。
+    """
+    if now is None:
+        now = time.time()
+    row = conn.execute(
+        f"SELECT COUNT(*) {_UNLEDGERED_FROM_WHERE}", _unledgered_params(now)
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def enqueue_unledgered(
+    db_path: str, now: Optional[float] = None, limit: int = RECONCILE_BATCH_LIMIT
+) -> int:
+    """把「synced 但台账无行」的邮件补记成 pending 行 (source='reconcile'), 返回补记数。
+
+    pending + next_retry_at=now → 下个 6c tick 的 claim_due_deferred 即可认领; 标签已定
+    (或 DEFER_MAX_CHECKS 兜底) 后经 repush_stored_email_to_kos 首推, floor / require_labeled
+    在那里生效 (该跳过的落 skipped)。INSERT OR IGNORE + NOT EXISTS: 与 hook 并发写同一封时
+    以先写者为准, 不覆盖任何已有行。
+    """
+    if now is None:
+        now = time.time()
+    conn = _connect(db_path)
+    try:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO kos_ingest_log "
+            "(internal_id, slug, status, chunks, error, pushed_at, retry_count, "
+            " next_retry_at, error_code, source) "
+            "SELECT em.internal_id, 'sources/email/' || em.internal_id, 'pending', NULL, "
+            "'reconcile: push never attempted', ?, 0, ?, NULL, ? "
+            f"{_UNLEDGERED_FROM_WHERE} ORDER BY em.internal_id DESC LIMIT ?",
+            [now, now, RECONCILE_SOURCE, *_unledgered_params(now), int(limit)],
+        )
+        conn.commit()
+        return int(cur.rowcount or 0)
+    finally:
+        conn.close()
+
 
 # ---- sync_state 键名 (跨 lane 契约) -----------------------------------------
 STATE_LAST_SUCCESS_AT = "kos.last_success_at"

@@ -487,6 +487,28 @@ class _NewWatcherReconcileMixin:
         )
 
         db_path = str(self.sync_store.db_path)
+
+        # issue #80 — 低频自动对账: 重启窗口里「未发起即丢」的推送一笔账都不落, 下面的
+        # 队列永远看不见它们。每 RECONCILE_INTERVAL_SEC 把「synced 但台账无行」的近期
+        # 邮件补记成 pending 行, 由本函数既有的 deferred 消费推送 (同一套探活/限速/退避)。
+        # 启动后首个 tick 先扫一次 —— 重启正是丢推发生的时刻。纯本地 SQLite。
+        # dry_run 不补: pending 行的消费 (repush) 是真推, 与 hook 在 dry_run 下不 defer 同理。
+        next_at = getattr(self, "_kos_reconcile_next_at", None)
+        if (next_at is None or now >= next_at) and not getattr(
+            settings, "kos_ingest_dry_run", False
+        ):
+            self._kos_reconcile_next_at = now + ingest_log.RECONCILE_INTERVAL_SEC
+            try:
+                enqueued = await asyncio.to_thread(ingest_log.enqueue_unledgered, db_path)
+            except Exception as e:  # noqa: BLE001 — 补偿层, 绝不炸 watcher
+                logger.warning(f"[kos-reconcile] enqueue failed: {e}")
+            else:
+                if enqueued:
+                    logger.info(
+                        f"[kos-reconcile] {enqueued} 封 synced 邮件台账无记录 (推送从未"
+                        f"发起, 多为重启窗口), 已补记 pending 排队推送"
+                    )
+
         batch_limit = nw.KOS_RETRY_BATCH_PER_TICK
         try:
             ready = await asyncio.to_thread(
