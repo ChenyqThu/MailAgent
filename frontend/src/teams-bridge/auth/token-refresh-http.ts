@@ -133,6 +133,11 @@ export function isTerminalReauthError(errorCode: string, errorDetail: string): b
   )
 }
 
+/** The refresh token ran out (Teams web tokens last 24 h), as opposed to being refused. */
+export function isRefreshTokenExpired(error: BridgeError): boolean {
+  return /AADSTS7000(?:82|84)\b/.test(error.message)
+}
+
 async function refreshAccessToken(
   tenantId: string,
   clientId: string,

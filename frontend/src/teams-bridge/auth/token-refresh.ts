@@ -30,7 +30,7 @@ import {
   saveSessionState
 } from './session-store'
 import { extractGraphToken, extractSubstrateToken, getValidGraphToken } from './token-extractor'
-import { fetchPushAccessToken, refreshTokensViaHttp } from './token-refresh-http'
+import { fetchPushAccessToken, isRefreshTokenExpired, refreshTokensViaHttp } from './token-refresh-http'
 
 export type SilentBrowserRefreshFn = (
   currentState: TeamsSessionState | null,
@@ -270,10 +270,24 @@ export function refreshGraphToken(): Promise<Result<string, BridgeError>> {
  * Waits for queued refreshes so it uses the latest stored refresh token, but does not join the
  * queue: a slow push token request must not delay the refresh that polling depends on.
  */
-export function acquirePushToken(isPaused: () => boolean): Promise<Result<string, BridgeError>> {
-  return refreshQueue.then(() =>
-    isPaused() ? err(createError('SYNC_PAUSED', 'Teams sync is paused')) : fetchPushAccessToken()
+export async function acquirePushToken(
+  isPaused: () => boolean
+): Promise<Result<string, BridgeError>> {
+  const fetchUnlessPaused = (): Promise<Result<string, BridgeError>> =>
+    isPaused()
+      ? Promise.resolve(err(createError('SYNC_PAUSED', 'Teams sync is paused')))
+      : fetchPushAccessToken()
+
+  await refreshQueue
+  const first = await fetchUnlessPaused()
+  if (first.ok || !isRefreshTokenExpired(first.error)) return first
+
+  // Polling renews the session only once its access tokens run out, up to 90 min later.
+  log.info('token-refresh', 'Sign-in token expired; renewing the session for the push channel')
+  const renewed = await refreshCoreTokens({ forceBrowser: true }).catch((error: unknown) =>
+    err(createError('BROWSER_ERROR', `Session renewal failed: ${String(error)}`))
   )
+  return renewed.ok ? fetchUnlessPaused() : renewed
 }
 
 /**

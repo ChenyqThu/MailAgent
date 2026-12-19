@@ -184,7 +184,7 @@ Source: `teams-bridge/push/`. Protocol and evidence: `trouter-probe-results.md`.
 - Receive-only WebSocket. It only tells `TeamsSyncWorker` that a new message exists; messages still enter the database through the normal delta sync. Message edits, typing and read receipts are ignored.
 - Open only while `authState = OK` and sync is not paused. Closing (pause, sign-out, shutdown) sends one `DELETE` to remove the endpoint; an endpoint that could not be removed expires within 1 h.
 - Registers for chat only, never for calls, and always reports itself `inactive`.
-- Access token for `https://ic3.teams.office.com/.default`, requested without `offline_access`, kept in memory only. The stored refresh token is not rotated, and a rejected token does not change `authState`.
+- Access token for `https://ic3.teams.office.com/.default`, requested without `offline_access`, kept in memory only. The stored refresh token is not rotated, and a rejected token does not change `authState`. Exception: when Microsoft reports the refresh token as expired (`AADSTS700082` / `AADSTS700084`, 24 h after sign-in), the push channel runs one core refresh through the silent browser, at most once per retry, instead of waiting for polling to do it.
 - Reconnects every `40 min` with the same endpoint ID, which renews the registration (1 h) and the token (about 90 min). Reconnects after `100s` without data. Backoff `2s` to `5 min`; a rejected token is retried every `15 min`, or at once when the session is renewed.
 - Bypasses `OutboundScheduler`, so that throttling of the push service cannot pause polling or trip the circuit breaker. Same host allowlist and `redirect: 'manual'`.
 

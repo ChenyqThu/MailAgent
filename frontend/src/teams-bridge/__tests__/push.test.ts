@@ -1,5 +1,5 @@
 import type * as http from 'node:http'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -33,7 +33,7 @@ import {
 import { isNewMessage } from '../push/trouter-client'
 import { setBridgeLocalToken, startBridgeServer } from '../server'
 import { createError } from '../types/errors'
-import { err, type Result } from '../types/result'
+import { err, ok, type Result } from '../types/result'
 import { getScheduler, resetSchedulerForTests } from '../utils/http'
 
 class FakeSocket extends EventTarget {
@@ -385,6 +385,95 @@ describe('teams-bridge push channel', () => {
     retryPushChannel()
     await vi.advanceTimersByTimeAsync(100)
     expect(FakeSocket.all).toHaveLength(1)
+  })
+
+  describe('when the sign-in token has reached its 24 h limit', () => {
+    const accepted = (): Response =>
+      new Response(JSON.stringify({ access_token: 'push-token', expires_in: 5000, scope: 's' }))
+    const expired = (): Response =>
+      new Response(
+        JSON.stringify({
+          error: 'invalid_grant',
+          error_description: 'AADSTS700084: The refresh token was issued to a single page app (SPA)'
+        }),
+        { status: 400 }
+      )
+    const jwt = (payload: object): string =>
+      ['{"alg":"none"}', JSON.stringify(payload)].map((p) => Buffer.from(p).toString('base64url')).join('.') + '.s'
+    const renewedSession = (): TeamsSessionState => {
+      const state = structuredClone(SESSION)
+      state.origins[0].localStorage.push({
+        name: 'substrate',
+        value: JSON.stringify({
+          credentialType: 'AccessToken',
+          realm: 'tenant-1',
+          target: 'https://substrate.office.com/SubstrateSearch-Internal.ReadWrite',
+          secret: jwt({ oid: 'o', tid: 'tenant-1', exp: Math.floor(Date.now() / 1000) + 3600 })
+        })
+      })
+      return state
+    }
+
+    it('renews the session at once and connects', async () => {
+      tokenResponse = expired
+      const renew = vi.fn(async () => {
+        tokenResponse = accepted
+        const { cookies, origins } = renewedSession()
+        return ok({ cookies, origins, userAgent: 'ua' })
+      })
+      setSilentBrowserRefreshHandler(renew)
+      await connect()
+      expect(renew).toHaveBeenCalledTimes(1)
+    })
+
+    it('tries one renewal per retry when the renewed token is still expired', async () => {
+      tokenResponse = expired
+      const renew = vi.fn(async () => {
+        const { cookies, origins } = renewedSession()
+        return ok({ cookies, origins, userAgent: 'ua' })
+      })
+      setSilentBrowserRefreshHandler(renew)
+      await startPushChannel()
+      await vi.waitFor(() => expect(renew).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(PUSH_TOKEN_REJECTED_RETRY_MS - 60_000)
+      expect(renew).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(120_000)
+      // Each attempt is refused, renews, and is refused again.
+      await vi.waitFor(() => expect(calls).toHaveLength(4))
+      expect(renew).toHaveBeenCalledTimes(2)
+      expect(FakeSocket.all).toHaveLength(0)
+    })
+
+    it('keeps retrying when the renewed session cannot be saved', async () => {
+      tokenResponse = expired
+      const renew = vi.fn(async () => {
+        rmSync(tempDir, { recursive: true, force: true })
+        writeFileSync(tempDir, '')
+        const { cookies, origins } = renewedSession()
+        return ok({ cookies, origins, userAgent: 'ua' })
+      })
+      setSilentBrowserRefreshHandler(renew)
+      await startPushChannel()
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(120_000)
+        expect(renew).toHaveBeenCalledTimes(2)
+      })
+    })
+
+    it('does not open the sign-in browser for any other rejection', async () => {
+      tokenResponse = () =>
+        new Response(
+          JSON.stringify({ error: 'invalid_grant', error_description: 'AADSTS53003: blocked' }),
+          { status: 400 }
+        )
+      const renew = vi.fn(async () => err(createError('BROWSER_ERROR', 'unused')))
+      setSilentBrowserRefreshHandler(renew)
+      await startPushChannel()
+      await vi.waitFor(() => expect(calls).toHaveLength(1))
+      await vi.advanceTimersByTimeAsync(PUSH_TOKEN_REJECTED_RETRY_MS + 60_000)
+      expect(calls).toHaveLength(2)
+      expect(renew).not.toHaveBeenCalled()
+    })
   })
 
   it('closes on sign-out and does not reconnect', async () => {
