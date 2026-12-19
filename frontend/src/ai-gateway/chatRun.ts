@@ -85,11 +85,13 @@ export {
   PERSISTED_TOOL_IMAGE_WINDOW,
   appendLengthTruncationWarning,
   approvalInputPreview,
+  classifyTurnOutcome,
   extractApprovalStashInput,
   extractSdkUsage,
   lastStepContextTokens,
   lastUserMessage,
   makePersistOnFinish,
+  noteStreamError,
   prunePersistedToolImages,
   redactApprovalRequestedParts,
   resolveApprovalPreview,
@@ -295,6 +297,11 @@ export interface PreparedChatRun {
   groupSpeakerRun?: boolean
   /** WS-2 Plane 1 — lazy schema loading partition metadata when `cfg.toolSearchEnabled === true`. */
   lazyPartition?: LazyToolPartition
+  /** issue #77 — the FIRST stream error of this run, already formatted + redacted
+   *  (formatStreamError). Set by every toUIMessageStream onError that drains this run (via
+   *  noteStreamError); read by makePersistOnFinish so the persisted assistant row carries
+   *  status='error' + error_message instead of a silent 'complete'. undefined = no error. */
+  streamErrorText?: string | null
 }
 
 export type PrepareChatOutcome =

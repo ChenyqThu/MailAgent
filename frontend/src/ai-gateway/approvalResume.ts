@@ -23,6 +23,7 @@
 import {
   makeIdGenerator,
   makePersistOnFinish,
+  noteStreamError,
   prepareChatRun,
   responseMessageAwaitsApproval
 } from './chatRun'
@@ -239,11 +240,14 @@ export async function resumeApprovalRun(
       // the canonical /api/ai/chat route (server.ts).
       onError: (error: unknown) => {
         console.error('[ai-gateway] approval resume stream error', error)
-        return reportStreamError(
-          runCfg.logEvent,
-          'approval_resume_stream_error',
-          { sessionId: run.sessionId, model: run.modelId },
-          error
+        return noteStreamError(
+          run,
+          reportStreamError(
+            runCfg.logEvent,
+            'approval_resume_stream_error',
+            { sessionId: run.sessionId, model: run.modelId },
+            error
+          )
         )
       },
       onFinish: async (args) => {
