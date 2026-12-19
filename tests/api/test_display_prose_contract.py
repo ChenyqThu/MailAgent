@@ -79,6 +79,8 @@ FIELD_CLASS: dict[str, str] = {
     "ContactSuggestionBulkBlockedItem.message": "diagnostic",
     "ContactSuggestionBulkSkippedItem.reason": "enum_code",
     "DeadLetterItem.last_error": "diagnostic",
+    "DecisionMatterRefDto.title": "user_content",
+    "DecisionReviewDto.summary": "llm_output",
     "EmailAIFieldsItem.last_error": "diagnostic",
     "FolderDiscoverItemDto.display_name": "proper_name",
     "FolderTreeNodeDto.display_name": "proper_name",

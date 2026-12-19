@@ -682,3 +682,19 @@
 1. **探测的重入和阻塞。** Gateway 处理 `/api/ai/approval/pending` 时会回调后端 `POST /api/approval/preview`（`approvalRoutes.ts:372-374`、`chatRunPersist.ts:112-126`）。如果 `/api/decisions` 在事件循环上同步探测，后端腾不出手处理这个回调，每次探测都会等到超时，并把整个后端卡住。必须放进线程池；还要验证一次连接失败后不再逐条等超时。
 2. **把「探测失败」和「已失效」混为一谈。** 现有 `GatewayClient.approval_pending` 正是这样做的（`gateway_client.py:268-296`）。照抄会把 Gateway 不可达的审批显示成「已失效」，违反 S4。
 3. **去重的计算范围和会话排除。** D1 必须在过滤之前、基于未过期提案计算（D2、D3）；`chat_session` 必须排除无人值守运行的会话（D9），否则同一次审批会以 `run:` 和 `chat:` 两张卡出现。另外，运行来源只看最近 100 条，在 24 小时有效期内运行超过 100 次时，仍可批准的审批会掉出窗口；这是现状（`agent_runs.py:1104-1115` 的注释还按 30 分钟写），本契约没有修，0-6b 不要再缩小这个窗口。
+
+---
+
+## 16. 实现时补充的细则
+
+前面各节没有写死、由 0-6b 的实现定下来的几处。消费方可以依赖；改动规则同本文件开头。
+
+| 对应章节 | 细则 | 测试（`tests/decisions/`） |
+|---|---|---|
+| 3.2、S1 | 事项库和 `ai_chat.db` 都用普通连接加 `PRAGMA query_only = ON`，不用只读 URI。只读 URI 读不到前端还没合并进主库的 WAL（`src/chat/db.py` 的现有做法）。`ai_chat.db` 不存在时不建连接，避免在那个位置建出空库 | `test_build_does_not_change_either_database`、`test_request_leaves_both_databases_unchanged` |
+| 4.5 | `session_origin` 遇到四个取值之外的 `origin` 时返回 `null`，卡片照常返回 | `test_chat_session_with_unrecognized_origin_keeps_the_card` |
+| 4.5 | `trigger_fired_at_iso` 的算法在 `src/decisions/read_model.py` 里另有一份：导入 `agent_runs.py` 会在应用未加载时循环导入。两处的一致性由对照测试保证 | `test_fired_at_iso_matches_run_history_projection` |
+| 5.2 第 2 步 | 需要探测的条目超过 20 条时，先探最近暂停的（`paused_at_ms` 降序，再按 `id`）；标 `probe_skipped` 的是暂停最久的 | `test_probe_cap_skips_the_oldest_pauses` |
+| 5.2 第 3 步 | 连接中途断开等传输层错误与连接失败、超时同样处理：`gateway_unreachable`，并停止本次请求剩余的探测 | `test_transport_failures_are_unreachable_not_gone`、`test_unreachable_gateway_is_unknown_never_gone_and_stops_probing` |
+| 8.1 | `kind` 过滤不影响探测：`?kind=reminder` 这类请求仍会探测审批，顶层 `gateway` 反映这次探测的结果 | 未单独测试 |
+| 8.2 | 单来源读到上限时留下的行：提案按 `created_at` 升序，提醒按严重程度降序再按 `first_opened_at` 升序，派发按等待起点升序，聊天会话按 `id` 降序 | `test_source_cap_marks_truncated_and_has_more` 只验证条数和标记，不验证留下的是哪些 |

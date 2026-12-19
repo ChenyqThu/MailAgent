@@ -155,6 +155,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_DavMailReauthStartData_: SuccessEnvelopeDavMailReauthStartData
   SuccessEnvelope_DeadLetterDeleteResult_: SuccessEnvelopeDeadLetterDeleteResult
   SuccessEnvelope_DeadLetterRetryResult_: SuccessEnvelopeDeadLetterRetryResult
+  SuccessEnvelope_DecisionListData_: SuccessEnvelopeDecisionListData
   SuccessEnvelope_DeleteCachedResult_: SuccessEnvelopeDeleteCachedResult
   SuccessEnvelope_DeleteDraftResult_: SuccessEnvelopeDeleteDraftResult
   SuccessEnvelope_DraftPlanResult_: SuccessEnvelopeDraftPlanResult
@@ -3473,6 +3474,148 @@ export interface DeadLetterRetryResult {
   internal_id: number
   old_status: string
   new_status: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeDecisionListData {
+  status?: 'success'
+  schema_version?: number
+  data: DecisionListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface DecisionListData {
+  has_more: boolean
+  next_cursor: null
+  total: number
+  items: DecisionItemDto[]
+  sources: DecisionSourceStatusDto[]
+  gateway: 'reachable' | 'unreachable' | 'not_probed'
+  generated_at_ms: number
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface DecisionItemDto {
+  id: string
+  kind: 'review' | 'reminder' | 'answer' | 'approve'
+  bucket: 'waiting' | 'expired'
+  urgency: 'critical' | 'warn' | 'info'
+  waiting_since_ms: number
+  answerable: 'yes' | 'no' | 'unknown'
+  answerable_reason:
+    | (
+        | 'approval_expired'
+        | 'approval_gone'
+        | 'gateway_unreachable'
+        | 'probe_failed'
+        | 'approval_mismatch'
+        | 'session_missing'
+        | 'probe_skipped'
+      )
+    | null
+  matter: DecisionMatterRefDto | null
+  basis: DecisionBasisDto
+  answer_via: DecisionAnswerViaDto
+  source_ref: DecisionSourceRefDto
+  review: DecisionReviewDto | null
+  reminder: DecisionReminderDto | null
+  answer: DecisionAnswerDto | null
+  approve: DecisionApproveDto | null
+  [k: string]: unknown
+}
+export interface DecisionMatterRefDto {
+  public_id: string
+  title: string
+  priority: 'p0' | 'p1' | 'p2' | 'p3'
+  [k: string]: unknown
+}
+export interface DecisionBasisDto {
+  matter_version: number | null
+  anchored_matter_version: number | null
+  source_updated_at_ms: number | null
+  attempt: number | null
+  [k: string]: unknown
+}
+export interface DecisionAnswerViaDto {
+  route: 'matter_update_review' | 'matter_attention_triage' | 'matter_dispatch_answer' | 'approval_session'
+  matter_public_id: string | null
+  update_id: number | null
+  signal_id: number | null
+  dispatch_id: number | null
+  session_id: number | null
+  expected_version: number | null
+  [k: string]: unknown
+}
+export interface DecisionSourceRefDto {
+  table: 'matter_update' | 'matter_attention' | 'matter_item_dispatch' | 'async_jobs' | 'ai_chat_sessions'
+  row_id: number
+  [k: string]: unknown
+}
+export interface DecisionReviewDto {
+  update_id: number
+  summary: string | null
+  change_count: number
+  confidence: number | null
+  created_by_kind: 'user' | 'agent' | 'system'
+  agent_run_id: number | null
+  [k: string]: unknown
+}
+export interface DecisionReminderDto {
+  signal_id: number
+  attention_kind:
+    | 'wait_overdue'
+    | 'action_overdue'
+    | 'deadline_near'
+    | 'health_down'
+    | 'needs_review'
+    | 'run_failed'
+    | 'context_gap'
+  reason: DecisionAttentionReasonDto | null
+  recurrence_no: number
+  last_observed_at_ms: number
+  [k: string]: unknown
+}
+export interface DecisionAttentionReasonDto {
+  code: string
+  params: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface DecisionAnswerDto {
+  dispatch_id: number
+  item_id: number
+  item_title: string
+  item_kind: string
+  question: string | null
+  options: string[]
+  attempt_count: number
+  executor_id: string
+  [k: string]: unknown
+}
+export interface DecisionApproveDto {
+  approval_source: 'agent_run' | 'chat_session'
+  session_id: number | null
+  tool_name: string | null
+  destructive: boolean | null
+  paused_at_ms: number
+  job_id: number | null
+  agent_id: string | null
+  agent_title: string | null
+  run_state: ('paused_pending' | 'paused_expired') | null
+  trigger_kind: string | null
+  trigger_fired_at_iso: string | null
+  session_title: string | null
+  session_origin: ('interactive' | 'im' | 'team' | 'group') | null
+  [k: string]: unknown
+}
+export interface DecisionSourceStatusDto {
+  source: 'proposal' | 'attention' | 'dispatch' | 'agent_run' | 'chat_session'
+  status: 'ok' | 'failed' | 'disabled'
+  error_code: 'E_SOURCE_READ_FAILED' | null
+  truncated: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDeleteCachedResult {
