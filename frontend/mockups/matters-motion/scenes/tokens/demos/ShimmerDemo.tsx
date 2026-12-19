@@ -7,7 +7,7 @@ import { cn } from '@shared/lib/cn'
 
 import { RUN_REVIEW_PREP } from '../../../fixtures'
 import { useLabMotion } from '../../../lab'
-import { StepIcon } from './StepIcon'
+import { StepIcon } from '../../../parts/StepIcon'
 
 const STEPS = RUN_REVIEW_PREP.steps.slice(0, 3)
 

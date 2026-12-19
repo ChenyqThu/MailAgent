@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { cn } from '@shared/lib/cn'
 
 import { useLabMotion, useLabSequence } from '../../../lab'
-import { StepIcon, type StepIconState } from './StepIcon'
+import { StepIcon, type StepIconState } from '../../../parts/StepIcon'
 
 const STEPS = ['汇总相关邮件', '读 Notion 上的方案', '写议程和待决问题']
 

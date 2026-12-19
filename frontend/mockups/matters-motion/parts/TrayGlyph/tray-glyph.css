@@ -1,0 +1,10 @@
+/* 托盘图标：工作中的小环转动是可选的（animated），默认静止。 */
+.tg-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  rotate: -60deg;
+}
+.tg-root[data-spin='true'] .tg-spin {
+  animation: tg-spin calc(1100ms / var(--lab-speed, 1)) linear infinite;
+}
+@keyframes tg-spin { to { transform: rotate(360deg); } }
