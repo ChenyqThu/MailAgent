@@ -362,7 +362,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 
 - 共享组件自己用 `t()` 取文案，不从参数收文案。例外是数据字段（步骤标题、工作说明、工具显示名、卡片标题和选项文字）。
 - **`zh-CN` 文案逐字沿用原型现有的界面文字，不改措辞。** `en-US` 由实现包翻译。
-- 1A-1 改 `core.json`，加顶层键 `agentActivity`。1A-2b 新建 `decisions.json`、改两个 locale 的 `index.ts`，并在 `core.json` 的 `shortcutHelp` 下加牌堆键位标签。两个包按顺序做，不并行改 `core.json`。
+- 1A-1 改 `core.json`，加顶层键 `agentActivity`。1A-2a 新建 `decisions.json`（顶层键 `decisions`）、改两个 locale 的 `index.ts`，只放读模型映射用到的文案，这样映射用的键有测试保证存在；1A-2b 往 `decisions.json` 里加界面文案，并在 `core.json` 的 `shortcutHelp` 下加牌堆键位标签。1A-1 和 1A-2b 按顺序做，不并行改 `core.json`。
 - 现在没有顶层键叫 `agentActivity` 或 `decisions`。
 - 原型要在入口初始化 `@shared/i18n`，由 1A-3 做。
 - TSX 里不能写中文字面量（lint 规则 `no-cjk-literal-in-jsx`）。
@@ -437,8 +437,8 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 | 包 | 允许改的路径 |
 |---|---|
 | 1A-1 | `frontend/src/shared/agent-activity/**`（`types.ts` 只能按本契约补充）；`frontend/src/shared/lib/motion-tokens.ts`（只加 4.1 的四个另外导出）；`frontend/src/shared/components/ShimmerText.tsx`（只加可选的 `periodMs`）；`frontend/src/electron/renderer/styles/agent-activity.css`；`frontend/src/electron/renderer/index.css`（只加一行 `@import`）；`frontend/src/shared/i18n/locales/{zh-CN,en-US}/core.json`（只加 `agentActivity` 键）；`frontend/tests/shared/agent-activity/**`；`ShimmerText` 的现有测试（如需补用例） |
-| 1A-2a | `frontend/src/shared/decisions/` 下的逻辑文件：状态机、`toDecisionCard`、`useDecisionQueue`、版面缺省值以外的常量（`types.ts` 只能按本契约补充）；`frontend/tests/shared/decisions/**`。不碰组件、CSS、文案、键位表 |
-| 1A-2b | `frontend/src/shared/decisions/` 下的组件文件（牌面、牌堆、撤销条、版面缺省值）；`frontend/src/electron/renderer/styles/decisions.css`；`index.css`（只加一行 `@import`）；`frontend/src/shared/i18n/locales/{zh-CN,en-US}/decisions.json` 和两个 `index.ts`；`core.json` 的 `shortcutHelp` 下新增的牌堆键；`frontend/src/shared/keymap.ts`（只加 `decisions` 作用域）；`frontend/tests/shared/decisions/**` 里的界面测试 |
+| 1A-2a | `frontend/src/shared/decisions/` 下的逻辑文件：状态机、`toDecisionCard`、`useDecisionQueue`、键盘认领、版面缺省值以外的常量（`types.ts` 只能按本契约补充）；`frontend/src/shared/i18n/locales/{zh-CN,en-US}/decisions.json`（新建，只放读模型映射的文案）和两个 `index.ts`；`frontend/tests/shared/decisions/**`。不碰组件、CSS、键位表、`core.json` |
+| 1A-2b | `frontend/src/shared/decisions/` 下的组件文件（牌面、牌堆、撤销条、版面缺省值）；`frontend/src/electron/renderer/styles/decisions.css`；`index.css`（只加一行 `@import`）；`frontend/src/shared/i18n/locales/{zh-CN,en-US}/decisions.json`（加界面文案）；`core.json` 的 `shortcutHelp` 下新增的牌堆键；`frontend/src/shared/keymap.ts`（只加 `decisions` 作用域）；`frontend/tests/shared/decisions/**` 里的界面测试 |
 | 1A-3 | `frontend/mockups/matters-motion/**`，**不含** `scenes/chat/`（另一个包正在写） |
 
 并行的只有 1A-1 和 1A-2a：两者的路径不重叠。1A-2a 的状态机缺省时长要用 `DECK_TIMING_DEFAULTS`，而它由 1A-1 加进 `motion-tokens.ts`；1A-1 开工第一步先写这四个导出（两个包在同一个工作区，写完对方就能看到）；1A-2a 的测试一律显式传 `timing`，不依赖缺省值的具体数字。
