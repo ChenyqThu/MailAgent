@@ -56,7 +56,19 @@ MCP 客户端用一段 JSON 声明怎么拉起 server。把 `mailagent-mcp` 配�
 
 - **Claude Desktop**：写进 `claude_desktop_config.json` 的 `mcpServers`。
 - **Claude Code**：等价的 MCP server 注册。
-- `command` 若不在 PATH，用绝对路径 `./venv/bin/mailagent-mcp`。
+- `command` 若不在 PATH，用绝对路径：源码安装是 `./venv/bin/mailagent-mcp`；桌面 App（macOS）是 `/Applications/MailAgent.app/Contents/Resources/python/bin/mailagent-mcp`，Windows 是安装目录下 `resources\python\Scripts\mailagent-mcp.cmd`。
+- 较早的桌面 App 里这个文件的解释器路径指向构建机，直接执行会报 `No such file or directory`（exit 127，缺的是解释器，不是脚本本身）。升级后即可；升级前改用 App 内置的 Python：`command` 填 `…/Resources/python/bin/python3.11`，`args` 填 `["-m", "src.mcp.mailagent_mcp"]`。
+
+### 只连 URL 的客户端
+
+`mailagent-mcp` 只跑 stdio，需要客户端能拉起子进程。远程 / 容器里的 agent，以及配置里只接受 `sse` / `streamable-http` 的客户端（例如 OpenClaw），不要写 stdio 条目，直接连 serve-api 自带的 HTTP 端点：
+
+| 传输 | 地址 |
+|---|---|
+| Streamable HTTP | `<MAILAGENT_API_BASE>/mcp` |
+| HTTP + SSE（旧版） | `<MAILAGENT_API_BASE>/mcp/sse` |
+
+两者都用同一把 key，放在请求头 `Authorization: Bearer mak_…` 里。桌面 App 的「设置 → MCP 服务」可以按所选传输生成这段配置。
 
 :::caution[key 不进 repo]
 `MAILAGENT_AGENT_KEY` 是明文 `mak_…`。配置文件若入库 / 同步，请用客户端支持的 secret 注入方式，别把 key 提交进版本库。

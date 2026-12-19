@@ -86,6 +86,18 @@ exec "$HERE/python3.11" -B -P -c "from src.cli.main import app; app(prog_name='m
 WRAPPER
 chmod +x "$OUT/bin/mailagent"
 
+# 3.6 bin/mailagent-mcp 同款处理 (issue #81): pip 生成的 console script shebang 同样写死
+#     构建机 python3.11 绝对路径, 用户照文档跑 `mailagent-mcp` 必报 exit 127 (解释器缺失,
+#     极易误判为安装损坏)。换成同款自定位 wrapper; -B/-P 理由同上。
+cat > "$OUT/bin/mailagent-mcp" <<'WRAPPER'
+#!/bin/sh
+# 自定位 launcher (打包可重定位) —— 由 build-python-venv.sh 生成, 勿手改。
+# -B / -P: 同 bin/mailagent (sealed bundle 禁写 .pyc; 防 cwd 下 src/ 遮蔽后端包)。
+HERE="$(cd "$(dirname "$0")" && pwd)"
+exec "$HERE/python3.11" -B -P -c "from src.mcp.mailagent_mcp import main; main()" "$@"
+WRAPPER
+chmod +x "$OUT/bin/mailagent-mcp"
+
 # 4. 瘦身 (去测试/缓存/不需要的 stdlib 子树)
 find "$OUT" -type d -name "__pycache__" -prune -exec rm -rf {} + 2>/dev/null || true
 find "$OUT" -type f -name "*.pyc" -delete 2>/dev/null || true
@@ -169,5 +181,16 @@ NOTION_TOKEN=_smoke EMAIL_DATABASE_ID=_smoke USER_EMAIL=smoke@example.com \
   "$OUT/bin/mailagent" --help >/dev/null \
   || { echo "[build-python-venv] 自检失败: mailagent wrapper 调用链不通" >&2; exit 1; }
 echo "  wrapper + CLI import 链 OK"
+
+# 5.1 mailagent-mcp wrapper 自检 (issue #81): 不给 key 时 main() 应以 exit 2 拒绝启动;
+#     解释器路径坏了是 exit 127, import 链坏了是 exit 1 —— 只认 2 才算调用链通。
+echo "[build-python-venv] 自检 (经 wrapper 跑 mailagent-mcp, 无 key 应 exit 2) ..."
+set +e
+env -u MAILAGENT_AGENT_KEY "$OUT/bin/mailagent-mcp" </dev/null >/dev/null 2>&1
+MCP_RC=$?
+set -e
+[ "$MCP_RC" -eq 2 ] \
+  || { echo "[build-python-venv] 自检失败: mailagent-mcp wrapper 调用链不通 (exit $MCP_RC)" >&2; exit 1; }
+echo "  mailagent-mcp wrapper OK"
 
 echo "[build-python-venv] 完成: $OUT ($(du -sh "$OUT" | cut -f1))"

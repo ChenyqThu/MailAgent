@@ -243,6 +243,20 @@ set PYTHONIOENCODING=utf-8
 '@
 Set-Content -Path (Join-Path $ScriptsDir 'mailagent.cmd') -Value $wrapperBody -Encoding ASCII
 
+# 3.7 mailagent-mcp.cmd (issue #81, 镜像 .sh §3.6): pip 生成的 Scripts\mailagent-mcp.exe
+#     launcher 内嵌构建机 python.exe 绝对路径, 拷到用户机即失效。给 MCP 客户端一个
+#     自定位入口; 无 key 时 main() 以 exit 2 拒绝启动 (自检见 §5d)。
+$mcpWrapperBody = @'
+@echo off
+rem 自定位 MCP stdio launcher (打包可重定位) — 由 build-python-venv.ps1 生成, 勿手改。
+rem -B / -P / UTF-8 stdio: 同 mailagent.cmd。
+setlocal
+set PYTHONUTF8=1
+set PYTHONIOENCODING=utf-8
+"%~dp0..\python.exe" -B -P -c "from src.mcp.mailagent_mcp import main; main()" %*
+'@
+Set-Content -Path (Join-Path $ScriptsDir 'mailagent-mcp.cmd') -Value $mcpWrapperBody -Encoding ASCII
+
 # 4. 瘦身 (镜像 .sh §4: 测试/缓存/tkinter/pip; win 无 strip 步 — PE 无对应工具链, 跳过)
 Write-Host '[build-python-venv.ps1] 瘦身 (__pycache__ / *.pyc / tkinter / pip / tests) ...'
 Get-ChildItem -Path $Out -Recurse -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue |
@@ -311,6 +325,12 @@ try {
     & $Py -B -P -c "import pythoncom, win32com.client, win32api; print('pywin32 OK')"
     if ($LASTEXITCODE -ne 0) { throw '[build-python-venv.ps1] 自检失败: pywin32 dll 落位后 import pythoncom 仍不通' }
   }
+  # 5d. Scripts\mailagent-mcp.cmd (issue #81): 无 key 时 main() 应 exit 2 拒绝启动;
+  #     解释器/路径坏是其他码, import 链坏是 1 —— 只认 2。重定向放 cmd 内, 免 PS 5.1
+  #     把原生 stderr 当错误记录。
+  Remove-Item Env:MAILAGENT_AGENT_KEY -ErrorAction SilentlyContinue
+  & cmd /c "`"$(Join-Path $ScriptsDir 'mailagent-mcp.cmd')`" <nul >nul 2>&1"
+  if ($LASTEXITCODE -ne 2) { throw "[build-python-venv.ps1] 自检失败: Scripts\mailagent-mcp.cmd wrapper 不通 (exit $LASTEXITCODE)" }
 } finally {
   Remove-Item Env:NOTION_TOKEN, Env:EMAIL_DATABASE_ID, Env:USER_EMAIL -ErrorAction SilentlyContinue
 }
