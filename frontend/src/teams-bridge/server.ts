@@ -65,6 +65,7 @@ import {
   refreshGraphToken,
   syncAuthStateFromSession
 } from './auth/token-refresh'
+import { getPushStatus, reconcilePushChannel } from './push/push-channel'
 import { createError, httpStatusForErrorCode, type BridgeError } from './types/errors'
 import type { Result } from './types/result'
 import type { PriorityLane } from './types/teams'
@@ -254,6 +255,7 @@ export async function handleBridgeRequest(
 
     if (method === 'POST' && pathname === '/internal/v1/sync/pause') {
       getScheduler().setSyncPaused(true)
+      void reconcilePushChannel()
       await writePersistedBridgeConfig({ syncPaused: true }).catch(() => undefined)
       sendOk(res, buildHealthPayload())
       return
@@ -261,8 +263,14 @@ export async function handleBridgeRequest(
 
     if (method === 'POST' && pathname === '/internal/v1/sync/resume') {
       getScheduler().setSyncPaused(false)
+      void reconcilePushChannel()
       await writePersistedBridgeConfig({ syncPaused: false }).catch(() => undefined)
       sendOk(res, buildHealthPayload())
+      return
+    }
+
+    if (method === 'GET' && pathname === '/internal/v1/push/status') {
+      sendOk(res, getPushStatus())
       return
     }
 

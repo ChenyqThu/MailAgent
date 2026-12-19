@@ -93,6 +93,57 @@ async def test_opening_teams_cuts_short_a_background_wait(
     await asyncio.wait_for(waiting, timeout=2.0)
 
 
+def _push_bridge(push: dict) -> TeamsBridgeClient:
+    """Bridge whose push status is whatever ``push`` holds right now; an empty dict is an old bridge."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/internal/v1/push/status"
+        if not push:
+            return httpx.Response(404, json={"ok": False, "error": {"code": "NOT_FOUND"}})
+        return httpx.Response(200, json={"ok": True, "data": push})
+
+    return TeamsBridgeClient(port=18790, token="tok", transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.asyncio
+async def test_push_cuts_short_a_wait_and_bursts_share_one_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, worker = _idle_worker(tmp_path)
+    push = {"connected": True, "seq": 100}
+    worker.bridge = _push_bridge(push)
+    monkeypatch.setattr(sync_worker, "_ACTIVITY_CHECK_SEC", 0.01)
+    monkeypatch.setattr(sync_worker, "PUSH_SYNC_MIN_GAP_SEC", 0.3)
+    await asyncio.wait_for(worker._wait_for_next_cycle(), timeout=2.0)
+
+    push["seq"] = 105
+    waiting = asyncio.create_task(worker._wait_for_next_cycle())
+    await asyncio.sleep(0.1)
+    assert not waiting.done()
+    push["seq"] = 108
+    await asyncio.wait_for(waiting, timeout=2.0)
+
+    waiting = asyncio.create_task(worker._wait_for_next_cycle())
+    await asyncio.sleep(0.5)
+    assert not waiting.done()
+    push["seq"] = 109
+    await asyncio.wait_for(waiting, timeout=2.0)
+
+
+@pytest.mark.asyncio
+async def test_polling_continues_when_push_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, worker = _idle_worker(tmp_path)
+    worker.bridge = _push_bridge({})
+    monkeypatch.setattr(sync_worker, "_ACTIVITY_CHECK_SEC", 0.01)
+    monkeypatch.setattr(sync_worker, "POLL_INTERVAL_BACKGROUND_SEC", 0.2)
+
+    started = time.monotonic()
+    await asyncio.wait_for(worker._wait_for_next_cycle(), timeout=2.0)
+    assert time.monotonic() - started >= 0.2
+
+
 @pytest.mark.asyncio
 async def test_sync_worker_zero_outbound_when_disabled_paused_or_unauth(tmp_path: Path) -> None:
     calls: list[str] = []

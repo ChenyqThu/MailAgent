@@ -60,6 +60,17 @@ export const CIRCUIT_BREAKER_THRESHOLD = 3
 export const CIRCUIT_BREAKER_OPEN_MS = 15 * 60 * 1000 // 15 minutes
 export const MAX_BACKOFF_CAP_MS = 15 * 60 * 1000
 
+// Push channel (Trouter)
+export const PUSH_PING_INTERVAL_MS = 30_000
+export const PUSH_SILENCE_LIMIT_MS = 100_000
+export const PUSH_CONNECT_TIMEOUT_MS = 20_000
+export const PUSH_ROTATE_MS = 40 * 60 * 1000
+export const PUSH_STABLE_MS = 60_000
+export const PUSH_REGISTRATION_TTL_SEC = 3600
+export const PUSH_BASE_BACKOFF_MS = 2_000
+export const PUSH_MAX_BACKOFF_MS = 5 * 60 * 1000
+export const PUSH_TOKEN_REJECTED_RETRY_MS = 15 * 60 * 1000
+
 // User Identity
 export const MRI_TYPE_PREFIX = '8:'
 export const ORGID_PREFIX = 'orgid:'
@@ -96,7 +107,8 @@ export const ALLOWED_CREDENTIAL_EXACT_HOSTS = new Set<string>([
   'api.spaces.skype.com',
   'chatsvcagg.teams.microsoft.com',
   'presence.teams.microsoft.com',
-  'ic3.teams.office.com'
+  'ic3.teams.office.com',
+  'go.trouter.teams.microsoft.com'
 ])
 
 /** Suffix-anchored wildcard allowlisted credential hosts (M0 S1, S4; P0 #4). */

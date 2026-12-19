@@ -138,6 +138,7 @@ All outbound Microsoft API requests in the bridge traverse a single `OutboundSch
   - Concurrency cap: **`maxConcurrent = 2`** globally, with **`1` slot strictly reserved for `P0_INTERACTIVE`** (`P1 + P2` may hold at most `1` active in-flight request).
   - `P2_BACKFILL` secondary limiter: **`0.2 req/s`** (`1 req / 5000 ms`, `burst = 1`), yielding whenever `P0` or `P1` queue is non-empty. Initial backfill budget: `600` requests spread over `>= 2h`.
   - `P1_DELTA` polling intervals: `15s` foreground-Teams / `30s` foreground-other / `60s` background / `300s` idle-or-battery / `0` sleep; only fetch `syncState` for conversations whose `lastMessageTime` or `version` changed.
+  - A push (see "Push Channel" below) starts the next cycle early, at most once per `10s`. The polling intervals do not change while push is connected.
   - Per-host minimum spacing: configurable per API family (`chatsvc`, `csa`, `mt`, `substrate`, `asm`, `graph`).
 
 #### Retry & Error Classification Policy (Fixes `#93`, `#105`, duplicate-send bug)
@@ -169,6 +170,7 @@ Every outbound `fetch` carrying Teams credentials (`Authorization`, `Authenticat
     - `authsvc.teams.microsoft.com`
     - `api.spaces.skype.com`
     - `chatsvcagg.teams.microsoft.com`, `presence.teams.microsoft.com`, `ic3.teams.office.com`
+    - `go.trouter.teams.microsoft.com` (push channel; the WebSocket URL is validated in its `https:` form)
   - Suffix-anchored wildcard hosts (must have non-empty subdomain label):
     - `*.ng.msg.teams.microsoft.com` (e.g., `amer.ng.msg.teams.microsoft.com`)
     - `*.asyncgw.teams.microsoft.com` (e.g., `as-prod.asyncgw.teams.microsoft.com`, `us-prod.asyncgw.teams.microsoft.com` — AMS inline images / transcripts)
@@ -176,6 +178,15 @@ Every outbound `fetch` carrying Teams credentials (`Authorization`, `Authenticat
     - `*.sharepoint.com`, `*.sharepoint-df.com` (tenant SharePoint/OneDrive downloads, e.g., `tplinkglobal.sharepoint.com`, `tplinkglobal-my.sharepoint.com`)
   - **Public / Non-Credentialed Hosts:** `statics.teams.cdn.office.net` (public emoji/static assets) and any external links in messages MUST NEVER receive Teams credentials.
 - Any URL failing allowlist validation throws `HOST_NOT_ALLOWED` without leaving the machine.
+
+#### Push Channel (Trouter)
+Source: `teams-bridge/push/`. Protocol and evidence: `trouter-probe-results.md`.
+- Receive-only WebSocket. It only tells `TeamsSyncWorker` that a new message exists; messages still enter the database through the normal delta sync. Message edits, typing and read receipts are ignored.
+- Open only while `authState = OK` and sync is not paused. Closing (pause, sign-out, shutdown) sends one `DELETE` to remove the endpoint; an endpoint that could not be removed expires within 1 h.
+- Registers for chat only, never for calls, and always reports itself `inactive`.
+- Access token for `https://ic3.teams.office.com/.default`, requested without `offline_access`, kept in memory only. The stored refresh token is not rotated, and a rejected token does not change `authState`.
+- Reconnects every `40 min` with the same endpoint ID, which renews the registration (1 h) and the token (about 90 min). Reconnects after `100s` without data. Backoff `2s` to `5 min`; a rejected token is retried every `15 min`, or at once when the session is renewed.
+- Bypasses `OutboundScheduler`, so that throttling of the push service cannot pause polling or trip the circuit breaker. Same host allowlist and `redirect: 'manual'`.
 
 #### 20-Hour Proactive Token Refresh (#101)
 - Store `refreshTokenIssuedAtMs` and `lastCoreRefreshAtMs` in `session-state.enc`.
@@ -217,8 +228,9 @@ Every request MUST include `X-MailAgent-Local-Token`. Every response returns JSO
 | Method & Path | Priority | Caller | Purpose & Payload / Query Contract |
 |---|---|---|---|
 | `GET /internal/v1/health` | Local | Electron, `serve`, `serve-api` | No outbound network. Returns `{ status: 'ok', authState, syncPaused, circuitState, circuitResetAtMs, account: { tenantId, userMri, email, displayName, region }, lastRefreshAtMs, nextProactiveRefreshAtMs, scheme, queueDepth: { p0, p1, p2 } }`. |
-| `POST /internal/v1/sync/pause` | Local | Electron, `serve-api` | Sets `syncPaused=true`; immediately aborts/rejects queued `P1`/`P2` (and blocks new outbound sync calls with `SYNC_PAUSED`). Persisted across restarts. |
-| `POST /internal/v1/sync/resume` | Local | Electron, `serve-api` | Sets `syncPaused=false`; resumes scheduler. |
+| `POST /internal/v1/sync/pause` | Local | Electron, `serve-api` | Sets `syncPaused=true`; immediately aborts/rejects queued `P1`/`P2` (and blocks new outbound sync calls with `SYNC_PAUSED`). Closes the push channel (one unregister request). Persisted across restarts. |
+| `POST /internal/v1/sync/resume` | Local | Electron, `serve-api` | Sets `syncPaused=false`; resumes scheduler and reopens the push channel. |
+| `GET /internal/v1/push/status` | Local | `serve` | No outbound network. Returns `{ connected: boolean, seq: number }`. `seq` changes when a message arrived or may have been missed; it carries no other meaning and never repeats after a bridge restart. |
 | `GET /internal/v1/auth/status` | Local | Electron, `serve-api` | Returns token expiry metadata (never raw tokens!), `hasSession`, `authState`, `capabilities: { messaging, calendar, substrate, graph }`, `legacyDirExists`. |
 | `POST /internal/v1/auth/login` | `P0` | Electron | Triggers `TeamsAuthBrowser.interactiveLogin()`, encrypts & saves `session-state.enc`, returns sanitized account profile. |
 | `POST /internal/v1/auth/refresh` | `P0` | Electron, `serve` | Body `{ forceBrowser?: boolean, resource?: 'core' \| 'graph' }`. Serializes refresh; returns updated expiry metadata. |

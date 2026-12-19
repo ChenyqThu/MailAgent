@@ -26,6 +26,7 @@ const TOKEN_ENDPOINT = 'https://login.microsoftonline.com/{tenantId}/oauth2/v2.0
 const AUTHSVC_ENDPOINT = 'https://authsvc.teams.microsoft.com/v1.0/authz'
 const GRAPH_RESOURCE = 'MicrosoftGraph'
 const REFRESH_TIMEOUT_MS = 10_000
+const PUSH_SCOPE = 'https://ic3.teams.office.com/.default'
 
 const REFRESH_SCOPES = [
   {
@@ -226,6 +227,26 @@ async function refreshAccessToken(
       )
     )
   }
+}
+
+/**
+ * Access token for the Trouter push channel. It is returned to the caller only: without
+ * offline_access there is no refresh token to rotate, so the stored session stays untouched.
+ */
+export async function fetchPushAccessToken(): Promise<Result<string, BridgeError>> {
+  const state = readSessionState()
+  if (!state) {
+    return err(createError('AUTH_REQUIRED', 'No session state found; sign-in required.'))
+  }
+  const extracted = extractMsalCacheInfo(state)
+  if ('missing' in extracted) {
+    return err(
+      createError('AUTH_REQUIRED', `No MSAL refresh token found in session state (${extracted.missing}).`)
+    )
+  }
+  const { tenantId, clientId, refreshToken } = extracted.cacheInfo
+  const result = await refreshAccessToken(tenantId, clientId, refreshToken, PUSH_SCOPE, false)
+  return result.ok ? ok(result.value.access_token) : result
 }
 
 async function exchangeSkypeToken(

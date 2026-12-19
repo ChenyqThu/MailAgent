@@ -41,6 +41,7 @@ from src.teams.constants import (
     POLL_INTERVAL_FOREGROUND_OTHER_SEC,
     POLL_INTERVAL_FOREGROUND_TEAMS_SEC,
     POLL_INTERVAL_IDLE_OR_BATTERY_SEC,
+    PUSH_SYNC_MIN_GAP_SEC,
     SMALL_GROUP_MEMBER_LIMIT,
 )
 from src.teams.db import teams_db_for
@@ -373,6 +374,8 @@ class TeamsSyncWorker:
         self._stop = asyncio.Event()
         self._was_sleeping = False
         self._last_quiet_reconcile_ms: Optional[int] = None
+        self._handled_push_seq: Optional[int] = None
+        self._last_push_sync: Optional[float] = None
 
     @property
     def repo(self) -> TeamsRepository:
@@ -502,15 +505,30 @@ class TeamsSyncWorker:
             logger.debug(f"[teams-sync] failed reading activity state: {exc}")
         return ACTIVITY_STATE_BACKGROUND
 
+    async def _take_push_signal(self) -> bool:
+        """True once for each batch of pushes the bridge received since the last one taken."""
+        now = time.monotonic()
+        if self._last_push_sync is not None and now - self._last_push_sync < PUSH_SYNC_MIN_GAP_SEC:
+            return False
+        try:
+            seq = (await self.bridge.get_push_status()).get("seq")
+        except TeamsBridgeError:
+            return False
+        if seq == self._handled_push_seq:
+            return False
+        self._handled_push_seq = seq
+        self._last_push_sync = now
+        return True
+
     async def _wait_for_next_cycle(self) -> None:
-        """Wait out the poll interval, re-reading it so opening Teams shortens a wait in progress."""
+        """Wait out the poll interval, cut short by a push or by the user opening Teams."""
         started = time.monotonic()
         while not self._stop.is_set():
             interval = compute_poll_interval(self.activity_state_provider())
             if interval is None:
                 return
             remaining = interval - (time.monotonic() - started)
-            if remaining <= 0:
+            if remaining <= 0 or await self._take_push_signal():
                 return
             try:
                 await asyncio.wait_for(

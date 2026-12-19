@@ -203,6 +203,9 @@ class TeamsBridgeClient:
     async def get_auth_status(self) -> dict[str, Any]:
         return await self._request_json("GET", "/internal/v1/auth/status")
 
+    async def get_push_status(self) -> dict[str, Any]:
+        return await self._request_json("GET", "/internal/v1/push/status")
+
     async def pause_sync(self) -> dict[str, Any]:
         return await self._request_json("POST", "/internal/v1/sync/pause")
 

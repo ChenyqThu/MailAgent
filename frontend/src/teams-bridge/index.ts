@@ -32,6 +32,7 @@ import {
   stopProactiveRefreshTimer,
   syncAuthStateFromSession
 } from './auth/token-refresh'
+import { reconcilePushChannel, startPushChannel, stopPushChannel } from './push/push-channel'
 import { setBridgeLocalToken, setBridgeStartupNonce, startBridgeServer } from './server'
 import { createError, type BridgeError } from './types/errors'
 import { err, ok, type Result } from './types/result'
@@ -133,6 +134,7 @@ async function requestBrowserAuth(
 
 async function shutdown(): Promise<void> {
   stopProactiveRefreshTimer()
+  await stopPushChannel()
   if (devTokenWritten) {
     await unlinkDevTokenFile()
     devTokenWritten = false
@@ -172,6 +174,7 @@ export async function bootstrapTeamsBridge(): Promise<void> {
 
   setAuthStateListener((authState, reason) => {
     postToParent(parentPort, { type: 'auth-state-changed', authState, reason })
+    void reconcilePushChannel()
   })
 
   const startWithSecrets = async (msg: InitSecretsMessage): Promise<void> => {
@@ -281,6 +284,7 @@ export async function bootstrapTeamsBridge(): Promise<void> {
     startProactiveRefreshTimer({
       isPaused: () => getScheduler().isSyncPaused()
     })
+    void startPushChannel()
 
     postToParent(parentPort, {
       type: 'bridge-listening',

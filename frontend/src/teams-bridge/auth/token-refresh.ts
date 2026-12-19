@@ -30,7 +30,7 @@ import {
   saveSessionState
 } from './session-store'
 import { extractGraphToken, extractSubstrateToken, getValidGraphToken } from './token-extractor'
-import { refreshTokensViaHttp } from './token-refresh-http'
+import { fetchPushAccessToken, refreshTokensViaHttp } from './token-refresh-http'
 
 export type SilentBrowserRefreshFn = (
   currentState: TeamsSessionState | null,
@@ -264,6 +264,16 @@ export function refreshGraphToken(): Promise<Result<string, BridgeError>> {
 
     return first
   })
+}
+
+/**
+ * Waits for queued refreshes so it uses the latest stored refresh token, but does not join the
+ * queue: a slow push token request must not delay the refresh that polling depends on.
+ */
+export function acquirePushToken(isPaused: () => boolean): Promise<Result<string, BridgeError>> {
+  return refreshQueue.then(() =>
+    isPaused() ? err(createError('SYNC_PAUSED', 'Teams sync is paused')) : fetchPushAccessToken()
+  )
 }
 
 /**

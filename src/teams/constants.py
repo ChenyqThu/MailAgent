@@ -120,6 +120,10 @@ POLL_INTERVAL_FOREGROUND_OTHER_SEC: float = 30.0
 POLL_INTERVAL_BACKGROUND_SEC: float = 60.0
 POLL_INTERVAL_IDLE_OR_BATTERY_SEC: float = 300.0
 
+# Pushes closer together than this share one sync. A cycle costs about 3 requests, so a busy chat
+# uses at most 18 of the bridge's 30 requests per minute.
+PUSH_SYNC_MIN_GAP_SEC: float = 10.0
+
 ACTIVITY_STATE_FOREGROUND_TEAMS: str = "foreground_teams"
 ACTIVITY_STATE_FOREGROUND_OTHER: str = "foreground_other"
 ACTIVITY_STATE_BACKGROUND: str = "background"

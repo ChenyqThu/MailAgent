@@ -24,6 +24,7 @@ import {
   refreshGraphToken,
   setSessionUpdatedHook
 } from '../auth/token-refresh'
+import { retryPushChannel } from '../push/push-channel'
 import { createError, type BridgeError } from '../types/errors'
 import { err, ok, type Result } from '../types/result'
 import type { MessageAuth, RegionConfig } from '../types/teams'
@@ -106,6 +107,7 @@ export function clearRegionCache(): void {
 setSessionUpdatedHook(() => {
   clearRegionCache()
   graphUnavailable = undefined
+  retryPushChannel()
 })
 
 export function getRegionConfig(): RegionConfig | null {
