@@ -119,19 +119,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/pip
-          key: pip-${{ runner.os }}-py${{ steps.pbs.outputs.pyver }}-${{ hashFiles('requirements.txt', 'pyproject.toml') }}
+          key: pip-${{ runner.os }}-py${{ steps.pbs.outputs.pyver }}-${{ hashFiles('requirements.lock.txt', 'pyproject.toml') }}
           restore-keys: |
             pip-${{ runner.os }}-py${{ steps.pbs.outputs.pyver }}-
 
       - name: Install backend deps
-        # 运行时依赖在 requirements.txt (pyproject [project] 无 dependencies 键);
-        # extras: dev=pytest 栈, cli=typer 栈, api=fastapi/httpx (tests/api + tests/events
-        # 的 TestClient 需要)。memory extra (mem0/faiss ~150MB) 不装 — mem0_engine 顶层
-        # 懒加载, tests/memory 全 mock, 干净 venv 实测绿。
+        # 与 build-python-venv.sh 装进 .app 的是同一份锁, 测的就是发布的依赖版本; 按
+        # requirements.txt 的范围解析会装到 PyPI 最新版, 上游一发版 CI 就可能无故变红。
+        # dev extra = pytest 栈, 不进包。
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -e ".[cli,dev,api]"
+          pip install -r requirements.lock.txt
+          pip install -e ".[dev]"
 
       - name: Ruff lint (src)
         run: python -m ruff check src
