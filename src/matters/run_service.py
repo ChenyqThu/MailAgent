@@ -21,7 +21,7 @@ import json
 import os
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence
 
 import httpx
 from loguru import logger
@@ -59,6 +59,11 @@ MATTER_FOLLOWUP_JOB_TYPE = "matter_followup"
 #: 行动项**，不是重写这件事的授权。autonomous 档落库即采纳，这条边界因此是无人值守能改到
 #: 什么的实际半径，不是产品口味。
 ITEM_RUN_CHANGE_KINDS = frozenset({"fact", "inference", "action", "resource", "progress"})
+
+#: 允许走 `propose_system_update`（不绑定运行的系统提案）的来源。封闭集合：来源同时是
+#: 提案行的 `created_by_id`、事件的 `actor_id` 和 `source`，集合之外的一律拒绝。
+#: 时间线的事件来源文案闸会抽这个集合，新增来源要同时补 `matters.eventSource` 文案。
+SYSTEM_PROPOSAL_SOURCES = frozenset({"teams_digest", "teams_transcript"})
 
 #: 通知中心行的 `source` 值（design §2.3 的信源枚举）。
 #: 🔴 写成常量而不是字面量是有原因的：时间线 i18n 闸
@@ -848,6 +853,79 @@ class MatterRunService(MatterService):
         self._publish_update_notification(
             str(matter["public_id"]), str(matter["title"]), update_id, summary
         )
+        return {"update_id": update_id, "dropped": dropped}
+
+    def propose_system_update(
+        self,
+        public_id: str,
+        *,
+        source: str,
+        dedupe_key: str,
+        proposal: Mapping[str, Any],
+        citations: Sequence[Mapping[str, Any]],
+        event_payload: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """不绑定运行的系统提案落库（Teams 会话摘要 / 会议纪要）。**只产出待审提案**。
+
+        `proposal` 至少含 `summary` 和 `changes`，整份原样存进 `original_proposal_json`；
+        摘要、纪要的文本是不可信内容，这里只当提案正文存，不据此做任何决定。
+        幂等以事件的 `dedupe_key` 为准：同一个键再调一次不写任何东西、不广播。
+        不推进 matter.version（提案不是事项本身的变更，同 `propose_update`）。
+        """
+        if source not in SYSTEM_PROPOSAL_SOURCES:
+            raise MatterError("E_INVALID_ARG", f"unsupported system proposal source: {source!r}")
+        dedupe_key = self._dedupe(dedupe_key)
+        now = self.clock_ms()
+        with self._transaction() as conn:
+            if self.repository.find_event(conn, dedupe_key) is not None:
+                return {"update_id": None, "dropped": []}
+            matter = self._require_matter(conn, public_id)
+            raw_changes = [
+                dict(change)
+                for change in (proposal.get("changes") or [])
+                if isinstance(change, Mapping)
+            ]
+            validated, dropped = self._validate_changes(conn, matter, raw_changes)
+            summary = self._optional_text(proposal.get("summary"))
+            if dropped:
+                logger.warning(
+                    f"[matter-proposal] {source} dropped changes "
+                    f"matter={public_id} dedupe_key={dedupe_key}: {dropped}"
+                )
+            if not validated and summary is None:
+                return {"update_id": None, "dropped": dropped}
+            from_event_id, to_event_id = self._proposal_event_bounds(conn, int(matter["id"]))
+            update_id = self.repository.insert_update(
+                conn,
+                {
+                    "matter_id": matter["id"],
+                    "review_status": "pending",
+                    "summary": summary,
+                    "from_event_id": from_event_id,
+                    "to_event_id": to_event_id,
+                    "anchored_matter_version": int(matter["version"]),
+                    "original_proposal_json": self._dump(dict(proposal)),
+                    "changes_json": self._dump(validated),
+                    "citations_json": self._dump([dict(c) for c in citations]),
+                    "confidence": None,
+                    "agent_run_id": None,
+                    "created_by_kind": "system",
+                    "created_by_id": source,
+                    "created_at": now,
+                },
+            )
+            self._append_event(
+                conn,
+                matter_id=matter["id"],
+                kind=UPDATE_PROPOSED,
+                actor=Actor(kind="system", actor_id=source),
+                source=source,
+                dedupe_key=dedupe_key,
+                reason=None,
+                update_id=update_id,
+                payload={**event_payload, "update_id": update_id},
+                happened_at=now,
+            )
         return {"update_id": update_id, "dropped": dropped}
 
     # ── 行动项派发 run 的交付（task 08-25 批次 3）───────────────────────────────────

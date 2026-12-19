@@ -1560,7 +1560,10 @@
       "matter_review": "提案评审",
       "matter_agenda": "关注巡检",
       "matter_retry": "失败重试",
-      "mcp": "外部 Agent（MCP）"
+      "mcp": "外部 Agent（MCP）",
+      "thread_subscription": "线程订阅",
+      "teams_digest": "Teams 会话摘要",
+      "teams_transcript": "Teams 会议纪要"
     },
     "errors": {
       "childNotFound": "要修改的内容已经不存在，可能刚被删除。",

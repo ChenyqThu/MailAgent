@@ -1128,10 +1128,26 @@ describe('locale 覆盖', () => {
         }
       }
     }
+    // Teams 会话摘要 / 会议纪要的提案来源由 src/teams/ 传进服务层，而那个目录里的 source=
+    // 大多不是事件来源，不能整目录扫 —— 改抽服务层里允许的系统来源封闭集合。
+    const runService = readFileSync(
+      resolve(__dirname, '../../../src/matters/run_service.py'),
+      'utf-8'
+    )
+    const systemSources = runService.match(
+      /^SYSTEM_PROPOSAL_SOURCES\s*=\s*frozenset\(\{([^}]*)\}\)/m
+    )
+    expect(systemSources, 'run_service.py 里找不到 SYSTEM_PROPOSAL_SOURCES').not.toBeNull()
+    for (const [, value] of (systemSources?.[1] ?? '').matchAll(/["']([a-z][a-z0-9_]*)["']/g)) {
+      sources.add(value)
+    }
     // 🔴 抽取器抽空时下面的循环会零轮通过 —— 那是最坏的失效形态。
     expect(sources.size).toBeGreaterThanOrEqual(4)
     expect(sources).toContain('agent_run')
     expect(sources).toContain('mcp')
+    expect(sources).toContain('thread_subscription')
+    expect(sources).toContain('teams_digest')
+    expect(sources).toContain('teams_transcript')
     for (const source of sources) {
       for (const [locale, bundle] of [
         ['zh-CN', zh],

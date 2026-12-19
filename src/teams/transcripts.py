@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import time
@@ -20,15 +19,14 @@ from typing import Any, Mapping, Optional, Sequence
 
 from loguru import logger
 
-from src.matters.events import UPDATE_PROPOSED
 from src.matters.models import (
-    MatterActorKind,
     MatterChangeKind,
     MatterProgressKind,
     MatterUpdateReviewStatus,
 )
 from src.matters.repository import MatterRepository
 from src.matters.resource_identity import EMAIL_PROVIDER, TEAMS_PROVIDER
+from src.matters.run_service import MatterRunService
 from src.teams.bridge_client import TeamsBridgeClient, TeamsBridgeError
 from src.teams.normalizer import (
     canonical_conversation_id,
@@ -379,8 +377,7 @@ class TeamsTranscriptService:
             "sources": [],
         }
 
-        created: list[dict[str, Any]] = []
-        with self.matter_repository.transaction() as conn:
+        with self.matter_repository.connect() as conn:
             has_matter_tables = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='matter_update'"
             ).fetchone()
@@ -388,86 +385,43 @@ class TeamsTranscriptService:
                 return []
 
             matters = self._find_linked_open_matters(conn, thread_id=thread_id, ical_uids=ical_uids)
-            for matter in matters:
-                matter_id = int(matter["id"])
-                dedupe_key = f"msteams:transcript_proposal:{matter_id}:{int(transcript_id)}"
-                already = conn.execute(
-                    "SELECT id FROM matter_event WHERE dedupe_key = ? LIMIT 1",
-                    (dedupe_key,),
-                ).fetchone()
-                if already is not None:
-                    continue
 
-                from_row = conn.execute(
-                    "SELECT to_event_id FROM matter_update WHERE matter_id=? "
-                    "AND review_status='accepted' "
-                    "ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC LIMIT 1",
-                    (matter_id,),
-                ).fetchone()
-                to_row = conn.execute(
-                    "SELECT id FROM matter_event WHERE matter_id=? ORDER BY id DESC LIMIT 1",
-                    (matter_id,),
-                ).fetchone()
-                from_event_id = from_row["to_event_id"] if from_row else None
-                to_event_id = int(to_row["id"]) if to_row else None
-
-                changes = [change_entry]
-                raw_payload = {
-                    "summary": summary,
-                    "changes": changes,
-                    "transcript_id": int(transcript_id),
-                    "thread_id": thread_id,
-                }
-                update_id = self.matter_repository.insert_update(
-                    conn,
-                    {
-                        "matter_id": matter_id,
-                        "review_status": MatterUpdateReviewStatus.PENDING.value,
+        # 每个事项各自一笔服务层事务：一个失败只记日志，其余照常；去重键保证重跑不重复写。
+        service = MatterRunService(self.matter_repository, clock_ms=lambda: ts)
+        created: list[dict[str, Any]] = []
+        for matter in matters:
+            matter_id = int(matter["id"])
+            try:
+                result = service.propose_system_update(
+                    str(matter["public_id"]),
+                    source="teams_transcript",
+                    dedupe_key=f"msteams:transcript_proposal:{matter_id}:{int(transcript_id)}",
+                    proposal={
                         "summary": summary,
-                        "from_event_id": from_event_id,
-                        "to_event_id": to_event_id,
-                        "anchored_matter_version": int(matter["version"]),
-                        "original_proposal_json": json.dumps(raw_payload, ensure_ascii=False),
-                        "changes_json": json.dumps(changes, ensure_ascii=False),
-                        "citations_json": json.dumps(progress_refs, ensure_ascii=False),
-                        "confidence": None,
-                        "agent_run_id": None,
-                        "created_by_kind": MatterActorKind.SYSTEM.value,
-                        "created_by_id": "teams_transcript",
-                        "created_at": ts,
-                    },
-                )
-                self.matter_repository.insert_event(
-                    conn,
-                    {
-                        "matter_id": matter_id,
-                        "kind": UPDATE_PROPOSED,
-                        "happened_at": ts,
-                        "actor_kind": MatterActorKind.SYSTEM.value,
-                        "actor_id": "teams_transcript",
-                        "source": "teams_transcript",
-                        "update_id": update_id,
-                        "dedupe_key": dedupe_key,
-                        "payload_json": json.dumps(
-                            {
-                                "update_id": update_id,
-                                "transcript_id": int(transcript_id),
-                                "thread_id": thread_id,
-                            },
-                            ensure_ascii=False,
-                        ),
-                        "created_at": ts,
-                    },
-                )
-                created.append(
-                    {
-                        "update_id": update_id,
-                        "matter_id": matter_id,
-                        "matter_public_id": str(matter["public_id"]),
+                        "changes": [change_entry],
                         "transcript_id": int(transcript_id),
-                        "review_status": MatterUpdateReviewStatus.PENDING.value,
-                    }
+                        "thread_id": thread_id,
+                    },
+                    citations=progress_refs,
+                    event_payload={"transcript_id": int(transcript_id), "thread_id": thread_id},
                 )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    f"[teams-transcript] matter proposal failed transcript={transcript_id} "
+                    f"matter={matter_id}: {exc}"
+                )
+                continue
+            if result["update_id"] is None:
+                continue
+            created.append(
+                {
+                    "update_id": result["update_id"],
+                    "matter_id": matter_id,
+                    "matter_public_id": str(matter["public_id"]),
+                    "transcript_id": int(transcript_id),
+                    "review_status": MatterUpdateReviewStatus.PENDING.value,
+                }
+            )
         return created
 
     def ingest_transcript_payload(
