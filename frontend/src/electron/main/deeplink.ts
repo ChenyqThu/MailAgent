@@ -16,9 +16,10 @@ import type { DeeplinkTarget } from '@shared/lib/deeplink_target'
 export type { DeeplinkTarget }
 
 const SCHEME = 'mailagent'
+const MATTER_PUBLIC_ID = /^MAT-\d{4,}$/
 
 /**
- * 解析 `mailagent://email/53675` / `mailagent://calendar?view=week` 等 → target.
+ * 解析 `mailagent://email/53675` / `mailagent://matter/MAT-0001` / `mailagent://calendar?view=week` 等 → target.
  * 非法 / 未知 host → null (调用方 silent drop).
  */
 export function parseDeeplink(raw: string): DeeplinkTarget | null {
@@ -39,6 +40,14 @@ export function parseDeeplink(raw: string): DeeplinkTarget | null {
       const id = Number.parseInt(seg, 10)
       if (!Number.isInteger(id) || id < 0) return null
       return { kind: 'email', id }
+    }
+    case 'matter': {
+      // mailagent://matter/MAT-0001 — 深链可以由任意网页或邮件里的链接触发，是不可信输入：
+      // 编号只认 `MAT-` 加至少四位 ASCII 数字，大小写不宽容；只把校验过的编号放进 target，
+      // 不透传原始串。多余的路径段与 email 一致，忽略。
+      const seg = u.pathname.replace(/^\/+/, '').split('/')[0]
+      if (!MATTER_PUBLIC_ID.test(seg)) return null
+      return { kind: 'matter', publicId: seg }
     }
     case 'calendar':
       return { kind: 'calendar', view }

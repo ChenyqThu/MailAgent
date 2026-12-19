@@ -126,6 +126,12 @@ function useDeeplinkRouter(): void {
         case 'kanban':
           void router.navigate({ to: NAV_DEEPLINK_PATH.kanban })
           break
+        case 'matter':
+          if (typeof target.publicId === 'string') {
+            useMatterNavigation.getState().open(target.publicId)
+            void router.navigate({ to: NAV_DEEPLINK_PATH.matter })
+          }
+          break
         case 'llm':
           void router.navigate({ to: NAV_DEEPLINK_PATH.llm })
           break

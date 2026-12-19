@@ -1,6 +1,6 @@
 // Sprint 19 island F6 — mailagent:// deeplink 解析 + cold-start buffer.
 //
-// parseDeeplink 纯函数 (email/calendar/kanban/llm/settings + 非法 url) +
+// parseDeeplink 纯函数 (email/matter/calendar/kanban/llm/settings + 非法 url) +
 // extractDeeplinkFromArgv (Win/Linux argv) + dispatch/sink buffer 时序.
 
 import { afterEach, describe, expect, test } from 'vitest'
@@ -30,6 +30,66 @@ describe('parseDeeplink', () => {
   test('email non-numeric id → null', () => {
     expect(parseDeeplink('mailagent://email/abc')).toBeNull()
     expect(parseDeeplink('mailagent://email/')).toBeNull()
+  })
+
+  test('matter with public id (4 digits / 5+ digits)', () => {
+    expect(parseDeeplink('mailagent://matter/MAT-0001')).toEqual({
+      kind: 'matter',
+      publicId: 'MAT-0001'
+    })
+    expect(parseDeeplink('mailagent://matter/MAT-12345')).toEqual({
+      kind: 'matter',
+      publicId: 'MAT-12345'
+    })
+  })
+
+  test('matter trailing slash / extra segment / query tolerated like email（只取第一段）', () => {
+    expect(parseDeeplink('mailagent://matter/MAT-0001/')).toEqual({
+      kind: 'matter',
+      publicId: 'MAT-0001'
+    })
+    expect(parseDeeplink('mailagent://matter/MAT-0001/extra')).toEqual({
+      kind: 'matter',
+      publicId: 'MAT-0001'
+    })
+    expect(parseDeeplink('mailagent://matter/MAT-0001?x=1')).toEqual({
+      kind: 'matter',
+      publicId: 'MAT-0001'
+    })
+    expect(parseDeeplink('  mailagent://matter/MAT-0001  ')).toEqual({
+      kind: 'matter',
+      publicId: 'MAT-0001'
+    })
+  })
+
+  test('matter 缺编号 → null', () => {
+    expect(parseDeeplink('mailagent://matter')).toBeNull()
+    expect(parseDeeplink('mailagent://matter/')).toBeNull()
+    expect(parseDeeplink('mailagent://matter?id=MAT-0001')).toBeNull()
+  })
+
+  test.each([
+    ['小写前缀', 'mailagent://matter/mat-0001'],
+    ['混合大小写', 'mailagent://matter/Mat-0001'],
+    ['数字不足四位', 'mailagent://matter/MAT-001'],
+    ['只有前缀', 'mailagent://matter/MAT-'],
+    ['缺连字符', 'mailagent://matter/MAT0001'],
+    ['编号后混入字母', 'mailagent://matter/MAT-0001a'],
+    ['编号中混入字母', 'mailagent://matter/MAT-00a1'],
+    ['数字后跟小数点', 'mailagent://matter/MAT-0001.5'],
+    ['小数点在数字间', 'mailagent://matter/MAT-00.01'],
+    ['数字部分为负号', 'mailagent://matter/MAT--0001'],
+    ['数字部分为负号后接数字', 'mailagent://matter/MAT--1234'],
+    ['正号', 'mailagent://matter/MAT-+0001'],
+    ['编号前有多余字符', 'mailagent://matter/xMAT-0001'],
+    ['百分号编码的换行', 'mailagent://matter/MAT-0001%0A'],
+    ['百分号编码的斜杠', 'mailagent://matter/MAT-0001%2Fx'],
+    ['全角数字', 'mailagent://matter/MAT-０００１'],
+    ['内部数字 id', 'mailagent://matter/53675'],
+    ['host 大小写不符', 'mailagent://MATTER/MAT-0001'],
+    ['编号放在 host 位置', 'mailagent://MAT-0001']
+  ])('matter 非法编号 → null：%s', (_label, raw) => {
+    expect(parseDeeplink(raw)).toBeNull()
   })
 
   test('calendar with view', () => {
@@ -100,6 +160,20 @@ describe('dispatch + sink buffer', () => {
     // sink registers later (whenReady + createWindow)
     setDeeplinkSink((t) => got.push(t))
     expect(got).toEqual([{ kind: 'calendar', view: 'month' }])
+  })
+
+  test('matter target 只带校验过的 publicId，不透传原始串', () => {
+    const got: DeeplinkTarget[] = []
+    setDeeplinkSink((t) => got.push(t))
+    dispatchDeeplink('mailagent://matter/MAT-0001/extra?x=1')
+    expect(got).toEqual([{ kind: 'matter', publicId: 'MAT-0001' }])
+  })
+
+  test('非法 matter 编号不派发', () => {
+    const got: DeeplinkTarget[] = []
+    setDeeplinkSink((t) => got.push(t))
+    dispatchDeeplink('mailagent://matter/mat-0001')
+    expect(got).toEqual([])
   })
 
   test('invalid url not buffered', () => {

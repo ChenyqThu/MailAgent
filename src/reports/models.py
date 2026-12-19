@@ -75,10 +75,10 @@ def app_deeplink(internal_id: int) -> str:
 def matter_deeplink(public_id: str) -> str:
     """事项的稳定标识形（与 app_deeplink 同款公式）。
 
-    ⚠️ ``mailagent://matter/…`` 目前**不在** electron main 的 deeplink 解析词表里
-    （`electron/main/deeplink.ts` 只认 email/calendar/kanban/llm/settings）——
-    报告页内点击走 router 导航（`useMatterNavigation`），本字段是给未来外部唤起 /
-    复制引用用的稳定形，不是当下的点击实现。
+    ``mailagent://matter/<public_id>`` 由 electron main 的 deeplink 解析
+    （`electron/main/deeplink.ts`，编号须为 ``MAT-`` + 至少四位数字）后转给渲染进程，
+    渲染进程经 `useMatterNavigation` 打开该事项。报告页内点击不经系统唤起，直接走
+    router 导航（`useMatterNavigation`）。
     """
     return f"mailagent://matter/{public_id}"
 

@@ -114,13 +114,14 @@ describe('nav registry — 条目自身的不变量', () => {
 })
 
 describe('nav registry — deeplink 通道', () => {
-  test('kind → path 映射 = 现状五条', () => {
+  test('kind → path 映射 = 现状六条', () => {
     expect(NAV_DEEPLINK_PATH).toEqual({
       email: '/',
       calendar: '/admin/calendar',
       kanban: '/admin/kanban',
       llm: '/admin/llm',
-      settings: '/settings'
+      settings: '/settings',
+      matter: '/matters'
     })
   })
 

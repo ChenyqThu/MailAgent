@@ -10,9 +10,11 @@
 // 纯类型模块，零运行时导出 —— 打进 renderer bundle 的字节数为 0。
 
 export interface DeeplinkTarget {
-  kind: 'email' | 'calendar' | 'kanban' | 'llm' | 'settings'
+  kind: 'email' | 'calendar' | 'kanban' | 'llm' | 'settings' | 'matter'
   /** email internal_id (kind==='email') */
   id?: number
+  /** 事项公开编号 `MAT-0001`（kind==='matter'）；parseDeeplink 已按严格格式校验过 */
+  publicId?: string
   /** calendar view / settings tab (kind==='calendar'|'settings') */
   view?: string
 }
