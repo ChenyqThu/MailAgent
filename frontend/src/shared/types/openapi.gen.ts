@@ -709,6 +709,7 @@ export interface AgentRunHistoryItemData {
   createdAt?: number | string | null
   finishedAt?: number | string | null
   error?: string | null
+  errorMessage?: string | null
   steps?: number | unknown[] | null
   tokens?: {
     [k: string]: unknown

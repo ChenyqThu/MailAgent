@@ -336,6 +336,8 @@ class AgentRunHistoryItemData(BaseModel):
     createdAt: Union[float, int, str, None] = None
     finishedAt: Union[float, int, str, None] = None
     error: Optional[str] = None
+    # issue #78 — failed 行的人话原因（result_json.errorMessage）；error 仍是错误码。
+    errorMessage: Optional[str] = None
     steps: Optional[Union[int, list[Any]]] = None
     tokens: Optional[dict[str, Any]] = None
     durationSeconds: Optional[float] = None

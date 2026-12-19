@@ -573,6 +573,9 @@ export interface AgentRunHistoryItem {
   finishedAt?: number | null
   /** 失败错误码（E_GATEWAY_DOWN / E_ORPHANED / …）。 */
   error?: string | null
+  /** issue #78 — failed 行的原因原文（result_json.errorMessage：上游报错 / HTTP 状态 + 返回体）。
+   *  error 只是码；老行 / 成功行为 null。 */
+  errorMessage?: string | null
   /** gateway 实际完成的 tool-loop step 数。 */
   steps?: number | null
   /** LLM usage（token 计数 map），result_json 有则带。 */
@@ -623,6 +626,8 @@ export interface AgentRunLogItem {
   createdAt: string | null
   finishedAt?: string | null
   error?: string | null
+  /** 恒 null：台账 error 列本身就是原文（形状对齐 AgentRunHistoryItem）。 */
+  errorMessage?: null
   /** 步骤**计数**（明细走 `runLogSteps`）。 */
   steps?: number | null
   tokens?: { inputTokens: number; outputTokens: number } | null

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import i18n from '@shared/i18n'
-import { runErrorText } from '@shared/lib/runErrorText'
+import { runErrorDetails, runErrorText } from '@shared/lib/runErrorText'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -41,5 +41,18 @@ describe('runErrorText', () => {
     expect(runErrorText('E_SPEC_AGENT_INVALID', t)).toBe(
       i18n.t('agents.custom.runs.specInvalidHint')
     )
+  })
+})
+
+// issue #78 — 「复制详情」要带上原因原文，不然复制出来的仍只是一个码。
+describe('runErrorDetails', () => {
+  test('码 + 原因两行；原因缺失 / 空白时就是码本身', () => {
+    expect(
+      runErrorDetails({ error: 'E_AGENT', errorMessage: 'HTTP 503 server_is_overloaded' })
+    ).toBe('E_AGENT\nHTTP 503 server_is_overloaded')
+    expect(runErrorDetails({ error: 'E_AGENT', errorMessage: null })).toBe('E_AGENT')
+    expect(runErrorDetails({ error: 'E_AGENT', errorMessage: '  ' })).toBe('E_AGENT')
+    expect(runErrorDetails({ error: 'E_AGENT' })).toBe('E_AGENT')
+    expect(runErrorDetails({ error: null, errorMessage: 'boom' })).toBe('boom')
   })
 })

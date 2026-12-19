@@ -697,6 +697,10 @@ def _run_history_item(
         "createdAt": job.created_at,
         "finishedAt": job.finished_at,
         "error": job.last_error,
+        # issue #78: last_error 只存错误码（契约不变）；gateway / worker 给的人话原因落在
+        # result_json.errorMessage（run_worker._map_response / poke 失败），这里一并投影，
+        # 让「复制详情」与详情面拿得到真正的失败原因。
+        "errorMessage": _error_message(result),
         "steps": result.get("steps"),
         "tokens": result.get("usage"),
         "durationSeconds": (
@@ -706,6 +710,12 @@ def _run_history_item(
         "triggerKind": trigger_kind,
         "triggerFiredAtIso": trigger_fired_at_iso,
     }
+
+
+def _error_message(result: dict) -> Optional[str]:
+    """result_json.errorMessage → 非空字符串或 None（老行 / 成功行没有这个键）。"""
+    msg = result.get("errorMessage")
+    return msg if isinstance(msg, str) and msg.strip() else None
 
 
 def _ms_iso(ms: Any) -> Optional[str]:
@@ -754,6 +764,9 @@ def _run_log_item(row: dict[str, Any]) -> dict[str, Any]:
         "createdAt": _ms_iso(started_ms),
         "finishedAt": _ms_iso(completed_ms),
         "error": row.get("error"),
+        # 形状对齐 _run_history_item（#78）：台账的 error 列由写入方直接落原文，没有
+        # 「码 + 原因」两层，故恒 None。
+        "errorMessage": None,
         "steps": row.get("step_count"),
         "tokens": tokens,
         "durationSeconds": (
