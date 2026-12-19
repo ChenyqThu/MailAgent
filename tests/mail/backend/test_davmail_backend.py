@@ -784,6 +784,34 @@ def test_max_sent_imap_uid_below_excludes_ghost_high_uid(tmp_path):
     assert backend._max_sent_imap_uid(below=19180) == 19107  # 钳制 = 合法最大值 (fix)
 
 
+def test_max_folder_imap_uid_below_excludes_ghost_high_uid(tmp_path):
+    """issue #84: _max_folder_imap_uid(below=uidnext) 实库验证 —— 从收件箱移进来的
+    邮件带着收件箱 UID (49167), 不钳时把自定义文件夹游标顶死; 钳后取合法最大值。"""
+    import sqlite3
+
+    db = tmp_path / "folder_marker.db"
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "CREATE TABLE email_metadata (imap_uid INTEGER, mailbox TEXT, backend_origin TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO email_metadata (imap_uid, mailbox, backend_origin) VALUES (?, ?, ?)",
+        [
+            (16260, "Jira", "davmail"),
+            (16264, "Jira", "davmail"),
+            (49167, "Jira", "davmail"),     # 幽灵: 收件箱 UID 空间, 本文件夹不存在
+            (90000, "收件箱", "davmail"),   # 别的文件夹不计入
+            (None, "Jira", "davmail"),      # 移动后已清空 UID 的行不计入
+        ],
+    )
+    conn.commit()
+    conn.close()
+    backend = _make_backend()
+    backend.sync_store.db_path = str(db)
+    assert backend._max_folder_imap_uid("Jira") == 49167              # 不钳 = 冻结 (bug)
+    assert backend._max_folder_imap_uid("Jira", below=16465) == 16264  # 钳后 = 合法最大值
+
+
 def test_get_new_emails_scans_sent_folder_when_enabled(monkeypatch):
     """启用发件箱同步时, get_new_emails 同时扫 INBOX + Sent, 各打对应 mailbox 标签."""
     backend = _make_backend()

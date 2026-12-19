@@ -1338,6 +1338,11 @@ class SyncStore:
         改成目标值; 列表查询按 mailbox 过滤 (见 query_emails), 改后该邮件即不再出现在
         收件箱视图。不删行 (保 v4 body/附件 SSoT + Notion 镜像引用)。
 
+        同时清空 ``imap_uid``: IMAP UID 只在所属文件夹内有意义, MOVE 后旧值属于源文件夹
+        的 UID 空间。留着它会 (1) 把目标文件夹的增量游标顶成幽灵高 UID, 该文件夹永久
+        不再取新信 (issue #84); (2) 让后续写操作的 ``fallback_uid`` 在目标文件夹里命中
+        别的邮件。目标文件夹下次同步拉到这封信时, message_id 合并会写回它的真实 UID。
+
         Returns: True=更新成功且值有变; False=邮件不存在 / 值未变 / SQL 错误。
         """
         with self._connection() as conn:
@@ -1351,7 +1356,8 @@ class SyncStore:
                 if (row['mailbox'] or "") == mailbox:
                     return False
                 conn.execute(
-                    "UPDATE email_metadata SET mailbox = ?, updated_at = ? WHERE internal_id = ?",
+                    "UPDATE email_metadata SET mailbox = ?, imap_uid = NULL, updated_at = ? "
+                    "WHERE internal_id = ?",
                     (mailbox, time.time(), internal_id),
                 )
                 conn.commit()
