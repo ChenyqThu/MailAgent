@@ -224,7 +224,7 @@
 - [x] 头像评估：继续用 `BotAvatar`
 - [x] PR #89 合并
 - [ ] 阶段 0 地基（分支 `feat/matters-stage0-foundation`）
-  - [ ] 0-1 Teams 进展正文字段
+  - [x] 0-1 Teams 进展正文字段
   - [ ] 0-2 三条旁路改走服务层
   - [ ] 0-4 深链支持事项
   - [ ] 0-5 动效令牌合一
@@ -258,6 +258,14 @@
 
 - `frontend/src/shared/types/cli.gen.ts` 不进 git，由 `pnpm --dir frontend gen:types` 从 `docs/cli-schema/` 生成。切分支或合入 `main` 之后要先重新生成，否则 `typecheck:tests` 会报一条与改动无关的类型错误。
 - 前端全量测试用上表的命令跑。不要用 `pnpm test` 或 `pnpm rebuild:node`，它们会把 `better-sqlite3` 换成 Node 的版本，之后打包出的应用打不开数据库。
+
+### 阶段 0 验收记录
+
+主会话亲自重跑的结果，不是子代理的自述。
+
+| 包 | 改了什么 | 验证 |
+|---|---|---|
+| 0-1 | 两处 Teams 提案的进展正文改写在 `progress.body`；旧形状（正文在 `detail`）在提案行的唯一解码入口 `MatterRepository._update_row` 补出 `body`，不迁移数据 | 新增 5 条测试，在未改动的代码上 4 条失败（接受后正文为空、写入方没有 `body`）、改后全过；后端全量 9906 通过、1 跳过；约定子集 431 通过；`ruff check src` 通过 |
 
 ## 9. 原型留下的备注
 

@@ -641,7 +641,7 @@ class TeamsDigestEngine:
             "progress": {
                 "kind": MatterProgressKind.PROGRESS.value,
                 "title": f"Teams 讨论进展：{conv_title}",
-                "detail": summary,
+                "body": summary,
                 "happened_at": int(digest.get("updated_at_ms") or ts),
                 "refs": progress_refs,
             },

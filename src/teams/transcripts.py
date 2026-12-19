@@ -372,7 +372,7 @@ class TeamsTranscriptService:
             "progress": {
                 "kind": MatterProgressKind.PROGRESS.value,
                 "title": f"同步会议纪要：{meeting_title}",
-                "detail": summary,
+                "body": summary,
                 "happened_at": int(detail["recording_start_ms"]),
                 "refs": progress_refs,
             },
