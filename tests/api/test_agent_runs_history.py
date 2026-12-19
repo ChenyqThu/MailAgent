@@ -463,8 +463,9 @@ def test_auto_whitelist_breakdown_ledger_missing_is_null(client, runs_env, tmp_p
 # ── issue #78：failed 行带人话原因 ──────────────────────────────────────────────
 
 
-def test_failed_run_exposes_error_message(client, runs_env):
+def test_failed_run_exposes_error_message(client, runs_env, monkeypatch):
     """last_error 仍是错误码；result_json.errorMessage 投影成 errorMessage（列表 + 单条）。"""
+    monkeypatch.setattr(agent_runs, "get_report_store", lambda: _AgentStoreStub())
     job_id = _enqueue_run(runs_env.repo, "a")
     runs_env.repo.mark_terminal(
         job_id, status="failed", result={"errorMessage": "HTTP 503 server_is_overloaded"},
