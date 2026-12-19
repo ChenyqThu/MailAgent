@@ -6,17 +6,15 @@
 //   2. **归一化**只在精确全部落空之后才用，且要标 `match:'normalized'`（推断 ≠ 事实）；
 //   3. **查不到就是 null**（降级），绝不猜。
 //
-// ⚠️ 少数用例直接吃 `catalog.json` 真快照（它是 `sync-model-catalog.mjs` 的生成物，会定期
-// 覆写）。这些用例**只断言「命中 + 数量级」**，不写死具体数字 —— 上游改一次 context 就红一次
-// 的测试没人会维护。真要防的回归（链顺序 / 归一化 / 歧义守卫）全部用不依赖快照的方式表达。
+// ⚠️ 少数用例直接吃入库的 `catalog.json` 快照，**只断言「命中 + 数量级」**，不写死具体数字。
+// 每日发布任务不跑本文件：上游随时会下架型号，而应用会用内置快照补上云端缺的型号。
+// 对每日新数据的检查在 `catalogData.test.ts`。
 
 import { describe, expect, test } from 'vitest'
 
 import catalogJson from '@shared/modelCatalog/catalog.json'
 import {
   LOCAL_CATALOG_OVERRIDES,
-  MODEL_CATALOG_GENERATED_AT,
-  PREFERRED_CATALOG_PROVIDERS,
   lookupModelMeta,
   normalizeCatalogModelId,
   resetModelCatalogCaches
@@ -126,18 +124,6 @@ describe('lookupModelMeta — 🔴 有序链，不是全局乱查', () => {
       resetModelCatalogCaches()
     }
   })
-
-  test('链里列到的 provider 必须真的在快照里（漏收一家 = 整条链静默失效）', () => {
-    const referenced = new Set(Object.values(PREFERRED_CATALOG_PROVIDERS).flat())
-    // openrouter 是有意不收的聚合器，它的链里也就没有它自己。
-    expect(referenced.has('openrouter')).toBe(false)
-    for (const pid of referenced) {
-      expect(
-        catalog.providers[pid] ?? LOCAL_CATALOG_OVERRIDES[pid],
-        `链里引用了快照或本地覆盖里没有的 provider: ${pid}`
-      ).toBeTruthy()
-    }
-  })
 })
 
 describe('lookupModelMeta — owner 机器上启用中的 10 个模型（命中率闸）', () => {
@@ -216,26 +202,5 @@ describe('LOCAL_CATALOG_OVERRIDES — 覆盖表扩展位', () => {
       LOCAL_CATALOG_OVERRIDES.doubao = prev
       resetModelCatalogCaches()
     }
-  })
-})
-
-describe('catalog.json 快照本身', () => {
-  test('🔴 一家中转/聚合器都不收（收了就会出现「同 id 不同值」的随机命中）', () => {
-    for (const aggregator of ['openrouter', 'nano-gpt', 'aihubmix', 'vercel', 'opencode']) {
-      expect(catalog.providers[aggregator], `快照收了聚合器 ${aggregator}`).toBeUndefined()
-    }
-  })
-
-  test('规模在预期量级（异常缩水 = sync 脚本挂了但产物还在，静默丢元数据）', () => {
-    const rows = Object.values(catalog.providers).reduce(
-      (n, p) => n + Object.keys(p.models).length,
-      0
-    )
-    expect(Object.keys(catalog.providers).length).toBeGreaterThanOrEqual(15)
-    expect(rows).toBeGreaterThan(300)
-  })
-
-  test('带生成日期（NOTICE 要求：快照必须能说清自己是哪天的）', () => {
-    expect(MODEL_CATALOG_GENERATED_AT).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })

@@ -36,7 +36,7 @@ cd frontend && node scripts/sync-model-catalog.mjs
 ### 发布与客户端更新
 
 - `.github/workflows/sync-model-catalog.yml` 每天 04:17 UTC 运行，也支持手动触发及相关代码推送。
-  从 models.dev 生成快照，通过目录测试和同一份运行时 schema 校验后，原子发布到
+  从 models.dev 生成快照，通过数据检查（`catalogData.test.ts`）和同一份运行时 schema 校验后，原子发布到
   `codex/model-catalog` 数据分支。失败不改现有云端版本，不需要人工合并每日数据 PR。
 - 公开地址：`https://raw.githubusercontent.com/ChenyqThu/MailAgent/codex/model-catalog/catalog.json`。
   仅包含公开模型元数据，不上传用户信息，不携带服务商凭据。

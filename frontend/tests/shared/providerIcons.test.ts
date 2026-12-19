@@ -30,7 +30,6 @@ import {
   PROVIDER_ICONS,
   resolveProviderIcon
 } from '@shared/components/icons/providers/providerIconMap'
-import catalog from '@shared/modelCatalog/catalog.json'
 import { lookupModelMeta } from '@shared/modelCatalog/lookup'
 import type { LlmProviderProtocol } from '@shared/hooks/useLlmProviders'
 import { composeComposerModelOption } from '@shared/hooks/useComposerModels'
@@ -171,29 +170,7 @@ describe('PROVIDER_COLOR_ICONS 与 mono 表的关系', () => {
   })
 })
 
-/** 目录里有条目、但本仓**有意**没有 logo 资产的家。解析对它们会降级到 providerId/protocol
- *  （= 与引入目录之前逐字一样），不是 bug。要加资产就从这里删一行。
- *
- *  09-02 清空：原先登记的七家（cohere / fireworks-ai / groq / mistral / perplexity /
- *  togetherai / xai）已从 lobe-icons 补齐 mono 资产。 */
-const CATALOG_PROVIDERS_WITHOUT_ICON = new Set<string>([])
-
-describe('目录厂商 × 图标表的覆盖闸', () => {
-  test('🔴 catalog.json 的每个 provider 要么有 logo，要么显式登记在「无资产」名单里', () => {
-    const missing = Object.keys(catalog.providers).filter(
-      (pid) => !PROVIDER_ICONS[pid] && !CATALOG_PROVIDERS_WITHOUT_ICON.has(pid)
-    )
-    // 快照是 `pnpm catalog:models` 的生成物 —— 新厂商进来时这道闸红，逼一次「补别名还是
-    // 登记无资产」的决定，而不是静默降级成上游 provider 的 logo（那正是本次修的 bug）。
-    expect(missing, `目录厂商没有 logo 也没登记: ${missing.join(', ')}`).toEqual([])
-  })
-
-  test('「无资产」名单不许留过期项（真加了资产要同步删）', () => {
-    for (const pid of CATALOG_PROVIDERS_WITHOUT_ICON) {
-      expect(PROVIDER_ICONS[pid], `${pid} 已有 logo，应从无资产名单里删掉`).toBeUndefined()
-    }
-  })
-
+describe('补齐 logo 的厂商', () => {
   test('09-02 补的七家：mono 与 color 语境都解析得出 logo（color 逐级回退 mono）', () => {
     const added = ['xai', 'mistral', 'groq', 'perplexity', 'cohere', 'togetherai', 'fireworks-ai']
     for (const pid of added) {

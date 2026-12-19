@@ -43,7 +43,7 @@ jobs:
       - name: Validate catalog and build publication
         working-directory: frontend
         run: |
-          pnpm exec vitest run tests/shared/modelCatalog tests/shared/providerIcons.test.ts
+          pnpm exec vitest run tests/shared/modelCatalog/catalogData.test.ts
           pnpm exec tsx scripts/prepare-model-catalog.ts
       - name: Publish data branch atomically
         uses: actions/github-script@v7
