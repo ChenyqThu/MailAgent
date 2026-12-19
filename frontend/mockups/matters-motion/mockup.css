@@ -1,0 +1,388 @@
+/* 事项动效实验台 —— 外壳样式 + 舞台约定。
+ * 外壳（lab-*）是安静的工具界面：ink-1 底、发丝线、11/12 px 字；强调色只给选中态。
+ * 舞台里的内容由场景自己用 MailAgent 的 tailwind 令牌画（ink-*、coral、--r-*、text-meta…）。 */
+
+/* ── 布局：顶栏 + 导航 | 舞台 | 调参面板 ─────────────────────────────── */
+.lab-shell {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden; /* 整页永远不出横向滚动条；放不下的由舞台自己滚 */
+  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr);
+  background: rgb(var(--ink-0));
+  color: rgb(var(--ink-fg));
+}
+.lab-shell-panel {
+  grid-template-columns: 180px minmax(0, 1fr) 320px;
+}
+@media (min-width: 1600px) {
+  .lab-shell { grid-template-columns: 200px minmax(0, 1fr); }
+  .lab-shell-panel { grid-template-columns: 200px minmax(0, 1fr) 352px; }
+}
+/* < 960 px：导航收进顶栏，只剩舞台一列（调参面板此时一定是抽屉） */
+.lab-shell-nav-top { grid-template-columns: minmax(0, 1fr); }
+
+.lab-topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px 0 14px;
+  background: rgb(var(--ink-1));
+  border-bottom: 1px solid var(--hairline-strong);
+  min-width: 0;
+  /* < 800 px 实在放不下时顶栏自己横向滚动，不撑宽整页 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.lab-topbar::-webkit-scrollbar { display: none; }
+.lab-topbar-right {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+.lab-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgb(var(--c-accent));
+  flex: none;
+}
+
+.lab-nav {
+  background: rgb(var(--ink-1));
+  border-right: 1px solid var(--hairline-strong);
+  overflow-y: auto;
+  min-height: 0;
+}
+.lab-nav-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: var(--r-row);
+  color: rgb(var(--ink-fg-1));
+  text-decoration: none;
+  transition: background-color 120ms;
+}
+.lab-nav-item:hover { background: rgb(var(--ink-fg) / 0.045); }
+.lab-nav-item-on,
+.lab-nav-item-on:hover {
+  background: var(--sel-wash);
+  color: rgb(var(--ink-fg));
+  box-shadow: inset var(--sel-bar-w) 0 0 rgb(var(--c-accent));
+}
+
+.lab-section-title {
+  margin-bottom: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  color: rgb(var(--ink-fg-3));
+}
+
+/* ── 舞台 ─────────────────────────────────────────────────────────────── */
+.lab-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+.lab-stage-app { background: rgb(var(--ink-0)); }
+.lab-stage-inner {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  /* safe：舞台比内容框窄时不把左边挤出可滚动区域 */
+  align-items: safe center;
+  padding: 18px 24px 56px;
+}
+.lab-stage-head {
+  max-width: 100%;
+  margin-bottom: 14px;
+  align-self: stretch;
+}
+.lab-stage-head[style] { align-self: auto; }
+.lab-frame { width: 100%; }
+.lab-frame-center { margin-block: auto; }
+
+/* 舞台左右内边距固定 24 px：有的场景（deck 的 -mx-6）以它为前提。
+ * 720 px 定宽的内容加两侧内边距 = 768 px，窗口 ≥ 800 px 时放得下，不需要再收紧。 */
+
+/* 窗口不可见时暂停舞台里所有 CSS 动画（GSAP 与 motion 依赖 rAF，页面隐藏时自然停下）。 */
+[data-lab-paused='true'] *,
+[data-lab-paused='true'] *::before,
+[data-lab-paused='true'] *::after {
+  animation-play-state: paused !important;
+}
+
+/* ── 控件 ─────────────────────────────────────────────────────────────── */
+.lab-seg {
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: var(--r-ctl);
+  background: rgb(var(--ink-fg) / 0.06);
+}
+.lab-seg-item {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 22px;
+  color: rgb(var(--ink-fg-2));
+  white-space: nowrap;
+  transition: background-color 120ms, color 120ms;
+}
+.lab-seg-item:hover { color: rgb(var(--ink-fg)); }
+.lab-seg-item-on {
+  background: rgb(var(--ink-3));
+  color: rgb(var(--ink-fg));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18), inset 0 0 0 1px var(--hairline);
+}
+
+.lab-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgb(var(--ink-fg-3));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  transition: transform 120ms;
+}
+.lab-swatch:hover { transform: scale(1.12); }
+.lab-swatch-on {
+  box-shadow: 0 0 0 2px rgb(var(--ink-1)), 0 0 0 3.5px rgb(var(--ink-fg-1));
+}
+
+.lab-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-ctl);
+  border: 1px solid var(--hairline-strong);
+  font-size: 12px;
+  color: rgb(var(--ink-fg-1));
+  white-space: nowrap;
+  transition: background-color 120ms;
+}
+.lab-tool:hover { background: rgb(var(--ink-fg) / 0.06); }
+.lab-tool-on { background: rgb(var(--ink-fg) / 0.08); color: rgb(var(--ink-fg)); }
+
+.lab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  font-size: 11.5px;
+  color: rgb(var(--ink-fg-1));
+  white-space: nowrap;
+}
+.lab-btn:hover { background: rgb(var(--ink-fg) / 0.06); }
+.lab-btn-primary {
+  border-color: transparent;
+  background: rgb(var(--c-accent) / 0.16);
+  color: rgb(var(--c-accent));
+}
+.lab-btn-primary:hover { background: rgb(var(--c-accent) / 0.24); }
+.lab-btn-danger {
+  border-color: rgb(var(--c-fail) / 0.4);
+  background: rgb(var(--c-fail) / 0.12);
+  color: rgb(var(--c-fail));
+}
+
+.lab-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: rgb(var(--ink-fg-3));
+}
+.lab-icon-btn:hover { background: rgb(var(--ink-fg) / 0.07); color: rgb(var(--ink-fg)); }
+
+.lab-badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 16px;
+  background: rgb(var(--c-accent) / 0.14);
+  color: rgb(var(--c-accent));
+  white-space: nowrap;
+}
+
+.lab-seg-short { display: none; }
+.lab-swatch-static { display: inline-block; flex: none; }
+.lab-swatch-static:hover { transform: none; }
+
+/* 场景下拉（< 960 px 替代左侧导航） */
+.lab-select {
+  height: 26px;
+  min-width: 0;
+  max-width: 220px;
+  flex: 0 1 220px;
+  padding: 0 6px;
+  border-radius: var(--r-ctl);
+  border: 1px solid var(--hairline-strong);
+  background: rgb(var(--ink-fg) / 0.04);
+  font-size: 12px;
+  color: rgb(var(--ink-fg));
+  text-overflow: ellipsis;
+}
+.lab-select:hover { background: rgb(var(--ink-fg) / 0.07); }
+.lab-select:focus-visible,
+.lab-tool:focus-visible,
+.lab-seg-item:focus-visible,
+.lab-pop-item:focus-visible { outline: 2px solid rgb(var(--c-accent) / 0.6); outline-offset: 1px; }
+.lab-select option { background: rgb(var(--ink-1)); color: rgb(var(--ink-fg)); }
+
+/* 强调色小弹层 */
+.lab-accent-btn { gap: 6px; padding: 0 7px; }
+.lab-pop {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--r-ctl);
+  border: 1px solid var(--hairline-strong);
+  background: rgb(var(--ink-1));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+}
+.lab-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: rgb(var(--ink-fg-1));
+  white-space: nowrap;
+}
+.lab-pop-item:hover { background: rgb(var(--ink-fg) / 0.06); }
+.lab-pop-item-on { background: rgb(var(--ink-fg) / 0.08); color: rgb(var(--ink-fg)); }
+
+/* ── 窄窗口：顶栏收紧 ───────────────────────────────────────────────────
+ * < 1280：去掉分段控件前面的文字标签，间距收紧
+ * < 1100：「跟随系统」换短标签，强调色收进弹层（JS 同档）
+ * < 960：「重播」「调参」只留图标；品牌文字只留圆点 */
+@media (max-width: 1279.98px) {
+  .lab-topbar, .lab-topbar-right { gap: 10px; }
+  .lab-seg-label { display: none; }
+}
+@media (max-width: 1099.98px) {
+  .lab-seg-has-short .lab-seg-long { display: none; }
+  .lab-seg-has-short .lab-seg-short { display: inline; }
+}
+@media (max-width: 959.98px) {
+  .lab-topbar, .lab-topbar-right { gap: 8px; }
+  .lab-topbar { padding: 0 8px 0 10px; }
+  .lab-brand-text { display: none; }
+  .lab-seg-item { padding: 0 6px; }
+  .lab-tool { padding: 0 7px; }
+  .lab-tool-text { display: none; }
+  .lab-select { flex-basis: 170px; max-width: 170px; }
+}
+
+/* ── 调参面板 ─────────────────────────────────────────────────────────── */
+.lab-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: rgb(var(--ink-1));
+  border-left: 1px solid var(--hairline-strong);
+}
+.lab-panel-drawer {
+  position: absolute;
+  top: 44px; /* 顶栏高度 */
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  width: min(352px, calc(100% - 24px));
+  box-shadow: -14px 0 32px rgb(0 0 0 / 0.3);
+  animation: lab-drawer-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes lab-drawer-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+/* 减少动效：只淡入，不位移 */
+.lab-panel-drawer[data-reduced='true'] { animation-name: lab-drawer-fade; animation-duration: 120ms; }
+@keyframes lab-drawer-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.lab-tab {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: rgb(var(--ink-fg-2));
+}
+.lab-tab:hover { color: rgb(var(--ink-fg)); }
+.lab-tab-on { background: rgb(var(--ink-fg) / 0.08); color: rgb(var(--ink-fg)); }
+
+.lab-group {
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 6px;
+  scroll-margin-top: 8px;
+}
+.lab-group-flash { animation: lab-group-flash 1.2s ease-out; }
+@keyframes lab-group-flash {
+  from { background: rgb(var(--c-accent) / 0.14); }
+  to { background: transparent; }
+}
+.lab-param { padding: 3px 0 7px; }
+.lab-range {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 1px 0 2px;
+  accent-color: rgb(var(--c-accent));
+  cursor: pointer;
+}
+.lab-num {
+  width: 58px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: rgb(var(--ink-fg) / 0.04);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  text-align: right;
+  color: rgb(var(--ink-fg));
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.lab-num::-webkit-outer-spin-button,
+.lab-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.lab-num:focus { outline: 2px solid rgb(var(--c-accent) / 0.6); outline-offset: 0; }
+
+.lab-code {
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--r-ctl);
+  border: 1px solid var(--hairline-strong);
+  background: rgb(var(--ink-0));
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  color: rgb(var(--ink-fg-1));
+  white-space: pre;
+  overflow: auto;
+  resize: none;
+}

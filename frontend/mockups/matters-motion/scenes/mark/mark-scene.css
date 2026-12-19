@@ -1,0 +1,42 @@
+/* 「标记」场景样式。标记自己的循环样式在 parts/AssistantMark/assistant-mark.css。 */
+
+.mk-panel {
+  --am-cutout: rgb(var(--ink-1));
+  background: rgb(var(--ink-1));
+}
+
+/* 菜单栏示意条：颜色固定，和 App 主题无关（菜单栏的深浅跟系统走）。
+   图标用 currentColor，所以只要换 color 就是深色条与浅色条。 */
+.mk-menubar {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  gap: 14px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1;
+}
+.mk-menubar[data-tone='dark'] {
+  background: #2a2b31;
+  color: #f1f1f4;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.mk-menubar[data-tone='light'] {
+  background: #e9eaee;
+  color: #1c1c21;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+}
+.mk-menubar .mk-bar-dim { opacity: 0.62; }
+
+.mk-loupe[data-tone='dark'] { background: #2a2b31; color: #f1f1f4; }
+.mk-loupe[data-tone='light'] { background: #e9eaee; color: #1c1c21; }
+
+.mk-row-hit { cursor: pointer; }
+.mk-row-hit:hover { background: rgb(var(--ink-2) / 0.7); }
+.mk-owner { box-shadow: inset 0 0 0 1px rgb(var(--c-accent) / 0.55); }
+
+.mk-seg button[aria-pressed='true'] {
+  background: rgb(var(--ink-4));
+  color: rgb(var(--ink-fg));
+}

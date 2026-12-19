@@ -1,0 +1,32 @@
+/* 「简报和节奏规则」场景样式。只放 Tailwind 不方便表达的部分。
+ * CSS 动画的时长一律写成 calc(令牌 / var(--lab-speed))；减少动效时组件不挂对应类名。 */
+
+/* 产品里主按钮的底色配方（surfaces.css .acc-cta），不带 :active 缩放——按下缩放由 press 令牌经 motion 驱动。 */
+.rh-cta {
+  background: linear-gradient(180deg, var(--cta-top), var(--cta-bot));
+  color: rgb(var(--c-cta-fg));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+.rh-btn:focus-visible,
+.rh-focus:focus-visible {
+  outline: 1.5px solid rgb(var(--c-accent) / 0.65);
+  outline-offset: 1px;
+}
+/* 简报条的整行按钮：圆角大，环收进里面，不压到边框 */
+.rh-focus-inset:focus-visible {
+  outline-offset: -2px;
+}
+
+/* 不抢焦点：列表里「正在看」的那一行 */
+.rh-watching {
+  box-shadow: inset 2px 0 0 rgb(var(--c-accent));
+  background: rgb(var(--c-accent) / 0.08);
+}
+
+/* 对照列表：关掉浏览器的滚动锚定，新内容直接把正在看的东西推走 */
+.rh-noscroll-anchor {
+  overflow-anchor: none;
+}
