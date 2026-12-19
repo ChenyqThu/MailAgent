@@ -498,7 +498,7 @@ export async function downloadGraphFile(
       Authorization: `Bearer ${tokenResult.value}`,
       Accept: '*/*'
     },
-    rebuildHeaders: async () => {
+    rebuildHeaders: async (): Promise<HeadersInit> => {
       const fresh = await requireGraphTokenAsync()
       return fresh.ok ? { Authorization: `Bearer ${fresh.value}`, Accept: '*/*' } : { Accept: '*/*' }
     }

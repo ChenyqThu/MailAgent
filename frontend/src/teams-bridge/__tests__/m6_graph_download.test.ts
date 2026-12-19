@@ -43,12 +43,23 @@ function buildTestSessionState(): TeamsSessionState {
 
   return {
     cookies: [
-      { name: 'skypetoken_asm', value: skypeToken, domain: '.asm.skype.com', path: '/' },
+      {
+        name: 'skypetoken_asm',
+        value: skypeToken,
+        domain: '.asm.skype.com',
+        path: '/',
+        expires: exp,
+        httpOnly: true,
+        secure: true
+      },
       {
         name: 'authtoken',
         value: `Bearer%3D${encodeURIComponent(authJwt)}`,
         domain: 'teams.microsoft.com',
-        path: '/'
+        path: '/',
+        expires: exp,
+        httpOnly: true,
+        secure: true
       }
     ],
     origins: [

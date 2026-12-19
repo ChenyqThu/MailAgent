@@ -48,12 +48,23 @@ function buildTestSessionState(): TeamsSessionState {
 
   return {
     cookies: [
-      { name: 'skypetoken_asm', value: skypeToken, domain: '.asm.skype.com', path: '/' },
+      {
+        name: 'skypetoken_asm',
+        value: skypeToken,
+        domain: '.asm.skype.com',
+        path: '/',
+        expires: exp,
+        httpOnly: true,
+        secure: true
+      },
       {
         name: 'authtoken',
         value: `Bearer%3D${encodeURIComponent(authJwt)}`,
         domain: 'teams.microsoft.com',
-        path: '/'
+        path: '/',
+        expires: exp,
+        httpOnly: true,
+        secure: true
       }
     ],
     origins: [
@@ -129,7 +140,7 @@ describe('M4 bridge endpoints: calendar/meetings & transcripts/:threadId', () =>
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         p2RefillRatePerSec: 100,
         hostMinSpacingMs: { middleTier: 0, chatsvc: 0, substrate: 0, graph: 0, auth: 0 },
         fetchFn: async (input, init) => {
@@ -244,7 +255,7 @@ describe('M4 bridge endpoints: calendar/meetings & transcripts/:threadId', () =>
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         p2RefillRatePerSec: 100,
         hostMinSpacingMs: { middleTier: 0, chatsvc: 0, substrate: 0, graph: 0, auth: 0 },
         fetchFn: async (input) => {
@@ -354,7 +365,7 @@ describe('M4 bridge endpoints: calendar/meetings & transcripts/:threadId', () =>
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         p2RefillRatePerSec: 100,
         hostMinSpacingMs: { middleTier: 0, chatsvc: 0, substrate: 0, graph: 0, auth: 0 },
         fetchFn: async (input) => {
@@ -450,7 +461,7 @@ describe('M4 bridge endpoints: calendar/meetings & transcripts/:threadId', () =>
     const authTransitions: string[] = []
     const silentRefreshSpy = vi.fn(async () => ({
       ok: false as const,
-      error: { code: 'REAUTH_REQUIRED' as const, message: 'should not be called' }
+      error: { code: 'REAUTH_REQUIRED' as const, message: 'should not be called', retryable: false }
     }))
     setSilentBrowserRefreshHandler(silentRefreshSpy)
     setAuthStateListener((state) => authTransitions.push(state))
@@ -459,7 +470,7 @@ describe('M4 bridge endpoints: calendar/meetings & transcripts/:threadId', () =>
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         p2RefillRatePerSec: 100,
         hostMinSpacingMs: { middleTier: 0, chatsvc: 0, substrate: 0, graph: 0, auth: 0 },
         fetchFn: async (input) => {

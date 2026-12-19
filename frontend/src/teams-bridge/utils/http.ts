@@ -143,7 +143,7 @@ export interface HttpResponse<T = unknown> {
   data: T
 }
 
-export interface HttpRequestOptions extends Omit<RequestInit, 'method' | 'redirect'> {
+export interface HttpRequestOptions extends Omit<RequestInit, 'method' | 'redirect' | 'priority'> {
   method?: string
   priority?: PriorityLane
   timeoutMs?: number
@@ -161,7 +161,7 @@ export interface HttpRequestOptions extends Omit<RequestInit, 'method' | 'redire
   beforeDispatch?: () => Result<void, BridgeError>
 }
 
-export interface RawFetchOptions extends Omit<RequestInit, 'method' | 'redirect'> {
+export interface RawFetchOptions extends Omit<RequestInit, 'method' | 'redirect' | 'priority'> {
   method?: string
   priority?: PriorityLane
   timeoutMs?: number

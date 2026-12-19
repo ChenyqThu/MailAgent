@@ -579,7 +579,7 @@ describe('M2 bridge outbound routes, P1 #17 quoted reply, ensure-one-on-one & so
   })
 
   it('rejects displayName spoofing in POST/PUT and strips unconsumed structured mentions (P1-02)', async () => {
-    const fetchSpy = vi.fn(async () =>
+    const fetchSpy = vi.fn<typeof fetch>(async () =>
       new Response(JSON.stringify({ OriginalArrivalTime: '1797370541111' }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' }
@@ -688,7 +688,9 @@ describe('M2 bridge outbound routes, P1 #17 quoted reply, ensure-one-on-one & so
       'Content-Type': 'application/json',
       'X-MailAgent-Local-Token': token
     }
-    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({}), { status: 201 }))
+    const fetchSpy = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({}), { status: 201 })
+    )
     setSchedulerForTests(new OutboundScheduler({ fetchFn: fetchSpy as unknown as typeof fetch }))
 
     // Rejects 1:1 / meeting / channel

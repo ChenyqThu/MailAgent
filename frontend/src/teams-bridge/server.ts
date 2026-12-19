@@ -318,7 +318,7 @@ export async function handleBridgeRequest(
     }
 
     if (method === 'POST' && pathname === '/internal/v1/auth/logout') {
-      const body = await readJsonBody(req).catch(() => ({}))
+      const body = await readJsonBody(req).catch((): Record<string, unknown> => ({}))
       await logoutSession()
       clearRegionCache()
       if (body.skipBrowserClearIpc !== true && activeHooks.requestClearBrowserProfile) {

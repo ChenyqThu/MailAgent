@@ -47,12 +47,23 @@ function buildTestSessionState(): TeamsSessionState {
 
   return {
     cookies: [
-      { name: 'skypetoken_asm', value: skypeToken, domain: '.asm.skype.com', path: '/' },
+      {
+        name: 'skypetoken_asm',
+        value: skypeToken,
+        domain: '.asm.skype.com',
+        path: '/',
+        expires: exp,
+        httpOnly: true,
+        secure: true
+      },
       {
         name: 'authtoken',
         value: `Bearer%3D${encodeURIComponent(authJwt)}`,
         domain: 'teams.microsoft.com',
-        path: '/'
+        path: '/',
+        expires: exp,
+        httpOnly: true,
+        secure: true
       }
     ],
     origins: [
@@ -178,7 +189,7 @@ describe('M5 staged attachment upload & TEAMS_UPLOAD_ROOTS symlink hardening', (
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         fetchFn: async (input) => {
           outboundCalls.push(String(input))
           return new Response('{}', { status: 500 })
@@ -216,7 +227,7 @@ describe('M5 staged attachment upload & TEAMS_UPLOAD_ROOTS symlink hardening', (
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         fetchFn: async (input) => {
           outboundCalls.push(String(input))
           return new Response('{}', { status: 500 })
@@ -300,7 +311,7 @@ describe('M5 staged attachment upload & TEAMS_UPLOAD_ROOTS symlink hardening', (
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         hostMinSpacingMs: { middleTier: 0, chatsvc: 0, substrate: 0, graph: 0, auth: 0 },
         fetchFn: async (input, init) => {
           const url = String(input)
@@ -419,7 +430,7 @@ describe('M5 staged attachment upload & TEAMS_UPLOAD_ROOTS symlink hardening', (
     setSchedulerForTests(
       new OutboundScheduler({
         refillRatePerSec: 100,
-        burst: 20,
+        burstCapacity: 20,
         hostMinSpacingMs: { middleTier: 0, chatsvc: 0, substrate: 0, graph: 0, auth: 0 },
         fetchFn: async (input, init) => {
           const url = String(input)

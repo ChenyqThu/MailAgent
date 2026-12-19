@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   test: {
-    include: ['tests/**/*.test.{ts,tsx,cjs}'],
+    include: ['tests/**/*.test.{ts,tsx,cjs}', 'src/**/*.test.{ts,tsx}'],
     environment: 'node',
     pool: 'forks', // better-sqlite3 + native bindings prefer process isolation
     // 默认 5000ms 对本仓的重计算用例太紧：bot-avatar/shapes 的取景窗上界那几条要把
