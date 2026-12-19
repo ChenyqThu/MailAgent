@@ -202,6 +202,17 @@ export default defineConfig(
     files: ['src/shared/hooks/useViewMemory.ts'],
     rules: { 'no-restricted-imports': restrictedImports('objectTabScroll') }
   },
+  {
+    // 动效时长、弹簧和曲线只从 @shared/lib/motion-tokens 取：事项、「今天」、决策、助手活动四个目录先行。
+    // 存量（目前只有 MatterCreateDialog 的一处 duration-500）登记在 eslint-rules/no-literal-motion-timing-baseline.json，只降不升。
+    files: [
+      'src/shared/components/matters/**/*.{ts,tsx}',
+      'src/shared/components/today/**/*.{ts,tsx}',
+      'src/shared/decisions/**/*.{ts,tsx}',
+      'src/shared/agent-activity/**/*.{ts,tsx}'
+    ],
+    rules: { 'mailagent/no-literal-motion-timing': 'error' }
+  },
   eslintConfigPrettier,
   {
     // 关闭 prettier/prettier 规则（格式仍由 `pnpm format` 负责），避免上千条格式化噪音

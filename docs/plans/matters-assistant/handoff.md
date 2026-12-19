@@ -36,10 +36,12 @@
 
 ## 3. 需要所有者确认的事
 
-开工前：
+开工前的四件事已由所有者确认（2026-12-19）：
 
-- **PR #89 是否先合并。** 原型和本目录的文档都在分支 `claude/lucid-cerf-tzki35` 上。合并后各阶段从 `main` 拉分支；没合并就从这个分支拉。建议先合并：改动只有 `frontend/mockups/` 和 `docs/plans/`，不影响产品。
-- **`bot-avatar` 的许可证说明。** `frontend/src/shared/bot-avatar/` 的注释写着移植自一个 AGPL-3.0 的上游项目，并指向 `frontend/docs/bot-avatar.md`；这个文件在仓库里不存在，而仓库的 `LICENSE` 是 GPL-3.0。需要所有者确认来源和许可证是否相容。
+- **PR #89 已合并**（合并提交 `b3786587`）。各阶段从 `main` 拉分支。
+- **`bot-avatar` 不需要出处说明。** `frontend/src/shared/bot-avatar/` 注释里的出处和许可表述，以及指向已删除的 `frontend/docs/bot-avatar.md` 的引用，已清理。
+- **审批持久化（原 0-3）推迟到阶段 4。** 待审批请求在重启后失效是有意的安全下限，不是缺陷，依据见第 4 节「阶段 0 的工作包」。
+- **决策读模型做在后端。** 四类待办的聚合现在在前端（`todayGroups.ts`）。阶段 0 在后端另建只读接口，「今天」页不动；阶段 1B 切换时删掉前端那份。
 
 到对应阶段再问（方案第 10.3 节有建议答案）：
 
@@ -48,6 +50,7 @@
 | 分诊用哪个模型，每日主动预算多少 | 阶段 2 |
 | 日间查看的间隔、工作时段、免打扰时段 | 阶段 2 |
 | Gateway 是否拆成常驻进程 | 阶段 3 结束后 |
+| 待审批请求能否在重启后直接批准（原 0-3） | 阶段 4，和「凭决策卡的回答签发令牌」一起设计 |
 | 无人值守时是否允许自动回复 Teams | 阶段 4（默认保持禁止） |
 | 外部 Agent 能否通过 MCP 代答决策卡 | 阶段 5 |
 | 迷你窗是否要做 | 阶段 5 |
@@ -60,7 +63,7 @@
 
 | 顺序 | 阶段 | 交付 | 验收门 |
 |---|---|---|---|
-| 1 | 阶段 0 地基 | 修 Teams 进展正文字段；三条旁路改走服务层；审批持久化；深链支持事项；动效令牌合一；决策读模型 | 现有测试全部通过；读模型能返回四类现有待办 |
+| 1 | 阶段 0 地基 | 修 Teams 进展正文字段；三条旁路改走服务层；深链支持事项；动效令牌合一；决策读模型 | 现有测试全部通过；读模型能返回四类现有待办 |
 | 2 | 阶段 1A 共享层 | `shared/agent-activity/`、`shared/decisions/`，带测试；原型改为引用这两处 | 原型八个场景行为不变；共享组件不依赖聊天线程，也不依赖事项数据 |
 | 3 | 轨道 C 主对话动效对齐 | 聊天侧改用共享层，见第 5 节 | 聊天现有回归测试全部通过；所有者对前后对比签字 |
 | 3（并行） | 阶段 1B 决策与可见 | 「今天」页改为工作台；步骤回传与步骤清单；助手标记全局化；对外动作的「待确认」一拍；旧入口下线 | 四类待办只在决策队列作答；执行行动项时事项页实时显示步骤 |
@@ -71,18 +74,29 @@
 
 把轨道 C 排在阶段 1A 之后、与 1B 并行，原因是：聊天侧已经有真实的工具调用和审批数据流，共享组件先在这里接上真实运行，问题会比在事项页暴露得早；事项页还要等后端的步骤事件。
 
-### 阶段 0 的工作包（建议拆法）
+### 阶段 0 的工作包
 
-| 包 | 内容 | 主要位置 | 难度 |
-|---|---|---|---|
-| 0-1 | Teams 进展正文字段：提案写在 `progress.detail`，接受时读 `progress.body`，接受后正文丢失。先写一个能复现的测试，再修 | `src/teams/digest.py`、`src/teams/transcripts.py`、`src/matters/service_updates.py` | 常规 |
-| 0-2 | 三条旁路（邮件线程订阅、Teams 摘要、Teams 纪要）改走 `MatterService`，补上 SSE、校验和通知 | `src/mail/new_watcher_hooks.py`、`src/teams/` | 复杂 |
-| 0-3 | 审批持久化：现在存在 Gateway 进程内存里，30 分钟过期，重启即丢 | `frontend/src/ai-gateway/approvalStash.ts`、`src/mail/sync_store_schema.py` | 复杂，涉及安全 |
-| 0-4 | 深链支持事项和决策：`mailagent://matter/…`、`mailagent://decision/…` | `frontend/src/electron/main/deeplink.ts`、`frontend/src/shared/lib/deeplink_target.ts` | 常规 |
-| 0-5 | 动效令牌合一：12 个核心令牌写进 `motion-tokens.ts`，GSAP 侧的 `DUR` 和 `standard` 同源导出，加一条禁止字面量时长的 lint 规则 | `frontend/src/shared/lib/motion-tokens.ts`、`gsap.ts` | 常规 |
-| 0-6 | 决策读模型：一个只读接口，把提案审阅、提醒、派发问答、聊天审批四类待办按统一形状返回 | 新增路由，方案第 7.4 节 | 复杂，是后面所有阶段的契约 |
+对照代码核对后的拆法（2026-12-19）。分三批，每批两个包并行，同一批的两个包文件不重叠。
 
-0-6 的返回形状定下来之后先冻结成文档再让别的包依赖它，做法参考 `docs/plans/msteams-integration/m1-frozen-contracts.md`。
+| 批次 | 包 | 内容 | 主要位置 | 难度 |
+|---|---|---|---|---|
+| 1 | 0-1 | Teams 进展正文字段：提案把正文写在 `progress.detail`，接受提案和审阅界面都读 `progress.body`，接受后正文丢失。先写复现测试；写入方改成 `body`，接受时兼容已落库的 `detail` | `src/teams/digest.py`、`src/teams/transcripts.py`、`src/matters/service_progress.py`、`src/matters/service_updates.py` | 常规 |
+| 1 | 0-6a | 决策读模型契约：只出文档，冻结返回形状、排序和去重判据、分页、实时失效、Gateway 不可达时的表示 | `docs/plans/matters-assistant/decision-read-model-contract.md` | 复杂 |
+| 2 | 0-2 | 三条旁路（邮件线程订阅、Teams 摘要、Teams 纪要）改走事项服务层。新增「不绑定运行的系统提案」入口，复用现有的防编造校验；提交后发 `matter.changed`；加一条闸测试挡住 `src/matters/` 之外新增的直接写入 | `src/mail/new_watcher_hooks.py`、`src/teams/`、`src/matters/` | 复杂 |
+| 2 | 0-5 | 动效令牌合一：12 个核心令牌按原型当前默认值写进 `motion-tokens.ts`，`gsap.ts` 的曲线和时长改为从它导出，原型默认值改为取自它，加一条禁止字面量时长的 lint 规则 | `frontend/src/shared/lib/motion-tokens.ts`、`gsap.ts`、`frontend/eslint-rules/` | 常规 |
+| 3 | 0-6b | 决策读模型实现：`GET /api/decisions`，只读，按 0-6a 的契约返回四类待办 | 新增路由、schema、聚合模块 | 复杂 |
+| 3 | 0-4 | 深链支持事项：`mailagent://matter/MAT-0001` 解析并打开该事项 | `frontend/src/electron/main/deeplink.ts`、`frontend/src/shared/lib/deeplink_target.ts`、`router-instance.tsx` | 常规 |
+
+0-1 和 0-2 改同两个文件，必须串行。0-6b 依赖 0-6a 冻结的契约，冻结的写法参考 `docs/plans/msteams-integration/m1-frozen-contracts.md`。
+
+核对时改掉的四处前提：
+
+- **原 0-3 审批持久化不在阶段 0 做。** 待审批请求只存在 Gateway 内存里、重启后一律失效，是代码里写明的取舍（`frontend/src/ai-gateway/security/approval.ts`、`approvalStash.ts`、`frontend/src/shared/chat_model.ts` 的 `PausedApprovalMarker`）：被批准的参数有意不落盘。有效期也不是 30 分钟，普通工具 24 小时，对外发送类 2 小时。改它等于改一条安全下限，留到阶段 4。
+- **0-2 的旁路并非不进通知中心。** 议程 worker 会在 60 秒内从待审提案补出提醒。真正缺的是提交后的即时刷新和内容校验。
+- **0-4 只做事项深链。** 决策深链在阶段 0 没有落点，挪到阶段 1B。
+- **0-6 的四类待办已经在前端聚合。** `frontend/src/shared/components/today/todayGroups.ts` 把运行、提案、提醒、派发问答合成一份，`src/today/aggregate.py` 的文件头写明当时有意不搬到后端。前端的「运行」一类只含无人值守运行的审批；手动聊天里的审批没有任何地方聚合，由 0-6b 补上。
+
+另有一处直接写入不在本阶段范围：`src/contacts/service.py` 直接更新 `matter_stakeholder` 的联系人关联。
 
 阶段 1A 之后的工作包到时再拆，拆之前先读方案第 7 节和第 9.2 节，并对照当时的代码。
 
@@ -208,14 +222,14 @@
 - [x] 设计方案
 - [x] 动效原型（八个场景、收尾打磨、窄窗口适配）
 - [x] 头像评估：继续用 `BotAvatar`
-- [ ] PR #89 合并
-- [ ] 阶段 0 地基
-  - [ ] 0-1 Teams 进展正文字段
-  - [ ] 0-2 三条旁路改走服务层
-  - [ ] 0-3 审批持久化
-  - [ ] 0-4 深链支持事项和决策
-  - [ ] 0-5 动效令牌合一
-  - [ ] 0-6 决策读模型
+- [x] PR #89 合并
+- [ ] 阶段 0 地基（分支 `feat/matters-stage0-foundation`）
+  - [x] 0-1 Teams 进展正文字段
+  - [x] 0-2 三条旁路改走服务层
+  - [x] 0-4 深链支持事项
+  - [x] 0-5 动效令牌合一
+  - [x] 0-6a 决策读模型契约（`decision-read-model-contract.md`）
+  - [x] 0-6b 决策读模型实现
 - [ ] 阶段 1A 共享层
 - [ ] 轨道 C 主对话动效对齐
   - [ ] C0 审计和前后对比
@@ -226,6 +240,74 @@
 - [ ] 阶段 3 编排
 - [ ] 阶段 4 规则与缓冲
 - [ ] 阶段 5 环境表面
+
+### 开工前的基线（2026-12-19）
+
+在 `origin/main`（`63177f39`）加原型分支的合并结果上跑，文件内容与合并 PR #89 之后的 `main`（`b3786587`）相同，产品代码未改动。阶段 0 的「现有测试全部通过」以这组数字为准。
+
+| 检查 | 命令 | 结果 |
+|---|---|---|
+| 后端约定子集 | `./venv/bin/python -m pytest tests/config tests/agent_eval -q` | 431 通过 |
+| 后端全量 | `./venv/bin/python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/agent_eval` | 9901 通过，1 跳过 |
+| 前端类型检查 | `pnpm --dir frontend typecheck` | 通过 |
+| 前端 lint | `pnpm --dir frontend lint`；CI 口径 `pnpm exec eslint --no-cache --max-warnings=0 .` | 都通过 |
+| 前端全量测试 | `ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run`（在 `frontend/` 下） | 1011 个文件，12650 通过，1 跳过 |
+| 原型类型检查 | `./node_modules/.bin/tsc --noEmit -p mockups/matters-motion/tsconfig.json`（在 `frontend/` 下） | 通过 |
+
+两条跑测试时要知道的事：
+
+- `frontend/src/shared/types/cli.gen.ts` 不进 git，由 `pnpm --dir frontend gen:types` 从 `docs/cli-schema/` 生成。切分支或合入 `main` 之后要先重新生成，否则 `typecheck:tests` 会报一条与改动无关的类型错误。
+- 前端全量测试用上表的命令跑。不要用 `pnpm test` 或 `pnpm rebuild:node`，它们会把 `better-sqlite3` 换成 Node 的版本，之后打包出的应用打不开数据库。
+
+### 阶段 0 验收记录
+
+主会话亲自重跑的结果，不是子代理的自述。
+
+| 包 | 改了什么 | 验证 |
+|---|---|---|
+| 0-1 | 两处 Teams 提案的进展正文改写在 `progress.body`；旧形状（正文在 `detail`）在提案行的唯一解码入口 `MatterRepository._update_row` 补出 `body`，不迁移数据 | 新增 5 条测试，在未改动的代码上 4 条失败（接受后正文为空、写入方没有 `body`）、改后全过；后端全量 9906 通过、1 跳过；约定子集 431 通过；`ruff check src` 通过 |
+| 0-6a | 冻结 `GET /api/decisions` 的返回形状和判据：四种类型、两个分桶、是否还能作答的三值加原因码、排序、九条去重规则、部分失败、七条安全条款、与 `todayGroups.ts` 的 37 条判据对照 | 只出文档。逐条对照了 `todayGroups.ts` 的分组、排序、去重、取值；抽查了 Gateway 的待审批探测接口、暂停标记的写入和清除、运行读态推导、现有探测函数把 404 和连接失败混为一谈这几处依据，均属实。标了「推断」的三条见该文件 |
+| 0-5 | `motion-tokens.ts` 成为时长、曲线、弹簧的唯一来源：新增 `standard` 曲线、三档时长 `DUR`、12 个核心令牌和各自配的曲线；`gsap.ts` 的曲线和 `DUR` 改为从它取，使用方不变；原型默认值改为取自它；新规则 `mailagent/no-literal-motion-timing` 只对事项、「今天」、决策、助手活动四个目录启用，存量一处（`duration-500`）登记基线 | 类型检查、CI 口径的 eslint（零告警）、原型类型检查、基线核对通过；相关 3 个测试文件 68 条通过。同一段代码在四个目标目录各报 2 处、在其他目录不报，值为 0 和具名类不报。把 `tailwind.config.ts` 的时长临时改错，对账测试失败，恢复后通过。原型在深色、浅色、减少动效下打开正常，令牌图鉴里 12 个令牌的当前值与改动前逐个相同。前端全量 1012 个文件里 1011 个通过、12666 条通过；失败的一条在 `matterTimelineModel.test.ts`，是当时 0-2 正在改的文件，全量在 0-2 验收时重跑 |
+| 0-4 | `mailagent://matter/MAT-0001` 可以解析并打开事项：`DeeplinkTarget` 加 `matter` 和 `publicId`；`parseDeeplink` 只接受 `MAT-` 加至少四位数字，其余返回空；事项入口声明深链落点；渲染进程收到后打开该事项并导航到事项页，只做导航；两处写着「主进程不解析」的注释改正 | 相关 3 个测试文件 63 条通过，非法输入 19 类逐条返回空；类型检查、CI 口径的 eslint、`ruff check src` 通过。去掉事项入口的落点声明后导航表测试失败，恢复后通过。读代码确认编号不存在时事项页提示找不到并清掉目标（`MattersWorkspace.tsx` 的深链跳转一段）。**没有验证**：在真实应用里点一次深链。已安装的应用正在运行，开发版会和它共用数据目录，留到装机试用时验证 |
+| 0-2 | 三条旁路改走事项服务层。邮件线程订阅自动关联走新的 `link_subscribed_thread_email`，版本推进记进版本账本；两条 Teams 提案走新的 `propose_system_update`，只产出待审提案、来源是封闭集合、经过防编造校验；三条路径提交后都发 `matter.changed`。补三个事件来源的文案并纳入文案闸。新增结构闸 `tests/matters/test_matter_table_write_gate.py`，挡住 `src/matters/` 之外对事项表的直接写入，`src/contacts/service.py` 的两处登记为已知旁路 | 在未改动的代码上跑自动关联的新测试，5 条失败：自动关联之后拿旧版本号追加行动项报版本冲突，提交后不发 `matter.changed`；改后 9 条全过。结构闸对改之前的三个文件分别报出 4、3、3 处直接写入，对现在的文件为 0。临时删掉一条英文来源文案，文案闸失败，恢复后通过。后端全量 9937 通过、1 跳过；另有 1 条失败在 `test_openapi_gen_in_sync.py`，是当时 0-6b 新增的路由还没重新生成类型，生成后约定子集 431 通过。`ruff check src`、前端类型检查、CI 口径的 eslint 通过，相关 3 个前端测试文件 84 条通过。安全审查：系统提案入口把审阅状态写死为待审，签名里没有这个参数；集合外的来源在写入前被拒绝；全仓只有两处 Teams 调用；没有新增路由、工具或命令。两处取舍：Teams 提案改为每个事项一笔事务，单个失败只记日志、其余照常（原来是整批回滚，调用方同样只记日志）；提案的提醒仍由议程巡检在 60 秒内补出，没有改成立即出提醒和通知。**没有验证**：真实的邮件同步和 Teams 同步下这三条路径 |
+| 0-6b | 新增只读接口 `GET /api/decisions`：路由 `src/api/routers/decisions.py`、返回模型 `src/api/schemas/decisions.py`、聚合 `src/decisions/read_model.py`、Gateway 探测 `src/decisions/gateway_probe.py`。五个来源各自读取，单个来源失败不影响其余；手动聊天里的审批第一次有了聚合。契约末尾补了第 16 节，记下实现时定下来的细则 | 新增测试 100 条通过，其中 1 条是主会话补的（会话来源出现未知取值时只把该字段置空）。十项临时变异全部被测试拦住：连不上被当成已失效、两处一致性比对被跳过、去重跟着 `kind` 过滤走、连不上后继续逐条探测、聚合留在事件循环上、过期提案进读模型、无人值守会话不排除、手动审批 24 小时过期不判、探测上限失效。契约要求的五道闸加事项表写入闸、路由禁裸 SQL 闸共 17 条通过；`check:openapi` 通过，生成文件只有新增行。把真实库里读模型要读的几张表只读拷到临时目录跑聚合，再把副本里的提案和提醒改回待处理跑一遍：两次都通过返回模型校验，真实的暂停标记能解析。安全审查：两个库的连接上写语句被 SQLite 拒绝，聚合前后副本逐字节相同；对外只有发往 `127.0.0.1` 的一种只读请求，不读系统代理；返回里没有审批编号、令牌、工具参数和历史回答；没有新增 MCP 工具、命令或 Agent 工具；日志只写来源名和异常类型。**没有验证**：接真实 Gateway 的端到端。Gateway 处理探测时会回调后端，「后端不被卡住」目前只由「聚合不在事件循环上执行」的测试间接保证 |
+
+### 阶段 0 全量回归（2026-12-19）
+
+六个包全部提交之后的代码上跑，与开工前的基线同一组命令。
+
+| 检查 | 结果 | 与基线相比 |
+|---|---|---|
+| 后端约定子集 | 431 通过 | 相同 |
+| 后端全量 | 10037 通过，1 跳过；之后补的 1 条测试随 `tests/decisions` 单独跑过（100 通过） | 多 137 条，都是本阶段新增的测试 |
+| `ruff check src` | 通过 | — |
+| `check:openapi` | 349 个信封模型与生成文件一致 | 多 1 个 |
+| 前端类型检查 | 通过 | 相同 |
+| 前端 lint（含 CI 口径） | 通过 | 相同 |
+| 前端全量测试 | 1012 个文件，12691 通过，1 跳过 | 多 1 个文件、41 条 |
+| 原型类型检查 | 通过 | 相同 |
+
+### 阶段 0 留下的事项
+
+没有验证的：
+
+- 在应用里真实点击 `mailagent://matter/MAT-0001`。已安装的应用在运行，开发版会和它共用数据目录。
+- 真实的邮件同步和 Teams 同步下，三条改走服务层的路径。
+- `GET /api/decisions` 接真实 Gateway 的端到端。
+- 原型仍然没有在 Electron 窗口里跑过。
+
+发现但没有处理的：
+
+- `src/contacts/service.py` 直接更新 `matter_stakeholder`，是第四条旁路，已在事项表写入闸里登记为已知项。
+- `src/matters/attention.py` 的 `reconcile` 直接用 `repository.transaction()`，不在事务出口闸的覆盖范围内。
+- `src/api/routers/agent_runs.py` 里「最近 100 条」窗口的注释仍按 30 分钟有效期写，实际是 24 小时；24 小时内运行超过 100 次时，仍可批准的审批会掉出窗口。
+- `GatewayClient.approval_pending`（`src/im/gateway_client.py`）把 404 和传输失败都归成空，它的调用方分不出「已失效」和「不知道」。
+- 深链种类的编译期保护只有一半有效：`NAV_DEEPLINK_PATH` 用了类型断言，`useDeeplinkRouter` 的 `switch` 没有穷尽检查，漏写只靠 `navRegistry.test.ts` 拦。
+- 事项功能关闭时，事项深链的目标会留在导航状态里不被消费。
+- 老的提醒行没有结构化原因（`reason` 为空），读模型按契约不返回后端拼好的句子 `why`；1B 的卡片要为这种行准备只按类型显示的文案。
+- GSAP 一侧只注册了 `standard` 一条曲线，1A 用到进出场曲线时要补注册。
+
+1B 开工前要向所有者确认的（契约第 15 节）：手动聊天审批的回看窗口（现为 7 天）；飞书会话的审批是否进读模型（现为进）。
 
 ## 9. 原型留下的备注
 

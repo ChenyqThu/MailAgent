@@ -318,7 +318,8 @@ const ENTRIES = [
     panel: { order: 0 },
     rail: { order: 2 },
     palette: { order: 30, metaI18nKey: 'palette.jump.mattersMeta' },
-    preloadOnHover: true
+    preloadOnHover: true,
+    deeplinkKind: 'matter'
   },
   // AI Chat 域（08-27 批从 agents 域拆出）：路由仍是 `/sessions`（十几处字面量，改路径
   // 收益纯语义）。

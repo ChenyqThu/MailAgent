@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import sqlite3
-import time
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -14,11 +12,12 @@ from loguru import logger
 from src.config import config as settings
 from src.mail.ingest_provenance import is_history_ingest
 from src.mail.mailbox_semantics import is_custom_folder_mailbox, is_sent_mailbox
+from src.matters.repository import MatterRepository
 from src.matters.resource_identity import (
     EMAIL_PROVIDER,
-    email_resource_key,
     thread_resource_key,
 )
+from src.matters.service import MatterService
 from src.models import Email
 from src.repository import build_storage_payloads
 
@@ -167,84 +166,21 @@ class _NewWatcherHooksMixin:
                     "AND mr.deleted_at IS NULL AND mr.sub_state='active' AND m.deleted_at IS NULL",
                     (EMAIL_PROVIDER, thread_key),
                 ).fetchall()
+            service = MatterService(MatterRepository(db_path))
             for subscription in subscriptions:
                 matter_id = int(subscription["matter_id"])
                 try:
-                    conn = sqlite3.connect(db_path, timeout=30.0)
-                    conn.execute("PRAGMA foreign_keys=ON")
-                    conn.execute("BEGIN IMMEDIATE")
-                    now = int(time.time() * 1000)
-                    email_key = email_resource_key(internal_id)
-                    conn.execute(
-                        "INSERT OR IGNORE INTO resource "
-                        "(kind,provider,external_key,title,metadata_json,access_policy,created_at,updated_at) "
-                        "VALUES ('email',?,?,?,?, 'allowed',?,?)",
-                        (
-                            EMAIL_PROVIDER,
-                            email_key,
-                            getattr(email_obj, "subject", None),
-                            json.dumps({"internal_id": internal_id}, separators=(",", ":")),
-                            now,
-                            now,
-                        ),
+                    service.link_subscribed_thread_email(
+                        matter_id,
+                        internal_id=internal_id,
+                        title=getattr(email_obj, "subject", None),
+                        thread_key=thread_key,
                     )
-                    resource_id = int(
-                        conn.execute(
-                            "SELECT id FROM resource WHERE provider=? AND external_key=?",
-                            (EMAIL_PROVIDER, email_key),
-                        ).fetchone()[0]
-                    )
-                    cursor = conn.execute(
-                        "INSERT OR IGNORE INTO matter_resource "
-                        "(matter_id,resource_id,added_by_kind,provenance_json,sub_state,created_at,updated_at) "
-                        "VALUES (?,?,'system',?,'none',?,?)",
-                        (
-                            matter_id,
-                            resource_id,
-                            json.dumps(
-                                {"via": "thread_subscription", "thread_key": thread_key},
-                                separators=(",", ":"),
-                            ),
-                            now,
-                            now,
-                        ),
-                    )
-                    if cursor.rowcount:
-                        conn.execute(
-                            "INSERT OR IGNORE INTO matter_event "
-                            "(matter_id,kind,happened_at,actor_kind,source,resource_id,dedupe_key,payload_json,created_at) "
-                            "VALUES (?,'resource_linked',?,'system','thread_subscription',?,?,?,?)",
-                            (
-                                matter_id,
-                                now,
-                                resource_id,
-                                f"matter:{matter_id}:auto_link:email:{internal_id}",
-                                json.dumps(
-                                    {"via": "thread_subscription", "thread_key": thread_key},
-                                    separators=(",", ":"),
-                                ),
-                                now,
-                            ),
-                        )
-                        conn.execute(
-                            "UPDATE matter SET last_activity_at=?,updated_at=?,version=version+1 WHERE id=?",
-                            (now, now, matter_id),
-                        )
-                    conn.commit()
                 except Exception as exc:
-                    try:
-                        conn.rollback()
-                    except Exception:
-                        pass
                     logger.warning(
                         f"Matter thread subscription auto-link failed "
                         f"(matter_id={matter_id}, internal_id={internal_id}): {exc}"
                     )
-                finally:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
 
         try:
             await asyncio.to_thread(_link)

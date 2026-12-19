@@ -302,6 +302,63 @@ class _MatterResourceMixin:
             result["warnings"] = list(dict.fromkeys(warnings))
             return result
 
+    def link_subscribed_thread_email(
+        self, matter_id: int, *, internal_id: int, title: str | None, thread_key: str
+    ) -> bool:
+        """邮件线程订阅的自动关联：把新到的这封邮件挂到订阅了该线程的事项上。返回是否新建了关联。
+
+        不复用 `add_resource`：这条路径的事件去重键、payload 和 provenance 是自己的一套，
+        而且资料行用「已存在就不动」的写法 —— 自动关联不该改写别处建好的邮件资料。
+        """
+        now = self.clock_ms()
+        email_key = email_resource_key(internal_id)
+        provenance = {"via": "thread_subscription", "thread_key": thread_key}
+        with self._transaction() as conn:
+            matter = self.repository.get_matter_by_id(conn, matter_id)
+            if matter is None:
+                raise MatterError("E_MATTER_NOT_FOUND", f"matter {matter_id} not found")
+            conn.execute(
+                "INSERT OR IGNORE INTO resource "
+                "(kind,provider,external_key,title,metadata_json,access_policy,created_at,updated_at) "
+                "VALUES ('email',?,?,?,?,'allowed',?,?)",
+                (EMAIL_PROVIDER, email_key, title, self._dump({"internal_id": internal_id}), now, now),
+            )
+            resource_id = int(
+                conn.execute(
+                    "SELECT id FROM resource WHERE provider=? AND external_key=?",
+                    (EMAIL_PROVIDER, email_key),
+                ).fetchone()["id"]
+            )
+            if self.repository.get_resource_link(conn, matter_id, resource_id, live_only=True):
+                return False
+            self.repository.insert_resource_link(
+                conn,
+                {
+                    "matter_id": matter_id, "resource_id": resource_id,
+                    "added_by_kind": "system", "provenance_json": self._dump(provenance),
+                    "sub_state": "none", "created_at": now, "updated_at": now,
+                },
+            )
+            dedupe_key = f"matter:{matter_id}:auto_link:email:{internal_id}"
+            if self.repository.find_event(conn, dedupe_key) is None:
+                self._append_event(
+                    conn, matter_id=matter_id, kind=RESOURCE_LINKED,
+                    actor=Actor(kind="system"), source="thread_subscription",
+                    dedupe_key=dedupe_key, reason=None, resource_id=resource_id,
+                    payload=provenance, happened_at=now,
+                )
+            else:
+                # 用户取消过关联、同一封邮件又被自动关联回来：事件键已用过，只恢复关联。
+                self._mark_changed(str(matter["public_id"]))
+            if not self._cas_update(
+                conn, matter_id, int(matter["version"]),
+                {"last_activity_at": now, "updated_at": now},
+                # 新关联的资料：已有提案不可能引用它。
+                scope=scope_from_resources([resource_id]),
+            ):
+                raise self._version_conflict()
+            return True
+
     def patch_resource(
         self, public_id: str, resource_id: int, patch: Mapping[str, Any], *,
         expected_version: int, idempotency_key: str, source: str,

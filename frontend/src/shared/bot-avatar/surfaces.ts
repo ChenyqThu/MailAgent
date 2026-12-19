@@ -1,7 +1,6 @@
 // 灵动 bot 头像 v2 —— 3D 参数曲面采样层。
-// 移植自 avatar-lab `src/features/avatar/surfaces.ts`（owner fork of
-// smontlouis/bible-strong-avatar-lab，AGPL-3.0 上游 —— 出处与许可注记见
-// frontend/docs/bot-avatar.md）。裁剪面：去掉 wireframe 采样（surfaceSampleAt/
+// 移植自 avatar-lab `src/features/avatar/surfaces.ts`。
+// 裁剪面：去掉 wireframe 采样（surfaceSampleAt/
 // surfaceNormalAt/tangent 法线族）与 i18n label —— MailAgent 只消费
 // 「头部轮廓采样 + 正面贴合采样」两条路径。
 // 本文件 framework-agnostic：纯数学，零 React / 零 DOM。

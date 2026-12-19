@@ -50,8 +50,8 @@ export function MatterItemBlock({
   const accent: MatterTone | null =
     priorityTone !== 'neutral' ? priorityTone : dueTone && dueTone !== 'neutral' ? dueTone : null
 
-  // 报告页内跳转走 router（`mailagent://matter/…` 不在 main 的 deeplink 词表里，
-  // block.deeplink 是给外部引用的稳定形）。
+  // 报告页内跳转直接走 router，不经系统唤起；block.deeplink（`mailagent://matter/…`）
+  // 是给外部引用的稳定形。
   const open = (): void => {
     useMatterNavigation.getState().open(block.public_id)
     void navigate({ to: '/matters' })

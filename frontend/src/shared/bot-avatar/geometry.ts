@@ -1,6 +1,6 @@
 // 灵动 bot 头像 v2 —— 3D 姿态与投影渲染层。
-// 移植自 avatar-lab `src/features/avatar/geometry.ts`（AGPL-3.0 上游，出处注记见
-// frontend/docs/bot-avatar.md）。裁剪面：去掉 Studio 编辑器专属（eye/body 编辑器
+// 移植自 avatar-lab `src/features/avatar/geometry.ts`。
+// 裁剪面：去掉 Studio 编辑器专属（eye/body 编辑器
 // 几何、arcball、gizmo、平移/旋转操纵）与 wireframe；0813 自编形状退役后
 // mickey 耳朵 / cursor 锥体两个内建复合背层已删（词表只剩 lab 成品，无消费点）。
 // 保留：四元数姿态、透视投影、眼睛贴合曲面（含眨眼高度插值）、原语头部轮廓路径、

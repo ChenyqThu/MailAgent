@@ -1560,7 +1560,10 @@
       "matter_review": "Proposal review",
       "matter_agenda": "Attention sweep",
       "matter_retry": "Retry",
-      "mcp": "External agent (MCP)"
+      "mcp": "External agent (MCP)",
+      "thread_subscription": "Thread subscription",
+      "teams_digest": "Teams chat digest",
+      "teams_transcript": "Teams meeting transcript"
     },
     "errors": {
       "childNotFound": "The item you changed no longer exists. It may have just been deleted.",

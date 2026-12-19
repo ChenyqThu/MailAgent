@@ -1,5 +1,5 @@
 // 灵动 bot 头像 v2 —— ambient 空闲微动（v1 无此能力：settle 后完全静止）。
-// 公式移植自 avatar-lab `src/features/avatar/ambientMotion.ts`（AGPL-3.0 上游），
+// 公式移植自 avatar-lab `src/features/avatar/ambientMotion.ts`，
 // 一处结构性偏离：avatar-lab 的动效模式是**每表情**作者态字段，MailAgent 改为
 // **每状态**产品态配置（states.ts AMBIENT 表）——ambient 是「这个 agent 状态下
 // 该不该显得活着」的产品语义，不该跟着单个表情走。

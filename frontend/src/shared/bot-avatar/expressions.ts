@@ -1,6 +1,6 @@
 // 灵动 bot 头像 v2 —— 27 表情参数表（studio 精修版）。
 // 数据移植自 avatar-lab `src/features/studio/defaultStudioDocument.json` 的
-// `expressions`（AGPL-3.0 上游，出处注记见 frontend/docs/bot-avatar.md）。这替换了
+// `expressions`。这替换了
 // 第一版移植的 `presets.ts` calibrated 25 行老表 —— studio 文档是上游作者在编辑器里
 // **再调过**的基线（同 id 数值不同：普遍把「眼睛纬度大偏移 + 头部大角度」归一成
 // 「纬度 0 + 头部小角度」，观感更稳），v1 的 Grok 描摹数据仍保持退役。

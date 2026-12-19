@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import statistics
 import time
@@ -14,15 +13,14 @@ from typing import Any, Callable, Mapping, Optional, Sequence
 from loguru import logger
 
 from src.agents.fence import sanitize_untrusted
-from src.matters.events import UPDATE_PROPOSED
 from src.matters.models import (
-    MatterActorKind,
     MatterChangeKind,
     MatterProgressKind,
     MatterUpdateReviewStatus,
 )
 from src.matters.repository import MatterRepository
 from src.matters.resource_identity import TEAMS_PROVIDER
+from src.matters.run_service import MatterRunService
 from src.teams.constants import DEFAULT_TEAMS_DIGEST_MODEL, NON_FTS_KINDS
 from src.teams.normalizer import _clean_human_name, canonical_conversation_id
 from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sensitive_urls
@@ -641,15 +639,14 @@ class TeamsDigestEngine:
             "progress": {
                 "kind": MatterProgressKind.PROGRESS.value,
                 "title": f"Teams 讨论进展：{conv_title}",
-                "detail": summary,
+                "body": summary,
                 "happened_at": int(digest.get("updated_at_ms") or ts),
                 "refs": progress_refs,
             },
             "sources": [],
         }
 
-        created: list[dict[str, Any]] = []
-        with matter_repo.transaction() as conn:
+        with matter_repo.connect() as conn:
             has_matter_tables = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='matter_update'"
             ).fetchone()
@@ -673,86 +670,41 @@ class TeamsDigestEngine:
                 (TEAMS_PROVIDER, f"conv:{conv_id}"),
             ).fetchall()
 
-            for matter in matters:
-                matter_id = int(matter["id"])
-                dedupe_key = f"msteams:digest_proposal:{matter_id}:{digest_id}"
-                already = conn.execute(
-                    "SELECT id FROM matter_event WHERE dedupe_key = ? LIMIT 1",
-                    (dedupe_key,),
-                ).fetchone()
-                if already is not None:
-                    continue
-
-                from_row = conn.execute(
-                    "SELECT to_event_id FROM matter_update WHERE matter_id=? "
-                    "AND review_status='accepted' "
-                    "ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC LIMIT 1",
-                    (matter_id,),
-                ).fetchone()
-                to_row = conn.execute(
-                    "SELECT id FROM matter_event WHERE matter_id=? ORDER BY id DESC LIMIT 1",
-                    (matter_id,),
-                ).fetchone()
-                from_event_id = from_row["to_event_id"] if from_row else None
-                to_event_id = int(to_row["id"]) if to_row else None
-
-                changes = [change_entry]
-                raw_payload = {
-                    "summary": summary,
-                    "changes": changes,
-                    "digest_id": digest_id,
-                    "conversation_id": conv_id,
-                }
-                update_id = matter_repo.insert_update(
-                    conn,
-                    {
-                        "matter_id": matter_id,
-                        "review_status": MatterUpdateReviewStatus.PENDING.value,
+        # 每个事项各自一笔服务层事务：一个失败只记日志，其余照常；去重键保证重跑不重复写。
+        service = MatterRunService(matter_repo, clock_ms=lambda: ts)
+        created: list[dict[str, Any]] = []
+        for matter in matters:
+            matter_id = int(matter["id"])
+            try:
+                result = service.propose_system_update(
+                    str(matter["public_id"]),
+                    source="teams_digest",
+                    dedupe_key=f"msteams:digest_proposal:{matter_id}:{digest_id}",
+                    proposal={
                         "summary": summary,
-                        "from_event_id": from_event_id,
-                        "to_event_id": to_event_id,
-                        "anchored_matter_version": int(matter["version"]),
-                        "original_proposal_json": json.dumps(raw_payload, ensure_ascii=False),
-                        "changes_json": json.dumps(changes, ensure_ascii=False),
-                        "citations_json": json.dumps(progress_refs, ensure_ascii=False),
-                        "confidence": None,
-                        "agent_run_id": None,
-                        "created_by_kind": MatterActorKind.SYSTEM.value,
-                        "created_by_id": "teams_digest",
-                        "created_at": ts,
-                    },
-                )
-                matter_repo.insert_event(
-                    conn,
-                    {
-                        "matter_id": matter_id,
-                        "kind": UPDATE_PROPOSED,
-                        "happened_at": ts,
-                        "actor_kind": MatterActorKind.SYSTEM.value,
-                        "actor_id": "teams_digest",
-                        "source": "teams_digest",
-                        "update_id": update_id,
-                        "dedupe_key": dedupe_key,
-                        "payload_json": json.dumps(
-                            {
-                                "update_id": update_id,
-                                "digest_id": digest_id,
-                                "conversation_id": conv_id,
-                            },
-                            ensure_ascii=False,
-                        ),
-                        "created_at": ts,
-                    },
-                )
-                created.append(
-                    {
-                        "update_id": update_id,
-                        "matter_id": matter_id,
-                        "matter_public_id": str(matter["public_id"]),
+                        "changes": [change_entry],
                         "digest_id": digest_id,
-                        "review_status": MatterUpdateReviewStatus.PENDING.value,
-                    }
+                        "conversation_id": conv_id,
+                    },
+                    citations=progress_refs,
+                    event_payload={"digest_id": digest_id, "conversation_id": conv_id},
                 )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    f"[teams-digest] matter proposal failed digest={digest_id} matter={matter_id}: {exc}"
+                )
+                continue
+            if result["update_id"] is None:
+                continue
+            created.append(
+                {
+                    "update_id": result["update_id"],
+                    "matter_id": matter_id,
+                    "matter_public_id": str(matter["public_id"]),
+                    "digest_id": digest_id,
+                    "review_status": MatterUpdateReviewStatus.PENDING.value,
+                }
+            )
         return created
 
     def should_run_digest(

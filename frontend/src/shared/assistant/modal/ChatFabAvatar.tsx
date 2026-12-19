@@ -19,7 +19,7 @@
 //    **异形剪影**（bot 轮廓 / 上传图的圆角方），box-shadow 画的是 56px 方盒的影子、与形状对不上。
 //    数值取 DESIGN.md §4.3 level-1「raised」既有档，理由与明暗两档的实测见 index.css 那段注释。
 //
-// 🔴 性能（渲染档位纪律，`frontend/docs/bot-avatar.md`）：0814 起本位点是 **animated 档**
+// 🔴 性能（渲染档位纪律）：0814 起本位点是 **animated 档**
 //    （引擎 + 共享 ticker + IntersectionObserver 可见性裁剪），不再是静态档。
 //    owner 拍板依据：官方形象是 sphere，实测 `renderAvatar` 0.077ms/帧 → 30fps 常驻仅
 //    **0.2% 单核**；且 FAB **只挂在邮件页**（其他页没有这个钮），不构成全局常驻。

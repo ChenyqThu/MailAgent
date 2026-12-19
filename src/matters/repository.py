@@ -1385,7 +1385,24 @@ class MatterRepository:
             ("citations_json", "citations", []),
         ):
             result[target] = cls._json(result.pop(source), fallback)
+        cls._lift_legacy_progress_detail(result["changes"])
         return result
+
+    @staticmethod
+    def _lift_legacy_progress_detail(changes: Any) -> None:
+        """旧版 Teams 提案把进展正文写在 `progress.detail`，而接受与审阅只认 `body`。
+
+        已落库的行不迁移，读取时补一个 `body`；`body` 非空时以它为准。
+        """
+        if not isinstance(changes, list):
+            return
+        for change in changes:
+            progress = change.get("progress") if isinstance(change, dict) else None
+            if not isinstance(progress, dict):
+                continue
+            body = progress.get("body")
+            if (body is None or not str(body).strip()) and progress.get("detail"):
+                progress["body"] = progress["detail"]
 
 
 def fetch_matter_meta_by_ids(

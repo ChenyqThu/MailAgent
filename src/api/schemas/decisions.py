@@ -1,0 +1,172 @@
+"""Pydantic response models for `GET /api/decisions`（决策读模型，契约第 4 节）。
+
+所有字段恒出现，空值写 null；时间一律毫秒整数。返回体里没有 approvalId、toolCallId、
+令牌、工具参数和参数预览（契约 S2）。
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal, Optional
+
+from pydantic import BaseModel
+
+from src.api.schemas.envelope import ListCoverageFields
+
+DecisionKind = Literal["review", "reminder", "answer", "approve"]
+DecisionBucket = Literal["waiting", "expired"]
+DecisionSource = Literal["proposal", "attention", "dispatch", "agent_run", "chat_session"]
+DecisionAnswerableReason = Literal[
+    "approval_expired",
+    "approval_gone",
+    "gateway_unreachable",
+    "probe_failed",
+    "approval_mismatch",
+    "session_missing",
+    "probe_skipped",
+]
+
+
+class DecisionMatterRefDto(BaseModel):
+    public_id: str
+    title: str
+    priority: Literal["p0", "p1", "p2", "p3"]
+
+
+class DecisionAttentionReasonDto(BaseModel):
+    code: str
+    params: dict[str, Any]
+
+
+class DecisionReviewDto(BaseModel):
+    update_id: int
+    summary: Optional[str]
+    change_count: int
+    confidence: Optional[float]
+    created_by_kind: Literal["user", "agent", "system"]
+    agent_run_id: Optional[int]
+
+
+class DecisionReminderDto(BaseModel):
+    signal_id: int
+    attention_kind: Literal[
+        "wait_overdue",
+        "action_overdue",
+        "deadline_near",
+        "health_down",
+        "needs_review",
+        "run_failed",
+        "context_gap",
+    ]
+    reason: Optional[DecisionAttentionReasonDto]
+    recurrence_no: int
+    last_observed_at_ms: int
+
+
+class DecisionAnswerDto(BaseModel):
+    dispatch_id: int
+    item_id: int
+    item_title: str
+    item_kind: str
+    question: Optional[str]
+    options: list[str]
+    attempt_count: int
+    executor_id: str
+
+
+class DecisionApproveDto(BaseModel):
+    approval_source: Literal["agent_run", "chat_session"]
+    session_id: Optional[int]
+    tool_name: Optional[str]
+    destructive: Optional[bool]
+    paused_at_ms: int
+    job_id: Optional[int]
+    agent_id: Optional[str]
+    agent_title: Optional[str]
+    run_state: Optional[Literal["paused_pending", "paused_expired"]]
+    trigger_kind: Optional[str]
+    trigger_fired_at_iso: Optional[str]
+    session_title: Optional[str]
+    session_origin: Optional[Literal["interactive", "im", "team", "group"]]
+
+
+class DecisionBasisDto(BaseModel):
+    matter_version: Optional[int]
+    anchored_matter_version: Optional[int]
+    source_updated_at_ms: Optional[int]
+    attempt: Optional[int]
+
+
+class DecisionAnswerViaDto(BaseModel):
+    route: Literal[
+        "matter_update_review",
+        "matter_attention_triage",
+        "matter_dispatch_answer",
+        "approval_session",
+    ]
+    matter_public_id: Optional[str]
+    update_id: Optional[int]
+    signal_id: Optional[int]
+    dispatch_id: Optional[int]
+    session_id: Optional[int]
+    expected_version: Optional[int]
+
+
+class DecisionSourceRefDto(BaseModel):
+    table: Literal[
+        "matter_update",
+        "matter_attention",
+        "matter_item_dispatch",
+        "async_jobs",
+        "ai_chat_sessions",
+    ]
+    row_id: int
+
+
+class DecisionItemDto(BaseModel):
+    id: str
+    kind: DecisionKind
+    bucket: DecisionBucket
+    urgency: Literal["critical", "warn", "info"]
+    waiting_since_ms: int
+    answerable: Literal["yes", "no", "unknown"]
+    answerable_reason: Optional[DecisionAnswerableReason]
+    matter: Optional[DecisionMatterRefDto]
+    basis: DecisionBasisDto
+    answer_via: DecisionAnswerViaDto
+    source_ref: DecisionSourceRefDto
+    review: Optional[DecisionReviewDto]
+    reminder: Optional[DecisionReminderDto]
+    answer: Optional[DecisionAnswerDto]
+    approve: Optional[DecisionApproveDto]
+
+
+class DecisionSourceStatusDto(BaseModel):
+    source: DecisionSource
+    status: Literal["ok", "failed", "disabled"]
+    error_code: Optional[Literal["E_SOURCE_READ_FAILED"]]
+    truncated: bool
+
+
+class DecisionListData(ListCoverageFields):
+    items: list[DecisionItemDto]
+    next_cursor: None
+    total: int
+    sources: list[DecisionSourceStatusDto]
+    gateway: Literal["reachable", "unreachable", "not_probed"]
+    generated_at_ms: int
+
+
+__all__ = [
+    "DecisionAnswerDto",
+    "DecisionAnswerViaDto",
+    "DecisionApproveDto",
+    "DecisionAttentionReasonDto",
+    "DecisionBasisDto",
+    "DecisionItemDto",
+    "DecisionListData",
+    "DecisionMatterRefDto",
+    "DecisionReminderDto",
+    "DecisionReviewDto",
+    "DecisionSourceRefDto",
+    "DecisionSourceStatusDto",
+]

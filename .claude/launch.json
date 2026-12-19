@@ -51,6 +51,22 @@
       "port": 5202
     },
     {
+      "name": "matters-motion-mockup",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "-C",
+        "frontend",
+        "exec",
+        "vite",
+        "--config",
+        "mockups/matters-motion/vite.config.ts",
+        "--port",
+        "5210",
+        "--strictPort"
+      ],
+      "port": 5210
+    },
+    {
       "name": "proto-static",
       "runtimeExecutable": "python3",
       "runtimeArgs": [

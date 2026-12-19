@@ -7,7 +7,7 @@
 import { CustomEase } from 'gsap/CustomEase'
 
 import { gsap } from '@shared/lib/gsap'
-import { EASE_OUT, EASE_OUT_CSS } from '@shared/lib/motion-tokens'
+import { EASE_OUT, EASE_OUT_CSS, EASE_STANDARD_CSS } from '@shared/lib/motion-tokens'
 
 import type { LabEaseName } from './tokens'
 
@@ -31,7 +31,7 @@ export const MOTION_EASE = {
 
 /** CSS 的 timing-function（舞台根节点上同步为 --lab-ease-*） */
 export const CSS_EASE: Record<LabEaseName, string> = {
-  standard: 'cubic-bezier(0.4, 0, 0.2, 1)', // 与 tailwind.config.ts 的 ease-standard 同源
+  standard: EASE_STANDARD_CSS,
   out: EASE_OUT_CSS,
   linear: 'linear'
 }

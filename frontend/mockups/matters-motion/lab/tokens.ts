@@ -3,11 +3,10 @@
 // 这里只放「定义」：每个令牌有哪些参数、默认值、范围、步长、一句用途说明。
 // 当前值 = 默认值 + 调参面板里的覆写（见 store.ts），由 runtime.tsx 合成为 CoreTokens。
 //
-// 🔴 默认值凡是「现有对应」一栏有的，都从 @shared/lib/motion-tokens 与 @shared/lib/gsap
-//    import，不在这里重抄数字。表里标「新增」的才在这里写字面量。
+// 🔴 默认值全部取自 @shared/lib/motion-tokens 的 MOTION_TOKENS，不在这里写数字。
+//    范围、步长、说明文字才是原型自己的。
 
-import { DUR } from '@shared/lib/gsap'
-import { SPRING_LAYOUT, SPRING_PANEL, SPRING_PRESS, SPRING_SWAP } from '@shared/lib/motion-tokens'
+import { MOTION_TOKENS as T } from '@shared/lib/motion-tokens'
 
 export type SpringTokenName = 'press' | 'swap' | 'panel' | 'layout'
 export type CoreTokenName =
@@ -113,12 +112,11 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
     kind: 'spring',
     source: 'SPRING_PRESS',
     params: [
-      ...springParams(SPRING_PRESS, '回弹'),
+      ...springParams(T.press, '回弹'),
       {
         key: 'scale',
         label: '缩放',
-        // 新增：spec §8.8「缩放到 0.97」，现有令牌里没有对应常量。
-        default: 0.97,
+        default: T.press.scale,
         min: 0.85,
         max: 1,
         step: 0.005,
@@ -132,21 +130,21 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
     use: '标记状态切换、文案替换、计数跳动',
     kind: 'spring',
     source: 'SPRING_SWAP',
-    params: springParams(SPRING_SWAP, '新内容')
+    params: springParams(T.swap, '新内容')
   },
   {
     name: 'panel',
     use: '卡片落定、面板开合',
     kind: 'spring',
     source: 'SPRING_PANEL',
-    params: springParams(SPRING_PANEL, '面板')
+    params: springParams(T.panel, '面板')
   },
   {
     name: 'layout',
     use: '牌堆补位、列表重排',
     kind: 'spring',
     source: 'SPRING_LAYOUT',
-    params: springParams(SPRING_LAYOUT, '补位')
+    params: springParams(T.layout, '补位')
   },
   {
     name: 'deal',
@@ -157,7 +155,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'stagger',
         label: '错开间隔',
-        default: 40,
+        default: T.deal.stagger,
         min: 0,
         max: 160,
         step: 5,
@@ -167,7 +165,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'maxStagger',
         label: '最多错开项数',
-        default: 5,
+        default: T.deal.maxStagger,
         min: 1,
         max: 12,
         step: 1,
@@ -186,7 +184,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'min',
         label: '最短',
-        default: 180,
+        default: T.throw.min,
         min: 60,
         max: 600,
         step: 10,
@@ -196,7 +194,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'max',
         label: '最长',
-        default: 420,
+        default: T.throw.max,
         min: 120,
         max: 1000,
         step: 10,
@@ -206,7 +204,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'key',
         label: '键盘触发',
-        default: 260,
+        default: T.throw.key,
         min: 60,
         max: 800,
         step: 10,
@@ -225,7 +223,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'duration',
         label: '时长',
-        default: DUR.fast * 1000,
+        default: T.arm.duration,
         min: 0,
         max: 400,
         step: 10,
@@ -244,7 +242,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'duration',
         label: '时长',
-        default: DUR.base * 1000,
+        default: T.morph.duration,
         min: 0,
         max: 600,
         step: 10,
@@ -263,7 +261,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'segment',
         label: '每段时长',
-        default: 320,
+        default: T.reveal.segment,
         min: 60,
         max: 900,
         step: 10,
@@ -273,7 +271,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'gap',
         label: '段间隔',
-        default: 60,
+        default: T.reveal.gap,
         min: 0,
         max: 300,
         step: 5,
@@ -283,7 +281,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'rise',
         label: '上移距离',
-        default: 4,
+        default: T.reveal.rise,
         min: 0,
         max: 16,
         step: 1,
@@ -302,7 +300,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'period',
         label: '一周时长',
-        default: 1600,
+        default: T.shimmer.period,
         min: 600,
         max: 4000,
         step: 50,
@@ -321,7 +319,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'duration',
         label: '窗口期',
-        default: 5000,
+        default: T.undo.duration,
         min: 1000,
         max: 10000,
         step: 250,
@@ -340,7 +338,7 @@ export const TOKEN_DEFS: readonly TokenDef[] = [
       {
         key: 'duration',
         label: '淡出时长',
-        default: 2400,
+        default: T.wash.duration,
         min: 600,
         max: 6000,
         step: 100,
