@@ -75,7 +75,7 @@ export function TrayPopup({ hub, deck, view, loop }: TrayPopupProps): React.JSX.
       </header>
 
       {/* 中部：紧凑版前牌；没有卡时是「助手正在做」 */}
-      <div className="relative min-h-0 flex-1 overflow-hidden px-3 pt-3">
+      <div className="relative min-h-0 flex-1 overflow-hidden px-3 pt-9">
         {sharing ? (
           <HiddenNote />
         ) : (

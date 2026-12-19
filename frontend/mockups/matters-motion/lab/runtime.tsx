@@ -30,6 +30,7 @@ import { DUR, gsap } from '@shared/lib/gsap'
 import { CSS_EASE, EASE_OUT_START_SLOPE, GSAP_EASE, MOTION_EASE } from './ease'
 import { type KnobGroup, resolveKnobs } from './knobs'
 import { useLabStore } from './store'
+import { hasUserActivation } from './viewport'
 import {
   type CoreTokens,
   type LabEaseName,
@@ -408,7 +409,11 @@ export function useStageKeydown(handler: (e: KeyboardEvent) => void): void {
 /** 把焦点放回舞台（例如场景里点了按钮之后想继续收键盘）。 */
 export function useFocusStage(): () => void {
   const stage = useContext(StageElementContext)
-  return useCallback(() => stage?.focus({ preventScroll: true }), [stage])
+  return useCallback(() => {
+    // 场景可能在挂载或自动演示时调用：没有用户激活就不聚焦（iframe 里会触发权限策略报错）
+    if (!hasUserActivation()) return
+    stage?.focus({ preventScroll: true })
+  }, [stage])
 }
 
 // ── 舞台根节点（只给外壳用） ────────────────────────────────────────────

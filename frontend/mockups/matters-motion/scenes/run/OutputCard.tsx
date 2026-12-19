@@ -24,6 +24,8 @@ export interface OutputCardProps {
   lead?: number
   /** 点开；不传则卡片不可点 */
   onOpen?: (output: RunOutput) => void
+  /** 紧凑形式：内边距和图标块更小，用在决策卡正文里 */
+  dense?: boolean
   className?: string
 }
 
@@ -32,6 +34,7 @@ export function OutputCard({
   index,
   lead = 0,
   onOpen,
+  dense = false,
   className
 }: OutputCardProps): React.JSX.Element {
   const m = useLabMotion()
@@ -47,7 +50,12 @@ export function OutputCard({
         : m.spring('layout', { delay: stagger + lead })
   const body = (
     <>
-      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-ink-fg/6 text-ink-fg-1">
+      <span
+        className={cn(
+          'grid shrink-0 place-items-center rounded-[var(--r-ctl)] bg-ink-fg/6 text-ink-fg-1',
+          dense ? 'h-6 w-6' : 'h-7 w-7'
+        )}
+      >
         <Icon size={14} aria-hidden />
       </span>
       <span className="min-w-0 flex-1 text-left">
@@ -57,7 +65,8 @@ export function OutputCard({
     </>
   )
   const cls = cn(
-    'flex items-center gap-2.5 rounded-[var(--r-ctl)] border border-ink-border/50 bg-ink-1/60 px-2.5 py-2 dark:bg-ink-0/40',
+    'flex items-center gap-2.5 rounded-[var(--r-ctl)] border border-ink-border/50 bg-ink-1/60 px-2.5 dark:bg-ink-0/40',
+    dense ? 'py-1.5' : 'py-2',
     onOpen && 'transition-colors hover:bg-ink-fg/5',
     className
   )

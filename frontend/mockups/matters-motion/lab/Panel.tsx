@@ -1,7 +1,7 @@
 // 调参面板：按令牌分组的滑杆 + 数字输入；当前场景用到的组排在前面；导出为 TypeScript。
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Copy, RotateCcw } from 'lucide-react'
+import { ChevronRight, Copy, RotateCcw, X } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 
@@ -390,7 +390,21 @@ function ExportView(): React.JSX.Element {
 
 // ── 面板外壳 ────────────────────────────────────────────────────────────
 
-export function TuningPanel({ sceneId }: { sceneId: string | undefined }): React.JSX.Element {
+export function TuningPanel({
+  sceneId,
+  drawer = false,
+  reduced = false,
+  panelRef,
+  onClose
+}: {
+  sceneId: string | undefined
+  /** 窄窗口：浮在舞台右侧的抽屉，带关闭按钮 */
+  drawer?: boolean
+  /** 减少动效：抽屉出现时只淡入，不位移 */
+  reduced?: boolean
+  panelRef?: React.MutableRefObject<HTMLElement | null>
+  onClose?: () => void
+}): React.JSX.Element {
   const tab = useLabStore((s) => s.ui.panelTab)
   const setUi = useLabStore((s) => s.setUi)
   const changed = useLabStore((s) => Object.keys(s.values).length)
@@ -410,7 +424,12 @@ export function TuningPanel({ sceneId }: { sceneId: string | undefined }): React
   ]
 
   return (
-    <aside className="lab-panel" aria-label="调参面板">
+    <aside
+      ref={panelRef as React.Ref<HTMLElement> | undefined}
+      className={cn('lab-panel', drawer && 'lab-panel-drawer')}
+      data-reduced={reduced ? 'true' : 'false'}
+      aria-label="调参面板"
+    >
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--hairline-strong)] px-3">
         {tabs.map((t) => (
           <button
@@ -441,6 +460,17 @@ export function TuningPanel({ sceneId }: { sceneId: string | undefined }): React
         ) : (
           <span className="text-micro text-ink-fg-3">全部是默认值</span>
         )}
+        {drawer && onClose ? (
+          <button
+            type="button"
+            className="lab-icon-btn ml-1"
+            onClick={onClose}
+            aria-label="收起调参面板"
+            title="收起调参面板（Esc）"
+          >
+            <X size={13} />
+          </button>
+        ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'params' ? <ParamsView scene={scene} /> : <ExportView />}

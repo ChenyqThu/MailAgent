@@ -39,7 +39,7 @@ export default function ReducedScene(): React.JSX.Element {
         triggerIcon={<ArrowRightToLine size={12} />}
         dropped="抛出的飞行、下一张的升起和牌面倾斜"
         kept="120 ms 淡出淡入，顶部「已处理 · 还剩」的计数照常更新，拖动牌面仍然可用"
-        minHeight={296}
+        minHeight={298}
         render={(bus) => <ThrowDemo bus={bus} />}
       />
 
@@ -51,7 +51,7 @@ export default function ReducedScene(): React.JSX.Element {
         triggerIcon={<Play size={12} />}
         dropped="说明文字上的流光和转动的环"
         kept="当前步骤的说明加粗显示、环停在原位，旁边写明「第 n / N 步」，其余步骤的状态图标照常"
-        minHeight={260}
+        minHeight={284}
         render={(bus, side) => <ShimmerDemo bus={bus} side={side} />}
       />
 
@@ -63,7 +63,7 @@ export default function ReducedScene(): React.JSX.Element {
         triggerIcon={<Shapes size={12} />}
         dropped="圆变环、环变勾、环收成点的 220 ms 过渡"
         kept="每个状态的图形和旁边的状态名，换状态时一步到位"
-        minHeight={130}
+        minHeight={128}
         render={(bus) => <MorphDemo bus={bus} />}
       />
 
@@ -75,7 +75,7 @@ export default function ReducedScene(): React.JSX.Element {
         triggerIcon={<RotateCcw size={12} />}
         dropped="逐段上移淡入的先后"
         kept="全部文字一次显示，内容、顺序和分段都不变"
-        minHeight={250}
+        minHeight={214}
         render={(bus) => <RevealDemo bus={bus} />}
       />
 
@@ -87,7 +87,7 @@ export default function ReducedScene(): React.JSX.Element {
         triggerIcon={<ChevronsRight size={12} />}
         dropped="底边那条收短的进度条"
         kept="「5 秒后发送」的数字倒计时和撤销按钮，窗口期内撤销仍然什么都不会发出"
-        minHeight={110}
+        minHeight={104}
         render={(bus) => <UndoDemo bus={bus} />}
       />
 
@@ -99,7 +99,7 @@ export default function ReducedScene(): React.JSX.Element {
         triggerIcon={<ShieldCheck size={12} />}
         dropped="呼吸、眨眼、环的转动和圆点的弹出"
         kept="八种状态各自的形状（环、弧、笔、圆点、勾、虚线环、警示三角）和旁边的状态名、文案"
-        minHeight={190}
+        minHeight={198}
         render={(bus) => <MarkDemo bus={bus} />}
       />
     </div>

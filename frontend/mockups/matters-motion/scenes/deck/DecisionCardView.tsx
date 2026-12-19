@@ -5,13 +5,14 @@
 //
 // 牌面只负责「画」和把点击交出去；作答、待确认、撤销等状态在 store.ts。
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   BellRing,
   BookOpen,
   Calendar,
   Check,
+  ChevronUp,
   CircleCheck,
   Database,
   FileText,
@@ -39,6 +40,7 @@ import {
 } from '../../fixtures'
 import { useLabMotion } from '../../lab'
 import { AssistantMark } from '../../parts/AssistantMark'
+import { OutputCard } from '../run/OutputCard'
 import {
   type DeckCard,
   EXIT_ASK,
@@ -183,7 +185,7 @@ function OptionButton({
       transition={m.reduced ? m.fade : m.spring('press')}
       className={cn(
         'relative inline-flex shrink-0 items-center whitespace-nowrap rounded-[var(--r-ctl)] font-medium',
-        compact ? 'h-7 px-2.5 text-meta' : 'h-8 px-3 text-aux',
+        compact ? 'h-7 px-2 text-meta' : 'h-8 px-3 text-aux',
         primary
           ? 'dk-cta'
           : option.tone === 'danger'
@@ -408,6 +410,87 @@ function LinkChips({ links, max }: { links: SourceLink[]; max?: number }): React
   )
 }
 
+// ── 紧凑密度：放不下的选项收进「更多」，数字键照常有效 ──────────────────────
+
+const MoreMenu = ({
+  ref,
+  open,
+  disabled,
+  dimmed,
+  items,
+  firstKey,
+  labelOf,
+  onToggle,
+  onPick
+}: {
+  ref: React.Ref<HTMLDivElement>
+  open: boolean
+  disabled: boolean
+  dimmed: boolean
+  items: DecisionOption[]
+  /** 第一项对应的数字键 */
+  firstKey: number
+  labelOf(o: DecisionOption): string | undefined
+  onToggle(): void
+  onPick(id: string): void
+}): React.JSX.Element => {
+  const m = useLabMotion()
+  return (
+    <div
+      ref={ref}
+      data-more=""
+      className={cn('relative shrink-0 transition-opacity', dimmed && 'opacity-40')}
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={cn(
+          'inline-flex h-7 items-center gap-0.5 whitespace-nowrap rounded-[var(--r-ctl)] border border-ink-border/50 px-2 text-meta font-medium text-ink-fg-2',
+          !disabled && 'hover:bg-ink-fg/[0.07] hover:text-ink-fg',
+          open && 'bg-ink-fg/[0.07] text-ink-fg'
+        )}
+      >
+        更多
+        <ChevronUp size={12} aria-hidden className={cn(!open && 'rotate-180')} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && items.length > 0 ? (
+          <motion.ul
+            key="menu"
+            role="menu"
+            className="absolute bottom-full right-0 z-30 mb-1.5 min-w-[132px] rounded-[var(--r-ctl)] bg-ink-3 p-1 shadow-[0_8px_22px_-10px_rgb(0_0_0/0.55),inset_0_0_0_1px_rgb(var(--ink-border)/0.7)] dark:bg-ink-2"
+            initial={m.reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: m.reduced ? m.fade : m.tween('arm') }}
+            transition={m.reduced ? m.fade : m.tween('arm')}
+          >
+            {items.map((o, i) => (
+              <li key={o.id} role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-option={o.id}
+                  onClick={() => onPick(o.id)}
+                  className={cn(
+                    'flex h-7 w-full items-center justify-between gap-3 whitespace-nowrap rounded-[6px] px-2 text-meta hover:bg-ink-fg/[0.07]',
+                    o.tone === 'danger' ? 'text-fail' : 'text-ink-fg'
+                  )}
+                >
+                  {labelOf(o) ?? o.label}
+                  <Kbd>{String(firstKey + i)}</Kbd>
+                </button>
+              </li>
+            ))}
+          </motion.ul>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 // ── 牌面 ──────────────────────────────────────────────────────────────────
 
 export function DecisionCardView({
@@ -453,6 +536,11 @@ export function DecisionCardView({
   const activePress = pointerPressed ?? pressed
   const inputMode: EditMode | null = editing === 'ask' || editing === 'note' ? editing : null
   const draftEditing = editing === 'draft'
+  // 紧凑密度的选项行只占一行：量一下放得下几个，放不下的收进「更多」
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  const moreRef = useRef<HTMLDivElement | null>(null)
+  const [fit, setFit] = useState<number | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   // E / 「先问个问题」：把焦点放进输入框；Esc 由输入框自己处理
   useEffect(() => {
@@ -478,6 +566,59 @@ export function DecisionCardView({
       : card.kind === 'review' && pickedCount < pickList.length
         ? `接受所选 ${pickedCount} 项`
         : primary.label
+
+  const restLabel = (o: DecisionOption): string | undefined =>
+    card.kind === 'review' && o.id === 'pick' && pickMode
+      ? '完成选择'
+      : card.kind === 'send' && o.id === 'one-by-one' && expanded
+        ? '收起'
+        : undefined
+
+  const fitSig = [compact, primaryLabel, ...rest.map((o) => restLabel(o) ?? o.label)].join('|')
+  useLayoutEffect(() => {
+    setFit(null)
+    setMoreOpen(false)
+  }, [fitSig])
+  useLayoutEffect(() => {
+    if (!compact || fit !== null) return
+    const row = rowRef.current
+    if (!row) return
+    const btns = [...row.querySelectorAll<HTMLElement>(':scope > [data-option]')]
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 6
+    const widths = btns.map((b) => b.getBoundingClientRect().width)
+    // 留 4 px 余量：字体不同（macOS 与 Linux）时宽度会差一两个像素，宁可收进「更多」也不让按钮顶出牌面
+    const avail = row.getBoundingClientRect().width - 4
+    const total = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, widths.length - 1)
+    if (total <= avail) {
+      setFit(widths.length)
+      return
+    }
+    const moreW = row.querySelector<HTMLElement>(':scope > [data-more]')?.getBoundingClientRect().width ?? 56
+    let k = 1
+    let used = widths[0] ?? 0
+    while (k < widths.length && used + gap + widths[k]! + gap + moreW <= avail) {
+      used += gap + widths[k]!
+      k++
+    }
+    setFit(k)
+  })
+  // 「更多」展开后：点别处、按任意键、牌不再可操作就收起
+  useEffect(() => {
+    if (!moreOpen) return
+    const close = (): void => setMoreOpen(false)
+    const onDown = (e: PointerEvent): void => {
+      if (!moreRef.current?.contains(e.target as Node)) close()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('keydown', close, true)
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('keydown', close, true)
+    }
+  }, [moreOpen])
+  useEffect(() => {
+    if (!interactive) setMoreOpen(false)
+  }, [interactive])
 
   const press = (id: string) => (): void => {
     if (interactive) onOption?.(id)
@@ -590,7 +731,38 @@ export function DecisionCardView({
       </div>
     )
   }
-  const sourcesInBody = !compact && body === null
+  if (card.kind === 'close' && card.outputs?.length && !compact) {
+    // 「确认关闭」：产出直接列在牌面里，看过再关（静态展示，不做入场动画）。
+    // 条目的高度随份数走，一份、两份、三份都把中段填到按钮行上方，不用调高牌面
+    const count = card.outputs.length
+    body = (
+      <div>
+        <p className="mb-1 text-micro text-ink-fg-3">产出 · {count} 份</p>
+        <ul className="space-y-1.5" data-close-outputs="">
+          {card.outputs.map((o) => (
+            <li key={o.id}>
+              <OutputCard output={o} dense={count >= 3} className={count === 1 ? 'py-4' : count === 2 ? 'py-2.5' : undefined} />
+            </li>
+          ))}
+        </ul>
+        {count === 1 && card.why && !stale ? (
+          <p className="mt-2.5 text-meta text-ink-fg-2">
+            <span className="text-ink-fg-3">为什么推荐「{primary.label}」：</span>
+            {card.why}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+  // 紧凑牌面的草稿摘要：单封取正文，多封取各封主题；最多两行，超出截断
+  const flat = (t: string): string => t.replace(/\s+/g, ' ').trim()
+  const draftSummary =
+    card.kind === 'send' && drafts.length
+      ? drafts.length === 1
+        ? flat(drafts[0]!.body)
+        : drafts.map((d) => flat(d.subject ?? d.body)).join(' · ')
+      : ''
+  const sourcesInBody = !compact && body === null && card.links.length > 0
 
   const askBlock = ask ? (
     <div className="rounded-[var(--r-ctl)] bg-ink-fg/[0.035] px-3 py-2 text-meta">
@@ -776,7 +948,11 @@ export function DecisionCardView({
 
         {compact ? (
           <p className="mt-1 truncate text-micro text-ink-fg-2">
-            {card.kind === 'send' && drafts.length ? recipientLine(drafts) : card.context[0]}
+            {card.kind === 'send' && drafts.length
+              ? recipientLine(drafts)
+              : card.outputs?.length
+                ? `${card.outputs.length} 份产出`
+                : card.context[0]}
           </p>
         ) : (
           <>
@@ -785,7 +961,7 @@ export function DecisionCardView({
                 <p key={line}>{line}</p>
               ))}
             </div>
-            {!sourcesInBody ? (
+            {!sourcesInBody && card.links.length > 0 ? (
               <div className="mt-2">
                 <LinkChips links={card.links} />
               </div>
@@ -811,7 +987,13 @@ export function DecisionCardView({
             ) : null}
           </div>
         ) : (
-          <div className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {draftSummary && !ask ? (
+              // 空间不够时在这一块里截掉，不压到下面的按钮行
+              <p className="mt-1 line-clamp-2 text-micro text-ink-fg-3" data-draft-summary="">
+                {draftSummary}
+              </p>
+            ) : null}
             {ask ? (
               <p className="mt-1 line-clamp-2 text-micro text-ink-fg-1">
                 <span className="text-ink-fg-3">助手：</span>
@@ -826,11 +1008,15 @@ export function DecisionCardView({
         <div className={cn('absolute inset-x-0 bottom-full', compact ? 'mb-1' : 'mb-2')}>
           {armLine}
         </div>
-        <div className={cn('flex flex-wrap items-center', compact ? 'gap-1.5' : 'gap-2')}>
+        <div
+          ref={rowRef}
+          className={cn('flex items-center', compact ? 'flex-nowrap gap-1.5' : 'flex-wrap gap-2')}
+          data-option-row=""
+        >
           <OptionButton
             option={primary}
             primary
-            badge={stale ? undefined : '推荐'}
+            badge={stale || compact ? undefined : '推荐'}
             label={<SwapLabel text={primaryLabel} />}
             keyHint="↵"
             pressed={activePress === primary.id}
@@ -840,27 +1026,40 @@ export function DecisionCardView({
             onPress={press(primary.id)}
             onPointerState={pointer(primary.id)}
           />
-          {rest.map((o, i) => (
-            <OptionButton
-              key={o.id}
-              option={o}
-              keyHint={String(i + 2)}
-              label={
-                card.kind === 'review' && o.id === 'pick' && pickMode
-                  ? '完成选择'
-                  : card.kind === 'send' && o.id === 'one-by-one' && expanded
-                    ? '收起'
-                    : undefined
-              }
-              pressed={activePress === o.id}
-              dimmed={(activePress !== null && activePress !== o.id) || armed || (stale && !armed)}
+          {rest.map((o, i) =>
+            compact && fit !== null && i + 1 >= fit ? null : (
+              <OptionButton
+                key={o.id}
+                option={o}
+                keyHint={String(i + 2)}
+                label={restLabel(o)}
+                pressed={activePress === o.id}
+                dimmed={(activePress !== null && activePress !== o.id) || armed || (stale && !armed)}
+                disabled={!interactive || rejudging}
+                compact={compact}
+                onPress={press(o.id)}
+                onPointerState={pointer(o.id)}
+                onHover={(over) => setHovered(over ? o.id : (h) => (h === o.id ? null : h))}
+              />
+            )
+          )}
+          {compact && (fit === null || fit < rest.length + 1) ? (
+            <MoreMenu
+              ref={moreRef}
+              open={moreOpen}
               disabled={!interactive || rejudging}
-              compact={compact}
-              onPress={press(o.id)}
-              onPointerState={pointer(o.id)}
-              onHover={(over) => setHovered(over ? o.id : (h) => (h === o.id ? null : h))}
+              dimmed={armed || stale}
+              // 量的时候不展开，也不占位置之外的东西
+              items={fit === null ? [] : rest.slice(fit - 1)}
+              firstKey={fit === null ? 0 : fit + 1}
+              labelOf={restLabel}
+              onToggle={() => setMoreOpen((v) => !v)}
+              onPick={(id) => {
+                setMoreOpen(false)
+                press(id)()
+              }}
             />
-          ))}
+          ) : null}
         </div>
         <div className={cn('flex items-center', compact ? 'mt-1.5 gap-1' : 'mt-2.5 gap-2')}>
           {compact ? inputMode ? input : <span className="flex-1" /> : input}

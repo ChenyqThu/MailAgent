@@ -31,7 +31,8 @@ export const MORNING_BRIEFING: Briefing = {
       decisionId: 'dc-remind-budget'
     }
   ],
-  pendingDecisions: 6,
+  // 等回答的决策卡数：和标题的「三件事」、top 的三条（各带一张卡）、简报条上的计数一致
+  pendingDecisions: 3,
   meetings: [
     {
       id: 'mt1',

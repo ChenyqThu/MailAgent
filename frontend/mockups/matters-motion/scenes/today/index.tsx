@@ -137,12 +137,6 @@ export default function TodayScene(): React.JSX.Element {
     k.resolvedLinger,
     k.leaveMs
   ])
-  // 减少动效：简报正文一次全部显示，Reveal 不回报「显现完」，这里替它记上（演示和「已读」状态都靠它）
-  const needsReveal = state.briefing.expanded && !state.briefing.revealed
-  useEffect(() => {
-    if (m.reduced && needsReveal) store.setRevealed(true)
-  }, [store, m.reduced, needsReveal])
-
   const undoMs = m.tokens.undo.duration
   useEffect(() => {
     store.setDeckTiming({

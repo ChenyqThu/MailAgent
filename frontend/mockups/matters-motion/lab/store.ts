@@ -35,6 +35,11 @@ export interface LabUi {
   reducedMode: ReducedMode
   speed: LabSpeed
   panelOpen: boolean
+  /**
+   * 用户是否手动开关过调参面板。没有手动选择过时，每次启动按窗口宽度决定默认开合
+   * （≥ 1360 px 才默认打开），避免首次访问就把舞台挤窄；选择过之后以用户的选择为准。
+   */
+  panelTouched: boolean
   panelTab: PanelTab
   /** 上次打开的场景（地址栏没有 #id 时用） */
   scene: string | null
@@ -53,6 +58,8 @@ interface LabState extends LabSnapshot {
   resetKeys(keys: readonly string[]): void
   resetAll(): void
   setUi(patch: Partial<LabUi>): void
+  /** 用户手动开关调参面板：记下选择，之后不再按窗口宽度推断 */
+  setPanel(open: boolean): void
   focusGroup(group: string): void
 }
 
@@ -62,8 +69,20 @@ export const DEFAULT_UI: LabUi = {
   reducedMode: 'system',
   speed: 1,
   panelOpen: true,
+  panelTouched: false,
   panelTab: 'params',
   scene: null
+}
+
+/** 窗口至少这么宽，首次访问才默认打开调参面板（三列布局从 1280 起，留出舞台宽度） */
+export const PANEL_DEFAULT_OPEN_MIN_WIDTH = 1360
+
+function defaultPanelOpen(): boolean {
+  try {
+    return window.innerWidth >= PANEL_DEFAULT_OPEN_MIN_WIDTH
+  } catch {
+    return true
+  }
 }
 
 const STORAGE_KEY = 'matters-motion.lab.v1'
@@ -85,6 +104,7 @@ export const useLabStore = create<LabState>()((set) => ({
     }),
   resetAll: () => set({ values: {} }),
   setUi: (patch) => set((s) => ({ ui: { ...s.ui, ...patch } })),
+  setPanel: (open) => set((s) => ({ ui: { ...s.ui, panelOpen: open, panelTouched: true } })),
   focusGroup: (group) =>
     set((s) => ({
       focus: { group, nonce: (s.focus?.nonce ?? 0) + 1 },
@@ -116,6 +136,7 @@ function sanitizeUi(v: unknown): Partial<LabUi> {
     out.reducedMode = v.reducedMode
   if ((SPEEDS as readonly unknown[]).includes(v.speed)) out.speed = v.speed as LabSpeed
   if (typeof v.panelOpen === 'boolean') out.panelOpen = v.panelOpen
+  if (typeof v.panelTouched === 'boolean') out.panelTouched = v.panelTouched
   if (v.panelTab === 'params' || v.panelTab === 'export') out.panelTab = v.panelTab
   if (typeof v.scene === 'string' && /^[a-z0-9-]+$/i.test(v.scene)) out.scene = v.scene
   return out
@@ -152,7 +173,13 @@ export function initLabStore(hotData: unknown): void {
   const fromLocal = isRecord(local) ? local : {}
   const fromHot = isRecord(hotData) ? hotData : {}
   const values = { ...sanitizeValues(fromLocal.values), ...sanitizeValues(fromHot.values) }
-  const ui: LabUi = { ...DEFAULT_UI, ...sanitizeUi(fromLocal.ui), ...sanitizeUi(fromHot.ui) }
+  const stored = { ...sanitizeUi(fromLocal.ui), ...sanitizeUi(fromHot.ui) }
+  const ui: LabUi = { ...DEFAULT_UI, ...stored }
+  // 面板开合：用户选择过就照旧；没有选择过（含窄窗口下按宽度推出的值）按当前窗口宽度决定。
+  // 旧版快照没有 panelTouched 字段，其中的 false 一定是用户手动收起的。
+  const explicit =
+    stored.panelTouched === true || (stored.panelTouched === undefined && stored.panelOpen === false)
+  if (!explicit) ui.panelOpen = defaultPanelOpen()
   useLabStore.setState({ values, ui })
 
   let timer: number | undefined

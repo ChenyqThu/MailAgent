@@ -50,7 +50,6 @@ export function closeCardFor(
   outputs: readonly RunOutput[]
 ): DeckCard {
   const matter = matterById(task.matterId)?.title ?? '零散'
-  const names = outputs.map((o) => `「${o.title}」`).join('、')
   return {
     id: closeCardId(task.id),
     kind: 'close',
@@ -58,14 +57,12 @@ export function closeCardFor(
     source: { matter, via: '任务完成后', minutesAgo: 0 },
     question: `「${task.title}」可以关闭了吗`,
     context: [
-      `${summary}。${outputs.length ? `产出是${names}，已放进「${matter}」。` : ''}`,
+      `${summary}${outputs.length ? `，产出已放进「${matter}」` : ''}。`,
       '看过产出没有问题就关闭；步骤记录和产出都留在事项里。'
     ],
-    links: outputs.slice(0, 2).map((o) => ({
-      label: `Library · ${o.title}`,
-      tool: 'Library' as const,
-      href: `mailagent://library/output/${o.id}`
-    })),
+    // 产出直接列在牌面正文里，不再另给来源链接
+    links: [],
+    outputs: [...outputs],
     recommended: { id: 'close', label: '关闭' },
     options: [{ id: 'keep', label: '再看看' }],
     outbound: false,

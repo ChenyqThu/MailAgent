@@ -546,12 +546,15 @@ function DragLabel({
   note: string
 }): React.JSX.Element {
   const m = useLabMotion()
-  // 标签和提示是一组：同一块不透明的底，竖直放在牌面中部的前进一侧，不压来源行和标题
+  // 标签和提示是一组：同一块不透明的底，贴在牌面顶边的角上（向右拖在左上角，向左拖在右上角），
+  // 向上探出牌面约四成，所以只压到顶部那行类型标签的一小块，不压标题和正文。
+  // 牌堆容器要给这一截留出上方空间（不要在牌堆外面套 overflow-y 裁切）
   return (
     <div
       aria-hidden
+      data-drag-label-anchor={side}
       className={cn(
-        'pointer-events-none absolute inset-y-0 z-30 flex items-center',
+        'pointer-events-none absolute top-0 z-30 -translate-y-[40%]',
         side === 'right' ? 'left-3' : 'right-3'
       )}
     >
@@ -568,7 +571,7 @@ function DragLabel({
           animate={{ scale: active && !m.reduced ? 1.06 : 1 }}
           transition={m.reduced ? m.instant : m.spring('swap')}
           className={cn(
-            'rounded-full px-2.5 text-meta font-semibold leading-6',
+            'rounded-full px-2.5 text-meta font-semibold leading-5',
             side === 'right'
               ? active
                 ? 'dk-cta'
@@ -580,7 +583,7 @@ function DragLabel({
         >
           {title}
         </motion.span>
-        <span className="px-1 text-micro leading-5 text-ink-fg-2">
+        <span className="px-1 text-micro leading-4 text-ink-fg-2">
           {active ? note : '再拖远一点'}
         </span>
       </motion.div>

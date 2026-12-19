@@ -1,6 +1,7 @@
 // 按段显现（spec §8.7）：文字按段依次出现，每段 reveal.segment、相邻两段开始时间差 reveal.gap、
 // 从下方 reveal.rise 升到原位。用户一旦滚动、按键或点击，立即全部显示。
-// 减少动效：一次显示。
+// 减少动效：一次显示，随后照样回报一次完成（每个 playKey 一次，卸载后不回报），
+// 调用方不用为减少动效另写一套「已读」的补记。
 //
 //   <Reveal playKey={n} onSkip={…} onComplete={…}>
 //     <RevealSegment>第一段</RevealSegment>
@@ -28,7 +29,7 @@ export interface RevealProps {
   disabled?: boolean
   /** 用户跳过时调用，reason 是触发它的操作 */
   onSkip?: (reason: RevealSkipReason) => void
-  /** 自然播完时调用（被跳过、被禁用时不调用） */
+  /** 播完时调用（被跳过、被禁用时不调用）。减少动效下内容一次显示后调用一次，每个 playKey 只调一次 */
   onComplete?: () => void
   className?: string
   children?: React.ReactNode
@@ -54,6 +55,8 @@ export function Reveal({
   const isSkipped = skipped ?? (inner.key === playKey && inner.skipped)
   const cbs = useRef({ onSkip, onComplete })
   cbs.current = { onSkip, onComplete }
+  // 减少动效分支已经回报过完成的 playKey：effect 因别的依赖重跑时不重复回报
+  const reportedKey = useRef<number | null>(null)
   const { segment, gap, rise } = m.tokens.reveal
 
   useGSAP(
@@ -63,6 +66,18 @@ export function Reveal({
       if (m.reduced || disabled || isSkipped) {
         gsap.set(els, { opacity: 1, y: 0 })
         tl.current = null
+        if (m.reduced && !disabled && !isSkipped && reportedKey.current !== playKey) {
+          // 晚一拍再回报：不在提交阶段里直接改父组件的状态；卸载或重跑时取消，不会在卸载后调用
+          let alive = true
+          queueMicrotask(() => {
+            if (!alive || reportedKey.current === playKey) return
+            reportedKey.current = playKey
+            cbs.current.onComplete?.()
+          })
+          return () => {
+            alive = false
+          }
+        }
         return
       }
 

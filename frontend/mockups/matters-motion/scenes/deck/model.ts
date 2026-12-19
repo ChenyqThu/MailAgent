@@ -6,6 +6,7 @@ import {
   type DecisionCard,
   type DecisionOption,
   type OutboundDraft,
+  type RunOutput,
   STALE_PRIMARY
 } from '../../fixtures'
 
@@ -32,6 +33,8 @@ export interface DeckCard extends DecisionCard {
   reply?: string
   /** 为什么推荐这个选项，一句话 */
   why?: string
+  /** 「确认关闭」卡：任务的产出。full 密度逐条列出，compact 只写「N 份产出」 */
+  outputs?: RunOutput[]
 }
 
 /** 牌堆里的一次出现。同一张卡撤销后回来、或者被重新发出，key 都不同 */
