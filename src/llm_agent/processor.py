@@ -384,6 +384,12 @@ class LLMProcessor:
             "text": (
                 f"Current mailbox = {mailbox}.\n"
                 f"`action_type` 必须从 {{{legal}}} 里选；其他值会被系统拒绝。\n"
+                # issue #76: #63 把 category 从 schema 硬 enum 降成 description 建议后,
+                # 这里只剩 action_type 的硬约束, 带 cache_control 的末块近因压过前面的
+                # 自定义分类 prompt, category 被大量省略。补一条与 action_type 同款的必填
+                # 约束; 分类体系仍以 system prompt 里的自定义规则优先 (保住 #63)。
+                f"`category` 必填，不得省略或留空：system prompt 里定义了分类体系就从中选；"
+                f"否则从 {{{'、'.join(CATEGORY_ENUM)}}} 里选最接近的一项。\n"
                 f"`priority` 严格：🔴紧急=线上事故/阻塞；🟡重要=关键评审/deadline；"
                 f"🟢一般=日常；⚪低=FYI。\n"
                 f"`reply_suggestion_md` 仅在 action_required=true 时填；"
