@@ -77,6 +77,8 @@
 | 6 | 阶段 4 规则与缓冲 | 见方案 | 每次规则放行在活动记录可查；撤销窗口内撤销后没有任何外发 |
 | 7 | 阶段 5 环境表面 | 见方案 | 不打开主窗口也能完成一天里的大部分决策 |
 
+阶段 2 做完之后，剩下的阶段分成两条线、由两个会话并行推进：阶段 3、4 一条，阶段 5 一条。分法、文件归属和合并办法见第 10 节。
+
 把轨道 C 排在阶段 1A 之后、与 1B 并行，原因是：聊天侧已经有真实的工具调用和审批数据流，共享组件先在这里接上真实运行，问题会比在事项页暴露得早；事项页还要等后端的步骤事件。
 
 ### 阶段 0 的工作包
@@ -270,9 +272,9 @@
   - [x] P2-7 快速添加
   - [x] P2-8 简报条、设置节、度量表
   - [x] P2-9 分诊评测集（零模型线；真模型线只写了脚本，没有跑）
-- [ ] 阶段 3 编排
-- [ ] 阶段 4 规则与缓冲
-- [ ] 阶段 5 环境表面
+- [ ] 阶段 3 编排（编排线）
+- [ ] 阶段 4 规则与缓冲（编排线，阶段 3 之后）
+- [ ] 阶段 5 环境表面（环境线；进度记在 `stage-5-progress.md`，不记在这里）
 
 ### 开工前的基线（2026-12-19）
 
@@ -524,3 +526,114 @@
 - **按钮宽度**是在 Linux 字体下量的，macOS 上可能差一两个像素，选项行留了 4 px 余量。
 - **原型没有在 Electron 窗口里跑过。** 落地后第一件事是在真实窗口里把八个场景过一遍。
 - 各场景对外导出的接口、三条全页规则的实现方式、调参面板的用法，见 `frontend/mockups/matters-motion/README.md`。
+
+## 10. 两条线并行（2026-12-20 起）
+
+阶段 2 做完之后，剩下的工作分给两个会话。分法对照代码核过，依据见下。
+
+| 线 | 内容 | 在哪里做 | 契约 | 进度记在哪里 |
+|---|---|---|---|---|
+| 编排线 | 阶段 3 编排，然后阶段 4 规则与缓冲 | 主工作区，本地 `main` | `stage-3-contract.md`、`stage-4-contract.md` | 本文件第 8 节 |
+| 环境线 | 阶段 5 环境表面；所有者定下来之后再做 1B-6b 和轨道 C 的 C1、C2 | 独立工作树 `.claude/worktrees/matters-ambient`，分支 `feat/matters-stage5-ambient` | `stage-5-contract.md` | `stage-5-progress.md`（环境线不改本文件） |
+
+两条线共同的代码起点是阶段 2 的最后一个提交 `1bba268b`（库版本 v80）。环境线的分支从加入本节的那个文档提交拉出。
+
+### 为什么这样分
+
+- **阶段 3 和阶段 4 只能串行。** 阶段 3 要重写运行的生命周期（三条通道、检查点、子运行），主要改 `frontend/src/ai-gateway/agentRun.ts`、`chatRun.ts` 和 `src/agents/run_worker.py`。这几个文件和审批暂存、策略（`approvalStash.ts`、`tools/policy.ts`）互相引用，而阶段 4 要改的正是审批的存储和「问不问」的判定。两个阶段还各要升一次库版本。
+- **阶段 5 不依赖阶段 3、4。** 它用到的决策读模型、紧凑牌面、快速添加、主动循环都已经在阶段 1、2 落地。它要改的托盘（`electron/main/tray.ts`、`electron/renderer/tray/`）、在场感知和全局快捷键（新模块）、MCP 工具（`src/mcp/mailagent_mcp.py`）、送达和补课（`src/proactive/deliver.py`、`worker.py`），和编排线要改的文件基本不重叠。
+- 1B-6b 和轨道 C 都在等所有者，都是前端的事，排在环境线后面。
+
+### 文件归属
+
+| 路径 | 归哪条线 |
+|---|---|
+| `src/mail/sync_store.py`、`sync_store_schema.py`、`sync_store_migrations.py`，以及 `frontend/src/electron/main/backend_lifecycle.ts` 里的库版本 | 编排线 |
+| `src/agents/`、`src/matters/run_service.py`、`src/matters/triggers.py`、任务依赖相关的事项服务 | 编排线 |
+| `frontend/src/ai-gateway/`（整个目录） | 编排线 |
+| `src/services/send_guard.py`、`src/teams/send_guard.py`、新增的规则模块 | 编排线 |
+| `frontend/src/shared/agent-activity/`、`frontend/src/shared/components/matters/` | 编排线 |
+| `src/proactive/pricing.py`、`runs.py`（预算记账） | 编排线 |
+| `frontend/src/electron/main/tray.ts`、`frontend/src/electron/renderer/tray/`，Electron 主进程里新增的在场感知、全局快捷键、迷你窗模块 | 环境线 |
+| `src/mcp/`（新增的决策工具） | 环境线 |
+| `src/proactive/deliver.py`、`worker.py`、`brief.py`、`clock.py`（送达表、补课） | 环境线 |
+| `src/notify/` | 环境线 |
+| `frontend/src/shared/decisions/`（紧凑牌面） | 环境线；阶段 4 要改这里之前，环境线应已合入 |
+| `frontend/mockups/matters-motion/`（动效演示页） | 环境线 |
+| `frontend/src/shared/assistant/`（轨道 C）、外壳布局（1B-6b） | 环境线，等所有者定了再动 |
+
+两边都可能要加东西的文件，规矩是只追加、不重排、不顺手整理，这样合并时最多是两段新增并排：
+
+- SSE 事件登记 `frontend/src/shared/api/types/events.ts`、`frontend/src/shared/hooks/useEventBridge.ts`、`frontend/src/shared/lib/queryKeys.ts`
+- 文案 `frontend/src/shared/i18n/locales/`
+- `src/api/app.py` 的路由登记、`src/service.py`、`src/proactive/settings.py` 的设置键、`frontend/src/electron/main/index.ts`
+- 接口类型 `frontend/src/shared/types/openapi.gen.ts` 是脚本生成的：合并后用 `pnpm --dir frontend gen:openapi` 重新生成，不手工合并
+
+要改对方归属的文件时，先看对方的契约有没有计划动它；有冲突就停下来报给所有者，不要各改各的。
+
+环境线另有两条界线：
+
+- 不碰审批的签发和校验（`ai-gateway/security/`、`approvalStash.ts`、两个发送守卫）。系统通知上对外动作的按钮只进入「待确认」，回到应用里才确认。
+- MCP 代答只开放给不涉及对外动作的卡片类型，放在环境线的最后一个包，开工前先问所有者（第 3 节）。
+
+### 库版本
+
+- 只有编排线升库版本：阶段 3 用 v81，阶段 4 用 v82，各自在契约里定。
+- 环境线不升库版本、不改表结构。在场状态、声音开关这类数据用 `sync_state` 里的键和现有的表。契约阶段发现确实绕不开时，停下来报给所有者，由编排线在下一个迁移块里一并加。
+
+### 合并
+
+- `main` 只由编排线的会话写。环境线的会话只在自己的分支上提交。两边都不推送。
+- 环境线每个包开工前在工作树里跑一次 `git merge main`，把编排线的进展合进来，保持差异小。
+- 环境线要合入时，在 `stage-5-progress.md` 最上面的「合并请求」里写明可以合并的提交和已跑过的检查。
+- 编排线每验收完一个包，用 `git show feat/matters-stage5-ambient:docs/plans/matters-assistant/stage-5-progress.md` 看一眼。有合并请求时，在自己工作区干净的时候 `git merge --no-ff <那个提交>`，重跑全量回归，记进第 8 节，并在下面「给环境线的留言」里写上已合入。
+- 两条线不能直接对话。要对方知道的事，编排线写在下面的留言里，环境线写在 `stage-5-progress.md` 里；急事报给所有者转达。
+
+给环境线的留言（编排线维护）：
+
+- 暂无。
+
+### 共用的机器资源
+
+| 资源 | 编排线 | 环境线 |
+|---|---|---|
+| 隔离后端的端口（REST、SSE） | 8291、9291 | 8292、9292 |
+| 网页版开发服务 | 5183 | 5185 |
+| 原型演示页 | 5210 | 5211 |
+| 同时在跑的子代理 | 最多 2 个 | 最多 1 个 |
+
+- 已安装的应用占着 8200 和 9200，两边都不停它。各自只停自己起的进程，停之前按进程号确认是什么。
+- `frontend/node_modules` 和 `venv` 是共用的（工作树里是软链）。两边都不跑 `pnpm install`、`pnpm rebuild:node`、`pnpm test`、`pnpm dev`：它们会重写共用的原生模块，另一边正在跑的测试会跟着出错。环境线要起 Electron 开发版时直接用 `./node_modules/.bin/electron-vite dev`，跳过前面的重建。
+- 对方正在写文件时，全量测试可能偶发一两条失败。先重跑，再判断。
+- 额度用尽时子代理会中途停下。先看盘上实际落了什么，再决定续做还是重派。
+
+### 环境线的工作树
+
+2026-12-20 已建好并试跑过：
+
+- 路径 `/Users/chenyuanquan/Documents/MailAgent/.claude/worktrees/matters-ambient`，分支 `feat/matters-stage5-ambient`。
+- `frontend/node_modules`、`venv`、`.env` 是指向主工作区的软链，不会进提交。
+- 后端测试在工作树根目录下跑 `./venv/bin/python -m pytest …`，测的是工作树里的 `src`。
+- **`mailagent` 命令和不在工作树根目录下启动的 Python 脚本，导入的是主工作区的 `src`**（`venv` 是按主工作区装的）。起隔离后端时要设 `PYTHONPATH=<工作树路径>`，并打印 `src.__file__` 确认跑的是工作树的代码。
+- 前端测试的跑法和主工作区一样（`ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run <文件>`，在工作树的 `frontend/` 下）。
+
+### 阶段 5 在验证上的难点
+
+- 托盘、迷你窗、全局快捷键、在场感知、系统通知都在 Electron 主进程里，隔离后端加网页版前端的那套做法验证不了。
+- Electron 开发版缺省有三个问题：和已安装的应用共用数据目录（开发代码一连上就会把正式库单向迁到新版本）；会把 `mailagent://` 协议登记到开发版自己身上（`electron/main/index.ts` 的 `setAsDefaultProtocolClient`）；不拉起后端。
+- 所以环境线的第一个技术包是打通「隔离的 Electron 开发版」：独立的数据目录、指向隔离后端、不登记协议、不抢已安装应用的全局快捷键。这套做法此前没有人做过。第一次启动前向所有者说明会看到什么（菜单栏多一个图标等），等确认。
+- 打不通时退到单元测试加所有者装机验证，并在汇报里写明哪些没有在真机上看过。
+
+### 各条线要问所有者的事
+
+| 线 | 什么时候问 | 问题 |
+|---|---|---|
+| 编排线 | 阶段 3 结束后 | Gateway 是否拆成常驻进程 |
+| 编排线 | 阶段 4 开工前 | 待审批请求能否在重启后直接批准；无人值守时是否允许自动回复 Teams（默认保持禁止） |
+| 环境线 | 阶段 5 开工前 | 外部 Agent 能否通过 MCP 代答决策卡；迷你窗是否要做 |
+| 环境线 | 做 1B-6b 之前 | 外壳上的助手标记放哪里 |
+| 环境线 | 做轨道 C 的 C1 之前 | 看过原型 `#chat` 的前后对比 |
+
+阶段 2 留下、不挡后面两条线的三件事仍然开着：装机试用一周（验收门）；评测集的真模型线（跑之前要所有者确认）；「陌生人的邮件不能触发等不了」这处收紧等所有者看过。想单独试用阶段 2 时，从 `1bba268b` 打包，之后的提交会带上阶段 3 的库升级。
+
+全部做完之后的收尾归编排线：两条线都合入 `main`、全量回归通过后，再向所有者提推送的事。
