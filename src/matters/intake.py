@@ -1,7 +1,8 @@
-"""信号写入（`matter_intake`，阶段 2 契约 3.1、3.2）。
+"""信号写入和规则预筛（`matter_intake`，阶段 2 契约 3.1 到 3.4）。
 
 新邮件、新 Teams 消息各写一行信号，记下写入时就能算好的规则事实（`facts_json`），之后
-由 `ProactiveWorker` 按规则预筛、批量分诊。本模块只管写入。
+由 `ProactiveWorker` 按规则预筛（本模块的 `screen_pending_intakes`）、批量分诊
+（`src/matters/triage.py`）。
 
 🔴 两个写入函数都不抛：同步主流程调用它们，异常外泄会把已同步的邮件改成失败。撞上
 `dedupe_key` 什么都不做，其余异常只记一条 warning。
@@ -15,16 +16,22 @@ import json
 import sqlite3
 import time
 from email.utils import getaddresses
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, NamedTuple
 
 from loguru import logger
 
 from src.contacts.scanner import kind_for_address
 from src.contacts.service import resolve_self_addresses
+from src.llm_agent.schema import ACTION_NEEDS_FLAG, URGENT_PRIORITY_LABELS
 from src.mail.email_address import derive_sender_email, normalize_email
 from src.mail.mailbox_semantics import is_sent_mailbox
 
-from .models import MatterIntakeSourceKind, MatterPriority
+from .models import (
+    MatterIntakeSourceKind,
+    MatterIntakeState,
+    MatterIntakeVerdict,
+    MatterPriority,
+)
 from .repository import MatterRepository
 from .resource_identity import (
     EMAIL_PROVIDER,
@@ -40,7 +47,7 @@ FACT_MATTER_IDS_LIMIT = 5
 FACTS_VERSION = 1
 
 #: 「进行中事项」（契约 3.2，同 `worker.py` 的判据）。
-_OPEN_MATTER = "m.deleted_at IS NULL AND m.archived_at IS NULL AND m.status NOT IN ('done','canceled')"
+OPEN_MATTER_SQL = "m.deleted_at IS NULL AND m.archived_at IS NULL AND m.status NOT IN ('done','canceled')"
 
 
 def record_email_intake(
@@ -197,11 +204,11 @@ def _record_email_intake(
             "JOIN matter_resource mr ON mr.resource_id = r.id "
             "JOIN matter m ON m.id = mr.matter_id "
             "WHERE r.provider=? AND r.external_key=? AND r.kind='thread' "
-            f"AND mr.deleted_at IS NULL AND mr.sub_state='active' AND {_OPEN_MATTER} "
+            f"AND mr.deleted_at IS NULL AND mr.sub_state='active' AND {OPEN_MATTER_SQL} "
             "UNION ALL "
             "SELECT 'stakeholder' AS leg, m.id, m.priority, ms.tier FROM matter_stakeholder ms "
             "JOIN matter m ON m.id = ms.matter_id "
-            f"WHERE ms.deleted_at IS NULL AND {_OPEN_MATTER} "
+            f"WHERE ms.deleted_at IS NULL AND {OPEN_MATTER_SQL} "
             "AND (ms.email_normalized=? OR (? IS NOT NULL AND ms.contact_id=?))",
             (EMAIL_PROVIDER, thread_key, sender, contact_id, contact_id),
         ).fetchall()
@@ -278,7 +285,7 @@ def _record_teams_intake(
             "JOIN matter_resource mr ON mr.resource_id = r.id "
             "JOIN matter m ON m.id = mr.matter_id "
             "WHERE r.provider=? AND r.kind='thread' AND mr.deleted_at IS NULL "
-            f"AND {_OPEN_MATTER} "
+            f"AND {OPEN_MATTER_SQL} "
             "AND (r.external_key=? OR substr(r.external_key, 1, ?)=?)",
             (TEAMS_PROVIDER, f"conv:{cid}", len(thread_prefix), thread_prefix),
         ).fetchall()
@@ -315,3 +322,147 @@ def _record_teams_intake(
         )
     finally:
         conn.close()
+
+
+# ── 规则预筛（契约 3.3、3.4）─────────────────────────────────────────────────
+
+#: E0：预处理还没出标签时最多等这么久，过了就按「没有标签」往下判。
+RULE_LABEL_WAIT_MS = 10 * 60 * 1000
+#: 预处理的「仅供参考」「已完结」（`src/llm_agent/schema.py` 的两张词表）。不由
+#: `ACTION_NEEDS_FLAG` 取补集：那张词表的头注说明了为什么不推导。
+_ACTION_NO_TODO = frozenset({"仅供参考", "已完结"})
+_TEAMS_QUEUE_REASONS = frozenset({"watched_conversation", "mention", "direct_message"})
+_TEAMS_FAST_REASONS = frozenset({"mention", "direct_message"})
+
+
+class RuleOutcome(NamedTuple):
+    """一条信号过规则的结果。``state`` 是 `pending`（E0，下个 tick 再看）、`done` 或 `queued`。"""
+
+    state: str
+    rule_code: str
+    verdict: str | None = None
+    matter_id: int | None = None
+    fast_lane: bool = False
+
+
+def evaluate_intake_rules(
+    source_kind: str,
+    facts: Mapping[str, Any],
+    *,
+    created_at: int,
+    now_ms: int,
+    labels: Mapping[str, Any] | None,
+) -> RuleOutcome:
+    """按契约 3.3 的规则表顺序判一条信号，第一条命中的生效。纯函数。
+
+    ``labels`` 是邮件预处理的标签（`llm_processing.status='success'` 时的 `labels_json`），
+    没有就传 None；Teams 不看它。规则只决定要不要问模型、能不能走快速通道，不产出建议。
+    """
+    done, queued = MatterIntakeState.DONE.value, MatterIntakeState.QUEUED.value
+    ignore = MatterIntakeVerdict.IGNORE.value
+    if source_kind == MatterIntakeSourceKind.TEAMS.value:
+        reason = facts.get("teams_trigger_reason")
+        if facts.get("linked_matter_ids"):
+            code = "T1"
+        elif reason in _TEAMS_QUEUE_REASONS:
+            code = "T2"
+        else:
+            return RuleOutcome(done, "T3", ignore)
+        fast = reason in _TEAMS_FAST_REASONS and bool(
+            facts.get("importance_high") or facts.get("p0_matter_ids")
+        )
+        return RuleOutcome(queued, code, fast_lane=fast)
+
+    if facts.get("llm_expected") and labels is None and now_ms - created_at < RULE_LABEL_WAIT_MS:
+        return RuleOutcome(MatterIntakeState.PENDING.value, "E0")
+    subscribed = facts.get("thread_subscribed_matter_ids") or []
+    if subscribed:
+        return RuleOutcome(done, "E1", MatterIntakeVerdict.ATTACH.value, matter_id=int(subscribed[0]))
+    sender_kind = facts.get("sender_kind")
+    if sender_kind == "self":
+        return RuleOutcome(done, "E2", ignore)
+    action_required = bool(labels and labels.get("action_required") is True)
+    if sender_kind in ("robot", "list") and not (
+        action_required and labels.get("priority") in URGENT_PRIORITY_LABELS
+    ):
+        return RuleOutcome(done, "E3", ignore)
+    action_type = labels.get("action_type") if labels else None
+    if labels is not None and action_type in _ACTION_NO_TODO and not action_required:
+        return RuleOutcome(done, "E4", ignore)
+    if facts.get("stakeholder_matter_ids"):
+        code = "E5"
+    elif facts.get("direct_to_me") and (
+        labels is None or action_type in ACTION_NEEDS_FLAG or action_required
+    ):
+        code = "E6"
+    else:
+        return RuleOutcome(done, "E7", ignore)
+    fast = bool(facts.get("direct_to_me")) and bool(
+        facts.get("importance_high")
+        or facts.get("core_stakeholder_matter_ids")
+        or facts.get("p0_matter_ids")
+    )
+    return RuleOutcome(queued, code, fast_lane=fast)
+
+
+def screen_pending_intakes(db_path: Any, *, now_ms: int) -> dict[str, int]:
+    """把全部 `pending` 信号过一遍规则并落库，返回 ``{"done", "queued", "fast_lane", "waiting"}``。
+
+    每条都是带原状态的条件更新（`WHERE state='pending'`），被别处抢先改过的跳过。
+    邮件标签只认 `llm_processing.status='success'` 的行；解析不了的当没有标签。
+    """
+    counts = {"done": 0, "queued": 0, "fast_lane": 0, "waiting": 0}
+    conn = MatterRepository(db_path).connect()
+    try:
+        rows = conn.execute(
+            "SELECT i.id, i.source_kind, i.facts_json, i.created_at, "
+            "CASE WHEN lp.status='success' THEN lp.labels_json END AS labels_json "
+            "FROM matter_intake i LEFT JOIN llm_processing lp "
+            "ON i.source_kind='email' AND lp.internal_id = CAST(i.source_ref AS INTEGER) "
+            "WHERE i.state='pending' ORDER BY i.id"
+        ).fetchall()
+        for row in rows:
+            outcome = evaluate_intake_rules(
+                row["source_kind"],
+                parse_json_object(row["facts_json"]) or {},
+                created_at=int(row["created_at"]),
+                now_ms=now_ms,
+                labels=parse_json_object(row["labels_json"]),
+            )
+            if outcome.state == MatterIntakeState.PENDING.value:
+                counts["waiting"] += 1
+                continue
+            is_done = outcome.state == MatterIntakeState.DONE.value
+            updated = conn.execute(
+                "UPDATE matter_intake SET state=?, rule_code=?, verdict=?, verdict_by=?, "
+                "matter_id=?, fast_lane=?, decided_at=?, updated_at=? "
+                "WHERE id=? AND state='pending'",
+                (
+                    outcome.state,
+                    outcome.rule_code,
+                    outcome.verdict,
+                    "rule" if is_done else None,
+                    outcome.matter_id,
+                    1 if outcome.fast_lane else 0,
+                    now_ms if is_done else None,
+                    now_ms,
+                    int(row["id"]),
+                ),
+            ).rowcount
+            conn.commit()
+            if updated:
+                counts[outcome.state] += 1
+                counts["fast_lane"] += int(outcome.fast_lane)
+    finally:
+        conn.close()
+    return counts
+
+
+def parse_json_object(raw: Any) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None

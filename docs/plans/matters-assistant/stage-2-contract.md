@@ -402,7 +402,7 @@ UNTRUSTED_TEAMS_MESSAGE_END
 }
 ```
 
-**校验**（`validate_triage_output(raw, batch, catalog, facts_by_id, *, now_ms)`，纯函数，逐条按顺序）：
+**校验**（`validate_triage_output(raw, batch, catalog, facts_by_id, *, suggestions_today)`，纯函数，逐条按顺序；`suggestions_today` 是当天分诊已经新建的建议条数，由调用方按设置时区的本地日数好）：
 
 | 步 | 判据 | 不满足时 |
 |---|---|---|
@@ -426,7 +426,7 @@ UNTRUSTED_TEAMS_MESSAGE_END
 
 ### 3.7 落库
 
-`apply_triage(batch, validated, run_id)` 在 `src/matters/triage.py`，对每个结果调 `MatterSuggestionService`（`src/matters/suggestions.py`）的方法，一个结果一个事务；一个结果失败只记日志、相关信号留 `queued` 并 `attempts+1`，其余照常。
+`apply_triage(db_path, batch, validated, run_id, *, catalog, now_ms)` 在 `src/matters/triage.py`，对每个结果调 `MatterSuggestionService`（`src/matters/suggestions.py`）的方法，服务层的写入一个结果一个事务，信号行在它之后单独提交（两步之间中断时信号留在 `queued`，重放时建议按 `dedupe_key` 合并、信号只挂一次）；一个结果失败只记日志、相关信号留 `queued` 并 `attempts+1`，其余照常。
 
 | 判定 | 服务层入口 | 做什么 |
 |---|---|---|
@@ -524,7 +524,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 | `open` | 「去事项页」 | `open` | — | 只在「今天」页且 `kind='task'` 时出现 |
 
 - 两个「开始」里 `proposed_owner` 那一项排第一，并作为推荐项（`recommendedId`）。原型的建议卡也是推荐「开始」（`frontend/mockups/matters-motion/fixtures/decisions.ts:97-113`）。Enter 选推荐项，进 5 秒窗口。
-- 标题取 `start.title`；背景行依次为所属事项名（`kind='matter'` 时写「新事项：」加 `new_matter_title`）、`why`、「下一步：」加 `next_step`，空的行不出；来源行的 `via` 写「助手建议 · 来自邮件」「助手建议 · 来自 Teams 消息」或「快速添加」。全部按纯文本渲染（S7）。
+- 标题取 `start.title`；背景行依次为 `why`、「下一步：」加 `next_step`，`kind='matter'` 时最前面多一行「新事项：」加 `new_matter_title`，空的行不出。`kind='task'` 不放所属事项名：来源行已经有，紧凑牌堆只显示第一行背景，留给 `why`；来源行的 `via` 写「助手建议 · 来自邮件」「助手建议 · 来自 Teams 消息」或「快速添加」。全部按纯文本渲染（S7）。
 - 没有自由输入（`freeText=false`），没有对外选项，所以不会出现「待确认」一拍。
 - `decisions/types.ts:40-48` 的 `DecisionVerb` 加 `start`、`decline`。
 - 现在 `toDecisionCard` 对四种之外的 `kind` 会落进 `approveFace`（`toDecisionCard.ts:186-195`），读模型一返回 `start` 卡，不加 `startFace` 牌面就是错的。所以 P2-6 必须和 P2-4 在同一个发布里落地（14.2）。
@@ -836,6 +836,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 - 写接口的请求体带 `mutation: MutationEnvelope`（`src/api/schemas/matters.py:31-36`），`source` 必填、`idempotency_key` 必填；幂等以 4.3 由建议 id 推出的键为准，`mutation.idempotency_key` 只用于快速添加的重放（9.4）。
 - 字段蛇形，时刻毫秒、后缀 `_ms`，空值写 `null`。
 - 不新增错误码，只用已登记的：400 `E_INVALID_ARG`、404 `E_NOT_FOUND`、404 `E_MATTER_NOT_FOUND`、404 `E_CHILD_NOT_FOUND`、409 `E_INVALID_STATE`、409 `E_VERSION_CONFLICT`、409 `E_IDEMPOTENCY_CONFLICT`（`src/api/app.py:205-240`）。
+- 请求体在 schema 层就校验不过时（枚举值不对、缺 `mutation`、多出未声明的字段、请求体不是对象），走全局校验处理器，返回 422 加 `E_INVALID_ARG`；9.4 表里写 400 的是服务层和设置校验报的 `E_INVALID_ARG`。错误码相同，只是 HTTP 状态不同。
 - 新接口要过的闸：`tests/api/test_openapi_envelope_coverage.py`、`tests/config/test_openapi_gen_in_sync.py`（重新运行 `pnpm --dir frontend run gen:openapi`）、`tests/config/test_response_model_no_jsonresponse.py`、`tests/api/test_display_prose_contract.py`（9.6 的登记）、`tests/api/test_list_coverage_contract.py`（有 `limit` 参数的列表要混入 `ListCoverageFields`）。
 
 ### 9.2 SSE 事件 `assistant.changed`
@@ -861,7 +862,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 | 排序 | `waiting` 组内在「紧急程度」之后、「等待时长」之前加一档：`start` 卡排在同等紧急程度的其余四种之后。`_sort_key`（`read_model.py:630-642`）的 `waiting` 元组改为 `(0, -紧急程度, 1 if kind == 'start' else 0, waiting_since_ms, 事项优先级, id)`。只影响同等紧急程度之内的先后，不改变现有四种卡之间的任何顺序；截断到 `limit` 时同等紧急程度里先截掉建议卡 | 读模型契约 6.1 |
 | 去重 | `start` 卡不参与 D1 到 D4（那几条只在提案和 `needs_review` 提醒之间去重，读模型契约 7.1）；建议自己的合并在写入时完成（3.7） | |
 | 来源 | `DECISION_SOURCES` 末尾加 `suggestion`，`sources` 数组随之六项。不论是否请求 `start` 都读（同 D3「先读后滤」） | `read_model.py:40` |
-| 读取条件 | `matter_suggestion` 中 `state='pending'`，或 `state='later' AND later_until <= now`；`kind='task'` 的所属事项未删除、未归档；单来源上限 500 | |
+| 读取条件 | `matter_suggestion` 中 `state='pending'`，或 `state='later' AND later_until <= now`；`kind='task'` 的所属事项是进行中（未删除、未归档、状态不是 `done` 或 `canceled`，和服务层「开始」的判据一致）；单来源上限 500 | |
 | `bucket` | 恒为 `waiting` | |
 | `urgency` | `now` → `warn`；`today`、`later` → `info` | |
 | `waiting_since_ms` | `later` 的取 `later_until`，其余取 `created_at` | |
@@ -1201,9 +1202,9 @@ assistant: {
 | **P2-1 库与建议服务** | 第 2 节全部；`src/proactive/models.py`；`src/matters/intake.py` 的两个写入函数（只写入，规则预筛在 P2-3）；`src/matters/suggestions.py`（`MatterSuggestionService`：合并、三个出口、过期、资料关联、纠正）；`service_resources.py` 的 `attach_rejected` 钩子；`service_items.py` 接受 `found_by`；`assistant.changed` 的登记 | `src/mail/sync_store.py`、`sync_store_schema.py`、`sync_store_migrations.py`；`src/matters/models.py`、`repository.py`、`service_items.py`、`service_resources.py`；新文件 `src/matters/intake.py`、`src/matters/suggestions.py`、`src/proactive/__init__.py`、`src/proactive/models.py`；`frontend/src/electron/main/backend_lifecycle.ts`（只改版本号）；`frontend/src/shared/api/types/events.ts`；`frontend/tests/shared/api/sseEventTypes.contract.test.ts`；`i18n/locales/*/matters.json`（只加两个事件来源）；`tests/` 下新测试和 `test_matters_contract_parity.py` | 复杂 | 无 |
 | **P2-2 设置、时钟、调用底座** | 第 8 节的存储和校验；第 7.4 节（含 `next_brief_at`）；第 7.2 节的预留和记账；`LLMResult` 两个字段；Gateway 腿的 `auto`；两个用量面 | 新文件 `src/proactive/settings.py`、`clock.py`、`pricing.py`；`src/llm_agent/client.py`；`frontend/src/ai-gateway/config.ts`、`internalComplete.ts`；对应测试 | 复杂 | 无 |
 | **P2-3 入口与分诊** | 3.1 的两处挂接；3.3 规则预筛；3.5 到 3.7；`src/proactive/runs.py`（`proactive_run` 的读写和当天花费） | `src/mail/new_watcher_hooks.py`；`src/teams/repository.py`（只加挂接）；`src/matters/intake.py`（加规则函数）；新文件 `src/matters/triage.py`、`src/proactive/runs.py`；对应测试 | 复杂 | P2-1、P2-2 |
-| **P2-4 读模型、建议接口和牌面** | 9.3；9.4 的三个建议接口、两个设置接口、归属接口；`src/matters/item_owner.py`；`api/assistant.ts` 的对应函数；读模型契约补节；4.4 的 `startFace` 和两个动词；10.2 出口的 `matter_suggestion` 一支 | `src/decisions/read_model.py`；`src/api/schemas/decisions.py`、`routers/decisions.py`；新文件 `src/api/routers/assistant.py`、`src/api/schemas/assistant.py`、`src/matters/item_owner.py`；`src/api/routers/matters.py`、`src/api/schemas/matters.py`（只加归属接口）；`src/api/app.py`（只加登记）；生成的类型；新文件 `frontend/src/shared/api/assistant.ts`；`decisions/toDecisionCard.ts`、`decisions/types.ts`；`components/matters/decisions/decisionActions.ts`；`i18n/locales/*/decisions.json`；`tests/api/test_display_prose_contract.py`（只登记）；`decision-read-model-contract.md`（只补节）；对应测试 | 复杂 | P2-1、P2-2 |
+| **P2-4 读模型、建议接口和牌面** | 9.3；9.4 的三个建议接口、两个设置接口、归属接口；`src/matters/item_owner.py`；`api/assistant.ts` 的对应函数；读模型契约补节；4.4 的 `startFace` 和两个动词；10.2 出口的 `matter_suggestion` 一支 | `src/decisions/read_model.py`；`src/api/schemas/decisions.py`、`routers/decisions.py`；新文件 `src/api/routers/assistant.py`、`src/api/schemas/assistant.py`、`src/matters/item_owner.py`；`src/api/routers/matters.py`、`src/api/schemas/matters.py`（只加归属接口）；`src/api/app.py`（只加登记）；生成的类型；新文件 `frontend/src/shared/api/assistant.ts`；`lib/queryKeys.ts`（9.5 的 `assistant` 一组，出口刷新要用）；`decisions/toDecisionCard.ts`、`decisions/types.ts`；`components/matters/decisions/` 下的出口文件；`i18n/locales/*/decisions.json`；`tests/api/test_display_prose_contract.py`（只登记）；`decision-read-model-contract.md`（只补节）；对应测试 | 复杂 | P2-1、P2-2 |
 | **P2-5 主动节律** | 第 6 节；7.1、7.3；9.4 的简报、状态、度量接口；第 11 节 | 新文件 `src/proactive/worker.py`、`brief.py`、`deliver.py`、`metrics.py`；`src/service.py`（只加启动）；`src/api/routers/assistant.py`、`src/api/schemas/assistant.py`（追加）；生成的类型；`frontend/src/shared/api/assistant.ts`（追加）；`sseEventTypes.contract.test.ts`（加一个发布文件）；对应测试 | 复杂 | P2-3、P2-4 |
-| **P2-6 归属芯片、事件桥、计数** | 5.3、10.3；9.2 的前端处理；9.5 的查询键；9.3 调用点表里 `pendingDecisions` 的一行过滤 | 新文件 `components/matters/assistant/ItemOwnerChip.tsx`；`components/matters/MatterItemDispatchBlock.tsx`（只加挂载点）；`hooks/useEventBridge.ts`；`lib/queryKeys.ts`；`components/today/useTodaySections.ts`（只改 `:213` 一行）；`i18n/locales/*/matters.json`（芯片文案）；对应测试 | 常规 | P2-4 |
+| **P2-6 归属芯片、事件桥、计数** | 5.3、10.3；9.2 的前端处理；9.3 调用点表里 `pendingDecisions` 的一行过滤 | 新文件 `components/matters/assistant/ItemOwnerChip.tsx`；`components/matters/MatterItemDispatchBlock.tsx`（只加挂载点）；`hooks/useEventBridge.ts`；`components/today/useTodaySections.ts`（只改 `:213` 一行）；`i18n/locales/*/matters.json`（芯片文案）；对应测试 | 常规 | P2-4 |
 | **P2-7 快速添加** | 10.6 前后端 | 新文件 `src/matters/quick_add.py`；`src/api/routers/assistant.py`、`schemas/assistant.py`（追加）；生成的类型；`api/assistant.ts`（追加）；新文件 `components/today/assistant/QuickAddButton.tsx`、`QuickAddPanel.tsx`、`QuickAddResult.tsx`、`quickAddStore.ts`；`components/today/TodaySurface.tsx`（`SectionHeader` 的 `action` 属性和「需要我」一处传参）；`components/today/workbench/TodayNeedsMe.tsx`（只加面板挂载）；`i18n/locales/*/assistant.json`（新）、`index.ts`；对应测试 | 复杂 | P2-5、P2-6 |
 | **P2-8 简报条、设置节、度量表** | 10.4、10.5 | 新文件 `components/today/assistant/TodayBriefStrip.tsx`；新目录 `components/settings/proactive/`；`components/today/TodaySurface.tsx`（只加简报条挂载）；`components/settings/tabs/MattersTab.tsx`（只加挂载点）；`i18n/locales/*/core.json`（`today.brief.*`）、`settings.json`（`settings.proactive.*`）；对应测试 | 常规 | P2-5、P2-7（同改 `TodaySurface.tsx`，排在它之后） |
 | **P2-9 分诊评测集** | 13.4 | `tests/agent_eval/triage/` | 常规 | P2-3 |
@@ -1216,7 +1217,7 @@ P2-4 同时改读模型和牌面，是因为读模型一返回 `start` 卡，前
 |---|---|---|
 | 1 | P2-1 ∥ P2-2 | P2-1 是库、事项服务层、事件类型、版本号、`matters.json`；P2-2 是 `src/proactive/{settings,clock,pricing}.py`、`client.py`、Gateway 两个文件。`src/proactive/__init__.py` 归 P2-1 |
 | 2 | P2-3 ∥ P2-4 | P2-3 只有后端：入口、`intake.py`、`triage.py`、`runs.py`；P2-4 是 `src/decisions/`、`src/api/`、`item_owner.py`、前端的接口文件、牌面、出口、`decisions.json`。`src/matters/suggestions.py` 两包都只调用、都不改 |
-| 3 | P2-5 ∥ P2-6 | P2-5 只改后端、生成的类型、`api/assistant.ts` 和 SSE 契约测试；P2-6 是归属芯片、`useEventBridge.ts`、`queryKeys.ts`、`useTodaySections.ts`、`matters.json`，不碰 P2-5 的任何一个文件 |
+| 3 | P2-5 ∥ P2-6 | P2-5 只改后端、生成的类型、`api/assistant.ts` 和 SSE 契约测试；P2-6 是归属芯片、`useEventBridge.ts`、`useTodaySections.ts`、`matters.json`，不碰 P2-5 的任何一个文件 |
 | 4 | P2-7 ∥ P2-9 | P2-7 是快速添加的前后端和 `assistant.json`；P2-9 只在 `tests/agent_eval/triage/` 里 |
 | 5 | P2-8 | 单独一批：它和 P2-7 都要改 `TodaySurface.tsx`。P2-9 如果在第 4 批之前有空位，可以提前，P2-8 就和 P2-7 之后的任何包都不冲突 |
 

@@ -2439,7 +2439,68 @@ class TeamsRepository:
                 account_id, conv_id, msg.message_id, now_ms=ts
             )
 
+        if outcome == "inserted":
+            try:
+                self._record_matter_intake(account_id, conv_id, int(msg.message_id))
+            except Exception as exc:  # noqa: BLE001 — 事项信号写不进去不许影响消息入库
+                logger.warning(
+                    f"[teams] matter intake failed conversation={conv_id} "
+                    f"message={msg.message_id}: {type(exc).__name__}"
+                )
+
         return outcome
+
+    def _record_matter_intake(self, account_id: str, conv_id: str, message_id: int) -> None:
+        """给新入库的消息写一条事项信号（阶段 2 契约 3.1、3.2）。
+
+        这里判 Teams 一侧的「不写入」：会话策略、已删除、系统类、自己发的、初次同步和
+        基线之前（同 ``TeamsAttentionEngine`` 的判据）。规则事实从 Teams 库算；
+        ``teams_trigger_reason`` 只取 ``TeamsTriggerEvaluator`` 的判定，不起任何运行。
+        """
+        if not self.sync_store_db_path:
+            return
+        conv = self.get_conversation(conv_id, account_id)
+        msg = self.get_message(conv_id, message_id, account_id)
+        if conv is None or msg is None:
+            return
+        if conv.get("ai_policy") != "enabled" or conv.get("sync_policy_effective") == "ignored":
+            return
+        if (
+            msg.get("deleted_at_ms") is not None
+            or msg.get("kind") in NON_FTS_KINDS
+            or int(msg.get("is_from_me") or 0) == 1
+        ):
+            return
+        if self.is_onboarding_in_progress(account_id):
+            return
+        sent_at_ms = int(msg.get("sent_at_ms") or 0)
+        baseline_ms = self.get_onboarding_baseline_ms(account_id)
+        if baseline_ms is not None and sent_at_ms <= baseline_ms:
+            return
+
+        from src.matters.intake import record_teams_intake  # noqa: PLC0415
+        from src.teams.triggers import TeamsTriggerEvaluator  # noqa: PLC0415
+
+        decision = TeamsTriggerEvaluator().evaluate_incoming_message(
+            self, account_id=account_id, conversation_id=conv_id, message_id=message_id
+        )
+        root_id = msg.get("thread_root_id")
+        record_teams_intake(
+            self.sync_store_db_path,
+            account_id=account_id,
+            conversation_id=conv_id,
+            message_id=message_id,
+            occurred_at=sent_at_ms,
+            thread_key=f"teams:{conv_id}/{root_id}" if root_id else f"teams:{conv_id}",
+            facts={
+                "direct_to_me": conv.get("chat_type") == "oneOnOne",
+                "mention": int(msg.get("mentions_me") or 0) == 1,
+                "watched": self.get_conversation_watch(conv_id, account_id),
+                "importance_high": str(msg.get("importance") or "").lower() in ("high", "urgent"),
+                "teams_chat_type": conv.get("chat_type"),
+                "teams_trigger_reason": decision.reason,
+            },
+        )
 
     def build_name_lookup(
         self,

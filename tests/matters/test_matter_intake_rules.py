@@ -1,0 +1,278 @@
+"""规则预筛（阶段 2 契约 3.3、3.4）：`evaluate_intake_rules` 和 `screen_pending_intakes`。
+
+规则表每一条一个用例（E0 的等待和超时、E1 到 E7、T1 到 T3），加上快速通道的判据和
+落库的条件更新。测试数据全部虚构。
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+import pytest
+
+from src.mail.sync_store import SyncStore
+from src.matters import intake as intake_module
+from src.matters.intake import RULE_LABEL_WAIT_MS, evaluate_intake_rules, screen_pending_intakes
+from src.matters.repository import MatterRepository
+from src.matters.service import MatterService
+
+NOW = 1_800_000_000_000
+
+
+def _email_facts(**overrides) -> dict:
+    facts = {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": True,
+        "cc_only": False,
+        "mention": False,
+        "watched": False,
+        "importance_high": False,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": None,
+        "teams_trigger_reason": None,
+        "llm_expected": False,
+    }
+    facts.update(overrides)
+    return facts
+
+
+def _teams_facts(**overrides) -> dict:
+    facts = _email_facts(direct_to_me=False, teams_chat_type="group", teams_trigger_reason="no_trigger_rule")
+    facts.update(overrides)
+    return facts
+
+
+def _email(facts, labels=None, *, age_ms=60_000):
+    return evaluate_intake_rules("email", facts, created_at=NOW - age_ms, now_ms=NOW, labels=labels)
+
+
+def _teams(facts):
+    return evaluate_intake_rules("teams", facts, created_at=NOW, now_ms=NOW, labels=None)
+
+
+LABELS_TODO = {"action_type": "需要回复", "action_required": True, "priority": "🟢 一般"}
+LABELS_FYI = {"action_type": "仅供参考", "action_required": False, "priority": "⚪ 低"}
+
+
+# ── 邮件规则表 ──────────────────────────────────────────────────────────────
+
+
+def test_e0_waits_for_labels_within_ten_minutes():
+    outcome = _email(_email_facts(llm_expected=True), None, age_ms=RULE_LABEL_WAIT_MS - 1)
+    assert (outcome.state, outcome.rule_code) == ("pending", "E0")
+
+
+def test_e0_times_out_and_falls_through_as_unlabelled():
+    outcome = _email(_email_facts(llm_expected=True), None, age_ms=RULE_LABEL_WAIT_MS)
+    # 没有标签、直接发给我 → E6 放行
+    assert (outcome.state, outcome.rule_code) == ("queued", "E6")
+
+
+def test_e0_does_not_wait_when_preprocessing_is_not_expected():
+    outcome = _email(_email_facts(llm_expected=False), None, age_ms=0)
+    assert outcome.rule_code == "E6"
+
+
+def test_e0_does_not_wait_once_labels_exist():
+    outcome = _email(_email_facts(llm_expected=True), LABELS_FYI, age_ms=0)
+    assert outcome.rule_code == "E4"
+
+
+def test_e1_subscribed_thread_attaches_to_the_first_matter():
+    outcome = _email(_email_facts(thread_subscribed_matter_ids=[7, 9], sender_kind="self"))
+    assert outcome == ("done", "E1", "attach", 7, False)
+
+
+def test_e2_self_sender_is_ignored():
+    assert _email(_email_facts(sender_kind="self")) == ("done", "E2", "ignore", None, False)
+
+
+@pytest.mark.parametrize("kind", ["robot", "list"])
+def test_e3_robot_and_list_are_ignored(kind):
+    assert _email(_email_facts(sender_kind=kind), LABELS_TODO).rule_code == "E3"
+    assert _email(_email_facts(sender_kind=kind), None).rule_code == "E3"
+
+
+def test_e3_lets_an_urgent_action_from_a_robot_through():
+    urgent = {"action_type": "需要回复", "action_required": True, "priority": "🔴 紧急"}
+    outcome = _email(_email_facts(sender_kind="robot"), urgent)
+    assert (outcome.state, outcome.rule_code) == ("queued", "E6")
+
+
+def test_e4_fyi_and_closed_are_ignored_unless_action_required():
+    assert _email(_email_facts(), LABELS_FYI).rule_code == "E4"
+    closed = {"action_type": "已完结", "action_required": False}
+    assert _email(_email_facts(), closed).rule_code == "E4"
+    fyi_but_required = {"action_type": "仅供参考", "action_required": True}
+    assert _email(_email_facts(), fyi_but_required).rule_code == "E6"
+
+
+def test_e5_stakeholder_queues_even_when_not_addressed_to_me():
+    outcome = _email(_email_facts(direct_to_me=False, stakeholder_matter_ids=[3]))
+    assert (outcome.state, outcome.rule_code, outcome.fast_lane) == ("queued", "E5", False)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [None, LABELS_TODO, {"action_type": "需要会议", "action_required": False}],
+)
+def test_e6_direct_mail_needing_action_is_queued(labels):
+    assert _email(_email_facts(), labels).rule_code == "E6"
+
+
+def test_e7_everything_else_is_ignored():
+    assert _email(_email_facts(direct_to_me=False)) == ("done", "E7", "ignore", None, False)
+    # 直接发给我，但标签说不用动手
+    no_action = {"action_type": "其他", "action_required": False}
+    assert _email(_email_facts(), no_action).rule_code == "E7"
+
+
+@pytest.mark.parametrize(
+    "facts, fast",
+    [
+        ({"importance_high": True}, True),
+        ({"core_stakeholder_matter_ids": [2], "stakeholder_matter_ids": [2]}, True),
+        ({"p0_matter_ids": [4]}, True),
+        ({}, False),
+        # 快速通道要求直接发给我
+        ({"direct_to_me": False, "importance_high": True, "stakeholder_matter_ids": [2]}, False),
+    ],
+)
+def test_email_fast_lane(facts, fast):
+    assert _email(_email_facts(**facts)).fast_lane is fast
+
+
+# ── Teams 规则表 ────────────────────────────────────────────────────────────
+
+
+def test_t1_linked_conversation_is_queued():
+    outcome = _teams(_teams_facts(linked_matter_ids=[5]))
+    assert (outcome.state, outcome.rule_code) == ("queued", "T1")
+
+
+@pytest.mark.parametrize("reason", ["watched_conversation", "mention", "direct_message"])
+def test_t2_trigger_reasons_are_queued(reason):
+    assert _teams(_teams_facts(teams_trigger_reason=reason)).rule_code == "T2"
+
+
+@pytest.mark.parametrize("reason", ["no_trigger_rule", "policy_disabled", None])
+def test_t3_everything_else_is_ignored(reason):
+    assert _teams(_teams_facts(teams_trigger_reason=reason)) == ("done", "T3", "ignore", None, False)
+
+
+@pytest.mark.parametrize(
+    "facts, fast",
+    [
+        ({"teams_trigger_reason": "mention", "importance_high": True}, True),
+        ({"teams_trigger_reason": "direct_message", "p0_matter_ids": [1], "linked_matter_ids": [1]}, True),
+        ({"teams_trigger_reason": "mention"}, False),
+        ({"teams_trigger_reason": "watched_conversation", "importance_high": True}, False),
+    ],
+)
+def test_teams_fast_lane(facts, fast):
+    assert _teams(_teams_facts(**facts)).fast_lane is fast
+
+
+# ── 落库 ────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def db(tmp_path):
+    path = tmp_path / "sync.db"
+    SyncStore(str(path))
+    return path
+
+
+def _insert(path, ref: int, facts: dict, *, source_kind="email", created_at=NOW - 60_000) -> int:
+    source_ref = str(ref) if source_kind == "email" else f"acct|19:c@thread.v2|{ref}"
+    with sqlite3.connect(path) as conn:
+        return int(
+            conn.execute(
+                "INSERT INTO matter_intake (source_kind, source_ref, dedupe_key, occurred_at, "
+                "facts_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+                (source_kind, source_ref, f"{source_kind}:{ref}", created_at, json.dumps(facts),
+                 created_at, created_at),
+            ).lastrowid
+        )
+
+
+def _labels(path, internal_id: int, labels: dict, status: str = "success") -> None:
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO llm_processing (internal_id, status, labels_json) VALUES (?,?,?)",
+            (internal_id, status, json.dumps(labels, ensure_ascii=False)),
+        )
+
+
+def _row(path, intake_id: int) -> dict:
+    with sqlite3.connect(path) as conn:
+        conn.row_factory = sqlite3.Row
+        return dict(conn.execute("SELECT * FROM matter_intake WHERE id=?", (intake_id,)).fetchone())
+
+
+def test_screen_writes_rule_results_and_leaves_e0_pending(db):
+    matter = MatterService(MatterRepository(db)).create_matter(
+        {"title": "订阅线程"}, idempotency_key="m", source="desktop_ui"
+    )["matter"]
+    attach = _insert(db, 1, _email_facts(thread_subscribed_matter_ids=[matter["id"]]))
+    waiting = _insert(db, 2, _email_facts(llm_expected=True), created_at=NOW - 1000)
+    fast = _insert(db, 3, _email_facts(importance_high=True))
+    ignored = _insert(db, 4, _email_facts(direct_to_me=False))
+
+    counts = screen_pending_intakes(db, now_ms=NOW)
+
+    assert counts == {"done": 2, "queued": 1, "fast_lane": 1, "waiting": 1}
+    row = _row(db, attach)
+    assert (row["state"], row["rule_code"], row["verdict"], row["verdict_by"], row["matter_id"]) == (
+        "done", "E1", "attach", "rule", matter["id"]
+    )
+    assert row["decided_at"] == NOW
+    assert _row(db, waiting)["state"] == "pending"
+    row = _row(db, fast)
+    assert (row["state"], row["rule_code"], row["fast_lane"], row["verdict"], row["decided_at"]) == (
+        "queued", "E6", 1, None, None
+    )
+    assert (_row(db, ignored)["state"], _row(db, ignored)["verdict"]) == ("done", "ignore")
+
+
+def test_screen_reads_labels_only_when_preprocessing_succeeded(db):
+    ok = _insert(db, 11, _email_facts(llm_expected=True))
+    failed = _insert(db, 12, _email_facts(llm_expected=True))
+    _labels(db, 11, LABELS_FYI)
+    _labels(db, 12, LABELS_FYI, status="failed")
+
+    screen_pending_intakes(db, now_ms=NOW)
+
+    assert _row(db, ok)["rule_code"] == "E4"
+    # 失败的预处理不算有标签：还在 10 分钟内，继续等
+    assert _row(db, failed)["state"] == "pending"
+
+
+def test_screen_skips_rows_already_moved_elsewhere(db, monkeypatch):
+    """条件更新带原状态：读出来之后、写回之前被别处改成 expired 的行不被覆盖。"""
+    intake = _insert(db, 21, _email_facts())
+    original = intake_module.evaluate_intake_rules
+
+    def racing(*args, **kwargs):
+        with sqlite3.connect(db) as other:
+            other.execute("UPDATE matter_intake SET state='expired' WHERE id=?", (intake,))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(intake_module, "evaluate_intake_rules", racing)
+    counts = screen_pending_intakes(db, now_ms=NOW)
+    assert counts["queued"] == 0
+    assert _row(db, intake)["state"] == "expired"
+
+
+def test_screen_handles_teams_rows(db):
+    queued = _insert(db, 31, _teams_facts(teams_trigger_reason="mention"), source_kind="teams")
+    ignored = _insert(db, 32, _teams_facts(), source_kind="teams")
+    screen_pending_intakes(db, now_ms=NOW)
+    assert (_row(db, queued)["state"], _row(db, queued)["rule_code"]) == ("queued", "T2")
+    assert (_row(db, ignored)["state"], _row(db, ignored)["rule_code"]) == ("done", "T3")

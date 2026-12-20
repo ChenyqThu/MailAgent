@@ -12,6 +12,7 @@ from loguru import logger
 from src.config import config as settings
 from src.mail.ingest_provenance import is_history_ingest
 from src.mail.mailbox_semantics import is_custom_folder_mailbox, is_sent_mailbox
+from src.matters.intake import record_email_intake
 from src.matters.repository import MatterRepository
 from src.matters.resource_identity import (
     EMAIL_PROVIDER,
@@ -84,6 +85,8 @@ class _NewWatcherHooksMixin:
         if not history_ingest:
             # Custom Agent email_filter 触发钩子（S4，非阻塞，默认关）
             self._maybe_trigger_custom_agents(email_obj, internal_id)
+            # 助手主动发现的信号（阶段 2 契约 3.1）：补录的历史邮件不算「新来的事」
+            await self._maybe_record_matter_intake(email_obj, internal_id)
 
     def _maybe_dual_write_body(
         self,
@@ -192,6 +195,32 @@ class _NewWatcherHooksMixin:
             logger.warning(
                 f"Matter thread subscription lookup failed "
                 f"(internal_id={internal_id}): {exc}"
+            )
+
+    async def _maybe_record_matter_intake(self, email_obj: Email, internal_id: int) -> None:
+        """给新邮件写一条事项信号（阶段 2 契约 3.1）。
+
+        关了 AI 分类的自定义文件夹不写：用户已经表示这个文件夹不要 AI 加工。发件箱和
+        48 小时之外由 ``record_email_intake`` 自己判。``llm_expected`` 告诉规则预筛要不要
+        等预处理标签，判据同 ``_maybe_trigger_llm_hook`` 的两道门。
+        """
+
+        def _record() -> None:
+            if self._skip_llm_for_folder(getattr(email_obj, "mailbox", "") or ""):
+                return
+            record_email_intake(
+                str(self.sync_store.db_path),
+                email_obj,
+                internal_id,
+                llm_expected=self._llm_runner is not None,
+            )
+
+        try:
+            await asyncio.to_thread(_record)
+        except Exception as exc:
+            # 同线程订阅那段：调用点在 mark_synced 之后，异常外泄会把已同步的邮件改成失败。
+            logger.warning(
+                f"Matter intake record failed (internal_id={internal_id}): {exc}"
             )
 
     def _maybe_trigger_project_progress_hook(
