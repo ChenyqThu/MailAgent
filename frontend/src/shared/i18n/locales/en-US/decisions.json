@@ -121,7 +121,7 @@
         "confirmHint": "confirm",
         "backHint": "go back",
         "draftEditLabel": "Edit the draft to {to}",
-        "draftEscHint": "discard changes",
+        "draftEscHint": "exit editing, changes kept",
         "why": "Why \"{label}\" is suggested: ",
         "sources": "Sources",
         "outputs": "Outputs · {count}",

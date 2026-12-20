@@ -224,6 +224,61 @@ describe('键盘：同屏只有认领的一副响应', () => {
   })
 })
 
+describe('键盘：牌堆处理了的按键不再落进输入框', () => {
+  // jsdom 不会往输入框里插字符，所以看浏览器默认动作有没有被拦
+  function keyDown(target: Element, key: string): KeyboardEvent {
+    const evt = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    act(() => {
+      target.dispatchEvent(evt)
+    })
+    return evt
+  }
+
+  const keys = ['j', 'k', '1', 'Enter', 'e', 's', 'z', 'Escape']
+
+  describe.each(['full', 'compact'] as const)('%s 密度', (density) => {
+    test.each(keys)('焦点在牌堆根上按 %s：拦下默认动作', (key) => {
+      const { root } = mount([card('a'), card('b')], makeActions(), { density })
+      root.focus()
+      expect(keyDown(root, key).defaultPrevented).toBe(true)
+    })
+  })
+
+  test('草稿卡按 E 进入改草稿，这次按键被拦下；草稿框下提示写明改动保留', () => {
+    const { root, deck, container } = mount([sendCard('s')], makeActions())
+    root.focus()
+    expect(keyDown(root, 'e').defaultPrevented).toBe(true)
+    expect(deck.getState().editing).toMatchObject({ key: 's#1', mode: 'draft' })
+    expect(container.querySelector('[data-draft-hint]')!.textContent).toContain(
+      '退出编辑，改动保留'
+    )
+  })
+
+  test('草稿卡按「编辑后发送」的数字键：进入改草稿，这次按键被拦下', () => {
+    const { root, deck, container } = mount([sendCard('s')], makeActions())
+    const digit = optionBtn(front(container), 'edit-send')!.querySelector('kbd')!.textContent!
+    root.focus()
+    expect(keyDown(root, digit).defaultPrevented).toBe(true)
+    expect(deck.getState().editing).toMatchObject({ key: 's#1', mode: 'draft' })
+  })
+
+  test('焦点在选项按钮上按 Enter：牌堆不拦，留给按钮自己', () => {
+    const { container, deck } = mount([card('a'), card('b')], makeActions())
+    const btn = optionBtn(front(container), 'no')!
+    btn.focus()
+    expect(keyDown(btn, 'Enter').defaultPrevented).toBe(false)
+    expect(deck.getState().handled).toBe(0)
+  })
+
+  test('没拿到键盘的牌堆：这些键都不拦', () => {
+    const { root } = mount([sendCard('s')], makeActions(), { keyboard: false })
+    root.focus()
+    for (const key of keys) {
+      expect(keyDown(root, key).defaultPrevented).toBe(false)
+    }
+  })
+})
+
 describe('向右拖和页脚的提示按主选项的作用写', () => {
   const dragNote = (container: HTMLElement): string =>
     container

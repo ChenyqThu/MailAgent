@@ -89,6 +89,12 @@ function swallowRepeat(evt: KeyboardEvent): boolean {
   return true
 }
 
+/** 牌堆处理了这个键：拦下浏览器的默认输入，否则 E、数字键让输入框拿到焦点后字符会跟着进去 */
+function handled(evt: KeyboardEvent): true {
+  evt.preventDefault()
+  return true
+}
+
 function useDeckKeys(
   store: DecisionDeckStore,
   enabled: boolean,
@@ -98,21 +104,21 @@ function useDeckKeys(
   const onNext = useCallback(
     (evt: KeyboardEvent): boolean => {
       if (!swallowRepeat(evt)) store.next({ via: 'key' })
-      return true
+      return handled(evt)
     },
     [store]
   )
   const onPrev = useCallback(
     (evt: KeyboardEvent): boolean => {
       if (!swallowRepeat(evt)) store.prev({ via: 'key' })
-      return true
+      return handled(evt)
     },
     [store]
   )
   const onPick = useCallback(
     (evt: KeyboardEvent): boolean => {
       if (!swallowRepeat(evt)) store.pickIndex(Number(evt.key), { via: 'key' })
-      return true
+      return handled(evt)
     },
     [store]
   )
@@ -122,35 +128,35 @@ function useDeckKeys(
       // 焦点在按钮上时 Enter 就是点这个按钮，走和鼠标相同的路径，不再另外触发一次
       if (evt.target instanceof Element && evt.target.closest('button, a')) return false
       store.primary({ via: 'key' })
-      return true
+      return handled(evt)
     },
     [store]
   )
   const onEdit = useCallback(
     (evt: KeyboardEvent): boolean => {
       if (!swallowRepeat(evt)) store.edit()
-      return true
+      return handled(evt)
     },
     [store]
   )
   const onAside = useCallback(
     (evt: KeyboardEvent): boolean => {
       if (!swallowRepeat(evt)) store.setAside({ via: 'key' })
-      return true
+      return handled(evt)
     },
     [store]
   )
   const onUndo = useCallback(
     (evt: KeyboardEvent): boolean => {
       if (!swallowRepeat(evt)) store.undo({ via: 'key' })
-      return true
+      return handled(evt)
     },
     [store]
   )
   const onEscape = useCallback(
     (evt: KeyboardEvent): boolean => {
       if (!swallowRepeat(evt)) store.escape()
-      return true
+      return handled(evt)
     },
     [store]
   )

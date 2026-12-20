@@ -121,7 +121,7 @@
         "confirmHint": "确认",
         "backHint": "退回",
         "draftEditLabel": "编辑给{to}的草稿",
-        "draftEscHint": "不改了",
+        "draftEscHint": "退出编辑，改动保留",
         "why": "为什么推荐「{label}」：",
         "sources": "来源",
         "outputs": "产出 · {count} 份",
