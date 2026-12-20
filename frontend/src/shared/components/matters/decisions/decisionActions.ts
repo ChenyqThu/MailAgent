@@ -88,7 +88,7 @@ function latestExpectedVersion(client: QueryClient, card: DecisionCardModel): nu
 
 interface Request {
   send: () => Promise<unknown>
-  /** 成功后除了 qk.decisions 还要刷新的面 */
+  /** 成功或冲突后要刷新的面，含 qk.decisions（refreshMatter 的清单里已有它） */
   refresh: () => Promise<unknown>
 }
 
@@ -114,6 +114,7 @@ export function createDecisionActions({
 
   const refreshAttention = (pid: string): Promise<unknown> =>
     Promise.all([
+      invalidateDecisions(),
       client.invalidateQueries({ queryKey: globalAttentionKey() }),
       client.invalidateQueries({ queryKey: matterAttentionKey(pid) })
     ])
@@ -124,9 +125,10 @@ export function createDecisionActions({
       await request.send()
     } catch (error) {
       const result = classifyAnswerError(error)
-      const refreshed = invalidateDecisions()
       if (result.status === 'conflict') {
-        void refreshed.then(() => release(card.id))
+        // 来源已在别处变了，和成功一样刷新来源：没有 SSE 时，页面上的旧状态（如「等你回答」）
+        // 要等轮询才会更新
+        void request.refresh().then(() => release(card.id))
         if (isDisposed()) {
           // 牌堆里这条通知和 failed 同为 warn 级；全局提示没有 warn，和 failed 一样用 toastFailure。
           // 原因已写在标题里
@@ -142,6 +144,7 @@ export function createDecisionActions({
         }
         return result
       }
+      void invalidateDecisions()
       // 失败的卡回到牌堆，不能等刷新后才放行，否则下一次对齐会把它当成已消失撤下
       release(card.id)
       if (isDisposed()) {
@@ -158,7 +161,7 @@ export function createDecisionActions({
       }
       return result
     }
-    void Promise.all([invalidateDecisions(), request.refresh()]).then(() => release(card.id))
+    void request.refresh().then(() => release(card.id))
     return { status: 'ok' }
   }
 

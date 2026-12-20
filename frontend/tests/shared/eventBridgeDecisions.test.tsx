@@ -169,12 +169,14 @@ describe('步骤缓存', () => {
     expect(invalidated(qc, matterRunStepsKey('MAT-0099'))).toBe(false)
   })
 
-  test('matter.changed 不动步骤键（refreshMatter 的清单不含它）', () => {
+  test('matter.changed 经 refreshMatter 让这件事项的步骤键失效，别的事项不动', () => {
     const qc = new QueryClient()
     seedSteps(qc)
+    qc.setQueryData(matterRunStepsKey('MAT-0099'), [])
     mount(qc)
     emit('matter.changed', { public_id: PID })
     act(() => void vi.advanceTimersByTime(1000))
-    expect(invalidated(qc, matterRunStepsKey(PID))).toBe(false)
+    expect(invalidated(qc, matterRunStepsKey(PID))).toBe(true)
+    expect(invalidated(qc, matterRunStepsKey('MAT-0099'))).toBe(false)
   })
 })

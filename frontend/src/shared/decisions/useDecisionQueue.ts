@@ -11,7 +11,12 @@ import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { qk } from '@shared/lib/queryKeys'
 
 import { toDecisionCard } from './toDecisionCard'
-import type { DecisionListData, DecisionQueryParams, DecisionQueueResult } from './types'
+import type {
+  DecisionListData,
+  DecisionQueryParams,
+  DecisionQueueResult,
+  DecisionSurface
+} from './types'
 
 /** 每 90 秒重新请求一次：审批会随时长和 Gateway 重启变得不可批，没有事件通知 */
 const REFETCH_INTERVAL_MS = 90_000
@@ -40,7 +45,11 @@ function formatDateTime(iso: string, locale: string): string {
   })
 }
 
-export function useDecisionQueue(params: DecisionQueryParams = {}): DecisionQueueResult {
+/** surface 只影响牌面选项（toDecisionCard），不进查询键：请求和缓存与页面无关 */
+export function useDecisionQueue(
+  params: DecisionQueryParams = {},
+  surface: DecisionSurface = 'today'
+): DecisionQueueResult {
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const query = useQuery({
@@ -56,9 +65,12 @@ export function useDecisionQueue(params: DecisionQueryParams = {}): DecisionQueu
       (data?.items ?? [])
         .filter((dto) => dto.bucket === 'waiting')
         .map((dto) =>
-          toDecisionCard(dto, t, { formatDateTime: (iso) => formatDateTime(iso, locale) })
+          toDecisionCard(dto, t, {
+            formatDateTime: (iso) => formatDateTime(iso, locale),
+            surface
+          })
         ),
-    [data, t, locale]
+    [data, t, locale, surface]
   )
   // 功能开关关闭（disabled）不是读取失败，不算不全（读模型契约第 10 节）
   const partial = (data?.sources ?? []).some((s) => s.status === 'failed' || s.truncated)

@@ -1,6 +1,6 @@
 // 步骤的数据层（阶段 1B 契约 6.4、6.6）：快照和线上事件到共享步骤流的适配，SSE 写缓存的四步。
 
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
@@ -358,5 +358,111 @@ describe('SSE 写缓存（契约 6.6 的四步）', () => {
     applyRunStepMessage(client, { public_id: PID }, t)
     applyRunStepMessage(client, null, t)
     expect(cached(client)![0]!.run.seq).toBe(0)
+  })
+})
+
+describe('SSE 写缓存和快照重取交错', () => {
+  const key = matterRunStepsKey(PID)
+
+  function doneStep(i: number): MatterRunStepsSnapshotDto['steps'][number] {
+    return {
+      call_id: `c${i}`,
+      tool_name: 'email_search',
+      caption: null,
+      state: 'done',
+      started_at_ms: T0 + i,
+      duration_ms: 10
+    }
+  }
+
+  /**
+   * 假服务端：先把步骤提交进库、再发事件；每个请求拿到的是它发起那一刻的库，
+   * 响应停在途中，由测试手动放行
+   */
+  function fakeServer() {
+    // 前五步都做完了，每步五条事件
+    let db = snapshot({ seq: 25, steps: [1, 2, 3, 4, 5].map(doneStep) })
+    const pending: Array<() => void> = []
+    let requests = 0
+    const queryFn = (): Promise<MatterRunStepsEntry[]> => {
+      requests += 1
+      const snap = db
+      return new Promise((resolve) => pending.push(() => resolve([snapshotToEntry(snap, t)])))
+    }
+    return {
+      queryFn,
+      get requests() {
+        return requests
+      },
+      /** 第六步开始：先入库，再把事件交给前端 */
+      startStep6(client: QueryClient): void {
+        const running = { ...doneStep(6), state: 'running' as const, duration_ms: null }
+        db = { ...db, seq: 28, steps: [...db.steps, running] }
+        applyRunStepMessage(client, message(startEvents(26, 'c6')), t)
+      },
+      /** 只放行最早发出的那个请求 */
+      async releaseOldest(): Promise<void> {
+        pending.shift()?.()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      },
+      /** 放行所有途中的请求，直到没有新请求、这个键也不在取数 */
+      async drain(client: QueryClient): Promise<void> {
+        for (let round = 0; round < 10; round += 1) {
+          pending.splice(0).forEach((release) => release())
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          if (pending.length === 0 && client.getQueryState(key)?.fetchStatus === 'idle') return
+        }
+        throw new Error('请求一直没放行完')
+      }
+    }
+  }
+
+  async function mount(server: ReturnType<typeof fakeServer>) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // 同 useMatterRunSteps：有一个活跃的观察者，失效时才会重取
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      queryFn: server.queryFn,
+      staleTime: 30_000
+    })
+    const unsubscribe = observer.subscribe(() => {})
+    await server.drain(client)
+    expect(cached(client)![0]!.run.seq).toBe(25)
+    return { client, unsubscribe }
+  }
+
+  test('重取途中到了下一步的事件：旧快照返回后，这一步仍在缓存里', async () => {
+    const server = fakeServer()
+    const { client, unsubscribe } = await mount(server)
+    try {
+      // 别处（如 refreshMatter）让快照重取，请求发出时库里只有五步
+      void client.invalidateQueries({ queryKey: key })
+      expect(client.getQueryState(key)?.fetchStatus).toBe('fetching')
+      server.startStep6(client)
+      // 发在事件之前的那个请求带着旧快照返回，第六步不能从界面上消失
+      await server.releaseOldest()
+      expect(cached(client)![0]!.run.steps.map((s) => s.id)).toContain('c6')
+      await server.drain(client)
+      const run = cached(client)![0]!.run
+      expect(run.steps.map((s) => s.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6'])
+      expect(run.seq).toBe(28)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  test('不在重取时：事件直接写缓存，不发请求', async () => {
+    const server = fakeServer()
+    const { client, unsubscribe } = await mount(server)
+    try {
+      const requestsBefore = server.requests
+      server.startStep6(client)
+      await server.drain(client)
+      expect(server.requests).toBe(requestsBefore)
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false)
+      expect(cached(client)![0]!.run.steps.map((s) => s.id)).toContain('c6')
+    } finally {
+      unsubscribe()
+    }
   })
 })

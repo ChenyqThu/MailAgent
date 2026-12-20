@@ -336,9 +336,12 @@ export function useEventBridge(): void {
       // 这里能定向失效, 不必按形状全量刷 (那条的 payload 是内部数字 id, 对不上缓存键)。
       // 失效清单复用 `refreshMatter`: SSE 路径与用户点击路径共用同一份, 不会漂开。
       if (ev.event_type === 'matter.changed') {
-        invalidateDecisions()
         const publicId = matterChangedPublicId(ev.data)
-        if (!publicId) return
+        // 带事项编号时 refreshMatter 的清单里已有决策队列，不再单独失效一次
+        if (!publicId) {
+          invalidateDecisions()
+          return
+        }
         // 按事项分桶 debounce: 一轮 agent run 会连发十几条 (每条 matter_event 一次),
         // 同一事项只刷一次; 不同事项互不压制。
         debounceInvalidate(`matters:changed:${publicId}`, () => {

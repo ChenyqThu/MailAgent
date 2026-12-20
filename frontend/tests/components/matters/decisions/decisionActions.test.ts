@@ -268,16 +268,16 @@ describe('成功后的刷新（契约 2.5）', () => {
       qk.matters.detail('MAT-0012'),
       qk.matters.list(),
       qk.matters.pendingUpdates(),
-      qk.matters.itemDispatches()
+      qk.matters.itemDispatches(),
+      qk.matters.runSteps('MAT-0012')
     ]
-    seed(client, [...keys, qk.matters.detail('MAT-0099'), qk.matters.runSteps('MAT-0012')])
+    seed(client, [...keys, qk.matters.detail('MAT-0099'), qk.matters.runSteps('MAT-0099')])
     await actions.answer(card(reviewDto), { optionId: 'accept', verb: 'accept' })
     await vi.waitFor(() => {
       for (const key of keys) expect(invalidated(client, key), JSON.stringify(key)).toBe(true)
     })
     expect(invalidated(client, qk.matters.detail('MAT-0099'))).toBe(false)
-    // 步骤流不挂在 detail 前缀下，作答不打断它
-    expect(invalidated(client, qk.matters.runSteps('MAT-0012'))).toBe(false)
+    expect(invalidated(client, qk.matters.runSteps('MAT-0099'))).toBe(false)
   })
 
   test('提醒：qk.decisions 和两份提醒缓存，不动事项详情', async () => {
@@ -306,6 +306,39 @@ describe('成功后的刷新（契约 2.5）', () => {
     const keys = [qk.decisions.list({}), qk.matters.detail('MAT-0044'), qk.matters.itemDispatches()]
     seed(client, keys)
     await actions.answer(card(answerDto), { optionId: 'reply-0', pickIndex: 0 })
+    await vi.waitFor(() => {
+      for (const key of keys) expect(invalidated(client, key), JSON.stringify(key)).toBe(true)
+    })
+  })
+})
+
+describe('冲突后的刷新：来源已在别处变了，一起刷新来源', () => {
+  test('派发回答撞上 E_INVALID_STATE：refreshMatter 的清单，别的事项不动', async () => {
+    const { client, api, actions } = setup()
+    const keys = [
+      qk.decisions.list({}),
+      qk.matters.itemDispatches(),
+      qk.matters.runSteps('MAT-0044'),
+      qk.matters.detail('MAT-0044')
+    ]
+    seed(client, [...keys, qk.matters.detail('MAT-0099'), qk.matters.runSteps('MAT-0099')])
+    api.answerItemDispatch.mockRejectedValue(apiError('E_INVALID_STATE', 409))
+    const result = await actions.answer(card(answerDto), { optionId: 'reply-0', pickIndex: 0 })
+    expect(result.status).toBe('conflict')
+    await vi.waitFor(() => {
+      for (const key of keys) expect(invalidated(client, key), JSON.stringify(key)).toBe(true)
+    })
+    expect(invalidated(client, qk.matters.detail('MAT-0099'))).toBe(false)
+    expect(invalidated(client, qk.matters.runSteps('MAT-0099'))).toBe(false)
+  })
+
+  test('提醒处理撞上 E_INVALID_STATE：qk.decisions 和两份提醒缓存', async () => {
+    const { client, api, actions } = setup()
+    const keys = [qk.decisions.list({}), globalAttentionKey(), matterAttentionKey('MAT-0031')]
+    seed(client, keys)
+    api.resolveAttention.mockRejectedValue(apiError('E_INVALID_STATE', 409))
+    const result = await actions.answer(card(reminderDto), { optionId: 'resolve', verb: 'resolve' })
+    expect(result.status).toBe('conflict')
     await vi.waitFor(() => {
       for (const key of keys) expect(invalidated(client, key), JSON.stringify(key)).toBe(true)
     })

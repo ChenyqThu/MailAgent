@@ -28,6 +28,9 @@ export interface DecisionQueryParams {
   limit?: number
 }
 
+/** 牌堆所在的页面。事项页上人已经在这件事项里，牌面不出「去事项页」 */
+export type DecisionSurface = 'today' | 'matter'
+
 // ── 视图模型 ────────────────────────────────────────────────────────────
 
 /** 设计方案 6.5 的七种卡 */
@@ -416,6 +419,16 @@ export interface DecisionDeckStore {
    */
   sync(cards: readonly DecisionCardModel[]): void
   append(card: DecisionCardModel, at?: 'bottom' | 'front'): DeckEntry
+  /**
+   * 点名把一张卡调到最前（契约 3.5 的取回表）：
+   * - 在牌堆里：提到最前，用牌堆里那张，不用 fallback。
+   * - 不在牌堆里、没给 fallback：不动。
+   * - 不在牌堆里、从没被抛出过：把 fallback 加到最前。
+   * - 放一边的卡（本地放一边，或 setAside 出口已返回 ok）：解除放一边，把 fallback 作为新卡
+   *   加到最前；已处理数减一（不低于 0），撤销栈里那次放一边去掉。
+   * - 有没结束的作答（撤销窗口里、提交中、逐封发送中）：不动，不出第二张。
+   * - 已经作答并提交，或按冲突撤下：不动。
+   */
   promote(cardId: string, fallback?: DecisionCardModel): void
   replaceCard(key: string, card: DecisionCardModel): void
   setTiming(timing: Partial<DeckTiming>): void

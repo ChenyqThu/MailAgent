@@ -81,6 +81,10 @@ export async function refreshMatter(
     // detail 前缀覆盖不到它 —— 在详情里回答 / 取消一次派发后，例外面那条不失效就会挂着。
     client.invalidateQueries({ queryKey: qk.matters.itemDispatches() }),
     client.invalidateQueries({ queryKey: MATTER_TAGS_QUERY_KEY }),
+    // 决策队列和步骤快照也不在 detail 前缀下；没有 SSE 时，点击路径不刷就要等轮询或换页。
+    // 它们不受排队写入影响（不是事项本体的字段），不推迟
+    client.invalidateQueries({ queryKey: qk.decisions.all() }),
+    ...(matterId ? [client.invalidateQueries({ queryKey: qk.matters.runSteps(matterId) })] : []),
     ...(matterId && !deferDetail
       ? [client.invalidateQueries({ queryKey: qk.matters.detail(matterId) })]
       : [])

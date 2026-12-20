@@ -18,6 +18,7 @@ import type {
   DecisionOptionModel,
   DecisionOptionRole,
   DecisionOptionTone,
+  DecisionSurface,
   DecisionVerb
 } from './types'
 
@@ -34,6 +35,8 @@ const TRIGGER_KEY: Readonly<Record<string, string>> = {
 export interface ToDecisionCardOptions {
   /** ISO 时刻转成界面语言的本地时间；不给时只写触发方式，不写时刻 */
   formatDateTime?: (iso: string) => string
+  /** 牌堆所在的页面，缺省是「今天」页 */
+  surface?: DecisionSurface
 }
 
 function option(
@@ -50,14 +53,26 @@ function nonEmpty(lines: readonly string[]): string[] {
   return lines.filter((line) => line.length > 0)
 }
 
-function openOption(dto: DecisionItemDto, t: TFunction): DecisionOptionModel {
+/**
+ * 去来源的选项。事项页上：提醒卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
+ * 文案不提事项页
+ */
+function openOptions(
+  dto: DecisionItemDto,
+  t: TFunction,
+  surface: DecisionSurface
+): DecisionOptionModel[] {
+  const onMatter = surface === 'matter'
+  if (onMatter && dto.kind === 'reminder') return []
   const key =
     dto.kind === 'approve'
       ? 'decisions.option.openApproval'
       : dto.kind === 'review'
-        ? 'decisions.option.openReview'
+        ? onMatter
+          ? 'decisions.option.reviewItems'
+          : 'decisions.option.openReview'
         : 'decisions.option.openMatter'
-  return option('open', t(key), 'open', 'quiet')
+  return [option('open', t(key), 'open', 'quiet')]
 }
 
 interface Face {
@@ -67,7 +82,7 @@ interface Face {
   recommendedId: string | null
 }
 
-function reviewFace(dto: DecisionItemDto, t: TFunction): Face {
+function reviewFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
   const review = dto.review
   const parts = review ? [t('decisions.review.changes', { count: review.change_count })] : []
   if (review?.confidence != null) {
@@ -79,13 +94,13 @@ function reviewFace(dto: DecisionItemDto, t: TFunction): Face {
     options: [
       option('accept', t('decisions.option.accept'), 'commit', 'default', 'accept'),
       option('reject', t('decisions.option.reject'), 'commit', 'quiet', 'reject'),
-      openOption(dto, t)
+      ...openOptions(dto, t, surface)
     ],
     recommendedId: 'accept'
   }
 }
 
-function reminderFace(dto: DecisionItemDto, t: TFunction): Face {
+function reminderFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
   const reminder = dto.reminder
   const reason = reminder
     ? attentionReasonText({ kind: reminder.attention_kind, reason: reminder.reason }, t) ||
@@ -98,7 +113,7 @@ function reminderFace(dto: DecisionItemDto, t: TFunction): Face {
       option('resolve', t('decisions.option.resolve'), 'commit', 'default', 'resolve'),
       option('snooze', t('decisions.option.snooze'), 'later', 'default', 'snooze'),
       option('dismiss', t('decisions.option.dismiss'), 'commit', 'quiet', 'dismiss'),
-      openOption(dto, t)
+      ...openOptions(dto, t, surface)
     ],
     recommendedId: null
   }
@@ -137,7 +152,7 @@ function approveFace(dto: DecisionItemDto, t: TFunction, opts: ToDecisionCardOpt
   return {
     title: approve?.agent_title || approve?.session_title || t('decisions.approve.fallbackTitle'),
     context: lines,
-    options: [openOption(dto, t)],
+    options: openOptions(dto, t, opts.surface ?? 'today'),
     // Enter 打开审批卡，批准在审批卡上完成（契约 3.3）；不可作答时由 toDecisionCard 置回 null
     recommendedId: 'open'
   }
@@ -155,11 +170,12 @@ export function toDecisionCard(
   t: TFunction,
   opts: ToDecisionCardOptions = {}
 ): DecisionCardModel {
+  const surface = opts.surface ?? 'today'
   const face =
     dto.kind === 'review'
-      ? reviewFace(dto, t)
+      ? reviewFace(dto, t, surface)
       : dto.kind === 'reminder'
-        ? reminderFace(dto, t)
+        ? reminderFace(dto, t, surface)
         : dto.kind === 'answer'
           ? answerFace(dto, t)
           : approveFace(dto, t, opts)
@@ -198,8 +214,11 @@ export function toDecisionCard(
     recommendedId: null,
     options:
       dto.answerable === 'unknown'
-        ? [option('retry', t('decisions.option.retry'), 'retry', 'default'), openOption(dto, t)]
-        : [openOption(dto, t)],
+        ? [
+            option('retry', t('decisions.option.retry'), 'retry', 'default'),
+            ...openOptions(dto, t, surface)
+          ]
+        : openOptions(dto, t, surface),
     freeText: false
   }
 }

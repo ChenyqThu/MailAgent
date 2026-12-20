@@ -151,9 +151,12 @@ export function createDecisionDeckStore({
   const stateListeners = new Set<() => void>()
   const eventListeners = new Set<(e: DeckEvent) => void>()
 
-  /** 本牌堆生命周期内不再加回的卡片 id：出口已经接下（ok）或来源已变（conflict） */
+  /** 本牌堆生命周期内不再加回的卡片 id：出口接下了作答（ok）或来源已变（conflict） */
   const retired = new Set<string>()
-  /** 本地放一边的卡片 id（没有 setAside 出口，或卡片不可作答） */
+  /**
+   * 放一边的卡片 id：本地放一边（没有 setAside 出口，或卡片不可作答），或 setAside 出口已返回 ok。
+   * 和 retired 一样不加回；不同的是 promote 可以点名取回
+   */
   const asideIds = new Set<string>()
   /** 已抛出、之后某次 sync 里来源没再列出的卡片 id。同 id 再出现时是一张新卡（见 sync） */
   const vanished = new Set<string>()
@@ -419,7 +422,8 @@ export function createDecisionDeckStore({
       fail(p, result)
       return
     }
-    retired.add(p.entry.card.id)
+    if (!p.outbound && p.option.role === 'later') asideIds.add(p.entry.card.id)
+    else retired.add(p.entry.card.id)
     const patch: Partial<DeckPending> = {}
     if (result.receipt !== undefined) patch.receipt = result.receipt
     const undoMs = result.undoMs ?? 0
@@ -1088,7 +1092,16 @@ export function createDecisionDeckStore({
       const idx = state.queue.findIndex((e) => e.card.id === cardId)
       if (idx === 0) return
       if (idx < 0) {
-        if (fallback) append(fallback, 'front')
+        // 有没结束的作答：不动，否则读模型刷新前再点一次「回答」就出第二张
+        if (!fallback || unfinished(cardId)) return
+        // 放一边的卡点名取回：作为新卡加到最前，那次放一边不再算已处理，也不再能撤销
+        if (asideIds.has(cardId)) {
+          forget(cardId)
+          set({ handled: Math.max(0, state.handled - 1) })
+        }
+        // 已经作答并提交、按冲突撤下的卡不再出现
+        if (isThrown(cardId)) return
+        append(fallback, 'front')
         return
       }
       if (state.armed) dropArm('switch')

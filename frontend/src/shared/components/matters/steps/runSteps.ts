@@ -238,4 +238,9 @@ export function applyRunStepMessage(client: QueryClient, data: unknown, t: TFunc
     key,
     entries.map((e, i) => (i === index ? { ...e, run } : e))
   )
+  // 途中的那次重取发在这条事件之前，返回的快照不含这一步，落地时会整份盖掉刚写的缓存。
+  // 再失效一次：默认 cancelRefetch 取消途中那次、重新发起，新请求一定含这一步
+  if (client.getQueryState(key)?.fetchStatus === 'fetching') {
+    void client.invalidateQueries({ queryKey: key })
+  }
 }

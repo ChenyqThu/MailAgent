@@ -95,14 +95,21 @@ function handled(evt: KeyboardEvent): true {
   return true
 }
 
+function isEmptyDeck(store: DecisionDeckStore): boolean {
+  return store.getState().queue.length === 0
+}
+
 function useDeckKeys(
   store: DecisionDeckStore,
   enabled: boolean,
   root: React.RefObject<HTMLElement | null>
 ): void {
   const opts = { enabled, root }
+  // 牌堆里没有卡时，J、K、数字、Enter、E、S 让给页面（「今天」页的列表键）：不拦默认动作，
+  // 返回未处理。Z 和 Esc 不在此列：空牌堆上仍能撤回刚才的放一边或作答
   const onNext = useCallback(
     (evt: KeyboardEvent): boolean => {
+      if (isEmptyDeck(store)) return false
       if (!swallowRepeat(evt)) store.next({ via: 'key' })
       return handled(evt)
     },
@@ -110,6 +117,7 @@ function useDeckKeys(
   )
   const onPrev = useCallback(
     (evt: KeyboardEvent): boolean => {
+      if (isEmptyDeck(store)) return false
       if (!swallowRepeat(evt)) store.prev({ via: 'key' })
       return handled(evt)
     },
@@ -117,6 +125,7 @@ function useDeckKeys(
   )
   const onPick = useCallback(
     (evt: KeyboardEvent): boolean => {
+      if (isEmptyDeck(store)) return false
       if (!swallowRepeat(evt)) store.pickIndex(Number(evt.key), { via: 'key' })
       return handled(evt)
     },
@@ -124,6 +133,7 @@ function useDeckKeys(
   )
   const onPrimary = useCallback(
     (evt: KeyboardEvent): boolean => {
+      if (isEmptyDeck(store)) return false
       if (swallowRepeat(evt)) return true
       // 焦点在按钮上时 Enter 就是点这个按钮，走和鼠标相同的路径，不再另外触发一次
       if (evt.target instanceof Element && evt.target.closest('button, a')) return false
@@ -134,6 +144,7 @@ function useDeckKeys(
   )
   const onEdit = useCallback(
     (evt: KeyboardEvent): boolean => {
+      if (isEmptyDeck(store)) return false
       if (!swallowRepeat(evt)) store.edit()
       return handled(evt)
     },
@@ -141,6 +152,7 @@ function useDeckKeys(
   )
   const onAside = useCallback(
     (evt: KeyboardEvent): boolean => {
+      if (isEmptyDeck(store)) return false
       if (!swallowRepeat(evt)) store.setAside({ via: 'key' })
       return handled(evt)
     },

@@ -12,7 +12,8 @@ import type {
   DecisionCardModel,
   DecisionDeckStore,
   DecisionQueryParams,
-  DecisionQueueResult
+  DecisionQueueResult,
+  DecisionSurface
 } from '@shared/decisions/types'
 import { useDecisionQueue } from '@shared/decisions/useDecisionQueue'
 
@@ -28,11 +29,13 @@ export interface ProductDeck {
   onRetry: () => void
 }
 
+/** surface：牌堆所在的页面，缺省是「今天」页；事项页传 'matter'，牌面不出「去事项页」 */
 export function useProductDeck(
   params: DecisionQueryParams,
-  onOpen: (card: DecisionCardModel) => void
+  onOpen: (card: DecisionCardModel) => void,
+  surface: DecisionSurface = 'today'
 ): ProductDeck {
-  const queue = useDecisionQueue(params)
+  const queue = useDecisionQueue(params, surface)
   const client = useQueryClient()
   const api = useMattersApi()
   const [store, setStore] = useState<DecisionDeckStore | null>(null)

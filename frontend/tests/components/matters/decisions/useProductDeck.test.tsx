@@ -244,6 +244,24 @@ describe('useProductDeck', () => {
     expect(queueIds(store)).toEqual(['signal:77'])
   })
 
+  test('第三个参数是 matter：牌面按事项页出选项；缺省是「今天」页', async () => {
+    const onMatter = renderHook(() => useProductDeck({ matter: 'MAT-0031' }, () => {}, 'matter'), {
+      wrapper: wrapper(newClient())
+    })
+    await waitFor(() => expect(queueIds(onMatter.result.current.store)).toContain('signal:77'))
+    const reminder = onMatter.result.current
+      .store!.getState()
+      .queue.find((e) => e.card.id === 'signal:77')!
+    expect(reminder.card.options.some((o) => o.role === 'open')).toBe(false)
+
+    const today = mountDeck(newClient())
+    await waitFor(() => expect(queueIds(today.result.current.store)).toContain('signal:77'))
+    const same = today.result.current
+      .store!.getState()
+      .queue.find((e) => e.card.id === 'signal:77')!
+    expect(same.card.options.some((o) => o.role === 'open')).toBe(true)
+  })
+
   test('「重试」重新请求读模型', async () => {
     const { result } = mountDeck(newClient())
     await waitFor(() => expect(result.current.store).not.toBeNull())
