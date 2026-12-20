@@ -94,6 +94,21 @@ class MatterRepository:
         ).fetchone()
         return str(row["public_id"]) if row else None
 
+    def get_suggestion(
+        self, conn: sqlite3.Connection, suggestion_id: int
+    ) -> dict[str, Any] | None:
+        """一条助手建议（`matter_suggestion`，阶段 2），带上所属事项和落点事项的 public_id。"""
+        row = conn.execute(
+            "SELECT s.*, m.public_id AS matter_public_id, "
+            "sm.public_id AS started_matter_public_id "
+            "FROM matter_suggestion s "
+            "LEFT JOIN matter m ON m.id = s.matter_id "
+            "LEFT JOIN matter sm ON sm.id = s.started_matter_id "
+            "WHERE s.id=?",
+            (suggestion_id,),
+        ).fetchone()
+        return self._suggestion_row(row) if row else None
+
     def find_event(
         self, conn: sqlite3.Connection, dedupe_key: str
     ) -> dict[str, Any] | None:
@@ -1352,6 +1367,12 @@ class MatterRepository:
         result = dict(row)
         result["checklist"] = cls._json(result.pop("checklist_json"), [])
         result["source_locator"] = cls._json(result.pop("source_locator_json"), None)
+        return result
+
+    @classmethod
+    def _suggestion_row(cls, row: sqlite3.Row) -> dict[str, Any]:
+        result = dict(row)
+        result["source_resource"] = cls._json(result.pop("source_resource_json"), None)
         return result
 
     @classmethod

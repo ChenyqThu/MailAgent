@@ -54,7 +54,9 @@ export const SSE_EVENT_TYPES = [
   // custom agent run 生命周期（R1-5）
   'agent.run.changed',
   // 统一通知中心（08-20）：SSE 只当刷新信号, payload 不含行 id
-  'notification.changed'
+  'notification.changed',
+  // 助手主动层（v80）：载荷只有 scope（suggestions / brief / status），只当刷新信号
+  'assistant.changed'
 ] as const
 
 /** Sprint 16 — SSE event types. 后端 publish 点见 src/events/publisher.py

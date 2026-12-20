@@ -58,8 +58,8 @@ def _roll_back_to_v78(path) -> None:
 def test_v79_fresh_database_has_matter_step(tmp_path):
     path = tmp_path / "sync.db"
     store = SyncStore(str(path))
-    assert store.DB_VERSION == 79
-    assert _version(path) == 79
+    assert store.DB_VERSION >= 79
+    assert _version(path) == SyncStore.DB_VERSION
     assert _columns(path) == EXPECTED_COLUMNS
     assert _indexes(path) == EXPECTED_INDEXES
     with sqlite3.connect(path) as conn:
@@ -81,7 +81,7 @@ def test_v78_upgrades_in_place_and_replays_idempotently(tmp_path):
 
     assert _columns(path) == EXPECTED_COLUMNS
     assert _indexes(path) == EXPECTED_INDEXES
-    assert _version(path) == 79
+    assert _version(path) == SyncStore.DB_VERSION
 
 
 def test_after_rollback_drop_the_dispatch_flow_still_works(tmp_path):

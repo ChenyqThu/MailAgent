@@ -22,6 +22,7 @@ from .models import (
     MATTER_RESOURCE_SUMMARY_SOURCES,
     MATTER_SUGGESTION_BULK_ACTIONS,
     MATTER_SUGGESTION_BULK_MAX,
+    MatterIntakeCorrection,
     MatterResourceSummarySource,
     MatterSuggestionBulkAction,
     MatterSuggestionBulkSkipReason,
@@ -534,6 +535,7 @@ class _MatterResourceMixin:
                     "reason": reason,
                 },
             )
+            self._record_triage_attach_rejected(conn, provenance, now)
             event_id = self._append_event(
                 conn, matter_id=matter["id"], kind=RESOURCE_SUGGESTION_REJECTED,
                 actor=actor, source=source, dedupe_key=dedupe_key, reason=reason,
@@ -695,6 +697,7 @@ class _MatterResourceMixin:
                             "reason": reason,
                         },
                     )
+                    self._record_triage_attach_rejected(conn, provenance, now)
                     payload["evidence_fingerprint"] = fingerprint
                 event_ids.append(
                     self._append_event(
@@ -716,6 +719,24 @@ class _MatterResourceMixin:
             return self._bulk_suggestion_result(
                 after, event_ids, action, applied, skipped
             )
+
+    @staticmethod
+    def _record_triage_attach_rejected(
+        conn: sqlite3.Connection, provenance: Mapping[str, Any], now: int
+    ) -> None:
+        """拒掉的是分诊挂上的资料 = 对那条信号的纠正（阶段 2 契约 4.5），下一次分诊的
+        纠正示例从这里取。别的来源挂上的资料不是分诊判的，不记。"""
+        intake_id = provenance.get("intake_id")
+        if (
+            provenance.get("reason") != "triage"
+            or not isinstance(intake_id, int)
+            or isinstance(intake_id, bool)
+        ):
+            return
+        conn.execute(
+            "UPDATE matter_intake SET corrected_to=?,corrected_at=?,updated_at=? WHERE id=?",
+            (MatterIntakeCorrection.ATTACH_REJECTED.value, now, now, intake_id),
+        )
 
     @classmethod
     def _bulk_suggestion_result(

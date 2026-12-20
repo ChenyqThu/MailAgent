@@ -1549,7 +1549,9 @@
       "mcp": "外部 Agent（MCP）",
       "thread_subscription": "线程订阅",
       "teams_digest": "Teams 会话摘要",
-      "teams_transcript": "Teams 会议纪要"
+      "teams_transcript": "Teams 会议纪要",
+      "assistant_suggestion": "助手建议",
+      "assistant_triage": "助手分诊"
     },
     "errors": {
       "childNotFound": "要修改的内容已经不存在，可能刚被删除。",

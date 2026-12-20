@@ -43,6 +43,8 @@ from src.mail.sync_store_schema import (
     MATTER_UPDATE_ITEM_DISPATCH_INDEX_DDL,
     NOTIFICATION_INDEX_DDLS,
     NOTIFICATION_TABLE_DDLS,
+    PROACTIVE_INDEX_DDLS,
+    PROACTIVE_TABLE_DDLS,
     RESOURCE_VERSION_INDEX_DDL,
     RESOURCE_VERSION_TABLE_DDL,
     SyncStoreMigrationError,
@@ -596,6 +598,24 @@ from src.mail.sync_store_schema import (
 #                幂等: CREATE TABLE / CREATE INDEX IF NOT EXISTS, 重放结果不变。
 #                纯增量: 回退 v78 时旧代码不读也不写这张表; 要清干净再
 #                `DROP TABLE matter_step`。
+# v80 (2026-12-20, 事项重构阶段 2 主动发现与节律): 三张新表 + matter_item 一列。
+#                matter_intake = 信号 (每封新邮件 / 每条 Teams 消息一行, dedupe_key 唯一;
+#                facts_json 只放规则事实, 不放正文、主题、显示名); matter_suggestion =
+#                助手建议 (被「开始」之前不是行动项, 开放态按 dedupe_key 部分唯一);
+#                proactive_run = 主动作业与费用账本 (预算按 local_day 求和)。DDL 单源
+#                PROACTIVE_TABLE_DDLS / _INDEX_DDLS (🔴 不进任何老组, v52 教训)。
+#                matter_item.found_by = 这条行动项是怎么来的 (triage / quick_add, NULL =
+#                手动、聊天、MCP、跟进提案和全部存量行); 不加 CHECK, 取值由服务层校验
+#                (改已有列的 CHECK 要重建整张表, 同 v71 的理由)。fresh 库经 v44/v45 建
+#                matter_item 时已带这一列, 老库探列后 ALTER 追加在表尾。
+#                无播种数据, 不回填: 存量行动项 found_by 为 NULL, owner_kind 保持原值。
+#                幂等: CREATE TABLE / INDEX IF NOT EXISTS + 探列, 重放结果不变。
+#                纯增量: 回退 v79 时旧代码不读不写三张新表, 多出的 found_by 列经
+#                `SELECT *` + `dict(row)` 读出也不报错。要清干净再
+#                `DROP TABLE matter_intake; DROP TABLE matter_suggestion;
+#                DROP TABLE proactive_run;`, 删 sync_state 的 `assistant.proactive.v1`、
+#                `proactive.maintenance.last_day` 两个键; `ALTER TABLE matter_item DROP
+#                COLUMN found_by` 要 SQLite 3.35+, 不支持时留着无害。
 
 
 def run_migrations(
@@ -3705,4 +3725,21 @@ def run_migrations(
                 cursor.execute(ddl)
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v79 migration (matter_step): {exc}") from exc
+    # === v80: 主动发现与节律（事项重构阶段 2）===
+    # 语义 / 回滚见 DB_VERSION 注记与 PROACTIVE_TABLE_DDLS 头注。
+    if current_version < 80:
+        try:
+            for ddl in PROACTIVE_TABLE_DDLS:
+                cursor.execute(ddl)
+            for ddl in PROACTIVE_INDEX_DDLS:
+                cursor.execute(ddl)
+            item_cols = {
+                row[1] for row in cursor.execute("PRAGMA table_info(matter_item)").fetchall()
+            }
+            # 空集 = 库里没有 matter_item，就没有列可加（只建了邮件表的最小库，如
+            # test_account_switch_isolation 从 v75 起跑梯子的库）。
+            if item_cols and "found_by" not in item_cols:
+                cursor.execute("ALTER TABLE matter_item ADD COLUMN found_by TEXT NULL")
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v80 migration (proactive): {exc}") from exc
     return True

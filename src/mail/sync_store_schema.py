@@ -21,6 +21,11 @@ from src.matters.models import (
     MatterAttentionSeverity,
     MatterAttentionState,
     MatterHealth,
+    MatterIntakeCorrection,
+    MatterIntakeSourceKind,
+    MatterIntakeState,
+    MatterIntakeVerdict,
+    MatterIntakeVerdictBy,
     MatterItemDispatchState,
     MatterItemExecProfile,
     MatterItemKind,
@@ -37,8 +42,14 @@ from src.matters.models import (
     MatterStakeholderTier,
     MatterStatus,
     MatterTagColor,
+    MatterOwnerChoice,
+    MatterSuggestionFoundBy,
+    MatterSuggestionKind,
+    MatterSuggestionSourceKind,
+    MatterSuggestionState,
     MatterTagShape,
     MatterUpdateReviewStatus,
+    MatterUrgencyHint,
     sql_check_clause,
 )
 # 统一执行台账的两个值域单源 (零依赖叶子, 见该模块头注): agent_run_log 的 status
@@ -60,6 +71,13 @@ from src.notify.center_models import (
     NOTIFICATION_CATEGORY_VALUES,
     NOTIFICATION_SEVERITY_VALUES,
     NOTIFICATION_STATE_VALUES,
+)
+# proactive_run 的值域单源 (零依赖叶子, 见该模块头注)。
+from src.proactive.models import (
+    PROACTIVE_COST_SOURCES,
+    PROACTIVE_RUN_KINDS,
+    PROACTIVE_RUN_REASONS,
+    PROACTIVE_RUN_STATUSES,
 )
 from src.mail.email_address import derive_sender_email
 
@@ -196,6 +214,7 @@ MATTER_TABLE_DDLS = (
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         exec_profile TEXT NULL CHECK (exec_profile IS NULL OR exec_profile {sql_check_clause(MatterItemExecProfile)}),
+        found_by TEXT NULL,
         CHECK (kind = 'action' OR (
             status IS NULL AND priority IS NULL AND owner_kind IS NULL AND owner_id IS NULL
             AND waiting_on_stakeholder_id IS NULL AND due_at IS NULL AND completed_at IS NULL
@@ -964,6 +983,126 @@ MATTER_STEP_INDEX_DDLS = (
     "ON matter_step(job_id, call_id)",
     "CREATE INDEX IF NOT EXISTS idx_matter_step_round "
     "ON matter_step(dispatch_id, job_id, start_seq)",
+)
+
+
+# ==================== 主动发现与节律 DDL (v80) ====================
+# 阶段 2 契约第 2 节。三张表:
+#   matter_suggestion  助手建议 (牌堆里的 start 卡)。在被「开始」之前不是行动项。
+#   matter_intake      信号: 每封邮件、每条 Teams 消息被怎么判的 (去重、排队、纠正)。
+#                      facts_json 只放布尔、枚举、编号, 不放正文、主题、显示名。
+#   proactive_run      主动作业与费用账本 (分诊 / 简报 / 日间查看 / 直达 / 快速添加)。
+# 建表顺序 = 被引用的先建 (matter_intake.suggestion_id → matter_suggestion)。
+# 全部时间列是 epoch 毫秒; local_day 是设置时区的 `YYYY-MM-DD`。
+#
+# 🔴 独立成组, 不进 MATTER_* 任何老组, 本组只从 v80 块执行 —— 理由同
+# AGENT_RUN_LOG_TABLE_DDLS 头注 (v52 教训)。
+# 🔴 两张 matter_* 表以 matter 开头, 自动受事项表写入闸约束 (只许 src/matters/ 写);
+# proactive_run 只经 src/proactive/runs.py 写。
+PROACTIVE_TABLE_DDLS = (
+    f"""CREATE TABLE IF NOT EXISTS matter_suggestion (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind {sql_check_clause(MatterSuggestionKind)}),
+        state TEXT NOT NULL DEFAULT 'pending' CHECK (state {sql_check_clause(MatterSuggestionState)}),
+        found_by TEXT NOT NULL CHECK (found_by {sql_check_clause(MatterSuggestionFoundBy)}),
+        matter_id INTEGER NULL REFERENCES matter(id) ON DELETE CASCADE,
+        title TEXT NOT NULL CHECK (length(trim(title)) > 0 AND length(title) <= 200),
+        why TEXT NULL CHECK (why IS NULL OR length(why) <= 400),
+        next_step TEXT NULL CHECK (next_step IS NULL OR length(next_step) <= 240),
+        new_matter_title TEXT NULL CHECK (new_matter_title IS NULL OR length(new_matter_title) <= 200),
+        urgency TEXT NOT NULL DEFAULT 'later' CHECK (urgency {sql_check_clause(MatterUrgencyHint)}),
+        proposed_owner TEXT NOT NULL DEFAULT 'me' CHECK (proposed_owner {sql_check_clause(MatterOwnerChoice)}),
+        confidence REAL NULL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+        source_kind TEXT NOT NULL CHECK (source_kind {sql_check_clause(MatterSuggestionSourceKind)}),
+        source_resource_json TEXT NULL CHECK (source_resource_json IS NULL OR json_valid(source_resource_json)),
+        dedupe_key TEXT NOT NULL,
+        intake_count INTEGER NOT NULL DEFAULT 0 CHECK (intake_count >= 0),
+        later_until INTEGER NULL,
+        notified_at INTEGER NULL,
+        started_owner TEXT NULL CHECK (started_owner IS NULL OR started_owner {sql_check_clause(MatterOwnerChoice)}),
+        started_item_id INTEGER NULL REFERENCES matter_item(id) ON DELETE SET NULL,
+        started_matter_id INTEGER NULL REFERENCES matter(id) ON DELETE SET NULL,
+        started_dispatch_id INTEGER NULL,
+        resolved_at INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        CHECK (kind = 'matter' OR matter_id IS NOT NULL),
+        CHECK (kind = 'task' OR new_matter_title IS NOT NULL),
+        CHECK (state <> 'later' OR later_until IS NOT NULL)
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS matter_intake (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_kind TEXT NOT NULL CHECK (source_kind {sql_check_clause(MatterIntakeSourceKind)}),
+        source_ref TEXT NOT NULL CHECK (length(source_ref) BETWEEN 1 AND 512),
+        dedupe_key TEXT NOT NULL UNIQUE,
+        thread_key TEXT NULL,
+        occurred_at INTEGER NOT NULL,
+        facts_json TEXT NOT NULL DEFAULT '{{}}' CHECK (json_valid(facts_json)),
+        state TEXT NOT NULL DEFAULT 'pending' CHECK (state {sql_check_clause(MatterIntakeState)}),
+        fast_lane INTEGER NOT NULL DEFAULT 0 CHECK (fast_lane IN (0, 1)),
+        rule_code TEXT NULL,
+        verdict TEXT NULL CHECK (verdict IS NULL OR verdict {sql_check_clause(MatterIntakeVerdict)}),
+        verdict_by TEXT NULL CHECK (verdict_by IS NULL OR verdict_by {sql_check_clause(MatterIntakeVerdictBy)}),
+        downgrade_code TEXT NULL,
+        matter_id INTEGER NULL REFERENCES matter(id) ON DELETE SET NULL,
+        suggestion_id INTEGER NULL REFERENCES matter_suggestion(id) ON DELETE SET NULL,
+        urgency TEXT NULL CHECK (urgency IS NULL OR urgency {sql_check_clause(MatterUrgencyHint)}),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        last_run_id INTEGER NULL,
+        corrected_to TEXT NULL CHECK (corrected_to IS NULL OR corrected_to {sql_check_clause(MatterIntakeCorrection)}),
+        corrected_at INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        decided_at INTEGER NULL,
+        CHECK (state <> 'done' OR (verdict IS NOT NULL AND verdict_by IS NOT NULL))
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS proactive_run (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind {sql_check_clause(PROACTIVE_RUN_KINDS)}),
+        local_day TEXT NOT NULL CHECK (length(local_day) = 10),
+        slot_key TEXT NULL,
+        status TEXT NOT NULL CHECK (status {sql_check_clause(PROACTIVE_RUN_STATUSES)}),
+        reason TEXT NULL CHECK (reason IS NULL OR reason {sql_check_clause(PROACTIVE_RUN_REASONS)}),
+        model TEXT NULL,
+        counts_toward_budget INTEGER NOT NULL DEFAULT 1 CHECK (counts_toward_budget IN (0, 1)),
+        input_tokens INTEGER NULL,
+        output_tokens INTEGER NULL,
+        cache_read_tokens INTEGER NULL,
+        cache_write_tokens INTEGER NULL,
+        cost_usd REAL NULL CHECK (cost_usd IS NULL OR cost_usd >= 0),
+        cost_source TEXT NULL CHECK (cost_source IS NULL OR cost_source {sql_check_clause(PROACTIVE_COST_SOURCES)}),
+        intake_count INTEGER NOT NULL DEFAULT 0,
+        output_json TEXT NULL CHECK (output_json IS NULL OR json_valid(output_json)),
+        watermark_json TEXT NULL CHECK (watermark_json IS NULL OR json_valid(watermark_json)),
+        error_code TEXT NULL,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER NULL,
+        seen_at INTEGER NULL,
+        CHECK (status NOT IN ('skipped', 'blocked') OR reason IS NOT NULL)
+    )""",
+)
+
+PROACTIVE_INDEX_DDLS = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_matter_suggestion_open_dedupe "
+    "ON matter_suggestion(dedupe_key) WHERE state IN ('pending', 'later')",
+    "CREATE INDEX IF NOT EXISTS idx_matter_suggestion_open "
+    "ON matter_suggestion(state, later_until, created_at) WHERE state IN ('pending', 'later')",
+    "CREATE INDEX IF NOT EXISTS idx_matter_suggestion_matter "
+    "ON matter_suggestion(matter_id, state) WHERE matter_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_matter_suggestion_dedupe_recent "
+    "ON matter_suggestion(dedupe_key, resolved_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_matter_intake_queue "
+    "ON matter_intake(state, fast_lane, id) WHERE state IN ('pending', 'queued')",
+    "CREATE INDEX IF NOT EXISTS idx_matter_intake_suggestion "
+    "ON matter_intake(suggestion_id) WHERE suggestion_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_matter_intake_corrected "
+    "ON matter_intake(corrected_at DESC) WHERE corrected_to IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_matter_intake_created ON matter_intake(created_at)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_proactive_run_slot "
+    "ON proactive_run(slot_key) WHERE slot_key IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_proactive_run_day ON proactive_run(local_day, kind)",
+    "CREATE INDEX IF NOT EXISTS idx_proactive_run_kind_time "
+    "ON proactive_run(kind, started_at DESC)",
 )
 
 

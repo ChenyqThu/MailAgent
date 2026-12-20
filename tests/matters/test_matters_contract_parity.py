@@ -11,6 +11,7 @@ from src.api.routers.matters import MatterPatchWithScheduleRequest
 from src.api.schemas.matters import MatterCreateRequest, MatterProposalNewResource
 from src.library.constants import RESOURCE_KEY_PREFIX
 from src.mail import sync_store, sync_store_migrations, sync_store_schema
+from src.proactive import models as proactive_models
 from src.matters import (
     models,
     resource_identity,
@@ -37,6 +38,18 @@ ENUMS = (
     models.MatterResourceSummarySource,
     models.MatterStakeholderTier,
     models.MatterProgressKind,
+    # 主动发现（v80，阶段 2 契约 2.7）。没有 TS 手抄：前端经生成的接口类型拿到。
+    models.MatterIntakeSourceKind,
+    models.MatterIntakeState,
+    models.MatterIntakeVerdict,
+    models.MatterIntakeVerdictBy,
+    models.MatterIntakeCorrection,
+    models.MatterUrgencyHint,
+    models.MatterSuggestionKind,
+    models.MatterSuggestionState,
+    models.MatterSuggestionFoundBy,
+    models.MatterSuggestionSourceKind,
+    models.MatterOwnerChoice,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -242,11 +255,13 @@ def test_python_values_equal_sql_check_value_sets():
     # 🔴 `matter_progress`（v70）与 `matter_item_dispatch`（v71）的 DDL **有意**独立成组
     # （v52 教训：新表/新索引混进被老版本整组重放的 MATTER_TABLE_DDLS = 给每个中间版本各加
     # 一个炸点）。闸要覆盖它们，就得把三组都拼上，否则那两张表的 CHECK 漂了这里照样绿。
+    # v80 的主动发现三张表同理独立成组（`PROACTIVE_TABLE_DDLS`），一并拼上。
     ddl = "\n".join(
         (
             *sync_store.MATTER_TABLE_DDLS,
             *sync_store.MATTER_PROGRESS_TABLE_DDLS,
             *sync_store.MATTER_ITEM_DISPATCH_TABLE_DDLS,
+            *sync_store_schema.PROACTIVE_TABLE_DDLS,
         )
     )
     for enum_type in ENUMS:
@@ -254,6 +269,16 @@ def test_python_values_equal_sql_check_value_sets():
         clause = models.sql_check_clause(enum_type)
         assert clause in ddl, (
             f"DDL missing canonical CHECK for {enum_type.__name__}: {values}"
+        )
+    # `proactive_run` 的值域单源在零依赖叶子 `src/proactive/models.py`。
+    for values in (
+        proactive_models.PROACTIVE_RUN_KINDS,
+        proactive_models.PROACTIVE_RUN_STATUSES,
+        proactive_models.PROACTIVE_RUN_REASONS,
+        proactive_models.PROACTIVE_COST_SOURCES,
+    ):
+        assert models.sql_check_clause(values) in ddl, (
+            f"proactive_run DDL missing canonical CHECK for {values}"
         )
 
 

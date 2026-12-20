@@ -75,7 +75,7 @@
 | `proposed_owner` | `TEXT NOT NULL DEFAULT 'me' CHECK (proposed_owner IN ('me','agent'))` | 只决定牌面上「我来做」「交给助手」哪一项排前面、哪一项是推荐 |
 | `confidence` | `REAL NULL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1))` | |
 | `source_kind` | `TEXT NOT NULL CHECK (source_kind IN ('email','teams','quick_add'))` | |
-| `source_resource_json` | `TEXT NULL CHECK (source_resource_json IS NULL OR json_valid(source_resource_json))` | `{provider, kind, external_key}`，按 `resource_identity` 的现有键格式（邮件 `email_resource_key`，Teams `msg:{cid}/{mid}`，`src/matters/resource_identity.py:42`、`:202-225`）；快速添加为空 |
+| `source_resource_json` | `TEXT NULL CHECK (source_resource_json IS NULL OR json_valid(source_resource_json))` | `{provider, kind, external_key}`，按 `resource_identity` 的现有键格式（邮件 `email_resource_key`，Teams `(msteams, doc, msg:{cid}/{mid})`：`msg:` 锚点只能配 `kind='doc'`，`src/matters/resource_identity.py:42`、`:202-225`）；快速添加为空 |
 | `dedupe_key` | `TEXT NOT NULL` | 见 3.7 |
 | `intake_count` | `INTEGER NOT NULL DEFAULT 0 CHECK (intake_count >= 0)` | 合进这条建议的信号数 |
 | `later_until` | `INTEGER NULL` | `state='later'` 必填 |
@@ -152,6 +152,7 @@
 | `started_at` | `INTEGER NOT NULL` | |
 | `finished_at` | `INTEGER NULL` | |
 | `seen_at` | `INTEGER NULL` | 只有 `brief` 用：用户收起简报条的时刻 |
+| 表级 | `CHECK (status NOT IN ('skipped','blocked') OR reason IS NOT NULL)` | 这两种状态必须带原因 |
 
 索引：
 
@@ -192,7 +193,7 @@
 
 - 纯增量。回退到 v79 的代码不读不写三张新表。
 - `found_by` 是多出来的一列：v79 的读取用 `SELECT *` 加 `dict(row)`（`src/matters/repository.py:177`、`:1351-1355`），行动项的返回模型是 `dict[str, Any]`（`src/api/schemas/matters.py:784-785`），多一个键不报错。
-- 要清干净：`DROP TABLE matter_intake; DROP TABLE matter_suggestion; DROP TABLE proactive_run;`，删 `sync_state` 的 `assistant.proactive.v1`、`proactive.maintenance.last_day` 两个键；`ALTER TABLE matter_item DROP COLUMN found_by` 需要 SQLite 3.35 以上（本机版本未核实），不支持时留着无害。
+- 要清干净：`DROP TABLE matter_intake; DROP TABLE matter_suggestion; DROP TABLE proactive_run;`，删 `sync_state` 的 `assistant.proactive.v1`、`proactive.maintenance.last_day` 两个键；`ALTER TABLE matter_item DROP COLUMN found_by` 需要 SQLite 3.35 以上（开发环境的 SQLite 满足，迁移测试里实际跑过这一句），不支持时留着无害。
 - 已经由建议「开始」建出的行动项、事项和派发是普通数据，回退后照常可用。
 
 ### 2.10 谁写、谁读、留多久
@@ -429,7 +430,7 @@ UNTRUSTED_TEAMS_MESSAGE_END
 
 | 判定 | 服务层入口 | 做什么 |
 |---|---|---|
-| `attach` | `propose_intake_resource(public_id, intake)` | 照 `propose_calendar_event_resource`（`service_resources.py:746-864`）：未确认关联（`confirmed_at IS NULL`、`added_by_kind='agent'`）；资料建议积压上限 `RESOURCE_SUGGESTION_BACKLOG_CAP`（`:74`，10）命中时不关联，`downgrade_code='backlog_capped'`；拒绝记忆同指纹时不关联，`downgrade_code='rejected_same_evidence'`；证据取 `["thread:{thread_key}"]`（没有线程键时 `["intake:{source_kind}:{source_ref}"]`）；`provenance_json` = `{"reason":"triage","intake_id":…,"evidence":[…],"evidence_fingerprint":…}`；事件 `resource_linked`，`source="assistant_triage"`，`payload.suggested=true`；`_cas_update` 推进版本，作用域只到这份资料。邮件资料 `(mailagent, email, email_resource_key(id))`；Teams 资料 `(msteams, thread, msg:{cid}/{mid})`，键以 `normalize_resource_key` 的校验为准 |
+| `attach` | `propose_intake_resource(public_id, intake)` | 照 `propose_calendar_event_resource`（`service_resources.py:746-864`）：未确认关联（`confirmed_at IS NULL`、`added_by_kind='agent'`）；资料建议积压上限 `RESOURCE_SUGGESTION_BACKLOG_CAP`（`:74`，10）命中时不关联，`downgrade_code='backlog_capped'`；拒绝记忆同指纹时不关联，`downgrade_code='rejected_same_evidence'`；证据取 `["thread:{thread_key}"]`（没有线程键时 `["intake:{source_kind}:{source_ref}"]`）；`provenance_json` = `{"reason":"triage","intake_id":…,"evidence":[…],"evidence_fingerprint":…}`；事件 `resource_linked`，`source="assistant_triage"`，`payload.suggested=true`；`_cas_update` 推进版本，作用域只到这份资料。邮件资料 `(mailagent, email, email_resource_key(id))`；Teams 资料 `(msteams, doc, msg:{cid}/{mid})`，键以 `normalize_resource_key` 的校验为准 |
 | `suggest_task` | `create_or_merge_suggestion(kind='task', ...)` | 见下 |
 | `suggest_matter` | `create_or_merge_suggestion(kind='matter', ...)` | 见下 |
 | `ignore` | 只改信号行 | |

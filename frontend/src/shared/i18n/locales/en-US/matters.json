@@ -1549,7 +1549,9 @@
       "mcp": "External agent (MCP)",
       "thread_subscription": "Thread subscription",
       "teams_digest": "Teams chat digest",
-      "teams_transcript": "Teams meeting transcript"
+      "teams_transcript": "Teams meeting transcript",
+      "assistant_suggestion": "Assistant suggestion",
+      "assistant_triage": "Assistant triage"
     },
     "errors": {
       "childNotFound": "The item you changed no longer exists. It may have just been deleted.",

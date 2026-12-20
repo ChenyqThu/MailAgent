@@ -280,6 +280,87 @@ class MatterSuggestionBulkSkipReason(StrEnum):
     NOT_LINKED = "not_linked"
 
 
+# ── 主动发现（阶段 2 契约第 2 节）：信号 `matter_intake` 与助手建议 `matter_suggestion` ──
+# 🔴「助手建议」与上面 `MatterSuggestionBulk*` 说的「资料建议」（`matter_resource.confirmed_at
+# IS NULL`）是两回事，名字相近但不互通。
+
+
+class MatterIntakeSourceKind(StrEnum):
+    EMAIL = "email"
+    TEAMS = "teams"
+
+
+class MatterIntakeState(StrEnum):
+    PENDING = "pending"
+    QUEUED = "queued"
+    DONE = "done"
+    FAILED = "failed"
+    EXPIRED = "expired"
+
+
+class MatterIntakeVerdict(StrEnum):
+    ATTACH = "attach"
+    SUGGEST_TASK = "suggest_task"
+    SUGGEST_MATTER = "suggest_matter"
+    IGNORE = "ignore"
+
+
+class MatterIntakeVerdictBy(StrEnum):
+    RULE = "rule"
+    MODEL = "model"
+
+
+class MatterIntakeCorrection(StrEnum):
+    """用户对一条信号判定的纠正（契约 4.5）。只有这两种；「我来做 / 交给助手」不是纠正。"""
+
+    DECLINED = "declined"
+    ATTACH_REJECTED = "attach_rejected"
+
+
+class MatterUrgencyHint(StrEnum):
+    """等不了 / 今天内 / 可以等。信号和建议共用一份。"""
+
+    NOW = "now"
+    TODAY = "today"
+    LATER = "later"
+
+
+class MatterSuggestionKind(StrEnum):
+    #: 在已有事项下建一条行动项。
+    TASK = "task"
+    #: 新建一个事项。
+    MATTER = "matter"
+
+
+class MatterSuggestionState(StrEnum):
+    PENDING = "pending"
+    LATER = "later"
+    STARTED = "started"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+
+
+class MatterSuggestionFoundBy(StrEnum):
+    """建议（以及由它开始出来的行动项 `matter_item.found_by`）是怎么来的。"""
+
+    TRIAGE = "triage"
+    QUICK_ADD = "quick_add"
+
+
+class MatterSuggestionSourceKind(StrEnum):
+    EMAIL = "email"
+    TEAMS = "teams"
+    QUICK_ADD = "quick_add"
+
+
+class MatterOwnerChoice(StrEnum):
+    """牌面上「我来做 / 交给助手」两个选项。落到行动项时映射成 `owner_kind`
+    （`me` → `user`，`agent` → `agent`）。"""
+
+    ME = "me"
+    AGENT = "agent"
+
+
 EnumValues: TypeAlias = type[StrEnum] | Iterable[str]
 
 
@@ -347,6 +428,11 @@ MATTER_SUGGESTION_BULK_SKIP_REASONS = _values(MatterSuggestionBulkSkipReason)
 #: 存在的意义是挡住构造出来的超长 id 列表把单个事务撑爆。
 #: 🔴 单源：REST schema（`src/api/schemas/matters.py`）import 它，不要在那边再写一遍 200。
 MATTER_SUGGESTION_BULK_MAX = 200
+MATTER_SUGGESTION_KINDS = _values(MatterSuggestionKind)
+MATTER_SUGGESTION_FOUND_BY_VALUES = _values(MatterSuggestionFoundBy)
+MATTER_SUGGESTION_SOURCE_KINDS = _values(MatterSuggestionSourceKind)
+MATTER_URGENCY_HINTS = _values(MatterUrgencyHint)
+MATTER_OWNER_CHOICES = _values(MatterOwnerChoice)
 MATTER_TAG_COLORS = _values(MatterTagColor)
 MATTER_TAG_SHAPES = _values(MatterTagShape)
 BUILTIN_MATTER_TYPES = ("客户交付", "商务", "售前", "问题", "内部", "产品")

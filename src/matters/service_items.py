@@ -11,6 +11,7 @@ from .models import (
     MATTER_ITEM_KINDS,
     MATTER_ITEM_STATUSES,
     MATTER_PRIORITIES,
+    MATTER_SUGGESTION_FOUND_BY_VALUES,
     MatterItemKind,
 )
 from .proposal_scope import SCOPE_NOTHING, scope_from_items
@@ -277,6 +278,12 @@ class _MatterItemMixin:
             )
 
     def _normalize_item(self, kind: str, data: Mapping[str, Any]) -> dict[str, Any]:
+        # 来源（阶段 2 契约 2.5）：只有服务层调用方会带它（建议的「开始」），REST、Gateway、
+        # MCP 的写模型都不开放；列上没有 CHECK，取值在这里判。更新时 `data` 是行的前像
+        # 合上补丁，原值原样带回。
+        found_by = data.get("found_by")
+        if found_by is not None:
+            self._require_value("found_by", str(found_by), MATTER_SUGGESTION_FOUND_BY_VALUES)
         if kind != MatterItemKind.ACTION.value:
             offending = [
                 field
@@ -298,6 +305,7 @@ class _MatterItemMixin:
                 "completed_at": None,
                 "checklist_json": "[]",
                 "exec_profile": None,
+                "found_by": found_by,
                 "source_resource_id": data.get("source_resource_id"),
                 "source_locator_json": self._dump(data["source_locator"])
                 if data.get("source_locator") is not None
@@ -345,6 +353,7 @@ class _MatterItemMixin:
                 if data.get("exec_profile")
                 else None
             ),
+            "found_by": found_by,
             "source_resource_id": data.get("source_resource_id"),
             "source_locator_json": self._dump(data["source_locator"])
             if data.get("source_locator") is not None
