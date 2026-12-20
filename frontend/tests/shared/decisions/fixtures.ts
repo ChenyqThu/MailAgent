@@ -1,0 +1,240 @@
+// 读模型 GET /api/decisions 的 DTO 形状固定数据：四种类型、两种审批来源、answerable 三种取值。
+// 名字和标题都是虚构的。
+
+import type { DecisionItemDto, DecisionListData } from '../../../src/shared/decisions/types'
+
+const T0 = Date.UTC(2026, 11, 18, 16, 0)
+
+const BASIS = {
+  matter_version: 7,
+  anchored_matter_version: 7,
+  source_updated_at_ms: T0,
+  attempt: null
+}
+
+const MATTER = { public_id: 'MAT-0012', title: '门店网络升级', priority: 'p1' as const }
+
+function viaNone(route: DecisionItemDto['answer_via']['route']): DecisionItemDto['answer_via'] {
+  return {
+    route,
+    matter_public_id: null,
+    update_id: null,
+    signal_id: null,
+    dispatch_id: null,
+    session_id: null,
+    expected_version: null
+  }
+}
+
+export const reviewDto: DecisionItemDto = {
+  id: 'proposal:41',
+  kind: 'review',
+  bucket: 'waiting',
+  urgency: 'info',
+  waiting_since_ms: T0,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: MATTER,
+  basis: BASIS,
+  answer_via: {
+    ...viaNone('matter_update_review'),
+    matter_public_id: 'MAT-0012',
+    update_id: 41,
+    expected_version: 7
+  },
+  source_ref: { table: 'matter_update', row_id: 41 },
+  review: {
+    update_id: 41,
+    summary: '截止顺延到下周二，加上法务干系人',
+    change_count: 3,
+    confidence: 0.82,
+    created_by_kind: 'agent',
+    agent_run_id: 9
+  },
+  reminder: null,
+  answer: null,
+  approve: null
+}
+
+export const reminderDto: DecisionItemDto = {
+  id: 'signal:77',
+  kind: 'reminder',
+  bucket: 'waiting',
+  urgency: 'warn',
+  waiting_since_ms: T0 - 3_600_000,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: { public_id: 'MAT-0031', title: '下季度预算编制', priority: 'p0' },
+  basis: { ...BASIS, matter_version: 3, anchored_matter_version: null },
+  answer_via: {
+    ...viaNone('matter_attention_triage'),
+    matter_public_id: 'MAT-0031',
+    signal_id: 77
+  },
+  source_ref: { table: 'matter_attention', row_id: 77 },
+  review: null,
+  reminder: {
+    signal_id: 77,
+    attention_kind: 'deadline_near',
+    reason: { code: 'deadline_near', params: { days: 2 } },
+    recurrence_no: 1,
+    last_observed_at_ms: T0
+  },
+  answer: null,
+  approve: null
+}
+
+export const answerDto: DecisionItemDto = {
+  id: 'dispatch:5',
+  kind: 'answer',
+  bucket: 'waiting',
+  urgency: 'warn',
+  waiting_since_ms: T0 - 600_000,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: { public_id: 'MAT-0044', title: '季度方案评审', priority: 'p1' },
+  basis: { ...BASIS, attempt: 1 },
+  answer_via: {
+    ...viaNone('matter_dispatch_answer'),
+    matter_public_id: 'MAT-0044',
+    dispatch_id: 5
+  },
+  source_ref: { table: 'matter_item_dispatch', row_id: 5 },
+  review: null,
+  reminder: null,
+  answer: {
+    dispatch_id: 5,
+    item_id: 12,
+    item_title: '看板数据用哪个口径',
+    item_kind: 'task',
+    question: '周报看板上客流有两个口径，用哪个',
+    options: ['按门店汇总', '按时段汇总'],
+    attempt_count: 1,
+    executor_id: 'assistant'
+  },
+  approve: null
+}
+
+export const approveRunDto: DecisionItemDto = {
+  id: 'run:301',
+  kind: 'approve',
+  bucket: 'waiting',
+  urgency: 'warn',
+  waiting_since_ms: T0 - 120_000,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: null,
+  basis: { ...BASIS, matter_version: null, anchored_matter_version: null },
+  answer_via: { ...viaNone('approval_session'), session_id: 88 },
+  source_ref: { table: 'async_jobs', row_id: 301 },
+  review: null,
+  reminder: null,
+  answer: null,
+  approve: {
+    approval_source: 'agent_run',
+    session_id: 88,
+    tool_name: 'email_archive',
+    destructive: true,
+    paused_at_ms: T0 - 120_000,
+    job_id: 301,
+    agent_id: 'weekly-report',
+    agent_title: '周报整理',
+    run_state: 'paused_pending',
+    trigger_kind: 'cron',
+    trigger_fired_at_iso: '2026-12-18T15:58:00Z',
+    session_title: null,
+    session_origin: null
+  }
+}
+
+export const approveChatDto: DecisionItemDto = {
+  id: 'chat:64',
+  kind: 'approve',
+  bucket: 'waiting',
+  urgency: 'warn',
+  waiting_since_ms: T0 - 60_000,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: MATTER,
+  basis: { ...BASIS, matter_version: null, anchored_matter_version: null },
+  answer_via: { ...viaNone('approval_session'), session_id: 64 },
+  source_ref: { table: 'ai_chat_sessions', row_id: 64 },
+  review: null,
+  reminder: null,
+  answer: null,
+  approve: {
+    approval_source: 'chat_session',
+    session_id: 64,
+    tool_name: 'some_unknown_tool',
+    destructive: false,
+    paused_at_ms: T0 - 60_000,
+    job_id: null,
+    agent_id: null,
+    agent_title: null,
+    run_state: null,
+    trigger_kind: null,
+    trigger_fired_at_iso: null,
+    session_title: '<b>整理报价</b>',
+    session_origin: 'interactive'
+  }
+}
+
+/** Gateway 确认查不到这次审批：agent_run 留在 waiting，answerable='no'（读模型 Q1 选 A） */
+export const approveGoneDto: DecisionItemDto = {
+  ...approveRunDto,
+  id: 'run:302',
+  answerable: 'no',
+  answerable_reason: 'approval_gone',
+  source_ref: { table: 'async_jobs', row_id: 302 }
+}
+
+/** Gateway 不可达：留在 waiting，answerable='unknown'，不得出批准按钮（S4） */
+export const approveUnknownDto: DecisionItemDto = {
+  ...approveChatDto,
+  id: 'chat:65',
+  answerable: 'unknown',
+  answerable_reason: 'gateway_unreachable',
+  source_ref: { table: 'ai_chat_sessions', row_id: 65 }
+}
+
+/** 已过期的手动审批：bucket='expired'，不进牌堆 */
+export const approveExpiredDto: DecisionItemDto = {
+  ...approveChatDto,
+  id: 'chat:66',
+  bucket: 'expired',
+  answerable: 'no',
+  answerable_reason: 'approval_expired',
+  source_ref: { table: 'ai_chat_sessions', row_id: 66 }
+}
+
+export const ALL_DTOS: readonly DecisionItemDto[] = [
+  reviewDto,
+  reminderDto,
+  answerDto,
+  approveRunDto,
+  approveChatDto,
+  approveGoneDto,
+  approveUnknownDto,
+  approveExpiredDto
+]
+
+export function listData(
+  items: readonly DecisionItemDto[],
+  sources: DecisionListData['sources'] = [
+    { source: 'proposal', status: 'ok', error_code: null, truncated: false },
+    { source: 'attention', status: 'ok', error_code: null, truncated: false },
+    { source: 'dispatch', status: 'ok', error_code: null, truncated: false },
+    { source: 'agent_run', status: 'ok', error_code: null, truncated: false },
+    { source: 'chat_session', status: 'ok', error_code: null, truncated: false }
+  ]
+): DecisionListData {
+  return {
+    has_more: false,
+    next_cursor: null,
+    total: items.length,
+    items: [...items],
+    sources,
+    gateway: 'reachable',
+    generated_at_ms: T0
+  }
+}

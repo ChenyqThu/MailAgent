@@ -230,7 +230,7 @@ export interface DragRelease {
 }
 
 export interface DeckEntry {
-  /** 牌堆内唯一；同一张卡撤销后回来换新 key */
+  /** 牌堆内唯一；进入牌堆（初始、reset、sync、append）时分配，撤销或出口失败后回来的卡保留原 key */
   key: string
   card: DecisionCardModel
 }
@@ -297,6 +297,8 @@ export type DeckNoticeCode =
   | 'failed'
   | 'cannot-confirm'
   | 'empty'
+  | 'stale'
+  | 'asked'
 
 export interface DeckNotice {
   id: number
@@ -379,6 +381,8 @@ export interface DeckTiming {
   answerDelayMs: number
   /** 「待确认」多久不确认就退回 */
   armMs: number
+  /** 进入「待确认」后多久才接受确认；0 表示立即接受 */
+  armSettleMs: number
   /** 对外动作发完后撤销条停留多久 */
   lingerMs: number
 }
@@ -397,6 +401,8 @@ export interface DecisionDeckStoreOptions {
 
 /** 牌堆状态机。真人操作、键盘和脚本演示调用同一批方法，用 via 区分 */
 export interface DecisionDeckStore {
+  /** 创建时传入的出口，原样挂出。只给界面的选择器判断显示什么用，界面不得直接调用其中的出口 */
+  readonly actions: DecisionActions
   getState(): DeckState
   subscribe(listener: () => void): () => void
   on(listener: (e: DeckEvent) => void): () => void

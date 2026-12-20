@@ -1,0 +1,58 @@
+{
+  "decisions": {
+    "option": {
+      "accept": "Accept",
+      "reject": "Don't apply",
+      "resolve": "Done",
+      "snooze": "Snooze",
+      "dismiss": "Dismiss",
+      "openReview": "Review on matter page",
+      "openMatter": "Open matter",
+      "openApproval": "Open approval card",
+      "retry": "Retry"
+    },
+    "via": {
+      "review": "Changes proposed by the assistant",
+      "reminder": "Matter reminder",
+      "answer": "Action item waiting on an answer",
+      "agentRun": "Agent run waiting for approval",
+      "chatSession": "Conversation waiting for approval"
+    },
+    "review": {
+      "fallbackTitle": "The assistant proposed changes for review",
+      "changes": "{count, plural, one {# change} other {# changes}}",
+      "confidence": "{percent}% confidence"
+    },
+    "reminder": {
+      "fallbackTitle": "Matter reminder"
+    },
+    "answer": {
+      "fallbackQuestion": "The assistant has a question waiting on an answer"
+    },
+    "approve": {
+      "fallbackTitle": "An action is waiting for approval",
+      "tool": "Will run: {tool}",
+      "destructive": "This action changes or deletes data",
+      "trigger": "Triggered by {trigger}",
+      "triggerAt": "Triggered by {trigger} · {at}"
+    },
+    "trigger": {
+      "manual": "manual run",
+      "cron": "schedule",
+      "schedule": "schedule rule",
+      "emailFilter": "mail rule",
+      "calendarChange": "calendar change",
+      "calendarBefore": "pre-meeting",
+      "other": "automatic"
+    },
+    "reason": {
+      "approval_expired": "Expired",
+      "approval_gone": "Handled elsewhere",
+      "gateway_unreachable": "Can't confirm whether this can still be approved: the assistant service isn't responding",
+      "probe_failed": "Can't confirm whether this can still be approved: the check didn't succeed",
+      "approval_mismatch": "Can't confirm whether this can still be approved: the pending action doesn't match",
+      "session_missing": "Can't confirm whether this can still be approved: the conversation can't be found",
+      "probe_skipped": "Can't confirm whether this can still be approved: not checked this time"
+    }
+  }
+}

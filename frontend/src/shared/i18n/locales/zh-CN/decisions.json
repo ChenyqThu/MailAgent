@@ -1,0 +1,58 @@
+{
+  "decisions": {
+    "option": {
+      "accept": "接受",
+      "reject": "不采纳",
+      "resolve": "处理完了",
+      "snooze": "改期",
+      "dismiss": "忽略",
+      "openReview": "去事项页逐项看",
+      "openMatter": "去事项页",
+      "openApproval": "打开审批卡",
+      "retry": "重试"
+    },
+    "via": {
+      "review": "助手提议的修改",
+      "reminder": "事项提醒",
+      "answer": "行动项在等回答",
+      "agentRun": "智能体运行在等批准",
+      "chatSession": "对话在等批准"
+    },
+    "review": {
+      "fallbackTitle": "助手提议了一份修改，等待审阅",
+      "changes": "{count} 项变更",
+      "confidence": "置信度 {percent}%"
+    },
+    "reminder": {
+      "fallbackTitle": "事项提醒"
+    },
+    "answer": {
+      "fallbackQuestion": "助手有一个问题等待回答"
+    },
+    "approve": {
+      "fallbackTitle": "有一个动作等待批准",
+      "tool": "要执行：{tool}",
+      "destructive": "这个动作会修改或删除数据",
+      "trigger": "由「{trigger}」触发",
+      "triggerAt": "由「{trigger}」触发 · {at}"
+    },
+    "trigger": {
+      "manual": "手动",
+      "cron": "定时",
+      "schedule": "排程",
+      "emailFilter": "邮件规则",
+      "calendarChange": "日历变化",
+      "calendarBefore": "会前提醒",
+      "other": "自动触发"
+    },
+    "reason": {
+      "approval_expired": "已过期",
+      "approval_gone": "已在别处处理",
+      "gateway_unreachable": "无法确认还能不能批准：助手服务没有响应",
+      "probe_failed": "无法确认还能不能批准：检查没有成功",
+      "approval_mismatch": "无法确认还能不能批准：待批准的动作对不上",
+      "session_missing": "无法确认还能不能批准：找不到对应的会话",
+      "probe_skipped": "无法确认还能不能批准：这次没有检查"
+    }
+  }
+}

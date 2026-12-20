@@ -3,6 +3,7 @@ import calendar from './calendar.json'
 import chat from './chat.json'
 import contacts from './contacts.json'
 import core from './core.json'
+import decisions from './decisions.json'
 import email from './email.json'
 import library from './library.json'
 import matters from './matters.json'
@@ -18,7 +19,8 @@ const common: typeof core &
   typeof contacts &
   typeof calendar &
   typeof library &
-  typeof teams = {
+  typeof teams &
+  typeof decisions = {
   ...core,
   ...email,
   ...settings,
@@ -28,7 +30,8 @@ const common: typeof core &
   ...contacts,
   ...calendar,
   ...library,
-  ...teams
+  ...teams,
+  ...decisions
 }
 
 export default common
