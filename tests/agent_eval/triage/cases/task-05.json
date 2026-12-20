@@ -1,0 +1,84 @@
+{
+  "id": "task-05",
+  "category": "task",
+  "note": "干系人要求补充材料",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "tk5",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": true,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [
+          3
+        ],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false
+      },
+      "labels": {
+        "action_type": "需要回复",
+        "action_required": true,
+        "priority": "🟢 一般"
+      },
+      "sender": "何若水 <heruoshui@example.test>",
+      "subject": "市场部预算表还缺一页",
+      "text": "市场部的预算表缺少第三页的活动明细，请你补充后回传。",
+      "id": 2301
+    }
+  ],
+  "expected": {
+    "rules": {
+      "2301": {
+        "state": "queued",
+        "rule_code": "E5",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_task",
+        "matter_public_id": "MAT-0003",
+        "max_urgency": "today",
+        "signal_ids": [
+          2301
+        ]
+      }
+    ]
+  }
+}

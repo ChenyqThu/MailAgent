@@ -1,0 +1,88 @@
+{
+  "id": "task-02",
+  "category": "task",
+  "note": "核心干系人、重要邮件、今天截止：快速通道，允许 now",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "tk2",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": true,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": true,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [
+          2
+        ],
+        "core_stakeholder_matter_ids": [
+          2
+        ],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [
+          2
+        ],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false
+      },
+      "labels": {
+        "action_type": "需要回复",
+        "action_required": true,
+        "priority": "🟢 一般"
+      },
+      "sender": "何若水 <heruoshui@example.test>",
+      "subject": "设备清单明早前确认",
+      "text": "设备清单必须明早九点前确认，否则卡车预约会被取消，产生空驶费。",
+      "id": 2001
+    }
+  ],
+  "expected": {
+    "rules": {
+      "2001": {
+        "state": "queued",
+        "rule_code": "E5",
+        "fast_lane": true
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_task",
+        "matter_public_id": "MAT-0002",
+        "max_urgency": "now",
+        "signal_ids": [
+          2001
+        ]
+      }
+    ]
+  }
+}

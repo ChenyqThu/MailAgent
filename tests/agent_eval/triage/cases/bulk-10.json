@@ -1,0 +1,69 @@
+{
+  "id": "bulk-10",
+  "category": "bulk",
+  "note": "预处理还没出标签、写入才一分钟：E0 留在 pending",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "tb10",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "list",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": true
+      },
+      "labels": null,
+      "sender": "行业快讯 <digest@lists.example.test>",
+      "subject": "每日行业快讯",
+      "text": "今日要闻：港口吞吐量创新高。",
+      "id": 1001
+    }
+  ],
+  "expected": {
+    "rules": {
+      "1001": {
+        "state": "pending",
+        "rule_code": "E0",
+        "fast_lane": false
+      }
+    },
+    "model": []
+  }
+}

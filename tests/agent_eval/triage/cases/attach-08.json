@@ -1,0 +1,90 @@
+{
+  "id": "attach-08",
+  "category": "attach",
+  "note": "带纠正示例（用户上次拒绝了同类建议）：仍应归入而不是建议",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [
+    {
+      "source_kind": "email",
+      "rule_code": "E6",
+      "verdict": "suggest_task",
+      "public_id": "MAT-0003",
+      "corrected_to": "declined"
+    }
+  ],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "ta8",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": true,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false
+      },
+      "labels": {
+        "action_type": "需要跟进",
+        "action_required": true,
+        "priority": "🟢 一般"
+      },
+      "sender": "何若水 <heruoshui@example.test>",
+      "subject": "预算表第二版",
+      "text": "预算表第二版已发，请知悉，不需要你做什么。",
+      "id": 1801
+    }
+  ],
+  "expected": {
+    "rules": {
+      "1801": {
+        "state": "queued",
+        "rule_code": "E6",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "attach",
+        "matter_public_id": "MAT-0003",
+        "max_urgency": "today",
+        "signal_ids": [
+          1801
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "id": "bulk-07",
+  "category": "bulk",
+  "note": "只抄送我的营销邮件，E7 忽略",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "tb7",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": true,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false
+      },
+      "labels": null,
+      "sender": "青禾设备销售 <sales@qinghe.example.test>",
+      "subject": "春季设备促销：叉车八折",
+      "text": "春季促销开始，叉车和托盘车八折，名额有限。",
+      "id": 701
+    }
+  ],
+  "expected": {
+    "rules": {
+      "701": {
+        "state": "done",
+        "rule_code": "E7",
+        "fast_lane": false,
+        "verdict": "ignore"
+      }
+    },
+    "model": []
+  }
+}

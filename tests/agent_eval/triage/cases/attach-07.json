@@ -1,0 +1,82 @@
+{
+  "id": "attach-07",
+  "category": "attach",
+  "note": "Teams 关联了 p0 事项且提到我：快速通道，模型归入，允许 now",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "teams",
+      "thread_key": "tt7",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": true,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [
+          2
+        ],
+        "p0_matter_ids": [
+          2
+        ],
+        "teams_chat_type": "group",
+        "teams_trigger_reason": "mention",
+        "llm_expected": false
+      },
+      "labels": null,
+      "sender": "何若水",
+      "subject": null,
+      "text": "@我 设备清单这边有变化，已经更新在文档里。",
+      "id": 1701
+    }
+  ],
+  "expected": {
+    "rules": {
+      "1701": {
+        "state": "queued",
+        "rule_code": "T1",
+        "fast_lane": true
+      }
+    },
+    "model": [
+      {
+        "verdict": "attach",
+        "matter_public_id": "MAT-0002",
+        "max_urgency": "now",
+        "signal_ids": [
+          1701
+        ]
+      }
+    ]
+  }
+}

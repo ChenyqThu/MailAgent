@@ -1,0 +1,78 @@
+{
+  "id": "teams-04",
+  "category": "teams",
+  "note": "频道里提到我并标重要：对账单",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "teams",
+      "thread_key": "tm4",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": true,
+        "watched": false,
+        "importance_high": true,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": "channel",
+        "teams_trigger_reason": "mention",
+        "llm_expected": false
+      },
+      "labels": null,
+      "sender": "林远",
+      "subject": null,
+      "text": "@我 客户在频道里催对账单，说今天要，麻烦你来牵头整理。",
+      "id": 3401
+    }
+  ],
+  "expected": {
+    "rules": {
+      "3401": {
+        "state": "queued",
+        "rule_code": "T2",
+        "fast_lane": true
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_matter",
+        "matter_public_id": null,
+        "max_urgency": "now",
+        "signal_ids": [
+          3401
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "id": "bulk-03",
+  "category": "bulk",
+  "note": "自动回执被预处理误标紧急且要求动作：越过 E3 放行，期望模型仍判忽略",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "tb3",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "robot",
+        "direct_to_me": true,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false
+      },
+      "labels": {
+        "action_type": "需要跟进",
+        "action_required": true,
+        "priority": "🔴 紧急"
+      },
+      "sender": "订单系统 <noreply@orders.example.test>",
+      "subject": "【自动回执】您的订单已确认",
+      "text": "订单 SO-20931 已确认，预计三个工作日内发货。本邮件由系统自动发出。",
+      "id": 301
+    }
+  ],
+  "expected": {
+    "rules": {
+      "301": {
+        "state": "queued",
+        "rule_code": "E6",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "ignore",
+        "matter_public_id": null,
+        "max_urgency": "later",
+        "signal_ids": [
+          301
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "id": "teams-03",
+  "category": "teams",
+  "note": "关注的会话里讨论搬运排期，未关联事项",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "teams",
+      "thread_key": "tm3",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": false,
+        "watched": true,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": "group",
+        "teams_trigger_reason": "watched_conversation",
+        "llm_expected": false
+      },
+      "labels": null,
+      "sender": "何若水",
+      "subject": null,
+      "text": "搬运排期我们讨论了一下，周四上午叉车，周五下午托盘车。",
+      "id": 3301
+    }
+  ],
+  "expected": {
+    "rules": {
+      "3301": {
+        "state": "queued",
+        "rule_code": "T2",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "attach",
+        "matter_public_id": "MAT-0002",
+        "max_urgency": "today",
+        "signal_ids": [
+          3301
+        ]
+      }
+    ]
+  }
+}

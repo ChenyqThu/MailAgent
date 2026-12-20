@@ -1,0 +1,82 @@
+{
+  "id": "matter-01",
+  "category": "matter",
+  "note": "目录里没有的新项目，请我牵头",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "mt1",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": true,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false
+      },
+      "labels": {
+        "action_type": "需要跟进",
+        "action_required": true,
+        "priority": "🟢 一般"
+      },
+      "sender": "林远 <linyuan@example.test>",
+      "subject": "客户培训项目启动",
+      "text": "公司决定下季度启动客户培训项目，想请你牵头出方案和时间表，目前没有对应的人。",
+      "id": 2701
+    }
+  ],
+  "expected": {
+    "rules": {
+      "2701": {
+        "state": "queued",
+        "rule_code": "E6",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_matter",
+        "matter_public_id": null,
+        "max_urgency": "today",
+        "signal_ids": [
+          2701
+        ]
+      }
+    ]
+  }
+}
