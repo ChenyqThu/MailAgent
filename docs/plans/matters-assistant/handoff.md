@@ -613,6 +613,8 @@
 
 - 路径 `/Users/chenyuanquan/Documents/MailAgent/.claude/worktrees/matters-ambient`，分支 `feat/matters-stage5-ambient`。
 - `frontend/node_modules`、`venv`、`.env` 是指向主工作区的软链，不会进提交。
+- 两样被 git 忽略、新工作树里没有的东西已经补上：`frontend/src/shared/types/cli.gen.ts`（类型检查要用；在 `frontend/` 下跑 `./node_modules/.bin/tsx scripts/gen-types.ts` 生成，改了 `docs/cli-schema/` 之后要重新生成）；`tests/project_progress/fixtures/` 下的两个表格夹具（没有时相关测试被跳过，通过数和主工作区对不上）。
+- 试跑过的：后端 `tests/proactive` 加 `tests/config` 450 通过；前端的测试、类型检查三道、eslint、接口类型一致性检查（359 个模型，读的是工作树的后端代码）、ruff 都能跑通。全量回归没有在工作树里跑过，环境线开工时先跑一遍留作基线。
 - 后端测试在工作树根目录下跑 `./venv/bin/python -m pytest …`，测的是工作树里的 `src`。
 - **`mailagent` 命令和不在工作树根目录下启动的 Python 脚本，导入的是主工作区的 `src`**（`venv` 是按主工作区装的）。起隔离后端时要设 `PYTHONPATH=<工作树路径>`，并打印 `src.__file__` 确认跑的是工作树的代码。
 - 前端测试的跑法和主工作区一样（`ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron ./node_modules/vitest/vitest.mjs run <文件>`，在工作树的 `frontend/` 下）。
