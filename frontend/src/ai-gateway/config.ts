@@ -41,6 +41,8 @@ import type { ApprovalRunStash } from './approvalStash'
 // 🔴 type-only — harness-chat lane A (B1). The registry is constructed by the lifecycle and injected;
 // config.ts stays type-only (same erasure discipline as ApprovalRunStash).
 import type { ActiveRunRegistry } from './activeRuns'
+// 🔴 type-only (erased) — 阶段 1B 步骤上报的请求体类型。
+import type { DomainMatterStepReport } from './python/domainTypes'
 // 🔴 type-only (erased) — S4 W3 headless custom-agent run. The spec type is the wire contract the
 // gateway pulls from serve-api; config.ts stays type-only so the S4 chunk isn't pulled when off.
 import type { AgentRunSpec, TargetLang, TranslationSegment } from '@shared/api/types'
@@ -866,6 +868,16 @@ export interface AiGatewayConfig {
      *  list its own execution history. ADDITIVE: every earlier caller omits it. */
     itemId?: number | null
   }) => number | null
+  /** 阶段 1B 契约 6.5 — 行动项运行（runKind 'matter_item_run'）把每次工具调用的开始和结束报给
+   *  后端的步骤写入接口（POST /api/matters/{public_id}/item-dispatches/{dispatch_id}/steps，本地
+   *  令牌腿）。Electron 包装经 domainClient.reportMatterStep 实现。只由 stepReporter.ts 调用：
+   *  发后不等、出错吞掉，运行结果不受它影响。缺省 → 不建上报器，运行与之前逐字节一致。 */
+  reportMatterStep?: (
+    publicId: string,
+    dispatchId: number,
+    body: DomainMatterStepReport,
+    signal: AbortSignal
+  ) => Promise<unknown>
   // ── Stage 2 PR-1 (task 08-01 messenger, MAILAGENT_IM_FEISHU) — im_chat entrypoint ──────────────
   /** MAILAGENT_IM_FEISHU (env default ON — cutover 2026-08-04). When true the gateway registers
    *  POST /api/ai/im-chat — the ONLY entrypoint asserting 'im_chat' in trusted code. Off/absent →

@@ -3,6 +3,7 @@ import type { DomainHttpCore } from './clientCore'
 import type {
   DomainMatterMutation,
   DomainMatterResult,
+  DomainMatterStepReport,
   DomainMatterUpdateDetail
 } from './domainTypes'
 
@@ -288,6 +289,22 @@ export function createMattersMethods(http: DomainHttpCore) {
       'POST',
       `/matters/${encodeURIComponent(publicId)}/item-dispatches/${dispatchId}/report`,
       { body: report, signal }
+    )
+  },
+
+  /** POST /matters/{public_id}/item-dispatches/{dispatch_id}/steps — 行动项运行一次工具调用的
+   *  开始或结束（阶段 1B 契约 6.3）。同 reportItemDispatch 走本地令牌腿，只有 Gateway 调得到；
+   *  序号由后端分配。只给 stepReporter.ts 用，那里吞掉一切错误。 */
+  reportMatterStep(
+    publicId: string,
+    dispatchId: number,
+    body: DomainMatterStepReport,
+    signal?: AbortSignal
+  ): Promise<{ applied: boolean; seq?: number | null }> {
+    return http.req(
+      'POST',
+      `/matters/${encodeURIComponent(publicId)}/item-dispatches/${dispatchId}/steps`,
+      { body, signal }
     )
   },
 

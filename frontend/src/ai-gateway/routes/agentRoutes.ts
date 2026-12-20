@@ -9,7 +9,8 @@ import { isPrivacyMaskError, isProviderCredentialsError } from '../providerRef'
 import { corsHeadersFor, delay, readJsonBody, writeJson, writeSse, SSE_HEADERS } from '../httpUtil'
 import { sanitizedUpstreamErrorMessage } from '../upstreamError'
 import { runHeadlessSearchAgent } from '../searchAgentRun'
-import { resolveAgentRunSeconds, runHeadlessAgent } from '../agentRun'
+import { matterItemRunFromSpec, resolveAgentRunSeconds, runHeadlessAgent } from '../agentRun'
+import { createStepReporter } from '../stepReporter'
 import { type HeadlessAgentResult } from '../../shared/api/types'
 
 /**
@@ -310,11 +311,28 @@ export async function handleAgentRun(
   const timeoutSignal = AbortSignal.timeout(maxRunSeconds * 1000)
   const merged = AbortSignal.any([clientAbort.signal, timeoutSignal, stopController.signal])
 
+  // 阶段 1B 契约 6.5 — 只有行动项运行（runKind 'matter_item_run' 且锚点完整）、配置里有上报钩子时
+  // 才建步骤上报器。其他运行不传 onToolEvent，opts 与之前逐字节一致。
+  const itemAnchor = cfg.reportMatterStep ? matterItemRunFromSpec(spec) : undefined
+  const onToolEvent =
+    itemAnchor && cfg.reportMatterStep
+      ? createStepReporter({
+          publicId: itemAnchor.publicId,
+          dispatchId: itemAnchor.dispatchId,
+          jobId,
+          report: cfg.reportMatterStep
+        })
+      : undefined
+
   // runHeadlessAgent normalizes every drain failure, but prepareChatRun sits before its try block —
   // an unexpected throw there must still answer the worker (same belt handleApprovalDecide wears);
   // otherwise the poke would hang until the worker's own http timeout and the rejection goes unhandled.
   try {
-    const result = await runHeadlessAgent(cfg, { jobId, spec, sessionId }, merged)
+    const result = await runHeadlessAgent(
+      cfg,
+      { jobId, spec, sessionId, ...(onToolEvent ? { onToolEvent } : {}) },
+      merged
+    )
     if (!clientClosed) writeJson(res, 200, toAgentRunWire(result))
   } catch (err) {
     console.error('[ai-gateway] /api/ai/agent-run crashed', err)

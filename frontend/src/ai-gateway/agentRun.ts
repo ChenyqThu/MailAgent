@@ -24,7 +24,7 @@
 //    This module does NOT re-implement the matrix; it only picks a mode + intersects an owner
 //    allow-list on top of whatever cfg.buildTools already filtered.
 
-import { APICallError, type ToolSet } from 'ai'
+import { APICallError, type ToolSet, type UIMessageChunk } from 'ai'
 
 import type { AiGatewayConfig } from './config'
 import { isPrivacyMaskError } from './providerRef'
@@ -121,6 +121,36 @@ export interface RunHeadlessAgentOpts {
   /** Pre-created ai_chat.db session (origin='agent') the run persists into. null → the run streams
    *  but persists nothing (createAgentSession degraded gracefully). */
   sessionId: number | null
+  /** 阶段 1B 契约 6.5 — 排空循环里每次工具调用开始、结束时同步回调一次。只有行动项运行由
+   *  handleAgentRun 传入；回调抛错被吞掉，循环不等它。缺省 → 循环与之前完全一致。 */
+  onToolEvent?: (e: HeadlessToolEvent) => void
+}
+
+/** 阶段 1B 契约 6.5 — 排空循环交给 onToolEvent 的工具起止。`end` 不带工具返回内容。 */
+export type HeadlessToolEvent =
+  | { phase: 'start'; callId: string; toolName: string; input: unknown }
+  | { phase: 'end'; callId: string; ok: boolean }
+
+/** 阶段 1B 契约 6.5 的片段表：参数完整（工具即将执行）是开始；输出、出错、被拒是结束。
+ *  只取调用 id、工具名和参数；🔴 不读 `output`、`errorText`。其余片段（参数未生成完、审批请求）
+ *  不算步骤。 */
+function toolEventOf(chunk: UIMessageChunk): HeadlessToolEvent | null {
+  switch (chunk.type) {
+    case 'tool-input-available':
+      return {
+        phase: 'start',
+        callId: chunk.toolCallId,
+        toolName: chunk.toolName,
+        input: chunk.input
+      }
+    case 'tool-output-available':
+      return { phase: 'end', callId: chunk.toolCallId, ok: true }
+    case 'tool-output-error':
+    case 'tool-output-denied':
+      return { phase: 'end', callId: chunk.toolCallId, ok: false }
+    default:
+      return null
+  }
 }
 
 /** ADR-003 D2 — derive the run's trusted context mode from the pulled spec's trigger.kind:
@@ -316,8 +346,9 @@ function matterRunFromSpec(spec: AgentRunSpec): AgentRunContext['matterRun'] {
  *  only, so they are not projected). Every field is re-derived from the JSON at runtime: the
  *  shared TYPE states what the server promises, this assumes it may lie (ADR-004 P1-4). A
  *  malformed anchor yields undefined rather than a partial object — the report tool must be
- *  all-or-nothing, and its identity comes from here alone. */
-function matterItemRunFromSpec(spec: AgentRunSpec): AgentRunContext['matterItemRun'] {
+ *  all-or-nothing, and its identity comes from here alone. Exported for handleAgentRun's step
+ *  reporter (阶段 1B 契约 6.5), which addresses the same dispatch. */
+export function matterItemRunFromSpec(spec: AgentRunSpec): AgentRunContext['matterItemRun'] {
   if (spec.runKind !== MATTER_ITEM_RUN_KIND) return undefined
   const anchor = spec.matterItem
   if (anchor == null || typeof anchor !== 'object') return undefined
@@ -881,6 +912,16 @@ async function runHeadlessAgentOnce(
       }
     })
     for await (const chunk of stream) {
+      if (opts.onToolEvent) {
+        const toolEvent = toolEventOf(chunk)
+        if (toolEvent) {
+          try {
+            opts.onToolEvent(toolEvent)
+          } catch {
+            // 步骤上报是旁路（阶段 1B 安全线 S4）：它出任何问题都不能改变这次运行。
+          }
+        }
+      }
       const c = chunk as { type?: string; delta?: unknown; text?: unknown; errorText?: unknown }
       if (c.type === 'text-delta') {
         assistantText +=

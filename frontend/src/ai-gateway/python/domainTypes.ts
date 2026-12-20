@@ -53,6 +53,12 @@ export type DomainMatterUpdateDetail = Record<string, unknown> & {
   changes?: unknown
 }
 
+/** 阶段 1B 契约 6.3 — POST /matters/{public_id}/item-dispatches/{dispatch_id}/steps 的请求体。
+ *  后端模式禁止多余字段：这里没有、也不能有任何装工具返回内容的字段。 */
+export type DomainMatterStepReport =
+  | { job_id: number; phase: 'start'; call_id: string; tool_name: string; caption?: string }
+  | { job_id: number; phase: 'end'; call_id: string; ok: boolean; duration_ms?: number }
+
 /** Filters for report_list. */
 export interface DomainReportListOpts {
   cadence?: 'daily' | 'weekly' | 'monthly' | 'custom'

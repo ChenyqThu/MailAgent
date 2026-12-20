@@ -511,6 +511,9 @@ export async function startEmbeddedAiGateway(
     resolveGlobalApprovalMode: resolvers.resolveGlobalApprovalMode,
     resolveToolApprovalPrefs: resolvers.resolveToolApprovalPrefs,
     resolveMatterRunWebFace: resolvers.resolveMatterRunWebFace,
+    // 阶段 1B 契约 6.5 — 行动项运行的步骤上报，经 domain 客户端走本地令牌腿（同 fetchAgentRunSpec）。
+    reportMatterStep: (publicId, dispatchId, body, signal) =>
+      domain.reportMatterStep(publicId, dispatchId, body, signal),
     ...toolsGlue,
     ...groupGlue.configHooks,
     serverResumeEnabled,
