@@ -37,6 +37,8 @@ from src.mail.sync_store_schema import (
     MATTER_PROGRESS_INDEX_DDLS,
     MATTER_PROGRESS_TABLE_DDLS,
     MATTER_STAKEHOLDER_CONTACT_INDEX_DDL,
+    MATTER_STEP_INDEX_DDLS,
+    MATTER_STEP_TABLE_DDLS,
     MATTER_TABLE_DDLS,
     MATTER_UPDATE_ITEM_DISPATCH_INDEX_DDL,
     NOTIFICATION_INDEX_DDLS,
@@ -586,6 +588,14 @@ from src.mail.sync_store_schema import (
 #                stakeholder 与 manager 引用 id, 「我」是否随之转移), undone_at 非空 =
 #                已撤销。保留 30 天, 由下一次合并顺带清理。
 #                纯增量: 回退 v77 时旧代码不读也不写这张表, 期间的合并不能撤销。
+# v79 (2026-12-19, 事项重构阶段 1B 步骤回传): 新表 matter_step —— 行动项运行的步骤,
+#                一次工具调用一行 (Gateway 经本地令牌腿上报起止, 事项页读快照)。
+#                DDL 单源 MATTER_STEP_TABLE_DDLS / _INDEX_DDLS (🔴 不进任何老组, 理由见
+#                该常量头注 = v52 教训)。一个派发只留当前一轮的行, 每轮最多 200 行;
+#                表里没有任何列装工具返回内容。无播种数据。
+#                幂等: CREATE TABLE / CREATE INDEX IF NOT EXISTS, 重放结果不变。
+#                纯增量: 回退 v78 时旧代码不读也不写这张表; 要清干净再
+#                `DROP TABLE matter_step`。
 
 
 def run_migrations(
@@ -3685,4 +3695,14 @@ def run_migrations(
             )""")
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v78 migration (contact merge): {exc}") from exc
+    # === v79: 行动项运行的步骤（事项重构阶段 1B）===
+    # 语义 / 回滚见 DB_VERSION 注记与 MATTER_STEP_TABLE_DDLS 头注。
+    if current_version < 79:
+        try:
+            for ddl in MATTER_STEP_TABLE_DDLS:
+                cursor.execute(ddl)
+            for ddl in MATTER_STEP_INDEX_DDLS:
+                cursor.execute(ddl)
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v79 migration (matter_step): {exc}") from exc
     return True

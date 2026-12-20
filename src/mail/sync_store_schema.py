@@ -921,6 +921,52 @@ AGENT_RUN_LOG_INDEX_DDLS = (
 )
 
 
+# ==================== matter_step DDL (v79) ====================
+# 行动项运行的步骤 (事项重构阶段 1B): 一次工具调用一行, Gateway 经本地令牌腿上报起止,
+# 事项页「助手正在做」读它。写入与读取见 `src/matters/run_steps.py`。
+#
+# 🔴 不复用 agent_run_step: 那张表按团队页成员记账 (事项域命名空间恒不写进去), 且
+# payload_json 装着工具输出。本表**没有任何列能装工具返回内容**。
+# 🔴 独立成组, 不进 MATTER_* / CONTACT_* / AGENT_RUN_LOG_* 任何老组 —— 理由同
+# AGENT_RUN_LOG_TABLE_DDLS 头注 (v52 教训)。本组只从 v79 块执行。
+#
+# 列语义:
+#   item_id / dispatch_id  现阶段恒填; 允许空是给定时跟进和计划步骤留位
+#                  (SQLite 改 NOT NULL 要重建表)。
+#   job_id         async_jobs 的任务号 = 一轮运行; 不挂外键, 同 matter_run.async_job_id。
+#   call_id        工具调用 id, 也是步骤 id。
+#   caption        工作说明: 来自模型生成的工具参数, **不可信纯文本**, 最多 120 个字符。
+#   start_seq / end_seq  开始 / 结束写入时分配的最后一个序号 (一轮内连续, 后端分配)。
+#   started_at / ended_at  后端收到时的时刻; duration_ms 是 Gateway 测得的耗时。
+#   全部时间列是 epoch **毫秒** (事项域统一单位)。
+MATTER_STEP_TABLE_DDLS = (
+    """CREATE TABLE IF NOT EXISTS matter_step (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        matter_id INTEGER NOT NULL REFERENCES matter(id) ON DELETE CASCADE,
+        item_id INTEGER NULL REFERENCES matter_item(id) ON DELETE CASCADE,
+        dispatch_id INTEGER NULL REFERENCES matter_item_dispatch(id) ON DELETE CASCADE,
+        job_id INTEGER NOT NULL,
+        call_id TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        caption TEXT NULL,
+        state TEXT NOT NULL CHECK (state IN ('running', 'done', 'failed')),
+        start_seq INTEGER NOT NULL,
+        end_seq INTEGER NULL,
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER NULL,
+        duration_ms INTEGER NULL,
+        created_at INTEGER NOT NULL
+    )""",
+)
+
+MATTER_STEP_INDEX_DDLS = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_matter_step_call "
+    "ON matter_step(job_id, call_id)",
+    "CREATE INDEX IF NOT EXISTS idx_matter_step_round "
+    "ON matter_step(dispatch_id, job_id, start_seq)",
+)
+
+
 #: ``upsert_folder_pref`` 的"这个字段不改"哨兵。不能用 ``None`` —— ``icon=None`` 是
 #: **合法值** (清除图标, 回到前端兜底), 与"不改"必须分得开。
 _UNSET: Any = object()

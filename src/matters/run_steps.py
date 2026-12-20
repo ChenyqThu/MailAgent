@@ -1,0 +1,278 @@
+"""行动项运行的步骤（`matter_step`，事项重构阶段 1B 契约第 6 节）。
+
+写入方只有 Gateway：行动项运行里每次工具调用的开始和结束，经本地令牌腿
+（`POST /api/matters/{id}/item-dispatches/{dispatch_id}/steps`）上报到这里。
+读取方是事项页的「助手正在做」（`GET /api/matters/{id}/run-steps`）。
+
+🔴 序号由后端在写入事务里分配（一轮内连续）。Gateway 的请求可能被丢弃或乱序到达，
+由它分配会在库里留下永远补不上的空洞。
+🔴 终态不发步骤事件：派发状态迁移已经发 `matter.item.dispatch.changed`，前端重取快照，
+快照里的 `outcome` 和读成 `stopped` 的步骤就是终态。
+🔴 工具返回内容不进表、不进事件、不进快照 —— 请求体里根本没有装它的字段。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Mapping
+
+from src.events.publisher import safe_publish
+from src.matters.models import MatterItemDispatchState
+from src.matters.service import MatterError, MatterService
+
+#: 每轮最多记多少次调用；超出的写入丢弃（`applied: false`）。
+MAX_STEPS_PER_RUN = 200
+#: 工作说明的长度上限（字符）。
+CAPTION_MAX_CHARS = 120
+#: 结束了的派发在快照里还留多久（毫秒）。
+RECENT_WINDOW_MS = 15 * 60 * 1000
+
+_TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+#: 双向文字控制符：U+202A..U+202E、U+2066..U+2069。
+_BIDI_CONTROLS = frozenset((*range(0x202A, 0x202F), *range(0x2066, 0x206A)))
+
+#: 不受 15 分钟窗口限制的派发状态：还没跑完，或者跑完了在等回答。
+_ALWAYS_SHOWN_STATES = (
+    MatterItemDispatchState.QUEUED.value,
+    MatterItemDispatchState.RUNNING.value,
+    MatterItemDispatchState.AWAITING_INPUT.value,
+)
+
+_OUTCOME_BY_DISPATCH_STATE = {
+    MatterItemDispatchState.QUEUED.value: "queued",
+    MatterItemDispatchState.RUNNING.value: "running",
+    MatterItemDispatchState.AWAITING_INPUT.value: "awaiting_input",
+    MatterItemDispatchState.PROPOSED.value: "completed",
+    MatterItemDispatchState.DONE.value: "completed",
+    MatterItemDispatchState.FAILED.value: "failed",
+    MatterItemDispatchState.CANCELED.value: "stopped",
+}
+
+
+def _clean_caption(raw: str | None) -> str | None:
+    """不可信文字：去掉控制字符和双向文字控制符，空白折叠成一个空格，截到上限。
+
+    先删不是空白的控制字符再折叠空白，免得 `a \\x00 b` 留下两个空格；换行、制表这些
+    空白类的控制字符由折叠一并去掉。`<b>` 之类原样当文字存，不转义、不解析。
+    """
+    if raw is None:
+        return None
+    kept = "".join(
+        ch
+        for ch in raw
+        if ch.isspace()
+        or not (ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ord(ch) in _BIDI_CONTROLS)
+    )
+    text = " ".join(kept.split())[:CAPTION_MAX_CHARS].rstrip()
+    return text or None
+
+
+def _clean_tool_name(raw: str | None) -> str:
+    return raw if raw is not None and _TOOL_NAME_RE.fullmatch(raw) else "unknown"
+
+
+def record_step(
+    service: MatterService,
+    public_id: str,
+    dispatch_id: int,
+    body: Mapping[str, Any],
+) -> dict[str, Any]:
+    """记一次调用的开始或结束。返回 `{applied: true, seq}` 或 `{applied: false}`。
+
+    校验（不新增错误码）：派发不属于这件事项 → `E_CHILD_NOT_FOUND`；任务号不是派发
+    当前这一轮 → `E_INVALID_STATE`；`start` 时派发不在执行中 → `E_INVALID_STATE`。
+    `end` 对已有的行不看派发状态 —— 运行先收尾、最后一次调用的结束后到时不丢。
+    """
+    phase = str(body["phase"])
+    job_id = int(body["job_id"])
+    call_id = str(body["call_id"])
+    if phase == "start" and body.get("tool_name") is None:
+        raise MatterError("E_INVALID_ARG", "tool_name is required for phase=start")
+    if phase == "end" and body.get("ok") is None:
+        raise MatterError("E_INVALID_ARG", "ok is required for phase=end")
+
+    now = service.clock_ms()
+    with service._transaction() as conn:
+        matter = service.repository.get_matter(conn, public_id)
+        if not matter:
+            raise MatterError("E_MATTER_NOT_FOUND", f"matter {public_id} not found")
+        dispatch = service.repository.get_dispatch(
+            conn, dispatch_id, matter_id=int(matter["id"])
+        )
+        if dispatch is None:
+            raise MatterError("E_CHILD_NOT_FOUND", f"dispatch {dispatch_id} not found")
+        if dispatch["async_job_id"] != job_id:
+            raise MatterError(
+                "E_INVALID_STATE",
+                f"job {job_id} is not the current run of dispatch {dispatch_id}",
+            )
+        running = str(dispatch["state"]) == MatterItemDispatchState.RUNNING.value
+        if phase == "start" and not running:
+            raise MatterError(
+                "E_INVALID_STATE", f"dispatch is {dispatch['state']}, not running"
+            )
+        row = conn.execute(
+            "SELECT id, end_seq FROM matter_step WHERE job_id=? AND call_id=?",
+            (job_id, call_id),
+        ).fetchone()
+        if row is not None and (phase == "start" or row["end_seq"] is not None):
+            return {"applied": False}
+        if row is None and not running:
+            # 结束先到、而运行已经收尾：没有可挂的行，也不该再为这一轮新增行。
+            raise MatterError(
+                "E_INVALID_STATE", f"dispatch is {dispatch['state']}, not running"
+            )
+        if row is None:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM matter_step WHERE dispatch_id=? AND job_id=?",
+                (dispatch_id, job_id),
+            ).fetchone()[0]
+            if count >= MAX_STEPS_PER_RUN:
+                return {"applied": False}
+
+        last_seq = conn.execute(
+            "SELECT COALESCE(MAX(MAX(start_seq, COALESCE(end_seq, 0))), 0) "
+            "FROM matter_step WHERE dispatch_id=? AND job_id=?",
+            (dispatch_id, job_id),
+        ).fetchone()[0]
+        tool_name = _clean_tool_name(body.get("tool_name"))
+        caption = _clean_caption(body.get("caption"))
+        ok = bool(body.get("ok"))
+        duration_ms = body.get("duration_ms")
+        events: list[dict[str, Any]] = []
+
+        def emit(event_type: str, **fields: Any) -> int:
+            seq = last_seq + len(events) + 1
+            events.append(
+                {"seq": seq, "at_ms": now, "type": event_type, "call_id": call_id, **fields}
+            )
+            return seq
+
+        start_seq = end_seq = None
+        if row is None:
+            emit("step-add", tool_name=tool_name)
+            emit("step-start", caption=caption)
+            start_seq = emit("tool-start", tool_name=tool_name)
+        if phase == "end":
+            emit("tool-end", ok=ok, duration_ms=duration_ms)
+            end_seq = emit("step-done" if ok else "step-failed")
+
+        if row is None:
+            # 一个派发只留当前这一轮：这一轮的第一行落下时清掉其他任务号的行。
+            conn.execute(
+                "DELETE FROM matter_step WHERE dispatch_id=? AND job_id<>?",
+                (dispatch_id, job_id),
+            )
+            ended = phase == "end"
+            conn.execute(
+                "INSERT INTO matter_step (matter_id, item_id, dispatch_id, job_id, call_id, "
+                "tool_name, caption, state, start_seq, end_seq, started_at, ended_at, "
+                "duration_ms, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    int(matter["id"]),
+                    int(dispatch["item_id"]),
+                    dispatch_id,
+                    job_id,
+                    call_id,
+                    tool_name,
+                    caption,
+                    ("done" if ok else "failed") if ended else "running",
+                    start_seq,
+                    end_seq,
+                    now,
+                    now if ended else None,
+                    duration_ms if ended else None,
+                    now,
+                ),
+            )
+        else:
+            conn.execute(
+                "UPDATE matter_step SET state=?, end_seq=?, ended_at=?, duration_ms=? "
+                "WHERE id=?",
+                ("done" if ok else "failed", end_seq, now, duration_ms, int(row["id"])),
+            )
+
+    # 提交之后才发：前端按事件写缓存，先发后提交会让随后的重取读到旧快照。
+    safe_publish(
+        "matter.run.step",
+        data={
+            "public_id": public_id,
+            "item_id": int(dispatch["item_id"]),
+            "dispatch_id": dispatch_id,
+            "run_id": f"job:{job_id}",
+            "events": events,
+        },
+        source="matter-steps",
+    )
+    return {"applied": True, "seq": events[-1]["seq"]}
+
+
+def list_run_steps(service: MatterService, public_id: str) -> dict[str, Any]:
+    """这件事项里各派发当前这一轮的步骤快照。
+
+    `queued`、`running`、`awaiting_input` 一直在（等回答的要在这一节里带「去回答」）；
+    其余状态（`proposed`、`done`、`failed`、`canceled`）本轮收尾在 15 分钟内才在 ——
+    `proposed` 也是跑完了，它等的是审阅，审阅入口在「需要我」的牌堆里。
+    收尾时刻取 `ended_at`，没有就取 `updated_at`（同快照的 `ended_at_ms`）。
+    """
+    now = service.clock_ms()
+    with service.repository.connect() as conn:
+        matter = service.repository.get_matter(conn, public_id)
+        if not matter:
+            raise MatterError("E_MATTER_NOT_FOUND", f"matter {public_id} not found")
+        dispatches = conn.execute(
+            "SELECT id, item_id, state, async_job_id, error_json, ended_at, updated_at "
+            "FROM matter_item_dispatch WHERE matter_id=? AND async_job_id IS NOT NULL "
+            "AND (state IN (?, ?, ?) OR COALESCE(ended_at, updated_at) >= ?) ORDER BY id",
+            (
+                int(matter["id"]),
+                *_ALWAYS_SHOWN_STATES,
+                now - RECENT_WINDOW_MS,
+            ),
+        ).fetchall()
+        items = []
+        for dispatch in dispatches:
+            job_id = int(dispatch["async_job_id"])
+            outcome = _OUTCOME_BY_DISPATCH_STATE[str(dispatch["state"])]
+            rows = conn.execute(
+                "SELECT call_id, tool_name, caption, state, start_seq, end_seq, "
+                "started_at, duration_ms FROM matter_step "
+                "WHERE dispatch_id=? AND job_id=? ORDER BY start_seq",
+                (int(dispatch["id"]), job_id),
+            ).fetchall()
+            error = json.loads(dispatch["error_json"]) if dispatch["error_json"] else None
+            items.append(
+                {
+                    "run_id": f"job:{job_id}",
+                    "job_id": job_id,
+                    "dispatch_id": int(dispatch["id"]),
+                    "item_id": int(dispatch["item_id"]),
+                    "dispatch_state": str(dispatch["state"]),
+                    "outcome": outcome,
+                    "error_code": error.get("code") if isinstance(error, dict) else None,
+                    "started_at_ms": min((r["started_at"] for r in rows), default=None),
+                    # 派发行没有「本轮结束」列：proposed / awaiting_input 不写 ended_at，
+                    # 进入这两态那一刻的 updated_at 就是本轮收尾的时刻。
+                    "ended_at_ms": None
+                    if outcome in ("queued", "running")
+                    else dispatch["ended_at"] or dispatch["updated_at"],
+                    "seq": max(
+                        (max(r["start_seq"], r["end_seq"] or 0) for r in rows), default=0
+                    ),
+                    "steps": [
+                        {
+                            "call_id": r["call_id"],
+                            "tool_name": r["tool_name"],
+                            "caption": r["caption"],
+                            "state": "stopped"
+                            if r["state"] == "running" and outcome != "running"
+                            else r["state"],
+                            "started_at_ms": r["started_at"],
+                            "duration_ms": r["duration_ms"],
+                        }
+                        for r in rows
+                    ],
+                }
+            )
+    return {"items": items}

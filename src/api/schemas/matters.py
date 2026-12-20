@@ -448,6 +448,23 @@ class MatterItemReportRequest(StrictModel):
     needs_input: MatterItemReportQuestion | None = None
 
 
+class MatterRunStepRequest(StrictModel):
+    """Gateway 上报一次工具调用的开始或结束（事项重构阶段 1B 契约 6.3）。
+
+    🔴 extra=forbid，且**没有任何字段能装工具返回内容**：多带一个 `output` 整个请求被拒。
+    `tool_name` 不设字符集约束 —— 不合规的名字由后端存成 `unknown`，不让整次上报失败。
+    「`start` 必带 `tool_name`、`end` 必带 `ok`」在 `run_steps.record_step` 里判。
+    """
+
+    job_id: int = Field(ge=1)
+    phase: Literal["start", "end"]
+    call_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")
+    tool_name: str | None = None
+    caption: str | None = None
+    ok: bool | None = None
+    duration_ms: int | None = Field(default=None, ge=0)
+
+
 # ── Response DTOs (SuccessEnvelope[T]) ────────────────────────────────────────
 
 
@@ -922,3 +939,44 @@ class MatterAttentionListData(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     items: list[MatterAttentionSignalDto]
+
+
+class MatterRunStepWriteData(BaseModel):
+    """步骤写入的结果：重复写入、超过每轮上限时 `applied=false` 且不带 `seq`。"""
+
+    applied: bool
+    seq: Optional[int] = None
+
+
+class MatterRunStepDto(BaseModel):
+    call_id: str
+    tool_name: str
+    #: 来自模型生成的工具参数，**不可信纯文本**。
+    caption: Optional[str] = None
+    state: Literal["running", "done", "failed", "stopped"]
+    started_at_ms: int
+    duration_ms: Optional[int] = None
+
+
+class MatterRunStepsSnapshotDto(BaseModel):
+    """一个派发当前这一轮的步骤快照。"""
+
+    run_id: str
+    job_id: int
+    dispatch_id: int
+    item_id: int
+    dispatch_state: Literal[
+        "queued", "running", "awaiting_input", "proposed", "done", "failed", "canceled"
+    ]
+    outcome: Literal[
+        "queued", "running", "completed", "awaiting_input", "failed", "stopped"
+    ]
+    error_code: Optional[str] = None
+    started_at_ms: Optional[int] = None
+    ended_at_ms: Optional[int] = None
+    seq: int
+    steps: list[MatterRunStepDto]
+
+
+class MatterRunStepsData(BaseModel):
+    items: list[MatterRunStepsSnapshotDto]

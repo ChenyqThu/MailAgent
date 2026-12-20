@@ -245,6 +245,8 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterResourcesListData_: SuccessEnvelopeMatterResourcesListData
   SuccessEnvelope_MatterRunSingleData_: SuccessEnvelopeMatterRunSingleData
   SuccessEnvelope_MatterRunStartData_: SuccessEnvelopeMatterRunStartData
+  SuccessEnvelope_MatterRunStepWriteData_: SuccessEnvelopeMatterRunStepWriteData
+  SuccessEnvelope_MatterRunStepsData_: SuccessEnvelopeMatterRunStepsData
   SuccessEnvelope_MatterRunsListData_: SuccessEnvelopeMatterRunsListData
   SuccessEnvelope_MatterStakeholdersListData_: SuccessEnvelopeMatterStakeholdersListData
   SuccessEnvelope_MatterSuggestionBulkData_: SuccessEnvelopeMatterSuggestionBulkData
@@ -5850,6 +5852,65 @@ export interface SuccessEnvelopeMatterRunStartData {
 export interface MatterRunStartData {
   run: MatterRunDto
   coalesced: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterRunStepWriteData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterRunStepWriteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 步骤写入的结果：重复写入、超过每轮上限时 `applied=false` 且不带 `seq`。
+ */
+export interface MatterRunStepWriteData {
+  applied: boolean
+  seq?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterRunStepsData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterRunStepsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterRunStepsData {
+  items: MatterRunStepsSnapshotDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * 一个派发当前这一轮的步骤快照。
+ */
+export interface MatterRunStepsSnapshotDto {
+  run_id: string
+  job_id: number
+  dispatch_id: number
+  item_id: number
+  dispatch_state: 'queued' | 'running' | 'awaiting_input' | 'proposed' | 'done' | 'failed' | 'canceled'
+  outcome: 'queued' | 'running' | 'completed' | 'awaiting_input' | 'failed' | 'stopped'
+  error_code?: string | null
+  started_at_ms?: number | null
+  ended_at_ms?: number | null
+  seq: number
+  steps: MatterRunStepDto[]
+  [k: string]: unknown
+}
+export interface MatterRunStepDto {
+  call_id: string
+  tool_name: string
+  caption?: string | null
+  state: 'running' | 'done' | 'failed' | 'stopped'
+  started_at_ms: number
+  duration_ms?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterRunsListData {

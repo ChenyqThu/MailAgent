@@ -45,6 +45,8 @@ export const SSE_EVENT_TYPES = [
   // 行动项派发的执行态迁移（v71）。与 `matter.run.changed` 是两条独立的账本：
   // 那个是 per-事项的定时跟进 run，这个是 per-行动项的一次派发。
   'matter.item.dispatch.changed',
+  // 行动项运行里每次工具调用的起止（v79）。载荷带一轮内连续的序号，前端直接写步骤缓存。
+  'matter.run.step',
   // 通讯录（R1-3: 扫描 tick / 画像 / 建议采纳）
   'contact.changed',
   // 资料库：文件或挂载的文件夹有变动，人和 Agent 的写入都发
