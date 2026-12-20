@@ -40,9 +40,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useMatterAgentProfiles: () => ({ data: [], isLoading: false }),
   // L4 批次3：行动项执行契约的取数口（详情页整块挂 matterAgentEnabled）。
   useMatterItemDispatches: () => ({ data: [], isLoading: false }),
-  useMatterAttention: () => ({ data: undefined, isLoading: false }),
-  useGlobalAttention: () => ({ data: undefined, isLoading: false }),
-  useAttentionAction: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })
+  useGlobalAttention: () => ({ data: undefined, isLoading: false })
 }))
 vi.mock('@shared/api/chat_api', () => ({
   createChatRuntime: vi.fn(),

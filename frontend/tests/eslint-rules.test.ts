@@ -1015,7 +1015,7 @@ const cases: Case[] = [
         errors: [{ messageId: 'shortcutInTitle' }]
       },
       {
-        code: "const x = <button title={tip(t('matters.attention.resolve'), 'mattersSignalResolve')}>go</button>",
+        code: "const x = <button title={tip(t('matters.actions.archive'), 'mattersArchive')}>go</button>",
         filename: NEW_TSX,
         errors: [{ messageId: 'shortcutInTitle' }]
       },

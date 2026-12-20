@@ -105,8 +105,7 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
     }),
     useMatterFlags: () => ({ mattersEnabled: true, matterAgentEnabled: false }),
     usePendingMatterUpdates: () => ({ data: undefined, isLoading: false }),
-    useGlobalAttention: () => ({ data: { items: [] } }),
-    useAttentionAction: () => ({ mutate: vi.fn() })
+    useGlobalAttention: () => ({ data: { items: [] } })
   }
 })
 

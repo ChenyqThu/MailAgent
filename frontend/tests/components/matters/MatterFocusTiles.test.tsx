@@ -63,8 +63,6 @@ test('一件事项挂两条信号：tile 显示 1，副文案写 2 条信号，�
       }
       now={Date.now()}
       onSelect={vi.fn()}
-      onReview={vi.fn()}
-      onSignal={vi.fn()}
       onJump={onJump}
     />
   )
@@ -81,7 +79,6 @@ test('一件事项挂两条信号：tile 显示 1，副文案写 2 条信号，�
 })
 
 test('看板上 J/K 在信号行之间走；信号行没有处理、改期、忽略按钮，E/Z/D 什么都不做', () => {
-  const onSignal = vi.fn()
   const onSelect = vi.fn()
   render(
     <MatterFocus
@@ -90,8 +87,6 @@ test('看板上 J/K 在信号行之间走；信号行没有处理、改期、忽
       updates={new Map()}
       now={Date.now()}
       onSelect={onSelect}
-      onReview={vi.fn()}
-      onSignal={onSignal}
       onJump={vi.fn()}
     />
   )
@@ -100,7 +95,6 @@ test('看板上 J/K 在信号行之间走；信号行没有处理、改期、忽
   expect(moveBoardSignalFocus(1)).toBe(true)
   expect(rowOf('信号1').contains(document.activeElement)).toBe(true)
   for (const key of ['e', 'z', 'd']) fireEvent.keyDown(document.activeElement!, { key })
-  expect(onSignal).not.toHaveBeenCalled()
   expect(rowOf('信号1').contains(document.activeElement)).toBe(true)
   // 提醒在事项页的「需要我」里作答（阶段 1B 契约 4.8）：看板上一个作答按钮都没有。
   for (const name of ['标为已处理', '稍后提醒', '忽略']) {
@@ -114,7 +108,6 @@ test('看板上 J/K 在信号行之间走；信号行没有处理、改期、忽
 
 test('待审阅提案的行只打开事项，不直接打开审阅弹窗', () => {
   const onSelect = vi.fn()
-  const onReview = vi.fn()
   render(
     <MatterFocus
       matters={[matter(1), matter(2)]}
@@ -129,24 +122,19 @@ test('待审阅提案的行只打开事项，不直接打开审阅弹窗', () =>
       }
       now={Date.now()}
       onSelect={onSelect}
-      onReview={onReview}
-      onSignal={vi.fn()}
       onJump={vi.fn()}
     />
   )
   fireEvent.click(screen.getByText('事项2').closest('button')!)
   expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ public_id: 'MAT-0002' }))
-  expect(onReview).not.toHaveBeenCalled()
 })
 
-const focusProps = (signals: MatterAttentionSignal[], onSignal = vi.fn()) => ({
+const focusProps = (signals: MatterAttentionSignal[]) => ({
   matters: [matter(1)],
   signals,
   updates: new Map<string, MatterUpdate[]>(),
   now: Date.now(),
   onSelect: vi.fn(),
-  onReview: vi.fn(),
-  onSignal,
   onJump: vi.fn()
 })
 

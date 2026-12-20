@@ -1463,32 +1463,6 @@ const CATALOG = [
     wired: true,
     surface: MANUAL
   }),
-  // 看板上的信号行原来的键。看板已不再处理提醒（阶段 1B 契约 4.8），这三条不接线，
-  // 和 AttentionActions 里最后几处引用一起删。
-  binding({
-    id: 'mattersSignalResolve',
-    scope: 'matters',
-    spec: 'e',
-    display: 'E',
-    wired: false,
-    surface: MANUAL
-  }),
-  binding({
-    id: 'mattersSignalSnooze',
-    scope: 'matters',
-    spec: 'z',
-    display: 'Z',
-    wired: false,
-    surface: MANUAL
-  }),
-  binding({
-    id: 'mattersSignalDismiss',
-    scope: 'matters',
-    spec: 'd',
-    display: 'D',
-    wired: false,
-    surface: MANUAL
-  }),
   binding({
     id: 'mattersSubmit',
     scope: 'matters',

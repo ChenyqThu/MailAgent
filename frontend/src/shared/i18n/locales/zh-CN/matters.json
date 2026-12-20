@@ -203,9 +203,6 @@
       "dispatchesTitle": "行动项的派发记录没有加载出来"
     },
     "attention": {
-      "resolve": "标为已处理",
-      "snooze": "稍后提醒",
-      "dismiss": "忽略",
       "kind": {
         "wait_overdue": "等待逾期",
         "action_overdue": "行动逾期",
@@ -214,13 +211,6 @@
         "needs_review": "需要审阅",
         "run_failed": "跟进失败",
         "context_gap": "上下文缺口"
-      },
-      "toast": {
-        "resolved": "已标为已处理",
-        "snoozed": "已稍后提醒 · 3 天后重新出现",
-        "dismissed": "已忽略 · 同类情况再发生时仍会提醒",
-        "failed": "「{action}」没成功 · 这条已放回列表",
-        "superseded": "同一件事已经有一条更新的提醒，旧的这条不再恢复。"
       },
       "reason": {
         "health_down_at_risk": "事项健康度变为「有风险」",

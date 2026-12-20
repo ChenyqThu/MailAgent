@@ -70,8 +70,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useStartMatterRun: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useMatterAgentProfiles: () => ({ data: [], isLoading: false }),
   useMatterItemDispatches: () => ({ data: [], isLoading: false, ...failedRead() }),
-  useItemDispatchAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useMatterAttention: () => ({ data: undefined, isLoading: false })
+  useItemDispatchAction: () => ({ mutateAsync: vi.fn(), isPending: false })
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ chat: { listAllSessions: vi.fn(async () => []) } })

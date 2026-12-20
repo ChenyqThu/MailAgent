@@ -203,9 +203,6 @@
       "dispatchesTitle": "Couldn't load the dispatch history for action items"
     },
     "attention": {
-      "resolve": "Mark as resolved",
-      "snooze": "Snooze",
-      "dismiss": "Dismiss",
       "kind": {
         "wait_overdue": "Waiting overdue",
         "action_overdue": "Action overdue",
@@ -214,13 +211,6 @@
         "needs_review": "Needs review",
         "run_failed": "Follow-up failed",
         "context_gap": "Context gap"
-      },
-      "toast": {
-        "resolved": "Marked as resolved",
-        "snoozed": "Snoozed · returns in 3 days",
-        "dismissed": "Dismissed · you'll still be reminded if it happens again",
-        "failed": "“{action}” didn't go through · the item is back in the list",
-        "superseded": "There's already a newer reminder about the same thing, so the old one stays closed."
       },
       "reason": {
         "health_down_at_risk": "Health changed to “At risk”",

@@ -1,14 +1,12 @@
 import { useCallback, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
 
 import { createMattersApi, createMatterChatApi } from '@shared/api/matters'
 import type { MatterChatApi } from '@shared/api/matters'
 import type { ReportAgentConfig } from '@shared/api/types'
 import type {
   MatterAttentionListResponse,
-  MatterAttentionMutationResult,
   MatterItemDispatch,
   MatterItemDispatchListResponse,
   MatterItemExecProfile,
@@ -29,19 +27,12 @@ import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { useAppConfig } from '@shared/hooks/useAppConfig'
 import type { AppConfigFlags } from '@shared/hooks/useAppConfig'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
-import type { OptimisticContext } from '@shared/hooks/useOptimisticMutation'
-import { offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { asWriteError } from '@shared/lib/ipcErrors'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
-import { toastFailure } from '@shared/lib/toastFailure'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 
-import { ATTENTION_ACTION_LABEL_KEY } from './attentionMeta'
-import { attentionReasonText } from './attentionReason'
 import { matterScopeParams } from './matterListQuery'
 import { refreshMatter, useMatterMutation } from './matterMutation'
-import { matterWriteErrorText } from './matterWriteErrorText'
 
 export function useMattersApi(): MattersApi {
   return useMemo(() => createMattersApi(resolveApiBaseUrl()), [])
@@ -263,92 +254,6 @@ export function useGlobalAttention(enabled = true): UseQueryResult<MatterAttenti
     // `matter.attention` SSE 精准失效（useEventBridge），不靠短 staleTime。
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000
-  })
-}
-
-export function useMatterAttention(
-  matterId: string,
-  enabled = true
-): UseQueryResult<MatterAttentionListResponse> {
-  const api = useMattersApi()
-  return useQuery({
-    queryKey: matterAttentionKey(matterId),
-    queryFn: () => api.listMatterAttention(matterId, 'open'),
-    enabled,
-    // 同上（SSE 失效 + 事项写入连带 detail 前缀失效，缓存可以放长）。
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000
-  })
-}
-
-export type AttentionAction = 'resolved' | 'snoozed' | 'dismissed'
-export interface AttentionActionInput {
-  matterId: string
-  signalId: number
-  action: AttentionAction
-  /** L4 批次2 — dismiss-only, optional: forwarded to `dismissAttention` verbatim. Ignored by
-   *  resolve/snooze (their endpoints take no reason). */
-  reason?: string
-}
-
-/**
- * 处理一条需关注信号。今日页、看板、事项详情共用：信号立刻从列表里消失并提交，提示上带
- * 「撤销」；失败时放回列表、说明原因并给「重试」。提示都在这里，调用处不要再提示。
- */
-export function useAttentionAction(): UseMutationResult<
-  MatterAttentionMutationResult,
-  Error,
-  AttentionActionInput,
-  OptimisticContext
-> {
-  const { t } = useTranslation()
-  const api = useMattersApi()
-  const client = useQueryClient()
-  return useOptimisticMutation({
-    mutationFn: ({ matterId, signalId, action, reason }: AttentionActionInput) =>
-      action === 'resolved'
-        ? api.resolveAttention(matterId, signalId)
-        : action === 'snoozed'
-          ? api.snoozeAttention(matterId, signalId, { preset: '3d' })
-          : api.dismissAttention(matterId, signalId, reason),
-    optimistic: ({ matterId, signalId }) =>
-      [globalAttentionKey(), matterAttentionKey(matterId)].map((queryKey) =>
-        patchCache<MatterAttentionListResponse>(queryKey, (data) => ({
-          ...data,
-          items: data.items.filter((signal) => signal.id !== signalId)
-        }))
-      ),
-    errorTitle: ({ action }) =>
-      t('matters.attention.toast.failed', { action: t(ATTENTION_ACTION_LABEL_KEY[action]) }),
-    errorDetail: (error) => matterWriteErrorText(error, t),
-    retryable: true,
-    onSuccess: ({ signal }, { matterId, signalId, action }) => {
-      const refresh = (): void => {
-        void client.invalidateQueries({ queryKey: globalAttentionKey() })
-        void client.invalidateQueries({ queryKey: matterAttentionKey(matterId) })
-      }
-      offerUndo({
-        title: t(`matters.attention.toast.${action}`),
-        // 连着处理几条时提示会叠在一起，要看得出各自撤销的是哪一条。
-        detail: attentionReasonText(signal, t) || undefined,
-        // 不先把信号放回界面再调接口：同一主题已经有更新的信号时撤销会被拒绝，先放回来会让
-        // 新旧两条同时出现一下。
-        undo: () => api.reopenAttention(matterId, signalId),
-        onUndone: refresh,
-        onUndoError: (error) => {
-          refresh()
-          toastFailure({
-            title: t('undo.failed'),
-            error,
-            t,
-            detail:
-              asWriteError(error).code === 'E_CONFLICT'
-                ? t('matters.attention.toast.superseded')
-                : matterWriteErrorText(error, t)
-          })
-        }
-      })
-    }
   })
 }
 

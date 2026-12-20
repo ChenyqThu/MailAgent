@@ -1,6 +1,5 @@
 {
   "useAdoptProfileSuggestion": "src/shared/components/contacts/hooks.ts",
-  "useAttentionAction": "src/shared/components/matters/hooks.ts",
   "useIgnoreProfileSuggestion": "src/shared/components/contacts/hooks.ts",
   "useMarkAllNotificationsRead": "src/shared/components/notifications/hooks.ts",
   "useMarkNotificationRead": "src/shared/components/notifications/hooks.ts",

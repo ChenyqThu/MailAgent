@@ -35,7 +35,7 @@ import { MATTER_TAB_ICONS } from './matterListQuery'
 import type { MatterQuickFilter } from './matterListQuery'
 import type { MatterListPartial } from './useMatterListRows'
 import { MatterPip } from './MatterPip'
-import { BOARD_SIGNAL_ATTR, type SignalAction } from './useMatterShortcuts'
+import { BOARD_SIGNAL_ATTR } from './useMatterShortcuts'
 import {
   MATTER_STATUS_ICONS,
   MATTER_STATUS_TONES,
@@ -50,10 +50,6 @@ interface MatterFocusProps {
   /** 「此刻」：与清单同一份、按分钟走时（见 useMatterListRows）。 */
   now: number
   onSelect(matter: Matter): void
-  /** 这一轮不再使用：提案和提醒在事项页的「需要我」里作答（阶段 1B 契约 4.8）。 */
-  onReview(matter: Matter, updateId: number): void
-  /** 这一轮不再使用，同上。 */
-  onSignal(matterId: string, signalId: number, action: SignalAction): void
   /** V3-13 —— 看板定位改成分诊台：每个 tile 都是带筛选预设的列表入口（切到「事项」tab
    *  并套用对应快捷筛选），不再落到已退役的左轨 view。 */
   onJump(filter: MatterQuickFilter): void

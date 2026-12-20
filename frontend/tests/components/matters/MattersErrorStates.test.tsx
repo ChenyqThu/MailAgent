@@ -40,8 +40,7 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
     }),
     useMatterFlags: () => state.flags,
     usePendingMatterUpdates: () => ({ data: undefined, isError: false }),
-    useGlobalAttention: () => ({ data: { items: [] }, isError: false }),
-    useAttentionAction: () => ({ mutate: vi.fn() })
+    useGlobalAttention: () => ({ data: { items: [] }, isError: false })
   }
 })
 vi.mock('@shared/components/matters/MatterList', () => ({
@@ -131,8 +130,6 @@ describe('MatterFocus 需关注信号失败', () => {
         updates={new Map()}
         now={Date.now()}
         onSelect={vi.fn()}
-        onReview={vi.fn()}
-        onSignal={vi.fn()}
         onJump={vi.fn()}
         onRetryAttention={onRetryAttention}
       />

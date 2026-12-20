@@ -34,7 +34,7 @@ import {
 } from './MatterSkeleton'
 import { MatterTagManagerModal } from './MatterTagManagerModal'
 import { MatterViewNav } from './MatterViewNav'
-import { useAttentionAction, useMatterFlags, useMattersApi } from './hooks'
+import { useMatterFlags, useMattersApi } from './hooks'
 import { matterDetailQueryOptions } from './matterDetailQuery'
 import { refreshMatter } from './matterMutation'
 import { matterNumericId, registerMatterIdentity } from './matterTabIdentity'
@@ -215,16 +215,6 @@ export function MattersWorkspace(): React.ReactElement | null {
     },
     [clearNavigationTarget, markInitialSelectionApplied, selectMatter, setTab]
   )
-
-  const attentionAction = useAttentionAction()
-
-  const handleAttentionAction = (
-    matterId: string,
-    signalId: number,
-    action: 'resolved' | 'snoozed' | 'dismissed'
-  ): void => {
-    attentionAction.mutate({ matterId, signalId, action })
-  }
 
   // 打开一件被筛选或搜索挡住的事项时，替用户放宽了条件：说清改了什么，并能换回去。
   const showMatter = useCallback(
@@ -827,11 +817,6 @@ export function MattersWorkspace(): React.ReactElement | null {
                 updates={updateIndex}
                 now={now}
                 onSelect={showMatter}
-                onReview={(matter, updateId) => {
-                  showMatter(matter)
-                  setReviewTarget({ matterId: matter.public_id, updateId })
-                }}
-                onSignal={handleAttentionAction}
                 onJump={jumpToQuickFilter}
                 onRetryAttention={onRetryAttention}
                 reviewUnavailable={reviewUnavailable}

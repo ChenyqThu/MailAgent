@@ -59,7 +59,6 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
     useStartMatterRun: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
     useMatterAgentProfiles: () => ({ data: [], isLoading: false }),
     useMatterItemDispatches: () => ({ data: dispatchState.items, isLoading: false }),
-    useMatterAttention: () => ({ data: undefined, isLoading: false }),
     useItemDispatchAction: () => ({ mutateAsync: dispatchMutate, isPending: false })
   }
 })
@@ -354,6 +353,37 @@ describe('需要我', () => {
     await waitFor(() =>
       expect(document.querySelector('[data-deck]')?.getAttribute('data-keyboard')).toBe('claimed')
     )
+  })
+
+  test('用鼠标点选项作答后焦点留在牌堆里，不掉到 body；焦点离开后 J 归事项页', async () => {
+    pending.decisions = [proposalCard(41), answerCard(5, 7)]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+    renderDetail()
+    await screen.findByText('推进联调')
+    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
+    const front = document.querySelector<HTMLElement>('[data-slot="0"]')!
+    const accept = within(front).getByRole('button', {
+      name: new RegExp(i18n.t('decisions.option.accept'))
+    })
+    // 真实的鼠标点击会先让按钮拿到焦点
+    act(() => accept.focus())
+    fireEvent.click(accept)
+    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-card="proposal:41"]')).toHaveLength(0)
+    )
+    // 带着焦点的按钮随卡片移除时，牌堆把焦点接回自己的容器：键盘归属不靠残留的状态
+    await waitFor(() => expect(document.activeElement?.closest('[data-deck]')).not.toBeNull())
+    expect(document.querySelector('[data-deck]')?.getAttribute('data-keyboard')).toBe('claimed')
+
+    act(() => (document.activeElement as HTMLElement).blur())
+    await waitFor(() =>
+      expect(document.querySelector('[data-deck]')?.getAttribute('data-keyboard')).toBeNull()
+    )
+    listNav.mockClear()
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(listNav).toHaveBeenCalledWith(1)
+    expect(frontCardId()).toBe('dispatch:5')
   })
 
   test('作答在撤销窗口里时点「回答」：不出第二张', async () => {

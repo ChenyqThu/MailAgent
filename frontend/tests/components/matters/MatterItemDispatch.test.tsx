@@ -71,7 +71,6 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
       isLoading: false
     }),
     useMatterItemDispatches: () => ({ data: dispatchState.items, isLoading: false }),
-    useMatterAttention: () => ({ data: undefined, isLoading: false }),
     useItemDispatchAction: () => ({ mutateAsync: dispatchMutate, isPending: false })
   }
 })
