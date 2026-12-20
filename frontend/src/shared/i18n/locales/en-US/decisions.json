@@ -53,6 +53,169 @@
       "approval_mismatch": "Can't confirm whether this can still be approved: the pending action doesn't match",
       "session_missing": "Can't confirm whether this can still be approved: the conversation can't be found",
       "probe_skipped": "Can't confirm whether this can still be approved: not checked this time"
+    },
+    "kind": {
+      "review": "Review changes",
+      "answer": "Answer a question",
+      "approve": "Approve an action",
+      "send": "Send drafts",
+      "start": "Start suggestion",
+      "reminder": "Handle a reminder",
+      "close": "Confirm closing"
+    },
+    "deck": {
+      "privateChat": "private chat",
+      "channel": {
+        "teams": "Teams",
+        "email": "Email"
+      },
+      "describe": {
+        "none": "this message",
+        "emails": "{count} emails ({to})",
+        "messages": "{count} messages ({to})",
+        "teams": "your reply to {to} in Teams \"{conversation}\"",
+        "email": "the email to {to}"
+      },
+      "recipient": {
+        "batch": "One by one to {to} · {channel} · {count} messages",
+        "teams": "To Teams \"{conversation}\" · reply to {to}",
+        "emailCc": "To {to} · cc {cc} · email",
+        "email": "To {to} · email"
+      },
+      "draft": {
+        "teams": "Teams \"{conversation}\" · reply to {to}",
+        "emailCc": "To {to} · cc {cc}",
+        "email": "To {to}"
+      },
+      "confirmSend": "Confirm and send",
+      "confirmSendCount": "Confirm and send {count}",
+      "option": {
+        "note": "Note to the assistant",
+        "acceptPicked": "Accept {count, plural, one {# selected item} other {# selected items}}",
+        "finishPick": "Finish selecting",
+        "collapse": "Collapse",
+        "recommended": "Suggested",
+        "more": "More"
+      },
+      "exit": {
+        "ask": "Ask first",
+        "edit": "Edit",
+        "later": "Set aside"
+      },
+      "headline": {
+        "none": "Nothing is waiting",
+        "waiting": "{count, plural, one {# thing needs me} other {# things need me}}",
+        "progress": "Handled {handled} · {count} left"
+      },
+      "ago": {
+        "now": "just now",
+        "minutes": "{n} min ago",
+        "hours": "{n} h ago",
+        "days": "{n} d ago"
+      },
+      "card": {
+        "updated": "Assistant updated · just now",
+        "armedBadge": "Not sent yet",
+        "draftBadge": "Draft",
+        "edited": "Edited",
+        "confirmHint": "confirm",
+        "backHint": "go back",
+        "draftEditLabel": "Edit the draft to {to}",
+        "draftEscHint": "discard changes",
+        "why": "Why \"{label}\" is suggested: ",
+        "sources": "Sources",
+        "outputs": "Outputs · {count}",
+        "outputsShort": "{count, plural, one {# output} other {# outputs}}",
+        "ruleIntro": "Choosing \"Always do this\" creates a rule: ",
+        "askQuestion": "Q: ",
+        "askReply": "Assistant: ",
+        "askPending": "Looking…",
+        "placeholderAsk": "What to ask the assistant first? Enter to send",
+        "placeholderEdit": "Or tell the assistant what to change, Enter to hand over",
+        "placeholderNote": "Or write a note to the assistant, Enter to hand over",
+        "freeInput": "Free input",
+        "rejudging": "The assistant is reassessing",
+        "pickItem": "Accept this change"
+      },
+      "drag": {
+        "rightArm": "{label} · confirm first",
+        "noteStale": "Release and the assistant looks again",
+        "noteArm": "Outbound action: releasing only asks for confirmation",
+        "noteQueue": "Release to queue it; it can be undone while queued",
+        "noteAnswer": "Release to answer, {key} undoes",
+        "noteOpen": "Release to open, nothing is answered",
+        "noteRetry": "Release to fetch this card again",
+        "noteLater": "Release to set aside, {key} undoes",
+        "noteLaterHint": "On release: {hint}",
+        "farther": "Drag a little further"
+      },
+      "footer": {
+        "hint": "switch · drag the card: right to {action}, left to set aside",
+        "hintLeftOnly": "switch · drag the card: left to set aside",
+        "actionArm": "ask for confirmation",
+        "actionAnswer": "answer",
+        "actionRejudge": "reassess",
+        "actionOpen": "open",
+        "actionRetry": "retry",
+        "more": "{count} more behind"
+      },
+      "empty": {
+        "title": "Nothing is waiting",
+        "hint": "New decision cards will show up here",
+        "hintHandled": "{handled, plural, one {# handled today} other {# handled today}}. New decision cards will show up here"
+      },
+      "undo": {
+        "queued": "Queued",
+        "secondsSingle": "sends in {seconds}s",
+        "secondsBatch": "starts sending one by one in {seconds}s",
+        "undo": "Undo",
+        "stopRest": "Stop the rest",
+        "sending": "Sending one by one",
+        "progress": "Sent {sent} / {total}",
+        "next": "Next to {to}",
+        "committing": "Submitting",
+        "committed": "Submitted",
+        "sent": "Sent: {what}",
+        "sentBatch": "Sent {count}: {to}",
+        "stopped": "Stopped: sent {sentCount} ({sentTo}), {unsentCount} not sent ({unsentTo})",
+        "interrupted": "Sending interrupted: sent {sentCount}, {unsentCount} not sent",
+        "undone": "Undone: nothing was sent",
+        "chipSent": "sent",
+        "chipHeld": "held",
+        "chipQueued": "queued"
+      },
+      "notice": {
+        "armed": "Waiting for confirmation: {what} has not been sent",
+        "disarmedTimeout": "Confirmation expired: nothing was confirmed in a few seconds, nothing was sent",
+        "disarmed": "Left the confirmation step, nothing was sent",
+        "setAside": "Set aside · {key} to undo",
+        "setAsideHint": "Set aside, {hint} · {key} to undo",
+        "answered": "Chose \"{label}\" · {key} to undo",
+        "answeredRule": "Rule created: {rule}",
+        "answeredNote": "Handed to the assistant: \"{note}\" · {key} to undo",
+        "queued": "Queued: {what}, sends in {seconds}s · {key} to undo",
+        "queuedBatch": "Queued: {what}, starts sending one by one in {seconds}s · {key} to undo",
+        "sent": "Sent: {what}",
+        "sentBatch": "Sent {count}",
+        "stoppedRest": "Stopped the rest: sent {sentCount} ({sentTo}), {unsentCount} not sent ({unsentTo})",
+        "undoneDrafts": "Undone: {what} was not sent, nothing happened",
+        "undoneOption": "Undone: \"{label}\", the card is back on top",
+        "refusedSent": "Cannot undo: {what} has already been sent",
+        "refusedCommitted": "Cannot undo: this answer has already been handed over",
+        "nothingToUndo": "No answer to undo",
+        "rejudging": "The assistant is reassessing this card",
+        "rejudgeWithdrawn": "Withdrawn: {reason}",
+        "rejudgeUpdated": "Updated: {reason}",
+        "stale": "This card is out of date: {basis}",
+        "asked": "Asked the assistant, the reply will appear on the card",
+        "conflict": "\"{title}\" was handled elsewhere or its source changed, the card was withdrawn",
+        "conflictMessage": "\"{title}\" was handled elsewhere or its source changed, the card was withdrawn: {message}",
+        "failed": "\"{title}\" did not go through",
+        "failedMessage": "\"{title}\" did not go through: {message}",
+        "failedPartial": "\"{title}\" was interrupted: {sentCount} sent, {unsentCount} not sent",
+        "failedPartialMessage": "\"{title}\" was interrupted: {sentCount} sent, {unsentCount} not sent: {message}",
+        "cannotConfirm": "Cannot confirm yet"
+      }
     }
   }
 }

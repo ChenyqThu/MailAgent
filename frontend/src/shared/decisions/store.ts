@@ -612,7 +612,11 @@ export function createDecisionDeckStore({
         }
         clearGroup(id)
         const next = patchPending(id, { phase: 'failed' })!
-        const params: NoticeParams = { title: p.entry.card.title }
+        const params: NoticeParams = {
+          title: p.entry.card.title,
+          sentCount: p.sent.length,
+          unsentCount: p.drafts.length - p.sent.length
+        }
         if (progress.message) params.message = progress.message
         set({ notice: notice('failed', 'warn', params) })
         emit({ type: 'settled', pending: next })

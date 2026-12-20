@@ -53,6 +53,169 @@
       "approval_mismatch": "无法确认还能不能批准：待批准的动作对不上",
       "session_missing": "无法确认还能不能批准：找不到对应的会话",
       "probe_skipped": "无法确认还能不能批准：这次没有检查"
+    },
+    "kind": {
+      "review": "审阅改动",
+      "answer": "回答问题",
+      "approve": "批准动作",
+      "send": "发送草稿",
+      "start": "开始建议",
+      "reminder": "处理提醒",
+      "close": "确认关闭"
+    },
+    "deck": {
+      "privateChat": "私聊",
+      "channel": {
+        "teams": "Teams",
+        "email": "邮件"
+      },
+      "describe": {
+        "none": "这条消息",
+        "emails": "{count} 封邮件（{to}）",
+        "messages": "{count} 封消息（{to}）",
+        "teams": "在 Teams「{conversation}」给{to}的回复",
+        "email": "发给{to}的邮件"
+      },
+      "recipient": {
+        "batch": "逐封发给 {to} · {channel} · {count} 封",
+        "teams": "发到 Teams「{conversation}」 · 回复 {to}",
+        "emailCc": "发给 {to} · 抄送 {cc} · 邮件",
+        "email": "发给 {to} · 邮件"
+      },
+      "draft": {
+        "teams": "Teams「{conversation}」 · 回复 {to}",
+        "emailCc": "发给 {to} · 抄送 {cc}",
+        "email": "发给 {to}"
+      },
+      "confirmSend": "确认发送",
+      "confirmSendCount": "确认发送 {count} 封",
+      "option": {
+        "note": "给助手的话",
+        "acceptPicked": "接受所选 {count} 项",
+        "finishPick": "完成选择",
+        "collapse": "收起",
+        "recommended": "推荐",
+        "more": "更多"
+      },
+      "exit": {
+        "ask": "先问个问题",
+        "edit": "改一下",
+        "later": "放一边"
+      },
+      "headline": {
+        "none": "没有事情在等",
+        "waiting": "{count} 件事需要我",
+        "progress": "已处理 {handled} · 还剩 {count}"
+      },
+      "ago": {
+        "now": "刚刚",
+        "minutes": "{n} 分钟前",
+        "hours": "{n} 小时前",
+        "days": "{n} 天前"
+      },
+      "card": {
+        "updated": "助手更新 · 刚刚",
+        "armedBadge": "还没发出",
+        "draftBadge": "草稿",
+        "edited": "已改",
+        "confirmHint": "确认",
+        "backHint": "退回",
+        "draftEditLabel": "编辑给{to}的草稿",
+        "draftEscHint": "不改了",
+        "why": "为什么推荐「{label}」：",
+        "sources": "来源",
+        "outputs": "产出 · {count} 份",
+        "outputsShort": "{count} 份产出",
+        "ruleIntro": "选「以后都这样」会生成一条规则：",
+        "askQuestion": "问：",
+        "askReply": "助手：",
+        "askPending": "正在看……",
+        "placeholderAsk": "想先问助手什么，回车发出",
+        "placeholderEdit": "或者告诉助手怎么改，回车交给助手",
+        "placeholderNote": "或者写一句给助手的话，回车交给助手",
+        "freeInput": "自由输入",
+        "rejudging": "助手正在重新判断",
+        "pickItem": "接受这一项的改动"
+      },
+      "drag": {
+        "rightArm": "{label} · 先待确认",
+        "noteStale": "松手后助手重新看一遍",
+        "noteArm": "对外动作，松手只进入待确认",
+        "noteQueue": "松手即排队，排队期间可撤销",
+        "noteAnswer": "松手即作答，{key} 可撤销",
+        "noteOpen": "松手即打开，不会作答",
+        "noteRetry": "松手后重新获取这张卡",
+        "noteLater": "松手即放一边，{key} 可撤销",
+        "noteLaterHint": "松手后{hint}",
+        "farther": "再拖远一点"
+      },
+      "footer": {
+        "hint": "切换 · 拖动牌面：向右{action}，向左放一边",
+        "hintLeftOnly": "切换 · 拖动牌面：向左放一边",
+        "actionArm": "进入待确认",
+        "actionAnswer": "作答",
+        "actionRejudge": "重新判断",
+        "actionOpen": "打开",
+        "actionRetry": "重试",
+        "more": "后面还有 {count} 张"
+      },
+      "empty": {
+        "title": "没有事情在等",
+        "hint": "新的决策卡会出现在这里",
+        "hintHandled": "今天已处理 {handled} 件，新的决策卡会出现在这里"
+      },
+      "undo": {
+        "queued": "已排队",
+        "secondsSingle": "{seconds} 秒后发送",
+        "secondsBatch": "{seconds} 秒后开始逐封发送",
+        "undo": "撤销",
+        "stopRest": "停止其余",
+        "sending": "正在逐封发送",
+        "progress": "已发 {sent} / {total}",
+        "next": "下一封给{to}",
+        "committing": "正在提交",
+        "committed": "已提交",
+        "sent": "已发送：{what}",
+        "sentBatch": "已发送 {count} 封：{to}",
+        "stopped": "已停止：已发 {sentCount} 封（{sentTo}），{unsentCount} 封没有发出（{unsentTo}）",
+        "interrupted": "发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出",
+        "undone": "已撤销：什么都没有发出",
+        "chipSent": "已发",
+        "chipHeld": "没发",
+        "chipQueued": "排队"
+      },
+      "notice": {
+        "armed": "待确认：{what}还没有发出",
+        "disarmedTimeout": "待确认已退回：几秒内没有确认，什么都没有发出",
+        "disarmed": "已退出待确认，什么都没有发出",
+        "setAside": "放一边 · {key} 撤销",
+        "setAsideHint": "放一边，{hint} · {key} 撤销",
+        "answered": "已选「{label}」 · {key} 撤销",
+        "answeredRule": "已生成规则：{rule}",
+        "answeredNote": "已交给助手：「{note}」 · {key} 撤销",
+        "queued": "已排队：{what}，{seconds} 秒后发送 · {key} 撤销",
+        "queuedBatch": "已排队：{what}，{seconds} 秒后开始逐封发送 · {key} 撤销",
+        "sent": "已发送：{what}",
+        "sentBatch": "已发送 {count} 封",
+        "stoppedRest": "已停止其余：已发 {sentCount} 封（{sentTo}），{unsentCount} 封没有发出（{unsentTo}）",
+        "undoneDrafts": "已撤销：{what}没有发出，什么都没有发生",
+        "undoneOption": "已撤销：「{label}」，卡片回到最前",
+        "refusedSent": "不能撤销：{what}已经发出",
+        "refusedCommitted": "不能撤销：这次作答已经交出",
+        "nothingToUndo": "没有可以撤销的作答",
+        "rejudging": "助手正在重新判断这张卡",
+        "rejudgeWithdrawn": "已撤下：{reason}",
+        "rejudgeUpdated": "已更新：{reason}",
+        "stale": "这张卡过期了：{basis}",
+        "asked": "已问助手，回答会写在卡片上",
+        "conflict": "「{title}」已在别处处理或来源已变，卡片已撤下",
+        "conflictMessage": "「{title}」已在别处处理或来源已变，卡片已撤下：{message}",
+        "failed": "「{title}」没有成功",
+        "failedMessage": "「{title}」没有成功：{message}",
+        "failedPartial": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出",
+        "failedPartialMessage": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出：{message}",
+        "cannotConfirm": "现在还不能确认"
+      }
     }
   }
 }

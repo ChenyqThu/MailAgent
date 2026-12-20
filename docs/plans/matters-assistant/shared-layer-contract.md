@@ -239,6 +239,12 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 
 `DecisionResult` 有三种：`ok`（可带 `undoMs` 和 `receipt`）、`conflict`（来源已变，牌堆撤下这张卡并提示）、`failed`（卡片回到牌堆并提示）。
 
+调用方接牌堆界面时要满足三件事：
+
+- 提供 `confirmOutbound` 就要同时提供 `undo`。撤销条在排队窗口里总是显示「撤销」，没有 `undo` 出口时点了只能提示不能撤销。
+- `onOpen`、`onRetry` 要传。打开类、重试类选项按下后牌堆只把这件事交给调用方，自己不调用任何出口；不传就是点了没反应。
+- 作答后的通知写着「Z 撤销」。这句话只在「`answerDelayMs` 为 0 且没有 `undo` 出口」时不成立，产品缺省有撤销窗口，不要把两者同时关掉。
+
 ### 3.5 牌堆状态机
 
 公开接口见 `DecisionDeckStore`，以原型 `DeckStore` 的方法表为起点（`scenes/deck/store.ts:191-243`）：
@@ -293,6 +299,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 2. 确认后立即调用 `confirmOutbound`，带上改过的草稿正文。
 3. 返回 ok 且带 `undoMs`：阶段 `window`，撤销条从 `undoMs` 开始倒数。倒数只用于显示，**牌堆不决定何时发出**。
 4. 出口经 `report` 回报 `sending`、`sent`、`stopped`、`failed`，牌堆据此更新阶段和通知。
+   逐封发送中途回报 `failed`：一封都没发出时卡片回到牌堆；已经发出过的收不回，卡片不回牌堆，通知的 `params` 带 `sentCount`、`unsentCount`，整句写清发了几封、几封没有发出。
 5. 撤销：阶段为 `window` 时调用 `undo`；已发出时拒绝，提示「已经发出」。停止其余：阶段为 `sending` 时调用 `stopRest`。
 6. `confirmOutbound` 还没返回时按了撤销：记下这次请求。出口返回 ok 且有撤销窗口时接着调用 `undo`；如果出口先回报了 `sending`，立即按「停止其余」处理（有 `stopRest` 出口就调用，没有就提示不能撤销），不等出口返回。这时 `stopRest` 收到的凭据是空的（出口还没返回凭据），出口实现要能按卡片找到正在发的那一批。
 
@@ -322,7 +329,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 | Z | 撤销最近一次作答 |
 | Esc | 退出待确认或编辑 |
 
-语义和原型 `handleDeckKey` 一致（`scenes/deck/DecisionDeck.tsx:45-78`）；按住产生的重复按键忽略。
+语义和原型 `handleDeckKey` 一致（`scenes/deck/DecisionDeck.tsx:45-78`）；按住产生的重复按键忽略。牌堆根节点另外拦掉按住 Enter 的重复：焦点停在按钮上时浏览器会把它当成反复点击，这副牌没拿到键盘时也要拦。其余按键（方向键、Tab、空格）的重复照常。
 
 - **同屏只有一副牌接收键盘**：`keyboard` 为真的牌堆认领键盘，最晚认领的赢。
 - 产品代码不能直接比较按键（lint 规则 `no-raw-shortcut-key`）。1A-2b 在 `keymap.ts` 加作用域 `decisions`，用 `useKeymapShortcut`（`hooks/useKeymapShortcut.ts:54`）注册，补齐两种语言的标签，通过 `keymap.test.ts`。
@@ -525,6 +532,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 - **对外动作的撤销窗口**：产品 10 秒，由发送侧决定；原型 5 秒，由模拟出口返回（3.7）。
 - **通知文字**：从 store 里的中文字符串改为 `code` 加 `params`，`zh-CN` 逐字沿用，看起来不变。
 - **选项作用**：原型按 id 推断，产品写进选项；原型适配函数按原来的规则给出，表现不变。
+- **牌堆界面**：中文界面下牌面小字按产品字号规矩是 14 px（原型 12、11 px）；来源链接是不带 `href` 的按钮，传了 `onOpenLink` 才可点；草稿框里没有 ⌘↵「改完进入待确认」，只有 Esc；键位提示和页脚的 J、K 只在这副牌拿到键盘时显示；「推荐」徽标只在推荐项就是主选项时显示；自由输入只在卡片可作答且允许自由输入时显示，紧凑密度只在编辑时显示；向右拖的提示和页脚按主选项的作用写（打开类写「松手即打开，不会作答」，没有主选项时只写向左）；悬停不用 `filter`。
 - **流光**：写法和曲线变化见 6.1。
 
 ### 6.3 原型保留自己实现的部分

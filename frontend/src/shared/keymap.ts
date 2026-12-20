@@ -54,6 +54,8 @@ export type ShortcutScope =
   | 'groups'
   /** Active when the today page is mounted. */
   | 'today'
+  /** Active when a decision deck is on screen and owns the keyboard. */
+  | 'decisions'
   /** Active when the matters page is mounted. */
   | 'matters'
   /** Active when the library page is mounted. */
@@ -1335,6 +1337,73 @@ const CATALOG = [
     wired: true,
     surface: exempt('submit')
   }),
+  // ── Decisions ─────────────────────────────────────────────────────────
+  // 决策牌堆：同屏只有认领了键盘的那一副响应，且焦点要在牌堆的区域里（useKeymapShortcut 的 root）。
+  // 牌堆不挂在「今天」页上，所以这里的键和 today 作用域的 1-5、J、K、Enter、E、Z 互不抢占。
+  binding({
+    id: 'decisionsNext',
+    scope: 'decisions',
+    spec: 'j',
+    display: 'J',
+    wired: true,
+    surface: exempt('navigation')
+  }),
+  binding({
+    id: 'decisionsPrev',
+    scope: 'decisions',
+    spec: 'k',
+    display: 'K',
+    wired: true,
+    surface: exempt('navigation')
+  }),
+  binding({
+    id: 'decisionsPick',
+    scope: 'decisions',
+    spec: '1 2 3 4 5 6 7 8 9',
+    display: '1-9',
+    wired: true,
+    surface: keysOnly('positional')
+  }),
+  binding({
+    id: 'decisionsPrimary',
+    scope: 'decisions',
+    spec: 'enter',
+    display: '↩',
+    wired: true,
+    surface: exempt('transient')
+  }),
+  binding({
+    id: 'decisionsEdit',
+    scope: 'decisions',
+    spec: 'e',
+    display: 'E',
+    wired: true,
+    surface: exempt('transient')
+  }),
+  binding({
+    id: 'decisionsAside',
+    scope: 'decisions',
+    spec: 's',
+    display: 'S',
+    wired: true,
+    surface: exempt('transient')
+  }),
+  binding({
+    id: 'decisionsUndo',
+    scope: 'decisions',
+    spec: 'z',
+    display: 'Z',
+    wired: true,
+    surface: exempt('transient')
+  }),
+  binding({
+    id: 'decisionsEscape',
+    scope: 'decisions',
+    spec: 'escape',
+    display: 'Esc',
+    wired: true,
+    surface: exempt('dismiss')
+  }),
   // ── Matters ───────────────────────────────────────────────────────────
   // N = "new" as on the calendar, so logging progress takes P.
   binding({
@@ -1706,6 +1775,7 @@ export function groupByScope(): Record<ShortcutScope, ShortcutDef[]> {
     sessions: [],
     groups: [],
     today: [],
+    decisions: [],
     matters: [],
     library: [],
     librarySelection: [],
@@ -1728,6 +1798,7 @@ export const SCOPE_ORDER: ReadonlyArray<ShortcutScope> = [
   'viewer',
   'compose',
   'today',
+  'decisions',
   'matters',
   'calendar',
   'contacts',
