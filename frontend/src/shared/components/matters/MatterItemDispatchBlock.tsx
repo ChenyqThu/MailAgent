@@ -36,6 +36,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
+import { ItemOwnerChip } from './assistant/ItemOwnerChip'
 import { TaskRowMark } from './assistant/TaskRowMark'
 import { useItemDispatchAction } from './hooks'
 import { MATTER_EXEC_PROFILE_OPTIONS, isLiveDispatchState } from './matterDispatchVocab'
@@ -149,6 +150,7 @@ export function MatterItemDispatchBlock({
   return (
     <div data-testid="item-dispatch-block" data-item={item.id} className="mt-2">
       <div className="flex flex-wrap items-center gap-2">
+        <ItemOwnerChip matterId={matterId} item={item} />
         {markDispatch !== null && (
           <TaskRowMark
             key={markDispatch.id}

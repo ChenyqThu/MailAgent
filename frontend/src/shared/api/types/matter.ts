@@ -797,6 +797,8 @@ export interface MatterItem {
    *  —— 「明确选了 propose_only」与「还没选过」在未来改默认档时不是一回事。
    *  可选（`?:`）是新列的既有写法：pre-v71 的行与字面量仍然合法。 */
   exec_profile?: MatterItemExecProfile | null
+  /** 来源：`triage` = 助手建议，`quick_add` = 快速添加，`null` = 不显示（v80）。 */
+  found_by?: 'triage' | 'quick_add' | null
   source_resource_id: number | null
   source_locator: Record<string, unknown> | null
   created_at: number

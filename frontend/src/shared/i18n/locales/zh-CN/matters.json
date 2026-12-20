@@ -489,7 +489,18 @@
       }
     },
     "assistant": {
-      "workTitle": "助手正在做"
+      "workTitle": "助手正在做",
+      "owner": {
+        "mine": "我的",
+        "agent": "交给助手",
+        "foundTriage": "助手建议",
+        "foundQuickAdd": "快速添加",
+        "toAgent": "改为交给助手",
+        "toMine": "改为我的",
+        "endedHint": "已结束的行动项不能交给助手",
+        "failed": "没能改归属",
+        "dispatchFailed": "已交给助手，但没能开始，可以在这一行重新派发"
+      }
     },
     "dispatch": {
       "sectionTitle": "交给 Agent",

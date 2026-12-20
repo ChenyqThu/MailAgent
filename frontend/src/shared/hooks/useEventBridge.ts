@@ -277,6 +277,25 @@ export function useEventBridge(): void {
         applyRunStepMessage(queryClient, ev.data, i18n.t)
         return
       }
+      // 助手主动层（阶段 2 契约 9.2）：载荷只带 scope，不带 id 和内容。brief、metrics 的键
+      // 里带日期或天数，所以失效它们整个前缀；未知 scope 不处理。
+      if (ev.event_type === 'assistant.changed') {
+        const scope = (ev.data as { scope?: unknown } | null | undefined)?.scope
+        const invalidateAssistant = (...segments: string[]): void =>
+          debounceInvalidate(`assistant:${segments.join(':')}`, () =>
+            queryClient.invalidateQueries({ queryKey: [...qk.assistant.all(), ...segments] })
+          )
+        if (scope === 'suggestions') {
+          invalidateDecisions()
+          invalidateAssistant('status')
+        } else if (scope === 'brief') {
+          invalidateAssistant('brief')
+        } else if (scope === 'status') {
+          invalidateAssistant('status')
+          invalidateAssistant('metrics')
+        }
+        return
+      }
       // R1-5 — custom agent run 生命周期（queued/running/终态/审批结算）: 红点面
       // （待审批计数 + agent 未读）与 agent-runs 历史/列表都可能动。payload 只是
       // hint, 不做 per-job 定向（这些 key 不按 job 分片）。

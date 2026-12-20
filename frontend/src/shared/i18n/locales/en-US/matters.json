@@ -489,7 +489,18 @@
       }
     },
     "assistant": {
-      "workTitle": "Assistant at work"
+      "workTitle": "Assistant at work",
+      "owner": {
+        "mine": "Mine",
+        "agent": "Assistant",
+        "foundTriage": "Suggested",
+        "foundQuickAdd": "Quick add",
+        "toAgent": "Hand to the assistant",
+        "toMine": "Take it back",
+        "endedHint": "A finished item can't be handed to the assistant",
+        "failed": "Couldn't change the owner",
+        "dispatchFailed": "Handed to the assistant, but it didn't start. Dispatch again from this row."
+      }
     },
     "dispatch": {
       "sectionTitle": "Hand to an agent",

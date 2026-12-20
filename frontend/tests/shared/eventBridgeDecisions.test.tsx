@@ -180,3 +180,48 @@ describe('步骤缓存', () => {
     expect(invalidated(qc, matterRunStepsKey('MAT-0099'))).toBe(false)
   })
 })
+
+describe('assistant.changed 按 scope 失效', () => {
+  const KEYS = {
+    decisions: qk.decisions.list({}),
+    status: qk.assistant.status(),
+    brief: qk.assistant.brief(),
+    briefOtherDay: qk.assistant.brief('2026-12-19'),
+    metrics: qk.assistant.metrics(),
+    metricsOtherRange: qk.assistant.metrics(30),
+    settings: qk.assistant.settings()
+  }
+
+  function setup() {
+    const qc = new QueryClient()
+    for (const key of Object.values(KEYS)) qc.setQueryData(key, {})
+    mount(qc)
+    return qc
+  }
+
+  function hit(qc: QueryClient): string[] {
+    return Object.entries(KEYS)
+      .filter(([, key]) => invalidated(qc, key) === true)
+      .map(([name]) => name)
+      .sort()
+  }
+
+  test.each([
+    ['suggestions', ['decisions', 'status']],
+    ['brief', ['brief', 'briefOtherDay']],
+    ['status', ['metrics', 'metricsOtherRange', 'status']]
+  ])('scope=%s', (scope, expected) => {
+    const qc = setup()
+    emit('assistant.changed', { scope })
+    expect(hit(qc)).toEqual([])
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(hit(qc)).toEqual([...expected].sort())
+  })
+
+  test.each([[{ scope: 'other' }], [{}], [{ scope: 3 }]])('未知载荷 %j 不失效任何东西', (data) => {
+    const qc = setup()
+    emit('assistant.changed', data)
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(hit(qc)).toEqual([])
+  })
+})

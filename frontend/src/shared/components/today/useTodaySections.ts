@@ -73,7 +73,7 @@ export interface TodaySectionsData {
   byId: Record<TodaySectionId, TodaySectionView>
   /** 今天剩下的最早一条日程。🔴 「硬」没有字段 —— 后端用「最早一条」近似（见端点注释）。 */
   nextHardPoint: AgendaEntry | null
-  /** 「在那之前有几件必须拍板」= 牌堆的卡数（读模型契约 R-35）。与 decide 节的计数同源。 */
+  /** 「在那之前有几件必须拍板」= 牌堆里不是建议卡的卡数（读模型契约 R-35、阶段 2 契约 9.3）。decide 节的计数仍包含建议卡。 */
   pendingDecisions: number
   isPending: boolean
   /** 有节没读出来（= `failed` 非空）。 */
@@ -210,7 +210,8 @@ export function useTodaySections(): TodaySectionsData {
     sections,
     byId,
     nextHardPoint: data.nextHardPoint,
-    pendingDecisions: decisions.cards.length,
+    // 建议卡（kind='start'）可以不理，不算「要拍板」（阶段 2 契约 9.3）
+    pendingDecisions: decisions.cards.filter((card) => card.kind !== 'start').length,
     // 日历 / 报告 / 今日端点都是**补充**：它们还在路上时先把已有的几节铺出来，
     // 不整页转圈（首屏骨架由运行、派发和决策读模型决定）。
     isPending: base.isPending || decisions.isLoading,
