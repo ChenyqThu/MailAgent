@@ -866,6 +866,16 @@ class EmailNotionSyncApp:
             )
             logger.info("[matters] agenda worker enabled")
 
+            # 助手主动层（阶段 2 契约 6.1）：与议程 worker 同进程、独立循环 —— 一次分诊要十几秒
+            # 到一分钟，放进议程 tick 会拖慢提醒对账。「全部暂停」在 tick 里判，不在这里拦。
+            from src.proactive.worker import ProactiveWorker
+
+            self.proactive_worker = ProactiveWorker(report_db_path)
+            proactive_task = self._spawn_supervised(
+                lambda: self.proactive_worker.run(self._shutdown_event),
+                "proactive",
+            )
+
             # 飞书对话 bot 长连接（08-01 阶段 2，flag MAILAGENT_IM_FEISHU，
             # cutover 2026-08-04 起默认开；没配凭证仍是零启动，见下面的 gate）。
             # 挂 serve 而非 serve-api：serve 是打包态唯一恒 spawn 的 service，且
@@ -981,6 +991,7 @@ class EmailNotionSyncApp:
                 tasks.append(agent_run_task)
             if matter_agenda_task:
                 tasks.append(matter_agenda_task)
+            tasks.append(proactive_task)
             if im_feishu_task:
                 # 先 stop() 让它优雅断开 WS（cancel 路径下 await 不可靠），再 cancel
                 if self.im_feishu_worker:

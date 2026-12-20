@@ -70,6 +70,8 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_AttachmentConvertData_: SuccessEnvelopeAttachmentConvertData
   SuccessEnvelope_AttachmentSearchData_: SuccessEnvelopeAttachmentSearchData
   SuccessEnvelope_AttachmentTextResponse_: SuccessEnvelopeAttachmentTextResponse
+  SuccessEnvelope_BriefData_: SuccessEnvelopeBriefData
+  SuccessEnvelope_BriefSeenData_: SuccessEnvelopeBriefSeenData
   SuccessEnvelope_CalendarEventDetail_: SuccessEnvelopeCalendarEventDetail
   SuccessEnvelope_CalendarRsvpData_: SuccessEnvelopeCalendarRsvpData
   SuccessEnvelope_CalendarSyncTriggerData_: SuccessEnvelopeCalendarSyncTriggerData
@@ -275,7 +277,9 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_PinResult_: SuccessEnvelopePinResult
   SuccessEnvelope_PinnedIds_: SuccessEnvelopePinnedIds
   SuccessEnvelope_PolicyDecisionData_: SuccessEnvelopePolicyDecisionData
+  SuccessEnvelope_ProactiveMetricsData_: SuccessEnvelopeProactiveMetricsData
   SuccessEnvelope_ProactiveSettingsDto_: SuccessEnvelopeProactiveSettingsDto
+  SuccessEnvelope_ProactiveStatusData_: SuccessEnvelopeProactiveStatusData
   SuccessEnvelope_PromptContentData_: SuccessEnvelopePromptContentData
   SuccessEnvelope_PromptInfoData_: SuccessEnvelopePromptInfoData
   SuccessEnvelope_RemoteImageGrantData_: SuccessEnvelopeRemoteImageGrantData
@@ -1431,6 +1435,73 @@ export interface AttachmentTextResponse {
   email_subject: string
   sender: string
   hint?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeBriefData {
+  status?: 'success'
+  schema_version?: number
+  data: BriefData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 某个本地日的简报。还没有生成好时 ``run_id``、``generated_at_ms``、``seen_at_ms``、
+ * ``counts`` 为 null，``top`` 为空。
+ */
+export interface BriefData {
+  local_day: string
+  run_id: number | null
+  generated_at_ms: number | null
+  seen_at_ms: number | null
+  counts: BriefCountsDto | null
+  top: BriefEntryDto[]
+  [k: string]: unknown
+}
+/**
+ * 简报生成时的计数（契约 6.2）。``deferred`` 是上一份简报之后因超上限或不在工作时段
+ * 没有发出的主动通知条数。
+ */
+export interface BriefCountsDto {
+  decisions_waiting: number
+  suggestions_open: number
+  due_today: number
+  overdue: number
+  deferred: number
+  [k: string]: unknown
+}
+/**
+ * 简报的一条重点，读的时候按编号重新取的当前值（契约 9.4）。
+ *
+ * ``ref``：``suggestion:{id}``、决策卡 id（``proposal:{id}``、``dispatch:{id}``）、
+ * ``item:{public_id}:{item_id}`` 或 ``matter:{public_id}``。``title`` 是建议标题、提案摘要
+ * （没有摘要时是事项标题）、行动项或事项标题，按纯文本显示。
+ */
+export interface BriefEntryDto {
+  type: 'suggestion' | 'decision' | 'due'
+  ref: string
+  title: string
+  next_step: string | null
+  matter_public_id: string | null
+  matter_title: string | null
+  due_at_ms: number | null
+  urgency: ('now' | 'today' | 'later') | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeBriefSeenData {
+  status?: 'success'
+  schema_version?: number
+  data: BriefSeenData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface BriefSeenData {
+  seen_at_ms: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeCalendarEventDetail {
@@ -6650,6 +6721,54 @@ export interface SuccessEnvelopePolicyDecisionData {
   }
   [k: string]: unknown
 }
+export interface SuccessEnvelopeProactiveMetricsData {
+  status?: 'success'
+  schema_version?: number
+  data: ProactiveMetricsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ProactiveMetricsData {
+  timezone: string
+  days: ProactiveMetricsDayDto[]
+  window: ProactiveMetricsWindowDto
+  [k: string]: unknown
+}
+/**
+ * 一个本地日的度量（契约 11）。``notification_limit``、``budget_usd`` 取当前设置。
+ */
+export interface ProactiveMetricsDayDto {
+  local_day: string
+  notifications_sent: number
+  notification_limit: number
+  proactive_cost_usd: number
+  budget_usd: number
+  quick_add_cost_usd: number
+  fallback_charged_calls: number
+  intakes_recorded: number
+  intakes_ignored_by_rule: number
+  intakes_triaged_by_model: number
+  suggestions_created: number
+  suggestions_started: number
+  suggestions_declined: number
+  suggestions_expired: number
+  check_ins: number
+  check_ins_skipped_no_change: number
+  [k: string]: unknown
+}
+/**
+ * 整个窗口的汇总。分母为 0 时比率为 null。
+ */
+export interface ProactiveMetricsWindowDto {
+  adoption_rate: number | null
+  started: number
+  declined: number
+  skip_rate: number | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeProactiveSettingsDto {
   status?: 'success'
   schema_version?: number
@@ -6677,6 +6796,53 @@ export interface ProactiveSettingsDto {
   quiet_end: string
   brief_time: string
   check_in_interval_min: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeProactiveStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: ProactiveStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ProactiveStatusData {
+  paused: boolean
+  timezone: string
+  local_day: string
+  zone: 'quiet' | 'work' | 'off_hours' | 'non_work_day'
+  budget: ProactiveBudgetStatusDto
+  notifications: ProactiveNotificationStatusDto
+  triage: ProactiveTriageStatusDto
+  brief: ProactiveBriefStatusDto
+  next_check_in_at_ms: number | null
+  [k: string]: unknown
+}
+export interface ProactiveBudgetStatusDto {
+  limit_usd: number
+  spent_usd: number
+  blocked: boolean
+  fallback_charged_calls: number
+  [k: string]: unknown
+}
+export interface ProactiveNotificationStatusDto {
+  limit: number
+  sent: number
+  [k: string]: unknown
+}
+export interface ProactiveTriageStatusDto {
+  queued: number
+  failed_today: number
+  last_run_at_ms: number | null
+  last_status: ('running' | 'ok' | 'skipped' | 'failed' | 'blocked') | null
+  last_error_code: string | null
+  [k: string]: unknown
+}
+export interface ProactiveBriefStatusDto {
+  run_id: number | null
+  generated_at_ms: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopePromptContentData {

@@ -67,8 +67,146 @@ class ProactiveSettingsDto(BaseModel):
     check_in_interval_min: int
 
 
+class BriefCountsDto(BaseModel):
+    """简报生成时的计数（契约 6.2）。``deferred`` 是上一份简报之后因超上限或不在工作时段
+    没有发出的主动通知条数。"""
+
+    decisions_waiting: int
+    suggestions_open: int
+    due_today: int
+    overdue: int
+    deferred: int
+
+
+class BriefEntryDto(BaseModel):
+    """简报的一条重点，读的时候按编号重新取的当前值（契约 9.4）。
+
+    ``ref``：``suggestion:{id}``、决策卡 id（``proposal:{id}``、``dispatch:{id}``）、
+    ``item:{public_id}:{item_id}`` 或 ``matter:{public_id}``。``title`` 是建议标题、提案摘要
+    （没有摘要时是事项标题）、行动项或事项标题，按纯文本显示。
+    """
+
+    type: Literal["suggestion", "decision", "due"]
+    ref: str
+    title: str
+    next_step: Optional[str]
+    matter_public_id: Optional[str]
+    matter_title: Optional[str]
+    due_at_ms: Optional[int]
+    urgency: Optional[Literal["now", "today", "later"]]
+
+
+class BriefData(BaseModel):
+    """某个本地日的简报。还没有生成好时 ``run_id``、``generated_at_ms``、``seen_at_ms``、
+    ``counts`` 为 null，``top`` 为空。"""
+
+    local_day: str
+    run_id: Optional[int]
+    generated_at_ms: Optional[int]
+    seen_at_ms: Optional[int]
+    counts: Optional[BriefCountsDto]
+    top: list[BriefEntryDto]
+
+
+class BriefSeenData(BaseModel):
+    seen_at_ms: int
+
+
+class ProactiveBudgetStatusDto(BaseModel):
+    limit_usd: float
+    spent_usd: float
+    #: 当天已被预算拦下（之后当天不再调模型）
+    blocked: bool
+    #: 当天按兜底价计费的分诊调用次数；非 0 时花费含估算
+    fallback_charged_calls: int
+
+
+class ProactiveNotificationStatusDto(BaseModel):
+    limit: int
+    #: 当天已发的主动通知条数（契约 7.3 的口径）
+    sent: int
+
+
+class ProactiveTriageStatusDto(BaseModel):
+    #: 排队等分诊的信号数
+    queued: int
+    #: 当天失败的分诊调用次数
+    failed_today: int
+    last_run_at_ms: Optional[int]
+    last_status: Optional[Literal["running", "ok", "skipped", "failed", "blocked"]]
+    #: 代码，不是句子（契约 6.7）
+    last_error_code: Optional[str]
+
+
+class ProactiveBriefStatusDto(BaseModel):
+    run_id: Optional[int]
+    generated_at_ms: Optional[int]
+
+
+class ProactiveStatusData(BaseModel):
+    paused: bool
+    #: 当前生效的时区名（设置为空时是系统时区）
+    timezone: str
+    local_day: str
+    zone: Literal["quiet", "work", "off_hours", "non_work_day"]
+    budget: ProactiveBudgetStatusDto
+    notifications: ProactiveNotificationStatusDto
+    triage: ProactiveTriageStatusDto
+    brief: ProactiveBriefStatusDto
+    next_check_in_at_ms: Optional[int]
+
+
+class ProactiveMetricsDayDto(BaseModel):
+    """一个本地日的度量（契约 11）。``notification_limit``、``budget_usd`` 取当前设置。"""
+
+    local_day: str
+    notifications_sent: int
+    notification_limit: int
+    proactive_cost_usd: float
+    budget_usd: float
+    quick_add_cost_usd: float
+    fallback_charged_calls: int
+    intakes_recorded: int
+    intakes_ignored_by_rule: int
+    intakes_triaged_by_model: int
+    suggestions_created: int
+    suggestions_started: int
+    suggestions_declined: int
+    suggestions_expired: int
+    check_ins: int
+    check_ins_skipped_no_change: int
+
+
+class ProactiveMetricsWindowDto(BaseModel):
+    """整个窗口的汇总。分母为 0 时比率为 null。"""
+
+    adoption_rate: Optional[float]
+    started: int
+    declined: int
+    skip_rate: Optional[float]
+
+
+class ProactiveMetricsData(BaseModel):
+    timezone: str
+    #: 新的在前
+    days: list[ProactiveMetricsDayDto]
+    window: ProactiveMetricsWindowDto
+
+
 __all__ = [
+    "BriefCountsDto",
+    "BriefData",
+    "BriefEntryDto",
+    "BriefSeenData",
+    "ProactiveBriefStatusDto",
+    "ProactiveBudgetStatusDto",
+    "ProactiveMetricsData",
+    "ProactiveMetricsDayDto",
+    "ProactiveMetricsWindowDto",
+    "ProactiveNotificationStatusDto",
     "ProactiveSettingsDto",
+    "ProactiveStatusData",
+    "ProactiveTriageStatusDto",
     "SuggestionDto",
     "SuggestionMutationData",
     "SuggestionStartRequest",

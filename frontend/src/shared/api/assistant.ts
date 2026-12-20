@@ -4,15 +4,29 @@
 // 这里的键只为满足信封。
 
 import type {
+  BriefData,
+  BriefEntryDto,
+  BriefSeenData,
   MatterItemOwnerData,
+  ProactiveMetricsData,
   ProactiveSettingsDto,
+  ProactiveStatusData,
   SuggestionMutationData
 } from '@shared/types/openapi.gen'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 
 import { request } from './http_client'
 
-export type { MatterItemOwnerData, ProactiveSettingsDto, SuggestionMutationData }
+export type {
+  BriefData,
+  BriefEntryDto,
+  BriefSeenData,
+  MatterItemOwnerData,
+  ProactiveMetricsData,
+  ProactiveSettingsDto,
+  ProactiveStatusData,
+  SuggestionMutationData
+}
 
 /** 「我来做」还是「交给助手」 */
 export type AssistantOwner = 'me' | 'agent'
@@ -98,4 +112,23 @@ export function setItemOwner(
     `/matters/${segment(matterId)}/items/${segment(itemId)}/owner`,
     mutationRequest({ owner })
   )
+}
+
+/** 某个本地日的简报（缺省今天，按设置时区）；还没生成时 run_id 为 null、top 为空 */
+export function getBrief(day?: string): Promise<BriefData> {
+  return request(resolveApiBaseUrl(), 'GET', '/assistant/brief', { query: { day } })
+}
+
+/** 收起简报条；重复调用返回第一次的时刻 */
+export function markBriefSeen(runId: number): Promise<BriefSeenData> {
+  return request(resolveApiBaseUrl(), 'POST', `/assistant/brief/${segment(runId)}/seen`)
+}
+
+export function getProactiveStatus(): Promise<ProactiveStatusData> {
+  return request(resolveApiBaseUrl(), 'GET', '/assistant/status')
+}
+
+/** 最近 days 个本地日（1 到 30，缺省 7，含今天）的度量，新的在前 */
+export function getProactiveMetrics(days?: number): Promise<ProactiveMetricsData> {
+  return request(resolveApiBaseUrl(), 'GET', '/assistant/metrics', { query: { days } })
 }

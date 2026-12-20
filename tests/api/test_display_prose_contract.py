@@ -44,6 +44,8 @@ FIELD_CLASS: dict[str, str] = {
     "AgentSkillFetchManifestDto.description": "agent_facing",
     "AgentSkillFetchManifestDto.title": "proper_name",
     "AttachmentTextResponse.hint": "diagnostic",
+    # 建议标题、提案摘要是模型输出，事项和行动项标题按更严的一档登记（阶段 2 契约 9.6）。
+    "BriefEntryDto.title": "llm_output",
     "CalendarEventDetail.description": "user_content",
     "CalendarEventDetail.summary": "user_content",
     "CalendarOccurrence.summary": "user_content",

@@ -500,6 +500,25 @@ class MatterSuggestionService(MatterService):
         _publish_suggestions_changed()
         return self._exit_result(suggestion)
 
+    # ── 主动通知的记号（契约 6.3、6.4）───────────────────────────────────────
+
+    def mark_suggestions_notified(self, suggestion_ids: Sequence[int]) -> int:
+        """主动层就这些建议做过一次投递决定（发出或延后都算）后写 `notified_at`，
+        日间查看不再把它们挑出来。只写还没写过的；不动 `updated_at`，也不发 `assistant.changed`：
+        这一笔不是建议内容的变化，界面上不显示，不该让日间查看的水位、牌面的
+        `source_updated_at_ms` 跟着变，也不该让前端白刷新一次决策队列。返回写到的条数。"""
+        ids = sorted({int(value) for value in suggestion_ids})
+        if not ids:
+            return 0
+        marks = ",".join("?" for _ in ids)
+        with self._transaction() as conn:
+            updated = conn.execute(
+                f"UPDATE matter_suggestion SET notified_at=? "
+                f"WHERE id IN ({marks}) AND notified_at IS NULL",
+                (self.clock_ms(), *ids),
+            ).rowcount
+        return updated
+
     # ── 每日清理（契约 4.1、6.6）─────────────────────────────────────────────
 
     def daily_cleanup(self) -> dict[str, int]:

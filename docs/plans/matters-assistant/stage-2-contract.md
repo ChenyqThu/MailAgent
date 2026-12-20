@@ -601,11 +601,14 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 
 **步骤**：
 
-1. 插入 `proactive_run(kind='brief', slot_key=…, status='running')`；撞唯一索引说明已经生成过，结束。
+1. 这一天已经有 `slot_key='brief:{local_day}'` 的行就结束。
 2. 分诊全部排队的信号（最多 3 批，预算不够就停在那里）。
-3. 确定性聚合，写 `output_json`，`status='ok'`。
-4. 投递简报通知（6.5，类别 `results`）。
-5. 发 `assistant.changed`（`scope='brief'`）。
+3. 确定性聚合。
+4. 插入这一行并立即收尾成 `status='ok'`（带 `output_json`）；撞唯一索引说明已经生成过，结束。
+5. 投递简报通知（6.5，类别 `results`）。
+6. 发 `assistant.changed`（`scope='brief'`）。
+
+先干活、最后才写行：分诊可能要几十秒到几分钟，先占住时刻的话，应用在这期间退出会留下一行 `running`，当天的简报就没了。主动循环只有一个、tick 串行，这一行只用来跨重启不重复生成。分诊或聚合出错时不写行，下个 tick 重来。
 
 **内容**（`output_json`，只存编号、代码和数字；后端不拼给人看的句子，`tests/api/test_display_prose_contract.py:23-26` 的规则）：
 
@@ -661,6 +664,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 2. 找「等不了」的发现：待处理、`urgency='now'`、`notified_at IS NULL` 的建议。
 3. 有发现就投递一条汇总通知（6.5，类别 `action_required`，去重键 `proactive:check_in:{slot_key}`），把这些建议的 `notified_at` 写上（发出和延后都写，避免下一次查看重复挑出；延后的会出现在下一份简报的 `top` 里）。
 4. `output_json` = `{"triaged": n, "findings": n, "delivery": "sent" | "deferred_limit" | "deferred_zone" | "none", "deferred": 0 或 1}`。
+5. 最后才插入这一行并收尾成 `status='ok'`（理由同简报）。中途中断没有行，下个 tick 重来：排队的信号已经分诊过，投递过的建议 `notified_at` 已写、通知的去重键按时刻，不会重复通知。无变化跳过的情形直接写一行 `skipped`。
 
 不在工作时段（工作日以外、时段外、免打扰）的时刻不运行、不写记录。暂停时同样不写。
 
@@ -677,7 +681,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 
 另外，快速通道分诊产出的 `urgency='now'` 建议（经 3.6 第 8 步的规则闸）按「等不了」投递一条（去重键 `proactive:direct:suggestion:{id}`），写 `notified_at`。
 
-每次投递决定写一行 `proactive_run(kind='direct', counts_toward_budget=0)`，`output_json = {"rule": "p0_matter" | "core_stakeholder" | "due_2h" | "urgent_suggestion", "delivery": ..., "deferred": 0 或 1}`。没有要投递的 tick 不写行。
+每次投递决定写一行 `proactive_run(kind='direct', counts_toward_budget=0)`，`output_json = {"rule": "p0_matter" | "core_stakeholder" | "due_2h" | "urgent_suggestion", "delivery": ..., "deferred": 0 或 1, "dedupe_key": ...}`，去重就查这个键（这类行的 `slot_key` 为空）。没有要投递的 tick 不写行。一个分诊结果同时命中几类时只发一条，按 `p0_matter`、`core_stakeholder`、`urgent_suggestion` 的顺序取第一个去重键还没用过的；发出的那条关联了「等不了」的建议时，同时给这条建议写 `notified_at`。
 
 ### 6.5 送达
 
@@ -690,7 +694,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 | 可以等 | 不发通知，建议卡留在牌堆里 | 同左 |
 | 简报本身 | 不在免打扰时段即可投递（简报时刻通常在工作时段开始前），受上限约束 | 免打扰时段内不生成（6.2 的触发条件已排除） |
 
-**投递函数** `src/proactive/deliver.py` 的 `deliver(kind, *, dedupe_key, title, body, link, category, severity, allow_off_hours=False) -> 'sent' | 'deferred_limit' | 'deferred_zone' | 'paused'`：
+**投递函数** `src/proactive/deliver.py` 的 `deliver(db_path, settings, kind, *, now_ms, dedupe_key, title, body, link, category, severity, allow_off_hours=False) -> 'sent' | 'deferred_limit' | 'deferred_zone' | 'paused'`：
 
 1. 暂停 → `paused`。
 2. 当前是免打扰，或（不是工作时段且 `allow_off_hours` 为假）→ `deferred_zone`。简报传 `allow_off_hours=True`。
@@ -716,7 +720,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 |---|---|---|
 | 应用没开 | 什么都不跑；信号也不写（后端没起）。重新打开后，同步进来的新邮件和消息照常写信号（超过 48 小时的不写）；当天简报按 6.2 补一份；日间查看只从当前时刻起 | 简报条正常显示 |
 | Gateway 不可达 | `classify` 自动退到直连腿（`src/llm_agent/client.py:684-687`）；直连也不通时按模型调用失败处理 | 同下 |
-| 模型调用失败 | 这次分诊的行 `status='failed'`。`error_code`：`LLMCallError` 的消息以 `gateway E_XXX` 开头时（`src/llm_agent/client.py:419-423`）取那个 Gateway 码（`E_UPSTREAM`、`E_NO_LLM_KEY`、`E_QUOTA`、`E_PRIVACY_MASK_FAILED`、`E_INVALID_ARG`），否则取 `E_LLM_CALL`；漂移重试后仍缺字段取 `E_SCHEMA_DRIFT`；校验后整批不合格取 `E_OUTPUT_INVALID`。信号 `attempts+1`，三次后 `failed` | 状态接口的 `triage.last_status`、`failed_today`；简报条一行「分诊失败 {n} 条，稍后重试」；设置页「最近 7 天」 |
+| 模型调用失败 | 这次分诊的行 `status='failed'`。`error_code`：`LLMCallError` 的消息以 `gateway E_XXX` 开头时（`src/llm_agent/client.py:419-423`）取那个 Gateway 码（`E_UPSTREAM`、`E_NO_LLM_KEY`、`E_QUOTA`、`E_PRIVACY_MASK_FAILED`、`E_INVALID_ARG`），否则取 `E_LLM_CALL`；漂移重试后仍缺字段取 `E_SCHEMA_DRIFT`；校验后整批不合格取 `E_OUTPUT_INVALID`。信号 `attempts+1`，三次后 `failed` | 状态接口的 `triage.last_status`、`failed_today`；简报条一行「分诊失败 {n} 次，稍后重试」（`failed_today` 数的是当天失败的分诊调用次数，不是信号条数）；设置页「最近 7 天」 |
 | 预算用尽 | 写一行 `kind='triage', status='blocked', reason='budget'`（一天只写一行），之后当天不再调模型；信号留在 `queued`，次日继续，超过 48 小时的过期 | 简报条一行「今天的主动预算已用完（$20.00），{n} 条消息明天继续」；设置页 |
 | 暂停 | 不分诊、不生成简报和查看、不发主动通知；规则预筛也停；信号照常写 | 简报条一行「助手主动功能已暂停」和「去设置」 |
 | 所选模型没有价格 | 照常调用，按兜底价计费（7.2），`cost_source='fallback'` | 设置页的费用一栏标「含估算」 |
@@ -842,7 +846,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 ### 9.2 SSE 事件 `assistant.changed`
 
 - 载荷：`{"scope": "suggestions" | "brief" | "status"}`，不带任何 id 和内容（同 `notification.changed` 的纪律，`src/notify/center.py:410-417`）。
-- 发布点：`src/matters/suggestions.py`（建议的任何写入提交后，`scope='suggestions'`）；`src/proactive/worker.py`（简报生成后 `brief`；分诊运行结束、预算拦下、暂停状态变化后 `status`）。都在提交之后发，用 `safe_publish`。
+- 发布点：`src/matters/suggestions.py`（建议的写入提交后，`scope='suggestions'`；只写 `notified_at` 的那一笔除外，它不在任何界面上显示）；`src/proactive/worker.py`（简报生成后 `brief`；分诊运行结束、预算拦下、暂停状态变化后 `status`）。都在提交之后发，用 `safe_publish`。
 - 登记：`api/types/events.ts:10-56` 的 `SSE_EVENT_TYPES` 加 `assistant.changed`；`frontend/tests/shared/api/sseEventTypes.contract.test.ts` 的固定发布文件表加 `matters/suggestions.py: 1`、`proactive/worker.py: 1`。
 - 前端处理（`hooks/useEventBridge.ts`，走 `debounceInvalidate`，200 毫秒）：
 
@@ -1030,7 +1034,7 @@ assistant: {
 | 暂停 | 一行「助手主动功能已暂停」和「去设置」 |
 | 今天还没有简报、没有状态问题 | 不显示 |
 | 今天还没有简报、有状态问题（预算用尽、分诊失败、模型不可用） | 一行状态说明（6.7 的文字），带「去设置」 |
-| 有简报、没收起 | 展开：标题行「今天的简报」和计数（「需要我 {n} 件 · 助手建议 {m} 条 · 今天到期 {k} 件」，有延后的再加「超出提醒上限 {d} 件，已并入」）；最多三行重点，每行图标、标题、下一步和「打开」；右上「收起」 |
+| 有简报、没收起 | 展开：标题行「今天的简报」和计数（「需要我 {n} 件 · 助手建议 {m} 条 · 今天到期 {k} 件」，有延后的再加「另有 {d} 件提醒没有单独通知，已并入」（`deferred` 里既有超上限的，也有免打扰和工作时段外没发的，文案不说是哪一种））；最多三行重点，每行图标、标题、下一步和「打开」；右上「收起」 |
 | 有简报、已收起 | 一行摘要，点击展开（不发请求） |
 | 读取失败 | 不显示（简报不是必需的，不占位报错） |
 

@@ -1,4 +1,4 @@
-"""助手主动层的 REST 面（阶段 2 契约 9.4）：建议的三个出口、主动层设置。
+"""助手主动层的 REST 面（阶段 2 契约 9.4）：建议的三个出口、主动层设置、简报、状态、度量。
 
 建议的写入全部经 `MatterSuggestionService`，它自己在提交后发 `assistant.changed`，这里不再发。
 幂等以服务层由建议 id 推出的键为准（契约 4.3），``mutation.idempotency_key`` 在这三个出口上不参与。
@@ -9,18 +9,24 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
+from datetime import date
 from functools import lru_cache
 from typing import Any, Callable, Mapping
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
 from src.api.schemas import SuccessEnvelope
 from src.api.schemas.assistant import (
+    BriefData,
+    BriefSeenData,
+    ProactiveMetricsData,
     ProactiveSettingsDto,
+    ProactiveStatusData,
     SuggestionMutationData,
     SuggestionStartRequest,
 )
@@ -28,7 +34,10 @@ from src.api.schemas.matters import MutationOnly
 from src.matters.repository import MatterRepository
 from src.matters.service import Actor, MatterError
 from src.matters.suggestions import MatterSuggestionService
-from src.proactive.clock import next_brief_at
+from src.proactive import runs
+from src.proactive.brief import read_brief
+from src.proactive.clock import local_day, next_brief_at, settings_zone
+from src.proactive.metrics import METRICS_MAX_DAYS, build_metrics, build_status
 from src.proactive.settings import load_proactive_settings, save_proactive_settings
 
 router = APIRouter(
@@ -167,3 +176,75 @@ async def update_proactive_settings(
         # 消息以键名开头（`settings.py` 的约定）。
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
     return success_payload(saved, request=request, source="sqlite")
+
+
+# ── 简报、状态、度量（契约 9.4、11）──────────────────────────────────────────
+
+_DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _parse_day(day: str) -> str:
+    try:
+        if _DAY_RE.fullmatch(day):
+            return date.fromisoformat(day).isoformat()
+    except ValueError:
+        pass
+    raise APIError("E_INVALID_ARG", "day must be YYYY-MM-DD", source="sqlite")
+
+
+def _brief(db_path: str, day: str | None, now_ms: int) -> dict[str, Any]:
+    if day is None:
+        day = local_day(now_ms, settings_zone(load_proactive_settings(db_path)))
+    return read_brief(db_path, day, now_ms=now_ms)
+
+
+@router.get("/brief", response_model=SuccessEnvelope[BriefData])
+async def get_brief(
+    request: Request,
+    day: str | None = Query(None, description="本地日期 YYYY-MM-DD，缺省今天（设置时区）"),
+    settings=Depends(get_settings),
+):
+    parsed = None if day is None else _parse_day(day)
+    data = await asyncio.to_thread(_brief, str(settings.sync_store_db_path), parsed, _now_ms())
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.post("/brief/{run_id}/seen", response_model=SuccessEnvelope[BriefSeenData])
+async def mark_brief_seen(run_id: int, request: Request, settings=Depends(get_settings)):
+    """收起简报条。重复调用返回第一次的时刻。"""
+    seen_at = await asyncio.to_thread(
+        runs.mark_brief_seen, str(settings.sync_store_db_path), run_id, _now_ms()
+    )
+    if seen_at is None:
+        raise APIError("E_NOT_FOUND", f"brief {run_id} not found", source="sqlite")
+    return success_payload({"seen_at_ms": seen_at}, request=request, source="sqlite")
+
+
+def _status(db_path: str, now_ms: int) -> dict[str, Any]:
+    return build_status(db_path, load_proactive_settings(db_path), now_ms=now_ms)
+
+
+@router.get("/status", response_model=SuccessEnvelope[ProactiveStatusData])
+async def get_status(request: Request, settings=Depends(get_settings)):
+    data = await asyncio.to_thread(_status, str(settings.sync_store_db_path), _now_ms())
+    return success_payload(data, request=request, source="sqlite")
+
+
+def _metrics(db_path: str, days: int, now_ms: int) -> dict[str, Any]:
+    return build_metrics(db_path, load_proactive_settings(db_path), now_ms=now_ms, days=days)
+
+
+@router.get("/metrics", response_model=SuccessEnvelope[ProactiveMetricsData])
+async def get_metrics(
+    request: Request,
+    days: int = Query(7, description="窗口天数，1 到 30，含今天"),
+    settings=Depends(get_settings),
+):
+    if not 1 <= days <= METRICS_MAX_DAYS:
+        raise APIError("E_INVALID_ARG", f"days must be 1-{METRICS_MAX_DAYS}", source="sqlite")
+    data = await asyncio.to_thread(_metrics, str(settings.sync_store_db_path), days, _now_ms())
+    return success_payload(data, request=request, source="sqlite")
