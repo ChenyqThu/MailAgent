@@ -7,10 +7,10 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { EyeOff } from 'lucide-react'
 
+import { AssistantMark, MarkLabel, SwapLine } from '@shared/agent-activity'
+
 import { useKnobs, useLabMotion } from '../../lab'
-import { AssistantMark, MarkLabel } from '../../parts/AssistantMark'
 import { DecisionDeck, type DeckStore } from '../deck/api'
-import { SwapLine } from '../run/api'
 import { type AmbientView, statusFor } from './hooks'
 import type { AmbientHub } from './hub'
 import { QuickAddField } from './QuickAdd'
@@ -48,7 +48,7 @@ export function TrayPopup({ hub, deck, view, loop }: TrayPopupProps): React.JSX.
         right: DESKTOP.edge,
         top: DESKTOP.bar + 6,
         transformOrigin: `${originX}px -8px`,
-        ['--am-cutout' as string]: 'rgb(var(--ink-1))'
+        ['--aa-cutout' as string]: 'rgb(var(--ink-1))'
       }}
       initial={m.reduced ? { opacity: 0 } : { opacity: 0, scale: k.popupFrom, y: -6 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}

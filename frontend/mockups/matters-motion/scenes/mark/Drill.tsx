@@ -4,16 +4,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Minus, Play, Plus } from 'lucide-react'
 
+import { AssistantMark, type AssistantMarkSize, type AssistantState } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import {
   ASSISTANT_STATES,
   ASSISTANT_STATE_NAME,
-  AssistantMark,
   assistantLabel,
-  markKnobs,
-  type AssistantMarkSize,
-  type AssistantState
+  markKnobs
 } from '../../parts/AssistantMark'
 import {
   useFocusStage,
@@ -125,7 +123,7 @@ export function Drill({
   const [dev, setDev] = useState<{ w: number; h: number; max: number }>({ w: 0, h: 0, max: 0 })
   const watch = `${cur}|${size}|${count}|${detail ?? ''}`
   useEffect(() => {
-    const frame = hostRef.current?.querySelector<HTMLElement>('[data-am-frame]')
+    const frame = hostRef.current?.querySelector<HTMLElement>('[data-aa-frame]')
     if (!frame) return
     let raf = 0
     let base: DOMRect | null = null

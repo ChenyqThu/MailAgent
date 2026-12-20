@@ -8,10 +8,10 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Info, ShieldCheck } from 'lucide-react'
 
+import { AssistantMark } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { useKnobs, useLabMotion, useLabSequence } from '../../lab'
-import { AssistantMark } from '../../parts/AssistantMark'
 import type { DeckCard } from '../deck/api'
 import type { BannerModel } from './hub'
 import { knobs } from './tokens'
@@ -60,7 +60,7 @@ export function NotificationBanner({
         width: BANNER.width,
         right: DESKTOP.edge,
         top: DESKTOP.bar + 8,
-        ['--am-cutout' as string]: 'rgb(var(--ink-2))'
+        ['--aa-cutout' as string]: 'rgb(var(--ink-2))'
       }}
       initial={{ opacity: 0, x: slide }}
       animate={{ opacity: 1, x: 0 }}

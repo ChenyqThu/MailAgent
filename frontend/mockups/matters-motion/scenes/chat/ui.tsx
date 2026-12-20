@@ -115,7 +115,7 @@ export function Pane({
       {/* data-chat-thread：审批卡批准后把焦点交给同一个对话里换上来的下一张，靠这个属性认出是同一个对话 */}
       <div
         data-chat-thread=""
-        className="chat-pane-body p-3 [--am-cutout:rgb(var(--ink-2))]"
+        className="chat-pane-body p-3 [--aa-cutout:rgb(var(--ink-2))]"
         style={{ minHeight }}
       >
         {children}

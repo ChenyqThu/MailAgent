@@ -12,10 +12,10 @@
 
 import { useId } from 'react'
 
+import type { AssistantState } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { useLabMotion } from '../../lab'
-import type { AssistantState } from '../AssistantMark'
 import './tray-glyph.css'
 
 export type TrayState = 'calm' | 'working' | 'attention'

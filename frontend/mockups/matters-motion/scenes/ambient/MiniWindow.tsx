@@ -13,12 +13,11 @@ import { useEffect, useRef } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue } from 'motion/react'
 import { EyeOff, Pin } from 'lucide-react'
 
+import { AssistantMark, MarkLabel, SwapLine } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { useLabMotion } from '../../lab'
-import { AssistantMark, MarkLabel } from '../../parts/AssistantMark'
 import { DecisionDeck, type DeckStore } from '../deck/api'
-import { SwapLine } from '../run/api'
 import { type AmbientView, statusFor } from './hooks'
 import { DESKTOP, HOTKEYS, Kbd, MINI } from './ui'
 
@@ -94,7 +93,7 @@ export function MiniWindow({ deck, view, loop }: MiniWindowProps): React.JSX.Ele
         height,
         left: DESKTOP.edge,
         bottom: DESKTOP.edge,
-        ['--am-cutout' as string]: 'rgb(var(--ink-1))'
+        ['--aa-cutout' as string]: 'rgb(var(--ink-1))'
       }}
     >
       <div ref={contentRef} className="relative px-4 pb-3 pt-3.5">

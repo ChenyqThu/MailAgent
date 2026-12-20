@@ -4,8 +4,9 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 
+import { AssistantMark } from '@shared/agent-activity'
+
 import { TASKS } from '../../../fixtures'
-import { AssistantMark } from '../../../parts/AssistantMark'
 import { useLabMotion, useLabSequence } from '../../../lab'
 
 const ROWS = TASKS.slice(0, 4)

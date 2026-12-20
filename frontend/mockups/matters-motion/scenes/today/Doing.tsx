@@ -10,19 +10,18 @@ import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { CornerDownLeft, Plus } from 'lucide-react'
 
+import { AssistantMark, SwapLine } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 import { Flip, gsap } from '@shared/lib/gsap'
 
 import { type TaskStatus } from '../../fixtures'
 import { useFocusStage, useKnobs, useLabMotion } from '../../lab'
-import { AssistantMark } from '../../parts/AssistantMark'
 import { useStagger } from '../rhythm/exports'
 import {
   RunPanel,
   type RunEngine,
   type RunSimulation,
   type RunSnapshot,
-  SwapLine,
   TaskRow,
   type TaskRowModel,
   runKnobs,

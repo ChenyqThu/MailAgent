@@ -32,27 +32,6 @@
   to { transform: rotate(360deg); }
 }
 
-/* 流光：背景位移（spec §8.11），高光用强调色，一周 = shimmer.period。 */
-.tk-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    rgb(var(--ink-fg-1)) 0%,
-    rgb(var(--ink-fg-1)) 38%,
-    rgb(var(--c-accent)) 50%,
-    rgb(var(--ink-fg-1)) 62%,
-    rgb(var(--ink-fg-1)) 100%
-  );
-  background-size: 300% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: tk-shimmer calc(var(--tok-shimmer-period) / var(--lab-speed, 1)) linear infinite;
-}
-@keyframes tk-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: 0% 0; }
-}
-
 /* 撤销倒计时条：一次性 CSS 动画，时长 = undo.duration。 */
 .tk-undo-bar {
   transform-origin: left center;

@@ -3,9 +3,9 @@
 
 import { CalendarClock, Check, Flag } from 'lucide-react'
 
+import { SwapLine } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
-import { SwapLine } from '../run/api'
 import { AGENDA, type AgendaItem } from './data'
 import { type DeadlineState, matterTitle } from './store'
 

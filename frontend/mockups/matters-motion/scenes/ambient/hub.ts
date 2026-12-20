@@ -9,8 +9,9 @@
 //
 // 纯 TypeScript，不依赖 React；React 侧用 useAmbientHub / useHubState（hooks.ts）。
 
+import type { AssistantState } from '@shared/agent-activity'
+
 import { type TaskStatus, decisionById } from '../../fixtures'
-import type { AssistantState } from '../../parts/AssistantMark'
 import type { DeckCard, DeckEvent, DeckStore } from '../deck/api'
 import { describeDrafts, draftsOf } from '../deck/api'
 import type { RunVariantId } from '../run/api'

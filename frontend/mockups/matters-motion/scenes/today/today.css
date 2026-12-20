@@ -47,7 +47,7 @@
 
 /* 演示「暂停」时页面冻结：牌堆的撤销倒计时条（一次性 CSS 动画）也停在原处 */
 [data-today-frozen='true'] .dk-undo-bar,
-[data-today-frozen='true'] .run-shimmer,
-[data-today-frozen='true'] .am-root * {
+[data-today-frozen='true'] [data-work-text] *,
+[data-today-frozen='true'] .aa-root * {
   animation-play-state: paused !important;
 }

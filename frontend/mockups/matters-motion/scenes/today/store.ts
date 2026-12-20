@@ -11,9 +11,10 @@
 // submitQuick / startProposals / setBriefing ……），演示没有另一套动画。
 // 纯 TypeScript，不依赖 React。
 
+import type { AssistantState } from '@shared/agent-activity'
+
 import type { AssistantTask, RunOutput } from '../../fixtures'
 import { matterById } from '../../fixtures'
-import type { AssistantState } from '../../parts/AssistantMark'
 import {
   type DeckCard,
   type DeckEvent,
@@ -382,9 +383,7 @@ export function createTodayStore(): TodayStore {
   const taskForQuestion = (decisionId: string): PageTask | undefined =>
     state.tasks.find((t) => {
       const snap = t.engine?.getSnapshot()
-      return (
-        snap?.run.needsMe === decisionId || snap?.run.steps.some((s) => s.decisionId === decisionId)
-      )
+      return snap?.run.steps.some((s) => s.decisionId === decisionId)
     }) ??
     // 已经答过（运行在继续）：按变体里问过的卡找
     state.tasks.find((t) =>
@@ -722,7 +721,7 @@ export function deriveTop(state: TodayState, deck: DeckState): TopStatus {
       doing++
       if (snap.phase === 'stalled') stuck++
       const focus = snap.focusIndex >= 0 ? snap.run.steps[snap.focusIndex] : undefined
-      if (focus?.work.startsWith('正在写')) drafting++
+      if (focus?.work?.startsWith('正在写')) drafting++
     }
   }
   if (waiting > 0)

@@ -3,8 +3,9 @@
 
 import { useEffect, useState } from 'react'
 
+import type { AssistantState } from '@shared/agent-activity'
+
 import { decisionById, type AssistantTask, type TaskStatus } from '../../../fixtures'
-import type { AssistantState } from '../../../parts/AssistantMark'
 import { useLabSequence } from '../../../lab'
 import type { RunSnapshot } from './engine'
 
@@ -39,10 +40,12 @@ export function runLine(snap: RunSnapshot): { line: string; tone: RunView['tone'
   if (!started) return { line: `还没有开始 · 共 ${total} 步`, tone: 'default' }
   if (phase === 'done') return { line: `已完成 · ${run.outputs.length} 份产出`, tone: 'default' }
   if (phase === 'failed' || phase === 'blocked') {
-    return { line: run.blocked ?? '受阻', tone: 'fail' }
+    const s = run.steps.find((x) => x.status === 'stopped' || x.status === 'failed')
+    return { line: s?.note ?? '受阻', tone: 'fail' }
   }
   if (phase === 'needs-me') {
-    const q = run.needsMe ? decisionById(run.needsMe)?.question : undefined
+    const id = run.steps.find((x) => x.status === 'needs-me')?.decisionId
+    const q = id ? decisionById(id)?.question : undefined
     return { line: q ?? '有一件事需要我', tone: 'strong' }
   }
   if (paused) {
@@ -54,8 +57,8 @@ export function runLine(snap: RunSnapshot): { line: string; tone: RunView['tone'
     return { line: s?.note ?? '这一步比预期久', tone: 'warn' }
   }
   const focus = snap.focusIndex >= 0 ? run.steps[snap.focusIndex] : undefined
-  if (focus) return { line: focus.work, tone: 'default' }
-  if (run.planned) return { line: `已拟出 ${total} 步，马上开始`, tone: 'default' }
+  if (focus) return { line: focus.work ?? '', tone: 'default' }
+  if (run.seq > 0) return { line: `已拟出 ${total} 步，马上开始`, tone: 'default' }
   return { line: '正在拟定步骤', tone: 'default' }
 }
 
@@ -97,7 +100,7 @@ export function useRunView(snap: RunSnapshot, doneHold = 2400): RunView {
     } else if (phase === 'stalled') {
       mark = 'stuck'
     } else {
-      mark = focus?.work.startsWith('正在写') ? 'drafting' : 'running'
+      mark = focus?.work?.startsWith('正在写') ? 'drafting' : 'running'
     }
   }
 

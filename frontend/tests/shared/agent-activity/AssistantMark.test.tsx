@@ -113,11 +113,11 @@ describe('八种状态', () => {
 })
 
 describe('循环认领', () => {
-  test('单独一个标记拿到循环：data-loop 为真，头像进动画档', () => {
+  test('单独一个标记拿到循环：data-loop 为真，头像不冻住；没传 alive 时表情仍是静态', () => {
     render(withEnv(live, <AssistantMark state="running" size={32} />))
     expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('true')
     const bot = screen.getByTestId('bot')
-    expect(bot.dataset.animated).toBe('true')
+    expect(bot.dataset.animated).toBe('false')
     expect(bot.dataset.botState).not.toBe('orbit')
   })
 
@@ -322,6 +322,135 @@ describe('循环认领只让活动状态参与', () => {
     expect(rootOf('b').dataset.loop).toBe('false')
     expect(rootOf('c').dataset.loop).toBe('false')
   })
+})
+
+describe('markLoop: manual（原型、演示页）', () => {
+  const manual: SharedMotionEnv = { ...live, markLoop: 'manual' }
+  const manualReduced: SharedMotionEnv = { ...reducedEnv, markLoop: 'manual' }
+  const loopOf = (id: string): string | undefined =>
+    screen.getByTestId(id).querySelector<HTMLElement>('.aa-root')!.dataset.loop
+  const two = (env: SharedMotionEnv, bStill = false): React.JSX.Element =>
+    withEnv(
+      env,
+      <>
+        <span data-testid="a">
+          <AssistantMark state="running" size={22} />
+        </span>
+        <span data-testid="b">
+          <AssistantMark state="running" size={32} still={bStill} />
+        </span>
+      </>
+    )
+
+  test('两个执行中的标记都在循环', () => {
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
+    render(two(manual))
+    expect(loopOf('a')).toBe('true')
+    expect(loopOf('b')).toBe('true')
+  })
+
+  test('传 still 的那个不循环，另一个照旧', () => {
+    render(two(manual, true))
+    expect(loopOf('a')).toBe('true')
+    expect(loopOf('b')).toBe('false')
+  })
+
+  test('减少动效时都不循环', () => {
+    render(two(manualReduced))
+    expect(loopOf('a')).toBe('false')
+    expect(loopOf('b')).toBe('false')
+  })
+
+  test('不占认领注册表：同屏 claim 下的标记照样拿到循环', () => {
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
+    render(
+      <>
+        {withEnv(
+          live,
+          <span data-testid="claim">
+            <AssistantMark state="running" size={22} />
+          </span>
+        )}
+        {withEnv(
+          manual,
+          <span data-testid="manual">
+            <AssistantMark state="running" size={22} />
+          </span>
+        )}
+      </>
+    )
+    expect(loopOf('claim')).toBe('true')
+    expect(loopOf('manual')).toBe('true')
+  })
+
+  test('休息状态不循环，但头像不冻住（静态档自己会眨眼，和原型原来一致）', () => {
+    render(withEnv(manual, <AssistantMark state="resting" size={22} />))
+    expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('false')
+    expect(screen.getByTestId('bot').dataset.botState).not.toBe('orbit')
+  })
+})
+
+describe('alive：头像表情显式声明才动', () => {
+  const manual: SharedMotionEnv = { ...live, markLoop: 'manual' }
+  const animated = (): string | undefined => screen.getByTestId('bot').dataset.animated
+
+  test('缺省：即使正在循环，头像也是静态的', () => {
+    render(withEnv(live, <AssistantMark state="running" size={32} />))
+    expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('true')
+    expect(animated()).toBe('false')
+  })
+
+  test.each([
+    ['claim', live],
+    ['manual', manual]
+  ] as [string, SharedMotionEnv][])('%s：alive 且正在循环时头像在动', (_, env) => {
+    render(withEnv(env, <AssistantMark state="running" size={32} alive />))
+    expect(animated()).toBe('true')
+  })
+
+  test.each([
+    ['claim', live],
+    ['manual', manual]
+  ] as [string, SharedMotionEnv][])('%s：alive 且休息时头像在动（会眨眼）', (_, env) => {
+    render(withEnv(env, <AssistantMark state="resting" size={32} alive />))
+    expect(animated()).toBe('true')
+    expect(screen.getByTestId('bot').dataset.botState).not.toBe('orbit')
+  })
+
+  test('claim：alive 但执行中没认领到循环时头像不动', () => {
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
+    render(
+      withEnv(
+        live,
+        <>
+          <span data-testid="first">
+            <AssistantMark state="running" size={22} alive />
+          </span>
+          <span data-testid="second">
+            <AssistantMark state="running" size={22} />
+          </span>
+        </>
+      )
+    )
+    const first = screen.getByTestId('first').querySelector<HTMLElement>('[data-testid="bot"]')!
+    expect(first.dataset.animated).toBe('false')
+  })
+
+  test.each(['resting', 'running'] as AssistantState[])(
+    '%s：alive 加 still、alive 加减少动效时都不动',
+    (state) => {
+      const { unmount } = render(
+        withEnv(live, <AssistantMark state={state} size={32} alive still />)
+      )
+      expect(animated()).toBe('false')
+      unmount()
+      render(withEnv(reducedEnv, <AssistantMark state={state} size={32} alive />))
+      expect(animated()).toBe('false')
+    }
+  )
 })
 
 describe('循环周期按动效环境换算', () => {

@@ -3,9 +3,11 @@
 // 减少动效：说明文字静态加粗，环静止，旁边写明「第 n / N 步」。
 // 触发就是「从头跑一遍」。两边各自一个引擎，速度一致。
 
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 
-import { StepList, runVariant, useRunSimulation } from '../../run/api'
+import { ActivityStepList } from '@shared/agent-activity'
+
+import { runVariant, useRunSimulation } from '../../run/api'
 import { type Bus, useBusEffect } from '../bus'
 
 const variant = runVariant('normal')
@@ -20,13 +22,17 @@ export function ShimmerDemo({ bus, side }: { bus: Bus; side: string }): React.JS
   }, [start])
 
   const done = snap.phase === 'done'
+  // 这一行只看清单：跑完也不收成摘要、不出产出卡片，所以完成后仍按进行中交给步骤流
+  const listRun = useMemo(
+    () => (snap.run.phase === 'done' ? { ...snap.run, phase: 'running' as const } : snap.run),
+    [snap.run]
+  )
   return (
     <div data-shimmer-demo={side}>
-      <StepList
-        steps={snap.run.steps}
-        defs={variant.script.steps}
-        focusId={snap.focusId}
-        runKey={`${variant.script.id}:${side}`}
+      <ActivityStepList
+        run={listRun}
+        claimKey={`${variant.script.id}:${side}`}
+        focusStepId={snap.focusId}
       />
       <p className="mt-1.5 border-t border-ink-border/40 pt-1.5 text-micro tabular-nums text-ink-fg-3">
         {done

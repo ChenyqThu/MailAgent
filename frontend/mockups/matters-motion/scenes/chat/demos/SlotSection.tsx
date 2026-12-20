@@ -18,6 +18,7 @@ import {
   Terminal
 } from 'lucide-react'
 
+import { StepIcon, type StepIconState } from '@shared/agent-activity'
 import { classifyTool, type ToolKind } from '@shared/components/chat/tool_steps'
 import { cn } from '@shared/lib/cn'
 import { ToolTraceCard } from '@shared/assistant/tools/generic/ToolTraceCard'
@@ -28,9 +29,7 @@ import {
   formatToolDisplayTitle
 } from '@shared/assistant/tools/toolNarration'
 
-import { StepIcon, type StepIconState } from '../../../parts/StepIcon'
 import { useLabMotion, useReplay } from '../../../lab'
-import { useChatLocale } from '../host'
 import { Stopwatch } from '../replicas'
 import { useStepper } from '../stepper'
 import { Caption, Compare, Pane, Section, StepBar, Toggle } from '../ui'
@@ -196,7 +195,11 @@ function StatusSlotAfter({
         exit={{ opacity: reducedSwap === 'fade' ? 0 : 1 }}
         transition={reducedSwap === 'fade' ? m.fade : m.instant}
       >
-        {state !== null ? <StepIcon state={state} size={14} /> : <EndIcon tone={tone} />}
+        {state !== null ? (
+          <StepIcon state={state} className="h-3.5 w-3.5" />
+        ) : (
+          <EndIcon tone={tone} />
+        )}
       </motion.span>
     </AnimatePresence>
   ) : (
@@ -208,7 +211,7 @@ function StatusSlotAfter({
         animate={{ opacity: state !== null ? 1 : 0 }}
         transition={m.tween('morph')}
       >
-        <StepIcon state={state ?? 'done'} size={14} />
+        <StepIcon state={state ?? 'done'} className="h-3.5 w-3.5" />
       </motion.span>
       <motion.span
         className="col-start-1 row-start-1 grid place-items-center"
@@ -298,7 +301,6 @@ function RowAfter({
 export function SlotSection(): React.JSX.Element {
   const st = useStepper([2200, 2200, 2200, 2200, 1500])
   useReplay(st.play)
-  const zh = useChatLocale()
   const [reducedSwap, setReducedSwap] = useState<ReducedSwap>('fade')
   const tones = useMemo(() => CARDS.map((c, i) => toneAt(c, i, st.step)), [st.step])
 
@@ -327,29 +329,20 @@ export function SlotSection(): React.JSX.Element {
       <Compare
         left={
           <Pane side="now" title="现在" badge="真实组件" minHeight={230}>
-            {zh && (
-              <div key={st.epoch}>
-                {CARDS.map((c, i) => (
-                  <ToolTraceCard key={c.id} {...traceProps(c, tones[i] ?? 'live')} />
-                ))}
-              </div>
-            )}
+            <div key={st.epoch}>
+              {CARDS.map((c, i) => (
+                <ToolTraceCard key={c.id} {...traceProps(c, tones[i] ?? 'live')} />
+              ))}
+            </div>
           </Pane>
         }
         right={
           <Pane side="after" title="改后" badge="照抄外壳，图标是原型部件" minHeight={230}>
-            {zh && (
-              <div key={st.epoch}>
-                {CARDS.map((c, i) => (
-                  <RowAfter
-                    key={c.id}
-                    card={c}
-                    tone={tones[i] ?? 'live'}
-                    reducedSwap={reducedSwap}
-                  />
-                ))}
-              </div>
-            )}
+            <div key={st.epoch}>
+              {CARDS.map((c, i) => (
+                <RowAfter key={c.id} card={c} tone={tones[i] ?? 'live'} reducedSwap={reducedSwap} />
+              ))}
+            </div>
           </Pane>
         }
       />

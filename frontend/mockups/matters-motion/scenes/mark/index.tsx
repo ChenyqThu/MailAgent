@@ -1,10 +1,11 @@
 // 助手标记场景（spec §8.2、§8.6）：状态矩阵、切换演练区、三处上下文、托盘图标。
-// 标记本体在 parts/AssistantMark，托盘图标在 parts/TrayGlyph；这里只做展示。
+// 标记本体是产品的共享组件 @shared/agent-activity，托盘图标在 parts/TrayGlyph；这里只做展示。
 
 import { useMemo, useState } from 'react'
 
+import type { AssistantState } from '@shared/agent-activity'
+
 import { type SceneMeta } from '../../lab'
-import type { AssistantState } from '../../parts/AssistantMark'
 import { MenuBarContext, PageTop, TaskRows } from './Contexts'
 import { Drill, type DemoState } from './Drill'
 import { Matrix } from './Matrix'

@@ -31,10 +31,10 @@
 vite.config.ts   base './'，outDir 本目录 dist，端口 5210
 tsconfig.json
 index.html       <title> 下一行是 claude:search 描述
-main.tsx         启动：读托管热数据 / localStorage → 应用主题 → 渲染外壳
+main.tsx         启动：读托管热数据 / localStorage → 应用主题 → 界面语言切到中文 → 渲染外壳
 mockup.css       外壳样式（lab-*）
 lab/             外壳与运行时。场景只从 lab/index.ts 引入
-parts/           跨场景复用的部件：AssistantMark、StepIcon、TrayGlyph
+parts/           跨场景复用的部件：AssistantMark（状态名和旋钮）、TrayGlyph、SharedMotionBridge
 fixtures/        假数据：事项、决策卡、执行脚本、晨报、任务
 scenes/<id>/     一个场景一个目录：today（今天 · 工作台）、deck、run、mark、ambient、rhythm、reduced、tokens（写法范例）
 ```
@@ -256,34 +256,23 @@ GSAP 的全局时间轴只有一条，所以子树速度只能经 `m.gsapSec()` 
 
 ## 部件
 
-### `parts/AssistantMark`
+### 助手标记、步骤图标、步骤流：用产品的共享组件
 
-助手标记：复用产品的 `BotAvatar`，外面加一层按状态变化的小指示。切换状态时标记本身不移动，指示画在尺寸框外的绝对定位层。
+助手标记 `AssistantMark` / `MarkLabel`、步骤图标 `StepIcon`、步骤流 `ActivityStepList`、产出卡片 `OutputCard`、换句 `SwapLine`
+都从 `@shared/agent-activity` 引入（产品代码 `frontend/src/shared/agent-activity/`，样式 `agent-activity.css` 经 `index.css` 引入），原型不再自带一份。
 
 ```tsx
-import { AssistantMark, ASSISTANT_STATES, ASSISTANT_STATE_NAME, type AssistantState } from '../../parts/AssistantMark'
+import { AssistantMark, StepIcon, type AssistantState } from '@shared/agent-activity'
 
 <AssistantMark state="running" size={22} label="正在整理材料" count={2} />
+<StepIcon state="running" className="h-7 w-7" />
 ```
 
-| prop | 类型 | 默认 | 说明 |
-|---|---|---|---|
-| `state` | `'resting' \| 'checking' \| 'running' \| 'drafting' \| 'waiting' \| 'done' \| 'stuck' \| 'error'` | 必填 | 休息 / 在看 / 在做 / 在写 / 等我 / 做完 / 卡住 / 出错 |
-| `size` | `16 \| 22 \| 32 \| 48` | 22 | 头像边长 |
-| `label` | `string` | — | 右侧文字，换字时上移 6 px 交替 |
-| `count` | `number` | — | 只在 `waiting` 且尺寸大于 16 时显示为计数胶囊 |
-| `alive` | `boolean` | false | 让 BotAvatar 自己的表情引擎动起来（默认静态，避免抢戏） |
-| `className` | `string` | — | |
-
-各状态的指示：在看 = 呼吸环，在做 = 转动的弧，在写 = 彩点 + 头像轻晃，等我 = 强调色点或计数，
-做完 = 勾徽标（描线），卡住 = 虚线环，出错 = 失败色环。减少动效时只淡入淡出，不转、不呼吸。
-指示的挖空描边色用 `--am-cutout` 设置（默认是应用底色 ink-0），放在卡片等别的底色上时覆盖它，例如 `style={{ '--am-cutout': 'rgb(var(--ink-2))' }}`。
-
-### `parts/StepIcon`
-
-步骤状态图标：`import { StepIcon, STEP_ICON_STATES, STEP_ICON_NAME } from '../../parts/StepIcon'`，
-`<StepIcon state="todo" | "running" | "stuck" | "done" | "waiting" | "stopped" | "failed" size={16} />`，
-之间用 `morph` 令牌变形（圆 → 环 → 勾）。run 场景的步骤清单和令牌图鉴都用它。
+- `AssistantMark` 的 `size`（16、22、32、48）必填；`still` 让它停在静帧。循环由标记自己在全页认领，只有 checking、running、drafting 参与，同一时刻最多一个。
+- `StepIcon` 固定 16 px，要别的尺寸用 `className` 给宽高。
+- 标记的挖空描边色用 `--aa-cutout` 设置，放在卡片等别的底色上时覆盖它，例如 `style={{ '--aa-cutout': 'rgb(var(--ink-2))' }}`。
+- 动效环境由 `parts/SharedMotionBridge` 提供：外壳在每个场景外面挂一层（减少动效、播放速度、12 个令牌、标记旋钮、运行旋钮都从实验台取），`reduced` 场景的左右两栏各挂一层。
+- `parts/AssistantMark` 只剩原型自己用的状态名（`ASSISTANT_STATES`、`ASSISTANT_STATE_NAME`、`assistantLabel`）和标记旋钮 `markKnobs`。
 
 ### `parts/TrayGlyph`
 
@@ -312,13 +301,13 @@ import { AssistantMark, ASSISTANT_STATES, ASSISTANT_STATE_NAME, type AssistantSt
 组合时从下面这些出口引入，先读对应文件的类型和注释，再读那个场景的 `index.tsx` 看用法。
 
 - **决策牌堆**：`scenes/deck/api.ts`。状态机 `createDeckStore` / `useDeck` / `useDeckState` / `useDeckEvents`（数据驱动和真人操作走同一批方法：`append`、`primary`、`choose`、`setAside`、`confirm`、`undo`、`stopRest` 等）；界面 `DecisionDeck`（`density: 'full' | 'compact'`，同屏多副牌时 `keyboard` 只给一副开）、`DeckHeader`、`DecisionCardView`、`UndoBar`、`UndoTray`、`handleDeckKey`；数据 `DECK_CARDS`、`ARRIVALS`。
-- **运行可视化**：`scenes/run/api.ts`。`useRunSimulation(variant, options)`（`start`、`pause`、`resume`、`answer`、事件回调 `onNeedsMe`、`onDone` 等）和不依赖 React 的 `RunEngine`；组件 `RunPanel`（`chrome={false}` 可嵌进任务行；`onGoAnswer` 让步骤上的「去回答」交给页面处理）、`TaskRow`（根节点是 `<li>`；`markStill` 让行里的标记静帧）、`StepList`、`OutputCard`、`WashField`、`MatterInfoCard`、`SwapLine`；`useRunView`；全页流光认领 `useShimmerClaim`；旋钮 `runKnobs`。
+- **运行可视化**：`scenes/run/api.ts`。`useRunSimulation(variant, options)`（`start`、`pause`、`resume`、`answer`、事件回调 `onNeedsMe`、`onDone` 等）和不依赖 React 的 `RunEngine`（脚本事件经 `sim/activity.ts` 换成共享层的事件，快照是共享层的 `ActivityRun`）；组件 `RunPanel`（`chrome={false}` 可嵌进任务行；`onGoAnswer` 让步骤上的「去回答」交给页面处理）、`TaskRow`（根节点是 `<li>`；`markStill` 让行里的标记静帧）、`WashField`、`MatterInfoCard`；`useRunView`；旋钮 `runKnobs`。步骤流、产出卡片、换句用 `@shared/agent-activity`。
 - **简报和节奏**：`scenes/rhythm/exports.ts`。`BriefingBar`（晨间简报和补课，展开与显现都可受控；`count` 用外部的数覆盖条上的计数，`hideMark` 在页面已有全局标记时不再放标记）、`BriefingPushDown`（要和简报条放在同一个 `LayoutGroup` 里）、`Reveal` / `RevealSegment`、`useStagger` / `StaggerItem` / `useStaggeredValue`（第 6 项起与第 5 项同时到位，列表错开统一用这个）、`CountSwap` / `ProgressCount`。
-- **助手标记**：`parts/AssistantMark`。可选 props：`still`（静帧，列表里非焦点的标记都加上）、`autoRest` 和 `onRest`（完成后自己回到休息）；另有 `MarkLabel`、`assistantLabel(state, { count, detail })`。
+- **助手标记**：`@shared/agent-activity` 的 `AssistantMark`。可选 props：`still`（静帧，列表里非焦点的标记都加上）、`autoRest` 和 `onRest`（完成后自己回到休息）；另有 `MarkLabel`。原型的 `parts/AssistantMark` 提供 `assistantLabel(state, { count, detail })`。
 - **托盘图标**：`parts/TrayGlyph`。
-- **步骤图标**：`parts/StepIcon`。
+- **步骤图标**：`@shared/agent-activity` 的 `StepIcon`。
 
-组合时要守住的三条全页规则：流光最多一处（用 `useShimmerClaim`）；循环中的助手标记最多一处（其余加 `still`）；接收键盘的牌堆最多一副。
+组合时要守住的三条全页规则：流光最多一处（`@shared/agent-activity` 的 `useShimmerClaim`，步骤流已内置）；循环中的助手标记最多一处（其余加 `still`）；接收键盘的牌堆最多一副。
 
 ## 「今天 · 工作台」（`scenes/today`，`#today`）
 
@@ -364,7 +353,7 @@ import { AssistantMark, ASSISTANT_STATES, ASSISTANT_STATE_NAME, type AssistantSt
 | `DECISION_KIND_LABEL`、`DECISION_EXITS`、`STALE_PRIMARY` | 类型中文名、每种类型的出口动作、过期卡的主按钮 |
 | `RUN_REVIEW_PREP` | 执行脚本「准备周四的方案评审」：5 步，前 3 步并行，约 12.9 s 结束 |
 | `RUN_REVIEW_PREP_ASK`、`RUN_REVIEW_PREP_STUCK` | 中途问我（6.4 s 处等 `dc-run-board`，带 `resume`）、卡住（10.5 s 停滞，15.5 s 阻塞） |
-| `initialRunState`、`reduceRun`、`answerRun`、`runStateAt`、`focusStep`、`shiftEvents` | 把事件流折叠成状态的纯函数：`runStateAt(script, ms)` 直接得到某一时刻的状态，适合配合 `useLabSequence` 回放 |
+| `shiftEvents` | 把一段事件整体平移（例如把 `resume` 接到作答时刻之后）。事件归并用共享层的 `reduceActivity`，见 `scenes/run/sim/activity.ts` |
 | `MORNING_BRIEFING`、`CATCH_UP` | 晨报、离开后的补课（5 条） |
 | `TASKS`、`ACTIVE_TASKS`、`TASK_STATUS_LABEL` | 10 个助手任务，覆盖全部 8 种生命线状态 |
 | `formatAgo(分钟)` | 「刚刚」「12 分钟前」「3 小时前」「2 天前」 |
@@ -388,7 +377,7 @@ import { AssistantMark, ASSISTANT_STATES, ASSISTANT_STATE_NAME, type AssistantSt
 
 ## 动效规矩
 
-- 只动 `transform` 和 `opacity`。扫光用 `background-position`。
+- 只动 `transform` 和 `opacity`。流光用产品共享的 `ShimmerText`（字形高光，也是 transform 驱动）。
 - 动画进行中按键立刻生效：再按一次直接跳到终态（motion 的 `controls.complete()`、GSAP 的 `tl.progress(1)`），
   再处理新的输入，不排队等动画播完。
 - 托管页限制：路由只用 `#名字`；不用 alert / confirm / prompt / 下载；剪贴板只在点击处理里调用并 catch；

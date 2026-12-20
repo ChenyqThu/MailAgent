@@ -15,14 +15,8 @@ export {
   RUN_REVIEW_PREP_ASK,
   RUN_REVIEW_PREP_STUCK,
   RUN_SCRIPTS,
-  initialRunState,
-  reduceRun,
-  answerRun,
-  runStateAt,
-  focusStep,
   shiftEvents
 } from './run'
-export type { RunState, RunStepState, RunStepStatus, RunToolCall } from './run'
 export { MORNING_BRIEFING, CATCH_UP } from './briefing'
 export { TASKS, ACTIVE_TASKS, TASK_STATUS_LABEL } from './tasks'
 

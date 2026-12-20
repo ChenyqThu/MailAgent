@@ -45,6 +45,8 @@ export interface SharedMotion {
   readonly mark: SharedMotionEnv['mark']
   readonly stepIcon: SharedMotionEnv['stepIcon']
   readonly run: SharedMotionEnv['run']
+  /** 助手标记的循环方式，环境没给时按 claim */
+  readonly markLoop: NonNullable<SharedMotionEnv['markLoop']>
   /** 弹簧：刚度 ×速度²、阻尼 ×速度、质量不变 */
   spring(name: SpringTokenName, opts?: SpringOpts): Transition
   /** 补间：时长 ÷速度。传令牌名用令牌的时长和曲线，传数字则是毫秒 */
@@ -121,6 +123,7 @@ export function resolveSharedMotion(env: SharedMotionEnv): SharedMotion {
     mark: env.mark,
     stepIcon: env.stepIcon,
     run: env.run,
+    markLoop: env.markLoop ?? 'claim',
     spring,
     tween,
     dealDelay,

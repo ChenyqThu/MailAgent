@@ -171,6 +171,11 @@ export interface AssistantMarkProps {
   count?: number
   /** 静帧：不循环。认领循环失败时组件自己也会按静帧渲染 */
   still?: boolean
+  /**
+   * 让头像自己的表情动起来（休息时偶尔眨眼）。默认 false，头像静态。
+   * 一页里只给代表助手本人的那一个标记；新增位点要过性能评估（BotAvatar 的 animated 本来就有这条要求）。
+   */
+  alive?: boolean
   /** done 停留后自动回到 resting */
   autoRest?: boolean
   onRest?: () => void
@@ -195,6 +200,11 @@ export interface ActivityStepListProps {
   collapseWhenDone?: boolean
   /** 单个步骤下面插入的内容（例如原型里的回答预览） */
   renderStepExtra?: (step: ActivityStep) => ReactNode
+  /**
+   * 外面已经算好的焦点步骤（例如同一页别处还要显示「第 n 步」，两处要是同一步）。
+   * 传了就用它；不传由组件自己按 run.focusDwell 派生；null 表示现在没有焦点步骤。
+   */
+  focusStepId?: string | null
   className?: string
 }
 
@@ -241,4 +251,11 @@ export interface SharedMotionEnv {
   mark: AssistantMarkTuning
   stepIcon: StepIconTuning
   run: ActivityRunTuning
+  /**
+   * 助手标记怎么决定循环，缺省 claim。
+   * claim：全页只让最晚认领的一个标记循环（产品缺省）。
+   * manual：不认领；没传 still、没有减少动效、状态是查看中/执行中/写稿中的标记都循环，
+   * 由调用方自己用 still 管「同一时刻只有一处在动」，给原型和演示页用。
+   */
+  markLoop?: 'claim' | 'manual'
 }

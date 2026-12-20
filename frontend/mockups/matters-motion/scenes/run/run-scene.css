@@ -4,7 +4,7 @@
 /* 卡片底色：和图鉴的 TokenCard 同一套（亮色 ink-3，暗色 ink-2）；助手标记的挖空描边色跟着走 */
 .run-surface {
   --run-surface: rgb(var(--ink-3));
-  --am-cutout: var(--run-surface);
+  --aa-cutout: var(--run-surface);
 }
 .dark .run-surface {
   --run-surface: rgb(var(--ink-2));
@@ -15,31 +15,12 @@
 }
 .dark .run-frame { border-color: rgb(var(--ink-border) / 0.4); }
 
-/* 流光：背景位移（spec §8.11）。同一时刻全页只有一处挂这个类（见 sim/shimmer.ts）。
- * 元素是 inline-block + fit-content，渐变铺在文字宽度上；高光用强调色，一周 = shimmer.period。 */
-.run-shimmer {
-  display: inline-block;
-  max-width: 100%;
-  background-image: linear-gradient(
-    90deg,
-    rgb(var(--ink-fg-1)) 0%,
-    rgb(var(--ink-fg-1)) 38%,
-    rgb(var(--c-accent)) 50%,
-    rgb(var(--ink-fg-1)) 62%,
-    rgb(var(--ink-fg-1)) 100%
-  );
-  background-size: 300% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: run-shimmer calc(var(--tok-shimmer-period) / var(--lab-speed, 1)) linear infinite;
+/* 运行被暂停：步骤图标的环和工作说明上的流光（共享步骤流的 ShimmerText）停在原地 */
+[data-run-paused='true'] .aa-si-arc,
+[data-run-paused='true'] [data-work-text] .shimmer-text-win,
+[data-run-paused='true'] [data-work-text] .shimmer-text-hi {
+  animation-play-state: paused !important;
 }
-@keyframes run-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: 0% 0; }
-}
-/* 运行被暂停：流光停在原地 */
-[data-run-paused='true'] .run-shimmer { animation-play-state: paused; }
 
 /* 窄舞台：事项卡放在运行面板下方（字段两列），宽舞台：放右侧（字段一列） */
 .run-scene { container-type: inline-size; }

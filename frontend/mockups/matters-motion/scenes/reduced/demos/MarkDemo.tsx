@@ -5,16 +5,12 @@
 
 import { useState } from 'react'
 
+import { AssistantMark, type AssistantState } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { useLabMotion } from '../../../lab'
 
-import {
-  ASSISTANT_STATES,
-  ASSISTANT_STATE_NAME,
-  AssistantMark,
-  type AssistantState
-} from '../../../parts/AssistantMark'
+import { ASSISTANT_STATES, ASSISTANT_STATE_NAME } from '../../../parts/AssistantMark'
 import { type Bus, useBusEffect } from '../bus'
 
 /** 每种状态的一句话：它在动效下做什么、靠什么区分 */

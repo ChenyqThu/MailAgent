@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
+import type { AssistantState } from '@shared/agent-activity'
+
 import { useKnobs } from '../../lab'
-import type { AssistantState } from '../../parts/AssistantMark'
 import type { TrayState } from '../../parts/TrayGlyph'
 import {
   type DeckEntry,

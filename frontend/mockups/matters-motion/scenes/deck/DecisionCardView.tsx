@@ -28,6 +28,7 @@ import {
   TriangleAlert
 } from 'lucide-react'
 
+import { AssistantMark, OutputCard } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import {
@@ -39,8 +40,6 @@ import {
   formatAgo
 } from '../../fixtures'
 import { useLabMotion } from '../../lab'
-import { AssistantMark } from '../../parts/AssistantMark'
-import { OutputCard } from '../run/OutputCard'
 import {
   type DeckCard,
   EXIT_ASK,

@@ -1,8 +1,9 @@
 // 步骤流：每步一个状态图标；进行中的步骤带一行工作说明，最近有动静的那一步的说明有流光。
 // 完成后清单按发牌的错开间隔淡出，收成一行摘要，产出卡片依次出场；摘要可以点开再看一遍步骤。
 //
-// 流光只有一处：焦点步骤由快照派生（latestRunningStep，并带最短停留），再经 useShimmerClaim 在全页范围内认领，
-// 所以多个清单同时存在时也只有一处在闪。减少动效：说明静态加粗，写明「第 n / N 步」，环不转，不认领流光。
+// 流光只有一处：焦点步骤由快照派生（latestRunningStep，并带最短停留；外面算好了可经 focusStepId 传入），
+// 再经 useShimmerClaim 在全页范围内认领，所以多个清单同时存在时也只有一处在闪。
+// 减少动效：说明静态加粗，写明「第 n / N 步」，环不转，不认领流光。
 // 组件不持有运行状态，只持有焦点、折叠展开这些显示层状态。步骤标题、工作说明、工具结果等一律按纯文本渲染。
 
 import { useEffect, useId, useRef, useState } from 'react'
@@ -414,10 +415,12 @@ export function ActivityStepList({
   onOpenOutput,
   collapseWhenDone = true,
   renderStepExtra,
+  focusStepId,
   className
 }: ActivityStepListProps): React.JSX.Element {
   const m = useSharedMotion()
-  const focusId = useFocusStepId(run, m.ms(m.run.focusDwell))
+  const derivedFocusId = useFocusStepId(run, m.ms(m.run.focusDwell))
+  const focusId = focusStepId === undefined ? derivedFocusId : focusStepId
   const done = run.phase === 'done'
   // 没有总结就没有可收成的一行，完成后清单保持展开
   const collapsing = collapseWhenDone && !!run.summary

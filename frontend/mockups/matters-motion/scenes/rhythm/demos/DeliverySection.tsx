@@ -5,10 +5,10 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Moon, Monitor } from 'lucide-react'
 
+import { AssistantMark } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { useKnobs, useLabMotion } from '../../../lab'
-import { AssistantMark } from '../../../parts/AssistantMark'
 import { CountSwap } from '../CountSwap'
 import {
   OUTCOMES,
@@ -98,7 +98,7 @@ function Schematic({
               <AssistantMark
                 state={outcome.tray === 'dot' ? 'waiting' : 'resting'}
                 size={16}
-                className="[--am-cutout:rgb(var(--ink-3))] dark:[--am-cutout:rgb(var(--ink-2))]"
+                className="[--aa-cutout:rgb(var(--ink-3))] dark:[--aa-cutout:rgb(var(--ink-2))]"
               />
               <AnimatePresence>
                 {outcome.tray === 'badge' ? (
@@ -191,7 +191,7 @@ function Schematic({
               <AssistantMark
                 state="waiting"
                 size={16}
-                className="[--am-cutout:rgb(var(--ink-3))] dark:[--am-cutout:rgb(var(--ink-4))]"
+                className="[--aa-cutout:rgb(var(--ink-3))] dark:[--aa-cutout:rgb(var(--ink-4))]"
               />
               <span className="truncate text-micro text-ink-fg">1 件事需要我</span>
             </motion.div>

@@ -6,12 +6,11 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown } from 'lucide-react'
 
+import { AssistantMark, SwapLine, type SwapTone } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { TASK_STATUS_LABEL, type TaskStatus } from '../../fixtures'
 import { useLabMotion } from '../../lab'
-import { AssistantMark } from '../../parts/AssistantMark'
-import { SwapLine, type SwapTone } from './SwapLine'
 import type { TaskRowModel } from './sim/view'
 
 export type { TaskRowModel }
@@ -76,7 +75,7 @@ export function TaskRow({
           interactive && 'transition-colors hover:bg-ink-fg/5'
         )}
       >
-        <span className="grid w-[22px] shrink-0 place-items-center" style={{ ['--am-cutout' as string]: 'rgb(var(--ink-0))' }}>
+        <span className="grid w-[22px] shrink-0 place-items-center" style={{ ['--aa-cutout' as string]: 'rgb(var(--ink-0))' }}>
           <AssistantMark state={task.mark} size={22} count={task.count} still={markStill} />
         </span>
         <span className="w-[210px] shrink-0 truncate text-meta font-medium text-ink-fg">

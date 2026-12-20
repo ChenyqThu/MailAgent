@@ -103,7 +103,7 @@ export default function TokensScene(): React.JSX.Element {
         </TokenCard>
         <TokenCard
           name="shimmer"
-          tech="CSS 循环 · 背景位移"
+          tech="共享 ShimmerText · 字形高光"
           reducedNote="文字静态加粗，环静止，写明「第 2 / 5 步」"
         >
           {() => <ShimmerDemo />}

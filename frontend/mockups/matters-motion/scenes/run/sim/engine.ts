@@ -1,4 +1,5 @@
 // 模拟运行引擎：按 fixtures 里的运行脚本回放，时间走实验台的速度。
+// 脚本事件经适配层（activity.ts）换成共享层的事件，由 reduceActivity 归并成 ActivityRun。
 //
 // - 虚拟时钟：每帧 clock += 真实帧间隔 × 速度。改速度、暂停、窗口不可见，都只是时钟少走或不走，
 //   不需要重排定时器。脚本里的 at 是 1× 毫秒，clock 也是 1× 毫秒。
@@ -9,15 +10,14 @@
 //   焦点那一步结束或停下时立即换。
 
 import {
-  answerRun,
-  initialRunState,
-  reduceRun,
-  shiftEvents,
-  type RunEvent,
-  type RunOutput,
-  type RunState,
-  type RunStepState
-} from '../../../fixtures'
+  pickFocusStepId,
+  reduceActivity,
+  type ActivityEvent,
+  type ActivityRun
+} from '@shared/agent-activity'
+
+import { shiftEvents, type RunEvent, type RunOutput } from '../../../fixtures'
+import { failLastCall, initialActivityRun, toActivityEvent } from './activity'
 import type { RunVariant } from './variants'
 
 /** 每个工具调用至少显示的时长（spec §8.5），1× 毫秒 */
@@ -37,8 +37,8 @@ export type RunPhase =
 
 export interface RunSnapshot {
   variant: RunVariant
-  /** 事件折叠后的状态（fixtures 的 reduceRun） */
-  run: RunState
+  /** 事件归并后的快照（共享层的 reduceActivity） */
+  run: ActivityRun
   phase: RunPhase
   /** 已开始（含已结束） */
   started: boolean
@@ -93,24 +93,20 @@ export function normalizeEvents(events: readonly RunEvent[], minMs: number): Run
   return out.map((x) => x.e)
 }
 
-function derivePhase(started: boolean, run: RunState, variant: RunVariant): RunPhase {
+/** 共享层的阶段换回原型的叫法：受阻在原型里叫 blocked；已开始但还没收到事件算进行中 */
+function derivePhase(started: boolean, run: ActivityRun): RunPhase {
   if (!started) return 'idle'
-  if (run.done) return 'done'
-  if (run.blocked) return variant.failure === 'error' ? 'failed' : 'blocked'
-  if (run.needsMe) return 'needs-me'
-  if (run.steps.some((s) => s.status === 'stalled')) return 'stalled'
-  return 'running'
+  if (run.phase === 'idle') return 'running'
+  if (run.phase === 'stopped') return 'blocked'
+  return run.phase
 }
 
-/** 最近有输出的进行中步骤；时间相同取靠前的 */
-function latestRunning(run: RunState): RunStepState | null {
-  let best: RunStepState | null = null
-  for (const s of run.steps) {
-    if (s.status !== 'running') continue
-    if (!best || s.lastActivity > best.lastActivity) best = s
-  }
-  return best
+/** 序号由适配层按 run.seq + 1 编，同一个引擎里不会出现重复、跳号或别的运行的事件 */
+function apply(run: ActivityRun, e: ActivityEvent): ActivityRun {
+  return reduceActivity(run, e).run
 }
+
+let runCount = 0
 
 const TERMINAL: readonly RunPhase[] = ['done', 'blocked', 'failed', 'needs-me']
 
@@ -239,16 +235,25 @@ export class RunEngine {
   /** 告知「已回答」：清掉「需要我」，接着播脚本的 resume 部分。 */
   answer(): void {
     const { run, started } = this.snap
-    if (!started || !run.needsMe) return
-    const step = run.steps.find((s) => s.status === 'needs-me') ?? null
-    const decisionId = run.needsMe
-    this.snap = { ...this.snap, run: answerRun(run) }
+    const step = run.steps.find((s) => s.status === 'needs-me')
+    if (!started || !step) return
+    const decisionId = step.decisionId ?? null
+    this.snap = {
+      ...this.snap,
+      run: apply(run, {
+        runId: run.id,
+        seq: run.seq + 1,
+        at: this.clock,
+        type: 'step-resume',
+        stepId: step.id
+      })
+    }
     const resume = this.snap.variant.script.resume ?? []
     this.queue = normalizeEvents(shiftEvents(resume, this.clock), this.minToolMs)
     this.cursor = 0
     this.updateFocus()
-    this.set({ phase: derivePhase(true, this.snap.run, this.snap.variant) })
-    this.emit({ type: 'answered', stepId: step?.id ?? null, decisionId })
+    this.set({ phase: derivePhase(true, this.snap.run) })
+    this.emit({ type: 'answered', stepId: step.id, decisionId })
     this.ensureLoop()
   }
 
@@ -262,7 +267,7 @@ export class RunEngine {
   private fresh(variant: RunVariant, epoch: number): RunSnapshot {
     return {
       variant,
-      run: initialRunState(variant.script),
+      run: initialActivityRun(variant.script, `${variant.script.id}#${++runCount}`),
       phase: 'idle',
       started: false,
       paused: false,
@@ -320,8 +325,8 @@ export class RunEngine {
 
   /** 把时钟之前的事件全部折进状态，并按需更新焦点、发事件 */
   private advance(): void {
-    const before = this.snap
-    let run = before.run
+    let run = this.snap.run
+    const failure = this.snap.variant.failure === 'error'
     const fired: RunSimEvent[] = []
     let changed = false
     while (this.cursor < this.queue.length && this.queue[this.cursor]!.at <= this.clock) {
@@ -336,8 +341,8 @@ export class RunEngine {
           continue
         }
       }
-      const prev = run
-      run = reduceRun(run, ev)
+      run = apply(run, toActivityEvent(run, ev, this.snap.variant.script, failure))
+      if (ev.type === 'step-blocked' && failure) run = failLastCall(run, ev.step)
       changed = true
       switch (ev.type) {
         case 'step-start':
@@ -354,13 +359,13 @@ export class RunEngine {
           break
         case 'step-blocked':
           fired.push(
-            this.snap.variant.failure === 'error'
+            failure
               ? { type: 'failed', stepId: ev.step, reason: ev.reason }
               : { type: 'blocked', stepId: ev.step, reason: ev.reason }
           )
           break
         case 'run-done':
-          fired.push({ type: 'done', summary: ev.summary, outputs: prev.outputs, elapsed: ev.at })
+          fired.push({ type: 'done', summary: ev.summary, outputs: run.outputs, elapsed: ev.at })
           break
         default:
           break
@@ -369,7 +374,7 @@ export class RunEngine {
     if (changed) this.snap = { ...this.snap, run }
     const focusChanged = this.updateFocus()
     if (changed || focusChanged) {
-      this.set({ phase: derivePhase(true, this.snap.run, this.snap.variant) })
+      this.set({ phase: derivePhase(true, this.snap.run) })
     }
     for (const e of fired) this.emit(e)
   }
@@ -384,13 +389,7 @@ export class RunEngine {
   /** 更新流光焦点，返回是否变了 */
   private updateFocus(): boolean {
     const { run, focusId } = this.snap
-    const cand = latestRunning(run)
-    const cur = focusId ? run.steps.find((s) => s.id === focusId) : undefined
-    const curValid = cur?.status === 'running'
-    let next = focusId
-    if (!cand) next = null
-    else if (!curValid) next = cand.id
-    else if (cand.id !== cur.id && this.clock - this.focusSince >= this.focusDwell) next = cand.id
+    const next = pickFocusStepId(run, focusId, this.clock - this.focusSince, this.focusDwell)
     if (next === focusId) return false
     this.focusSince = this.clock
     this.snap = {

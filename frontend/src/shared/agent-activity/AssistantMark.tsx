@@ -10,8 +10,11 @@
 // 动效只动 transform 和 opacity。例外：勾的描线用 pathLength（和 StepIcon 一样，只重绘不触发布局）。
 // 时长和弹簧：位置/缩放走 swap 弹簧，透明度走 morph 补间，循环时长来自环境的 mark 参数。
 //
-// 循环：全页最多一个标记在循环（转动、呼吸、摆动、眨眼），由 useMarkLoopClaim 认领；没认领到的按静帧渲染。
-// 只有查看中、执行中、写稿中三个状态参与认领；其余五个状态一律静帧（头像不眨眼）。
+// 循环：缺省（动效环境的 markLoop 为 claim）全页最多一个标记在循环（转动、呼吸、摆动），由 useMarkLoopClaim 认领；
+// 没认领到的按静帧渲染。只有查看中、执行中、写稿中三个状态参与认领；其余五个状态没有循环（头像不眨眼）。
+// markLoop 为 manual（原型、演示页）时不认领：没有 still、没有减少动效、状态是那三个之一的标记都循环，
+// 头像只在 still 或减少动效时冻住，「同一时刻只有一处在动」由调用方自己用 still 管。
+// 头像自己的表情（alive）：默认静态，显式传 alive 才动，休息时也会偶尔眨眼；still、减少动效时不动。
 // 减少动效：所有运动去掉（环不转、不呼吸，不眨眼，不摆动，不弹，不位移），只剩 120 ms 的淡入淡出；
 // 八种状态靠形状区分：无 / 细环 / 粗弧 / 笔 / 圆点 / 勾 / 虚线环 / 警示三角。
 
@@ -369,6 +372,7 @@ export function AssistantMark({
   label,
   count,
   still = false,
+  alive = false,
   autoRest = false,
   onRest,
   className
@@ -398,7 +402,9 @@ export function AssistantMark({
   const visual: AssistantState = state === 'done' && rested ? 'resting' : state
   // 只有画出来的状态是查看中、执行中、写稿中才认领循环：休息、等我、完成、卡住、出错没有循环动画，
   // 不能让它们从正在转的标记手里把循环抢走。从别的状态进入这三个状态时认领时刻刷新。
-  const claimed = useMarkLoopClaim(claimKey, !still && !reduced && LOOP_STATES.has(visual))
+  const manual = m.markLoop === 'manual'
+  const wantsLoop = !still && !reduced && LOOP_STATES.has(visual)
+  const claimed = useMarkLoopClaim(claimKey, !manual && wantsLoop)
 
   // 上一个画出来的状态（环收成点、点展成勾要知道从哪里来）。
   // 用「渲染期间派生 state」记住：visual 变了才更新，之后无论重渲染多少次，from 都稳定，
@@ -417,13 +423,15 @@ export function AssistantMark({
     enterDelay: RING_STATES.has(from) ? k.handoff : 0
   }
 
-  const loop = !reduced && claimed
+  const loop = manual ? wantsLoop : !reduced && claimed
+  // 头像的表情引擎：显式 alive 才开；查看中、执行中、写稿中要正在循环，其余状态不需要认领
+  const avatarAnimated = alive && !still && !reduced && (LOOP_STATES.has(visual) ? loop : true)
   const showCount = visual === 'waiting' && count !== undefined && count > 0 && size > 16
 
   // 减少动效、静帧：BotAvatar 静态档仍会眨眼。换成一个不眨眼的 state（BLINK 为 null 的 'orbit'），
   // 再用 expressionIndex 指回原状态的池首表情：脸不变、不眨眼。
   const bot = ASSISTANT_TO_BOT[visual]
-  const frozen = !loop
+  const frozen = manual ? still || reduced : !loop && !avatarAnimated
   const avatarState: BotState = frozen ? 'orbit' : bot
   const expressionIndex = frozen ? POOLS[bot][0] : undefined
 
@@ -548,7 +556,7 @@ export function AssistantMark({
             size={size}
             state={avatarState}
             expressionIndex={expressionIndex}
-            animated={loop}
+            animated={avatarAnimated}
           />
         </motion.span>
 

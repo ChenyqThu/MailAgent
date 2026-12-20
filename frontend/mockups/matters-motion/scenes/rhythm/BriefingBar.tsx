@@ -17,12 +17,12 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowRight, Check, ChevronDown, History, Sunrise } from 'lucide-react'
 
+import { AssistantMark, MarkLabel } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { formatAgo, matterById } from '../../fixtures'
 import type { Briefing, CatchUp, CatchUpItem, MeetingPrep } from '../../fixtures'
 import { useLabMotion } from '../../lab'
-import { AssistantMark, MarkLabel } from '../../parts/AssistantMark'
 import { Reveal, RevealSegment } from './Reveal'
 import { Chip, PressButton } from './ui'
 import { useControllable } from './useControllable'
@@ -71,7 +71,7 @@ interface BriefingBarOwnProps {
 
 export type BriefingBarProps = BriefingBarOwnProps & BriefingContent
 
-const SURFACE = '[--am-cutout:rgb(var(--ink-3))] dark:[--am-cutout:rgb(var(--ink-2))]'
+const SURFACE = '[--aa-cutout:rgb(var(--ink-3))] dark:[--aa-cutout:rgb(var(--ink-2))]'
 
 export function BriefingBar(props: BriefingBarProps): React.JSX.Element {
   const m = useLabMotion()

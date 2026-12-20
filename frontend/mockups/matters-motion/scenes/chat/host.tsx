@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { AssistantRuntimeProvider, MessagePrimitive, ThreadPrimitive } from '@assistant-ui/react'
 import { useAISDKRuntime } from '@assistant-ui/react-ai-sdk'
 
-import i18n from '@shared/i18n'
 import {
   DEFAULT_ASSISTANT_IDENTITY,
   primeAssistantIdentity
@@ -67,22 +66,6 @@ export function FakeUser(): React.JSX.Element {
   )
 }
 
-/** 界面语言固定中文。切换完成前返回 false，调用方先不渲染，免得闪出英文 */
-export function useChatLocale(): boolean {
-  const [ready, setReady] = useState(i18n.language === 'zh-CN')
-  useEffect(() => {
-    if (ready) return
-    let live = true
-    void i18n.changeLanguage('zh-CN').then(() => {
-      if (live) setReady(true)
-    })
-    return () => {
-      live = false
-    }
-  }, [ready])
-  return ready
-}
-
 /** 真实回合头像行 15 秒内 parts 没有新引用就会按真实逻辑转成「仍在等待响应」并停止流光。
  *  停留在某一步看对比时不该因此和右栏对不上：active 时每隔几秒换一份内容不变的新消息
  *  （parts 是新引用，可见内容、流光数量都不变），让左栏一直处于有动静的状态。
@@ -127,7 +110,6 @@ export function ChatHarness({
 }): React.JSX.Element | null {
   // 身份在子树挂载之前写入（只会执行一次），子组件首次挂载读到的就是默认值，不会去请求后端；
   // 缓存 60 秒过期，挂载期间每 30 秒再写一次
-  const zh = useChatLocale()
   useState(() => {
     primeAssistantIdentity(DEFAULT_ASSISTANT_IDENTITY)
     return null
@@ -139,7 +121,6 @@ export function ChatHarness({
     )
     return () => window.clearInterval(timer)
   }, [])
-  if (!zh) return null
   return (
     <HarnessBody
       id={id}

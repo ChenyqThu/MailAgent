@@ -4,14 +4,10 @@
 import { Moon } from 'lucide-react'
 import { BatteryFull, Wifi } from 'lucide-react'
 
+import { AssistantMark, MarkLabel, type AssistantState } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
-import {
-  AssistantMark,
-  MarkLabel,
-  assistantLabel,
-  type AssistantState
-} from '../../parts/AssistantMark'
+import { assistantLabel } from '../../parts/AssistantMark'
 import { TrayGlyph, trayStateFor } from '../../parts/TrayGlyph'
 import type { DemoState } from './Drill'
 import { type LoopOwner, useLoopOwner } from './shared'

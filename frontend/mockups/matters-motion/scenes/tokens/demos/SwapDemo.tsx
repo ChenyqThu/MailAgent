@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { type AssistantState, AssistantMark } from '../../../parts/AssistantMark'
+import { type AssistantState, AssistantMark } from '@shared/agent-activity'
+
 import { useLabMotion, useLabSequence } from '../../../lab'
 
 const BEATS: Array<{ state: AssistantState; label: string; done: number }> = [
@@ -53,6 +54,7 @@ export function SwapDemo({ playKey }: { playKey: number }): React.JSX.Element {
     <div className="flex w-full max-w-[280px] flex-col gap-3">
       <AssistantMark
         state={beat.state}
+        size={22}
         label={beat.label}
         count={beat.state === 'waiting' ? 2 : undefined}
       />

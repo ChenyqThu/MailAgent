@@ -7,6 +7,7 @@ import { useMemo } from 'react'
 import { cn } from '@shared/lib/cn'
 
 import { LabMotionScope, useFocusStage } from '../../lab'
+import { SharedMotionBridge } from '../../parts/SharedMotionBridge'
 import { type Bus, createBus } from './bus'
 
 export interface RowProps {
@@ -63,10 +64,14 @@ export function Row({
 
       <div className="grid grid-cols-2 gap-3">
         <Side side="normal" label="正常" spec={spec.normal} minHeight={minHeight}>
-          <LabMotionScope reduced={false}>{render(bus, 'normal')}</LabMotionScope>
+          <LabMotionScope reduced={false}>
+            <SharedMotionBridge>{render(bus, 'normal')}</SharedMotionBridge>
+          </LabMotionScope>
         </Side>
         <Side side="reduced" label="减少动效" spec={spec.reduced} minHeight={minHeight}>
-          <LabMotionScope reduced>{render(bus, 'reduced')}</LabMotionScope>
+          <LabMotionScope reduced>
+            <SharedMotionBridge>{render(bus, 'reduced')}</SharedMotionBridge>
+          </LabMotionScope>
         </Side>
       </div>
 

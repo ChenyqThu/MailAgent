@@ -1,7 +1,7 @@
-/* 「标记」场景样式。标记自己的循环样式在 parts/AssistantMark/assistant-mark.css。 */
+/* 「标记」场景样式。标记自己的循环样式在产品的 src/electron/renderer/styles/agent-activity.css。 */
 
 .mk-panel {
-  --am-cutout: rgb(var(--ink-1));
+  --aa-cutout: rgb(var(--ink-1));
   background: rgb(var(--ink-1));
 }
 

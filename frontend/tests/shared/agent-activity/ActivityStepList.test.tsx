@@ -306,6 +306,41 @@ describe('流光和焦点', () => {
   })
 })
 
+describe('外面给的焦点（focusStepId）', () => {
+  const twoRunning = (aAt: number, bAt: number): ActivityRun =>
+    run({
+      steps: [
+        step('a', { status: 'running', work: 'A', lastActivityAt: aAt }),
+        step('b', { status: 'running', work: 'B', lastActivityAt: bAt })
+      ]
+    })
+
+  test('传了就用它：即使另一步的动静更新，焦点和流光都在它指的那一步', () => {
+    allowSystemMotion()
+    const { rerender } = render(list(live, twoRunning(1, 2), { focusStepId: 'a' }))
+    expect(rowOf('a').dataset.focus).toBe('true')
+    expect(rowOf('b').dataset.focus).toBe('false')
+    rerender(list(live, twoRunning(1, 9), { focusStepId: 'a' }))
+    expect(rowOf('a').dataset.focus).toBe('true')
+    const on = document.querySelectorAll('[data-shimmer="on"]')
+    expect(on).toHaveLength(1)
+    expect(rowOf('a').contains(on[0]!)).toBe(true)
+  })
+
+  test('传 null：没有焦点行，也没有流光', () => {
+    allowSystemMotion()
+    render(list(live, twoRunning(1, 2), { focusStepId: null }))
+    expect(document.querySelectorAll('[data-focus="true"]')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-shimmer="on"]')).toHaveLength(0)
+  })
+
+  test('不传：照旧由组件自己派生（最近有动静的那一步）', () => {
+    allowSystemMotion()
+    render(list(live, twoRunning(1, 2)))
+    expect(rowOf('b').dataset.focus).toBe('true')
+  })
+})
+
 describe('回调', () => {
   const waiting = run({
     phase: 'needs-me',

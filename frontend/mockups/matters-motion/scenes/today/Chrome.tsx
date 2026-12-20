@@ -5,10 +5,10 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Hand, Pause, Play, RotateCcw, Square } from 'lucide-react'
 
+import { AssistantMark } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { useLabMotion } from '../../lab'
-import { AssistantMark } from '../../parts/AssistantMark'
 import { type DemoState, SEGMENT_NAME } from './director'
 import type { TopStatus } from './store'
 
@@ -131,7 +131,7 @@ export function PageHeader({ top, date }: { top: TopStatus; date: string }): Rea
       data-top-label={top.label}
     >
       <h1 className="sr-only">今天</h1>
-      <AssistantMark state={top.mark} size={32} label={top.label} count={top.count} alive />
+      <AssistantMark state={top.mark} size={32} label={top.label} count={top.count} />
       <span className="ml-auto shrink-0 text-meta text-ink-fg-3">{date}</span>
     </header>
   )

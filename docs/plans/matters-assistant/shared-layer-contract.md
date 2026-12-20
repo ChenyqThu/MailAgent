@@ -104,9 +104,11 @@
 
 ### 2.4 焦点、流光和循环标记
 
-- **焦点步骤**由组件派生：在 running 的步骤里取 `lastActivityAt` 最大的一个；切换前至少停留 `run.focusDwell`。原型做法在 `engine.ts:106-113`、`:385-402`。
+- **焦点步骤**由组件派生：在 running 的步骤里取 `lastActivityAt` 最大的一个；切换前至少停留 `run.focusDwell`。原型做法在 `engine.ts:106-113`、`:385-402`。 外面已经算好焦点时（同一页别处还要显示「第 n 步」，或像原型那样由模拟器按虚拟时钟算），经 `ActivityStepListProps.focusStepId` 传进来，传了就以它为准。
 - **流光**：全页最多一处（`README.md:303`）。只有焦点步骤的流光行认领，key 是 `${claimKey}:${stepId}`。原型实现是模块级注册表，最晚认领的赢（`scenes/run/sim/shimmer.ts:48-73`），1A-1 把它搬进 `agent-activity/`。
-- **循环中的助手标记**：全页最多一个（`README.md:303`）。原型让调用方逐处传 `still`（如 `scenes/run/TaskRow.tsx:80`），产品改为标记自己认领：内部调用 `useMarkLoopClaim(key, wanted)`，没认领到就按静帧渲染。只有 checking、running、drafting 三个活动状态参与认领（`wanted` 是「没传 `still`、没有减少动效、画出来的状态是这三个之一」）：其余五个状态本身没有循环动画，如果也参与认领，后挂载的休息中标记会把循环从执行中的标记手里拿走。其余状态一律静帧，头像不眨眼；状态切换的过渡不受认领影响。调用方仍可传 `still` 强制静帧，原型现有的 `still` 传法不用改。
+- **循环中的助手标记**：全页最多一个（`README.md:303`）。原型让调用方逐处传 `still`（如 `scenes/run/TaskRow.tsx:80`），产品改为标记自己认领：内部调用 `useMarkLoopClaim(key, wanted)`，没认领到就按静帧渲染。只有 checking、running、drafting 三个活动状态参与认领（`wanted` 是「没传 `still`、没有减少动效、画出来的状态是这三个之一」）：其余五个状态本身没有循环动画，如果也参与认领，后挂载的休息中标记会把循环从执行中的标记手里拿走。其余状态没有循环动画；状态切换的过渡不受认领影响。调用方仍可传 `still` 强制静帧，原型现有的 `still` 传法不用改。
+- **认领可以关掉，只给原型和演示页用**：动效环境的可选项 `markLoop`，缺省 `claim`（上面的规则）；`manual` 时标记不认领，没传 `still`、没有减少动效、状态是那三个之一的都循环，由调用方自己用 `still` 管。原型的桥接组件传 `manual`：原型的演示页本来就有同一处多个标记一起循环的画面（状态矩阵的一行五个尺寸、运行面板和下面的任务行），各场景已经用 `still` 管好了「同一时刻只有一处在动」。产品不提供环境时走缺省，仍是全页最多一个。
+- **头像表情默认不动**：标记里的头像（`BotAvatar`）只有传了 `alive` 才动（休息时偶尔眨眼），和原型一致（原型注释：默认静态，避免抢戏）。`alive` 的标记在查看中、执行中、写稿中还要正在循环才动；其余状态只要没有 `still`、没有减少动效就动。一页里只给代表助手本人的那一个标记，新增位点要过性能评估（`BotAvatar` 的 `animated` 本来就有这条要求）。 产品缺省下，没在循环、也没传 `alive` 的标记是不眨眼的静帧；`manual` 下头像只在 `still` 或减少动效时冻住，所以演示页里没传 `alive` 的标记仍像原型那样偶尔眨眼。
 - 两个注册表同一窗口内全局生效。托盘和迷你窗是不同渲染进程，各算各的（推断）。
 - 减少动效时不认领流光和循环（原型 `AssistantMark.tsx:463`）。
 
@@ -152,7 +154,7 @@
 见 `agent-activity/types.ts` 的 `AssistantMarkProps`、`StepIconProps`、`ActivityStepListProps`。和原型相比的取舍：
 
 - `AssistantMarkProps.label` 沿用原型语义：传了才显示状态文字（`AssistantMark.tsx:686-687`），不传就沉默。聊天侧 awaiting-approval 要沉默（`TurnPresence.tsx:17-18`），以后接入时不传 `label` 即可。
-- 原型的 `alive` 参数不进产品；它的作用由 `still` 和循环认领覆盖。认领到循环的标记头像是动的，其余是静帧；原型里休息状态的眨眼（只有这一处演示用到）不进产品。1A-3 里用到 `alive` 的地方（`scenes/reduced/demos/MarkDemo.tsx:65`）改为传 `still`。
+- `AssistantMarkProps.alive` 沿用原型语义，缺省不动，见 2.4。聊天侧回合头像本来就是动的，以后接入时传 `alive`。
 - `ActivityStepListProps` 不带 `chrome` 和实验台参数；原型 `RunPanel` 的外框属于场景。
 - `renderStepExtra` 用来在步骤下插入原型的回答预览（`scenes/run/AnswerPeek.tsx`）。产品里「去回答」跳到牌堆。
 - 产出卡片和总结行按 `deal` 错开出场（`scenes/run/OutputCard.tsx:1-2`），第一张产出卡等 `run.outputLead`。
@@ -361,7 +363,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 | 牌堆的版面旋钮 | 牌堆组件参数 `tuning` | 场景里 `useKnobs(knobs)` 后传进去 |
 | 牌堆的时长旋钮 | `store.setTiming` | 原型 `useDeck` 现有做法不变（`scenes/deck/useDeck.ts`） |
 
-1A-3 写一个原型侧的桥接组件，读上面几项、提供 `SharedMotionEnv`，套在各场景用到共享组件的子树外面。`useKnobs` 会把旋钮组登记到面板上，所以桥接组件只能挂在现在就登记这组旋钮的场景里。验收时逐个场景对比改接前后调参面板的分组，必须一致；拖标记、运行、牌堆三组旋钮，共享组件要跟着变；慢放和外壳三档开关也要对共享组件生效。
+1A-3 写一个原型侧的桥接组件，读上面几项、提供 `SharedMotionEnv`，挂在实验台外壳包住场景的那一层（`lab/Shell.tsx`），另外在每个强制指定减少动效的子树（`LabMotionScope`）里再套一层；桥接组件同时传 `markLoop: 'manual'`（2.4）。调参面板的分组是静态的，由 `lab/knobRegistry.ts` 从各场景的 `tokens.ts` 收集，和桥接组件挂在哪里无关。验收时逐个场景对比改接前后调参面板的分组，必须一致；拖标记、运行、牌堆三组旋钮，共享组件要跟着变；慢放和外壳三档开关也要对共享组件生效。
 
 ### 4.2 文案
 

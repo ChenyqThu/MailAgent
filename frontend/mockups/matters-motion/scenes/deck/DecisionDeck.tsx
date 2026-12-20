@@ -23,11 +23,11 @@ import {
   useTransform
 } from 'motion/react'
 
+import { AssistantMark } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import type { DecisionOption } from '../../fixtures'
 import { useFocusStage, useKnobs, useLabMotion, useStageKeydown } from '../../lab'
-import { AssistantMark } from '../../parts/AssistantMark'
 import { type CardDensity, DecisionCardView } from './DecisionCardView'
 import { type DeckDirection, type DeckEntry, type DragRelease, orderedOptions } from './model'
 import { type DeckState, type DeckStore, draftsOf, picksOf } from './store'

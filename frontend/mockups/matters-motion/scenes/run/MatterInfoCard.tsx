@@ -1,7 +1,9 @@
 // 事项信息卡：演示「留痕」。运行过程中某几步会改它的字段，被改的字段高亮一次后淡出，旁边标注「助手更新 · 刚刚」。
 // 字段值由运行状态推出（产出到了、全部完成、受阻），不另存。
 
-import { matterById, type RunState } from '../../fixtures'
+import type { ActivityRun } from '@shared/agent-activity'
+
+import { matterById } from '../../fixtures'
 import { WashField } from './WashField'
 
 export interface MatterFieldView {
@@ -13,7 +15,7 @@ export interface MatterFieldView {
 
 /** 运行状态 → 事项字段。导出给想换个版式展示的人。 */
 export function matterFields(
-  run: RunState,
+  run: ActivityRun,
   matterId: string,
   outcome: 'done' | 'blocked' | 'open' = 'open'
 ): MatterFieldView[] {
@@ -49,7 +51,7 @@ export function matterFields(
 }
 
 export interface MatterInfoCardProps {
-  run: RunState
+  run: ActivityRun
   matterId: string
   outcome?: 'done' | 'blocked' | 'open'
   className?: string

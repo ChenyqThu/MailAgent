@@ -8,14 +8,13 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 
+import { AssistantMark, type AssistantState } from '@shared/agent-activity'
 import { toolTitleKey } from '@shared/components/chat/tool_steps'
 import { CELEBRATE_HOLD_MS, TurnPresenceRow } from '@shared/assistant/components/TurnPresence'
 import type { TurnStage } from '@shared/assistant/runtime/useTurnStage'
 import { cn } from '@shared/lib/cn'
 
-import { AssistantMark, type AssistantState } from '../../../parts/AssistantMark'
 import { useLabMotion, useLabSequence, useReplay } from '../../../lab'
-import { useChatLocale } from '../host'
 import { Shim, Stopwatch } from '../replicas'
 import { useStepper } from '../stepper'
 import { Caption, Compare, Pane, Section, StepBar, Toggle } from '../ui'
@@ -190,7 +189,6 @@ function PresenceNow({ stage }: { stage: Stage }): React.JSX.Element {
 export function PresenceSection(): React.JSX.Element {
   const st = useStepper([1800, 2200, 2200, 2200, 2200, 2200, 2200, 3600])
   useReplay(st.play)
-  const zh = useChatLocale()
   const [size, setSize] = useState<'28' | '32'>('28')
   const stage = STAGES[st.step] ?? 'connecting'
 
@@ -219,12 +217,12 @@ export function PresenceSection(): React.JSX.Element {
       <Compare
         left={
           <Pane side="now" title="现在" badge="真实组件" minHeight={96}>
-            {zh && <PresenceNow key={st.epoch} stage={stage} />}
+            <PresenceNow key={st.epoch} stage={stage} />
           </Pane>
         }
         right={
           <Pane side="after" title="改后" badge="原型部件" minHeight={96}>
-            {zh && <PresenceAfter key={st.epoch} stage={stage} size={size === '28' ? 28 : 32} />}
+            <PresenceAfter key={st.epoch} stage={stage} size={size === '28' ? 28 : 32} />
           </Pane>
         }
       />

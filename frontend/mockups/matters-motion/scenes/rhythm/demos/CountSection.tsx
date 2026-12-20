@@ -3,8 +3,9 @@
 
 import { useState } from 'react'
 
+import { AssistantMark } from '@shared/agent-activity'
+
 import { useLabMotion, useStageKeydown } from '../../../lab'
-import { AssistantMark } from '../../../parts/AssistantMark'
 import { CountSwap, ProgressCount } from '../CountSwap'
 import { Section, Well } from '../Section'
 import { PressButton } from '../ui'
@@ -88,7 +89,7 @@ export function CountSection(): React.JSX.Element {
                 state={remaining > 0 ? 'waiting' : 'resting'}
                 size={22}
                 count={remaining}
-                className="[--am-cutout:rgb(var(--ink-3))] dark:[--am-cutout:rgb(var(--ink-2))]"
+                className="[--aa-cutout:rgb(var(--ink-3))] dark:[--aa-cutout:rgb(var(--ink-2))]"
               />
               <span className="text-meta text-ink-fg-1">
                 {remaining > 0 ? (

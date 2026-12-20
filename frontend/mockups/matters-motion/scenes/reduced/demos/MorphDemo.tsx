@@ -4,12 +4,22 @@
 
 import { useState } from 'react'
 
+import { StepIcon, type StepIconState } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
-import { STEP_ICON_NAME, StepIcon, type StepIconState } from '../../../parts/StepIcon'
 import { type Bus, useBusEffect } from '../bus'
 
 const CYCLE: readonly StepIconState[] = ['todo', 'running', 'done', 'waiting', 'stopped']
+
+const STATE_NAME: Record<StepIconState, string> = {
+  todo: '未开始',
+  running: '进行中',
+  stuck: '卡住',
+  done: '完成',
+  waiting: '等我',
+  stopped: '已停止',
+  failed: '失败'
+}
 
 const STEPS = [
   { title: '汇总相关邮件', offset: 0 },
@@ -26,7 +36,7 @@ export function MorphDemo({ bus }: { bus: Bus }): React.JSX.Element {
         const state = CYCLE[(tick + s.offset) % CYCLE.length]!
         return (
           <li key={s.title} className="flex items-center gap-3" data-morph-row="" data-state={state}>
-            <StepIcon state={state} size={28} />
+            <StepIcon state={state} className="h-7 w-7" />
             <span
               className={cn(
                 'min-w-0 flex-1 truncate text-meta',
@@ -36,7 +46,7 @@ export function MorphDemo({ bus }: { bus: Bus }): React.JSX.Element {
               {s.title}
             </span>
             <span className="shrink-0 text-micro tabular-nums text-ink-fg-3">
-              {STEP_ICON_NAME[state]}
+              {STATE_NAME[state]}
             </span>
           </li>
         )

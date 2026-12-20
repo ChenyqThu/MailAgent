@@ -7,6 +7,7 @@ import { ChevronDown, PanelRightClose, PanelRightOpen, RotateCcw } from 'lucide-
 import { useReducedMotion as useSystemReducedMotion } from '@shared/hooks/useReducedMotion'
 import { cn } from '@shared/lib/cn'
 
+import { SharedMotionBridge } from '../parts/SharedMotionBridge'
 import { Segmented, ToolButton } from './controls'
 import { TuningPanel } from './Panel'
 import { LabStageRoot, ReplayRegistryContext } from './runtime'
@@ -341,7 +342,10 @@ function SceneStage({
             style={width === 'fluid' ? undefined : { width, flex: 'none' }}
             data-lab-frame=""
           >
-            <Scene key={`${scene.meta.id}:${replayNonce}`} />
+            {/* 场景里用到的产品共享组件（助手标记、步骤图标、步骤流）从这里拿实验台的动效环境 */}
+            <SharedMotionBridge>
+              <Scene key={`${scene.meta.id}:${replayNonce}`} />
+            </SharedMotionBridge>
           </div>
         </div>
       ) : (

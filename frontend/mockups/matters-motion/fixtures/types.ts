@@ -1,7 +1,7 @@
 // 共用假数据的类型。所有场景都从 fixtures/ 取数据，不各自编。
 // 人名、公司名、项目名全部虚构。
 
-import type { AssistantState } from '../parts/AssistantMark'
+import type { ActivityOutput, AssistantState } from '@shared/agent-activity'
 
 // ── 人与事项 ─────────────────────────────────────────────────────────────
 
@@ -160,12 +160,8 @@ export interface RunStepDef {
   lane?: string
 }
 
-export interface RunOutput {
-  id: string
-  kind: 'doc' | 'table' | 'draft' | 'list'
-  title: string
-  meta: string
-}
+/** 运行的产出，和共享步骤流的产出卡同一个形状 */
+export type RunOutput = ActivityOutput
 
 export type RunEvent =
   | { at: number; type: 'plan' }
