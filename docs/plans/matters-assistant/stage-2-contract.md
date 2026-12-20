@@ -594,7 +594,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 
 ### 6.2 晨间简报
 
-**触发**：本地日属于 `work_days`；当前时刻不早于「简报时刻」= `max(brief_time, 免打扰结束时刻)`；早于 `work_end`；这一天还没有 `slot_key='brief:{local_day}'` 的行。
+**触发**：本地日属于 `work_days`；当前时刻不早于「简报时刻」（`brief_due_at`：`brief_time` 落在免打扰里时顺延到这段免打扰结束，否则就是 `brief_time`）；早于 `work_end`；这一天还没有 `slot_key='brief:{local_day}'` 的行。
 
 **错过**：应用没开期间错过的不补；启动后如果当天还在上面的窗口内，补生成当天这一份（只一份）。窗口外不生成，也不写记录。
 
@@ -793,7 +793,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 | 键 | 类型 | 缺省 | 取值 | 界面 |
 |---|---|---|---|---|
 | `paused` | `bool` | `false` | | 开关「全部暂停」 |
-| `triage_model` | `str` | `"claude-sonnet-5-5"` | 1 到 128 个字符，只允许 `[A-Za-z0-9._:/@-]`；不校验是否在可用模型列表里（列表可能读不到） | 模型选择 |
+| `triage_model` | `str` | `"claude-sonnet-5-5"` | 1 到 128 个可见 ASCII 字符（0x21 到 0x7E），不含空白和控制字符。模型中转会把档位写进编号（如 `claude-opus-5[1m]`，`modelCatalog/lookup.ts:72`），所以不能只收字母、数字和几个符号；不校验是否在可用模型列表里（列表可能读不到） | 模型选择 |
 | `daily_budget_usd` | `number` | `20` | 0.5 到 500，步长 0.5 | 数字输入，单位美元 |
 | `daily_notification_limit` | `int` | `6` | 0 到 20；0 = 不发任何主动通知 | 数字输入 |
 | `timezone` | `str \| null` | `null` | 空 = 系统时区；否则必须能被 `ZoneInfo` 解析（同 `src/calendar_sync/agenda.py:100-111`） | 只读显示当前生效的时区；可改 |

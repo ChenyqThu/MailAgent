@@ -241,6 +241,91 @@ describe('POST /api/ai/internal/complete', () => {
     )
   })
 
+  test.each([
+    ['assistant_triage', 'assistant_triage'],
+    ['assistant_quick_add', 'assistant_quick_add'],
+    ['assistant_unknown', 'py_loopback']
+  ])('records usage surface %s as %s', async (surface, expected) => {
+    const recorded: GatewayUsageEvent[] = []
+    const model = new MockLanguageModelV3({
+      doGenerate: async () => ({
+        content: [{ type: 'text', text: 'ok' }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 5, text: 5, reasoning: 0 }
+        },
+        warnings: []
+      })
+    })
+    await withServer(
+      { createModel: () => model, recordUsageEvent: (evt) => recorded.push(evt) },
+      async (base) => {
+        const res = await fetch(`${base}/api/ai/internal/complete`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-MailAgent-Local-Token': LOCAL_TOKEN
+          },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-6',
+            messages: [{ role: 'user', content: 'hi' }],
+            surface,
+            recordUsage: true
+          })
+        })
+        expect(res.status).toBe(200)
+        expect(recorded).toHaveLength(1)
+        expect(recorded[0].surface).toBe(expected)
+      }
+    )
+  })
+
+  test('accepts toolChoice "auto" and returns no toolCalls when the model answers in text', async () => {
+    let seenToolChoice: unknown
+    const model = new MockLanguageModelV3({
+      doGenerate: async (opts) => {
+        seenToolChoice = opts.toolChoice
+        return {
+          content: [{ type: 'text', text: 'no tool' }],
+          finishReason: { unified: 'stop', raw: 'end_turn' },
+          usage: {
+            inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: 5, text: 5, reasoning: 0 }
+          },
+          warnings: []
+        }
+      }
+    })
+    await withServer({ createModel: () => model }, async (base) => {
+      const res = await fetch(`${base}/api/ai/internal/complete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-MailAgent-Local-Token': LOCAL_TOKEN
+        },
+        body: JSON.stringify({
+          model: 'claude-opus-5-5',
+          messages: [{ role: 'user', content: 'hi' }],
+          tools: [
+            {
+              name: 'triage',
+              description: 'Triage',
+              inputSchema: { type: 'object', properties: {} }
+            }
+          ],
+          toolChoice: 'auto',
+          surface: 'assistant_triage'
+        })
+      })
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { ok: boolean; toolCalls: unknown[] }
+      expect(body.ok).toBe(true)
+      expect(body.toolCalls).toEqual([])
+      expect(seenToolChoice).toEqual({ type: 'auto' })
+    })
+  })
+
   test('maps RetryError wrapping 429 APICallError to 429 E_QUOTA with sanitized message', async () => {
     const inner429 = new APICallError({
       message: 'rate limit Authorization: Bearer sk-secret-xyz',

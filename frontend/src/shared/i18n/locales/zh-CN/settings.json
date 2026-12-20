@@ -1088,6 +1088,8 @@
         "contact_profile": "联系人画像",
         "task_extract": "任务抽取",
         "teams_digest": "Teams 对话摘要",
+        "assistant_triage": "助手主动分诊",
+        "assistant_quick_add": "助手快速添加",
         "py_loopback": "后台自动调用"
       },
       "probelog": {

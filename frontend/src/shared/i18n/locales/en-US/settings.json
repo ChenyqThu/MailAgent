@@ -1088,6 +1088,8 @@
         "contact_profile": "Contact profile",
         "task_extract": "Task extraction",
         "teams_digest": "Teams digest",
+        "assistant_triage": "Assistant triage",
+        "assistant_quick_add": "Assistant quick add",
         "py_loopback": "Automatic background calls"
       },
       "probelog": {

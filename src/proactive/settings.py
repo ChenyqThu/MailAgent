@@ -1,0 +1,231 @@
+"""助手主动层的设置（契约 8.1、8.2）。
+
+存在 ``sync_store.db`` 的 ``sync_state['assistant.proactive.v1']``，写法照
+``src/notify/prefs.py``：不建表、不加环境变量，每次读一次连接，改设置不用重启。
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional, Union
+from zoneinfo import ZoneInfo
+
+PROACTIVE_SETTINGS_STATE_KEY = "assistant.proactive.v1"
+
+CHECK_IN_INTERVAL_VALUES = (60, 90, 120, 150, 180, 240)
+
+DEFAULT_PROACTIVE_SETTINGS: Dict[str, Any] = {
+    "paused": False,
+    "triage_model": "claude-sonnet-5-5",
+    "daily_budget_usd": 20.0,
+    "daily_notification_limit": 6,
+    "timezone": None,
+    "work_days": [1, 2, 3, 4, 5],
+    "work_start": "09:00",
+    "work_end": "18:00",
+    "quiet_enabled": True,
+    "quiet_start": "22:00",
+    "quiet_end": "08:00",
+    "brief_time": "08:30",
+    "check_in_interval_min": 150,
+}
+
+_BOOL_KEYS = ("paused", "quiet_enabled")
+_HHMM_KEYS = ("work_start", "work_end", "quiet_start", "quiet_end", "brief_time")
+
+# 中转会把档位写进型号（如 claude-opus-5[1m]，见 modelCatalog/lookup.ts），只挡空白、控制字符和非 ASCII。
+_MODEL_RE = re.compile(r"[\x21-\x7e]{1,128}")
+_HHMM_RE = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
+
+
+def _is_int(v: Any) -> bool:
+    return type(v) is int
+
+
+def _is_number(v: Any) -> bool:
+    return (type(v) is int or type(v) is float) and math.isfinite(v)
+
+
+def _valid_timezone(v: Any) -> bool:
+    if not isinstance(v, str) or not v:
+        return False
+    try:
+        ZoneInfo(v)
+    except Exception:  # noqa: BLE001 — ZoneInfoNotFoundError/ValueError/KeyError 都算非法
+        return False
+    return True
+
+
+def _clean_work_days(v: Any) -> Optional[list]:
+    if not isinstance(v, list):
+        return None
+    if not all(_is_int(d) and 1 <= d <= 7 for d in v):
+        return None
+    return sorted(set(v))
+
+
+def sanitize_proactive_settings(
+    raw: Optional[Mapping[str, Any]],
+    base: Optional[Mapping[str, Any]] = None,
+    *,
+    strict: bool = False,
+) -> Dict[str, Any]:
+    """把部分设置校验后合并到 ``base``（缺省为默认值）上。
+
+    ``strict`` 为真时遇到未知键或非法值抛 ``ValueError``，消息以键名开头；
+    否则丢弃非法值、保留 ``base`` 里的值（读库时用，坏数据不让 worker 停摆）。
+    """
+    out: Dict[str, Any] = {k: _copy(v) for k, v in DEFAULT_PROACTIVE_SETTINGS.items()}
+    if base:
+        for k in DEFAULT_PROACTIVE_SETTINGS:
+            if k in base:
+                out[k] = _copy(base[k])
+    if not raw or not isinstance(raw, Mapping):
+        return out
+
+    unknown = [k for k in raw if k not in DEFAULT_PROACTIVE_SETTINGS]
+    if strict and unknown:
+        raise ValueError(f"{unknown[0]}: unknown proactive setting key")
+
+    prior = dict(out)
+
+    def take(key: str, ok: bool, value: Any, rule: str) -> None:
+        if ok:
+            out[key] = value
+        elif strict:
+            raise ValueError(f"{key}: {rule}")
+
+    for k in _BOOL_KEYS:
+        if k in raw:
+            take(k, isinstance(raw[k], bool), raw[k], "must be a boolean")
+
+    if "triage_model" in raw:
+        v = raw["triage_model"]
+        take(
+            "triage_model",
+            isinstance(v, str) and bool(_MODEL_RE.fullmatch(v)),
+            v,
+            "must be 1-128 visible ASCII chars (0x21-0x7E)",
+        )
+
+    if "daily_budget_usd" in raw:
+        v = raw["daily_budget_usd"]
+        ok = _is_number(v) and 0.5 <= v <= 500 and float(v * 2).is_integer()
+        take("daily_budget_usd", ok, float(v) if ok else v, "must be 0.5-500 in steps of 0.5")
+
+    if "daily_notification_limit" in raw:
+        v = raw["daily_notification_limit"]
+        take(
+            "daily_notification_limit",
+            _is_int(v) and 0 <= v <= 20,
+            v,
+            "must be an integer 0-20",
+        )
+
+    if "timezone" in raw:
+        v = raw["timezone"]
+        if v is None or v == "":
+            out["timezone"] = None
+        else:
+            take("timezone", _valid_timezone(v), v, "must be empty or a valid IANA timezone")
+
+    if "work_days" in raw:
+        days = _clean_work_days(raw["work_days"])
+        take("work_days", days is not None, days, "must be a list of ISO weekdays 1-7")
+
+    for k in _HHMM_KEYS:
+        if k in raw:
+            v = raw[k]
+            take(k, isinstance(v, str) and bool(_HHMM_RE.fullmatch(v)), v, "must be HH:MM (00:00-23:59)")
+
+    if "check_in_interval_min" in raw:
+        v = raw["check_in_interval_min"]
+        take(
+            "check_in_interval_min",
+            _is_int(v) and v in CHECK_IN_INTERVAL_VALUES,
+            v,
+            f"must be one of {CHECK_IN_INTERVAL_VALUES}",
+        )
+
+    # 跨键约束按合并后的结果判：只改一端也可能和库里的另一端冲突。
+    # 非严格模式下整对回到合并前的值，避免留下半对改动。
+    if out["work_end"] <= out["work_start"]:
+        if strict:
+            raise ValueError("work_end: must be later than work_start")
+        out["work_start"], out["work_end"] = prior["work_start"], prior["work_end"]
+    if out["quiet_start"] == out["quiet_end"]:
+        if strict:
+            raise ValueError("quiet_start: must differ from quiet_end")
+        out["quiet_start"], out["quiet_end"] = prior["quiet_start"], prior["quiet_end"]
+
+    return out
+
+
+def _copy(v: Any) -> Any:
+    return list(v) if isinstance(v, list) else v
+
+
+def load_proactive_settings(db_path: Union[str, Path]) -> Dict[str, Any]:
+    """从 ``sync_state`` 读设置；读失败、键缺失、值损坏一律回缺省，不抛。"""
+    defaults = sanitize_proactive_settings(None)
+    if not db_path:
+        return defaults
+    try:
+        conn = sqlite3.connect(str(db_path), timeout=5.0)
+        try:
+            row = conn.execute(
+                "SELECT value FROM sync_state WHERE key = ?",
+                (PROACTIVE_SETTINGS_STATE_KEY,),
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None or not row[0]:
+            return defaults
+        parsed = json.loads(row[0])
+        if not isinstance(parsed, dict):
+            return defaults
+        return sanitize_proactive_settings(parsed, strict=False)
+    except (sqlite3.Error, ValueError, TypeError):
+        return defaults
+
+
+def save_proactive_settings(
+    db_path: Union[str, Path],
+    patch: Mapping[str, Any],
+) -> Dict[str, Any]:
+    """严格校验补丁，合并到当前设置后写回；返回合并后的全量。"""
+    current = load_proactive_settings(db_path)
+    merged = sanitize_proactive_settings(patch, base=current, strict=True)
+    payload = json.dumps(merged, ensure_ascii=False)
+    now = time.time()
+    conn = sqlite3.connect(str(db_path), timeout=30.0)
+    try:
+        conn.execute("PRAGMA busy_timeout = 30000")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sync_state (
+                key TEXT PRIMARY KEY,
+                value TEXT,
+                updated_at REAL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO sync_state (key, value, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at
+            """,
+            (PROACTIVE_SETTINGS_STATE_KEY, payload, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return merged

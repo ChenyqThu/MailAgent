@@ -47,6 +47,8 @@ const VALID_SURFACES: ReadonlySet<GatewayUsageSurface> = new Set([
   'contact_profile',
   'task_extract',
   'teams_digest',
+  'assistant_triage',
+  'assistant_quick_add',
   'py_loopback'
 ])
 

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import inspect
 import json as _json
+import math
 import os
 import time
 import uuid
@@ -82,6 +83,10 @@ class LLMResult:
     cache_read_input_tokens: int
     model: str
     latency_ms: int
+    # 这次调用的美元费用：Gateway 腿取回包的 costUsd（'gateway'），直连腿取 Python 价格表
+    # 算出的数（'catalog'）；算不出为 None。主动层按它记预算（stage-2 契约 7.2）。
+    cost_usd: Optional[float] = None
+    cost_source: Optional[str] = None
 
 
 # 工具 handler：收 tool input dict → 返字符串结果（同步或异步）。loop 把返回值原样
@@ -446,7 +451,13 @@ class LLMClient:
                     "inputSchema": tool_schema.get("input_schema") or {"type": "object", "properties": {}},
                 }
             ],
-            "toolChoice": {"type": "tool", "toolName": tool_name},
+            # 与直连腿同一判据：拒收强制指名的型号（如 Opus 5.5）改发 auto，
+            # 模型不调工具时落到下面「did not return tool_use」的既有错误路径。
+            "toolChoice": (
+                "auto"
+                if provider_routing.anthropic_tool_choice(model, tool_name).get("type") == "auto"
+                else {"type": "tool", "toolName": tool_name}
+            ),
             "maxTokens": int(cfg.llm_max_tokens),
             "surface": usage_surface or "py_loopback",
             "recordUsage": bool(usage_surface),
@@ -466,6 +477,12 @@ class LLMClient:
         if not isinstance(tool_input, dict):
             raise LLMCallError(f"gateway tool input is not an object (model={model})")
         uncached_in, out_tok, cache_read, cache_write = self._parse_gateway_usage(data.get("usage"))
+        cost = data.get("costUsd")
+        cost_usd = (
+            float(cost)
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost) and cost >= 0
+            else None
+        )
         return LLMResult(
             tool_input=tool_input,
             input_tokens=uncached_in,
@@ -474,6 +491,8 @@ class LLMClient:
             cache_read_input_tokens=cache_read,
             model=str(data.get("model") or model),
             latency_ms=int(data.get("latencyMs") or 0),
+            cost_usd=cost_usd,
+            cost_source="gateway" if cost_usd is not None else None,
         )
 
     async def _tool_loop_via_gateway(
@@ -612,9 +631,10 @@ class LLMClient:
         cache_read_tokens: int,
         cache_write_tokens: int,
         latency_ms: int,
-    ) -> None:
+    ) -> Optional[float]:
+        """记一行直连用量，并把算出的费用（算不出为 None）交回给调用方。"""
         if not usage_surface:
-            return
+            return None
         cost_usd = estimate_cost_usd(
             model,
             input_tokens=input_tokens,
@@ -635,6 +655,7 @@ class LLMClient:
             latency_ms=latency_ms,
             status="ok",
         )
+        return cost_usd
 
     async def classify(
         self,
@@ -727,7 +748,7 @@ class LLMClient:
                     except Exception:  # noqa: BLE001
                         pass
                 result.tool_input = vault.unmask_value(result.tool_input)
-            self._record_direct_usage(
+            result.cost_usd = self._record_direct_usage(
                 usage_surface=usage_surface,
                 model=result.model,
                 protocol=route.protocol if route else None,
@@ -737,6 +758,8 @@ class LLMClient:
                 cache_write_tokens=result.cache_creation_input_tokens,
                 latency_ms=result.latency_ms,
             )
+            if result.cost_usd is not None:
+                result.cost_source = "catalog"
             missing = _missing_required(result.tool_input, tool_schema)
             if missing:
                 raise LLMSchemaDriftError(
