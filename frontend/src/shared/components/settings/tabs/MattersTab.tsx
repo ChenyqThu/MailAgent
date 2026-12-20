@@ -21,6 +21,7 @@ import { describeError } from '@shared/lib/describeError'
 import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
+import { ProactiveSettingsSection } from '../proactive/ProactiveSettingsSection'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 
 export function MattersTab(): React.ReactElement {
@@ -98,6 +99,8 @@ export function MattersTab(): React.ReactElement {
           </Button>
         </Row>
       </Section>
+
+      <ProactiveSettingsSection />
 
       <MatterTagManagerModal open={tagManagerOpen} tags={tags} onOpenChange={setTagManagerOpen} />
       {globalAgentOpen ? (

@@ -1002,6 +1002,29 @@
     "replyDismissed": "已标记无需回复",
     "replyActionFailed": "没能标为无需回复",
     "kicker": "{date}",
+    "brief": {
+      "paused": "助手主动功能已暂停",
+      "openSettings": "去设置",
+      "title": "今天的简报",
+      "counts": "需要我 {waiting} 件 · 助手建议 {suggestions} 条 · 今天到期 {due} 件",
+      "deferred": "另有 {count} 件提醒没有单独通知，已并入",
+      "summary": "今天的简报：{counts}",
+      "collapse": "收起",
+      "expand": "展开",
+      "open": "打开",
+      "nextStep": "下一步：{step}",
+      "gone": "这条已经处理或放到了稍后",
+      "seenFailed": "没能收起简报",
+      "type": {
+        "suggestion": "助手建议",
+        "decision": "需要我",
+        "due": "今天到期"
+      },
+      "issue": {
+        "budget": "今天的主动预算已用完（{limit}），{count} 条消息明天继续",
+        "failed": "分诊失败 {count} 次，稍后重试"
+      }
+    },
     "nav": {
       "groupNeedYou": "需要你",
       "groupToday": "今天",

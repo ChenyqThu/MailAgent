@@ -3107,6 +3107,107 @@
         "helper": "系统内置，全局一份：设置它怎么跟进、能用哪些工具、能不能搜索网页。",
         "open": "打开配置"
       }
+    },
+    "proactive": {
+      "title": "助手主动",
+      "helper": "助手在后台整理新邮件和消息、提出建议，并在工作时段内发出简报和提醒。改动立即生效。",
+      "loadFailed": "助手主动的设置没有读出来",
+      "saveFailed": "没能保存助手主动的设置",
+      "rejected": "这一项没能保存：取值不合要求，已恢复成原来的值",
+      "timeInvalid": "时间不能为空",
+      "to": "至",
+      "paused": {
+        "label": "全部暂停",
+        "helper": "暂停后不再分诊，不生成简报和日间查看，不发主动通知；快速添加仍可使用。"
+      },
+      "model": {
+        "label": "分诊模型",
+        "helper": "主动分诊和快速添加使用的模型。"
+      },
+      "budget": {
+        "label": "每日主动预算",
+        "helper": "单位为美元，0.5 到 500，步长 0.5。用完后当天不再分诊，消息留到次日。",
+        "invalid": "每日主动预算需在 0.5 到 500 美元之间，且是 0.5 的整数倍"
+      },
+      "limit": {
+        "label": "每日通知上限",
+        "helper": "0 到 20 的整数；0 表示不发任何主动通知。",
+        "zero": "现在是 0：助手不会发出任何主动通知。",
+        "invalid": "每日通知上限需是 0 到 20 的整数"
+      },
+      "workDays": {
+        "label": "工作日",
+        "helper": "只在这些天生成简报和日间查看。",
+        "empty": "一天都没选：不会生成简报和日间查看。"
+      },
+      "work": {
+        "label": "工作时段",
+        "helper": "日间查看只在这个时段内进行，结束时间必须晚于开始时间。",
+        "start": "工作开始时间",
+        "end": "工作结束时间",
+        "order": "工作时段的结束时间必须晚于开始时间"
+      },
+      "quiet": {
+        "label": "免打扰",
+        "helper": "这段时间内不发主动通知，可以跨午夜。",
+        "start": "免打扰开始时间",
+        "end": "免打扰结束时间",
+        "same": "免打扰的开始和结束时间不能相同"
+      },
+      "brief": {
+        "label": "简报时间",
+        "helper": "工作日从这个时刻起生成当天的简报。"
+      },
+      "interval": {
+        "label": "日间查看间隔",
+        "helper": "工作时段内每隔这么久查看一次新消息。",
+        "option": "{count} 分钟"
+      },
+      "timezone": {
+        "label": "时区",
+        "followingSystem": "当前跟随系统时区。",
+        "custom": "已指定时区，不再跟随系统。",
+        "input": "指定时区",
+        "placeholder": "例如 America/Los_Angeles",
+        "invalid": "时区不能为空；恢复默认用「跟随系统」",
+        "unknown": "不认识这个时区，写成 America/Los_Angeles 这样的名字",
+        "useSystem": "跟随系统"
+      },
+      "status": {
+        "spent": "今天已花 {spent}，预算 {limit}",
+        "spentEstimated": "今天已花 {spent}（含估算），预算 {limit}",
+        "blocked": "预算已用完，今天不再分诊",
+        "queued": "排队中的消息 {count} 条",
+        "model": "分诊模型",
+        "noTriage": "还没有分诊记录",
+        "last": "最近一次分诊：{result}",
+        "result": {
+          "running": "进行中",
+          "ok": "成功",
+          "skipped": "已跳过",
+          "failed": "失败",
+          "blocked": "被预算拦下"
+        },
+        "notifications": "今天已发主动通知 {sent} 条，上限 {limit} 条",
+        "loadFailed": "今天的状态没有读出来"
+      },
+      "metrics": {
+        "title": "最近 7 天",
+        "loadFailed": "最近 7 天的数据没有读出来",
+        "adoption": "建议采纳率 {rate}%（开始 {started} · 不需要 {declined}）",
+        "adoptionEmpty": "建议采纳率：还没有数据",
+        "estimated": "含估算",
+        "col": {
+          "day": "日期",
+          "notifications": "主动通知",
+          "cost": "主动费用",
+          "quickAddCost": "快速添加费用",
+          "created": "新建建议",
+          "started": "开始",
+          "declined": "不需要",
+          "skipped": "日间查看跳过"
+        }
+      }
     }
   }
 }

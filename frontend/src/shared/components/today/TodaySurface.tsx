@@ -53,6 +53,7 @@ import { handOffRowFocus, useTodayShortcuts } from './useTodayShortcuts'
 import { useTodaySections } from './useTodaySections'
 import { TodayNeedsMe } from './workbench/TodayNeedsMe'
 import { QuickAddButton } from './assistant/QuickAddButton'
+import { TodayBriefStrip } from './assistant/TodayBriefStrip'
 
 /** 牌堆读全部待办：和 `useTodaySections` 里的计数读同一份缓存。 */
 const ALL_DECISIONS = {}
@@ -287,6 +288,13 @@ export function TodaySurface(): React.ReactElement {
               : t('today.subtitle', { count: total })}
         </p>
       </header>
+
+      <TodayBriefStrip
+        deck={deck}
+        deckRootRef={deckRootRef}
+        onOpenMatter={handlers.onOpenMatter}
+        onOpenSettings={() => void navigate({ to: '/settings', search: { tab: 'matters' } })}
+      />
 
       {/* 整页唯一「现在就看」的一行。没有硬时间点就整条不出现 —— 空占一条比没有更糟。 */}
       <TodayNextHardPoint

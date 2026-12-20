@@ -3107,6 +3107,107 @@
         "helper": "Built in, one for the whole app: how it follows up, which tools it can use, and whether it can search the web.",
         "open": "Open configuration"
       }
+    },
+    "proactive": {
+      "title": "Proactive assistant",
+      "helper": "The assistant sorts new mail and messages in the background, makes suggestions, and sends a brief and reminders during work hours. Changes take effect at once.",
+      "loadFailed": "Couldn't load the proactive assistant settings",
+      "saveFailed": "Couldn't save the proactive assistant settings",
+      "rejected": "This setting was not saved: the value is not acceptable, so the previous value was restored",
+      "timeInvalid": "Time can't be empty",
+      "to": "to",
+      "paused": {
+        "label": "Pause everything",
+        "helper": "While paused, there is no triage, no brief or check-in, and no proactive notification. Quick add still works."
+      },
+      "model": {
+        "label": "Triage model",
+        "helper": "The model used for proactive triage and quick add."
+      },
+      "budget": {
+        "label": "Daily proactive budget",
+        "helper": "In US dollars, 0.5 to 500, in steps of 0.5. Once used up, triage stops for the day and messages wait until tomorrow.",
+        "invalid": "The daily proactive budget must be between $0.50 and $500, in steps of $0.50"
+      },
+      "limit": {
+        "label": "Daily notification limit",
+        "helper": "A whole number from 0 to 20; 0 means no proactive notifications at all.",
+        "zero": "Currently 0: the assistant sends no proactive notifications.",
+        "invalid": "The daily notification limit must be a whole number from 0 to 20"
+      },
+      "workDays": {
+        "label": "Work days",
+        "helper": "The brief and check-ins run only on these days.",
+        "empty": "No day is selected: no brief or check-in will run."
+      },
+      "work": {
+        "label": "Work hours",
+        "helper": "Check-ins run only within this window. The end must be later than the start.",
+        "start": "Work start time",
+        "end": "Work end time",
+        "order": "The end of work hours must be later than the start"
+      },
+      "quiet": {
+        "label": "Quiet hours",
+        "helper": "No proactive notifications in this window. It may cross midnight.",
+        "start": "Quiet hours start time",
+        "end": "Quiet hours end time",
+        "same": "Quiet hours can't start and end at the same time"
+      },
+      "brief": {
+        "label": "Brief time",
+        "helper": "On work days, today's brief is generated from this time."
+      },
+      "interval": {
+        "label": "Check-in interval",
+        "helper": "How often new messages are checked during work hours.",
+        "option": "{count} min"
+      },
+      "timezone": {
+        "label": "Time zone",
+        "followingSystem": "Following the system time zone.",
+        "custom": "A time zone is set; the system one is not followed.",
+        "input": "Set time zone",
+        "placeholder": "For example America/Los_Angeles",
+        "invalid": "Time zone can't be empty; use \"Follow system\" to restore the default",
+        "unknown": "Unknown time zone; use a name like America/Los_Angeles",
+        "useSystem": "Follow system"
+      },
+      "status": {
+        "spent": "Spent today {spent}, budget {limit}",
+        "spentEstimated": "Spent today {spent} (includes estimates), budget {limit}",
+        "blocked": "Budget used up; no more triage today",
+        "queued": "{count, plural, one {# message} other {# messages}} queued",
+        "model": "Triage model",
+        "noTriage": "No triage yet",
+        "last": "Last triage: {result}",
+        "result": {
+          "running": "running",
+          "ok": "succeeded",
+          "skipped": "skipped",
+          "failed": "failed",
+          "blocked": "blocked by budget"
+        },
+        "notifications": "Proactive notifications sent today: {sent}, limit {limit}",
+        "loadFailed": "Today's status couldn't be loaded"
+      },
+      "metrics": {
+        "title": "Last 7 days",
+        "loadFailed": "The last 7 days couldn't be loaded",
+        "adoption": "Suggestion adoption {rate}% (started {started} · declined {declined})",
+        "adoptionEmpty": "Suggestion adoption: no data yet",
+        "estimated": "estimated",
+        "col": {
+          "day": "Date",
+          "notifications": "Notifications",
+          "cost": "Proactive cost",
+          "quickAddCost": "Quick add cost",
+          "created": "New suggestions",
+          "started": "Started",
+          "declined": "Declined",
+          "skipped": "Check-ins skipped"
+        }
+      }
     }
   }
 }

@@ -16,6 +16,13 @@ vi.mock('@shared/components/matters/MatterTagManagerModal', () => ({
 vi.mock('@shared/components/matters/MatterGlobalAgentModal', () => ({
   MatterGlobalAgentModal: () => null
 }))
+// 「助手主动」一节不是本文件要测的：读取永远挂起，免得它的失败态也出现「重新加载」按钮
+vi.mock('@shared/api/assistant', () => ({
+  getProactiveSettings: () => new Promise(() => {}),
+  getProactiveStatus: () => new Promise(() => {}),
+  getProactiveMetrics: () => new Promise(() => {}),
+  updateProactiveSettings: () => new Promise(() => {})
+}))
 
 import i18n from '@shared/i18n'
 import { MattersTab } from '@shared/components/settings/tabs/MattersTab'

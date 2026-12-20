@@ -1002,6 +1002,29 @@
     "replyDismissed": "Marked as no reply needed",
     "replyActionFailed": "Couldn't mark as no reply needed",
     "kicker": "{date}",
+    "brief": {
+      "paused": "Proactive assistant is paused",
+      "openSettings": "Open settings",
+      "title": "Today's brief",
+      "counts": "{waiting} for you · {suggestions} suggested · {due} due today",
+      "deferred": "{count, plural, one {# reminder was} other {# reminders were}} not sent separately and folded in here",
+      "summary": "Today's brief: {counts}",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "open": "Open",
+      "nextStep": "Next step: {step}",
+      "gone": "This one has been handled or set aside",
+      "seenFailed": "Couldn't collapse the brief",
+      "type": {
+        "suggestion": "Suggestion",
+        "decision": "Needs you",
+        "due": "Due today"
+      },
+      "issue": {
+        "budget": "Today's proactive budget is used up ({limit}); {count, plural, one {# message continues} other {# messages continue}} tomorrow",
+        "failed": "Triage failed {count, plural, one {# time} other {# times}}; it will retry later"
+      }
+    },
     "nav": {
       "groupNeedYou": "Needs you",
       "groupToday": "Today",
