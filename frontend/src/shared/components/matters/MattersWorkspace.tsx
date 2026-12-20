@@ -621,6 +621,11 @@ export function MattersWorkspace(): React.ReactElement | null {
       registerMatterIdentity(matter.id, matter.public_id)
       markInitialSelectionApplied()
       showMatter(matter)
+      // 「今天」页牌面的「去事项页逐项看」：事项打开后接着打开这份提案的审阅弹窗
+      const { reviewUpdateId } = useMatterNavigation.getState()
+      if (reviewUpdateId !== null) {
+        setReviewTarget({ matterId: matter.public_id, updateId: reviewUpdateId })
+      }
       clearNavigationTarget()
     }
     const loaded = liveMatters.find((matter) => matter.public_id === navigationTarget)
@@ -863,8 +868,6 @@ export function MattersWorkspace(): React.ReactElement | null {
                   ? (matterId) => selectMatter(matterId, { mode: 'replace' })
                   : undefined
               }
-              attentionSignals={attentionIndex.get(selectedId)}
-              onAttentionAction={handleAttentionAction}
               initialReviewId={
                 reviewTarget && reviewTarget.matterId === selectedId ? reviewTarget.updateId : null
               }

@@ -147,14 +147,11 @@
       "contactsHide": "隐藏联系人",
       "contactsMerge": "合并联系人",
       "contactsBack": "回到上一个人",
-      "todaySection": "跳到第 1-5 个分区",
+      "todaySection": "跳到第 1-5 个分区（焦点在牌堆里时是选项）",
       "todayNavDown": "下一条",
       "todayNavUp": "上一条",
       "todayOpen": "打开当前条目",
-      "todayResolve": "标为已处理（待回邮件：无需回复）",
-      "todaySnooze": "稍后提醒",
-      "todayDismiss": "忽略",
-      "todaySubmit": "提交当前表单",
+      "todayResolve": "待回邮件标为无需回复",
       "decisionsNext": "下一张决策卡",
       "decisionsPrev": "上一张决策卡",
       "decisionsPick": "选第 n 个选项",
@@ -304,9 +301,6 @@
       "contact": "这位联系人 · {name}"
     },
     "today": {
-      "resolveSignal": "把「{title}」标为已处理",
-      "snoozeSignal": "「{title}」稍后提醒",
-      "dismissSignal": "忽略「{title}」",
       "replyTo": "回复「{title}」",
       "replyDone": "「{title}」无需回复",
       "nextSection": "跳到下一节",
@@ -378,9 +372,6 @@
       "mattersClearFilters": "清除全部筛选",
       "mattersScope": "范围：{name}",
       "mattersOpenFilterMenu": "打开筛选与排序菜单",
-      "mattersSignalResolve": "标为已处理：{reason}",
-      "mattersSignalSnooze": "稍后提醒：{reason}",
-      "mattersSignalDismiss": "忽略：{reason}",
       "agentEnable": "启用",
       "agentDisable": "停用",
       "agentTab": "切到「{tab}」",
@@ -1016,12 +1007,12 @@
     "kicker": "{date}",
     "nav": {
       "groupNeedYou": "需要你",
-      "groupNext": "接下来",
-      "decide": "等你拍板",
+      "groupToday": "今天",
+      "decide": "需要我",
       "meet": "今天的会",
       "reply": "待回邮件",
       "due": "临期事项",
-      "out": "Agent 产出"
+      "out": "助手正在做"
     },
     "title": "今天",
     "subtitle": "{count, plural, =0 {没有等你看的} other {# 条等你看一眼}}",
@@ -1033,27 +1024,15 @@
       "title": "今天的内容没有加载出来",
       "hint": "MailAgent 后台服务可能还在启动。这里是空的，不代表今天没有事。"
     },
-    "empty": {
-      "title": "今天没有需要你的事",
-      "hint": "等你拍板的、今天的会、待回的信、临期事项、Agent 产出，都会汇到这里；现在一条都没有。"
-    },
     "group": {
-      "waiting": "等你处理",
       "inProgress": "进行中",
-      "expired": "已失效",
       "attention": "需要留意",
       "recent": "最近结果"
     },
     "groupCount": "{count} 条",
-    "item": {
-      "proposalTitle": "Agent 提了一份修改，等你审"
-    },
     "triage": {
       "runTrigger": "由「{trigger}」触发",
       "runTriggerAt": "由「{trigger}」触发 · {at}",
-      "proposalChanges": "{count} 项变更",
-      "proposalConfidence": "置信度 {percent}%",
-      "dispatchAsked": "Agent 有一个问题在等你回答",
       "dispatchFailed": "这一轮没做完：{reason}"
     },
     "trigger": {
@@ -1065,25 +1044,14 @@
       "calendarBefore": "会前提醒",
       "other": "自动触发"
     },
-    "run": {
-      "stashMiss": "这条审批已失效（超时或应用重启），只能查看执行记录。"
+    "decide": {
+      "partial": "有些来源没有读到",
+      "loadFailed": "需要你处理的事没有读出来"
     },
-    "menu": {
-      "trigger": "更多",
-      "dismissWithReason": "忽略并写原因…",
-      "dismissReasonLabel": "忽略理由（可选）",
-      "dismissReasonPlaceholder": "说明这条信号为什么现在可以先不管",
-      "dismissConfirm": "忽略这条",
-      "dismissBack": "返回"
-    },
-    "dispatch": {
-      "cancelDispatch": "取消派发",
-      "answerLabel": "回答 Agent 的提问",
-      "answerPlaceholder": "把它缺的那条信息补给它",
-      "answerConfirm": "回答",
-      "answerBack": "返回",
-      "answerSending": "发送中…",
-      "answerFailed": "回答没送到 Agent · 内容还在输入框里，可以再发一次"
+    "expired": {
+      "title": "已失效",
+      "reason": "审批已过期",
+      "open": "打开"
     },
     "meet": {
       "allDay": "全天",

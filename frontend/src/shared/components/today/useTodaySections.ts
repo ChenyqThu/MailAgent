@@ -3,11 +3,11 @@
 // 五节的源**有意分散**（design §十「一次算出来」的显式偏离，理由在
 // `src/today/aggregate.py` 的模块 docstring）：
 //
-//   decide / due —— `useTodayData()`（批次 2/3 的四条源，SSE 定向失效已挂好）
+//   decide / due —— `useDecisionQueue({})`（决策读模型，和牌堆读同一份缓存）
 //   meet         —— `useCalendarAgenda()` 收窄到当天窗口（既有 hook / 既有 key）
 //   reply        —— `GET /api/today`（唯一新端点：没有能按 ai_action 过滤的读面，
 //                    且「已回」判定要跨线程全历史）
-//   out          —— 上面那四条源的终态 run + `GET /api/reports` 当天生成的那几份
+//   out          —— `useTodayData()` 的运行和派发 + `GET /api/reports` 当天生成的那几份
 //                    （🔴 `agent_run_log` 行**不在**里面：`useTodayData` 用 `isJobRunItem`
 //                     把它们滤掉了，那是执行台账 lane 的取向。要不要让今日页也认那一档
 //                     是独立一题，本批不顺手扩。）
@@ -33,11 +33,13 @@ import { ageLabel } from '@shared/lib/ageLabel'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { REPORT_HIDE_SCOPE } from '@shared/components/agents/hideScope'
+import { useDecisionQueue } from '@shared/decisions/useDecisionQueue'
 import type { AgendaEntry, TodayData as TodayApiData } from '@shared/api/types'
 import type { TeamsAttentionItemDto } from '@shared/api/teams'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
 import {
+  buildDueItems,
   buildMeetItems,
   buildReplyItems,
   buildReportItems,
@@ -71,8 +73,7 @@ export interface TodaySectionsData {
   byId: Record<TodaySectionId, TodaySectionView>
   /** 今天剩下的最早一条日程。🔴 「硬」没有字段 —— 后端用「最早一条」近似（见端点注释）。 */
   nextHardPoint: AgendaEntry | null
-  /** 「在那之前有几件必须拍板」= decide 节里**等你处理**那一组的条数。
-   *  与 decide 节的计数同源（那一组就是 `waiting`），不另起一个口径。 */
+  /** 「在那之前有几件必须拍板」= 牌堆的卡数（读模型契约 R-35）。与 decide 节的计数同源。 */
   pendingDecisions: number
   isPending: boolean
   /** 有节没读出来（= `failed` 非空）。 */
@@ -89,6 +90,7 @@ export function useTodaySections(): TodaySectionsData {
   const { t, i18n } = useTranslation()
   const api = useMailApi()
   const base = useTodayData()
+  const decisions = useDecisionQueue({})
   const nowMs = base.nowMs
   const tz = localOlsonTz()
 
@@ -150,12 +152,25 @@ export function useTodaySections(): TodaySectionsData {
             ...buildReplyItems(data.reply, t),
             ...buildTeamsAttentionReplyItems(teamsAttention, nowMs, t)
           ],
-          reports: buildReportItems(visibleReports, window, ctx)
+          reports: buildReportItems(visibleReports, window, ctx),
+          due: buildDueItems(decisions.cards, nowMs, ctx),
+          decideCount: decisions.cards.length
         },
         nowMs,
         ctx
       ),
-    [base.groups, agenda.data, data.reply, teamsAttention, visibleReports, window, nowMs, ctx, t]
+    [
+      base.groups,
+      agenda.data,
+      data.reply,
+      teamsAttention,
+      visibleReports,
+      window,
+      decisions.cards,
+      nowMs,
+      ctx,
+      t
+    ]
   )
 
   const byId = useMemo(
@@ -167,43 +182,45 @@ export function useTodaySections(): TodaySectionsData {
     [sections]
   )
 
-  const pendingDecisions = useMemo(
-    () => byId.decide.groups.find((g) => g.id === 'waiting')?.items.length ?? 0,
-    [byId]
-  )
-
-  // 数据源 → 节：事项三条供 decide 和 due（due 整节是事项的关注信号）；运行记录供 decide
-  // 和 out；报告供 out；今日端点供 reply（连带页首的硬时间点）；agenda 供 meet。
+  // 数据源 → 节：决策读模型供 decide 和 due（due 整节是读模型里的临期提醒）；运行和派发
+  // 供 out；报告供 out；今日端点供 reply（连带页首的硬时间点）；agenda 供 meet。
+  // 决策读模型有缓存时读失败不算失败：牌堆照常显示上一份。
+  const decisionsFailed = decisions.isError && decisions.data === undefined
   const failed = useMemo(() => {
     const ids = new Set<TodaySectionId>()
-    if (base.isError) {
+    if (decisionsFailed) {
       ids.add('decide')
       ids.add('due')
     }
-    if (base.runsError) {
-      ids.add('decide')
-      ids.add('out')
-    }
+    if (base.isError || base.runsError) ids.add('out')
     if (reports.isError) ids.add('out')
     if (today.isError) ids.add('reply')
     if (agenda.isError) ids.add('meet')
     return TODAY_SECTIONS.filter((id) => ids.has(id))
-  }, [base.isError, base.runsError, reports.isError, today.isError, agenda.isError])
+  }, [
+    decisionsFailed,
+    base.isError,
+    base.runsError,
+    reports.isError,
+    today.isError,
+    agenda.isError
+  ])
 
   return {
     sections,
     byId,
     nextHardPoint: data.nextHardPoint,
-    pendingDecisions,
-    // 日历 / 报告 / 今日端点都是**补充**：它们还在路上时先把已有的四节铺出来，
-    // 不整页转圈（首屏骨架仍由批次 2 的四条源决定）。
-    isPending: base.isPending,
+    pendingDecisions: decisions.cards.length,
+    // 日历 / 报告 / 今日端点都是**补充**：它们还在路上时先把已有的几节铺出来，
+    // 不整页转圈（首屏骨架由运行、派发和决策读模型决定）。
+    isPending: base.isPending || decisions.isLoading,
     isError: failed.length > 0,
     failed,
     nowMs,
     refreshRuns: base.refreshRuns,
     reloadFailed: () => {
       base.reloadFailed()
+      if (decisions.isError) decisions.refetch()
       if (today.isError) void today.refetch()
       if (agenda.isError) void agenda.refetch()
       if (reports.isError) void reports.refetch()

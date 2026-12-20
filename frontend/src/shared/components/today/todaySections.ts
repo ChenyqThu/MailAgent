@@ -1,20 +1,15 @@
 /**
- * 今日页五节的行模型（task 08-27 P4c）—— **纯模块**：不 import react / react-query /
- * i18next，只吃各源的响应形状，吐每一节的行。
+ * 今日页五节的行模型（task 08-27 P4c，阶段 1B 改成工作台）—— **纯模块**：不 import react /
+ * react-query / i18next，只吃各源的响应形状，吐每一节的行。
  *
- * 与 `todayGroups.ts` 的分工：那份是**例外面**的读态分组（等我处理 / 进行中 / 已失效 /
- * 需要留意 / 最近结果），行走 `TodayItemRow`（带行内审批卡、派发回答框、信号 triage 菜单）。
- * 本模块管的是**五节**（按域切）：
+ * 与 `todayGroups.ts` 的分工：那份是「助手正在做」的读态分组（进行中 / 需要留意 / 最近结果），
+ * 行走 `TodayItemRow`。本模块管的是**五节**（按域切）：
  *
- *   decide 等你拍板 —— 读态组 waiting + expired（`TodayItemRow`）
- *   meet   今天的会 —— 日历 agenda 当天窗口（本模块的 `TodaySectionItem`）
- *   reply  待回邮件 —— `GET /api/today` 的 reply 块
- *   due    临期事项 —— 关注信号里**与临期直接相关的三个 kind**（`TodayItemRow`，保住 triage 菜单）
- *   out    智能体产出 —— 当天报告 + 读态组 inProgress / attention / recent
- *
- * 🔴 两套行模型并存是有意的：decide / due / out 的 run 与信号必须保留行内动作面
- * （批准 / 回答 / 解决），换成简化行等于把批次 2-3 做的事拆掉；meet / reply / 报告
- * 没有行内动作，用不上那一套。
+ *   decide 需要我     —— 决策牌堆和「已失效」分组（`workbench/`），这里只记条数
+ *   out    助手正在做 —— 当天报告 + 读态组 inProgress / attention / recent
+ *   meet   今天的会   —— 日历 agenda 当天窗口（本模块的 `TodaySectionItem`）
+ *   reply  待回邮件   —— `GET /api/today` 的 reply 块
+ *   due    临期事项   —— 决策读模型里**与临期直接相关的三种**提醒，只读行
  *
  * 🔴 时间单位：本模块的 `atMs` 恒毫秒。跨源折算一律走 `epochToMs`（`async_jobs` 是秒
  * float、`matter_*` 是毫秒 int、`report.generated_at` 是秒）—— 同 `todayGroups` 的纪律。
@@ -27,43 +22,31 @@ import type { TeamsAttentionItemDto } from '@shared/api/teams'
 import type { MatterAttentionKind } from '@shared/api/types/matter'
 import type { TodayReplyItem } from '@shared/api/types/today'
 import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
+import type { DecisionCardModel } from '@shared/decisions/types'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
-import {
-  epochToMs,
-  type TodayGroup,
-  type TodayGroupId,
-  type TodayItem,
-  type TodaySignalItem,
-  type Translate
-} from './todayGroups'
+import { epochToMs, type TodayGroup, type TodayGroupId, type Translate } from './todayGroups'
 
 // ── 读态组 → 节 ────────────────────────────────────────────────────────────
 
 /**
  * 每一节吃哪几个读态组。**表驱动**（同 `TODAY_GROUP_IDS` 的取向：组序是产品语义，
- * 不是算出来的）。
- *
- * · `waiting` / `expired` → decide：都是「球在你这边」，`expired` 是它诚实的死亡分支。
- * · `inProgress` / `attention` / `recent` → out：智能体这边的动静 —— 在跑的、挂了的、
- *   出了东西的。把失败的 run 放进「产出」看着别扭，但它确实是 agent 的消息，塞进
- *   「等你拍板」更糟（你拍不了板，只能去看它为什么挂）。
- * · meet / reply 没有读态组（数据不来自那四条源）。
+ * 不是算出来的）。只有 out 有读态组：在跑的、挂了的、出了东西的，都是助手这边的动静。
  */
 export const SECTION_READ_STATE_GROUPS: Readonly<Record<TodaySectionId, readonly TodayGroupId[]>> =
   {
-    decide: ['waiting', 'expired'],
+    decide: [],
+    out: ['inProgress', 'attention', 'recent'],
     meet: [],
     reply: [],
-    due: [],
-    out: ['inProgress', 'attention', 'recent']
+    due: []
   }
 
 /**
- * 「临期事项」认哪几种关注信号。
+ * 「临期事项」认哪几种提醒（读模型契约 R-33）。
  *
  * 判据来自后端 `src/matters/attention.py::_collect_facts` —— 这三种 kind 的产生条件
  * 就是「快到期 / 已逾期 / 等太久」，而且**每种都自带一句后端写好的 reason**
@@ -89,35 +72,7 @@ export function isDueSignalKind(kind: MatterAttentionKind): boolean {
   return false
 }
 
-/** 一条行是不是该被 due 节接走。只有信号型可能是。 */
-function isDueItem(item: TodayItem): item is TodaySignalItem {
-  return item.source === 'signal' && isDueSignalKind(item.kind)
-}
-
-/**
- * 把例外面的分组结果拆成「decide/out 继续用的组」与「due 节接走的信号」。
- *
- * 为什么在分组之后拆而不是分组之前：`groupTodayItems` 的组内排序（severity + 等龄）
- * 对 due 节同样成立，拆出来的行保持原序即可 —— 分组前拆就得把那套排序抄一遍。
- */
-export function splitDueSignals(groups: readonly TodayGroup[]): {
-  groups: TodayGroup[]
-  due: TodaySignalItem[]
-} {
-  const rest: TodayGroup[] = []
-  const due: TodaySignalItem[] = []
-  for (const group of groups) {
-    const kept = group.items.filter((item) => {
-      if (!isDueItem(item)) return true
-      due.push(item)
-      return false
-    })
-    if (kept.length > 0) rest.push({ id: group.id, items: kept })
-  }
-  return { groups: rest, due }
-}
-
-// ── 简化行（meet / reply / 报告） ──────────────────────────────────────────
+// ── 简化行（meet / reply / due / 报告） ──────────────────────────────────────────
 
 export type TodaySectionCalendarLink = {
   kind: 'calendar'
@@ -139,6 +94,7 @@ export type TodaySectionLink =
       threadRootId: number | null
       attentionId: number
     }
+  | { kind: 'matter'; publicId: string }
 
 export function calendarLinkOf(entry: AgendaEntry): TodaySectionCalendarLink {
   return {
@@ -154,7 +110,7 @@ export function calendarLinkOf(entry: AgendaEntry): TodaySectionCalendarLink {
 export interface TodaySectionItem {
   /** 跨源唯一（`{source}:{源实体主键}`）—— 同 `TodayItemBase` 的身份纪律。 */
   id: string
-  source: 'mail' | 'calendar' | 'report' | 'teams'
+  source: 'mail' | 'calendar' | 'report' | 'teams' | 'matter'
   title: string
   /** 一等字段：**为什么是今天**。空串 = 组装不出，渲染面按缺席处理，不编一句话填上。 */
   why: string
@@ -274,6 +230,36 @@ export function replyWhyText(item: { action: string; waitedMs: number }, t: TFun
   return action === null ? '' : t('today.why.reply', { action, age: ageLabel(t, item.waitedMs) })
 }
 
+/**
+ * 「临期事项」：牌堆里临期那三种提醒的只读行，点开去事项页。标题（事项名）和原因句都是
+ * 牌面已经按读模型组好的文字，原样作纯文本显示。
+ */
+export function buildDueItems(
+  cards: readonly DecisionCardModel[],
+  nowMs: number,
+  ctx: TodaySectionBuildContext
+): TodaySectionItem[] {
+  const items: TodaySectionItem[] = []
+  for (const card of cards) {
+    const dto = card.dto
+    if (dto?.kind !== 'reminder' || dto.reminder === null) continue
+    if (!isDueSignalKind(dto.reminder.attention_kind)) continue
+    const publicId = dto.answer_via.matter_public_id
+    if (publicId === null || publicId.length === 0) continue
+    items.push({
+      id: card.id,
+      source: 'matter',
+      title: card.title,
+      why: card.context.join(' · '),
+      meta: ctx.formatAge(Math.max(0, nowMs - dto.waiting_since_ms)),
+      atMs: dto.waiting_since_ms,
+      actionable: false,
+      link: { kind: 'matter', publicId }
+    })
+  }
+  return items
+}
+
 /** 「智能体产出」里的报告部分（当天生成的那几份）。 */
 export function buildReportItems(
   reports: readonly ReportListItem[],
@@ -305,7 +291,7 @@ export function buildReportItems(
 
 export interface TodaySectionView {
   id: TodaySectionId
-  /** 走 `TodayItemRow` 的行（保留行内审批 / 回答 / triage 菜单），按读态组分块。 */
+  /** 走 `TodayItemRow` 的只读行，按读态组分块。 */
   groups: TodayGroup[]
   /** 走 `TodaySectionRow` 的行。 */
   rows: TodaySectionItem[]
@@ -321,11 +307,14 @@ function countOf(groups: readonly TodayGroup[], rows: readonly TodaySectionItem[
 }
 
 export interface TodaySectionsInput {
-  /** `groupTodayItems` 的产物（未拆 due）。 */
+  /** `groupTodayItems` 的产物。 */
   groups: readonly TodayGroup[]
   meet: readonly TodaySectionItem[]
   reply: readonly TodaySectionItem[]
   reports: readonly TodaySectionItem[]
+  due: readonly TodaySectionItem[]
+  /** 「需要我」的条数 = 牌堆的卡数（「已失效」的行不算：它们点不动了）。 */
+  decideCount: number
 }
 
 /**
@@ -342,19 +331,13 @@ export function buildTodaySections(
   nowMs: number,
   ctx: TodaySectionBuildContext
 ): TodaySectionView[] {
-  const split = splitDueSignals(input.groups)
-  const byGroupId = new Map<TodayGroupId, TodayGroup>(split.groups.map((g) => [g.id, g]))
+  const byGroupId = new Map<TodayGroupId, TodayGroup>(input.groups.map((g) => [g.id, g]))
   const pick = (id: TodaySectionId): TodayGroup[] =>
     SECTION_READ_STATE_GROUPS[id]
       .map((gid) => byGroupId.get(gid))
       .filter((g): g is TodayGroup => g !== undefined)
 
-  const decideGroups = pick('decide')
   const outGroups = pick('out')
-  // 🔴 组 id 用 `waiting` 而不是另编一个：这些信号**本来就在** `waiting` 组（`todayGroupOf`
-  // 把所有信号归那一组），due 节只是把其中「临期」那三种 kind 接走。改成别的 id 会让
-  // `TodayItemRow` 的色调与它在例外面时不一致，也会让 `data-group` 说一句不实的话。
-  const dueGroups: TodayGroup[] = split.due.length > 0 ? [{ id: 'waiting', items: split.due }] : []
 
   const nextMeet = input.meet.find((item) => item.atMs >= nowMs)
   const oldestReply = input.reply.reduce<TodaySectionItem | null>(
@@ -368,9 +351,9 @@ export function buildTodaySections(
   const views: Record<TodaySectionId, TodaySectionView> = {
     decide: {
       id: 'decide',
-      groups: decideGroups,
+      groups: [],
       rows: [],
-      count: countOf(decideGroups, []),
+      count: input.decideCount,
       meta: ''
     },
     meet: {
@@ -393,9 +376,9 @@ export function buildTodaySections(
     },
     due: {
       id: 'due',
-      groups: dueGroups,
-      rows: [],
-      count: countOf(dueGroups, []),
+      groups: [],
+      rows: [...input.due],
+      count: input.due.length,
       meta: ''
     },
     out: {

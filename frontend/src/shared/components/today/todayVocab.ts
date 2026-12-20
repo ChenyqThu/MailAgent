@@ -4,16 +4,13 @@ import {
   CheckCheck,
   CircleDashed,
   ListChecks,
-  ShieldAlert,
-  SquarePen,
-  TimerOff,
   type LucideIcon
 } from 'lucide-react'
 
 import type { TodayGroupId, TodayItemSource } from './todayGroups'
 
 /**
- * 例外面的**外观**单源（图标 / 色调）。分组语义住在 `todayGroups.ts`，这里只管它长什么样。
+ * 「助手正在做」读态组的**外观**单源（图标 / 色调）。分组语义住在 `todayGroups.ts`，这里只管它长什么样。
  *
  * 🔴 导出的是**表**不是查表函数 —— eslint `react-hooks/static-components` 不接受
  * `const Icon = someFn(...)`（同 `matterProgressVocab.ts` 的先例）。
@@ -37,9 +34,7 @@ export const TODAY_TONE_CLASS: Record<TodayTone, { icon: string; chip: string }>
 
 /** 组头图标（组的脸）。 */
 export const TODAY_GROUP_ICONS: Record<TodayGroupId, LucideIcon> = {
-  waiting: ShieldAlert,
   inProgress: CircleDashed,
-  expired: TimerOff,
   attention: AlertTriangle,
   recent: CheckCheck
 }
@@ -47,17 +42,13 @@ export const TODAY_GROUP_ICONS: Record<TodayGroupId, LucideIcon> = {
 /** 组的色调 —— 行图标底衬按**组**上色（同一条 run 在不同组里色调不同，正是它现在
  *  的处境不同）。 */
 export const TODAY_GROUP_TONE: Record<TodayGroupId, TodayTone> = {
-  waiting: 'coral',
   inProgress: 'info',
-  expired: 'neutral',
   attention: 'fail',
   recent: 'ok'
 }
 
-/** 行图标按**源**走（这一条是 agent 跑的、是提案、是信号，还是一次行动项派发）。 */
+/** 行图标按**源**走（这一条是 agent 跑的，还是一次行动项派发）。 */
 export const TODAY_SOURCE_ICONS: Record<TodayItemSource, LucideIcon> = {
   run: Bot,
-  proposal: SquarePen,
-  signal: AlertTriangle,
   dispatch: ListChecks
 }

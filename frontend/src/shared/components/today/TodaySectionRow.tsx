@@ -1,7 +1,7 @@
-// 今日页里「没有行内动作」的那种行（会 / 待回邮件 / 报告），task 08-27 P4c。
+// 今日页里「没有行内动作」的那种行（会 / 待回邮件 / 报告 / 临期事项），task 08-27 P4c。
 //
-// 与 `TodayItemRow` 的分工：那一个带行内审批卡 / 派发回答框 / 信号 triage 菜单，是
-// 例外面的行；这一个只有「点开它」一个动作，所以整行就是一个按钮。
+// 与 `TodayItemRow` 的分工：那一个是「助手正在做」的行；这一个只有「点开它」一个动作，
+// 所以整行就是一个按钮。
 //
 // design §十「条目分两级」：
 //   · 要动手（`actionable`）—— accent 描边 + accent 底 + 右侧动作钮
@@ -9,22 +9,31 @@
 // 两级的配方照原型 SpecBoard 的 `.titem.hot` / `.titem`（用 token，不硬写 alpha）。
 
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, FileText, Mail, MessageSquare, type LucideIcon } from 'lucide-react'
+import {
+  AlarmClock,
+  CalendarClock,
+  FileText,
+  Mail,
+  MessageSquare,
+  type LucideIcon
+} from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 
 import type { TodaySectionItem } from './todaySections'
 
-/** 行图标按**源**走（这一条是一封信、一场会，还是一份报告）。 */
+/** 行图标按**源**走（这一条是一封信、一场会、一份报告，还是一件临期的事项）。 */
 const SECTION_ROW_ICONS: Record<TodaySectionItem['source'], LucideIcon> = {
   mail: Mail,
   calendar: CalendarClock,
   report: FileText,
-  teams: MessageSquare
+  teams: MessageSquare,
+  matter: AlarmClock
 }
 
-/** 动作钮的文案 —— 只有 actionable 的行有。目前只有「待回邮件」与 Teams 待回复是这一档。 */
-const ACTION_LABEL_KEY: Record<TodaySectionItem['source'], string> = {
+/** 动作钮的文案 —— 只有 actionable 的行有。目前只有「待回邮件」与 Teams 待回复是这一档；
+ *  临期事项是只读行，没有动作钮。 */
+const ACTION_LABEL_KEY: Record<Exclude<TodaySectionItem['source'], 'matter'>, string> = {
   mail: 'today.action.openMail',
   calendar: 'today.action.openCalendar',
   report: 'today.action.openReport',
@@ -87,7 +96,7 @@ export function TodaySectionRow({
             )}
           </span>
         </button>
-        {item.actionable && (
+        {item.actionable && item.source !== 'matter' && (
           <button
             type="button"
             onClick={() => onAction(item)}

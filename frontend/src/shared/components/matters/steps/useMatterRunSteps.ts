@@ -9,9 +9,13 @@ import { fetchMatterRunSteps, matterRunStepsKey, type MatterRunStepsEntry } from
 
 const STALE_TIME_MS = 30_000
 
-export function useMatterRunSteps(publicId: string): UseQueryResult<MatterRunStepsEntry[]> {
+export function useMatterRunSteps(
+  publicId: string,
+  enabled = true
+): UseQueryResult<MatterRunStepsEntry[]> {
   return useQuery({
     queryKey: matterRunStepsKey(publicId),
+    enabled,
     // 标题按取数时的界面语言生成，切换语言后等下一次重取才换（契约 6.6）
     queryFn: () => fetchMatterRunSteps(publicId, i18n.t),
     staleTime: STALE_TIME_MS

@@ -19,10 +19,7 @@ import type { Matter, MatterItem, MatterItemDispatch } from '@shared/api/types/m
 import i18n from '@shared/i18n'
 import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
 import { toastInfo } from '@shared/state/toast'
-import {
-  clearMatterEditDraft,
-  readMatterEditDraft
-} from '@shared/components/matters/detail/matterEditDrafts'
+import { clearMatterEditDraft } from '@shared/components/matters/detail/matterEditDrafts'
 
 const {
   mattersApi,
@@ -187,93 +184,15 @@ describe('活跃派发的状态与动作', () => {
     expect(screen.getByTestId('item-dispatch-start')).toBeTruthy()
   })
 
-  test('回答是两步式：点「回答」先展开框，填了才提交', async () => {
+  test('点「回答」不再在行里展开回答框，也不直接发请求（作答只在「需要我」里）', async () => {
     dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
 
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    await waitFor(() => expect(screen.getByTestId('item-dispatch-answer')).toBeTruthy())
-    expect(screen.getByText('要按哪一版报价发？')).toBeTruthy()
-    expect(dispatchMutate).not.toHaveBeenCalled()
-
-    fireEvent.change(screen.getByLabelText(i18n.t('matters.dispatch.answerLabel')), {
-      target: { value: '按第 3 版' }
-    })
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answerConfirm')))
-    expect(dispatchMutate).toHaveBeenCalledWith({
-      matterId: 'MAT-0042',
-      dispatchId: 31,
-      action: 'answer',
-      text: '按第 3 版'
-    })
-  })
-
-  test('回答没发出去：内容留在框里并提示；再发成功才收起并清掉草稿', async () => {
-    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
-    dispatchMutate.mockRejectedValueOnce(
-      Object.assign(new Error('cannot answer a dispatch in state canceled'), {
-        code: 'E_INVALID_STATE'
-      })
-    )
-    renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    const field = (): HTMLTextAreaElement =>
-      screen.getByLabelText<HTMLTextAreaElement>(i18n.t('matters.dispatch.answerLabel'))
-    fireEvent.change(field(), { target: { value: '按第 3 版' } })
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answerConfirm')))
-
-    await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(1))
-    expect(toastPush.mock.calls[0]![0]).toMatchObject({
-      title: i18n.t('matters.dispatch.answerFailed'),
-      detail: i18n.t('matters.errors.invalidState')
-    })
-    expect(field().value).toBe('按第 3 版')
-    expect(document.activeElement).toBe(field())
-    // 草稿与今日页的回答框共用。
-    expect(readMatterEditDraft('dispatch-answer:31')).toBe('按第 3 版')
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answerConfirm')))
-    await waitFor(() => expect(screen.queryByTestId('item-dispatch-answer')).toBeNull())
-    expect(readMatterEditDraft('dispatch-answer:31')).toBeUndefined()
-  })
-
-  test('回答框里 ⌘↩ 提交；Esc 等同返回，草稿保留，焦点回到「回答」', async () => {
-    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
-    renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    const field = screen.getByLabelText(i18n.t('matters.dispatch.answerLabel'))
-    fireEvent.change(field, { target: { value: '写了一半' } })
-    fireEvent.keyDown(field, { key: 'Escape' })
     expect(screen.queryByTestId('item-dispatch-answer')).toBeNull()
-    expect(readMatterEditDraft('dispatch-answer:31')).toBe('写了一半')
-    await waitFor(() =>
-      expect(document.activeElement?.textContent).toBe(i18n.t('matters.dispatch.answer'))
-    )
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    const reopened = screen.getByLabelText(i18n.t('matters.dispatch.answerLabel'))
-    fireEvent.keyDown(reopened, { key: 'Enter', metaKey: true })
-    expect(dispatchMutate).toHaveBeenCalledWith({
-      matterId: 'MAT-0042',
-      dispatchId: 31,
-      action: 'answer',
-      text: '写了一半'
-    })
-  })
-
-  test('返回保留草稿，重新展开还在', async () => {
-    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
-    renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    const label = i18n.t('matters.dispatch.answerLabel')
-    fireEvent.change(screen.getByLabelText(label), { target: { value: '写了一半' } })
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answerBack')))
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    expect(screen.getByLabelText<HTMLTextAreaElement>(label).value).toBe('写了一半')
+    expect(screen.queryByLabelText('回答 Agent 的提问')).toBeNull()
+    expect(dispatchMutate).not.toHaveBeenCalled()
   })
 
   test('派发失败有提示，选项面板不收起', async () => {

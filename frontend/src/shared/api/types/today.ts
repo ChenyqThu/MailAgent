@@ -1,7 +1,7 @@
 // task 08-27 P4c —— 今日页读面（`GET /api/today`）。
 //
-// 🔴 端点**只出两块**：待回邮件 + 下一个硬时间点。今日页另外四节（等你拍板 / 今天的会 /
-// 临期事项 / 智能体产出）走各自的现成端点 —— 理由写在 `src/today/aggregate.py` 的模块
+// 🔴 端点**只出两块**：待回邮件 + 下一个硬时间点。今日页另外四节（需要我 / 助手正在做 /
+// 今天的会 / 临期事项）走各自的现成端点 —— 理由写在 `src/today/aggregate.py` 的模块
 // docstring（那是对 design §十「五节一次算出来」的显式偏离），改这里之前先读那段。
 
 import type { AgendaEntry } from './calendar'

@@ -1313,33 +1313,10 @@ const CATALOG = [
     wired: true,
     surface: MANUAL
   }),
-  binding({
-    id: 'todaySnooze',
-    scope: 'today',
-    spec: 'z',
-    display: 'Z',
-    wired: true,
-    surface: MANUAL
-  }),
-  binding({
-    id: 'todayDismiss',
-    scope: 'today',
-    spec: 'd',
-    display: 'D',
-    wired: true,
-    surface: MANUAL
-  }),
-  binding({
-    id: 'todaySubmit',
-    scope: 'today',
-    spec: 'cmd+enter',
-    display: '⌘↩',
-    wired: true,
-    surface: exempt('submit')
-  }),
   // ── Decisions ─────────────────────────────────────────────────────────
   // 决策牌堆：同屏只有认领了键盘的那一副响应，且焦点要在牌堆的区域里（useKeymapShortcut 的 root）。
-  // 牌堆不挂在「今天」页上，所以这里的键和 today 作用域的 1-5、J、K、Enter、E、Z 互不抢占。
+  // 「今天」页上和 today 作用域的 1-5、J、K、Enter、E 重叠：牌堆比页面晚注册、先被问到，有卡且焦点在
+  // 牌堆里（或不在任何元素上）时归牌堆；牌堆空着或焦点在页面别处时，这些键归「今天」。
   binding({
     id: 'decisionsNext',
     scope: 'decisions',
@@ -1468,7 +1445,7 @@ const CATALOG = [
     spec: 'r',
     display: 'R',
     wired: true,
-    surface: MANUAL
+    surface: { palette: 'manual', visible: 'keyboardOnly' }
   }),
   binding({
     id: 'mattersArchive',
@@ -1486,13 +1463,14 @@ const CATALOG = [
     wired: true,
     surface: MANUAL
   }),
-  // 看板上的信号行，与今日页同一组键。
+  // 看板上的信号行原来的键。看板已不再处理提醒（阶段 1B 契约 4.8），这三条不接线，
+  // 和 AttentionActions 里最后几处引用一起删。
   binding({
     id: 'mattersSignalResolve',
     scope: 'matters',
     spec: 'e',
     display: 'E',
-    wired: true,
+    wired: false,
     surface: MANUAL
   }),
   binding({
@@ -1500,7 +1478,7 @@ const CATALOG = [
     scope: 'matters',
     spec: 'z',
     display: 'Z',
-    wired: true,
+    wired: false,
     surface: MANUAL
   }),
   binding({
@@ -1508,7 +1486,7 @@ const CATALOG = [
     scope: 'matters',
     spec: 'd',
     display: 'D',
-    wired: true,
+    wired: false,
     surface: MANUAL
   }),
   binding({

@@ -1,7 +1,7 @@
 // 「今日」域的二级栏 —— 当天五节跳转（task 08-27-l4-tab-workspace P1，P4c 补计数与 meta）。
 //
-// 形态抄原型 Main.dc.html 的 todayNav 段：两组段头（需要你 / 接下来）+ 五行
-// （等你拍板 / 今天的会 / 待回邮件 / 临期事项 / 智能体产出）。点行 = 写
+// 形态抄原型 Main.dc.html 的 todayNav 段：两组段头（需要你 / 今天）+ 五行
+// （需要我 / 助手正在做 / 今天的会 / 待回邮件 / 临期事项）。点行 = 写
 // useTodaySection + 落回 /today，主区滚到那一节。
 //
 // 🔴 **计数与主区同源**：`useTodaySections()` 的 `TodaySectionView.count` 就是主区那一节

@@ -100,7 +100,7 @@
   "src/shared/components/matters/MatterDatePicker.tsx": 1,
   "src/shared/components/matters/MatterDetail.tsx": 1,
   "src/shared/components/matters/MatterGlobalAgentModal.tsx": 2,
-  "src/shared/components/matters/MatterItemDispatchBlock.tsx": 9,
+  "src/shared/components/matters/MatterItemDispatchBlock.tsx": 7,
   "src/shared/components/matters/MatterLinkPopover.tsx": 4,
   "src/shared/components/matters/MatterLinkResourceModal.tsx": 1,
   "src/shared/components/matters/MatterList.tsx": 4,
@@ -144,7 +144,6 @@
   "src/shared/components/settings/tabs/RemoteAccessTab.tsx": 2,
   "src/shared/components/settings/tabs/mcp-service/McpConnectionSection.tsx": 1,
   "src/shared/components/settings/tabs/mcp-service/McpToolsAndAudit.tsx": 1,
-  "src/shared/components/today/TodayItemRow.tsx": 5,
   "src/shared/components/today/TodayReplyThreadRow.tsx": 2,
   "src/shared/components/today/TodaySurface.tsx": 1,
   "src/shared/components/today/TodayTimeline.tsx": 3

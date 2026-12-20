@@ -1,9 +1,9 @@
 // 今日页五节的纯模块单测（L4 P4c）。渲染面在 `TodaySurface.test.tsx`；这里只测算法。
 //
 // 三条最容易做假的：
-//   ① **临期的三种 kind 才归 due 节**，其余四种留在 decide —— 判据来自后端
-//      `attention.py::_collect_facts` 的产生条件，不是前端另定的标签。
-//   ② `splitDueSignals` 把信号从读态组里**摘走**（不是复制）：同一件事出现两遍比不显示更糟。
+//   ① **临期的三种 kind 才进 due 节** —— 判据来自后端 `attention.py::_collect_facts` 的
+//      产生条件，不是前端另定的标签。due 节是只读行，原因句原样作纯文本。
+//   ② decide 节没有行，计数 = 牌堆的卡数。
 //   ③ 二级栏 meta 只在算得出一句有信息量时才有；算不出返空串，**不用「N 件待处理」凑数**。
 
 import { describe, expect, test } from 'vitest'
@@ -12,6 +12,7 @@ import { MATTER_ATTENTION_KINDS } from '@shared/api/types/matter'
 import type { AgendaEntry, ReportListItem } from '@shared/api/types'
 import type { TodayReplyItem } from '@shared/api/types/today'
 import {
+  buildDueItems,
   buildMeetItems,
   buildReplyItems,
   buildReportItems,
@@ -19,15 +20,13 @@ import {
   isDueSignalKind,
   remainingLabel,
   replyWhyText,
-  splitDueSignals,
   type TodaySectionBuildContext
 } from '@shared/components/today/todaySections'
-import type {
-  TodayGroup,
-  TodayRunItem,
-  TodaySignalItem
-} from '@shared/components/today/todayGroups'
+import type { TodayRunItem } from '@shared/components/today/todayGroups'
+import { toDecisionCard } from '@shared/decisions/toDecisionCard'
+import type { DecisionItemDto } from '@shared/decisions/types'
 import i18n from '../../src/shared/i18n'
+import { answerDto, reminderDto, reviewDto } from './decisions/fixtures'
 
 const NOW = Date.UTC(2026, 7, 31, 12, 0, 0)
 
@@ -39,22 +38,7 @@ const ctx: TodaySectionBuildContext = {
   formatAge: (ms) => `AGE${Math.round(ms / 3600_000)}h`
 }
 
-function signal(over: Partial<TodaySignalItem> = {}): TodaySignalItem {
-  return {
-    id: 'signal:1',
-    source: 'signal',
-    state: 'open',
-    kind: 'wait_overdue',
-    title: '供应商比价',
-    triageLogic: '等待「供应商报价」已 5 天',
-    at: NOW - 3600_000,
-    severity: 'warn',
-    link: { matterPublicId: 'm-abc', signalId: 1 },
-    ...over
-  }
-}
-
-function runItem(id: string, state: TodayRunItem['state'] = 'paused_pending'): TodayRunItem {
+function runItem(id: string, state: TodayRunItem['state'] = 'running'): TodayRunItem {
   return {
     id,
     source: 'run',
@@ -62,8 +46,22 @@ function runItem(id: string, state: TodayRunItem['state'] = 'paused_pending'): T
     title: '周报 Agent',
     triageLogic: '由「定时」触发',
     at: NOW - 60_000,
-    severity: 'warn',
     link: { jobId: 1, agentId: 'weekly', sessionId: 9 }
+  }
+}
+
+const zh = i18n.getFixedT('zh-CN')
+const card = (dto: DecisionItemDto) => toDecisionCard(dto, zh, { formatDateTime: () => '' })
+
+function reminder(
+  kind: NonNullable<DecisionItemDto['reminder']>['attention_kind'],
+  over: Partial<DecisionItemDto> = {}
+): DecisionItemDto {
+  return {
+    ...reminderDto,
+    id: `signal:${kind}`,
+    reminder: { ...reminderDto.reminder!, attention_kind: kind, reason: null },
+    ...over
   }
 }
 
@@ -76,34 +74,43 @@ describe('isDueSignalKind', () => {
     ])
   })
 
-  test('要拿主意的四种留在 decide', () => {
+  test('要拿主意的四种不进 due', () => {
     for (const kind of ['needs_review', 'run_failed', 'context_gap', 'health_down'] as const) {
       expect(isDueSignalKind(kind), kind).toBe(false)
     }
   })
 })
 
-describe('splitDueSignals', () => {
-  test('临期信号被**摘走**（不是复制），其余原样留在组里', () => {
-    const groups: TodayGroup[] = [
-      {
-        id: 'waiting',
-        items: [
-          runItem('run:1'),
-          signal({ id: 'signal:due', kind: 'deadline_near' }),
-          signal({ id: 'signal:review', kind: 'needs_review' })
-        ]
-      }
-    ]
-    const out = splitDueSignals(groups)
-    expect(out.due.map((s) => s.id)).toEqual(['signal:due'])
-    expect(out.groups[0].items.map((i) => i.id)).toEqual(['run:1', 'signal:review'])
+describe('buildDueItems', () => {
+  test('只取临期那三种提醒；别的提醒和别的类型都不进', () => {
+    const items = buildDueItems(
+      [
+        card(reminder('deadline_near')),
+        card(reminder('needs_review')),
+        card(reminder('wait_overdue')),
+        card(reviewDto),
+        card(answerDto)
+      ],
+      NOW,
+      ctx
+    )
+    expect(items.map((i) => i.id)).toEqual(['signal:deadline_near', 'signal:wait_overdue'])
   })
 
-  test('组被摘空后整组消失（渲染面因此不必判空）', () => {
-    const out = splitDueSignals([{ id: 'waiting', items: [signal()] }])
-    expect(out.groups).toEqual([])
-    expect(out.due).toHaveLength(1)
+  test('只读行：没有动作钮，点开去那件事项', () => {
+    const [item] = buildDueItems([card(reminderDto)], NOW, ctx)
+    expect(item.actionable).toBe(false)
+    expect(item.source).toBe('matter')
+    expect(item.link).toEqual({ kind: 'matter', publicId: 'MAT-0031' })
+    expect(item.title).toBe('下季度预算编制')
+    expect(item.atMs).toBe(reminderDto.waiting_since_ms)
+  })
+
+  test('缺事项编号的提醒不出行（点不动的行比不显示更糟）', () => {
+    const orphan = reminder('deadline_near', {
+      answer_via: { ...reminderDto.answer_via, matter_public_id: null }
+    })
+    expect(buildDueItems([card(orphan)], NOW, ctx)).toEqual([])
   })
 })
 
@@ -276,25 +283,27 @@ describe('buildReportItems', () => {
 })
 
 describe('buildTodaySections', () => {
-  const empty = { groups: [], meet: [], reply: [], reports: [] }
+  const empty = { groups: [], meet: [], reply: [], reports: [], due: [], decideCount: 0 }
 
-  test('节序 = 二级栏词表序', () => {
+  test('节序 = 二级栏词表序（需要我 / 助手正在做 / 会 / 待回 / 临期）', () => {
     expect(buildTodaySections(empty, NOW, ctx).map((s) => s.id)).toEqual([
       'decide',
+      'out',
       'meet',
       'reply',
-      'due',
-      'out'
+      'due'
     ])
   })
 
-  test('读态组按表分流到 decide / out；临期信号单独进 due', () => {
+  test('读态组全部进 out；decide 没有行，计数是牌堆的卡数；临期行进 due', () => {
+    const due = buildDueItems([card(reminderDto)], NOW, ctx)
     const sections = buildTodaySections(
       {
         ...empty,
+        due,
+        decideCount: 4,
         groups: [
-          { id: 'waiting', items: [runItem('run:1'), signal()] },
-          { id: 'expired', items: [runItem('run:2', 'paused_expired')] },
+          { id: 'inProgress', items: [runItem('run:1')] },
           { id: 'attention', items: [runItem('run:3', 'failed')] },
           { id: 'recent', items: [runItem('run:4', 'completed')] }
         ]
@@ -303,11 +312,14 @@ describe('buildTodaySections', () => {
       ctx
     )
     const byId = Object.fromEntries(sections.map((s) => [s.id, s]))
-    expect(byId.decide.groups.map((g) => g.id)).toEqual(['waiting', 'expired'])
-    expect(byId.decide.count).toBe(2)
+    expect(byId.decide.groups).toEqual([])
+    expect(byId.decide.rows).toEqual([])
+    expect(byId.decide.count).toBe(4)
+    expect(byId.due.rows.map((r) => r.id)).toEqual(['signal:77'])
+    expect(byId.due.groups).toEqual([])
     expect(byId.due.count).toBe(1)
-    expect(byId.out.groups.map((g) => g.id)).toEqual(['attention', 'recent'])
-    expect(byId.out.count).toBe(2)
+    expect(byId.out.groups.map((g) => g.id)).toEqual(['inProgress', 'attention', 'recent'])
+    expect(byId.out.count).toBe(3)
   })
 
   test('count = 那一节屏幕上的行数（组行 + 简化行都算）', () => {
@@ -381,7 +393,7 @@ describe('buildTodaySections', () => {
     )
     const byId = Object.fromEntries(
       buildTodaySections(
-        { groups: [{ id: 'waiting', items: [runItem('run:1')] }], meet, reply, reports: [] },
+        { ...empty, groups: [{ id: 'inProgress', items: [runItem('run:1')] }], meet, reply },
         NOW,
         ctx
       ).map((s) => [s.id, s])

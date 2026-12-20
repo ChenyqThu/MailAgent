@@ -1,13 +1,9 @@
-// 「今日」域的主区 —— **五节**（task 08-27 P4c）。
+// 「今日」域的主区 —— **五节**（task 08-27 P4c），阶段 1B 改成工作台（契约第 4 节）：
+// 「需要我」是决策牌堆加「已失效」分组，「助手正在做」「今天的会」「待回邮件」「临期事项」
+// 是只读行。
 //
-// P1-P3 这里是「例外面」：五个**读态组**（等我处理 / 进行中 / 已失效 / 需要留意 /
-// 最近结果）+ 一张 `SECTION_TO_GROUP` 过渡映射把二级栏的五节对上去。P4c 把主区换成与
-// 二级栏一一对应的五节，那张映射随之删除（它自己的注释预告过）。
-//
-// 例外面没有被拆掉，是被**装进 decide / due / out 三节里**：`TodayItemRow` 的行内审批卡、
-// 派发回答框、信号 triage 菜单一件没动 —— 那是批次 2/3 的全部价值，换成简化行等于返工。
-// 节内仍按读态分块（等我处理 / 已失效…），因为「同一条 run 在不同组里色调不同，正是它
-// 现在的处境不同」这条语义没有变。
+// 四类待办只在牌堆里作答；牌堆以外没有任何作答入口，批准只在会话页的审批卡上作答。
+// 页面上发写请求的只剩牌堆的作答和待回邮件的「无需回复」。
 //
 // 定位（owner 拍板 D5，未变）：今日页是**回顾面**，不是审批队列 —— 「agent 做了什么 +
 // 我可事后改」。北极星是每天需要 owner 亲自做的决定数单调下降。
@@ -15,23 +11,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert, RefreshCw, Sun, X } from 'lucide-react'
+import { CircleAlert, RefreshCw, X } from 'lucide-react'
 
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { StatusChip } from '@shared/components/feedback/StatusChip'
 import { Button } from '@shared/components/ui/button'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import {
-  useAttentionAction,
-  useItemDispatchAction,
-  type AttentionAction
-} from '@shared/components/matters/hooks'
-import {
   isOverlayMode,
   readComposeTabDraft
 } from '@shared/components/email/compose/composeTabDraft'
+import { openDecisionTarget } from '@shared/components/matters/decisions/openDecisionTarget'
+import { useProductDeck } from '@shared/components/matters/decisions/useProductDeck'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
-import { useCancelDispatch } from '@shared/components/matters/useCancelDispatch'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -57,8 +49,12 @@ import {
   type TodaySectionCalendarLink,
   type TodaySectionItem
 } from './todaySections'
-import { handOffRowFocus, useTodayShortcuts, type TodaySignalTarget } from './useTodayShortcuts'
+import { handOffRowFocus, useTodayShortcuts } from './useTodayShortcuts'
 import { useTodaySections } from './useTodaySections'
+import { TodayNeedsMe } from './workbench/TodayNeedsMe'
+
+/** 牌堆读全部待办：和 `useTodaySections` 里的计数读同一份缓存。 */
+const ALL_DECISIONS = {}
 
 export function TodaySurface(): React.ReactElement {
   const { t, i18n } = useTranslation()
@@ -73,10 +69,13 @@ export function TodaySurface(): React.ReactElement {
     isError,
     failed,
     nowMs,
-    refreshRuns,
     reloadFailed
   } = useTodaySections()
   const rootRef = useRef<HTMLDivElement>(null)
+  const deckRootRef = useRef<HTMLDivElement>(null)
+  const deck = useProductDeck(ALL_DECISIONS, (card) =>
+    openDecisionTarget(card, { kind: 'today', navigate: (to) => void navigate({ to }) })
+  )
   const section = useTodaySection((s) => s.section)
   const sectionNonce = useTodaySection((s) => s.nonce)
 
@@ -90,8 +89,6 @@ export function TodaySurface(): React.ReactElement {
     else root.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [sectionNonce, section])
 
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
   const [teamsDrawer, setTeamsDrawer] = useState<{
     conversationId: string
     messageId: number
@@ -99,9 +96,6 @@ export function TodaySurface(): React.ReactElement {
   } | null>(null)
   const openMatter = useMatterNavigation((state) => state.open)
   const setActiveEmail = useActiveEmail((s) => s.setActive)
-  const attentionAction = useAttentionAction()
-  const dispatchAction = useItemDispatchAction()
-  const cancelDispatch = useCancelDispatch()
 
   const handlers: TodayRowHandlers = {
     onOpenMatter: (publicId) => {
@@ -113,21 +107,7 @@ export function TodaySurface(): React.ReactElement {
       // 既有 run 记录导航：park sessionId → /sessions 的 AgentViewLayout 消费并 select。
       requestOpenAgentSession(sessionId)
       void navigate({ to: '/sessions' })
-    },
-    // 失败提示、重试和撤销都在 useAttentionAction 里。
-    onSignalAction: (matterId, signalId, action, reason) => {
-      handOffRowFocus(rootRef.current, `signal:${signalId}`)
-      attentionAction.mutate({ matterId, signalId, action, reason })
-    },
-    // 派发的回答走事项域的共享写口（它自己带 refreshMatter，跨事项聚合也一起刷）。
-    // 回答要等到服务端确认才收起表单，所以返回 promise 交给表单自己处理失败。
-    onDispatchAnswer: (matterId, dispatchId, text) =>
-      dispatchAction.mutateAsync({ matterId, dispatchId, action: 'answer', text }),
-    // 取消和事项详情共用一份：8 秒内可撤销，到期才让 Agent 停下。
-    onDispatchCancel: cancelDispatch,
-    onToggleExpand: setExpandedId,
-    onCollapse: (itemId) => setExpandedId((current) => (current === itemId ? null : current)),
-    onDecided: refreshRuns
+    }
   }
 
   /** 简化行的落点。三档各自复用**既有**通道，本页不新造导航。 */
@@ -152,6 +132,9 @@ export function TodaySurface(): React.ReactElement {
           messageId: item.link.messageId,
           threadRootId: item.link.threadRootId
         })
+        return
+      case 'matter':
+        handlers.onOpenMatter(item.link.publicId)
         return
     }
   }
@@ -190,30 +173,8 @@ export function TodaySurface(): React.ReactElement {
     [sections]
   )
 
-  const signalsById = useMemo(() => {
-    const map = new Map<string, TodaySignalTarget & { title: string }>()
-    for (const view of sections) {
-      for (const group of view.groups) {
-        for (const item of group.items) {
-          if (item.source === 'signal') {
-            map.set(item.id, {
-              matterPublicId: item.link.matterPublicId,
-              signalId: item.link.signalId,
-              title: item.title
-            })
-          }
-        }
-      }
-    }
-    return map
-  }, [sections])
   useTodayShortcuts({
     rootRef,
-    // 行菜单或理由框开着时，按键不能同时驱动后面的列表（焦点未必在菜单里）。
-    enabled: menuOpenId === null,
-    signalOf: (rowId) => signalsById.get(rowId) ?? null,
-    onSignalAction: (target, action) =>
-      handlers.onSignalAction(target.matterPublicId, target.signalId, action),
     isReplyRow: (rowId) => repliesById.has(rowId),
     onReplyDismiss: (rowId) => {
       const item = repliesById.get(rowId)
@@ -243,7 +204,7 @@ export function TodaySurface(): React.ReactElement {
   // 🔴 一条都没有 + 有一路读失败 ≠「今天没有需要你的事」：那句话会让人不回信、错过会。
   const blank = isError && total === 0
 
-  // ⌘K 打开时焦点已经在面板里：行动作作用于打开面板之前拿着焦点的那一行（E / Z / D 的同一行）。
+  // ⌘K 打开时焦点已经在面板里：行动作作用于打开面板之前拿着焦点的那一行（E 的同一行）。
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
   useEffect(() => {
     const root = rootRef.current
@@ -255,27 +216,13 @@ export function TodaySurface(): React.ReactElement {
     root.addEventListener('focusin', onFocusIn)
     return () => root.removeEventListener('focusin', onFocusIn)
   }, [])
-  const focusedSignal = focusedRowId === null ? undefined : signalsById.get(focusedRowId)
   const focusedReply = focusedRowId === null ? undefined : repliesById.get(focusedRowId)
-  const actOnFocusedSignal = (action: AttentionAction): void => {
-    if (focusedSignal !== undefined) {
-      handlers.onSignalAction(focusedSignal.matterPublicId, focusedSignal.signalId, action)
-    }
-  }
-  const signalTitle = { title: focusedSignal?.title ?? '' }
   const visibleSections = sections.filter((view) => view.count > 0).map((view) => view.id)
   const nextSection =
     visibleSections[(visibleSections.indexOf(section) + 1) % visibleSections.length]
   useRegisterPaletteCommands(
     'today',
     [
-      {
-        id: 'resolveSignal',
-        label: t('palette.today.resolveSignal', signalTitle),
-        shortcut: 'todayResolve',
-        enabled: focusedSignal !== undefined,
-        run: () => actOnFocusedSignal('resolved')
-      },
       {
         id: 'replyTo',
         label: t('palette.today.replyTo', { title: focusedReply?.title ?? '' }),
@@ -293,20 +240,6 @@ export function TodaySurface(): React.ReactElement {
         run: () => {
           if (focusedReply !== undefined) dismissReplyThread(focusedReply)
         }
-      },
-      {
-        id: 'snoozeSignal',
-        label: t('palette.today.snoozeSignal', signalTitle),
-        shortcut: 'todaySnooze',
-        enabled: focusedSignal !== undefined,
-        run: () => actOnFocusedSignal('snoozed')
-      },
-      {
-        id: 'dismissSignal',
-        label: t('palette.today.dismissSignal', signalTitle),
-        shortcut: 'todayDismiss',
-        enabled: focusedSignal !== undefined,
-        run: () => actOnFocusedSignal('dismissed')
       },
       {
         id: 'nextSection',
@@ -407,16 +340,10 @@ export function TodaySurface(): React.ReactElement {
                     </Button>
                   }
                 />
-              ) : total === 0 ? (
-                <EmptyState
-                  icon={<Sun size={22} strokeWidth={1.75} />}
-                  title={t('today.empty.title')}
-                  hint={t('today.empty.hint')}
-                  className="min-h-[280px]"
-                />
               ) : (
                 sections.map((view) =>
-                  view.count === 0 && !failed.includes(view.id) ? null : (
+                  // 「需要我」恒在：没有待办时显示牌堆自带的空状态（契约 4.2）。
+                  view.id !== 'decide' && view.count === 0 && !failed.includes(view.id) ? null : (
                     <section
                       key={view.id}
                       data-testid="today-section"
@@ -429,6 +356,9 @@ export function TodaySurface(): React.ReactElement {
                         selected={section === view.id}
                         failed={failed.includes(view.id)}
                       />
+                      {view.id === 'decide' && (
+                        <TodayNeedsMe deck={deck} deckRootRef={deckRootRef} nowMs={nowMs} />
+                      )}
                       {/* 简化行在前（会 / 待回的信 / 当天报告 —— 这一节的正题），读态组在后。 */}
                       {view.rows.map((item) =>
                         item.reply ? (
@@ -459,7 +389,7 @@ export function TodaySurface(): React.ReactElement {
                             data-in-section={view.id}
                           >
                             {/* 节内的读态分块头（比节头轻一档）。只有一个组时不出头 ——
-                                「等我处理」下面再写一遍「等我处理」是废话。 */}
+                                「进行中」下面再写一遍「进行中」是废话。 */}
                             {view.groups.length > 1 && (
                               <div className="flex items-center gap-2 pb-1 pt-1.5">
                                 <span
@@ -482,9 +412,6 @@ export function TodaySurface(): React.ReactElement {
                                 item={item}
                                 groupId={group.id}
                                 nowMs={nowMs}
-                                expanded={expandedId === item.id}
-                                menuOpen={menuOpenId === item.id}
-                                onMenuOpenChange={setMenuOpenId}
                                 handlers={handlers}
                               />
                             ))}
@@ -590,11 +517,12 @@ function SectionHeader({
       <span aria-hidden className="h-px flex-1 bg-ink-border-soft" />
       {failed ? (
         <StatusChip tone="warn" label={t('today.sectionFailed')} />
-      ) : (
+      ) : count > 0 ? (
+        // 只有「需要我」会在 0 条时出现，下面的空状态已经说清了，不再标「0 条」。
         <span className="text-micro text-ink-fg-3">
           {t(id === 'reply' ? 'today.replyThreadCount' : 'today.groupCount', { count })}
         </span>
-      )}
+      ) : null}
     </div>
   )
 }

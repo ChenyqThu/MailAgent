@@ -1,17 +1,17 @@
 // @vitest-environment happy-dom
 //
-// 今日页主区的渲染闸（L4 批次 2 起；P4c 起主区是**五节**，例外面装在 decide/due/out 里）。
+// 今日页主区的渲染闸（L4 批次 2 起；P4c 起主区是**五节**；阶段 1B 起「需要我」是决策牌堆）。
 // 分组算法本身在 `todayGroups.test.ts` / `todaySections.test.ts` 单测，这里钉的是**页面真的
 // 接得起来**，以及几条最容易做假的行为 ——
 //
-//   🔴 `paused_pending` 行的可操作性由 live 查 `/approval/pending` 决定，miss（gateway 重启 /
-//      TTL 过期）必须**诚实降级**成「已失效」，不能画一个按了没反应的批准入口。
-//   🔴 派发的「等你回答」与「失败」必须长得不一样（不同组 + 不同徽标）。
+//   🔴 牌堆以外没有任何作答入口：没有接受、拒绝、处理、改期、忽略、回答框，也没有批准按钮；
+//      「已失效」只有「打开」，「临期事项」只读（阶段 1B 契约 4.6、9.1）。
+//   🔴 焦点在牌堆里（或不在任何元素上）时键归牌堆，在列表里时归「今天」（契约 4.7）。
 //   🔴 二级栏计数与主区行数**同源**（P4c）：两处各数一遍必然漂开。
 //   🔴 组装不出「为什么是今天」的行**不渲染那一行**，不兜底成一句套话。
 //
-// 读端点全 mock 在 hook 边界（与 sidebar-contract 同款做法）：真实网络在 happy-dom 下
-// 只会变成一屏 CORS 噪声，测不出任何东西。
+// 读端点 mock 在 hook 边界（与 sidebar-contract 同款做法）；决策读模型走 fetch 桩，牌堆和
+// 读模型的查询都是真的。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -34,10 +34,11 @@ import { useComposeStore } from '../../src/shared/state/compose'
 import { useTodaySection } from '../../src/shared/state/today-section'
 import { useCommandContext, type PaletteCommand } from '../../src/shared/state/command-context'
 import { useTabWorkspace } from '../../src/shared/state/tab-workspace'
+import { useAIChatPanel } from '../../src/shared/state/ai-chat-panel'
 import { openObjectTab, saveObjectTabDraft } from '../../src/shared/state/tab-workspace-bridge'
+import { useMatterNavigation } from '../../src/shared/components/matters/navigation'
 import { __resetShortcutBus } from '../../src/shared/hooks/useShortcut'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
-import { clearMatterEditDraft } from '../../src/shared/components/matters/detail/matterEditDrafts'
 import type {
   AgendaEntry,
   AgentRunHistoryItem,
@@ -45,51 +46,60 @@ import type {
   TodayData,
   TodayReplyItem
 } from '../../src/shared/api/types'
-import type {
-  MatterAttentionSignal,
-  MatterItemDispatch,
-  MatterPendingUpdatesEntry
-} from '../../src/shared/api/types/matter'
+import type { MatterItemDispatch } from '../../src/shared/api/types/matter'
+import type { DecisionItemDto, DecisionListData } from '../../src/shared/decisions/types'
+import {
+  answerDto,
+  approveChatDto,
+  approveExpiredDto,
+  approveRunDto,
+  listData,
+  reminderDto,
+  reviewDto
+} from './decisions/fixtures'
 
 const {
   state,
-  attentionMutate,
-  dispatchMutate,
-  cancelDispatch,
-  refetchSignals,
+  fetchMock,
+  mattersApi,
+  refetchDispatches,
   refetchAgenda,
-  replyDismiss
-} = vi.hoisted(() => ({
-  state: {
-    /** 事项列表缓存（提案行按它取所属事项的标题）。 */
-    matters: [] as Array<{ public_id: string; title: string }>,
-    runs: [] as AgentRunHistoryItem[],
-    proposals: [] as MatterPendingUpdatesEntry[],
-    signals: [] as MatterAttentionSignal[],
-    dispatches: [] as MatterItemDispatch[],
-    /** P4c 三条新源：日历当天窗口 / `GET /api/today` / 当天报告。 */
-    agenda: [] as AgendaEntry[],
-    today: { reply: [], nextHardPoint: null } as TodayData,
-    reports: [] as ReportListItem[],
-    /** `fetchPendingApproval` 的返回：null = stash miss（gateway 重启 / 已被别处消费）。 */
-    pending: null as { approvalId: string; toolName: string; inputPreview: string } | null,
-    /** `fetchPendingApproval` 抛错（网关没连上）。 */
-    pendingError: false,
-    /** 读失败开关：运行记录 / 报告 / 事项信号 / 日历 agenda / `GET /api/today`。 */
-    runsError: false,
-    reportsError: false,
-    signalsError: false,
-    agendaError: false,
-    todayError: false
-  },
-  refetchSignals: vi.fn(),
-  refetchAgenda: vi.fn(),
-  // 单独 hoist：`useAttentionAction` 的 mock 每次都要返回**同一个**间谍，测试才断言得到调用。
-  attentionMutate: vi.fn(),
-  dispatchMutate: vi.fn(async (..._args: unknown[]) => undefined),
-  cancelDispatch: vi.fn(async (..._args: unknown[]) => ({})),
-  replyDismiss: vi.fn(async (..._args: unknown[]) => ({ operationId: 'op-r' }))
-}))
+  replyDismiss,
+  fetchPendingApproval
+} = vi.hoisted(() => {
+  const calls: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
+  return {
+    state: {
+      runs: [] as AgentRunHistoryItem[],
+      /** 服务端缺省态那条派发读面（失败的走这里）。 */
+      dispatches: [] as MatterItemDispatch[],
+      /** 排队中 / 执行中那条派发读面。 */
+      running: [] as MatterItemDispatch[],
+      /** 决策读模型 `GET /api/decisions` 的响应。 */
+      decisions: null as DecisionListData | null,
+      /** P4c 三条源：日历当天窗口 / `GET /api/today` / 当天报告。 */
+      agenda: [] as AgendaEntry[],
+      today: { reply: [], nextHardPoint: null } as TodayData,
+      reports: [] as ReportListItem[],
+      /** 读失败开关。 */
+      runsError: false,
+      reportsError: false,
+      dispatchesError: false,
+      agendaError: false,
+      todayError: false,
+      decisionsError: false
+    },
+    fetchMock: vi.fn<typeof fetch>(),
+    /** 牌堆的作答出口用到的事项写口：任何方法都是一个记下调用的间谍。 */
+    mattersApi: new Proxy(calls, {
+      get: (target, key: string) => (target[key] ??= vi.fn(async () => ({})))
+    }),
+    refetchDispatches: vi.fn(),
+    refetchAgenda: vi.fn(),
+    replyDismiss: vi.fn(async (..._args: unknown[]) => ({ operationId: 'op-r' })),
+    fetchPendingApproval: vi.fn(async () => null)
+  }
+})
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
@@ -132,43 +142,26 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
 
 vi.mock('@shared/components/matters/hooks', () => ({
   useMattersEnabled: () => true,
-  matterLiveListOptions: () => ({
-    queryKey: ['matters', 'list'],
-    queryFn: async () => ({ items: state.matters, next_cursor: null }),
-    initialPageParam: undefined,
-    getNextPageParam: () => undefined
-  }),
-  usePendingMatterUpdates: () => ({
-    data: { items: state.proposals },
-    isPending: false,
-    isError: false
-  }),
-  useGlobalAttention: () => ({
-    data: state.signalsError ? undefined : { items: state.signals },
-    isPending: false,
-    isError: state.signalsError,
-    refetch: refetchSignals
-  }),
-  useAttentionAction: () => ({ mutate: attentionMutate }),
-  useMattersApi: () => ({ cancelItemDispatch: cancelDispatch }),
-  // L4 批次3 第四源。
+  useMattersApi: () => mattersApi,
+  globalAttentionKey: () => ['matters', 'attention', 'open'],
+  matterAttentionKey: (id: string) => ['matters', 'attention', id],
   useLiveItemDispatches: () => ({
-    data: { items: state.dispatches },
+    data: state.dispatchesError ? undefined : { items: state.dispatches },
     isPending: false,
-    isError: false
+    isError: state.dispatchesError,
+    refetch: refetchDispatches
   }),
-  useItemDispatchAction: () => ({
-    mutate: dispatchMutate,
-    mutateAsync: dispatchMutate,
-    isPending: false
+  useRunningItemDispatches: () => ({
+    data: { items: state.running },
+    isPending: false,
+    isError: false,
+    refetch: vi.fn()
   })
 }))
 
+// 今日页不该再碰审批探测：留着这个桩，断言它一次都没被调用。
 vi.mock('@shared/assistant/approvalRecordClient', () => ({
-  fetchPendingApproval: vi.fn(async () => {
-    if (state.pendingError) throw new Error('E_UPSTREAM')
-    return state.pending
-  }),
+  fetchPendingApproval,
   postApprovalDecide: vi.fn(),
   postRememberWebPolicy: vi.fn()
 }))
@@ -186,24 +179,16 @@ function run(over: Partial<AgentRunHistoryItem> & { state: AgentRunHistoryItem['
   } satisfies AgentRunHistoryItem
 }
 
-function signal(over: Partial<MatterAttentionSignal> = {}): MatterAttentionSignal {
-  return {
-    id: 11,
-    kind: 'wait_overdue',
-    state: 'open',
-    severity: 'warn',
-    why: '等待「供应商报价」已 5 天',
-    first_opened_at: Date.now() - 120_000,
-    matter: {
-      public_id: 'm-abc',
-      title: '供应商比价',
-      status: 'active',
-      health: 'on_track',
-      priority: 'p1'
-    },
-    ...over
-  } satisfies MatterAttentionSignal
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  })
 }
+
+/** 最近一次 renderSurface 的路由和查询缓存：断言跳转去向、触发再次读取。 */
+let currentRouter: { state: { location: { pathname: string } } } | null = null
+let currentClient: QueryClient | null = null
 
 async function renderSurface(): Promise<void> {
   const rootRoute = createRootRoute({
@@ -224,6 +209,8 @@ async function renderSurface(): Promise<void> {
     history: createMemoryHistory({ initialEntries: ['/today'] })
   })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  currentRouter = router
+  currentClient = queryClient
   render(
     <QueryClientProvider client={queryClient}>
       {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
@@ -231,8 +218,15 @@ async function renderSurface(): Promise<void> {
     </QueryClientProvider>
   )
   await waitFor(() => {
-    expect(screen.getByText(i18n.t('today.title'))).toBeTruthy()
+    // 二级栏有一组也叫「今天」：按一级标题找页面标题。
+    expect(screen.getByRole('heading', { level: 1, name: i18n.t('today.title') })).toBeTruthy()
   })
+}
+
+/** 等骨架退去、「需要我」一节渲染出来。 */
+async function renderLoaded(): Promise<void> {
+  await renderSurface()
+  await waitFor(() => expect(document.querySelector('[data-section="decide"]')).toBeTruthy())
 }
 
 /**
@@ -242,8 +236,6 @@ async function renderSurface(): Promise<void> {
  * 副行），于是「标题」「why / triageLogic」这些串在页面上天然各有两份。全局 `getByText`
  * 会撞 multiple-elements —— 正解是说清问的是哪一列，**不是**换成 `getAllByText()[0]`
  * （那会把「主区真的渲染了两遍」这类回归一起放过去）。
- *
- * 时间线自己那一列的断言走 `getByTestId('today-timeline')`（见本文件末尾两条）。
  */
 function main(): ReturnType<typeof within> {
   return within(screen.getByTestId('today-main'))
@@ -254,11 +246,11 @@ function dispatch(over: Partial<MatterItemDispatch> = {}): MatterItemDispatch {
     id: 31,
     matter_id: 12,
     item_id: 44,
-    state: 'awaiting_input',
+    state: 'running',
     executor_kind: 'agent',
     executor_id: 'matter_followup',
     exec_profile: 'propose_only',
-    question: { question: '要按哪一版报价发？', options: ['第 2 版', '第 3 版'] },
+    question: null,
     answers: [],
     update_id: null,
     async_job_id: 900,
@@ -267,7 +259,7 @@ function dispatch(over: Partial<MatterItemDispatch> = {}): MatterItemDispatch {
     created_by_kind: 'user',
     created_by_id: null,
     dispatched_at: Date.now() - 300_000,
-    awaiting_since: Date.now() - 90_000,
+    awaiting_since: null,
     delivered_at: null,
     ended_at: null,
     created_at: Date.now() - 300_000,
@@ -280,39 +272,55 @@ function dispatch(over: Partial<MatterItemDispatch> = {}): MatterItemDispatch {
   } satisfies MatterItemDispatch
 }
 
+/** 牌堆的根（`[data-deck]`）和前牌（`data-slot="0"`）。 */
+function deckRoot(): HTMLElement {
+  const el = document.querySelector<HTMLElement>('[data-testid="today-deck"] [data-deck]')
+  if (el === null) throw new Error('no deck')
+  return el
+}
+function frontCardText(): string {
+  return document.querySelector('[data-testid="today-deck"] [data-slot="0"]')?.textContent ?? ''
+}
+
 beforeEach(async () => {
   state.runs = []
-  state.matters = []
-  state.proposals = []
-  state.signals = []
   state.dispatches = []
+  state.running = []
+  state.decisions = listData([])
   state.agenda = []
   state.today = { reply: [], nextHardPoint: null }
   state.reports = []
-  state.pending = null
-  state.pendingError = false
   state.runsError = false
   state.reportsError = false
-  state.signalsError = false
+  state.dispatchesError = false
   state.agendaError = false
   state.todayError = false
-  refetchSignals.mockClear()
+  state.decisionsError = false
+  refetchDispatches.mockClear()
   refetchAgenda.mockClear()
-  attentionMutate.mockClear()
   replyDismiss.mockClear()
-  dispatchMutate.mockReset()
-  dispatchMutate.mockResolvedValue(undefined)
-  cancelDispatch.mockReset()
-  cancelDispatch.mockResolvedValue({})
+  fetchPendingApproval.mockClear()
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (!url.includes('/decisions')) throw new Error(`unexpected fetch ${url}`)
+    if (state.decisionsError) {
+      return jsonResponse({ status: 'error', error: { code: 'E_DOWN', message: 'down' } }, 500)
+    }
+    return jsonResponse({ status: 'success', data: state.decisions })
+  })
+  vi.stubGlobal('fetch', fetchMock)
   __resetDeferredCommits()
   useToastStore.getState().clear()
   __resetShortcutBus()
   useTodaySection.setState({ section: 'decide', nonce: 0 })
-  for (const id of [31, 32]) clearMatterEditDraft(`dispatch-answer:${id}`)
   await i18n.changeLanguage('zh-CN')
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('页眉', () => {
   test('kicker 显示当天日期（随界面语言），不是英文大写的 TODAY', async () => {
@@ -333,420 +341,420 @@ describe('页眉', () => {
 })
 
 describe('五节主区渲染', () => {
-  test('全部源为空 → 引导空态，不渲染任何节', async () => {
-    await renderSurface()
-    await waitFor(() => {
-      expect(screen.getByText(i18n.t('today.empty.title'))).toBeTruthy()
-    })
-    expect(screen.queryAllByTestId('today-group')).toHaveLength(0)
-    expect(screen.queryAllByTestId('today-section')).toHaveLength(0)
-  })
-
-  test('五节按固定节序渲染；临期信号落 due 节、失败 run 落 out 节', async () => {
-    state.runs = [
-      run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 }),
-      run({ jobId: 3, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 })
-    ]
-    state.signals = [
-      {
-        id: 11,
-        kind: 'wait_overdue',
-        state: 'open',
-        severity: 'warn',
-        why: '等待「供应商报价」已 5 天',
-        first_opened_at: Date.now() - 120_000,
-        matter: {
-          public_id: 'm-abc',
-          title: '供应商比价',
-          status: 'active',
-          health: 'on_track',
-          priority: 'p1'
-        }
-      }
-    ]
-    await renderSurface()
-    await waitFor(() => {
-      expect(screen.getAllByTestId('today-group').length).toBeGreaterThan(0)
-    })
-    // 🔴 三条源分别落三节：paused_pending run → decide、`wait_overdue` 信号 → due
-    // （它是「临期」kind，不再混在等你拍板里）、failed run → out。
+  test('全部源为空 → 只有「需要我」一节，牌堆显示自带的空状态', async () => {
+    await renderLoaded()
+    await waitFor(() => expect(document.querySelector('[data-deck-empty]')).toBeTruthy())
     expect(
       screen.getAllByTestId('today-section').map((el) => el.getAttribute('data-section'))
-    ).toEqual(['decide', 'due', 'out'])
+    ).toEqual(['decide'])
+    expect(screen.queryAllByTestId('today-group')).toHaveLength(0)
+    expect(screen.queryByTestId('today-expired')).toBeNull()
+  })
+
+  test('节序 = 需要我 / 助手正在做 / 今天的会 / 待回邮件 / 临期事项；二级栏同序分两组', async () => {
+    state.decisions = listData([reminderDto, reviewDto])
+    state.runs = [run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 })]
+    state.agenda = [agendaEntry()]
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBe(5))
+    expect(
+      screen.getAllByTestId('today-section').map((el) => el.getAttribute('data-section'))
+    ).toEqual(['decide', 'out', 'meet', 'reply', 'due'])
+    expect(
+      [...document.querySelectorAll('[data-today-nav-row]')].map((el) =>
+        el.getAttribute('data-today-nav-row')
+      )
+    ).toEqual(['decide', 'out', 'meet', 'reply', 'due'])
+    expect(document.querySelector('[data-section="decide"]')?.textContent).toContain('需要我')
+    expect(document.querySelector('[data-section="out"]')?.textContent).toContain('助手正在做')
+    const nav = document.querySelector('[data-today-nav]')
+    expect([...(nav?.querySelectorAll('h2') ?? [])].map((el) => el.textContent)).toEqual([
+      '需要你',
+      '今天'
+    ])
+  })
+
+  test('失败的运行进「助手正在做」；等批准和已过期的运行不进任何一节', async () => {
+    state.runs = [
+      run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 }),
+      run({ jobId: 3, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 }),
+      run({ jobId: 4, state: 'paused_expired', finishedAt: Date.now() / 1000 - 30, sessionId: 8 })
+    ]
+    await renderLoaded()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
     expect(
       screen
         .getAllByTestId('today-group')
         .map((el) => `${el.getAttribute('data-in-section')}/${el.getAttribute('data-group')}`)
-    ).toEqual(['decide/waiting', 'due/waiting', 'out/attention'])
-    // 信号的 `why` 直通成 triage 说明（一等字段，行上直读）。
-    expect(main().getByText('等待「供应商报价」已 5 天')).toBeTruthy()
-    // agent 名（而不是 agentId）当标题。两条 run → 主区恰好两行（时间线那份另计）。
-    expect(main().getAllByText('周报 Agent').length).toBe(2)
-  })
-
-  test('🔴 stash 命中 → 行上出服务端审批 preview（不是模型自述）', async () => {
-    state.runs = [
-      run({ jobId: 4, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 })
-    ]
-    state.pending = {
-      approvalId: 'ap-1',
-      toolName: 'email_send',
-      inputPreview: '发送给 alice@example.test · 主题「本周进展」'
-    }
-    await renderSurface()
-    await waitFor(() => {
-      expect(screen.getByText('发送给 alice@example.test · 主题「本周进展」')).toBeTruthy()
-    })
-    expect(screen.queryByTestId('today-stash-miss')).toBeNull()
-  })
-
-  test('探测失败 → 说「没能确认」并给「重新加载」，不说已失效', async () => {
-    state.runs = [
-      run({ jobId: 5, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 })
-    ]
-    state.pendingError = true
-    await renderSurface()
-    await waitFor(() => {
-      expect(screen.getByTestId('today-stash-check-failed')).toBeTruthy()
-    })
-    expect(screen.queryByTestId('today-stash-miss')).toBeNull()
-    state.pendingError = false
-    state.pending = { approvalId: 'appr_1', toolName: 'send_email', inputPreview: 'x' }
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
-    await waitFor(() => {
-      expect(screen.queryByTestId('today-stash-check-failed')).toBeNull()
-    })
-    expect(screen.queryByTestId('today-stash-miss')).toBeNull()
-  })
-
-  test('🔴 stash miss → 诚实降级成「已失效」，不给批准入口', async () => {
-    state.runs = [
-      run({ jobId: 5, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 })
-    ]
-    state.pending = null
-    await renderSurface()
-    await waitFor(() => {
-      expect(screen.getByTestId('today-stash-miss')).toBeTruthy()
-    })
-    expect(screen.getByTestId('today-stash-miss').textContent).toBe(i18n.t('today.run.stashMiss'))
-    // 分组仍由后端读态决定 —— 探测失败不把这条挪去「已失效」组（那是前端自行推导 state）。
-    expect(screen.getAllByTestId('today-group').map((el) => el.getAttribute('data-group'))).toEqual(
-      ['waiting']
-    )
+    ).toEqual(['out/attention'])
+    // agent 名（而不是 agentId）当标题。
+    expect(main().getAllByText('周报 Agent').length).toBe(1)
   })
 })
 
-// ───────────── 信号处理：三个动作都是一键，理由可选 ─────────────
+// ───────────── 助手正在做 ─────────────
 //
-// 失败提示、重试和撤销在共用的 `useAttentionAction` 里，见 attentionActionUndo.test.tsx。
+// 排队中和执行中的派发、运行，挂了的派发、运行，24 小时内的结果。行首 16px 的助手标记：
+// 排队中是休息，执行中是执行中。等回答的派发是牌堆里的一张卡，不在这里。
 
-describe('信号菜单', () => {
-  async function openSignalMenu(): Promise<void> {
-    state.signals = [signal()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('供应商比价')).toBeTruthy())
-    fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
-  }
-  async function openReasonForm(): Promise<HTMLTextAreaElement> {
-    fireEvent.click(screen.getByRole('menuitem', { name: '忽略并写原因…' }))
-    return (await screen.findByLabelText('忽略理由（可选）')) as HTMLTextAreaElement
-  }
-
-  test.each([
-    ['标为已处理', 'resolved'],
-    ['稍后提醒', 'snoozed'],
-    ['忽略', 'dismissed']
-  ])('「%s」点一下就生效，不再确认', async (name, action) => {
-    await openSignalMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name }))
-    expect(attentionMutate).toHaveBeenCalledTimes(1)
-    expect(attentionMutate).toHaveBeenCalledWith({ matterId: 'm-abc', signalId: 11, action })
-    expect(screen.queryByLabelText('忽略理由（可选）')).toBeNull()
-  })
-
-  test('菜单项标出单键：处理 E、稍后 Z、忽略 D', async () => {
-    await openSignalMenu()
-    const items = screen.getAllByRole('menuitem')
-    const shortcutOf = (name: string): string | null | undefined =>
-      items.find((el) => el.textContent?.startsWith(name))?.querySelector('kbd')?.textContent
-    expect(shortcutOf('标为已处理')).toBe('E')
-    expect(shortcutOf('稍后提醒')).toBe('Z')
-    expect(shortcutOf('忽略')).toBe('D')
-  })
-
-  test('「忽略并写原因…」先展开理由框，确认时带上理由', async () => {
-    await openSignalMenu()
-    const box = await openReasonForm()
-    expect(attentionMutate).not.toHaveBeenCalled()
-    fireEvent.change(box, { target: { value: '下周对方才有报价，先不用管' } })
-    fireEvent.click(screen.getByText('忽略这条'))
-    expect(attentionMutate).toHaveBeenCalledWith({
-      matterId: 'm-abc',
-      signalId: 11,
-      action: 'dismissed',
-      reason: '下周对方才有报价，先不用管'
-    })
-  })
-
-  test('理由留空 → reason 是 undefined（不是空字符串上线）', async () => {
-    await openSignalMenu()
-    await openReasonForm()
-    fireEvent.click(screen.getByText('忽略这条'))
-    expect(attentionMutate).toHaveBeenCalledWith({
-      matterId: 'm-abc',
-      signalId: 11,
-      action: 'dismissed',
-      reason: undefined
-    })
-  })
-
-  test.each([
-    ['点「返回」', () => fireEvent.click(screen.getByText('返回'))],
-    ['按 Esc', (box: HTMLElement) => fireEvent.keyDown(box, { key: 'Escape' })]
-  ] as const)('%s 回到菜单，不提交也不留存草稿', async (_name, back) => {
-    await openSignalMenu()
-    const box = await openReasonForm()
-    fireEvent.change(box, { target: { value: '先草稿' } })
-    back(box)
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
-    expect((await openReasonForm()).value).toBe('')
-    expect(attentionMutate).not.toHaveBeenCalled()
-  })
-})
-
-// ───────────── L4 批次3 · 第四源：行动项派发（prd 验收标准 3 / 5） ─────────────
-//
-// 钉三件事：
-//   ① 「等你回答」进「等我处理」组、「失败」进「需要留意」组 —— 两者在屏幕上必须
-//      长得不一样（这一整批的卖点）；
-//   ② 回答是两步式：点行先展开回答框，填了才提交；
-//   ③ 取消派发只在还能取消的态上给入口（`failed` 是终态，服务端会 CAS 拒）。
-
-describe('行动项派发（例外面第四源）', () => {
-  test('awaiting_input → 「等我处理」；failed → 「需要留意」，两组分开', async () => {
+describe('助手正在做', () => {
+  test('排队中 / 执行中进「进行中」，挂了进「需要留意」；等回答、已交提案、已完成的不进', async () => {
+    state.running = [
+      dispatch({ id: 31, state: 'queued', item_title: '排队的那条' }),
+      dispatch({ id: 32, state: 'running', item_title: '在跑的那条' })
+    ]
     state.dispatches = [
-      dispatch({ id: 31, item_id: 44, state: 'awaiting_input' }),
       dispatch({
-        id: 32,
-        item_id: 45,
+        id: 33,
         state: 'failed',
-        question: null,
         item_title: '整理会议纪要',
         error: { code: 'no_report', message: '这一轮没有交付任何东西' },
-        awaiting_since: null,
         ended_at: Date.now() - 60_000
-      })
+      }),
+      dispatch({ id: 34, state: 'awaiting_input', item_title: '等回答的那条' }),
+      dispatch({ id: 35, state: 'proposed', item_title: '交了提案的那条', update_id: 77 }),
+      dispatch({ id: 36, state: 'done', item_title: '做完的那条', ended_at: Date.now() })
     ]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
+    await renderLoaded()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(3))
     expect(screen.getAllByTestId('today-group').map((el) => el.getAttribute('data-group'))).toEqual(
-      ['waiting', 'attention']
+      ['inProgress', 'attention']
     )
-    // 标题是**行动项**，事项名另占一行。
-    expect(main().getByText('把报价单发给财务')).toBeTruthy()
-    expect(main().getAllByText('供应商比价').length).toBeGreaterThan(0)
-    // triage 说明：等你回答 → 反问原文；挂了 → 服务端写的 message。
-    expect(main().getByText('要按哪一版报价发？')).toBeTruthy()
+    expect(main().queryByText('等回答的那条')).toBeNull()
+    expect(main().queryByText('交了提案的那条')).toBeNull()
+    expect(main().queryByText('做完的那条')).toBeNull()
     // 和事项详情同一套说法；后端原文不上行。
     expect(main().getByText('这一轮没做完：Agent 跑完了，但没有交回结果')).toBeTruthy()
     expect(main().queryByText('这一轮没有交付任何东西')).toBeNull()
-    // 🔴 两个态的徽标不同 —— 「在等人」与「死了」分得开。
-    expect(
-      screen.getAllByTestId('dispatch-state-badge').map((el) => el.getAttribute('data-state'))
-    ).toEqual(['awaiting_input', 'failed'])
+    // 行首的助手标记：排队中是休息、执行中是执行中；挂了的那条用源图标。
+    const markOf = (title: string): string | null | undefined =>
+      main()
+        .getByText(title)
+        .closest('[data-testid="today-item"]')
+        ?.querySelector('.aa-root')
+        ?.getAttribute('data-state')
+    expect(markOf('排队的那条')).toBe('resting')
+    expect(markOf('在跑的那条')).toBe('running')
+    expect(markOf('整理会议纪要')).toBeUndefined()
   })
 
-  test('还在跑 / 已交提案 / 已完成的派发不进面（proposed 由提案源覆盖）', async () => {
-    state.dispatches = [
-      dispatch({ id: 33, item_id: 46, state: 'running' }),
-      dispatch({ id: 34, item_id: 47, state: 'proposed', update_id: 77 }),
-      dispatch({ id: 35, item_id: 48, state: 'done', ended_at: Date.now() })
-    ]
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.empty.title'))).toBeTruthy())
-    expect(screen.queryAllByTestId('today-item')).toHaveLength(0)
-  })
-
-  test('点行先展开回答框，不立即提交；填了才调 answer', async () => {
-    state.dispatches = [dispatch()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    // 🔴 必须点**主区**那一行：时间线那一列按契约没有点击语义（它是一览，不是第二个入口）。
+  test('行上只有主动作一个按钮；点派发行去事项页', async () => {
+    state.running = [dispatch({ id: 32, state: 'running' })]
+    state.runs = [run({ jobId: 2, state: 'running', sessionId: 9 })]
+    await renderLoaded()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
+    for (const row of screen.getAllByTestId('today-item')) {
+      expect(row.querySelectorAll('button')).toHaveLength(1)
+    }
     fireEvent.click(main().getByText('把报价单发给财务'))
-    await waitFor(() => expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy())
-    expect(dispatchMutate).not.toHaveBeenCalled()
+    expect(useMatterNavigation.getState().targetPublicId).toBe('m-abc')
+  })
+})
 
-    // 备选项只**填充**输入框（人可以改），不直接提交。
-    fireEvent.click(screen.getByText('第 3 版'))
-    expect(dispatchMutate).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
-    expect(dispatchMutate).toHaveBeenCalledWith({
-      matterId: 'm-abc',
-      dispatchId: 31,
-      action: 'answer',
-      text: '第 3 版'
+// ───────────── 需要我：牌堆和「已失效」 ─────────────
+//
+// 四类待办只在牌堆里作答；牌堆以外（列表、「已失效」、「临期事项」）没有任何作答入口，
+// 批准只在会话页的审批卡上作答（阶段 1B 契约 4.2、4.3、4.6、9.1）。
+
+/** 不在牌堆里的按钮的文字。 */
+function buttonsOutsideDeck(): string[] {
+  return [...screen.getByTestId('today-main').querySelectorAll('button')]
+    .filter((el) => el.closest('[data-testid="today-deck"]') === null)
+    .map((el) => (el.textContent ?? '').trim())
+}
+
+const ANSWER_LABELS = [
+  'decisions.option.accept',
+  'decisions.option.reject',
+  'decisions.option.resolve',
+  'decisions.option.snooze',
+  'decisions.option.dismiss'
+].map((key) => i18n.t(key, { lng: 'zh-CN' }))
+
+describe('需要我', () => {
+  const ALL_KINDS = [reviewDto, reminderDto, answerDto, approveRunDto, approveExpiredDto]
+
+  test('🔴 四类卡加已失效卡：牌堆以外没有接受、拒绝、处理、改期、忽略、回答框和批准按钮', async () => {
+    state.decisions = listData(ALL_KINDS)
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(screen.getByTestId('today-deck')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('today-expired')).toBeTruthy())
+    const outside = buttonsOutsideDeck()
+    for (const label of ANSWER_LABELS) {
+      expect(
+        outside.some((text) => text.includes(label)),
+        `牌堆外出现了「${label}」`
+      ).toBe(false)
+    }
+    expect(outside.some((text) => /批准|拒绝/.test(text))).toBe(false)
+    const fields = [
+      ...screen.getByTestId('today-main').querySelectorAll('textarea, input, [contenteditable]')
+    ].filter((el) => el.closest('[data-testid="today-deck"]') === null)
+    expect(fields).toHaveLength(0)
+    // 页面不再探测网关里的待批审批，也不内嵌审批卡。
+    expect(fetchPendingApproval).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('today-stash-miss')).toBeNull()
+  })
+
+  test('「已失效」只有「打开」：显示智能体名或会话标题和「审批已过期」，点开走会话页', async () => {
+    state.decisions = listData([reminderDto, approveExpiredDto])
+    await renderLoaded()
+    const group = await screen.findByTestId('today-expired')
+    expect(group.textContent).toContain('已失效')
+    const rows = within(group).getAllByTestId('today-expired-item')
+    expect(rows).toHaveLength(1)
+    // 会话标题按纯文本显示，不当 HTML。
+    expect(rows[0].textContent).toContain('<b>整理报价</b>')
+    expect(rows[0].querySelector('b')).toBeNull()
+    expect(rows[0].textContent).toContain('审批已过期')
+    expect([...group.querySelectorAll('button')].map((el) => el.textContent)).toEqual(['打开'])
+    // 已失效的卡不进牌堆，也不算进「需要我」的条数。
+    expect(screen.getByTestId('today-deck').textContent).not.toContain('<b>整理报价</b>')
+    expect(document.querySelector('[data-today-nav-count="decide"]')?.textContent).toBe('1')
+    // 「打开」请求打开那条会话，并跳到会话页；不发任何写请求。
+    useAIChatPanel.setState({ pendingAgentSessionId: null })
+    fireEvent.click(within(group).getByRole('button', { name: '打开' }))
+    expect(useAIChatPanel.getState().pendingAgentSessionId).toBe(64)
+    await waitFor(() => expect(currentRouter?.state.location.pathname).toBe('/sessions'))
+    expect(Object.values(mattersApi).some((fn) => vi.mocked(fn).mock.calls.length > 0)).toBe(false)
+  })
+
+  test('同时有等待中和已过期的审批：「已失效」里只有过期的那条，等待中的只在牌堆里', async () => {
+    const waiting: DecisionItemDto = {
+      ...approveChatDto,
+      approve: { ...approveChatDto.approve!, session_title: '还在等的那条' }
+    }
+    state.decisions = listData([waiting, approveExpiredDto])
+    await renderLoaded()
+    const group = await screen.findByTestId('today-expired')
+    const rows = within(group).getAllByTestId('today-expired-item')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('<b>整理报价</b>')
+    expect(group.textContent).not.toContain('还在等的那条')
+    await waitFor(() => expect(frontCardText()).toContain('还在等的那条'))
+  })
+
+  test('没有已失效的卡时整组不显示', async () => {
+    state.decisions = listData([reminderDto])
+    await renderLoaded()
+    await waitFor(() => expect(screen.getByTestId('today-deck')).toBeTruthy())
+    expect(screen.queryByTestId('today-expired')).toBeNull()
+  })
+
+  test('部分来源没读到：牌堆上方一行提示带「重试」，牌堆照常显示', async () => {
+    state.decisions = listData(
+      [reminderDto],
+      [
+        {
+          source: 'proposal',
+          status: 'failed',
+          error_code: 'E_SOURCE_READ_FAILED',
+          truncated: false
+        },
+        { source: 'attention', status: 'ok', error_code: null, truncated: false }
+      ]
+    )
+    await renderLoaded()
+    const notice = await screen.findByTestId('today-decide-partial')
+    expect(notice.textContent).toContain('有些来源没有读到')
+    expect(screen.getByTestId('today-deck')).toBeTruthy()
+    const before = fetchMock.mock.calls.length
+    fireEvent.click(within(notice).getByRole('button', { name: /重试/ }))
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(before))
+  })
+
+  test('读过一次以后再读失败：不出读失败横幅，「需要我」不标失败，牌堆照常显示上一份', async () => {
+    state.decisions = listData([reminderDto])
+    state.agenda = [agendaEntry()]
+    await renderLoaded()
+    await waitFor(() => expect(frontCardText()).toContain('下季度预算编制'))
+    state.decisionsError = true
+    await act(async () => {
+      await currentClient!.refetchQueries()
     })
-  })
-
-  test('🔴 回答发送失败：表单和已写的内容留着，弹提示，行仍在待处理里', async () => {
-    state.dispatches = [dispatch()]
-    dispatchMutate.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'E_NETWORK' }))
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    await waitFor(() => expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy())
-    const box = screen.getByPlaceholderText(
-      i18n.t('today.dispatch.answerPlaceholder')
-    ) as HTMLTextAreaElement
-    fireEvent.change(box, { target: { value: '按第 3 版发' } })
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
-
     await waitFor(() =>
       expect(
-        useToastStore
-          .getState()
-          .items.some((x) => x.title === i18n.t('today.dispatch.answerFailed'))
+        currentClient!
+          .getQueryCache()
+          .findAll()
+          .some((query) => query.state.status === 'error' && query.state.data !== undefined)
       ).toBe(true)
     )
-    // 走统一的失败出口：原始报错只在「复制详情」里。
-    const failure = useToastStore
-      .getState()
-      .items.find((x) => x.title === i18n.t('today.dispatch.answerFailed'))
-    expect(failure?.action?.label).toBe(i18n.t('common.copyDetails'))
-    const kept = screen.getByPlaceholderText(
-      i18n.t('today.dispatch.answerPlaceholder')
-    ) as HTMLTextAreaElement
-    expect(kept.value).toBe('按第 3 版发')
-    expect(document.activeElement).toBe(kept)
-    // 发送中的文案已经退回「回答」，可以再发一次。
-    expect(screen.getByText(i18n.t('today.dispatch.answerConfirm'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('today.loadFailed.title'))).toBeNull()
+    expect(screen.queryByText(/这几节没加载出来/)).toBeNull()
+    expect(screen.queryByText(i18n.t('today.decide.loadFailed'))).toBeNull()
+    expect(document.querySelector('[data-section="decide"]')?.textContent).not.toContain(
+      i18n.t('today.sectionFailed')
+    )
+    expect(frontCardText()).toContain('下季度预算编制')
   })
 
-  test('回答发送成功后才收起表单', async () => {
-    state.dispatches = [dispatch()]
-    let resolve: () => void = () => {}
-    dispatchMutate.mockReturnValueOnce(
-      new Promise<undefined>((r) => (resolve = () => r(undefined)))
-    )
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    await waitFor(() => expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy())
-    fireEvent.change(screen.getByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder')), {
-      target: { value: '第 2 版' }
-    })
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
-    // 在途：表单还在，按钮换成「发送中」且点不了。
-    const sending = screen.getByText(i18n.t('today.dispatch.answerSending')) as HTMLButtonElement
-    expect(sending.disabled).toBe(true)
-    expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy()
-    resolve()
-    await waitFor(() => expect(screen.queryByTestId('today-dispatch-answer')).toBeNull())
+  test('整个读取失败且没有缓存：显示读取失败和重试，不显示牌堆', async () => {
+    state.decisionsError = true
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(screen.getByText(i18n.t('today.decide.loadFailed'))).toBeTruthy())
+    expect(screen.queryByTestId('today-deck')).toBeNull()
+    state.decisionsError = false
+    state.decisions = listData([reminderDto])
+    const section = document.querySelector<HTMLElement>('[data-section="decide"]')!
+    fireEvent.click(within(section).getByRole('button', { name: /重试/ }))
+    await waitFor(() => expect(screen.getByTestId('today-deck')).toBeTruthy())
+  })
+})
+
+// ───────────── 临期事项 ─────────────
+
+describe('临期事项', () => {
+  test('只读行：没有动作钮，点开去事项页', async () => {
+    state.decisions = listData([reminderDto, reviewDto])
+    await renderLoaded()
+    await waitFor(() => expect(document.querySelector('[data-section="due"]')).toBeTruthy())
+    const section = document.querySelector<HTMLElement>('[data-section="due"]')!
+    const rows = within(section).getAllByTestId('today-section-item')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].getAttribute('data-actionable')).toBe('false')
+    expect(rows[0].querySelectorAll('button')).toHaveLength(1)
+    fireEvent.click(within(rows[0]).getByText('下季度预算编制'))
+    expect(useMatterNavigation.getState().targetPublicId).toBe('MAT-0031')
   })
 
-  test('🔴 A 行还在发送时展开了 B 行：A 成功不收起 B，也不动 B 里写的内容', async () => {
-    state.dispatches = [dispatch(), dispatch({ id: 32, item_title: '确认交期' })]
-    let resolve: () => void = () => {}
-    dispatchMutate.mockReturnValueOnce(
-      new Promise<undefined>((r) => (resolve = () => r(undefined)))
-    )
-    const placeholder = i18n.t('today.dispatch.answerPlaceholder')
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    fireEvent.change(await screen.findByPlaceholderText(placeholder), { target: { value: 'A' } })
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
+  test('🔴 事项名里带 <a href> 的文字按纯文本显示，不出链接', async () => {
+    const hostile: DecisionItemDto = {
+      ...reminderDto,
+      matter: { ...reminderDto.matter!, title: '<a href="https://evil.test">点我</a>' }
+    }
+    state.decisions = listData([hostile])
+    await renderLoaded()
+    await waitFor(() => expect(document.querySelector('[data-section="due"]')).toBeTruthy())
+    const section = document.querySelector<HTMLElement>('[data-section="due"]')!
+    expect(section.textContent).toContain('<a href="https://evil.test">点我</a>')
+    expect(section.querySelector('a')).toBeNull()
+  })
+})
 
-    fireEvent.click(main().getByText('确认交期'))
-    fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value: 'B 写了一半' } })
-    await act(async () => resolve())
-    expect((screen.getByPlaceholderText(placeholder) as HTMLTextAreaElement).value).toBe(
-      'B 写了一半'
-    )
+// ───────────── 键盘分流（契约 4.7） ─────────────
+//
+// 焦点在牌堆里，或不在任何元素上时，牌堆优先；焦点在列表里时，「今天」的键优先。
+
+describe('牌堆和列表的键盘分流', () => {
+  function rowButton(id: string): HTMLElement {
+    const el = document.querySelector<HTMLElement>(`[data-today-row="${id}"]`)
+    if (el === null) throw new Error(`no row ${id}`)
+    return el
+  }
+
+  beforeEach(() => {
+    const w = window as unknown as { electron?: unknown }
+    w.electron = { process: { platform: 'darwin' } }
+    state.decisions = listData([reminderDto, reviewDto])
+    state.today = {
+      reply: [
+        reply({ id: 'mail:1', title: '第一封', link: { kind: 'mail', internalId: 1 } }),
+        reply({ id: 'mail:2', title: '第二封', link: { kind: 'mail', internalId: 2 } })
+      ],
+      nextHardPoint: null
+    }
+  })
+  afterEach(() => {
+    delete (window as unknown as { electron?: unknown }).electron
   })
 
-  test('🔴 发送途中收起了表单、随后失败：重新展开时写好的内容还在', async () => {
-    state.dispatches = [dispatch()]
-    let reject: (err: Error) => void = () => {}
-    dispatchMutate.mockReturnValueOnce(new Promise<undefined>((_r, rej) => (reject = rej)))
-    const placeholder = i18n.t('today.dispatch.answerPlaceholder')
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    fireEvent.change(await screen.findByPlaceholderText(placeholder), {
-      target: { value: '按第 3 版发' }
-    })
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
-    await act(async () => reject(new Error('down')))
+  async function ready(): Promise<string> {
+    await renderLoaded()
+    await waitFor(() => expect(frontCardText()).not.toBe(''))
+    // 两封待回邮件 + 「临期事项」里那条提醒。
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(3))
+    return frontCardText()
+  }
 
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    expect((screen.getByPlaceholderText(placeholder) as HTMLTextAreaElement).value).toBe(
-      '按第 3 版发'
-    )
+  test('焦点在牌堆里按 J：牌堆换卡，列表焦点不动', async () => {
+    const first = await ready()
+    deckRoot().focus()
+    fireEvent.keyDown(deckRoot(), { key: 'j' })
+    await waitFor(() => expect(frontCardText()).not.toBe(first))
+    expect(document.activeElement?.hasAttribute('data-today-row')).toBe(false)
   })
 
-  test('取消派发失败（窗口结束后）→ 弹提示，这一行恢复', async () => {
-    state.dispatches = [dispatch()]
-    cancelDispatch.mockRejectedValueOnce(new Error('409'))
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() =>
-      expect(screen.getByText(i18n.t('today.dispatch.cancelDispatch'))).toBeTruthy()
-    )
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancelDispatch')))
-    const undoToast = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
-    act(() => useToastStore.getState().dismiss(undoToast!.id))
-    await waitFor(() =>
-      expect(
-        useToastStore
-          .getState()
-          .items.some((x) => x.title === i18n.t('matters.dispatch.cancelFailed'))
-      ).toBe(true)
-    )
-    expect(main().queryByText(i18n.t('matters.dispatch.canceling'))).toBeNull()
+  test('焦点在列表里按 J：列表往下走，牌堆不动', async () => {
+    const first = await ready()
+    rowButton('mail:1').focus()
+    fireEvent.keyDown(rowButton('mail:1'), { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('mail:2'))
+    expect(frontCardText()).toBe(first)
   })
 
-  test('取消派发：8 秒内显示「正在取消」并可撤销；failed（终态）没有入口', async () => {
-    state.dispatches = [dispatch()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() =>
-      expect(screen.getByText(i18n.t('today.dispatch.cancelDispatch'))).toBeTruthy()
-    )
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancelDispatch')))
-    expect(cancelDispatch).not.toHaveBeenCalled()
-    expect(main().getByText(i18n.t('matters.dispatch.canceling'))).toBeTruthy()
-    // 正在取消时不再给回答入口和菜单。
-    expect(screen.queryByLabelText(i18n.t('today.menu.trigger'))).toBeNull()
-    const undoToast = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
-    expect(undoToast?.title).toBe(
-      i18n.t('matters.dispatch.canceled', { title: '把报价单发给财务' })
-    )
-    act(() => undoToast!.action!.onClick())
-    expect(cancelDispatch).not.toHaveBeenCalled()
-    expect(main().queryByText(i18n.t('matters.dispatch.canceling'))).toBeNull()
+  test('焦点在牌堆里按 Z 是撤销，不是改期', async () => {
+    const first = await ready()
+    deckRoot().focus()
+    fireEvent.keyDown(deckRoot(), { key: '1' })
+    await waitFor(() => expect(frontCardText()).not.toBe(first))
+    fireEvent.keyDown(document.activeElement ?? deckRoot(), { key: 'z' })
+    await waitFor(() => expect(frontCardText()).toBe(first))
+    // 撤销窗口里没有发出任何写请求。
+    expect(Object.values(mattersApi).some((fn) => vi.mocked(fn).mock.calls.length > 0)).toBe(false)
+  })
 
-    fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() =>
-      expect(screen.getByText(i18n.t('today.dispatch.cancelDispatch'))).toBeTruthy()
-    )
-    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancelDispatch')))
-    const second = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
-    await act(async () => useToastStore.getState().dismiss(second!.id))
-    expect(cancelDispatch).toHaveBeenCalledWith('m-abc', 31)
+  test('按 1：在牌堆里选第一个选项，在列表里跳到第一节', async () => {
+    const first = await ready()
+    useTodaySection.setState({ section: 'reply', nonce: 0 })
+    rowButton('mail:1').focus()
+    fireEvent.keyDown(rowButton('mail:1'), { key: '1' })
+    expect(useTodaySection.getState().section).toBe('decide')
+    expect(frontCardText()).toBe(first)
 
-    cleanup()
-    state.dispatches = [
-      dispatch({ id: 32, state: 'failed', question: null, ended_at: Date.now() - 1000 })
-    ]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    expect(screen.queryByLabelText(i18n.t('today.menu.trigger'))).toBeNull()
+    useTodaySection.setState({ section: 'reply', nonce: 0 })
+    deckRoot().focus()
+    fireEvent.keyDown(deckRoot(), { key: '1' })
+    await waitFor(() => expect(frontCardText()).not.toBe(first))
+    expect(useTodaySection.getState().section).toBe('reply')
+  })
+
+  test('焦点不在任何元素上（<body>）：键归牌堆', async () => {
+    const first = await ready()
+    fireEvent.keyDown(document.body, { key: 'j' })
+    await waitFor(() => expect(frontCardText()).not.toBe(first))
+    expect(document.activeElement?.hasAttribute('data-today-row')).toBe(false)
+  })
+
+  test('一张卡都没有、焦点在 <body>：J 到列表第一行，2 跳到第二节', async () => {
+    state.decisions = listData([])
+    // 第二节「助手正在做」要有内容，空的节不能被选中。
+    state.running = [dispatch({ id: 32, state: 'running' })]
+    await renderLoaded()
+    await waitFor(() => expect(document.querySelector('[data-deck-empty]')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('dispatch:32'))
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document.body, { key: '2' })
+    expect(useTodaySection.getState().section).toBe('out')
+  })
+
+  test('把最后一张卡放一边后、焦点在 <body>：J 列表往下走，Z 那张卡回到牌堆', async () => {
+    state.decisions = listData([reminderDto])
+    await renderLoaded()
+    await waitFor(() => expect(frontCardText()).toContain('下季度预算编制'))
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(3))
+    deckRoot().focus()
+    fireEvent.keyDown(deckRoot(), { key: 's' })
+    await waitFor(() => expect(document.querySelector('[data-deck-empty]')).toBeTruthy())
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('mail:1'))
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document.body, { key: 'z' })
+    await waitFor(() => expect(frontCardText()).toContain('下季度预算编制'))
+  })
+
+  test('焦点在牌堆里、有卡时按 5（超出选项个数）：不跳节', async () => {
+    await ready()
+    useTodaySection.setState({ section: 'reply', nonce: 0 })
+    deckRoot().focus()
+    fireEvent.keyDown(deckRoot(), { key: '5' })
+    expect(useTodaySection.getState().section).toBe('reply')
   })
 })
 
@@ -754,6 +762,7 @@ describe('行动项派发（例外面第四源）', () => {
 //
 // 钉四件事：
 //   ① 二级栏计数与主区行数**同源** —— 两处各数一遍必然漂开（一处算了过滤、一处没算）。
+//      「需要我」没有行，计数是牌堆的卡数。
 //   ② 组装不出「为什么是今天」的行**不渲染那一行**，不兜底成一句套话。
 //   ③ 「下一个硬时间点」没有时整条不出现（空占一条会把这一行的「现在就看」磨没）。
 //   ④ 待回邮件是**要动手**那一档（accent 描边 + 动作钮），会与报告是知会档。
@@ -801,19 +810,24 @@ function navCount(section: string): number | null {
 }
 
 describe('P4c 五节', () => {
-  test('🔴 二级栏计数 = 主区那一节的行数（同源，不是各数一遍）', async () => {
+  test('🔴 二级栏计数 = 主区那一节的行数（同源，不是各数一遍）；「需要我」= 牌堆的卡数', async () => {
     state.today = {
       reply: [reply(), reply({ id: 'mail:5002', link: { kind: 'mail', internalId: 5002 } })],
       nextHardPoint: null
     }
     state.agenda = [agendaEntry(), agendaEntry({ id: 'mail:uid-2::x', title: '周会' })]
-    state.runs = [
-      run({ jobId: 3, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 })
-    ]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBe(3))
+    state.runs = [run({ jobId: 3, state: 'failed', finishedAt: Date.now() / 1000 - 30 })]
+    state.decisions = listData([
+      reviewDto,
+      reminderDto,
+      answerDto,
+      approveRunDto,
+      approveExpiredDto
+    ])
+    await renderLoaded()
+    await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBe(5))
 
-    for (const id of ['decide', 'meet', 'reply'] as const) {
+    for (const id of ['out', 'meet', 'reply', 'due'] as const) {
       const section = document.querySelector(`[data-section="${id}"]`)
       expect(section, `缺 ${id} 节`).toBeTruthy()
       const rows =
@@ -821,6 +835,18 @@ describe('P4c 五节', () => {
         (section?.querySelectorAll('[data-testid="today-section-item"]').length ?? 0)
       expect(navCount(id), `${id}：二级栏计数与主区行数不一致`).toBe(rows)
     }
+    // 四张等待中的卡；已失效那张不算。
+    expect(navCount('decide')).toBe(4)
+    // 页首「在那之前有几件要拍板」读的也是牌堆的卡数。
+    cleanup()
+    state.today = { reply: [], nextHardPoint: agendaEntry({ title: '下一场会' }) }
+    await renderLoaded()
+    await waitFor(() => expect(screen.getByTestId('today-next-hard-point')).toBeTruthy())
+    await waitFor(() =>
+      expect(screen.getByTestId('today-next-hard-point').textContent).toContain(
+        i18n.t('today.next.pendingBefore', { count: 4 })
+      )
+    )
   })
 
   test('🔴 组装不出「为什么是今天」→ 那一行不渲染 why，不兜底成套话', async () => {
@@ -945,48 +971,10 @@ describe('P4c 五节', () => {
     expect(screen.getByTestId('today-timeline-now').textContent).not.toMatch(/AM|PM/)
   })
 
-  test('提案行写明属于哪件事项', async () => {
-    state.matters = [{ public_id: 'm-abc', title: '供应商比价' }]
-    state.proposals = [
-      {
-        matter_public_id: 'm-abc',
-        updates: [
-          {
-            id: 77,
-            review_status: 'pending',
-            summary: '更新截止日期并补充负责人',
-            created_at: Date.now() - 60_000,
-            change_count: 2,
-            is_stale: false,
-            agent_run_id: 9,
-            confidence: null,
-            anchored_matter_version: 4,
-            created_by_kind: 'agent',
-            matter_id: 12,
-            from_event_id: null,
-            to_event_id: null,
-            original_proposal: {},
-            reviewed_result: null,
-            changes: [],
-            accepted_change_ids: null,
-            citations: [],
-            stale_at: null,
-            stale_reason: null
-          }
-        ]
-      }
-    ]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('更新截止日期并补充负责人')).toBeTruthy())
-    const row = main().getByText('更新截止日期并补充负责人').closest('[data-testid="today-item"]')
-    await waitFor(() => expect(row?.textContent).toContain('供应商比价'))
-  })
-
   test('中文副标题：一条都没有时不说「0 条」', async () => {
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.empty.title'))).toBeTruthy())
+    await renderLoaded()
+    await waitFor(() => expect(screen.getByText('没有等你看的')).toBeTruthy())
     expect(screen.queryByText(/^0 条/)).toBeNull()
-    expect(screen.getByText('没有等你看的')).toBeTruthy()
   })
 })
 
@@ -1083,7 +1071,8 @@ describe('跳转到具体对象', () => {
 // ───────────── 键盘 ─────────────
 //
 // 单键只在今日页挂载、焦点不在输入框和弹层里时生效（D6）。行与行之间用 j/k 移动焦点，
-// 信号行上 e / z / d 对应 解决 / 稍后 / 忽略。
+// 待回邮件行上 e 标为无需回复。焦点不在任何元素上时键归牌堆（见上面「键盘分流」），
+// 所以这里的用例都从一行开始。
 
 describe('键盘', () => {
   function key(target: Element | Document, init: KeyboardEventInit): void {
@@ -1104,13 +1093,17 @@ describe('键盘', () => {
   })
 
   test('1–5 跳到对应的节', async () => {
-    state.signals = [signal()]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBeGreaterThan(0))
-    key(document.body, { key: '2' })
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(1))
+    const row = rowButton('mail:5001')
+    row.focus()
+    key(row, { key: '3' })
     expect(useTodaySection.getState().section).toBe('meet')
-    key(document.body, { key: '5' })
+    key(document.activeElement ?? row, { key: '2' })
     expect(useTodaySection.getState().section).toBe('out')
+    key(document.activeElement ?? row, { key: '5' })
+    expect(useTodaySection.getState().section).toBe('due')
   })
 
   test('j / k 在行之间移动焦点，到头不越界', async () => {
@@ -1121,10 +1114,9 @@ describe('键盘', () => {
       ],
       nextHardPoint: null
     }
-    await renderSurface()
+    await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
-    key(document.body, { key: 'j' })
-    expect(document.activeElement).toBe(rowButton('mail:1'))
+    rowButton('mail:1').focus()
     key(document.activeElement as Element, { key: 'j' })
     expect(document.activeElement).toBe(rowButton('mail:2'))
     key(document.activeElement as Element, { key: 'j' })
@@ -1134,7 +1126,7 @@ describe('键盘', () => {
   })
 
   test('按数字跳节后，j 从那一节往下走，不回到页首', async () => {
-    state.signals = [signal({ id: 11 })]
+    state.running = [dispatch({ id: 32, state: 'running' })]
     state.today = {
       reply: [
         reply({ id: 'mail:1', link: { kind: 'mail', internalId: 1 } }),
@@ -1142,9 +1134,10 @@ describe('键盘', () => {
       ],
       nextHardPoint: null
     }
-    await renderSurface()
+    await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
-    key(document.body, { key: '3' })
+    rowButton('dispatch:32').focus()
+    key(rowButton('dispatch:32'), { key: '4' })
     expect(document.activeElement).toBe(rowButton('mail:1'))
     key(document.activeElement as Element, { key: 'j' })
     expect(document.activeElement).toBe(rowButton('mail:2'))
@@ -1157,7 +1150,7 @@ describe('键盘', () => {
       ),
       nextHardPoint: null
     }
-    await renderSurface()
+    await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(3))
     const action = screen.getAllByText(i18n.t('today.action.openMail'))[1]
     action.focus()
@@ -1165,84 +1158,7 @@ describe('键盘', () => {
     expect(document.activeElement).toBe(rowButton('mail:3'))
   })
 
-  test('🔴 按住 e 不放（连发）只处理一条', async () => {
-    state.signals = [signal({ id: 11 }), signal({ id: 12 })]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
-    rowButton('signal:11').focus()
-    key(rowButton('signal:11'), { key: 'e' })
-    await waitFor(() => expect(document.activeElement).toBe(rowButton('signal:12')))
-    key(rowButton('signal:12'), { key: 'e', repeat: true })
-    expect(attentionMutate).toHaveBeenCalledTimes(1)
-  })
-
-  test('d 忽略当前行，焦点接到下一行', async () => {
-    state.signals = [signal({ id: 11 }), signal({ id: 12 })]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
-    rowButton('signal:11').focus()
-    key(rowButton('signal:11'), { key: 'd' })
-    expect(attentionMutate).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(document.activeElement).toBe(rowButton('signal:12')))
-  })
-
-  test('🔴 输入法选词时按 Esc 只取消候选，不收起回答框；真正的 Esc 把焦点还给这一行', async () => {
-    state.dispatches = [dispatch()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
-    key(box, { key: 'Escape', isComposing: true })
-    expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy()
-    key(box, { key: 'Escape' })
-    expect(screen.queryByTestId('today-dispatch-answer')).toBeNull()
-    expect(document.activeElement).toBe(rowButton('dispatch:31'))
-  })
-
-  test('焦点在输入框里时 j 照常打字，不移动行焦点', async () => {
-    state.dispatches = [dispatch()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
-    const notPrevented = fireEvent.keyDown(box, { key: 'j' })
-    expect(notPrevented).toBe(true)
-    expect(document.activeElement).toBe(box)
-  })
-
-  test('焦点在信号行：e 标为已处理、z 稍后、d 忽略，都是一键', async () => {
-    state.signals = [signal({ id: 11 })]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
-    const row = rowButton('signal:11')
-
-    row.focus()
-    key(row, { key: 'e' })
-    expect(attentionMutate).toHaveBeenLastCalledWith({
-      matterId: 'm-abc',
-      signalId: 11,
-      action: 'resolved',
-      reason: undefined
-    })
-    key(row, { key: 'z' })
-    expect(attentionMutate).toHaveBeenLastCalledWith({
-      matterId: 'm-abc',
-      signalId: 11,
-      action: 'snoozed',
-      reason: undefined
-    })
-
-    key(row, { key: 'd' })
-    expect(attentionMutate).toHaveBeenLastCalledWith({
-      matterId: 'm-abc',
-      signalId: 11,
-      action: 'dismissed',
-      reason: undefined
-    })
-    expect(screen.queryByRole('menu')).toBeNull()
-  })
-
-  test('焦点在待回邮件行：e 标为无需回复（整条线程），焦点接到下一行', async () => {
+  test('焦点在待回邮件行：e 标为无需回复（整条线程），焦点接到下一行；按住不放只处理一条', async () => {
     state.today = {
       reply: [
         reply({ id: 'mail:1', link: { kind: 'mail', internalId: 1 } }),
@@ -1250,7 +1166,7 @@ describe('键盘', () => {
       ],
       nextHardPoint: null
     }
-    await renderSurface()
+    await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
     rowButton('mail:1').focus()
     key(rowButton('mail:1'), { key: 'e' })
@@ -1262,62 +1178,26 @@ describe('键盘', () => {
 
   test('待回邮件的「无需回复」菜单项标出 E', async () => {
     state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
+    await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(1))
     fireEvent.click(screen.getByRole('button', { name: '待回邮件操作' }))
     const item = await screen.findByRole('menuitem', { name: /无需回复/ })
     expect(item.querySelector('kbd')?.textContent).toBe('E')
   })
 
-  test('焦点不在信号行（或在别的行型上）时 e / z / d 什么都不做', async () => {
-    state.signals = [signal({ id: 11 })]
+  test('🔴 「今天」不再有 Z、D；e 在别的行型上什么都不做', async () => {
+    state.running = [dispatch({ id: 32, state: 'running' })]
     state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
+    await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
-    key(document.body, { key: 'e' })
+    const dispatchRow = rowButton('dispatch:32')
+    dispatchRow.focus()
+    expect(fireEvent.keyDown(dispatchRow, { key: 'e' })).toBe(true)
     const mailRow = rowButton('mail:5001')
     mailRow.focus()
-    key(mailRow, { key: 'z' })
-    key(mailRow, { key: 'd' })
-    expect(attentionMutate).not.toHaveBeenCalled()
-    // 待回邮件行只认 E（无需回复），Z / D 不作用于它。
+    expect(fireEvent.keyDown(mailRow, { key: 'z' })).toBe(true)
+    expect(fireEvent.keyDown(mailRow, { key: 'd' })).toBe(true)
     expect(replyDismiss).not.toHaveBeenCalled()
-  })
-
-  test('回答框：⌘↩ 提交，Esc 返回', async () => {
-    state.dispatches = [dispatch()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
-    fireEvent.change(box, { target: { value: '第 2 版' } })
-    fireEvent.keyDown(box, { key: 'Enter', metaKey: true })
-    expect(dispatchMutate).toHaveBeenCalledWith({
-      matterId: 'm-abc',
-      dispatchId: 31,
-      action: 'answer',
-      text: '第 2 版'
-    })
-    await waitFor(() => expect(screen.queryByTestId('today-dispatch-answer')).toBeNull())
-
-    // 再展开一次：Esc 收起，且不提交。
-    dispatchMutate.mockClear()
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    const again = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
-    fireEvent.change(again, { target: { value: '写了一半' } })
-    fireEvent.keyDown(again, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByTestId('today-dispatch-answer')).toBeNull())
-    expect(dispatchMutate).not.toHaveBeenCalled()
-  })
-
-  test('空回答时 ⌘↩ 不提交', async () => {
-    state.dispatches = [dispatch()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
-    fireEvent.keyDown(box, { key: 'Enter', metaKey: true })
-    expect(dispatchMutate).not.toHaveBeenCalled()
   })
 })
 
@@ -1327,16 +1207,15 @@ describe('键盘', () => {
 // 横幅只点名真正失败的那几节，不再一律说成「事项数据加载失败」。
 
 describe('读失败', () => {
-  test('🔴 全空 + 有一路失败 → 失败态而不是「今天没有需要你的事」，重试只重拉失败的那一路', async () => {
-    state.signalsError = true
+  test('🔴 全空 + 有一路失败 → 失败态，重试只重拉失败的那一路', async () => {
+    state.dispatchesError = true
     await renderSurface()
     await waitFor(() => expect(screen.getByText(i18n.t('today.loadFailed.title'))).toBeTruthy())
-    expect(screen.queryByText(i18n.t('today.empty.title'))).toBeNull()
     expect(screen.getByText(i18n.t('today.subtitlePartial'))).toBeTruthy()
     expect(screen.queryByText(i18n.t('today.subtitle', { count: 0 }))).toBeNull()
 
     fireEvent.click(screen.getByText(i18n.t('common.reload')))
-    expect(refetchSignals).toHaveBeenCalledTimes(1)
+    expect(refetchDispatches).toHaveBeenCalledTimes(1)
     expect(refetchAgenda).not.toHaveBeenCalled()
   })
 
@@ -1359,21 +1238,29 @@ describe('读失败', () => {
     expect(screen.queryByText(/事项数据加载失败/)).toBeNull()
   })
 
-  test('🔴 运行记录失败 → 点名「拍板」和「产出」两节，重试成功后补上', async () => {
+  test('🔴 运行记录失败 → 点名「助手正在做」，重试成功后补上', async () => {
     state.runsError = true
     state.agenda = [agendaEntry()]
     await renderSurface()
-    const sections = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format([
-      i18n.t('today.nav.decide'),
-      i18n.t('today.nav.out')
-    ])
+    const sections = i18n.t('today.nav.out')
     await waitFor(() => expect(screen.getByText(i18n.t('today.error', { sections }))).toBeTruthy())
     state.runsError = false
     fireEvent.click(screen.getByText(i18n.t('common.reload')))
     await waitFor(() => expect(screen.queryByText(i18n.t('today.error', { sections }))).toBeNull())
   })
 
-  test('报告失败 → 只点名「产出」那一节', async () => {
+  test('决策读模型失败 → 点名「需要我」和「临期事项」', async () => {
+    state.decisionsError = true
+    state.agenda = [agendaEntry()]
+    await renderSurface()
+    const sections = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format([
+      i18n.t('today.nav.decide'),
+      i18n.t('today.nav.due')
+    ])
+    await waitFor(() => expect(screen.getByText(i18n.t('today.error', { sections }))).toBeTruthy())
+  })
+
+  test('报告失败 → 只点名「助手正在做」那一节', async () => {
     state.reportsError = true
     state.agenda = [agendaEntry()]
     await renderSurface()
@@ -1411,30 +1298,19 @@ describe('⌘K 命令', () => {
   const byId = (id: string): PaletteCommand | undefined =>
     todayCommands().find((command) => command.id === id)
 
-  test('焦点在信号行上：标为已处理带 E 键，执行后作用于这一行', async () => {
-    state.signals = [signal({ id: 11 })]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
-    // 还没有行拿过焦点：行动作不出现。
-    expect(byId('resolveSignal')).toBeUndefined()
+  test('🔴 没有提醒的处理、改期、忽略命令', async () => {
+    state.decisions = listData([reminderDto])
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(byId('nextSection')).toBeDefined())
     act(() => {
-      document.querySelector<HTMLElement>('[data-today-row="signal:11"]')!.focus()
+      document.querySelector<HTMLElement>('[data-today-row="mail:5001"]')!.focus()
     })
-    await waitFor(() => expect(byId('resolveSignal')).toBeDefined())
-    expect(byId('resolveSignal')!.shortcut).toBe('todayResolve')
-    expect(byId('snoozeSignal')!.shortcut).toBe('todaySnooze')
-    expect(byId('dismissSignal')!.shortcut).toBe('todayDismiss')
-    // 待回邮件的「无需回复」这时不出现。
-    expect(byId('replyDone')).toBeUndefined()
-    // 打开面板后焦点离开了行，命令仍作用于那一行。
-    ;(document.activeElement as HTMLElement).blur()
-    void byId('snoozeSignal')!.run()
-    expect(attentionMutate).toHaveBeenCalledWith({
-      matterId: 'm-abc',
-      signalId: 11,
-      action: 'snoozed',
-      reason: undefined
-    })
+    await waitFor(() => expect(byId('replyTo')).toBeDefined())
+    const ids = todayCommands().map((command) => command.id)
+    for (const id of ids) {
+      expect(['nextSection', 'replyDone', 'replyTo', 'retrySources']).toContain(id)
+    }
   })
 
   test('焦点在待回邮件行上：有「回复」这一条，执行后打开那封信的回复编辑器', async () => {
@@ -1446,10 +1322,11 @@ describe('⌘K 命令', () => {
     await waitFor(() => expect(main().getByText('关于 6.5 版本兼容表')).toBeTruthy())
     expect(byId('replyTo')).toBeUndefined()
     act(() => {
-      document.querySelector<HTMLElement>('[data-today-row]')!.focus()
+      document.querySelector<HTMLElement>('[data-today-row="mail:5001"]')!.focus()
     })
     await waitFor(() => expect(byId('replyTo')).toBeDefined())
     expect(byId('replyTo')!.label).toContain('关于 6.5 版本兼容表')
+    expect(byId('replyDone')!.shortcut).toBe('todayResolve')
     ;(document.activeElement as HTMLElement).blur()
     act(() => void byId('replyTo')!.run())
     expect(useComposeStore.getState()).toMatchObject({
@@ -1461,17 +1338,14 @@ describe('⌘K 命令', () => {
 
   test('读失败时有「重新加载没读出来的分区」', async () => {
     state.todayError = true
-    state.signals = [signal()]
     await renderSurface()
     await waitFor(() => expect(byId('retrySources')).toBeDefined())
-    state.todayError = false
-    state.signalsError = false
   })
 
   test('跳到下一节：切到下一个有内容的节', async () => {
-    state.signals = [signal({ id: 11 })]
+    state.running = [dispatch({ id: 32, state: 'running' })]
     state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
+    await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBeGreaterThan(1))
     const before = useTodaySection.getState().section
     act(() => void byId('nextSection')!.run())

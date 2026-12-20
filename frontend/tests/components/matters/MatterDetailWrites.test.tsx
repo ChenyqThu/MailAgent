@@ -14,8 +14,12 @@ import {
   resetMatterWorkspace,
   useMatterWorkspace
 } from '@shared/components/matters/matterWorkspaceStore'
+import { SharedMotionContext, defaultMotionEnv } from '@shared/agent-activity'
+import type { DecisionItemDto } from '@shared/decisions/types'
 import i18n from '@shared/i18n'
 import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
+
+import { reviewDto } from '../../shared/decisions/fixtures'
 
 const { mattersApi, applyUndo, pending } = vi.hoisted(() => ({
   mattersApi: {
@@ -35,6 +39,8 @@ const { mattersApi, applyUndo, pending } = vi.hoisted(() => ({
   applyUndo: vi.fn(),
   pending: {
     updates: [] as unknown[],
+    /** 读模型 GET /api/decisions 返回的卡，顺序就是牌堆顺序 */
+    decisions: [] as unknown[],
     /** 待审提案、派发记录读失败时的 error；refetch 记在 reload 上。 */
     readError: null as Error | null,
     reload: vi.fn()
@@ -115,6 +121,20 @@ beforeEach(() => {
   __resetToastStore()
   held = []
   pending.updates = []
+  pending.decisions = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input)).pathname
+      const data = path.endsWith('/decisions')
+        ? { items: pending.decisions, generated_at_ms: 0, truncated: false }
+        : { items: [] }
+      return new Response(JSON.stringify({ status: 'success', data }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    })
+  )
   pending.readError = null
   server = { matter: matter(), items: [] }
   mattersApi.get.mockImplementation(async () => ({ ...server, timeline: [] }))
@@ -122,7 +142,10 @@ beforeEach(() => {
   mattersApi.listStakeholders.mockResolvedValue([])
   applyUndo.mockResolvedValue({})
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('详情读取失败', () => {
   test('说清没能打开，可以重新加载，也可以回到清单', async () => {
@@ -479,22 +502,54 @@ describe('归档', () => {
   })
 })
 
-describe('查看提案', () => {
-  const reviewButton = (): HTMLButtonElement =>
-    screen.getByRole<HTMLButtonElement>('button', { name: i18n.t('matters.runs.review') })
+/** 读模型里一份待审提案的卡；牌面「打开」会打开这份提案的审阅弹窗 */
+function proposalCard(updateId: number): DecisionItemDto {
+  return {
+    ...reviewDto,
+    id: `proposal:${updateId}`,
+    matter: { public_id: 'MAT-0042', title: 'Vendor launch', priority: 'p1' },
+    answer_via: { ...reviewDto.answer_via, matter_public_id: 'MAT-0042', update_id: updateId },
+    review: { ...reviewDto.review!, update_id: updateId }
+  }
+}
 
-  test('读取中入口显示进行中；没打开就说明，再点会重新请求', async () => {
+const frontCardId = (): string | null =>
+  document.querySelector('[data-slot="0"] [data-card]')?.getAttribute('data-card') ?? null
+
+describe('查看提案', () => {
+  /** 牌面的「打开」在前面那张卡的「更多」菜单里 */
+  const clickOpen = async (): Promise<void> => {
+    const front = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-testid="matter-needs-me"] [data-slot="0"]'
+      )
+      expect(el).not.toBeNull()
+      return el!
+    })
+    fireEvent.click(
+      within(front).getByRole('button', { name: i18n.t('decisions.deck.option.more') })
+    )
+    fireEvent.click(
+      await within(front).findByRole('menuitem', {
+        name: new RegExp(i18n.t('decisions.option.reviewItems'))
+      })
+    )
+  }
+
+  test('牌面「打开」打开审阅；没打开就说明，再点会重新请求', async () => {
     pending.updates = [
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
     ] satisfies Partial<MatterUpdateSummary>[]
+    pending.decisions = [proposalCard(11)]
     let failOpen: (error: Error) => void = () => {}
     mattersApi.getUpdate.mockImplementation(
       () => new Promise((_resolve, reject) => (failOpen = reject))
     )
     renderDetail()
     await screen.findByText('Vendor launch')
-    fireEvent.click(reviewButton())
-    await waitFor(() => expect(reviewButton().disabled).toBe(true))
+    await clickOpen()
+    await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
+    expect(mattersApi.getUpdate.mock.calls[0]).toContain(11)
 
     act(() => failOpen(codeError('E_CHILD_NOT_FOUND')))
     await waitFor(() =>
@@ -502,8 +557,7 @@ describe('查看提案', () => {
         ['提案没能打开', i18n.t('matters.errors.childNotFound')]
       ])
     )
-    await waitFor(() => expect(reviewButton().disabled).toBe(false))
-    fireEvent.click(reviewButton())
+    await clickOpen()
     await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(2))
   })
 
@@ -511,6 +565,7 @@ describe('查看提案', () => {
     pending.updates = [
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
     ] satisfies Partial<MatterUpdateSummary>[]
+    pending.decisions = [proposalCard(11)]
     mattersApi.getUpdate.mockImplementation((matterId: string) =>
       matterId === 'MAT-0042'
         ? new Promise(() => {})
@@ -518,7 +573,7 @@ describe('查看提案', () => {
     )
     const { client, show } = renderDetail()
     await screen.findByText('Vendor launch')
-    fireEvent.click(reviewButton())
+    await clickOpen()
     await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
 
     server.matter = matter({ id: 43, public_id: 'MAT-0043', title: 'Next one' })
@@ -789,19 +844,21 @@ describe('只用键盘', () => {
 })
 
 describe('多份提案', () => {
-  test('横幅说的是最早的一份，另说还有几份；R 打开的也是它', async () => {
+  test('R 把最早的一份提案提到「需要我」最前，不直接打开审阅', async () => {
     pending.updates = [
       { id: 12, change_count: 5, created_at: 2, agent_run_id: 6, summary: null },
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
     ] satisfies Partial<MatterUpdateSummary>[]
+    pending.decisions = [proposalCard(12), proposalCard(11)]
     mattersApi.getUpdate.mockImplementation(() => new Promise(() => {}))
     renderDetail()
     await screen.findByText('Vendor launch')
-    expect(screen.getByText(/提出了 2 项变化/).textContent).toContain('另有 1 份提案')
-    expect(screen.queryByText(/#5/)).toBeNull()
+    await waitFor(() => expect(frontCardId()).toBe('proposal:12'))
+    expect(screen.queryByText(/提出了 2 项变化/)).toBeNull()
+
     fireEvent.keyDown(document.body, { key: 'r' })
-    await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
-    expect(mattersApi.getUpdate.mock.calls[0]).toContain(11)
+    await waitFor(() => expect(frontCardId()).toBe('proposal:11'))
+    expect(mattersApi.getUpdate).not.toHaveBeenCalled()
   })
 })
 
@@ -1005,15 +1062,17 @@ function renderDetail(): {
   const onLeave = vi.fn()
   const onUndone = vi.fn()
   const tree = (matterId: string): React.ReactElement => (
-    <QueryClientProvider client={client}>
-      <MatterDetail
-        matterId={matterId}
-        onBack={onBack}
-        onRemoved={vi.fn()}
-        onLifecycleLeave={onLeave}
-        onLifecycleUndone={onUndone}
-      />
-    </QueryClientProvider>
+    <SharedMotionContext.Provider value={defaultMotionEnv(true)}>
+      <QueryClientProvider client={client}>
+        <MatterDetail
+          matterId={matterId}
+          onBack={onBack}
+          onRemoved={vi.fn()}
+          onLifecycleLeave={onLeave}
+          onLifecycleUndone={onUndone}
+        />
+      </QueryClientProvider>
+    </SharedMotionContext.Provider>
   )
   const view = render(tree('MAT-0042'))
   return {

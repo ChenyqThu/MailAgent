@@ -24,6 +24,7 @@ import { formatMatterAgo, formatMatterDueRelative } from '@shared/lib/matterDeri
 import { MatterCheckToggle } from '../MatterCheckRow'
 import { isEnterKey, isEscapeKey } from '../matterKeys'
 import { MatterItemDispatchBlock } from '../MatterItemDispatchBlock'
+import type { MatterRunStepsEntry } from '../steps/runSteps'
 import {
   MATTER_ITEM_KIND_ICONS,
   MATTER_ITEM_KIND_TEXT_CLASS,
@@ -51,6 +52,9 @@ export interface ItemDispatchProps {
   agentProfiles: readonly ReportAgentConfig[]
   onSetItemProfile(item: MatterItem, profile: MatterItemExecProfile): void
   onReviewUpdate(updateId: number): void
+  onAnswerDispatch(dispatchId: number): void
+  /** 事项页的步骤快照，按派发编号索引 */
+  runSteps: ReadonlyMap<number, MatterRunStepsEntry>
 }
 
 /** 模块级常量 = 引用稳定：`?? []` 每次 render 新建数组，会让下游 memo 全部失效。 */
@@ -173,7 +177,9 @@ function ItemGroup({
   dispatches,
   agentProfiles,
   onSetItemProfile,
-  onReviewUpdate
+  onReviewUpdate,
+  onAnswerDispatch,
+  runSteps
 }: {
   kind: MatterItemKind
   items: readonly MatterItem[]
@@ -476,6 +482,8 @@ function ItemGroup({
                         busy={busy}
                         onProfileChange={(profile) => onSetItemProfile(item, profile)}
                         onReview={onReviewUpdate}
+                        onAnswer={onAnswerDispatch}
+                        runSteps={runSteps}
                       />
                     ) : null}
                   </div>

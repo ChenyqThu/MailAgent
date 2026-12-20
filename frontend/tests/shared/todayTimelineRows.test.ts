@@ -39,12 +39,12 @@ function row(id: string, atMs: number, over: Partial<TodaySectionItem> = {}): To
 
 function group(id: string, atMs: number, over: Record<string, unknown> = {}): TodayGroup {
   return {
-    id: 'waiting',
+    id: 'inProgress',
     items: [
       {
         id,
         source: 'run',
-        state: 'paused_pending',
+        state: 'running',
         title: `Run ${id}`,
         triageLogic: `触发 ${id}`,
         at: atMs,

@@ -176,7 +176,7 @@
       "hasField": "会修改事项字段",
       "sourceCount": "{count} 条带来源",
       "attentionSection": "需关注信号",
-      "attentionHint": "可标为已处理、稍后提醒或忽略",
+      "attentionHint": "点开事项处理",
       "attentionEmpty": "没有需关注信号",
       "attentionEmptyDetail": "出现逾期、临近截止、跟进失败或健康下降时，会在这里提醒你。",
       "firstRunTitle": "还没有事项",
@@ -498,6 +498,9 @@
         "note": "备注"
       }
     },
+    "assistant": {
+      "workTitle": "助手正在做"
+    },
     "dispatch": {
       "sectionTitle": "交给 Agent",
       "start": "派给 Agent",
@@ -514,12 +517,7 @@
       "cancelSkipped": "这次派发已经自己结束，没有取消",
       "cancelFailed": "没能取消派发，Agent 还在继续",
       "answer": "回答",
-      "answerLabel": "回答 Agent 的提问",
-      "answerPlaceholder": "把它缺的那条信息补给它",
-      "answerConfirm": "提交回答",
-      "answerFailed": "回答没有发出去，内容还在输入框里",
       "actionFailed": "派发操作没有完成",
-      "answerBack": "返回",
       "review": "去看提案",
       "history": "执行历史 {count} 次",
       "attempt": "第 {count} 轮",
@@ -1261,9 +1259,7 @@
       "acceptSelected": "接受所选 {count} 项",
       "acceptSummary": "接受状态更新",
       "acceptSummaryOnly": "仅接受状态更新",
-      "noChanges": "本次没有逐项变化，接受后只更新当前状态。",
-      "attention": "跟进 Agent 提出了 {count} 项变化，等待你审阅",
-      "moreProposals": "另有 {count} 份提案"
+      "noChanges": "本次没有逐项变化，接受后只更新当前状态。"
     },
     "trigger": {
       "kind": {

@@ -4,6 +4,7 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { isEditableTarget, isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useComposeNewStore } from '@shared/state/compose-new'
 
+import { deckOwnsKey } from './assistant/deckRoot'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 
 // 不含 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着。焦点在它里面时由
@@ -38,7 +39,8 @@ export function adjacentMatterId(
 }
 
 function run(event: KeyboardEvent, action: () => void): boolean {
-  if (matterKeysYield(event.target)) return false
+  // 「需要我」牌堆同键（J、K、S）：焦点在牌堆里，或不在任何元素上时归牌堆
+  if (matterKeysYield(event.target) || deckOwnsKey(event)) return false
   event.preventDefault()
   action()
   return true
@@ -130,38 +132,4 @@ export function moveBoardSignalFocus(delta: 1 | -1): boolean {
   next.querySelector<HTMLElement>('button')?.focus()
   next.scrollIntoView({ block: 'nearest' })
   return true
-}
-
-export function useBoardSignalKeys(
-  enabled: boolean,
-  onSignal: (matterId: string, signalId: number, action: SignalAction) => void
-): void {
-  const act = (event: KeyboardEvent, action: SignalAction): boolean => {
-    // 按住不放会连发：处理完焦点到了下一行，会一路处理下去。
-    if (event.repeat || matterKeysYield(event.target)) return false
-    const row =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement.closest<HTMLElement>(`[${BOARD_SIGNAL_ATTR}]`)
-        : null
-    const key = row?.getAttribute(BOARD_SIGNAL_ATTR)
-    if (!row || !key) return false
-    event.preventDefault()
-    const rows = boardSignalRows()
-    const at = rows.indexOf(row)
-    const neighbour = (rows[at + 1] ?? rows[at - 1])?.getAttribute(BOARD_SIGNAL_ATTR)
-    const [matterId, signalId] = key.split('#')
-    onSignal(matterId, Number(signalId), action)
-    // 处理掉的行会消失，焦点交给相邻的一行，连续处理不用重新定位。
-    if (neighbour) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(`[${BOARD_SIGNAL_ATTR}="${CSS.escape(neighbour)}"] button`)
-          ?.focus()
-      )
-    }
-    return true
-  }
-  useKeymapShortcut('mattersSignalResolve', (event) => act(event, 'resolved'), { enabled })
-  useKeymapShortcut('mattersSignalSnooze', (event) => act(event, 'snoozed'), { enabled })
-  useKeymapShortcut('mattersSignalDismiss', (event) => act(event, 'dismissed'), { enabled })
 }

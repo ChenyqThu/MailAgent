@@ -1,36 +1,28 @@
-// 例外面的取数层（L4 批次 2 设计 §4.1）。P4c 起它是**五节里三节**（decide / due / out）
-// 的取数层 —— 上面一层是 `useTodaySections`，它在这份分组结果之上再拆 due、并接上另外
-// 两节（meet / reply）自己的源。本文件的四条源与实时性纪律不变。
+// 「助手正在做」一节的取数层。上面一层是 `useTodaySections`，它接上另外几节自己的源。
+// 四类待办（提案、提醒、等回答的派发、等批准的运行）都由「需要我」的牌堆读决策读模型，
+// 这里不再读待审提案和关注信号。
 //
-// 四条读端点，复用**既有 query key 族**（前三条是批次 2 就在的，第四条是批次 3 新增的
-// 跨事项聚合）—— 例外面因此不新造实时通道，只在 `useEventBridge` 挂一条定向失效：
+// 三条读端点，复用**既有 query key 族**，不新造实时通道：
 //   · `qk.agentRuns.list(null, 100)`（`GET /api/agent-runs`）：`agent.run.changed` 已失效
 //     整个 `qk.agentRuns.all()` 前缀。
-//   · `qk.matters.pendingUpdates()`（`GET /api/matters/updates?review_status=pending`）：
-//     `matter.changed` → `refreshMatter()` 的清单里显式列了它（它跨事项，没有前缀能覆盖）。
-//   · `globalAttentionKey()`（`GET /api/matters/attention?state=open`）：`matter.attention` /
-//     `matter.notify` 两支都定向失效它。
-//   · `qk.matters.itemDispatches()`（`GET /api/matters/item-dispatches`，L4 批次 3 第四源）：
-//     `matter.item.dispatch.changed` 定向失效它；写侧另有 `refreshMatter()` 显式列了它
-//     （同 pendingUpdates：跨事项、没有前缀能覆盖）。
-// 四条都走既有 hook / 既有 key，改任何一条的实时性都在原处改，不在这里第二次写判据。
+//   · `qk.matters.itemDispatches()` 前缀下的两条（`GET /api/matters/item-dispatches`）：
+//     服务端缺省态那条取挂了的派发，`runningItemDispatchesKey()` 那条取排队中 / 执行中的。
+//     `matter.item.dispatch.changed` 定向失效整个前缀；写侧另有 `refreshMatter()` 显式列了它。
+// 都走既有 hook / 既有 key，改任何一条的实时性都在原处改，不在这里第二次写判据。
 //
-// 🔴 `state` 由后端 `derive_agent_run_state` 派生，前端恒不自行推导 —— 这一层只把三份响应
+// 🔴 `state` 由后端 `derive_agent_run_state` 派生，前端恒不自行推导 —— 这一层只把响应
 // 铺成统一行模型（`todayGroups`），不解读 outcome / approvalState。
 
 import { useMemo } from 'react'
 import { useTodayClock } from './useTodayClock'
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useReportConfig } from '@shared/components/agents/hooks'
 import {
-  matterLiveListOptions,
-  useGlobalAttention,
   useLiveItemDispatches,
-  useMattersApi,
   useMattersEnabled,
-  usePendingMatterUpdates
+  useRunningItemDispatches
 } from '@shared/components/matters/hooks'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
@@ -56,17 +48,17 @@ function formatFiredAt(iso: string, locale: string): string {
 
 export interface TodayData {
   groups: TodayGroup[]
-  /** 四条源里还有没落地的（首屏骨架判据）。 */
+  /** 几条源里还有没落地的（首屏骨架判据）。 */
   isPending: boolean
-  /** 事项三条里有读失败的。 */
+  /** 派发那两条里有读失败的。 */
   isError: boolean
   /** 运行记录那条读失败。 */
   runsError: boolean
   /** 全屏统一的「此刻」基准（相对时间 + 24h 窗共用一份）。 */
   nowMs: number
-  /** 决策 / triage 之后把 run 那条拉回来（事项两条各自的 mutation 已带失效）。 */
+  /** 把 run 那条拉回来。 */
   refreshRuns(): void
-  /** 只重拉四条里读失败的那几条。 */
+  /** 只重拉读失败的那几条。 */
   reloadFailed(): void
 }
 
@@ -85,27 +77,13 @@ export function useTodayData(): TodayData {
     refetchOnWindowFocus: 'always',
     staleTime: 4_000
   })
-  const proposals = usePendingMatterUpdates(mattersEnabled)
-  const signals = useGlobalAttention(mattersEnabled)
-  // L4 批次 3 第四源：跨事项的行动项派发（等我回答 / 挂了）。同样挂事项总闸。
+  // 跨事项的行动项派发：挂了的走服务端缺省态那条，排队中 / 执行中的走侧栏圆点那条。
+  // 同样挂事项总闸。
   const dispatches = useLiveItemDispatches(mattersEnabled)
+  const running = useRunningItemDispatches(mattersEnabled)
   // agent 显示名：run 投影里只有 agentId（`agentTitle` 是单条端点才有的）。这是既有共享
-  // 缓存（Agents 区已在用），不是第四条新查询。
+  // 缓存（Agents 区已在用），不是新查询。
   const { agents } = useReportConfig()
-  // 提案行要写明属于哪件事项：标题取自事项工作台的主列表缓存（启动时已预热，同一份数据）。
-  const matterList = useInfiniteQuery({
-    ...matterLiveListOptions(useMattersApi()),
-    enabled: mattersEnabled
-  })
-  const matterTitles = useMemo(
-    () =>
-      new Map(
-        (matterList.data?.pages ?? []).flatMap((page) =>
-          page.items.map((matter) => [matter.public_id, matter.title] as const)
-        )
-      ),
-    [matterList.data]
-  )
 
   const agentTitles = useMemo(
     () => new Map(agents.map((agent) => [agent.id, agent.title])),
@@ -124,45 +102,37 @@ export function useTodayData(): TodayData {
             // 今日页的四源判据（triage / 24h 窗 / 审批）都建在 async_jobs run 行上，这里只
             // 取那一档；run_log 要不要进今日是独立一题，不在本批顺手扩。
             runs: (runs.data?.items ?? []).filter(isJobRunItem),
-            proposals: proposals.data?.items ?? [],
-            signals: signals.data?.items ?? [],
-            dispatches: dispatches.data?.items ?? []
+            // 两条读面的态集合不相交；按 id 去重只防两次响应之间态刚好推进。
+            dispatches: [
+              ...new Map(
+                [...(dispatches.data?.items ?? []), ...(running.data?.items ?? [])].map(
+                  (dispatch) => [dispatch.id, dispatch] as const
+                )
+              ).values()
+            ]
           },
           {
             t,
             agentTitles,
-            matterTitles,
             formatDateTime: (iso) => formatFiredAt(iso, locale)
           }
         ),
         nowMs
       ),
-    [
-      runs.data,
-      proposals.data,
-      signals.data,
-      dispatches.data,
-      agentTitles,
-      matterTitles,
-      nowMs,
-      t,
-      locale
-    ]
+    [runs.data, dispatches.data, running.data, agentTitles, nowMs, t, locale]
   )
 
   return {
     groups,
-    isPending:
-      runs.isPending ||
-      (mattersEnabled && (proposals.isPending || signals.isPending || dispatches.isPending)),
-    isError: mattersEnabled && (proposals.isError || signals.isError || dispatches.isError),
+    isPending: runs.isPending || (mattersEnabled && (dispatches.isPending || running.isPending)),
+    isError: mattersEnabled && (dispatches.isError || running.isError),
     runsError: runs.isError,
     nowMs,
     refreshRuns: () => {
       void queryClient.invalidateQueries({ queryKey: qk.agentRuns.all() })
     },
     reloadFailed: () => {
-      for (const query of [runs, proposals, signals, dispatches]) {
+      for (const query of [runs, dispatches, running]) {
         if (query.isError) void query.refetch()
       }
     }

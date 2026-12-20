@@ -1,11 +1,9 @@
 // 例外面 i18n 闸（L4 批次 2，形态照 `notificationsLocaleParity` / `contactsLocaleParity`）。
-// 三件事：
+// 两件事：
 //   ① `today` 子树在 zh-CN 与 en-US 里逐 key 相等 —— 少一边 = 该语言渲染裸 key。
 //   ② **每个分组都有组头文案**。组集派生自 `TODAY_GROUP_IDS`，加一组时页面自动多一段，
 //      忘了补文案的表现就是屏幕上多出一行写着 `today.group.xxx` 的组头，没有任何类型错误
 //      会拦住它。
-//   ③ 信号 triage 菜单的三条文案**指向事项域既有的 key** 且两个 locale 都解得出来 ——
-//      那三个词有语义后果（`attention.py` 的抑制律），复用而不是另写一套。
 
 import { describe, expect, test } from 'vitest'
 
@@ -14,7 +12,6 @@ import enUS from '../../src/shared/i18n/locales/en-US'
 import { MATTER_ITEM_DISPATCH_STATES } from '@shared/api/types/matter'
 import { MATTER_EXEC_PROFILE_OPTIONS } from '@shared/components/matters/matterDispatchVocab'
 import { TODAY_GROUP_IDS } from '@shared/components/today/todayGroups'
-import { ATTENTION_ACTION_LABEL_KEY } from '@shared/components/matters/attentionMeta'
 import { TODAY_SECTIONS } from '@shared/state/today-section'
 
 function flattenKeys(node: unknown, prefix = ''): string[] {
@@ -72,18 +69,6 @@ describe('today locale parity', () => {
       for (const id of TODAY_SECTIONS) {
         const label = nav?.[id]
         expect(typeof label === 'string' && label.length > 0, `缺节标题: ${id}`).toBe(true)
-      }
-    }
-  })
-
-  test('信号 triage 菜单复用事项域既有文案 key（两个 locale 都解得出来）', () => {
-    for (const [name, locale] of [
-      ['zh-CN', zhCN as Record<string, unknown>],
-      ['en-US', enUS as Record<string, unknown>]
-    ] as const) {
-      for (const key of Object.values(ATTENTION_ACTION_LABEL_KEY)) {
-        expect(key.startsWith('matters.attention.'), `不是事项域的 key: ${key}`).toBe(true)
-        expect(lookup(locale, key), `${name} 缺 ${key}`).toBeTruthy()
       }
     }
   })

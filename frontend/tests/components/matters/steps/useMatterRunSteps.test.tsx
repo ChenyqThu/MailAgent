@@ -83,3 +83,15 @@ test('请求 GET /api/matters/{id}/run-steps，缓存里存转好的运行', asy
       ?.isStale()
   ).toBe(false)
 })
+
+test('enabled 为 false（智能体开关关着）时不请求', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const { result } = renderHook(() => useMatterRunSteps('MAT-0044', false), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+  })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(result.current.fetchStatus).toBe('idle')
+})

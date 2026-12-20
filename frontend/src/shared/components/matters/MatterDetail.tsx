@@ -6,7 +6,6 @@ import {
   Archive,
   ArrowLeft,
   Hourglass,
-  Loader2,
   Pencil,
   Plus,
   RotateCcw,
@@ -19,7 +18,6 @@ import {
 import type { ReportAgentConfig } from '@shared/api/types'
 import { MATTER_TAG_DEFAULT_COLOR, MATTER_TAG_DEFAULT_SHAPE } from '@shared/api/types/matter'
 import type {
-  MatterAttentionSignal,
   MatterItemDispatch,
   MatterItemKind,
   MatterMutationResult,
@@ -56,10 +54,10 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { toastInfo } from '@shared/state/toast'
 
 import { AddItemModal } from './AddItemModal'
-import { AttnBand } from './attention'
+import { MatterAssistantWork } from './assistant/MatterAssistantWork'
+import { MatterNeedsMe, type MatterNeedsMeHandle } from './assistant/MatterNeedsMe'
 import {
   useMatterAgentProfiles,
-  useMatterAttention,
   useMatterFlags,
   useMatterItemDispatches,
   useMatterPendingUpdates,
@@ -92,6 +90,8 @@ import { MATTER_DETAIL_TAB_ICONS } from './matterVocab'
 import { resolveMatterCitationTarget } from './navigation'
 import { ResourceDrawer } from './ResourceDrawer'
 import { RunOverlay } from './RunOverlay'
+import type { MatterRunStepsEntry } from './steps/runSteps'
+import { useMatterRunSteps } from './steps/useMatterRunSteps'
 import { useMatterDetailShortcuts } from './useMatterShortcuts'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 import { useMatterUndoToast } from './useMatterUndoToast'
@@ -121,6 +121,7 @@ import { waitingContextText } from './detail/waitingContext'
 /** 模块级常量 = 引用稳定：`?? []` 每次 render 新建数组，会让下游 memo 全部失效。 */
 const EMPTY_DISPATCHES: readonly MatterItemDispatch[] = []
 const EMPTY_AGENT_PROFILES: readonly ReportAgentConfig[] = []
+const EMPTY_RUN_ENTRIES: readonly MatterRunStepsEntry[] = []
 
 interface MatterDetailProps {
   matterId: string
@@ -129,12 +130,6 @@ interface MatterDetailProps {
   /** 归档或移入回收站成功后调用，此时清单还没刷新：事项页据此换到相邻的一条。 */
   onLifecycleLeave?(matterId: string): void
   onLifecycleUndone?(matterId: string, cause: MatterLifecycleReturnCause): void
-  attentionSignals?: readonly MatterAttentionSignal[]
-  onAttentionAction?(
-    matterId: string,
-    signalId: number,
-    action: 'resolved' | 'snoozed' | 'dismissed'
-  ): void
   initialReviewId?: number | null
   onReviewOpened?(): void
   navigationMatterIds?: readonly string[]
@@ -142,6 +137,10 @@ interface MatterDetailProps {
 }
 
 type DetailTab = 'state' | 'context' | 'timeline' | 'runs'
+
+function scrollItemIntoView(root: HTMLElement | null, itemId: number): void {
+  root?.querySelector(`[data-item="${itemId}"]`)?.scrollIntoView?.({ block: 'center' })
+}
 
 /** tab 条滑动 indicator 的测量（8px 内缩复刻原每按钮下划线的 `inset-x-2`，见渲染处注释）。
  *  `list.clientLeft` 扣掉容器边框 —— indicator 是 absolute(left:0) 挂在 border-box 内，
@@ -165,8 +164,6 @@ export function MatterDetail({
   onRemoved,
   onLifecycleLeave,
   onLifecycleUndone,
-  attentionSignals = [],
-  onAttentionAction = () => undefined,
   initialReviewId = null,
   onReviewOpened,
   navigationMatterIds = [],
@@ -229,7 +226,15 @@ export function MatterDetail({
   // 逐行各拉一次 = 一屏行动项就是一屏请求。
   // query-pending-ok: 读取中各行只是先不画派发状态，到了再补上；这时误点派发会被服务端以「已有进行中的派发」拒绝
   const dispatchesQuery = useMatterItemDispatches(matterId, matterAgentEnabled)
-  const matterAttentionQuery = useMatterAttention(matterId)
+  // 「助手正在做」和任务行助手标记共用的步骤快照；实时更新由 SSE 直接写这份缓存。
+  // query-optional: 读不到就不显示「助手正在做」；行上的派发状态来自派发查询，不受影响
+  const runStepsQuery = useMatterRunSteps(matterId, matterAgentEnabled)
+  const runEntries = runStepsQuery.data ?? EMPTY_RUN_ENTRIES
+  const runStepsByDispatch = useMemo(
+    () => new Map(runEntries.map((entry) => [entry.dispatchId, entry])),
+    [runEntries]
+  )
+  const needsMeRef = useRef<MatterNeedsMeHandle>(null)
   const navigationIndex = useMemo(
     () => navigationMatterIds.indexOf(matterId),
     [matterId, navigationMatterIds]
@@ -267,6 +272,10 @@ export function MatterDetail({
   })
   const matter = detail.data?.matter
   const items = detail.data?.items ?? []
+  const itemTitles = useMemo(
+    () => new Map((detail.data?.items ?? []).map((item) => [item.id, item.title])),
+    [detail.data?.items]
+  )
   // curated 进展（task 08-25）与全量事件是**两份**数据：前者是「事情的发展脉络」，
   // 后者是操作日志。同一次 detail 请求取回，不各发一次。
   const progress = detail.data?.progress ?? []
@@ -331,10 +340,9 @@ export function MatterDetail({
   const updates: MatterUpdateSummary[] = matterIsLive
     ? (updatesQuery.data ?? [])
     : (inactiveUpdates.data?.items ?? [])
-  // 待审提案没读出来时不能当成「没有提案」：审阅入口只在这里。
+  // 待审提案没读出来时不能当成「没有提案」：R 键和命令面板的审阅入口都靠它。
   const updatesSource = matterIsLive ? updatesQuery : inactiveUpdates
   const updatesFailed = updatesSource.isError && updatesSource.data === undefined
-  const detailAttention = matterAttentionQuery.data?.items ?? attentionSignals
   const profiles = profilesQuery.data ?? []
   const activeRun = runs.find(
     (run) => run.lifecycle_state === 'queued' || run.lifecycle_state === 'running'
@@ -443,6 +451,14 @@ export function MatterDetail({
     scrollRef: bodyScrollRef,
     ready: loadedMatter !== null
   })
+  // 牌面「打开」行动项的反问时要滚到那一行；那一行只在「状态」标签里，切过去之后才有。
+  const pendingRevealRef = useRef<number | null>(null)
+  useEffect(() => {
+    const itemId = pendingRevealRef.current
+    if (itemId === null || tab !== 'state') return
+    pendingRevealRef.current = null
+    scrollItemIntoView(bodyScrollRef.current, itemId)
+  }, [tab])
   // 切标签/换事项时正文一次淡入（EmailDetail B2 的 fromTo 先例：终点显式 =1，快速连切
   // 打断也收敛到不透明；reduced-motion 短路）。
   useGSAP(
@@ -474,7 +490,6 @@ export function MatterDetail({
     queryFn: () => api.getUpdate(matterId, reviewId as number),
     enabled: reviewId != null
   })
-  const reviewOpening = selectedUpdate.isLoading
   // 没打开就清掉选中：reviewId 不变的话，再点同一条提案不会重新请求。
   const [reviewOpenError, setReviewOpenError] = useState<Error | null>(null)
   if (selectedUpdate.isLoadingError) {
@@ -572,7 +587,18 @@ export function MatterDetail({
   }
   // updates 从新到旧，先审最早的一份。
   const oldestUpdate = updates.at(-1)
-  const reviewOldest = (): void => setReviewId(oldestUpdate?.id ?? null)
+  // 四类待办只在「需要我」里作答：这些入口只把对应的卡提到最前并把焦点移过去
+  const promoteCard = (cardId: string): void => needsMeRef.current?.promote(cardId)
+  // 决策队列只列没过期、事项还活跃的待审提案：其余提案永远没有卡，直接打开审阅弹窗
+  const promoteProposal = (updateId: number): void => {
+    const stale = updates.find((update) => update.id === updateId)?.is_stale === true
+    if (stale || !matterIsLive) setReviewId(updateId)
+    else promoteCard(`proposal:${updateId}`)
+  }
+  const promoteDispatch = (dispatchId: number): void => promoteCard(`dispatch:${dispatchId}`)
+  const reviewOldest = (): void => {
+    if (oldestUpdate) promoteProposal(oldestUpdate.id)
+  }
   const openAgentConfig = (): void => useMatterWorkspace.setState({ agentConfigFor: matterId })
   const closeDelete = (): void => {
     setDeleteOpen(false)
@@ -881,6 +907,14 @@ export function MatterDetail({
       setProgressComposerOpen(false)
     }
   }
+  const revealItem = (itemId: number): void => {
+    if (tab === 'state') {
+      scrollItemIntoView(bodyScrollRef.current, itemId)
+      return
+    }
+    pendingRevealRef.current = itemId
+    selectTab('state')
+  }
   const onTabKeyDown = (event: React.KeyboardEvent): void => {
     const index = detailTabs.findIndex((entry) => entry.value === tab)
     const last = detailTabs.length - 1
@@ -1171,49 +1205,15 @@ export function MatterDetail({
             locale={i18n.language || 'zh-CN'}
             onRestore={() => transition.mutate(matter.deleted_at !== null ? 'restore' : 'reopen')}
           />
-          {oldestUpdate ? (
-            <div className="mb-5 flex items-center gap-3 rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] p-4">
-              <span className="grid size-8 place-items-center rounded-lg bg-ai/12 text-ai">
-                <Sparkles size={16} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-body font-medium">
-                  {t('matters.review.attention', { count: oldestUpdate.change_count })}
-                  {updates.length > 1 ? (
-                    <span className="font-normal text-ink-fg-2">
-                      {' · '}
-                      {t('matters.review.moreProposals', { count: updates.length - 1 })}
-                    </span>
-                  ) : null}
-                </p>
-                <p className="mt-1 text-meta text-ink-fg-2">
-                  <HoverTip
-                    portal
-                    text={
-                      oldestUpdate.agent_run_id == null
-                        ? formatMatterDateTime(oldestUpdate.created_at, i18n.language)
-                        : `${formatMatterDateTime(oldestUpdate.created_at, i18n.language)}\n${t('matters.review.run', { id: oldestUpdate.agent_run_id })}`
-                    }
-                  >
-                    <span>
-                      {formatMatterAgo(oldestUpdate.created_at, now, i18n.language || 'zh-CN')}
-                    </span>
-                  </HoverTip>
-                </p>
-              </div>
-              <HoverTip text={t('matters.runs.review')} shortcut="mattersReview" side="left">
-                <button
-                  type="button"
-                  disabled={reviewOpening}
-                  onClick={reviewOldest}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-ai px-3 py-2 text-aux text-white disabled:opacity-60"
-                >
-                  {reviewOpening ? <Loader2 size={12} className="animate-spin" /> : null}
-                  {t('matters.runs.review')}
-                </button>
-              </HoverTip>
-            </div>
-          ) : null}
+          {/* 四类待办（提案、提醒、行动项的反问、审批）只在这里作答，任何标签下都看得到；
+              没有待办时整节不显示。按事项重建：换事项时窗口里的作答要交出去，不能被对齐取消。 */}
+          <MatterNeedsMe
+            key={matterId}
+            ref={needsMeRef}
+            matterId={matterId}
+            onOpenReview={setReviewId}
+            onRevealItem={revealItem}
+          />
           {updatesFailed ? (
             <QueryErrorState
               className="mb-5"
@@ -1223,14 +1223,6 @@ export function MatterDetail({
               onRetry={() => void updatesSource.refetch()}
             />
           ) : null}
-          <div className="mb-5">
-            <AttnBand
-              matter={matter}
-              signals={detailAttention}
-              hasProposal={updates.length > 0}
-              onAction={onAttentionAction}
-            />
-          </div>
           {/* D7（0813 dogfood）—— tab 切换过渡。此前是硬替换：点一下整块内容当场换人，
               读起来像跳帧。用 `useEnterAnimation`（进场半条，退场没有意义 —— 旧 tab 的数据
               随 `tab` 一起消失，接退场要把四份数据全保活）+ `key={tab}` 保证每次切换都重新
@@ -1277,6 +1269,11 @@ export function MatterDetail({
                   onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
                   regenerating={Boolean(activeRun) || startRun.isPending}
                 />
+                <MatterAssistantWork
+                  entries={runEntries}
+                  itemTitles={itemTitles}
+                  onGoAnswer={promoteDispatch}
+                />
                 {/* 派发记录没读出来时不能当成「还没派发」：照常显示条目，但先说清楚。 */}
                 {dispatchesQuery.isError && dispatchesQuery.data === undefined ? (
                   <QueryErrorState
@@ -1299,7 +1296,9 @@ export function MatterDetail({
                   dispatches={dispatchesQuery.data ?? EMPTY_DISPATCHES}
                   agentProfiles={profilesQuery.data ?? EMPTY_AGENT_PROFILES}
                   onSetItemProfile={(item, profile) => setItemProfile.mutate({ item, profile })}
-                  onReviewUpdate={setReviewId}
+                  onReviewUpdate={promoteProposal}
+                  onAnswerDispatch={promoteDispatch}
+                  runSteps={runStepsByDispatch}
                   busyItemIds={busyItemIds}
                   onToggle={toggleItem}
                   onAdd={(kind) => {
@@ -1352,7 +1351,7 @@ export function MatterDetail({
               <MatterRunsPane
                 runs={runs}
                 updates={updates}
-                onReview={setReviewId}
+                onReview={promoteProposal}
                 onCancel={(runId) => cancelRun.mutate(runId)}
               />
             ) : (
@@ -1482,7 +1481,7 @@ export function MatterDetail({
         <RunOverlay
           run={overlayRun}
           update={updates.find((item) => item.agent_run_id === overlayRun.id)}
-          onReview={setReviewId}
+          onReview={promoteProposal}
           onClose={() => setOverlayRunId(null)}
         />
       ) : null}

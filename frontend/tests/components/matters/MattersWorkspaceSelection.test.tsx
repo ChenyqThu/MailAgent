@@ -135,8 +135,12 @@ vi.mock('@shared/components/matters/MatterList', () => ({
   )
 }))
 vi.mock('@shared/components/matters/MatterDetail', () => ({
-  MatterDetail: (props: { matterId: string }) => (
-    <div data-testid="matter-detail" data-matter-id={props.matterId} />
+  MatterDetail: (props: { matterId: string; initialReviewId?: number | null }) => (
+    <div
+      data-testid="matter-detail"
+      data-matter-id={props.matterId}
+      data-initial-review-id={props.initialReviewId ?? ''}
+    />
   )
 }))
 // 开合态要可观察 —— 波 2 的「新建事项」行是唯一常驻创建入口，它有没有真的开出弹窗是本
@@ -235,6 +239,16 @@ describe('MattersWorkspace — V3-11 记住上次选中', () => {
     const detail = await screen.findByTestId('matter-detail')
     await waitFor(() => expect(detail.getAttribute('data-matter-id')).toBe(B.public_id))
     expect(useMatterNavigation.getState().targetPublicId).toBeNull()
+  })
+
+  test('深链带着提案编号：事项打开后把这份提案交给详情去打开审阅，其余深链不带', async () => {
+    useMatterNavigation.getState().open(B.public_id, { reviewUpdateId: 41 })
+    renderWorkspace()
+
+    const detail = await screen.findByTestId('matter-detail')
+    await waitFor(() => expect(detail.getAttribute('data-matter-id')).toBe(B.public_id))
+    expect(detail.getAttribute('data-initial-review-id')).toBe('41')
+    expect(useMatterNavigation.getState().reviewUpdateId).toBeNull()
   })
 
   // 08-27 标签工作区（Lane W）——

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowDown,
@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 
 import type { Matter, MatterAttentionSignal, MatterUpdate } from '@shared/api/types/matter'
-import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -30,14 +29,13 @@ import {
 } from '@shared/lib/matterDerive'
 import { cn } from '@shared/lib/cn'
 
-import { AttentionActions } from './attention'
 import { ATTENTION_META, attentionTone } from './attentionMeta'
 import { attentionReasonText } from './attentionReason'
 import { MATTER_TAB_ICONS } from './matterListQuery'
 import type { MatterQuickFilter } from './matterListQuery'
 import type { MatterListPartial } from './useMatterListRows'
 import { MatterPip } from './MatterPip'
-import { BOARD_SIGNAL_ATTR, useBoardSignalKeys, type SignalAction } from './useMatterShortcuts'
+import { BOARD_SIGNAL_ATTR, type SignalAction } from './useMatterShortcuts'
 import {
   MATTER_STATUS_ICONS,
   MATTER_STATUS_TONES,
@@ -52,7 +50,9 @@ interface MatterFocusProps {
   /** 「此刻」：与清单同一份、按分钟走时（见 useMatterListRows）。 */
   now: number
   onSelect(matter: Matter): void
+  /** 这一轮不再使用：提案和提醒在事项页的「需要我」里作答（阶段 1B 契约 4.8）。 */
   onReview(matter: Matter, updateId: number): void
+  /** 这一轮不再使用，同上。 */
   onSignal(matterId: string, signalId: number, action: SignalAction): void
   /** V3-13 —— 看板定位改成分诊台：每个 tile 都是带筛选预设的列表入口（切到「事项」tab
    *  并套用对应快捷筛选），不再落到已退役的左轨 view。 */
@@ -80,8 +80,6 @@ export function MatterFocus({
   updates,
   now,
   onSelect,
-  onReview,
-  onSignal,
   onJump,
   onRetryAttention,
   reviewUnavailable = false,
@@ -103,7 +101,6 @@ export function MatterFocus({
     (left, right) =>
       Number(attentionTone(right) === 'critical') - Number(attentionTone(left) === 'critical')
   )
-  useBoardSignalKeys(attentionItems.length > 0, onSignal)
   // 去清单处理完再回来，滚动位置和 J/K 走到的信号行都还在。
   const boardRef = useRef<HTMLElement>(null)
   const { onScroll } = useViewMemory('matters:board', 'board', {
@@ -111,41 +108,8 @@ export function MatterFocus({
     ready: !onCreateFirst,
     focusAttr: BOARD_SIGNAL_ATTR
   })
-  // ⌘K 里的信号命令作用于焦点所在（或最近聚焦过）的信号行，没有就作用于第一行。
-  const [focusedSignal, setFocusedSignal] = useState<string | null>(null)
   const signalKey = (signal: MatterAttentionSignal): string | null =>
     signal.id != null && signal.matter?.public_id ? `${signal.matter.public_id}#${signal.id}` : null
-  const listed = attentionItems.filter((signal) => matterById.has(signal.matter?.public_id ?? ''))
-  const paletteSignal =
-    listed.find((signal) => signalKey(signal) === focusedSignal) ??
-    listed.find((signal) => signal.id != null)
-  const paletteMatter = matterById.get(paletteSignal?.matter?.public_id ?? '')
-  const paletteReason = paletteSignal ? attentionReasonText(paletteSignal, t) : ''
-  useRegisterPaletteCommands(
-    'matters-board',
-    paletteSignal && paletteMatter
-      ? (
-          [
-            { action: 'resolved', shortcut: 'mattersSignalResolve' },
-            { action: 'snoozed', shortcut: 'mattersSignalSnooze' },
-            { action: 'dismissed', shortcut: 'mattersSignalDismiss' }
-          ] as const
-        ).map(({ action, shortcut }) => ({
-          id: `signal-${action}`,
-          label: t(`palette.commands.${shortcut}`, {
-            reason: paletteReason || t(`matters.attention.kind.${paletteSignal.kind}`)
-          }),
-          keywords: [t(`matters.attention.${ATTENTION_VERB[action]}`)],
-          shortcut,
-          run: () => onSignal(paletteMatter.public_id, paletteSignal.id as number, action)
-        }))
-      : [],
-    {
-      title: t('palette.context.matter', { title: paletteMatter?.title ?? '' }),
-      enabled: !onCreateFirst && paletteSignal !== undefined,
-      root: boardRef
-    }
-  )
   const reviewItems = [...updates.entries()]
     .flatMap(([matterId, items]) =>
       items
@@ -217,10 +181,6 @@ export function MatterFocus({
     <section
       ref={boardRef}
       onScroll={(event) => onScroll(event.currentTarget.scrollTop)}
-      onFocus={(event) => {
-        const row = (event.target as Element).closest(`[${BOARD_SIGNAL_ATTR}]`)
-        if (row) setFocusedSignal(row.getAttribute(BOARD_SIGNAL_ATTR))
-      }}
       className="h-full overflow-y-auto p-5 scrollbar-thin"
     >
       <div className="mx-auto max-w-[880px] space-y-5">
@@ -324,7 +284,8 @@ export function MatterFocus({
                   <button
                     key={update.id}
                     type="button"
-                    onClick={() => onReview(matter, update.id)}
+                    // 只打开事项：提案在事项页的「需要我」里审（阶段 1B 契约 4.8）。
+                    onClick={() => onSelect(matter)}
                     className="w-full rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] p-4 text-left hover:bg-ai/10"
                   >
                     <div className="flex items-center gap-3">
@@ -417,15 +378,6 @@ export function MatterFocus({
                         </span>
                       </span>
                     </span>
-                    <span>
-                      <AttentionActions
-                        matterId={matter.public_id}
-                        signal={signal}
-                        onAction={onSignal}
-                        compact
-                        withShortcuts
-                      />
-                    </span>
                   </div>
                 )
               })}
@@ -495,8 +447,6 @@ export function MatterFocus({
     </section>
   )
 }
-
-const ATTENTION_VERB = { resolved: 'resolve', snoozed: 'snooze', dismissed: 'dismiss' } as const
 
 function StatTile({
   label,

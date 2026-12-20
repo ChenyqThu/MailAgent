@@ -147,14 +147,11 @@
       "contactsHide": "Hide contact",
       "contactsMerge": "Merge contacts",
       "contactsBack": "Back to the previous person",
-      "todaySection": "Jump to section 1-5",
+      "todaySection": "Jump to section 1-5 (picks an option when the deck has focus)",
       "todayNavDown": "Next item",
       "todayNavUp": "Previous item",
       "todayOpen": "Open current item",
-      "todayResolve": "Mark as resolved (replies: no reply needed)",
-      "todaySnooze": "Snooze",
-      "todayDismiss": "Dismiss",
-      "todaySubmit": "Submit current form",
+      "todayResolve": "Replies: mark as no reply needed",
       "decisionsNext": "Next decision card",
       "decisionsPrev": "Previous decision card",
       "decisionsPick": "Pick option n",
@@ -304,9 +301,6 @@
       "contact": "This contact · {name}"
     },
     "today": {
-      "resolveSignal": "Mark “{title}” as handled",
-      "snoozeSignal": "Snooze “{title}”",
-      "dismissSignal": "Dismiss “{title}”",
       "replyTo": "Reply to “{title}”",
       "replyDone": "“{title}” needs no reply",
       "nextSection": "Jump to the next section",
@@ -378,9 +372,6 @@
       "mattersClearFilters": "Clear all filters",
       "mattersScope": "Scope: {name}",
       "mattersOpenFilterMenu": "Open filter and sort menu",
-      "mattersSignalResolve": "Mark as resolved: {reason}",
-      "mattersSignalSnooze": "Snooze: {reason}",
-      "mattersSignalDismiss": "Dismiss: {reason}",
       "agentEnable": "Enable",
       "agentDisable": "Disable",
       "agentTab": "Switch to {tab}",
@@ -1016,12 +1007,12 @@
     "kicker": "{date}",
     "nav": {
       "groupNeedYou": "Needs you",
-      "groupNext": "Up next",
-      "decide": "Your call",
+      "groupToday": "Today",
+      "decide": "Needs me",
       "meet": "Today's meetings",
       "reply": "Emails to answer",
       "due": "Due soon",
-      "out": "Agent output"
+      "out": "Assistant at work"
     },
     "title": "Today",
     "subtitle": "{count, plural, =0 {Nothing waiting} one {# item to look at} other {# items to look at}}",
@@ -1033,27 +1024,15 @@
       "title": "Couldn't load today's items",
       "hint": "The MailAgent background service may still be starting. An empty page here doesn't mean nothing needs you."
     },
-    "empty": {
-      "title": "Nothing needs you today",
-      "hint": "Calls to make, today's meetings, emails to answer, things due soon and agent output all collect here. None of them are waiting."
-    },
     "group": {
-      "waiting": "Waiting on you",
       "inProgress": "In progress",
-      "expired": "Expired",
       "attention": "Needs a look",
       "recent": "Recent results"
     },
     "groupCount": "{count, plural, one {# item} other {# items}}",
-    "item": {
-      "proposalTitle": "The agent proposed changes for you to review"
-    },
     "triage": {
       "runTrigger": "Triggered by {trigger}",
       "runTriggerAt": "Triggered by {trigger} · {at}",
-      "proposalChanges": "{count, plural, one {# change} other {# changes}}",
-      "proposalConfidence": "{percent}% confidence",
-      "dispatchAsked": "The agent is waiting on an answer",
       "dispatchFailed": "This run didn't finish: {reason}"
     },
     "trigger": {
@@ -1065,25 +1044,14 @@
       "calendarBefore": "pre-meeting",
       "other": "automatic"
     },
-    "run": {
-      "stashMiss": "This approval expired (timed out or the app restarted) — the run record is still readable."
+    "decide": {
+      "partial": "Some sources couldn't be read",
+      "loadFailed": "Couldn't load what needs you"
     },
-    "menu": {
-      "trigger": "More",
-      "dismissWithReason": "Dismiss with a reason…",
-      "dismissReasonLabel": "Reason for dismissing (optional)",
-      "dismissReasonPlaceholder": "Say why this can wait for now",
-      "dismissConfirm": "Dismiss this",
-      "dismissBack": "Back"
-    },
-    "dispatch": {
-      "cancelDispatch": "Cancel dispatch",
-      "answerLabel": "Answer the agent",
-      "answerPlaceholder": "Give it the piece it is missing",
-      "answerConfirm": "Answer",
-      "answerBack": "Back",
-      "answerSending": "Sending…",
-      "answerFailed": "Your answer didn't reach the agent · it's still in the box, send it again"
+    "expired": {
+      "title": "Expired",
+      "reason": "Approval expired",
+      "open": "Open"
     },
     "meet": {
       "allDay": "All day",

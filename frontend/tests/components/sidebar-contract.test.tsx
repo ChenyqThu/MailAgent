@@ -624,11 +624,11 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     const { container } = await renderShell('/today')
     expect(container.querySelector('[data-nav-panel] [data-today-nav]')).toBeTruthy()
     expect(panelRowLabels(container)).toEqual([
-      '等你拍板',
+      '需要我',
+      '助手正在做',
       '今天的会',
       '待回邮件',
-      '临期事项',
-      'Agent 产出'
+      '临期事项'
     ])
   })
 
@@ -858,7 +858,7 @@ describe('全域 peek（09-01 侧栏批）', () => {
       Array.from(container.querySelectorAll('[data-nav-panel-peek] .row')).map((row) =>
         (row.querySelector('span.flex-1') as HTMLElement | null)?.textContent?.trim()
       )
-    ).toEqual(['等你拍板', '今天的会', '待回邮件', '临期事项', 'Agent 产出'])
+    ).toEqual(['需要我', '助手正在做', '今天的会', '待回邮件', '临期事项'])
     // 左列边界不动：浮层脱流。
     expect(document.documentElement.style.getPropertyValue('--app-nav-w')).toBe('56px')
     fireEvent.keyDown(document, { key: 'Escape' })

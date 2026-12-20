@@ -80,15 +80,16 @@ test('一件事项挂两条信号：tile 显示 1，副文案写 2 条信号，�
   expect(onJump.mock.calls).toEqual([['attn'], ['proposal']])
 })
 
-test('看板上 J/K 在信号行之间走，E/Z/D 处理焦点所在的那一行，焦点交给下一行', async () => {
+test('看板上 J/K 在信号行之间走；信号行没有处理、改期、忽略按钮，E/Z/D 什么都不做', () => {
   const onSignal = vi.fn()
+  const onSelect = vi.fn()
   render(
     <MatterFocus
       matters={[matter(1)]}
       signals={[signal(1), signal(2)]}
       updates={new Map()}
       now={Date.now()}
-      onSelect={vi.fn()}
+      onSelect={onSelect}
       onReview={vi.fn()}
       onSignal={onSignal}
       onJump={vi.fn()}
@@ -98,20 +99,44 @@ test('看板上 J/K 在信号行之间走，E/Z/D 处理焦点所在的那一行
   // J/K 由工作台的 mattersNavDown/Up 转过来。
   expect(moveBoardSignalFocus(1)).toBe(true)
   expect(rowOf('信号1').contains(document.activeElement)).toBe(true)
-  fireEvent.keyDown(document.activeElement!, { key: 'e' })
-  expect(onSignal).toHaveBeenLastCalledWith('MAT-0001', 1, 'resolved')
-  await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))))
-  expect(rowOf('信号2').contains(document.activeElement)).toBe(true)
+  for (const key of ['e', 'z', 'd']) fireEvent.keyDown(document.activeElement!, { key })
+  expect(onSignal).not.toHaveBeenCalled()
+  expect(rowOf('信号1').contains(document.activeElement)).toBe(true)
+  // 提醒在事项页的「需要我」里作答（阶段 1B 契约 4.8）：看板上一个作答按钮都没有。
+  for (const name of ['标为已处理', '稍后提醒', '忽略']) {
+    expect(screen.queryAllByRole('button', { name })).toHaveLength(0)
+  }
+  // 行上只剩打开事项这一个入口。
+  expect(rowOf('信号1').querySelectorAll('button')).toHaveLength(1)
+  fireEvent.click(rowOf('信号1').querySelector('button')!)
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ public_id: 'MAT-0001' }))
+})
 
-  fireEvent.keyDown(document.activeElement!, { key: 'z' })
-  expect(onSignal).toHaveBeenLastCalledWith('MAT-0001', 2, 'snoozed')
-  moveBoardSignalFocus(-1)
-  fireEvent.keyDown(document.activeElement!, { key: 'd' })
-  expect(onSignal).toHaveBeenLastCalledWith('MAT-0001', 1, 'dismissed')
-  // 键位标在悬停提示里，不挂原生 title。
-  const resolve = screen.getAllByRole('button', { name: '标为已处理' })[0]
-  expect(resolve.getAttribute('title')).toBeNull()
-  expect(resolve.getAttribute('aria-keyshortcuts')).toBe('E')
+test('待审阅提案的行只打开事项，不直接打开审阅弹窗', () => {
+  const onSelect = vi.fn()
+  const onReview = vi.fn()
+  render(
+    <MatterFocus
+      matters={[matter(1), matter(2)]}
+      signals={[]}
+      updates={
+        new Map([
+          [
+            'MAT-0002',
+            [{ id: 7, review_status: 'pending', changes: [], change_count: 1, created_at: 1, summary: '' }] as unknown as MatterUpdate[]
+          ]
+        ])
+      }
+      now={Date.now()}
+      onSelect={onSelect}
+      onReview={onReview}
+      onSignal={vi.fn()}
+      onJump={vi.fn()}
+    />
+  )
+  fireEvent.click(screen.getByText('事项2').closest('button')!)
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ public_id: 'MAT-0002' }))
+  expect(onReview).not.toHaveBeenCalled()
 })
 
 const focusProps = (signals: MatterAttentionSignal[], onSignal = vi.fn()) => ({
@@ -157,33 +182,18 @@ test('切到清单再回到看板：滚动位置和聚焦的信号行都还在',
   expect(document.activeElement?.getAttribute('data-board-signal')).toBe('MAT-0001#2')
 })
 
-test('⌘K 里有处理信号的命令，带键位，作用于焦点所在的信号行', async () => {
+test('⌘K 里没有处理信号的命令', async () => {
   const { useCommandContext } = await import('@shared/state/command-context')
-  const onSignal = vi.fn()
-  render(<MatterFocus {...focusProps([signal(1), signal(2)], onSignal)} />)
-  const commands = () =>
-    useCommandContext
-      .getState()
-      .registrations.flatMap((registration) => registration.commands)
-      .filter((command) => command.id.startsWith('signal-'))
-  expect(commands().map((command) => command.shortcut)).toEqual([
-    'mattersSignalResolve',
-    'mattersSignalSnooze',
-    'mattersSignalDismiss'
-  ])
-  const focusRow = (text: string): void =>
-    act(() => {
-      ;(screen.getByText(text).closest('[data-board-signal]') as HTMLElement).focus()
-    })
-  focusRow('信号1')
-  expect(commands()[0].label).toBe('标为已处理：信号1')
-
+  render(<MatterFocus {...focusProps([signal(1), signal(2)])} />)
   act(() => {
-    ;(screen.getByText('信号2').closest('[data-board-signal]') as HTMLElement).focus()
+    ;(screen.getByText('信号1').closest('[data-board-signal]') as HTMLElement).focus()
   })
-  const snooze = commands().find((command) => command.id === 'signal-snoozed')!
-  expect(snooze.label).toBe('稍后提醒：信号2')
-  void snooze.run()
-  expect(onSignal).toHaveBeenCalledWith('MAT-0001', 2, 'snoozed')
+  const commands = useCommandContext
+    .getState()
+    .registrations.flatMap((registration) => registration.commands)
+  expect(commands.filter((command) => command.id.startsWith('signal-'))).toEqual([])
+  expect(
+    commands.filter((command) => String(command.shortcut ?? '').startsWith('mattersSignal'))
+  ).toEqual([])
 })
 

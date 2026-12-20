@@ -176,7 +176,7 @@
       "hasField": "Changes matter fields",
       "sourceCount": "{count} sourced",
       "attentionSection": "Attention signals",
-      "attentionHint": "Mark as resolved, snooze, or dismiss",
+      "attentionHint": "Open the matter to handle it",
       "attentionEmpty": "No signals need attention",
       "attentionEmptyDetail": "Overdue items, approaching deadlines, failed follow-ups, and health drops will show up here.",
       "firstRunTitle": "No matters yet",
@@ -498,6 +498,9 @@
         "note": "Note"
       }
     },
+    "assistant": {
+      "workTitle": "Assistant at work"
+    },
     "dispatch": {
       "sectionTitle": "Hand to an agent",
       "start": "Dispatch to agent",
@@ -514,12 +517,7 @@
       "cancelSkipped": "The dispatch had already finished, so nothing was canceled",
       "cancelFailed": "Couldn't cancel the dispatch. The agent is still working.",
       "answer": "Answer",
-      "answerLabel": "Answer the agent",
-      "answerPlaceholder": "Give it the piece it is missing",
-      "answerConfirm": "Send answer",
-      "answerFailed": "Your answer wasn't sent. It's still in the box.",
       "actionFailed": "The dispatch action didn't go through.",
-      "answerBack": "Back",
       "review": "Review the proposal",
       "history": "{count, plural, one {# run} other {# runs}}",
       "attempt": "Round {count}",
@@ -1261,9 +1259,7 @@
       "acceptSelected": "Accept {count} selected",
       "acceptSummary": "Accept status update",
       "acceptSummaryOnly": "Accept status update only",
-      "noChanges": "No itemized changes this time — accepting only updates the current status.",
-      "attention": "The follow-up agent proposed {count} changes for review",
-      "moreProposals": "{count, plural, one {# more proposal} other {# more proposals}}"
+      "noChanges": "No itemized changes this time — accepting only updates the current status."
     },
     "trigger": {
       "kind": {
