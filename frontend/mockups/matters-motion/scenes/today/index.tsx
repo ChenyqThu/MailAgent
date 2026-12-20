@@ -6,7 +6,8 @@
 // 自动演示（director.ts）调用的是和真人操作完全相同的入口。
 //
 // 全页规则：流光最多一处（运行面板的 useShimmerClaim）；循环中的助手标记最多一处（只有顶部的标记会转、
-// 会呼吸，任务行和拆解行的标记都是静帧）；接收键盘的牌堆只有一副（由本页统一处理按键）。
+// 会呼吸，任务行和拆解行的标记都是静帧）；接收键盘的牌堆只有一副（牌堆自己接它的按键，
+// 本页只处理 B、N、/ 和撤销前的拦截）。
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { LayoutGroup } from 'motion/react'
@@ -21,7 +22,7 @@ import {
   useReplay,
   useStageKeydown
 } from '../../lab'
-import { deckKnobs, handleDeckKey, UndoTray, useDeckState } from '../deck/api'
+import { deckKnobs, UndoTray, useDeckState } from '../deck/api'
 import { BriefingBar, BriefingPushDown, type BriefingAction } from '../rhythm/exports'
 import { runKnobs } from '../run/api'
 import { AgendaSection } from './Agenda'
@@ -139,13 +140,10 @@ export default function TodayScene(): React.JSX.Element {
   ])
   const undoMs = m.tokens.undo.duration
   useEffect(() => {
-    store.setDeckTiming({
-      undoMs,
-      armMs: dk.armTimeout,
-      rejudgeMs: dk.rejudgeMs,
-      batchGapMs: dk.batchGap,
-      lingerMs: dk.settledLinger
-    })
+    store.setDeckTiming(
+      { answerDelayMs: 0, armMs: dk.armTimeout, lingerMs: dk.settledLinger },
+      { undoMs, rejudgeMs: dk.rejudgeMs, batchGapMs: dk.batchGap }
+    )
   }, [store, undoMs, dk.armTimeout, dk.rejudgeMs, dk.batchGap, dk.settledLinger])
 
   // ── 镜头：滚到页面的某一处（演示用，「逐张过」「去回答」也用） ──
@@ -249,18 +247,12 @@ export default function TodayScene(): React.JSX.Element {
     ;(window as unknown as { __today?: unknown }).__today = { store, director }
   }
 
-  // ── 键盘：本页统一处理（牌堆的 J / K / 数字 / Enter / E / S / Z / Esc，另加 B 简报、N 快速添加） ──
+  // ── 键盘：B 简报、N 快速添加、Z 撤销前先问能不能撤 ──
+  // 牌堆的 J / K / 数字 / Enter / E / S / Z / Esc 由牌堆自己经键位表接收。舞台上的监听先于键位表
+  // （它挂在 document 上），这里 preventDefault 的按键，键位表就不再处理。
   useStageKeydown((e) => {
     takeover()
     if (e.repeat) return
-    const target = e.target as HTMLElement | null
-    // 焦点在按钮上时，Enter 和空格交给按钮本身
-    if (
-      target?.closest('button, a, [role="button"], [role="radio"]') &&
-      (e.key === 'Enter' || e.key === ' ')
-    ) {
-      return
-    }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     if (key === 'b') {
       store.setBriefing(!store.getState().briefing.expanded)
@@ -278,10 +270,8 @@ export default function TodayScene(): React.JSX.Element {
       if (blocker) {
         store.say(blocker, 'warn')
         e.preventDefault()
-        return
       }
     }
-    if (handleDeckKey(store.deck, e)) e.preventDefault()
   })
 
   const onBriefingAction = (a: BriefingAction): void => {

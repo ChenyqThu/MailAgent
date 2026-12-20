@@ -12,14 +12,14 @@ import { AssistantMark } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { useKnobs, useLabMotion, useLabSequence } from '../../lab'
-import type { DeckCard } from '../deck/api'
+import type { DecisionCardModel } from '../deck/api'
 import type { BannerModel } from './hub'
 import { knobs } from './tokens'
 import { BANNER, DESKTOP } from './ui'
 
 export interface BannerProps {
   model: BannerModel
-  card: DeckCard
+  card: DecisionCardModel
   onAct(optionId: string | 'open'): void
   onDismiss(reason: 'timeout'): void
 }
@@ -46,6 +46,8 @@ export function NotificationBanner({
 
   const masked = model.masked
   const armed = model.stage === 'armed'
+  const outbound = card.options.some((o) => o.role === 'outbound')
+  const recommended = card.options.find((o) => o.id === card.recommendedId)
   const slide = m.reduced ? 0 : 36
   const t = m.reduced ? m.fade : { ...m.spring('panel'), opacity: m.tween('arm') }
 
@@ -86,16 +88,18 @@ export function NotificationBanner({
             className="mt-0.5 line-clamp-2 text-aux font-semibold text-ink-fg"
             data-banner-title=""
           >
-            {masked ? '有一件事需要我' : card.question}
+            {masked ? '有一件事需要我' : card.title}
           </p>
           <p className="mt-0.5 truncate text-meta text-ink-fg-2" data-banner-body="">
-            {masked ? '专注或会议中，不显示内容预览' : `${card.source.matter} · ${card.source.via}`}
+            {masked
+              ? '专注或会议中，不显示内容预览'
+              : `${card.source.matterTitle} · ${card.source.via}`}
           </p>
         </div>
       </div>
 
       {/* 提示行：对外动作写明只进入待确认；点了之后换成「已进入待确认」，行高不变 */}
-      {card.outbound && !masked ? (
+      {outbound && !masked ? (
         <span className="relative mt-2 grid min-h-4 overflow-hidden text-micro">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -124,14 +128,14 @@ export function NotificationBanner({
       ) : null}
       <div className="mt-2.5 flex items-center justify-end gap-1.5">
         <AnimatePresence initial={false}>
-          {masked || armed ? null : (
+          {masked || armed || !recommended ? null : (
             <motion.span
               key="primary"
               exit={{ opacity: 0, transition: m.fade }}
               data-banner-primary=""
             >
-              <BannerButton primary onClick={() => onAct(card.recommended.id)}>
-                {card.recommended.label}
+              <BannerButton primary onClick={() => onAct(recommended.id)}>
+                {recommended.label}
               </BannerButton>
             </motion.span>
           )}

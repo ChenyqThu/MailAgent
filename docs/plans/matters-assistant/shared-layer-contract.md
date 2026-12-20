@@ -6,6 +6,7 @@
 - **下游**：1A-1（助手标记、步骤图标、步骤流）、1A-2a（牌堆逻辑）、1A-2b（牌堆界面）、1A-3（原型改接共享层）；1B（「今天」页和事项页接入）；以后的聊天侧适配和后端步骤事件。
 - **类型文件**：`frontend/src/shared/agent-activity/types.ts`、`frontend/src/shared/decisions/types.ts`。本文和两个文件对不上时以类型文件为准，并当作本文的缺陷修正。
 - 行号依据写作 `路径:行号`。没有写目录前缀的：原型文件相对 `frontend/mockups/matters-motion/`，产品文件相对 `frontend/src/shared/`，文档相对 `docs/plans/matters-assistant/`。没有代码依据的判断标「推断」。
+- 1A-3b 改接后，原型 `scenes/deck/` 下的 `store.ts`、`DecisionDeck.tsx`、`DecisionCardView.tsx`、`UndoBar.tsx`、`deck.css` 已删除。本文引用这五个文件的地方，指提交 `1f3f5616` 里的版本。
 
 ---
 

@@ -406,6 +406,12 @@ export function useStageKeydown(handler: (e: KeyboardEvent) => void): void {
   }, [stage])
 }
 
+/** 舞台元素的 ref。共享组件的键盘只在焦点位于这个元素内时响应（例如牌堆的 keyboardRoot）。 */
+export function useStageRef(): React.RefObject<HTMLElement | null> {
+  const stage = useContext(StageElementContext)
+  return useMemo(() => ({ current: stage }), [stage])
+}
+
 /** 把焦点放回舞台（例如场景里点了按钮之后想继续收键盘）。 */
 export function useFocusStage(): () => void {
   const stage = useContext(StageElementContext)

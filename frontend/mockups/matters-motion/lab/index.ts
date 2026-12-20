@@ -7,6 +7,7 @@ export {
   useLabSequence,
   useReplay,
   useStageKeydown,
+  useStageRef,
   useFocusStage,
   useDocumentVisible,
   LabMotionScope,

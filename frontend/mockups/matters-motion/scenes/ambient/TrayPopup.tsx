@@ -9,8 +9,8 @@ import { EyeOff } from 'lucide-react'
 
 import { AssistantMark, MarkLabel, SwapLine } from '@shared/agent-activity'
 
-import { useKnobs, useLabMotion } from '../../lab'
-import { DecisionDeck, type DeckStore } from '../deck/api'
+import { useKnobs, useLabMotion, useStageRef } from '../../lab'
+import { type DecisionDeckStore, DecisionDeck, deckKnobs } from '../deck/api'
 import { type AmbientView, statusFor } from './hooks'
 import type { AmbientHub } from './hub'
 import { QuickAddField } from './QuickAdd'
@@ -19,7 +19,7 @@ import { DESKTOP, POPUP, TRAY_FROM_RIGHT } from './ui'
 
 export interface TrayPopupProps {
   hub: AmbientHub
-  deck: DeckStore
+  deck: DecisionDeckStore
   view: AmbientView
   /** 全页只有一处助手标记在循环：弹窗开着时归它 */
   loop: boolean
@@ -28,6 +28,8 @@ export interface TrayPopupProps {
 export function TrayPopup({ hub, deck, view, loop }: TrayPopupProps): React.JSX.Element {
   const m = useLabMotion()
   const k = useKnobs(knobs)
+  const dk = useKnobs(deckKnobs)
+  const stageRef = useStageRef()
   const sharing = view.hub.presence === 'sharing'
   const n = view.queue.length
   const status = statusFor(n, view.tasks, n > 0 ? view.headline : undefined)
@@ -86,6 +88,8 @@ export function TrayPopup({ hub, deck, view, loop }: TrayPopupProps): React.JSX.
               header={false}
               footer={n > 3}
               keyboard={loop}
+              keyboardRoot={stageRef}
+              tuning={dk}
               className="mx-auto"
             />
             <RunningSummary view={view} showList={n === 0} />

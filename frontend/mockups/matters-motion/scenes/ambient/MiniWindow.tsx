@@ -16,13 +16,13 @@ import { EyeOff, Pin } from 'lucide-react'
 import { AssistantMark, MarkLabel, SwapLine } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
-import { useLabMotion } from '../../lab'
-import { DecisionDeck, type DeckStore } from '../deck/api'
+import { useKnobs, useLabMotion, useStageRef } from '../../lab'
+import { type DecisionDeckStore, DecisionDeck, deckKnobs } from '../deck/api'
 import { type AmbientView, statusFor } from './hooks'
 import { DESKTOP, HOTKEYS, Kbd, MINI } from './ui'
 
 export interface MiniWindowProps {
-  deck: DeckStore
+  deck: DecisionDeckStore
   view: AmbientView
   /** 全页只有一处助手标记在循环：弹窗没开时归迷你窗 */
   loop: boolean
@@ -62,6 +62,8 @@ function useWindowHeight(
 
 export function MiniWindow({ deck, view, loop }: MiniWindowProps): React.JSX.Element {
   const m = useLabMotion()
+  const dk = useKnobs(deckKnobs)
+  const stageRef = useStageRef()
   const contentRef = useRef<HTMLDivElement | null>(null)
   const height = useWindowHeight(contentRef, MINI.collapsed)
   const mode = view.miniView
@@ -140,6 +142,8 @@ export function MiniWindow({ deck, view, loop }: MiniWindowProps): React.JSX.Ele
                   footer={view.queue.length > 3}
                   width={MINI.width - 32}
                   keyboard={loop}
+                  keyboardRoot={stageRef}
+                  tuning={dk}
                 />
               </motion.div>
             ) : mode === 'hidden' ? (

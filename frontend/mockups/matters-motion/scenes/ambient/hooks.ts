@@ -7,18 +7,19 @@ import type { AssistantState } from '@shared/agent-activity'
 import { useKnobs } from '../../lab'
 import type { TrayState } from '../../parts/TrayGlyph'
 import {
+  type DecisionDeckStore,
   type DeckEntry,
   type DeckState,
-  type DeckStore,
   deckHeadline,
-  deckKnobs
+  deckKnobs,
+  useTextCtx
 } from '../deck/api'
 import { INITIAL_CARDS } from './data'
 import { AmbientHub, type HubState, type TaskView } from './hub'
 import { knobs } from './tokens'
 
 /** 一份共用状态：牌堆（「需要我」队列）和送达中枢 */
-export function useAmbientHub(deck: DeckStore): AmbientHub {
+export function useAmbientHub(deck: DecisionDeckStore): AmbientHub {
   const k = useKnobs(knobs)
   const kd = useKnobs(deckKnobs)
   const [hub] = useState(() => new AmbientHub(deck))
@@ -98,9 +99,11 @@ export interface AmbientView {
   headline: string
 }
 
-export function useAmbientView(hub: AmbientHub, deck: DeckStore): AmbientView {
+export function useAmbientView(hub: AmbientHub, deck: DecisionDeckStore): AmbientView {
   const hs = useHubState(hub)
   const ds = useSyncExternalStore(deck.subscribe, deck.getState, deck.getState)
+  const ctx = useTextCtx()
+  const headline = deckHeadline(ctx, ds)
   return useMemo(() => {
     const queue = ds.queue
     const lit = queue.filter((e) => hs.signals[e.card.id])
@@ -129,7 +132,7 @@ export function useAmbientView(hub: AmbientHub, deck: DeckStore): AmbientView {
       miniView: hs.presence === 'sharing' ? 'hidden' : miniLit > 0 ? 'deck' : 'step',
       tasks,
       runningCount,
-      headline: deckHeadline(ds)
+      headline
     }
-  }, [hs, ds])
+  }, [hs, ds, headline])
 }

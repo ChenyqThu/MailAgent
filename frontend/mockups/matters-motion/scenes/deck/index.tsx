@@ -2,21 +2,37 @@
 // 舞台放牌堆；旁边是场景控制（重置、来一张新卡、让前牌过期、把批量发送卡调到最前、密度）
 // 和事件记录，把「排队」「撤销」「已发送」的语义演清楚。
 //
-// 牌堆的状态机和界面都在本目录，供「今天」工作台和托盘弹窗复用，见 api.ts。
+// 牌堆的状态机和界面是共享层的（@shared/decisions）；本目录放原型的卡片数据、适配函数和模拟出口，见 api.ts。
 
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUpToLine, Hourglass, Plus, RotateCcw } from 'lucide-react'
 
+import { DecisionDeck } from '@shared/decisions'
+import {
+  type TextCtx,
+  describeDraftList,
+  noticeText,
+  optionLabel,
+  useTextCtx
+} from '@shared/decisions/deckText'
+import { draftsOf } from '@shared/decisions/selectors'
+import type { DecisionDeckStore, DeckDensity, DeckEvent } from '@shared/decisions/types'
+import { useDeckEvents, useDeckState } from '@shared/decisions/useDeckStore'
 import { cn } from '@shared/lib/cn'
 
-import { type SceneMeta, useFocusStage, useLabMotion, useReplay } from '../../lab'
+import {
+  type SceneMeta,
+  useFocusStage,
+  useKnobs,
+  useLabMotion,
+  useReplay,
+  useStageRef
+} from '../../lab'
+import { sourceOf, toDecisionModel } from './adapter'
 import { ARRIVALS, DECK_CARDS, makeStale, remainderCard } from './data'
-import { DecisionDeck } from './DecisionDeck'
-import type { CardDensity } from './DecisionCardView'
-import { describeDrafts } from './model'
-import { type DeckEvent, type DeckStore, draftsOf } from './store'
-import { useDeck, useDeckEvents, useDeckState } from './useDeck'
+import { knobs } from './tokens'
+import { useDeck } from './useDeck'
 
 export const meta: SceneMeta = {
   id: 'deck',
@@ -49,20 +65,27 @@ function who(list: { to: string[] }[]): string {
 }
 
 /** 事件 → 一句人话。返回 null 的不记 */
-function describeEvent(e: DeckEvent, store: DeckStore): Omit<LogLine, 'id' | 'time'> | null {
+function describeEvent(
+  e: DeckEvent,
+  store: DecisionDeckStore,
+  ctx: TextCtx
+): Omit<LogLine, 'id' | 'time'> | null {
   const st = store.getState()
   switch (e.type) {
     case 'answer': {
-      const q = e.entry.card.question
+      const q = e.entry.card.title
       if (e.role === 'later')
         return { text: `放一边：${q}${e.option.hint ? ` · ${e.option.hint}` : ''}`, tone: 'plain' }
       if (e.rule) return { text: `已生成规则：${e.rule}`, tone: 'ok' }
       if (e.note) return { text: `已交给助手：「${e.note}」 · ${q}`, tone: 'ok' }
-      return { text: `已作答「${e.option.label}」：${q}`, tone: 'ok' }
+      return {
+        text: `已作答「${optionLabel(ctx, e.option.label, e.option.id)}」：${q}`,
+        tone: 'ok'
+      }
     }
     case 'arm':
       return {
-        text: `待确认：${describeDrafts(draftsOf(st, e.entry))}，还没发出`,
+        text: `待确认：${describeDraftList(ctx, draftsOf(st, e.entry))}，还没发出`,
         tone: 'warn'
       }
     case 'disarm':
@@ -73,10 +96,13 @@ function describeEvent(e: DeckEvent, store: DeckStore): Omit<LogLine, 'id' | 'ti
             : '已退出待确认：什么都没有发出',
         tone: 'muted'
       }
-    case 'queue': {
-      const batch = e.pending.drafts.length > 1
+    // 撤销窗口多长由模拟出口返回，出口返回（settled）时才知道
+    case 'settled': {
+      const p = e.pending
+      if (!p.outbound || p.phase !== 'window') return null
+      const batch = p.drafts.length > 1
       return {
-        text: `已排队：${describeDrafts(e.pending.drafts)}，${Math.ceil(e.pending.totalMs / 1000)} 秒后${batch ? '开始逐封' : ''}发送`,
+        text: `已排队：${describeDraftList(ctx, p.drafts)}，${Math.ceil(p.totalMs / 1000)} 秒后${batch ? '开始逐封' : ''}发送`,
         tone: 'warn'
       }
     }
@@ -85,7 +111,7 @@ function describeEvent(e: DeckEvent, store: DeckStore): Omit<LogLine, 'id' | 'ti
         text:
           e.total > 1
             ? `已发送：发给${e.draft.to.join('、')}的邮件（${e.index} / ${e.total}）`
-            : `已发送：${describeDrafts([e.draft])}`,
+            : `已发送：${describeDraftList(ctx, [e.draft])}`,
         tone: 'ok'
       }
     case 'sent':
@@ -100,31 +126,34 @@ function describeEvent(e: DeckEvent, store: DeckStore): Omit<LogLine, 'id' | 'ti
     case 'undo':
       return e.outbound
         ? {
-            text: `已撤销：${describeDrafts(draftsOf(st, e.entry))}没有发出，什么都没有发生；卡片回到最前`,
+            text: `已撤销：${describeDraftList(ctx, draftsOf(st, e.entry))}没有发出，什么都没有发生；卡片回到最前`,
             tone: 'plain'
           }
-        : { text: `已撤销「${e.item.option.label}」：卡片回到最前`, tone: 'plain' }
+        : {
+            text: `已撤销「${optionLabel(ctx, e.item.option.label, e.item.option.id)}」：卡片回到最前`,
+            tone: 'plain'
+          }
     case 'undo-refused':
-      return { text: st.notice?.text ?? `不能撤销：${e.reason}`, tone: 'muted' }
+      return st.notice ? { text: noticeText(ctx, st.notice), tone: 'muted' } : null
     case 'cycle':
-      return { text: `换到前面：${e.to.card.question}`, tone: 'muted' }
+      return { text: `换到前面：${e.to.card.title}`, tone: 'muted' }
     case 'arrive':
       return e.at === 'bottom'
-        ? { text: `新卡到来，加在最后：${e.entry.card.question}`, tone: 'plain' }
-        : { text: `调到最前：${e.entry.card.question}`, tone: 'plain' }
+        ? { text: `新卡到来，加在最后：${e.entry.card.title}`, tone: 'plain' }
+        : { text: `调到最前：${e.entry.card.title}`, tone: 'plain' }
     case 'stale':
       return {
-        text: `过期：${e.entry.card.question}（${e.entry.card.stale?.basis ?? ''}）`,
+        text: `过期：${e.entry.card.title}（${e.entry.card.stale?.basis ?? ''}）`,
         tone: 'warn'
       }
     case 'rejudge-start':
-      return { text: `让助手重新判断：${e.entry.card.question}`, tone: 'muted' }
+      return { text: `让助手重新判断：${e.entry.card.title}`, tone: 'muted' }
     case 'rejudged':
       return e.outcome.kind === 'withdraw'
         ? { text: `已撤下：${e.outcome.reason}`, tone: 'ok' }
         : { text: `已更新：${e.outcome.reason}`, tone: 'ok' }
     case 'edit':
-      return e.mode === 'draft' ? { text: `改草稿：${e.entry.card.question}`, tone: 'muted' } : null
+      return e.mode === 'draft' ? { text: `改草稿：${e.entry.card.title}`, tone: 'muted' } : null
     case 'ask':
       return { text: `先问一句：「${e.question}」`, tone: 'muted' }
     case 'reply':
@@ -133,6 +162,9 @@ function describeEvent(e: DeckEvent, store: DeckStore): Omit<LogLine, 'id' | 'ti
       return { text: '全部处理完：没有事情在等', tone: 'ok' }
     case 'reset':
       return { text: `重置：${e.queue.length} 张卡`, tone: 'muted' }
+    case 'queue':
+    case 'commit':
+    case 'leave':
     case 'press':
       return null
   }
@@ -187,36 +219,43 @@ function EventLog({ lines }: { lines: LogLine[] }): React.JSX.Element {
 export default function DeckScene(): React.JSX.Element {
   const deck = useDeck({ cards: DECK_CARDS })
   const state = useDeckState(deck)
+  const k = useKnobs(knobs)
+  const ctx = useTextCtx()
   const focusStage = useFocusStage()
-  const [density, setDensity] = useState<CardDensity>('full')
+  const stageRef = useStageRef()
+  const [density, setDensity] = useState<DeckDensity>('full')
   const [lines, setLines] = useState<LogLine[]>([])
   const lineId = useRef(0)
   const arrival = useRef(0)
 
   // 调试与自动化：开发时可以在控制台里用 window.__deck 驱动同一套入口
-  if (import.meta.env.DEV) (window as unknown as { __deck?: DeckStore }).__deck = deck
+  if (import.meta.env.DEV) (window as unknown as { __deck?: DecisionDeckStore }).__deck = deck
 
   useDeckEvents(deck, (e) => {
-    const line = describeEvent(e, deck)
+    const line = describeEvent(e, deck, ctx)
     if (line) {
       const next: LogLine = { ...line, id: ++lineId.current, time: clock() }
       setLines((list) => [next, ...list].slice(0, 60))
     }
     // 批量发送停下：没发的几封作为一张新卡回到牌堆底部
     if (e.type === 'stop' && e.unsent.length > 0) {
-      deck.append(
-        remainderCard(
-          e.pending.entry.card,
-          e.unsent.map((d) => d.id)
+      const source = sourceOf(e.pending.entry.card)
+      if (source)
+        deck.append(
+          toDecisionModel(
+            remainderCard(
+              source,
+              e.unsent.map((d) => d.id)
+            )
+          )
         )
-      )
     }
   })
 
   const reset = (): void => {
     arrival.current = 0
     setLines([])
-    deck.reset(DECK_CARDS)
+    deck.reset(DECK_CARDS.map(toDecisionModel))
   }
   useReplay(reset)
 
@@ -241,7 +280,7 @@ export default function DeckScene(): React.JSX.Element {
           data-action="arrive"
           onClick={act(() => {
             const card = ARRIVALS[arrival.current++ % ARRIVALS.length]!
-            deck.append(card)
+            deck.append(toDecisionModel(card))
           })}
         >
           <Plus size={12} />
@@ -253,7 +292,8 @@ export default function DeckScene(): React.JSX.Element {
           data-action="stale"
           disabled={!front || Boolean(front.card.stale)}
           onClick={act(() => {
-            if (front && !front.card.stale) deck.replaceCard(front.key, makeStale(front.card))
+            const source = front && !front.card.stale ? sourceOf(front.card) : undefined
+            if (front && source) deck.replaceCard(front.key, toDecisionModel(makeStale(source)))
           })}
         >
           <Hourglass size={12} />
@@ -263,12 +303,10 @@ export default function DeckScene(): React.JSX.Element {
           type="button"
           className="lab-btn"
           data-action="batch"
-          onClick={act(() =>
-            deck.promote(
-              'dc-batch-pilot',
-              DECK_CARDS.find((c) => c.id === 'dc-batch-pilot')
-            )
-          )}
+          onClick={act(() => {
+            const card = DECK_CARDS.find((c) => c.id === 'dc-batch-pilot')!
+            deck.promote(card.id, toDecisionModel(card))
+          })}
         >
           <ArrowUpToLine size={12} />
           把批量发送卡调到最前
@@ -307,7 +345,7 @@ export default function DeckScene(): React.JSX.Element {
 
       <div className="flex flex-wrap items-start gap-x-8 gap-y-6">
         {density === 'full' ? (
-          <DecisionDeck store={deck} density="full" />
+          <DecisionDeck store={deck} density="full" keyboardRoot={stageRef} tuning={k} />
         ) : (
           <div className="shrink-0">
             <p className="mb-1.5 text-micro text-ink-fg-3">
@@ -317,7 +355,7 @@ export default function DeckScene(): React.JSX.Element {
               className="rounded-[var(--r-pop)] border border-ink-border/60 bg-ink-1 p-3 shadow-[0_18px_40px_-20px_rgb(0_0_0/0.6)]"
               style={{ width: 368, minHeight: 468 }}
             >
-              <DecisionDeck store={deck} density="compact" />
+              <DecisionDeck store={deck} density="compact" keyboardRoot={stageRef} tuning={k} />
             </div>
           </div>
         )}

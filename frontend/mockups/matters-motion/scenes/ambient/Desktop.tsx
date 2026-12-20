@@ -12,7 +12,7 @@ import { cn } from '@shared/lib/cn'
 import { useLabMotion } from '../../lab'
 import { TrayGlyph } from '../../parts/TrayGlyph'
 import { CountSwap } from '../rhythm/exports'
-import type { DeckStore } from '../deck/api'
+import type { DecisionDeckStore } from '../deck/api'
 import { NotificationBanner } from './Banner'
 import type { AmbientView } from './hooks'
 import type { AmbientHub } from './hub'
@@ -207,7 +207,7 @@ function OtherApp(): React.JSX.Element {
 
 export interface DesktopProps {
   hub: AmbientHub
-  deck: DeckStore
+  deck: DecisionDeckStore
   view: AmbientView
 }
 

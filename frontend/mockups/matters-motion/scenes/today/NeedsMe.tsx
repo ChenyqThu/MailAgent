@@ -1,12 +1,19 @@
-// 「需要我」：牌堆本身用 deck/ 的 DecisionDeck（不带它自己的头部和撤销条：
+// 「需要我」：牌堆本身用共享的 DecisionDeck（不带它自己的头部和撤销条：
 // 助手标记在页面顶部，撤销条贴在舞台底部）。这里只画区块标题、计数和一句最近的结果。
 
 import { AnimatePresence, motion } from 'motion/react'
 
 import { cn } from '@shared/lib/cn'
 
-import { useLabMotion } from '../../lab'
-import { type DeckState, type DeckStore, DecisionDeck } from '../deck/api'
+import { useKnobs, useLabMotion, useStageRef } from '../../lab'
+import {
+  type DecisionDeckStore,
+  type DeckState,
+  DecisionDeck,
+  deckKnobs,
+  noticeText,
+  useTextCtx
+} from '../deck/api'
 import { CountSwap, ProgressCount } from '../rhythm/exports'
 import type { PageNotice } from './store'
 
@@ -15,14 +22,21 @@ export function NeedsMeSection({
   deckState,
   pageNotice
 }: {
-  deck: DeckStore
+  deck: DecisionDeckStore
   deckState: DeckState
   pageNotice: PageNotice | null
 }): React.JSX.Element {
   const m = useLabMotion()
+  const dk = useKnobs(deckKnobs)
+  const ctx = useTextCtx()
+  const stageRef = useStageRef()
   const n = deckState.queue.length
-  const notice = pageNotice ?? deckState.notice
-  const noticeKey = pageNotice ? `p${pageNotice.id}` : `d${deckState.notice?.id ?? 0}`
+  const deckNotice = deckState.notice
+  const notice = pageNotice
+    ? { key: `p${pageNotice.id}`, text: pageNotice.text, tone: pageNotice.tone }
+    : deckNotice
+      ? { key: `d${deckNotice.id}`, text: noticeText(ctx, deckNotice), tone: deckNotice.tone }
+      : null
   return (
     <section aria-label="需要我" data-section="deck" className="td-section">
       <div className="mb-2 flex h-7 items-center gap-3">
@@ -42,7 +56,7 @@ export function NeedsMeSection({
           <AnimatePresence mode="popLayout" initial={false}>
             {notice ? (
               <motion.span
-                key={noticeKey}
+                key={notice.key}
                 data-deck-notice=""
                 className={cn(
                   'max-w-full truncate',
@@ -72,7 +86,8 @@ export function NeedsMeSection({
           width={720}
           header={false}
           undoTray={false}
-          keyboard={false}
+          keyboardRoot={stageRef}
+          tuning={dk}
         />
       </div>
     </section>

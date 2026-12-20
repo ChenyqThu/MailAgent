@@ -1,7 +1,8 @@
 // 环境表面的共用状态：在场状态、哪些卡点亮了哪些表面、待送达的卡、系统通知、在做的任务。
 //
-// 「需要我」队列本身是一个牌堆状态机（scenes/deck/store.ts），托盘弹窗、迷你窗、通知都读它、改它，
-// 所以在任一表面作答，其他表面自然同步。这里只管送达（spec §6.6 的送达表）：
+// 「需要我」队列本身是一个共享层的牌堆状态机（经 scenes/deck/api.ts 的 useDeck 创建），
+// 托盘弹窗、迷你窗、通知都读它、改它，所以在任一表面作答，其他表面自然同步。
+// 这里只管送达（spec §6.6 的送达表）：
 //   - 一件事来了：按「紧急程度 × 在场状态」查 rhythm/delivery.ts 的 OUTCOMES，
 //     要么立刻放进队列并点亮对应的表面（signals），要么先放进「待送达」，等条件满足再送。
 //   - signals 按卡 id 记：这张卡点亮了托盘（圆点或角标）、迷你窗要不要展开。
@@ -10,10 +11,11 @@
 // 纯 TypeScript，不依赖 React；React 侧用 useAmbientHub / useHubState（hooks.ts）。
 
 import type { AssistantState } from '@shared/agent-activity'
+import i18n from '@shared/i18n'
 
 import { type TaskStatus, decisionById } from '../../fixtures'
-import type { DeckCard, DeckEvent, DeckStore } from '../deck/api'
-import { describeDrafts, draftsOf } from '../deck/api'
+import type { DecisionDeckStore, DeckCard, DeckEvent, TextCtx } from '../deck/api'
+import { describeDraftList, toDecisionModel } from '../deck/api'
 import type { RunVariantId } from '../run/api'
 import {
   OUTCOMES,
@@ -118,6 +120,11 @@ export const WHEN_REASON: Record<When, string> = {
   hidden: '不显示'
 }
 
+/** 事件记录不在 React 里，文案按当前界面语言现取 */
+function textCtx(): TextCtx {
+  return { t: i18n.t.bind(i18n), locale: i18n.language }
+}
+
 function clock(): string {
   const d = new Date()
   return [d.getHours(), d.getMinutes(), d.getSeconds()]
@@ -150,7 +157,7 @@ export interface HubConfig {
 }
 
 export class AmbientHub {
-  readonly deck: DeckStore
+  readonly deck: DecisionDeckStore
   config: HubConfig = { budget: 6, armMs: 4000, bannerArmMs: 8000 }
   /** 运行中的任务停在一张卡上时，答完这张卡要通知它继续 */
   readonly answerTask = new Map<string, () => void>()
@@ -164,7 +171,7 @@ export class AmbientHub {
   private cardTask = new Map<string, string>()
   private cursor: Record<Urgency, number> = { now: 0, today: 0, later: 0 }
 
-  constructor(deck: DeckStore) {
+  constructor(deck: DecisionDeckStore) {
     this.deck = deck
     this.state = this.fresh()
   }
@@ -216,25 +223,30 @@ export class AmbientHub {
         const card = e.entry.card
         this.note(
           e.role === 'later'
-            ? `放一边：${card.question}`
-            : `已作答「${e.option.label}」：${card.question}`,
+            ? `放一边：${card.title}`
+            : `已作答「${e.option.label}」：${card.title}`,
           e.role === 'later' ? 'muted' : 'ok'
         )
         // 任务停在这张卡上：答完继续跑（放一边不算回答）
         const taskId = this.cardTask.get(card.id)
-        if (taskId && e.role === 'answer') this.answerTask.get(taskId)?.()
+        if (taskId && e.role === 'commit') this.answerTask.get(taskId)?.()
         this.dropBannerFor(card.id)
         return
       }
       case 'queue':
-        this.note(
-          `已排队：${describeDrafts(draftsOf(this.deck.getState(), e.entry))}，${Math.ceil(e.pending.totalMs / 1000)} 秒内可以撤销`,
-          'warn'
-        )
         this.dropBannerFor(e.entry.card.id)
         return
+      // 撤销窗口多长由模拟出口返回，出口返回（settled）时才知道
+      case 'settled':
+        if (e.pending.outbound && e.pending.phase === 'window') {
+          this.note(
+            `已排队：${describeDraftList(textCtx(), e.pending.drafts)}，${Math.ceil(e.pending.totalMs / 1000)} 秒内可以撤销`,
+            'warn'
+          )
+        }
+        return
       case 'arm':
-        this.note(`待确认：${e.entry.card.question}，还没有发出`, 'warn')
+        this.note(`待确认：${e.entry.card.title}，还没有发出`, 'warn')
         if (this.state.banner?.cardId === e.entry.card.id) {
           this.set({ banner: { ...this.state.banner, stage: 'armed' } })
         }
@@ -243,10 +255,10 @@ export class AmbientHub {
         this.note('待确认已退回：什么都没有发出', 'muted')
         return
       case 'send':
-        this.note(`已发送：${describeDrafts([e.draft])}`, 'ok')
+        this.note(`已发送：${describeDraftList(textCtx(), [e.draft])}`, 'ok')
         return
       case 'undo':
-        this.note(`已撤销：${e.entry.card.question}，卡片回到队列最前`, 'plain')
+        this.note(`已撤销：${e.entry.card.title}，卡片回到队列最前`, 'plain')
         return
       case 'reset':
         return
@@ -315,7 +327,7 @@ export class AmbientHub {
       used: this.state.used + (outcome.counts ? 1 : 0),
       trayFlash: this.state.trayFlash + (lit ? 1 : 0)
     })
-    this.deck.append(card)
+    this.deck.append(toDecisionModel(card))
     if (popupSuppressed) this.note('托盘弹窗开着：不再另弹通知，只更新计数', 'muted')
   }
 
@@ -473,7 +485,7 @@ export class AmbientHub {
     this.cardTask.clear()
     this.answerTask.clear()
     this.state = { ...this.fresh(), log: [] }
-    this.deck.reset(INITIAL_CARDS)
+    this.deck.reset(INITIAL_CARDS.map(toDecisionModel))
     this.deck.setTiming({ armMs: this.config.armMs })
     for (const fn of this.listeners) fn()
   }

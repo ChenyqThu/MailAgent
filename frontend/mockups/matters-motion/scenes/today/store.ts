@@ -1,6 +1,6 @@
 // 「今天」页的统一状态。牌堆、运行、简报、快速添加、今天的截止、顶部助手标记都从这一份推出来：
 //
-//   - 牌堆是 deck/ 的状态机（createDeckStore），定时器接在页面时钟上；
+//   - 牌堆是共享层的状态机（createDecisionDeckStore），出口是 deck/ 的模拟实现，定时器都接在页面时钟上；
 //   - 每个在跑的任务是一个 run/ 的 RunEngine，速度和可见性由页面同步；
 //   - 跨区的连带变化都在这里接线：运行问我 → 牌堆底部加一张卡；回答这张卡 → 运行继续；
 //     运行完成 → 待审阅，稍后来一张「确认关闭」卡；关闭 → 任务已解决、离开列表；
@@ -16,12 +16,16 @@ import type { AssistantState } from '@shared/agent-activity'
 import type { AssistantTask, RunOutput } from '../../fixtures'
 import { matterById } from '../../fixtures'
 import {
+  type DecisionDeckStore,
   type DeckCard,
+  type DeckClock,
   type DeckEvent,
   type DeckState,
-  type DeckStore,
   type DeckTiming,
-  createDeckStore
+  type SimTiming,
+  createDecisionDeckStore,
+  createSimActions,
+  toDecisionModel
 } from '../deck/api'
 import { type RunSnapshot, type RunVariant, RunEngine } from '../run/api'
 import { PageClock } from './clock'
@@ -175,12 +179,13 @@ export interface TodayStore {
   getState(): TodayState
   subscribe(fn: () => void): () => void
   on(fn: (e: TodayEvent) => void): () => void
-  readonly deck: DeckStore
+  readonly deck: DecisionDeckStore
   readonly clock: PageClock
 
   /** 同步实验台的速度、可见性和场景旋钮 */
   setEnv(env: Partial<TodayEnv>): void
-  setDeckTiming(timing: Partial<DeckTiming>): void
+  /** 牌堆状态机的时长，和模拟出口的时长 */
+  setDeckTiming(timing: Partial<DeckTiming>, sim: SimTiming): void
   /** 冻结页面时钟和全部运行（演示的「暂停」） */
   setFrozen(frozen: boolean): void
 
@@ -223,9 +228,13 @@ export interface TodayStore {
 
 export function createTodayStore(): TodayStore {
   const clock = new PageClock()
-  const deck = createDeckStore({
-    cards: MORNING_CARDS,
-    clock: { after: (ms, fn) => clock.after(ms, fn) }
+  const deckClock: DeckClock = { after: (ms, fn) => clock.after(ms, fn) }
+  let simTiming: SimTiming = { undoMs: 0, rejudgeMs: 0, batchGapMs: 0 }
+  const deck = createDecisionDeckStore({
+    cards: MORNING_CARDS.map(toDecisionModel),
+    actions: createSimActions(deckClock, () => simTiming),
+    clock: deckClock,
+    timing: { answerDelayMs: 0 }
   })
 
   let env: TodayEnv = { ...DEFAULT_ENV }
@@ -276,7 +285,9 @@ export function createTodayStore(): TodayStore {
           const card = runQuestionCard(e.decisionId)
           if (!card) return
           // 新卡到来：加到牌堆底部，前牌不动，只有计数跳一下（spec §8.3）
-          if (!deck.getState().queue.some((q) => q.card.id === card.id)) deck.append(card)
+          if (!deck.getState().queue.some((q) => q.card.id === card.id)) {
+            deck.append(toDecisionModel(card))
+          }
           patchTask(task.id, { askAside: false })
           return
         }
@@ -292,7 +303,7 @@ export function createTodayStore(): TodayStore {
             const cur = findTask(task.id)
             if (!cur || cur.resolved) return
             if (deck.getState().queue.some((q) => q.card.id === closeCardId(task.id))) return
-            deck.append(closeCardFor(task, e.summary, e.outputs))
+            deck.append(toDecisionModel(closeCardFor(task, e.summary, e.outputs)))
           })
           return
         }
@@ -541,8 +552,9 @@ export function createTodayStore(): TodayStore {
       clock.setHidden(!env.visible)
       for (const t of state.tasks) if (t.engine) configureEngine(t.engine)
     },
-    setDeckTiming(timing) {
+    setDeckTiming(timing, sim) {
       deck.setTiming(timing)
+      simTiming = sim
     },
     setFrozen(frozen) {
       if (frozen === state.frozen) return
@@ -563,7 +575,7 @@ export function createTodayStore(): TodayStore {
         briefing: { ...initialState().briefing, playKey: state.briefing.playKey + 1 }
       }
       for (const l of listeners) l()
-      deck.reset(MORNING_CARDS)
+      deck.reset(MORNING_CARDS.map(toDecisionModel))
       emit({ type: 'reset' })
     },
 
@@ -655,7 +667,7 @@ export function createTodayStore(): TodayStore {
     },
     goAnswer(decisionId) {
       const card = runQuestionCard(decisionId)
-      deck.promote(decisionId, card ?? undefined)
+      deck.promote(decisionId, card ? toDecisionModel(card) : undefined)
       const task = taskForQuestion(decisionId)
       if (task?.askAside) patchTask(task.id, { askAside: false })
       emit({ type: 'go-answer', decisionId })
