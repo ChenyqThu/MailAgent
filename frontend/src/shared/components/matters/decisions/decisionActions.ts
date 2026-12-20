@@ -1,11 +1,13 @@
 // 决策牌堆的产品出口（阶段 1B 契约第 2 节）。只实现 answer 和 setAside，按卡片的
-// answer_via.route 调用读模型指向的现有事项接口；不新建接口。
+// answer_via.route 调用读模型指向的现有事项接口；不新建接口。建议卡（matter_suggestion）
+// 调 /api/assistant 的三个出口（阶段 2 契约 10.2）。
 //
 // 安全线：批准类卡片（approval_session）在这里没有任何请求路径，批准只能在会话页的现有审批卡上
 // 完成（S2）。失败只报给牌堆，不自动重试、不替用户再答一次。
 
 import type { QueryClient } from '@tanstack/react-query'
 
+import { declineSuggestion, laterSuggestion, startSuggestion } from '@shared/api/assistant'
 import type { MattersApi } from '@shared/api/types/matter'
 import type {
   DecisionActions,
@@ -119,6 +121,37 @@ export function createDecisionActions({
       client.invalidateQueries({ queryKey: matterAttentionKey(pid) })
     ])
 
+  const refreshSuggestions = (): Promise<unknown> =>
+    Promise.all([
+      invalidateDecisions(),
+      client.invalidateQueries({ queryKey: qk.assistant.status() })
+    ])
+
+  /** 建议卡的「开始」「不需要」（阶段 2 契约 10.2） */
+  const suggestionRequest = (
+    suggestionId: number,
+    pid: string | null,
+    choice: DecisionChoice
+  ): Request | DecisionResult => {
+    if (choice.verb === 'decline') {
+      return { send: () => declineSuggestion(suggestionId), refresh: refreshSuggestions }
+    }
+    if (choice.verb !== 'start') return FAILED
+    const owner =
+      choice.optionId === 'start-agent' ? 'agent' : choice.optionId === 'start-me' ? 'me' : null
+    if (owner === null) return FAILED
+    // 新事项的编号要等「开始」返回才知道；冲突时没有返回，只刷新所属事项（有的话）
+    let target = pid
+    return {
+      send: async () => {
+        const result = await startSuggestion(suggestionId, owner)
+        target = result.suggestion.started_matter_public_id ?? target
+      },
+      refresh: () =>
+        Promise.all([refreshSuggestions(), target ? refreshMatter(client, target) : undefined])
+    }
+  }
+
   const run = async (card: DecisionCardModel, request: Request): Promise<DecisionResult> => {
     handedOver.set(card.id, actions)
     try {
@@ -171,6 +204,12 @@ export function createDecisionActions({
     choice: DecisionChoice
   ): Request | DecisionResult => {
     const via = card.dto?.answer_via
+    if (via?.route === 'matter_suggestion') {
+      // kind='matter' 的建议没有所属事项，所以在事项编号的检查之前分出去
+      return via.suggestion_id === null
+        ? FAILED
+        : suggestionRequest(via.suggestion_id, via.matter_public_id, choice)
+    }
     const pid = via?.matter_public_id
     if (!via || !pid) return FAILED
     switch (via.route) {
@@ -231,8 +270,13 @@ export function createDecisionActions({
     },
 
     async setAside(card) {
-      // 只有提醒能改期；其余三类的「放一边」不发请求（共享层契约 Q6 的默认值）
+      // 提醒改期、建议推到下一个简报时刻；其余三类的「放一边」不发请求（共享层契约 Q6 的
+      // 默认值，阶段 2 契约 4.4）
       const via = card.dto?.answer_via
+      if (via?.route === 'matter_suggestion' && via.suggestion_id !== null) {
+        const suggestionId = via.suggestion_id
+        return run(card, { send: () => laterSuggestion(suggestionId), refresh: refreshSuggestions })
+      }
       const pid = via?.matter_public_id
       if (via?.route !== 'matter_attention_triage' || !pid || via.signal_id === null) {
         return { status: 'ok' }

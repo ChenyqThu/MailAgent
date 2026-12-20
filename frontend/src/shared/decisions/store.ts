@@ -164,6 +164,8 @@ export function createDecisionDeckStore({
   const undoRequested = new Map<string, DeckVia>()
   /** 正在等撤销、停止其余返回的作答，防止重复调用 */
   const inFlight = new Set<string>()
+  /** 普通作答 id → 作答时那条通知的 id。提交成功后没有 undo 出口时，用来撤掉还写着「Z 撤销」的那条 */
+  const answerNotice = new Map<string, number>()
 
   /** 定时器分组：作答 id、'arm' */
   const timers = new Map<string, Set<() => void>>()
@@ -331,6 +333,7 @@ export function createDecisionDeckStore({
           : note !== undefined
             ? notice('answered', 'ok', { note })
             : notice('answered', 'ok', { label: option.label, optionId: option.id, ...params })
+    if (pending) answerNotice.set(pending.id, next.id)
     set({
       queue: state.queue.filter((e) => e.key !== entry.key),
       handled: state.handled + 1,
@@ -379,6 +382,7 @@ export function createDecisionDeckStore({
   const fail = (p: DeckPending, result: Exclude<DecisionResult, { status: 'ok' }>): void => {
     clearGroup(p.id)
     undoRequested.delete(p.id)
+    answerNotice.delete(p.id)
     const card = p.entry.card
     const params: NoticeParams = { title: card.title }
     if (result.message) params.message = result.message
@@ -435,6 +439,18 @@ export function createDecisionDeckStore({
     const next = patchPending(id, patch)!
     // 撤销栈已经挤掉这一条时，它不能再撤销，不必留着
     if (!next.outbound) set(withHistory(state.history))
+    // 已经交出、又没有 undo 出口：Z 撤不回了，还挂着的那条「… · Z 撤销」撤掉，不再误导。
+    // 后来又有了别的通知就不动它
+    const noticeId = answerNotice.get(id)
+    answerNotice.delete(id)
+    if (
+      !next.outbound &&
+      !actions.undo &&
+      noticeId !== undefined &&
+      state.notice?.id === noticeId
+    ) {
+      set({ notice: null })
+    }
     if (next.phase === 'window') {
       set({
         notice: notice('queued', 'warn', {

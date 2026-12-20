@@ -389,6 +389,15 @@ export const qk = {
     list: (params: DecisionQueryParams) => ['decisions', 'list', params] as const
   },
 
+  /** 助手主动层（`/api/assistant`，阶段 2 契约 9.5）。建议卡本身走 `decisions`。 */
+  assistant: {
+    all: () => ['assistant'] as const,
+    settings: () => ['assistant', 'settings'] as const,
+    status: () => ['assistant', 'status'] as const,
+    brief: (day?: string) => ['assistant', 'brief', day ?? 'today'] as const,
+    metrics: (days?: number) => ['assistant', 'metrics', days ?? 7] as const
+  },
+
   // 通讯录（Contact Directory WP2）。顶层 `contacts` 段是人物库的唯一 key 域
   // （matters 域的旧 `qk.matters.contacts()` 已随 WP3 退役）。子资源挂
   // ['contacts','detail',id,…] 前缀：一次联系人写入 invalidate detail(id) 连带刷新

@@ -158,6 +158,13 @@ class MatterItemDispatchRequest(StrictModel):
     mutation: MutationEnvelope
 
 
+class MatterItemOwnerRequest(StrictModel):
+    """行动项归属「我的 / 交给助手」（阶段 2 契约 9.4）。"""
+
+    owner: Literal["me", "agent"]
+    mutation: MutationEnvelope
+
+
 class MatterItemDispatchAnswerRequest(StrictModel):
     """owner 回答 agent 的反问。回答后开新一轮 run（不是唤醒旧 run，见 service 注释）。"""
 
@@ -581,6 +588,12 @@ class MatterMutationData(BaseModel):
     reordered: Optional[list[int]] = None
     deleted: Optional[bool] = None
     public_id: Optional[str] = None
+
+
+class MatterItemOwnerData(MatterMutationData):
+    """改成「交给助手」时顺带派发的结果；没有派发时两项都是 null（阶段 2 契约 9.4）。"""
+
+    dispatch_error_code: Optional[str] = None
 
 
 class MatterPermanentDeleteData(BaseModel):

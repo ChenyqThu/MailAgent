@@ -698,3 +698,45 @@
 | 5.2 第 3 步 | 连接中途断开等传输层错误与连接失败、超时同样处理：`gateway_unreachable`，并停止本次请求剩余的探测 | `test_transport_failures_are_unreachable_not_gone`、`test_unreachable_gateway_is_unknown_never_gone_and_stops_probing` |
 | 8.1 | `kind` 过滤不影响探测：`?kind=reminder` 这类请求仍会探测审批，顶层 `gateway` 反映这次探测的结果 | 未单独测试 |
 | 8.2 | 单来源读到上限时留下的行：提案按 `created_at` 升序，提醒按严重程度降序再按 `first_opened_at` 升序，派发按等待起点升序，聊天会话按 `id` 降序 | `test_source_cap_marks_truncated_and_has_more` 只验证条数和标记，不验证留下的是哪些 |
+
+---
+
+## 17. 阶段 2 的变更
+
+阶段 2 加第六个来源 `suggestion`（助手建议，表 `matter_suggestion`）和第五种卡 `start`。依据是 `stage-2-contract.md` 9.3；前面各节的字段、取值和判据不变，下面只写增量。测试在 `tests/decisions/test_decision_read_model_suggestions.py`，现有测试只把来源数从五改成六、在完整形状里补上两个新键。
+
+### 17.1 取值和形状的增量
+
+| 项 | 增量 |
+|---|---|
+| `kind` | 加 `start`。参数缺省仍是全部，所以「今天」页和事项页两副牌堆不改参数就拿到建议卡（8.1 不改） |
+| `sources` | 末尾加 `suggestion`，恒为六项。不论是否请求 `start` 都读（同 D3「先读后滤」） |
+| 卡片 id | `suggestion:{id}` |
+| `answer_via` | `route` 加 `matter_suggestion`；所有卡片都多一个可空字段 `suggestion_id`，只有建议卡非空；建议卡的 `expected_version` 恒为 `null` |
+| `source_ref.table` | 加 `matter_suggestion` |
+| `DecisionItemDto` | 加明细 `start: DecisionStartDto \| null`，六个明细键恒出现，恰有一个非空 |
+| `bucket`、`answerable` | 建议卡恒为 `waiting`、`yes` |
+| `urgency` | 建议的 `now` 对应 `warn`；`today`、`later` 对应 `info` |
+| `waiting_since_ms` | 到期的 `later` 取 `later_until`，其余取 `created_at` |
+| `matter` | `kind='task'` 为所属事项；`kind='matter'` 为 `null`，所以 `?matter=` 过滤只留下这件事项的 `kind='task'` 建议 |
+| `basis` | `matter_version` 取所属事项当前版本（没有所属事项为 `null`）；`source_updated_at_ms` 取建议的 `updated_at`；其余 `null` |
+
+`DecisionStartDto` 的字段和内容分类见 `stage-2-contract.md` 9.3 的表。`source_resource` 只投影 `provider`、`kind`、`external_key` 三个键。
+
+### 17.2 进入条件
+
+- `state='pending'`，或 `state='later' AND later_until <= now`（到期不改状态，读的时候当成待处理；`now` 是本次请求的 `now_ms`）。`started`、`declined`、`expired` 不进。
+- `kind='task'` 的所属事项必须还在进行中：未删除、未归档，`status` 不是 `done`、`canceled`。口径同服务层「开始」的检查（`src/matters/suggestions.py` 的 `_is_open_matter`），所以列出来的建议卡不会因为事项已结束而在「开始」时得到 409。`kind='matter'` 没有所属事项，不看这一条。
+- 单来源上限同事项三张表，500 条；超出时 `truncated=true`。读到上限时留下的行：`urgency='now'` 在前，再按等待起点升序、`id` 升序。
+
+### 17.3 排序和去重
+
+- `waiting` 组的排序元组改为 `(0, -紧急程度, 1 if kind == 'start' else 0, waiting_since_ms, 事项优先级, id)`：同等紧急程度内建议卡排在其余四种之后，其余四种之间的顺序不变；截断到 `limit` 时同等紧急程度里先截掉建议卡。没有所属事项的建议卡按 `p1` 计，同 6.1。
+- 建议卡不参与 D1 到 D4：读出来的建议不带事项内部主键，不算「这件事项有待审提案」，也不被任何规则去掉。建议之间的合并在写入时由 `matter_suggestion` 的部分唯一索引完成。
+
+### 17.4 只读和安全
+
+- 读取同其余事项来源：普通连接加 `PRAGMA query_only = ON`，只有一条 `SELECT`（带 `LEFT JOIN matter`）。不调服务层，不写库，不发事件。
+- 返回体里没有能直接完成动作的值：开始、稍后、不需要要另调 `/api/assistant/suggestions/{id}/start|later|decline`，服务端再校验一次状态。
+- `title`、`why`、`next_step`、`new_matter_title` 是模型输出或用户粘贴的原文，前端只按纯文本渲染（`stage-2-contract.md` S7），返回字段内容分类登记为 `llm_output`。
+- 建议来源读取失败时只把 `sources` 里 `suggestion` 一项标为 `failed`，其余来源照常返回（第 10 节）。

@@ -79,6 +79,7 @@ def test_review_only_pending_fresh_proposals_of_live_matters(world):
             "dispatch_id": None,
             "session_id": None,
             "expected_version": 9,
+            "suggestion_id": None,
         },
         "source_ref": {"table": "matter_update", "row_id": live},
         "review": {
@@ -93,6 +94,7 @@ def test_review_only_pending_fresh_proposals_of_live_matters(world):
         "reminder": None,
         "answer": None,
         "approve": None,
+        "start": None,
     }
 
 
@@ -194,6 +196,7 @@ def test_answer_only_latest_awaiting_dispatch_of_live_matter_and_item(world):
         "dispatch_id": awaiting,
         "session_id": None,
         "expected_version": None,
+        "suggestion_id": None,
     }
     assert got["answer"] == {
         "dispatch_id": awaiting,
@@ -359,6 +362,7 @@ def test_chat_session_entry_conditions(world):
         "dispatch_id": None,
         "session_id": good,
         "expected_version": None,
+        "suggestion_id": None,
     }
     assert got["approve"] == {
         "approval_source": "chat_session",
@@ -619,7 +623,7 @@ def test_unreachable_gateway_is_unknown_never_gone_and_stops_probing(world, erro
         assert got["answerable"] == "unknown"
         assert got["answerable_reason"] == "gateway_unreachable"
     # 来源本身没有失败。
-    assert [s["status"] for s in data["sources"]] == ["ok"] * 5
+    assert [s["status"] for s in data["sources"]] == ["ok"] * 6
     assert find(data["items"], f"run:{job}")["approve"]["tool_name"] is None
 
 
@@ -822,7 +826,7 @@ def test_limit_total_and_has_more(world):
     assert data["total"] == 3
     assert data["has_more"] is True
     assert data["next_cursor"] is None
-    assert [s["truncated"] for s in data["sources"]] == [False] * 5
+    assert [s["truncated"] for s in data["sources"]] == [False] * 6
 
     exact = run(world, limit=3)
     assert exact["total"] == 3
@@ -894,6 +898,7 @@ def test_bucket_and_matter_filters(world):
         ("_read_dispatches", 2),
         ("_read_agent_runs", 3),
         ("_read_chat_sessions", 4),
+        ("_read_suggestions", 5),
     ],
 )
 def test_each_source_fails_alone(world, monkeypatch, reader, index):
@@ -903,6 +908,7 @@ def test_each_source_fails_alone(world, monkeypatch, reader, index):
     world.dispatch(mid, world.item(mid))
     world.paused_job()
     world.chat(marker("appr-1"))
+    world.suggestion(mid)
 
     def boom(*_args):
         raise sqlite3.OperationalError("no such table at /Users/someone/secret/sync_store.db")
@@ -911,15 +917,24 @@ def test_each_source_fails_alone(world, monkeypatch, reader, index):
     data = run(world)
 
     statuses = [s["status"] for s in data["sources"]]
-    assert statuses == ["failed" if i == index else "ok" for i in range(5)]
+    assert statuses == ["failed" if i == index else "ok" for i in range(6)]
     assert data["sources"][index] == {
-        "source": ["proposal", "attention", "dispatch", "agent_run", "chat_session"][index],
+        "source": [
+            "proposal", "attention", "dispatch", "agent_run", "chat_session", "suggestion"
+        ][index],
         "status": "failed",
         "error_code": "E_SOURCE_READ_FAILED",
         "truncated": False,
     }
     kinds = {i["source_ref"]["table"] for i in data["items"]}
-    all_tables = ["matter_update", "matter_attention", "matter_item_dispatch", "async_jobs", "ai_chat_sessions"]
+    all_tables = [
+        "matter_update",
+        "matter_attention",
+        "matter_item_dispatch",
+        "async_jobs",
+        "ai_chat_sessions",
+        "matter_suggestion",
+    ]
     assert kinds == set(all_tables) - {all_tables[index]}
     assert "secret" not in json.dumps(data)
 
@@ -928,13 +943,20 @@ def test_all_sources_failing_returns_empty(world, monkeypatch):
     def boom(*_args):
         raise RuntimeError("x")
 
-    for reader in ("_read_proposals", "_read_attention", "_read_dispatches", "_read_agent_runs", "_read_chat_sessions"):
+    for reader in (
+        "_read_proposals",
+        "_read_attention",
+        "_read_dispatches",
+        "_read_agent_runs",
+        "_read_chat_sessions",
+        "_read_suggestions",
+    ):
         monkeypatch.setattr(read_model, reader, boom)
 
     data = run(world)
 
     assert data["items"] == [] and data["total"] == 0 and data["has_more"] is False
-    assert [s["status"] for s in data["sources"]] == ["failed"] * 5
+    assert [s["status"] for s in data["sources"]] == ["failed"] * 6
 
 
 def test_real_read_failure_on_corrupt_chat_db_is_source_failure(world, tmp_path):

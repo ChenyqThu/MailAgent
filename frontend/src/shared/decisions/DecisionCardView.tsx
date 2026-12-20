@@ -661,8 +661,13 @@ export function DecisionCardView({
           ? t('decisions.deck.option.acceptPicked', { count: pickedCount })
           : labelOfOption(primary)
 
-  // 选项或密度变了就重新量：先显示全部，量完再收
-  const fitSig = [compact, primaryLabel, ...rest.map((x) => labelOfOption(x.option))].join('|')
+  // 选项、密度或键提示变了就重新量：先显示全部，量完再收。键提示会把每个按钮撑宽
+  const fitSig = [
+    compact,
+    showKeys,
+    primaryLabel,
+    ...rest.map((x) => labelOfOption(x.option))
+  ].join('|')
   const [lastSig, setLastSig] = useState(fitSig)
   if (lastSig !== fitSig) {
     setLastSig(fitSig)

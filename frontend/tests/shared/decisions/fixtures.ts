@@ -1,4 +1,4 @@
-// 读模型 GET /api/decisions 的 DTO 形状固定数据：四种类型、两种审批来源、answerable 三种取值。
+// 读模型 GET /api/decisions 的 DTO 形状固定数据：五种类型、两种审批来源、answerable 三种取值。
 // 名字和标题都是虚构的。
 
 import type { DecisionItemDto, DecisionListData } from '../../../src/shared/decisions/types'
@@ -22,7 +22,8 @@ function viaNone(route: DecisionItemDto['answer_via']['route']): DecisionItemDto
     signal_id: null,
     dispatch_id: null,
     session_id: null,
-    expected_version: null
+    expected_version: null,
+    suggestion_id: null
   }
 }
 
@@ -53,7 +54,8 @@ export const reviewDto: DecisionItemDto = {
   },
   reminder: null,
   answer: null,
-  approve: null
+  approve: null,
+  start: null
 }
 
 export const reminderDto: DecisionItemDto = {
@@ -81,7 +83,8 @@ export const reminderDto: DecisionItemDto = {
     last_observed_at_ms: T0
   },
   answer: null,
-  approve: null
+  approve: null,
+  start: null
 }
 
 export const answerDto: DecisionItemDto = {
@@ -112,7 +115,8 @@ export const answerDto: DecisionItemDto = {
     attempt_count: 1,
     executor_id: 'assistant'
   },
-  approve: null
+  approve: null,
+  start: null
 }
 
 export const approveRunDto: DecisionItemDto = {
@@ -144,7 +148,8 @@ export const approveRunDto: DecisionItemDto = {
     trigger_fired_at_iso: '2026-12-18T15:58:00Z',
     session_title: null,
     session_origin: null
-  }
+  },
+  start: null
 }
 
 export const approveChatDto: DecisionItemDto = {
@@ -176,7 +181,8 @@ export const approveChatDto: DecisionItemDto = {
     trigger_fired_at_iso: null,
     session_title: '<b>整理报价</b>',
     session_origin: 'interactive'
-  }
+  },
+  start: null
 }
 
 /** Gateway 确认查不到这次审批：agent_run 留在 waiting，answerable='no'（读模型 Q1 选 A） */
@@ -207,6 +213,66 @@ export const approveExpiredDto: DecisionItemDto = {
   source_ref: { table: 'ai_chat_sessions', row_id: 66 }
 }
 
+/** 落在已有事项上的助手建议，分诊来自邮件，推荐「我来做」 */
+export const startTaskDto: DecisionItemDto = {
+  id: 'suggestion:21',
+  kind: 'start',
+  bucket: 'waiting',
+  urgency: 'info',
+  waiting_since_ms: T0 - 1_800_000,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: MATTER,
+  basis: { ...BASIS, anchored_matter_version: null },
+  answer_via: {
+    ...viaNone('matter_suggestion'),
+    matter_public_id: 'MAT-0012',
+    suggestion_id: 21
+  },
+  source_ref: { table: 'matter_suggestion', row_id: 21 },
+  review: null,
+  reminder: null,
+  answer: null,
+  approve: null,
+  start: {
+    suggestion_id: 21,
+    suggestion_kind: 'task',
+    title: '确认交换机到货时间',
+    why: '供应商来信说下周二到货，和施工排期冲突',
+    next_step: '回信问能否提前到周一',
+    new_matter_title: null,
+    found_by: 'triage',
+    urgency: 'today',
+    proposed_owner: 'me',
+    source_kind: 'email',
+    source_resource: { provider: 'mailagent', kind: 'email', external_key: 'email:901' },
+    intake_count: 1,
+    later_until_ms: null,
+    created_at_ms: T0 - 1_800_000
+  }
+}
+
+/** 要新建事项的助手建议，来自 Teams，推荐「交给助手」 */
+export const startMatterDto: DecisionItemDto = {
+  ...startTaskDto,
+  id: 'suggestion:22',
+  matter: null,
+  basis: { ...startTaskDto.basis, matter_version: null },
+  answer_via: { ...viaNone('matter_suggestion'), suggestion_id: 22 },
+  source_ref: { table: 'matter_suggestion', row_id: 22 },
+  start: {
+    ...startTaskDto.start!,
+    suggestion_id: 22,
+    suggestion_kind: 'matter',
+    title: '整理年会场地报价',
+    new_matter_title: '年会筹备',
+    next_step: null,
+    proposed_owner: 'agent',
+    source_kind: 'teams',
+    source_resource: null
+  }
+}
+
 export const ALL_DTOS: readonly DecisionItemDto[] = [
   reviewDto,
   reminderDto,
@@ -225,7 +291,8 @@ export function listData(
     { source: 'attention', status: 'ok', error_code: null, truncated: false },
     { source: 'dispatch', status: 'ok', error_code: null, truncated: false },
     { source: 'agent_run', status: 'ok', error_code: null, truncated: false },
-    { source: 'chat_session', status: 'ok', error_code: null, truncated: false }
+    { source: 'chat_session', status: 'ok', error_code: null, truncated: false },
+    { source: 'suggestion', status: 'ok', error_code: null, truncated: false }
   ]
 ): DecisionListData {
   return {

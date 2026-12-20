@@ -28,6 +28,8 @@ from src.api.schemas.matters import (
     MatterItemCreateRequest,
     MatterItemDispatchAnswerRequest,
     MatterItemDispatchRequest,
+    MatterItemOwnerData,
+    MatterItemOwnerRequest,
     MatterItemPatchRequest,
     MatterItemsListData,
     MatterListData,
@@ -76,6 +78,7 @@ from src.matters.export import export_matter, export_matter_markdown
 from src.repository.email_repository import EmailRepository
 from src.matters.repository import MatterRepository
 from src.matters.attention import AttentionService, SNOOZE_3D_MS
+from src.matters.item_owner import set_item_owner
 from src.matters.run_service import MatterRunService
 from src.matters.service import Actor, MatterError, MatterService
 
@@ -969,6 +972,35 @@ async def dispatch_item(
         computer_use_draft=body.computer_use_draft,
         expected_version=body.mutation.expected_version,
         **args,
+    )
+    return success_payload(result, request=request)
+
+
+@router.post(
+    "/{matter_id}/items/{item_id}/owner",
+    response_model=SuccessEnvelope[MatterItemOwnerData],
+    response_model_exclude_unset=True,
+)
+async def set_item_owner_route(
+    matter_id: str,
+    item_id: int,
+    body: MatterItemOwnerRequest,
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    service: MatterService = Depends(get_matter_service),
+):
+    """改归属；改成「交给助手」且没有活跃派发时顺带派发一次（阶段 2 契约 5.2、9.4）。
+    期望版本取当前版本，所以不收 ``expected_version``。"""
+    args = _mutation_args(body.mutation, idempotency_key, require_version=False)
+    result = _call(
+        set_item_owner,
+        service,
+        matter_id,
+        item_id,
+        owner=body.owner,
+        idempotency_key=args["idempotency_key"],
+        source=args["source"],
+        actor=args["actor"],
     )
     return success_payload(result, request=request)
 

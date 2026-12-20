@@ -12,9 +12,11 @@ from pydantic import BaseModel
 
 from src.api.schemas.envelope import ListCoverageFields
 
-DecisionKind = Literal["review", "reminder", "answer", "approve"]
+DecisionKind = Literal["review", "reminder", "answer", "approve", "start"]
 DecisionBucket = Literal["waiting", "expired"]
-DecisionSource = Literal["proposal", "attention", "dispatch", "agent_run", "chat_session"]
+DecisionSource = Literal[
+    "proposal", "attention", "dispatch", "agent_run", "chat_session", "suggestion"
+]
 DecisionAnswerableReason = Literal[
     "approval_expired",
     "approval_gone",
@@ -89,6 +91,32 @@ class DecisionApproveDto(BaseModel):
     session_origin: Optional[Literal["interactive", "im", "team", "group"]]
 
 
+class DecisionSourceResourceDto(BaseModel):
+    provider: str
+    kind: str
+    external_key: str
+
+
+class DecisionStartDto(BaseModel):
+    """助手建议（阶段 2 契约 9.3）。``title``、``why``、``next_step``、``new_matter_title``
+    来自模型或用户粘贴的原文，前端只按纯文本显示（契约 S7）。"""
+
+    suggestion_id: int
+    suggestion_kind: Literal["task", "matter"]
+    title: str
+    why: Optional[str]
+    next_step: Optional[str]
+    new_matter_title: Optional[str]
+    found_by: Literal["triage", "quick_add"]
+    urgency: Literal["now", "today", "later"]
+    proposed_owner: Literal["me", "agent"]
+    source_kind: Literal["email", "teams", "quick_add"]
+    source_resource: Optional[DecisionSourceResourceDto]
+    intake_count: int
+    later_until_ms: Optional[int]
+    created_at_ms: int
+
+
 class DecisionBasisDto(BaseModel):
     matter_version: Optional[int]
     anchored_matter_version: Optional[int]
@@ -102,6 +130,7 @@ class DecisionAnswerViaDto(BaseModel):
         "matter_attention_triage",
         "matter_dispatch_answer",
         "approval_session",
+        "matter_suggestion",
     ]
     matter_public_id: Optional[str]
     update_id: Optional[int]
@@ -109,6 +138,7 @@ class DecisionAnswerViaDto(BaseModel):
     dispatch_id: Optional[int]
     session_id: Optional[int]
     expected_version: Optional[int]
+    suggestion_id: Optional[int]
 
 
 class DecisionSourceRefDto(BaseModel):
@@ -118,6 +148,7 @@ class DecisionSourceRefDto(BaseModel):
         "matter_item_dispatch",
         "async_jobs",
         "ai_chat_sessions",
+        "matter_suggestion",
     ]
     row_id: int
 
@@ -138,6 +169,7 @@ class DecisionItemDto(BaseModel):
     reminder: Optional[DecisionReminderDto]
     answer: Optional[DecisionAnswerDto]
     approve: Optional[DecisionApproveDto]
+    start: Optional[DecisionStartDto]
 
 
 class DecisionSourceStatusDto(BaseModel):
@@ -168,5 +200,7 @@ __all__ = [
     "DecisionReminderDto",
     "DecisionReviewDto",
     "DecisionSourceRefDto",
+    "DecisionSourceResourceDto",
     "DecisionSourceStatusDto",
+    "DecisionStartDto",
 ]

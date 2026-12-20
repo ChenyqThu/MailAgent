@@ -10,14 +10,21 @@
       "reviewItems": "Review item by item",
       "openMatter": "Open matter",
       "openApproval": "Open approval card",
-      "retry": "Retry"
+      "retry": "Retry",
+      "startMe": "I'll do it",
+      "startAgent": "Hand to assistant",
+      "decline": "Not needed",
+      "later": "Later"
     },
     "via": {
       "review": "Changes proposed by the assistant",
       "reminder": "Matter reminder",
       "answer": "Action item waiting on an answer",
       "agentRun": "Agent run waiting for approval",
-      "chatSession": "Conversation waiting for approval"
+      "chatSession": "Conversation waiting for approval",
+      "startEmail": "Assistant suggestion · from email",
+      "startTeams": "Assistant suggestion · from a Teams message",
+      "startQuickAdd": "Quick add"
     },
     "review": {
       "fallbackTitle": "The assistant proposed changes for review",
@@ -30,6 +37,10 @@
     "answer": {
       "fallbackQuestion": "The assistant has a question waiting on an answer",
       "tooLong": "The answer is longer than 4000 characters and was not sent"
+    },
+    "start": {
+      "newMatter": "New matter: {title}",
+      "nextStep": "Next step: {step}"
     },
     "open": {
       "noSession": "This run has no conversation record, so its approval card cannot be opened"

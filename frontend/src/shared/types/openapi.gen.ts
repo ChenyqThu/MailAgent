@@ -228,6 +228,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterDispatchesListData_: SuccessEnvelopeMatterDispatchesListData
   SuccessEnvelope_MatterDuplicateCandidatesData_: SuccessEnvelopeMatterDuplicateCandidatesData
   SuccessEnvelope_MatterExportData_: SuccessEnvelopeMatterExportData
+  SuccessEnvelope_MatterItemOwnerData_: SuccessEnvelopeMatterItemOwnerData
   SuccessEnvelope_MatterItemsListData_: SuccessEnvelopeMatterItemsListData
   SuccessEnvelope_MatterListData_: SuccessEnvelopeMatterListData
   SuccessEnvelope_MatterLiveUpdatesData_: SuccessEnvelopeMatterLiveUpdatesData
@@ -274,6 +275,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_PinResult_: SuccessEnvelopePinResult
   SuccessEnvelope_PinnedIds_: SuccessEnvelopePinnedIds
   SuccessEnvelope_PolicyDecisionData_: SuccessEnvelopePolicyDecisionData
+  SuccessEnvelope_ProactiveSettingsDto_: SuccessEnvelopeProactiveSettingsDto
   SuccessEnvelope_PromptContentData_: SuccessEnvelopePromptContentData
   SuccessEnvelope_PromptInfoData_: SuccessEnvelopePromptInfoData
   SuccessEnvelope_RemoteImageGrantData_: SuccessEnvelopeRemoteImageGrantData
@@ -286,6 +288,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_SendResult_: SuccessEnvelopeSendResult
   SuccessEnvelope_SetAIFieldsResult_: SuccessEnvelopeSetAIFieldsResult
   SuccessEnvelope_SkillManifest_: SuccessEnvelopeSkillManifest
+  SuccessEnvelope_SuggestionMutationData_: SuccessEnvelopeSuggestionMutationData
   SuccessEnvelope_SystemAlertsData_: SuccessEnvelopeSystemAlertsData
   SuccessEnvelope_TeamsActivityData_: SuccessEnvelopeTeamsActivityData
   SuccessEnvelope_TeamsAttachmentReadData_: SuccessEnvelopeTeamsAttachmentReadData
@@ -3501,7 +3504,7 @@ export interface DecisionListData {
 }
 export interface DecisionItemDto {
   id: string
-  kind: 'review' | 'reminder' | 'answer' | 'approve'
+  kind: 'review' | 'reminder' | 'answer' | 'approve' | 'start'
   bucket: 'waiting' | 'expired'
   urgency: 'critical' | 'warn' | 'info'
   waiting_since_ms: number
@@ -3525,6 +3528,7 @@ export interface DecisionItemDto {
   reminder: DecisionReminderDto | null
   answer: DecisionAnswerDto | null
   approve: DecisionApproveDto | null
+  start: DecisionStartDto | null
   [k: string]: unknown
 }
 export interface DecisionMatterRefDto {
@@ -3541,17 +3545,29 @@ export interface DecisionBasisDto {
   [k: string]: unknown
 }
 export interface DecisionAnswerViaDto {
-  route: 'matter_update_review' | 'matter_attention_triage' | 'matter_dispatch_answer' | 'approval_session'
+  route:
+    | 'matter_update_review'
+    | 'matter_attention_triage'
+    | 'matter_dispatch_answer'
+    | 'approval_session'
+    | 'matter_suggestion'
   matter_public_id: string | null
   update_id: number | null
   signal_id: number | null
   dispatch_id: number | null
   session_id: number | null
   expected_version: number | null
+  suggestion_id: number | null
   [k: string]: unknown
 }
 export interface DecisionSourceRefDto {
-  table: 'matter_update' | 'matter_attention' | 'matter_item_dispatch' | 'async_jobs' | 'ai_chat_sessions'
+  table:
+    | 'matter_update'
+    | 'matter_attention'
+    | 'matter_item_dispatch'
+    | 'async_jobs'
+    | 'ai_chat_sessions'
+    | 'matter_suggestion'
   row_id: number
   [k: string]: unknown
 }
@@ -3613,8 +3629,35 @@ export interface DecisionApproveDto {
   session_origin: ('interactive' | 'im' | 'team' | 'group') | null
   [k: string]: unknown
 }
+/**
+ * 助手建议（阶段 2 契约 9.3）。``title``、``why``、``next_step``、``new_matter_title``
+ * 来自模型或用户粘贴的原文，前端只按纯文本显示（契约 S7）。
+ */
+export interface DecisionStartDto {
+  suggestion_id: number
+  suggestion_kind: 'task' | 'matter'
+  title: string
+  why: string | null
+  next_step: string | null
+  new_matter_title: string | null
+  found_by: 'triage' | 'quick_add'
+  urgency: 'now' | 'today' | 'later'
+  proposed_owner: 'me' | 'agent'
+  source_kind: 'email' | 'teams' | 'quick_add'
+  source_resource: DecisionSourceResourceDto | null
+  intake_count: number
+  later_until_ms: number | null
+  created_at_ms: number
+  [k: string]: unknown
+}
+export interface DecisionSourceResourceDto {
+  provider: string
+  kind: string
+  external_key: string
+  [k: string]: unknown
+}
 export interface DecisionSourceStatusDto {
-  source: 'proposal' | 'attention' | 'dispatch' | 'agent_run' | 'chat_session'
+  source: 'proposal' | 'attention' | 'dispatch' | 'agent_run' | 'chat_session' | 'suggestion'
   status: 'ok' | 'failed' | 'disabled'
   error_code: 'E_SOURCE_READ_FAILED' | null
   truncated: boolean
@@ -5466,6 +5509,57 @@ export interface MatterExportData {
   minItems?: 0
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterItemOwnerData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterItemOwnerData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 改成「交给助手」时顺带派发的结果；没有派发时两项都是 null（阶段 2 契约 9.4）。
+ */
+export interface MatterItemOwnerData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number[] | null
+  deleted?: boolean | null
+  public_id?: string | null
+  dispatch_error_code?: string | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterItemsListData {
   status?: 'success'
   schema_version?: number
@@ -6556,6 +6650,35 @@ export interface SuccessEnvelopePolicyDecisionData {
   }
   [k: string]: unknown
 }
+export interface SuccessEnvelopeProactiveSettingsDto {
+  status?: 'success'
+  schema_version?: number
+  data: ProactiveSettingsDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * `sync_state['assistant.proactive.v1']` 合并缺省值后的全量（契约 8.2）。
+ */
+export interface ProactiveSettingsDto {
+  paused: boolean
+  triage_model: string
+  daily_budget_usd: number
+  daily_notification_limit: number
+  timezone: string | null
+  work_days: number[]
+  work_start: string
+  work_end: string
+  quiet_enabled: boolean
+  quiet_start: string
+  quiet_end: string
+  brief_time: string
+  check_in_interval_min: number
+  [k: string]: unknown
+}
 export interface SuccessEnvelopePromptContentData {
   status?: 'success'
   schema_version?: number
@@ -6888,6 +7011,51 @@ export interface ToolDef {
 export interface ToolHandler {
   kind: 'service' | 'repository' | 'subprocess' | 'api'
   target: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeSuggestionMutationData {
+  status?: 'success'
+  schema_version?: number
+  data: SuggestionMutationData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuggestionMutationData {
+  suggestion: SuggestionDto
+  matter: MatterDto | null
+  item: {
+    [k: string]: unknown
+  } | null
+  dispatch: {
+    [k: string]: unknown
+  } | null
+  dispatch_error_code: string | null
+  [k: string]: unknown
+}
+export interface SuggestionDto {
+  id: number
+  kind: 'task' | 'matter'
+  state: 'pending' | 'later' | 'started' | 'declined' | 'expired'
+  found_by: 'triage' | 'quick_add'
+  matter_public_id: string | null
+  title: string
+  why: string | null
+  next_step: string | null
+  new_matter_title: string | null
+  urgency: 'now' | 'today' | 'later'
+  proposed_owner: 'me' | 'agent'
+  source_kind: 'email' | 'teams' | 'quick_add'
+  later_until_ms: number | null
+  started_owner: ('me' | 'agent') | null
+  started_item_id: number | null
+  started_matter_public_id: string | null
+  started_dispatch_id: number | null
+  resolved_at_ms: number | null
+  created_at_ms: number
+  updated_at_ms: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSystemAlertsData {

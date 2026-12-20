@@ -1,0 +1,101 @@
+// 助手主动层的 REST 客户端（`/api/assistant` 和行动项归属，阶段 2 契约 9.4）。
+// 类型取自生成的 openapi.gen.ts，不手抄。写接口带 mutation 信封和同值的 Idempotency-Key
+// 头（照 api/matters.ts 的 mutationRequest）；建议三个出口的幂等由服务端按建议 id 推出，
+// 这里的键只为满足信封。
+
+import type {
+  MatterItemOwnerData,
+  ProactiveSettingsDto,
+  SuggestionMutationData
+} from '@shared/types/openapi.gen'
+import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
+
+import { request } from './http_client'
+
+export type { MatterItemOwnerData, ProactiveSettingsDto, SuggestionMutationData }
+
+/** 「我来做」还是「交给助手」 */
+export type AssistantOwner = 'me' | 'agent'
+
+let fallbackKeyCounter = 0
+
+function idempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  fallbackKeyCounter += 1
+  return `assistant-${Date.now()}-${fallbackKeyCounter}`
+}
+
+function mutationRequest(fields: object = {}): {
+  body: Record<string, unknown>
+  headers: Record<string, string>
+} {
+  const key = idempotencyKey()
+  return {
+    body: { ...fields, mutation: { source: 'desktop_ui', idempotency_key: key } },
+    headers: { 'Idempotency-Key': key }
+  }
+}
+
+function segment(value: string | number): string {
+  return encodeURIComponent(String(value))
+}
+
+/** 开始：建出行动项（kind='matter' 先建事项），交给助手时立即派发一次 */
+export function startSuggestion(
+  suggestionId: number,
+  owner: AssistantOwner
+): Promise<SuggestionMutationData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/assistant/suggestions/${segment(suggestionId)}/start`,
+    mutationRequest({ owner })
+  )
+}
+
+/** 稍后：服务端推到下一个本地日的简报时刻 */
+export function laterSuggestion(suggestionId: number): Promise<SuggestionMutationData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/assistant/suggestions/${segment(suggestionId)}/later`,
+    mutationRequest()
+  )
+}
+
+/** 不需要：终态，没有服务端撤销 */
+export function declineSuggestion(suggestionId: number): Promise<SuggestionMutationData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/assistant/suggestions/${segment(suggestionId)}/decline`,
+    mutationRequest()
+  )
+}
+
+export function getProactiveSettings(): Promise<ProactiveSettingsDto> {
+  return request(resolveApiBaseUrl(), 'GET', '/assistant/settings')
+}
+
+/** 部分补丁，返回合并后的全量；未知键或非法值是 400 E_INVALID_ARG，消息以键名开头 */
+export function updateProactiveSettings(
+  patch: Partial<ProactiveSettingsDto>
+): Promise<ProactiveSettingsDto> {
+  return request(resolveApiBaseUrl(), 'PUT', '/assistant/settings', { body: patch })
+}
+
+/** 改行动项归属；改成交给助手且没有活跃派发时服务端顺带派发一次 */
+export function setItemOwner(
+  matterId: string,
+  itemId: number,
+  owner: AssistantOwner
+): Promise<MatterItemOwnerData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/matters/${segment(matterId)}/items/${segment(itemId)}/owner`,
+    mutationRequest({ owner })
+  )
+}

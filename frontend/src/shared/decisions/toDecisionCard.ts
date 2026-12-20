@@ -1,11 +1,12 @@
 // 读模型条目（GET /api/decisions）到牌面视图模型（契约 3.3）。纯函数。
 // 阶段 1 只产出 review、reminder、answer、approve 四种卡，不填可选块，links 为空数组，
-// 来源入口只有 open 选项。
+// 来源入口只有 open 选项。阶段 2 加第五种 start（助手建议，阶段 2 契约 4.4）。
 //
 // S4：answerable 不是 yes 时，选项里只有 open（no）或 retry 和 open（unknown），
 // 没有任何作答类选项，freeText 为假。批准类的卡在阶段 1 不产出批准选项，主选项是打开
 // 现有审批卡（Q3 的默认值）。
 // S5：标题、问题、选项文字、事项名、工具名都来自不可信内容，这里只当作纯文本搬运。
+// 建议的 title、why、next_step、new_matter_title 是模型输出，同样只当纯文本（阶段 2 契约 S7）。
 
 import type { TFunction } from 'i18next'
 
@@ -55,7 +56,7 @@ function nonEmpty(lines: readonly string[]): string[] {
 
 /**
  * 去来源的选项。事项页上：提醒卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
- * 文案不提事项页
+ * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在）
  */
 function openOptions(
   dto: DecisionItemDto,
@@ -64,6 +65,7 @@ function openOptions(
 ): DecisionOptionModel[] {
   const onMatter = surface === 'matter'
   if (onMatter && dto.kind === 'reminder') return []
+  if (dto.kind === 'start' && (onMatter || dto.start?.suggestion_kind !== 'task')) return []
   const key =
     dto.kind === 'approve'
       ? 'decisions.option.openApproval'
@@ -158,7 +160,54 @@ function approveFace(dto: DecisionItemDto, t: TFunction, opts: ToDecisionCardOpt
   }
 }
 
+/**
+ * 建议卡（阶段 2 契约 4.4）。两个「开始」里 proposed_owner 那一项排第一，并作为推荐项；
+ * 没有自由输入，也没有对外选项
+ */
+function startFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
+  const start = dto.start
+  const me = option('start-me', t('decisions.option.startMe'), 'commit', 'default', 'start')
+  const agent = option(
+    'start-agent',
+    t('decisions.option.startAgent'),
+    'commit',
+    'default',
+    'start'
+  )
+  const agentFirst = start?.proposed_owner === 'agent'
+  // 已有事项的名字在卡头的来源行里，背景行不重复；紧凑牌堆的第一行因此是 why
+  const newMatter =
+    start?.suggestion_kind === 'matter' && start.new_matter_title
+      ? t('decisions.start.newMatter', { title: start.new_matter_title })
+      : ''
+  return {
+    title: start?.title ?? '',
+    context: nonEmpty([
+      newMatter,
+      start?.why ?? '',
+      start?.next_step ? t('decisions.start.nextStep', { step: start.next_step }) : ''
+    ]),
+    options: [
+      ...(agentFirst ? [agent, me] : [me, agent]),
+      option('decline', t('decisions.option.decline'), 'commit', 'quiet', 'decline'),
+      option('later', t('decisions.option.later'), 'later', 'default'),
+      ...openOptions(dto, t, surface)
+    ],
+    recommendedId: agentFirst ? agent.id : me.id
+  }
+}
+
+/** 建议卡的来源行按信号来源分三种 */
+const START_VIA_KEY: Readonly<
+  Record<NonNullable<DecisionItemDto['start']>['source_kind'], string>
+> = {
+  email: 'decisions.via.startEmail',
+  teams: 'decisions.via.startTeams',
+  quick_add: 'decisions.via.startQuickAdd'
+}
+
 function viaOf(dto: DecisionItemDto, t: TFunction): string {
+  if (dto.kind === 'start') return dto.start ? t(START_VIA_KEY[dto.start.source_kind]) : ''
   if (dto.kind !== 'approve') return t(`decisions.via.${dto.kind}`)
   return dto.approve?.approval_source === 'chat_session'
     ? t('decisions.via.chatSession')
@@ -178,7 +227,9 @@ export function toDecisionCard(
         ? reminderFace(dto, t, surface)
         : dto.kind === 'answer'
           ? answerFace(dto, t)
-          : approveFace(dto, t, opts)
+          : dto.kind === 'start'
+            ? startFace(dto, t, surface)
+            : approveFace(dto, t, opts)
   const answerable = dto.answerable === 'yes'
   const reason = dto.answerable_reason
   const base = {

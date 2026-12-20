@@ -81,6 +81,9 @@ FIELD_CLASS: dict[str, str] = {
     "DeadLetterItem.last_error": "diagnostic",
     "DecisionMatterRefDto.title": "user_content",
     "DecisionReviewDto.summary": "llm_output",
+    # 快速添加回落按行拆时 title 是用户原文，按更严的一档登记（阶段 2 契约 9.3）。
+    "DecisionStartDto.title": "llm_output",
+    "DecisionStartDto.why": "llm_output",
     "EmailAIFieldsItem.last_error": "diagnostic",
     "FolderDiscoverItemDto.display_name": "proper_name",
     "FolderTreeNodeDto.display_name": "proper_name",
@@ -123,6 +126,8 @@ FIELD_CLASS: dict[str, str] = {
     "SkillAvailability.reason": "diagnostic",
     "SkillDef.description": "agent_facing",
     "SkillDef.title": "proper_name",
+    "SuggestionDto.title": "llm_output",
+    "SuggestionDto.why": "llm_output",
     "TeamsAttachmentReadData.hint": "diagnostic",
     "TeamsAttachmentReadData.text": "user_content",
     "TeamsMeetingContextEventDto.summary": "user_content",

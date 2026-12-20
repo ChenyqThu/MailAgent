@@ -1,6 +1,6 @@
 """决策读模型 —— ``GET /api/decisions``（契约 docs/plans/matters-assistant/decision-read-model-contract.md）。
 
-把四类现有待办（待审提案、事项提醒、行动项派发的提问、工具审批）按统一形状一次返回。
+把五类待办（待审提案、事项提醒、行动项派发的提问、工具审批、助手建议）按统一形状一次返回。
 只读：不写库、不发事件、不入队任务；作答仍走各自现有的接口，校验一条不变。
 
 鉴权 ``verify_cf_access``，与 ``/api/today``、``/api/matters`` 同一口径。
@@ -37,7 +37,9 @@ router = APIRouter(prefix="/api", tags=["decisions"])
 async def list_decisions(
     request: Request,
     cfg: "Config" = Depends(get_settings),
-    kind: Optional[str] = Query(None, description="逗号分隔的 review / reminder / answer / approve"),
+    kind: Optional[str] = Query(
+        None, description="逗号分隔的 review / reminder / answer / approve / start"
+    ),
     bucket: Optional[str] = Query(None, description="waiting / expired"),
     matter: Optional[str] = Query(None, description="事项公开编号 MAT-xxxx"),
     limit: int = Query(200, ge=1, le=500),

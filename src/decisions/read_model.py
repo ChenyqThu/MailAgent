@@ -1,4 +1,4 @@
-"""决策读模型的聚合：五个来源只读读取 → 判定能否作答 → 去重 → 过滤 → 排序 → 截断。
+"""决策读模型的聚合：六个来源只读读取 → 判定能否作答 → 去重 → 过滤 → 排序 → 截断。
 
 契约：``docs/plans/matters-assistant/decision-read-model-contract.md``（冻结 v1）。
 
@@ -35,9 +35,16 @@ from src.matters.service_common import proposal_change_count
 from src.reports.store import ReportStore
 from src.sync.async_jobs import AsyncJobRepository
 
-DECISION_KINDS = ("review", "reminder", "answer", "approve")
+DECISION_KINDS = ("review", "reminder", "answer", "approve", "start")
 DECISION_BUCKETS = ("waiting", "expired")
-DECISION_SOURCES = ("proposal", "attention", "dispatch", "agent_run", "chat_session")
+DECISION_SOURCES = (
+    "proposal",
+    "attention",
+    "dispatch",
+    "agent_run",
+    "chat_session",
+    "suggestion",
+)
 
 DECISION_PROBE_MAX = 20
 CHAT_APPROVAL_LOOKBACK_MS = 604_800_000
@@ -49,6 +56,8 @@ MATTER_SOURCE_LIMIT = 500
 CHAT_SOURCE_LIMIT = 200
 
 _URGENCY_RANK = {"critical": 3, "warn": 2, "info": 1}
+# 建议的「等不了」对应 warn，其余 info（阶段 2 契约 9.3）。
+_SUGGESTION_URGENCY = {"now": "warn", "today": "info", "later": "info"}
 _PRIORITY_RANK = {"p0": 0, "p1": 1, "p2": 2, "p3": 3}
 _SESSION_ORIGINS = frozenset({"interactive", "im", "team", "group"})
 
@@ -91,6 +100,20 @@ _CHAT_SQL = (
     "AND (CASE WHEN json_valid(paused_marker_json) "
     "THEN json_extract(paused_marker_json, '$.pausedAt') END) >= ? "
     "ORDER BY id DESC LIMIT ?"
+)
+# 到期的 later 视同待处理（阶段 2 契约 4.1）。kind='task' 只列所属事项还在进行中的，口径同
+# 服务层「开始」的检查（suggestions.py 的 _is_open_matter），免得列出来点开始只得到 409；
+# kind='matter' 没有所属事项，不看这一条。
+_SUGGESTION_SQL = (
+    "SELECT s.*, m.public_id AS matter_public_id, m.title AS matter_title, "
+    "m.priority AS matter_priority, m.version AS matter_version "
+    "FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
+    "WHERE (s.state = 'pending' OR (s.state = 'later' AND s.later_until <= ?)) "
+    "AND (s.kind = 'matter' OR (m.id IS NOT NULL "
+    "AND m.deleted_at IS NULL AND m.archived_at IS NULL "
+    "AND m.status NOT IN ('done', 'canceled'))) "
+    "ORDER BY CASE s.urgency WHEN 'now' THEN 0 ELSE 1 END, "
+    "CASE s.state WHEN 'later' THEN s.later_until ELSE s.created_at END ASC, s.id ASC LIMIT ?"
 )
 _ANCHOR_MATTER_SQL = (
     "SELECT id, public_id, title, priority FROM matter "
@@ -149,6 +172,7 @@ def _card(
         "dispatch_id": None,
         "session_id": None,
         "expected_version": None,
+        "suggestion_id": None,
     }
     answer_via.update(via)
     dto: dict[str, Any] = {
@@ -173,6 +197,7 @@ def _card(
         "reminder": None,
         "answer": None,
         "approve": None,
+        "start": None,
     }
     dto[kind] = detail
     return dto
@@ -331,6 +356,69 @@ def _read_dispatches(sync_db_path: str) -> _SourceResult:
                     },
                 ),
                 matter_id=int(dispatch["matter_id"]),
+            )
+        )
+    return _SourceResult(cards, truncated)
+
+
+# ── 助手建议（阶段 2）────────────────────────────────────────────────────────
+
+
+def _read_suggestions(sync_db_path: str, now_ms: int) -> _SourceResult:
+    with _matter_conn(sync_db_path) as conn:
+        rows = conn.execute(_SUGGESTION_SQL, (now_ms, MATTER_SOURCE_LIMIT + 1)).fetchall()
+    rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
+    cards = []
+    for row in rows:
+        suggestion = MatterRepository._suggestion_row(row)
+        sid = suggestion["id"]
+        on_matter = suggestion["kind"] == "task"
+        resource = suggestion["source_resource"]
+        # 不带 matter_id：建议卡不参与 D1–D4（阶段 2 契约 9.3）。
+        cards.append(
+            _Card(
+                _card(
+                    id=f"suggestion:{sid}",
+                    kind="start",
+                    urgency=_SUGGESTION_URGENCY[suggestion["urgency"]],
+                    waiting_since_ms=int(
+                        suggestion["later_until"]
+                        if suggestion["state"] == "later"
+                        else suggestion["created_at"]
+                    ),
+                    matter=_matter_ref(suggestion) if on_matter else None,
+                    basis={
+                        "matter_version": suggestion["matter_version"],
+                        "source_updated_at_ms": suggestion["updated_at"],
+                    },
+                    route="matter_suggestion",
+                    matter_public_id=suggestion["matter_public_id"],
+                    suggestion_id=sid,
+                    source_ref={"table": "matter_suggestion", "row_id": sid},
+                    detail={
+                        "suggestion_id": sid,
+                        "suggestion_kind": suggestion["kind"],
+                        "title": suggestion["title"],
+                        "why": suggestion["why"],
+                        "next_step": suggestion["next_step"],
+                        "new_matter_title": suggestion["new_matter_title"],
+                        "found_by": suggestion["found_by"],
+                        "urgency": suggestion["urgency"],
+                        "proposed_owner": suggestion["proposed_owner"],
+                        "source_kind": suggestion["source_kind"],
+                        "source_resource": (
+                            {
+                                key: str(resource[key])
+                                for key in ("provider", "kind", "external_key")
+                            }
+                            if resource
+                            else None
+                        ),
+                        "intake_count": suggestion["intake_count"],
+                        "later_until_ms": suggestion["later_until"],
+                        "created_at_ms": suggestion["created_at"],
+                    },
+                ),
             )
         )
     return _SourceResult(cards, truncated)
@@ -635,6 +723,8 @@ def _sort_key(card: _Card) -> tuple:
         return (
             0,
             -_URGENCY_RANK[dto["urgency"]],
+            # 同等紧急程度内建议卡排在其余四种之后（阶段 2 契约 9.3）。
+            1 if dto["kind"] == "start" else 0,
             dto["waiting_since_ms"],
             _PRIORITY_RANK[priority],
             dto["id"],
@@ -678,6 +768,8 @@ def build_decisions(
         statuses["agent_run"] = _source_status("agent_run", "disabled")
         results["agent_run"] = []
     read("chat_session", lambda: _read_chat_sessions(chat_db_path, sync_db_path, now_ms))
+    # 不论是否请求 start 都读，同 D3「先读后滤」（阶段 2 契约 9.3）。
+    read("suggestion", lambda: _read_suggestions(sync_db_path, now_ms))
 
     gateway = _judge_approvals(results["agent_run"] + results["chat_session"], now_ms, transport)
 
@@ -697,6 +789,7 @@ def build_decisions(
         + results["dispatch"]
         + results["agent_run"]
         + results["chat_session"]
+        + results["suggestion"]
     )
     cards = [
         card

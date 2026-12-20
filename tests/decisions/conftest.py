@@ -89,6 +89,7 @@ class World:
         version: int = 1,
         archived: bool = False,
         deleted: bool = False,
+        status: str = "active",
     ) -> tuple[int, str]:
         self._seq += 1
         public_id = f"MAT-{self._seq:04d}"
@@ -100,6 +101,7 @@ class World:
                 "title": title,
                 "priority": priority,
                 "version": version,
+                "status": status,
                 "archived_at": NOW_MS if archived else None,
                 "deleted_at": NOW_MS if deleted else None,
                 "created_at": NOW_MS - DAY_MS,
@@ -220,6 +222,53 @@ class World:
                 "ended_at": NOW_MS if ended else None,
                 "created_at": NOW_MS - 4 * HOUR_MS,
                 "updated_at": updated_at,
+            },
+        )
+
+    def suggestion(
+        self,
+        matter_id: Optional[int] = None,
+        *,
+        kind: str = "task",
+        state: str = "pending",
+        title: str = "把报价单发给财务",
+        why: Optional[str] = "供应商周三来信催报价",
+        next_step: Optional[str] = "先核对第 3 版报价",
+        new_matter_title: Optional[str] = None,
+        urgency: str = "later",
+        proposed_owner: str = "me",
+        found_by: str = "triage",
+        source_kind: str = "email",
+        source_resource: Any = None,
+        later_until: Optional[int] = None,
+        created_at: int = NOW_MS - HOUR_MS,
+        resolved_at: Optional[int] = None,
+    ) -> int:
+        self._seq += 1
+        return self._insert(
+            self.sync_db,
+            "matter_suggestion",
+            {
+                "kind": kind,
+                "state": state,
+                "found_by": found_by,
+                "matter_id": matter_id,
+                "title": title,
+                "why": why,
+                "next_step": next_step,
+                "new_matter_title": new_matter_title,
+                "urgency": urgency,
+                "proposed_owner": proposed_owner,
+                "source_kind": source_kind,
+                "source_resource_json": (
+                    json.dumps(source_resource) if source_resource is not None else None
+                ),
+                "dedupe_key": f"dedupe-{self._seq}",
+                "intake_count": 1,
+                "later_until": later_until,
+                "resolved_at": resolved_at,
+                "created_at": created_at,
+                "updated_at": created_at + 1000,
             },
         )
 

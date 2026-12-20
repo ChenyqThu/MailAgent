@@ -1,6 +1,6 @@
 // 决策牌堆的共享类型。契约：docs/plans/matters-assistant/shared-layer-contract.md 第 3 节。
 // 视图模型是界面层的超集：设计方案 6.5 的七种卡，加若干可选块。
-// 读模型 GET /api/decisions 的映射只产出其中四种、不填可选块；原型的卡片填满全部。
+// 读模型 GET /api/decisions 的映射只产出其中五种、不填可选块；原型的卡片填满全部。
 // 本文件只放类型和字面量联合。
 
 import type { RefObject } from 'react'
@@ -46,6 +46,8 @@ export type DecisionVerb =
   | 'reply'
   | 'approve'
   | 'deny'
+  | 'start'
+  | 'decline'
 
 /**
  * 选项在牌堆里的作用：
