@@ -449,6 +449,24 @@ export function useLiveItemDispatches(
   })
 }
 
+/** 正在排队或执行的派发（侧栏圆点）。挂在 `itemDispatches()` 前缀下，SSE 与 `refreshMatter`
+ *  的失效都覆盖得到。 */
+export const runningItemDispatchesKey = () => [...qk.matters.itemDispatches(), 'running'] as const
+
+export function useRunningItemDispatches(
+  enabled = true
+): UseQueryResult<MatterItemDispatchListResponse> {
+  const api = useMattersApi()
+  return useQuery({
+    queryKey: runningItemDispatchesKey(),
+    // 这里显式传态是有意的：这条查询要的就是「排队中 / 执行中」，不是服务端缺省的两态。
+    queryFn: () => api.listLiveItemDispatches({ states: ['queued', 'running'] }),
+    enabled,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000
+  })
+}
+
 export interface ItemDispatchActionInput {
   matterId: string
   /** 派发：需要 itemId；回答 / 取消：需要 dispatchId。 */

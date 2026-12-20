@@ -170,8 +170,10 @@ vi.mock('@shared/components/matters/hooks', () => ({
     initialPageParam: undefined,
     getNextPageParam: () => undefined
   }),
-  // 09-01 侧栏批：事项格「进行中」dot 读它（关注计数为 0 时才画）。
-  useLiveItemDispatches: () => ({
+  // 「今天」面板的例外面第四源（等回答 / 挂了）；恒为空，保证事项格的 dot 只由下面那条驱动。
+  useLiveItemDispatches: () => ({ data: { items: [] }, isPending: false, isError: false }),
+  // 事项格「进行中」dot 读它（关注计数为 0 时才画）；服务端只回排队中 / 执行中的派发。
+  useRunningItemDispatches: () => ({
     data: { items: Array.from({ length: signals.dispatches }, (_, i) => ({ id: i })) },
     isPending: false,
     isError: false
