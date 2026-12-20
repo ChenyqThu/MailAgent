@@ -21,6 +21,7 @@ import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
 import type { ProductDeck } from '@shared/components/matters/decisions/useProductDeck'
 
+import { QuickAddPanel } from '../assistant/QuickAddPanel'
 import { TODAY_TONE_CLASS } from '../todayVocab'
 
 export function TodayNeedsMe({
@@ -37,49 +38,53 @@ export function TodayNeedsMe({
   const [column, setColumn] = useState<HTMLDivElement | null>(null)
   const columnWidth = useColumnWidth(column)
 
-  // 整个读取失败且没有缓存：不显示牌堆。有缓存时照常显示上一份。
-  if (queue.isError && queue.data === undefined) {
-    return (
-      <QueryErrorState
-        title={t('today.decide.loadFailed')}
-        retryLabel={t('common.retry')}
-        onRetry={onRetry}
-        className="min-h-[200px]"
-      />
-    )
-  }
-
   return (
     <div ref={setColumn}>
-      {queue.partial && (
-        <div
-          role="status"
-          data-testid="today-decide-partial"
-          className="mb-2 flex items-center gap-2 rounded-[var(--r-ctl)] border border-warn/30 bg-warn/[0.07] py-1.5 pl-3 pr-1.5 text-aux text-ink-fg-2"
-        >
-          <span className="min-w-0 flex-1">{t('today.decide.partial')}</span>
-          <Button variant="ghost" size="sm" className="h-6 shrink-0 px-2" onClick={onRetry}>
-            <RefreshCw strokeWidth={2} />
-            {t('common.retry')}
-          </Button>
-        </div>
+      {/* 快速添加不依赖决策队列读得出来，读取失败时也挂着 */}
+      <QuickAddPanel />
+      {queue.isError && queue.data === undefined ? (
+        // 整个读取失败且没有缓存：不显示牌堆。有缓存时照常显示上一份。
+        <QueryErrorState
+          title={t('today.decide.loadFailed')}
+          retryLabel={t('common.retry')}
+          onRetry={onRetry}
+          className="min-h-[200px]"
+        />
+      ) : (
+        <>
+          {queue.partial && (
+            <div
+              role="status"
+              data-testid="today-decide-partial"
+              className="mb-2 flex items-center gap-2 rounded-[var(--r-ctl)] border border-warn/30 bg-warn/[0.07] py-1.5 pl-3 pr-1.5 text-aux text-ink-fg-2"
+            >
+              <span className="min-w-0 flex-1">{t('today.decide.partial')}</span>
+              <Button variant="ghost" size="sm" className="h-6 shrink-0 px-2" onClick={onRetry}>
+                <RefreshCw strokeWidth={2} />
+                {t('common.retry')}
+              </Button>
+            </div>
+          )}
+          {store !== null && (
+            <div ref={deckRootRef} data-testid="today-deck">
+              <DecisionDeck
+                store={store}
+                density="full"
+                width={
+                  columnWidth > 0
+                    ? Math.min(DECK_TUNING_DEFAULTS.cardWidth, columnWidth)
+                    : undefined
+                }
+                keyboard
+                keyboardRoot={deckRootRef}
+                onOpen={onOpen}
+                onRetry={onRetry}
+              />
+            </div>
+          )}
+          <TodayExpiredGroup items={queue.data?.items} nowMs={nowMs} onOpen={onOpen} />
+        </>
       )}
-      {store !== null && (
-        <div ref={deckRootRef} data-testid="today-deck">
-          <DecisionDeck
-            store={store}
-            density="full"
-            width={
-              columnWidth > 0 ? Math.min(DECK_TUNING_DEFAULTS.cardWidth, columnWidth) : undefined
-            }
-            keyboard
-            keyboardRoot={deckRootRef}
-            onOpen={onOpen}
-            onRetry={onRetry}
-          />
-        </div>
-      )}
-      <TodayExpiredGroup items={queue.data?.items} nowMs={nowMs} onOpen={onOpen} />
     </div>
   )
 }

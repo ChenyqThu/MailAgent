@@ -10,6 +10,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel
 
+from src.api.schemas.decisions import DecisionItemDto
 from src.api.schemas.matters import MatterDto, MutationEnvelope, StrictModel
 
 
@@ -47,6 +48,23 @@ class SuggestionMutationData(BaseModel):
     item: Optional[dict[str, Any]]
     dispatch: Optional[dict[str, Any]]
     dispatch_error_code: Optional[str]
+
+
+class QuickAddRequest(StrictModel):
+    #: 1 到 4000 字。空白和超长由服务层判，返回 400（契约 9.4）。
+    text: str
+    mutation: MutationEnvelope
+
+
+class QuickAddData(BaseModel):
+    """快速添加的结果（契约 9.4）。``items`` 是这次建出的建议对应的 start 卡，形状和
+    ``GET /api/decisions`` 的一致；``fallback`` 为真时是按行拆的。同一个幂等键重放时原样返回
+    上一次的结果。"""
+
+    run_id: Optional[int]
+    fallback: bool
+    fallback_reason: Optional[Literal["model_failed", "model_output_invalid"]]
+    items: list[DecisionItemDto]
 
 
 class ProactiveSettingsDto(BaseModel):
@@ -207,6 +225,8 @@ __all__ = [
     "ProactiveSettingsDto",
     "ProactiveStatusData",
     "ProactiveTriageStatusDto",
+    "QuickAddData",
+    "QuickAddRequest",
     "SuggestionDto",
     "SuggestionMutationData",
     "SuggestionStartRequest",

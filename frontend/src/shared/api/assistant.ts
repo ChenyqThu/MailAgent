@@ -11,6 +11,7 @@ import type {
   ProactiveMetricsData,
   ProactiveSettingsDto,
   ProactiveStatusData,
+  QuickAddData,
   SuggestionMutationData
 } from '@shared/types/openapi.gen'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
@@ -25,6 +26,7 @@ export type {
   ProactiveMetricsData,
   ProactiveSettingsDto,
   ProactiveStatusData,
+  QuickAddData,
   SuggestionMutationData
 }
 
@@ -131,4 +133,9 @@ export function getProactiveStatus(): Promise<ProactiveStatusData> {
 /** 最近 days 个本地日（1 到 30，缺省 7，含今天）的度量，新的在前 */
 export function getProactiveMetrics(days?: number): Promise<ProactiveMetricsData> {
   return request(resolveApiBaseUrl(), 'GET', '/assistant/metrics', { query: { days } })
+}
+
+/** 快速添加：把一段话拆成助手建议，返回这次建出的 start 卡；fallback 为真时是按行拆的 */
+export function quickAdd(text: string): Promise<QuickAddData> {
+  return request(resolveApiBaseUrl(), 'POST', '/assistant/quick-add', mutationRequest({ text }))
 }

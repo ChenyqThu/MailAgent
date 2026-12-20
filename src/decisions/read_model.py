@@ -22,7 +22,7 @@ import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional, Sequence
 
 import httpx
 from loguru import logger
@@ -114,6 +114,12 @@ _SUGGESTION_SQL = (
     "AND m.status NOT IN ('done', 'canceled'))) "
     "ORDER BY CASE s.urgency WHEN 'now' THEN 0 ELSE 1 END, "
     "CASE s.state WHEN 'later' THEN s.later_until ELSE s.created_at END ASC, s.id ASC LIMIT ?"
+)
+_SUGGESTION_BY_ID_SQL = (
+    "SELECT s.*, m.public_id AS matter_public_id, m.title AS matter_title, "
+    "m.priority AS matter_priority, m.version AS matter_version "
+    "FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
+    "WHERE s.id IN ({placeholders})"
 )
 _ANCHOR_MATTER_SQL = (
     "SELECT id, public_id, title, priority FROM matter "
@@ -364,64 +370,78 @@ def _read_dispatches(sync_db_path: str) -> _SourceResult:
 # ── 助手建议（阶段 2）────────────────────────────────────────────────────────
 
 
+def _suggestion_card(row: sqlite3.Row) -> _Card:
+    suggestion = MatterRepository._suggestion_row(row)
+    sid = suggestion["id"]
+    on_matter = suggestion["kind"] == "task"
+    resource = suggestion["source_resource"]
+    # 不带 matter_id：建议卡不参与 D1–D4（阶段 2 契约 9.3）。
+    return _Card(
+        _card(
+            id=f"suggestion:{sid}",
+            kind="start",
+            urgency=_SUGGESTION_URGENCY[suggestion["urgency"]],
+            waiting_since_ms=int(
+                suggestion["later_until"]
+                if suggestion["state"] == "later"
+                else suggestion["created_at"]
+            ),
+            matter=_matter_ref(suggestion) if on_matter else None,
+            basis={
+                "matter_version": suggestion["matter_version"],
+                "source_updated_at_ms": suggestion["updated_at"],
+            },
+            route="matter_suggestion",
+            matter_public_id=suggestion["matter_public_id"],
+            suggestion_id=sid,
+            source_ref={"table": "matter_suggestion", "row_id": sid},
+            detail={
+                "suggestion_id": sid,
+                "suggestion_kind": suggestion["kind"],
+                "title": suggestion["title"],
+                "why": suggestion["why"],
+                "next_step": suggestion["next_step"],
+                "new_matter_title": suggestion["new_matter_title"],
+                "found_by": suggestion["found_by"],
+                "urgency": suggestion["urgency"],
+                "proposed_owner": suggestion["proposed_owner"],
+                "source_kind": suggestion["source_kind"],
+                "source_resource": (
+                    {
+                        key: str(resource[key])
+                        for key in ("provider", "kind", "external_key")
+                    }
+                    if resource
+                    else None
+                ),
+                "intake_count": suggestion["intake_count"],
+                "later_until_ms": suggestion["later_until"],
+                "created_at_ms": suggestion["created_at"],
+            },
+        ),
+    )
+
+
 def _read_suggestions(sync_db_path: str, now_ms: int) -> _SourceResult:
     with _matter_conn(sync_db_path) as conn:
         rows = conn.execute(_SUGGESTION_SQL, (now_ms, MATTER_SOURCE_LIMIT + 1)).fetchall()
     rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
-    cards = []
-    for row in rows:
-        suggestion = MatterRepository._suggestion_row(row)
-        sid = suggestion["id"]
-        on_matter = suggestion["kind"] == "task"
-        resource = suggestion["source_resource"]
-        # 不带 matter_id：建议卡不参与 D1–D4（阶段 2 契约 9.3）。
-        cards.append(
-            _Card(
-                _card(
-                    id=f"suggestion:{sid}",
-                    kind="start",
-                    urgency=_SUGGESTION_URGENCY[suggestion["urgency"]],
-                    waiting_since_ms=int(
-                        suggestion["later_until"]
-                        if suggestion["state"] == "later"
-                        else suggestion["created_at"]
-                    ),
-                    matter=_matter_ref(suggestion) if on_matter else None,
-                    basis={
-                        "matter_version": suggestion["matter_version"],
-                        "source_updated_at_ms": suggestion["updated_at"],
-                    },
-                    route="matter_suggestion",
-                    matter_public_id=suggestion["matter_public_id"],
-                    suggestion_id=sid,
-                    source_ref={"table": "matter_suggestion", "row_id": sid},
-                    detail={
-                        "suggestion_id": sid,
-                        "suggestion_kind": suggestion["kind"],
-                        "title": suggestion["title"],
-                        "why": suggestion["why"],
-                        "next_step": suggestion["next_step"],
-                        "new_matter_title": suggestion["new_matter_title"],
-                        "found_by": suggestion["found_by"],
-                        "urgency": suggestion["urgency"],
-                        "proposed_owner": suggestion["proposed_owner"],
-                        "source_kind": suggestion["source_kind"],
-                        "source_resource": (
-                            {
-                                key: str(resource[key])
-                                for key in ("provider", "kind", "external_key")
-                            }
-                            if resource
-                            else None
-                        ),
-                        "intake_count": suggestion["intake_count"],
-                        "later_until_ms": suggestion["later_until"],
-                        "created_at_ms": suggestion["created_at"],
-                    },
-                ),
-            )
-        )
-    return _SourceResult(cards, truncated)
+    return _SourceResult([_suggestion_card(row) for row in rows], truncated)
+
+
+def suggestion_cards(sync_db_path: str, suggestion_ids: Sequence[int]) -> list[dict[str, Any]]:
+    """按建议编号取 start 卡，形状和 `GET /api/decisions` 里的一致（快速添加的返回体，阶段 2
+    契约 9.4）。按给定的顺序返回，不存在的跳过；不看建议的状态和所属事项是否还在进行中：
+    快速添加重放时原样返回上一次建出的那些。"""
+    ids = [int(i) for i in suggestion_ids]
+    if not ids:
+        return []
+    with _matter_conn(sync_db_path) as conn:
+        rows = conn.execute(
+            _SUGGESTION_BY_ID_SQL.format(placeholders=",".join("?" * len(ids))), ids
+        ).fetchall()
+    by_id = {int(row["id"]): row for row in rows}
+    return [_suggestion_card(by_id[i]).dto for i in ids if i in by_id]
 
 
 # ── 无人值守运行 ──────────────────────────────────────────────────────────────

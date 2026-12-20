@@ -52,6 +52,7 @@ import {
 import { handOffRowFocus, useTodayShortcuts } from './useTodayShortcuts'
 import { useTodaySections } from './useTodaySections'
 import { TodayNeedsMe } from './workbench/TodayNeedsMe'
+import { QuickAddButton } from './assistant/QuickAddButton'
 
 /** 牌堆读全部待办：和 `useTodaySections` 里的计数读同一份缓存。 */
 const ALL_DECISIONS = {}
@@ -355,6 +356,7 @@ export function TodaySurface(): React.ReactElement {
                         count={view.count}
                         selected={section === view.id}
                         failed={failed.includes(view.id)}
+                        action={view.id === 'decide' ? <QuickAddButton /> : undefined}
                       />
                       {view.id === 'decide' && (
                         <TodayNeedsMe deck={deck} deckRootRef={deckRootRef} nowMs={nowMs} />
@@ -494,13 +496,16 @@ function SectionHeader({
   id,
   count,
   selected,
-  failed
+  failed,
+  action
 }: {
   id: TodaySectionId
   count: number
   selected: boolean
   /** 这一节的数据没读出来：计数不可信，换成失败标。 */
   failed: boolean
+  /** 标题行最右侧的入口（「需要我」的快速添加）。 */
+  action?: React.ReactNode
 }): React.ReactElement {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
@@ -523,6 +528,7 @@ function SectionHeader({
           {t(id === 'reply' ? 'today.replyThreadCount' : 'today.groupCount', { count })}
         </span>
       ) : null}
+      {action}
     </div>
   )
 }

@@ -282,6 +282,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_ProactiveStatusData_: SuccessEnvelopeProactiveStatusData
   SuccessEnvelope_PromptContentData_: SuccessEnvelopePromptContentData
   SuccessEnvelope_PromptInfoData_: SuccessEnvelopePromptInfoData
+  SuccessEnvelope_QuickAddData_: SuccessEnvelopeQuickAddData
   SuccessEnvelope_RemoteImageGrantData_: SuccessEnvelopeRemoteImageGrantData
   SuccessEnvelope_ReplySuggestionResult_: SuccessEnvelopeReplySuggestionResult
   SuccessEnvelope_ReportAgentConfigData_: SuccessEnvelopeReportAgentConfigData
@@ -6876,6 +6877,29 @@ export interface PromptInfoData {
   slot: string
   path: string
   exists: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeQuickAddData {
+  status?: 'success'
+  schema_version?: number
+  data: QuickAddData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 快速添加的结果（契约 9.4）。``items`` 是这次建出的建议对应的 start 卡，形状和
+ * ``GET /api/decisions`` 的一致；``fallback`` 为真时是按行拆的。同一个幂等键重放时原样返回
+ * 上一次的结果。
+ */
+export interface QuickAddData {
+  run_id: number | null
+  fallback: boolean
+  fallback_reason: ('model_failed' | 'model_output_invalid') | null
+  items: DecisionItemDto[]
+  minItems?: 0
   [k: string]: unknown
 }
 export interface SuccessEnvelopeRemoteImageGrantData {

@@ -1,4 +1,5 @@
 import agents from './agents.json'
+import assistant from './assistant.json'
 import calendar from './calendar.json'
 import chat from './chat.json'
 import contacts from './contacts.json'
@@ -20,7 +21,8 @@ const common: typeof core &
   typeof calendar &
   typeof library &
   typeof teams &
-  typeof decisions = {
+  typeof decisions &
+  typeof assistant = {
   ...core,
   ...email,
   ...settings,
@@ -31,7 +33,8 @@ const common: typeof core &
   ...calendar,
   ...library,
   ...teams,
-  ...decisions
+  ...decisions,
+  ...assistant
 }
 
 export default common

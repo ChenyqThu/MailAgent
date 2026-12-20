@@ -1,0 +1,21 @@
+{
+  "assistant": {
+    "quickAdd": {
+      "open": "Quick add",
+      "inputLabel": "Things to add",
+      "placeholder": "One task per line, or just write a paragraph",
+      "submit": "Split into tasks",
+      "submitting": "Splitting",
+      "failed": "Couldn't split into tasks. The text is still there.",
+      "fallback": "The assistant couldn't split this, so it was split by line",
+      "empty": "Nothing to do was found",
+      "resultLabel": "Split tasks",
+      "started": "Started",
+      "startFailed": "Couldn't start this one",
+      "startAll": "Start all",
+      "startAllDone": "{count, plural, one {Started # task} other {Started # tasks}}",
+      "startAllPartial": "Started {ok}, {failed} couldn't start",
+      "done": "Done"
+    }
+  }
+}

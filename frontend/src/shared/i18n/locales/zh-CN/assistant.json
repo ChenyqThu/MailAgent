@@ -1,0 +1,21 @@
+{
+  "assistant": {
+    "quickAdd": {
+      "open": "快速添加",
+      "inputLabel": "要添加的事",
+      "placeholder": "一行一件事，或者直接写一段话",
+      "submit": "拆成任务",
+      "submitting": "正在拆分",
+      "failed": "没能拆成任务，写好的内容还在",
+      "fallback": "助手没能拆分，已按行拆开",
+      "empty": "没有拆出要做的事",
+      "resultLabel": "拆出的任务",
+      "started": "已开始",
+      "startFailed": "没能开始这一件",
+      "startAll": "全部开始",
+      "startAllDone": "已开始 {count} 件",
+      "startAllPartial": "已开始 {ok} 件，{failed} 件没能开始",
+      "done": "完成"
+    }
+  }
+}

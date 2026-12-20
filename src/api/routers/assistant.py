@@ -1,4 +1,4 @@
-"""助手主动层的 REST 面（阶段 2 契约 9.4）：建议的三个出口、主动层设置、简报、状态、度量。
+"""助手主动层的 REST 面（阶段 2 契约 9.4）：建议的三个出口、快速添加、主动层设置、简报、状态、度量。
 
 建议的写入全部经 `MatterSuggestionService`，它自己在提交后发 `assistant.changed`，这里不再发。
 幂等以服务层由建议 id 推出的键为准（契约 4.3），``mutation.idempotency_key`` 在这三个出口上不参与。
@@ -27,10 +27,14 @@ from src.api.schemas.assistant import (
     ProactiveMetricsData,
     ProactiveSettingsDto,
     ProactiveStatusData,
+    QuickAddData,
+    QuickAddRequest,
     SuggestionMutationData,
     SuggestionStartRequest,
 )
 from src.api.schemas.matters import MutationOnly
+from src.decisions.read_model import suggestion_cards
+from src.matters.quick_add import quick_add as run_quick_add
 from src.matters.repository import MatterRepository
 from src.matters.service import Actor, MatterError
 from src.matters.suggestions import MatterSuggestionService
@@ -151,6 +155,30 @@ async def decline_suggestion(
     service: MatterSuggestionService = Depends(get_suggestion_service),
 ):
     return await _mutate(request, service.decline_suggestion, suggestion_id, actor=_USER)
+
+
+@router.post("/quick-add", response_model=SuccessEnvelope[QuickAddData])
+async def quick_add(body: QuickAddRequest, request: Request, settings=Depends(get_settings)):
+    """把一段话拆成建议。只落成建议，不执行动作；不占主动预算，暂停时照常可用（契约 10.6）。
+    ``mutation.idempotency_key`` 在这里参与重放：同键同文本原样返回，同键不同文本 409。"""
+    db_path = str(settings.sync_store_db_path)
+    try:
+        outcome = await run_quick_add(
+            db_path,
+            body.text,
+            idempotency_key=body.mutation.idempotency_key,
+            now_ms=_now_ms(),
+        )
+    except MatterError as exc:
+        raise APIError(exc.code, exc.message, source="sqlite") from exc
+    items = await asyncio.to_thread(suggestion_cards, db_path, outcome.suggestion_ids)
+    data = {
+        "run_id": outcome.run_id,
+        "fallback": outcome.fallback,
+        "fallback_reason": outcome.fallback_reason,
+        "items": items,
+    }
+    return success_payload(data, request=request, source="sqlite")
 
 
 @router.get("/settings", response_model=SuccessEnvelope[ProactiveSettingsDto])
