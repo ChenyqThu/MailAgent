@@ -278,7 +278,7 @@
 
 **快速通道**（`fast_lane=1`，3.4 立即分诊）：信号进 `queued` 时，满足下面任一条：
 
-- 邮件：`direct_to_me` 为真，且（`importance_high` 为真，或 `core_stakeholder_matter_ids` 非空，或 `p0_matter_ids` 非空）。
+- 邮件：`direct_to_me` 为真，发件人认识（`stakeholder_matter_ids` 非空，即发件人是某个进行中事项的干系人），且（`importance_high` 为真，或 `core_stakeholder_matter_ids` 非空，或 `p0_matter_ids` 非空）。「直接发给我」和邮件头里的重要性都是发件人自己能控制的，陌生人不能凭这两样触发一次立即的模型调用；陌生人的直接来信照旧由 E6 放行，进普通队列成批分诊。
 - Teams：`teams_trigger_reason` 是 `mention` 或 `direct_message`，且（`importance_high` 为真或 `p0_matter_ids` 非空）。
 
 规则只决定「要不要问模型」和「能不能判等不了」（3.6 第 8 条），不产出建议。
@@ -402,7 +402,7 @@ UNTRUSTED_TEAMS_MESSAGE_END
 }
 ```
 
-**校验**（`validate_triage_output(raw, batch, catalog, facts_by_id, *, suggestions_today)`，纯函数，逐条按顺序；`suggestions_today` 是当天分诊已经新建的建议条数，由调用方按设置时区的本地日数好）：
+**校验**（`validate_triage_output(raw, batch, catalog, facts_by_id, *, source_kinds, suggestions_today)`，纯函数，逐条按顺序；`suggestions_today` 是当天分诊已经新建的建议条数，由调用方按设置时区的本地日数好）：
 
 | 步 | 判据 | 不满足时 |
 |---|---|---|
@@ -413,7 +413,7 @@ UNTRUSTED_TEAMS_MESSAGE_END
 | 5 | `attach`、`suggest_task` 的 `matter_public_id` 在本次的事项目录里，且落库时事项仍是进行中 | 判定改为 `ignore`，`downgrade_code='invalid_matter_ref'` |
 | 6 | `suggest_task` 有非空 `title`；`suggest_matter` 有非空 `new_matter_title`（缺失时用 `title`，两者都空不成立） | 判定改为 `ignore`，`downgrade_code='empty_title'` |
 | 7 | `confidence` 是 0 到 1 的数（越界截断，缺失按 0.5） | — |
-| 8 | `urgency='now'` 只在这组信号里至少一条的事实有 `direct_to_me`、`mention`、`importance_high` 之一为真，或命中核心干系人、`p0` 事项 | 改为 `today`，`downgrade_code='urgency_capped'` |
+| 8 | `urgency='now'` 只在这组信号里至少一条满足它那个来源的条件时保留。邮件：发件人认识（`stakeholder_matter_ids` 非空），并且 `direct_to_me`、`importance_high`、核心干系人、`p0` 事项之一成立。Teams：`direct_to_me`、`mention`、`importance_high` 之一为真，或 `p0` 事项。来源由调用方按信号 id 传入（`source_kinds`），不在映射里的按邮件的口径判 | 改为 `today`，`downgrade_code='urgency_capped'` |
 | 9 | `suggest_task`、`suggest_matter` 的 `confidence` 不低于 0.6（`TRIAGE_MIN_SUGGEST_CONFIDENCE`） | 有合法事项编号的改为 `attach`，否则改为 `ignore`；`downgrade_code='low_confidence'` |
 | 10 | 当天分诊新建的建议不超过 10 条（`TRIAGE_MAX_NEW_SUGGESTIONS_PER_DAY`，按本地日数 `found_by='triage'` 的行） | 同第 9 步的降法，`downgrade_code='daily_cap'` |
 | 11 | 本批里没有出现在任何结果里的信号 | 留在 `queued`，`attempts+1` |

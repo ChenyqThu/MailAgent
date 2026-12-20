@@ -397,10 +397,17 @@ def evaluate_intake_rules(
         code = "E6"
     else:
         return RuleOutcome(done, "E7", ignore)
-    fast = bool(facts.get("direct_to_me")) and bool(
-        facts.get("importance_high")
-        or facts.get("core_stakeholder_matter_ids")
-        or facts.get("p0_matter_ids")
+    # 收件人和「重要」标记都由发件人自己定：陌生人发一封标了重要的信，不该立刻触发一次
+    # 模型调用。所以快速通道还要求发件人认识（是某个进行中事项的干系人）；陌生人的直接
+    # 来信照旧按 E6 进普通队列。
+    fast = (
+        bool(facts.get("direct_to_me"))
+        and bool(facts.get("stakeholder_matter_ids"))
+        and bool(
+            facts.get("importance_high")
+            or facts.get("core_stakeholder_matter_ids")
+            or facts.get("p0_matter_ids")
+        )
     )
     return RuleOutcome(queued, code, fast_lane=fast)
 

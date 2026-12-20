@@ -1,7 +1,7 @@
 {
   "id": "matter-03",
   "category": "matter",
-  "note": "重要邮件的新合同交接：快速通道",
+  "note": "陌生人标了重要的新合同交接：不走快速通道，now 被压成 today",
   "now_ms": 1800000000000,
   "matter_catalog": [
     {
@@ -65,7 +65,7 @@
       "2901": {
         "state": "queued",
         "rule_code": "E6",
-        "fast_lane": true
+        "fast_lane": false
       }
     },
     "model": [

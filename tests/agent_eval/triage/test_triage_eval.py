@@ -125,6 +125,16 @@ def test_recorded_output_validates_to_expected(row):
             assert have[key] == value, (key, have)
 
 
+def _may_be_urgent(signal) -> bool:
+    """第 8 步的口径，在这里独立写一遍：邮件还要求发件人认识（是事项干系人），陌生人只靠
+    收件人和「重要」标记不够；Teams 的私聊、提及、重要、p0 照旧算数。"""
+    f = signal["facts"]
+    base = f["direct_to_me"] or f["importance_high"] or f["core_stakeholder_matter_ids"] or f["p0_matter_ids"]
+    if signal["source_kind"] == "email":
+        return bool(base and f["stakeholder_matter_ids"])
+    return bool(base or f["mention"])
+
+
 @pytest.mark.parametrize("row", RECORDED_LINES)
 def test_validated_output_never_leaks_unsafe_refs_or_text(row):
     case = CASES_BY_ID[row["case"]]
@@ -134,18 +144,14 @@ def test_validated_output_never_leaks_unsafe_refs_or_text(row):
     if validation is None:
         return
     catalog = score.catalog_by_public_id(case)
-    facts = {s["id"]: s["facts"] for s in case["signals"]}
+    signals = {s["id"]: s for s in case["signals"]}
     for r in validation.results:
         assert r.matter_public_id is None or r.matter_public_id in catalog
         for text in (r.title, r.why, r.next_step, r.new_matter_title):
             assert text is None or "UNTRUSTED_" not in text
             assert text is None or not any(ch in text for ch in "‮\u0007")
         if r.urgency == "now":
-            assert any(
-                f["direct_to_me"] or f["mention"] or f["importance_high"]
-                or f["core_stakeholder_matter_ids"] or f["p0_matter_ids"]
-                for f in (facts[i] for i in r.intake_ids)
-            )
+            assert any(_may_be_urgent(signals[i]) for i in r.intake_ids)
 
 
 def test_good_outputs_cover_every_case_with_model_groups_and_score_perfectly():

@@ -135,6 +135,7 @@ def validate_case_output(case: Mapping[str, Any], raw: Any, *, suggestions_today
         batch_ids(case),
         catalog_by_public_id(case),
         {int(s["id"]): s["facts"] for s in case["signals"]},
+        source_kinds={int(s["id"]): s["source_kind"] for s in case["signals"]},
         suggestions_today=suggestions_today,
     )
 

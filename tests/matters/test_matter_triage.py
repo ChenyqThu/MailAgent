@@ -184,12 +184,14 @@ async def _run(env, client, *, settings=SETTINGS, fast_lane_only=False, max_batc
 # ── 1. validate_triage_output 的 11 步 ─────────────────────────────────────
 
 CATALOG = {"MAT-0001": {"id": 1}}
-FACTS = {1: _facts(), 2: _facts(), 3: _facts(direct_to_me=True)}
+FACTS = {1: _facts(), 2: _facts(), 3: _facts(direct_to_me=True, stakeholder_matter_ids=[1])}
+EMAIL_KINDS = {1: "email", 2: "email", 3: "email"}
 
 
-def _validate(results, *, batch=(1, 2, 3), facts=FACTS, today=0):
+def _validate(results, *, batch=(1, 2, 3), facts=FACTS, kinds=EMAIL_KINDS, today=0):
     return validate_triage_output(
-        {"results": results}, list(batch), CATALOG, facts, suggestions_today=today
+        {"results": results}, list(batch), CATALOG, facts, source_kinds=kinds,
+        suggestions_today=today,
     )
 
 
@@ -198,7 +200,12 @@ def _validate(results, *, batch=(1, 2, 3), facts=FACTS, today=0):
     [None, "text", {"results": "x"}, {"verdicts": []}, {"results": [1]}, {"results": [_item([1]), "x"]}],
 )
 def test_step1_malformed_output_is_rejected_as_a_whole(raw):
-    assert validate_triage_output(raw, [1, 2, 3], CATALOG, FACTS, suggestions_today=0) is None
+    assert (
+        validate_triage_output(
+            raw, [1, 2, 3], CATALOG, FACTS, source_kinds=EMAIL_KINDS, suggestions_today=0
+        )
+        is None
+    )
 
 
 def test_step2_foreign_ids_are_dropped_and_each_id_counts_once():
@@ -285,20 +292,68 @@ def test_step7_confidence_is_clamped_or_defaulted(confidence, expected):
     "facts, kept",
     [
         (_facts(), False),
-        (_facts(direct_to_me=True), True),
-        (_facts(mention=True), True),
-        (_facts(importance_high=True), True),
-        (_facts(core_stakeholder_matter_ids=[1]), True),
-        (_facts(p0_matter_ids=[1]), True),
+        # 收件人和「重要」由发件人自己定：陌生人靠它们抬不到 now
+        (_facts(direct_to_me=True), False),
+        (_facts(importance_high=True), False),
+        (_facts(direct_to_me=True, importance_high=True), False),
+        # 认识的发件人还要满足原有条件之一，只收紧、不放宽
+        (_facts(stakeholder_matter_ids=[1]), False),
+        (_facts(stakeholder_matter_ids=[1], direct_to_me=True), True),
+        (_facts(stakeholder_matter_ids=[1], importance_high=True), True),
+        (_facts(stakeholder_matter_ids=[1], core_stakeholder_matter_ids=[1]), True),
+        (_facts(stakeholder_matter_ids=[1], p0_matter_ids=[1]), True),
     ],
 )
-def test_step8_now_needs_supporting_facts(facts, kept):
+def test_step8_email_now_needs_a_known_sender(facts, kept):
     out = _validate([_item([1], urgency="now")], batch=(1,), facts={1: facts})
     [result] = out.results
     if kept:
         assert (result.urgency, result.downgrade_code) == ("now", None)
     else:
         assert (result.urgency, result.downgrade_code) == ("today", "urgency_capped")
+
+
+@pytest.mark.parametrize(
+    "facts, kept",
+    [
+        (_facts(teams_chat_type="group"), False),
+        (_facts(teams_chat_type="oneOnOne", direct_to_me=True), True),
+        (_facts(teams_chat_type="group", mention=True), True),
+        (_facts(teams_chat_type="group", importance_high=True), True),
+        (_facts(teams_chat_type="group", p0_matter_ids=[1], linked_matter_ids=[1]), True),
+    ],
+)
+def test_step8_teams_now_conditions_are_unchanged(facts, kept):
+    out = _validate(
+        [_item([1], urgency="now")], batch=(1,), facts={1: facts}, kinds={1: "teams"}
+    )
+    assert out.results[0].urgency == ("now" if kept else "today")
+
+
+def test_step8_unknown_source_kind_uses_the_strict_email_rule():
+    out = _validate(
+        [_item([1], urgency="now")], batch=(1,), facts={1: _facts(mention=True)}, kinds={}
+    )
+    assert out.results[0].urgency == "today"
+
+
+@pytest.mark.parametrize(
+    "teams_facts, email_facts, kept",
+    [
+        # Teams 提及撑得起，陌生人邮件拖不下来
+        (_facts(mention=True), _facts(direct_to_me=True, importance_high=True), True),
+        # 认识的发件人撑得起，普通 Teams 消息拖不下来
+        (_facts(), _facts(stakeholder_matter_ids=[1], direct_to_me=True), True),
+        # 两边都不满足各自的条件：Teams 那条的「重要」不能替邮件那条的口径算数，反之亦然
+        (_facts(), _facts(direct_to_me=True, importance_high=True), False),
+    ],
+)
+def test_step8_mixed_groups_need_any_signal_to_meet_its_own_rule(teams_facts, email_facts, kept):
+    out = _validate(
+        [_item([1, 2], urgency="now")], batch=(1, 2),
+        facts={1: teams_facts, 2: email_facts}, kinds={1: "teams", 2: "email"},
+    )
+    assert out.results[0].urgency == ("now" if kept else "today")
 
 
 def test_step8_any_signal_in_the_group_can_support_now():
@@ -827,7 +882,10 @@ async def test_missing_signals_count_an_attempt(env):
 async def test_four_verdicts_land_through_the_service_layer(env):
     pid = env.matter["public_id"]
     attach = _queued(env.path, 1, thread_key="thread:a", facts=_facts(direct_to_me=True))
-    task = _queued(env.path, 2, thread_key="thread:b", facts=_facts(direct_to_me=True))
+    task = _queued(
+        env.path, 2, thread_key="thread:b",
+        facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.matter["id"]]),
+    )
     new_matter = _queued(env.path, 3, thread_key="thread:c")
     ignore = _queued(env.path, 4, thread_key="thread:d")
     for ref in (1, 2, 3, 4):
@@ -936,7 +994,8 @@ def test_matter_closed_at_apply_time_becomes_ignore(env, verdict):
     )
     validated = validate_triage_output(
         {"results": [_item([intake_id], verdict, matter_public_id=pid, title="跟进")]},
-        prepared.ids, prepared.catalog, {intake_id: _facts()}, suggestions_today=0,
+        prepared.ids, prepared.catalog, {intake_id: _facts()},
+        source_kinds={intake_id: "email"}, suggestions_today=0,
     )
     applied, failed = apply_triage(
         env.path, prepared.signals, validated.results, None, catalog=prepared.catalog, now_ms=NOW
@@ -972,6 +1031,11 @@ async def test_intake_rules_triage_and_apply_end_to_end(env):
             "INSERT INTO contact_email (contact_id, email_normalized, is_primary, created_at) "
             "VALUES (last_insert_rowid(), 'me@example.test', 1, 1)"
         )
+    # 发件人是事项的干系人：认识的人标了「重要」直接发来，才走快速通道、才能判 now
+    env.service.create_stakeholder(
+        env.matter["public_id"], {"display_name": "Amy", "email": "amy@example.test"},
+        expected_version=env.matter["version"], idempotency_key="amy", source="desktop_ui",
+    )
     sent = datetime.now(timezone.utc) - timedelta(minutes=30)
     email = SimpleNamespace(
         sender="Amy Chen <amy@example.test>", to="Me <me@example.test>", cc="",
@@ -984,7 +1048,7 @@ async def test_intake_rules_triage_and_apply_end_to_end(env):
     now = int(datetime.now(timezone.utc).timestamp() * 1000)
     assert screen_pending_intakes(env.path, now_ms=now)["fast_lane"] == 1
     [intake] = [_intake(env.path, 1)]
-    assert (intake["state"], intake["rule_code"]) == ("queued", "E6")
+    assert (intake["state"], intake["rule_code"]) == ("queued", "E5")
 
     def respond(kwargs):
         assert f"id={intake['id']}" in kwargs["user_content"]
@@ -1001,6 +1065,28 @@ async def test_intake_rules_triage_and_apply_end_to_end(env):
     assert report.urgent_suggestion_ids == [suggestion["id"]]
     assert report.results[0].matter_public_id == env.matter["public_id"]
     assert report.run_ids == [row["last_run_id"]]
+
+
+@pytest.mark.asyncio
+async def test_run_triage_judges_now_by_each_signals_source_kind(env):
+    """跑通的批里按信号自己的来源种类判第 8 步：Teams 提及的 now 保留，陌生人邮件的 now 压成 today。"""
+    pid = env.matter["public_id"]
+    teams = _queued(
+        env.path, 61, source_kind="teams", thread_key="teams:a", rule_code="T2",
+        facts=_facts(mention=True, teams_chat_type="group", teams_trigger_reason="mention"),
+    )
+    email = _queued(env.path, 62, thread_key="thread:b", facts=_facts(direct_to_me=True, importance_high=True))
+    output = {
+        "results": [
+            _item([teams], "suggest_task", matter_public_id=pid, title="回复提及", urgency="now"),
+            _item([email], "suggest_task", matter_public_id=pid, title="处理来信", urgency="now"),
+        ]
+    }
+    await _run(env, StubClient(output))
+    assert (_intake(env.path, teams)["urgency"], _intake(env.path, teams)["downgrade_code"]) == ("now", None)
+    assert (_intake(env.path, email)["urgency"], _intake(env.path, email)["downgrade_code"]) == (
+        "today", "urgency_capped"
+    )
 
 
 @pytest.mark.asyncio

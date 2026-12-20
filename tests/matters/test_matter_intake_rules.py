@@ -136,12 +136,15 @@ def test_e7_everything_else_is_ignored():
 @pytest.mark.parametrize(
     "facts, fast",
     [
-        ({"importance_high": True}, True),
+        ({"importance_high": True, "stakeholder_matter_ids": [2]}, True),
         ({"core_stakeholder_matter_ids": [2], "stakeholder_matter_ids": [2]}, True),
-        ({"p0_matter_ids": [4]}, True),
+        ({"p0_matter_ids": [4], "stakeholder_matter_ids": [4]}, True),
+        ({"stakeholder_matter_ids": [2]}, False),
         ({}, False),
         # 快速通道要求直接发给我
         ({"direct_to_me": False, "importance_high": True, "stakeholder_matter_ids": [2]}, False),
+        # 陌生人：收件人和「重要」都由发件人自己定，不够进快速通道
+        ({"importance_high": True}, False),
     ],
 )
 def test_email_fast_lane(facts, fast):
@@ -216,18 +219,29 @@ def _row(path, intake_id: int) -> dict:
         return dict(conn.execute("SELECT * FROM matter_intake WHERE id=?", (intake_id,)).fetchone())
 
 
+def test_stranger_marked_important_is_queued_but_not_fast():
+    outcome = _email(_email_facts(importance_high=True))
+    assert (outcome.state, outcome.rule_code, outcome.fast_lane) == ("queued", "E6", False)
+
+
+def test_known_sender_marked_important_takes_the_fast_lane():
+    outcome = _email(_email_facts(importance_high=True, stakeholder_matter_ids=[2]))
+    assert (outcome.state, outcome.rule_code, outcome.fast_lane) == ("queued", "E5", True)
+
+
 def test_screen_writes_rule_results_and_leaves_e0_pending(db):
     matter = MatterService(MatterRepository(db)).create_matter(
         {"title": "订阅线程"}, idempotency_key="m", source="desktop_ui"
     )["matter"]
     attach = _insert(db, 1, _email_facts(thread_subscribed_matter_ids=[matter["id"]]))
     waiting = _insert(db, 2, _email_facts(llm_expected=True), created_at=NOW - 1000)
-    fast = _insert(db, 3, _email_facts(importance_high=True))
+    fast = _insert(db, 3, _email_facts(importance_high=True, stakeholder_matter_ids=[matter["id"]]))
+    stranger = _insert(db, 5, _email_facts(importance_high=True))
     ignored = _insert(db, 4, _email_facts(direct_to_me=False))
 
     counts = screen_pending_intakes(db, now_ms=NOW)
 
-    assert counts == {"done": 2, "queued": 1, "fast_lane": 1, "waiting": 1}
+    assert counts == {"done": 2, "queued": 2, "fast_lane": 1, "waiting": 1}
     row = _row(db, attach)
     assert (row["state"], row["rule_code"], row["verdict"], row["verdict_by"], row["matter_id"]) == (
         "done", "E1", "attach", "rule", matter["id"]
@@ -236,8 +250,9 @@ def test_screen_writes_rule_results_and_leaves_e0_pending(db):
     assert _row(db, waiting)["state"] == "pending"
     row = _row(db, fast)
     assert (row["state"], row["rule_code"], row["fast_lane"], row["verdict"], row["decided_at"]) == (
-        "queued", "E6", 1, None, None
+        "queued", "E5", 1, None, None
     )
+    assert (_row(db, stranger)["state"], _row(db, stranger)["fast_lane"]) == ("queued", 0)
     assert (_row(db, ignored)["state"], _row(db, ignored)["verdict"]) == ("done", "ignore")
 
 

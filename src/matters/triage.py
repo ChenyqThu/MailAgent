@@ -170,14 +170,23 @@ class TriageValidation:
     missing: tuple[int, ...]
 
 
-def _may_be_urgent(facts: Mapping[str, Any]) -> bool:
-    return bool(
+def _may_be_urgent(source_kind: Optional[str], facts: Mapping[str, Any]) -> bool:
+    """这条信号的事实能不能撑起「等不了」（第 8 步）。
+
+    邮件在原有条件（直接发给我、标了重要、核心干系人、p0 事项）之上还要求发件人认识
+    （是某个进行中事项的干系人）：收件人和「重要」标记都由发件人自己定，陌生人靠它们
+    不能把结果抬成 now。Teams 的私聊、提及来自登录的组织内账号，条件不变。来源不明的
+    按邮件的严格口径判。
+    """
+    signals = bool(
         facts.get("direct_to_me")
-        or facts.get("mention")
         or facts.get("importance_high")
         or facts.get("core_stakeholder_matter_ids")
         or facts.get("p0_matter_ids")
     )
+    if source_kind != MatterIntakeSourceKind.TEAMS.value:
+        return signals and bool(facts.get("stakeholder_matter_ids"))
+    return signals or bool(facts.get("mention"))
 
 
 def validate_triage_output(
@@ -186,12 +195,14 @@ def validate_triage_output(
     catalog: Mapping[str, Any],
     facts_by_id: Mapping[int, Mapping[str, Any]],
     *,
+    source_kinds: Mapping[int, str],
     suggestions_today: int,
 ) -> Optional[TriageValidation]:
     """按契约 3.6 的 11 步逐条校验模型输出。纯函数。
 
     ``batch`` 是本批信号 id；``catalog`` 的键是本次事项目录里的 `public_id`；
-    ``suggestions_today`` 是当天分诊已经新建的建议条数（第 10 步）。
+    ``source_kinds`` 是每条信号的来源种类（`email` / `teams`，第 8 步按它分口径；
+    规则事实里没有这个键）；``suggestions_today`` 是当天分诊已经新建的建议条数（第 10 步）。
     第 1 步不过（不是 ``{"results": [对象, …]}``）返回 None，调用方把整批记为
     `E_OUTPUT_INVALID`。一个结果只带一个降级码：取最先发生的那一个。
     """
@@ -246,7 +257,7 @@ def validate_triage_output(
         confidence = min(1.0, max(0.0, float(confidence)))
         # 第 8 步：「等不了」要有事实撑着。
         if urgency == MatterUrgencyHint.NOW.value and not any(
-            _may_be_urgent(facts_by_id.get(i) or {}) for i in ids
+            _may_be_urgent(source_kinds.get(i), facts_by_id.get(i) or {}) for i in ids
         ):
             urgency = MatterUrgencyHint.TODAY.value
             downgrade = downgrade or DOWNGRADE_URGENCY_CAPPED
@@ -898,6 +909,7 @@ def _finish_batch(
         prepared.ids,
         prepared.catalog,
         facts_by_id,
+        source_kinds={int(s["id"]): str(s["source_kind"]) for s in prepared.signals},
         suggestions_today=prepared.suggestions_today,
     )
     if validated is None:

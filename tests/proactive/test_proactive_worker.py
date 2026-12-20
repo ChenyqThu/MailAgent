@@ -331,8 +331,8 @@ async def test_queued_signals_prevent_a_skip(env):
 @pytest.mark.asyncio
 async def test_check_in_sends_one_summary_for_several_findings(env):
     _brief_already_done(env)
-    a = _intake(env, facts=_facts(direct_to_me=True))
-    b = _intake(env, facts=_facts(direct_to_me=True))
+    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
+    b = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts.update({a: _urgent_task(env, title="回复法务"), b: _urgent_task(env, title="签字")})
     await _tick(env, "11:30")
     [run] = _runs(env, "check_in")
@@ -353,7 +353,7 @@ async def test_check_in_sends_one_summary_for_several_findings(env):
 @pytest.mark.asyncio
 async def test_notified_suggestions_are_not_picked_again(env):
     _brief_already_done(env)
-    a = _intake(env, facts=_facts(direct_to_me=True))
+    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts[a] = _urgent_task(env)
     await _tick(env, "11:30")
     _intake(env)  # 水位变了，查看会运行
@@ -369,7 +369,7 @@ async def test_notified_suggestions_are_not_picked_again(env):
 async def test_check_in_over_the_limit_is_deferred_but_still_marked(env):
     _brief_already_done(env)
     _settings(env, daily_notification_limit=0)
-    a = _intake(env, facts=_facts(direct_to_me=True))
+    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts[a] = _urgent_task(env)
     await _tick(env, "11:30")
     [run] = _runs(env, "check_in")
@@ -381,7 +381,7 @@ async def test_check_in_over_the_limit_is_deferred_but_still_marked(env):
 @pytest.mark.asyncio
 async def test_check_in_killed_before_its_row_is_redone_without_a_second_notification(env, monkeypatch):
     _brief_already_done(env)
-    a = _intake(env, facts=_facts(direct_to_me=True))
+    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts[a] = _urgent_task(env)
     original = env.worker._record_slot
     armed = {"on": True}
@@ -480,11 +480,11 @@ async def test_core_stakeholder_judged_ignore_gets_no_direct(env):
 @pytest.mark.asyncio
 async def test_suggestion_already_notified_by_a_check_in_gets_no_direct_on_merge(env):
     _brief_already_done(env)
-    first = _intake(env, facts=_facts(direct_to_me=True), thread_key="thread:quote")
+    first = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]), thread_key="thread:quote")
     env.client.verdicts[first] = _urgent_task(env, matter=env.p1, title="回复报价")
     await _tick(env, "11:30")  # 日间查看分诊并汇总通知，写 notified_at
     assert [r["output"]["delivery"] for r in _runs(env, "check_in")] == ["sent"]
-    later = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True), thread_key="thread:quote")
+    later = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]), thread_key="thread:quote")
     env.client.verdicts[later] = _urgent_task(env, matter=env.p1, title="回复报价")
     await _tick(env, "11:40")  # 快速通道把新信号并进同一条建议，结果仍是 now
     [suggestion] = _rows(env, "SELECT intake_count, urgency FROM matter_suggestion")
@@ -515,7 +515,7 @@ async def test_due_within_two_hours_once_per_due_time(env):
 @pytest.mark.asyncio
 async def test_fast_lane_urgent_suggestion_is_delivered_once(env):
     _brief_already_done(env)
-    urgent = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True))
+    urgent = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]))
     env.client.verdicts[urgent] = _urgent_task(env, matter=env.p1, title="今天内回复报价")
     await _tick(env, "10:00")
     [run] = _runs(env, "direct")
@@ -533,7 +533,11 @@ async def test_one_result_matching_several_rules_gets_one_notification(env):
     _brief_already_done(env)
     both = _intake(
         env, fast_lane=1,
-        facts=_facts(direct_to_me=True, core_stakeholder_matter_ids=[env.p0["id"]]),
+        facts=_facts(
+            direct_to_me=True,
+            stakeholder_matter_ids=[env.p0["id"]],
+            core_stakeholder_matter_ids=[env.p0["id"]],
+        ),
     )
     env.client.verdicts[both] = _urgent_task(env)
     await _tick(env, "10:00")
@@ -546,7 +550,7 @@ async def test_one_result_matching_several_rules_gets_one_notification(env):
 
 @pytest.mark.asyncio
 async def test_direct_off_hours_is_deferred_by_zone(env):
-    urgent = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True))
+    urgent = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]))
     env.client.verdicts[urgent] = _urgent_task(env, matter=env.p1)
     await _tick(env, "19:00")
     [run] = _runs(env, "direct")
@@ -631,13 +635,13 @@ async def test_a_full_workday_and_the_next_morning(env):
     await _tick(env, "08:31")
     assert len(_runs(env, "brief")) == 1 and "brief" in env.events
 
-    fast = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True), thread_key="thread:renewal")
+    fast = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]), thread_key="thread:renewal")
     env.client.verdicts[fast] = _urgent_task(env, title="确认续签价格")
     await _tick(env, "10:00")  # 直达：第 2 条
 
     for slot, title in (("11:30", "回复法务意见"), ("14:00", "安排签字"), ("16:30", "寄出原件")):
         env.clock.now = at(slot) - 60_000
-        signal = _intake(env, facts=_facts(direct_to_me=True))
+        signal = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]))
         env.client.verdicts[signal] = _urgent_task(env, matter=env.p1, title=title)
         await _tick(env, slot)  # 查看：第 3、4 条；第三次超上限
     await _tick(env, "18:00")
