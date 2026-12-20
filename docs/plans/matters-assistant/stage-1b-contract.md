@@ -364,7 +364,8 @@
 
 - 派发不属于这件事项：404 `E_CHILD_NOT_FOUND`。
 - `job_id` 不等于派发当前的 `async_job_id`（`src/matters/service_dispatch.py:436`、`:858-898`）：409 `E_INVALID_STATE`。
-- `start` 时派发不是 `running`：409 `E_INVALID_STATE`。`end` 只要求这一行存在、任务号对得上，派发已经结束也接受，免得最后一次调用的结束因为运行先收尾而丢掉。
+- `start` 时派发不是 `running`：409 `E_INVALID_STATE`。`end` 只要求这一行存在、任务号对得上，派发已经结束也接受，免得最后一次调用的结束因为运行先收尾而丢掉。行不存在、派发也已不在执行中的 `end`：409 `E_INVALID_STATE`，不再为收尾了的一轮新增行。
+- `start` 没带 `tool_name`、`end` 没带 `ok`：400 `E_INVALID_ARG`。`call_id` 不合字符集：422。
 - 超过每轮 200 行、重复写入：200，`{applied: false}`。
 - 成功：200，`{applied: true, seq}`；事务提交后 `safe_publish("matter.run.step", …)`（`src/events/publisher.py:161`）。
 
@@ -381,7 +382,7 @@
 | `dispatch_state` | 派发的七个状态之一 | 否 | 后端，服务端 CAS 推进 |
 | `outcome` | `'queued' \| 'running' \| 'completed' \| 'awaiting_input' \| 'failed' \| 'stopped'` | 否 | 由 `dispatch_state` 推出：`proposed`、`done` 为 `completed`，`canceled` 为 `stopped`，其余同名 |
 | `error_code` | `str` | 是 | 派发的 `error_json.code`，后端写入 |
-| `started_at_ms`、`ended_at_ms` | `int` | 是 | 后端 |
+| `started_at_ms`、`ended_at_ms` | `int` | 是 | 后端。`started_at_ms` 取这一轮最早一步的开始时刻，没有步骤时为空；`ended_at_ms` 在排队中、执行中时为空，否则取派发的 `ended_at`，没有就取 `updated_at` |
 | `seq` | `int` | 否 | 这一轮已分配的最大序号，没有步骤时为 0 |
 | `steps[].call_id` | `str` | 否 | Gateway 转来的 SDK 调用 id，已校验字符集 |
 | `steps[].tool_name` | `str` | 否 | 模型选的工具名，已校验字符集；不是注册表里的名字时界面显示原名 |
@@ -389,7 +390,7 @@
 | `steps[].state` | `'running' \| 'done' \| 'failed' \| 'stopped'` | 否 | 行的 `state`；这一轮已不在执行（`outcome` 不是 `running`）时，`running` 读成 `stopped` |
 | `steps[].started_at_ms`、`steps[].duration_ms` | `int` | `duration_ms` 可空 | 后端时刻；Gateway 测的耗时 |
 
-范围：这件事项里 `ended_at IS NULL` 的派发，加上 15 分钟内结束的派发；每个派发只取 `async_job_id` 这一轮。排队中还没开跑的派发 `steps` 为空。窗口长度见 Q7。
+范围：这件事项里排队中、执行中、等回答的派发，加上本轮收尾不超过 15 分钟的派发（`proposed`、`done`、`failed`、`canceled`；收尾时刻取 `ended_at`，没有就取 `updated_at`）。每个派发只取 `async_job_id` 这一轮；没有任务号的派发（入队失败后收敛成 `failed` 的）不出现。排队中还没开跑的派发 `steps` 为空。窗口长度见 Q7。
 
 **终态不发步骤事件。** 运行收尾时，派发状态迁移已经发 `matter.item.dispatch.changed`（`service_dispatch.py:436-458`、`:461-536`、`:539-586`、`:919-948`）。前端收到后重取快照，快照里的 `outcome` 和读成 `stopped` 的步骤就是终态。这样不用改 `src/agents/run_worker.py`，也不存在「终态事件和最后一条步骤谁先到」的竞态。
 
@@ -437,6 +438,8 @@
 | `tool-output-available` | 上报 `end`，`ok: true`，带耗时；**不读 `output`** |
 | `tool-output-error`、`tool-output-denied` | 上报 `end`，`ok: false`，带耗时；不读 `errorText` |
 | `tool-input-start`、`tool-input-delta`、`tool-input-error`、`tool-approval-request` | 不上报（参数没生成完，或工具没有执行） |
+
+需要审批的工具也会先出 `tool-input-available`，所以会报一次开始、没有结束。行动项运行停在审批上时按失败收敛（`src/agents/run_worker.py:433`），这一步在快照里读成 `stopped`。行动项运行的工具面只有只读类、交付通道、网页和电脑操作，这种情况少见。
 
 **回调签名**：`RunHeadlessAgentOpts`（`agentRun.ts:118-123`）加可选的 `onToolEvent?: (e: HeadlessToolEvent) => void`，其中 `HeadlessToolEvent = { phase: 'start'; callId: string; toolName: string; input: unknown } | { phase: 'end'; callId: string; ok: boolean }`。循环里用 `try { opts.onToolEvent?.(e) } catch {}` 调用，不 `await`。
 
@@ -731,7 +734,7 @@
 默认 15 分钟。太短会让刚跑完、还没来得及看的结果在刷新后消失；太长会让这一节堆满已结束的行。
 
 **Q8 工作说明的白名单。**
-默认只登记只读检索类工具的查询参数，截到 80 个字符。参数来自模型，可能夹带邮件里的文字；按纯文本显示、只取一个字段、只取检索词，风险可控。表留空也可以，步骤只显示工具名。
+默认只登记只读检索类工具的查询参数，截到 80 个字符。参数来自模型，可能夹带邮件里的文字；按纯文本显示、只取一个字段、只取检索词，风险可控。表留空也可以，步骤只显示工具名。**已定**：登记九个只读检索工具的检索词（邮件全文、附件全文、资料库、通讯录、事项、KOS 两个、聊天记录、Teams 消息），表在 `ai-gateway/stepReporter.ts`；`web_search` 的检索词会发往外部，不登记。
 
 **Q9 侧栏圆点改成只数执行中。**
 默认改（7.4）。
