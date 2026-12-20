@@ -128,8 +128,9 @@
 - **延迟提交保持 5 秒**：`createDecisionDeckStore` 不传 `timing.answerDelayMs`，取缺省的 `MOTION_TOKENS.undo.duration`（`decisions/store.ts:84`，`lib/motion-tokens.ts:106`）。不提供 `undo` 出口，所以窗口过后不能撤销（共享层契约 3.4）。
 - **实例的创建和释放**：渲染进程开着 React StrictMode（`src/electron/renderer/main.tsx:42`）。出口目录提供 `useProductDeck(params, onOpen)`：在 effect 里创建 store、在清理函数里 `dispose()`，用 state 保存当前实例；不能在 `useState` 初始化里创建、再在清理里 `dispose`，那样开发模式下第一次卸载就把唯一的实例释放了。`reset` 只给原型和测试用，产品只用 `sync`。
 - **卸载即交出**：离开页面、切换事项时，窗口里还没交出的作答立即交给出口（`decisions/store.ts:1145-1153`）。这是共享层契约 3.6 的既定行为。出口要做到：
-  - 牌堆已释放后出口才返回的失败，用全局提示（`useToastStore`）报出来，文案沿用 `decisions.json` 的 `failedMessage`，因为牌堆已经不在屏幕上。
-  - 出口模块维护一个「已交出、还没刷新」的卡片 id 集合，`useProductDeck` 在 `sync` 之前过滤掉这些卡；对应请求结束并且 `qk.decisions` 刷新后移出。否则从「今天」页跳到事项页时，刚交出的卡会在新牌堆里再出现一次，再答一次只会拿到「已在别处处理」。
+  - 牌堆已释放后出口才返回的失败和冲突，用全局提示报出来，文案沿用 `decisions.json` 的 `failedMessage`、`conflictMessage`，因为牌堆已经不在屏幕上。冲突也要提示：用户答完就离开页面，不提示会以为答成了。
+  - 出口模块记着「已交出、还没刷新」的卡片 id 和交出它的那副牌，`useProductDeck` 在 `sync` 之前过滤掉**别的牌堆**交出的卡；请求失败时立即放行，成功或冲突时等 `qk.decisions` 刷新后放行。否则从「今天」页跳到事项页时，刚交出的卡会在新牌堆里再出现一次，再答一次只会拿到「已在别处处理」。交出它的那副牌自己不过滤：它的状态机已经记着这张卡抛出了，过滤反而会让它以为卡片从读模型里消失过（见下一条）。
+- **同一个 id 再出现**：`dispatch:{id}` 回答后同一个派发会开新一轮、可能再问一次；`signal:{id}` 改期后会回来。牌堆把「已抛出、从读模型里消失过、之后又出现」的卡当成新卡，从底部到达；读模型一直列着的卡不加回（共享层契约 3.5，1B-3 验收时补的规则）。
 - **窗口里的卡在别处被处理**：牌堆对齐时取消窗口里的作答、不调出口（`decisions/store.ts:989-991`），出口不需要处理。
 - **强制刷新或关窗**：清理函数不一定执行，窗口里的作答不会发出，等于撤销。不额外处理。
 
@@ -468,7 +469,7 @@
 ### 6.6 前端
 
 - **查询键**：`qk.matters.runSteps(publicId) = ['matters', 'run-steps', publicId]`。不挂在 `['matters', 'detail', id]` 前缀下，事项写入后的 `refreshMatter` 不会重取它，运行过程中事项被改也不会打断步骤流。在 `components/matters/` 里失效这个键要经辅助函数 `matterRunStepsKey(pid)`，不在同一行写 `qk.matters.`（`matterRefreshGate.test.ts` 的匹配规则）。
-- **首次加载**：`useMatterRunSteps(publicId)` 取 `GET .../run-steps`，用适配函数把每个快照转成 `{ run: ActivityRun, dispatchId, itemId, outcome, errorCode }`。`ActivityRun.phase`：`queued` 为 `idle`；`running` 按步骤推出；`completed`、`awaiting_input` 为 `done`；`failed` 为 `failed`；`stopped` 为 `stopped`。`summary` 按 `outcome` 和 `error_code` 取界面文案。保鲜时间 30 秒，不轮询，实时性靠 SSE。
+- **首次加载**：`useMatterRunSteps(publicId)` 取 `GET .../run-steps`，用适配函数把每个快照转成 `{ run: ActivityRun, dispatchId, itemId, outcome, errorCode }`。`ActivityRun.phase`：`queued` 为 `idle`；`running` 恒为 `running`（整轮的结局只看派发状态：一次工具调用就是一步，单个工具失败后助手通常接着做，失败只标在那一步上；SSE 归并后写回缓存前同样处理）；`completed`、`awaiting_input` 为 `done`；`failed` 为 `failed`；`stopped` 为 `stopped`。`summary` 按 `outcome` 和 `error_code` 取界面文案。保鲜时间 30 秒，不轮询，实时性靠 SSE。
 - **SSE 写缓存**：`hooks/useEventBridge.ts` 新增 `matter.run.step` 分支，**不走防抖**：
   1. 这件事项的缓存不存在（事项页没开）：忽略。
   2. 缓存里没有这个 `run_id`：让这个键失效，整份重取。
@@ -620,7 +621,9 @@
 - `expected_version`：缓存里的版本比卡片新时用缓存里的。
 - 批准类卡：选「打开」时没有任何网络请求，调用了 `requestOpenAgentSession`；没有 `session_id` 时只出提示。
 - 成功后的失效：按 2.5 的表断言失效了哪些键。
-- 卸载：牌堆释放后出口失败，出全局提示；「已交出、还没刷新」的卡不进新牌堆。
+- 卸载：牌堆释放后出口失败或冲突，出全局提示；别的牌堆「已交出、还没刷新」的卡不进新牌堆。
+- 同一个 id 再出现：派发卡回答成功、读模型去掉它之后带着新问题回来，牌堆显示新问题；读模型一直列着时不重新出现。
+- 运行中有一步失败：整轮仍是执行中，失败只标在那一步上。
 - StrictMode 下挂载两次：只有一个活着的 store，窗口里的作答只交出一次。
 - SSE 和 IPC：五个事件和 `chat:turn-persisted` 都让 `qk.decisions` 失效（经防抖）；`matter.run.step` 不让它失效。
 - 步骤缓存：`applied` 写回；`duplicate` 不变；`gap` 让键失效；缓存没有这个运行时让键失效；缓存不存在时什么都不做；写缓存是同步的（不经计时器）。

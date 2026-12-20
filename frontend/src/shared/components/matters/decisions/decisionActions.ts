@@ -1,0 +1,245 @@
+// 决策牌堆的产品出口（阶段 1B 契约第 2 节）。只实现 answer 和 setAside，按卡片的
+// answer_via.route 调用读模型指向的现有事项接口；不新建接口。
+//
+// 安全线：批准类卡片（approval_session）在这里没有任何请求路径，批准只能在会话页的现有审批卡上
+// 完成（S2）。失败只报给牌堆，不自动重试、不替用户再答一次。
+
+import type { QueryClient } from '@tanstack/react-query'
+
+import type { MattersApi } from '@shared/api/types/matter'
+import type {
+  DecisionActions,
+  DecisionCardModel,
+  DecisionChoice,
+  DecisionListData,
+  DecisionResult
+} from '@shared/decisions/types'
+import i18n from '@shared/i18n'
+import { asWriteError } from '@shared/lib/ipcErrors'
+import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
+
+import { globalAttentionKey, matterAttentionKey } from '../hooks'
+import { refreshMatter } from '../matterMutation'
+import { matterWriteErrorText } from '../matterWriteErrorText'
+
+/** 回答派发的长度上限，同后端 MATTER_ITEM_DISPATCH_ANSWER_MAX_CHARS（按字符数，不按 UTF-16 码元） */
+const ANSWER_MAX_CHARS = 4000
+
+/**
+ * 「已在别处处理、来源已没了」：撤下这张卡（契约 2.4）。
+ * 版本冲突 E_VERSION_CONFLICT 不在这里：重新取一次就能再答，按 failed 处理（Q5）。
+ */
+const CONFLICT_CODES: ReadonlySet<string> = new Set([
+  'E_UPDATE_STALE',
+  'E_UPDATE_ALREADY_REVIEWED',
+  'E_INVALID_STATE',
+  'E_MATTER_NOT_FOUND',
+  'E_CHILD_NOT_FOUND',
+  'E_NOT_FOUND'
+])
+
+/**
+ * 已交给出口、读模型还没刷新的卡片 id，值是交出它的那组出口。牌堆实例之间共用：从「今天」页
+ * 切到事项页时，刚交出的卡不能在新牌堆里再出现一次（契约 2.7）。
+ *
+ * 交出它的那副牌自己不过滤：它的状态机已经记着这张卡抛出了。要是也过滤，读模型刷新前的
+ * 一次对齐会让它以为卡片从来源里消失过，刷新后读模型仍列着这张卡（后端还没变、刷新失败）时
+ * 就会当成新卡再出现一次（共享层契约 3.5）。换了一副牌时仍有这个边角：已交出的标记在刷新
+ * 结束时放行，刷新失败、读模型仍列着这张卡，新牌堆会再显示它，再答一次得到「已在别处处理」。
+ */
+const handedOver = new Map<string, DecisionActions>()
+
+/** 去掉别的牌堆已交出、还没刷新的卡，再交给牌堆的 sync。不给 owner 时一律去掉 */
+export function withoutHandedOver(
+  cards: readonly DecisionCardModel[],
+  owner?: DecisionActions
+): DecisionCardModel[] {
+  return cards.filter((card) => {
+    const by = handedOver.get(card.id)
+    return by === undefined || by === owner
+  })
+}
+
+/** 请求失败归类：撤下（conflict）还是回到牌堆（failed） */
+export function classifyAnswerError(error: unknown): Exclude<DecisionResult, { status: 'ok' }> {
+  const { code } = asWriteError(error)
+  const message = matterWriteErrorText(error, i18n.t)
+  return code !== undefined && CONFLICT_CODES.has(code)
+    ? { status: 'conflict', message }
+    : { status: 'failed', message }
+}
+
+/**
+ * 作答那一刻的事项版本：取 qk.decisions 缓存里这张卡最新的一条；找不到再用卡片自带的。
+ * 牌堆对齐新查询结果时只比牌面、不比 dto，卡片里的版本号可能是旧的（契约 2.3）。
+ */
+function latestExpectedVersion(client: QueryClient, card: DecisionCardModel): number | null {
+  let latest: { at: number; version: number | null } | undefined
+  for (const query of client.getQueryCache().findAll({ queryKey: qk.decisions.all() })) {
+    const data = query.state.data as DecisionListData | undefined
+    const item = data?.items.find((i) => i.id === card.id)
+    if (item && (latest === undefined || query.state.dataUpdatedAt > latest.at)) {
+      latest = { at: query.state.dataUpdatedAt, version: item.answer_via.expected_version }
+    }
+  }
+  return latest !== undefined ? latest.version : (card.dto?.answer_via.expected_version ?? null)
+}
+
+interface Request {
+  send: () => Promise<unknown>
+  /** 成功后除了 qk.decisions 还要刷新的面 */
+  refresh: () => Promise<unknown>
+}
+
+const FAILED: DecisionResult = { status: 'failed' }
+
+export interface DecisionActionsDeps {
+  client: QueryClient
+  api: MattersApi
+  /** 牌堆已经释放：这之后返回的失败用全局提示报出来 */
+  isDisposed: () => boolean
+}
+
+export function createDecisionActions({
+  client,
+  api,
+  isDisposed
+}: DecisionActionsDeps): DecisionActions {
+  const release = (id: string): void => {
+    if (handedOver.get(id) === actions) handedOver.delete(id)
+  }
+  const invalidateDecisions = (): Promise<void> =>
+    client.invalidateQueries({ queryKey: qk.decisions.all() })
+
+  const refreshAttention = (pid: string): Promise<unknown> =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: globalAttentionKey() }),
+      client.invalidateQueries({ queryKey: matterAttentionKey(pid) })
+    ])
+
+  const run = async (card: DecisionCardModel, request: Request): Promise<DecisionResult> => {
+    handedOver.set(card.id, actions)
+    try {
+      await request.send()
+    } catch (error) {
+      const result = classifyAnswerError(error)
+      const refreshed = invalidateDecisions()
+      if (result.status === 'conflict') {
+        void refreshed.then(() => release(card.id))
+        if (isDisposed()) {
+          // 牌堆里这条通知和 failed 同为 warn 级；全局提示没有 warn，和 failed 一样用 toastFailure。
+          // 原因已写在标题里
+          toastFailure({
+            title: i18n.t('decisions.deck.notice.conflictMessage', {
+              title: card.title,
+              message: result.message
+            }),
+            error,
+            t: i18n.t,
+            detail: null
+          })
+        }
+        return result
+      }
+      // 失败的卡回到牌堆，不能等刷新后才放行，否则下一次对齐会把它当成已消失撤下
+      release(card.id)
+      if (isDisposed()) {
+        // 牌堆已不在屏幕上，失败改用全局提示；原因已写在标题里
+        toastFailure({
+          title: i18n.t('decisions.deck.notice.failedMessage', {
+            title: card.title,
+            message: result.message
+          }),
+          error,
+          t: i18n.t,
+          detail: null
+        })
+      }
+      return result
+    }
+    void Promise.all([invalidateDecisions(), request.refresh()]).then(() => release(card.id))
+    return { status: 'ok' }
+  }
+
+  /** 这次作答要发的请求；不发请求就直接给出结果 */
+  const requestFor = (
+    card: DecisionCardModel,
+    choice: DecisionChoice
+  ): Request | DecisionResult => {
+    const via = card.dto?.answer_via
+    const pid = via?.matter_public_id
+    if (!via || !pid) return FAILED
+    switch (via.route) {
+      case 'matter_update_review': {
+        const updateId = via.update_id
+        if (updateId === null) return FAILED
+        const expectedVersion = latestExpectedVersion(client, card)
+        const refresh = (): Promise<void> => refreshMatter(client, pid)
+        if (choice.verb === 'accept') {
+          return {
+            // 不带 selected_change_ids：后端缺省为全部接受（src/matters/service_updates.py）
+            send: () => api.acceptUpdate(pid, updateId, {}, { expectedVersion }),
+            refresh
+          }
+        }
+        if (choice.verb === 'reject') {
+          return { send: () => api.rejectUpdate(pid, updateId, '', { expectedVersion }), refresh }
+        }
+        return FAILED
+      }
+      case 'matter_attention_triage': {
+        const signalId = via.signal_id
+        if (signalId === null) return FAILED
+        const refresh = (): Promise<unknown> => refreshAttention(pid)
+        if (choice.verb === 'resolve') {
+          return { send: () => api.resolveAttention(pid, signalId), refresh }
+        }
+        if (choice.verb === 'dismiss') {
+          return { send: () => api.dismissAttention(pid, signalId), refresh }
+        }
+        return FAILED
+      }
+      case 'matter_dispatch_answer': {
+        const dispatchId = via.dispatch_id
+        if (dispatchId === null) return FAILED
+        const text =
+          choice.note ??
+          (choice.pickIndex !== undefined ? card.dto?.answer?.options[choice.pickIndex] : undefined)
+        if (!text) return FAILED
+        if (Array.from(text).length > ANSWER_MAX_CHARS) {
+          return { status: 'failed', message: i18n.t('decisions.answer.tooLong') }
+        }
+        return {
+          // 不传 expected_version：派发的状态 CAS 才是真正的保护（契约 2.2）
+          send: () => api.answerItemDispatch(pid, dispatchId, text),
+          refresh: () => refreshMatter(client, pid)
+        }
+      }
+      case 'approval_session':
+        return FAILED
+    }
+  }
+
+  const actions: DecisionActions = {
+    async answer(card, choice) {
+      const request = requestFor(card, choice)
+      return 'send' in request ? run(card, request) : request
+    },
+
+    async setAside(card) {
+      // 只有提醒能改期；其余三类的「放一边」不发请求（共享层契约 Q6 的默认值）
+      const via = card.dto?.answer_via
+      const pid = via?.matter_public_id
+      if (via?.route !== 'matter_attention_triage' || !pid || via.signal_id === null) {
+        return { status: 'ok' }
+      }
+      const signalId = via.signal_id
+      return run(card, {
+        send: () => api.snoozeAttention(pid, signalId, { preset: '3d' }),
+        refresh: () => refreshAttention(pid)
+      })
+    }
+  }
+  return actions
+}

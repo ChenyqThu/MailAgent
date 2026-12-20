@@ -6,7 +6,8 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import i18n from '../../../src/shared/i18n'
-import { decisionListKey, useDecisionQueue } from '../../../src/shared/decisions/useDecisionQueue'
+import { useDecisionQueue } from '../../../src/shared/decisions/useDecisionQueue'
+import { qk } from '../../../src/shared/lib/queryKeys'
 import type { DecisionListData } from '../../../src/shared/decisions/types'
 import {
   approveExpiredDto,
@@ -74,7 +75,8 @@ describe('useDecisionQueue', () => {
     expect(result.current.cards[0]!.title).toBe('截止顺延到下周二，加上法务干系人')
     expect(result.current.partial).toBe(false)
     expect(result.current.isError).toBe(false)
-    expect(client.getQueryData(decisionListKey(params))).toBeDefined()
+    expect(client.getQueryData(qk.decisions.list(params))).toBeDefined()
+    expect(qk.decisions.list(params)).toEqual(['decisions', 'list', params])
   })
 
   test('有来源读取失败或被截断时 partial 为真；功能开关关闭不算', async () => {

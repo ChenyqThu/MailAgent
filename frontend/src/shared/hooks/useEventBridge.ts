@@ -47,6 +47,8 @@ import {
 } from '@shared/components/matters/hooks'
 import { invalidateLibraryChange } from '@shared/components/library/hooks'
 import { refreshMatter } from '@shared/components/matters/matterMutation'
+import { applyRunStepMessage, matterRunStepsKey } from '@shared/components/matters/steps/runSteps'
+import i18n from '@shared/i18n'
 import { handleScheduledSendEvent } from '@shared/components/email/compose/pendingSends'
 import { refreshNotifications } from '@shared/components/notifications/notificationMutation'
 
@@ -183,6 +185,14 @@ export function useEventBridge(): void {
       void invalidateLibraryChange(queryClient, { folders, fileIds })
     }
 
+    // 决策队列（GET /api/decisions）聚合提案、提醒、派发、智能体运行和聊天审批五个来源，
+    // 任何一个变了都整份重取（读模型契约第 9 节）。
+    function invalidateDecisions(): void {
+      debounceInvalidate('decisions:all', () =>
+        queryClient.invalidateQueries({ queryKey: qk.decisions.all() })
+      )
+    }
+
     // ---- event → invalidate router ----
     function handleEvent(ev: SseEvent): void {
       // Matters P5 — matter.attention 走这里而**不是** planInvalidation：那个 switch 的
@@ -190,6 +200,7 @@ export function useEventBridge(): void {
       // 缓存一个都用不上。加分支的人注意：SSE 事件在本文件有两个分发点，matter 域在此、
       // 邮件域在 emailInvalidation.ts（后者 default 分支会静默丢弃未注册类型）。
       if (ev.event_type === 'matter.attention') {
+        invalidateDecisions()
         debounceInvalidate('matters:global-attention', () =>
           queryClient.invalidateQueries({ queryKey: globalAttentionKey() })
         )
@@ -217,6 +228,7 @@ export function useEventBridge(): void {
       // 只供 renderer 刷 attention 面（该信号刚达到通知级别 = 角标/列表必然变了）。
       // payload 恒带 public_id（sse-events.md 表）, 缺失时只刷全局列表。
       if (ev.event_type === 'matter.notify') {
+        invalidateDecisions()
         debounceInvalidate('matters:global-attention', () =>
           queryClient.invalidateQueries({ queryKey: globalAttentionKey() })
         )
@@ -244,6 +256,7 @@ export function useEventBridge(): void {
       // 🔴 拿不到 public_id 时仍刷跨事项那条: 它是「等我回答」的唯一入口, 漏刷 =
       // 用户看不见 agent 在等他（与 matter.attention 同一条「不许漏刷」的取向）。
       if (ev.event_type === 'matter.item.dispatch.changed') {
+        invalidateDecisions()
         debounceInvalidate('matters:item-dispatches', () =>
           queryClient.invalidateQueries({ queryKey: liveItemDispatchesKey() })
         )
@@ -252,13 +265,23 @@ export function useEventBridge(): void {
           debounceInvalidate(`matters:item-dispatches:${dispatchPid}`, () =>
             queryClient.invalidateQueries({ queryKey: matterItemDispatchesKey(dispatchPid) })
           )
+          // 一轮收尾、新一轮开始都只有这条事件（步骤事件不报终态）：重取快照拿到结局
+          debounceInvalidate(`matters:run-steps:${dispatchPid}`, () =>
+            queryClient.invalidateQueries({ queryKey: matterRunStepsKey(dispatchPid) })
+          )
         }
+        return
+      }
+      // 行动项运行的工具调用起止：直接写步骤缓存，不走防抖，也不失效决策队列。
+      if (ev.event_type === 'matter.run.step') {
+        applyRunStepMessage(queryClient, ev.data, i18n.t)
         return
       }
       // R1-5 — custom agent run 生命周期（queued/running/终态/审批结算）: 红点面
       // （待审批计数 + agent 未读）与 agent-runs 历史/列表都可能动。payload 只是
       // hint, 不做 per-job 定向（这些 key 不按 job 分片）。
       if (ev.event_type === 'agent.run.changed') {
+        invalidateDecisions()
         debounceInvalidate('agent-runs:all', () =>
           queryClient.invalidateQueries({ queryKey: qk.agentRuns.all() })
         )
@@ -313,6 +336,7 @@ export function useEventBridge(): void {
       // 这里能定向失效, 不必按形状全量刷 (那条的 payload 是内部数字 id, 对不上缓存键)。
       // 失效清单复用 `refreshMatter`: SSE 路径与用户点击路径共用同一份, 不会漂开。
       if (ev.event_type === 'matter.changed') {
+        invalidateDecisions()
         const publicId = matterChangedPublicId(ev.data)
         if (!publicId) return
         // 按事项分桶 debounce: 一轮 agent run 会连发十几条 (每条 matter_event 一次),
@@ -357,10 +381,13 @@ export function useEventBridge(): void {
 
     const unsubEvent = mailApi.events.onEvent(handleEvent)
     const unsubStatus = mailApi.events.onStatus(setStatus)
+    // 手动聊天停在审批上没有后端事件，靠会话落盘的广播刷新决策队列。Web 版没有这条 IPC。
+    const unsubTurn = mailApi.chat.onTurnPersisted?.(invalidateDecisions)
 
     return () => {
       unsubEvent()
       unsubStatus()
+      unsubTurn?.()
       for (const t of Object.values(pending)) clearTimeout(t)
     }
   }, [mailApi, queryClient, setStatus])

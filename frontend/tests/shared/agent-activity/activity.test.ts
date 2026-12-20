@@ -84,6 +84,53 @@ describe('reduceActivity：每种事件', () => {
     expect(res.run.seq).toBe(1)
   })
 
+  test('step-add：步骤不存在时追加一个 pending 步骤，排在已有步骤后面', () => {
+    const r = apply(run(), { type: 'step-add', step: { id: 'c1', title: '搜邮件' } })
+    expect(r.steps.map((s) => [s.id, s.status])).toEqual([
+      ['s1', 'pending'],
+      ['s2', 'pending'],
+      ['c1', 'pending']
+    ])
+    expect(r.steps[2]).toMatchObject({
+      title: '搜邮件',
+      calls: [],
+      outputIds: [],
+      lastActivityAt: 1001
+    })
+    expect(r.seq).toBe(1)
+  })
+
+  test('step-add：同 id 再追加不重复、不改已有步骤，只推进序号', () => {
+    const once = apply(
+      run({ steps: [] }),
+      { type: 'step-add', step: { id: 'c1', title: '搜邮件' } },
+      { type: 'step-start', stepId: 'c1', work: '查合同' }
+    )
+    const twice = apply(once, { type: 'step-add', step: { id: 'c1', title: '换了标题' } })
+    expect(twice.steps).toEqual(once.steps)
+    expect(twice.seq).toBe(3)
+  })
+
+  test('step-add：在 plan 之后追加不打乱已有步骤', () => {
+    const r = apply(
+      run({ steps: [] }),
+      {
+        type: 'plan',
+        steps: [
+          { id: 'a', title: '一' },
+          { id: 'b', title: '二' }
+        ]
+      },
+      { type: 'step-start', stepId: 'a' },
+      { type: 'step-add', step: { id: 'c', title: '三', lane: 'x' } }
+    )
+    expect(r.steps.map((s) => [s.id, s.status, s.lane])).toEqual([
+      ['a', 'running', undefined],
+      ['b', 'pending', undefined],
+      ['c', 'pending', 'x']
+    ])
+  })
+
   test('step-start：步骤进入 running，写入 work，activity 随事件更新', () => {
     const r = apply(run(), {
       type: 'step-start',

@@ -27,7 +27,11 @@
       "fallbackTitle": "事项提醒"
     },
     "answer": {
-      "fallbackQuestion": "助手有一个问题等待回答"
+      "fallbackQuestion": "助手有一个问题等待回答",
+      "tooLong": "回答超过 4000 字，没有发出"
+    },
+    "open": {
+      "noSession": "这次运行没有会话记录，打不开审批卡"
     },
     "approve": {
       "fallbackTitle": "有一个动作等待批准",

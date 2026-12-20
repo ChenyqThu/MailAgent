@@ -20,7 +20,8 @@ vi.mock('@shared/hooks/useMailApi', () => {
         onEvent.current = handler
         return () => undefined
       }
-    }
+    },
+    chat: {}
   }
   return { useMailApi: () => api }
 })

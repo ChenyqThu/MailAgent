@@ -17,7 +17,8 @@ vi.mock('@shared/hooks/useMailApi', () => {
         onEvent.current = handler
         return () => {}
       }
-    }
+    },
+    chat: {}
   }
   return { useMailApi: () => api }
 })

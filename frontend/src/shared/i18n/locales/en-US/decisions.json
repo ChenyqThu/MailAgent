@@ -27,7 +27,11 @@
       "fallbackTitle": "Matter reminder"
     },
     "answer": {
-      "fallbackQuestion": "The assistant has a question waiting on an answer"
+      "fallbackQuestion": "The assistant has a question waiting on an answer",
+      "tooLong": "The answer is longer than 4000 characters and was not sent"
+    },
+    "open": {
+      "noSession": "This run has no conversation record, so its approval card cannot be opened"
     },
     "approve": {
       "fallbackTitle": "An action is waiting for approval",

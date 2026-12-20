@@ -1,6 +1,6 @@
 // 决策队列的查询（契约 3.8）：GET /api/decisions，结果经 toDecisionCard 转成牌面，只留 waiting 桶。
-// 查询键先在这里定义，1B 迁入 lib/queryKeys.ts 的 qk.decisions.list(params)。
-// SSE 和 IPC 的失效接线在 1B；这里只有轮询和窗口获得焦点时重新请求（读模型契约第 9 节）。
+// 查询键是 qk.decisions.list(params)。SSE 和 IPC 的失效接在 hooks/useEventBridge.ts；
+// 这里只有轮询和窗口获得焦点时重新请求（读模型契约第 9 节）。
 
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 
 import { request } from '@shared/api/http_client'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
+import { qk } from '@shared/lib/queryKeys'
 
 import { toDecisionCard } from './toDecisionCard'
 import type { DecisionListData, DecisionQueryParams, DecisionQueueResult } from './types'
@@ -15,12 +16,6 @@ import type { DecisionListData, DecisionQueryParams, DecisionQueueResult } from 
 /** 每 90 秒重新请求一次：审批会随时长和 Gateway 重启变得不可批，没有事件通知 */
 const REFETCH_INTERVAL_MS = 90_000
 const STALE_TIME_MS = 4_000
-
-export function decisionListKey(
-  params: DecisionQueryParams
-): readonly ['decisions', 'list', DecisionQueryParams] {
-  return ['decisions', 'list', params] as const
-}
 
 export function fetchDecisions(params: DecisionQueryParams): Promise<DecisionListData> {
   return request<DecisionListData>(resolveApiBaseUrl(), 'GET', '/decisions', {
@@ -49,7 +44,7 @@ export function useDecisionQueue(params: DecisionQueryParams = {}): DecisionQueu
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const query = useQuery({
-    queryKey: decisionListKey(params),
+    queryKey: qk.decisions.list(params),
     queryFn: () => fetchDecisions(params),
     refetchInterval: REFETCH_INTERVAL_MS,
     refetchOnWindowFocus: 'always',

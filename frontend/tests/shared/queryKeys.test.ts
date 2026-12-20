@@ -267,6 +267,14 @@ describe('qk — agent-runs / agent / ai-gateway / compose / report / misc', () 
       'vendor'
     ])
     expect(qk.matters.relationPicker('vendor')).toEqual(['matters', 'relation-picker', 'vendor'])
+    expect(qk.matters.runSteps('MAT-0001')).toEqual(['matters', 'run-steps', 'MAT-0001'])
+  })
+
+  test('decisions —— list 在 all 前缀下，参数整个进 key', () => {
+    expect(qk.decisions.all()).toEqual(['decisions'])
+    const params = { matter: 'MAT-0001', kind: ['review'] as const }
+    expect(qk.decisions.list(params)).toEqual(['decisions', 'list', params])
+    expect(qk.decisions.list({})).not.toEqual(qk.decisions.list(params))
   })
 
   // 2a review HIGH-1 —— 两个 picker 的候选查询**必须**与工作台主列表分家：它们 limit 更小

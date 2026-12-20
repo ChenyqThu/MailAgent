@@ -129,6 +129,8 @@ interface ActivityEventBase {
 export type ActivityEvent = ActivityEventBase &
   (
     | { type: 'plan'; steps: { id: string; title: string; lane?: string }[] }
+    /** 追加一个步骤；同 id 的步骤已存在时只推进序号。一次一步的运行用它，事先有计划的用 plan */
+    | { type: 'step-add'; step: { id: string; title: string; lane?: string } }
     | { type: 'step-start'; stepId: string; work?: string; activity?: ActivityKind }
     | { type: 'step-work'; stepId: string; work: string; activity?: ActivityKind }
     | {

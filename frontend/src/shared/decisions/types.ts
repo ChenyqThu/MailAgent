@@ -172,7 +172,7 @@ export type DecisionResult =
       /** 撤销、停止其余时交回出口的凭据，牌堆不解读 */
       receipt?: string
     }
-  /** 来源已变（版本冲突、已被别处处理、审批已失效） */
+  /** 来源已变（已被别处处理、来源已没了、审批已失效） */
   | { status: 'conflict'; message?: string }
   | { status: 'failed'; message?: string }
 

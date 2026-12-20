@@ -17,6 +17,8 @@
 //   • useCalendarEvents.ts's CALENDAR_*_KEY consts now re-export the calendar
 //     builders below instead of defining their own literals.
 
+import type { DecisionQueryParams } from '../decisions/types'
+
 import { EMAIL_QUERY_ROOT, EMAIL_SUPPLEMENT_TAG } from './emailInvalidation'
 
 export const qk = {
@@ -375,7 +377,16 @@ export const qk = {
      *  与 `pendingUpdates` 同一处境 —— 跨事项、没有 id 可挂，任何 detail 前缀都覆盖不到它，
      *  所以它也必须显式列进 `refreshMatter()` 的清单。 */
     itemDispatches: () => ['matters', 'item-dispatches'] as const,
-    config: () => ['matters', 'config'] as const
+    config: () => ['matters', 'config'] as const,
+    /** 事项页「助手正在做」的步骤快照（`GET /api/matters/{id}/run-steps`）。🔴 不挂在 `detail`
+     *  前缀下：事项写入后 `refreshMatter` 不重取它，运行中事项被改也不会打断 SSE 写进来的步骤流。 */
+    runSteps: (publicId: string) => ['matters', 'run-steps', publicId] as const
+  },
+
+  /** 决策队列（`GET /api/decisions`）。SSE、IPC 和作答出口都失效 `all()`。 */
+  decisions: {
+    all: () => ['decisions'] as const,
+    list: (params: DecisionQueryParams) => ['decisions', 'list', params] as const
   },
 
   // 通讯录（Contact Directory WP2）。顶层 `contacts` 段是人物库的唯一 key 域

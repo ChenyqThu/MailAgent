@@ -4,14 +4,18 @@ import type { MatterResourceListItem } from '@shared/api/types/matter'
 
 interface MatterNavigationState {
   targetPublicId: string | null
-  open(publicId: string): void
+  /** 打开事项后接着打开这份提案的审阅弹窗（「今天」页牌面的「去事项页逐项看」） */
+  reviewUpdateId: number | null
+  open(publicId: string, opts?: { reviewUpdateId?: number }): void
   clear(): void
 }
 
 export const useMatterNavigation = create<MatterNavigationState>((set) => ({
   targetPublicId: null,
-  open: (targetPublicId) => set({ targetPublicId }),
-  clear: () => set({ targetPublicId: null })
+  reviewUpdateId: null,
+  open: (targetPublicId, opts) =>
+    set({ targetPublicId, reviewUpdateId: opts?.reviewUpdateId ?? null }),
+  clear: () => set({ targetPublicId: null, reviewUpdateId: null })
 }))
 
 export type MatterCitationTarget =

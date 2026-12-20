@@ -155,6 +155,8 @@ export function createDecisionDeckStore({
   const retired = new Set<string>()
   /** 本地放一边的卡片 id（没有 setAside 出口，或卡片不可作答） */
   const asideIds = new Set<string>()
+  /** 已抛出、之后某次 sync 里来源没再列出的卡片 id。同 id 再出现时是一张新卡（见 sync） */
+  const vanished = new Set<string>()
   /** 出口还没返回时就按了撤销的作答，出口返回 ok 后接着撤销 */
   const undoRequested = new Map<string, DeckVia>()
   /** 正在等撤销、停止其余返回的作答，防止重复调用 */
@@ -607,6 +609,7 @@ export function createDecisionDeckStore({
         // 一封都没发出时卡片回到牌堆；发出过的收不回，只提示
         if (p.sent.length === 0) {
           retired.delete(p.entry.card.id)
+          vanished.delete(p.entry.card.id)
           fail(p, result)
           return
         }
@@ -632,6 +635,7 @@ export function createDecisionDeckStore({
     if (state.armed) dropArm('switch')
     retired.delete(item.entry.card.id)
     asideIds.delete(item.entry.card.id)
+    vanished.delete(item.entry.card.id)
     const params: NoticeParams = outbound
       ? { what: 'drafts', ...draftParams(draftsOf(state, item.entry)) }
       : { what: 'option', label: item.option.label, optionId: item.option.id }
@@ -982,12 +986,47 @@ export function createDecisionDeckStore({
         p.phase !== 'failed'
     )
 
+  /** 这张卡还有没结束的作答：撤销窗口里、提交中、逐封发送中 */
+  const unfinished = (cardId: string): boolean =>
+    state.pending.some(
+      (p) =>
+        p.entry.card.id === cardId &&
+        (p.phase === 'window' || p.phase === 'committing' || p.phase === 'sending')
+    )
+
+  /**
+   * 同 id 的卡作为新卡回来：解除「已抛出」，去掉上一次已经结束的作答记录和撤销栈里的条目，
+   * 否则 isThrown 仍拦着它，Z 也会去撤上一次。已处理数不动。
+   * 只在再次出现时清，消失时不清：卡消失后，上一次作答仍可撤销。
+   */
+  const forget = (cardId: string): void => {
+    retired.delete(cardId)
+    asideIds.delete(cardId)
+    vanished.delete(cardId)
+    const ended = state.pending.filter((p) => p.entry.card.id === cardId)
+    for (const p of ended) clearGroup(p.id)
+    set({
+      pending: state.pending.filter((p) => p.entry.card.id !== cardId),
+      history: state.history.filter((h) => h.entry.card.id !== cardId)
+    })
+  }
+
   const sync = (list: readonly DecisionCardModel[]): void => {
     const incoming = list.filter((c) => c.bucket === 'waiting')
     const byId = new Map(incoming.map((c) => [c.id, c]))
 
     for (const p of state.pending) {
       if (!p.outbound && p.phase === 'window' && !byId.has(p.entry.card.id)) cancelWindow(p)
+    }
+
+    // 已抛出、作答都已结束的卡，这次来源没列出：记下它消失过。作答没结束的不记，免得来源抖动出两张
+    const thrownIds = new Set([
+      ...retired,
+      ...asideIds,
+      ...state.pending.map((p) => p.entry.card.id)
+    ])
+    for (const id of thrownIds) {
+      if (!byId.has(id) && isThrown(id) && !unfinished(id)) vanished.add(id)
     }
 
     const leaving = state.queue.filter((e) => !byId.has(e.card.id))
@@ -1009,7 +1048,9 @@ export function createDecisionDeckStore({
 
     const present = new Set(state.queue.map((e) => e.card.id))
     for (const card of incoming) {
-      if (present.has(card.id) || isThrown(card.id)) continue
+      if (present.has(card.id)) continue
+      if (vanished.has(card.id) && !unfinished(card.id)) forget(card.id)
+      if (isThrown(card.id)) continue
       present.add(card.id)
       append(card, 'bottom')
     }
@@ -1034,6 +1075,7 @@ export function createDecisionDeckStore({
       generation += 1
       retired.clear()
       asideIds.clear()
+      vanished.clear()
       undoRequested.clear()
       inFlight.clear()
       state = emptyState(entriesOf(list))

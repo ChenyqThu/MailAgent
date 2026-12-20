@@ -1033,7 +1033,7 @@ export interface MatterPendingUpdatesResponse {
   items: MatterPendingUpdatesEntry[]
 }
 export interface MatterUpdateAcceptInput {
-  selected_change_ids: string[]
+  selected_change_ids?: string[]
   edited_changes?: Array<{
     change_id: string
     after?: unknown

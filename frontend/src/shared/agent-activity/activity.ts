@@ -72,6 +72,23 @@ function applyEvent(run: ActivityRun, e: ActivityEvent): ActivityRun {
           lastActivityAt: e.at
         }))
       }
+    case 'step-add':
+      if (run.steps.some((s) => s.id === e.step.id)) return run
+      return {
+        ...run,
+        steps: [
+          ...run.steps,
+          {
+            id: e.step.id,
+            title: e.step.title,
+            status: 'pending',
+            lane: e.step.lane,
+            calls: [],
+            outputIds: [],
+            lastActivityAt: e.at
+          }
+        ]
+      }
     case 'step-start':
       return {
         ...patchStep(run, e.stepId, (s) => ({
