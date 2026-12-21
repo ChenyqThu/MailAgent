@@ -1653,7 +1653,11 @@ async def list_unfinished_sends(request: Request):
     response_model_exclude_unset=True,
 )
 async def get_scheduled_send(request: Request, schedule_id: str):
-    """延迟发送的状态 (pending / sending / sent / failed / cancelled) 与结果或错误。"""
+    """延迟发送的状态 (pending / sending / sent / failed / cancelled) 与结果或错误。
+
+    多带 ``release_basis`` (human / rule / task_grant) 和 ``cancel_reason`` (系统撤回的原因,
+    人点撤销是 user, 没撤回为空), 聊天卡据此显示放行标记和撤回原因。
+    """
     store = ScheduledSendStore(get_service_ctx().config.sync_store_db_path)
     item = await asyncio.to_thread(store.get, schedule_id)
     if item is None:
@@ -1663,7 +1667,13 @@ async def get_scheduled_send(request: Request, schedule_id: str):
             source="sqlite",
         )
     return success_payload(
-        _scheduled_send_data(item), request=request, source="sqlite"
+        {
+            **_scheduled_send_data(item),
+            "release_basis": item.release_basis,
+            "cancel_reason": item.cancel_reason,
+        },
+        request=request,
+        source="sqlite",
     )
 
 
@@ -1692,9 +1702,15 @@ async def send_approved(
     幂等键之后排进延迟发送队列, 到点才发, 到点前可经 ``/send/{schedule_id}/cancel`` 撤回。
     撤回后这次批准也用掉了 (幂等键不放回), 想改了再发要重新批准。data 同 ``/email/send``
     的排队响应。
+
+    带 ``releaseHitId`` 的是被常设规则或「本任务内」授权放行、没出卡的发送 (阶段 4 契约
+    10.6): 双 guard 和占用幂等键之后, ``bind_release`` 在一个事务里核对放行记录、排队、标记
+    用掉; 不对回 409、不排队、不发。放行的发送一律排队, 窗口用设置里的放行窗口, 请求里的
+    ``delaySeconds`` 不看。不带 ``releaseHitId`` 的请求不查放行记录。
     """
     from src.services import send_guard
     from src.services.mail_write import ComposeRequest
+    from src.standing_rules.release import ReleaseBindError, bind_release
 
     opts = body or {}
 
@@ -1713,7 +1729,16 @@ async def send_approved(
     approval_token = opts.get("approvalToken")
     expires_at = opts.get("expiresAt")
     internal_id = opts.get("internalId", -1)
-    delay_seconds = _require_delay_seconds(opts)
+    release_hit_id = opts.get("releaseHitId")
+    if release_hit_id is not None and (
+        not isinstance(release_hit_id, int)
+        or isinstance(release_hit_id, bool)
+        or release_hit_id < 1
+    ):
+        raise APIError(
+            "E_INVALID_ARG", "releaseHitId must be a positive integer", source="cli"
+        )
+    delay_seconds = _require_delay_seconds(opts) if release_hit_id is None else 0
 
     if not to:
         raise APIError("E_INVALID_ARG", "at least one recipient (to) required", source="cli")
@@ -1782,14 +1807,41 @@ async def send_approved(
         body_text=body_text,
     )
     svc = MailWriteService(ctx)
-    if delay_seconds:
+    # 人批准和放行共用这一个排队调用点 (出口快照只认这一处)。不写成嵌套 def: 快照按函数名
+    # 归属调用点, 嵌套函数会变成另一个调用点。人批准时四个参数都取缺省, 和原来的调用相同。
+    enqueue = lambda conn=None, basis="human", hit_id=None, delay=delay_seconds: (  # noqa: E731
+        svc.schedule_send(
+            req,
+            actor=Actor(kind="http", authenticated=True, label="cf-access"),
+            delay_seconds=delay,
+            release_basis=basis,
+            release_hit_id=hit_id,
+            conn=conn,
+        )
+    )
+    if release_hit_id is not None:
+        # 放行的发送一律排队, 立即发送分支对它不可达。
         try:
             scheduled = await asyncio.to_thread(
-                svc.schedule_send,
-                req,
-                actor=Actor(kind="http", authenticated=True, label="cf-access"),
-                delay_seconds=delay_seconds,
+                bind_release,
+                ctx.config.sync_store_db_path,
+                release_hit_id,
+                idempotency_key=idempotency_key,
+                content_hash=content_hash,
+                enqueue=enqueue,
             )
+        except ReleaseBindError as exc:
+            raise APIError(exc.code, exc.message, source="sqlite") from exc
+        except ServiceError as exc:
+            _raise_from_service_error(exc)
+        return success_payload(
+            {"sent": False, "scheduled": True, **_scheduled_send_data(scheduled)},
+            request=request,
+            source="cli",
+        )
+    if delay_seconds:
+        try:
+            scheduled = await asyncio.to_thread(enqueue)
         except ServiceError as exc:
             _raise_from_service_error(exc)
         return success_payload(

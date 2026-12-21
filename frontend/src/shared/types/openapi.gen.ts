@@ -65,6 +65,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_AgentSkillsListData_: SuccessEnvelopeAgentSkillsListData
   SuccessEnvelope_AgentToolOptionsData_: SuccessEnvelopeAgentToolOptionsData
   SuccessEnvelope_AgentToolPrefsData_: SuccessEnvelopeAgentToolPrefsData
+  SuccessEnvelope_AmbientData_: SuccessEnvelopeAmbientData
   SuccessEnvelope_Any_: SuccessEnvelopeAny
   SuccessEnvelope_ApprovalPreviewData_: SuccessEnvelopeApprovalPreviewData
   SuccessEnvelope_AttachmentConvertData_: SuccessEnvelopeAttachmentConvertData
@@ -76,6 +77,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_CalendarRsvpData_: SuccessEnvelopeCalendarRsvpData
   SuccessEnvelope_CalendarSyncTriggerData_: SuccessEnvelopeCalendarSyncTriggerData
   SuccessEnvelope_CalendarWriteResultData_: SuccessEnvelopeCalendarWriteResultData
+  SuccessEnvelope_CatchUpSeenData_: SuccessEnvelopeCatchUpSeenData
   SuccessEnvelope_ChatConfigData_: SuccessEnvelopeChatConfigData
   SuccessEnvelope_ChatDeletedCountData_: SuccessEnvelopeChatDeletedCountData
   SuccessEnvelope_ChatDeletedFlagData_: SuccessEnvelopeChatDeletedFlagData
@@ -280,6 +282,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_PinResult_: SuccessEnvelopePinResult
   SuccessEnvelope_PinnedIds_: SuccessEnvelopePinnedIds
   SuccessEnvelope_PolicyDecisionData_: SuccessEnvelopePolicyDecisionData
+  SuccessEnvelope_PresenceReportData_: SuccessEnvelopePresenceReportData
   SuccessEnvelope_ProactiveMetricsData_: SuccessEnvelopeProactiveMetricsData
   SuccessEnvelope_ProactiveSettingsDto_: SuccessEnvelopeProactiveSettingsDto
   SuccessEnvelope_ProactiveStatusData_: SuccessEnvelopeProactiveStatusData
@@ -302,6 +305,9 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_StandingRulePreviewData_: SuccessEnvelopeStandingRulePreviewData
   SuccessEnvelope_StandingRuleRevokeData_: SuccessEnvelopeStandingRuleRevokeData
   SuccessEnvelope_StandingRuleVerdictData_: SuccessEnvelopeStandingRuleVerdictData
+  SuccessEnvelope_StandingTaskGrantCreatedData_: SuccessEnvelopeStandingTaskGrantCreatedData
+  SuccessEnvelope_StandingTaskGrantListData_: SuccessEnvelopeStandingTaskGrantListData
+  SuccessEnvelope_StandingTaskGrantRevokeData_: SuccessEnvelopeStandingTaskGrantRevokeData
   SuccessEnvelope_SuggestionMutationData_: SuccessEnvelopeSuggestionMutationData
   SuccessEnvelope_SystemAlertsData_: SuccessEnvelopeSystemAlertsData
   SuccessEnvelope_TeamsActivityData_: SuccessEnvelopeTeamsActivityData
@@ -1322,6 +1328,36 @@ export interface AgentToolPrefItemDto {
   dangerAuto: boolean
   [k: string]: unknown
 }
+export interface SuccessEnvelopeAmbientData {
+  status?: 'success'
+  schema_version?: number
+  data: AmbientData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 托盘图标、弹窗状态句和补课共用的只读汇总。
+ */
+export interface AmbientData {
+  needs_me: number
+  working: number
+  presence: 'at_desk' | 'away' | 'unknown'
+  catch_up: AmbientCatchUpDto | null
+  generated_at_ms: number
+  [k: string]: unknown
+}
+/**
+ * 离开期间新进入等待、此刻仍在等的决策卡数。
+ */
+export interface AmbientCatchUpDto {
+  from_ms: number
+  to_ms: number
+  new_count: number
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeAny {
   status?: 'success'
   schema_version?: number
@@ -1635,6 +1671,20 @@ export interface CalendarWriteResultData {
   action?: string | null
   ical_uid?: string | null
   calendar_name?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeCatchUpSeenData {
+  status?: 'success'
+  schema_version?: number
+  data: CatchUpSeenData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface CatchUpSeenData {
+  ok: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeChatConfigData {
@@ -6859,6 +6909,21 @@ export interface SuccessEnvelopePolicyDecisionData {
   }
   [k: string]: unknown
 }
+export interface SuccessEnvelopePresenceReportData {
+  status?: 'success'
+  schema_version?: number
+  data: PresenceReportData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface PresenceReportData {
+  presence: 'at_desk' | 'away' | 'unknown'
+  catch_up: AmbientCatchUpDto | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeProactiveMetricsData {
   status?: 'success'
   schema_version?: number
@@ -6937,6 +7002,9 @@ export interface ProactiveSettingsDto {
   task_budget_usd: number
   task_daily_budget_usd: number
   rule_send_window_seconds: number
+  presence_enabled: boolean
+  catch_up_after_min: number
+  global_shortcuts_enabled: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeProactiveStatusData {
@@ -7487,17 +7555,77 @@ export interface SuccessEnvelopeStandingRuleVerdictData {
   [k: string]: unknown
 }
 /**
- * 契约 5.3 冻结的回答（驼峰），七个字段恒出现。收紧批的 ``decision`` 只有三个值：
- * 万一服务层给出 ``allow``，响应校验失败成 500，Gateway 出卡。
+ * 契约 5.3 冻结的回答（驼峰），七个字段恒出现。``allow`` 时 ``hitId``、``windowSeconds``
+ * 必有；被硬性清单挡住时 ``decision`` 是 ``none``，``floor`` 是代码。
  */
 export interface StandingRuleVerdictData {
-  decision: 'deny' | 'ask' | 'none'
+  decision: 'deny' | 'ask' | 'allow' | 'none'
   basis: ('rule' | 'task_grant') | null
   ruleId: number | null
   grantId: number | null
   hitId: number | null
   floor: string | null
   windowSeconds: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingTaskGrantCreatedData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingTaskGrantCreatedData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingTaskGrantCreatedData {
+  grantId: number
+  actionClass: string
+  recipients: string[]
+  expiresAt: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingTaskGrantListData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingTaskGrantListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingTaskGrantListData {
+  items: StandingTaskGrantDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface StandingTaskGrantDto {
+  id: number
+  session_id: number
+  action_class: string
+  recipients: string[]
+  source_tool_call_id: string
+  created_at: number
+  expires_at: number
+  use_count: number
+  last_used_at: number | null
+  revoked_at: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingTaskGrantRevokeData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingTaskGrantRevokeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingTaskGrantRevokeData {
+  grant: StandingTaskGrantDto
+  cancelled_schedule_ids: string[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSuggestionMutationData {

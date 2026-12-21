@@ -9,7 +9,10 @@ import type {
   StandingRuleListData,
   StandingRulePreviewData,
   StandingRuleRevokeData,
-  StandingRuleScopeOption
+  StandingRuleScopeOption,
+  StandingTaskGrantDto,
+  StandingTaskGrantListData,
+  StandingTaskGrantRevokeData
 } from '@shared/types/openapi.gen'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import type {
@@ -27,7 +30,10 @@ export type {
   StandingRuleListData,
   StandingRulePreviewData,
   StandingRuleRevokeData,
-  StandingRuleScopeOption
+  StandingRuleScopeOption,
+  StandingTaskGrantDto,
+  StandingTaskGrantListData,
+  StandingTaskGrantRevokeData
 }
 
 /** 规则从哪个界面入口建出 */
@@ -96,4 +102,18 @@ export function listStandingRuleHits(
   query: StandingRuleHitQuery = {}
 ): Promise<StandingRuleHitListData> {
   return request(resolveApiBaseUrl(), 'GET', '/standing-rules/hits', { query: { ...query } })
+}
+
+/** 有效的「本任务内」授权（未撤销、未过期），新的在前。建授权只由 Gateway 经本地令牌调。 */
+export function listStandingTaskGrants(): Promise<StandingTaskGrantListData> {
+  return request(resolveApiBaseUrl(), 'GET', '/standing-rules/task-grants')
+}
+
+/** 撤销立即生效；同时撤回它放行过、还在排队的信，返回撤回的排队编号。重复撤销幂等。 */
+export function revokeStandingTaskGrant(grantId: number): Promise<StandingTaskGrantRevokeData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/standing-rules/task-grants/${segment(grantId)}/revoke`
+  )
 }

@@ -315,6 +315,8 @@ def test_status_of_pending_and_failed(client, ctx):
         "error_message": None,
         "created_at": pending["created_at"],
         "updated_at": pending["updated_at"],
+        "release_basis": "human",
+        "cancel_reason": None,
     }
     assert _epoch(pending["created_at"]) == pytest.approx(
         _epoch(queued["send_at"]) - 10, abs=0.01

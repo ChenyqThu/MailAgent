@@ -34,9 +34,9 @@ def _code(excinfo) -> str:
 
 
 @pytest.mark.parametrize("level", ["allow", "allow_if"])
-def test_release_levels_are_refused_in_the_tightening_batch(svc, db_path, level):
+def test_release_levels_are_refused_for_classes_that_cannot_be_released(svc, db_path, level):
     with pytest.raises(StandingRuleError) as exc:
-        make_rule(svc, level=level, recipients=[INTERNAL])
+        make_rule(svc, level=level, action_class="teams.send")
     assert _code(exc) == "E_RULE_LEVEL_NOT_ALLOWED"
     assert count(db_path, "standing_rule") == 0
 

@@ -656,7 +656,7 @@ Gateway 超时之后后端才提交的 `allowed` 记录不会被用到：Gateway
 
 ### 9.4 怎样建
 
-0. 卡片要不要显示「本任务内」勾选：Gateway 在判定时就知道这次调用的会话、模式、类别和 F3、F4 的结果，把「能不能设为本任务内」随审批请求的展示数据交给卡片（`grantable`）。已经出现过外部内容的会话（F4 为真）、锚定或来源不对的会话（F3）、不可放行的类别，一律不显示勾选：F4 是粘性的，这种会话里建的授权永远用不上。
+0. 卡片要不要显示「本任务内」勾选：聊天里的发送卡拿不到 Gateway 额外给的展示数据（卡片只有流里的审批请求部件），所以 Gateway 在判定时按调用编号在内存里记下「能不能设为本任务内」（会话非空、手动对话、邮件发送、当轮事实里外部内容、记忆、压缩三项全假才为真；F3 和类别由后端建授权时把关），卡片渲染时问只读接口 `GET /api/ai/approval/grant-intent`（回 `{ grantable }`，没有副作用），为真才显示勾选。已经出现过外部内容的会话（F4 为真）、锚定或来源不对的会话（F3）、不可放行的类别，一律不显示勾选：F4 是粘性的，这种会话里建的授权永远用不上。
 1. 发送卡在批准之前，如果勾了「本任务内」，先调 Gateway 新路由 `POST /api/ai/approval/grant-intent { toolCallId }`（和 `/api/ai/approval/resolve` 同样只在回环上，`routes/approvalRoutes.ts:22-37`）。Gateway 再查一遍这次调用的范围（会话、模式、类别能不能放行、F3、F4），不满足回 409，卡片显示「这次不能设为本任务内」并取消勾选；满足就在内存里记一个「待生效的授权意图」。
    - 这条路由和现有的审批路由一样没有令牌校验，只有回环加 CORS（`server.ts:371` 只监听 `127.0.0.1`；`httpUtil.ts:35-43` 只对回环来源回 CORS 头）。CORS 只挡跨源读响应，不挡发请求；它靠的是工具调用编号猜不到（编号只出现在本机渲染端拿到的流里），加上网页工具到不了本机地址（7.4）。即使被同机进程调用，它也只能登记意图：授权只在人真的批准、发送真的执行成功后才落地（第 2 步）。
 2. 人批准，执行成功（`guard.consume` 之后、`send-approved` 返回成功）后，Gateway 调后端 `POST /api/standing-rules/task-grants`（本地令牌），带会话、实际发出的收件人、来源调用编号、启动编号；后端过 F1、F2、F3、F4、F6（F4 用后端自己查的一层加 Gateway 报的当轮事实；敏感词用 Gateway 报的值）建行，任一不过就不建，Gateway 在卡片上提示「没有设为本任务内」。拒绝、执行失败、意图过期（和审批记录同寿命）都不建。
@@ -725,7 +725,7 @@ Gateway 超时之后后端才提交的 `allowed` 记录不会被用到：Gateway
 - **请求带了**：在现有的签名、过期、哈希校验和账本占用之后，调新模块 `src/standing_rules/release.py` 的 `bind_release(release_hit_id, idempotency_key, content_hash)`：
   1. 在一个 `BEGIN IMMEDIATE` 事务里按编号取记录，核对：`outcome='allowed'`；幂等键相等；内容哈希相等；`consumed_at` 为空；`created_at` 在 5 分钟内；对应的规则没被撤销，或授权没被撤销、没过期、启动编号未变。
   2. 任何一项不对：回 `E_RULE_HIT_INVALID` 或 `E_RULE_REVOKED`（409），不发。幂等键已在账本里占用，重试要重新审批（同现状的失败方向，`src/services/send_guard.py:171-201` 的说明）。
-  3. 都对：同一个事务里写 `consumed_at`、插队列行（`release_basis`、`release_hit_id`、窗口用设置值）、回写 `schedule_id`；提交后发放行通知。
+  3. 都对：同一个事务里插队列行（`release_basis`、`release_hit_id`、窗口用设置值）、写 `consumed_at` 和 `schedule_id`；提交后发放行通知。任何一步抛错整个回滚：没有队列行，命中记录也没被标记用掉。为此 `MailWriteService.schedule_send` 多接一个 `conn` 参数透传给入队；`send_approved` 里人批准和放行共用同一处排队调用。授权的「启动编号变了」由后端内存里记的最近一次启动编号来判（serve-api 自己重启后授权放行的记录一律绑不上，方向安全）。
   4. **带 `releaseHitId` 的请求不论有没有 `delaySeconds` 都排队**，立即发送分支对它不可达；请求里的 `delaySeconds` 被忽略。
 
 人在卡上改过内容、或超过 5 分钟才批准的发送，不会因为曾经有过一条放行记录而被拒：出了卡就不带 `releaseHitId`，走人批准的路径。

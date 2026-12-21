@@ -371,7 +371,7 @@ _TOOLS = [
         )
     ),
 )
-def test_never_allow_even_with_release_rules_in_the_table(svc, db_path, tool, mode, phase, full_access, extra_rule):
+def test_never_allow_without_a_saved_session_even_with_release_rules(svc, db_path, tool, mode, phase, full_access, extra_rule):
     for action_class in ("email.send.internal", "email.send.external"):
         _insert_release_rule(db_path, "allow", action_class)
         _insert_release_rule(db_path, "allow_if", action_class, f'["{INTERNAL}","{EXTERNAL}"]')
@@ -383,11 +383,12 @@ def test_never_allow_even_with_release_rules_in_the_table(svc, db_path, tool, mo
         tool_request(tool_name, payload, context_mode=mode, phase=phase, full_access=full_access)
     )
     assert verdict["decision"] != "allow"
-    assert verdict["windowSeconds"] is None and verdict["floor"] is None and verdict["grantId"] is None
+    assert verdict["windowSeconds"] is None and verdict["grantId"] is None
     if tool_name != "calendar_event_delete" or extra_rule is None:
         assert verdict["decision"] == "none"
     outcomes = {h["outcome"] for h in _hits(db_path)}
-    assert outcomes <= {"denied", "asked"}
+    assert outcomes <= {"denied", "asked", "floored"}
+    assert "allowed" not in outcomes
 
 
 # ── 6.2：零规则不开写事务；事务里重读 ─────────────────────────────────────────

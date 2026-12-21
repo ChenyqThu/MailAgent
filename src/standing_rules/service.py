@@ -1,8 +1,8 @@
 """常设规则的服务层：建、撤、列、预览、判定（阶段 4 契约第 5 到 8 节）。
 
-🔴 收紧批：服务层只接受「不做」「先问我」两档；判定只会回答 ``deny``、``ask``、``none``，
-   表里即使有手工插入的放行档规则也一律忽略。放行（第 5.2 节第 6 步）、硬性清单、
-   「本任务内」授权都在放宽批（P4-7）。
+🔴 放行（第 5.2 节第 6 步）：有放行规则或「本任务内」授权匹配时，先判硬性清单
+   （``floors.py``），命中就记 ``floored`` 回答 ``none``；不命中记 ``allowed`` 回答 ``allow``。
+   放行档只接受全局范围，「不问直接做」只给内部发信，「通常不问」必须带收件人清单。
 🔴 零规则不开写事务（契约 6.2）：先用只读连接找匹配的规则，一条都没有就直接回答；
    要写记录时才 ``BEGIN IMMEDIATE``，在事务里重读规则再判，提交成功才回答。
 🔴 三张表 ``standing_rule``、``standing_rule_hit``、``standing_task_grant`` 只由本包写；
@@ -24,6 +24,7 @@ from typing import Any, Callable, FrozenSet, Iterator, Optional
 from loguru import logger
 
 from src.events.publisher import safe_publish
+from src.proactive.settings import load_proactive_settings
 from src.services.scheduled_send import cancel_pending_releases, report_cancelled_releases
 from src.standing_rules.classify import (
     derive_action_class,
@@ -31,8 +32,23 @@ from src.standing_rules.classify import (
     normalize_recipient,
     payload_recipient_strings,
 )
+from src.standing_rules.floors import (
+    MailRecipients,
+    ReleaseFacts,
+    first_floor,
+    grant_floor,
+    never_sent_to,
+)
+from src.standing_rules.grants import (
+    grant_dto,
+    grant_matches,
+    insert_grant,
+    load_live_grants,
+    note_gateway_boot,
+)
 from src.standing_rules.models import (
     EVALUATED_CONTEXT_MODES,
+    HIT_MAX_AGE_MS,
     HIT_RETENTION_DAYS,
     MAX_ACTIVE_RULES,
     MAX_RULE_RECIPIENTS,
@@ -44,14 +60,23 @@ from src.standing_rules.models import (
     STANDING_RULE_LEVELS,
     STANDING_RULE_TOOLS,
     STANDING_SCOPE_KINDS,
+    TASK_GRANT_TTL_MS,
 )
-from src.standing_rules.session_facts import SessionFacts, read_session_facts
+from src.standing_rules.session_facts import (
+    SessionFacts,
+    read_session_facts,
+    session_saw_external_content,
+)
 
-#: 收紧批服务层接受的档位。放宽批（P4-7）再加 ``allow``、``allow_if``。
-ACCEPTED_LEVELS: tuple[str, ...] = ("deny", "ask")
+#: 服务层接受的档位。
+ACCEPTED_LEVELS: tuple[str, ...] = ("deny", "ask", "allow", "allow_if")
+#: 两个放行档。
+RELEASE_LEVELS: tuple[str, ...] = ("allow", "allow_if")
 
 #: 撤销的规则在列表里留多久、多久之后删（契约 3.9、12.1）。
 REVOKED_RETENTION_MS = 30 * 24 * 3600 * 1000
+#: 过期或撤销的「本任务内」授权多久之后删（契约 3.9）。
+_GRANT_RETENTION_MS = 7 * 24 * 3600 * 1000
 _HIT_RETENTION_MS = HIT_RETENTION_DAYS * 24 * 3600 * 1000
 _PURGE_INTERVAL_MS = 24 * 3600 * 1000
 
@@ -101,6 +126,24 @@ class EvaluateRequest:
     payload: Optional[dict[str, Any]]
     content_hash: Optional[str]
     idempotency_key: Optional[str]
+    gateway_boot_id: Optional[str] = None
+    #: Gateway 报的当轮事实（契约 5.4）；没有时按「有外部内容、有风险」算。
+    facts: Optional["GatewayFacts"] = None
+
+
+@dataclass(frozen=True)
+class GatewayFacts:
+    """判定请求里的 ``facts``（契约 5.3、5.4）。"""
+
+    turn_external_content: bool
+    memory_present: bool
+    compacted: bool
+    risky_content: bool
+
+    @property
+    def external_content(self) -> bool:
+        # 记忆算外部内容（第 16 节 Q23 的默认值）。
+        return self.turn_external_content or self.memory_present or self.compacted
 
 
 def _now_ms() -> int:
@@ -116,6 +159,13 @@ def _resolve_self_addresses(conn: sqlite3.Connection) -> FrozenSet[str]:
     from src.contacts.service import resolve_self_addresses
 
     return resolve_self_addresses(conn)
+
+
+def _memory_document_present() -> bool:
+    # 单独一个函数：测试把它换成桩，不读真实的记忆文档。
+    from src.standing_rules.session_facts import memory_document_present
+
+    return memory_document_present()
 
 
 def _resolve_chat_db_path() -> str:
@@ -232,7 +282,8 @@ class _MailFacts:
 
 
 def purge_expired(conn: sqlite3.Connection, now_ms: int) -> None:
-    """删 90 天前的命中记录、撤销满 30 天的规则（契约 3.9）。用调用方的事务。"""
+    """删 90 天前的命中记录、撤销满 30 天的规则、过期或撤销满 7 天的授权（契约 3.9）。
+    用调用方的事务。"""
     conn.execute(
         "DELETE FROM standing_rule_hit WHERE created_at < ?", (now_ms - _HIT_RETENTION_MS,)
     )
@@ -240,6 +291,38 @@ def purge_expired(conn: sqlite3.Connection, now_ms: int) -> None:
         "DELETE FROM standing_rule WHERE revoked_at IS NOT NULL AND revoked_at < ?",
         (now_ms - REVOKED_RETENTION_MS,),
     )
+    grant_cutoff = now_ms - _GRANT_RETENTION_MS
+    conn.execute(
+        "DELETE FROM standing_task_grant WHERE (revoked_at IS NOT NULL AND revoked_at < ?) "
+        "OR expires_at < ?",
+        (grant_cutoff, grant_cutoff),
+    )
+
+
+def _release_rule_matches(
+    rule: sqlite3.Row, action_class: str, recipients: Optional[MailRecipients]
+) -> bool:
+    """放行规则按「全部」匹配（契约 4.5）。
+
+    类别要等于按「全部」算出的类别（全部收件人内部才是内部类）；带清单时这封信的全部收件人
+    都要在清单里。只认全局范围；「不问直接做」只认内部发信，「通常不问」必须有清单，不合
+    这些的行（只可能是手工改库）不匹配。不可放行类别上的放行规则照样匹配，交给 F1 挡住。
+    """
+    if rule["level"] not in RELEASE_LEVELS or rule["scope_kind"] != "global":
+        return False
+    if rule["action_class"] != action_class:
+        return False
+    if action_class not in RELEASABLE_ACTION_CLASSES:
+        return True
+    if rule["level"] == "allow" and action_class != "email.send.internal":
+        return False
+    listed = json.loads(rule["recipients_json"]) if rule["recipients_json"] else None
+    if listed is None:
+        return rule["level"] == "allow"
+    if recipients is None or not recipients.addresses:
+        return False
+    allowed = set(listed)
+    return all(address in allowed for address in recipients.addresses)
 
 
 #: 每个库上次清理的时刻。清理挂在本服务的写事务里，一天最多一次。
@@ -325,6 +408,21 @@ class StandingRuleService:
         if created_ref is not None and not _CREATED_REF_RE.match(created_ref):
             raise StandingRuleError("E_INVALID_ARG", "created_ref: must be a tool call id")
         normalized = self._normalize_rule_recipients(action_class, recipients)
+        if level in RELEASE_LEVELS:
+            if action_class not in RELEASABLE_ACTION_CLASSES:
+                raise StandingRuleError(
+                    "E_RULE_LEVEL_NOT_ALLOWED", "level: this action class cannot be released"
+                )
+            if scope_kind != "global":
+                raise StandingRuleError(
+                    "E_INVALID_ARG", "scope_kind: release levels only take the global scope"
+                )
+            if level == "allow" and action_class != "email.send.internal":
+                raise StandingRuleError(
+                    "E_INVALID_ARG", "level: allow is only for email.send.internal"
+                )
+            if level == "allow_if" and not normalized:
+                raise StandingRuleError("E_INVALID_ARG", "recipients: required for allow_if")
 
         scope_ref: Optional[str] = None
         if scope_kind == "matter":
@@ -339,6 +437,18 @@ class StandingRuleService:
                 raise StandingRuleError("E_INVALID_ARG", "scope_matter_id: matter not found")
             if scope_kind == "agent" and not self._agent_exists(conn, scope_agent_id):
                 raise StandingRuleError("E_INVALID_ARG", "scope_agent_id: agent not found")
+            if level == "allow_if":
+                # 清单里每个外部地址都要过 F5：本人给它发过信（契约 4.5、7.3）。
+                self_addresses = _resolve_self_addresses(conn)
+                domains = internal_domains(self_addresses)
+                for index, raw in enumerate(recipients or []):
+                    address = normalize_recipient(raw)
+                    if address is None or address.rsplit("@", 1)[1] in domains:
+                        continue
+                    if never_sent_to(conn, [address], self_addresses):
+                        raise StandingRuleError(
+                            "E_INVALID_ARG", f"recipients[{index}]: never written to this address"
+                        )
             duplicate = conn.execute(
                 "SELECT id FROM standing_rule WHERE digest = ? AND revoked_at IS NULL", (digest,)
             ).fetchone()
@@ -612,9 +722,15 @@ class StandingRuleService:
             if action_class in RELEASABLE_ACTION_CLASSES
             else ["class_not_releasable"]
         )
+        if action_class == "email.send.internal":
+            levels = list(ACCEPTED_LEVELS)
+        elif action_class == "email.send.external":
+            levels = ["deny", "ask", "allow_if"]
+        else:
+            levels = ["deny", "ask"]
         return {
             "action_class": action_class,
-            "levels": list(ACCEPTED_LEVELS),
+            "levels": levels,
             "scopes": scopes,
             "suggested_recipients": suggested,
             "floors": floors,
@@ -623,25 +739,39 @@ class StandingRuleService:
     # ── 判定 ────────────────────────────────────────────────────────────────
 
     def evaluate(self, req: EvaluateRequest) -> dict[str, Any]:
-        """契约 5.2 的第 1 到 5 步和第 7 步。返回回答的 ``data``（驼峰）。"""
+        """契约 5.2 的第 1 到 7 步。返回回答的 ``data``（驼峰）。"""
+        if req.gateway_boot_id:
+            note_gateway_boot(req.gateway_boot_id)
         mode = normalize_context_mode(req.context_mode)
         if mode not in EVALUATED_CONTEXT_MODES or req.tool_name not in STANDING_RULE_TOOLS:
             return dict(_NONE_VERDICT)
         is_email = req.tool_name == "email_prepare_send"
         candidate_classes = STANDING_RULE_TOOLS[req.tool_name]
+        now = _now_ms()
 
-        # 只读阶段：一条候选规则都没有就直接回答，不开写事务（契约 6.2）。等锁的上限同写阶段：
-        # 超过 Gateway 的 2.5 秒它已经出卡，这里不该再等下去。
+        # 只读阶段：一条候选规则或授权都没有就直接回答，不开写事务（契约 6.2）。等锁的上限同
+        # 写阶段：超过 Gateway 的 2.5 秒它已经出卡，这里不该再等下去。
         with self._read(EVALUATE_BUSY_TIMEOUT_MS) as conn:
             rules = self._load_live_rules(conn, candidate_classes)
-            if not rules:
+            grants = (
+                load_live_grants(
+                    conn,
+                    session_id=req.session_id,
+                    gateway_boot_id=req.gateway_boot_id,
+                    now_ms=now,
+                )
+                if is_email
+                else []
+            )
+            if not rules and not grants:
                 return dict(_NONE_VERDICT)
-            domains = internal_domains(_resolve_self_addresses(conn)) if is_email else frozenset()
-        mail: Optional[_MailFacts] = None
-        if is_email:
-            mail = _MailFacts.of(req.payload, domains)
-        elif derive_action_class(req.tool_name, req.payload, domains) is None:
+            self_addresses = _resolve_self_addresses(conn) if is_email else frozenset()
+        domains = internal_domains(self_addresses)
+        action_class = derive_action_class(req.tool_name, req.payload, domains)
+        if action_class is None:
             return dict(_NONE_VERDICT)
+        mail = _MailFacts.of(req.payload, domains) if is_email else None
+        recipients = MailRecipients.of(req.payload) if is_email else None
         session_cache: dict[str, Optional[SessionFacts]] = {}
 
         def session() -> Optional[SessionFacts]:
@@ -649,79 +779,404 @@ class StandingRuleService:
                 session_cache["facts"] = read_session_facts(self._chat_db(), req.session_id)
             return session_cache["facts"]
 
-        if self._decide(rules, req, mail, session) is None:
+        def release_of(
+            rules: list[sqlite3.Row], grants: list[sqlite3.Row]
+        ) -> Optional[tuple[str, int, list[str]]]:
+            # 恢复那一轮不放行（契约 5.6）；收紧类规则先判（第 4、5 步）。
+            if req.phase == "resume":
+                return None
+            return self._release_candidate(rules, grants, action_class, recipients)
+
+        decided = self._decide(rules, req, mail, session)
+        release = None if decided is not None else release_of(rules, grants)
+        if decided is None and release is None:
             return dict(_NONE_VERDICT)
 
-        # 写阶段：在事务里重读规则再判（只读阶段之后规则可能被撤销），提交成功才回答。
-        now = _now_ms()
-        inserted = False
+        # 放行要用的事实在开写事务之前算好（读聊天库、记忆文档不占写锁）。
+        facts: Optional[ReleaseFacts] = None
+        window: Optional[int] = None
+        if release is not None:
+            facts = self._release_facts(req, mode, action_class, recipients, session)
+            window = int(load_proactive_settings(self.db_path)["rule_send_window_seconds"])
+
+        # 写阶段：在事务里重读规则和授权再判（只读阶段之后可能被撤销），提交成功才回答。
+        inserted: Optional[dict[str, Any]] = None
         with self._write(EVALUATE_BUSY_TIMEOUT_MS) as conn:
             rules = self._load_live_rules(conn, candidate_classes)
+            grants = (
+                load_live_grants(
+                    conn,
+                    session_id=req.session_id,
+                    gateway_boot_id=req.gateway_boot_id,
+                    now_ms=now,
+                )
+                if is_email
+                else []
+            )
             decided = self._decide(rules, req, mail, session)
-            if decided is None:
-                return dict(_NONE_VERDICT)
-            level, rule_id, action_class = decided
-            outcome = _LEVEL_TO_OUTCOME[level]
-            existing = conn.execute(
-                "SELECT id FROM standing_rule_hit WHERE tool_call_id = ? AND outcome = ? "
-                "AND IFNULL(session_id, -1) = IFNULL(?, -1) AND IFNULL(job_id, -1) = IFNULL(?, -1)",
-                (req.tool_call_id, outcome, req.session_id, req.job_id),
-            ).fetchone()
-            if existing is not None:
-                hit_id = int(existing["id"])
+            if decided is not None:
+                level, rule_id, decided_class = decided
+                verdict = {
+                    **_NONE_VERDICT,
+                    "decision": level,
+                    "basis": "rule",
+                    "ruleId": rule_id,
+                }
+                hit_id, inserted = self._record_once(
+                    conn,
+                    req,
+                    mode,
+                    outcome=_LEVEL_TO_OUTCOME[level],
+                    basis="rule",
+                    ref_id=rule_id,
+                    action_class=decided_class,
+                    mail=mail,
+                    floor_code=None,
+                    now=now,
+                )
+                verdict["hitId"] = hit_id
             else:
-                cursor = conn.execute(
-                    "INSERT INTO standing_rule_hit (basis, rule_id, outcome, action_class, "
-                    "tool_name, context_mode, session_id, agent_id, job_id, tool_call_id, "
-                    "recipients_json, content_hash, idempotency_key, created_at) "
-                    "VALUES ('rule', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        rule_id,
-                        outcome,
-                        action_class,
-                        req.tool_name,
+                release = release_of(rules, grants)
+                if release is None or facts is None:
+                    return dict(_NONE_VERDICT)
+                basis, ref_id, f5_addresses = release
+                floor = first_floor(
+                    conn,
+                    facts,
+                    f5_addresses=f5_addresses,
+                    internal=domains,
+                    self_addresses=self_addresses,
+                    now_ms=now,
+                )
+                verdict = {
+                    **_NONE_VERDICT,
+                    "basis": basis,
+                    "ruleId": ref_id if basis == "rule" else None,
+                    "grantId": ref_id if basis == "task_grant" else None,
+                }
+                if floor is not None:
+                    hit_id, inserted = self._record_once(
+                        conn,
+                        req,
                         mode,
-                        req.session_id,
-                        req.agent_id,
-                        req.job_id,
-                        req.tool_call_id,
-                        json.dumps(mail.recipients) if mail is not None else None,
-                        req.content_hash,
-                        req.idempotency_key,
-                        now,
-                    ),
-                )
-                hit_id = int(cursor.lastrowid)
-                conn.execute(
-                    "UPDATE standing_rule SET hit_count = hit_count + 1, last_hit_at = ? "
-                    "WHERE id = ?",
-                    (now, rule_id),
-                )
-                inserted = True
+                        outcome="floored",
+                        basis=basis,
+                        ref_id=ref_id,
+                        action_class=action_class,
+                        mail=mail,
+                        floor_code=floor,
+                        now=now,
+                    )
+                    verdict.update(hitId=hit_id, floor=floor)
+                else:
+                    allowed = self._record_allowed(
+                        conn, req, mode, basis=basis, ref_id=ref_id,
+                        action_class=action_class, mail=mail, now=now,
+                    )
+                    if allowed is None:
+                        return dict(_NONE_VERDICT)
+                    hit_id, inserted = allowed
+                    verdict.update(decision="allow", hitId=hit_id, windowSeconds=window)
+            if inserted is not None:
                 self._maybe_purge(conn, now)
-        if inserted:
+        if inserted is not None:
             logger.info(
-                f"[standing-rules] hit {hit_id} rule={rule_id} outcome={outcome} "
-                f"tool={req.tool_name}"
+                f"[standing-rules] hit {verdict['hitId']} basis={verdict['basis']} "
+                f"rule={verdict['ruleId']} grant={verdict['grantId']} "
+                f"outcome={inserted['outcome']} floor={verdict['floor']} tool={req.tool_name}"
             )
             safe_publish(
                 "standing_rule.hit",
-                data={"hit_id": hit_id, "rule_id": rule_id, "grant_id": None, "outcome": outcome},
+                data={
+                    "hit_id": verdict["hitId"],
+                    "rule_id": verdict["ruleId"],
+                    "grant_id": verdict["grantId"],
+                    "outcome": inserted["outcome"],
+                },
                 source="standing-rules",
             )
+        return verdict
+
+    def _release_facts(
+        self,
+        req: EvaluateRequest,
+        mode: str,
+        action_class: str,
+        recipients: Optional[MailRecipients],
+        session: Callable[[], Optional[SessionFacts]],
+    ) -> ReleaseFacts:
+        """F2、F3、F4、F6 要用的事实。F4 的后端一层不依赖 Gateway 报的值（契约 5.4）。"""
+        gateway = req.facts
+        external = (
+            gateway is None
+            or gateway.external_content
+            or session_saw_external_content(self._chat_db(), req.session_id)
+            or _memory_document_present()
+        )
+        return ReleaseFacts(
+            action_class=action_class,
+            context_mode=mode,
+            session=session(),
+            external_content=external,
+            risky_content=gateway is None or gateway.risky_content,
+            mail=recipients,
+        )
+
+    @staticmethod
+    def _release_candidate(
+        rules: list[sqlite3.Row],
+        grants: list[sqlite3.Row],
+        action_class: str,
+        recipients: Optional[MailRecipients],
+    ) -> Optional[tuple[str, int, list[str]]]:
+        """``(依据, 规则或授权编号, 要过 F5 的地址)``；规则优先于授权（契约 5.2 第 6 步）。"""
+        mail_addresses = list(recipients.addresses) if recipients is not None else []
+        for rule in rules:
+            if _release_rule_matches(rule, action_class, recipients):
+                f5 = list(mail_addresses)
+                if rule["level"] == "allow_if" and rule["recipients_json"]:
+                    f5 += [a for a in json.loads(rule["recipients_json"]) if a not in f5]
+                return "rule", int(rule["id"]), f5
+        addresses = recipients.addresses if recipients is not None else ()
+        for grant in grants:
+            if grant_matches(grant, action_class, addresses):
+                return "task_grant", int(grant["id"]), mail_addresses
+        return None
+
+    def _record_once(
+        self,
+        conn: sqlite3.Connection,
+        req: EvaluateRequest,
+        mode: str,
+        *,
+        outcome: str,
+        basis: str,
+        ref_id: int,
+        action_class: str,
+        mail: Optional[_MailFacts],
+        floor_code: Optional[str],
+        now: int,
+    ) -> tuple[int, Optional[dict[str, Any]]]:
+        """``denied``、``asked``、``floored`` 同一个调用只记一条、只计一次数（契约 5.6）。"""
+        existing = conn.execute(
+            "SELECT id FROM standing_rule_hit WHERE tool_call_id = ? AND outcome = ? "
+            "AND IFNULL(session_id, -1) = IFNULL(?, -1) AND IFNULL(job_id, -1) = IFNULL(?, -1)",
+            (req.tool_call_id, outcome, req.session_id, req.job_id),
+        ).fetchone()
+        if existing is not None:
+            return int(existing["id"]), None
+        hit_id = self._insert_hit(
+            conn, req, mode, outcome=outcome, basis=basis, ref_id=ref_id,
+            action_class=action_class, mail=mail, floor_code=floor_code, now=now,
+        )
+        return hit_id, {"outcome": outcome}
+
+    def _record_allowed(
+        self,
+        conn: sqlite3.Connection,
+        req: EvaluateRequest,
+        mode: str,
+        *,
+        basis: str,
+        ref_id: int,
+        action_class: str,
+        mail: Optional[_MailFacts],
+        now: int,
+    ) -> Optional[tuple[int, Optional[dict[str, Any]]]]:
+        """写 ``allowed`` 记录；返回 None 时回答 ``none``（不放行）。
+
+        放行必须能和实际发出的内容绑定：没有内容哈希或幂等键不放行。同一个幂等键已有仍然
+        有效（同一内容、没用过、没过 5 分钟）的记录时返回同一个编号（契约 5.6）；已有但已
+        失效的，唯一索引不让再插，也不放行。
+        """
+        if not req.content_hash or not req.idempotency_key:
+            return None
+        existing = conn.execute(
+            "SELECT id, content_hash, consumed_at, created_at FROM standing_rule_hit "
+            "WHERE idempotency_key = ? AND outcome = 'allowed'",
+            (req.idempotency_key,),
+        ).fetchone()
+        if existing is not None:
+            reusable = (
+                existing["content_hash"] == req.content_hash
+                and existing["consumed_at"] is None
+                and now - int(existing["created_at"]) <= HIT_MAX_AGE_MS
+            )
+            return (int(existing["id"]), None) if reusable else None
+        hit_id = self._insert_hit(
+            conn, req, mode, outcome="allowed", basis=basis, ref_id=ref_id,
+            action_class=action_class, mail=mail, floor_code=None, now=now,
+        )
+        if basis == "task_grant":
+            conn.execute(
+                "UPDATE standing_task_grant SET use_count = use_count + 1, last_used_at = ? "
+                "WHERE id = ?",
+                (now, ref_id),
+            )
+        return hit_id, {"outcome": "allowed"}
+
+    @staticmethod
+    def _insert_hit(
+        conn: sqlite3.Connection,
+        req: EvaluateRequest,
+        mode: str,
+        *,
+        outcome: str,
+        basis: str,
+        ref_id: int,
+        action_class: str,
+        mail: Optional[_MailFacts],
+        floor_code: Optional[str],
+        now: int,
+    ) -> int:
+        cursor = conn.execute(
+            "INSERT INTO standing_rule_hit (basis, rule_id, grant_id, outcome, floor_code, "
+            "action_class, tool_name, context_mode, session_id, agent_id, job_id, tool_call_id, "
+            "recipients_json, content_hash, idempotency_key, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                basis,
+                ref_id if basis == "rule" else None,
+                ref_id if basis == "task_grant" else None,
+                outcome,
+                floor_code,
+                action_class,
+                req.tool_name,
+                mode,
+                req.session_id,
+                req.agent_id,
+                req.job_id,
+                req.tool_call_id,
+                json.dumps(mail.recipients) if mail is not None else None,
+                req.content_hash,
+                req.idempotency_key,
+                now,
+            ),
+        )
+        if basis == "rule":
+            conn.execute(
+                "UPDATE standing_rule SET hit_count = hit_count + 1, last_hit_at = ? WHERE id = ?",
+                (now, ref_id),
+            )
+        return int(cursor.lastrowid)
+
+    # ── 「本任务内」授权（契约第 9 节）──────────────────────────────────────────
+
+    def create_task_grant(
+        self,
+        *,
+        session_id: int,
+        context_mode: str,
+        source_tool_call_id: str,
+        gateway_boot_id: str,
+        payload: dict[str, Any],
+        facts: GatewayFacts,
+    ) -> dict[str, Any]:
+        """Gateway 在人批准、发送成功之后调。过 F1、F2、F3、F4、F6 才建（契约 9.4 第 2 步）。"""
+        note_gateway_boot(gateway_boot_id)
+        with self._read() as conn:
+            domains = internal_domains(_resolve_self_addresses(conn))
+        action_class = derive_action_class("email_prepare_send", payload, domains)
+        recipients = MailRecipients.of(payload)
+        req = EvaluateRequest(
+            tool_name="email_prepare_send",
+            context_mode=context_mode,
+            phase="first",
+            tool_call_id=source_tool_call_id,
+            session_id=session_id,
+            agent_id=None,
+            job_id=None,
+            full_access=False,
+            payload=payload,
+            content_hash=None,
+            idempotency_key=None,
+            gateway_boot_id=gateway_boot_id,
+            facts=facts,
+        )
+        floor = grant_floor(
+            self._release_facts(
+                req,
+                normalize_context_mode(context_mode),
+                action_class or "",
+                recipients,
+                lambda: read_session_facts(self._chat_db(), session_id),
+            )
+        )
+        if floor is not None:
+            logger.info(f"[standing-rules] task grant refused (session={session_id}, floor={floor})")
+            raise StandingRuleError("E_CONFLICT", f"task grant refused: {floor}")
+        now = _now_ms()
+        with self._write() as conn:
+            grant_id = insert_grant(
+                conn,
+                session_id=session_id,
+                action_class=action_class or "",
+                recipients=list(recipients.addresses),
+                gateway_boot_id=gateway_boot_id,
+                source_tool_call_id=source_tool_call_id,
+                now_ms=now,
+                ttl_ms=TASK_GRANT_TTL_MS,
+            )
+            self._maybe_purge(conn, now)
+            row = conn.execute(
+                "SELECT * FROM standing_task_grant WHERE id = ?", (grant_id,)
+            ).fetchone()
+        logger.info(f"[standing-rules] task grant {grant_id} created (session={session_id})")
         return {
-            "decision": level,
-            "basis": "rule",
-            "ruleId": rule_id,
-            "grantId": None,
-            "hitId": hit_id,
-            "floor": None,
-            "windowSeconds": None,
+            "grantId": grant_id,
+            "actionClass": row["action_class"],
+            "recipients": json.loads(row["recipients_json"]),
+            "expiresAt": row["expires_at"],
         }
+
+    def list_task_grants(self) -> dict[str, Any]:
+        """有效的授权（未撤销、未过期），新的在前。"""
+        with self._read() as conn:
+            rows = conn.execute(
+                "SELECT * FROM standing_task_grant WHERE revoked_at IS NULL AND expires_at > ? "
+                "ORDER BY id DESC",
+                (_now_ms(),),
+            ).fetchall()
+        return {"items": [grant_dto(row) for row in rows]}
+
+    def revoke_task_grant(self, grant_id: int) -> tuple[dict[str, Any], list[str]]:
+        """撤销授权，同一个事务里撤回它放行过、还在排队的信（契约第 8 节、9.5）。幂等。"""
+        now = _now_ms()
+        newly_revoked = False
+        cancelled = []
+        with self._write() as conn:
+            row = conn.execute(
+                "SELECT id, revoked_at FROM standing_task_grant WHERE id = ?", (grant_id,)
+            ).fetchone()
+            if row is None:
+                raise StandingRuleError("E_NOT_FOUND", "task grant not found")
+            if row["revoked_at"] is None:
+                newly_revoked = True
+                conn.execute(
+                    "UPDATE standing_task_grant SET revoked_at = ? WHERE id = ?", (now, grant_id)
+                )
+                hit_ids = [
+                    hit["id"]
+                    for hit in conn.execute(
+                        "SELECT id FROM standing_rule_hit WHERE grant_id = ? AND outcome = 'allowed'",
+                        (grant_id,),
+                    )
+                ]
+                if hit_ids:
+                    cancelled = cancel_pending_releases(conn, hit_ids, "grant_revoked", now / 1000)
+                self._maybe_purge(conn, now)
+            grant = conn.execute(
+                "SELECT * FROM standing_task_grant WHERE id = ?", (grant_id,)
+            ).fetchone()
+        if cancelled:
+            report_cancelled_releases(self.db_path, cancelled)
+        if newly_revoked:
+            logger.info(f"[standing-rules] task grant {grant_id} revoked (cancelled={len(cancelled)})")
+        return grant_dto(grant), [item.schedule_id for item in cancelled]
 
     @staticmethod
     def _load_live_rules(conn: sqlite3.Connection, classes: tuple[str, ...]) -> list[sqlite3.Row]:
-        """有效、档位在本批接受范围内的规则。表里手工插入的放行档规则在这里就被滤掉。"""
+        """有效、档位在服务层接受范围内的规则。"""
         class_marks = ", ".join("?" for _ in classes)
         level_marks = ", ".join("?" for _ in ACCEPTED_LEVELS)
         return conn.execute(
@@ -745,8 +1200,9 @@ class StandingRuleService:
         🔴 收紧类规则对邮件用「任一」匹配：有任一收件人是内部地址，内部类规则对上；有任一
            外部或解析不出的地址、或没有收件人，外部类规则对上；带清单时任一收件人在清单里就
            对上。一封混合收件人的信两类规则都可能命中。理由是「不给某人发信」不能因为抄送里
-           多加一个人就失效。放行（P4-7）方向相反，要「全部」：全部内部才算内部
-           （``classify.derive_action_class``），全部收件人都在清单里才放行。两种语义不能合并。
+           多加一个人就失效。放行方向相反，要「全部」：全部内部才算内部
+           （``classify.derive_action_class``），全部收件人都在清单里才放行
+           （``_release_rule_matches``）。两种语义不能合并。放行档的规则在这里一律跳过。
         """
         matched: dict[str, list[tuple[int, str]]] = {"deny": [], "ask": []}
         for rule in rules:

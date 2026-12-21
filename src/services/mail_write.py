@@ -51,6 +51,8 @@ from src.sync.outbox import OutboxRepository
 from src.sync.outbox_intents import mirror_and_enqueue_flag_sync
 
 if TYPE_CHECKING:
+    import sqlite3
+
     from src.services.context import ServiceDeps
     from src.services.scheduled_send import ScheduledSend
 
@@ -2960,6 +2962,7 @@ class MailWriteService:
         delay_seconds: int,
         release_basis: str = "human",
         release_hit_id: Optional[int] = None,
+        conn: Optional["sqlite3.Connection"] = None,
     ) -> "ScheduledSend":
         """延迟发送 (撤销发送): 校验通过后排进 ``email_scheduled_send``, 到点才真正发出。
 
@@ -2978,6 +2981,7 @@ class MailWriteService:
             now=time.time(),
             release_basis=release_basis,
             release_hit_id=release_hit_id,
+            conn=conn,
         )
 
     def cancel_scheduled_send(

@@ -237,6 +237,25 @@ def _hot_bool(env_vals: Dict[str, Any], key: str, fallback: bool) -> bool:
     return fallback
 
 
+def injected_memory_text(env_vals: Dict[str, Any], cfg: Any) -> tuple[str, str]:
+    """「记忆文档是否注入」的共用判断：``/chat/config`` 和常设规则的 F4（阶段 4 契约 5.4）都用它。
+
+    ``MAILAGENT_MEM0_RETRIEVAL`` 关着时返回 ``("", "")``；开着时读 MEMORY 文档，返回
+    ``(原文, 按预算截断后的文本)``，截断后非空才会注入。读失败直接抛，调用方决定怎么算。
+    """
+    if not _hot_bool(env_vals, "MAILAGENT_MEM0_RETRIEVAL", True):
+        return "", ""
+    from src.agent_config.store import MEMORY_DOC_NAME, get_agent_config_store
+    from src.memory.memory_md import _truncate_to_budget
+
+    mem_raw = get_agent_config_store().get_profile_doc(MEMORY_DOC_NAME).content.strip()
+    # 读侧 budget clamp（belt-and-suspenders，codex 步3 LOW）：capture 写侧已把 memory.md
+    # 压回 budget，注入时再 clamp 一次，保证恒注入 ≤ 当前 memory_md_budget_chars —— 唯一
+    # 超预算路径 = 用户调低 budget 后 rollback 到旧的大版本（自伤、仅成本、下轮 capture 自愈，
+    # 故 LOW）。_truncate_to_budget 对 ≤budget 内容是恒等 no-op（行边界 + 闭合 code fence）。
+    return mem_raw, _truncate_to_budget(mem_raw, cfg.memory_md_budget_chars)
+
+
 @router.get(
     "/config",
     dependencies=[Depends(verify_cf_access)],
@@ -346,15 +365,9 @@ async def chat_config(request: Request):
     }
     if _hot_bool(env_vals, "MAILAGENT_MEM0_RETRIEVAL", True):
         try:
-            from src.agent_config.store import MEMORY_DOC_NAME, get_agent_config_store
-            from src.memory.memory_md import _truncate_to_budget, memory_layer_stats
+            from src.memory.memory_md import memory_layer_stats
 
-            _mem_raw = get_agent_config_store().get_profile_doc(MEMORY_DOC_NAME).content.strip()
-            # 读侧 budget clamp（belt-and-suspenders，codex 步3 LOW）：capture 写侧已把 memory.md
-            # 压回 budget，注入时再 clamp 一次，保证恒注入 ≤ 当前 memory_md_budget_chars —— 唯一
-            # 超预算路径 = 用户调低 budget 后 rollback 到旧的大版本（自伤、仅成本、下轮 capture 自愈，
-            # 故 LOW）。_truncate_to_budget 对 ≤budget 内容是恒等 no-op（行边界 + 闭合 code fence）。
-            _mem_md = _truncate_to_budget(_mem_raw, cfg.memory_md_budget_chars)
+            _mem_raw, _mem_md = injected_memory_text(env_vals, cfg)
             if _mem_md:
                 memory_summary = _mem_md
                 memory_summary_meta = {

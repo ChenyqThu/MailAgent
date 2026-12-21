@@ -150,12 +150,12 @@ def test_evaluate_commit_failure_is_a_500_not_a_verdict(http, db_path, monkeypat
     assert count(db_path, "standing_rule_hit") == 0
 
 
-def test_evaluate_never_answers_allow_even_if_the_service_did(http, monkeypatch):
-    """多一道保险：回答模型不收 allow，服务层万一给出 allow 也只会是 500（Gateway 出卡）。"""
+def test_evaluate_answer_outside_the_four_decisions_is_a_500(http, monkeypatch):
+    """多一道保险：回答模型只收四个值，服务层万一给出别的也只会是 500（Gateway 出卡）。"""
     monkeypatch.setattr(
         StandingRuleService,
         "evaluate",
-        lambda self, req: {**service_mod._NONE_VERDICT, "decision": "allow", "hitId": 1, "basis": "rule"},
+        lambda self, req: {**service_mod._NONE_VERDICT, "decision": "allow_if", "hitId": 1, "basis": "rule"},
     )
     resp = http.post("/api/standing-rules/evaluate", json=_evaluate_body())
     assert resp.status_code == 500
@@ -233,7 +233,7 @@ def test_create_has_no_free_text_fields(http, db_path, extra):
 
 @pytest.mark.parametrize("level", ["allow", "allow_if"])
 def test_create_release_levels_is_400_and_writes_nothing(http, db_path, level):
-    resp = _create(http, level=level, recipients=[INTERNAL])
+    resp = _create(http, level=level, action_class="teams.send")
     assert resp.status_code == 400
     assert resp.json()["error"]["code"] == "E_RULE_LEVEL_NOT_ALLOWED"
     assert count(db_path, "standing_rule") == 0
@@ -286,7 +286,7 @@ def test_preview_is_read_only_and_describes_the_choices(http, db_path, chat_db_p
     data = resp.json()["data"]
     assert {t: count(db_path, t) for t in TABLES} == before
     assert data["action_class"] == "email.send.internal"
-    assert data["levels"] == ["deny", "ask"]
+    assert data["levels"] == ["deny", "ask", "allow", "allow_if"]
     assert [s["scope_kind"] for s in data["scopes"]] == ["global", "matter"]
     assert data["scopes"][1]["scope_matter_public_id"] == "MAT-T-9"
     assert data["suggested_recipients"] == [INTERNAL, INTERNAL_2]
