@@ -1274,6 +1274,27 @@ describe('runHeadlessAgent — grantConnectors (PR3)', () => {
 // ── the three drain outcomes ──────────────────────────────────────────────────────────────────────
 
 describe('runHeadlessAgent — drain outcomes', () => {
+  test('a completed headless run persists its turn but never feeds memory capture', async () => {
+    const persistTurn = vi.fn()
+    const captureTurnMemory = vi.fn()
+    const result = await runHeadlessAgent(
+      {
+        port: 0,
+        baseUrl: 'https://crs.example/api',
+        apiKey: 'sk-test',
+        model: 'claude-sonnet-4-6',
+        createModel: () => mockTextModel(['巡检完成']),
+        persistTurn,
+        captureTurnMemory
+      },
+      { jobId: 7, spec: makeSpec(), sessionId: 55 },
+      new AbortController().signal
+    )
+    expect(result.outcome).toBe('completed')
+    expect(persistTurn).toHaveBeenCalledTimes(1)
+    expect(captureTurnMemory).not.toHaveBeenCalled()
+  })
+
   test('completed: text-only run → outcome completed with steps + summary + usage', async () => {
     const cfg: AiGatewayConfig = {
       port: 0,

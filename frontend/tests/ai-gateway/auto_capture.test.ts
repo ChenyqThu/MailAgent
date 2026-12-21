@@ -390,6 +390,28 @@ describe('makePersistOnFinish — T4 群 speaker run 不捕获 memory', () => {
   })
 })
 
+// A headless run's "user" message is the agent's task prompt, not something the owner said.
+describe('makePersistOnFinish — 无人值守 agent 运行不捕获 memory', () => {
+  test('headlessAgentRun=true → captureTurnMemory 不调（persistTurn 照走）；false → 仍捕获（对照）', async () => {
+    const captured: PersistTurnInput[] = []
+    const persisted: PersistTurnInput[] = []
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      },
+      captureTurnMemory: (t: PersistTurnInput) => {
+        captured.push(t)
+      }
+    })
+    const finish = { responseMessage: asst, isAborted: false, finishReason: 'stop' }
+    await fire(makePersistOnFinish(cfg, makeRun({ headlessAgentRun: true })), finish)
+    expect(persisted).toHaveLength(1)
+    expect(captured).toHaveLength(0)
+    await fire(makePersistOnFinish(cfg, makeRun({ headlessAgentRun: false })), finish)
+    expect(captured).toHaveLength(1)
+  })
+})
+
 // ── domainClient.captureMemory wire shape ───────────────────────────────────────────────────────
 
 interface Recorded {

@@ -713,8 +713,12 @@ export function makePersistOnFinish(
     // T4 (design M6) — a group speaker run never captures: 群里的内容是其他 agent 的半可信输出，
     // 而 memory.md 是恒注入单聊每一轮的稳定前缀 —— 抽进去就是让一个群污染主 agent 自己的人格。Structural guard: today's group paths never attach this
     // onFinish (see PreparedChatRun.groupSpeakerRun); the day one does, capture stays off.
+    //
+    // An unattended agent run never captures either: its "user" turn is the agent's own task prompt,
+    // so the extractor would file the agent's role and work log as facts about the owner.
     if (
       run.groupSpeakerRun !== true &&
+      run.headlessAgentRun !== true &&
       !runHasSuccessfulMemoryWrite(run) &&
       finishReason !== 'length' &&
       // #77 / #82 — an errored or answerless turn (plus its appended notice) is not a turn to

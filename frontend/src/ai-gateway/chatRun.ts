@@ -341,6 +341,9 @@ export interface PreparedChatRun {
    *  不进 memory.md。Today no group path attaches makePersistOnFinish at all (both drain
    *  textStream directly, see server.ts), so this is the structural guard for the day one does. */
   groupSpeakerRun?: boolean
+  /** true for every unattended agent run (scheduled / matter / governance, including its approval
+   *  resume). Read by makePersistOnFinish to keep captureTurnMemory off. */
+  headlessAgentRun?: boolean
   /** WS-2 Plane 1 — lazy schema loading partition metadata when `cfg.toolSearchEnabled === true`. */
   lazyPartition?: LazyToolPartition
   /** issue #77 — the FIRST stream error of this run, already formatted + redacted
@@ -980,6 +983,7 @@ export async function prepareChatRun(
       originalBody: body,
       contextMode,
       groupSpeakerRun: isGroupSpeakerRun,
+      headlessAgentRun: isHeadlessAgentRun,
       ...(lazyPartition ? { lazyPartition } : {})
     }
   }
