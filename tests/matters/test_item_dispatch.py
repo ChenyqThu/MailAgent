@@ -613,9 +613,7 @@ def test_a_healthy_running_dispatch_is_not_treated_as_an_orphan(service):
 
 def test_exec_profile_is_frozen_into_the_dispatch_at_hand_off(service):
     public_id, item_id = _seed(service, exec_profile="autonomous")
-    dispatch_id = service.dispatch_item(public_id, item_id, **_mutation("d-1"))[
-        "dispatch"
-    ]["id"]
+    service.dispatch_item(public_id, item_id, **_mutation("d-1"))
 
     # owner 事后改了行动项的默认档 —— 已经在跑的这一轮仍按冻结那档结算。
     version = _version(service, public_id)

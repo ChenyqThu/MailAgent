@@ -818,7 +818,7 @@ UNTRUSTED_CHECKPOINT_END
 | `source` | `matter_dispatch`（`notification.source` 是自由文本，`src/mail/sync_store_schema.py:714`）。阶段 2 的每日主动通知上限只数 `proactive.*` 三个来源（阶段 2 契约 7.3），这一条不计入 |
 | `dedupe_key` | `item_dispatch_attention:{dispatch_id}:{attempt_count}`：同一轮只发一条 |
 | `title` | `{行动项标题} · 受阻` 或 `{行动项标题} · 结果未知`。行动项标题是唯一的用户内容，按纯文本；去掉控制字符、截到 80 个字符 |
-| `body` | 写死的句子，不含任何用户内容：每任务「这个任务的费用到了上限，打开事项可以继续。」；每日「今天的任务预算已经用完。」；结果未知「这一轮在改动资料库或操作别的应用时中断，可能已经生效，请先确认。」 |
+| `body` | 写死的句子，不含任何用户内容：每任务「这个任务的费用到了上限，打开事项可以继续。」；每日「今天的任务预算已经用完，之后受阻的任务不再逐条通知。」（收尾批更正：每日总额受阻改成一个本地日只发一条汇总，标题「任务预算 · 受阻」，去重键 `item_dispatch_budget_daily:{日期}`，用户关掉后当天也不再发；每任务上限和结果未知仍是每轮一条）；结果未知「这一轮在改动资料库或操作别的应用时中断，可能已经生效，请先确认。」 |
 | `payload` | `{"link": {"type": "matter", "publicId": …}, "dispatch_id": …, "end_class": …, "error_code": …}`，链接写法同跟进失败通知（`run_worker.py:484-488`） |
 
 **每条进入这两类的路径都要发到**：

@@ -25,7 +25,9 @@ import math
 import os
 import secrets
 import sqlite3
+import threading
 import time
+import traceback
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import httpx
@@ -70,9 +72,13 @@ _ATTENTION_TITLE_MAX_CHARS = 80
 # 契约 10.5 的正文：写死的句子，不含任何用户内容。
 _ATTENTION_BODY = {
     "E_BUDGET_TASK": "这个任务的费用到了上限，打开事项可以继续。",
-    "E_BUDGET_DAILY": "今天的任务预算已经用完。",
+    # 每日总额受阻发的是当天的汇总，一天一条（_notify_daily_budget_once）。
+    "E_BUDGET_DAILY": "今天的任务预算已经用完，之后受阻的任务不再逐条通知。",
     "unknown": "这一轮在改动资料库或操作别的应用时中断，可能已经生效，请先确认。",
 }
+# 当天任务预算用完的汇总通知：一个本地日一条，键是这个前缀加日期。
+_DAILY_BUDGET_DEDUPE_PREFIX = "item_dispatch_budget_daily:"
+_DAILY_BUDGET_TITLE = "任务预算 · 受阻"
 # matter run.error_json 里 gateway 原文的两段上限（读者不同，见 _matter_error_payload）。
 _ERROR_MESSAGE_MAX_CHARS = 500
 _ERROR_DETAIL_MAX_CHARS = 1500
@@ -103,6 +109,15 @@ def describe_error_code(code: Optional[str]) -> str:
         return f"AI 服务请求失败（{code}）"
     text = _ERROR_CODE_TEXT.get(code)
     return f"{text}（{code}）" if text else code
+
+
+def _crash_where(exc: BaseException) -> str:
+    """崩溃日志里的异常：只写类型和抛出的「文件名:行号」。
+
+    异常消息可能带邮件内容，不进日志；消息里的花括号还会让 loguru 格式化时抛 KeyError。
+    """
+    frame = traceback.extract_tb(exc.__traceback__)[-1]
+    return f"{type(exc).__name__} at {os.path.basename(frame.filename)}:{frame.lineno}"
 
 
 class _GatewayPokeError(Exception):
@@ -159,6 +174,10 @@ class AgentRunWorker:
         # 收尾后延迟判类的通知任务（不占通道位；worker 退出时一并取消）。
         self._attention_delay_sec = _ATTENTION_DELAY_SEC
         self._attention_tasks: set[asyncio.Task] = set()
+        # 启动扫尾后对孤儿发停止的任务（不挡调度；退出时等它发完，不取消）。
+        self._orphan_stop_task: Optional[asyncio.Task] = None
+        # 当天预算汇总通知「查发过没有再发」的锁：延迟判类在几个线程里同时到时只发一条。
+        self._daily_budget_notice_lock = threading.Lock()
 
     @property
     def stats(self) -> dict:
@@ -190,7 +209,8 @@ class AgentRunWorker:
             f"[agent-run-worker] starting poll_interval={self.poll_interval_sec}s "
             f"(failed {recovered} orphaned agent_run job(s))"
         )
-        await self._stop_orphans(orphan_claims)
+        # 停止在后台发：Gateway 卡住时每个最多等 5 秒，不让调度跟着晚开。
+        self._orphan_stop_task = asyncio.create_task(self._stop_orphans(orphan_claims))
         # 孤儿那一轮已不在 worker 手里，没有晚到的结束可等，立即判（契约 10.5）。
         for dispatch_id in orphaned_dispatches:
             self._notify_dispatch_attention(dispatch_id)
@@ -205,7 +225,8 @@ class AgentRunWorker:
             pending = children + list(self._executions) + list(self._attention_tasks)
             for task in pending:
                 task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
+            # 孤儿停止不取消：每个孤儿都要发到一次（契约 4.6），它自带 5 秒超时。
+            await asyncio.gather(*pending, self._orphan_stop_task, return_exceptions=True)
             logger.info(f"[agent-run-worker] stopped. stats={self._stats}")
 
     async def _dispatch_loop(self) -> None:
@@ -370,7 +391,7 @@ class AgentRunWorker:
                 err_res = {"errorMessage": exc.message} if exc.message else None
                 status, result, last_error = "failed", err_res, exc.code
         except Exception as exc:  # noqa: BLE001 — 兜底：任何未预期异常也不留 running
-            logger.error(f"[agent-run-worker] execute crash job_id={job_id}: {exc}", exc_info=True)
+            logger.error(f"[agent-run-worker] execute crash job_id={job_id}: {_crash_where(exc)}")
             err_msg = f"{type(exc).__name__}: {exc}".strip()[:_ERROR_DETAIL_MAX_CHARS]
             err_res = {"errorMessage": err_msg} if err_msg else None
             status, result, last_error = "failed", err_res, f"E_WORKER_CRASH: {type(exc).__name__}"
@@ -505,8 +526,7 @@ class AgentRunWorker:
             )
         except Exception as exc:  # noqa: BLE001 — 兜底：不留 running/queued 悬挂
             logger.error(
-                f"[agent-run-worker] matter execute crash job_id={job_id}: {exc}",
-                exc_info=True,
+                f"[agent-run-worker] matter execute crash job_id={job_id}: {_crash_where(exc)}"
             )
             try:
                 if isinstance(run_id, int):
@@ -614,8 +634,7 @@ class AgentRunWorker:
             self._map_item_response(svc, dispatch_id, job_id, resp)
         except Exception as exc:  # noqa: BLE001 — 兜底：不留 running/queued 悬挂
             logger.error(
-                f"[agent-run-worker] item dispatch crash job_id={job_id}: {exc}",
-                exc_info=True,
+                f"[agent-run-worker] item dispatch crash job_id={job_id}: {_crash_where(exc)}"
             )
             code = f"E_WORKER_CRASH: {type(exc).__name__}"
             if poked and dispatch is not None:
@@ -732,6 +751,15 @@ class AgentRunWorker:
                 item = svc.repository.get_item(conn, matter_id, int(dispatch["item_id"]))
             if matter is None:
                 return
+            payload = {
+                "link": {"type": "matter", "publicId": matter["public_id"]},
+                "dispatch_id": dispatch_id,
+                "end_class": end_class,
+                "error_code": code,
+            }
+            if label == "受阻" and code == "E_BUDGET_DAILY":
+                self._notify_daily_budget_once(body, payload)
+                return
             item_title = strip_controls(str((item or {}).get("title") or ""))
             item_title = item_title[:_ATTENTION_TITLE_MAX_CHARS] or "行动项"
             self._notify_center.publish(
@@ -743,17 +771,41 @@ class AgentRunWorker:
                 dedupe_key=dispatch_attention_dedupe_key(
                     dispatch_id, int(dispatch["attempt_count"])
                 ),
-                payload={
-                    "link": {"type": "matter", "publicId": matter["public_id"]},
-                    "dispatch_id": dispatch_id,
-                    "end_class": end_class,
-                    "error_code": code,
-                },
+                payload=payload,
             )
         except Exception as exc:  # noqa: BLE001 — 通知路径绝不影响派发和任务终态
             logger.warning(
                 f"[agent-run-worker] notify dispatch attention failed "
                 f"dispatch_id={dispatch_id}: {type(exc).__name__}"
+            )
+
+    def _notify_daily_budget_once(self, body: str, payload: dict) -> None:
+        """当天任务预算用完：一个本地日只发一条汇总，之后被拦住的任务不再各发。
+
+        判「今天发过没有」不看通知状态：用户关掉了这一条，当天也不再发。不能交给同键计次，
+        计次会把它改回未读、再弹一次横幅。链接和编号取第一个被拦住的派发。
+        """
+        from src.proactive.clock import local_day, settings_zone
+        from src.proactive.settings import load_proactive_settings
+
+        settings = load_proactive_settings(self.repo.db_path)
+        day = local_day(int(self.now_fn() * 1000), settings_zone(settings))
+        dedupe_key = f"{_DAILY_BUDGET_DEDUPE_PREFIX}{day}"
+        with self._daily_budget_notice_lock:
+            with self._matter_service().repository.connect() as conn:
+                sent = conn.execute(
+                    "SELECT 1 FROM notification WHERE dedupe_key=? LIMIT 1", (dedupe_key,)
+                ).fetchone()
+            if sent is not None:
+                return
+            self._notify_center.publish(
+                category="action_required",
+                source="matter_dispatch",
+                title=_DAILY_BUDGET_TITLE,
+                body=body,
+                severity="warn",
+                dedupe_key=dedupe_key,
+                payload=payload,
             )
 
     def _finish_item_failure(
@@ -1201,7 +1253,7 @@ class AgentRunWorker:
         寄生本 worker 现有 poll 节拍（**不新增常驻 tick / 线程**）：只在空闲轮跑，
         且最多每 `_PAUSED_SWEEP_INTERVAL_SEC` 一次；扫描有界 —— 只看 action_required
         的活跃行前 `_PAUSED_SWEEP_SCAN_LIMIT` 条（待审批条目恒 ≤ TTL 龄，落在按
-        last_event_at desc 的头部窗口内，与 /pending-count 的扫 100 行同款口径）。
+        last_event_at desc 的头部窗口内）。
         """
         now = self.now_fn()
         if now - self._paused_sweep_at < _PAUSED_SWEEP_INTERVAL_SEC:

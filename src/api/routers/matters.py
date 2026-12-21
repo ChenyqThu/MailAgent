@@ -1045,7 +1045,9 @@ async def cancel_item_dispatch(
     service: MatterService = Depends(get_matter_service),
 ):
     args = _mutation_args(body.mutation, idempotency_key, require_version=False)
-    result = _call(
+    # 取消执行中的派发会向 Gateway 发停止（最多等 5 秒），放在线程池里不压住事件循环。
+    result = await run_in_threadpool(
+        _call,
         service.cancel_dispatch,
         matter_id,
         dispatch_id,
@@ -1785,7 +1787,8 @@ async def cancel_matter_run(
     service: MatterRunService = Depends(get_matter_run_service),
 ):
     args = _mutation_args(body.mutation, idempotency_key, require_version=False)
-    result = _call(service.cancel_run, matter_id, run_id, **args)
+    # 同取消派发：取消执行中的跟进会向 Gateway 发停止。
+    result = await run_in_threadpool(_call, service.cancel_run, matter_id, run_id, **args)
     return success_payload(result, request=request)
 
 

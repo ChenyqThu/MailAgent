@@ -1092,7 +1092,7 @@ class _MatterDispatchMixin:
         if isinstance(prior_job_id, int) and not isinstance(prior_job_id, bool):
             try:
                 job_row = conn.execute(
-                    "SELECT params_json FROM async_jobs WHERE id = ?",
+                    "SELECT params_json FROM async_jobs WHERE job_id = ?",
                     (prior_job_id,),
                 ).fetchone()
             except sqlite3.OperationalError:

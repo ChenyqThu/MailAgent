@@ -32,7 +32,7 @@ from src.sync.async_jobs import AsyncJobRepository
 GUARD_SEC = 10.0
 ITEM_TITLE = "核对印刷报价"
 TASK_BODY = "这个任务的费用到了上限，打开事项可以继续。"
-DAILY_BODY = "今天的任务预算已经用完。"
+DAILY_BODY = "今天的任务预算已经用完，之后受阻的任务不再逐条通知。"
 UNKNOWN_BODY = "这一轮在改动资料库或操作别的应用时中断，可能已经生效，请先确认。"
 # 夹具会把它换成记录函数；日志用例要真的走一遍它的失败分支。
 _real_post_agent_run_stop = gateway_stop.post_agent_run_stop
@@ -542,8 +542,18 @@ def test_notice_on_the_pre_start_budget_stop(env, monkeypatch):
 
     asyncio.run(_round(_worker(env), _claim(env)))
 
-    _assert_attention(env, dispatch["id"], label="受阻", body=DAILY_BODY,
-                      end_class="truncated", code="E_BUDGET_DAILY")
+    # 每日总额受阻发的是当天的汇总（一天一条，见 test_run_worker_dispatch_followups.py）。
+    rows = _attention(env)
+    assert len(rows) == 1
+    day = local_day(int(time.time() * 1000), settings_zone(load_proactive_settings(env.path)))
+    assert rows[0]["dedupe_key"] == f"item_dispatch_budget_daily:{day}"
+    assert rows[0]["body"] == DAILY_BODY
+    assert json.loads(rows[0]["payload_json"]) == {
+        "link": {"type": "matter", "publicId": env.pid},
+        "dispatch_id": dispatch["id"],
+        "end_class": "truncated",
+        "error_code": "E_BUDGET_DAILY",
+    }
 
 
 def test_notice_on_a_budget_code_in_the_gateway_reply(env, monkeypatch):

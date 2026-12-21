@@ -1,11 +1,19 @@
 from __future__ import annotations
 
 import inspect
+import os
 import re
 from pathlib import Path
 
 import pytest
 
+# 单独跑这个文件时，没有别的测试先设好鉴权环境、先加载应用：导入路由模块会在鉴权检查处
+# 抛错；先导入 chat 路由再由它加载应用会循环导入。
+os.environ.setdefault("MAILAGENT_API_AUTH_DISABLED", "true")
+os.environ.setdefault("MAILAGENT_API_DEV", "true")
+os.environ.setdefault("MAILAGENT_API_HOST", "127.0.0.1")
+
+import src.api.app  # noqa: F401
 from src.agents import cost_models
 from src.api.routers import chat
 from src.api.routers.matters import MatterPatchWithScheduleRequest
