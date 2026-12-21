@@ -61,7 +61,7 @@ const tableNames = (): string[] =>
 
 describe('CHAT_DB v33 migration & usage persistence', () => {
   test('fresh DB carries v33 cache columns + ai_llm_usage_log at schema_version 33', () => {
-    expect(schemaVersion()).toBe(34)
+    expect(schemaVersion()).toBe(35)
     expect(columnNames('ai_chat_messages')).toEqual(
       expect.arrayContaining(['cache_read_tokens', 'cache_write_tokens'])
     )
@@ -72,13 +72,13 @@ describe('CHAT_DB v33 migration & usage persistence', () => {
   })
 
   test('crash-before-meta replay (meta=32 on v33 DB) is idempotent', () => {
-    expect(schemaVersion()).toBe(34)
+    expect(schemaVersion()).toBe(35)
     getChatDb()
       .prepare("INSERT OR REPLACE INTO chat_db_meta (key, value) VALUES ('schema_version', '32')")
       .run()
     closeChatDb()
     expect(() => schemaVersion()).not.toThrow()
-    expect(schemaVersion()).toBe(34)
+    expect(schemaVersion()).toBe(35)
   })
 
   test('appendMessage / updateMessage / insertGroupTurn / appendLlmUsageLog persist v33 columns', () => {

@@ -73,7 +73,7 @@ function seedTurn(): { sessionId: number; userId: number; oldId: number; newId: 
 
 describe('CHAT_DB v34 — superseded_at', () => {
   test('新库带 superseded_at，版本 34', () => {
-    expect(schemaVersion()).toBe(34)
+    expect(schemaVersion()).toBe(35)
     expect(hasSupersededColumn()).toBe(true)
   })
 
@@ -84,7 +84,7 @@ describe('CHAT_DB v34 — superseded_at', () => {
       .prepare("INSERT OR REPLACE INTO chat_db_meta (key, value) VALUES ('schema_version', '33')")
       .run()
     closeChatDb()
-    expect(schemaVersion()).toBe(34)
+    expect(schemaVersion()).toBe(35)
     expect(hasSupersededColumn()).toBe(true)
     expect(listMessages(sessionId)).toHaveLength(3)
   })
@@ -95,7 +95,7 @@ describe('CHAT_DB v34 — superseded_at', () => {
       .run()
     closeChatDb()
     expect(() => schemaVersion()).not.toThrow()
-    expect(schemaVersion()).toBe(34)
+    expect(schemaVersion()).toBe(35)
   })
 
   test('重新加载对话不再显示被替换的旧回复；撤销翻回来后又显示', () => {

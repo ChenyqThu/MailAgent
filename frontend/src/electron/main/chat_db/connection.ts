@@ -257,7 +257,13 @@ import { resolveDataRoot } from '../db'
 // （或撤销后被丢弃的新回复）记下替换时刻，NULL = 在当前对话里。只软标记不删除：撤销能翻回来，
 // 读面（listMessages / serve-api list_messages）滤掉非 NULL 行。Plain additive ALTER，hasColumn 幂等。
 // 读面只用来过滤，ChatMessage 类型不加这一列（滤完恒为 NULL）。
-const CHAT_DB_VERSION = 34
+// v35 (阶段 4 契约 3.10，规则与缓冲): ai_chat_sessions.external_content_at / memory_context_at ——
+// 会话里第一次出现读不回来的外部内容（注入内容、文件片、不在白名单的工具、压缩）和第一次注入
+// 非空记忆的时刻（Unix 毫秒）。只写不清，写者只有 sessions.ts 的 markSessionExternalContent /
+// markSessionMemoryContext；后端放行判定只读。迁移时已有消息的会话两列都回填（证明不了干净），
+// 空会话留空。Plain additive ALTER，hasColumn 幂等；回填只填空值。
+// 🔴 bump 同步刷 src/chat/db.py 头注释；NOT backend_lifecycle.EXPECTED_DB_VERSION。
+const CHAT_DB_VERSION = 35
 
 export function resolveChatDbPath(): string {
   const fromEnv = process.env['AI_CHAT_DB_PATH']
@@ -1628,6 +1634,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_queued_input_delivery
       }
       db.prepare(
         "INSERT OR REPLACE INTO chat_db_meta (key, value) VALUES ('schema_version', '34')"
+      ).run()
+      db.exec('COMMIT')
+    } catch (err) {
+      db.exec('ROLLBACK')
+      throw err
+    }
+  }
+
+  // v34 → v35 — 会话的外部内容标记和记忆标记（见 CHAT_DB_VERSION 头注）。
+  if (current < 35) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      if (!hasColumn(db, 'ai_chat_sessions', 'external_content_at')) {
+        db.exec('ALTER TABLE ai_chat_sessions ADD COLUMN external_content_at INTEGER')
+      }
+      if (!hasColumn(db, 'ai_chat_sessions', 'memory_context_at')) {
+        db.exec('ALTER TABLE ai_chat_sessions ADD COLUMN memory_context_at INTEGER')
+      }
+      const now = Date.now()
+      db.prepare(
+        `UPDATE ai_chat_sessions
+            SET external_content_at = COALESCE(external_content_at, ?),
+                memory_context_at = COALESCE(memory_context_at, ?)
+          WHERE EXISTS (SELECT 1 FROM ai_chat_messages m WHERE m.session_id = ai_chat_sessions.id)`
+      ).run(now, now)
+      db.prepare(
+        "INSERT OR REPLACE INTO chat_db_meta (key, value) VALUES ('schema_version', '35')"
       ).run()
       db.exec('COMMIT')
     } catch (err) {

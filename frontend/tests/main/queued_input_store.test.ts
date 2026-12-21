@@ -133,7 +133,7 @@ describe('queued input store', () => {
       .get() as {
       value: string
     }
-    expect(version.value).toBe('34')
+    expect(version.value).toBe('35')
     const sql = db
       .prepare("SELECT sql FROM sqlite_master WHERE name='chat_queued_input'")
       .get() as {

@@ -64,6 +64,8 @@ import {
   getSession,
   listMessages,
   listQueuedInput,
+  markSessionExternalContent,
+  markSessionMemoryContext,
   restoreAllStale,
   restoreForSession,
   updateQueuedInput
@@ -88,6 +90,24 @@ import { getLocalApiToken } from './local_token'
 import { startMainModelCatalogUpdates } from './model_catalog_updates'
 
 export { computeJudgeScopeStale, resolveGroupMember }
+
+/** 把压缩摘要写成会话里的一条 system 消息（compactPersistence.appendCompactMessage 的生产实现）。
+ *  阶段 4 契约 5.4 — 摘要来自之前读到的内容，会话从此算出现过外部内容。先写标记再写摘要：
+ *  标记写不进去时压缩失败，不会留下一条没有标记的摘要。 */
+export function appendCompactSummaryMessage(
+  input: Parameters<CompactPersistence['appendCompactMessage']>[0]
+): void {
+  markSessionExternalContent(input.sessionId)
+  appendMessage({
+    sessionId: input.sessionId,
+    role: 'system',
+    content: input.summary,
+    status: 'complete',
+    model: input.metadata.model,
+    metadata: JSON.stringify(input.metadata),
+    uiMessageJson: input.uiMessageJson
+  })
+}
 
 let _handle: AiGatewayHandle | null = null
 let stopModelCatalogUpdates: (() => void) | null = null
@@ -396,17 +416,7 @@ export async function startEmbeddedAiGateway(
     ? {
         listSessionMessages: (sessionId: number) => listMessages(sessionId),
         getSessionModel: (sessionId: number) => getSession(sessionId)?.backend_model ?? null,
-        appendCompactMessage: (input) => {
-          appendMessage({
-            sessionId: input.sessionId,
-            role: 'system',
-            content: input.summary,
-            status: 'complete',
-            model: input.metadata.model,
-            metadata: JSON.stringify(input.metadata),
-            uiMessageJson: input.uiMessageJson
-          })
-        }
+        appendCompactMessage: appendCompactSummaryMessage
       }
     : undefined
 
@@ -511,6 +521,9 @@ export async function startEmbeddedAiGateway(
         }
       : {}),
     ...persistenceGlue,
+    // 阶段 4 契约 3.10、5.4 — 会话的外部内容标记和记忆标记（只写不清），由 prepareChatRun 调用。
+    markSessionExternalContent,
+    markSessionMemoryContext,
     resolveGlobalApprovalMode: resolvers.resolveGlobalApprovalMode,
     resolveToolApprovalPrefs: resolvers.resolveToolApprovalPrefs,
     resolveMatterRunWebFace: resolvers.resolveMatterRunWebFace,

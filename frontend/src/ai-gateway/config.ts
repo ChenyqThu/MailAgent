@@ -771,6 +771,14 @@ export interface AiGatewayConfig {
    *  already derives the same fact from its run read state). Best-effort: a failure is logged and
    *  never breaks the already-streamed turn. Omitted → no marker, byte-identical to pre-R7. */
   setSessionPausedMarker?: (sessionId: number, marker: PausedApprovalMarker | null) => void
+  /** 阶段 4 契约 3.10、5.4 — 给会话写「出现过外部内容」的粘性标记（ai_chat.db v35
+   *  `external_content_at`，只写不清）。prepareChatRun 在请求带注入内容、用户消息里有文件片、
+   *  上下文用到压缩摘要时调用；不在 RULE_CLEAN_TOOLS 里的工具在执行之前同步调用。同步实现，
+   *  失败只记日志、不影响这一轮。省略（测试、harness）→ 不写，行为逐字节不变。 */
+  markSessionExternalContent?: (sessionId: number) => void
+  /** 阶段 4 契约 3.10、5.4 — 本轮系统提示注入了非空记忆时写 `memory_context_at`（只写不清）。
+   *  省略 → 不写。 */
+  markSessionMemoryContext?: (sessionId: number) => void
 
   // ── harness-chat lane A (B1, task 07-15) — detach-tolerant chat runs ─────────────────────────────
   /** MAILAGENT_CHAT_DETACHED_RUNS (default ON; env explicit false = emergency rollback). When true

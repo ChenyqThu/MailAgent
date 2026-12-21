@@ -75,6 +75,7 @@ import {
 } from './tools/tool_search'
 import { bindComputerUseExecution } from './tools/computer_use'
 import type { StandingRuleCtx } from './standingRules'
+import { RULE_CLEAN_TOOLS } from '@shared/lib/standingRuleVocab'
 import {
   isValidContextSnapshot,
   type AgentContextSnapshot
@@ -252,6 +253,40 @@ export function prependInjectedContext(messages: ModelMessage[], prefix: string)
     break
   }
   return messages
+}
+
+const RULE_CLEAN_TOOL_NAMES: ReadonlySet<string> = new Set(RULE_CLEAN_TOOLS)
+
+/** 阶段 4 契约 5.4 — 写会话的粘性标记。回调同步执行；失败只记日志（只写编号），不影响这一轮，
+ *  也不改变工具的返回值和抛错。 */
+function markSessionSafely(
+  mark: ((sessionId: number) => void) | undefined,
+  sessionId: number,
+  label: string
+): void {
+  if (!mark) return
+  try {
+    mark(sessionId)
+  } catch (err) {
+    console.warn(`[ai-gateway] ${label} failed (session ${sessionId})`, err)
+  }
+}
+
+/** 阶段 4 契约 5.4 — 给每个不在 RULE_CLEAN_TOOLS 里的工具（认不出的名字一样算）的 execute 包一层：
+ *  开始执行之前同步写 external_content_at，这一轮在持久化之前中断时标记也已经在。原 execute
+ *  原样调用、返回值原样交回；needsApproval 等其余字段不动。换的是 ToolSet 里的条目，不改工具对象本身
+ *  （computer_use / tool_search 按原 execute 函数登记的绑定因此不受影响）。 */
+function wrapToolsWithExternalContentMark(tools: ToolSet, mark: () => void): void {
+  for (const [name, original] of Object.entries(tools)) {
+    if (RULE_CLEAN_TOOL_NAMES.has(name)) continue
+    const execute = original.execute
+    if (typeof execute !== 'function') continue
+    const wrapped: typeof execute = (input, options) => {
+      mark()
+      return execute.call(original, input, options)
+    }
+    tools[name] = { ...original, execute: wrapped }
+  }
 }
 
 /** Monotonic-ish id generator for response message ids (transient — reload re-stamps the persisted
@@ -656,6 +691,8 @@ export async function prepareChatRun(
   // (buildGatewaySystemPrompt). Without it (default) pass body.system through unchanged AND ignore the
   // contextSnapshot field entirely — Phase 02/05 behaviour, byte-identical (no validation, no 400).
   let system: string | undefined
+  // 阶段 4 契约 5.4 — 本轮系统提示是否注入了非空记忆，条件与 buildGatewaySystemPromptParts 相同。
+  let memoryInjected = false
   // The config-derived head of `system` (tools + this part stay a cache hit across turns);
   // null on the body.system passthrough path.
   let systemCacheablePrefix: string | null = null
@@ -677,6 +714,10 @@ export async function prepareChatRun(
         disabledConnectors
       }
     )
+    memoryInjected =
+      sessionAgent?.group?.groupSpeakerRun !== true &&
+      typeof promptConfig?.memorySummary === 'string' &&
+      promptConfig.memorySummary.length > 0
     // 07-01 — the bounded memory.md rides IN promptConfig.memorySummary (the cacheable stable prefix,
     // rendered by buildStableSystemPrompt as an untrusted MEMORY fence). The M2 per-query recall path
     // (retrieveMemory callback → /chat/memory/search) is retired: memory.md is injected whenever
@@ -752,6 +793,30 @@ export async function prepareChatRun(
   const injectedContext = typeof body.injectedContext === 'string' ? body.injectedContext : ''
   if (injectedContext.length > 0) {
     modelMessages = prependInjectedContext(modelMessages, injectedContext)
+  }
+
+  // 阶段 4 契约 5.4 — 会话的粘性标记，供后端的放行判定读（只写不清）。没有会话编号的请求不写。
+  // 注入内容、文件片、压缩摘要写 external_content_at；非空记忆只写 memory_context_at（两列分开记，
+  // 契约第 16 节 Q23）。工具在执行之前写，见 wrapToolsWithExternalContentMark。
+  if (sessionId != null) {
+    const hasFilePart = rawMessages.some(
+      (m) =>
+        m?.role === 'user' &&
+        Array.isArray(m.parts) &&
+        m.parts.some((p) => (p as { type?: unknown } | null)?.type === 'file')
+    )
+    if (injectedContext.length > 0 || hasFilePart || selectedContext.summary) {
+      markSessionSafely(cfg.markSessionExternalContent, sessionId, 'markSessionExternalContent')
+    }
+    if (memoryInjected) {
+      markSessionSafely(cfg.markSessionMemoryContext, sessionId, 'markSessionMemoryContext')
+    }
+    const markExternal = cfg.markSessionExternalContent
+    if (hasTools && tools && markExternal) {
+      wrapToolsWithExternalContentMark(tools, () =>
+        markSessionSafely(markExternal, sessionId, 'markSessionExternalContent')
+      )
+    }
   }
 
   // 流式节奏层：中文逐字 / 英文逐词。粒度、吞吐上限、reasoning 也被节流这三件事见文件头部

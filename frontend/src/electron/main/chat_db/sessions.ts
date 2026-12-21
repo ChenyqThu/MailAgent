@@ -603,6 +603,27 @@ export function updateSessionPausedMarker(
     .run(marker === null ? null : JSON.stringify(marker), sessionId)
 }
 
+/** 阶段 4 契约 3.10（CHAT_DB v35）— 记下会话里第一次出现读不回来的外部内容的时刻。只写不清：
+ *  已有值时不覆盖，所以编辑消息、压缩、重新生成都洗不掉它。不动 updated_at（同
+ *  updateSessionPausedMarker）。会话不存在时什么也不做。 */
+export function markSessionExternalContent(sessionId: number): void {
+  getChatDb()
+    .prepare(
+      'UPDATE ai_chat_sessions SET external_content_at = ? WHERE id = ? AND external_content_at IS NULL'
+    )
+    .run(Date.now(), sessionId)
+}
+
+/** 阶段 4 契约 3.10（CHAT_DB v35）— 记下会话里第一次有一轮注入了非空记忆文档的时刻。和上面的
+ *  外部内容标记分开记（契约第 16 节 Q23），同样只写不清、不动 updated_at。 */
+export function markSessionMemoryContext(sessionId: number): void {
+  getChatDb()
+    .prepare(
+      'UPDATE ai_chat_sessions SET memory_context_at = ? WHERE id = ? AND memory_context_at IS NULL'
+    )
+    .run(Date.now(), sessionId)
+}
+
 /** custom-agent epic W3 — star is a durable icon state only; it never reorders or regroups. */
 export function updateSessionStarred(sessionId: number, starred: boolean): void {
   getChatDb()

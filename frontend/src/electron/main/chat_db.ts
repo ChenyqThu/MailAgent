@@ -67,6 +67,8 @@ export {
   listSessionsForEmail,
   listSessionsForItem,
   listSessionsForMatter,
+  markSessionExternalContent,
+  markSessionMemoryContext,
   updateSessionArchived,
   updateSessionPausedMarker,
   updateSessionPinned,

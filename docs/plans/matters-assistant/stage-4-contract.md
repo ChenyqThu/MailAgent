@@ -505,6 +505,8 @@ F4 是**会话级、粘性**的：这个会话里任何一轮出现过外部内�
   1. **`needsApproval` 收到的消息里**有任何一条工具结果不在白名单、或认不出工具名。核实结果：AI SDK 7.0.113 调 `needsApproval` 时第二个参数是 `{ toolCallId, messages, context }`（`frontend/node_modules/ai/dist/index.js:4922-4930`，`messages` 在 `:4924-4927`）；`streamText` 里这份 `messages` 就是这一步交给模型的消息（`:11248-11252` 把 `stepMessages` 交给工具执行，`:8980-8987` 再交给判定），由「起始消息加前面各步的回复」组成（`:10969-10972`、`:11019-11022`）。所以当轮前面各步已经返回的工具结果、拼进最后一条用户消息的注入内容，都在这份消息里。这是主判据。
   2. 本轮审计收集器里已有不在白名单的工具（读工具执行时写入，`tools/types.ts:322-345`），作补充。
   3. 本轮请求带了 `injectedContext`，或用户消息里有文件片。
+  3a. 本轮请求带的语境快照 `contextSnapshot`（渲染端把当前打开的邮件、事项、选中的文字、引用、附件放在里面，进系统提示；`shared/assistant/context/contextSnapshot.ts:28-40`）里 `activeEmail`、`activeMatter`、`selection` 任一不为空，或 `references`、`attachments` 任一非空。这种情形同样写会话的 `external_content_at`。初稿漏了这个来源，P4-8a 做的时候发现，由 P4-8b 补上。
+  3b. 这个会话在本次 Gateway 启动里有过一次标记没写成（回调抛错）：此后恒为真。写标记失败不打断对话，但也不能当成没发生过。
   4. `rawMessages`（压缩边界之后会被截掉的那部分也在里面）里有不在白名单的工具结果。
 
   同一步里并行发出的读取和发送：发送的判定可能早于读取的结果，消息和收集器里都还没有它。这种情形不算漏：发送的参数是模型在看到读取结果之前写出来的，结果影响不了它；下一步起结果就在消息里了。
