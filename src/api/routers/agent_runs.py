@@ -331,14 +331,18 @@ def _assemble_spec(job: AsyncJob) -> dict[str, Any]:
     if job.job_type == "matter_item_run":
         # task 08-25 批次 3：一条**行动项**的派发 run。与 matter_followup 同一薄转发形状
         # （spec 组装的权威在 src/matters/run_spec.py，坏语境同码 409）。
-        from src.matters.run_spec import assemble_item_spec
+        # 唯一的例外是预算用完的两个码（阶段 3 契约 8.3）：Gateway 把非正数的上限当成没有
+        # 上限，预算用完的那一轮只能不开跑；原码经 Gateway 和 worker 写进派发行，派发才读作
+        # 「受阻」而不是「没有开始」。只放行这两个码，其余一律仍是 E_SPEC_AGENT_INVALID。
+        from src.matters.run_spec import ITEM_SPEC_BUDGET_CODES, assemble_item_spec
         from src.matters.service import MatterError
 
         try:
             return assemble_item_spec(job)
         except MatterError as exc:
             raise APIError(
-                "E_SPEC_AGENT_INVALID", exc.message,
+                exc.code if exc.code in ITEM_SPEC_BUDGET_CODES else "E_SPEC_AGENT_INVALID",
+                exc.message,
                 http_status=409, source="agent-runs",
             ) from exc
     if job.job_type == "contact_governance":

@@ -28,6 +28,7 @@ from src.api.schemas.matters import (
     MatterItemCreateRequest,
     MatterItemDispatchAnswerRequest,
     MatterItemDispatchRequest,
+    MatterItemDispatchResumeRequest,
     MatterItemOwnerData,
     MatterItemOwnerRequest,
     MatterItemPatchRequest,
@@ -1048,6 +1049,33 @@ async def cancel_item_dispatch(
         service.cancel_dispatch,
         matter_id,
         dispatch_id,
+        expected_version=body.mutation.expected_version,
+        **args,
+    )
+    return success_payload(result, request=request)
+
+
+@router.post(
+    "/{matter_id}/item-dispatches/{dispatch_id}/resume",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
+async def resume_item_dispatch(
+    matter_id: str,
+    dispatch_id: int,
+    body: MatterItemDispatchResumeRequest,
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    service: MatterService = Depends(get_matter_service),
+):
+    """「继续」一条非正常结束的派发（阶段 3 契约 10.4）。"""
+    args = _mutation_args(body.mutation, idempotency_key, require_version=False)
+    result = _call(
+        service.resume_dispatch,
+        matter_id,
+        dispatch_id,
+        extra_budget_usd=body.extra_budget_usd,
+        acknowledge_unknown=body.acknowledge_unknown,
         expected_version=body.mutation.expected_version,
         **args,
     )

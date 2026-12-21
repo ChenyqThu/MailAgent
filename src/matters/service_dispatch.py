@@ -8,6 +8,11 @@ from typing import Any, Mapping, Sequence
 
 from loguru import logger
 
+from src.agents.cost_ledger import dispatch_spent_usd, spent_today_usd
+from src.proactive.clock import local_day, settings_zone
+from src.proactive.settings import load_proactive_settings
+
+from .dispatch_outcome import classify_dispatch_end
 from .event_changes import truncated_text
 from .events import (
     ITEM_DISPATCHED,
@@ -15,6 +20,7 @@ from .events import (
     ITEM_DISPATCH_CANCELED,
     ITEM_DISPATCH_DELIVERED,
     ITEM_DISPATCH_FAILED,
+    ITEM_DISPATCH_RESUMED,
     ITEM_DISPATCH_SETTLED,
 )
 from .models import (
@@ -113,6 +119,10 @@ class _MatterDispatchMixin:
                 raise MatterError("E_INVALID_ARG", str(exc)) from exc
         now = self.clock_ms()
         dedupe_key = self._dedupe(idempotency_key)
+        # 每任务上限在派发时冻结（阶段 3 契约 3.3、8.1）：之后改设置只影响新派发。
+        task_budget_usd = float(
+            load_proactive_settings(self.repository.db_path)["task_budget_usd"]
+        )
         with self._transaction() as conn:
             replay = self._replay(
                 conn, dedupe_key, ITEM_DISPATCHED, include_item=True, include_dispatch=True
@@ -163,6 +173,7 @@ class _MatterDispatchMixin:
                     "exec_profile": frozen_profile,
                     "answers_json": "[]",
                     "attempt_count": 1,
+                    "budget_usd": task_budget_usd,
                     "idempotency_key": dedupe_key,
                     "created_by_kind": actor.kind,
                     "created_by_id": actor.actor_id,
@@ -403,6 +414,185 @@ class _MatterDispatchMixin:
         # 跑，它下一次 CAS 会撞上 canceled 态并自行收敛，所以这里失败不影响正确性。
         self._abort_dispatch_job(dispatch.get("async_job_id"), reason=reason)
         self._publish_dispatch_changed(public_id, dispatch_id, int(dispatch["item_id"]))
+        return result
+
+    def resume_dispatch(
+        self,
+        public_id: str,
+        dispatch_id: int,
+        *,
+        extra_budget_usd: float | None = None,
+        acknowledge_unknown: bool = False,
+        expected_version: int | None = None,
+        idempotency_key: str,
+        source: str,
+        actor: Actor = Actor(),
+        reason: str | None = None,
+        reverses_event_id: int | None = None,
+    ) -> dict[str, Any]:
+        """「继续」一条非正常结束的派发：同一条派发回到 `queued`，再开一轮（阶段 3 契约 10.4）。
+
+        🔴 档位不变：`exec_profile` 是派发时冻结的，这里不碰（S3、S5）。
+        🔴 计划步骤和调用行不动：下一轮的检查点靠它们；上一轮的调用行要等新一轮的第一条
+        写入才删（契约 5.6、6.3）。
+        结果未知（上一轮有一次资料库追加或电脑操作开始了、没有确认）时必须带确认标记。
+        依赖闸门（契约 10.4 第 7 条）不在这里。
+        """
+        self._validate_actor(actor)
+        extra = self._require_extra_budget(extra_budget_usd)
+        now = self.clock_ms()
+        dedupe_key = self._dedupe(idempotency_key)
+        db_path = self.repository.db_path
+        settings = load_proactive_settings(db_path)
+        spent_today = spent_today_usd(db_path, local_day(now, settings_zone(settings)))
+        dispatch_spent = dispatch_spent_usd(db_path, dispatch_id)
+        with self._transaction() as conn:
+            replay = self._replay(
+                conn, dedupe_key, ITEM_DISPATCH_RESUMED, include_dispatch=True
+            )
+            if replay:
+                return replay
+            matter = self._require_matter(conn, public_id)
+            dispatch = self._require_dispatch(conn, matter, dispatch_id)
+            end_class = self._dispatch_end_class(conn, dispatch)
+            if end_class is None:
+                raise self._dispatch_state_conflict(dispatch, "resume")
+            item_id = int(dispatch["item_id"])
+            latest_id = conn.execute(
+                "SELECT MAX(id) FROM matter_item_dispatch WHERE item_id=?", (item_id,)
+            ).fetchone()[0]
+            if latest_id != dispatch_id:
+                raise MatterError(
+                    "E_INVALID_STATE",
+                    f"dispatch {dispatch_id} is not the latest dispatch of item {item_id}",
+                    hint="A newer dispatch exists for this item; reload the matter.",
+                )
+            item = self.repository.get_item(conn, int(matter["id"]), item_id)
+            if (
+                not item
+                or item.get("deleted_at") is not None
+                or str(item.get("status") or "") in CLOSED_ITEM_STATUSES
+            ):
+                raise MatterError(
+                    "E_INVALID_STATE", f"item {item_id} is deleted or already closed"
+                )
+            if self.repository.get_active_dispatch(conn, item_id) is not None:
+                raise MatterError(
+                    "E_DISPATCH_ACTIVE",
+                    f"item {item_id} already has an active dispatch",
+                    hint="Cancel the running dispatch before resuming this one.",
+                )
+            if end_class == "unknown" and not acknowledge_unknown:
+                raise MatterError(
+                    "E_INVALID_STATE",
+                    "the last round may have changed something; confirm before resuming",
+                    hint="Check the run record, then resume with acknowledge_unknown=true.",
+                )
+            task_limit = (
+                float(dispatch["budget_usd"])
+                if dispatch.get("budget_usd") is not None
+                else float(settings["task_budget_usd"])
+            )
+            if dispatch_spent >= task_limit and not extra:
+                raise MatterError(
+                    "E_BUDGET_TASK",
+                    f"dispatch {dispatch_id} has used up its budget",
+                    hint="Resume with extra_budget_usd to raise this task's budget.",
+                )
+            if spent_today >= float(settings["task_daily_budget_usd"]):
+                raise MatterError(
+                    "E_BUDGET_DAILY", "today's task budget is used up"
+                )
+            prior_job_id = dispatch.get("async_job_id")
+            prior_computer_use_draft = self._extract_dispatch_computer_use_draft(
+                conn, int(matter["id"]), dispatch
+            )
+            if prior_computer_use_draft is not None:
+                if actor.kind != MatterActorKind.USER.value:
+                    raise MatterError(
+                        "E_AUTH_FAILED",
+                        "computer_use_draft requires a user-initiated dispatch",
+                    )
+                prior_computer_use_draft = self._validate_resumed_computer_use_draft(
+                    dispatch, prior_computer_use_draft
+                )
+            attempt = int(dispatch["attempt_count"]) + 1
+            self._cas_update_rebase(
+                conn,
+                matter,
+                self._anchor_version(matter, expected_version),
+                {"updated_at": now, "last_activity_at": now},
+                scope=SCOPE_NOTHING,
+            )
+            try:
+                moved = self.repository.cas_dispatch_state(
+                    conn,
+                    dispatch_id,
+                    expect_state=str(dispatch["state"]),
+                    changes={
+                        "state": MatterItemDispatchState.QUEUED.value,
+                        "ended_at": None,
+                        "error_json": None,
+                        "question_json": None,
+                        # 等回答时被取消的派发还留着这个时刻；排队中的派发不该带着它（同回答）。
+                        "awaiting_since": None,
+                        "attempt_count": attempt,
+                        # 新一轮还没有 job（同回答）：留着上一轮的会让孤儿收敛当场判死。
+                        "async_job_id": None,
+                        "budget_usd": task_limit + (extra or 0),
+                        "updated_at": now,
+                    },
+                )
+            except sqlite3.IntegrityError as exc:
+                # `uq_item_dispatch_one_active`：上面的存在性检查之后另一个派发抢先活了。
+                raise MatterError(
+                    "E_DISPATCH_ACTIVE",
+                    f"item {item_id} already has an active dispatch",
+                    hint="Cancel the running dispatch before resuming this one.",
+                ) from exc
+            if not moved:
+                raise self._dispatch_state_conflict(dispatch, "resume")
+            payload: dict[str, Any] = {
+                "dispatch_id": dispatch_id,
+                "attempt": attempt,
+                "from_class": end_class,
+            }
+            if extra:
+                payload["extra_budget_usd"] = extra
+            event_id = self._append_event(
+                conn,
+                matter_id=matter["id"],
+                kind=ITEM_DISPATCH_RESUMED,
+                actor=actor,
+                source=source,
+                dedupe_key=dedupe_key,
+                reason=reason,
+                item_id=item_id,
+                payload=payload,
+                happened_at=now,
+                reverses_event_id=reverses_event_id,
+            )
+            after = self.repository.get_matter_by_id(conn, matter["id"])
+            result = self._mutation(
+                after, [event_id], dispatch=self.repository.get_dispatch(conn, dispatch_id)
+            )
+        if prior_computer_use_draft is None and isinstance(prior_job_id, int) and not isinstance(prior_job_id, bool):
+            prior_job = self._jobs().get(prior_job_id)
+            if prior_job and isinstance(prior_job.params, Mapping):
+                raw_draft = prior_job.params.get("computer_use_draft")
+                if raw_draft is not None:
+                    prior_computer_use_draft = self._validate_resumed_computer_use_draft(
+                        dispatch, raw_draft
+                    )
+        self._enqueue_dispatch_job(
+            public_id,
+            matter["id"],
+            result["dispatch"],
+            attempt=attempt,
+            computer_use_draft=prior_computer_use_draft,
+        )
+        result["dispatch"] = self._reload_dispatch(dispatch_id)
+        self._publish_dispatch_changed(public_id, dispatch_id, item_id)
         return result
 
     def list_dispatches(
@@ -698,6 +888,43 @@ class _MatterDispatchMixin:
         if dispatch is None:
             raise MatterError("E_CHILD_NOT_FOUND", f"dispatch {dispatch_id} not found")
         return dispatch
+
+    @staticmethod
+    def _dispatch_end_class(
+        conn: sqlite3.Connection, dispatch: Mapping[str, Any]
+    ) -> str | None:
+        """派发的五类非正常结束，判据和步骤快照（`run_steps.list_run_steps`）同一套。"""
+        job_id = dispatch.get("async_job_id")
+        round_calls = (
+            conn.execute(
+                "SELECT tool_name, state FROM matter_step WHERE dispatch_id=? AND job_id=?",
+                (int(dispatch["id"]), int(job_id)),
+            ).fetchall()
+            if job_id is not None
+            else []
+        )
+        error = dispatch.get("error")
+        return classify_dispatch_end(
+            str(dispatch["state"]),
+            error.get("code") if isinstance(error, dict) else None,
+            round_calls,
+            round_has_plan_write=dispatch.get("step_seq_job_id") == job_id
+            and int(dispatch.get("step_seq") or 0) > 0,
+        )
+
+    @staticmethod
+    def _require_extra_budget(value: Any) -> float | None:
+        if value is None:
+            return None
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not 0.5 <= value <= 100
+        ):
+            raise MatterError(
+                "E_INVALID_ARG", "extra_budget_usd must be between 0.5 and 100"
+            )
+        return float(value)
 
     @staticmethod
     def _anchor_version(matter: Mapping[str, Any], expected_version: int | None) -> int:

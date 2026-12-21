@@ -483,7 +483,7 @@ done ──不在新计划里──▶ done（保留）
   call_id?: str,            // 除 plan、计划步骤的 step-start 外都有
   step_id?: str,            // 计划步骤 'p{id}'：计划步骤的 step-start、归步调用的 tool-start、tool-end
   tool_name?: str,          // step-add、tool-start
-  caption?: str|null,       // 1B 的 step-start
+  caption?: str|null,       // 1B 的 step-start；归到计划步骤的 tool-start 在有工作说明时也带（没有时不带这个键）
   parent_call_id?: str,     // tool-start
   live?: 'browser'|'computer', // tool-start
   ok?: bool, duration_ms?: int|null,   // tool-end
@@ -536,7 +536,7 @@ done ──不在新计划里──▶ done（保留）
 - **内容**：`matter_plan_step` 里本派发的全部步骤（状态、标题、结论、`side_effect`）、派发行的 `plan_goal`、派发行已有的 `answers_json`（问答史，`service_dispatch.py:260-268`）。
 - **写入时机**：模型每次 `plan_update` 成功（5.3）；带副作用的调用成功结束（5.4）。没有单独的「写检查点」动作。
 - **存放**：同步库（`sync_store.db`）。不在 Gateway 内存、不在 `ai_chat.db`。
-- **大小**：步骤最多 12 条加上保留下来的 `done` 旧步骤；组装时只取最多 20 条（`done` 的取最近的），每条标题 120、结论 300，目标 200；整段超过 9000 个字符时从最早的 `done` 步骤开始去掉结论。
+- **大小**：步骤最多 12 条加上保留下来的 `done` 旧步骤；组装时只取最多 20 条（先留还在计划里没做完的；再留改过东西或可能已生效的，这两种事实丢了下一轮就可能重做写入；再按最近做完的留 `done`；最后留已移出计划的），每条标题 120、结论 300，目标 200；整段超过 9000 个字符时从最早的 `done` 步骤开始去掉结论。
 
 ### 6.3 新一轮怎样「从该步继续」
 
@@ -566,7 +566,8 @@ UNTRUSTED_CHECKPOINT_END
 
 - 「从这里继续」：存的状态为 `running` 的步骤里位置最前的一个；没有就第一个 `pending` 的。
 - 「可能已生效」：这一步（`plan_step_id`）下有未确认的写入。和「从这里继续」落在同一步时合写成「从这里继续·可能已生效」。
-- 「上一轮还有 N 次……」这一行只在有未确认的写入没有归到任何计划步骤时出现（没有计划的运行就是这种情况），放在围栏外面，`N` 是本地数出来的整数，没有任何来自库的文字。没有计划步骤时整段只有标题、这一行和对应的那条规则。
+- 「上一轮还有 N 次……」这一行只在有未确认的写入没有归到任何计划步骤时出现（没有计划的运行就是这种情况），放在围栏外面，`N` 是本地数出来的整数，没有任何来自库的文字。没有计划步骤时整段只有三行，都不提「步骤」：标题；一句写死的规则「上一轮开始过资料库追加或电脑操作，没有确认结果。先用只读工具核对它有没有生效（比如读资料库里对应的文件），确认没有生效再做，不要直接重做。」；「上一轮还有 N 次资料库追加或电脑操作开始了但没有确认结果；动手写之前先核对。」
+- 围栏里各种状态的标记：未开始、进行中、已完成、受阻、做不了、已移出计划；「从这里继续」的那一步用它替换状态标记。备注前的说法：已完成的用「结论」，受阻和做不了的用「原因」。
 - `round` 是派发的 `attempt_count`。
 - 围栏用 `fence_untrusted('CHECKPOINT', …)`（`src/agents/fence.py:51`），属性只放本地生成的数字。
 
@@ -650,7 +651,7 @@ UNTRUSTED_CHECKPOINT_END
 | 时机 | 谁 | 查什么 | 不满足时 |
 |---|---|---|---|
 | 开始前（领到任务、开始 CAS 之前） | `AgentRunWorker._execute_item_dispatch` | 当天已花 ≥ 每日总额；本派发已花 ≥ 本派发上限 | `fail_dispatch(code='E_BUDGET_DAILY' 或 'E_BUDGET_TASK')`，任务记 `failed`，不调 Gateway，发通知（10.5） |
-| 组装规格时 | `assemble_item_spec` | 算 `maxCostUsd` = min(本派发上限 − 已花, 每日总额 − 当天已花)，以及是哪一个先到：`costLimitCode` | 写进规格 `budget`（12.3） |
+| 组装规格时 | `assemble_item_spec` | 算 `maxCostUsd` = min(本派发上限 − 已花, 每日总额 − 当天已花)，以及是哪一个先到：`costLimitCode`（两个余额相等时取每日的码：加每任务预算解不开它） | 写进规格 `budget`（12.3）。算出来不是正数时不开跑，抛先到的那个预算码：Gateway 把非正数的上限当成没有上限，照写等于不限额。规格接口（`src/api/routers/agent_runs.py`）对行动项运行只放行这两个预算码原样回包，其余错误仍统一改写成 `E_SPEC_AGENT_INVALID`；预算码经 Gateway 和 worker 原样写进派发行，派发读作「受阻」，和开始前检查拦住时一致 |
 | 运行中每一步结束 | Gateway 计量器 | 本轮父循环各步费用之和 + 子循环和电脑操作子循环已记的费用 ≥ `maxCostUsd` | 终止条件命中，下一步不再开始；运行返回 `{ok:false, outcome:'error', error:{code: costLimitCode}}` 并带本轮 `costUsd` |
 | 收尾 | `AgentRunWorker._execute_item_dispatch` | — | 账本写一行（不论结局） |
 
@@ -798,7 +799,7 @@ UNTRUSTED_CHECKPOINT_END
 7. 没有被依赖挡住（409 `E_DEP_BLOCKED`，P3-9 加）。
 8. 本派发已花 ≥ 上限时 `extra_budget_usd` 必须大于 0（409 `E_BUDGET_TASK`）；当天已花 ≥ 每日总额（409 `E_BUDGET_DAILY`）。
 
-迁移（一个 `_transaction()`，CAS 期望原状态）：`state='queued'`、`ended_at=NULL`、`error_json=NULL`、`question_json=NULL`、`attempt_count+1`、`async_job_id=NULL`、`budget_usd = COALESCE(budget_usd, 设置) + COALESCE(extra_budget_usd, 0)`、`updated_at`；事件 `item_dispatch_resumed`（载荷 `{dispatch_id, attempt, from_class, extra_budget_usd?}`）；`_cas_update_rebase(..., scope=SCOPE_NOTHING)`。提交后按 `item_dispatch:{id}:attempt:{n}` 入队（`service_dispatch.py:858-900`），电脑操作草稿照回答的做法带上（`:317-331`）；发 `matter.item.dispatch.changed`。
+迁移（一个 `_transaction()`，CAS 期望原状态）：`state='queued'`、`ended_at=NULL`、`error_json=NULL`、`question_json=NULL`、`awaiting_since=NULL`、`attempt_count+1`、`async_job_id=NULL`、`budget_usd = COALESCE(budget_usd, 设置) + COALESCE(extra_budget_usd, 0)`、`updated_at`；事件 `item_dispatch_resumed`（载荷 `{dispatch_id, attempt, from_class, extra_budget_usd?}`）；`_cas_update_rebase(..., scope=SCOPE_NOTHING)`。提交后按 `item_dispatch:{id}:attempt:{n}` 入队（`service_dispatch.py:858-900`），电脑操作草稿照回答的做法带上（`:317-331`）；发 `matter.item.dispatch.changed`。
 
 档位不变（S3、S5）；计划步骤不动（6.3）。
 
@@ -838,7 +839,7 @@ UNTRUSTED_CHECKPOINT_END
   - 活动中且表面是 `browser`：`openBrowserTab()`。内置浏览器显示的就是电脑操作正在驱动的页面（推断：浏览器表面开始时状态层会自动打开内置浏览器侧栏，`state/managed-browser-ui.ts:113-118`；未实测）。
   - 活动中且表面是 `desktop`：在步骤下方弹一个小卡 `LiveActivityPeek.tsx`，显示动作、目标、第几步（同浮层的字段，`ComputerUseOverlayApp.tsx` 里的拼法）和「停止」（`tryInvokeIpc(COMPUTER_USE_IPC.stopActive)`）。桌面上的置顶浮层本来就在，不另开窗口。
   - 不在活动中（已经结束）：不做事；按钮本来只在进行中的步骤上出现。
-- **Electron 和网页版**：网页版没有 IPC（`ipc/client.ts:70-76`），活动状态永远是空闲。适配函数在网页版只给 `live === 'browser'` 的调用保留 `live`（`canInvokeElectronIpc()` 为假时把 `computer` 去掉），点了直接 `openBrowserTab()`；网页版的内置浏览器是投屏画布（`ManagedBrowserPane.tsx:1095`），能不能看到电脑操作的页面未实测。
+- **Electron 和网页版**：网页版没有 IPC（`ipc/client.ts:70-76`），活动状态永远是空闲。适配函数在网页版只给 `live === 'browser'` 的调用保留 `live`（能力表 `lib/caps.ts` 新增一项 `computerUseActivity`，判据同 `canInvokeElectronIpc()`；组件目录里不许直接调探针，要读能力表；它为假时把 `computer` 去掉），点了直接 `openBrowserTab()`；网页版的内置浏览器是投屏画布（`ManagedBrowserPane.tsx:1095`），能不能看到电脑操作的页面未实测。
 - 原型的 `LivePeek` 只是示意（`frontend/mockups/matters-motion/scenes/run/LivePeek.tsx:1-4`），不从产品代码引用。
 - 动效：小卡入场用 `reveal` 令牌、只动 `transform` 和 `opacity`；减少动效时直接出现；不抢焦点；小卡里没有循环动画。
 
@@ -889,6 +890,7 @@ UNTRUSTED_CHECKPOINT_END
 - `plan` 事件的步骤加可选的 `status?: ActivityStepStatus`、`note?: string`。
 - 归并函数 `plan` 一支（`activity.ts:62-74`）改成：新的步骤列表 = 已有的非计划步骤（保持原顺序）＋事件里的步骤（按事件顺序；同编号的已有步骤保留 `calls`、`outputIds`、`work`、`lastActivityAt`，`title`、`status`、`note` 取事件里的，没给 `status` 时保留原值，新步骤为 `pending`；全部 `planned: true`）。已有的计划步骤不在事件里的去掉。
 - 原型只在空运行上发一次 `plan`，新规则在空运行上和旧规则结果相同；原型的场景测试要照样通过（共享层契约的验收门）。
+- `tool-start` 事件加可选的 `work?: string`：带了就同时写到步骤的工作说明上。进行中的计划步骤靠它在标题下面显示「正在做什么」：取它下面最近开始的那次调用，有工作说明时是「{工具标题}：{工作说明}」，没有时就是工具标题（快照和事件同一个拼法）。没有计划的调用不带，1B 的行为不变。
 - 「计划步骤下折叠工具调用」用已有的 `ActivityStep.calls` 和 `ToolCalls` 组件（`ActivityStepList.tsx:240-249`），不新增组件；「并行的步骤各自转环」就是多个 `running` 步骤各画各的转环，流光仍只有焦点步骤一处（共享层契约 2.4）。
 - 子运行不需要新字段：子循环的调用归到各自的计划步骤（7.6）。
 

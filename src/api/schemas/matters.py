@@ -173,6 +173,18 @@ class MatterItemDispatchAnswerRequest(StrictModel):
     mutation: MutationEnvelope
 
 
+class MatterItemDispatchResumeRequest(StrictModel):
+    """「继续」一条非正常结束的派发（阶段 3 契约 10.4）。同一条派发再开一轮，档位不变。
+
+    `extra_budget_usd`：给这个任务追加的预算（受阻于每任务上限时必须给）。
+    `acknowledge_unknown`：上一轮结果未知时，owner 确认已经核对过。
+    """
+
+    mutation: MutationEnvelope
+    extra_budget_usd: float | None = Field(default=None, ge=0.5, le=100)
+    acknowledge_unknown: bool = False
+
+
 class MatterNoteCreateRequest(StrictModel):
     title: str | None = Field(default=None, max_length=500)
     text: str | None = None

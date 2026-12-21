@@ -109,7 +109,12 @@ def test_item_spec_is_toolless_and_server_anchored(env):
     assert "grantExec" not in spec["toolPolicy"]
     assert spec["toolPolicy"]["skills"] == list(MATTER_FOLLOWUP_SKILLS)
     assert spec["toolPolicy"]["grantWeb"] == MATTER_FOLLOWUP_WEB_GRANT
-    assert spec["budget"] == {"maxRunSeconds": MATTER_FOLLOWUP_MAX_RUN_SECONDS}
+    # 出厂设置、账本为空：每任务上限 3 美元先到（每日总额 30）。
+    assert spec["budget"] == {
+        "maxRunSeconds": MATTER_FOLLOWUP_MAX_RUN_SECONDS,
+        "maxCostUsd": 3.0,
+        "costLimitCode": "E_BUDGET_TASK",
+    }
     # 锚字段：模型的入参 schema 里一个 id 都没有，全靠这份 spec 盖章。
     with env.service.repository.connect() as conn:
         matter_id = int(env.service.repository.get_matter(conn, public_id)["id"])
