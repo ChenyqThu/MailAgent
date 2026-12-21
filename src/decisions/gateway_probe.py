@@ -1,7 +1,7 @@
 """向本机 AI Gateway 只读探测某个会话是否还有活的待批准动作（契约 5.2 第 3 步）。
 
-不复用 ``GatewayClient.approval_pending``：它把 404 和传输失败都归成 ``None``，分不出
-「Gateway 确认没有这次审批」和「不知道」（契约 S4）。这里把四种结果分开：
+不复用 ``GatewayClient.approval_pending``（飞书桥用的那个，只分查到、已失效、不知道三种）：
+读模型要把「不知道」再分成连不上和答非所问（契约 S4），这里把四种结果分开：
 
 - ``hit``：200 且 ``pending is True``、``approvalId`` 与 ``toolName`` 是字符串；
 - ``gone``：404，Gateway 的 fail-closed 真值；

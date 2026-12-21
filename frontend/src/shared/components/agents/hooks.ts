@@ -492,7 +492,7 @@ export function useEarliestPendingRun(agentId: string | null): {
   const api = useMailApi()
   const q = useQuery({
     queryKey: [...qk.agentRuns.pausedPending(), agentId],
-    // 后端在最近 limit 条里按状态筛，所以取上限 100。
+    // 后端按状态取出待审批的运行再分页，这里取一页的上限 100。
     queryFn: async () => {
       const { items } = await api.report.listRuns({
         agentId: agentId ?? undefined,

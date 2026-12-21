@@ -377,7 +377,7 @@
    - `agent_run`：返回的 `jobId` 是数字且不等于本条 `job_id` → `unknown` / `approval_mismatch`；否则 → `yes`，并用返回的 `toolName`、`destructive` 填 `approve.tool_name`、`approve.destructive`。
    - 比对在后端完成，`approvalId` 不进返回体。
 
-不能复用 `GatewayClient.approval_pending`（`src/im/gateway_client.py:268-296`）：它把 404 和传输失败都归成 `None`，分不出「已失效」和「不知道」。0-6b 需要一个能区分 404、传输失败、其他失败三种结果的探测函数。
+不能复用 `GatewayClient.approval_pending`（`src/im/gateway_client.py:268-296`）：它把 404 和传输失败都归成 `None`，分不出「已失效」和「不知道」。0-6b 需要一个能区分 404、传输失败、其他失败三种结果的探测函数。（收尾批之后 `approval_pending` 也改成了分「查到、已失效、不知道」三种结果，读模型仍用自己的探测。）
 
 ### 5.3 分桶
 
