@@ -800,9 +800,11 @@ def merge_contacts(
     )
     # ② stakeholder 引用改指 winner (含软删行 —— 审计视角同一个人)。
     #    同一事项双行冲突的「二选一」提示是 UI 层职责 (WP3), 数据层不静默合并角色。
-    conn.execute(
-        "UPDATE matter_stakeholder SET contact_id=?, updated_at=? WHERE contact_id=?",
-        (winner_id, now, loser_id),
+    #    走事项服务层 (延迟导入: matters 的干系人模块反过来引用本模块)。
+    from src.matters.service import MatterService
+
+    MatterService.reassign_stakeholder_contact(
+        conn, stakeholder_ids, contact_id=winner_id, now=now,
     )
     # ③ manager 引用改指 winner (§3.7 与 stakeholder 引用改挂同一批); 若因此出现
     #    自指 (winner 的上级本来是 loser) → 清 NULL。
@@ -932,9 +934,10 @@ def undo_merge(
         "former_at=:former_at WHERE id=:id",
         [{"id": entry["id"], **entry["before"]} for entry in emails],
     )
-    conn.executemany(
-        "UPDATE matter_stakeholder SET contact_id=?, updated_at=? WHERE id=?",
-        [(loser_id, now, stakeholder_id) for stakeholder_id in stakeholder_ids],
+    from src.matters.service import MatterService
+
+    MatterService.reassign_stakeholder_contact(
+        conn, stakeholder_ids, contact_id=loser_id, now=now,
     )
     conn.executemany(
         "UPDATE contact SET manager_contact_id=?, updated_at=? WHERE id=?",

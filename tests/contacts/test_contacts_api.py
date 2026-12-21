@@ -1002,6 +1002,72 @@ def test_merge_undo_endpoint(client, monkeypatch):
     ]
 
 
+def _seed_two_matters(path, *, loser_contact, other_contact):
+    """MAT-0001 挂被并方，MAT-0002 挂别人：合并只该刷新前者。"""
+    with _conn(path) as conn:
+        for mid, cid in ((1, loser_contact), (2, other_contact)):
+            conn.execute(
+                "INSERT INTO matter (id, public_id, title, created_at, updated_at) "
+                "VALUES (?, ?, 'M', 1, 1)",
+                (mid, f"MAT-000{mid}"),
+            )
+            conn.execute(
+                "INSERT INTO matter_stakeholder (id, matter_id, person_key, contact_id, "
+                "created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)",
+                (mid, mid, f"pk-{mid}", cid),
+            )
+        conn.commit()
+
+
+def _matter_changed(published):
+    return [data["public_id"] for event_type, data in published if event_type == "matter.changed"]
+
+
+def test_merge_and_undo_endpoints_publish_matter_changed_after_commit(client, monkeypatch):
+    http, _, path = client
+    published = []
+
+    def publish(event_type, **kwargs):
+        with _conn(path) as conn:
+            contact = conn.execute(
+                "SELECT contact_id FROM matter_stakeholder WHERE id=1"
+            ).fetchone()[0]
+        published.append((event_type, {**kwargs["data"], "stakeholder_contact": contact}))
+
+    monkeypatch.setattr("src.matters.service.safe_publish", publish)
+    _seed_contact(path, cid=1, name="Alice", emails=(("alice@example.test", 1),))
+    _seed_contact(path, cid=2, name="Bob", emails=(("bob@example.test", 1),))
+    _seed_two_matters(path, loser_contact=2, other_contact=1)
+
+    # 合并在改挂之后失败（主邮箱不属于任何一方）：回滚，不发。
+    failed = http.post(
+        "/api/contacts/1/merge", json={"loser_id": 2, "primary_email": "nobody@example.test"}
+    )
+    assert failed.status_code == 404, failed.text
+    assert _matter_changed(published) == []
+
+    body = {"loser_id": 2, "primary_email": "alice@example.test"}
+    merge_id = _data(http.post("/api/contacts/1/merge", json=body))["merge_id"]
+    # 事件发出时别的连接已经读到改挂后的值 = 先提交、后广播。
+    assert published == [("matter.changed", {"public_id": "MAT-0001", "stakeholder_contact": 1})]
+
+    published.clear()
+    _data(http.post(f"/api/contacts/merges/{merge_id}/undo"))
+    assert published == [("matter.changed", {"public_id": "MAT-0001", "stakeholder_contact": 2})]
+
+    published.clear()
+    assert _data(http.post(f"/api/contacts/merges/{merge_id}/undo"))["already_undone"] is True
+    assert _matter_changed(published) == []
+
+    # 撤销失败（合并之后 winner 又被并走）：不发。
+    merge_id = _data(http.post("/api/contacts/1/merge", json=body))["merge_id"]
+    _seed_contact(path, cid=3, name="Carol", emails=(("carol@example.test", 1),))
+    _data(http.post("/api/contacts/3/merge", json={"loser_id": 1, "primary_email": "carol@example.test"}))
+    published.clear()
+    assert http.post(f"/api/contacts/merges/{merge_id}/undo").status_code == 409
+    assert _matter_changed(published) == []
+
+
 def test_merge_undo_error_envelopes(client):
     http, _, path = client
     for cid, address in ((1, "a@x.com"), (2, "b@x.com"), (3, "c@x.com")):

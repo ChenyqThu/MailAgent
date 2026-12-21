@@ -75,6 +75,7 @@ from src.contacts.repository import (
 )
 from src.contacts.service import ContactError
 from src.contacts.taxonomy import strip_evidence_refs
+from src.matters.service_stakeholders import matter_changes_after_commit
 
 __all__ = [
     "MAIL_DIRECTION_VALUES",
@@ -277,7 +278,7 @@ async def bulk_resolve_governance_suggestions(
     repo: ContactRepository = Depends(get_contact_repository),
 ):
     """整批采纳 / 忽略待审建议 / 清理被拦下建议 —— 范围是服务端全量对应状态, body 只带动作。"""
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         result = _call(
             contact_governance.bulk_resolve_suggestions,
             conn,
@@ -924,7 +925,7 @@ async def undo_contact_merge(
     repo: ContactRepository = Depends(get_contact_repository),
 ):
     """撤销一次人级合并。合并后相关记录又被改过 → 409，``data.reasons`` 写明是哪几类。"""
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         result = _call(contact_service.undo_merge, conn, merge_id, now=_now_ms())
     if not result["already_undone"]:
         _publish_contact_changed(
@@ -945,7 +946,7 @@ async def merge_contact(
 ):
     """人级合并 (WP3): contact_id = winner，成功返回 winner 详情。"""
     now = _now_ms()
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         merge_id = _call(
             contact_service.merge_contacts,
             conn,

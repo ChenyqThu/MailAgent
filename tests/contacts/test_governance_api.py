@@ -467,3 +467,57 @@ def test_contact_governance_spec_endpoint_passes_response_validation(api, monkey
     data = resp.json()["data"]
     assert data["agentId"] == "contact_governance_agent"
     assert data["agentTitle"] == "通讯录治理"
+
+
+@pytest.mark.parametrize("merge_fails", [False, True])
+def test_bulk_adopt_with_merge_publishes_matter_changed_for_the_touched_matter(
+    api, monkeypatch, merge_fails
+):
+    """整批采纳里的自动合并改挂了 MAT-0001 的干系人：提交后只对它发 matter.changed。
+    合并失败（被并方在提建议之后已被并走，建议标为拦下）时不发。"""
+    client, _, path = api
+    _seed_second_contact(path)
+    with sqlite3.connect(path) as conn:
+        conn.execute("UPDATE contact SET mail_count=20 WHERE id=1")  # 保留方 = 1
+        for mid, cid in ((1, 2), (2, 1)):
+            conn.execute(
+                "INSERT INTO matter (id, public_id, title, created_at, updated_at) "
+                "VALUES (?, ?, 'M', 1, 1)",
+                (mid, f"MAT-000{mid}"),
+            )
+            conn.execute(
+                "INSERT INTO matter_stakeholder (id, matter_id, person_key, contact_id, "
+                "created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)",
+                (mid, mid, f"pk-{mid}", cid),
+            )
+        conn.commit()
+    client.post("/api/contacts/agent/proposals", json=_merge_proposal())
+    if merge_fails:
+        with sqlite3.connect(path) as conn:
+            conn.execute(
+                "INSERT INTO contact (id, display_name, kind, created_at, updated_at) "
+                "VALUES (3, 'Carol', 'person', 1, 1)"
+            )
+            conn.execute("UPDATE contact SET merged_into=3 WHERE id=2")
+            conn.commit()
+    published = []
+
+    def publish(event_type, **kwargs):
+        with sqlite3.connect(path) as conn:
+            contact = conn.execute(
+                "SELECT contact_id FROM matter_stakeholder WHERE id=1"
+            ).fetchone()[0]
+        published.append((event_type, kwargs["data"]["public_id"], contact))
+
+    monkeypatch.setattr("src.matters.service.safe_publish", publish)
+    response = client.post(
+        "/api/contacts/suggestions/bulk", json={"action": "adopt", "include_merge": True}
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    if merge_fails:
+        assert (data["adopted"], len(data["blocked"])) == (0, 1)
+        assert published == []
+    else:
+        assert data["adopted"] == 1
+        assert published == [("matter.changed", "MAT-0001", 1)]

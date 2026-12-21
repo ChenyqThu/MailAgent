@@ -786,6 +786,7 @@ def bulk_resolve_suggestions(
 def auto_adopt_pending_suggestions(db_path: str) -> dict[str, Any]:
     """提交后自动采纳全部 pending 建议（含同人合并）。必须在调用方写事务已 commit 后调用。"""
     from src.contacts.repository import ContactRepository
+    from src.matters.service_stakeholders import matter_changes_after_commit
 
     total_adopted = 0
     total_blocked = 0
@@ -794,7 +795,7 @@ def auto_adopt_pending_suggestions(db_path: str) -> dict[str, Any]:
     try:
         repo = ContactRepository(db_path)
         for _ in range(5):
-            with repo.transaction() as conn:
+            with matter_changes_after_commit(), repo.transaction() as conn:
                 res = bulk_resolve_suggestions(
                     conn,
                     action="adopt",

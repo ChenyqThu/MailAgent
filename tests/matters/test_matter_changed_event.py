@@ -203,21 +203,26 @@ def test_publish_failure_never_breaks_the_write(tmp_path):
 # 事务出口闸
 # ============================================================
 
+_TX_LINE = "with self.repository.transaction() as conn:"
+
+#: 允许的直接用法 → 出现次数。次数要求精确相等：新增一处会被拦，改掉一处也要同步减。
 _TX_ALLOWED = {
     # `_transaction()` 自身 —— 它就是那个唯一出口。
-    ("service.py", "with self.repository.transaction() as conn:"),
+    ("service.py", _TX_LINE): 1,
+    # 提醒的五处写（reconcile、open_signal、triage、reopen、acknowledge_notified）。
+    # 它们提交后发的是 `matter.attention`（reconcile 由议程 worker 发，triage 和 reopen
+    # 自己发），前端据此只刷提醒。改走 `_transaction()` 会让开、关提醒的那几处额外发
+    # `matter.changed`，前端会把该事项的详情、时间线整组重拉 —— 那是行为变化，不在闸里顺手做。
+    ("attention.py", _TX_LINE): 5,
 }
 
 
 @pytest.mark.parametrize(
     "filename",
-    [
-        *sorted(
-            p.name
-            for p in (pathlib.Path(__file__).resolve().parents[2] / "src/matters").glob("service*.py")
-        ),
-        "run_service.py",
-    ],
+    sorted(
+        p.name
+        for p in (pathlib.Path(__file__).resolve().parents[2] / "src/matters").glob("*.py")
+    ),
 )
 def test_no_direct_repository_transaction(filename):
     """🔴 `src/matters/` 里不许再直接用 `repository.transaction()`。
@@ -226,13 +231,19 @@ def test_no_direct_repository_transaction(filename):
     —— 这正是 2026-08-18 那批 bug 的复发形态，所以用结构闸而不是靠人记得。
     """
     path = pathlib.Path("src/matters") / filename
-    offenders = [
-        (i, line.strip())
-        for i, line in enumerate(path.read_text().splitlines(), start=1)
-        if "self.repository.transaction()" in line
-        and (filename, line.strip()) not in _TX_ALLOWED
+    found: dict[str, list[int]] = {}
+    for i, line in enumerate(path.read_text().splitlines(), start=1):
+        if "self.repository.transaction()" in line:
+            found.setdefault(line.strip(), []).append(i)
+    offenders = {
+        line: lines
+        for line, lines in found.items()
+        if _TX_ALLOWED.get((filename, line)) != len(lines)
+    }
+    stale = [
+        line for (name, line) in _TX_ALLOWED if name == filename and line not in found
     ]
-    assert offenders == [], (
-        f"{path} 里有直接用 repository.transaction() 的写路径 —— 改成 self._transaction()："
-        f"{offenders}"
+    assert offenders == {} and stale == [], (
+        f"{path} 里有直接用 repository.transaction() 的写路径 —— 改成 self._transaction()；"
+        f"或放行清单与实际不符：offenders={offenders} stale={stale}"
     )

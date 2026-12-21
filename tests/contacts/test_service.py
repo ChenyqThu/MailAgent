@@ -26,6 +26,7 @@ from src.contacts.service import (
 )
 from src.mail.email_address import derive_sender_email
 from src.mail.sync_store import SyncStore
+from src.matters.service_stakeholders import matter_changes_after_commit
 
 SELF = frozenset({"me@corp.com"})
 NOW_MS = 1_800_000_000_000
@@ -119,7 +120,7 @@ def test_merge_semantics(db, merged_setup):
     )
 
     repo = ContactRepository(db)
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         merge_contacts(
             conn, winner, loser, now=NOW_MS,
             primary_email="alice@new.com", former_emails=("alice@old.com",),
@@ -167,7 +168,7 @@ def test_merge_semantics(db, merged_setup):
 def test_merge_rejects_self_and_tombstone(db, merged_setup):
     winner, loser = merged_setup
     repo = ContactRepository(db)
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         with pytest.raises(ContactError) as e:
             merge_contacts(conn, winner, winner, now=NOW_MS, self_addresses=SELF)
         assert e.value.code == "E_MERGE_SELF"

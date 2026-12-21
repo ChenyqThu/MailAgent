@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any, Mapping, Sequence
+from contextlib import contextmanager
+from typing import Any, Iterator, Mapping, Sequence
 
 from src.contacts.service import upsert_contact_for_email
 
@@ -24,6 +25,26 @@ from .proposal_scope import (
 )
 from .resource_identity import MatterError
 from .service_common import Actor
+
+
+@contextmanager
+def matter_changes_after_commit() -> Iterator[None]:
+    """给事项服务层之外开的写事务用：块正常结束后，把块内登记的事项广播成 `matter.changed`。
+
+    包在调用方 `with repo.transaction()` 的**外层** —— 块正常结束时内层已经提交；块里抛错
+    （事务已回滚）就丢掉，不发。与 `MatterService._transaction()` 共用同一个待发集合，嵌套时
+    只有最外层发。
+    """
+    from .service import MatterService, _pending_changed
+
+    token = _pending_changed.set(set()) if _pending_changed.get() is None else None
+    try:
+        yield
+        if token is not None:
+            MatterService._flush_changed(_pending_changed.get() or set())
+    finally:
+        if token is not None:
+            _pending_changed.reset(token)
 
 
 class _MatterStakeholderMixin:
@@ -186,6 +207,40 @@ class _MatterStakeholderMixin:
         )
         for matter_id in affected:
             self.refresh_search_projection(conn, matter_id)
+
+    @classmethod
+    def reassign_stakeholder_contact(
+        cls, conn: sqlite3.Connection, stakeholder_ids: Sequence[int], *,
+        contact_id: int, now: int,
+    ) -> None:
+        """通讯录合并与撤销合并：把这些干系人行（含软删行）改挂到 `contact_id` 名下。
+
+        写在调用方的连接和事务里，合并的其余步骤失败时这一步跟着回滚。与
+        `_propagate_contact_identity` 同理，这是联系人层面的事实变更：不改事项版本、不记事件，
+        只登记受影响的事项，由 `matter_changes_after_commit()` 在提交后广播。
+
+        有要改挂的行、却没套 `matter_changes_after_commit()` 时，写之前就报错：只写不发会让
+        事项界面静默不刷新，而且没有任何测试会红。
+        """
+        from .service import _pending_changed
+
+        if not stakeholder_ids:
+            return
+        if _pending_changed.get() is None:
+            raise RuntimeError(
+                "reassign_stakeholder_contact must run inside matter_changes_after_commit()"
+            )
+        marks = ",".join("?" for _ in stakeholder_ids)
+        conn.execute(
+            f"UPDATE matter_stakeholder SET contact_id=?, updated_at=? WHERE id IN ({marks})",
+            (contact_id, now, *stakeholder_ids),
+        )
+        for row in conn.execute(
+            "SELECT DISTINCT m.public_id FROM matter m JOIN matter_stakeholder s "
+            f"ON s.matter_id=m.id WHERE s.id IN ({marks})",
+            tuple(stakeholder_ids),
+        ):
+            cls._mark_changed(str(row[0]))
 
     def create_stakeholder(self, public_id: str, data: Mapping[str, Any], **mutation: Any) -> dict[str, Any]:
         return self._mutate_stakeholder(public_id, None, data, "stakeholder_added", **mutation)

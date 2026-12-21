@@ -717,3 +717,49 @@ def test_bulk_adopt_with_include_merge_and_auto_adopt(db):
     governance.handle_new_suggestions_after_commit(path, 1)
     assert conn.execute("SELECT status FROM contact_suggestion WHERE id=?", (auto_item["id"],)).fetchone()[0] == "adopted"
     assert conn.execute("SELECT kind FROM contact WHERE id=3").fetchone()[0] == "robot"
+
+
+@pytest.mark.parametrize("merge_fails", [False, True])
+def test_auto_adopt_merge_publishes_matter_changed_for_the_touched_matter(
+    db, monkeypatch, merge_fails
+):
+    """后台自动采纳（含同人合并）提交后，只对挂着被并方的事项发 matter.changed。
+    合并失败（被并方在提建议之后已被并走，建议标为拦下）时不发。"""
+    conn, path = db
+    conn.execute("UPDATE contact SET mail_count=20 WHERE id=1")  # 保留方 = 1
+    conn.execute(
+        "INSERT INTO contact_email (contact_id, email_normalized, is_primary, created_at) "
+        "VALUES (2, 'bob@example.test', 1, 1)"
+    )
+    for mid, cid in ((1, 2), (2, 1)):
+        conn.execute(
+            "INSERT INTO matter (id, public_id, title, created_at, updated_at) "
+            "VALUES (?, ?, 'M', 1, 1)",
+            (mid, f"MAT-000{mid}"),
+        )
+        conn.execute(
+            "INSERT INTO matter_stakeholder (id, matter_id, person_key, contact_id, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)",
+            (mid, mid, f"pk-{mid}", cid),
+        )
+    _proposal(conn, "merge", [1, 2], {"winner_contact_id": 1, "loser_contact_id": 2})
+    if merge_fails:
+        conn.execute("UPDATE contact SET merged_into=3 WHERE id=2")
+    conn.commit()
+    published = []
+
+    def publish(event_type, **kwargs):
+        with sqlite3.connect(path) as reader:
+            contact = reader.execute(
+                "SELECT contact_id FROM matter_stakeholder WHERE id=1"
+            ).fetchone()[0]
+        published.append((event_type, kwargs["data"]["public_id"], contact))
+
+    monkeypatch.setattr("src.matters.service.safe_publish", publish)
+    result = governance.auto_adopt_pending_suggestions(path)
+    if merge_fails:
+        assert (result["adopted"], result["blocked"]) == (0, 1)
+        assert published == []
+    else:
+        assert result["adopted"] == 1
+        assert published == [("matter.changed", "MAT-0001", 1)]

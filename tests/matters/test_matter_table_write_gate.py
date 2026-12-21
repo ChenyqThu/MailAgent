@@ -60,13 +60,7 @@ FILE_ALLOWLIST = {
 
 #: 逐条放行：(文件, 写法) → (出现次数, 理由)。次数要求精确相等 —— 新增同类写入会被拦，
 #: 修掉之后也要把这一条删掉，放行清单不能比实际宽。
-FINDING_ALLOWLIST = {
-    ("src/contacts/service.py", "UPDATE matter_stakeholder"): (
-        2,
-        "已知旁路，待处理：通讯录合并 / 改绑联系人时直接改干系人的 contact_id，"
-        "不走服务层，提交后不广播 matter.changed。",
-    ),
-}
+FINDING_ALLOWLIST: dict[tuple[str, str], tuple[int, str]] = {}
 
 
 def _strings(tree: ast.AST):

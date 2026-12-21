@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 import pytest
 
@@ -22,6 +23,7 @@ from src.contacts.service import (
 )
 from src.mail.email_address import derive_sender_email
 from src.mail.sync_store import SyncStore
+from src.matters.service_stakeholders import matter_changes_after_commit
 
 SELF = frozenset({"me@corp.com"})
 NOW_MS = 1_800_000_000_000
@@ -109,14 +111,14 @@ def setup(tmp_path):
 def _merge(repo, winner, loser, **kwargs):
     options = {"primary_email": "alice@new.com", "former_emails": ("alice@old.com",)}
     options.update(kwargs)
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         return merge_contacts(
             conn, winner, loser, now=NOW_MS, self_addresses=SELF, **options
         )
 
 
 def _undo(repo, merge_id, now=NOW_MS + 5):
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         return undo_merge(conn, merge_id, now=now, self_addresses=SELF)
 
 
@@ -247,7 +249,7 @@ def test_undo_survives_the_merge_dialog_restoring_a_former_email(setup):
 def test_undo_conflicts_once_a_former_email_kept_by_the_merge_was_restored(setup):
     """合并时仍勾选为曾用的地址, 对话框不会去恢复它: 之后恢复在用是用户另外的编辑。"""
     repo, db, winner, loser, _ = setup
-    with repo.transaction() as conn:
+    with matter_changes_after_commit(), repo.transaction() as conn:
         merge_id = merge_contacts(
             conn, winner, loser, now=NOW_MS + 1, self_addresses=SELF,
             primary_email="alice@new.com",
@@ -305,3 +307,69 @@ def test_merge_prunes_records_past_retention(setup):
     assert [r["merged_at"] for r in _rows(db, "SELECT merged_at FROM contact_merge")] == [
         NOW_MS - 1, NOW_MS,
     ]
+
+
+# ==================== 干系人改挂走事项服务层 ====================
+
+
+def _published_matters(publish):
+    return [
+        call.kwargs["data"]["public_id"]
+        for call in publish.call_args_list
+        if call.args and call.args[0] == "matter.changed"
+    ]
+
+
+def test_merge_publishes_matter_changed_after_commit(setup):
+    """合并改挂了 MAT-0001 的干系人：提交后发一条 matter.changed，发的时候别的连接已经读得到。"""
+    repo, db, winner, loser, _ = setup
+    seen = []
+
+    def publish(event_type, **kwargs):
+        seen.append(
+            _rows(db, "SELECT contact_id FROM matter_stakeholder WHERE person_key='a'")
+        )
+
+    with patch("src.matters.service.safe_publish", side_effect=publish) as spy:
+        _merge(repo, winner, loser)
+    assert _published_matters(spy) == ["MAT-0001"]
+    assert seen == [[{"contact_id": winner}]], "事件先到、库后提交，前端会读到旧值"
+
+
+def test_undo_publishes_matter_changed(setup):
+    repo, db, winner, loser, _ = setup
+    merge_id = _merge(repo, winner, loser)
+    with patch("src.matters.service.safe_publish") as spy:
+        _undo(repo, merge_id)
+    assert _published_matters(spy) == ["MAT-0001"]
+
+
+def test_failed_merge_rolls_back_stakeholders_and_publishes_nothing(setup):
+    """合并在改挂干系人之后失败（主邮箱不在 winner 名下）：干系人一行不动，也不发事件。"""
+    repo, db, winner, loser, _ = setup
+    before = _state(db)
+    with patch("src.matters.service.safe_publish") as spy:
+        with pytest.raises(ContactError) as e:
+            _merge(repo, winner, loser, primary_email="nobody@example.test")
+    assert e.value.code == "E_CONTACT_EMAIL_NOT_FOUND"
+    assert _state(db) == before
+    assert _published_matters(spy) == []
+
+
+def test_merge_without_the_scope_fails_and_writes_nothing(setup):
+    """调用方漏套 matter_changes_after_commit()：直接报错、整笔回滚，不留只写不发的合并。"""
+    repo, db, winner, loser, _ = setup
+    before = _state(db)
+    with pytest.raises(RuntimeError, match="matter_changes_after_commit"):
+        with repo.transaction() as conn:
+            merge_contacts(conn, winner, loser, now=NOW_MS, self_addresses=SELF)
+    assert _state(db) == before
+
+
+def test_merge_does_not_bump_matter_version_or_log_events(setup):
+    """改挂是联系人层面的事实：不撞事项的乐观锁，不进事项时间线。"""
+    repo, db, winner, loser, _ = setup
+    before = _rows(db, "SELECT version FROM matter WHERE id=1")
+    _merge(repo, winner, loser)
+    assert _rows(db, "SELECT version FROM matter WHERE id=1") == before
+    assert _rows(db, "SELECT COUNT(*) AS n FROM matter_event") == [{"n": 0}]
