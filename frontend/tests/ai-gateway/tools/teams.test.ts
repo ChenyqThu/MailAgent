@@ -1379,7 +1379,7 @@ describe('M3 Teams Gateway tools, teams-v1 canonicalization & 10 Security Floors
     }))
     const tools = buildGatewayTools({ domain, contextMode: 'manual_chat', teamsToolsEnabled: true })
     const input = { attachment_id: 2949, offset: 780_000, max_chars: 50_000 }
-    const schema = tools.teams_attachment_read.inputSchema as {
+    const schema = tools.teams_attachment_read.inputSchema as unknown as {
       safeParse: (v: unknown) => { success: boolean }
     }
     expect(schema.safeParse(input).success).toBe(true)

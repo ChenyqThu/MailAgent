@@ -343,7 +343,7 @@ describe('internal_agent_update — per-type allowlist (dead keys refused before
   const parse = (input: unknown): { success: boolean } => {
     const { tools } = writableTools()
     const schema = (
-      tools.internal_agent_update as {
+      tools.internal_agent_update as unknown as {
         inputSchema: { safeParse(i: unknown): { success: boolean } }
       }
     ).inputSchema

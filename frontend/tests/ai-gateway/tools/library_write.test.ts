@@ -403,7 +403,7 @@ describe('library_write — overwrite (CAS)', () => {
     const { tools } = build(() => okEnvelope(ROW))
     // 顶层 oneOf / not{required} / discriminatedUnion 会让上游 CRS 的 Anthropic 腿返空事件流
     // （裸 AssertionError）——本仓两连败。分支只活在 run 里，schema 必须照单全收。
-    const schema = tools.library_write.inputSchema as {
+    const schema = tools.library_write.inputSchema as unknown as {
       safeParse: (v: unknown) => { success: boolean }
     }
     expect(schema.safeParse({}).success).toBe(false) // mode / content 是真·必填

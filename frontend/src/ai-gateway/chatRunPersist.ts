@@ -561,8 +561,10 @@ export function makePersistOnFinish(
     isClientGone?: () => boolean
   }
 ): UIMessageStreamOnFinishCallback<MailAgentUIMessage> {
-  return async ({ responseMessage, isAborted, finishReason }) => {
-    if (isAborted || !cfg.persistTurn) return
+  return async ({ responseMessage, isAborted, isCancelled, finishReason }) => {
+    // isCancelled：pipeUIMessageStreamToResponse 在客户端断开时直接取消流，可能早于 abort 事件到达，
+    // 此时 isAborted 仍是 false，而 responseMessage 只有半截。
+    if (isAborted || isCancelled || !cfg.persistTurn) return
     // Part B (harness 上岛, finding 1) — a renderer REJECT tombstones the guard so a later island
     // approve for the SAME toolCallId fails closed. This is derived from the INCOMING history
     // (run.rawMessages ends with the paused tool part transitioned to approval-responded+approved:false),

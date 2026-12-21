@@ -63,7 +63,7 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "^4.0.62",
+    "@ai-sdk/anthropic": "^4.0.127",
     "@ai-sdk/deepseek": "^3.0.52",
     "@ai-sdk/google": "^4.0.79",
     "@ai-sdk/openai": "^4.0.74",
@@ -112,7 +112,7 @@
     "@types/which": "^3.0.4",
     "@vitejs/plugin-react": "^5.1.1",
     "@vitest/coverage-v8": "^4.1.6",
-    "ai": "^7.0.113",
+    "ai": "^7.1.17",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "autoprefixer": "^10.5.0",

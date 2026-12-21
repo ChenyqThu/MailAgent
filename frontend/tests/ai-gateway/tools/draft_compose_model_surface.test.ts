@@ -174,10 +174,10 @@ describe('B — the validation message reaches the model on the next step', () =
 
 // ── C — every streaming endpoint must un-mask errorText ─────────────────────────────────────
 //
-// ai@7's toUIMessageStream masks EVERY errorText to a bare "An error occurred." unless an onError
-// handler is supplied — tool errors included. That masked string is what lands in ui_message_json,
-// so it is what the card renders AND what convertToModelMessages replays to the model as the tool
-// result on the NEXT turn. /api/ai/chat (server.ts) and the headless agent run always passed one;
+// ai@7's toUIMessageStream masks a stream error's errorText to a bare "An error occurred." unless an
+// onError handler is supplied. That masked string is what lands in ui_message_json, so it is what
+// the card renders. The same handler also redacts secrets from tool errors, whose text is otherwise
+// passed through verbatim and replayed to the model as the tool result on the NEXT turn. /api/ai/chat (server.ts) and the headless agent run always passed one;
 // the approval-resume path and the AG-UI mirror did not, which meant a write that failed AFTER the
 // user approved it lost its reason on both ends. Server-side resume is the primary approval path,
 // so this pins the handler at every call site rather than at one.
@@ -197,16 +197,25 @@ describe('C — toUIMessageStream onError is present at every gateway call site'
   })
 
   test('the masking is real: a stream without onError reports nothing usable', async () => {
+    const run = streamText({
+      model: new MockLanguageModelV3({
+        doStream: async () => {
+          throw new Error('HTTP 400 upstream rejected the request')
+        }
+      }),
+      prompt: 'hi',
+      maxRetries: 0,
+      onError: () => {}
+    })
     const errors: string[] = []
-    for await (const chunk of buildFailingRun().toUIMessageStream() as AsyncIterable<{
+    for await (const chunk of run.toUIMessageStream() as AsyncIterable<{
       type: string
       errorText?: string
     }>) {
       if (chunk.type.includes('error') && chunk.errorText != null) errors.push(chunk.errorText)
     }
-    expect(errors.length).toBeGreaterThan(0)
     // This is ai@7's default — the assertion documents WHY every call site needs a handler.
-    expect(errors.every((e) => e === 'An error occurred.')).toBe(true)
+    expect(errors).toEqual(['An error occurred.'])
   })
 
   test('with the handler, the same stream carries the zod issue', async () => {

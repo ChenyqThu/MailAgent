@@ -201,7 +201,9 @@ describe('submit_feedback — 改一改 / schema', () => {
       contextMode: 'manual_chat'
     })
     const schema = (
-      tools.submit_feedback as { inputSchema: { safeParse(v: unknown): { success: boolean } } }
+      tools.submit_feedback as unknown as {
+        inputSchema: { safeParse(v: unknown): { success: boolean } }
+      }
     ).inputSchema
     expect(schema.safeParse({ kind: '问题', title: '' }).success).toBe(false)
     expect(schema.safeParse({ kind: '问题', title: 'ok' }).success).toBe(true)

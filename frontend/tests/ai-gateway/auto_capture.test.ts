@@ -43,7 +43,12 @@ function testCfg(over: Partial<AiGatewayConfig> = {}): AiGatewayConfig {
 // responseMessage + isAborted + finishReason — so a narrowed literal cast keeps the test readable.
 async function fire(
   onFinish: ReturnType<typeof makePersistOnFinish>,
-  args: { responseMessage: MailAgentUIMessage; isAborted: boolean; finishReason?: string }
+  args: {
+    responseMessage: MailAgentUIMessage
+    isAborted: boolean
+    isCancelled?: true
+    finishReason?: string
+  }
 ): Promise<void> {
   await onFinish(args as unknown as Parameters<typeof onFinish>[0])
 }
@@ -76,6 +81,22 @@ describe('makePersistOnFinish — M1c auto-capture trigger', () => {
       captureTurnMemory: (t: PersistTurnInput) => seen.push(t)
     })
     await fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: true })
+    expect(seen).toHaveLength(0)
+  })
+
+  test('client-cancelled turn → neither persisted nor captured', async () => {
+    const persisted: PersistTurnInput[] = []
+    const seen: PersistTurnInput[] = []
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => void persisted.push(t),
+      captureTurnMemory: (t: PersistTurnInput) => seen.push(t)
+    })
+    await fire(makePersistOnFinish(cfg, makeRun()), {
+      responseMessage: asst,
+      isAborted: false,
+      isCancelled: true
+    })
+    expect(persisted).toHaveLength(0)
     expect(seen).toHaveLength(0)
   })
 

@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { simulateReadableStream } from 'ai'
-import { MockLanguageModelV3 } from 'ai/test'
+import { MockLanguageModelV3, MockLanguageModelV4 } from 'ai/test'
 
 import { startAiGatewayServer, type AiGatewayHandle } from '../../src/ai-gateway/server'
 import type { PersistTurnInput } from '../../src/ai-gateway/config'
@@ -103,6 +103,55 @@ describe('ai-gateway — /api/ai/chat streaming', () => {
     expect(text).toBe('Hello, world')
     // No error chunk in the stream.
     expect(frames.find((f) => f.type === 'error')).toBeUndefined()
+  })
+
+  test('anthropic.message_start 元数据不进 UI 流也不落库，其他 custom part 照常放行', async () => {
+    const persisted: PersistTurnInput[] = []
+    const model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            { type: 'stream-start' as const, warnings: [] },
+            {
+              type: 'custom' as const,
+              kind: 'anthropic.message_start' as const,
+              providerMetadata: { anthropic: { id: 'msg_1' } }
+            },
+            { type: 'custom' as const, kind: 'acme.widget' as const },
+            { type: 'text-start' as const, id: '1' },
+            { type: 'text-delta' as const, id: '1', delta: 'ok' },
+            { type: 'text-end' as const, id: '1' },
+            {
+              type: 'finish' as const,
+              finishReason: { unified: 'stop' as const, raw: undefined },
+              usage: {
+                inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 7, text: 7, reasoning: 0 }
+              }
+            }
+          ]
+        })
+      })
+    })
+    const h = await start({
+      ...CHAT_CFG,
+      createModel: () => model,
+      persistTurn: (turn) => {
+        persisted.push(turn)
+      }
+    })
+    const res = await fetch(`http://127.0.0.1:${h.port}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: 7, messages: userTurn('hi') })
+    })
+    const kinds = (parts: Array<Record<string, unknown>>): unknown[] =>
+      parts.filter((p) => p.type === 'custom').map((p) => p.kind)
+    expect(kinds(await readSse(res))).toEqual(['acme.widget'])
+    await vi.waitFor(() => expect(persisted.length).toBe(1))
+    expect(
+      kinds(persisted[0].responseMessage.parts as unknown as Array<Record<string, unknown>>)
+    ).toEqual(['acme.widget'])
   })
 
   test('onFinish hands the persist writer the assistant + user turn (dual-write inputs)', async () => {

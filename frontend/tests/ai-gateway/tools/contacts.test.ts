@@ -560,7 +560,7 @@ describe('contact_update_fields — identity field PATCH', () => {
   const parse = (input: unknown): { success: boolean } => {
     const schema = (
       createContactWriteTools(contactDomain(), [], new ApprovalGuard(), {})
-        .contact_update_fields as {
+        .contact_update_fields as unknown as {
         inputSchema: { safeParse(i: unknown): { success: boolean } }
       }
     ).inputSchema
@@ -673,7 +673,7 @@ describe('contact_update_fields — identity field PATCH', () => {
 describe('contact_set_manager — the reporting line', () => {
   const parse = (input: unknown): { success: boolean } => {
     const schema = (
-      createContactWriteTools(contactDomain(), [], new ApprovalGuard(), {}).contact_set_manager as {
+      createContactWriteTools(contactDomain(), [], new ApprovalGuard(), {}).contact_set_manager as unknown as {
         inputSchema: { safeParse(i: unknown): { success: boolean } }
       }
     ).inputSchema
