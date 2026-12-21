@@ -16,6 +16,13 @@ if str(ROOT) not in sys.path:
 # 需要 Redis 行为的测试自己 monkeypatch config.redis_url 并配 fake / 本地假服务端。
 os.environ["REDIS_URL"] = ""
 
+# 测试默认不连 AI Gateway。它的回环端口缺省是 8300，开发机上那往往是正在运行的 MailAgent：
+# 没打桩就走到「让 Gateway 跑一轮」「让 Gateway 停下这一轮」的测试会把请求真发过去
+# （取消一个执行中的派发就会发停止）。几处读这个端口的代码都是每次调用现读环境变量，
+# 所以在这里指到一个没人监听的端口：连接立刻被拒，调用方按「Gateway 不在」处理。
+# 要测缺省端口的用例自己 monkeypatch.delenv。
+os.environ["MAILAGENT_AI_GATEWAY_PORT"] = "1"
+
 _LOCAL_REDIS_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
