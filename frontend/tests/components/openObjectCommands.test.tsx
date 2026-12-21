@@ -20,7 +20,6 @@ import { commandMatches } from '@shared/components/command/paletteCommands'
 import { useOpenObjectCommands } from '@shared/components/command/useOpenObjectCommands'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import type { PaletteCommand } from '@shared/state/command-context'
-import { useCommandPalette } from '@shared/state/command-palette'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -36,10 +35,7 @@ beforeEach(() => {
     total: 1
   })
 })
-afterEach(() => {
-  cleanup()
-  useCommandPalette.setState({ open: false })
-})
+afterEach(cleanup)
 
 function setup(): { hits: (query: string) => PaletteCommand[] } {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -49,14 +45,7 @@ function setup(): { hits: (query: string) => PaletteCommand[] } {
   return { hits: (query) => result.current.filter((c) => commandMatches(c, query)) }
 }
 
-test('面板没打开时不读任何列表', () => {
-  setup()
-  expect(api.chat.listAllSessions).not.toHaveBeenCalled()
-  expect(api.report.list).not.toHaveBeenCalled()
-})
-
 test('按标题找：每一类最多列五条，「打开」「对话」这些字不算命中', async () => {
-  useCommandPalette.setState({ open: true })
   const { hits } = setup()
   await waitFor(() => expect(hits('续约').length).toBeGreaterThanOrEqual(5))
   expect(hits('续约').map((c) => c.label)).toEqual(
@@ -69,7 +58,6 @@ test('按标题找：每一类最多列五条，「打开」「对话」这些�
 })
 
 test('选中后去对应的页面', async () => {
-  useCommandPalette.setState({ open: true })
   const { hits } = setup()
   await waitFor(() => expect(hits('催办')).toHaveLength(1))
   act(() => void hits('续约 2')[0].run())

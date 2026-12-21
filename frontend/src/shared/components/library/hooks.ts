@@ -218,7 +218,7 @@ export function useLibraryHistorySnapshotQuery(
   })
 }
 
-/** 页内搜索一次取多少条。⌘K 那条 lane 是 `LIBRARY_MAX_HITS`（8，弹层里只放得下这些）；
+/** 页内搜索一次取多少条。事项关联弹窗是 `LIBRARY_MAX_HITS`（8，弹层里只放得下这些）；
  *  页内是完整结果面，给得多一些，仍远低于服务端上限 100。 */
 export const SEARCH_PAGE_LIMIT = 30
 

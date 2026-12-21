@@ -306,6 +306,14 @@ export const qk = {
     search: (normalised: string) => ['palette', 'search', normalised] as const
   },
 
+  // 统一搜索（⌘K 面板和 /search）。
+  search: {
+    main: (params: object | null) => ['search', 'main', params] as const,
+    page: (params: object, snapshot: string, page: number) =>
+      ['search', 'page', params, snapshot, page] as const,
+    similar: (params: object | null) => ['search', 'similar', params] as const
+  },
+
   mention: {
     search: (normalised: string) => ['mention', 'search', normalised] as const
   },
@@ -322,20 +330,16 @@ export const qk = {
     text: (refKey: string) => ['library', 'text', refKey] as const,
     history: (fileId: number) => ['library', 'history', fileId] as const,
     search: () => ['library', 'search'] as const,
-    // P2-L7 检索面：⌘K 第五 lane 与 `/search` 页组共享这一个 key（也就共享缓存与那
-    // 一次请求）。🔴 共享缓存 ⇒ 两个消费方必须传同一个 limit（`LIBRARY_MAX_HITS`），
-    // 否则谁先跑谁的形状就成了另一个人的结果集。
+    /** 事项关联弹窗里找资料库文件。 */
     paletteSearch: (normalised: string) => ['library', 'palette-search', normalised] as const
   },
 
   matters: {
     all: () => ['matters'] as const,
     list: (q?: string) => (q ? (['matters', 'list', q] as const) : (['matters', 'list'] as const)),
-    /** 清单搜索框的服务端检索。挂在 `list` 前缀下：事项写入后 `refreshMatter` 一并失效。
-     *  不复用 `paletteSearch`（limit 不同，会互相覆盖）。 */
+    /** 清单搜索框的服务端检索。挂在 `list` 前缀下：事项写入后 `refreshMatter` 一并失效。 */
     search: (view: 'live' | 'archived' | 'trash', q: string) =>
       ['matters', 'list', 'search', view, q] as const,
-    paletteSearch: (normalised: string) => ['matters', 'palette-search', normalised] as const,
     detail: (publicId: string) => ['matters', 'detail', publicId] as const,
     resources: (publicId: string) => ['matters', 'detail', publicId, 'resources'] as const,
     stakeholders: (publicId: string) => ['matters', 'detail', publicId, 'stakeholders'] as const,
@@ -426,8 +430,6 @@ export const qk = {
     // WP4 互链: 邮件详情头批量精确解析。key 吃**排序后**的地址集（调用方负责
     // 归一去重 + sort，保证同一封邮件的地址集合稳定命中缓存）。
     resolve: (emails: readonly string[]) => ['contacts', 'resolve', ...emails] as const,
-    // WP4 ⌘K「人」组（镜像 qk.matters.paletteSearch 的形状）。
-    paletteSearch: (normalised: string) => ['contacts', 'palette-search', normalised] as const,
     // WP7 治理队列：status 进 key —— 抽屉同时开着 pending 与 blocked 两条查询
     // （服务端 `list_suggestions` 只收单个 status）。前缀 ['contacts','suggestions']
     // 一次失效两条。

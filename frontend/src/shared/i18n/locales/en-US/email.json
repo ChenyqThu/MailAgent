@@ -734,24 +734,6 @@
     "pinFailed": "Couldn’t pin {n, plural, =1 {the message} other {these # messages}}. Nothing was changed.",
     "unpinFailed": "Couldn’t unpin {n, plural, =1 {the message} other {these # messages}}. Nothing was changed."
   },
-  "search": {
-    "placeholder": "Search mail…",
-    "title": "Search",
-    "subtitle": "FTS5 full-text · bm25 ranked · Chinese needs * suffix (e.g. 产品*)",
-    "noResults": "No matches found",
-    "noResultsHint": "Try shorter keywords, or add * suffix for CJK",
-    "blankState": "Type a query to start searching",
-    "count": "{n, plural, =0 {No results} one {1 result} other {# results}}",
-    "error": "Search failed · please retry",
-    "loading": "Searching…",
-    "back": "Back to inbox",
-    "filter": {
-      "allMailboxes": "All mailboxes",
-      "any": "Any time",
-      "since7d": "Past 7 days",
-      "since30d": "Past 30 days"
-    }
-  },
   "translate": {
     "label": "Translate",
     "directionPip": "EN→ZH",
@@ -855,20 +837,6 @@
       "loadError": "Couldn't read the knowledge-base ingest stats",
       "statusLoadError": "Couldn't read the knowledge-base ingest status"
     }
-  },
-  "searchTab": {
-    "slogan": "Search mail, matters, contacts and files",
-    "sloganNoLibrary": "Search mail, matters and contacts",
-    "placeholder": "Type keywords, or refine with from: has: mailbox:",
-    "hintAi": "✦ AI deep search",
-    "recentlyClosed": "Recently closed",
-    "recents": "Recently opened",
-    "recentSearches": "Recent searches",
-    "recentSearchesEmpty": "Your recent searches will show up here",
-    "savedSearches": "Saved searches",
-    "savedSearchesEmpty": "Use “Save search” above the results to keep frequent queries here",
-    "metaEmail": "Email",
-    "metaMatter": "Matter"
   },
   "davmailReauth": {
     "initial": {

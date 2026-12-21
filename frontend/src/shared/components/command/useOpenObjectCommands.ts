@@ -1,4 +1,4 @@
-// ⌘K 里按标题打开对话、群聊和报告。数据和三个页面共用缓存，面板打开时才读。
+// ⌘K 里按标题打开对话、群聊和报告。数据和三个页面共用缓存。
 
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -17,7 +17,6 @@ import { navigateToReport } from '@shared/navigation/registry'
 import { CHAT_SESSION_HIDE_SCOPE } from '@shared/state/active-chat'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import type { PaletteCommand } from '@shared/state/command-context'
-import { useCommandPalette } from '@shared/state/command-palette'
 
 const STALE_MS = 30_000
 const MAX_LABEL_CHARS = 60
@@ -48,20 +47,17 @@ export function useOpenObjectCommands(): PaletteCommand[] {
   const { t } = useTranslation()
   const api = useMailApi()
   const navigate = useNavigate()
-  const enabled = useCommandPalette((s) => s.open)
 
   const { data: chats } = useQuery({
     queryKey: [...qk.chat.allSessions(), 'interactive'] as const,
     queryFn: () => api.chat.listAllSessions({ includeArchived: true, origin: 'interactive' }),
-    staleTime: STALE_MS,
-    enabled
+    staleTime: STALE_MS
   })
   const hiddenChats = useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)
-  const { items: reports } = useReportList(undefined, { enabled })
+  const { items: reports } = useReportList()
   const { agents } = useReportConfig()
 
   return useMemo(() => {
-    if (!enabled) return []
     const agentNames = {
       [MANUAL_CHAT_REPORT_AGENT_ID]: t('agents.reports.assistantAuthor'),
       ...Object.fromEntries(agents.map((agent) => [agent.id, agent.title || agent.id]))
@@ -95,5 +91,5 @@ export function useOpenObjectCommands(): PaletteCommand[] {
         }))
       )
     ]
-  }, [enabled, t, navigate, chats, hiddenChats, reports, agents])
+  }, [t, navigate, chats, hiddenChats, reports, agents])
 }

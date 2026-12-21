@@ -322,8 +322,6 @@ export function MatterLinkResourceModal({
   // ── tab ④ 数据（资料库检索） ──────────────────────────────────────────────
   const libraryApi = useMemo(() => createLibraryApi(resolveApiBaseUrl()), [])
   const normalisedLibraryQuery = useDebouncedValue(librarySearch.trim(), MAIL_SEARCH_DEBOUNCE_MS)
-  // 🔴 与 ⌘K 第五 lane / `/search` 页共享 `qk.library.paletteSearch` ⇒ **必须同 limit**
-  // （`LIBRARY_MAX_HITS`），否则谁先跑谁的形状就成了另一个人的结果集。
   // 🔴 空 query 不发：服务端 `q` 是 `Query(..., min_length=1)`，空串是 422 不是空结果。
   const library = useQuery({
     queryKey: qk.library.paletteSearch(normalisedLibraryQuery),

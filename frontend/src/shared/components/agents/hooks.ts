@@ -50,10 +50,7 @@ const REPORT_KEY = ['report', 'get'] as const
 // task 07-21 — 报告中心列表分页大小（滚动预取，见 ReportsPage）。
 const REPORT_PAGE_SIZE = 50
 
-export function useReportList(
-  cadence?: ReportCadence,
-  { enabled = true }: { enabled?: boolean } = {}
-): {
+export function useReportList(cadence?: ReportCadence): {
   /** 已去掉撤销窗口内被删的。 */
   items: ReportListItem[]
   /** 同 cadence filter 下的总数（后端 meta.total），列表头展示 + hasMore 判断用。 */
@@ -75,7 +72,6 @@ export function useReportList(
   const api = useMailApi()
   const q = useInfiniteQuery({
     queryKey: qk.report.listCadence(cadence ?? 'all'),
-    enabled,
     queryFn: ({ pageParam }) =>
       api.report.list({ cadence, limit: REPORT_PAGE_SIZE, offset: pageParam }),
     initialPageParam: 0,

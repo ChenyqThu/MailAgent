@@ -734,24 +734,6 @@
     "pinFailed": "没能置顶这 {n} 封，已全部恢复原状",
     "unpinFailed": "没能取消置顶这 {n} 封，已全部恢复原状"
   },
-  "search": {
-    "placeholder": "搜索邮件…",
-    "title": "全文搜索",
-    "subtitle": "FTS5 全文 · bm25 排序 · 中文需加 * 后缀通配（如 产品*）",
-    "noResults": "未找到匹配的邮件",
-    "noResultsHint": "试试更短的关键词，或中文加 * 后缀",
-    "blankState": "输入关键词开始搜索",
-    "count": "{n, plural, =0 {无结果} other {# 个结果}}",
-    "error": "搜索失败 · 请重试",
-    "loading": "搜索中…",
-    "back": "返回收件箱",
-    "filter": {
-      "allMailboxes": "全部邮箱",
-      "any": "全部时间",
-      "since7d": "近 7 天",
-      "since30d": "近 30 天"
-    }
-  },
   "translate": {
     "label": "翻译",
     "directionPip": "EN→中",
@@ -855,20 +837,6 @@
       "loadError": "没能读取知识库入库的统计",
       "statusLoadError": "没能读取知识库入库状态"
     }
-  },
-  "searchTab": {
-    "slogan": "搜索邮件、事项、联系人与资料",
-    "sloganNoLibrary": "搜索邮件、事项与联系人",
-    "placeholder": "输入关键词，或用 from: has: mailbox: 精确检索",
-    "hintAi": "✦ AI 深度搜索",
-    "recentlyClosed": "最近关闭",
-    "recents": "最近打开",
-    "recentSearches": "最近搜索",
-    "recentSearchesEmpty": "搜过的关键词会出现在这里",
-    "savedSearches": "已保存的搜索",
-    "savedSearchesEmpty": "在结果上方点「保存此搜索」，常用的查询会留在这里",
-    "metaEmail": "邮件",
-    "metaMatter": "事项"
   },
   "davmailReauth": {
     "initial": {

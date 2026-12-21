@@ -31,7 +31,6 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { RotateCcw, Search, X } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
-import { LibrarySearchWarnings } from '@shared/components/command/LibraryHitRow'
 import { parseLibrarySnippet } from '@shared/components/command/paletteLibrary'
 import { ListCoverage } from '@shared/components/feedback/ListCoverage'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
@@ -56,6 +55,7 @@ import {
   refOf
 } from './fileMeta'
 import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hooks'
+import { LibrarySearchWarnings } from './LibrarySearchWarnings'
 import { DraftPill, Notice, Pill } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
 

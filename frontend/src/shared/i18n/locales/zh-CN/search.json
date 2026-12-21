@@ -1,0 +1,109 @@
+{
+  "search": {
+    "title": "搜索",
+    "placeholder": "搜索邮件、对话、事项、文件和人，输入 {key} 使用命令",
+    "results": "搜索结果",
+    "resultCount": "{n} 条结果",
+    "listSeparator": "、",
+    "pin": "在标签页中打开",
+    "recents": "最近打开",
+    "loadingRow": "正在加载",
+    "pageFailed": "这几条没加载出来，点这里重试",
+    "expandThread": "展开会话，共 {n} 封",
+    "askAiInstead": "让 AI 读邮件回答这个问题",
+    "unknownConversation": "Teams 对话",
+    "unknownSender": "未知成员",
+    "kind": {
+      "mail": "邮件",
+      "teams": "Teams",
+      "matter": "事项",
+      "file": "文件",
+      "person": "联系人",
+      "chat": "AI 对话"
+    },
+    "open": {
+      "mail": "打开邮件",
+      "teams": "打开对话",
+      "matter": "打开事项",
+      "file": "打开文件",
+      "person": "打开联系人",
+      "chat": "打开对话"
+    },
+    "second": {
+      "mail": "回复",
+      "teams": "回复",
+      "person": "写邮件",
+      "file": "在访达中显示"
+    },
+    "view": {
+      "label": "结果类型",
+      "all": "全部",
+      "similar": "意思相近",
+      "ai": "AI 回答"
+    },
+    "section": {
+      "best": "最佳匹配",
+      "cited": "依据",
+      "similar": "没有出现搜索词，但内容相关",
+      "similarOnly": "没有包含这些词的内容，以下意思相近"
+    },
+    "state": {
+      "searching": "正在搜索",
+      "searchingSimilar": "没有包含这些词的内容，正在找意思相近的",
+      "none": "没有找到，换个说法试试",
+      "noneInKind": "这一类没有结果",
+      "failed": "搜索没有完成，这不代表没有结果",
+      "partial": "{kinds}没搜成功，下面是其他类型的结果",
+      "similarFailed": "没有包含这些词的内容，意思相近的也没查成"
+    },
+    "weak": {
+      "show": "另有 {n} 封只在附件内容里提到，显示",
+      "hide": "隐藏只在附件内容里提到的邮件"
+    },
+    "condition": {
+      "remove": "移除条件：{label}",
+      "relative": "{raw}，{range}",
+      "range": "{from}至{to}",
+      "since": "{date}起",
+      "until": "{date}及以前",
+      "from": "来自{name}",
+      "hasAttachment": "有附件"
+    },
+    "rail": {
+      "byMonth": "按月份跳转",
+      "byQuarter": "按季度跳转",
+      "quarter": "{year}年第 {quarter} 季度",
+      "title": "{name}，{n} 条",
+      "jump": "跳到{name}，{n} 条"
+    },
+    "ai": {
+      "searching": "正在找相关邮件",
+      "summarizing": "正在读找到的邮件",
+      "none": "AI 没有找到相关邮件，换个说法试试"
+    },
+    "command": {
+      "list": "命令",
+      "note": "命令",
+      "none": "没有这个命令",
+      "global": "通用",
+      "titled": "对话和报告",
+      "lastSearch": "上次搜索：{query}",
+      "mailCount": "{n} 封邮件",
+      "clearHistory": "清空最近搜索",
+      "hintBefore": "输入",
+      "hintAfter": "查看全部命令，后面接几个字可以筛选，例如："
+    },
+    "footer": {
+      "run": "执行",
+      "switchKind": "切换类型",
+      "askAi": "问 AI",
+      "stopAi": "停止回答"
+    },
+    "preview": {
+      "label": "预览",
+      "open": "打开",
+      "recentMails": "最近往来",
+      "failed": "内容没加载出来"
+    }
+  }
+}

@@ -312,15 +312,15 @@ const CATALOG = [
     wired: true,
     surface: MANUAL
   }),
-  // ── ⌘K 命令面板自己的键 ───────────────────────────────────────────────
-  // 面板的 onKeyDown 处理；这里登记是为了底栏和行尾的键位提示从键位表取字。
+  // ── 搜索（⌘K 面板和 /search）自己的键 ───────────────────────────────────────────────
+  // SearchSurface 的 onKeyDown 处理；这里登记是为了界面里的键位提示从键位表取字。
   binding({
     id: 'paletteNavigate',
     scope: 'palette',
     spec: 'up down',
     display: '↑↓',
     wired: true,
-    surface: exempt('palette')
+    surface: keysOnly('palette')
   }),
   binding({
     id: 'paletteNextGroup',
@@ -348,12 +348,20 @@ const CATALOG = [
     surface: exempt('palette')
   }),
   binding({
+    id: 'paletteCommands',
+    scope: 'palette',
+    spec: '/',
+    display: '/',
+    wired: true,
+    surface: exempt('palette')
+  }),
+  binding({
     id: 'paletteRemoveRecent',
     scope: 'palette',
     spec: 'cmd+backspace',
     display: '⌘⌫',
     wired: true,
-    surface: exempt('palette')
+    surface: keysOnly('palette')
   }),
   binding({
     id: 'paletteDismiss',
@@ -361,7 +369,7 @@ const CATALOG = [
     spec: 'esc',
     display: 'Esc',
     wired: true,
-    surface: exempt('palette')
+    surface: keysOnly('palette')
   }),
   // ── 标签条（焦点在某个标签上时）────────────────────────────────────────
   binding({

@@ -1,0 +1,109 @@
+{
+  "search": {
+    "title": "Search",
+    "placeholder": "Search mail, chats, matters, files and people, or type {key} for commands",
+    "results": "Search results",
+    "resultCount": "{n, plural, one {# result} other {# results}}",
+    "listSeparator": ", ",
+    "pin": "Open in a tab",
+    "recents": "Recently opened",
+    "loadingRow": "Loading",
+    "pageFailed": "These rows didn't load. Click to retry",
+    "expandThread": "Expand conversation, {n, plural, one {# message} other {# messages}}",
+    "askAiInstead": "Have AI read your mail and answer this",
+    "unknownConversation": "Teams chat",
+    "unknownSender": "Unknown member",
+    "kind": {
+      "mail": "Mail",
+      "teams": "Teams",
+      "matter": "Matters",
+      "file": "Files",
+      "person": "People",
+      "chat": "AI chat"
+    },
+    "open": {
+      "mail": "Open email",
+      "teams": "Open chat",
+      "matter": "Open matter",
+      "file": "Open file",
+      "person": "Open contact",
+      "chat": "Open chat"
+    },
+    "second": {
+      "mail": "Reply",
+      "teams": "Reply",
+      "person": "Write email",
+      "file": "Show in Finder"
+    },
+    "view": {
+      "label": "Result types",
+      "all": "All",
+      "similar": "Similar",
+      "ai": "AI answer"
+    },
+    "section": {
+      "best": "Best matches",
+      "cited": "Sources",
+      "similar": "Related, without your exact words",
+      "similarOnly": "Nothing contains those words. These are similar"
+    },
+    "state": {
+      "searching": "Searching",
+      "searchingSimilar": "Nothing contains those words. Looking for similar results",
+      "none": "Nothing found. Try different words",
+      "noneInKind": "No results of this type",
+      "failed": "The search didn't finish. That doesn't mean there are no results",
+      "partial": "Couldn't search {kinds}. Showing the other types",
+      "similarFailed": "Nothing contains those words, and similar results couldn't be checked"
+    },
+    "weak": {
+      "show": "{n, plural, one {# more email mentions} other {# more emails mention}} this only inside attachments. Show",
+      "hide": "Hide emails that mention this only inside attachments"
+    },
+    "condition": {
+      "remove": "Remove filter: {label}",
+      "relative": "{raw}, {range}",
+      "range": "{from} to {to}",
+      "since": "From {date}",
+      "until": "Up to {date}",
+      "from": "From {name}",
+      "hasAttachment": "Has attachment"
+    },
+    "rail": {
+      "byMonth": "Jump to month",
+      "byQuarter": "Jump to quarter",
+      "quarter": "Q{quarter} {year}",
+      "title": "{name}, {n, plural, one {# result} other {# results}}",
+      "jump": "Jump to {name}, {n, plural, one {# result} other {# results}}"
+    },
+    "ai": {
+      "searching": "Finding related mail",
+      "summarizing": "Reading the mail it found",
+      "none": "AI found no related mail. Try different words"
+    },
+    "command": {
+      "list": "Commands",
+      "note": "Command",
+      "none": "No such command",
+      "global": "General",
+      "titled": "Chats and reports",
+      "lastSearch": "Last search: {query}",
+      "mailCount": "{n, plural, one {# email} other {# emails}}",
+      "clearHistory": "Clear recent searches",
+      "hintBefore": "Type",
+      "hintAfter": "to see every command. Add a few letters to filter, for example:"
+    },
+    "footer": {
+      "run": "Run",
+      "switchKind": "Switch type",
+      "askAi": "Ask AI",
+      "stopAi": "Stop"
+    },
+    "preview": {
+      "label": "Preview",
+      "open": "Open",
+      "recentMails": "Recent mail",
+      "failed": "This didn't load"
+    }
+  }
+}

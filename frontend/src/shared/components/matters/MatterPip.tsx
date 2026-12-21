@@ -9,7 +9,7 @@ import type { MatterTone } from './matterVocab'
  *  `MATTER_TONE_CHIP_CLASS` 单源，不在这里另写一套 alpha。
  *
  *  住在自己的文件里而不是某个页面组件内：清单行（`MatterList`）、聚焦页的临近到期行
- *  （`MatterFocus`）、⌘K 命中行（`MatterHitRow`）三处要的是**同一颗** StatusChip，抄第二份
+ *  （`MatterFocus`）、搜索预览三处要的是**同一颗** StatusChip，抄第二份
  *  就会漂（同一个状态在三个面前长得不一样是最容易被忽略的那类不一致）。 */
 export function MatterPip({
   tone,

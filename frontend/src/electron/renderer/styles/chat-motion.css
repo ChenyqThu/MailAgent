@@ -134,11 +134,6 @@
   color: rgb(255 255 255);
   animation: shimmer-shiny-hi 2.6s ease-in-out infinite alternate;
 }
-/* AI 思考态多段 phrase 轮播（ThinkingPhrases.tsx）：切换时 fade + 上移 enter（opacity/
-   transform 合成器属性，合成层内可靠）。reduce 下由下方 @media 关闭。 */
-.thinking-phrases { display: inline-block; }
-.thinking-phrases-item { animation: phrase-in 0.22s cubic-bezier(0.4, 0, 0.2, 1) both; }
-@keyframes phrase-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes chat-think-blink { 50% { opacity: 0; } }
 .think-caret {
   display: inline-block;
@@ -572,11 +567,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ef-input.invalid.ef-invalid-shake { animation: none; }
   .spin > *, .shimmer, .email-flash, .think-caret { animation: none !important; }
-  /* 字形流光 + phrase 轮播停帧：ShimmerText 在 reduce 下已渲染 shimmer-text-static
-     （无 win/hi 层），此处再兜底关掉动画 + phrase enter（防 reduce 运行时切换残留）。 */
+  /* 字形流光停帧：ShimmerText 在 reduce 下已渲染 shimmer-text-static
+     （无 win/hi 层），此处再兜底关掉动画（防 reduce 运行时切换残留）。 */
   .shimmer-text-win,
   .shimmer-text-hi,
-  .thinking-phrases-item,
   .timeline-step-enter,
   .timeline-step-exit,
   .chat-user-enter {

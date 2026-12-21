@@ -207,11 +207,12 @@
       "viewerRotate": "旋转",
       "viewerClose": "关闭预览",
       "paletteNavigate": "上下移动",
-      "paletteNextGroup": "切换分组",
+      "paletteNextGroup": "切换结果类型",
       "paletteRun": "打开或运行选中的一行",
-      "paletteAiSearch": "用 AI 搜索",
-      "paletteRemoveRecent": "移除选中的最近搜索",
-      "paletteDismiss": "关闭命令面板",
+      "paletteAiSearch": "让 AI 回答",
+      "paletteCommands": "查看全部命令（在开头输入）",
+      "paletteRemoveRecent": "移除选中的最近搜索或已保存的搜索",
+      "paletteDismiss": "清空输入，再按关闭搜索",
       "tabMove": "把标签往左 / 往右移",
       "tabCloseFocused": "关闭聚焦的标签"
     }
@@ -268,20 +269,9 @@
       "contactsBack": "回到上一个人",
       "toggleBatchSelect": "选中或取消选中当前邮件"
     },
-    "coverage": {
-      "candidates": "另有 {count} 封符合条件的邮件还没有可搜索的正文，结果里不包含它们"
-    },
     "groups": {
-      "jump": "跳转",
-      "recent": "最近搜索",
-      "saved": "已保存的搜索",
-      "aiSearch": "AI 搜索",
-      "email": "邮件",
-      "actions": "批量操作"
+      "jump": "跳转"
     },
-    "clearQuery": "清除搜索",
-    "placeholder": "搜索邮件、事项、联系人，或输入命令…",
-    "providerFailed": "没加载出来",
     "context": {
       "email": "这封邮件 · {subject}",
       "matter": "这个事项 · {title}",
@@ -388,11 +378,6 @@
       "title": "设置"
     },
     "noResults": "无匹配项 · 试试其他关键词",
-    "searching": "搜索中…",
-    "aria": {
-      "label": "命令面板 · 搜索 / 跳转",
-      "list": "搜索结果"
-    },
     "nav": {
       "inbox": "前往 · 收件箱",
       "admin": "前往 · 看板",
@@ -402,8 +387,7 @@
     },
     "mailbox": {
       "go": "切换到邮箱 · {name}",
-      "hint": "{unread} 未读 · 共 {total} 封",
-      "matchedSuffix": "含「{query}」的 {n, plural, one {# 封} other {# 封}}"
+      "hint": "{unread} 未读 · 共 {total} 封"
     },
     "jump": {
       "generalAgent": "通用 Agent",
@@ -423,29 +407,11 @@
       "teamsMeta": "Teams 对话与频道"
     },
     "email": {
-      "countLabel": "{n} 封匹配 · 共 {total} 封已索引",
-      "latencyTitle": "本次搜索用时 {ms} 毫秒",
-      "untitled": "(无主题)",
-      "fromAttachment": "命中附件 {filename}",
-      "unnamedAttachment": "未命名附件",
-      "emptyTitle": "未找到匹配的邮件",
-      "emptyHint": "试试更短的关键词，或换个说法",
-      "errorTitle": "搜索出错了",
-      "errorHint": "这不代表没有匹配的邮件，可以再搜一次",
-      "searchAgain": "重新搜索",
-      "syntaxLabel": "按字段精确搜索",
-      "syntaxFrom": "发件人",
-      "syntaxAfter": "此日期后",
-      "syntaxHas": "带附件",
-      "syntaxUnread": "仅未读",
-      "syntaxHint": "可组合，如 from:张三 has:attachment"
+      "untitled": "(无主题)"
     },
     "actions": {
-      "subtitle": "对当前 {n, plural, one {# 个结果} other {# 个结果}}",
       "markAllRead": "全部标为已读",
-      "markAllReadMeta": "{n, plural, other {# 封}} · 立即生效，并同步到你的邮箱",
       "reRunAi": "重新分析",
-      "reRunAiMeta": "{n, plural, other {# 封}} · 重新生成优先级、分类、摘要等 AI 分析，旧结果会保留",
       "markedReadToast": "已将 {n, plural, other {# 封}}标为已读",
       "reRunProgress": "正在重新分析 {n, plural, other {# 封}}…",
       "reRunDoneToast": "已重新分析 {n, plural, other {# 封}}",
@@ -457,21 +423,6 @@
       "errToast": "操作没成功，已恢复原状"
     },
     "ai": {
-      "understand": "AI 理解「{query}」",
-      "understandHint": "让 AI 帮你检索并梳理相关邮件",
-      "searchingPhrases": [
-        "正在理解你的问题…",
-        "检索相关邮件…"
-      ],
-      "summarizingPhrases": [
-        "筛选最相关的…",
-        "整理结果…"
-      ],
-      "summary": "AI：{text}",
-      "emptyTitle": "AI 没找到相关邮件",
-      "emptyHint": "换个说法，或直接用搜索语法",
-      "viewInPlain": "在普通搜索中查看",
-      "dismiss": "关闭提示",
       "fellBack": "AI 暂不可用，已转为普通搜索",
       "errNoKey": "还没设置 AI 模型，设置好就能用 AI 检索",
       "goSettings": "去设置",
@@ -482,52 +433,12 @@
       "errAgent": "AI 检索出错，可以重试，或直接用搜索语法",
       "errGeneric": "AI 检索失败，可以重试，或直接用搜索语法"
     },
-    "facet": {
-      "unread": "未读",
-      "hasAttachment": "有附件"
-    },
-    "matters": {
-      "title": "事项",
-      "add": "加入事项",
-      "emptyTitle": "没有匹配的事项",
-      "emptyHint": "试试事项标题、干系人姓名或当前状态里的词",
-      "moreMatches": "另有 {n} 处命中",
-      "scope": {
-        "all": "全部",
-        "email": "邮件",
-        "teams": "Teams",
-        "matter": "事项",
-        "contact": "联系人",
-        "library": "资料库"
-      },
-      "fields": {
-        "title": "标题",
-        "description": "背景与目标",
-        "currentSummary": "当前状态",
-        "status": "状态",
-        "items": "条目",
-        "stakeholders": "干系人",
-        "notes": "备注"
-      }
-    },
     "contacts": {
-      "title": "联系人",
-      "emptyTitle": "没有匹配的联系人",
-      "emptyHint": "联系人搜索覆盖姓名、名字变体、邮箱与组织。",
-      "moreMatches": "另有 {n} 人命中",
       "openAgentDrawer": "打开通讯录 Agent 的待审建议",
       "showAll": "查看全部联系人",
       "showKnown": "只看有来往的人",
       "lockName": "锁定姓名，自动整理不再改它",
       "unlockName": "解锁姓名"
-    },
-    "teams": {
-      "title": "Teams",
-      "emptyTitle": "没有匹配的 Teams 消息",
-      "emptyHint": "试试会话名称、发送人或消息里的关键词",
-      "viewInSearch": "在搜索页查看 Teams 结果",
-      "unknownConversation": "Teams 对话",
-      "unknownSender": "未知成员"
     },
     "history": {
       "title": "最近搜索",
@@ -543,16 +454,6 @@
       "savedToast": "已保存搜索",
       "remove": "删除这条已保存的搜索",
       "removed": "已删除已保存的搜索「{name}」"
-    },
-    "kbd": {
-      "navigate": "上下移动",
-      "selectGroup": "切换分组",
-      "open": "打开",
-      "aiSearch": "AI 搜索",
-      "dismiss": "关闭",
-      "run": "运行",
-      "search": "搜索",
-      "remove": "移除"
     },
     "warn": {
       "emptyValue": "「{field}:」后缺少值，已忽略（冒号后请紧跟值、勿加空格）",
@@ -1265,17 +1166,6 @@
     },
     "footer": {
       "ai24h": "近 24 小时 AI 用量"
-    }
-  },
-  "searchCategories": {
-    "ariaLabel": "搜索分类标签",
-    "dragHint": "可拖动调整分类标签顺序",
-    "tabs": {
-      "email": "邮件",
-      "teams": "Teams",
-      "library": "资料库",
-      "matters": "事项",
-      "contacts": "联系人"
     }
   },
   "agentActivity": {

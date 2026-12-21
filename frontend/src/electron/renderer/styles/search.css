@@ -1,0 +1,320 @@
+/* 统一搜索（⌘K 面板和 /search 标签页，components/search/SearchSurface.tsx）。
+ * 打开和关闭面板的动画在 useExitAnimation 里，不在这里。 */
+
+/* ── 容器 ─────────────────────────────── */
+.sx-veil {
+  position: fixed;
+  /* 顶上留出标签条（44px），面板开着时窗口仍能拖动。 */
+  inset: 44px 0 0 0;
+  z-index: 40;
+  background: rgb(var(--ink-0) / 0.6);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sx-veil {
+    background: rgb(var(--ink-0) / 0.86);
+  }
+}
+.sx-panel {
+  /* 吸顶的月份标题要盖住从下面滚过去的行，底色和所在容器一致。 */
+  --sx-bg: rgb(var(--ink-1));
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  top: max(52px, 7%);
+  width: min(1080px, calc(100% - 48px));
+  height: min(700px, calc(100% - 96px));
+  transform: translateX(-50%);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--sx-bg);
+  border: 1px solid rgb(var(--ink-border) / 0.7);
+  box-shadow:
+    0 32px 80px -16px rgb(0 0 0 / 0.55),
+    0 8px 24px -8px rgb(0 0 0 / 0.35);
+}
+:root[data-theme='light'] .sx-panel {
+  --sx-bg: rgb(var(--ink-3));
+  border-color: rgb(var(--ink-border));
+  box-shadow:
+    0 32px 80px -20px rgb(15 23 42 / 0.28),
+    0 6px 20px -8px rgb(15 23 42 / 0.14);
+}
+
+/* ── 类型切换：一块底色在各项之间移动 ─── */
+.sx-tabs {
+  position: relative;
+  display: flex;
+}
+.sx-tab {
+  position: relative;
+  z-index: 1;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: rgb(var(--ink-fg-2));
+}
+.sx-tab:hover {
+  color: rgb(var(--ink-fg));
+}
+.sx-tab[aria-selected='true'] {
+  color: rgb(var(--ink-fg));
+}
+.sx-tab-n {
+  margin-left: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ink-fg-2));
+}
+.sx-tab-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 28px;
+  border-radius: 7px;
+  background: rgb(var(--ink-fg) / 0.09);
+  transition:
+    transform 160ms var(--ease-out-strong),
+    width 160ms var(--ease-out-strong);
+}
+
+/* ── 结果行 ───────────────────────────── */
+.sx-row {
+  display: grid;
+  grid-template-columns: 20px 60px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(var(--ink-fg-2));
+  cursor: default;
+}
+.sx-row:hover {
+  background: rgb(var(--ink-fg) / 0.04);
+}
+.sx-row[aria-selected='true'] {
+  background: rgb(var(--ink-fg) / 0.09);
+}
+.sx-row .t {
+  color: rgb(var(--ink-fg));
+  font-size: 14px;
+}
+.sx-row .d {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sx-hit {
+  color: rgb(var(--c-accent));
+}
+.sx-mark {
+  border-radius: 3px;
+  padding: 0 1px;
+  background: rgb(var(--c-accent) / 0.22);
+  color: rgb(var(--ink-fg));
+}
+
+/* ── 会话展开 ─────────────────────────── */
+.sx-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms var(--ease-out-strong);
+}
+.sx-fold[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+.sx-fold > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── 月份刻度：和列表同向，上新下旧 ───── */
+.sx-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 58px;
+  flex-shrink: 0;
+  padding: 8px 8px 8px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sx-month {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 13px;
+  max-height: 26px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  border-radius: 4px;
+}
+.sx-month i {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(var(--ink-fg) / 0.22);
+}
+.sx-month span {
+  width: 16px;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ink-fg-2));
+}
+.sx-month:hover i {
+  background: rgb(var(--ink-fg) / 0.5);
+}
+.sx-month:hover span {
+  color: rgb(var(--ink-fg));
+}
+.sx-month[data-now='true'] i {
+  background: rgb(var(--c-accent));
+}
+.sx-month[data-now='true'] span {
+  color: rgb(var(--ink-fg));
+  font-weight: 600;
+}
+.sx-month:disabled span {
+  opacity: 0.55;
+}
+
+/* 点刻度跳转是瞬移，靠月份标题亮一下说明落在哪。 */
+.sx-landed {
+  animation: sx-landed 700ms ease-out;
+}
+@keyframes sx-landed {
+  from {
+    color: rgb(var(--c-accent));
+  }
+}
+
+/* 晚到的内容只淡入，不挪动别的东西。 */
+.sx-late {
+  animation: sx-fade 180ms var(--ease-out-strong);
+}
+
+/* AI 作答：少见、等待长，允许多一点动静。 */
+.sx-think {
+  background: linear-gradient(
+      90deg,
+      rgb(var(--ink-fg-2)) 40%,
+      rgb(var(--ink-fg)) 50%,
+      rgb(var(--ink-fg-2)) 60%
+    )
+    100% 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sx-think 1.6s linear infinite;
+}
+@keyframes sx-think {
+  to {
+    background-position: 0 0;
+  }
+}
+.sx-answer {
+  animation: sx-rise 220ms var(--ease-out-strong) both;
+}
+.sx-answer:nth-child(2) {
+  animation-delay: 50ms;
+}
+.sx-answer:nth-child(3) {
+  animation-delay: 85ms;
+}
+.sx-answer:nth-child(4) {
+  animation-delay: 110ms;
+}
+@keyframes sx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.sx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-ctl);
+  font-size: 13px;
+  color: rgb(var(--ink-fg));
+  background: rgb(var(--ink-fg) / 0.08);
+  transition: transform 120ms var(--ease-out-strong);
+}
+.sx-btn:hover {
+  background: rgb(var(--ink-fg) / 0.13);
+}
+.sx-btn:active {
+  transform: scale(0.97);
+}
+.sx-key {
+  font-size: 11px;
+  color: rgb(var(--ink-fg-2));
+  font-family: -apple-system, system-ui, sans-serif;
+}
+
+/* 标题、说明、底栏这些次要文字。中文不用 text-meta 的 12px。 */
+.sx-note {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* 时间线里还没加载到的行。 */
+.sx-blank {
+  height: 8px;
+  border-radius: 4px;
+  background: rgb(var(--ink-fg) / 0.07);
+}
+
+.sx-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgb(var(--ink-fg) / 0.06);
+  font-size: 13px;
+  color: rgb(var(--ink-fg-1));
+}
+.sx-hint:hover {
+  background: rgb(var(--ink-fg) / 0.1);
+  color: rgb(var(--ink-fg));
+}
+
+@keyframes sx-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sx-answer {
+    animation-name: sx-fade;
+    animation-delay: 0ms;
+  }
+  .sx-tab-bg,
+  .sx-fold,
+  .sx-btn {
+    transition: none;
+  }
+  .sx-btn:active {
+    transform: none;
+  }
+  .sx-landed {
+    animation: none;
+  }
+  .sx-think {
+    animation: none;
+    color: rgb(var(--ink-fg-1));
+  }
+}

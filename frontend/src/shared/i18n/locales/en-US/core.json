@@ -207,11 +207,12 @@
       "viewerRotate": "Rotate",
       "viewerClose": "Close viewer",
       "paletteNavigate": "Move up / down",
-      "paletteNextGroup": "Next group",
+      "paletteNextGroup": "Switch result type",
       "paletteRun": "Open or run the selected row",
-      "paletteAiSearch": "Search with AI",
-      "paletteRemoveRecent": "Remove the selected recent search",
-      "paletteDismiss": "Close command palette",
+      "paletteAiSearch": "Ask AI",
+      "paletteCommands": "Show all commands (type it first)",
+      "paletteRemoveRecent": "Remove the selected recent or saved search",
+      "paletteDismiss": "Clear the search, press again to close",
       "tabMove": "Move tab left / right",
       "tabCloseFocused": "Close the focused tab"
     }
@@ -268,20 +269,9 @@
       "contactsBack": "Back to the previous person",
       "toggleBatchSelect": "Select or deselect this email"
     },
-    "coverage": {
-      "candidates": "{count, plural, one {# more matching email has no searchable text yet, so the results leave it out} other {# more matching emails have no searchable text yet, so the results leave them out}}"
-    },
     "groups": {
-      "jump": "Jump",
-      "recent": "Recent",
-      "saved": "Saved",
-      "aiSearch": "AI Search",
-      "email": "Email",
-      "actions": "Bulk actions"
+      "jump": "Jump"
     },
-    "clearQuery": "Clear search",
-    "placeholder": "Search mail, matters, contacts, or type a command…",
-    "providerFailed": "Couldn't load",
     "context": {
       "email": "This email · {subject}",
       "matter": "This matter · {title}",
@@ -388,11 +378,6 @@
       "title": "Settings"
     },
     "noResults": "No matches · try a different query",
-    "searching": "Searching…",
-    "aria": {
-      "label": "Command palette · search and jump",
-      "list": "Search results"
-    },
     "nav": {
       "inbox": "Go · Inbox",
       "admin": "Go · Admin",
@@ -402,8 +387,7 @@
     },
     "mailbox": {
       "go": "Switch to mailbox · {name}",
-      "hint": "{unread} unread · {total} total",
-      "matchedSuffix": "{n, plural, one {# match} other {# matches}} for \"{query}\""
+      "hint": "{unread} unread · {total} total"
     },
     "jump": {
       "generalAgent": "General Agent",
@@ -423,29 +407,11 @@
       "teamsMeta": "Teams chats & channels"
     },
     "email": {
-      "countLabel": "{n, plural, one {# match} other {# matches}} · {total} emails indexed",
-      "latencyTitle": "This search took {ms} ms",
-      "untitled": "(no subject)",
-      "fromAttachment": "Matched in attachment {filename}",
-      "unnamedAttachment": "Unnamed attachment",
-      "emptyTitle": "No matching emails",
-      "emptyHint": "Try a shorter query or different wording",
-      "errorTitle": "Search failed",
-      "errorHint": "This doesn't mean nothing matched — try again",
-      "searchAgain": "Search again",
-      "syntaxLabel": "Search by field",
-      "syntaxFrom": "sender",
-      "syntaxAfter": "after date",
-      "syntaxHas": "has attachment",
-      "syntaxUnread": "unread only",
-      "syntaxHint": "Combine them, e.g. from:alice has:attachment"
+      "untitled": "(no subject)"
     },
     "actions": {
-      "subtitle": "on {n, plural, one {# result} other {# results}}",
       "markAllRead": "Mark all as read",
-      "markAllReadMeta": "{n, plural, one {# email} other {# emails}} · takes effect now and syncs to your mailbox",
       "reRunAi": "Re-analyze",
-      "reRunAiMeta": "{n, plural, one {# email} other {# emails}} · regenerates priority, category, summary and other AI analysis; previous results are kept",
       "markedReadToast": "Marked {n, plural, one {# email} other {# emails}} as read",
       "reRunProgress": "Re-analyzing {n, plural, one {# email} other {# emails}}…",
       "reRunDoneToast": "Re-analyzed {n, plural, one {# email} other {# emails}}",
@@ -457,21 +423,6 @@
       "errToast": "That didn't work, so nothing was changed"
     },
     "ai": {
-      "understand": "AI understand “{query}”",
-      "understandHint": "Let AI search and gather the relevant emails",
-      "searchingPhrases": [
-        "Understanding your question…",
-        "Searching relevant emails…"
-      ],
-      "summarizingPhrases": [
-        "Filtering the most relevant…",
-        "Organizing results…"
-      ],
-      "summary": "AI: {text}",
-      "emptyTitle": "AI found no related emails",
-      "emptyHint": "Try rephrasing, or use search syntax directly",
-      "viewInPlain": "View in plain search",
-      "dismiss": "Dismiss",
       "fellBack": "AI unavailable — switched to plain search",
       "errNoKey": "No AI model set up yet. Set one up to use AI search",
       "goSettings": "Open Settings",
@@ -482,52 +433,12 @@
       "errAgent": "AI search error — try again or use search syntax directly",
       "errGeneric": "AI search failed — try again or use search syntax directly"
     },
-    "facet": {
-      "unread": "Unread",
-      "hasAttachment": "Has attachment"
-    },
-    "matters": {
-      "title": "Matters",
-      "add": "Add to matter",
-      "emptyTitle": "No matching matters",
-      "emptyHint": "Try words from the matter title, a stakeholder's name, or its current status",
-      "moreMatches": "{n} more matches",
-      "scope": {
-        "all": "All",
-        "email": "Email",
-        "teams": "Teams",
-        "matter": "Matters",
-        "contact": "Contacts",
-        "library": "Library"
-      },
-      "fields": {
-        "title": "Title",
-        "description": "Background and goal",
-        "currentSummary": "Current state",
-        "status": "Status",
-        "items": "Items",
-        "stakeholders": "Stakeholders",
-        "notes": "Notes"
-      }
-    },
     "contacts": {
-      "title": "Contacts",
-      "emptyTitle": "No matching contacts",
-      "emptyHint": "Contact search covers names, aliases, emails and organizations.",
-      "moreMatches": "{n} more people",
       "openAgentDrawer": "Open the contacts agent's suggestions",
       "showAll": "Show all contacts",
       "showKnown": "Show only people you correspond with",
       "lockName": "Lock the name so cleanup leaves it alone",
       "unlockName": "Unlock the name"
-    },
-    "teams": {
-      "title": "Teams",
-      "emptyTitle": "No matching Teams messages",
-      "emptyHint": "Try a conversation name, sender, or message keyword",
-      "viewInSearch": "View Teams results in Search",
-      "unknownConversation": "Teams conversation",
-      "unknownSender": "Unknown member"
     },
     "history": {
       "title": "Recent searches",
@@ -543,16 +454,6 @@
       "savedToast": "Search saved",
       "remove": "Remove saved search",
       "removed": "Removed saved search “{name}”"
-    },
-    "kbd": {
-      "navigate": "navigate",
-      "selectGroup": "select group",
-      "open": "open",
-      "aiSearch": "AI search",
-      "dismiss": "dismiss",
-      "run": "run",
-      "search": "search",
-      "remove": "remove"
     },
     "warn": {
       "emptyValue": "\"{field}:\" has no value — ignored (put the value right after the colon, no space)",
@@ -1265,17 +1166,6 @@
     },
     "footer": {
       "ai24h": "AI usage, last 24 hours"
-    }
-  },
-  "searchCategories": {
-    "ariaLabel": "Search category tabs",
-    "dragHint": "Drag to reorder search tabs",
-    "tabs": {
-      "email": "Email",
-      "teams": "Teams",
-      "library": "Library",
-      "matters": "Matters",
-      "contacts": "Contacts"
     }
   },
   "agentActivity": {

@@ -18,7 +18,6 @@ import { useTranslation } from 'react-i18next'
 import { Paperclip } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
-import { LibrarySearchWarnings } from '@shared/components/command/LibraryHitRow'
 import { libraryAddressableHits } from '@shared/components/command/paletteLibrary'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
@@ -54,6 +53,7 @@ import {
   useWithoutPendingTrash
 } from './hooks'
 import { LibrarySearchBar } from './LibrarySearchPanel'
+import { LibrarySearchWarnings } from './LibrarySearchWarnings'
 import { Notice } from './parts'
 import {
   BUILT_IN_ROOT_SLUGS,
