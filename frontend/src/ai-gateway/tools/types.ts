@@ -23,7 +23,7 @@ import { tool, type FlexibleSchema, type ModelMessage, type Tool, type ToolSet }
 
 import { DomainError, type DomainPolicyVerdict } from '../python/domainClient'
 import { type ApprovalGuard, type ApprovalRecord, type ApprovalRisk } from '../security/approval'
-import type { StandingRuleGate } from '../standingRules'
+import type { StandingRuleGate, StandingRuleRelease } from '../standingRules'
 // S2 W0 (ADR-001) — context-mode × tool-class policy: the auto-approve predicate consults the
 // tool's policy CLASS (from the policy.ts single-source map) + the run's server-asserted context
 // MODE, and a capability_change/exec/outbound tool hard-rejects at execute time outside a manual
@@ -90,7 +90,9 @@ export interface GatewayToolAuditEntry {
    *  'auto_judge_scope' = a group JUDGE run executed group_post / group_create because its
    *  judgeScopeHash still matched the member roster (no owner present, no card possible);
    *  'auto_user_requested_verified' = the main agent's user_requested claim was VERIFIED
-   *  server-side against the last human message (never the model's self-report alone). */
+   *  server-side against the last human message (never the model's self-report alone).
+   *  阶段 4 契约 5.2 — 'auto_standing_rule' / 'auto_task_grant'：常设规则或「本任务内」授权放行、
+   *  没出卡的发送（按判定回答的依据）。 */
   approvalStatus?:
     | 'approved'
     | 'edited'
@@ -106,6 +108,8 @@ export interface GatewayToolAuditEntry {
     | 'auto_judge_scope'
     | 'auto_user_requested_verified'
     | 'auto_scope_grant'
+    | 'auto_standing_rule'
+    | 'auto_task_grant'
     | 'approval_expired'
   /** S2 W1 — exec-tool whitelist audit (chat_tool_call.whitelist_rule_id): the PolicyRule id that
    *  auto-allowed this run without a card (approvalStatus='auto_whitelist'). null/omitted otherwise. */
@@ -615,7 +619,7 @@ export function auditedWriteTool<I>(
     //     without the user approving it.
     // (input/execute params are left unannotated so tool() infers INPUT=I from inputSchema alone —
     // an explicit `: I` on these contravariant param sites breaks tool()'s overload inference.)
-    needsApproval: (input, { toolCallId }) => {
+    needsApproval: (input, { toolCallId, messages }) => {
       // modeDenied / prefDenied → no approval card at all: this tool can never execute in this
       // run (wrong context mode, or the owner set it to 'deny'), so pausing the run on a card
       // would be misleading. Return false and let execute hard-reject (tool-error the model can
@@ -637,7 +641,8 @@ export function auditedWriteTool<I>(
           toolCallId,
           phase,
           idempotencyKey: record.idempotencyKey ?? null,
-          fullAccess
+          fullAccess,
+          messages
         })
         .then((outcome) => {
           if (outcome === 'deny') {
@@ -846,16 +851,25 @@ export function auditedSendTool<I>(
      *  besides bypass. manual_chat-gated at consumption like bypassMode; the double guard runs
      *  unchanged on the skip; audited 'auto_tool_pref' (distinct from 'auto_bypass'/human). */
     sendAutoFree?: (input: I) => boolean
-    /** 阶段 4 契约 5.2 — 常设规则的判定口（同 auditedWriteTool）。只能收紧：`deny` 不出卡、执行时
-     *  在签令牌和调后端之前拒；`fail` 出卡（完全授权下也出卡）；`ask` 排在完全授权之下、发送白名单
-     *  之前；`none` 走原阶梯。不传 → 逐字节不变。 */
+    /** 阶段 4 契约 5.2 — 常设规则的判定口（同 auditedWriteTool）。`deny` 不出卡、执行时在签令牌和
+     *  调后端之前拒；`fail` 出卡（完全授权下也出卡）；放行排在完全授权和发送白名单之前，只有
+     *  手动对话里的 email_prepare_send 认，免卡后照样 verify、consume，凭据交给 run；`ask` 排在
+     *  完全授权之下、发送白名单之前；`none` 走原阶梯。不传 → 逐字节不变。 */
     standingRuleGate?: StandingRuleGate
     /** Compute the content hash, sign the token, perform the real send via the domain client, and
      *  return the model-facing output + the content hash for audit. Receives the verified
      *  approval record (its idempotencyKey + expiry feed the signed token). */
     run: (
       input: I,
-      ctx: { userEdited: boolean; signal: AbortSignal | undefined; record: ApprovalRecord }
+      ctx: {
+        userEdited: boolean
+        signal: AbortSignal | undefined
+        record: ApprovalRecord
+        /** 契约 10.6 — 因放行免卡时的凭据；出卡后人批准的一律没有。 */
+        release?: StandingRuleRelease
+        /** 出了卡、人批准的（审计 approved / edited）。 */
+        humanApproved: boolean
+      }
     ) => Promise<{ output: unknown; contentHash: string }>
   },
   collector: GatewayToolAuditCollector,
@@ -883,6 +897,8 @@ export function auditedSendTool<I>(
 
   // 阶段 4 契约 5.2 — 被「不做」规则拒掉的调用（同 auditedWriteTool），读后即清。
   const ruleDeniedCalls = new Set<string>()
+  // 阶段 4 契约 5.2、10.6 — 因放行免卡的调用和它的凭据。每次判定都重写，读后即清。
+  const releaseByCall = new Map<string, StandingRuleRelease>()
 
   // The send ladder below registration (+ the standing-rule gate when one is wired). Without a
   // gate needsApproval calls it directly, byte-identical to before.
@@ -917,7 +933,7 @@ export function auditedSendTool<I>(
     // 07-16 — the owner-global 'bypass' via the narrowly-typed bypassMode param; 08-05 WP-11 D2=a —
     // the owner's recipient whitelist via sendAutoFree (input-bound: EVERY recipient must match;
     // empty whitelist = the predicate never passes = 恒 ask).
-    needsApproval: (input, { toolCallId }) => {
+    needsApproval: (input, { toolCallId, messages }) => {
       const gate = opts.standingRuleGate
       // 契约 5.6 — 登记之前看审批记录在不在：已经在 = 恢复那一轮的重新判定（phase=resume）。
       const phase = gate && guard.peek(toolCallId) ? 'resume' : 'first'
@@ -932,14 +948,23 @@ export function auditedSendTool<I>(
           toolCallId,
           phase,
           idempotencyKey: record.idempotencyKey ?? null,
-          fullAccess
+          fullAccess,
+          messages
         })
         .then((outcome) => {
+          releaseByCall.delete(toolCallId)
           if (outcome === 'deny') {
             ruleDeniedCalls.add(toolCallId)
             return false
           }
           ruleDeniedCalls.delete(toolCallId)
+          // 放行：排在完全授权和白名单之前，记录才和实际走的路一致（审计、releaseHitId）。
+          // 判定口只对 email_prepare_send 给放行；这里再按工具名和模式挡一次，别的一律出卡。
+          if (typeof outcome !== 'string') {
+            if (opts.name !== 'email_prepare_send' || contextMode !== 'manual_chat') return true
+            releaseByCall.set(toolCallId, outcome)
+            return false
+          }
           if (outcome === 'none') return sendLadder(input, toolCallId)
           if (outcome === 'ask' && fullAccess) {
             sendSkipByCall.set(toolCallId, 'auto_bypass')
@@ -949,6 +974,7 @@ export function auditedSendTool<I>(
         })
         .catch(() => {
           ruleDeniedCalls.delete(toolCallId)
+          releaseByCall.delete(toolCallId)
           return true
         })
     },
@@ -987,6 +1013,8 @@ export function auditedSendTool<I>(
         })
         throw new ToolExecutionError(code, message)
       }
+      const release = releaseByCall.get(toolCallId)
+      releaseByCall.delete(toolCallId)
       let userEdited = false
       let record: ApprovalRecord
       let effectiveInput: unknown = input
@@ -1014,13 +1042,19 @@ export function auditedSendTool<I>(
       }
       const sendSkip = sendSkipByCall.get(toolCallId)
       sendSkipByCall.delete(toolCallId)
-      const approvalStatus = sendSkip ?? (userEdited ? 'edited' : 'approved')
+      const approvalStatus: GatewayToolAuditEntry['approvalStatus'] = release
+        ? release.basis === 'task_grant'
+          ? 'auto_task_grant'
+          : 'auto_standing_rule'
+        : (sendSkip ?? (userEdited ? 'edited' : 'approved'))
       const userEditedJson = userEdited ? safeJson(effectiveInput) : null
       try {
         const { output, contentHash } = await opts.run(effectiveInput as I, {
           userEdited,
           signal: abortSignal,
-          record
+          record,
+          ...(release ? { release } : {}),
+          humanApproved: !release && !sendSkip
         })
         collector.push({
           toolUseId: toolCallId,

@@ -28,6 +28,8 @@ import {
 } from './routes/queuedInputRoutes'
 import {
   handleApprovalDecide,
+  handleApprovalGrantIntent,
+  handleApprovalGrantIntentQuery,
   handleApprovalPending,
   handleApprovalResolve,
   handlePolicyRemember
@@ -228,6 +230,17 @@ export function createAiGatewayServer(cfg: AiGatewayConfig): Server {
     // Phase 04a — edit-tier approval side-channel (DraftReplyCard edits before approve).
     if (method === 'POST' && path === '/api/ai/approval/resolve') {
       dispatch('/api/ai/approval/resolve', res, handleApprovalResolve(req, res, cfg))
+      return
+    }
+
+    // 阶段 4 契约 9.4、12.2 — 发送卡的「本任务内」意图。只在内存里登记，授权在发送成功后才建。
+    if (method === 'POST' && path === '/api/ai/approval/grant-intent') {
+      dispatch('/api/ai/approval/grant-intent', res, handleApprovalGrantIntent(req, res, cfg))
+      return
+    }
+    // 只读：卡片渲染时问这次发送能不能设为「本任务内」，不登记意图。
+    if (method === 'GET' && path === '/api/ai/approval/grant-intent') {
+      handleApprovalGrantIntentQuery(res, cfg, url)
       return
     }
 

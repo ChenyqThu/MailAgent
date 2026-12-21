@@ -287,6 +287,8 @@ export interface DomainSendApprovedRequest {
   expiresAt: number
   /** Queue the send instead of sending now (1..30 s); cancellable until due. */
   delaySeconds?: number
+  /** 阶段 4 契约 10.6 — 因常设规则或「本任务内」授权放行、没出卡的发送必带；人批准的一律不带。 */
+  releaseHitId?: number
 }
 
 /** POST /email/send-approved data block (the relevant subset the tool reads). */
@@ -296,6 +298,8 @@ export interface DomainSendApprovedResult {
   scheduled?: boolean
   schedule_id?: string
   send_at?: string
+  /** 排队那一行建立的时刻；和 send_at 相减就是实际的撤销窗口。 */
+  created_at?: string
   message_id?: string | null
   archived_to_sent?: boolean
   method?: string | null
@@ -558,6 +562,25 @@ export interface DomainStandingRuleVerdict {
   hitId: number | null
   floor: string | null
   windowSeconds: number | null
+}
+
+/** 阶段 4 契约 9.4 — POST /api/standing-rules/task-grants 的请求体（驼峰）。收件人是批准后实际
+ *  发出的那组；不带主题和正文。 */
+export interface DomainTaskGrantCreateRequest {
+  sessionId: number
+  contextMode: string
+  sourceToolCallId: string
+  gatewayBootId: string
+  payload: { to: string[]; cc: string[]; bcc: string[] }
+  facts: DomainStandingRuleEvaluateRequest['facts']
+}
+
+/** 阶段 4 契约 9.4 — 建授权成功的 data。 */
+export interface DomainTaskGrantCreated {
+  grantId: number
+  actionClass: string
+  recipients: string[]
+  expiresAt: number
 }
 
 /** L4 群聊 g2 — POST /chat/sessions/new data block of a GROUP session (the subset group_create

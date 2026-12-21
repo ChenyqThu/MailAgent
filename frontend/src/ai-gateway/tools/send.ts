@@ -17,9 +17,18 @@
 import type { Tool } from 'ai'
 
 import { DomainError, type MailAgentDomainClient } from '../python/domainClient'
-import type { ApprovalGuard } from '../security/approval'
+import type { DomainSendApprovedResult } from '../python/domainTypes'
+import type { ApprovalGuard, ApprovalRecord } from '../security/approval'
 import { hashOutbound, signSendApprovalToken } from '../security/sendToken'
-import { createStandingRuleGate, type StandingRuleCtx } from '../standingRules'
+import {
+  createStandingRuleGate,
+  riskyContentOf,
+  taskGrantIntents,
+  type GrantIntent,
+  type StandingRuleCtx,
+  type StandingRuleFacts,
+  type StandingRuleRelease
+} from '../standingRules'
 import type { OutboundPayload } from '../../shared/assistant/tools/security/hashOutboundPayload'
 import { SEND_UNDO_SECONDS } from '../../shared/lib/outbound'
 import { auditedSendTool, type GatewayApprovalMode, type GatewayToolAuditCollector } from './types'
@@ -39,8 +48,9 @@ function cleanList(xs: readonly string[] | undefined): string[] {
   return (xs ?? []).map((s) => s.trim()).filter((s) => s.length > 0)
 }
 
-/** The hashable outbound payload (only the fields that actually go out). */
-function outboundFromInput(input: EmailPrepareSendInput): OutboundPayload {
+/** The hashable outbound payload (only the fields that actually go out). 判定时的内容哈希
+ *  （standingRules.ts 的 describeInput）必须和它规整得一样，测试钉住两边相等。 */
+export function outboundFromInput(input: EmailPrepareSendInput): OutboundPayload {
   return {
     to: cleanList(input.to),
     cc: cleanList(input.cc),
@@ -87,6 +97,82 @@ export function sendRecipientsAllWhitelisted(
   const recipients = [...cleanList(input.to), ...cleanList(input.cc), ...cleanList(input.bcc)]
   if (recipients.length === 0) return false
   return recipients.every((r) => recipientInWhitelist(r, whitelist))
+}
+
+/** 契约 10.6 — 撤销窗口按回包算：排队行的 send_at 减去建立时刻；回包缺字段时用放行窗口或 10 秒。 */
+function undoWindowSeconds(data: DomainSendApprovedResult, fallback: number): number {
+  const sendAt = Date.parse(data.send_at ?? '')
+  const createdAt = Date.parse(data.created_at ?? '')
+  if (Number.isFinite(sendAt) && Number.isFinite(createdAt) && sendAt >= createdAt) {
+    return Math.round((sendAt - createdAt) / 1000)
+  }
+  return fallback
+}
+
+function releaseLabel(release: StandingRuleRelease): 'standing_rule' | 'task_grant' {
+  return release.basis === 'task_grant' ? 'task_grant' : 'standing_rule'
+}
+
+/** 契约 9.4 第 2 步的结局，随工具输出交给发送卡。 */
+type TaskGrantOutcome =
+  | { status: 'granted'; grant_id: number; expires_at: number }
+  | { status: 'not_granted'; error_code: string }
+
+function orFacts(a: StandingRuleFacts | null, b: Partial<StandingRuleFacts>): StandingRuleFacts {
+  return {
+    turnExternalContent: a?.turnExternalContent !== false || b.turnExternalContent === true,
+    memoryPresent: a?.memoryPresent !== false || b.memoryPresent === true,
+    compacted: a?.compacted !== false || b.compacted === true,
+    riskyContent: a?.riskyContent !== false || b.riskyContent === true
+  }
+}
+
+/** 契约 9.4 第 2 步 — 人批准、发送执行成功之后，卡上勾过「本任务内」的才建授权。收件人是实际
+ *  发出的那组；事实取判定时记下的，再和当轮现取的、实际发出的内容取或。建不成不影响这次发送。 */
+async function createTaskGrantAfterSend(
+  domain: MailAgentDomainClient,
+  intent: GrantIntent,
+  record: ApprovalRecord,
+  payload: OutboundPayload,
+  effectiveInput: EmailPrepareSendInput,
+  ctx: StandingRuleCtx | undefined,
+  signal: AbortSignal | undefined
+): Promise<TaskGrantOutcome> {
+  if (intent.sessionId == null) return { status: 'not_granted', error_code: 'E_GRANT_NOT_ALLOWED' }
+  let current: Partial<StandingRuleFacts> = {
+    turnExternalContent: true,
+    memoryPresent: true,
+    compacted: true
+  }
+  if (ctx?.getFacts) {
+    try {
+      current = ctx.getFacts()
+    } catch {
+      /* 判断不了：保持全真，后端会拒 */
+    }
+  }
+  const facts = orFacts(intent.facts, {
+    ...current,
+    riskyContent: riskyContentOf('email_prepare_send', effectiveInput)
+  })
+  try {
+    const created = await domain.createTaskGrant(
+      {
+        sessionId: intent.sessionId,
+        contextMode: intent.contextMode,
+        sourceToolCallId: record.toolCallId,
+        gatewayBootId: intent.gatewayBootId,
+        payload: { to: payload.to, cc: payload.cc ?? [], bcc: payload.bcc ?? [] },
+        facts
+      },
+      signal
+    )
+    return { status: 'granted', grant_id: created.grantId, expires_at: created.expiresAt }
+  } catch (e) {
+    const code = e instanceof DomainError ? e.code : 'E_INTERNAL'
+    console.warn(`[standing-rules] task grant not created call=${record.toolCallId} code=${code}`)
+    return { status: 'not_granted', error_code: code }
+  }
 }
 
 const PREPARE_SEND_DESCRIPTION =
@@ -156,7 +242,7 @@ export function createSendTools(
         contextMode: opts.contextMode,
         ctx: opts.standingRuleCtx
       }),
-      run: async (input, { signal, record }) => {
+      run: async (input, { signal, record, release, humanApproved }) => {
         const payload = outboundFromInput(input)
         if (payload.to.length === 0) {
           throw new DomainError('E_INVALID_ARG', 'at least one recipient (to) is required')
@@ -174,30 +260,54 @@ export function createSendTools(
           expiresAt
         })
         const internalId = typeof input.internal_id === 'number' ? input.internal_id : -1
-        const data = await domain.sendApproved(
-          {
-            to: payload.to,
-            cc: payload.cc ?? [],
-            bcc: payload.bcc ?? [],
-            subject: payload.subject,
-            bodyText: payload.body,
-            internalId,
-            contentHash,
-            idempotencyKey,
-            approvalToken,
-            expiresAt,
-            delaySeconds: SEND_UNDO_SECONDS
-          },
-          signal
-        )
+        let data: DomainSendApprovedResult
+        try {
+          data = await domain.sendApproved(
+            {
+              to: payload.to,
+              cc: payload.cc ?? [],
+              bcc: payload.bcc ?? [],
+              subject: payload.subject,
+              bodyText: payload.body,
+              internalId,
+              contentHash,
+              idempotencyKey,
+              approvalToken,
+              expiresAt,
+              delaySeconds: SEND_UNDO_SECONDS,
+              // 契约 10.6 — 因放行免卡的发送必带命中编号；人批准的不带，后端照现状走。
+              ...(release ? { releaseHitId: release.hitId } : {})
+            },
+            signal
+          )
+        } catch (e) {
+          taskGrantIntents.discard(record.toolCallId)
+          throw e
+        }
         const scheduled = data.scheduled === true
+        // 意图一律取走；只有出了卡、人批准的发送才建授权。
+        const intent = taskGrantIntents.take(record.toolCallId)
+        const taskGrant =
+          intent && humanApproved && !release
+            ? await createTaskGrantAfterSend(
+                domain,
+                intent,
+                record,
+                payload,
+                input,
+                opts.standingRuleCtx,
+                signal
+              )
+            : undefined
         const output = {
           internal_id: internalId,
           sent: data.sent ?? !scheduled,
           scheduled,
           schedule_id: data.schedule_id ?? null,
           send_at: data.send_at ?? null,
-          undo_window_seconds: scheduled ? SEND_UNDO_SECONDS : 0,
+          undo_window_seconds: scheduled
+            ? undoWindowSeconds(data, release?.windowSeconds ?? SEND_UNDO_SECONDS)
+            : 0,
           message_id: data.message_id ?? null,
           archived_to_sent: data.archived_to_sent ?? false,
           method: data.method ?? null,
@@ -210,7 +320,9 @@ export function createSendTools(
           bcc_count: payload.bcc?.length ?? 0,
           subject: payload.subject,
           // The approved (possibly edited) body: undo puts exactly this back into the composer.
-          body_markdown: payload.body
+          body_markdown: payload.body,
+          ...(release ? { released_by: releaseLabel(release), release_hit_id: release.hitId } : {}),
+          ...(taskGrant ? { task_grant: taskGrant } : {})
         }
         return { output, contentHash }
       }

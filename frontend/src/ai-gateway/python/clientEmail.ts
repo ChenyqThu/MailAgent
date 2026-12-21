@@ -367,7 +367,8 @@ export function createEmailMethods(http: DomainHttpCore) {
         idempotencyKey: req.idempotencyKey,
         approvalToken: req.approvalToken,
         expiresAt: req.expiresAt,
-        delaySeconds: req.delaySeconds
+        delaySeconds: req.delaySeconds,
+        ...(req.releaseHitId != null ? { releaseHitId: req.releaseHitId } : {})
       },
       signal
     })

@@ -74,7 +74,11 @@ import {
   type LazyToolPartition
 } from './tools/tool_search'
 import { bindComputerUseExecution } from './tools/computer_use'
-import type { StandingRuleCtx } from './standingRules'
+import {
+  snapshotCarriesExternalContent,
+  uiMessagesCarryExternalContent,
+  type StandingRuleCtx
+} from './standingRules'
 import { RULE_CLEAN_TOOLS } from '@shared/lib/standingRuleVocab'
 import {
   isValidContextSnapshot,
@@ -257,8 +261,12 @@ export function prependInjectedContext(messages: ModelMessage[], prefix: string)
 
 const RULE_CLEAN_TOOL_NAMES: ReadonlySet<string> = new Set(RULE_CLEAN_TOOLS)
 
-/** 阶段 4 契约 5.4 — 写会话的粘性标记。回调同步执行；失败只记日志（只写编号），不影响这一轮，
- *  也不改变工具的返回值和抛错。 */
+/** 阶段 4 契约 5.4 第 3b 条 — 本次 Gateway 启动里写标记失败过的会话。此后这些会话的当轮事实
+ *  恒报「有外部内容」：写失败不打断对话，但也不能当成没发生过。 */
+const sessionsWithFailedMark = new Set<number>()
+
+/** 阶段 4 契约 5.4 — 写会话的粘性标记。回调同步执行；失败只记日志（只写编号）并记进
+ *  sessionsWithFailedMark，不影响这一轮，也不改变工具的返回值和抛错。 */
 function markSessionSafely(
   mark: ((sessionId: number) => void) | undefined,
   sessionId: number,
@@ -268,6 +276,7 @@ function markSessionSafely(
   try {
     mark(sessionId)
   } catch (err) {
+    sessionsWithFailedMark.add(sessionId)
     console.warn(`[ai-gateway] ${label} failed (session ${sessionId})`, err)
   }
 }
@@ -600,6 +609,10 @@ export async function prepareChatRun(
   const isGroupSpeakerRun = sessionAgent?.group != null
   const sessionAgentId = contextMode === 'manual_chat' ? (sessionAgent?.agentId ?? null) : null
   const groupIdentity = sessionAgent?.group
+  // 阶段 4 契约 5.4 — 这一轮在准备阶段就定下来的外部内容事实，下面算出来后填进去；getFacts 在
+  // 判定时现取，另外现查审计收集器和写标记失败过的会话。
+  const preparedFacts = { externalContent: false, memoryPresent: false, compacted: false }
+  const rawMessagesExternal = uiMessagesCarryExternalContent(rawMessages)
   // 阶段 4 契约 5.5 — 常设规则的判定语境。会话编号同上（只认整数），助手编号是服务端解析的团队
   // 会话身份，fullAccess 是服务端解析的完全授权（approvalMode 只会被上面的解析器改成 'bypass'，
   // 请求体给不出它）。无界面运行的包装器丢掉这一槽，自己从 agentRunContext 组。没有启动编号时
@@ -611,7 +624,16 @@ export async function prepareChatRun(
           agentId: sessionAgentId,
           jobId: null,
           gatewayBootId: cfg.gatewayBootId,
-          fullAccess: contextMode === 'manual_chat' && approvalMode === 'bypass'
+          fullAccess: contextMode === 'manual_chat' && approvalMode === 'bypass',
+          getFacts: () => ({
+            turnExternalContent:
+              preparedFacts.externalContent ||
+              rawMessagesExternal ||
+              (sessionId != null && sessionsWithFailedMark.has(sessionId)) ||
+              auditEntries.some((e) => !RULE_CLEAN_TOOL_NAMES.has(e.toolName)),
+            memoryPresent: preparedFacts.memoryPresent,
+            compacted: preparedFacts.compacted
+          })
         }
       ]
     : []
@@ -796,16 +818,21 @@ export async function prepareChatRun(
   }
 
   // 阶段 4 契约 5.4 — 会话的粘性标记，供后端的放行判定读（只写不清）。没有会话编号的请求不写。
-  // 注入内容、文件片、压缩摘要写 external_content_at；非空记忆只写 memory_context_at（两列分开记，
-  // 契约第 16 节 Q23）。工具在执行之前写，见 wrapToolsWithExternalContentMark。
+  // 注入内容、文件片、语境快照里的邮件／事项／选中文字／引用／附件、压缩摘要写
+  // external_content_at；非空记忆只写 memory_context_at（两列分开记，契约第 16 节 Q23）。工具在
+  // 执行之前写，见 wrapToolsWithExternalContentMark。同样的事实也进判定时的 getFacts。
+  const hasFilePart = rawMessages.some(
+    (m) =>
+      m?.role === 'user' &&
+      Array.isArray(m.parts) &&
+      m.parts.some((p) => (p as { type?: unknown } | null)?.type === 'file')
+  )
+  const snapshotExternal = snapshotCarriesExternalContent(body.contextSnapshot)
+  preparedFacts.externalContent = injectedContext.length > 0 || hasFilePart || snapshotExternal
+  preparedFacts.memoryPresent = memoryInjected
+  preparedFacts.compacted = Boolean(selectedContext.summary)
   if (sessionId != null) {
-    const hasFilePart = rawMessages.some(
-      (m) =>
-        m?.role === 'user' &&
-        Array.isArray(m.parts) &&
-        m.parts.some((p) => (p as { type?: unknown } | null)?.type === 'file')
-    )
-    if (injectedContext.length > 0 || hasFilePart || selectedContext.summary) {
+    if (preparedFacts.externalContent || selectedContext.summary) {
       markSessionSafely(cfg.markSessionExternalContent, sessionId, 'markSessionExternalContent')
     }
     if (memoryInjected) {

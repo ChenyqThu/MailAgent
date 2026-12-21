@@ -4,6 +4,7 @@ import { type AiGatewayConfig } from '../config'
 import { extractApprovalStashInput, resolveApprovalPreview } from '../chatRun'
 import { readJsonBody, writeJson } from '../httpUtil'
 import { APPROVAL_REASON_MAX_CHARS, resumeApprovalRun } from '../approvalResume'
+import { taskGrantIntents } from '../standingRules'
 
 /** Map an ApprovalError-shaped `.code` to an HTTP status for the resolve endpoint. */
 function approvalErrorStatus(code: string): number {
@@ -89,6 +90,74 @@ export async function handleApprovalResolve(
       writeJson(res, 500, { error: 'E_INTERNAL', hint: message })
     }
   }
+}
+
+/**
+ * `POST /api/ai/approval/grant-intent` — 阶段 4 契约 9.4 第 1 步、12.2。发送卡勾了「本任务内」、在
+ * 批准之前 POST `{ toolCallId }` 或 `{ approvalId }`（解析方式同 /resolve）。Gateway 按判定时记下
+ * 的范围（会话、模式、类别、F3、F4）再查一遍：不满足回 409，满足就只在内存里登记一个意图。授权
+ * 本身要等人批准、发送执行成功后才由 tools/send.ts 去后端建；拒绝、执行失败、过期都不建。
+ * 和其余审批路由一样只在回环上，没有令牌校验（契约 9.4 第 1 步的说明）。
+ */
+export async function handleApprovalGrantIntent(
+  req: IncomingMessage,
+  res: ServerResponse,
+  cfg: AiGatewayConfig
+): Promise<void> {
+  const body = await readJsonBody(req)
+  const bodyToolCallId = typeof body.toolCallId === 'string' ? body.toolCallId : ''
+  const approvalId = typeof body.approvalId === 'string' ? body.approvalId : ''
+  let toolCallId = bodyToolCallId
+  if (!toolCallId && approvalId) {
+    const entry = cfg.approvalStash?.peekByApprovalId(approvalId) ?? null
+    if (!entry) {
+      writeJson(res, 404, { error: 'E_APPROVAL_NOT_FOUND', hint: 'no live pending approval' })
+      return
+    }
+    toolCallId = entry.toolCallId
+  }
+  if (!toolCallId) {
+    writeJson(res, 400, { error: 'E_INVALID_ARG', hint: 'toolCallId or approvalId required' })
+    return
+  }
+  // 审批记录已经不在（过期、Gateway 重启）的调用不登记。
+  if (cfg.peekApprovalRecord && cfg.peekApprovalRecord(toolCallId) == null) {
+    writeJson(res, 404, { error: 'E_APPROVAL_NOT_FOUND', hint: 'no live pending approval' })
+    return
+  }
+  const out = taskGrantIntents.register(toolCallId)
+  if (out.ok) {
+    writeJson(res, 200, { ok: true })
+  } else if (out.status === 409) {
+    writeJson(res, 409, { error: 'E_GRANT_NOT_ALLOWED', reason: out.reason })
+  } else {
+    writeJson(res, 404, { error: 'E_APPROVAL_NOT_FOUND', hint: 'no grantable send approval' })
+  }
+}
+
+/**
+ * `GET /api/ai/approval/grant-intent?toolCallId=…`（或 `approvalId`，解析方式同 /resolve）— 只读。
+ * 发送卡渲染时先问它，为真才显示「本任务内」勾选框。回 `{ grantable }`：查不到这次调用（没判定
+ * 过、暂存里没有、审批记录已经不在）一律 `{ grantable: false }`，不回 404。不登记意图，没有副作用。
+ */
+export function handleApprovalGrantIntentQuery(
+  res: ServerResponse,
+  cfg: AiGatewayConfig,
+  url: string
+): void {
+  const params = new URL(url, 'http://127.0.0.1').searchParams
+  let toolCallId = params.get('toolCallId') ?? ''
+  const approvalId = params.get('approvalId') ?? ''
+  if (!toolCallId && approvalId) {
+    toolCallId = cfg.approvalStash?.peekByApprovalId(approvalId)?.toolCallId ?? ''
+  }
+  const recordGone =
+    toolCallId !== '' &&
+    cfg.peekApprovalRecord != null &&
+    cfg.peekApprovalRecord(toolCallId) == null
+  const grantable =
+    toolCallId !== '' && !recordGone && taskGrantIntents.peek(toolCallId)?.grantable === true
+  writeJson(res, 200, { grantable })
 }
 
 /**
@@ -388,6 +457,8 @@ export async function handleApprovalPending(
     // a boolean (never undefined) so a consumer can't mistake "absent" for "unknown"; pre-PR-4
     // stash rows / non-connector tools → false = no warning, the previous behaviour verbatim.
     destructive: entry.destructive === true,
+    // 阶段 4 契约 9.4 第 0 步 — 这次发送能不能设为「本任务内」；只有判定时记下且全部满足才为真。
+    grantable: taskGrantIntents.peek(entry.toolCallId)?.grantable === true,
     ageMs: Date.now() - entry.createdAt
   })
 }

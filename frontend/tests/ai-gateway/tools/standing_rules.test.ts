@@ -1,7 +1,8 @@
 // 阶段 4 P4-3 — Gateway 的常设规则判定接线（契约 5.2、5.3、5.5、5.6、12.3；13.2 的 P4-3 行）。
 //
 // 后端的判定接口要到 P4-2 才有，这里一律用桩：域客户端的 fetch 换成按 URL 应答的假实现，记下
-// 判定请求体，再按用例回 deny / ask / none / 500 / allow。收紧批里 allow 一律当失败。
+// 判定请求体，再按用例回 deny / ask / none / 500 / allow。放行路径（P4-8b）的用例在
+// standing_rules_release.test.ts；这里的 allow 只出现在不认放行的情形。
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,7 +48,8 @@ const CTX: StandingRuleCtx = {
   agentId: null,
   jobId: null,
   gatewayBootId: BOOT,
-  fullAccess: false
+  fullAccess: false,
+  getFacts: () => ({ turnExternalContent: false, memoryPresent: false, compacted: false })
 }
 
 type Reply = Record<string, unknown> | 'error500'
@@ -303,7 +305,8 @@ describe('七个映射的工具各自会去问，请求体只带契约 5.3 的�
         turnExternalContent: false,
         memoryPresent: false,
         compacted: false,
-        riskyContent: false
+        // EMAIL_INPUT 带密送
+        riskyContent: true
       },
       payload: {
         to: ['alice@example.test'],
@@ -452,7 +455,7 @@ describe('auditedWriteTool（calendar_event_delete）的五种回答', () => {
     expect(await needs(h.tool, CAL_INPUT)).toBe(true)
   })
 
-  test('本批的 allow（带命中编号也不认）：当失败，出卡', async () => {
+  test('allow（带命中编号也不认，日历不能放行）：当失败，出卡', async () => {
     const h = calendarHarness([verdict('allow', { hitId: 11, windowSeconds: 60 })], {
       ownerAuto: true
     })
@@ -495,8 +498,8 @@ describe('auditedSendTool（email_prepare_send）的五种回答', () => {
     expect(await needs(h.tool, EMAIL_INPUT)).toBe(true)
   })
 
-  test('本批的 allow（带命中编号也不认）：当失败，出卡', async () => {
-    const h = emailHarness([verdict('allow', { hitId: 11, windowSeconds: 60 })], {
+  test('不带命中编号的 allow：当失败，出卡（白名单本可免卡也出卡）', async () => {
+    const h = emailHarness([verdict('allow', { windowSeconds: 60 })], {
       whitelist: WHITELIST
     })
     expect(await needs(h.tool, EMAIL_INPUT)).toBe(true)
@@ -594,7 +597,7 @@ describe('phase：审批记录在不在（契约 5.6）', () => {
 })
 
 describe('回答的校验和超时（契约 5.3）', () => {
-  test('形状不对、本批的 allow、resume 的 ask 都是失败', () => {
+  test('形状不对、不带命中编号或依据的 allow、resume 的 ask 和 allow 都是失败', () => {
     expect(interpretVerdict(verdict('deny'), 'first').outcome).toBe('deny')
     expect(interpretVerdict(verdict('ask'), 'first').outcome).toBe('ask')
     expect(interpretVerdict(verdict('none'), 'first').outcome).toBe('none')
@@ -610,10 +613,15 @@ describe('回答的校验和超时（契约 5.3）', () => {
       verdict('ask', { basis: 'magic' }),
       verdict('none', { floor: 3 }),
       verdict('allow'),
-      verdict('allow', { hitId: 5, windowSeconds: 60 })
+      verdict('allow', { hitId: 0 }),
+      verdict('allow', { hitId: 5, basis: null })
     ]) {
       expect(interpretVerdict(bad, 'first').outcome).toBe('fail')
     }
+    expect(interpretVerdict(verdict('allow', { hitId: 5, windowSeconds: 60 }), 'first')).toEqual({
+      outcome: { kind: 'allow', basis: 'rule', hitId: 5, windowSeconds: 60 },
+      reason: null
+    })
     expect(interpretVerdict(verdict('ask'), 'resume').outcome).toBe('fail')
     expect(interpretVerdict(verdict('allow', { hitId: 5 }), 'resume').outcome).toBe('fail')
   })
@@ -632,7 +640,7 @@ describe('回答的校验和超时（契约 5.3）', () => {
       contextMode: 'manual_chat',
       ctx: CTX
     })!
-    let settled: string | undefined
+    let settled: unknown
     void gate
       .evaluate({
         input: CAL_INPUT,
@@ -773,9 +781,17 @@ describe('prepareChatRun 组判定语境（契约 5.5）', () => {
       baseCfg(buildTools, { resolveGlobalApprovalMode: async () => 'bypass' as const }),
       forged
     )
+    const getFacts = expect.any(Function) as unknown
     expect(seen).toEqual([
-      { sessionId: 7, agentId: null, jobId: null, gatewayBootId: BOOT, fullAccess: false },
-      { sessionId: 7, agentId: null, jobId: null, gatewayBootId: BOOT, fullAccess: true }
+      {
+        sessionId: 7,
+        agentId: null,
+        jobId: null,
+        gatewayBootId: BOOT,
+        fullAccess: false,
+        getFacts
+      },
+      { sessionId: 7, agentId: null, jobId: null, gatewayBootId: BOOT, fullAccess: true, getFacts }
     ])
   })
 

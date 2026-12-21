@@ -18,6 +18,8 @@ import type {
   DomainPolicyVerdict,
   DomainStandingRuleEvaluateRequest,
   DomainStandingRuleVerdict,
+  DomainTaskGrantCreateRequest,
+  DomainTaskGrantCreated,
   DomainGroupSessionCreated,
   DomainPolicyRule,
   DomainSessionSearchHit,
@@ -604,6 +606,18 @@ export function createOpsMethods(http: DomainHttpCore) {
     signal?: AbortSignal
   ): Promise<DomainStandingRuleVerdict> {
     return http.req<DomainStandingRuleVerdict>('POST', '/standing-rules/evaluate', {
+      body: req,
+      signal
+    })
+  },
+
+  /** 阶段 4 契约 9.4 — POST /standing-rules/task-grants（只收本地令牌）。只在人批准、发送执行成功、
+   *  卡上勾了「本任务内」之后由 tools/send.ts 调；后端过硬性清单，不过回 409。 */
+  createTaskGrant(
+    req: DomainTaskGrantCreateRequest,
+    signal?: AbortSignal
+  ): Promise<DomainTaskGrantCreated> {
+    return http.req<DomainTaskGrantCreated>('POST', '/standing-rules/task-grants', {
       body: req,
       signal
     })

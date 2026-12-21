@@ -17,6 +17,8 @@ from src.api.schemas.standing_rules import (
     StandingRuleEvaluateFacts,
     StandingRuleEvaluateRequest,
     StandingRuleVerdictData,
+    StandingTaskGrantCreatedData,
+    StandingTaskGrantCreateRequest,
 )
 from src.mail.sync_store import SyncStore
 from src.standing_rules.service import StandingRuleService
@@ -52,6 +54,16 @@ def test_evaluate_facts_fields_match_the_gateway_type():
 def test_verdict_fields_match_the_gateway_type():
     assert _interface_fields("DomainStandingRuleVerdict") == set(
         StandingRuleVerdictData.model_fields
+    )
+
+
+def test_task_grant_request_and_reply_fields_match_the_gateway_types():
+    """建授权的请求模型不收多余的键：Gateway 多带或少带一个字段，授权就建不出来。"""
+    assert _interface_fields("DomainTaskGrantCreateRequest") == set(
+        StandingTaskGrantCreateRequest.model_fields
+    )
+    assert _interface_fields("DomainTaskGrantCreated") == set(
+        StandingTaskGrantCreatedData.model_fields
     )
 
 
