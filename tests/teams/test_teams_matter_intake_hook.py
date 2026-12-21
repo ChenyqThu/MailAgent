@@ -145,6 +145,31 @@ def test_skipped_cases_write_nothing(env, case):
     assert _rows(sync_db) == []
 
 
+def test_backlog_predicate_boundaries(env):
+    repo, _ = env
+    assert repo.is_before_onboarding_baseline(ACCOUNT_ID, 5000) is False
+    repo.set_sync_state(f"onboarding.baseline_at_ms.{ACCOUNT_ID}", "5000")
+    assert repo.is_before_onboarding_baseline(ACCOUNT_ID, 5000) is True
+    assert repo.is_before_onboarding_baseline(ACCOUNT_ID, 5001) is False
+    repo.set_sync_state(f"onboarding.in_progress.{ACCOUNT_ID}", "1")
+    assert repo.is_before_onboarding_baseline(ACCOUNT_ID, 5001) is True
+
+
+def test_intake_and_attention_share_one_backlog_predicate(env, monkeypatch):
+    """提醒引擎和事项信号用同一个「基线之前」判据：只改这一处，两边一起跟着变。"""
+    repo, sync_db = env
+    monkeypatch.setattr(TeamsRepository, "is_before_onboarding_baseline", lambda *_: True)
+    _ingest(repo, GROUP_ID, _raw(8101, mention=True))
+    assert _rows(sync_db) == []
+    assert repo.count_open_attention(ACCOUNT_ID) == 0
+
+    monkeypatch.setattr(TeamsRepository, "is_before_onboarding_baseline", lambda *_: False)
+    repo.set_sync_state(f"onboarding.in_progress.{ACCOUNT_ID}", "1")
+    _ingest(repo, GROUP_ID, _raw(8102, mention=True))
+    assert len(_rows(sync_db)) == 1
+    assert repo.count_open_attention(ACCOUNT_ID) == 1
+
+
 def test_no_sync_store_means_no_intake(tmp_path):
     repo = TeamsRepository(TeamsDb(str(tmp_path / "teams_store.db")))
     assert repo.sync_store_db_path is None

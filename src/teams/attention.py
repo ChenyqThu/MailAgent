@@ -169,10 +169,7 @@ class TeamsAttentionEngine:
             return {"created": 0, "resolved": resolved}
 
         # Do NOT create historical backlog attention items during initial sync or pre-baseline backfill
-        if self.repo.is_onboarding_in_progress(account_id):
-            return {"created": 0, "resolved": 0}
-        baseline_ms = self.repo.get_onboarding_baseline_ms(account_id)
-        if baseline_ms is not None and int(msg.get("sent_at_ms") or 0) <= baseline_ms:
+        if self.repo.is_before_onboarding_baseline(account_id, int(msg.get("sent_at_ms") or 0)):
             return {"created": 0, "resolved": 0}
 
         created = 0

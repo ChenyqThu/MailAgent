@@ -321,6 +321,58 @@ def test_same_key_and_text_returns_the_previous_result_without_calling_the_model
     assert len(_runs(env.path)) == 1
 
 
+class GatedClient:
+    """模型调用停在门口等放行；数调用次数，用来看同一个键在途时有没有第二次调用。"""
+
+    def __init__(self, tool_input):
+        self.tool_input = tool_input
+        self.calls = 0
+        self.release = asyncio.Event()
+
+    async def classify(self, **kwargs):
+        self.calls += 1
+        await self.release.wait()
+        return _result(self.tool_input)
+
+    async def close(self):
+        pass
+
+
+async def _two_in_flight(path, client, texts):
+    tasks = [
+        asyncio.create_task(quick_add(path, text, idempotency_key="qa-1", now_ms=NOW, client=client))
+        for text in texts
+    ]
+    # 第一个请求到了模型那里之后，给第二个请求足够的时间：没有在途等待时它也会走到模型。
+    for _ in range(100):
+        if client.calls >= 2:
+            break
+        await asyncio.sleep(0.01)
+    client.release.set()
+    return await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def test_same_key_in_flight_waits_for_the_first_result_without_calling_the_model(env):
+    client = GatedClient({"tasks": [_task("跟进报价")]})
+
+    first, second = asyncio.run(_two_in_flight(env.path, client, ["跟进报价", "跟进报价"]))
+
+    assert client.calls == 1
+    assert second == first
+    assert len(_suggestions(env.path)) == 1
+    assert len(_runs(env.path)) == 1
+
+
+def test_same_key_in_flight_with_a_different_text_is_a_conflict(env):
+    client = GatedClient({"tasks": [_task("跟进报价")]})
+
+    first, second = asyncio.run(_two_in_flight(env.path, client, ["跟进报价", "另一件事"]))
+
+    assert client.calls == 1
+    assert first.suggestion_ids and isinstance(second, MatterError)
+    assert second.code == "E_IDEMPOTENCY_CONFLICT"
+
+
 def test_replay_of_a_fallback_keeps_the_fallback_flag(env):
     first = _run(env.path, "整理发票", client=StubClient(LLMCallError("boom")))
 

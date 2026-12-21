@@ -44,7 +44,7 @@ from .resource_identity import (
     normalize_resource_key,
     rejection_resource_key,
 )
-from .service import Actor, MatterError, MatterService
+from .service import CANCELABLE_DISPATCH_STATES, Actor, MatterError, MatterService
 from .service_resources import RESOURCE_SUGGESTION_BACKLOG_CAP
 
 DAY_MS = 24 * 60 * 60 * 1000
@@ -358,7 +358,8 @@ class MatterSuggestionService(MatterService):
         两次、超时重试、中途失败后重试都只建出一个事项、一条行动项、一次派发。任何一步
         失败整个调用报错，已完成的步骤留着，重试经幂等键拿回结果接着做。派发失败是例外：
         建议照样记为 `started`，返回体带 ``dispatch_error_code``，用户可以在行动项上重新
-        交给助手。
+        交给助手。做到最后一步时建议已被别处「不需要」或过期：撤掉这次建出的派发、行动项和
+        新事项（`_undo_lost_start`）再报 `E_INVALID_STATE`，建议和行动项要么都成、要么都不成。
 
         返回 ``{"suggestion", "matter", "item", "dispatch", "dispatch_error_code"}``。
         已经 `started` 的建议原样返回上一次的结果；`declined`、`expired` 报 `E_INVALID_STATE`。
@@ -449,14 +450,69 @@ class MatterSuggestionService(MatterService):
                 (owner, item_id, int(matter["id"]), dispatch_id, now, now, suggestion_id),
             ).rowcount
             suggestion = self._require_suggestion(conn, suggestion_id)
-            if not updated and suggestion["state"] != MatterSuggestionState.STARTED.value:
-                raise MatterError(
-                    "E_INVALID_STATE", f"suggestion is already {suggestion['state']}"
-                )
-            result = self._start_result(conn, suggestion, dispatch_error_code)
+            lost = not updated and suggestion["state"] != MatterSuggestionState.STARTED.value
+            if not lost:
+                result = self._start_result(conn, suggestion, dispatch_error_code)
+        if lost:
+            # 撤销各自开事务，不能套在上面那个已拿到写锁的事务里。
+            self._undo_lost_start(
+                suggestion_id,
+                public_id,
+                item_id,
+                dispatch_id,
+                new_matter=suggestion["kind"] == MatterSuggestionKind.MATTER.value,
+                actor=actor,
+            )
+            raise MatterError("E_INVALID_STATE", f"suggestion is already {suggestion['state']}")
         if updated:
             _publish_suggestions_changed()
         return result
+
+    def _undo_lost_start(
+        self,
+        suggestion_id: int,
+        public_id: str,
+        item_id: int,
+        dispatch_id: int | None,
+        *,
+        new_matter: bool,
+        actor: Actor,
+    ) -> None:
+        """「开始」输给了别处的「不需要」或过期：取消这次的派发，删掉行动项；事项是这条建议
+        新建的、删完已没有别的行动项时移进废纸篓。幂等键同样由建议 id 推出，两个同时输掉的
+        「开始」撤的是同一份。已经交出提案的派发不在可取消的状态里，留给评审面驳回。"""
+        key = f"suggestion:{suggestion_id}:undo"
+        if dispatch_id is not None:
+            with self.repository.connect() as conn:
+                dispatch = self.repository.get_dispatch(conn, dispatch_id)
+            if dispatch and dispatch["state"] in CANCELABLE_DISPATCH_STATES:
+                self.cancel_dispatch(
+                    public_id,
+                    dispatch_id,
+                    idempotency_key=f"{key}:dispatch",
+                    source="assistant_suggestion",
+                    actor=actor,
+                )
+        self.delete_item(
+            public_id,
+            item_id,
+            expected_version=self._current_version(public_id),
+            idempotency_key=f"{key}:item",
+            source="assistant_suggestion",
+            actor=actor,
+        )
+        if new_matter and not self.list_items(public_id):
+            self.trash(
+                public_id,
+                expected_version=self._current_version(public_id),
+                idempotency_key=f"{key}:matter",
+                source="assistant_suggestion",
+                actor=actor,
+            )
+
+    def _current_version(self, public_id: str) -> int:
+        with self.repository.connect() as conn:
+            return int(self._require_matter(conn, public_id)["version"])
 
     def later_suggestion(
         self, suggestion_id: int, *, later_until_ms: int, actor: Actor

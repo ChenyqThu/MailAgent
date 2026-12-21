@@ -182,12 +182,17 @@ def text_digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+#: 正在跑的幂等键 → 跑完时置位的信号。还在 `running` 的行没有 `output_json`，库里查不到，
+#: 同一个键的后来者靠这里等前一个收尾，再按库里的结果重放（契约 9.4「不再调模型」）。
+#: 只管本进程：快速添加只由本进程的接口调用。
+_IN_FLIGHT: dict[str, asyncio.Future[None]] = {}
+
+
 def _previous_run(db_path: Any, idempotency_key: str) -> Optional[dict[str, Any]]:
     """同一个幂等键上一次收尾了的快速添加。
 
     键、文本哈希、建出的建议编号都记在那一行的 `output_json` 里；还在 `running` 的行没有
-    `output_json`，查不到（契约没给快速添加分配 `slot_key`，同一个键的两个请求同时在跑时
-    各自调模型，建议按 `dedupe_key` 合并）。
+    `output_json`，查不到，在途的由 `_IN_FLIGHT` 挡住。
     """
     conn = MatterRepository(db_path).connect()
     try:
@@ -278,9 +283,31 @@ async def quick_add(
     """拆一段话并落成建议。``client`` 给测试换桩，缺省用 `LLMClient()`。
 
     模型调用失败或输出没有一条合格时按行拆（回落不调模型）。同一个幂等键再次提交原样返回
-    上次的结果、不再调模型；文本不同报 `E_IDEMPOTENCY_CONFLICT`。
+    上次的结果、不再调模型；文本不同报 `E_IDEMPOTENCY_CONFLICT`。同一个键的前一个请求还在跑
+    时先等它收尾，再按同样的规则重放。
     """
     require_text(text)
+    while (running := _IN_FLIGHT.get(idempotency_key)) is not None:
+        await asyncio.wait([running])
+    done = asyncio.get_running_loop().create_future()
+    _IN_FLIGHT[idempotency_key] = done
+    try:
+        return await _quick_add_once(
+            db_path, text, idempotency_key=idempotency_key, now_ms=now_ms, client=client
+        )
+    finally:
+        del _IN_FLIGHT[idempotency_key]
+        done.set_result(None)
+
+
+async def _quick_add_once(
+    db_path: Any,
+    text: str,
+    *,
+    idempotency_key: str,
+    now_ms: int,
+    client: Optional[Any],
+) -> QuickAddOutcome:
     digest = text_digest(text)
     previous = await asyncio.to_thread(_previous_run, db_path, idempotency_key)
     if previous is not None:

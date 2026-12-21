@@ -2454,8 +2454,9 @@ class TeamsRepository:
         """给新入库的消息写一条事项信号（阶段 2 契约 3.1、3.2）。
 
         这里判 Teams 一侧的「不写入」：会话策略、已删除、系统类、自己发的、初次同步和
-        基线之前（同 ``TeamsAttentionEngine`` 的判据）。规则事实从 Teams 库算；
-        ``teams_trigger_reason`` 只取 ``TeamsTriggerEvaluator`` 的判定，不起任何运行。
+        基线之前（与 ``TeamsAttentionEngine`` 共用 ``is_before_onboarding_baseline``）。
+        规则事实从 Teams 库算；``teams_trigger_reason`` 只取 ``TeamsTriggerEvaluator`` 的
+        判定，不起任何运行。
         """
         if not self.sync_store_db_path:
             return
@@ -2471,11 +2472,8 @@ class TeamsRepository:
             or int(msg.get("is_from_me") or 0) == 1
         ):
             return
-        if self.is_onboarding_in_progress(account_id):
-            return
         sent_at_ms = int(msg.get("sent_at_ms") or 0)
-        baseline_ms = self.get_onboarding_baseline_ms(account_id)
-        if baseline_ms is not None and sent_at_ms <= baseline_ms:
+        if self.is_before_onboarding_baseline(account_id, sent_at_ms):
             return
 
         from src.matters.intake import record_teams_intake  # noqa: PLC0415
@@ -2915,6 +2913,14 @@ class TeamsRepository:
 
     def is_onboarding_in_progress(self, account_id: str) -> bool:
         return self.get_sync_state(f"onboarding.in_progress.{account_id}") == "1"
+
+    def is_before_onboarding_baseline(self, account_id: str, sent_at_ms: int) -> bool:
+        """初次同步还在进行，或消息不晚于封存的基线：属于历史积压，不开提醒、不写事项信号。
+        提醒引擎和事项信号共用这一个判据。"""
+        if self.is_onboarding_in_progress(account_id):
+            return True
+        baseline_ms = self.get_onboarding_baseline_ms(account_id)
+        return baseline_ms is not None and sent_at_ms <= baseline_ms
 
     def seal_onboarding_baseline(
         self,

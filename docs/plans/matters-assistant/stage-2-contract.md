@@ -501,7 +501,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 6. 条件更新建议：`state='started'`、`started_owner`、`started_item_id`、`started_matter_id`、`started_dispatch_id`、`resolved_at`。
 7. 提交后发 `assistant.changed`；第 2、4、5 步各自的事务已经发过 `matter.changed`、`matter.item.dispatch.changed`。
 
-各步的幂等键都由建议 id 推出，所以连点两次、请求超时后重试都只会建出一条行动项和一次派发。任何一步失败时整个调用返回错误，已完成的步骤留着，重试会经幂等键原样拿回结果继续。
+各步的幂等键都由建议 id 推出，所以连点两次、请求超时后重试都只会建出一条行动项和一次派发。任何一步失败时整个调用返回错误，已完成的步骤留着，重试会经幂等键原样拿回结果继续。一种情况例外（收尾批更正）：做到最后一步时建议已经被别处点了「不需要」或已过期，这次「开始」建出的东西要撤掉再报 `E_INVALID_STATE`：派发还能取消的就取消，这次建的行动项删掉，事项是这条建议新建的、而且里面已经没有别的行动项时移进废纸篓；已有的事项不动。
 
 `actor` 是点按钮的用户（`Actor(kind="user")`），事件的 `source` 是 `assistant_suggestion`，时间线上读作「用户开始了助手建议」。
 

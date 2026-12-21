@@ -465,6 +465,135 @@ def test_start_loses_to_a_decline_that_lands_midway(env, monkeypatch):
     assert exc.value.code == "E_INVALID_STATE"
     after = service.repository.get_suggestion(service.repository.connect(), created["id"])
     assert (after["state"], after["started_item_id"]) == ("declined", None)
+    # 输给「不需要」时，这次建出的行动项一并撤掉，不留在事项里。
+    assert _items(service, matter) == []
+
+
+def test_start_losing_to_a_decline_after_the_dispatch_cancels_it_and_removes_the_item(
+    env, monkeypatch
+):
+    service, path, _, matter = env
+    created = _task(service, matter)["suggestion"]
+    original = MatterSuggestionService.dispatch_item
+
+    def dispatch_then_decline(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        service.decline_suggestion(created["id"], actor=USER)
+        return result
+
+    monkeypatch.setattr(MatterSuggestionService, "dispatch_item", dispatch_then_decline)
+    with pytest.raises(MatterError) as exc:
+        service.start_suggestion(created["id"], owner="agent", actor=USER)
+    assert exc.value.code == "E_INVALID_STATE"
+    assert _items(service, matter) == []
+    assert _count(path, "SELECT COUNT(*) FROM matter_item_dispatch WHERE state<>'canceled'") == 0
+    # 重试直接 409，不再建第二条。
+    with pytest.raises(MatterError):
+        service.start_suggestion(created["id"], owner="agent", actor=USER)
+    assert _count(path, "SELECT COUNT(*) FROM matter_item") == 1
+
+
+def test_start_matter_kind_losing_to_a_decline_trashes_the_new_matter(env, monkeypatch):
+    service, path, _, matter = env
+    created = _task(
+        service, matter, kind="matter", matter_public_id=None,
+        new_matter_title="年度审计准备", dedupe_key="triage:matter:-:thread:t9",
+    )["suggestion"]
+    original = MatterSuggestionService.create_item
+
+    def create_then_decline(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        service.decline_suggestion(created["id"], actor=USER)
+        return result
+
+    monkeypatch.setattr(MatterSuggestionService, "create_item", create_then_decline)
+    with pytest.raises(MatterError) as exc:
+        service.start_suggestion(created["id"], owner="me", actor=USER)
+    assert exc.value.code == "E_INVALID_STATE"
+    assert _count(path, "SELECT COUNT(*) FROM matter WHERE deleted_at IS NULL") == 1
+    assert _count(path, "SELECT COUNT(*) FROM matter_item WHERE deleted_at IS NULL") == 0
+
+
+def test_start_on_an_existing_matter_losing_to_a_decline_keeps_the_matter(env, monkeypatch):
+    """建议挂在已有事项上：输掉后只删这次的行动项，事项哪怕已经空了也不进废纸篓。"""
+    service, path, _, matter = env
+    created = _task(service, matter)["suggestion"]
+    original = MatterSuggestionService.create_item
+
+    def create_then_decline(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        service.decline_suggestion(created["id"], actor=USER)
+        return result
+
+    monkeypatch.setattr(MatterSuggestionService, "create_item", create_then_decline)
+    with pytest.raises(MatterError) as exc:
+        service.start_suggestion(created["id"], owner="me", actor=USER)
+    assert exc.value.code == "E_INVALID_STATE"
+    assert _items(service, matter) == []
+    assert _count(
+        path, "SELECT COUNT(*) FROM matter WHERE id=? AND deleted_at IS NULL", (matter["id"],)
+    ) == 1
+
+
+def test_start_matter_kind_losing_to_a_decline_keeps_a_new_matter_that_has_other_items(
+    env, monkeypatch
+):
+    """新事项里已经有别的行动项时，只删这次的行动项，新事项和别的行动项都留着。"""
+    service, path, _, matter = env
+    created = _task(
+        service, matter, kind="matter", matter_public_id=None,
+        new_matter_title="年度审计准备", dedupe_key="triage:matter:-:thread:t9",
+    )["suggestion"]
+    original = MatterSuggestionService.create_item
+
+    def create_add_other_then_decline(self, public_id, *args, **kwargs):
+        result = original(self, public_id, *args, **kwargs)
+        original(
+            self, public_id, {"kind": "action", "title": "另一件手加的事"},
+            expected_version=result["matter"]["version"], idempotency_key="other-item",
+            source="desktop_ui",
+        )
+        service.decline_suggestion(created["id"], actor=USER)
+        return result
+
+    monkeypatch.setattr(MatterSuggestionService, "create_item", create_add_other_then_decline)
+    with pytest.raises(MatterError) as exc:
+        service.start_suggestion(created["id"], owner="me", actor=USER)
+    assert exc.value.code == "E_INVALID_STATE"
+    assert _count(path, "SELECT COUNT(*) FROM matter WHERE deleted_at IS NULL") == 2
+    titles = [
+        row[0]
+        for row in sqlite3.connect(path).execute(
+            "SELECT title FROM matter_item WHERE deleted_at IS NULL"
+        )
+    ]
+    assert titles == ["另一件手加的事"]
+
+
+def test_start_losing_to_a_decline_after_a_proposal_leaves_the_dispatch_and_removes_the_item(
+    env, monkeypatch
+):
+    """派发已经交出提案（不在可取消的状态）：不取消、不报别的错，行动项照删。"""
+    service, path, _, matter = env
+    created = _task(service, matter)["suggestion"]
+    original = MatterSuggestionService.dispatch_item
+
+    def dispatch_propose_then_decline(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        with sqlite3.connect(path) as conn:
+            conn.execute(
+                "UPDATE matter_item_dispatch SET state='proposed' WHERE id=?",
+                (result["dispatch"]["id"],),
+            )
+        service.decline_suggestion(created["id"], actor=USER)
+        return result
+
+    monkeypatch.setattr(MatterSuggestionService, "dispatch_item", dispatch_propose_then_decline)
+    with pytest.raises(MatterError) as exc:
+        service.start_suggestion(created["id"], owner="agent", actor=USER)
+    assert exc.value.code == "E_INVALID_STATE"
+    assert _items(service, matter) == []
+    assert _count(path, "SELECT COUNT(*) FROM matter_item_dispatch WHERE state='proposed'") == 1
 
 
 def test_concurrent_starts_create_one_item_and_one_dispatch(env):
