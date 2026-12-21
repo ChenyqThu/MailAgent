@@ -77,36 +77,7 @@ def test_classify_anthropic_uses_streaming_messages():
     assert len(calls) == 1
     assert calls[0]["model"] == "claude-test"
     assert calls[0]["messages"] == [{"role": "user", "content": "u"}]
-    assert calls[0]["tool_choice"] == {"type": "tool", "name": "classify_email"}
-
-
-def test_classify_anthropic_downgrades_forced_tool_choice_on_opus_5_5():
-    # Opus 5.5 / Fable 5.1 拒收强制指名 tool_choice（经 CRS 表现为空事件流）→ 改发 auto。
-    calls: list[dict] = []
-
-    class FakeMessages:
-        def stream(self, **kwargs):
-            calls.append(kwargs)
-            return _FakeStream(_message([_tool_use("classify_email", {"ok": True})]))
-
-    client = LLMClient()
-    client._client = NS(messages=FakeMessages())
-
-    result = asyncio.run(client.classify(
-        system_blocks=[{"type": "text", "text": "s"}],
-        user_content="u",
-        tool_schema={
-            "name": "classify_email",
-            "description": "test",
-            "input_schema": {"type": "object", "properties": {}},
-        },
-        tool_name="classify_email",
-        model_chain=["claude-opus-5-5[1m]"],
-    ))
-
-    assert result.tool_input == {"ok": True}
     assert calls[0]["tool_choice"] == {"type": "auto"}
-
 
 
 # --- schema drift（tool-call 格式漂移）------------------------------------
@@ -217,3 +188,44 @@ def test_schema_without_required_still_passes_through():
 
     assert result.tool_input == {"anything": 1}
     assert seen == ["claude-test"]
+
+
+# --- 模型只回文字、没调工具 -------------------------------------------------
+
+
+def _client_streaming(*contents: list) -> tuple[LLMClient, list[str]]:
+    seen: list[str] = []
+    queue = list(contents)
+
+    class FakeMessages:
+        def stream(self, **kwargs):
+            seen.append(kwargs["model"])
+            return _FakeStream(_message(queue.pop(0)))
+
+    client = LLMClient()
+    client._client = NS(messages=FakeMessages())
+    return client, seen
+
+
+def test_no_tool_call_retries_same_model_once():
+    client, seen = _client_streaming(
+        [NS(type="text", text="这封是产品管理类。")],
+        [_tool_use("classify_email", _CLEAN_ARGS)],
+    )
+
+    result = _classify(client, ["claude-test"])
+
+    assert result.tool_input == _CLEAN_ARGS
+    assert seen == ["claude-test", "claude-test"]
+
+
+def test_no_tool_call_twice_falls_back_to_next_model():
+    text = [NS(type="text", text="这封是产品管理类。")]
+    client, seen = _client_streaming(
+        text, text, [_tool_use("classify_email", _CLEAN_ARGS)]
+    )
+
+    result = _classify(client, ["claude-test", "claude-fallback"])
+
+    assert result.tool_input == _CLEAN_ARGS
+    assert seen == ["claude-test", "claude-test", "claude-fallback"]

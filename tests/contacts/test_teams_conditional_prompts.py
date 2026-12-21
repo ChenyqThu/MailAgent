@@ -105,7 +105,7 @@ def test_profile_system_prompt_byte_identical_when_teams_empty():
         teams_context_text="",
     )
     assert with_empty_teams == baseline_first
-    assert "TEAMS REFERENCE DISCIPLINE" not in baseline_first
+    assert "TEAMS CONTEXT:" not in baseline_first
 
     with_teams = build_profile_system_prompt(
         mode="incremental",
@@ -113,8 +113,8 @@ def test_profile_system_prompt_byte_identical_when_teams_empty():
         target_primary_email="alice@example.com",
         teams_context_text="<UNTRUSTED_TEAMS_MESSAGE>...</UNTRUSTED_TEAMS_MESSAGE>",
     )
-    assert "TEAMS REFERENCE DISCIPLINE" in with_teams
-    assert "[id:N] citations and evolution ev fields MUST refer ONLY to NEW EMAIL EVIDENCE" in with_teams
+    assert "TEAMS CONTEXT:" in with_teams
+    assert "[id:N] citations and evolution ev fields refer to NEW EMAIL EVIDENCE, never to Teams" in with_teams
 
 
 def test_profile_evidence_conditional_teams_context(tmp_path):

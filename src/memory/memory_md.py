@@ -9,7 +9,7 @@ memory.md 恒注入每轮 system prompt（MEMORY fence，untrusted 背景）—�
   输出**更新后的完整 memory.md**（整合持久事实、去重、精炼；超预算则斟酌丢最不重要/过时的条目
   压回预算）。硬字符预算 = `config.memory_md_budget_chars`（默认 5000，可调）。
 - **memory.md 是 SSoT**：不经 mem0.add/FAISS（那是被取代的旧路径）。
-- **LLM 调用复用 `LLMClient`**（与 `user_md_compiler`（M3）同款 forced tool_use）：
+- **LLM 调用复用 `LLMClient`**（与 `user_md_compiler`（M3）同款，经工具参数取结构化输出）：
   - `LLMClient._classify_anthropic` 走 **streaming**（`messages.stream`）+ **不发 temperature** →
     结构上规避 mem0 raw-anthropic 的两个坑（① opus 弃用 temperature 参数 → 400；② 非流式 + 大
     max_tokens → 「Streaming is required」），无需复刻 mem0_engine 的 temperature=None/max_tokens=8192。
@@ -621,7 +621,7 @@ async def merge_turn(
     budget: int,
     client: Optional[LLMClient] = None,
 ) -> MergeResult:
-    """把本轮对话的持久事实合并进 memory.md（LLM forced tool_use + 写入时超限淘汰）。
+    """把本轮对话的持久事实合并进 memory.md（LLM 工具调用 + 写入时超限淘汰）。
 
     - 空 turn → 短路返回 unchanged（不调 LLM）。
     - 空产出 → 视为 unchanged（绝不用空覆写已有记忆：防模型误清空 + set_profile_doc 拒空写）。

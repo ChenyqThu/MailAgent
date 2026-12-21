@@ -55,7 +55,7 @@ async def test_classify_uses_loopback_gateway_supports_google_and_converts_uncac
         body = json.loads(request.content.decode("utf-8"))
         assert request.headers["X-MailAgent-Local-Token"] == "tok-secret"
         assert body["recordUsage"] is False
-        assert body["toolChoice"] == {"type": "tool", "toolName": "pick_category"}
+        assert body["toolChoice"] == "auto"
         return httpx.Response(
             200,
             json={

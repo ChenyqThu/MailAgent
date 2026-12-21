@@ -10,7 +10,7 @@ memory.md（Hermes 式有界记忆，auto-capture 每轮合并进的持久事实
 - **引擎纯产出 content，不落库**：写 user.md 在端点经 `set_profile_doc`（业务分层，仿
   `task_extractor` 不自写 Notion）。引擎**不读 memory.md**（端点把 `load_memory_md()` 全文传进来）
   → 引擎纯粹、易单测。
-- **forced tool_use**（复用 `LLMClient.classify`，`task_extractor.py` 同款）→ 结构化输出可靠。
+- **经工具参数取结构化输出**（复用 `LLMClient.classify`，`task_extractor.py` 同款）→ 结构化输出可靠。
 - **校验兜底**：产出空 → raise；**首个非空行非 `# USER` 锚 → raise**（收紧原 substring 检查，
   拒在 heading 前塞可信 preamble 蒙混）；绝不写坏恒注入的身份文档（rollback 兜其余）。
 - **安全（promote untrusted→trusted）**：memory.md=不可信（源自邮件抽取），user.md=可信恒注入
@@ -219,7 +219,7 @@ async def compile_user_md(
     memory_md: str,
     client: Optional[LLMClient] = None,
 ) -> CompileResult:
-    """把 memory.md 的持久偏好合并进现有 user.md（LLM forced tool_use）。
+    """把 memory.md 的持久偏好合并进现有 user.md（LLM 工具调用）。
 
     - 空 memory.md → 短路返回 unchanged（不调 LLM，省钱 + 不动文档）。
     - 落库前确定性剔除安全/审批弱化行（复用 ``memory_md._strip_unsafe_lines``）；剥后仅剩

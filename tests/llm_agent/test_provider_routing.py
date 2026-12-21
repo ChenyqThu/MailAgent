@@ -317,66 +317,6 @@ def test_snapshot_failure_keeps_stale_snapshot(monkeypatch):
     assert pr.resolve_route("dashscope:m") is not None  # 旧快照 fail-open 续用
 
 
-# ── forced tool_choice per-protocol quirk（P5 dogfood：deepseek thinking×forced 400）───
-
-
-def test_forced_tool_choice_extra_body_matrix():
-    assert pr.forced_tool_choice_extra_body("deepseek", "anything") == {
-        "thinking": {"type": "disabled"}
-    }
-    assert pr.forced_tool_choice_extra_body(
-        "openai-compatible", "deepseek-v4-flash"
-    ) == {"thinking": {"type": "disabled"}}
-    # 非 DeepSeek 模型的其余协议（含 legacy 的 None / 空串）恒空 dict——merge 是 no-op
-    for proto in ("anthropic", "openai", "openai-compatible", "openrouter", "google", "", None):
-        assert pr.forced_tool_choice_extra_body(proto, "gpt-5.6") == {}
-    # 返回副本：调用方 mutate 不污染单源表
-    leaked = pr.forced_tool_choice_extra_body("deepseek", "deepseek-v4-pro")
-    leaked["extra"] = 1
-    assert pr.forced_tool_choice_extra_body("deepseek", "deepseek-v4-pro") == {
-        "thinking": {"type": "disabled"}
-    }
-
-
-@pytest.mark.parametrize(
-    "model_id",
-    [
-        "claude-opus-5-5",
-        "claude-opus-5-5[1m]",
-        "claude-opus-5-6",
-        "claude-sonnet-5-5",
-        "claude-sonnet-5-6",
-        "claude-fable-5-1",
-        "claude-fable-5-2",
-        "CLAUDE-MYTHOS-5-1",
-        "claude-mythos-preview",
-    ],
-)
-def test_anthropic_tool_choice_auto_on_models_rejecting_forced(model_id):
-    assert pr.anthropic_tool_choice(model_id, "classify_email") == {"type": "auto"}
-
-
-@pytest.mark.parametrize(
-    "model_id",
-    [
-        "claude-sonnet-4-6",
-        "claude-opus-4-8",
-        "claude-opus-5",
-        "claude-opus-5[1m]",
-        "claude-opus-5-20260724",
-        "claude-fable-5",
-        "claude-haiku-4-5",
-        "claude-haiku-5-5",
-        None,
-    ],
-)
-def test_anthropic_tool_choice_forced_elsewhere(model_id):
-    assert pr.anthropic_tool_choice(model_id, "classify_email") == {
-        "type": "tool",
-        "name": "classify_email",
-    }
-
-
 def test_multi_key_cooldown_rotation_and_sticky_primary(monkeypatch):
     _flag(monkeypatch, True)
     pr.reset_key_cooldowns()

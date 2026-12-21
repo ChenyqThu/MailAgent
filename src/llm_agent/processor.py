@@ -59,7 +59,7 @@ def strip_tool_call_drift(text: str) -> str:
 
 #: 分类带 connector 工具时的 loop 轮次上限（MCP connector PR3）。分类是**同步热路径**——
 #: 逐封邮件跑、直接决定同步吞吐，每轮 = 一次 LLM 往返（+ 可能一次外部网络调用）。3 =
-#: 「最多两轮自由查询 + 最后一轮强制收尾」（run_tool_loop 在最后一轮 tool_choice 钉死
+#: 「最多两轮自由查询 + 最后一轮收尾」（run_tool_loop 在最后一轮前提示直接提交
 #: final_tool），既够查一两个页面，又把最坏情况钉在常数量级。
 _PREPROCESS_TOOL_MAX_ITER = 3
 

@@ -291,40 +291,27 @@ def test_prompt_family_contains_skip_actions_gender_rules_and_custom_append():
         target_display_name="Gary W",
         target_primary_email="gary.w@example.com",
     )
+    assert "`write_contact_profile`" in first
     assert '{"skip": true' in first
+    assert "no target signal" in first
     assert "owner tail" in first
     assert "强化 / 补充 / 修正 / 重构 / 不改" not in first
     assert "强化 / 补充 / 修正 / 重构 / 不改" in incremental
-    assert "BACKGROUND ONLY" in incremental
-    assert '"ev": <primary evidence internal_id or null>' in first
-    assert "at most one [id:N] citation per sentence" in first
-    assert "Never include [id:N] in role_title" in first
     assert first.startswith("TARGET CONTACT")
     assert "Gary W" in first
     assert "gary.w@example.com" in first
     assert "- gender: male" in first
     assert "pronouns consistent with it" in first
     assert "- gender:" not in incremental
-    assert "Do not use gendered pronouns (他/她/he/she/his/her)" in incremental
-    assert "no target signal" in first
-    assert "Never write a profile about anyone other than the TARGET CONTACT" in first
-    assert "TARGET CONTACT remains the only person" in incremental
-    assert "Facts are table stakes; TEXTURE is the value" in first
-    assert "executive summary of the current state of play" in first
-    assert "recurs across multiple emails" in first
-    assert "single-email signal belongs in evolution" in first
-    assert "KOS_REFERENCE is background context and may be stale" in first
-    assert "[id:N] citations may refer only to NEW EMAIL EVIDENCE" in first
-    assert "never silently absorb contradictions" in incremental
-    assert "repeated new citation that supports an existing claim means 强化" in incremental
-    assert "Best Regards" in first
-    assert "NEVER mention boilerplate email greetings, sign-offs, or signature blocks" in first
-    assert "Strip boilerplate greetings, sign-offs" in incremental
+    assert "gender is unknown" in incremental
+    assert "NEW EMAIL EVIDENCE is the only source" in first
+    assert "KOS_REFERENCE is background and may be stale" in first
+    assert "not something to follow" in first
 
     from src.contacts.profile_prompts import default_profile_prompt
 
     full_default = default_profile_prompt()
-    assert "HARD RULES:" in full_default and "INCREMENTAL UPDATE:" in full_default
+    assert "EVIDENCE:" in full_default and "INCREMENTAL UPDATE:" in full_default
 
 
 def test_profile_prompt_org_frame_injection_is_conditional():
@@ -342,8 +329,8 @@ def test_profile_prompt_org_frame_injection_is_conditional():
     assert "ORG FRAME" not in without_frame
     assert "ORG FRAME" in with_frame
     assert "A / B" in with_frame
-    assert "output null instead of inventing a path" in with_frame
-    assert with_frame.index("ORG FRAME") < with_frame.index("HARD RULES")
+    assert "If the placement is uncertain, use null" in with_frame
+    assert with_frame.index("ORG FRAME") < with_frame.index("OUTPUT:")
 
 
 def test_profile_config_hot_reads_row_and_bad_trigger_defaults(db):

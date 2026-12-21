@@ -84,18 +84,8 @@ async def test_gateway_leg_without_usable_cost_leaves_it_empty(monkeypatch, cost
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "model,expected",
-    [
-        ("claude-opus-5-5", "auto"),
-        ("prov1:claude-opus-5-5", "auto"),
-        ("claude-opus-5-6", "auto"),
-        ("claude-sonnet-5-5", "auto"),
-        ("claude-opus-4-8", {"type": "tool", "toolName": TOOL}),
-        ("gpt-5", {"type": "tool", "toolName": TOOL}),
-    ],
-)
-async def test_gateway_leg_tool_choice_by_model(monkeypatch, model, expected):
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-opus-4-8", "gpt-5"])
+async def test_gateway_leg_sends_auto_tool_choice(monkeypatch, model):
     seen: List[Any] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -103,29 +93,20 @@ async def test_gateway_leg_tool_choice_by_model(monkeypatch, model, expected):
         return httpx.Response(200, json=_ok_body(model))
 
     res = await _classify_via_gateway(monkeypatch, handler, model)
-    assert seen == [expected]
+    assert seen == ["auto"]
     assert res.tool_input == {"category": "work"}
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "model,expected_last",
-    [
-        ("claude-opus-5-6", "auto"),
-        ("claude-sonnet-5-6", "auto"),
-        ("claude-opus-4-8", {"type": "tool", "toolName": TOOL}),
-    ],
-)
-async def test_gateway_tool_loop_last_round_tool_choice_by_model(
-    monkeypatch, model, expected_last
-):
-    """工具循环最后一轮的收尾也按型号判断：拒收强制指名的型号发 auto。"""
+async def test_gateway_tool_loop_tells_model_to_submit_on_last_round(monkeypatch):
+    """各轮都发 auto；最后一轮之前在用户消息里明说直接提交。"""
     monkeypatch.setenv("MAILAGENT_LOCAL_API_TOKEN", "tok")
     monkeypatch.setattr(provider_routing, "registry_enabled", lambda: False)
-    seen: List[Any] = []
+    model = "claude-opus-5-6"
+    seen: List[Dict[str, Any]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(json.loads(request.content.decode("utf-8"))["toolChoice"])
+        seen.append(json.loads(request.content.decode("utf-8")))
         if len(seen) == 1:
             lookup = [{"toolCallId": "c1", "toolName": "lookup", "input": {}}]
             return httpx.Response(200, json=_ok_body(model, toolCalls=lookup))
@@ -145,7 +126,9 @@ async def test_gateway_tool_loop_last_round_tool_choice_by_model(
         )
     finally:
         await client.close()
-    assert seen == ["auto", expected_last]
+    assert [b["toolChoice"] for b in seen] == ["auto", "auto"]
+    last = seen[1]["messages"][-1]
+    assert last["role"] == "user" and TOOL in last["content"]
     assert res.final_input == {"category": "work"}
 
 

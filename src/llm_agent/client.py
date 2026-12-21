@@ -121,6 +121,14 @@ class PrivacyMaskLLMError(LLMCallError):
     """Fail-Closed privacy mask failure (never falls back to another unprotected model)."""
 
 
+class LLMNoToolCallError(LLMCallError):
+    """模型只回了文字、没有调用工具。
+
+    请求统一发 ``tool_choice=auto``（Opus / Sonnet 5.5 起、Fable 5.1 起拒收强制指名），
+    由提示词要求调用工具，所以这种情况可能出现；classify 先用原模型重试一次再换模型。
+    """
+
+
 class LLMSchemaDriftError(LLMCallError):
     """tool_use 的参数缺 required 字段 —— 模型 tool-call 格式漂移。
 
@@ -223,6 +231,10 @@ def _parse_openai_tool_args(raw: str, *, model: str, tool: str) -> Dict[str, Any
             f"OpenAI tool args not an object (model={model}, tool={tool}): {parsed!r}"
         )
     return parsed
+
+
+def _last_round_notice(final_tool: str) -> str:
+    return f"这是最后一轮，请根据已有信息直接调用 {final_tool} 提交结果，不要再调用其他工具。"
 
 
 def _serialize_assistant_content(content: Any) -> List[Dict[str, Any]]:
@@ -451,13 +463,7 @@ class LLMClient:
                     "inputSchema": tool_schema.get("input_schema") or {"type": "object", "properties": {}},
                 }
             ],
-            # 与直连腿同一判据：拒收强制指名的型号（如 Opus 5.5）改发 auto，
-            # 模型不调工具时落到下面「did not return tool_use」的既有错误路径。
-            "toolChoice": (
-                "auto"
-                if provider_routing.anthropic_tool_choice(model, tool_name).get("type") == "auto"
-                else {"type": "tool", "toolName": tool_name}
-            ),
+            "toolChoice": "auto",
             "maxTokens": int(cfg.llm_max_tokens),
             "surface": usage_surface or "py_loopback",
             "recordUsage": bool(usage_surface),
@@ -468,7 +474,7 @@ class LLMClient:
         if chosen is None and calls and isinstance(calls[0], dict):
             chosen = calls[0]
         if chosen is None:
-            raise LLMCallError(f"gateway did not return tool_use (model={model})")
+            raise LLMNoToolCallError(f"gateway did not return tool_use (model={model})")
         if chosen.get("toolName") != tool_name:
             raise LLMCallError(
                 f"gateway expected tool {tool_name!r} but got {chosen.get('toolName')!r} (model={model})"
@@ -531,12 +537,7 @@ class LLMClient:
                 "systemBlocks": sys_converted,
                 "messages": messages,
                 "tools": tools_converted,
-                "toolChoice": (
-                    {"type": "tool", "toolName": final_tool}
-                    if it == max_iter - 1
-                    and provider_routing.anthropic_tool_choice(model, final_tool).get("type") == "tool"
-                    else "auto"
-                ),
+                "toolChoice": "auto",
                 "maxTokens": max_tokens,
                 "sessionId": session_id,
                 "surface": usage_surface or "py_loopback",
@@ -620,6 +621,8 @@ class LLMClient:
                 )
                 results.append({"toolCallId": tc_id, "toolName": name, "output": out})
             messages.append({"role": "tool", "results": results})
+            if it == max_iter - 2:
+                messages.append({"role": "user", "content": _last_round_notice(final_tool)})
 
         raise LLMCallError(
             f"tool loop exhausted {max_iter} iters without calling {final_tool!r} (model={model})"
@@ -778,8 +781,8 @@ class LLMClient:
             try:
                 try:
                     return await _call(model)
-                except LLMSchemaDriftError as e:
-                    logger.warning(f"[llm] schema drift on {model}, retrying once: {e}")
+                except (LLMNoToolCallError, LLMSchemaDriftError) as e:
+                    logger.warning(f"[llm] unusable tool output on {model}, retrying once: {e}")
                     return await _call(model)
             except PrivacyMaskLLMError:
                 raise
@@ -838,9 +841,7 @@ class LLMClient:
                 max_tokens=provider_routing.clamp_max_tokens(cfg.llm_max_tokens, route),
                 system=system_blocks,
                 tools=[tool_schema],
-                tool_choice=provider_routing.anthropic_tool_choice(
-                    route.model_id if route else model, tool_name
-                ),
+                tool_choice={"type": "auto"},
                 messages=[{"role": "user", "content": user_content}],
             )
         except Exception as e:
@@ -862,7 +863,7 @@ class LLMClient:
                 b for b in msg.content if getattr(b, "type", None) == "text"
             ]
             preview = text_blocks[0].text if text_blocks else repr(msg.content)
-            raise LLMCallError(
+            raise LLMNoToolCallError(
                 f"LLM did not return tool_use (model={model}); "
                 f"stop_reason={msg.stop_reason} preview={preview[:200]!r}"
             )
@@ -912,17 +913,10 @@ class LLMClient:
                 {"role": "user", "content": user_content},
             ],
             "tools": [_to_openai_tool(tool_schema)],
-            "tool_choice": {"type": "function", "function": {"name": tool_name}},
+            "tool_choice": "auto",
         }
-        # classify 恒强制 tool_choice → 恒 merge provider/model quirk（DeepSeek 须禁
-        # thinking）。route=None（legacy 前缀路由）不注入，字节级不变。
         if route is not None:
             body["stream_options"] = {"include_usage": True}
-            body.update(
-                provider_routing.forced_tool_choice_extra_body(
-                    route.protocol, route.model_id
-                )
-            )
 
         t0 = time.monotonic()
         tool_args = ""
@@ -1005,7 +999,7 @@ class LLMClient:
         latency_ms = int((time.monotonic() - t0) * 1000)
 
         if not tool_args:
-            raise LLMCallError(
+            raise LLMNoToolCallError(
                 f"OpenAI returned no tool_calls (model={model}); "
                 f"got_name={seen_tool_name!r}"
             )
@@ -1055,8 +1049,8 @@ class LLMClient:
 
         模型按需调 ``tools`` 里的工具（``tool_handlers`` 执行 + 回灌 tool_result），
         直到它调用 ``final_tool`` —— 返回该工具的 input（**不执行 handler**，交给 caller
-        消费，如 build_report → ReportDraft）。``tool_choice=auto``（最后一轮强制 final_tool
-        保证收尾），与 classify 的单次强制调用不同。
+        消费，如 build_report → ReportDraft）。最后一轮之前会提示模型直接提交
+        ``final_tool``；轮次用尽仍未提交则抛 LLMCallError 走 model chain。
         """
         endpoint = self._gateway_loopback_endpoint()
         if provider_routing.registry_enabled():
@@ -1235,12 +1229,6 @@ class LLMClient:
         t0 = time.monotonic()
 
         for it in range(max_iter):
-            # 最后一轮强制收尾（必产 final_tool），否则 auto 让模型自由调工具/收尾。
-            tool_choice: Dict[str, Any] = (
-                provider_routing.anthropic_tool_choice(wire_model, final_tool)
-                if it == max_iter - 1
-                else {"type": "auto"}
-            )
             try:
                 msg = await self._stream_anthropic_message(
                     client=client,
@@ -1248,7 +1236,7 @@ class LLMClient:
                     max_tokens=max_tokens,
                     system=system_blocks,
                     tools=tools,
-                    tool_choice=tool_choice,
+                    tool_choice={"type": "auto"},
                     messages=messages,
                 )
             except Exception as e:
@@ -1330,6 +1318,8 @@ class LLMClient:
                         "is_error": out.startswith("error:"),
                     }
                 )
+            if it == max_iter - 2:
+                results.append({"type": "text", "text": _last_round_notice(final_tool)})
             messages.append({"role": "user", "content": results})
 
         raise LLMCallError(
@@ -1478,31 +1468,16 @@ class LLMClient:
         t0 = time.monotonic()
 
         for it in range(max_iter):
-            # 最后一轮强制收尾（复用 classify 的 forced-function 形状），否则 auto。
-            forced_final = it == max_iter - 1
-            tool_choice: Union[str, Dict[str, Any]] = (
-                {"type": "function", "function": {"name": final_tool}}
-                if forced_final
-                else "auto"
-            )
             body: Dict[str, Any] = {
                 "model": wire_model,
                 "max_tokens": max_tokens,
                 "stream": True,
                 "messages": messages,
                 "tools": tools_payload,
-                "tool_choice": tool_choice,
+                "tool_choice": "auto",
             }
             if route is not None:
                 body["stream_options"] = {"include_usage": True}
-            # 仅强制轮 merge provider/model quirk（DeepSeek 禁 thinking）；auto 轮不注入
-            # ——保留 thinking 给推理用。route=None（legacy）不注入。
-            if forced_final and route is not None:
-                body.update(
-                    provider_routing.forced_tool_choice_extra_body(
-                        route.protocol, route.model_id
-                    )
-                )
             turn = await self._openai_stream_turn(
                 http=http,
                 path=path,
@@ -1544,7 +1519,7 @@ class LLMClient:
                 # 纯文本收尾（未调工具）→ 提示收尾，再给一轮机会（镜像 anthropic 腿）。
                 messages.append({"role": "assistant", "content": turn["text"] or ""})
                 messages.append(
-                    {"role": "user", "content": f"请基于以上信息调用 {final_tool} 工具产出最终报告。"}
+                    {"role": "user", "content": f"请基于以上信息调用 {final_tool} 工具完成本次任务。"}
                 )
                 continue
 
@@ -1597,6 +1572,8 @@ class LLMClient:
                     }
                 )
                 messages.append({"role": "tool", "tool_call_id": c["id"], "content": out})
+            if it == max_iter - 2:
+                messages.append({"role": "user", "content": _last_round_notice(final_tool)})
 
         raise LLMCallError(
             f"tool loop exhausted {max_iter} iters without calling {final_tool!r} (model={model})"

@@ -158,53 +158,6 @@ def clamp_max_tokens(requested: int, route: Optional[ProviderRoute]) -> int:
     return int(requested)
 
 
-# per-protocol quirk：强制 tool_choice 轮须额外注入的请求体字段（P5 dogfood 实测）。
-_FORCED_TOOL_CHOICE_EXTRA_BODY: Dict[str, Dict[str, Any]] = {
-    "deepseek": {"thinking": {"type": "disabled"}},
-}
-
-
-def forced_tool_choice_extra_body(
-    protocol: Optional[str], model_id: Optional[str]
-) -> Dict[str, Any]:
-    """强制 tool_choice 时须 merge 进请求体的 provider/model extra body（quirk 单源）。
-
-    DeepSeek 官方端点实测（2026-07-13，api.deepseek.com，deepseek-v4-flash/-pro）：
-    当前模型全系默认 thinking 模式，thinking 下强制指名 tool_choice
-    （``{"type":"function","function":{...}}`` 与 ``"required"`` 同拒）→ 400
-    "Thinking mode does not support this tool_choice"；``enable_thinking:false``
-    不被识别；唯一可行解 = 请求体加 ``{"thinking": {"type": "disabled"}}``。
-
-    2026-08-19 又实测 opencode openai-compatible 中转的 deepseek-v4-flash 在
-    thinking 模式下强制 tool_choice 会返回空心参数，因此除 ``protocol='deepseek'``
-    外，也按 ``model_id`` 的 ``deepseek`` 前缀识别中转行。代价是会向
-    openai-compatible 请求体写入 DeepSeek 私有字段；透传型网关（如 opencode）无碍，
-    严格拒绝未知字段的网关可能报错。auto 轮仍不注入（保留 thinking 推理能力），
-    由调用方（client.py）保证。
-    """
-    is_deepseek_model = (model_id or "").lower().startswith("deepseek")
-    quirk_protocol = "deepseek" if is_deepseek_model else (protocol or "")
-    return dict(_FORCED_TOOL_CHOICE_EXTRA_BODY.get(quirk_protocol, {}))
-
-
-#: 拒收强制指名 tool_choice（``{"type":"tool"}`` / ``"any"``）的 Claude 型号（官方文档：400；
-#: 经 CRS 实测 Opus 5.5 表现为空事件流，Opus 5.6 / Sonnet 5.5 / Sonnet 5.6 / Fable 5.2 为 400）：
-#: Opus / Sonnet 自 5.5 起，Fable / Mythos 自 5.1 起；Haiku 5.5 仍接受。按代际匹配，5.x 后续
-#: 小版本无需再登记。这些型号上改发 ``auto``，由 system prompt 里「调用 X 工具」的指令引导；
-#: 模型没调用时走调用方既有的「未返回 tool_use」错误路径（重试 / fallback 链）。
-#: 末尾的 ``(?!\d)`` 防止把日期后缀（``opus-5-20260724``）当成小版本。
-_NO_FORCED_TOOL_CHOICE_RE = re.compile(
-    r"(?:opus|sonnet)-5-[5-9](?!\d)|(?:fable|mythos)-5-[1-9](?!\d)|mythos-preview"
-)
-
-
-def anthropic_tool_choice(model_id: Optional[str], tool_name: str) -> Dict[str, Any]:
-    """Anthropic 腿「必须调用 tool_name」时的 tool_choice（按型号降级为 auto）。"""
-    if _NO_FORCED_TOOL_CHOICE_RE.search((model_id or "").lower()):
-        return {"type": "auto"}
-    return {"type": "tool", "name": tool_name}
-
-
 #: OpenCode Go（opencode.ai/zen/go）自 2026-09-06 起拒收不带该头的请求（400 MissingSessionID）。
 #: 值 = 每段对话一个稳定 ID，按官方文档只用于路由与提示缓存，不承载对话内容。
 #: TS 侧同一判据：frontend/src/shared/lib/opencodeSession.ts —— 改一处要同步。
