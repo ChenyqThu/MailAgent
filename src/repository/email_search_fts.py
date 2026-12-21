@@ -321,9 +321,13 @@ class _EmailSearchFtsMixin:
                    bm25(email_body_fts, 1.0, 5.0, 2.0) AS rank__AI_SELECT__
               FROM email_body_fts
               JOIN email_metadata m ON m.internal_id = email_body_fts.rowid__AI_JOIN__
+             WHERE email_body_fts MATCH ? AND email_body_fts.rowid IN (
+            SELECT m.internal_id
+              FROM email_body_fts
+              JOIN email_metadata m ON m.internal_id = email_body_fts.rowid
              WHERE email_body_fts MATCH ?
         """
-        params: list = [query]
+        params: list = [query, query]
         filters = extra_filters
         if filters is None:
             filters, _ = build_structured_filter_predicates(
@@ -334,7 +338,12 @@ class _EmailSearchFtsMixin:
         for predicate in filters:
             sql += f" AND ({predicate.sql})"
             params.extend(predicate.params)
-        sql += " ORDER BY rank, datetime(m.date_received) DESC LIMIT ?"
+        # 内层只用编号和分值排序截断, 外层才对留下的那几十封生成 snippet。
+        sql += (
+            " ORDER BY bm25(email_body_fts, 1.0, 5.0, 2.0),"
+            " datetime(m.date_received) DESC LIMIT ?)"
+            " ORDER BY rank, datetime(m.date_received) DESC"
+        )
         params.append(limit)
 
         return self._execute_email_search(sql, params, query)
@@ -665,10 +674,20 @@ class _EmailSearchFtsMixin:
                 body_hit_ids=body_trigram_id_set,
                 attachment_info=attachment_info,
             )
+            payloads = self._hydrate_lane_rows(
+                conn,
+                [c.row for c in merged if c.row is not None],
+                body_fts_expr=body_fts_expr,
+                attachment_fts_expr=attachment_fts_expr,
+            )
             hits: list[EmailSearchHit] = []
             for candidate in merged:
                 if candidate.row is not None:
-                    hits.append(self._merged_row_to_hit(candidate))
+                    hits.append(
+                        self._merged_row_to_hit(
+                            candidate, payloads[candidate.internal_id]
+                        )
+                    )
                     continue
                 hit = materialized.get(candidate.internal_id)
                 if hit is not None:
@@ -721,20 +740,15 @@ class _EmailSearchFtsMixin:
         limit: int,
         query_for_log: str,
     ) -> list[sqlite3.Row]:
-        ai_select, ai_join = self._ai_fields_select_join(conn, meta_alias="m")
-        sql = f"""
+        # 排序阶段不碰 snippet(): 它要读出并重新分词每一封命中的正文, 只给最终返回的几十封生成。
+        sql = """
             SELECT m.internal_id,
-                   COALESCE(m.subject, '')        AS subject,
-                   COALESCE(m.sender, '')         AS sender,
                    m.date_received,
-                   m.mailbox,
-                   m.notion_page_id,
-                   snippet(email_body_fts, 0, '<mark>', '</mark>', '...', 16) AS snippet,
                    bm25(email_body_fts, 1.0, 5.0, 2.0) AS rank,
                    'body' AS source,
-                   NULL AS filename{ai_select}
+                   m.internal_id AS fts_rowid
               FROM email_body_fts
-              JOIN email_metadata m ON m.internal_id = email_body_fts.rowid{ai_join}
+              JOIN email_metadata m ON m.internal_id = email_body_fts.rowid
              WHERE email_body_fts MATCH ?
         """
         params: list = [fts_expr]
@@ -768,21 +782,15 @@ class _EmailSearchFtsMixin:
         limit: int,
         query_for_log: str,
     ) -> list[sqlite3.Row]:
-        ai_select, ai_join = self._ai_fields_select_join(conn, meta_alias="m")
-        sql = f"""
+        sql = """
             SELECT m.internal_id,
-                   COALESCE(m.subject, '')        AS subject,
-                   COALESCE(m.sender, '')         AS sender,
                    m.date_received,
-                   m.mailbox,
-                   m.notion_page_id,
-                   snippet(email_attachment_fts, 0, '<mark>', '</mark>', '...', 16) AS snippet,
                    bm25(email_attachment_fts) AS rank,
                    'attachment' AS source,
-                   COALESCE(a.filename, '') AS filename{ai_select}
+                   a.id AS fts_rowid
               FROM email_attachment_fts
               JOIN email_attachment a ON a.id = email_attachment_fts.rowid
-              JOIN email_metadata m ON m.internal_id = a.internal_id{ai_join}
+              JOIN email_metadata m ON m.internal_id = a.internal_id
              WHERE email_attachment_fts MATCH ?
         """
         params: list = [fts_expr]
@@ -927,9 +935,54 @@ class _EmailSearchFtsMixin:
             for iid, score in candidates[:limit]
         ]
 
-    def _merged_row_to_hit(self, candidate: _MergedCandidate) -> EmailSearchHit:
-        """行级 lane 候选 → EmailSearchHit (fused 路径物化, row 携带全部投影)。"""
-        row = candidate.row
+    def _hydrate_lane_rows(
+        self,
+        conn: sqlite3.Connection,
+        rows: list[sqlite3.Row],
+        *,
+        body_fts_expr: str,
+        attachment_fts_expr: str,
+    ) -> dict[int, sqlite3.Row]:
+        """给已裁到 top-limit 的行级候选补 metadata 投影与 snippet (按 internal_id 索引)。"""
+        ai_select, ai_join = self._ai_fields_select_join(conn, meta_alias="m")
+        out: dict[int, sqlite3.Row] = {}
+        for source, table, expr, from_sql, filename_sql in (
+            (
+                "body", "email_body_fts", body_fts_expr,
+                "JOIN email_metadata m ON m.internal_id = email_body_fts.rowid",
+                "NULL",
+            ),
+            (
+                "attachment", "email_attachment_fts", attachment_fts_expr,
+                "JOIN email_attachment a ON a.id = email_attachment_fts.rowid "
+                "JOIN email_metadata m ON m.internal_id = a.internal_id",
+                "COALESCE(a.filename, '')",
+            ),
+        ):
+            rowids = [int(r["fts_rowid"]) for r in rows if r["source"] == source]
+            for chunk in self._chunk_ids(rowids):
+                placeholders = ",".join("?" for _ in chunk)
+                for r in conn.execute(
+                    f"""SELECT m.internal_id,
+                               COALESCE(m.subject, '') AS subject,
+                               COALESCE(m.sender, '')  AS sender,
+                               m.date_received,
+                               m.mailbox,
+                               m.notion_page_id,
+                               snippet({table}, 0, '<mark>', '</mark>', '...', 16) AS snippet,
+                               '{source}' AS source,
+                               {filename_sql} AS filename{ai_select}
+                          FROM {table} {from_sql}{ai_join}
+                         WHERE {table} MATCH ? AND {table}.rowid IN ({placeholders})""",
+                    [expr, *chunk],
+                ).fetchall():
+                    out[int(r["internal_id"])] = r
+        return out
+
+    def _merged_row_to_hit(
+        self, candidate: _MergedCandidate, row: sqlite3.Row
+    ) -> EmailSearchHit:
+        """行级 lane 候选 + 补齐的投影 → EmailSearchHit (fused 路径物化)。"""
         page_id = row["notion_page_id"]
         notion_url = (
             f"https://www.notion.so/{page_id.replace('-', '')}"
@@ -992,7 +1045,10 @@ class _EmailSearchFtsMixin:
         """Count indexed rows in ``email_body_fts`` (fail-open to 0)."""
         conn = self._connect()
         try:
-            row = conn.execute("SELECT count(*) AS c FROM email_body_fts").fetchone()
+            # docsize 每封一行且只有几个字节; 对 FTS 表本身 COUNT(*) 要翻完整份正文 (冷缓存数秒)。
+            row = conn.execute(
+                "SELECT count(*) AS c FROM email_body_fts_docsize"
+            ).fetchone()
             return int(row["c"]) if row else 0
         except sqlite3.OperationalError:
             return 0

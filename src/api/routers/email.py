@@ -144,34 +144,6 @@ def _parse_include(include: str) -> set[str]:
     return parts
 
 
-# G-B1a P2: total_indexed 进程级 TTL 缓存 (修每请求 ~35ms COUNT 税)。
-# FTS5 contentful COUNT(*) 非 O(1)，每 /search 请求跑一次 ≈35ms；TS 进程内核
-# 路径缓存 ~1ms。收敛单核后桌面搜索改走本端点 ⇒ 按键延迟敏感，故缓存。
-# 语料数变化慢，30s 陈旧对 footer 数字无害 (同 TS 缓存语义)；读取竞态只会多算
-# 一次 COUNT，良性。
-_COUNT_CACHE: dict[str, "float | int | None"] = {"value": None, "ts": 0.0}
-_COUNT_TTL_S = 30.0
-
-
-def _count_fts_indexed(repo: "EmailRepository") -> int:
-    """`SELECT count(*) FROM email_body_fts` — SearchResult.total_indexed 用 (TTL 缓存)."""
-    now = _time.monotonic()
-    cached = _COUNT_CACHE["value"]
-    if cached is not None and (now - float(_COUNT_CACHE["ts"] or 0.0)) < _COUNT_TTL_S:
-        return int(cached)
-
-    if hasattr(repo, "count_body_fts_indexed"):
-        val = int(repo.count_body_fts_indexed())
-    else:
-        from src.repository.email_search_fts import _EmailSearchFtsMixin
-
-        val = int(_EmailSearchFtsMixin.count_body_fts_indexed(repo))  # type: ignore[arg-type]
-
-    _COUNT_CACHE["value"] = val
-    _COUNT_CACHE["ts"] = now
-    return val
-
-
 # ---------------------------------------------------------------------------
 # service 错误 → APIError 桥接 (写端点共用)
 # ---------------------------------------------------------------------------
@@ -478,22 +450,9 @@ def _semantic_candidate_items(
     map_priority: Any,
 ) -> dict[int, dict[str, Any]]:
     """Filter semantic hit IDs by active structured/matter filters & hydrate UI fields."""
-    if not candidate_ids or not hasattr(repo, "_connect"):
+    if not candidate_ids or not hasattr(repo, "query_semantic_candidates"):
         return {}
-    if hasattr(repo, "query_semantic_candidates"):
-        return repo.query_semantic_candidates(
-            candidate_ids,
-            query=query,
-            mailbox=mailbox,
-            since=since,
-            until=until,
-            matter_id=matter_id,
-            map_priority=map_priority,
-        )
-    from src.repository.email_search_fts import _EmailSearchFtsMixin
-
-    return _EmailSearchFtsMixin.query_semantic_candidates(
-        repo,  # type: ignore[arg-type]
+    return repo.query_semantic_candidates(
         candidate_ids,
         query=query,
         mailbox=mailbox,
@@ -510,7 +469,7 @@ def _semantic_candidate_items(
     response_model=SuccessEnvelope[SearchResult],
     response_model_exclude_unset=True,
 )
-async def search_emails(
+def search_emails(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
     q: str = Query("", description="自然语言关键词，或 from:/subject:/after:/has:attachment 等查询语法 (空=仅取 footer)"),
@@ -527,7 +486,7 @@ async def search_emails(
 
     # G-B1a P1: 空 query / limit==0 → footer-only 早返回 (不跑检索)。
     if not q.strip() or limit == 0:
-        total_indexed = _count_fts_indexed(repo)
+        total_indexed = repo.count_body_fts_indexed()
         _sem_svc, sem_info = _probe_email_semantic(repo)
         data: dict[str, Any] = {
             "items": [],
@@ -654,7 +613,7 @@ async def search_emails(
             eff_search_mode = "fts"
             items = fts_items
 
-    total_indexed = _count_fts_indexed(repo)
+    total_indexed = repo.count_body_fts_indexed()
     # Phase A G-A2: 本次命中数 (= len(items), ≤ limit) + 是否还有更多 (repo limit+1 探针)。
     # total_matches 取代 total_indexed (语料总量) 作搜索 agent 的自我收敛信号。
     total_matches = len(items)

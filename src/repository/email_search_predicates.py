@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from src.repository.cjk_bigram import is_pure_cjk_bigram
 from src.repository.email_models import (
     EmailSearchHit,
     _count_cjk_chars,
@@ -51,6 +52,27 @@ class _EmailSearchPredicatesMixin:
             and _count_cjk_chars(term.value) > 0
         )
 
+    #: body 列名 → 双字索引 (email_body_fts_cjk2) 里的同义列。
+    _CJK2_COLUMNS = {
+        "body_markdown": "body_bg", "subject": "subject_bg", "sender": "sender_bg",
+    }
+
+    _cjk2_ready_memo = False
+
+    def _use_cjk2(self, value: str) -> bool:
+        """两字中文能否走双字索引 (存量回填完成后恒可用, 未完成时回退 LIKE)。"""
+        if not is_pure_cjk_bigram(value):
+            return False
+        if not self._cjk2_ready_memo:
+            conn = self._connect()
+            try:
+                self._cjk2_ready_memo = self._cjk2_ready(
+                    conn
+                ) and self._attachment_trigram_table_present(conn)
+            finally:
+                conn.close()
+        return self._cjk2_ready_memo
+
     def _cjk_term_in_predicate(
         self, term: TextTerm, *, negate: bool
     ) -> Optional[FilterPredicate]:
@@ -75,6 +97,12 @@ class _EmailSearchPredicatesMixin:
                 (_quote_fts_token(route.trigram_core),),
             )
         # trigram_mode == 'like' (2 字 CJK)
+        if self._use_cjk2(route.trigram_core):
+            return FilterPredicate(
+                f"m.internal_id {in_kw} (SELECT rowid FROM email_body_fts_cjk2 "
+                f"WHERE email_body_fts_cjk2 MATCH ?)",
+                (_quote_fts_token(route.trigram_core),),
+            )
         like = f"%{escape_like_value(route.trigram_core)}%"
         return FilterPredicate(
             f"m.internal_id {in_kw} (SELECT rowid FROM email_body_fts_trigram "
@@ -111,6 +139,12 @@ class _EmailSearchPredicatesMixin:
                 (match_expr,),
             )
         # trigram_mode == 'like' (2 字 CJK): 该列 LIKE 兜底。
+        if self._use_cjk2(route.trigram_core):
+            return FilterPredicate(
+                f"m.internal_id {in_kw} (SELECT rowid FROM email_body_fts_cjk2 "
+                f"WHERE email_body_fts_cjk2 MATCH ?)",
+                (f"{self._CJK2_COLUMNS[col]} : {_quote_fts_token(route.trigram_core)}",),
+            )
         like = f"%{escape_like_value(route.trigram_core)}%"
         return FilterPredicate(
             f"m.internal_id {in_kw} (SELECT rowid FROM email_body_fts_trigram "
@@ -169,6 +203,12 @@ class _EmailSearchPredicatesMixin:
                     continue
                 if route.trigram_mode == "match":
                     trigram_match_phrases.append(_quote_fts_token(route.trigram_core))
+                elif self._use_cjk2(route.trigram_core):
+                    sql_parts.append(
+                        "m.internal_id IN (SELECT rowid FROM email_body_fts_cjk2 "
+                        "WHERE email_body_fts_cjk2 MATCH ?)"
+                    )
+                    params.append(_quote_fts_token(route.trigram_core))
                 else:  # 'like' (2 字 CJK)
                     like = f"%{escape_like_value(route.trigram_core)}%"
                     sql_parts.append(
@@ -293,6 +333,14 @@ class _EmailSearchPredicatesMixin:
             )
         # 2 字 CJK / 短拉丁: trigram 表 filename/text_content LIKE 兜底。
         core = route.trigram_core if route.route == "trigram" else route.original
+        if self._use_cjk2(core):
+            return FilterPredicate(
+                f"m.internal_id {in_kw} (SELECT a.internal_id "
+                f"FROM email_attachment_fts_cjk2 "
+                f"JOIN email_attachment a ON a.id = email_attachment_fts_cjk2.rowid "
+                f"WHERE email_attachment_fts_cjk2 MATCH ?)",
+                (_quote_fts_token(core),),
+            )
         like = f"%{escape_like_value(core)}%"
         return FilterPredicate(
             f"m.internal_id {in_kw} (SELECT a.internal_id "
