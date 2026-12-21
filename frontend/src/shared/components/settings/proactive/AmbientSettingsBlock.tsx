@@ -17,29 +17,25 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 
+import { tryInvokeIpc } from '@shared/ipc/client'
+import { getShortcutById } from '@shared/keymap'
+import { formatShortcut } from '@shared/lib/formatShortcut'
+
 import { Row } from '../parts/Row'
 
 const CATCH_UP_OPTIONS = [15, 30, 60, 120, 240] as const
 
-/** 与主进程登记的两个快捷键对应（electron/main/global_shortcuts.ts）；键位的显示写在文案里 */
-const SHORTCUT_IDS = ['needsMe', 'quickAdd'] as const
+/** 与主进程登记的两个快捷键对应（electron/main/global_shortcuts.ts）；键位文字取自键位表 */
+const SHORTCUTS = [
+  { id: 'needsMe', keymapId: 'systemNeedsMe' },
+  { id: 'quickAdd', keymapId: 'systemQuickAdd' }
+] as const
 
 type KeyState = 'ok' | 'failed' | 'off'
-interface ShortcutStatus {
-  enabled: boolean
-  needsMe: KeyState
-  quickAdd: KeyState
-}
 
-type IpcInvoke = (channel: string) => Promise<unknown>
-
-/** 读主进程的快捷键登记状态；没有 Electron 通道（网页版）时返回 null */
-async function readShortcutStatus(): Promise<ShortcutStatus | null> {
-  const invoke = (window as unknown as { electron?: { ipcRenderer?: { invoke?: IpcInvoke } } })
-    .electron?.ipcRenderer?.invoke
-  if (typeof invoke !== 'function') return null
-  return (await invoke('ambient:shortcut-status')) as ShortcutStatus
-}
+/** 读主进程的快捷键登记状态；没有 Electron 通道（网页版）时为 null */
+const readShortcutStatus = (): ReturnType<typeof tryInvokeIpc<'ambient:shortcut-status'>> =>
+  tryInvokeIpc('ambient:shortcut-status')
 
 export function AmbientSettingsBlock({
   settings,
@@ -124,11 +120,11 @@ export function AmbientSettingsBlock({
             ) : (
               status !== undefined && (
                 <span className="block" data-testid="ambient-shortcuts-status">
-                  {SHORTCUT_IDS.map((id) => (
+                  {SHORTCUTS.map(({ id, keymapId }) => (
                     <span key={id} className="block">
                       {t('assistant.ambient.shortcuts.line', {
                         label: t(`assistant.ambient.shortcuts.${id}`),
-                        keys: t(`assistant.ambient.shortcuts.${id}Keys`),
+                        keys: formatShortcut(getShortcutById(keymapId)?.display ?? ''),
                         state: keyState(status[id])
                       })}
                     </span>

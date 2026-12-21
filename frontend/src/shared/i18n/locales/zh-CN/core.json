@@ -45,6 +45,8 @@
       "composeNew": "写邮件",
       "generalAgent": "新建一个 AI 对话",
       "groups": "去群聊",
+      "systemNeedsMe": "呼出「需要我」（系统级）",
+      "systemQuickAdd": "呼出快速添加（系统级）",
       "tabNew": "新标签页（搜索）",
       "tabClose": "关闭当前标签",
       "tabReopen": "恢复刚关闭的标签",

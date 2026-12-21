@@ -213,6 +213,26 @@ const CATALOG = [
     wired: false,
     surface: MANUAL
   },
+  {
+    // 系统级快捷键，由主进程登记（electron/main/global_shortcuts.ts），渲染进程没有接线；
+    // 这里只提供设置页显示用的键位文字。
+    id: 'systemNeedsMe',
+    spec: 'ctrl+alt+cmd+m',
+    display: '⌃⌥⌘M',
+    scope: 'global',
+    labelKey: 'shortcutHelp.binding.systemNeedsMe',
+    wired: false,
+    surface: MANUAL
+  },
+  {
+    id: 'systemQuickAdd',
+    spec: 'ctrl+alt+cmd+a',
+    display: '⌃⌥⌘A',
+    scope: 'global',
+    labelKey: 'shortcutHelp.binding.systemQuickAdd',
+    wired: false,
+    surface: MANUAL
+  },
   // ── 标签工作区（08-27 P2）— 注册在 GlobalShortcuts ──────────────────
   {
     // ⌘T — 打开「新标签页」（kind='search' 搜索单例，/search 路由）。已开着则只激活

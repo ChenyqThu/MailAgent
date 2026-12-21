@@ -98,9 +98,7 @@
           "failed": "Registration failed; another app may hold the keys",
           "off": "Off"
         },
-        "line": "{label} ({keys}): {state}",
-        "needsMeKeys": "⌃⌥⌘M",
-        "quickAddKeys": "⌃⌥⌘A"
+        "line": "{label} ({keys}): {state}"
       }
     }
   }

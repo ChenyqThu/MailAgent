@@ -12,6 +12,7 @@ import { useProductDeck } from '@shared/components/matters/decisions/useProductD
 import { useRunningItemDispatches } from '@shared/components/matters/hooks'
 import { QuickAddPanel } from '@shared/components/today/assistant/QuickAddPanel'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { knownCount, useQueryView } from '@shared/hooks/useQueryView'
 import { DecisionDeck } from '@shared/decisions/DecisionDeck'
 
 import { openFromTray, type TrayFocusTarget } from './trayActions'
@@ -36,13 +37,15 @@ export function TrayNeedsMe({
 }: TrayNeedsMeProps): React.ReactElement {
   const { t } = useTranslation()
   const { store, queue, onOpen, onRetry } = useProductDeck({}, openFromTray, 'today')
+  // query-optional: 助手正在做的事只是状态句的补充，读不到就不写「助手正在做」那一句
   const running = useRunningItemDispatches()
+  const runningView = useQueryView(running)
   const deckRef = React.useRef<HTMLDivElement>(null)
   const quickAddRef = React.useRef<HTMLDivElement>(null)
 
   const failed = queue.isError && queue.data === undefined
   const needsMe = queue.cards.length
-  const working = running.data?.items.length ?? 0
+  const working = knownCount(runningView, (data) => data.items.length) ?? 0
 
   // 只在弹窗刚打开时移一次焦点；牌堆还没读回来就等它读回来，读完仍没有目标就放弃，
   // 之后到达的新内容不抢焦点。

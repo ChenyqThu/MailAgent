@@ -45,6 +45,8 @@
       "composeNew": "Compose",
       "generalAgent": "Start a new AI chat",
       "groups": "Go to Groups",
+      "systemNeedsMe": "Open Needs me (system-wide)",
+      "systemQuickAdd": "Open Quick add (system-wide)",
       "tabNew": "New tab (search)",
       "tabClose": "Close current tab",
       "tabReopen": "Reopen last closed tab",

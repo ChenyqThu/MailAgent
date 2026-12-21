@@ -37,6 +37,11 @@ export function removeIpc(): void {
   delete (window as unknown as { electron?: unknown }).electron
 }
 
+/** 撤掉 installBackend 装的假 fetch */
+export function removeBackend(): void {
+  vi.unstubAllGlobals()
+}
+
 export interface FakeBackend {
   fetch: ReturnType<typeof vi.fn<typeof fetch>>
   setDecisions(items: readonly DecisionItemDto[]): void
