@@ -198,7 +198,11 @@
         "undone": "已撤销：什么都没有发出",
         "chipSent": "已发",
         "chipHeld": "没发",
-        "chipQueued": "排队"
+        "chipQueued": "排队",
+        "setAside": "已放一边",
+        "setAsideHint": "已放一边，{hint}",
+        "answered": "已选「{label}」",
+        "answeredNote": "已交给助手：「{note}」"
       },
       "notice": {
         "armed": "待确认：{what}还没有发出",

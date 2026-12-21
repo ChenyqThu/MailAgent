@@ -1,8 +1,9 @@
 // 对外动作确认之后的撤销条：先排队，倒计时条上写明「已排队 · N 秒后发送 · 撤销」。窗口期内撤销，
 // 什么都没有发出；批量发送时窗口过后逐封发送，条上换成「停止其余」，停下后写清楚哪几封已发、
-// 哪几封没发。只显示对外动作（outboundPendings），普通作答的撤销窗口不进撤销条。
+// 哪几封没发。撤销条只显示对外动作（outboundPendings）；普通作答的撤销窗口只在紧凑密度下另有一条撤销入口
+// （AnswerUndoBar），因为紧凑密度不显示顶部通知。
 // 进度条是一次性 CSS 动画（undo 令牌，线性），数字由状态机每秒一跳。减少动效：保留数字倒计时，去掉进度条动画。
-// 按钮只调状态机的 undoPending、stopRest；「停止其余」只在 canStopRest 为真时出现。
+// 按钮只调状态机的 undoPending、stopRest（普通作答那条调 undo，和 Z 相同）；「停止其余」只在 canStopRest 为真时出现。
 
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, CircleSlash, Clock, Square, Undo2 } from 'lucide-react'
@@ -13,9 +14,9 @@ import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
-import { describeDraftList, namesOf, useTextCtx } from './deckText'
-import { canStopRest, outboundPendings } from './selectors'
-import type { DeckDensity, DeckPending, DecisionDeckStore } from './types'
+import { answerUndoText, describeDraftList, namesOf, useTextCtx } from './deckText'
+import { answerUndoNotice, canStopRest, outboundPendings } from './selectors'
+import type { DeckDensity, DeckNotice, DeckPending, DecisionDeckStore } from './types'
 import { useDeckState } from './useDeckStore'
 
 export interface UndoBarProps {
@@ -238,18 +239,75 @@ export function UndoBar({
   )
 }
 
+/**
+ * 紧凑牌堆里普通作答和放一边的撤销入口（紧凑密度不显示顶部通知）。按钮和 Z 是同一个动作：撤销最近一次作答。
+ * 作答还在撤销窗口里时底边是同一条倒计时条；减少动效时去掉。
+ */
+function AnswerUndoBar({
+  notice,
+  pending,
+  onUndo
+}: {
+  notice: DeckNotice
+  pending: DeckPending | undefined
+  onUndo(): void
+}): React.JSX.Element {
+  const m = useSharedMotion()
+  const { t } = useTranslation()
+  const ctx = useTextCtx()
+  const micro = useCjkMonoSwap('text-micro')
+  return (
+    <div
+      className={cn(
+        'relative overflow-hidden rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-3 shadow-[0_6px_18px_-12px_rgb(0_0_0/0.5)] dark:bg-ink-2',
+        micro
+      )}
+      data-answer-undo={notice.code}
+    >
+      <div className="flex min-h-8 items-center gap-2 px-2.5 py-1">
+        <p className="min-w-0 flex-1 truncate leading-5 text-ink-fg-1">
+          {answerUndoText(ctx, notice)}
+        </p>
+        <button type="button" data-undo-action="undo" onClick={onUndo} className={ACTION_CLASS}>
+          <Undo2 size={12} />
+          {t('decisions.deck.undo.undo')}
+        </button>
+      </div>
+      {pending?.phase === 'window' && !m.reduced ? (
+        <div
+          key={pending.id}
+          aria-hidden
+          className="dk-undo-bar absolute inset-x-0 bottom-0 h-[2px] bg-coral/100"
+          style={{ animationDuration: `${m.ms(pending.totalMs)}ms` }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
 export interface UndoTrayProps {
   store: DecisionDeckStore
   density?: DeckDensity
   className?: string
+  /** 紧凑密度下点了普通作答的撤销之后（牌堆把焦点接回自己） */
+  onAnswerUndo?(): void
 }
 
-/** 牌堆下方的撤销条列表：每一次对外动作一条，最近的在最下面。 */
-export function UndoTray({ store, density = 'full', className }: UndoTrayProps): React.JSX.Element {
+/**
+ * 牌堆下方的撤销条列表：每一次对外动作一条，最近的在最下面。
+ * 紧凑密度另有一条普通作答和放一边的撤销入口（answerUndoNotice），排在最下面。
+ */
+export function UndoTray({
+  store,
+  density = 'full',
+  className,
+  onAnswerUndo
+}: UndoTrayProps): React.JSX.Element {
   const m = useSharedMotion()
   const state = useDeckState(store)
   // Z 只撤销最近一次作答：最近一次正好是这条排队时，才在它上面标 Z
   const lastPendingId = state.history[state.history.length - 1]?.pendingId
+  const answerNotice = density === 'compact' ? answerUndoNotice(state, store.actions) : null
   return (
     <div className={cn('flex flex-col gap-1.5', className)} aria-live="polite" data-undo-tray="">
       <AnimatePresence initial={false}>
@@ -272,6 +330,25 @@ export function UndoTray({ store, density = 'full', className }: UndoTrayProps):
             />
           </motion.div>
         ))}
+        {answerNotice ? (
+          <motion.div
+            key="answer"
+            layout={m.reduced ? false : 'position'}
+            initial={m.reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={m.reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            transition={m.reduced ? m.fade : m.spring('panel')}
+          >
+            <AnswerUndoBar
+              notice={answerNotice}
+              pending={state.pending.find((p) => p.id === lastPendingId)}
+              onUndo={() => {
+                store.undo({ via: 'click' })
+                onAnswerUndo?.()
+              }}
+            />
+          </motion.div>
+        ) : null}
       </AnimatePresence>
     </div>
   )

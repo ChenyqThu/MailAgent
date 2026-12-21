@@ -141,6 +141,24 @@ function answeredText(ctx: TextCtx, p: NoticeParams): string {
   return t(key('notice.answered'), { label, key: undoKey() })
 }
 
+/** 紧凑牌堆撤销入口上的一句：和顶部通知同义，去掉「Z 撤销」（旁边就是撤销按钮） */
+export function answerUndoText(ctx: TextCtx, notice: DeckNotice): string {
+  const { t } = ctx
+  const p = notice.params ?? {}
+  if (notice.code === 'set-aside') {
+    return p.hint !== undefined
+      ? t(key('undo.setAsideHint'), { hint: text(p, 'hint') })
+      : t(key('undo.setAside'))
+  }
+  if (p.rule !== undefined) return t(key('notice.answeredRule'), { rule: text(p, 'rule') })
+  if (p.note !== undefined) return t(key('undo.answeredNote'), { note: text(p, 'note') })
+  const label =
+    p.picked !== undefined
+      ? t(key('option.acceptPicked'), { count: Number(p.picked) })
+      : optionLabel(ctx, text(p, 'label'), text(p, 'optionId'))
+  return t(key('undo.answered'), { label })
+}
+
 /** 一条通知的整句文字 */
 export function noticeText(ctx: TextCtx, notice: DeckNotice): string {
   const { t } = ctx

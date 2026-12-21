@@ -8,6 +8,8 @@
 //   - 补位（layout）：后面的牌升到前牌位置，layout 弹簧；撤销回来用 panel 弹簧。
 //   - 按下（press）、计数跳动（swap）、待确认（arm）：在牌面组件里。
 // 动画期间再按键：settle() 先把所有在跑的动画直接跳到终态，再开始新动作，不排队、不吞键。
+// 补位保护：一张牌换到前牌后的 armSettleMs 内，鼠标点它的作答按钮不算（正要点的按钮可能已经换成这张的），
+// 键盘不受影响。牌堆第一次发牌时的前牌不在此列。
 // 减少动效：抛出和升起换成 120 ms 淡出淡入；拖动照常可用，松手后淡出代替抛出。
 //
 // 键盘：J / K 切换，数字键选项，Enter 推荐项，E 改一下，S 放一边，Z 撤销，Esc 退出待确认。
@@ -36,6 +38,7 @@ import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { matchesKeymap, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { DECK_TIMING_DEFAULTS } from '@shared/lib/motion-tokens'
 
 import { DecisionCardView, type DecisionCardViewProps } from './DecisionCardView'
 import {
@@ -49,7 +52,7 @@ import {
 } from './deckGeometry'
 import { type TextCtx, deckHeadline, noticeText, optionLabel, useTextCtx } from './deckText'
 import { useDeckKeyboardClaim } from './keyboardClaim'
-import { draftsOf, picksOf, primaryOption } from './selectors'
+import { answerUndoNotice, draftsOf, picksOf, primaryOption } from './selectors'
 import { DECK_EXIT_IDS, LATER_EXIT } from './store'
 import type {
   DecisionDeckProps,
@@ -342,6 +345,8 @@ function StackCard({
   const rotate = useTransform(x, (v) => tiltOf(v, geo))
   const dragControls = useDragControls()
   const prevSlot = useRef<number | null>(null)
+  /** 补位保护的起点：这张牌换到前牌的时刻（Date.now）；第一次发牌和不在前牌时为 null */
+  const frontSince = useRef<number | null>(null)
   const { peekOffset, peekScale, width } = geo
 
   // 进场与补位
@@ -366,6 +371,10 @@ function StackCard({
     const mounting = prevSlot.current === null
     const changed = prevSlot.current !== slot
     prevSlot.current = slot
+    if (slot !== 0) frontSince.current = null
+    else if ((changed && !mounting) || hint?.kind === 'return' || hint?.kind === 'from-top') {
+      frontSince.current = Date.now()
+    }
     if (!mounting && !changed && !hint) {
       // 只有几何或动效环境变了（调参）：直接到位
       settleTo(to)
@@ -511,6 +520,16 @@ function StackCard({
     dragControls.start(e)
   }
 
+  // 补位保护：detail 为 0 的点击来自键盘或读屏软件，照常放行
+  const onClickCapture = (e: React.MouseEvent): void => {
+    const since = frontSince.current
+    if (!front || since === null || e.detail === 0) return
+    if (Date.now() - since >= m.ms(DECK_TIMING_DEFAULTS.armSettleMs)) return
+    if (!(e.target instanceof Element) || !e.target.closest('[data-option]')) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
   const springBack = (velocity: number): void => {
     if (m.reduced) x.set(0)
     else registry.track(animate(x, 0, springWithVelocity(m, velocity)))
@@ -574,6 +593,7 @@ function StackCard({
       dragListener={false}
       dragMomentum={false}
       onPointerDown={onPointerDown}
+      onClickCapture={onClickCapture}
       onDragStart={() => {
         engaged.set(1)
         setDragging(true)
@@ -1175,7 +1195,13 @@ export function DecisionDeck({
           <UndoTray
             store={store}
             density={density}
-            className={state.pending.some((p) => p.outbound) ? 'mt-2' : undefined}
+            className={
+              state.pending.some((p) => p.outbound) ||
+              (compact && answerUndoNotice(state, store.actions))
+                ? 'mt-2'
+                : undefined
+            }
+            onAnswerUndo={focusRoot}
           />
         </motion.div>
       ) : null}

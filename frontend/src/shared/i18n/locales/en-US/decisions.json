@@ -198,7 +198,11 @@
         "undone": "Undone: nothing was sent",
         "chipSent": "sent",
         "chipHeld": "held",
-        "chipQueued": "queued"
+        "chipQueued": "queued",
+        "setAside": "Set aside",
+        "setAsideHint": "Set aside, {hint}",
+        "answered": "Chose \"{label}\"",
+        "answeredNote": "Handed to the assistant: \"{note}\""
       },
       "notice": {
         "armed": "Waiting for confirmation: {what} has not been sent",

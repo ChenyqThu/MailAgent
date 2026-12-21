@@ -9,6 +9,7 @@ import type {
   DecisionOptionModel,
   DeckEditMode,
   DeckEntry,
+  DeckNotice,
   DeckPending,
   DeckState
 } from './types'
@@ -102,4 +103,20 @@ export function outboundPendings(state: DeckState): DeckPending[] {
 /** 撤销条上的「停止其余」：逐封发送进行中且有 stopRest 出口 */
 export function canStopRest(pending: DeckPending, actions: DecisionActions): boolean {
   return pending.outbound && pending.phase === 'sending' && actions.stopRest !== undefined
+}
+
+/**
+ * 紧凑牌堆的撤销入口（紧凑密度不显示顶部通知）：最近一次普通作答或放一边的通知还在，
+ * 而且 Z 还撤得回来时返回这条通知。撤得回来指本地放一边、作答还在撤销窗口里，或已交给出口但有 undo 出口；
+ * 没有 undo 出口时，交给出口那一刻通知被清掉，入口随之消失。
+ */
+export function answerUndoNotice(state: DeckState, actions: DecisionActions): DeckNotice | null {
+  const notice = state.notice
+  if (notice?.code !== 'answered' && notice?.code !== 'set-aside') return null
+  const last = state.history[state.history.length - 1]
+  if (!last) return null
+  if (last.pendingId === undefined) return notice
+  const pending = state.pending.find((p) => p.id === last.pendingId)
+  if (!pending || pending.outbound) return null
+  return pending.phase === 'window' || actions.undo !== undefined ? notice : null
 }
