@@ -320,7 +320,10 @@ export async function handleAgentRun(
           publicId: itemAnchor.publicId,
           dispatchId: itemAnchor.dispatchId,
           jobId,
-          report: cfg.reportMatterStep
+          report: cfg.reportMatterStep,
+          // 阶段 3 契约 5.2 — 计划上报钩子，和本轮的合并中止信号（中止时不报带副作用调用的失败结束）。
+          reportPlan: cfg.reportMatterPlan,
+          abortSignal: merged
         })
       : undefined
 

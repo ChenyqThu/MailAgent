@@ -2,6 +2,7 @@
 import type { DomainHttpCore } from './clientCore'
 import type {
   DomainMatterMutation,
+  DomainMatterPlanReport,
   DomainMatterResult,
   DomainMatterStepReport,
   DomainMatterUpdateDetail
@@ -304,6 +305,22 @@ export function createMattersMethods(http: DomainHttpCore) {
     return http.req(
       'POST',
       `/matters/${encodeURIComponent(publicId)}/item-dispatches/${dispatchId}/steps`,
+      { body, signal }
+    )
+  },
+
+  /** POST /matters/{public_id}/item-dispatches/{dispatch_id}/plan — 行动项运行里 `plan_update`
+   *  执行成功后的整份计划（阶段 3 契约 5.2、5.3）。同 reportMatterStep 走本地令牌腿，只给
+   *  stepReporter.ts 用，那里吞掉一切错误。 */
+  reportMatterPlan(
+    publicId: string,
+    dispatchId: number,
+    body: DomainMatterPlanReport,
+    signal?: AbortSignal
+  ): Promise<{ applied: boolean; seq?: number | null; plan_rev?: number | null }> {
+    return http.req(
+      'POST',
+      `/matters/${encodeURIComponent(publicId)}/item-dispatches/${dispatchId}/plan`,
       { body, signal }
     )
   },

@@ -126,9 +126,10 @@ export interface RunHeadlessAgentOpts {
   onToolEvent?: (e: HeadlessToolEvent) => void
 }
 
-/** 阶段 1B 契约 6.5 — 排空循环交给 onToolEvent 的工具起止。`end` 不带工具返回内容。 */
+/** 阶段 1B 契约 6.5 — 排空循环交给 onToolEvent 的工具起止。`end` 不带工具返回内容。
+ *  `parentCallId` 是阶段 3 契约 5.2 给子循环调用留的位：只有 3b 子循环的调用带，指向发起它的调用。 */
 export type HeadlessToolEvent =
-  | { phase: 'start'; callId: string; toolName: string; input: unknown }
+  | { phase: 'start'; callId: string; toolName: string; input: unknown; parentCallId?: string }
   | { phase: 'end'; callId: string; ok: boolean }
 
 /** 阶段 1B 契约 6.5 的片段表：参数完整（工具即将执行）是开始；输出、出错、被拒是结束。

@@ -514,6 +514,9 @@ export async function startEmbeddedAiGateway(
     // 阶段 1B 契约 6.5 — 行动项运行的步骤上报，经 domain 客户端走本地令牌腿（同 fetchAgentRunSpec）。
     reportMatterStep: (publicId, dispatchId, body, signal) =>
       domain.reportMatterStep(publicId, dispatchId, body, signal),
+    // 阶段 3 契约 5.2 — 行动项运行的计划上报，同一个客户端、同一条本地令牌腿。
+    reportMatterPlan: (publicId, dispatchId, body, signal) =>
+      domain.reportMatterPlan(publicId, dispatchId, body, signal),
     ...toolsGlue,
     ...groupGlue.configHooks,
     serverResumeEnabled,

@@ -41,8 +41,8 @@ import type { ApprovalRunStash } from './approvalStash'
 // 🔴 type-only — harness-chat lane A (B1). The registry is constructed by the lifecycle and injected;
 // config.ts stays type-only (same erasure discipline as ApprovalRunStash).
 import type { ActiveRunRegistry } from './activeRuns'
-// 🔴 type-only (erased) — 阶段 1B 步骤上报的请求体类型。
-import type { DomainMatterStepReport } from './python/domainTypes'
+// 🔴 type-only (erased) — 阶段 1B 步骤上报、阶段 3 计划上报的请求体类型。
+import type { DomainMatterPlanReport, DomainMatterStepReport } from './python/domainTypes'
 // 🔴 type-only (erased) — S4 W3 headless custom-agent run. The spec type is the wire contract the
 // gateway pulls from serve-api; config.ts stays type-only so the S4 chunk isn't pulled when off.
 import type { AgentRunSpec, TargetLang, TranslationSegment } from '@shared/api/types'
@@ -878,6 +878,16 @@ export interface AiGatewayConfig {
     publicId: string,
     dispatchId: number,
     body: DomainMatterStepReport,
+    signal: AbortSignal
+  ) => Promise<unknown>
+  /** 阶段 3 契约 5.2 — 行动项运行里 `plan_update` 执行成功后，把整份计划报给后端的计划接口
+   *  （POST /api/matters/{public_id}/item-dispatches/{dispatch_id}/plan，本地令牌腿）。Electron
+   *  包装经 domainClient.reportMatterPlan 实现。只由 stepReporter.ts 调用，规则同 reportMatterStep。
+   *  缺省 → 计划不上报，`plan_update` 仍不生成调用行。 */
+  reportMatterPlan?: (
+    publicId: string,
+    dispatchId: number,
+    body: DomainMatterPlanReport,
     signal: AbortSignal
   ) => Promise<unknown>
   // ── Stage 2 PR-1 (task 08-01 messenger, MAILAGENT_IM_FEISHU) — im_chat entrypoint ──────────────

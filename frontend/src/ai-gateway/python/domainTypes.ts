@@ -56,8 +56,33 @@ export type DomainMatterUpdateDetail = Record<string, unknown> & {
 /** 阶段 1B 契约 6.3 — POST /matters/{public_id}/item-dispatches/{dispatch_id}/steps 的请求体。
  *  后端模式禁止多余字段：这里没有、也不能有任何装工具返回内容的字段。 */
 export type DomainMatterStepReport =
-  | { job_id: number; phase: 'start'; call_id: string; tool_name: string; caption?: string }
+  | {
+      job_id: number
+      phase: 'start'
+      call_id: string
+      tool_name: string
+      caption?: string
+      /** 阶段 3 契约 5.4 — 开始时上报器的「当前步骤键」；还没有计划或计划为空时不带。 */
+      plan_step_key?: string
+      /** 只有 3b 子循环的调用带。 */
+      parent_call_id?: string
+      /** 只有 `computer_use_run` 带：实时观看的表面。 */
+      live?: 'browser' | 'computer'
+    }
   | { job_id: number; phase: 'end'; call_id: string; ok: boolean; duration_ms?: number }
+
+/** 阶段 3 契约 5.2 — POST /matters/{public_id}/item-dispatches/{dispatch_id}/plan 的请求体。
+ *  只有 `plan_update` 的入参（目标、步骤编号、标题、状态、备注），Gateway 只截长度，清洗在后端。 */
+export type DomainMatterPlanReport = {
+  job_id: number
+  goal: string
+  steps: Array<{
+    key: string
+    title: string
+    status: 'pending' | 'in_progress' | 'done' | 'blocked' | 'unavailable'
+    note?: string
+  }>
+}
 
 /** Filters for report_list. */
 export interface DomainReportListOpts {
