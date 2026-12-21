@@ -673,7 +673,7 @@ UNTRUSTED_CHECKPOINT_END
 
 ### 8.5 账本函数（`src/agents/cost_ledger.py`）
 
-- `record_job_cost(db_path, *, job_id, matter_id, dispatch_id, model, cost_usd, cost_source, now_ms)`：`INSERT OR IGNORE`（任务号唯一，重放不重复记）。只由 `_execute_item_dispatch` 调。
+- `record_job_cost(db_path, *, job_id, matter_id, dispatch_id, model, cost_usd, cost_source, now_ms)`：`INSERT … ON CONFLICT(job_id) DO NOTHING`（任务号唯一，重放不重复记；不用 `INSERT OR IGNORE`，它会把负数费用、非法来源这类 `CHECK` 违规也当成重放吞掉），返回这次是否写入了新行。只由 `_execute_item_dispatch` 调。
 - `spent_today_usd(db_path, local_day) -> float`：`SELECT COALESCE(SUM(cost_usd),0) FROM agent_job_cost WHERE local_day=?`。
 - `dispatch_spent_usd(db_path, dispatch_id) -> float`。
 - `cleanup(db_path, now_ms) -> int`：删 90 天前的行。

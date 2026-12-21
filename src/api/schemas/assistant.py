@@ -83,6 +83,10 @@ class ProactiveSettingsDto(BaseModel):
     quiet_end: str
     brief_time: str
     check_in_interval_min: int
+    #: 行动项运行的每任务上限（阶段 3 契约 3.7）
+    task_budget_usd: float
+    #: 行动项运行的任务每日总额
+    task_daily_budget_usd: float
 
 
 class BriefCountsDto(BaseModel):
@@ -161,6 +165,15 @@ class ProactiveBriefStatusDto(BaseModel):
     generated_at_ms: Optional[int]
 
 
+class TaskBudgetStatusDto(BaseModel):
+    """行动项运行的任务每日总额（阶段 3 契约 8.8），和主动预算分开。"""
+
+    #: 设置里的任务每日总额
+    limit_usd: float
+    #: 当天（设置时区的本地日）所有行动项运行已花
+    spent_usd: float
+
+
 class ProactiveStatusData(BaseModel):
     paused: bool
     #: 当前生效的时区名（设置为空时是系统时区）
@@ -172,6 +185,7 @@ class ProactiveStatusData(BaseModel):
     triage: ProactiveTriageStatusDto
     brief: ProactiveBriefStatusDto
     next_check_in_at_ms: Optional[int]
+    task_budget: TaskBudgetStatusDto
 
 
 class ProactiveMetricsDayDto(BaseModel):
@@ -230,4 +244,5 @@ __all__ = [
     "SuggestionDto",
     "SuggestionMutationData",
     "SuggestionStartRequest",
+    "TaskBudgetStatusDto",
 ]

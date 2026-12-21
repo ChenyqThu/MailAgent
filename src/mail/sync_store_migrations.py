@@ -34,15 +34,20 @@ from src.mail.sync_store_schema import (
     MATTER_INDEX_DDLS,
     MATTER_ITEM_DISPATCH_INDEX_DDLS,
     MATTER_ITEM_DISPATCH_TABLE_DDLS,
+    MATTER_ITEM_DISPATCH_V81_COLUMNS,
     MATTER_PROGRESS_INDEX_DDLS,
     MATTER_PROGRESS_TABLE_DDLS,
     MATTER_STAKEHOLDER_CONTACT_INDEX_DDL,
     MATTER_STEP_INDEX_DDLS,
+    MATTER_STEP_PLAN_INDEX_DDL,
     MATTER_STEP_TABLE_DDLS,
+    MATTER_STEP_V81_COLUMNS,
     MATTER_TABLE_DDLS,
     MATTER_UPDATE_ITEM_DISPATCH_INDEX_DDL,
     NOTIFICATION_INDEX_DDLS,
     NOTIFICATION_TABLE_DDLS,
+    ORCHESTRATION_INDEX_DDLS,
+    ORCHESTRATION_TABLE_DDLS,
     PROACTIVE_INDEX_DDLS,
     PROACTIVE_TABLE_DDLS,
     RESOURCE_VERSION_INDEX_DDL,
@@ -616,6 +621,26 @@ from src.mail.sync_store_schema import (
 #                DROP TABLE proactive_run;`, 删 sync_state 的 `assistant.proactive.v1`、
 #                `proactive.maintenance.last_day` 两个键; `ALTER TABLE matter_item DROP
 #                COLUMN found_by` 要 SQLite 3.35+, 不支持时留着无害。
+# v81 (2026-12-20, 事项重构阶段 3 编排): 三张新表 + 两张表加列。
+#                matter_plan_step = 行动项运行的计划步骤 (按派发存、跨轮保留, 检查点和
+#                事项页读它; 标题、结论是模型文字); matter_item_dep = 同一事项里两条行动项
+#                的前置依赖 (解除是软删); agent_job_cost = 行动项运行的费用账本 (一个任务号
+#                一行, 按 local_day 求和每日总额、按 dispatch_id 求和每任务已花, 留 90 天)。
+#                matter_item_dispatch 加 budget_usd (每任务上限, 派发时冻结) / plan_goal /
+#                plan_rev / step_seq / step_seq_job_id; matter_step 加 plan_step_id /
+#                parent_call_id / live。DDL 单源 ORCHESTRATION_TABLE_DDLS / _INDEX_DDLS 与
+#                MATTER_ITEM_DISPATCH_V81_COLUMNS / MATTER_STEP_V81_COLUMNS (🔴 不进任何老组,
+#                v52 教训; 新库经 v71 / v79 块建表时已带八列, 老库探列后 ALTER 追加在表尾,
+#                两边列定义同源)。库里没有那两张表时跳过加列 (同 v80)。
+#                无播种数据, 不回填: 存量派发 budget_usd 为空 (读取时按当前设置)、
+#                plan_rev 与 step_seq 为 0。
+#                幂等: CREATE TABLE / INDEX IF NOT EXISTS + 探列, 重放结果不变。
+#                纯增量: 回退 v80 时旧代码不读不写三张新表, 多出的八列经 `SELECT *` +
+#                `dict(row)` 读出也不报错。要清干净再 `DROP TABLE matter_plan_step;
+#                DROP TABLE matter_item_dep; DROP TABLE agent_job_cost;`;
+#                `assistant.proactive.v1` 里的 task_budget_usd / task_daily_budget_usd 两个
+#                键不用手删 (v80 非严格读只取已知键, 第一次保存就会去掉)。八列的
+#                `ALTER TABLE … DROP COLUMN` 要 SQLite 3.35+, 不支持时留着无害。
 
 
 def run_migrations(
@@ -3742,4 +3767,32 @@ def run_migrations(
                 cursor.execute("ALTER TABLE matter_item ADD COLUMN found_by TEXT NULL")
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v80 migration (proactive): {exc}") from exc
+    # === v81: 编排（事项重构阶段 3）===
+    # 语义 / 回滚见 DB_VERSION 注记与 ORCHESTRATION_TABLE_DDLS 头注。
+    if current_version < 81:
+        try:
+            for ddl in ORCHESTRATION_TABLE_DDLS:
+                cursor.execute(ddl)
+            has_step_table = False
+            for table, columns in (
+                ("matter_item_dispatch", MATTER_ITEM_DISPATCH_V81_COLUMNS),
+                ("matter_step", MATTER_STEP_V81_COLUMNS),
+            ):
+                existing = {
+                    row[1] for row in cursor.execute(f"PRAGMA table_info({table})").fetchall()
+                }
+                # 空集 = 库里没有这张表 (只建了邮件表的最小库), 就没有列可加, 同 v80。
+                if not existing:
+                    continue
+                if table == "matter_step":
+                    has_step_table = True
+                for name, definition in columns:
+                    if name not in existing:
+                        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+            for ddl in ORCHESTRATION_INDEX_DDLS:
+                if ddl == MATTER_STEP_PLAN_INDEX_DDL and not has_step_table:
+                    continue
+                cursor.execute(ddl)
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v81 migration (orchestration): {exc}") from exc
     return True

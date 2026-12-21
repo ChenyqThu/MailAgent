@@ -693,6 +693,11 @@
       "item_dispatch_failed_plain": "这次派发失败了",
       "item_dispatch_settled": "采纳了这次派发的交付",
       "item_dispatch_settled_rejected": "驳回了这次派发的交付",
+      "item_dispatch_resumed": "继续了这次派发（第 {attempt} 轮）",
+      "item_dispatch_resumed_plain": "继续了这次派发",
+      "item_dispatch_resumed_with_budget": "追加 {amount} 美元预算，继续了这次派发（第 {attempt} 轮）",
+      "item_dep_added": "给这条行动项加了一个前置任务",
+      "item_dep_removed": "解除了这条行动项的一个前置任务",
       "relation_added": "关联了事项{title}",
       "relation_added_plain": "关联了另一个事项",
       "relation_updated": "更新了事项之间的关联",
@@ -1536,7 +1541,10 @@
       "item_dispatch_canceled": "取消派发",
       "item_dispatch_delivered": "派发有了交付",
       "item_dispatch_failed": "派发失败",
-      "item_dispatch_settled": "派发交付已评审"
+      "item_dispatch_settled": "派发交付已评审",
+      "item_dispatch_resumed": "继续派发",
+      "item_dep_added": "添加前置任务",
+      "item_dep_removed": "解除前置任务"
     },
     "eventActor": {
       "user": "你",
@@ -1568,7 +1576,11 @@
       "childNotFound": "要修改的内容已经不存在，可能刚被删除。",
       "matterNotFound": "这个事项已经不存在，可能刚被删除。",
       "invalidState": "它的状态已经变了，不能再执行这一步。请按最新状态操作。",
-      "dispatchActive": "这条行动项已经有一轮派发在进行。请等它结束，或先取消它。"
+      "dispatchActive": "这条行动项已经有一轮派发在进行。请等它结束，或先取消它。",
+      "depBlocked": "这条行动项还有前置任务没完成，前置完成后才能开始。",
+      "depCycle": "这样加会让任务之间互相等待，没有加上。",
+      "budgetTask": "这个任务已经花到费用上限，追加预算后才能继续。",
+      "budgetDaily": "今天的任务预算已经用完。明天 0 点后可以继续，或在设置里调高每日总额。"
     },
     "toast": {
       "saveFailed": "事项更新失败",

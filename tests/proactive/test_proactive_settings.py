@@ -50,6 +50,8 @@ def test_defaults_match_contract_table():
         "quiet_end": "08:00",
         "brief_time": "08:30",
         "check_in_interval_min": 150,
+        "task_budget_usd": 3,
+        "task_daily_budget_usd": 30,
     }
 
 

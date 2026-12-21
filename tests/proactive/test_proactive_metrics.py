@@ -187,6 +187,7 @@ def test_status_reports_budget_triage_notifications_and_brief(db):
         },
         "brief": {"run_id": brief, "generated_at_ms": at("08:31")},
         "next_check_in_at_ms": at("11:30"),
+        "task_budget": {"limit_usd": 30.0, "spent_usd": 0.0},
     }
     json.dumps(data)
 

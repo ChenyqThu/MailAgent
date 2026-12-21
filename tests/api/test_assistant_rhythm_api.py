@@ -127,7 +127,7 @@ def test_status_shape(env):
     data = env.http.get("/api/assistant/status").json()["data"]
     assert set(data) == {
         "paused", "timezone", "local_day", "zone", "budget", "notifications", "triage", "brief",
-        "next_check_in_at_ms",
+        "next_check_in_at_ms", "task_budget",
     }
     assert (data["timezone"], data["local_day"]) == ("UTC", _today_utc())
     assert data["budget"]["limit_usd"] == 20.0 and data["notifications"] == {"limit": 6, "sent": 0}

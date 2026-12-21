@@ -43,6 +43,7 @@ from src.matters.models import (
     MatterStatus,
     MatterTagColor,
     MatterOwnerChoice,
+    MatterPlanStepState,
     MatterSuggestionFoundBy,
     MatterSuggestionKind,
     MatterSuggestionSourceKind,
@@ -50,12 +51,17 @@ from src.matters.models import (
     MatterTagShape,
     MatterUpdateReviewStatus,
     MatterUrgencyHint,
+    PLAN_GOAL_MAX,
+    PLAN_STEP_NOTE_MAX,
+    PLAN_STEP_TITLE_MAX,
     sql_check_clause,
 )
 # 统一执行台账的两个值域单源 (零依赖叶子, 见该模块头注): agent_run_log 的 status
 # CHECK 与 agent_run_step 的 kind CHECK 引它们, 不手抄字符串。反向 import
 # (run_log → sync_store) 是循环, 故表 DDL 归本文件、读写归那边。
 from src.agents.run_log import AGENT_RUN_LOG_STATUS_VALUES, AGENT_RUN_STEP_KINDS
+# agent_job_cost 的来源值域单源 (零依赖叶子, 同 proactive_run 的写法)。
+from src.agents.cost_models import AGENT_JOB_COST_SOURCES
 from src.contacts.taxonomy import (
     CONTACT_FUNCTION_VALUES,
     CONTACT_GENDER_VALUES,
@@ -822,6 +828,28 @@ MATTER_PROGRESS_INDEX_DDLS = (
 #   ended_at       **终态判据**: done / failed / canceled 三态写它。partial unique 只拦
 #                  `ended_at IS NULL` 的行 ⇒ 终态后同一条行动项可以再派。
 #   全部时间列是 epoch **毫秒** (matters 域全域单位, 三道门 fail-closed, 秒值恒拒)。
+#
+# v81 (阶段 3 编排) 在表尾加的五列, 语义见阶段 3 契约 3.3:
+#   budget_usd       每任务费用上限, 派发时从设置冻结; 存量行为空 = 读取时按当前设置。
+#   plan_goal        计划目标 (模型文字, 不可信)。
+#   plan_rev         计划被接受的次数。
+#   step_seq / step_seq_job_id  本轮已分配的最大事件序号, 和它属于哪一轮。
+# 🔴 列定义只写在 `MATTER_ITEM_DISPATCH_V81_COLUMNS` 一处: 新库经 v71 块建表时拼进表尾,
+# 老库经 v81 块逐列 ALTER, 两边拿到的列定义一字不差。
+MATTER_ITEM_DISPATCH_V81_COLUMNS = (
+    ("budget_usd", "REAL NULL CHECK (budget_usd IS NULL OR budget_usd > 0)"),
+    ("plan_goal", f"TEXT NULL CHECK (plan_goal IS NULL OR length(plan_goal) <= {PLAN_GOAL_MAX})"),
+    ("plan_rev", "INTEGER NOT NULL DEFAULT 0 CHECK (plan_rev >= 0)"),
+    ("step_seq", "INTEGER NOT NULL DEFAULT 0 CHECK (step_seq >= 0)"),
+    ("step_seq_job_id", "INTEGER NULL"),
+)
+
+
+def _column_defs(columns) -> str:
+    """把 ``(列名, 列定义)`` 拼成建表语句里的若干行 (缩进对齐表内其他列)。"""
+    return ",\n        ".join(f"{name} {definition}" for name, definition in columns)
+
+
 MATTER_ITEM_DISPATCH_TABLE_DDLS = (
     f"""CREATE TABLE IF NOT EXISTS matter_item_dispatch (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -845,7 +873,8 @@ MATTER_ITEM_DISPATCH_TABLE_DDLS = (
         delivered_at INTEGER NULL,
         ended_at INTEGER NULL,
         created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        {_column_defs(MATTER_ITEM_DISPATCH_V81_COLUMNS)}
     )""",
 )
 
@@ -958,8 +987,23 @@ AGENT_RUN_LOG_INDEX_DDLS = (
 #   start_seq / end_seq  开始 / 结束写入时分配的最后一个序号 (一轮内连续, 后端分配)。
 #   started_at / ended_at  后端收到时的时刻; duration_ms 是 Gateway 测得的耗时。
 #   全部时间列是 epoch **毫秒** (事项域统一单位)。
+#
+# v81 (阶段 3 编排) 在表尾加的三列, 语义见阶段 3 契约 3.4:
+#   plan_step_id    归到哪个计划步骤 (`matter_plan_step.id`); 不挂外键, 两张表都随派发级联删除。
+#   parent_call_id  子循环里的调用属于哪一次 `run_subtasks`。
+#   live            可实时观看的调用 (browser / computer)。
+# 🔴 列定义只写在 `MATTER_STEP_V81_COLUMNS` 一处, 理由同 `MATTER_ITEM_DISPATCH_V81_COLUMNS`。
+MATTER_STEP_V81_COLUMNS = (
+    ("plan_step_id", "INTEGER NULL"),
+    (
+        "parent_call_id",
+        "TEXT NULL CHECK (parent_call_id IS NULL OR length(parent_call_id) BETWEEN 1 AND 128)",
+    ),
+    ("live", "TEXT NULL CHECK (live IS NULL OR live IN ('browser','computer'))"),
+)
+
 MATTER_STEP_TABLE_DDLS = (
-    """CREATE TABLE IF NOT EXISTS matter_step (
+    f"""CREATE TABLE IF NOT EXISTS matter_step (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         matter_id INTEGER NOT NULL REFERENCES matter(id) ON DELETE CASCADE,
         item_id INTEGER NULL REFERENCES matter_item(id) ON DELETE CASCADE,
@@ -974,7 +1018,8 @@ MATTER_STEP_TABLE_DDLS = (
         started_at INTEGER NOT NULL,
         ended_at INTEGER NULL,
         duration_ms INTEGER NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        {_column_defs(MATTER_STEP_V81_COLUMNS)}
     )""",
 )
 
@@ -1103,6 +1148,85 @@ PROACTIVE_INDEX_DDLS = (
     "CREATE INDEX IF NOT EXISTS idx_proactive_run_day ON proactive_run(local_day, kind)",
     "CREATE INDEX IF NOT EXISTS idx_proactive_run_kind_time "
     "ON proactive_run(kind, started_at DESC)",
+)
+
+
+# ==================== 编排 DDL (v81) ====================
+# 阶段 3 契约第 3 节。三张表:
+#   matter_plan_step  行动项运行的计划步骤, 按派发存、跨轮保留 (检查点和事项页都读它)。
+#                     标题、结论都是模型文字, 不可信; 对外编号是 `p{id}`。
+#   matter_item_dep   同一事项里两条行动项的前置依赖; 解除是软删 (`deleted_at`)。
+#                     同事项、都是行动项、不成环由服务层判。
+#   agent_job_cost    行动项运行的费用账本, 一个任务号一行; 本地日按设置时区。
+#                     matter_id / dispatch_id 不挂外键: 事项删了当天的花费照样算数。
+# 建表顺序 = 契约 3.9 给的顺序。全部时间列是 epoch 毫秒。
+#
+# 🔴 独立成组, 不进 MATTER_* 任何老组, 本组只从 v81 块执行 —— 理由同
+# AGENT_RUN_LOG_TABLE_DDLS 头注 (v52 教训)。
+# 🔴 两张 matter_* 表以 matter 开头, 自动受事项表写入闸约束 (只许 src/matters/ 写);
+# agent_job_cost 只经 src/agents/cost_ledger.py 写。
+ORCHESTRATION_TABLE_DDLS = (
+    f"""CREATE TABLE IF NOT EXISTS matter_plan_step (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        matter_id INTEGER NOT NULL REFERENCES matter(id) ON DELETE CASCADE,
+        dispatch_id INTEGER NOT NULL REFERENCES matter_item_dispatch(id) ON DELETE CASCADE,
+        step_key TEXT NOT NULL CHECK (length(step_key) BETWEEN 1 AND 64),
+        title TEXT NOT NULL CHECK (length(trim(title)) > 0 AND length(title) <= {PLAN_STEP_TITLE_MAX}),
+        position INTEGER NOT NULL CHECK (position >= 0),
+        state TEXT NOT NULL CHECK (state {sql_check_clause(MatterPlanStepState)}),
+        note TEXT NULL CHECK (note IS NULL OR length(note) <= {PLAN_STEP_NOTE_MAX}),
+        side_effect INTEGER NOT NULL DEFAULT 0 CHECK (side_effect IN (0, 1)),
+        created_job_id INTEGER NOT NULL,
+        updated_job_id INTEGER NOT NULL,
+        started_at INTEGER NULL,
+        ended_at INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS matter_item_dep (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        matter_id INTEGER NOT NULL REFERENCES matter(id) ON DELETE CASCADE,
+        item_id INTEGER NOT NULL REFERENCES matter_item(id) ON DELETE CASCADE,
+        depends_on_item_id INTEGER NOT NULL REFERENCES matter_item(id) ON DELETE CASCADE,
+        created_by_kind TEXT NOT NULL CHECK (created_by_kind {sql_check_clause(MatterActorKind)}),
+        created_by_id TEXT NULL,
+        created_at INTEGER NOT NULL,
+        deleted_at INTEGER NULL,
+        CHECK (item_id <> depends_on_item_id)
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS agent_job_cost (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL UNIQUE,
+        matter_id INTEGER NOT NULL,
+        dispatch_id INTEGER NOT NULL,
+        local_day TEXT NOT NULL CHECK (length(local_day) = 10),
+        model TEXT NULL,
+        cost_usd REAL NOT NULL CHECK (cost_usd >= 0),
+        cost_source TEXT NOT NULL CHECK (cost_source {sql_check_clause(AGENT_JOB_COST_SOURCES)}),
+        created_at INTEGER NOT NULL
+    )""",
+)
+
+#: 建在 matter_step 上: 库里没有这张表时 v81 块跳过它 (同跳过加列)。
+MATTER_STEP_PLAN_INDEX_DDL = (
+    "CREATE INDEX IF NOT EXISTS idx_matter_step_plan "
+    "ON matter_step(plan_step_id) WHERE plan_step_id IS NOT NULL"
+)
+
+ORCHESTRATION_INDEX_DDLS = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_matter_plan_step_key "
+    "ON matter_plan_step(dispatch_id, step_key)",
+    "CREATE INDEX IF NOT EXISTS idx_matter_plan_step_order "
+    "ON matter_plan_step(dispatch_id, position)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_matter_item_dep_live "
+    "ON matter_item_dep(item_id, depends_on_item_id) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_matter_item_dep_upstream "
+    "ON matter_item_dep(depends_on_item_id) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_matter_item_dep_matter "
+    "ON matter_item_dep(matter_id) WHERE deleted_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_agent_job_cost_day ON agent_job_cost(local_day)",
+    "CREATE INDEX IF NOT EXISTS idx_agent_job_cost_dispatch ON agent_job_cost(dispatch_id)",
+    MATTER_STEP_PLAN_INDEX_DDL,
 )
 
 

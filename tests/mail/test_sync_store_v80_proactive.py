@@ -118,8 +118,8 @@ def _seed_item(path, *, owner_kind: str | None = None) -> tuple[str, int]:
 def test_v80_fresh_database_has_tables_indexes_and_found_by(tmp_path):
     path = tmp_path / "sync.db"
     store = SyncStore(str(path))
-    assert store.DB_VERSION == 80
-    assert _version(path) == 80
+    assert store.DB_VERSION >= 80
+    assert _version(path) == SyncStore.DB_VERSION
     for table, columns in EXPECTED_COLUMNS.items():
         assert _columns(path, table) == columns, table
     assert _indexes(path) == EXPECTED_INDEXES
@@ -136,7 +136,7 @@ def test_v79_with_items_upgrades_in_place_without_backfill(tmp_path):
 
     SyncStore(str(path))
 
-    assert _version(path) == 80
+    assert _version(path) == SyncStore.DB_VERSION
     for table, columns in EXPECTED_COLUMNS.items():
         assert _columns(path, table) == columns, table
     assert _indexes(path) == EXPECTED_INDEXES
@@ -162,7 +162,7 @@ def test_v80_block_replays_idempotently(tmp_path):
     SyncStore(str(path))
     SyncStore(str(path))
 
-    assert _version(path) == 80
+    assert _version(path) == SyncStore.DB_VERSION
     for table, columns in EXPECTED_COLUMNS.items():
         assert _columns(path, table) == columns, table
     assert _indexes(path) == EXPECTED_INDEXES

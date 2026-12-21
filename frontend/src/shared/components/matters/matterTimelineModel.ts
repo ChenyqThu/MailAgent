@@ -848,6 +848,19 @@ function narrateEventText(
       return say(
         payload.accepted === false ? 'item_dispatch_settled_rejected' : 'item_dispatch_settled'
       )
+    case 'item_dispatch_resumed': {
+      // 受阻或结果未知之后「继续」同一条派发（阶段 3）。追加了预算时把数说出来。
+      const attempt = readCount(payload, 'attempt')
+      const extra = payload.extra_budget_usd
+      if (attempt === null || attempt <= 0) return say('item_dispatch_resumed_plain')
+      return typeof extra === 'number' && Number.isFinite(extra) && extra > 0
+        ? say('item_dispatch_resumed_with_budget', { attempt, amount: extra })
+        : say('item_dispatch_resumed', { attempt })
+    }
+    // 依赖的载荷只有编号（`dep_id`、`depends_on_item_id`），没有标题可叙述。
+    case 'item_dep_added':
+    case 'item_dep_removed':
+      return say(event.kind)
 
     /* ---- 事项间关联 ---- */
     case 'relation_added': {

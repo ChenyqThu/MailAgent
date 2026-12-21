@@ -1,4 +1,4 @@
-"""助手主动层的设置（契约 8.1、8.2）。
+"""助手主动层的设置（契约 8.1、8.2；任务预算两项见阶段 3 契约 3.7）。
 
 存在 ``sync_store.db`` 的 ``sync_state['assistant.proactive.v1']``，写法照
 ``src/notify/prefs.py``：不建表、不加环境变量，每次读一次连接，改设置不用重启。
@@ -33,10 +33,19 @@ DEFAULT_PROACTIVE_SETTINGS: Dict[str, Any] = {
     "quiet_end": "08:00",
     "brief_time": "08:30",
     "check_in_interval_min": 150,
+    # 阶段 3：行动项运行的每任务上限和任务每日总额，和上面的主动预算分开算。
+    "task_budget_usd": 3.0,
+    "task_daily_budget_usd": 30.0,
 }
 
 _BOOL_KEYS = ("paused", "quiet_enabled")
 _HHMM_KEYS = ("work_start", "work_end", "quiet_start", "quiet_end", "brief_time")
+#: 金额类设置的取值范围（美元），步长都是 0.5。
+_USD_RANGES = {
+    "daily_budget_usd": (0.5, 500),
+    "task_budget_usd": (0.5, 100),
+    "task_daily_budget_usd": (1, 500),
+}
 
 # 中转会把档位写进型号（如 claude-opus-5[1m]，见 modelCatalog/lookup.ts），只挡空白、控制字符和非 ASCII。
 _MODEL_RE = re.compile(r"[\x21-\x7e]{1,128}")
@@ -113,10 +122,11 @@ def sanitize_proactive_settings(
             "must be 1-128 visible ASCII chars (0x21-0x7E)",
         )
 
-    if "daily_budget_usd" in raw:
-        v = raw["daily_budget_usd"]
-        ok = _is_number(v) and 0.5 <= v <= 500 and float(v * 2).is_integer()
-        take("daily_budget_usd", ok, float(v) if ok else v, "must be 0.5-500 in steps of 0.5")
+    for k, (low, high) in _USD_RANGES.items():
+        if k in raw:
+            v = raw[k]
+            ok = _is_number(v) and low <= v <= high and float(v * 2).is_integer()
+            take(k, ok, float(v) if ok else v, f"must be {low:g}-{high:g} in steps of 0.5")
 
     if "daily_notification_limit" in raw:
         v = raw["daily_notification_limit"]

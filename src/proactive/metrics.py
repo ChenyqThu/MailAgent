@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Mapping, Optional, Union
 
+from src.agents import cost_ledger
 from src.proactive import runs
 from src.proactive.clock import check_in_slots, local_day, settings_zone, zone_state
 from src.proactive.deliver import count_sent, day_bounds_ms
@@ -50,7 +51,8 @@ def _queued_intakes(db_path: DbPath) -> int:
 
 
 def build_status(db_path: DbPath, settings: Mapping[str, Any], *, now_ms: int) -> dict[str, Any]:
-    """`ProactiveStatusData`。``failed_today`` 数的是当天失败的分诊调用次数。"""
+    """`ProactiveStatusData`。``failed_today`` 数的是当天失败的分诊调用次数；``task_budget`` 是
+    行动项运行的任务每日总额和当天已花（阶段 3 契约 8.8），和主动预算 ``budget`` 分开。"""
     day = local_day(now_ms, settings_zone(settings))
     summary = runs.triage_day_summary(db_path, day)
     last = runs.latest_run(db_path, "triage")
@@ -83,6 +85,10 @@ def build_status(db_path: DbPath, settings: Mapping[str, Any], *, now_ms: int) -
             "generated_at_ms": brief["finished_at"] if brief_ok else None,
         },
         "next_check_in_at_ms": next_check_in_at(now_ms, settings),
+        "task_budget": {
+            "limit_usd": float(settings["task_daily_budget_usd"]),
+            "spent_usd": cost_ledger.spent_today_usd(db_path, day),
+        },
     }
 
 

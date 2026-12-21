@@ -20,8 +20,11 @@ EXPECTED_COLUMNS = {
     "id", "matter_id", "item_id", "dispatch_id", "job_id", "call_id", "tool_name",
     "caption", "state", "start_seq", "end_seq", "started_at", "ended_at",
     "duration_ms", "created_at",
+    # v81 在表尾加的三列（规范 DDL 带上，新库和从 v78 升上来的库都有）。
+    "plan_step_id", "parent_call_id", "live",
 }
-EXPECTED_INDEXES = {"uq_matter_step_call", "idx_matter_step_round"}
+# idx_matter_step_plan 是 v81 建的。
+EXPECTED_INDEXES = {"uq_matter_step_call", "idx_matter_step_round", "idx_matter_step_plan"}
 
 
 def _columns(path) -> set:

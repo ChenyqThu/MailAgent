@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from src.agents import cost_models
 from src.api.routers import chat
 from src.api.routers.matters import MatterPatchWithScheduleRequest
 from src.api.schemas.matters import MatterCreateRequest, MatterProposalNewResource
@@ -50,6 +51,8 @@ ENUMS = (
     models.MatterSuggestionFoundBy,
     models.MatterSuggestionSourceKind,
     models.MatterOwnerChoice,
+    # 编排（v81，阶段 3 契约 3.8）：计划步骤存的状态。
+    models.MatterPlanStepState,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,6 +61,7 @@ MATTER_TS = ROOT / "frontend/src/shared/api/types/matter.ts"
 EFFORT_TIERS_TS = ROOT / "frontend/src/shared/modelCatalog/effortTiers.ts"
 GATEWAY_SCHEMAS_TS = ROOT / "frontend/src/ai-gateway/tools/schema_parts/matters.ts"
 GATEWAY_MATTER_TOOLS_TS = ROOT / "frontend/src/ai-gateway/tools/matters.ts"
+GATEWAY_OPS_SCHEMAS_TS = ROOT / "frontend/src/ai-gateway/tools/schema_parts/ops.ts"
 
 TS_ARRAYS = {
     "MATTER_STATUSES": models.MATTER_STATUSES,
@@ -255,13 +259,15 @@ def test_python_values_equal_sql_check_value_sets():
     # 🔴 `matter_progress`（v70）与 `matter_item_dispatch`（v71）的 DDL **有意**独立成组
     # （v52 教训：新表/新索引混进被老版本整组重放的 MATTER_TABLE_DDLS = 给每个中间版本各加
     # 一个炸点）。闸要覆盖它们，就得把三组都拼上，否则那两张表的 CHECK 漂了这里照样绿。
-    # v80 的主动发现三张表同理独立成组（`PROACTIVE_TABLE_DDLS`），一并拼上。
+    # v80 的主动发现三张表同理独立成组（`PROACTIVE_TABLE_DDLS`），一并拼上；v81 的编排三张表
+    # （`ORCHESTRATION_TABLE_DDLS`）也是。
     ddl = "\n".join(
         (
             *sync_store.MATTER_TABLE_DDLS,
             *sync_store.MATTER_PROGRESS_TABLE_DDLS,
             *sync_store.MATTER_ITEM_DISPATCH_TABLE_DDLS,
             *sync_store_schema.PROACTIVE_TABLE_DDLS,
+            *sync_store_schema.ORCHESTRATION_TABLE_DDLS,
         )
     )
     for enum_type in ENUMS:
@@ -280,6 +286,20 @@ def test_python_values_equal_sql_check_value_sets():
         assert models.sql_check_clause(values) in ddl, (
             f"proactive_run DDL missing canonical CHECK for {values}"
         )
+    # `agent_job_cost` 的来源值域单源在零依赖叶子 `src/agents/cost_models.py`。
+    assert models.sql_check_clause(cost_models.AGENT_JOB_COST_SOURCES) in ddl, (
+        "agent_job_cost DDL missing canonical CHECK for its cost sources"
+    )
+
+
+def test_plan_model_status_mirrors_the_gateway_plan_step_statuses():
+    """`plan_update` 的步骤状态（Gateway `PLAN_STEP_STATUSES`）是模型报上来的说法，后端按
+    `MatterPlanModelStatus` 收（阶段 3 契约 3.8）。两边漂了，计划上报就会被整份拒掉或错映射。"""
+    extracted = ts_const_string_array(GATEWAY_OPS_SCHEMAS_TS, "PLAN_STEP_STATUSES")
+    canonical = tuple(member.value for member in models.MatterPlanModelStatus)
+    assert extracted == canonical, (
+        f"PLAN_STEP_STATUSES 漂移: TS={extracted!r} Python={canonical!r}"
+    )
 
 
 def test_typescript_enum_mirrors_equal_python_canonical_values():

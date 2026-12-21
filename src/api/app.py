@@ -231,6 +231,11 @@ ERROR_CODE_TO_HTTP: dict[str, int] = {
     "E_UPDATE_ALREADY_REVIEWED": 409,
     "E_RUN_ACTIVE": 409,
     "E_DISPATCH_ACTIVE": 409,  # Matters 批次 3: 一条行动项同时只有一次活跃派发
+    # 事项重构阶段 3: 前置任务没完成 / 加依赖会成环; 每任务上限 / 任务每日总额已用尽
+    "E_DEP_BLOCKED": 409,
+    "E_DEP_CYCLE": 409,
+    "E_BUDGET_TASK": 409,
+    "E_BUDGET_DAILY": 409,
     "E_RESOURCE_IDENTITY_CONFLICT": 409,
     "E_DEPENDENCY_EXISTS": 409,
     "E_PROPOSAL_EXISTS": 409,  # Matters P4: 每 run 至多一个提案

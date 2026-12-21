@@ -361,6 +361,32 @@ class MatterOwnerChoice(StrEnum):
     AGENT = "agent"
 
 
+# ── 编排（阶段 3 契约 3.2、3.8）：行动项运行的计划步骤 `matter_plan_step` ──
+
+
+class MatterPlanStepState(StrEnum):
+    """计划步骤存在库里的状态。读取时再映射成界面上的说法（契约 5.5）。"""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    BLOCKED = "blocked"
+    UNAVAILABLE = "unavailable"
+    #: 新计划里不再有这一步（还没做完的才会被丢弃）。
+    DROPPED = "dropped"
+
+
+class MatterPlanModelStatus(StrEnum):
+    """模型经 `plan_update` 报上来的步骤状态。🔴 是 Gateway 里 TS `PLAN_STEP_STATUSES`
+    （`ai-gateway/tools/schema_parts/ops.ts`）的镜像，两边由一致性测试锁住。"""
+
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    DONE = "done"
+    BLOCKED = "blocked"
+    UNAVAILABLE = "unavailable"
+
+
 EnumValues: TypeAlias = type[StrEnum] | Iterable[str]
 
 
@@ -388,6 +414,16 @@ MATTER_ITEM_DISPATCH_DEFAULT_PROFILE = MatterItemExecProfile.PROPOSE_ONLY
 #: owner 回答反问的长度护栏。与 `MATTER_PROGRESS_BODY_MAX_CHARS` 同量级 —— 回答要能把
 #: 一件事说清楚（贴一段邮件原文很常见），但不该变成无界输入。
 MATTER_ITEM_DISPATCH_ANSWER_MAX_CHARS = 4000
+#: 行动项运行里带副作用的工具：本轮开始了却没确认结束的调用会让这一轮归「结果未知」
+#: （契约 10.1）。🔴 Gateway 的步骤上报器（`stepReporter.ts`）有一份 TS 镜像，两边由一致性
+#: 测试锁住。
+SIDE_EFFECT_TOOL_NAMES = ("library_append", "computer_use_run")
+#: 一个派发的计划最多被接受多少次（契约 5.3）。
+PLAN_REV_LIMIT = 50
+#: 计划步骤标题、步骤结论、计划目标的长度上限；DDL 的 `CHECK` 引这三个数（契约 3.2、3.3）。
+PLAN_STEP_TITLE_MAX = 120
+PLAN_STEP_NOTE_MAX = 300
+PLAN_GOAL_MAX = 200
 MATTER_PROGRESS_KINDS = _values(MatterProgressKind)
 #: 进展主句 / 正文的长度护栏。主句与 item 标题同量级（一句话）；正文比 item 描述宽一档 ——
 #: 它承载的是「发生了什么」的完整叙述，被截断的进展等于把脉络讲一半。

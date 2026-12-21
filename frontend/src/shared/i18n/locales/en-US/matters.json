@@ -693,6 +693,11 @@
       "item_dispatch_failed_plain": "This dispatch failed",
       "item_dispatch_settled": "Accepted what this dispatch delivered",
       "item_dispatch_settled_rejected": "Rejected what this dispatch delivered",
+      "item_dispatch_resumed": "Resumed this dispatch (round {attempt})",
+      "item_dispatch_resumed_plain": "Resumed this dispatch",
+      "item_dispatch_resumed_with_budget": "Added {amount} USD of budget and resumed this dispatch (round {attempt})",
+      "item_dep_added": "Added a prerequisite task to this action item",
+      "item_dep_removed": "Removed a prerequisite task from this action item",
       "relation_added": "Linked the matter {title}",
       "relation_added_plain": "Linked another matter",
       "relation_updated": "Updated a link between matters",
@@ -1536,7 +1541,10 @@
       "item_dispatch_canceled": "Dispatch cancelled",
       "item_dispatch_delivered": "Dispatch delivered",
       "item_dispatch_failed": "Dispatch failed",
-      "item_dispatch_settled": "Dispatch delivery reviewed"
+      "item_dispatch_settled": "Dispatch delivery reviewed",
+      "item_dispatch_resumed": "Dispatch resumed",
+      "item_dep_added": "Prerequisite task added",
+      "item_dep_removed": "Prerequisite task removed"
     },
     "eventActor": {
       "user": "You",
@@ -1568,7 +1576,11 @@
       "childNotFound": "The item you changed no longer exists. It may have just been deleted.",
       "matterNotFound": "This matter no longer exists. It may have just been deleted.",
       "invalidState": "Its status has changed, so this step no longer applies. Check the latest status first.",
-      "dispatchActive": "This item already has a dispatch running. Wait for it to finish or cancel it first."
+      "dispatchActive": "This item already has a dispatch running. Wait for it to finish or cancel it first.",
+      "depBlocked": "This action item has prerequisite tasks that aren't done yet. It can start once they're done.",
+      "depCycle": "Adding this would make the tasks wait on each other, so it wasn't added.",
+      "budgetTask": "This task has reached its cost limit. Add more budget to continue.",
+      "budgetDaily": "Today's task budget is used up. It can continue after midnight, or raise the daily limit in Settings."
     },
     "toast": {
       "saveFailed": "Could not update matter",

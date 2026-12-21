@@ -166,7 +166,13 @@ const KIND_FIXTURES: Record<string, Partial<MatterEvent>> = {
     source: 'agent_run',
     payload: { dispatch_id: 8, code: 'no_report', attempt: 1 }
   },
-  item_dispatch_settled: { payload: { dispatch_id: 8, update_id: 12, accepted: true } }
+  item_dispatch_settled: { payload: { dispatch_id: 8, update_id: 12, accepted: true } },
+  // 阶段 3（编排）：继续一条受阻的派发；行动项之间的前置依赖（载荷只有编号）。
+  item_dispatch_resumed: {
+    payload: { dispatch_id: 8, attempt: 3, from_class: 'truncated', extra_budget_usd: 1.5 }
+  },
+  item_dep_added: { payload: { dep_id: 4, depends_on_item_id: 21 } },
+  item_dep_removed: { payload: { dep_id: 4, depends_on_item_id: 21 } }
 }
 
 beforeAll(async () => {
@@ -218,6 +224,21 @@ describe('narrateEvent — 每种 kind 都有真句子', () => {
 })
 
 describe('叙述句的具体形态', () => {
+  it('继续派发：追加了预算时说出金额，没有轮次时退到不带数的句子', () => {
+    const resumed = (payload: Record<string, unknown>): string =>
+      narrateEvent(ev({ kind: 'item_dispatch_resumed', payload }), t).text
+    expect(resumed({ dispatch_id: 8, attempt: 3, from_class: 'truncated' })).toBe(
+      '继续了这次派发（第 3 轮）'
+    )
+    expect(resumed({ dispatch_id: 8, attempt: 3, extra_budget_usd: 1.5 })).toBe(
+      '追加 1.5 美元预算，继续了这次派发（第 3 轮）'
+    )
+    expect(resumed({ dispatch_id: 8, attempt: 3, extra_budget_usd: 0 })).toBe(
+      '继续了这次派发（第 3 轮）'
+    )
+    expect(resumed({ dispatch_id: 8 })).toBe('继续了这次派发')
+  })
+
   it('多字段变更压成一句，不是两行拼接', () => {
     const sentence = narrateEvent(
       ev({

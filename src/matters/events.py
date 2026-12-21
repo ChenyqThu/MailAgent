@@ -66,6 +66,11 @@ ITEM_DISPATCH_CANCELED = "item_dispatch_canceled"
 ITEM_DISPATCH_DELIVERED = "item_dispatch_delivered"
 ITEM_DISPATCH_FAILED = "item_dispatch_failed"
 ITEM_DISPATCH_SETTLED = "item_dispatch_settled"
+# 阶段 3（编排）：受阻或结果未知的派发被「继续」（同一条派发回到排队）；同一事项里两条
+# 行动项之间的前置依赖。`item_id` 是被继续的行动项 / 后置的那一条。
+ITEM_DISPATCH_RESUMED = "item_dispatch_resumed"
+ITEM_DEP_ADDED = "item_dep_added"
+ITEM_DEP_REMOVED = "item_dep_removed"
 
 MATTER_EVENT_KINDS = (
     MATTER_CREATED,
@@ -117,4 +122,7 @@ MATTER_EVENT_KINDS = (
     ITEM_DISPATCH_DELIVERED,
     ITEM_DISPATCH_FAILED,
     ITEM_DISPATCH_SETTLED,
+    ITEM_DISPATCH_RESUMED,
+    ITEM_DEP_ADDED,
+    ITEM_DEP_REMOVED,
 )

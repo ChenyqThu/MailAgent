@@ -6797,6 +6797,8 @@ export interface ProactiveSettingsDto {
   quiet_end: string
   brief_time: string
   check_in_interval_min: number
+  task_budget_usd: number
+  task_daily_budget_usd: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeProactiveStatusData {
@@ -6819,6 +6821,7 @@ export interface ProactiveStatusData {
   triage: ProactiveTriageStatusDto
   brief: ProactiveBriefStatusDto
   next_check_in_at_ms: number | null
+  task_budget: TaskBudgetStatusDto
   [k: string]: unknown
 }
 export interface ProactiveBudgetStatusDto {
@@ -6844,6 +6847,14 @@ export interface ProactiveTriageStatusDto {
 export interface ProactiveBriefStatusDto {
   run_id: number | null
   generated_at_ms: number | null
+  [k: string]: unknown
+}
+/**
+ * 行动项运行的任务每日总额（阶段 3 契约 8.8），和主动预算分开。
+ */
+export interface TaskBudgetStatusDto {
+  limit_usd: number
+  spent_usd: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopePromptContentData {

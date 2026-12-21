@@ -29,4 +29,22 @@ describe('matterWriteErrorText', () => {
       expect(matterWriteErrorText(network, i18n.t)).toBe(describeError(network, i18n.t).message)
     }
   )
+
+  test.each(['zh-CN', 'en-US'])('%s：依赖和预算的四个码各有专门说法', async (lng) => {
+    await i18n.changeLanguage(lng)
+    const generic = describeError(coded('E_SOMETHING_NEW'), i18n.t).message
+    const texts = [
+      ['E_DEP_BLOCKED', 'matters.errors.depBlocked'],
+      ['E_DEP_CYCLE', 'matters.errors.depCycle'],
+      ['E_BUDGET_TASK', 'matters.errors.budgetTask'],
+      ['E_BUDGET_DAILY', 'matters.errors.budgetDaily']
+    ].map(([code, key]) => {
+      const text = matterWriteErrorText(coded(code), i18n.t)
+      expect(text).toBe(i18n.t(key))
+      expect(text).not.toBe(generic)
+      expect(text).not.toMatch(/E_[A-Z]|matter version changed|matters\./)
+      return text
+    })
+    expect(new Set(texts).size).toBe(texts.length)
+  })
 })

@@ -64,7 +64,9 @@ const SETTINGS: ProactiveSettingsDto = {
   quiet_start: '22:00',
   quiet_end: '08:00',
   brief_time: '08:30',
-  check_in_interval_min: 150
+  check_in_interval_min: 150,
+  task_budget_usd: 3,
+  task_daily_budget_usd: 30
 }
 
 function status(patch: Partial<ProactiveStatusData> = {}): ProactiveStatusData {
@@ -84,6 +86,7 @@ function status(patch: Partial<ProactiveStatusData> = {}): ProactiveStatusData {
     },
     brief: { run_id: 5, generated_at_ms: 1 },
     next_check_in_at_ms: null,
+    task_budget: { limit_usd: 30, spent_usd: 0 },
     ...patch
   }
 }

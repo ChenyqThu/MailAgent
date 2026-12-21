@@ -51,6 +51,7 @@ function status(patch: Partial<ProactiveStatusData> = {}): ProactiveStatusData {
     },
     brief: { run_id: null, generated_at_ms: null },
     next_check_in_at_ms: null,
+    task_budget: { limit_usd: 30, spent_usd: 0 },
     ...patch
   }
 }
