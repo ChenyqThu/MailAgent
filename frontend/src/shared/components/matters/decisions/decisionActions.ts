@@ -1,13 +1,19 @@
 // 决策牌堆的产品出口（阶段 1B 契约第 2 节）。只实现 answer 和 setAside，按卡片的
 // answer_via.route 调用读模型指向的现有事项接口；不新建接口。建议卡（matter_suggestion）
-// 调 /api/assistant 的三个出口（阶段 2 契约 10.2）。
+// 调 /api/assistant 的三个出口（阶段 2 契约 10.2）；确认关闭卡（matter_item_closure）调
+// item-closures 接口（阶段 6 契约 3.5）。
 //
 // 安全线：批准类卡片（approval_session）在这里没有任何请求路径，批准只能在会话页的现有审批卡上
 // 完成（S2）。失败只报给牌堆，不自动重试、不替用户再答一次。
 
 import type { QueryClient } from '@tanstack/react-query'
 
-import { declineSuggestion, laterSuggestion, startSuggestion } from '@shared/api/assistant'
+import {
+  answerItemClosures,
+  declineSuggestion,
+  laterSuggestion,
+  startSuggestion
+} from '@shared/api/assistant'
 import type { MattersApi } from '@shared/api/types/matter'
 import type {
   DecisionActions,
@@ -260,6 +266,19 @@ export function createDecisionActions({
       }
       case 'approval_session':
         return FAILED
+      case 'matter_item_closure': {
+        // 发的是牌面上列出的那几条；服务端逐条重新核对，不符合的进 skipped，部分被跳过仍算成功，
+        // 一条都没处理成时返回 E_INVALID_STATE（归为「已在别处处理」）
+        const items = card.dto?.close?.items
+        if (!items?.length) return FAILED
+        const decision =
+          choice.verb === 'accept' ? 'close' : choice.verb === 'decline' ? 'decline' : null
+        if (decision === null) return FAILED
+        return {
+          send: () => answerItemClosures(pid, decision, items),
+          refresh: () => refreshMatter(client, pid)
+        }
+      }
     }
   }
 
@@ -270,8 +289,8 @@ export function createDecisionActions({
     },
 
     async setAside(card) {
-      // 提醒改期、建议推到下一个简报时刻；其余三类的「放一边」不发请求（共享层契约 Q6 的
-      // 默认值，阶段 2 契约 4.4）
+      // 提醒改期、建议推到下一个简报时刻；其余几类（含确认关闭卡）的「放一边」不发请求
+      // （共享层契约 Q6 的默认值，阶段 2 契约 4.4，阶段 6 契约 3.4）
       const via = card.dto?.answer_via
       if (via?.route === 'matter_suggestion' && via.suggestion_id !== null) {
         const suggestionId = via.suggestion_id

@@ -1,12 +1,14 @@
 // 读模型条目（GET /api/decisions）到牌面视图模型（契约 3.3）。纯函数。
 // 阶段 1 只产出 review、reminder、answer、approve 四种卡，不填可选块，links 为空数组，
-// 来源入口只有 open 选项。阶段 2 加第五种 start（助手建议，阶段 2 契约 4.4）。
+// 来源入口只有 open 选项。阶段 2 加第五种 start（助手建议，阶段 2 契约 4.4），阶段 6 加第六种
+// close（确认关闭，阶段 6 契约 3.4）。
 //
 // S4：answerable 不是 yes 时，选项里只有 open（no）或 retry 和 open（unknown），
 // 没有任何作答类选项，freeText 为假。批准类的卡在阶段 1 不产出批准选项，主选项是打开
 // 现有审批卡（Q3 的默认值）。
 // S5：标题、问题、选项文字、事项名、工具名都来自不可信内容，这里只当作纯文本搬运。
 // 建议的 title、why、next_step、new_matter_title 是模型输出，同样只当纯文本（阶段 2 契约 S7）。
+// 确认关闭卡的行动项标题同样只当纯文本（阶段 6 契约 3.7）。
 
 import type { TFunction } from 'i18next'
 
@@ -55,8 +57,9 @@ function nonEmpty(lines: readonly string[]): string[] {
 }
 
 /**
- * 去来源的选项。事项页上：提醒卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
- * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在）
+ * 去来源的选项。事项页上：提醒卡、确认关闭卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
+ * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在）。
+ * 确认关闭卡有多条时叫「逐个看」：去事项页逐条标完成
  */
 function openOptions(
   dto: DecisionItemDto,
@@ -64,7 +67,7 @@ function openOptions(
   surface: DecisionSurface
 ): DecisionOptionModel[] {
   const onMatter = surface === 'matter'
-  if (onMatter && dto.kind === 'reminder') return []
+  if (onMatter && (dto.kind === 'reminder' || dto.kind === 'close')) return []
   if (dto.kind === 'start' && (onMatter || dto.start?.suggestion_kind !== 'task')) return []
   const key =
     dto.kind === 'approve'
@@ -73,7 +76,9 @@ function openOptions(
         ? onMatter
           ? 'decisions.option.reviewItems'
           : 'decisions.option.openReview'
-        : 'decisions.option.openMatter'
+        : dto.kind === 'close' && (dto.close?.items.length ?? 0) > 1
+          ? 'decisions.option.closeReview'
+          : 'decisions.option.openMatter'
   return [option('open', t(key), 'open', 'quiet')]
 }
 
@@ -197,6 +202,42 @@ function startFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface)
   }
 }
 
+/** 背景行最多列几条行动项标题，其余合成「还有 {m} 件」 */
+const CLOSE_CONTEXT_TITLES = 3
+
+/**
+ * 确认关闭卡（阶段 6 契约 3.4）。「关闭」发 accept、「不用了」发 decline；没有自由输入，
+ * 「放一边」走牌堆现有的本地移走
+ */
+function closeFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
+  const items = dto.close?.items ?? []
+  const one = items.length === 1
+  const rest = items.length - CLOSE_CONTEXT_TITLES
+  return {
+    title: one
+      ? t('decisions.close.titleOne', { title: items[0]!.item_title })
+      : t('decisions.close.titleMany', { count: items.length }),
+    context: one
+      ? [t('decisions.close.seen')]
+      : [
+          ...items.slice(0, CLOSE_CONTEXT_TITLES).map((item) => item.item_title),
+          ...(rest > 0 ? [t('decisions.close.more', { count: rest })] : [])
+        ],
+    options: [
+      option(
+        'close',
+        t(one ? 'decisions.option.close' : 'decisions.option.closeAll'),
+        'commit',
+        'default',
+        'accept'
+      ),
+      option('decline', t('decisions.option.closeDecline'), 'commit', 'quiet', 'decline'),
+      ...openOptions(dto, t, surface)
+    ],
+    recommendedId: 'close'
+  }
+}
+
 /** 建议卡的来源行按信号来源分三种 */
 const START_VIA_KEY: Readonly<
   Record<NonNullable<DecisionItemDto['start']>['source_kind'], string>
@@ -229,7 +270,9 @@ export function toDecisionCard(
           ? answerFace(dto, t)
           : dto.kind === 'start'
             ? startFace(dto, t, surface)
-            : approveFace(dto, t, opts)
+            : dto.kind === 'close'
+              ? closeFace(dto, t, surface)
+              : approveFace(dto, t, opts)
   const answerable = dto.answerable === 'yes'
   const reason = dto.answerable_reason
   const base = {

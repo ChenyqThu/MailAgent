@@ -210,8 +210,11 @@ export function useTodaySections(): TodaySectionsData {
     sections,
     byId,
     nextHardPoint: data.nextHardPoint,
-    // 建议卡（kind='start'）可以不理，不算「要拍板」（阶段 2 契约 9.3）
-    pendingDecisions: decisions.cards.filter((card) => card.kind !== 'start').length,
+    // 建议卡（kind='start'）可以不理，不算「要拍板」（阶段 2 契约 9.3）；确认关闭卡同理
+    // （阶段 6 契约 3.4）
+    pendingDecisions: decisions.cards.filter(
+      (card) => card.kind !== 'start' && card.kind !== 'close'
+    ).length,
     // 日历 / 报告 / 今日端点都是**补充**：它们还在路上时先把已有的几节铺出来，
     // 不整页转圈（首屏骨架由运行、派发和决策读模型决定）。
     isPending: base.isPending || decisions.isLoading,

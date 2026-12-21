@@ -14,7 +14,11 @@
       "startMe": "我来做",
       "startAgent": "交给助手",
       "decline": "不需要",
-      "later": "稍后"
+      "later": "稍后",
+      "close": "关闭",
+      "closeAll": "全部关闭",
+      "closeDecline": "不用了",
+      "closeReview": "逐个看"
     },
     "via": {
       "review": "助手提议的修改",
@@ -24,7 +28,8 @@
       "chatSession": "对话在等批准",
       "startEmail": "助手建议 · 来自邮件",
       "startTeams": "助手建议 · 来自 Teams 消息",
-      "startQuickAdd": "快速添加"
+      "startQuickAdd": "快速添加",
+      "close": "助手提议关闭"
     },
     "review": {
       "fallbackTitle": "助手提议了一份修改，等待审阅",
@@ -41,6 +46,12 @@
     "start": {
       "newMatter": "新事项：{title}",
       "nextStep": "下一步：{step}"
+    },
+    "close": {
+      "titleOne": "「{title}」可以关闭了吗？",
+      "titleMany": "这 {count} 件任务可以关闭了吗？",
+      "seen": "结果已经看过，之后没有新动静",
+      "more": "还有 {count} 件"
     },
     "open": {
       "noSession": "这次运行没有会话记录，打不开审批卡"

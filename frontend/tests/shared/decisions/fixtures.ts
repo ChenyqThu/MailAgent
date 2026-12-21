@@ -55,7 +55,8 @@ export const reviewDto: DecisionItemDto = {
   reminder: null,
   answer: null,
   approve: null,
-  start: null
+  start: null,
+  close: null
 }
 
 export const reminderDto: DecisionItemDto = {
@@ -84,7 +85,8 @@ export const reminderDto: DecisionItemDto = {
   },
   answer: null,
   approve: null,
-  start: null
+  start: null,
+  close: null
 }
 
 export const answerDto: DecisionItemDto = {
@@ -116,7 +118,8 @@ export const answerDto: DecisionItemDto = {
     executor_id: 'assistant'
   },
   approve: null,
-  start: null
+  start: null,
+  close: null
 }
 
 export const approveRunDto: DecisionItemDto = {
@@ -149,7 +152,8 @@ export const approveRunDto: DecisionItemDto = {
     session_title: null,
     session_origin: null
   },
-  start: null
+  start: null,
+  close: null
 }
 
 export const approveChatDto: DecisionItemDto = {
@@ -182,7 +186,8 @@ export const approveChatDto: DecisionItemDto = {
     session_title: '<b>整理报价</b>',
     session_origin: 'interactive'
   },
-  start: null
+  start: null,
+  close: null
 }
 
 /** Gateway 确认查不到这次审批：agent_run 留在 waiting，answerable='no'（读模型 Q1 选 A） */
@@ -249,7 +254,8 @@ export const startTaskDto: DecisionItemDto = {
     intake_count: 1,
     later_until_ms: null,
     created_at_ms: T0 - 1_800_000
-  }
+  },
+  close: null
 }
 
 /** 要新建事项的助手建议，来自 Teams，推荐「交给助手」 */
@@ -273,6 +279,39 @@ export const startMatterDto: DecisionItemDto = {
   }
 }
 
+/** 确认关闭卡：一件事项里四条看过结果、之后没动静的行动项（阶段 6 契约 3.3） */
+export const closeDto: DecisionItemDto = {
+  id: 'closure:MAT-0012:58',
+  kind: 'close',
+  bucket: 'waiting',
+  urgency: 'info',
+  waiting_since_ms: T0 - 7_200_000,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: MATTER,
+  basis: {
+    matter_version: 7,
+    anchored_matter_version: null,
+    source_updated_at_ms: T0 - 90_000_000,
+    attempt: null
+  },
+  answer_via: { ...viaNone('matter_item_closure'), matter_public_id: 'MAT-0012' },
+  source_ref: { table: 'matter_item_dispatch', row_id: 58 },
+  review: null,
+  reminder: null,
+  answer: null,
+  approve: null,
+  start: null,
+  close: {
+    items: [
+      { item_id: 31, item_title: '核对交换机型号', dispatch_id: 52, seen_at_ms: T0 - 95_000_000 },
+      { item_id: 34, item_title: '整理施工排期', dispatch_id: 55, seen_at_ms: T0 - 93_000_000 },
+      { item_id: 36, item_title: '汇总门店联系人', dispatch_id: 57, seen_at_ms: T0 - 91_000_000 },
+      { item_id: 39, item_title: '确认机柜尺寸', dispatch_id: 58, seen_at_ms: T0 - 90_000_000 }
+    ]
+  }
+}
+
 export const ALL_DTOS: readonly DecisionItemDto[] = [
   reviewDto,
   reminderDto,
@@ -281,7 +320,8 @@ export const ALL_DTOS: readonly DecisionItemDto[] = [
   approveChatDto,
   approveGoneDto,
   approveUnknownDto,
-  approveExpiredDto
+  approveExpiredDto,
+  closeDto
 ]
 
 export function listData(
@@ -292,7 +332,8 @@ export function listData(
     { source: 'dispatch', status: 'ok', error_code: null, truncated: false },
     { source: 'agent_run', status: 'ok', error_code: null, truncated: false },
     { source: 'chat_session', status: 'ok', error_code: null, truncated: false },
-    { source: 'suggestion', status: 'ok', error_code: null, truncated: false }
+    { source: 'suggestion', status: 'ok', error_code: null, truncated: false },
+    { source: 'closure', status: 'ok', error_code: null, truncated: false }
   ]
 ): DecisionListData {
   return {

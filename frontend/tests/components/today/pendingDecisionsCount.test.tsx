@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 「下一个硬时间点」的「要拍板」只数非建议卡；「需要我」节头计数仍包含建议卡（阶段 2 契约 9.3）。
+// 确认关闭卡同建议卡：不算「要拍板」，节头计数包含（阶段 6 契约 3.4）。
 
 import { describe, expect, test, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
@@ -61,6 +62,18 @@ describe('pendingDecisions', () => {
     const sections = run()
     expect(sections.pendingDecisions).toBe(1)
     expect(sections.byId.decide.count).toBe(3)
+  })
+
+  test('确认关闭卡不算「要拍板」，节头计数照常包含', () => {
+    queue.cards = [
+      { id: 'a', kind: 'review' },
+      { id: 'b', kind: 'close' },
+      { id: 'c', kind: 'answer' },
+      { id: 'd', kind: 'start' }
+    ]
+    const sections = run()
+    expect(sections.pendingDecisions).toBe(2)
+    expect(sections.byId.decide.count).toBe(4)
   })
 
   test('没有建议卡时两者相等', () => {

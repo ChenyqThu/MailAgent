@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 //
-// 阶段 5 验收门（契约 6.3）：读模型能产出的五种卡，每一种在托盘弹窗的紧凑牌堆里，要么能完成
-// 作答并调到和「今天」页同一个出口、同样的参数，要么有一个「打开」出口把主窗口带到能作答的地方。
+// 阶段 5 验收门（契约 6.3）：读模型能产出的六种卡（第六种是阶段 6 的确认关闭卡），每一种在托盘
+// 弹窗的紧凑牌堆里，要么能完成作答并调到和「今天」页同一个出口、同样的参数，要么有一个「打开」
+// 出口把主窗口带到能作答的地方。
 // 安全线 S2：批准类卡在弹窗里只有「打开」，点了只发一条 tray:action，链接类型是 session。
 //
 // 出口（createDecisionActions）整体打桩成记录器；两边用同一个桩，比较调用的出口和参数。
@@ -24,6 +25,7 @@ import {
   answerDto,
   approveChatDto,
   approveRunDto,
+  closeDto,
   reminderDto,
   reviewDto,
   startMatterDto,
@@ -73,7 +75,8 @@ const CARDS: Record<string, DecisionItemDto> = {
   reminder: reminderDto,
   answer: answerDto,
   approve: approveRunDto,
-  start: startTaskDto
+  start: startTaskDto,
+  close: closeDto
 }
 
 function TodayHarness(): React.JSX.Element {
@@ -125,7 +128,7 @@ afterEach(() => {
   __resetShortcutBus()
 })
 
-describe('验收门：五种卡在弹窗里的出口和「今天」页相同', () => {
+describe('验收门：六种卡在弹窗里的出口和「今天」页相同', () => {
   for (const [name, dto] of Object.entries(CARDS)) {
     test(`${name}：弹窗牌堆的选项集合等于「今天」页的`, async () => {
       const today = await mountSurface('today', dto)
@@ -136,7 +139,7 @@ describe('验收门：五种卡在弹窗里的出口和「今天」页相同', (
     })
   }
 
-  for (const name of ['review', 'reminder', 'answer', 'start'] as const) {
+  for (const name of ['review', 'reminder', 'answer', 'start', 'close'] as const) {
     test(`${name}：每个作答类选项在两边调到同一个出口、同样的参数`, async () => {
       const dto = CARDS[name]!
       const probe = await mountSurface('today', dto)
@@ -218,8 +221,8 @@ describe('验收门：五种卡在弹窗里的出口和「今天」页相同', (
     ])
   })
 
-  test('其余四种的「打开」：有所属事项就发事项链接，且不带通知编号', async () => {
-    for (const name of ['review', 'reminder', 'start'] as const) {
+  test('其余五种的「打开」：有所属事项就发事项链接，且不带通知编号', async () => {
+    for (const name of ['review', 'reminder', 'start', 'close'] as const) {
       ipc.invoke.mockClear()
       const dto = CARDS[name]!
       const store = await mountSurface('tray', dto)

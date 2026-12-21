@@ -14,7 +14,11 @@
       "startMe": "I'll do it",
       "startAgent": "Hand to assistant",
       "decline": "Not needed",
-      "later": "Later"
+      "later": "Later",
+      "close": "Close",
+      "closeAll": "Close all",
+      "closeDecline": "Keep open",
+      "closeReview": "Go through them"
     },
     "via": {
       "review": "Changes proposed by the assistant",
@@ -24,7 +28,8 @@
       "chatSession": "Conversation waiting for approval",
       "startEmail": "Assistant suggestion · from email",
       "startTeams": "Assistant suggestion · from a Teams message",
-      "startQuickAdd": "Quick add"
+      "startQuickAdd": "Quick add",
+      "close": "Assistant suggests closing"
     },
     "review": {
       "fallbackTitle": "The assistant proposed changes for review",
@@ -41,6 +46,12 @@
     "start": {
       "newMatter": "New matter: {title}",
       "nextStep": "Next step: {step}"
+    },
+    "close": {
+      "titleOne": "“{title}” looks ready to close",
+      "titleMany": "{count, plural, one {# task looks ready to close} other {# tasks look ready to close}}",
+      "seen": "The result was reviewed and nothing has happened since",
+      "more": "{count} more"
     },
     "open": {
       "noSession": "This run has no conversation record, so its approval card cannot be opened"
