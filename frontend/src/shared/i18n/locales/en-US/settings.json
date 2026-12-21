@@ -3129,6 +3129,17 @@
         "helper": "In US dollars, 0.5 to 500, in steps of 0.5. Once used up, triage stops for the day and messages wait until tomorrow.",
         "invalid": "The daily proactive budget must be between $0.50 and $500, in steps of $0.50"
       },
+      "taskBudget": {
+        "label": "Limit per task",
+        "helper": "In US dollars, 0.5 to 100, in steps of 0.5. Applies to tasks handed to the assistant: a task stops once its total cost, across all rounds including resumed ones, reaches this amount. Counted separately from the daily proactive budget, which only covers triage.",
+        "invalid": "The limit per task must be between $0.50 and $100, in steps of $0.50"
+      },
+      "taskDaily": {
+        "label": "Daily task total",
+        "helper": "In US dollars, 1 to 500, in steps of 0.5. Once all tasks handed to the assistant have cost this much in a day, no new task starts that day. Counted separately from the daily proactive budget.",
+        "invalid": "The daily task total must be between $1 and $500, in steps of $0.50",
+        "spent": "Spent on tasks today {spent} / {limit}"
+      },
       "limit": {
         "label": "Daily notification limit",
         "helper": "A whole number from 0 to 20; 0 means no proactive notifications at all.",

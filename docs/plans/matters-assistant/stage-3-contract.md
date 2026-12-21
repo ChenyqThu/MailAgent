@@ -702,7 +702,7 @@ UNTRUSTED_CHECKPOINT_END
 ### 8.8 今天花了多少要看得到
 
 - `GET /api/assistant/status`（`src/api/routers/assistant.py:259-262`，数据由 `src/proactive/metrics.py:52` 的 `build_status` 组装）的返回 `ProactiveStatusData`（`src/api/schemas/assistant.py:164-172`）加一个字段 `task_budget: {limit_usd: float, spent_usd: float}`：`limit_usd` 是设置里的任务每日总额，`spent_usd` 是 `cost_ledger.spent_today_usd(当天本地日)`。后端归 P3-1。
-- 设置 → 事项 →「助手主动」一节在任务每日总额的输入框旁边显示「今天已花 {spent} / {limit} 美元」，金额格式沿用 `components/settings/proactive/formatUsd.ts`。界面归 P3-8。
+- 设置 → 事项 →「助手主动」一节在任务每日总额的说明下面显示「今天任务已花 $31.50 / $40.00」这样的一句（金额自带 `$`，不再写「美元」；加「任务」二字和旁边主动预算的那句区分开），金额格式沿用 `components/settings/proactive/formatUsd.ts`。已花来自状态接口，没读到时不显示这句；上限取设置里的值，保存后立即跟着变。界面归 P3-8。
 
 ---
 

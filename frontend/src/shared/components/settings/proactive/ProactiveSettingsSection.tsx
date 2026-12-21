@@ -187,6 +187,8 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
 
   const statusView = useQueryView(statusQuery)
   const effectiveTimezone = statusQuery.data?.timezone ?? settings.timezone
+  // 状态还没读到（或服务端较旧没有这个字段）时不显示这句，不当成 0
+  const taskSpent = statusQuery.data?.task_budget?.spent_usd
 
   return (
     <FailureRevision.Provider value={failures}>
@@ -239,6 +241,62 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
             return next.trim() !== '' && value >= 0.5 && value <= 500 && Number.isInteger(value * 2)
               ? apply({ daily_budget_usd: value })
               : reject('settings.proactive.budget.invalid')
+          }}
+        />
+      </Row>
+
+      <Row
+        label={t('settings.proactive.taskBudget.label')}
+        helper={t('settings.proactive.taskBudget.helper')}
+        htmlFor="proactive-task-budget"
+      >
+        <CommitInput
+          id="proactive-task-budget"
+          type="number"
+          min={0.5}
+          max={100}
+          step={0.5}
+          value={String(settings.task_budget_usd)}
+          className="h-8 w-28 text-aux"
+          onCommit={(next) => {
+            const value = Number(next)
+            return next.trim() !== '' && value >= 0.5 && value <= 100 && Number.isInteger(value * 2)
+              ? apply({ task_budget_usd: value })
+              : reject('settings.proactive.taskBudget.invalid')
+          }}
+        />
+      </Row>
+
+      <Row
+        label={t('settings.proactive.taskDaily.label')}
+        helper={
+          <>
+            <span className="block">{t('settings.proactive.taskDaily.helper')}</span>
+            {taskSpent !== undefined && (
+              <span className="block" data-testid="proactive-task-spent">
+                {t('settings.proactive.taskDaily.spent', {
+                  spent: formatUsd(taskSpent),
+                  limit: formatUsd(settings.task_daily_budget_usd)
+                })}
+              </span>
+            )}
+          </>
+        }
+        htmlFor="proactive-task-daily"
+      >
+        <CommitInput
+          id="proactive-task-daily"
+          type="number"
+          min={1}
+          max={500}
+          step={0.5}
+          value={String(settings.task_daily_budget_usd)}
+          className="h-8 w-28 text-aux"
+          onCommit={(next) => {
+            const value = Number(next)
+            return next.trim() !== '' && value >= 1 && value <= 500 && Number.isInteger(value * 2)
+              ? apply({ task_daily_budget_usd: value })
+              : reject('settings.proactive.taskDaily.invalid')
           }}
         />
       </Row>

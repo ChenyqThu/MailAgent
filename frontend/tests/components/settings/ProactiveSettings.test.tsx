@@ -639,3 +639,126 @@ describe('最近 7 天', () => {
     expect(await screen.findByText('最近 7 天的数据没有读出来')).toBeTruthy()
   })
 })
+
+describe('任务预算', () => {
+  test('两项显示接口返回的值，说明里讲清和主动预算分开算', async () => {
+    serve({ task_budget_usd: 4.5, task_daily_budget_usd: 60 })
+    await mounted()
+    expect(numberInput('每任务上限').value).toBe('4.5')
+    expect(numberInput('任务每日总额').value).toBe('60')
+    expect(screen.getByText(/管「交给助手的任务」/)).toBeTruthy()
+    expect(screen.getAllByText(/和每日主动预算分开算/).length).toBe(2)
+  })
+
+  test('每项只发被改的那一个键', async () => {
+    await mounted()
+    commit(numberInput('每任务上限'), '5')
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(1))
+    expect(updateProactiveSettings.mock.calls[0]![0]).toEqual({ task_budget_usd: 5 })
+
+    commit(numberInput('任务每日总额'), '45.5')
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(2))
+    expect(updateProactiveSettings.mock.calls[1]![0]).toEqual({ task_daily_budget_usd: 45.5 })
+  })
+
+  test('超出范围或不是 0.5 的整数倍：不发请求，输入框拨回，并说明', async () => {
+    await mounted()
+    for (const value of ['0', '0.3', '100.5', '1.2', '']) {
+      commit(numberInput('每任务上限'), value)
+      expect(numberInput('每任务上限').value).toBe('3')
+    }
+    expect((await screen.findByTestId('proactive-problem')).textContent).toBe(
+      '每任务上限需在 0.5 到 100 美元之间，且是 0.5 的整数倍'
+    )
+    for (const value of ['0.5', '501', '10.2', '']) {
+      commit(numberInput('任务每日总额'), value)
+      expect(numberInput('任务每日总额').value).toBe('30')
+    }
+    expect((await screen.findByTestId('proactive-problem')).textContent).toBe(
+      '任务每日总额需在 1 到 500 美元之间，且是 0.5 的整数倍'
+    )
+    expect(updateProactiveSettings).not.toHaveBeenCalled()
+  })
+
+  test('边界值照常保存', async () => {
+    await mounted()
+    commit(numberInput('每任务上限'), '100')
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(1))
+    commit(numberInput('任务每日总额'), '1')
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(2))
+    expect(updateProactiveSettings.mock.calls[1]![0]).toEqual({ task_daily_budget_usd: 1 })
+  })
+
+  test('请求还没返回时界面已经是新值', async () => {
+    updateProactiveSettings.mockReturnValueOnce(new Promise(() => {}))
+    await mounted()
+    commit(numberInput('每任务上限'), '8')
+    await waitFor(() => expect(numberInput('每任务上限').value).toBe('8'))
+  })
+
+  test.each([
+    ['每任务上限', '8', '3'],
+    ['任务每日总额', '80', '30']
+  ])('「%s」失败后重新读取还没回来时，输入框已回到原值', async (name, next, original) => {
+    await mounted()
+    getProactiveSettings.mockImplementation(() => new Promise(() => {}))
+    updateProactiveSettings.mockRejectedValueOnce(new Error('boom'))
+    commit(numberInput(name), next)
+    await waitFor(() => expect(toastFailure).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(numberInput(name).value).toBe(original))
+  })
+
+  test.each([
+    ['每任务上限', '8', '3'],
+    ['任务每日总额', '80', '30']
+  ])(
+    '「%s」被服务端拒绝：本地化的说明，不出现服务端原文，输入框回到原值',
+    async (name, next, original) => {
+      getProactiveSettings.mockImplementation(async () => server)
+      updateProactiveSettings.mockRejectedValueOnce(
+        Object.assign(new Error('task_budget_usd: must be <= 100'), { code: 'E_INVALID_ARG' })
+      )
+      await mounted()
+      getProactiveSettings.mockImplementation(() => new Promise(() => {}))
+      commit(numberInput(name), next)
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        '这一项没能保存：取值不合要求，已恢复成原来的值'
+      )
+      expect(document.body.textContent).not.toContain('must be <=')
+      expect(toastFailure).not.toHaveBeenCalled()
+      await waitFor(() => expect(numberInput(name).value).toBe(original))
+    }
+  )
+
+  test('任务每日总额旁显示今天已花，金额来自状态接口', async () => {
+    getProactiveStatus.mockResolvedValue(
+      status({ task_budget: { limit_usd: 30, spent_usd: 4.25 } })
+    )
+    await mounted()
+    await waitFor(() =>
+      expect(screen.getByTestId('proactive-task-spent').textContent).toBe(
+        '今天任务已花 $4.25 / $30.00'
+      )
+    )
+  })
+
+  test('状态还没读到时不显示这句，也不显示 0', async () => {
+    getProactiveStatus.mockImplementation(() => new Promise(() => {}))
+    await mounted()
+    expect(screen.queryByTestId('proactive-task-spent')).toBeNull()
+    expect(document.body.textContent).not.toContain('今天任务已花')
+  })
+
+  test('改了任务每日总额保存成功后，这句里的上限跟着变', async () => {
+    getProactiveStatus.mockResolvedValue(
+      status({ task_budget: { limit_usd: 30, spent_usd: 4.25 } })
+    )
+    await mounted()
+    commit(numberInput('任务每日总额'), '50')
+    await waitFor(() =>
+      expect(screen.getByTestId('proactive-task-spent').textContent).toBe(
+        '今天任务已花 $4.25 / $50.00'
+      )
+    )
+  })
+})
