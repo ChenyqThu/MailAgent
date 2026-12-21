@@ -248,6 +248,9 @@
     "libraryDomain": {
       "reason": "The library is only available in the macOS desktop app for now"
     },
+    "computerUseActivity": {
+      "reason": "Actions on the computer can't be watched in the web version"
+    },
     "offCanvasNav": {
       "reason": "Only the web version collapses navigation into a drawer on narrow screens"
     }

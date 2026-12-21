@@ -16,6 +16,11 @@
       "startAllDone": "已开始 {count} 件",
       "startAllPartial": "已开始 {ok} 件，{failed} 件没能开始",
       "done": "完成"
+    },
+    "task": {
+      "waitingSameMatter": "等同一事项里的另一个任务跑完",
+      "callWork": "{tool}：{work}",
+      "livePeekClose": "关闭"
     }
   }
 }

@@ -248,6 +248,9 @@
     "libraryDomain": {
       "reason": "资料库目前只在 macOS 桌面应用里提供"
     },
+    "computerUseActivity": {
+      "reason": "网页版看不到电脑上的操作"
+    },
     "offCanvasNav": {
       "reason": "只有网页版的窄屏会把导航收成抽屉"
     }

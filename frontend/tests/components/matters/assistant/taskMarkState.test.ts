@@ -14,7 +14,9 @@ const entry = (phase: MatterRunStepsEntry['run']['phase']): MatterRunStepsEntry 
   dispatchId: 5,
   itemId: 7,
   outcome: 'running',
-  errorCode: null
+  errorCode: null,
+  planGoal: null,
+  waitingOn: null
 })
 
 test('有快照时按快照取：跑着、完成、失败、停下', () => {

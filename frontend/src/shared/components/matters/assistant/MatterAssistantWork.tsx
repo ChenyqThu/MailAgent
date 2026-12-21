@@ -2,8 +2,9 @@
 // 跑完收成一行摘要；等回答的那一份带「去回答」，点了把这条派发的卡提到「需要我」最前。
 // 没有运行时整节不显示。
 //
-// 步骤标题、工作说明、行动项标题都来自模型或用户，只当纯文本渲染（阶段 1B 契约 S5）。
+// 计划目标、步骤标题、备注、工作说明、行动项标题都来自模型或用户，只当纯文本渲染（阶段 1B 契约 S5）。
 
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ActivityStepList } from '@shared/agent-activity'
@@ -12,6 +13,8 @@ import { cn } from '@shared/lib/cn'
 
 import { MatterSectionLabel } from '../detail/MatterDetailControls'
 import type { MatterRunStepsEntry } from '../steps/runSteps'
+import { LiveActivityPeek } from './LiveActivityPeek'
+import { watchLive } from './liveWatch'
 
 export function MatterAssistantWork({
   entries,
@@ -25,6 +28,8 @@ export function MatterAssistantWork({
 }): React.ReactElement | null {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
+  const [peek, setPeek] = useState<{ dispatchId: number; stepId: string } | null>(null)
+  const closePeek = useCallback(() => setPeek(null), [])
   if (entries.length === 0) return null
   return (
     <section data-testid="matter-assistant-work">
@@ -50,10 +55,33 @@ export function MatterAssistantWork({
                 </button>
               ) : null}
             </div>
+            {entry.outcome === 'queued' && entry.waitingOn === 'same_matter' ? (
+              <p data-waiting-on="" className={cn('mt-0.5 text-ink-fg-3', metaCls)}>
+                {t('assistant.task.waitingSameMatter')}
+              </p>
+            ) : null}
+            {entry.planGoal ? (
+              <p data-plan-goal="" className={cn('mt-0.5 break-words text-ink-fg-2', metaCls)}>
+                {entry.planGoal}
+              </p>
+            ) : null}
             <ActivityStepList
               run={entry.run}
               claimKey={`matter-run:${entry.dispatchId}`}
               className="mt-1"
+              onWatchLive={(stepId, _callId, kind) => {
+                if (watchLive(kind) !== 'peek') return
+                setPeek((cur) =>
+                  cur?.dispatchId === entry.dispatchId && cur.stepId === stepId
+                    ? null
+                    : { dispatchId: entry.dispatchId, stepId }
+                )
+              }}
+              renderStepExtra={(step) =>
+                peek?.dispatchId === entry.dispatchId && peek.stepId === step.id ? (
+                  <LiveActivityPeek key="live-peek" onClose={closePeek} />
+                ) : null
+              }
             />
           </div>
         ))}

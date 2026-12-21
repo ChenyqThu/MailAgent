@@ -59,19 +59,31 @@ function derivePhase(run: ActivityRun): ActivityPhase {
 
 function applyEvent(run: ActivityRun, e: ActivityEvent): ActivityRun {
   switch (e.type) {
-    case 'plan':
-      return {
-        ...run,
-        steps: e.steps.map((s) => ({
+    case 'plan': {
+      const existing = new Map(run.steps.map((s) => [s.id, s]))
+      const planIds = new Set(e.steps.map((s) => s.id))
+      const planned: ActivityStep[] = e.steps.map((s) => {
+        const old = existing.get(s.id)
+        const status = s.status ?? old?.status ?? 'pending'
+        return {
           id: s.id,
           title: s.title,
-          status: 'pending',
+          status,
           lane: s.lane,
-          calls: [],
-          outputIds: [],
-          lastActivityAt: e.at
-        }))
+          note: s.note,
+          work: old?.work,
+          decisionId: status === 'needs-me' ? old?.decisionId : undefined,
+          calls: old?.calls ?? [],
+          outputIds: old?.outputIds ?? [],
+          lastActivityAt: old?.lastActivityAt ?? e.at,
+          planned: true
+        }
+      })
+      return {
+        ...run,
+        steps: [...run.steps.filter((s) => !s.planned && !planIds.has(s.id)), ...planned]
       }
+    }
     case 'step-add':
       if (run.steps.some((s) => s.id === e.step.id)) return run
       return {
@@ -108,6 +120,7 @@ function applyEvent(run: ActivityRun, e: ActivityEvent): ActivityRun {
       return patchStep(run, e.stepId, (s) => ({
         ...s,
         calls: [...s.calls, { ...e.call, status: 'running', startedAt: e.at }],
+        work: e.work ?? s.work,
         lastActivityAt: e.at
       }))
     case 'tool-end':

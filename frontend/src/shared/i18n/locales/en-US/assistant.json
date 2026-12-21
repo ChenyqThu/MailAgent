@@ -16,6 +16,11 @@
       "startAllDone": "{count, plural, one {Started # task} other {Started # tasks}}",
       "startAllPartial": "Started {ok}, {failed} couldn't start",
       "done": "Done"
+    },
+    "task": {
+      "waitingSameMatter": "Waiting for another task in the same matter to finish",
+      "callWork": "{tool}: {work}",
+      "livePeekClose": "Close"
     }
   }
 }

@@ -97,6 +97,8 @@ export interface ActivityStep {
   decisionId?: string
   /** 最近一次有动静的时刻（毫秒时间戳），用来挑焦点步骤 */
   lastActivityAt: number
+  /** 来自计划的步骤：`plan` 事件按编号整体合并它们，不动其余步骤 */
+  planned?: boolean
 }
 
 /** 运行快照：组件唯一的输入。也是查询缓存里存的值 */
@@ -128,7 +130,17 @@ interface ActivityEventBase {
 
 export type ActivityEvent = ActivityEventBase &
   (
-    | { type: 'plan'; steps: { id: string; title: string; lane?: string }[] }
+    | {
+        type: 'plan'
+        steps: {
+          id: string
+          title: string
+          lane?: string
+          /** 不给就保留已有步骤的状态，新步骤为 pending */
+          status?: ActivityStepStatus
+          note?: string
+        }[]
+      }
     /** 追加一个步骤；同 id 的步骤已存在时只推进序号。一次一步的运行用它，事先有计划的用 plan */
     | { type: 'step-add'; step: { id: string; title: string; lane?: string } }
     | { type: 'step-start'; stepId: string; work?: string; activity?: ActivityKind }
@@ -137,6 +149,8 @@ export type ActivityEvent = ActivityEventBase &
         type: 'tool-start'
         stepId: string
         call: Pick<ActivityToolCall, 'id' | 'name' | 'label' | 'detail' | 'live'>
+        /** 带了就同时写到步骤的 work；不带保持原值 */
+        work?: string
       }
     | {
         type: 'tool-end'
