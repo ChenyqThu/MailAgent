@@ -57,44 +57,49 @@ export function SendWindowBlock(): React.ReactElement | null {
   const value = query.data?.rule_send_window_seconds
   const body =
     value === undefined ? (
-      query.isError ? (
+      query.isPending ? null : query.isError ? (
         <p role="alert" className="text-aux text-warn">
           {t('settings.standingRules.window.loadFailed')}
         </p>
       ) : null
     ) : (
-      <Input
-        key={`${value}:${failures}`}
-        id="standing-rule-window"
-        type="number"
-        min={MIN_SECONDS}
-        max={MAX_SECONDS}
-        step={STEP_SECONDS}
-        defaultValue={String(value)}
-        aria-label={t('settings.standingRules.window.label')}
-        className="h-8 w-28 text-aux"
-        onBlur={(event) => {
-          const text = event.currentTarget.value
-          if (text === String(value)) return
-          const next = Number(text)
-          if (
-            text.trim() === '' ||
-            !Number.isInteger(next) ||
-            next < MIN_SECONDS ||
-            next > MAX_SECONDS ||
-            next % STEP_SECONDS !== 0
-          ) {
-            setProblem(t('settings.standingRules.window.invalid'))
-            event.currentTarget.value = String(value)
-            return
-          }
-          setProblem(null)
-          save.mutate(next)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur()
-        }}
-      />
+      <span className="flex items-center gap-1.5">
+        <Input
+          key={`${value}:${failures}`}
+          id="standing-rule-window"
+          type="number"
+          min={MIN_SECONDS}
+          max={MAX_SECONDS}
+          step={STEP_SECONDS}
+          defaultValue={String(value)}
+          aria-label={t('settings.standingRules.window.label')}
+          className="h-8 w-28 text-aux"
+          onBlur={(event) => {
+            const text = event.currentTarget.value
+            if (text === String(value)) return
+            const next = Number(text)
+            if (
+              text.trim() === '' ||
+              !Number.isInteger(next) ||
+              next < MIN_SECONDS ||
+              next > MAX_SECONDS ||
+              next % STEP_SECONDS !== 0
+            ) {
+              setProblem(t('settings.standingRules.window.invalid'))
+              event.currentTarget.value = String(value)
+              return
+            }
+            setProblem(null)
+            save.mutate(next)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur()
+          }}
+        />
+        <span className="text-aux text-ink-fg-2" data-testid="standing-rule-window-unit">
+          {t('settings.standingRules.window.unit')}
+        </span>
+      </span>
     )
 
   return (

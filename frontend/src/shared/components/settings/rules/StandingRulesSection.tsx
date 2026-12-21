@@ -1,4 +1,4 @@
-// 设置 → AI →「规则与放行」（阶段 4 契约 12.5）：规则、放行记录、放行窗口三块。
+// 设置 → AI →「规则与放行」（阶段 4 契约 12.5）：规则、放行记录、本任务内授权、放行窗口四块。
 // 规则的那句话完全由固定文案和结构化字段拼出，没有模型写的文字；这一节不放动画。
 
 import * as React from 'react'
@@ -12,6 +12,8 @@ import { Section } from '../parts/Section'
 import { HitsBlock } from './HitsBlock'
 import { RulesBlock } from './RulesBlock'
 import { SendWindowBlock } from './SendWindowBlock'
+import { TaskGrantsBlock } from './TaskGrantsBlock'
+import { taskGrantsKey } from './taskGrantsKey'
 import { useSendWindowSeconds } from './useSendWindowSeconds'
 
 export function StandingRulesSection(): React.ReactElement {
@@ -27,9 +29,11 @@ export function StandingRulesSection(): React.ReactElement {
         case 'standing_rule.hit':
           void client.invalidateQueries({ queryKey: qk.standingRules.list() })
           void client.invalidateQueries({ queryKey: qk.standingRules.hits() })
+          void client.invalidateQueries({ queryKey: taskGrantsKey })
           return
         case 'email.send.cancelled':
           void client.invalidateQueries({ queryKey: qk.standingRules.hits() })
+          void client.invalidateQueries({ queryKey: taskGrantsKey })
           return
       }
     })
@@ -39,6 +43,7 @@ export function StandingRulesSection(): React.ReactElement {
     <Section title={t('settings.standingRules.title')} helper={t('settings.standingRules.helper')}>
       <RulesBlock windowSeconds={windowSeconds} />
       <HitsBlock />
+      <TaskGrantsBlock />
       <SendWindowBlock />
     </Section>
   )

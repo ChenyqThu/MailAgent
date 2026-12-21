@@ -64,3 +64,27 @@ export function scopeLabel(
     return t('settings.standingRules.scope.agent', { id: scope.scope_agent_id ?? '' })
   return t('settings.standingRules.scope.global')
 }
+
+/** 规则的那句话（纯文本）。收件人清单不在句子里，由调用方另行显示。 */
+export function ruleSentenceText(
+  t: TFunction,
+  rule: RuleFields,
+  windowSeconds: number | undefined
+): string {
+  const recipients = rule.recipients !== null && rule.recipients.length > 0 ? rule.recipients : null
+  const releasing = isReleaseLevel(rule.level)
+  const key = releasing
+    ? recipients
+      ? 'releaseList'
+      : 'releaseAny'
+    : recipients
+      ? 'tightenRecipients'
+      : 'tighten'
+  return t(`settings.standingRules.sentence.${key}`, {
+    scope: scopeLabel(t, rule),
+    action: actionLabel(t, rule.action_class),
+    level: levelLabel(t, rule.level),
+    count: recipients?.length ?? 0,
+    seconds: windowSeconds ?? DEFAULT_SEND_WINDOW_SECONDS
+  })
+}

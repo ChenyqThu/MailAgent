@@ -36,6 +36,16 @@ const EXITS: Readonly<Record<string, Exit>> = {
     status: 'undo',
     note: '撤回排队中的信'
   },
+  'shared/assistant/tools/mail/SendApprovalCard.tsx::QueuedSendStatus::email.cancelScheduledSend': {
+    count: 1,
+    status: 'undo',
+    note: '聊天卡撤回按规则放行的信：待发提示只管 10 秒，放行窗口更长时直接向后台撤回'
+  },
+  'shared/components/settings/rules/HitsBlock.tsx::mutationFn::email.cancelScheduledSend': {
+    count: 1,
+    status: 'undo',
+    note: '放行记录里撤回排队中的信，不是新的发送出口'
+  },
   'ai-gateway/tools/send.ts::run::sendApproved': {
     count: 1,
     status: 'queued',

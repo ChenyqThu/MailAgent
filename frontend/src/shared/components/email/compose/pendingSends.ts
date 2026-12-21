@@ -437,6 +437,28 @@ export function hostPendingSends(ctx: ComposeContext): () => void {
   }
 }
 
+/** 后台撤回了一封按规则或授权放行、还在排队的信（人点撤销不发这个事件）：收掉待发提示，说明原因。 */
+function settleSystemCancelled(scheduleId: string | undefined, reason: unknown): void {
+  const send = scheduleId === undefined ? undefined : pendingSends.get(scheduleId)
+  if (send) {
+    settle(send)
+    showDraftAgain(send)
+    dropStoredSend(send.scheduleId)
+  } else if (scheduleId !== undefined) {
+    settledIds.add(scheduleId)
+    dropStoredSend(scheduleId)
+  }
+  if (tabsInert()) return
+  const known = ['rule_revoked', 'grant_revoked', 'restart', 'app_quit', 'stale']
+  toastInfo(
+    tr('chat.standingRules.cancelledToast', {
+      reason: known.includes(reason as string)
+        ? tr(`chat.standingRules.cancelReason.${reason as string}`)
+        : tr('chat.standingRules.cancelReason.unknown')
+    })
+  )
+}
+
 /** useEventBridge 收到发送结果事件时调用。 */
 export function handleScheduledSendEvent(ev: SseEvent): void {
   const { schedule_id, error_code, error_message } = ev.data as {
@@ -446,6 +468,10 @@ export function handleScheduledSendEvent(ev: SseEvent): void {
   }
   // 结果已经由查询得知、处理过了。
   if (schedule_id !== undefined && settledIds.has(schedule_id)) return
+  if (ev.event_type === 'email.send.cancelled') {
+    settleSystemCancelled(schedule_id, (ev.data as { cancel_reason?: unknown }).cancel_reason)
+    return
+  }
   let send = schedule_id === undefined ? undefined : pendingSends.get(schedule_id)
   if (send === undefined && schedule_id !== undefined && host !== null) {
     // 发出它的窗口已经关了：内容在本机记录里，由主窗口接手。

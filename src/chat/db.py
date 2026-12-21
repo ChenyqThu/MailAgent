@@ -1,6 +1,8 @@
 """ai_chat.db 读 + 写访问 —— serve-api 远程 chat 端点（V2.1 阶段 2 读 + 阶段 3 3b-3 写）。
 
-ai_chat.db = 前端 owned schema（``frontend/src/electron/main/chat_db.ts``，CHAT_DB_VERSION 34）。
+ai_chat.db = 前端 owned schema（``frontend/src/electron/main/chat_db.ts``，CHAT_DB_VERSION 35）。
+v35（事项重构阶段 4）= ``ai_chat_sessions.external_content_at`` / ``memory_context_at``：会话里出现过
+外部内容、注入过记忆的粘性标记，只写不清；后端的放行判定只读它们（``src/standing_rules/session_facts.py``）。
 v34（重新生成 / 编辑提问的替换）= ``ai_chat_messages.superseded_at``（NULL 默认）：被新回复替换掉
 的那一支、或撤销后丢弃的新回复记下替换时刻。只软标记不删除（撤销能翻回来）；``list_messages``
 滤掉非 NULL 行，写面是 ``set_messages_superseded``（渲染端在重新生成 / 编辑与撤销时调用）。

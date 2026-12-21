@@ -1256,6 +1256,28 @@
       "codeSourceLabel": "TSX component source"
     },
     "standingRules": {
+      "releasedBy": {
+        "standing_rule": "Released by rule",
+        "task_grant": "Within this task"
+      },
+      "cancelled": "The email was not sent: {reason}",
+      "cancelledToast": "A queued email was not sent: {reason}",
+      "cancelReason": {
+        "rule_revoked": "the rule was revoked",
+        "grant_revoked": "the grant was revoked",
+        "restart": "the app restarted",
+        "app_quit": "the app quit",
+        "stale": "it could not be sent in time",
+        "unknown": "withdrawn by the background service"
+      },
+      "taskGrant": {
+        "checkbox": "Do not ask again for the same recipients in this conversation for 4 hours",
+        "intentRejected": "This send cannot be limited to this task",
+        "notGranted": "Not set as within this task",
+        "granted": "Authorized within this task",
+        "revoked": "Authorization within this task revoked",
+        "revokeFailed": "Could not revoke the authorization"
+      },
       "entry": "From now on, for this kind…",
       "title": "From now on, for this kind…",
       "description": "Pick how to handle it and where it applies. The rule only affects later calls of this kind, not this card.",

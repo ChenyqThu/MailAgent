@@ -1256,6 +1256,28 @@
       "codeSourceLabel": "TSX 组件源码预览"
     },
     "standingRules": {
+      "releasedBy": {
+        "standing_rule": "按规则放行",
+        "task_grant": "本任务内"
+      },
+      "cancelled": "邮件没有发出：{reason}",
+      "cancelledToast": "按规则排队的信没有发出：{reason}",
+      "cancelReason": {
+        "rule_revoked": "规则已撤销",
+        "grant_revoked": "授权已撤销",
+        "restart": "应用重启",
+        "app_quit": "应用退出",
+        "stale": "到点后没能及时发出",
+        "unknown": "后台已撤回"
+      },
+      "taskGrant": {
+        "checkbox": "这个对话里发给同样的收件人，4 小时内不再询问",
+        "intentRejected": "这次不能设为本任务内",
+        "notGranted": "没有设为本任务内",
+        "granted": "本任务内已授权",
+        "revoked": "本任务内授权已撤销",
+        "revokeFailed": "没能撤销本任务内授权"
+      },
       "entry": "以后这类……",
       "title": "以后这类……",
       "description": "选一档处理方式和适用范围。建立后只影响以后的同类调用，不改变这张卡。",

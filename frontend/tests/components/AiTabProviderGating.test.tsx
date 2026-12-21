@@ -32,6 +32,9 @@ vi.mock('../../src/shared/components/settings/CustomAiSection', () => ({
   CustomAiSection: () => null,
   StandingDocsSection: () => null
 }))
+vi.mock('../../src/shared/components/settings/rules/StandingRulesSection', () => ({
+  StandingRulesSection: () => null
+}))
 vi.mock('@shared/hooks/useMailApi', () => {
   const api = {
     prompts: { list: vi.fn().mockResolvedValue({ inbox: null, sent: null }) },

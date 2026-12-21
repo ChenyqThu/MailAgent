@@ -11,7 +11,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type {
   StandingRuleDto,
   StandingRuleHitDto,
-  StandingRulePreviewData
+  StandingRulePreviewData,
+  StandingTaskGrantDto
 } from '@shared/api/standingRules'
 import type { ProactiveSettingsDto } from '@shared/api/assistant'
 import i18n from '@shared/i18n'
@@ -22,6 +23,8 @@ const {
   createStandingRule,
   revokeStandingRule,
   listStandingRuleHits,
+  listStandingTaskGrants,
+  revokeStandingTaskGrant,
   getProactiveSettings,
   updateProactiveSettings,
   cancelScheduledSend,
@@ -33,6 +36,8 @@ const {
   createStandingRule: vi.fn(),
   revokeStandingRule: vi.fn(),
   listStandingRuleHits: vi.fn(),
+  listStandingTaskGrants: vi.fn(),
+  revokeStandingTaskGrant: vi.fn(),
   getProactiveSettings: vi.fn(),
   updateProactiveSettings: vi.fn(),
   cancelScheduledSend: vi.fn(),
@@ -45,7 +50,9 @@ vi.mock('@shared/api/standingRules', () => ({
   previewStandingRule,
   createStandingRule,
   revokeStandingRule,
-  listStandingRuleHits
+  listStandingRuleHits,
+  listStandingTaskGrants,
+  revokeStandingTaskGrant
 }))
 vi.mock('@shared/api/assistant', () => ({ getProactiveSettings, updateProactiveSettings }))
 vi.mock('@shared/lib/toastFailure', () => ({ toastFailure }))
@@ -128,6 +135,7 @@ function preview(levels: string[], patch: Partial<StandingRulePreviewData> = {})
 let client: QueryClient
 let rules: { items: StandingRuleDto[]; revoked: StandingRuleDto[] }
 let hits: StandingRuleHitDto[]
+let grants: StandingTaskGrantDto[]
 let eventHandler: ((ev: { event_type: string; data?: unknown }) => void) | null
 const disposer = vi.fn()
 
@@ -148,7 +156,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   rules = { items: [], revoked: [] }
   hits = []
+  grants = []
   eventHandler = null
+  listStandingTaskGrants.mockImplementation(async () => ({ items: grants }))
   getProactiveSettings.mockResolvedValue(SETTINGS)
   listStandingRules.mockImplementation(async () => rules)
   listStandingRuleHits.mockImplementation(async () => ({
@@ -265,6 +275,24 @@ describe('撤销', () => {
     const revokedList = await screen.findByTestId('standing-rules-revoked')
     expect(revokedList.textContent).toContain('收件人里有下列 1 个地址中的任何一个时')
     expect(within(revokedList).queryByRole('button', { name: /撤销规则/ })).toBeNull()
+  })
+
+  test('打开确认框时没有 DOM 嵌套报错，确认框里仍写明规则的句子', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      rules.items = [rule({ id: 5, level: 'allow_if', recipients: ['a@example.test'] })]
+      mount()
+      fireEvent.click(await screen.findByRole('button', { name: '撤销规则 5' }))
+      const dialog = await screen.findByRole('alertdialog')
+      expect(dialog.textContent).toContain('发信给内部收件人')
+      expect(dialog.querySelector('p p, p div, p ul')).toBeNull()
+      const messages = errors.mock.calls.map((c) => c.map(String).join(' '))
+      expect(
+        messages.filter((m) => /validateDOMNesting|cannot be a descendant|cannot contain/.test(m))
+      ).toEqual([])
+    } finally {
+      errors.mockRestore()
+    }
   })
 
   test('取消确认框不发请求', async () => {
@@ -507,6 +535,14 @@ describe('放行记录', () => {
 })
 
 describe('放行窗口', () => {
+  test('输入框旁边写明单位「秒」，可访问名称带单位', async () => {
+    mount()
+    const unit = await screen.findByTestId('standing-rule-window-unit')
+    expect(unit.textContent).toBe('秒')
+    expect(screen.getByLabelText('放行窗口（秒）')).toBeTruthy()
+    expect(screen.getByTestId('standing-rule-window').textContent).not.toContain('等这么久')
+  })
+
   const input = () => screen.getByLabelText('放行窗口（秒）') as HTMLInputElement
 
   function commit(value: string) {
@@ -629,5 +665,64 @@ describe('英文', () => {
     } finally {
       await i18n.changeLanguage('zh-CN')
     }
+  })
+})
+
+function grant(patch: Partial<StandingTaskGrantDto> = {}): StandingTaskGrantDto {
+  return {
+    id: 7,
+    session_id: 42,
+    action_class: 'email.send.internal',
+    recipients: ['a@example.test', '<b>x</b>@example.test'],
+    source_tool_call_id: 'tc-1',
+    created_at: 1_700_000_000_000,
+    expires_at: 1_700_014_400_000,
+    use_count: 2,
+    last_used_at: null,
+    revoked_at: null,
+    ...patch
+  }
+}
+
+describe('本任务内授权', () => {
+  test('列出有效的授权：会话、收件人（原文字）、到期时刻、用过几次', async () => {
+    grants = [grant()]
+    mount()
+    const block = await screen.findByTestId('standing-task-grants')
+    await within(block).findByText('对话 42')
+    expect(block.textContent).toContain('a@example.test')
+    expect(block.textContent).toContain('<b>x</b>@example.test')
+    expect(block.querySelector('b')).toBeNull()
+    expect(block.textContent).toContain('已用 2 次')
+    expect(block.textContent).toContain('到期')
+  })
+
+  test('没有授权时给一句说明', async () => {
+    mount()
+    const block = await screen.findByTestId('standing-task-grants')
+    await within(block).findByText('没有有效的授权。')
+  })
+
+  test('撤销：调用撤销接口，列表里这一条消失', async () => {
+    grants = [grant()]
+    revokeStandingTaskGrant.mockImplementation(async (id: number) => {
+      grants = grants.filter((g) => g.id !== id)
+      return { grant: grant({ revoked_at: 1 }), cancelled_schedule_ids: [] }
+    })
+    mount()
+    const block = await screen.findByTestId('standing-task-grants')
+    fireEvent.click(await within(block).findByRole('button', { name: '撤销对话 42 的授权' }))
+    await waitFor(() => expect(revokeStandingTaskGrant).toHaveBeenCalledWith(7))
+    await waitFor(() => expect(within(block).queryByText('对话 42')).toBeNull())
+  })
+
+  test('撤销失败：提示失败，这一条还在', async () => {
+    grants = [grant()]
+    revokeStandingTaskGrant.mockRejectedValue(new Error('x'))
+    mount()
+    const block = await screen.findByTestId('standing-task-grants')
+    fireEvent.click(await within(block).findByRole('button', { name: '撤销对话 42 的授权' }))
+    await waitFor(() => expect(toastFailure).toHaveBeenCalled())
+    expect(within(block).getByText('对话 42')).toBeTruthy()
   })
 })

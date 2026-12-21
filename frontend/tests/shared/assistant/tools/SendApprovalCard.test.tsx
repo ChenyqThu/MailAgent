@@ -63,7 +63,12 @@ beforeEach(() => {
         }
       )
   )
-  vi.stubGlobal('fetch', fetchMock)
+  // 「本任务内」的只读查询在卡片挂载时就发出，不属于下面对审批请求的计数。
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    String(url).includes('/approval/grant-intent') && init?.method === undefined
+      ? Promise.resolve(Response.json({ grantable: false }))
+      : (fetchMock as unknown as typeof fetch)(url, init)
+  )
 })
 
 afterEach(() => {

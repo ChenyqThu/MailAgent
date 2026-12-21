@@ -395,7 +395,11 @@ export function useEventBridge(): void {
         )
       }
       // 排队发送的结果：收掉撤销提示、报告成败。列表刷新仍走下面的 planInvalidation。
-      if (ev.event_type === 'email.send.completed' || ev.event_type === 'email.send.failed') {
+      if (
+        ev.event_type === 'email.send.completed' ||
+        ev.event_type === 'email.send.failed' ||
+        ev.event_type === 'email.send.cancelled'
+      ) {
         handleScheduledSendEvent(ev)
       }
       const directives = planInvalidation(ev.event_type, ev.internal_id, ev.data)

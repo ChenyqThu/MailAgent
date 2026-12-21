@@ -5,13 +5,10 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
-  actionLabel,
-  DEFAULT_SEND_WINDOW_SECONDS,
   floorLabel,
   isReleaseLevel,
-  levelLabel,
   RELEASE_FLOORS,
-  scopeLabel,
+  ruleSentenceText,
   type RuleFields
 } from './ruleText'
 
@@ -29,20 +26,7 @@ export function RuleSentence({
   const { t } = useTranslation()
   const recipients = rule.recipients !== null && rule.recipients.length > 0 ? rule.recipients : null
   const releasing = isReleaseLevel(rule.level)
-  const key = releasing
-    ? recipients
-      ? 'releaseList'
-      : 'releaseAny'
-    : recipients
-      ? 'tightenRecipients'
-      : 'tighten'
-  const sentence = t(`settings.standingRules.sentence.${key}`, {
-    scope: scopeLabel(t, rule),
-    action: actionLabel(t, rule.action_class),
-    level: levelLabel(t, rule.level),
-    count: recipients?.length ?? 0,
-    seconds: windowSeconds ?? DEFAULT_SEND_WINDOW_SECONDS
-  })
+  const sentence = ruleSentenceText(t, rule, windowSeconds)
   const shownFloors = floors ?? RELEASE_FLOORS
   return (
     <div className="min-w-0 space-y-1.5" data-testid="standing-rule-sentence">

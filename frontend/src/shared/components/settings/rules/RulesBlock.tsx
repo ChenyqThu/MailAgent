@@ -21,6 +21,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 
 import { NewRuleForm } from './NewRuleForm'
 import { RuleSentence } from './RuleSentence'
+import { ruleSentenceText } from './ruleText'
 
 const STALE_MS = 30_000
 
@@ -156,7 +157,7 @@ export function RulesBlock({
         title={t('settings.standingRules.rules.revokeTitle')}
         description={
           <>
-            {target !== null && <RuleSentence rule={target} windowSeconds={windowSeconds} />}
+            {target !== null && ruleSentenceText(t, target, windowSeconds)}
             <span className="mt-2 block">{t('settings.standingRules.rules.revokeBody')}</span>
           </>
         }

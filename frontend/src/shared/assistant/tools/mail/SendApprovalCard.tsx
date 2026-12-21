@@ -40,6 +40,16 @@ import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 import { ruleDecisionOf } from '../../rules/decision'
 import { mergeRecipients } from '../../rules/recipients'
 import { RuleFromCardSheet } from '../../rules/RuleFromCardSheet'
+import { TaskGrantLine } from '../../rules/TaskGrantLine'
+import {
+  asSystemCancelReason,
+  registerGrantIntent,
+  releasedByOf,
+  taskGrantOf,
+  type ReleasedBy,
+  type SystemCancelReason
+} from '../../rules/taskGrant'
+import { useGrantable } from '../../rules/useGrantable'
 
 /** Mirrors the domain ApprovalGuard DEFAULT_APPROVAL_TTL_MS (5 min). The domain expiry is the
  *  authoritative gate; this client-side countdown (from when the card mounted ≈ when the
@@ -66,6 +76,12 @@ const QUEUE_PILL = {
   unknown: { labelKey: 'chat.approvalShell.phase.sendUnknown', klass: 'bg-warn/15 text-warn' }
 } satisfies Record<string, CardPill>
 
+/** 后台撤回（规则或授权被撤销、重启、退出、过点）的原因；人自己撤销或没有原因时为 null。 */
+function systemCancelReasonOf(row: ScheduledSend | undefined): SystemCancelReason | null {
+  if (row?.status !== 'cancelled') return null
+  return asSystemCancelReason((row as { cancel_reason?: unknown }).cancel_reason)
+}
+
 /** 进了发送队列的代发：工具本身「完成」只代表排上队了，胶囊要跟着这封信实际的结果走。 */
 function queuedSendPill(
   row: ScheduledSend | undefined,
@@ -74,7 +90,9 @@ function queuedSendPill(
 ): CardPill {
   const status = row?.status
   if (status === 'sent') return QUEUE_PILL.sent
-  if (status === 'cancelled') return QUEUE_PILL.cancelled
+  if (status === 'cancelled') {
+    return systemCancelReasonOf(row) === null ? QUEUE_PILL.cancelled : QUEUE_PILL.notSent
+  }
   if (status === 'failed') {
     return row?.error_code === 'E_SEND_RESULT_UNKNOWN' ? QUEUE_PILL.unknown : QUEUE_PILL.notSent
   }
@@ -103,6 +121,11 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const [bccText, setBccText] = useState(data.bcc.join(', '))
   const [subject, setSubject] = useState(data.subject)
   const [body, setBody] = useState(data.bodyMarkdown)
+
+  // 「本任务内」：只在 Gateway 说能设时才显示勾选框；勾了就在批准之前登记意图。
+  const grantable = useGrantable(toolCallId, phase === 'pending')
+  const [grantChecked, setGrantChecked] = useState(false)
+  const [intentRejected, setIntentRejected] = useState(false)
 
   // composer-parity dogfood-2 #3 — same streaming-args latch as DraftReplyCard: the five fields are
   // seeded from the proposed input, which is still empty when the card first mounts (input-streaming),
@@ -154,6 +177,10 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const noRecipients = curTo.length === 0
 
   const onApprove = async (): Promise<void> => {
+    if (grantable && grantChecked && !(await registerGrantIntent(toolCallId))) {
+      setGrantChecked(false)
+      setIntentRejected(true)
+    }
     // Always post what the card shows: the gateway may still hold an edit sent from a window
     // that has since closed, and approving must never run that instead of these fields
     // (ai@6 history input unchanged → signature valid). Only the editable fields are sent.
@@ -183,8 +210,21 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
     />
   )
 
+  const releasedBy = releasedByOf(result)
+  const grantLine = (
+    <TaskGrantLine grant={taskGrantOf(result)} intentRejected={intentRejected} />
+  )
+
   if (phase === 'done' && data.scheduleId) {
-    return <QueuedSendStatus data={data} scheduleId={data.scheduleId} ruleEntry={ruleEntry} />
+    return (
+      <QueuedSendStatus
+        data={data}
+        scheduleId={data.scheduleId}
+        ruleEntry={ruleEntry}
+        releasedBy={releasedBy}
+        grantLine={grantLine}
+      />
+    )
   }
 
   return (
@@ -234,6 +274,23 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
 
           <SendWarnings externals={externals} sensitive={sensitive} />
 
+          {grantable && (
+            <label className="flex cursor-pointer items-start gap-1.5 text-aux text-ink-fg-2">
+              <input
+                type="checkbox"
+                checked={grantChecked}
+                onChange={(e) => setGrantChecked(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>{t('chat.standingRules.taskGrant.checkbox')}</span>
+            </label>
+          )}
+          {intentRejected && !grantChecked && (
+            <p className="text-aux text-ink-fg-2">
+              {t('chat.standingRules.taskGrant.intentRejected')}
+            </p>
+          )}
+
           <div className="flex items-center justify-between pt-0.5">
             <CountdownPill remainingMs={remainingMs} expired={expired} />
             {noRecipients && (
@@ -262,6 +319,7 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           <div className="text-meta text-ink-fg-2">
             {t('chat.sendApprovalCard.sentTo', { to: data.to.join('，') || '—' })}
           </div>
+          {grantLine}
         </div>
       ) : phase === 'error' ? (
         <ToolRunFailure
@@ -292,11 +350,15 @@ const QUEUE_POLL_GRACE_MS = 2 * 60 * 1000
 function QueuedSendStatus({
   data,
   scheduleId,
-  ruleEntry
+  ruleEntry,
+  releasedBy,
+  grantLine
 }: {
   data: SendApprovalCardProps
   scheduleId: string
   ruleEntry: React.ReactNode
+  releasedBy: ReleasedBy | null
+  grantLine: React.ReactNode
 }): React.JSX.Element {
   const { t } = useTranslation()
   const ctx = useComposeContext()
@@ -360,7 +422,7 @@ function QueuedSendStatus({
     return () => clearInterval(id)
   }, [counting])
 
-  const { data: row, isError, isPending } = useQuery({
+  const { data: row, isError, isPending, refetch } = useQuery({
     queryKey: ['email', 'scheduled-send', scheduleId],
     queryFn: () => ctx.api.email.getScheduledSend(scheduleId),
     retry: false,
@@ -377,10 +439,18 @@ function QueuedSendStatus({
   })
 
   const status = row?.status
+  const cancelReason = systemCancelReasonOf(row)
   const to = t('chat.sendApprovalCard.sentTo', { to: data.to.join('，') || '—' })
   let line: string
   if (status === 'sent') line = t('chat.sendApprovalCard.sent')
-  else if (status === 'cancelled') line = t('chat.sendApprovalCard.undone')
+  else if (status === 'cancelled') {
+    line =
+      cancelReason === null
+        ? t('chat.sendApprovalCard.undone')
+        : t('chat.standingRules.cancelled', {
+            reason: t(`chat.standingRules.cancelReason.${cancelReason}`)
+          })
+  }
   else if (status === 'failed') {
     line =
       row?.error_code === 'E_SEND_RESULT_UNKNOWN'
@@ -419,12 +489,26 @@ function QueuedSendStatus({
             )}
           />
           <span aria-live={counting ? 'off' : 'polite'}>{line}</span>
+          {releasedBy !== null && (
+            <span className="shrink-0 rounded-md bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
+              {t(`chat.standingRules.releasedBy.${releasedBy}`)}
+            </span>
+          )}
           {undoable && (
             <button
               type="button"
               onClick={() => {
                 if (undoScheduledSend(scheduleId)) setUndoRequested(true)
-                else toastInfo(t('chat.sendApprovalCard.undoGone'))
+                else if (releasedBy !== null) {
+                  // 放行的信窗口比待发提示的 10 秒长：提示过期后直接向后台撤回。
+                  void ctx.api.email.cancelScheduledSend(scheduleId).then(
+                    () => {
+                      setUndoRequested(true)
+                      void refetch()
+                    },
+                    () => toastInfo(t('chat.sendApprovalCard.undoGone'))
+                  )
+                } else toastInfo(t('chat.sendApprovalCard.undoGone'))
               }}
               className="ml-auto rounded-md px-1.5 py-0.5 text-aux font-medium text-coral hover:bg-coral/10"
             >
@@ -433,6 +517,7 @@ function QueuedSendStatus({
           )}
         </div>
         <div className="text-meta text-ink-fg-2">{to}</div>
+        {grantLine}
       </div>
       {ruleEntry}
     </CardFrame>

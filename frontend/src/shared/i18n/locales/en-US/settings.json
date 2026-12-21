@@ -3303,6 +3303,19 @@
           "unknown": "Could not create this rule. Try again later."
         }
       },
+      "taskGrants": {
+        "title": "Authorizations within a task",
+        "helper": "Only active authorizations are listed. They stop working after the app restarts.",
+        "loadFailed": "Could not load the authorizations",
+        "empty": "No active authorizations.",
+        "session": "Conversation {id}",
+        "recipients": "Recipients",
+        "expires": "Expires {time}",
+        "used": "Used {count} times",
+        "revoke": "Revoke",
+        "revokeAria": "Revoke the authorization for conversation {id}",
+        "revokeFailed": "Could not revoke the authorization"
+      },
       "hits": {
         "title": "Release log",
         "loadFailed": "Could not load the release log",
@@ -3347,7 +3360,8 @@
       "window": {
         "title": "Release window",
         "label": "Release window (seconds)",
-        "helper": "Mail released by a rule waits this long before sending, and can be withdrawn from the release log meanwhile. With no \"Do it without asking\" or \"Usually do not ask\" rule, this value has no effect.",
+        "unit": "seconds",
+        "helper": "Mail released by a rule waits the number of seconds set here before sending, and can be withdrawn from the release log meanwhile. With no \"Do it without asking\" or \"Usually do not ask\" rule, this value has no effect.",
         "invalid": "The release window must be 30 to 300 seconds, in steps of 10.",
         "rejected": "The release window was not saved: the value is not allowed, so it went back to the previous one",
         "saveFailed": "Could not save the release window",
