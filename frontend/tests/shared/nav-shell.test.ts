@@ -212,6 +212,7 @@ describe('nav-shell store —— 每域一份记忆', () => {
   })
 
   test('抽屉态：顶栏左段 44、第二列按记忆宽（它在抽屉里可见）', () => {
+    expect(navWidths({}, null, 'fixed')).toEqual({ second: 0, nav: 56 })
     expect(navWidths({ mail: { collapsed: true, width: 300 } }, 'mail', 'drawer')).toEqual({
       second: 300,
       nav: 44

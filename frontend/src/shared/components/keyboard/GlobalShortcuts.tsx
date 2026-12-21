@@ -139,6 +139,7 @@ export function GlobalShortcuts(): null {
       s.setDrawerOpen(true)
       return true
     }
+    if (s.domain === null) return true
     s.setCollapsed(s.domain, false)
     // 展开后下一帧再聚焦：折叠态的二级栏 visibility:hidden，同一拍 focus 会落空。
     requestAnimationFrame(() => {

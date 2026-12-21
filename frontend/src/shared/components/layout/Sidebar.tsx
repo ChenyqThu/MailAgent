@@ -136,12 +136,9 @@ export function Sidebar(): React.ReactElement {
   // 有意不进 registry，不属于任何域 ⇒ 导轨没有高亮格。回落成 'mail' 会让邮件格亮着，
   // 误导「当前在邮件域」。
   const routeDomain = navActiveDomain(navEntries, pathname)
-  // 二级栏形态要一个具体域才能算，这里才回落邮件域（/search 自带 336 左列，
-  // 回落到 mail 的 'page' 档 ⇒ 不渲染 DomainPanel，正是要的形态）。
-  const panelDomain = routeDomain ?? 'mail'
-  // 域二级栏形态：'nav' = DomainPanel；'page' = 页面列表列自己充当二级栏。
-  const second = navDomainSecond(panelDomain)
-  const hasPanel = second === 'nav'
+  // 域二级栏形态：'nav' = DomainPanel；'page' = 页面列表列自己充当二级栏。不属于任何域的
+  // 页面没有二级栏，整屏归页面。
+  const hasPanel = routeDomain !== null && navDomainSecond(routeDomain) === 'nav'
 
   // ── nav-shell store 接线（09-01 侧栏批）─────────────────────────────────────
   // 形态：远程 web <768 走抽屉；Electron 恒 fixed（主窗 minWidth 940，永不 <768）。
@@ -153,11 +150,15 @@ export function Sidebar(): React.ReactElement {
   // 切域回放：store 按域写 --app-nav-w / --app-second-w（唯一写入点在 store）。
   // useLayoutEffect：在首帧 paint 前写入，避免闪一帧上个域的宽。
   useLayoutEffect(() => {
-    useNavShell.getState().setDomain(panelDomain)
-  }, [panelDomain])
+    useNavShell.getState().setDomain(routeDomain)
+  }, [routeDomain])
   const mode = useNavShell((s) => s.mode)
-  const collapsed = useNavShell((s) => domainPref(s.prefs, panelDomain).collapsed)
-  const width = useNavShell((s) => domainPref(s.prefs, panelDomain).width)
+  const collapsed = useNavShell(
+    (s) => routeDomain === null || domainPref(s.prefs, routeDomain).collapsed
+  )
+  const width = useNavShell((s) =>
+    routeDomain === null ? 0 : domainPref(s.prefs, routeDomain).width
+  )
   const drawerOpen = useNavShell((s) => s.drawerOpen)
   const peekDomain = useNavShell((s) => s.peekDomain)
   const peekWidth = useNavShell((s) =>
@@ -353,8 +354,8 @@ export function Sidebar(): React.ReactElement {
           syncDotClass={syncDot.dotClass}
           syncTitle={syncDot.title}
           panelCollapsed={collapsed}
-          showPanelToggle={fixed}
-          onPanelToggle={() => useNavShell.getState().toggleCollapsed(panelDomain)}
+          showPanelToggle={fixed && routeDomain !== null}
+          onPanelToggle={() => useNavShell.getState().toggleCollapsed()}
           onAvatarClick={handleAvatarClick}
           onCellClick={handleRailCellClick}
           onCellHover={handleEntryHover}
@@ -364,17 +365,17 @@ export function Sidebar(): React.ReactElement {
         />
         {hasPanel && (
           <DomainPanel
-            domain={panelDomain}
+            domain={routeDomain}
             entries={navEntries}
             onEntryClick={handleEntryClick}
             onEntryHover={handleEntryHover}
             onCollapse={
-              fixed ? () => useNavShell.getState().setCollapsed(panelDomain, true) : undefined
+              fixed ? () => useNavShell.getState().setCollapsed(routeDomain, true) : undefined
             }
             innerWidth={width}
           />
         )}
-        {fixed && !collapsed && <NavResizeHandle domain={panelDomain} />}
+        {fixed && routeDomain !== null && !collapsed && <NavResizeHandle domain={routeDomain} />}
         {fixed && peekDomain !== null && (
           <NavPeek
             domain={peekDomain}

@@ -82,9 +82,11 @@ function writePrefs(prefs: Prefs): void {
  *  顶栏左段只留汉堡钮。 */
 export function navWidths(
   prefs: Prefs,
-  domain: NavDomain,
+  domain: NavDomain | null,
   mode: NavShellMode
 ): { second: number; nav: number } {
+  // 不属于任何域的页面（/search、/browser）没有第二列。
+  if (domain === null) return { second: 0, nav: mode === 'drawer' ? DRAWER_TOPBAR_W : RAIL_W }
   const pref = domainPref(prefs, domain)
   if (mode === 'drawer') return { second: pref.width, nav: DRAWER_TOPBAR_W }
   const second = pref.collapsed ? 0 : pref.width
@@ -92,7 +94,7 @@ export function navWidths(
 }
 
 /** 🔴 唯一写入点。`:root` 的静态声明只是 JS 前的首帧默认值。 */
-function applyNavWidthVars(prefs: Prefs, domain: NavDomain, mode: NavShellMode): void {
+function applyNavWidthVars(prefs: Prefs, domain: NavDomain | null, mode: NavShellMode): void {
   if (typeof document === 'undefined') return
   const { second, nav } = navWidths(prefs, domain, mode)
   const style = document.documentElement.style
@@ -106,8 +108,8 @@ function applyDragging(dragging: boolean): void {
 }
 
 interface NavShellStore {
-  /** 当前域（Sidebar 按路由写；'/search' 不属于任何域，回落 mail）。 */
-  domain: NavDomain
+  /** 当前域（Sidebar 按路由写）；null = 页面不属于任何域，没有第二列可收起。 */
+  domain: NavDomain | null
   prefs: Prefs
   mode: NavShellMode
   /** 抽屉态是否拉开。 */
@@ -116,7 +118,7 @@ interface NavShellStore {
   peekDomain: NavDomain | null
   /** 拖宽进行中（关掉变量过渡，跟手）。 */
   dragging: boolean
-  setDomain(domain: NavDomain): void
+  setDomain(domain: NavDomain | null): void
   setMode(mode: NavShellMode): void
   toggleCollapsed(domain?: NavDomain): void
   setCollapsed(domain: NavDomain, next: boolean): void
@@ -160,6 +162,7 @@ export const useNavShell = create<NavShellStore>((set, get) => {
     },
     toggleCollapsed: (domain) => {
       const target = domain ?? get().domain
+      if (target === null) return
       const pref = domainPref(get().prefs, target)
       set({ peekDomain: null })
       commit(target, { ...pref, collapsed: !pref.collapsed })
@@ -216,14 +219,21 @@ if (typeof window !== 'undefined') {
 
 /** 当前域第二列是否折叠。 */
 export function useNavSecondCollapsed(): boolean {
-  return useNavShell((s) => domainPref(s.prefs, s.domain).collapsed)
+  return useNavShell((s) => s.domain === null || domainPref(s.prefs, s.domain).collapsed)
 }
 
 /** 导航栏此刻是否展开：抽屉态看抽屉，其余看当前域的折叠记忆。 */
 export function useNavPanelOpen(): boolean {
   return useNavShell((s) =>
-    s.mode === 'drawer' ? s.drawerOpen : !domainPref(s.prefs, s.domain).collapsed
+    s.mode === 'drawer'
+      ? s.drawerOpen
+      : s.domain !== null && !domainPref(s.prefs, s.domain).collapsed
   )
+}
+
+/** 导航栏此刻能不能收起或展开。 */
+export function useNavPanelToggleable(): boolean {
+  return useNavShell((s) => s.mode === 'drawer' || s.domain !== null)
 }
 
 /** 收起 / 展开导航栏（`[` 与 ⌘K 共用）。 */
@@ -231,11 +241,6 @@ export function toggleNavPanel(): void {
   const s = useNavShell.getState()
   if (s.mode === 'drawer') s.setDrawerOpen(!s.drawerOpen)
   else s.toggleCollapsed()
-}
-
-/** 当前域第二列的记忆宽（px）—— 内层定宽用它，外层读 `--app-second-w`。 */
-export function useNavSecondWidth(): number {
-  return useNavShell((s) => domainPref(s.prefs, s.domain).width)
 }
 
 /** 某个具体域是否折叠（page 域清单列知道自己属于哪个域，直接问）。 */

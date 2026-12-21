@@ -197,7 +197,8 @@ import {
   __resetNavShellForTest,
   domainPref,
   NAV_SHELL_STORAGE_KEY,
-  useNavShell
+  useNavShell,
+  toggleNavPanel
 } from '../../src/shared/state/nav-shell'
 import {
   NAV_ENTRIES,
@@ -529,6 +530,13 @@ describe('IconRail ↔ nav registry 投影', () => {
   test("'/search'：导轨无高亮格，且点任一格都正常切域", async () => {
     const { container, router } = await renderShell('/search')
     expect(container.querySelectorAll('[data-nav-rail] [data-selected="true"]')).toHaveLength(0)
+    // 没有二级栏：整屏归页面，也没有可收起、可拖宽的东西；邮件域的记忆不受影响。
+    const rootStyle = document.documentElement.style
+    expect(rootStyle.getPropertyValue('--app-second-w')).toBe('0px')
+    expect(rootStyle.getPropertyValue('--app-nav-w')).toBe('56px')
+    expect(container.querySelector('.nav-resize-handle')).toBeNull()
+    act(() => toggleNavPanel())
+    expect(useNavShell.getState().prefs).toEqual({})
     const navigate = vi.spyOn(router, 'navigate').mockImplementation(async () => {})
     const mailCell = Array.from(container.querySelectorAll('[data-nav-rail] .nav-rail-cell')).find(
       (c) => c.querySelector('.raillabel')?.textContent === '邮件'
@@ -944,7 +952,9 @@ describe('全域 peek（09-01 侧栏批）', () => {
   test('折叠态已下线的 groups 不再出现', async () => {
     useNavShell.getState().setCollapsed('today', true)
     const { container } = await renderShell('/today')
-    expect(container.querySelector('[data-nav-rail] .nav-rail-cell[data-domain="groups"]')).toBeNull()
+    expect(
+      container.querySelector('[data-nav-rail] .nav-rail-cell[data-domain="groups"]')
+    ).toBeNull()
   })
 
   test('离开导轨 300ms 后关；切域时 peek 随之关', async () => {

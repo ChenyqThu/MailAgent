@@ -42,7 +42,7 @@ import { useAppearance } from '@shared/state/appearance'
 import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { openNewCompose } from '@shared/state/compose-new'
 import { openKeyboardHelp } from '@shared/state/keyboard-help'
-import { toggleNavPanel, useNavPanelOpen } from '@shared/state/nav-shell'
+import { toggleNavPanel, useNavPanelOpen, useNavPanelToggleable } from '@shared/state/nav-shell'
 import { openNotificationCenter } from '@shared/state/notification-center'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { closeActiveTab, openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
@@ -93,6 +93,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const { t } = useTranslation()
   const api = useMailApi()
   const navOpen = useNavPanelOpen()
+  const navToggleable = useNavPanelToggleable()
   const hasClosedTab = useTabWorkspace((s) => s.closedStack.length > 0)
   const hasActiveTab = useTabWorkspace((s) => selectActiveTab(s) !== null)
   const isDark = useAppearance((s) => s.resolvedTheme === 'dark')
@@ -219,6 +220,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         keywords: ['toggle collapse expand navigation panel sidebar', '侧栏 导航栏'],
         icon: PanelLeft,
         shortcut: 'navToggle',
+        enabled: navToggleable,
         run: toggleNavPanel
       },
       {
@@ -296,6 +298,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
       navigate,
       mattersEnabled,
       navOpen,
+      navToggleable,
       hasClosedTab,
       hasActiveTab,
       isDark,
