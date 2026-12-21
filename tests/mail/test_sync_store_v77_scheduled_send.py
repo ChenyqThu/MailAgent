@@ -27,6 +27,10 @@ EXPECTED_COLUMNS = {
     "error_message",
     "created_at",
     "updated_at",
+    # v82 在表尾加的三列（新库和从 v76 升上来的库都由 v82 块补上）。
+    "release_basis",
+    "release_hit_id",
+    "cancel_reason",
 }
 
 

@@ -26,6 +26,8 @@ from src.mail.sync_store_schema import (
     CONTACT_SUGGESTION_TABLE_DDLS,
     CONTACT_TABLE_DDLS,
     CONTACT_V67_INDEXES,
+    EMAIL_SCHEDULED_SEND_RELEASE_INDEX_DDL,
+    EMAIL_SCHEDULED_SEND_V82_COLUMNS,
     FOLDER_PREF_INDEX_DDLS,
     FOLDER_PREF_TABLE_DDLS,
     KOS_INGEST_LOG_RETRY_COLUMNS,
@@ -52,6 +54,8 @@ from src.mail.sync_store_schema import (
     PROACTIVE_TABLE_DDLS,
     RESOURCE_VERSION_INDEX_DDL,
     RESOURCE_VERSION_TABLE_DDL,
+    STANDING_RULE_INDEX_DDLS,
+    STANDING_RULE_TABLE_DDLS,
     SyncStoreMigrationError,
     _backfill_sender_email,
     _folder_pref_seed_rows,
@@ -641,6 +645,29 @@ from src.mail.sync_store_schema import (
 #                `assistant.proactive.v1` 里的 task_budget_usd / task_daily_budget_usd 两个
 #                键不用手删 (v80 非严格读只取已知键, 第一次保存就会去掉)。八列的
 #                `ALTER TABLE … DROP COLUMN` 要 SQLite 3.35+, 不支持时留着无害。
+# v82 (2026-12-20, 事项重构阶段 4 规则与缓冲): 三张新表 + email_scheduled_send 加三列。
+#                standing_rule = 常设规则 (动作类别 + 档位 + 范围 + 收件人清单, 撤销是软删);
+#                standing_rule_hit = 一次规则或授权起了作用 (放行 / 拒绝 / 先问 / 被硬性
+#                清单挡住), 两个唯一索引保证同一次调用不重复记; standing_task_grant =
+#                「本任务内」授权 (放宽批才写入)。email_scheduled_send 加 release_basis
+#                (human / rule / task_grant, 缺省 human) / release_hit_id / cancel_reason。
+#                DDL 单源 STANDING_RULE_TABLE_DDLS / _INDEX_DDLS 与
+#                EMAIL_SCHEDULED_SEND_V82_COLUMNS (🔴 不进任何老组, v52 教训; 新库由 v77 块
+#                建表后和老库一样在 v82 块探列 ALTER, 两边列定义同源)。库里没有
+#                email_scheduled_send 时跳过加列和它上面的索引 (同 v81)。
+#                无播种数据 (出厂零放行, 三张表升级后为空), 不回填: 存量排队行
+#                release_basis 取缺省 human, 语义不变。
+#                幂等: CREATE TABLE / INDEX IF NOT EXISTS + 探列, 重放结果不变。
+#                纯增量: 回退 v81 时旧代码不读不写三张新表; 新列只由点名列的 INSERT 和
+#                按列名的读取经过, 取缺省值也不报错。🔴 回退前必须先撤回被放行、还在排队的
+#                信, 否则 v81 的启动恢复会把它们补发:
+#                `UPDATE email_scheduled_send SET status='cancelled',
+#                updated_at=strftime('%s','now') WHERE status='pending' AND
+#                release_basis <> 'human';`。要清干净再 `DROP TABLE standing_rule;
+#                DROP TABLE standing_rule_hit; DROP TABLE standing_task_grant;`;
+#                `assistant.proactive.v1` 里的 rule_send_window_seconds 键不用手删 (v81 读
+#                设置只取已知键)。三列的 `ALTER TABLE … DROP COLUMN` 要 SQLite 3.35+ (先删
+#                idx_email_scheduled_send_release), 不支持时留着无害。
 
 
 def run_migrations(
@@ -3795,4 +3822,24 @@ def run_migrations(
                 cursor.execute(ddl)
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v81 migration (orchestration): {exc}") from exc
+    # === v82: 规则与缓冲（事项重构阶段 4）===
+    # 语义 / 回滚见 DB_VERSION 注记与 STANDING_RULE_TABLE_DDLS 头注。不播种任何规则。
+    if current_version < 82:
+        try:
+            for ddl in STANDING_RULE_TABLE_DDLS:
+                cursor.execute(ddl)
+            existing = {
+                row[1]
+                for row in cursor.execute("PRAGMA table_info(email_scheduled_send)").fetchall()
+            }
+            # 空集 = 库里没有这张表 (只建了邮件表的最小库), 就没有列可加, 同 v81。
+            for name, definition in EMAIL_SCHEDULED_SEND_V82_COLUMNS if existing else ():
+                if name not in existing:
+                    cursor.execute(f"ALTER TABLE email_scheduled_send ADD COLUMN {name} {definition}")
+            for ddl in STANDING_RULE_INDEX_DDLS:
+                if ddl == EMAIL_SCHEDULED_SEND_RELEASE_INDEX_DDL and not existing:
+                    continue
+                cursor.execute(ddl)
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v82 migration (standing rules): {exc}") from exc
     return True

@@ -138,8 +138,8 @@ def _seed_running_dispatch(path) -> dict:
 def test_v81_fresh_database_has_tables_indexes_and_columns(tmp_path):
     path = tmp_path / "sync.db"
     store = SyncStore(str(path))
-    assert store.DB_VERSION == 81
-    assert _version(path) == 81
+    assert store.DB_VERSION >= 81
+    assert _version(path) == SyncStore.DB_VERSION
     for table, columns in EXPECTED_COLUMNS.items():
         assert _columns(path, table) == columns, table
     assert set(DISPATCH_NEW) <= _columns(path, "matter_item_dispatch")
@@ -172,7 +172,7 @@ def test_v80_with_dispatch_and_steps_upgrades_in_place_with_defaults(tmp_path):
 
     SyncStore(str(path))
 
-    assert _version(path) == 81
+    assert _version(path) == SyncStore.DB_VERSION
     for table, columns in EXPECTED_COLUMNS.items():
         assert _columns(path, table) == columns, table
     assert _indexes(path) == EXPECTED_INDEXES
@@ -218,7 +218,7 @@ def test_v81_block_replays_idempotently(tmp_path):
     _set_version(path, 80)
     SyncStore(str(path))
 
-    assert _version(path) == 81
+    assert _version(path) == SyncStore.DB_VERSION
     for table, columns in EXPECTED_COLUMNS.items():
         assert _columns(path, table) == columns, table
     assert _indexes(path) == EXPECTED_INDEXES
@@ -239,7 +239,7 @@ def test_missing_dispatch_and_step_tables_skip_the_column_adds(tmp_path):
 
     SyncStore(str(path))
 
-    assert _version(path) == 81
+    assert _version(path) == SyncStore.DB_VERSION
     assert _columns(path, "matter_item_dispatch") == set()
     assert _columns(path, "matter_step") == set()
     for table, columns in EXPECTED_COLUMNS.items():

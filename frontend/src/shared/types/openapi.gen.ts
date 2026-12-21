@@ -6930,6 +6930,7 @@ export interface ProactiveSettingsDto {
   check_in_interval_min: number
   task_budget_usd: number
   task_daily_budget_usd: number
+  rule_send_window_seconds: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeProactiveStatusData {

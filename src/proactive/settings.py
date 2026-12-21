@@ -1,4 +1,4 @@
-"""助手主动层的设置（契约 8.1、8.2；任务预算两项见阶段 3 契约 3.7）。
+"""助手主动层的设置（契约 8.1、8.2；任务预算两项见阶段 3 契约 3.7；放行窗口见阶段 4 契约 3.5）。
 
 存在 ``sync_store.db`` 的 ``sync_state['assistant.proactive.v1']``，写法照
 ``src/notify/prefs.py``：不建表、不加环境变量，每次读一次连接，改设置不用重启。
@@ -36,6 +36,8 @@ DEFAULT_PROACTIVE_SETTINGS: Dict[str, Any] = {
     # 阶段 3：行动项运行的每任务上限和任务每日总额，和上面的主动预算分开算。
     "task_budget_usd": 3.0,
     "task_daily_budget_usd": 30.0,
+    # 阶段 4：被规则放行的邮件在队列里等多少秒，窗口内能撤回。「全部暂停」不影响规则。
+    "rule_send_window_seconds": 60,
 }
 
 _BOOL_KEYS = ("paused", "quiet_enabled")
@@ -160,6 +162,15 @@ def sanitize_proactive_settings(
             _is_int(v) and v in CHECK_IN_INTERVAL_VALUES,
             v,
             f"must be one of {CHECK_IN_INTERVAL_VALUES}",
+        )
+
+    if "rule_send_window_seconds" in raw:
+        v = raw["rule_send_window_seconds"]
+        take(
+            "rule_send_window_seconds",
+            _is_int(v) and 30 <= v <= 300 and v % 10 == 0,
+            v,
+            "must be an integer 30-300 in steps of 10",
         )
 
     # 跨键约束按合并后的结果判：只改一端也可能和库里的另一端冲突。

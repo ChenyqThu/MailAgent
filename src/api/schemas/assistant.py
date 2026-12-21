@@ -87,6 +87,8 @@ class ProactiveSettingsDto(BaseModel):
     task_budget_usd: float
     #: 行动项运行的任务每日总额
     task_daily_budget_usd: float
+    #: 被规则放行的邮件的撤销窗口秒数（阶段 4 契约 3.5）
+    rule_send_window_seconds: int
 
 
 class BriefCountsDto(BaseModel):

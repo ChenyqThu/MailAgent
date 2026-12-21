@@ -52,6 +52,7 @@ def test_defaults_match_contract_table():
         "check_in_interval_min": 150,
         "task_budget_usd": 3,
         "task_daily_budget_usd": 30,
+        "rule_send_window_seconds": 60,
     }
 
 

@@ -104,7 +104,8 @@ import {
 // v78: contact_merge 联系人合并记录（撤销合并，12-09）.
 // v79: matter_step 行动项运行的步骤（12-19）.
 // v80: 主动发现与节律（matter_intake / matter_suggestion / proactive_run）.
-export const EXPECTED_DB_VERSION = 81 // v81: 编排（matter_plan_step / matter_item_dep / agent_job_cost）
+// v81: 编排（matter_plan_step / matter_item_dep / agent_job_cost）.
+export const EXPECTED_DB_VERSION = 82 // v82: 规则与缓冲（standing_rule / standing_rule_hit / standing_task_grant；email_scheduled_send 加三列）
 
 /** 就绪判据的关键表子集 (02-landing-plan.md P1-6)。admin.py REQUIRED_TABLES 更全,
  *  但开窗门控只需保证「邮件读写主路径」已建: 元数据 / 正文 SSoT / outbox +

@@ -236,6 +236,12 @@ ERROR_CODE_TO_HTTP: dict[str, int] = {
     "E_DEP_CYCLE": 409,
     "E_BUDGET_TASK": 409,
     "E_BUDGET_DAILY": 409,
+    # 事项重构阶段 4 常设规则: 档位本批不接受; 规则重复 / 有效规则已满; 放行记录核对不过 / 规则已撤销
+    "E_RULE_LEVEL_NOT_ALLOWED": 400,
+    "E_RULE_DUPLICATE": 409,
+    "E_RULE_LIMIT": 409,
+    "E_RULE_HIT_INVALID": 409,
+    "E_RULE_REVOKED": 409,
     "E_RESOURCE_IDENTITY_CONFLICT": 409,
     "E_DEPENDENCY_EXISTS": 409,
     "E_PROPOSAL_EXISTS": 409,  # Matters P4: 每 run 至多一个提案

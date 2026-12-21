@@ -62,6 +62,19 @@ from src.matters.models import (
 from src.agents.run_log import AGENT_RUN_LOG_STATUS_VALUES, AGENT_RUN_STEP_KINDS
 # agent_job_cost 的来源值域单源 (零依赖叶子, 同 proactive_run 的写法)。
 from src.agents.cost_models import AGENT_JOB_COST_SOURCES
+# 常设规则三张表和 email_scheduled_send 三列的值域单源 (零依赖叶子, 阶段 4 契约 3.6)。
+from src.standing_rules.models import (
+    RELEASABLE_ACTION_CLASSES,
+    SCHEDULED_SEND_CANCEL_REASONS,
+    SCHEDULED_SEND_RELEASE_BASES,
+    STANDING_ACTION_CLASSES,
+    STANDING_FLOOR_CODES,
+    STANDING_HIT_BASES,
+    STANDING_HIT_OUTCOMES,
+    STANDING_RULE_CREATED_VIA,
+    STANDING_RULE_LEVELS,
+    STANDING_SCOPE_KINDS,
+)
 from src.contacts.taxonomy import (
     CONTACT_FUNCTION_VALUES,
     CONTACT_GENDER_VALUES,
@@ -1227,6 +1240,130 @@ ORCHESTRATION_INDEX_DDLS = (
     "CREATE INDEX IF NOT EXISTS idx_agent_job_cost_day ON agent_job_cost(local_day)",
     "CREATE INDEX IF NOT EXISTS idx_agent_job_cost_dispatch ON agent_job_cost(dispatch_id)",
     MATTER_STEP_PLAN_INDEX_DDL,
+)
+
+
+# ==================== 常设规则 DDL (v82) ====================
+# 阶段 4 契约第 3 节。三张表:
+#   standing_rule        常设规则: 动作类别 + 档位 + 范围 (+ 收件人清单)。撤销是软删
+#                        (`revoked_at`)。不存规则名和说明, 界面按字段拼固定文案 (S13)。
+#   standing_rule_hit    一次「规则或授权起了作用」: 放行、拒绝、强制出卡、被硬性清单挡住。
+#                        没有规则匹配时不写。不存主题和正文 (S14)。
+#   standing_task_grant  「本任务内」授权, 收紧批只建表, 放宽批才写入。
+# 规则编号、授权编号、事项编号都不挂外键: 被删后记录留着、不再命中。
+# 建表顺序 = 契约 3.7 给的顺序。全部时间列是 epoch 毫秒。
+#
+# 🔴 独立成组, 不进任何老组, 本组只从 v82 块执行 —— 理由同 AGENT_RUN_LOG_TABLE_DDLS 头注
+# (v52 教训)。三张表只由 src/standing_rules/ 写; 迁移不播种 (出厂零放行, 契约 S5)。
+STANDING_RULE_TABLE_DDLS = (
+    f"""CREATE TABLE IF NOT EXISTS standing_rule (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        action_class TEXT NOT NULL CHECK (action_class {sql_check_clause(STANDING_ACTION_CLASSES)}),
+        level TEXT NOT NULL CHECK (level {sql_check_clause(STANDING_RULE_LEVELS)}),
+        scope_kind TEXT NOT NULL CHECK (scope_kind {sql_check_clause(STANDING_SCOPE_KINDS)}),
+        scope_matter_id INTEGER NULL,
+        scope_agent_id TEXT NULL CHECK (scope_agent_id IS NULL OR length(scope_agent_id) BETWEEN 1 AND 128),
+        recipients_json TEXT NULL CHECK (recipients_json IS NULL OR json_valid(recipients_json)),
+        digest TEXT NOT NULL CHECK (length(digest) = 64),
+        created_via TEXT NOT NULL CHECK (created_via {sql_check_clause(STANDING_RULE_CREATED_VIA)}),
+        created_ref TEXT NULL CHECK (created_ref IS NULL OR length(created_ref) <= 128),
+        hit_count INTEGER NOT NULL DEFAULT 0 CHECK (hit_count >= 0),
+        last_hit_at INTEGER NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        revoked_at INTEGER NULL,
+        CHECK ((scope_kind = 'global' AND scope_matter_id IS NULL AND scope_agent_id IS NULL)
+            OR (scope_kind = 'matter' AND scope_matter_id IS NOT NULL AND scope_agent_id IS NULL)
+            OR (scope_kind = 'agent' AND scope_agent_id IS NOT NULL AND scope_matter_id IS NULL)),
+        CHECK (level <> 'allow_if' OR recipients_json IS NOT NULL)
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS standing_rule_hit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        basis TEXT NOT NULL CHECK (basis {sql_check_clause(STANDING_HIT_BASES)}),
+        rule_id INTEGER NULL,
+        grant_id INTEGER NULL,
+        outcome TEXT NOT NULL CHECK (outcome {sql_check_clause(STANDING_HIT_OUTCOMES)}),
+        floor_code TEXT NULL CHECK (floor_code IS NULL OR floor_code {sql_check_clause(STANDING_FLOOR_CODES)}),
+        action_class TEXT NOT NULL,
+        tool_name TEXT NOT NULL CHECK (length(tool_name) BETWEEN 1 AND 128),
+        context_mode TEXT NOT NULL,
+        session_id INTEGER NULL,
+        agent_id TEXT NULL,
+        job_id INTEGER NULL,
+        tool_call_id TEXT NOT NULL CHECK (length(tool_call_id) BETWEEN 1 AND 128),
+        recipients_json TEXT NULL CHECK (recipients_json IS NULL OR json_valid(recipients_json)),
+        content_hash TEXT NULL CHECK (content_hash IS NULL OR length(content_hash) = 64),
+        idempotency_key TEXT NULL CHECK (idempotency_key IS NULL OR length(idempotency_key) <= 128),
+        consumed_at INTEGER NULL,
+        schedule_id TEXT NULL,
+        created_at INTEGER NOT NULL,
+        CHECK ((basis = 'rule' AND rule_id IS NOT NULL AND grant_id IS NULL)
+            OR (basis = 'task_grant' AND grant_id IS NOT NULL AND rule_id IS NULL)),
+        CHECK (outcome <> 'allowed' OR (content_hash IS NOT NULL AND idempotency_key IS NOT NULL))
+    )""",
+    f"""CREATE TABLE IF NOT EXISTS standing_task_grant (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        action_class TEXT NOT NULL CHECK (action_class {sql_check_clause(RELEASABLE_ACTION_CLASSES)}),
+        recipients_json TEXT NOT NULL CHECK (json_valid(recipients_json)),
+        gateway_boot_id TEXT NOT NULL CHECK (length(gateway_boot_id) = 36),
+        source_tool_call_id TEXT NOT NULL CHECK (length(source_tool_call_id) BETWEEN 1 AND 128),
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        use_count INTEGER NOT NULL DEFAULT 0 CHECK (use_count >= 0),
+        last_used_at INTEGER NULL,
+        revoked_at INTEGER NULL
+    )""",
+)
+
+# email_scheduled_send 在 v82 加的三列 (契约 3.4), 语义:
+#   release_basis   human = 人亲手批准 (存量行取这个缺省, 语义不变); rule / task_grant =
+#                   被规则或授权放行, 重启、退出、过点、规则撤销时一律撤回不发。
+#   release_hit_id  放行它的命中记录; 非 human 时必有, 由服务层保证 (加列时不写跨列 CHECK)。
+#   cancel_reason   撤回原因: 人点撤销写 user, 其余是系统撤回; 存量行为空。
+# 🔴 列定义只写在这里一处: 新库先由 v77 块建表, 再和老库一样由 v82 块逐列 ALTER,
+# 两边拿到的列定义一字不差。三列只由 src/services/scheduled_send.py 写。
+EMAIL_SCHEDULED_SEND_V82_COLUMNS = (
+    (
+        "release_basis",
+        f"TEXT NOT NULL DEFAULT 'human' CHECK (release_basis {sql_check_clause(SCHEDULED_SEND_RELEASE_BASES)})",
+    ),
+    ("release_hit_id", "INTEGER NULL"),
+    (
+        "cancel_reason",
+        "TEXT NULL CHECK (cancel_reason IS NULL OR cancel_reason "
+        f"{sql_check_clause(SCHEDULED_SEND_CANCEL_REASONS)})",
+    ),
+)
+
+#: 建在 email_scheduled_send 上: 库里没有这张表时 v82 块跳过它 (同跳过加列)。
+EMAIL_SCHEDULED_SEND_RELEASE_INDEX_DDL = (
+    "CREATE INDEX IF NOT EXISTS idx_email_scheduled_send_release "
+    "ON email_scheduled_send(release_hit_id) WHERE release_hit_id IS NOT NULL"
+)
+
+# 两个唯一索引是「同一次调用重复判定不重复记」的库层保证 (契约 3.2、5.6): 放行按幂等键
+# 只有一条; 拒绝、先问、被挡住按 (工具调用, 结果, 会话, 作业) 只有一条。工具调用编号由
+# 模型服务方生成, 不同会话可能撞号, 所以去重键带上会话和作业。
+STANDING_RULE_INDEX_DDLS = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_standing_rule_live "
+    "ON standing_rule(digest) WHERE revoked_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS idx_standing_rule_class "
+    "ON standing_rule(action_class) WHERE revoked_at IS NULL",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_standing_rule_hit_release "
+    "ON standing_rule_hit(idempotency_key) WHERE outcome = 'allowed'",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_standing_rule_hit_once "
+    "ON standing_rule_hit(tool_call_id, outcome, IFNULL(session_id, -1), IFNULL(job_id, -1)) "
+    "WHERE outcome IN ('denied', 'asked', 'floored')",
+    "CREATE INDEX IF NOT EXISTS idx_standing_rule_hit_rule "
+    "ON standing_rule_hit(rule_id, created_at DESC) WHERE rule_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_standing_rule_hit_grant "
+    "ON standing_rule_hit(grant_id) WHERE grant_id IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS idx_standing_rule_hit_recent "
+    "ON standing_rule_hit(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_standing_task_grant_session "
+    "ON standing_task_grant(session_id, action_class) WHERE revoked_at IS NULL",
+    EMAIL_SCHEDULED_SEND_RELEASE_INDEX_DDL,
 )
 
 
