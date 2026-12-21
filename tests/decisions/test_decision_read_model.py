@@ -95,6 +95,7 @@ def test_review_only_pending_fresh_proposals_of_live_matters(world):
         "answer": None,
         "approve": None,
         "start": None,
+        "close": None,
     }
 
 
@@ -623,7 +624,7 @@ def test_unreachable_gateway_is_unknown_never_gone_and_stops_probing(world, erro
         assert got["answerable"] == "unknown"
         assert got["answerable_reason"] == "gateway_unreachable"
     # 来源本身没有失败。
-    assert [s["status"] for s in data["sources"]] == ["ok"] * 6
+    assert [s["status"] for s in data["sources"]] == ["ok"] * 7
     assert find(data["items"], f"run:{job}")["approve"]["tool_name"] is None
 
 
@@ -826,7 +827,7 @@ def test_limit_total_and_has_more(world):
     assert data["total"] == 3
     assert data["has_more"] is True
     assert data["next_cursor"] is None
-    assert [s["truncated"] for s in data["sources"]] == [False] * 6
+    assert [s["truncated"] for s in data["sources"]] == [False] * 7
 
     exact = run(world, limit=3)
     assert exact["total"] == 3
@@ -917,7 +918,7 @@ def test_each_source_fails_alone(world, monkeypatch, reader, index):
     data = run(world)
 
     statuses = [s["status"] for s in data["sources"]]
-    assert statuses == ["failed" if i == index else "ok" for i in range(6)]
+    assert statuses == ["failed" if i == index else "ok" for i in range(7)]
     assert data["sources"][index] == {
         "source": [
             "proposal", "attention", "dispatch", "agent_run", "chat_session", "suggestion"
@@ -950,13 +951,14 @@ def test_all_sources_failing_returns_empty(world, monkeypatch):
         "_read_agent_runs",
         "_read_chat_sessions",
         "_read_suggestions",
+        "_read_closures",
     ):
         monkeypatch.setattr(read_model, reader, boom)
 
     data = run(world)
 
     assert data["items"] == [] and data["total"] == 0 and data["has_more"] is False
-    assert [s["status"] for s in data["sources"]] == ["failed"] * 6
+    assert [s["status"] for s in data["sources"]] == ["failed"] * 7
 
 
 def test_real_read_failure_on_corrupt_chat_db_is_source_failure(world, tmp_path):

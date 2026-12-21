@@ -172,7 +172,9 @@ const KIND_FIXTURES: Record<string, Partial<MatterEvent>> = {
     payload: { dispatch_id: 8, attempt: 3, from_class: 'truncated', extra_budget_usd: 1.5 }
   },
   item_dep_added: { payload: { dep_id: 4, depends_on_item_id: 21 } },
-  item_dep_removed: { payload: { dep_id: 4, depends_on_item_id: 21 } }
+  item_dep_removed: { payload: { dep_id: 4, depends_on_item_id: 21 } },
+  // 阶段 6（收尾提议）：对「可以关闭了吗」答了「不用了」（载荷只有派发编号）。
+  item_close_declined: { payload: { dispatch_id: 8 } }
 }
 
 beforeAll(async () => {

@@ -12,10 +12,10 @@ from pydantic import BaseModel
 
 from src.api.schemas.envelope import ListCoverageFields
 
-DecisionKind = Literal["review", "reminder", "answer", "approve", "start"]
+DecisionKind = Literal["review", "reminder", "answer", "approve", "start", "close"]
 DecisionBucket = Literal["waiting", "expired"]
 DecisionSource = Literal[
-    "proposal", "attention", "dispatch", "agent_run", "chat_session", "suggestion"
+    "proposal", "attention", "dispatch", "agent_run", "chat_session", "suggestion", "closure"
 ]
 DecisionAnswerableReason = Literal[
     "approval_expired",
@@ -117,6 +117,22 @@ class DecisionStartDto(BaseModel):
     created_at_ms: int
 
 
+class DecisionCloseItemDto(BaseModel):
+    """``item_title`` 是行动项标题，前端只按纯文本显示。``seen_at_ms`` 是结果被采纳的时刻。"""
+
+    item_id: int
+    item_title: str
+    dispatch_id: int
+    seen_at_ms: int
+
+
+class DecisionCloseDto(BaseModel):
+    """确认关闭（阶段 6 契约 3.3）：同一件事项里可以关闭的行动项，1 到 10 条，按
+    ``seen_at_ms``、``item_id`` 升序。"""
+
+    items: list[DecisionCloseItemDto]
+
+
 class DecisionBasisDto(BaseModel):
     matter_version: Optional[int]
     anchored_matter_version: Optional[int]
@@ -131,6 +147,7 @@ class DecisionAnswerViaDto(BaseModel):
         "matter_dispatch_answer",
         "approval_session",
         "matter_suggestion",
+        "matter_item_closure",
     ]
     matter_public_id: Optional[str]
     update_id: Optional[int]
@@ -170,6 +187,7 @@ class DecisionItemDto(BaseModel):
     answer: Optional[DecisionAnswerDto]
     approve: Optional[DecisionApproveDto]
     start: Optional[DecisionStartDto]
+    close: Optional[DecisionCloseDto]
 
 
 class DecisionSourceStatusDto(BaseModel):
@@ -194,6 +212,8 @@ __all__ = [
     "DecisionApproveDto",
     "DecisionAttentionReasonDto",
     "DecisionBasisDto",
+    "DecisionCloseDto",
+    "DecisionCloseItemDto",
     "DecisionItemDto",
     "DecisionListData",
     "DecisionMatterRefDto",

@@ -129,7 +129,7 @@
 |---|---|
 | `kind` | 加 `close`。`GET /api/decisions?kind=` 接受它 |
 | `sources` | 末尾加 `closure`，恒为七项。读失败只把这一项标 `failed` |
-| 卡片 | 一件事项一张。`id = 'closure:{事项公开编号}:{卡内最大的派发编号}'`：有新的行动项加进来时是一张新卡，其余时候是同一张 |
+| 卡片 | 一件事项一张。`id = 'closure:{事项公开编号}:{卡内最大的派发编号}'`：有新的行动项加进来时是一张新卡；卡里编号最大的那条离开（被关掉、被答「不用了」或有了新动静）时编号也会变（实现时更正） |
 | `bucket`、`answerable`、`urgency` | 恒为 `waiting`、`yes`、`info` |
 | `waiting_since_ms` | 卡内各条 `proposed_at` 的最小值 |
 | `matter` | 所属事项，所以事项页的牌堆（`?matter=`）也会拿到它 |
@@ -290,6 +290,7 @@ DecisionCloseItemDto { item_id: int, item_title: str, dispatch_id: int, seen_at_
 | **P6-2 确认关闭卡** | 3.4、3.5 的出口 | 改 `frontend/src/shared/decisions/toDecisionCard.ts`、`frontend/src/shared/components/matters/decisions/decisionActions.ts`、`frontend/src/shared/components/today/useTodaySections.ts`（一行）、文案 `decisions.json` 中英文（加键）；测试：`frontend/tests/shared/decisions/` 和 `frontend/tests/components/matters/decisions/` 下新文件，`fixtures.ts`（加一张虚构卡）、`tests/components/tray/trayGate.test.tsx`、`tests/components/today/pendingDecisionsCount.test.tsx` | P6-1 合入 | 常规档 | 2 |
 
 - **都不许改**：`src/proactive/worker.py`、`runs.py`、`deliver.py`、`presence.py`、`settings.py`、`models.py`；`src/mail/sync_store*.py`；`src/matters/service*.py`、`item_deps.py`、`triggers.py`、`worker.py`；`src/agents/`；`src/api/routers/assistant.py`、`matters.py`；`frontend/src/shared/decisions/` 里除 `toDecisionCard.ts` 以外的文件；`frontend/src/electron/`；`frontend/src/ai-gateway/`；团队页、事项页、日历的现有组件；第 1 节末尾列的安全文件。
+- 更正（实现时发现）：P6-1 重新生成类型后，`decisionActions.ts` 里按 `answer_via.route` 分发的 `switch` 不再穷尽，类型检查报错。这个文件归 P6-2，P6-1 只在那里加一个返回失败的占位分支让类型检查通过，真分支由 P6-2 补。
 - 批 1 两包文件不重叠。P6-1 要动的 `read_model.py`、`frontend/src/shared/api/assistant.ts` 和 P6-2 要动的 `toDecisionCard.ts`、`decisionActions.ts` 此刻有别的包在改，开工前确认工作区里它们没有在途改动。
 - P6-1 做完后、P6-2 合入前，后端已经会返回 `close` 卡，而前端会把它画成批准卡（2.2）。两包之间不要装机，也不要把 P6-1 单独发出去。
 - 读模型契约要补一节「阶段 6 的变更」（照它的第 17 节，内容取本文 3.3）。它不放进工作包，由主会话在 P6-1 验收后补。

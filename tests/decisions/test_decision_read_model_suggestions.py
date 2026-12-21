@@ -90,6 +90,7 @@ def test_pending_task_suggestion_card_shape(world):
                 "later_until_ms": None,
                 "created_at_ms": NOW_MS - HOUR_MS,
             },
+            "close": None,
         }
     ]
     assert data["sources"][5] == {
@@ -324,7 +325,7 @@ def test_suggestion_source_failure_leaves_the_rest(world, monkeypatch):
     data = run(world)
 
     assert ids(data["items"]) == [f"proposal:{proposal}"]
-    assert [s["status"] for s in data["sources"]] == ["ok"] * 5 + ["failed"]
+    assert [s["status"] for s in data["sources"]] == ["ok"] * 5 + ["failed", "ok"]
 
 
 def test_reading_suggestions_changes_nothing(world):

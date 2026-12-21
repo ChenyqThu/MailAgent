@@ -232,6 +232,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterDispatchesListData_: SuccessEnvelopeMatterDispatchesListData
   SuccessEnvelope_MatterDuplicateCandidatesData_: SuccessEnvelopeMatterDuplicateCandidatesData
   SuccessEnvelope_MatterExportData_: SuccessEnvelopeMatterExportData
+  SuccessEnvelope_MatterItemClosuresData_: SuccessEnvelopeMatterItemClosuresData
   SuccessEnvelope_MatterItemDepMutationData_: SuccessEnvelopeMatterItemDepMutationData
   SuccessEnvelope_MatterItemDepsListData_: SuccessEnvelopeMatterItemDepsListData
   SuccessEnvelope_MatterItemOwnerData_: SuccessEnvelopeMatterItemOwnerData
@@ -3635,7 +3636,7 @@ export interface DecisionListData {
 }
 export interface DecisionItemDto {
   id: string
-  kind: 'review' | 'reminder' | 'answer' | 'approve' | 'start'
+  kind: 'review' | 'reminder' | 'answer' | 'approve' | 'start' | 'close'
   bucket: 'waiting' | 'expired'
   urgency: 'critical' | 'warn' | 'info'
   waiting_since_ms: number
@@ -3660,6 +3661,7 @@ export interface DecisionItemDto {
   answer: DecisionAnswerDto | null
   approve: DecisionApproveDto | null
   start: DecisionStartDto | null
+  close: DecisionCloseDto | null
   [k: string]: unknown
 }
 export interface DecisionMatterRefDto {
@@ -3682,6 +3684,7 @@ export interface DecisionAnswerViaDto {
     | 'matter_dispatch_answer'
     | 'approval_session'
     | 'matter_suggestion'
+    | 'matter_item_closure'
   matter_public_id: string | null
   update_id: number | null
   signal_id: number | null
@@ -3787,8 +3790,27 @@ export interface DecisionSourceResourceDto {
   external_key: string
   [k: string]: unknown
 }
+/**
+ * 确认关闭（阶段 6 契约 3.3）：同一件事项里可以关闭的行动项，1 到 10 条，按
+ * ``seen_at_ms``、``item_id`` 升序。
+ */
+export interface DecisionCloseDto {
+  items: DecisionCloseItemDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * ``item_title`` 是行动项标题，前端只按纯文本显示。``seen_at_ms`` 是结果被采纳的时刻。
+ */
+export interface DecisionCloseItemDto {
+  item_id: number
+  item_title: string
+  dispatch_id: number
+  seen_at_ms: number
+  [k: string]: unknown
+}
 export interface DecisionSourceStatusDto {
-  source: 'proposal' | 'attention' | 'dispatch' | 'agent_run' | 'chat_session' | 'suggestion'
+  source: 'proposal' | 'attention' | 'dispatch' | 'agent_run' | 'chat_session' | 'suggestion' | 'closure'
   status: 'ok' | 'failed' | 'disabled'
   error_code: 'E_SOURCE_READ_FAILED' | null
   truncated: boolean
@@ -5638,6 +5660,31 @@ export interface MatterExportData {
     [k: string]: unknown
   }[]
   minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterItemClosuresData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterItemClosuresData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterItemClosuresData {
+  closed: number[]
+  declined: number[]
+  skipped: MatterItemClosureSkippedDto[]
+  version: number | null
+  [k: string]: unknown
+}
+/**
+ * 没处理的一条：已经不符合提议条件，或关闭时这条行动项刚被别处改过。
+ */
+export interface MatterItemClosureSkippedDto {
+  item_id: number
+  code: 'not_candidate' | 'conflict'
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterItemDepMutationData {

@@ -71,6 +71,9 @@ ITEM_DISPATCH_SETTLED = "item_dispatch_settled"
 ITEM_DISPATCH_RESUMED = "item_dispatch_resumed"
 ITEM_DEP_ADDED = "item_dep_added"
 ITEM_DEP_REMOVED = "item_dep_removed"
+# 阶段 6（收尾提议）：用户对「可以关闭了吗」答了「不用了」。`item_id` 是那条行动项，
+# 载荷只有 `dispatch_id`。关闭本身不另设种类，它就是一次 `item_updated`。
+ITEM_CLOSE_DECLINED = "item_close_declined"
 
 MATTER_EVENT_KINDS = (
     MATTER_CREATED,
@@ -125,4 +128,5 @@ MATTER_EVENT_KINDS = (
     ITEM_DISPATCH_RESUMED,
     ITEM_DEP_ADDED,
     ITEM_DEP_REMOVED,
+    ITEM_CLOSE_DECLINED,
 )

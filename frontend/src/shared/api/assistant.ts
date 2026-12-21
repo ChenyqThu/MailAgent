@@ -10,6 +10,8 @@ import type {
   BriefEntryDto,
   BriefSeenData,
   CatchUpSeenData,
+  DecisionCloseItemDto,
+  MatterItemClosuresData,
   MatterItemOwnerData,
   ProactiveMetricsData,
   ProactiveSettingsDto,
@@ -28,6 +30,8 @@ export type {
   BriefEntryDto,
   BriefSeenData,
   CatchUpSeenData,
+  DecisionCloseItemDto,
+  MatterItemClosuresData,
   MatterItemOwnerData,
   ProactiveMetricsData,
   ProactiveSettingsDto,
@@ -119,6 +123,27 @@ export function setItemOwner(
     'POST',
     `/matters/${segment(matterId)}/items/${segment(itemId)}/owner`,
     mutationRequest({ owner })
+  )
+}
+
+/**
+ * 对确认关闭卡作答：关闭或「不用了」。items 可以直接传卡片的 close.items，这里只取两个编号
+ * （请求模型不收别的键）。服务端逐条重新核对，不符合条件的进 skipped；一条都没处理成是
+ * 409 E_INVALID_STATE。
+ */
+export function answerItemClosures(
+  matterId: string,
+  decision: 'close' | 'decline',
+  items: readonly Pick<DecisionCloseItemDto, 'item_id' | 'dispatch_id'>[]
+): Promise<MatterItemClosuresData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/matters/${segment(matterId)}/item-closures`,
+    mutationRequest({
+      decision,
+      items: items.map(({ item_id, dispatch_id }) => ({ item_id, dispatch_id }))
+    })
   )
 }
 

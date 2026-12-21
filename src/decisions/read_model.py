@@ -1,10 +1,11 @@
-"""决策读模型的聚合：六个来源只读读取 → 判定能否作答 → 去重 → 过滤 → 排序 → 截断。
+"""决策读模型的聚合：七个来源只读读取 → 判定能否作答 → 去重 → 过滤 → 排序 → 截断。
 
 契约：``docs/plans/matters-assistant/decision-read-model-contract.md``（冻结 v1）。
 
 只读（契约 S1）：整条路径只有 SELECT。事项库和 ``ai_chat.db`` 的连接都设
 ``PRAGMA query_only = ON``，即使有人在这里误加写语句也会被 SQLite 拒绝；``async_jobs`` 与
-``report_agent`` 经各自仓储的现成只读方法读取。不调用 ``reconcile``，不发事件，不入队任务。
+``report_agent`` 经各自仓储的现成只读方法读取，主动层设置经 ``load_proactive_settings`` 读
+（一条 SELECT）。不调用 ``reconcile``，不发事件，不入队任务。
 对外只有一种调用：向本机 Gateway 发 ``GET /api/ai/approval/pending``。
 
 整个函数是同步阻塞的，调用方必须放进线程池：Gateway 处理探测时会回调后端生成预览，在事件
@@ -30,12 +31,20 @@ from loguru import logger
 from src.agents.run_state import derive_agent_run_state
 from src.decisions.gateway_probe import ApprovalProbe, probe_pending_approval
 from src.matters.attention import ATTENTION_REASON_CODES, AttentionService
+from src.matters.closure import (
+    CLOSE_ITEMS_PER_CARD,
+    CLOSE_QUIET_MS,
+    CLOSE_WINDOW_MS,
+    closure_candidates,
+)
 from src.matters.repository import MatterRepository
 from src.matters.service_common import proposal_change_count
+from src.proactive.clock import first_wrap_up_at_or_after
+from src.proactive.settings import load_proactive_settings
 from src.reports.store import ReportStore
 from src.sync.async_jobs import AsyncJobRepository
 
-DECISION_KINDS = ("review", "reminder", "answer", "approve", "start")
+DECISION_KINDS = ("review", "reminder", "answer", "approve", "start", "close")
 DECISION_BUCKETS = ("waiting", "expired")
 DECISION_SOURCES = (
     "proposal",
@@ -44,6 +53,7 @@ DECISION_SOURCES = (
     "agent_run",
     "chat_session",
     "suggestion",
+    "closure",
 )
 
 DECISION_PROBE_MAX = 20
@@ -59,6 +69,8 @@ _URGENCY_RANK = {"critical": 3, "warn": 2, "info": 1}
 # 建议的「等不了」对应 warn，其余 info（阶段 2 契约 9.3）。
 _SUGGESTION_URGENCY = {"now": "warn", "today": "info", "later": "info"}
 _PRIORITY_RANK = {"p0": 0, "p1": 1, "p2": 2, "p3": 3}
+# 同等紧急程度内建议卡排在其余几种之后，确认关闭卡排最后（阶段 2 契约 9.3、阶段 6 契约 3.3）。
+_KIND_TIER = {"start": 1, "close": 2}
 _SESSION_ORIGINS = frozenset({"interactive", "im", "team", "group"})
 
 # 各来源按「排序后会排在前面」的顺序读，截断时留下的正是会先显示的那些。
@@ -204,6 +216,7 @@ def _card(
         "answer": None,
         "approve": None,
         "start": None,
+        "close": None,
     }
     dto[kind] = detail
     return dto
@@ -442,6 +455,68 @@ def suggestion_cards(sync_db_path: str, suggestion_ids: Sequence[int]) -> list[d
         ).fetchall()
     by_id = {int(row["id"]): row for row in rows}
     return [_suggestion_card(by_id[i]).dto for i in ids if i in by_id]
+
+
+# ── 收尾提议（阶段 6）────────────────────────────────────────────────────────
+
+
+def _read_closures(sync_db_path: str, now_ms: int) -> _SourceResult:
+    """一件事项一张确认关闭卡（阶段 6 契约 3.3）。
+
+    数据条件在 ``closure_candidates``，这里只判时间：结果被采纳不超过 ``CLOSE_WINDOW_MS``，
+    并且安静期满之后的第一个收尾时刻已经到了。「全部暂停」时不提议。
+    """
+    settings = load_proactive_settings(sync_db_path)
+    if settings["paused"]:
+        return _SourceResult([])
+    with _matter_conn(sync_db_path) as conn:
+        rows = closure_candidates(
+            conn, since_ms=now_ms - CLOSE_WINDOW_MS, limit=MATTER_SOURCE_LIMIT + 1
+        )
+    rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
+    due: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+    for row in rows:
+        proposed_at = first_wrap_up_at_or_after(int(row["seen_at"]) + CLOSE_QUIET_MS, settings)
+        if proposed_at is not None and proposed_at <= now_ms:
+            due.setdefault(row["matter_public_id"], []).append((proposed_at, row))
+    cards = []
+    for public_id, entries in due.items():
+        # 行按 seen_at 升序读出：超过一张卡的量时留下最早看过的，其余等这些处理完再出现。
+        entries = entries[:CLOSE_ITEMS_PER_CARD]
+        items = [row for _, row in entries]
+        top_dispatch = max(int(row["dispatch_id"]) for row in items)
+        cards.append(
+            # 不带 matter_id：确认关闭卡不参与 D1–D4。有待审提案的事项本来就不出这张卡。
+            _Card(
+                _card(
+                    # 有新的行动项加进来时是一张新卡，其余时候是同一张。
+                    id=f"closure:{public_id}:{top_dispatch}",
+                    kind="close",
+                    urgency="info",
+                    waiting_since_ms=min(proposed_at for proposed_at, _ in entries),
+                    matter=_matter_ref(items[0]),
+                    basis={
+                        "matter_version": items[0]["matter_version"],
+                        "source_updated_at_ms": max(int(row["seen_at"]) for row in items),
+                    },
+                    route="matter_item_closure",
+                    matter_public_id=public_id,
+                    source_ref={"table": "matter_item_dispatch", "row_id": top_dispatch},
+                    detail={
+                        "items": [
+                            {
+                                "item_id": int(row["item_id"]),
+                                "item_title": row["item_title"],
+                                "dispatch_id": int(row["dispatch_id"]),
+                                "seen_at_ms": int(row["seen_at"]),
+                            }
+                            for row in items
+                        ]
+                    },
+                )
+            )
+        )
+    return _SourceResult(cards, truncated)
 
 
 # ── 无人值守运行 ──────────────────────────────────────────────────────────────
@@ -743,8 +818,7 @@ def _sort_key(card: _Card) -> tuple:
         return (
             0,
             -_URGENCY_RANK[dto["urgency"]],
-            # 同等紧急程度内建议卡排在其余四种之后（阶段 2 契约 9.3）。
-            1 if dto["kind"] == "start" else 0,
+            _KIND_TIER.get(dto["kind"], 0),
             dto["waiting_since_ms"],
             _PRIORITY_RANK[priority],
             dto["id"],
@@ -790,6 +864,7 @@ def build_decisions(
     read("chat_session", lambda: _read_chat_sessions(chat_db_path, sync_db_path, now_ms))
     # 不论是否请求 start 都读，同 D3「先读后滤」（阶段 2 契约 9.3）。
     read("suggestion", lambda: _read_suggestions(sync_db_path, now_ms))
+    read("closure", lambda: _read_closures(sync_db_path, now_ms))
 
     gateway = _judge_approvals(results["agent_run"] + results["chat_session"], now_ms, transport)
 
@@ -810,6 +885,7 @@ def build_decisions(
         + results["agent_run"]
         + results["chat_session"]
         + results["suggestion"]
+        + results["closure"]
     )
     cards = [
         card

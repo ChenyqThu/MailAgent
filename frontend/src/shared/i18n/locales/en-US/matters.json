@@ -698,6 +698,7 @@
       "item_dispatch_resumed_with_budget": "Added {amount} USD of budget and resumed this dispatch (round {attempt})",
       "item_dep_added": "Added a prerequisite task to this action item",
       "item_dep_removed": "Removed a prerequisite task from this action item",
+      "item_close_declined": "Chose not to close this action item",
       "relation_added": "Linked the matter {title}",
       "relation_added_plain": "Linked another matter",
       "relation_updated": "Updated a link between matters",
@@ -1544,7 +1545,8 @@
       "item_dispatch_settled": "Dispatch delivery reviewed",
       "item_dispatch_resumed": "Dispatch resumed",
       "item_dep_added": "Prerequisite task added",
-      "item_dep_removed": "Prerequisite task removed"
+      "item_dep_removed": "Prerequisite task removed",
+      "item_close_declined": "Close suggestion declined"
     },
     "eventActor": {
       "user": "You",

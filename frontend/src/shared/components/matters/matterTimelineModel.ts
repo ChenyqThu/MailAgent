@@ -861,6 +861,9 @@ function narrateEventText(
     case 'item_dep_added':
     case 'item_dep_removed':
       return say(event.kind)
+    // 助手提议关闭这条行动项，用户答了「不用了」（阶段 6）。载荷只有 `dispatch_id`。
+    case 'item_close_declined':
+      return say(event.kind)
 
     /* ---- 事项间关联 ---- */
     case 'relation_added': {

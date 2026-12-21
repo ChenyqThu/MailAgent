@@ -151,3 +151,28 @@ def next_brief_at(now_ms: int, settings: Mapping[str, Any]) -> int:
         if d.isoweekday() in settings["work_days"]:
             return brief_due_at(d.isoformat(), settings)
     return brief_due_at((today + timedelta(days=1)).isoformat(), settings)
+
+
+#: 收尾时刻在下班前多少分钟（阶段 6 契约 3.2）。
+WRAP_UP_LEAD_MIN = 60
+
+
+def first_wrap_up_at_or_after(ms: int, settings: Mapping[str, Any]) -> Optional[int]:
+    """不早于 ``ms`` 的第一个收尾时刻；``work_days`` 为空时没有收尾时刻，返回 ``None``。
+
+    收尾时刻是每个工作日 ``work_end`` 前 ``WRAP_UP_LEAD_MIN`` 分钟，不早于 ``work_start``。
+    从 ``ms`` 所在的本地日看到下一周的同一天：每周只有一个工作日、当天的收尾时刻又已过时，
+    下一个正好落在第 8 天。
+    """
+    zone = settings_zone(settings)
+    minute = max(
+        _minutes(settings["work_end"]) - WRAP_UP_LEAD_MIN, _minutes(settings["work_start"])
+    )
+    first = date.fromisoformat(local_day(ms, zone))
+    for offset in range(8):
+        d = first + timedelta(days=offset)
+        if d.isoweekday() in settings["work_days"]:
+            at = _at_ms(d, minute, zone)
+            if at >= ms:
+                return at
+    return None

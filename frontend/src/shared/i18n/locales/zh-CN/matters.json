@@ -698,6 +698,7 @@
       "item_dispatch_resumed_with_budget": "追加 {amount} 美元预算，继续了这次派发（第 {attempt} 轮）",
       "item_dep_added": "给这条行动项加了一个前置任务",
       "item_dep_removed": "解除了这条行动项的一个前置任务",
+      "item_close_declined": "没有同意关闭这条行动项",
       "relation_added": "关联了事项{title}",
       "relation_added_plain": "关联了另一个事项",
       "relation_updated": "更新了事项之间的关联",
@@ -1544,7 +1545,8 @@
       "item_dispatch_settled": "派发交付已评审",
       "item_dispatch_resumed": "继续派发",
       "item_dep_added": "添加前置任务",
-      "item_dep_removed": "解除前置任务"
+      "item_dep_removed": "解除前置任务",
+      "item_close_declined": "没有同意关闭"
     },
     "eventActor": {
       "user": "你",

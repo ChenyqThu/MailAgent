@@ -38,7 +38,7 @@ async def list_decisions(
     request: Request,
     cfg: "Config" = Depends(get_settings),
     kind: Optional[str] = Query(
-        None, description="逗号分隔的 review / reminder / answer / approve / start"
+        None, description="逗号分隔的 review / reminder / answer / approve / start / close"
     ),
     bucket: Optional[str] = Query(None, description="waiting / expired"),
     matter: Optional[str] = Query(None, description="事项公开编号 MAT-xxxx"),

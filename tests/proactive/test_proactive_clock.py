@@ -11,6 +11,7 @@ from src.proactive.clock import (
     brief_due_at,
     check_in_slots,
     current_check_in_slot,
+    first_wrap_up_at_or_after,
     local_day,
     next_brief_at,
     settings_zone,
@@ -231,3 +232,69 @@ def test_unresolvable_system_zone_falls_back_to_utc(monkeypatch):
 
     monkeypatch.setattr(triggers, "local_timezone_name", lambda: "Not/AZone")
     assert settings_zone(sanitize_proactive_settings(None)) == timezone.utc
+
+
+# ── 收尾时刻（阶段 6 契约 3.2）：工作日下班前 60 分钟 ─────────────────────────
+
+
+@pytest.mark.parametrize(
+    "when,expected",
+    [
+        (_la(2026, 12, 14, 10, 0), _la(2026, 12, 14, 17, 0)),  # 周一白天 → 当天 17:00
+        (_la(2026, 12, 14, 17, 0), _la(2026, 12, 14, 17, 0)),  # 正好在收尾时刻上，算它
+        (_la(2026, 12, 14, 17, 0) + 1, _la(2026, 12, 15, 17, 0)),  # 过了一毫秒 → 周二
+        (_la(2026, 12, 18, 17, 1), _la(2026, 12, 21, 17, 0)),  # 周五傍晚过后 → 跳过周末
+        (_la(2026, 12, 19, 12, 0), _la(2026, 12, 21, 17, 0)),  # 周六 → 周一
+        (_la(2026, 12, 20, 23, 59), _la(2026, 12, 21, 17, 0)),  # 周日深夜 → 周一
+    ],
+)
+def test_first_wrap_up_is_an_hour_before_work_end_on_work_days(when, expected):
+    assert first_wrap_up_at_or_after(when, _settings()) == expected
+
+
+def test_first_wrap_up_follows_work_end_and_work_days():
+    s = _settings(work_days=[2, 6], work_start="10:00", work_end="15:30")
+    assert first_wrap_up_at_or_after(_la(2026, 12, 14, 9, 0), s) == _la(2026, 12, 15, 14, 30)  # 周二
+    assert first_wrap_up_at_or_after(_la(2026, 12, 15, 14, 31), s) == _la(2026, 12, 19, 14, 30)  # 周六
+
+
+def test_first_wrap_up_without_work_days_is_none():
+    assert first_wrap_up_at_or_after(_la(2026, 12, 14, 10, 0), _settings(work_days=[])) is None
+
+
+def test_first_wrap_up_with_one_work_day_reaches_the_same_day_next_week():
+    s = _settings(work_days=[1])
+    assert first_wrap_up_at_or_after(_la(2026, 12, 14, 17, 0), s) == _la(2026, 12, 14, 17, 0)
+    # 当天的收尾时刻刚过，下一个在七天之后，往后看的范围要够到它。
+    assert first_wrap_up_at_or_after(_la(2026, 12, 14, 17, 0) + 1, s) == _la(2026, 12, 21, 17, 0)
+
+
+def test_first_wrap_up_is_not_before_work_start():
+    # 工作时段不足 60 分钟：下班前 60 分钟早于上班，取上班时刻。
+    short = _settings(work_start="09:00", work_end="09:30")
+    assert first_wrap_up_at_or_after(_la(2026, 12, 14, 8, 0), short) == _la(2026, 12, 14, 9, 0)
+    midnight = _settings(quiet_enabled=False, work_start="00:00", work_end="00:30")
+    assert first_wrap_up_at_or_after(_la(2026, 12, 14, 0, 0), midnight) == _la(2026, 12, 14, 0, 0)
+    # 正好 60 分钟：两者相等。
+    exact = _settings(work_start="09:00", work_end="10:00")
+    assert first_wrap_up_at_or_after(_la(2026, 12, 14, 8, 0), exact) == _la(2026, 12, 14, 9, 0)
+
+
+def test_first_wrap_up_across_dst():
+    d = _settings()
+    # 周五 17:00（PST）过后，下一个是周一 17:00（PDT）= 次日 00:00Z，不是 01:00Z。
+    assert first_wrap_up_at_or_after(_utc(2026, 3, 7, 1, 0) + 1, d) == _utc(2026, 3, 10, 0, 0)
+    # 2026-03-08 的 02:30 不存在，顺延到跳变点 03:00 PDT = 10:00Z。
+    gap = _settings(quiet_enabled=False, work_days=[7], work_start="00:00", work_end="03:30")
+    assert first_wrap_up_at_or_after(_utc(2026, 3, 8, 8, 0), gap) == _utc(2026, 3, 8, 10, 0)
+    # 2026-11-01 的 01:30 出现两次，取第一次（PDT）= 08:30Z。
+    fold = _settings(quiet_enabled=False, work_days=[7], work_start="00:00", work_end="02:30")
+    assert first_wrap_up_at_or_after(_utc(2026, 11, 1, 7, 0), fold) == _utc(2026, 11, 1, 8, 30)
+    # 两次 01:30 之间问：今天的已经过了，下一个是下周日 01:30 PST = 09:30Z。
+    assert first_wrap_up_at_or_after(_utc(2026, 11, 1, 8, 45), fold) == _utc(2026, 11, 8, 9, 30)
+
+
+def test_first_wrap_up_uses_the_settings_zone():
+    tokyo = sanitize_proactive_settings({"timezone": "Asia/Tokyo"}, strict=True)
+    # 周一 09:00Z 是东京 18:00，当天 17:00 已过 → 周二 17:00 JST = 08:00Z。
+    assert first_wrap_up_at_or_after(_utc(2026, 12, 14, 9, 0), tokyo) == _utc(2026, 12, 15, 8, 0)

@@ -740,3 +740,42 @@
 - 返回体里没有能直接完成动作的值：开始、稍后、不需要要另调 `/api/assistant/suggestions/{id}/start|later|decline`，服务端再校验一次状态。
 - `title`、`why`、`next_step`、`new_matter_title` 是模型输出或用户粘贴的原文，前端只按纯文本渲染（`stage-2-contract.md` S7），返回字段内容分类登记为 `llm_output`。
 - 建议来源读取失败时只把 `sources` 里 `suggestion` 一项标为 `failed`，其余来源照常返回（第 10 节）。
+
+## 18. 阶段 6 的变更
+
+阶段 6 加第七个来源 `closure`（收尾提议，不对应一张表，从派发、行动项、事项、事件现算）和第六种卡 `close`（确认关闭）。依据是 `stage-6-contract.md` 3.1 到 3.3；前面各节的字段、取值和判据不变，下面只写增量。测试在 `tests/decisions/test_decision_read_model_closure.py` 和 `tests/decisions/test_closure_gate.py`，现有测试只把来源数从六改成七、在完整形状里补上 `close` 键。
+
+### 18.1 取值和形状的增量
+
+| 项 | 增量 |
+|---|---|
+| `kind` | 加 `close`。参数缺省仍是全部，「今天」页、事项页、托盘弹窗三副牌堆不改参数就拿到它 |
+| `sources` | 末尾加 `closure`，恒为七项 |
+| 卡片 id | `closure:{事项公开编号}:{卡内最大的派发编号}`。卡里编号最大的那条被关掉、被答「不用了」或有了新动静时，编号会跟着变成一张新卡 |
+| `answer_via` | `route` 加 `matter_item_closure`；`matter_public_id` 有值，其余为 `null`，不加新键 |
+| `source_ref` | `table='matter_item_dispatch'`，`row_id` 取卡内最大的派发编号 |
+| `DecisionItemDto` | 加明细 `close: DecisionCloseDto \| null`，七个明细键恒出现，恰有一个非空 |
+| `bucket`、`answerable`、`urgency` | 恒为 `waiting`、`yes`、`info` |
+| `waiting_since_ms` | 卡内各条提议时刻的最小值 |
+| `matter` | 所属事项，所以 `?matter=` 过滤会留下这件事项的确认关闭卡 |
+| `basis` | `matter_version` 取事项当前版本，`source_updated_at_ms` 取卡内最大的 `seen_at`，其余 `null` |
+
+`DecisionCloseDto` 是 `{items: [{item_id, item_title, dispatch_id, seen_at_ms}]}`，1 到 10 条，按 `seen_at_ms`、`item_id` 升序。`item_title` 的内容分类是 `user_content`。
+
+### 18.2 进入条件
+
+- 数据条件 C1 到 C6 在 `src/matters/closure.py` 的 `closure_candidates` 一处，读模型和作答接口共用：行动项未删除、状态是未开始或进行中；所属事项在进行中；最新一次派发是 `done`；这次派发的结算事件是用户在界面上采纳的；采纳之后没有针对这条行动项的事件；所属事项没有未过期的待审提案。
+- 时间条件只在读模型里判：结果被采纳不超过 14 天；采纳满 24 小时之后的第一个收尾时刻（工作日 `work_end` 前 60 分钟，不早于 `work_start`，`src/proactive/clock.py` 的 `first_wrap_up_at_or_after`）已经到了。
+- 设置里「全部暂停」时这个来源返回空。
+- 单来源最多读 500 条候选，超出时 `truncated=true`；一张卡最多 10 条，多出的等这些处理完再出现。
+
+### 18.3 排序和去重
+
+- `waiting` 组排序元组的第三位改成：建议卡 1，确认关闭卡 2，其余 0。同等紧急程度内确认关闭卡排最后，截断到 `limit` 时先截它。
+- 确认关闭卡不参与 D1 到 D4。进入条件已经保证有待审提案的事项不出这张卡。
+
+### 18.4 只读和安全
+
+- 读取同其余事项来源：`PRAGMA query_only = ON` 的连接，只有 `SELECT`，另读一次主动设置。不调模型，不发通知，不写库，不写 `proactive_run`。
+- 返回体里没有能直接完成动作的值：关闭和「不用了」要另调 `POST /api/matters/{matter_id}/item-closures`，服务端按 C1 到 C6 逐条重新核对，卡片带来的编号不能让不符合条件的行动项被关闭。这个接口只有界面调用，没有 Gateway 工具和 MCP 工具。
+- 这个来源读取失败时只把 `sources` 里 `closure` 一项标为 `failed`，其余来源照常返回。
