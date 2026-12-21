@@ -186,9 +186,14 @@ def record_step(
 
         # 新字段只在有值时出现，没有计划的事件才和 1B 逐字节一致。
         on_step = {"step_id": step_id} if step_id is not None else {}
+        # 归步的调用不发带 caption 的 step-start，工作说明随 tool-start 走。
         start_extra = {
             name: value
-            for name, value in (("parent_call_id", parent_call_id), ("live", live))
+            for name, value in (
+                ("caption", caption if step_id is not None else None),
+                ("parent_call_id", parent_call_id),
+                ("live", live),
+            )
             if value is not None
         }
         start_seq = end_seq = None

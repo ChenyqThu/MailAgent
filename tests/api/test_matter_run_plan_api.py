@@ -563,7 +563,7 @@ def test_call_on_a_pending_plan_step_starts_that_step(env, published):
     assert published[-1][1]["events"] == [
         {"seq": 2, "at_ms": T0 + 3, "type": "step-start", "step_id": sid},
         {"seq": 3, "at_ms": T0 + 3, "type": "tool-start", "call_id": "c1", "step_id": sid,
-         "tool_name": "email_search"},
+         "tool_name": "email_search", "caption": "查报价"},
     ]
     row = _plan_row(env, "s1")
     assert (row["state"], row["started_at"], row["updated_job_id"]) == ("running", T0 + 3, env.job_id)
@@ -592,6 +592,35 @@ def test_call_on_a_finished_step_attaches_without_changing_it(env, published, st
     assert [e["type"] for e in published[-1][1]["events"]] == ["tool-start"]
     assert _plan_row(env, "s1")["state"] == state
     assert _call_rows(env)[0]["plan_step_id"] == _plan_row(env, "s1")["id"]
+
+
+def test_attached_tool_start_carries_the_cleaned_caption_only_when_there_is_one(env, published):
+    _plan(env, [_s("s1", "in_progress")])
+
+    _start(env, "c1", plan_step_key="s1", caption="查\x00报价\u202e单\n\t " + "字" * 300)
+    _start(env, "c2", plan_step_key="s1")
+    _start(env, "c3", plan_step_key="s1", caption="\x00\u2066 ")
+
+    with_caption, without, blank = (data["events"][-1] for _, data in published[-3:])
+    expected = "查报价单 " + "字" * 115
+    assert with_caption["type"] == "tool-start"
+    assert with_caption["caption"] == expected
+    assert _call_rows(env)[0]["caption"] == expected
+    assert "caption" not in without
+    assert "caption" not in blank
+
+
+def test_unattached_tool_start_never_carries_a_caption(env, published):
+    _plan(env, [_s("s1", "in_progress")])
+
+    _start(env, "c1", plan_step_key="zzz", caption="查报价")
+    _start(env, "c2", caption="查合同")
+
+    for _, data in published[-2:]:
+        step_start, tool_start = data["events"][1], data["events"][2]
+        assert step_start["type"] == "step-start" and step_start["caption"]
+        assert tool_start["type"] == "tool-start"
+        assert "caption" not in tool_start
 
 
 def test_end_of_an_attached_call_only_ends_the_tool(env, published):
