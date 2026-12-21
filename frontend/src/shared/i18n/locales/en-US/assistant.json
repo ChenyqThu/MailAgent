@@ -60,6 +60,7 @@
         "pickLabel": "Choose a prerequisite task",
         "pickClose": "Close the choices",
         "noCandidates": "No action items can be added",
+        "limit": "An action item can have at most {count} prerequisites",
         "removeLabel": "Remove prerequisite: {title}",
         "addFailed": "Could not add the prerequisite",
         "removeFailed": "Could not remove the prerequisite",

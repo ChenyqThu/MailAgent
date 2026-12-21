@@ -27,6 +27,7 @@ import type {
   MatterItemExecProfile
 } from '@shared/api/types/matter'
 import type { ReportAgentConfig } from '@shared/api/types'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@shared/components/ui/select'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
@@ -146,6 +147,7 @@ export function MatterItemDispatchBlock({
   const pending = action.isPending || busy
   const deps = useItemDeps(matterId).data ?? NO_DEPS
   const blockers = blockersOf(deps, item.id)
+  const blockedHint = blockers.length > 0 ? blockedSentence(blockers, t) : null
   const itemEnded = item.status === 'done' || item.status === 'canceled'
   const depsReady =
     blockers.length === 0 &&
@@ -163,11 +165,7 @@ export function MatterItemDispatchBlock({
   return (
     <div data-testid="item-dispatch-block" data-item={item.id} className="mt-2">
       <div className="flex flex-wrap items-center gap-2">
-        <ItemOwnerChip
-          matterId={matterId}
-          item={item}
-          blockedHint={blockers.length > 0 ? blockedSentence(blockers, t) : null}
-        />
+        <ItemOwnerChip matterId={matterId} item={item} blockedHint={blockedHint} />
         <ItemDepsChip blockers={blockers} />
         {depsReady && <ItemDepsReady />}
         {markDispatch !== null && (
@@ -236,6 +234,7 @@ export function MatterItemDispatchBlock({
             profile={profile}
             pending={pending}
             canDispatch={item.status !== 'done' && item.status !== 'canceled'}
+            blockedHint={blockedHint}
             onOpenChange={setLauncherOpen}
             onExecutorChange={setExecutorId}
             onProfileChange={onProfileChange}
@@ -341,6 +340,7 @@ function DispatchLauncher({
   profile,
   pending,
   canDispatch,
+  blockedHint,
   onOpenChange,
   onExecutorChange,
   onProfileChange,
@@ -353,6 +353,8 @@ function DispatchLauncher({
   pending: boolean
   /** 已完成 / 已取消的行动项不给派发入口（服务端也会拒）。 */
   canDispatch: boolean
+  /** 被没完成的前置挡住时的说明（同「交给助手」那一句）；非空时入口不可点，服务端也会拒 */
+  blockedHint: string | null
   onOpenChange(open: boolean): void
   onExecutorChange(id: string): void
   onProfileChange(profile: MatterItemExecProfile): void
@@ -362,16 +364,27 @@ function DispatchLauncher({
   const microCls = useCjkMonoSwap('text-micro')
   if (!canDispatch) return null
   if (!open) {
-    return (
+    const start = (
       <button
         type="button"
         data-testid="item-dispatch-start"
-        onClick={() => onOpenChange(true)}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
+        // aria-disabled 而不是原生 disabled：原生禁用的按钮收不到悬停，说明出不来
+        aria-disabled={blockedHint !== null || undefined}
+        onClick={() => {
+          if (blockedHint === null) onOpenChange(true)
+        }}
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-fg-3"
       >
         <Bot size={11} />
         {t('matters.dispatch.start')}
       </button>
+    )
+    return blockedHint === null ? (
+      start
+    ) : (
+      <HoverTip asChild text={blockedHint}>
+        {start}
+      </HoverTip>
     )
   }
   return (
@@ -425,7 +438,7 @@ function DispatchLauncher({
 
       <button
         type="button"
-        disabled={pending}
+        disabled={pending || blockedHint !== null}
         onClick={onConfirm}
         className={cn(
           'inline-flex h-7 items-center gap-1 rounded-md bg-[rgb(var(--c-accent))] px-2.5 font-medium',

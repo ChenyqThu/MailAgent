@@ -389,14 +389,37 @@ describe('动效', () => {
     expect(offsetY(screen.getByTestId('quick-add-row'))).toBe(0)
   })
 
-  test('平时面板从上方、结果行从下方进入（对照）', async () => {
+  test('平时结果行从下方进入（对照）', async () => {
     motionState.reduce = false
     mount()
     openPanel()
-    expect(offsetY(screen.getByTestId('quick-add-panel'))).toBeLessThan(0)
     await submitWith('一件事', data([quickDto(31)]))
     // 进入动画在 happy-dom 里会跑起来一点，只认「有向下的位移」
     expect(offsetY(screen.getByTestId('quick-add-row'))).toBeGreaterThan(0)
+  })
+
+  // happy-dom 不算布局，证不了高度真的在过渡；这里钉的是面板挂在折叠区里：收起时先留在
+  // 不可交互的折叠区里走完过渡再卸载，牌堆跟着平移而不是跳位
+  test('收起时面板留在折叠区里走完过渡再卸载，期间不可交互', async () => {
+    motionState.reduce = false
+    mount()
+    openPanel()
+    const region = () => screen.getByTestId('quick-add-panel').closest('[inert]')
+    expect(region()).toBeNull()
+
+    fireEvent.click(toggle())
+
+    expect(screen.getByTestId('quick-add-panel')).toBeTruthy()
+    expect(region()).not.toBeNull()
+    await waitFor(() => expect(screen.queryByTestId('quick-add-panel')).toBeNull())
+  })
+
+  test('减少动效时收起直接卸载', () => {
+    motionState.reduce = true
+    mount()
+    openPanel()
+    fireEvent.click(toggle())
+    expect(screen.queryByTestId('quick-add-panel')).toBeNull()
   })
 })
 

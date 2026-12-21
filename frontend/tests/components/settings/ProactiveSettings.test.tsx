@@ -457,6 +457,56 @@ describe('保存的乐观更新和回滚', () => {
     )
   })
 
+  test('连续改两项、第一项失败：只回滚第一项，第二项的新值留着', async () => {
+    let rejectFirst!: (error: unknown) => void
+    updateProactiveSettings
+      .mockReturnValueOnce(
+        new Promise<ProactiveSettingsDto>((_, reject) => {
+          rejectFirst = reject
+        })
+      )
+      .mockReturnValueOnce(new Promise<ProactiveSettingsDto>(() => {}))
+    await mounted()
+    // 重新读取一直不回来：界面上的值只由乐观更新和回滚决定
+    getProactiveSettings.mockImplementation(() => new Promise(() => {}))
+    fireEvent.click(screen.getByRole('switch', { name: '全部暂停' }))
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(1))
+    commit(numberInput('每日主动预算'), '35.5')
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(numberInput('每日主动预算').value).toBe('35.5'))
+
+    await act(async () => rejectFirst(new Error('boom')))
+
+    await waitFor(() => expect(toastFailure).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('switch', { name: '全部暂停' }).getAttribute('aria-checked')).toBe(
+      'false'
+    )
+    expect(numberInput('每日主动预算').value).toBe('35.5')
+  })
+
+  test('同一项连续改两次、第一次失败：不把第二次的新值拨回去', async () => {
+    let rejectFirst!: (error: unknown) => void
+    updateProactiveSettings
+      .mockReturnValueOnce(
+        new Promise<ProactiveSettingsDto>((_, reject) => {
+          rejectFirst = reject
+        })
+      )
+      .mockReturnValueOnce(new Promise<ProactiveSettingsDto>(() => {}))
+    await mounted()
+    getProactiveSettings.mockImplementation(() => new Promise(() => {}))
+    commit(numberInput('每日主动预算'), '35.5')
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(numberInput('每日主动预算').value).toBe('35.5'))
+    commit(numberInput('每日主动预算'), '40')
+    await waitFor(() => expect(updateProactiveSettings).toHaveBeenCalledTimes(2))
+
+    await act(async () => rejectFirst(new Error('boom')))
+
+    await waitFor(() => expect(toastFailure).toHaveBeenCalledTimes(1))
+    expect(numberInput('每日主动预算').value).toBe('40')
+  })
+
   test('服务端 400：回滚，显示本地化的说明，不出现服务端原文，不弹失败提示', async () => {
     const error = Object.assign(new Error('work_end: must be later than work_start'), {
       code: 'E_INVALID_ARG'

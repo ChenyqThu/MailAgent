@@ -59,6 +59,7 @@ import { TeamsReauthDialog } from './components/teams/TeamsReauthDialog'
 import { useDavMailReauthStore } from './state/davmail-reauth'
 import { useTeamsReauthStore } from './state/teams-reauth'
 import { useMatterNavigation } from './components/matters/navigation'
+import { useMatterFlags } from './components/matters/hooks'
 // task 08-20-notification-center M2 批 B4 — 系统通知点击深跳：main 的通知 fanout 经
 // 'notifications:navigate' 送来通知行 payload，这里用**单源解析器**收窄（不另抄判据）。
 import {
@@ -141,9 +142,23 @@ function useDeeplinkRouter(): void {
             search: { tab: clampSettingsTab(target.view) }
           })
           break
+        default: {
+          // 漏写一个 kind 编译期就红；运行时收到不认识的 kind 什么都不做
+          const exhaustive: never = target.kind
+          return exhaustive
+        }
       }
     })
   }, [])
+
+  // 事项功能确定关着时，事项深链放下的目标没有人会消费（事项页关着时不处理它），留着会在
+  // 以后打开事项时被误用：直接丢掉。还不知道开没开（读取中、读取失败）时不动它。
+  const { mattersEnabled, flagsPending, flagsError } = useMatterFlags()
+  const mattersOff = !flagsPending && !flagsError && !mattersEnabled
+  const matterTarget = useMatterNavigation((state) => state.targetPublicId)
+  useEffect(() => {
+    if (mattersOff && matterTarget !== null) useMatterNavigation.getState().clear()
+  }, [mattersOff, matterTarget])
 }
 
 /**

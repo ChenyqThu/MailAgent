@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { getProactiveMetrics, type ProactiveMetricsData } from '@shared/api/assistant'
 import { QueryBoundary } from '@shared/components/feedback/QueryBoundary'
 import { useQueryView } from '@shared/hooks/useQueryView'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 
@@ -41,6 +42,8 @@ export function ProactiveMetricsTable(): React.ReactElement {
 function MetricsBody({ data }: { data: ProactiveMetricsData }): React.ReactElement {
   const { t } = useTranslation()
   const { window: summary } = data
+  // 英文表头小一档；中文不进 12px，保持原字号（中文表头可以逐字换行，本来就放得下）
+  const headCls = useCjkMonoSwap('text-meta')
   const headers = [
     'day',
     'notifications',
@@ -67,7 +70,12 @@ function MetricsBody({ data }: { data: ProactiveMetricsData }): React.ReactEleme
           <thead>
             <tr className="text-left text-ink-fg-3">
               {headers.map((key) => (
-                <th key={key} scope="col" className="whitespace-nowrap py-1 pr-4 font-medium">
+                // 表头可以换行，最后一列不留右边距：设置页最宽时（约 646px）也不出横向滚动
+                <th
+                  key={key}
+                  scope="col"
+                  className={cn('py-1 pr-3 align-bottom font-medium last:pr-0', headCls)}
+                >
                   {t(`settings.proactive.metrics.col.${key}`)}
                 </th>
               ))}
@@ -82,31 +90,34 @@ function MetricsBody({ data }: { data: ProactiveMetricsData }): React.ReactEleme
                   data-testid="proactive-metrics-row"
                   className="text-ink-fg-2"
                 >
-                  <td className="whitespace-nowrap py-1 pr-4 text-ink-fg">{day.local_day}</td>
+                  <td className="whitespace-nowrap py-1 pr-3 align-top text-ink-fg">
+                    {day.local_day}
+                  </td>
                   <td
                     data-over-limit={overLimit ? '' : undefined}
                     className={cn(
-                      'whitespace-nowrap py-1 pr-4',
+                      'whitespace-nowrap py-1 pr-3 align-top',
                       overLimit && 'font-medium text-warn'
                     )}
                   >
                     {day.notifications_sent}/{day.notification_limit}
                   </td>
-                  <td className="whitespace-nowrap py-1 pr-4">
-                    {formatUsd(day.proactive_cost_usd)}/{formatUsd(day.budget_usd)}
+                  <td className="py-1 pr-3 align-top">
+                    {formatUsd(day.proactive_cost_usd)}/<wbr />
+                    {formatUsd(day.budget_usd)}
                     {day.fallback_charged_calls > 0 && (
-                      <span className="ml-1 text-ink-fg-3">
+                      <span className="block text-ink-fg-3">
                         {t('settings.proactive.metrics.estimated')}
                       </span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap py-1 pr-4">
+                  <td className="whitespace-nowrap py-1 pr-3 align-top">
                     {formatUsd(day.quick_add_cost_usd)}
                   </td>
-                  <td className="py-1 pr-4">{day.suggestions_created}</td>
-                  <td className="py-1 pr-4">{day.suggestions_started}</td>
-                  <td className="py-1 pr-4">{day.suggestions_declined}</td>
-                  <td className="whitespace-nowrap py-1 pr-4">
+                  <td className="py-1 pr-3 align-top">{day.suggestions_created}</td>
+                  <td className="py-1 pr-3 align-top">{day.suggestions_started}</td>
+                  <td className="py-1 pr-3 align-top">{day.suggestions_declined}</td>
+                  <td className="whitespace-nowrap py-1 align-top">
                     {day.check_ins_skipped_no_change}/{day.check_ins}
                   </td>
                 </tr>

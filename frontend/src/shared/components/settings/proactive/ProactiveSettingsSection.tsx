@@ -142,9 +142,21 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
       )
       return { prev }
     },
-    onError: (error, _patch, context) => {
+    onError: (error, patch, context) => {
       setFailures((n) => n + 1)
-      if (context?.prev) client.setQueryData(qk.assistant.settings(), context.prev)
+      const prev = context?.prev
+      // 只还原这次失败的键，而且只在它还是这次的乐观值时还原：请求在途时又改过的键（别的项或同一项）
+      // 不能被整份旧值盖掉
+      if (prev)
+        client.setQueryData<ProactiveSettingsDto>(qk.assistant.settings(), (cur) => {
+          if (!cur) return cur
+          const reverted = Object.fromEntries(
+            Object.entries(patch)
+              .filter(([key, value]) => cur[key as keyof ProactiveSettingsDto] === value)
+              .map(([key]) => [key, prev[key as keyof ProactiveSettingsDto]])
+          )
+          return { ...cur, ...reverted }
+        })
       if (asWriteError(error).code === 'E_INVALID_ARG')
         setProblem({ text: t('settings.proactive.rejected') })
       else toastFailure({ title: t('settings.proactive.saveFailed'), error, t })

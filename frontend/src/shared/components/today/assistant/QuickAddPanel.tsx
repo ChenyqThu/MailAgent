@@ -6,16 +6,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
 import { quickAdd, type QuickAddData } from '@shared/api/assistant'
 import { isEscapeKey, isSubmitKey } from '@shared/components/matters/matterKeys'
 import { Button } from '@shared/components/ui/button'
+import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
-import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { qk } from '@shared/lib/queryKeys'
-import { MOTION_TOKENS } from '@shared/lib/motion-tokens'
 import { toastFailure } from '@shared/lib/toastFailure'
 
 import { QuickAddResult } from './QuickAddResult'
@@ -23,33 +21,28 @@ import { QUICK_ADD_PANEL_ID, QUICK_ADD_TOGGLE_SELECTOR, useQuickAdd } from './qu
 
 /** 同接口的上限（契约 9.4）：超出的字打不进去，不会撞 400 */
 const TEXT_MAX_CHARS = 4000
-const PANEL_SPRING = { type: 'spring', ...MOTION_TOKENS.panel } as const
 
-/** alwaysOpen：托盘弹窗里面板常开，不依赖「今天」页的开合状态 */
+/**
+ * alwaysOpen：托盘弹窗里面板常开，不依赖「今天」页的开合状态。
+ * 开合走折叠区的高度过渡，下面的牌堆跟着平移而不是跳位；减少动效时由折叠区直接切换。
+ * 间距放在折叠区里面（margin 跟不上高度过渡）。
+ */
 export function QuickAddPanel({
   alwaysOpen = false
 }: {
   alwaysOpen?: boolean
 }): React.ReactElement {
   const open = useQuickAdd((s) => s.open) || alwaysOpen
-  const reduceMotion = useReducedMotion()
   return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <motion.div
-          key="quick-add"
-          id={QUICK_ADD_PANEL_ID}
-          data-testid="quick-add-panel"
-          initial={reduceMotion ? false : { opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={reduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -6 }}
-          transition={reduceMotion ? { duration: 0 } : PANEL_SPRING}
-          className="mb-3 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 p-3"
-        >
-          <QuickAddForm />
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <CollapsibleRegion expanded={open} unmountOnExit bodyClassName="pb-3">
+      <div
+        id={QUICK_ADD_PANEL_ID}
+        data-testid="quick-add-panel"
+        className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 p-3"
+      >
+        <QuickAddForm />
+      </div>
+    </CollapsibleRegion>
   )
 }
 

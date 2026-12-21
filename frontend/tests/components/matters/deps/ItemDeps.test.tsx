@@ -268,6 +268,43 @@ describe('交给助手被挡住', () => {
   })
 })
 
+describe('派给 Agent 被挡住', () => {
+  test('有没完成的前置：入口不可点、不展开，说明和芯片是同一句', async () => {
+    mount(item(1), [dep(10, 1, 2, 'open', '甲')])
+    await screen.findByTestId('item-deps-chip')
+    const start = screen.getByTestId('item-dispatch-start')
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('true'))
+    fireEvent.click(start)
+    expect(screen.queryByTestId('item-dispatch-launcher')).toBeNull()
+    fireEvent.focus(start)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('受「甲」阻塞')
+  })
+
+  test('前置都完成：可以展开派发', async () => {
+    mount(item(1), [dep(10, 1, 2, 'done')])
+    await settled()
+    const start = screen.getByTestId('item-dispatch-start')
+    expect(start.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(start)
+    expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy()
+  })
+
+  test('启动器展开之后前置才把它挡住：「派发」按钮禁用', async () => {
+    const { client } = mount(item(1), [dep(10, 1, 2, 'done')])
+    await settled()
+    fireEvent.click(screen.getByTestId('item-dispatch-start'))
+    const confirm = screen.getByRole('button', { name: '派发' }) as HTMLButtonElement
+    expect(confirm.disabled).toBe(false)
+
+    listItemDeps.mockResolvedValue([dep(10, 1, 2, 'open', '甲')])
+    await client.invalidateQueries()
+
+    await screen.findByTestId('item-deps-chip')
+    expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy()
+    expect((screen.getByRole('button', { name: '派发' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
 describe('前置任务小节', () => {
   async function open(target: MatterItem, deps: MatterItemDepDto[]) {
     const view = mount(target, deps)
@@ -375,6 +412,24 @@ describe('前置任务小节', () => {
     expect(removeItemDep).toHaveBeenCalledTimes(1)
     finish({ matter: { version: 8 } })
     await waitFor(() => expect((first as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  test('已有 8 个前置：不能再加，写明上限', async () => {
+    items = Array.from({ length: 10 }, (_, i) => item(i + 1))
+    const eight = Array.from({ length: 8 }, (_, i) => dep(20 + i, 1, i + 2, 'done'))
+    await open(item(1), eight)
+    expect(await screen.findByText('一条行动项最多 8 个前置任务')).toBeTruthy()
+    expect(screen.queryByTestId('item-dep-add')).toBeNull()
+  })
+
+  test('7 个前置时仍可添加（对照）', async () => {
+    items = Array.from({ length: 10 }, (_, i) => item(i + 1))
+    const seven = Array.from({ length: 7 }, (_, i) => dep(20 + i, 1, i + 2, 'done'))
+    await open(item(1), seven)
+    await waitFor(() =>
+      expect((screen.getByTestId('item-dep-add') as HTMLButtonElement).disabled).toBe(false)
+    )
+    expect(screen.queryByText('一条行动项最多 8 个前置任务')).toBeNull()
   })
 
   test('键盘可操作：展开按钮带展开状态，删除钮有标签', async () => {

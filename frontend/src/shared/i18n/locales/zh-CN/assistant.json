@@ -60,6 +60,7 @@
         "pickLabel": "选择一个前置任务",
         "pickClose": "收起候选",
         "noCandidates": "没有可添加的行动项",
+        "limit": "一条行动项最多 {count} 个前置任务",
         "removeLabel": "解除前置任务：{title}",
         "addFailed": "没能添加前置任务",
         "removeFailed": "没能解除前置任务",

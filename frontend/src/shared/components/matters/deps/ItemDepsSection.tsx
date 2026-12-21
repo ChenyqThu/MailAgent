@@ -15,6 +15,9 @@ import { matterDetailQueryOptions } from '../matterDetailQuery'
 import { depCandidates, depStatusText, depsOf, type ItemDep } from './itemDepsModel'
 import { useItemDepWrites } from './useItemDeps'
 
+/** 一条行动项最多几个前置（阶段 3 契约 9.1，服务端 `MAX_DEPS_PER_ITEM`）。到了就不给加，免得撞 409 */
+const MAX_DEPS_PER_ITEM = 8
+
 export function ItemDepsSection({
   matterId,
   itemId,
@@ -90,7 +93,11 @@ export function ItemDepsSection({
               </li>
             ))}
           </ul>
-          {!picking ? (
+          {own.length >= MAX_DEPS_PER_ITEM ? (
+            <p className={cn('text-ink-fg-3', microCls)}>
+              {t('assistant.task.deps.limit', { count: MAX_DEPS_PER_ITEM })}
+            </p>
+          ) : !picking ? (
             <button
               type="button"
               data-testid="item-dep-add"

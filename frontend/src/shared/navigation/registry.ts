@@ -595,13 +595,23 @@ type DeeplinkEntry<K extends DeeplinkTarget['kind']> = Extract<
   { deeplinkKind: K }
 >
 
-/** `mailagent://<kind>` 的落点。键域 = `DeeplinkTarget['kind']` 全集 —— 少一个 kind 这里
- *  的映射类型就编不过（此前的形态是 renderer switch 里静默 drop 掉那条 deeplink）。 */
-export const NAV_DEEPLINK_PATH: {
-  readonly [K in DeeplinkTarget['kind']]: DeeplinkEntry<K>['to']
-} = Object.fromEntries(
+type DeeplinkPathMap = { readonly [K in DeeplinkTarget['kind']]: DeeplinkEntry<K>['to'] }
+
+/** 没有任何条目标了 `deeplinkKind` 的 kind。 */
+type UnmappedDeeplinkKind = Exclude<
+  DeeplinkTarget['kind'],
+  Extract<NavEntries[number], { deeplinkKind: string }>['deeplinkKind']
+>
+
+/** `mailagent://<kind>` 的落点。键域 = `DeeplinkTarget['kind']` 全集。
+ *  下面的值只能断言出来（`Object.fromEntries` 给不出窄类型），没有条目认领的 kind 会被映射成
+ *  `never` 而照样编过；所以声明类型在有漏网的 kind 时换成 `{ missingNavEntryFor }`，
+ *  断言的值赋不进去，编译期就红，报错里带着漏掉的 kind。 */
+export const NAV_DEEPLINK_PATH: [UnmappedDeeplinkKind] extends [never]
+  ? DeeplinkPathMap
+  : { missingNavEntryFor: UnmappedDeeplinkKind } = Object.fromEntries(
   NAV_ENTRIES.filter((e) => e.deeplinkKind !== undefined).map((e) => [e.deeplinkKind, e.to])
-) as { readonly [K in DeeplinkTarget['kind']]: DeeplinkEntry<K>['to'] }
+) as DeeplinkPathMap
 
 // ── 通用工具 ────────────────────────────────────────────────────────────────
 
