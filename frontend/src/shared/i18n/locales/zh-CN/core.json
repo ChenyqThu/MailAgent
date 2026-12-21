@@ -1223,6 +1223,17 @@
     "providersActive": "{enabled}/{total} 服务商就绪",
     "noProvider": "暂未配置服务商",
     "openLlmTitle": "打开「AI 用量」",
+    "segment": {
+      "label": "托盘内容分段",
+      "needsMe": "需要我",
+      "feed": "动态"
+    },
+    "needsMe": {
+      "some": "{n} 件事需要我",
+      "working": "助手正在做 {n} 件事",
+      "idle": "没有事情在等",
+      "failed": "读不到需要我的事"
+    },
     "section": {
       "notifications": "未读通知",
       "pendingReplies": "待回复邮件"

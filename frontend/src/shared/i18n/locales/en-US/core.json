@@ -1223,6 +1223,17 @@
     "providersActive": "{enabled}/{total} providers ready",
     "noProvider": "No provider configured",
     "openLlmTitle": "Open AI Usage",
+    "segment": {
+      "label": "Tray sections",
+      "needsMe": "Needs me",
+      "feed": "Activity"
+    },
+    "needsMe": {
+      "some": "Needs me: {n}",
+      "working": "Assistant working on: {n}",
+      "idle": "Nothing is waiting",
+      "failed": "Couldn't load what needs me"
+    },
     "section": {
       "notifications": "Unread notifications",
       "pendingReplies": "Pending replies"

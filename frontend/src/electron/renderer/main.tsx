@@ -24,7 +24,7 @@ bootDetachedModeFromQuery()
 // (/sessions) 会把启动 query 冲掉，懒写 stash 存在「从没人读过就丢了」的洞（详见 flags.ts）。
 captureAiGatewayPortAtBoot()
 
-const TrayPopoverApp = lazy(() => import('./tray/TrayPopoverApp'))
+const TrayRoot = lazy(() => import('./tray/TrayRoot'))
 const ComputerUseOverlayApp = lazy(() => import('./computer-use/ComputerUseOverlayApp'))
 
 // 打包 onboarding: 主进程对 new/config-incomplete 用户以 ?onboarding=1 开窗 → 渲染配置
@@ -46,7 +46,7 @@ createRoot(document.getElementById('root')!).render(
       </Suspense>
     ) : isTrayPopover ? (
       <Suspense fallback={null}>
-        <TrayPopoverApp />
+        <TrayRoot />
       </Suspense>
     ) : isOnboarding ? (
       // ErrorBoundary so a render-phase throw (e.g. an unexpected exception that

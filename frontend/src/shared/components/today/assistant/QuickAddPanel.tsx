@@ -25,8 +25,13 @@ import { QUICK_ADD_PANEL_ID, QUICK_ADD_TOGGLE_SELECTOR, useQuickAdd } from './qu
 const TEXT_MAX_CHARS = 4000
 const PANEL_SPRING = { type: 'spring', ...MOTION_TOKENS.panel } as const
 
-export function QuickAddPanel(): React.ReactElement {
-  const open = useQuickAdd((s) => s.open)
+/** alwaysOpen：托盘弹窗里面板常开，不依赖「今天」页的开合状态 */
+export function QuickAddPanel({
+  alwaysOpen = false
+}: {
+  alwaysOpen?: boolean
+}): React.ReactElement {
+  const open = useQuickAdd((s) => s.open) || alwaysOpen
   const reduceMotion = useReducedMotion()
   return (
     <AnimatePresence initial={false}>
