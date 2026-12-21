@@ -305,7 +305,7 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
       const [, options] = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions]
       expect(options).toMatchObject({
         duration: 220,
-        easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)'
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)'
       })
     } finally {
       Element.prototype.animate = origAnimate

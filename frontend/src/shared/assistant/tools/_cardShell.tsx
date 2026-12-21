@@ -26,13 +26,14 @@ import {
 } from 'react'
 import { useAui } from '@assistant-ui/react'
 import { Check, ChevronDown, Loader2, RotateCcw, ShieldQuestion, X } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
 import { FailureInline } from '@shared/components/feedback/FailureInline'
 import { Button } from '@shared/components/ui/button'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { cn } from '@shared/lib/cn'
 import { SPRING_PRESS, SPRING_SWAP } from '@shared/lib/motion-tokens'
 // 纯逻辑面拆去 _cardShell.lib.ts（08-02 review F9），组件侧按需引回。
@@ -226,7 +227,7 @@ export function CardDetails({
   label?: string
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const reduce = useReducedMotion() ?? false
+  const reduce = useReducedMotion()
   const phase = useContext(CardShellContext)?.phase ?? 'pending'
   const detailsId = useId()
   const [open, setOpen] = useState(true)
@@ -299,7 +300,7 @@ export function ApprovalActions({
   rejectReason?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const reduce = useReducedMotion() ?? false
+  const reduce = useReducedMotion()
   const shell = useContext(CardShellContext)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ cause: unknown } | null>(null)

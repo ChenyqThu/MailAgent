@@ -36,6 +36,7 @@ function groupContiguousApprovals(
   parts: readonly TurnStagePart[]
 ): RenderSegment[] {
   const grouped: RenderSegment[] = []
+  let decks = 0
   let i = 0
   while (i < segments.length) {
     const seg = segments[i]
@@ -52,7 +53,9 @@ function groupContiguousApprovals(
       if (indices.length >= 2) {
         grouped.push({
           kind: 'approval-deck',
-          key: `approval-deck-${indices[0]}`,
+          // 按牌堆在这条消息里排第几取 key。用第一张的片段序号时，第一张一结束 key 就变，
+          // 整副牌堆重挂，正在看的位置被丢掉。
+          key: `approval-deck-${decks++}`,
           indices
         })
       } else {

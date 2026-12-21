@@ -34,6 +34,7 @@ import {
   type CardPhase
 } from '@shared/assistant/tools/_cardShell.lib'
 import { McpApprovalCard } from '@shared/assistant/tools/generic/McpApprovalCard'
+import { DUR, MOTION_TOKENS } from '@shared/lib/motion-tokens'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -342,6 +343,12 @@ describe('A5 — action row exit + press feedback', () => {
     expect(m.transition.duration).toBeGreaterThan(0)
     // the shared token, not an inline curve (motion-gsap.md 边界规则 2)
     expect([...m.transition.ease]).toEqual([0.16, 1, 0.3, 1])
+  })
+
+  test('the press scale and the exit duration are the shared motion tokens', () => {
+    const m = approvalActionsMotion(false)
+    expect(m.whileTap).toEqual({ scale: MOTION_TOKENS.press.scale })
+    expect(m.transition.duration).toBe(DUR.base)
   })
 
   test('the row leaves when the frame phase leaves pending (hosted outside the branches)', async () => {

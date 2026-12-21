@@ -6,7 +6,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import type { TFunction } from 'i18next'
 
 import { describeError, type DescribedError } from '@shared/lib/describeError'
-import { EASE_OUT } from '@shared/lib/motion-tokens'
+import { DUR, EASE_OUT, MOTION_TOKENS } from '@shared/lib/motion-tokens'
 import { resolveAiGatewayBaseUrl } from '../runtime/flags'
 // 🔴 「没人决定」的 resolution 值域是**上游**定义的（`@assistant-ui/core` 的
 // `resolution?: "cancelled" | "expired"`），此前这里和 runtime/toolPhase.ts 各手抄一份两个字面量。
@@ -56,9 +56,9 @@ export function approvalActionsMotion(reduce: boolean): {
   transition: { duration: number; ease: typeof EASE_OUT }
 } {
   return {
-    whileTap: reduce ? undefined : { scale: 0.97 },
+    whileTap: reduce ? undefined : { scale: MOTION_TOKENS.press.scale },
     exit: { opacity: 0 },
-    transition: { duration: reduce ? 0 : 0.22, ease: EASE_OUT }
+    transition: { duration: reduce ? 0 : DUR.base, ease: EASE_OUT }
   }
 }
 
