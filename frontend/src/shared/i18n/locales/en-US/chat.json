@@ -1349,7 +1349,7 @@
         "external_origin": "The conversation was not opened by the owner in the local interface",
         "external_content": "The conversation has read mail, Teams, web pages or library files, mentioned mail, or has memory on",
         "first_time_external": "A recipient is an external address never written to before",
-        "risky_content": "The subject or body has sensitive terms, or there is a Bcc",
+        "risky_content": "The subject or body has sensitive terms, there is a Bcc, or a recipient cannot be parsed",
         "release_rate": "The hourly release limit is exceeded"
       },
       "error": {

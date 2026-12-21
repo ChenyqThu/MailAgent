@@ -1349,7 +1349,7 @@
         "external_origin": "对话不是本人在本机界面里开的普通对话",
         "external_content": "这个对话里读过邮件、Teams、网页或资料，提及过邮件，或开着记忆",
         "first_time_external": "收件人里有从没发过信的外部地址",
-        "risky_content": "正文或主题含敏感词，或有密送",
+        "risky_content": "主题或正文含敏感词、有密送，或有解析不出的收件人",
         "release_rate": "一小时内放行次数超限"
       },
       "error": {
