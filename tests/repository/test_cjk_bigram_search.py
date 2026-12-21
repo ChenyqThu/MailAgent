@@ -6,11 +6,15 @@ import sqlite3
 import time
 from pathlib import Path
 
+import pytest
+
 from src.mail.cjk2_backfill_worker import backfill_once
 from src.mail.sync_store import SyncStore
 from src.repository.attachment_store import AttachmentStore
 from src.repository.cjk_bigram import extract_cjk_bigrams, is_pure_cjk_bigram
 from src.repository.email_repository import AttachmentPayload, BodyPayload, EmailRepository
+from src.repository.search_query import parse_search_query
+from tests.api.search_mailbox import Mailbox
 
 
 def test_extract_cjk_bigrams_and_purity() -> None:
@@ -148,3 +152,44 @@ def test_v75_migration_backfill_and_delete_cleanup(tmp_path: Path) -> None:
         "WHERE email_attachment_fts_cjk2 MATCH '\"采购\"'"
     ).fetchone()[0] == 0
     conn.close()
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "from:finance 报价",
+        "from:finance -报价",
+        "subject~:报价",
+        "body:报价",
+        "-body:报价",
+        "报价 OR 合同 from:finance",
+        "attachment:报价",
+        "-attachment:报价",
+    ],
+)
+def test_field_queries_use_bigram_index_and_match_like_fallback(tmp_path: Path, query: str) -> None:
+    box = Mailbox(tmp_path)
+    box.add(1, "三季度报价", "见附件", sender="finance@example.com")
+    box.add(2, "采购讨论", "新的报价单已更新", sender="finance@example.com", attachments=[("报价.xlsx", "单价")])
+    box.add(3, "采购讨论", "合同草稿", sender="finance@example.com", attachments=[("a.txt", "最终报价")])
+    box.add(4, "采购讨论", "报 价分开写", sender="sales@example.com")
+
+    def run(ready: str) -> tuple[list[int], str]:
+        with box.connect() as conn:
+            conn.execute(
+                "INSERT INTO sync_state (key, value) VALUES ('cjk2_backfill_done', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (ready,),
+            )
+        repo = EmailRepository(str(box.path), trigram_enabled=True)
+        predicates = repo._build_constraint_predicates(parse_search_query(query))
+        predicates += repo._build_cjk_trigram_predicates(parse_search_query(query))
+        hits = repo.search_email_bodies_with_meta(query).hits
+        return sorted(h.internal_id for h in hits), " ".join(p.sql for p in predicates)
+
+    like_ids, like_sql = run("0")
+    index_ids, index_sql = run("1")
+    assert index_ids == like_ids
+    assert "_fts_trigram WHERE body_markdown LIKE" not in index_sql
+    assert "_cjk2 MATCH" in index_sql
+    assert "_cjk2 MATCH" not in like_sql

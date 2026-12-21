@@ -385,6 +385,49 @@ class _EmailSearchPredicatesMixin:
                 warnings.extend(route.warnings)
         return warnings
 
+    def _build_constraint_predicates(
+        self, parsed: ParsedSearchQuery
+    ) -> list[FilterPredicate]:
+        """除「正向裸搜索词」以外的全部硬条件: 任何来源的候选都必须满足。
+
+        含字段过滤 (正/负/OR 组)、收件人列、排除词、attachment: 与限定到正文/标题/
+        发件人列的词。
+        """
+        predicates = [
+            *parsed.filters,
+            *self._compile_or_filter_groups(parsed.or_filter_groups),
+            *(FilterPredicate(f"NOT ({p.sql})", p.params) for p in parsed.neg_filters),
+            *self._build_recipient_predicates(parsed),
+            *self._build_attachment_content_predicates(parsed),
+        ]
+        body_exprs = [
+            ("IN", self._build_fts_or_group(group))
+            for group in parsed.fts_or_groups
+            if all(term.column_table == "body" for term in group)
+        ]
+        for terms, negate in ((parsed.fts_terms, False), (parsed.neg_fts_terms, True)):
+            for term in terms:
+                if self._is_recipient_term(term) or (term.column is None and not negate):
+                    continue
+                if self.trigram_enabled and _count_cjk_chars(term.value) > 0:
+                    predicate = self._cjk_predicate_for_term(term, negate=negate)
+                    if predicate is not None:
+                        predicates.append(predicate)
+                else:
+                    body_exprs.append(
+                        ("NOT IN" if negate else "IN", self._text_term_to_fts(term))
+                    )
+        predicates.extend(
+            FilterPredicate(
+                f"m.internal_id {in_kw} (SELECT rowid FROM email_body_fts "
+                f"WHERE email_body_fts MATCH ?)",
+                (expr,),
+            )
+            for in_kw, expr in body_exprs
+            if expr
+        )
+        return predicates
+
     def _exclude_from_body_match(self, term: TextTerm) -> bool:
         """该 term 是否要排出 email_body_fts MATCH expr。
 

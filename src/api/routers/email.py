@@ -596,8 +596,10 @@ def search_emails(
                         iid for iid in vec_ids_raw if iid in fts_by_id or iid in hydrated
                     ]
                     if valid_vec_ids:
+                        by_date = parsed_q.sort in ("date", "oldest")
                         fused = rrf_fuse(
-                            {"fts": fts_ids, "vec": valid_vec_ids}, limit=limit
+                            {"fts": fts_ids, "vec": valid_vec_ids},
+                            limit=len(fts_ids) + len(valid_vec_ids) if by_date else limit,
                         )
                         merged: list[dict[str, Any]] = []
                         for iid, score, lane in fused:
@@ -608,7 +610,15 @@ def search_emails(
                             cloned["rank"] = -float(score)
                             cloned["lane"] = lane
                             merged.append(cloned)
-                        items = merged
+                        if by_date:
+                            oldest = parsed_q.sort == "oldest"
+                            merged.sort(
+                                key=lambda it: repo.date_sort_value(
+                                    it["date_received"], oldest=oldest
+                                ),
+                                reverse=not oldest,
+                            )
+                        items = merged[:limit]
         except Exception:  # noqa: BLE001 — hybrid degradation must never break search
             eff_search_mode = "fts"
             items = fts_items

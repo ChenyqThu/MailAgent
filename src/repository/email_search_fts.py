@@ -907,7 +907,7 @@ class _EmailSearchFtsMixin:
         if sort == "date":
             candidates.sort(
                 key=lambda kv: (
-                    self._date_sort_value(date_of(kv[0]), oldest=False),
+                    self.date_sort_value(date_of(kv[0]), oldest=False),
                     kv[1],
                 ),
                 reverse=True,
@@ -915,7 +915,7 @@ class _EmailSearchFtsMixin:
         elif sort == "oldest":
             candidates.sort(
                 key=lambda kv: (
-                    self._date_sort_value(date_of(kv[0]), oldest=True),
+                    self.date_sort_value(date_of(kv[0]), oldest=True),
                     -kv[1],
                 )
             )
@@ -923,7 +923,7 @@ class _EmailSearchFtsMixin:
             candidates.sort(
                 key=lambda kv: (
                     kv[1],
-                    self._date_sort_value(date_of(kv[0]), oldest=False),
+                    self.date_sort_value(date_of(kv[0]), oldest=False),
                 ),
                 reverse=True,
             )
@@ -1008,7 +1008,7 @@ class _EmailSearchFtsMixin:
         )
 
     @staticmethod
-    def _date_sort_value(value: Optional[str], *, oldest: bool) -> float:
+    def date_sort_value(value: Optional[str], *, oldest: bool) -> float:
         if not value:
             return float("inf") if oldest else float("-inf")
         try:
@@ -1073,10 +1073,8 @@ class _EmailSearchFtsMixin:
         filters, _ = build_structured_filter_predicates(
             mailbox=mailbox, since_date=since, until_date=until
         )
-        safe_dsl = [p for p in parsed.filters if "email_attachment" not in p.sql]
-        filters = [*filters, *safe_dsl]
-        if hasattr(self, "_append_matter_filter"):
-            self._append_matter_filter(filters, matter_id)
+        filters.extend(self._build_constraint_predicates(parsed))
+        self._append_matter_filter(filters, matter_id)
 
         placeholders = ", ".join("?" for _ in candidate_ids)
         params: list[Any] = [int(x) for x in candidate_ids]
