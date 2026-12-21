@@ -602,7 +602,7 @@ UNTRUSTED_CHECKPOINT_END
 
 ### 7.2 形态
 
-- 工具名 `run_subtasks`，**私有工具**：不进 `GATEWAY_*_TOOL_NAMES`、工具目录和技能门（同 `present_results` 的做法，`searchAgentRun.ts:15-19`）。只在行动项腰带里出现：`wrapCfgForAgentRun` 的行动项分支（`agentRun.ts:656-666`）在过滤完之后，用调用方传入的依赖把它加进去；跟进运行、自定义助手、手动聊天都拿不到它。
+- 工具名 `run_subtasks`，**私有工具**：不进 `GATEWAY_*_TOOL_NAMES`、工具目录和技能门（同 `present_results` 的做法，`searchAgentRun.ts:15-19`）。只在行动项腰带里出现：`wrapCfgForAgentRun` 的行动项分支（`agentRun.ts:656-666`）在过滤完之后，用调用方传入的依赖把它加进去；跟进运行、自定义助手、手动聊天都拿不到它。实现上是在 `wrapCfgForAgentRun` 的输出外面再包一层（`agentRun.ts` 的 `withRunSubtasks`），认的是同一个行动项锚点：腰带的代码一个字不动，审批恢复只经 `wrapCfgForAgentRun` 重建，结构上拿不到它。
 - 入参（zod）：`{ tasks: [{ step_id: string(1..64), instruction: string(1..1000) }] (1..3) }`。`step_id` 是计划里的步骤编号。
 - 子循环：`generateText`，模型 = 本次尝试的模型（`agentRun.ts:1056-1068` 的同一个），系统提示词是写死的常量（只读研究员；围栏规则；结论不超过 1500 个字符），用户消息是 `instruction`，`stopWhen: [stepCountIs(8), 计量器的预算条件]`，`abortSignal` 用工具执行时拿到的信号，`maxOutputTokens: 8000`。
 - 并发：同一个 `run_subtasks` 里的任务并行；每个父运行同一时刻最多 3 个子循环（同一步里模型并行调多次 `run_subtasks` 时也受这个上限，超出的排队）。
@@ -614,7 +614,7 @@ UNTRUSTED_CHECKPOINT_END
 
 ### 7.4 工具权限不超过父运行
 
-子循环的工具 = 父运行这一轮已放行的工具里，同时满足：类是只读，或者是网页类且父运行的网页档位放行（`agentRun.ts:508-513`）；`needsApproval` 没有定义或为假；名字不是 `plan_update`、`matter_item_report`、`library_append`、`computer_use_run`、`run_subtasks`。也就是说子循环是父运行工具面的子集，再去掉所有写入、交付、电脑操作和带审批的工具。子循环拿不到 `run_subtasks`，不会嵌套。
+子循环的工具 = 父运行这一轮已放行的工具里，同时满足：类是只读，或者是网页类且父运行的网页档位放行（`agentRun.ts:508-513`）；`needsApproval` 没有定义或为假；名字不是 `plan_update`、`matter_item_report`、`library_append`、`computer_use_run`、`run_subtasks`。也就是说子循环是父运行工具面的子集，再去掉所有写入、交付、电脑操作和带审批的工具。子循环拿不到 `run_subtasks`，不会嵌套。实现上比这更窄：另外去掉 `tool_search`（它绑在父循环的懒加载分区上，子循环调它会改动父循环之后能看到的工具）和两类电脑操作的连接器工具（即使登记成只读也算电脑操作）。**现有的网页搜索和网页抓取都带审批函数，按「带审批的不给」这一条会被筛掉，所以真实的工具面里子循环只有只读类**；「网页档位放行的网页类」这一支只对以后不带审批的网页工具有意义。这是更稳的一边，不放宽。按名字去掉的几个现在先被「类不是只读」挡掉了，名单是第二道，有测试把名单钉住。子循环解析模型走和父循环同一个解析入口，隐私遮蔽等中间层是在那个入口里加的，子循环同样带着。
 
 ### 7.5 费用和预算
 
@@ -696,7 +696,7 @@ UNTRUSTED_CHECKPOINT_END
 
 ### 8.7 并发下会超多少
 
-- 每任务：同一派发同一时刻只有一轮，一轮最多超一步。
+- 每任务：同一派发同一时刻只有一轮。没有子运行时一轮最多超一步；用了 `run_subtasks` 时最坏超出「父循环发起它的那一步，加三个子循环各一步」（父循环那一步的费用要到它自己判终止条件时才计入，子循环运行期间计量器里还没有它）。
 - 每日：几个运行开始时各自拿到「当天剩余」作为上限，所以当天最多超出（同时在跑的运行数 − 1）× 当天剩余，再加每轮一步。默认三条通道位时，最坏超出两倍的当天剩余（推断）。不做预留：预留要在开始时锁额度、结束时找零，失败和孤儿都要退款，复杂度和收益不相称。
 
 ### 8.8 今天花了多少要看得到

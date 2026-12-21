@@ -33,11 +33,20 @@ import { reportStreamError } from './streamError'
 import { unwrapUpstreamError } from './upstreamError'
 import { RunCostMeter, type AgentRunContextWithCostMeter } from './runBudget'
 import {
+  createRunSubtasksTool,
+  createSubtaskCallIds,
+  RUN_SUBTASKS_TOOL_NAME,
+  selectSubtaskTools,
+  SubtaskSlots,
+  type RunSubtasksDeps
+} from './subtasks'
+import {
   extractSdkUsage,
   makeIdGenerator,
   makePersistOnFinish,
   noteStreamError,
   prepareChatRun,
+  resolveModelFactory,
   responseMessageAwaitsApproval
 } from './chatRun'
 import {
@@ -127,9 +136,17 @@ export interface RunHeadlessAgentOpts {
 }
 
 /** 阶段 1B 契约 6.5 — 排空循环交给 onToolEvent 的工具起止。`end` 不带工具返回内容。
- *  `parentCallId` 是阶段 3 契约 5.2 给子循环调用留的位：只有 3b 子循环的调用带，指向发起它的调用。 */
+ *  `parentCallId`、`planStepKey` 只有 3b 子循环的调用带（阶段 3 契约 7.6，subtasks.ts）：前者指向
+ *  发起它的 run_subtasks 调用，后者是这个子任务的计划步骤编号。 */
 export type HeadlessToolEvent =
-  | { phase: 'start'; callId: string; toolName: string; input: unknown; parentCallId?: string }
+  | {
+      phase: 'start'
+      callId: string
+      toolName: string
+      input: unknown
+      parentCallId?: string
+      planStepKey?: string
+    }
   | { phase: 'end'; callId: string; ok: boolean }
 
 /** 阶段 1B 契约 6.5 的片段表：参数完整（工具即将执行）是开始；输出、出错、被拒是结束。
@@ -689,6 +706,30 @@ export function wrapCfgForAgentRun(
   }
 }
 
+/** 阶段 3 契约 7.2 — 在行动项腰带的输出之后加上私有工具 run_subtasks。认的是腰带的同一个锚点
+ *  （ctx.matterItemRun），其他运行的 cfg 原样返回；腰带本身不动。子工具从腰带这一轮的输出里挑
+ *  （subtasks.ts 的 selectSubtaskTools），网页类再按同一个网页档位核一次。审批恢复只经
+ *  wrapCfgForAgentRun 重建，拿不到它。 */
+function withRunSubtasks(
+  beltCfg: AiGatewayConfig,
+  deps: Omit<RunSubtasksDeps, 'childTools'>
+): AiGatewayConfig {
+  const ctx = beltCfg.agentRunContext
+  const buildBelt = beltCfg.buildTools
+  if (ctx?.matterItemRun == null || !buildBelt) return beltCfg
+  const webFace = ctx.matterWebFace ?? MATTER_RUN_WEB_FACE_DEFAULT
+  return {
+    ...beltCfg,
+    buildTools: (...args) => {
+      const belt = buildBelt(...args)
+      const childTools = selectSubtaskTools(belt, (name) =>
+        matterRunAdmitsWeb(name, classOfTool(name), webFace)
+      )
+      return { ...belt, [RUN_SUBTASKS_TOOL_NAME]: createRunSubtasksTool({ ...deps, childTools }) }
+    }
+  }
+}
+
 /** Map a drain failure to a structured error code (mirrors searchAgentRun.normalizeLoopError):
  *  HTTP 429 → E_QUOTA, other upstream API errors → E_UPSTREAM, anything else → E_AGENT. */
 function normalizeAgentError(err: unknown): { code: string; message: string } {
@@ -836,7 +877,7 @@ async function runHeadlessAgentOnce(
         }
       : undefined
   }
-  const cfg2 = wrapCfgForAgentRun(
+  const beltCfg = wrapCfgForAgentRun(
     meteredCfg,
     agentRunContext,
     sessionId == null
@@ -848,6 +889,22 @@ async function runHeadlessAgentOnce(
           sessionId
         }
   )
+  // 阶段 3 契约 7.2 — 子循环用本次尝试的模型。模型编号在 prepareChatRun 里才定下来，子循环只在
+  // 工具执行时（排空循环里）才要它，那时已经赋值。名额和子调用编号每次尝试一份。
+  let attemptModelId: string | null = null
+  const cfg2 = withRunSubtasks(beltCfg, {
+    jobId: opts.jobId,
+    sessionId,
+    meter,
+    slots: new SubtaskSlots(),
+    issueCallId: createSubtaskCallIds(),
+    resolveModel: async () => {
+      if (attemptModelId == null) throw new Error('attempt model not resolved')
+      return resolveModelFactory(beltCfg)(attemptModelId)
+    },
+    errorCodeOf: (err) => normalizeAgentError(err).code,
+    ...(opts.onToolEvent ? { onToolEvent: opts.onToolEvent } : {})
+  })
 
   // PR3 — cold-manifest guard: a headless run is ONE-SHOT, so the lifecycle's fire-and-forget
   // TTL cache is not enough (an empty/stale cache would make a granted cron run silently miss its
@@ -885,6 +942,7 @@ async function runHeadlessAgentOnce(
     }
   }
   const run = prepared.run
+  attemptModelId = run.modelId
   meter.setPricing(run.modelId, run.protocol)
   // 8.3 — 每个结局都带本轮费用。出错、中止时 steps 只含已经完成的步：这些结局的费用就是计量器里
   // 已累计的各步之和，没完成的那一步拿不到用量，不计。

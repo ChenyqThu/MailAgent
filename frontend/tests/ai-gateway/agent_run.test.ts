@@ -3144,7 +3144,10 @@ describe('matter_item_run — the 行动项 dispatch venue (L4 批次3)', () => 
     for (const denied of CATALOG_WRITE_CAPABLE_NAMES) {
       expect(face, `${denied} must never reach an item dispatch run`).not.toContain(denied)
     }
-    for (const name of face) {
+    // 阶段 3 契约 7.2 — the ONE name stage 3 adds after the belt: the private run_subtasks tool
+    // (no catalog entry by design; its child face is pinned in subtasks.test.ts).
+    expect(face).toContain('run_subtasks')
+    for (const name of face.filter((n) => n !== 'run_subtasks')) {
       const cls = CATALOG_TOOLS[name]?.tool_class
       expect(
         ['read', 'artifact', 'web'],

@@ -3,6 +3,8 @@
 // handleAgentRun 只为 runKind 'matter_item_run' 且锚点完整的运行建一个，作为 onToolEvent 交给
 // runHeadlessAgent。它把每次工具调用的开始和结束转成契约 6.3 的请求体，经本地令牌腿发给后端。
 // `plan_update` 不生成调用行：执行成功后把整份计划排进同一条队列，报给后端的计划接口。
+// `run_subtasks` 也不生成调用行（阶段 3 契约 7.6）：它的子循环的每次调用各自上报，带
+// `parent_call_id` 和子任务的步骤编号。
 //
 // 🔴 旁路（安全线 S4）：onToolEvent 同步返回、从不抛错；请求在一条串行队列里发，失败、超时、
 //    排队满被丢弃都只吞掉，每轮最多记一条调试日志，日志只写任务号和错误码。运行结束时不等队列排空。
@@ -16,6 +18,7 @@ import { PLAN_UPDATE_TOOL_NAME } from '../shared/assistant/plan'
 import type { HeadlessToolEvent } from './agentRun'
 import type { AiGatewayConfig } from './config'
 import type { DomainMatterPlanReport, DomainMatterStepReport } from './python/domainTypes'
+import { RUN_SUBTASKS_TOOL_NAME } from './subtasks'
 import { planUpdateSchema } from './tools/schemas'
 
 /** 工作说明的白名单（Q8）：工具机器名 → 取哪一个字符串参数。只登记只读检索类工具的检索词；
@@ -139,6 +142,7 @@ export interface StepReporterOpts {
 export function createStepReporter(opts: StepReporterOpts): (e: HeadlessToolEvent) => void {
   const calls = new Map<string, { t0: number; toolName: string }>()
   const planInputs = new Map<string, unknown>()
+  const subtaskCalls = new Set<string>()
   let currentStepKey: string | undefined
   const pending: Array<(signal: AbortSignal) => Promise<unknown>> = []
   let draining = false
@@ -217,17 +221,24 @@ export function createStepReporter(opts: StepReporterOpts): (e: HeadlessToolEven
         if (e.ok) onPlanEnd(input)
         return
       }
+      if (e.phase === 'start' && e.toolName === RUN_SUBTASKS_TOOL_NAME) {
+        subtaskCalls.add(e.callId)
+        return
+      }
+      if (e.phase === 'end' && subtaskCalls.delete(e.callId)) return
       if (!CALL_ID_RE.test(e.callId)) return
       if (e.phase === 'start') {
         calls.set(e.callId, { t0: performance.now(), toolName: e.toolName })
         const caption = stepCaption(e.toolName, e.input)
+        // 子循环的调用归到自己子任务的步骤；其余调用归到当前步骤。
+        const planStepKey = e.planStepKey ?? currentStepKey
         enqueueStep({
           job_id: opts.jobId,
           phase: 'start',
           call_id: e.callId,
           tool_name: e.toolName,
           ...(caption !== undefined ? { caption } : {}),
-          ...(currentStepKey !== undefined ? { plan_step_key: currentStepKey } : {}),
+          ...(planStepKey !== undefined ? { plan_step_key: planStepKey } : {}),
           ...(e.parentCallId !== undefined && CALL_ID_RE.test(e.parentCallId)
             ? { parent_call_id: e.parentCallId }
             : {}),
