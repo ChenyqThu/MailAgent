@@ -188,16 +188,19 @@ def forced_tool_choice_extra_body(
 
 
 #: 拒收强制指名 tool_choice（``{"type":"tool"}`` / ``"any"``）的 Claude 型号（官方文档：400；
-#: 经 CRS 实测 Opus 5.5 表现为空事件流，2026-09-23）。这些型号上改发 ``auto``，由 system
-#: prompt 里「调用 X 工具」的指令引导；模型没调用时走调用方既有的「未返回 tool_use」错误路径
-#: （重试 / fallback 链）。
-_NO_FORCED_TOOL_CHOICE_MARKERS = ("opus-5-5", "fable-5-1", "mythos-5-1", "mythos-preview")
+#: 经 CRS 实测 Opus 5.5 表现为空事件流，Opus 5.6 / Sonnet 5.5 / Sonnet 5.6 / Fable 5.2 为 400）：
+#: Opus / Sonnet 自 5.5 起，Fable / Mythos 自 5.1 起；Haiku 5.5 仍接受。按代际匹配，5.x 后续
+#: 小版本无需再登记。这些型号上改发 ``auto``，由 system prompt 里「调用 X 工具」的指令引导；
+#: 模型没调用时走调用方既有的「未返回 tool_use」错误路径（重试 / fallback 链）。
+#: 末尾的 ``(?!\d)`` 防止把日期后缀（``opus-5-20260724``）当成小版本。
+_NO_FORCED_TOOL_CHOICE_RE = re.compile(
+    r"(?:opus|sonnet)-5-[5-9](?!\d)|(?:fable|mythos)-5-[1-9](?!\d)|mythos-preview"
+)
 
 
 def anthropic_tool_choice(model_id: Optional[str], tool_name: str) -> Dict[str, Any]:
     """Anthropic 腿「必须调用 tool_name」时的 tool_choice（按型号降级为 auto）。"""
-    lower = (model_id or "").lower()
-    if any(marker in lower for marker in _NO_FORCED_TOOL_CHOICE_MARKERS):
+    if _NO_FORCED_TOOL_CHOICE_RE.search((model_id or "").lower()):
         return {"type": "auto"}
     return {"type": "tool", "name": tool_name}
 

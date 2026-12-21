@@ -43,14 +43,17 @@ describe('thinkingProviderOptions', () => {
     }
   })
 
-  test('opus-4-7 / opus-4-8 / opus-5 / sonnet-5 / fable → adaptive + effort（4-7/4-8/fable 与官方直连的 sonnet-5 发 manual 会 400；opus-5 是 S2 拍板归入 adaptive 族）', () => {
+  test('opus-4-7 / opus-4-8 / opus-5 / sonnet-5 / haiku-5 / fable → adaptive + effort（4-7/4-8/fable 与官方直连的 sonnet-5 / haiku-5 发 manual 会 400；opus-5 是 S2 拍板归入 adaptive 族）', () => {
     for (const model of [
       'claude-opus-4-7',
       'claude-opus-4-8',
       'claude-opus-5',
       'claude-opus-5[1m]',
+      'claude-opus-5-6',
       'claude-sonnet-5',
       'claude-sonnet-5[1m]',
+      'claude-sonnet-5-6',
+      'claude-haiku-5-5',
       'claude-fable-5'
     ]) {
       expect(thinkingProviderOptions(model, true)).toEqual({

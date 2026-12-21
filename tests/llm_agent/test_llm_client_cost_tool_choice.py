@@ -89,7 +89,8 @@ async def test_gateway_leg_without_usable_cost_leaves_it_empty(monkeypatch, cost
     [
         ("claude-opus-5-5", "auto"),
         ("prov1:claude-opus-5-5", "auto"),
-        ("claude-sonnet-5-5", {"type": "tool", "toolName": TOOL}),
+        ("claude-opus-5-6", "auto"),
+        ("claude-sonnet-5-5", "auto"),
         ("claude-opus-4-8", {"type": "tool", "toolName": TOOL}),
         ("gpt-5", {"type": "tool", "toolName": TOOL}),
     ],

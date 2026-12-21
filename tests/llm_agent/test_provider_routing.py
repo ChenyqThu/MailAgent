@@ -340,7 +340,17 @@ def test_forced_tool_choice_extra_body_matrix():
 
 @pytest.mark.parametrize(
     "model_id",
-    ["claude-opus-5-5", "claude-opus-5-5[1m]", "claude-fable-5-1", "CLAUDE-MYTHOS-5-1"],
+    [
+        "claude-opus-5-5",
+        "claude-opus-5-5[1m]",
+        "claude-opus-5-6",
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+        "CLAUDE-MYTHOS-5-1",
+        "claude-mythos-preview",
+    ],
 )
 def test_anthropic_tool_choice_auto_on_models_rejecting_forced(model_id):
     assert pr.anthropic_tool_choice(model_id, "classify_email") == {"type": "auto"}
@@ -348,7 +358,17 @@ def test_anthropic_tool_choice_auto_on_models_rejecting_forced(model_id):
 
 @pytest.mark.parametrize(
     "model_id",
-    ["claude-sonnet-4-6", "claude-opus-4-8", "claude-opus-5", "claude-fable-5", "claude-haiku-4-5", None],
+    [
+        "claude-sonnet-4-6",
+        "claude-opus-4-8",
+        "claude-opus-5",
+        "claude-opus-5[1m]",
+        "claude-opus-5-20260724",
+        "claude-fable-5",
+        "claude-haiku-4-5",
+        "claude-haiku-5-5",
+        None,
+    ],
 )
 def test_anthropic_tool_choice_forced_elsewhere(model_id):
     assert pr.anthropic_tool_choice(model_id, "classify_email") == {

@@ -15,7 +15,10 @@ export { COMPACT_AUTO_RATIO, COMPACT_WARN_RATIO } from '@shared/assistant/compac
 
 export const COMPACT_TARGET_RATIO = 0.25
 export const COMPACT_TARGET_ABSOLUTE_CAP_TOKENS = 65_536
-export const COMPACT_MAX_OUTPUT_TOKENS = 8_192
+/** 摘要请求的输出上限。思考也计入，默认思考的型号需要余量（Anthropic 建议至少 16,000）。 */
+export const COMPACT_MAX_OUTPUT_TOKENS = 16_000
+/** 压缩后上下文里给摘要正文留的份额；思考不进上下文，所以小于输出上限。 */
+export const COMPACT_SUMMARY_RESERVE_TOKENS = 8_192
 
 export const COMPACT_SUMMARY_SECTIONS = [
   'User goal',
@@ -92,7 +95,7 @@ export function chooseCompactBoundary(
 ): { firstKeptIndex: number; target: number } | null {
   const target = targetTokens(contextWindow)
   if (estimateMessagesTokens(rows) <= target) return null
-  const tailBudget = Math.max(0, target - COMPACT_MAX_OUTPUT_TOKENS)
+  const tailBudget = Math.max(0, target - COMPACT_SUMMARY_RESERVE_TOKENS)
   let accumulated = 0
   let boundary = rows.length
   for (let index = rows.length - 1; index >= 0; index -= 1) {

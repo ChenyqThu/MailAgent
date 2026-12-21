@@ -57,7 +57,7 @@ export const PROTOCOL_EFFORT_TIERS: Record<LlmProviderProtocol, readonly EffortT
  *  判据，故从 thinking.ts 下沉到本词表叶子，两侧 import 同一函数，不许在任何一处再手抄
  *  模型 id 清单。
  *
- *  adaptive 族 = opus-4-7 / opus-4-8 / **opus-5** / **sonnet-5** / fable：
+ *  adaptive 族 = opus-4-7 / opus-4-8 / **opus-5** / **sonnet-5** / **haiku-5** / fable（含各自的 5.x）：
  *    - opus-4-7 / opus-4-8 / fable：manual budget 会被 API 以 400 拒绝（legacy custom_api
  *      时代的生产实证，原注释随矩阵迁到这里）。
  *    - opus-5：S2 拍板归入 adaptive 族（「服务端自适应」）。crs 实测（2026-08-05）：manual
@@ -67,7 +67,8 @@ export const PROTOCOL_EFFORT_TIERS: Record<LlmProviderProtocol, readonly EffortT
  *    - sonnet-5：官方文档写明 budget_tokens 在 Sonnet 5 上返回 400、不带 thinking 参数即自适应。
  *      经 crs 发 manual budget 不报错（2026-09-23 复测），但官方直连会 400；adaptive + effort
  *      经 crs 实测可用，所以按官方语义归入本族。
- *  其余（sonnet-4-x / haiku / 老 Claude 4）→ manual。 */
+ *    - haiku-5（Haiku 5.5）：同 sonnet-5，官方直连 budget_tokens 400、经 crs 不报错。
+ *  其余（sonnet-4-x / haiku-4-x / 老 Claude 4）→ manual。 */
 export function modelSupportsManualThinking(model: string): boolean {
   const lower = model.toLowerCase()
   if (
@@ -75,6 +76,7 @@ export function modelSupportsManualThinking(model: string): boolean {
     lower.includes('opus-4-8') ||
     lower.includes('opus-5') ||
     lower.includes('sonnet-5') ||
+    lower.includes('haiku-5') ||
     lower.includes('fable')
   ) {
     return false

@@ -1015,8 +1015,9 @@ export function buildTitlePrompt(firstUserText: string): string {
 }
 
 /** Generate a session title from its first user message via the configured model factory. Non-streaming
- *  generateText; returns the cleaned title or null (empty / clean-to-empty). Output is a handful of
- *  tokens (a title), so maxOutputTokens is small — deliberately NOT the chat ceiling. Throws on an
+ *  generateText; returns the cleaned title or null (empty / clean-to-empty). The title itself is a
+ *  handful of tokens; the cap leaves room for thinking, which models that think by default count
+ *  against it — still deliberately NOT the chat ceiling. Throws on an
  *  upstream error (the caller maps it to 502); the title is best-effort UX, never blocks the chat. */
 export async function generateSessionTitle(
   cfg: AiGatewayConfig,
@@ -1031,7 +1032,7 @@ export async function generateSessionTitle(
     const { text, usage } = await generateText({
       model: resolvedModel.model,
       prompt: buildTitlePrompt(firstUserText),
-      maxOutputTokens: 64,
+      maxOutputTokens: 1_024,
       abortSignal
     })
     const extracted = extractSdkUsage(usage)
