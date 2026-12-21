@@ -531,7 +531,12 @@ class LLMClient:
                 "systemBlocks": sys_converted,
                 "messages": messages,
                 "tools": tools_converted,
-                "toolChoice": {"type": "tool", "toolName": final_tool} if it == max_iter - 1 else "auto",
+                "toolChoice": (
+                    {"type": "tool", "toolName": final_tool}
+                    if it == max_iter - 1
+                    and provider_routing.anthropic_tool_choice(model, final_tool).get("type") == "tool"
+                    else "auto"
+                ),
                 "maxTokens": max_tokens,
                 "sessionId": session_id,
                 "surface": usage_surface or "py_loopback",

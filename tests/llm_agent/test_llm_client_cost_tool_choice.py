@@ -108,6 +108,48 @@ async def test_gateway_leg_tool_choice_by_model(monkeypatch, model, expected):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "model,expected_last",
+    [
+        ("claude-opus-5-6", "auto"),
+        ("claude-sonnet-5-6", "auto"),
+        ("claude-opus-4-8", {"type": "tool", "toolName": TOOL}),
+    ],
+)
+async def test_gateway_tool_loop_last_round_tool_choice_by_model(
+    monkeypatch, model, expected_last
+):
+    """工具循环最后一轮的收尾也按型号判断：拒收强制指名的型号发 auto。"""
+    monkeypatch.setenv("MAILAGENT_LOCAL_API_TOKEN", "tok")
+    monkeypatch.setattr(provider_routing, "registry_enabled", lambda: False)
+    seen: List[Any] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content.decode("utf-8"))["toolChoice"])
+        if len(seen) == 1:
+            lookup = [{"toolCallId": "c1", "toolName": "lookup", "input": {}}]
+            return httpx.Response(200, json=_ok_body(model, toolCalls=lookup))
+        return httpx.Response(200, json=_ok_body(model))
+
+    client = LLMClient()
+    client._gateway_http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        res = await client.run_tool_loop(
+            system_blocks=[{"type": "text", "text": "sys"}],
+            user_content="hi",
+            tools=[{"name": "lookup", "description": "", "input_schema": {"type": "object"}}],
+            tool_handlers={"lookup": lambda _inp: "found"},
+            final_tool=TOOL,
+            model_chain=[model],
+            max_iter=2,
+        )
+    finally:
+        await client.close()
+    assert seen == ["auto", expected_last]
+    assert res.final_input == {"category": "work"}
+
+
+@pytest.mark.asyncio
 async def test_gateway_auto_without_tool_call_takes_existing_error_path(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         body = _ok_body("claude-opus-5-5", toolCalls=[], text="I think it's work.", finishReason="stop")
