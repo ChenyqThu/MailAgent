@@ -3,7 +3,7 @@
 // TitleBar 组装（08-27 标签工作区批重构后：44px 顶栏 = 左段 + 标签条）。
 //
 // 为什么值得测：控件簇成员是「删/漏了看起来什么都没坏」的那一类改动 —— 这里把簇内
-// **顺序与成员**钉住。dogfood 轮4 把右簇整体迁入左段（顺序 = 更新 · 搜索 · 铃铛 ·
+// **顺序与成员**钉住。dogfood 轮4 把右簇整体迁入左段（顺序 = 更新 · 搜索 · 助手标记 · 铃铛 ·
 // 亮暗 · 快捷键），顶栏右侧完全腾空给标签条：TabStrip 不再收 trailing，右侧零常驻
 // 控件 —— 这两条都在下面钉着。
 //
@@ -22,6 +22,9 @@ vi.mock('@shared/components/layout/UpdateIndicator', () => ({
 }))
 vi.mock('@shared/components/notifications/NotificationBellBadge', () => ({
   NotificationBellBadge: () => <div data-testid="stub-bell" />
+}))
+vi.mock('@shared/components/layout/ShellAssistantMark', () => ({
+  ShellAssistantMark: () => <div data-testid="stub-assistant-mark" />
 }))
 vi.mock('@shared/components/tabs/TabStrip', () => ({
   // 探针把收到的 prop 键回显出来 —— 「右侧零常驻控件」的判据就是 TitleBar 什么都
@@ -53,7 +56,7 @@ function cluster(): HTMLElement {
 }
 
 describe('TitleBar — 组装（dogfood 轮4：簇迁左段，右侧腾空给标签条）', () => {
-  test('簇内成员与顺序：更新 · 搜索 ⌘K · 通知铃铛 · 亮暗 · 快捷键帮助', () => {
+  test('簇内成员与顺序：更新 · 搜索 ⌘K · 助手标记 · 通知铃铛 · 亮暗 · 快捷键帮助', () => {
     render(<TitleBar />)
     const members = [...cluster().children].map(
       (el) => el.getAttribute('data-testid') ?? el.getAttribute('aria-label')
@@ -61,6 +64,7 @@ describe('TitleBar — 组装（dogfood 轮4：簇迁左段，右侧腾空给标
     expect(members).toEqual([
       'stub-update',
       i18n.t('search.title'),
+      'stub-assistant-mark',
       'stub-bell',
       'stub-theme',
       i18n.t('nav.shortcuts')
@@ -123,6 +127,7 @@ describe('TitleBar — 折叠态簇迁右端（09-01 侧栏批）', () => {
     expect(members).toEqual([
       'stub-update',
       i18n.t('search.title'),
+      'stub-assistant-mark',
       'stub-bell',
       'stub-theme',
       i18n.t('nav.shortcuts')

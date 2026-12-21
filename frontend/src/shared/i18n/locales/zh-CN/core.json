@@ -849,6 +849,11 @@
     "synced": "已同步",
     "themeToLight": "切换为浅色",
     "themeToDark": "切换为深色",
+    "assistantMark": {
+      "resting": "助手空闲 · 打开「今天」",
+      "running": "助手正在执行 · 打开「今天」",
+      "waiting": "{count} 件事等我处理 · 打开「今天」"
+    },
     "update": {
       "available": "发现新版本 v{version} · 点击下载",
       "downloading": "正在下载更新 · {percent}%",

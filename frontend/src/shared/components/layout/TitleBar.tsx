@@ -1,9 +1,10 @@
 // task 08-27-l4-tab-workspace P2 — 44px 顶栏 = 左段（与左列共宽）+ 标签条。
 //
 // 左段（.topbar-left，authored CSS）：macOS hiddenInset 红绿灯占位 72px + 行尾控件簇。
-// dogfood 轮4：右簇整体迁入左段，顺序 = 更新（有新版本才出现）· 搜索 ⌘K · 通知铃铛 ·
-// 亮暗切换 · 快捷键帮助；顶栏右侧**完全腾空**给标签条（TabStrip 不再收 trailing，
-// 断开的 hairline 一直延伸到行末，右侧零常驻控件）。宽度跟随 --app-nav-w（nav-shell
+// dogfood 轮4：右簇整体迁入左段，顺序 = 更新（有新版本才出现）· 搜索 ⌘K · 助手标记（事项
+// 功能开着才出现，阶段 1B 契约 Q3 的默认位置）· 通知铃铛 · 亮暗切换 · 快捷键帮助；顶栏
+// 右侧**完全腾空**给标签条（TabStrip 不再收 trailing，断开的 hairline 一直延伸到行末，
+// 右侧零常驻控件）。助手标记是簇里的一员，跟着簇走，不在右侧另占位置。宽度跟随 --app-nav-w（nav-shell
 // store 写），右缘竖 hairline 与左列边界共线。Windows 无红绿灯：占位无条件渲染（对平台
 // 无分支，与旧版一致——win 上只是 72px 留白，不是回归）。
 //
@@ -34,6 +35,7 @@ import { openKeyboardHelp } from '@shared/state/keyboard-help'
 import { useNavSecondCollapsed, useNavShell } from '@shared/state/nav-shell'
 
 import { NotificationBellBadge } from '../notifications/NotificationBellBadge'
+import { ShellAssistantMark } from './ShellAssistantMark'
 import { ThemeToggleButton } from './ThemeToggleButton'
 import { UpdateIndicator } from './UpdateIndicator'
 
@@ -70,8 +72,12 @@ function ChromeCluster(): React.ReactElement {
           <Kbd shortcut="commandPalette" className="group-hover:bg-ink-4" />
         </button>
       </HoverTip>
-      {/* 08-20 — 统一通知中心铃铛，chrome 上唯一的告警/待办入口（M3 批 C5 收编了
-          SystemAlertBadge 与 TitleBarAgentPendingBadge）。 */}
+      {/* 助手标记：只显示助手此刻的状态和待决卡数，点一下去「今天」页；不开浮层、不列
+          通知。挪位置只改这一处挂载点。 */}
+      <ShellAssistantMark />
+      {/* 08-20 — 统一通知中心铃铛，chrome 上唯一的通知和告警入口（M3 批 C5 收编了
+          SystemAlertBadge 与 TitleBarAgentPendingBadge）。待决卡的数字另由左边的助手标记
+          显示，作答在「今天」页。 */}
       <NotificationBellBadge />
       <ThemeToggleButton />
       <HoverTip asChild side="bottom" text={t('nav.shortcuts')} shortcut="shortcutHelp">
@@ -148,7 +154,7 @@ export function TitleBar(): React.ReactElement {
           见 components/tabs/TabStrip.tsx）。整行保持可拖拽，交互件各自 no-drag。 */}
       <TabStrip />
 
-      {/* 折叠态 / 抽屉态：簇迁右端（展开态右侧仍零常驻控件）。 */}
+      {/* 折叠态 / 抽屉态：簇迁右端（连同簇里的助手标记；展开态右侧仍零常驻控件）。 */}
       {clusterTrailing && (
         <div className="topbar-cluster topbar-cluster--trailing" data-topbar-cluster-trailing>
           <ChromeCluster />

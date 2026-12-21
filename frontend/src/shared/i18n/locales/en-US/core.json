@@ -849,6 +849,11 @@
     "synced": "Synced",
     "themeToLight": "Switch to light theme",
     "themeToDark": "Switch to dark theme",
+    "assistantMark": {
+      "resting": "Assistant idle · Open Today",
+      "running": "Assistant is working · Open Today",
+      "waiting": "{count, plural, one {# item needs you} other {# items need you}} · Open Today"
+    },
     "update": {
       "available": "New version v{version} available · click to download",
       "downloading": "Downloading update · {percent}%",
