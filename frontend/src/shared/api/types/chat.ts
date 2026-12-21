@@ -170,7 +170,14 @@ export interface AgentRunSpec {
       connectors?: Array<'browser_use' | 'desktop_use'>
     }
   }
-  budget: { maxRunSeconds: number }
+  /** 阶段 3 契约 12.3 — `maxCostUsd`、`costLimitCode` 只有行动项运行的规格带（assemble_item_spec）。
+   *  Gateway 只认有限正数的 `maxCostUsd`，其余当没有上限；`costLimitCode` 不合法时用 E_BUDGET_TASK
+   *  （runBudget.ts）。 */
+  budget: {
+    maxRunSeconds: number
+    maxCostUsd?: number
+    costLimitCode?: 'E_BUDGET_TASK' | 'E_BUDGET_DAILY'
+  }
   /** Ordered backup models. `runHeadlessAgent` retries the whole turn on the next entry ONLY when
    *  the attempt failed having produced nothing (see its `producedNothing` note) — so a run that
    *  streamed text, ran a tool, paused at an approval gate or hit the budget is NEVER re-run.
@@ -209,6 +216,8 @@ export interface HeadlessAgentResult {
   steps: number
   model?: string
   costUsd?: number | null
+  /** 阶段 3 契约 8.4 — 这一轮费用的来源，取各步里最差的一档。runHeadlessAgent 的每个结局都带。 */
+  costSource?: 'catalog' | 'fallback_rate' | 'fallback_flat'
   summary?: string
   usage?: {
     inputTokens?: number | null

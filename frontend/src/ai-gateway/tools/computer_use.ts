@@ -36,6 +36,8 @@ import {
 } from '../../shared/computerUseOverlayContract'
 import { DomainError, type DomainPolicyVerdict, type MailAgentDomainClient } from '../python/domainClient'
 import type { ApprovalGuard } from '../security/approval'
+import type { AgentRunContextWithCostMeter } from '../runBudget'
+import { withComputerUseLock } from './computer_use_lock'
 import {
   isCustomAgentComputerUseEnabled,
   isMatterItemComputerUseEnabled,
@@ -1944,7 +1946,8 @@ export function buildComputerUseTool(
           customAgentPolicy,
           agentId: opts.agentRunContext?.agentId
         }),
-      run: async (input: ComputerUseRunInput, { signal, toolCallId }) => {
+      // 阶段 3 契约 4.5 — 进程级一把锁：子循环开始前取，正常结束、抛错、被中止都释放。
+      run: withComputerUseLock(async (input: ComputerUseRunInput, { signal, toolCallId }) => {
         const matterAuthorized =
           contextMode === 'matter_followup' &&
           isMatterItemComputerUseEnabled({ matterItemComputerUse: matterItemPolicy })
@@ -2344,6 +2347,10 @@ export function buildComputerUseTool(
               streamError = (chunk as { error?: unknown }).error ?? 'Child streamText failed'
             }
           }
+          // 阶段 3 契约 8.3 — 子循环每一步的用量计入本轮的计量器（只有无界面运行带它）。流已排空，
+          // steps 已经定了；一步都没完成时它是拒绝的，没有可计的步。
+          const costMeter = (opts.agentRunContext as AgentRunContextWithCostMeter | undefined)?.costMeter
+          if (costMeter) costMeter.addSteps(await Promise.resolve(childRun.steps).catch(() => []))
           if (streamError != null && !scopeViolation && !dockedPause && !userStopped) {
             throw streamError instanceof Error ? streamError : new Error(String(streamError))
           }
@@ -2430,7 +2437,7 @@ export function buildComputerUseTool(
           opts.persistChildSummary(childSessionId, payload.summary)
         }
         return payload
-      }
+      })
     },
     collector,
     guard

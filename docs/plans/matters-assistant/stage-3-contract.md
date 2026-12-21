@@ -345,7 +345,7 @@
 ### 4.5 电脑操作这类独占资源
 
 - **调度器**：`params.computer_use_draft` 不为空的行动项运行带 `computer` 占用键，同一时刻最多一个（4.3）。
-- **Gateway 互斥**（新文件 `ai-gateway/tools/computer_use_lock.ts`）：进程级一把锁，`computer_use_run` 在子循环开始前 `tryAcquire(runId)`，`finally` 里释放；拿不到就抛 `DomainError('E_COMPUTER_USE_BUSY', …)`，工具结果是错误，运行继续（模型可以在交付里写明）。手动聊天、自定义助手、行动项运行用同一把锁。自定义助手有没有电脑操作授权，调度器领取时不读，只靠这把锁兜。
+- **Gateway 互斥**（新文件 `ai-gateway/tools/computer_use_lock.ts`）：进程级一把锁，包在 `computer_use_run` 执行体的最外层（审批校验之后才取）：正常结束、抛错、被中止都由同一个 `finally` 释放；拿不到就抛 `DomainError('E_COMPUTER_USE_BUSY', …)`，这次调用的结果是错误，循环继续（模型可以在交付里写明）。锁被占着时，本该报权限或范围错误的调用会先报这个码，两种都是拒绝。注意一条现有行为：无界面运行里任何一次工具报错，这一轮最后的结局都会被记成出错（AI SDK 在工具报错时也调流的 `onError`，`agentRun.ts` 把它记成了整轮的错误）。已交付的派发不受影响；这条行为阶段 3 不改，记在底稿「阶段 3 留下的事项」。手动聊天、自定义助手、行动项运行用同一把锁。自定义助手有没有电脑操作授权，调度器领取时不读，只靠这把锁兜。
 - 浏览器表面和桌面表面共用一把锁：两者都由 `computer_use_run` 驱动，浮层和活动状态都只有一份（2.8）。
 - 网页抓取、网页搜索不是独占资源，不加锁。
 
@@ -364,7 +364,7 @@
 
 ### 4.7 停止、超时、领取令牌
 
-**停止登记**（新文件 `ai-gateway/agentRunStops.ts`）：进程级 `Map<jobId, {claimToken, controller}>`。
+**停止登记**（新文件 `ai-gateway/agentRunStops.ts`）：进程级 `Map<jobId, {claimToken, controller}[]>`，一个任务号下可以有多条。注销只删自己那个控制器；停止时把令牌对得上的每一条都中止。这样同一任务号的另一次请求（令牌不对、拉规格失败后注销）挤不掉在跑的那一轮的登记。拉完规格发现已经被停的，直接按 `E_RUN_STOPPED` 回包，不建会话、不调模型。停止请求的入参不合形状时回 400 `E_INVALID_ARG`。
 
 - `handleAgentRun` 读完 `{jobId, claimToken}`（`agentRoutes.ts:225-231`）就建 `stopController` 并登记，**在拉规格之前**；`finally` 里按任务号和控制器同一个时注销。拉规格之后的合并信号里带它（`:312`），所以登记之后的任何时刻停止都有效。
 - 新路由 `POST /api/ai/agent-run/stop`（`server.ts` 路由表，回环可信，和 `/api/ai/run/stop` 同档）：请求 `{jobId: int, claimToken: string}`，返回 200 `{stopped: boolean}`。任务号不在登记里、令牌对不上都返回 `{stopped: false}`，不区分原因。命中就 `controller.abort('E_RUN_STOPPED')`，运行按现有路径返回 `E_RUN_STOPPED`（`agentRun.ts:942-951`、`:969-978`）。
@@ -657,9 +657,11 @@ UNTRUSTED_CHECKPOINT_END
 `_execute_matter` 和 `assemble_matter_spec` 不改：跟进运行不查任务预算、规格不带 `maxCostUsd`、不写账本（Q16）。
 
 - **Gateway 计量器**（新文件 `ai-gateway/runBudget.ts`）：每轮一个 `RunCostMeter`，`stopCondition` 是 AI SDK 的自定义终止条件（类型 `({steps}) => boolean`，`node_modules/ai/dist/index.d.ts:1917-1919`）。`prepareChatRun` 的 `stopWhen`（`chatRun.ts:846`）改成数组，追加 `cfg.runStopConditions` 里的条件；只有无界面运行的包装 cfg 会带它，聊天路径不受影响。
-- 计量器经 `AgentRunContext` 的一个只在运行期存在的可选字段 `costMeter` 交给工具装配（`electron/main/ai_gateway/toolsGlue.ts:279-283` 能拿到运行上下文），`computer_use_run` 在子循环结束时把 `childRun.usage` 换算成费用记进去（修 2.6 表里的缺口）。
+- 计量器跟着运行上下文交给工具装配：只加在交给内层工具装配的那份上下文上（`runBudget.ts` 里的交叉类型 `AgentRunContextWithCostMeter`，读的地方用类型断言），审批暂存冻结的那份上下文不带它；`tools/policy.ts`、`toolsGlue.ts` 都不用改。`computer_use_run` 在子循环排空之后把子循环的每一步逐步计价记进去（不用总用量：子循环被中途停下时总用量可能拿不到；修 2.6 表里的缺口）。
+- 结局判断的顺序：中止、预算命中、流里有过错误、暂停、完成。预算命中排在流错误之前，因为前面某次工具报错也会留下错误记录，排在后面会把受阻的一轮误报成失败。
+- 已交付之后预算才命中的一轮：Gateway 照样返回限额码，worker 的收敛只动仍在执行中的派发，所以派发保持已交付，只有任务行记失败。
 - 终止条件在一步结束后才判（推断：AI SDK 的终止条件按步判），所以一轮最多超出一步的花费。
-- 结局里的 `costUsd` 改成所有结局都带（今天只有完成时带，2.7），新加 `costSource`。
+- `runHeadlessAgent` 的每个结局都带 `costUsd` 和新加的 `costSource`（今天只有完成时带，2.7）；一步都没计到时费用是 0、来源记 `catalog`。出包时分两种：行动项运行的回包原样带（任务账本要估算值）；其他运行（定时跟进、自定义助手）只在来源是价格表且大于 0 时才带 `costUsd`，否则不带这个键，`costSource` 照常带。理由：worker 把跟进运行回包里的 `costUsd` 原样写进 `matter_run.cost_usd` 当实际花费显示，估算值会被当成真数。
 
 ### 8.4 费用从哪里来
 
@@ -866,7 +868,7 @@ UNTRUSTED_CHECKPOINT_END
 
 | 路由 | 请求 | 返回 |
 |---|---|---|
-| `POST /api/ai/agent-run`（已有） | 不变 | 回包加 `costSource`；`costUsd` 所有结局都带（8.3） |
+| `POST /api/ai/agent-run`（已有） | 不变 | 回包加 `costSource`；行动项运行所有结局都带 `costUsd`，其他运行只带价格表算出的正数（8.3） |
 | `POST /api/ai/agent-run/stop` | `{jobId: int, claimToken: string}` | `{stopped: boolean}`（4.7） |
 
 ### 12.3 规格
@@ -1019,7 +1021,9 @@ UNTRUSTED_CHECKPOINT_END
 | 取消执行中的派发 | 只改库，运行跑到交付时撞冲突 | 按任务号停住 | P3-5b |
 | `mailagent serve` 重启后的孤儿 | 只改库 | 另外对每个孤儿发一次停止 | P3-5b |
 | 行动项运行受阻或结果未知 | 没有通知 | 发一条 `action_required` 通知（缺省弹横幅） | P3-5b |
-| `/api/ai/agent-run` 的回包 | 只有完成时带 `costUsd`；价格查不到时为空 | 所有结局都带 `costUsd`，多 `costSource`；查不到价格时按保守费率估。跟进运行的 `matter_run.cost_usd` 因此在出错时也有值、在没有价格时变成估算值 | P3-4 |
+| `/api/ai/agent-run` 的回包 | 只有完成时带 `costUsd`；价格查不到时为空 | 多 `costSource`。行动项运行所有结局都带 `costUsd`，查不到价格时是估算值。其他运行仍然「有价才有数」，变化只有一处：出错的那一轮如果价格表有价，也会带上已经花掉的数，跟进运行的 `matter_run.cost_usd` 因此在出错时也可能有值 | P3-4 |
+| 入参不合法的工具调用（工具没有执行） | 步骤里留下一行没有工具名的失败调用 | 不再上报，不留行 | P3-4 |
+| 拉规格途中被停的一轮 | 照常建会话、调一次模型 | 直接按 `E_RUN_STOPPED` 回包，不建会话 | P3-4 |
 | 无界面运行的终止条件 | 只有 `stepCountIs` | 行动项运行多一个预算条件；聊天路径不变 | P3-4 |
 | 1B 的步骤序号 | 从本轮调用行现算 | 派发行上的计数器；清理上一轮调用行的时机从「第一条调用写入」挪到「第一条写入（计划或调用）」 | P3-2 |
 | 1B 的步骤上报 | `plan_update` 也作为一步报上去 | `plan_update` 不再生成调用行，改报计划 | P3-3 |

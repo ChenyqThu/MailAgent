@@ -843,7 +843,11 @@ export async function prepareChatRun(
           // suggest_followups 不是停止信号：模型先调它、再写最终回答。Opus 5.5 / Sonnet 5.5 把
           // 「工具调用之前」的长文本改成进度型 thinking 块返回（默认不带文字），回答若写在这次
           // 调用之前就会整段消失；回答必须落在最后一次工具调用之后才是普通 text 块。
-          stopWhen: stepCountIs(cfg.internalMaxSteps ?? INTERNAL_TOOL_STEP_SENTINEL)
+          // 阶段 3 契约 8.3 — 无界面运行在步数条件之后追加预算条件；聊天路径的 cfg 不带它。
+          stopWhen: [
+            stepCountIs(cfg.internalMaxSteps ?? INTERNAL_TOOL_STEP_SENTINEL),
+            ...(cfg.runStopConditions ?? [])
+          ]
         }
       : {})
   }) as StreamTextResult<ToolSet, never, never>

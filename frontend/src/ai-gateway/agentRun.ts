@@ -31,7 +31,7 @@ import { isPrivacyMaskError } from './providerRef'
 import { parseConnectorToolGrants } from './tools/connector'
 import { reportStreamError } from './streamError'
 import { unwrapUpstreamError } from './upstreamError'
-import { costUsdFor } from './modelCost'
+import { RunCostMeter, type AgentRunContextWithCostMeter } from './runBudget'
 import {
   extractSdkUsage,
   makeIdGenerator,
@@ -750,6 +750,7 @@ async function runHeadlessAgentOnce(
   cfg: AiGatewayConfig,
   opts: RunHeadlessAgentOpts,
   abortSignal: AbortSignal,
+  meter: RunCostMeter,
   attempt?: HeadlessAttemptOpts
 ): Promise<HeadlessAgentResult> {
   const { spec, sessionId } = opts
@@ -803,7 +804,8 @@ async function runHeadlessAgentOnce(
   // mode, incl. the per-agent exec grant) ∩ allowedTools. There is no body/prompt control surface.
   // wrapCfgForAgentRun is the SHARED wrapper the island resume also rebuilds through, so a
   // pause→resume chain keeps the exact same tool face. Both fresh and resumed drains use chatRun's
-  // internal 10k termination sentinel; the worker's run-seconds abort remains the actual budget.
+  // internal 10k termination sentinel; the worker's run-seconds abort remains the time budget, and a
+  // fresh drain additionally carries the cost meter's stop condition (阶段 3 契约 8.3, below).
   const specContext = agentRunContextFromSpec(spec, opts.jobId)
   // 0812 dogfood — the owner's web tier is read ONCE here, and ONLY for a run that actually
   // carries a Matter anchor (every other run does zero work → byte-identical). The resolved tier
@@ -816,8 +818,26 @@ async function runHeadlessAgentOnce(
       : undefined
   const agentRunContext: AgentRunContext =
     webFace !== undefined ? { ...specContext, matterWebFace: webFace } : specContext
+  // 阶段 3 契约 8.3 — 本轮的计量器从两处接进这次尝试：预算条件追加到 stopWhen；计量器本身经
+  // 工具装配拿到的运行上下文交给 computer_use_run 记子循环的用量。它只加在交给内层 buildTools 的
+  // 那份上下文上，cfg2.agentRunContext（审批暂存冻结的那份）不带它。
+  const parentLoop = meter.parentLoop()
+  const innerBuildTools = cfg.buildTools
+  const meteredCfg: AiGatewayConfig = {
+    ...cfg,
+    runStopConditions: [parentLoop.stopCondition],
+    buildTools: innerBuildTools
+      ? (collector, approvalMode, mode, ctx, ...rest) => {
+          const metered: AgentRunContextWithCostMeter | undefined = ctx && {
+            ...ctx,
+            costMeter: meter
+          }
+          return innerBuildTools(collector, approvalMode, mode, metered, ...rest)
+        }
+      : undefined
+  }
   const cfg2 = wrapCfgForAgentRun(
-    cfg,
+    meteredCfg,
     agentRunContext,
     sessionId == null
       ? undefined
@@ -859,10 +879,20 @@ async function runHeadlessAgentOnce(
       outcome: 'error',
       sessionId,
       steps: 0,
-      error: { code: prepared.body.error, message: prepared.body.hint }
+      error: { code: prepared.body.error, message: prepared.body.hint },
+      costUsd: meter.costUsd,
+      costSource: meter.costSource
     }
   }
   const run = prepared.run
+  meter.setPricing(run.modelId, run.protocol)
+  // 8.3 — 每个结局都带本轮费用。出错、中止时 steps 只含已经完成的步：这些结局的费用就是计量器里
+  // 已累计的各步之和，没完成的那一步拿不到用量，不计。
+  const withCost = async (result: HeadlessAgentResult): Promise<HeadlessAgentResult> => {
+    const finished = await Promise.resolve(run.result.steps).catch(() => null)
+    if (Array.isArray(finished)) parentLoop.sync(finished)
+    return { ...result, costUsd: meter.costUsd, costSource: meter.costSource }
+  }
 
   // Drain the stream server-side (no client to pipe to) — mirrors approvalResume. basePersist
   // (makePersistOnFinish) owns persistence AND the island stash/announce on a pause (islandAgentEnabled
@@ -881,6 +911,9 @@ async function runHeadlessAgentOnce(
   let streamError: unknown = null
   let errorText: string | null = null
   let assistantText = ''
+  // 1B 片段表：入参不合模式的调用先发 tool-input-error、再发 tool-output-error，工具没有执行。
+  // 前者不算开始，所以只把交出过开始的调用的结束交给 onToolEvent。
+  const startedCalls = new Set<string>()
   try {
     const stream = run.result.toUIMessageStream({
       originalMessages: run.rawMessages,
@@ -915,7 +948,8 @@ async function runHeadlessAgentOnce(
     for await (const chunk of stream) {
       if (opts.onToolEvent) {
         const toolEvent = toolEventOf(chunk)
-        if (toolEvent) {
+        if (toolEvent?.phase === 'start') startedCalls.add(toolEvent.callId)
+        if (toolEvent && startedCalls.has(toolEvent.callId)) {
           try {
             opts.onToolEvent(toolEvent)
           } catch {
@@ -942,24 +976,24 @@ async function runHeadlessAgentOnce(
     // `aborted` → E_BUDGET_TIME (ADR-003 D7); otherwise a structured upstream code.
     if (abortSignal.aborted) {
       if (abortSignal.reason === 'E_RUN_STOPPED') {
-        return {
+        return withCost({
           ok: false,
           outcome: 'error',
           sessionId,
           steps: await resolveSteps(run.result),
           error: { code: 'E_RUN_STOPPED', message: 'Agent run stopped' }
-        }
+        })
       }
-      return budgetTimeError(await resolveSteps(run.result))
+      return withCost(budgetTimeError(await resolveSteps(run.result)))
     }
     const { code, message } = normalizeAgentError(err)
-    return {
+    return withCost({
       ok: false,
       outcome: 'error',
       sessionId,
       steps: await resolveSteps(run.result),
       error: { code, message }
-    }
+    })
   }
 
   const steps = await resolveSteps(run.result)
@@ -969,15 +1003,27 @@ async function runHeadlessAgentOnce(
   // here is dominantly budget exhaustion.
   if (abortSignal.aborted || aborted) {
     if (abortSignal.reason === 'E_RUN_STOPPED') {
-      return {
+      return withCost({
         ok: false,
         outcome: 'error',
         sessionId,
         steps,
         error: { code: 'E_RUN_STOPPED', message: 'Agent run stopped' }
-      }
+      })
     }
-    return budgetTimeError(steps)
+    return withCost(budgetTimeError(steps))
+  }
+  // 8.3 — 预算条件命中过：有一步因为费用没有开始。按 costLimitCode 报错，带本轮费用。排在
+  // 流错误之前：终止条件命中说明流是正常收尾的；streamError 也可能只是前面某次工具报错时 AI SDK
+  // 调 onError 留下的，那样会把受阻的一轮误报成失败。
+  if (meter.stoppedByBudget) {
+    return withCost({
+      ok: false,
+      outcome: 'error',
+      sessionId,
+      steps,
+      error: { code: meter.costLimitCode, message: 'run stopped at the cost limit' }
+    })
   }
   if (streamError != null || errorText) {
     // Prefer the original error object (captured in onError) over the chunk's errorText so the code
@@ -986,14 +1032,14 @@ async function runHeadlessAgentOnce(
       streamError != null
         ? normalizeAgentError(streamError)
         : { code: 'E_AGENT', message: errorText as string }
-    return { ok: false, outcome: 'error', sessionId, steps, error: { code, message } }
+    return withCost({ ok: false, outcome: 'error', sessionId, steps, error: { code, message } })
   }
   if (paused) {
     // paused_handoff — the turn stopped at an approval gate. NOT a success: the worker stamps
     // result_json.approval_state='pending' (island on → a card awaits; island off → it's effectively
     // void). The read side must never render this as "completed".
     const pending = sessionId == null ? null : cfg.approvalStash?.peekBySession(sessionId)
-    return {
+    return withCost({
       ok: true,
       outcome: 'paused_handoff',
       sessionId,
@@ -1004,18 +1050,16 @@ async function runHeadlessAgentOnce(
             approvalTtlSec: Math.max(1, Math.ceil((pending.expiresAt - pending.createdAt) / 1000))
           }
         : {})
-    }
+    })
   }
   const rawUsage = await Promise.resolve(run.result.usage).catch(() => undefined)
   const extracted = extractSdkUsage(rawUsage)
-  const costUsd = extracted ? costUsdFor(run.modelId, extracted, run.protocol) : null
-  return {
+  return withCost({
     ok: true,
     outcome: 'completed',
     sessionId,
     steps,
     model: run.modelId,
-    costUsd,
     summary: clipSummary(assistantText) || undefined,
     usage: rawUsage
       ? {
@@ -1026,7 +1070,7 @@ async function runHeadlessAgentOnce(
           totalTokens: rawUsage.totalTokens ?? null
         }
       : undefined
-  }
+  })
 }
 
 /** Abort-shaped or fail-closed privacy failures: never retried onto another model. */
@@ -1063,10 +1107,12 @@ export async function runHeadlessAgent(
     chain.push(candidate)
   }
 
+  // 阶段 3 契约 8.3 — 每轮一个计量器，模型回退链的各次尝试共用（回包里的 costUsd 是整轮的）。
+  const meter = new RunCostMeter(opts.spec.budget)
   let result: HeadlessAgentResult | null = null
   for (let i = 0; i < chain.length; i++) {
     let produced = false
-    result = await runHeadlessAgentOnce(cfg, opts, abortSignal, {
+    result = await runHeadlessAgentOnce(cfg, opts, abortSignal, meter, {
       modelOverride: chain[i],
       onOutput: () => {
         produced = true

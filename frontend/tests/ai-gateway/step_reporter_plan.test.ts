@@ -11,7 +11,7 @@ import { z } from 'zod'
 
 import { ActiveRunRegistry } from '../../src/ai-gateway/activeRuns'
 import { startAiGatewayServer, type AiGatewayHandle } from '../../src/ai-gateway/server'
-import { runHeadlessAgent } from '../../src/ai-gateway/agentRun'
+import { runHeadlessAgent, type HeadlessToolEvent } from '../../src/ai-gateway/agentRun'
 import type { AiGatewayConfig } from '../../src/ai-gateway/config'
 import { DomainError, MailAgentDomainClient } from '../../src/ai-gateway/python/domainClient'
 import type {
@@ -680,6 +680,98 @@ describe('runHeadlessAgent — 真 plan_update 经上报器', () => {
     })
     expect(JSON.stringify(r.sent)).not.toContain(OUTPUT_SECRET)
     expect(JSON.stringify(r.sent)).not.toContain('call_plan')
+  })
+})
+
+/** 第一步两个入参不合模式的调用（plan_update 和一次检索），第二步一次正常检索，第三步收尾。 */
+function invalidInputThenSearchModel(): MockLanguageModelV3 {
+  let step = 0
+  const call = (toolCallId: string, toolName: string, input: unknown) => ({
+    type: 'tool-call' as const,
+    toolCallId,
+    toolName,
+    input: JSON.stringify(input)
+  })
+  const finish = (unified: 'tool-calls' | 'stop') => ({
+    type: 'finish' as const,
+    finishReason: { unified, raw: undefined },
+    usage: USAGE
+  })
+  return new MockLanguageModelV3({
+    doStream: async () => {
+      step += 1
+      if (step === 1) {
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: 'stream-start' as const, warnings: [] },
+              call('call_bad_plan', 'plan_update', {
+                goal: '回签补充协议',
+                steps: [{ id: 's1', title: '找合同', status: 'bogus' }]
+              }),
+              call('call_bad_search', 'email_search_fulltext', { query: 123 }),
+              finish('tool-calls')
+            ]
+          })
+        }
+      }
+      if (step === 2) {
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: 'stream-start' as const, warnings: [] },
+              call('call_1', 'email_search_fulltext', { query: '合同' }),
+              finish('tool-calls')
+            ]
+          })
+        }
+      }
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: 'stream-start' as const, warnings: [] },
+            { type: 'text-start' as const, id: '1' },
+            { type: 'text-delta' as const, id: '1', delta: '查完了。' },
+            { type: 'text-end' as const, id: '1' },
+            finish('stop')
+          ]
+        })
+      }
+    }
+  })
+}
+
+describe('runHeadlessAgent — 入参不合模式的调用不交给上报器', () => {
+  test('没有开始的调用，结束也不交出；plan_update 不生成调用行，计划也不报', async () => {
+    const events: HeadlessToolEvent[] = []
+    await runHeadlessAgent(
+      probeCfg({ createModel: () => invalidInputThenSearchModel() }),
+      { jobId: 7, spec: makeItemRunSpec(), sessionId: null, onToolEvent: (e) => events.push(e) },
+      new AbortController().signal
+    )
+    expect(events.map((e) => `${e.phase}:${e.callId}`)).toEqual(['start:call_1', 'end:call_1'])
+  })
+
+  test('经真上报器：后端只收到合法那次调用的起止', async () => {
+    const r = recorder()
+    await runHeadlessAgent(
+      probeCfg({ createModel: () => invalidInputThenSearchModel() }),
+      {
+        jobId: 7,
+        spec: makeItemRunSpec(),
+        sessionId: null,
+        onToolEvent: createStepReporter({
+          publicId: 'MAT-000042',
+          dispatchId: 3,
+          jobId: 7,
+          report: r.report,
+          reportPlan: r.reportPlan
+        })
+      },
+      new AbortController().signal
+    )
+    await flush()
+    expect(labels(r.sent)).toEqual(['step:start:call_1', 'step:end:call_1'])
   })
 })
 

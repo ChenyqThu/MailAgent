@@ -11,6 +11,7 @@ import { sanitizedUpstreamErrorMessage } from '../upstreamError'
 import { runHeadlessSearchAgent } from '../searchAgentRun'
 import { matterItemRunFromSpec, resolveAgentRunSeconds, runHeadlessAgent } from '../agentRun'
 import { createStepReporter } from '../stepReporter'
+import { registerAgentRunStop, stopAgentRun, unregisterAgentRunStop } from '../agentRunStops'
 import { type HeadlessAgentResult } from '../../shared/api/types'
 
 /**
@@ -185,7 +186,7 @@ export async function handleSearchAgent(
  *  goes NOWHERE in a packaged app (see ai_gateway_lifecycle's on-disk log rationale). Loopback-only
  *  audience (Python worker → local DB → the owner's own run row), same trust boundary as that log
  *  line. Existing readers are untouched: `_map_response` / `_map_matter_response` still read `error`. */
-function toAgentRunWire(result: HeadlessAgentResult): Record<string, unknown> {
+function toAgentRunWire(result: HeadlessAgentResult, itemRun: boolean): Record<string, unknown> {
   const wire: Record<string, unknown> = {
     ok: result.ok,
     outcome: result.outcome,
@@ -193,7 +194,15 @@ function toAgentRunWire(result: HeadlessAgentResult): Record<string, unknown> {
     steps: result.steps
   }
   if (result.model) wire.model = result.model
-  if (result.costUsd !== undefined) wire.costUsd = result.costUsd
+  // 阶段 3 — 只有行动项运行的回包带估算的费用（任务账本要它）。其他运行（定时跟进、自定义助手）
+  // 的 worker 把 costUsd 原样写进运行记录当实际花费显示，所以只在价格表算出正数时才带。
+  if (
+    result.costUsd !== undefined &&
+    (itemRun || (result.costSource === 'catalog' && result.costUsd != null && result.costUsd > 0))
+  ) {
+    wire.costUsd = result.costUsd
+  }
+  if (result.costSource) wire.costSource = result.costSource
   if (result.summary) wire.summary = result.summary
   if (result.usage) wire.usage = result.usage
   if (result.error) {
@@ -230,11 +239,42 @@ export async function handleAgentRun(
     return
   }
 
+  // 阶段 3 契约 4.7 — 读完任务号和令牌就登记停止，在拉规格之前；这一轮结束（不论怎样结束）注销。
+  // 拉规格之后的合并信号带着这个控制器，所以登记之后任何时刻的停止都会让这一轮返回 E_RUN_STOPPED。
+  const stopController = new AbortController()
+  registerAgentRunStop(jobId, claimToken, stopController)
+  try {
+    await runAgentRunJob(req, res, cfg, {
+      jobId,
+      claimToken,
+      stopController,
+      fetchAgentRunSpec: cfg.fetchAgentRunSpec,
+      createAgentSession: cfg.createAgentSession
+    })
+  } finally {
+    unregisterAgentRunStop(jobId, stopController)
+  }
+}
+
+/** handleAgentRun 登记停止之后的部分：拉规格、建会话、跑这一轮、回包。 */
+async function runAgentRunJob(
+  req: IncomingMessage,
+  res: ServerResponse,
+  cfg: AiGatewayConfig,
+  job: {
+    jobId: number
+    claimToken: string
+    stopController: AbortController
+    fetchAgentRunSpec: NonNullable<AiGatewayConfig['fetchAgentRunSpec']>
+    createAgentSession: NonNullable<AiGatewayConfig['createAgentSession']>
+  }
+): Promise<void> {
+  const { jobId, claimToken, stopController, fetchAgentRunSpec, createAgentSession } = job
   // Pull the authoritative spec (one-shot CAS server-side). A DomainError-shaped `.code` (E_SPEC_*)
   // → forward it verbatim with the serve-api HTTP status so the worker records the exact code.
   let spec
   try {
-    spec = await cfg.fetchAgentRunSpec(jobId, claimToken)
+    spec = await fetchAgentRunSpec(jobId, claimToken)
   } catch (e) {
     const code = (e as { code?: unknown }).code
     const httpStatus = (e as { httpStatus?: unknown }).httpStatus
@@ -244,6 +284,28 @@ export async function handleAgentRun(
       error: typeof code === 'string' ? code : 'E_SPEC_FETCH_FAILED',
       hint: message
     })
+    return
+  }
+  const itemRun = matterItemRunFromSpec(spec) !== undefined
+
+  // 阶段 3 契约 4.7 — 拉规格途中已经被停的，不建会话、不调模型，直接按 E_RUN_STOPPED 回包。
+  if (stopController.signal.aborted) {
+    writeJson(
+      res,
+      200,
+      toAgentRunWire(
+        {
+          ok: false,
+          outcome: 'error',
+          sessionId: null,
+          steps: 0,
+          error: { code: 'E_RUN_STOPPED', message: 'Agent run stopped' },
+          costUsd: 0,
+          costSource: 'catalog'
+        },
+        itemRun
+      )
+    )
     return
   }
 
@@ -270,7 +332,7 @@ export async function handleAgentRun(
           : spec.runKind === 'matter_followup' && spec.matter
             ? spec.matter.id
             : null
-      sessionId = cfg.createAgentSession({
+      sessionId = createAgentSession({
         agentId: spec.agentId,
         jobId,
         title: spec.sessionTitle,
@@ -305,7 +367,6 @@ export async function handleAgentRun(
     clientClosed = true
     clientAbort.abort()
   })
-  const stopController = new AbortController()
   const lease =
     sessionId != null ? (cfg.activeRuns?.register(sessionId, stopController) ?? null) : null
   const timeoutSignal = AbortSignal.timeout(maxRunSeconds * 1000)
@@ -336,13 +397,31 @@ export async function handleAgentRun(
       { jobId, spec, sessionId, ...(onToolEvent ? { onToolEvent } : {}) },
       merged
     )
-    if (!clientClosed) writeJson(res, 200, toAgentRunWire(result))
+    if (!clientClosed) writeJson(res, 200, toAgentRunWire(result, itemRun))
   } catch (err) {
     console.error('[ai-gateway] /api/ai/agent-run crashed', err)
     if (!clientClosed) writeJson(res, 500, { error: 'E_AGENT_RUN_CRASH' })
   } finally {
     if (lease && sessionId != null) cfg.activeRuns?.release(sessionId, lease.runId)
   }
+}
+
+/**
+ * `POST /api/ai/agent-run/stop` — 阶段 3 契约 4.7。serve-api 取消执行中的派发、跟进或收敛孤儿时调它，
+ * 请求 `{jobId, claimToken}`，返回 200 `{stopped}`。任务号不在登记里、令牌对不上都回
+ * `{stopped:false}`，不区分原因，也不回显令牌。回环可信，和 `/api/ai/run/stop` 同档。
+ */
+export async function handleAgentRunStop(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = await readJsonBody(req)
+  const jobId = typeof body.jobId === 'number' && Number.isInteger(body.jobId) ? body.jobId : null
+  const claimToken = typeof body.claimToken === 'string' ? body.claimToken : ''
+  if (jobId == null || claimToken.length === 0) {
+    writeJson(res, 400, { error: 'E_INVALID_ARG', hint: 'jobId (int) + claimToken required' })
+    return
+  }
+  const stopped = stopAgentRun(jobId, claimToken)
+  if (stopped) console.info(`[ai-gateway] agent-run stop job_id=${jobId}`)
+  writeJson(res, 200, { stopped })
 }
 
 /**

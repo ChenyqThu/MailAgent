@@ -35,6 +35,7 @@ import {
 import { buildGroupScheduler, handleGroupChat, speakAsGroupMember } from './routes/groupRoutes'
 import {
   handleAgentRun,
+  handleAgentRunStop,
   handleEchoStream,
   handleGeneratedImage,
   handleSearchAgent,
@@ -261,6 +262,11 @@ export function createAiGatewayServer(cfg: AiGatewayConfig): Server {
     // cfg.fetchAgentRunSpec + cfg.createAgentSession gate it (404 when custom agents are off).
     if (method === 'POST' && path === '/api/ai/agent-run') {
       dispatch('/api/ai/agent-run', res, handleAgentRun(req, res, cfg))
+      return
+    }
+    // 阶段 3 契约 4.7 — 按任务号和领取令牌停止一轮无界面运行（agentRunStops.ts）。
+    if (method === 'POST' && path === '/api/ai/agent-run/stop') {
+      dispatch('/api/ai/agent-run/stop', res, handleAgentRunStop(req, res))
       return
     }
 

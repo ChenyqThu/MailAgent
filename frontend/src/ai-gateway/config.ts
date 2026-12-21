@@ -7,7 +7,7 @@
 // (electron/main/ai_gateway_lifecycle.ts) builds a concrete AiGatewayConfig; the
 // harness / vitest build a minimal one (in-memory persist + mock model).
 
-import type { LanguageModel, ToolSet } from 'ai'
+import type { LanguageModel, StopCondition, ToolSet } from 'ai'
 
 import type { MailAgentUIMessage } from '@shared/assistant/uiMessage'
 // 🔴 type-only — the ai_chat.db v28 marker shape and the v31 群设置 JSON shape live with
@@ -481,6 +481,10 @@ export interface AiGatewayConfig {
   /** Test-harness-only override for deterministic single-step fixtures. Production never sets this;
    *  normal manual/headless runs use chatRun's 10k internal sentinel. */
   internalMaxSteps?: number
+  /** 阶段 3 契约 8.3 — 追加在步数终止条件之后的终止条件（prepareChatRun 的 stopWhen）。只有
+   *  runHeadlessAgent 给每轮的包装 cfg 带它（费用计量器的预算条件，runBudget.ts）；聊天路径不带，
+   *  stopWhen 只有步数条件。 */
+  runStopConditions?: StopCondition<ToolSet>[]
   /** Stage 1 PR3 (harness-expansion epic) — BOUNDED warm-up of the connector tool-manifest cache
    *  before a run builds its tools. Awaited by BOTH admitted shapes: a HEADLESS agent run with
    *  connector grants (runHeadlessAgent, agentRun.ts) and — since the 0804 dogfood fix — every
