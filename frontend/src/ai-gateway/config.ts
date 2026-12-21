@@ -43,6 +43,7 @@ import type { ApprovalRunStash } from './approvalStash'
 import type { ActiveRunRegistry } from './activeRuns'
 // 🔴 type-only (erased) — 阶段 1B 步骤上报、阶段 3 计划上报的请求体类型。
 import type { DomainMatterPlanReport, DomainMatterStepReport } from './python/domainTypes'
+import type { StandingRuleCtx } from './standingRules'
 // 🔴 type-only (erased) — S4 W3 headless custom-agent run. The spec type is the wire contract the
 // gateway pulls from serve-api; config.ts stays type-only so the S4 chunk isn't pulled when off.
 import type { AgentRunSpec, TargetLang, TranslationSegment } from '@shared/api/types'
@@ -383,6 +384,9 @@ export interface AiGatewayConfig {
   port: number
   /** Per-session local API token for authenticating internal loopback callers (/api/ai/internal/complete). */
   localApiToken?: string | null
+  /** 阶段 4 契约 5.3 — 这次 Gateway 启动的编号（36 位，lifecycle 每次启动生成一次）。有它才组
+   *  常设规则的判定语境；缺省（测试、harness）→ 不判定，buildTools 的调用逐字节不变。 */
+  gatewayBootId?: string
   /** LLM gateway base URL (e.g. https://crs.chenge.ink/api). Normalized via anthropicBaseUrl. */
   baseUrl: string
   /** LLM API key. null/empty → /api/ai/chat returns 503 E_NO_LLM_KEY (renderer never sees it).
@@ -476,7 +480,10 @@ export interface AiGatewayConfig {
      *  wrapper's shorter signature structurally never forwards this slot. */
     sessionAgentId?: string | null,
     /** g2 — 主 agent 版群工具的装配输入（一个对象；headless 三元包装器 agentRun.ts:427 结构性丢弃 = fail-closed）。 */
-    groupTools?: { isGroupSession: boolean; enabled: boolean; disabledConnectors?: string[] }
+    groupTools?: { isGroupSession: boolean; enabled: boolean; disabledConnectors?: string[] },
+    /** 阶段 4 契约 5.5 — 常设规则的判定语境。手动对话由 prepareChatRun 组出；无界面运行的包装器
+     *  丢掉这一槽，改从 agentRunContext 组出。只在 cfg.gatewayBootId 存在时传。 */
+    standingRuleCtx?: StandingRuleCtx
   ) => ToolSet
   /** Test-harness-only override for deterministic single-step fixtures. Production never sets this;
    *  normal manual/headless runs use chatRun's 10k internal sentinel. */

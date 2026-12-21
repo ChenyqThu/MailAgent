@@ -16,6 +16,8 @@ import type {
   DomainExecFileReadResult,
   DomainExecFileWriteResult,
   DomainPolicyVerdict,
+  DomainStandingRuleEvaluateRequest,
+  DomainStandingRuleVerdict,
   DomainGroupSessionCreated,
   DomainPolicyRule,
   DomainSessionSearchHit,
@@ -590,6 +592,19 @@ export function createOpsMethods(http: DomainHttpCore) {
   ): Promise<DomainPolicyVerdict> {
     return http.req<DomainPolicyVerdict>('POST', '/agent/policy/evaluate', {
       body: { capability, action, contextMode, ...(agentId != null ? { agentId } : {}) },
+      signal
+    })
+  },
+
+  /** 阶段 4 契约 5.3 — POST /standing-rules/evaluate（只收本地令牌）。这是 Gateway 对规则接口的
+   *  唯一调用：Gateway 只问判定，不建规则（建规则只走界面，契约 7.1）。回答在 standingRules.ts
+   *  按 unknown 校验，超时、形状不对、本批不认的回答都收成「出卡」。 */
+  evaluateStandingRule(
+    req: DomainStandingRuleEvaluateRequest,
+    signal?: AbortSignal
+  ): Promise<DomainStandingRuleVerdict> {
+    return http.req<DomainStandingRuleVerdict>('POST', '/standing-rules/evaluate', {
+      body: req,
       signal
     })
   },

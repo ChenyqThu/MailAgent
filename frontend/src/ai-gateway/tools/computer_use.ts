@@ -36,6 +36,7 @@ import {
 } from '../../shared/computerUseOverlayContract'
 import { DomainError, type DomainPolicyVerdict, type MailAgentDomainClient } from '../python/domainClient'
 import type { ApprovalGuard } from '../security/approval'
+import { createStandingRuleGate, type StandingRuleCtx } from '../standingRules'
 import type { AgentRunContextWithCostMeter } from '../runBudget'
 import { withComputerUseLock } from './computer_use_lock'
 import {
@@ -1900,6 +1901,8 @@ export function buildComputerUseTool(
     contextMode?: AgentContextMode
     agentRunContext?: AgentRunContext
     getChildToolsFromFinalSet?: () => ToolSet | undefined
+    /** 阶段 4 契约 5.5 — 本次运行的常设规则判定语境（buildGatewayTools 转来）。 */
+    standingRuleCtx?: StandingRuleCtx
   } & ComputerUseToolDeps
 ): Tool {
   const contextMode = normalizeContextMode(opts.contextMode)
@@ -1936,6 +1939,12 @@ export function buildComputerUseTool(
       oneShot: opts.oneShot,
       contextMode,
       modeGrants: opts.agentRunContext?.modeGrants,
+      standingRuleGate: createStandingRuleGate({
+        evaluator: domain,
+        toolName: 'computer_use_run',
+        contextMode,
+        ctx: opts.standingRuleCtx
+      }),
       policyEvaluate: (input: ComputerUseRunInput) =>
         evaluateComputerUsePolicy(input, {
           contextMode,

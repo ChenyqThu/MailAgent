@@ -470,7 +470,7 @@ register（现有） → forceApproval（现有，只在 auditedWriteTool）
 | `floor` | `string \| null` | 被硬性清单挡住时的代码 |
 | `windowSeconds` | `int \| null` | `allow` 时的放行窗口 |
 
-Gateway 的处理：超时 2500 毫秒；非 2xx、超时、不合法的形状、`allow` 不带 `hitId`、收紧批收到 `allow`、`phase=resume` 时收到 `allow` 或 `ask`，一律当「失败」出卡。
+Gateway 的处理：回答里除 `decision` 外的字段缺省时当空，出现了但类型不对算形状不合法；请求里的 `fullAccess` 是「语境里服务端解析的完全授权」和「这个包装函数这一次真的会走完全授权」两者取与（所以 Teams 发送、非手动对话恒为假）；超时 2500 毫秒；非 2xx、超时、不合法的形状、`allow` 不带 `hitId`、收紧批收到 `allow`、`phase=resume` 时收到 `allow` 或 `ask`，一律当「失败」出卡。
 
 ### 5.4 「这个会话里出现过外部内容」怎样算（放宽批）
 
@@ -775,6 +775,7 @@ Gateway 那边（放宽批 P4-8b）：凡是因 `allow` 免卡的调用，`send.
 - `tools/index.ts`（`buildGatewayTools`）、`chatRun.ts`、`agentRun.ts`、`config.ts`：传 `standingRuleCtx`。
 - `python/clientOps.ts`、`python/domainTypes.ts`：`evaluateStandingRule`、`createTaskGrant`（放宽批）。
 - `frontend/src/electron/main/ai_gateway_lifecycle.ts`：生成启动编号；接上写粘性标记的回调（放宽批）。
+- `frontend/src/electron/main/ai_gateway/toolsGlue.ts`：`cfg.buildTools` 的生产实现在这里，多接一个参数把 `standingRuleCtx` 原样转给 `buildGatewayTools`。总装 `tools/index.ts` 再转给映射的七个工具的工厂。这两层漏传时生产路径会悄悄不去问规则，各有一条用真实装配的测试守着。
 - `frontend/src/electron/main/chat_db/`：聊天库 v35 和 `markSessionExternalContent`（放宽批，3.10）。
 
 ### 12.4 SSE

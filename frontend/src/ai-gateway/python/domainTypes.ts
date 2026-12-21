@@ -519,6 +519,47 @@ export interface DomainPolicyVerdict {
     | 'auto_scope_grant'
 }
 
+/** 阶段 4 契约 5.3 — 判定请求的 `payload`：邮件只带收件人，电脑操作只带「停在提交前」，其余为空。
+ *  主题和正文不进这个请求。 */
+export type DomainStandingRulePayload =
+  | { to: string[]; cc: string[]; bcc: string[]; internalId: number | null }
+  | { stopBeforeSubmit: boolean }
+  | null
+
+/** 阶段 4 契约 5.3 — POST /api/standing-rules/evaluate 的请求体（驼峰，同 /agent/policy/evaluate）。 */
+export interface DomainStandingRuleEvaluateRequest {
+  toolName: string
+  contextMode: string
+  phase: 'first' | 'resume'
+  toolCallId: string
+  sessionId: number | null
+  agentId: string | null
+  jobId: number | null
+  gatewayBootId: string
+  fullAccess: boolean
+  facts: {
+    turnExternalContent: boolean
+    memoryPresent: boolean
+    compacted: boolean
+    riskyContent: boolean
+  }
+  payload: DomainStandingRulePayload
+  contentHash: string | null
+  idempotencyKey: string | null
+}
+
+/** 阶段 4 契约 5.3 — 判定回答的 data。这里只是声明：Gateway 一律按 unknown 校验
+ *  （standingRules.ts 的 interpretVerdict），形状不对就出卡。 */
+export interface DomainStandingRuleVerdict {
+  decision: 'deny' | 'ask' | 'allow' | 'none'
+  basis: 'rule' | 'task_grant' | null
+  ruleId: number | null
+  grantId: number | null
+  hitId: number | null
+  floor: string | null
+  windowSeconds: number | null
+}
+
 /** L4 群聊 g2 — POST /chat/sessions/new data block of a GROUP session (the subset group_create
  *  reads back). A subgroup echoes back its parent_session_id / invoked_by; a top-level group
  *  carries null for both. */

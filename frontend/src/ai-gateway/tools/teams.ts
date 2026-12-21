@@ -56,6 +56,7 @@ import {
   type TeamsThreadReadInput
 } from './schemas'
 import { auditedReadTool, auditedSendTool, type GatewayToolAuditCollector } from './types'
+import { createStandingRuleGate, type StandingRuleCtx } from '../standingRules'
 
 const TEAMS_CONTENT_MAX_CHARS = 12000
 
@@ -861,6 +862,8 @@ export function createTeamsSendTools(
     contextMode?: AgentContextMode
     readSources?: Set<string>
     originRunId?: string | null
+    /** 阶段 4 契约 5.5 — 本次运行的常设规则判定语境。Teams 发送不接完全授权，fullAccess 恒为假。 */
+    standingRuleCtx?: StandingRuleCtx
   }
 ): Record<string, Tool> {
   const readSources = opts.readSources ?? new Set<string>()
@@ -878,6 +881,12 @@ export function createTeamsSendTools(
       a2uiEnabled: opts.a2uiEnabled,
       contextMode: opts.contextMode,
       // Floor #10: permanently NEVER wire bypassMode or sendAutoFree.
+      standingRuleGate: createStandingRuleGate({
+        evaluator: domain,
+        toolName: 'teams_prepare_send',
+        contextMode: opts.contextMode,
+        ctx: opts.standingRuleCtx
+      }),
       run: async (input: TeamsPrepareSendInput, { signal, record }) => {
         const body = input.body_markdown ?? ''
         if (!body.trim()) {

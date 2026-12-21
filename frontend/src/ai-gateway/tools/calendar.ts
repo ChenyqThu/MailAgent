@@ -40,6 +40,11 @@ import type { Tool } from 'ai'
 import { DomainError, type MailAgentDomainClient } from '../python/domainClient'
 import type { ApprovalGuard } from '../security/approval'
 import {
+  createStandingRuleGate,
+  type StandingRuleCtx,
+  type StandingRuleGate
+} from '../standingRules'
+import {
   auditedReadTool,
   auditedWriteTool,
   type GatewayApprovalMode,
@@ -527,8 +532,17 @@ export function createCalendarWriteTools(
     toolApprovalPrefs?: GatewayToolApprovalPrefs['tools']
     oneShot?: boolean
     contextMode?: AgentContextMode
+    /** 阶段 4 契约 5.5 — 本次运行的常设规则判定语境（buildGatewayTools 转来）。 */
+    standingRuleCtx?: StandingRuleCtx
   } = {}
 ): Record<string, Tool> {
+  const gateFor = (toolName: string): StandingRuleGate | undefined =>
+    createStandingRuleGate({
+      evaluator: domain,
+      toolName,
+      contextMode: opts.contextMode,
+      ctx: opts.standingRuleCtx
+    })
   const shared = {
     a2uiEnabled: opts.a2uiEnabled,
     approvalMode: opts.approvalMode,
@@ -542,6 +556,7 @@ export function createCalendarWriteTools(
     {
       ...shared,
       name: 'calendar_event_reschedule',
+      standingRuleGate: gateFor('calendar_event_reschedule'),
       description:
         'Move a calendar event to a new time (the user must approve first — this always asks). ' +
         "scope: 'series' moves the whole event/series; 'occurrence' moves ONE instance of a " +
@@ -611,6 +626,7 @@ export function createCalendarWriteTools(
     {
       ...shared,
       name: 'calendar_event_rsvp',
+      standingRuleGate: gateFor('calendar_event_rsvp'),
       description:
         'Reply to a meeting invitation: send the iTIP REPLY (accept / tentative / decline) to ' +
         "the event's organizer as a real email. 🔴 IRREVOCABLE — once sent it cannot be " +
@@ -652,6 +668,7 @@ export function createCalendarWriteTools(
     {
       ...shared,
       name: 'calendar_event_delete',
+      standingRuleGate: gateFor('calendar_event_delete'),
       description:
         'Delete a calendar event from the real calendar. 🔴 IRREVERSIBLE — there is no undo; ' +
         'if the user is the organizer, attendees receive a cancellation. For a recurring ' +

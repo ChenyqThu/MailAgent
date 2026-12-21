@@ -23,6 +23,7 @@ import { tool, type FlexibleSchema, type ModelMessage, type Tool, type ToolSet }
 
 import { DomainError, type DomainPolicyVerdict } from '../python/domainClient'
 import { type ApprovalGuard, type ApprovalRecord, type ApprovalRisk } from '../security/approval'
+import type { StandingRuleGate } from '../standingRules'
 // S2 W0 (ADR-001) — context-mode × tool-class policy: the auto-approve predicate consults the
 // tool's policy CLASS (from the policy.ts single-source map) + the run's server-asserted context
 // MODE, and a capability_change/exec/outbound tool hard-rejects at execute time outside a manual
@@ -452,6 +453,11 @@ export function auditedWriteTool<I>(
     policyAuditStatus?: 'auto_whitelist' | 'auto_tool_mode'
     /** Per-call safety escalation that outranks approval preferences and global bypass. */
     forceApproval?: (input: I) => boolean
+    /** 阶段 4 契约 5.2 — 常设规则的判定口，只有映射的工具在会去问的模式里才有（工厂用
+     *  createStandingRuleGate 建）。插在登记和 forceApproval 之后、完全授权之前：`deny` 不出卡、
+     *  执行时拒；`fail` 出卡（完全授权下也出卡）；`ask` 排在完全授权之下；`none` 走原阶梯。
+     *  不传 → 阶梯逐字节不变。 */
+    standingRuleGate?: StandingRuleGate
     toModelOutput?: Tool['toModelOutput']
     run: (
       input: I,
@@ -522,6 +528,77 @@ export function auditedWriteTool<I>(
   // Cleared on read.
   const autoSkipByCall = new Map<string, 'auto_bypass' | 'auto_reversible' | 'auto_tool_pref'>()
 
+  // 阶段 4 契约 5.2 — 被「不做」规则拒掉的调用：needsApproval 不出卡，execute 读到就直接拒
+  // （E_RULE_DENIED）。每次判定都重写这一项，读后即清。
+  const ruleDeniedCalls = new Set<string>()
+
+  // The approval ladder BELOW registration + forceApproval (+ the standing-rule gate when one is
+  // wired). Without a gate needsApproval calls it directly, byte-identical to before.
+  const approvalLadder = (input: I, toolCallId: string): boolean | Promise<boolean> => {
+    // The manual_chat approval ladder (F §4.3, 08-05 WP-11 D1=a) — consulted in priority
+    // order; every branch is double-gated on manual_chat (prepareChatRun only injects the
+    // global mode / the pref map for manual runs, and this consumption-side re-check keeps a
+    // mis-threaded headless run fail-closed). The approval record above is registered
+    // regardless — execute's guard.verify + the audit need it, so the authoritative
+    // write-gate chain (verify/consume/audit) is intact on every skip.
+    if (contextMode === 'manual_chat') {
+      // ③ bypass — 字面「无例外」(D1=a): it outranks even an explicit per-tool 'ask'. The
+      // 07-21 BYPASS_STILL_ASK carve-out is retired — notion_agent_chat's protection demoted
+      // to its factory-default 'ask' tier (an owner wanting it to ALWAYS card expresses that
+      // with per-tool ask/deny + not enabling bypass).
+      if (opts.approvalMode === 'bypass') {
+        autoSkipByCall.set(toolCallId, 'auto_bypass')
+        return false
+      }
+      // ④ the owner's EXPLICIT per-tool tier (source 'owner') — the most specific intent
+      // below bypass: 'auto' skips the card; 'ask' FORCES the card, outranking the
+      // policy_rules whitelist (⑥) and the auto-reversible preset (⑤) below.
+      if (toolPref?.source === 'owner') {
+        if (toolPref.tier === 'auto') {
+          autoSkipByCall.set(toolCallId, 'auto_tool_pref')
+          return false
+        }
+        if (toolPref.tier === 'ask') return true
+      }
+    }
+    // ⑥ S2 W1 — exec tools consult the structured whitelist instead of the approvalMode path.
+    // A matching rule (auto_allow) skips the card (stash the rule id for execute's audit); any
+    // other verdict OR an error → the card (fail-closed). Returns a Promise (ai@6 awaits it).
+    if (opts.policyEvaluate) {
+      return opts
+        .policyEvaluate(input)
+        .then((verdict) => {
+          if (verdict.decision === 'auto_allow') {
+            whitelistRuleIdByCall.set(toolCallId, verdict.rule_id)
+            if (verdict.audit_status) {
+              whitelistAuditStatusByCall.set(toolCallId, verdict.audit_status)
+            }
+            return false
+          }
+          return true
+        })
+        .catch(() => true)
+    }
+    // ⑤ the per-request auto-reversible preset (Manual「可逆操作免确认」Switch).
+    if (
+      opts.approvalMode === 'auto-reversible' &&
+      opts.risk === 'preview' &&
+      mayAutoApprove(toolClass, contextMode)
+    ) {
+      autoSkipByCall.set(toolCallId, 'auto_reversible')
+      return false
+    }
+    // ⑦ the FACTORY-default tier (source 'default', the bottom of the ladder): a default
+    // 'auto' (WP-11 第一刀: email 四写 / draft 三写 / web 二读 …) executes card-free. Reached
+    // only in manual_chat (toolPref is undefined otherwise) and only after rules /
+    // auto-reversible had their say.
+    if (toolPref?.tier === 'auto') {
+      autoSkipByCall.set(toolCallId, 'auto_tool_pref')
+      return false
+    }
+    return true
+  }
+
   return makeTool({
     description: opts.description,
     inputSchema: opts.inputSchema,
@@ -545,70 +622,40 @@ export function auditedWriteTool<I>(
       // read). prefDenied normally never reaches here — buildGatewayTools strips owner-denied
       // tools from the manual ToolSet — this is the belt for a hand-built assembly.
       if (modeDenied || prefDenied) return false
-      guard.register(toolCallId, opts.name, opts.risk, input, opts.editableFields)
+      const gate = opts.standingRuleGate
+      // 契约 5.6 — 登记之前看审批记录在不在：已经在 = 恢复那一轮的重新判定（phase=resume）。
+      const phase = gate && guard.peek(toolCallId) ? 'resume' : 'first'
+      const record = guard.register(toolCallId, opts.name, opts.risk, input, opts.editableFields)
       if (opts.forceApproval?.(input) === true) return true
-      // The manual_chat approval ladder (F §4.3, 08-05 WP-11 D1=a) — consulted in priority
-      // order; every branch is double-gated on manual_chat (prepareChatRun only injects the
-      // global mode / the pref map for manual runs, and this consumption-side re-check keeps a
-      // mis-threaded headless run fail-closed). The approval record above is registered
-      // regardless — execute's guard.verify + the audit need it, so the authoritative
-      // write-gate chain (verify/consume/audit) is intact on every skip.
-      if (contextMode === 'manual_chat') {
-        // ③ bypass — 字面「无例外」(D1=a): it outranks even an explicit per-tool 'ask'. The
-        // 07-21 BYPASS_STILL_ASK carve-out is retired — notion_agent_chat's protection demoted
-        // to its factory-default 'ask' tier (an owner wanting it to ALWAYS card expresses that
-        // with per-tool ask/deny + not enabling bypass).
-        if (opts.approvalMode === 'bypass') {
-          autoSkipByCall.set(toolCallId, 'auto_bypass')
-          return false
-        }
-        // ④ the owner's EXPLICIT per-tool tier (source 'owner') — the most specific intent
-        // below bypass: 'auto' skips the card; 'ask' FORCES the card, outranking the
-        // policy_rules whitelist (⑥) and the auto-reversible preset (⑤) below.
-        if (toolPref?.source === 'owner') {
-          if (toolPref.tier === 'auto') {
-            autoSkipByCall.set(toolCallId, 'auto_tool_pref')
+      if (!gate) return approvalLadder(input, toolCallId)
+      // 契约 5.2 — 判定在完全授权之前：deny 不出卡、执行时拒；fail 出卡（完全授权下也出卡）；
+      // ask 排在完全授权之下（同所有者显式「询问」档位的先例）；none 走原阶梯。
+      const fullAccess = contextMode === 'manual_chat' && opts.approvalMode === 'bypass'
+      return gate
+        .evaluate({
+          input,
+          toolCallId,
+          phase,
+          idempotencyKey: record.idempotencyKey ?? null,
+          fullAccess
+        })
+        .then((outcome) => {
+          if (outcome === 'deny') {
+            ruleDeniedCalls.add(toolCallId)
             return false
           }
-          if (toolPref.tier === 'ask') return true
-        }
-      }
-      // ⑥ S2 W1 — exec tools consult the structured whitelist instead of the approvalMode path.
-      // A matching rule (auto_allow) skips the card (stash the rule id for execute's audit); any
-      // other verdict OR an error → the card (fail-closed). Returns a Promise (ai@6 awaits it).
-      if (opts.policyEvaluate) {
-        return opts
-          .policyEvaluate(input)
-          .then((verdict) => {
-            if (verdict.decision === 'auto_allow') {
-              whitelistRuleIdByCall.set(toolCallId, verdict.rule_id)
-              if (verdict.audit_status) {
-                whitelistAuditStatusByCall.set(toolCallId, verdict.audit_status)
-              }
-              return false
-            }
-            return true
-          })
-          .catch(() => true)
-      }
-      // ⑤ the per-request auto-reversible preset (Manual「可逆操作免确认」Switch).
-      if (
-        opts.approvalMode === 'auto-reversible' &&
-        opts.risk === 'preview' &&
-        mayAutoApprove(toolClass, contextMode)
-      ) {
-        autoSkipByCall.set(toolCallId, 'auto_reversible')
-        return false
-      }
-      // ⑦ the FACTORY-default tier (source 'default', the bottom of the ladder): a default
-      // 'auto' (WP-11 第一刀: email 四写 / draft 三写 / web 二读 …) executes card-free. Reached
-      // only in manual_chat (toolPref is undefined otherwise) and only after rules /
-      // auto-reversible had their say.
-      if (toolPref?.tier === 'auto') {
-        autoSkipByCall.set(toolCallId, 'auto_tool_pref')
-        return false
-      }
-      return true
+          ruleDeniedCalls.delete(toolCallId)
+          if (outcome === 'none') return approvalLadder(input, toolCallId)
+          if (outcome === 'ask' && fullAccess) {
+            autoSkipByCall.set(toolCallId, 'auto_bypass')
+            return false
+          }
+          return true
+        })
+        .catch(() => {
+          ruleDeniedCalls.delete(toolCallId)
+          return true
+        })
     },
     execute: async (input, { toolCallId, abortSignal, messages }) => {
       const start = Date.now()
@@ -622,6 +669,22 @@ export function auditedWriteTool<I>(
           prefDenied && !modeDenied
             ? `${opts.name} is disabled by the owner's per-tool approval preference`
             : `${opts.name} (${toolClass}) is not available in a ${contextMode} run`
+        collector.push({
+          toolUseId: toolCallId,
+          toolName: opts.name,
+          inputJson: safeJson(input),
+          outputJson: safeJson({ error: code, message }),
+          status: 'error',
+          durationMs: Date.now() - start,
+          confirmationTier: opts.risk,
+          approvalStatus: 'rejected'
+        })
+        throw new ToolExecutionError(code, message)
+      }
+      // 阶段 4 契约 5.2 — 「不做」规则：不出卡，在任何 guard 和业务调用之前直接拒。
+      if (ruleDeniedCalls.delete(toolCallId)) {
+        const code = 'E_RULE_DENIED'
+        const message = `${opts.name} is blocked by a standing rule`
         collector.push({
           toolUseId: toolCallId,
           toolName: opts.name,
@@ -783,6 +846,10 @@ export function auditedSendTool<I>(
      *  besides bypass. manual_chat-gated at consumption like bypassMode; the double guard runs
      *  unchanged on the skip; audited 'auto_tool_pref' (distinct from 'auto_bypass'/human). */
     sendAutoFree?: (input: I) => boolean
+    /** 阶段 4 契约 5.2 — 常设规则的判定口（同 auditedWriteTool）。只能收紧：`deny` 不出卡、执行时
+     *  在签令牌和调后端之前拒；`fail` 出卡（完全授权下也出卡）；`ask` 排在完全授权之下、发送白名单
+     *  之前；`none` 走原阶梯。不传 → 逐字节不变。 */
+    standingRuleGate?: StandingRuleGate
     /** Compute the content hash, sign the token, perform the real send via the domain client, and
      *  return the model-facing output + the content hash for audit. Receives the verified
      *  approval record (its idempotencyKey + expiry feed the signed token). */
@@ -814,6 +881,31 @@ export function auditedSendTool<I>(
   // 'approved'). Cleared on read.
   const sendSkipByCall = new Map<string, 'auto_bypass' | 'auto_tool_pref'>()
 
+  // 阶段 4 契约 5.2 — 被「不做」规则拒掉的调用（同 auditedWriteTool），读后即清。
+  const ruleDeniedCalls = new Set<string>()
+
+  // The send ladder below registration (+ the standing-rule gate when one is wired). Without a
+  // gate needsApproval calls it directly, byte-identical to before.
+  const sendLadder = (input: I, toolCallId: string): boolean => {
+    if (contextMode === 'manual_chat') {
+      if (opts.bypassMode === 'bypass') {
+        sendSkipByCall.set(toolCallId, 'auto_bypass')
+        return false
+      }
+      if (opts.sendAutoFree) {
+        try {
+          if (opts.sendAutoFree(input) === true) {
+            sendSkipByCall.set(toolCallId, 'auto_tool_pref')
+            return false
+          }
+        } catch {
+          /* fail-closed — a throwing predicate keeps the card */
+        }
+      }
+    }
+    return true
+  }
+
   return makeTool({
     description: opts.description,
     inputSchema: opts.inputSchema,
@@ -826,24 +918,39 @@ export function auditedSendTool<I>(
     // the owner's recipient whitelist via sendAutoFree (input-bound: EVERY recipient must match;
     // empty whitelist = the predicate never passes = 恒 ask).
     needsApproval: (input, { toolCallId }) => {
-      guard.register(toolCallId, opts.name, RISK, input, opts.editableFields)
-      if (contextMode === 'manual_chat') {
-        if (opts.bypassMode === 'bypass') {
-          sendSkipByCall.set(toolCallId, 'auto_bypass')
-          return false
-        }
-        if (opts.sendAutoFree) {
-          try {
-            if (opts.sendAutoFree(input) === true) {
-              sendSkipByCall.set(toolCallId, 'auto_tool_pref')
-              return false
-            }
-          } catch {
-            /* fail-closed — a throwing predicate keeps the card */
+      const gate = opts.standingRuleGate
+      // 契约 5.6 — 登记之前看审批记录在不在：已经在 = 恢复那一轮的重新判定（phase=resume）。
+      const phase = gate && guard.peek(toolCallId) ? 'resume' : 'first'
+      const record = guard.register(toolCallId, opts.name, RISK, input, opts.editableFields)
+      if (!gate) return sendLadder(input, toolCallId)
+      // 契约 5.2 — 同 auditedWriteTool：判定在完全授权之前，ask 在完全授权之下、白名单之前。
+      // Teams 发送从不传 bypassMode，所以对它 fullAccess 恒为假。
+      const fullAccess = contextMode === 'manual_chat' && opts.bypassMode === 'bypass'
+      return gate
+        .evaluate({
+          input,
+          toolCallId,
+          phase,
+          idempotencyKey: record.idempotencyKey ?? null,
+          fullAccess
+        })
+        .then((outcome) => {
+          if (outcome === 'deny') {
+            ruleDeniedCalls.add(toolCallId)
+            return false
           }
-        }
-      }
-      return true
+          ruleDeniedCalls.delete(toolCallId)
+          if (outcome === 'none') return sendLadder(input, toolCallId)
+          if (outcome === 'ask' && fullAccess) {
+            sendSkipByCall.set(toolCallId, 'auto_bypass')
+            return false
+          }
+          return true
+        })
+        .catch(() => {
+          ruleDeniedCalls.delete(toolCallId)
+          return true
+        })
     },
     execute: async (input, { toolCallId, abortSignal }) => {
       const start = Date.now()
@@ -852,6 +959,22 @@ export function auditedSendTool<I>(
       if (modeDenied) {
         const code = 'E_CONTEXT_MODE_DENIED'
         const message = `${opts.name} (outbound) is not available in a ${contextMode} run`
+        collector.push({
+          toolUseId: toolCallId,
+          toolName: opts.name,
+          inputJson: safeJson(input),
+          outputJson: safeJson({ error: code, message }),
+          status: 'error',
+          durationMs: Date.now() - start,
+          confirmationTier: AUDIT_TIER,
+          approvalStatus: 'rejected'
+        })
+        throw new ToolExecutionError(code, message)
+      }
+      // 阶段 4 契约 5.2 — 「不做」规则：在 guard.verify、consume、签令牌和调后端之前直接拒。
+      if (ruleDeniedCalls.delete(toolCallId)) {
+        const code = 'E_RULE_DENIED'
+        const message = `${opts.name} is blocked by a standing rule`
         collector.push({
           toolUseId: toolCallId,
           toolName: opts.name,

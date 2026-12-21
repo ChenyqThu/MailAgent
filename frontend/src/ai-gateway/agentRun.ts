@@ -640,7 +640,29 @@ export function wrapCfgForAgentRun(
     // here, never silently admitted. The two belts' independence is pinned by the
     // “mutation” tests in agent_run.test.ts.
     buildTools: (collector, approvalMode, mode) => {
-      const built = cfg.buildTools?.(collector, approvalMode, mode, ctx) ?? {}
+      // 阶段 4 契约 5.5 — 无界面运行的常设规则判定语境只从 ctx 组（会话编号为空、助手和作业编号
+      // 来自 ctx、完全授权恒假），prepareChatRun 从请求体组的那一份在上面的三参签名里就被丢掉了。
+      // 没有启动编号时不传，内层调用逐字节不变。
+      const built =
+        (cfg.gatewayBootId
+          ? cfg.buildTools?.(
+              collector,
+              approvalMode,
+              mode,
+              ctx,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              {
+                sessionId: null,
+                agentId: ctx.agentId,
+                jobId: ctx.jobId ?? null,
+                gatewayBootId: cfg.gatewayBootId,
+                fullAccess: false
+              }
+            )
+          : cfg.buildTools?.(collector, approvalMode, mode, ctx)) ?? {}
       const matterReadFace = ctx.matterRun != null
       const itemReadFace = ctx.matterItemRun != null
       const contactReadFace = ctx.contactGovernanceRun === true

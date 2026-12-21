@@ -19,6 +19,7 @@ import type { Tool } from 'ai'
 import { DomainError, type MailAgentDomainClient } from '../python/domainClient'
 import type { ApprovalGuard } from '../security/approval'
 import { hashOutbound, signSendApprovalToken } from '../security/sendToken'
+import { createStandingRuleGate, type StandingRuleCtx } from '../standingRules'
 import type { OutboundPayload } from '../../shared/assistant/tools/security/hashOutboundPayload'
 import { SEND_UNDO_SECONDS } from '../../shared/lib/outbound'
 import { auditedSendTool, type GatewayApprovalMode, type GatewayToolAuditCollector } from './types'
@@ -122,6 +123,8 @@ export function createSendTools(
      *  are lowercase full emails or '@domain' shapes. Empty/absent → the send 恒 ask (the
      *  factory default; there is NO bare per-tool auto for the send). */
     sendRecipientWhitelist?: readonly string[]
+    /** 阶段 4 契约 5.5 — 本次运行的常设规则判定语境（buildGatewayTools 转来）。 */
+    standingRuleCtx?: StandingRuleCtx
   }
 ): Record<string, Tool> {
   const whitelist = opts.sendRecipientWhitelist ?? []
@@ -147,6 +150,12 @@ export function createSendTools(
               sendRecipientsAllWhitelisted(input, whitelist)
           }
         : {}),
+      standingRuleGate: createStandingRuleGate({
+        evaluator: domain,
+        toolName: 'email_prepare_send',
+        contextMode: opts.contextMode,
+        ctx: opts.standingRuleCtx
+      }),
       run: async (input, { signal, record }) => {
         const payload = outboundFromInput(input)
         if (payload.to.length === 0) {

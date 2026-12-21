@@ -35,6 +35,7 @@ import {
   NORMAL_APPROVAL_TTL_MS
 } from '../../ai-gateway/security/approval'
 import { startAiGatewayServer, type AiGatewayHandle } from '../../ai-gateway/server'
+import { newGatewayBootId } from '../../ai-gateway/standingRules'
 import { abortAllTranslations } from '../../ai-gateway/routes/translateRoutes'
 import { classOfTool } from '../../ai-gateway/tools/policy'
 import { type ProviderModelResolver } from '../../ai-gateway/providerRef'
@@ -469,6 +470,8 @@ export async function startEmbeddedAiGateway(
 
   const gatewayConfig: AiGatewayConfig = {
     port: resolveAiGatewayPort(),
+    // 阶段 4 契约 5.3 — 每次启动生成一次，同一次启动里不变；重启换新编号。
+    gatewayBootId: newGatewayBootId(),
     baseUrl: llmBaseUrl,
     apiKey,
     model: getLlmModel(),

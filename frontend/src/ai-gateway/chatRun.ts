@@ -74,6 +74,7 @@ import {
   type LazyToolPartition
 } from './tools/tool_search'
 import { bindComputerUseExecution } from './tools/computer_use'
+import type { StandingRuleCtx } from './standingRules'
 import {
   isValidContextSnapshot,
   type AgentContextSnapshot
@@ -564,6 +565,21 @@ export async function prepareChatRun(
   const isGroupSpeakerRun = sessionAgent?.group != null
   const sessionAgentId = contextMode === 'manual_chat' ? (sessionAgent?.agentId ?? null) : null
   const groupIdentity = sessionAgent?.group
+  // 阶段 4 契约 5.5 — 常设规则的判定语境。会话编号同上（只认整数），助手编号是服务端解析的团队
+  // 会话身份，fullAccess 是服务端解析的完全授权（approvalMode 只会被上面的解析器改成 'bypass'，
+  // 请求体给不出它）。无界面运行的包装器丢掉这一槽，自己从 agentRunContext 组。没有启动编号时
+  // 不组（测试、harness），buildTools 的调用逐字节不变。
+  const standingRuleArgs: [StandingRuleCtx] | [] = cfg.gatewayBootId
+    ? [
+        {
+          sessionId,
+          agentId: sessionAgentId,
+          jobId: null,
+          gatewayBootId: cfg.gatewayBootId,
+          fullAccess: contextMode === 'manual_chat' && approvalMode === 'bypass'
+        }
+      ]
+    : []
   const tools = isGroupSpeakerRun
     ? groupIdentity?.groupSpeakerRun === true && groupIdentity.sessionId != null
       ? await cfg.buildGroupSpeakerTools?.(auditEntries, {
@@ -587,7 +603,8 @@ export async function prepareChatRun(
             isGroupSession,
             enabled: groupToolsEnabled,
             ...(disabledConnectors ? { disabledConnectors } : {})
-          }
+          },
+          ...standingRuleArgs
         )
       : cfg.buildTools?.(
           auditEntries,
@@ -601,7 +618,8 @@ export async function prepareChatRun(
             isGroupSession,
             enabled: groupToolsEnabled,
             ...(disabledConnectors ? { disabledConnectors } : {})
-          }
+          },
+          ...standingRuleArgs
         )
   if (tools && 'computer_use_run' in tools) {
     const allowMatterComputerUse =

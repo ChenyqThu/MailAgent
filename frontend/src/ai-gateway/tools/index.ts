@@ -13,6 +13,7 @@ import type { ToolSet } from 'ai'
 
 import type { MailAgentDomainClient } from '../python/domainClient'
 import type { ApprovalGuard } from '../security/approval'
+import type { StandingRuleCtx } from '../standingRules'
 import { createEmailReadTools } from './email'
 import { createFollowupTools } from './followups'
 import { createPlanTools } from './plan'
@@ -283,6 +284,10 @@ export interface BuildGatewayToolsOpts {
   teamsOriginRunId?: string | null
   /** Optional shared per-run readSources tracker for Teams Floor #4 cross-conversation checks. */
   teamsReadSources?: Set<string>
+  /** 阶段 4 契约 5.5 — 本次运行的常设规则判定语境：手动对话由 prepareChatRun 组出，无界面运行由
+   *  wrapCfgForAgentRun 从 agentRunContext 组出。只转给映射的七个工具的工厂，工厂再按工具名和
+   *  模式决定建不建判定口。缺省（测试、没有启动编号）→ 不判定，装配逐字节不变。 */
+  standingRuleCtx?: StandingRuleCtx
 }
 
 /** Names of the read tools exposed by the gateway (for tests / observability). */
@@ -429,7 +434,8 @@ export function buildGatewayTools(
           // 08-05 WP-11 (D2=a) — the send's ONE structured card-free shape: the owner's
           // recipient whitelist (manual only; empty/absent = the send 恒 ask). The send tool
           // deliberately gets NO per-tool tier map — a bare 'auto' is unrepresentable for it.
-          sendRecipientWhitelist: toolPrefs?.sendRecipientWhitelist
+          sendRecipientWhitelist: toolPrefs?.sendRecipientWhitelist,
+          standingRuleCtx: opts.standingRuleCtx
         })
       )
     }
@@ -653,7 +659,8 @@ export function buildGatewayTools(
         // 08-05 WP-11 — the per-tool tier map (manual only; null-collapsed above).
         toolApprovalPrefs: prefTiers,
         oneShot: opts.oneShotWrites,
-        contextMode
+        contextMode,
+        standingRuleCtx: opts.standingRuleCtx
       })
     )
   }
@@ -766,7 +773,8 @@ export function buildGatewayTools(
         // 08-05 WP-11 — the per-tool tier map (manual only; null-collapsed above).
         toolApprovalPrefs: prefTiers,
         oneShot: opts.oneShotWrites,
-        contextMode
+        contextMode,
+        standingRuleCtx: opts.standingRuleCtx
       })
     )
   }
@@ -828,7 +836,8 @@ export function buildGatewayTools(
         findSessionByParentToolCall:
           opts.computerUse.findSessionByParentToolCall ?? opts.findSessionByParentToolCall,
         createAgentSession: opts.computerUse.createAgentSession ?? opts.createAgentCallSession,
-        getChildToolsFromFinalSet: () => computerUseToolsHolder.current
+        getChildToolsFromFinalSet: () => computerUseToolsHolder.current,
+        standingRuleCtx: opts.standingRuleCtx
       })
     )
   }
@@ -870,7 +879,8 @@ export function buildGatewayTools(
             a2uiEnabled: opts.a2uiEnabled,
             contextMode,
             readSources: teamsReadSources,
-            originRunId: opts.teamsOriginRunId ?? null
+            originRunId: opts.teamsOriginRunId ?? null,
+            standingRuleCtx: opts.standingRuleCtx
           })
         )
       }

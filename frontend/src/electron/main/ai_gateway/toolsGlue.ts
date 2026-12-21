@@ -284,7 +284,8 @@ export function buildApprovalAndToolHooks(deps: {
       toolApprovalPrefs,
       parentSessionId,
       sessionAgentId,
-      groupTools
+      groupTools,
+      standingRuleCtx
     ) => {
       const perBuildFlags = deps.readPerBuildToolFlags()
       // Stage 1 PR2/PR3 — dynamic MCP connector tools. Two admitted shapes (shouldLoadConnectorTools):
@@ -574,6 +575,8 @@ export function buildApprovalAndToolHooks(deps: {
           // wrapCfgForAgentRun's buildTools wrapper (4th param). Manual runs pass undefined →
           // assembly byte-identical.
           agentRunContext,
+          // 阶段 4 契约 5.5 — 常设规则的判定语境（第 9 槽），原样转给映射工具的工厂。
+          standingRuleCtx,
           // Stage 1 PR2 — connector tools ride the stage-0b admitDynamicTools seam (after both
           // skill-gating passes, before the context-mode policy). undefined (flag off / headless /
           // empty cache) → identity pass-through, byte-identical.

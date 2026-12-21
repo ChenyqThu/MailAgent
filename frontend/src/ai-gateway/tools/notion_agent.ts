@@ -32,6 +32,7 @@ import type { Tool } from 'ai'
 
 import type { MailAgentDomainClient } from '../python/domainClient'
 import type { ApprovalGuard } from '../security/approval'
+import { createStandingRuleGate, type StandingRuleCtx } from '../standingRules'
 import {
   auditedWriteTool,
   type GatewayApprovalMode,
@@ -69,6 +70,8 @@ export function createNotionAgentTools(
     toolApprovalPrefs?: GatewayToolApprovalPrefs['tools']
     oneShot?: boolean
     contextMode?: AgentContextMode
+    /** 阶段 4 契约 5.5 — 本次运行的常设规则判定语境（buildGatewayTools 转来）。 */
+    standingRuleCtx?: StandingRuleCtx
   } = {}
 ): Record<string, Tool> {
   const notion_agent_chat = auditedWriteTool(
@@ -79,6 +82,12 @@ export function createNotionAgentTools(
       toolApprovalPrefs: opts.toolApprovalPrefs,
       oneShot: opts.oneShot,
       contextMode: opts.contextMode,
+      standingRuleGate: createStandingRuleGate({
+        evaluator: domain,
+        toolName: 'notion_agent_chat',
+        contextMode: opts.contextMode,
+        ctx: opts.standingRuleCtx
+      }),
       name: 'notion_agent_chat',
       description:
         'Delegate a Notion-workspace request to the notion-agent — a separate AI that runs with ' +
