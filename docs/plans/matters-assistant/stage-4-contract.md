@@ -679,7 +679,7 @@ Gateway 超时之后后端才提交的 `allowed` 记录不会被用到：Gateway
 | 人点撤销 | 撤回，`cancel_reason='user'` | 同左 |
 | 进程启动时还在 pending | 立即补发（`scheduled_send.py:11`） | **撤回**，`cancel_reason='restart'`，发通知 |
 | 启动时卡在 sending | 标「结果未知」，不重发 | 同左 |
-| 应用退出 | 主进程等它发完（`quit_drain.ts:42-60`） | **主进程先撤回**，`cancel_reason='app_quit'`，再只等 `human` 的行 |
+| 应用退出 | 主进程等它发完（`quit_drain.ts:42-60`） | **主进程先撤回**还在排队的，`cancel_reason='app_quit'`；已经被认领、正在发的撤不回，和 `human` 的行一样等它发完（不等的话后台停在发到一半，下次启动变成「结果未知」） |
 | 到点后迟迟没被认领（休眠、发送线程排队） | 立即发出 | 到点超过 20 秒还没被认领：**撤回**，`cancel_reason='stale'`，原因文案「到点后没能及时发出」 |
 | 规则或授权被撤销 | 不涉及 | 撤回，`rule_revoked` 或 `grant_revoked` |
 
@@ -694,14 +694,14 @@ Gateway 超时之后后端才提交的 `allowed` 记录不会被用到：Gateway
 - `enqueue(..., release_basis='human', release_hit_id=None, conn=None)`：带 `conn` 时用调用方的事务（10.6 要在一个事务里插队列行和标记命中记录）。放行窗口作为 `delay_seconds` 由服务端从设置读出、直接交给 `enqueue`，**不经过** `MAX_DELAY_SECONDS = 30`（`scheduled_send.py:40`）和 `_require_delay_seconds`（`src/api/routers/email.py:1312-1328`）：这两处只约束请求里传来的秒数，不放宽。`MailWriteService.schedule_send` 加同名的两个参数，透传（`src/services/mail_write.py:2955-2971`），调用点数量不变。
 - `recover()`：在现有的「标结果未知」之后，把 `pending` 且 `release_basis <> 'human'` 的行改成 `cancelled`、原因 `restart`，逐行发通知和 `email.send.cancelled`。
 - `claim_due()`：先用一条条件更新把 `pending`、非 `human`、`send_at + 20 < now` 的行改成 `cancelled`、原因 `stale`，再按原逻辑认领。
-- `cancel_pending_releases(conn, hit_ids, reason, now)`：撤销规则和授权用。
+- `cancel_pending_releases(conn, hit_ids, reason, now)`：撤销规则和授权用。用调用方的连接和事务，按每批 500 个编号分批；**不发事件也不发通知**，只返回撤回的行，调用方在提交之后调 `report_cancelled_releases(db_path, rows)`（事务里发不了：通知要另开连接写同一个库；调用方回滚时也不该已经发出）。
 - `cancel_all_pending_releases(reason, now)`：应用退出用。
 - 人点撤销（`cancel`）写 `cancel_reason='user'`。
 - `list_unfinished()` 的每一项多带 `release_basis`。
 
 `src/api/routers/email.py`：新增 `POST /api/email/send/cancel-releases`（`verify_cf_access`，主进程用本地令牌调，`frontend/src/electron/main/daemon_api.ts:59`），请求 `{ reason: 'app_quit' }`，返回 `{ cancelled: number }`；`GET /api/email/send` 每项多带 `release_basis`（`:1590-1611`）。
 
-`frontend/src/electron/main/quit_drain.ts`：在查还没有结果的信之前，先调撤回接口；失败时重试一次（同样的 3 秒超时），再失败就放弃并且**不进入等待循环**（直接往下停后台，被放行的行由下次启动的 `recover()` 撤回，人批准的行照现状下次启动补发）。这和现状「查不到就当没有」一致（`quit_drain.ts:29-40`）。成功时只等 `release_basis === 'human'` 的行。
+`frontend/src/electron/main/quit_drain.ts`：在查还没有结果的信之前，先调撤回接口；失败时重试一次（同样的 3 秒超时），再失败就放弃并且**不进入等待循环**（直接往下停后台，被放行的行由下次启动的 `recover()` 撤回，人批准的行照现状下次启动补发）。这和现状「查不到就当没有」一致（`quit_drain.ts:29-40`）。成功时等 `release_basis === 'human'` 的行，加上任何已经在 `sending` 的行（不论来源）；还在 `pending` 的被放行行不等。
 
 ### 10.5 撤销的入口和通知
 

@@ -37,6 +37,7 @@ const PINNED_PUBLISHER_FILES: Record<string, number> = {
   'mail/sync_store.py': 3, // email.synced/failed/dead_letter + folder.changed
   'mail/new_watcher_reconcile.py': 2, // email.new + email.flag_changed + email.synced (Wave 2.3A 拆入 reconcile)
   'services/mail_write.py': 3, // flag/pin/synced + folder.changed
+  'services/scheduled_send.py': 3, // email.send.completed/failed/cancelled
   'sync/outbox.py': 3, // enqueued/done + failed/dead_letter (变量三元)
   'sync/job_worker.py': 3, // running/progress + done/failed (变量三元)
   'api/routers/jobs.py': 1, // job.enqueued

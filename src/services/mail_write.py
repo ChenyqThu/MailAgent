@@ -2953,7 +2953,13 @@ class MailWriteService:
         return draft, warnings
 
     def schedule_send(
-        self, request: "ComposeRequest", *, actor: Actor, delay_seconds: int
+        self,
+        request: "ComposeRequest",
+        *,
+        actor: Actor,
+        delay_seconds: int,
+        release_basis: str = "human",
+        release_hit_id: Optional[int] = None,
     ) -> "ScheduledSend":
         """延迟发送 (撤销发送): 校验通过后排进 ``email_scheduled_send``, 到点才真正发出。
 
@@ -2967,7 +2973,11 @@ class MailWriteService:
         if not (draft.to or draft.cc or draft.bcc):
             raise ServiceInvalidArgError("没有收件人，无法发送")
         return ScheduledSendStore(self._ctx.config.sync_store_db_path).enqueue(
-            request, delay_seconds=delay_seconds, now=time.time()
+            request,
+            delay_seconds=delay_seconds,
+            now=time.time(),
+            release_basis=release_basis,
+            release_hit_id=release_hit_id,
         )
 
     def cancel_scheduled_send(

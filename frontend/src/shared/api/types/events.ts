@@ -18,6 +18,8 @@ export const SSE_EVENT_TYPES = [
   // 撤销发送（v77）：排队的信到点发出 / 发送失败
   'email.send.completed',
   'email.send.failed',
+  // 被规则或授权放行的排队信被系统撤回（v82）；人点撤销不发
+  'email.send.cancelled',
   // outbox 派发
   'outbox.enqueued',
   'outbox.done',

@@ -10,6 +10,12 @@
 
 进程退出时还没到点的行留在 pending, 下次进程启动立刻补发。启动时卡在 sending 的行
 (上个进程发到一半被杀) 不重发: 信可能已经发出, 标 failed 并提示用户去「已发送」确认。
+
+``release_basis`` 区分两种语义 (阶段 4 契约 10.3): ``human`` 是人亲手批准的发送, 照上面
+的规矩走; ``rule`` / ``task_grant`` 是被规则或授权放行的发送, 进程启动、应用退出、到点后
+超过 ``STALE_GRACE_SECONDS`` 秒还没被认领、规则或授权被撤销时一律撤回不发 (系统撤回),
+每撤回一行发一条 ``email.send.cancelled`` 和一条通知。系统撤回和认领一样是
+``WHERE status='pending'`` 的条件更新。
 """
 
 from __future__ import annotations
@@ -29,9 +35,17 @@ from loguru import logger
 
 from src.events.publisher import safe_publish
 from src.notify.center import NotifyCenter
-from src.services.errors import ServiceError, ServiceNotFoundError
+from src.services.errors import (
+    ServiceError,
+    ServiceInvalidArgError,
+    ServiceNotFoundError,
+)
 from src.services.guards import Actor
 from src.services.mail_write import ComposeRequest, MailWriteService
+from src.standing_rules.models import (
+    SCHEDULED_SEND_RELEASE_BASES,
+    STALE_GRACE_SECONDS,
+)
 
 if TYPE_CHECKING:
     from src.config import Config
@@ -76,6 +90,9 @@ class ScheduledSend:
     error_message: Optional[str]
     created_at: float
     updated_at: float
+    release_basis: str = "human"
+    release_hit_id: Optional[int] = None
+    cancel_reason: Optional[str] = None
 
     def request(self) -> ComposeRequest:
         return ComposeRequest(**json.loads(self.request_json))
@@ -93,6 +110,9 @@ def _from_row(row: sqlite3.Row) -> ScheduledSend:
         error_message=row["error_message"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        release_basis=row["release_basis"],
+        release_hit_id=row["release_hit_id"],
+        cancel_reason=row["cancel_reason"],
     )
 
 
@@ -122,8 +142,27 @@ class ScheduledSendStore:
             conn.close()
 
     def enqueue(
-        self, request: ComposeRequest, *, delay_seconds: int, now: float
+        self,
+        request: ComposeRequest,
+        *,
+        delay_seconds: int,
+        now: float,
+        release_basis: str = "human",
+        release_hit_id: Optional[int] = None,
+        conn: Optional[sqlite3.Connection] = None,
     ) -> ScheduledSend:
+        """排一行 pending。带 ``conn`` 时写进调用方的事务, 不自己开事务、不提交。
+
+        ``delay_seconds`` 不受 ``MAX_DELAY_SECONDS`` 约束: 那个上限只管请求里传来的秒数,
+        放行窗口由服务端从设置读出直接交到这里。
+        """
+        if release_basis not in SCHEDULED_SEND_RELEASE_BASES:
+            raise ServiceInvalidArgError(f"未知的 release_basis: {release_basis!r}")
+        # 被放行的行必须能追溯到放行它的命中记录; 人批准的行不挂命中记录。
+        if (release_basis == "human") != (release_hit_id is None):
+            raise ServiceInvalidArgError(
+                "release_hit_id 只能且必须在 release_basis 不是 human 时提供"
+            )
         item = ScheduledSend(
             schedule_id=str(uuid.uuid4()),
             internal_id=request.internal_id,
@@ -135,22 +174,34 @@ class ScheduledSendStore:
             error_message=None,
             created_at=now,
             updated_at=now,
+            release_basis=release_basis,
+            release_hit_id=release_hit_id,
         )
-        with self._transaction() as conn:
-            conn.execute(
-                "INSERT INTO email_scheduled_send "
-                "(schedule_id, internal_id, request_json, send_at, status, "
-                " created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
-                (
-                    item.schedule_id,
-                    item.internal_id,
-                    item.request_json,
-                    item.send_at,
-                    item.created_at,
-                    item.updated_at,
-                ),
-            )
+        if conn is not None:
+            self._insert(conn, item)
+        else:
+            with self._transaction() as own:
+                self._insert(own, item)
         return item
+
+    @staticmethod
+    def _insert(conn: sqlite3.Connection, item: ScheduledSend) -> None:
+        conn.execute(
+            "INSERT INTO email_scheduled_send "
+            "(schedule_id, internal_id, request_json, send_at, status, "
+            " created_at, updated_at, release_basis, release_hit_id) "
+            "VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
+            (
+                item.schedule_id,
+                item.internal_id,
+                item.request_json,
+                item.send_at,
+                item.created_at,
+                item.updated_at,
+                item.release_basis,
+                item.release_hit_id,
+            ),
+        )
 
     def get(self, schedule_id: str) -> Optional[ScheduledSend]:
         conn = self._connect()
@@ -187,7 +238,8 @@ class ScheduledSendStore:
         """
         with self._transaction() as conn:
             row = conn.execute(
-                "UPDATE email_scheduled_send SET status = 'cancelled', updated_at = ? "
+                "UPDATE email_scheduled_send "
+                "SET status = 'cancelled', cancel_reason = 'user', updated_at = ? "
                 "WHERE schedule_id = ? AND status = 'pending' RETURNING *",
                 (now, schedule_id),
             ).fetchone()
@@ -209,8 +261,18 @@ class ScheduledSendStore:
             )
         return item
 
-    def claim_due(self, *, now: float) -> Optional[ScheduledSend]:
-        """认领最早到期的一行 (pending → sending)。没有到期的行返回 None。"""
+    def claim_due(
+        self,
+        *,
+        now: float,
+        stale_out: Optional[list[ScheduledSend]] = None,
+    ) -> Optional[ScheduledSend]:
+        """认领最早到期的一行 (pending → sending)。没有到期的行返回 None。
+
+        认领之前, 同一个事务里先把到点超过 ``STALE_GRACE_SECONDS`` 秒的被放行行撤回
+        (原因 ``stale``)。撤回的行追加进 ``stale_out``, 由调用方在提交之后报告 —— 通知要
+        另开连接写同一个库, 在这个事务里写会等自己的写锁。
+        """
         # 轮询每秒来一次, 绝大多数时候没有到期的行: 先只读看一眼, 不去抢写锁
         # (同一个库上还有同步进程在写)。
         conn = self._connect()
@@ -225,6 +287,13 @@ class ScheduledSendStore:
         if due is None:
             return None
         with self._transaction() as conn:
+            stale = _cancel_pending_releases(
+                conn,
+                reason="stale",
+                now=now,
+                extra_sql=" AND send_at + ? < ?",
+                params=(STALE_GRACE_SECONDS, now),
+            )
             row = conn.execute(
                 "UPDATE email_scheduled_send SET status = 'sending', updated_at = ? "
                 "WHERE status = 'pending' AND schedule_id = ("
@@ -234,7 +303,21 @@ class ScheduledSendStore:
                 ") RETURNING *",
                 (now, now),
             ).fetchone()
+        if stale_out is not None:
+            stale_out.extend(stale)
         return _from_row(row) if row else None
+
+    def cancel_all_pending_releases(
+        self, *, reason: str, now: float
+    ) -> list[ScheduledSend]:
+        """撤回全部还在 pending 的被放行行 (进程启动 ``restart``、应用退出 ``app_quit``)。
+
+        人批准的行不动。返回撤回的行; 报告由调用方在之后调 ``report_cancelled_releases``。
+        """
+        if reason not in ("restart", "app_quit"):
+            raise ValueError(f"cancel_all_pending_releases: bad reason {reason!r}")
+        with self._transaction() as conn:
+            return _cancel_pending_releases(conn, reason=reason, now=now)
 
     def mark_sent(
         self, schedule_id: str, result: dict[str, Any], *, now: float
@@ -282,6 +365,123 @@ class ScheduledSendStore:
             )
 
 
+def _cancel_pending_releases(
+    conn: sqlite3.Connection,
+    *,
+    reason: str,
+    now: float,
+    extra_sql: str = "",
+    params: tuple[Any, ...] = (),
+) -> list[ScheduledSend]:
+    """系统撤回: 只动 pending 且不是人批准的行, 和认领一样是条件更新, 同一行只有一方成功。"""
+    rows = conn.execute(
+        "UPDATE email_scheduled_send "
+        "SET status = 'cancelled', cancel_reason = ?, updated_at = ? "
+        "WHERE status = 'pending' AND release_basis <> 'human'"
+        f"{extra_sql} RETURNING *",
+        (reason, now, *params),
+    ).fetchall()
+    return [_from_row(row) for row in rows]
+
+
+_HIT_ID_BATCH = 500
+
+
+def cancel_pending_releases(
+    conn: sqlite3.Connection, hit_ids: list[int], reason: str, now: float
+) -> list[ScheduledSend]:
+    """撤回这些命中记录放行、还在 pending 的行 (撤销规则 ``rule_revoked``、撤销授权
+    ``grant_revoked``)。
+
+    用调用方的连接和事务, 调用方回滚时撤回一起回滚。已在 sending / sent 的行不动。
+    返回撤回的行; 调用方提交之后调 ``report_cancelled_releases`` 发事件和通知。
+    """
+    if reason not in ("rule_revoked", "grant_revoked"):
+        raise ValueError(f"cancel_pending_releases: bad reason {reason!r}")
+    cancelled: list[ScheduledSend] = []
+    # 分批: 一次塞进上千个编号会超过 SQLite 的变量上限 (旧版缺省 999)。
+    for start in range(0, len(hit_ids), _HIT_ID_BATCH):
+        batch = hit_ids[start : start + _HIT_ID_BATCH]
+        placeholders = ", ".join("?" for _ in batch)
+        cancelled += _cancel_pending_releases(
+            conn,
+            reason=reason,
+            now=now,
+            extra_sql=f" AND release_hit_id IN ({placeholders})",
+            params=tuple(batch),
+        )
+    return cancelled
+
+
+#: 系统撤回的原因文案 (通知正文)。
+_CANCEL_REASON_TEXT = {
+    "rule_revoked": "放行它的规则已撤销",
+    "grant_revoked": "放行它的本任务内授权已撤销",
+    "restart": "后台重启时还没到点",
+    "app_quit": "应用退出时还没到点",
+    "stale": "到点后没能及时发出",
+}
+_NOTIFY_MAX_RECIPIENTS = 5
+
+
+def _recipients(item: ScheduledSend) -> list[str]:
+    request = json.loads(item.request_json)
+    return [
+        addr.strip()
+        for field in ("to", "cc", "bcc")
+        for addr in (request.get(field) or "").split(",")
+        if addr.strip()
+    ]
+
+
+def report_cancelled_releases(db_path: str, items: list[ScheduledSend]) -> None:
+    """系统撤回之后 (事务已提交) 逐行发 ``email.send.cancelled`` 和一条通知。
+
+    通知正文只写收件人和原因, 不写主题和正文; 日志只写编号和原因代码。事件或通知
+    失败不影响撤回本身。
+    """
+    for item in items:
+        logger.info(
+            f"[scheduled-send] {item.schedule_id} release cancelled "
+            f"(internal_id={item.internal_id}, reason={item.cancel_reason})"
+        )
+        safe_publish(
+            "email.send.cancelled",
+            internal_id=_event_internal_id(item.internal_id),
+            data={
+                "schedule_id": item.schedule_id,
+                "internal_id": item.internal_id,
+                "cancel_reason": item.cancel_reason,
+            },
+            source="scheduled-send",
+        )
+        try:
+            recipients = _recipients(item)
+            shown = "、".join(recipients[:_NOTIFY_MAX_RECIPIENTS])
+            if len(recipients) > _NOTIFY_MAX_RECIPIENTS:
+                shown += f" 等 {len(recipients)} 个收件人"
+            reason = _CANCEL_REASON_TEXT.get(item.cancel_reason or "", "已撤回")
+            NotifyCenter(db_path).publish(
+                category="system",
+                source="standing_rule",
+                title="按规则排队的信没有发出",
+                body=f"收件人：{shown}。原因：{reason}。",
+                severity="warn",
+                dedupe_key=f"standing_release_cancelled:{item.schedule_id}",
+                payload={
+                    "schedule_id": item.schedule_id,
+                    "internal_id": item.internal_id,
+                    "release_hit_id": item.release_hit_id,
+                    "cancel_reason": item.cancel_reason,
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 — 通知落库失败不影响撤回本身
+            logger.warning(
+                f"[scheduled-send] notify failed for {item.schedule_id}: "
+                f"{type(exc).__name__}"
+            )
+
+
 def _event_internal_id(internal_id: int) -> Optional[int]:
     """写全新邮件没有对应的邮件行 (哨兵 -1), 事件信封里不带 internal_id。"""
     return internal_id if internal_id >= 0 else None
@@ -307,7 +507,11 @@ class ScheduledSendWorker:
         return Path(self._store.db_path).is_file()
 
     def recover(self) -> None:
-        """进程启动时跑一次: 上个进程发到一半的行标为结果未知, 清掉过期的已结束行。"""
+        """进程启动时跑一次: 上个进程发到一半的行标为结果未知, 被放行还没发的行撤回,
+        清掉过期的已结束行。
+
+        必须在本进程第一次认领之前跑完 (``run`` 保证: 这里抛错时这一轮不认领)。
+        """
         if not self._db_exists():
             return
         now = self._clock()
@@ -317,6 +521,8 @@ class ScheduledSendWorker:
                 f"(internal_id={item.internal_id}); marked failed, not resending"
             )
             self._report_failure(item)
+        cancelled = self._store.cancel_all_pending_releases(reason="restart", now=now)
+        report_cancelled_releases(self._store.db_path, cancelled)
         self._store.purge_finished(before=now - _FINISHED_RETENTION_SEC)
 
     def run_due_once(self) -> int:
@@ -325,7 +531,9 @@ class ScheduledSendWorker:
             return 0
         handled = 0
         while True:
-            item = self._store.claim_due(now=self._clock())
+            stale: list[ScheduledSend] = []
+            item = self._store.claim_due(now=self._clock(), stale_out=stale)
+            report_cancelled_releases(self._store.db_path, stale)
             if item is None:
                 return handled
             self._send(item)

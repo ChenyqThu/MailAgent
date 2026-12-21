@@ -363,11 +363,13 @@ def test_unfinished_list_covers_waiting_and_sending_only(client, ctx, store):
             "schedule_id": sending["schedule_id"],
             "status": "sending",
             "send_at": sending["send_at"],
+            "release_basis": "human",
         },
         {
             "schedule_id": waiting["schedule_id"],
             "status": "pending",
             "send_at": waiting["send_at"],
+            "release_basis": "human",
         },
     ]
 

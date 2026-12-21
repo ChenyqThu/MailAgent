@@ -95,6 +95,7 @@ from src.services.scheduled_send import (
     ScheduledSend,
     ScheduledSendStateError,
     ScheduledSendStore,
+    report_cancelled_releases,
 )
 
 if TYPE_CHECKING:
@@ -1581,6 +1582,39 @@ async def cancel_scheduled_send(request: Request, schedule_id: str):
     )
 
 
+@router.post(
+    "/send/cancel-releases",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[dict[str, Any]],
+    response_model_exclude_unset=True,
+)
+async def cancel_released_sends(
+    request: Request,
+    body: Optional[dict[str, Any]] = None,
+):
+    """撤回全部被规则或授权放行、还在排队的信。主进程退出前调, 之后只等人批准的信发完。
+
+    body = ``{reason: 'app_quit'}``, 只接受这一个原因。人批准的行不动。
+    data = ``{cancelled: n}``, 没有可撤回的行时 n = 0。
+    """
+    reason = (body or {}).get("reason")
+    if reason != "app_quit":
+        raise APIError(
+            "E_INVALID_ARG", f"reason must be 'app_quit', got {reason!r}", source="cli"
+        )
+    db_path = get_service_ctx().config.sync_store_db_path
+
+    def _cancel() -> int:
+        cancelled = ScheduledSendStore(db_path).cancel_all_pending_releases(
+            reason=reason, now=_time.time()
+        )
+        report_cancelled_releases(db_path, cancelled)
+        return len(cancelled)
+
+    count = await asyncio.to_thread(_cancel)
+    return success_payload({"cancelled": count}, request=request, source="sqlite")
+
+
 @router.get(
     "/send",
     dependencies=[Depends(verify_cf_access)],
@@ -1590,7 +1624,8 @@ async def cancel_scheduled_send(request: Request, schedule_id: str):
 async def list_unfinished_sends(request: Request):
     """还没有结果的延迟发送 (pending / sending)。主进程退出前查它, 等这些信发完再停后台。
 
-    data = {items: [{schedule_id, status, send_at}]}, 按到点先后, 不含收件人和正文。
+    data = {items: [{schedule_id, status, send_at, release_basis}]}, 按到点先后, 不含收件人
+    和正文。``release_basis`` 是 ``human`` 的才是人批准的信, 退出时主进程只等这些。
     """
     store = ScheduledSendStore(get_service_ctx().config.sync_store_db_path)
     items = await asyncio.to_thread(store.list_unfinished)
@@ -1601,6 +1636,7 @@ async def list_unfinished_sends(request: Request):
                     "schedule_id": item.schedule_id,
                     "status": item.status,
                     "send_at": _iso_utc(item.send_at),
+                    "release_basis": item.release_basis,
                 }
                 for item in items
             ]
