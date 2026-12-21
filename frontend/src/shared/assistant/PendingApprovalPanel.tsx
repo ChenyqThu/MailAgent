@@ -61,6 +61,7 @@ import {
   type PendingApprovalInfo
 } from '@shared/assistant/approvalRecordClient'
 import { ReportIcon } from '@shared/components/agents/primitives'
+import { ruleCoversCall } from '@shared/assistant/rules/decision'
 import { recipientsFromInput } from '@shared/assistant/rules/recipients'
 import { RuleFromCardSheet } from '@shared/assistant/rules/RuleFromCardSheet'
 import type { ToolApprovalPrefsPayload } from '@shared/api/types'
@@ -348,17 +349,21 @@ export function PendingApprovalPanel({
         throw new Error(res.error ?? t('agents.custom.runs.decideFailed'))
       }
       if (res.ok) {
-        setDecided({
-          approvalId: pending.approvalId,
-          toolName: pending.toolName,
-          agentId: pending.agentId,
-          sessionId: decideSessionId,
-          recipients: recipientsFromInput({
-            ...(pending.input as Record<string, unknown> | null),
-            ...editedOverlay(rows, editValues)
-          }),
-          decision: decision === 'approve' ? 'approved' : 'rejected'
-        })
+        const input = {
+          ...(pending.input as Record<string, unknown> | null),
+          ...editedOverlay(rows, editValues)
+        }
+        // 规则管不到这次调用（电脑操作停在提交前）时不留入口。
+        if (ruleCoversCall(pending.toolName, input)) {
+          setDecided({
+            approvalId: pending.approvalId,
+            toolName: pending.toolName,
+            agentId: pending.agentId,
+            sessionId: decideSessionId,
+            recipients: recipientsFromInput(input),
+            decision: decision === 'approve' ? 'approved' : 'rejected'
+          })
+        }
         for (const { title, error } of notRemembered)
           toastFailure({ title, error, t, detail: null })
       }

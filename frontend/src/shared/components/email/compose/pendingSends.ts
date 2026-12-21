@@ -3,6 +3,8 @@
 //   · 到点就收掉这条提示。悬停会让提示暂停计时，后台不会跟着等；
 //   · 结果从 email.send.completed / failed 事件得知，事件没到时自己去查；
 //   · 发送失败时可以重新打开。
+// 按规则或「本任务内」授权放行的信排队更久（放行窗口）：提示上的秒数和「撤销」按那一行实际
+// 到点的时刻算。
 // 排上队的信连同内容按排队 id 记在 localStorage 里，发出、撤回后放回撰写窗口、或失败后被重新
 // 打开时才清掉。发出它的窗口关了、应用退出过都不丢：主窗口收到失败事件、或启动和事件流重新
 // 连上时向后台核对出失败，照样提示并能重新打开；核对出已经发出的只清掉记录。
@@ -343,10 +345,19 @@ async function pollResult(send: PendingSend, left: number): Promise<void> {
   }
 }
 
-export function trackScheduledSend(scheduled: ScheduledSend, sent: SentCompose): void {
+/**
+ * `releasedDueAt`：这封是按规则或「本任务内」授权放行的，传它实际到点的时刻。放行窗口由后台
+ * 定（30 到 300 秒），提示和撤销入口跟着它走；不传就是人批准的发送，固定 10 秒。
+ */
+export function trackScheduledSend(
+  scheduled: ScheduledSend,
+  sent: SentCompose,
+  releasedDueAt?: number
+): void {
   // AI 代发的卡片重新挂载时会再报一次同一封。
   if (pendingSends.has(scheduled.schedule_id) || settledIds.has(scheduled.schedule_id)) return
-  const windowMs = SEND_UNDO_SECONDS * 1000
+  const windowMs =
+    releasedDueAt === undefined ? SEND_UNDO_SECONDS * 1000 : releasedDueAt - Date.now()
   const send: PendingSend = {
     ...sent,
     scheduleId: scheduled.schedule_id,
@@ -362,7 +373,8 @@ export function trackScheduledSend(scheduled: ScheduledSend, sent: SentCompose):
     closeToast(send)
     send.timer = setTimeout(() => void pollResult(send, MAX_POLLS), POLL_MS)
   }, windowMs)
-  offerSendUndo(send)
+  // 被放行的信登记时可能已经到点：不再给撤销，上面的计时照常去查结果。
+  if (windowMs > 0) offerSendUndo(send)
 }
 
 /** 撤回一封还在撤销窗口里的信，和点提示里的「撤销」相同。窗口已过、或不是本窗口排的，返回 false。 */

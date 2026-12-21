@@ -21,6 +21,7 @@ import {
   type CardParam
 } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { useChatComposerControls } from '../../components/composerControlsContext'
 import { ruleDecisionOf } from '../../rules/decision'
 import { RuleFromCardSheet } from '../../rules/RuleFromCardSheet'
 
@@ -38,6 +39,8 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
   const { t } = useTranslation()
   const phase = deriveCardPhase(props)
   const data = propsOf(args, result)
+  // 「以后这类……」的预览凭对话面提供的会话编号给出事项范围。
+  const sessionId = useChatComposerControls()?.sessionId
 
   const [body, setBody] = useState(data.bodyMarkdown)
   const [edited, setEdited] = useState(false)
@@ -305,6 +308,7 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
         toolName="teams_prepare_send"
         toolCallId={toolCallId}
         decision={ruleDecisionOf(phase, props.approval)}
+        sessionId={sessionId}
       />
     </CardFrame>
   )

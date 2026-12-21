@@ -22,6 +22,8 @@ vi.mock('@shared/api/standingRules', () => ({
 vi.mock('@shared/api/assistant', () => ({ getProactiveSettings: api.getProactiveSettings }))
 
 import i18n from '@shared/i18n'
+import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
+import type { ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import { SendApprovalCard } from '@shared/assistant/tools/mail/SendApprovalCard'
 import { TeamsSendApprovalCard } from '@shared/assistant/tools/teams/TeamsSendApprovalCard'
 import { __resetPendingSends } from '@shared/components/email/compose/pendingSends'
@@ -87,6 +89,43 @@ function teamsProps(over: Partial<ToolCallMessagePartProps>): ToolCallMessagePar
 function wrap(node: React.ReactElement): React.ReactElement {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return <QueryClientProvider client={qc}>{node}</QueryClientProvider>
+}
+
+/** 对话面把自己的会话编号放在撰写控制里；这里只用到这一项。 */
+function inSession(sessionId: number, node: React.ReactElement): React.ReactElement {
+  const controls: ChatComposerControls = {
+    model: null,
+    availableModels: [],
+    onModelChange: vi.fn(),
+    modelPickerDisabled: false,
+    mentions: [],
+    onAddMention: vi.fn(),
+    onRemoveMention: vi.fn(),
+    agentMentions: [],
+    onAddAgentMention: vi.fn(),
+    onRemoveAgentMention: vi.fn(),
+    attachments: [],
+    onAddAttachment: vi.fn(),
+    onRemoveAttachment: vi.fn(),
+    sessionId
+  }
+  return wrap(<ChatComposerControlsProvider value={controls}>{node}</ChatComposerControlsProvider>)
+}
+
+const MATTER_SCOPE = {
+  scope_kind: 'matter',
+  scope_matter_id: 7,
+  scope_matter_public_id: 'mt_7',
+  scope_agent_id: null
+}
+
+/** 同后端：只有请求带着挂在事项上的会话编号，预览才多给事项范围。 */
+function previewBySession(over: Record<string, unknown>): void {
+  api.previewStandingRule.mockImplementation(async (body: { session_id?: number }) => ({
+    ...PREVIEW,
+    ...over,
+    scopes: body.session_id === 9 ? [...PREVIEW.scopes, MATTER_SCOPE] : PREVIEW.scopes
+  }))
 }
 
 beforeEach(() => {
@@ -312,5 +351,112 @@ describe('Teams 发送卡', () => {
       )
     )
     expect(screen.getByTestId('rule-from-card-entry')).toBeTruthy()
+  })
+})
+
+describe('会话编号（对话面提供时）', () => {
+  const approvedMail = (): React.ReactElement => (
+    <SendApprovalCard
+      {...mailProps({ approval: { id: 'apr-1', approved: true }, status: { type: 'running' } })}
+    />
+  )
+  const approvedTeams = (): React.ReactElement => (
+    <TeamsSendApprovalCard
+      {...teamsProps({
+        status: { type: 'complete' },
+        approval: { id: 'apr-1', approved: true },
+        result: { sent: true }
+      })}
+    />
+  )
+
+  test('邮件发送卡：预览请求带会话编号，仍然没有主题和正文', async () => {
+    render(inSession(9, approvedMail()))
+    fireEvent.click(screen.getByTestId('rule-from-card-entry'))
+    await waitFor(() => expect(api.previewStandingRule).toHaveBeenCalled())
+    const body = api.previewStandingRule.mock.calls[0]![0] as Record<string, unknown>
+    expect(body).toEqual({
+      tool_name: 'email_prepare_send',
+      recipients: ['model@example.test'],
+      session_id: 9
+    })
+    expect(JSON.stringify(body)).not.toMatch(/SUBJECT-MARK|BODY-MARK/)
+  })
+
+  test('Teams 发送卡：预览请求带会话编号', async () => {
+    render(inSession(9, approvedTeams()))
+    fireEvent.click(screen.getByTestId('rule-from-card-entry'))
+    await waitFor(() => expect(api.previewStandingRule).toHaveBeenCalled())
+    expect(api.previewStandingRule.mock.calls[0]![0]).toEqual({
+      tool_name: 'teams_prepare_send',
+      session_id: 9
+    })
+  })
+
+  test('邮件发送卡：能建事项范围的「先问我」规则', async () => {
+    previewBySession({})
+    render(inSession(9, approvedMail()))
+    fireEvent.click(screen.getByTestId('rule-from-card-entry'))
+    fireEvent.click(await screen.findByRole('radio', { name: '先问我' }))
+    fireEvent.click(screen.getByRole('radio', { name: '当前对话所在的事项' }))
+    fireEvent.click(screen.getByRole('button', { name: '建立' }))
+    await waitFor(() => expect(api.createStandingRule).toHaveBeenCalled())
+    expect(api.createStandingRule.mock.calls[0]![0]).toMatchObject({
+      level: 'ask',
+      scope_kind: 'matter',
+      scope_matter_id: 7,
+      created_ref: 'tc-mail-1'
+    })
+  })
+
+  test('Teams 发送卡：能建事项范围的「不做」规则', async () => {
+    previewBySession({ action_class: 'teams.send' })
+    render(inSession(9, approvedTeams()))
+    fireEvent.click(screen.getByTestId('rule-from-card-entry'))
+    fireEvent.click(await screen.findByRole('radio', { name: '不做' }))
+    fireEvent.click(screen.getByRole('radio', { name: '当前对话所在的事项' }))
+    fireEvent.click(screen.getByRole('button', { name: '建立' }))
+    await waitFor(() => expect(api.createStandingRule).toHaveBeenCalled())
+    expect(api.createStandingRule.mock.calls[0]![0]).toMatchObject({
+      action_class: 'teams.send',
+      level: 'deny',
+      scope_kind: 'matter',
+      scope_matter_id: 7
+    })
+  })
+
+  test.each([
+    ['不问直接做', 'allow'],
+    ['通常不问', 'allow_if']
+  ])(
+    '邮件发送卡：先选事项范围再改选「%s」，范围回到全局，建出的是全局规则',
+    async (name, level) => {
+      previewBySession({
+        action_class: 'email.send.internal',
+        levels: ['deny', 'ask', 'allow', 'allow_if'],
+        suggested_recipients: ['model@example.test']
+      })
+      render(inSession(9, approvedMail()))
+      fireEvent.click(screen.getByTestId('rule-from-card-entry'))
+      fireEvent.click(await screen.findByRole('radio', { name: '不做' }))
+      fireEvent.click(screen.getByRole('radio', { name: '当前对话所在的事项' }))
+      fireEvent.click(screen.getByRole('radio', { name }))
+      expect(screen.queryByRole('radiogroup', { name: '适用范围' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '建立' }))
+      await waitFor(() => expect(api.createStandingRule).toHaveBeenCalled())
+      expect(api.createStandingRule.mock.calls[0]![0]).toMatchObject({
+        level,
+        scope_kind: 'global',
+        scope_matter_id: null
+      })
+    }
+  )
+
+  test('不在对话里（没有会话编号）时预览只给全局范围，没有范围选项', async () => {
+    previewBySession({})
+    render(wrap(approvedMail()))
+    fireEvent.click(screen.getByTestId('rule-from-card-entry'))
+    fireEvent.click(await screen.findByRole('radio', { name: '先问我' }))
+    expect(screen.queryByRole('radiogroup', { name: '适用范围' })).toBeNull()
   })
 })

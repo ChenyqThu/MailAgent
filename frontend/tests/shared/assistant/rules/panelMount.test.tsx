@@ -235,3 +235,87 @@ describe('PendingApprovalPanel — 以后这类……', () => {
     expect(screen.queryByTestId('rule-from-card-entry')).toBeNull()
   })
 })
+
+describe('PendingApprovalPanel — 电脑操作只在规则管得到这次调用时出入口', () => {
+  const computerUse = (input: unknown): PendingApprovalInfo => ({
+    ...HIT,
+    approvalId: 'ap_cu',
+    toolName: 'computer_use_run',
+    inputPreview: 'computer_use_run',
+    destructive: false,
+    input
+  })
+
+  test.each([['批准'], ['拒绝']])(
+    '模型显式不停在提交前（会在网页上提交）：%s之后出现入口',
+    async (action) => {
+      pendingThenGone(computerUse({ goal: '提交报名表', stop_before_submit: false }))
+      withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+      fireEvent.click(await screen.findByRole('button', { name: action }))
+      if (action === '拒绝')
+        fireEvent.click(await screen.findByRole('button', { name: '确认拒绝' }))
+      fireEvent.click(await screen.findByTestId('rule-from-card-entry'))
+      await waitFor(() => expect(api.previewStandingRule).toHaveBeenCalled())
+      expect(api.previewStandingRule.mock.calls[0]![0]).toEqual({
+        tool_name: 'computer_use_run',
+        session_id: 9
+      })
+    }
+  )
+
+  test.each([
+    ['没传这个参数', { goal: '填好表单' }],
+    ['显式停在提交前', { goal: '填好表单', stop_before_submit: true }],
+    ['参数不是布尔值', { goal: '填好表单', stop_before_submit: 'false' }],
+    ['读不到输入', null]
+  ])('停在提交前（%s）：决定之后没有入口，也不调预览', async (_label, input) => {
+    pendingThenGone(computerUse(input))
+    const onDecided = vi.fn()
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={onDecided} />)
+    fireEvent.click(await screen.findByRole('button', { name: '批准' }))
+    await waitFor(() => expect(onDecided).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '批准' })).toBeNull())
+    expect(screen.queryByTestId('rule-from-card-entry')).toBeNull()
+    expect(api.previewStandingRule).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['最初停在提交前，后来改成会提交：出入口', true, false, true],
+    ['最初会提交，后来改成停在提交前：不出入口', false, true, false]
+  ])('按人决定那一刻生效的输入判，%s', async (_label, first, atDecision, shown) => {
+    let stopBeforeSubmit = first
+    let decided = false
+    mockPostDecide.mockImplementation(async () => {
+      decided = true
+      return { ok: true, status: 'completed' }
+    })
+    mockFetchPending.mockImplementation(async () =>
+      decided ? null : computerUse({ goal: '填好表单', stop_before_submit: stopBeforeSubmit })
+    )
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const onDecided = vi.fn()
+    const panel = (refreshKey: number): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <PendingApprovalPanel sessionId={9} refreshKey={refreshKey} onDecided={onDecided} />
+      </QueryClientProvider>
+    )
+    const view = render(panel(0))
+    await screen.findByRole('button', { name: '批准' })
+    // 同一次审批的参数在决定之前被改过：再读到的是改后的生效输入
+    stopBeforeSubmit = atDecision
+    view.rerender(panel(1))
+    await waitFor(() => expect(mockFetchPending).toHaveBeenCalledTimes(2))
+    fireEvent.click(await screen.findByRole('button', { name: '批准' }))
+    await waitFor(() => expect(onDecided).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '批准' })).toBeNull())
+    if (shown) expect(await screen.findByTestId('rule-from-card-entry')).toBeTruthy()
+    else expect(screen.queryByTestId('rule-from-card-entry')).toBeNull()
+  })
+
+  test('别的工具带着同名参数不受影响', async () => {
+    pendingThenGone({ ...HIT, input: { event_id: 'evt-1', stop_before_submit: true } })
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: '批准' }))
+    expect(await screen.findByTestId('rule-from-card-entry')).toBeTruthy()
+  })
+})

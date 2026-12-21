@@ -37,6 +37,7 @@ import {
   type CardPill
 } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { useChatComposerControls } from '../../components/composerControlsContext'
 import { ruleDecisionOf } from '../../rules/decision'
 import { mergeRecipients } from '../../rules/recipients'
 import { RuleFromCardSheet } from '../../rules/RuleFromCardSheet'
@@ -196,7 +197,9 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const onReject = (reason?: string): Promise<void> =>
     respondToApproval({ approved: false, reason })
 
-  // 「以后这类……」入口：收件人用实际发出的（做完后取结果回显，其余取卡上编辑后的）。
+  // 「以后这类……」入口：收件人用实际发出的（做完后取结果回显，其余取卡上编辑后的）；
+  // 会话编号取对话面提供的那个，预览凭它给出事项范围。
+  const sessionId = useChatComposerControls()?.sessionId
   const ruleEntry = (
     <RuleFromCardSheet
       toolName="email_prepare_send"
@@ -207,6 +210,7 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           ? mergeRecipients(data.to, data.cc, data.bcc)
           : mergeRecipients(curTo, curCc, curBcc)
       }
+      sessionId={sessionId}
     />
   )
 
@@ -409,7 +413,9 @@ function QueuedSendStatus({
         },
         draftRowId: null,
         ctx
-      }
+      },
+      // 被放行的信等的是放行窗口，待发提示跟着这封实际到点的时刻走。
+      releasedBy === null ? undefined : dueAt
     )
     // 同一封只接手一次，内容以排队那一刻为准。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -500,7 +506,7 @@ function QueuedSendStatus({
               onClick={() => {
                 if (undoScheduledSend(scheduleId)) setUndoRequested(true)
                 else if (releasedBy !== null) {
-                  // 放行的信窗口比待发提示的 10 秒长：提示过期后直接向后台撤回。
+                  // 本窗口的待发提示里没有这封（例如它已经有了结果）：直接向后台撤回。
                   void ctx.api.email.cancelScheduledSend(scheduleId).then(
                     () => {
                       setUndoRequested(true)

@@ -39,7 +39,7 @@ const EXITS: Readonly<Record<string, Exit>> = {
   'shared/assistant/tools/mail/SendApprovalCard.tsx::QueuedSendStatus::email.cancelScheduledSend': {
     count: 1,
     status: 'undo',
-    note: '聊天卡撤回按规则放行的信：待发提示只管 10 秒，放行窗口更长时直接向后台撤回'
+    note: '聊天卡撤回按规则放行的信：本窗口的待发提示里没有这封时直接向后台撤回'
   },
   'shared/components/settings/rules/HitsBlock.tsx::mutationFn::email.cancelScheduledSend': {
     count: 1,

@@ -4,7 +4,7 @@
 // 「本任务内」勾选（只读查询、批准前登记意图、409 取消勾选）、授权的撤销。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
@@ -22,6 +22,7 @@ vi.mock('@shared/lib/toastFailure', () => ({ toastFailure }))
 import i18n from '@shared/i18n'
 import { SendApprovalCard } from '@shared/assistant/tools/mail/SendApprovalCard'
 import { __resetPendingSends } from '@shared/components/email/compose/pendingSends'
+import { useComposeNewStore } from '@shared/state/compose-new'
 import { useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
@@ -152,10 +153,63 @@ describe('放行标记和倒计时', () => {
     expect(screen.getByText(/10 秒后发出/)).toBeTruthy()
   })
 
-  test('放行的信超过待发提示的 10 秒后撤销：直接向后台撤回', async () => {
+  test.each([
+    ['standing_rule', 60],
+    ['task_grant', 300]
+  ])('%s 放行：待发提示写放行窗口的 %i 秒，不是 10 秒', (releasedBy, seconds) => {
+    // 秒数按剩余时间取整：把时钟定住，结果不受机器忙闲影响。
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      renderQueued(queuedResult({ released_by: releasedBy, release_hit_id: 3 }, seconds))
+      const titles = useToastStore.getState().items.map((x) => x.title)
+      expect(titles).toContain(`「报价确认结论」${seconds} 秒后发给 colleague@example.test`)
+      expect(titles.some((title) => /10 秒后发给/.test(title))).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test.each([[10], [25]])(
+    '人批准的发送（这一行 %i 秒后到点）：待发提示仍按固定的 10 秒',
+    (seconds) => {
+      renderQueued(queuedResult({}, seconds))
+      expect(useToastStore.getState().items.map((x) => x.title)).toContain(
+        '「报价确认结论」10 秒后发给 colleague@example.test'
+      )
+    }
+  )
+
+  test('放行的信第 30 秒在卡上撤销：和点待发提示的「撤销」相同，取消接口只调一次，内容放回写邮件', async () => {
+    api.email.cancelScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status: 'cancelled' })
+    useComposeNewStore.setState({ open: false })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderQueued(queuedResult({ released_by: 'standing_rule', release_hit_id: 3 }))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)))
+      expect(useToastStore.getState().items.some((x) => x.action?.kind === 'undo')).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+      await waitFor(() => expect(useComposeNewStore.getState().open).toBe(true))
+      expect(api.email.cancelScheduledSend).toHaveBeenCalledTimes(1)
+      expect(api.email.cancelScheduledSend).toHaveBeenCalledWith('sch-1')
+      expect(screen.queryByRole('button', { name: '撤销' })).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('放行的信到点之后卡才挂载：不出待发提示，卡上没有撤销', async () => {
+    api.email.getScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status: 'sent' })
+    renderQueued(queuedResult({ released_by: 'standing_rule', release_hit_id: 3 }, -5))
+    await screen.findByText(/邮件已发送/)
+    expect(useToastStore.getState().items).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: '撤销' })).toBeNull()
+    expect(api.email.cancelScheduledSend).not.toHaveBeenCalled()
+  })
+
+  test('放行的信不在本窗口的待发提示里时撤销：直接向后台撤回', async () => {
     api.email.cancelScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status: 'cancelled' })
     renderQueued(queuedResult({ released_by: 'standing_rule', release_hit_id: 3 }))
-    __resetPendingSends() // 待发提示的 10 秒已过：登记已经不在
+    __resetPendingSends() // 本窗口没有登记这封
     fireEvent.click(screen.getByRole('button', { name: '撤销' }))
     await waitFor(() => expect(api.email.cancelScheduledSend).toHaveBeenCalledWith('sch-1'))
     await waitFor(() => expect(screen.queryByRole('button', { name: '撤销' })).toBeNull())
