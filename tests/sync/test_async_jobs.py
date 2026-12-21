@@ -328,6 +328,106 @@ def test_list_agent_runs_offset_out_of_range_returns_empty(repo):
 
 
 # ============================================================
+# list_runs_awaiting_approval — 停在审批、还没有结果的运行
+# ============================================================
+
+def _run_with_result_json(repo, raw, *, status="succeeded", job_type="agent_run", target_key="a1"):
+    """入队一条运行，把 status 和 result_json 原文直接写进去（可以写坏的 JSON）。"""
+    jid, _ = repo.enqueue(job_type=job_type, target_kind="agent", target_key=target_key)
+    conn = repo._connect()
+    try:
+        conn.execute(
+            "UPDATE async_jobs SET status=?, result_json=?, finished_at=updated_at WHERE job_id=?",
+            (status, raw, jid),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jid
+
+
+def test_list_runs_awaiting_approval_has_no_row_cap(repo):
+    """最早的那条前面有 101 条别的运行、又有 101 条同样停在审批的运行，照样取得到。"""
+    paused = '{"outcome": "paused_handoff", "approval_state": "pending"}'
+    oldest = _run_with_result_json(repo, paused)
+    for _ in range(101):
+        _run_with_result_json(repo, '{"outcome": "completed"}')
+    newer = [_run_with_result_json(repo, paused) for _ in range(101)]
+
+    listed = [j.job_id for j in repo.list_runs_awaiting_approval()]
+    assert listed == newer[::-1] + [oldest]
+
+
+def test_list_runs_awaiting_approval_filters_by_job_type_and_target_key(repo):
+    paused = '{"outcome": "paused_handoff", "approval_state": "pending"}'
+    a1 = _run_with_result_json(repo, paused, target_key="a1")
+    a2 = _run_with_result_json(repo, paused, target_key="a2")
+    governance = _run_with_result_json(
+        repo, paused, job_type="contact_governance", target_key="global"
+    )
+
+    assert {j.job_id for j in repo.list_runs_awaiting_approval()} == {a1, a2}
+    assert [j.job_id for j in repo.list_runs_awaiting_approval(target_key="a2")] == [a2]
+    assert [
+        j.job_id
+        for j in repo.list_runs_awaiting_approval(
+            job_type="contact_governance", target_key="global"
+        )
+    ] == [governance]
+
+
+def test_list_runs_awaiting_approval_never_drops_a_run_the_read_state_calls_paused(repo):
+    """筛选只能比读态的「等审批或已过期」宽，不能窄：读态认的每一条都必须被取到。"""
+    from src.agents.run_state import derive_agent_run_state
+
+    results = [
+        None,
+        "{}",
+        '{"outcome": "completed"}',
+        '{"outcome": "skipped"}',
+        '{"outcome": "paused_handoff"}',
+        '{"outcome": "paused_handoff", "approval_state": "pending"}',
+        '{"outcome": "paused_handoff", "approval_state": null}',
+        '{"outcome": "paused_handoff", "approval_state": 1}',
+        '{"outcome": "paused_handoff", "approval_state": "expired"}',
+        '{"outcome": "paused_handoff", "approval_state": "approved"}',
+        '{"outcome": "paused_handoff", "approval_state": "rejected"}',
+        '["paused_handoff"]',
+        '"paused_handoff"',
+    ]
+    # Python 能解析、SQLite 的严格校验不认的写法，和两边都解析不了的写法。
+    unparsed_by_sqlite = [
+        '{"outcome": "paused_handoff", "approval_state": "pending", "cost": NaN}',
+        '{"outcome": "paused_handoff"',
+    ]
+    for status in ("queued", "running", "succeeded", "failed", "aborted", "partial_failure"):
+        for raw in results:
+            _run_with_result_json(repo, raw, status=status)
+    passed_through = {_run_with_result_json(repo, raw) for raw in unparsed_by_sqlite}
+
+    def read_state(job):
+        return derive_agent_run_state(
+            {
+                "status": job.status,
+                "result": job.result,
+                "finished_at": job.finished_at,
+                "updated_at": job.updated_at,
+            }
+        )
+
+    everything = [repo.get(i) for i in range(1, max(passed_through) + 1)]
+    paused = {
+        j.job_id for j in everything if read_state(j) in ("paused_pending", "paused_expired")
+    }
+    listed = {j.job_id for j in repo.list_runs_awaiting_approval()}
+
+    assert len(paused) == 6  # 五种没有结果的暂停写法，加上带 NaN 的那一条
+    assert paused <= listed
+    # 多取到的只能是 SQLite 解析不了、留给调用方判断的行。
+    assert listed - paused <= passed_through
+
+
+# ============================================================
 # claim_spec_cas — CAS one-shot 真线程并发 (W2 复核补测)
 # ============================================================
 

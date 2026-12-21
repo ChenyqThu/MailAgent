@@ -94,6 +94,20 @@ class PendingApproval:
 
 
 @dataclass
+class PendingOutcome:
+    """一次 ``/api/ai/approval/pending`` 查询的结果。三种情况互斥，调用方要分开处理：
+
+    - ``pending`` 非空：这个会话有 live 审批；
+    - ``gone`` 为真：Gateway 回了 404，确认这个会话现在没有可批的审批（已失效）；
+    - 两者都不是：不知道 —— 连接失败、超时、其他状态码，或 200 但返回体不合格。既不能当成
+      可以批准，也不能当成已失效。
+    """
+
+    pending: Optional[PendingApproval] = None
+    gone: bool = False
+
+
+@dataclass
 class DecideOutcome:
     ok: bool = False
     transport_error: str = ""
@@ -265,8 +279,12 @@ class GatewayClient:
             out.hint = str(data.get("hint") or "")
 
     # ── approval ──────────────────────────────────────────────────────────
-    def approval_pending(self, session_id: int) -> Optional[PendingApproval]:
-        """live pending or None（404 miss / 传输失败都归 None，失败另记日志）。"""
+    def approval_pending(self, session_id: int) -> PendingOutcome:
+        """查这个会话的 live 审批：查到 / 已失效（404）/ 不知道，见 ``PendingOutcome``。
+
+        只有 404 算已失效（Gateway 的 fail-closed 真值，``approvalRoutes.ts`` 的
+        ``handleApprovalPending``）；没问到和答非所问都是不知道，另记日志。
+        """
         try:
             with self._client(httpx.Timeout(PROBE_TIMEOUT_SEC)) as client:
                 resp = client.get(
@@ -275,24 +293,29 @@ class GatewayClient:
                 )
         except httpx.HTTPError as e:
             logger.warning(f"[im-feishu] 查询 pending 审批失败: {describe_error(e)}")
-            return None
+            return PendingOutcome()
+        if resp.status_code == 404:
+            return PendingOutcome(gone=True)
         if resp.status_code != 200:
-            return None
+            logger.warning(f"[im-feishu] 查询 pending 审批得到意外状态 http={resp.status_code}")
+            return PendingOutcome()
         try:
             data = resp.json()
         except (TypeError, ValueError):
-            return None
+            return PendingOutcome()
         if not isinstance(data, dict) or not data.get("pending"):
-            return None
+            return PendingOutcome()
         approval_id = str(data.get("approvalId") or "")
         if not approval_id:
-            return None
-        return PendingApproval(
-            approval_id=approval_id,
-            tool_name=str(data.get("toolName") or ""),
-            input_preview=str(data.get("inputPreview") or ""),
-            age_ms=int(data.get("ageMs") or 0),
-            destructive=data.get("destructive") is True,
+            return PendingOutcome()
+        return PendingOutcome(
+            pending=PendingApproval(
+                approval_id=approval_id,
+                tool_name=str(data.get("toolName") or ""),
+                input_preview=str(data.get("inputPreview") or ""),
+                age_ms=int(data.get("ageMs") or 0),
+                destructive=data.get("destructive") is True,
+            )
         )
 
     def decide(self, approval_id: str, decision: str) -> DecideOutcome:

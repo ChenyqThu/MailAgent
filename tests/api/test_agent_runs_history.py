@@ -227,6 +227,98 @@ def test_pending_count_only_counts_paused_pending_not_expired(client, runs_env):
     }
 
 
+# ── 仍可批准的运行不受「最近 N 条」限制 ───────────────────────────────────────────
+
+
+def _paused_then_newer_runs(repo, *, paused_hours_ago: float, newer: int = 101) -> int:
+    """一条较早停在审批、有效期 24 小时的运行，后面再跟 ``newer`` 条更新的已完成运行。"""
+    import time
+
+    jid = _enqueue_run(
+        repo, "a", status="succeeded",
+        result={**_PAUSED_PENDING, "approvalTtlSec": 86_400},
+    )
+    paused_at = time.time() - paused_hours_ago * 3600
+    conn = repo._connect()
+    try:
+        conn.execute(
+            "UPDATE async_jobs SET created_at=?, finished_at=?, updated_at=? WHERE job_id=?",
+            (paused_at, paused_at, paused_at, jid),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    for _ in range(newer):
+        _enqueue_run(repo, "a", status="succeeded", result=_COMPLETED)
+    return jid
+
+
+def test_pending_count_counts_pending_run_behind_100_newer_runs(client, runs_env):
+    _paused_then_newer_runs(runs_env.repo, paused_hours_ago=2)
+
+    assert client.get("/api/agent-runs/pending-count").json()["data"] == {
+        "total": 1, "byAgent": {"a": 1}
+    }
+
+
+@pytest.mark.parametrize("agent_filter", [{}, {"agentId": "a"}])
+def test_list_paused_pending_finds_run_behind_100_newer_runs(client, runs_env, agent_filter):
+    jid = _paused_then_newer_runs(runs_env.repo, paused_hours_ago=2)
+
+    env = client.get(
+        "/api/agent-runs", params={**agent_filter, "state": "paused_pending", "limit": 100}
+    ).json()
+    assert [it["jobId"] for it in env["data"]] == [jid]
+    assert env["data"][0]["state"] == "paused_pending"
+    # meta.total 的口径不变：同 agentId 过滤的全部运行数，不叠加 state。
+    assert env["meta"]["total"] == 102
+
+
+@pytest.mark.parametrize("agent_filter", [{}, {"agentId": "a"}])
+def test_expired_run_behind_100_newer_runs_stays_unapprovable(client, runs_env, agent_filter):
+    """按状态取不能把已过期的审批带回来：过了自己的有效期就不计数、不进待审批列表。"""
+    _paused_then_newer_runs(runs_env.repo, paused_hours_ago=25)
+
+    assert client.get("/api/agent-runs/pending-count").json()["data"] == {
+        "total": 0, "byAgent": {}
+    }
+    data = client.get(
+        "/api/agent-runs", params={**agent_filter, "state": "paused_pending", "limit": 100}
+    ).json()["data"]
+    assert data == []
+
+
+def test_list_paused_pending_pages_within_the_pending_runs(client, runs_env):
+    """limit、offset 作用在筛出的待审批运行上，新的在前。"""
+    pending = []
+    for _ in range(3):
+        pending.append(
+            _enqueue_run(runs_env.repo, "a", status="succeeded", result=_PAUSED_PENDING)
+        )
+        _enqueue_run(runs_env.repo, "a", status="succeeded", result=_COMPLETED)
+
+    def page(offset):
+        data = client.get(
+            "/api/agent-runs",
+            params={"state": "paused_pending", "limit": 2, "offset": offset},
+        ).json()["data"]
+        return [it["jobId"] for it in data]
+
+    assert page(0) == [pending[2], pending[1]]
+    assert page(2) == [pending[0]]
+    assert page(3) == []
+
+
+def test_list_paused_pending_unknown_member_is_empty(client, runs_env):
+    """事项域的成员编号本域不认识：按状态取也一样给空集。"""
+    _enqueue_run(runs_env.repo, "matter:MAT-0001", status="succeeded", result=_PAUSED_PENDING)
+
+    data = client.get(
+        "/api/agent-runs", params={"agentId": "matter:MAT-0001", "state": "paused_pending"}
+    ).json()["data"]
+    assert data == []
+
+
 # ── flag off（S4 纪律：feature 不存在 → 404）─────────────────────────────────────
 
 

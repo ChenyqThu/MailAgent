@@ -57,6 +57,7 @@ from src.im.gateway_client import (
     GatewayClient,
     ImChatOutcome,
     PendingApproval,
+    PendingOutcome,
 )
 from src.im.handler import ImMessageContext
 from src.im.lark_api import parse_card_action
@@ -132,6 +133,13 @@ GENERIC_GATEWAY_ERROR_REPLY = "调用 AI 引擎失败（{code}）。请稍后再
 APPROVAL_DETAILS_MISSING_REPLY = (
     "AI 停在一个待审批的操作上，但审批详情已不可用（可能已过期或应用刚重启）。"
     "请重新发起，或到桌面 App 处理。"
+)
+# 🔴 与上面那条严格分开：上面是 Gateway 明确回了「没有这次审批」；这条是没问到（连不上、
+# 超时、返回异常），那次审批可能还有效。不能说「已过期」，也不能劝用户重新发起 —— 原来那次
+# 还挂着时再发起一次，同一个动作会有两个可批的审批。
+APPROVAL_UNCONFIRMED_REPLY = (
+    "AI 停在一个待审批的操作上，但这次没能向 AI 引擎确认它的状态，这次审批可能仍然有效。"
+    "请到桌面 App 查看并处理；确认它已经不在之后再重新发起。"
 )
 CARD_SEND_FAILED_REPLY = (
     "AI 请求执行 {tool}，但审批卡片发送失败 —— 请到桌面 App 处理这次审批。"
@@ -455,26 +463,36 @@ class ImAgentBridge:
             # 暂停回合：先投模型已产出的文本（"我准备发邮件…"），再补审批卡。
             if reply_text.strip():
                 ctx.delivery.send_text(ctx.open_id, reply_text)
-            pending = (
-                self._probe_pending(effective_sid) if effective_sid is not None else None
+            # 没有会话号 = 这一轮没落库，暂存的审批按会话查不到，哪个表面都处理不了，按已失效告知。
+            probe = (
+                self._probe_pending(effective_sid)
+                if effective_sid is not None
+                else PendingOutcome(gone=True)
             )
-            if pending is not None:
+            if probe.pending is not None:
                 self._send_approval_card(
-                    ctx.open_id, effective_sid, ctx.chat_id, pending
+                    ctx.open_id, effective_sid, ctx.chat_id, probe.pending
                 )
-            else:
+            elif probe.gone:
                 logger.error(
                     f"[im-feishu] 流内见到审批暂停但 /pending 无 live 审批 "
                     f"session_id={effective_sid} —— 如实告知"
                 )
                 ctx.delivery.send_text(ctx.open_id, APPROVAL_DETAILS_MISSING_REPLY)
+            else:
+                logger.error(
+                    f"[im-feishu] 流内见到审批暂停但没能向 /pending 确认 "
+                    f"session_id={effective_sid} —— 不发卡，也不说已失效"
+                )
+                ctx.delivery.send_text(ctx.open_id, APPROVAL_UNCONFIRMED_REPLY)
             return
 
         # 完成回合：空文本走 delivery 的 "(空回复)" 兜底，不静默失联。
         ctx.delivery.send_text(ctx.open_id, reply_text)
         # 本轮没暂停但 stash 里还挂着更早的 live 审批（owner 之前无视了卡片）→ 提示一句。
+        # 已失效和没问到都不提示：这句话要有工具名才成立，之前的卡片也还在原处。
         if effective_sid is not None:
-            stale = self._gateway.approval_pending(effective_sid)
+            stale = self._gateway.approval_pending(effective_sid).pending
             if stale is not None:
                 ctx.delivery.send_text(
                     ctx.open_id,
@@ -500,14 +518,16 @@ class ImAgentBridge:
         )
 
     # ── 审批卡（executor 线程）────────────────────────────────────────────
-    def _probe_pending(self, session_id: int) -> Optional[PendingApproval]:
+    def _probe_pending(self, session_id: int) -> PendingOutcome:
+        """重试到查到 live 审批为止；都没查到就返回最后一次的回答（已失效或不知道）。"""
+        outcome = PendingOutcome()
         for attempt in range(PENDING_PROBE_RETRIES):
-            pending = self._gateway.approval_pending(session_id)
-            if pending is not None:
-                return pending
+            outcome = self._gateway.approval_pending(session_id)
+            if outcome.pending is not None:
+                return outcome
             if attempt < PENDING_PROBE_RETRIES - 1:
                 self._sleep(PENDING_PROBE_DELAY_SEC)
-        return None
+        return outcome
 
     def _send_approval_card(
         self,
@@ -687,8 +707,11 @@ class ImAgentBridge:
                 self._delivery.send_text(
                     operator, f"{REPAUSED_PROGRESS_PREFIX}{res.summary.strip()}"
                 )
+            # 已失效和没问到说同一句：两种情况都不发卡，请用户到桌面 App 继续。
             next_pending = (
-                self._probe_pending(session_id) if session_id is not None else None
+                self._probe_pending(session_id).pending
+                if session_id is not None
+                else None
             )
             if next_pending is not None:
                 self._send_approval_card(operator, session_id, chat_id, next_pending)

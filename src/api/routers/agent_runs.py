@@ -1097,6 +1097,30 @@ async def get_tool_options(request: Request):
     )
 
 
+def _paused_pending_items(agent_id: Optional[str] = None) -> list[dict[str, Any]]:
+    """仍可批准（读态 ``paused_pending``）的运行，新的在前。``agent_id`` 缺省 = 全部 ``agent_run``。
+
+    按状态从库里取（``list_runs_awaiting_approval``，不设条数上限），再逐条经
+    ``_run_history_item`` 派生读态，过期与否只认 ``derive_agent_run_state``。
+
+    🔴 不能改成在「最近 N 条」里筛：审批的有效期按工具不同，普通工具 24 小时、对外发送类
+    2 小时（``frontend/src/ai-gateway/security/approval.ts``，随行写在
+    ``result.approvalTtlSec``），这段时间里的运行次数没有上限，排在窗口之外的那条仍然可以批准。
+    """
+    repo = get_job_repo()
+    if agent_id is None:
+        jobs = repo.list_runs_awaiting_approval()
+    else:
+        source = resolve_run_source(agent_id)
+        if source is None:
+            return []
+        jobs = repo.list_runs_awaiting_approval(
+            job_type=source.job_type, target_key=source.target_key
+        )
+    items = [_run_history_item(j, agent_id_override=agent_id) for j in jobs]
+    return [it for it in items if it["state"] == "paused_pending"]
+
+
 @router.get(
     "/pending-count",
     dependencies=[Depends(verify_cf_access)],
@@ -1110,17 +1134,15 @@ async def get_pending_count(request: Request):
     GC / gateway 已重启），绝不计入红点（否则红点长挂在已作废的审批上）。读态唯一经
     ``_run_history_item`` → ``derive_agent_run_state`` 派生（不在此重造第二套 status 映射）。
 
-    实现：内存过滤最近 100 行（``paused_pending`` 恒 ≤ TTL=30min 龄 → 必落在 created_at desc
-    头部窗口内，量小无需全表扫）。鉴权同 run 历史（``verify_cf_access``）；flag off → 404。
+    实现：按状态取（``_paused_pending_items``），不受「最近 N 条」限制。鉴权同 run 历史
+    （``verify_cf_access``）；flag off → 404。
 
     响应契约：``{"total": int, "byAgent": {agentId: count}}``（byAgent 只含 count>0 的 agent）。
     """
     _require_flag()
-    items = [_run_history_item(j) for j in get_job_repo().list_agent_runs(limit=100)]
     by_agent: dict[str, int] = {}
-    for it in items:
-        if it["state"] == "paused_pending":
-            by_agent[it["agentId"]] = by_agent.get(it["agentId"], 0) + 1
+    for it in _paused_pending_items():
+        by_agent[it["agentId"]] = by_agent.get(it["agentId"], 0) + 1
     return success_payload(
         {"total": sum(by_agent.values()), "byAgent": by_agent},
         request=request,
@@ -1150,6 +1172,8 @@ async def list_agent_runs(
     ``state`` 可选过滤（S6 W1）：值域 = ``AGENT_RUN_STATES``（9 值域，含 ``skipped``），服务端按
     ``_run_history_item`` 派生后**内存过滤**（对拉取的 limit 窗口过滤，量小）；非法值 → 400
     E_INVALID_ARG（防静默 typo）。过滤在 ``_annotate_auto_whitelist`` 前，只标注过滤后集。
+    🔴 ``paused_pending`` 例外：按状态取（``_paused_pending_items``），``limit`` / ``offset``
+    作用在筛出的待审批运行上 —— 仍可批准的运行不能因为排在分页窗口之外就查不到。
 
     task 07-21：``offset`` 补齐分页（透传给 ``list_agent_runs`` 的 SQL OFFSET）；meta 加
     ``total``（同 agent_id filter 的 COUNT(*)，**不叠加** ``state`` —— 那是内存派生后过滤，
@@ -1227,7 +1251,9 @@ async def list_agent_runs(
                     reverse=True,
                 )
                 items = [it for _, it in merged[offset : offset + limit]]
-    if state is not None:
+    if state == "paused_pending":
+        items = _paused_pending_items(agent_id)[offset : offset + limit]
+    elif state is not None:
         items = [it for it in items if it["state"] == state]
     _annotate_auto_whitelist(items)
     return success_payload(

@@ -193,22 +193,54 @@ class TestApprovalAndRun:
                 },
             )
 
-        p = _client_for(handler).approval_pending(7)
-        assert p is not None
-        assert (p.approval_id, p.tool_name) == ("ap_9", "email_send")
+        out = _client_for(handler).approval_pending(7)
+        assert out.gone is False
+        assert out.pending is not None
+        assert (out.pending.approval_id, out.pending.tool_name) == ("ap_9", "email_send")
 
-    def test_pending_miss_and_transport_error_are_none(self):
-        assert (
-            _client_for(
-                lambda _r: httpx.Response(404, json={"pending": False})
-            ).approval_pending(7)
-            is None
-        )
+    def test_pending_404_is_gone(self):
+        """Gateway 明确回 404 = 这个会话现在没有可批的审批（已失效）。"""
+        out = _client_for(
+            lambda _r: httpx.Response(404, json={"pending": False})
+        ).approval_pending(7)
+        assert out.pending is None
+        assert out.gone is True
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            httpx.ConnectError("refused"),
+            httpx.ConnectTimeout("connect timed out"),
+            httpx.ReadTimeout("read timed out"),
+            httpx.RemoteProtocolError("server disconnected"),
+        ],
+    )
+    def test_pending_transport_failure_is_unknown_not_gone(self, error):
+        """没问到 ≠ 已失效：传输失败时既没有 live 审批，也不能报 gone。"""
 
         def boom(_r: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectError("refused")
+            raise error
 
-        assert _client_for(boom).approval_pending(7) is None
+        out = _client_for(boom).approval_pending(7)
+        assert out.pending is None
+        assert out.gone is False
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            httpx.Response(500, json={"error": "boom"}),
+            httpx.Response(400, json={"error": "E_INVALID_ARG"}),
+            httpx.Response(200, content=b"not json"),
+            httpx.Response(200, json=["pending"]),
+            httpx.Response(200, json={"pending": False}),
+            httpx.Response(200, json={"pending": True, "toolName": "email_send"}),
+        ],
+    )
+    def test_pending_unexpected_response_is_unknown_not_gone(self, response):
+        """只有 404 算已失效；其他状态码和不合格的 200 都是不知道。"""
+        out = _client_for(lambda _r: response).approval_pending(7)
+        assert out.pending is None
+        assert out.gone is False
 
     def test_decide_completed(self):
         def handler(request: httpx.Request) -> httpx.Response:

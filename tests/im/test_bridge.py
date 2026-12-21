@@ -16,6 +16,7 @@ from src.agent_config.enabled_models import (
 from src.im import bridge as bridge_mod
 from src.im.bridge import (
     APPROVAL_DETAILS_MISSING_REPLY,
+    APPROVAL_UNCONFIRMED_REPLY,
     CARD_SEND_FAILED_REPLY,
     DECIDE_BUSY_REPLY,
     DECIDE_DOWN_REPLY,
@@ -35,6 +36,7 @@ from src.im.bridge import (
     MODEL_USAGE_HINT,
     NEW_SESSION_REPLY,
     NO_LLM_KEY_REPLY,
+    PENDING_PROBE_RETRIES,
     REPAUSED_NEXT_MISSING_REPLY,
     REPAUSED_PROGRESS_PREFIX,
     RUN_ACTIVE_REPLY,
@@ -55,6 +57,7 @@ from src.im.gateway_client import (
     DecideOutcome,
     ImChatOutcome,
     PendingApproval,
+    PendingOutcome,
     StopOutcome,
 )
 from src.im.handler import ImMessageContext
@@ -72,7 +75,9 @@ class FakeGateway:
     def __init__(self) -> None:
         self.chat_outcomes: List[ImChatOutcome] = []
         self.chat_calls: List[Dict[str, Any]] = []
-        self.pending_results: List[Optional[PendingApproval]] = []
+        # PendingApproval = 查到 live 审批；PendingOutcome = 原样返回（gone / 不知道）。
+        # 队列空了之后一律按 Gateway 回 404（没有 live 审批）答。
+        self.pending_results: List[Any] = []
         self.pending_calls: List[int] = []
         self.decide_results: List[DecideOutcome] = []
         self.decide_calls: List[tuple] = []
@@ -87,9 +92,12 @@ class FakeGateway:
 
     def approval_pending(self, session_id):
         self.pending_calls.append(session_id)
-        if self.pending_results:
-            return self.pending_results.pop(0)
-        return None
+        if not self.pending_results:
+            return PendingOutcome(gone=True)
+        result = self.pending_results.pop(0)
+        if isinstance(result, PendingOutcome):
+            return result
+        return PendingOutcome(pending=result)
 
     def decide(self, approval_id, decision):
         self.decide_calls.append((approval_id, decision))
@@ -634,7 +642,58 @@ class TestApprovalCard:
         gw.chat_outcomes = [_ok_outcome(text="", saw_approval_request=True)]
         gw.pending_results = []  # 恒 miss
         bridge.handle_owner_message("hi", _ctx(delivery))
-        assert APPROVAL_DETAILS_MISSING_REPLY in sender.sent_texts
+        assert sender.sent_texts == [APPROVAL_DETAILS_MISSING_REPLY]
+        assert sender.sent_cards == []
+
+    def test_pause_without_session_is_reported_as_unavailable_without_probing(self):
+        """没有会话号（这一轮没落库）：无从查询，也没有哪个表面能处理，按已失效告知。"""
+        bridge, _state, sender, gw, _db, delivery = make_bridge()
+        gw.chat_outcomes = [_ok_outcome(text="", saw_approval_request=True, session_id=None)]
+        bridge.handle_owner_message("hi", _ctx(delivery))
+        assert sender.sent_texts == [APPROVAL_DETAILS_MISSING_REPLY]
+        assert sender.sent_cards == []
+        assert gw.pending_calls == []
+
+    def test_pause_with_unanswered_probe_does_not_claim_expired(self):
+        """没问到（连不上、超时、返回异常）≠ 已失效：不发卡，也不说「已过期、请重新发起」。
+
+        原来那次审批可能还挂着；劝用户重新发起，同一个动作就会有两张可批的卡。
+        """
+        bridge, _state, sender, gw, _db, delivery = make_bridge()
+        gw.chat_outcomes = [_ok_outcome(text="", saw_approval_request=True)]
+        gw.pending_results = [PendingOutcome()] * PENDING_PROBE_RETRIES
+        bridge.handle_owner_message("hi", _ctx(delivery))
+        assert sender.sent_texts == [APPROVAL_UNCONFIRMED_REPLY]
+        assert sender.sent_cards == []
+        assert gw.pending_calls == [77] * PENDING_PROBE_RETRIES
+
+    def test_pause_probe_keeps_retrying_after_an_unanswered_attempt(self):
+        """一次没问到不放弃：后面的重试问到了 live 审批，照常发卡。"""
+        bridge, _state, sender, gw, _db, delivery = make_bridge()
+        gw.chat_outcomes = [_ok_outcome(text="", saw_approval_request=True)]
+        gw.pending_results = [PendingOutcome(), PendingOutcome(gone=True), _pending()]
+        bridge.handle_owner_message("hi", _ctx(delivery))
+        assert len(sender.sent_cards) == 1
+        assert APPROVAL_UNCONFIRMED_REPLY not in sender.sent_texts
+        assert APPROVAL_DETAILS_MISSING_REPLY not in sender.sent_texts
+
+    def test_pause_probe_reports_what_the_last_attempt_saw(self):
+        """重试都没拿到 live 审批时，按最后一次的回答说话。"""
+        bridge, _state, sender, gw, _db, delivery = make_bridge()
+        gw.chat_outcomes = [_ok_outcome(text="", saw_approval_request=True)]
+        gw.pending_results = [
+            PendingOutcome(gone=True), PendingOutcome(gone=True), PendingOutcome()
+        ]
+        bridge.handle_owner_message("hi", _ctx(delivery))
+        assert sender.sent_texts == [APPROVAL_UNCONFIRMED_REPLY]
+
+        bridge, _state, sender, gw, _db, delivery = make_bridge()
+        gw.chat_outcomes = [_ok_outcome(text="", saw_approval_request=True)]
+        gw.pending_results = [
+            PendingOutcome(), PendingOutcome(), PendingOutcome(gone=True)
+        ]
+        bridge.handle_owner_message("hi", _ctx(delivery))
+        assert sender.sent_texts == [APPROVAL_DETAILS_MISSING_REPLY]
 
     def test_card_send_failure_falls_back_to_text(self):
         bridge, _state, sender, gw, _db, delivery = make_bridge()
@@ -669,6 +728,17 @@ class TestApprovalCard:
             STALE_PENDING_NOTICE.format(tool="email_send"),
         ]
         assert sender.sent_cards == []  # 不补发旧卡（防重复卡）
+
+    def test_no_stale_notice_when_probe_finds_nothing_or_gets_no_answer(self):
+        """完成回合后的旧审批提示要有工具名才成立：已失效和没问到都不提示、不发卡。"""
+        for probe in (PendingOutcome(gone=True), PendingOutcome()):
+            bridge, _state, sender, gw, _db, delivery = make_bridge()
+            gw.chat_outcomes = [_ok_outcome(text="好了")]
+            gw.pending_results = [probe]
+            bridge.handle_owner_message("hi", _ctx(delivery))
+            assert sender.sent_texts == ["好了"]
+            assert sender.sent_cards == []
+            assert gw.pending_calls == [77]
 
 
 # ── 卡片回调：toast 路径（WS 线程，3s 预算）──────────────────────────────────
@@ -886,6 +956,18 @@ class TestCardDecision:
         bridge.on_card_action(_click_event())
         submit.run_all()
         assert REPAUSED_NEXT_MISSING_REPLY in sender.sent_texts
+
+    def test_repaused_with_unanswered_probe_sends_no_card(self):
+        """repaused 后没问到下一个审批：不发卡，照旧请用户去桌面 App 继续。"""
+        bridge, _state, sender, gw, _db, delivery, submit = self._bridge()
+        gw.decide_results = [
+            DecideOutcome(ok=True, http_status=200, status="repaused")
+        ]
+        gw.pending_results = [PendingOutcome()] * PENDING_PROBE_RETRIES
+        bridge.on_card_action(_click_event())
+        submit.run_all()
+        assert REPAUSED_NEXT_MISSING_REPLY in sender.sent_texts
+        assert sender.sent_cards == []
 
     def test_stale_approval_404_patches_invalid_no_second_execution(self):
         bridge, _state, sender, gw, _db, delivery, submit = self._bridge()

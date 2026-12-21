@@ -541,6 +541,44 @@ class AsyncJobRepository:
         """``count_runs`` 的 agent_run 特化 (agent_id 即 target_key)。"""
         return self.count_runs(job_type="agent_run", target_key=agent_id)
 
+    def list_runs_awaiting_approval(
+        self, *, job_type: str = "agent_run", target_key: Optional[str] = None
+    ) -> list[AsyncJob]:
+        """停在审批、还没有批准或拒绝结果的 run 行 (按 created_at desc), 不设条数上限。
+
+        只读, 只按库里已有的事实筛: ``status='succeeded'``、``outcome='paused_handoff'``、
+        ``approval_state`` 不是 approved / rejected。**是否已过期不在这里判断** —— 有效期
+        逐行不同, 读态 (paused_pending / paused_expired) 仍由调用方经
+        ``src.agents.run_state.derive_agent_run_state`` 派生。
+
+        🔴 筛选只能比读态的「paused_pending 或 paused_expired」宽, 不能窄: 漏掉一行就是一条
+        仍可批准的审批看不到。所以 ``result_json`` 过不了 SQLite 的 JSON 校验时照样返回,
+        交给调用方判断 (Python 的解析比 SQLite 的严格校验宽, 例如 NaN)。
+
+        ``target_key`` 的语义随 job_type 变, 两个参数成对给 (同 ``list_runs``)。
+        """
+        sql = (
+            "SELECT * FROM async_jobs WHERE job_type=? AND status='succeeded' "
+            "AND result_json IS NOT NULL "
+            "AND CASE WHEN json_valid(result_json) THEN "
+            "json_extract(result_json, '$.outcome') = 'paused_handoff' "
+            "AND COALESCE(json_extract(result_json, '$.approval_state'), '') "
+            "NOT IN ('approved', 'rejected') "
+            "ELSE 1 END"
+        )
+        params: tuple[Any, ...] = (job_type,)
+        if target_key:
+            sql += " AND target_key=?"
+            params += (target_key,)
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                sql + " ORDER BY created_at DESC, job_id DESC", params
+            ).fetchall()
+            return [self._row_to_job(r) for r in rows]
+        finally:
+            conn.close()
+
     # ------------------------------------------------------------
     # agent_run fresh-spawn 支持 (S4 D2/D4): claim_token + spec CAS + approval 回写
     # ------------------------------------------------------------
