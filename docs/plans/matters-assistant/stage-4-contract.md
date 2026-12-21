@@ -307,7 +307,7 @@
 | 表 | 写者 | 读者 | 保留 |
 |---|---|---|---|
 | `standing_rule` | 只有 `src/standing_rules/service.py` | 判定、设置页、放行记录 | 撤销的保留 30 天后删 |
-| `standing_rule_hit` | 判定（插入）、`src/standing_rules/release.py`（`consumed_at`、`schedule_id`）、启动清理 | 放行记录、设置页的计数 | 90 天；serve-api 启动时清一次，之后每天一次（挂在延迟发送线程的轮询里，推断可行） |
+| `standing_rule_hit` | 判定（插入）、`src/standing_rules/release.py`（`consumed_at`、`schedule_id`）、清理 | 放行记录、设置页的计数 | 90 天；清理挂在规则服务自己的写事务里（建、撤、写命中记录），每个库一天最多一次，不另挂启动流程 |
 | `standing_task_grant` | `service.py`（建、用、撤） | 判定、设置页 | 过期或撤销 7 天后删 |
 | `email_scheduled_send` 新列 | 只有 `src/services/scheduled_send.py` 的函数（撤销规则时由服务层把连接交给它） | 队列、放行记录 | 随队列行（30 天，`scheduled_send.py:46-47`） |
 | `ai_chat_sessions.external_content_at`、`memory_context_at`（聊天库） | 只有主进程的 `chat_db/sessions.ts` 两个新函数，由 Gateway 经配置回调调用；只写不清 | 后端判定（只读打开聊天库） | 随会话 |
@@ -387,7 +387,11 @@
 | `F6 risky_content` | Gateway 报告主题或正文命中敏感词（`detectSensitiveTerms`，`assistant/tools/security/hashOutboundPayload.ts:140-165`）；或有密送；或收件人里有解析不出的地址 | 签署、付款类措辞；隐藏收件人 |
 | `F7 release_rate` | 过去一小时内 `outcome='allowed'` 的命中记录已有 10 条 | 被注入后的批量外发 |
 
-### 4.5 放行规则的匹配
+### 4.5 规则的匹配：收紧类按「任一」，放行按「全部」
+
+- **「不做」「先问我」（收紧类）对邮件按「任一」匹配。** 有任一收件人是内部地址，内部类的规则对上；有任一外部地址、有解析不出的地址、或没有收件人，外部类的规则对上；规则带收件人清单时，任一收件人在清单里就对上，有解析不出的地址或没有收件人也算对上（拿不准时从严）。一封混合收件人的信，两类规则都可能命中，命中记录记命中的那条规则的类别。理由：「不给某人发信」不能因为抄送里多加一个人就失效。
+- **放行按「全部」匹配**（下面三条）：全部收件人都是内部地址才算内部类，全部收件人都在清单里才放行。两种语义方向相反，不能合并。
+
 
 - `allow`（不问直接做）：只接受 `email.send.internal`；收件人清单为空表示不限，否则全部收件人都要在清单里。
 - `allow_if`（通常不问）：接受两类邮件；必须带收件人清单，全部收件人都要在清单里；建立和每次判定时清单里每个地址都要过 F5。
@@ -601,6 +605,7 @@ Gateway 超时之后后端才提交的 `allowed` 记录不会被用到：Gateway
 没有专门的路径：
 
 - 模型没有工具能建规则：`GATEWAY_TOOL_CLASSES` 里没有、`tools/` 下没有工厂、Gateway 的 Python 域客户端（`ai-gateway/python/`）没有调用 `/standing-rules` 写接口的方法。闸测试用 `grep` 断言：`ai-gateway/` 源码里 `/standing-rules` 只出现在 `evaluate` 和 `task-grants` 两个本地令牌接口。
+- 界面用的鉴权 `verify_cf_access` 本身带一条本地令牌腿（本机设置页就走它），所以持有本地令牌的 Gateway 在鉴权层面调得到建规则的接口；挡住它的是上一条的闸测试，不是鉴权。
 - 对外 MCP 的技能（`src/skills/`）、飞书对话（`src/im/`）、命令行不新增任何规则命令。闸测试断言 `src/skills/`、`src/im/`、`src/mcp/` 里没有 `standing_rules` 的写函数引用。外部 API 密钥调不到建规则的接口：REST 的第四条鉴权腿（带 scope 的 Bearer 密钥，`authenticate_principal`）只挂在技能路由上，文件头写明其余路由对这种密钥一律 401（`src/api/agent_auth.py:1-21`）；用它的只有 `src/api/routers/skills.py:31` 和 `src/api/routers/mcp_service.py:25`。规则路由只用 `verify_cf_access` 和 `verify_local_token`（`src/api/auth.py:214-248`、`:270`）。
 - 邮件和 Teams 的内容到不了建规则的参数：面板里的选项来自后端的预览（结构化字段），收件人地址经严格格式校验，不认识的地址被拒；放行档只有全局范围、收件人必须过 F5，被注入的模型提议的陌生外部地址建不出放行规则。
 - 网页工具到不了本机接口：后端出网前校验解析出的地址，回环和内网地址一律拒（`src/api/ssrf.py:37-72`，网页路由在 `src/api/routers/web.py:51-55` 引用它）；而且 serve-api 的接口都要本地令牌或 CF 身份。

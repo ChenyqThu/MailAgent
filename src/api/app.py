@@ -555,6 +555,7 @@ from src.api.routers import (  # noqa: E402
     reports,
     settings,
     skills,
+    standing_rules,
     today,
     web,
 )
@@ -587,6 +588,7 @@ _ROUTER_SPECS = (
     matter_agent.router,
     matter_steps.router,
     matter_deps.router,
+    standing_rules.router,
     chat.router,
     settings.router,
     skills.router,

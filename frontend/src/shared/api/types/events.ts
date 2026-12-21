@@ -58,7 +58,10 @@ export const SSE_EVENT_TYPES = [
   // 统一通知中心（08-20）：SSE 只当刷新信号, payload 不含行 id
   'notification.changed',
   // 助手主动层（v80）：载荷只有 scope（suggestions / brief / status），只当刷新信号
-  'assistant.changed'
+  'assistant.changed',
+  // 常设规则（v82）：规则建立或撤销；判定写了一条命中记录。载荷只有编号和结果代码
+  'standing_rule.changed',
+  'standing_rule.hit'
 ] as const
 
 /** Sprint 16 — SSE event types. 后端 publish 点见 src/events/publisher.py

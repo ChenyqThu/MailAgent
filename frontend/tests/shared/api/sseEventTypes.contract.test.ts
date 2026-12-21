@@ -58,6 +58,7 @@ const PINNED_PUBLISHER_FILES: Record<string, number> = {
   'matters/run_plan.py': 1, // matter.run.step（计划）
   'matters/suggestions.py': 1, // assistant.changed
   'proactive/worker.py': 1, // assistant.changed（brief / status）
+  'standing_rules/service.py': 2, // standing_rule.changed + standing_rule.hit
   'sync/mailapp_fanout.py': 1, // email.flag_changed
   'sync/notion_fanout.py': 1 // email.flag_changed
 }

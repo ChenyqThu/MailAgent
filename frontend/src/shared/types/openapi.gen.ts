@@ -296,6 +296,12 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_SendResult_: SuccessEnvelopeSendResult
   SuccessEnvelope_SetAIFieldsResult_: SuccessEnvelopeSetAIFieldsResult
   SuccessEnvelope_SkillManifest_: SuccessEnvelopeSkillManifest
+  SuccessEnvelope_StandingRuleDto_: SuccessEnvelopeStandingRuleDto
+  SuccessEnvelope_StandingRuleHitListData_: SuccessEnvelopeStandingRuleHitListData
+  SuccessEnvelope_StandingRuleListData_: SuccessEnvelopeStandingRuleListData
+  SuccessEnvelope_StandingRulePreviewData_: SuccessEnvelopeStandingRulePreviewData
+  SuccessEnvelope_StandingRuleRevokeData_: SuccessEnvelopeStandingRuleRevokeData
+  SuccessEnvelope_StandingRuleVerdictData_: SuccessEnvelopeStandingRuleVerdictData
   SuccessEnvelope_SuggestionMutationData_: SuccessEnvelopeSuggestionMutationData
   SuccessEnvelope_SystemAlertsData_: SuccessEnvelopeSystemAlertsData
   SuccessEnvelope_TeamsActivityData_: SuccessEnvelopeTeamsActivityData
@@ -7344,6 +7350,154 @@ export interface ToolDef {
 export interface ToolHandler {
   kind: 'service' | 'repository' | 'subprocess' | 'api'
   target: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingRuleDto {
+  status?: 'success'
+  schema_version?: number
+  data: StandingRuleDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingRuleDto {
+  id: number
+  action_class: string
+  level: string
+  scope_kind: string
+  scope_matter_id: number | null
+  scope_matter_public_id: string | null
+  scope_agent_id: string | null
+  recipients: string[] | null
+  created_via: string
+  hit_count: number
+  last_hit_at: number | null
+  created_at: number
+  revoked_at: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingRuleHitListData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingRuleHitListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingRuleHitListData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
+  items: StandingRuleHitDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface StandingRuleHitDto {
+  id: number
+  basis: string
+  rule_id: number | null
+  grant_id: number | null
+  outcome: string
+  floor_code: string | null
+  action_class: string
+  tool_name: string
+  context_mode: string
+  session_id: number | null
+  agent_id: string | null
+  job_id: number | null
+  tool_call_id: string
+  recipients: string[] | null
+  consumed_at: number | null
+  schedule_id: string | null
+  created_at: number
+  send_status: string | null
+  cancel_reason: string | null
+  send_at: string | null
+  subject: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingRuleListData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingRuleListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingRuleListData {
+  items: StandingRuleDto[]
+  revoked: StandingRuleDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingRulePreviewData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingRulePreviewData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingRulePreviewData {
+  action_class: string
+  levels: string[]
+  scopes: StandingRuleScopeOption[]
+  suggested_recipients: string[]
+  floors: string[]
+  [k: string]: unknown
+}
+export interface StandingRuleScopeOption {
+  scope_kind: string
+  scope_matter_id: number | null
+  scope_matter_public_id: string | null
+  scope_agent_id: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingRuleRevokeData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingRuleRevokeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface StandingRuleRevokeData {
+  rule: StandingRuleDto
+  cancelled_schedule_ids: string[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeStandingRuleVerdictData {
+  status?: 'success'
+  schema_version?: number
+  data: StandingRuleVerdictData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 契约 5.3 冻结的回答（驼峰），七个字段恒出现。收紧批的 ``decision`` 只有三个值：
+ * 万一服务层给出 ``allow``，响应校验失败成 500，Gateway 出卡。
+ */
+export interface StandingRuleVerdictData {
+  decision: 'deny' | 'ask' | 'none'
+  basis: ('rule' | 'task_grant') | null
+  ruleId: number | null
+  grantId: number | null
+  hitId: number | null
+  floor: string | null
+  windowSeconds: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSuggestionMutationData {
