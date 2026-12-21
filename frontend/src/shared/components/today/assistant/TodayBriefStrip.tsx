@@ -26,6 +26,8 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastInfo } from '@shared/state/toast'
 
+import { CatchUpNote } from './CatchUpNote'
+
 const PANEL_SPRING = { type: 'spring', ...MOTION_TOKENS.panel } as const
 const STATUS_STALE_MS = 30_000
 const STATUS_POLL_MS = 60_000
@@ -40,7 +42,7 @@ const ENTRY_ICONS: Record<BriefEntryDto['type'], LucideIcon> = {
 /** 已经播过依次显现的本地日：同一天只播一次，收起再展开、页面重进都不再播 */
 const revealedDays = new Set<string>()
 
-export function TodayBriefStrip({
+function BriefStripBody({
   deck,
   deckRootRef,
   onOpenMatter,
@@ -192,6 +194,16 @@ export function TodayBriefStrip({
         )}
       </AnimatePresence>
     </StripFrame>
+  )
+}
+
+/** 补课一行放在简报条最上面；简报条自己没有内容时它也照样出现 */
+export function TodayBriefStrip(props: React.ComponentProps<typeof BriefStripBody>): React.ReactElement {
+  return (
+    <>
+      <CatchUpNote className="mb-2" onReview={() => focusDeck(props.deckRootRef.current)} />
+      <BriefStripBody {...props} />
+    </>
   )
 }
 

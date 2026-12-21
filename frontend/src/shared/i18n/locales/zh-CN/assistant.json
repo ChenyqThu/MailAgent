@@ -69,6 +69,39 @@
           "canceled": "已取消"
         }
       }
+    },
+    "ambient": {
+      "catchUp": {
+        "text": "离开期间的 {count} 件新事",
+        "review": "逐张看",
+        "dismiss": "知道了",
+        "seenFailed": "没能标记为已看"
+      },
+      "presence": {
+        "label": "在场感知",
+        "helper": "只记录人在不在电脑前，不读取应用名、窗口标题和键鼠内容"
+      },
+      "catchUpAfter": {
+        "label": "补课门槛",
+        "helper": "离开超过这段时间再回来，才提示离开期间的新事",
+        "minutes": "{count} 分钟",
+        "hours": "{count} 小时"
+      },
+      "shortcuts": {
+        "label": "全局快捷键",
+        "helper": "只用来呼出界面，不会发送、批准或修改任何内容",
+        "needsMe": "呼出「需要我」",
+        "quickAdd": "呼出快速添加",
+        "desktopOnly": "仅桌面版",
+        "state": {
+          "ok": "已登记",
+          "failed": "登记失败，可能被其他应用占用",
+          "off": "未启用"
+        },
+        "line": "{label}（{keys}）：{state}",
+        "needsMeKeys": "⌃⌥⌘M",
+        "quickAddKeys": "⌃⌥⌘A"
+      }
     }
   }
 }

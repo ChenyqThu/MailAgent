@@ -293,6 +293,8 @@ export function useEventBridge(): void {
         } else if (scope === 'status') {
           invalidateAssistant('status')
           invalidateAssistant('metrics')
+        } else if (scope === 'presence') {
+          invalidateAssistant('ambient')
         }
         return
       }

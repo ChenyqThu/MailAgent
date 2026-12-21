@@ -69,6 +69,39 @@
           "canceled": "Canceled"
         }
       }
+    },
+    "ambient": {
+      "catchUp": {
+        "text": "{count} new items while away",
+        "review": "Review",
+        "dismiss": "Got it",
+        "seenFailed": "Could not mark as seen"
+      },
+      "presence": {
+        "label": "Presence",
+        "helper": "Records only whether anyone is at the computer, never app names, window titles, or keystrokes"
+      },
+      "catchUpAfter": {
+        "label": "Catch-up threshold",
+        "helper": "Show a catch-up note only after being away at least this long",
+        "minutes": "{count} min",
+        "hours": "{count} h"
+      },
+      "shortcuts": {
+        "label": "Global shortcuts",
+        "helper": "Only brings up the window; never sends, approves, or changes anything",
+        "needsMe": "Open Needs me",
+        "quickAdd": "Open Quick add",
+        "desktopOnly": "Desktop app only",
+        "state": {
+          "ok": "Registered",
+          "failed": "Registration failed; another app may hold the keys",
+          "off": "Off"
+        },
+        "line": "{label} ({keys}): {state}",
+        "needsMeKeys": "⌃⌥⌘M",
+        "quickAddKeys": "⌃⌥⌘A"
+      }
     }
   }
 }

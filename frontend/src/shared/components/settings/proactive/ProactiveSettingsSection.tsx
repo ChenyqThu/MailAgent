@@ -36,6 +36,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
+import { AmbientSettingsBlock } from './AmbientSettingsBlock'
 import { formatUsd } from './formatUsd'
 import { ProactiveMetricsTable } from './ProactiveMetricsTable'
 
@@ -491,6 +492,8 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
           </Button>
         </div>
       </Row>
+
+      <AmbientSettingsBlock settings={settings} onChange={apply} />
 
       <StatusLine model={settings.triage_model} view={statusView} />
     </FailureRevision.Provider>
