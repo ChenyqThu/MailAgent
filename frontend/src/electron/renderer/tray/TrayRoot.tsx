@@ -5,6 +5,7 @@
 import * as React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+import { ErrorBoundary } from '@shared/components/ErrorBoundary'
 import { CatchUpNote } from '@shared/components/today/assistant/CatchUpNote'
 import { ToastContainer } from '@shared/components/Toast'
 import i18n from '@shared/i18n'
@@ -35,18 +36,20 @@ export default function TrayRoot(): React.ReactElement {
       })
   )
   return (
-    <QueryClientProvider client={queryClient}>
-      <TrayPopoverApp
-        renderNeedsMe={({ focusRequest, onOpenMain }) => (
-          <TrayNeedsMe
-            focusRequest={focusRequest}
-            onOpenMain={onOpenMain}
-            statusSlot={<CatchUpNote onReview={focusTrayDeck} />}
-          />
-        )}
-        onRefresh={() => void queryClient.invalidateQueries()}
-      />
-      <ToastContainer />
-    </QueryClientProvider>
+    <ErrorBoundary label="tray">
+      <QueryClientProvider client={queryClient}>
+        <TrayPopoverApp
+          renderNeedsMe={({ focusRequest, onOpenMain }) => (
+            <TrayNeedsMe
+              focusRequest={focusRequest}
+              onOpenMain={onOpenMain}
+              statusSlot={<CatchUpNote onReview={focusTrayDeck} />}
+            />
+          )}
+          onRefresh={() => void queryClient.invalidateQueries()}
+        />
+        <ToastContainer />
+      </QueryClientProvider>
+    </ErrorBoundary>
   )
 }

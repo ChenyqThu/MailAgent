@@ -48,6 +48,10 @@ export interface FakeBackend {
   /** 让决策接口失败；缺省不失败 */
   failDecisions(fail: boolean): void
   setRunning(count: number): void
+  /** 让「助手正在做」的接口失败；缺省不失败 */
+  failRunning(fail: boolean): void
+  /** 让「助手正在做」的接口一直不返回，直到调用返回的释放函数 */
+  holdRunning(): () => void
   /** 除了读取之外的请求（非 GET） */
   writes(): string[]
 }
@@ -63,6 +67,8 @@ export function installBackend(): FakeBackend {
   let items: readonly DecisionItemDto[] = []
   let failing = false
   let running = 0
+  let runningFailing = false
+  let runningGate: Promise<void> | null = null
   const calls: string[] = []
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input))
@@ -74,6 +80,9 @@ export function installBackend(): FakeBackend {
       return json({ status: 'success', data: listData(items) })
     }
     if (url.pathname.endsWith('/matters/item-dispatches')) {
+      if (runningGate) await runningGate
+      if (runningFailing)
+        return json({ status: 'error', error: { code: 'E_INTERNAL', message: 'x' } }, 500)
       const rows = Array.from({ length: running }, (_, i) => ({ id: i + 1 }))
       return json({ status: 'success', data: { items: rows } })
     }
@@ -90,6 +99,19 @@ export function installBackend(): FakeBackend {
     },
     setRunning: (n) => {
       running = n
+    },
+    failRunning: (fail) => {
+      runningFailing = fail
+    },
+    holdRunning: () => {
+      let release!: () => void
+      runningGate = new Promise<void>((r) => {
+        release = r
+      })
+      return () => {
+        runningGate = null
+        release()
+      }
     },
     writes: () => calls
   }

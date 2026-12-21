@@ -120,6 +120,41 @@ describe('状态句', () => {
     await waitFor(() => expect(status().textContent).toBe('没有事情在等'))
   })
 
+  test('「需要我」为 0、「正在做」还在读：说正在读取，不说没有事情在等', async () => {
+    const release = backend.holdRunning()
+    render(<TrayRoot />)
+    await waitFor(() => expect(backend.fetch.mock.calls.length).toBeGreaterThan(0))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(status().textContent).toBe('正在读取…')
+    release()
+    await waitFor(() => expect(status().textContent).toBe('没有事情在等'))
+  })
+
+  test('「需要我」为 0、「正在做」读失败：说读不到，不说没有事情在等', async () => {
+    backend.failRunning(true)
+    render(<TrayRoot />)
+    await waitFor(() => expect(status().textContent).toBe('读不到需要我的事'), { timeout: 4000 })
+  })
+
+  test('「需要我」大于 0：「正在做」读失败或还在读，照常说几件事需要我', async () => {
+    backend.setDecisions([reviewDto, reminderDto])
+    backend.failRunning(true)
+    render(<TrayRoot />)
+    await waitFor(() => expect(status().textContent).toBe('2 件事需要我'))
+    // 「正在做」重试一次后才进入失败态：等它两次都请求完，再确认状态句没有被盖掉
+    const runningCalls = (): number =>
+      backend.fetch.mock.calls.filter(([input]) =>
+        String(input).includes('/matters/item-dispatches')
+      ).length
+    await waitFor(() => expect(runningCalls()).toBeGreaterThanOrEqual(2), { timeout: 4000 })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(status().textContent).toBe('2 件事需要我')
+  })
+
   test('都没有：说没有事情在等', async () => {
     render(<TrayRoot />)
     await waitFor(() => expect(status().textContent).toBe('没有事情在等'))

@@ -37,7 +37,6 @@ export function TrayNeedsMe({
 }: TrayNeedsMeProps): React.ReactElement {
   const { t } = useTranslation()
   const { store, queue, onOpen, onRetry } = useProductDeck({}, openFromTray, 'today')
-  // query-optional: 助手正在做的事只是状态句的补充，读不到就不写「助手正在做」那一句
   const running = useRunningItemDispatches()
   const runningView = useQueryView(running)
   const deckRef = React.useRef<HTMLDivElement>(null)
@@ -45,7 +44,8 @@ export function TrayNeedsMe({
 
   const failed = queue.isError && queue.data === undefined
   const needsMe = queue.cards.length
-  const working = knownCount(runningView, (data) => data.items.length) ?? 0
+  const working = knownCount(runningView, (data) => data.items.length)
+  const runningFailed = runningView.status === 'error'
 
   // 只在弹窗刚打开时移一次焦点；牌堆还没读回来就等它读回来，读完仍没有目标就放弃，
   // 之后到达的新内容不抢焦点。
@@ -64,15 +64,21 @@ export function TrayNeedsMe({
     }
   })
 
+  // 「需要我」大于 0 时不用等「正在做」；为 0 时要两个数都读到才能说「没有事情在等」。
   const status = failed
     ? t('tray.needsMe.failed')
     : queue.isLoading
       ? t('tray.loading')
       : needsMe > 0
         ? t('tray.needsMe.some', { n: needsMe })
-        : working > 0
-          ? t('tray.needsMe.working', { n: working })
-          : t('tray.needsMe.idle')
+        : runningFailed
+          ? t('tray.needsMe.failed')
+          : working === null
+            ? t('tray.loading')
+            : working > 0
+              ? t('tray.needsMe.working', { n: working })
+              : t('tray.needsMe.idle')
+  const showRetry = failed || (needsMe === 0 && runningFailed)
 
   return (
     <div data-testid="tray-needs-me" className="flex flex-col gap-2.5 px-3 py-2.5">
@@ -81,10 +87,10 @@ export function TrayNeedsMe({
           {status}
         </p>
         <div className="flex shrink-0 items-center gap-1">
-          {failed && (
+          {showRetry && (
             <button
               type="button"
-              onClick={onRetry}
+              onClick={failed ? onRetry : () => runningView.status === 'error' && runningView.retry()}
               className="inline-flex items-center rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-0.5 text-aux font-medium text-ink-fg-1 transition-colors hover:bg-ink-3"
             >
               {t('common.retry')}
