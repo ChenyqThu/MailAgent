@@ -29,7 +29,7 @@ _DOCS_REF_RE = re.compile(r"\bdocs/reference(?:/|\b)")
 
 def _iter_repo_markdown_files(repo_root: Path) -> list[Path]:
     files: list[Path] = []
-    for name in ("README.md", "CLAUDE.md", "AGENTS.md"):
+    for name in ("README.md", "AGENTS.md"):
         candidate = repo_root / name
         if candidate.is_file():
             files.append(candidate)

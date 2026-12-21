@@ -98,7 +98,7 @@ SQLite：邮件正文与附件的唯一来源 · FTS5 全文索引 · 事项 · 
 ## 文档
 
 - **使用者**：[官网使用指南](https://mailagent.chenge.ink/101/overview/)，按「开始使用 → 每天的工作 → 工作对象 → AI 与 Agent → 连接与远程」组织；故障排查与数据库恢复见 [故障排查 FAQ](https://mailagent.chenge.ink/101/troubleshooting/)。
-- **开发者与自动化**：[Agent 与 CLI 指南](https://mailagent.chenge.ink/agent/overview/)（含 [命令组参考](https://mailagent.chenge.ink/agent/commands/)、[搜索 DSL](https://mailagent.chenge.ink/agent/search-dsl/)、[运维巡检](https://mailagent.chenge.ink/agent/ops/)），以及仓内 [`CLAUDE.md`](./CLAUDE.md)、[`docs/cli-schema/`](./docs/cli-schema/) 与 [`tests/config/`](./tests/config/)。
+- **开发者与自动化**：[Agent 与 CLI 指南](https://mailagent.chenge.ink/agent/overview/)（含 [命令组参考](https://mailagent.chenge.ink/agent/commands/)、[搜索 DSL](https://mailagent.chenge.ink/agent/search-dsl/)、[运维巡检](https://mailagent.chenge.ink/agent/ops/)），以及仓内 [`AGENTS.md`](./AGENTS.md)、[`docs/cli-schema/`](./docs/cli-schema/) 与 [`tests/config/`](./tests/config/)。
 - **官网源码**：[`site/`](./site/)（Astro + Starlight，部署在 Cloudflare Pages）。
 
 ## 许可证
