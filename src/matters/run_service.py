@@ -18,14 +18,13 @@ matter 无 runs/day 预算（单活跃 + 合并即节流），**不走** ``run_q
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Literal, Mapping, Optional, Sequence
 
-import httpx
 from loguru import logger
 
+from src.agents import gateway_stop
 from src.notify.center import NotifyCenter
 
 from .events import UPDATE_PROPOSED
@@ -46,11 +45,6 @@ from .resource_proposal import (
     propose_allowed_providers,
 )
 from .service import Actor, MatterError, MatterService, proposal_change_count
-
-# gateway loopback 端口解析 —— 同形抄 ai_gateway_proxy._resolve_gateway_port /
-# run_worker._gateway_port（两处已注记「同源同形抄写」纪律；此处第三处，同注记）。
-_DEFAULT_AI_GATEWAY_PORT = 8300
-_RUN_STOP_TIMEOUT_SEC = 5.0
 
 MATTER_FOLLOWUP_JOB_TYPE = "matter_followup"
 
@@ -467,9 +461,9 @@ class MatterRunService(MatterService):
             run = refreshed
             if run["canceled_at"] is not None or run["completed_at"] is not None:
                 raise MatterError("E_INVALID_STATE", "run is already terminal")
-        # running → cancel_requested_at + best-effort gateway stop（sessionId 可能
-        # 尚未知 —— chat_session_id 由 worker 终态回写；缺失时跳过 POST，worker 在
-        # 终态看到 cancel_requested_at 仍会收敛 canceled）。
+        # running → cancel_requested_at + 尽力而为地按任务号和领取令牌停住 Gateway 里的这一轮
+        # （阶段 3 契约 4.7）。令牌还没写入 = 还没发给 Gateway，没有可停的；停不住时 worker
+        # 在终态看到 cancel_requested_at 仍会收敛 canceled。
         with self._transaction() as conn:
             conn.execute(
                 "UPDATE matter_run SET cancel_requested_at="
@@ -483,33 +477,8 @@ class MatterRunService(MatterService):
             projection = self._project_run(conn, run)
         # 提交后广播 running→cancel_requested (前端 runs 列表即时显示「取消中」)。
         self._publish_run_changed(run_id, public_id)
-        self._post_run_stop(run.get("chat_session_id"))
+        gateway_stop.stop_job_round(self.job_repo, run.get("async_job_id"))
         return {"run": projection}
-
-    def _post_run_stop(self, chat_session_id: Any) -> None:
-        """best-effort POST loopback gateway ``/api/ai/run/stop``（失败只 warning）。"""
-        if not isinstance(chat_session_id, int) or chat_session_id <= 0:
-            return
-        url = f"http://127.0.0.1:{self._gateway_port()}/api/ai/run/stop"
-        try:
-            httpx.post(
-                url,
-                json={"sessionId": chat_session_id},
-                timeout=_RUN_STOP_TIMEOUT_SEC,
-            )
-        except Exception as exc:  # noqa: BLE001 — best-effort，取消不依赖 stop 成功
-            logger.warning(f"[matter-run] run/stop POST failed: {exc}")
-
-    @staticmethod
-    def _gateway_port() -> int:
-        raw = os.environ.get("MAILAGENT_AI_GATEWAY_PORT")
-        if raw is None:
-            return _DEFAULT_AI_GATEWAY_PORT
-        try:
-            n = int(raw)
-        except (TypeError, ValueError):
-            return _DEFAULT_AI_GATEWAY_PORT
-        return n if n > 0 else _DEFAULT_AI_GATEWAY_PORT
 
     # ── 读面（runs REST / worker）──────────────────────────────────────────────
 

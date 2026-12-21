@@ -184,6 +184,10 @@ class _Gateway:
                 return _Resp({"ok": True, "outcome": "completed", "steps": 1})
 
         monkeypatch.setattr(run_worker.httpx, "AsyncClient", _Client)
+        # 重启扫尾会对孤儿发停止：替身接住，不碰真实端口。
+        monkeypatch.setattr(
+            run_worker.gateway_stop, "post_agent_run_stop", lambda job_id, claim_token: False
+        )
 
 
 # ── 两条通道不互相借位 ────────────────────────────────────────────────────────

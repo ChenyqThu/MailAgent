@@ -585,14 +585,14 @@ def test_orphaned_dispatches_converge_to_failed_and_are_never_requeued(service, 
         )
         conn.commit()
 
-    assert service.recover_orphaned_dispatches() == 1
+    assert service.recover_orphaned_dispatches() == [dispatch["id"]]
 
     converged = service.list_dispatches(public_id)[0]
     assert converged["state"] == MatterItemDispatchState.FAILED.value
     assert converged["error"] == {"code": "claim_expired"}
     assert (ITEM_DISPATCH_FAILED, item_id, dispatch["id"]) in _events(service, public_id)
     # 🔴 LLM run 非幂等 —— 收敛过的孤儿绝不重放，也绝不再收敛第二次。
-    assert service.recover_orphaned_dispatches() == 0
+    assert service.recover_orphaned_dispatches() == []
     assert len(_jobs(tmp_path / "dispatch.db")) == 1
 
 
@@ -601,7 +601,7 @@ def test_a_healthy_running_dispatch_is_not_treated_as_an_orphan(service):
     dispatch = service.dispatch_item(public_id, item_id, **_mutation("d-1"))["dispatch"]
     service.mark_dispatch_started(dispatch["id"], async_job_id=dispatch["async_job_id"])
 
-    assert service.recover_orphaned_dispatches() == 0
+    assert service.recover_orphaned_dispatches() == []
     assert (
         service.list_dispatches(public_id)[0]["state"]
         == MatterItemDispatchState.RUNNING.value

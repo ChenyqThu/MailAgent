@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from src.api.app import app
 import src.api.routers.agent_runs as agent_runs
+from src.agents import gateway_stop
 from src.agents.cost_ledger import record_job_cost
 from src.mail.sync_store import SyncStore
 from src.matters.repository import MatterRepository
@@ -37,6 +38,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("MAILAGENT_AGENT_CONFIG_DB_PATH", str(tmp_path / "agent_config.db"))
     repo = AsyncJobRepository(str(path))
     monkeypatch.setattr(agent_runs, "get_job_repo", lambda: repo)
+    # 取消执行中的派发会向 Gateway 发停止：替身接住，不碰真实端口。
+    monkeypatch.setattr(gateway_stop, "post_agent_run_stop", lambda job_id, claim_token: False)
     monkeypatch.setattr(
         "src.matters.run_spec._default_settings",
         lambda: SimpleNamespace(sync_store_db_path=str(path)),

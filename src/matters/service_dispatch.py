@@ -8,7 +8,9 @@ from typing import Any, Literal, Mapping, Sequence
 
 from loguru import logger
 
+from src.agents import gateway_stop
 from src.agents.cost_ledger import dispatch_spent_usd, spent_today_usd
+from src.notify.center import NotifyCenter
 from src.proactive.clock import local_day, settings_zone
 from src.proactive.settings import load_proactive_settings
 
@@ -63,6 +65,11 @@ DEFAULT_LIVE_DISPATCH_STATES = (
     MatterItemDispatchState.AWAITING_INPUT.value,
     MatterItemDispatchState.FAILED.value,
 )
+
+
+def dispatch_attention_dedupe_key(dispatch_id: int, attempt: int) -> str:
+    """受阻、结果未知通知的去重键：同一个派发的同一轮只有一条（阶段 3 契约 10.5）。"""
+    return f"item_dispatch_attention:{int(dispatch_id)}:{int(attempt)}"
 
 
 class _MatterDispatchMixin:
@@ -414,6 +421,10 @@ class _MatterDispatchMixin:
         # 跑，它下一次 CAS 会撞上 canceled 态并自行收敛，所以这里失败不影响正确性。
         self._abort_dispatch_job(dispatch.get("async_job_id"), reason=reason)
         self._publish_dispatch_changed(public_id, dispatch_id, int(dispatch["item_id"]))
+        if state == MatterItemDispatchState.RUNNING.value:
+            # 执行中的那一轮按任务号和领取令牌停住，不再跑到交付时撞冲突（契约 4.7）。停不住
+            # 时 worker 收尾见到已终态的派发什么都不改，取消照样成立。
+            gateway_stop.stop_job_round(self._jobs(), dispatch.get("async_job_id"))
         return result
 
     def resume_dispatch(
@@ -575,6 +586,16 @@ class _MatterDispatchMixin:
             after = self.repository.get_matter_by_id(conn, matter["id"])
             result = self._mutation(
                 after, [event_id], dispatch=self.repository.get_dispatch(conn, dispatch_id)
+            )
+        # 上一轮的受阻、结果未知通知不再待办（契约 10.5）。失败只记 warning，不影响继续。
+        try:
+            NotifyCenter(str(db_path)).resolve_by_dedupe(
+                dispatch_attention_dedupe_key(dispatch_id, attempt - 1)
+            )
+        except Exception as exc:  # noqa: BLE001 — 通知路径不反噬已提交的继续
+            logger.warning(
+                f"[matter-dispatch] resolve attention notification failed "
+                f"dispatch_id={dispatch_id}: {type(exc).__name__}"
             )
         if prior_computer_use_draft is None and isinstance(prior_job_id, int) and not isinstance(prior_job_id, bool):
             prior_job = self._jobs().get(prior_job_id)
@@ -796,24 +817,26 @@ class _MatterDispatchMixin:
         self._publish_dispatch_changed(None, dispatch_id, int(dispatch["item_id"]))
         return True
 
-    def recover_orphaned_dispatches(self) -> int:
+    def recover_orphaned_dispatches(self) -> list[int]:
         """扫尾：job 已 failed/aborted 而派发仍活跃 → 收敛 failed（镜像
-        `MatterRunService.recover_orphaned_runs`）。
+        `MatterRunService.recover_orphaned_runs`）。返回这次收敛了的派发编号，worker 对每一个
+        判一次要不要发受阻、结果未知通知（契约 10.5）。
 
         🔴 **绝不 requeue**：LLM run 非幂等，重放一轮孤儿等于让 agent 把没做完的事按
         自己的记忆再演一遍（`async_jobs.recover_orphaned_agents` 同一条硬纪律）。
         """
         with self.repository.connect() as conn:
             ids = self.repository.list_orphaned_dispatch_ids(conn)
-        count = 0
-        for dispatch_id in ids:
-            if self.fail_dispatch(dispatch_id, code="claim_expired"):
-                count += 1
-        if count:
+        converged = [
+            dispatch_id
+            for dispatch_id in ids
+            if self.fail_dispatch(dispatch_id, code="claim_expired")
+        ]
+        if converged:
             logger.warning(
-                f"[matter-dispatch] converged {count} orphaned dispatch(es) → failed"
+                f"[matter-dispatch] converged {len(converged)} orphaned dispatch(es) → failed"
             )
-        return count
+        return converged
 
     def _settle_dispatch_for_update(
         self,

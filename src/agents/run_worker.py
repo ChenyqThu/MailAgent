@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import secrets
 import sqlite3
@@ -30,6 +31,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 import httpx
 from loguru import logger
 
+from src.agents import gateway_stop
 from src.agents.lanes import LANE_CAPACITY, lane_of, occupancy_keys
 from src.agents.run_state import derive_agent_run_state
 from src.agents.trigger import Budget, parse_budget
@@ -60,6 +62,17 @@ _BUSY_BACKOFF_SEC = 30.0
 # 调度器每次从排队表取多少条；还有通道没满时接着往下翻。
 _QUEUE_PAGE_SIZE = 100
 _PAUSED_SWEEP_SCAN_LIMIT = 100
+# 行动项运行收尾后，等这么久再判要不要发受阻、结果未知通知（阶段 3 契约 10.5）：Gateway
+# 不等上报队列排空就回包，带副作用调用的成功结束可能晚到几秒。
+_ATTENTION_DELAY_SEC = 5.0
+# 受阻、结果未知通知的标题里行动项标题的上限（契约 10.5）。
+_ATTENTION_TITLE_MAX_CHARS = 80
+# 契约 10.5 的正文：写死的句子，不含任何用户内容。
+_ATTENTION_BODY = {
+    "E_BUDGET_TASK": "这个任务的费用到了上限，打开事项可以继续。",
+    "E_BUDGET_DAILY": "今天的任务预算已经用完。",
+    "unknown": "这一轮在改动资料库或操作别的应用时中断，可能已经生效，请先确认。",
+}
 # matter run.error_json 里 gateway 原文的两段上限（读者不同，见 _matter_error_payload）。
 _ERROR_MESSAGE_MAX_CHARS = 500
 _ERROR_DETAIL_MAX_CHARS = 1500
@@ -143,6 +156,9 @@ class AgentRunWorker:
         self._wake: Optional[asyncio.Event] = None
         # 上一次清理费用账本的本地日（每个本地日清一次）。
         self._ledger_cleaned_day: Optional[str] = None
+        # 收尾后延迟判类的通知任务（不占通道位；worker 退出时一并取消）。
+        self._attention_delay_sec = _ATTENTION_DELAY_SEC
+        self._attention_tasks: set[asyncio.Task] = set()
 
     @property
     def stats(self) -> dict:
@@ -161,13 +177,23 @@ class AgentRunWorker:
         run() 被取消或抛错时取消全部子任务和在跑的执行任务并等它们结束 —— supervise 重启
         时不留孤儿执行任务，新一次 run() 的扫尾把它们的任务判 ``E_ORPHANED``（阶段 3 契约 4.2）。
         """
+        # 判孤儿之前先取出在跑任务的领取令牌，判完再对每一个发一次停止（契约 4.6）。
+        try:
+            orphan_claims = self.repo.list_running_claims(self.repo.AGENT_JOB_TYPES)
+        except Exception as exc:  # noqa: BLE001 — 取不到令牌只是停不住旧的一轮，不阻断扫尾
+            logger.warning(f"[agent-run-worker] list running claims failed: {type(exc).__name__}")
+            orphan_claims = []
         recovered = self.repo.recover_orphaned_agents()
         self._recover_matter_runs()
-        self._recover_item_dispatches()
+        orphaned_dispatches = self._recover_item_dispatches()
         logger.info(
             f"[agent-run-worker] starting poll_interval={self.poll_interval_sec}s "
             f"(failed {recovered} orphaned agent_run job(s))"
         )
+        await self._stop_orphans(orphan_claims)
+        # 孤儿那一轮已不在 worker 手里，没有晚到的结束可等，立即判（契约 10.5）。
+        for dispatch_id in orphaned_dispatches:
+            self._notify_dispatch_attention(dispatch_id)
         self._wake = asyncio.Event()
         children = [
             asyncio.create_task(self._dispatch_loop()),
@@ -176,7 +202,7 @@ class AgentRunWorker:
         try:
             await asyncio.gather(*children)
         finally:
-            pending = children + list(self._executions)
+            pending = children + list(self._executions) + list(self._attention_tasks)
             for task in pending:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
@@ -383,16 +409,34 @@ class AgentRunWorker:
         except Exception as exc:  # noqa: BLE001 — 扫尾失败不阻断 worker 启动
             logger.warning(f"[agent-run-worker] matter orphan sweep failed: {exc}")
 
-    def _recover_item_dispatches(self) -> None:
+    def _recover_item_dispatches(self) -> list[int]:
         """启动扫尾：failed/aborted 的 matter_item_run job 反查派发行收敛 fail（批次 3）。
+        返回收敛了的派发编号。
 
         🔴 与 `recover_orphaned_agents` 同一条硬纪律：**绝不 requeue** —— LLM run 非幂等，
         重放一轮孤儿等于让 agent 把没做完的事按自己的记忆再演一遍。
         """
         try:
-            self._matter_service().recover_orphaned_dispatches()
+            return self._matter_service().recover_orphaned_dispatches()
         except Exception as exc:  # noqa: BLE001 — 扫尾失败不阻断 worker 启动
             logger.warning(f"[agent-run-worker] item dispatch orphan sweep failed: {exc}")
+            return []
+
+    async def _stop_orphans(self, claims: list) -> None:
+        """对扫尾判掉的每一轮发一次停止（尽力而为，在线程池里发，不阻塞事件循环）。"""
+        if not claims:
+            return
+        results = await asyncio.gather(
+            *(
+                asyncio.to_thread(gateway_stop.post_agent_run_stop, job_id, claim_token)
+                for job_id, claim_token in claims
+            ),
+            return_exceptions=True,
+        )
+        stopped = sum(1 for result in results if result is True)
+        logger.info(
+            f"[agent-run-worker] stop sent for {len(claims)} orphaned job(s), stopped={stopped}"
+        )
 
     async def _execute_matter(self, job: "AsyncJob") -> None:
         """matter_followup：便宜比对（noop 短路不 poke）→ started CAS
@@ -499,10 +543,19 @@ class AgentRunWorker:
              没报错，但这条行动项什么也没等到，那就是失败，不许静默留在 running。
 
         **绝不悬挂**：任何路径同时收敛 async job 终态 + 派发行终态。
+
+        阶段 3 加三处（契约 8.3、10.5）：开始 CAS 之前查两个预算额度，超了按预算码收敛、
+        不调 Gateway；调过 Gateway 的每一轮在账本记一行；收尾后排一个延迟任务判要不要发
+        受阻、结果未知通知（不占通道位）。
         """
         job_id = job.job_id
         params = job.params or {}
         dispatch_id = params.get("dispatch_id")
+        # 收尾后要判通知的派发：派发行核过之后才有；退回排队的不判（这一轮还没开始）。
+        attention_dispatch_id: Optional[int] = None
+        dispatch: Optional[dict] = None
+        resp: Optional[dict] = None
+        poked = False
         try:
             if not isinstance(dispatch_id, int):
                 self._mark(job_id, "failed", last_error="E_ITEM_DISPATCH_MISSING")
@@ -512,6 +565,7 @@ class AgentRunWorker:
             if dispatch is None or dispatch.get("matter_id") != params.get("matter_id"):
                 self._mark(job_id, "failed", last_error="E_ITEM_DISPATCH_MISSING")
                 return
+            attention_dispatch_id = dispatch_id
             if dispatch.get("ended_at") is not None:
                 # 已被取消 / 已收敛（cancel 竞态窗）→ job 收敛 aborted，不再执行。
                 self._mark(
@@ -519,12 +573,19 @@ class AgentRunWorker:
                     result={"outcome": "stopped", "reason": "dispatch_already_terminal"},
                 )
                 return
+            # 开始前的预算检查（契约 8.3）：和规格组装同一口径，超了不调 Gateway。
+            budget_code = self._budget_block_code(dispatch)
+            if budget_code is not None:
+                svc.fail_dispatch(dispatch_id, code=budget_code)
+                self._mark(job_id, "failed", last_error=budget_code)
+                return
             # 认领 CAS（queued → running）。busy = 同事项另有在跑的锚定运行 → 任务退回排队，
             # 派发留在 queued，不判失败（阶段 3 契约 4.3）。not_queued 的两种病因判据不同：行已
             # 终态 = owner 抢在前面取消了（job 收 aborted，不该记成失败）；否则是重复认领 / 状态
             # 漂移 —— 派发与 job 一起收敛 fail，绝不留一个永远不会有人推进的 running。
             started = svc.mark_dispatch_started(dispatch_id, async_job_id=job_id)
             if started == "busy":
+                attention_dispatch_id = None
                 self._requeue_busy(job_id)
                 return
             if started != "started":
@@ -541,11 +602,15 @@ class AgentRunWorker:
             claim_token = secrets.token_urlsafe(32)
             self.repo.set_claim_token(job_id, claim_token)
             timeout_s = self._resolve_timeout(job)
+            poked = True
             try:
                 resp = await self._poke_gateway(job_id, claim_token, timeout_s)
             except _GatewayPokeError as exc:
+                # 先记账再收敛派发：派发一收敛就能「继续」，继续要看到这一轮的花费。
+                self._record_item_cost(job_id, dispatch, None)
                 self._finish_item_failure(svc, dispatch_id, job_id, exc.code, resp=None)
                 return
+            self._record_item_cost(job_id, dispatch, resp)
             self._map_item_response(svc, dispatch_id, job_id, resp)
         except Exception as exc:  # noqa: BLE001 — 兜底：不留 running/queued 悬挂
             logger.error(
@@ -553,12 +618,143 @@ class AgentRunWorker:
                 exc_info=True,
             )
             code = f"E_WORKER_CRASH: {type(exc).__name__}"
+            if poked and dispatch is not None:
+                # 已经记过的（崩在记账之后）由任务号唯一挡住，不会重复。
+                self._record_item_cost(job_id, dispatch, resp)
             if isinstance(dispatch_id, int):
                 try:
                     self._matter_service().fail_dispatch(dispatch_id, code=code)
                 except Exception:  # noqa: BLE001
                     pass
             self._mark(job_id, "failed", last_error=code)
+        except asyncio.CancelledError:
+            # worker 退出时被取消：这一轮留给下一次 run() 的扫尾判孤儿、立即判通知；此刻再排
+            # 延迟任务会漏在 run() 的取消清单之外。
+            attention_dispatch_id = None
+            raise
+        finally:
+            if attention_dispatch_id is not None:
+                self._schedule_dispatch_attention(attention_dispatch_id)
+
+    def _budget_block_code(self, dispatch: dict) -> Optional[str]:
+        """开始前的预算检查：当天已花不低于每日总额、或本派发已花不低于上限时返回预算码。
+
+        直接用规格组装的 `_cost_budget`，口径一字不差（契约 8.3）：派发行上限为空取当前设置；
+        两个都超时余额小的先到，相等取每日的码。
+        """
+        from src.matters.run_spec import ITEM_SPEC_BUDGET_CODES, _cost_budget
+        from src.matters.service import MatterError
+
+        try:
+            _cost_budget(str(self.repo.db_path), dispatch)
+        except MatterError as exc:
+            if exc.code in ITEM_SPEC_BUDGET_CODES:
+                return exc.code
+            raise
+        return None
+
+    def _record_item_cost(self, job_id: int, dispatch: dict, resp: Optional[dict]) -> None:
+        """账本记这一轮（契约 8.3、8.4）：回包里有费用用它，没有回包记 0、来源 `unknown`。
+
+        任务号唯一，重放不重复记。记账失败只记 warning：收尾不能因为它停在半路。
+        """
+        from src.agents import cost_ledger
+        from src.agents.cost_models import AGENT_JOB_COST_SOURCES
+
+        cost_usd, cost_source, model = 0.0, "unknown", None
+        if resp is not None:
+            raw_cost = resp.get("costUsd")
+            if (
+                isinstance(raw_cost, (int, float))
+                and not isinstance(raw_cost, bool)
+                and math.isfinite(raw_cost)
+                and raw_cost >= 0
+            ):
+                cost_usd = float(raw_cost)
+            if resp.get("costSource") in AGENT_JOB_COST_SOURCES:
+                cost_source = str(resp["costSource"])
+            if isinstance(resp.get("model"), str):
+                model = resp["model"]
+        try:
+            cost_ledger.record_job_cost(
+                self.repo.db_path,
+                job_id=job_id,
+                matter_id=int(dispatch["matter_id"]),
+                dispatch_id=int(dispatch["id"]),
+                model=model,
+                cost_usd=cost_usd,
+                cost_source=cost_source,
+                now_ms=int(self.now_fn() * 1000),
+            )
+        except Exception as exc:  # noqa: BLE001 — 记账失败不影响收尾
+            logger.warning(
+                f"[agent-run-worker] record job cost failed job_id={job_id} "
+                f"dispatch_id={dispatch.get('id')}: {type(exc).__name__}"
+            )
+
+    def _schedule_dispatch_attention(self, dispatch_id: int) -> None:
+        """排一个延迟任务判通知（契约 10.5）。它不是执行任务，不占通道位和占用键。"""
+        task = asyncio.create_task(self._delayed_dispatch_attention(dispatch_id))
+        self._attention_tasks.add(task)
+        task.add_done_callback(self._attention_tasks.discard)
+
+    async def _delayed_dispatch_attention(self, dispatch_id: int) -> None:
+        await asyncio.sleep(self._attention_delay_sec)
+        await asyncio.to_thread(self._notify_dispatch_attention, dispatch_id)
+
+    def _notify_dispatch_attention(self, dispatch_id: int) -> None:
+        """派发停在两个预算码或「结果未知」时发一条通知（契约 10.5），其余什么都不做。
+
+        判类用 `classify_dispatch_end`，和步骤快照同一套判据（经 `_dispatch_end_class`）；
+        发的那一刻再读一遍派发行，已经被继续了的不发。同一轮的去重键相同，只有一条。
+        通知里除行动项标题外没有用户内容；整段吞异常，通知不反噬已经落库的终态。
+        """
+        from src.matters.run_plan import strip_controls
+        from src.matters.service_dispatch import dispatch_attention_dedupe_key
+
+        try:
+            svc = self._matter_service()
+            with svc.repository.connect() as conn:
+                dispatch = svc.repository.get_dispatch(conn, dispatch_id)
+                if dispatch is None:
+                    return
+                end_class = svc._dispatch_end_class(conn, dispatch)
+                error = dispatch.get("error")
+                code = error.get("code") if isinstance(error, dict) else None
+                if end_class == "unknown":
+                    body, label = _ATTENTION_BODY["unknown"], "结果未知"
+                elif end_class == "truncated" and code in ("E_BUDGET_TASK", "E_BUDGET_DAILY"):
+                    body, label = _ATTENTION_BODY[code], "受阻"
+                else:
+                    return
+                matter_id = int(dispatch["matter_id"])
+                matter = svc.repository.get_matter_by_id(conn, matter_id)
+                item = svc.repository.get_item(conn, matter_id, int(dispatch["item_id"]))
+            if matter is None:
+                return
+            item_title = strip_controls(str((item or {}).get("title") or ""))
+            item_title = item_title[:_ATTENTION_TITLE_MAX_CHARS] or "行动项"
+            self._notify_center.publish(
+                category="action_required",
+                source="matter_dispatch",
+                title=f"{item_title} · {label}",
+                body=body,
+                severity="warn",
+                dedupe_key=dispatch_attention_dedupe_key(
+                    dispatch_id, int(dispatch["attempt_count"])
+                ),
+                payload={
+                    "link": {"type": "matter", "publicId": matter["public_id"]},
+                    "dispatch_id": dispatch_id,
+                    "end_class": end_class,
+                    "error_code": code,
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 — 通知路径绝不影响派发和任务终态
+            logger.warning(
+                f"[agent-run-worker] notify dispatch attention failed "
+                f"dispatch_id={dispatch_id}: {type(exc).__name__}"
+            )
 
     def _finish_item_failure(
         self, svc, dispatch_id: int, job_id: int, code: str, *, resp: Optional[dict]

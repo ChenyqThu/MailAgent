@@ -8,6 +8,7 @@ import sqlite3
 
 import pytest
 
+from src.agents import gateway_stop
 from src.mail.sync_store import SyncStore
 from src.matters.repository import MatterRepository
 from src.matters.run_service import (
@@ -213,25 +214,21 @@ def test_cancel_running_sets_cancel_requested_and_posts_stop(env, monkeypatch):
         pid, expected_version=version, idempotency_key="k1", source="desktop_ui"
     )["run"]
     # 模拟 worker 已 claim + started（job 不再 queued → CAS 输 → running 分支）
-    AsyncJobRepository(service.repository.db_path).claim_next(
-        types=frozenset({"matter_followup"})
-    )
+    jobs = AsyncJobRepository(service.repository.db_path)
+    jobs.claim_next(types=frozenset({"matter_followup"}))
     assert service.mark_started(run["id"]) == "started"
-    with service.repository.transaction() as conn:
-        conn.execute(
-            "UPDATE matter_run SET chat_session_id=77 WHERE id=?", (run["id"],)
-        )
-    posted = {}
+    jobs.set_claim_token(run["async_job_id"], "claim-token-run")
+    posted = []
     monkeypatch.setattr(
-        MatterRunService, "_post_run_stop",
-        lambda self, sid: posted.setdefault("session_id", sid),
+        gateway_stop, "post_agent_run_stop",
+        lambda job_id, claim_token: posted.append((job_id, claim_token)) or True,
     )
     result = service.cancel_run(
         pid, run["id"], idempotency_key="c1", source="desktop_ui"
     )
     assert result["run"]["lifecycle_state"] == "running"  # 仍在跑，等 worker 收敛
     assert result["run"]["cancel_requested_at"] is not None
-    assert posted["session_id"] == 77
+    assert posted == [(run["async_job_id"], "claim-token-run")]
 
 
 def test_cancel_terminal_run_is_invalid_state(env):

@@ -562,6 +562,39 @@ class AsyncJobRepository:
         finally:
             conn.close()
 
+    def get_claim_token(self, job_id: int) -> Optional[str]:
+        """这一轮的领取令牌（停止请求要带它，阶段 3 契约 4.7）。没有这一行或还没写入 → None。"""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT claim_token FROM async_jobs WHERE job_id=?", (job_id,)
+            ).fetchone()
+            return str(row[0]) if row is not None and row[0] else None
+        finally:
+            conn.close()
+
+    def list_running_claims(self, types: frozenset) -> list[Tuple[int, str]]:
+        """在跑且有领取令牌的任务 ``(job_id, claim_token)``。
+
+        启动扫尾在判孤儿之前取出，判完再对每一个发一次停止（阶段 3 契约 4.6）：Gateway 不一定
+        察觉 worker 断开，旧的一轮可能还在跑。令牌为空的（还没发给 Gateway）不列。
+        """
+        allowed = tuple(types)
+        if not allowed:
+            return []
+        placeholders = ",".join("?" for _ in allowed)
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                f"SELECT job_id, claim_token FROM async_jobs WHERE status='running' "
+                f"AND job_type IN ({placeholders}) AND claim_token IS NOT NULL "
+                "AND claim_token <> '' ORDER BY job_id ASC",
+                allowed,
+            ).fetchall()
+            return [(int(r[0]), str(r[1])) for r in rows]
+        finally:
+            conn.close()
+
     def claim_spec_cas(
         self, job_id: int, claim_token: str
     ) -> Tuple[str, Optional[AsyncJob]]:
