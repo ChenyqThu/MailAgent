@@ -206,7 +206,8 @@ describe('tray module (Phase 3)', () => {
       rendererHtmlPath: '/tmp/index.html',
       rendererUrl: 'http://localhost:5173',
       surfaceWindowOptions: () => ({ vibrancy: 'fullscreen-ui' }),
-      fetchUnreadTotal: async () => currentUnread
+      fetchUnreadTotal: async () => currentUnread,
+      fetchAmbient: async () => null
     })
 
     await vi.runOnlyPendingTimersAsync()

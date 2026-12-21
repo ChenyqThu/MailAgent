@@ -52,17 +52,37 @@ export interface RegisterTrayOptions {
   applyNativeSurface?: (win: BrowserWindow, surface: 'frosted' | 'solid') => void
   getPersistedSurface?: () => 'frosted' | 'solid'
   fetchUnreadTotal?: () => Promise<number | null>
+  fetchAmbient?: () => Promise<AmbientCounts | null>
 }
+
+export type TrayState = 'calm' | 'working' | 'needs_me'
+export interface AmbientCounts {
+  needs_me: number
+  working: number
+}
+export type TrayPopoverFocus = 'deck' | 'quick-add'
 
 const POPOVER_WIDTH = 368
 const POPOVER_HEIGHT = 468
 const POLL_INTERVAL_MS = 60_000
 const SSE_DEBOUNCE_MS = 300
+const AMBIENT_POLL_INTERVAL_MS = 90_000
+const AMBIENT_EVENT_TYPES = new Set([
+  'assistant.changed',
+  'matter.changed',
+  'matter.item.dispatch.changed',
+  'notification.changed'
+])
 
 let _tray: Tray | null = null
 let _popover: BrowserWindow | null = null
 let _pollTimer: ReturnType<typeof setInterval> | null = null
 let _debounceTimer: ReturnType<typeof setTimeout> | null = null
+let _ambientPollTimer: ReturnType<typeof setInterval> | null = null
+let _ambientDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let _trayState: TrayState = 'calm'
+let _trayCounts: AmbientCounts = { needs_me: 0, working: 0 }
+const _iconCache = new Map<TrayState, Electron.NativeImage>()
 let _lastUnreadTotal = 0
 let _opts: RegisterTrayOptions | null = null
 let _unsubSettings: (() => void) | null = null
@@ -100,9 +120,14 @@ function sdSegment(px: number, py: number, ax: number, ay: number, bx: number, b
   return Math.hypot(pax - bax * h, pay - bay * h)
 }
 
-/** 构造 22pt (@2x 44px) 抗锯齿单色 Template 菜单栏图标（SF Symbols 比例对称圆角信封，零 hex 字面量）。 */
-export function buildTrayTemplateIcon(): Electron.NativeImage {
+/** 构造 22pt (@2x 44px) 抗锯齿单色 Template 菜单栏图标（SF Symbols 比例对称圆角信封，零 hex 字面量）。
+ * 「需要我」在右上角加实心圆点，「工作中」加小圆环，「平静」不加；标记周围留一圈空隙，避免和信封描边糊在一起。 */
+export function buildTrayTemplateIcon(state: TrayState = 'calm'): Electron.NativeImage {
   const size = 44
+  const MARK_CX = 36.5
+  const MARK_CY = 9.0
+  const MARK_R = state === 'needs_me' ? 5.2 : 4.4
+  const MARK_CLEAR_R = 7.4
   const buf = Buffer.alloc(size * size * 4, 0)
 
   // Symmetric rounded envelope (33×23px inner box -> ~18pt visual span, ~1.8pt stroke weight)
@@ -128,7 +153,14 @@ export function buildTrayTemplateIcon(): Electron.NativeImage {
       const dFlapR = sdSegment(x, y, 36.5, 14.0, 22.0, 24.0) - 1.65
 
       const dist = Math.min(dEnvelope, dFlapL, dFlapR)
-      const coverage = Math.max(0, Math.min(1, 0.5 - dist))
+      let coverage = Math.max(0, Math.min(1, 0.5 - dist))
+      if (state !== 'calm') {
+        const dMark = Math.hypot(x - MARK_CX, y - MARK_CY)
+        const clearance = Math.max(0, Math.min(1, MARK_CLEAR_R + 0.5 - dMark))
+        coverage *= 1 - clearance
+        const markDist = state === 'needs_me' ? dMark - MARK_R : Math.abs(dMark - MARK_R) - 1.4
+        coverage = Math.max(coverage, Math.max(0, Math.min(1, 0.5 - markDist)))
+      }
       if (coverage > 0) {
         const idx = (py * size + px) * 4
         buf[idx] = 0
@@ -144,6 +176,67 @@ export function buildTrayTemplateIcon(): Electron.NativeImage {
     img.setTemplateImage(true)
   }
   return img
+}
+
+function trayIcon(state: TrayState): Electron.NativeImage {
+  let icon = _iconCache.get(state)
+  if (!icon) {
+    icon = buildTrayTemplateIcon(state)
+    _iconCache.set(state, icon)
+  }
+  return icon
+}
+
+export function deriveTrayState(counts: AmbientCounts): TrayState {
+  if (counts.needs_me > 0) return 'needs_me'
+  if (counts.working > 0) return 'working'
+  return 'calm'
+}
+
+export function trayTooltip(state: TrayState, counts: AmbientCounts): string {
+  if (state === 'needs_me') return `${counts.needs_me} 件事需要我`
+  if (state === 'working') return `助手正在做 ${counts.working} 件事`
+  return 'MailAgent'
+}
+
+function applyTrayState(): void {
+  if (!_tray || _tray.isDestroyed()) return
+  _tray.setImage(trayIcon(_trayState))
+  _tray.setToolTip(trayTooltip(_trayState, _trayCounts))
+}
+
+async function defaultFetchAmbient(apiPort: number): Promise<AmbientCounts | null> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${apiPort}/api/assistant/ambient`, {
+      headers: { [LOCAL_TOKEN_HEADER]: getLocalApiToken() }
+    })
+    if (!res.ok) return null
+    const json = (await res.json()) as { data?: unknown } | null
+    const body = (json && typeof json === 'object' && 'data' in json ? json.data : json) as {
+      needs_me?: unknown
+      working?: unknown
+    } | null
+    const count = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : null
+    const needsMe = count(body?.needs_me)
+    const working = count(body?.working)
+    if (needsMe === null || working === null) return null
+    return { needs_me: needsMe, working }
+  } catch {
+    return null
+  }
+}
+
+/** 读不到时保持上一次的状态。 */
+export async function refreshTrayState(): Promise<void> {
+  if (!_opts) return
+  const counts = _opts.fetchAmbient
+    ? await _opts.fetchAmbient()
+    : await defaultFetchAmbient(_opts.resolveApiPort())
+  if (counts === null) return
+  _trayCounts = counts
+  _trayState = deriveTrayState(counts)
+  applyTrayState()
 }
 
 function sendWhenReady(win: BrowserWindow, channel: string, payload?: unknown): void {
@@ -343,13 +436,22 @@ function ensurePopoverWindow(): BrowserWindow | null {
 }
 
 function togglePopover(): void {
-  if (!_tray || _tray.isDestroyed() || !_opts) return
   if (_popover && !_popover.isDestroyed() && _popover.isVisible()) {
     _popover.hide()
     return
   }
+  openPopover()
+}
+
+/** 只显示，不切换：已经开着就再带到前面。托盘没建（设置里关了）时返回 false。 */
+export function showTrayPopover(focus?: TrayPopoverFocus): boolean {
+  return openPopover(focus)
+}
+
+function openPopover(focus?: TrayPopoverFocus): boolean {
+  if (!_tray || _tray.isDestroyed() || !_opts) return false
   const pop = ensurePopoverWindow()
-  if (!pop) return
+  if (!pop) return false
 
   const bounds = _tray.getBounds()
   const display = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y })
@@ -357,9 +459,17 @@ function togglePopover(): void {
   pop.setPosition(pos.x, pos.y, false)
   pop.show()
   pop.focus()
+  const payload = focus ? { focus } : undefined
   if (!pop.webContents.isLoading()) {
-    pop.webContents.send('tray:opened')
+    if (payload) pop.webContents.send('tray:opened', payload)
+    else pop.webContents.send('tray:opened')
+  } else if (payload) {
+    // 窗口第一次创建还在加载：加载完再把焦点目标送过去（缺省的打开不需要，页面挂载时自己取数）
+    pop.webContents.once('did-finish-load', (): void => {
+      if (!pop.isDestroyed()) pop.webContents.send('tray:opened', payload)
+    })
   }
+  return true
 }
 
 function createTrayInstance(): void {
@@ -367,8 +477,8 @@ function createTrayInstance(): void {
   const opts = _opts
   if (!opts) return
 
-  const tray = new Tray(buildTrayTemplateIcon())
-  tray.setToolTip('MailAgent')
+  const tray = new Tray(trayIcon(_trayState))
+  tray.setToolTip(trayTooltip(_trayState, _trayCounts))
   tray.on('click', (): void => {
     togglePopover()
   })
@@ -472,6 +582,15 @@ export function registerTray(opts: RegisterTrayOptions): () => void {
   }
   applyBadgeNumbers(_lastUnreadTotal)
   void refreshTrayBadges()
+  void refreshTrayState()
+
+  if (_ambientPollTimer) clearInterval(_ambientPollTimer)
+  _ambientPollTimer = setInterval((): void => {
+    void refreshTrayState()
+  }, AMBIENT_POLL_INTERVAL_MS)
+  if (typeof (_ambientPollTimer as { unref?: () => void }).unref === 'function') {
+    ;(_ambientPollTimer as { unref: () => void }).unref()
+  }
 
   if (_pollTimer) clearInterval(_pollTimer)
   _pollTimer = setInterval((): void => {
@@ -492,15 +611,20 @@ export function registerTray(opts: RegisterTrayOptions): () => void {
   _unsubSse?.()
   _unsubSse = opts.onSseEvent
     ? opts.onSseEvent((payload): void => {
-        if (
-          payload &&
-          typeof payload === 'object' &&
-          (payload as { event_type?: unknown }).event_type === 'notification.changed'
-        ) {
+        if (!payload || typeof payload !== 'object') return
+        const eventType = (payload as { event_type?: unknown }).event_type
+        if (eventType === 'notification.changed') {
           if (_debounceTimer) clearTimeout(_debounceTimer)
           _debounceTimer = setTimeout((): void => {
             _debounceTimer = null
             void refreshTrayBadges()
+          }, SSE_DEBOUNCE_MS)
+        }
+        if (typeof eventType === 'string' && AMBIENT_EVENT_TYPES.has(eventType)) {
+          if (_ambientDebounceTimer) clearTimeout(_ambientDebounceTimer)
+          _ambientDebounceTimer = setTimeout((): void => {
+            _ambientDebounceTimer = null
+            void refreshTrayState()
           }, SSE_DEBOUNCE_MS)
         }
       })
@@ -520,6 +644,14 @@ export function registerTray(opts: RegisterTrayOptions): () => void {
       clearTimeout(_debounceTimer)
       _debounceTimer = null
     }
+    if (_ambientPollTimer) {
+      clearInterval(_ambientPollTimer)
+      _ambientPollTimer = null
+    }
+    if (_ambientDebounceTimer) {
+      clearTimeout(_ambientDebounceTimer)
+      _ambientDebounceTimer = null
+    }
     _unsubSettings?.()
     _unsubSettings = null
     _unsubSse?.()
@@ -536,8 +668,15 @@ export const __testing = {
     destroyTrayInstance()
     if (_pollTimer) clearInterval(_pollTimer)
     if (_debounceTimer) clearTimeout(_debounceTimer)
+    if (_ambientPollTimer) clearInterval(_ambientPollTimer)
+    if (_ambientDebounceTimer) clearTimeout(_ambientDebounceTimer)
     _pollTimer = null
     _debounceTimer = null
+    _ambientPollTimer = null
+    _ambientDebounceTimer = null
+    _trayState = 'calm'
+    _trayCounts = { needs_me: 0, working: 0 }
+    _iconCache.clear()
     _unsubSettings?.()
     _unsubSse?.()
     _unsubSettings = null

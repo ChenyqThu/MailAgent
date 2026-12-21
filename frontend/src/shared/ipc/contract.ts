@@ -116,6 +116,14 @@ export interface IpcInvokeContract {
   'notifications:requestPermission': { args: []; result: NotificationPermissionResult }
   'notifications:openSystemSettings': { args: []; result: { ok: boolean } }
   'events:status': { args: []; result: EventsStatus }
+  'ambient:shortcut-status': {
+    args: []
+    result: {
+      enabled: boolean
+      needsMe: 'ok' | 'failed' | 'off'
+      quickAdd: 'ok' | 'failed' | 'off'
+    }
+  }
   'events:reconnect': { args: []; result: EventsStatus }
   'chat:group-foreground': {
     args: [payload: { groupId: number | null; threadId: number | null }]
@@ -237,6 +245,6 @@ export interface IpcEventContract {
   'events:received': [event: SseEvent]
   'events:status': [status: EventsStatus]
   'updater:event': [status: UpdaterStatus]
-  'tray:opened': []
+  'tray:opened': [payload?: { focus?: 'deck' | 'quick-add' }]
   [DAVMAIL_MANAGED_IPC.progress]: [event: DavmailManagedProgressEvent]
 }

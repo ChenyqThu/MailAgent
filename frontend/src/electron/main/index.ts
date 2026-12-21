@@ -58,6 +58,8 @@ import {
   registerSettingsHandlers,
   updateSettingsPatch
 } from './handlers/settings'
+import { registerGlobalShortcuts } from './global_shortcuts'
+import { registerPresence } from './presence'
 import { registerTray } from './tray'
 import { registerComputerUseOverlay } from './computer_use_overlay'
 import { registerNotionAgentHandlers } from './handlers/notion_agent'
@@ -748,6 +750,8 @@ app.whenReady().then(async () => {
     applyNativeSurface,
     getPersistedSurface
   })
+  registerPresence({ resolveApiPort, onSseEvent })
+  registerGlobalShortcuts({ ensureMainWindow, resolveApiPort, onSseEvent })
 
   // F6 — deeplink sink: 聚焦/按需重建主窗口 + 把 target 转给 renderer (useDeeplinkRouter).
   setDeeplinkSink((target) => {
