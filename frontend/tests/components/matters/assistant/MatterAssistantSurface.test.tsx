@@ -19,7 +19,12 @@ import i18n from '@shared/i18n'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type { MatterRunStepsSnapshotDto } from '@shared/types/openapi.gen'
 
-import { answerDto, reminderDto, reviewDto } from '../../../shared/decisions/fixtures'
+import {
+  answerDto,
+  approveGoneDto,
+  reminderDto,
+  reviewDto
+} from '../../../shared/decisions/fixtures'
 
 const { mattersApi, dispatchMutate, dispatchState, pending, navigate, listNav } = vi.hoisted(
   () => ({
@@ -131,6 +136,13 @@ const answerCard = (dispatchId: number, itemId: number): DecisionItemDto => ({
   matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1' },
   answer_via: { ...answerDto.answer_via, matter_public_id: MATTER_ID, dispatch_id: dispatchId },
   answer: { ...answerDto.answer!, dispatch_id: dispatchId, item_id: itemId }
+})
+
+/** 查不到审批的批准卡：不可作答，「放一边」只在本地移走，没有撤销窗口 */
+const goneApproveCard = (): DecisionItemDto => ({
+  ...approveGoneDto,
+  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1' },
+  answer_via: { ...approveGoneDto.answer_via, matter_public_id: MATTER_ID }
 })
 
 const reviewUpdate = {
@@ -384,6 +396,46 @@ describe('需要我', () => {
     fireEvent.keyDown(document.body, { key: 'j' })
     expect(listNav).toHaveBeenCalledWith(1)
     expect(frontCardId()).toBe('dispatch:5')
+  })
+
+  test('只剩一张不可作答的卡：放一边后这一节还在，有「撤销」，点了卡片回来', async () => {
+    pending.decisions = [goneApproveCard()]
+    renderDetail()
+    await screen.findByText('推进联调')
+    await waitFor(() => expect(frontCardId()).toBe('run:302'))
+    const front = document.querySelector<HTMLElement>('[data-slot="0"]')!
+    fireEvent.click(
+      within(front).getByRole('button', { name: i18n.t('decisions.deck.exit.later') })
+    )
+    await waitFor(() => expect(document.querySelectorAll('[data-card="run:302"]')).toHaveLength(0))
+
+    const section = screen.getByTestId('matter-needs-me')
+    fireEvent.click(
+      within(section).getByRole('button', { name: i18n.t('decisions.deck.undo.undo') })
+    )
+    await waitFor(() => expect(frontCardId()).toBe('run:302'))
+  })
+
+  test('最后一张卡普通作答：撤销窗口里有「撤销」，窗口结束交给出口后这一节照旧消失', async () => {
+    pending.decisions = [answerCard(5, 7)]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+    renderDetail()
+    await screen.findByText('推进联调')
+    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
+    const deck = await focusDeck()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.keyDown(deck, { key: '1' })
+    const section = screen.getByTestId('matter-needs-me')
+    expect(
+      within(section).getByRole('button', { name: i18n.t('decisions.deck.undo.undo') })
+    ).toBeTruthy()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    vi.useRealTimers()
+    await waitFor(() => expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('matter-needs-me')).toBeNull())
   })
 
   test('作答在撤销窗口里时点「回答」：不出第二张', async () => {

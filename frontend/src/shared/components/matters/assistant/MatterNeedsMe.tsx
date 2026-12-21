@@ -9,6 +9,7 @@ import { useNavigate } from '@tanstack/react-router'
 
 import { DecisionDeck } from '@shared/decisions/DecisionDeck'
 import { noticeText, useTextCtx } from '@shared/decisions/deckText'
+import { answerUndoNotice } from '@shared/decisions/selectors'
 import type { DecisionCardModel, DecisionDeckStore } from '@shared/decisions/types'
 import { useDeckState } from '@shared/decisions/useDeckStore'
 import i18n from '@shared/i18n'
@@ -96,9 +97,11 @@ function NeedsMeDeck({
 }): React.ReactElement | null {
   const state = useDeckState(store)
   const ctx = useTextCtx()
-  // 最后一张答完后撤销窗口还没过：牌堆要留着，撤销条在牌堆里，藏起来就没法撤回了
+  // 最后一张答完后撤销窗口还没过：牌堆要留着，撤销条在牌堆里，藏起来就没法撤回了。
+  // 不可作答的卡本地放一边没有撤销窗口，撤销入口留到下一条通知出现，这一节也跟着留着（空牌堆加一行撤销）
   const inFlight = state.pending.some((p) => p.phase === 'window' || p.phase === 'committing')
-  const visible = state.queue.length > 0 || inFlight
+  const visible =
+    state.queue.length > 0 || inFlight || answerUndoNotice(state, store.actions) !== null
 
   // 事项页的键只在焦点进了牌堆之后归牌堆
   const [focused, setFocused] = useState(false)
