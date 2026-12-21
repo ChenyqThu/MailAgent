@@ -468,6 +468,14 @@ export const qk = {
     preferences: () => ['notifications', 'preferences'] as const
   },
 
+  /** 常设规则（`/api/standing-rules`，阶段 4 契约 12.1）。`all()` 是失效前缀。 */
+  standingRules: {
+    all: () => ['standing-rules'] as const,
+    list: () => ['standing-rules', 'list'] as const,
+    preview: (actionClass: string) => ['standing-rules', 'preview', actionClass] as const,
+    hits: () => ['standing-rules', 'hits'] as const
+  },
+
   teams: {
     all: () => ['teams'] as const,
     ipcStatus: () => ['teams', 'ipc-status'] as const,

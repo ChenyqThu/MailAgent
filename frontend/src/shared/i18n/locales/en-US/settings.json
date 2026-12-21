@@ -3219,6 +3219,140 @@
           "skipped": "Check-ins skipped"
         }
       }
+    },
+    "standingRules": {
+      "title": "Rules and releases",
+      "helper": "A rule only decides whether a kind of outgoing action is done or asked about first. Rules can be created only here or on an approval card. The model cannot add or change them.",
+      "level": {
+        "deny": "Do not do it",
+        "ask": "Ask me first",
+        "allow": "Do it without asking",
+        "allow_if": "Usually do not ask"
+      },
+      "action": {
+        "email.send.internal": "send mail to internal recipients",
+        "email.send.external": "send mail to external recipients",
+        "teams.send": "send a Teams message",
+        "calendar.rsvp": "reply to a meeting invitation",
+        "calendar.reschedule": "change a meeting time",
+        "calendar.delete": "delete a meeting",
+        "notion.agent": "hand off to the Notion assistant",
+        "browser.submit": "submit on a web page"
+      },
+      "scope": {
+        "global": "Everywhere",
+        "matter": "Matter {id}",
+        "agent": "Assistant {id}"
+      },
+      "sentence": {
+        "tighten": "{scope}: when about to {action}: {level}.",
+        "tightenRecipients": "{scope}: when about to {action} and any of the {count, plural, one {# address} other {# addresses}} below is a recipient, {level}.",
+        "releaseAny": "{scope}: from now on, in a manual chat, when about to {action}: {level}. Mail waits {seconds} seconds before sending and can be withdrawn.",
+        "releaseList": "{scope}: from now on, in a manual chat, when about to {action} and every recipient is among the {count, plural, one {# address} other {# addresses}} below: {level}. Mail waits {seconds} seconds before sending and can be withdrawn.",
+        "floorsIntro": "Still asks first in these cases:",
+        "askNote": "Not in effect while full authorization is on.",
+        "recipientsLabel": "Recipient list"
+      },
+      "floor": {
+        "class_not_releasable": "This kind of action can never be released",
+        "not_owner_present": "Not the owner acting in a manual chat",
+        "external_origin": "The chat was started from mail, a matter, or an assistant",
+        "external_content": "The chat has read mail, Teams, web pages, or library files, mentioned mail, or has memory on",
+        "first_time_external": "A recipient is an external address never sent mail to before",
+        "risky_content": "The subject or body has sensitive terms, there is a Bcc, or a recipient cannot be parsed",
+        "release_rate": "10 releases already within the last hour"
+      },
+      "rules": {
+        "title": "Rules",
+        "loadFailed": "Could not load the rules",
+        "empty": "No rules yet. Without rules, each action follows its existing approval requirement.",
+        "hitCount": "{count, plural, one {# hit} other {# hits}}",
+        "lastHit": "Last hit: {time}",
+        "neverHit": "Never hit",
+        "revoke": "Revoke",
+        "revokeAria": "Revoke rule {id}",
+        "revokeTitle": "Revoke this rule?",
+        "revokeBody": "Revoking takes effect at once. Queued mail this rule released is withdrawn too.",
+        "revokeConfirm": "Revoke rule",
+        "revokeFailed": "Could not revoke this rule",
+        "new": "New rule",
+        "revoked": {
+          "title": "Revoked (last 30 days)",
+          "empty": "No rules were revoked in the last 30 days.",
+          "at": "Revoked {time}"
+        }
+      },
+      "form": {
+        "title": "New rule",
+        "action": "Action",
+        "level": "Level",
+        "scope": "Scope",
+        "recipients": "Recipient list (optional)",
+        "recipientsHelper": "One per line or comma separated, up to 20. Applies to the two mail actions only.",
+        "recipientsRequired": "\"Usually do not ask\" needs a recipient list.",
+        "submit": "Create",
+        "cancel": "Cancel",
+        "previewLoading": "Loading the levels and scopes available for this action.",
+        "previewFailed": "Could not load the levels and scopes for this action, so a rule cannot be created now.",
+        "levelNone": "No level can be created for this action right now.",
+        "error": {
+          "E_RULE_DUPLICATE": "An identical rule already exists.",
+          "E_RULE_LIMIT": "There are already 200 active rules. Revoke some first.",
+          "E_RULE_LEVEL_NOT_ALLOWED": "This level is not available for this action yet. Pick another level.",
+          "E_INVALID_ARG": "The level, scope, or recipients are not valid. Check them and try again.",
+          "unknown": "Could not create this rule. Try again later."
+        }
+      },
+      "hits": {
+        "title": "Release log",
+        "loadFailed": "Could not load the release log",
+        "empty": "No entries yet. An entry is added whenever a rule takes effect.",
+        "loadMore": "Load more",
+        "loadingMore": "Loading",
+        "outcome": {
+          "allowed": "Released",
+          "denied": "Refused",
+          "asked": "Asked",
+          "floored": "Blocked"
+        },
+        "basis": {
+          "rule": "Basis: rule {id}",
+          "ruleGone": "Basis: rule",
+          "task_grant": "Basis: in-task authorization"
+        },
+        "recipients": "Recipients",
+        "subject": "Subject",
+        "noRecipients": "No recipients",
+        "send": {
+          "pending": "Queued",
+          "sending": "Sending",
+          "sent": "Sent",
+          "failed": "Not sent",
+          "cancelled": "Withdrawn",
+          "cancelledWhy": "Withdrawn: {reason}",
+          "unused": "Not used"
+        },
+        "cancelReason": {
+          "user": "Withdrawn manually",
+          "rule_revoked": "Rule revoked",
+          "grant_revoked": "Authorization revoked",
+          "restart": "App restarted",
+          "app_quit": "App quit",
+          "stale": "Not sent in time after the due moment"
+        },
+        "withdraw": "Withdraw",
+        "cancelAria": "Withdraw this queued mail",
+        "cancelFailed": "Could not withdraw this mail"
+      },
+      "window": {
+        "title": "Release window",
+        "label": "Release window (seconds)",
+        "helper": "Mail released by a rule waits this long before sending, and can be withdrawn from the release log meanwhile. With no \"Do it without asking\" or \"Usually do not ask\" rule, this value has no effect.",
+        "invalid": "The release window must be 30 to 300 seconds, in steps of 10.",
+        "rejected": "The release window was not saved: the value is not allowed, so it went back to the previous one",
+        "saveFailed": "Could not save the release window",
+        "loadFailed": "Could not load the release window"
+      }
     }
   }
 }

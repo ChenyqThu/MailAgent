@@ -3219,6 +3219,140 @@
           "skipped": "日间查看跳过"
         }
       }
+    },
+    "standingRules": {
+      "title": "规则与放行",
+      "helper": "规则只决定某类对外动作做不做、问不问。规则只能在这里或审批卡上建立，模型不能新增，也不能改。",
+      "level": {
+        "deny": "不做",
+        "ask": "先问我",
+        "allow": "不问直接做",
+        "allow_if": "通常不问"
+      },
+      "action": {
+        "email.send.internal": "发信给内部收件人",
+        "email.send.external": "发信给外部收件人",
+        "teams.send": "发 Teams 消息",
+        "calendar.rsvp": "回复会议邀请",
+        "calendar.reschedule": "改会议时间",
+        "calendar.delete": "删除会议",
+        "notion.agent": "交给 Notion 助手",
+        "browser.submit": "在网页上提交"
+      },
+      "scope": {
+        "global": "全局",
+        "matter": "事项 {id}",
+        "agent": "助手 {id}"
+      },
+      "sentence": {
+        "tighten": "{scope}：{action}时，{level}。",
+        "tightenRecipients": "{scope}：{action}，收件人里有下列 {count} 个地址中的任何一个时，{level}。",
+        "releaseAny": "{scope}：以后在手动对话里{action}，{level}；发出前等 {seconds} 秒，可撤回。",
+        "releaseList": "{scope}：以后在手动对话里{action}，全部收件人都在下列 {count} 个地址中时，{level}；发出前等 {seconds} 秒，可撤回。",
+        "floorsIntro": "遇到下列情形仍会询问：",
+        "askNote": "完全授权打开时不生效。",
+        "recipientsLabel": "收件人清单"
+      },
+      "floor": {
+        "class_not_releasable": "这一类动作不能放行",
+        "not_owner_present": "不是本人在手动对话里操作",
+        "external_origin": "对话由邮件、事项或助手引出",
+        "external_content": "这个对话里读过邮件、Teams、网页或资料，提及过邮件，或开着记忆",
+        "first_time_external": "收件人里有本人从没发过信的外部地址",
+        "risky_content": "主题或正文含敏感词、有密送，或有解析不出的收件人",
+        "release_rate": "一小时内放行已达 10 次"
+      },
+      "rules": {
+        "title": "规则",
+        "loadFailed": "规则没有读出来",
+        "empty": "还没有规则。没有规则时，各类动作按原有的审批要求处理。",
+        "hitCount": "命中 {count} 次",
+        "lastHit": "最近一次：{time}",
+        "neverHit": "尚未命中",
+        "revoke": "撤销",
+        "revokeAria": "撤销规则 {id}",
+        "revokeTitle": "撤销这条规则？",
+        "revokeBody": "撤销立即生效。这条规则放行过、还在排队的信会一并撤回。",
+        "revokeConfirm": "撤销规则",
+        "revokeFailed": "没能撤销这条规则",
+        "new": "新建规则",
+        "revoked": {
+          "title": "已撤销（最近 30 天）",
+          "empty": "最近 30 天没有撤销过规则。",
+          "at": "撤销于 {time}"
+        }
+      },
+      "form": {
+        "title": "新建规则",
+        "action": "动作类别",
+        "level": "档位",
+        "scope": "范围",
+        "recipients": "收件人清单（可选）",
+        "recipientsHelper": "每行一个或用逗号分隔，最多 20 个。只对两类发信有效。",
+        "recipientsRequired": "「通常不问」必须填写收件人清单。",
+        "submit": "建立",
+        "cancel": "取消",
+        "previewLoading": "正在读取这一类可用的档位和范围。",
+        "previewFailed": "没能读取这一类可用的档位和范围，暂时不能建立。",
+        "levelNone": "这一类现在没有可建的档位。",
+        "error": {
+          "E_RULE_DUPLICATE": "已经有一条完全相同的规则。",
+          "E_RULE_LIMIT": "有效规则已满 200 条，先撤销几条再建。",
+          "E_RULE_LEVEL_NOT_ALLOWED": "这一类现在不能建这个档位，请换一个档位。",
+          "E_INVALID_ARG": "档位、范围或收件人不符合要求，请检查后再建。",
+          "unknown": "没能建立这条规则，请稍后再试。"
+        }
+      },
+      "hits": {
+        "title": "放行记录",
+        "loadFailed": "放行记录没有读出来",
+        "empty": "还没有记录。规则起作用时，会在这里留一条。",
+        "loadMore": "加载更多",
+        "loadingMore": "正在加载",
+        "outcome": {
+          "allowed": "放行",
+          "denied": "拒绝",
+          "asked": "出卡",
+          "floored": "被挡住"
+        },
+        "basis": {
+          "rule": "依据：规则 {id}",
+          "ruleGone": "依据：规则",
+          "task_grant": "依据：本任务内授权"
+        },
+        "recipients": "收件人",
+        "subject": "主题",
+        "noRecipients": "没有收件人",
+        "send": {
+          "pending": "排队中",
+          "sending": "发送中",
+          "sent": "已发出",
+          "failed": "没发出",
+          "cancelled": "已撤回",
+          "cancelledWhy": "已撤回：{reason}",
+          "unused": "没有用到"
+        },
+        "cancelReason": {
+          "user": "本人撤回",
+          "rule_revoked": "规则已撤销",
+          "grant_revoked": "授权已撤销",
+          "restart": "应用重启",
+          "app_quit": "应用退出",
+          "stale": "到点后没能及时发出"
+        },
+        "withdraw": "撤回",
+        "cancelAria": "撤回这封排队中的信",
+        "cancelFailed": "没能撤回这封信"
+      },
+      "window": {
+        "title": "放行窗口",
+        "label": "放行窗口（秒）",
+        "helper": "被规则放行的邮件，发出前等这么久，期间可以在放行记录里撤回。没有「不问直接做」「通常不问」的规则时，这个值不起作用。",
+        "invalid": "放行窗口要在 30 到 300 秒之间，按 10 秒一档。",
+        "rejected": "放行窗口没能保存：取值不合要求，已恢复成原来的值",
+        "saveFailed": "没能保存放行窗口",
+        "loadFailed": "放行窗口没有读出来"
+      }
     }
   }
 }

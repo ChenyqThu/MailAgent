@@ -78,6 +78,7 @@ import { ModelServicesSection } from '../providers/ModelServicesSection'
 import { PrivacyMaskSection } from '../providers/PrivacyMaskSection'
 import { buildModelOptionGroups, modelHelper, orphanLabel } from '../providers/modelOptionGroups'
 import { CustomAiSection } from '../CustomAiSection'
+import { StandingRulesSection } from '../rules/StandingRulesSection'
 import { ImageModelSection } from '../custom-ai/ImageModelSection'
 import { AI_TAB_ANCHOR_IDS, AI_TAB_ANCHOR_SCROLL_MT, useAiTabAnchorItems } from '../aiTabAnchors'
 import { useSettingsHeaderSlot, useSettingsScrollRef } from '../settingsScrollContext'
@@ -1109,6 +1110,7 @@ export function AiTab(): React.ReactElement {
       </div>
 
       <CustomAiSection />
+      <StandingRulesSection />
         </>
       )}
     </div>
