@@ -57,7 +57,7 @@ def env(tmp_path, monkeypatch):
         )["dispatch"]["id"]
     )
     job = repo.claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id)
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id) == "started"
     repo.set_claim_token(job.job_id, TOKEN)
     with TestClient(app, raise_server_exceptions=False) as client:
         yield SimpleNamespace(

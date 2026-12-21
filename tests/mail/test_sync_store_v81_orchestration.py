@@ -123,7 +123,7 @@ def _seed_running_dispatch(path) -> dict:
         ]["id"]
     )
     job = AsyncJobRepository(str(path)).claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id)
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id) == "started"
     record_step(
         service, pid, dispatch_id,
         {"phase": "start", "job_id": job.job_id, "call_id": "c1", "tool_name": "web_search",

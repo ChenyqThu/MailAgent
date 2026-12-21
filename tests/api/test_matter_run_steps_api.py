@@ -75,7 +75,7 @@ def env(tmp_path, published):
         pid, item_id, idempotency_key="d", source="desktop_ui"
     )["dispatch"]
     job = AsyncJobRepository(str(path)).claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
-    assert run_service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id)
+    assert run_service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id) == "started"
     with TestClient(app) as client:
         yield SimpleNamespace(
             client=client,

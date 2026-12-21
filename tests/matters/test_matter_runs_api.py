@@ -112,7 +112,7 @@ def test_updates_accept_rest_shape(env):
     run = service.enqueue_run(
         pid, expected_version=version, idempotency_key="k", source="desktop_ui"
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     update_id = service.propose_update(
         pid,
         run["id"],

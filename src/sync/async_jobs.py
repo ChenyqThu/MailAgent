@@ -226,6 +226,65 @@ class AsyncJobRepository:
         finally:
             conn.close()
 
+    def list_queued(
+        self, *, types: frozenset, limit: int = 100, after_job_id: Optional[int] = None
+    ) -> list[AsyncJob]:
+        """排队中的任务，按 ``job_id`` 升序（``AgentRunWorker`` 的调度器每一拍读它，阶段 3 契约 4.2）。
+
+        只读不领：调度器逐条看通道和占用键，能放的再用 ``claim_job`` 单条领取。
+        ``after_job_id`` 给了就只取任务号比它大的，调度器按它往下翻页。
+        """
+        allowed = tuple(types)
+        if not allowed:
+            return []
+        placeholders = ",".join("?" for _ in allowed)
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                f"SELECT * FROM async_jobs WHERE status='queued' "
+                f"AND job_type IN ({placeholders}) AND job_id > ? "
+                "ORDER BY job_id ASC LIMIT ?",
+                (*allowed, after_job_id if after_job_id is not None else 0, max(1, int(limit))),
+            ).fetchall()
+            return [self._row_to_job(r) for r in rows]
+        finally:
+            conn.close()
+
+    def claim_job(self, job_id: int) -> bool:
+        """单条领取 ``queued → running``。False = 已被别处领走或已不在排队。"""
+        now = time.time()
+        conn = self._connect()
+        try:
+            cursor = conn.execute(
+                "UPDATE async_jobs SET status='running', "
+                "started_at=COALESCE(started_at, ?), updated_at=? "
+                "WHERE job_id=? AND status='queued'",
+                (now, now, job_id),
+            )
+            conn.commit()
+            return cursor.rowcount == 1
+        finally:
+            conn.close()
+
+    def release_claim(self, job_id: int) -> bool:
+        """把领到的任务退回排队（开始 CAS 撞上同事项另有在跑的运行，阶段 3 契约 4.3）。
+
+        🔴 只在领取令牌还没写入时成立：令牌写入之后任务可能已经发给 Gateway，退回去就会
+        跑两遍。返回是否真的退回了。
+        """
+        now = time.time()
+        conn = self._connect()
+        try:
+            cursor = conn.execute(
+                "UPDATE async_jobs SET status='queued', started_at=NULL, updated_at=? "
+                "WHERE job_id=? AND status='running' AND claim_token IS NULL",
+                (now, job_id),
+            )
+            conn.commit()
+            return cursor.rowcount == 1
+        finally:
+            conn.close()
+
     def update_progress(
         self,
         job_id: int,

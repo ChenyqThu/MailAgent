@@ -216,7 +216,7 @@ def test_cancel_running_sets_cancel_requested_and_posts_stop(env, monkeypatch):
     AsyncJobRepository(service.repository.db_path).claim_next(
         types=frozenset({"matter_followup"})
     )
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     with service.repository.transaction() as conn:
         conn.execute(
             "UPDATE matter_run SET chat_session_id=77 WHERE id=?", (run["id"],)
@@ -239,7 +239,7 @@ def test_cancel_terminal_run_is_invalid_state(env):
     run = service.enqueue_run(
         pid, expected_version=version, idempotency_key="k1", source="desktop_ui"
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     assert service.finish_run(run["id"], "ok")
     with pytest.raises(MatterError) as excinfo:
         service.cancel_run(pid, run["id"], idempotency_key="c1", source="desktop_ui")
@@ -274,8 +274,8 @@ def test_mark_started_cas_blocks_second_active(env):
     first = service.enqueue_run(
         pid, expected_version=version, idempotency_key="k1", source="desktop_ui"
     )["run"]
-    assert service.mark_started(first["id"])
-    # 直接插第二条 queued 行（绕过 enqueue 的单活跃检查），CAS 必须撞 partial unique
+    assert service.mark_started(first["id"]) == "started"
+    # 直接插第二条 queued 行（绕过 enqueue 的单活跃检查），CAS 返回 busy、不写 started_at
     with service.repository.transaction() as conn:
         cursor = conn.execute(
             "INSERT INTO matter_run(matter_id,trigger_kind,idempotency_key,"
@@ -283,7 +283,8 @@ def test_mark_started_cas_blocks_second_active(env):
             (first["matter_id"], "manual", "raced", 1, 1),
         )
         raced_id = int(cursor.lastrowid)
-    assert service.mark_started(raced_id) is False
+    assert service.mark_started(raced_id) == "busy"
+    assert service.get_run(raced_id)["started_at"] is None
 
 
 def test_finish_run_merges_error_and_is_idempotent(env):
@@ -291,7 +292,7 @@ def test_finish_run_merges_error_and_is_idempotent(env):
     run = service.enqueue_run(
         pid, expected_version=version, idempotency_key="k1", source="desktop_ui"
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     with service.repository.transaction() as conn:
         service._stash_dropped(conn, run["id"], [{"id": "chg_01", "reason": "x"}])
     assert service.finish_run(
@@ -333,7 +334,7 @@ def test_schedule_enqueue_uses_occurrence_idempotency_and_trigger(env):
 
 def _propose(service, pid, *, summary="季度目标要调"):
     run = service.enqueue_run(pid, idempotency_key=f"nc-{summary}", source="desktop_ui")["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     return run, service.propose_update(pid, run["id"], {"summary": summary, "changes": []})
 
 
@@ -404,7 +405,7 @@ def test_all_dropped_proposal_publishes_nothing(env):
     """全剔 + 无 summary → 根本没落 Update，自然也不该有待审阅通知。"""
     service, pid, _, path, _ = env
     run = service.enqueue_run(pid, idempotency_key="nc-dropped", source="desktop_ui")["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     result = service.propose_update(
         pid, run["id"],
         {"changes": [{"id": "chg_01", "kind": "fact", "text": "无源", "sources": []}]},

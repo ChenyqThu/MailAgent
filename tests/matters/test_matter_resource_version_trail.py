@@ -251,7 +251,7 @@ def test_accepting_a_proposal_files_its_diff_against_the_superseded_version(tmp_
         idempotency_key="run-1",
         source="desktop_ui",
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     proposed = service.propose_update(
         public_id,
         run["id"],

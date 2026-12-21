@@ -1,10 +1,10 @@
 """``AgentRunWorker`` —— custom agent headless run 的执行外壳（S4 W2, ADR D1/D2/D4）。
 
-形状抄 ``src/sync/job_worker.py``（asyncio 主循环 + stop_event + 串行, 并发=1），但**不跑**
-并发=1 也天然满足 per-agent 串行；若未来提高并发，必须先加 per-agent 锁。
-tool loop —— 它只 claim + poke，真正的多轮 tool loop 在 gateway 路径 C（W3）：
+调度器（阶段 3 契约 4.1 至 4.3）：交互、后台两条通道各有并发上限（``src/agents/lanes.py``），
+领取时跳过占用键冲突的任务（同事项的锚定运行、同一个助手、联系人治理、电脑操作各一次一个）。
+它**不跑** tool loop —— 只 claim + poke，真正的多轮 tool loop 在 gateway 路径 C（W3）：
 
-    claim_next(AGENT_JOB_TYPES) → set_claim_token(能力令牌) → POST gateway /api/ai/agent-run
+    list_queued → claim_job → set_claim_token(能力令牌) → POST gateway /api/ai/agent-run
     {jobId, claimToken}（poke，不带权威事实）→ gateway 回拉 spec（本 wave 的 /api/agent-runs/
     {id}/spec CAS one-shot）→ drain → 同步响应 {ok,outcome,...} → 映射 async_jobs 终态。
 
@@ -12,8 +12,8 @@ tool loop —— 它只 claim + poke，真正的多轮 tool loop 在 gateway 路
 都收敛到结构化 ``failed`` + last_error（``E_GATEWAY_DOWN`` / ``E_RUN_TIMEOUT`` / gateway 错误码
 透传）。gateway 端点 W3 才存在——本 wave 全靠 mock httpx 测；真实环境连不上 → E_GATEWAY_DOWN。
 
-并发=1（V1 全局串行 = 天然 per-agent 串行）；孤儿回收走 ``recover_orphaned_agents``（仅 agent
-族，不碰维护 job → 无 JobWorker 竞态）。flag ``MAILAGENT_CUSTOM_AGENTS_ENABLED`` 门控启动（off
+孤儿回收走 ``recover_orphaned_agents``（仅 agent 族，不碰维护 job → 无 JobWorker 竞态），
+在任何通道开跑之前只做一次。flag ``MAILAGENT_CUSTOM_AGENTS_ENABLED`` 门控启动（off
 → service.py 零启动）。
 """
 
@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 import httpx
 from loguru import logger
 
+from src.agents.lanes import LANE_CAPACITY, lane_of, occupancy_keys
 from src.agents.run_state import derive_agent_run_state
 from src.agents.trigger import Budget, parse_budget
 from src.notify.center import NotifyCenter
@@ -52,6 +53,12 @@ _CONNECT_TIMEOUT_SEC = 10.0
 _PAUSED_DEDUPE_PREFIX = "agent_run_paused:"
 # 审批 TTL 过期归档的扫描节拍与窗口（寄生主循环空闲轮，不新增 tick）。
 _PAUSED_SWEEP_INTERVAL_SEC = 60.0
+# 后台维护的节拍（审批过期归档、每个本地日一次的账本清理）。
+_MAINTENANCE_INTERVAL_SEC = 60.0
+# 开始 CAS 返回 busy 的任务退回排队后，这么久之内调度器不再领它（阶段 3 契约 4.3）。
+_BUSY_BACKOFF_SEC = 30.0
+# 调度器每次从排队表取多少条；还有通道没满时接着往下翻。
+_QUEUE_PAGE_SIZE = 100
 _PAUSED_SWEEP_SCAN_LIMIT = 100
 # matter run.error_json 里 gateway 原文的两段上限（读者不同，见 _matter_error_payload）。
 _ERROR_MESSAGE_MAX_CHARS = 500
@@ -95,7 +102,7 @@ class _GatewayPokeError(Exception):
 
 
 class AgentRunWorker:
-    """agent_run / matter_followup / matter_item_run 串行执行主循环（认领 → poke → 写终态）。
+    """agent 族任务的调度器（两条通道 + 占用键，认领 → poke → 写终态）。
 
     P4 泛化：构造器不再硬依赖 ``ReportStore`` 类型 —— title/timeout 经注入的
     resolver 取（缺省 resolver 复用 store 的既有逻辑，report 路径行为字节级不变）；
@@ -126,17 +133,34 @@ class AgentRunWorker:
         self._paused_sweep_at = 0.0
         self._stop_event = asyncio.Event()
         self._stats = {"claimed": 0, "succeeded": 0, "failed": 0}
+        # 调度器的内存状态（只在 run() 所在的事件循环里读写）：
+        #   在跑的执行任务 → (任务号, 通道, 占用键)；各通道在跑几个；占用中的键；退避到期时刻。
+        self._executions: dict[asyncio.Task, tuple[int, str, frozenset]] = {}
+        self._lane_busy: dict[str, int] = {lane: 0 for lane in LANE_CAPACITY}
+        self._occupied: set[str] = set()
+        self._backoff_until: dict[int, float] = {}
+        # 「有任务结束 / 请求停止」的唤醒信号；在 run() 里建（3.9 的 Event 绑定构造时的事件循环）。
+        self._wake: Optional[asyncio.Event] = None
+        # 上一次清理费用账本的本地日（每个本地日清一次）。
+        self._ledger_cleaned_day: Optional[str] = None
 
     @property
     def stats(self) -> dict:
         return dict(self._stats)
 
     def stop(self) -> None:
-        """请求主循环退出（in-flight poke 跑完即止；下轮不再 claim）。"""
+        """请求退出：不再领新任务；在跑的执行任务跑完即止。"""
         self._stop_event.set()
+        if self._wake is not None:
+            self._wake.set()
 
     async def run(self) -> None:
-        """主循环. 调用方 asyncio.create_task(worker.run())."""
+        """扫尾一次，再起调度循环和后台维护两个子任务。调用方 asyncio.create_task(worker.run())。
+
+        🔴 扫尾在任何通道开跑之前只做一次：放进循环里每拍做，会把本进程刚领到的任务判成孤儿。
+        run() 被取消或抛错时取消全部子任务和在跑的执行任务并等它们结束 —— supervise 重启
+        时不留孤儿执行任务，新一次 run() 的扫尾把它们的任务判 ``E_ORPHANED``（阶段 3 契约 4.2）。
+        """
         recovered = self.repo.recover_orphaned_agents()
         self._recover_matter_runs()
         self._recover_item_dispatches()
@@ -144,25 +168,152 @@ class AgentRunWorker:
             f"[agent-run-worker] starting poll_interval={self.poll_interval_sec}s "
             f"(failed {recovered} orphaned agent_run job(s))"
         )
+        self._wake = asyncio.Event()
+        children = [
+            asyncio.create_task(self._dispatch_loop()),
+            asyncio.create_task(self._maintenance_loop()),
+        ]
+        try:
+            await asyncio.gather(*children)
+        finally:
+            pending = children + list(self._executions)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            logger.info(f"[agent-run-worker] stopped. stats={self._stats}")
+
+    async def _dispatch_loop(self) -> None:
+        """调度循环：每一拍按通道和占用键领任务；没有可领的就等「有任务结束」或一个轮询间隔。
+
+        停止后不再领新任务，等在跑的执行任务跑完再返回。
+        """
+        assert self._wake is not None
         while not self._stop_event.is_set():
+            self._wake.clear()
             try:
-                job = self.repo.claim_next(types=self.repo.AGENT_JOB_TYPES)
-            except Exception as exc:  # noqa: BLE001 — claim 异常不杀 worker
-                logger.error(f"[agent-run-worker] claim crash: {exc}", exc_info=True)
-                job = None
-
-            if job is not None:
-                self._stats["claimed"] += 1
-                await self._execute(job)  # 自身吞尽异常, 恒写终态（下方保证）
-                continue  # claim 到 → 立即下一轮（可能还有 queued）
-
-            await self._sweep_expired_paused_notifications()
+                self._dispatch_tick()
+            except Exception as exc:  # noqa: BLE001 — 一拍出错不杀调度循环，下一拍再来
+                logger.error(f"[agent-run-worker] dispatch tick crash: {type(exc).__name__}")
+            if self._stop_event.is_set():
+                break
             try:
-                await asyncio.wait_for(self._stop_event.wait(), timeout=self.poll_interval_sec)
+                await asyncio.wait_for(self._wake.wait(), timeout=self.poll_interval_sec)
             except asyncio.TimeoutError:
-                continue
+                pass
+        if self._executions:
+            await asyncio.gather(*list(self._executions), return_exceptions=True)
 
-        logger.info(f"[agent-run-worker] stopped. stats={self._stats}")
+    def _dispatch_tick(self) -> None:
+        """看一遍排队中的任务，把能放的都领走（阶段 3 契约 4.2 第 2、3 步）。
+
+        按任务号升序一页一页往下看，直到没有更多排队任务或所有通道都满了。只看第一页的话，
+        一大批后台任务排在前面时，后面用户刚点的任务落在页外，交互通道空着也领不到它。
+        """
+        now = self.now_fn()
+        for job_id, until in list(self._backoff_until.items()):
+            if until <= now:
+                del self._backoff_until[job_id]
+        after_job_id: Optional[int] = None
+        while not self._all_lanes_full():
+            page = self.repo.list_queued(
+                types=self.repo.AGENT_JOB_TYPES,
+                limit=_QUEUE_PAGE_SIZE,
+                after_job_id=after_job_id,
+            )
+            self._claim_from(page)
+            if len(page) < _QUEUE_PAGE_SIZE:
+                return
+            after_job_id = page[-1].job_id
+
+    def _all_lanes_full(self) -> bool:
+        return all(self._lane_busy[lane] >= cap for lane, cap in LANE_CAPACITY.items())
+
+    def _claim_from(self, queued: list) -> None:
+        for job in queued:
+            if self._all_lanes_full():
+                return
+            lane = lane_of(job.job_type, job.params)
+            if self._lane_busy[lane] >= LANE_CAPACITY[lane]:
+                continue
+            keys = occupancy_keys(job)
+            if keys & self._occupied:
+                continue
+            if job.job_id in self._backoff_until:
+                continue
+            if not self.repo.claim_job(job.job_id):
+                continue  # 被别处领走或已不在排队
+            self._stats["claimed"] += 1
+            self._lane_busy[lane] += 1
+            self._occupied.update(keys)
+            task = asyncio.create_task(self._execute(job))
+            self._executions[task] = (job.job_id, lane, keys)
+            # 释放放在完成回调里而不是执行体的 finally：还没开跑就被取消的任务不会进 finally。
+            task.add_done_callback(self._on_execution_done)
+            logger.info(
+                f"[agent-run-worker] claimed job_id={job.job_id} lane={lane} "
+                f"keys={sorted(keys)}"
+            )
+
+    def _on_execution_done(self, task: "asyncio.Task") -> None:
+        """一个执行任务结束（不论结果）：释放通道位和占用键，唤醒调度循环。"""
+        job_id, lane, keys = self._executions.pop(task)
+        self._lane_busy[lane] -= 1
+        self._occupied.difference_update(keys)
+        exc = None if task.cancelled() else task.exception()
+        if exc is not None:
+            # _execute 自身吞尽异常；真漏出来了不影响其他在跑的任务，任务本身仍收敛成失败，
+            # 不留 running（只在它还是 running 时写，已写过的终态不覆盖）。被取消的不在这里
+            # 收敛，留给下一次 run() 的扫尾判孤儿。
+            code = f"E_WORKER_CRASH: {type(exc).__name__}"
+            logger.error(f"[agent-run-worker] execution escaped job_id={job_id}: {code}")
+            try:
+                self.repo.mark_terminal(
+                    job_id, status="failed", last_error=code, expect_status="running"
+                )
+            except Exception:  # noqa: BLE001 — 回调里不再抛
+                pass
+        if self._wake is not None:
+            self._wake.set()
+
+    def _requeue_busy(self, job_id: int) -> None:
+        """开始 CAS 撞上同事项另有在跑的运行：把任务退回排队，30 秒内不再领它。
+
+        不判失败、不写派发或跟进运行的终态 —— 它只是还没轮到（阶段 3 契约 4.3）。
+        """
+        released = self.repo.release_claim(job_id)
+        self._backoff_until[job_id] = self.now_fn() + _BUSY_BACKOFF_SEC
+        logger.info(
+            f"[agent-run-worker] start busy job_id={job_id} released={released}"
+        )
+
+    async def _maintenance_loop(self) -> None:
+        """后台维护：审批过期归档（自带节拍）；费用账本每个本地日清一次。"""
+        while not self._stop_event.is_set():
+            await self._sweep_expired_paused_notifications()
+            await self._cleanup_cost_ledger()
+            try:
+                await asyncio.wait_for(
+                    self._stop_event.wait(), timeout=_MAINTENANCE_INTERVAL_SEC
+                )
+            except asyncio.TimeoutError:
+                pass
+
+    async def _cleanup_cost_ledger(self) -> None:
+        """`agent_job_cost` 超过保留期的行，每个本地日清一次（阶段 3 契约 3.11）。"""
+        from src.agents import cost_ledger
+        from src.proactive.clock import local_day, settings_zone
+        from src.proactive.settings import load_proactive_settings
+
+        try:
+            now_ms = int(self.now_fn() * 1000)
+            settings = await asyncio.to_thread(load_proactive_settings, self.repo.db_path)
+            day = local_day(now_ms, settings_zone(settings))
+            if day == self._ledger_cleaned_day:
+                return
+            await asyncio.to_thread(cost_ledger.cleanup, self.repo.db_path, now_ms)
+            self._ledger_cleaned_day = day
+        except Exception as exc:  # noqa: BLE001 — 清理失败下一拍再试，不影响调度
+            logger.warning(f"[agent-run-worker] cost ledger cleanup failed: {type(exc).__name__}")
 
     async def _execute(self, job: "AsyncJob") -> None:
         """跑单个 agent_run：set token → poke → 映射终态 → 岛结果通知。**绝不悬挂 running**（全路径写终态）。"""
@@ -284,9 +435,14 @@ class AgentRunWorker:
             metadata_only = svc.touched_all_metadata_only(
                 int(matter_id), diff.get("touched_resources") or []
             )
-            # ② started CAS（撞 uq_matter_run_one_active → E_RUN_ACTIVE；run 一并收敛
-            # fail —— 留着 queued 会永久堵住后续 enqueue 的单活跃检查）。
-            if not svc.mark_started(run_id):
+            # ② started CAS。busy = 同事项另有在跑的锚定运行 → 退回排队，不判失败、不写
+            # run 终态（阶段 3 契约 4.3）。not_queued → run 一并收敛 fail —— 留着 queued 会
+            # 永久堵住后续 enqueue 的单活跃检查。
+            started = svc.mark_started(run_id)
+            if started == "busy":
+                self._requeue_busy(job_id)
+                return
+            if started != "started":
                 svc.finish_run(run_id, "fail", error={"code": "E_RUN_ACTIVE"})
                 self._mark(job_id, "failed", last_error="E_RUN_ACTIVE")
                 return
@@ -363,10 +519,15 @@ class AgentRunWorker:
                     result={"outcome": "stopped", "reason": "dispatch_already_terminal"},
                 )
                 return
-            # 认领 CAS（queued → running）。False 的两种病因判据不同：行已终态 = owner 抢在
-            # 前面取消了（job 收 aborted，不该记成失败）；否则是重复认领 / 状态漂移 —— 派发
-            # 与 job 一起收敛 fail，绝不留一个永远不会有人推进的 running。
-            if not svc.mark_dispatch_started(dispatch_id, async_job_id=job_id):
+            # 认领 CAS（queued → running）。busy = 同事项另有在跑的锚定运行 → 任务退回排队，
+            # 派发留在 queued，不判失败（阶段 3 契约 4.3）。not_queued 的两种病因判据不同：行已
+            # 终态 = owner 抢在前面取消了（job 收 aborted，不该记成失败）；否则是重复认领 / 状态
+            # 漂移 —— 派发与 job 一起收敛 fail，绝不留一个永远不会有人推进的 running。
+            started = svc.mark_dispatch_started(dispatch_id, async_job_id=job_id)
+            if started == "busy":
+                self._requeue_busy(job_id)
+                return
+            if started != "started":
                 current = self._read_dispatch(dispatch_id) or {}
                 if current.get("ended_at") is not None:
                     self._mark(

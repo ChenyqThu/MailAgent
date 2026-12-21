@@ -56,7 +56,7 @@ def env(tmp_path):
         pid, expected_version=linked["version"], idempotency_key="run-1",
         source="desktop_ui",
     )["run"]
-    assert run_service.mark_started(run["id"])
+    assert run_service.mark_started(run["id"]) == "started"
     with TestClient(app) as client:
         yield client, settings, run_service, pid, run["id"], resource_id, str(path)
     app.dependency_overrides.clear()

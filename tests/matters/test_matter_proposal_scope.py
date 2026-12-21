@@ -76,7 +76,7 @@ def _propose(service, pid, changes, *, summary="提案摘要", key="run-1"):
     run = service.enqueue_run(
         pid, expected_version=version, idempotency_key=key, source="desktop_ui"
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     result = service.propose_update(
         pid, run["id"], {"summary": summary, "changes": changes}
     )

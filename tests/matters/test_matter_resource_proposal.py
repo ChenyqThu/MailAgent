@@ -81,7 +81,7 @@ def _start_run(service, pid, key="run-1"):
         idempotency_key=key,
         source="desktop_ui",
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     return run["id"]
 
 

@@ -672,7 +672,7 @@ def test_proposal_accept_string_waiting_context_normalizes_to_note_dict(client):
         idempotency_key="pw-run",
         source="desktop_ui",
     )["run"]
-    assert run_service.mark_started(run["id"])
+    assert run_service.mark_started(run["id"]) == "started"
     proposal = run_service.propose_update(
         public_id,
         run["id"],

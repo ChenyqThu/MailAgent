@@ -238,7 +238,7 @@ def test_startup_sweep_converges_orphaned_dispatches(env, monkeypatch):
     """job 已 failed（进程被杀）而派发仍活跃 → failed，且**绝不 requeue**。"""
     repo, service, public_id, item_id = env
     dispatch_id, job = _dispatch_and_claim(repo, service, public_id, item_id)
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id)
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id) == "started"
     repo.mark_terminal(job.job_id, status="failed", last_error="E_ORPHANED")
 
     AgentRunWorker(repo=repo)._recover_item_dispatches()

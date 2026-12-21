@@ -90,7 +90,7 @@ def _post(env, leaf: str, body: dict):
 
 def _start_round(env):
     job = env.jobs.claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
-    assert env.service.mark_dispatch_started(env.dispatch_id, async_job_id=job.job_id)
+    assert env.service.mark_dispatch_started(env.dispatch_id, async_job_id=job.job_id) == "started"
     return job
 
 

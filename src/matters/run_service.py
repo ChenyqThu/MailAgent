@@ -21,7 +21,7 @@ import json
 import os
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Literal, Mapping, Optional, Sequence
 
 import httpx
 from loguru import logger
@@ -623,23 +623,46 @@ class MatterRunService(MatterService):
         except Exception:
             pass
 
-    def mark_started(self, run_id: int) -> bool:
-        """started_at CAS。撞 ``uq_matter_run_one_active``（同 matter 另有活跃 run）→ False。"""
+    def mark_started(self, run_id: int) -> Literal["started", "busy", "not_queued"]:
+        """started_at CAS，返回三值（阶段 3 契约 4.3，与 `mark_dispatch_started` 同口径）：
+
+        - ``started``：这一次写下了 started_at。
+        - ``busy``：同事项另有执行中的派发，或另有已开始未结束的跟进运行（含撞上
+          ``uq_matter_run_one_active``）。什么都不改，worker 把任务退回排队。
+        - ``not_queued``：已开始 / 已结束 / 已取消 / 行不在了。
+        """
         now = self.clock_ms()
+        outcome: Literal["started", "busy", "not_queued"] = "not_queued"
         try:
             with self._transaction() as conn:
-                cursor = conn.execute(
-                    "UPDATE matter_run SET started_at=? WHERE id=? "
-                    "AND started_at IS NULL AND completed_at IS NULL "
-                    "AND canceled_at IS NULL",
-                    (now, run_id),
-                )
-                started = cursor.rowcount == 1
+                run = conn.execute(
+                    "SELECT matter_id FROM matter_run WHERE id=? AND started_at IS NULL "
+                    "AND completed_at IS NULL AND canceled_at IS NULL",
+                    (run_id,),
+                ).fetchone()
+                if run is not None:
+                    matter_id = int(run["matter_id"])
+                    busy = conn.execute(
+                        "SELECT EXISTS(SELECT 1 FROM matter_item_dispatch WHERE matter_id=? "
+                        "AND state=?) OR EXISTS(SELECT 1 FROM matter_run WHERE matter_id=? "
+                        "AND id<>? AND started_at IS NOT NULL AND completed_at IS NULL "
+                        "AND canceled_at IS NULL)",
+                        (matter_id, MatterItemDispatchState.RUNNING.value, matter_id, run_id),
+                    ).fetchone()[0]
+                    if busy:
+                        outcome = "busy"
+                    elif conn.execute(
+                        "UPDATE matter_run SET started_at=? WHERE id=? "
+                        "AND started_at IS NULL AND completed_at IS NULL "
+                        "AND canceled_at IS NULL",
+                        (now, run_id),
+                    ).rowcount == 1:
+                        outcome = "started"
         except sqlite3.IntegrityError:
-            return False
-        if started:
+            return "busy"
+        if outcome == "started":
             self._publish_run_changed(run_id)
-        return started
+        return outcome
 
     def finish_run(
         self,

@@ -127,7 +127,7 @@ def test_dispatch_with_propose_only_computer_use_draft_persists_and_projects_spe
         mcp_connectors_enabled=True,
         matter_followup_agent_profile_id="",
     )
-    assert env.service.mark_dispatch_started(dispatch["id"], async_job_id=job.job_id)
+    assert env.service.mark_dispatch_started(dispatch["id"], async_job_id=job.job_id) == "started"
     spec = assemble_item_spec(job, settings=settings)
     assert spec["jobId"] == job.job_id
     assert spec["matterItem"]["dispatchId"] == dispatch["id"]
@@ -161,7 +161,7 @@ def test_dispatch_without_computer_use_draft_leaves_spec_unchanged(env):
         notion_token="",
         matter_followup_agent_profile_id="",
     )
-    assert env.service.mark_dispatch_started(dispatch["id"], async_job_id=job.job_id)
+    assert env.service.mark_dispatch_started(dispatch["id"], async_job_id=job.job_id) == "started"
     spec = assemble_item_spec(job, settings=settings)
     assert "computerUsePolicy" not in spec
     assert "Computer Use Draft Mode" not in spec["prompt"]["taskPrompt"]
@@ -269,7 +269,7 @@ def test_assemble_item_spec_fail_closed_on_tampered_profile_or_job_mismatch(env)
         notion_token="",
         matter_followup_agent_profile_id="",
     )
-    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id)
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id) == "started"
 
     # Mismatched async_job_id on dispatch row -> E_SPEC_AGENT_INVALID.
     with env.repo.transaction() as conn:
@@ -307,7 +307,7 @@ def test_answer_dispatch_preserves_draft_and_closes_via_today_and_notify(env):
     assert job1_id is not None
 
     # Worker claims round 1 and hits a login/captcha wall -> needs_input -> awaiting_input.
-    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job1_id) is True
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job1_id) == "started"
     awaiting = env.run_service.report_item_dispatch(
         env.public_id,
         dispatch_id,
@@ -350,7 +350,7 @@ def test_answer_dispatch_preserves_draft_and_closes_via_today_and_notify(env):
         notion_token="",
         matter_followup_agent_profile_id="",
     )
-    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job2.job_id) is True
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job2.job_id) == "started"
     spec2 = assemble_item_spec(job2, settings=settings)
     assert spec2["computerUsePolicy"]["stopBeforeSubmit"] is True
     assert spec2["matterItem"]["dispatchId"] == dispatch_id

@@ -92,7 +92,7 @@ def test_noop_short_circuit_does_not_poke_gateway(env, monkeypatch):
     repo, service, pid, version = env
     # 第一轮完成并落 output_watermark = 当前指纹 → 第二轮无变化
     first, first_job = _enqueue_and_claim(service, repo, pid, version)
-    assert service.mark_started(first["id"])
+    assert service.mark_started(first["id"]) == "started"
     current = service.current_watermark(first["matter_id"])
     service.finish_run(first["id"], "ok", output_watermark=current)
     repo.mark_terminal(first_job.job_id, status="succeeded")
@@ -322,10 +322,10 @@ def test_cancel_requested_converges_canceled(env, monkeypatch):
     assert row["completed_at"] is None
 
 
-def test_second_active_run_cas_fails_with_run_active(env, monkeypatch):
+def test_second_active_run_is_requeued_not_failed(env, monkeypatch):
     repo, service, pid, version = env
     run, job = _enqueue_and_claim(service, repo, pid, version)
-    # 另一条 run 已 started（直接插行绕过 enqueue 单活跃检查）→ CAS 必撞 partial unique
+    # 另一条 run 已 started（直接插行绕过 enqueue 单活跃检查）→ 开始 CAS 返回 busy
     with service.repository.transaction() as conn:
         conn.execute(
             "INSERT INTO matter_run(matter_id,trigger_kind,idempotency_key,"
@@ -336,8 +336,12 @@ def test_second_active_run_cas_fails_with_run_active(env, monkeypatch):
     worker = AgentRunWorker(repo=repo)
     _run(worker._execute(job))
 
-    assert repo.get(job.job_id).last_error == "E_RUN_ACTIVE"
-    assert service.get_run(run["id"])["status"] == "fail"
+    # 阶段 3 契约 4.3：退回排队，不判失败，run 不写终态。
+    after = repo.get(job.job_id)
+    assert after.status == "queued" and after.last_error is None
+    row = service.get_run(run["id"])
+    assert row["status"] is None and row["started_at"] is None
+    assert row["completed_at"] is None
     assert _pokes(calls) == []
 
 

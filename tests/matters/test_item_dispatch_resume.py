@@ -72,7 +72,7 @@ def _dispatch(env, key="d", **kwargs) -> int:
 
 def _start(env, dispatch_id):
     job = env.jobs.claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
-    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id)
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id) == "started"
     return job
 
 
@@ -352,7 +352,7 @@ def test_the_round_after_resume_is_a_new_job_with_a_fresh_spec_pull(env):
 
     job2 = env.jobs.claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
     assert job2.job_id != job1.job_id
-    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job2.job_id)
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job2.job_id) == "started"
     env.jobs.set_claim_token(job2.job_id, "token-2")
     status, claimed = env.jobs.claim_spec_cas(job2.job_id, "token-2")
     assert status == "ok"

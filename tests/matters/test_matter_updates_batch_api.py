@@ -74,7 +74,7 @@ def _propose(service: MatterRunService, public_id: str, summary: str) -> int:
         idempotency_key=f"run-{public_id}-{summary}",
         source="desktop_ui",
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     result = service.propose_update(
         public_id, run["id"], {"summary": summary, "changes": CHANGES}
     )

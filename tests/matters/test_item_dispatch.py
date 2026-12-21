@@ -250,7 +250,7 @@ def test_the_whole_legal_transition_table_walks_through(service):
     ]["id"]
 
     # queued → running（worker claim）
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=1) is True
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=1) == "started"
     # running → awaiting_input（run 以「缺信息」收尾）
     awaiting = service.deliver_dispatch(
         dispatch_id, question={"question": "要不要新加坡实体共签？", "options": ["要", "不要"]}
@@ -275,7 +275,7 @@ def test_the_whole_legal_transition_table_walks_through(service):
     assert answered["async_job_id"] is None or answered["async_job_id"] == 2
 
     # queued → running → proposed（交付落成提案）
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=2) is True
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=2) == "started"
     update_id = _insert_delivered_update(service, public_id, dispatch_id)
     delivered = service.deliver_dispatch(dispatch_id, update_id=update_id)
     assert delivered["state"] == MatterItemDispatchState.PROPOSED.value
@@ -463,7 +463,7 @@ def test_a_terminal_dispatch_refuses_every_further_transition(service):
     ]["id"]
     service.cancel_dispatch(public_id, dispatch_id, **_mutation("c-1"))
 
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=9) is False
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=9) == "not_queued"
     assert service.fail_dispatch(dispatch_id, code="whatever") is False
     with pytest.raises(MatterError):
         service.cancel_dispatch(public_id, dispatch_id, **_mutation("c-2"))
@@ -472,15 +472,15 @@ def test_a_terminal_dispatch_refuses_every_further_transition(service):
 
 
 def test_claiming_twice_only_wins_once(service):
-    """并发 claim：CAS 的 rowcount 裁决，输的一方拿到 False（不抛）——
+    """并发 claim：CAS 的 rowcount 裁决，输的一方拿到 not_queued（不抛）——
     worker 据此收敛自己那个 job，而不是两个 worker 同时跑同一次派发。"""
     public_id, item_id = _seed(service)
     dispatch_id = service.dispatch_item(public_id, item_id, **_mutation("d-1"))[
         "dispatch"
     ]["id"]
 
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=1) is True
-    assert service.mark_dispatch_started(dispatch_id, async_job_id=2) is False
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=1) == "started"
+    assert service.mark_dispatch_started(dispatch_id, async_job_id=2) == "not_queued"
     assert service.list_dispatches(public_id)[0]["async_job_id"] == 1
 
 

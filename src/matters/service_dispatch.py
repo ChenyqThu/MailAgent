@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any, Mapping, Sequence
+from typing import Any, Literal, Mapping, Sequence
 
 from loguru import logger
 
@@ -623,30 +623,50 @@ class _MatterDispatchMixin:
 
     # ── run 语境的内部迁移（不走用户幂等键；调用方是 worker / 内部 report 端点）──────
 
-    def mark_dispatch_started(self, dispatch_id: int, *, async_job_id: int) -> bool:
-        """`queued → running`（worker 认领）。False = 已被取消 / 已在跑 / 行不在了。
+    def mark_dispatch_started(
+        self, dispatch_id: int, *, async_job_id: int
+    ) -> Literal["started", "busy", "not_queued"]:
+        """`queued → running`（worker 认领），返回三值（阶段 3 契约 4.3）：
 
-        🔴 判据是 CAS 的 rowcount，不是「先读一遍看看是不是 queued」—— 读与写之间的窗口
-        正是 CAS 要消灭的东西（async_jobs `claim_next` 同一条纪律）。
+        - ``started``：这一次把它改成了 `running`。
+        - ``busy``：同事项另有执行中的派发，或有已开始未结束的跟进运行。什么都不改，
+          worker 把任务退回排队、过一会再领（每事项单写入的第二道保证，第一道在调度器）。
+        - ``not_queued``：已被取消 / 已在跑 / 行不在了。
+
+        🔴 判据是同一个写事务里的 CAS rowcount，不是「先读一遍看看是不是 queued」—— 读与写
+        之间的窗口正是 CAS 要消灭的东西（async_jobs `claim_next` 同一条纪律）。
         """
         now = self.clock_ms()
+        outcome: Literal["started", "busy", "not_queued"] = "not_queued"
         with self._transaction() as conn:
             dispatch = self.repository.get_dispatch(conn, dispatch_id)
-            started = dispatch is not None and self.repository.cas_dispatch_state(
-                conn,
-                dispatch_id,
-                expect_state=MatterItemDispatchState.QUEUED.value,
-                changes={
-                    "state": MatterItemDispatchState.RUNNING.value,
-                    "async_job_id": int(async_job_id),
-                    "updated_at": now,
-                },
-            )
+            if dispatch is not None and dispatch["state"] == MatterItemDispatchState.QUEUED.value:
+                matter_id = int(dispatch["matter_id"])
+                busy = conn.execute(
+                    "SELECT EXISTS(SELECT 1 FROM matter_item_dispatch WHERE matter_id=? "
+                    "AND state=? AND id<>?) OR EXISTS(SELECT 1 FROM matter_run "
+                    "WHERE matter_id=? AND started_at IS NOT NULL AND completed_at IS NULL "
+                    "AND canceled_at IS NULL)",
+                    (matter_id, MatterItemDispatchState.RUNNING.value, dispatch_id, matter_id),
+                ).fetchone()[0]
+                if busy:
+                    outcome = "busy"
+                elif self.repository.cas_dispatch_state(
+                    conn,
+                    dispatch_id,
+                    expect_state=MatterItemDispatchState.QUEUED.value,
+                    changes={
+                        "state": MatterItemDispatchState.RUNNING.value,
+                        "async_job_id": int(async_job_id),
+                        "updated_at": now,
+                    },
+                ):
+                    outcome = "started"
         # 认领也要广播：少了这一条，行动项上的「执行中」标识要等到交付那一刻才出现 ——
         # 而那正是 owner 最想看到「它已经开始跑了」的那段时间（提交后发，lossy）。
-        if started and dispatch is not None:
+        if outcome == "started" and dispatch is not None:
             self._publish_dispatch_changed(None, dispatch_id, int(dispatch["item_id"]))
-        return started
+        return outcome
 
     def deliver_dispatch(
         self,

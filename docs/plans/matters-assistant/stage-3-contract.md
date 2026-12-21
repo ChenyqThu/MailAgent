@@ -305,7 +305,7 @@
 
 调度循环每一拍：
 
-1. `AsyncJobRepository.list_queued(types=AGENT_JOB_TYPES, limit=100)`：按 `job_id` 升序取排队中的任务（`job_id`、`job_type`、`target_key`、`params`）。
+1. `AsyncJobRepository.list_queued(types=AGENT_JOB_TYPES, limit=100, after_job_id=…)`：按 `job_id` 升序一页一页取排队中的任务，直到没有更多排队任务或所有通道都满了。只看第一页的话，一大批后台任务（比如上百件事项的定时跟进同时到点）排在前面时，后面用户刚点的任务落在页外，交互通道空着也领不到它。
 2. 逐条看：通道满了跳过；占用键（4.3）冲突跳过；在退避期内跳过；否则 `claim_job(job_id)`（`UPDATE async_jobs SET status='running', started_at=COALESCE(started_at,?), updated_at=? WHERE job_id=? AND status='queued'`，`rowcount==0` 视为被抢走）。
 3. 领到了就占住它的占用键、占一个通道位，`asyncio.create_task(self._execute(job))`；任务结束（不论结果）在 `finally` 里释放占用键和通道位，并唤醒调度循环。
 4. 没有可领的就等「有任务结束」或 5 秒（现在的轮询间隔，`run_worker.py:111`）。
@@ -335,6 +335,8 @@
    - `MatterRunService.mark_started`（`run_service.py:626-642`）同样改成三值，`IntegrityError` 仍归 `busy`。
    - worker 拿到 `busy`：`release_claim(job_id)` 把任务退回排队，这个任务号记 30 秒退避；**不**判失败，**不**写派发或跟进运行的终态。`not_queued` 走现在的「已被取消」分支（`run_worker.py:369-379`、`:289-292`）。
    - 释放只在领取令牌写入之前发生（令牌在开始 CAS 之后才写，`run_worker.py:380-381`、`:294-295`），所以不会把已经发给 Gateway 的任务退回去。
+   - 开始 CAS 先看这一行是不是还在排队：不是就直接返回 `not_queued`，不再查同事项（已取消的派发不该因为同事项正忙被退回排队再等 30 秒）。
+   - 通道位和占用键在执行任务的完成回调里释放，不放在执行体的 `finally` 里：还没开跑就被取消的任务不会进 `finally`。执行任务万一漏出异常（约定是自身吞尽），完成回调把还在 `running` 的任务收敛成 `failed`、`E_WORKER_CRASH`：串行时漏出的异常会让整个循环崩掉、重启、扫尾，并发之后没有这条兜底了。
 
 界面：步骤快照对排队中的派发多返回 `waiting_on`（12.1）：同事项另有在跑的锚定运行时为 `same_matter`，否则为空；文案「等同一事项里的另一个任务跑完」。
 

@@ -80,7 +80,7 @@ def _start(env, public_id: str, item_id: int, *, key="d1", **kwargs) -> tuple[di
     """派发 → 认领 job → CAS 成 running（worker 那三步的测试替身）。"""
     dispatch = _dispatch(env, public_id, item_id, key=key, **kwargs)
     job = _claim(env)
-    assert env.service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id)
+    assert env.service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id) == "started"
     return dispatch, job
 
 
@@ -164,7 +164,7 @@ def test_item_spec_replays_the_question_and_answer_history(env):
         public_id, dispatch_id, text="按 8/12 版", **_mutation("a1")
     )
     second = _claim(env)
-    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=second.job_id)
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=second.job_id) == "started"
 
     prompt = assemble_item_spec(second, settings=env.settings)["prompt"]["taskPrompt"]
 

@@ -595,7 +595,7 @@ def test_accepted_proposal_fanout_carries_from_to(tmp_path):
         idempotency_key="run-1",
         source="desktop_ui",
     )["run"]
-    assert run_service.mark_started(run["id"])
+    assert run_service.mark_started(run["id"]) == "started"
     update_id = run_service.propose_update(
         public_id,
         run["id"],
@@ -792,7 +792,7 @@ def test_accepted_proposal_carries_the_accepted_summary(tmp_path):
         idempotency_key="run-1",
         source="desktop_ui",
     )["run"]
-    assert run_service.mark_started(run["id"])
+    assert run_service.mark_started(run["id"]) == "started"
     update_id = run_service.propose_update(
         public_id,
         run["id"],
@@ -842,7 +842,7 @@ def test_accepted_proposal_narrates_the_edited_summary(tmp_path):
         idempotency_key="run-1",
         source="desktop_ui",
     )["run"]
-    assert run_service.mark_started(run["id"])
+    assert run_service.mark_started(run["id"]) == "started"
     update_id = run_service.propose_update(
         public_id,
         run["id"],

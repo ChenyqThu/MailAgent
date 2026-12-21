@@ -196,7 +196,7 @@ def _dispatch(env, key="d"):
 
 def _start(env, dispatch_id):
     job = env.jobs.claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
-    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id)
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=job.job_id) == "started"
     return job
 
 

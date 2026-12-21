@@ -105,7 +105,7 @@ def test_after_rollback_drop_the_dispatch_flow_still_works(tmp_path):
         pid, int(item["item"]["id"]), idempotency_key="d", source="desktop_ui"
     )["dispatch"]
     job = AsyncJobRepository(str(path)).claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
-    assert service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id)
+    assert service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id) == "started"
     result = service.report_item_dispatch(pid, int(dispatch["id"]), {"summary": "done"})
 
     assert result["state"] == "proposed"

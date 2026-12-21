@@ -111,7 +111,7 @@ def test_answering_a_question_resumes_from_the_step_it_stopped_at(gate, tmp_path
     job1 = AsyncJobRepository(str(gate.path)).claim_next(
         types=AsyncJobRepository.AGENT_JOB_TYPES
     )
-    assert run_service.mark_dispatch_started(dispatch_id, async_job_id=job1.job_id)
+    assert run_service.mark_dispatch_started(dispatch_id, async_job_id=job1.job_id) == "started"
 
     # 2. 本地令牌腿依次上报：计划、s1 下一次检索、改过的计划、交付反问。
     _ok(client.post(_url(pid, dispatch_id, "plan"), json={
@@ -158,7 +158,7 @@ def test_answering_a_question_resumes_from_the_step_it_stopped_at(gate, tmp_path
         types=AsyncJobRepository.AGENT_JOB_TYPES
     )
     assert job2.job_id != job1.job_id
-    assert restarted.mark_dispatch_started(dispatch_id, async_job_id=job2.job_id)
+    assert restarted.mark_dispatch_started(dispatch_id, async_job_id=job2.job_id) == "started"
     spec = assemble_item_spec(job2, settings=SimpleNamespace(sync_store_db_path=str(gate.path)))
     prompt = spec["prompt"]["taskPrompt"]
 

@@ -59,7 +59,7 @@ def _insert_pending(service, pid, *, changes=None, summary="提案摘要", run=T
             idempotency_key=f"run-{service.clock_ms()}-{summary}",
             source="desktop_ui",
         )["run"]
-        assert service.mark_started(row["id"])
+        assert service.mark_started(row["id"]) == "started"
         result = service.propose_update(
             pid, row["id"], {"summary": summary, "changes": changes or CHANGES}
         )
@@ -272,7 +272,7 @@ def test_summary_only_proposal_counts_one_and_accepts_with_no_selection(env):
         pid, expected_version=version, idempotency_key="run-summary-only",
         source="desktop_ui",
     )["run"]
-    assert service.mark_started(run["id"])
+    assert service.mark_started(run["id"]) == "started"
     update_id = service.propose_update(
         pid, run["id"], {"summary": "只更新状态", "changes": []}
     )["update_id"]
