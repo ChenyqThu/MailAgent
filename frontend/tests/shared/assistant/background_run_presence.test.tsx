@@ -189,6 +189,27 @@ describe('thread shell 的槽', () => {
     mount(<AgentThread pendingSlot={pending} />)
     await waitFor(() => expect(screen.getByTestId('pending-slot')).toBeTruthy())
   })
+
+  // 头像行角标外有一圈挖空（--aa-cutout），颜色要等于所在表面的底色，否则角标外会多出一圈差一档的描边。
+  test('两个 shell 都给角标的挖空色设了自己的底色那一档', async () => {
+    const pending = <div data-testid="pending-slot">bg</div>
+    const surfaceOf = async (): Promise<string> =>
+      (await waitFor(() => screen.getByTestId('pending-slot'))).closest('[class*="--aa-cutout"]')!
+        .className
+
+    // 邮件侧栏对话（只读历史也是这个 shell）：实底 ink-1。
+    mount(<AssistantThread pendingSlot={pending} />)
+    const mail = await surfaceOf()
+    expect(mail).toContain('bg-ink-1')
+    expect(mail).toContain('[--aa-cutout:rgb(var(--ink-1))]')
+    cleanup()
+
+    // Agent 对话：glass-3，半透明；不透明档（surface 为 solid、减少透明度）是 ink-3。
+    mount(<AgentThread pendingSlot={pending} />)
+    const agent = await surfaceOf()
+    expect(agent).toContain('glass-3')
+    expect(agent).toContain('[--aa-cutout:rgb(var(--ink-3))]')
+  })
 })
 
 // --- ④ 秒表本体 -------------------------------------------------------------------------------

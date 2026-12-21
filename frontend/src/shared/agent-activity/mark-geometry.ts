@@ -3,6 +3,12 @@
 
 import type { AssistantMarkSize } from './types'
 
+/**
+ * 几何表里有的尺寸：AssistantMark 的四档，加上聊天回合头像行的 28。
+ * 28 只给 MarkIndicator 用（那里的头像由聊天侧自己画，只叠指示层），AssistantMark 本身仍是四档。
+ */
+export type MarkGeometrySize = AssistantMarkSize | 28
+
 export interface MarkGeometry {
   size: number
   /** 环的线宽 */
@@ -31,14 +37,16 @@ export interface MarkGeometry {
 /** 球体半径占标记边长的比例（BotAvatar sphere 实测 0.815 / 2） */
 const BODY_R = 0.4075
 
-const TABLE: Record<AssistantMarkSize, Omit<MarkGeometry, 'size' | 'ringR' | 'pad' | 'so'>> = {
+const TABLE: Record<MarkGeometrySize, Omit<MarkGeometry, 'size' | 'ringR' | 'pad' | 'so'>> = {
   16: { stroke: 1.5, gap: 1.25, dotD: 6, checkD: 8, warnW: 9.5, halo: 1.25, capH: 0, capFont: 0 },
   22: { stroke: 1.6, gap: 1.5, dotD: 7, checkD: 9, warnW: 10.5, halo: 1.5, capH: 12, capFont: 9 },
+  // 22 和 32 两档之间按比例取的值
+  28: { stroke: 1.8, gap: 1.8, dotD: 9, checkD: 11.5, warnW: 13, halo: 1.7, capH: 14, capFont: 10 },
   32: { stroke: 1.9, gap: 2, dotD: 10, checkD: 13, warnW: 15, halo: 1.75, capH: 15, capFont: 10 },
   48: { stroke: 2.4, gap: 2.75, dotD: 14, checkD: 19, warnW: 22, halo: 2.25, capH: 20, capFont: 13 }
 }
 
-export function markGeometry(size: AssistantMarkSize): MarkGeometry {
+export function markGeometry(size: MarkGeometrySize): MarkGeometry {
   const t = TABLE[size]
   // BotAvatar 的球体只占 viewBox 的 81.5%（实测），环以球体边缘为准，而不是标记框
   const ringR = size * BODY_R + t.gap + t.stroke / 2

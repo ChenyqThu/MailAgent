@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 //
-// 流光和循环标记的认领：全页最多一处，最晚认领的赢，释放后回到前一处。
+// 流光和循环标记的认领：全页最多一处，最晚认领的赢，释放后回到前一处。流光另有优先级，高的先赢。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 
-import { useMarkLoopClaim, useShimmerClaim } from '@shared/agent-activity/claims'
+import {
+  SHIMMER_PRIORITY_PRESENCE,
+  useMarkLoopClaim,
+  useShimmerClaim
+} from '@shared/agent-activity/claims'
 import type { UseShimmerClaim } from '@shared/agent-activity/types'
 
 afterEach(() => {
@@ -117,6 +121,88 @@ describe.each([
     })
     expect(text('a')).toBe('win')
     expect(text('b')).toBe('lose')
+  })
+})
+
+describe('流光的优先级', () => {
+  function Probe({
+    id,
+    priority,
+    wanted = true
+  }: {
+    id: string
+    priority?: number
+    wanted?: boolean
+  }): React.JSX.Element {
+    const won = useShimmerClaim(id, wanted, priority)
+    return <span data-testid={id}>{won ? 'win' : 'lose'}</span>
+  }
+
+  test('优先级高的赢，哪怕它认领得最早', () => {
+    tick()
+    render(
+      <>
+        <Probe id="high" priority={SHIMMER_PRIORITY_PRESENCE} />
+        <Probe id="a" />
+        <Probe id="b" />
+      </>
+    )
+    expect(text('high')).toBe('win')
+    expect(text('a')).toBe('lose')
+    expect(text('b')).toBe('lose')
+  })
+
+  test('优先级高的在场时，后来的认领和换 key 都抢不走', () => {
+    tick()
+    const { rerender } = render(
+      <>
+        <Probe id="high" priority={SHIMMER_PRIORITY_PRESENCE} />
+        <Probe id="a" />
+      </>
+    )
+    rerender(
+      <>
+        <Probe id="high" priority={SHIMMER_PRIORITY_PRESENCE} />
+        <Probe id="a" />
+        <Probe id="late" />
+      </>
+    )
+    expect(text('high')).toBe('win')
+    expect(text('late')).toBe('lose')
+  })
+
+  test('优先级高的释放后，回到其余里面最晚认领的；它再想要时拿回去', () => {
+    tick()
+    const tree = (highWanted: boolean): React.JSX.Element => (
+      <>
+        <Probe id="high" priority={SHIMMER_PRIORITY_PRESENCE} wanted={highWanted} />
+        <Probe id="a" />
+        <Probe id="b" />
+      </>
+    )
+    const { rerender } = render(tree(true))
+    expect(text('high')).toBe('win')
+
+    rerender(tree(false))
+    expect(text('high')).toBe('lose')
+    expect(text('a')).toBe('lose')
+    expect(text('b')).toBe('win')
+
+    rerender(tree(true))
+    expect(text('high')).toBe('win')
+    expect(text('b')).toBe('lose')
+  })
+
+  test('同一优先级里仍是最晚认领的赢', () => {
+    tick()
+    render(
+      <>
+        <Probe id="p1" priority={SHIMMER_PRIORITY_PRESENCE} />
+        <Probe id="p2" priority={SHIMMER_PRIORITY_PRESENCE} />
+      </>
+    )
+    expect(text('p1')).toBe('lose')
+    expect(text('p2')).toBe('win')
   })
 })
 

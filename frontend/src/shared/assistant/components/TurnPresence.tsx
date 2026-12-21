@@ -20,8 +20,17 @@
 //   - connecting / thinking / calling-tool / writing → ShimmerText 一句真话 + 秒表
 //   - stalled → STATIC waiting line，never a shimmer（+ 秒表）
 //   - error   → STATIC red line，无秒表（终态旁边挂个走动的读数会读成「还在跑」）
-//   - awaiting-approval → 无文字无秒表，只剩头像。
+//   - awaiting-approval → 无文字无秒表，只剩头像和它右上角的圆点。
 // DotMatrix 仍然**不搬上来**（owner：头像是消息流里唯一的动效载体）—— 搬的是文案与秒表。
+//
+// 指示层、换句、流光认领（共享层 `shared/agent-activity`）：
+//   - 头像外壳之外叠共享助手标记的指示层 `MarkIndicator`（查看中细环 / 执行中转弧 / 写稿中笔 /
+//     等我圆点 / 卡住虚线环 / 出错警示 / 完成勾）。头像本体、表情引擎、celebrate 时序都不归它管。
+//     上传图头像不画环，只留角标。
+//   - 文案换句走共享的 `MarkLabelSwap`（旧句上移淡出、新句上移淡入），离场的旧句不流光；
+//     reduced-motion 下直接替换，结构上没有第二层。
+//   - 流光经 `useShimmerClaim` 认领：全页同一时刻最多一处，本行优先级最高（思考块标题、
+//     工具组头在本行流光时是静态字）。
 //
 // Why NOT the `Empty` slot: MessageParts unmounts `Empty` the moment parts become non-empty, but
 // the avatar must persist through writing / tool phases. So both assistant message wrappers
@@ -44,9 +53,15 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useIsPresent } from 'motion/react'
 import { useAuiState } from '@assistant-ui/react'
 
+import { MarkIndicator, MarkLabelSwap } from '@shared/agent-activity/AssistantMark'
+import { SHIMMER_PRIORITY_PRESENCE, useShimmerClaim } from '@shared/agent-activity/claims'
+import { RING_STATES, turnStageToAssistantState } from '@shared/agent-activity/mark-states'
+import type { AssistantState } from '@shared/agent-activity/types'
 import { cn } from '@shared/lib/cn'
+import { DUR } from '@shared/lib/motion-tokens'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { BotAvatar, type BotAvatarProps } from '@shared/bot-avatar/BotAvatar'
 import { turnStageToBotState } from '@shared/bot-avatar/states'
@@ -91,8 +106,8 @@ function useAssistantPresenceIdentity(): {
 
 /** celebrate 保持时长（prd §6.3 ≈2.5s），之后进入淡出。 */
 export const CELEBRATE_HOLD_MS = 2500
-/** 淡出时长 = DUR.slow（380ms，仓规三档；CSS transition 与卸载 timer 必须同值）。 */
-export const CELEBRATE_FADE_MS = 380
+/** 淡出时长 = DUR.slow（仓规三档；CSS transition 与卸载 timer 必须同值）。 */
+export const CELEBRATE_FADE_MS = Math.round(DUR.slow * 1000)
 
 /** 状态行退役后两个 partComponents 显式提供的空槽：assistant-ui 在
  *  contentLength===0 时不给 Empty 会退回 EmptyPartsImpl（渲染一个空字符串 text part）——
@@ -132,6 +147,8 @@ type CelebratePhase = 'hold' | 'fading'
 interface PresenceRowProps {
   /** 引擎状态（也落 `data-bot-state`，测试与 dogfood 都按它读表情）。 */
   botState: BotState
+  /** 头像外面那层指示（环、圆点、勾、警示）画哪个状态。 */
+  markState: AssistantState
   config?: BotAvatarProps['config']
   /** 上传图头像：设了就渲染静态 img 替代 BotAvatar（表情对图片无意义）。 */
   imageSrc?: string
@@ -146,6 +163,7 @@ interface PresenceRowProps {
  *  后台文案/锚点秒表归 BackgroundRunPresence。 */
 function PresenceRow({
   botState,
+  markState,
   config,
   imageSrc,
   testId,
@@ -158,30 +176,48 @@ function PresenceRow({
       data-bot-state={botState}
       className={cn('flex items-center gap-2 text-ink-fg-3', className)}
     >
-      {/* 0813 dogfood：外壳口径与 AgentAvatar 收成同一份（avatarShell）——
-          此前这里 bot **完全没有外壳**、只有上传图 rounded-full，跟列表侧的一律圆裁三方分裂。 */}
-      <span className={avatarShellClass(28)}>
-        {imageSrc ? (
-          <img
-            src={imageSrc}
-            alt=""
-            width={28}
-            height={28}
-            draggable={false}
-            className="h-7 w-7 object-cover"
-          />
-        ) : (
-          <BotAvatar
-            animated
-            size={28}
-            state={botState}
-            config={config ?? OFFICIAL_ASSISTANT_AVATAR}
-          />
-        )}
+      {/* 标记框：头像外壳和指示层是兄弟。指示（环、角标）画在框外，放进带 overflow-hidden 的
+          外壳里会被裁掉。 */}
+      <span className="relative inline-flex h-7 w-7 shrink-0">
+        {/* 0813 dogfood：外壳口径与 AgentAvatar 收成同一份（avatarShell）——
+            此前这里 bot **完全没有外壳**、只有上传图 rounded-full，跟列表侧的一律圆裁三方分裂。 */}
+        <span className={avatarShellClass(28)}>
+          {imageSrc ? (
+            <img
+              src={imageSrc}
+              alt=""
+              width={28}
+              height={28}
+              draggable={false}
+              className="h-7 w-7 object-cover"
+            />
+          ) : (
+            <BotAvatar
+              animated
+              size={28}
+              state={botState}
+              config={config ?? OFFICIAL_ASSISTANT_AVATAR}
+            />
+          )}
+        </span>
+        {/* 环是贴着 bot 头像的轮廓画的。上传图铺满整个外壳，环会压在图的四角上，所以图片头像
+            不画环（查看中、执行中、卡住），只留角标（圆点、勾、警示、笔）。 */}
+        <MarkIndicator
+          state={imageSrc && RING_STATES.has(markState) ? 'resting' : markState}
+          size={28}
+        />
       </span>
       {children}
     </div>
   )
+}
+
+/** 进行中的一句话。只有认领到流光、并且不是正在离场的旧句时才流光，否则是同样的字、静态：
+ *  全页同一时刻最多一处流光，换句的那一瞬间也一样。静态时颜色随行（ink-fg-3），和流光的
+ *  底字同色，两种写法互相切换不跳色。 */
+function LiveSentence({ text, shimmer }: { text: string; shimmer: boolean }): React.JSX.Element {
+  const present = useIsPresent()
+  return shimmer && present ? <ShimmerText shiny text={text} /> : <span>{text}</span>
 }
 
 /** 回合秒表读数（叶子组件）。
@@ -278,65 +314,83 @@ export function TurnPresenceRow({
   }, [celebrate])
 
   const visible = stage !== 'idle' || celebrate !== null
-  if (!visible) return null
 
   const botState: BotState = celebrate !== null ? 'celebrate' : turnStageToBotState(stage)
+  // 指示层：庆祝时（stage 已是 idle）画「完成」的勾，其余跟着阶段走。
+  const markState: AssistantState = celebrate !== null ? 'done' : turnStageToAssistantState(stage)
 
   // 文字区 —— 0813 轮 5 起接管退役运行条的 label 集（见文件头那段改判说明）。celebrate 阶段
   // stage 已是 idle，所有分支全不命中 → 只剩头像在庆祝。
-  let text: React.ReactNode = null
+  // liveText 是进行中的一句（流光），staticText 是 stalled / error 的静态句，至多一个非空。
+  let liveText: string | null = null
+  let staticText: React.ReactNode = null
+  let swapKey: string | null = null
   const customLive = liveLabel?.trim() ?? ''
   if (
     customLive.length > 0 &&
     (stage === 'connecting' || stage === 'thinking' || stage === 'calling-tool')
   ) {
-    text = <ShimmerText shiny text={customLive} />
+    liveText = customLive
   } else if (stage === 'connecting') {
-    text = <ShimmerText shiny text={t('chat.runStatus.connecting')} />
+    liveText = t('chat.runStatus.connecting')
   } else if (stage === 'thinking') {
     // {{name}} 插值：主 agent 起了名（如 Jarvis）就是「Jarvis 思考中…」；缺省 'AI'
     // 两语言字面与改名前逐字一致。
-    text = <ShimmerText shiny text={t('chat.status.thinking', { name: assistantName ?? 'AI' })} />
+    liveText = t('chat.status.thinking', { name: assistantName ?? 'AI' })
   } else if (stage === 'calling-tool') {
     // 工具人话名复用工具卡那份标题表（`toolTitleKey`）；词表未登记的名字（connector 的
     // `mcp__x__y`、新工具）**原样落回裸标识符** —— 与 ToolTraceCard 逐字同款的降级，绝不返回
     // 缺翻译占位符。拿不到工具名（理论上不会：calling-tool 必带）→ 退回通用「思考中」，不拼半句话。
     const key = toolName == null ? null : toolTitleKey(toolName)
     const tool = key === null ? (toolName ?? '') : t(key)
-    text = (
-      <ShimmerText
-        shiny
-        text={
-          tool === ''
-            ? t('chat.status.thinking', { name: assistantName ?? 'AI' })
-            : t('chat.runStatus.callingTool', { tool })
-        }
-      />
-    )
+    liveText =
+      tool === ''
+        ? t('chat.status.thinking', { name: assistantName ?? 'AI' })
+        : t('chat.runStatus.callingTool', { tool })
   } else if (stage === 'writing') {
-    text = <ShimmerText shiny text={t('chat.runStatus.writing')} />
+    liveText = t('chat.runStatus.writing')
   } else if (stage === 'stalled') {
-    text = (
-      <span className="text-aux">
-        {t(stallLevel >= 2 ? 'chat.status.waitingLong' : 'chat.status.waiting')}
-      </span>
-    )
+    const waiting = t(stallLevel >= 2 ? 'chat.status.waitingLong' : 'chat.status.waiting')
+    swapKey = `wait:${waiting}`
+    staticText = <span className="text-aux">{waiting}</span>
   } else if (stage === 'error') {
     // 原因首行前段跟在「响应出错」后面；全文进 title，完整明细在消息底部的错误区。
     const firstLine = errorReason?.split('\n')[0]?.trim() ?? ''
     const brief = firstLine.length > 80 ? `${firstLine.slice(0, 80)}…` : firstLine
-    text = (
+    swapKey = 'error'
+    staticText = (
       <span className="text-aux text-fail" title={errorReason}>
         {t('chat.status.error')}
         {brief && <span className="opacity-80"> · {brief}</span>}
       </span>
     )
   }
+  if (liveText !== null) {
+    // 换句按句子算。调用工具时参数是逐字流进来的，同一个工具的这句话原地更新，不算换句。
+    swapKey = stage === 'calling-tool' ? `tool:${toolName ?? ''}` : `say:${liveText}`
+  }
+
+  // 全页同一时刻最多一处流光，本行优先级最高。reduced-motion 下不认领：ShimmerText 自己就是静态字。
+  const shimmerClaimed = useShimmerClaim(
+    'turn-presence',
+    liveText !== null && !reduce,
+    SHIMMER_PRIORITY_PRESENCE
+  )
+
+  if (!visible) return null
+
+  const sentence =
+    liveText !== null ? (
+      <LiveSentence text={liveText} shimmer={reduce || shimmerClaimed} />
+    ) : (
+      staticText
+    )
 
   return (
     <PresenceRow
       testId="turn-presence"
       botState={botState}
+      markState={markState}
       config={config}
       imageSrc={imageSrc}
       className={cn(
@@ -346,9 +400,17 @@ export function TurnPresenceRow({
       )}
     >
       {/* 窄容器（320px 侧栏）里文案可收缩截断，秒表恒不缩 —— 「跑了多久」是最不该丢的那一格；
-          词表外的裸工具名（mcp__x__y）超长时也在这里被截住。沉默的阶段（awaiting-approval /
-          celebrate）连这个 span 都不画，否则 flex gap 会在头像右边留一格空白。 */}
-      {text !== null && <span className="min-w-0 truncate">{text}</span>}
+          词表外的裸工具名（mcp__x__y）超长时也在这里被截住。
+          有动效时换句的壳整回合常驻（旧句要有地方离场）；沉默的阶段（awaiting-approval /
+          celebrate）壳是空的，这两个阶段也没有秒表，头像右边的 flex gap 后面没有东西，看不出来。
+          reduced-motion：直接替换，结构上没有第二层，沉默的阶段连 span 都不画。 */}
+      {reduce ? (
+        sentence !== null && <span className="min-w-0 truncate">{sentence}</span>
+      ) : (
+        <MarkLabelSwap swapKey={swapKey} itemClassName="truncate">
+          {sentence}
+        </MarkLabelSwap>
+      )}
       {/* 回合级秒表：三条契约照搬（没起点不编造 0.0s / cleanup 落终值 / reduced-motion 不 tick）。
           起点 = 本实例第一次进入可计时阶段的时刻；本组件整回合常驻（不再是 Empty slot 的分段重挂），
           读数因此是「本回合已进行多久」，跨 connecting↔thinking↔calling-tool↔writing↔stalled
@@ -420,8 +482,8 @@ export function TurnPresence({ config, className }: TurnPresenceProps): React.JS
 }
 
 /** 后台（detached）run 的在场提示 —— 与上面那行**共用** `PresenceRow`，只是三处不同：
- *   ① 头像状态恒 `working`（服务端只给 `{active, runId, ageMs}`，还原不出动态阶段，绝不猜 ——
- *      这是退役运行条留下的同一条边界，`/run/active` 不扩就不编）；
+ *   ① 头像状态恒 `working`、指示层恒「执行中」（服务端只给 `{active, runId, ageMs}`，还原不出
+ *      动态阶段，绝不猜 —— 这是退役运行条留下的同一条边界，`/run/active` 不扩就不编）；
  *   ② 文案恒 `chat.runStatus.background`（+ `backgroundHint`「完成后自动刷新」）；
  *   ③ 秒表走 `useRunElapsed(anchorMs)` 而不是回合那口 `useToolElapsed`。
  *
@@ -449,7 +511,14 @@ export function BackgroundRunPresence({
   className?: string
 }): React.JSX.Element | null {
   const { t } = useTranslation()
+  const reduce = useReducedMotion()
   const identity = useAssistantPresenceIdentity()
+  // 和回合行同一条流光规矩、同一个优先级（两行同属回合的主叙述，谁后出现谁流光）。
+  const shimmerClaimed = useShimmerClaim(
+    'background-run-presence',
+    active && !reduce,
+    SHIMMER_PRIORITY_PRESENCE
+  )
   if (!active) return null
   let statusText = t('chat.runStatus.background')
   if (liveStage) {
@@ -465,12 +534,13 @@ export function BackgroundRunPresence({
     <PresenceRow
       testId="background-run-presence"
       botState="working"
+      markState="running"
       config={identity.config}
       imageSrc={identity.imageSrc}
       className={className}
     >
       <span className="min-w-0 truncate">
-        <ShimmerText shiny text={statusText} />
+        <LiveSentence text={statusText} shimmer={reduce || shimmerClaimed} />
       </span>
       <BackgroundStopwatch anchorMs={startedAt} title={t('chat.runStatus.elapsed')} />
       <span className="truncate text-meta text-ink-fg-3">{t('chat.runStatus.backgroundHint')}</span>

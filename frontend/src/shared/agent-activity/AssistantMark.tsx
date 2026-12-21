@@ -17,8 +17,10 @@
 // 头像自己的表情（alive）：默认静态，显式传 alive 才动，休息时也会偶尔眨眼；still、减少动效时不动。
 // 减少动效：所有运动去掉（环不转、不呼吸，不眨眼，不摆动，不弹，不位移），只剩 120 ms 的淡入淡出；
 // 八种状态靠形状区分：无 / 细环 / 粗弧 / 笔 / 圆点 / 勾 / 虚线环 / 警示三角。
+//
+// 另有两个导出给头像不由这里画的位点（聊天的回合头像行）：MarkIndicator 只画指示层，MarkLabelSwap 是换句的壳。
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useAnimationControls, type Transition } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
@@ -28,9 +30,9 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
 import { useMarkLoopClaim } from './claims'
-import { markGeometry, type MarkGeometry } from './mark-geometry'
+import { markGeometry, type MarkGeometry, type MarkGeometrySize } from './mark-geometry'
 import { ASSISTANT_TO_BOT, BADGE_OF, LOOP_STATES, RING_STATES } from './mark-states'
-import { useSharedMotion } from './motion-env'
+import { useSharedMotion, type SharedMotion } from './motion-env'
 import type { AssistantMarkProps, AssistantMarkSize, AssistantState } from './types'
 
 // 相对 morph 令牌时长的手调倍数
@@ -322,6 +324,46 @@ function PenBadge({
 
 // ── 配套文案：换句时旧句上移淡出、新句上移淡入 ────────────────────────────
 
+export interface MarkLabelSwapProps {
+  /** 换句的依据：变了就换句。null 表示这一刻没有话，旧句照常离场 */
+  swapKey: string | null
+  className?: string
+  /** 每一句自己的 class（截断、颜色） */
+  itemClassName?: string
+  children?: React.ReactNode
+}
+
+/**
+ * 换句的壳：旧句上移淡出、新句上移淡入（上移 6 px，减少动效时只淡入淡出）。
+ * MarkLabel 和聊天的回合头像行共用。句子里的组件可以用 useIsPresent 知道自己是不是正在离场。
+ */
+export function MarkLabelSwap({
+  swapKey,
+  className,
+  itemClassName,
+  children
+}: MarkLabelSwapProps): React.JSX.Element {
+  const m = useSharedMotion()
+  return (
+    <span className={cn('relative inline-grid min-w-0 overflow-hidden', className)}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        {swapKey !== null ? (
+          <motion.span
+            key={swapKey}
+            className={itemClassName}
+            initial={m.reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={m.reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={m.reduced ? m.fade : m.spring('swap')}
+          >
+            {children}
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
+    </span>
+  )
+}
+
 export interface MarkLabelProps {
   text: string
   /** 字号跟着标记尺寸走，缺省 22 */
@@ -338,83 +380,80 @@ export function MarkLabel({
   tone = 'normal',
   className
 }: MarkLabelProps): React.JSX.Element {
-  const m = useSharedMotion()
   const base = labelTextClass(size)
   // 16 和 22 的标签落在 text-micro / text-meta：中文界面换成 text-aux；32 和 48 本来就够大
   const swapped = useCjkMonoSwap(base)
   const textCls = base === 'text-micro' || base === 'text-meta' ? swapped : base
   return (
-    <span className={cn('relative inline-grid min-w-0 overflow-hidden', textCls, className)}>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span
-          key={text}
-          className={cn(
-            'truncate',
-            tone === 'fail' ? 'text-fail' : tone === 'strong' ? 'text-ink-fg' : 'text-ink-fg-2'
-          )}
-          initial={m.reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={m.reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-          transition={m.reduced ? m.fade : m.spring('swap')}
-        >
-          {text}
-        </motion.span>
-      </AnimatePresence>
-    </span>
+    <MarkLabelSwap
+      swapKey={text}
+      className={cn(textCls, className)}
+      itemClassName={cn(
+        'truncate',
+        tone === 'fail' ? 'text-fail' : tone === 'strong' ? 'text-ink-fg' : 'text-ink-fg-2'
+      )}
+    >
+      {text}
+    </MarkLabelSwap>
   )
 }
 
-// ── 主组件 ──────────────────────────────────────────────────────────────
+// ── 指示层：AssistantMark 和 MarkIndicator 共用 ──────────────────────────
 
-export function AssistantMark({
-  state,
-  size,
-  label,
-  count,
-  still = false,
-  alive = false,
-  autoRest = false,
-  onRest,
-  className
-}: AssistantMarkProps): React.JSX.Element {
-  const { t } = useTranslation()
+/**
+ * 循环认领（契约 2.4）：返回这个标记现在是不是在循环。
+ * 只有画出来的状态是查看中、执行中、写稿中才认领：休息、等我、完成、卡住、出错没有循环动画，
+ * 不能让它们从正在转的标记手里把循环抢走。从别的状态进入这三个状态时认领时刻刷新。
+ */
+function useMarkLoop(visual: AssistantState, still: boolean): boolean {
   const m = useSharedMotion()
-  const k = m.mark
-  const reduced = m.reduced
   const claimKey = useId()
-
-  // 「完成」自己回到休息：visual 是实际画出来的状态
-  const [rested, setRested] = useState(false)
-  if (state !== 'done' && rested) setRested(false)
-  const onRestRef = useRef(onRest)
-  useEffect(() => {
-    onRestRef.current = onRest
-  }, [onRest])
-  const restMs = m.ms(k.doneHold)
-  useEffect(() => {
-    if (state !== 'done' || !autoRest) return
-    const id = window.setTimeout(() => {
-      setRested(true)
-      onRestRef.current?.()
-    }, restMs)
-    return () => window.clearTimeout(id)
-  }, [state, autoRest, restMs])
-  const visual: AssistantState = state === 'done' && rested ? 'resting' : state
-  // 只有画出来的状态是查看中、执行中、写稿中才认领循环：休息、等我、完成、卡住、出错没有循环动画，
-  // 不能让它们从正在转的标记手里把循环抢走。从别的状态进入这三个状态时认领时刻刷新。
   const manual = m.markLoop === 'manual'
-  const wantsLoop = !still && !reduced && LOOP_STATES.has(visual)
+  const wantsLoop = !still && !m.reduced && LOOP_STATES.has(visual)
   const claimed = useMarkLoopClaim(claimKey, !manual && wantsLoop)
+  return manual ? wantsLoop : claimed
+}
 
-  // 上一个画出来的状态（环收成点、点展成勾要知道从哪里来）。
-  // 用「渲染期间派生 state」记住：visual 变了才更新，之后无论重渲染多少次，from 都稳定，
-  // 否则一次无关的重渲染会把正在播的弹出动画的目标改回终态，弹出就被吃掉了。
+/**
+ * 上一个画出来的状态（环收成点、点展成勾要知道从哪里来）。
+ * 用「渲染期间派生 state」记住：visual 变了才更新，之后无论重渲染多少次，from 都稳定，
+ * 否则一次无关的重渲染会把正在播的弹出动画的目标改回终态，弹出就被吃掉了。
+ */
+function useFromState(visual: AssistantState): AssistantState {
   const [track, setTrack] = useState<{ visual: AssistantState; from: AssistantState }>({
     visual,
     from: visual
   })
   if (track.visual !== visual) setTrack({ visual, from: track.visual })
-  const from = track.visual === visual ? track.from : track.visual
+  return track.visual === visual ? track.from : track.visual
+}
+
+/** 转动和呼吸的周期：按动效环境算好，写成内联变量交给样式 */
+function loopPeriodVars(m: SharedMotion): React.CSSProperties {
+  return {
+    '--aa-spin-period': `${m.ms(m.mark.spinPeriod)}ms`,
+    '--aa-breathe-period': `${m.ms(m.mark.breathePeriod)}ms`
+  } as React.CSSProperties
+}
+
+/**
+ * 指示层本身：环和角标（SVG）、「等我」的圆点（HTML）两层，都是绝对定位、画在标记框外面。
+ * 父元素要是 position: relative、宽高等于 size 的框，并且在带 aa-root 的元素里（循环动画和挖空色由它给）。
+ */
+function MarkOverlay({
+  size,
+  visual,
+  from,
+  count
+}: {
+  size: MarkGeometrySize
+  visual: AssistantState
+  from: AssistantState
+  count?: number
+}): React.JSX.Element {
+  const m = useSharedMotion()
+  const k = m.mark
+  const reduced = m.reduced
 
   const g = markGeometry(size)
   const geo: MarkG = {
@@ -422,44 +461,13 @@ export function AssistantMark({
     handoffMs: k.handoff,
     enterDelay: RING_STATES.has(from) ? k.handoff : 0
   }
-
-  const loop = manual ? wantsLoop : !reduced && claimed
-  // 头像的表情引擎：显式 alive 才开；查看中、执行中、写稿中要正在循环，其余状态不需要认领
-  const avatarAnimated = alive && !still && !reduced && (LOOP_STATES.has(visual) ? loop : true)
   const showCount = visual === 'waiting' && count !== undefined && count > 0 && size > 16
-
-  // 减少动效、静帧：BotAvatar 静态档仍会眨眼。换成一个不眨眼的 state（BLINK 为 null 的 'orbit'），
-  // 再用 expressionIndex 指回原状态的池首表情：脸不变、不眨眼。
-  const bot = ASSISTANT_TO_BOT[visual]
-  const frozen = manual ? still || reduced : !loop && !avatarAnimated
-  const avatarState: BotState = frozen ? 'orbit' : bot
-  const expressionIndex = frozen ? POOLS[bot][0] : undefined
 
   const tSpring = (delay = 0): Transition => m.spring('swap', { delay })
   const tFade = (delay = 0): Transition => m.tween('morph', { delay })
   const tSec = (ms: number): number => m.ms(ms) / 1000
   const tQuick = (delay = 0): Transition =>
     m.tween(m.tokens.morph.duration * QUICK_FADE_RATIO, { delay })
-
-  // ── 写稿中：avatar 做几笔小幅横移再回到行首（motion，离开时弹簧回正，不会瞬跳） ──
-  const writing = visual === 'drafting' && loop
-  const amp = Math.max(0.5, (size * k.writeAmp) / 100)
-  const writeAnim = writing
-    ? {
-        x: [0, amp, -amp * 0.4, amp, -amp * 0.4, amp * 0.9, 0],
-        y: [0, -amp * 0.25, 0, -amp * 0.25, 0, -amp * 0.15, 0],
-        rotate: [0, 2.6, -1.1, 2.6, -1.1, 2, 0]
-      }
-    : { x: 0, y: 0, rotate: 0 }
-  const writeTransition: Transition = writing
-    ? {
-        ...m.tween(k.writePeriod),
-        times: [0, 0.14, 0.27, 0.4, 0.53, 0.68, 1],
-        repeat: Infinity
-      }
-    : reduced
-      ? m.instant
-      : m.spring('swap')
 
   // ── 等我的圆点：弹一次（先放大过冲，再落回 1），然后保持静止 ──
   const dotOn = visual === 'waiting'
@@ -516,9 +524,191 @@ export function AssistantMark({
   const box = size + g.pad * 2
   const c = box / 2
   const countText = count !== undefined && count > 99 ? '99+' : String(count ?? '')
-  const capW = g.capH
+  const dotH = showCount ? g.capH : g.dotD
   const slotX = size / 2 + g.so
   const slotY = size / 2 - g.so
+
+  return (
+    <>
+      <svg
+        width={box}
+        height={box}
+        viewBox={`0 0 ${box} ${box}`}
+        className="pointer-events-none absolute"
+        style={{ left: -g.pad, top: -g.pad, overflow: 'visible' }}
+        aria-hidden
+      >
+        <g transform={`translate(${c} ${c})`}>
+          <Ring g={geo} visual={visual} reduced={reduced} tSpring={tSpring} tFade={tFade} />
+          <g transform={`translate(${g.so} ${-g.so})`}>
+            <CheckBadge
+              g={geo}
+              visual={visual}
+              from={from}
+              reduced={reduced}
+              tSpring={tSpring}
+              tFade={tFade}
+              tQuick={tQuick}
+              tSec={tSec}
+            />
+            <WarnBadge g={geo} visual={visual} reduced={reduced} tSpring={tSpring} tFade={tFade} />
+            <PenBadge g={geo} visual={visual} reduced={reduced} tSpring={tSpring} tFade={tFade} />
+          </g>
+        </g>
+      </svg>
+
+      {/* 等我：强调色圆点（HTML，因为要放计数）。中心与角标位置重合 */}
+      <span
+        className="pointer-events-none absolute"
+        style={{ left: slotX, top: slotY, width: 0, height: 0 }}
+      >
+        <motion.span
+          className="absolute left-0 top-0"
+          style={{ x: '-50%', y: '-50%' }}
+          initial={false}
+          animate={bump}
+        >
+          <motion.span
+            className="grid place-items-center bg-coral/100 font-semibold tabular-nums text-accent-fg"
+            style={{
+              minWidth: dotH,
+              height: dotH,
+              // 圆角写成内联值，不用 rounded-full 这个类：圆点常驻挂载，聊天回合头像行有一条测试
+              // 按整行的 HTML 查这个类名（头像外壳不许是正圆）
+              borderRadius: dotH / 2,
+              padding: showCount ? `0 ${Math.round(g.capH * 0.28)}px` : 0,
+              fontSize: g.capFont,
+              lineHeight: 1,
+              boxShadow: `0 0 0 ${g.halo}px var(--aa-cutout-c)`
+            }}
+            initial={false}
+            animate={dotAnimate}
+            transition={dotTransition}
+            data-aa-dot=""
+          >
+            {showCount ? (
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={countText}
+                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: g.capFont * 0.5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, y: -g.capFont * 0.5 }}
+                  transition={reduced ? m.fade : m.spring('swap')}
+                >
+                  {countText}
+                </motion.span>
+              </AnimatePresence>
+            ) : null}
+          </motion.span>
+        </motion.span>
+      </span>
+    </>
+  )
+}
+
+export interface MarkIndicatorProps {
+  state: AssistantState
+  size: MarkGeometrySize
+}
+
+/**
+ * 只有指示层的标记：环、勾、警示、笔和「等我」的圆点，不画头像，不带文字。
+ * 给头像由调用方自己画的位点用（聊天的回合头像行：头像有自己的外壳、表情引擎和庆祝时序）。
+ * 它铺满父元素，父元素要是 position: relative、宽高等于 size 的框。指示画在框外，
+ * 所以只能挂在头像外壳的兄弟层，不能放进带 overflow-hidden 的外壳里。
+ * 循环和 AssistantMark 用同一个认领，全页最多一个在动。纯装饰，没有无障碍名称：状态由旁边的文字或卡片说明。
+ * 包了 memo：聊天流式输出时父行每个增量都重渲染，这里只有状态变了才需要动。
+ */
+export const MarkIndicator = memo(function MarkIndicator({
+  state,
+  size
+}: MarkIndicatorProps): React.JSX.Element {
+  const m = useSharedMotion()
+  const loop = useMarkLoop(state, false)
+  const from = useFromState(state)
+  return (
+    <span
+      className="aa-root pointer-events-none absolute inset-0"
+      aria-hidden
+      data-aa-indicator=""
+      data-reduced={m.reduced ? 'true' : 'false'}
+      data-loop={loop ? 'true' : 'false'}
+      data-visual={state}
+      style={loopPeriodVars(m)}
+    >
+      <MarkOverlay size={size} visual={state} from={from} />
+    </span>
+  )
+})
+
+// ── 主组件 ──────────────────────────────────────────────────────────────
+
+export function AssistantMark({
+  state,
+  size,
+  label,
+  count,
+  still = false,
+  alive = false,
+  autoRest = false,
+  onRest,
+  className
+}: AssistantMarkProps): React.JSX.Element {
+  const { t } = useTranslation()
+  const m = useSharedMotion()
+  const k = m.mark
+  const reduced = m.reduced
+
+  // 「完成」自己回到休息：visual 是实际画出来的状态
+  const [rested, setRested] = useState(false)
+  if (state !== 'done' && rested) setRested(false)
+  const onRestRef = useRef(onRest)
+  useEffect(() => {
+    onRestRef.current = onRest
+  }, [onRest])
+  const restMs = m.ms(k.doneHold)
+  useEffect(() => {
+    if (state !== 'done' || !autoRest) return
+    const id = window.setTimeout(() => {
+      setRested(true)
+      onRestRef.current?.()
+    }, restMs)
+    return () => window.clearTimeout(id)
+  }, [state, autoRest, restMs])
+  const visual: AssistantState = state === 'done' && rested ? 'resting' : state
+  const manual = m.markLoop === 'manual'
+  const loop = useMarkLoop(visual, still)
+  const from = useFromState(visual)
+
+  // 头像的表情引擎：显式 alive 才开；查看中、执行中、写稿中要正在循环，其余状态不需要认领
+  const avatarAnimated = alive && !still && !reduced && (LOOP_STATES.has(visual) ? loop : true)
+
+  // 减少动效、静帧：BotAvatar 静态档仍会眨眼。换成一个不眨眼的 state（BLINK 为 null 的 'orbit'），
+  // 再用 expressionIndex 指回原状态的池首表情：脸不变、不眨眼。
+  const bot = ASSISTANT_TO_BOT[visual]
+  const frozen = manual ? still || reduced : !loop && !avatarAnimated
+  const avatarState: BotState = frozen ? 'orbit' : bot
+  const expressionIndex = frozen ? POOLS[bot][0] : undefined
+
+  // ── 写稿中：avatar 做几笔小幅横移再回到行首（motion，离开时弹簧回正，不会瞬跳） ──
+  const writing = visual === 'drafting' && loop
+  const amp = Math.max(0.5, (size * k.writeAmp) / 100)
+  const writeAnim = writing
+    ? {
+        x: [0, amp, -amp * 0.4, amp, -amp * 0.4, amp * 0.9, 0],
+        y: [0, -amp * 0.25, 0, -amp * 0.25, 0, -amp * 0.15, 0],
+        rotate: [0, 2.6, -1.1, 2.6, -1.1, 2, 0]
+      }
+    : { x: 0, y: 0, rotate: 0 }
+  const writeTransition: Transition = writing
+    ? {
+        ...m.tween(k.writePeriod),
+        times: [0, 0.14, 0.27, 0.4, 0.53, 0.68, 1],
+        repeat: Infinity
+      }
+    : reduced
+      ? m.instant
+      : m.spring('swap')
 
   return (
     <span
@@ -531,12 +721,7 @@ export function AssistantMark({
       data-loop={loop ? 'true' : 'false'}
       data-state={state}
       data-visual={visual}
-      style={
-        {
-          '--aa-spin-period': `${m.ms(k.spinPeriod)}ms`,
-          '--aa-breathe-period': `${m.ms(k.breathePeriod)}ms`
-        } as React.CSSProperties
-      }
+      style={loopPeriodVars(m)}
     >
       <span
         className="relative inline-grid shrink-0 place-items-center"
@@ -560,81 +745,7 @@ export function AssistantMark({
           />
         </motion.span>
 
-        <svg
-          width={box}
-          height={box}
-          viewBox={`0 0 ${box} ${box}`}
-          className="pointer-events-none absolute"
-          style={{ left: -g.pad, top: -g.pad, overflow: 'visible' }}
-          aria-hidden
-        >
-          <g transform={`translate(${c} ${c})`}>
-            <Ring g={geo} visual={visual} reduced={reduced} tSpring={tSpring} tFade={tFade} />
-            <g transform={`translate(${g.so} ${-g.so})`}>
-              <CheckBadge
-                g={geo}
-                visual={visual}
-                from={from}
-                reduced={reduced}
-                tSpring={tSpring}
-                tFade={tFade}
-                tQuick={tQuick}
-                tSec={tSec}
-              />
-              <WarnBadge
-                g={geo}
-                visual={visual}
-                reduced={reduced}
-                tSpring={tSpring}
-                tFade={tFade}
-              />
-              <PenBadge g={geo} visual={visual} reduced={reduced} tSpring={tSpring} tFade={tFade} />
-            </g>
-          </g>
-        </svg>
-
-        {/* 等我：强调色圆点（HTML，因为要放计数）。中心与角标位置重合 */}
-        <span
-          className="pointer-events-none absolute"
-          style={{ left: slotX, top: slotY, width: 0, height: 0 }}
-        >
-          <motion.span
-            className="absolute left-0 top-0"
-            style={{ x: '-50%', y: '-50%' }}
-            initial={false}
-            animate={bump}
-          >
-            <motion.span
-              className="grid place-items-center rounded-full bg-coral/100 font-semibold tabular-nums text-accent-fg"
-              style={{
-                minWidth: showCount ? capW : g.dotD,
-                height: showCount ? g.capH : g.dotD,
-                padding: showCount ? `0 ${Math.round(g.capH * 0.28)}px` : 0,
-                fontSize: g.capFont,
-                lineHeight: 1,
-                boxShadow: `0 0 0 ${g.halo}px var(--aa-cutout-c)`
-              }}
-              initial={false}
-              animate={dotAnimate}
-              transition={dotTransition}
-              data-aa-dot=""
-            >
-              {showCount ? (
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span
-                    key={countText}
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: g.capFont * 0.5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={reduced ? { opacity: 0 } : { opacity: 0, y: -g.capFont * 0.5 }}
-                    transition={reduced ? m.fade : m.spring('swap')}
-                  >
-                    {countText}
-                  </motion.span>
-                </AnimatePresence>
-              ) : null}
-            </motion.span>
-          </motion.span>
-        </span>
+        <MarkOverlay size={size} visual={visual} from={from} count={count} />
       </span>
 
       {label !== undefined ? (

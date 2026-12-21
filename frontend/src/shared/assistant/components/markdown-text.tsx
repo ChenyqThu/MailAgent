@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import type { ReasoningMessagePartProps, TextMessagePartProps } from '@assistant-ui/react'
 
+import { useShimmerClaim } from '@shared/agent-activity/claims'
 import { cn } from '@shared/lib/cn'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { ShimmerText } from '@shared/components/ShimmerText'
@@ -49,6 +50,8 @@ export function ReasoningText({ text, status }: ReasoningMessagePartProps): Reac
   // 🔴 历史回放的 reasoning part 第一眼就是 settled，start 从未落过 → 返回 null → 折叠头保持静态
   // 「思考过程」，绝不显示编造的「思考了 0.0 秒」。运行中仍是 shimmer 的「思考中…」。
   const elapsed = useToolElapsed(active)
+  // 全页同一时刻最多一处流光（回合头像行优先）：没认领到时标题是同样的字、静态。
+  const shimmerOn = useShimmerClaim('reasoning', active)
   const [open, setOpen] = useState(active)
   const [prevActive, setPrevActive] = useState(active)
   // Adjust-on-prop-change (react.dev): active → expand; thinking done → collapse.
@@ -93,7 +96,13 @@ export function ReasoningText({ text, status }: ReasoningMessagePartProps): Reac
         />
         {active ? (
           <>
-            <ShimmerText text={t('chat.thinking.streaming')} className="shrink-0 text-aux" />
+            {shimmerOn ? (
+              <ShimmerText text={t('chat.thinking.streaming')} className="shrink-0 text-aux" />
+            ) : (
+              <span className="shrink-0 text-aux text-ink-fg-2">
+                {t('chat.thinking.streaming')}
+              </span>
+            )}
             {liveHeading && (
               <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-2">
                 · {liveHeading}

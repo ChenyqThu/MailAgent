@@ -64,7 +64,8 @@ export function AssistantThread({
     // FollowupSuggestions mounted inside AssistantMessage (message.tsx); the thread-level chip
     // row + its own `!readOnly &&` gate that used to live here are gone (see message.tsx).
     <ThreadReadOnlyContext.Provider value={readOnly}>
-      <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col bg-ink-1 text-ink-fg">
+      {/* --aa-cutout：回合头像行角标外那圈挖空的颜色，要等于这里的底色（ink-1）。 */}
+      <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col bg-ink-1 text-ink-fg [--aa-cutout:rgb(var(--ink-1))]">
         <ThreadPrimitive.ViewportProvider>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <ThreadPrimitive.Viewport

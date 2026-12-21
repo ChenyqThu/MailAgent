@@ -6,14 +6,23 @@
 // lines plus the count/state header and auto-collapse:
 //   ① a single tool renders BARE (no group chrome — zero regression vs the pre-grouping layout).
 //   ② a group with an approval-requested / errored tool is FORCE-EXPANDED and cannot be collapsed.
+// 运行中的组头只在没有更高优先级的流光时才流光（全页同一时刻最多一处，回合头像行优先）。
 
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-import { AssistantRuntimeProvider, MessagePrimitive, ThreadPrimitive } from '@assistant-ui/react'
+import {
+  AssistantRuntimeProvider,
+  MessagePrimitive,
+  ThreadPrimitive,
+  type ReasoningMessagePartProps
+} from '@assistant-ui/react'
 import { useAISDKRuntime } from '@assistant-ui/react-ai-sdk'
 
 import i18n from '@shared/i18n'
+import { ReasoningText } from '@shared/assistant/components/markdown-text'
+import { TurnPresenceRow } from '@shared/assistant/components/TurnPresence'
+import type { TurnStage } from '@shared/assistant/runtime/useTurnStage'
 import { ToolGroupCard } from '@shared/assistant/tools/generic/ToolGroupCard'
 
 await i18n.changeLanguage('zh-CN')
@@ -36,7 +45,26 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
 })
+
+/** 退出套件默认的减少动效（先例：TurnPresence.test.tsx）。afterEach 负责还原。 */
+function allowMotion(): void {
+  vi.stubGlobal(
+    'matchMedia',
+    (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+        onchange: null
+      }) as unknown as MediaQueryList
+  )
+}
 
 function stubChatHelpers(status: string, messages: unknown[]): Parameters<typeof useAISDKRuntime>[0] {
   return {
@@ -106,6 +134,14 @@ function assistant(parts: unknown[]): Record<string, unknown> {
   return { id: 'a1', role: 'assistant', parts }
 }
 
+function reasoning(running: boolean): ReasoningMessagePartProps {
+  return {
+    type: 'reasoning',
+    text: '先看一遍来信。',
+    status: { type: running ? 'running' : 'complete' }
+  } as unknown as ReasoningMessagePartProps
+}
+
 describe('ToolGroupCard — RED LINE ①: single tool renders bare', () => {
   test('a lone tool call has NO group header and no group toggle button', async () => {
     render(
@@ -119,21 +155,87 @@ describe('ToolGroupCard — RED LINE ①: single tool renders bare', () => {
 })
 
 describe('ToolGroupCard — running / done header + auto-collapse', () => {
-  test('multiple running tools → one running-header group (shimmer text)', async () => {
-    render(
-      <Harness
-        status="streaming"
-        messages={[
-          USER,
-          assistant([toolWire('email_search', 't1'), toolWire('kos_query', 't2'), toolWire('email_get', 't3')])
-        ]}
-      />
-    )
+  const RUNNING_GROUP = [
+    USER,
+    assistant([toolWire('email_search', 't1'), toolWire('kos_query', 't2'), toolWire('email_get', 't3')])
+  ]
+
+  test('multiple running tools → one running-header group', async () => {
+    render(<Harness status="streaming" messages={RUNNING_GROUP} />)
     await waitFor(() => expect(screen.getByText('正在使用工具…')).toBeTruthy())
     const button = screen.getByRole('button')
     expect(button.getAttribute('aria-expanded')).toBe('true') // running → expanded
     // all three tool markers present inside the group.
     expect(screen.getAllByTestId('tool')).toHaveLength(3)
+  })
+
+  test('running header shimmers when no higher-priority shimmer holds the claim', async () => {
+    allowMotion()
+    render(<Harness status="streaming" messages={RUNNING_GROUP} />)
+    const button = await waitFor(() => screen.getByRole('button'))
+    await waitFor(() => expect(button.querySelector('.shimmer-text')).toBeTruthy())
+    expect(button.querySelector('.shimmer-text-base')!.textContent).toBe('正在使用工具…')
+  })
+
+  test('回合头像行在流光时组头让开：同样的字、静态；头像行不流光了组头才流光', async () => {
+    allowMotion()
+    const tree = (stage: TurnStage): React.JSX.Element => (
+      <>
+        <TurnPresenceRow stage={stage} stallLevel={0} completed={false} />
+        <Harness status="streaming" messages={RUNNING_GROUP} />
+      </>
+    )
+    const view = render(tree('thinking'))
+    // 静态字只有一个文本节点（流光时 base 和 hi 两层各一个，getByText 会报多个）
+    await waitFor(() => expect(screen.getByText('正在使用工具…')).toBeTruthy())
+    const button = screen.getByRole('button')
+    expect(button.querySelector('.shimmer-text')).toBeNull()
+    expect(screen.getByTestId('turn-presence').querySelector('.shimmer-text')).toBeTruthy()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+
+    view.rerender(tree('awaiting-approval'))
+    await waitFor(() => expect(button.querySelector('.shimmer-text')).toBeTruthy())
+    expect(screen.getByTestId('turn-presence').querySelector('.shimmer-text')).toBeNull()
+  })
+
+  // 裸渲染的单工具组没有组头：它要是也去认领，会把别处的流光拿走，自己却什么都不画。
+  test('单工具的组在运行中不认领：思考块标题照常流光', async () => {
+    allowMotion()
+    const tree = (withTool: boolean): React.JSX.Element => (
+      <>
+        <ReasoningText {...reasoning(true)} />
+        {withTool && (
+          <Harness status="streaming" messages={[USER, assistant([toolWire('email_search', 't1')])]} />
+        )}
+      </>
+    )
+    const view = render(tree(false))
+    expect(document.querySelector('.shimmer-text-base')!.textContent).toBe('思考中…')
+
+    // 单工具的组后挂载，认领时刻更晚：它要是认领了就会赢
+    view.rerender(tree(true))
+    await waitFor(() => expect(screen.getByTestId('tool')).toBeTruthy())
+    expect(document.querySelectorAll('.shimmer-text')).toHaveLength(1)
+    expect(document.querySelector('.shimmer-text-base')!.textContent).toBe('思考中…')
+  })
+
+  test('已经结束的思考块不占认领：运行中的工具组头照常流光', async () => {
+    allowMotion()
+    const tree = (withReasoning: boolean): React.JSX.Element => (
+      <>
+        <Harness status="streaming" messages={RUNNING_GROUP} />
+        {withReasoning && <ReasoningText {...reasoning(false)} />}
+      </>
+    )
+    const view = render(tree(false))
+    const header = await waitFor(() => screen.getByRole('button'))
+    await waitFor(() => expect(header.querySelector('.shimmer-text')).toBeTruthy())
+
+    // 结束的思考块后挂载，认领时刻更晚：它要是也认领就会赢
+    view.rerender(tree(true))
+    expect(screen.getByText('思考过程')).toBeTruthy()
+    expect(header.querySelector('.shimmer-text')).toBeTruthy()
+    expect(document.querySelectorAll('.shimmer-text')).toHaveLength(1)
   })
 
   test('all-done group (history) → count header + starts collapsed (auto-collapse)', async () => {

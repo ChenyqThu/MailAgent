@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { useAuiState } from '@assistant-ui/react'
 
+import { useShimmerClaim } from '@shared/agent-activity/claims'
 import { cn } from '@shared/lib/cn'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { ShimmerText } from '@shared/components/ShimmerText'
@@ -55,6 +56,11 @@ export function ToolGroupCard({
   const shown = forceExpand || open
   const canToggle = !forceExpand
 
+  const running = summary.aggregate === 'running'
+  // 全页同一时刻最多一处流光（回合头像行优先）：没认领到时组头是同样的字、静态。
+  // 裸渲染的组没有组头，也不会认领：单工具时 groupParts 是空的，零计数时没有工具，running 都是假。
+  const shimmerOn = useShimmerClaim('tool-group', running)
+
   // Red line ① — a lone tool renders bare (no group chrome). Hooks above run unconditionally so
   // this early return keeps the hook order stable across single↔multi transitions.
   // W6 — `count === 0` 同样裸渲染：suggest_followups 已不计入 summary，于是「一组里全是它」这个
@@ -63,7 +69,6 @@ export function ToolGroupCard({
   // 红线 ② 不受影响。
   if (single || summary.count === 0) return <>{children}</>
 
-  const running = summary.aggregate === 'running'
   const headerText = running
     ? t('chat.toolGroup.running')
     : summary.aggregate === 'awaiting'
@@ -94,7 +99,7 @@ export function ToolGroupCard({
             )}
           />
         )}
-        {running ? (
+        {shimmerOn ? (
           <ShimmerText text={headerText} className="text-aux" />
         ) : (
           <span className="text-aux text-ink-fg-2">{headerText}</span>
