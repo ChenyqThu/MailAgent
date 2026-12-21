@@ -146,6 +146,35 @@ describe('快照：计划步骤', () => {
     expect(snapshotToEntry(snapshot({ ...base }), t).run.phase).toBe('done')
   })
 
+  test('异常结束的字段原样搬运；接口没给的按不能继续、已花 0', () => {
+    const full = snapshotToEntry(
+      snapshot({
+        end_class: 'truncated',
+        resumable: true,
+        budget_usd: 2.5,
+        spent_usd: 2.7,
+        error_code: 'E_BUDGET_TASK'
+      }),
+      t,
+      'M-1'
+    )
+    expect(full).toMatchObject({
+      endClass: 'truncated',
+      resumable: true,
+      budgetUsd: 2.5,
+      spentUsd: 2.7,
+      publicId: 'M-1'
+    })
+    const bare = snapshotToEntry(snapshot({}), t)
+    expect(bare).toMatchObject({
+      endClass: null,
+      resumable: false,
+      budgetUsd: null,
+      spentUsd: 0,
+      publicId: null
+    })
+  })
+
   test('排队说明：搬运 waiting_on', () => {
     const entry = snapshotToEntry(
       snapshot({ dispatch_state: 'queued', outcome: 'queued', waiting_on: 'same_matter' }),

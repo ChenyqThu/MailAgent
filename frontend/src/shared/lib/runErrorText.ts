@@ -9,6 +9,8 @@ import { describeError } from './describeError'
 export function runErrorText(raw: string, t: TFunction): string {
   const code = /^E_[A-Z0-9_]+/.exec(raw)?.[0] ?? raw
   if (code === 'E_SPEC_AGENT_INVALID') return t('agents.custom.runs.specInvalidHint')
+  if (code === 'E_BUDGET_TASK') return t('assistant.task.end.reason.budgetTask')
+  if (code === 'E_BUDGET_DAILY') return t('assistant.task.end.reason.budgetDaily')
   const key = code.startsWith('E_GATEWAY_HTTP_') ? 'E_GATEWAY_HTTP' : code
   const text = t(`runErrors.${key}`, { defaultValue: '' })
   if (text !== '') return text

@@ -89,6 +89,30 @@ function mutationRequest(
   }
 }
 
+/**
+ * 「继续」一条非正常结束的派发（阶段 3 契约 10.4）。`MattersApi` 是和后端对账的契约镜像，
+ * 不在里面加方法，所以单独导出。
+ * `extraBudgetUsd`：受阻于每任务上限时追加的预算；`acknowledgeUnknown`：结果未知时用户已核对过。
+ * 两个字段不用时不发。
+ */
+export function resumeDispatch(
+  baseUrl: string,
+  matterId: string,
+  dispatchId: number,
+  input: { extraBudgetUsd?: number; acknowledgeUnknown?: boolean } = {},
+  options: MatterUndoMutationOptions = {}
+): Promise<MatterMutationResult> {
+  return request(
+    baseUrl,
+    'POST',
+    `/matters/${segment(matterId)}/item-dispatches/${segment(dispatchId)}/resume`,
+    mutationRequest(options, {
+      ...(input.extraBudgetUsd !== undefined ? { extra_budget_usd: input.extraBudgetUsd } : {}),
+      ...(input.acknowledgeUnknown ? { acknowledge_unknown: true } : {})
+    })
+  )
+}
+
 export function createMattersApi(baseUrl: string): MattersApi {
   return {
     async list(options: MatterListOptions = {}): Promise<MatterListResponse> {

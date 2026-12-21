@@ -32,11 +32,14 @@ import type {
 import { watchableLive } from '../assistant/liveWatch'
 
 export type MatterRunOutcome = MatterRunStepsSnapshotDto['outcome']
+export type MatterRunEndClass = NonNullable<MatterRunStepsSnapshotDto['end_class']>
 
 /** 一个派发当前这一轮的步骤流 */
 export interface MatterRunStepsEntry {
   run: ActivityRun
   dispatchId: number
+  /** 这一轮的执行任务编号，对应执行记录会话的 agent_job_id */
+  jobId: number
   itemId: number
   outcome: MatterRunOutcome
   errorCode: string | null
@@ -44,6 +47,16 @@ export interface MatterRunStepsEntry {
   planGoal: string | null
   /** 排队中的派发在等什么：同一事项里另一个任务还没跑完 */
   waitingOn: 'same_matter' | null
+  /** 非正常结束的类别（阶段 3 契约 10.1），正常或还在跑时为空 */
+  endClass: MatterRunEndClass | null
+  /** 能不能发「继续」请求（只看状态，不看预算、确认和依赖，这三项由服务端 409 兜底）；缺省按不能 */
+  resumable: boolean
+  /** 这个派发冻结的每任务上限，空表示取设置 */
+  budgetUsd: number | null
+  /** 这个派发已花的费用 */
+  spentUsd: number
+  /** 所属事项的编号，发继续请求要用；快照本身不带，由取数处补上 */
+  publicId: string | null
 }
 
 /** 失效这个键经这里，不在同一行写 qk.matters.（matterRefreshGate 的规则） */
@@ -137,7 +150,11 @@ function plannedStepOf(
   }
 }
 
-export function snapshotToEntry(dto: MatterRunStepsSnapshotDto, t: TFunction): MatterRunStepsEntry {
+export function snapshotToEntry(
+  dto: MatterRunStepsSnapshotDto,
+  t: TFunction,
+  publicId: string | null = null
+): MatterRunStepsEntry {
   const planSteps = dto.plan_steps ?? []
   const planIds = new Set(planSteps.map((ps) => ps.step_id))
   // 没归到计划步骤的调用按 1B 一调用一步；归步的折进计划步骤
@@ -168,11 +185,17 @@ export function snapshotToEntry(dto: MatterRunStepsSnapshotDto, t: TFunction): M
       seq: dto.seq
     },
     dispatchId: dto.dispatch_id,
+    jobId: dto.job_id,
     itemId: dto.item_id,
     outcome: dto.outcome,
     errorCode: dto.error_code ?? null,
     planGoal: dto.plan_goal ?? null,
-    waitingOn: dto.waiting_on ?? null
+    waitingOn: dto.waiting_on ?? null,
+    endClass: dto.end_class ?? null,
+    resumable: dto.resumable ?? false,
+    budgetUsd: dto.budget_usd ?? null,
+    spentUsd: dto.spent_usd ?? 0,
+    publicId
   }
 }
 
@@ -185,7 +208,7 @@ export async function fetchMatterRunSteps(
     'GET',
     `/matters/${encodeURIComponent(publicId)}/run-steps`
   )
-  return data.items.map((dto) => snapshotToEntry(dto, t))
+  return data.items.map((dto) => snapshotToEntry(dto, t, publicId))
 }
 
 // ── SSE ─────────────────────────────────────────────────────────────────

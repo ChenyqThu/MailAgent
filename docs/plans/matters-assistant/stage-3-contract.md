@@ -655,7 +655,7 @@ UNTRUSTED_CHECKPOINT_END
 | 开始前（领到任务、开始 CAS 之前） | `AgentRunWorker._execute_item_dispatch` | 当天已花 ≥ 每日总额；本派发已花 ≥ 本派发上限 | `fail_dispatch(code='E_BUDGET_DAILY' 或 'E_BUDGET_TASK')`，任务记 `failed`，不调 Gateway，发通知（10.5） |
 | 组装规格时 | `assemble_item_spec` | 算 `maxCostUsd` = min(本派发上限 − 已花, 每日总额 − 当天已花)，以及是哪一个先到：`costLimitCode`（两个余额相等时取每日的码：加每任务预算解不开它） | 写进规格 `budget`（12.3）。算出来不是正数时不开跑，抛先到的那个预算码：Gateway 把非正数的上限当成没有上限，照写等于不限额。规格接口（`src/api/routers/agent_runs.py`）对行动项运行只放行这两个预算码原样回包，其余错误仍统一改写成 `E_SPEC_AGENT_INVALID`；预算码经 Gateway 和 worker 原样写进派发行，派发读作「受阻」，和开始前检查拦住时一致 |
 | 运行中每一步结束 | Gateway 计量器 | 本轮父循环各步费用之和 + 子循环和电脑操作子循环已记的费用 ≥ `maxCostUsd` | 终止条件命中，下一步不再开始；运行返回 `{ok:false, outcome:'error', error:{code: costLimitCode}}` 并带本轮 `costUsd` |
-| 收尾 | `AgentRunWorker._execute_item_dispatch` | — | 账本写一行（不论结局） |
+| 收尾 | `AgentRunWorker._execute_item_dispatch` | — | 发出过请求的那一轮（写了领取令牌、调了 Gateway）写账本一行，不论结局。没调 Gateway 的路径（开始前被预算拦住、派发已取消、开始检查失败、派发行不在、正忙退回排队）不写：这几轮花费确定是 0；正忙退回的更不能写，任务号唯一，先写了 0 行会把之后真跑那一轮的费用吞掉 |
 
 `_execute_matter` 和 `assemble_matter_spec` 不改：跟进运行不查任务预算、规格不带 `maxCostUsd`、不写账本（Q16）。
 
@@ -674,7 +674,7 @@ UNTRUSTED_CHECKPOINT_END
 2. 有用量但查不到价格：按保守费率估，来源 `fallback_rate`。费率常量放在 `runBudget.ts`：每百万 token 输入 15 美元、输出 75 美元、缓存读 1.5 美元、缓存写 18.75 美元（Q9）。
 3. 拿不到用量：这一步按 0.50 美元计，来源 `fallback_flat`（沿用阶段 2 的兜底价，`src/proactive/pricing.py:16`）。
 
-一轮的 `costSource` 取各步里最差的一个（`fallback_flat` > `fallback_rate` > `catalog`）。worker 记账：回包里有数就用它；没有回包（传输失败、进程被杀）记 0，来源 `unknown`。
+一轮的 `costSource` 取各步里最差的一个（`fallback_flat` > `fallback_rate` > `catalog`）。worker 记账：回包里有数就用它；回包里没有费用、没有回包（传输失败）、worker 崩溃兜底，都记 0，来源 `unknown`。
 
 理由：阶段 2 的「每次 0.50 美元」按一次模型调用计；一个多步任务动辄几十步，按步一律 0.50 会让 3 美元的上限在六步内用完。按用量估更贴近实际，费率取高价档，宁可早停。
 
@@ -775,9 +775,9 @@ UNTRUSTED_CHECKPOINT_END
 |---|---|---|
 | 失败 | 「这一轮没有完成：{错误说明}。」错误说明沿用 `lib/runErrorText.ts` | 「重试」（继续，从检查点接着做）、「查看记录」 |
 | 被停止 | 「已停下。」 | 「继续」 |
-| 被截断 | 每任务、每日见 8.6；超时「这一轮超过 30 分钟，被截断了。」 | 每任务「再给 {step} 美元，继续」；每日「去设置」和（可用时）「继续」；超时「继续」 |
+| 被截断 | 每任务、每日见 8.6（金额写成 `$3.00` 这样；每日那一类按现在的状态分两句：当天确实用完时是 8.6 的原句，已经不是用完的状态时写「受阻：这一轮停下时，当天的任务预算已经用完。现在可以继续。」）；超时（Gateway 的 30 分钟时限 `E_BUDGET_TIME` 和 worker 的 `E_RUN_TIMEOUT`）「这一轮超过 30 分钟，被截断了。」 | 每任务「再给 {step}，继续」；每日「去设置」和（可用时）「继续」；超时「继续」 |
 | 结果未知 | 「这一轮在操作资料库或别的应用时中断，可能已经改动了，请先打开记录确认。」 | 「查看记录」、「确认过了，继续」 |
-| 从未开始 | 「这一轮没有开始：{错误说明}。」 | 「重新开始」 |
+| 从未开始 | 「这一轮没有开始：{错误说明}。」规格类的码、`E_DISPATCH_CLAIM_FAILED`、`E_ITEM_DISPATCH_MISSING` 的说明是「开始前任务的状态变了」，`E_ENQUEUE_FAILED` 是「没能排进队列」（通用的规格错误说明是写给自定义助手的，放在行动项这里看不懂），其余沿用 `lib/runErrorText.ts` | 「重新开始」 |
 
 - 「结果未知」时不自动重试；「确认过了，继续」要求请求里带 `acknowledge_unknown: true`，否则服务端 409（10.4，Q11）。
 - 文案在 `i18n/locales/*/assistant.json` 的 `assistant.task.end.*`，中英文都要有。

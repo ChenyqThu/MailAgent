@@ -4,6 +4,7 @@
 //
 // 计划目标、步骤标题、备注、工作说明、行动项标题都来自模型或用户，只当纯文本渲染（阶段 1B 契约 S5）。
 
+import { AnimatePresence } from 'motion/react'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -13,6 +14,7 @@ import { cn } from '@shared/lib/cn'
 
 import { MatterSectionLabel } from '../detail/MatterDetailControls'
 import type { MatterRunStepsEntry } from '../steps/runSteps'
+import { DispatchEndNotice } from './DispatchEndNotice'
 import { LiveActivityPeek } from './LiveActivityPeek'
 import { watchLive } from './liveWatch'
 
@@ -83,6 +85,15 @@ export function MatterAssistantWork({
                 ) : null
               }
             />
+            <AnimatePresence initial={false}>
+              {entry.endClass ? (
+                <DispatchEndNotice
+                  key={`${entry.dispatchId}:${entry.endClass}`}
+                  entry={entry}
+                  endClass={entry.endClass}
+                />
+              ) : null}
+            </AnimatePresence>
           </div>
         ))}
       </div>

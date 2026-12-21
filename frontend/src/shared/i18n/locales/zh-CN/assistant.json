@@ -20,7 +20,35 @@
     "task": {
       "waitingSameMatter": "等同一事项里的另一个任务跑完",
       "callWork": "{tool}：{work}",
-      "livePeekClose": "关闭"
+      "livePeekClose": "关闭",
+      "end": {
+        "failed": "这一轮没有完成：{reason}。",
+        "stopped": "已停下。",
+        "budgetTask": "受阻：这个任务已经花到上限 {limit}。",
+        "budgetDaily": "受阻：今天的任务预算 {limit} 已经用完。",
+        "budgetTaskNoLimit": "受阻：这个任务已经花到上限。",
+        "budgetDailyPast": "受阻：这一轮停下时，当天的任务预算已经用完。现在可以继续。",
+        "timeout": "这一轮超过 30 分钟，被截断了。",
+        "unknown": "这一轮在操作资料库或别的应用时中断，可能已经改动了，请先打开记录确认。",
+        "neverStarted": "这一轮没有开始：{reason}。",
+        "reason": {
+          "budgetTask": "任务费用到了上限",
+          "budgetDaily": "今天的任务预算已用完",
+          "stateChanged": "开始前任务的状态变了",
+          "enqueueFailed": "没能排进队列"
+        },
+        "action": {
+          "retry": "重试",
+          "viewRecord": "查看记录",
+          "resume": "继续",
+          "resumeWithBudget": "再给 {step}，继续",
+          "goSettings": "去设置",
+          "confirmResume": "确认过了，继续",
+          "restart": "重新开始"
+        },
+        "recordMissing": "没有找到这一轮的执行记录",
+        "dailyExhausted": "明天 0 点后可以继续"
+      }
     }
   }
 }

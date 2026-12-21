@@ -20,7 +20,35 @@
     "task": {
       "waitingSameMatter": "Waiting for another task in the same matter to finish",
       "callWork": "{tool}: {work}",
-      "livePeekClose": "Close"
+      "livePeekClose": "Close",
+      "end": {
+        "failed": "This round did not finish: {reason}.",
+        "stopped": "Stopped.",
+        "budgetTask": "Blocked: this task has reached its limit of {limit}.",
+        "budgetDaily": "Blocked: today's task budget of {limit} is used up.",
+        "budgetTaskNoLimit": "Blocked: this task has reached its limit.",
+        "budgetDailyPast": "Blocked: the day's task budget was used up when this round stopped. It can continue now.",
+        "timeout": "This round ran past 30 minutes and was cut off.",
+        "unknown": "This round was interrupted while working in the library or another app, so changes may already have been made. Open the record to check first.",
+        "neverStarted": "This round did not start: {reason}.",
+        "reason": {
+          "budgetTask": "the task reached its cost limit",
+          "budgetDaily": "today's task budget is used up",
+          "stateChanged": "the task changed before it could start",
+          "enqueueFailed": "it could not be queued"
+        },
+        "action": {
+          "retry": "Retry",
+          "viewRecord": "View record",
+          "resume": "Continue",
+          "resumeWithBudget": "Add {step} and continue",
+          "goSettings": "Go to Settings",
+          "confirmResume": "Checked, continue",
+          "restart": "Start again"
+        },
+        "recordMissing": "No execution record was found for this round",
+        "dailyExhausted": "Can continue after midnight"
+      }
     }
   }
 }

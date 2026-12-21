@@ -12,11 +12,17 @@ const dispatch = (state: MatterItemDispatch['state']): MatterItemDispatch =>
 const entry = (phase: MatterRunStepsEntry['run']['phase']): MatterRunStepsEntry => ({
   run: { id: 'job:1', phase, activity: 'running', steps: [], outputs: [], seq: 1 },
   dispatchId: 5,
+  jobId: 1,
   itemId: 7,
   outcome: 'running',
   errorCode: null,
   planGoal: null,
-  waitingOn: null
+  waitingOn: null,
+  endClass: null,
+  resumable: false,
+  budgetUsd: null,
+  spentUsd: 0,
+  publicId: null
 })
 
 test('有快照时按快照取：跑着、完成、失败、停下', () => {

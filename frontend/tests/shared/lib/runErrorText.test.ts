@@ -20,6 +20,12 @@ describe('runErrorText', () => {
     }
   })
 
+  test('两个预算码有自己的说法，不落到「运行出错」', () => {
+    const t = i18n.t.bind(i18n)
+    expect(runErrorText('E_BUDGET_TASK', t)).toBe('任务费用到了上限')
+    expect(runErrorText('E_BUDGET_DAILY', t)).toBe('今天的任务预算已用完')
+  })
+
   test('codes runErrors does not list fall back to describeError, never the raw code', () => {
     const t = i18n.t.bind(i18n)
     expect(runErrorText('E_NETWORK', t)).toBe(i18n.t('errors.network'))
