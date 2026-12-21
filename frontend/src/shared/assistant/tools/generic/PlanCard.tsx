@@ -1,10 +1,11 @@
 import { useId, useState } from 'react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
-import { Ban, CheckCircle2, Circle, CircleDashed, OctagonX } from 'lucide-react'
+import { Ban, CheckCircle2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import { cn } from '@shared/lib/cn'
+import { StepIcon, type StepIconState } from '@shared/agent-activity'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import type { PlanStepStatus, PlanUpdateValue } from '../../plan'
 import { useInsideProcessTimeline } from './processTimelineContext'
@@ -25,17 +26,24 @@ const STATUSES = new Set<PlanStepStatus>([
   'unavailable'
 ])
 
-function iconFor(status: PlanStepStatus): React.ReactNode {
-  if (status === 'done') return <CheckCircle2 size={14} className="plan-check-draw" />
-  if (status === 'in_progress') return <CircleDashed size={14} />
-  if (status === 'blocked') return <OctagonX size={14} />
-  if (status === 'unavailable') return <Ban size={14} />
-  return <Circle size={14} />
+/** 步骤图标走共享 `StepIcon`：同一步的状态变化是同一组形状的变形，减少动效时直接切换、环不转。
+ *  `unavailable` 没有对应的步骤图标态，保留原图标。 */
+const STEP_ICON_STATE: Record<Exclude<PlanStepStatus, 'unavailable'>, StepIconState> = {
+  pending: 'todo',
+  in_progress: 'running',
+  done: 'done',
+  blocked: 'failed'
 }
 
+function iconFor(status: PlanStepStatus): React.ReactNode {
+  if (status === 'unavailable') return <Ban size={14} />
+  return <StepIcon state={STEP_ICON_STATE[status]} className="h-3.5 w-3.5" />
+}
+
+/** 轨道段是静态色：进行中那一步的图标已经在转，轨道再脉动就是第二处循环。 */
 function railSegmentClass(status: PlanStepStatus): string {
   if (status === 'done') return 'bg-ok/50'
-  if (status === 'in_progress') return 'bg-coral/60 plan-rail-shimmer'
+  if (status === 'in_progress') return 'bg-coral/60'
   if (status === 'blocked') return 'bg-fail/50'
   if (status === 'unavailable') return 'bg-warn/50'
   return 'bg-ink-border-soft'

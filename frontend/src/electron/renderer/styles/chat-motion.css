@@ -194,41 +194,24 @@
     transform: translateY(0);
   }
 }
+/* 时长取 tailwind.config.ts 的令牌档（与 motion-tokens.ts 的 DUR 由 motionTokens.test.ts 对账）。 */
 .timeline-step-enter {
-  animation: timeline-step-in 180ms var(--ease-cds-out) both;
+  animation: timeline-step-in theme('transitionDuration.base') var(--ease-cds-out) both;
 }
 
-@keyframes plan-rail-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.plan-rail-shimmer {
-  background: linear-gradient(
-    180deg,
-    rgb(var(--c-accent) / 0.25) 0%,
-    rgb(var(--c-accent) / 0.9) 50%,
-    rgb(var(--c-accent) / 0.25) 100%
-  );
-  animation: plan-rail-pulse 1.8s var(--ease-cds-out) infinite;
-}
-
-@keyframes plan-check-settle {
+/* 回合结束收起前，可见步骤逐个淡出；时长和逐项延迟由 TurnProcessGroup 按 deal 令牌内联给出。 */
+@keyframes timeline-step-out {
   from {
-    opacity: 0;
-    transform: scale(0.72);
+    opacity: 1;
   }
   to {
-    opacity: 1;
-    transform: scale(1);
+    opacity: 0;
   }
 }
-.plan-check-draw {
-  animation: plan-check-settle 200ms var(--ease-cds-overshoot) both;
+.timeline-step-exit {
+  animation-name: timeline-step-out;
+  animation-timing-function: theme('transitionTimingFunction.standard');
+  animation-fill-mode: both;
 }
 
 @keyframes chat-user-in {
@@ -595,8 +578,7 @@
   .shimmer-text-hi,
   .thinking-phrases-item,
   .timeline-step-enter,
-  .plan-rail-shimmer,
-  .plan-check-draw,
+  .timeline-step-exit,
   .chat-user-enter {
     animation: none !important;
   }

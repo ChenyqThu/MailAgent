@@ -2,7 +2,13 @@ export { ActivityStepList } from './ActivityStepList'
 export { AssistantMark, MarkLabel, type MarkLabelProps } from './AssistantMark'
 export { OutputCard, type OutputCardProps } from './OutputCard'
 export { StepIcon } from './StepIcon'
-export { SwapLine, type SwapLineProps, type SwapTone } from './SwapLine'
+export {
+  SwapLayer,
+  SwapLine,
+  type SwapLayerProps,
+  type SwapLineProps,
+  type SwapTone
+} from './SwapLine'
 
 export {
   deriveAssistantState,

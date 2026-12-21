@@ -92,13 +92,22 @@ describe('PlanCard — timeline compact row & top-level folding', () => {
     expect(foldedRegion?.textContent).toContain('读取连接池日志')
     expect(foldedRegion?.textContent).not.toContain('对比配置变更')
 
-    // Visible steps render outside the folded region with check-draw + active shimmer rail classes.
+    // Visible steps render outside the folded region with shared StepIcon states; the active rail
+    // segment is static (the running icon is the one loop on the row).
     expect(screen.getByText('对比配置变更')).toBeTruthy()
     expect(screen.getByText('确认慢查询模式')).toBeTruthy()
     expect(screen.getByText('验证补丁脚本')).toBeTruthy()
     expect(screen.getByText('整理复盘邮件')).toBeTruthy()
-    expect(container.querySelectorAll('.plan-check-draw').length).toBeGreaterThanOrEqual(2)
-    expect(container.querySelector('.plan-rail-shimmer')).toBeTruthy()
+    const outsideFold = Array.from(container.querySelectorAll('svg.aa-si')).filter(
+      (icon) => !foldedRegion?.contains(icon)
+    )
+    expect(outsideFold.map((icon) => icon.getAttribute('data-state'))).toEqual([
+      'done',
+      'done',
+      'running',
+      'todo'
+    ])
+    expect(container.querySelector('.plan-rail-shimmer')).toBeNull()
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')

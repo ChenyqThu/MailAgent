@@ -18,7 +18,8 @@
 // beui `tool-result` 收编（2026-08）—— 只补**收尾编排**，上面四段一段没动：
 //   R1 完成即自动折叠（running↔settled 的转变驱动，走 `CollapsibleRegion`）；
 //   R2 running 时输出区自动跟随滚到底；
-//   R3 状态槽位 roll 切换（`RollSwap`，无 blur）；
+//   R3 状态槽位 roll 切换（`RollSwap`，无 blur）；进行中、成功、出错三态是同一个共享 `StepIcon`
+//      原地变形，只有换到「已拒绝」「已过期」才 roll；
 //   R4 输出区高度上限 + `role="log"` / `aria-live="polite"` 视口；
 //   R5 `cancelled` 从 `denied` 里分出来（没人决定 ≠ 有人拒绝）。
 // 上游有而我们**不要**的：语法高亮输出、复制/重跑操作条（复制在消息级已有）、可见状态文案。
@@ -32,22 +33,20 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Ban,
-  Check,
   CheckSquare,
   ChevronRight,
   CircleSlash,
   FileText,
   Flag,
   Link2,
-  Loader2,
   Search,
-  Terminal,
-  X
+  Terminal
 } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { cn } from '@shared/lib/cn'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { StepIcon } from '@shared/agent-activity'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { classifyTool, prettyJson, type ToolKind } from '@shared/components/chat/tool_steps'
@@ -130,12 +129,21 @@ const TONE_STATUS_KEY: Record<RowTone, string> = {
 /** Tones whose row reads as "nothing happened here" — muted title, muted chip. */
 const TONE_MUTED: ReadonlySet<RowTone> = new Set<RowTone>(['denied', 'cancelled'])
 
+/** 状态槽的图标家族：进行中、成功、出错是同一个 `StepIcon` 原地变形（转环 → 勾 / 方块），
+ *  不换层；「已拒绝」「已过期」没有对应的步骤图标态，继续用各自的图标，换过去时才 roll。
+ *  🔴 不能把这两态塞进 `StepIcon` 的 stopped：那会抹掉 R5 的区分。 */
+function statusSlotKey(tone: RowTone): 'step' | 'denied' | 'cancelled' {
+  return tone === 'denied' || tone === 'cancelled' ? tone : 'step'
+}
+
 function statusIconEl(tone: RowTone): React.ReactElement {
   switch (tone) {
     case 'live':
-      return <Loader2 size={13} strokeWidth={2} className="animate-spin text-coral" />
+      return <StepIcon state="running" className="h-3.5 w-3.5" />
+    case 'ok':
+      return <StepIcon state="done" className="h-3.5 w-3.5" />
     case 'error':
-      return <X size={13} strokeWidth={2.5} className="text-fail" />
+      return <StepIcon state="failed" className="h-3.5 w-3.5" />
     case 'denied':
       // Ban (⃠ prohibited) stays with the ACTIVE refusal…
       return <Ban size={13} strokeWidth={2} className="text-ink-fg-3" />
@@ -143,9 +151,6 @@ function statusIconEl(tone: RowTone): React.ReactElement {
       // …and the void glyph takes the no-decision case. beUI uses Ban for its `cancelled` only
       // because it has no `denied` state to distinguish it from; we have both.
       return <CircleSlash size={13} strokeWidth={2} className="text-ink-fg-3" />
-    case 'ok':
-    default:
-      return <Check size={13} strokeWidth={2.5} className="text-ok" />
   }
 }
 
@@ -374,13 +379,14 @@ export function ToolTraceCard({
         >
           {/* R3 — 状态换挡是这张卡上**唯一**真会变的槽位（live → ok/error/denied/cancelled），此前
               是硬替换。roll 走收编的 `RollSwap`（旧的向上滚出、新的从下滚入，无 blur —— 见该文件
-              头注释里的零 filter 红线）。
+              头注释里的零 filter 红线）。roll 的身份是图标家族不是 tone：live → ok/error 留在同一层，
+              由 `StepIcon` 自己变形（减少动效时直接切换、环不转）。
               🔴 aria-label 留在**外层**这个不参与动画的 span 上：AT 拿到的是即时真值，退场层不带
               名字，不会出现「运行中 + 已完成」两个 role=img 同时被读出来。
               🔴 标题**有意不 roll**：title 由固定的 toolName 派生，一个 part 的生命周期内不可能
               变（语言切换除外），按 motion-gsap §0「答不上它解决了哪个生硬瞬切 → 不做」，给它套一层
               inline-grid + overflow-hidden 只会白白改掉这行的基线与截断行为。 */}
-          <RollSwap value={tone}>{statusIconEl(tone)}</RollSwap>
+          <RollSwap value={statusSlotKey(tone)}>{statusIconEl(tone)}</RollSwap>
         </span>
       </button>
       {failure !== null && (

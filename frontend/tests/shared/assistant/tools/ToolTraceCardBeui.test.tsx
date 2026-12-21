@@ -366,18 +366,77 @@ describe('R2 — running 时输出区自动滚到底', () => {
 })
 
 describe('R3 — 状态槽位 roll 切换', () => {
-  test('允许动效：状态槽位由 roll 层承载，且层身份 = 当前状态', async () => {
+  const DENIED = {
+    state: 'output-denied',
+    input: { q: 'okr' },
+    approval: { id: 'ap1', approved: false, reason: '用户拒绝' }
+  }
+
+  test('允许动效：状态槽位由 roll 层承载，层身份 = 图标家族；live → ok 是同一个 StepIcon 原地变形', async () => {
     allowMotion()
     const { container, rerender } = render(
       <Harness status="streaming" messages={turn('kos_query', RUNNING)} />
     )
     await waitFor(() => expect(screen.getByLabelText('运行中')).toBeTruthy())
     expect(container.querySelector('[data-roll-swap="on"]')).toBeTruthy()
-    expect(container.querySelector('[data-roll-layer="live"]')).toBeTruthy()
-    expect(container.querySelector('[data-roll-layer="ok"]')).toBeNull()
+    const layer = container.querySelector('[data-roll-layer="step"]')
+    expect(layer).toBeTruthy()
+    const icon = layer!.querySelector('svg.aa-si')
+    expect(icon?.getAttribute('data-state')).toBe('running')
 
     rerender(<Harness status="ready" messages={turn('kos_query', SETTLED)} />)
-    await waitFor(() => expect(container.querySelector('[data-roll-layer="ok"]')).toBeTruthy())
+    await waitFor(() => expect(screen.getByLabelText('已完成')).toBeTruthy())
+    // 同一个节点变形，不是换层重挂：重挂的话新图标一出生就是终态，变形演不出来。
+    expect(container.querySelector('svg.aa-si')).toBe(icon)
+    expect(icon?.getAttribute('data-state')).toBe('done')
+    expect(container.querySelectorAll('[data-roll-layer]')).toHaveLength(1)
+  })
+
+  test('允许动效：换到「已拒绝」才换层，新层身份 = denied，且不是步骤图标', async () => {
+    allowMotion()
+    const { container, rerender } = render(
+      <Harness status="streaming" messages={turn('kos_query', RUNNING)} />
+    )
+    await waitFor(() => expect(container.querySelector('[data-roll-layer="step"]')).toBeTruthy())
+
+    rerender(<Harness status="ready" messages={turn('kos_query', DENIED)} />)
+    await waitFor(() => expect(container.querySelector('[data-roll-layer="denied"]')).toBeTruthy())
+    expect(
+      container.querySelector('[data-roll-layer="denied"]')!.querySelector('svg.aa-si')
+    ).toBeNull()
+  })
+
+  test('进行中、成功、出错三态是 StepIcon 的 running / done / failed', async () => {
+    const { container, rerender } = render(
+      <Harness status="streaming" messages={turn('kos_query', RUNNING)} />
+    )
+    await waitFor(() => expect(screen.getByLabelText('运行中')).toBeTruthy())
+    expect(container.querySelector('svg.aa-si')?.getAttribute('data-state')).toBe('running')
+    // 旧的 Loader2 转圈退役：它的 animate-spin 没有减少动效分支。
+    expect(container.querySelector('.animate-spin')).toBeNull()
+
+    rerender(<Harness status="ready" messages={turn('kos_query', SETTLED)} />)
+    await waitFor(() => expect(screen.getByLabelText('已完成')).toBeTruthy())
+    expect(container.querySelector('svg.aa-si')?.getAttribute('data-state')).toBe('done')
+
+    rerender(
+      <Harness
+        status="ready"
+        messages={turn('kos_query', { state: 'output-error', input: { q: 'okr' }, errorText: 'x' })}
+      />
+    )
+    await waitFor(() => expect(screen.getByLabelText('已失败')).toBeTruthy())
+    expect(container.querySelector('svg.aa-si')?.getAttribute('data-state')).toBe('failed')
+  })
+
+  test('🔴 reduce 下运行中的步骤图标不转：data-reduced 交给样式停掉转环', async () => {
+    const { container } = render(
+      <Harness status="streaming" messages={turn('kos_query', RUNNING)} />
+    )
+    await waitFor(() => expect(screen.getByLabelText('运行中')).toBeTruthy())
+    const icon = container.querySelector('svg.aa-si')
+    expect(icon?.getAttribute('data-state')).toBe('running')
+    expect(icon?.getAttribute('data-reduced')).toBe('true')
   })
 
   test('🔴 reduce 下不做 roll：直接替换，结构上没有第二层', async () => {
@@ -398,7 +457,7 @@ describe('R3 — 状态槽位 roll 切换', () => {
     const { container } = render(
       <Harness status="streaming" messages={turn('kos_query', RUNNING)} />
     )
-    await waitFor(() => expect(container.querySelector('[data-roll-layer="live"]')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('[data-roll-layer="step"]')).toBeTruthy())
     for (const el of container.querySelectorAll('[data-roll-layer]')) {
       expect((el as HTMLElement).style.filter ?? '').not.toContain('blur')
       expect(el.className).not.toContain('filter')
@@ -484,6 +543,22 @@ describe('R5 — cancelled 从 denied 里分出来', () => {
     renderPart({ approval: { id: 'ap1', approved: false, reason: '用户拒绝' } })
     expect(screen.getByLabelText('已拒绝')).toBeTruthy()
     expect(screen.queryByLabelText('批准已过期')).toBeNull()
+  })
+
+  test('🔴 已拒绝与已过期的图标也分开：各自是 Ban 与 CircleSlash，都不是步骤图标', () => {
+    const slotIcon = (label: string): SVGElement => {
+      const slot = screen.getByLabelText(label)
+      expect(slot.querySelector('svg.aa-si')).toBeNull()
+      return slot.querySelector('svg')!
+    }
+    renderPart({ approval: { id: 'ap1', approved: false, reason: '用户拒绝' } })
+    const denied = slotIcon('已拒绝').getAttribute('class') ?? ''
+    cleanup()
+    renderPart({ approval: { id: 'ap1', resolution: 'expired' } })
+    const expired = slotIcon('批准已过期').getAttribute('class') ?? ''
+    expect(denied).toContain('lucide-ban')
+    expect(expired).toContain('lucide-circle-slash')
+    expect(expired).not.toContain('lucide-ban')
   })
 
   test('🔴 跨面同词：同一个 wire 条件在 trace 卡与审批卡上必须读作同一个词', () => {

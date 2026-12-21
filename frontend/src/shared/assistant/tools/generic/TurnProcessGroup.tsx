@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react'
 
 import { cn } from '@shared/lib/cn'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { DUR, EASE_OUT_CSS, MOTION_TOKENS } from '@shared/lib/motion-tokens'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { deriveToolPhase, isToolPhaseSettled } from '@shared/assistant/runtime/toolPhase'
 import { extractReasoningHeading } from '@shared/assistant/runtime/reasoningSummary'
@@ -14,8 +15,17 @@ import { ProcessTimelineContext } from './processTimelineContext'
 import { formatToolDuration, useToolElapsed } from './useToolElapsed'
 
 const MAX_LIVE_VISIBLE_STEPS = 3
-const FLIP_GLIDE_MS = 250
-const GHOST_CLEAR_MS = 180
+/** 滚动窗口的滑动和幽灵层都取 base 档；WAAPI 跑不了弹簧，曲线取 EASE_OUT。 */
+const FLIP_GLIDE_MS = DUR.base * 1000
+const GHOST_CLEAR_MS = DUR.base * 1000
+/** 回合结束收起前，每个可见步骤的淡出时长（fast 档） */
+const STEP_EXIT_FADE_MS = DUR.fast * 1000
+
+/** 第 index 个可见步骤的淡出延迟：按 deal 令牌错开，第 maxStagger 项起与前一项同时 */
+function stepExitDelay(index: number): number {
+  const { stagger, maxStagger } = MOTION_TOKENS.deal
+  return Math.min(index, maxStagger - 1) * stagger
+}
 
 interface EvictedGhostState {
   readonly indices: readonly number[]
@@ -73,7 +83,7 @@ function useRollingStepGlide(
     const h = ghostRef.current?.offsetHeight || 28
     const anim = glideRef.current?.animate?.(
       [{ transform: `translateY(${h}px)` }, { transform: 'translateY(0)' }],
-      { duration: FLIP_GLIDE_MS, easing: 'cubic-bezier(0.19, 1, 0.22, 1)' }
+      { duration: FLIP_GLIDE_MS, easing: EASE_OUT_CSS }
     )
     const timer = window.setTimeout(() => {
       setGhost(EMPTY_GHOST)
@@ -147,6 +157,10 @@ export interface TurnProcessGroupProps {
  * narration, superseded plan updates, and silent read/search tools along a single vertical rail.
  * Expands while active (capped to latest 3 steps with FLIP rolling eviction) and auto-collapses
  * to a concise 1-line summary once final prose starts or the turn ends.
+ *
+ * 两种收起的节奏不同：回合结束时（后面没有正文）先让可见步骤按 deal 令牌逐个淡出，再收起；
+ * 正文开始流式输出时照旧立即收起 —— 等淡出会推迟高度收起，正文会先被推下再弹回。
+ * 减少动效时两种都立即收起。
  */
 export function TurnProcessGroup({
   foldableIndices,
@@ -154,6 +168,7 @@ export function TurnProcessGroup({
   partComponents
 }: TurnProcessGroupProps): React.JSX.Element {
   const { t } = useTranslation()
+  const reduce = useReducedMotion()
   const contentId = useId()
   const parts = useAuiState((s) => s.message.parts) as readonly TurnStagePart[]
   const msgStatusType = useAuiState((s) => s.message.status?.type)
@@ -172,9 +187,21 @@ export function TurnProcessGroup({
 
   const [open, setOpen] = useState(!settled)
   const [prevSettled, setPrevSettled] = useState(settled)
+  // 回合结束时的收起分两段：fading = 步骤逐个淡出、open 仍为真；计时结束进 faded 并收起。
+  // faded 时步骤留在淡出终态，免得收起途中又放一遍入场动画；用户再展开时回到 none、重放入场。
+  const [exitPhase, setExitPhase] = useState<'none' | 'fading' | 'faded'>('none')
   if (prevSettled !== settled) {
     setPrevSettled(settled)
-    setOpen(!settled)
+    if (settled && open && !hasFollowingContent && !reduce) {
+      setExitPhase('fading')
+    } else {
+      setExitPhase('none')
+      setOpen(!settled)
+    }
+  } else if (exitPhase === 'fading' && (hasFollowingContent || reduce)) {
+    // 淡出途中正文开始了（或切到减少动效）：不再等，立即收起。
+    setExitPhase('faded')
+    setOpen(false)
   }
 
   const [showAllLive, setShowAllLive] = useState(false)
@@ -187,8 +214,10 @@ export function TurnProcessGroup({
     return tools ? `${base} · ${tools}` : base
   }, [foldableIndices.length, groupParts, t])
 
+  // 淡出和收起期间沿用运行时的窗口：否则回合一结束窗口就放开成全部步骤，先把列表撑高再收起。
+  const stepsExiting = exitPhase !== 'none'
   const hideOlderLiveSteps =
-    running && foldableIndices.length > MAX_LIVE_VISIBLE_STEPS && !showAllLive
+    (running || stepsExiting) && foldableIndices.length > MAX_LIVE_VISIBLE_STEPS && !showAllLive
   const visibleIndices = useMemo(
     () =>
       hideOlderLiveSteps ? foldableIndices.slice(-MAX_LIVE_VISIBLE_STEPS) : foldableIndices,
@@ -200,11 +229,24 @@ export function TurnProcessGroup({
     hideOlderLiveSteps
   )
 
+  const exitTotalMs = stepExitDelay(visibleIndices.length - 1) + STEP_EXIT_FADE_MS
+  useEffect(() => {
+    if (exitPhase !== 'fading') return
+    const timer = window.setTimeout(() => {
+      setExitPhase('faded')
+      setOpen(false)
+    }, exitTotalMs)
+    return (): void => window.clearTimeout(timer)
+  }, [exitPhase, exitTotalMs])
+
   return (
     <div data-testid="turn-process-group" className="my-1 min-w-0">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setExitPhase('none')
+          setOpen((o) => !o)
+        }}
         aria-expanded={open}
         aria-controls={contentId}
         className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors duration-fast hover:bg-ink-3/60"
@@ -248,7 +290,7 @@ export function TurnProcessGroup({
               <div
                 ref={ghostRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 opacity-0 transition-opacity duration-150"
+                className="pointer-events-none absolute inset-x-0 top-0 opacity-0 transition-opacity duration-base"
               >
                 {ghostIndices.map((idx) => (
                   <MessagePrimitive.PartByIndex
@@ -260,8 +302,19 @@ export function TurnProcessGroup({
               </div>
             )}
             <div ref={glideRef} className="space-y-1">
-              {visibleIndices.map((idx) => (
-                <div key={`proc-${idx}`} className="timeline-step-enter">
+              {visibleIndices.map((idx, i) => (
+                <div
+                  key={`proc-${idx}`}
+                  className={stepsExiting ? 'timeline-step-exit' : 'timeline-step-enter'}
+                  style={
+                    stepsExiting
+                      ? {
+                          animationDuration: `${STEP_EXIT_FADE_MS}ms`,
+                          animationDelay: `${stepExitDelay(i)}ms`
+                        }
+                      : undefined
+                  }
+                >
                   <MessagePrimitive.PartByIndex index={idx} components={partComponents} />
                 </div>
               ))}

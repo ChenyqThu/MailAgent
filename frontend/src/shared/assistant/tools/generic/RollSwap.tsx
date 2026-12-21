@@ -1,5 +1,6 @@
 // beui `components/motion/action-swap-roll` 的收编，tool-result 专属（登记见 docs/motion-gsap.md
 // 末尾「beui 收编组件登记表」）。同 slot 的内容变化时：旧的向上滚出、新的从下滚入。
+// 换层用 agent-activity 的共享实现 `SwapLayer`（事项页的 SwapLine 也走它），这里只给裁剪盒和位移。
 //
 // 🔴 与上游的两处**有意**偏差（都是本仓红线，不是漏抄）：
 //   ① **无 blur。** 上游 roll 的 enter/exit 都带 `filter: blur(3px)`。DESIGN.md §8
@@ -12,18 +13,14 @@
 //      `ui/animated-badge.tsx` 同款，少一个 useLayoutEffect，也不会把父级的
 //      truncate / min-w-0 布局用写死的 px 宽度顶掉。
 //
-// spring 只从 `@shared/lib/motion-tokens` 取 `SPRING_SWAP`（§1 白名单里「控件内部标签/图标
-// 切换」那一档），进退场同一条，不内联 stiffness/damping、不另立第四档时长。
+// 弹簧取 swap 令牌（经 `useSharedMotion`），进退场同一条。
 //
-// reduced-motion → **直接渲染 children**（不包装、不挂 AnimatePresence），即「直接替换」。
+// reduced-motion → **直接渲染 children**（`reducedSwap="replace"`：不挂 AnimatePresence），即「直接替换」。
 // 不是「duration:0 的 AnimatePresence」：那样退场层仍会短暂留在 DOM 里，而 reduce 用户要的
-// 是结构上就没有第二层。
+// 是结构上就没有第二层。事项页 SwapLine 在减少动效下保留淡变，聊天侧不取那种。
 
-import { AnimatePresence, motion } from 'motion/react'
-
+import { SwapLayer, useSharedMotion } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
-import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { SPRING_SWAP } from '@shared/lib/motion-tokens'
 
 export interface RollSwapProps {
   /** slot 身份 —— 值变了才算「换了内容」，同值重渲不重放动画。 */
@@ -41,38 +38,27 @@ export function RollSwap({
   className,
   layerClassName
 }: RollSwapProps): React.JSX.Element {
-  const reduce = useReducedMotion()
-
-  if (reduce) {
-    return (
-      <span data-roll-swap="off" className={className}>
-        {children}
-      </span>
-    )
-  }
-
+  const { reduced } = useSharedMotion()
   return (
     <span
-      data-roll-swap="on"
+      data-roll-swap={reduced ? 'off' : 'on'}
       // overflow-hidden 是「roll」的裁剪盒：没有它滚入/滚出会溢出到相邻行。
-      className={cn('relative inline-grid overflow-hidden align-bottom', className)}
+      className={
+        reduced ? className : cn('relative inline-grid overflow-hidden align-bottom', className)
+      }
     >
-      <AnimatePresence initial={false} mode="popLayout">
-        <motion.span
-          key={value}
-          data-roll-layer={value}
-          initial={{ opacity: 0, y: '90%' }}
-          animate={{ opacity: 1, y: '0%' }}
-          exit={{ opacity: 0, y: '-90%' }}
-          transition={SPRING_SWAP}
-          className={cn(
-            'col-start-1 row-start-1 inline-flex items-center will-change-[opacity,transform]',
-            layerClassName
-          )}
-        >
-          {children}
-        </motion.span>
-      </AnimatePresence>
+      <SwapLayer
+        value={value}
+        rise="90%"
+        reducedSwap="replace"
+        layerData={{ 'data-roll-layer': value }}
+        className={cn(
+          'col-start-1 row-start-1 inline-flex items-center will-change-[opacity,transform]',
+          layerClassName
+        )}
+      >
+        {children}
+      </SwapLayer>
     </span>
   )
 }
