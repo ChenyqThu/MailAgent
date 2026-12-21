@@ -713,7 +713,9 @@ UNTRUSTED_CHECKPOINT_END
 - 只许同一事项里的两条行动项（`kind='action'`、没有删除）；跨事项用已有的事项级关系 `matter_relation`（`sync_store_schema.py:360-372`，`depends_on`、`blocks`，`src/matters/models.py:126-131`），不参与调度（Q8）。
 - 一条行动项最多 8 个前置。
 - 不成环：加依赖时在写事务里从前置出发沿依赖往上走（只走本事项里没删的依赖），走到后置就拒绝 409 `E_DEP_CYCLE`。
-- 重复添加返回已有的那一行（幂等）；解除是软删。
+- 重复添加返回已有的那一行（幂等，不落事件、不推进版本）；解除是软删。
+- 几种拒绝的返回：自己依赖自己、任一端不是行动项是 400 `E_INVALID_ARG`；行动项不在本事项或已删除是 404 `E_CHILD_NOT_FOUND`；超过 8 个前置是 409 `E_INVALID_STATE`。
+- 「活着的依赖」= 依赖没解除，后置和前置都没删；列表、8 个上限的计数、阻塞判断都用这个口径。成环检查不看两端删没删（删了的行动项可以恢复）。
 - 「前置完成」= 前置行动项的 `status` 是 `done`。前置被取消（`canceled`）不算完成，行上显示「前置任务已取消」，要用户自己解除依赖；前置被删除的依赖不再计入。
 
 ### 9.2 谁来建
@@ -731,7 +733,7 @@ UNTRUSTED_CHECKPOINT_END
 ### 9.4 派发闸门
 
 - `dispatch_item`（`service_dispatch.py:122-129` 一带，「已有活跃派发」检查之后）和 `resume_dispatch` 都查 `blocked_by`，非空就 409 `E_DEP_BLOCKED`，提示写明前置的编号。
-- `item_owner`（`src/matters/item_owner.py:67`）：改成「交给助手」时被依赖挡住，照样把归属改成助手，但不派发，返回 `dispatch: null` 和 `blocked_by`。
+- `item_owner`（`src/matters/item_owner.py:67`）：改成「交给助手」时被依赖挡住，照样把归属改成助手，但不派发，返回 `dispatch: null` 和 `blocked_by`；这时 `dispatch_error_code` 为空（被挡住不算派发失败，前端见到那个码会弹失败提示）。没被挡住时返回里没有 `blocked_by` 这个键。
 - 建议「开始」新建的行动项没有依赖，不受影响。
 
 ### 9.5 前置完成之后
@@ -864,7 +866,7 @@ UNTRUSTED_CHECKPOINT_END
 | `GET /api/assistant/status`（已有） | 同上 | 已有 | 返回加 `task_budget: {limit_usd, spent_usd}`（8.8） |
 
 - 依赖接口单独成一组，行动项的返回模型不加 `blocked_by`：行动项投影被聊天工具和对外 MCP 工具共用，加字段就要同步改它们的出参；界面从依赖接口自己算阻塞。
-- 写接口一律带 `mutation`（`src/api/schemas/matters.py:31-36`），同步阻塞的调用放线程池。
+- 写接口一律带 `mutation`（`src/api/schemas/matters.py:31-36`）。读接口放线程池；事项的写接口照现有做法留在事件循环上（`routers/matters.py` 里 `_acall` 写明只给读端点用），依赖的两条写接口也一样。
 - 改了接口形状的包重新生成类型：`pnpm --dir frontend gen:openapi`、`check:openapi`。
 
 ### 12.2 Gateway 路由

@@ -105,6 +105,8 @@ FIELD_CLASS: dict[str, str] = {
     "LlmSelfTestData.reasons": "diagnostic",
     "MatterCreateDraftBodyDto.title": "llm_output",
     "MatterDto.title": "user_content",
+    # 前置任务的行动项标题：助手也能写行动项标题，按更严的一档登记（同 BriefEntryDto.title）。
+    "MatterItemDepBlockerDto.title": "llm_output",
     "MatterNextActionDto.title": "user_content",
     "MatterResourceLinkHitDto.title": "user_content",
     "MatterRunPlanStepDto.note": "llm_output",

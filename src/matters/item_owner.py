@@ -5,6 +5,9 @@
 `exec_profile`（空 = `propose_only`）；已有活跃派发时不再派，返回现有的那一个。改回「我的」
 不取消正在跑的派发，取消仍走派发块上现有的「取消派发」。
 
+改成「交给助手」时如果被没完成的前置任务挡住（阶段 3 契约 9.4），照样改归属，但不派发，
+返回 ``dispatch: null`` 和 ``blocked_by``；前置完成之后也不会自动派发（Q7）。
+
 Gateway 和 MCP 写 `owner_kind` 只改标签、不派发；只有这里会顺带派发。
 """
 
@@ -12,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .item_deps import blocked_by
 from .models import MATTER_OWNER_CHOICES, MatterItemDispatchState, MatterOwnerChoice
 from .service import Actor, MatterError, MatterService
 from .service_dispatch import CLOSED_ITEM_STATUSES
@@ -27,7 +31,8 @@ def set_item_owner(
     source: str,
     actor: Actor,
 ) -> dict[str, Any]:
-    """返回 `update_item` 的结果，另带 ``dispatch``、``dispatch_error_code``。
+    """返回 `update_item` 的结果，另带 ``dispatch``、``dispatch_error_code``；被前置任务
+    挡住时再带 ``blocked_by``（没完成的前置，``dispatch_error_code`` 为空）。
 
     派发失败不回滚归属：归属照样改成「交给助手」，``dispatch_error_code`` 带上原因，
     用户可以在派发块上重新派（同建议「开始」的处理，契约 4.3 第 5 步）。
@@ -59,6 +64,7 @@ def set_item_owner(
 
     dispatch = None
     dispatch_error_code = None
+    blockers = None
     if to_agent:
         with service.repository.connect() as conn:
             dispatch = service.repository.get_active_dispatch(conn, item_id)
@@ -72,11 +78,18 @@ def set_item_owner(
                     actor=actor,
                 )
             except MatterError as exc:
-                dispatch_error_code = exc.code
+                if exc.code == "E_DEP_BLOCKED":
+                    with service.repository.connect() as conn:
+                        blockers = blocked_by(conn, item_id)
+                else:
+                    dispatch_error_code = exc.code
             else:
                 dispatch = dispatched["dispatch"]
                 # 派发推进了事项版本，返回派发之后的那一份。
                 result = {**result, "matter": dispatched["matter"], "version": dispatched["version"]}
         if dispatch and dispatch["state"] == MatterItemDispatchState.FAILED.value:
             dispatch_error_code = (dispatch.get("error") or {}).get("code") or dispatch_error_code
-    return {**result, "dispatch": dispatch, "dispatch_error_code": dispatch_error_code}
+    result = {**result, "dispatch": dispatch, "dispatch_error_code": dispatch_error_code}
+    if blockers is not None:
+        result["blocked_by"] = blockers
+    return result

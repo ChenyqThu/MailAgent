@@ -230,6 +230,8 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterDispatchesListData_: SuccessEnvelopeMatterDispatchesListData
   SuccessEnvelope_MatterDuplicateCandidatesData_: SuccessEnvelopeMatterDuplicateCandidatesData
   SuccessEnvelope_MatterExportData_: SuccessEnvelopeMatterExportData
+  SuccessEnvelope_MatterItemDepMutationData_: SuccessEnvelopeMatterItemDepMutationData
+  SuccessEnvelope_MatterItemDepsListData_: SuccessEnvelopeMatterItemDepsListData
   SuccessEnvelope_MatterItemOwnerData_: SuccessEnvelopeMatterItemOwnerData
   SuccessEnvelope_MatterItemsListData_: SuccessEnvelopeMatterItemsListData
   SuccessEnvelope_MatterListData_: SuccessEnvelopeMatterListData
@@ -5582,6 +5584,83 @@ export interface MatterExportData {
   minItems?: 0
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterItemDepMutationData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterItemDepMutationData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterItemDepMutationData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number[] | null
+  deleted?: boolean | null
+  public_id?: string | null
+  dep?: MatterItemDepDto | null
+  [k: string]: unknown
+}
+/**
+ * 一条活着的前置依赖：`item_id` 是后置，`depends_on_*` 是前置（阶段 3 契约 12.1）。
+ *
+ * `depends_on_title` 是行动项标题，按纯文本显示。
+ */
+export interface MatterItemDepDto {
+  dep_id: number
+  item_id: number
+  depends_on_item_id: number
+  depends_on_title: string
+  depends_on_status: string
+  created_at: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterItemDepsListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterItemDepsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterItemDepsListData {
+  items: MatterItemDepDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterItemOwnerData {
   status?: 'success'
   schema_version?: number
@@ -5594,6 +5673,8 @@ export interface SuccessEnvelopeMatterItemOwnerData {
 }
 /**
  * 改成「交给助手」时顺带派发的结果；没有派发时两项都是 null（阶段 2 契约 9.4）。
+ *
+ * `blocked_by` 只在被没完成的前置任务挡住、因此没有派发时出现（阶段 3 契约 9.4）。
  */
 export interface MatterItemOwnerData {
   matter?: MatterDto | null
@@ -5631,6 +5712,16 @@ export interface MatterItemOwnerData {
   deleted?: boolean | null
   public_id?: string | null
   dispatch_error_code?: string | null
+  blocked_by?: MatterItemDepBlockerDto[] | null
+  [k: string]: unknown
+}
+/**
+ * 一个没完成的前置任务。`title` 是行动项标题，按纯文本显示。
+ */
+export interface MatterItemDepBlockerDto {
+  item_id: number
+  title: string
+  status: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterItemsListData {

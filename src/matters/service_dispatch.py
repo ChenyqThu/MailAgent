@@ -25,6 +25,7 @@ from .events import (
     ITEM_DISPATCH_RESUMED,
     ITEM_DISPATCH_SETTLED,
 )
+from .item_deps import require_not_blocked
 from .models import (
     MATTER_ITEM_BUILTIN_EXECUTOR,
     MATTER_ITEM_DISPATCH_ANSWER_MAX_CHARS,
@@ -144,6 +145,7 @@ class _MatterDispatchMixin:
                     f"item {item_id} already has an active dispatch",
                     hint="Cancel the running dispatch before starting another one.",
                 )
+            require_not_blocked(conn, item_id)
             executor = self._resolve_executor(conn, executor_id)
             if resolved_profile is not None:
                 frozen_profile = resolved_profile
@@ -447,7 +449,6 @@ class _MatterDispatchMixin:
         🔴 计划步骤和调用行不动：下一轮的检查点靠它们；上一轮的调用行要等新一轮的第一条
         写入才删（契约 5.6、6.3）。
         结果未知（上一轮有一次资料库追加或电脑操作开始了、没有确认）时必须带确认标记。
-        依赖闸门（契约 10.4 第 7 条）不在这里。
         """
         self._validate_actor(actor)
         extra = self._require_extra_budget(extra_budget_usd)
@@ -499,6 +500,7 @@ class _MatterDispatchMixin:
                     "the last round may have changed something; confirm before resuming",
                     hint="Check the run record, then resume with acknowledge_unknown=true.",
                 )
+            require_not_blocked(conn, item_id)
             task_limit = (
                 float(dispatch["budget_usd"])
                 if dispatch.get("budget_usd") is not None

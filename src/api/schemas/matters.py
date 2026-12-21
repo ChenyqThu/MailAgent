@@ -185,6 +185,14 @@ class MatterItemDispatchResumeRequest(StrictModel):
     acknowledge_unknown: bool = False
 
 
+class MatterItemDepCreateRequest(StrictModel):
+    """让 `item_id`（后置）依赖 `depends_on_item_id`（前置），两条都是同一事项的行动项（阶段 3 契约 9.1）。"""
+
+    item_id: int = Field(ge=1)
+    depends_on_item_id: int = Field(ge=1)
+    mutation: MutationEnvelope
+
+
 class MatterNoteCreateRequest(StrictModel):
     title: str | None = Field(default=None, max_length=500)
     text: str | None = None
@@ -628,10 +636,44 @@ class MatterMutationData(BaseModel):
     public_id: Optional[str] = None
 
 
+class MatterItemDepBlockerDto(BaseModel):
+    """一个没完成的前置任务。`title` 是行动项标题，按纯文本显示。"""
+
+    item_id: int
+    title: str
+    status: str
+
+
 class MatterItemOwnerData(MatterMutationData):
-    """改成「交给助手」时顺带派发的结果；没有派发时两项都是 null（阶段 2 契约 9.4）。"""
+    """改成「交给助手」时顺带派发的结果；没有派发时两项都是 null（阶段 2 契约 9.4）。
+
+    `blocked_by` 只在被没完成的前置任务挡住、因此没有派发时出现（阶段 3 契约 9.4）。
+    """
 
     dispatch_error_code: Optional[str] = None
+    blocked_by: Optional[list[MatterItemDepBlockerDto]] = None
+
+
+class MatterItemDepDto(BaseModel):
+    """一条活着的前置依赖：`item_id` 是后置，`depends_on_*` 是前置（阶段 3 契约 12.1）。
+
+    `depends_on_title` 是行动项标题，按纯文本显示。
+    """
+
+    dep_id: int
+    item_id: int
+    depends_on_item_id: int
+    depends_on_title: str
+    depends_on_status: str
+    created_at: int
+
+
+class MatterItemDepsListData(BaseModel):
+    items: list[MatterItemDepDto]
+
+
+class MatterItemDepMutationData(MatterMutationData):
+    dep: Optional[MatterItemDepDto] = None
 
 
 class MatterPermanentDeleteData(BaseModel):
