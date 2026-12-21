@@ -107,6 +107,8 @@ FIELD_CLASS: dict[str, str] = {
     "MatterDto.title": "user_content",
     "MatterNextActionDto.title": "user_content",
     "MatterResourceLinkHitDto.title": "user_content",
+    "MatterRunPlanStepDto.note": "llm_output",
+    "MatterRunPlanStepDto.title": "llm_output",
     "MatterRunStepDto.caption": "llm_output",
     "MatterStakeholderSummaryDto.display_name": "proper_name",
     "MatterUpdateDto.summary": "llm_output",

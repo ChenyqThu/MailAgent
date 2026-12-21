@@ -424,7 +424,7 @@
 
 一次写入在一个 `_transaction()` 里做完：
 
-1. **清洗**：`key` 去控制字符和双向控制符、去首尾空白、截到 64；清洗后重复的，后出现的改成 `{key}#{序号}`（序号从 2 起）。`title` 清洗后截到 120，空了就用 `步骤 {序号}`；`note` 截到 300；`goal` 截到 200。文字字段清洗后再过 `sanitize_untrusted`（S8）。
+1. **清洗**：四种文字（`key`、`title`、`note`、`goal`）用同一个函数，顺序是去控制字符和双向控制符并把空白折叠成一个空格、过 `sanitize_untrusted`（S8）、最后截长（先打断围栏标记再截：打断会插入零宽空格，截在后面才守得住列上的长度约束）。`key` 截到 64，清洗后为空的用 `#{序号}` 兜底，清洗后重复的，后出现的改成 `{key}#{序号}`（序号从 2 起）；`title` 截到 120，空了就用 `步骤 {序号}`；`note` 截到 300；`goal` 截到 200。调用归步时 `plan_step_key` 用同一个函数清洗，两边才对得上。
 2. **合并**：按 `(dispatch_id, step_key)` 对上已有的行。
 3. **排位置**：先放「这次计划里没有、但已经 `done` 的旧步骤」（按旧位置），再放这次计划里的步骤（按计划顺序），最后放其余旧步骤（按旧位置）。
 4. **改状态**：这次计划里有的步骤按模型状态写（`in_progress` 存 `running`，其余同名）；不在计划里、已经 `done` 的保持 `done`；不在计划里的其他步骤改 `dropped`。`started_at`、`ended_at` 按 3.2 写；`updated_job_id` 写本轮。`note` 只在模型给了时覆盖。
@@ -515,7 +515,9 @@ done ──不在新计划里──▶ done（保留）
 
 - 范围：在 1B 的范围（`run_steps.py:224-233`）之外，`end_class` 为失败、被截断、结果未知、从未开始的派发保留 7 天，条件是它是这条行动项最新的一个派发、行动项没有删除也不是 `done` 或 `canceled`。被停止的仍按 1B 的 15 分钟（那是用户自己的动作）。理由：15 分钟后行动项行上只剩「重新派发」，新派发不带旧计划，检查点就作废了（Q15）。
 - `steps` 仍是本轮的调用行，计划步骤在 `plan_steps`；前端把调用按 `step_id` 折进计划步骤（第 13 节）。
-- 新字段登记进 `tests/api/test_display_prose_contract.py`：`plan_goal`、`plan_steps[].title`、`plan_steps[].note` 是模型文字。
+- 新字段登记进 `tests/api/test_display_prose_contract.py`：`plan_steps[].title`、`plan_steps[].note` 是模型文字。`plan_goal` 同样是模型文字，但这道闸按字段名认（`title`、`note` 这类），`goal` 不在范围内、登记了反而会被判成过期条目，所以只在返回模型的注释里写明它是不可信纯文本。
+- `plan_steps`、`resumable`、`spent_usd` 接口每次都返回且不为空；返回模型上给了缺省值，生成的前端类型里它们是可选的（写成必填要连带改四个现有的前端测试夹具）。
+- 等回答的那一步读作 `needs-me` 时，快照和事件里不带决策卡的编号，前端用派发编号自己拼 `dispatch:{id}`。
 
 ---
 
@@ -744,7 +746,7 @@ UNTRUSTED_CHECKPOINT_END
 
 ### 10.1 怎样推出来
 
-纯函数 `classify_dispatch_end(state, error_code, round_calls) -> end_class | None`，放在 `src/matters/dispatch_outcome.py`；`round_calls` 是本轮调用行（工具名和状态）。按顺序判，第一条成立的生效：
+纯函数 `classify_dispatch_end(state, error_code, round_calls, *, round_has_plan_write=False) -> end_class | None`，放在 `src/matters/dispatch_outcome.py`；`round_calls` 是本轮调用行（工具名和状态）；`round_has_plan_write` 是本轮有没有写过计划（快照用「本轮的序号计数器大于 0」传入），只用来区分第 6 条和第 7 条。按顺序判，第一条成立的生效：
 
 | 顺序 | 条件 | 类 |
 |---|---|---|
@@ -1043,7 +1045,7 @@ UNTRUSTED_CHECKPOINT_END
 | **P3-5a 调度器** | 4.1 至 4.3；4.6 里「扫尾只做一次、退出时取消子任务」；新的仓储方法 `list_queued`、`claim_job`、`release_claim`；开始 CAS 三值；门 2 的测试；连带改门 1 测试里的开始 CAS 调用 | `src/agents/run_worker.py`；新文件 `src/agents/lanes.py`；`src/sync/async_jobs.py`；`src/matters/service_dispatch.py`（只改 `mark_dispatch_started`）；`src/matters/run_service.py`（只改 `mark_started`）；`tests/matters/test_stage3_resume_gate.py`（只改开始 CAS 那一步）；对应测试 | 复杂 | P3-7（同改 `service_dispatch.py` 和门 1 测试，排在它之后） |
 | **P3-5b 停止接线、预算前置、收尾记账、通知** | 4.6 的孤儿停止；4.7 的 serve-api 部分；8.3 的开始前检查和收尾记账；10.5 | `src/agents/run_worker.py`；新文件 `src/agents/gateway_stop.py`；`src/sync/async_jobs.py`（只加 `get_claim_token`、`list_running_claims`）；`src/matters/service_dispatch.py`（`cancel_dispatch` 发停止、`recover_orphaned_dispatches` 返回列表、`resume_dispatch` 收掉通知）；`src/matters/run_service.py`（`cancel_run` 发停止、删 `_post_run_stop`）；`tests/matters/test_matter_run_service.py`（只改桩）；对应测试 | 复杂 | P3-5a、P3-4、P3-2、P3-7 |
 | **P3-6 前端步骤流** | 12.5；12.6 的适配和排队说明；第 11 节 | `shared/agent-activity/types.ts`、`activity.ts`；`components/matters/steps/runSteps.ts`；`components/matters/assistant/MatterAssistantWork.tsx`；新文件 `components/matters/assistant/liveWatch.ts`、`LiveActivityPeek.tsx`；`i18n/locales/*/assistant.json`；对应测试 | 常规 | P3-2、P3-3 |
-| **P3-7 检查点、继续、规格里的预算** | 第 6 节（含未确认的写入）；10.4（不含依赖那一条）；8.3 的规格组装；4.7 的「拉规格时再核一次」；任务契约的计划条款（5.1）；门 1 和「未确认的写入」两条测试 | `src/matters/run_spec.py`；`src/matters/service_dispatch.py`（只加 `resume_dispatch`）；`src/api/routers/matters.py`（只加继续路由）；`src/api/schemas/matters.py`（只加继续请求）；生成的类型；对应测试 | 复杂 | P3-1、P3-2 |
+| **P3-7 检查点、继续、规格里的预算** | 第 6 节（含未确认的写入）；10.4（不含依赖那一条）；8.3 的规格组装；派发时把每任务上限冻结进 `budget_usd`（3.3、8.1）；4.7 的「拉规格时再核一次」；任务契约的计划条款（5.1）；门 1 和「未确认的写入」两条测试 | `src/matters/run_spec.py`；`src/matters/service_dispatch.py`（只加 `resume_dispatch`，以及 `dispatch_item` 里冻结 `budget_usd` 的几行）；`src/api/routers/matters.py`（只加继续路由）；`src/api/schemas/matters.py`（只加继续请求）；生成的类型；对应测试 | 复杂 | P3-1、P3-2 |
 | **P3-8 设置里的任务预算** | 3.7 的两项进「助手主动」一节；8.8 的「今天已花 X / Y 美元」 | `components/settings/proactive/` 下的文件；`i18n/locales/*/settings.json`；对应测试 | 常规 | P3-1 |
 | **P3-9 任务依赖后端** | 第 9 节的后端；10.4 第 7 条 | 新文件 `src/matters/item_deps.py`、`src/api/routers/matter_deps.py`；`src/api/app.py`（只加路由登记）；`src/api/schemas/matters.py`（只加依赖的请求和返回）；`src/matters/service_dispatch.py`（只加闸门）；`src/matters/item_owner.py`；生成的类型；对应测试 | 复杂 | P3-5b（同改 `service_dispatch.py`，排在它之后）、P3-7 |
 | **P3-10 前端异常结束与继续** | 10.2、10.3 | 新文件 `components/matters/assistant/DispatchEndNotice.tsx`；`MatterAssistantWork.tsx`（只加挂载）；`components/matters/steps/runSteps.ts`（只加 `end_class` 等字段的搬运）；`shared/api/matters.ts`（只加 `resumeDispatch`）；`lib/runErrorText.ts`（只加预算两个码）；`i18n/locales/*/assistant.json`；对应测试 | 常规 | P3-6、P3-7 |

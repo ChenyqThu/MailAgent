@@ -432,6 +432,8 @@ def test_snapshot_fields_carry_no_tool_output(env):
     assert set(snap) == {
         "run_id", "job_id", "dispatch_id", "item_id", "dispatch_state", "outcome",
         "error_code", "started_at_ms", "ended_at_ms", "seq", "steps",
+        "plan_goal", "plan_steps", "end_class", "resumable", "budget_usd", "spent_usd",
+        "waiting_on",
     }
     assert snap["steps"] == [
         {
@@ -441,6 +443,9 @@ def test_snapshot_fields_carry_no_tool_output(env):
             "state": "done",
             "started_at_ms": T0,
             "duration_ms": 40,
+            "step_id": None,
+            "parent_call_id": None,
+            "live": None,
         }
     ]
 

@@ -14,6 +14,7 @@ from src.matters.models import (
     MATTER_RESOURCE_SUMMARY_MAX_CHARS,
     MATTER_STAKEHOLDER_REORDER_MAX,
     MATTER_SUGGESTION_BULK_MAX,
+    MatterPlanModelStatus,
     MatterProgressKind,
     MatterRunStatus,
     MatterRunTrigger,
@@ -470,6 +471,31 @@ class MatterRunStepRequest(StrictModel):
     caption: str | None = None
     ok: bool | None = None
     duration_ms: int | None = Field(default=None, ge=0)
+    #: 上报时刻进行中的计划步骤（模型写的编号，阶段 3 契约 5.4）；对不上时按 1B 处理。
+    plan_step_key: str | None = Field(default=None, max_length=200)
+    parent_call_id: str | None = Field(
+        default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$"
+    )
+    live: Literal["browser", "computer"] | None = None
+
+
+class MatterRunPlanStepRequest(StrictModel):
+    key: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=1000)
+    status: MatterPlanModelStatus
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class MatterRunPlanRequest(StrictModel):
+    """Gateway 上报模型最近一次成功的 `plan_update`（阶段 3 契约 5.3）。
+
+    🔴 extra=forbid，没有任何字段能装工具返回。目标、编号、标题、备注都是模型文字，
+    这里只限长度，清洗在 `run_plan.record_plan` 里做。
+    """
+
+    job_id: int = Field(ge=1)
+    goal: str = Field(min_length=1, max_length=2000)
+    steps: list[MatterRunPlanStepRequest] = Field(default_factory=list, max_length=12)
 
 
 # ── Response DTOs (SuccessEnvelope[T]) ────────────────────────────────────────
@@ -961,6 +987,14 @@ class MatterRunStepWriteData(BaseModel):
     seq: Optional[int] = None
 
 
+class MatterRunPlanWriteData(BaseModel):
+    """计划写入的结果：计划已被接受 50 次时 `applied=false` 且不带 `seq`、`plan_rev`。"""
+
+    applied: bool
+    seq: Optional[int] = None
+    plan_rev: Optional[int] = None
+
+
 class MatterRunStepDto(BaseModel):
     call_id: str
     tool_name: str
@@ -969,6 +1003,21 @@ class MatterRunStepDto(BaseModel):
     state: Literal["running", "done", "failed", "stopped"]
     started_at_ms: int
     duration_ms: Optional[int] = None
+    #: 归到的计划步骤（`p{id}`），没有归步时为空。
+    step_id: Optional[str] = None
+    parent_call_id: Optional[str] = None
+    live: Optional[Literal["browser", "computer"]] = None
+
+
+class MatterRunPlanStepDto(BaseModel):
+    """计划步骤的显示块（阶段 3 契约 5.5 的读取映射）。"""
+
+    step_id: str
+    #: 模型文字，**不可信纯文本**。
+    title: str
+    status: Literal["pending", "running", "needs-me", "stopped", "done"]
+    #: 模型写的受阻原因，只对读作 stopped 的步骤下发；**不可信纯文本**。
+    note: Optional[str] = None
 
 
 class MatterRunStepsSnapshotDto(BaseModel):
@@ -989,6 +1038,18 @@ class MatterRunStepsSnapshotDto(BaseModel):
     ended_at_ms: Optional[int] = None
     seq: int
     steps: list[MatterRunStepDto]
+    # 阶段 3 的字段。接口总是返回它们；`plan_steps`、`resumable`、`spent_usd` 不为空，
+    # 给缺省值只是让生成的类型里它们可选，前端已有的快照夹具不用一起改。
+    #: 计划目标，模型文字，**不可信纯文本**。
+    plan_goal: Optional[str] = None
+    plan_steps: list[MatterRunPlanStepDto] = Field(default_factory=list)
+    end_class: Optional[
+        Literal["failed", "stopped", "truncated", "unknown", "never_started"]
+    ] = None
+    resumable: bool = False
+    budget_usd: Optional[float] = None
+    spent_usd: float = 0.0
+    waiting_on: Optional[Literal["same_matter"]] = None
 
 
 class MatterRunStepsData(BaseModel):

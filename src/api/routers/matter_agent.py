@@ -1,12 +1,14 @@
 """Matter 内部 Agent 端点（P4 decisions D6 + task 08-25 批次 3）。
 
-三条，鉴权同档：
+四条，鉴权同档：
 - ``POST /api/matters/{public_id}/runs/{run_id}/proposal`` —— gateway
   ``matter_update_propose`` 工具（跟进 run）的**唯一**落库通道；
 - ``POST /api/matters/{public_id}/item-dispatches/{dispatch_id}/report`` —— gateway
   ``matter_item_report`` 工具（行动项派发 run）的**唯一**落库通道；
 - ``POST /api/matters/{public_id}/item-dispatches/{dispatch_id}/steps`` —— gateway 上报
-  行动项运行里每次工具调用的起止（事项重构阶段 1B），不经模型。
+  行动项运行里每次工具调用的起止（事项重构阶段 1B），不经模型；
+- ``POST /api/matters/{public_id}/item-dispatches/{dispatch_id}/plan`` —— gateway 上报
+  模型最近一次成功的 ``plan_update``（事项重构阶段 3）。
 
 🔴 鉴权 = ``verify_local_token``（仅本地 ephemeral token 腿，**不接受 CF JWT**，
 Remote Web 不可调 —— 同 ``/api/agent-runs`` 纪律：唯一调用方是 Electron 主进程内嵌
@@ -33,10 +35,13 @@ from src.api.schemas.envelope import SuccessEnvelope
 from src.api.schemas.matters import (
     MatterItemReportRequest,
     MatterProposalRequest,
+    MatterRunPlanRequest,
+    MatterRunPlanWriteData,
     MatterRunStepRequest,
     MatterRunStepWriteData,
 )
 from src.api.schemas.platform import MatterDispatchReportData, MatterProposalData
+from src.matters.run_plan import record_plan
 from src.matters.run_service import MatterRunService
 from src.matters.run_steps import record_step
 from src.matters.service import MatterService
@@ -117,4 +122,27 @@ async def report_item_dispatch_step(
     """
     payload = body.model_dump()
     result = _call(record_step, service, matter_id, dispatch_id, payload)
+    return success_payload(result, request=request, source="matter-agent")
+
+
+@router.post(
+    "/{matter_id}/item-dispatches/{dispatch_id}/plan",
+    response_model=SuccessEnvelope[MatterRunPlanWriteData],
+    response_model_exclude_unset=True,
+)
+async def report_item_dispatch_plan(
+    matter_id: str,
+    dispatch_id: int,
+    body: MatterRunPlanRequest,
+    request: Request,
+    service: MatterService = Depends(get_matter_service),
+):
+    """行动项运行里模型最近一次成功的计划（阶段 3 契约 5.3）。
+
+    唯一调用方是 Gateway 的步骤上报器（本地令牌腿，远程用户和渲染进程调不到）。
+    任务号必须是这个派发当前这一轮、派发在执行中。请求体没有能装工具返回的字段
+    （extra=forbid）。计划已被接受 50 次时返回 ``{applied: false}``，不报错。
+    """
+    payload = body.model_dump()
+    result = _call(record_plan, service, matter_id, dispatch_id, payload)
     return success_payload(result, request=request, source="matter-agent")

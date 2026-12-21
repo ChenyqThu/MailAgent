@@ -3,7 +3,8 @@ matter_item_dispatch 加五列, matter_step 加三列。
 
 新库满梯子后三张表、索引和八列都在; 带存量派发和调用行的 v80 库原地升级, 新列取缺省、
 列定义和新库一字不差; v81 块连跑幂等; 三张表和八列的 CHECK 拒绝非法值; 库里没有派发表、
-步骤表时跳过加列; 按回退说明删掉三张表和八列之后, 当前代码对派发和步骤的读写照常。
+步骤表时跳过加列; v80 形状的派发和步骤 SQL 在 v81 的库上、以及按回退说明删掉
+三张表和八列之后都照常。
 全程 tmp_path 建库, 不碰 userData / 仓库 data/ 的真实库。
 """
 
@@ -22,7 +23,7 @@ from src.mail.sync_store_schema import (
 )
 from src.matters.repository import MatterRepository
 from src.matters.run_service import MatterRunService
-from src.matters.run_steps import list_run_steps, record_step
+from src.matters.run_steps import record_step
 from src.sync.async_jobs import AsyncJobRepository
 
 NEW_TABLES = ("matter_plan_step", "matter_item_dep", "agent_job_cost")
@@ -441,30 +442,145 @@ def test_step_new_columns_accept_valid_values(db):
         )
 
 
-def test_after_rollback_drop_dispatch_and_step_reads_and_writes_still_work(tmp_path):
-    """回退说明: v80 的代码不读不写三张表, 也不认识八列。按说明删掉三张表和八列、版本号
-    回到 80 后, 用当前代码走一遍 v80 已有的派发和步骤流程来模拟 (没法真的跑旧版本):
-    派发、认领、开始、记调用起止、读步骤快照、交付。"""
+#: v80 的代码（`1bba268b`）写派发行时给的列：`service_dispatch.dispatch_item` 经
+#: `repository.insert_dispatch` 插入，`mark_dispatch_started` 经 `cas_dispatch_state` 改态。
+V80_DISPATCH_INSERT_COLUMNS = (
+    "matter_id", "item_id", "state", "executor_kind", "executor_id", "exec_profile",
+    "answers_json", "attempt_count", "idempotency_key", "created_by_kind", "created_by_id",
+    "dispatched_at", "created_at", "updated_at",
+)
+#: v80 的 `run_steps.record_step` 插入调用行时给的列。
+V80_STEP_INSERT_COLUMNS = (
+    "matter_id", "item_id", "dispatch_id", "job_id", "call_id", "tool_name", "caption",
+    "state", "start_seq", "end_seq", "started_at", "ended_at", "duration_ms", "created_at",
+)
+
+
+def _v80_dispatch_and_step_flow(path, ids: dict, *, item_id: int, key: str, job_id: int):
+    """只用 v80 形状的 SQL 走一遍派发和步骤：插派发行、改成执行中、插调用行、清别的轮次、
+    记结束、按 v80 的点名列读快照，再按 v80 的 `SELECT *` 加 `dict(row)` 读回两张表的行。"""
+    with sqlite3.connect(path) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        dispatch = dict(zip(V80_DISPATCH_INSERT_COLUMNS, (
+            ids["matter_id"], item_id, "queued", "agent", "matter_followup", "propose_only",
+            "[]", 1, f"v80-{key}", "user", None, NOW, NOW, NOW,
+        )))
+        dispatch_id = conn.execute(
+            f"INSERT INTO matter_item_dispatch ({', '.join(dispatch)}) "
+            f"VALUES ({', '.join('?' for _ in dispatch)})",
+            tuple(dispatch.values()),
+        ).lastrowid
+        assert conn.execute(
+            "UPDATE matter_item_dispatch SET state=?, async_job_id=?, updated_at=? "
+            "WHERE id=? AND state=?",
+            ("running", job_id, NOW, dispatch_id, "queued"),
+        ).rowcount == 1
+        conn.execute(
+            "SELECT COALESCE(MAX(MAX(start_seq, COALESCE(end_seq, 0))), 0) "
+            "FROM matter_step WHERE dispatch_id=? AND job_id=?",
+            (dispatch_id, job_id),
+        ).fetchone()
+        conn.execute(
+            "DELETE FROM matter_step WHERE dispatch_id=? AND job_id<>?", (dispatch_id, job_id)
+        )
+        step = dict(zip(V80_STEP_INSERT_COLUMNS, (
+            ids["matter_id"], item_id, dispatch_id, job_id, f"c-{key}", "web_search", "查报价",
+            "running", 3, None, NOW, None, None, NOW,
+        )))
+        conn.execute(
+            f"INSERT INTO matter_step ({', '.join(step)}) "
+            f"VALUES ({', '.join('?' for _ in step)})",
+            tuple(step.values()),
+        )
+        conn.execute(
+            "UPDATE matter_step SET state=?, end_seq=?, ended_at=?, duration_ms=? "
+            "WHERE job_id=? AND call_id=?",
+            ("done", 5, NOW + 12, 12, job_id, f"c-{key}"),
+        )
+        listed = conn.execute(
+            "SELECT id, item_id, state, async_job_id, error_json, ended_at, updated_at "
+            "FROM matter_item_dispatch WHERE matter_id=? AND async_job_id IS NOT NULL "
+            "AND (state IN (?, ?, ?) OR COALESCE(ended_at, updated_at) >= ?) ORDER BY id",
+            (ids["matter_id"], "queued", "running", "awaiting_input", NOW),
+        ).fetchall()
+        steps = conn.execute(
+            "SELECT call_id, tool_name, caption, state, start_seq, end_seq, "
+            "started_at, duration_ms FROM matter_step "
+            "WHERE dispatch_id=? AND job_id=? ORDER BY start_seq",
+            (dispatch_id, job_id),
+        ).fetchall()
+        assert [r["id"] for r in listed if r["id"] == dispatch_id] == [dispatch_id]
+        assert [(r["call_id"], r["state"], r["end_seq"]) for r in steps] == [
+            (f"c-{key}", "done", 5)
+        ]
+        dispatch_row = dict(
+            conn.execute("SELECT * FROM matter_item_dispatch WHERE id=?", (dispatch_id,)).fetchone()
+        )
+        step_row = dict(
+            conn.execute(
+                "SELECT * FROM matter_step WHERE job_id=? AND call_id=?", (job_id, f"c-{key}")
+            ).fetchone()
+        )
+        conn.commit()
+    expected_dispatch = {**dispatch, "id": dispatch_id, "state": "running", "async_job_id": job_id}
+    expected_step = {**step, "state": "done", "end_seq": 5, "ended_at": NOW + 12, "duration_ms": 12}
+    for column, value in expected_dispatch.items():
+        assert dispatch_row[column] == value, column
+    for column, value in expected_step.items():
+        assert step_row[column] == value, column
+    return dispatch_row, step_row
+
+
+def test_v80_shaped_dispatch_and_step_sql_runs_on_v81_and_after_the_rollback_cleanup(tmp_path):
+    """回退要保证的是「v80 的代码跑在 v81 的库上不出错」。没法真的跑旧版本，所以只用
+    v80 写派发行和调用行时给的列（`1bba268b` 的 `repository.insert_dispatch`、
+    `cas_dispatch_state`、`run_steps`）直接走 SQL，不经过当前的服务代码：
+
+    - v81 的库上：插入、改态、更新、按点名列读、`SELECT *` 加 `dict(row)` 读回都不报错；
+      八个新列取缺省值；多出来的键不影响 v80 用到的那些键。
+    - 按回退说明清干净（删三张表、删八列）之后，同样的 SQL 照样能跑，读回的行里没有新列。
+
+    事项和行动项借当前服务建（v81 没改这两张表）。"""
     path = tmp_path / "sync.db"
     SyncStore(str(path))
+    seeded = _seed_running_dispatch(path)
+    with sqlite3.connect(path) as conn:
+        matter_id = conn.execute(
+            "SELECT matter_id FROM matter_item_dispatch WHERE id=?", (seeded["dispatch_id"],)
+        ).fetchone()[0]
+    service = seeded["service"]
+    second_item = int(service.create_item(
+        seeded["pid"], {"kind": "action", "title": "核对合同"},
+        expected_version=service.get_matter(seeded["pid"])["matter"]["version"],
+        idempotency_key="i2", source="desktop_ui",
+    )["item"]["id"])
+    third_item = int(service.create_item(
+        seeded["pid"], {"kind": "action", "title": "约供应商"},
+        expected_version=service.get_matter(seeded["pid"])["matter"]["version"],
+        idempotency_key="i3", source="desktop_ui",
+    )["item"]["id"])
+    ids = {"matter_id": matter_id}
+
+    dispatch_row, step_row = _v80_dispatch_and_step_flow(
+        path, ids, item_id=second_item, key="v81", job_id=9001
+    )
+    assert {column: dispatch_row[column] for column in DISPATCH_NEW} == {
+        "budget_usd": None, "plan_goal": None, "plan_rev": 0, "step_seq": 0,
+        "step_seq_job_id": None,
+    }
+    assert {column: step_row[column] for column in STEP_NEW} == {
+        "plan_step_id": None, "parent_call_id": None, "live": None,
+    }
+
     with sqlite3.connect(path) as conn:
         _drop_v81(conn)
         conn.commit()
     _set_version(path, 80)
 
-    ids = _seed_running_dispatch(path)
-    service, pid = ids["service"], ids["pid"]
-    record_step(
-        service, pid, ids["dispatch_id"],
-        {"phase": "end", "job_id": ids["job_id"], "call_id": "c1", "ok": True,
-         "duration_ms": 12},
+    dispatch_row, step_row = _v80_dispatch_and_step_flow(
+        path, ids, item_id=third_item, key="v80", job_id=9002
     )
-    snapshot = list_run_steps(service, pid)
-    [run] = snapshot["items"]
-    assert run["dispatch_id"] == ids["dispatch_id"]
-    assert [step["state"] for step in run["steps"]] == ["done"]
-    result = service.report_item_dispatch(pid, ids["dispatch_id"], {"summary": "done"})
-    assert result["state"] == "proposed"
+    assert not set(DISPATCH_NEW) & set(dispatch_row)
+    assert not set(STEP_NEW) & set(step_row)
     assert _columns(path, "matter_plan_step") == set()
-    assert not set(DISPATCH_NEW) & _columns(path, "matter_item_dispatch")
-    assert not set(STEP_NEW) & _columns(path, "matter_step")

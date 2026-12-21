@@ -246,6 +246,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterResourceLookupData_: SuccessEnvelopeMatterResourceLookupData
   SuccessEnvelope_MatterResourceVersionsData_: SuccessEnvelopeMatterResourceVersionsData
   SuccessEnvelope_MatterResourcesListData_: SuccessEnvelopeMatterResourcesListData
+  SuccessEnvelope_MatterRunPlanWriteData_: SuccessEnvelopeMatterRunPlanWriteData
   SuccessEnvelope_MatterRunSingleData_: SuccessEnvelopeMatterRunSingleData
   SuccessEnvelope_MatterRunStartData_: SuccessEnvelopeMatterRunStartData
   SuccessEnvelope_MatterRunStepWriteData_: SuccessEnvelopeMatterRunStepWriteData
@@ -5966,6 +5967,25 @@ export interface MatterResourcesListData {
   minItems?: 0
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterRunPlanWriteData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterRunPlanWriteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 计划写入的结果：计划已被接受 50 次时 `applied=false` 且不带 `seq`、`plan_rev`。
+ */
+export interface MatterRunPlanWriteData {
+  applied: boolean
+  seq?: number | null
+  plan_rev?: number | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterRunSingleData {
   status?: 'success'
   schema_version?: number
@@ -6068,6 +6088,13 @@ export interface MatterRunStepsSnapshotDto {
   ended_at_ms?: number | null
   seq: number
   steps: MatterRunStepDto[]
+  plan_goal?: string | null
+  plan_steps?: MatterRunPlanStepDto[]
+  end_class?: ('failed' | 'stopped' | 'truncated' | 'unknown' | 'never_started') | null
+  resumable?: boolean
+  budget_usd?: number | null
+  spent_usd?: number
+  waiting_on?: 'same_matter' | null
   [k: string]: unknown
 }
 export interface MatterRunStepDto {
@@ -6077,6 +6104,19 @@ export interface MatterRunStepDto {
   state: 'running' | 'done' | 'failed' | 'stopped'
   started_at_ms: number
   duration_ms?: number | null
+  step_id?: string | null
+  parent_call_id?: string | null
+  live?: ('browser' | 'computer') | null
+  [k: string]: unknown
+}
+/**
+ * 计划步骤的显示块（阶段 3 契约 5.5 的读取映射）。
+ */
+export interface MatterRunPlanStepDto {
+  step_id: string
+  title: string
+  status: 'pending' | 'running' | 'needs-me' | 'stopped' | 'done'
+  note?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterRunsListData {
