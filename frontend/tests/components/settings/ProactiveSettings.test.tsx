@@ -67,7 +67,10 @@ const SETTINGS: ProactiveSettingsDto = {
   check_in_interval_min: 150,
   task_budget_usd: 3,
   task_daily_budget_usd: 30,
-  rule_send_window_seconds: 60
+  rule_send_window_seconds: 60,
+  presence_enabled: true,
+  catch_up_after_min: 30,
+  global_shortcuts_enabled: true
 }
 
 function status(patch: Partial<ProactiveStatusData> = {}): ProactiveStatusData {

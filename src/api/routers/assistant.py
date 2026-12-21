@@ -1,4 +1,5 @@
-"""助手主动层的 REST 面（阶段 2 契约 9.4）：建议的三个出口、快速添加、主动层设置、简报、状态、度量。
+"""助手主动层的 REST 面（阶段 2 契约 9.4）：建议的三个出口、快速添加、主动层设置、简报、状态、度量；
+阶段 5 的在场上报、补课和托盘用的汇总（阶段 5 契约 3.1、3.4）。
 
 建议的写入全部经 `MatterSuggestionService`，它自己在提交后发 `assistant.changed`，这里不再发。
 幂等以服务层由建议 id 推出的键为准（契约 4.3），``mutation.idempotency_key`` 在这三个出口上不参与。
@@ -22,8 +23,12 @@ from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
 from src.api.schemas import SuccessEnvelope
 from src.api.schemas.assistant import (
+    AmbientData,
     BriefData,
     BriefSeenData,
+    CatchUpSeenData,
+    PresenceReportData,
+    PresenceReportRequest,
     ProactiveMetricsData,
     ProactiveSettingsDto,
     ProactiveStatusData,
@@ -33,12 +38,14 @@ from src.api.schemas.assistant import (
     SuggestionStartRequest,
 )
 from src.api.schemas.matters import MutationOnly
+from src.chat.db import resolve_ai_chat_db_path
 from src.decisions.read_model import suggestion_cards
+from src.events.publisher import safe_publish
 from src.matters.quick_add import quick_add as run_quick_add
 from src.matters.repository import MatterRepository
 from src.matters.service import Actor, MatterError
 from src.matters.suggestions import MatterSuggestionService
-from src.proactive import runs
+from src.proactive import presence, runs
 from src.proactive.brief import read_brief
 from src.proactive.clock import local_day, next_brief_at, settings_zone
 from src.proactive.metrics import METRICS_MAX_DAYS, build_metrics, build_status
@@ -203,6 +210,8 @@ async def update_proactive_settings(
     except ValueError as exc:
         # 消息以键名开头（`settings.py` 的约定）。
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
+    # 主进程据此立即重读在场和快捷键开关，不用等下一次心跳（阶段 5 契约 3.5）。
+    safe_publish("assistant.changed", data={"scope": "settings"})
     return success_payload(saved, request=request, source="sqlite")
 
 
@@ -276,3 +285,59 @@ async def get_metrics(
         raise APIError("E_INVALID_ARG", f"days must be 1-{METRICS_MAX_DAYS}", source="sqlite")
     data = await asyncio.to_thread(_metrics, str(settings.sync_store_db_path), days, _now_ms())
     return success_payload(data, request=request, source="sqlite")
+
+
+# ── 在场、补课、托盘汇总（阶段 5 契约 3.1、3.4）──────────────────────────────
+
+
+@router.get("/ambient", response_model=SuccessEnvelope[AmbientData])
+async def get_ambient(request: Request, settings=Depends(get_settings)):
+    """只读。读模型和 Gateway 探测都是阻塞调用，放线程池（同 ``GET /api/decisions``）。"""
+    data = await asyncio.to_thread(
+        presence.build_ambient,
+        sync_db_path=str(settings.sync_store_db_path),
+        chat_db_path=resolve_ai_chat_db_path(),
+        custom_agents_enabled=bool(settings.custom_agents_enabled),
+        now_ms=_now_ms(),
+    )
+    return success_payload(data, request=request, source="sqlite")
+
+
+def _report(db_path: str, state: str, custom_agents_enabled: bool, now_ms: int):
+    record, away_written = presence.report_presence(db_path, state, now_ms)
+    enabled = bool(load_proactive_settings(db_path)["presence_enabled"])
+    data = {
+        "presence": presence.presence_now(record, now_ms, enabled),
+        "catch_up": presence.read_catch_up(
+            db_path, resolve_ai_chat_db_path(), custom_agents_enabled, now_ms, record
+        ),
+    }
+    return data, away_written
+
+
+@router.post("/presence", response_model=SuccessEnvelope[PresenceReportData])
+async def report_presence(
+    body: PresenceReportRequest, request: Request, settings=Depends(get_settings)
+):
+    """主进程的在场上报。请求体只有 ``state``；不收也不记前台应用、窗口标题之类（契约 S4）。"""
+    data, away_written = await asyncio.to_thread(
+        _report,
+        str(settings.sync_store_db_path),
+        body.state,
+        bool(settings.custom_agents_enabled),
+        _now_ms(),
+    )
+    if away_written:
+        safe_publish("assistant.changed", data={"scope": "presence"})
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.post("/catch-up/seen", response_model=SuccessEnvelope[CatchUpSeenData])
+async def mark_catch_up_seen(request: Request, settings=Depends(get_settings)):
+    """收起补课行。没有离开记录时也返回成功。"""
+    changed = await asyncio.to_thread(
+        presence.mark_catch_up_seen, str(settings.sync_store_db_path)
+    )
+    if changed:
+        safe_publish("assistant.changed", data={"scope": "presence"})
+    return success_payload({"ok": True}, request=request, source="sqlite")

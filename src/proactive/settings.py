@@ -1,4 +1,5 @@
-"""助手主动层的设置（契约 8.1、8.2；任务预算两项见阶段 3 契约 3.7；放行窗口见阶段 4 契约 3.5）。
+"""助手主动层的设置（契约 8.1、8.2；任务预算两项见阶段 3 契约 3.7；放行窗口见阶段 4 契约 3.5；
+在场、补课门槛、全局快捷键见阶段 5 契约 3.5）。
 
 存在 ``sync_store.db`` 的 ``sync_state['assistant.proactive.v1']``，写法照
 ``src/notify/prefs.py``：不建表、不加环境变量，每次读一次连接，改设置不用重启。
@@ -18,6 +19,7 @@ from zoneinfo import ZoneInfo
 PROACTIVE_SETTINGS_STATE_KEY = "assistant.proactive.v1"
 
 CHECK_IN_INTERVAL_VALUES = (60, 90, 120, 150, 180, 240)
+CATCH_UP_AFTER_VALUES = (15, 30, 60, 120, 240)
 
 DEFAULT_PROACTIVE_SETTINGS: Dict[str, Any] = {
     "paused": False,
@@ -38,9 +40,13 @@ DEFAULT_PROACTIVE_SETTINGS: Dict[str, Any] = {
     "task_daily_budget_usd": 30.0,
     # 阶段 4：被规则放行的邮件在队列里等多少秒，窗口内能撤回。「全部暂停」不影响规则。
     "rule_send_window_seconds": 60,
+    # 阶段 5：关掉在场感知后主进程不算不报，后端视为「不知道」；离开多少分钟回来才给补课。
+    "presence_enabled": True,
+    "catch_up_after_min": 30,
+    "global_shortcuts_enabled": True,
 }
 
-_BOOL_KEYS = ("paused", "quiet_enabled")
+_BOOL_KEYS = ("paused", "quiet_enabled", "presence_enabled", "global_shortcuts_enabled")
 _HHMM_KEYS = ("work_start", "work_end", "quiet_start", "quiet_end", "brief_time")
 #: 金额类设置的取值范围（美元），步长都是 0.5。
 _USD_RANGES = {
@@ -171,6 +177,15 @@ def sanitize_proactive_settings(
             _is_int(v) and 30 <= v <= 300 and v % 10 == 0,
             v,
             "must be an integer 30-300 in steps of 10",
+        )
+
+    if "catch_up_after_min" in raw:
+        v = raw["catch_up_after_min"]
+        take(
+            "catch_up_after_min",
+            _is_int(v) and v in CATCH_UP_AFTER_VALUES,
+            v,
+            f"must be one of {CATCH_UP_AFTER_VALUES}",
         )
 
     # 跨键约束按合并后的结果判：只改一端也可能和库里的另一端冲突。

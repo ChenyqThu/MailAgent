@@ -319,6 +319,7 @@ class ProactiveWorker:
                 link=option["link"],
                 category="action_required",
                 severity="warn",
+                urgency="now",
             )
             await asyncio.to_thread(self._record_direct, day, now, option, delivery)
             if candidate["suggestion_id"] is not None:
@@ -391,6 +392,7 @@ class ProactiveWorker:
                 category="results",
                 severity="info",
                 allow_off_hours=True,
+                urgency="today",
             )
             logger.info(f"[proactive] brief run={run_id} delivery={delivery}")
         finally:
@@ -496,6 +498,7 @@ class ProactiveWorker:
                 link=_ROUTE_TODAY,
                 category="action_required",
                 severity="warn",
+                urgency="now",
             )
             # 发出和延后都写，免得下一次查看再挑出来；延后的会进下一份简报的 top。
             await asyncio.to_thread(

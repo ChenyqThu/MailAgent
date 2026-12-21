@@ -4,9 +4,12 @@
 // 这里的键只为满足信封。
 
 import type {
+  AmbientCatchUpDto,
+  AmbientData,
   BriefData,
   BriefEntryDto,
   BriefSeenData,
+  CatchUpSeenData,
   MatterItemOwnerData,
   ProactiveMetricsData,
   ProactiveSettingsDto,
@@ -19,9 +22,12 @@ import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { request } from './http_client'
 
 export type {
+  AmbientCatchUpDto,
+  AmbientData,
   BriefData,
   BriefEntryDto,
   BriefSeenData,
+  CatchUpSeenData,
   MatterItemOwnerData,
   ProactiveMetricsData,
   ProactiveSettingsDto,
@@ -138,4 +144,14 @@ export function getProactiveMetrics(days?: number): Promise<ProactiveMetricsData
 /** 快速添加：把一段话拆成助手建议，返回这次建出的 start 卡；fallback 为真时是按行拆的 */
 export function quickAdd(text: string): Promise<QuickAddData> {
   return request(resolveApiBaseUrl(), 'POST', '/assistant/quick-add', mutationRequest({ text }))
+}
+
+/** 托盘和补课共用的只读汇总：需要我的卡数、助手在做的派发数、在场、离开期间的新事 */
+export function getAmbient(): Promise<AmbientData> {
+  return request(resolveApiBaseUrl(), 'GET', '/assistant/ambient')
+}
+
+/** 收起补课行；没有离开记录时也成功 */
+export function markCatchUpSeen(): Promise<CatchUpSeenData> {
+  return request(resolveApiBaseUrl(), 'POST', '/assistant/catch-up/seen')
 }

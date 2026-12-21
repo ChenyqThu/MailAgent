@@ -89,6 +89,12 @@ class ProactiveSettingsDto(BaseModel):
     task_daily_budget_usd: float
     #: 被规则放行的邮件的撤销窗口秒数（阶段 4 契约 3.5）
     rule_send_window_seconds: int
+    #: 在场感知开关；关掉后后端视为「不知道」（阶段 5 契约 3.5）
+    presence_enabled: bool
+    #: 离开多少分钟回来才给补课：15、30、60、120、240 之一
+    catch_up_after_min: int
+    #: 两个全局快捷键的总开关
+    global_shortcuts_enabled: bool
 
 
 class BriefCountsDto(BaseModel):
@@ -227,11 +233,57 @@ class ProactiveMetricsData(BaseModel):
     window: ProactiveMetricsWindowDto
 
 
+# ── 在场、补课（阶段 5 契约 3.1、3.4）────────────────────────────────────────
+
+PresenceValue = Literal["at_desk", "away", "unknown"]
+
+
+class AmbientCatchUpDto(BaseModel):
+    """离开期间新进入等待、此刻仍在等的决策卡数。"""
+
+    from_ms: int
+    to_ms: int
+    new_count: int
+
+
+class AmbientData(BaseModel):
+    """托盘图标、弹窗状态句和补课共用的只读汇总。"""
+
+    #: 等待中的决策卡数（同 ``GET /api/decisions?bucket=waiting`` 的 total）
+    needs_me: int
+    #: 执行态为 queued 或 running 的行动项派发数
+    working: int
+    presence: PresenceValue
+    #: 没有未看的离开、或离开期间没有新卡时为 null
+    catch_up: Optional[AmbientCatchUpDto]
+    generated_at_ms: int
+
+
+class PresenceReportRequest(StrictModel):
+    """只收这一个枚举值，多带任何键都是 422（契约 S4）。"""
+
+    state: Literal["at_desk", "away"]
+
+
+class PresenceReportData(BaseModel):
+    presence: PresenceValue
+    catch_up: Optional[AmbientCatchUpDto]
+
+
+class CatchUpSeenData(BaseModel):
+    ok: bool
+
+
 __all__ = [
+    "AmbientCatchUpDto",
+    "AmbientData",
     "BriefCountsDto",
     "BriefData",
     "BriefEntryDto",
     "BriefSeenData",
+    "CatchUpSeenData",
+    "PresenceReportData",
+    "PresenceReportRequest",
     "ProactiveBriefStatusDto",
     "ProactiveBudgetStatusDto",
     "ProactiveMetricsData",
