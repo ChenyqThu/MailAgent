@@ -565,7 +565,6 @@ def search_emails(
             parsed_q = parse_search_query(q)
             has_nl = bool(
                 parsed_q.fts_terms
-                or parsed_q.fts_phrases
                 or parsed_q.fts_or_groups
                 or not parsed_q.filters
             )

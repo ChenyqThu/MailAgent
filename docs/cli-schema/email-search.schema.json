@@ -46,11 +46,11 @@
         "mailbox": {"type": ["string", "null"]},
         "rank": {
           "type": "number",
-          "description": "Relevance rank. Body-only/raw uses bm25 (smaller = more relevant); smart body+attachment fusion uses negative RRF score (smaller = more relevant)."
+          "description": "Smaller = more relevant. Smart mode: negative composite score (match position x recency, see src/search/ranking.py). Raw mode and recipient-only queries: bm25. Filter-only queries: 0."
         },
         "snippet": {
           "type": ["string", "null"],
-          "description": "FTS5 snippet() 高亮片段; --no-snippet 时省略"
+          "description": "第一处命中附近的纯文本片段，命中处用 <mark> 标出；没有命中可标时为正文开头; --no-snippet 时省略"
         },
         "notion_page_id": {"type": ["string", "null"]},
         "notion_url": {"type": ["string", "null"]},

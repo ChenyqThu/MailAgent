@@ -72,7 +72,7 @@ DSL 在 query 字符串内部解析，**入口签名零变更**：`EmailReposito
 - 相邻 token = **隐式 AND**。
 - 大写 `OR`（必须全大写、孤立 token）结合左右相邻各一个 unit：
   - 两侧均字段 → `(p1 OR p2)`；链式 `a OR b OR c` 合并为一组。
-  - 两侧均文本 → FTS `(e1) OR (e2)`（`SEARCH_TRIGRAM_ENABLED=true` 时，含裸 CJK 成员的正向 OR 组改写为 SQL 级 trigram / unicode 子查询并集，避免中文子串漏召回）。
+  - 两侧均文本 → FTS `(e1) OR (e2)`（`SEARCH_TRIGRAM_ENABLED=true` 时，含中文成员的正向 OR 组同时查 trigram 和 unicode 索引，避免中文子串漏召回）。
   - **跨类 OR**（一侧字段一侧文本）→ 降级为 AND + warning（v1 不支持）。
 - 括号分组 v1 不支持（出现的 `(` `)` 按文本 token 转义处理）。
 - 否定 unit 不参与 OR（`-a OR b` → `-a AND b` + warning）；`sort:` / `attachment:` 也不参与 OR 组。
@@ -86,7 +86,7 @@ DSL 在 query 字符串内部解析，**入口签名零变更**：`EmailReposito
 - **≥3 字中文或中英连续混合词**（`SEARCH_TRIGRAM_ENABLED=true`，默认开启）：走 `email_body_fts_trigram` / `email_attachment_fts_trigram` `MATCH`，整词及内部子串都能命中（如 `研发项目deadline汇报`）。
 - **2 字中文**：DB v75 起优先走 2-gram 倒排表 `email_body_fts_cjk2` / `email_attachment_fts_cjk2`（后台回填 `sync_state['cjk2_backfill_done']='1'` 后启用），回填未完成前自动回退 `trigram LIKE`；1 字纯中文会拦截并记 `cjk_too_short` warning。
 - **英文 ≥3 字符**（`SEARCH_LATIN_TRIGRAM_ENABLED=true`，默认开启）：保留 `unicode61` porter stemming 的同时并入 trigram 子串 lane，修复连写文本漏召回。
-- **轻量语义混合召回**：桌面与部分长自然语言查询在本地 `semantic_index.db` 模型就绪时可与 FTS RRF 融合；本地未下载模型时零阻塞、自动保持纯 FTS。
+- **轻量语义混合召回**：桌面与部分长自然语言查询在本地 `semantic_index.db` 模型就绪时可与关键词结果融合；本地未下载模型时零阻塞、自动保持纯 FTS。
 
 ## 解析流程
 
@@ -95,11 +95,15 @@ DSL 在 query 字符串内部解析，**入口签名零变更**：`EmailReposito
 3. 容错合并：孤立 `field:` 与紧邻的下一个非字段、非 `OR` token 合并。
 4. 逐 token 分类：`OR` / `sort:` / `attachment:` / 否定 / 字段匹配（`^([A-Za-z_]+~?):(.*)$`）/ 短语 / 文本词。
 5. OR 结合，产出 `ParsedSearchQuery`（含 `fts_terms`、`fts_or_groups`、`neg_fts_terms`、`filters`、`or_filter_groups`、`neg_filters`、`attachment_terms`、`neg_attachment_terms`、`sort`、`warnings`）。
-6. **零语法 fast-path**：不含任何字段、否定或 OR 时设置 `is_plain_passthrough=True`，保持裸全文搜索路径逐字节一致。
+6. 不含任何字段、否定或 OR 时设置 `is_plain_passthrough=True`，此时手写的 FTS5 语法原样生效。
 
 ## SQL 编译与排序
 
-- **有正向文本词**：正文与附件双路候选经 RRF（`k=60`）融合（外部 `rank = -rrf_score`，数值越小越相关），同分按 `datetime(date_received) DESC`；可用 `sort:date`/`sort:newest` 或 `sort:oldest` 覆盖。
+- **有正向文本词**：按综合分排序（外部 `rank = -综合分`，数值越小越相关）。综合分 = 命中位置的基础分 × 时间系数，全文分值只在同档内微调，不到 0.1。
+  - 基础分：所有词都在标题 1.0，发件人姓名或地址 0.9，附件文件名 0.7，正文 0.6，只在附件内容里 0.4。多个词命中不同位置时，按最靠后的那个词算。
+  - 时间系数 = 0.5 + 0.5 × 0.5^(天数 ÷ 90)。查询里写了年份、日期条件，或传了 `since`/`until` 时不按时间衰减。
+  - 可用 `sort:date`/`sort:newest` 或 `sort:oldest` 改为只按时间排序。`mode='raw'` 仍按 bm25 排序。
+- **命中片段**：取第一处命中附近的纯文本，中英文和附件规则相同，命中处用 `<mark>` 标出。
 - **纯过滤（无正向文本词）**：`FROM email_metadata m WHERE <filters>`，snippet 为空串、rank 为 `0.0`，默认 `ORDER BY datetime(date_received) DESC`（支持 `sort:oldest`）。
 - **日期归一**：一律 `datetime(m.date_received) >= datetime(:v)` 让 SQLite 解析混合时区偏移并归一 UTC；date-only 值按本地时区解释，`before:` 取次日 0 点实现「当天含」。
 

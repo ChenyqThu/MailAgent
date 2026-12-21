@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import re
-import sqlite3
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from src.repository.cjk_bigram import is_cjk_char as _is_cjk_char
 
@@ -138,6 +136,21 @@ class ThreadMember:
     is_synced: bool
 
 
+class EmailCandidate(NamedTuple):
+    """排好序但还没读取内容的一条搜索结果。"""
+
+    internal_id: int
+    score: float
+    matched: str                     # 命中位置, 取值见 src.search.ranking.BASE_SCORES
+    timestamp: Optional[float]
+    attachment_id: Optional[int]     # 最能代表命中的附件
+    in_body: bool                    # 标题、发件人或正文里有命中
+
+    @property
+    def from_attachment(self) -> bool:
+        return self.attachment_id is not None and not self.in_body
+
+
 @dataclass
 class EmailSearchHit:
     """search_email_bodies 单条命中（FTS5 + metadata join）."""
@@ -147,7 +160,7 @@ class EmailSearchHit:
     date_received: Optional[str]
     mailbox: Optional[str]
     snippet: str            # FTS5 snippet() 高亮片段（默认 <mark>...</mark>）
-    rank: float             # bm25 或 -RRF 分数（越小越相关）
+    rank: float             # 越小越相关：smart 为 -综合分，raw 和收件人检索为 bm25
     notion_page_id: Optional[str] = None
     notion_url: Optional[str] = None
     source: str = "body"
@@ -440,10 +453,6 @@ def smart_query_transform(query: str) -> str:
         return wrapped[0]
     return ' AND '.join(wrapped)
 
-_RRF_K = 60.0
-_RRF_FETCH_MULTIPLIER = 4
-_RRF_FETCH_MIN_EXTRA = 50
-_RRF_FETCH_MAX = 1000
 # NS-3: 候选 id 集 IN(...) 的分块大小。trigram 路径全召回 per-term 候选 (大语料 2-3 字
 # 中文可命中数万行), 之后 IN(<all ids>) 套 metadata 过滤 / 拼 hit; 超 SQLite 默认参数
 # 上限 (999) 会 OperationalError。分块 (≤900 / 批) union 结果, 不丢任何 id (全召回保持)。
@@ -460,7 +469,7 @@ _IN_CHUNK_SIZE = 900
 #   - 无 CJK (纯英文/数字/符号)  → unicode (主表 email_body_fts MATCH + smart_query_transform)
 #       PR2 (搜索批次1): 含 CJK 的混合 query 里, >=3 字符的 unicode term 在执行层追加
 #       trigram 子串 lane (组内并集, flag SEARCH_LATIN_TRIGRAM_ENABLED 默认开) —— 路由
-#       分类本身不变, 见 _search_email_bodies_trigram。
+#       分类本身不变, 见 search_units.compile_alternatives。
 #   - 含 CJK 且整 term >= 3 字    → trigram, mode='match' (email_body_fts_trigram MATCH 整串短语)
 #   - 含 CJK 且整 term = 2 字     → trigram, mode='like' (trigram 表 body/subject/sender LIKE '%整串%')
 #   - 含 CJK 且整 term = 1 字     → too_short (不查 + warning cjk_too_short:<词>)
@@ -534,90 +543,3 @@ def _route_text_term(value: str) -> _TermRoute:
 def _quote_fts_token(token: str) -> str:
     """把一个 token 包成 FTS5 短语字面量 ``"token"`` (内部双引号转义为 ``""``)。"""
     return '"' + token.replace('"', '""') + '"'
-
-
-def build_trigram_snippet_expr(routes: list[_TermRoute]) -> str:
-    """从路由计划构造「snippet 匹配表达式」(供 email_body_fts_trigram MATCH 高亮)。
-
-    trigram 分词器要求 token >= 3 字符才有召回, 故只收:
-      - unicode term: 其 ``original`` 里按 ``[A-Za-z0-9]+`` 抽词后取 len>=3 的。
-      - trigram term 且 ``trigram_mode=='match'`` (整 term >=3 字): 收整 term ``trigram_core``。
-    2 字 CJK (trigram_mode='like') 与 1 字 CJK 不进表达式 (MATCH<3 无效)。
-    含 CJK 的整串 (如 ``研发项目deadline汇报``) 整体进表达式 → snippet 高亮整个连续命中串。
-    各 token 包成 FTS5 短语并以 ``OR`` 连接; 全部不可 MATCH → 返回 ''。
-    Python/TS 双端逐行镜像, 由行为夹具锁。
-    """
-    tokens: list[str] = []
-    for route in routes:
-        if route.route == "unicode":
-            tokens.extend(t for t in re.findall(r"[A-Za-z0-9]+", route.original) if len(t) >= 3)
-        elif route.route == "trigram" and route.trigram_mode == "match":
-            tokens.append(route.trigram_core)
-    if not tokens:
-        return ""
-    return " OR ".join(_quote_fts_token(t) for t in tokens)
-
-
-def build_search_plan(terms: list[str]) -> tuple[list[_TermRoute], list[str]]:
-    """把裸全文 term 列表编译成路由计划 + 收集 warning。
-
-    返回 ``(routes, warnings)``。``routes`` 只含可查 term (route in
-    {'unicode','trigram'}); 'too_short' term 被丢弃但其 warning 进 warnings。
-    供 Python (本方法) + 前端 TS (build_search_plan 等价) 共用同一份分类语义,
-    由行为夹具 (trigram:true case) 锁住。
-    """
-    routes: list[_TermRoute] = []
-    warnings: list[str] = []
-    for term in terms:
-        if not term:
-            continue
-        route = _route_text_term(term)
-        warnings.extend(route.warnings)
-        if route.route == "too_short":
-            continue
-        routes.append(route)
-    return routes, warnings
-
-
-# ============================================================
-# 候选源 (lane) 管线 — plain fast-path 的统一候选收集形态
-# ============================================================
-#
-# plain fast-path 原先两条各自手拼的执行链 (非 CJK fused / CJK trigram) 收敛为统一
-# 候选源形态: 每个 lane 产出一个「有序候选列表」(最相关在前), 下游是单一的 RRF 合并点
-# ``_merge_lane_groups`` + 统一的 metadata 过滤。后续批次 (英文 trigram 子串 lane /
-# 附件 lane) 以「往组里追加 lane」的方式接入, 不再各自手拼 SQL。
-#
-# 组合语义 (两条旧路径的语义在此统一, 行为不变):
-#   - 组内多 lane **并集** (任一 lane 命中即该组命中) —— fused 路径 body ∪ attachment;
-#   - 组间 **AND 交集** (每组都命中才是最终候选) —— trigram 路径 term 间 AND;
-#   - RRF: 每个 lane 内按「最终候选中的出现位置」计 1/(_RRF_K + pos), 跨 lane 求和。
-
-
-@dataclass
-class _SearchLane:
-    """plain 检索管线的一个候选源。
-
-    ``entries``: 有序候选 ``(internal_id, row)`` (最相关在前; lane 内重复 id 按首次
-    出现计位)。row 两种形态:
-      - sqlite3.Row (行级 lane, fused 路径): 携带 metadata + snippet + source/filename
-        投影, metadata 谓词已内联在 lane SQL (合并点不再后置过滤), 命中可直接物化;
-      - None (id 级 lane, trigram 路径): 全召回不截断 (NS-3: 交集前截断会丢真命中),
-        metadata 过滤由合并点统一走 ``_filter_ids_by_metadata`` 分块后置, 排序所需
-        date 由合并点补查, snippet 由 ``_build_trigram_hits`` 对 top-N 统一生成。
-    """
-    name: str
-    entries: list[tuple[int, Optional[sqlite3.Row]]]
-
-
-@dataclass
-class _MergedCandidate:
-    """``_merge_lane_groups`` 出口: 单点 RRF 合并后的一条候选 (已排序 + 裁 top-limit)。
-
-    ``row`` = 提供该 id 的首个行级 lane 的行 (lane 注册顺序即 payload 优先级, fused
-    路径 body 先于 attachment → 正文+附件同时命中时 source='body'); 全部 lane 都是
-    id 级时为 None (由 trigram 物化路径补 metadata)。
-    """
-    internal_id: int
-    rrf_score: float
-    row: Optional[sqlite3.Row]

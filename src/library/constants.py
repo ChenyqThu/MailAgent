@@ -130,7 +130,6 @@ CHUNK_MAX_MODEL_TOKENS: int = 512
 
 #: 混合检索：两条 lane 各取 top-N 再 RRF。
 SEARCH_LANE_TOP_K: int = 50
-#: 🔴 与 ``src/repository/email_repository.py::_RRF_K`` 同值（那边是 60.0 float）。
 SEARCH_RRF_K: int = 60
 #: 向量腿的**噪声地板**（余弦，向量已 L2 归一）。**没有地板 = 任何 query 都恒返满额**
 #: （点积排序没有「不相关」这个概念），搜 `asdfgh` 也会出一屏结果。

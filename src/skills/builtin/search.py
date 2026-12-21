@@ -122,7 +122,11 @@ def build_skill() -> BoundSkill:
             ToolDef(
                 name="email_search",
                 title="Search Emails",
-                description="Full-text search email bodies + subject + sender (FTS5 bm25).",
+                description=(
+                    "Full-text search email bodies + subject + sender. Default order favors "
+                    "subject matches, then sender, body, and attachment text, with recent mail "
+                    "first; add sort:date or sort:oldest to order by time."
+                ),
                 input_schema={"type": "object", "properties": common_q, "required": ["q"]},
                 output_schema={
                     "type": "object",

@@ -78,7 +78,7 @@ def _seed_corpus(db: Path, store: AttachmentStore) -> EmailRepository:
     return repo
 
 
-def test_cjk2_matches_like_fallback_exact_order_and_handles_mixed(tmp_path: Path) -> None:
+def test_cjk2_matches_like_fallback_and_handles_mixed(tmp_path: Path) -> None:
     db = tmp_path / "sync_store.db"
     store = AttachmentStore(str(tmp_path / "att"))
     SyncStore(str(db))
@@ -98,7 +98,8 @@ def test_cjk2_matches_like_fallback_exact_order_and_handles_mixed(tmp_path: Path
         like_body = repo.search_email_bodies_with_meta(q, limit=20)
         like_att = repo.search_attachment_texts(q, limit=20)
 
-        assert [h.internal_id for h in cjk2_body.hits] == [h.internal_id for h in like_body.hits]
+        # LIKE 没有全文分值，同档内的先后可能不同。
+        assert {h.internal_id for h in cjk2_body.hits} == {h.internal_id for h in like_body.hits}
         assert [h.attachment_id for h in cjk2_att] == [h.attachment_id for h in like_att]
 
         conn = sqlite3.connect(str(db))
@@ -182,14 +183,21 @@ def test_field_queries_use_bigram_index_and_match_like_fallback(tmp_path: Path, 
                 (ready,),
             )
         repo = EmailRepository(str(box.path), trigram_enabled=True)
-        predicates = repo._build_constraint_predicates(parse_search_query(query))
-        predicates += repo._build_cjk_trigram_predicates(parse_search_query(query))
+        statements: list[str] = []
+        connect = repo._connect
+
+        def traced():
+            conn = connect()
+            conn.set_trace_callback(statements.append)
+            return conn
+
+        repo._connect = traced
         hits = repo.search_email_bodies_with_meta(query).hits
-        return sorted(h.internal_id for h in hits), " ".join(p.sql for p in predicates)
+        return sorted(h.internal_id for h in hits), " ".join(statements)
 
     like_ids, like_sql = run("0")
     index_ids, index_sql = run("1")
     assert index_ids == like_ids
-    assert "_fts_trigram WHERE body_markdown LIKE" not in index_sql
+    assert "LIKE '%报价%'" not in index_sql.replace("sender_name LIKE '%报价%'", "")
     assert "_cjk2 MATCH" in index_sql
     assert "_cjk2 MATCH" not in like_sql

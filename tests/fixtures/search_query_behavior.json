@@ -832,8 +832,8 @@
       "query": "redis sort:relevance",
       "expect_ids": [
         1,
-        4,
-        7
+        7,
+        4
       ],
       "order": "exact",
       "expect_warnings": 0
@@ -880,7 +880,7 @@
       ],
       "expect_snippet_contains": {
         "3": "<mark>产品评审</mark>",
-        "1": "<mark>产品评</mark>"
+        "1": "<mark>产品评审</mark>"
       }
     },
     {
@@ -1217,12 +1217,22 @@
       "query": "固件升级",
       "trigram": true,
       "expect_ids": [
-        7,
         15,
-        16
+        16,
+        7
       ],
       "expect_warnings": 0,
       "expect_hits": [
+        {
+          "internal_id": 15,
+          "source": "body",
+          "filename": null
+        },
+        {
+          "internal_id": 16,
+          "source": "body",
+          "filename": null
+        },
         {
           "internal_id": 7,
           "source": "attachment",
@@ -1234,24 +1244,35 @@
       ],
       "expect_snippet_contains": {
         "7": "<mark>固件升级</mark>"
-      }
+      },
+      "order": "exact"
     },
     {
       "name": "attachment_fusion_cjk_two_char_like",
       "query": "固件",
       "trigram": true,
       "expect_ids": [
-        7,
         15,
+        7,
         16
       ],
       "order": "exact",
       "expect_warnings": 0,
       "expect_hits": [
         {
+          "internal_id": 15,
+          "source": "body",
+          "filename": null
+        },
+        {
           "internal_id": 7,
           "source": "attachment",
           "filename": "固件手册.pdf"
+        },
+        {
+          "internal_id": 16,
+          "source": "body",
+          "filename": null
         }
       ],
       "expect_snippet_nonempty": [
@@ -1275,16 +1296,21 @@
       ]
     },
     {
-      "name": "attachment_fusion_dual_hit_dedup_body_rrf",
+      "name": "attachment_fusion_dual_hit_dedup_body",
       "query": "评审",
       "trigram": true,
       "expect_ids": [
-        1,
-        3
+        3,
+        1
       ],
       "order": "exact",
       "expect_warnings": 0,
       "expect_hits": [
+        {
+          "internal_id": 3,
+          "source": "body",
+          "filename": null
+        },
         {
           "internal_id": 1,
           "source": "body",
@@ -1383,18 +1409,29 @@
       "trigram": true,
       "latin_trigram": false,
       "expect_ids": [
-        7,
         15,
-        16
+        16,
+        7
       ],
       "expect_warnings": 0,
       "expect_hits": [
+        {
+          "internal_id": 15,
+          "source": "body",
+          "filename": null
+        },
+        {
+          "internal_id": 16,
+          "source": "body",
+          "filename": null
+        },
         {
           "internal_id": 7,
           "source": "attachment",
           "filename": "固件手册.pdf"
         }
-      ]
+      ],
+      "order": "exact"
     },
     {
       "name": "fused_latin_lanes_latin_flag_off_reverts",

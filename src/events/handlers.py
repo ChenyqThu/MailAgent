@@ -1139,8 +1139,8 @@ class EventHandlers:
              total_hits, latency_ms}
 
         Notes:
-            - rank 是 bm25 分数，越小越相关；按 rank 升序返回
-            - snippet 是 FTS5 高亮片段（默认 <mark>...</mark>）
+            - rank 越小越相关：smart 为负的综合分（命中位置 × 时间系数），raw 为 bm25
+            - snippet 是命中附近的片段，命中处用 <mark>...</mark> 标出
             - 仅覆盖已 dual-written 的邮件；历史未 backfill 的邮件不会出现在结果里
             - smart 模式自动处理 unicode61 chunk-level token 命不中的洞,
               中文 query '产品' 自动转 '(产品* OR (产* AND 品*))' 等；

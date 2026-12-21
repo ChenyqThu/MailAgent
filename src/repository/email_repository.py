@@ -51,10 +51,6 @@ from src.repository.email_contacts import (  # noqa: F401
 from src.repository.email_models import (  # noqa: F401
     _FTS5_OPERATORS,
     _IN_CHUNK_SIZE,
-    _RRF_FETCH_MAX,
-    _RRF_FETCH_MIN_EXTRA,
-    _RRF_FETCH_MULTIPLIER,
-    _RRF_K,
     AttachmentPayload,
     AttachmentRecord,
     AttachmentSearchHit,
@@ -70,16 +66,12 @@ from src.repository.email_models import (  # noqa: F401
     ThreadAttachmentRecord,
     ThreadMember,
     _ContactCandidate,
-    _MergedCandidate,
-    _SearchLane,
     _TermRoute,
     _count_cjk_chars,
     _is_simple_natural_query,
     _quote_fts_token,
     _route_text_term,
     _wrap_token_cjk_aware,
-    build_search_plan,
-    build_trigram_snippet_expr,
     smart_query_transform,
 )
 from src.repository.email_search_fts import _EmailSearchFtsMixin

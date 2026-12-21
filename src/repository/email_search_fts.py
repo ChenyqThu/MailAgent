@@ -1,37 +1,58 @@
-"""Unified FTS5, RRF fusion, and coverage search mixin for EmailRepository."""
+"""Full-text search, ranking, and coverage mixin for EmailRepository."""
 
 from __future__ import annotations
 
 import sqlite3
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
 from loguru import logger
 
 from src.repository.email_models import (
-    _RRF_FETCH_MAX,
-    _RRF_FETCH_MIN_EXTRA,
-    _RRF_FETCH_MULTIPLIER,
-    _RRF_K,
+    _IN_CHUNK_SIZE,
+    EmailCandidate,
     EmailSearchHit,
     EmailSearchResult,
-    _MergedCandidate,
-    _SearchLane,
     _count_cjk_chars,
-    _quote_fts_token,
-    smart_query_transform,
 )
 from src.repository.search_query import (
     FilterPredicate,
     ParsedSearchQuery,
     build_structured_filter_predicates,
+    coerce_timestamp,
+    escape_like_value,
     parse_search_query,
 )
+from src.repository.search_units import (
+    EMAIL_ATTACHMENT_INDEX,
+    EMAIL_BODY_INDEX,
+    TextUnit,
+    compile_alternatives,
+    compile_text_units,
+    positive_words,
+    raise_if_interrupted,
+)
+from src.search.ranking import composite_score
+from src.search.snippet import Highlighter, build_snippet, to_marked
+
+
+@dataclass
+class _TextMatches:
+    """全文命中结果，全部按邮件编号索引。"""
+
+    #: 命中位置，取值见 ``src.search.ranking.BASE_SCORES``。
+    matched: dict[int, str] = field(default_factory=dict)
+    relevance: dict[int, float] = field(default_factory=dict)
+    #: 最能代表命中的附件编号。
+    attachments: dict[int, int] = field(default_factory=dict)
+    #: 至少有一个单元命中了邮件本身（标题、发件人或正文）。
+    in_body: set[int] = field(default_factory=set)
 
 
 class _EmailSearchFtsMixin:
-    """Public search entrypoints and FTS5/RRF search pipeline for EmailRepository."""
+    """Public search entrypoints and ranking pipeline for EmailRepository."""
 
     def search_email_bodies(
         self,
@@ -168,9 +189,8 @@ class _EmailSearchFtsMixin:
     ) -> EmailSearchResult:
         """搜索正文并返回调用方需要透传的 meta。
 
-        ``mode='raw'`` 保持 FTS5 query 原样下放；``mode='smart'`` 先解析
-        Search Query DSL v1。纯文本 query 命中 fast-path，继续走旧 smart
-        transform + raw 查询路径，确保存量行为不变。
+        ``mode='raw'`` 保持 FTS5 query 原样下放，按 bm25 排序；``mode='smart'`` 先解析
+        Search Query DSL v1，再按综合分排序（见 ``src/search/ranking.py``）。
         """
         if not query or not query.strip():
             return EmailSearchResult([], query, [])
@@ -204,74 +224,47 @@ class _EmailSearchFtsMixin:
             now=now,
             tz_offset_minutes=tz_offset_minutes,
         )
-        if parsed.is_plain_passthrough:
-            # T7: flag=True 且裸全文 query 含 CJK → 走 trigram 路由 (CJK 子串增强)。
-            # flag=False 或纯非 CJK → 落入下面老 unicode61 fast-path (逐字节零回归)。
-            if self.trigram_enabled and _count_cjk_chars(query) > 0:
-                trigram_result = self._search_email_bodies_trigram(
-                    query,
-                    parsed=parsed,
-                    limit=probe,
-                    mailbox=mailbox,
-                    since_date=since_date,
-                    until_date=until_date,
-                    now=now,
-                    tz_offset_minutes=tz_offset_minutes,
-                    matter_id=matter_id,
-                )
-                if trigram_result is not None:
-                    return self._finalize_search(
-                        trigram_result.hits,
-                        trigram_result.transformed_query,
-                        trigram_result.parse_warnings,
-                        limit,
-                    )
-            transformed = smart_query_transform(query)
-            structured_filters, structured_warnings = build_structured_filter_predicates(
-                mailbox=mailbox,
-                since_date=since_date,
-                until_date=until_date,
-                now=now,
-                tz_offset_minutes=tz_offset_minutes,
-            )
-            self._append_matter_filter(structured_filters, matter_id)
-            if transformed != query:
-                logger.debug(
-                    f"search_email_bodies_smart: query={query!r} → "
-                    f"transformed={transformed!r}"
-                )
-            hits = self._search_email_bodies_fused(
-                body_fts_expr=transformed,
-                attachment_fts_expr=transformed,
-                metadata_predicates=structured_filters,
-                neg_body_fts_expr="",
-                neg_attachment_fts_expr="",
-                attachment_body_gate_expr="",
-                sort=None,
-                limit=probe,
-                query_for_log=transformed,
-                # PR4: 仅 plain fast-path 传原始 query → fused 内启用整 query trigram
-                # 双 lane (union-only); parsed 路径不传 → 逐字节不变。
-                plain_query=query,
-            )
-            return self._finalize_search(
-                hits,
-                transformed,
-                [*parsed.warnings, *structured_warnings],
-                limit,
-            )
-
-        hits, transformed = self._search_email_bodies_parsed(
-            parsed,
-            limit=probe,
+        filters, structured_warnings = build_structured_filter_predicates(
             mailbox=mailbox,
             since_date=since_date,
             until_date=until_date,
             now=now,
             tz_offset_minutes=tz_offset_minutes,
-            matter_id=matter_id,
         )
-        return self._finalize_search(hits, transformed, parsed.warnings, limit)
+        self._append_matter_filter(filters, matter_id)
+        warnings = [*parsed.warnings, *self.short_term_warnings(parsed), *structured_warnings]
+        units = self.compile_email_units(parsed)
+        if units:
+            conn = self._connect()
+            try:
+                candidates = self.rank_email_candidates(
+                    conn,
+                    parsed,
+                    extra_filters=filters,
+                    now=(
+                        None
+                        if parsed.has_date_condition or since_date or until_date
+                        else coerce_timestamp(now, tz_offset_minutes)
+                    ),
+                )
+                hits = self._candidates_to_hits(
+                    conn, candidates[:limit], Highlighter(positive_words(parsed))
+                )
+            finally:
+                conn.close()
+            return EmailSearchResult(
+                hits,
+                units[0].unicode or query,
+                warnings,
+                has_more=len(candidates) > limit,
+            )
+        if parsed.is_plain_passthrough:
+            # 只剩单字中文，没有可查的词。
+            return EmailSearchResult([], query, warnings)
+        hits, transformed = self._search_emails_without_terms(
+            parsed, extra_filters=filters, limit=probe
+        )
+        return self._finalize_search(hits, transformed, warnings, limit)
 
     @staticmethod
     def _finalize_search(
@@ -348,150 +341,50 @@ class _EmailSearchFtsMixin:
 
         return self._execute_email_search(sql, params, query)
 
-    def _search_email_bodies_parsed(
+    def _search_emails_without_terms(
         self,
         parsed: ParsedSearchQuery,
         *,
+        extra_filters: list[FilterPredicate],
         limit: int,
-        mailbox: Optional[str],
-        since_date: Optional[str],
-        until_date: Optional[str],
-        now: Optional[str],
-        tz_offset_minutes: Optional[int],
-        matter_id: Optional[int] = None,
     ) -> tuple[list[EmailSearchHit], str]:
-        fts_expr = self._build_positive_fts_expr(parsed)
-        neg_fts_expr = self._build_negative_fts_expr(parsed)
-        # T8: 收件人列 term (to~:/cc~:/from~:) 编译成 email_recipient_fts 的 IN-子查询谓词。
-        recipient_predicates = self._build_recipient_predicates(parsed)
-        # P5: trigram_enabled 时, parsed 路径里的裸 CJK 词编译成 trigram IN/NOT-IN 谓词
-        # (与 from:/is:/date 等过滤 AND); 同步收 1 字 CJK 拦截 warning。flag=False → 空。
-        cjk_trigram_predicates: list[FilterPredicate] = []
-        if self.trigram_enabled:
-            cjk_trigram_predicates = self._build_cjk_trigram_predicates(parsed)
-            parsed.warnings.extend(self._collect_cjk_term_warnings(parsed))
-        # D1-D3: attachment: 内容检索谓词 (恒建, flag-aware 路由在 predicate 内部;
-        # 1 字 CJK 拦截 warning 仅 trigram-on 收集, 与裸 CJK 词一致)。
-        attachment_content_predicates = self._build_attachment_content_predicates(parsed)
-        if self.trigram_enabled:
-            parsed.warnings.extend(self._collect_attachment_term_warnings(parsed))
-        # 排名用的正向收件人 MATCH 表达式 (recipient-only 路径用)。
-        positive_recipient_expr = self._build_positive_recipient_fts_expr(parsed)
-        filters, structured_warnings = build_structured_filter_predicates(
-            mailbox=mailbox,
-            since_date=since_date,
-            until_date=until_date,
-            now=now,
-            tz_offset_minutes=tz_offset_minutes,
-        )
-        self._append_matter_filter(filters, matter_id)
-        parsed.warnings.extend(structured_warnings)
-
-        predicates: list[FilterPredicate] = [
-            *parsed.filters,
-            *self._compile_or_filter_groups(parsed.or_filter_groups),
-            *filters,
-            *recipient_predicates,
-            *cjk_trigram_predicates,
-            *attachment_content_predicates,
-        ]
-        predicates.extend(
-            FilterPredicate(f"NOT ({predicate.sql})", predicate.params)
-            for predicate in parsed.neg_filters
-        )
-
-        if not fts_expr and not neg_fts_expr and not predicates:
+        """没有正文搜索词的查询：收件人列词按匹配度排，其余按时间排。"""
+        predicates = [*self._build_constraint_predicates(parsed), *extra_filters]
+        if not predicates:
             return [], parsed.original_query
-
-        params: list = []
-        if fts_expr:
-            hits = self._search_email_bodies_fused(
-                body_fts_expr=fts_expr,
-                attachment_fts_expr=self._build_attachment_positive_fts_expr(parsed),
-                metadata_predicates=predicates,
-                neg_body_fts_expr=neg_fts_expr,
-                neg_attachment_fts_expr=self._build_attachment_negative_fts_expr(parsed),
-                attachment_body_gate_expr=self._build_attachment_body_gate_expr(parsed),
-                sort=parsed.sort,
-                limit=limit,
-                query_for_log=fts_expr,
-            )
-            return hits, fts_expr
-        elif positive_recipient_expr and parsed.sort not in ("date", "oldest"):
-            # T8 recipient-only 路径: 无正文裸词/列词, 但有正向收件人列 term → 直接查
-            # email_recipient_fts MATCH 取 bm25 排名 (recipient 命中相关度)。
-            # sort:date / sort:oldest 仍走下面纯过滤分支按时间排 (与 body 路径语义一致)。
-            # 排名用的那条正向收件人谓词不再重复进 metadata filter (避免双查)，
-            # 但其余 recipient 谓词 (负向 / 多余正向组) + 结构化谓词仍作 AND 过滤。
-            other_predicates = [
-                *parsed.filters,
-                *self._compile_or_filter_groups(parsed.or_filter_groups),
-                *filters,
-                # P5: 收件人排名路径里裸 CJK 词的 trigram 约束仍要 AND (如 to~:alice 评审)。
-                *cjk_trigram_predicates,
-                # D1-D3: attachment: 谓词在收件人排名路径也要 AND (如 to~:alice attachment:x)。
-                *attachment_content_predicates,
-            ]
-            other_predicates.extend(
-                FilterPredicate(f"NOT ({predicate.sql})", predicate.params)
-                for predicate in parsed.neg_filters
-            )
-            # 负向收件人 term 仍要 AND 过滤掉。
-            for term in parsed.neg_fts_terms:
-                if not self._is_recipient_term(term):
-                    continue
-                neg_expr = self._recipient_match_expr(term)
-                if neg_expr:
-                    other_predicates.append(FilterPredicate(
-                        "m.internal_id NOT IN (SELECT rowid FROM email_recipient_fts "
-                        "WHERE email_recipient_fts MATCH ?)",
-                        (neg_expr,),
-                    ))
+        recipient_expr = self._build_positive_recipient_fts_expr(parsed)
+        if recipient_expr and parsed.sort not in ("date", "oldest"):
             hits = self._search_recipient_fts_ranked(
-                recipient_fts_expr=positive_recipient_expr,
-                metadata_predicates=other_predicates,
-                neg_body_fts_expr=neg_fts_expr,
+                recipient_fts_expr=recipient_expr,
+                metadata_predicates=predicates,
                 limit=limit,
-                query_for_log=positive_recipient_expr,
+                query_for_log=recipient_expr,
             )
-            return hits, positive_recipient_expr
-        else:
-            sql = """
-                SELECT m.internal_id,
-                       COALESCE(m.subject, '')        AS subject,
-                       COALESCE(m.sender, '')         AS sender,
-                       m.date_received,
-                       m.mailbox,
-                       m.notion_page_id,
-                       ''                             AS snippet,
-                       0.0                            AS rank__AI_SELECT__
-                  FROM email_metadata m__AI_JOIN__
-                 WHERE 1 = 1
+            return hits, recipient_expr
+        params: list = []
+        sql = self._append_metadata_predicates(
             """
-            order_by = " ORDER BY datetime(m.date_received) DESC LIMIT ?"
-
-        for predicate in predicates:
-            sql += f" AND ({predicate.sql})"
-            params.extend(predicate.params)
-        if neg_fts_expr:
-            sql += (
-                " AND m.internal_id NOT IN ("
-                "SELECT rowid FROM email_body_fts WHERE email_body_fts MATCH ?)"
-            )
-            params.append(neg_fts_expr)
-        # T2: sort 覆盖。默认 order_by 已按"有 fts→相关度 / 纯过滤→时间倒序"设定。
-        if parsed.sort == "date":
-            order_by = " ORDER BY datetime(m.date_received) DESC LIMIT ?"
-        elif parsed.sort == "oldest":
-            order_by = " ORDER BY datetime(m.date_received) ASC LIMIT ?"
-        elif parsed.sort == "relevance" and not fts_expr:
-            order_by = " ORDER BY datetime(m.date_received) DESC LIMIT ?"
-        sql += order_by
+            SELECT m.internal_id,
+                   COALESCE(m.subject, '')        AS subject,
+                   COALESCE(m.sender, '')         AS sender,
+                   m.date_received,
+                   m.mailbox,
+                   m.notion_page_id,
+                   ''                             AS snippet,
+                   0.0                            AS rank__AI_SELECT__
+              FROM email_metadata m__AI_JOIN__
+             WHERE 1 = 1
+            """,
+            params,
+            predicates,
+        )
+        direction = "ASC" if parsed.sort == "oldest" else "DESC"
+        sql += f" ORDER BY datetime(m.date_received) {direction} LIMIT ?"
         params.append(limit)
-
-        query_for_log = fts_expr or parsed.original_query
-        transformed_query = fts_expr if fts_expr else parsed.original_query
-        return self._execute_email_search(sql, params, query_for_log), transformed_query
+        return (
+            self._execute_email_search(sql, params, parsed.original_query),
+            parsed.original_query,
+        )
 
     def _execute_email_search(
         self,
@@ -545,178 +438,277 @@ class _EmailSearchFtsMixin:
         finally:
             conn.close()
 
-    def _search_email_bodies_fused(
-        self,
-        *,
-        body_fts_expr: str,
-        attachment_fts_expr: str,
-        metadata_predicates: list[FilterPredicate],
-        neg_body_fts_expr: str,
-        neg_attachment_fts_expr: str,
-        attachment_body_gate_expr: str,
-        sort: Optional[str],
-        limit: int,
-        query_for_log: str,
-        plain_query: Optional[str] = None,
-    ) -> list[EmailSearchHit]:
-        """Search body + attachment FTS and merge by email-level RRF.
-
-        两个候选源注册成单组 (并集语义) 的行级 lane, 交由 ``_merge_lane_groups`` 单点
-        RRF 合并 (行级 lane 的 metadata 谓词已内联在 lane SQL)。lane 注册顺序
-        = payload 优先级: 正文+附件同时命中时 source='body'、保留正文 snippet。
-
-        PR4 (1a 纯英文子串 + 1f 文件名): ``plain_query`` 非 None (仅 plain fast-path
-        传入; parsed 路径恒 None → 逐字节不变) 且 master trigram flag + latin flag
-        均开时, 组内**union-only 追加**两条 id 级 lane (只增召回不减, AND 语义零变化):
-          - body-trigram-whole: 整 query (>=3 字符) 经 _quote_fts_token 短语 MATCH
-            email_body_fts_trigram —— 单词 query 获得子串模糊 (Omad→Omada), 多词
-            query 获得相邻短语子串。**不做 per-term AND 重组** (会改英文多词旧语义)。
-          - attachment-trigram-whole: 同短语 MATCH email_attachment_fts_trigram
-            (英文附件文本/文件名子串可搜)。
-        id 级 lane 无内联谓词 → 混入时合并点补统一 metadata 后置过滤 (对行级 lane id
-        幂等)。None-row 候选 (仅新 lane 命中) 走 ``_materialize_id_candidates`` 物化
-        (PR1 验收 LOW#1 的 None-row 分支)。plain fast-path 的 neg/gate expr 恒空,
-        id 级 lane 无需负向过滤。
-
-        ``rank`` on the returned ``EmailSearchHit`` is ``-rrf_score`` so existing
-        callers that treat lower scores as more relevant keep the same ordering
-        intuition even though the underlying score is no longer raw bm25.
-        """
-        if not body_fts_expr or limit <= 0:
-            return []
-
-        candidate_limit = self._rrf_candidate_limit(limit)
-        conn = self._connect()
-        try:
-            body_rows = self._fetch_body_fts_rows(
-                conn,
-                fts_expr=body_fts_expr,
-                metadata_predicates=metadata_predicates,
-                neg_body_fts_expr=neg_body_fts_expr,
-                sort=sort,
-                limit=candidate_limit,
-                query_for_log=query_for_log,
-            )
-            lanes = [_SearchLane("body-unicode", self._rows_to_lane_entries(body_rows))]
-            if attachment_fts_expr:
-                attachment_rows = self._fetch_attachment_fts_rows(
-                    conn,
-                    fts_expr=attachment_fts_expr,
-                    metadata_predicates=metadata_predicates,
-                    neg_body_fts_expr=neg_body_fts_expr,
-                    neg_attachment_fts_expr=neg_attachment_fts_expr,
-                    body_gate_fts_expr=attachment_body_gate_expr,
-                    sort=sort,
-                    limit=candidate_limit,
-                    query_for_log=attachment_fts_expr,
-                )
-                lanes.append(_SearchLane(
-                    "attachment-unicode",
-                    self._rows_to_lane_entries(attachment_rows),
-                ))
-
-            # PR4: plain fast-path 的整 query trigram 双 lane (union-only 追加)。
-            whole_expr = ""
-            body_trigram_id_set: set[int] = set()
-            attachment_info: dict[int, tuple[int, str]] = {}
-            id_lane_added = False
-            if (
-                plain_query is not None
-                and self.trigram_enabled
-                and self.latin_trigram_enabled
-            ):
-                stripped = plain_query.strip()
-                if len(stripped) >= 3:
-                    whole_expr = _quote_fts_token(stripped)
-                    body_trigram_ids = self._fts_match_ids(
-                        conn,
-                        "email_body_fts_trigram",
-                        whole_expr,
-                        query_for_log=stripped,
-                    )
-                    if body_trigram_ids:
-                        lanes.append(_SearchLane(
-                            "body-trigram-whole",
-                            [(iid, None) for iid in body_trigram_ids],
-                        ))
-                        body_trigram_id_set = set(body_trigram_ids)
-                        id_lane_added = True
-                    attachment_entries = self._attachment_trigram_match_entries(
-                        conn, whole_expr, query_for_log=stripped
-                    )
-                    if attachment_entries:
-                        lanes.append(_SearchLane(
-                            "attachment-trigram-whole",
-                            [(iid, None) for iid, _, _ in attachment_entries],
-                        ))
-                        for iid, att_id, filename in attachment_entries:
-                            attachment_info.setdefault(iid, (att_id, filename))
-                        id_lane_added = True
-
-            merged = self._merge_lane_groups(
-                conn,
-                [lanes],
-                # id 级 lane 无内联谓词 → 混入时补统一后置过滤 (行级 lane id 幂等);
-                # 纯行级 (旧形态) 不传 → 与 PR1 行为逐字节一致。
-                post_filter_predicates=(
-                    metadata_predicates if id_lane_added else None
-                ),
-                sort=sort,
-                limit=limit,
-            )
-            # LOW#1: 行级候选走 _merged_row_to_hit; None-row 候选 (仅 id 级 lane 命中)
-            # 批量补查 metadata 物化 (source/filename/snippet 见 materializer doc)。
-            none_candidates = [c for c in merged if c.row is None]
-            materialized = self._materialize_id_candidates(
-                conn,
-                none_candidates,
-                snippet_expr=whole_expr,
-                body_hit_ids=body_trigram_id_set,
-                attachment_info=attachment_info,
-            )
-            payloads = self._hydrate_lane_rows(
-                conn,
-                [c.row for c in merged if c.row is not None],
-                body_fts_expr=body_fts_expr,
-                attachment_fts_expr=attachment_fts_expr,
-            )
-            hits: list[EmailSearchHit] = []
-            for candidate in merged:
-                if candidate.row is not None:
-                    hits.append(
-                        self._merged_row_to_hit(
-                            candidate, payloads[candidate.internal_id]
-                        )
-                    )
-                    continue
-                hit = materialized.get(candidate.internal_id)
-                if hit is not None:
-                    hits.append(hit)
-            return hits
-        finally:
-            conn.close()
-
-    @staticmethod
-    def _rows_to_lane_entries(
-        rows: list[sqlite3.Row],
-    ) -> list[tuple[int, Optional[sqlite3.Row]]]:
-        """行级 lane 的候选构造: SQL 已按相关度排好序, 原序进 lane。"""
-        return [(int(r["internal_id"]), r) for r in rows]
-
-    @staticmethod
-    def _rrf_candidate_limit(limit: int) -> int:
-        return min(
-            max(limit * _RRF_FETCH_MULTIPLIER, limit + _RRF_FETCH_MIN_EXTRA),
-            _RRF_FETCH_MAX,
+    def compile_email_units(self, parsed: ParsedSearchQuery) -> list[TextUnit]:
+        return compile_text_units(
+            parsed,
+            trigram=self.trigram_enabled,
+            latin_trigram=self.latin_trigram_enabled,
         )
 
+    def short_term_warnings(self, parsed: ParsedSearchQuery) -> list[str]:
+        """单字中文不参与检索，逐个给出 warning；整词索引模式下不拦截。"""
+        if not self.trigram_enabled:
+            return []
+        return [
+            *self._collect_cjk_term_warnings(parsed),
+            *self._collect_attachment_term_warnings(parsed),
+        ]
+
+    def rank_email_candidates(
+        self,
+        conn: sqlite3.Connection,
+        parsed: ParsedSearchQuery,
+        *,
+        extra_filters: list[FilterPredicate],
+        now: Optional[float],
+    ) -> list[EmailCandidate]:
+        """满足全部条件的邮件，已按 ``parsed.sort`` 或综合分排好序，不截断。
+
+        ``now=None`` 表示不按时间衰减。没有搜索词时返回满足条件的全部邮件，按时间倒序。
+        """
+        units = self.compile_email_units(parsed)
+        predicates = [*self._build_constraint_predicates(parsed), *extra_filters]
+        matches = _TextMatches()
+        if units:
+            matches = self._match_email_units(conn, parsed, units)
+            if not matches.matched:
+                return []
+        dates = self._load_candidate_dates(
+            conn, list(matches.matched) if units else None, predicates
+        )
+        candidates = [
+            EmailCandidate(
+                internal_id=iid,
+                score=composite_score(
+                    matches.matched.get(iid, "body"),
+                    matches.relevance.get(iid, 0.0),
+                    timestamp,
+                    now,
+                ),
+                matched=matches.matched.get(iid, "body"),
+                timestamp=timestamp,
+                attachment_id=matches.attachments.get(iid),
+                in_body=not units or iid in matches.in_body,
+            )
+            for iid, timestamp in dates.items()
+        ]
+        if parsed.sort == "oldest":
+            candidates.sort(
+                key=lambda c: (
+                    c.timestamp if c.timestamp is not None else float("inf"), -c.score
+                )
+            )
+        elif parsed.sort == "date" or not units:
+            candidates.sort(key=lambda c: (c.timestamp or 0.0, c.score), reverse=True)
+        else:
+            candidates.sort(key=lambda c: (c.score, c.timestamp or 0.0), reverse=True)
+        return candidates
+
+    def _match_email_units(
+        self,
+        conn: sqlite3.Connection,
+        parsed: ParsedSearchQuery,
+        units: list[TextUnit],
+    ) -> _TextMatches:
+        """求每封邮件的命中位置：最靠前的那一档，使得所有单元都能在该档及之前命中。"""
+        bigram_ready = self._bigram_index_ready()
+        excluded: set[int] = set()
+        for term in parsed.neg_fts_terms:
+            if term.column is None:
+                unit = compile_alternatives([term], latin_trigram=False)
+                excluded.update(
+                    EMAIL_ATTACHMENT_INDEX.match(conn, unit, bigram_ready=bigram_ready)
+                )
+
+        result = _TextMatches()
+        tiers: list[set[int]] = []
+        for unit in units:
+            body = EMAIL_BODY_INDEX.match(
+                conn, unit, ranked=True, bigram_ready=bigram_ready
+            )
+            title = EMAIL_BODY_INDEX.match(
+                conn, unit, columns=("subject",), bigram_ready=bigram_ready
+            )
+            who = EMAIL_BODY_INDEX.match(
+                conn, unit, columns=("subject", "sender"), bigram_ready=bigram_ready
+            )
+            filenames: dict[int, float] = {}
+            attachments: dict[int, float] = {}
+            if not unit.column_scoped:
+                filenames = EMAIL_ATTACHMENT_INDEX.match(
+                    conn, unit, columns=("filename",), bigram_ready=bigram_ready
+                )
+                attachments = EMAIL_ATTACHMENT_INDEX.match(
+                    conn, unit, ranked=True, bigram_ready=bigram_ready
+                )
+            owners = self._attachment_owners(conn, [*filenames, *attachments])
+            named: set[int] = set()
+            texts: dict[int, float] = {}
+            for source in (
+                filenames, sorted(attachments, key=attachments.__getitem__, reverse=True)
+            ):
+                for attachment_id in source:
+                    iid = owners.get(attachment_id)
+                    if iid is None or attachment_id in excluded:
+                        continue
+                    result.attachments.setdefault(iid, attachment_id)
+                    texts.setdefault(iid, attachments.get(attachment_id, 0.0))
+                    if attachment_id in filenames:
+                        named.add(iid)
+
+            levels = [set(title)]
+            levels.append(levels[-1] | who.keys() | self._sender_name_ids(conn, unit))
+            levels.append(levels[-1] | named)
+            levels.append(levels[-1] | body.keys())
+            levels.append(levels[-1] | texts.keys())
+            tiers = [a & b for a, b in zip(tiers, levels)] if tiers else levels
+            if not tiers[-1]:
+                return _TextMatches()
+            result.in_body.update(levels[1], body)
+            for iid in tiers[-1]:
+                score = body.get(iid) or texts.get(iid, 0.0)
+                result.relevance[iid] = (
+                    result.relevance.get(iid, 0.0) + score / len(units)
+                )
+        for name, ids in zip(("title", "who", "filename", "body", "attachment"), tiers):
+            for iid in ids:
+                result.matched.setdefault(iid, name)
+        return result
+
     @staticmethod
-    def _fts_branch_order_by(sort: Optional[str]) -> str:
-        if sort == "date":
-            return "datetime(m.date_received) DESC"
-        if sort == "oldest":
-            return "datetime(m.date_received) ASC"
-        return "rank ASC, datetime(m.date_received) DESC"
+    def _sender_name_ids(conn: sqlite3.Connection, unit: TextUnit) -> set[int]:
+        """发件人姓名单独存放，正文索引里只有地址。"""
+        usable = [
+            words
+            for words in unit.words
+            if all(len(w) >= 3 or _count_cjk_chars(w) for w in words)
+        ]
+        if not usable:
+            return set()
+        where = " OR ".join(
+            "(" + " AND ".join("sender_name LIKE ? ESCAPE '\\'" for _ in words) + ")"
+            for words in usable
+        )
+        rows = conn.execute(
+            f"SELECT internal_id FROM email_metadata WHERE {where}",
+            [f"%{escape_like_value(w)}%" for words in usable for w in words],
+        )
+        return {row[0] for row in rows}
+
+    @classmethod
+    def _attachment_owners(
+        cls, conn: sqlite3.Connection, attachment_ids: list[int]
+    ) -> dict[int, int]:
+        """附件编号 → 邮件编号。"""
+        owners: dict[int, int] = {}
+        for chunk in cls._chunk_ids(list(dict.fromkeys(attachment_ids))):
+            marks = ",".join("?" for _ in chunk)
+            owners.update(
+                conn.execute(
+                    f"SELECT id, internal_id FROM email_attachment WHERE id IN ({marks})",
+                    chunk,
+                ).fetchall()
+            )
+        return owners
+
+    @classmethod
+    def _load_candidate_dates(
+        cls,
+        conn: sqlite3.Connection,
+        ids: Optional[list[int]],
+        predicates: list[FilterPredicate],
+    ) -> dict[int, Optional[float]]:
+        """满足条件的候选及其收件时间戳；``ids=None`` 表示不限定候选。"""
+        params: list = []
+        sql = cls._append_metadata_predicates(
+            "SELECT m.internal_id, CAST(strftime('%s', m.date_received) AS INTEGER) "
+            "FROM email_metadata m WHERE 1 = 1",
+            params,
+            predicates,
+        )
+        wanted = None if ids is None else set(ids)
+        if ids is not None and len(ids) <= _IN_CHUNK_SIZE:
+            sql += f" AND m.internal_id IN ({','.join('?' for _ in ids)})"
+            params.extend(ids)
+        try:
+            rows = conn.execute(sql, params).fetchall()
+        except sqlite3.OperationalError as e:
+            raise_if_interrupted(e)
+            # 条件无法执行时宁可返回空，不能当作没有这个条件。
+            logger.warning(f"search_email_bodies: filter failed: {e}")
+            return {}
+        return {iid: ts for iid, ts in rows if wanted is None or iid in wanted}
+
+    def load_email_texts(
+        self, conn: sqlite3.Connection, candidates: list[EmailCandidate]
+    ) -> dict[int, tuple[Optional[str], Optional[str]]]:
+        """生成片段用的原文：编号 → (附件名, 文本)。只命中附件的取附件内容，其余取正文。"""
+        texts: dict[int, tuple[Optional[str], Optional[str]]] = {}
+        body_ids = [c.internal_id for c in candidates if not c.from_attachment]
+        for chunk in self._chunk_ids(body_ids):
+            marks = ",".join("?" for _ in chunk)
+            for iid, body in conn.execute(
+                f"SELECT rowid, body_markdown FROM email_body_fts WHERE rowid IN ({marks})",
+                chunk,
+            ):
+                texts[iid] = (None, body)
+        owners = {c.attachment_id: c.internal_id for c in candidates if c.from_attachment}
+        for chunk in self._chunk_ids(list(owners)):
+            marks = ",".join("?" for _ in chunk)
+            for attachment_id, filename, text in conn.execute(
+                "SELECT a.id, COALESCE(a.filename, ''), f.text_content "
+                "FROM email_attachment a LEFT JOIN email_attachment_fts f ON f.rowid = a.id "
+                f"WHERE a.id IN ({marks})",
+                chunk,
+            ):
+                texts[owners[attachment_id]] = (filename, text)
+        return texts
+
+    def _candidates_to_hits(
+        self,
+        conn: sqlite3.Connection,
+        candidates: list[EmailCandidate],
+        highlighter: Highlighter,
+    ) -> list[EmailSearchHit]:
+        if not candidates:
+            return []
+        ai_select, ai_join = self._ai_fields_select_join(conn, meta_alias="m")
+        meta: dict[int, sqlite3.Row] = {}
+        for chunk in self._chunk_ids([c.internal_id for c in candidates]):
+            marks = ",".join("?" for _ in chunk)
+            for row in conn.execute(
+                f"""SELECT m.internal_id, COALESCE(m.subject, '') AS subject,
+                           COALESCE(m.sender, '') AS sender, m.date_received,
+                           m.mailbox, m.notion_page_id{ai_select}
+                      FROM email_metadata m{ai_join}
+                     WHERE m.internal_id IN ({marks})""",
+                chunk,
+            ):
+                meta[row["internal_id"]] = row
+        texts = self.load_email_texts(conn, candidates)
+        hits: list[EmailSearchHit] = []
+        for candidate in candidates:
+            row = meta[candidate.internal_id]
+            filename, text = texts.get(candidate.internal_id, (None, None))
+            page_id = row["notion_page_id"]
+            hits.append(EmailSearchHit(
+                internal_id=candidate.internal_id,
+                subject=row["subject"],
+                sender=row["sender"],
+                date_received=row["date_received"],
+                mailbox=row["mailbox"],
+                snippet=to_marked(build_snippet(text, highlighter)),
+                rank=-candidate.score,
+                notion_page_id=page_id,
+                notion_url=(
+                    f"https://www.notion.so/{page_id.replace('-', '')}" if page_id else None
+                ),
+                source="attachment" if candidate.from_attachment else "body",
+                filename=filename,
+                ai_priority=self._row_value(row, "priority_raw"),
+                lang=self._row_value(row, "lang_raw"),
+            ))
+        return hits
 
     @staticmethod
     def _append_metadata_predicates(
@@ -728,284 +720,6 @@ class _EmailSearchFtsMixin:
             sql += f" AND ({predicate.sql})"
             params.extend(predicate.params)
         return sql
-
-    def _fetch_body_fts_rows(
-        self,
-        conn: sqlite3.Connection,
-        *,
-        fts_expr: str,
-        metadata_predicates: list[FilterPredicate],
-        neg_body_fts_expr: str,
-        sort: Optional[str],
-        limit: int,
-        query_for_log: str,
-    ) -> list[sqlite3.Row]:
-        # 排序阶段不碰 snippet(): 它要读出并重新分词每一封命中的正文, 只给最终返回的几十封生成。
-        sql = """
-            SELECT m.internal_id,
-                   m.date_received,
-                   bm25(email_body_fts, 1.0, 5.0, 2.0) AS rank,
-                   'body' AS source,
-                   m.internal_id AS fts_rowid
-              FROM email_body_fts
-              JOIN email_metadata m ON m.internal_id = email_body_fts.rowid
-             WHERE email_body_fts MATCH ?
-        """
-        params: list = [fts_expr]
-        sql = self._append_metadata_predicates(sql, params, metadata_predicates)
-        if neg_body_fts_expr:
-            sql += (
-                " AND m.internal_id NOT IN ("
-                "SELECT rowid FROM email_body_fts WHERE email_body_fts MATCH ?)"
-            )
-            params.append(neg_body_fts_expr)
-        sql += f" ORDER BY {self._fts_branch_order_by(sort)} LIMIT ?"
-        params.append(limit)
-        try:
-            return conn.execute(sql, params).fetchall()
-        except sqlite3.OperationalError as e:
-            logger.warning(
-                f"search_email_bodies: invalid body FTS5 query {query_for_log!r}: {e}"
-            )
-            return []
-
-    def _fetch_attachment_fts_rows(
-        self,
-        conn: sqlite3.Connection,
-        *,
-        fts_expr: str,
-        metadata_predicates: list[FilterPredicate],
-        neg_body_fts_expr: str,
-        neg_attachment_fts_expr: str,
-        body_gate_fts_expr: str,
-        sort: Optional[str],
-        limit: int,
-        query_for_log: str,
-    ) -> list[sqlite3.Row]:
-        sql = """
-            SELECT m.internal_id,
-                   m.date_received,
-                   bm25(email_attachment_fts) AS rank,
-                   'attachment' AS source,
-                   a.id AS fts_rowid
-              FROM email_attachment_fts
-              JOIN email_attachment a ON a.id = email_attachment_fts.rowid
-              JOIN email_metadata m ON m.internal_id = a.internal_id
-             WHERE email_attachment_fts MATCH ?
-        """
-        params: list = [fts_expr]
-        sql = self._append_metadata_predicates(sql, params, metadata_predicates)
-        if body_gate_fts_expr:
-            sql += (
-                " AND m.internal_id IN ("
-                "SELECT rowid FROM email_body_fts WHERE email_body_fts MATCH ?)"
-            )
-            params.append(body_gate_fts_expr)
-        if neg_body_fts_expr:
-            sql += (
-                " AND m.internal_id NOT IN ("
-                "SELECT rowid FROM email_body_fts WHERE email_body_fts MATCH ?)"
-            )
-            params.append(neg_body_fts_expr)
-        if neg_attachment_fts_expr:
-            sql += (
-                " AND a.id NOT IN ("
-                "SELECT rowid FROM email_attachment_fts WHERE email_attachment_fts MATCH ?)"
-            )
-            params.append(neg_attachment_fts_expr)
-        sql += f" ORDER BY {self._fts_branch_order_by(sort)} LIMIT ?"
-        params.append(limit)
-        try:
-            return conn.execute(sql, params).fetchall()
-        except sqlite3.OperationalError as e:
-            logger.warning(
-                f"search_email_bodies: attachment FTS unavailable or invalid "
-                f"query {query_for_log!r}: {e}"
-            )
-            return []
-
-    def _merge_lane_groups(
-        self,
-        conn: sqlite3.Connection,
-        lane_groups: list[list[_SearchLane]],
-        *,
-        post_filter_predicates: Optional[list[FilterPredicate]] = None,
-        sort: Optional[str] = None,
-        limit: int,
-    ) -> list[_MergedCandidate]:
-        """plain 管线的单点 RRF 合并 + 统一 metadata 过滤 (组合语义见模块级 lane 注释)。
-
-        ① 组内并集 / 组间 AND 交集 → 最终候选集 (fused = 单组 body ∪ attachment;
-           trigram = term 间交集);
-        ② 后置 metadata 过滤: ``_filter_ids_by_metadata`` 分块 (NS-3), 仅 id 级 lane
-           路径需要 —— 行级 lane 谓词已内联 SQL, caller 传 None 跳过;
-        ③ RRF: 每个 lane 内按「候选集中的出现位置」计 1/(_RRF_K + pos) 跨 lane 求和
-           (非候选 id 不占位, 与旧 trigram 路径一致; 行级路径候选集 = 全部行, 与旧
-           fused 路径一致)。scores dict 插入顺序 = 首个 lane 的候选顺序 → (score,
-           date) 全等时排序稳定, tie-break 与两条旧路径一致;
-        ④ 排序 (sort=None → score DESC + date DESC; 'date'/'oldest' 覆盖) + 裁 top-limit。
-        """
-        group_id_sets: list[set[int]] = []
-        for lanes in lane_groups:
-            group_ids: set[int] = set()
-            for lane in lanes:
-                group_ids.update(iid for iid, _ in lane.entries)
-            if not group_ids:
-                # 任一 AND 组无候选 → 交集必空。
-                return []
-            group_id_sets.append(group_ids)
-        if not group_id_sets:
-            return []
-        eligible = set.intersection(*group_id_sets)
-        if not eligible:
-            return []
-
-        if post_filter_predicates:
-            eligible = self._filter_ids_by_metadata(
-                conn, eligible, post_filter_predicates
-            )
-            if not eligible:
-                return []
-
-        scores: dict[int, float] = {}
-        row_by_id: dict[int, sqlite3.Row] = {}
-        for lanes in lane_groups:
-            for lane in lanes:
-                pos = 0
-                seen: set[int] = set()
-                for iid, row in lane.entries:
-                    if iid not in eligible or iid in seen:
-                        continue
-                    seen.add(iid)
-                    pos += 1
-                    scores[iid] = scores.get(iid, 0.0) + 1.0 / (_RRF_K + pos)
-                    if row is not None and iid not in row_by_id:
-                        row_by_id[iid] = row
-
-        # 排序所需 date: 行级 lane 直接读 row; id 级 lane 统一补查 (分块, NS-3)。
-        # 缺 email_metadata 行的 id 得 None date (排序垫底), 仍占 top-limit 槽位,
-        # 由物化路径丢弃 —— 与旧 trigram 行为一致。
-        date_by_id: dict[int, Optional[str]] = {}
-        missing = [iid for iid in scores if iid not in row_by_id]
-        for chunk in self._chunk_ids(missing):
-            placeholders = ",".join("?" for _ in chunk)
-            rows = conn.execute(
-                f"SELECT internal_id, date_received FROM email_metadata "
-                f"WHERE internal_id IN ({placeholders})",
-                chunk,
-            ).fetchall()
-            for r in rows:
-                date_by_id[int(r["internal_id"])] = r["date_received"]
-
-        def date_of(iid: int) -> Optional[str]:
-            row = row_by_id.get(iid)
-            if row is not None:
-                return row["date_received"]
-            return date_by_id.get(iid)
-
-        candidates = list(scores.items())
-        if sort == "date":
-            candidates.sort(
-                key=lambda kv: (
-                    self.date_sort_value(date_of(kv[0]), oldest=False),
-                    kv[1],
-                ),
-                reverse=True,
-            )
-        elif sort == "oldest":
-            candidates.sort(
-                key=lambda kv: (
-                    self.date_sort_value(date_of(kv[0]), oldest=True),
-                    -kv[1],
-                )
-            )
-        else:
-            candidates.sort(
-                key=lambda kv: (
-                    kv[1],
-                    self.date_sort_value(date_of(kv[0]), oldest=False),
-                ),
-                reverse=True,
-            )
-
-        return [
-            _MergedCandidate(
-                internal_id=iid, rrf_score=score, row=row_by_id.get(iid)
-            )
-            for iid, score in candidates[:limit]
-        ]
-
-    def _hydrate_lane_rows(
-        self,
-        conn: sqlite3.Connection,
-        rows: list[sqlite3.Row],
-        *,
-        body_fts_expr: str,
-        attachment_fts_expr: str,
-    ) -> dict[int, sqlite3.Row]:
-        """给已裁到 top-limit 的行级候选补 metadata 投影与 snippet (按 internal_id 索引)。"""
-        ai_select, ai_join = self._ai_fields_select_join(conn, meta_alias="m")
-        out: dict[int, sqlite3.Row] = {}
-        for source, table, expr, from_sql, filename_sql in (
-            (
-                "body", "email_body_fts", body_fts_expr,
-                "JOIN email_metadata m ON m.internal_id = email_body_fts.rowid",
-                "NULL",
-            ),
-            (
-                "attachment", "email_attachment_fts", attachment_fts_expr,
-                "JOIN email_attachment a ON a.id = email_attachment_fts.rowid "
-                "JOIN email_metadata m ON m.internal_id = a.internal_id",
-                "COALESCE(a.filename, '')",
-            ),
-        ):
-            rowids = [int(r["fts_rowid"]) for r in rows if r["source"] == source]
-            for chunk in self._chunk_ids(rowids):
-                placeholders = ",".join("?" for _ in chunk)
-                for r in conn.execute(
-                    f"""SELECT m.internal_id,
-                               COALESCE(m.subject, '') AS subject,
-                               COALESCE(m.sender, '')  AS sender,
-                               m.date_received,
-                               m.mailbox,
-                               m.notion_page_id,
-                               snippet({table}, 0, '<mark>', '</mark>', '...', 16) AS snippet,
-                               '{source}' AS source,
-                               {filename_sql} AS filename{ai_select}
-                          FROM {table} {from_sql}{ai_join}
-                         WHERE {table} MATCH ? AND {table}.rowid IN ({placeholders})""",
-                    [expr, *chunk],
-                ).fetchall():
-                    out[int(r["internal_id"])] = r
-        return out
-
-    def _merged_row_to_hit(
-        self, candidate: _MergedCandidate, row: sqlite3.Row
-    ) -> EmailSearchHit:
-        """行级 lane 候选 + 补齐的投影 → EmailSearchHit (fused 路径物化)。"""
-        page_id = row["notion_page_id"]
-        notion_url = (
-            f"https://www.notion.so/{page_id.replace('-', '')}"
-            if page_id else None
-        )
-        source = row["source"]
-        return EmailSearchHit(
-            internal_id=candidate.internal_id,
-            subject=row["subject"],
-            sender=row["sender"],
-            date_received=row["date_received"],
-            mailbox=row["mailbox"],
-            snippet=row["snippet"] or "",
-            rank=-float(candidate.rrf_score),
-            notion_page_id=page_id,
-            notion_url=notion_url,
-            source=source,
-            filename=row["filename"] if source == "attachment" else None,
-            # MED-2: priority_raw/lang_raw 来自 email_metadata join (body/attachment 同邮件
-            # 一致), serve-api 出口映射成 wire enum。
-            ai_priority=self._row_value(row, "priority_raw"),
-            lang=self._row_value(row, "lang_raw"),
-        )
 
     @staticmethod
     def date_sort_value(value: Optional[str], *, oldest: bool) -> float:
@@ -1028,10 +742,7 @@ class _EmailSearchFtsMixin:
         since_date: Optional[str] = None,
         until_date: Optional[str] = None,
     ) -> list[EmailSearchHit]:
-        """Smart wrapper of search_email_bodies — Search Query DSL v1 + CJK-aware.
-
-        纯文本查询仍走旧 smart transform fast-path；含字段语法时由 parser 编译。
-        """
+        """Smart wrapper of search_email_bodies — Search Query DSL v1 + CJK-aware."""
         return self.search_email_bodies_with_meta(
             query,
             mode="smart",

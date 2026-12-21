@@ -68,6 +68,8 @@ class ParsedSearchQuery:
     warnings: list[str] = field(default_factory=list)
     is_plain_passthrough: bool = False
     sort: Optional[str] = None  # T2: 'relevance' | 'date' | 'oldest'（None=默认排序）
+    #: 查询里写了日期条件或年份：要找的是某个时间的内容，排序不再偏向近期。
+    has_date_condition: bool = False
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,10 @@ class _Unit:
 _FIELD_RE = re.compile(r"^([A-Za-z_]+~?):(.*)$")
 _DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _RELATIVE_RE = re.compile(r"^([1-9]\d*)([dwmy])$", re.IGNORECASE)
+
+_DATE_FIELDS = frozenset({"after", "before", "date", "newer_than", "older_than"})
+#: 独立的年份：``2024``、``2024年``、``2024-05``；型号和版本号里的数字不算。
+_YEAR_RE = re.compile(r"(?<![\w.])(?:19|20)\d{2}(?=年|$|\"|\s|[-/.]\d{1,2}(?!\d))")
 
 _FIELD_ALIASES: dict[str, str] = {
     "from": "from",
@@ -208,6 +214,7 @@ def parse_search_query(
             if unit is not None:
                 elements.append(unit)
 
+        parsed.has_date_condition = any(_mentions_date(token) for token in tokens)
         _apply_or_groups(elements, parsed)
         parsed.is_plain_passthrough = _is_plain_passthrough(parsed, saw_syntax)
         return parsed
@@ -246,6 +253,12 @@ def build_structured_filter_predicates(
         if pred is not None:
             predicates.append(pred)
     return predicates, warnings
+
+
+def coerce_timestamp(
+    now: Optional[datetime | str], tz_offset_minutes: Optional[int] = None
+) -> float:
+    return _coerce_now(now, _local_timezone(tz_offset_minutes)).timestamp()
 
 
 def escape_like_value(value: str) -> str:
@@ -295,6 +308,13 @@ def _is_registered_field_token(token: str) -> bool:
         or name == "sort"
         or name == "attachment"
     )
+
+
+def _mentions_date(token: str) -> bool:
+    match = _FIELD_RE.match(token.removeprefix("-"))
+    if match is not None:
+        return _FIELD_ALIASES.get(match.group(1).lower()) in _DATE_FIELDS
+    return _YEAR_RE.search(token) is not None
 
 
 def _parse_sort_token(token: str, warnings: list[str]) -> tuple[bool, Optional[str]]:

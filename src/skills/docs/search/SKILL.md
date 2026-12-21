@@ -14,6 +14,9 @@ Full-text search across email bodies and attachment text (SQLite FTS5).
 - `email_search {q, mailbox?, since?, until?, limit?, raw?}` — searches body + subject + sender.
   `q` supports a Gmail-style DSL: `from:`, `subject:`, `after:YYYY-MM-DD`, `has:attachment`,
   negation, `OR`. Returns `{items, total_indexed, total_matches, has_more, mode}`.
+  Default order: where the words matched (subject, then sender, attachment filename, body,
+  attachment text) weighted by recency; recency is ignored when `q` names a year or a date
+  condition. Add `sort:date` or `sort:oldest` to order by time only.
 - `attachment_search {q, ...}` — searches extracted text inside PDF/docx/pptx/xlsx attachments.
 
 ## Convergence signal

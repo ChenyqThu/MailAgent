@@ -756,24 +756,10 @@ class TestSearchHitAiFields:
         assert hit.ai_priority == "🟡 重要"  # labels_json fallback (主表列空)
 
 
-class TestFilterIdsByMetadataChunking:
-    """NS-3: 候选 id 集 IN(...) 分块 (>900) 不超 SQLite 参数上限 + 不丢任何 id (全召回)。
+class TestLoadCandidateDates:
+    """候选可能有数万个: 不超 SQLite 参数上限, 也不丢任何一个。"""
 
-    trigram 路径 per-term 全召回 (不截断) → 候选集可能数万 → IN(<all ids>) 会
-    OperationalError ('too many SQL variables')。_filter_ids_by_metadata 分块 union。
-    """
-
-    def test_chunked_filter_no_predicates_returns_all(
-        self, repo: EmailRepository, fresh_db: Path
-    ):
-        conn = repo._connect()
-        try:
-            ids = set(range(1, 2001))  # 2000 > 900*2 → 多块
-            assert repo._filter_ids_by_metadata(conn, ids, []) == ids
-        finally:
-            conn.close()
-
-    def test_chunked_filter_with_predicate_keeps_all_matches(
+    def test_filter_keeps_all_matches_and_only_candidates(
         self, repo: EmailRepository, fresh_db: Path
     ):
         from src.repository.search_query import build_structured_filter_predicates
@@ -781,7 +767,7 @@ class TestFilterIdsByMetadataChunking:
         conn = repo._connect()
         try:
             now = time.time()
-            for i in range(1, 1501):  # 1500 > 900 → 触发分块
+            for i in range(1, 1502):
                 conn.execute(
                     "INSERT INTO email_metadata (internal_id, sync_status, mailbox, "
                     "subject, sender, date_received, created_at, updated_at) "
@@ -790,12 +776,10 @@ class TestFilterIdsByMetadataChunking:
                      "s@x.com", "2026-05-15T10:00:00+08:00", now, now),
                 )
             conn.commit()
-            ids = set(range(1, 1501))
             filters, _ = build_structured_filter_predicates(mailbox="收件箱")
-            allowed = repo._filter_ids_by_metadata(conn, ids, filters)
-            # 收件箱 = 偶数 internal_id = 750 封, 跨块全召回, 一个不丢。
-            assert len(allowed) == 750
-            assert all(i % 2 == 0 for i in allowed)
+            for ids in (list(range(1, 1501)), list(range(1, 101))):
+                allowed = repo._load_candidate_dates(conn, ids, filters)
+                assert set(allowed) == {i for i in ids if i % 2 == 0}
         finally:
             conn.close()
 

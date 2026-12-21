@@ -216,8 +216,8 @@ class EmailBody(BaseModel):
 class SearchHit(BaseModel):
     """One FTS5 hit (email-search.schema.json search_hit). Alias: `SearchHit`.
 
-    `rank` is bm25 for raw/body-only paths or negative RRF for smart fused
-    body+attachment paths (smaller = more relevant). `snippet` carries <mark> highlight.
+    `rank` (smaller = more relevant) is the negative composite score in smart mode, bm25
+    in raw mode and for recipient-only queries. `snippet` carries <mark> highlight.
     `ai_priority` / `lang` come from a LEFT JOIN on llm_processing and may be
     null when unclassified.
     """

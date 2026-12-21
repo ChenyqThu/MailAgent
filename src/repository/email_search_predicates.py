@@ -8,10 +8,8 @@ from src.repository.cjk_bigram import is_pure_cjk_bigram
 from src.repository.email_models import (
     EmailSearchHit,
     _count_cjk_chars,
-    _is_simple_natural_query,
     _quote_fts_token,
     _route_text_term,
-    smart_query_transform,
 )
 from src.repository.search_query import (
     FilterPredicate,
@@ -19,6 +17,7 @@ from src.repository.search_query import (
     TextTerm,
     escape_like_value,
 )
+from src.repository.search_units import EMAIL_BODY_INDEX, term_fts_expr, term_fts_payload
 
 
 class _EmailSearchPredicatesMixin:
@@ -52,17 +51,10 @@ class _EmailSearchPredicatesMixin:
             and _count_cjk_chars(term.value) > 0
         )
 
-    #: body 列名 → 双字索引 (email_body_fts_cjk2) 里的同义列。
-    _CJK2_COLUMNS = {
-        "body_markdown": "body_bg", "subject": "subject_bg", "sender": "sender_bg",
-    }
-
     _cjk2_ready_memo = False
 
-    def _use_cjk2(self, value: str) -> bool:
-        """两字中文能否走双字索引 (存量回填完成后恒可用, 未完成时回退 LIKE)。"""
-        if not is_pure_cjk_bigram(value):
-            return False
+    def _bigram_index_ready(self) -> bool:
+        """双字索引是否可用 (存量回填完成后恒可用, 未完成时回退 LIKE)。"""
         if not self._cjk2_ready_memo:
             conn = self._connect()
             try:
@@ -72,6 +64,9 @@ class _EmailSearchPredicatesMixin:
             finally:
                 conn.close()
         return self._cjk2_ready_memo
+
+    def _use_cjk2(self, value: str) -> bool:
+        return is_pure_cjk_bigram(value) and self._bigram_index_ready()
 
     def _cjk_term_in_predicate(
         self, term: TextTerm, *, negate: bool
@@ -143,7 +138,7 @@ class _EmailSearchPredicatesMixin:
             return FilterPredicate(
                 f"m.internal_id {in_kw} (SELECT rowid FROM email_body_fts_cjk2 "
                 f"WHERE email_body_fts_cjk2 MATCH ?)",
-                (f"{self._CJK2_COLUMNS[col]} : {_quote_fts_token(route.trigram_core)}",),
+                (f"{EMAIL_BODY_INDEX.bigram_columns[col]} : {_quote_fts_token(route.trigram_core)}",),
             )
         like = f"%{escape_like_value(route.trigram_core)}%"
         return FilterPredicate(
@@ -166,115 +161,10 @@ class _EmailSearchPredicatesMixin:
             return self._column_cjk_term_predicate(term, negate=negate)
         return None
 
-    def _or_group_routes_cjk_trigram(self, group: list[TextTerm]) -> bool:
-        """正向全文 OR 组是否走 CJK trigram 路由 (1g)。
-
-        条件: 组内无收件人列 term (收件人 OR 组归 _build_recipient_predicates) 且至少
-        一个**裸** CJK 成员 (bare, column/column_table 均 None)。列级 CJK 成员
-        (``body:产品``) 不触发 OR 组路由 —— OR 组内的列词维持 unicode61 (标量列 term 的
-        1g 独立处理不下探到 OR 组内, 避免 OR 组混合列路由的复杂度)。
-        trigram_enabled 由 caller 保证。
-        """
-        if any(self._is_recipient_term(term) for term in group):
-            return False
-        return any(self._term_has_cjk(term) for term in group)
-
-    def _build_or_group_trigram_predicate(
-        self, group: list[TextTerm]
-    ) -> Optional[FilterPredicate]:
-        """含裸 CJK 成员的正向全文 OR 组 → 单条 ``(IN ... OR IN ...)`` AND 谓词 (1g)。
-
-        组员命中判定变宽 (子串) **只对裸 CJK 成员生效** (语义红线):
-          - 裸 CJK >=3 字成员 → 合进一条 ``email_body_fts_trigram MATCH '("a") OR ("b")'`` 子查询
-          - 裸 CJK =2 字成员 → 各自一条 trigram 表 ``(body/subject/sender LIKE '%词%')`` 子查询
-          - 其余成员 (拉丁裸词 / 列词) → 合进一条 ``email_body_fts MATCH`` unicode61 子查询 (语义不变)
-        三类子查询 SQL 级 ``OR`` 连接。整组由 caller 从 body MATCH 排除
-        (_build_positive_fts_expr), 镜像裸 CJK 词的 _exclude_from_body_match 机制。
-        1 字 CJK 成员被跳过 (整组仍按其余成员生效); 全部成员无召回 → None。
-        """
-        sql_parts: list[str] = []
-        params: list = []
-        trigram_match_phrases: list[str] = []
-        unicode_exprs: list[str] = []
-        for term in group:
-            if self._term_has_cjk(term):
-                route = _route_text_term(term.value)
-                if route.route == "too_short":
-                    continue
-                if route.trigram_mode == "match":
-                    trigram_match_phrases.append(_quote_fts_token(route.trigram_core))
-                elif self._use_cjk2(route.trigram_core):
-                    sql_parts.append(
-                        "m.internal_id IN (SELECT rowid FROM email_body_fts_cjk2 "
-                        "WHERE email_body_fts_cjk2 MATCH ?)"
-                    )
-                    params.append(_quote_fts_token(route.trigram_core))
-                else:  # 'like' (2 字 CJK)
-                    like = f"%{escape_like_value(route.trigram_core)}%"
-                    sql_parts.append(
-                        "m.internal_id IN (SELECT rowid FROM email_body_fts_trigram "
-                        "WHERE body_markdown LIKE ? ESCAPE '\\' "
-                        "OR subject LIKE ? ESCAPE '\\' "
-                        "OR sender LIKE ? ESCAPE '\\')"
-                    )
-                    params.extend([like, like, like])
-            else:
-                expr = self._text_term_to_fts(term)
-                if expr:
-                    unicode_exprs.append(expr)
-        if trigram_match_phrases:
-            match_expr = " OR ".join(f"({p})" for p in trigram_match_phrases)
-            sql_parts.append(
-                "m.internal_id IN (SELECT rowid FROM email_body_fts_trigram "
-                "WHERE email_body_fts_trigram MATCH ?)"
-            )
-            params.append(match_expr)
-        if unicode_exprs:
-            unicode_match = " OR ".join(f"({e})" for e in unicode_exprs)
-            sql_parts.append(
-                "m.internal_id IN (SELECT rowid FROM email_body_fts "
-                "WHERE email_body_fts MATCH ?)"
-            )
-            params.append(unicode_match)
-        if not sql_parts:
-            return None
-        return FilterPredicate("(" + " OR ".join(sql_parts) + ")", tuple(params))
-
-    def _build_cjk_trigram_predicates(
-        self, parsed: ParsedSearchQuery
-    ) -> list[FilterPredicate]:
-        """trigram_enabled 时, 把 parsed 路径的 CJK 词编译成 trigram IN/NOT-IN 谓词。
-
-        覆盖三类 (均 flag-gated, flag=False → 空列表 → parsed 路径逐字节不变):
-          - 独立裸全文 CJK 词 (fts_terms / neg_fts_terms, column/column_table 均 None)
-          - body 列 CJK 词 (1g: body:/subject~:/sender~: 值含 CJK) → 同名列 column-filter
-          - 含裸 CJK 成员的正向全文 OR 组 (1g: ``产品 OR 评审``) → 整组 (IN ... OR ...) 谓词
-        收件人列 (to~:/cc~:/from~:) 不在此 —— recipient 表无 trigram 变体 (PRD out of scope)。
-        graceful degrade: trigram 表缺失 (旧库未迁移) 时由 caller 的 try/except 吞掉
-        该谓词 → 该词不约束结果 (不崩, 与 recipient 谓词同手法)。
-        """
-        predicates: list[FilterPredicate] = []
-        for term in parsed.fts_terms:
-            pred = self._cjk_predicate_for_term(term, negate=False)
-            if pred is not None:
-                predicates.append(pred)
-        for term in parsed.neg_fts_terms:
-            pred = self._cjk_predicate_for_term(term, negate=True)
-            if pred is not None:
-                predicates.append(pred)
-        # 1g: 含裸 CJK 成员的正向全文 OR 组也走 trigram (整组 AND 谓词)。
-        for group in parsed.fts_or_groups:
-            if not self._or_group_routes_cjk_trigram(group):
-                continue
-            pred = self._build_or_group_trigram_predicate(group)
-            if pred is not None:
-                predicates.append(pred)
-        return predicates
-
     def _collect_cjk_term_warnings(self, parsed: ParsedSearchQuery) -> list[str]:
         """收集 parsed 路径 CJK 词的 1 字拦截 warning (cjk_too_short:<字>)。
 
-        与 plain trigram 路径 (build_search_plan) 一致: 1 字 CJK 被跳过 + 透传 warning。
+        1 字 CJK 被跳过 + 透传 warning。
         覆盖正向/负向的裸 CJK 词 + body 列 CJK 词 (1g)。OR 组成员 warning 不收
         (整组按可召回成员生效, 与既有 OR 组不产 warning 的语义一致)。
         """
@@ -415,7 +305,7 @@ class _EmailSearchPredicatesMixin:
                         predicates.append(predicate)
                 else:
                     body_exprs.append(
-                        ("NOT IN" if negate else "IN", self._text_term_to_fts(term))
+                        ("NOT IN" if negate else "IN", term_fts_expr(term))
                     )
         predicates.extend(
             FilterPredicate(
@@ -428,59 +318,9 @@ class _EmailSearchPredicatesMixin:
         )
         return predicates
 
-    def _exclude_from_body_match(self, term: TextTerm) -> bool:
-        """该 term 是否要排出 email_body_fts MATCH expr。
-
-        - 收件人列 term: 永远排除 (走 email_recipient_fts)。
-        - P5: trigram_enabled 时, 裸全文 CJK 词也排除 (改走 trigram IN-子查询谓词,
-          见 _build_cjk_trigram_predicates), 避免再走 unicode61 前缀 MATCH 双重/冲突。
-        - 1g: trigram_enabled 时, body 列 CJK 词 (body:/subject~:/sender~:) 也排除
-          (改走 trigram 同名列 column-filter 谓词)。
-          flag=False → 不排除, 相关词照旧走 unicode61 (零回归)。
-        """
-        if self._is_recipient_term(term):
-            return True
-        if self.trigram_enabled and self._term_has_cjk(term):
-            return True
-        if self.trigram_enabled and self._term_is_body_column_cjk(term):
-            return True
-        return False
-
-    def _build_positive_fts_expr(self, parsed: ParsedSearchQuery) -> str:
-        # T8: 收件人列 term (to~:/cc~:/from~:) 不进 email_body_fts MATCH —— 它们走
-        # email_recipient_fts 的 IN-子查询 AND 过滤 (见 _build_recipient_predicates)。
-        # P5: trigram_enabled 时裸 CJK 词也排除 (走 trigram IN-子查询)。
-        parts: list[str] = []
-        parts.extend(
-            self._text_term_to_fts(term)
-            for term in parsed.fts_terms
-            if not self._exclude_from_body_match(term)
-        )
-        for group in parsed.fts_or_groups:
-            if any(self._is_recipient_term(term) for term in group):
-                # OR 组里混入收件人列 term → 整组归 recipient 编译, 不进 body MATCH。
-                continue
-            # 1g: trigram_enabled 且组含裸 CJK 成员 → 整组走 trigram AND 谓词
-            # (_build_or_group_trigram_predicate), 排出 body MATCH; 纯拉丁 OR 组
-            # (无裸 CJK 成员) 不进此分支, 逐字节走 unicode61 (语义不变)。
-            if self.trigram_enabled and self._or_group_routes_cjk_trigram(group):
-                continue
-            parts.append(self._build_fts_or_group(group))
-        parts = [p for p in parts if p]
-        return " AND ".join(parts)
-
-    def _build_negative_fts_expr(self, parsed: ParsedSearchQuery) -> str:
-        parts = [
-            self._text_term_to_fts(term)
-            for term in parsed.neg_fts_terms
-            if not self._exclude_from_body_match(term)
-        ]
-        parts = [p for p in parts if p]
-        return " OR ".join(f"({part})" for part in parts)
-
     def _recipient_match_expr(self, term: TextTerm) -> str:
         """单个收件人列 term 编译成 email_recipient_fts 的 MATCH 片段 `<col>:<expr>`。"""
-        expr = self._text_term_to_fts_payload(term)
+        expr = term_fts_payload(term)
         if not expr or not term.column:
             return ""
         return f"{term.column} : {expr}"
@@ -568,7 +408,6 @@ class _EmailSearchPredicatesMixin:
         *,
         recipient_fts_expr: str,
         metadata_predicates: list[FilterPredicate],
-        neg_body_fts_expr: str,
         limit: int,
         query_for_log: str,
     ) -> list[EmailSearchHit]:
@@ -597,86 +436,16 @@ class _EmailSearchPredicatesMixin:
         for predicate in metadata_predicates:
             sql += f" AND ({predicate.sql})"
             params.extend(predicate.params)
-        if neg_body_fts_expr:
-            sql += (
-                " AND m.internal_id NOT IN ("
-                "SELECT rowid FROM email_body_fts WHERE email_body_fts MATCH ?)"
-            )
-            params.append(neg_body_fts_expr)
         sql += " ORDER BY rank, datetime(m.date_received) DESC LIMIT ?"
         params.append(limit)
         return self._execute_email_search(sql, params, query_for_log)
 
-    def _build_attachment_positive_fts_expr(self, parsed: ParsedSearchQuery) -> str:
-        parts: list[str] = []
-        parts.extend(
-            self._text_term_to_fts_payload(term)
-            for term in parsed.fts_terms
-            if term.column is None
-        )
-        for group in parsed.fts_or_groups:
-            if all(term.column is None for term in group):
-                parts.append(self._build_fts_or_group(group))
-        parts = [p for p in parts if p]
-        return " AND ".join(parts)
-
-    def _build_attachment_body_gate_expr(self, parsed: ParsedSearchQuery) -> str:
-        """Column-limited positive FTS terms become body-FTS gates for attachment hits.
-
-        T8: 收件人列 term (email_recipient_fts) 不是 body 列 → 排除出 body gate
-        (它们在 metadata_predicates 里以独立 IN-子查询约束附件命中)。
-        1g: trigram_enabled 时 body 列 CJK 词 (body:/subject~:/sender~: 值含 CJK) 也排出
-        body gate —— 它们已由 trigram 同名列 column-filter 谓词 (_build_cjk_trigram_predicates)
-        约束**两条 lane** (body + attachment 均吃 metadata_predicates), 若再叠 unicode61
-        gate 会用更严的整词/前缀语义盖掉 trigram 子串, 让 `<附件词> body:<CJK 内部子串>`
-        漏掉附件命中 (镜像 _exclude_from_body_match 对 body MATCH 的排除)。flag=False →
-        不排除, 列级 CJK 词照旧 unicode61 gate (零回归)。
-        """
-        parts: list[str] = []
-        parts.extend(
-            self._text_term_to_fts(term)
-            for term in parsed.fts_terms
-            if term.column is not None and not self._exclude_from_body_match(term)
-        )
-        for group in parsed.fts_or_groups:
-            if group and all(
-                term.column is not None and not self._is_recipient_term(term)
-                for term in group
-            ):
-                parts.append(self._build_fts_or_group(group))
-        parts = [p for p in parts if p]
-        return " AND ".join(parts)
-
-    def _build_attachment_negative_fts_expr(self, parsed: ParsedSearchQuery) -> str:
-        parts = [
-            self._text_term_to_fts_payload(term)
-            for term in parsed.neg_fts_terms
-            if term.column is None
-        ]
-        parts = [p for p in parts if p]
-        return " OR ".join(f"({part})" for part in parts)
-
     def _build_fts_or_group(self, group: list[TextTerm]) -> str:
-        parts = [self._text_term_to_fts(term) for term in group]
+        parts = [term_fts_expr(term) for term in group]
         parts = [p for p in parts if p]
         if len(parts) <= 1:
             return parts[0] if parts else ""
         return "(" + " OR ".join(f"({part})" for part in parts) + ")"
-
-    def _text_term_to_fts(self, term: TextTerm) -> str:
-        expr = self._text_term_to_fts_payload(term)
-        if term.column and expr:
-            return f"{term.column} : {expr}"
-        return expr
-
-    def _text_term_to_fts_payload(self, term: TextTerm) -> str:
-        if term.is_phrase or term.force_quoted or not _is_simple_natural_query(term.value):
-            return self._quote_fts_value(term.value)
-        return smart_query_transform(term.value)
-
-    @staticmethod
-    def _quote_fts_value(value: str) -> str:
-        return '"' + value.replace('"', '""') + '"'
 
     @staticmethod
     def _compile_or_filter_groups(

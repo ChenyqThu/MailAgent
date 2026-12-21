@@ -63,8 +63,7 @@ class SearchResult:
 def rrf_fuse(lanes: dict[str, list[int]], *, limit: int, k: int = SEARCH_RRF_K) -> list[tuple[int, float, str]]:
     """Reciprocal Rank Fusion：每条 lane 内按位次记 ``1/(k + pos)`` 求和。
 
-    🔴 ``k`` 与 ``src/repository/email_repository.py::_RRF_K`` 同值（那边是 ``60.0``）—— 邮件核与资料库
-    的融合口径不该分裂。返回 ``(file_id, score, lane)``，``lane`` 是 ``'fts' | 'vec' | 'both'``。
+    返回 ``(file_id, score, lane)``，``lane`` 是 ``'fts' | 'vec' | 'both'``。
     """
     scores: dict[int, float] = {}
     seen: dict[int, set[str]] = {}

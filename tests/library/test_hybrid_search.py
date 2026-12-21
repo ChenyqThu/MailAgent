@@ -158,14 +158,6 @@ def test_rrf_fusion_is_position_based_and_matches_the_email_core_k() -> None:
     assert rrf_fuse({"fts": [1, 2, 3]}, limit=2) == [(1, pytest.approx(1 / 60), "fts"), (2, pytest.approx(1 / 61), "fts")]
 
 
-def test_rrf_k_matches_email_repository() -> None:
-    """🔴 资料库与邮件核的融合口径不许分裂（两处各改一半 = 排序在两个域里悄悄不一致）。"""
-    from src.library.constants import SEARCH_RRF_K
-    from src.repository.email_repository import _RRF_K
-
-    assert float(SEARCH_RRF_K) == float(_RRF_K)
-
-
 def test_fts_mode_skips_encoder_load_and_reports_semantic_available(svc: LibraryService, monkeypatch) -> None:
     """渐进 Stage 1：mode='fts' 在权重在盘时不得加载 ONNX，但须透出 semantic.available=True 供前端追发 hybrid。"""
     load_calls = 0
