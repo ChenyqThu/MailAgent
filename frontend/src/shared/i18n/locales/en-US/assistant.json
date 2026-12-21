@@ -48,6 +48,26 @@
         },
         "recordMissing": "No execution record was found for this round",
         "dailyExhausted": "Can continue after midnight"
+      },
+      "deps": {
+        "blockedOne": "Blocked by \"{title}\"",
+        "blockedMany": "Blocked by \"{title}\" and others ({count} in total)",
+        "canceled": "A prerequisite task was canceled",
+        "ready": "Prerequisites are done, ready to start",
+        "title": "Prerequisites · {count}",
+        "empty": "No prerequisite tasks",
+        "add": "Add prerequisite",
+        "pickLabel": "Choose a prerequisite task",
+        "pickClose": "Close the choices",
+        "noCandidates": "No action items can be added",
+        "removeLabel": "Remove prerequisite: {title}",
+        "addFailed": "Could not add the prerequisite",
+        "removeFailed": "Could not remove the prerequisite",
+        "status": {
+          "open": "Not done",
+          "done": "Done",
+          "canceled": "Canceled"
+        }
       }
     }
   }

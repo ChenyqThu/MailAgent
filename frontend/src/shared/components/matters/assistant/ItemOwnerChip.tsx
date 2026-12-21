@@ -20,10 +20,13 @@ import { refreshMatter } from '../matterMutation'
 
 export function ItemOwnerChip({
   matterId,
-  item
+  item,
+  blockedHint = null
 }: {
   matterId: string
   item: MatterItem
+  /** 被没完成的前置挡住时的说明；非空时不能交给助手 */
+  blockedHint?: string | null
 }): React.ReactElement | null {
   const { t } = useTranslation()
   const client = useQueryClient()
@@ -57,12 +60,15 @@ export function ItemOwnerChip({
 
   if (item.kind !== 'action') return null
 
-  const blocked = toAgent && ended
-  const tip = blocked
-    ? t('matters.assistant.owner.endedHint')
-    : toAgent
-      ? t('matters.assistant.owner.toAgent')
-      : t('matters.assistant.owner.toMine')
+  const blocked = toAgent && (ended || blockedHint !== null)
+  const tip =
+    toAgent && ended
+      ? t('matters.assistant.owner.endedHint')
+      : toAgent && blockedHint !== null
+        ? blockedHint
+        : toAgent
+          ? t('matters.assistant.owner.toAgent')
+          : t('matters.assistant.owner.toMine')
   const label = toAgent ? t('matters.assistant.owner.mine') : t('matters.assistant.owner.agent')
   const foundBy =
     item.found_by === 'triage'

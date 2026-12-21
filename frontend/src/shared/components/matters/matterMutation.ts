@@ -85,6 +85,7 @@ export async function refreshMatter(
     // 它们不受排队写入影响（不是事项本体的字段），不推迟
     client.invalidateQueries({ queryKey: qk.decisions.all() }),
     ...(matterId ? [client.invalidateQueries({ queryKey: qk.matters.runSteps(matterId) })] : []),
+    ...(matterId ? [client.invalidateQueries({ queryKey: qk.matters.itemDeps(matterId) })] : []),
     ...(matterId && !deferDetail
       ? [client.invalidateQueries({ queryKey: qk.matters.detail(matterId) })]
       : [])

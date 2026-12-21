@@ -48,6 +48,26 @@
         },
         "recordMissing": "没有找到这一轮的执行记录",
         "dailyExhausted": "明天 0 点后可以继续"
+      },
+      "deps": {
+        "blockedOne": "受「{title}」阻塞",
+        "blockedMany": "受「{title}」等 {count} 项阻塞",
+        "canceled": "前置任务已取消",
+        "ready": "前置任务已完成，可以开始",
+        "title": "前置任务 · {count}",
+        "empty": "没有前置任务",
+        "add": "添加前置",
+        "pickLabel": "选择一个前置任务",
+        "pickClose": "收起候选",
+        "noCandidates": "没有可添加的行动项",
+        "removeLabel": "解除前置任务：{title}",
+        "addFailed": "没能添加前置任务",
+        "removeFailed": "没能解除前置任务",
+        "status": {
+          "open": "未完成",
+          "done": "已完成",
+          "canceled": "已取消"
+        }
       }
     }
   }

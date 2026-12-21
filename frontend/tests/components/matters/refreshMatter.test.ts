@@ -37,4 +37,11 @@ describe('refreshMatter', () => {
     expect(invalidated(client, qk.matters.runSteps('MAT-0001'))).toBe(true)
     expect(invalidated(client, qk.matters.runSteps('MAT-0002'))).toBe(false)
   })
+
+  test('这件事项的前置依赖查询被标成过期，别的事项的不受影响', async () => {
+    const client = seeded([qk.matters.itemDeps('MAT-0001'), qk.matters.itemDeps('MAT-0002')])
+    await refreshMatter(client, 'MAT-0001')
+    expect(invalidated(client, qk.matters.itemDeps('MAT-0001'))).toBe(true)
+    expect(invalidated(client, qk.matters.itemDeps('MAT-0002'))).toBe(false)
+  })
 })

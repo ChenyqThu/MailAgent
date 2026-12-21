@@ -36,6 +36,7 @@ import type {
   MattersApi,
   MutationEnvelope
 } from './types/matter'
+import type { MatterItemDepDto, MatterItemDepsListData } from '@shared/types/openapi.gen'
 
 const DEFAULT_SOURCE = 'desktop_ui'
 let fallbackKeyCounter = 0
@@ -110,6 +111,52 @@ export function resumeDispatch(
       ...(input.extraBudgetUsd !== undefined ? { extra_budget_usd: input.extraBudgetUsd } : {}),
       ...(input.acknowledgeUnknown ? { acknowledge_unknown: true } : {})
     })
+  )
+}
+
+/** 本事项里活着的前置依赖（阶段 3 契约 9.3）。同 `resumeDispatch`，不进 `MattersApi`。 */
+export async function listItemDeps(
+  baseUrl: string,
+  matterId: string
+): Promise<MatterItemDepsListData['items']> {
+  const data = await request<MatterItemDepsListData>(
+    baseUrl,
+    'GET',
+    `/matters/${segment(matterId)}/item-deps`
+  )
+  return data.items
+}
+
+/** 给行动项加一个前置；重复添加返回已有的那一行。 */
+export function addItemDep(
+  baseUrl: string,
+  matterId: string,
+  input: { itemId: number; dependsOnItemId: number },
+  options: MatterUndoMutationOptions = {}
+): Promise<MatterMutationResult & { dep?: MatterItemDepDto | null }> {
+  return request(
+    baseUrl,
+    'POST',
+    `/matters/${segment(matterId)}/item-deps`,
+    mutationRequest(options, {
+      item_id: input.itemId,
+      depends_on_item_id: input.dependsOnItemId
+    })
+  )
+}
+
+/** 解除一条依赖（软删）。 */
+export function removeItemDep(
+  baseUrl: string,
+  matterId: string,
+  depId: number,
+  options: MatterUndoMutationOptions = {}
+): Promise<MatterMutationResult> {
+  return request(
+    baseUrl,
+    'DELETE',
+    `/matters/${segment(matterId)}/item-deps/${segment(depId)}`,
+    mutationRequest(options)
   )
 }
 

@@ -38,6 +38,10 @@ import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
 import { ItemOwnerChip } from './assistant/ItemOwnerChip'
 import { TaskRowMark } from './assistant/TaskRowMark'
+import { ItemDepsChip, ItemDepsReady } from './deps/ItemDepsChip'
+import { ItemDepsSection } from './deps/ItemDepsSection'
+import { NO_DEPS, allDepsDone, blockedSentence, blockersOf } from './deps/itemDepsModel'
+import { useItemDeps } from './deps/useItemDeps'
 import { useItemDispatchAction } from './hooks'
 import { MATTER_EXEC_PROFILE_OPTIONS, isLiveDispatchState } from './matterDispatchVocab'
 import { MatterDispatchStateBadge } from './MatterDispatchStateBadge'
@@ -140,6 +144,15 @@ export function MatterItemDispatchBlock({
   const markDispatch = headline ?? (runEntry && latest ? latest : null)
   const profile = item.exec_profile ?? DEFAULT_PROFILE
   const pending = action.isPending || busy
+  const deps = useItemDeps(matterId).data ?? NO_DEPS
+  const blockers = blockersOf(deps, item.id)
+  const itemEnded = item.status === 'done' || item.status === 'canceled'
+  const depsReady =
+    blockers.length === 0 &&
+    allDepsDone(deps, item.id) &&
+    item.owner_kind === 'agent' &&
+    live === null &&
+    !itemEnded
 
   const actionFailed = (error: unknown): void =>
     toastMatterFailure(t('matters.dispatch.actionFailed'), error, t)
@@ -150,7 +163,13 @@ export function MatterItemDispatchBlock({
   return (
     <div data-testid="item-dispatch-block" data-item={item.id} className="mt-2">
       <div className="flex flex-wrap items-center gap-2">
-        <ItemOwnerChip matterId={matterId} item={item} />
+        <ItemOwnerChip
+          matterId={matterId}
+          item={item}
+          blockedHint={blockers.length > 0 ? blockedSentence(blockers, t) : null}
+        />
+        <ItemDepsChip blockers={blockers} />
+        {depsReady && <ItemDepsReady />}
         {markDispatch !== null && (
           <TaskRowMark
             key={markDispatch.id}
@@ -235,6 +254,8 @@ export function MatterItemDispatchBlock({
           />
         )}
       </div>
+
+      <ItemDepsSection matterId={matterId} itemId={item.id} deps={deps} />
 
       {dispatches.length > 0 && (
         <div className="mt-1.5">
