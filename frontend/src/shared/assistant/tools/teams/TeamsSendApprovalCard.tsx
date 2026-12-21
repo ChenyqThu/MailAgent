@@ -21,6 +21,8 @@ import {
   type CardParam
 } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { ruleDecisionOf } from '../../rules/decision'
+import { RuleFromCardSheet } from '../../rules/RuleFromCardSheet'
 
 function propsOf(args: unknown, result: unknown): TeamsSendApprovalCardProps {
   const payload = buildToolA2UIPayload('teams_prepare_send', { args, result })
@@ -299,6 +301,11 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
           <TerminalBanner phase={phase} />
         </div>
       )}
+      <RuleFromCardSheet
+        toolName="teams_prepare_send"
+        toolCallId={toolCallId}
+        decision={ruleDecisionOf(phase, props.approval)}
+      />
     </CardFrame>
   )
 }

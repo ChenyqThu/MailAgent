@@ -37,6 +37,9 @@ import {
   type CardPill
 } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { ruleDecisionOf } from '../../rules/decision'
+import { mergeRecipients } from '../../rules/recipients'
+import { RuleFromCardSheet } from '../../rules/RuleFromCardSheet'
 
 /** Mirrors the domain ApprovalGuard DEFAULT_APPROVAL_TTL_MS (5 min). The domain expiry is the
  *  authoritative gate; this client-side countdown (from when the card mounted ≈ when the
@@ -166,8 +169,22 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const onReject = (reason?: string): Promise<void> =>
     respondToApproval({ approved: false, reason })
 
+  // 「以后这类……」入口：收件人用实际发出的（做完后取结果回显，其余取卡上编辑后的）。
+  const ruleEntry = (
+    <RuleFromCardSheet
+      toolName="email_prepare_send"
+      toolCallId={toolCallId}
+      decision={ruleDecisionOf(phase, props.approval)}
+      recipients={
+        phase === 'done'
+          ? mergeRecipients(data.to, data.cc, data.bcc)
+          : mergeRecipients(curTo, curCc, curBcc)
+      }
+    />
+  )
+
   if (phase === 'done' && data.scheduleId) {
-    return <QueuedSendStatus data={data} scheduleId={data.scheduleId} />
+    return <QueuedSendStatus data={data} scheduleId={data.scheduleId} ruleEntry={ruleEntry} />
   }
 
   return (
@@ -263,6 +280,7 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           <TerminalBanner phase={phase} />
         </>
       )}
+      {ruleEntry}
     </CardFrame>
   )
 }
@@ -273,10 +291,12 @@ const QUEUE_POLL_GRACE_MS = 2 * 60 * 1000
 
 function QueuedSendStatus({
   data,
-  scheduleId
+  scheduleId,
+  ruleEntry
 }: {
   data: SendApprovalCardProps
   scheduleId: string
+  ruleEntry: React.ReactNode
 }): React.JSX.Element {
   const { t } = useTranslation()
   const ctx = useComposeContext()
@@ -414,6 +434,7 @@ function QueuedSendStatus({
         </div>
         <div className="text-meta text-ink-fg-2">{to}</div>
       </div>
+      {ruleEntry}
     </CardFrame>
   )
 }

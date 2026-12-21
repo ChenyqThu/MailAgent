@@ -61,6 +61,8 @@ import {
   type PendingApprovalInfo
 } from '@shared/assistant/approvalRecordClient'
 import { ReportIcon } from '@shared/components/agents/primitives'
+import { recipientsFromInput } from '@shared/assistant/rules/recipients'
+import { RuleFromCardSheet } from '@shared/assistant/rules/RuleFromCardSheet'
 import type { ToolApprovalPrefsPayload } from '@shared/api/types'
 
 /** The card's body copy: agent runs name the agent; manual sessions use the assistant phrasing. */
@@ -241,6 +243,16 @@ export function PendingApprovalPanel({
   // A /resolve was attempted, so the gateway may be holding an edit (even if the reply was lost):
   // from then on every approve posts again, or text typed back to the original would not be saved.
   const [resolveTried, setResolveTried] = useState(false)
+  // 人刚决定过的那次审批，留给「以后这类……」入口用：决定之后待审批记录就没了，入口要的工具名
+  // 和实际收件人只能在决定那一刻存下来。
+  const [decided, setDecided] = useState<{
+    approvalId: string
+    toolName: string
+    agentId: string | null
+    sessionId: number | null
+    recipients: string[]
+    decision: 'approved' | 'rejected'
+  } | null>(null)
 
   // 🔴 Reset the per-approval scratch state when the card switches to a DIFFERENT approval. This
   // component does NOT remount between approvals: a re-pause (the model asks for a second write in
@@ -256,6 +268,7 @@ export function PendingApprovalPanel({
     setResolveTried(false)
     setRememberTool(false)
     setRememberDomain(false)
+    setDecided(null)
   }
 
   // 与对话里的审批卡一样登记到 ⌘K：重新打开对话后待批准的就是这张卡。
@@ -335,6 +348,17 @@ export function PendingApprovalPanel({
         throw new Error(res.error ?? t('agents.custom.runs.decideFailed'))
       }
       if (res.ok) {
+        setDecided({
+          approvalId: pending.approvalId,
+          toolName: pending.toolName,
+          agentId: pending.agentId,
+          sessionId: decideSessionId,
+          recipients: recipientsFromInput({
+            ...(pending.input as Record<string, unknown> | null),
+            ...editedOverlay(rows, editValues)
+          }),
+          decision: decision === 'approve' ? 'approved' : 'rejected'
+        })
         for (const { title, error } of notRemembered)
           toastFailure({ title, error, t, detail: null })
       }
@@ -451,6 +475,21 @@ export function PendingApprovalPanel({
           // into the model-visible `execution-denied {reason}` on the resumed turn.
           onReject={(reason) => decide('reject', reason)}
           rejectReason
+        />
+      </div>
+    )
+  }
+
+  if (decided) {
+    return (
+      <div className="mx-auto w-full max-w-[var(--thread-max-width)]">
+        <RuleFromCardSheet
+          toolName={decided.toolName}
+          toolCallId={decided.approvalId}
+          decision={decided.decision}
+          recipients={decided.recipients}
+          sessionId={decided.sessionId}
+          agentId={decided.agentId}
         />
       </div>
     )

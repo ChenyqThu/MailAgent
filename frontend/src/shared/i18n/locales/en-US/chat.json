@@ -1254,6 +1254,89 @@
       "openPreview": "Open interactive preview",
       "htmlSourceLabel": "HTML source",
       "codeSourceLabel": "TSX component source"
+    },
+    "standingRules": {
+      "entry": "From now on, for this kind…",
+      "title": "From now on, for this kind…",
+      "description": "Pick how to handle it and where it applies. The rule only affects later calls of this kind, not this card.",
+      "loading": "Loading the options…",
+      "previewFailed": "The options cannot be loaded right now. Try again later.",
+      "notApplicable": "Rules cannot be created for this kind of action.",
+      "created": "Rule created",
+      "createdHint": "It can be revoked under Settings, Rules and releases.",
+      "levelLabel": "Handling",
+      "level": {
+        "deny": "Never do",
+        "ask": "Ask me first",
+        "allow": "Do without asking",
+        "allow_if": "Usually do not ask"
+      },
+      "scopeLabel": "Applies to",
+      "scope": {
+        "global": "All conversations",
+        "matter": "The matter this conversation is anchored to",
+        "agent": "The current assistant"
+      },
+      "recipientsLabel": "Recipients",
+      "recipientMode": {
+        "all": "Any recipients",
+        "list": "Only the addresses below"
+      },
+      "addressList": "Address list",
+      "needsRecipients": "\"Usually do not ask\" must be limited to recipients, and no address is available.",
+      "sentenceLabel": "Effect once created",
+      "floorsLead": "It still asks in these cases:",
+      "askNote": "It has no effect while full access is on.",
+      "wait": "it waits {seconds} s before sending and can be recalled",
+      "waitUnknown": "it waits a while before sending and can be recalled",
+      "create": "Create",
+      "creating": "Creating…",
+      "cancel": "Cancel",
+      "action": {
+        "email.send.internal": "sending mail to internal recipients",
+        "email.send.external": "sending mail to external recipients",
+        "teams.send": "sending a Teams message",
+        "calendar.rsvp": "replying to a meeting invitation",
+        "calendar.reschedule": "changing a meeting time",
+        "calendar.delete": "deleting a meeting",
+        "notion.agent": "handing off to the Notion assistant",
+        "browser.submit": "submitting on a web page"
+      },
+      "sentence": {
+        "deny": {
+          "plain": "From now on, {action} is never done.",
+          "mailAll": "From now on, {action} is never done (when any recipient belongs to this kind).",
+          "list": "From now on, {action} is never done when any of the {count, plural, one {# address} other {# addresses}} below is among the recipients."
+        },
+        "ask": {
+          "plain": "From now on, {action} asks me first.",
+          "mailAll": "From now on, {action} asks me first (when any recipient belongs to this kind).",
+          "list": "From now on, {action} asks me first when any of the {count, plural, one {# address} other {# addresses}} below is among the recipients."
+        },
+        "allow": {
+          "mailAll": "From now on, in a manual conversation, {action} no longer asks when all recipients belong to this kind; {wait}.",
+          "list": "From now on, in a manual conversation, {action} no longer asks when all recipients are among the {count, plural, one {# address} other {# addresses}} below; {wait}."
+        },
+        "allow_if": {
+          "list": "From now on, in a manual conversation, {action} usually does not ask when all recipients are among the {count, plural, one {# address} other {# addresses}} below; {wait}."
+        }
+      },
+      "floor": {
+        "class_not_releasable": "This kind of action cannot be released",
+        "not_owner_present": "The conversation is not a manual one",
+        "external_origin": "The conversation was not opened by the owner in the local interface",
+        "external_content": "The conversation has read mail, Teams, web pages or library files, mentioned mail, or has memory on",
+        "first_time_external": "A recipient is an external address never written to before",
+        "risky_content": "The subject or body has sensitive terms, or there is a Bcc",
+        "release_rate": "The hourly release limit is exceeded"
+      },
+      "error": {
+        "E_RULE_DUPLICATE": "An identical rule already exists.",
+        "E_RULE_LIMIT": "The rule limit is reached. Revoke unused rules in Settings first.",
+        "E_RULE_LEVEL_NOT_ALLOWED": "This level cannot be chosen yet.",
+        "E_INVALID_ARG": "The rule did not pass validation. Adjust it and try again.",
+        "generic": "The rule was not created. It can be retried."
+      }
     }
   },
   "groupChat": {

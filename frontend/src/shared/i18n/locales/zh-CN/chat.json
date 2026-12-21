@@ -1254,6 +1254,89 @@
       "openPreview": "打开交互预览",
       "htmlSourceLabel": "HTML 源码预览",
       "codeSourceLabel": "TSX 组件源码预览"
+    },
+    "standingRules": {
+      "entry": "以后这类……",
+      "title": "以后这类……",
+      "description": "选一档处理方式和适用范围。建立后只影响以后的同类调用，不改变这张卡。",
+      "loading": "正在读取可选项……",
+      "previewFailed": "暂时读不到可选项，稍后再试。",
+      "notApplicable": "这一类操作不支持建立规则。",
+      "created": "已建立规则",
+      "createdHint": "可在设置的「规则与放行」里撤销。",
+      "levelLabel": "处理方式",
+      "level": {
+        "deny": "不做",
+        "ask": "先问我",
+        "allow": "不问直接做",
+        "allow_if": "通常不问"
+      },
+      "scopeLabel": "适用范围",
+      "scope": {
+        "global": "所有对话",
+        "matter": "当前对话所在的事项",
+        "agent": "当前助手"
+      },
+      "recipientsLabel": "收件人",
+      "recipientMode": {
+        "all": "不限收件人",
+        "list": "仅限下列地址"
+      },
+      "addressList": "地址清单",
+      "needsRecipients": "「通常不问」必须限定收件人，当前没有可用的地址。",
+      "sentenceLabel": "建立后的效果",
+      "floorsLead": "出现下列情形时仍会询问：",
+      "askNote": "完全授权打开时不生效。",
+      "wait": "发出前等 {seconds} 秒，可撤回",
+      "waitUnknown": "发出前会先等一会儿，可撤回",
+      "create": "建立",
+      "creating": "正在建立……",
+      "cancel": "取消",
+      "action": {
+        "email.send.internal": "发信给内部收件人",
+        "email.send.external": "发信给外部收件人",
+        "teams.send": "发 Teams 消息",
+        "calendar.rsvp": "回复会议邀请",
+        "calendar.reschedule": "改会议时间",
+        "calendar.delete": "删除会议",
+        "notion.agent": "交给 Notion 助手",
+        "browser.submit": "在网页上提交"
+      },
+      "sentence": {
+        "deny": {
+          "plain": "以后{action}时，一律不做。",
+          "mailAll": "以后{action}时（收件人里有任何一个属于这一类的地址），一律不做。",
+          "list": "以后{action}时，收件人里有下面 {count} 个地址中的任何一个，就不做。"
+        },
+        "ask": {
+          "plain": "以后{action}时，先问我。",
+          "mailAll": "以后{action}时（收件人里有任何一个属于这一类的地址），先问我。",
+          "list": "以后{action}时，收件人里有下面 {count} 个地址中的任何一个，就先问我。"
+        },
+        "allow": {
+          "mailAll": "以后在手动对话里{action}（全部收件人都属于这一类时），不再询问；{wait}。",
+          "list": "以后在手动对话里{action}，全部收件人都在下面 {count} 个地址里时，不再询问；{wait}。"
+        },
+        "allow_if": {
+          "list": "以后在手动对话里{action}，全部收件人都在下面 {count} 个地址里时，通常不再询问；{wait}。"
+        }
+      },
+      "floor": {
+        "class_not_releasable": "这一类动作不能放行",
+        "not_owner_present": "不是在手动对话里",
+        "external_origin": "对话不是本人在本机界面里开的普通对话",
+        "external_content": "这个对话里读过邮件、Teams、网页或资料，提及过邮件，或开着记忆",
+        "first_time_external": "收件人里有从没发过信的外部地址",
+        "risky_content": "正文或主题含敏感词，或有密送",
+        "release_rate": "一小时内放行次数超限"
+      },
+      "error": {
+        "E_RULE_DUPLICATE": "已经有一条一样的规则。",
+        "E_RULE_LIMIT": "规则数量已达上限，请先在设置里撤销不用的规则。",
+        "E_RULE_LEVEL_NOT_ALLOWED": "这一档暂时不能选。",
+        "E_INVALID_ARG": "这条规则的内容没有通过校验，请调整后重试。",
+        "generic": "没有建立成功，可以重试。"
+      }
     }
   },
   "groupChat": {
