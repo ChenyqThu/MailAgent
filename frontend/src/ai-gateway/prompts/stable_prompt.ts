@@ -123,7 +123,7 @@ function buildConnectorCatalogBlock(entries: ConnectorCatalogEntry[]): string {
 
 /** The prompt-relevant config subset (was ChatModelConfig in the legacy platform.ts). */
 export interface ChatModelConfig {
-  /** req.model 为 null 时的默认（electron: getLlmModel()=LLM_MODEL/claude-sonnet-5）。 */
+  /** req.model 为 null 时的默认（electron: getLlmModel()=LLM_MODEL/claude-sonnet-5-6）。 */
   defaultModel: string
   /** KOS consumer 原始开关（MAILAGENT_KOS_CONSUMER_ENABLED）。仅状态展示用；指南注入
    *  一律用 kosConfigured（开关 AND 凭据），勿再用本字段 gate 任何东西。 */

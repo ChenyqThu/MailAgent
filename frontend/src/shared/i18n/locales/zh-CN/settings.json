@@ -653,7 +653,7 @@
       "title": "记忆抽取模型",
       "desc": "自动记忆（memory.md）从对话中抽取持久事实时所用的模型。仅在开启自动记忆捕获时生效。",
       "label": "抽取模型",
-      "helper": "每记住一轮对话会调用一次这个模型，建议用快速便宜的小模型（如 claude-haiku-4-5）。留空时用默认的 Haiku。修改后需重启后台服务生效。"
+      "helper": "每记住一轮对话会调用一次这个模型，建议用快速便宜的小模型（如 claude-haiku-5-5）。留空时用默认的 Haiku。修改后需重启后台服务生效。"
     },
     "userMdCompile": {
       "title": "从记忆整理偏好",
@@ -2001,7 +2001,7 @@
         "enabledLabel": "自动生成未读对话摘要",
         "enabledHelper": "开启后在后台同步新消息或打开未读对话时自动分段提炼摘要（按消息段幂等缓存，不重复消耗额度）。",
         "modelLabel": "摘要模型",
-        "modelHelper": "用于提炼 Teams 对话摘要的模型，默认使用快速轻量的 Haiku（claude-haiku-4-5）。"
+        "modelHelper": "用于提炼 Teams 对话摘要的模型，默认使用快速轻量的 Haiku（claude-haiku-5-5）。"
       },
       "autoCompact": {
         "title": "自动压缩上下文",

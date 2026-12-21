@@ -345,7 +345,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       'unread',
       'summary',
       'haiku',
-      'claude-haiku-4-5',
+      'claude-haiku-5-5',
       '未读',
       '对话摘要',
       '未读对话摘要'

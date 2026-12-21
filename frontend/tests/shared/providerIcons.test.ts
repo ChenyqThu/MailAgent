@@ -124,9 +124,9 @@ describe('resolveProviderIcon — 🔴 目录厂商优先于 providerId/protocol
     expect(icon).not.toBe(AnthropicColorIcon)
   })
 
-  test('protocol=openai-compatible（有意无 protocol 图标）下的 gpt-5 → OpenAI，不再掉成 Cpu', () => {
+  test('protocol=openai-compatible（有意无 protocol 图标）下的 gpt-5.4 → OpenAI，不再掉成 Cpu', () => {
     // 改动前这一条返回 null（调用方画灰 Cpu）——「OpenAI-crs」整组模型都是灰芯片。
-    expect(iconForRow(RELAY_OPENAI, 'gpt-5')).toBe(OpenAiIcon)
+    expect(iconForRow(RELAY_OPENAI, 'gpt-5.4')).toBe(OpenAiIcon)
     expect(iconForRow(RELAY_OPENAI, 'gpt-5.6-sol')).toBe(OpenAiIcon)
   })
 

@@ -415,7 +415,7 @@ async def test_llm_digest_summarization_idempotency_and_candidates(tmp_path: Pat
                 output_tokens=45,
                 cache_creation_input_tokens=0,
                 cache_read_input_tokens=0,
-                model="claude-haiku-4-5",
+                model="claude-haiku-5-5",
                 latency_ms=80,
             )
 
@@ -431,7 +431,7 @@ async def test_llm_digest_summarization_idempotency_and_candidates(tmp_path: Pat
         now_ms=base_ts + 200_000,
     )
     assert len(calls) == 1
-    assert calls[0]["model_chain"] == ["claude-haiku-4-5"]
+    assert calls[0]["model_chain"] == ["claude-haiku-5-5"]
     assert calls[0]["usage_surface"] == "teams_digest"
     assert len(digests) == 1
     assert digests[0]["ai_summary"] == "对齐了 Q3 API 迁移时间表，周二切换。"

@@ -437,11 +437,11 @@ class Config(BaseSettings):
         description="Anthropic 网关 API Key（Bearer 或 x-api-key 都支持）",
     )
     llm_model: str = Field(
-        default="claude-sonnet-5",
+        default="claude-sonnet-5-6",
         description="主模型名（需网关支持）。失败时按 LLM_FALLBACK_MODELS 顺序兜底。",
     )
     llm_fallback_models: str = Field(
-        default="gpt-5.4,claude-opus-5",
+        default="gpt-5.4,claude-opus-5-6",
         description=(
             "主模型不可用时按顺序 fallback 的模型名（逗号分隔；留空禁用）。"
             "Anthropic 协议（claude-*）走 /v1/messages + tool_use；"
@@ -558,10 +558,10 @@ class Config(BaseSettings):
         ),
     )
     memory_capture_model: str = Field(
-        default="claude-haiku-4-5", validation_alias="MEMORY_CAPTURE_MODEL",
+        default="claude-haiku-5-5", validation_alias="MEMORY_CAPTURE_MODEL",
         description=(
             "M1 mem0 自动抽取记忆用的 LLM 模型名（经 CRS 的 anthropic 腿 /v1/messages，"
-            "claude 标准格式）。默认 claude-haiku-4-5（便宜快，抽取每轮对话调一次）；"
+            "claude 标准格式）。默认 claude-haiku-5-5（便宜快，抽取每轮对话调一次）；"
             "MEMORY_CAPTURE_MODEL env 可覆盖。仅 MAILAGENT_MEM0_CAPTURE 开时生效。"
         ),
     )

@@ -10,9 +10,9 @@ import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from './useMailApi'
 
 export const FALLBACK_MODELS: string[] = [
-  'claude-sonnet-5',
-  'claude-opus-5',
-  'claude-fable-5',
+  'claude-sonnet-5-6',
+  'claude-opus-5-6',
+  'claude-fable-5-2',
   'gpt-5.5'
 ]
 

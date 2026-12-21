@@ -78,18 +78,18 @@ describe('lookupModelMeta — 命中与降级', () => {
 describe('lookupModelMeta — 🔴 有序链，不是全局乱查', () => {
   test('protocol 决定先看哪家：同一个 id 在链上靠前那家赢', () => {
     // deepseek 的模型在 alibaba-cn 也有一份（中转转的），protocol=deepseek 必须落到 deepseek。
-    expect(catalog.providers['alibaba-cn'].models['deepseek-v4-flash']).toBeTruthy()
-    expect(catalog.providers.deepseek.models['deepseek-v4-flash']).toBeTruthy()
-    expect(lookupModelMeta('deepseek-v4-flash', 'deepseek')?.catalogProviderId).toBe('deepseek')
+    expect(catalog.providers['alibaba-cn'].models['deepseek-v4-pro']).toBeTruthy()
+    expect(catalog.providers.deepseek.models['deepseek-v4-pro']).toBeTruthy()
+    expect(lookupModelMeta('deepseek-v4-pro', 'deepseek')?.catalogProviderId).toBe('deepseek')
     // openai-compatible 的链里 deepseek 排在 alibaba-cn 前面 → 同样落 deepseek。
-    expect(lookupModelMeta('deepseek-v4-flash', 'openai-compatible')?.catalogProviderId).toBe(
+    expect(lookupModelMeta('deepseek-v4-pro', 'openai-compatible')?.catalogProviderId).toBe(
       'deepseek'
     )
   })
 
   test('🔴 protocol=null 时只接受全局唯一的 id（有歧义宁可不显示）', () => {
     // 上面那个 id 有两家都有 → 无 protocol 时判为歧义，返回 null。
-    expect(lookupModelMeta('deepseek-v4-flash', null)).toBeNull()
+    expect(lookupModelMeta('deepseek-v4-pro', null)).toBeNull()
     // 只有一家有的 id 才允许全局回退。
     expect(lookupModelMeta('claude-sonnet-4-6', null)?.catalogProviderId).toBe('anthropic')
   })
@@ -131,8 +131,8 @@ describe('lookupModelMeta — owner 机器上启用中的 10 个模型（命中�
   // 启用中的模型。这是「引入目录到底解决了多少」的唯一硬指标 —— 首版 W8 在这台机器上
   // capabilities/display_name 是 90 行全 NULL，一个 badge 都渲染不出来。
   const OWNER_MODELS: Array<[string, 'anthropic' | 'deepseek' | 'openai-compatible']> = [
-    ['deepseek-v4-flash', 'deepseek'],
     ['deepseek-v4-pro', 'deepseek'],
+    ['deepseek-v4-flash', 'deepseek'],
     ['claude-fable-5[1m]', 'anthropic'],
     ['claude-haiku-4-5-20251001', 'anthropic'],
     ['claude-opus-4-6', 'anthropic'],

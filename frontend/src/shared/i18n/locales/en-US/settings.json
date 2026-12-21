@@ -653,7 +653,7 @@
       "title": "Memory Extraction Model",
       "desc": "The model used when auto memory (memory.md) extracts durable facts from your conversations. Only takes effect when memory auto-capture is enabled.",
       "label": "Extraction model",
-      "helper": "This model runs once per captured conversation turn — pick a fast, cheap small model (e.g. claude-haiku-4-5). Leave empty to use the default, Haiku. Takes effect after the background service restarts."
+      "helper": "This model runs once per captured conversation turn — pick a fast, cheap small model (e.g. claude-haiku-5-5). Leave empty to use the default, Haiku. Takes effect after the background service restarts."
     },
     "userMdCompile": {
       "title": "Sort Preferences from Memory",
@@ -2001,7 +2001,7 @@
         "enabledLabel": "Auto-summarize unread conversations",
         "enabledHelper": "When on, segments of unread Teams messages are summarized automatically during sync or on open (cached idempotently per segment).",
         "modelLabel": "Digest model",
-        "modelHelper": "Model used to summarize Teams segments; defaults to fast, lightweight Haiku (claude-haiku-4-5)."
+        "modelHelper": "Model used to summarize Teams segments; defaults to fast, lightweight Haiku (claude-haiku-5-5)."
       },
       "autoCompact": {
         "title": "Automatic context compact",

@@ -78,7 +78,7 @@ interface World {
   human(sessionId: number, content: string, via?: 'main_agent' | null): StoredMessage
 }
 
-const SONNET = 'claude-sonnet-4-5'
+const SONNET = 'claude-sonnet-4-6'
 
 function defaultSpeak(input: GroupSpeakInput, n: number): Promise<GroupSpeakResult> {
   return Promise.resolve({

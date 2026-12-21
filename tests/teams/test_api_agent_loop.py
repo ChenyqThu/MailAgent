@@ -551,16 +551,16 @@ def test_digest_settings_roundtrip_and_on_demand_generate_route(
     st0 = client.get("/api/teams/status")
     assert st0.status_code == 200
     assert st0.json()["data"]["digestEnabled"] is False
-    assert st0.json()["data"]["digestModel"] == "claude-haiku-4-5"
+    assert st0.json()["data"]["digestModel"] == "claude-haiku-5-5"
 
     # Settings update round-trip
     upd = client.post(
         "/api/teams/settings",
-        json={"digestEnabled": True, "digestModel": "claude-haiku-4-5"},
+        json={"digestEnabled": True, "digestModel": "claude-haiku-5-5"},
     )
     assert upd.status_code == 200
     assert upd.json()["data"]["digestEnabled"] is True
-    assert upd.json()["data"]["digestModel"] == "claude-haiku-4-5"
+    assert upd.json()["data"]["digestModel"] == "claude-haiku-5-5"
 
     # Seed messages in DM conversation and stub LLM call
     repo.ingest_raw_messages(
@@ -602,7 +602,7 @@ def test_digest_settings_roundtrip_and_on_demand_generate_route(
         json={"unreadAfterId": 5000, "force": False},
     )
     assert gen.status_code == 200
-    assert seen_models == ["claude-haiku-4-5"]
+    assert seen_models == ["claude-haiku-5-5"]
     items = gen.json()["data"]["items"]
     assert len(items) == 1
     assert items[0]["digestKind"] == "unread"

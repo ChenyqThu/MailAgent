@@ -714,7 +714,7 @@ export function AiTab(): React.ReactElement {
                           ? base
                           : currentTranslateModel
                             ? [currentTranslateModel]
-                            : ['claude-haiku-4-5']
+                            : ['claude-haiku-5-5']
                     return withOrphan.map((id) => ({
                       value: id,
                       label:
@@ -725,7 +725,7 @@ export function AiTab(): React.ReactElement {
                   })()
             }
             optionGroups={translateModelGroups}
-            placeholder="claude-haiku-4-5"
+            placeholder="claude-haiku-5-5"
           />
           {!providerRegistryEnabled && (
             <Row

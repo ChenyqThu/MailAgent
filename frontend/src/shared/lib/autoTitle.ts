@@ -18,7 +18,7 @@ const MODE_KEY = 'mailagent.chat.autoTitle.mode'
 const MODEL_KEY = 'mailagent.chat.autoTitle.model'
 
 /** Cheap, fast model is the right default for a 6-word title (mirrors the translate default). */
-export const DEFAULT_AUTO_TITLE_MODEL = 'claude-haiku-4-5'
+export const DEFAULT_AUTO_TITLE_MODEL = 'claude-haiku-5-5'
 
 export interface AutoTitleSettings {
   mode: AutoTitleMode

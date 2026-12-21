@@ -39,9 +39,9 @@ from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sen
 
 _BEIJING = timezone(timedelta(hours=8))
 
-# 报告默认模型：opus 4.8（比全局 llm_model 的 sonnet 更强，用户指定）。agent.model
+# 报告默认模型：Opus 档（比全局 llm_model 的 sonnet 更强，用户指定）。agent.model
 # 为空时兜底用它；后面接全局 llm_fallback_models 作降级链。1M+64k 由 client 统一加。
-DEFAULT_REPORT_MODEL = "claude-opus-5"
+DEFAULT_REPORT_MODEL = "claude-opus-5-6"
 
 _TOOL_NAME = "build_report"
 

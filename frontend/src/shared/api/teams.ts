@@ -18,7 +18,7 @@ export type TeamsChatType = 'oneOnOne' | 'group' | 'meeting' | 'channel' | 'note
 export type TeamsSyncPolicy = 'full' | 'mentions_only' | 'metadata_only' | 'ignored'
 export type TeamsAiPolicy = 'enabled' | 'disabled'
 export type TeamsMessageLayout = 'split' | 'left'
-export const DEFAULT_TEAMS_DIGEST_MODEL = 'claude-haiku-4-5'
+export const DEFAULT_TEAMS_DIGEST_MODEL = 'claude-haiku-5-5'
 export type TeamsConversationFilter =
   | 'all'
   | 'attention'

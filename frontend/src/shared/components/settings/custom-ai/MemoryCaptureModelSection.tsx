@@ -2,7 +2,7 @@
 //
 // auto-capture 每轮把持久事实合并进 memory.md 时用的 LLM 模型。这是 config.py 的 pydantic
 // 字段（singleton，非热读）→ 改动写 .env 后需重启 serve-api 生效；EnvField 的 markRestartRequired
-// 会拉起全局重启横幅（与 LLM_MODEL 同款机制）。.env 未设时后端默认 = claude-haiku-4-5（便宜快，
+// 会拉起全局重启横幅（与 LLM_MODEL 同款机制）。.env 未设时后端默认 = claude-haiku-5-5（便宜快，
 // 每被捕获的对话轮跑一次，成本敏感）。
 
 import * as React from 'react'
@@ -19,7 +19,7 @@ import { EnvField } from '../parts/EnvField'
 import { buildModelOptionGroups, modelHelper, orphanLabel } from '../providers/modelOptionGroups'
 import { fetchStandingDocsEditorEnabled } from './shared'
 
-const MEMORY_CAPTURE_DEFAULT_MODEL = 'claude-haiku-4-5'
+const MEMORY_CAPTURE_DEFAULT_MODEL = 'claude-haiku-5-5'
 
 export function MemoryCaptureModelSection(): React.ReactElement | null {
   const { t } = useTranslation()

@@ -294,7 +294,7 @@ async def test_injected_client_not_closed_and_wiring():
     assert fake.closed is False  # 调用方拥有的 client 不该被引擎关闭
     assert fake.last_kwargs["tool_name"] == "update_memory"
     # 抽取只用 capture model（默认 haiku），不挂 fallback 链。
-    assert fake.last_kwargs["model_chain"] == ["claude-haiku-4-5"]
+    assert fake.last_kwargs["model_chain"] == ["claude-haiku-5-5"]
 
 
 # ─────────────────────────────────────────────────────────────────────────────

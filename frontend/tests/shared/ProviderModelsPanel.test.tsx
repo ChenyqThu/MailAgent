@@ -76,8 +76,8 @@ afterEach(() => {
 
 describe('ProviderModelsPanel × 模型元数据目录', () => {
   test('DB 行元数据全 NULL 时，能力 chip 与上下文来自目录', () => {
-    mount([row({ id: 'claude-sonnet-4-5' })])
-    // caps: tools / reasoning / vision（目录 anthropic/claude-sonnet-4-5）
+    mount([row({ id: 'claude-sonnet-4-6' })])
+    // caps: tools / reasoning / vision（目录 anthropic/claude-sonnet-4-6）
     expect(screen.getByText('settings.providers.models.cap.tools')).toBeTruthy()
     expect(screen.getByText('settings.providers.models.cap.vision')).toBeTruthy()
     expect(screen.getByText('settings.providers.models.cap.reasoning')).toBeTruthy()
@@ -88,16 +88,16 @@ describe('ProviderModelsPanel × 模型元数据目录', () => {
     expect((ctx as HTMLInputElement).value).toBe('')
     expect((ctx as HTMLInputElement).placeholder).toBe('1M')
     expect((out as HTMLInputElement).value).toBe('')
-    expect((out as HTMLInputElement).placeholder).toBe('64K')
+    expect((out as HTMLInputElement).placeholder).toBe('128K')
   })
 
   test('模型搜索框有读屏名称，不只靠 placeholder', () => {
-    mount([row({ id: 'claude-sonnet-4-5' }), row({ id: 'claude-opus-4-1' })])
+    mount([row({ id: 'claude-sonnet-4-6' }), row({ id: 'claude-opus-4-1' })])
     expect(screen.getByLabelText('settings.providers.models.searchAria')).toBeTruthy()
   })
 
   test('DB 行有值时行赢：value 是手填值，placeholder 不改写它', () => {
-    mount([row({ id: 'claude-sonnet-4-5', maxOutput: 8192, contextWindow: 131072 })])
+    mount([row({ id: 'claude-sonnet-4-6', maxOutput: 8192, contextWindow: 131072 })])
     const ctx = screen.getByLabelText('settings.providers.models.contextWindowAria')
     const out = screen.getByLabelText('settings.providers.models.maxOutputAria')
     expect((ctx as HTMLInputElement).value).toBe('131072')

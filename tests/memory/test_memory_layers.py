@@ -226,7 +226,7 @@ async def test_layered_merge_single_call_layered_schema(layers_on):
     assert fake.classify_calls == 1  # 分层仍是每轮单次 LLM 调用
     assert fake.last_kwargs["tool_schema"] is mm.MEMORY_LAYERED_TOOL_SCHEMA
     assert fake.last_kwargs["tool_name"] == "update_memory"
-    assert fake.last_kwargs["model_chain"] == ["claude-haiku-4-5"]
+    assert fake.last_kwargs["model_chain"] == ["claude-haiku-5-5"]
     sys_text = fake.last_kwargs["system_blocks"][0]["text"]
     assert "5000 characters" in sys_text
     assert "identity (600 chars)" in sys_text  # 按层预算注入系统提示
