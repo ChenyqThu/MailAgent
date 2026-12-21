@@ -3108,6 +3108,21 @@
         "open": "打开配置"
       }
     },
+    "routines": {
+      "title": "例行任务",
+      "helper": "会自己开跑的任务：带触发条件的自定义助手，和带跟进规则的事项。这里只列出，要改请回到原来的地方。",
+      "kindAgent": "自定义助手",
+      "kindMatter": "事项跟进",
+      "active": "生效中",
+      "inactive": "已停用",
+      "open": "打开",
+      "more": "等 {count} 条",
+      "showMore": "展开其余 {count} 件事项",
+      "loading": "正在读取例行任务…",
+      "agentsFailed": "自定义助手读不到",
+      "mattersFailed": "事项读不到",
+      "empty": "没有会自己开跑的任务"
+    },
     "proactive": {
       "title": "助手主动",
       "helper": "助手在后台整理新邮件和消息、提出建议，并在工作时段内发出简报和提醒。改动立即生效。",

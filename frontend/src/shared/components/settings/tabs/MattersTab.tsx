@@ -22,6 +22,7 @@ import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
 import { ProactiveSettingsSection } from '../proactive/ProactiveSettingsSection'
+import { RoutinesSection } from '../routines/RoutinesSection'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 
 export function MattersTab(): React.ReactElement {
@@ -101,6 +102,7 @@ export function MattersTab(): React.ReactElement {
       </Section>
 
       <ProactiveSettingsSection />
+      <RoutinesSection />
 
       <MatterTagManagerModal open={tagManagerOpen} tags={tags} onOpenChange={setTagManagerOpen} />
       {globalAgentOpen ? (

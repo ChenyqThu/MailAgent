@@ -3108,6 +3108,21 @@
         "open": "Open configuration"
       }
     },
+    "routines": {
+      "title": "Routines",
+      "helper": "Tasks that start on their own: custom assistants with triggers, and matters with follow-up rules. Listed here only; edit them where they live.",
+      "kindAgent": "Custom assistant",
+      "kindMatter": "Matter follow-up",
+      "active": "Active",
+      "inactive": "Off",
+      "open": "Open",
+      "more": "({count} in all)",
+      "showMore": "Show {count} more matters",
+      "loading": "Loading routines…",
+      "agentsFailed": "Couldn't load custom assistants",
+      "mattersFailed": "Couldn't load matters",
+      "empty": "Nothing runs on its own"
+    },
     "proactive": {
       "title": "Proactive assistant",
       "helper": "The assistant sorts new mail and messages in the background, makes suggestions, and sends a brief and reminders during work hours. Changes take effect at once.",
