@@ -419,3 +419,91 @@ def test_new_settings_reject_invalid_values(key, value):
     with pytest.raises(ValueError, match=f"^{key}: "):
         sanitize_proactive_settings({key: value}, strict=True)
     assert sanitize_proactive_settings({key: value})[key] == sanitize_proactive_settings(None)[key]
+
+
+# ── 在场感知关掉期间不算离开 ─────────────────────────────────────────────────
+
+
+def _seed_unseen_away(db) -> None:
+    presence.report_presence(db, "at_desk", 10 * HOUR_MS)
+    presence.report_presence(db, "at_desk", 10 * HOUR_MS + AFTER)
+    assert presence.load_record(db)["away"]["seen"] is False
+
+
+def test_off_then_on_after_a_long_time_makes_no_away(tmp_path):
+    db = tmp_path / "sync.db"
+    SyncStore(str(db))
+    presence.report_presence(db, "at_desk", 10 * HOUR_MS)
+    save_proactive_settings(db, {"presence_enabled": False})
+    save_proactive_settings(db, {"presence_enabled": True})
+    record, written = presence.report_presence(db, "at_desk", 10 * HOUR_MS + 5 * HOUR_MS)
+    assert (record["away"], written) == (None, False)
+
+
+def test_a_late_report_while_off_leaves_no_gap_start(tmp_path):
+    db = tmp_path / "sync.db"
+    SyncStore(str(db))
+    presence.report_presence(db, "at_desk", 10 * HOUR_MS)
+    save_proactive_settings(db, {"presence_enabled": False})
+    assert presence.report_presence(db, "away", 10 * HOUR_MS + MIN) == (None, False)
+    assert presence.load_record(db) is None
+    save_proactive_settings(db, {"presence_enabled": True})
+    record, written = presence.report_presence(db, "at_desk", 10 * HOUR_MS + 5 * HOUR_MS)
+    assert (record["away"], written) == (None, False)
+
+
+def test_turning_off_drops_an_unseen_catch_up(tmp_path):
+    world = World(tmp_path)
+    world.suggestion(kind="matter", new_matter_title="新事项", created_at=NOW_MS - 10 * MIN)
+    presence.report_presence(world.sync_db, "at_desk", NOW_MS - 2 * HOUR_MS)
+    presence.report_presence(world.sync_db, "at_desk", NOW_MS)
+    save_proactive_settings(world.sync_db, {"presence_enabled": False})
+    data = presence.build_ambient(
+        sync_db_path=world.sync_db, chat_db_path=world.chat_db,
+        custom_agents_enabled=False, now_ms=NOW_MS,
+    )
+    assert data["catch_up"] is None and data["presence"] == "unknown"
+
+
+def test_saving_other_settings_keeps_the_record(tmp_path):
+    db = tmp_path / "sync.db"
+    SyncStore(str(db))
+    _seed_unseen_away(db)
+    save_proactive_settings(db, {"catch_up_after_min": 60})
+    save_proactive_settings(db, {"presence_enabled": True})
+    assert presence.load_record(db)["away"]["seen"] is False
+
+
+def test_ambient_hides_catch_up_while_disabled_even_with_a_record(tmp_path):
+    world = World(tmp_path)
+    world.suggestion(kind="matter", new_matter_title="新事项", created_at=NOW_MS - 10 * MIN)
+    presence.report_presence(world.sync_db, "at_desk", NOW_MS - 2 * HOUR_MS)
+    presence.report_presence(world.sync_db, "at_desk", NOW_MS)
+    # 绕过保存入口直接写设置，模拟残留记录
+    with sqlite3.connect(world.sync_db) as conn:
+        conn.execute(
+            "INSERT INTO sync_state (key, value, updated_at) VALUES (?, ?, 0) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            ("assistant.proactive.v1", json.dumps({"presence_enabled": False})),
+        )
+    data = presence.build_ambient(
+        sync_db_path=world.sync_db, chat_db_path=world.chat_db,
+        custom_agents_enabled=False, now_ms=NOW_MS,
+    )
+    assert data["catch_up"] is None
+
+
+def test_a_report_while_off_clears_a_leftover_record(tmp_path):
+    db = tmp_path / "sync.db"
+    SyncStore(str(db))
+    presence.report_presence(db, "at_desk", 10 * HOUR_MS)
+    # 绕过保存入口直接写设置，记录残留；晚到的上报要把它清掉
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO sync_state (key, value, updated_at) VALUES (?, ?, 0) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            ("assistant.proactive.v1", json.dumps({"presence_enabled": False})),
+        )
+    assert presence.load_record(db) is not None
+    assert presence.report_presence(db, "at_desk", 10 * HOUR_MS + MIN) == (None, False)
+    assert presence.load_record(db) is None

@@ -19,14 +19,13 @@ from typing import Any, Literal, Mapping, Optional, Union
 from src.decisions.read_model import build_decisions
 from src.matters.repository import MatterRepository
 from src.matters.service import MatterService
-from src.proactive.settings import load_proactive_settings
+from src.proactive.settings import PRESENCE_STATE_KEY, load_proactive_settings
 
 DbPath = Union[str, Path]
 Urgency = Literal["now", "today"]
 Presence = Literal["at_desk", "away", "unknown"]
 Route = Literal["normal", "quiet"]
 
-PRESENCE_STATE_KEY = "assistant.presence.v1"
 #: 超过这么久没收到上报就当「不知道」（正好等于时不算过期）。
 STALE_MS = 180_000
 REPORTED_STATES = ("at_desk", "away")
@@ -126,6 +125,16 @@ def _update(db_path: DbPath, fn) -> tuple[Optional[dict[str, Any]], Optional[dic
         conn.close()
 
 
+def _clear(db_path: DbPath) -> None:
+    conn = sqlite3.connect(str(db_path), timeout=30.0)
+    try:
+        conn.execute("PRAGMA busy_timeout = 30000")
+        conn.execute("DELETE FROM sync_state WHERE key = ?", (PRESENCE_STATE_KEY,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 # ── 纯函数 ───────────────────────────────────────────────────────────────────
 
 
@@ -208,6 +217,7 @@ def build_ambient(
     """``GET /api/assistant/ambient`` 的 ``data``（契约 3.1）。只读。"""
     settings = load_proactive_settings(sync_db_path)
     record = load_record(sync_db_path)
+    enabled = bool(settings["presence_enabled"])
     decisions = _waiting_decisions(sync_db_path, chat_db_path, custom_agents_enabled, now_ms)
     working = MatterService(MatterRepository(sync_db_path)).list_live_item_dispatches(
         states=_WORKING_STATES, limit=_READ_LIMIT
@@ -215,15 +225,22 @@ def build_ambient(
     return {
         "needs_me": int(decisions["total"]),
         "working": len(working["items"]),
-        "presence": presence_now(record, now_ms, bool(settings["presence_enabled"])),
-        "catch_up": catch_up(record, decisions["items"]),
+        "presence": presence_now(record, now_ms, enabled),
+        "catch_up": catch_up(record, decisions["items"]) if enabled else None,
         "generated_at_ms": now_ms,
     }
 
 
-def report_presence(db_path: DbPath, state: str, now_ms: int) -> tuple[dict[str, Any], bool]:
-    """记下一次上报，返回 (新记录, 是否写出了新的离开)。"""
+def report_presence(db_path: DbPath, state: str, now_ms: int) -> tuple[Optional[dict[str, Any]], bool]:
+    """记下一次上报，返回 (新记录, 是否写出了新的离开)。
+
+    在场感知关着时不记录，并清掉已有记录（主进程关掉设置后可能还有一次在途上报晚到）；
+    此时返回 (None, False)。
+    """
     settings = load_proactive_settings(db_path)
+    if not settings["presence_enabled"]:
+        _clear(db_path)
+        return None, False
     after_ms = int(settings["catch_up_after_min"]) * 60_000
     prev, nxt = _update(db_path, lambda prev: apply_report(prev, state, now_ms, after_ms))
     return nxt, nxt["away"] != (prev["away"] if prev else None)

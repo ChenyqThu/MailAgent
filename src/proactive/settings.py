@@ -17,6 +17,8 @@ from typing import Any, Dict, Mapping, Optional, Union
 from zoneinfo import ZoneInfo
 
 PROACTIVE_SETTINGS_STATE_KEY = "assistant.proactive.v1"
+#: 在场记录的键；关掉在场感知时随设置保存一并删除，见 ``save_proactive_settings``。
+PRESENCE_STATE_KEY = "assistant.presence.v1"
 
 CHECK_IN_INTERVAL_VALUES = (60, 90, 120, 150, 180, 240)
 CATCH_UP_AFTER_VALUES = (15, 30, 60, 120, 240)
@@ -261,6 +263,9 @@ def save_proactive_settings(
             """,
             (PROACTIVE_SETTINGS_STATE_KEY, payload, now),
         )
+        if not merged["presence_enabled"]:
+            # 关着的时候没有在场信息，不能留下重新打开时被当成空档起点的记录。
+            conn.execute("DELETE FROM sync_state WHERE key = ?", (PRESENCE_STATE_KEY,))
         conn.commit()
     finally:
         conn.close()
