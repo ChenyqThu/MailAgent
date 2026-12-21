@@ -59,7 +59,7 @@ _TOOL_DESCRIPTION = (
     "AND EXECUTE Notion tasks — e.g. look up a page, update a schedule/calendar entry, or edit a "
     "context/notes page). Pass `prompt` in natural language describing what to find or do; pass "
     "`thread_id` (returned by a prior call) to continue that same Notion conversation. Returns "
-    "{final_content, thread_id}. 🔴 This makes an EXTERNAL AI call and any side effects land on the "
+    "{final_content, thread_id}. This makes an external AI call and any side effects land on the "
     "Notion side; the user must approve each call and, once approved, a Notion write it performs "
     "cannot be undone from here. This is a SYNCHRONOUS request that waits for the notion-agent to "
     "finish — good for quick lookups and small edits (seconds); a task you expect to take longer "

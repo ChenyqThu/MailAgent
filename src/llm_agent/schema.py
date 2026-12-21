@@ -85,8 +85,7 @@ PROCESSING_STATUS_COMPLETED = "已完成"
 EMAIL_TOOL_SCHEMA = {
     "name": "classify_email",
     "description": (
-        "Classify a single email and produce all required Notion fields. "
-        "Call this tool exactly once. Never reply in plain text."
+        "Submit the classification of a single email, with all required fields."
     ),
     "input_schema": {
         "type": "object",
@@ -104,7 +103,7 @@ EMAIL_TOOL_SCHEMA = {
             "ai_summary": {
                 "type": "string",
                 "description": (
-                    "**必须用简体中文（mainland 用法）写摘要**（句数按 mailbox 规则），即使原邮件是英文也要总结成中文。"
+                    "用简体中文（mainland 用法）写摘要，原邮件是其他语言也一样；句数按 mailbox 规则。"
                     "收件箱：这封邮件说了什么 / 我需要做什么；"
                     "发件箱：我请求了什么 / 期望的响应是什么。"
                     "URL / 邮件地址 / 代码标识符 / 产品名 / 人名保留 verbatim 不音译。最多 2000 字。"
@@ -114,8 +113,8 @@ EMAIL_TOOL_SCHEMA = {
             "key_points": {
                 "type": "string",
                 "description": (
-                    "**每行用简体中文**列出关键信息点（待办事项、决策点、截止日期、数据、结论、风险）。"
-                    "多行用 \\n 分隔。没有则留空字符串。"
+                    "用简体中文列出关键信息点（待办事项、决策点、截止日期、数据、结论、风险），"
+                    "每行一条，直接换行分隔。没有则留空字符串。"
                     "URL / 邮件地址 / 代码标识符 / 产品名保留 verbatim。"
                 ),
             },
@@ -157,7 +156,7 @@ EMAIL_TOOL_SCHEMA = {
                 "type": "string",
                 "enum": ACTION_TYPE_ALL,
                 "description": (
-                    "必须匹配当前 mailbox。\n"
+                    "按当前 mailbox 选。\n"
                     "收件箱仅可选：需要回复 / 需要决策 / 需要Review / 需要会议 / 仅供参考。\n"
                     "发件箱仅可选：等待响应 / 需要跟进 / 已完结 / 仅供参考。"
                 ),
@@ -166,7 +165,7 @@ EMAIL_TOOL_SCHEMA = {
                 "type": "string",
                 "enum": PRIORITY_ENUM,
                 "description": (
-                    "严格判定：🔴 紧急仅用于线上事故/发布阻塞/生产异常且需我立即处理。"
+                    "🔴 紧急仅用于线上事故/发布阻塞/生产异常且需我立即处理。"
                     "🟡 重要用于关键评审/版本 deadline。🟢 一般用于日常。⚪ 低用于 FYI。"
                 ),
             },
@@ -186,7 +185,7 @@ EMAIL_TOOL_SCHEMA = {
                 "type": "string",
                 "description": (
                     "建议回复/跟进内容，Markdown 格式。仅 action_required=true 时填。\n"
-                    "⚠️ 仅限 inline 元素 + 换行：**bold**, *italic*, ~~strike~~, `code`, [text](url)。\n"
+                    "仅限 inline 元素 + 换行：**bold**, *italic*, ~~strike~~, `code`, [text](url)。\n"
                     "列表用 '- ' 或 '1. ' 前缀纯文本模拟，禁止 heading / code block / 真 list。\n"
                     "结构：称呼 → 正文段落 → 签名。签名固定为：\n\n----\nBest,\n"
                     "末行为用户本人姓名；若不知用户姓名则省略末行、只保留 Best,，切勿编造姓名。"
@@ -210,7 +209,7 @@ EMAIL_TOOL_SCHEMA = {
                 "description": (
                     "沉浸式翻译缓存 — 仅在 language != '中文' 时填写。"
                     "按邮件正文段落（一个 <p>/<li>/<h*>/<td>/<blockquote> 算一段）的自然顺序输出。"
-                    "每个 segment.src 必须是邮件正文中该段落的 verbatim 子串（plaintext, 不含 "
+                    "每个 segment.src 是邮件正文中该段落的 verbatim 子串（plaintext, 不含 "
                     "markdown 标记, 长度 30-300 字符；过长段落取首句作为定位锚），用于程序后续 "
                     "fuzzy 匹配 DOM 节点。tgt 是该段对应的简体中文 mainland 用法译文。"
                     "保留 URL / 邮件地址 / 代码标识符 / 产品名 verbatim。"

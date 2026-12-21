@@ -316,7 +316,7 @@ export function createMatterWriteTools(
       description:
         'Patch, archive, reopen, trash, or restore a Matter with optimistic concurrency. ' +
         "Arbitrary JSON and automation bindings are forbidden. Three fields are the owner's own " +
-        'words and ALWAYS raise an approval card no matter how the approval tiers are set: ' +
+        'words and raise an approval card no matter how the approval tiers are set: ' +
         '`background`（背景）, `goal`（目标）and `goal_checks`（完成标志）— change them only ' +
         'when the user has just said the background, the goal, or the finish line moved, never ' +
         'to polish wording, and send only the one that actually moved.',
@@ -757,7 +757,7 @@ export function createMatterItemRunTools(
     {
       name: 'matter_item_report',
       description:
-        'Deliver THIS action item run. Call it EXACTLY ONCE, at the end, and pick one of two ' +
+        'Deliver this action item run. Call it once, at the end, with one of two ' +
         'shapes. (1) You got somewhere: `summary` (what you concluded, ≤3 sentences) plus the ' +
         '`changes` you propose — kind="action" with target {entity:"item", id:<this item>} to ' +
         'move this item itself (status/description), kind="action" WITHOUT a target to split off ' +

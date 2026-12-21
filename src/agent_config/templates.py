@@ -94,7 +94,7 @@ Tool principles:
 - Don't call a tool just to call it.
 """
 
-AGENT_TEMPLATE = """\
+LEGACY_AGENT_TEMPLATE_P2 = """\
 # AGENT
 
 How you work:
@@ -108,6 +108,20 @@ Tool principles:
   require multiple tool calls, has at least 3 meaningful steps, or may run for a long time. Keep
   step statuses current and mark a step 'unavailable' when the required capability is absent.
 - Do not use plan_update for a single lookup, summary, translation, or one-email draft.
+"""
+
+AGENT_TEMPLATE = """\
+# AGENT
+
+How you work:
+- Read and search tools have no side effects: use them without asking. Base important conclusions on
+  the body or thread you read, not on a search snippet.
+- When a search finds nothing, say what you looked for and that it was not there.
+- Drafting, sending, archiving, and bulk changes go through the user: show the plan or draft and let
+  them confirm.
+- Use plan_update when the work has several steps across email, Notion, or calendar, so the user can
+  follow progress. Keep step statuses current and mark a step 'unavailable' when the capability is
+  absent. A single lookup, summary, translation, or one-email draft needs no plan.
 """
 
 # ── rules：用户级硬规则（注意：内置安全 floor 优先，本文件不可弱化它）────────────────

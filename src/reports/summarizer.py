@@ -51,7 +51,7 @@ _ALLOWED_TONES = ["info", "warn", "critical", "success"]
 
 REPORT_TOOL_SCHEMA: Dict[str, Any] = {
     "name": _TOOL_NAME,
-    "description": "把最近的邮件策展成一份结构化报告。只调用一次。",
+    "description": "提交策展好的结构化报告。",
     "input_schema": {
         "type": "object",
         "additionalProperties": False,
@@ -75,10 +75,10 @@ REPORT_TOOL_SCHEMA: Dict[str, Any] = {
                 "maxItems": 6,
                 "description": (
                     "把邮件分组。每组 email_refs 是该组邮件的 internal_id，"
-                    "**必须从给定邮件清单里选，绝不能编造**。建议分组（按行动优先级）："
-                    "需要你亲自关注 / 已自动处理 / FYI 已汇总。**FYI / 通知类"
-                    "必须用 id='fyi'、icon='inbox'**（报告据此把它整组排到最末尾，"
-                    "避免淹没上面的关键信息）。空组不要给。"
+                    "从给定邮件清单里选。建议分组（按行动优先级）："
+                    "需要你亲自关注 / 已自动处理 / FYI 已汇总。FYI / 通知类"
+                    "用 id='fyi'、icon='inbox'，报告据此把它整组排到最末尾，"
+                    "避免淹没上面的关键信息。空组不要给。"
                 ),
                 "items": {
                     "type": "object",
@@ -144,7 +144,7 @@ REPORT_TOOL_SCHEMA: Dict[str, Any] = {
                         "items": {"type": "string"},
                         "description": (
                             "要在事项区展开的事项 public_id（形如 MAT-0012），按你判断的"
-                            "重要度排序。**必须从给定事项档案里选，绝不能编造**；"
+                            "重要度排序。从给定事项档案里选；"
                             "没有事项档案 / 无事可讲时给空数组。事项的状态、进度、在等谁、"
                             "下一步由代码回填，你只负责挑哪几件、怎么讲。"
                         ),
@@ -174,20 +174,17 @@ REPORT_TOOL_SCHEMA: Dict[str, Any] = {
 }
 
 _FIXED_RULES = (
-    "\n\n## 硬规则（不可违反）\n"
-    f"- 调用 {_TOOL_NAME} 工具 EXACTLY ONCE，绝不输出纯文本。\n"
-    "- 邮件清单 + counts 是代码算好的**已知事实**：sections 里的 email_refs 必须从"
-    "给定清单的 internal_id 里选，**绝不能编造 id**；不要复述 / 修改 counts 数字"
-    "（统计卡由代码填）。\n"
+    "\n\n## 提交与数据规则\n"
+    f"- 用 {_TOOL_NAME} 工具提交一次报告；程序只读取这次调用的参数，写在外面的文字会被丢弃。\n"
+    "- 邮件清单、counts、事项档案都是代码算好的事实。email_refs 只填清单里出现过的"
+    " internal_id，matter_refs 只填档案里出现过的 public_id（MAT-xxxx），清单和档案之外的"
+    "编号会被程序丢弃。counts 数字和事项的状态 / 进度 / 在等谁由代码回填，文案里不要改动它们。\n"
     "- 每封邮件最多归入一个 section。\n"
-    "- 清单里标【发】的是用户自己发出的邮件，仅作「你已表态」的上下文 —— email_refs"
-    "只能引收件（【收】或无方向标记）的 id，绝不引【发】的。\n"
-    "- 事项档案（若有）同样是**已知事实**：matter_digest.matter_refs 只能填档案里"
-    "出现过的 public_id（MAT-xxxx），**绝不能编造**；事项的状态 / 进度 / 在等谁由代码"
-    "回填，不要在文案里改写或杜撰这些字段。\n"
-    "- 标了「已回复」的邮件用户已答复过 —— **不得列入需要亲自关注 / 紧急答复类"
-    " section**，也不要在 overview / summary 里点名要求用户处理；对方在你回复后又有"
-    "新来信、确需再表态时，引用对方**新来的那封**（它未标已回复）。\n"
+    "- 清单里标【发】的是用户自己发出的邮件，用来了解用户已经表过什么态；email_refs "
+    "只引收件（【收】或无方向标记）的 id。\n"
+    "- 标了「已回复」的邮件用户已经答复过，不要放进需要亲自关注 / 紧急答复类 section，也不要"
+    "在 overview / summary 里再要求用户处理。对方在用户回复后又来信、确实需要再表态时，"
+    "引用对方新来的那封（它没有「已回复」标记）。\n"
     "- 全程简体中文（mainland 用法）；人名 / 产品名 / 公司名 / 邮箱保留原文。"
 )
 
@@ -615,15 +612,15 @@ def _build_system_agentic(
         identity
         + persona.rstrip()
         + f"\n\n当前时间：{now.isoformat()}（周{weekday_cn}，偏移量即本地时区）。"
-        + "\n\n## 工具（按需调用，别为每封都查）\n"
+        + "\n\n## 工具\n"
         + "邮件清单含 AI 摘要 + 回复建议（若有）+ 命中优先级邮件的正文；其余仅摘要。"
-        + "某封需要更多细节才能正确策展时再下钻：\n"
+        + "这些信息通常够用；某封需要更多细节才能判断时再查：\n"
         + "- get_email_body(internal_id)：取单封完整正文\n"
         + "- search_emails(query)：全文搜相关邮件（清单外 / 跨线程）\n"
         + "- search_attachments(query)：搜附件文本里的事实 / 数字\n"
         + kos_tool
         + teams_tools
-        + f"**先读摘要、只在确有必要时下钻**；信息够了就调 {_TOOL_NAME} 收尾产出报告。"
+        + f"信息够了就调用 {_TOOL_NAME} 提交报告。"
         + _FIXED_RULES
     )
     block: Dict[str, Any] = {"type": "text", "text": body}
@@ -647,7 +644,7 @@ def _build_user_agentic(
     """agentic 日报 user prompt：邮件清单**按线程分组**（同线程收发串成一个事件，
     含线程状态标记 + 我方发件【发】行）；每线程 ≤1 封预载正文，其余摘要 + 可下钻。"""
     parts: List[str] = [
-        f"把下面的邮件策展成报告。先看摘要，必要时用工具下钻，最后调 {_TOOL_NAME}。"
+        f"把下面的邮件策展成报告。看完后调用 {_TOOL_NAME} 提交。"
     ]
     parts.append(_counts_block(counts))
     parts.append(_groups_hint_block(groups))
@@ -976,7 +973,7 @@ def _build_user_aggregate(
         "聚合层不要逐封罗列邮件，sections 用文字概述即可（email_refs 留空数组）。"
     ]
     if missing_note:
-        parts.append(f"\n⚠️ {missing_note}（请在 overview 里如实提及覆盖不完整）")
+        parts.append(f"\n{missing_note}（请在 overview 里如实提及覆盖不完整）")
     # 🔴 事项档案**直接来自本周期的事项库**，不是从日报文本里重新归纳出来的 ——
     # 二次转述会把「推进到哪、卡在哪」压成模糊印象，而库里本来就躺着结构化的主线。
     matters = _matters_block(matter_briefs, now or datetime.now(_BEIJING))

@@ -51,6 +51,19 @@
       "port": 5202
     },
     {
+      "name": "search-mockup",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "-C",
+        "frontend",
+        "exec",
+        "vite",
+        "--config",
+        "mockups/search/vite.config.ts"
+      ],
+      "port": 5203
+    },
+    {
       "name": "matters-motion-mockup",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [

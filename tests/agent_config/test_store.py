@@ -21,6 +21,7 @@ from src.agent_config.templates import (
     AGENT_TEMPLATE,
     LEGACY_AGENT_TEMPLATE_P0,
     LEGACY_AGENT_TEMPLATE_P1,
+    LEGACY_AGENT_TEMPLATE_P2,
     LEGACY_SOUL_TEMPLATE_P0,
     SEED_TEMPLATES,
     SOUL_TEMPLATE,
@@ -109,6 +110,17 @@ def test_agent_p1_template_migrates_to_trimmed_default(tmp_path):
     assert migrated.content == AGENT_TEMPLATE
     assert migrated.updated_by == "migration:p1-agent-trim"
     assert "Don't call a tool just to call it" not in migrated.content
+
+
+def test_agent_p2_template_migrates_to_current_default(tmp_path):
+    db_path = str(tmp_path / "agent_config.db")
+    st = AgentConfigStore(db_path)
+    st.get_profile_doc("agent")
+    st.set_profile_doc("agent", LEGACY_AGENT_TEMPLATE_P2)
+
+    migrated = AgentConfigStore(db_path).get_profile_doc("agent")
+    assert migrated.content == AGENT_TEMPLATE
+    assert migrated.updated_by == "migration:p2-agent-trim"
 
 
 def test_soul_p0_template_migrates_and_custom_soul_is_left_alone(tmp_path):

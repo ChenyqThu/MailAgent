@@ -18,6 +18,7 @@ from src.agent_config.templates import (
     AGENT_TEMPLATE,
     LEGACY_AGENT_TEMPLATE_P0,
     LEGACY_AGENT_TEMPLATE_P1,
+    LEGACY_AGENT_TEMPLATE_P2,
     LEGACY_SOUL_TEMPLATE_P0,
     SOUL_TEMPLATE,
 )
@@ -754,6 +755,7 @@ class AgentConfigStoreBase:
         for doc_name, legacy, current, changed_by in (
             ("agent", LEGACY_AGENT_TEMPLATE_P0, AGENT_TEMPLATE, "migration:p0-plan-tool"),
             ("agent", LEGACY_AGENT_TEMPLATE_P1, AGENT_TEMPLATE, "migration:p1-agent-trim"),
+            ("agent", LEGACY_AGENT_TEMPLATE_P2, AGENT_TEMPLATE, "migration:p2-agent-trim"),
             ("soul", LEGACY_SOUL_TEMPLATE_P0, SOUL_TEMPLATE, "migration:p1-soul-voice"),
         ):
             now = _now()

@@ -593,10 +593,9 @@ function toolDescription(
   const approvalNote =
     approval === 'pre_granted'
       ? ' The owner pre-granted this agent write access to this connector; calls execute without ' +
-        'an approval card — double-check inputs before calling.'
+        'an approval card.'
       : approval === 'auto_tier'
-        ? " The owner set this tool to 'auto': calls execute without an approval card — " +
-          'double-check inputs before calling.'
+        ? " The owner set this tool to 'auto': calls execute without an approval card."
         : ' The user must approve every call (always asks).'
   return (
     `${base} This WRITES to the external service (${entry.crudType}); changes land on the ` +

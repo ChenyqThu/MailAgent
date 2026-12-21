@@ -148,6 +148,41 @@ def _missing_required(
     return [k for k in required if k not in tool_input]
 
 
+def _decode_stringified_fields(
+    tool_input: Dict[str, Any], tool_schema: Dict[str, Any]
+) -> Dict[str, Any]:
+    """schema 声明为 array / object 的字段收到 JSON 字符串时解析回原结构。
+
+    ``tool_choice=auto`` 下模型会偶发把嵌套参数写成 JSON 字符串；消费方按类型过滤，
+    不解析就等于整段内容被静默丢掉。解析不出对应类型时保留原值。
+    """
+    props = (tool_schema.get("input_schema") or {}).get("properties") or {}
+    decoded = dict(tool_input)
+    for key, value in tool_input.items():
+        if not isinstance(value, str):
+            continue
+        declared = (props.get(key) or {}).get("type")
+        types = declared if isinstance(declared, list) else [declared]
+        if "string" in types:
+            continue
+        expected = tuple(
+            t for name, t in (("array", list), ("object", dict)) if name in types
+        )
+        if not expected:
+            continue
+        try:
+            parsed = _json.loads(value)
+        except ValueError:
+            continue
+        if isinstance(parsed, expected):
+            decoded[key] = parsed
+    return decoded
+
+
+def _tool_by_name(tools: List[Dict[str, Any]], name: str) -> Dict[str, Any]:
+    return next((t for t in tools if t.get("name") == name), {})
+
+
 def _is_openai_proto(model: str) -> bool:
     return model.lower().startswith(_OPENAI_PROTO_PREFIXES)
 
@@ -563,7 +598,9 @@ class LLMClient:
                 if not isinstance(final_input, dict):
                     final_input = {}
                 return ToolLoopResult(
-                    final_input=final_input,
+                    final_input=_decode_stringified_fields(
+                        final_input, _tool_by_name(tools, final_tool)
+                    ),
                     iterations=it + 1,
                     input_tokens=total_in,
                     output_tokens=total_out,
@@ -703,6 +740,9 @@ class LLMClient:
                         tool_name=tool_name,
                         usage_surface=usage_surface,
                     )
+                    result.tool_input = _decode_stringified_fields(
+                        result.tool_input, tool_schema
+                    )
                     missing = _missing_required(result.tool_input, tool_schema)
                     if missing:
                         raise LLMSchemaDriftError(
@@ -749,6 +789,7 @@ class LLMClient:
                 tool_name=tool_name,
                 route=route,
             )
+            result.tool_input = _decode_stringified_fields(result.tool_input, tool_schema)
             if vault is not None:
                 if vault.hits:
                     try:
@@ -1261,7 +1302,10 @@ class LLMClient:
             )
             if final_block is not None:
                 return ToolLoopResult(
-                    final_input=dict(getattr(final_block, "input", {}) or {}),
+                    final_input=_decode_stringified_fields(
+                        dict(getattr(final_block, "input", {}) or {}),
+                        _tool_by_name(tools, final_tool),
+                    ),
                     iterations=it + 1,
                     input_tokens=total_in,
                     output_tokens=total_out,
@@ -1503,8 +1547,11 @@ class LLMClient:
             final_call = next((c for c in calls if c["name"] == final_tool), None)
             if final_call is not None:
                 return ToolLoopResult(
-                    final_input=_parse_openai_tool_args(
-                        final_call["arguments"], model=model, tool=final_tool
+                    final_input=_decode_stringified_fields(
+                        _parse_openai_tool_args(
+                            final_call["arguments"], model=model, tool=final_tool
+                        ),
+                        _tool_by_name(tools, final_tool),
                     ),
                     iterations=it + 1,
                     input_tokens=total_in,

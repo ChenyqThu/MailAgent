@@ -1846,43 +1846,43 @@ function buildChildSystemPrompt(input: {
   const hasCuaBatch = toolSet.has(`${DESKTOP_USE_PREFIX}run_steps`)
   const lines = [
     '# Computer Use Sub-Agent Policy',
-    'You are executing ONE bounded UI task on the local browser and/or desktop.',
-    '1. AX / DOM FIRST: Always inspect semantic structure first (`browser_snapshot` ARIA/DOM refs or desktop Accessibility element tokens).',
+    'You are carrying out one bounded UI task in the local browser and/or desktop apps.',
+    '1. Read the page or window through its semantic structure (`browser_snapshot` ARIA/DOM refs or desktop Accessibility element tokens) and act on those refs. They are more reliable than coordinates.',
     input.allowForegroundFallback
-      ? '2. BACKGROUND-FIRST POSTURE: Default to background delivery without stealing focus; only escalate with `foreground_fallback: true` or `delivery_mode: "foreground"` if an Electron app explicitly refuses background input.'
-      : '2. BACKGROUND-ONLY POSTURE: Operate strictly in the background without stealing foreground focus or warping the user cursor.',
-    `3. TARGET SURFACE: ${input.targetHint}.`
+      ? '2. Work in the background without stealing focus; escalate with `foreground_fallback: true` or `delivery_mode: "foreground"` only if an app explicitly refuses background input.'
+      : '2. The user may be working on this machine: stay in the background, and do not take foreground focus or move the user cursor.',
+    `3. Target surface: ${input.targetHint}.`
   ]
   if (hasCuaDriver) {
     lines.push(
-      '   - CuaDriver workflow: ALWAYS start by calling `list_apps` -> `list_windows({ pid })` (sees windows across all macOS Spaces) -> `get_window_state({ pid, window_id, query })`. Act using returned `element_token` (`<snapshot_id>:N`) and pass `since: "latest"` on follow-up reads for compact diffs.'
+      '   - CuaDriver workflow: start with `list_apps` -> `list_windows({ pid })` (sees windows across all macOS Spaces) -> `get_window_state({ pid, window_id, query })`. Act using returned `element_token` (`<snapshot_id>:N`) and pass `since: "latest"` on follow-up reads for compact diffs.'
     )
     if (hasCuaBatch) {
       lines.push(
-        '   - Batch sequential deterministic non-submit actions with `run_steps({ pid, window_id, steps: [...], observe: {} })` to minimize turns.'
+        '   - Batch predictable non-submit actions with `run_steps({ pid, window_id, steps: [...], observe: {} })`.'
       )
     }
     if (hasCuaBrowser) {
       lines.push(
-        '   - Driving Chrome/Edge/Brave: NEVER send Cmd+L. Prefer `get_browser_state({ pid, window_id })` -> `browser_prepare` -> `browser_navigate` / `browser_click` / `browser_type`; if unavailable, use `get_window_state` + `set_value` on the address bar in the background.'
+        '   - Driving Chrome/Edge/Brave: do not send Cmd+L, which needs foreground focus. Prefer `get_browser_state({ pid, window_id })` -> `browser_prepare` -> `browser_navigate` / `browser_click` / `browser_type`; if unavailable, use `get_window_state` + `set_value` on the address bar in the background.'
       )
     }
   } else {
     lines.push(
-      '   - Capture a viewport or window-scoped screenshot ONLY when AX/DOM nodes are missing or ambiguous; never guess coordinates blindly.'
+      '   - When AX/DOM nodes are missing or ambiguous, take a viewport or window-scoped screenshot and read coordinates from it.'
     )
   }
   if (input.allowedApps?.length) {
-    lines.push(`4. ALLOWED APPS ONLY: ${input.allowedApps.join(', ')}. Never switch to another application.`)
+    lines.push(`4. Allowed apps: ${input.allowedApps.join(', ')}. Do not switch to any other application.`)
   }
   if (input.allowedDomains?.length) {
     lines.push(
-      `5. ALLOWED DOMAINS ONLY: ${input.allowedDomains.join(', ')}. Only http(s) URLs under these domains are allowed. If redirected to a login/SSO page, stop and report login required.`
+      `5. Allowed domains: ${input.allowedDomains.join(', ')}. Only http(s) URLs under these domains are allowed. If redirected to a login/SSO page, stop and report login required.`
     )
   }
   if (input.stopBeforeSubmit) {
     lines.push(
-      '6. STOP BEFORE SUBMIT (MANDATORY): Fill drafts/forms up to the review step, then STOP cleanly BEFORE clicking Submit / Send / Approve / Pay / Delete / Publish or pressing Enter/Cmd+Enter to submit. Report filled fields and pending action.'
+      '6. Stop before submit: fill drafts/forms up to the review step, then stop. Do not click Submit / Send / Approve / Pay / Delete / Publish and do not press Enter/Cmd+Enter to submit; the user takes that last step. Report the filled fields and the pending action.'
     )
   }
   lines.push(`Goal: ${input.goal}`)
@@ -1929,7 +1929,7 @@ export function buildComputerUseTool(
         'Delegate a bounded browser or desktop GUI automation goal to an isolated Computer Use ' +
         'sub-agent (`mcp__browser_use__*` / `mcp__desktop_use__*` only). Edit tier — always asks ' +
         'unless a bounded manual-session auto_scope_grant rule matches with stop_before_submit=true. ' +
-        'Use ONLY when native MailAgent tools and direct MCP connectors do not cover the UI workflow.' +
+        'Use it only when native MailAgent tools and direct MCP connectors do not cover the UI workflow.' +
         allowSubmitSuffix,
       inputSchema: computerUseRunSchema,
       risk: 'edit',

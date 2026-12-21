@@ -104,15 +104,14 @@ export function batchSystemPromptFor(target: TargetLang): string {
   return [
     `You translate email paragraphs into ${lang}.`,
     'Input is a JSON array of {"id": "...", "text": "..."} — one entry per paragraph.',
-    'Output STRICTLY a JSON array of {"id": "...", "tgt": "..."} — one entry per input,',
+    'Output a JSON array of {"id": "...", "tgt": "..."} — one entry per input,',
     'matching by id; same length and same order as the input. Rules:',
     '- Preserve URLs, email addresses, code identifiers, product names, and people names verbatim.',
     '- Translate the FULL meaning of each text into the target language, not literal word-for-word.',
     '- If a paragraph is already in the target language, output it verbatim as tgt.',
-    '- **CRITICAL JSON SAFETY**: tgt strings MUST NOT contain raw ASCII double quotes (").',
-    '  If you need to quote a phrase, use Chinese 「」 quotes for Chinese tgt, or escape as \\".',
-    '  Unescaped " inside tgt breaks JSON parsing and the whole batch is lost.',
-    '- Output ONLY the JSON array. No preamble, no commentary, no ```json fence, no trailing prose.'
+    '- Keep tgt valid JSON: an unescaped ASCII double quote (") breaks parsing and the whole batch',
+    '  is lost. To quote a phrase, use 「」 in Chinese tgt, or escape it as \\".',
+    '- The output is parsed directly, so return only the JSON array, without a ```json fence.'
   ].join('\n')
 }
 

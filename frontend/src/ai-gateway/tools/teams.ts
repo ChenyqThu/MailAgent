@@ -799,7 +799,7 @@ export function createTeamsProposeTools(
       name: 'teams_reply_propose',
       description:
         'Propose a draft reply for a Microsoft Teams conversation as a reviewable artifact (status=proposed). ' +
-        'NEVER sends directly; the owner reviews, edits, approves, or discards the draft. ' +
+        'It does not send anything; the owner reviews, edits, approves, or discards the draft. ' +
         'Supports optional reply_root_id (channel thread), quoted_message_id, and attachments taken from the library or from emails. No @everyone/@channel/@team mentions allowed.',
       inputSchema: teamsReplyProposeSchema,
       run: async (input: TeamsReplyProposeInput, signal) => {
@@ -872,8 +872,8 @@ export function createTeamsSendTools(
     {
       name: 'teams_prepare_send',
       description:
-        'Prepare an outbound Microsoft Teams message ONLY after explicit human approval in a TeamsSendApprovalCard ' +
-        '(blocking tier — permanently manual_chat-only with NO bypass or recipient auto-whitelist). ' +
+        'Prepare an outbound Microsoft Teams message. It goes out only after explicit human approval in a TeamsSendApprovalCard ' +
+        '(blocking tier — manual_chat only, with no bypass or recipient auto-whitelist). ' +
         'attachments takes files from the library or from emails. Everything except body_markdown is pinned once the card is shown.',
       inputSchema: teamsPrepareSendSchema,
       // Floor #1: target fields pinned — ONLY body_markdown is editable on the card.

@@ -51,14 +51,12 @@ export function createFollowupTools(
       // states the SAME scope; the two must never drift into contradicting rules.
       description:
         'Offer the user 2-3 short follow-up questions they are likely to ask next. Call this ' +
-        'once per reply: every reply you finish ends with one call. Having called it on an ' +
-        'earlier turn of this conversation does not excuse this reply, and neither does the user ' +
-        'having started this turn by tapping one of your earlier suggestions — an adopted ' +
-        'suggestion is a new question, not a closed loop. Call it after all other tool work is ' +
-        'done (never mid-task, never before a pending approval is resolved) and BEFORE writing ' +
-        'your final answer; then write the complete answer, with no tool calls after it. The ' +
-        'suggestions render as tappable chips in the UI — do not repeat them in your reply ' +
-        'text. This tool has no side effects and returns no data.',
+        'once per reply, including when you called it on an earlier turn and when the user ' +
+        'started this turn by tapping one of your earlier suggestions. Call it after all other ' +
+        'tool work is done and no approval is pending, and before writing your final answer; ' +
+        'then write the complete answer, with no tool calls after it. The suggestions render as ' +
+        'tappable chips in the UI, so leave them out of your reply text. This tool has no side ' +
+        'effects and returns no data.',
       inputSchema: suggestFollowupsSchema,
       run: async (input) => {
         // No side effects — clean once server-side so the persisted tool part already carries the

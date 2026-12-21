@@ -18,7 +18,7 @@ Design and build high-craft, self-contained HTML5 interactive deliverables via `
 
 ## 6. Cloud Publishing & Review Loop
 
-- **Publish / Update**: ALWAYS call `artifact_publish_bundle` with `slug` (and optional `version`, `title`, `artifact_type`, `visibility`, `change_note`) to upload the saved artifact directly from disk to Canvas Artifact Server — **never** paste compiled HTML or bundles into `mcp__artifact_server__artifact_publish`. Always return the `share_url` and `review_url` to the user first so they can inspect and comment full-screen; never invent or print tokens.
+- **Publish / Update**: call `artifact_publish_bundle` with `slug` (and optional `version`, `title`, `artifact_type`, `visibility`, `change_note`) to upload the saved artifact directly from disk to Canvas Artifact Server — **never** paste compiled HTML or bundles into `mcp__artifact_server__artifact_publish`. Always return the `share_url` and `review_url` to the user first so they can inspect and comment full-screen; never invent or print tokens.
 - **Inspect Team Feedback**: When `mcp__artifact_server__*` tools are available, call `mcp__artifact_server__comment_list` with `slug` and `status="open"` before revising an existing cloud artifact.
 - **Close the Loop**: Apply requested changes in a new immutable `artifact_write` version (`vN+1`), republish with `artifact_publish_bundle`, and mark addressed threads resolved with `mcp__artifact_server__comment_resolve`.
 

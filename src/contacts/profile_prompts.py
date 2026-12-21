@@ -75,7 +75,7 @@ PROFILE_TOOL_SCHEMA: Dict[str, Any] = {
 _BASE_PROMPT = """You write a durable profile of the TARGET CONTACT named above, for the owner of this mailbox, from the email evidence supplied below.
 
 OUTPUT:
-- Submit the result by calling the `write_contact_profile` tool once. The app reads only the tool input; text outside the call is discarded.
+- Call the `write_contact_profile` tool once with your result. The app reads only the tool input; text outside the call is discarded.
 - When there is not enough evidence for a useful profile, call the same tool with {"skip": true, "reason": "..."}. This includes evidence that has neither an email written by the TARGET CONTACT nor a substantive statement about them; give a reason containing "no target signal" for that case.
 - Otherwise provide every profile field, using null or an empty array where the evidence says nothing.
 

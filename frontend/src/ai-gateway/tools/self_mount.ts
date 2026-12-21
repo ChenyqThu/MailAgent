@@ -108,10 +108,10 @@ export function createSelfMountTools(
       'Propose an edit to one of your own Standing Context documents — soul (identity / voice), ' +
       'agent (operating notes / self-maintained working memory), rules (hard behavioural ' +
       "constraints), or user (the user's identity / explicit long-term preferences). " +
-      'ONLY call this when the user EXPLICITLY asks you to edit or update one of these ' +
-      'Standing Context documents. Do NOT use this to save casual preferences or facts ' +
-      'mentioned in conversation — those are automatically captured into memory.md. ' +
-      'The FULL new markdown content REPLACES the current doc, so include everything you ' +
+      'Use this only when the user explicitly asks you to edit or update one of these ' +
+      'documents. Casual preferences and facts mentioned in conversation are captured into ' +
+      'memory.md automatically and do not belong here. ' +
+      'The full new markdown content replaces the current doc, so include everything you ' +
       'want kept. The user sees your proposed content in a confirmation card and approves ' +
       'or rejects it; nothing changes without their approval. Editing `rules` is high-risk: ' +
       'jailbreak / safety-override phrasing is rejected by a server-side validator and the ' +

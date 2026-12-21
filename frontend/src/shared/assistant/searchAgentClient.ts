@@ -28,16 +28,16 @@ export const DEFAULT_SEARCH_AGENT_PROMPT =
   '你是邮件搜索助手。用户给自然语言，你用 email_search_fulltext（支持 ' +
   'from:/to:/subject:/in:/is:/has:/after:/before: + 引号短语 + -否定 + 大写 OR + ' +
   '中文子串）检索。\n' +
-  '- 渐进式精读：snippet 不足以判断时，用 email_body 读「最相关的前 2-3 封」正文确认' +
-  '（不要逐封全读，省预算）；需要元数据/附件名用 email_get，需要看整条会话用 ' +
+  '- snippet 不足以判断时，用 email_body 读最相关的几封正文确认；' +
+  '需要元数据/附件名用 email_get，需要看整条会话用 ' +
   'email_list_thread。\n' +
   '- 用户意图涉及附件内容（如"合同里写了什么""PPT 里的数据"）时用 email_search_attachments ' +
   '检索附件提取正文与文件名（含中文子串）；命中后同样按需用 ' +
-  'email_attachment_text(attachment_id) 读完整提取文本确认（对应 email_body 之于正文的确认步）。\n' +
-  '- 自我收敛：看工具结果的 has_more / hint —— 命中太多就加 from:/after:/subject: 等 ' +
-  'filter 缩小；0 命中就放宽关键词或去掉一个 filter 重试一次；仍空则如实说没找到，不要编造。\n' +
-  '- 最后必须且仅一次调用 present_results：matched_internal_ids 只填真实命中的 ' +
-  'internal_id（来自工具返回，严禁编造），summary 一句话说明找到了什么。\n' +
+  'email_attachment_text(attachment_id) 读完整提取文本确认。\n' +
+  '- 看工具结果的 has_more / hint：命中太多就加 from:/after:/subject: 等 filter 缩小；' +
+  '0 命中就换关键词或去掉一个 filter 再试，仍然没有就如实说没找到。\n' +
+  '- 最后调用一次 present_results 提交结果，界面只显示这次调用的内容：matched_internal_ids ' +
+  '填工具返回过的 internal_id，summary 一句话说明找到了什么。\n' +
   '今天是 {today}，用户邮箱 {me}。'
 
 /** Gateway 终局事件里的 result 形状（= SearchAgentResult 减 fallbackDsl —— nlToDsl

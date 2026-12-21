@@ -176,15 +176,15 @@ async function createTaskGrantAfterSend(
 }
 
 const PREPARE_SEND_DESCRIPTION =
-  'Prepare a real outbound email and send it ONLY after the user explicitly approves it in a ' +
+  'Prepare a real outbound email and send it only after the user explicitly approves it in a ' +
   'send-confirmation card (blocking tier — it can never auto-send). Recipients are explicit: ' +
-  'this composes a NEW message to the given to/cc/bcc with the given subject + markdown body — ' +
-  'it does NOT reply to or quote a source email (use email_draft_reply for a reply draft). The ' +
+  'this composes a new message to the given to/cc/bcc with the given subject + markdown body — ' +
+  'it does not reply to or quote a source email (use email_draft_reply for a reply draft). The ' +
   'user can edit every field (recipients / subject / body) on the card before approving. Once ' +
   'approved the message is queued and goes out after a short undo window (the result says ' +
   'scheduled: true, sent: false) — tell the user it is queued and can still be undone, not that ' +
   'it was already sent. internal_id is optional ' +
-  'context (which email this relates to), not a reply target. Use this ONLY when the user has ' +
+  'context (which email this relates to), not a reply target. Use this only when the user has ' +
   'clearly asked to actually send an email. davmail-only.'
 
 /**

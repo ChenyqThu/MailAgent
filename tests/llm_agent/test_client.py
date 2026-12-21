@@ -170,6 +170,42 @@ def test_schema_drift_exhausts_chain_and_raises():
     assert seen == ["claude-test", "claude-test"]
 
 
+def test_stringified_array_field_is_decoded():
+    """数组字段收到 JSON 字符串 → 解析回数组；字符串字段里的 JSON 文本与坏 JSON 原样保留。"""
+    schema = {
+        "name": "classify_email",
+        "description": "test",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "topics": {"type": "array"},
+                "note": {"type": "string"},
+                "ids": {"type": ["array", "null"]},
+                "broken": {"type": "array"},
+            },
+            "required": ["topics"],
+        },
+    }
+    client, _ = _client_returning(
+        {"topics": '[{"title": "a"}]', "note": "[1]", "ids": "[1, 2]", "broken": "[oops"}
+    )
+
+    result = asyncio.run(client.classify(
+        system_blocks=[{"type": "text", "text": "s"}],
+        user_content="u",
+        tool_schema=schema,
+        tool_name="classify_email",
+        model_chain=["claude-test"],
+    ))
+
+    assert result.tool_input == {
+        "topics": [{"title": "a"}],
+        "note": "[1]",
+        "ids": [1, 2],
+        "broken": "[oops",
+    }
+
+
 def test_schema_without_required_still_passes_through():
     """schema 没有 required（tool loop / 自定义工具）→ 闸不介入，行为不变。"""
     client, seen = _client_returning({"anything": 1})

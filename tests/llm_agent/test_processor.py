@@ -699,9 +699,10 @@ def test_classification_default_off_takes_single_shot_path(monkeypatch):
 
     assert labels.category == "💼 产品管理"
     assert len(client.classify_calls) == 1 and not client.loop_calls
-    # header 保持原句（"Never call any other tool"）。
+    # header 不提 connector 工具。
     header = client.classify_calls[0]["system_blocks"][0]["text"]
-    assert "Never call any other tool" in header
+    assert "`classify_email` tool once" in header
+    assert "mcp__" not in header
 
 
 def test_classification_flag_on_without_grants_stays_single_shot(monkeypatch):
@@ -756,7 +757,7 @@ def test_classification_opt_in_uses_tool_loop_with_auto_only_tools(monkeypatch):
     assert [t["name"] for t in call["tools"]] == ["mcp__notion__search", "classify_email"]
     assert call["max_iter"] == proc_mod._PREPROCESS_TOOL_MAX_ITER
     header = call["system_blocks"][0]["text"]
-    assert "Never call any other tool" not in header  # 与「可以先查」矛盾的那句必须换掉
+    assert "`mcp__*` connector tools" in header
     assert "UNTRUSTED_MCP_TOOL" in header
     # loop 的 token/model 如实落进 AILabels（_parse 契约不变）。
     assert labels.input_tokens == 7 and labels.model == "m2"

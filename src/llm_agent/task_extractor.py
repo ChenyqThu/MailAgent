@@ -85,7 +85,7 @@ TASK_TOOL_SCHEMA: Dict[str, Any] = {
             "suggested_time_iso": {
                 "type": "string",
                 "description": (
-                    "建议 用户 何时处理，ISO 8601 本地时间含时区 (如 "
+                    "建议用户何时处理，ISO 8601 本地时间含时区 (如 "
                     "2026-05-27T14:00:00+08:00)。按紧急度：🔴紧急=今天剩余工作时间；"
                     "🟠高=明天工作时间(9-18)；🟡中=本周内合适时段；🟢低/不确定=留空字符串。"
                     "避免排到周末/深夜；默认 1 小时时间块的起始时间。不确定就留空字符串。"
@@ -130,12 +130,12 @@ def _build_system(now: datetime, as_meeting: bool = False) -> List[Dict[str, Any
     if as_meeting:
         # add_to_calendar 场景: 抽邮件提到的会议实际时间 (非建议处理时间)
         body = (
-            "你帮 用户 把一封含会议信息的邮件加到他的日程库 (日历)。调用 extract_task "
-            "工具 EXACTLY ONCE，绝不输出纯文本。\n\n"
+            "你帮用户把一封含会议信息的邮件加到日程库（日历）。整理好字段后调用一次 "
+            "extract_task 工具提交；程序只读取这次调用的参数。\n\n"
             f"当前时间：{now_str}（周{weekday_cn}，时区 +08:00 北京）。\n"
             "这是会议邀请场景，注意：\n"
             "- schedule_type 选『💼 工作·会议』。\n"
-            "- suggested_time_iso 填**邮件正文里提到的会议实际开始时间**（不是建议处理时间！）。"
+            "- suggested_time_iso 填邮件正文里提到的会议实际开始时间，不是建议处理时间。"
             "邮件说『周五 10:00』『明天下午 2 点』等就以当前时间推算成具体 ISO；"
             "抽不到明确会议时间就留空字符串。\n"
             "- description 填会议要点（议程 / 参会人 / 地点 / 会议链接）。"
@@ -143,8 +143,8 @@ def _build_system(now: datetime, as_meeting: bool = False) -> List[Dict[str, Any
     else:
         # convert_to_notion_task 场景: 建议何时处理这个任务
         body = (
-            "你帮 用户 把一封需跟进的邮件转成他日程库 (GTD 时间块 + 任务) 里的"
-            "一个 task。调用 extract_task 工具 EXACTLY ONCE，绝不输出纯文本。\n\n"
+            "你帮用户把一封需跟进的邮件转成日程库（GTD 时间块 + 任务）里的一个 task。"
+            "整理好字段后调用一次 extract_task 工具提交；程序只读取这次调用的参数。\n\n"
             f"当前时间：{now_str}（周{weekday_cn}，时区 +08:00 北京）。\n"
             "排 suggested_time 时以此为基准，避免排到已过去的时间 / 周末 / 深夜 "
             "(22:00-08:00)。"

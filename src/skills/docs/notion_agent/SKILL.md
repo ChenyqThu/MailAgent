@@ -35,7 +35,7 @@ The CLI has two modes: a **synchronous `chat`** (waits for the answer, ~seconds)
 **asynchronous `runs`** detach mode for long jobs. `notion_agent_chat` uses the **synchronous
 `chat`** path only.
 
-- 🔴 It **blocks until the notion-agent finishes**, so it is only a good fit for **quick lookups and
+- It **blocks until the notion-agent finishes**, so it is only a good fit for **quick lookups and
   small edits** (seconds). A task you expect to take **longer than ~60s** is **not** suitable for
   this synchronous call — it will tie up the turn and may hit the idle watchdog. The async `runs`
   mode is **not** exposed here in the MVP; if a request clearly needs a long-running job, tell the
