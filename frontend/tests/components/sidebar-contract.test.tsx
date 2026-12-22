@@ -958,6 +958,41 @@ describe('全域 peek（09-01 侧栏批）', () => {
     navigate.mockRestore()
   })
 
+  // 今日没有列表，浮层里没有东西可放。
+  test('折叠态鼠标停在今日格上：不弹空浮层', async () => {
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
+    fireEvent.pointerEnter(railCell(container, 'today'))
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+  })
+
+  test('从开着浮层的格移到今日格：浮层立刻关掉，也不换成空浮层', async () => {
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
+    fireEvent.pointerEnter(railCell(container, 'ops'))
+    await waitFor(() => expect(container.querySelector('[data-nav-peek="ops"]')).toBeTruthy())
+    fireEvent.pointerLeave(railCell(container, 'ops'))
+    fireEvent.pointerEnter(railCell(container, 'today'))
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+  })
+
+  test('键盘走到今日格：关掉别的主菜单的浮层；按 → 不弹空浮层，焦点留在格上', async () => {
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
+    fireEvent.keyDown(railCell(container, 'ops'), { key: 'ArrowRight' })
+    await waitFor(() => expect(container.querySelector('[data-nav-peek="ops"]')).toBeTruthy())
+    const today = railCell(container, 'today')
+    act(() => today.focus())
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+    fireEvent.keyDown(today, { key: 'ArrowRight' })
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+    expect(document.activeElement).toBe(today)
+  })
+
   test('折叠态已下线的 groups 不再出现', async () => {
     useNavShell.getState().setCollapsed('ops', true)
     const { container } = await renderShell('/admin/llm')
