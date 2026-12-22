@@ -3,7 +3,7 @@ title: "搜索 DSL（Python 单核规格）"
 description: "Search Query DSL v1：字段过滤器、列级 FTS、附件与文件名检索、否定/OR、CJK trigram/2-gram 路由与单核行为夹具。"
 ---
 
-MailAgent 的搜索已收敛为单一 Python 引擎（[`src/repository/search_query.py`](https://github.com/ChenyqThu/MailAgent/blob/main/src/repository/search_query.py) + `src/repository/email_repository.py`）—— 一个 query 字符串同时承载全文检索 + 字段过滤 + 逻辑组合。桌面 `⌘K` / `/search` 经本机 `serve-api`（`GET /api/email/search`）打到同一核，CLI `mailagent email search` 与 chat 工具 `email_search_fulltext` 共享完全一致的查询语义。
+MailAgent 的搜索已收敛为单一 Python 引擎（[`src/repository/search_query.py`](https://github.com/ChenyqThu/MailAgent/blob/main/src/repository/search_query.py) + `src/repository/email_repository.py`）—— 一个 query 字符串同时承载全文检索 + 字段过滤 + 逻辑组合。桌面搜索经本机 `serve-api`（`GET /api/search`）打到同一核，CLI `mailagent email search` 与 chat 工具 `email_search_fulltext` 共享完全一致的查询语义。
 
 ```
 from:alice subject:周报 is:unread after:2026-06-01 has:attachment -from:noreply 产品评审
@@ -87,6 +87,19 @@ DSL 在 query 字符串内部解析，**入口签名零变更**：`EmailReposito
 - **2 字中文**：DB v75 起优先走 2-gram 倒排表 `email_body_fts_cjk2` / `email_attachment_fts_cjk2`（后台回填 `sync_state['cjk2_backfill_done']='1'` 后启用），回填未完成前自动回退 `trigram LIKE`；1 字纯中文会拦截并记 `cjk_too_short` warning。
 - **英文 ≥3 字符**（`SEARCH_LATIN_TRIGRAM_ENABLED=true`，默认开启）：保留 `unicode61` porter stemming 的同时并入 trigram 子串 lane，修复连写文本漏召回。
 - **轻量语义混合召回**：桌面与部分长自然语言查询在本地 `semantic_index.db` 模型就绪时可与关键词结果融合；本地未下载模型时零阻塞、自动保持纯 FTS。
+
+## 统一搜索接口
+
+`GET /api/search` 一次查询邮件、Teams、事项、资料库文件和联系人，沿用同一套语法。
+
+- **自然说法**：只有统一搜索会把「今天」「上周」「最近 7 天」「9月」「2026年9月」「last week」「来自张三」「有附件」换成对应条件。一周从周一开始，引号里的内容不解析，识别出的条件在 `query.conditions` 里返回。
+- **条件的范围**：日期、否定词和发件人条件对其他类型同样生效，没有发件人的类型在写了 `from:` 时不返回。邮箱、附件、已读状态等条件只对邮件有意义，写了就只返回邮件。
+- **合并**：同一会话的邮件合成一行，Teams 同一对话同一天的消息合成一行。
+- **只在附件内容里命中的邮件**默认不列出，数量在 `counts.weak`，加 `include_weak=true` 并入。
+- **翻页**：带上一页返回的 `snapshot`。快照保留 60 秒，过期后重新检索并返回新的快照号。
+- **文件**只对带本机令牌的请求返回，与资料库接口一致。
+
+`GET /api/search/similar` 按语义相似度补充上面没有命中的邮件和文件；本机没有下载语义模型时返回 `available: false`。
 
 ## 解析流程
 
