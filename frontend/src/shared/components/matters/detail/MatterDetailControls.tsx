@@ -1,21 +1,18 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
-  Check,
   ChevronDown,
   ChevronUp,
   Clock,
   Hourglass,
   RotateCcw,
   Save,
-  Sparkles,
   Trash2,
   X
 } from 'lucide-react'
 
 import {
-  BUILTIN_MATTER_TYPES,
   MATTER_HEALTH_VALUES,
   MATTER_PRIORITIES,
   MATTER_STATUSES
@@ -30,14 +27,11 @@ import type {
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
-import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
-import { DUR } from '@shared/lib/gsap'
 import {
   formatMatterAgo,
   formatMatterDate,
-  matterTypeLabel,
   trashDaysRemaining
 } from '@shared/lib/matterDerive'
 
@@ -335,280 +329,6 @@ export function PriorityMenu({
   )
 }
 
-/** 详情头右端的跟进 Agent 入口（设计 detail.jsx:163-174）。 */
-
-export function AgentPill({
-  bound,
-  interactive,
-  label,
-  onOpen
-}: {
-  bound: boolean
-  interactive: boolean
-  label: string
-  onOpen(): void
-}): React.ReactElement {
-  const { t } = useTranslation()
-  // D9 —— 未绑定态照设计 detail.jsx:211-216 也是 **AI 色系**（虚线 `--c-ai/0.45` 边 +
-  // `--c-ai/0.06` 底 + ai 前景），不是灰色。「还没设置自动跟进」是个邀请，灰掉它等于
-  // 把这个入口藏起来；sparkles 两态恒 ai 色同理。
-  const skin = cn(
-    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-meta',
-    bound
-      ? 'border-ai/20 bg-ai/[0.08] text-ink-fg-1'
-      : 'border-dashed border-ai/45 bg-ai/[0.06] text-ai'
-  )
-  if (!interactive) {
-    return (
-      <span className={skin}>
-        <Sparkles size={11} className="shrink-0 text-ai" />
-        {label}
-      </span>
-    )
-  }
-  return (
-    <HoverTip asChild text={t('matters.agentConfig.open')}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className={cn(
-          skin,
-          'transition-colors duration-fast ease-standard',
-          bound ? 'hover:bg-ai/[0.14]' : 'hover:bg-ai/[0.12]'
-        )}
-      >
-        <Sparkles size={11} className="shrink-0 text-ai" />
-        {label}
-        <ChevronDown size={9} className="shrink-0 opacity-60" />
-      </button>
-    </HoverTip>
-  )
-}
-
-/**
- * 类型切换（设计 detail.jsx:158-170 的触发器 + 71-118 的 `TypeMenu`）。
- *
- * 触发器 = 元信息行里的**裸文本按钮** + 8px chevron，只在 hover/打开时才浮出一层 6% 底；
- * 负 margin 抵掉 padding，让它在文字流里不额外占宽。
- *
- * 🔴 D4 —— 菜单改成设计的**搜索即筛选、没命中就现场新建**：改动前是 shadcn Select 的死列表
- * 加一个「自定义…」项，选中它会在**元信息行里**长出一个输入框 + 两个按钮（把 `pub · 类型 ·
- * 创建于…` 这行撑变形），且要先滚到列表底部才找得到。Radix Select 的 listbox 里塞不了搜索框，
- * 所以这里自绘：焦点留在搜索框，↑↓ 移动高亮项（`aria-activedescendant`）。
- *
- * 设计里还有「每个类型后面的事项计数」与「删除未被使用的自定义类型」：本仓没有类型注册表，
- * 计数与删除都无处可取，**不造** —— 类型就是 `matter.matter_type` 上的自由字符串。
- */
-
-export function MatterTypeEditor({
-  value,
-  busy,
-  onChange
-}: {
-  value: string | null
-  busy: boolean
-  onChange(value: string | null): void
-}): React.ReactElement {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  // 方向键高亮的那一行；-1 = 没有，Enter 按搜索词处理。
-  const [activeIndex, setActiveIndex] = useState(-1)
-  const listId = useId()
-  const anchorRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const { shouldRender: renderTypeMenu, scopeRef: typeMenuRef } = useExitAnimation<HTMLDivElement>(
-    open,
-    {
-      backdrop: false,
-      from: { autoAlpha: 0, y: -4, scale: 0.98, transformOrigin: 'top left' },
-      enterDuration: DUR.fast
-    }
-  )
-
-  // 打开时清空上一次的搜索词（关闭期间不清 —— 退场还在播，清了会当场换内容）。
-  const [prevOpen, setPrevOpen] = useState(open)
-  if (prevOpen !== open) {
-    setPrevOpen(open)
-    if (open) {
-      setQuery('')
-      setActiveIndex(-1)
-    }
-  }
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onPointer = (event: MouseEvent): void => {
-      const anchor = anchorRef.current
-      if (anchor && !anchor.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onPointer)
-    return (): void => document.removeEventListener('mousedown', onPointer)
-  }, [open])
-
-  const keyword = query.trim()
-  // 候选 = 预置 6 项 + 当前这条自定义值（它不在预置里时也要能被看见/选中）。
-  const allTypes = useMemo(() => {
-    const list: string[] = [...BUILTIN_MATTER_TYPES]
-    if (value !== null && !list.includes(value)) list.unshift(value)
-    return list
-  }, [value])
-  const matches = keyword
-    ? allTypes.filter((type) =>
-        [type, matterTypeLabel(t, type)].some((text) =>
-          text.toLowerCase().includes(keyword.toLowerCase())
-        )
-      )
-    : allTypes
-  // 英文界面输入「Presales」时指的是内置的「售前」，不是新建一个自定义类型。
-  const exactType = allTypes.find((type) => type === keyword || matterTypeLabel(t, type) === keyword)
-  const exact = exactType !== undefined
-  const typeText = value === null ? t('matters.detail.typeUnset') : matterTypeLabel(t, value)
-
-  const options: { key: string; label: string; selected: boolean; value: string | null }[] = [
-    ...(keyword
-      ? []
-      : [
-          {
-            key: '__unset',
-            label: t('matters.detail.typeUnset'),
-            selected: value === null,
-            value: null
-          }
-        ]),
-    ...matches.map((type) => ({
-      key: type,
-      label: matterTypeLabel(t, type),
-      selected: value === type,
-      value: type
-    })),
-    ...(keyword && !exact
-      ? [
-          {
-            key: '__create',
-            label: t('matters.detail.typeCreate', { name: keyword }),
-            selected: false,
-            value: keyword
-          }
-        ]
-      : [])
-  ]
-
-  const close = (): void => {
-    setOpen(false)
-    triggerRef.current?.focus()
-  }
-  const pick = (next: string | null): void => {
-    close()
-    if (next !== value) onChange(next)
-  }
-  const move = (index: number): void => {
-    const next = (index + options.length) % options.length
-    setActiveIndex(next)
-    document.getElementById(`${listId}-${next}`)?.scrollIntoView?.({ block: 'nearest' })
-  }
-
-  const onKeyDown = (event: React.KeyboardEvent): void => {
-    if (event.nativeEvent.isComposing) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-    } else if (event.key === 'Tab') {
-      setOpen(false)
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      move(activeIndex + 1)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      move(activeIndex < 0 ? options.length - 1 : activeIndex - 1)
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      const active = options[activeIndex]
-      if (active) pick(active.value)
-      else if (keyword) pick(exactType ?? keyword)
-    }
-  }
-
-  return (
-    <div ref={anchorRef} className="relative inline-flex">
-      <HoverTip asChild text={t('matters.detail.type')}>
-        <button
-          ref={triggerRef}
-          type="button"
-          disabled={busy}
-          onClick={() => setOpen((current) => !current)}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-label={t('matters.detail.type')}
-          className={cn(
-            // 负 margin 抵消 padding：hover 底比文字大一圈，但按钮的外框仍与文字等宽，
-            // 于是它在 `pub · 类型 · 创建于…` 这行里不会撑开额外的间距（设计 margin:'-2px -5px'）。
-            'inline-flex items-center gap-[3px] whitespace-nowrap rounded-[var(--r-ctl)] -mx-[5px] -my-[2px] px-[5px] py-[2px]',
-            // 字号与颜色**跟随同行元信息**：用 inherit 而不是写死 ink-fg-2，这一行的颜色改了
-            // 它自动跟着改。
-            'text-meta text-inherit transition-colors duration-fast ease-standard',
-            'hover:bg-ink-fg/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50',
-            open && 'bg-ink-fg/[0.06]'
-          )}
-        >
-          {typeText}
-          <ChevronDown size={8} className="shrink-0 opacity-[0.55]" />
-        </button>
-      </HoverTip>
-      {renderTypeMenu ? (
-        <div
-          ref={typeMenuRef}
-          onKeyDown={onKeyDown}
-          className="absolute left-0 top-[calc(100%+5px)] z-30 max-h-80 w-52 overflow-y-auto rounded-[var(--r-pop)] border border-ink-border bg-ink-1 p-1.5 shadow-md scrollbar-thin"
-        >
-          <Input
-            autoFocus
-            role="combobox"
-            aria-expanded={open}
-            aria-controls={listId}
-            aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setActiveIndex(-1)
-            }}
-            placeholder={t('matters.detail.typeSearchPlaceholder')}
-            aria-label={t('matters.detail.typeSearchPlaceholder')}
-            className="mb-1 h-7 w-full px-2 text-meta"
-          />
-          <div id={listId} role="listbox" aria-label={t('matters.detail.type')}>
-            {options.map((option, index) => (
-              <button
-                key={option.key}
-                id={`${listId}-${index}`}
-                type="button"
-                role="option"
-                tabIndex={-1}
-                aria-selected={option.selected}
-                onClick={() => pick(option.value)}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta transition-colors duration-fast ease-standard',
-                  option.selected
-                    ? 'bg-coral/10 text-ink-fg'
-                    : 'text-ink-fg-1 hover:bg-ink-fg/[0.05]',
-                  index === activeIndex && 'ring-1 ring-inset ring-coral/50'
-                )}
-              >
-                {/* 设计 detail.jsx:83-85：勾**紧跟**标签（label 不吃 flex），行尾 spacer ——
-                    不是「勾钉在最右」。 */}
-                <span className="min-w-0 truncate">{option.label}</span>
-                {option.selected ? <Check size={12} className="shrink-0 text-coral" /> : null}
-                <span aria-hidden className="flex-1" />
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
 export function DueDateControl({
   value,
   saving = false,
@@ -682,35 +402,6 @@ export function DueDateControl({
         </HoverTip>
       ) : null}
     </span>
-  )
-}
-
-/**
- * 分节标签（设计 `ui.jsx` 的 `RailLabel`）—— D8：状态 tab 的三类分节此前是**卡片内部的一行
- * 粗标题**，既没有 icon，也没有把「这是一节」的边界画出来。设计里每一节都是
- * `[icon] LABEL ————————————— [right]`：标签在卡**外面**，一条发丝线把这一行填满。
- *
- * 🔴 不用仓库的 `SectionHeader`，也不上 `font-mono`：CI lint 规则 `no-cjk-in-mono-size`
- * 禁 CJK 走等宽（中文在 mono 下字距会散）。同 `MatterProgressLane` 区头的处理。
- */
-export function MatterSectionLabel({
-  icon,
-  children,
-  right
-}: {
-  icon?: React.ReactNode
-  children: React.ReactNode
-  right?: React.ReactNode
-}): React.ReactElement {
-  return (
-    <div className="mb-2 flex items-center gap-2 px-0.5">
-      {icon}
-      <h2 className="shrink-0 text-meta font-semibold uppercase tracking-[0.08em] text-ink-fg-2">
-        {children}
-      </h2>
-      <span aria-hidden className="h-px min-w-4 flex-1 bg-ink-border-soft" />
-      {right}
-    </div>
   )
 }
 

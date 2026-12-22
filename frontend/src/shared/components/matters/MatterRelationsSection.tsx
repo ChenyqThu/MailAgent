@@ -121,7 +121,6 @@ export function MatterRelationsSection({
             </span>
           ) : null}
         </h2>
-        <span className="text-meta text-ink-fg-3">{t('matters.relations.hint')}</span>
         <div className="ml-auto">
           <button
             type="button"

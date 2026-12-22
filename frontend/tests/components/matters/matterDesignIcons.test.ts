@@ -146,21 +146,6 @@ describe('详情头 chips + tab 图标 = 设计原型 helpers.jsx 的 MATTER_STA
     })
   })
 
-  it('详情 4 个 tab 各有 icon（此前一个都没有）', () => {
-    const actual = extractMap(source, 'export const MATTER_DETAIL_TAB_ICONS', [
-      'state',
-      'context',
-      'timeline',
-      'runs'
-    ])
-    expect(actual).toEqual({
-      state: 'Target', // target
-      context: 'Layers', // layers
-      timeline: 'History', // history
-      runs: 'Activity' // activity
-    })
-  })
-
   it('条目类型 6 档逐位对应（D8：状态 tab 分节此前一个 icon 都没有）', () => {
     const actual = extractMap(source, 'export const MATTER_ITEM_KIND_ICONS', [
       'action',

@@ -861,7 +861,7 @@ export function MattersWorkspace(): React.ReactElement | null {
                 reviewTarget && reviewTarget.matterId === selectedId ? reviewTarget.updateId : null
               }
               onReviewOpened={() => setReviewTarget(null)}
-              initialItemId={itemTarget?.matterId === selectedId ? itemTarget.itemId : null}
+              initialItemId={itemTarget && itemTarget.matterId === selectedId ? itemTarget.itemId : null}
               onItemOpened={clearItemTarget}
             />
           ) : scopePending ? (

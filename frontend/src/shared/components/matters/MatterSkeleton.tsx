@@ -125,49 +125,32 @@ export function MatterListSkeleton(): React.ReactElement {
   )
 }
 
-/** 详情体骨架：头部（标题 / 元信息 / 状态 chip 行）+ tab 条位 + 正文两段。 */
+/** 详情体骨架：几何跟随 `MatterDetail`（标题栏留白、标题、目标、状态、入口一行、任务列表）。 */
 export function MatterDetailSkeleton(): React.ReactElement {
   return (
     <div
       aria-hidden
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-ink-0/35"
+      className="h-full min-h-0 overflow-hidden"
       data-testid="matter-detail-skeleton"
     >
-      <div className="shrink-0 border-b border-ink-border px-5 py-4">
-        <div className="flex items-center gap-1.5">
-          <Bar w={62} h={10} className="opacity-70" />
-          <Bar w={78} h={10} className="opacity-70" />
-        </div>
-        <Bar w={286} h={19} className="mt-2" />
-        <div className="mt-3 flex items-center gap-1.5">
-          <Bar w={64} h={16} className="rounded-full opacity-70" />
-          <Bar w={48} h={16} className="rounded-full opacity-70" />
-          <Bar w={72} h={16} className="rounded-full opacity-70" />
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-4 border-b border-ink-border px-5 py-2.5">
-        {[0, 1, 2].map((index) => (
-          <Bar key={`matter-skel-tab-${index}`} w={index === 0 ? 40 : 52} h={11} />
-        ))}
-      </div>
-      <div className="min-h-0 flex-1 space-y-5 overflow-hidden px-5 pt-4">
-        <div className="space-y-2.5">
-          <Bar w={72} h={11} />
-          <Bar w="100%" h={10} className="opacity-70" />
-          <Bar w="92%" h={10} className="opacity-70" />
-          <Bar w="54%" h={10} className="opacity-70" />
-        </div>
-        <div className="space-y-2.5">
-          <Bar w={88} h={11} />
-          {[0, 1, 2].map((index) => (
-            <span key={`matter-skel-item-${index}`} className="flex items-center gap-3">
-              <Bar w={14} h={14} className="rounded-full opacity-70" />
-              <Bar w="62%" h={10} />
-              <span aria-hidden className="flex-1" />
-              <Bar w={40} h={9} className="opacity-70" />
-            </span>
+      <div className="mx-auto max-w-[776px] px-10 pt-[52px] max-[1180px]:px-7">
+        <Bar w={216} h={20} />
+        <Bar w={264} h={11} className="mt-5 opacity-70" />
+        <Bar w="58%" h={11} className="mt-4 opacity-70" />
+        <div className="mt-6 flex items-center gap-5">
+          {[38, 48, 38, 92].map((width, index) => (
+            <Bar key={`matter-skel-entry-${index}`} w={width} h={10} className="opacity-70" />
           ))}
         </div>
+        <Bar w={48} h={10} className="mt-10 opacity-70" />
+        {[212, 168, 244, 136, 190].map((width, index) => (
+          <span key={`matter-skel-item-${index}`} className="mt-[18px] flex items-center gap-2.5">
+            <Bar w={18} h={18} className="rounded-full opacity-70" />
+            <Bar w={width} h={11} />
+            <span aria-hidden className="flex-1" />
+            <Bar w={20} h={20} className="rounded-full opacity-70" />
+          </span>
+        ))}
       </div>
     </div>
   )

@@ -63,6 +63,7 @@ function rowNote(
     entry,
     waitingOn,
     blockers,
+    open,
     onAnswer,
     onReview,
     onToggleDone
@@ -131,6 +132,8 @@ function rowNote(
       tone: 'text-ink-fg-2'
     }
   }
+  // 展开后派发那一行会写明在等哪一条，这里不重复。
+  if (blockers.length > 0 && open) return null
   if (blockers.length > 0) return { text: blockedSentence(blockers, t), tone: 'text-warn' }
   if (item.status === 'waiting' || item.status === 'blocked') {
     return {
