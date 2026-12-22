@@ -173,9 +173,6 @@ export type ActivityEventType = ActivityEvent['type']
 /** 全页只有一处流光：认领成功返回 true。key 形如 `${runId}:${stepId}` */
 export type UseShimmerClaim = (key: string, wanted: boolean) => boolean
 
-/** 全页只有一个循环中的助手标记：认领成功返回 true，失败的标记按 still 渲染 */
-export type UseMarkLoopClaim = (key: string, wanted: boolean) => boolean
-
 export interface AssistantMarkProps {
   state: AssistantState
   /** 标记边长（px）。几何由 mark-geometry 按它算出 */
@@ -264,11 +261,4 @@ export interface SharedMotionEnv {
   mark: AssistantMarkTuning
   stepIcon: StepIconTuning
   run: ActivityRunTuning
-  /**
-   * 助手标记怎么决定循环，缺省 claim。
-   * claim：全页只让最晚认领的一个标记循环（产品缺省）。
-   * manual：不认领；没传 still、没有减少动效、状态是查看中/执行中/写稿中的标记都循环，
-   * 由调用方自己用 still 管「同一时刻只有一处在动」，给原型和演示页用。
-   */
-  markLoop?: 'claim' | 'manual'
 }

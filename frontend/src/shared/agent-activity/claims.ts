@@ -1,14 +1,11 @@
-// 全页独占资源的认领：流光全页最多一处，循环中的助手标记全页最多一个（契约 2.4）。
-// 助手标记只有查看中、执行中、写稿中三个状态传 wanted 为真，其余状态不参与，所以不会抢走正在循环的标记。
+// 全页独占资源的认领：流光全页最多一处（契约 2.4）。
 //
-// 每个想要的组件调 useXxxClaim(key, wanted)；认领时刻最近的赢，其余得到 false，赢家释放后回到前一个。
+// 每个想要的组件调 useShimmerClaim(key, wanted)；认领时刻最近的赢，其余得到 false，赢家释放后回到前一个。
 // key 变化视为新的认领，时刻刷新：同一次运行里焦点步骤换了，新焦点认领得更晚，流光跟着走。
 // 流光另有优先级（第三个参数，缺省 0）：优先级高的先赢，同一优先级里才比认领时刻。
 // 同一窗口内全局生效；托盘和迷你窗是不同的渲染进程，各算各的。
 
 import { useEffect, useId, useSyncExternalStore } from 'react'
-
-import type { UseMarkLoopClaim } from './types'
 
 interface Claim {
   /** 认领的时刻 */
@@ -85,6 +82,3 @@ export const SHIMMER_PRIORITY_PRESENCE = 1
  */
 export const useShimmerClaim: (key: string, wanted: boolean, priority?: number) => boolean =
   createClaimHook()
-
-/** 循环中的助手标记：wanted 为「没有 still、没有减少动效、画出来的状态是查看中/执行中/写稿中」；认领失败的标记按静帧渲染 */
-export const useMarkLoopClaim: UseMarkLoopClaim = createClaimHook()

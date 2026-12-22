@@ -139,11 +139,11 @@ function StepRow({
       className="relative py-1.5"
     >
       <div className="flex items-start gap-2.5">
-        <span className="mt-[2px]">
+        <span className="flex h-6 shrink-0 items-center">
           <StepIcon state={stepIconState(step.status)} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex min-h-5 items-center gap-2">
+          <div className="flex min-h-6 items-center gap-2">
             <span
               className={cn(
                 'truncate transition-colors',

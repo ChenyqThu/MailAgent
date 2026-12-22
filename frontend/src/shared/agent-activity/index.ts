@@ -18,7 +18,7 @@ export {
   stepIconState,
   type ReduceActivityResult
 } from './activity'
-export { useMarkLoopClaim, useShimmerClaim } from './claims'
+export { useShimmerClaim } from './claims'
 export {
   SharedMotionContext,
   defaultMotionEnv,
