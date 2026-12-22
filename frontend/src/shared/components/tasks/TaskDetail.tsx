@@ -5,7 +5,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CalendarDays, Link2, Mail, MessagesSquare, PenLine, type LucideIcon } from 'lucide-react'
 
 import type { DecisionDeckStore, DeckState } from '@shared/decisions/types'
 import { Button } from '@shared/components/ui/button'
@@ -29,18 +28,11 @@ import { MatterLink } from './MatterLink'
 import { sayToAssistant } from './sayToAssistant'
 import { TaskPane, TaskPaneMeta, TaskPaneTitle } from './TaskPane'
 import { TaskSayBox } from './TaskSayBox'
-import type { TaskEntry, TaskSource } from './taskRows'
+import type { TaskEntry } from './taskRows'
+import { TaskSourceLabel } from './TaskSourceLabel'
 import { useMatterSources } from './useMatterSources'
 
 const DAY_MS = 86_400_000
-
-const SOURCE_ICONS: Record<TaskSource, LucideIcon> = {
-  email: Mail,
-  teams: MessagesSquare,
-  calendar: CalendarDays,
-  manual: PenLine,
-  other: Link2
-}
 
 export interface TaskDetailProps {
   entry: Extract<TaskEntry, { kind: 'task' }>
@@ -102,7 +94,6 @@ export function TaskDetail({
     item.source_resource_id === null
       ? undefined
       : resources.find((row) => row.resource.id === item.source_resource_id)
-  const SourceIcon = SOURCE_ICONS[entry.source]
   const live = latest?.state === 'queued' || latest?.state === 'running'
   const waitingOn =
     item.waiting_on_name === null || isTaskEnded(item) || live ? null : item.waiting_on_name
@@ -129,8 +120,7 @@ export function TaskDetail({
         </TaskPaneTitle>
       )}
       <TaskPaneMeta>
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <SourceIcon size={14} aria-hidden className="shrink-0" />
+        <TaskSourceLabel source={entry.source}>
           {source ? (
             <button
               type="button"
@@ -139,10 +129,8 @@ export function TaskDetail({
             >
               {matterResourceTitle(source.resource, t)}
             </button>
-          ) : (
-            t(`tasks.source.${entry.source}`)
-          )}
-        </span>
+          ) : undefined}
+        </TaskSourceLabel>
         {entry.matter ? (
           <MatterLink matter={entry.matter} itemId={item.id} className="truncate" />
         ) : null}

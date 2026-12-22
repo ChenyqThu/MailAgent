@@ -112,6 +112,7 @@ function rowNote(
     onToggleDone,
     onUndoResult
   }: MatterTaskRowLineProps,
+  place: string | undefined,
   t: TFunction
 ): RowNote | null {
   const ended = isTaskEnded(item)
@@ -134,7 +135,10 @@ function rowNote(
   if (canceling) return { text: t('matters.dispatch.canceling') }
   // 刚答完，下面那一句已经写了选了什么
   if (decision?.answered) return null
-  if (decision?.kind === 'send') return { text: t('matters.tasks.replyReady'), accent: true }
+  if (decision?.kind === 'send') {
+    // 前面还要写事项名的地方窄，只写半句
+    return { text: t(place ? 'tasks.replyReady' : 'matters.tasks.replyReady'), accent: true }
+  }
   if (latest?.state === 'failed') {
     // 步骤下面已经写了怎么失败的、接下来能做什么
     if (entry?.endClass) return null
@@ -319,7 +323,7 @@ export function MatterTaskRowLine({
   const open = expand?.open ?? false
   const menu = menuItems()
   const done = item.status === 'done'
-  const note = rowNote(props, t) ?? (status ? { text: status } : null)
+  const note = rowNote(props, place, t) ?? (status ? { text: status } : null)
   const dueTone = matterDueTone(item.due_at, now)
   const due =
     item.due_at !== null && taskDueShown(item, now)
@@ -432,7 +436,12 @@ export function MatterTaskRowLine({
         ) : note || origin.length > 0 ? (
           <p className="flex min-w-0 items-center text-aux text-ink-fg-3">
             {origin.length > 0 ? (
-              <span className={place ? 'min-w-0 truncate' : 'shrink-0'}>{origin.join(' · ')}</span>
+              <>
+                <span className={place ? 'min-w-0 truncate' : 'shrink-0'}>{origin[0]}</span>
+                {origin.length > 1 ? (
+                  <span className="shrink-0 whitespace-pre"> · {origin[1]}</span>
+                ) : null}
+              </>
             ) : null}
             {origin.length > 0 && note ? <span className="whitespace-pre"> · </span> : null}
             {note ? <NoteText note={note} /> : null}

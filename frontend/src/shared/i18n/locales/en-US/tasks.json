@@ -10,6 +10,7 @@
         "me": "I'll do it"
       }
     },
+    "replyReady": "Reply ready",
     "adding": "Adding…",
     "addFailed": "Couldn't add the task",
     "blocked": "Waiting on an earlier task",

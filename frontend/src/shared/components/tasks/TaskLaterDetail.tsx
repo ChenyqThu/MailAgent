@@ -12,6 +12,7 @@ import {
 } from '@shared/api/assistant'
 import { Button } from '@shared/components/ui/button'
 import { offerUndo } from '@shared/lib/deferredCommit'
+import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import type { LaterSuggestionDto } from '@shared/types/openapi.gen'
 
@@ -47,6 +48,7 @@ export function TaskLaterDetail({
       const matterId = done.started_matter_public_id ?? suggestion.matter_public_id
       const refresh = (): void => {
         if (matterId) void refreshMatter(client, matterId)
+        else void client.invalidateQueries({ queryKey: qk.matters.tasks() })
       }
       refresh()
       if (choice === 'decline' || choice === 'organize') return

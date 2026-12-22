@@ -142,11 +142,13 @@ function TaskItemRow({
       ? ((run && latestRunningStep(run.run)?.title) ?? t('matters.tasks.who.agentBusy'))
       : asking
         ? t('matters.tasks.who.agentAsks')
-        : item.blocked
-          ? t('tasks.blocked')
-          : item.kind === 'action' && (item.status === 'open' || item.status === 'in_progress')
-            ? t(`matters.item.status.${item.status}`)
-            : undefined
+        : decision
+          ? undefined
+          : item.blocked
+            ? t('tasks.blocked')
+            : item.kind === 'action' && (item.status === 'open' || item.status === 'in_progress')
+              ? t(`matters.item.status.${item.status}`)
+              : undefined
   return (
     <MatterTaskRowLine
       item={item}
@@ -223,7 +225,10 @@ function OtherRow({
       <PlainTaskRow
         {...shared}
         icon={<Clock3 size={16} aria-hidden />}
-        line={line(place ?? newMatter ?? undefined, t(`tasks.source.${entry.source}`))}
+        line={line(
+          place ?? newMatter ?? undefined,
+          group.label.by === 'source' ? undefined : t(`tasks.source.${entry.source}`)
+        )}
         end={until === null ? null : laterUntilText(until, now, locale)}
       />
     )

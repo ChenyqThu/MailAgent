@@ -9,8 +9,8 @@ import type { MatterTask, MatterTaskList } from '@shared/api/matters'
 import type { MatterItemDispatch } from '@shared/api/types/matter'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useCursorMenu } from '@shared/components/library/cursorMenu'
+import { Button } from '@shared/components/ui/button'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { answerUndoNotice } from '@shared/decisions/selectors'
 import { pickNeighbor } from '@shared/hooks/useListContinuity'
@@ -167,6 +167,8 @@ export function TasksBoard({
       if (keys.includes(at)) lastKeys.current = keys
       return
     }
+    // 刚加完、下一次渲染就会列出来的那条不算没了
+    if (all.some((task) => task.id === at)) return
     if (loading || !decisions.ready) return
     const next = (at === null ? null : pickNeighbor(lastKeys.current, keys, at)) ?? keys[0] ?? null
     if (next !== at) selectKey(next, { auto: true })
@@ -426,11 +428,15 @@ export function TasksBoard({
               <>
                 {notice}
                 {decisions.failed ? (
-                  <QueryErrorState
-                    className="px-3 py-3"
-                    title={t('matters.error.decisionsTitle')}
-                    onRetry={decisions.retry}
-                  />
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 py-1 pl-4 pr-3 text-aux text-ink-fg-2"
+                  >
+                    <span className="min-w-0 flex-1">{t('matters.error.decisionsTitle')}</span>
+                    <Button variant="ghost" size="sm" onClick={decisions.retry}>
+                      {t('common.reload')}
+                    </Button>
+                  </div>
                 ) : null}
               </>
             }

@@ -27,6 +27,7 @@ type PeekList = React.LazyExoticComponent<(props: PeekListProps) => React.ReactE
 /** page 域 → 懒加载清单（事项页 chunk 591KB，别拖进壳的首包）。 */
 const PAGE_LISTS: Partial<Record<NavDomain, PeekList>> = {
   mail: lazy(() => import('./peek/MailPeekList')),
+  tasks: lazy(() => import('./peek/TasksPeekList')),
   matters: lazy(() => import('./peek/MattersPeekList')),
   contacts: lazy(() => import('./peek/ContactsPeekList')),
   chats: lazy(() => import('./peek/ChatsPeekList')),

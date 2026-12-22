@@ -27,7 +27,7 @@ export function TaskSayBox({ task }: { task: MatterTask }): React.ReactElement {
     setText('')
   }
   return (
-    <div className="flex h-10 items-center rounded-[var(--r-card)] bg-[var(--surface-card)] pr-1.5 focus-within:ring-2 focus-within:ring-coral/70">
+    <div className="flex h-10 max-w-[680px] items-center rounded-[var(--r-card)] bg-[var(--surface-card)] pr-1.5 focus-within:ring-2 focus-within:ring-coral/70">
       <input
         value={text}
         placeholder={t('tasks.say.placeholder')}

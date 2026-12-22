@@ -10,6 +10,7 @@ import { MatterLink } from './MatterLink'
 import { TaskLaterDetail } from './TaskLaterDetail'
 import { TaskPane, TaskPaneMeta, TaskPaneTitle } from './TaskPane'
 import type { TaskEntry } from './taskRows'
+import { TaskSourceLabel } from './TaskSourceLabel'
 
 export function TaskEntryPane({
   entry,
@@ -64,11 +65,11 @@ export function TaskEntryPane({
           t('tasks.adding')
         ) : (
           <>
-            <span>
-              {entry.kind === 'card' && !entry.decision.card.dto?.start
-                ? entry.decision.card.source.via
-                : t(`tasks.source.${entry.source}`)}
-            </span>
+            {entry.kind === 'card' && !entry.decision.card.dto?.start ? (
+              <span>{entry.decision.card.source.via}</span>
+            ) : (
+              <TaskSourceLabel source={entry.source} />
+            )}
             {place}
           </>
         )}
