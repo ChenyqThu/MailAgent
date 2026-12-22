@@ -502,8 +502,9 @@ export function TeamsAiSidebar({
         )}
       </div>
 
-      {/* Agent Proposed Drafts (status='proposed') — NEVER auto-send */}
-      {(proposals.length > 0 || !outboundQ.isSuccess) && (
+      {/* Agent Proposed Drafts (status='proposed') — NEVER auto-send.
+          读取中不占位：大多数会话读完是空的，先出现再消失会闪。 */}
+      {(proposals.length > 0 || outboundQ.isError) && (
         <Surface padding="none" className="mb-3 shrink-0">
           <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
             {proposals.length > 0
@@ -511,15 +512,11 @@ export function TeamsAiSidebar({
               : t('teams.aiSidebar.proposalsHeading')}
           </h4>
           {proposals.length === 0 ? (
-            outboundQ.isError ? (
-              <QueryErrorState
-                title={t('teams.aiSidebar.proposalsLoadFailed')}
-                error={outboundQ.error}
-                onRetry={() => void outboundQ.refetch()}
-              />
-            ) : (
-              <p className={SECTION_NOTE}>{t('common.loading')}</p>
-            )
+            <QueryErrorState
+              title={t('teams.aiSidebar.proposalsLoadFailed')}
+              error={outboundQ.error}
+              onRetry={() => void outboundQ.refetch()}
+            />
           ) : (
             <>
               <p className={SECTION_NOTE}>{t('teams.proposals.neverAutoSendHint')}</p>
@@ -692,16 +689,14 @@ export function TeamsAiSidebar({
       )}
 
       {/* Open teams_attention Items */}
-      {(openAttention.length > 0 || !attentionQ.isSuccess) && (
+      {(openAttention.length > 0 || attentionQ.isError) && (
         <Surface padding="none" className="mb-3 shrink-0">
           <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
             {openAttention.length > 0
               ? t('teams.aiSidebar.attentionTitle', { count: openAttention.length })
               : t('teams.aiSidebar.attentionHeading')}
           </h4>
-          {attentionQ.isPending ? (
-            <p className={SECTION_NOTE}>{t('common.loading')}</p>
-          ) : attentionQ.isError ? (
+          {attentionQ.isError ? (
             <QueryErrorState
               title={t('teams.aiSidebar.attentionLoadFailed')}
               error={attentionQ.error}

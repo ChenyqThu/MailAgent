@@ -176,12 +176,13 @@ describe('没有内容的分块', () => {
     expect(screen.getByText('Agent 建议草稿（1）')).toBeTruthy()
   })
 
-  test('还在读的时候分块照常显示，不写成 0', () => {
+  test('还在读的时候不先占位，免得读完是空的又消失', () => {
     qc.removeQueries({ queryKey: ['teams', 'outbound', CONV] })
     api.listAttention.mockReturnValue(new Promise(() => {}))
     renderSidebar()
-    expect(screen.getByText('待我处理')).toBeTruthy()
-    expect(screen.getByText('Agent 建议草稿')).toBeTruthy()
+    expect(screen.queryByText('待我处理')).toBeNull()
+    expect(screen.queryByText('Agent 建议草稿')).toBeNull()
+    expect(screen.getByText('对话摘要')).toBeTruthy()
   })
 
   test('没读到时说明没读到，可以重新加载', async () => {
