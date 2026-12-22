@@ -203,6 +203,56 @@ def test_task_suggestion_on_a_closed_matter_is_not_created(env):
     assert _count(path, "SELECT COUNT(*) FROM matter_suggestion") == 0
 
 
+def test_task_without_a_matter_lands_in_the_inbox_and_starts_there(env):
+    service, path, _, matter = env
+    created = [
+        _task(
+            service, matter, dedupe_key=f"triage:matter:-:{key}", matter_public_id=None,
+            title=title, new_matter_title="客户培训",
+        )["suggestion"]
+        for key, title in (("a", "定场地"), ("b", "定日期"))
+    ]
+    inbox = service.open_inbox(source="desktop_ui")["matter"]
+    assert [(s["kind"], s["matter_id"], s["new_matter_title"]) for s in created] == [
+        ("task", inbox["id"], "客户培训")
+    ] * 2
+
+    results = [service.start_suggestion(s["id"], owner="me", actor=Actor()) for s in created]
+
+    assert {r["matter"]["public_id"] for r in results} == {inbox["public_id"]}
+    assert [i["title"] for i in service.list_items(inbox["public_id"])] == ["定场地", "定日期"]
+    # 只有种子事项和收集箱，没有按主题名新建事项。
+    assert _count(path, "SELECT COUNT(*) FROM matter") == 2
+
+
+def test_open_new_matter_suggestion_from_before_still_merges_declines_and_starts(env):
+    """升级前留下的 `kind='matter'` 建议还开着：同一个键并进去，点「开始」照旧新建事项。"""
+    service, path, _, matter = env
+    key = "triage:matter:-:thread:old"
+    old = _task(
+        service, matter, kind="matter", dedupe_key=key, matter_public_id=None,
+        new_matter_title="新客户试点",
+    )["suggestion"]
+    merged = _task(service, matter, dedupe_key=key, matter_public_id=None, new_matter_title="别的名字")
+    assert merged["status"] == "merged" and merged["suggestion"]["kind"] == "matter"
+    started = service.start_suggestion(old["id"], owner="me", actor=Actor())
+    assert started["matter"]["title"] == "新客户试点" and started["matter"]["builtin"] is None
+    assert _count(path, "SELECT COUNT(*) FROM matter WHERE builtin='inbox'") == 0
+
+
+def test_organize_suggestion_cannot_be_started_as_a_task(env):
+    service, _, _, matter = env
+    organize = _task(
+        service, matter, kind="organize", dedupe_key="organize:客户培训", matter_public_id=None,
+        new_matter_title="客户培训",
+    )["suggestion"]
+    with pytest.raises(MatterError) as exc:
+        service.start_suggestion(organize["id"], owner="me", actor=Actor())
+    assert exc.value.code == "E_INVALID_STATE"
+    inbox = service.open_inbox(source="desktop_ui")
+    assert organize["matter_id"] == inbox["matter"]["id"] and inbox["open_item_count"] == 0
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -215,7 +265,6 @@ def test_task_suggestion_on_a_closed_matter_is_not_created(env):
         {"title": "\x00 ‮"},
         {"confidence": 1.2},
         {"confidence": True},
-        {"matter_public_id": None},
         {"kind": "matter", "new_matter_title": "新事项"},  # matter 类不该带所属事项
         {"source_resource": {"provider": "mailagent", "kind": "email", "external_key": "abc"}},
     ],

@@ -7,7 +7,7 @@ SKILL.md 都写明「不解锁任何工具」），不往里挂工具。
 （只持 db_path，每次新建无状态问题）。
 
 **返回字段对照 gateway 同名工具**（``frontend/src/ai-gateway/tools/matters.ts``）：
-  - ``matter_find`` 与 gateway 同一份 12 字段摘要。
+  - ``matter_find`` 与 gateway 同一份 12 字段摘要；收集箱不在 ``items`` 里，单独在 ``inbox``。
   - ``matter_attention_list`` 与 gateway 同形（``count`` / ``truncated`` / ``items``）。
   - ``matter_get``：gateway 原样透传服务端返回；对外更严 —— ``matter`` 走白名单，去掉跟进 agent
     的配置与指令（``matter_instructions`` / ``schedule_json`` / ``agent_profile_id`` /
@@ -35,7 +35,7 @@ _PUBLIC_ID_MAX_CHARS = 64
 _INCLUDES = ("items", "resources", "stakeholders", "timeline", "relations", "updates", "progress")
 _DEFAULT_INCLUDES = ("items", "stakeholders")
 _MATTER_FIELDS = (
-    "public_id", "title", "background", "goal", "matter_type", "tags", "goal_checks",
+    "public_id", "title", "builtin", "background", "goal", "matter_type", "tags", "goal_checks",
     "status", "health", "priority", "source", "due_at", "waiting_context",
     "next_attention_at", "attention_reason", "last_activity_at", "current_summary",
     "summary_at", "version", "archived_at", "deleted_at", "created_at", "updated_at",
@@ -81,6 +81,18 @@ def _project_find_row(matter: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _project_inbox(inbox: dict[str, Any] | None) -> dict[str, Any] | None:
+    if inbox is None:
+        return None
+    matter = inbox["matter"]
+    return {
+        "builtin": matter["builtin"],
+        "public_id": matter["public_id"],
+        "version": matter["version"],
+        "open_item_count": inbox["open_item_count"],
+    }
+
+
 def _matter_find(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
     limit = int_arg(params, "limit", default=20, lo=1, hi=_FIND_LIMIT_MAX)
     from src.matters.models import MatterHealth, MatterPriority, MatterStatus
@@ -105,7 +117,11 @@ def _matter_find(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
     except MatterError as exc:
         raise domain_error(exc) from exc
     items = result.get("items") or []
-    return {"count": len(items), "items": [_project_find_row(m) for m in items]}
+    return {
+        "count": len(items),
+        "items": [_project_find_row(m) for m in items],
+        "inbox": _project_inbox(result["inbox"]),
+    }
 
 
 def _matter_get(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
@@ -176,7 +192,9 @@ def build_skill() -> BoundSkill:
                 title="Find Matters",
                 description=(
                     "Find Matters (tracked pieces of work) by text and structured filters. Returns "
-                    "compact summaries; use matter_get for detail."
+                    "compact summaries; use matter_get for detail. The Inbox (tasks that do not belong "
+                    "to a Matter yet) is never in items: it is returned separately as inbox, null "
+                    "until it is first used. Read its tasks with matter_get."
                 ),
                 input_schema={
                     "type": "object",
@@ -193,7 +211,7 @@ def build_skill() -> BoundSkill:
                         "limit": {"type": "integer", "minimum": 1, "maximum": _FIND_LIMIT_MAX},
                     },
                 },
-                output_schema={"type": "object", "description": "{count, items}"},
+                output_schema={"type": "object", "description": "{count, items, inbox}"},
                 confirmation_tier="none",
                 side_effect="read",
                 auth_scopes=["matters:read"],
@@ -209,7 +227,8 @@ def build_skill() -> BoundSkill:
                 description=(
                     "Read one Matter plus a bounded subset of its items, resources, stakeholders, "
                     "timeline, relations, updates (pending proposals) and progress. Each sub-list "
-                    f"is capped at {_SUBLIST_CAP}; truncated says which were cut."
+                    f"is capped at {_SUBLIST_CAP}; truncated says which were cut. matter.builtin is "
+                    "\"inbox\" for the Inbox, null for an ordinary Matter."
                 ),
                 input_schema={
                     "type": "object",

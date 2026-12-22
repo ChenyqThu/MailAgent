@@ -1,6 +1,6 @@
 # Skill: matter_write
 
-Create Matters, add notes, and add or update action items. Reading Matters is the
+Create Matters, add notes, and add, update or move action items. Reading Matters is the
 `matter_lookup` skill; the method for following a Matter up is the `matters` skill.
 
 ## Tools
@@ -11,6 +11,7 @@ Create Matters, add notes, and add or update action items. Reading Matters is th
 | `matter_add_note` | `matters:write` | write | preview (confirm required) |
 | `matter_item_add` | `matters:write` | write | preview (confirm required) |
 | `matter_item_update` | `matters:write` | write | preview (confirm required) |
+| `matter_item_move` | `matters:write` | write | preview (confirm required) |
 
 ## Usage
 
@@ -24,11 +25,17 @@ re-read before retrying. Timestamps are epoch **milliseconds**.
   rather than inventing one). Look for an existing Matter with `matter_find` before creating.
 - `matter_add_note {public_id, text, title?, expected_version, confirm}` — the lightest way to
   record progress or a learning. Without `title` the text doubles as the title.
-- `matter_item_add {public_id, title, description?, due_at?, expected_version, confirm}` — adds one
-  action item (a trackable to-do).
+- `matter_item_add {title, public_id?, expected_version?, description?, due_at?, confirm}` — adds one
+  action item (a trackable to-do). With `public_id`, `expected_version` is required. Without
+  `public_id` the task goes to the Inbox, which holds tasks that do not belong to a Matter yet.
 - `matter_item_update {public_id, item_id, expected_version, title?, status?, due_at?, confirm}` —
   send only the fields that change; at least one is required. `status` ∈ `open` / `in_progress` /
   `waiting` / `blocked` / `done` / `canceled`.
+- `matter_item_move {public_id, item_ids, target_public_id, expected_version, confirm}` — moves
+  action items from `public_id` to another Matter, or to the Inbox with `target_public_id: "inbox"`.
+  Subtasks go along; all items move or none does. Prerequisites that stay behind are dropped and
+  counted in `removed_dependency_count`. Items the assistant is working on, waiting on an answer
+  for, or that have changes to review are refused.
 
 Every tool accepts an optional `idempotency_key`: repeating a call with the same key returns the
 first result instead of writing twice.

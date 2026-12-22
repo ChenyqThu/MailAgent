@@ -32,6 +32,8 @@ class DecisionMatterRefDto(BaseModel):
     public_id: str
     title: str
     priority: Literal["p0", "p1", "p2", "p3"]
+    #: 收集箱是 ``inbox``，界面据此显示本地化的名字，不显示 ``title``。
+    builtin: Optional[Literal["inbox"]]
 
 
 class DecisionAttentionReasonDto(BaseModel):
@@ -97,12 +99,20 @@ class DecisionSourceResourceDto(BaseModel):
     external_key: str
 
 
+class DecisionOrganizeItemDto(BaseModel):
+    item_id: int
+    item_title: str
+
+
 class DecisionStartDto(BaseModel):
     """助手建议（阶段 2 契约 9.3）。``title``、``why``、``next_step``、``new_matter_title``
-    来自模型或用户粘贴的原文，前端只按纯文本显示（契约 S7）。"""
+    来自模型或用户粘贴的原文，前端只按纯文本显示（契约 S7）。
+
+    `suggestion_kind='organize'` 是把收集箱里同一主题的任务归成一个事项：``new_matter_title``
+    是主题名，``organize_items`` 是此刻会移过去的任务；别的种类 ``organize_items`` 为空。"""
 
     suggestion_id: int
-    suggestion_kind: Literal["task", "matter"]
+    suggestion_kind: Literal["task", "matter", "organize"]
     title: str
     why: Optional[str]
     next_step: Optional[str]
@@ -115,6 +125,7 @@ class DecisionStartDto(BaseModel):
     intake_count: int
     later_until_ms: Optional[int]
     created_at_ms: int
+    organize_items: list[DecisionOrganizeItemDto]
 
 
 class DecisionCloseItemDto(BaseModel):
@@ -217,6 +228,7 @@ __all__ = [
     "DecisionItemDto",
     "DecisionListData",
     "DecisionMatterRefDto",
+    "DecisionOrganizeItemDto",
     "DecisionReminderDto",
     "DecisionReviewDto",
     "DecisionSourceRefDto",

@@ -15,6 +15,7 @@
       "startAgent": "Hand to assistant",
       "decline": "Not needed",
       "later": "Later",
+      "organize": "Group into a matter",
       "close": "Close",
       "closeAll": "Close all",
       "closeDecline": "Keep open",
@@ -29,6 +30,7 @@
       "startEmail": "Assistant suggestion · from email",
       "startTeams": "Assistant suggestion · from a Teams message",
       "startQuickAdd": "Quick add",
+      "startOrganize": "Assistant suggestion · Tidy the inbox",
       "close": "Assistant suggests closing"
     },
     "review": {
@@ -45,12 +47,13 @@
     },
     "start": {
       "newMatter": "New matter: {title}",
-      "nextStep": "Next step: {step}"
+      "nextStep": "Next step: {step}",
+      "organizeTitle": "Group {count} “{title}” tasks into one matter"
     },
     "close": {
       "titleOne": "“{title}” looks ready to close",
       "titleMany": "{count, plural, one {# task looks ready to close} other {# tasks look ready to close}}",
-      "seen": "The result was reviewed and nothing has happened since",
+      "seen": "The result is in and nothing has happened since",
       "more": "{count} more"
     },
     "open": {

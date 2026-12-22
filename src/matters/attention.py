@@ -47,7 +47,8 @@ ATTENTION_REASON_CODES = (
 )
 
 _SIGNAL_WITH_MATTER_SQL = (
-    "SELECT a.*, m.public_id, m.title AS matter_title, m.status AS matter_status, "
+    "SELECT a.*, m.public_id, m.title AS matter_title, m.builtin AS matter_builtin, "
+    "m.status AS matter_status, "
     "m.health AS matter_health, m.priority AS matter_priority "
     "FROM matter_attention a JOIN matter m ON m.id=a.matter_id"
 )
@@ -499,7 +500,8 @@ class AttentionService(MatterService):
             if level == "high":
                 clauses.append("(a.severity='critical' OR a.kind='needs_review')")
             rows = conn.execute(
-                "SELECT a.*, m.public_id, m.title AS matter_title FROM matter_attention a "
+                "SELECT a.*, m.public_id, m.title AS matter_title, m.builtin AS matter_builtin "
+                "FROM matter_attention a "
                 "JOIN matter m ON m.id=a.matter_id WHERE " + " AND ".join(clauses)
                 + " ORDER BY a.first_opened_at, a.id"
             ).fetchall()
@@ -673,6 +675,7 @@ class AttentionService(MatterService):
             result["matter"] = {
                 "public_id": result.pop("public_id"),
                 "title": result.pop("matter_title"),
+                "builtin": result.pop("matter_builtin"),
                 "status": result.pop("matter_status", None),
                 "health": result.pop("matter_health", None),
                 "priority": result.pop("matter_priority", None),

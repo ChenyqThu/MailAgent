@@ -40,7 +40,7 @@ const FLOW: readonly Beat[] = [
   { state: 'drafting', note: '起草回复' },
   { state: 'waiting', count: 2, note: '草稿好了，等人决定' },
   { state: 'running', detail: '正在整理评审材料', note: '回答之后继续' },
-  { state: 'done', detail: '3 份产出', note: '全部完成，勾一下，随后回到休息' }
+  { state: 'done', detail: '3 份产出', note: '全部完成，眨一下眼，随后回到休息' }
 ]
 
 const SIZE_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [

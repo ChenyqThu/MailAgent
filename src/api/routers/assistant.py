@@ -164,6 +164,34 @@ async def decline_suggestion(
     return await _mutate(request, service.decline_suggestion, suggestion_id, actor=_USER)
 
 
+@router.post(
+    "/suggestions/{suggestion_id}/organize",
+    response_model=SuccessEnvelope[SuggestionMutationData],
+)
+async def organize_suggestion(
+    suggestion_id: int,
+    body: MutationOnly,
+    request: Request,
+    service: MatterSuggestionService = Depends(get_suggestion_service),
+):
+    """接受整理收集箱的提议。返回的 `matter` 是新事项；有任务移不走时 409 `E_ITEM_MOVE_BLOCKED`。"""
+    return await _mutate(request, service.organize_suggestion, suggestion_id, actor=_USER)
+
+
+@router.post(
+    "/suggestions/{suggestion_id}/undo",
+    response_model=SuccessEnvelope[SuggestionMutationData],
+)
+async def undo_suggestion(
+    suggestion_id: int,
+    body: MutationOnly,
+    request: Request,
+    service: MatterSuggestionService = Depends(get_suggestion_service),
+):
+    """撤销已经开始的建议，助手自己开始的也一样；整理提议是把任务移回收集箱。"""
+    return await _mutate(request, service.undo_suggestion, suggestion_id, actor=_USER)
+
+
 @router.post("/quick-add", response_model=SuccessEnvelope[QuickAddData])
 async def quick_add(body: QuickAddRequest, request: Request, settings=Depends(get_settings)):
     """把一段话拆成建议。只落成建议，不执行动作；不占主动预算，暂停时照常可用（契约 10.6）。

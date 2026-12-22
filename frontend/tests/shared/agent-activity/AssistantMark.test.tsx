@@ -129,22 +129,43 @@ describe('画谁的形象', () => {
     expect(screen.getByTestId('bot').dataset.shape).toBe('cloud')
   })
 
-  test('助手用上传的图片：画图片，执行中用角标不画环', () => {
+  test('助手用上传的图片：画图片；没有动画可放，不去抢正在动的标记的循环', () => {
     primeAssistantIdentity({ name: null, avatar: { type: 'image', data: src } })
-    const { container } = render(withEnv(live, <AssistantMark state="running" size={32} />))
-    expect(screen.queryByTestId('bot')).toBeNull()
-    expect(container.querySelector('img')?.getAttribute('src')).toBe(src)
-    expect(container.querySelector('[data-aa-ring]')).toBeNull()
-    expect(container.querySelector('[data-aa-badge="spin"]')).not.toBeNull()
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
+    render(
+      withEnv(
+        live,
+        <>
+          <AssistantMark state="running" size={32} look={{ shape: 'cloud', color: 'blue' }} />
+          <span data-testid="image">
+            <AssistantMark state="running" size={32} />
+          </span>
+        </>
+      )
+    )
+    const image = screen.getByTestId('image')
+    expect(image.querySelector('[data-testid="bot"]')).toBeNull()
+    expect(image.querySelector('img')?.getAttribute('src')).toBe(src)
+    expect(image.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('false')
+    expect(screen.getByTestId('bot').dataset.animated).toBe('true')
+  })
+
+  test.each(STATES)('上传的图片，%s：只有等我画圆点、出错画感叹号，其余什么都不画', (state) => {
+    primeAssistantIdentity({ name: null, avatar: { type: 'image', data: src } })
+    const { container } = render(withEnv(live, <AssistantMark state={state} size={32} />))
+    expect(container.querySelector('[data-aa-dot]') !== null).toBe(state === 'waiting')
+    expect(container.querySelector('[data-aa-bang]') !== null).toBe(state === 'error')
+    expect(container.querySelector('svg') !== null).toBe(state === 'error')
   })
 })
 
 describe('循环认领', () => {
-  test('单独一个标记拿到循环：data-loop 为真；没传 alive 时头像仍是静态', () => {
+  test('单独一个标记拿到循环：data-loop 为真，头像在动', () => {
     render(withEnv(live, <AssistantMark state="running" size={32} />))
     expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('true')
     const bot = screen.getByTestId('bot')
-    expect(bot.dataset.animated).toBe('false')
+    expect(bot.dataset.animated).toBe('true')
     expect(bot.dataset.botState).toBe('running')
   })
 
@@ -168,6 +189,7 @@ describe('循环认领', () => {
       screen.getByTestId(id).querySelector<HTMLElement>('.aa-root')!.dataset.loop
     expect(loopOf('first')).toBe('false')
     expect(loopOf('second')).toBe('true')
+    expect(screen.getAllByTestId('bot').map((b) => b.dataset.animated)).toEqual(['false', 'true'])
   })
 
   test('still 的标记不认领：先挂载的循环标记不会被抢走', () => {
@@ -403,21 +425,15 @@ describe('markLoop: manual（原型、演示页）', () => {
   })
 })
 
-describe('alive：头像表情显式声明才动', () => {
+describe('alive：不参与循环的状态，头像显式声明才动', () => {
   const manual: SharedMotionEnv = { ...live, markLoop: 'manual' }
   const animated = (): string | undefined => screen.getByTestId('bot').dataset.animated
-
-  test('缺省：即使正在循环，头像也是静态的', () => {
-    render(withEnv(live, <AssistantMark state="running" size={32} />))
-    expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('true')
-    expect(animated()).toBe('false')
-  })
 
   test.each([
     ['claim', live],
     ['manual', manual]
-  ] as [string, SharedMotionEnv][])('%s：alive 且正在循环时头像在动', (_, env) => {
-    render(withEnv(env, <AssistantMark state="running" size={32} alive />))
+  ] as [string, SharedMotionEnv][])('%s：正在循环时头像在动，不用传 alive', (_, env) => {
+    render(withEnv(env, <AssistantMark state="running" size={32} />))
     expect(animated()).toBe('true')
   })
 
@@ -461,20 +477,6 @@ describe('alive：头像表情显式声明才动', () => {
       expect(animated()).toBe('false')
     }
   )
-})
-
-describe('循环周期按动效环境换算', () => {
-  test('转动和三个点的周期是旋钮除以速度，作为内联变量交给样式', () => {
-    const env: SharedMotionEnv = {
-      ...live,
-      speed: 0.5,
-      mark: { ...live.mark, spinPeriod: 1000, breathePeriod: 4000 }
-    }
-    render(withEnv(env, <AssistantMark state="running" size={22} />))
-    const root = document.querySelector<HTMLElement>('.aa-root')!
-    expect(root.style.getPropertyValue('--aa-spin-period')).toBe('2000ms')
-    expect(root.style.getPropertyValue('--aa-breathe-period')).toBe('8000ms')
-  })
 })
 
 describe('autoRest', () => {

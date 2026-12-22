@@ -56,23 +56,21 @@ export function silhouettePath(shape: BotShape): string {
 export function bodyPlacement(
   shape: BotShape,
   size: number
-): { canvas: number; left: number; top: number; originX: number; originY: number } {
+): { canvas: number; left: number; top: number } {
   const { diameter, x, y } = METRICS[shape]
   const unit = size / diameter
   const canvas = Math.round(CANVAS * unit * 10) / 10
-  const originX = canvas / 2 + x * unit
-  const originY = canvas / 2 + y * unit
-  return { canvas, left: size / 2 - originX, top: size / 2 - originY, originX, originY }
+  return {
+    canvas,
+    left: size / 2 - canvas / 2 - x * unit,
+    top: size / 2 - canvas / 2 - y * unit
+  }
 }
 
 /**
- * 把身体缩进半径为 radius（px）的圆里要乘的比例，本来就装得下时是 1。
- * 按轮廓上离视觉中心最远的点算：三角、水滴、胶囊的尖角伸得比视觉直径远得多。
+ * 光环要乘的比例。素材的光环大小固定，身体小的形状放大到同一个视觉直径时光环跟着变大，
+ * 会压到旁边的字；这里让各形状的光环都和圆形的一样大，每边伸出方框不到边长的四分之一。
  */
-export function bodyScaleWithin(shape: BotShape, size: number, radius: number): number {
-  const { diameter, x, y } = METRICS[shape]
-  const reach = Math.max(
-    ...outline(shape, BODY_RADIUS).map(([px, py]) => Math.hypot(px - x, py - y))
-  )
-  return Math.min(1, radius / (reach * (size / diameter)))
+export function orbitScale(shape: BotShape): number {
+  return Math.min(1, METRICS[shape].diameter / METRICS.circle.diameter)
 }

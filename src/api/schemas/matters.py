@@ -193,6 +193,18 @@ class MatterItemDepCreateRequest(StrictModel):
     mutation: MutationEnvelope
 
 
+class MatterItemsMoveRequest(StrictModel):
+    """把一条或多条行动项移到另一个事项。要么都成、要么都不成。
+
+    撤销用返回里的 `undo`：反方向再移一次，`mutation.reverses_event_id` 是「移出」那条事件。
+    """
+
+    item_ids: list[int] = Field(min_length=1, max_length=100)
+    #: null = 移进收集箱。
+    target_public_id: str | None
+    mutation: MutationEnvelope
+
+
 class MatterNoteCreateRequest(StrictModel):
     title: str | None = Field(default=None, max_length=500)
     text: str | None = None
@@ -594,11 +606,22 @@ class MatterDto(BaseModel):
     stakeholder_summary: Optional[list[MatterStakeholderSummaryDto]] = None
     stakeholder_count: Optional[int] = None
     next_action: Optional[MatterNextActionDto] = None
+    builtin: Optional[Literal["inbox"]] = Field(
+        default=None,
+        description="Built-in matter. The inbox holds tasks without a matter; its own fields are read-only.",
+    )
+
+
+class MatterInboxDto(BaseModel):
+    matter: MatterDto
+    open_item_count: int
 
 
 class MatterListData(BaseModel):
     items: list[MatterDto]
     next_cursor: Optional[str] = None
+    #: 收集箱不在 `items` 里。还没用到过时是 null。
+    inbox: Optional[MatterInboxDto] = None
 
 
 class MatterDetailData(BaseModel):
@@ -674,6 +697,18 @@ class MatterItemDepsListData(BaseModel):
 
 class MatterItemDepMutationData(MatterMutationData):
     dep: Optional[MatterItemDepDto] = None
+
+
+class MatterItemsMoveData(MatterMutationData):
+    """`matter` 是原事项，`target` 是目标事项。`warnings` 里的 `waiting_on_cleared` 表示目标
+    事项里没有原来在等的那个人，等待对象已清空。"""
+
+    target: Optional[MatterDto] = None
+    item_ids: list[int] = Field(default_factory=list)
+    #: 前置依赖只能在同一个事项里，一头移走时去掉了几条。
+    removed_dependency_count: int = 0
+    #: 撤销移动时补回来几条。
+    restored_dependency_count: int = 0
 
 
 class MatterPermanentDeleteData(BaseModel):

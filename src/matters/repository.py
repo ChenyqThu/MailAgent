@@ -12,6 +12,7 @@ from .models import (
     MATTER_SEARCH_FIELDS,
     MATTER_TAG_DEFAULT_COLOR,
     MATTER_TAG_DEFAULT_SHAPE,
+    MatterBuiltin,
     normalize_waiting_context,
 )
 from .resource_identity import (
@@ -83,6 +84,21 @@ class MatterRepository:
     ) -> dict[str, Any] | None:
         row = conn.execute("SELECT * FROM matter WHERE id=?", (matter_id,)).fetchone()
         return self._matter_row(row) if row else None
+
+    def get_inbox(self, conn: sqlite3.Connection) -> dict[str, Any] | None:
+        row = conn.execute(
+            "SELECT * FROM matter WHERE builtin=?", (MatterBuiltin.INBOX.value,)
+        ).fetchone()
+        return self._matter_row(row) if row else None
+
+    def count_open_actions(self, conn: sqlite3.Connection, matter_id: int) -> int:
+        return int(
+            conn.execute(
+                "SELECT COUNT(*) FROM matter_item WHERE matter_id=? AND kind='action' "
+                "AND deleted_at IS NULL AND COALESCE(status, 'open') NOT IN ('done', 'canceled')",
+                (matter_id,),
+            ).fetchone()[0]
+        )
 
     def public_id_of(self, conn: sqlite3.Connection, matter_id: int) -> str | None:
         """内部主键 → `MAT-0001`。只取一列, 给 `_append_event` 的事件登记用 (S1)。
@@ -301,7 +317,7 @@ class MatterRepository:
         placeholders = ",".join("?" for _ in states)
         rows = conn.execute(
             "SELECT d.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-            "i.title AS item_title, i.kind AS item_kind "
+            "m.builtin AS matter_builtin, i.title AS item_title, i.kind AS item_kind "
             "FROM matter_item_dispatch d "
             "JOIN matter m ON m.id = d.matter_id "
             "JOIN matter_item i ON i.id = d.item_id "
@@ -489,7 +505,7 @@ class MatterRepository:
         limit: int,
         sort: str,
     ) -> tuple[list[dict[str, Any]], tuple[int, int] | None, int]:
-        clauses: list[str] = []
+        clauses: list[str] = ["builtin IS NULL"]
         params: list[Any] = []
         deleted = filters.get("deleted")
         archived = filters.get("archived")
@@ -1070,7 +1086,7 @@ class MatterRepository:
             "SELECT m.*, d.title AS search_title, d.description AS search_description, "
             "d.current_summary AS search_summary, d.items_text, d.stakeholders_text, d.notes_text "
             "FROM matter m JOIN matter_search_document d ON d.matter_id=m.id "
-            "WHERE m.deleted_at IS NULL" + excluded + " ORDER BY m.updated_at DESC, m.id DESC LIMIT 500",
+            "WHERE m.deleted_at IS NULL AND m.builtin IS NULL" + excluded + " ORDER BY m.updated_at DESC, m.id DESC LIMIT 500",
             params,
         ).fetchall()
         results: list[dict[str, Any]] = []
@@ -1134,7 +1150,8 @@ class MatterRepository:
             "FROM resource r JOIN matter_resource mr ON mr.resource_id=r.id "
             "JOIN matter m ON m.id=mr.matter_id "
             f"WHERE r.provider=? AND r.external_key IN ({placeholders}) AND mr.deleted_at IS NULL "
-            "AND m.deleted_at IS NULL ORDER BY m.updated_at DESC, m.id DESC",
+            "AND m.deleted_at IS NULL AND m.builtin IS NULL "
+            "ORDER BY m.updated_at DESC, m.id DESC",
             (provider, *keys),
         ).fetchall()
         for row in rows:
@@ -1186,7 +1203,8 @@ class MatterRepository:
         row = conn.execute("SELECT * FROM matter WHERE id=?", (matter_id,)).fetchone()
         conn.execute("DELETE FROM matter_fts WHERE rowid=?", (matter_id,))
         conn.execute("DELETE FROM matter_search_document WHERE matter_id=?", (matter_id,))
-        if not row:
+        # 收集箱不进事项检索，删掉就不再写。老迁移块重放时这一列还不存在。
+        if not row or dict(row).get("builtin"):
             return
         tags = self._json(row["tags_json"], [])
         title = " ".join([row["title"], *(f"#{tag}" for tag in tags)])

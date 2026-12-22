@@ -3,6 +3,9 @@
     "nav": "Matters",
     "title": "Matters workspace",
     "subtitle": "Keep work moving across email, meetings, and documents",
+    "builtin": {
+      "inbox": "Inbox"
+    },
     "views": {
       "focus": "Focus",
       "attention": "Attention",
@@ -641,6 +644,8 @@
       "item_updated": "{kind} {title}: {changes}",
       "item_updated_untitled": "An item: {changes}",
       "item_updated_plain": "Updated {kind} {title}",
+      "replied_email": "You already replied in the email thread",
+      "replied_teams": "You already replied in the Teams conversation",
       "item_deleted": "Deleted {kind} {title}",
       "item_deleted_plain": "Deleted an item",
       "item_restored": "Restored {kind} {title}",
@@ -700,6 +705,12 @@
       "item_dep_added": "Added a prerequisite task to this action item",
       "item_dep_removed": "Removed a prerequisite task from this action item",
       "item_close_declined": "Chose not to close this action item",
+      "item_moved_out": "Moved the action item {title} to {matter}",
+      "item_moved_out_many": "Moved {count} action items to {matter}",
+      "item_moved_out_plain": "Moved action items out",
+      "item_moved_in": "Moved the action item {title} here from {matter}",
+      "item_moved_in_many": "Moved {count} action items here from {matter}",
+      "item_moved_in_plain": "Moved action items here",
       "relation_added": "Linked the matter {title}",
       "relation_added_plain": "Linked another matter",
       "relation_updated": "Updated a link between matters",
@@ -1547,7 +1558,9 @@
       "item_dispatch_resumed": "Dispatch resumed",
       "item_dep_added": "Prerequisite task added",
       "item_dep_removed": "Prerequisite task removed",
-      "item_close_declined": "Close suggestion declined"
+      "item_close_declined": "Close suggestion declined",
+      "item_moved_out": "Action items moved out",
+      "item_moved_in": "Action items moved in"
     },
     "eventActor": {
       "user": "You",
@@ -1573,6 +1586,7 @@
       "teams_digest": "Teams chat digest",
       "teams_transcript": "Teams meeting transcript",
       "assistant_suggestion": "Assistant suggestion",
+      "assistant_auto": "Handled by the assistant",
       "assistant_triage": "Assistant triage"
     },
     "errors": {
@@ -1582,6 +1596,7 @@
       "dispatchActive": "This item already has a dispatch running. Wait for it to finish or cancel it first.",
       "depBlocked": "This action item has prerequisite tasks that aren't done yet. It can start once they're done.",
       "depCycle": "Adding this would make the tasks wait on each other, so it wasn't added.",
+      "itemMoveBlocked": "The assistant is still working on these tasks, or has changes waiting for your review. Move them once that's done.",
       "budgetTask": "This task has reached its cost limit. Add more budget to continue.",
       "budgetDaily": "Today's task budget is used up. It can continue after midnight, or raise the daily limit in Settings."
     },

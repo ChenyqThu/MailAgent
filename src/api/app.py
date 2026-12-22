@@ -231,6 +231,7 @@ ERROR_CODE_TO_HTTP: dict[str, int] = {
     "E_UPDATE_ALREADY_REVIEWED": 409,
     "E_RUN_ACTIVE": 409,
     "E_DISPATCH_ACTIVE": 409,  # Matters 批次 3: 一条行动项同时只有一次活跃派发
+    "E_ITEM_MOVE_BLOCKED": 409,  # 助手正在做、在等回答、或有没审的改动的任务不能移到别的事项
     # 事项重构阶段 3: 前置任务没完成 / 加依赖会成环; 每任务上限 / 任务每日总额已用尽
     "E_DEP_BLOCKED": 409,
     "E_DEP_CYCLE": 409,

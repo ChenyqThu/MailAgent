@@ -33,6 +33,9 @@ from src.api.schemas.matters import (
     MatterItemOwnerRequest,
     MatterItemPatchRequest,
     MatterItemsListData,
+    MatterInboxDto,
+    MatterItemsMoveData,
+    MatterItemsMoveRequest,
     MatterListData,
     MatterLiveUpdatesData,
     MatterMutationData,
@@ -79,6 +82,7 @@ from src.matters.export import export_matter, export_matter_markdown
 from src.repository.email_repository import EmailRepository
 from src.matters.repository import MatterRepository
 from src.matters.attention import AttentionService, SNOOZE_3D_MS
+from src.matters.item_move import move_items
 from src.matters.item_owner import set_item_owner
 from src.matters.run_service import MatterRunService
 from src.matters.service import Actor, MatterError, MatterService
@@ -394,6 +398,21 @@ async def create_matter(
         **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
     return success_payload(result, request=request)
+
+
+@router.post(
+    "/inbox",
+    response_model=SuccessEnvelope[MatterInboxDto],
+    response_model_exclude_unset=True,
+)
+async def ensure_matter_inbox(
+    request: Request,
+    service: MatterService = Depends(get_matter_service),
+):
+    """取收集箱，没有就建。可以重复调。"""
+    return success_payload(
+        await _acall(service.open_inbox, source="desktop_ui"), request=request
+    )
 
 
 @router.post(
@@ -923,6 +942,31 @@ async def restore_item(
         matter_id,
         item_id,
         **_mutation_args(body.mutation, idempotency_key),
+    )
+    return success_payload(result, request=request)
+
+
+@router.post(
+    "/{matter_id}/items/move",
+    response_model=SuccessEnvelope[MatterItemsMoveData],
+    response_model_exclude_unset=True,
+)
+async def move_matter_items(
+    matter_id: str,
+    body: MatterItemsMoveRequest,
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    service: MatterService = Depends(get_matter_service),
+):
+    result = _call(
+        move_items,
+        service,
+        matter_id,
+        body.item_ids,
+        body.target_public_id,
+        # 可以不带：从「需要我」发起时手里没有事项版本号。
+        expected_version=body.mutation.expected_version,
+        **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
     return success_payload(result, request=request)
 

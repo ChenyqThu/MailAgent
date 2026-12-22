@@ -36,7 +36,7 @@ export default function MarkScene(): React.JSX.Element {
   return (
     <LoopContext.Provider value={loop}>
       <p className="mb-4 text-meta text-ink-fg-2">
-        同一时刻全页只有一处在循环（转动、呼吸、摆动、眨眼），其余停在静帧；点哪一块，循环就交给哪一块。
+        同一时刻全页只有一处在循环（光环、三个点、眨眼），其余停在静帧；点哪一块，循环就交给哪一块。
       </p>
 
       <Section
@@ -50,7 +50,7 @@ export default function MarkScene(): React.JSX.Element {
       <Section
         id="drill"
         title="切换演练"
-        note="点任一状态，标记从当前状态过渡过去。环收成点、点展成勾；标记框不动。"
+        note="点任一状态，标记从当前状态过渡过去。身体、光环和三个点由头像自己变化；标记框不动。"
       >
         <Drill {...demo} />
       </Section>

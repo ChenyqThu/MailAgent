@@ -9,6 +9,8 @@
 `MatterService` 的写方法落库，照常发它们自己的事件。
 🔴 建议的任何写入都不触发对外动作。从分诊建议「交给助手」的第一次派发，在谨慎档固定
 `propose_only`；主动档和别的派发一样按行动项自己的档位（契约 4.3 第 5 步）。
+🔴 主动档替用户点「开始」走的是同一条路径（`auto_start_suggestion`），执行权限和用户自己点
+一样；挑哪些、一天多少由 `src/proactive/auto_start.py` 定。
 🔴 建议里的文字来自模型或用户粘贴的原文，一律按不可信纯文本存（契约 S7）。
 """
 
@@ -23,7 +25,9 @@ from src.proactive.settings import AUTONOMY_CAREFUL, load_autonomy
 
 from .event_changes import truncated_text
 from .events import RESOURCE_LINKED
+from .inbox import ensure_inbox
 from .intake import INTAKE_MAX_AGE_MS, intake_resource
+from .item_move import MAX_ITEMS_PER_MOVE, move_items, require_movable
 from .models import (
     MATTER_OWNER_CHOICES,
     MATTER_SUGGESTION_FOUND_BY_VALUES,
@@ -38,6 +42,7 @@ from .models import (
     MatterSuggestionKind,
     MatterSuggestionState,
 )
+from .organize import topic_items
 from .proposal_scope import scope_from_resources
 from .resource_identity import (
     EMAIL_PROVIDER,
@@ -122,6 +127,7 @@ class MatterSuggestionService(MatterService):
         urgency: str = "later",
         proposed_owner: str = "me",
         confidence: float | None = None,
+        closes_on_reply: bool = False,
         source_resource: Mapping[str, Any] | None = None,
         intake_ids: Sequence[int] = (),
     ) -> dict[str, Any]:
@@ -130,9 +136,13 @@ class MatterSuggestionService(MatterService):
         返回 ``{"status", "suggestion"}``，``status`` 取值：
 
         - ``created``：新建；``merged``：并进已有的 `pending` / `later`，标题、理由、下一步
-          不改（牌面稳定），`urgency` 取两者中更急的，`later` 不提前叫回；
+          不改（牌面稳定），`urgency` 取两者中更急的，`closes_on_reply` 两者都是才算，
+          `later` 不提前叫回；
         - ``declined_recently``：同一个键最近一条在 14 天内被「不需要」过，不建；
         - ``matter_closed``：`kind='task'` 的所属事项不存在或已不是进行中，不建。
+
+        `kind='task'` 不给 ``matter_public_id`` 就落在收集箱（没有就建），``new_matter_title``
+        是它的主题名：以后按主题整理收集箱、分诊给同主题的消息沿用同一个名字都靠它。
 
         后两种 ``suggestion`` 为 None，分诊把它们记成信号的 `downgrade_code`。
         ``intake_ids`` 是合进来的信号：还没挂到任何建议上的那些挂到这一条上，
@@ -156,13 +166,11 @@ class MatterSuggestionService(MatterService):
         }
         if texts["title"] is None:
             raise MatterError("E_INVALID_ARG", "suggestion title is required")
-        is_task = kind == MatterSuggestionKind.TASK.value
-        if is_task and not matter_public_id:
-            raise MatterError("E_INVALID_ARG", "task suggestions require matter_public_id")
-        if not is_task and matter_public_id:
+        on_matter = kind != MatterSuggestionKind.MATTER.value
+        if not on_matter and matter_public_id:
             raise MatterError("E_INVALID_ARG", "matter suggestions have no matter_public_id")
-        if not is_task and texts["new_matter_title"] is None:
-            raise MatterError("E_INVALID_ARG", "matter suggestions require new_matter_title")
+        if kind != MatterSuggestionKind.TASK.value and texts["new_matter_title"] is None:
+            raise MatterError("E_INVALID_ARG", f"{kind} suggestions require new_matter_title")
         if confidence is not None and (
             isinstance(confidence, bool)
             or not isinstance(confidence, (int, float))
@@ -178,7 +186,7 @@ class MatterSuggestionService(MatterService):
         now = self.clock_ms()
         with self._transaction() as conn:
             matter_id = None
-            if is_task:
+            if matter_public_id:
                 matter = self.repository.get_matter(conn, str(matter_public_id))
                 if not _is_open_matter(matter):
                     return {"status": "matter_closed", "suggestion": None}
@@ -196,8 +204,8 @@ class MatterSuggestionService(MatterService):
                 )
                 conn.execute(
                     "UPDATE matter_suggestion SET intake_count=intake_count+?, urgency=?, "
-                    "updated_at=? WHERE id=?",
-                    (linked, merged_urgency, now, suggestion_id),
+                    "closes_on_reply=(closes_on_reply AND ?), updated_at=? WHERE id=?",
+                    (linked, merged_urgency, closes_on_reply, now, suggestion_id),
                 )
                 status = "merged"
             else:
@@ -213,11 +221,13 @@ class MatterSuggestionService(MatterService):
                     and int(latest["resolved_at"]) >= now - SUGGESTION_DECLINE_SUPPRESS_MS
                 ):
                     return {"status": "declined_recently", "suggestion": None}
+                if on_matter and matter_id is None:
+                    matter_id = int(ensure_inbox(self, conn, source="assistant_suggestion")["id"])
                 cursor = conn.execute(
                     "INSERT INTO matter_suggestion (kind, found_by, matter_id, title, why, "
                     "next_step, new_matter_title, urgency, proposed_owner, confidence, "
-                    "source_kind, source_resource_json, dedupe_key, created_at, updated_at) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "closes_on_reply, source_kind, source_resource_json, dedupe_key, created_at, "
+                    "updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         kind,
                         found_by,
@@ -225,10 +235,11 @@ class MatterSuggestionService(MatterService):
                         texts["title"],
                         texts["why"],
                         texts["next_step"],
-                        texts["new_matter_title"] if not is_task else None,
+                        texts["new_matter_title"] if not matter_public_id else None,
                         urgency,
                         proposed_owner,
                         confidence,
+                        closes_on_reply,
                         source_kind,
                         resource_json,
                         key,
@@ -360,11 +371,22 @@ class MatterSuggestionService(MatterService):
         失败整个调用报错，已完成的步骤留着，重试经幂等键拿回结果接着做。派发失败是例外：
         建议照样记为 `started`，返回体带 ``dispatch_error_code``，用户可以在行动项上重新
         交给助手。做到最后一步时建议已被别处「不需要」或过期：撤掉这次建出的派发、行动项和
-        新事项（`_undo_lost_start`）再报 `E_INVALID_STATE`，建议和行动项要么都成、要么都不成。
+        新事项（`_undo_start`）再报 `E_INVALID_STATE`，建议和行动项要么都成、要么都不成。
 
         返回 ``{"suggestion", "matter", "item", "dispatch", "dispatch_error_code"}``。
         已经 `started` 的建议原样返回上一次的结果；`declined`、`expired` 报 `E_INVALID_STATE`。
         """
+        return self._start(suggestion_id, owner=owner, actor=actor, source="assistant_suggestion")
+
+    def auto_start_suggestion(self, suggestion_id: int, *, owner: str) -> dict[str, Any]:
+        """主动档替用户「开始」。只有记下的操作者和来源不同：`system`、`assistant_auto`。"""
+        return self._start(
+            suggestion_id, owner=owner, actor=Actor(kind="system"), source="assistant_auto"
+        )
+
+    def _start(
+        self, suggestion_id: int, *, owner: str, actor: Actor, source: str
+    ) -> dict[str, Any]:
         self._validate_actor(actor)
         self._require_value("owner", owner, MATTER_OWNER_CHOICES)
         with self.repository.connect() as conn:
@@ -372,6 +394,10 @@ class MatterSuggestionService(MatterService):
             if suggestion["state"] == MatterSuggestionState.STARTED.value:
                 return self._start_result(conn, suggestion, None)
             self._require_open_suggestion(suggestion)
+            if suggestion["kind"] == MatterSuggestionKind.ORGANIZE.value:
+                raise MatterError(
+                    "E_INVALID_STATE", "organize suggestions cannot be started as a task"
+                )
             if suggestion["kind"] == MatterSuggestionKind.TASK.value:
                 matter = self.repository.get_matter_by_id(conn, int(suggestion["matter_id"]))
                 if not _is_open_matter(matter):
@@ -383,7 +409,7 @@ class MatterSuggestionService(MatterService):
             matter = self.create_matter(
                 {"title": suggestion["new_matter_title"], "status": "active"},
                 idempotency_key=f"suggestion:{suggestion_id}:matter",
-                source="assistant_suggestion",
+                source=source,
                 actor=actor,
             )["matter"]
         public_id = str(matter["public_id"])
@@ -409,7 +435,7 @@ class MatterSuggestionService(MatterService):
             },
             expected_version=int(matter["version"]),
             idempotency_key=f"suggestion:{suggestion_id}:item",
-            source="assistant_suggestion",
+            source=source,
             actor=actor,
         )["item"]
         item_id = int(item["id"])
@@ -430,7 +456,7 @@ class MatterSuggestionService(MatterService):
                         else None
                     ),
                     idempotency_key=dispatch_key,
-                    source="assistant_suggestion",
+                    source=source,
                     actor=actor,
                 )["dispatch"]
                 dispatch_id = int(dispatch["id"]) if dispatch else None
@@ -457,7 +483,7 @@ class MatterSuggestionService(MatterService):
                 result = self._start_result(conn, suggestion, dispatch_error_code)
         if lost:
             # 撤销各自开事务，不能套在上面那个已拿到写锁的事务里。
-            self._undo_lost_start(
+            self._undo_start(
                 suggestion_id,
                 public_id,
                 item_id,
@@ -470,7 +496,7 @@ class MatterSuggestionService(MatterService):
             _publish_suggestions_changed()
         return result
 
-    def _undo_lost_start(
+    def _undo_start(
         self,
         suggestion_id: int,
         public_id: str,
@@ -480,9 +506,10 @@ class MatterSuggestionService(MatterService):
         new_matter: bool,
         actor: Actor,
     ) -> None:
-        """「开始」输给了别处的「不需要」或过期：取消这次的派发，删掉行动项；事项是这条建议
-        新建的、删完已没有别的行动项时移进废纸篓。幂等键同样由建议 id 推出，两个同时输掉的
-        「开始」撤的是同一份。已经交出提案的派发不在可取消的状态里，留给评审面驳回。"""
+        """撤掉一次「开始」（用户撤销，或者输给了别处的「不需要」和过期）：取消派发，删掉
+        行动项；事项是这条建议新建的、删完已没有别的行动项时移进废纸篓。幂等键同样由建议 id
+        推出，两个同时输掉的「开始」撤的是同一份。已经交出提案的派发不在可取消的状态里，
+        留给评审面驳回。"""
         key = f"suggestion:{suggestion_id}:undo"
         if dispatch_id is not None:
             with self.repository.connect() as conn:
@@ -491,7 +518,7 @@ class MatterSuggestionService(MatterService):
                 self.cancel_dispatch(
                     public_id,
                     dispatch_id,
-                    idempotency_key=f"{key}:dispatch",
+                    idempotency_key=f"{key}:dispatch:{dispatch_id}",
                     source="assistant_suggestion",
                     actor=actor,
                 )
@@ -511,6 +538,171 @@ class MatterSuggestionService(MatterService):
                 source="assistant_suggestion",
                 actor=actor,
             )
+
+    # ── 整理收集箱、撤销 ──────────────────────────────────────────────────────
+
+    def organize_suggestion(self, suggestion_id: int, *, actor: Actor) -> dict[str, Any]:
+        """接受整理提议：用主题名新建一个事项，把收集箱里这个主题没做完的任务都移过去。
+
+        移哪些按此刻重新取，不用提议时的那几条。有一条正在做、等回答或等审就整个不做，
+        报 `E_ITEM_MOVE_BLOCKED`。和「开始」一样，每一步的幂等键由建议 id 推出，重试接着做。
+        返回体同「开始」，`matter` 是新事项。
+        """
+        self._validate_actor(actor)
+        key = f"suggestion:{suggestion_id}"
+        with self.repository.connect() as conn:
+            suggestion = self._require_suggestion(conn, suggestion_id)
+            if suggestion["kind"] != MatterSuggestionKind.ORGANIZE.value:
+                raise MatterError("E_INVALID_STATE", "only organize suggestions can be organized")
+            if suggestion["state"] == MatterSuggestionState.STARTED.value:
+                return self._start_result(conn, suggestion, None)
+            self._require_open_suggestion(suggestion)
+            topic = str(suggestion["new_matter_title"])
+            moved = self.repository.find_event(conn, self._dedupe(f"{key}:move"))
+            if moved is not None:
+                item_ids = list(moved["payload"]["item_ids"])
+            else:
+                rows = topic_items(conn, topic)[:MAX_ITEMS_PER_MOVE]
+                item_ids = [int(row["item_id"]) for row in rows]
+                if not item_ids:
+                    raise MatterError(
+                        "E_INVALID_STATE", "the inbox has no open tasks on this topic any more"
+                    )
+                require_movable(conn, int(suggestion["matter_id"]), item_ids)
+
+        matter = self.create_matter(
+            {"title": topic, "status": "active"},
+            idempotency_key=f"{key}:matter",
+            source="assistant_suggestion",
+            actor=actor,
+        )["matter"]
+        public_id = str(matter["public_id"])
+        if matter["deleted_at"] is not None:
+            # 上一次没移成，空事项已经移进废纸篓：接着用它，不另建一个。
+            version = int(matter["version"])
+            self.restore(
+                public_id,
+                expected_version=version,
+                idempotency_key=f"{key}:matter:restore:{version}",
+                source="assistant_suggestion",
+                actor=actor,
+            )
+        try:
+            move_items(
+                self,
+                str(suggestion["matter_public_id"]),
+                item_ids,
+                public_id,
+                expected_version=None,
+                idempotency_key=f"{key}:move",
+                source="assistant_suggestion",
+                actor=actor,
+            )
+        except MatterError:
+            self._trash_if_empty(public_id, key=key, actor=actor)
+            raise
+
+        now = self.clock_ms()
+        with self._transaction() as conn:
+            updated = conn.execute(
+                "UPDATE matter_suggestion SET state='started', started_matter_id=?, "
+                "resolved_at=?, updated_at=? WHERE id=? AND state IN ('pending','later')",
+                (int(matter["id"]), now, now, suggestion_id),
+            ).rowcount
+            suggestion = self._require_suggestion(conn, suggestion_id)
+            lost = not updated and suggestion["state"] != MatterSuggestionState.STARTED.value
+            if not lost:
+                result = self._start_result(conn, suggestion, None)
+        if lost:
+            self._undo_organize(suggestion_id, public_id, actor=actor)
+            raise MatterError("E_INVALID_STATE", f"suggestion is already {suggestion['state']}")
+        if updated:
+            _publish_suggestions_changed()
+        return result
+
+    def undo_suggestion(self, suggestion_id: int, *, actor: Actor) -> dict[str, Any]:
+        """撤销已经开始的建议，助手自己开始的也一样：取消派发、删掉任务；整理提议是把任务移回
+        收集箱、空了的新事项移进废纸篓。
+
+        建议停在 `started`，不回到牌堆：同一个会话的消息不再自动开始，同一个主题 30 天内
+        不再提议整理。重复调用不出错。
+        """
+        self._validate_actor(actor)
+        with self.repository.connect() as conn:
+            suggestion = self._require_suggestion(conn, suggestion_id)
+            if suggestion["state"] != MatterSuggestionState.STARTED.value:
+                raise MatterError("E_INVALID_STATE", f"suggestion is {suggestion['state']}")
+            organize = suggestion["kind"] == MatterSuggestionKind.ORGANIZE.value
+            before = self._start_result(conn, suggestion, None)
+            item = before["item"]
+            active = (
+                self.repository.get_active_dispatch(conn, int(item["id"])) if item else None
+            )
+        if organize:
+            if before["matter"] is not None:
+                self._undo_organize(
+                    suggestion_id, str(before["matter"]["public_id"]), actor=actor
+                )
+        elif item is not None and item["deleted_at"] is None:
+            self._undo_start(
+                suggestion_id,
+                str(before["matter"]["public_id"]),
+                int(item["id"]),
+                int(active["id"]) if active else None,
+                new_matter=suggestion["kind"] == MatterSuggestionKind.MATTER.value,
+                actor=actor,
+            )
+        with self.repository.connect() as conn:
+            result = self._start_result(conn, suggestion, None)
+        _publish_suggestions_changed()
+        return result
+
+    def _undo_organize(self, suggestion_id: int, public_id: str, *, actor: Actor) -> None:
+        key = f"suggestion:{suggestion_id}"
+        with self.repository.connect() as conn:
+            inbox = self.repository.get_inbox(conn)
+            moved = self.repository.find_event(conn, self._dedupe(f"{key}:move"))
+            matter = self._require_matter(conn, public_id)
+            kept = {
+                int(item["id"]) for item in self.repository.list_items(conn, int(matter["id"]))
+            }
+        item_ids = [i for i in (moved or {}).get("payload", {}).get("item_ids", []) if i in kept]
+        if moved is not None and inbox is not None and item_ids:
+            move_items(
+                self,
+                public_id,
+                item_ids,
+                str(inbox["public_id"]),
+                expected_version=None,
+                idempotency_key=f"{key}:undo:move",
+                source="assistant_suggestion",
+                actor=actor,
+                reverses_event_id=int(moved["id"]),
+            )
+        self._trash_if_empty(public_id, key=f"{key}:undo", actor=actor)
+
+    def _trash_if_empty(self, public_id: str, *, key: str, actor: Actor) -> None:
+        with self.repository.connect() as conn:
+            matter = self._require_matter(conn, public_id)
+        if matter["deleted_at"] is not None or self.list_items(public_id):
+            return
+        version = int(matter["version"])
+        self.trash(
+            public_id,
+            expected_version=version,
+            idempotency_key=f"{key}:matter:trash:{version}",
+            source="assistant_suggestion",
+            actor=actor,
+        )
+
+    def withdraw_suggestion(self, suggestion_id: int) -> None:
+        """前提不成立了的提议收回，记成 `expired`。用户没有表态，所以不挡以后再提。"""
+        now = self.clock_ms()
+        with self._transaction() as conn:
+            self._transition(
+                conn, suggestion_id, "state='expired', resolved_at=?, updated_at=?", (now, now)
+            )
+        _publish_suggestions_changed()
 
     def _current_version(self, public_id: str) -> int:
         with self.repository.connect() as conn:

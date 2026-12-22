@@ -53,6 +53,9 @@ export function mcpActorName(actorId: string | null): string | null {
     : null
 }
 
+/** 助手替用户标完成时写进 payload 的原因，取值同后端 `src/proactive/auto_done.py`。 */
+const AUTO_DONE_REASONS = ['replied_email', 'replied_teams'] as const
+
 /** 业务级默认显示，审计级默认收起 —— 混在一起正是 owner 说的「像 audit log」的根源。 */
 export type MatterEventTier = 'business' | 'audit'
 
@@ -393,6 +396,10 @@ function groupTarget(event: MatterEvent): string {
       // 「确认关联」与「检出新版本」是两句话（见 `narrateEvent` 的 `confirmed` 分支）。
       // 混在一组时计数模板会凭空说出「N 份资料有新版本」——一次接受提案确认两份资料就撞上。
       return payload.confirmed === true ? 'confirmed' : 'updated'
+    case 'item_moved_out':
+    case 'item_moved_in':
+      // 每次移动的任务和去向都不同，合成一句就说错了。
+      return objectKey('move', null, event)
     default:
       return ''
   }
@@ -737,6 +744,17 @@ function narrateEventText(
     case 'item_updated': {
       const title = quoted(payload, 'title', 'matters.narrative.quoteTitle', t)
       const result = clausesOf(event, 'item', t)
+      const replied = AUTO_DONE_REASONS.find((code) => code === payload.reason)
+      if (replied && title !== null && result.shape === 'clauses') {
+        return {
+          ...say('item_updated', {
+            kind: itemKindLabel(payload, t),
+            title,
+            changes: result.text
+          }),
+          detail: t(`matters.narrative.${replied}`)
+        }
+      }
       if (title === null) {
         return result.shape === 'clauses'
           ? say('item_updated_untitled', { changes: result.text })
@@ -864,6 +882,22 @@ function narrateEventText(
     // 助手提议关闭这条行动项，用户答了「不用了」（阶段 6）。载荷只有 `dispatch_id`。
     case 'item_close_declined':
       return say(event.kind)
+
+    // 移动行动项：两边各一条，`matter_*` 说的都是另一边那个事项。
+    case 'item_moved_out':
+    case 'item_moved_in': {
+      const matter =
+        readText(payload, 'matter_builtin') === 'inbox'
+          ? t('matters.builtin.inbox')
+          : quoted(payload, 'matter_title', 'matters.narrative.quoteTitle', t)
+      const items = Array.isArray(payload.items) ? payload.items : []
+      if (matter === null || items.length === 0) return say(`${event.kind}_plain`)
+      const only = items.length === 1 ? (items[0] as Record<string, unknown>) : null
+      const title = only && quoted(only, 'title', 'matters.narrative.quoteTitle', t)
+      return title === null
+        ? say(`${event.kind}_many`, { matter, count: items.length })
+        : say(event.kind, { matter, title })
+    }
 
     /* ---- 事项间关联 ---- */
     case 'relation_added': {

@@ -30,6 +30,7 @@ from src.notify.prefs import load_notification_prefs
 
 from .events import UPDATE_PROPOSED
 from .attention import AttentionFact, AttentionService
+from .inbox import notice_title, refuse_inbox
 from .models import (
     MATTER_CHANGE_KINDS,
     MATTER_PROGRESS_KINDS,
@@ -66,6 +67,8 @@ SYSTEM_PROPOSAL_SOURCES = frozenset({"teams_digest", "teams_transcript"})
 #: `source="…"` 字面量当成 **matter_event 的 source** 抽走、要求配一条事件来源文案。
 #: 这里的 source 是 notification 行的，与事件来源是两回事，不该进那份文案表。
 _NOTIFY_SOURCE = "matter"
+#: 自动采纳撞上版本号变化时一共试几次。
+_AUTO_ACCEPT_TRIES = 3
 
 # lifecycle 七值（status 四值 + 三过程态）；REST 与前端只认它（D3）。
 MATTER_RUN_LIFECYCLE_STATES = (
@@ -302,6 +305,7 @@ class MatterRunService(MatterService):
         now = self.clock_ms()
         with self._transaction() as conn:
             matter = self._require_matter(conn, public_id)
+            refuse_inbox(matter, "followed up")
             matter_id = int(matter["id"])
             run_key = (
                 f"{MATTER_FOLLOWUP_JOB_TYPE}:{matter_id}:manual:{key}"
@@ -844,7 +848,7 @@ class MatterRunService(MatterService):
         # 通知先到、DB 后提交，用户点进面板看不到那条提案；而且 NotifyCenter 另开连接写
         # 同一个库，事务里调会直接撞 `database is locked`（BEGIN IMMEDIATE 还没提交）。
         self._publish_update_notification(
-            str(matter["public_id"]), str(matter["title"]), update_id, summary
+            str(matter["public_id"]), notice_title(matter), update_id, summary
         )
         return {"update_id": update_id, "dropped": dropped}
 
@@ -1095,12 +1099,12 @@ class MatterRunService(MatterService):
         if accepted:
             state = MatterItemDispatchState.DONE.value
             self._publish_auto_accepted_notification(
-                str(matter["public_id"]), str(matter["title"]), item_id, dispatch_id, summary
+                str(matter["public_id"]), notice_title(matter), item_id, dispatch, summary
             )
         else:
             # 自动采纳没做成的提案也走这里：它在等人审，不能没有声音。
             self._publish_update_notification(
-                str(matter["public_id"]), str(matter["title"]), update_id, summary
+                str(matter["public_id"]), notice_title(matter), update_id, summary, dispatch
             )
         return {
             "dispatch_id": dispatch_id,
@@ -1166,17 +1170,24 @@ class MatterRunService(MatterService):
         把这一轮判死更诚实。返回是否真的采纳了。
         """
         try:
-            with self.repository.connect() as conn:
-                matter = self._require_matter(conn, public_id)
-            self.accept_update(
-                public_id,
-                update_id,
-                expected_version=int(matter["version"]),
-                idempotency_key=f"item_dispatch:{dispatch_id}:auto_accept:{attempt}",
-                source="agent_run",
-                actor=Actor(kind="system"),
-            )
-            return True
+            for tries_left in reversed(range(_AUTO_ACCEPT_TRIES)):
+                with self.repository.connect() as conn:
+                    matter = self._require_matter(conn, public_id)
+                try:
+                    self.accept_update(
+                        public_id,
+                        update_id,
+                        expected_version=int(matter["version"]),
+                        idempotency_key=f"item_dispatch:{dispatch_id}:auto_accept:{attempt}",
+                        source="agent_run",
+                        actor=Actor(kind="system"),
+                    )
+                    return True
+                except MatterError as exc:
+                    # 读版本号和写之间别的写入落了库（收集箱里几条任务会同时交付）：按新版本
+                    # 再来。改到同一处的写入会把提案标成过期，那种走外层，不会被重试盖过去。
+                    if exc.code != "E_VERSION_CONFLICT" or not tries_left:
+                        raise
         except Exception as exc:  # noqa: BLE001 — 采纳失败退回等人审，绝不反噬已落库的提案
             logger.warning(
                 f"[matter-dispatch] autonomous accept failed "
@@ -1189,20 +1200,24 @@ class MatterRunService(MatterService):
         public_id: str,
         matter_title: str,
         item_id: int,
-        dispatch_id: int,
+        dispatch: Mapping[str, Any],
         summary: Optional[str],
     ) -> None:
         """自动采纳之后告诉用户做了什么：没有评审卡，这条通知是任务做完的唯一提示。
 
-        投递方式照用户给「后台 Agent 完成结果」选的来（同 `run_worker._announce_terminal`）。
+        投递方式照用户给「后台 Agent 完成结果」选的来（同 `run_worker._announce_terminal`），
+        助手自己开始的在免打扰时段只进通知中心。
         整段吞异常，理由同 `_publish_update_notification`。
         """
+        dispatch_id = int(dispatch["id"])
         try:
             delivery = str(
                 load_notification_prefs(self.repository.db_path)["agentResultsDelivery"]
             )
             if delivery == "off":
                 return
+            if self.hold_dispatch_banner(dispatch):
+                delivery = "center_only"
             with self.repository.connect() as conn:
                 item = conn.execute(
                     "SELECT title FROM matter_item WHERE id=?", (item_id,)
@@ -1228,15 +1243,22 @@ class MatterRunService(MatterService):
             )
 
     def _publish_update_notification(
-        self, public_id: str, matter_title: str, update_id: int, summary: Optional[str]
+        self,
+        public_id: str,
+        matter_title: str,
+        update_id: int,
+        summary: Optional[str],
+        dispatch: Mapping[str, Any] | None = None,
     ) -> None:
         """提案落库 → 通知中心「待审阅」条目（task 08-20-notification-center, design §7）。
+        ``dispatch`` 是交出这份提案的行动项派发，别的来源没有。
 
         与同事务开的 `needs_review` attention 信号并存：那是事项内的关注信号，这是
         全局收件面的一条待审阅。整段吞异常 —— 提案已经提交了，通知失败不该让这次写
         看起来失败（`MatterService._flush_changed` 同款纪律）。
         """
         try:
+            quiet = dispatch is not None and self.hold_dispatch_banner(dispatch)
             self._notify_center.publish(
                 category="reviews",
                 source=_NOTIFY_SOURCE,
@@ -1247,6 +1269,7 @@ class MatterRunService(MatterService):
                 payload={
                     "link": {"type": "matter", "publicId": public_id},
                     "update_id": update_id,
+                    **({"delivery": "center_only"} if quiet else {}),
                 },
             )
         except Exception as exc:  # noqa: BLE001 — 通知失败不反噬已提交的提案

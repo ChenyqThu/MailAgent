@@ -92,17 +92,13 @@ QUICK_ADD_TOOL_SCHEMA: dict[str, Any] = {
     },
 }
 
-_TASK = MatterSuggestionKind.TASK.value
-_MATTER = MatterSuggestionKind.MATTER.value
-
-
 @dataclass(frozen=True)
 class QuickAddTask:
-    """一条通过校验的待办，文字已清洗截断。"""
+    """一条通过校验的待办，文字已清洗截断。没有 `matter_public_id` 的进收集箱。"""
 
-    kind: str
     title: str
     matter_public_id: Optional[str]
+    #: 进收集箱的那些的主题名；没有就不写。
     new_matter_title: Optional[str]
     owner_hint: str
 
@@ -125,8 +121,8 @@ class QuickAddOutcome:
 def validate_quick_add_output(raw: Any, catalog: Mapping[str, Any]) -> list[QuickAddTask]:
     """逐条校验 `split_tasks` 的输出，返回合格的前 10 条。纯函数。
 
-    `owner_hint` 缺失或非法取 `me`；标题清洗后为空的丢弃；事项编号不在本次目录里的变成
-    新事项建议（新事项名缺失时用标题）。整体不是 ``{"tasks": [...]}`` 时返回空列表。
+    `owner_hint` 缺失或非法取 `me`；标题清洗后为空的丢弃；事项编号不在本次目录里的
+    当成没写所属事项。整体不是 ``{"tasks": [...]}`` 时返回空列表。
     """
     items = raw.get("tasks") if isinstance(raw, Mapping) else None
     tasks: list[QuickAddTask] = []
@@ -143,23 +139,23 @@ def validate_quick_add_output(raw: Any, catalog: Mapping[str, Any]) -> list[Quic
             continue
         ref = item.get("matter_public_id")
         if isinstance(ref, str) and ref in catalog:
-            tasks.append(QuickAddTask(_TASK, title, ref, None, owner))
+            tasks.append(QuickAddTask(title, ref, None, owner))
             continue
-        new_title = clean_model_text(
+        topic = clean_model_text(
             item.get("new_matter_title"), TRIAGE_TEXT_MAX_CHARS["new_matter_title"]
         )
-        tasks.append(QuickAddTask(_MATTER, title, None, new_title or title, owner))
+        tasks.append(QuickAddTask(title, None, topic, owner))
     return tasks
 
 
 def split_lines(text: str) -> list[QuickAddTask]:
-    """回落：按行拆，去空行，每行截 200 字，最多 10 行，每行一条新事项建议。不调模型。"""
+    """回落：按行拆，去空行，每行截 200 字，最多 10 行，每行一条进收集箱的建议。不调模型。"""
     tasks: list[QuickAddTask] = []
     for line in text.splitlines():
         title = clean_model_text(line, QUICK_ADD_LINE_MAX_CHARS)
         if title is None:
             continue
-        tasks.append(QuickAddTask(_MATTER, title, None, title, MatterOwnerChoice.ME.value))
+        tasks.append(QuickAddTask(title, None, None, MatterOwnerChoice.ME.value))
         if len(tasks) >= QUICK_ADD_MAX_TASKS:
             break
     return tasks
@@ -237,13 +233,13 @@ def create_suggestions(
 ) -> list[int]:
     """逐条经 `MatterSuggestionService` 落成建议，返回建议编号。
 
-    事项在拆分和落库之间结束了的，改成新事项建议，不丢掉这件事。
+    事项在拆分和落库之间结束了的，改放收集箱，不丢掉这件事。
     """
     service = MatterSuggestionService(MatterRepository(db_path), clock_ms=lambda: now_ms)
     ids: list[int] = []
     for index, task in enumerate(tasks, start=1):
         values: dict[str, Any] = {
-            "kind": task.kind,
+            "kind": MatterSuggestionKind.TASK.value,
             "found_by": MatterSuggestionFoundBy.QUICK_ADD.value,
             "source_kind": MatterSuggestionSourceKind.QUICK_ADD.value,
             "dedupe_key": f"quick_add:{idempotency_key}:{index}",
@@ -255,7 +251,7 @@ def create_suggestions(
         }
         outcome = service.create_or_merge_suggestion(**values)
         if outcome["status"] == "matter_closed":
-            values.update(kind=_MATTER, matter_public_id=None, new_matter_title=task.title)
+            values.update(matter_public_id=None)
             outcome = service.create_or_merge_suggestion(**values)
         if outcome["suggestion"] is not None:
             ids.append(int(outcome["suggestion"]["id"]))

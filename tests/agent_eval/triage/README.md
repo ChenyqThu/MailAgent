@@ -21,4 +21,4 @@
 
 ## 样本格式
 
-`cases/<id>.json`：`signals`（来源种类、规则事实 `facts`、可选预处理标签 `labels`、可选 `days_ago`（消息是几天前发的）、发件人、主题、正文）、`matter_catalog`、`corrections`、`expected`。`expected.rules` 是每条信号的规则结果（状态、规则编号、是否快速通道，可选判定和事项）；`expected.model` 是放行信号的期望分组（判定、事项编号、紧急程度上限）。
+`cases/<id>.json`：`signals`（来源种类、规则事实 `facts`、可选预处理标签 `labels`、可选 `days_ago`（消息是几天前发的）、发件人、主题、正文）、`matter_catalog`、可选 `inbox_topics`（收集箱已有的主题名）、`corrections`、`expected`。`expected.rules` 是每条信号的规则结果（状态、规则编号、是否快速通道，可选判定和事项）；`expected.model` 是放行信号的期望分组（判定、事项编号、紧急程度上限；可选 `new_matter_title`，写了就要求模型沿用这个主题名；可选 `reply_is_enough`，写了就要求「回一句就办完」判得一致，判错会把没做完的任务标成完成）。

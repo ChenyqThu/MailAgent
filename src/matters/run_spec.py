@@ -70,6 +70,7 @@ from src.proactive.clock import local_day, settings_zone
 from src.proactive.settings import load_proactive_settings
 
 from .agent_defaults import load_agent_defaults
+from .inbox import is_inbox
 from .models import (
     COMPUTER_USE_CONNECTOR_IDS,
     MATTER_ITEM_BUILTIN_EXECUTOR,
@@ -528,6 +529,11 @@ _ITEM_TASK_CONTRACT_REPLY_DRAFT = _ITEM_TASK_CONTRACT.replace(
 ).replace(_ITEM_READ_ONLY_CLAUSE, _ITEM_REPLY_DRAFT_CLAUSE)
 
 
+_INBOX_SECTION = (
+    "【事项快照】\n这条任务在收集箱里，还没有归到具体的事项：没有快照可看，也不要写 kind=progress。"
+)
+
+
 def _item_section(item: Mapping[str, Any]) -> str:
     """【这条行动项】—— 派发的标的全文（快照那一段只给标题，判据不够用）。"""
     lines = ["【这条行动项】", f"item_id: {item.get('id')}", f"标题: {item.get('title')}"]
@@ -881,7 +887,10 @@ def assemble_item_spec(job: Any, *, settings: Any = None) -> dict[str, Any]:
         _ITEM_TASK_CONTRACT_REPLY_DRAFT if may_save_reply_draft else _ITEM_TASK_CONTRACT,
         _RUN_METHODOLOGY_REPLY_DRAFT if may_save_reply_draft else _RUN_METHODOLOGY,
         _item_section(item),
-        _snapshot_section(service.context_snapshot(public_id)),
+        # 收集箱里的任务彼此无关，别的任务的标题和资料不进这条任务的提示词。
+        _INBOX_SECTION
+        if is_inbox(matter)
+        else _snapshot_section(service.context_snapshot(public_id)),
         _with_reply_draft_wording(checkpoint) if may_save_reply_draft else checkpoint,
         _answers_section(dispatch),
     ]

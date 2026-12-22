@@ -1,6 +1,6 @@
 // 决策牌堆的产品出口（阶段 1B 契约第 2 节）。只实现 answer 和 setAside，按卡片的
 // answer_via.route 调用读模型指向的现有事项接口；不新建接口。建议卡（matter_suggestion）
-// 调 /api/assistant 的三个出口（阶段 2 契约 10.2）；确认关闭卡（matter_item_closure）调
+// 调 /api/assistant 的建议出口（阶段 2 契约 10.2）；确认关闭卡（matter_item_closure）调
 // item-closures 接口（阶段 6 契约 3.5）。
 //
 // 安全线：批准类卡片（approval_session）在这里没有任何请求路径，批准只能在会话页的现有审批卡上
@@ -12,7 +12,9 @@ import {
   answerItemClosures,
   declineSuggestion,
   laterSuggestion,
-  startSuggestion
+  organizeSuggestion,
+  startSuggestion,
+  type SuggestionMutationData
 } from '@shared/api/assistant'
 import type { MattersApi } from '@shared/api/types/matter'
 import type {
@@ -133,7 +135,7 @@ export function createDecisionActions({
       client.invalidateQueries({ queryKey: qk.assistant.status() })
     ])
 
-  /** 建议卡的「开始」「不需要」（阶段 2 契约 10.2） */
+  /** 建议卡的「开始」「归成一个事项」「不需要」（阶段 2 契约 10.2） */
   const suggestionRequest = (
     suggestionId: number,
     pid: string | null,
@@ -142,19 +144,26 @@ export function createDecisionActions({
     if (choice.verb === 'decline') {
       return { send: () => declineSuggestion(suggestionId), refresh: refreshSuggestions }
     }
-    if (choice.verb !== 'start') return FAILED
-    const owner =
-      choice.optionId === 'start-agent' ? 'agent' : choice.optionId === 'start-me' ? 'me' : null
-    if (owner === null) return FAILED
+    let start: () => Promise<SuggestionMutationData>
+    if (choice.verb === 'accept' && choice.optionId === 'organize') {
+      start = () => organizeSuggestion(suggestionId)
+    } else if (choice.verb !== 'start') return FAILED
+    else if (choice.optionId === 'start-agent') start = () => startSuggestion(suggestionId, 'agent')
+    else if (choice.optionId === 'start-me') start = () => startSuggestion(suggestionId, 'me')
+    else return FAILED
     // 新事项的编号要等「开始」返回才知道；冲突时没有返回，只刷新所属事项（有的话）
     let target = pid
     return {
       send: async () => {
-        const result = await startSuggestion(suggestionId, owner)
+        const result = await start()
         target = result.suggestion.started_matter_public_id ?? target
       },
       refresh: () =>
-        Promise.all([refreshSuggestions(), target ? refreshMatter(client, target) : undefined])
+        // 整理收集箱时任务从 pid（收集箱）移到新事项，两边都要刷新
+        Promise.all([
+          refreshSuggestions(),
+          ...[...new Set([pid, target])].map((id) => (id ? refreshMatter(client, id) : undefined))
+        ])
     }
   }
 

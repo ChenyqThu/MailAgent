@@ -21,7 +21,6 @@ const NEUTRAL = {
   ...(EXPRESSIONS.find((e) => e.id === 'neutral') ?? EXPRESSIONS[0]),
   gaze: { yaw: 12, pitch: 9, roll: -9 }
 }
-const LOOK_UP = { yaw: 16, pitch: 24, roll: -6 }
 const LOOK_ASIDE = { yaw: -10, pitch: 0, roll: 0 }
 
 function faceOf(expression: string | undefined): BotExpression {
@@ -52,127 +51,36 @@ const METRICS: Record<string, readonly [number, number, number]> = {
 /** 米白身体和米白眼睛在白底上分不出来，着色时压深一档 */
 const DEEPER_INK: Record<string, string> = { '#f2efe6': '#d6cfbc' }
 
-const STILL_AT = 1
-const WINK_MS = 900
-/** 不超过这个视觉直径时细环看不清，改用角标 */
+/** 每种状态对应素材的动作，和产品里的 BotAvatar 一致。毛绒款没有 swirl，忙的时候都是头顶三个点 */
+const POSE: Record<BotState, { flat: BloubBotProps['state']; plush: PlushBotProps['state'] }> = {
+  resting: { flat: 'idle', plush: 'idle' },
+  checking: { flat: 'thinking', plush: 'thinking' },
+  running: { flat: 'swirl', plush: 'thinking' },
+  drafting: { flat: 'swirl', plush: 'thinking' },
+  waiting: { flat: 'idle', plush: 'idle' },
+  done: { flat: 'wink', plush: 'wink' },
+  stuck: { flat: 'idle', plush: 'asleep' },
+  error: { flat: 'idle', plush: 'failed' }
+}
+
+/** 静止时停在动作的第几秒：要停在认得出这个状态的那一帧 */
+const STILL_AT: Record<BotState, number> = {
+  resting: 1,
+  checking: 1.1,
+  running: 0.55,
+  drafting: 0.55,
+  waiting: 1,
+  done: 0.8,
+  stuck: 1,
+  error: 1
+}
+
+// swirl 只放一次，光环在 1.22 秒淡完，这时接下一圈看不出接头
+const SWIRL_CYCLE = [{ state: 'swirl' as const, duration: 1.22 }]
+/** 不超过这个视觉直径时提示点按比例放大一些 */
 const SMALL = 20
 
 const EASE = [0.22, 1, 0.36, 1] as const
-
-type Glyph = 'check' | 'pen' | 'dots' | 'pause' | 'spin' | 'bang' | 'none'
-
-interface Badge {
-  glyph: Glyph
-  background: string
-  color: string
-}
-
-const LIGHT = { background: 'var(--canvas, #fff)', color: 'var(--fg, #222)' }
-
-function badgeFor(state: BotState, size: number): Badge | null {
-  const small = size <= SMALL
-  switch (state) {
-    case 'checking':
-      return { glyph: 'dots', ...LIGHT }
-    case 'running':
-      return small ? { glyph: 'spin', ...LIGHT } : null
-    case 'drafting':
-      return { glyph: 'pen', ...LIGHT }
-    case 'done':
-      return { glyph: 'check', ...LIGHT }
-    case 'stuck':
-      return small ? { glyph: 'pause', ...LIGHT } : null
-    case 'error':
-      return { glyph: 'bang', background: 'var(--crit, #b81c30)', color: 'var(--canvas, #fff)' }
-    default:
-      return null
-  }
-}
-
-function Dots({ on }: { on: boolean }): JSX.Element {
-  return (
-    <>
-      {[1.5, 6, 10.5].map((x, i) => (
-        <motion.path
-          key={x}
-          d={`M${x} 6h.01`}
-          strokeWidth={2.6}
-          initial={{ opacity: 1 }}
-          animate={{ opacity: on ? [1, 0.25, 1] : 1 }}
-          transition={on ? { duration: 1.2, repeat: Infinity, delay: i * 0.18 } : { duration: 0 }}
-        />
-      ))}
-    </>
-  )
-}
-
-function GlyphIcon({ glyph, size, on }: { glyph: Glyph; size: number; on: boolean }): JSX.Element {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 12 12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {glyph === 'check' && <path d="M2 6.4 4.8 9 10 3.2" />}
-      {glyph === 'pen' && (
-        <path d="M1.6 10.4 2.3 7.4 8 1.7a1.2 1.2 0 0 1 1.7 0l.6.6a1.2 1.2 0 0 1 0 1.7L4.6 9.7Z" />
-      )}
-      {glyph === 'dots' && <Dots on={on} />}
-      {glyph === 'pause' && <path d="M4 2.5v7M8 2.5v7" />}
-      {glyph === 'spin' && <path d="M10.5 6A4.5 4.5 0 1 1 6 1.5" />}
-      {glyph === 'bang' && <path d="M6 2v4.6M6 9.8h.01" strokeWidth={2.4} />}
-    </svg>
-  )
-}
-
-function Spin({ on, children }: { on: boolean; children: JSX.Element }): JSX.Element {
-  return (
-    <motion.span
-      style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%' }}
-      initial={{ transform: 'rotate(0deg)' }}
-      animate={{ transform: on ? 'rotate(360deg)' : 'rotate(0deg)' }}
-      transition={on ? { duration: 1.6, ease: 'linear', repeat: Infinity } : { duration: 0 }}
-    >
-      {children}
-    </motion.span>
-  )
-}
-
-const ringPad = (size: number): number => Math.max(4, size * 0.14)
-const ringWidth = (size: number): number => Math.min(3, Math.max(1.5, size * 0.035))
-
-/** 执行中是缺一段的实线环，卡住是虚线环 */
-function Ring({ size, dashed }: { size: number; dashed: boolean }): JSX.Element {
-  const width = ringWidth(size)
-  const box = size + 2 * ringPad(size)
-  const r = (box - width) / 2
-  const around = 2 * Math.PI * r
-  const dash = dashed ? around / (size < 40 ? 20 : 36) : 0
-  return (
-    <svg
-      width={box}
-      height={box}
-      viewBox={`0 0 ${box} ${box}`}
-      fill="none"
-      style={{ overflow: 'visible' }}
-    >
-      <circle
-        cx={box / 2}
-        cy={box / 2}
-        r={r}
-        stroke={dashed ? 'var(--fg3, #777)' : 'var(--fg2, #555)'}
-        strokeWidth={width}
-        strokeLinecap="round"
-        strokeDasharray={dashed ? `${dash} ${dash}` : `${around * 0.72} ${around * 0.28}`}
-      />
-    </svg>
-  )
-}
 
 function radiiOf(shape: string): readonly number[] {
   return (SHAPES.find((s) => s.id === shape) ?? SHAPES[0]).radii
@@ -185,17 +93,6 @@ function silhouette(shape: string): string {
     return `${(Math.cos(a) * radius * 97).toFixed(1)},${(Math.sin(a) * radius * 97).toFixed(1)}`
   })
   return `M${points.join('L')}Z`
-}
-
-/** 轮廓上离视觉中心最远的点有多远（引擎坐标）。三角、水滴、胶囊的尖角比视觉直径伸得远得多 */
-function reachOf(shape: string, offsetX: number, offsetY: number): number {
-  const radii = radiiOf(shape)
-  return Math.max(
-    ...radii.map((radius, i) => {
-      const a = (i / radii.length) * 2 * Math.PI
-      return Math.hypot(Math.cos(a) * radius * 100 - offsetX, Math.sin(a) * radius * 100 - offsetY)
-    })
-  )
 }
 
 /** 贴图解码和着色是异步的：第一张身体贴图画出来之前用同色纯色外形占位 */
@@ -213,19 +110,6 @@ function useTextureReady(): [React.RefObject<HTMLSpanElement | null>, boolean] {
     return () => node.removeEventListener('load', check, true)
   }, [ready])
   return [ref, ready]
-}
-
-function useWink(active: boolean): boolean {
-  const [over, setOver] = useState(false)
-  useEffect(() => {
-    if (!active) return
-    const timer = setTimeout(() => setOver(true), WINK_MS)
-    return () => {
-      clearTimeout(timer)
-      setOver(false)
-    }
-  }, [active])
-  return active && !over
 }
 
 const GAZE_EVERY_MS = 120
@@ -265,7 +149,6 @@ export function Bot({
   const flat = look.style !== 'plush'
   const reduced = useReducedMotion()
   const moving = live && !reduced
-  const winking = useWink(state === 'done' && moving)
   const [art, ready] = useTextureReady()
 
   const shape = look.shape ?? 'circle'
@@ -276,30 +159,23 @@ export function Bot({
   const canvas = Math.round(CANVAS * unit * 10) / 10
 
   const following = moving && follow
-  const flatState: BloubBotProps['state'] = winking ? 'wink' : 'idle'
-  const plushState: PlushBotProps['state'] = state === 'error' ? 'failed' : flatState
+  const pose = POSE[state]
 
-  // 不用素材自带的 follow：它把视线基准写死在左侧 26 度，头像放在哪里都往左看。
-  // 也不用素材自带的思考和通知动画：前者会把扁平款整只变成三个点，后者的蓝点会盖住尖形状的眼睛
-  const gaze = usePointerGaze(art, following && flatState === 'idle' && state !== 'checking')
+  // 不用素材自带的 follow：它把视线基准写死在左侧 26 度，头像放在哪里都往左看
+  const gaze = usePointerGaze(art, following && pose.flat === 'idle')
   const face = useMemo((): BotExpression => {
-    const base = faceOf(flat && state === 'error' ? 'sad' : look.expression)
-    if (state === 'checking') return { ...base, gaze: LOOK_UP }
     if (state === 'waiting' && !following) return { ...faceOf('surprised'), gaze: LOOK_ASIDE }
+    const base = faceOf(state === 'error' ? 'sad' : state === 'stuck' ? 'sleepy' : look.expression)
     if (!gaze) return base
     return { ...base, gaze: { yaw: gaze.x * 26, pitch: 4 - gaze.y * 20, roll: gaze.x * -6 } }
-  }, [gaze, look.expression, state, flat, following])
+  }, [gaze, look.expression, state, following])
   // 传名字而不是整张脸时，毛绒款会按尺寸自动放大眼睛
   const plushFace =
-    gaze || state === 'checking' || state === 'waiting'
-      ? face
-      : (look.expression as ExpressionId | undefined)
+    gaze || state === 'waiting' ? face : (look.expression as ExpressionId | undefined)
+  // 卡住和出错不循环，停住
+  const playing = moving && state !== 'stuck' && state !== 'error'
+  const playback = { size: canvas, fps: 30, frozenAt: playing ? undefined : STILL_AT[state] }
 
-  const badge = badgeFor(state, size)
-  const ring = size > SMALL && (state === 'running' || state === 'stuck') ? state : null
-  // 环的大小固定，列表里才对得齐；身体缩进环里，四周至少留出一个环宽
-  const inside = size / 2 + ringPad(size) - ringWidth(size) * 2
-  const fit = ring ? Math.min(1, inside / (reachOf(shape, offsetX, offsetY) * unit)) : 1
   const badgeSize = Math.round(
     size <= SMALL ? Math.max(9, size * 0.54) : Math.min(28, Math.max(11, size * 0.38))
   )
@@ -351,10 +227,7 @@ export function Bot({
           height: canvas,
           pointerEvents: 'none',
           // 单独成层：否则每帧都会把同一层里的几十个静态头像一起重画
-          willChange: moving ? 'transform' : undefined,
-          transform: fit < 1 ? `scale(${fit.toFixed(3)})` : undefined,
-          transformOrigin: `${canvas / 2 + offsetX * unit}px ${canvas / 2 + offsetY * unit}px`,
-          transition: reduced ? undefined : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)'
+          willChange: playing ? 'transform' : undefined
         }}
       >
         {flat ? (
@@ -362,11 +235,10 @@ export function Bot({
             shape={shape as ShapeId}
             color={ink}
             expression={face}
-            state={flatState}
+            state={pose.flat}
+            {...(pose.flat === 'swirl' ? { cycle: SWIRL_CYCLE, playing: true } : undefined)}
             paper="var(--bot-paper, var(--canvas, #fff))"
-            size={canvas}
-            frozenAt={moving ? undefined : STILL_AT}
-            fps={30}
+            {...playback}
             style={{ display: 'block', overflow: 'visible' }}
           />
         ) : (
@@ -385,10 +257,8 @@ export function Bot({
               shape={shape as ShapeId}
               color={ink}
               expression={plushFace}
-              state={plushState}
-              size={canvas}
-              frozenAt={moving ? undefined : STILL_AT}
-              fps={30}
+              state={pose.plush}
+              {...playback}
               style={{ position: 'relative', display: 'block', overflow: 'visible' }}
             />
           </>
@@ -396,39 +266,29 @@ export function Bot({
       </span>
 
       <AnimatePresence initial={false}>
-        {ring && (
+        {state === 'error' && (
           <motion.span
-            key={ring}
-            {...enter}
-            transition={timing}
-            style={{
-              position: 'absolute',
-              inset: -ringPad(size),
-              display: 'grid',
-              placeItems: 'center',
-              pointerEvents: 'none'
-            }}
-          >
-            <Spin on={moving && ring === 'running'}>
-              <Ring size={size} dashed={ring === 'stuck'} />
-            </Spin>
-          </motion.span>
-        )}
-        {badge && (
-          <motion.span
-            key={badge.glyph}
+            key="bang"
             {...enter}
             transition={timing}
             style={{
               ...corner(0.86, 0.86, badgeSize),
-              background: badge.background,
-              color: badge.color,
+              background: 'var(--crit, #b81c30)',
+              color: 'var(--canvas, #fff)',
               boxShadow: '0 0 0 1px light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.2))'
             }}
           >
-            <Spin on={moving && badge.glyph === 'spin'}>
-              <GlyphIcon glyph={badge.glyph} size={Math.round(badgeSize * 0.7)} on={moving} />
-            </Spin>
+            <svg
+              width={Math.round(badgeSize * 0.7)}
+              height={Math.round(badgeSize * 0.7)}
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+            >
+              <path d="M6 2v4.6M6 9.8h.01" />
+            </svg>
           </motion.span>
         )}
         {state === 'waiting' && (

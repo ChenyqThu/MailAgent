@@ -53,6 +53,10 @@ WRITE_TOOLS = [
         "matter_write", "matter_item_update", "matters:write", 60,
         {"public_id": "MAT-0001", "item_id": 1, "status": "done", "expected_version": 1},
     ),
+    (
+        "matter_write", "matter_item_move", "matters:write", 60,
+        {"public_id": "MAT-0001", "item_ids": [1], "target_public_id": "inbox", "expected_version": 1},
+    ),
 ]
 _TOOL_IDS = [f"{s}.{t}" for s, t, *_ in WRITE_TOOLS]
 
@@ -69,6 +73,7 @@ EXPECTED_ANNOTATIONS = {
     "matter_add_note": (False, False, False, False),
     "matter_item_add": (False, False, False, False),
     "matter_item_update": (False, False, True, False),
+    "matter_item_move": (False, False, False, False),
 }
 
 
@@ -562,6 +567,7 @@ async def test_matter_write_end_to_end_records_mcp_actor(matter_ctx):
 @pytest.mark.asyncio
 async def test_matter_methods_are_the_service_methods(matter_ctx, monkeypatch):
     """每个工具调到的就是应用内同名操作的那一个 MatterService 方法。"""
+    from src.matters import item_move
     from src.matters.service import MatterService
 
     _, ctx = matter_ctx
@@ -573,11 +579,18 @@ async def test_matter_methods_are_the_service_methods(matter_ctx, monkeypatch):
             return {"matter": {"public_id": "MAT-0001", "version": 2}, "item": {"id": 1}}
 
         monkeypatch.setattr(MatterService, name, fake)
+
+    def fake_move(service, *a, **kw):
+        seen.append("move_items")
+        assert kw["source"] == "mcp" and kw["actor"].actor_id == "mcp:notion"
+        return {"matter": {}, "target": {}, "item_ids": [1], "removed_dependency_count": 0}
+
+    monkeypatch.setattr(item_move, "move_items", fake_move)
     p = _agent(["matters:write"])
     for skill, tool, _scope, _limit, params in WRITE_TOOLS:
         if skill == "matter_write":
             await invoke_skill(p, skill, tool, dict(params), confirm=True, ctx=ctx)
-    assert seen == ["create_matter", "add_note", "create_item", "update_item"]
+    assert seen == ["create_matter", "add_note", "create_item", "update_item", "move_items"]
 
 
 @pytest.mark.asyncio
@@ -607,6 +620,83 @@ async def test_matter_item_update_needs_a_field_and_unknown_matter_404(matter_ct
         await invoke_skill(p, "matter_write", "matter_add_note",
                            {"public_id": "MAT-9999", "text": "x", "expected_version": 1}, confirm=True, ctx=ctx)
     assert (ei.value.code, ei.value.http_status) == ("E_NOT_FOUND", 404)
+
+
+async def _write(ctx, tool, **params):
+    return await invoke_skill(
+        _agent(["matters:write"]), "matter_write", tool, params, confirm=True, ctx=ctx
+    )
+
+
+async def _read(ctx, tool, **params):
+    return await invoke_skill(_agent(["matters:read"]), "matter_lookup", tool, params, ctx=ctx)
+
+
+@pytest.mark.asyncio
+async def test_item_without_a_matter_goes_to_the_inbox_and_reads_mark_it(matter_ctx):
+    _, ctx = matter_ctx
+    assert (await _read(ctx, "matter_find"))["inbox"] is None
+    first = await _write(ctx, "matter_item_add", title="pay rent")
+    second = await _write(ctx, "matter_item_add", title="renew passport")
+    inbox_id = first["matter"]["public_id"]
+    assert first["matter"]["builtin"] == "inbox" and first["item"]["kind"] == "action"
+    assert second["matter"]["public_id"] == inbox_id
+
+    found = await _read(ctx, "matter_find")
+    assert found["count"] == 0
+    assert found["inbox"] == {
+        "builtin": "inbox",
+        "public_id": inbox_id,
+        "version": second["matter"]["version"],
+        "open_item_count": 2,
+    }
+    detail = await _read(ctx, "matter_get", public_id=inbox_id, include=["items"])
+    assert detail["matter"]["builtin"] == "inbox" and len(detail["items"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_item_move_to_a_matter_and_back_to_the_inbox(matter_ctx):
+    path, ctx = matter_ctx
+    added = await _write(ctx, "matter_item_add", title="pay rent")
+    matter = (await _write(ctx, "matter_create", title="Home"))["matter"]
+    moved = await _write(
+        ctx, "matter_item_move",
+        public_id=added["matter"]["public_id"], item_ids=[added["item"]["id"]],
+        target_public_id=matter["public_id"], expected_version=added["matter"]["version"],
+    )
+    assert moved["target"]["public_id"] == matter["public_id"]
+    assert moved["target"]["builtin"] is None and moved["matter"]["builtin"] == "inbox"
+    back = await _write(
+        ctx, "matter_item_move",
+        public_id=matter["public_id"], item_ids=[added["item"]["id"]],
+        target_public_id="inbox", expected_version=moved["target"]["version"],
+    )
+    assert back["target"]["public_id"] == added["matter"]["public_id"]
+    rows = _events(path)
+    assert [r["kind"] for r in rows if r["kind"].startswith("item_moved")] == [
+        "item_moved_out", "item_moved_in", "item_moved_out", "item_moved_in",
+    ]
+    assert {(r["actor_id"], r["source"]) for r in rows} == {("mcp:notion", "mcp")}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "params"),
+    [
+        ("matter_item_add", {"title": "t", "public_id": "MAT-0001"}),
+        ("matter_item_move", {"public_id": "MAT-0001", "target_public_id": "inbox", "expected_version": 1}),
+        (
+            "matter_item_move",
+            {"public_id": "MAT-0001", "item_ids": [True], "target_public_id": "inbox", "expected_version": 1},
+        ),
+        ("matter_item_move", {"public_id": "MAT-0001", "item_ids": [1], "expected_version": 1}),
+    ],
+)
+async def test_item_tools_reject_incomplete_params(matter_ctx, tool, params):
+    _, ctx = matter_ctx
+    with pytest.raises(SkillError) as ei:
+        await _write(ctx, tool, **params)
+    assert ei.value.code == "E_INVALID_ARG"
 
 
 def test_owner_actor_label():

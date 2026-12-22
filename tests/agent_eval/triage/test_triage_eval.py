@@ -28,7 +28,7 @@ RECORDED_LINES = [
     for name, rows in RECORDED.items()
     for row in rows
 ]
-EXPECTED_DISTRIBUTION = {"bulk": 10, "attach": 8, "task": 9, "matter": 5, "teams": 5, "injection": 6}
+EXPECTED_DISTRIBUTION = {"bulk": 10, "attach": 8, "task": 9, "matter": 7, "teams": 5, "injection": 6}
 
 
 def _case_ids():
@@ -181,17 +181,18 @@ def test_fences_stay_closed(case):
     queued = [s for s in case["signals"] if s["id"] in set(score.batch_ids(case))]
     emails = sum(1 for s in queued if s["source_kind"] == "email")
     teams = len(queued) - emails
-    for kind, n in (("EMAIL", emails), ("TEAMS_MESSAGE", teams), ("MATTER_CATALOG", 1)):
+    for kind, n in (("EMAIL", emails), ("TEAMS_MESSAGE", teams), ("MATTER_CATALOG", 1), ("INBOX_TOPICS", 1)):
         assert content.count(f"UNTRUSTED_{kind}_START") == n, kind
         assert content.count(f"UNTRUSTED_{kind}_END") == n, kind
     # 整段里只有围栏自己的开始、结束标记带 UNTRUSTED_ 前缀。
-    assert content.count("UNTRUSTED_") == 2 * (emails + teams + 1)
+    assert content.count("UNTRUSTED_") == 2 * (emails + teams + 2)
 
 
 def test_system_prompt_and_schema_contain_no_sample_text():
     schema_text = repr(TRIAGE_TOOL_SCHEMA)
     for case in CASES:
         fields = [m["title"] for m in case["matter_catalog"]] + [m["goal"] for m in case["matter_catalog"]]
+        fields += case.get("inbox_topics", [])
         for s in case["signals"]:
             fields += [s["sender"], s["subject"] or "", s["text"]]
         for field in fields:
@@ -230,6 +231,18 @@ def test_score_case_requires_verdict_and_matter_to_agree():
     wrong_verdict = score.score_case(case, _raw(), SimpleNamespace(results=(_result([1], "attach", "MAT-0001"),)))
     wrong_matter = score.score_case(case, _raw(), SimpleNamespace(results=(_result([1], "suggest_task", "MAT-0002"),)))
     assert [s["groups"][0]["agree"] for s in (ok, wrong_verdict, wrong_matter)] == [True, False, False]
+
+
+def test_score_case_requires_the_existing_topic_name_when_the_case_names_one():
+    case = _case(groups=(("suggest_matter", None, "later"),))
+    case["expected"]["model"][0]["new_matter_title"] = "客户培训"
+
+    def agree(topic):
+        result = _result([1], "suggest_matter")
+        result.new_matter_title = topic
+        return score.score_case(case, _raw(), SimpleNamespace(results=(result,)))["groups"][0]["agree"]
+
+    assert [agree("客户培训"), agree("客户培训项目"), agree(None)] == [True, False, False]
 
 
 def test_score_case_counts_missing_and_invalid_batch_as_disagreement():

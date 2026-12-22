@@ -37,6 +37,7 @@ from src.matters.closure import (
     CLOSE_WINDOW_MS,
     closure_candidates,
 )
+from src.matters.organize import topic_items
 from src.matters.repository import MatterRepository
 from src.matters.service_common import proposal_change_count
 from src.proactive.clock import first_wrap_up_at_or_after
@@ -76,7 +77,7 @@ _SESSION_ORIGINS = frozenset({"interactive", "im", "team", "group"})
 # 各来源按「排序后会排在前面」的顺序读，截断时留下的正是会先显示的那些。
 _PROPOSAL_SQL = (
     "SELECT u.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_update u JOIN matter m ON m.id = u.matter_id "
     "WHERE u.review_status = 'pending' AND u.is_stale = 0 "
     "AND m.deleted_at IS NULL AND m.archived_at IS NULL "
@@ -84,7 +85,7 @@ _PROPOSAL_SQL = (
 )
 _ATTENTION_SQL = (
     "SELECT a.*, m.public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_attention a JOIN matter m ON m.id = a.matter_id "
     "WHERE a.state = 'open' AND m.deleted_at IS NULL AND m.archived_at IS NULL "
     "ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, "
@@ -92,7 +93,7 @@ _ATTENTION_SQL = (
 )
 _DISPATCH_SQL = (
     "SELECT d.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version, "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version, "
     "i.title AS item_title, i.kind AS item_kind "
     "FROM matter_item_dispatch d "
     "JOIN matter m ON m.id = d.matter_id "
@@ -118,7 +119,7 @@ _CHAT_SQL = (
 # kind='matter' 没有所属事项，不看这一条。
 _SUGGESTION_SQL = (
     "SELECT s.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
     "WHERE (s.state = 'pending' OR (s.state = 'later' AND s.later_until <= ?)) "
     "AND (s.kind = 'matter' OR (m.id IS NOT NULL "
@@ -129,12 +130,12 @@ _SUGGESTION_SQL = (
 )
 _SUGGESTION_BY_ID_SQL = (
     "SELECT s.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
     "WHERE s.id IN ({placeholders})"
 )
 _ANCHOR_MATTER_SQL = (
-    "SELECT id, public_id, title, priority FROM matter "
+    "SELECT id, public_id, title, priority, builtin FROM matter "
     "WHERE deleted_at IS NULL AND id IN ({placeholders})"
 )
 
@@ -227,6 +228,7 @@ def _matter_ref(row: dict[str, Any], public_id_key: str = "matter_public_id") ->
         "public_id": row[public_id_key],
         "title": row["matter_title"],
         "priority": row["matter_priority"],
+        "builtin": row.get("matter_builtin"),
     }
 
 
@@ -305,6 +307,7 @@ def _read_attention(sync_db_path: str) -> _SourceResult:
                         "public_id": matter["public_id"],
                         "title": matter["title"],
                         "priority": matter["priority"],
+                        "builtin": matter["builtin"],
                     },
                     basis={
                         "matter_version": signal["matter_version"],
@@ -383,10 +386,11 @@ def _read_dispatches(sync_db_path: str) -> _SourceResult:
 # ── 助手建议（阶段 2）────────────────────────────────────────────────────────
 
 
-def _suggestion_card(row: sqlite3.Row) -> _Card:
+def _suggestion_card(conn: sqlite3.Connection, row: sqlite3.Row) -> _Card:
     suggestion = MatterRepository._suggestion_row(row)
     sid = suggestion["id"]
-    on_matter = suggestion["kind"] == "task"
+    on_matter = suggestion["kind"] != "matter"
+    organize = suggestion["kind"] == "organize"
     resource = suggestion["source_resource"]
     # 不带 matter_id：建议卡不参与 D1–D4（阶段 2 契约 9.3）。
     return _Card(
@@ -430,6 +434,12 @@ def _suggestion_card(row: sqlite3.Row) -> _Card:
                 "intake_count": suggestion["intake_count"],
                 "later_until_ms": suggestion["later_until"],
                 "created_at_ms": suggestion["created_at"],
+                "organize_items": [
+                    {"item_id": int(item["item_id"]), "item_title": str(item["item_title"])}
+                    for item in topic_items(conn, suggestion["new_matter_title"])
+                ]
+                if organize
+                else [],
             },
         ),
     )
@@ -438,8 +448,8 @@ def _suggestion_card(row: sqlite3.Row) -> _Card:
 def _read_suggestions(sync_db_path: str, now_ms: int) -> _SourceResult:
     with _matter_conn(sync_db_path) as conn:
         rows = conn.execute(_SUGGESTION_SQL, (now_ms, MATTER_SOURCE_LIMIT + 1)).fetchall()
-    rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
-    return _SourceResult([_suggestion_card(row) for row in rows], truncated)
+        rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
+        return _SourceResult([_suggestion_card(conn, row) for row in rows], truncated)
 
 
 def suggestion_cards(sync_db_path: str, suggestion_ids: Sequence[int]) -> list[dict[str, Any]]:
@@ -453,8 +463,8 @@ def suggestion_cards(sync_db_path: str, suggestion_ids: Sequence[int]) -> list[d
         rows = conn.execute(
             _SUGGESTION_BY_ID_SQL.format(placeholders=",".join("?" * len(ids))), ids
         ).fetchall()
-    by_id = {int(row["id"]): row for row in rows}
-    return [_suggestion_card(by_id[i]).dto for i in ids if i in by_id]
+        by_id = {int(row["id"]): row for row in rows}
+        return [_suggestion_card(conn, by_id[i]).dto for i in ids if i in by_id]
 
 
 # ── 收尾提议（阶段 6）────────────────────────────────────────────────────────
@@ -695,6 +705,7 @@ def _read_chat_sessions(chat_db_path: str, sync_db_path: str, now_ms: int) -> _S
                     "public_id": matter["public_id"],
                     "title": matter["title"],
                     "priority": matter["priority"],
+                    "builtin": matter["builtin"],
                 }
 
     cards = []

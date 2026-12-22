@@ -1,22 +1,21 @@
 // 助手标记 —— 全局唯一的助手形象（设计方案 8.2）。「今天」页顶部、任务行、托盘、迷你窗、事项页都用它。
 //
-// 结构：标记框（frame）恒等于 size，头像在框里；环、角标、圆点画在框外的绝对定位层里，各自进出。
-// 换状态时标记框的位置和大小不变，周围的布局不会抖。有环时身体缩进环里（markBodyScale）。
+// 结构：标记框（frame）恒等于 size，头像在框里，状态由头像自己的动作表示（BotAvatar）。
+// 框外的绝对定位层只画两样：「等我」右上的红点（可以带数字）、「出错」右下的感叹号。
+// 换状态时标记框的位置和大小不变，周围的布局不会抖。
+// 头像是上传图片时没有动作，忙的状态只靠旁边的文字，红点和感叹号照画。
 //
-// 动效只动 transform 和 opacity。时长取自动效环境，循环时长来自环境的 mark 参数。
-//
-// 循环：缺省（动效环境的 markLoop 为 claim）全页最多一个标记在循环（三个点、转动、摆动），由 useMarkLoopClaim 认领；
-// 没认领到的按静帧渲染。只有查看中、执行中、写稿中三个状态参与认领。
+// 循环：缺省（动效环境的 markLoop 为 claim）全页最多一个标记在循环，由 useMarkLoop 认领；
+// 没认领到的停在静帧。只有查看中、执行中、写稿中三个状态参与认领。
 // markLoop 为 manual（原型、演示页）时不认领：没有 still、没有减少动效、状态是那三个之一的标记都循环，
 // 「同一时刻只有一处在动」由调用方自己用 still 管。
-// 头像自己的动画（alive）：默认静态，显式传 alive 才动；still、减少动效时不动。
-// 减少动效：所有运动去掉，只剩 120 ms 的淡入淡出；八种状态靠形状区分：
-// 无 / 三个点 / 缺一段的环 / 笔 / 圆点 / 勾 / 虚线环 / 感叹号。
+// 其余状态的头像默认静态，显式传 alive 才动；still、减少动效时不动。
 //
-// 另有两个导出给头像不由这里画的位点（聊天的回合头像行）：MarkIndicator 只画指示层，MarkLabelSwap 是换句的壳。
+// 另有两个导出给头像不由这里画的位点（聊天的回合头像行）：MarkIndicator 只画指示层，
+// MarkLabelSwap 是换句的壳。那里的循环也用 useMarkLoop 认领。
 
-import { memo, useEffect, useId, useRef, useState } from 'react'
-import { AnimatePresence, motion, useAnimationControls, type Transition } from 'motion/react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion, useAnimationControls } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
@@ -26,11 +25,11 @@ import { avatarShellClass } from '@shared/components/agents/avatarShell'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
-import { useMarkLoopClaim } from './claims'
-import { markBodyScale, markGeometry, type MarkGeometry } from './mark-geometry'
-import { LOOP_STATES, RING_STATES } from './mark-states'
-import { useSharedMotion, type SharedMotion } from './motion-env'
+import { markGeometry } from './mark-geometry'
+import { LOOP_STATES } from './mark-states'
+import { useSharedMotion } from './motion-env'
 import type { AssistantMarkProps, AssistantState } from './types'
+import { useMarkLoop } from './useMarkLoop'
 
 // 相对 morph 令牌时长的手调倍数
 const POP_DURATION_RATIO = 1.7
@@ -40,116 +39,6 @@ function labelTextClass(size: number): string {
   if (size <= 16) return 'text-micro'
   if (size <= 22) return 'text-meta'
   return size <= 32 ? 'text-body' : 'text-lead'
-}
-
-// ── 环和角标 ────────────────────────────────────────────────────────────
-
-/** 弧长占整圈的比例：执行中的环缺一段 */
-const RING_ARC = 0.72
-
-function Ring({
-  g,
-  dashed,
-  spinning
-}: {
-  g: MarkGeometry
-  dashed: boolean
-  spinning: boolean
-}): React.JSX.Element {
-  const c = g.ringR + g.ringWidth / 2
-  const around = 2 * Math.PI * g.ringR
-  const dash = around / (g.ringR < 25 ? 20 : 36)
-  return (
-    <svg
-      width={c * 2}
-      height={c * 2}
-      viewBox={`0 0 ${c * 2} ${c * 2}`}
-      fill="none"
-      // 边长不是整数，不放开会把外沿裁掉一条
-      className="overflow-visible"
-    >
-      <g className="aa-spin" data-on={spinning ? 'true' : 'false'}>
-        <circle
-          cx={c}
-          cy={c}
-          r={g.ringR}
-          stroke={dashed ? 'rgb(var(--ink-fg-3))' : 'rgb(var(--ink-fg-2))'}
-          strokeWidth={g.ringWidth}
-          strokeLinecap="round"
-          strokeDasharray={
-            dashed ? `${dash} ${dash}` : `${around * RING_ARC} ${around * (1 - RING_ARC)}`
-          }
-        />
-      </g>
-    </svg>
-  )
-}
-
-type Glyph = 'dots' | 'spin' | 'pen' | 'check' | 'pause' | 'bang'
-
-/** 右下角标画什么；执行中和卡住有环时不再画角标 */
-function badgeGlyph(state: AssistantState, ring: boolean): Glyph | null {
-  switch (state) {
-    case 'checking':
-      return 'dots'
-    case 'running':
-      return ring ? null : 'spin'
-    case 'drafting':
-      return 'pen'
-    case 'done':
-      return 'check'
-    case 'stuck':
-      return ring ? null : 'pause'
-    case 'error':
-      return 'bang'
-    default:
-      return null
-  }
-}
-
-function GlyphIcon({
-  glyph,
-  size,
-  looping
-}: {
-  glyph: Glyph
-  size: number
-  looping: boolean
-}): React.JSX.Element {
-  const on = looping ? 'true' : 'false'
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 12 12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {glyph === 'dots' && (
-        <g className="aa-dots" data-on={on} strokeWidth={2.6}>
-          <path d="M1.5 6h.01" />
-          <path d="M6 6h.01" />
-          <path d="M10.5 6h.01" />
-        </g>
-      )}
-      {glyph === 'spin' && (
-        <g className="aa-spin" data-on={on}>
-          {/* 看不见的整圆把包围盒撑成正方形，弧才会绕圆心转 */}
-          <circle cx={6} cy={6} r={4.5} stroke="none" />
-          <path d="M10.5 6A4.5 4.5 0 1 1 6 1.5" />
-        </g>
-      )}
-      {glyph === 'pen' && (
-        <path d="M1.6 10.4 2.3 7.4 8 1.7a1.2 1.2 0 0 1 1.7 0l.6.6a1.2 1.2 0 0 1 0 1.7L4.6 9.7Z" />
-      )}
-      {glyph === 'check' && <path d="M2 6.4 4.8 9 10 3.2" />}
-      {glyph === 'pause' && <path d="M4 2.5v7M8 2.5v7" />}
-      {glyph === 'bang' && <path d="M6 2v4.6M6 9.8h.01" strokeWidth={2.4} />}
-    </svg>
-  )
 }
 
 // ── 配套文案：换句时旧句上移淡出、新句上移淡入 ────────────────────────────
@@ -231,50 +120,21 @@ export function MarkLabel({
 // ── 指示层：AssistantMark 和 MarkIndicator 共用 ──────────────────────────
 
 /**
- * 循环认领（契约 2.4）：返回这个标记现在是不是在循环。
- * 只有画出来的状态是查看中、执行中、写稿中才认领：休息、等我、完成、卡住、出错没有循环动画，
- * 不能让它们从正在转的标记手里把循环抢走。从别的状态进入这三个状态时认领时刻刷新。
- */
-function useMarkLoop(visual: AssistantState, still: boolean): boolean {
-  const m = useSharedMotion()
-  const claimKey = useId()
-  const manual = m.markLoop === 'manual'
-  const wantsLoop = !still && !m.reduced && LOOP_STATES.has(visual)
-  const claimed = useMarkLoopClaim(claimKey, !manual && wantsLoop)
-  return manual ? wantsLoop : claimed
-}
-
-/** 转动和三个点的周期：按动效环境算好，写成内联变量交给样式 */
-function loopPeriodVars(m: SharedMotion): React.CSSProperties {
-  return {
-    '--aa-spin-period': `${m.ms(m.mark.spinPeriod)}ms`,
-    '--aa-breathe-period': `${m.ms(m.mark.breathePeriod)}ms`
-  } as React.CSSProperties
-}
-
-/**
- * 指示层本身：环、右下的角标、右上「等我」的圆点，都是绝对定位、画在标记框外面。各自进出，互不变形。
- * 父元素要是 position: relative、宽高等于 size 的框，并且在带 aa-root 的元素里（循环周期和挖空色由它给）。
+ * 指示层本身：右上「等我」的圆点、右下「出错」的感叹号，都是绝对定位、画在标记框外面，各自进出。
+ * 父元素要是 position: relative、宽高等于 size 的框，并且在带 aa-root 的元素里（挖空色由它给）。
  */
 function MarkOverlay({
   size,
   visual,
-  looping,
-  ringless = false,
   count
 }: {
   size: number
   visual: AssistantState
-  looping: boolean
-  /** 头像是图片时不画环：图片铺满方框，环会压在四角上。改用角标 */
-  ringless?: boolean
   count?: number
 }): React.JSX.Element {
   const m = useSharedMotion()
   const reduced = m.reduced
   const g = markGeometry(size)
-  const ring = g.hasRing && !ringless && RING_STATES.has(visual)
-  const glyph = badgeGlyph(visual, ring)
   const showCount = g.capH > 0 && count !== undefined && count > 0
 
   // 计数变化：胶囊跳一下
@@ -305,44 +165,35 @@ function MarkOverlay({
 
   return (
     <AnimatePresence initial={false}>
-      {ring ? (
+      {visual === 'error' ? (
         <motion.span
-          key={`ring-${visual}`}
-          className="pointer-events-none absolute grid place-items-center"
-          style={{ inset: -g.pad }}
-          initial={hidden}
-          animate={shown}
-          exit={hidden}
-          transition={timing}
-          data-aa-ring={visual}
-        >
-          <Ring g={g} dashed={visual === 'stuck'} spinning={looping && visual === 'running'} />
-        </motion.span>
-      ) : null}
-      {glyph !== null ? (
-        <motion.span
-          key={`badge-${glyph}`}
-          className={cn(
-            'pointer-events-none absolute grid place-items-center rounded-full',
-            glyph === 'bang' ? 'bg-fail' : 'text-ink-fg'
-          )}
+          key="bang"
+          className="pointer-events-none absolute grid place-items-center rounded-full bg-fail"
           style={{
-            left: g.badge.x - g.badge.size / 2,
-            top: g.badge.y - g.badge.size / 2,
-            width: g.badge.size,
-            height: g.badge.size,
+            left: g.bang.x - g.bang.size / 2,
+            top: g.bang.y - g.bang.size / 2,
+            width: g.bang.size,
+            height: g.bang.size,
             boxShadow: '0 0 0 1px rgb(var(--ink-fg) / 0.18)',
-            ...(glyph === 'bang'
-              ? { color: 'var(--aa-cutout-c)' }
-              : { background: 'var(--aa-cutout-c)' })
+            color: 'var(--aa-cutout-c)'
           }}
           initial={hidden}
           animate={shown}
           exit={hidden}
           transition={timing}
-          data-aa-badge={glyph}
+          data-aa-bang=""
         >
-          <GlyphIcon glyph={glyph} size={Math.round(g.badge.size * 0.7)} looping={looping} />
+          <svg
+            width={Math.round(g.bang.size * 0.7)}
+            height={Math.round(g.bang.size * 0.7)}
+            viewBox="0 0 12 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.4}
+            strokeLinecap="round"
+          >
+            <path d="M6 2v4.6M6 9.8h.01" />
+          </svg>
         </motion.span>
       ) : null}
       {visual === 'waiting' ? (
@@ -403,36 +254,30 @@ function MarkOverlay({
 export interface MarkIndicatorProps {
   state: AssistantState
   size: number
-  /** 头像是图片：执行中和卡住用角标，不画环 */
-  ringless?: boolean
 }
 
 /**
- * 只有指示层的标记：环、角标和「等我」的圆点，不画头像，不带文字。
+ * 只有指示层的标记：「等我」的圆点和「出错」的感叹号，不画头像，不带文字。
  * 给头像由调用方自己画的位点用（聊天的回合头像行：头像有自己的动画和庆祝时序）。
  * 它铺满父元素，父元素要是 position: relative、宽高等于 size 的框。指示画在框外，
  * 所以只能挂在头像外壳的兄弟层，不能放进带 overflow-hidden 的外壳里。
- * 循环和 AssistantMark 用同一个认领，全页最多一个在动。纯装饰，没有无障碍名称：状态由旁边的文字或卡片说明。
+ * 纯装饰，没有无障碍名称：状态由旁边的文字或卡片说明。
  * 包了 memo：聊天流式输出时父行每个增量都重渲染，这里只有状态变了才需要动。
  */
 export const MarkIndicator = memo(function MarkIndicator({
   state,
-  size,
-  ringless
+  size
 }: MarkIndicatorProps): React.JSX.Element {
   const m = useSharedMotion()
-  const loop = useMarkLoop(state, false)
   return (
     <span
       className="aa-root pointer-events-none absolute inset-0"
       aria-hidden
       data-aa-indicator=""
       data-reduced={m.reduced ? 'true' : 'false'}
-      data-loop={loop ? 'true' : 'false'}
       data-visual={state}
-      style={loopPeriodVars(m)}
     >
-      <MarkOverlay size={size} visual={state} looping={loop} ringless={ringless} />
+      <MarkOverlay size={size} visual={state} />
     </span>
   )
 })
@@ -473,34 +318,14 @@ export function AssistantMark({
     return () => window.clearTimeout(id)
   }, [state, autoRest, restMs])
   const visual: AssistantState = state === 'done' && rested ? 'resting' : state
-  const loop = useMarkLoop(visual, still)
-
   const { look: ownLook, imageSrc } = assistantAppearance(useAssistantIdentity().avatar)
   const image = look ? undefined : imageSrc
   const shown = look ?? ownLook
+  // 图片没有动画，不去认领，免得把循环从正在动的标记手里拿走
+  const loop = useMarkLoop(visual, still || image !== undefined)
 
-  // 头像自己的动画：显式 alive 才开；查看中、执行中、写稿中要正在循环，其余状态不需要认领
-  const avatarAnimated = alive && !still && !reduced && (LOOP_STATES.has(visual) ? loop : true)
-
-  // ── 写稿中：avatar 做几笔小幅横移再回到行首（motion，离开时弹簧回正，不会瞬跳） ──
-  const writing = visual === 'drafting' && loop
-  const amp = Math.max(0.5, (size * k.writeAmp) / 100)
-  const writeAnim = writing
-    ? {
-        x: [0, amp, -amp * 0.4, amp, -amp * 0.4, amp * 0.9, 0],
-        y: [0, -amp * 0.25, 0, -amp * 0.25, 0, -amp * 0.15, 0],
-        rotate: [0, 2.6, -1.1, 2.6, -1.1, 2, 0]
-      }
-    : { x: 0, y: 0, rotate: 0 }
-  const writeTransition: Transition = writing
-    ? {
-        ...m.tween(k.writePeriod),
-        times: [0, 0.14, 0.27, 0.4, 0.53, 0.68, 1],
-        repeat: Infinity
-      }
-    : reduced
-      ? m.instant
-      : m.spring('swap')
+  // 查看中、执行中、写稿中只看有没有认领到循环，其余状态看 alive
+  const avatarAnimated = LOOP_STATES.has(visual) ? loop : alive && !still && !reduced
 
   return (
     <span
@@ -513,7 +338,6 @@ export function AssistantMark({
       data-loop={loop ? 'true' : 'false'}
       data-state={state}
       data-visual={visual}
-      style={loopPeriodVars(m)}
     >
       <span
         className="relative inline-grid shrink-0 place-items-center"
@@ -522,35 +346,14 @@ export function AssistantMark({
         aria-label={label ?? t(`agentActivity.markState.${state}`)}
         data-aa-frame=""
       >
-        <motion.span
-          className="inline-grid"
-          initial={false}
-          animate={writeAnim}
-          transition={writeTransition}
-          style={{ transformOrigin: '50% 85%' }}
-        >
-          {image ? (
-            <span className={avatarShellClass(size)} style={{ width: size, height: size }}>
-              <img src={image} alt="" draggable={false} className="h-full w-full object-cover" />
-            </span>
-          ) : (
-            <BotAvatar
-              look={shown}
-              size={size}
-              state={visual}
-              bodyScale={markBodyScale(visual, shown.shape, size)}
-              animated={avatarAnimated}
-            />
-          )}
-        </motion.span>
-
-        <MarkOverlay
-          size={size}
-          visual={visual}
-          looping={loop}
-          ringless={image !== undefined}
-          count={count}
-        />
+        {image ? (
+          <span className={avatarShellClass(size)} style={{ width: size, height: size }}>
+            <img src={image} alt="" draggable={false} className="h-full w-full object-cover" />
+          </span>
+        ) : (
+          <BotAvatar look={shown} size={size} state={visual} animated={avatarAnimated} />
+        )}
+        <MarkOverlay size={size} visual={visual} count={count} />
       </span>
 
       {label !== undefined ? (

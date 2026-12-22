@@ -20,10 +20,13 @@ progress), see the `matters` skill; it carries the method, this skill carries th
   free text over title / goal / summary / tags plus structured filters. `limit` is 1..50 (default
   20). Each result: `public_id, title, type, tags, status, health, priority, due_at,
   current_summary, version, matched_fields, snippet`.
+  The Inbox (tasks that do not belong to a Matter yet) is never in the results; it is returned
+  separately as `inbox {builtin, public_id, version, open_item_count}`, `null` until first used.
 - `matter_get {public_id, include?}` — one Matter. `include` picks sub-lists from `items`,
   `resources`, `stakeholders`, `timeline`, `relations`, `updates` (pending review proposals),
   `progress` (the curated progress lane); default `[items, stakeholders]`. Every sub-list is capped
-  at 50 entries and `truncated` says which ones were cut. Follow-up agent configuration and
+  at 50 entries and `truncated` says which ones were cut. `matter.builtin` is `"inbox"` for
+  the Inbox and `null` for an ordinary Matter. Follow-up agent configuration and
   instructions are not exposed.
 - `matter_attention_list {public_id?, state?, limit?}` — attention signals (overdue waits and
   actions, approaching deadlines, health drops, proposals awaiting review, failed follow-up runs).

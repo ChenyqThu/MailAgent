@@ -190,8 +190,8 @@ describe('thread shell 的槽', () => {
     await waitFor(() => expect(screen.getByTestId('pending-slot')).toBeTruthy())
   })
 
-  // 头像行角标外有一圈挖空（--aa-cutout），颜色要等于所在表面的底色，否则角标外会多出一圈差一档的描边。
-  test('两个 shell 都给角标的挖空色设了自己的底色那一档', async () => {
+  // 头像行的圆点外有一圈挖空（--aa-cutout），颜色要等于所在表面的底色，否则会多出一圈差一档的描边。
+  test('两个 shell 都给挖空色设了自己的底色那一档', async () => {
     const pending = <div data-testid="pending-slot">bg</div>
     const surfaceOf = async (): Promise<string> =>
       (await waitFor(() => screen.getByTestId('pending-slot'))).closest('[class*="--aa-cutout"]')!

@@ -79,7 +79,7 @@ describe('缺省环境', () => {
     const env: SharedMotionEnv = {
       ...defaultMotionEnv(false),
       speed: 0.25,
-      mark: { ...ASSISTANT_MARK_MOTION, spinPeriod: 3000 }
+      mark: { ...ASSISTANT_MARK_MOTION, doneHold: 3000 }
     }
     render(
       <SharedMotionContext.Provider value={env}>
@@ -89,20 +89,13 @@ describe('缺省环境', () => {
     const el = screen.getByTestId('p')
     expect(el.dataset.reduced).toBe('false')
     expect(el.dataset.speed).toBe('0.25')
-    expect(JSON.parse(el.textContent!).mark.spinPeriod).toBe(3000)
+    expect(JSON.parse(el.textContent!).mark.doneHold).toBe(3000)
   })
 })
 
 describe('另外四个导出的缺省值', () => {
   test('数值等于原型的缺省值', () => {
-    expect(ASSISTANT_MARK_MOTION).toEqual({
-      spinPeriod: 1600,
-      breathePeriod: 1200,
-      writePeriod: 1700,
-      writeAmp: 3.5,
-      popScale: 1.28,
-      doneHold: 1800
-    })
+    expect(ASSISTANT_MARK_MOTION).toEqual({ popScale: 1.28, doneHold: 1800 })
     expect(STEP_ICON_MOTION).toEqual({ spinPeriod: 1100 })
     expect(ACTIVITY_RUN_MOTION).toEqual({
       focusDwell: 900,

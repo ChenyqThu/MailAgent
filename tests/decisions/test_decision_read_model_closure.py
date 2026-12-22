@@ -122,6 +122,17 @@ def test_unanswered_card_stays_for_14_days_after_the_result_was_seen(world, flow
     assert closure_ids(world, now_ms=MONDAY_10AM + 60 * DAY_MS) == []
 
 
+def test_automatically_accepted_inbox_results_are_proposed_too(world, flow):
+    inbox = str(flow.service.open_inbox(source="desktop_ui")["matter"]["public_id"])
+    item = flow.item(inbox)
+    dispatch, _ = flow.deliver(inbox, item, profile="autonomous")
+
+    assert closure_ids(world, now_ms=TUESDAY_5PM - 1) == []
+    [card] = [c for c in run(world, now_ms=TUESDAY_5PM)["items"] if c["kind"] == "close"]
+    assert card["matter"]["builtin"] == "inbox"
+    assert card["close"]["items"][0]["dispatch_id"] == dispatch
+
+
 def test_paused_proposes_nothing(world, flow):
     pid = flow.matter()
     flow.settle_at(pid, flow.item(pid), MONDAY_10AM)
@@ -173,7 +184,7 @@ def test_full_card_shape(world, flow):
             "waiting_since_ms": TUESDAY_5PM,
             "answerable": "yes",
             "answerable_reason": None,
-            "matter": {"public_id": pid, "title": "供应商比价", "priority": "p1"},
+            "matter": {"public_id": pid, "title": "供应商比价", "priority": "p1", "builtin": None},
             "basis": {
                 "matter_version": flow.version(pid),
                 "anchored_matter_version": None,

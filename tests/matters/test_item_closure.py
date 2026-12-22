@@ -57,6 +57,7 @@ def test_result_accepted_in_the_ui_is_a_candidate_right_away(flow):
             "matter_public_id": pid,
             "matter_title": "供应商比价",
             "matter_priority": "p1",
+            "matter_builtin": None,
             "matter_version": flow.version(pid),
         }
     ]
@@ -179,7 +180,7 @@ def test_c3_a_result_the_user_rejected_in_the_ui_is_not_seen_and_accepted(flow):
 @pytest.mark.parametrize(
     ("source", "actor"),
     [
-        # 自动采纳档：run_service 以 system 身份采纳。
+        # 后台代为采纳一份本该等人审的结果。
         ("agent_run", Actor(kind="system")),
         # 对话里让助手代为采纳：操作者同样记成 user，只有来源不同。
         ("ai_gateway", Actor()),
@@ -187,7 +188,7 @@ def test_c3_a_result_the_user_rejected_in_the_ui_is_not_seen_and_accepted(flow):
         ("desktop_ui", Actor(kind="agent")),
     ],
 )
-def test_c4_only_an_accept_by_the_user_in_the_ui_counts_as_seen(flow, source, actor):
+def test_c4_a_result_waiting_for_review_must_be_accepted_by_the_user_in_the_ui(flow, source, actor):
     pid = flow.matter()
     item = flow.item(pid)
     flow.settle(pid, item, source=source, actor=actor)
@@ -195,14 +196,47 @@ def test_c4_only_an_accept_by_the_user_in_the_ui_counts_as_seen(flow, source, ac
     assert flow.candidate_items() == []
 
 
-def test_c4_autonomous_profile_is_never_a_candidate(flow):
+def test_c4_a_result_accepted_automatically_in_the_autonomous_profile_counts(flow):
     pid = flow.matter()
     item = flow.item(pid)
     dispatch_id, _ = flow.deliver(pid, item, profile="autonomous")
 
-    with flow.service.repository.connect() as conn:
-        dispatch = flow.service.repository.get_dispatch(conn, dispatch_id)
-    assert dispatch["state"] == "done"
+    assert [(c["item_id"], c["dispatch_id"], c["seen_at"]) for c in flow.candidates()] == [
+        (item, dispatch_id, flow.now)
+    ]
+
+
+def test_c4_autonomous_results_accepted_by_someone_else_do_not_count(flow):
+    pid = flow.matter()
+    item = flow.item(pid)
+    flow.deliver(pid, item, profile="autonomous")
+    # 结算事件的操作者不是自动采纳那一档会写下的。
+    flow.sql("UPDATE matter_event SET actor_kind='agent' WHERE kind='item_dispatch_settled'")
+
+    assert flow.candidate_items() == []
+
+
+def test_inbox_tasks_are_candidates_too(flow):
+    inbox = str(flow.service.open_inbox(source="desktop_ui")["matter"]["public_id"])
+    seen, automatic = flow.item(inbox, "订场地"), flow.item(inbox, "发邀请")
+    flow.settle(inbox, seen)
+    flow.tick()
+    flow.deliver(inbox, automatic, profile="autonomous")
+
+    assert flow.candidate_items() == [seen, automatic]
+
+
+def test_c6_in_the_inbox_only_the_tasks_own_proposal_holds_it_back(flow):
+    inbox = str(flow.service.open_inbox(source="desktop_ui")["matter"]["public_id"])
+    done, waiting = flow.item(inbox, "订场地"), flow.item(inbox, "发邀请")
+    first = flow.settle(inbox, done)
+    flow.tick()
+    flow.deliver(inbox, waiting)
+
+    # 「发邀请」的结果在等审，不耽误「订场地」收尾。
+    assert flow.candidate_items() == [done]
+
+    flow.sql("UPDATE matter_update SET review_status='pending' WHERE item_dispatch_id=?", (first,))
     assert flow.candidate_items() == []
 
 
