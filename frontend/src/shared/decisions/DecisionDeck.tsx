@@ -962,7 +962,7 @@ export function DecisionDeck({
   }, [])
 
   const visible = state.queue.slice(0, VISIBLE_CARDS)
-  const more = Math.max(0, state.queue.length - VISIBLE_CARDS)
+  const more = Math.max(0, state.queue.length - 1)
   const empty = state.queue.length === 0
   const stackHeight = geo.height + 2 * geo.peekOffset
   const showEmpty = empty && ghosts.every((g) => g.kind !== 'throw' && g.kind !== 'withdraw')

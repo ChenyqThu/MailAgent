@@ -98,6 +98,11 @@ function queueIds(deck: DecisionDeckStore): string[] {
   return deck.getState().queue.map((e) => e.card.id)
 }
 
+test('「后面还有 N 张」数的是最上面那张之后的全部，露出边的也算', () => {
+  const { container } = mount([1, 2, 3, 4, 5].map((n) => card(`c${n}`)), makeActions())
+  expect(container.textContent).toContain('后面还有 4 张')
+})
+
 describe('键盘：同屏只有认领的一副响应', () => {
   test('两副牌：只有最晚认领的响应；焦点在另一副里按键不响应', () => {
     const a = makeDeck([card('a1'), card('a2')], makeActions())
