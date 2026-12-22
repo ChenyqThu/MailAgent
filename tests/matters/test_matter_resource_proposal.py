@@ -21,6 +21,8 @@ import pytest
 from src.mail.sync_store import SyncStore
 from src.matters.models import MATTER_RESOURCE_SUMMARY_MAX_CHARS
 from src.matters.repository import MatterRepository
+from src.matters.resource_identity import set_teams_resource_resolver
+from src.matters.resource_proposal import ResourceProposalError, normalize_new_resource
 from src.matters.run_service import MatterRunService
 
 NOTION_SPEC = {
@@ -479,6 +481,111 @@ def test_new_mailagent_email_must_exist(env):
         ]
     assert "email:7001" in keys
     assert "email:999999" not in keys
+
+
+TEAMS_CONVERSATION = "19:release-room@thread.v2"
+
+
+@pytest.fixture
+def teams_conversation():
+    """本机只有这一个会话。"""
+    set_teams_resource_resolver(
+        lambda kind, key, *, with_text=False: (
+            {"display_name": "发布群"} if key == f"conv:{TEAMS_CONVERSATION}" else None
+        )
+    )
+    yield
+    set_teams_resource_resolver(None)
+
+
+def _propose_cited(env, provider, kind, external_key):
+    """提一份资料和一条引用它的事实；返回 (提案结果, 存下来的 changes)。"""
+    service, pid, *_ = env
+    proposed, _ = _propose(
+        service,
+        pid,
+        [
+            {
+                "id": "chg_res",
+                "kind": "resource",
+                "resource": {"provider": provider, "kind": kind, "external_key": external_key},
+                "sources": [],
+            },
+            {
+                "id": "chg_fact",
+                "kind": "fact",
+                "text": "已经确认上线日期",
+                "sources": [{"change_id": "chg_res"}],
+            },
+        ],
+    )
+    if proposed["update_id"] is None:
+        return proposed, []
+    return proposed, service.get_update_detail(pid, proposed["update_id"])["update"]["changes"]
+
+
+@pytest.mark.parametrize(
+    ("provider", "kind", "raw", "canonical"),
+    [
+        ("mailagent", "email", "m-7001@test", ("mailagent", "email:7001")),
+        ("mailagent", "email", "<m-7001@test>", ("mailagent", "email:7001")),
+        ("notion", "doc", "2f1a4c9e00004b1e9a55abcdefabcdef", ("notion", NOTION_SPEC["external_key"])),
+        ("notion", "doc", "2f1a4c9e-0000-4b1e-9a55-abcdefabcdef",
+         ("notion", NOTION_SPEC["external_key"])),
+        ("teams", "thread", TEAMS_CONVERSATION, ("msteams", f"conv:{TEAMS_CONVERSATION}")),
+        ("msteams", "thread", TEAMS_CONVERSATION, ("msteams", f"conv:{TEAMS_CONVERSATION}")),
+    ],
+)
+def test_bare_ids_are_rewritten_and_the_facts_citing_them_survive(
+    env, teams_conversation, provider, kind, raw, canonical
+):
+    proposed, changes = _propose_cited(env, provider, kind, raw)
+    assert proposed["dropped"] == []
+    resource, fact = changes
+    assert (resource["resource"]["provider"], resource["resource"]["external_key"]) == canonical
+    assert fact["sources"] == [{"change_id": "chg_res"}]
+
+
+@pytest.mark.parametrize(
+    ("provider", "kind", "raw", "reason"),
+    [
+        ("mailagent", "email", "nobody@example.test", "resource_key_invalid"),
+        ("mailagent", "email", "email:m-7001@test", "resource_key_invalid"),
+        ("notion", "doc", "2f1a4c9e", "resource_key_invalid"),
+        ("teams", "thread", "发布群", "resource_provider_not_allowed"),
+        ("teams", "thread", "19:elsewhere@thread.v2", "resource_not_found"),
+        ("figma", "doc", "2f1a4c9e00004b1e9a55abcdefabcdef", "resource_provider_not_allowed"),
+    ],
+)
+def test_ids_that_point_nowhere_are_still_dropped_with_their_facts(
+    env, teams_conversation, provider, kind, raw, reason
+):
+    proposed, _ = _propose_cited(env, provider, kind, raw)
+    assert {d["id"]: d["reason"] for d in proposed["dropped"]} == {
+        "chg_res": reason,
+        "chg_fact": "fact_without_source",
+    }
+
+
+def test_message_id_matching_two_local_emails_is_not_guessed(env):
+    _, _, _, path, _ = env
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO email_metadata(internal_id,message_id,subject,sync_status) "
+            "VALUES (7002,'m-7001@test','另一封','synced')"
+        )
+    proposed, _ = _propose_cited(env, "mailagent", "email", "m-7001@test")
+    assert [d["reason"] for d in proposed["dropped"]] == [
+        "resource_key_invalid", "fact_without_source",
+    ]
+
+
+def test_accept_side_does_not_rewrite_bare_ids():
+    with pytest.raises(ResourceProposalError):
+        normalize_new_resource(
+            {**NOTION_SPEC, "external_key": "2f1a4c9e00004b1e9a55abcdefabcdef"},
+            allowed_providers=frozenset({"notion"}),
+        )
 
 
 def test_web_provider_requires_absolute_url(env):

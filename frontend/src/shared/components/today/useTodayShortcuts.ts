@@ -21,8 +21,14 @@ interface Options {
   rootRef: RefObject<HTMLElement | null>
   /** 行 id 是不是待回邮件行。 */
   isReplyRow(rowId: string): boolean
-  /** 待回邮件行（整条线程）标为无需回复。 */
-  onReplyDismiss(rowId: string): void
+  /** 待回邮件行（整条线程）标记完成。 */
+  onReplyDone(rowId: string): void
+  /** 侧边正开着哪一行；没开是 null。 */
+  openRowId: string | null
+  /** 侧边里正在写回复：换行和标完成都先停用。 */
+  isWriting(): boolean
+  /** 焦点移到了这一行。 */
+  onMove(rowId: string): void
 }
 
 function rowsIn(root: HTMLElement): HTMLElement[] {
@@ -53,18 +59,20 @@ function currentIndex(root: HTMLElement, rows: readonly HTMLElement[]): number {
   )
 }
 
-/** 处理掉的行会从列表里消失，把焦点交给相邻的一行，连续处理不用重新定位。 */
+export function findTodayRow(root: HTMLElement | null, rowId: string): HTMLElement | undefined {
+  if (root === null) return undefined
+  return rowsIn(root).find((el) => el.getAttribute(TODAY_ROW_ATTR) === rowId)
+}
+
+/** 处理掉的行会从列表里消失，把焦点交给相邻的一行，连续处理不用重新定位。一行都不剩时交给页面。 */
 export function handOffRowFocus(root: HTMLElement | null, rowId: string): void {
   if (root === null) return
   const rows = rowsIn(root)
   const at = rows.findIndex((el) => el.getAttribute(TODAY_ROW_ATTR) === rowId)
-  if (at < 0) return
-  const neighbourId = (rows[at + 1] ?? rows[at - 1])?.getAttribute(TODAY_ROW_ATTR)
-  if (!neighbourId) return
+  const neighbour = at < 0 ? undefined : (rows[at + 1] ?? rows[at - 1])
+  const neighbourId = neighbour?.getAttribute(TODAY_ROW_ATTR) ?? ''
   requestAnimationFrame(() => {
-    rowsIn(root)
-      .find((el) => el.getAttribute(TODAY_ROW_ATTR) === neighbourId)
-      ?.focus()
+    ;(findTodayRow(root, neighbourId) ?? root).focus()
   })
 }
 
@@ -92,7 +100,14 @@ export function useTodayShortcuts(options: Options): void {
     if (root === null || isInsideOverlay(evt.target)) return false
     const rows = rowsIn(root)
     if (rows.length === 0) return false
-    const index = currentIndex(root, rows)
+    const { openRowId, isWriting, onMove } = latest.current
+    if (isWriting()) return false
+    let index = currentIndex(root, rows)
+    if (index < 0 && openRowId !== null) {
+      // 焦点在侧边里：方向键留给正文滚动，J / K 从正开着的那一行接着走。
+      if (evt.key.startsWith('Arrow') && document.activeElement !== document.body) return false
+      index = rows.findIndex((row) => row.getAttribute(TODAY_ROW_ATTR) === openRowId)
+    }
     const next =
       index < 0
         ? rows[delta > 0 ? 0 : rows.length - 1]
@@ -100,21 +115,23 @@ export function useTodayShortcuts(options: Options): void {
     evt.preventDefault()
     next.focus()
     next.scrollIntoView({ block: 'nearest' })
+    onMove(next.getAttribute(TODAY_ROW_ATTR) ?? '')
     return true
   }, [])
   const onDown = useCallback((evt: KeyboardEvent) => move(evt, 1), [move])
   const onUp = useCallback((evt: KeyboardEvent) => move(evt, -1), [move])
 
-  /** E 只作用于待回邮件行：「无需回复」（全应用动作表）。别的行按键留给别人。 */
+  /** E 只作用于待回邮件行：标记完成，和邮件页一样。焦点不在哪一行上时，作用于侧边里那封。别的
+   *  行按键留给别人。 */
   const onResolve = useCallback((evt: KeyboardEvent): boolean => {
-    const { rootRef, isReplyRow, onReplyDismiss } = latest.current
+    const { rootRef, isReplyRow, onReplyDone, openRowId, isWriting } = latest.current
     const root = rootRef.current
     // 按住不放会连发：处理完焦点就到了下一行，E 会一路处理下去。
-    if (root === null || evt.repeat || isInsideOverlay(evt.target)) return false
-    const rowId = focusedRow(root)?.getAttribute(TODAY_ROW_ATTR)
+    if (root === null || evt.repeat || isInsideOverlay(evt.target) || isWriting()) return false
+    const rowId = focusedRow(root)?.getAttribute(TODAY_ROW_ATTR) ?? openRowId
     if (!rowId || !isReplyRow(rowId)) return false
     evt.preventDefault()
-    onReplyDismiss(rowId)
+    onReplyDone(rowId)
     return true
   }, [])
 

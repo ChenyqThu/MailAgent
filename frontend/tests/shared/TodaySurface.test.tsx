@@ -27,14 +27,10 @@ import {
 
 import i18n from '../../src/shared/i18n'
 import { useToastStore } from '../../src/shared/state/toast'
-import { useActiveEmail } from '../../src/shared/state/active-email'
 import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
-import { useComposeStore } from '../../src/shared/state/compose'
 import { useTodaySection } from '../../src/shared/state/today-section'
 import { useCommandContext, type PaletteCommand } from '../../src/shared/state/command-context'
-import { useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import { useAIChatPanel } from '../../src/shared/state/ai-chat-panel'
-import { openObjectTab, saveObjectTabDraft } from '../../src/shared/state/tab-workspace-bridge'
 import { useMatterNavigation } from '../../src/shared/components/matters/navigation'
 import { __resetShortcutBus } from '../../src/shared/hooks/useShortcut'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
@@ -65,6 +61,9 @@ const {
   refetchDispatches,
   refetchAgenda,
   replyDismiss,
+  dismissFailure,
+  runNow,
+  emailFlag,
   fetchPendingApproval
 } = vi.hoisted(() => {
   const calls: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
@@ -100,6 +99,11 @@ const {
     refetchDispatches: vi.fn(),
     refetchAgenda: vi.fn(),
     replyDismiss: vi.fn(async (..._args: unknown[]) => ({ operationId: 'op-r' })),
+    dismissFailure: vi.fn(async (_source: string, _id: number, dismissed: boolean) => ({
+      dismissed
+    })),
+    runNow: vi.fn(async (..._args: unknown[]) => ({ status: 'queued', jobId: 9 })),
+    emailFlag: vi.fn(async (..._args: unknown[]) => ({})),
     fetchPendingApproval: vi.fn(async () => null)
   }
 })
@@ -115,8 +119,15 @@ vi.mock('@shared/hooks/useMailApi', () => ({
         if (state.reportsError) throw new Error('down')
         return { items: state.reports, total: state.reports.length }
       }),
+      runNow,
       getConfig: vi.fn(async () => [
-        { id: 'weekly-digest', type: 'custom', enabled: true, title: '周报 Agent' }
+        {
+          id: 'weekly-digest',
+          type: 'custom',
+          enabled: true,
+          title: '周报 Agent',
+          trigger: { v: 2, triggers: [{ kind: 'cron', cron: '0 9 * * 1', enabled: true }] }
+        }
       ])
     },
     today: {
@@ -125,8 +136,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
         return state.today
       }),
       dismiss: replyDismiss,
-      undo: vi.fn(async () => ({ operationId: 'op-r' }))
-    }
+      undo: vi.fn(async () => ({ operationId: 'op-r' })),
+      dismissFailure
+    },
+    email: { flag: emailFlag, listByThread: vi.fn(async () => []) }
   })
 }))
 
@@ -148,6 +161,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useMattersApi: () => mattersApi,
   globalAttentionKey: () => ['matters', 'attention', 'open'],
   matterAttentionKey: (id: string) => ['matters', 'attention', id],
+  liveItemDispatchesKey: () => ['matters', 'item-dispatches'],
   useLiveItemDispatches: () => ({
     data: state.dispatchesError ? undefined : { items: state.dispatches },
     isPending: false,
@@ -160,6 +174,16 @@ vi.mock('@shared/components/matters/hooks', () => ({
     isError: false,
     refetch: vi.fn()
   })
+}))
+
+// 侧边里的邮件详情在 TodayReader.test.tsx 里测，这里只看打开的是哪一封。
+vi.mock('@shared/components/email/EmailDetail', () => ({
+  EmailDetail: (props: { internalId: number; embed: { replyRequest: unknown } }) => (
+    <div data-testid="reader-mail">
+      {props.internalId}
+      {props.embed.replyRequest !== null && ' 直接回复'}
+    </div>
+  )
 }))
 
 // 今日页不该再碰审批探测：留着这个桩，断言它一次都没被调用。
@@ -327,6 +351,9 @@ beforeEach(async () => {
   refetchDispatches.mockClear()
   refetchAgenda.mockClear()
   replyDismiss.mockClear()
+  dismissFailure.mockClear()
+  runNow.mockClear()
+  emailFlag.mockClear()
   Object.values(mattersApi).forEach((fn) => vi.mocked(fn).mockClear())
   fetchPendingApproval.mockClear()
   fetchMock.mockReset()
@@ -480,7 +507,7 @@ describe('五节主区渲染', () => {
 
   test('失败的运行进「正在做」；等批准和已过期的运行不进任何一节', async () => {
     state.runs = [
-      run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 }),
+      run({ jobId: 5, state: 'failed', finishedAt: Date.now() / 1000 - 60 }),
       run({ jobId: 3, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 }),
       run({ jobId: 4, state: 'paused_expired', finishedAt: Date.now() / 1000 - 30, sessionId: 8 })
     ]
@@ -551,6 +578,53 @@ describe('正在做', () => {
     fireEvent.click(screen.getByText('把报价单发给财务'))
     await waitFor(() => expect(currentRouter?.state.location.pathname).toBe('/tasks'))
     expect(currentRouter?.state.location.search).toEqual({ item: 44 })
+  })
+
+  describe('需要留意', () => {
+    const button = (name: string): HTMLElement => screen.getByRole('button', { name })
+
+    test('没做成的运行：写明原因，「再运行一次」启动这个智能体', async () => {
+      state.runs = [run({ state: 'failed', error: 'E_WORKER_CRASH', sessionId: 9 })]
+      await renderLoaded()
+      const row = await screen.findByTestId('today-item')
+      expect(row.textContent).toContain(i18n.t('runErrors.E_WORKER_CRASH'))
+      fireEvent.click(button('再运行一次「周报 Agent」'))
+      await waitFor(() => expect(runNow).toHaveBeenCalledWith('weekly-digest', { type: 'custom' }))
+      // 按钮在行按钮外面，点它不打开执行记录。
+      expect(currentRouter?.state.location.pathname).toBe('/today')
+    })
+
+    test('忽略：行立刻消失，撤销后回来', async () => {
+      state.runs = [run({ jobId: 2, state: 'failed' })]
+      state.dispatches = [
+        dispatch({ id: 33, state: 'failed', item_title: '整理会议纪要', error: { code: 'x' } })
+      ]
+      dismissFailure.mockImplementation(async (source, _id, dismissed) => {
+        if (source === 'run') {
+          state.runs = [{ ...state.runs[0]!, dismissedAt: dismissed ? 1 : null }]
+        }
+        return { dismissed }
+      })
+      await renderLoaded()
+      await waitFor(() => expect(screen.getAllByTestId('today-item')).toHaveLength(2))
+
+      fireEvent.click(button('忽略「周报 Agent」'))
+      await waitFor(() => expect(screen.queryByText('周报 Agent')).toBeNull())
+      expect(dismissFailure).toHaveBeenLastCalledWith('run', 2, true)
+      expect(screen.getByText('整理会议纪要')).toBeTruthy()
+
+      const toast = await waitFor(() => {
+        const last = useToastStore.getState().items.at(-1)
+        expect(last?.title).toBe('已忽略「周报 Agent」')
+        return last!
+      })
+      act(() => useToastStore.getState().runAction(toast.id))
+      await waitFor(() => expect(screen.getByText('周报 Agent')).toBeTruthy())
+      expect(dismissFailure).toHaveBeenLastCalledWith('run', 2, false)
+
+      fireEvent.click(button('忽略「整理会议纪要」'))
+      await waitFor(() => expect(dismissFailure).toHaveBeenLastCalledWith('dispatch', 33, true))
+    })
   })
 
   test('正在跑的每秒走字，排队的写排了多久', async () => {
@@ -1031,7 +1105,6 @@ describe('待回复', () => {
 describe('跳转到具体对象', () => {
   beforeEach(() => {
     useCalendarFocus.setState({ pending: null })
-    useComposeStore.setState({ open: false, internalId: null })
   })
 
   test('点会议行 → 请求日历定位到那一场并打开详情', async () => {
@@ -1059,56 +1132,12 @@ describe('跳转到具体对象', () => {
     fireEvent.click(screen.getByText('没有 uid 的会'))
     expect(useCalendarFocus.getState().pending).toBeNull()
   })
-
-  test('「去回复」直接打开那封信的回复编辑器', async () => {
-    state.today = {
-      reply: [reply({ link: { kind: 'mail', internalId: 5001 } })],
-      nextHardPoint: null
-    }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.action.reply'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.action.reply')))
-    expect(useComposeStore.getState()).toMatchObject({
-      open: true,
-      internalId: 5001,
-      mode: 'reply'
-    })
-  })
-
-  test('点信的那一行只打开信，不进回复', async () => {
-    state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText('关于 6.5 版本兼容表')).toBeTruthy())
-    fireEvent.click(screen.getByText('关于 6.5 版本兼容表'))
-    expect(useActiveEmail.getState().activeInternalId).toBe(5001)
-    expect(useComposeStore.getState().open).toBe(false)
-  })
-
-  test('🔴 这封信已有写了一半的「回复全部」：「去回复」接着写它，不换成「回复」把它丢掉', async () => {
-    openObjectTab('email', 5001)
-    saveObjectTabDraft('email', 5001, {
-      kind: 'compose',
-      mode: 'reply-all',
-      to: ['a@corp.test'],
-      cc: [],
-      bcc: [],
-      subject: 'Re: 兼容表',
-      bodyHtml: '<p>写了一半</p>',
-      dirty: true
-    })
-    state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.action.reply'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.action.reply')))
-    expect(useComposeStore.getState()).toMatchObject({ internalId: 5001, mode: 'reply-all' })
-    useTabWorkspace.setState({ tabs: [] })
-  })
 })
 
 // ───────────── 键盘 ─────────────
 //
 // 单键只在今日页挂载、焦点不在输入框和弹层里时生效（D6）。行与行之间用 j/k 移动焦点，
-// 待回邮件行上 e 标为无需回复。焦点不在任何元素上时键归牌堆（见上面「键盘分流」），
+// 待回邮件行上 e 标记完成。焦点不在任何元素上时键归牌堆（见上面「键盘分流」），
 // 所以这里的用例都从一行开始。
 
 describe('键盘', () => {
@@ -1199,7 +1228,7 @@ describe('键盘', () => {
     expect(document.activeElement).toBe(rowButton('mail:3'))
   })
 
-  test('焦点在待回邮件行：e 标为无需回复（整条线程），焦点接到下一行；按住不放只处理一条', async () => {
+  test('焦点在待回邮件行：e 标记完成（整条线程），焦点接到下一行；按住不放只处理一条', async () => {
     state.today = {
       reply: [
         reply({ id: 'mail:1', link: { kind: 'mail', internalId: 1 } }),
@@ -1211,19 +1240,27 @@ describe('键盘', () => {
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
     rowButton('mail:1').focus()
     key(rowButton('mail:1'), { key: 'e' })
-    await waitFor(() => expect(replyDismiss).toHaveBeenCalledWith([1]))
+    await waitFor(() =>
+      expect(emailFlag).toHaveBeenCalledWith(1, {
+        isFlagged: false,
+        processingStatus: '已完成',
+        cascadeThread: true
+      })
+    )
+    expect(replyDismiss).toHaveBeenCalledWith([1])
     await waitFor(() => expect(document.activeElement).toBe(rowButton('mail:2')))
     key(rowButton('mail:2'), { key: 'e', repeat: true })
-    expect(replyDismiss).toHaveBeenCalledTimes(1)
+    expect(emailFlag).toHaveBeenCalledTimes(1)
   })
 
-  test('待回邮件的「无需回复」菜单项标出 E', async () => {
+  test('E 标在「已完成」上，「无需回复」不占键', async () => {
     state.today = { reply: [reply()], nextHardPoint: null }
     await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(1))
-    fireEvent.click(screen.getByRole('button', { name: '待回邮件操作' }))
-    const item = await screen.findByRole('menuitem', { name: /无需回复/ })
-    expect(item.querySelector('kbd')?.textContent).toBe('E')
+    const keyOf = (name: string): string | null =>
+      screen.getByRole('button', { name }).getAttribute('aria-keyshortcuts')
+    expect(keyOf('已完成')).toBe('E')
+    expect(keyOf('无需回复')).toBeNull()
   })
 
   test('🔴 「今天」不再有 Z、D；e 在别的行型上什么都不做', async () => {
@@ -1239,6 +1276,7 @@ describe('键盘', () => {
     expect(fireEvent.keyDown(mailRow, { key: 'z' })).toBe(true)
     expect(fireEvent.keyDown(mailRow, { key: 'd' })).toBe(true)
     expect(replyDismiss).not.toHaveBeenCalled()
+    expect(emailFlag).not.toHaveBeenCalled()
   })
 })
 
@@ -1351,11 +1389,11 @@ describe('⌘K 命令', () => {
     await waitFor(() => expect(byId('replyTo')).toBeDefined())
     const ids = todayCommands().map((command) => command.id)
     for (const id of ids) {
-      expect(['nextSection', 'replyDone', 'replyTo', 'retrySources']).toContain(id)
+      expect(['nextSection', 'replyDismiss', 'replyDone', 'replyTo', 'retrySources']).toContain(id)
     }
   })
 
-  test('焦点在待回邮件行上：有「回复」这一条，执行后打开那封信的回复编辑器', async () => {
+  test('焦点在待回邮件行上：有「回复」这一条，执行后在侧边打开那封信并直接回复', async () => {
     state.today = {
       reply: [reply({ link: { kind: 'mail', internalId: 5001 } })],
       nextHardPoint: null
@@ -1369,13 +1407,10 @@ describe('⌘K 命令', () => {
     await waitFor(() => expect(byId('replyTo')).toBeDefined())
     expect(byId('replyTo')!.label).toContain('关于 6.5 版本兼容表')
     expect(byId('replyDone')!.shortcut).toBe('todayResolve')
+    expect(byId('replyDismiss')!.shortcut).toBeUndefined()
     ;(document.activeElement as HTMLElement).blur()
     act(() => void byId('replyTo')!.run())
-    expect(useComposeStore.getState()).toMatchObject({
-      open: true,
-      internalId: 5001,
-      mode: 'reply'
-    })
+    expect((await screen.findByTestId('reader-mail')).textContent).toBe('5001 直接回复')
   })
 
   test('读失败时有「重新加载没读出来的分区」', async () => {

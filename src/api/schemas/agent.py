@@ -343,6 +343,7 @@ class AgentRunHistoryItemData(BaseModel):
     durationSeconds: Optional[float] = None
     triggerKind: Optional[str] = None
     triggerFiredAtIso: Optional[str] = None
+    dismissedAt: Optional[float] = None
     agentTitle: Optional[str] = None
     finalAnswer: Optional[str] = None
     finalAnswerTruncated: Optional[bool] = None

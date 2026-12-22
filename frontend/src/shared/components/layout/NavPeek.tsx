@@ -117,7 +117,7 @@ export function NavPeek({
   return (
     <div
       ref={rootRef}
-      className="nav-peek glass-pop"
+      className="nav-peek glass-pop outline-none"
       data-nav-peek={domain}
       data-open={entered ? 'true' : 'false'}
       role="dialog"

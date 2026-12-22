@@ -117,6 +117,7 @@ function OpenTask({
       busy={false}
       canceling={false}
       settling={false}
+      result={null}
       source={undefined}
       since={null}
       dragging={false}

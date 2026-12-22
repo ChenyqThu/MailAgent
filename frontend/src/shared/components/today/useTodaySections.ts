@@ -30,6 +30,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
 import { buildDoneRows, type TodayDoneRow } from './todayDoneRows'
+import { TODAY_REPLY_HIDE_SCOPE } from './replyHide'
 import type { TodayGroup, TodayRunItem } from './todayGroups'
 import type { TodayLooked, TodayMeetings } from './todayLooked'
 import {
@@ -40,6 +41,7 @@ import {
   type TodayNextRow,
   type TodaySectionItem
 } from './todaySections'
+import { withoutDismissed } from './useReplyDismiss'
 import { useTodayData } from './useTodayData'
 
 /** 报告一屏拉多少份。当天生成的报告个位数就到头了；再多也只是白拉。 */
@@ -122,14 +124,15 @@ export function useTodaySections(): TodaySectionsData {
   )
 
   const data = today.data ?? EMPTY_TODAY
+  const hiddenReplies = useDeferredHidden(TODAY_REPLY_HIDE_SCOPE)
   const reply = useMemo(() => {
     const teamsAttention =
       (data as TodayApiData & { teamsAttention?: TeamsAttentionItemDto[] }).teamsAttention ?? []
     return [
-      ...buildReplyItems(data.reply, t),
+      ...buildReplyItems(withoutDismissed(data.reply, [...hiddenReplies].map(Number)), t),
       ...buildTeamsAttentionReplyItems(teamsAttention, nowMs, t)
     ]
-  }, [data, nowMs, t])
+  }, [data, hiddenReplies, nowMs, t])
 
   // 建议卡（kind='start'）可以不理，不算「要拍板」（阶段 2 契约 9.3）；确认关闭卡同理
   // （阶段 6 契约 3.4）

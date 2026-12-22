@@ -5,14 +5,11 @@
 // 换状态时标记框的位置和大小不变，周围的布局不会抖。
 // 头像是上传图片时没有动作，忙的状态只靠旁边的文字，红点和感叹号照画。
 //
-// 循环：缺省（动效环境的 markLoop 为 claim）全页最多一个标记在循环，由 useMarkLoop 认领；
-// 没认领到的停在静帧。只有查看中、执行中、写稿中三个状态参与认领。
-// markLoop 为 manual（原型、演示页）时不认领：没有 still、没有减少动效、状态是那三个之一的标记都循环，
-// 「同一时刻只有一处在动」由调用方自己用 still 管。
+// 循环：查看中、执行中、写稿中的标记都在动，几件事同时在做就几个一起动（useMarkLoop）。
 // 其余状态的头像默认静态，显式传 alive 才动；still、减少动效时不动。
 //
 // 另有两个导出给头像不由这里画的位点（聊天的回合头像行）：MarkIndicator 只画指示层，
-// MarkLabelSwap 是换句的壳。那里的循环也用 useMarkLoop 认领。
+// MarkLabelSwap 是换句的壳。那里的循环也由 useMarkLoop 判断。
 
 import { memo, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useAnimationControls } from 'motion/react'
@@ -321,10 +318,9 @@ export function AssistantMark({
   const { look: ownLook, imageSrc } = assistantAppearance(useAssistantIdentity().avatar)
   const image = look ? undefined : imageSrc
   const shown = look ?? ownLook
-  // 图片没有动画，不去认领，免得把循环从正在动的标记手里拿走
   const loop = useMarkLoop(visual, still || image !== undefined)
 
-  // 查看中、执行中、写稿中只看有没有认领到循环，其余状态看 alive
+  // 查看中、执行中、写稿中看循环，其余状态看 alive
   const avatarAnimated = LOOP_STATES.has(visual) ? loop : alive && !still && !reduced
 
   return (

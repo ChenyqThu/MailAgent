@@ -39,7 +39,28 @@ export { CircleAlert, Globe, Loader2, TriangleAlert, X } from 'lucide-react'
 export { Check, ChevronDown, Flag, Paperclip, Pin } from 'lucide-react'
 // 联系人的性别标记，动态图标里没有。
 export { Mars, Venus } from 'lucide-react'
-// 写邮件的格式工具栏和表格菜单：动态图标里只有其中几枚，一排里有的动有的不动更乱，整组用静态的。
+// Teams 会话列表和消息里的头像图标，同样每一行都有。
+export { BookMarked, Calendar, Hash, Users } from 'lucide-react'
+// Teams 消息行和发送状态：同样每一行都有，一条消息的工具条就有七八枚。
+export {
+  Briefcase,
+  CheckCheck,
+  CircleHelp,
+  CirclePause,
+  Clock,
+  Copy,
+  CornerUpLeft,
+  ExternalLink,
+  FileText,
+  ImageOff,
+  MessageSquare,
+  Phone,
+  Reply,
+  ShieldAlert,
+  Sparkles,
+  Trash2
+} from 'lucide-react'
+// 写邮件、写 Teams 消息的格式工具栏和表格菜单：动态图标里只有其中几枚，一排里有的动有的不动更乱，整组用静态的。
 export {
   ALargeSmall,
   AlignVerticalSpaceAround,
@@ -53,6 +74,9 @@ export {
   Bold,
   Code,
   Columns3,
+  Eye,
+  EyeOff,
+  Heading2,
   Highlighter,
   ImagePlus,
   ImageUp,
@@ -64,6 +88,7 @@ export {
   PanelTop,
   Pilcrow,
   Redo2,
+  RemoveFormatting,
   Rows3,
   SquareCode,
   Strikethrough,

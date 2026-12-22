@@ -70,7 +70,12 @@ describe('useNotificationClickNavigation — matter 型', () => {
     handler!({ id: 7, payload: { link: { type: 'matter', publicId: 'm_7fa3' } } })
 
     expect(useMatterNavigation.getState().targetPublicId).toBe('m_7fa3')
+    expect(useMatterNavigation.getState().itemId).toBeNull()
     await waitFor(() => expect(router.state.location.pathname).toBe('/matters'))
+
+    // 助手做完一条任务的通知：带着任务编号打开，事项页据此展开那条任务。
+    handler!({ id: 8, payload: { link: { type: 'matter', publicId: 'm_7fa3', itemId: 12 } } })
+    expect(useMatterNavigation.getState().itemId).toBe(12)
   })
 
   // 10-28（davmail-self-reauth）：登录失效是 critical，会弹 macOS 系统通知 —— 用户多半从这里

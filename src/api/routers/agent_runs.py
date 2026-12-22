@@ -713,6 +713,8 @@ def _run_history_item(
         ),
         "triggerKind": trigger_kind,
         "triggerFiredAtIso": trigger_fired_at_iso,
+        # 用户在今日页「需要留意」里忽略过这次没做成的运行。
+        "dismissedAt": result.get("dismissed_at"),
     }
 
 

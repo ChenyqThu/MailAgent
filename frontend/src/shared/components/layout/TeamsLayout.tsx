@@ -1,9 +1,9 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, MessageSquareMore, Settings } from 'lucide-react'
 
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { ArrowLeftIcon, MessageSquareMoreIcon, SettingsIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
@@ -33,7 +33,7 @@ export function TeamsLayout(): React.ReactElement {
     return (
       <div className="flex flex-1 min-h-0 min-w-0 items-center justify-center p-6">
         <EmptyState
-          icon={<MessageSquareMore size={26} />}
+          icon={<MessageSquareMoreIcon size={24} active={false} />}
           title={t('teams.disabled.title')}
           hint={t('teams.disabled.hint')}
           action={
@@ -42,10 +42,9 @@ export function TeamsLayout(): React.ReactElement {
               variant="secondary"
               size="sm"
               onClick={() => void navigate({ to: '/settings', search: { tab: 'accounts' } })}
-              className="gap-1.5"
             >
-              <Settings size={14} />
-              <span>{t('teams.disabled.openSettings')}</span>
+              <SettingsIcon />
+              {t('teams.disabled.openSettings')}
             </Button>
           }
         />
@@ -80,16 +79,18 @@ export function TeamsLayout(): React.ReactElement {
           )}
         >
           {belowLg && selectedConversationId !== null && (
-            <div className="flex shrink-0 border-b border-ink-border px-2 py-1">
+            <div className="flex shrink-0 border-b px-2 py-1 [border-color:var(--hairline)]">
               <HoverTip asChild text={t('toolbar.backToList')}>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => selectConversation(null)}
                   aria-label={t('toolbar.backToList')}
-                  className="inline-flex size-8 items-center justify-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+                  className="text-ink-fg-2"
                 >
-                  <ArrowLeft size={16} strokeWidth={2} />
-                </button>
+                  <ArrowLeftIcon />
+                </Button>
               </HoverTip>
             </div>
           )}
@@ -103,7 +104,7 @@ export function TeamsLayout(): React.ReactElement {
           ) : (
             <div className="flex flex-1 items-center justify-center p-6">
               <EmptyState
-                icon={<MessageSquareMore size={24} />}
+                icon={<MessageSquareMoreIcon size={24} active={false} />}
                 title={t('teams.emptySelection.title')}
                 hint={t('teams.emptySelection.hint')}
               />

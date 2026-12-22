@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -261,8 +262,155 @@ def seed_teams(path: str, now: float) -> None:
                 content_text=lines[(q + ci) % len(lines)], normalizer_version=1, ingested_at_ms=now_ms,
                 reactions_json=json.dumps([{"key": "like", "count": 2}]) if q % 9 == 4 else None,
             )
+    seed_teams_states(db, path, now_ms, account, me)
     db.commit()
     db.close()
+
+
+def seed_teams_states(db: sqlite3.Connection, path: str, now_ms: int, account: str, me: str) -> None:
+    """各种会话状态，时间排在普通会话之后。待处理项会带出今日页和主导航的数字，改由 teams.spec 在浏览器里给。"""
+    media_root = Path(path).resolve().parent.parent / "teams_media"
+    minute = 60_000
+    everyone = {alias: (f"8:orgid:{alias}", name) for name, alias in PEOPLE} | {
+        "me": (me, "Me"), "bot": ("28:release-bot", "Build Bot"), "guest": ("8:live:guest", "Noor Haddad"),
+    }
+
+    def conversation(cid: str, kind: str, title: str, last: int | None, members: list[str], **extra: object) -> None:
+        values = {
+            "display_name": title, "topic": None if kind == "oneOnOne" else title, "member_count": len(members),
+            "roster_known": 1, "roster_verified_at_ms": now_ms, "sync_policy_effective": "full",
+            "last_message_id": last, "last_message_at_ms": last, "server_read_horizon_id": last,
+            "last_synced_at_ms": now_ms, "updated_at_ms": now_ms, **extra,
+        }
+        _insert(db, "teams_conversation", account_id=account, conversation_id=cid, chat_type=kind, **values)
+        for alias in members:
+            mri, name = everyone[alias]
+            _insert(
+                db, "teams_conversation_member", account_id=account, conversation_id=cid, mri=mri, display_name=name,
+                email=f"{alias}@example.com", is_external=int(alias == "guest"), is_bot=int(alias == "bot"),
+                resolved_at_ms=now_ms,
+            )
+
+    def message(cid: str, at: int, sender: str, text: str, html: str | None = None, files: list[tuple] | None = None, mentions: list[str] | None = None, **extra: object) -> int:
+        mri, name = everyone[sender]
+        values = {"kind": "user", "message_type": "RichText/Html", "sender_mri": mri, "sender_name": name, **extra}
+        row = _insert(
+            db, "teams_message", account_id=account, conversation_id=cid, message_id=at, version=at, sent_at_ms=at,
+            is_from_me=int(sender == "me"), content_text=text, has_attachments=int(bool(files)),
+            mentions_me=int("me" in (mentions or [])), normalizer_version=1, ingested_at_ms=now_ms, **values,
+        )
+        if html:
+            _insert(db, "teams_message_raw", message_rowid=row, content_html=html)
+        for ordinal, alias in enumerate(mentions or []):
+            _insert(db, "teams_message_mention", message_rowid=row, ordinal=ordinal, mention_type="person", target_mri=everyone[alias][0], display_text=everyone[alias][1])
+        for ordinal, (kind, filename, mime, size, state) in enumerate(files or []):
+            cached = None
+            if state == "cached":
+                cached = f"seed/{row}-{ordinal}.png"
+                (media_root / "seed").mkdir(parents=True, exist_ok=True)
+                (media_root / cached).write_bytes(_png(360, 200, (150, 172, 190)))
+            _insert(db, "teams_attachment", message_rowid=row, ordinal=ordinal, kind=kind, name=filename, mime=mime, size_bytes=size, remote_ref_json="{}", cache_state=state, cache_path=cached)
+        return at
+
+    def outbound(oid: str, cid: str, at: int, status: str, body: str, **extra: object) -> None:
+        values = {"origin": "user", **extra}
+        _insert(db, "teams_outbound", outbound_id=oid, client_message_id=f"client-{oid}", account_id=account, conversation_id=cid, status=status, body_markdown=body, created_at_ms=at, updated_at_ms=at, **values)
+
+    # 头像图片只有一个人有，其余人走首字母。文件名和内容按 src/api/routers/teams.py 的头像缓存。
+    photo = media_root / "avatars" / hashlib.sha256(b"user:8:orgid:grace.osei").hexdigest()[:32]
+    photo.parent.mkdir(parents=True, exist_ok=True)
+    photo.with_suffix(".img").write_bytes(_png(96, 96, (118, 140, 128)))
+    photo.with_suffix(".json").write_text(json.dumps({"status": "ok", "mime": "image/png", "fetched_at_ms": now_ms}))
+
+    # 群聊：引用、图片和文件、提及、机器人、重要、已编辑、已删除、系统事件、建议草稿、摘要。
+    room = "19:room@thread.v2"
+    end = now_ms - 18 * 60 * minute
+    conversation(
+        room, "group", "Release room", end, ["grace.osei", "hiro.tanaka", "jonas.weber", "me", "bot", "guest"],
+        has_external_members=1, server_read_horizon_id=end - 25 * minute, composer_draft="Draft: I can take the changelog, ",
+    )
+    _insert(db, "teams_sync_state", key=f"watch.{account}.{room}", value="1", updated_at_ms=now_ms)
+    message(room, end - 150 * minute, "hiro.tanaka", "Hiro Tanaka added Noor Haddad", kind="system")
+    message(room, end - 149 * minute, "hiro.tanaka", "Hiro Tanaka changed the group name", kind="system")
+    message(
+        room, end - 140 * minute, "grace.osei", "Plan for this week: freeze on Thursday, then two rounds of checks.",
+        "<p>Plan for this week:</p><ul><li>Freeze on <b>Thursday</b></li><li>Two rounds of checks</li></ul><p>Details are in <a href=\"https://docs.example.com/plan\">the plan</a>. Run <code>make verify</code> first.</p><pre><code>make verify\nmake package</code></pre>",
+        importance="high", reactions_json=json.dumps([{"key": "like", "count": 3}, {"key": "heart", "count": 1}]),
+    )
+    asked = message(room, end - 120 * minute, "jonas.weber", "Here are the latest screens and the budget sheet.", files=[("image", "screens.png", "image/png", 48_200, "cached"), ("file", "budget-2026.xlsx", None, 18_400, "remote"), ("file", "old-export.zip", None, 9_000, "gone")])
+    message(room, end - 118 * minute, "jonas.weber", "Second one follows tomorrow.")
+    message(room, end - 100 * minute, "me", "Thanks. The second screen looks right to me.", quoted_message_id=asked, quoted_preview="Jonas Weber: Here are the latest screens and the budget sheet.")
+    message(room, end - 99 * minute, "me", "I will check the numbers tonight.", edited_at_ms=end - 98 * minute)
+    message(room, end - 80 * minute, "bot", "Nightly package 418 finished without errors.", kind="bot")
+    message(room, end - 60 * minute, "hiro.tanaka", "", deleted_at_ms=end - 59 * minute)
+    message(room, end - 50 * minute, "hiro.tanaka", "Call ended after 12 minutes", kind="call")
+    first = message(room, end - 20 * minute, "grace.osei", "Me could you confirm the freeze time before noon?", "<p><at id=\"0\">Me</at> could you confirm the freeze time before noon?</p>", mentions=["me"])
+    message(room, end - 10 * minute, "guest", "这边的翻译稿周四上午能给到，包含首页、帮助中心和更新说明三部分。如果时间有变化我会提前一天在群里说，麻烦大家先按这个时间排后面的检查。")
+    message(room, end, "jonas.weber", "Sounds like a plan 👍")
+    proposal = {"origin": "agent", "origin_run_id": "run-1"}
+    outbound("p1", room, end + minute, "proposed", "The freeze starts Thursday at 18:00. I will post a reminder that morning.", quoted_message_id=first, **proposal)
+    outbound("p2", room, end + 2 * minute, "proposed", "The checklist is here: https://docs.example.com/checklist", read_sources_json=json.dumps(["19:conv1@thread.v2"]), attachments_json=json.dumps([{"stageId": "st1", "filename": "checklist.pdf", "size": 20_480, "mime": "application/pdf"}]), **proposal)
+    for kind, summary in (("unread", "Grace 在问冻结时间，需要中午前答复；翻译稿周四上午给到。"), ("today", "本周四冻结，之后做两轮检查。预算表和界面截图已经发到群里。")):
+        _insert(
+            db, "teams_digest", account_id=account, conversation_id=room, digest_kind=kind, first_message_id=asked, last_message_id=end,
+            member_message_ids_json=json.dumps([asked, first, end]), segmenter_version=1, status="closed", ai_summary=summary,
+            ai_topics_json=json.dumps([{"title": "冻结时间", "summary": "周四 18:00，等确认"}, {"title": "翻译", "summary": "周四上午交付三部分"}]),
+            citations_json=json.dumps([{"messageId": first, "senderName": "Grace Osei"}, {"messageId": end - 10 * minute, "senderName": "Noor Haddad"}]),
+            created_at_ms=now_ms, updated_at_ms=now_ms,
+        )
+
+    # 频道：带标题的主帖和回复。
+    road = "19:roadmap@thread.tacv2"
+    end = now_ms - 20 * 60 * minute
+    channel = {"team_name": "Product", "team_id": "tm1"}
+    conversation(road, "channel", "Product roadmap", end, ["ada.lin", "ben.ortiz", "me"], server_read_horizon_id=end - 40 * minute, **channel)
+    root = message(road, end - 90 * minute, "ada.lin", "The draft for the next quarter is ready. Please add comments by Friday.", subject="Next quarter draft", reactions_json=json.dumps([{"key": "like", "count": 4}]))
+    message(road, end - 70 * minute, "ben.ortiz", "I added two notes about the import flow.", thread_root_id=root)
+    message(road, end - 65 * minute, "me", "Replied to both.", thread_root_id=root)
+    message(road, end - 60 * minute, "me", "Office hours move to Wednesday this week.", subject="Office hours")
+    message(road, end, "ben.ortiz", "Build Bot now posts the daily summary here.", subject="Daily summary", files=[("image", "summary.png", "image/png", 22_000, "cached")])
+    conversation("19:announce@thread.tacv2", "channel", "Announcements", end - 30 * minute, ["ada.lin", "me"], sync_policy_effective="mentions_only", **channel)
+    message("19:announce@thread.tacv2", end - 30 * minute, "ada.lin", "The office is closed on Monday.")
+
+    # 会议：关联日程和逐字稿。
+    meeting = "19:meeting_labtour@thread.v2"
+    end = now_ms - 45 * 60 * minute
+    conversation(meeting, "meeting", "Lab tour", end, ["ada.lin", "hiro.tanaka", "me"])
+    message(meeting, end - 65 * minute, "ada.lin", "Meeting started", kind="call")
+    message(meeting, end - 30 * minute, "hiro.tanaka", "I put the seating plan on the shared drive.")
+    message(meeting, end, "me", "Thanks everyone, notes will follow.")
+    _insert(db, "teams_meeting_link", ical_uid="ev7@example.com", thread_id=meeting, link_source="manual", access_status="ok", linked_at_ms=now_ms)
+    talk = [
+        ("Ada Lin", "Let's start with the new bench area."), ("Hiro Tanaka", "Power is ready, network comes next week."),
+        ("Ada Lin", "Good. Then the visitors can come in on the second day."), ("", "Can you hear me now?"),
+        ("Hiro Tanaka", "Yes. I will send the list of open items after this."),
+    ]
+    transcript = _insert(db, "teams_transcript", account_id=account, thread_id=meeting, recording_start_ms=end - 60 * minute, recording_end_ms=end, meeting_title="Lab tour", source="ams_vtt", speakers_json=json.dumps(["Ada Lin", "Hiro Tanaka"]), entry_count=len(talk), ingested_at_ms=now_ms)
+    for ordinal, (speaker, text) in enumerate(talk):
+        _insert(db, "teams_transcript_entry", transcript_id=transcript, ordinal=ordinal, start_offset_ms=ordinal * 47_000, end_offset_ms=ordinal * 47_000 + 9_000, speaker_name=speaker, text=text)
+
+    # 单聊：发送队列的五种状态。
+    direct = "19:kira_me@unq.gbl.spaces"
+    end = now_ms - 50 * 60 * minute
+    conversation(direct, "oneOnOne", "Kira Vance", end, ["kira.vance", "me"])
+    message(direct, end - minute, "kira.vance", "Did the invoice go out?")
+    message(direct, end, "me", "Checking now.")
+    outbound("o1", direct, now_ms - 5 * minute, "failed", "It went out this morning.", error_code="UPSTREAM_ERROR", error_message="Teams did not accept the message")
+    outbound("o2", direct, now_ms - 4 * minute, "unknown", "The number is 2041.")
+    outbound("o3", direct, now_ms - 3 * minute, "sending", "Payment is due in 30 days.")
+    outbound("o4", direct, now_ms + minute - 3_000, "queued", "I will attach the PDF as well.", send_at_ms=now_ms + minute + 7_000, quoted_message_id=end - minute, mentions_json=json.dumps([{"mri": "8:orgid:kira.vance", "displayName": "Kira Vance"}]), attachments_json=json.dumps([{"stageId": "st2", "filename": "invoice-2041.pdf", "size": 20_480, "mime": "application/pdf"}]))
+
+    # 长名字、部分同步、没有消息、没有权限、个人备忘。
+    end = now_ms - 60 * 60 * minute
+    long_title = "Spring release planning and cross-team dependency review with regional partners"
+    conversation("19:longname@thread.v2", "group", long_title, end, ["ada.lin", "ben.ortiz", "chloe.park", "me"], sync_policy_effective="metadata_only")
+    message("19:longname@thread.v2", end - minute, "chloe.park", "https://docs.example.com/planning/" + "section-" * 24 + "end")
+    message("19:longname@thread.v2", end, "me", "This one is long on purpose. " * 12)
+    conversation("19:quiet@thread.v2", "group", "Quiet corner", None, ["ada.lin", "ben.ortiz", "me"], sync_policy_effective="mentions_only")
+    conversation("19:partner@thread.v2", "meeting", "Partner briefing", end - 60 * minute, ["guest", "me"], has_external_members=1, access_status="forbidden")
+    message("19:partner@thread.v2", end - 60 * minute, "guest", "Agenda is attached to the invite.")
+    conversation("48:notes", "notes", "Notes", end - 90 * minute, ["me"])
+    message("48:notes", end - 90 * minute, "me", "Ask about the badge reader.")
 
 
 def seed_matters(db_path: str, now: float) -> None:

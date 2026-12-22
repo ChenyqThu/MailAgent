@@ -17,6 +17,7 @@
       "mail": "邮件",
       "teams": "Teams",
       "matter": "事项",
+      "task": "任务",
       "file": "文件",
       "person": "联系人",
       "chat": "AI 对话"
@@ -25,6 +26,7 @@
       "mail": "打开邮件",
       "teams": "打开对话",
       "matter": "打开事项",
+      "task": "打开任务",
       "file": "打开文件",
       "person": "打开联系人",
       "chat": "打开对话"

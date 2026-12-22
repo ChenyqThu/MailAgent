@@ -1,0 +1,88 @@
+{
+  "Teams 对话证据 / banner": [
+    "button「关闭」",
+    "button「3 位成员」",
+    "button「重新加载」",
+    "button「搜索本会话消息」",
+    "button「会话成员」",
+    "button「同步已读」",
+    "button「在 Teams 打开」",
+    "button「在 Teams 标签页打开」",
+    "button「会话洞察」"
+  ],
+  "Teams 对话证据 / 会话洞察与事项": [
+    "button「关闭」",
+    "button「交给 Agent 处理」",
+    "button「关联到事项」",
+    "button「关注此群聊」",
+    "button「摘要模型设置」",
+    "button「开启未读对话摘要」"
+  ],
+  "〈日程〉 / Teams 对话证据": [
+    "button「在日历中查看」",
+    "button「查看逐字稿」",
+    "button「引用回复」",
+    "button「复制消息」",
+    "button「用 AI 拟定回复」",
+    "button「新建事项」",
+    "button「关联到已有事项」",
+    "button「在 Teams 中打开此消息」",
+    "button「撤回消息」",
+    "textbox「撰写 Teams 消息」",
+    "button「格式工具栏」",
+    "button「表情符号」",
+    "button「添加附件或图片」",
+    "button「从资料库选附件」",
+    "button「插入 @ 提及」",
+    "button「发送」 [不可用]"
+  ],
+  "〈日程行〉内": [
+    "button「加入会议」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 日历源": [
+    "checkbox「邮箱日历 各账户 + 团队共享」 [已选]",
+    "checkbox「Calendar」 [已选]",
+    "checkbox「Team」 [已选]",
+    "checkbox「事项日历 截止日 + 行动项排期」 [已选]",
+    "checkbox「〈事项〉」 [已选]",
+    "checkbox「〈任务〉」 [已选]",
+    "checkbox「〈事项内容〉」 [已选]",
+    "checkbox「Agent 日历 Agent 排程」 [已选]"
+  ],
+  "日历": [
+    "button「今天」 快捷键 T",
+    "button「周」",
+    "button「上一段」",
+    "button「下一段」",
+    "button「3/16 – 3/22」",
+    "button「全部日历」",
+    "button「同步」 快捷键 Meta+R",
+    "button「日程状态图例」",
+    "button「更多」",
+    "button「新建日程」 快捷键 N",
+    "button「〈日程行〉」",
+    "button「〈事项行〉」",
+    "button「〈事项内容行〉」",
+    "button「〈任务行〉」",
+    "button「同步详情」",
+    "button「关闭」"
+  ],
+  "日历 / 〈日程〉": [
+    "button「关闭」 快捷键 Escape",
+    "button「打开会议聊天」",
+    "button「解除关联」",
+    "button「获取逐字稿」",
+    "button「查看逐字稿」",
+    "button「关闭」",
+    "button「接受」 快捷键 Y",
+    "button「暂定」 快捷键 U",
+    "button「拒绝」 快捷键 X",
+    "button「编辑」 [不可用]",
+    "button「删除」 [不可用]",
+    "button「AI 跟进这场会」",
+    "button「技术详情」"
+  ]
+}

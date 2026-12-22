@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { SearchHit } from '@shared/api/types'
-import type { SearchMailItem, SearchSegment } from '@shared/api/types/search'
+import type { SearchMailItem } from '@shared/api/types/search'
 import { runGatewaySearchAgent } from '@shared/assistant/searchAgentClient'
 import { aiSearchErrorCode } from '@shared/components/command/aiSearchError'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -12,6 +12,8 @@ import { parseSender } from '@shared/lib/mail_parse'
 import { useMailbox } from '@shared/state/mailbox'
 import { rememberSearch, type SearchSession } from '@shared/state/search-session'
 import { toastSuccess } from '@shared/state/toast'
+
+import { markedSegments } from './searchText'
 
 export function useSearchAi(session: SearchSession): () => Promise<void> {
   const { t } = useTranslation()
@@ -47,14 +49,6 @@ export function useSearchAi(session: SearchSession): () => Promise<void> {
       updateAi(signal, { status: 'error', code: aiSearchErrorCode(err) })
     }
   }, [api, session, t])
-}
-
-/** 后端的片段里命中词包在 `<mark>` 里，其余是纯文本。 */
-function markedSegments(html: string | null | undefined): SearchSegment[] {
-  return (html ?? '')
-    .split(/<mark>(.*?)<\/mark>/s)
-    .map((text, i) => (i % 2 ? { t: text, hit: true } : { t: text }))
-    .filter((part) => part.t !== '')
 }
 
 /** AI 引用的邮件，用和搜索结果同样的行显示。 */

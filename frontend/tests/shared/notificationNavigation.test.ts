@@ -99,6 +99,17 @@ describe('resolveNotificationLink — 真实信源形状', () => {
     })
   })
 
+  it('任务的消息：matter 型带 itemId；itemId 不是正整数时只认事项', () => {
+    expect(
+      resolveNotificationLink({ link: { type: 'matter', publicId: 'm_7fa3', itemId: 12 } })
+    ).toEqual({ type: 'matter', publicId: 'm_7fa3', itemId: 12 })
+    for (const itemId of [0, -1, '12', null]) {
+      expect(
+        resolveNotificationLink({ link: { type: 'matter', publicId: 'm_7fa3', itemId } })
+      ).toEqual({ type: 'matter', publicId: 'm_7fa3' })
+    }
+  })
+
   it('应用更新就绪：updater_restart 无参数型', () => {
     expect(resolveNotificationLink({ link: { type: 'updater_restart' } })).toEqual({
       type: 'updater_restart'

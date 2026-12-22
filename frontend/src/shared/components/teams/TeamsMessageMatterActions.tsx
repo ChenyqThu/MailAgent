@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Check, Link2, Loader2, Search } from 'lucide-react'
 
 import type { TeamsConversationMemberDto } from '@shared/api/teams'
 import type { Matter, MatterCreateInput, MatterDuplicateCandidate } from '@shared/api/types/matter'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Check, Link2, Loader2 } from '@shared/components/icons'
 import { MatterCreateDialog } from '@shared/components/matters/MatterCreateDialog'
 import { useMattersApi } from '@shared/components/matters/hooks'
 import {
@@ -24,12 +24,15 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { ListRow } from '@shared/components/ui/ListRow'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useToastStore } from '@shared/state/toast'
 
+import { TeamsSearchInput } from './TeamsSearchInput'
 import { cleanTeamsHumanLabel, useOptionalNavigate } from './teamsMessageHelpers'
 
 export interface TeamsMatterActionTarget {
@@ -325,21 +328,16 @@ function LinkExistingBody({
 
   return (
     <div className="space-y-2.5">
-      <label className="flex h-8 items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5">
-        <Search size={13} aria-hidden="true" className="shrink-0 text-ink-fg-3" />
-        <input
-          data-autofocus
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t('teams.matterLink.searchPlaceholder')}
-          className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg outline-none placeholder:text-ink-fg-3"
-        />
-      </label>
+      <TeamsSearchInput
+        data-autofocus
+        value={search}
+        onValueChange={setSearch}
+        placeholder={t('teams.matterLink.searchPlaceholder')}
+      />
 
       {mattersQ.isPending ? (
         <div className="flex justify-center py-6">
-          <Loader2 size={14} className="animate-spin text-ink-fg-3" />
+          <Loader2 size={16} className="animate-spin text-ink-fg-2" aria-hidden="true" />
         </div>
       ) : mattersQ.isError ? (
         <QueryErrorState
@@ -348,44 +346,37 @@ function LinkExistingBody({
           onRetry={() => void mattersQ.refetch()}
         />
       ) : candidates.length === 0 ? (
-        <p className="py-6 text-center text-aux text-ink-fg-3">{t('teams.matterLink.empty')}</p>
+        <p className="py-6 text-center text-aux text-ink-fg-2">{t('teams.matterLink.empty')}</p>
       ) : (
-        <div className="max-h-64 space-y-1 overflow-y-auto scrollbar-thin">
+        <div className="-mx-2 max-h-64 overflow-y-auto scrollbar-thin">
           {candidates.map((matter) => {
             const isLinked = linkedIds.has(matter.public_id)
             const isLinkingThis =
               linkMutation.isPending && linkMutation.variables?.public_id === matter.public_id
             return (
-              <div
+              <ListRow
                 key={matter.public_id}
-                className="flex items-center justify-between gap-2 rounded-[var(--r-ctl)] px-2.5 py-2 hover:bg-ink-3"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="shrink-0 rounded-full bg-ink-4 px-1.5 py-0.5 text-aux text-ink-fg-2">
-                    {enumLabel(t, 'matters.status', matter.status, { onUnknown: 'generic' }).text}
-                  </span>
-                  <span className="min-w-0 truncate text-aux text-ink-fg">{matter.title}</span>
-                </div>
-                {isLinked ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded bg-ok/15 px-1.5 py-0.5 text-aux text-ok">
-                    <Check size={11} aria-hidden="true" />
-                    <span>{t('teams.matterLink.linkedBadge')}</span>
-                  </span>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    data-testid="teams-link-existing-matter-submit"
-                    pending={isLinkingThis}
-                    onClick={() => linkMutation.mutate(matter)}
-                    className="h-6 shrink-0 gap-1 px-2 text-aux"
-                  >
-                    <Link2 size={11} aria-hidden="true" />
-                    <span>{t('teams.matterLink.linkAction')}</span>
-                  </Button>
-                )}
-              </div>
+                className="px-2 py-1.5"
+                title={matter.title}
+                meta={enumLabel(t, 'matters.status', matter.status, { onUnknown: 'generic' }).text}
+                trailing={
+                  isLinked ? (
+                    <StatusText icon={<Check />}>{t('teams.matterLink.linkedBadge')}</StatusText>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="teams-link-existing-matter-submit"
+                      pending={isLinkingThis}
+                      onClick={() => linkMutation.mutate(matter)}
+                    >
+                      <Link2 aria-hidden="true" />
+                      {t('teams.matterLink.linkAction')}
+                    </Button>
+                  )
+                }
+              />
             )
           })}
         </div>

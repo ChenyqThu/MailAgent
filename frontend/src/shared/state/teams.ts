@@ -172,12 +172,6 @@ export const useTeamsWorkspace = create<TeamsWorkspaceState>((set, get) => ({
   clearFocusMessage: () => set({ focusMessageId: null })
 }))
 
-export const failedTeamsAvatarUrls = new Set<string>()
-
-export function resetFailedTeamsAvatarCache(): void {
-  failedTeamsAvatarUrls.clear()
-}
-
 export function resetTeamsWorkspace(): void {
   useTeamsWorkspace.setState({
     filter: 'all',

@@ -5,9 +5,11 @@
     "button「重试」",
     "button「〈邮件主题行〉」",
     "button「去回复」",
-    "button「待回邮件操作」",
+    "button「已完成」 快捷键 E",
+    "button「无需回复」",
     "button「2 封待回邮件」",
     "button「〈任务行〉」",
+    "button「忽略「〈任务〉」」",
     "button「今天 4 件」",
     "button「〈日程行〉」"
   ],

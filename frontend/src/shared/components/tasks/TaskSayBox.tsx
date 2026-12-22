@@ -8,18 +8,21 @@ import { ArrowUpIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useDraft } from '@shared/hooks/useDraft'
+import { recomputeObjectTabLock } from '@shared/state/tab-workspace-bridge'
+import { taskSayDraftKey } from '@shared/state/task-drafts'
 
 import { isEnterKey, isEscapeKey } from '../matters/matterKeys'
 import { sayToAssistant } from './sayToAssistant'
 
 export function TaskSayBox({ task }: { task: MatterTask }): React.ReactElement {
   const { t } = useTranslation()
-  const { draft: kept, save, clear } = useDraft<string>(`tasks:say:${task.id}`)
+  const { draft: kept, save, clear } = useDraft<string>(taskSayDraftKey(task.id))
   const [text, setText] = useState(() => kept ?? '')
   useEffect(() => {
     if (text) save(text)
     else clear()
-  }, [clear, save, text])
+    recomputeObjectTabLock('task', task.id)
+  }, [clear, save, task.id, text])
 
   const send = (): void => {
     const next = text.trim()

@@ -392,7 +392,7 @@ describe('Teams M6 UI deliverables', () => {
     expect(aside.className).toContain('border-[var(--hairline)]')
 
     const searchInput = screen.getByPlaceholderText('搜索本地 Teams 消息…')
-    expect(searchInput.className).toContain('bg-ink-2')
+    expect(searchInput.className).toContain('input-surface')
     expect(searchInput.className).toContain('border-ink-border')
   })
 

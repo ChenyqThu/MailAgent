@@ -5,6 +5,9 @@
     "button「Product / 〈会话〉 2 全量同步」",
     "button「已关注」",
     "button「Product / 〈会话〉 6 全量同步」",
-    "button「Product / 〈会话〉 10 全量同步」"
+    "button「Product / 〈会话〉 10 全量同步」",
+    "button「Product / 〈会话〉 全量同步」",
+    "button「Product / 〈会话〉 仅同步提及」",
+    "button「关注（全量同步）」"
   ]
 }

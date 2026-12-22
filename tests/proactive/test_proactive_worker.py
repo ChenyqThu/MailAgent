@@ -659,6 +659,9 @@ async def test_due_within_two_hours_once_per_due_time(env):
     assert (run["output"]["rule"], run["output"]["dedupe_key"]) == ("due_2h", key)
     [note] = _notifications(env)
     assert note["title"] == "「提交比价表」两小时内到期"
+    assert json.loads(note["payload_json"])["link"] == {
+        "type": "matter", "publicId": env.p1["public_id"], "itemId": item["id"],
+    }
 
 
 @pytest.mark.asyncio

@@ -1,25 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Briefcase,
-  Check,
-  CheckCheck,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  CornerUpLeft,
-  ExternalLink,
-  FileText,
-  ImageOff,
-  Link2,
-  MessageSquare,
-  Phone,
-  Reply,
-  Sparkles,
-  Trash2,
-  Wand2
-} from 'lucide-react'
 
 import {
   resolveTeamsMediaUrl,
@@ -27,19 +8,40 @@ import {
   type TeamsMessageDto,
   type TeamsMessageLayout
 } from '@shared/api/teams'
-import { HoverTip } from '@shared/components/ui/HoverTip'
+import {
+  Briefcase,
+  Check,
+  Copy,
+  CornerUpLeft,
+  ExternalLink,
+  FileText,
+  ImageOff,
+  Link2,
+  Phone,
+  Reply,
+  Sparkles,
+  Trash2
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { toastSuccess } from '@shared/state/toast'
 
 import { TeamsAvatar } from './TeamsAvatar'
+import { TeamsIconButton } from './TeamsIconButton'
 import {
   TeamsCreateMatterFromMessageDialog,
   TeamsLinkMessageToMatterDialog,
   type TeamsMatterActionTarget
 } from './TeamsMessageMatterActions'
 import {
+  TEAMS_BUBBLE_MINE,
+  TEAMS_BUBBLE_THEIRS,
   TEAMS_RICH_HTML_CLASS,
   cleanTeamsHumanLabel,
   formatTeamsTimeShort,
@@ -48,6 +50,11 @@ import {
   renderTeamsMarkdownToHtml,
   sanitizeTeamsHtml
 } from './teamsMessageHelpers'
+
+const TOOL_BUTTON = 'size-6 rounded-[var(--r-tag)] [&_svg]:size-3.5'
+/** 附件旁边的小按钮，和附件标签同高。 */
+const ATTACHMENT_BUTTON = 'h-6 rounded-[var(--r-tag)] px-1.5 font-normal text-ink-fg-2'
+const REPLIES_BUTTON = '-ml-1.5 h-6 px-1.5 text-ink-fg-2'
 
 function InLibraryBadge({
   libraryFileId,
@@ -70,15 +77,17 @@ function InLibraryBadge({
   }
 
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       data-testid="teams-att-open-library-btn"
       onClick={handleOpen}
-      className="inline-flex items-center gap-1 rounded bg-ok/15 px-1.5 py-0.5 text-aux text-ok transition-colors hover:bg-ok/25"
+      className={ATTACHMENT_BUTTON}
     >
-      <Check size={11} aria-hidden="true" />
-      <span>{t('teams.attachment.inLibrary')}</span>
-    </button>
+      <Check aria-hidden="true" />
+      {t('teams.attachment.inLibrary')}
+    </Button>
   )
 }
 
@@ -95,23 +104,19 @@ function TeamsLazyImage({
   const [failed, setFailed] = useState(false)
 
   if (attachment.cacheState === 'gone' || failed) {
-    return (
-      <div className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-ink-border bg-ink-2/60 px-2.5 py-1.5 text-aux text-ink-fg-3">
-        <ImageOff size={13} aria-hidden="true" />
-        <span>{t('teams.message.mediaGone')}</span>
-      </div>
-    )
+    return <StatusText icon={<ImageOff />}>{t('teams.message.mediaGone')}</StatusText>
   }
 
   const src = resolveTeamsMediaUrl(attachment.mediaUrl, attachment.id)
   const alt = attachment.name ?? t('teams.message.imageAlt')
   return (
     <div className="inline-flex flex-col items-start gap-1">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         data-testid="teams-img-preview-btn"
         onClick={() => onPreviewImage?.(src, alt)}
-        className="block max-w-sm cursor-zoom-in overflow-hidden rounded-md border border-ink-border bg-ink-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-coral"
+        className="block h-auto max-w-sm cursor-zoom-in overflow-hidden p-0"
       >
         <img
           src={src}
@@ -120,7 +125,7 @@ function TeamsLazyImage({
           onError={() => setFailed(true)}
           className="max-h-72 w-auto object-contain"
         />
-      </button>
+      </Button>
       {attachment.libraryFileId != null && (
         <InLibraryBadge
           libraryFileId={String(attachment.libraryFileId)}
@@ -146,33 +151,29 @@ function TeamsAttachmentChip({
     onUnknown: 'generic'
   })
   return (
-    <div
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border px-2.5 py-1 text-aux',
-        isGone
-          ? 'border-dashed border-ink-border text-ink-fg-3'
-          : 'border-ink-border bg-ink-2 text-ink-fg-1'
-      )}
-    >
-      <FileText size={12} className="shrink-0 text-ink-fg-3" aria-hidden="true" />
-      <span className="max-w-[200px] truncate">{attachment.name ?? kindLabel.text}</span>
+    <div className="inline-flex min-w-0 max-w-full items-center gap-0.5">
+      <Chip leading={<FileText />} className="max-w-[240px]">
+        {attachment.name ?? kindLabel.text}
+      </Chip>
       {isGone ? (
-        <span className="text-ink-fg-3">({t('teams.message.mediaGone')})</span>
+        <span className="px-1.5 text-aux text-ink-fg-2">{t('teams.message.mediaGone')}</span>
       ) : attachment.libraryFileId != null ? (
         <InLibraryBadge
           libraryFileId={String(attachment.libraryFileId)}
           onOpenLibraryFile={onOpenLibraryFile}
         />
       ) : teamsWebUrl ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           data-testid="teams-att-open-teams-btn"
           onClick={() => openExternalUrl(teamsWebUrl)}
-          className="inline-flex items-center gap-1 rounded bg-ink-3/80 px-1.5 py-0.5 text-aux text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+          className={ATTACHMENT_BUTTON}
         >
-          <ExternalLink size={11} aria-hidden="true" />
-          <span>{t('teams.message.openInTeams')}</span>
-        </button>
+          <ExternalLink aria-hidden="true" />
+          {t('teams.message.openInTeams')}
+        </Button>
       ) : null}
     </div>
   )
@@ -185,8 +186,9 @@ export function TeamsSystemEventsGroup({
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const [expanded, setExpanded] = useState(false)
-  const hasCall = events.some((e) => e.kind === 'call')
-  const Icon = hasCall ? Phone : Sparkles
+  const callIcon = events.some((e) => e.kind === 'call') ? (
+    <Phone size={14} className="shrink-0" aria-hidden="true" />
+  ) : null
 
   if (events.length === 1) {
     const ev = events[0]
@@ -194,11 +196,11 @@ export function TeamsSystemEventsGroup({
       <div className="flex justify-center px-5 py-1.5">
         <div
           data-testid="teams-system-single"
-          className="inline-flex max-w-[85%] items-center gap-1.5 rounded-full border border-ink-border-soft/60 bg-ink-2/70 px-3 py-0.5 text-aux text-ink-fg-3"
+          className="inline-flex max-w-[85%] items-center gap-1.5 text-aux text-ink-fg-2"
         >
-          <Icon size={11} className="shrink-0" aria-hidden="true" />
+          {callIcon}
           <span className="min-w-0 truncate">{ev.contentText || ev.messageType}</span>
-          <span className="shrink-0 font-mono text-micro tabular-nums opacity-75">
+          <span className="shrink-0 tabular-nums">
             {formatTeamsTimeShort(ev.sentAtMs, i18n.language)}
           </span>
         </div>
@@ -208,30 +210,32 @@ export function TeamsSystemEventsGroup({
 
   return (
     <div className="flex flex-col items-center px-5 py-1.5">
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="inline-flex items-center gap-1.5 rounded-full border border-ink-border-soft bg-ink-2/70 px-3 py-0.5 text-aux text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+        className="font-normal text-ink-fg-2"
       >
-        {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        <Icon size={12} aria-hidden="true" />
-        <span>{t('teams.message.systemGroup', { count: events.length })}</span>
-      </button>
+        <CollapseChevron expanded={expanded} />
+        {callIcon}
+        {t('teams.message.systemGroup', { count: events.length })}
+      </Button>
       {expanded && (
-        <div className="mt-1.5 w-full max-w-lg space-y-1 rounded-[var(--r-ctl)] border border-ink-border-soft/70 bg-ink-2/50 px-3 py-2">
+        <Surface padding="none" className="mt-1 w-full max-w-lg space-y-1 px-3 py-2">
           {events.map((ev) => (
             <div
               key={ev.messageId}
-              className="flex items-baseline justify-between gap-2 text-aux text-ink-fg-3"
+              className="flex items-baseline justify-between gap-2 text-aux text-ink-fg-2"
             >
               <span className="min-w-0 break-words">{ev.contentText || ev.messageType}</span>
-              <span className="shrink-0 font-mono text-micro tabular-nums">
+              <span className="shrink-0 tabular-nums">
                 {formatTeamsTimestamp(ev.sentAtMs, i18n.language)}
               </span>
             </div>
           ))}
-        </div>
+        </Surface>
       )}
     </div>
   )
@@ -305,6 +309,11 @@ export function TeamsMessageItem({
     const mdHtml = renderTeamsMarkdownToHtml(message.contentText)
     return mdHtml.length > 0 ? mdHtml : null
   }, [message.deletedAtMs, sanitizedHtml, message.contentText])
+  // 对象要留住：React 19 每拿到一个新对象就重写 innerHTML，会话页几秒刷新一次，选中的文字会丢。
+  const displayMarkup = useMemo(
+    () => (displayHtml === null ? null : { __html: displayHtml }),
+    [displayHtml]
+  )
 
   const reactions = useMemo(() => parseTeamsReactions(message.reactions), [message.reactions])
 
@@ -338,35 +347,28 @@ export function TeamsMessageItem({
       )}
 
       {isDeleted ? (
-        <div
-          data-testid="teams-tombstone-marker"
-          className="mt-0.5 inline-flex items-center gap-1.5 text-aux italic text-ink-fg-3"
-        >
-          <Trash2 size={12} aria-hidden="true" />
-          <span>{t('teams.message.deleted')}</span>
-        </div>
+        <StatusText data-testid="teams-tombstone-marker" icon={<Trash2 />}>
+          {t('teams.message.deleted')}
+        </StatusText>
       ) : (
         <>
           {message.quotedMessageId !== null && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               data-testid="teams-quote-jump"
               onClick={() => onJumpToMessage?.(message.quotedMessageId as number)}
-              className={cn(
-                'mb-1.5 flex w-full items-start gap-2 rounded-[var(--r-ctl)] border border-l-2 border-l-coral/70 px-3 py-1.5 text-left text-aux text-ink-fg-2 transition-colors hover:text-ink-fg',
-                alignRight
-                  ? 'border-coral/25 bg-ink-2/75 hover:bg-ink-2'
-                  : 'border-ink-border-soft bg-ink-3/70 hover:bg-ink-4/60'
-              )}
+              className="mb-1.5 h-auto w-full items-start justify-start gap-2 whitespace-normal bg-ink-fg/[0.05] px-2.5 py-1.5 text-left font-normal text-ink-fg-2 hover:bg-ink-fg/[0.09] active:bg-ink-fg/[0.12] [&_svg]:size-3.5"
             >
-              <CornerUpLeft size={12} className="mt-0.5 shrink-0 text-coral/80" />
+              <CornerUpLeft className="mt-[3px]" aria-hidden="true" />
               <span className="line-clamp-2 min-w-0 break-words">
                 {message.quotedPreview || t('teams.message.quotedFallback')}
               </span>
-            </button>
+            </Button>
           )}
 
-          {displayHtml ? (
+          {displayMarkup ? (
             <div
               className={cn(
                 'break-words text-body leading-relaxed text-ink-fg-1',
@@ -382,7 +384,7 @@ export function TeamsMessageItem({
                   onPreviewImage?.(src, img.getAttribute('alt') ?? t('teams.message.imageAlt'))
                 }
               }}
-              dangerouslySetInnerHTML={{ __html: displayHtml }}
+              dangerouslySetInnerHTML={displayMarkup}
             />
           ) : (
             <p className="whitespace-pre-wrap break-words text-body leading-relaxed text-ink-fg-1">
@@ -393,19 +395,7 @@ export function TeamsMessageItem({
           {extraMentions.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
               {extraMentions.map((m) => (
-                <span
-                  key={`${m.ordinal}-${m.targetMri ?? m.displayText}`}
-                  className={cn(
-                    'rounded px-1.5 py-0.5 text-aux',
-                    m.mentionType === 'everyone' ||
-                      m.mentionType === 'team' ||
-                      m.mentionType === 'channel'
-                      ? 'bg-warn/15 text-warn'
-                      : 'bg-coral/12 text-coral'
-                  )}
-                >
-                  @{m.displayText}
-                </span>
+                <Chip key={`${m.ordinal}-${m.targetMri ?? m.displayText}`}>@{m.displayText}</Chip>
               ))}
             </div>
           )}
@@ -442,12 +432,10 @@ export function TeamsMessageItem({
                 <span
                   key={r.key}
                   data-testid="teams-reaction-pill"
-                  className="inline-flex items-center gap-1 rounded-full border border-ink-border-soft bg-ink-2 px-2 py-0.5 text-aux text-ink-fg-1"
+                  className="inline-flex h-6 items-center gap-1 rounded-full bg-ink-fg/[0.06] px-2 text-aux tabular-nums text-ink-fg-1"
                 >
                   <span>{r.emoji}</span>
-                  <span className="font-mono text-micro tabular-nums text-ink-fg-2">
-                    {r.count}
-                  </span>
+                  <span>{r.count}</span>
                 </span>
               ))}
             </div>
@@ -457,13 +445,84 @@ export function TeamsMessageItem({
     </>
   )
 
+  const importanceMark =
+    message.importance === 'high' || message.importance === 'urgent' ? (
+      <StatusText tone="warn" className="self-center">
+        {message.importance.toUpperCase()}
+      </StatusText>
+    ) : null
+  const editedMark = isEdited ? (
+    <span data-testid="teams-edited-marker" className="text-aux text-ink-fg-2">
+      {t('teams.message.edited')}
+    </span>
+  ) : null
+  const sentAt = (
+    <time className="text-aux tabular-nums text-ink-fg-2">
+      {formatTeamsTimestamp(message.sentAtMs, i18n.language)}
+    </time>
+  )
+  const sentMark =
+    message.isFromMe && !isDeleted ? (
+      <StatusText data-testid="teams-msg-sent-badge" icon={<Check />} className="gap-1 self-center">
+        {t('teams.outbound.status.sent')}
+      </StatusText>
+    ) : null
+  /** 连续消息不再写名字和时间，悬停时才显示几点几分。 */
+  const hoverTime = (
+    <span className="text-micro tabular-nums text-ink-fg-2 opacity-0 transition-opacity duration-fast group-hover:opacity-100">
+      {formatTeamsTimeShort(message.sentAtMs, i18n.language)}
+    </span>
+  )
+
+  const repliesBlock =
+    isChannelPost && replyCount > 0 ? (
+      <div className={cn('mt-1.5', alignRight && 'max-w-[78%]')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="teams-channel-replies-toggle"
+          onClick={() => setRepliesExpanded((v) => !v)}
+          aria-expanded={repliesExpanded}
+          className={REPLIES_BUTTON}
+        >
+          <CollapseChevron expanded={repliesExpanded} />
+          {repliesExpanded
+            ? t('teams.channel.hideReplies', { count: replyCount })
+            : t('teams.channel.showReplies', { count: replyCount })}
+        </Button>
+        {repliesExpanded && message.replies && (
+          <Surface padding="none" className="mt-1 py-1 text-left">
+            {message.replies.map((reply) => (
+              <TeamsMessageItem
+                key={reply.messageId}
+                message={reply}
+                isChannelPost={false}
+                compact
+                messageLayout="left"
+                avatarRefreshNonce={avatarRefreshNonce}
+                onJumpToMessage={onJumpToMessage}
+                onQuoteReply={onQuoteReply}
+                onAiDraftReply={onAiDraftReply}
+                onRecallMessage={onRecallMessage}
+                onCreateMatter={onCreateMatter}
+                onLinkMatter={onLinkMatter}
+                onPreviewImage={onPreviewImage}
+                onOpenLibraryFile={onOpenLibraryFile}
+              />
+            ))}
+          </Surface>
+        )}
+      </div>
+    ) : null
+
   return (
     <article
       data-teams-message-id={message.messageId}
       data-align={alignRight ? 'right' : 'left'}
       className={cn(
         'group relative transition-colors duration-fast',
-        !isSplit && 'hover:bg-ink-2/60',
+        !isSplit && 'hover:bg-ink-fg/[0.03]',
         compact
           ? groupedWithPrev
             ? 'px-3 py-1'
@@ -471,245 +530,150 @@ export function TeamsMessageItem({
           : groupedWithPrev
             ? 'px-5 py-1'
             : 'px-5 pt-3 pb-1.5',
-        isChannelPost && !groupedWithPrev && 'border-t border-ink-border-soft/50 pt-3.5',
-        !isSplit && message.mentionsMe && !isDeleted && 'border-l-2 border-l-coral bg-coral/[0.04]',
-        isHighlighted && 'bg-coral/[0.12] ring-1 ring-inset ring-coral/40'
+        isChannelPost && !groupedWithPrev && 'border-t pt-3.5 [border-color:var(--hairline)]',
+        isHighlighted && 'bg-coral/10'
       )}
     >
       {/* Floating hover action toolbar */}
       {(!isDeleted || Boolean(message.teamsWebUrl)) && (
         <div
           className={cn(
-            'absolute top-1.5 z-10 flex items-center gap-0.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-1 py-0.5 shadow-xs',
+            'glass-pop absolute top-1.5 z-10 flex items-center gap-0.5 rounded-[var(--r-ctl)] p-0.5',
             alignRight ? 'left-4' : 'right-4',
             'opacity-0 transition-opacity duration-fast group-hover:opacity-100 focus-within:opacity-100'
           )}
         >
           {!isDeleted && onQuoteReply && (
-            <HoverTip asChild text={t('teams.message.quoteReply')}>
-              <button
-                type="button"
-                data-testid="teams-msg-quote-btn"
-                aria-label={t('teams.message.quoteReply')}
-                onClick={() => onQuoteReply(message)}
-                className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <CornerUpLeft size={12} />
-              </button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-msg-quote-btn"
+              label={t('teams.message.quoteReply')}
+              onClick={() => onQuoteReply(message)}
+              className={TOOL_BUTTON}
+            >
+              <CornerUpLeft />
+            </TeamsIconButton>
           )}
           {!isDeleted && isChannelPost && message.threadRootId === null && onThreadReply && (
-            <HoverTip asChild text={t('teams.message.replyInThread')}>
-              <button
-                type="button"
-                data-testid="teams-msg-thread-reply-btn"
-                aria-label={t('teams.message.replyInThread')}
-                onClick={() =>
-                  onThreadReply(
-                    message.messageId,
-                    message.subject || message.contentText || t('teams.message.quotedFallback')
-                  )
-                }
-                className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <Reply size={12} />
-              </button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-msg-thread-reply-btn"
+              label={t('teams.message.replyInThread')}
+              onClick={() =>
+                onThreadReply(
+                  message.messageId,
+                  message.subject || message.contentText || t('teams.message.quotedFallback')
+                )
+              }
+              className={TOOL_BUTTON}
+            >
+              <Reply />
+            </TeamsIconButton>
           )}
           {!isDeleted && (message.contentText || message.subject) && (
-            <HoverTip asChild text={t('teams.message.copy')}>
-              <button
-                type="button"
-                data-testid="teams-msg-copy-btn"
-                aria-label={t('teams.message.copy')}
-                onClick={() => {
-                  const text = [message.subject, message.contentText].filter(Boolean).join('\n\n')
-                  if (!text) return
-                  void navigator.clipboard?.writeText(text).then(() => {
-                    toastSuccess(t('teams.message.copiedToast'))
-                  })
-                }}
-                className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <Copy size={12} />
-              </button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-msg-copy-btn"
+              label={t('teams.message.copy')}
+              onClick={() => {
+                const text = [message.subject, message.contentText].filter(Boolean).join('\n\n')
+                if (!text) return
+                void navigator.clipboard?.writeText(text).then(() => {
+                  toastSuccess(t('teams.message.copiedToast'))
+                })
+              }}
+              className={TOOL_BUTTON}
+            >
+              <Copy />
+            </TeamsIconButton>
           )}
           {!isDeleted && onAiDraftReply && (
-            <HoverTip asChild text={t('teams.message.aiDraftReply')}>
-              <button
-                type="button"
-                data-testid="teams-msg-ai-reply-btn"
-                aria-label={t('teams.message.aiDraftReply')}
-                onClick={() => onAiDraftReply(message)}
-                className="rounded p-1 text-coral transition-colors hover:bg-coral/15"
-              >
-                <Wand2 size={12} />
-              </button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-msg-ai-reply-btn"
+              label={t('teams.message.aiDraftReply')}
+              onClick={() => onAiDraftReply(message)}
+              className={TOOL_BUTTON}
+            >
+              <Sparkles />
+            </TeamsIconButton>
           )}
           {!isDeleted && (
             <>
-              <HoverTip asChild text={t('teams.matterLink.createMatterAction')}>
-                <button
-                  type="button"
-                  data-testid="teams-msg-create-matter-btn"
-                  aria-label={t('teams.matterLink.createMatterAction')}
-                  onClick={() => {
-                    if (onCreateMatter) onCreateMatter(message)
-                    else
-                      setFallbackMatterAction({
-                        mode: 'create',
-                        target: buildFallbackTarget(message)
-                      })
-                  }}
-                  className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-                >
-                  <Briefcase size={12} />
-                </button>
-              </HoverTip>
-              <HoverTip asChild text={t('teams.matterLink.linkExistingAction')}>
-                <button
-                  type="button"
-                  data-testid="teams-msg-link-matter-btn"
-                  aria-label={t('teams.matterLink.linkExistingAction')}
-                  onClick={() => {
-                    if (onLinkMatter) onLinkMatter(message)
-                    else
-                      setFallbackMatterAction({
-                        mode: 'link',
-                        target: buildFallbackTarget(message)
-                      })
-                  }}
-                  className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-                >
-                  <Link2 size={12} />
-                </button>
-              </HoverTip>
+              <TeamsIconButton
+                data-testid="teams-msg-create-matter-btn"
+                label={t('teams.matterLink.createMatterAction')}
+                onClick={() => {
+                  if (onCreateMatter) onCreateMatter(message)
+                  else
+                    setFallbackMatterAction({
+                      mode: 'create',
+                      target: buildFallbackTarget(message)
+                    })
+                }}
+                className={TOOL_BUTTON}
+              >
+                <Briefcase />
+              </TeamsIconButton>
+              <TeamsIconButton
+                data-testid="teams-msg-link-matter-btn"
+                label={t('teams.matterLink.linkExistingAction')}
+                onClick={() => {
+                  if (onLinkMatter) onLinkMatter(message)
+                  else
+                    setFallbackMatterAction({
+                      mode: 'link',
+                      target: buildFallbackTarget(message)
+                    })
+                }}
+                className={TOOL_BUTTON}
+              >
+                <Link2 />
+              </TeamsIconButton>
             </>
           )}
           {!isDeleted && message.isFromMe && onRecallMessage && (
-            <HoverTip asChild text={t('teams.message.recall')}>
-              <button
-                type="button"
-                data-testid="teams-msg-recall-btn"
-                aria-label={t('teams.message.recall')}
-                onClick={() => onRecallMessage(message)}
-                className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-danger/15 hover:text-danger"
-              >
-                <Trash2 size={12} />
-              </button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-msg-recall-btn"
+              label={t('teams.message.recall')}
+              onClick={() => onRecallMessage(message)}
+              className={cn(TOOL_BUTTON, 'hover:text-fail')}
+            >
+              <Trash2 />
+            </TeamsIconButton>
           )}
           {message.teamsWebUrl && (
-            <HoverTip asChild text={t('teams.message.openInTeams')}>
-              <button
-                type="button"
-                aria-label={t('teams.message.openInTeams')}
-                onClick={() => openExternalUrl(message.teamsWebUrl)}
-                className="rounded p-1 text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <ExternalLink size={12} />
-              </button>
-            </HoverTip>
+            <TeamsIconButton
+              label={t('teams.message.openInTeams')}
+              onClick={() => openExternalUrl(message.teamsWebUrl)}
+              className={TOOL_BUTTON}
+            >
+              <ExternalLink />
+            </TeamsIconButton>
           )}
         </div>
       )}
 
       {alignRight ? (
         <div className="flex flex-col items-end">
-          {!groupedWithPrev && (
-            <div className="mb-1 flex flex-wrap items-baseline justify-end gap-2">
-              {message.importance === 'high' || message.importance === 'urgent' ? (
-                <span className="rounded bg-warn/15 px-1.5 py-0.5 font-mono text-micro font-medium text-warn">
-                  {message.importance.toUpperCase()}
-                </span>
-              ) : null}
-              {isEdited && (
-                <span data-testid="teams-edited-marker" className="text-aux text-ink-fg-3">
-                  {t('teams.message.edited')}
-                </span>
-              )}
-              <time className="font-mono text-micro tabular-nums text-ink-fg-3">
-                {formatTeamsTimestamp(message.sentAtMs, i18n.language)}
-              </time>
-              {message.isFromMe && !isDeleted && (
-                <span
-                  data-testid="teams-msg-sent-badge"
-                  className="inline-flex items-center gap-0.5 text-aux text-ok"
-                >
-                  <CheckCheck size={11} aria-hidden="true" />
-                  <span>{t('teams.outbound.status.sent')}</span>
-                </span>
-              )}
-            </div>
-          )}
-
-          {groupedWithPrev && (
+          {groupedWithPrev ? (
             <div className="mb-0.5 flex items-center justify-end gap-1.5">
-              {isEdited && (
-                <span data-testid="teams-edited-marker" className="text-aux text-ink-fg-3">
-                  {t('teams.message.edited')}
-                </span>
-              )}
-              <span className="font-mono text-micro tabular-nums text-ink-fg-3 opacity-0 transition-opacity duration-fast group-hover:opacity-100">
-                {formatTeamsTimeShort(message.sentAtMs, i18n.language)}
-              </span>
+              {editedMark}
+              {hoverTime}
+            </div>
+          ) : (
+            <div className="mb-1 flex flex-wrap items-baseline justify-end gap-2">
+              {importanceMark}
+              {editedMark}
+              {sentAt}
+              {sentMark}
             </div>
           )}
 
-          <div className="max-w-[78%] rounded-2xl rounded-tr-sm border border-coral/25 bg-coral/[0.10] px-3.5 py-2 text-ink-fg shadow-2xs">
-            {messageContent}
-          </div>
+          <div className={TEAMS_BUBBLE_MINE}>{messageContent}</div>
 
-          {isChannelPost && replyCount > 0 && (
-            <div className="mt-2 max-w-[78%] border-t border-ink-border-soft/60 pt-2">
-              <button
-                type="button"
-                data-testid="teams-channel-replies-toggle"
-                onClick={() => setRepliesExpanded((v) => !v)}
-                aria-expanded={repliesExpanded}
-                className="inline-flex items-center gap-1.5 text-aux font-medium text-coral hover:underline"
-              >
-                {repliesExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                <MessageSquare size={12} />
-                <span>
-                  {repliesExpanded
-                    ? t('teams.channel.hideReplies', { count: replyCount })
-                    : t('teams.channel.showReplies', { count: replyCount })}
-                </span>
-              </button>
-              {repliesExpanded && message.replies && (
-                <div className="mt-2 space-y-1 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50 py-1 text-left">
-                  {message.replies.map((reply) => (
-                    <TeamsMessageItem
-                      key={reply.messageId}
-                      message={reply}
-                      isChannelPost={false}
-                      compact
-                      messageLayout="left"
-                      avatarRefreshNonce={avatarRefreshNonce}
-                      onJumpToMessage={onJumpToMessage}
-                      onQuoteReply={onQuoteReply}
-                      onAiDraftReply={onAiDraftReply}
-                      onRecallMessage={onRecallMessage}
-                      onCreateMatter={onCreateMatter}
-                      onLinkMatter={onLinkMatter}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {repliesBlock}
         </div>
       ) : (
         <div className="flex items-start gap-2.5">
           {groupedWithPrev ? (
-            <div className="flex w-8 shrink-0 justify-end pt-1">
-              <span className="font-mono text-micro tabular-nums text-ink-fg-3 opacity-0 transition-opacity duration-fast group-hover:opacity-100">
-                {formatTeamsTimeShort(message.sentAtMs, i18n.language)}
-              </span>
-            </div>
+            <div className="flex w-8 shrink-0 justify-end pt-1">{hoverTime}</div>
           ) : (
             <TeamsAvatar
               name={senderLabel}
@@ -724,120 +688,36 @@ export function TeamsMessageItem({
 
           <div className="min-w-0 flex-1">
             {!groupedWithPrev && (
-              <div className="mb-0.5 flex flex-wrap items-baseline gap-2">
-                <span
-                  className={cn(
-                    'truncate text-body font-semibold',
-                    message.isFromMe ? 'text-coral' : 'text-ink-fg'
-                  )}
-                >
-                  {senderLabel}
-                </span>
+              <div className="mb-1 flex flex-wrap items-baseline gap-2">
+                <span className="truncate text-body font-semibold text-ink-fg">{senderLabel}</span>
                 {message.isFromMe && (
-                  <span className="rounded bg-coral/12 px-1.5 py-0.5 text-aux font-medium text-coral">
-                    {t('teams.message.meBadge')}
-                  </span>
+                  <span className="text-aux text-ink-fg-2">{t('teams.message.meBadge')}</span>
                 )}
-                {message.kind === 'bot' && (
-                  <span className="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-micro text-ink-fg-3">
-                    BOT
-                  </span>
-                )}
+                {message.kind === 'bot' && <span className="text-micro text-ink-fg-2">BOT</span>}
                 {message.mentionsMe && !isDeleted && (
                   <span
                     data-testid="teams-mention-me-badge"
-                    className="rounded bg-coral/15 px-1.5 py-0.5 text-aux font-medium text-coral"
+                    className="text-aux font-semibold text-coral"
                   >
                     {t('teams.message.mentionsMeBadge')}
                   </span>
                 )}
-                {message.importance === 'high' || message.importance === 'urgent' ? (
-                  <span className="rounded bg-warn/15 px-1.5 py-0.5 font-mono text-micro font-medium text-warn">
-                    {message.importance.toUpperCase()}
-                  </span>
-                ) : null}
-                <time className="font-mono text-micro tabular-nums text-ink-fg-3">
-                  {formatTeamsTimestamp(message.sentAtMs, i18n.language)}
-                </time>
-                {message.isFromMe && !isDeleted && (
-                  <span
-                    data-testid="teams-msg-sent-badge"
-                    className="inline-flex items-center gap-0.5 text-aux text-ok"
-                  >
-                    <CheckCheck size={11} aria-hidden="true" />
-                    <span>{t('teams.outbound.status.sent')}</span>
-                  </span>
-                )}
-                {isEdited && (
-                  <span data-testid="teams-edited-marker" className="text-aux text-ink-fg-3">
-                    {t('teams.message.edited')}
-                  </span>
-                )}
+                {importanceMark}
+                {sentAt}
+                {sentMark}
+                {editedMark}
               </div>
             )}
 
-            {groupedWithPrev && isEdited && (
-              <span data-testid="teams-edited-marker" className="mr-1.5 text-aux text-ink-fg-3">
-                {t('teams.message.edited')}
-              </span>
-            )}
+            {groupedWithPrev && editedMark && <span className="mr-1.5">{editedMark}</span>}
 
             {isSplit ? (
-              <div
-                className={cn(
-                  'inline-block max-w-[78%] rounded-2xl rounded-tl-sm border px-3.5 py-2 shadow-2xs',
-                  message.mentionsMe && !isDeleted
-                    ? 'border-coral/40 bg-coral/[0.06]'
-                    : 'border-ink-border-soft bg-ink-2/95'
-                )}
-              >
-                {messageContent}
-              </div>
+              <div className={cn('inline-block', TEAMS_BUBBLE_THEIRS)}>{messageContent}</div>
             ) : (
               messageContent
             )}
 
-            {isChannelPost && replyCount > 0 && (
-              <div className="mt-2.5 border-t border-ink-border-soft/60 pt-2">
-                <button
-                  type="button"
-                  data-testid="teams-channel-replies-toggle"
-                  onClick={() => setRepliesExpanded((v) => !v)}
-                  aria-expanded={repliesExpanded}
-                  className="inline-flex items-center gap-1.5 text-aux font-medium text-coral hover:underline"
-                >
-                  {repliesExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                  <MessageSquare size={12} />
-                  <span>
-                    {repliesExpanded
-                      ? t('teams.channel.hideReplies', { count: replyCount })
-                      : t('teams.channel.showReplies', { count: replyCount })}
-                  </span>
-                </button>
-                {repliesExpanded && message.replies && (
-                  <div className="mt-2 space-y-1 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50 py-1">
-                    {message.replies.map((reply) => (
-                      <TeamsMessageItem
-                        key={reply.messageId}
-                        message={reply}
-                        isChannelPost={false}
-                        compact
-                        messageLayout="left"
-                        avatarRefreshNonce={avatarRefreshNonce}
-                        onJumpToMessage={onJumpToMessage}
-                        onQuoteReply={onQuoteReply}
-                        onAiDraftReply={onAiDraftReply}
-                        onRecallMessage={onRecallMessage}
-                        onCreateMatter={onCreateMatter}
-                        onLinkMatter={onLinkMatter}
-                        onPreviewImage={onPreviewImage}
-                        onOpenLibraryFile={onOpenLibraryFile}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            {repliesBlock}
           </div>
         </div>
       )}

@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, LogIn } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -8,6 +7,7 @@ import {
   unwrapTeamsIpcAction
 } from '@shared/api/teams'
 import { authExpiryLabel, formatAuthTime } from '@shared/components/davmail/reauthUi'
+import { ExternalLinkIcon } from '@shared/components/icons'
 import { useTeamsIpcStatus, useTeamsStatus } from '@shared/components/teams/hooks'
 import { Button } from '@shared/components/ui/button'
 import {
@@ -18,6 +18,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useTeamsReauthStore } from '@shared/state/teams-reauth'
@@ -81,26 +83,23 @@ function TeamsReauthBody({ onClose }: { onClose: () => void }): React.ReactEleme
   return (
     <DialogContent dismiss="free" data-testid="teams-reauth-dialog">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <KeyRound size={17} className="text-coral" />
-          {t('teams.reauth.dialogTitle')}
-        </DialogTitle>
+        <DialogTitle>{t('teams.reauth.dialogTitle')}</DialogTitle>
         <DialogDescription>{t('teams.reauth.dialogDesc')}</DialogDescription>
       </DialogHeader>
 
-      <div className="space-y-2 rounded-md border border-ink-border-soft bg-ink-2/60 p-3 text-aux">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-ink-fg-2">{t('teams.reauth.accountLabel')}</span>
-          <span className="font-medium text-ink-fg">
+      <Surface className="space-y-2 text-aux">
+        <div className="flex items-start justify-between gap-4">
+          <span className="shrink-0 text-ink-fg-2">{t('teams.reauth.accountLabel')}</span>
+          <span className="min-w-0 break-words text-right text-ink-fg">
             {account?.displayName
               ? `${account.displayName}${account.email ? ` (${account.email})` : ''}`
               : account?.email || t('teams.reauth.noAccount')}
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-ink-fg-2">{t('teams.reauth.statusLabel')}</span>
-          <span className="font-medium text-ink-fg">
+        <div className="flex items-start justify-between gap-4">
+          <span className="shrink-0 text-ink-fg-2">{t('teams.reauth.statusLabel')}</span>
+          <span className="min-w-0 break-words text-right text-ink-fg">
             {authState === 'REAUTH_REQUIRED' || authState === 'AUTH_REQUIRED'
               ? t('teams.reauth.expiredNow')
               : authExpiryLabel(t, authDaysLeft)}
@@ -108,22 +107,22 @@ function TeamsReauthBody({ onClose }: { onClose: () => void }): React.ReactEleme
         </div>
 
         {expiresText && (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-ink-fg-2">{t('teams.reauth.expiresAtLabel')}</span>
-            <span className="font-mono text-ink-fg-1">{expiresText}</span>
+          <div className="flex items-start justify-between gap-4">
+            <span className="shrink-0 text-ink-fg-2">{t('teams.reauth.expiresAtLabel')}</span>
+            <span className="tabular-nums text-ink-fg">{expiresText}</span>
           </div>
         )}
 
         {lastRefreshText && (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-ink-fg-2">{t('teams.reauth.lastRefreshLabel')}</span>
-            <span className="font-mono text-ink-fg-1">{lastRefreshText}</span>
+          <div className="flex items-start justify-between gap-4">
+            <span className="shrink-0 text-ink-fg-2">{t('teams.reauth.lastRefreshLabel')}</span>
+            <span className="tabular-nums text-ink-fg">{lastRefreshText}</span>
           </div>
         )}
-      </div>
+      </Surface>
 
       {!preload && (
-        <p className="text-aux text-warn">{t('settings.accounts.teams.desktopOnly')}</p>
+        <StatusText tone="warn">{t('settings.accounts.teams.desktopOnly')}</StatusText>
       )}
 
       <DialogFooter>
@@ -137,10 +136,9 @@ function TeamsReauthBody({ onClose }: { onClose: () => void }): React.ReactEleme
           disabled={!preload}
           pending={reauthM.isPending}
           onClick={() => reauthM.mutate()}
-          className="gap-1.5"
         >
-          <LogIn size={14} />
-          <span>{t('teams.reauth.submitBtn')}</span>
+          <ExternalLinkIcon />
+          {t('teams.reauth.submitBtn')}
         </Button>
       </DialogFooter>
     </DialogContent>

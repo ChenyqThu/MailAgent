@@ -214,18 +214,16 @@ describe('指示层 — 循环和减少动效', () => {
     expect(loopOf(row())).toBe(loop)
   })
 
-  test('同屏两行都在进行中：只有一个头像在循环', () => {
+  test('同屏两行都在进行中：两个头像都在循环', () => {
     allowMotion()
-    let now = 1000
-    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
     render(
       <>
         {presence('thinking')}
         <BackgroundRunPresence active startedAt={null} />
       </>
     )
-    const loops = [loopOf(row()), loopOf(screen.getByTestId('background-run-presence'))]
-    expect(loops.filter((v) => v === 'true')).toHaveLength(1)
+    expect(loopOf(row())).toBe('true')
+    expect(loopOf(screen.getByTestId('background-run-presence'))).toBe('true')
   })
 })
 

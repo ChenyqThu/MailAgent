@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,10 +27,11 @@ from src.api.schemas import (
     StrictPositiveSQLiteId,
     SuccessEnvelope,
     TodayData,
+    TodayFailureDismissData,
     TodayOperationData,
 )
 from src.today.aggregate import REPLY_LIMIT, build_today
-from src.today.service import dismiss_replies, undo_dismissal
+from src.today.service import dismiss_replies, set_failure_dismissed, undo_dismissal
 
 if TYPE_CHECKING:  # pragma: no cover
     from src.config import Config
@@ -155,3 +156,29 @@ async def undo_today_reply_dismissal(request: Request, body: UndoDismissalBody,
                                     cfg: "Config" = Depends(get_settings)):
     data = await asyncio.to_thread(undo_dismissal, str(cfg.sync_store_db_path), body.operationId)
     return success_payload(data, request=request, source="sqlite")
+
+
+class FailureDismissBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: Literal["run", "dispatch"]
+    id: StrictPositiveSQLiteId
+    dismissed: bool
+
+
+@router.post(
+    "/today/failure/dismiss",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[TodayFailureDismissData],
+    response_model_exclude_unset=True,
+)
+async def dismiss_today_failure(request: Request, body: FailureDismissBody,
+                                cfg: "Config" = Depends(get_settings)):
+    """「需要留意」里忽略一条没做成的运行或派发；``dismissed=false`` 是撤销。"""
+    changed = await asyncio.to_thread(
+        set_failure_dismissed, str(cfg.sync_store_db_path), body.source, body.id, body.dismissed
+    )
+    if not changed:
+        raise APIError(
+            "E_NOT_FOUND", f"no failed {body.source} {body.id}", http_status=404, source="sqlite"
+        )
+    return success_payload({"dismissed": body.dismissed}, request=request, source="sqlite")

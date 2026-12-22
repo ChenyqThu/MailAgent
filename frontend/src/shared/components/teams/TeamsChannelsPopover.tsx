@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Check, Hash, RefreshCw, X } from 'lucide-react'
 
 import { getTeamsApi, type TeamsChannelListResponse } from '@shared/api/teams'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Check, Loader2, RefreshCwIcon, X } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { ListRow } from '@shared/components/ui/ListRow'
+import { Surface } from '@shared/components/ui/Surface'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -49,16 +51,12 @@ export function TeamsChannelsPopover({
   const channels = channelsQ.data?.items ?? []
 
   return (
-    <div
-      data-testid="teams-channels-popover"
-      className="border-b border-ink-border-soft bg-ink-1/70 px-3 py-2.5"
-    >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-aux font-semibold text-ink-fg">
-          <Hash size={13} className="text-coral" aria-hidden="true" />
-          <span>{t('teams.channels.title')}</span>
+    <Surface padding="none" data-testid="teams-channels-popover" className="mx-2 mb-2.5 shrink-0">
+      <div className="flex items-center justify-between gap-2 py-1.5 pl-3 pr-1.5">
+        <span className="min-w-0 truncate text-aux font-medium text-ink-fg">
+          {t('teams.channels.title')}
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <Button
             type="button"
             size="sm"
@@ -69,28 +67,30 @@ export function TeamsChannelsPopover({
               if (syncRemote) void channelsQ.refetch()
               else setSyncRemote(true)
             }}
-            className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+            className="px-2 text-ink-fg-2"
           >
-            <RefreshCw
-              size={11}
-              className={channelsQ.isFetching ? 'animate-spin' : undefined}
-              aria-hidden="true"
-            />
-            <span>{t('teams.channels.refreshRemote')}</span>
+            {channelsQ.isFetching ? (
+              <Loader2 className="animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCwIcon />
+            )}
+            {t('teams.channels.refreshRemote')}
           </Button>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label={t('common.close')}
             onClick={onClose}
-            className="rounded p-1 text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg"
+            className="w-7 px-0 text-ink-fg-2"
           >
-            <X size={13} />
-          </button>
+            <X aria-hidden />
+          </Button>
         </div>
       </div>
 
       {channelsQ.isPending ? (
-        <p className="py-2 text-center text-aux text-ink-fg-3">{t('common.loading')}</p>
+        <p className="px-3 pb-3 text-aux text-ink-fg-2">{t('common.loading')}</p>
       ) : channelsQ.isError ? (
         <QueryErrorState
           title={t('teams.channels.title')}
@@ -98,9 +98,9 @@ export function TeamsChannelsPopover({
           onRetry={() => void channelsQ.refetch()}
         />
       ) : channels.length === 0 ? (
-        <p className="py-2 text-center text-aux text-ink-fg-3">{t('teams.channels.empty')}</p>
+        <p className="px-3 pb-3 text-aux text-ink-fg-2">{t('teams.channels.empty')}</p>
       ) : (
-        <div className="max-h-56 space-y-1 overflow-y-auto scrollbar-thin">
+        <div className="max-h-56 overflow-y-auto border-t scrollbar-thin [border-color:var(--hairline)]">
           {channels.map((ch) => {
             const policy = enumLabel(t, 'teams.policy', ch.syncPolicyEffective, {
               onUnknown: 'generic'
@@ -109,48 +109,39 @@ export function TeamsChannelsPopover({
               followMutation.isPending &&
               followMutation.variables?.conversationId === ch.conversationId
             return (
-              <div
+              <ListRow
                 key={ch.conversationId}
                 data-testid="teams-channel-row"
-                className="flex items-center justify-between gap-2 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2.5 py-1.5"
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    onSelectChannel?.(ch.conversationId, ch.displayName || ch.conversationId)
-                  }
-                  className="min-w-0 flex-1 text-left"
-                >
-                  <div className="truncate text-aux font-medium text-ink-fg">
-                    {ch.teamName ? `${ch.teamName} / ${ch.displayName}` : ch.displayName}
-                  </div>
-                  <div className="text-aux text-ink-fg-3">{policy.text}</div>
-                </button>
-
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={ch.followed ? 'default' : 'secondary'}
-                  data-testid="teams-channel-follow-toggle"
-                  pending={isToggling}
-                  onClick={() =>
-                    followMutation.mutate({
-                      conversationId: ch.conversationId,
-                      followed: !ch.followed
-                    })
-                  }
-                  className="h-6 shrink-0 gap-1 px-2 text-aux"
-                >
-                  {ch.followed && <Check size={11} aria-hidden="true" />}
-                  <span>
+                title={ch.teamName ? `${ch.teamName} / ${ch.displayName}` : ch.displayName}
+                description={policy.text}
+                onOpen={() =>
+                  onSelectChannel?.(ch.conversationId, ch.displayName || ch.conversationId)
+                }
+                trailing={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={ch.followed ? 'ghost' : 'secondary'}
+                    data-testid="teams-channel-follow-toggle"
+                    pending={isToggling}
+                    onClick={() =>
+                      followMutation.mutate({
+                        conversationId: ch.conversationId,
+                        followed: !ch.followed
+                      })
+                    }
+                    className={ch.followed ? 'text-ink-fg-2' : undefined}
+                  >
+                    {ch.followed && <Check aria-hidden="true" />}
                     {ch.followed ? t('teams.channels.following') : t('teams.channels.follow')}
-                  </span>
-                </Button>
-              </div>
+                  </Button>
+                }
+                className="px-3 py-1.5"
+              />
             )
           })}
         </div>
       )}
-    </div>
+    </Surface>
   )
 }

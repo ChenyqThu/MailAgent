@@ -1,0 +1,57 @@
+{
+  "Teams": [
+    "button「立即同步」",
+    "button「频道管理」",
+    "button「暂停同步」",
+    "searchbox「搜索本地 Teams 消息…」",
+    "button「〈会话行〉」",
+    "button「〈会话〉 暂无消息预览 仅同步提及」"
+  ],
+  "Teams / 会话筛选": [
+    "tab「全部」",
+    "tab「待处理」",
+    "tab「提及我」",
+    "tab「未读」",
+    "tab「单聊」",
+    "tab「群聊」",
+    "tab「频道」",
+    "tab「会议」"
+  ],
+  "banner": [
+    "button「4 位成员」",
+    "button「重新加载」",
+    "button「搜索本会话消息」",
+    "button「会话成员」",
+    "button「同步已读」",
+    "button「在 Teams 打开」",
+    "button「会话洞察」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "会话洞察与事项": [
+    "button「关闭」",
+    "button「交给 Agent 处理」",
+    "button「关联到事项」",
+    "button「关注此群聊」",
+    "button「摘要模型设置」",
+    "button「开启未读对话摘要」"
+  ],
+  "页面": [
+    "button「引用回复」",
+    "button「复制消息」",
+    "button「用 AI 拟定回复」",
+    "button「新建事项」",
+    "button「关联到已有事项」",
+    "button「在 Teams 中打开此消息」",
+    "button「撤回消息」",
+    "textbox「撰写 Teams 消息」",
+    "button「格式工具栏」",
+    "button「表情符号」",
+    "button「添加附件或图片」",
+    "button「从资料库选附件」",
+    "button「插入 @ 提及」",
+    "button「AI 帮写」",
+    "button「发送」 [不可用]"
+  ]
+}

@@ -1067,7 +1067,14 @@ export function DecisionCardView({
                   : t('decisions.deck.option.recommended')
               }
               label={<SwapLabel text={primaryLabel} />}
-              keyHint={showKeys ? <Kbd shortcut="decisionsPrimary" className="ml-1.5" /> : null}
+              keyHint={
+                showKeys ? (
+                  <Kbd
+                    shortcut="decisionsPrimary"
+                    className="ml-1.5 border-transparent bg-black/20 text-[rgb(var(--c-cta-fg))]"
+                  />
+                ) : null
+              }
               pressed={activePress === primary.id}
               dimmed={activePress !== null && activePress !== primary.id}
               disabled={!interactive || rejudging}

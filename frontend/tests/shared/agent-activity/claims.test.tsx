@@ -1,15 +1,11 @@
 // @vitest-environment happy-dom
 //
-// 流光和循环标记的认领：全页最多一处，最晚认领的赢，释放后回到前一处。流光另有优先级，高的先赢。
+// 流光的认领：全页最多一处，最晚认领的赢，释放后回到前一处。另有优先级，高的先赢。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 
-import {
-  SHIMMER_PRIORITY_PRESENCE,
-  useMarkLoopClaim,
-  useShimmerClaim
-} from '@shared/agent-activity/claims'
+import { SHIMMER_PRIORITY_PRESENCE, useShimmerClaim } from '@shared/agent-activity/claims'
 import type { UseShimmerClaim } from '@shared/agent-activity/types'
 
 afterEach(() => {
@@ -42,11 +38,8 @@ function tick(): void {
   vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
 }
 
-describe.each([
-  ['流光 useShimmerClaim', useShimmerClaim],
-  ['循环标记 useMarkLoopClaim', useMarkLoopClaim]
-] as const)('%s', (_name, useClaim) => {
-  const Probe = makeProbe(useClaim)
+describe('流光 useShimmerClaim', () => {
+  const Probe = makeProbe(useShimmerClaim)
 
   test('单独一处想要时拿到', () => {
     render(<Probe id="a" />)
@@ -203,21 +196,5 @@ describe('流光的优先级', () => {
     )
     expect(text('p1')).toBe('lose')
     expect(text('p2')).toBe('win')
-  })
-})
-
-describe('两个注册表互相独立', () => {
-  test('流光的赢家不影响循环的赢家', () => {
-    tick()
-    const ShimmerProbe = makeProbe(useShimmerClaim)
-    const LoopProbe = makeProbe(useMarkLoopClaim)
-    render(
-      <>
-        <ShimmerProbe id="s" />
-        <LoopProbe id="l" />
-      </>
-    )
-    expect(text('s')).toBe('win')
-    expect(text('l')).toBe('win')
   })
 })

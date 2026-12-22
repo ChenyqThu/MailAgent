@@ -37,6 +37,7 @@ const DATA: Record<string, string[]> = {
     '赵清',
     '林夏',
     'Build Bot',
+    'Noor Haddad',
     'Design List'
   ],
   事项: [
@@ -73,7 +74,14 @@ const DATA: Record<string, string[]> = {
     'notes.txt',
     'onboarding-plan.md',
     'meeting-notes.md',
-    'api-limits.txt'
+    'api-limits.txt',
+    'screens.png',
+    'budget-2026.xlsx',
+    'old-export.zip',
+    'summary.png',
+    'checklist.pdf',
+    'invoice-2041.pdf',
+    'agenda.pdf'
   ],
   日程: [
     'Design review',
@@ -88,7 +96,17 @@ const DATA: Record<string, string[]> = {
     'Quarterly review',
     'Offsite'
   ],
-  会话: ['Launch crew', 'General', 'Design weekly'],
+  会话: [
+    'Launch crew',
+    'General',
+    'Design weekly',
+    'Release room',
+    'Product roadmap',
+    'Announcements',
+    'Quiet corner',
+    'Partner briefing',
+    'Spring release planning and cross-team dependency review with regional partners'
+  ],
   对话: [
     'Plan the launch week',
     'Weekly summary draft',

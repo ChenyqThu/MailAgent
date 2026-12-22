@@ -111,6 +111,8 @@ export interface ActivityRun {
   outputs: ActivityOutput[]
   /** 完成后的一句总结，纯文本 */
   summary?: string
+  /** 收成一行时的图标，缺省是完成勾 */
+  summaryIcon?: StepIconState
   /** 开始和结束时刻（毫秒时间戳）；聊天适配层不填，计时只在 TurnPresence */
   startedAt?: number
   endedAt?: number
@@ -172,9 +174,6 @@ export type ActivityEventType = ActivityEvent['type']
 
 /** 全页只有一处流光：认领成功返回 true。key 形如 `${runId}:${stepId}` */
 export type UseShimmerClaim = (key: string, wanted: boolean) => boolean
-
-/** 全页只有一个循环中的助手标记：认领成功返回 true，失败的标记按 still 渲染 */
-export type UseMarkLoopClaim = (key: string, wanted: boolean) => boolean
 
 export interface AssistantMarkProps {
   state: AssistantState
@@ -264,11 +263,4 @@ export interface SharedMotionEnv {
   mark: AssistantMarkTuning
   stepIcon: StepIconTuning
   run: ActivityRunTuning
-  /**
-   * 助手标记怎么决定循环，缺省 claim。
-   * claim：全页只让最晚认领的一个标记循环（产品缺省）。
-   * manual：不认领；没传 still、没有减少动效、状态是查看中/执行中/写稿中的标记都循环，
-   * 由调用方自己用 still 管「同一时刻只有一处在动」，给原型和演示页用。
-   */
-  markLoop?: 'claim' | 'manual'
 }

@@ -371,7 +371,7 @@ export function CalendarTeamsSection({
                 <X size={15} />
               </button>
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin">
               <TeamsConversationView
                 host="drawer"
                 conversationId={link.threadId}

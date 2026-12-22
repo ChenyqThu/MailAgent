@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nextProvider } from 'react-i18next'
 
@@ -389,7 +389,7 @@ describe('EventDetailDrawer M4 Teams link, shared drawer & structured transcript
 
     // Speaker filter narrows to Bob (1 entry)
     const speakerChips = screen.getAllByTestId('teams-transcript-speaker-chip')
-    fireEvent.click(speakerChips[1])
+    fireEvent.click(within(speakerChips[1]).getByRole('button'))
     await waitFor(() => expect(screen.getAllByTestId('teams-transcript-entry')).toHaveLength(1))
 
     // Open in Library navigates to /library?file=99

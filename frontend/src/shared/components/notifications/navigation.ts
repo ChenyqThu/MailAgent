@@ -77,8 +77,9 @@ export type NotificationLink =
   | { type: 'report'; reportId: string }
   /** 通讯录治理建议（`governance.py`）→ 打开工作台抽屉的「待审建议」tab。 */
   | { type: 'contact_queue' }
-  /** 事项提案 / 关注信号（`run_service.py` / `matters/worker.py`）→ 打开那件事。 */
-  | { type: 'matter'; publicId: string }
+  /** 事项提案 / 关注信号（`run_service.py` / `matters/worker.py`）→ 打开那件事；带 itemId 的是
+   *  某条任务的消息（助手做完了、受阻了），接着展开那条任务。 */
+  | { type: 'matter'; publicId: string; itemId?: number }
   /** 应用更新就绪（Electron main 的 updater）→ 重启装更新。 */
   | { type: 'updater_restart' }
   /** 资料库文件（`src/notify/library_signals.py::notify_library_file_written`，目前
@@ -169,7 +170,9 @@ export function resolveNotificationLink(
 
   if (link.type === 'matter') {
     const publicId = nonEmptyString(link.publicId)
-    return publicId === null ? null : { type: 'matter', publicId }
+    if (publicId === null) return null
+    const itemId = positiveInt(link.itemId)
+    return itemId === null ? { type: 'matter', publicId } : { type: 'matter', publicId, itemId }
   }
 
   if (link.type === 'library') {

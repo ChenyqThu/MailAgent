@@ -1,21 +1,17 @@
 // 一条任务的执行历史：每一轮的结果、时间、谁做的，能点进那一轮的对话。
 
-import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, Loader2, MessageSquare } from 'lucide-react'
 
 import type { ReportAgentConfig } from '@shared/api/types'
 import type { MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
-import { useMailApi } from '@shared/hooks/useMailApi'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
-import { qk } from '@shared/lib/queryKeys'
 import { runErrorText } from '@shared/lib/runErrorText'
-import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
 import { MatterDispatchStateBadge } from '../MatterDispatchStateBadge'
 import { executorLabel } from './executors'
+import { useItemRunSessions } from './useItemRunSessions'
 
 export function TaskHistory({
   item,
@@ -32,38 +28,8 @@ export function TaskHistory({
   locale: string
 }): React.ReactElement | null {
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const mailApi = useMailApi()
   const [historyOpen, setHistoryOpen] = useState(false)
-
-  // 这条行动项名下的全部会话（`ai_chat_sessions.item_id` 反查，含 headless 执行 run）——
-  // 用来给每一轮派发配一条能点进去的会话。
-  // 🔴 只在展开执行历史时才查：一屏可能有十几条行动项，挂载即查 = 十几个请求换一个默认折叠的面。
-  const sessionsQuery = useQuery({
-    queryKey: qk.chat.itemSessions(item.id),
-    queryFn: () => mailApi.chat.listAllSessions({ itemId: item.id }),
-    enabled: historyOpen && dispatches.length > 0,
-    staleTime: 10_000
-  })
-  // 配对判据 = job：`ai_chat_sessions.agent_job_id` 是 **TEXT**（async_jobs.job_id 存成字符串），
-  // 派发行上的是 number —— 比对前统一成字符串，否则永远配不上、跳转钮永远不出现。
-  const sessionByJob = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const session of sessionsQuery.data ?? []) {
-      const jobId = session.agent_job_id
-      if (typeof jobId === 'string' && jobId.length > 0) map.set(jobId, session.id)
-    }
-    return map
-  }, [sessionsQuery.data])
-  const sessionIdFor = (dispatch: MatterItemDispatch): number | null =>
-    dispatch.async_job_id == null ? null : (sessionByJob.get(String(dispatch.async_job_id)) ?? null)
-
-  const openSession = (sessionId: number): void => {
-    // 既有的「打开这次 run 的执行记录」路径：park sessionId → 去 /sessions，AgentViewLayout
-    // 挂载时消费并选中（与例外面的 run 行、设置里的 run 历史同一条）。不另造第二个会话视图。
-    requestOpenAgentSession(sessionId)
-    void navigate({ to: '/sessions' })
-  }
+  const sessions = useItemRunSessions(item.id, historyOpen && dispatches.length > 0)
 
   if (dispatches.length === 0) return null
   return (
@@ -80,7 +46,7 @@ export function TaskHistory({
       {historyOpen && (
         <ul data-testid="item-dispatch-history" className="mt-1 space-y-1 pl-4">
           {dispatches.map((dispatch) => {
-            const sessionId = sessionIdFor(dispatch)
+            const sessionId = sessions.sessionIdOf(dispatch)
             return (
               <li key={dispatch.id} className="flex flex-wrap items-center gap-1.5">
                 <MatterDispatchStateBadge state={dispatch.state} />
@@ -106,7 +72,7 @@ export function TaskHistory({
                     type="button"
                     data-testid="item-dispatch-session"
                     data-session={sessionId}
-                    onClick={() => openSession(sessionId)}
+                    onClick={() => sessions.open(sessionId)}
                     className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-aux text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
                   >
                     <MessageSquare size={11} />
@@ -116,19 +82,19 @@ export function TaskHistory({
               </li>
             )
           })}
-          {sessionsQuery.isLoading && (
+          {sessions.query.isLoading && (
             <li className="flex items-center gap-1.5 text-aux text-ink-fg-3">
               <Loader2 size={11} className="animate-spin" />
               {t('common.loading')}
             </li>
           )}
-          {sessionsQuery.isLoadingError && (
+          {sessions.query.isLoadingError && (
             <li role="alert" className="flex items-center gap-1.5 text-aux text-fail">
               {t('matters.dispatch.sessionsLoadFailed')}
               <button
                 type="button"
-                disabled={sessionsQuery.isFetching}
-                onClick={() => void sessionsQuery.refetch()}
+                disabled={sessions.query.isFetching}
+                onClick={() => void sessions.query.refetch()}
                 className="rounded-[var(--r-ctl)] px-1.5 py-0.5 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
               >
                 {t('common.reload')}

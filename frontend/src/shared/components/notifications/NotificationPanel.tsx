@@ -461,7 +461,7 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
         void navigate({ to: '/contacts' })
         return
       case 'matter':
-        openMatter(link.publicId)
+        openMatter(link.publicId, { itemId: link.itemId })
         void navigate({ to: '/matters' })
         return
       case 'updater_restart':

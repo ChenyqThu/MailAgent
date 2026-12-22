@@ -15,7 +15,7 @@
 
 import { useMemo } from 'react'
 import { useTodayClock } from './useTodayClock'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryKey } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useReportConfig } from '@shared/components/agents/hooks'
@@ -32,6 +32,11 @@ import { buildTodayItems, groupTodayItems, localDayWindow, type TodayGroup } fro
 
 /** 一次拉多少条 run。100 = 后端 `list_agent_runs` 的 limit 上限。 */
 const TODAY_RUN_LIMIT = 100
+
+/** 今日页那份运行列表的缓存键。 */
+export function todayRunsKey(): QueryKey {
+  return qk.agentRuns.list(null, TODAY_RUN_LIMIT)
+}
 
 /** ISO → 「M/D HH:MM」（按应用语言）。认不出的 ISO 返空串（调用方按缺席处理，不渲染 Invalid Date）。 */
 function formatFiredAt(iso: string, locale: string): string {
@@ -68,7 +73,7 @@ export function useTodayData(): TodayData {
   const mattersEnabled = useMattersEnabled()
 
   const runs = useQuery({
-    queryKey: qk.agentRuns.list(null, TODAY_RUN_LIMIT),
+    queryKey: todayRunsKey(),
     queryFn: () => api.report.listRuns({ limit: TODAY_RUN_LIMIT }),
     // 实时性靠 `agent.run.changed` SSE 失效（useEventBridge），短 staleTime 只是断线兜底。
     refetchInterval: 90_000,
@@ -81,11 +86,14 @@ export function useTodayData(): TodayData {
   const running = useRunningItemDispatches(mattersEnabled)
   // agent 显示名：run 投影里只有 agentId（`agentTitle` 是单条端点才有的）。这是既有共享
   // 缓存（Agents 区已在用），不是新查询。
-  const { agents } = useReportConfig()
+  const { agents, isLoading: agentsLoading, isError: agentsFailed } = useReportConfig()
 
   const agentTitles = useMemo(
-    () => new Map(agents.map((agent) => [agent.id, agent.title])),
-    [agents]
+    () =>
+      agentsLoading || agentsFailed
+        ? null
+        : new Map(agents.map((agent) => [agent.id, agent.title])),
+    [agents, agentsLoading, agentsFailed]
   )
 
   // 日界和相对时间随墙上时钟走，不依赖任何一次网络请求成功。
@@ -124,7 +132,8 @@ export function useTodayData(): TodayData {
 
   return {
     groups,
-    isPending: runs.isPending || (mattersEnabled && (dispatches.isPending || running.isPending)),
+    isPending:
+      runs.isPending || agentsLoading || (mattersEnabled && (dispatches.isPending || running.isPending)),
     isError: mattersEnabled && (dispatches.isError || running.isError),
     runsError: runs.isError,
     nowMs,

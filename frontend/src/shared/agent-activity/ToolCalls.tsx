@@ -123,7 +123,9 @@ export function ToolCallList({ id, calls }: ToolCallListProps): React.JSX.Elemen
               transition={m.reduced ? m.fade : m.spring('swap')}
               className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-start gap-x-2 py-0.5"
             >
-              <Icon size={12} className="mt-[2px] text-ink-fg-3" aria-hidden />
+              <span className={cn('flex h-[1lh] items-center text-ink-fg-3', metaCls)}>
+                <Icon size={12} aria-hidden />
+              </span>
               <div className="min-w-0">
                 <p className={cn('truncate text-ink-fg-1', metaCls)}>
                   <span className="mr-1.5 text-ink-fg-3">{c.label}</span>
@@ -139,13 +141,15 @@ export function ToolCallList({ id, calls }: ToolCallListProps): React.JSX.Elemen
                   {running ? t('agentActivity.toolRunning') : c.result}
                 </p>
               </div>
-              <span
-                className={cn(
-                  'font-mono text-micro tabular-nums',
-                  running ? 'text-coral' : 'text-ink-fg-3'
-                )}
-              >
-                {running ? '…' : c.durationMs !== undefined ? formatToolMs(c.durationMs) : null}
+              <span className={cn('flex h-[1lh] items-center', metaCls)}>
+                <span
+                  className={cn(
+                    'font-mono text-micro tabular-nums',
+                    running ? 'text-coral' : 'text-ink-fg-3'
+                  )}
+                >
+                  {running ? '…' : c.durationMs !== undefined ? formatToolMs(c.durationMs) : null}
+                </span>
               </span>
             </motion.li>
           )

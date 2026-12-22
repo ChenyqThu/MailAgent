@@ -781,9 +781,25 @@ const matterProposalNewResourceSchema = z
     provider: z
       .string()
       .trim()
-      .regex(/^[a-z][a-z0-9_-]{0,63}$/, 'provider must be a lowercase connector/source id'),
+      .regex(/^[a-z][a-z0-9_-]{0,63}$/, 'provider must be a lowercase connector/source id')
+      .describe(
+        '"mailagent" (mail, calendar, library), "msteams" (Teams), "web", or the id of a ' +
+          'connected service such as "notion".'
+      ),
     kind: z.enum(['email', 'thread', 'event', 'doc', 'file', 'url']),
-    external_key: z.string().trim().min(1).max(512),
+    external_key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(512)
+      .describe(
+        'Prefix plus the id a read tool returned. Email: email:<internal_id>, never message_id. ' +
+          'Mail thread: thread:<thread_id>. Calendar event: event:<ical_uid>. Library file: ' +
+          'library:<file_id>. Teams conversation (kind "thread"): conv:<conversation_id>. ' +
+          'Notion page (kind "doc"): page:<id>. Other connected services: <type>:<id>. ' +
+          'Web page (kind "url"): the http(s) URL itself. Any other form is dropped, together ' +
+          'with the facts that cite it.'
+      ),
     title: z.string().trim().max(500).optional(),
     canonical_url: z.string().trim().max(2000).optional(),
     /** What this resource SAYS, in at most 3 sentences — never why it is relevant (that belongs

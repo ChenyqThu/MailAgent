@@ -37,7 +37,7 @@ import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useGeneralChat } from '@shared/hooks/useGeneralChat'
 import { CHAT_SESSION_HIDE_SCOPE } from '@shared/state/active-chat'
-import { useActiveEmail } from '@shared/state/active-email'
+import { useCurrentEmailId } from '@shared/state/side-email'
 import { canOpenDetachedWindow } from '@shared/state/detached-mode'
 import {
   useAIChatPanel,
@@ -115,7 +115,7 @@ function AssistantChatModalInner({
   const chat = useGeneralChat()
   // The email the body pane is currently showing — the modal carries it as the default removable context
   // chip (P5). null (no active email) → AgentConversation gets undefined → no chip.
-  const activeEmailId = useActiveEmail((s) => s.activeInternalId)
+  const activeEmailId = useCurrentEmailId()
   const visible = useAIChatPanel((s) => s.visible)
   const mode = useAIChatPanel((s) => s.mode)
   const setMode = useAIChatPanel((s) => s.setMode)

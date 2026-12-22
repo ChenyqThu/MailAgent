@@ -62,6 +62,7 @@
       "failedTitle": "Teams 重新授权失败"
     },
     "search": {
+      "clear": "清空",
       "placeholder": "搜索本地 Teams 消息…",
       "searching": "正在搜索…",
       "resultCount": "{count} 条本地结果",
@@ -73,7 +74,6 @@
       "emptyHint": "可点击上方「在 Teams 上搜更早消息」查询服务端历史"
     },
     "list": {
-      "unreadDot": "有未读消息",
       "noPreview": "暂无消息预览",
       "draftPrefix": "[草稿]",
       "needsReply": "{count} 条待回复",
@@ -409,6 +409,7 @@
       "errorTitle": "会话内搜索失败"
     },
     "members": {
+      "removeSelected": "移除「{name}」",
       "toggleTip": "会话成员",
       "title": "会话成员（{count}）",
       "refreshTip": "刷新成员列表",

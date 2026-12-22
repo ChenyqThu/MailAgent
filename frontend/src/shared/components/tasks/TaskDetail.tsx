@@ -17,9 +17,11 @@ import { MatterTaskBody } from '../matters/detail/MatterTaskBody'
 import { TaskTitleInput, TaskWho } from '../matters/detail/MatterTaskRow'
 import { MatterTaskSteps } from '../matters/detail/MatterTaskSteps'
 import { isTaskEnded } from '../matters/detail/matterTasks'
+import { TaskResult } from '../matters/detail/TaskResult'
 import type { TaskItemWrites } from '../matters/detail/useTaskItemWrites'
 import { useTaskTitleDraft } from '../matters/detail/useTaskTitleDraft'
 import { useUndoAssistantTask } from '../matters/detail/useUndoAssistantTask'
+import { resultUpdateOf } from '../matters/detail/useUndoTaskResult'
 import { useMatterAgentProfiles, useMatterItemDispatches, useMattersApi } from '../matters/hooks'
 import { matterDetailQueryOptions } from '../matters/matterDetailQuery'
 import { matterResourceTitle } from '../matters/matterResource'
@@ -30,6 +32,7 @@ import { TaskPane, TaskPaneMeta, TaskPaneTitle } from './TaskPane'
 import { TaskSayBox } from './TaskSayBox'
 import type { TaskEntry } from './taskRows'
 import { TaskSourceLabel } from './TaskSourceLabel'
+import { useTasksView } from './tasksStore'
 import { useMatterSources } from './useMatterSources'
 
 const DAY_MS = 86_400_000
@@ -73,6 +76,7 @@ export function TaskDetail({
   // query-optional: 读不到就只有清单里带的最近一次派发
   const all = useMatterItemDispatches(matterId, item.kind === 'action').data
   const latest = item.latest_dispatch ?? undefined
+  const updateId = resultUpdateOf(latest)
   const history = useMemo(
     () => all?.filter((dispatch) => dispatch.item_id === item.id) ?? (latest ? [latest] : []),
     [all, item.id, latest]
@@ -158,6 +162,21 @@ export function TaskDetail({
       ) : null}
       {decision && store && state ? (
         <DecisionCard store={store} state={state} decision={decision} onLeave={onLeave} />
+      ) : null}
+      {latest && updateId !== null ? (
+        <div className="mt-6">
+          <TaskResult
+            key={updateId}
+            matterId={matterId}
+            item={item}
+            dispatch={latest}
+            updateId={updateId}
+            busy={busy}
+            resources={resources}
+            onOpenResource={openResource}
+            taskOpener={(id) => () => useTasksView.getState().request(id)}
+          />
+        </div>
       ) : null}
       {run ? (
         <section className="mt-6">

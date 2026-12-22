@@ -29,7 +29,8 @@ import type { TaskKey } from './tasksStore'
 export type TaskItemEntry = Extract<TaskEntry, { kind: 'task' }>
 
 export interface TaskRowActions {
-  open(key: TaskKey): void
+  open(entry: TaskEntry): void
+  openInNewTab(entry: TaskItemEntry): void
   toggleGroup(id: string): void
   toggleDone(entry: TaskItemEntry): void
   rename(item: MatterTask, title: string): Promise<unknown>
@@ -177,7 +178,8 @@ function TaskItemRow({
       onMenu={(event) => actions.openMenu(event, entry)}
       onHold={(event) => actions.hold(event, item)}
       onSelect={(range) => actions.selectItem(item, range)}
-      onActivate={() => actions.open(item.id)}
+      onActivate={() => actions.open(entry)}
+      onOpenInNewTab={() => actions.openInNewTab(entry)}
       onToggleDone={() => actions.toggleDone(entry)}
       onUndoResult={resultId === null ? undefined : () => undoResult.undo(item, resultId)}
       onReview={(updateId) => actions.review(item.matter_public_id, updateId)}
@@ -208,7 +210,7 @@ function OtherRow({
     rowKey: entry.key,
     title: entry.title,
     current: current === entry.key,
-    onActivate: () => actions.open(entry.key)
+    onActivate: () => actions.open(entry)
   }
   if (entry.kind === 'adding') {
     return (

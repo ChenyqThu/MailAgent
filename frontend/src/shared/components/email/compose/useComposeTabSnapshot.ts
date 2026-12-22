@@ -101,6 +101,8 @@ interface UseComposeTabSnapshotOpts {
   latestBodyHtmlRef: React.RefObject<string | null>
   /** 把内容放回表单和编辑器。 */
   onRestore: (restore: ComposeRestore) => void
+  /** 每次写下现场之后调用；null = 撰写到此结束，现场作废。 */
+  onSnapshot?: (snapshot: ComposeTabDraft | null) => void
 }
 
 export interface ComposeSavedRow {
@@ -150,7 +152,8 @@ export function useComposeTabSnapshot({
   lastSavedAt,
   sendUnknown,
   latestBodyHtmlRef,
-  onRestore
+  onRestore,
+  onSnapshot
 }: UseComposeTabSnapshotOpts): ComposeTabSnapshotController {
   const { mode, internalId } = place
   const isDraftEdit = mode === 'draft-edit'
@@ -246,6 +249,10 @@ export function useComposeTabSnapshot({
   }, [dirtyRef, latestBodyHtmlRef, rowIdRef, savedDraftIdRef])
 
   // ── 写入 ──
+  const onSnapshotRef = useRef(onSnapshot)
+  useEffect(() => {
+    onSnapshotRef.current = onSnapshot
+  })
   const writeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastWriteRef = useRef(0)
 
@@ -295,6 +302,7 @@ export function useComposeTabSnapshot({
     const snapshot = getSnapshot()
     writeTab(snapshot)
     writeSlot(snapshot)
+    if (!endedRef.current && snapshot !== null) onSnapshotRef.current?.(snapshot)
   }, [getSnapshot, writeTab, writeSlot])
 
   const writeBothIfDirty = useCallback((): void => {
@@ -323,6 +331,7 @@ export function useComposeTabSnapshot({
     if (hasTab) clearObjectTabDraft('email', rowIdRef.current)
     // 还没放回表单就结束：交接留着的话，下次打开同一处会再出现一次。
     if (source.restore?.handoff) dropComposeHandoff(place, source.restore.handoff)
+    onSnapshotRef.current?.(null)
   }, [cancelScheduledWrite, currentSlotKey, hasTab, rowIdRef, place, source])
 
   const moveToSavedRow = useCallback(
@@ -353,7 +362,9 @@ export function useComposeTabSnapshot({
     if (endedRef.current || dirtyRef.current) return
     cancelScheduledWrite()
     clearRecoverySlot(currentSlotKey())
-    writeTab(getSnapshot())
+    const snapshot = getSnapshot()
+    writeTab(snapshot)
+    if (snapshot !== null) onSnapshotRef.current?.(snapshot)
   }, [cancelScheduledWrite, currentSlotKey, dirtyRef, getSnapshot, writeTab])
 
   // 草稿标签标题跟着主题走（同值不写）。

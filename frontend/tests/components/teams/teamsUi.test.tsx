@@ -13,11 +13,13 @@ import type {
 } from '@shared/api/teams'
 import { TeamsConversationList } from '@shared/components/teams/TeamsConversationList'
 import { TeamsConversationView } from '@shared/components/teams/TeamsConversationView'
+import { TeamsMessageItem } from '@shared/components/teams/TeamsMessageItem'
 import {
   buildTeamsStreamRows,
   parseTeamsMatterAnchor,
   parseTeamsReactions,
-  sanitizeTeamsHtml
+  sanitizeTeamsHtml,
+  teamsSearchSegments
 } from '@shared/components/teams/teamsMessageHelpers'
 import { TeamsHealthCard } from '@shared/components/admin/TeamsHealthCard'
 import { TeamsSettingsSection } from '@shared/components/settings/TeamsSettingsSection'
@@ -288,6 +290,17 @@ describe('teamsMessageHelpers security & parsing', () => {
     expect(clean).not.toContain('<script')
   })
 
+  test('teamsSearchSegments splits <mark> hits and redacts a sensitive link even when a hit splits it', () => {
+    expect(teamsSearchSegments('Freeze is at <mark>noon</mark> today')).toEqual([
+      { t: 'Freeze is at ' },
+      { t: 'noon', hit: true },
+      { t: ' today' }
+    ])
+    expect(
+      teamsSearchSegments('See https://x.sharepoint.com/a?<mark>tempauth</mark>=SECRET now')
+    ).toEqual([{ t: 'See [Teams 链接] now' }])
+  })
+
   test('parseTeamsMatterAnchor supports conv/thread/msg and rejects episode:*', () => {
     expect(parseTeamsMatterAnchor('conv:19:group@thread.v2')).toEqual({
       conversationId: '19:group@thread.v2',
@@ -502,6 +515,26 @@ describe('TeamsConversationView dual-host (tab & drawer)', () => {
   })
 })
 
+describe('TeamsMessageItem body', () => {
+  afterEach(cleanup)
+
+  test('keeps the body nodes when the row re-renders, so selected text survives', () => {
+    const message: TeamsMessageDto = {
+      ...mockMessages[0],
+      contentHtml: '<p>See <a href="https://docs.example.com/plan">the plan</a></p>'
+    }
+    const row = (nonce: number): React.ReactElement => (
+      <Wrapper>
+        <TeamsMessageItem message={message} isChannelPost={false} avatarRefreshNonce={nonce} />
+      </Wrapper>
+    )
+    const { rerender } = render(row(0))
+    const link = screen.getByText('the plan')
+    rerender(row(1))
+    expect(screen.getByText('the plan')).toBe(link)
+  })
+})
+
 describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('en-US')
@@ -571,6 +604,61 @@ describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', (
         includeRemote: true
       })
     )
+  })
+
+  test('explains why a single Chinese character finds nothing', async () => {
+    apiMocks.search.mockResolvedValue({
+      query: '译',
+      items: [],
+      total: 0,
+      totalIndexed: 10,
+      has_more: false,
+      next_cursor: null,
+      warnings: ['cjk_too_short:译'],
+      remoteIncluded: false,
+      remoteStatus: null
+    })
+    render(
+      <Wrapper>
+        <TeamsConversationList />
+      </Wrapper>
+    )
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '译' } })
+    expect(await screen.findByText(i18n.t('teams.search.cjkTooShort'))).toBeTruthy()
+  })
+
+  test('highlights search hits instead of printing the <mark> tags', async () => {
+    apiMocks.search.mockResolvedValue({
+      query: 'noon',
+      items: [
+        {
+          conversationId: '19:group@thread.v2',
+          messageId: 7,
+          source: 'local',
+          chatType: 'group',
+          conversationDisplayName: 'Engineering Releases',
+          senderName: 'Ada Lin',
+          sentAtMs: 1768919400000,
+          contentText: 'Freeze is at noon',
+          snippet: 'Freeze is at <mark>noon</mark>'
+        }
+      ],
+      total: 1,
+      totalIndexed: 10,
+      has_more: false,
+      next_cursor: null,
+      warnings: [],
+      remoteIncluded: false,
+      remoteStatus: null
+    })
+    render(
+      <Wrapper>
+        <TeamsConversationList />
+      </Wrapper>
+    )
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'noon' } })
+    const hit = await screen.findByText('noon', { selector: 'mark' })
+    expect(hit.closest('button')?.textContent).toContain('Ada Lin: Freeze is at noon')
   })
 })
 
@@ -1088,7 +1176,7 @@ describe('Teams live sync progress, 30-day re-auth banner/dialog, and TeamsHealt
           senderName: 'Alice',
           sentAtMs: twoHoursAgo,
           contentText: 'Alpha release check',
-          snippet: 'Alpha release check',
+          snippet: '<mark>Alpha</mark> release check',
           teamsWebUrl: null
         }
       ],

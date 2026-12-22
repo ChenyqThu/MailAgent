@@ -514,6 +514,15 @@ describe('完成后', () => {
     expect(screen.queryByRole('button', { name: /展开步骤/ })).toBeNull()
   })
 
+  test('收成一行的图标缺省是完成勾，运行可以另指定', () => {
+    const icon = (): string | null | undefined =>
+      document.querySelector('[data-run-summary] svg')?.getAttribute('data-state')
+    const { rerender } = render(list(reducedEnv, done))
+    expect(icon()).toBe('done')
+    rerender(list(reducedEnv, { ...done, summaryIcon: 'waiting' }))
+    expect(icon()).toBe('waiting')
+  })
+
   test('没有总结就没有可收成的一行：清单保持展开', () => {
     render(list(reducedEnv, { ...done, summary: undefined }))
     expect(screen.getByText('查邮件')).toBeTruthy()

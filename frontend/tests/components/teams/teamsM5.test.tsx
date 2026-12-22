@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nextProvider } from 'react-i18next'
 
@@ -347,8 +347,8 @@ describe('M5 Staged Attachment Picker in TeamsComposer', () => {
 
     view.unmount()
     renderConversation()
-    for (const remove of await screen.findAllByTestId('teams-staged-attachment-remove')) {
-      fireEvent.click(remove)
+    for (const chip of await screen.findAllByTestId('teams-staged-attachment-chip')) {
+      fireEvent.click(within(chip).getByRole('button', { name: /^Remove attachment/ }))
     }
     expect(screen.queryByTestId('teams-staged-attachment-chip')).toBeNull()
   })
@@ -371,7 +371,7 @@ describe('M5 Staged Attachment Picker in TeamsComposer', () => {
     const chip = await screen.findByTestId('teams-staged-attachment-chip')
     expect(chip.textContent).toContain('chart.png')
     expect(apiMocks.stageExistingFile).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByTestId('teams-staged-attachment-remove'))
+    fireEvent.click(within(chip).getByRole('button', { name: /^Remove attachment/ }))
   })
 
   test('text typed right before leaving the conversation is still saved', async () => {

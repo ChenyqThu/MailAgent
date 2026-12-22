@@ -134,6 +134,7 @@ from src.api.schemas.kos import (
 from src.api.schemas.search import SimilarSearchData, UnifiedSearchData
 from src.api.schemas.today import (
     TodayData,
+    TodayFailureDismissData,
     TodayOperationData,
     TodayReplyItem,
     TodayReplyLink,
@@ -407,7 +408,9 @@ from src.api.schemas.matters import (
     MatterTagsListData,
     MatterTimelineData,
     MatterUpdateDetailData,
+    MatterUpdateDroppedDto,
     MatterUpdateDto,
+    MatterUpdateOutcomeDto,
     MatterUpdateSummaryDto,
     MatterUpdatesListData,
 )
@@ -460,6 +463,7 @@ __all__ = [
     "JobStatus", "JobEnqueueData", "JobDetailData",
     "KosHealthSnapshot", "KosDailyBucket", "KosStatsData",
     "TodayReplyLink", "TodayReplyItem", "TodayData", "TodayOperationData",
+    "TodayFailureDismissData",
     # search
     "SimilarSearchData", "UnifiedSearchData",
     # ai / translation
@@ -560,6 +564,6 @@ __all__ = [
     "MatterRunStartData", "MatterRunsListData", "MatterStakeholderSummaryDto",
     "MatterStakeholdersListData", "MatterSuggestionBulkData", "MatterTagDefinitionDto",
     "MatterTagMutationData", "MatterTagsListData", "MatterTimelineData",
-    "MatterUpdateDetailData", "MatterUpdateDto", "MatterUpdateSummaryDto",
-    "MatterUpdatesListData",
+    "MatterUpdateDetailData", "MatterUpdateDroppedDto", "MatterUpdateDto",
+    "MatterUpdateOutcomeDto", "MatterUpdateSummaryDto", "MatterUpdatesListData",
 ]

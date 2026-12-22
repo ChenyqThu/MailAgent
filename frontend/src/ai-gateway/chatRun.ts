@@ -346,11 +346,11 @@ export interface PreparedChatRun {
   headlessAgentRun?: boolean
   /** WS-2 Plane 1 — lazy schema loading partition metadata when `cfg.toolSearchEnabled === true`. */
   lazyPartition?: LazyToolPartition
-  /** issue #77 — the FIRST stream error of this run, already formatted + redacted
-   *  (formatStreamError). Set by every toUIMessageStream onError that drains this run (via
-   *  noteStreamError); read by makePersistOnFinish so the persisted assistant row carries
-   *  status='error' + error_message instead of a silent 'complete'. undefined = no error. */
-  streamErrorText?: string | null
+  /** issue #77 — everything toUIMessageStream's onError reported while draining this run, in order,
+   *  already formatted + redacted (formatStreamError). Written via noteStreamError; makePersistOnFinish
+   *  picks the one that broke the stream (streamErrorOf) so the persisted assistant row carries
+   *  status='error' + error_message instead of a silent 'complete'. undefined = nothing reported. */
+  streamErrorTexts?: string[]
 }
 
 export type PrepareChatOutcome =

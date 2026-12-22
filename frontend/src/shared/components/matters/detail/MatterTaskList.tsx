@@ -54,7 +54,8 @@ import { TASK_ROW_ATTR, focusTask, moveTaskFocus, taskAfter } from './taskFocus'
 import { useSettlingTasks } from './useSettlingTasks'
 import { useTaskSelection } from './useTaskSelection'
 import { useUndoAssistantTask } from './useUndoAssistantTask'
-import { undoableResultOf, useUndoTaskResult } from './useUndoTaskResult'
+import { TaskResult } from './TaskResult'
+import { resultUpdateOf, undoableResultOf, useUndoTaskResult } from './useUndoTaskResult'
 
 const EMPTY_DISPATCHES: readonly MatterItemDispatch[] = []
 
@@ -298,6 +299,7 @@ export function MatterTaskList({
     const open = item.id === openItemId
     const decision = decisionByItem.get(item.id)
     const resultId = undoableResultOf(latest)
+    const updateId = resultUpdateOf(latest)
     const blocked = reasonOf(item)
     const resource =
       item.source_resource_id === null ? undefined : resourcesById.get(item.source_resource_id)
@@ -350,6 +352,24 @@ export function MatterTaskList({
         onUndoResult={resultId === null ? undefined : () => undoResult.undo(item, resultId)}
         onRename={(title) => onEdit(item, { title })}
         onReview={onOpenReview}
+        result={
+          latest && updateId !== null ? (
+            <TaskResult
+              key={updateId}
+              matterId={matterId}
+              item={item}
+              dispatch={latest}
+              updateId={updateId}
+              busy={busyItemIds.has(item.id)}
+              resources={resources}
+              onOpenResource={onOpenResource}
+              taskOpener={(id) => {
+                const target = taskItems.find((row) => row.id === id)
+                return target && (() => onOpenItem(target))
+              }}
+            />
+          ) : null
+        }
         decision={
           decision && decisions.store && decisions.state
             ? {

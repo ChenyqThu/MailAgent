@@ -1159,8 +1159,8 @@ describe('入参校验', () => {
       { jobId: 7, spec: itemSpec(), sessionId: null },
       new AbortController().signal
     )
-    // 入参不合模式的调用由 AI SDK 拦下（工具没有执行），这一轮按现有路径记一次流错误。
-    expect(result.ok).toBe(false)
+    // 入参不合模式的调用由 AI SDK 拦下（工具没有执行）；模型看到后自己写完了结论，这一轮算完成。
+    expect(result.ok).toBe(true)
     expect(h.childCalls).toHaveLength(0)
   })
 })

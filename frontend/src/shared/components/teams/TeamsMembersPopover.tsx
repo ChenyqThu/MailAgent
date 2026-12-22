@@ -1,17 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import {
-  AtSign,
-  ExternalLink,
-  Loader2,
-  MessageSquare,
-  RefreshCw,
-  Search,
-  UserPlus,
-  Users,
-  X
-} from 'lucide-react'
 
 import {
   getTeamsApi,
@@ -19,9 +8,20 @@ import {
   type TeamsConversationMemberDto,
   type TeamsPersonSuggestionDto
 } from '@shared/api/teams'
+import {
+  AtSign,
+  ExternalLinkIcon,
+  Loader2,
+  MessageSquare,
+  RefreshCwIcon,
+  UserPlusIcon
+} from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
-import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Checkbox } from '@shared/components/ui/checkbox'
+import { Chip } from '@shared/components/ui/Chip'
+import { ListRow } from '@shared/components/ui/ListRow'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
@@ -30,6 +30,8 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
 import { TeamsAvatar } from './TeamsAvatar'
+import { TeamsIconButton } from './TeamsIconButton'
+import { TeamsSearchInput } from './TeamsSearchInput'
 import { cleanTeamsHumanLabel } from './teamsMessageHelpers'
 
 export interface TeamsMembersPopoverProps {
@@ -180,103 +182,67 @@ export function TeamsMembersPopover({
         data-testid="teams-members-popover"
         className="w-80 p-0"
       >
-        <div className="flex items-center justify-between border-b border-ink-border-soft px-3 py-2">
-          <div className="flex items-center gap-1.5">
-            <Users size={13} className="text-coral" aria-hidden="true" />
-            <span className="text-body font-semibold text-ink-fg">
-              {t('teams.members.title', { count: effectiveCount })}
-            </span>
-          </div>
+        <div className="flex items-center justify-between gap-2 pb-1 pl-3 pr-2 pt-2">
+          <span className="text-body font-semibold text-ink-fg">
+            {t('teams.members.title', { count: effectiveCount })}
+          </span>
           <div className="flex items-center gap-1">
-            <HoverTip asChild text={t('teams.members.refreshTip')}>
-              <button
-                type="button"
-                data-testid="teams-members-refresh-btn"
-                aria-label={t('teams.members.refreshTip')}
-                disabled={refreshingMembers}
-                onClick={() => {
-                  void handleRefreshRoster()
-                }}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
-              >
-                <RefreshCw
-                  size={12}
-                  aria-hidden="true"
-                  className={cn(refreshingMembers && 'animate-spin')}
-                />
-              </button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-members-refresh-btn"
+              label={t('teams.members.refreshTip')}
+              disabled={refreshingMembers}
+              onClick={() => {
+                void handleRefreshRoster()
+              }}
+            >
+              {refreshingMembers ? <Loader2 className="animate-spin" /> : <RefreshCwIcon />}
+            </TeamsIconButton>
             {canAddGroupMembers && (
               <Button
                 type="button"
                 size="sm"
-                variant={addMode ? 'secondary' : 'ghost'}
+                variant="ghost"
                 data-testid="teams-members-add-toggle"
                 onClick={() => setAddMode((v) => !v)}
-                className="h-6 gap-1 px-2 text-aux"
+                className={cn('px-2 text-ink-fg-2', addMode && 'bg-ink-fg/[0.08] text-ink-fg')}
               >
-                <UserPlus size={11} aria-hidden="true" />
-                <span>{t('teams.members.addMemberToggle')}</span>
+                <UserPlusIcon />
+                {t('teams.members.addMemberToggle')}
               </Button>
             )}
           </div>
         </div>
 
         {addMode && canAddGroupMembers ? (
-          <div className="space-y-2 p-3" data-testid="teams-members-add-panel">
-            <div className="relative flex items-center">
-              <Search
-                size={12}
-                className="pointer-events-none absolute left-2.5 text-ink-fg-3"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={peopleQuery}
-                onChange={(e) => setPeopleQuery(e.target.value)}
-                placeholder={t('teams.members.addSearchPlaceholder')}
-                data-testid="teams-members-add-search-input"
-                className="h-8 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 pl-7 pr-7 text-aux text-ink-fg placeholder:text-ink-fg-3 focus:border-coral/50 focus:outline-none"
-              />
-              {peopleQuery && (
-                <button
-                  type="button"
-                  aria-label={t('common.clear')}
-                  onClick={() => setPeopleQuery('')}
-                  className="absolute right-2 rounded p-0.5 text-ink-fg-3 hover:text-ink-fg"
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </div>
+          <div className="space-y-2 px-3 pb-3 pt-1" data-testid="teams-members-add-panel">
+            <TeamsSearchInput
+              type="text"
+              data-testid="teams-members-add-search-input"
+              value={peopleQuery}
+              onValueChange={setPeopleQuery}
+              placeholder={t('teams.members.addSearchPlaceholder')}
+            />
 
             {selectedPeople.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {selectedPeople.map((p) => (
-                  <span
+                  <Chip
                     key={p.mri}
-                    className="inline-flex items-center gap-1 rounded bg-coral/15 px-1.5 py-0.5 text-aux text-coral"
+                    onRemove={() => toggleSelectPerson(p)}
+                    removeLabel={t('teams.members.removeSelected', { name: p.displayName })}
+                    className="max-w-[160px]"
                   >
-                    <span className="max-w-[120px] truncate">{p.displayName}</span>
-                    <button
-                      type="button"
-                      aria-label={t('common.remove')}
-                      onClick={() => toggleSelectPerson(p)}
-                      className="rounded hover:bg-coral/20"
-                    >
-                      <X size={10} />
-                    </button>
-                  </span>
+                    {p.displayName}
+                  </Chip>
                 ))}
               </div>
             )}
 
-            <div className="max-h-48 space-y-1 overflow-y-auto scrollbar-thin">
+            <div className="-mx-1 max-h-48 overflow-y-auto scrollbar-thin">
               {peopleQuery.trim().length === 0 ? null : peopleQ.isPending || peopleQ.isFetching ? (
-                <div className="flex items-center gap-1.5 px-2 py-2 text-aux text-ink-fg-3">
-                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-                  <span>{t('common.loading')}</span>
-                </div>
+                <StatusText icon={<Loader2 className="animate-spin" />} className="px-2 py-2">
+                  {t('common.loading')}
+                </StatusText>
               ) : peopleQ.isError ? (
                 <div className="flex items-center justify-between gap-2 px-2 py-2">
                   <span className="min-w-0 flex-1 text-aux text-fail">
@@ -285,14 +251,14 @@ export function TeamsMembersPopover({
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => void peopleQ.refetch()}
                   >
                     {t('common.reload')}
                   </Button>
                 </div>
               ) : (peopleQ.data?.items.length ?? 0) === 0 ? (
-                <p className="px-2 py-2 text-aux text-ink-fg-3">
+                <p className="px-2 py-2 text-aux text-ink-fg-2">
                   {t('teams.members.addSearchEmpty')}
                 </p>
               ) : (
@@ -300,47 +266,32 @@ export function TeamsMembersPopover({
                   const alreadyIn = memberMris.has(person.mri)
                   const selected = selectedPeople.some((p) => p.mri === person.mri)
                   return (
-                    <button
+                    <ListRow
                       key={person.mri}
-                      type="button"
-                      disabled={alreadyIn}
                       data-testid="teams-members-person-candidate"
-                      onClick={() => toggleSelectPerson(person)}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left transition-colors',
-                        alreadyIn
-                          ? 'cursor-not-allowed opacity-50'
-                          : selected
-                            ? 'bg-coral/15 text-ink-fg'
-                            : 'hover:bg-ink-3'
-                      )}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-aux font-medium text-ink-fg">
-                          {person.displayName}
-                        </div>
-                        {person.email && (
-                          <div className="truncate text-micro text-ink-fg-3">{person.email}</div>
-                        )}
-                      </div>
-                      {alreadyIn && (
-                        <span className="shrink-0 text-aux text-ink-fg-3">
-                          {t('teams.members.alreadyMember')}
-                        </span>
-                      )}
-                    </button>
+                      title={person.displayName}
+                      description={person.email || undefined}
+                      // 已在群里的不能选，留出勾选框的宽度，名字才和上下行对齐。
+                      leading={<span />}
+                      checked={alreadyIn ? undefined : selected}
+                      meta={alreadyIn ? t('teams.members.alreadyMember') : undefined}
+                      onOpen={() => {
+                        if (!alreadyIn) toggleSelectPerson(person)
+                      }}
+                      buttonProps={{ disabled: alreadyIn }}
+                      className={cn('px-2 py-1.5', alreadyIn && 'opacity-50')}
+                    />
                   )
                 })
               )}
             </div>
 
             {selectedPeople.length > 0 && (
-              <div className="space-y-2 border-t border-ink-border-soft pt-2">
+              <div className="space-y-2 pt-1">
                 <label className="flex cursor-pointer items-center gap-2 text-aux text-ink-fg-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={shareHistoryAll}
-                    onChange={(e) => setShareHistoryAll(e.target.checked)}
+                    onCheckedChange={(checked) => setShareHistoryAll(checked === true)}
                   />
                   <span>
                     {shareHistoryAll
@@ -354,7 +305,7 @@ export function TeamsMembersPopover({
                   data-testid="teams-members-add-confirm-btn"
                   pending={addMutation.isPending}
                   onClick={() => addMutation.mutate()}
-                  className="h-7 w-full text-aux"
+                  className="w-full"
                 >
                   {t('teams.members.addConfirm', { count: selectedPeople.length })}
                 </Button>
@@ -362,107 +313,83 @@ export function TeamsMembersPopover({
             )}
           </div>
         ) : (
-          <div className="space-y-2 p-2.5">
-            <div className="relative flex items-center">
-              <Search
-                size={12}
-                className="pointer-events-none absolute left-2.5 text-ink-fg-3"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-                placeholder={t('teams.members.filterPlaceholder')}
-                data-testid="teams-members-filter-input"
-                className="h-7 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 pl-7 pr-2 text-aux text-ink-fg placeholder:text-ink-fg-3 focus:border-coral/50 focus:outline-none"
-              />
-            </div>
+          <div className="space-y-2 px-3 pb-2 pt-1">
+            <TeamsSearchInput
+              type="text"
+              data-testid="teams-members-filter-input"
+              value={filterText}
+              onValueChange={setFilterText}
+              placeholder={t('teams.members.filterPlaceholder')}
+            />
 
-            <div className="max-h-64 space-y-1 overflow-y-auto scrollbar-thin">
+            <div className="-mx-1 max-h-64 overflow-y-auto scrollbar-thin">
               {membersQ.isLoading && members.length === 0 ? (
-                <div className="flex items-center gap-1.5 px-2 py-2 text-aux text-ink-fg-3">
-                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-                  <span>{t('common.loading')}</span>
-                </div>
+                <StatusText icon={<Loader2 className="animate-spin" />} className="px-2 py-2">
+                  {t('common.loading')}
+                </StatusText>
               ) : filteredMembers.length === 0 ? (
-                <p className="px-2 py-2 text-aux text-ink-fg-3">{t('teams.members.empty')}</p>
+                <p className="px-2 py-2 text-aux text-ink-fg-2">{t('teams.members.empty')}</p>
               ) : (
                 filteredMembers.map((m) => {
                   const name = resolveMemberName(m, t('teams.message.unknownSender'))
                   return (
-                    <div
+                    <ListRow
                       key={m.mri}
                       data-testid="teams-members-row"
-                      className="group flex items-center justify-between gap-2 rounded px-1.5 py-1 hover:bg-ink-3/70"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
+                      className="px-2 py-1.5"
+                      leading={
                         <TeamsAvatar
                           name={name}
                           mri={m.mri}
                           refreshNonce={avatarRefreshNonce}
                           size="xs"
                         />
-                        <div className="min-w-0">
-                          <div className="truncate text-aux font-medium text-ink-fg">{name}</div>
-                          {m.email && (
-                            <div className="truncate text-micro text-ink-fg-3">{m.email}</div>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <HoverTip asChild text={t('teams.members.mentionAction')}>
-                          <button
-                            type="button"
+                      }
+                      title={name}
+                      description={m.email || undefined}
+                      trailing={
+                        <span className="flex items-center gap-0.5">
+                          <TeamsIconButton
                             data-testid="teams-members-mention-btn"
-                            aria-label={t('teams.members.mentionAction')}
+                            label={t('teams.members.mentionAction')}
                             onClick={() => {
                               onMentionMember(m)
                               onOpenChange(false)
                             }}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-coral/15 hover:text-coral"
                           >
-                            <AtSign size={12} />
-                          </button>
-                        </HoverTip>
-                        {chatType !== 'oneOnOne' && onOpenOneOnOne && (
-                          <HoverTip asChild text={t('teams.members.dmAction')}>
-                            <button
-                              type="button"
+                            <AtSign />
+                          </TeamsIconButton>
+                          {chatType !== 'oneOnOne' && onOpenOneOnOne && (
+                            <TeamsIconButton
                               data-testid="teams-members-dm-btn"
-                              aria-label={t('teams.members.dmAction')}
-                              disabled={openingDmMri === m.mri}
+                              label={t('teams.members.dmAction')}
+                              pending={openingDmMri === m.mri}
                               onClick={() => {
                                 void handleStartDm(m)
                               }}
-                              className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-ink-4 hover:text-ink-fg disabled:opacity-50"
                             >
-                              {openingDmMri === m.mri ? (
-                                <Loader2 size={12} className="animate-spin" />
-                              ) : (
-                                <MessageSquare size={12} />
-                              )}
-                            </button>
-                          </HoverTip>
-                        )}
-                      </div>
-                    </div>
+                              <MessageSquare />
+                            </TeamsIconButton>
+                          )}
+                        </span>
+                      }
+                    />
                   )
                 })
               )}
             </div>
 
             {!canAddGroupMembers && teamsWebUrl && (
-              <div className="border-t border-ink-border-soft pt-2">
-                <button
-                  type="button"
-                  onClick={() => openExternalUrl(teamsWebUrl)}
-                  className="inline-flex items-center gap-1 text-aux text-ink-fg-2 hover:text-ink-fg"
-                >
-                  <ExternalLink size={11} aria-hidden="true" />
-                  <span>{t('teams.members.manageInTeams')}</span>
-                </button>
-              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => openExternalUrl(teamsWebUrl)}
+                className="-ml-1 px-2 text-ink-fg-2"
+              >
+                <ExternalLinkIcon />
+                {t('teams.members.manageInTeams')}
+              </Button>
             )}
           </div>
         )}

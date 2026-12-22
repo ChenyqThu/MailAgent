@@ -62,6 +62,7 @@
       "failedTitle": "Teams re-authentication failed"
     },
     "search": {
+      "clear": "Clear",
       "placeholder": "Search local Teams messages…",
       "searching": "Searching…",
       "resultCount": "{count, plural, one {# local match} other {# local matches}}",
@@ -73,7 +74,6 @@
       "emptyHint": "Try “Search older messages on Teams” above to query server history"
     },
     "list": {
-      "unreadDot": "Unread messages",
       "noPreview": "No message preview",
       "draftPrefix": "[Draft]",
       "needsReply": "{count, plural, one {# needs reply} other {# needs reply}}",
@@ -409,6 +409,7 @@
       "errorTitle": "In-conversation search failed"
     },
     "members": {
+      "removeSelected": "Remove {name}",
       "toggleTip": "Conversation members",
       "title": "Members ({count})",
       "refreshTip": "Refresh members",

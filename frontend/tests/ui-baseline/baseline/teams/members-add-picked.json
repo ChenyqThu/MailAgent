@@ -1,0 +1,13 @@
+{
+  "dialog": [
+    "button「刷新成员列表」",
+    "button「添加成员」",
+    "textbox「搜索同事姓名或邮箱添加到群聊…」",
+    "button「清空」",
+    "button「移除「〈人名〉」」",
+    "button「〈人名〉 ada.lin@example.com」",
+    "button「Me 已在群中 me@example.com」 [不可用]",
+    "checkbox「共享全部聊天记录」 [已选]",
+    "button「添加到群聊（1）」"
+  ]
+}
