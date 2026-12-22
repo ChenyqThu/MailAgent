@@ -62,6 +62,7 @@ import {
 import { registerGlobalShortcuts } from './global_shortcuts'
 import { registerAppMenu } from './app_menu'
 import { registerPresence } from './presence'
+import { bootAppIcon } from './app_icon'
 import { registerTray } from './tray'
 import { registerComputerUseOverlay } from './computer_use_overlay'
 import { registerNotionAgentHandlers } from './handlers/notion_agent'
@@ -414,21 +415,7 @@ let embeddedBrowserDispose: (() => Promise<void>) | null = null
 app.whenReady().then(async () => {
   electronApp.setAppUserModelId('ink.chenge.mailagent')
 
-  // Sprint 11 user-feedback — dev-mode dock icon. Packaged builds inherit
-  // the icon from electron-builder's `directories.buildResources: build`
-  // (auto-applies `build/icon.icns` to the .app bundle); dev mode still
-  // shows the generic Electron icon unless we set it explicitly here.
-  // PNG path is more reliable than .icns for app.dock.setIcon on macOS in
-  // dev mode (some macOS versions silently ignore .icns runtime overrides).
-  if (process.platform === 'darwin' && app.dock && is.dev) {
-    const iconPath = join(mainDirname, '../../build/icons/1024.png')
-    try {
-      app.dock.setIcon(iconPath)
-      console.log('[dock] dev icon set:', iconPath)
-    } catch (err) {
-      console.warn('[dock] dev icon load failed:', iconPath, err)
-    }
-  }
+  bootAppIcon()
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)

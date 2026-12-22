@@ -258,6 +258,9 @@
     "libraryDomain": {
       "reason": "资料库目前只在 macOS 桌面应用里提供"
     },
+    "appIcon": {
+      "reason": "应用图标只能在桌面应用里更换"
+    },
     "computerUseActivity": {
       "reason": "网页版看不到电脑上的操作"
     },

@@ -42,6 +42,7 @@ import type {
   SseEvent,
   UpdaterStatus
 } from '@shared/api/types'
+import type { AppIconId } from '@shared/lib/appIcons'
 import type { FeedbackLogEntry } from '@shared/feedback/contract'
 import { COMPUTER_USE_IPC, type ComputerUseActivityState } from '@shared/computerUseOverlayContract'
 import {
@@ -228,6 +229,7 @@ export interface IpcSendContract {
   'appearance:nativeTheme': [mode: 'system' | 'dark' | 'light']
   'appearance:accent': [accent: string]
   'appearance:surface': [surface: 'frosted' | 'solid']
+  'appearance:appIcon': [id: AppIconId]
   'window:openChatPopout': [emailId: number, sessionId?: number]
   'window:openDetached': [kind: 'email' | 'report', id: string]
   'menu:state': [state: MenuState]

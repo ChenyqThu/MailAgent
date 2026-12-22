@@ -42,6 +42,7 @@ import {
 import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-workspace'
 import { SUPPORTED_LOCALES, type Locale } from '@shared/i18n'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { Kbd } from '@shared/components/ui/Kbd'
@@ -49,6 +50,7 @@ import { Switch } from '@shared/components/ui/switch'
 import { useFeedbackStore } from '@shared/state/feedback'
 
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
+import { AppIconPicker } from '../parts/AppIconPicker'
 import { PageHeader } from '../parts/PageHeader'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 
@@ -508,6 +510,13 @@ export function GeneralTab(): React.ReactElement {
           </p>
         </div>
       </section>
+
+      {caps.appIcon ? (
+        <section className="mb-[var(--settings-block-gap,1.75rem)]">
+          <BlockHeader title={t('settings.general.appIcon.title')} />
+          <AppIconPicker />
+        </section>
+      ) : null}
 
       {/* ── 2. Language block ─────────────────────────────────────── */}
       <section className="mb-[var(--settings-block-gap,1.75rem)]">

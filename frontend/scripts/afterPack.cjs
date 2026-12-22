@@ -12,6 +12,7 @@
 //   再对整个 .app 做一次 --deep ad-hoc 签 (覆盖 Frameworks/Helpers/主二进制)。
 //   ad-hoc 先够本地/内部分发; 正式 Developer ID + 公证留 P6 (Apple 账号)。
 const { execFileSync } = require('node:child_process')
+const { createRequire } = require('node:module')
 const path = require('node:path')
 const fs = require('node:fs')
 
@@ -103,6 +104,49 @@ function assertAsarContents(context) {
   console.log('[afterPack] app.asar 内容校验通过 (只有编译产物和生产依赖)')
 }
 
+const DOCK_TILE_SOURCE = path.join(__dirname, '..', 'native', 'dock-tile')
+// electron-builder 的 Arch 枚举
+const CLANG_ARCH = { 1: 'x86_64', 3: 'arm64' }
+
+// 编译程序坞插件 (应用退出后负责画用户选的图标)。要在封签之前放进 Contents/PlugIns。
+function buildDockTilePlugin(appPath, arch) {
+  const contents = path.join(appPath, 'Contents', 'PlugIns', 'MailAgentDockTile.docktileplugin', 'Contents')
+  fs.mkdirSync(path.join(contents, 'MacOS'), { recursive: true })
+  fs.copyFileSync(path.join(DOCK_TILE_SOURCE, 'Info.plist'), path.join(contents, 'Info.plist'))
+  execFileSync('xcrun', [
+    'clang', '-bundle', '-fobjc-arc', '-Os', '-Wall', '-Werror',
+    '-arch', CLANG_ARCH[arch],
+    '-mmacosx-version-min=12.0',
+    '-framework', 'Cocoa',
+    '-o', path.join(contents, 'MacOS', 'MailAgentDockTile'),
+    path.join(DOCK_TILE_SOURCE, 'DockTilePlugin.m')
+  ], { stdio: 'inherit' })
+  console.log('[afterPack] 程序坞插件已编译')
+}
+
+// electron-builder 签名时写死跳过 Contents/PlugIns, 漏签会让整包校验和公证失败。
+// 用它自己的取证书函数, 保证和主程序是同一张 (CI 上证书在它建的临时 keychain 里)。
+async function signDockTilePlugin(appPath, packager) {
+  const { findIdentity } = createRequire(require.resolve('electron-builder'))(
+    'app-builder-lib/out/codeSign/macCodeSign'
+  )
+  const { keychainFile } = await packager.codeSigningInfo.value
+  const identity = await findIdentity(
+    'Developer ID Application',
+    packager.platformSpecificBuildOptions.identity,
+    keychainFile
+  )
+  if (!identity) throw new Error('[afterPack] 找不到 Developer ID Application 证书, 程序坞插件无法签名')
+  await codesignWithRetry([
+    '--force', '--sign', identity.hash,
+    '--options', 'runtime',
+    '--timestamp',
+    ...(keychainFile ? ['--keychain', keychainFile] : []),
+    path.join(appPath, 'Contents', 'PlugIns', 'MailAgentDockTile.docktileplugin'),
+  ], 'dock tile plugin')
+  console.log('[afterPack] 程序坞插件已签名')
+}
+
 exports.default = async function afterPack(context) {
   assertAsarContents(context)
 
@@ -131,6 +175,10 @@ exports.default = async function afterPack(context) {
   }
   if (context.electronPlatformName !== 'darwin') return
 
+  const appName = context.packager.appInfo.productFilename
+  const appPath = path.join(context.appOutDir, `${appName}.app`)
+  buildDockTilePlugin(appPath, context.arch)
+
   // P6 Developer ID 构建门控 (CSC_LINK = CI 注入了 .p12 证书): electron-builder 在 sign
   // 阶段经 @electron/osx-sign 递归签整个 Contents/ 的所有 Mach-O (含 Resources/python 散装
   // .so/.dylib + bin/python3.11; inside-out + 安全 timestamp + entitlements), 再 notarytool
@@ -152,11 +200,10 @@ exports.default = async function afterPack(context) {
     console.log(
       `[afterPack] Developer ID 构建 (${via}) — 跳过 ad-hoc 预签, 交由 electron-builder 统一签名`
     )
+    await signDockTilePlugin(appPath, context.packager)
     return
   }
 
-  const appName = context.packager.appInfo.productFilename
-  const appPath = path.join(context.appOutDir, `${appName}.app`)
   const pyRoot = path.join(appPath, 'Contents', 'Resources', 'python')
   if (!fs.existsSync(pyRoot)) {
     console.log('[afterPack] 未发现嵌入式 python, 跳过 (', pyRoot, ')')
