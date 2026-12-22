@@ -897,6 +897,23 @@ describe('反例：不许合成假句子、不许藏起真事件', () => {
     }
   })
 
+  it('助手替用户标完成：句子下面写原因，别的原因不往外带', () => {
+    const payload = {
+      kind: 'action',
+      title: '回复报价',
+      fields: ['status'],
+      changes: [{ field: 'status', from: 'open', to: 'done' }]
+    }
+    const line = (reason: string | null) =>
+      narrateEvent(ev({ kind: 'item_updated', item_id: 1, payload: { ...payload, reason } }), t)
+    expect(line('replied_email')).toEqual({
+      text: '行动项「回复报价」：状态 待办 → 已完成',
+      detail: '已经在原邮件会话里回过'
+    })
+    expect(line('replied_teams').detail).toBe('已经在原 Teams 会话里回过')
+    expect(line('internal_code').detail).toBeUndefined()
+  })
+
   it('#1 同一分钟改了两个条目 ⇒ 两条，不合成一句谁身上都没发生过的净变化', () => {
     const groups = groupTimelineEvents([
       ev({

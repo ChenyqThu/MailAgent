@@ -37,6 +37,7 @@ from src.matters.closure import (
     CLOSE_WINDOW_MS,
     closure_candidates,
 )
+from src.matters.organize import topic_items
 from src.matters.repository import MatterRepository
 from src.matters.service_common import proposal_change_count
 from src.proactive.clock import first_wrap_up_at_or_after
@@ -385,10 +386,11 @@ def _read_dispatches(sync_db_path: str) -> _SourceResult:
 # ── 助手建议（阶段 2）────────────────────────────────────────────────────────
 
 
-def _suggestion_card(row: sqlite3.Row) -> _Card:
+def _suggestion_card(conn: sqlite3.Connection, row: sqlite3.Row) -> _Card:
     suggestion = MatterRepository._suggestion_row(row)
     sid = suggestion["id"]
-    on_matter = suggestion["kind"] == "task"
+    on_matter = suggestion["kind"] != "matter"
+    organize = suggestion["kind"] == "organize"
     resource = suggestion["source_resource"]
     # 不带 matter_id：建议卡不参与 D1–D4（阶段 2 契约 9.3）。
     return _Card(
@@ -432,6 +434,12 @@ def _suggestion_card(row: sqlite3.Row) -> _Card:
                 "intake_count": suggestion["intake_count"],
                 "later_until_ms": suggestion["later_until"],
                 "created_at_ms": suggestion["created_at"],
+                "organize_items": [
+                    {"item_id": int(item["item_id"]), "item_title": str(item["item_title"])}
+                    for item in topic_items(conn, suggestion["new_matter_title"])
+                ]
+                if organize
+                else [],
             },
         ),
     )
@@ -440,8 +448,8 @@ def _suggestion_card(row: sqlite3.Row) -> _Card:
 def _read_suggestions(sync_db_path: str, now_ms: int) -> _SourceResult:
     with _matter_conn(sync_db_path) as conn:
         rows = conn.execute(_SUGGESTION_SQL, (now_ms, MATTER_SOURCE_LIMIT + 1)).fetchall()
-    rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
-    return _SourceResult([_suggestion_card(row) for row in rows], truncated)
+        rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
+        return _SourceResult([_suggestion_card(conn, row) for row in rows], truncated)
 
 
 def suggestion_cards(sync_db_path: str, suggestion_ids: Sequence[int]) -> list[dict[str, Any]]:
@@ -455,8 +463,8 @@ def suggestion_cards(sync_db_path: str, suggestion_ids: Sequence[int]) -> list[d
         rows = conn.execute(
             _SUGGESTION_BY_ID_SQL.format(placeholders=",".join("?" * len(ids))), ids
         ).fetchall()
-    by_id = {int(row["id"]): row for row in rows}
-    return [_suggestion_card(by_id[i]).dto for i in ids if i in by_id]
+        by_id = {int(row["id"]): row for row in rows}
+        return [_suggestion_card(conn, by_id[i]).dto for i in ids if i in by_id]
 
 
 # ── 收尾提议（阶段 6）────────────────────────────────────────────────────────

@@ -3772,10 +3772,13 @@ export interface DecisionApproveDto {
 /**
  * 助手建议（阶段 2 契约 9.3）。``title``、``why``、``next_step``、``new_matter_title``
  * 来自模型或用户粘贴的原文，前端只按纯文本显示（契约 S7）。
+ *
+ * `suggestion_kind='organize'` 是把收集箱里同一主题的任务归成一个事项：``new_matter_title``
+ * 是主题名，``organize_items`` 是此刻会移过去的任务；别的种类 ``organize_items`` 为空。
  */
 export interface DecisionStartDto {
   suggestion_id: number
-  suggestion_kind: 'task' | 'matter'
+  suggestion_kind: 'task' | 'matter' | 'organize'
   title: string
   why: string | null
   next_step: string | null
@@ -3788,12 +3791,18 @@ export interface DecisionStartDto {
   intake_count: number
   later_until_ms: number | null
   created_at_ms: number
+  organize_items: DecisionOrganizeItemDto[]
   [k: string]: unknown
 }
 export interface DecisionSourceResourceDto {
   provider: string
   kind: string
   external_key: string
+  [k: string]: unknown
+}
+export interface DecisionOrganizeItemDto {
+  item_id: number
+  item_title: string
   [k: string]: unknown
 }
 /**
@@ -7907,7 +7916,7 @@ export interface SuggestionMutationData {
 }
 export interface SuggestionDto {
   id: number
-  kind: 'task' | 'matter'
+  kind: 'task' | 'matter' | 'organize'
   state: 'pending' | 'later' | 'started' | 'declined' | 'expired'
   found_by: 'triage' | 'quick_add'
   matter_public_id: string | null

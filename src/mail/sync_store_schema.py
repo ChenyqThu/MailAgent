@@ -1083,6 +1083,7 @@ PROACTIVE_TABLE_DDLS = (
         urgency TEXT NOT NULL DEFAULT 'later' CHECK (urgency {sql_check_clause(MatterUrgencyHint)}),
         proposed_owner TEXT NOT NULL DEFAULT 'me' CHECK (proposed_owner {sql_check_clause(MatterOwnerChoice)}),
         confidence REAL NULL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+        closes_on_reply INTEGER NOT NULL DEFAULT 0 CHECK (closes_on_reply IN (0, 1)),
         source_kind TEXT NOT NULL CHECK (source_kind {sql_check_clause(MatterSuggestionSourceKind)}),
         source_resource_json TEXT NULL CHECK (source_resource_json IS NULL OR json_valid(source_resource_json)),
         dedupe_key TEXT NOT NULL,

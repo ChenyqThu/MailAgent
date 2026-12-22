@@ -53,6 +53,9 @@ export function mcpActorName(actorId: string | null): string | null {
     : null
 }
 
+/** 助手替用户标完成时写进 payload 的原因，取值同后端 `src/proactive/auto_done.py`。 */
+const AUTO_DONE_REASONS = ['replied_email', 'replied_teams'] as const
+
 /** 业务级默认显示，审计级默认收起 —— 混在一起正是 owner 说的「像 audit log」的根源。 */
 export type MatterEventTier = 'business' | 'audit'
 
@@ -741,6 +744,17 @@ function narrateEventText(
     case 'item_updated': {
       const title = quoted(payload, 'title', 'matters.narrative.quoteTitle', t)
       const result = clausesOf(event, 'item', t)
+      const replied = AUTO_DONE_REASONS.find((code) => code === payload.reason)
+      if (replied && title !== null && result.shape === 'clauses') {
+        return {
+          ...say('item_updated', {
+            kind: itemKindLabel(payload, t),
+            title,
+            changes: result.text
+          }),
+          detail: t(`matters.narrative.${replied}`)
+        }
+      }
       if (title === null) {
         return result.shape === 'clauses'
           ? say('item_updated_untitled', { changes: result.text })

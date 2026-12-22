@@ -1,4 +1,4 @@
-"""收尾提议：结果已经被用户看过、之后没有动静的行动项，提议关闭（阶段 6 契约第 3 节）。
+"""收尾提议：结果已经采纳、之后没有动静的行动项，提议关闭（阶段 6 契约第 3 节）。
 
 候选条件 C1 到 C6 只写在 `closure_candidates` 一处，决策读模型和作答接口共用；时间条件
 （安静期、提议留多久）由读模型判，作答时不看。
@@ -16,7 +16,7 @@ import sqlite3
 from typing import TYPE_CHECKING, Any, Sequence
 
 from .events import ITEM_CLOSE_DECLINED
-from .models import MatterActorKind, MatterItemStatus
+from .models import MatterActorKind, MatterItemExecProfile, MatterItemStatus
 from .resource_identity import MatterError
 from .service_common import Actor
 
@@ -31,16 +31,17 @@ CLOSE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
 CLOSE_ITEMS_PER_CARD = 10
 CLOSURE_DECISIONS = ("close", "decline")
 
-#: 「看过」只认用户在界面上点的采纳（C4）。自动采纳档的操作者是 system；对话里让助手代为
-#: 采纳的操作者也记成 user，要靠事件来源才分得开。
+#: 等人审的结果只认用户在界面上点的采纳（C4）：对话里让助手代为采纳的操作者也记成 user，
+#: 要靠事件来源才分得开。「自动采纳」档的结果交付时就由 system 采纳，没有这一步。
 _SEEN_ON = "desktop_ui"
 
 # 一行是一条可以提议关闭的行动项和它最新的那次派发。`seen_at` 是派发的 `ended_at`，采纳
 # 事务里的事件都是这个时刻，所以 C5 用严格大于：等于的是采纳本身，不算之后的动静。
+# 收集箱里的任务互不相干，别的任务的结果在等审不耽误这一条，所以 C6 在那里只看它自己的提案。
 _CANDIDATES_SQL = """
     SELECT d.id AS dispatch_id, d.item_id, d.matter_id, d.ended_at AS seen_at,
            i.title AS item_title, m.public_id AS matter_public_id, m.title AS matter_title,
-           m.priority AS matter_priority, m.version AS matter_version
+           m.priority AS matter_priority, m.builtin AS matter_builtin, m.version AS matter_version
     FROM matter_item_dispatch d
     JOIN matter_item i ON i.id = d.item_id
     JOIN matter m ON m.id = d.matter_id
@@ -50,8 +51,8 @@ _CANDIDATES_SQL = """
       AND i.kind = 'action' AND i.deleted_at IS NULL
       AND COALESCE(i.status, 'open') IN ('open', 'in_progress')
       AND m.deleted_at IS NULL AND m.archived_at IS NULL
-      AND m.status NOT IN ('done', 'canceled') AND m.builtin IS NULL
-      AND s.actor_kind = ? AND s.source = ?
+      AND m.status NOT IN ('done', 'canceled')
+      AND ((s.actor_kind = ? AND s.source = ?) OR (s.actor_kind = ? AND d.exec_profile = ?))
       AND NOT EXISTS (
           SELECT 1 FROM matter_event e
           WHERE e.matter_id = d.matter_id AND e.happened_at > d.ended_at
@@ -59,7 +60,9 @@ _CANDIDATES_SQL = """
                 SELECT 1 FROM json_each(e.payload_json, '$.item_ids') WHERE value = d.item_id))))
       AND NOT EXISTS (
           SELECT 1 FROM matter_update u
-          WHERE u.matter_id = d.matter_id AND u.review_status = 'pending' AND u.is_stale = 0)
+          WHERE u.matter_id = d.matter_id AND u.review_status = 'pending' AND u.is_stale = 0
+            AND (m.builtin IS NULL OR u.item_dispatch_id IN (
+                SELECT o.id FROM matter_item_dispatch o WHERE o.item_id = d.item_id)))
 """
 
 
@@ -75,7 +78,12 @@ def closure_candidates(
     `since_ms` 只留结果在这个时刻或之后被采纳的；`matter_id` 只留这一件事项的。
     """
     sql = _CANDIDATES_SQL
-    params: list[Any] = [MatterActorKind.USER.value, _SEEN_ON]
+    params: list[Any] = [
+        MatterActorKind.USER.value,
+        _SEEN_ON,
+        MatterActorKind.SYSTEM.value,
+        MatterItemExecProfile.AUTONOMOUS.value,
+    ]
     if since_ms is not None:
         # `updated_at` 的条件让查询从 idx_item_dispatch_state 的时间范围进：`done` 的行
         # `updated_at` 等于 `ended_at`。

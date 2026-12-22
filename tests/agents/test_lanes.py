@@ -12,12 +12,13 @@ from src.agents.lanes import LANE_CAPACITY, lane_of, occupancy_keys
 @pytest.mark.parametrize(
     "job_type, params, lane",
     [
-        # 交互：行动项运行全部；手动的跟进和自定义助手。
+        # 交互：用户派发的行动项；手动的跟进和自定义助手。
         ("matter_item_run", {}, "interactive"),
         ("matter_item_run", {"trigger_kind": "schedule"}, "interactive"),
         ("matter_followup", {"trigger_kind": "manual"}, "interactive"),
         ("agent_run", {"trigger_kind": "manual"}, "interactive"),
-        # 后台：其余。
+        # 后台：助手自己开始的行动项和其余。
+        ("matter_item_run", {"trigger_kind": "auto"}, "background"),
         ("matter_followup", {"trigger_kind": "schedule"}, "background"),
         ("matter_followup", {"trigger_kind": "event"}, "background"),
         ("matter_followup", {"trigger_kind": "condition"}, "background"),

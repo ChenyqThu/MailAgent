@@ -14,7 +14,7 @@ import type { DecisionItemDto } from '../../../src/shared/decisions/types'
 import { __resetShortcutBus } from '../../../src/shared/hooks/useShortcut'
 import i18n from '../../../src/shared/i18n'
 import { makeActions, makeDeck } from './deckHarness'
-import { startMatterDto, startTaskDto } from './fixtures'
+import { organizeDto, startMatterDto, startTaskDto } from './fixtures'
 
 let t: TFunction
 
@@ -91,6 +91,21 @@ describe('选项和推荐项', () => {
       'decline',
       'later'
     ])
+  })
+})
+
+describe('整理收集箱的提议', () => {
+  test('三个选项，推荐归成一个事项；标题写主题和条数，背景行列出会移过去的任务', () => {
+    const card = toDecisionCard(organizeDto, t)
+    expect(options(organizeDto)).toEqual([
+      ['organize', 'commit', 'accept', '归成一个事项'],
+      ['decline', 'commit', 'decline', '不需要'],
+      ['later', 'later', '', '稍后']
+    ])
+    expect(card.recommendedId).toBe('organize')
+    expect(card.title).toBe('把「客户培训」的 4 件任务归成一个事项')
+    expect(card.context).toEqual(['预订场地', '确认讲师', '发培训通知', '还有 1 件'])
+    expect(card.source).toMatchObject({ matterTitle: '收集箱', via: '助手建议 · 整理收集箱' })
   })
 })
 

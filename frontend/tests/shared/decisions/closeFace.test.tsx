@@ -59,7 +59,7 @@ describe('只有一条', () => {
     const card = toDecisionCard(one, t)
     expect(card.kind).toBe('close')
     expect(card.title).toBe('「核对交换机型号」可以关闭了吗？')
-    expect(card.context).toEqual(['结果已经看过，之后没有新动静'])
+    expect(card.context).toEqual(['结果已经写好，之后没有新动静'])
     expect(card.source).toEqual({
       matterTitle: '门店网络升级',
       via: '助手提议关闭',

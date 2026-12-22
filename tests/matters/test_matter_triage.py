@@ -231,6 +231,13 @@ def test_step3_illegal_enums_drop_the_result(bad):
     assert set(out.missing) == {1, 3}
 
 
+def test_only_an_explicit_true_counts_as_reply_is_enough():
+    out = _validate(
+        [_item([1], reply_is_enough=True), _item([2], reply_is_enough="true"), _item([3])]
+    )
+    assert [r.reply_is_enough for r in out.results] == [True, False, False]
+
+
 def test_step3_owner_hint_defaults_to_me():
     out = _validate([_item([1], owner_hint="robot"), _item([2], owner_hint="agent"), _item([3])])
     assert [r.owner_hint for r in out.results] == ["me", "agent", "me"]
@@ -872,7 +879,7 @@ async def test_call_failure_records_the_error_code_and_one_attempt(env, exc, cod
     [run] = _runs(env.path)
     assert (run["status"], run["error_code"], run["cost_usd"]) == ("failed", code, 0.0)
     assert "upstream said no" not in json.dumps(run)
-    assert json.loads(run["output_json"])["prompt_version"] == 3
+    assert json.loads(run["output_json"])["prompt_version"] == 4
     row = _intake(env.path, intake_id)
     assert (row["state"], row["attempts"], row["last_run_id"]) == ("queued", 1, run["id"])
     assert (report.failed_batches, report.last_error_code) == (1, code)

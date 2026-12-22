@@ -644,6 +644,8 @@
       "item_updated": "{kind} {title}: {changes}",
       "item_updated_untitled": "An item: {changes}",
       "item_updated_plain": "Updated {kind} {title}",
+      "replied_email": "You already replied in the email thread",
+      "replied_teams": "You already replied in the Teams conversation",
       "item_deleted": "Deleted {kind} {title}",
       "item_deleted_plain": "Deleted an item",
       "item_restored": "Restored {kind} {title}",
@@ -1584,6 +1586,7 @@
       "teams_digest": "Teams chat digest",
       "teams_transcript": "Teams meeting transcript",
       "assistant_suggestion": "Assistant suggestion",
+      "assistant_auto": "Handled by the assistant",
       "assistant_triage": "Assistant triage"
     },
     "errors": {

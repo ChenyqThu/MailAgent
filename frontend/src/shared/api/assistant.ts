@@ -101,6 +101,16 @@ export function declineSuggestion(suggestionId: number): Promise<SuggestionMutat
   )
 }
 
+/** 接受整理收集箱的提议：新建事项并把同主题的任务移过去；有任务移不走是 409 E_ITEM_MOVE_BLOCKED */
+export function organizeSuggestion(suggestionId: number): Promise<SuggestionMutationData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/assistant/suggestions/${segment(suggestionId)}/organize`,
+    mutationRequest()
+  )
+}
+
 export function getProactiveSettings(): Promise<ProactiveSettingsDto> {
   return request(resolveApiBaseUrl(), 'GET', '/assistant/settings')
 }
