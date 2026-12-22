@@ -4,28 +4,28 @@
 
 ## 1. 顺序
 
-搜索分支 `feat/search-panel` 还没合入 `main`。它占用了数据库版本 83、84，并且改了侧栏、路由和接口类型文件。所以分成两批。
+搜索分支已在 2026-12-21 合入本地 `main`（`8ac7f436`），数据库版本 84。改数据表的包从 85 开始。
 
 | 批 | 包 | 内容 | 文件范围 | 模型和强度 |
 |---|---|---|---|---|
 | 先做 | A | 头像绘制层和形象编辑器 | `frontend/src/shared/bot-avatar/`、`agent-activity/`、`components/agents/`、`src/reports/wire.py` | Opus，medium |
 | 先做 | B | 及时处理、回看 7 天、放宽判定 | `src/proactive/`、`src/matters/intake.py`、`src/matters/triage.py` | Opus，high |
 | 先做 | C | 权限默认值 | `src/matters/run_*.py`、`suggestions.py`、`src/api/routers/agent_policy.py`、`frontend/src/ai-gateway/` | Opus，high |
-| 先做 | D | 已有事项下的任务，助手自己开工 | `src/proactive/`、`src/matters/suggestions.py` | Opus，high |
-| 等搜索合入 | E | 日程成为信号来源 | 要改 `matter_intake`、`matter_suggestion` 的来源约束，数据库升到 85 | Opus，high |
-| 等搜索合入 | F | 先准备好成品，再递上来 | 新增存放成品的表，数据库升到 86 | Opus，high |
-| 等搜索合入 | G | 任务页、今日页、放手程度设置 | 路由、侧栏、内容区 | Opus，high |
+| 后做 | D | 收集箱和任务移动 | `src/matters/`、对外工具，数据库升到 85 | Opus，high |
+| 后做 | D2 | 任务直接进清单、助手自己开工、整理提议 | `src/proactive/`、`src/matters/suggestions.py` | Opus，high |
+| 后做 | E | 日程成为信号来源 | `src/proactive/`、`src/matters/intake.py`、`triage.py` | Opus，high |
+| 后做 | F | 先准备好成品，再递上来 | 新增存放成品的表，数据库升到 86 | Opus，high |
+| 后做 | G | 事项页和收集箱、任务页、今日页、放手程度设置 | 路由、侧栏、内容区。先看 demo | Opus，high |
 
-A 和 B 并行。B 完成后做 C，C 完成后做 D。
+A 和 B 并行。B 完成后依次做 C、D、D2、E、F，最后做 G。
 
-搜索分支合入后，`SyncStore.DB_VERSION` 和 `frontend/src/electron/main/backend_lifecycle.ts` 的 `EXPECTED_DB_VERSION` 都是 84。E 从 85 开始，两处要一起改。
+改数据库版本时，`SyncStore.DB_VERSION` 和 `frontend/src/electron/main/backend_lifecycle.ts` 的 `EXPECTED_DB_VERSION` 要一起改。
 
-搜索和这里先做的四个包一起打包安装。打包前重跑 `frontend/scripts/build-python-venv.sh`。安装前先征得用户同意。
+搜索和这里的包一起打包安装。打包前重跑 `frontend/scripts/build-python-venv.sh`。安装前先征得用户同意。
 
 ## 2. 共同要求
 
-- 不碰搜索分支正在改的文件。特别是 `src/mail/sync_store_migrations.py`、`src/mail/sync_store.py`、`src/api/app.py`、`frontend/src/shared/types/openapi.gen.ts`、`frontend/src/ai-gateway/tools/email.ts`、侧栏、路由、`core.json`、`email.json`。
-- 不改数据库结构，不升 `DB_VERSION`。
+- A 到 C 不改数据库结构，不升 `DB_VERSION`。
 - 不碰真实数据：测试用临时库，不连已安装的应用。
 - 功能直接默认生效，不加灰度开关。
 
@@ -104,13 +104,44 @@ A 和 B 并行。B 完成后做 C，C 完成后做 D。
 
 另外修一处缺陷：发信审批卡在前端 5 分钟就不能批准，后端实际允许 2 小时。前端改成以后端给的到期时刻为准。
 
-## 6. 包 D：助手自己开工
+## 6. 包 D、D2：收集箱和自己开工
 
-「主动」档下，分诊产生的建议满足全部条件时，由系统自动开始，不等人点：
+事项是长期主题，下面有多个任务，相当于 Claude Duet 的频道。另加一个内置的「收集箱」（英文 Inbox），放没归类的单件任务。
 
-- 属于已有的、进行中的事项；
-- 分诊认为该由助手做；
-- 置信度不低于 0.7；
-- 当天自动开始的不超过 10 条，并且在任务每日花费上限之内。
+### 6.1 收集箱
 
-其余建议照旧等用户决定。自动开始的任务可以取消和撤销，来源写明是助手自己开始的。
+- 全库一个，不能改名、归档、删除、完成。
+- 不计入事项的数量、统计、健康度和跟进；里面的任务照常出现在「需要我」「正在做」和到期提醒里。
+- 归不进已有事项的任务都放这里，不再为单件任务新建事项。
+
+### 6.2 移动
+
+- 任务可以在事项之间、事项和收集箱之间移动，一次可以移多个，可以撤销。
+- 助手正在做、在等回答、有没审的改动时不能移。
+
+### 6.3 直接进清单
+
+「主动」档下：
+
+- 置信度不低于 0.7 的，直接成为任务。归用户的放着，归助手的马上开工。一天最多 20 条，其中自动开工最多 10 条，并在任务每日花费上限内。
+- 0.5 到 0.7 的仍然是建议，等用户点。
+- 用户已经在原邮件或 Teams 会话里回过的，任务自动完成。
+- 全部可以撤销，来源写明是助手加的。
+
+「谨慎」档下全部是建议。
+
+### 6.4 整理提议
+
+收集箱里同一主题攒到 3 个未完成的任务，助手提议建一个事项并把任务移过去。用户拒绝后，这个主题 30 天内不再提。
+
+## 7. 包 E：日程成为信号来源
+
+和邮件、Teams 走同一条线：写信号、分诊、出建议。
+
+- 会前准备：24 小时内开始、有其他与会者的会。启用了「会前准备」预设助手时不重复做。
+- 会后跟进：刚结束、有其他与会者的会。
+- 待回应邀请：14 天内还没回应的。
+- 时间冲突：7 天内时间重叠的两场。
+- 重复日程只在和进行中的事项有关时才产生会前、会后信号。
+
+本包不改日历。回应邀请和改期仍然要用户批准。
