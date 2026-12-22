@@ -1,5 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -344,6 +344,23 @@ export function TeamsMessageItem({
   const isSplit = messageLayout === 'split'
   const alignRight = isSplit && message.isFromMe
 
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const bubbleRef = useRef<HTMLDivElement>(null)
+  const [toolbarSpot, setToolbarSpot] = useState<{ left: number; top: number }>()
+  /** 操作条放在自己气泡的左边。左边放不下就放到气泡上方、整行最左，不盖住右边的时间。 */
+  const placeToolbar = (): void => {
+    const toolbar = toolbarRef.current
+    const bubble = bubbleRef.current
+    if (!toolbar || !bubble) return
+    const beside = bubble.offsetLeft - toolbar.offsetWidth - 6
+    const edge = compact ? 12 : 20
+    setToolbarSpot(
+      beside >= edge
+        ? { left: beside, top: bubble.offsetTop }
+        : { left: edge, top: bubble.offsetTop - toolbar.offsetHeight - 2 }
+    )
+  }
+
   const messageContent = (
     <>
       {isChannelPost && message.subject && !isDeleted && (
@@ -522,6 +539,8 @@ export function TeamsMessageItem({
 
   return (
     <article
+      onPointerEnter={placeToolbar}
+      onFocus={placeToolbar}
       data-teams-message-id={message.messageId}
       data-align={alignRight ? 'right' : 'left'}
       className={cn(
@@ -541,6 +560,8 @@ export function TeamsMessageItem({
       {/* Floating hover action toolbar */}
       {(!isDeleted || Boolean(message.teamsWebUrl)) && (
         <div
+          ref={toolbarRef}
+          style={alignRight ? toolbarSpot : undefined}
           className={cn(
             'glass-pop absolute top-1.5 z-10 flex items-center gap-0.5 rounded-[var(--r-ctl)] p-0.5',
             alignRight ? 'left-4' : 'right-4',
@@ -670,7 +691,9 @@ export function TeamsMessageItem({
             </div>
           )}
 
-          <div className={TEAMS_BUBBLE_MINE}>{messageContent}</div>
+          <div ref={bubbleRef} className={TEAMS_BUBBLE_MINE}>
+            {messageContent}
+          </div>
 
           {repliesBlock}
         </div>

@@ -1,7 +1,8 @@
-// 消息流的滚动行为。没有真实布局就量不出位置，所以放在这里，不采控件清单和截图。
+// 消息流的滚动和悬停操作条的位置。没有真实布局就量不出来，所以放在这里，不采控件清单和截图。
 import type { Page, Route } from '@playwright/test'
 
 import { NOW_MS } from '../lib/constants'
+import { patch } from '../lib/patch'
 import { expect, test, type App } from '../lib/test'
 
 const ROOM = '19:room@thread.v2'
@@ -83,7 +84,7 @@ interface Room {
 const ids = (rows: Json[]): number[] => rows.map((row) => row.messageId as number)
 
 /** 接口的响应全由这里给，之后往 items 里加一条就等于收到一条新消息。 */
-async function openRoom(
+async function serveRoom(
   app: App,
   options: { first: number; last: number; extra?: Json[]; unread?: number; autoSync?: boolean }
 ): Promise<Room> {
@@ -164,11 +165,6 @@ async function openRoom(
     })
   })
 
-  await app.open('teams')
-  await app.click(page.getByRole('tab', { name: '群聊', exact: true }))
-  await page.locator('[data-teams-conv-id]').filter({ hasText: 'Release room' }).click()
-  await page.locator('[data-teams-stream-row]').first().waitFor()
-  await page.waitForTimeout(1000)
   return {
     items,
     seen,
@@ -185,6 +181,17 @@ async function openRoom(
       await app.settle()
     }
   }
+}
+
+async function openRoom(app: App, options: Parameters<typeof serveRoom>[1]): Promise<Room> {
+  const { page } = app
+  const room = await serveRoom(app, options)
+  await app.open('teams')
+  await app.click(page.getByRole('tab', { name: '群聊', exact: true }))
+  await page.locator('[data-teams-conv-id]').filter({ hasText: 'Release room' }).click()
+  await page.locator('[data-teams-stream-row]').first().waitFor()
+  await page.waitForTimeout(1000)
+  return room
 }
 
 interface Frame {
@@ -349,4 +356,86 @@ test('底部露出来才标为已看', async ({ app }) => {
   console.log(`[measure] 滚到底后: ${JSON.stringify(room.seen)}`)
   expect(before).toBe(0)
   expect(room.seen).toEqual([{ messageId: message(339).messageId, syncToTeams: true }])
+})
+
+/** 自己发的：短的、长的、连着发的，前面都有别人的话。 */
+const MINE = [
+  message(341, { isFromMe: false, contentText: '这一条是别人发的。' }),
+  message(342, { contentText: '好的' }),
+  message(343, { isFromMe: true, senderMri: '8:orgid:me', contentText: '晚上再核对一遍数字。' }),
+  message(345, { isFromMe: true, senderMri: '8:orgid:me', contentText: '这一句用来占满整行。'.repeat(20) }),
+  message(346, { isFromMe: true, senderMri: '8:orgid:me', contentText: '紧跟着的长消息。'.repeat(20) })
+]
+
+/** 操作条离气泡多远、有没有压到任何一条消息的正文。 */
+async function checkToolbars(app: App, where: string): Promise<void> {
+  const { page } = app
+  for (const row of MINE.slice(1)) {
+    const article = page.locator(`[data-teams-message-id="${row.messageId}"]`)
+    const copy = article.getByTestId('teams-msg-copy-btn')
+    for (const how of ['悬停', '聚焦']) {
+      if (how === '悬停') await article.hover({ position: { x: 20, y: 20 } })
+      else await copy.focus()
+      await page.waitForTimeout(250)
+      const seen = await copy.evaluate((button) => {
+        const bar = button.parentElement!.getBoundingClientRect()
+        const own = button.closest('article')!
+        const body = (node: Element): DOMRect =>
+          node.querySelector('.text-body.leading-relaxed')!.getBoundingClientRect()
+        const bubble = own.querySelector('.text-body.leading-relaxed')!.parentElement!
+        const box = bubble.getBoundingClientRect()
+        const covered = [...document.querySelectorAll('article[data-teams-message-id]')].filter(
+          (node) => {
+            const text = body(node)
+            return (
+              text.left < bar.right && text.right > bar.left && text.top < bar.bottom && text.bottom > bar.top
+            )
+          }
+        )
+        return {
+          dx: Math.max(0, box.left - bar.right, bar.left - box.right),
+          dy: Math.max(0, box.top - bar.bottom, bar.top - box.bottom),
+          covered: covered.length,
+          opacity: Number(getComputedStyle(button.parentElement!).opacity),
+          inside: bar.left >= own.getBoundingClientRect().left
+        }
+      })
+      console.log(`[measure] ${where} ${how} ${String(row.contentText).slice(0, 8)}: ${JSON.stringify(seen)}`)
+      expect.soft(seen.dx, `${where} ${how}：离气泡左右`).toBeLessThanOrEqual(8)
+      expect.soft(seen.dy, `${where} ${how}：离气泡上下`).toBeLessThanOrEqual(8)
+      expect.soft(seen).toMatchObject({ covered: 0, opacity: 1, inside: true })
+    }
+    await page.mouse.move(0, 0)
+  }
+}
+
+test('自己发的消息，操作条贴着气泡', async ({ app }) => {
+  await openRoom(app, { first: 330, last: 339, extra: MINE })
+  await checkToolbars(app, '会话页')
+})
+
+test('今日页侧边里，自己发的消息，操作条贴着气泡', async ({ app }) => {
+  const { page } = app
+  await serveRoom(app, { first: 330, last: 339, extra: MINE })
+  await patch(page, '/api/today', (data) => {
+    data.reply = []
+    data.teamsAttention = [
+      {
+        id: 1,
+        conversationId: ROOM,
+        conversationDisplayName: 'Release room',
+        reason: 'mention',
+        triggerMessageId: MINE[0].messageId,
+        triggerThreadRootId: null,
+        triggerSentAtMs: MINE[0].sentAtMs,
+        triggerSenderName: 'Ada Lin',
+        triggerPreview: 'Could you confirm?'
+      }
+    ]
+  })
+  await app.open('today')
+  await page.getByRole('main').getByTestId('today-section-item').filter({ hasText: 'Release room' }).first().click()
+  await page.locator('[data-teams-stream-row]').first().waitFor()
+  await page.waitForTimeout(1000)
+  await checkToolbars(app, '今日页侧边')
 })
