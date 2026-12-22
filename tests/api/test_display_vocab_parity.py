@@ -61,7 +61,7 @@ def test_locale_extraction_canary() -> None:
     for locale in LOCALES:
         keys = _locale_keys(locale)
         # 解析坏了（目录或结构改了）时先在这里红，而不是把所有键都判成缺失。
-        assert "common.retry" in keys and "today.why.report" in keys, locale
+        assert "common.retry" in keys and "today.why.reply" in keys, locale
 
 
 def test_backend_vocabularies_are_non_empty_and_unique() -> None:

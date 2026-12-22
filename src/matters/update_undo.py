@@ -353,4 +353,3 @@ class _MatterUpdateUndoMixin:
             changes.update({column: before[column] for column in _SUMMARY_COLUMNS})
             restored["fields"].append("current_summary")
         return changes
-
