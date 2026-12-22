@@ -32,3 +32,6 @@ export { FolderGlyph, type FolderGlyphProps } from './FolderGlyph'
 // 内建 5 邮箱（收件箱/发件箱/草稿箱/已标旗/所有邮件）的图标单源 —— 侧边栏与设置页
 // 内建邮箱行共读，**不开放自定义**。
 export { MAILBOX_ICON_COMPONENT, type MailboxIconComponent } from './mailboxIcons'
+
+// 不动的图标：关闭和状态。
+export { CircleAlert, TriangleAlert, X } from 'lucide-react'

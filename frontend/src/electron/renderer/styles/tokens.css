@@ -107,6 +107,16 @@
   --r-row: 9px; /* 列表行药丸 (会话行; 邮件行 2026-07-12 二次拍板回归整行 wash, 不消费) */
   --r-card: 12px; /* AI Fields 卡/审批卡/tile */
   --r-pop: 14px; /* .glass-pop 浮层 */
+  --r-tag: 6px; /* 小标签 (ui/Chip) 和小尺寸的方头像 */
+
+  /* ui/ 新基础组件的变量。 */
+  --surface-card: rgb(var(--ink-fg) / 0.045); /* Surface: 内容板上的分组, 叠在任何底色上都比它深一点 */
+  /* Avatar: 色相按人算, 这里只管饱和度和亮度 (hsl 的后两段)。 */
+  --avatar-bg-sl: 16% 28%;
+  --avatar-fg-sl: 38% 82%;
+  /* PageHeader 和正文容器的宽度 */
+  --page-w-text: 760px;
+  --page-w-wide: 1080px;
 
   /* 主题 v3 — 选中态: 向右衰减 accent wash (暗 16%→6%, 亮色覆盖 13%→5%),
    * EmailRow / sidebar / chat 会话行同源消费。--sel-bar-w 左条 = 导航面
@@ -376,6 +386,10 @@
   --c-fail: 130 30 32;
   --c-info: 24 70 116;
   --c-ai: 92 58 130;
+
+  /* 头像亮档: 低饱和浅底配同色深字。 */
+  --avatar-bg-sl: 30% 90%;
+  --avatar-fg-sl: 36% 31%;
 
   /* task 08-27 P3 — 日历三源源色亮档 (同色相压暗, wash 底/白底上做前景可读)。 */
   --cal-src-mail: 44 98 150;

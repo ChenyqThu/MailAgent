@@ -1,0 +1,77 @@
+/* 陈列页自己的排版。组件的样子一律来自产品的样式和变量。 */
+:root {
+  /* 现在的字号，和 tailwind.config.ts 一致。 */
+  --fs-aux: 14px;
+  --lh-aux: 20px;
+  --fs-subj: 22px;
+  --lh-subj: 30px;
+
+  --g-shell: var(--glass-base);
+  --g-board: var(--tier-detail);
+}
+:root[data-look='next'] {
+  --g-shell: rgb(var(--ink-0));
+  --g-board: rgb(var(--ink-1));
+}
+
+html,
+body,
+#root {
+  height: auto;
+}
+
+.g-page {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 32px 96px;
+}
+
+.g-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--g-shell);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.g-board {
+  background: var(--g-board);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.g-specimen {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 24px;
+  padding: 20px 24px;
+}
+.g-specimen + .g-specimen {
+  border-top: 1px solid var(--hairline);
+}
+@media (max-width: 1000px) {
+  .g-specimen {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+.g-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color-scheme: normal;
+}
+/* 小窗口透出外面那一页的底色，不再画一遍自己的。 */
+:root[data-frame] {
+  background: transparent;
+  color-scheme: normal;
+}
+:root[data-frame] body {
+  background: transparent;
+}
+:root[data-frame] body::before {
+  display: none;
+}
