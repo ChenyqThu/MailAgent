@@ -49,11 +49,15 @@ DEFAULT_PROACTIVE_SETTINGS: Dict[str, Any] = {
     # 能撤回的事（存回信草稿、任务结果写进自己的行动项、归档和标记邮件）做不做先问。
     # 发送、改期、执行命令这类撤不回的事，两档都照样要批准。
     "autonomy": "proactive",
+    # 单独设过放手程度的智能体：编号 → 档位。不在里面的跟随上面的总设置。
+    "agent_autonomy": {},
 }
 
 AUTONOMY_CAREFUL = "careful"
 AUTONOMY_PROACTIVE = "proactive"
 AUTONOMY_VALUES = (AUTONOMY_CAREFUL, AUTONOMY_PROACTIVE)
+_AGENT_AUTONOMY_MAX_ENTRIES = 200
+_AGENT_ID_MAX_CHARS = 128
 
 _BOOL_KEYS = ("paused", "quiet_enabled", "presence_enabled", "global_shortcuts_enabled")
 _HHMM_KEYS = ("work_start", "work_end", "quiet_start", "quiet_end", "brief_time")
@@ -93,6 +97,10 @@ def _clean_work_days(v: Any) -> Optional[list]:
     if not all(_is_int(d) and 1 <= d <= 7 for d in v):
         return None
     return sorted(set(v))
+
+
+def _valid_agent_id(v: Any) -> bool:
+    return isinstance(v, str) and 0 < len(v.strip()) and len(v) <= _AGENT_ID_MAX_CHARS
 
 
 def sanitize_proactive_settings(
@@ -206,6 +214,25 @@ def sanitize_proactive_settings(
             f"must be one of {AUTONOMY_VALUES}",
         )
 
+    if "agent_autonomy" in raw:
+        v = raw["agent_autonomy"]
+        if strict:
+            take(
+                "agent_autonomy",
+                isinstance(v, dict)
+                and len(v) <= _AGENT_AUTONOMY_MAX_ENTRIES
+                and all(_valid_agent_id(k) and val in AUTONOMY_VALUES for k, val in v.items()),
+                v,
+                f"must map up to {_AGENT_AUTONOMY_MAX_ENTRIES} agent ids to {AUTONOMY_VALUES}",
+            )
+        elif isinstance(v, dict):
+            # 档位读不懂的记成谨慎而不是丢掉：丢掉后下次保存任意一项，这个智能体就退回总设置了。
+            out["agent_autonomy"] = {
+                k: val if val in AUTONOMY_VALUES else AUTONOMY_CAREFUL
+                for k, val in v.items()
+                if _valid_agent_id(k)
+            }
+
     # 跨键约束按合并后的结果判：只改一端也可能和库里的另一端冲突。
     # 非严格模式下整对回到合并前的值，避免留下半对改动。
     if out["work_end"] <= out["work_start"]:
@@ -221,7 +248,9 @@ def sanitize_proactive_settings(
 
 
 def _copy(v: Any) -> Any:
-    return list(v) if isinstance(v, list) else v
+    if isinstance(v, list):
+        return list(v)
+    return dict(v) if isinstance(v, dict) else v
 
 
 def _read_stored(db_path: Union[str, Path]) -> Dict[str, Any]:
@@ -253,15 +282,23 @@ def load_proactive_settings(db_path: Union[str, Path]) -> Dict[str, Any]:
         return defaults
 
 
-def load_autonomy(db_path: Union[str, Path]) -> str:
+def load_autonomy(db_path: Union[str, Path], agent_id: Optional[str] = None) -> str:
     """放宽权限前读的自主档位。没设过是 ``proactive``；读不到或值不认识一律 ``careful``。
+
+    给了 ``agent_id`` 且它单独设过就用单独的，否则用总设置。
 
     不用 ``load_proactive_settings`` 的值：它读失败时回缺省，而缺省就是放宽的那一档。
     """
     if not db_path:
         return AUTONOMY_CAREFUL
     try:
-        value = _read_stored(db_path).get("autonomy", DEFAULT_PROACTIVE_SETTINGS["autonomy"])
+        stored = _read_stored(db_path)
+        value = stored.get("autonomy", DEFAULT_PROACTIVE_SETTINGS["autonomy"])
+        if agent_id is not None:
+            overrides = stored.get("agent_autonomy", {})
+            if not isinstance(overrides, dict):
+                return AUTONOMY_CAREFUL
+            value = overrides.get(agent_id, value)
     except (sqlite3.Error, ValueError, TypeError):
         return AUTONOMY_CAREFUL
     return AUTONOMY_PROACTIVE if value == AUTONOMY_PROACTIVE else AUTONOMY_CAREFUL

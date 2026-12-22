@@ -112,7 +112,7 @@ class _MatterDispatchMixin:
     ) -> dict[str, Any]:
         """把一条行动项派给执行器，落 queued 派发行 + 事务外 enqueue `matter_item_run`。
 
-        `profile` 缺省 = 取 item 的 `exec_profile`；仍缺省时按设置里的自主档位：主动档是
+        `profile` 缺省 = 取 item 的 `exec_profile`；仍缺省时按执行器的自主档位（单独设过用单独的，否则用总设置）：主动档是
         `autonomous`，谨慎档是出厂档 `propose_only`。带电脑操作草稿的派发恒为 `propose_only`。
         派发时**冻结**：owner 之后改了 item 的默认档，已经在跑的这一轮仍按冻结那档结算。
         自主档位也一起冻结（写进派发事件），之后各轮能不能存回信草稿只看冻结的那一份。
@@ -139,7 +139,6 @@ class _MatterDispatchMixin:
         task_budget_usd = float(
             load_proactive_settings(self.repository.db_path)["task_budget_usd"]
         )
-        autonomy = load_autonomy(self.repository.db_path)
         with self._transaction() as conn:
             replay = self._replay(
                 conn, dedupe_key, ITEM_DISPATCHED, include_item=True, include_dispatch=True
@@ -156,6 +155,7 @@ class _MatterDispatchMixin:
                 )
             require_not_blocked(conn, item_id)
             executor = self._resolve_executor(conn, executor_id)
+            autonomy = load_autonomy(self.repository.db_path, executor)
             if resolved_profile is not None:
                 frozen_profile = resolved_profile
             elif item.get("exec_profile"):

@@ -113,6 +113,8 @@ class ProactiveSettingsDto(BaseModel):
     global_shortcuts_enabled: bool
     #: 能撤回的事先问还是直接做：careful、proactive 之一
     autonomy: str
+    #: 单独设过放手程度的智能体：编号 → careful / proactive
+    agent_autonomy: dict[str, str]
 
 
 class BriefCountsDto(BaseModel):

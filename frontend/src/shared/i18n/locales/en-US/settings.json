@@ -3097,6 +3097,56 @@
       "mattersFailed": "Couldn't load matters",
       "empty": "Nothing runs on its own"
     },
+    "autonomy": {
+      "title": "Autonomy",
+      "helper": "Do what can be undone. Ask only about what can't.",
+      "loadFailed": "Couldn't load the autonomy setting",
+      "saveFailed": "Couldn't save the autonomy setting",
+      "levels": {
+        "careful": {
+          "name": "Careful",
+          "desc": "Asks first when something new comes up, and starts only after you agree."
+        },
+        "proactive": {
+          "name": "Proactive",
+          "desc": "Goes ahead when it's confident and shows you the result. Anything to be sent waits for you to press send."
+        }
+      },
+      "rulesTitle": "What happens at this level",
+      "rules": {
+        "read": "Read mail and Teams, look things up",
+        "addTask": "Add the tasks it spots to the list, and start the ones the assistant can do",
+        "taskResult": "Write the result into the task once the assistant finishes it",
+        "saveDraft": "Save a reply to Drafts while working on a task",
+        "replyDraft": "Write the reply ahead when one reply would settle it",
+        "markDone": "Mark tasks the assistant added as done once it sees you replied",
+        "agentWrites": "Custom agents flagging, archiving, pinning, resyncing or drafting mail on automatic runs"
+      },
+      "outcomes": {
+        "do": "Just does it",
+        "undo": "Does it, can be undone",
+        "sureUndo": "Does it when confident, can be undone",
+        "ask": "Asks first",
+        "send": "Writes it, you send",
+        "none": "Doesn't"
+      },
+      "alwaysTitle": "Asks at either level",
+      "always": {
+        "send": "Sending mail and Teams messages",
+        "calendar": "Rescheduling, answering and deleting events",
+        "exec": "Running commands on this computer",
+        "web": "Submitting on a web page",
+        "external": "Handing content to an outside AI"
+      },
+      "alwaysHelper": "This setting doesn't change these. Release rules, auto-approve tools and full access still apply as you set them.",
+      "agents": {
+        "title": "Per agent",
+        "helper": "Applies only to this agent's own actions and the tasks handed to it.",
+        "follow": "Same as above",
+        "label": "Autonomy for {name}",
+        "loadFailed": "Couldn't load custom agents"
+      }
+    },
     "proactive": {
       "title": "Proactive assistant",
       "helper": "The assistant sorts new mail and messages in the background, makes suggestions, and sends a brief and reminders during work hours. Changes take effect at once.",
