@@ -120,7 +120,8 @@
       "backToPerson": "Back to {name}",
       "merged": "This contact was merged into another one",
       "openMerged": "Open the kept contact",
-      "hiddenNotice": "Hidden: not shown under “People you email”; you can find it under All."
+      "hiddenNotice": "Hidden: not shown under “People you email”; you can find it under All.",
+      "unlockedHint": "Unlocked: automatic extraction may overwrite this field. Click to lock"
     },
     "section": {
       "emails": "Email addresses",
@@ -184,7 +185,8 @@
       "autoSrc": "Inferred from mail",
       "suggestManager": "Manager (inferred from signatures and CC patterns)",
       "composeCc": "Email them, CC their manager",
-      "unlink": "Unlink"
+      "unlink": "Unlink",
+      "peersLabel": "Colleagues"
     },
     "email": {
       "primary": "Primary",
@@ -235,7 +237,7 @@
       "evidenceSourceNoDate": "Source: {subject}",
       "evidencePending": "Source email",
       "evidenceMissing": "That email is gone or was deleted",
-      "contradiction": "Unresolved · {text}",
+      "contradiction": "To clarify",
       "provenance": "From {n} messages · {ago}",
       "provenanceIncremental": "Last update read {n, plural, one {# new message} other {# new messages}} · {ago}",
       "refresh": "Refresh profile",
@@ -252,13 +254,15 @@
       "threshold": "Not enough exchange yet",
       "thresholdHint": "Generated automatically after {min} messages ({n} so far, {need} to go). You can also generate one now.",
       "queued": "Enough mail exchanged · waiting for the next round",
-      "queuedHint": "{n} messages, more than the {min} needed. The profile agent writes profiles every so often and will write this one next round — or generate it now.",
+      "queuedHint": "{n} messages, more than the {min} needed. The profile agent writes a batch every day and will get to this one in turn — or generate it now.",
       "thresholdCta": "Generate now",
       "insufficient": "Not enough substance for a profile",
-      "insufficientHint": "We read {n} messages, but they’re mostly forwards and one-line confirmations, so the model declined to write a profile this round. It will retry.",
+      "insufficientHint": "We read {n} messages, but they’re mostly forwards and one-line confirmations, so the model declined to write a profile this round. It will try again in a few days, or you can retry now.",
       "retry": "Retry",
       "failed": "Last refresh failed",
-      "notPerson": "Marked as {kind}; no profile is generated. Reclassify as a person if that’s wrong."
+      "notPerson": "Marked as {kind}; no profile is generated. Reclassify as a person if that’s wrong.",
+      "style": "Communication",
+      "newer": "{n} new since"
     },
     "merge": {
       "restoreFormerFailed": "Merged, but these addresses couldn’t be set back to in use: {emails}",

@@ -45,7 +45,10 @@ function renderPane(over: Partial<ContactListPaneProps> = {}): ContactListPanePr
       onOpen: vi.fn(),
       onSetKind: vi.fn(),
       onToggleSelf: vi.fn(),
-      onToggleHidden: vi.fn()
+      onToggleHidden: vi.fn(),
+      onCompose: vi.fn(),
+      onComposeCc: vi.fn(),
+      onMerge: vi.fn()
     },
     agentEnabled: false,
     pendingCount: 0,

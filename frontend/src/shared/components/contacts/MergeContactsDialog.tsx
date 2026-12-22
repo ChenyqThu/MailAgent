@@ -14,7 +14,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert, TriangleAlert } from 'lucide-react'
 
 import type {
   ContactDetailDto,
@@ -22,6 +21,7 @@ import type {
   ContactMergeResult
 } from '@shared/api/types/contact'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { CircleAlert, TriangleAlert } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import {
@@ -32,8 +32,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
+import { Surface } from '@shared/components/ui/Surface'
 import { cn } from '@shared/lib/cn'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
@@ -42,7 +43,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 
 import { Bar } from './ContactSkeleton'
 import { Monogram } from './Monogram'
-import { InlineLoadError, SecHead } from './parts'
+import { ContactPip, InlineLoadError, LabeledRow, SecHead } from './parts'
 import { PersonPicker } from './PersonPicker'
 import { useContactDetail, useContactList, useContactMatters, useContactsApi } from './hooks'
 import {
@@ -124,7 +125,6 @@ export function MergeContactsDialog({
 }: MergeContactsDialogProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'zh-CN'
-  const mattersHeadingCls = useCjkMonoSwap('text-micro font-medium uppercase tracking-wide', 'text-aux font-medium')
   const api = useContactsApi()
   const queryClient = useQueryClient()
 
@@ -424,9 +424,7 @@ export function MergeContactsDialog({
                     onReload={() => void listQuery.refetch()}
                   />
                 ) : (
-                  <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-aux text-ink-fg-3">
-                    {t('contacts.picker.empty')}
-                  </p>
+                  <p className="px-3 py-2 text-aux text-ink-fg-2">{t('contacts.picker.empty')}</p>
                 )
               }
             />
@@ -449,36 +447,36 @@ export function MergeContactsDialog({
           ) : !ready || !winner || !loser ? (
             <MergePreviewSkeleton />
           ) : (
-            <div className="space-y-3">
-              {/* ── 左右对照两列 ── */}
-              <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-4">
+              <RadioGroup
+                value={String(keepId)}
+                onValueChange={(value) => setKeepChoice(Number(value))}
+                className="grid-cols-2 gap-3"
+              >
                 {[a, b].map((side) => (
                   <MergeSideCard
                     key={side.id}
                     detail={side}
-                    matters={side.id === a.id ? matterRefsA : matterRefsB}
+                    matterCount={(side.id === a.id ? matterRefsA : matterRefsB).length}
                     locale={locale}
-                    kept={keepId === side.id}
-                    onKeep={() => setKeepChoice(side.id)}
                   />
                 ))}
-              </div>
+              </RadioGroup>
 
-              {/* ── 合并后结果卡（原型：中性 Card + 上方 SecHead，不抢 accent 语义）── */}
-              <SecHead title={t('contacts.merge.result')} className="mb-0" />
-              <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-3.5">
-                <div className="flex items-center gap-2.5">
+              <section>
+                <SecHead title={t('contacts.merge.result')} />
+                <div className="mb-1 flex items-center gap-2.5">
                   <Monogram
                     displayName={winner.display_name}
                     primaryEmail={primary}
                     kind={winner.kind}
-                    size={34}
+                    size={32}
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body font-semibold text-ink-fg">
                       {contactLabel(winner)}
                     </span>
-                    <span className="block text-aux text-ink-fg-2">
+                    <span className="block text-aux tabular-nums text-ink-fg-2">
                       {t('contacts.stat.exchange', {
                         n: a.mail_count + b.mail_count,
                         sent: a.sent_to_count + b.sent_to_count
@@ -487,10 +485,15 @@ export function MergeContactsDialog({
                   </span>
                 </div>
 
-                <div className="mt-2.5 text-aux text-ink-fg-2">
+                <div id="merge-primary-label" className="pt-1 text-aux text-ink-fg-2">
                   {t('contacts.merge.pickPrimary')}
                 </div>
-                <div className="mt-1.5 space-y-1.5">
+                <RadioGroup
+                  aria-labelledby="merge-primary-label"
+                  value={primary ?? ''}
+                  onValueChange={setPrimaryChoice}
+                  className="gap-0"
+                >
                   {emails.map((email) => {
                     const isPrimary = email.address === primary
                     const range =
@@ -500,26 +503,17 @@ export function MergeContactsDialog({
                             from: fmtMonth(email.first_seen_at, locale),
                             to: fmtMonth(email.last_seen_at, locale)
                           })
-                        : String(email.mail_count)
+                        : t('contacts.email.count', { n: email.mail_count })
                     return (
                       <div
                         key={email.address}
-                        className={cn(
-                          'flex items-center gap-2.5 rounded-[var(--r-row)] border px-2.5 py-1.5',
-                          isPrimary ? 'border-coral/40 bg-coral/5' : 'border-ink-border'
-                        )}
+                        className="flex min-h-9 items-center gap-3 border-b border-[var(--hairline)] text-aux last:border-b-0"
                       >
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                          <input
-                            type="radio"
-                            name="merge-primary"
-                            checked={isPrimary}
-                            onChange={() => setPrimaryChoice(email.address)}
-                            className="size-3.5 shrink-0 accent-coral"
-                          />
+                        <label className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2">
+                          <RadioGroupItem value={email.address} className="shrink-0" />
                           <span
                             className={cn(
-                              'truncate font-mono text-meta text-ink-fg',
+                              'truncate text-ink-fg',
                               !isPrimary &&
                                 isFormerChecked(email.address) &&
                                 'text-ink-fg-2 line-through'
@@ -528,16 +522,12 @@ export function MergeContactsDialog({
                             {email.address}
                           </span>
                           {isPrimary ? (
-                            <span className="shrink-0 rounded-full border border-coral/40 bg-coral/10 px-1.5 py-px text-aux leading-4 text-coral">
-                              {t('contacts.email.primary')}
-                            </span>
+                            <ContactPip>{t('contacts.email.primary')}</ContactPip>
                           ) : null}
                         </label>
-                        <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-                          {range}
-                        </span>
+                        <span className="shrink-0 tabular-nums text-ink-fg-2">{range}</span>
                         {!isPrimary ? (
-                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-aux text-ink-fg-2">
+                          <label className="flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 text-ink-fg-1">
                             <Checkbox
                               checked={isFormerChecked(email.address)}
                               onCheckedChange={(value) =>
@@ -553,47 +543,38 @@ export function MergeContactsDialog({
                       </div>
                     )
                   })}
-                </div>
+                </RadioGroup>
 
                 {variantUnion.length > 0 ? (
-                  <div className="mt-2 text-micro text-ink-fg-3">
-                    <span className="mr-1.5">{t('contacts.field.variants')}</span>
+                  <LabeledRow label={t('contacts.field.variants')} className="[&>span]:w-24">
                     {variantUnion.join(' · ')}
-                  </div>
+                  </LabeledRow>
                 ) : null}
 
                 {matterUnion.length > 0 ? (
-                  <div className="mt-2.5">
-                    <div className={cn(mattersHeadingCls, 'text-ink-fg-3')}>
-                      {t('contacts.section.matters')}
-                    </div>
-                    <div className="mt-1 space-y-1">
-                      {matterUnion.map((matter) => (
-                        <div key={matter.matter_id}>
-                          <div className="truncate text-meta text-ink-fg-1">{matter.title}</div>
-                          {conflictIds.has(matter.matter_id) ? (
-                            <div className="mt-0.5 flex items-start gap-1.5 rounded-[var(--r-row)] border border-warn/30 bg-warn/[0.07] px-2 py-1.5 text-micro leading-4 text-ink-fg-1">
-                              <TriangleAlert size={11} className="mt-px shrink-0 text-warn" />
-                              <span>{t('contacts.merge.conflict', { matter: matter.title })}</span>
-                            </div>
-                          ) : null}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <LabeledRow label={t('contacts.section.matters')} className="[&>span]:w-24">
+                    {matterUnion.map((matter) => (
+                      <div key={matter.matter_id}>
+                        <div className="truncate">{matter.title}</div>
+                        {conflictIds.has(matter.matter_id) ? (
+                          <div className="flex items-start gap-1.5 pb-1 text-warn">
+                            <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
+                            <span>{t('contacts.merge.conflict', { matter: matter.title })}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </LabeledRow>
                 ) : null}
 
-                <div className="mt-2.5 text-aux text-ink-fg-2">
+                <p className="pt-1 text-aux text-ink-fg-2">
                   {t('contacts.merge.loser', { name: contactLabel(loser) })}
-                </div>
-              </div>
-
-              {/* ── 危险提示（克制的红：底/边是红，正文仍是常规前景色）── */}
-              <div className="flex gap-2.5 rounded-[var(--r-row)] border border-crit/25 bg-crit/[0.06] px-3 py-2.5">
-                <CircleAlert size={13} aria-hidden className="mt-0.5 shrink-0 text-crit" />
-                <p className="min-w-0 text-aux leading-relaxed text-ink-fg-1">
-                  {t('contacts.merge.danger')}
                 </p>
+              </section>
+
+              <div className="flex items-start gap-1.5 text-aux text-ink-fg-1">
+                <CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-fail" />
+                <p className="min-w-0">{t('contacts.merge.danger')}</p>
               </div>
             </div>
           )}
@@ -601,13 +582,9 @@ export function MergeContactsDialog({
 
         <DialogFooter className="items-center gap-2">
           {step === 'preview' ? (
-            <button
-              type="button"
-              onClick={pickAnother}
-              className="mr-auto rounded-[var(--r-ctl)] px-3 py-2 text-aux text-ink-fg-2 hover:bg-ink-3"
-            >
+            <Button type="button" variant="ghost" onClick={pickAnother} className="mr-auto">
               {t('contacts.merge.back')}
-            </button>
+            </Button>
           ) : (
             <span className="mr-auto" />
           )}
@@ -626,20 +603,14 @@ export function MergeContactsDialog({
               </span>
             )
           ) : null}
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            className="rounded-[var(--r-ctl)] px-3 py-2 text-aux hover:bg-ink-3"
-          >
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
-          </button>
+          </Button>
           {step === 'preview' ? (
             <Button
-              size="lg"
               disabled={!ready || !conflictsReady || primary === null}
               pending={merge.isPending}
               onClick={() => merge.mutate()}
-              className="text-aux"
             >
               <span className="block max-w-[260px] truncate">
                 {winner
@@ -658,47 +629,34 @@ function MergePreviewSkeleton(): React.ReactElement {
   return (
     <div aria-hidden className="grid grid-cols-2 gap-3" data-testid="merge-preview-skeleton">
       {['a', 'b'].map((side) => (
-        <div
-          key={side}
-          className="flex flex-col gap-2.5 rounded-[var(--r-card)] border border-ink-border p-3"
-        >
+        <Surface key={side} className="flex flex-col gap-2.5">
           <Bar w="60%" h={13} />
           <Bar w="82%" />
           <Bar w="46%" />
           <Bar w="70%" />
-        </div>
+        </Surface>
       ))}
     </div>
   )
 }
 
-/** 对照列：姓名/组织职务/往来/时间跨度/事项数/邮箱 + 底部「保留这一条」单选。 */
+/** 对照的一侧：这条记录现在的样子，底部选「保留这一条」。 */
 function MergeSideCard({
   detail,
-  matters,
-  locale,
-  kept,
-  onKeep
+  matterCount,
+  locale
 }: {
   detail: ContactDetailDto
-  matters: readonly MergeMatterRef[]
+  matterCount: number
   locale: string
-  kept: boolean
-  onKeep(): void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const exchangeStatCls = useCjkMonoSwap('text-micro font-mono', 'text-aux')
   const subtitle = [detail.organization, detail.department, detail.role_title]
     .filter(Boolean)
     .join(' · ')
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-1.5 rounded-[var(--r-card)] border p-3',
-        kept ? 'border-coral/50 bg-coral/[0.05]' : 'border-ink-border bg-ink-1'
-      )}
-    >
-      <div className="flex items-center gap-2">
+    <Surface className="flex flex-col gap-1 text-aux text-ink-fg-2">
+      <div className="mb-1 flex items-center gap-2.5">
         <Monogram
           displayName={detail.display_name}
           primaryEmail={
@@ -707,45 +665,35 @@ function MergeSideCard({
             null
           }
           kind={detail.kind}
-          size={30}
+          size={32}
         />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium text-ink-fg">
             {contactLabel(detail)}
           </span>
-          {subtitle ? (
-            <span className="block truncate text-meta text-ink-fg-2">{subtitle}</span>
-          ) : null}
+          {subtitle ? <span className="block truncate">{subtitle}</span> : null}
         </span>
       </div>
-      <div className={cn(exchangeStatCls, 'tabular-nums text-ink-fg-3')}>
+      <div className="tabular-nums">
         {t('contacts.stat.exchange', { n: detail.mail_count, sent: detail.sent_to_count })}
       </div>
       {detail.first_seen_at != null && detail.last_seen_at != null ? (
-        <div className="text-micro font-mono tabular-nums text-ink-fg-3">
+        <div className="tabular-nums">
           {fmtMonth(detail.first_seen_at, locale)}–{fmtMonth(detail.last_seen_at, locale)}
         </div>
       ) : null}
-      <div className="text-aux text-ink-fg-3">
-        {t('contacts.section.matters')} · {matters.length}
+      <div className="tabular-nums">
+        {t('contacts.section.matters')} · {matterCount}
       </div>
-      <div className="space-y-0.5">
-        {detail.emails.map((email) => (
-          <div key={email.address} className="truncate font-mono text-micro text-ink-fg-2">
-            {email.address}
-          </div>
-        ))}
-      </div>
-      <label className="mt-auto flex cursor-pointer items-center gap-2 border-t border-ink-border pt-2 text-aux text-ink-fg-1">
-        <input
-          type="radio"
-          name="merge-keep"
-          checked={kept}
-          onChange={onKeep}
-          className="size-3.5 shrink-0 accent-coral"
-        />
+      {detail.emails.map((email) => (
+        <div key={email.address} className="truncate">
+          {email.address}
+        </div>
+      ))}
+      <label className="mt-auto flex min-h-8 cursor-pointer items-center gap-2 pt-1 text-ink-fg">
+        <RadioGroupItem value={String(detail.id)} className="shrink-0" />
         {t('contacts.merge.keepThis')}
       </label>
-    </div>
+    </Surface>
   )
 }

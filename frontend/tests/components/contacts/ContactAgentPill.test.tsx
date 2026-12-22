@@ -32,7 +32,10 @@ const actions: ContactRowActions = {
   onOpen: vi.fn(),
   onSetKind: vi.fn(),
   onToggleSelf: vi.fn(),
-  onToggleHidden: vi.fn()
+  onToggleHidden: vi.fn(),
+  onCompose: vi.fn(),
+  onComposeCc: vi.fn(),
+  onMerge: vi.fn()
 }
 
 function renderPane(over: Partial<ContactListPaneProps>): void {

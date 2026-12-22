@@ -275,7 +275,7 @@ describe('ContactOrgSection', () => {
 
   test('peers 非空才渲染整块，点击 pill 跳人物页', () => {
     renderSection(detailOf({ peers: [relPerson(5, 'Pat', 'pat@x.com')] }))
-    expect(screen.getByText('同组织同事（自动归类，不是手工关系）')).toBeTruthy()
+    expect(screen.getByText(i18n.t('contacts.org.peersLabel'))).toBeTruthy()
     fireEvent.click(screen.getByText('Pat'))
     expect(useContactNavigation.getState().targetContactId).toBe(5)
   })

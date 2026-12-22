@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { UsersRound } from 'lucide-react'
+import { ContactRoundIcon } from '@shared/components/icons'
 
 import type {
   ContactDetailDto,
@@ -28,8 +28,11 @@ import {
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useHistoryPage } from '@shared/navigation/useNavHistory'
+import { openNewCompose } from '@shared/state/compose-new'
 import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
+import { toastSuccess } from '@shared/state/toast'
 
 import { ContactAgentDrawer } from './ContactAgentDrawer'
 import { ContactDetail } from './ContactDetail'
@@ -362,6 +365,10 @@ export function ContactsWorkspace(): React.ReactElement | null {
   })
 
   const actions: ContactRowActions = useMemo(() => {
+    const composeTo = (email: string | null, cc?: string[]): void => {
+      openNewCompose(email ?? undefined, cc)
+      if (email) toastSuccess(t('contacts.toast.composePrefill', { email }))
+    }
     const nameOf = (item: ContactGovernanceTarget): string =>
       item.display_name ?? item.primary_email ?? ''
     return {
@@ -370,9 +377,29 @@ export function ContactsWorkspace(): React.ReactElement | null {
       onToggleSelf: (item) =>
         setContactSelf({ id: item.id, isSelf: !item.is_self, name: nameOf(item) }),
       onToggleHidden: (item) =>
-        hideContact({ id: item.id, hidden: item.hidden_at == null, name: nameOf(item) })
+        hideContact({ id: item.id, hidden: item.hidden_at == null, name: nameOf(item) }),
+      onCompose: (item) => composeTo(item.primary_email),
+      onComposeCc: (item) => {
+        // 列表里只有上级的编号，地址要读上级的档案。
+        const managerId = item.manager_contact_id
+        if (managerId === null) return
+        queryClient
+          .fetchQuery({
+            queryKey: qk.contacts.detail(managerId),
+            queryFn: () => api.get(managerId),
+            staleTime: 60_000
+          })
+          .then(
+            (manager) => {
+              const address = manager.emails.find((email) => email.is_primary)?.address
+              composeTo(item.primary_email, address ? [address] : undefined)
+            },
+            (error: unknown) => toastFailure({ title: t('contacts.detail.loadFailed'), error, t })
+          )
+      },
+      onMerge: (item) => setMergeState({ sourceId: item.id, pair: null, suggestionId: null })
     }
-  }, [hideContact, selectContact, setContactKind, setContactSelf])
+  }, [api, hideContact, queryClient, selectContact, setContactKind, setContactSelf, t])
 
   // 下面三个回调都必须是稳定引用：`toggleGroup` 会被摊进 rowProps（浅比较），另外两个是
   // memo 过的 `ContactDetail` 的 props（写成内联箭头 = 每次 render 一个新函数 = memo 恒失效）。
@@ -453,9 +480,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
             loading={list.isPending || list.isPlaceholderData}
             error={list.isError ? list.error : null}
             staleSince={list.data !== undefined ? list.dataUpdatedAt : null}
-            onRetry={() =>
-              void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())
-            }
+            onRetry={() => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())}
             onResetKinds={() => setKindFilter(new Set(ALL_KINDS))}
             onLoadMore={loadMore}
             hasMore={hasNextPage}
@@ -481,7 +506,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
         ) : (
           <EmptyState
             fill
-            icon={<UsersRound size={20} strokeWidth={1.5} />}
+            icon={<ContactRoundIcon size={20} />}
             title={t('contacts.empty.detail')}
           />
         )}

@@ -1,12 +1,5 @@
-// 通讯录 Agent **工作台**抽屉（v2 重构；原型 `mockups/contact-agent-v2/workbench.tsx`）。
-//
-// v2 的职责重切（owner dogfood 后拍板）：配置整体搬去团队页的「通讯录治理」配置页，这个
-// 460px 抽屉只回答两件事 ——
-//   ① 有什么等我确认（「待审建议」tab）
-//   ② 它最近跑得怎么样（「运行」tab）
-// 原来的第三个 tab「它能做什么」（工具清单 + 提示词编辑器）整段搬走；脚上原来那个
-// 「现在跑一次治理扫描」上移进「运行」tab 的第一屏（它是运行面的主动作，挂在脚上时两个
-// tab 都看得见它，语义上只属于其中一个），脚位换成去团队页那张设置档的跳转行。
+// 通讯录 Agent 抽屉，只回答两件事：有什么等我确认（「待审建议」）、它最近跑得怎么样（「运行」）。
+// 配置在团队页的「通讯录治理」，底部有一条过去的路。
 //
 // 🔴 队列 tab 渲染**两批**：pending + blocked。后端 `list_suggestions` 只收单个
 // status，所以是两条查询。blocked = 采纳时被不变量守卫拦下的行（服务端主动把它写成
@@ -34,20 +27,13 @@ import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useNowTick } from '@shared/hooks/useNowTick'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import {
-  ArrowRight,
-  CheckCheck,
-  CircleCheckBig,
-  CircleDot,
+  ArrowRightIcon,
+  CheckCheckIcon,
+  CircleCheckIcon,
   Loader2,
-  RefreshCw,
-  ShieldAlert,
-  Sparkles,
-  UserSearch,
-  X,
-  XCircle
-} from 'lucide-react'
+  X
+} from '@shared/components/icons'
 
 import type {
   ContactAgentHistoryItem,
@@ -60,6 +46,8 @@ import { CONTACT_SUGGESTION_BULK_SKIP_MERGE } from '@shared/api/types/contact'
 import { Button } from '@shared/components/ui/button'
 import { Drawer } from '@shared/components/ui/drawer'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -85,7 +73,7 @@ import { toastInfo, toastSuccess } from '@shared/state/toast'
 
 import { ContactSuggestionCard } from './ContactSuggestionCard'
 import { blockReasonKey } from './suggestionBlockReason'
-import { ContactPip, SecHead } from './parts'
+import { SecHead } from './parts'
 import {
   useContactAgentHistory,
   useContactAgentStatus,
@@ -102,32 +90,20 @@ type AgentTab = 'queue' | 'runs'
  *  必须四值齐全 —— 漏一个就会掉进「未知状态不渲染」的静默分支。 */
 type ScanStatus = ContactAgentHistoryItem['status']
 
-const SCAN_TONE: Record<ScanStatus, 'ok' | 'critical' | 'info'> = {
-  succeeded: 'ok',
-  failed: 'critical',
-  running: 'info',
-  queued: 'info'
-}
-
 // 时刻单位：三个端点（agent/status · agent/history · profile/daily-summary）对外契约
 // 已统一为 epoch 毫秒（async_jobs 的秒在服务端出口转换），前端不再归一。
 
-function ScanStatusPip({ status }: { status: ScanStatus }): React.ReactElement {
+function ScanStatusText({ status }: { status: ScanStatus }): React.ReactElement {
   const { t } = useTranslation()
   const settled = status === 'succeeded' || status === 'failed'
   return (
-    <ContactPip
-      tone={SCAN_TONE[status]}
-      icon={
-        settled ? (
-          <CircleDot size={9.5} aria-hidden />
-        ) : (
-          <Loader2 size={9.5} aria-hidden className="animate-spin" />
-        )
-      }
+    <StatusText
+      tone={status === 'failed' ? 'fail' : 'neutral'}
+      icon={settled ? undefined : <Loader2 className="animate-spin" />}
+      className="shrink-0"
     >
       {t(`contacts.agent.runs.status.${status}`)}
-    </ContactPip>
+    </StatusText>
   )
 }
 
@@ -195,18 +171,18 @@ function LastScanRow({
         : t('contacts.agent.runs.detailRunning')
 
   return (
-    <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-2.5">
-      <div className="flex items-center gap-2">
+    <Surface>
+      <div className="flex min-h-6 items-center gap-2">
         <span className="shrink-0 text-aux font-medium text-ink-fg">
           {t('contacts.agent.runs.lastScan')}
         </span>
-        <ScanStatusPip status={status} />
+        <ScanStatusText status={status} />
         {error !== null && error !== '' ? (
-          <span className="min-w-0 truncate text-micro text-fail">{runErrorText(error, t)}</span>
+          <span className="min-w-0 truncate text-aux text-fail">{runErrorText(error, t)}</span>
         ) : null}
         <span aria-hidden className="flex-1" />
         {at !== null ? (
-          <span className="shrink-0 text-micro tabular-nums text-ink-fg-3">
+          <span className="shrink-0 text-aux tabular-nums text-ink-fg-2">
             {formatMatterAgo(at, now, i18n.language || 'zh-CN')}
           </span>
         ) : null}
@@ -214,8 +190,8 @@ function LastScanRow({
           <CopyDetailsButton details={formatScanErrorDetails(error, errorDetail)} />
         ) : null}
       </div>
-      <p className="mt-1 text-micro leading-[1.6] text-ink-fg-2 [text-wrap:pretty]">{detail}</p>
-    </div>
+      <p className="mt-1 text-aux text-ink-fg-2 [text-wrap:pretty]">{detail}</p>
+    </Surface>
   )
 }
 
@@ -233,25 +209,27 @@ function ScanHistoryRow({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="flex items-center gap-2 rounded-[var(--r-ctl)] px-[9px] py-1.5 odd:bg-ink-fg/[0.025]">
-      <span className="w-[76px] shrink-0 font-mono text-micro tabular-nums text-ink-fg-2">
+    <div className="flex min-h-9 items-center gap-3 border-b border-[var(--hairline)] py-1 text-aux last:border-b-0">
+      <span className="w-24 shrink-0 tabular-nums text-ink-fg-2">
         {whenLabel(run.created_at, now)}
       </span>
-      <ScanStatusPip status={run.status} />
-      {run.trigger_kind === 'manual' ? (
-        <ContactPip tone="neutral">{t('contacts.agent.runs.manual')}</ContactPip>
-      ) : null}
-      <span className="min-w-0 flex-1 truncate text-micro text-ink-fg-2">
+      <ScanStatusText status={run.status} />
+      <span className="min-w-0 flex-1 truncate text-ink-fg-2">
         {run.last_error !== null && run.last_error !== '' ? (
-          <span className="text-micro text-fail">{runErrorText(run.last_error, t)}</span>
+          <span className="text-fail">{runErrorText(run.last_error, t)}</span>
         ) : run.status === 'succeeded' && run.suggestions_created !== null ? (
           t('contacts.agent.runs.produced', { count: run.suggestions_created })
         ) : (
           '—'
         )}
       </span>
+      {run.trigger_kind === 'manual' ? (
+        <span className="shrink-0 text-ink-fg-2">{t('contacts.agent.runs.manual')}</span>
+      ) : null}
       {run.last_error !== null && run.last_error !== '' ? (
-        <CopyDetailsButton details={formatScanErrorDetails(run.last_error, run.last_error_detail)} />
+        <CopyDetailsButton
+          details={formatScanErrorDetails(run.last_error, run.last_error_detail)}
+        />
       ) : null}
     </div>
   )
@@ -268,16 +246,12 @@ function ProfileBatchSection({
   whenLabel: (ms: number, now: number) => string
 }): React.ReactElement {
   const { t } = useTranslation()
-  const microCls = useCjkMonoSwap('text-micro')
   const summary = useContactProfileDailySummary(true)
   const data = summary.data
 
   return (
     <div>
-      <SecHead
-        icon={<UserSearch size={13} aria-hidden className="shrink-0 text-ink-fg-2" />}
-        title={t('contacts.agent.runs.profileTitle')}
-      />
+      <SecHead title={t('contacts.agent.runs.profileTitle')} />
       {summary.isError ? (
         <QueryErrorState
           title={t('contacts.agent.runs.profileLoadFailed')}
@@ -286,31 +260,23 @@ function ProfileBatchSection({
           onRetry={() => void summary.refetch()}
         />
       ) : data === undefined ? (
-        <p className="text-aux leading-[1.6] text-ink-fg-3">{t('contacts.agent.runs.loading')}</p>
+        <p className="text-aux text-ink-fg-2">{t('contacts.agent.runs.loading')}</p>
       ) : (
         <>
-          <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-2.5">
-            <div className="flex items-baseline gap-2">
-              <span className="text-aux text-ink-fg-1">
-                {t('contacts.agent.runs.profileToday')}
-              </span>
-              <span className="font-mono text-aux font-semibold tabular-nums text-ink-fg">
-                {data.attempted}
-              </span>
-              <span className="text-aux text-ink-fg-2">{t('contacts.agent.runs.profileUnit')}</span>
+          <Surface className="text-aux tabular-nums text-ink-fg-2">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-ink-fg">{t('contacts.agent.runs.profileToday')}</span>
+              <span className="font-semibold text-ink-fg">{data.attempted}</span>
+              <span>{t('contacts.agent.runs.profileUnit')}</span>
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <ContactPip tone="ok">
-                {t('contacts.agent.runs.profileOk', { count: data.ok })}
-              </ContactPip>
-              <ContactPip>
-                {t('contacts.agent.runs.profileSkipped', { count: data.skipped })}
-              </ContactPip>
-              <ContactPip tone={data.failed > 0 ? 'critical' : 'neutral'}>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3">
+              <span>{t('contacts.agent.runs.profileOk', { count: data.ok })}</span>
+              <span>{t('contacts.agent.runs.profileSkipped', { count: data.skipped })}</span>
+              <span className={data.failed > 0 ? 'text-fail' : undefined}>
                 {t('contacts.agent.runs.profileFailed', { count: data.failed })}
-              </ContactPip>
+              </span>
             </div>
-            <p className={cn('mt-2 leading-[1.6] text-ink-fg-3', microCls)}>
+            <p className="mt-1">
               {data.last_attempted_at !== null
                 ? t('contacts.agent.runs.profileFoot', {
                     last: whenLabel(data.last_attempted_at, now),
@@ -320,10 +286,8 @@ function ProfileBatchSection({
                     hour: String(data.fire_hour).padStart(2, '0')
                   })}
             </p>
-          </div>
-          <p className="mt-[7px] text-aux leading-[1.6] text-ink-fg-3">
-            {t('contacts.agent.runs.skippedNote')}
-          </p>
+          </Surface>
+          <p className="mt-2 text-aux text-ink-fg-2">{t('contacts.agent.runs.skippedNote')}</p>
         </>
       )}
     </div>
@@ -337,6 +301,7 @@ function RunsTab({
   lastScanErrorDetail,
   lastScanAt,
   running,
+  starting,
   onRun
 }: {
   now: number
@@ -345,6 +310,8 @@ function RunsTab({
   lastScanErrorDetail: string | null
   lastScanAt: number | null
   running: boolean
+  /** 正在发请求。 */
+  starting: boolean
   onRun: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -362,23 +329,10 @@ function RunsTab({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        {/* 主动作上移进运行 tab 的第一屏：整宽、accent soft 底，是这一屏唯一的写入口。 */}
-        <button
-          type="button"
-          disabled={running}
-          onClick={onRun}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-[var(--r-ctl)] border border-coral/30 bg-coral/10 px-3 py-2 text-body font-medium text-coral transition-colors duration-fast ease-standard hover:bg-coral/[0.17] disabled:pointer-events-none disabled:opacity-60"
-        >
-          {running ? (
-            <Loader2 size={14} aria-hidden className="animate-spin" />
-          ) : (
-            <RefreshCw size={14} aria-hidden />
-          )}
+        <Button type="button" disabled={running && !starting} pending={starting} onClick={onRun}>
           {t(running ? 'contacts.agent.running' : 'contacts.agent.runNow')}
-        </button>
-        <p className="mt-1.5 text-aux leading-[1.6] text-ink-fg-3">
-          {t('contacts.agent.runs.runNote')}
-        </p>
+        </Button>
+        <p className="mt-2 text-aux text-ink-fg-2">{t('contacts.agent.runs.runNote')}</p>
         {lastScanStatus !== null ? (
           <div className="mt-2.5">
             <LastScanRow
@@ -395,7 +349,6 @@ function RunsTab({
 
       <div>
         <SecHead
-          icon={<RefreshCw size={13} aria-hidden className="shrink-0 text-ink-fg-2" />}
           title={t('contacts.agent.runs.historyTitle')}
           count={history.isSuccess ? runs.length : undefined}
         />
@@ -407,11 +360,9 @@ function RunsTab({
             onRetry={() => void history.refetch()}
           />
         ) : history.isPending ? (
-          <p className="text-aux leading-[1.6] text-ink-fg-3">{t('contacts.agent.runs.loading')}</p>
+          <p className="text-aux text-ink-fg-2">{t('contacts.agent.runs.loading')}</p>
         ) : runs.length === 0 ? (
-          <p className="text-aux leading-[1.6] text-ink-fg-3">
-            {t('contacts.agent.runs.historyEmpty')}
-          </p>
+          <p className="text-aux text-ink-fg-2">{t('contacts.agent.runs.historyEmpty')}</p>
         ) : (
           <div className="flex flex-col">
             {runs.map((run) => (
@@ -451,76 +402,61 @@ function QueueBulkActions({
   onIgnoreAll(): void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const [armed, setArmed] = useState(false)
 
   return (
-    <div className="mb-[9px] flex flex-wrap items-center gap-2 rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] px-3 py-2">
-      <Sparkles size={13} aria-hidden className="shrink-0 text-ai" />
-      <span className={cn('min-w-0 flex-1 text-ink-fg-1', metaCls)}>
+    <Surface className="mb-2 flex flex-wrap items-center justify-end gap-x-1 gap-y-2 py-2.5">
+      <span className={cn('min-w-[180px] flex-1 text-aux text-ink-fg', armed && 'basis-full')}>
         {armed
           ? t('contacts.agent.bulk.confirmAdopt', { count: pendingCount })
           : t('contacts.agent.bulk.prompt', { count: pendingCount })}
       </span>
       {!armed ? (
         <>
-          <button
-            type="button"
-            disabled={adopting}
-            onClick={() => setArmed(true)}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
-          >
-            {adopting ? (
-              <Loader2 size={11} aria-hidden className="animate-spin" />
-            ) : (
-              <CheckCheck size={11} aria-hidden />
-            )}
-            {t('contacts.agent.bulk.adopt')}
-          </button>
-          <button
-            type="button"
-            disabled={adopting}
-            onClick={onIgnoreAll}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 disabled:opacity-50"
-          >
-            <XCircle size={11} aria-hidden />
+          <Button type="button" variant="ghost" size="sm" disabled={adopting} onClick={onIgnoreAll}>
             {t('contacts.agent.bulk.ignore')}
-          </button>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            pending={adopting}
+            onClick={() => setArmed(true)}
+          >
+            {t('contacts.agent.bulk.adopt')}
+          </Button>
         </>
       ) : (
         <>
-          <button
-            type="button"
-            onClick={() => {
-              setArmed(false)
-              onAdoptAll(false)
-            }}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
-          >
-            {t('contacts.agent.bulk.confirmAdoptCta', { count: pendingCount })}
-          </button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setArmed(false)}>
+            {t('common.cancel')}
+          </Button>
           {hasMerge ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setArmed(false)
                 onAdoptAll(true)
               }}
-              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ai/40 bg-ai/10 px-2.5 py-1 text-aux font-medium text-ai transition-colors duration-fast ease-standard hover:bg-ai/20 disabled:opacity-50"
             >
               {t('contacts.agent.bulk.confirmAdoptWithMergeCta')}
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             type="button"
-            onClick={() => setArmed(false)}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3"
+            size="sm"
+            onClick={() => {
+              setArmed(false)
+              onAdoptAll(false)
+            }}
           >
-            {t('common.cancel')}
-          </button>
+            {t('contacts.agent.bulk.confirmAdoptCta', { count: pendingCount })}
+          </Button>
         </>
       )}
-    </div>
+    </Surface>
   )
 }
 
@@ -783,30 +719,28 @@ export function ContactAgentDrawer({
       width={460}
       ariaLabel={t('contacts.agent.title')}
     >
-      <div className="flex shrink-0 items-center gap-[9px] border-b border-ink-border-soft px-4 py-[13px]">
-        <span className="grid size-[26px] shrink-0 place-items-center rounded-[var(--r-ctl)] bg-ai/[0.12] text-ai">
-          <Sparkles size={14} aria-hidden />
-        </span>
+      <div className="flex shrink-0 items-start gap-2 px-4 pt-3.5">
         <div className="min-w-0 flex-1">
-          <div className="text-aux font-semibold text-ink-fg">{t('contacts.agent.title')}</div>
-          {/* v2 把副标的前半句「通讯录作为内置工具注入」删了（i18n 值改，key 不变）——
-              那是在讲工具面，而工具面已经搬去 Agents 页；留着它会让人在这个抽屉里找一个
-              不存在的清单。 */}
-          <div className="mt-px text-aux text-ink-fg-2">{t('contacts.agent.subtitle')}</div>
+          <div className="text-lead font-semibold leading-tight text-ink-fg">
+            {t('contacts.agent.title')}
+          </div>
+          <div className="mt-1 text-aux text-ink-fg-2">{t('contacts.agent.subtitle')}</div>
         </div>
         <HoverTip asChild text={t('contacts.agent.close')}>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label={t('contacts.agent.close')}
             onClick={() => onOpenChange(false)}
-            className="grid size-[26px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg"
+            className="-mr-1.5 -mt-1 size-7 shrink-0 px-0"
           >
-            <X size={14} />
-          </button>
+            <X />
+          </Button>
         </HoverTip>
       </div>
 
-      <div className="shrink-0 px-4 pt-2.5">
+      <div className="shrink-0 px-4 pt-3">
         <SegmentedControl<AgentTab>
           ariaLabel={t('contacts.agent.title')}
           value={tab}
@@ -838,23 +772,21 @@ export function ContactAgentDrawer({
             {/* 扫描本身失败 ≠ 队列读取失败：前者是「这一轮压根没跑出来」，空队列是假象。
                 同一件事在「运行」tab 有整行的详版，这里只留一句短警示，口径一致。 */}
             {lastScanStatus === 'failed' ? (
-              <p className="mb-2 text-aux leading-[1.6] text-warn">
+              <p className="mb-2 text-aux text-warn">
                 {t('contacts.agent.scanFailed', {
                   error: lastScanError ? runErrorText(lastScanError, t) : '—'
                 })}
               </p>
             ) : null}
             {autoAdoptEnabled ? (
-              <div className="mb-2.5 flex items-center gap-2 rounded-[var(--r-card)] border border-ok/25 bg-ok/[0.06] px-3 py-2 text-aux text-ink-fg-1">
-                <CheckCheck size={13} aria-hidden className="shrink-0 text-ok" />
-                <span className="min-w-0 flex-1 leading-[1.5]">
-                  {t('contacts.agent.autoAdoptActive')}
-                </span>
-              </div>
+              <Surface className="mb-2 flex items-start gap-2 py-2.5 text-aux text-ink-fg-1">
+                <CheckCheckIcon size={14} active={false} aria-hidden className="mt-0.5 shrink-0" />
+                <span className="min-w-0 flex-1">{t('contacts.agent.autoAdoptActive')}</span>
+              </Surface>
             ) : null}
             {queueEmpty && !loadError ? (
               <EmptyState
-                icon={<CircleCheckBig size={20} strokeWidth={1.5} />}
+                icon={<CircleCheckIcon size={20} />}
                 title={t('contacts.agent.empty.title')}
                 hint={t('contacts.agent.empty.hint')}
               />
@@ -869,12 +801,12 @@ export function ContactAgentDrawer({
                     onIgnoreAll={ignoreAll}
                   />
                 ) : null}
-                <div className="flex flex-col gap-[9px]">{pendingItems.map(renderCard)}</div>
+                <div className="flex flex-col gap-2">{pendingItems.map(renderCard)}</div>
                 {/* 服务端分页（默认 50 条一页）：加载到的比全量少时说清楚，别让「全部采纳」
                     看起来只对着眼前这几张卡。这里不做翻页/无限滚动 —— 整批口就是为清积压
                     准备的，剩下的再点一次接着清。 */}
                 {pendingCount > pendingItems.length ? (
-                  <p className="mt-2 text-aux leading-[1.6] text-ink-fg-3">
+                  <p className="mt-2 text-aux text-ink-fg-2">
                     {t('contacts.agent.queueTruncated', {
                       shown: pendingItems.length,
                       total: pendingCount
@@ -884,25 +816,25 @@ export function ContactAgentDrawer({
                 {blockedItems.length > 0 ? (
                   <div className="mt-4">
                     <SecHead
-                      icon={<ShieldAlert size={13} aria-hidden className="shrink-0 text-fail" />}
                       title={t('contacts.agent.blocked.title')}
                       count={blockedItems.length}
                       right={
                         <Button
                           type="button"
                           variant="ghost"
+                          size="sm"
                           pending={clearBlocked.isPending}
                           onClick={() => clearBlocked.mutate()}
-                          className="h-auto shrink-0 px-1.5 py-0.5 text-aux font-normal text-ink-fg-2 hover:text-ink-fg"
+                          className="-mr-2.5"
                         >
                           {t('contacts.agent.blocked.clearAll')}
                         </Button>
                       }
                     />
-                    <p className="mb-2 text-aux leading-[1.6] text-ink-fg-3">
+                    <p className="mb-2 text-aux text-ink-fg-2">
                       {t('contacts.agent.blocked.hint')}
                     </p>
-                    <div className="flex flex-col gap-[9px]">{blockedItems.map(renderCard)}</div>
+                    <div className="flex flex-col gap-2">{blockedItems.map(renderCard)}</div>
                   </div>
                 ) : null}
               </>
@@ -918,30 +850,31 @@ export function ContactAgentDrawer({
             // 上一轮还在队列/在跑时也禁用 —— 否则再点一次只会被后端合流（coalesced），
             // 用户看到的又是「什么都没发生」。
             running={run.isPending || scanInFlight}
+            starting={run.isPending}
             onRun={() => run.mutate()}
           />
         )}
       </div>
 
-      {/* 脚：原来放「现在跑一次」，v2 换成去 Agents 页的跳转行 —— 配置搬走了，这里必须有
-          一条明说「去哪儿改」的路，否则用户会在这个抽屉里找一个不存在的入口。 */}
-      <button
-        type="button"
-        onClick={() => {
-          openAgentConfig(CONTACT_GOVERNANCE_AGENT_ID)
-          onOpenChange(false)
-          void navigate({ to: '/agents' })
-        }}
-        className="flex shrink-0 items-center gap-2 border-t border-ink-border-soft px-4 py-[11px] text-left transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04]"
-      >
-        <span className="min-w-0 flex-1 text-aux leading-[1.5] text-ink-fg-2">
+      {/* 模型、排程和提示词在团队页改，这里要有一条过去的路。 */}
+      <div className="flex shrink-0 items-center gap-2 border-t border-[var(--hairline)] py-2 pl-4 pr-2">
+        <span className="min-w-0 flex-1 text-aux text-ink-fg-2">
           {t('contacts.agent.gotoConfig')}
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-aux text-coral">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            openAgentConfig(CONTACT_GOVERNANCE_AGENT_ID)
+            onOpenChange(false)
+            void navigate({ to: '/agents' })
+          }}
+        >
           {t('contacts.agent.gotoConfigCta')}
-          <ArrowRight size={12} aria-hidden />
-        </span>
-      </button>
+          <ArrowRightIcon active={false} aria-hidden />
+        </Button>
+      </div>
     </Drawer>
   )
 }

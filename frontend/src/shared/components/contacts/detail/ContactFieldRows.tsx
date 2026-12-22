@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Mars, Minus, MoreHorizontal, Venus } from 'lucide-react'
 
 import { CONTACT_GENDER_VALUES } from '@shared/api/types/contact'
 import type {
@@ -8,15 +7,25 @@ import type {
   ContactGender,
   ContactLockableField
 } from '@shared/api/types/contact'
+import { EllipsisIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
+import { Mars, Minus, Venus } from 'lucide-react'
+
 import { useContactDraft } from '../contactDrafts'
 import { FIELD_LABEL_KEY, fmtContactMonth } from '../contactFields'
 import { ContactPip, LockPill, UnsavedMark } from '../parts'
+
+const LABEL_CLASS = 'w-16 shrink-0 text-aux text-ink-fg-2'
+/** 平时是文字，指针移上去才看得出能点。文字和上面的分区标题同一条左边线。 */
+const VALUE_CLASS =
+  '-ml-1.5 h-7 min-w-0 flex-1 justify-start px-1.5 text-left font-normal text-ink-fg'
 
 // ── 字段行（点击即编辑 → PATCH 落锁；行尾锁 pill 可切换）──────────────────────
 
@@ -42,11 +51,19 @@ export function FieldRow({
   const { t } = useTranslation()
   const { draft, edit, discard, commit } = useContactDraft(contactId, field, value, onSave)
   const editing = draft !== null && draft.status !== 'saving' && !editedElsewhere
+  const valueRef = useRef<HTMLButtonElement>(null)
+  // 用键盘结束编辑时，输入框消失，焦点还给这一格，接着能 Tab 到下一个字段。
+  const returnFocus = useRef(false)
+  useEffect(() => {
+    if (editing || !returnFocus.current) return
+    returnFocus.current = false
+    valueRef.current?.focus()
+  }, [editing])
   return (
-    <div className="flex items-center gap-2.5 py-1.5">
-      <span className="w-16 shrink-0 text-meta text-ink-fg-2">{t(FIELD_LABEL_KEY[field])}</span>
+    <div className="flex min-h-8 items-center gap-2">
+      <span className={LABEL_CLASS}>{t(FIELD_LABEL_KEY[field])}</span>
       {editing ? (
-        <input
+        <Input
           // 保存失败后输入框会自己回来，那时不抢焦点。
           autoFocus={draft.status === 'editing'}
           aria-label={t(FIELD_LABEL_KEY[field])}
@@ -54,20 +71,31 @@ export function FieldRow({
           onChange={(event) => edit(event.target.value)}
           onBlur={commit}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit()
-            if (event.key === 'Escape') discard()
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              // 焦点马上回到按钮上，不拦下来，同一次回车会把它再点开。
+              event.preventDefault()
+              returnFocus.current = true
+              commit()
+            }
+            if (event.key === 'Escape') {
+              returnFocus.current = true
+              discard()
+            }
           }}
-          className="h-7 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-coral/50 bg-ink-1 px-2 text-body text-ink-fg outline-none"
+          className="-ml-1.5 h-7 min-w-0 flex-1 px-1.5"
         />
       ) : (
         <HoverTip asChild text={t('contacts.detail.editHint')}>
-          <button
+          <Button
+            ref={valueRef}
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => edit(value ?? '')}
-            className="min-w-0 flex-1 truncate rounded-[var(--r-ctl)] px-1 py-0.5 text-left text-body text-ink-fg hover:bg-ink-3"
+            className={VALUE_CLASS}
           >
-            {value || <span className="text-ink-fg-3">—</span>}
-          </button>
+            <span className={cn('truncate', !value && 'text-ink-fg-3')}>{value || '—'}</span>
+          </Button>
         </HoverTip>
       )}
       {editing && draft.status === 'failed' ? <UnsavedMark onRetry={commit} /> : null}
@@ -97,53 +125,60 @@ export function EnumRow({
 }): React.ReactElement {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const items: PopmenuItem[] = [
+    ...values.map(
+      (candidate): PopmenuItem => ({
+        kind: 'radio',
+        id: candidate,
+        label: labelOf(candidate),
+        checked: candidate === value,
+        onSelect: () => {
+          if (candidate !== value) onSave(candidate)
+        }
+      })
+    ),
+    ...(value
+      ? ([
+          { kind: 'separator', id: 'sep-clear' },
+          {
+            kind: 'action',
+            id: 'clear',
+            label: t('contacts.enum.clear'),
+            onSelect: () => onSave(null)
+          }
+        ] satisfies PopmenuItem[])
+      : [])
+  ]
   return (
-    <div className="py-1.5">
-      <div className="flex items-center gap-2.5">
-        <span className="w-16 shrink-0 text-meta text-ink-fg-2">{t(FIELD_LABEL_KEY[field])}</span>
-        <button
+    <div className="flex min-h-8 items-center gap-2">
+      <span className={LABEL_CLASS}>{t(FIELD_LABEL_KEY[field])}</span>
+      <div className="relative flex min-w-0 flex-1">
+        <Button
+          ref={triggerRef}
           type="button"
+          variant="ghost"
+          size="sm"
+          aria-haspopup="menu"
+          aria-expanded={open}
           onClick={() => setOpen((next) => !next)}
-          className="min-w-0 flex-1 truncate rounded-[var(--r-ctl)] px-1 py-0.5 text-left text-body text-ink-fg hover:bg-ink-3"
+          className={cn(VALUE_CLASS, open && 'bg-ink-3')}
         >
-          {value ? labelOf(value) : <span className="text-ink-fg-3">—</span>}
-        </button>
-        <LockPill locked={locked} onToggle={onToggleLock} />
+          <span className={cn('truncate', !value && 'text-ink-fg-3')}>
+            {value ? labelOf(value) : '—'}
+          </span>
+        </Button>
+        <Popmenu
+          open={open}
+          onClose={() => setOpen(false)}
+          ariaLabel={t(FIELD_LABEL_KEY[field])}
+          items={items}
+          triggerRef={triggerRef}
+          portal
+          width={180}
+        />
       </div>
-      {open ? (
-        <div className="ml-[74px] mt-1.5 flex flex-wrap gap-1.5">
-          {values.map((candidate) => (
-            <button
-              key={candidate}
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                if (candidate !== value) onSave(candidate)
-              }}
-              className={cn(
-                'rounded-full border px-[9px] py-[3px] text-meta leading-4 transition-colors duration-fast ease-standard',
-                candidate === value
-                  ? 'border-coral/30 bg-coral/10 text-coral'
-                  : 'border-ink-border text-ink-fg-2 hover:bg-ink-fg/[0.06]'
-              )}
-            >
-              {labelOf(candidate)}
-            </button>
-          ))}
-          {value ? (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                onSave(null)
-              }}
-              className="rounded-full border border-ink-border px-[9px] py-[3px] text-meta leading-4 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06]"
-            >
-              {t('contacts.enum.clear')}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      <LockPill locked={locked} onToggle={onToggleLock} />
     </div>
   )
 }
@@ -177,8 +212,8 @@ export function GenderRow({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="flex items-center gap-2.5 py-1.5">
-      <span className="w-16 shrink-0 text-meta text-ink-fg-2">{t('contacts.field.gender')}</span>
+    <div className="flex min-h-8 items-center gap-2">
+      <span className={LABEL_CLASS}>{t('contacts.field.gender')}</span>
       <SegmentedControl<GenderSegment>
         ariaLabel={t('contacts.field.gender')}
         value={value ?? 'unset'}
@@ -253,50 +288,45 @@ export function EmailAnchorRow({
       }
     }
   ]
-  // 原型 `cdetail.jsx::IdentitySection`：单行卡片（地址占余宽不被挤压），
-  // 主邮箱 = accent 淡描边 · 曾用 = 虚线 + 整体压暗 + 地址删除线。
   return (
-    <div
-      className={cn(
-        'relative flex items-center gap-2.5 rounded-[var(--r-row)] border bg-ink-2 px-2.5 py-2',
-        email.is_primary ? 'border-coral/25' : 'border-ink-border',
-        former && 'border-dashed opacity-[0.72]'
-      )}
-      title={range}
-    >
+    <div className="flex min-h-8 items-center gap-2 text-aux" title={range}>
       <span
         className={cn(
-          'min-w-0 flex-1 truncate font-mono text-meta text-ink-fg',
-          former && 'line-through decoration-ink-fg-3'
+          'min-w-0 flex-1 truncate text-ink-fg',
+          former && 'text-ink-fg-2 line-through decoration-ink-fg-3'
         )}
       >
         {email.address}
       </span>
       {email.is_primary ? <ContactPip>{t('contacts.email.primary')}</ContactPip> : null}
       {former ? <ContactPip>{t('contacts.email.formerPip')}</ContactPip> : null}
-      <span className="shrink-0 text-aux tabular-nums text-ink-fg-3">
+      <span className="shrink-0 tabular-nums text-ink-fg-2">
         {t('contacts.email.count', { n: email.mail_count })}
       </span>
-      <HoverTip asChild text={t('contacts.row.more')}>
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-label={t('contacts.row.more')}
-          onClick={() => setMenuOpen((open) => !open)}
-          className="grid size-6 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
-        >
-          <MoreHorizontal size={13} />
-        </button>
-      </HoverTip>
-      <Popmenu
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        ariaLabel={t('contacts.row.more')}
-        items={items}
-        triggerRef={triggerRef}
-        align="end"
-        width={240}
-      />
+      <div className="relative">
+        <HoverTip asChild text={t('contacts.row.more')}>
+          <Button
+            ref={triggerRef}
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={t('contacts.row.more')}
+            onClick={() => setMenuOpen((open) => !open)}
+            className="size-6 shrink-0 px-0 text-ink-fg-2 [&_svg]:size-3.5"
+          >
+            <EllipsisIcon />
+          </Button>
+        </HoverTip>
+        <Popmenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          ariaLabel={t('contacts.row.more')}
+          items={items}
+          triggerRef={triggerRef}
+          align="end"
+          width={240}
+        />
+      </div>
     </div>
   )
 }

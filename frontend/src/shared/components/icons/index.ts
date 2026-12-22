@@ -37,6 +37,8 @@ export { MAILBOX_ICON_COMPONENT, type MailboxIconComponent } from './mailboxIcon
 export { CircleAlert, Globe, Loader2, TriangleAlert, X } from 'lucide-react'
 // 邮件列表每一行都有的几枚：虚拟列表里行会反复挂载，动画版每枚都要多挂一套动画钩子。
 export { Check, ChevronDown, Flag, Paperclip, Pin } from 'lucide-react'
+// 联系人的性别标记，动态图标里没有。
+export { Mars, Venus } from 'lucide-react'
 // 写邮件的格式工具栏和表格菜单：动态图标里只有其中几枚，一排里有的动有的不动更乱，整组用静态的。
 export {
   ALargeSmall,

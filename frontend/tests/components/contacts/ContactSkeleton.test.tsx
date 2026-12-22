@@ -3,7 +3,7 @@
 // 通讯录骨架屏（v2 任务 ③）。两件真会出错的事：
 //   ① **行数按可视高度算**，不是固定 8 —— 原型 NOTES 裁量 7 的落地提醒：高窗口下固定 8 行
 //      会被读成「这个库只有 8 个人」；
-//   ② 行高随密度档走（compact 52 / comfortable 68），几何对不上就是白闪一下再跳版。
+//   ② 行高随密度档走（compact 60 / comfortable 80），几何对不上就是白闪一下再跳版。
 //
 // 🔴 骨架条挂的是 `.contact-skel .shimmer` 两个类：`.shimmer` 出动效，`.contact-skel` 是本模块
 // 自己的 reduced-motion 关停钩子（全局 `.shimmer` 有十几处别的消费方，本批不动它）。少挂
@@ -48,27 +48,27 @@ describe('ContactListSkeleton', () => {
     expect(rows()).toHaveLength(8)
   })
 
-  test('🔴 行数按可视高度算：624px / 52 = 12 行，不是固定 8', () => {
-    withViewportHeight(624, () => {
+  test('🔴 行数按可视高度算：800px / 60 = 14 行，不是固定 8', () => {
+    withViewportHeight(800, () => {
       render(<ContactListSkeleton density="compact" />)
-      expect(rows()).toHaveLength(12)
+      expect(rows()).toHaveLength(14)
     })
   })
 
-  test('🔴 comfortable 档行高 68（走 contactRowHeight；rowHeightFor(undefined,…) 恒回 52 是坑）', () => {
+  test('🔴 comfortable 档行高 80（走 contactRowHeight；rowHeightFor(undefined,…) 恒回 60 是坑）', () => {
     render(<ContactListSkeleton density="comfortable" />)
-    expect(rows()[0]?.style.height).toBe('68px')
+    expect(rows()[0]?.style.height).toBe('80px')
   })
 
-  test('compact 档行高 52', () => {
+  test('compact 档行高 60', () => {
     render(<ContactListSkeleton density="compact" />)
-    expect(rows()[0]?.style.height).toBe('52px')
+    expect(rows()[0]?.style.height).toBe('60px')
   })
 
   test('🔴 同一可视高度下 comfortable 比 compact 少画几行（行高真的进了算式）', () => {
-    withViewportHeight(624, () => {
+    withViewportHeight(800, () => {
       render(<ContactListSkeleton density="comfortable" />)
-      // ceil(624 / 68) = 10
+      // ceil(800 / 80) = 10
       expect(rows()).toHaveLength(10)
     })
   })

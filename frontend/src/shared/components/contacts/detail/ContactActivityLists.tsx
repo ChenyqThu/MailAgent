@@ -1,22 +1,22 @@
 import { useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Inbox, MessageSquare, Send, UsersRound } from 'lucide-react'
 
 import { CONTACT_MAIL_DIRECTIONS } from '@shared/api/types/contact'
 import type { ContactMailDirection } from '@shared/api/types/contact'
 import type { MatterStatus } from '@shared/api/types/matter'
-import { MatterPip } from '@shared/components/matters/MatterPip'
-import { MATTER_STATUS_ICONS, MATTER_STATUS_TONES } from '@shared/components/matters/matterVocab'
+import { MATTER_STATUS_ICONS } from '@shared/components/matters/matterVocab'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
 import {
   cleanTeamsHumanLabel,
   redactTeamsSensitiveUrls
 } from '@shared/components/teams/teamsMessageHelpers'
+import { Button } from '@shared/components/ui/button'
+import { ListRow } from '@shared/components/ui/ListRow'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { useNowTick } from '@shared/hooks/useNowTick'
-import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -34,6 +34,10 @@ function ActivitySkeleton(): React.ReactElement {
       <Bar w="58%" />
     </div>
   )
+}
+
+function EmptyLine({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <p className="text-aux text-ink-fg-2">{children}</p>
 }
 
 // ── 关联邮件 ──────────────────────────────────────────────────────────────────
@@ -83,61 +87,33 @@ export function ContactMailList({
           onReload={() => void query.refetch()}
         />
       ) : items.length === 0 ? (
-        <div className="py-3 text-meta text-ink-fg-3">{t('contacts.mail.empty')}</div>
+        <EmptyLine>{t('contacts.mail.empty')}</EmptyLine>
       ) : (
-        <div className="flex flex-col">
+        <div className="-mx-4">
           {items.map((mail) => {
-            // 方向由后端给（自有地址集的权威在 resolve_self_addresses，前端再算
-            // 一遍就是第二个真源）；cc 只作行内次要标记，不参与方向判定。
+            // 方向由后端给；cc 只作次要标记，不参与方向判定。
             const ccOnly =
               mail.direction !== 'from_them' &&
               mail.roles.includes('cc') &&
               !mail.roles.includes('to')
-            const RoleIcon =
-              mail.direction === 'from_them'
-                ? Inbox
-                : mail.direction === 'from_me'
-                  ? Send
-                  : UsersRound
-            const roleKey = `contacts.mail.filter.${mail.direction}`
+            const direction = t(`contacts.mail.filter.${mail.direction}`)
             return (
-              <button
+              <ListRow
                 key={mail.internal_id}
-                type="button"
-                onClick={() => {
-                  // 🔴 `{ navTarget: true }` 与画像卡的证据钮同因：往来邮件按定义大多在
-                  // 收件箱列表当前加载窗口之外，不豁免的话 useEmailListRows 的 active-reset
-                  // 会立刻把 active 抢回列表第一封（dogfood 报的「点击也无法跳转」）。
+                unread={!mail.is_read}
+                title={mail.subject || '—'}
+                meta={
+                  mail.seen_at != null
+                    ? formatMatterAgo(mail.seen_at, now, i18n.language || 'zh-CN')
+                    : ''
+                }
+                description={ccOnly ? `${direction} · ${t('contacts.mail.ccMark')}` : direction}
+                onOpen={() => {
+                  // 往来邮件大多在收件箱列表当前加载的范围之外，不带 navTarget 会被列表抢回第一封。
                   setActiveEmail(mail.internal_id, { navTarget: true })
                   void navigate({ to: '/' })
                 }}
-                className="flex w-full items-start gap-2.5 rounded-[var(--r-row)] px-2.5 py-2 text-left transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.035]"
-              >
-                <RoleIcon size={13} aria-hidden className="mt-0.5 shrink-0 text-ink-fg-3" />
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  {!mail.is_read ? (
-                    <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-coral/100" />
-                  ) : null}
-                  <span
-                    className={cn(
-                      'min-w-0 truncate text-body text-ink-fg',
-                      mail.is_read ? 'font-medium' : 'font-semibold'
-                    )}
-                  >
-                    {mail.subject || '—'}
-                  </span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end gap-[3px]">
-                  <span className="text-micro tabular-nums text-ink-fg-3">
-                    {mail.seen_at != null
-                      ? formatMatterAgo(mail.seen_at, now, i18n.language || 'zh-CN')
-                      : ''}
-                  </span>
-                  <span className="text-[10.5px] leading-none text-ink-fg-3">
-                    {ccOnly ? `${t(roleKey)} · ${t('contacts.mail.ccMark')}` : t(roleKey)}
-                  </span>
-                </span>
-              </button>
+              />
             )
           })}
         </div>
@@ -148,14 +124,16 @@ export function ContactMailList({
           onReload={() => void query.fetchNextPage()}
         />
       ) : query.hasNextPage ? (
-        <button
+        <Button
           type="button"
-          disabled={query.isFetchingNextPage}
+          variant="ghost"
+          size="sm"
+          pending={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
-          className="ml-2.5 mt-1.5 self-start text-meta text-coral transition-opacity duration-fast ease-standard hover:opacity-80 disabled:opacity-50"
+          className="-ml-2.5 mt-1"
         >
           {t('contacts.mail.more', { n: remaining })}
-        </button>
+        </Button>
       ) : null}
     </section>
   )
@@ -183,35 +161,26 @@ export function ContactMatterList({ contactId }: { contactId: number }): React.R
           onReload={() => void query.refetch()}
         />
       ) : items.length === 0 ? (
-        <div className="py-2 text-meta text-ink-fg-3">{t('contacts.matters.empty')}</div>
+        <EmptyLine>{t('contacts.matters.empty')}</EmptyLine>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="-mx-4">
           {items.map((matter) => {
-            const status = matter.status as MatterStatus
-            const StatusIcon = MATTER_STATUS_ICONS[status]
+            const StatusIcon = MATTER_STATUS_ICONS[matter.status as MatterStatus]
             return (
-              <button
+              <ListRow
                 key={matter.matter_id}
-                type="button"
-                onClick={() => {
+                title={matter.title}
+                meta={
+                  <StatusText icon={StatusIcon ? <StatusIcon /> : null}>
+                    {enumLabel(t, 'matters.status', matter.status, { onUnknown: 'generic' }).text}
+                  </StatusText>
+                }
+                description={matter.role || undefined}
+                onOpen={() => {
                   openMatter(matter.public_id)
                   void navigate({ to: '/matters' })
                 }}
-                className="flex w-full items-center gap-2.5 rounded-[var(--r-row)] border border-ink-border bg-ink-2 px-2.5 py-2 text-left transition-colors duration-fast ease-standard hover:border-ink-fg-3"
-              >
-                {StatusIcon ? (
-                  <MatterPip tone={MATTER_STATUS_TONES[status] ?? 'neutral'} icon={StatusIcon}>
-                    {enumLabel(t, 'matters.status', matter.status, { onUnknown: 'generic' }).text}
-                  </MatterPip>
-                ) : null}
-                <span className="min-w-0 flex-1 truncate text-body text-ink-fg">
-                  {matter.title}
-                </span>
-                {matter.role ? (
-                  <span className="shrink-0 truncate text-meta text-ink-fg-3">{matter.role}</span>
-                ) : null}
-                <ChevronRight size={13} className="shrink-0 text-ink-fg-3" />
-              </button>
+              />
             )
           })}
         </div>
@@ -241,7 +210,7 @@ export function ContactTeamsList({ contactId }: { contactId: number }): React.Re
         count={query.data ? conversations.length : undefined}
         right={
           totalMsgCount > 0 ? (
-            <span className="text-aux tabular-nums text-ink-fg-3">
+            <span className="text-aux tabular-nums text-ink-fg-2">
               {t('contacts.teams.totalMessages', { count: totalMsgCount })}
             </span>
           ) : undefined
@@ -255,56 +224,41 @@ export function ContactTeamsList({ contactId }: { contactId: number }): React.Re
           onReload={() => void query.refetch()}
         />
       ) : conversations.length === 0 ? (
-        <div className="py-2 text-aux text-ink-fg-3">{t('contacts.teams.empty')}</div>
+        <EmptyLine>{t('contacts.teams.empty')}</EmptyLine>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="-mx-4">
           {conversations.map((conv) => {
             const title =
               cleanTeamsHumanLabel(conv.displayName) ||
               t(`teams.untitled.${conv.chatType}`, {
                 defaultValue: t('teams.untitled.default')
               })
+            const kind = enumLabel(t, 'teams.chatType', conv.chatType, {
+              onUnknown: 'generic'
+            }).text
+            const count =
+              conv.messageCount > 0
+                ? t('contacts.teams.convMessages', { count: conv.messageCount })
+                : null
+            const preview = conv.lastMessagePreview
+              ? redactTeamsSensitiveUrls(conv.lastMessagePreview)
+              : null
             return (
-              <button
+              <ListRow
                 key={conv.conversationId}
-                type="button"
                 data-testid="contact-teams-conv-row"
-                onClick={() => {
+                title={title}
+                meta={
+                  conv.lastMessageAtMs != null
+                    ? formatMatterAgo(conv.lastMessageAtMs, now, i18n.language || 'zh-CN')
+                    : ''
+                }
+                description={[kind, count, preview].filter(Boolean).join(' · ')}
+                onOpen={() => {
                   useTeamsWorkspace.getState().selectConversation(conv.conversationId, { title })
                   void navigate({ to: '/teams' })
                 }}
-                className="flex w-full items-center gap-2.5 rounded-[var(--r-row)] border border-ink-border bg-ink-2 px-2.5 py-2 text-left transition-colors duration-fast ease-standard hover:border-ink-fg-3"
-              >
-                <MessageSquare size={13} aria-hidden className="shrink-0 text-coral" />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="min-w-0 truncate text-body font-medium text-ink-fg">
-                      {title}
-                    </span>
-                    <span className="shrink-0 rounded-full bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
-                      {enumLabel(t, 'teams.chatType', conv.chatType, { onUnknown: 'generic' }).text}
-                    </span>
-                  </span>
-                  {conv.lastMessagePreview ? (
-                    <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
-                      {redactTeamsSensitiveUrls(conv.lastMessagePreview)}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="flex shrink-0 flex-col items-end gap-0.5">
-                  {conv.lastMessageAtMs != null ? (
-                    <span className="text-micro tabular-nums text-ink-fg-3">
-                      {formatMatterAgo(conv.lastMessageAtMs, now, i18n.language || 'zh-CN')}
-                    </span>
-                  ) : null}
-                  {conv.messageCount > 0 ? (
-                    <span className="text-aux tabular-nums text-ink-fg-3">
-                      {t('contacts.teams.convMessages', { count: conv.messageCount })}
-                    </span>
-                  ) : null}
-                </span>
-                <ChevronRight size={13} className="shrink-0 text-ink-fg-3" />
-              </button>
+              />
             )
           })}
         </div>

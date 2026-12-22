@@ -1,42 +1,22 @@
-// AI 画像卡（task 08-13 WP6，设计 §2.3 / D4 / D5 / D7，原型 `cdetail.jsx:80-228` +
-// `cui.jsx::Provenance/Evolution/SuggestRow`）。
-//
-// 有画像（D4 叙事优先）：summary 整段 → 常聊议题 chips（ai 紫）→ 共同项目 chips（中性）
-// → 沟通风格灰底块 → 人物轨迹（D5 月份粒度竖线）→ 待澄清 → 建议值区（D7）→ provenance。
-// 无画像四态（§2.3 文案语义严格区分）：未开启 / 未达阈值 / 已达阈值等批处理 / 证据不足。
-//
-// 🔒 **画像文本一律纯文本渲染**（§7 + §8-WP6 验收）：summary / topics / projects /
-// evolution / contradictions 全部走 `{value}` 插值 —— React 自动转义，不解析 markdown/HTML。
-// 本文件里没有、也不许出现 `dangerouslySetInnerHTML` 或任何 markdown 渲染器。
-// 闸：`tests/components/contacts/ContactProfileCard.test.tsx` 的注入用例。
-//
-// 🔒 阈值文案零硬编码（§4.4）：`profile_min` / `needed_mail_count` 全读后端投影，
-// 前端不复制那个 50。
+// 档案页的 AI 画像：有画像时是一段话加几行要点、人物轨迹和待采纳的建议值，没有时说明原因。
+// 画像文字来自模型，一律按纯文本显示，不解析 markdown 和 HTML。
 
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import {
-  AlertCircle,
-  HelpCircle,
-  Hourglass,
-  Loader2,
-  MessageSquare,
-  Milestone,
-  Quote,
-  RefreshCw,
-  Sparkles
-} from 'lucide-react'
-
 import type {
   ContactProfileDocument,
   ContactProfileDto,
-  ContactProfileEvolutionItem,
   ContactProfileSuggestionField
 } from '@shared/api/types/contact'
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
 import { CONTACT_PROFILE_AGENT_ID } from '@shared/components/agents/shared'
+import { Loader2, RefreshCwIcon, SparklesIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { SuggestRow } from '@shared/components/ui/suggest-row'
+import { Surface } from '@shared/components/ui/Surface'
 import {
   Tooltip,
   TooltipContent,
@@ -44,14 +24,13 @@ import {
   TooltipTrigger
 } from '@shared/components/ui/tooltip'
 import { useNowTick } from '@shared/hooks/useNowTick'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useActiveEmail } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
+import { Quote } from 'lucide-react'
 
-import { ContactPip, OutOfFrameBadge, SecHead } from './parts'
+import { LabeledRow, OutOfFrameBadge, SecHead } from './parts'
 import { parseEvidenceRefs, stripEvidenceRefs } from './evidenceRefs'
 import {
   useAdoptProfileSuggestion,
@@ -158,126 +137,47 @@ const SUGGESTION_LABEL_KEY: Record<ContactProfileSuggestionField, string> = {
   phone: 'contacts.field.phone'
 }
 
-/** 空态壳（原型 `Card pad={16}` + dashed + `--ink-fg 0.02`）—— 虚线 = 「还没有这回事」，
- *  与有画像时的实底 ink-2 卡形成 D7 的虚/实对比。 */
-function EmptyShell({
-  children,
-  align = 'center'
+/** 没有画像时的说明：一句话说明状态，一句补充，右侧最多一个操作。 */
+function ProfileNotice({
+  title,
+  status,
+  hint,
+  action
 }: {
-  children: React.ReactNode
-  align?: 'center' | 'start'
+  title: string
+  status?: React.ReactNode
+  hint: string
+  action: React.ReactNode
 }): React.ReactElement {
   return (
-    <div
-      className={cn(
-        'flex gap-[11px] rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-fg/[0.02] px-3.5 py-3.5',
-        align === 'center' ? 'items-center' : 'items-start'
-      )}
-    >
-      {children}
-    </div>
+    <Surface className="-mx-3 flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3">
+      <div className="min-w-[16rem] flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <SparklesIcon size={16} active={false} aria-hidden className="shrink-0 text-ink-fg-2" />
+          <h3 className="text-aux font-semibold text-ink-fg">{title}</h3>
+          {status}
+        </div>
+        <p className="mt-1 text-aux text-ink-fg-2 [text-wrap:pretty]">{hint}</p>
+      </div>
+      {action}
+    </Surface>
   )
 }
 
-/** 空态里的 ghost 动作钮（原型 `Btn size="sm" kind="ghost" icon`）。 */
-function GhostAction({
-  icon,
-  label,
-  busy,
-  onClick
-}: {
-  icon: React.ReactNode
-  label: string
-  busy: boolean
-  onClick(): void
-}): React.ReactElement {
+function Generating(): React.ReactElement {
+  const { t } = useTranslation()
   return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] disabled:pointer-events-none disabled:opacity-50"
-    >
-      {icon}
-      {label}
-    </button>
+    <StatusText icon={<Loader2 className="animate-spin" />}>
+      {t('contacts.profile.refreshing')}
+    </StatusText>
   )
 }
 
-function ChipList({
-  items,
-  tone
-}: {
-  items: string[]
-  tone: 'ai' | 'neutral'
-}): React.ReactElement {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {items.map((item) => (
-        <span
-          key={item}
-          className={cn(
-            'whitespace-nowrap rounded-full border px-[9px] py-[3px] text-meta text-ink-fg-1',
-            tone === 'ai' ? 'border-ai/[0.22] bg-ai/[0.08]' : 'border-ink-border bg-ink-fg/[0.04]'
-          )}
-        >
-          {stripEvidenceRefs(item)}
-        </span>
-      ))}
-    </div>
-  )
-}
-
-/** D5 · 人物轨迹：单根 1px 竖线（最后一节透明保住等宽）+ 7px 空心紫环 + 等宽月份标签。
- *  与事项时间线的区分在节点填充（空心 vs 实心）、时间粒度（月 vs 时刻）、有无 actor。 */
-function Evolution({
-  items,
-  onEvidence
-}: {
-  items: ContactProfileEvolutionItem[]
-  onEvidence(internalId: number): void
-}): React.ReactElement {
-  return (
-    <div className="flex flex-col">
-      {items.map((item, index) => {
-        const last = index === items.length - 1
-        return (
-          <div key={`${item.at}-${index}`} className="flex gap-[11px]">
-            {/* 圆点在一个与月份行等高的 line-box（`h-[1lh]` 跟着自己的 `text-micro` 走）里
-                做真居中，竖线接在那个 line-box 下方 —— 不再拿 `mt-[5px]` 去凑月份的基线：
-                月份行的实际行高取决于继承来的 strut，魔数一旦对不上整条轨道就偏。 */}
-            <div aria-hidden className="flex w-[9px] shrink-0 flex-col items-center">
-              <span className="flex h-[1lh] items-center text-micro">
-                <span className="size-[7px] rounded-full border-[1.5px] border-ai/60 bg-ink-2" />
-              </span>
-              <span className={cn('w-px flex-1', last ? 'bg-transparent' : 'bg-ink-border')} />
-            </div>
-            <div className={cn('min-w-0', last ? undefined : 'pb-3.5')}>
-              {/* 块级而非 inline span：块的行高就是它自己的 `text-micro`（14px），与左轨道
-                  那个 `h-[1lh]` 严格同高；换字号两边一起动，不会再脱位。 */}
-              <div className="font-mono text-micro tracking-[0.02em] text-ink-fg-3">{item.at}</div>
-              <div className="text-body leading-[1.6] text-ink-fg-1 [text-wrap:pretty]">
-                {/* prompt 要求 evolution 用 `ev` 而不是内联引用，但模型可能违规 —— 解析器兜底。 */}
-                <InlineRefs text={item.text} onEvidence={onEvidence} />
-                {/* `ev` 走同一个角标并紧跟文本行尾（早先是独立一行的斜体「证据 N」钮 ——
-                    owner 抱怨的「满篇证据 xxxxx」大头就在这儿）。
-                    用 `!= null` 而非真值判断 —— 0 是合法 id。 */}
-                {item.ev != null ? (
-                  <EvidenceBadge internalId={item.ev} onEvidence={onEvidence} />
-                ) : null}
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-/** provenance 行：邮件数 / 更新时间 +（失败时）红 pip +「立即更新画像」。 */
+/** 标题右边的一行：基于多少封、什么时候更新的、之后又多了多少封，加刷新按钮。 */
 function Provenance({
   document,
   profile,
+  mailCount,
   busy,
   now,
   locale,
@@ -285,59 +185,54 @@ function Provenance({
 }: {
   document: ContactProfileDocument
   profile: ContactProfileDto
+  mailCount: number
   busy: boolean
   now: number
   locale: string
   onRefresh(): void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
-  const provenanceClass = useCjkMonoSwap('font-mono text-micro leading-[1.5]')
   const window = document.evidence_window
   const ago =
     profile.profile_updated_at != null
       ? formatMatterAgo(profile.profile_updated_at, now, locale)
       : '—'
-  const mailCount = window?.mail_count ?? profile.profile_mail_count ?? 0
-  // 证据窗的 `from`/`to` 是邮件内部编号，不是日期，对用户没有意义，所以只说邮件数；
-  // 模型 ID 同理不展示（没有可读的模型显示名可用）。
-  // 🔴 增量轮的 `mail_count` 只是这一轮新读的封数，画像还建立在之前各轮之上，不能说「基于 n 封」。
-  const provenanceKey =
+  // 证据窗的 `from`/`to` 是邮件内部编号，对用户没有意义，只说邮件数。
+  // 增量轮的 `mail_count` 只是这一轮新读的封数，画像还建立在之前各轮之上，不能说「基于 n 封」。
+  const basis = t(
     window?.mode === 'incremental'
       ? 'contacts.profile.provenanceIncremental'
-      : 'contacts.profile.provenance'
+      : 'contacts.profile.provenance',
+    { n: window?.mail_count ?? profile.profile_mail_count ?? 0, ago }
+  )
+  const newer =
+    profile.profile_mail_count != null ? Math.max(0, mailCount - profile.profile_mail_count) : 0
   return (
-    <div className="flex flex-wrap items-center gap-2.5 border-t border-ink-border-soft pt-2.5">
-      <span className={cn(provenanceClass, 'text-ink-fg-3')}>
-        {t(provenanceKey, { n: mailCount, ago })}
-      </span>
-      <span aria-hidden className="flex-1" />
+    <div className="flex min-w-0 items-center gap-2 text-aux text-ink-fg-2">
       {profile.status === 'failed' ? (
-        <ContactPip tone="critical" icon={<AlertCircle size={9.5} aria-hidden />}>
-          {t('contacts.profile.failed')}
-        </ContactPip>
+        <StatusText tone="fail">{t('contacts.profile.failed')}</StatusText>
       ) : null}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={onRefresh}
-        className={cn(
-          'inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 py-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] disabled:pointer-events-none disabled:opacity-70',
-          metaCls,
-          busy ? 'text-ai' : 'text-ink-fg-1'
-        )}
-      >
-        {/* 两个图标共一槽 → DESIGN §8 `.icon-swap` 交叉淡入（opacity+scale 120ms）。 */}
-        <span className="icon-swap">
-          <span className="icon-swap-item" data-active={!busy}>
-            <RefreshCw size={12} aria-hidden />
-          </span>
-          <span className="icon-swap-item" data-active={busy}>
-            <Loader2 size={12} aria-hidden className="animate-spin" />
-          </span>
+      {busy ? (
+        <Generating />
+      ) : (
+        <span className="min-w-0 truncate tabular-nums">
+          {basis}
+          {newer > 0 ? ` · ${t('contacts.profile.newer', { n: newer })}` : null}
         </span>
-        {busy ? t('contacts.profile.refreshing') : t('contacts.profile.refresh')}
-      </button>
+      )}
+      <HoverTip asChild text={t('contacts.profile.refresh')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={onRefresh}
+          aria-label={t('contacts.profile.refresh')}
+          className="w-7 shrink-0 px-0 text-ink-fg-2"
+        >
+          <RefreshCwIcon />
+        </Button>
+      </HoverTip>
     </div>
   )
 }
@@ -355,7 +250,6 @@ export function ContactProfileCard({
   mailCount
 }: ContactProfileCardProps): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const locale = i18n.language || 'zh-CN'
   const navigate = useNavigate()
   const openAgentConfig = useAgentsNavigation((state) => state.openConfig)
@@ -443,229 +337,186 @@ export function ContactProfileCard({
     }
   }
 
-  // ── 四种「没有画像」（§2.3 文案语义严格区分）────────────────────────────────
+  // ── 四种「没有画像」：未开启 / 证据不足 / 未达阈值 / 已达阈值等下一轮 ─────────────
+  const generate = (label: string): React.ReactElement => (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      disabled={profile.status === 'running'}
+      pending={refresh.isPending}
+      onClick={runRefresh}
+    >
+      {label}
+    </Button>
+  )
   if (!document) {
-    // ① 未开启：灰度 flag 关，或画像 agent 行没启用。只给「去开」的指路，不给「立即生成」。
     if (profile.status === 'unconfigured') {
       return (
-        <EmptyShell align="start">
-          <Sparkles size={15} aria-hidden className="mt-0.5 shrink-0 text-ai" />
-          <div className="min-w-0">
-            <div className="text-body font-medium text-ink-fg-1">{t('contacts.profile.off')}</div>
-            <p className="mt-1 text-meta leading-[1.65] text-ink-fg-3 [text-wrap:pretty]">
-              {t('contacts.profile.offHint')}
-            </p>
-            <button
+        <ProfileNotice
+          title={t('contacts.profile.off')}
+          hint={t('contacts.profile.offHint')}
+          action={
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 openAgentConfig(CONTACT_PROFILE_AGENT_ID)
                 void navigate({ to: '/agents' })
               }}
-              className="mt-2.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3"
             >
               {t('contacts.profile.offCta')}
-            </button>
-          </div>
-        </EmptyShell>
+            </Button>
+          }
+        />
       )
     }
-    // ② 证据不足：模型看过邮件但判据不足拒写（不算失败，下轮会再试）。
     if (profile.status === 'skipped') {
       return (
-        <EmptyShell>
-          <HelpCircle size={15} aria-hidden className="shrink-0 text-ink-fg-3" />
-          <div className="min-w-0 flex-1">
-            <div className="text-body text-ink-fg-1">{t('contacts.profile.insufficient')}</div>
-            <div className="mt-[3px] text-meta text-ink-fg-3 [text-wrap:pretty]">
-              {t('contacts.profile.insufficientHint', {
-                n: profile.attempted_mail_count ?? mailCount
-              })}
-            </div>
-          </div>
-          <GhostAction
-            icon={<RefreshCw size={12} aria-hidden />}
-            label={t('contacts.profile.retry')}
-            busy={generating}
-            onClick={runRefresh}
-          />
-        </EmptyShell>
+        <ProfileNotice
+          title={t('contacts.profile.insufficient')}
+          hint={t('contacts.profile.insufficientHint', {
+            n: profile.attempted_mail_count ?? mailCount
+          })}
+          action={generate(t('contacts.profile.retry'))}
+        />
       )
     }
-    // ③ 未达阈值 / ④ 已达阈值等下一轮批处理 —— 同一个壳，标题与说明按是否够格分。
-    // `running` 与「首轮 failed 尚无旧画像」也落这里：说「下一轮会写入」对两者都是真话
-    //（failed 的下轮确实会再试），比误报「证据不足」诚实。running 时额外挂一个生成中 pip。
     const queued = profile.status === 'pending_batch' || profile.eligible
     return (
-      <EmptyShell>
-        <Hourglass size={15} aria-hidden className="shrink-0 text-ink-fg-3" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-body text-ink-fg-1">
-              {t(queued ? 'contacts.profile.queued' : 'contacts.profile.threshold')}
-            </span>
-            {generating ? (
-              <ContactPip
-                tone="info"
-                icon={<Loader2 size={9.5} aria-hidden className="animate-spin" />}
-              >
-                {t('contacts.profile.refreshing')}
-              </ContactPip>
-            ) : null}
-            {profile.status === 'failed' ? (
-              <ContactPip tone="critical" icon={<AlertCircle size={9.5} aria-hidden />}>
-                {t('contacts.profile.failed')}
-              </ContactPip>
-            ) : null}
-          </div>
-          <div className={cn('mt-[3px] text-ink-fg-3', metaCls)}>
-            {queued
-              ? t('contacts.profile.queuedHint', { n: mailCount, min: profile.profile_min })
-              : t('contacts.profile.thresholdHint', {
-                  min: profile.profile_min,
-                  n: mailCount,
-                  need: profile.needed_mail_count
-                })}
-          </div>
-        </div>
-        <GhostAction
-          icon={<Sparkles size={12} aria-hidden />}
-          label={t('contacts.profile.thresholdCta')}
-          busy={generating}
-          onClick={runRefresh}
-        />
-      </EmptyShell>
+      <ProfileNotice
+        title={t(queued ? 'contacts.profile.queued' : 'contacts.profile.threshold')}
+        status={
+          generating ? (
+            <Generating />
+          ) : profile.status === 'failed' ? (
+            <StatusText tone="fail">{t('contacts.profile.failed')}</StatusText>
+          ) : null
+        }
+        hint={
+          queued
+            ? t('contacts.profile.queuedHint', { n: mailCount, min: profile.profile_min })
+            : t('contacts.profile.thresholdHint', {
+                min: profile.profile_min,
+                n: mailCount,
+                need: profile.needed_mail_count
+              })
+        }
+        action={generate(t('contacts.profile.thresholdCta'))}
+      />
     )
   }
 
-  // ── 有画像（D4 叙事优先）────────────────────────────────────────────────────
   const suggestions = profile.suggestions
+  const plainList = (items: string[]): string => items.map(stripEvidenceRefs).join(' · ')
   return (
-    // 证据角标的 tooltip 走 Radix，需要一个 Provider 祖先。整卡包一个（不是每个角标各包
-    // 一个）—— 角标只出现在这棵子树里。延迟跟随仓库既有取值（MessageTiming 200 / 干系人 220）。
     <TooltipProvider delayDuration={200}>
-      <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-[18px]">
-        <div className="mb-[11px] flex items-center gap-2">
-          <Sparkles size={14} aria-hidden className="shrink-0 text-ai" />
-          <span className="text-meta font-semibold text-ink-fg">{t('contacts.profile.title')}</span>
-          {generating ? (
-            <ContactPip
-              tone="info"
-              icon={<Loader2 size={9.5} aria-hidden className="animate-spin" />}
-            >
-              {t('contacts.profile.refreshing')}
-            </ContactPip>
-          ) : null}
-        </div>
+      <Surface className="-mx-3 px-3 py-2.5">
+        <SecHead
+          className="flex-wrap gap-y-0"
+          icon={
+            <SparklesIcon size={16} active={false} aria-hidden className="shrink-0 text-ink-fg-2" />
+          }
+          title={t('contacts.profile.title')}
+          right={
+            <Provenance
+              document={document}
+              profile={profile}
+              mailCount={mailCount}
+              busy={generating}
+              now={now}
+              locale={locale}
+              onRefresh={runRefresh}
+            />
+          }
+        />
 
-        {/* 🔒 纯文本：`{}` 插值即转义，`whitespace-pre-wrap` 保住模型给的换行。唯一的例外是
-          `[id:N]` 内联引用被切成证据钮（见 InlineRefs），其余一律不解析。 */}
-        <p className="m-0 whitespace-pre-wrap text-body leading-[1.78] text-ink-fg/90 [text-wrap:pretty]">
+        {/* 画像文字一律按纯文本显示，只有 `[id:N]` 引用换成角标。 */}
+        <p className="mb-2 whitespace-pre-wrap text-body text-ink-fg [text-wrap:pretty]">
           <InlineRefs text={document.summary} onEvidence={openEvidence} />
         </p>
 
         {document.topics.length > 0 ? (
-          <div className="mt-3.5">
-            <div className="mb-1.5 text-micro text-ink-fg-2">{t('contacts.profile.topics')}</div>
-            <ChipList items={document.topics} tone="ai" />
-          </div>
+          <LabeledRow label={t('contacts.profile.topics')}>{plainList(document.topics)}</LabeledRow>
         ) : null}
-
         {document.projects.length > 0 ? (
-          <div className="mt-[11px]">
-            <div className="mb-1.5 text-micro text-ink-fg-2">{t('contacts.profile.projects')}</div>
-            <ChipList items={document.projects} tone="neutral" />
-          </div>
+          <LabeledRow label={t('contacts.profile.projects')}>
+            {plainList(document.projects)}
+          </LabeledRow>
         ) : null}
-
         {document.communication_style ? (
-          <div className="mt-3.5 flex gap-[9px] rounded-[var(--r-ctl)] bg-ink-fg/[0.025] px-3 py-2.5">
-            <MessageSquare size={13} aria-hidden className="mt-0.5 shrink-0 text-ink-fg-2" />
-            <span className="text-body leading-[1.65] text-ink-fg-1 [text-wrap:pretty]">
-              <InlineRefs text={document.communication_style} onEvidence={openEvidence} />
-            </span>
-          </div>
+          <LabeledRow label={t('contacts.profile.style')}>
+            <InlineRefs text={document.communication_style} onEvidence={openEvidence} />
+          </LabeledRow>
+        ) : null}
+        {document.contradictions.length > 0 ? (
+          <LabeledRow label={t('contacts.profile.contradiction')}>
+            {document.contradictions.map((text, index) => (
+              <div key={`${index}-${text}`}>
+                <InlineRefs text={text} onEvidence={openEvidence} />
+              </div>
+            ))}
+          </LabeledRow>
         ) : null}
 
         {document.evolution.length > 0 ? (
-          <div className="mt-4">
-            <SecHead
-              icon={<Milestone size={13} aria-hidden className="shrink-0 text-ink-fg-2" />}
-              title={t('contacts.profile.evolution')}
-            />
-            <Evolution items={document.evolution} onEvidence={openEvidence} />
-          </div>
-        ) : null}
-
-        {document.contradictions.length > 0 ? (
-          <div className="mt-3.5 border-t border-ink-border-soft pt-[11px]">
-            {document.contradictions.map((text, index) => (
-              <div key={`${index}-${text}`} className="flex items-start gap-[7px]">
-                <HelpCircle size={12} aria-hidden className="mt-[3px] shrink-0 text-ink-fg-3" />
-                <span className="text-meta leading-[1.6] text-ink-fg-3 [text-wrap:pretty]">
-                  {/* 前缀「待澄清 · 」是本地化死文案，不含 `[id:N]`，所以整句一起过解析器
-                    即可，不必为此把这个 i18n key 拆成两半。 */}
-                  <InlineRefs
-                    text={t('contacts.profile.contradiction', { text })}
-                    onEvidence={openEvidence}
-                  />
-                </span>
-              </div>
+          <div className="-mx-3 mt-2 border-t border-[var(--hairline)] px-3 pt-2">
+            <SecHead title={t('contacts.profile.evolution')} />
+            {document.evolution.map((item, index) => (
+              <LabeledRow
+                key={`${item.at}-${index}`}
+                label={<span className="tabular-nums">{item.at}</span>}
+              >
+                <InlineRefs text={item.text} onEvidence={openEvidence} />
+                {item.ev != null ? (
+                  <EvidenceBadge internalId={item.ev} onEvidence={openEvidence} />
+                ) : null}
+              </LabeledRow>
             ))}
           </div>
         ) : null}
 
         {suggestions.length > 0 ? (
-          <div className="mt-4">
+          <div className="-mx-3 mt-2 border-t border-[var(--hairline)] px-3 pt-2">
             <SecHead
-              icon={<Sparkles size={13} aria-hidden className="shrink-0 text-ai" />}
               title={t('contacts.profile.suggest')}
               count={suggestions.length}
               right={
-                <button
-                  type="button"
-                  disabled={suggestBusy}
-                  onClick={() => void adoptAll()}
-                  className="shrink-0 text-micro text-coral transition-opacity duration-fast ease-standard hover:opacity-80 disabled:pointer-events-none disabled:opacity-50"
-                >
-                  {t('contacts.profile.adoptAll')}
-                </button>
+                suggestions.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={suggestBusy}
+                    onClick={() => void adoptAll()}
+                    className="-mr-2.5"
+                  >
+                    {t('contacts.profile.adoptAll')}
+                  </Button>
+                ) : undefined
               }
             />
-            {/* 采纳/忽略后该行从后端投影里消失 → 只做透明度过渡（红线：不许位移动画）。 */}
-            <div className="flex flex-col gap-[7px] transition-opacity duration-base ease-standard">
-              {suggestions.map((item) => (
-                <SuggestRow
-                  key={item.field}
-                  label={t(SUGGESTION_LABEL_KEY[item.field])}
-                  badge={<OutOfFrameBadge value={item.out_of_frame} />}
-                  // 老数据里的建议值带 `[id: 54216]` 尾巴（模型把内联引证写进了结构化字段）。
-                  // 显示侧兜底剥掉 —— 产生 / 采纳侧由后端修。
-                  value={stripEvidenceRefs(item.value)}
-                  adoptLabel={t('contacts.profile.adopt')}
-                  ignoreLabel={t('contacts.profile.ignore')}
-                  busy={rowBusy(item.field)}
-                  onAdopt={() => adoptOne(item.field, item.value)}
-                  onIgnore={() => ignoreOne(item.field)}
-                />
-              ))}
-            </div>
-            <div className="mt-[7px] text-micro leading-[1.6] text-ink-fg-3">
+            {suggestions.map((item) => (
+              <SuggestRow
+                key={item.field}
+                label={t(SUGGESTION_LABEL_KEY[item.field])}
+                badge={<OutOfFrameBadge value={item.out_of_frame} />}
+                // 老数据里的建议值带 `[id: 54216]` 尾巴。
+                value={stripEvidenceRefs(item.value)}
+                adoptLabel={t('contacts.profile.adopt')}
+                ignoreLabel={t('contacts.profile.ignore')}
+                busy={rowBusy(item.field)}
+                onAdopt={() => adoptOne(item.field, item.value)}
+                onIgnore={() => ignoreOne(item.field)}
+              />
+            ))}
+            <p className="mt-1 text-aux text-ink-fg-2 [text-wrap:pretty]">
               {t('contacts.profile.suggestHint')}
-            </div>
+            </p>
           </div>
         ) : null}
-
-        <div className="mt-4">
-          <Provenance
-            document={document}
-            profile={profile}
-            busy={generating}
-            now={now}
-            locale={locale}
-            onRefresh={runRefresh}
-          />
-        </div>
-      </div>
+      </Surface>
     </TooltipProvider>
   )
 }

@@ -1,25 +1,17 @@
-// 组织关系区（task 08-13 WP5，设计 §2.2.1 / 原型 `cdetail.jsx::OrgSection/RelChip`）。
-//
-// 上级人物卡（点击跳人物页 / × 解除关系 / 未设时虚线引导）→ 下级反查列表
-// +「添加下级」→ 同组织同事前 6（标「自动归类」，块随 peers 空整个不渲染）。
-// 🔒 只存一侧：所有写都是「改某人的 manager 字段」——「添加下级」= 对下级那行
-// 调同一端点；反查由服务端投影（detail.reports）。
-// `manager_src==='auto'` 的「从邮件推断」标记是 WP6 结构位（WP5 REST 恒 manual）；
-// SuggestRow 上级建议随 WP6，本区不渲染。
-//
-// 指定上级 / 添加下级 = 轻量选人弹层（原型 `cpicker.jsx::PersonPickerModal`，
-// 520px 单选；池 = person 且非 self / 非隐藏，服务端 q + density 排序）。
-// 环的最终判据在服务端（set_manager 守卫），前端 taken 只做明显项（自己 / 已是下级）。
+// 组织关系：上级、下级、同组织同事。只存「某人的上级是谁」这一侧，添加下级就是改对方的上级，
+// 下级由服务端反查。会不会绕成圈由服务端判断，弹层里只排除明显不行的（自己、已是下级）。
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Pencil, Plus, Send, X, type LucideIcon } from 'lucide-react'
 
 import type {
   ContactDetailDto,
   ContactRelPersonDto,
   ContactRowDto
 } from '@shared/api/types/contact'
+import { X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@shared/components/ui/dialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
@@ -29,7 +21,7 @@ import { openNewCompose } from '@shared/state/compose-new'
 import { toastSuccess } from '@shared/state/toast'
 
 import { Monogram } from './Monogram'
-import { AiMark, InlineLoadError, SecHead } from './parts'
+import { AiMark, InlineLoadError, LabeledRow, SecHead } from './parts'
 import { PersonPicker } from './PersonPicker'
 import { useContactList, useContactsApi, useInvalidateContact } from './hooks'
 import { useContactNavigation } from './navigation'
@@ -39,17 +31,7 @@ const SEARCH_DEBOUNCE_MS = 250
  *  （镜像 MergeContactsDialog 的 MERGE_CANDIDATE_CAP）。 */
 const PICK_CANDIDATE_CAP = 200
 
-/** 原型 `cui.jsx::AiMark`（sparkles + c-ai 字/10% 底/25% 边）。WP6 起签名本体上移到
- *  `parts.tsx::AiMark`（档案头的「职务由画像推断」用同一个），这里只固定文案。 */
-function AutoSrcMark(): React.ReactElement {
-  const { t } = useTranslation()
-  return <AiMark>{t('contacts.org.autoSrc')}</AiMark>
-}
-
-function personName(person: {
-  display_name: string | null
-  primary_email: string | null
-}): string {
+function personName(person: { display_name: string | null; primary_email: string | null }): string {
   return person.display_name ?? person.primary_email?.split('@')[0] ?? '—'
 }
 
@@ -70,83 +52,53 @@ function relPersonOf(
   }
 }
 
-/** 子块标签行右侧的 ghost 小钮（原型 `Btn size="sm" kind="ghost" icon`）。 */
-function GhostBtn({
-  icon: Icon,
-  label,
-  onClick
-}: {
-  icon: LucideIcon
-  label: string
-  onClick(): void
-}): React.ReactElement {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg"
-    >
-      <Icon size={12} aria-hidden />
-      {label}
-    </button>
-  )
-}
-
-/** 虚线空态行（未设上级引导 / 还没有下级）。 */
-function DashedNote({ children }: { children: React.ReactNode }): React.ReactElement {
-  return (
-    <div className="rounded-[var(--r-row)] border border-dashed border-ink-border px-2.5 py-[7px] text-meta text-ink-fg-3">
-      {children}
-    </div>
-  )
-}
-
-/** 关系人物卡（原型 `RelChip`）：点击跳人物页，× 解除关系（平时半透明），尾部 chevron。 */
-function RelChip({
+/** 关系里的一个人：点名字打开对方的档案，× 解除关系。 */
+function RelPerson({
   person,
-  big,
   onOpen,
   onRemove,
-  removeLabel
+  removeLabel,
+  children
 }: {
   person: ContactRelPersonDto
-  big?: boolean
   onOpen(): void
   onRemove(): void
   removeLabel: string
+  children?: React.ReactNode
 }): React.ReactElement {
   const sub = [person.organization, person.role_title].filter(Boolean).join(' · ')
   return (
-    <div className="group/rel flex items-center gap-[9px] rounded-[var(--r-row)] border border-ink-border bg-ink-2 px-2.5 py-[7px]">
-      <button
+    <div className="flex min-h-7 items-center gap-1">
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-[9px] text-left"
+        className="-ml-1.5 min-w-0 px-1.5 font-normal"
       >
         <Monogram
           displayName={person.display_name}
           primaryEmail={person.primary_email}
           kind={person.kind}
-          size={big ? 30 : 26}
+          size={20}
         />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-body font-medium text-ink-fg">
-            {personName(person)}
-          </span>
-          {sub ? <span className="mt-px block truncate text-meta text-ink-fg-2">{sub}</span> : null}
-        </span>
-      </button>
-      <HoverTip text={removeLabel} className="shrink-0">
-        <button
+        <span className="truncate font-medium text-ink-fg">{personName(person)}</span>
+        {sub ? <span className="min-w-0 truncate text-ink-fg-2">{sub}</span> : null}
+      </Button>
+      {children}
+      <span className="flex-1" />
+      <HoverTip asChild text={removeLabel}>
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           aria-label={removeLabel}
           onClick={onRemove}
-          className="grid size-[22px] place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 opacity-40 transition-opacity duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1 focus-visible:opacity-100 group-hover/rel:opacity-100"
+          className="size-6 shrink-0 px-0 text-ink-fg-3 [&_svg]:size-3.5"
         >
-          <X size={12} />
-        </button>
+          <X />
+        </Button>
       </HoverTip>
-      <ChevronRight size={12} aria-hidden className="shrink-0 text-ink-fg-3" />
     </div>
   )
 }
@@ -245,7 +197,7 @@ function PersonPickDialog({
                   onReload={() => void listQuery.refetch()}
                 />
               ) : (
-                <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-meta text-ink-fg-3">
+                <p className="px-3 py-2 text-aux text-ink-fg-2">
                   {t('contacts.picker.empty')}
                 </p>
               )
@@ -268,7 +220,9 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
 
   const manager = detail.manager
   const reports = detail.reports
-  const peers = detail.peers
+  // 上面已经列出的上级、下级不再重复。
+  const listed = new Set([manager?.id, ...reports.map((report) => report.id)])
+  const peers = detail.peers.filter((peer) => !listed.has(peer.id))
   // 弹层的 exclude / taken（裁决 10：指定上级 taken=自己；添加下级 taken=自己+已是
   // 其下级者。自己照原型 exclude 不进池，其余走 taken 置灰打勾）。
   const pickExcludeIds = useMemo(() => new Set([detail.id]), [detail.id])
@@ -357,99 +311,85 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
       <SecHead
         title={t('contacts.org.section')}
         right={
-          manager ? (
-            <GhostBtn icon={Send} label={t('contacts.org.composeCc')} onClick={composeCc} />
-          ) : undefined
+          <div className="-mr-2.5 flex items-center">
+            {manager ? (
+              <Button type="button" variant="ghost" size="sm" onClick={composeCc}>
+                {t('contacts.org.composeCc')}
+              </Button>
+            ) : null}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setPickFor('manager')}>
+              {t('contacts.org.setManager')}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setPickFor('report')}>
+              {t('contacts.org.addReport')}
+            </Button>
+          </div>
         }
       />
-      <div className="flex flex-col gap-2.5">
-        {/* ── 上级 ── */}
-        <div>
-          <div className="mb-[5px] flex items-center gap-[7px]">
-            <span className="text-micro text-ink-fg-2">{t('contacts.org.manager')}</span>
-            {manager && detail.manager_src === 'auto' ? <AutoSrcMark /> : null}
-            <span className="flex-1" />
-            <GhostBtn
-              icon={manager ? Pencil : Plus}
-              label={t('contacts.org.setManager')}
-              onClick={() => setPickFor('manager')}
-            />
-          </div>
-          {manager ? (
-            <RelChip
-              person={manager}
-              big
-              onOpen={() => openContact(manager.id)}
+      <LabeledRow label={t('contacts.org.manager')} className="items-baseline">
+        {manager ? (
+          <RelPerson
+            person={manager}
+            onOpen={() => openContact(manager.id)}
+            onRemove={() =>
+              setManager.mutate({ subject: self, manager: null, viewerId: detail.id })
+            }
+            removeLabel={t('contacts.org.unlink')}
+          >
+            {detail.manager_src === 'auto' ? <AiMark>{t('contacts.org.autoSrc')}</AiMark> : null}
+          </RelPerson>
+        ) : (
+          <span className="text-ink-fg-2">{t('contacts.org.noManager')}</span>
+        )}
+      </LabeledRow>
+      <LabeledRow
+        label={
+          reports.length > 0
+            ? `${t('contacts.org.reports')} · ${reports.length}`
+            : t('contacts.org.reports')
+        }
+        className="items-baseline"
+      >
+        {reports.length > 0 ? (
+          reports.map((report) => (
+            <RelPerson
+              key={report.id}
+              person={report}
+              onOpen={() => openContact(report.id)}
               onRemove={() =>
-                setManager.mutate({ subject: self, manager: null, viewerId: detail.id })
+                setManager.mutate({ subject: report, manager: null, viewerId: detail.id })
               }
               removeLabel={t('contacts.org.unlink')}
             />
-          ) : (
-            <DashedNote>{t('contacts.org.noManager')}</DashedNote>
-          )}
-        </div>
-
-        {/* ── 下级（反查） ── */}
-        <div>
-          <div className="mb-[5px] flex items-center gap-[7px]">
-            <span className="text-micro text-ink-fg-2">{t('contacts.org.reports')}</span>
-            <span className="font-mono text-micro tabular-nums text-ink-fg-3">
-              {reports.length}
-            </span>
-            <span className="flex-1" />
-            <GhostBtn
-              icon={Plus}
-              label={t('contacts.org.addReport')}
-              onClick={() => setPickFor('report')}
-            />
-          </div>
-          {reports.length > 0 ? (
-            <div className="flex flex-col gap-[5px]">
-              {reports.map((report) => (
-                <RelChip
-                  key={report.id}
-                  person={report}
-                  onOpen={() => openContact(report.id)}
-                  onRemove={() =>
-                    setManager.mutate({ subject: report, manager: null, viewerId: detail.id })
-                  }
-                  removeLabel={t('contacts.org.unlink')}
-                />
-              ))}
-            </div>
-          ) : (
-            <DashedNote>{t('contacts.org.noReports')}</DashedNote>
-          )}
-        </div>
-
-        {/* ── 同组织同事（派生，peers 空整块不渲染） ── */}
-        {peers.length > 0 ? (
-          <div>
-            <div className="mb-[5px] text-micro text-ink-fg-2">{t('contacts.org.peers')}</div>
-            <div className="flex flex-wrap gap-1.5">
+          ))
+        ) : (
+          <span className="text-ink-fg-2">{t('contacts.org.noReports')}</span>
+        )}
+      </LabeledRow>
+      {peers.length > 0 ? (
+        <LabeledRow label={t('contacts.org.peersLabel')} className="items-baseline">
+          <HoverTip text={t('contacts.org.peers')}>
+            <span className="flex flex-wrap gap-1.5 py-0.5">
               {peers.map((peer) => (
-                <button
+                <Chip
                   key={peer.id}
-                  type="button"
                   onClick={() => openContact(peer.id)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-fg/[0.03] py-[3px] pl-1 pr-[9px] transition-colors duration-fast ease-standard hover:border-coral/35"
+                  leading={
+                    <Monogram
+                      displayName={peer.display_name}
+                      primaryEmail={peer.primary_email}
+                      kind={peer.kind}
+                      size={18}
+                    />
+                  }
                 >
-                  <Monogram
-                    displayName={peer.display_name}
-                    primaryEmail={peer.primary_email}
-                    kind={peer.kind}
-                    size={18}
-                  />
-                  <span className="text-meta text-ink-fg-1">
-                    {peer.display_name ?? peer.primary_email?.split('@')[0] ?? '—'}
-                  </span>
-                </button>
+                  {peer.display_name ?? peer.primary_email?.split('@')[0] ?? '—'}
+                </Chip>
               ))}
-            </div>
-          </div>
-        ) : null}
-      </div>
+            </span>
+          </HoverTip>
+        </LabeledRow>
+      ) : null}
 
       <PersonPickDialog
         open={pickFor !== null}

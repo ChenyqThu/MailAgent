@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 通讯录列表行的**无操作控件**契约 + 名字后的性别小图标。
-//
-// 行上原先有一颗 hover「…」钮（右键同一菜单）与多选态 checkbox；09-02 起两者都删了 ——
-// 点行只做一件事：打开人物页。治理与写邮件全部走档案页右上角「更多操作」。这里钉住
-// 「行里不再有任何按钮 / 菜单」，把它加回来（或者恢复右键菜单）必须先改这份测试。
+// 通讯录列表行：行上没有按钮，点行打开档案；右键是和档案页「更多操作」同一份菜单。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -23,7 +19,10 @@ const actions: ContactRowActions = {
   onOpen: vi.fn(),
   onSetKind: vi.fn(),
   onToggleSelf: vi.fn(),
-  onToggleHidden: vi.fn()
+  onToggleHidden: vi.fn(),
+  onCompose: vi.fn(),
+  onComposeCc: vi.fn(),
+  onMerge: vi.fn()
 }
 
 function contact(overrides: Partial<ContactRowDto> = {}): ContactRowDto {
@@ -90,15 +89,26 @@ describe('通讯录行 · 行上没有操作控件', () => {
     expect(document.querySelector('[data-popmenu-portal="true"]')).toBeNull()
   })
 
-  test('右键不再开菜单（点行本身仍是打开人物页）', () => {
+  test('右键打开菜单，选一项就对这个人执行，不打开档案', () => {
     const { container } = renderRow(contact())
     const row = container.querySelector('[data-contact-id="7"]') as HTMLElement
 
     fireEvent.contextMenu(row)
-    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: /^隐藏/ }))
+    expect(actions.onToggleHidden).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }))
+    expect(actions.onOpen).not.toHaveBeenCalled()
+  })
 
-    fireEvent.click(row)
-    expect(actions.onOpen).toHaveBeenCalledTimes(1)
+  test('有上级才有「写邮件并抄送上级」', () => {
+    const { container } = renderRow(contact())
+    fireEvent.contextMenu(container.querySelector('[data-contact-id="7"]')!)
+    expect(screen.queryByRole('menuitem', { name: '写邮件并抄送上级' })).toBeNull()
+
+    cleanup()
+    const withManager = renderRow(contact({ manager_contact_id: 3 }))
+    fireEvent.contextMenu(withManager.container.querySelector('[data-contact-id="7"]')!)
+    fireEvent.click(screen.getByRole('menuitem', { name: '写邮件并抄送上级' }))
+    expect(actions.onComposeCc).toHaveBeenCalledTimes(1)
   })
 
   // 🔴 ⌘/Ctrl 点行原先是「进入多选」的显式入口之一 —— 多选整体删掉之后它必须与
@@ -113,36 +123,9 @@ describe('通讯录行 · 行上没有操作控件', () => {
   })
 })
 
-// 名字后的性别小图标。🔴 判据是「只有 male/female 才渲染」——「没填」不该在每行占位。
-describe('通讯录行 · 性别小图标', () => {
-  test('male / female 渲染带 title 的图标，未知与缺字段都不渲染', () => {
-    renderRow(contact({ gender: 'male' }))
-    expect(screen.getByTitle('男')).toBeTruthy()
-    expect(screen.queryByTitle('女')).toBeNull()
-
-    cleanup()
-    renderRow(contact({ gender: 'female' }))
-    expect(screen.getByTitle('女')).toBeTruthy()
-
-    // 🔴 判据是「一个性别图标都没渲染」，不是「没有『男』这个字」—— 值不合法时
-    // `t()` 会退回原样的 key（`contacts.gender.undefined`），按文案断言抓不到。
-    cleanup()
-    renderRow(contact({ gender: null }))
-    expect(screen.queryByRole('img')).toBeNull()
-
-    // 老后端 / 老缓存整个键都没有 —— 与 null 一样不渲染，不能漏出个瞎选的图标。
-    cleanup()
-    const { gender: _omit, ...withoutGender } = contact()
-    void _omit
-    renderRow(withoutGender as ContactRowDto)
-    expect(screen.queryByRole('img')).toBeNull()
-  })
-
-  test('图标只作弱标注：不占文本宽度，姓名行文本里没有「男」「女」字样', () => {
-    const { container } = renderRow(contact({ gender: 'male' }))
-    expect(screen.getByTitle('男').textContent).toBe('')
-    expect(container.textContent).not.toContain('男')
-  })
+test('列表行不显示性别', () => {
+  renderRow(contact({ gender: 'male' }))
+  expect(screen.queryByRole('img')).toBeNull()
 })
 
 describe('通讯录行 · 分组头', () => {
@@ -163,14 +146,12 @@ describe('通讯录行 · 分组头', () => {
     return screen.getByText(label)
   }
 
-  test('中文组名不放进等宽大写小字', () => {
-    const label = renderHeader('研发中心')
-    expect(label.className).toContain('text-aux')
-    expect(label.className).not.toContain('font-mono')
-  })
-
-  test('英文组名保留等宽大写', () => {
-    const label = renderHeader('Omada Networks')
-    expect(label.className).toContain('font-mono')
+  test('组名原样显示，不用等宽大写小字', () => {
+    for (const name of ['研发中心', 'Omada Networks']) {
+      const label = renderHeader(name)
+      expect(label.closest('button')!.className).toContain('text-aux')
+      expect(label.className).not.toMatch(/font-mono|uppercase/)
+      cleanup()
+    }
   })
 })

@@ -37,9 +37,11 @@ export const CONTACT_GROUP_BYS: readonly ContactGroupBy[] = [
 ]
 export const CONTACT_DENSITIES: readonly ContactDensity[] = ['compact', 'comfortable']
 
-export const CONTACT_ROW_HEIGHT_COMPACT = 52
-export const CONTACT_ROW_HEIGHT_COMFORTABLE = 68
-export const CONTACT_GROUP_HEADER_HEIGHT = 34
+export const CONTACT_ROW_HEIGHT_COMPACT = 60
+export const CONTACT_ROW_HEIGHT_COMFORTABLE = 80
+/** 宽松模式下有画像摘要的行再多一行。 */
+const PROFILE_SUMMARY_LINE = 20
+export const CONTACT_GROUP_HEADER_HEIGHT = 36
 
 export type ContactListRow =
   | {
@@ -264,7 +266,8 @@ export function contactRowHeight(density: ContactDensity): number {
 export function rowHeightFor(row: ContactListRow | undefined, density: ContactDensity): number {
   if (!row) return CONTACT_ROW_HEIGHT_COMPACT
   if (row.type === 'header') return CONTACT_GROUP_HEADER_HEIGHT
-  return contactRowHeight(density)
+  const summary = density === 'comfortable' && row.item.profile_summary ? PROFILE_SUMMARY_LINE : 0
+  return contactRowHeight(density) + summary
 }
 
 /** 键盘 j/k 走的有序 id（跳过组头与折叠段）。 */

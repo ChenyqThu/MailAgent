@@ -172,7 +172,15 @@ function pane(
       progress={undefined}
       selectedId={selectedId}
       onToggleGroup={noop}
-      actions={{ onOpen, onSetKind: noop, onToggleSelf: noop, onToggleHidden: noop }}
+      actions={{
+        onOpen,
+        onSetKind: noop,
+        onToggleSelf: noop,
+        onToggleHidden: noop,
+        onCompose: noop,
+        onComposeCc: noop,
+        onMerge: noop
+      }}
       agentEnabled={false}
       pendingCount={0}
       onOpenAgent={noop}

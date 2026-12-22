@@ -1,12 +1,11 @@
-// 首次 backfill 进度条（设计 §2.1 / §2.8 · 原型 `clist.jsx::BackfillBar`）：后台
-// 自动扫描，列表全程可交互；提示条可关，关了不影响扫描（只是本 session 不再显示）。
-// 形态 = 通栏 info 调条（不是浮在列表上的卡片）：文案 + 细进度条 + 百分比 + 关闭。
+// 首次建立通讯录的进度条：后台自动扫描，列表照常可用。关掉它不影响扫描，只是这次打开期间不再显示。
 
-import { X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { ContactBackfillProgress } from '@shared/api/types/contact'
+import { X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 
 export function BackfillBar({
   progress
@@ -19,30 +18,32 @@ export function BackfillBar({
   const ratio = Math.min(1, progress.scanned / Math.max(1, progress.total))
   const percent = Math.round(ratio * 100)
   return (
-    <div className="flex shrink-0 items-center gap-2.5 border-b border-info/25 bg-info/[0.07] px-3 py-2">
+    <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--hairline)] py-2 pl-4 pr-2">
       <div className="min-w-0 flex-1">
-        <div className="truncate text-meta text-ink-fg-1">
+        <div className="truncate text-aux text-ink-fg-1">
           {t('contacts.backfill.progress', {
             scanned: progress.scanned,
             total: progress.total
           })}
         </div>
-        <div className="mt-[5px] h-[3px] overflow-hidden rounded-full bg-ink-fg/10">
+        <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-ink-fg/10">
           <div
-            className="h-full rounded-full bg-info transition-[width] duration-slow ease-standard"
+            className="h-full rounded-full bg-ink-fg-2 transition-[width] duration-slow ease-standard"
             style={{ width: `${percent}%` }}
           />
         </div>
       </div>
-      <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-2">{percent}%</span>
-      <button
+      <span className="shrink-0 text-aux tabular-nums text-ink-fg-2">{percent}%</span>
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         aria-label={t('contacts.backfill.dismiss')}
         onClick={() => setDismissed(true)}
-        className="grid size-[22px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
+        className="size-6 shrink-0 px-0 text-ink-fg-2 [&_svg]:size-3.5"
       >
-        <X size={12} />
-      </button>
+        <X />
+      </Button>
     </div>
   )
 }

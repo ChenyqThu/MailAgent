@@ -1,14 +1,10 @@
-// 人物档案页（设计 §2.2）：档案头（含裸邮箱降级 D8 + 就地改名落锁 + WP6「职务由画像
-// 推断」旁路）→ 画像卡（WP6 `ContactProfileCard`：完整态 + 四空态；robot/list 换一行
-// 说明）→ 身份信息（邮箱锚点主/曾用 + 字段行点击即编辑 + 枚举 chips + 锁 pill + 手记 +
-// 名字变体）→ 关联邮件（角色过滤 + 加载更多）→ 关联事项。
-// 危险操作全收进「更多操作」菜单（🔒 不放行内悬浮危险钮）；「合并」不渲染（WP3）。
+// 联系人档案：操作条、姓名和往来统计固定在上面，下面分两栏。左栏是画像、组织关系和往来，
+// 右栏是邮箱、身份信息和手记；放不下两栏时右栏接在左栏后面。
 
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, EyeOff, MessageSquare, MoreHorizontal, UsersRound } from 'lucide-react'
 
 import { getTeamsApi } from '@shared/api/teams'
 import type {
@@ -21,9 +17,18 @@ import { CONTACT_FUNCTION_VALUES, CONTACT_SENIORITY_VALUES } from '@shared/api/t
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
+import {
+  ArrowLeftIcon,
+  EllipsisIcon,
+  MessageSquareIcon,
+  SquarePenIcon,
+  ContactRoundIcon
+} from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { Input } from '@shared/components/ui/input'
+import { Popmenu } from '@shared/components/ui/Popmenu'
+import { Surface } from '@shared/components/ui/Surface'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import {
@@ -32,7 +37,6 @@ import {
   type CachePatch
 } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
@@ -42,13 +46,19 @@ import { openNewCompose } from '@shared/state/compose-new'
 import { useTeamsWorkspace } from '@shared/state/teams'
 import { toastSuccess } from '@shared/state/toast'
 
+import { contactMenuItems } from './contactMenu'
 import { ContactOrgSection } from './ContactOrgSection'
 import { ContactProfileCard } from './ContactProfileCard'
 import type { ContactGovernanceTarget, ContactRowActions } from './ContactRow'
 import { ContactDetailSkeleton } from './ContactSkeleton'
 import { useContactDraft } from './contactDrafts'
 import { FIELD_LABEL_KEY, fmtContactMonth } from './contactFields'
-import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS, DOSSIER_STATS_CLASS } from './dossierHead'
+import {
+  DOSSIER_AVATAR_SIZE,
+  DOSSIER_BAR_CLASS,
+  DOSSIER_HEAD_CLASS,
+  DOSSIER_STATS_CLASS
+} from './dossierHead'
 import {
   useContactDetail,
   useContactMails,
@@ -69,15 +79,10 @@ import {
   LockPill,
   SecHead,
   SelfPip,
-  TwoWayBar,
   UnsavedMark
 } from './parts'
 import { ContactActionKeys } from './detail/ContactActionKeys'
-import {
-  ContactMailList,
-  ContactMatterList,
-  ContactTeamsList
-} from './detail/ContactActivityLists'
+import { ContactMailList, ContactMatterList, ContactTeamsList } from './detail/ContactActivityLists'
 import { EmailAnchorRow, EnumRow, FieldRow, GenderRow } from './detail/ContactFieldRows'
 
 // ── 档案页 ────────────────────────────────────────────────────────────────────
@@ -93,32 +98,27 @@ export interface ContactDetailProps {
   onMergeRequest?: () => void
 }
 
-function BackButton({
-  onBack,
-  className
-}: {
-  onBack?: () => void
-  className?: string
-}): React.ReactElement {
+/** 换人时等多久再换成骨架。本机读一份档案通常几十毫秒，这段时间里留着上一个人的画面。 */
+const SWITCH_SKELETON_DELAY_MS = 200
+
+function BackButton({ onBack }: { onBack?: () => void }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <HoverTip asChild text={t('contacts.detail.backToList')}>
-      <button
+    <HoverTip asChild text={t('contacts.detail.backToList')} side="bottom">
+      <Button
         type="button"
+        variant="ghost"
+        size="icon"
         onClick={onBack}
         aria-label={t('contacts.detail.backToList')}
-        className={cn(
-          'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg',
-          className
-        )}
       >
-        <ChevronLeft size={16} />
-      </button>
+        <ArrowLeftIcon />
+      </Button>
     </HoverTip>
   )
 }
 
-/** 从上级 / 下级 / 同事卡跳过来时，回到来处的入口。不是这样过来的不显示。 */
+/** 从上级、下级、同事跳过来时，回到来处的入口。不是这样过来的不显示。 */
 function BackToPerson({ contactId }: { contactId: number }): React.ReactElement | null {
   const { t } = useTranslation()
   const last = useContactNavigation((state) => state.trail.at(-1))
@@ -132,18 +132,11 @@ function BackToPerson({ contactId }: { contactId: number }): React.ReactElement 
     from?.emails.find((email) => email.is_primary)?.address ??
     from?.emails[0]?.address ??
     '…'
-  const label = t('contacts.detail.backToPerson', { name })
   return (
-    <HoverTip text={label}>
-      <button
-        type="button"
-        onClick={back}
-        className="inline-flex min-w-0 max-w-[160px] items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg"
-      >
-        <ChevronLeft size={13} aria-hidden className="shrink-0" />
-        <span className="truncate">{label}</span>
-      </button>
-    </HoverTip>
+    <Button type="button" variant="ghost" onClick={back} className="min-w-0 max-w-[200px]">
+      <ArrowLeftIcon />
+      <span className="truncate">{t('contacts.detail.backToPerson', { name })}</span>
+    </Button>
   )
 }
 
@@ -213,7 +206,7 @@ function DetailNotice({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {showBack ? (
-        <div className={DOSSIER_HEAD_CLASS}>
+        <div className={DOSSIER_BAR_CLASS}>
           <BackButton onBack={onBack} />
         </div>
       ) : null}
@@ -227,12 +220,19 @@ function ContactDetailView({
   onBack,
   actions,
   showBack,
-  onMergeRequest
-}: ContactDetailProps): React.ReactElement {
+  onMergeRequest,
+  leaving,
+  mailDirection,
+  setMailDirection
+}: ContactDetailProps & {
+  /** 已经选了别人，这份只是在等那一份读出来：不能操作。 */
+  leaving: boolean
+  mailDirection: ContactMailDirection
+  setMailDirection(direction: ContactMailDirection): void
+}): React.ReactElement {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const locale = i18n.language || 'zh-CN'
-  const exchangeMetaCls = useCjkMonoSwap('font-mono text-meta', 'text-aux')
   const api = useContactsApi()
   const teamsEnabled = useTeamsEnabled()
   const invalidate = useInvalidateContact()
@@ -240,14 +240,6 @@ function ContactDetailView({
   const detail = detailQuery.data
   // 常驻详情可能开一整天，「X 分钟前」要跟着走。
   const now = useNowTick()
-  const [mailDirection, setMailDirection] = useState<ContactMailDirection>('all')
-
-  // 🔴 waterfall 拆解（task 08-20 P0-3）：关联邮件 / 关联事项这两条查询在**早返回之前**声明
-  //   —— 它们原先只挂在下方的两个子组件上，而那两个组件在 `!detail` 时根本没被渲染，于是
-  //   「detail 到达」成了它们的发车信号（首屏 4 跳的最后一跳）。声明到这里之后三条并发。
-  //   子组件用同一 queryKey 各自再声明一次，react-query 按 key 去重 ⇒ 请求数不变。
-  useContactMails(contactId, mailDirection)
-  useContactMatters(contactId, true)
   const teamsActivityQ = useContactTeamsActivity(contactId, teamsEnabled)
 
   const openTeamsChatMutation = useMutation({
@@ -322,6 +314,16 @@ function ContactDetailView({
     saveText(contactId, { notes: next })
   )
   if (nameEditing && nameField.draft === null) setNameEditing(false)
+  const nameInputShown =
+    nameEditing && nameField.draft !== null && nameField.draft.status !== 'saving'
+  const nameRef = useRef<HTMLButtonElement>(null)
+  // 用键盘结束改名时，焦点还给姓名。
+  const returnNameFocus = useRef(false)
+  useEffect(() => {
+    if (nameInputShown || !returnNameFocus.current) return
+    returnNameFocus.current = false
+    nameRef.current?.focus()
+  }, [nameInputShown])
 
   // 锁定、设主邮箱、标曾用都先改详情缓存，失败自动退回；详情由乐观写入收尾时重拉，这里只
   // 失效列表。要改的人写在参数里，不从闭包取（同 useContactPatch：在途时换了人，闭包里的
@@ -421,10 +423,12 @@ function ContactDetailView({
     if (detailQuery.isPending) {
       return (
         <div className="relative h-full min-h-0">
-          <ContactDetailSkeleton showBack={showBack} />
-          {/* 骨架整块对读屏隐藏，返回按钮叠在它给按钮留的空位上（左 22px、上 16 + 6px）。 */}
+          <ContactDetailSkeleton />
+          {/* 骨架整块对读屏隐藏，返回按钮叠在它空着的操作条上。 */}
           {showBack ? (
-            <BackButton onBack={onBack} className="absolute left-[22px] top-[22px]" />
+            <div className={cn(DOSSIER_BAR_CLASS, 'absolute inset-x-0 top-0')}>
+              <BackButton onBack={onBack} />
+            </div>
           ) : null}
         </div>
       )
@@ -435,7 +439,7 @@ function ContactDetailView({
         {code === 'E_CONTACT_NOT_FOUND' || code === 'E_NOT_FOUND' ? (
           <EmptyState
             fill
-            icon={<UsersRound size={20} strokeWidth={1.5} />}
+            icon={<ContactRoundIcon size={20} />}
             title={t('contacts.detail.gone')}
             hint={t('contacts.detail.goneHint')}
             action={
@@ -463,7 +467,7 @@ function ContactDetailView({
       <DetailNotice showBack={showBack} onBack={onBack}>
         <EmptyState
           fill
-          icon={<UsersRound size={20} strokeWidth={1.5} />}
+          icon={<ContactRoundIcon size={20} />}
           title={t('contacts.detail.merged')}
           hint={detail.display_name ?? detail.emails[0]?.address}
           action={
@@ -525,89 +529,96 @@ function ContactDetailView({
     if (primaryEmail) toastSuccess(t('contacts.toast.composePrefill', { email: primaryEmail }))
   }
 
-  const headMenuItems: PopmenuItem[] = [
-    {
-      kind: 'action',
-      id: 'compose',
-      label: t('contacts.action.compose'),
-      shortcutId: 'contactsCompose',
-      onSelect: compose
-    },
-    // 有上级才出这一项（可用性判据 = detail.manager）。
-    ...(detail.manager
-      ? ([
-          {
-            kind: 'action',
-            id: 'compose-cc',
-            label: t('contacts.org.composeCc'),
-            onSelect: composeCc
-          }
-        ] satisfies PopmenuItem[])
-      : []),
-    { kind: 'separator', id: 'sep-compose' },
-    ...(['robot', 'list', 'person'] as const)
-      .filter((kind) => kind !== detail.kind)
-      .map(
-        (kind): PopmenuItem => ({
-          kind: 'action',
-          id: `kind-${kind}`,
-          label: t(
-            kind === 'robot'
-              ? 'contacts.action.kindRobot'
-              : kind === 'list'
-                ? 'contacts.action.kindList'
-                : 'contacts.action.kindPerson'
-          ),
-          onSelect: () => actions.onSetKind(rowLike, kind)
-        })
-      ),
-    {
-      kind: 'action',
-      id: 'self',
-      label: t(detail.is_self ? 'contacts.action.unmarkSelf' : 'contacts.action.markSelf'),
-      onSelect: () => actions.onToggleSelf(rowLike)
-    },
-    {
-      kind: 'action',
-      id: 'hide',
-      label: t(detail.hidden_at != null ? 'contacts.action.unhide' : 'contacts.action.hide'),
-      shortcutId: 'contactsHide',
-      onSelect: () => actions.onToggleHidden(rowLike)
-    },
-    ...(onMergeRequest
-      ? ([
-          { kind: 'separator', id: 'sep-merge' },
-          {
-            kind: 'action',
-            id: 'merge',
-            label: t('contacts.action.merge'),
-            shortcutId: 'contactsMerge',
-            onSelect: () => onMergeRequest()
-          }
-        ] satisfies PopmenuItem[])
-      : [])
-  ]
+  const headMenuItems = contactMenuItems(t, {
+    contact: rowLike,
+    isKeyTarget: true,
+    onCompose: compose,
+    onComposeCc: detail.manager ? composeCc : undefined,
+    onSetKind: (kind) => actions.onSetKind(rowLike, kind),
+    onToggleSelf: () => actions.onToggleSelf(rowLike),
+    onToggleHidden: () => actions.onToggleHidden(rowLike),
+    onMerge: onMergeRequest
+  })
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ContactActionKeys
-        onCompose={compose}
-        onToggleHidden={() => actions.onToggleHidden(rowLike)}
-        onMerge={onMergeRequest}
-      />
-      <ContactPaletteCommands
-        name={detail.display_name ?? primaryEmail ?? '—'}
-        hidden={detail.hidden_at != null}
-        nameLocked={locks.display_name != null}
-        onCompose={compose}
-        onToggleHidden={() => actions.onToggleHidden(rowLike)}
-        onMerge={onMergeRequest}
-        onToggleNameLock={() => lock('display_name', locks.display_name == null)}
-      />
-      {/* ── 档案头（原型 `DossierHead`：不随内容滚动，下方一条分界线）── */}
+    <div className="flex h-full min-h-0 flex-col" inert={leaving}>
+      {leaving ? null : (
+        <>
+          <ContactActionKeys
+            onCompose={compose}
+            onToggleHidden={() => actions.onToggleHidden(rowLike)}
+            onMerge={onMergeRequest}
+          />
+          <ContactPaletteCommands
+            name={detail.display_name ?? primaryEmail ?? '—'}
+            hidden={detail.hidden_at != null}
+            nameLocked={locks.display_name != null}
+            onCompose={compose}
+            onToggleHidden={() => actions.onToggleHidden(rowLike)}
+            onMerge={onMergeRequest}
+            onToggleNameLock={() => lock('display_name', locks.display_name == null)}
+          />
+        </>
+      )}
+      <div className={DOSSIER_BAR_CLASS}>
+        {showBack ? <BackButton onBack={onBack} /> : null}
+        <Button type="button" onClick={compose}>
+          <SquarePenIcon />
+          {t('contacts.action.compose')}
+        </Button>
+        {teamsEnabled &&
+          (teamsActivityQ.data?.oneOnOneConversationId ||
+            teamsActivityQ.data?.primaryMri ||
+            primaryEmail) && (
+            <Button
+              type="button"
+              variant="ghost"
+              data-testid="contact-teams-dm-btn"
+              pending={openTeamsChatMutation.isPending}
+              onClick={() =>
+                openTeamsChatMutation.mutate({
+                  existingConvId: teamsActivityQ.data?.oneOnOneConversationId ?? null,
+                  primaryMri: teamsActivityQ.data?.primaryMri ?? null,
+                  email: primaryEmail,
+                  displayName: detail.display_name
+                })
+              }
+            >
+              <MessageSquareIcon />
+              <span>{t('contacts.action.teamsChat')}</span>
+            </Button>
+          )}
+        <div className="relative">
+          <HoverTip asChild text={t('contacts.row.more')} side="bottom">
+            <Button
+              ref={headMenuRef}
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('contacts.row.more')}
+              onClick={() => setHeadMenuOpen((open) => !open)}
+              className={cn(headMenuOpen && 'bg-ink-3')}
+            >
+              <EllipsisIcon />
+            </Button>
+          </HoverTip>
+          <Popmenu
+            open={headMenuOpen}
+            onClose={() => setHeadMenuOpen(false)}
+            ariaLabel={t('contacts.row.more')}
+            items={headMenuItems}
+            triggerRef={headMenuRef}
+            align="start"
+            width={220}
+            maxHeight={320}
+          />
+        </div>
+        <span className="flex-1" />
+        <BackToPerson contactId={contactId} />
+      </div>
+
       <div className={DOSSIER_HEAD_CLASS}>
         <div className="flex items-start gap-3.5">
-          {showBack ? <BackButton onBack={onBack} className="mt-1.5" /> : null}
           <Monogram
             displayName={detail.display_name}
             primaryEmail={primaryEmail}
@@ -618,7 +629,7 @@ function ContactDetailView({
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {nameDraft !== null && nameDraft.status !== 'saving' ? (
                 <>
-                  <input
+                  <Input
                     autoFocus={nameDraft.status === 'editing'}
                     aria-label={t('contacts.field.name')}
                     value={nameDraft.text}
@@ -626,11 +637,17 @@ function ContactDetailView({
                     onBlur={nameField.commit}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                        // 焦点马上回到按钮上，不拦下来，同一次回车会把它再点开。
+                        event.preventDefault()
+                        returnNameFocus.current = true
                         nameField.commit()
                       }
-                      if (event.key === 'Escape') nameField.discard()
+                      if (event.key === 'Escape') {
+                        returnNameFocus.current = true
+                        nameField.discard()
+                      }
                     }}
-                    className="h-8 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-coral/50 bg-ink-1 px-2 text-[18px] font-semibold text-ink-fg outline-none"
+                    className="-ml-1.5 min-w-0 max-w-[420px] flex-1 px-1.5 text-xl font-semibold"
                   />
                   {nameDraft.status === 'failed' ? (
                     <UnsavedMark onRetry={nameField.commit} />
@@ -638,373 +655,282 @@ function ContactDetailView({
                 </>
               ) : (
                 <HoverTip asChild text={t('contacts.detail.editHint')}>
-                  <button
+                  <Button
+                    ref={nameRef}
                     type="button"
+                    variant="ghost"
                     onClick={startNameEdit}
-                    className={cn(
-                      'min-w-0 truncate rounded-[var(--r-ctl)] text-left text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-fg transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04]',
-                      bare && 'italic'
-                    )}
+                    className="-ml-1.5 min-w-0 px-1.5 text-xl font-semibold text-ink-fg"
                   >
-                    {bare ? localPart : detail.display_name}
-                  </button>
+                    <span className="truncate">{bare ? localPart : detail.display_name}</span>
+                  </Button>
                 </HoverTip>
               )}
-              {/* 英文名与姓名同一行（原型 `DossierHead`），且与常用名不同时才出。 */}
+              {/* 正式名和常用名不同时才出。 */}
               {!bare && detail.formal_name && detail.formal_name !== detail.display_name ? (
                 <span className="shrink-0 text-aux text-ink-fg-2">{detail.formal_name}</span>
               ) : null}
-              {/* 性别贴着名字（是名字的属性），排在状态 pip 之前；档案头字号大一号。 */}
-              <GenderPip gender={detail.gender} size={13} />
+              <GenderPip gender={detail.gender} size={14} />
               {locks.display_name != null ? (
-                <LockPill
-                  locked
-                  onToggle={() => lock('display_name', false)}
-                />
+                <LockPill locked onToggle={() => lock('display_name', false)} />
               ) : null}
               {detail.is_self ? <SelfPip /> : null}
               <KindPip kind={detail.kind} />
               {detail.hidden_at != null ? <HiddenPip /> : null}
             </div>
             {bare ? (
-              <div className="mt-[5px] flex min-w-0 flex-wrap items-center gap-[7px]">
-                <span className="truncate font-mono text-meta text-ink-fg-1">{primaryEmail}</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-aux text-ink-fg-1">
+                <span className="truncate">{primaryEmail}</span>
                 <ContactPip>{t('contacts.detail.bareOnly')}</ContactPip>
-                <button
-                  type="button"
-                  onClick={startNameEdit}
-                  className="shrink-0 text-aux text-coral transition-opacity duration-fast ease-standard hover:opacity-80"
-                >
+                <Button type="button" variant="link" onClick={startNameEdit} className="h-5 px-0">
                   {t('contacts.detail.addName')}
-                </button>
+                </Button>
               </div>
             ) : (
-              <div className="mt-[5px] flex min-w-0 flex-wrap items-center gap-[7px]">
-                <span className="truncate text-body text-ink-fg-1">
-                  {subtitleParts.length > 0 ? subtitleParts.join(' · ') : (primaryEmail ?? '')}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-aux text-ink-fg-1">
+                <span className="truncate">
+                  {[
+                    ...(subtitleParts.length > 0 ? subtitleParts : [primaryEmail]),
+                    detail.function ? t(`contacts.fn.${detail.function}`) : null,
+                    detail.seniority ? t(`contacts.level.${detail.seniority}`) : null
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
                 {inferredRoleTitle ? <AiMark>{t('contacts.profile.aiRole')}</AiMark> : null}
-                {detail.function || detail.seniority ? (
-                  <ContactPip>
-                    {[
-                      detail.function ? t(`contacts.fn.${detail.function}`) : null,
-                      detail.seniority ? t(`contacts.level.${detail.seniority}`) : null
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </ContactPip>
-                ) : null}
               </div>
             )}
-            {/* 统计与双向条并排一行（原型：数字 + 条 + 起止时间同一行）。 */}
             <div className={DOSSIER_STATS_CLASS}>
-              <span className="flex items-center gap-1.5">
-                <span className={cn('whitespace-nowrap tabular-nums text-ink-fg-1', exchangeMetaCls)}>
-                  {t('contacts.stat.exchange', {
-                    n: detail.mail_count,
-                    sent: detail.sent_to_count
-                  })}
-                </span>
-                <TwoWayBar sent={detail.sent_to_count} total={detail.mail_count} className="w-11" />
-              </span>
-              {detail.first_seen_at != null && detail.last_seen_at != null ? (
-                <span className="text-aux text-ink-fg-3">
-                  {t('contacts.stat.since', {
-                    date: fmtContactMonth(detail.first_seen_at, locale),
-                    ago: formatMatterAgo(detail.last_seen_at, now, locale)
-                  })}
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <BackToPerson contactId={contactId} />
-            {teamsEnabled &&
-              (teamsActivityQ.data?.oneOnOneConversationId ||
-                teamsActivityQ.data?.primaryMri ||
-                primaryEmail) && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  data-testid="contact-teams-dm-btn"
-                  pending={openTeamsChatMutation.isPending}
-                  onClick={() =>
-                    openTeamsChatMutation.mutate({
-                      existingConvId: teamsActivityQ.data?.oneOnOneConversationId ?? null,
-                      primaryMri: teamsActivityQ.data?.primaryMri ?? null,
-                      email: primaryEmail,
-                      displayName: detail.display_name
+              {[
+                t('contacts.stat.exchange', { n: detail.mail_count, sent: detail.sent_to_count }),
+                detail.first_seen_at != null && detail.last_seen_at != null
+                  ? t('contacts.stat.since', {
+                      date: fmtContactMonth(detail.first_seen_at, locale),
+                      ago: formatMatterAgo(detail.last_seen_at, now, locale)
                     })
-                  }
-                  className="h-7 gap-1 px-2.5 text-aux"
-                >
-                  <MessageSquare size={12} className="text-coral" aria-hidden="true" />
-                  <span>{t('contacts.action.teamsChat')}</span>
-                </Button>
-              )}
-            <button
-              type="button"
-              onClick={compose}
-              className="rounded-[var(--r-ctl)] border border-coral/30 bg-coral/10 px-3 py-1 text-aux font-medium text-coral transition-colors duration-fast ease-standard hover:bg-coral/[0.17]"
-            >
-              {t('contacts.action.compose')}
-            </button>
-            <div className="relative">
-              <HoverTip asChild text={t('contacts.row.more')}>
-                <button
-                  ref={headMenuRef}
-                  type="button"
-                  aria-label={t('contacts.row.more')}
-                  onClick={() => setHeadMenuOpen((open) => !open)}
-                  className="grid size-7 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg"
-                >
-                  <MoreHorizontal size={14} />
-                </button>
-              </HoverTip>
-              <Popmenu
-                open={headMenuOpen}
-                onClose={() => setHeadMenuOpen(false)}
-                ariaLabel={t('contacts.row.more')}
-                items={headMenuItems}
-                triggerRef={headMenuRef}
-                align="end"
-                width={220}
-                // 满配 9 行（7 项 + 2 分隔线）≈ 290px，刚过基座默认的 288px 上限 ——
-                // 不抬就为 2px 多出一条内滚。真放不下时基座仍按「面板顶到视口底」二次夹取。
-                maxHeight={320}
-              />
+                  : null
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </div>
           </div>
         </div>
       </div>
 
-      {/* ── 滚动区（原型：`18px 22px 60px` + 块间 24px + 内容宽 820）── */}
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-none">
-        <div className="mx-auto flex max-w-[820px] flex-col gap-6 px-[22px] pb-14 pt-[18px]">
-          {/* 已隐藏说明条 */}
-          {detail.hidden_at != null ? (
-            <div className="flex items-center gap-2.5 rounded-[var(--r-row)] border border-ink-border bg-ink-fg/[0.03] px-3 py-2">
-              <EyeOff size={13} aria-hidden className="shrink-0 text-ink-fg-2" />
-              <span className="min-w-0 flex-1 text-aux text-ink-fg-1">
-                {t('contacts.detail.hiddenNotice')}
-              </span>
-              <button
-                type="button"
-                onClick={() => actions.onToggleHidden(rowLike)}
-                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06]"
-              >
-                {t('contacts.action.unhide')}
-              </button>
-            </div>
-          ) : null}
-
-          {/* ── 画像卡（WP6：完整态 + 四空态；非人换一行说明）── */}
-          {detail.kind !== 'person' ? (
-            <div className="flex items-center gap-2.5 rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-fg/[0.02] px-3.5 py-3 text-meta text-ink-fg-1">
-              <span className="min-w-0 flex-1">
-                {t('contacts.profile.notPerson', { kind: t(`contacts.kind.${detail.kind}`) })}
-              </span>
-              <button
-                type="button"
-                onClick={() => actions.onSetKind(rowLike, 'person')}
-                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06]"
-              >
-                {t('contacts.action.kindPerson')}
-              </button>
-            </div>
-          ) : (
-            <ContactProfileCard
-              contactId={contactId}
-              profile={detail.profile}
-              mailCount={detail.mail_count}
-            />
-          )}
-
-          {/* ── 身份信息 ── */}
-          <section>
-            <SecHead title={t('contacts.section.emails')} count={detail.emails.length} />
-            <div className="space-y-1.5">
-              {detail.emails.map((email) => (
-                <EmailAnchorRow
-                  key={email.address}
-                  email={email}
-                  locale={locale}
-                  onSetPrimary={(address) =>
-                    setPrimary.mutate({
-                      contactId,
-                      email: address,
-                      previous:
-                        detail.emails.find((item) => item.is_primary)?.address ?? null,
-                      wasFormer: email.former_at != null
-                    })
-                  }
-                  onSetFormer={(address, former) =>
-                    setFormer.mutate({ contactId, email: address, former })
-                  }
-                />
-              ))}
-            </div>
-
-            <SecHead
-              className="mt-5"
-              title={t('contacts.section.identity')}
-              right={
-                <span className="shrink-0 text-aux text-ink-fg-3">
-                  {t('contacts.detail.editHint')}
+      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-none [container-type:inline-size]">
+        {detail.hidden_at != null ? (
+          <Surface className="mx-3 mt-3 flex items-center gap-3 px-3 py-2">
+            <span className="min-w-0 flex-1 text-aux text-ink-fg-1">
+              {t('contacts.detail.hiddenNotice')}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => actions.onToggleHidden(rowLike)}
+            >
+              {t('contacts.action.unhide')}
+            </Button>
+          </Surface>
+        ) : null}
+        <div className="flex max-w-[1120px] flex-col gap-6 px-6 pb-14 pt-4 [@container_(min-width:820px)]:grid [@container_(min-width:820px)]:grid-cols-[minmax(0,1fr)_300px] [@container_(min-width:820px)]:gap-10">
+          <div className="flex min-w-0 flex-col gap-6">
+            {detail.kind !== 'person' ? (
+              <Surface className="-mx-3 flex items-center gap-3 px-3 py-2">
+                <span className="min-w-0 flex-1 text-aux text-ink-fg-1">
+                  {t('contacts.profile.notPerson', { kind: t(`contacts.kind.${detail.kind}`) })}
                 </span>
-              }
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => actions.onSetKind(rowLike, 'person')}
+                >
+                  {t('contacts.action.kindPerson')}
+                </Button>
+              </Surface>
+            ) : (
+              <ContactProfileCard
+                contactId={contactId}
+                profile={detail.profile}
+                mailCount={detail.mail_count}
+              />
+            )}
+            {detail.kind === 'person' ? <ContactOrgSection detail={detail} /> : null}
+            <ContactMatterList contactId={contactId} />
+            <ContactMailList
+              contactId={contactId}
+              direction={mailDirection}
+              onDirectionChange={setMailDirection}
             />
-            <div className="divide-y divide-ink-border-soft">
-              <FieldRow
-                contactId={contactId}
-                field="display_name"
-                editedElsewhere={nameEditing}
-                value={detail.display_name}
-                locked={locks.display_name != null}
-                onSave={(next) => saveText(contactId, { display_name: next })}
-                onToggleLock={() =>
-                  lock('display_name', locks.display_name == null)
-                }
-              />
-              <FieldRow
-                contactId={contactId}
-                field="formal_name"
-                value={detail.formal_name}
-                locked={locks.formal_name != null}
-                onSave={(next) => saveText(contactId, { formal_name: next })}
-                onToggleLock={() =>
-                  lock('formal_name', locks.formal_name == null)
-                }
-              />
-              <FieldRow
-                contactId={contactId}
-                field="organization"
-                value={detail.organization}
-                locked={locks.organization != null}
-                onSave={(next) => saveText(contactId, { organization: next })}
-                onToggleLock={() =>
-                  lock('organization', locks.organization == null)
-                }
-              />
-              <FieldRow
-                contactId={contactId}
-                field="department"
-                value={detail.department}
-                locked={locks.department != null}
-                onSave={(next) => saveText(contactId, { department: next })}
-                onToggleLock={() =>
-                  lock('department', locks.department == null)
-                }
-              />
-              <FieldRow
-                contactId={contactId}
-                field="role_title"
-                value={detail.role_title}
-                locked={locks.role_title != null}
-                onSave={(next) => saveText(contactId, { role_title: next })}
-                onToggleLock={() =>
-                  lock('role_title', locks.role_title == null)
-                }
-              />
-              <FieldRow
-                contactId={contactId}
-                field="phone"
-                value={detail.phone}
-                locked={locks.phone != null}
-                onSave={(next) => saveText(contactId, { phone: next })}
-                onToggleLock={() => lock('phone', locks.phone == null)}
-              />
-              <EnumRow
-                field="function"
-                value={detail.function}
-                values={CONTACT_FUNCTION_VALUES}
-                locked={locks.function != null}
-                labelOf={(value) => t(`contacts.fn.${value}`)}
-                onSave={(next) => choose({ function: next as never })}
-                onToggleLock={() =>
-                  lock('function', locks.function == null)
-                }
-              />
-              <EnumRow
-                field="seniority"
-                value={detail.seniority}
-                values={CONTACT_SENIORITY_VALUES}
-                locked={locks.seniority != null}
-                labelOf={(value) => t(`contacts.level.${value}`)}
-                onSave={(next) => choose({ seniority: next as never })}
-                onToggleLock={() =>
-                  lock('seniority', locks.seniority == null)
-                }
-              />
-              {/* 未设置 = 传 null（后端 NULL 即未知）——「清空」和「没选过」是同一件事。 */}
-              <GenderRow
-                value={detail.gender}
-                onChange={(next) => choose({ gender: next })}
-              />
-            </div>
+            <ContactTeamsList contactId={contactId} />
+          </div>
 
-            <SecHead
-              className="mt-5"
-              title={t('contacts.section.notes')}
-              right={
-                notesField.draft?.status === 'failed' ? (
-                  <UnsavedMark onRetry={notesField.commit} />
-                ) : (
-                  <span className="shrink-0 text-aux text-ink-fg-3">
-                    {t('contacts.section.notesHint')}
-                  </span>
-                )
-              }
-            />
-            <textarea
-              aria-label={t('contacts.section.notes')}
-              value={notesField.draft?.text ?? detail.notes ?? ''}
-              onChange={(event) => notesField.edit(event.target.value)}
-              onBlur={notesField.commit}
-              className="min-h-[68px] w-full resize-y rounded-[var(--r-row)] border border-ink-border bg-ink-2 px-2.5 py-2 text-body leading-relaxed text-ink-fg outline-none placeholder:text-ink-fg-3 focus:border-coral/50"
-            />
+          <aside className="flex min-w-0 flex-col gap-6">
+            <section>
+              <SecHead title={t('contacts.section.emails')} count={detail.emails.length} />
+              <div>
+                {detail.emails.map((email) => (
+                  <EmailAnchorRow
+                    key={email.address}
+                    email={email}
+                    locale={locale}
+                    onSetPrimary={(address) =>
+                      setPrimary.mutate({
+                        contactId,
+                        email: address,
+                        previous: detail.emails.find((item) => item.is_primary)?.address ?? null,
+                        wasFormer: email.former_at != null
+                      })
+                    }
+                    onSetFormer={(address, former) =>
+                      setFormer.mutate({ contactId, email: address, former })
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <SecHead title={t('contacts.section.identity')} />
+              <div>
+                <FieldRow
+                  contactId={contactId}
+                  field="display_name"
+                  editedElsewhere={nameEditing}
+                  value={detail.display_name}
+                  locked={locks.display_name != null}
+                  onSave={(next) => saveText(contactId, { display_name: next })}
+                  onToggleLock={() => lock('display_name', locks.display_name == null)}
+                />
+                <FieldRow
+                  contactId={contactId}
+                  field="formal_name"
+                  value={detail.formal_name}
+                  locked={locks.formal_name != null}
+                  onSave={(next) => saveText(contactId, { formal_name: next })}
+                  onToggleLock={() => lock('formal_name', locks.formal_name == null)}
+                />
+                <FieldRow
+                  contactId={contactId}
+                  field="organization"
+                  value={detail.organization}
+                  locked={locks.organization != null}
+                  onSave={(next) => saveText(contactId, { organization: next })}
+                  onToggleLock={() => lock('organization', locks.organization == null)}
+                />
+                <FieldRow
+                  contactId={contactId}
+                  field="department"
+                  value={detail.department}
+                  locked={locks.department != null}
+                  onSave={(next) => saveText(contactId, { department: next })}
+                  onToggleLock={() => lock('department', locks.department == null)}
+                />
+                <FieldRow
+                  contactId={contactId}
+                  field="role_title"
+                  value={detail.role_title}
+                  locked={locks.role_title != null}
+                  onSave={(next) => saveText(contactId, { role_title: next })}
+                  onToggleLock={() => lock('role_title', locks.role_title == null)}
+                />
+                <FieldRow
+                  contactId={contactId}
+                  field="phone"
+                  value={detail.phone}
+                  locked={locks.phone != null}
+                  onSave={(next) => saveText(contactId, { phone: next })}
+                  onToggleLock={() => lock('phone', locks.phone == null)}
+                />
+                <EnumRow
+                  field="function"
+                  value={detail.function}
+                  values={CONTACT_FUNCTION_VALUES}
+                  locked={locks.function != null}
+                  labelOf={(value) => t(`contacts.fn.${value}`)}
+                  onSave={(next) => choose({ function: next as never })}
+                  onToggleLock={() => lock('function', locks.function == null)}
+                />
+                <EnumRow
+                  field="seniority"
+                  value={detail.seniority}
+                  values={CONTACT_SENIORITY_VALUES}
+                  locked={locks.seniority != null}
+                  labelOf={(value) => t(`contacts.level.${value}`)}
+                  onSave={(next) => choose({ seniority: next as never })}
+                  onToggleLock={() => lock('seniority', locks.seniority == null)}
+                />
+                {/* 未设置 = 传 null（后端 NULL 即未知）——「清空」和「没选过」是同一件事。 */}
+                <GenderRow value={detail.gender} onChange={(next) => choose({ gender: next })} />
+              </div>
+            </section>
+
+            <section>
+              <SecHead
+                title={t('contacts.section.notes')}
+                right={
+                  notesField.draft?.status === 'failed' ? (
+                    <UnsavedMark onRetry={notesField.commit} />
+                  ) : (
+                    <span className="shrink-0 text-aux text-ink-fg-2">
+                      {t('contacts.section.notesHint')}
+                    </span>
+                  )
+                }
+              />
+              <textarea
+                aria-label={t('contacts.section.notes')}
+                value={notesField.draft?.text ?? detail.notes ?? ''}
+                onChange={(event) => notesField.edit(event.target.value)}
+                onBlur={notesField.commit}
+                className="input-surface min-h-[72px] w-full resize-y rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-2 text-aux text-ink-fg transition-colors duration-fast ease-standard focus-visible:border-coral/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              />
+            </section>
 
             {detail.name_variants.length > 0 ? (
-              <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span className="shrink-0 text-aux text-ink-fg-3">
-                  {t('contacts.field.variants')}
-                </span>
-                {detail.name_variants.map((variant) => (
-                  <span
-                    key={variant}
-                    className="rounded-[var(--r-ctl)] bg-ink-fg/[0.035] px-1.5 py-px text-meta text-ink-fg-2"
-                  >
-                    {variant}
-                  </span>
-                ))}
-                <span className="text-aux text-ink-fg-3">
-                  · {t('contacts.field.variantsHint')}
-                </span>
-              </div>
+              <section>
+                <SecHead title={t('contacts.field.variants')} />
+                <p className="text-aux text-ink-fg-1">{detail.name_variants.join(' · ')}</p>
+                <p className="mt-1 text-aux text-ink-fg-2">{t('contacts.field.variantsHint')}</p>
+              </section>
             ) : null}
-          </section>
-
-          {/* ── 组织关系（WP5，原型挂载序 Identity→Org→Mail）──
-              🔴 task 08-14 WP-3 起 self 也渲染：owner「上下级也无法关联我」——
-              「我」得能挂进汇报线，画像同理（上面那张卡不再对 self 特判）。 */}
-          {detail.kind === 'person' ? <ContactOrgSection detail={detail} /> : null}
-
-          {/* ── 关联邮件 / 关联事项 / Teams 往来 ── */}
-          <ContactMailList
-            contactId={contactId}
-            direction={mailDirection}
-            onDirectionChange={setMailDirection}
-          />
-          <ContactMatterList contactId={contactId} />
-          <ContactTeamsList contactId={contactId} />
+          </aside>
         </div>
       </div>
     </div>
   )
 }
 
+/** 换人时先留着上一个人的画面：新档案读出来就换，过了 200ms 还没好才换成骨架。 */
+function ContactDetailSwitch(props: ContactDetailProps): React.ReactElement {
+  const { contactId } = props
+  const [mailDirection, setMailDirection] = useState<ContactMailDirection>('all')
+  const [shownId, setShownId] = useState(contactId)
+  // 档案、邮件和事项在这里一起发，不等档案先回来；子组件用同一个 key，不会多发请求。
+  const ready = !useContactDetail(contactId, true).isPending
+  useContactMails(contactId, mailDirection)
+  useContactMatters(contactId, true)
+  useContactTeamsActivity(contactId, useTeamsEnabled())
+  const leaving = shownId !== contactId
+  if (leaving && ready) setShownId(contactId)
+  useEffect(() => {
+    if (!leaving) return
+    const timer = window.setTimeout(() => setShownId(contactId), SWITCH_SKELETON_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [contactId, leaving])
+  return (
+    <ContactDetailView
+      {...props}
+      contactId={shownId}
+      leaving={leaving}
+      mailDirection={mailDirection}
+      setMailDirection={setMailDirection}
+    />
+  )
+}
+
 /** 🔴 `memo` 不是装饰（task 08-20 P1-6）：这棵树上千行，而它的 props 全部来自
  *  `ContactsWorkspace` —— 那边每敲一个搜索字符 / 每次任意 state 变动都会重渲染一遍。
  *  props 侧的配套在调用方：`actions` 与两个回调都已是稳定引用，否则 memo 恒失效。 */
-export const ContactDetail = memo(ContactDetailView)
+export const ContactDetail = memo(ContactDetailSwitch)

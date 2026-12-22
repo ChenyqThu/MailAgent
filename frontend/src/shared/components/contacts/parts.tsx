@@ -1,48 +1,23 @@
-// 通讯录行/档案头的身份信号小件（设计 §3 组件清单：TwoWayBar / KindPip /
-// SelfPip / HiddenPip / LockPill / SecHead）。全部 v3 token，圆角只用四档。
-//
-// 🔴 图标纪律（对齐批 2026-08-13）：原型 `cui.jsx` 给 KindPip/SelfPip 传的
-// `bot` / `megaphone` / `usercheck` 在 `helpers.jsx::ICON_PATHS` 里**没有 path**，
-// `Icon` 对未知 name 渲染空 svg —— 即 owner 在 Contacts.html 里看到的就是「只有
-// 文字、没有图标」。故这三个 pip 不补图标；`eyeoff` 有 path、真渲染，HiddenPip
-// 照原型带图标。
+// 通讯录列表和档案页共用的小件：标签、分区标题、锁、加载失败。
 
-import { EyeOff, Lock, LockOpen, Mars, Sparkles, Venus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
-import { cn } from '@shared/lib/cn'
-import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { ContactGender, ContactKind } from '@shared/api/types/contact'
+import { LockIcon, LockOpenIcon, Mars, SparklesIcon, Venus } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { cn } from '@shared/lib/cn'
 
-/** 双向条（3px 细条，填充比 = 我发出 / 总往来）——「认识的人」的唯一视觉信号。 */
-export function TwoWayBar({
-  sent,
-  total,
-  className
-}: {
-  sent: number
-  total: number
-  className?: string
-}): React.ReactElement {
-  const ratio = total > 0 ? Math.min(1, sent / total) : 0
-  return (
-    <span
-      aria-hidden
-      className={cn('block h-[3px] overflow-hidden rounded-full bg-ink-fg/10', className)}
-    >
-      <span
-        className="block h-full rounded-full bg-coral/85"
-        style={{ width: `${Math.round(ratio * 100)}%` }}
-      />
-    </span>
-  )
+type PipTone = 'neutral' | 'info' | 'warn' | 'critical'
+
+const PIP_TONE: Record<PipTone, string> = {
+  neutral: 'bg-ink-fg/[0.06] text-ink-fg-1',
+  info: 'bg-ink-fg/[0.06] text-ink-fg-1',
+  warn: 'bg-warn/10 text-warn',
+  critical: 'bg-fail/10 text-fail'
 }
 
-type PipTone = 'neutral' | 'ok' | 'info' | 'warn' | 'critical'
-
-/** 原型 `ui.jsx::Pip size="sm"`（10.5px / 2px 5px / 细描边）的仓库映射：
- *  圆角走仓库 pill 惯例（v3 四档圆角里没有 5px 档）。 */
+/** 贴在名字、字段后面的小标签：只展示，不能点。 */
 export function ContactPip({
   tone = 'neutral',
   icon,
@@ -52,7 +27,7 @@ export function ContactPip({
 }: {
   tone?: PipTone
   icon?: React.ReactNode
-  /** 悬停解释（「框架外」那类需要一句话说清为什么的标记）。 */
+  /** 悬停解释。 */
   title?: string
   children: React.ReactNode
   className?: string
@@ -61,21 +36,8 @@ export function ContactPip({
     <span
       title={title}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-micro leading-4',
-        // 语义调的底/边比例照原型 `ui.jsx::Pip`（底 12% / 边 25%）。
-        tone === 'ok'
-          ? 'border-ok/25 bg-ok/[0.12] text-ok'
-          : tone === 'info'
-            ? 'border-info/25 bg-info/[0.12] text-info'
-            : // WP7 治理台的「合并同人」类型 pip 与工具面的「写（轻）」权限档
-              // （原型 `SUG_META.merge.tone` / `AGENT_TOOLS[].r` 都是 warn）：同一配方换警示色。
-              tone === 'warn'
-              ? 'border-warn/25 bg-warn/[0.12] text-warn'
-              : // WP6 provenance 的「上次更新失败」（原型 `Pip tone="critical"`）：同一
-                // 底 12% / 边 25% 配方换失败色。
-                tone === 'critical'
-                ? 'border-fail/25 bg-fail/[0.12] text-fail'
-                : 'border-ink-border bg-ink-fg/[0.05] text-ink-fg-1',
+        'inline-flex h-5 shrink-0 items-center gap-1 rounded-[var(--r-tag)] px-1.5 text-aux font-normal',
+        PIP_TONE[tone],
         className
       )}
     >
@@ -85,14 +47,11 @@ export function ContactPip({
   )
 }
 
-/** 原型 `cui.jsx::AiMark` :115-122（sparkles + `--c-ai` 字 / 10% 底 / 25% 边）：
- *  标一处「这不是你填的，是 AI 推断的」。radius 跟随 ContactPip 的既定映射
- *  （v3 无 4/5px 档 → pill）。
- *  消费方：档案头的「职务由画像推断」、组织关系区的「从邮件推断」。 */
+/** 标一处「这不是手工填的，是 AI 推断的」。 */
 export function AiMark({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    <span className="inline-flex shrink-0 items-center gap-[3px] rounded-full border border-ai/25 bg-ai/10 px-[5px] py-px text-micro leading-4 text-ai">
-      <Sparkles size={9} aria-hidden />
+    <span className="inline-flex shrink-0 items-center gap-1 text-aux text-ink-fg-2">
+      <SparklesIcon size={12} active={false} aria-hidden />
       {children}
     </span>
   )
@@ -101,20 +60,15 @@ export function AiMark({ children }: { children: React.ReactNode }): React.React
 export function KindPip({ kind }: { kind: ContactKind }): React.ReactElement | null {
   const { t } = useTranslation()
   if (kind === 'person') return null
-  // 原型 `cui.jsx::KindPip`：list = info 调，robot = neutral 调。
-  return (
-    <ContactPip tone={kind === 'list' ? 'info' : 'neutral'}>
-      {t(`contacts.kind.${kind}`)}
-    </ContactPip>
-  )
+  return <ContactPip>{t(`contacts.kind.${kind}`)}</ContactPip>
 }
 
 export function SelfPip(): React.ReactElement {
   const { t } = useTranslation()
-  return <ContactPip tone="ok">{t('contacts.badge.self')}</ContactPip>
+  return <ContactPip>{t('contacts.badge.self')}</ContactPip>
 }
 
-/** 名字后的性别小图标（列表行与档案头共用）。
+/** 名字后的性别小图标。
  *
  *  🔴 未知（null）**不渲染** —— 「没填」不该占一个位置，否则每行都挂一个灰点。
  *  🔴 颜色克制：中性 `text-ink-fg-3`，不给男女配语义色 —— 那会把 SelfPip / KindPip /
@@ -164,14 +118,10 @@ export function OutOfFrameBadge({ value }: { value: unknown }): React.ReactEleme
 
 export function HiddenPip(): React.ReactElement {
   const { t } = useTranslation()
-  return (
-    <ContactPip icon={<EyeOff size={9.5} aria-hidden />}>{t('contacts.badge.hidden')}</ContactPip>
-  )
+  return <ContactPip>{t('contacts.badge.hidden')}</ContactPip>
 }
 
-/** 详情页分区头（原型 `cui.jsx::SecHead`）：图标 + 标题 + 计数 + 一根填满余宽的细线。
- *  `icon` 是 slot 不是名字 —— 调用方自带 size/色（画像卡的「建议值」要 ai 紫、
- *  「人物轨迹」要 ink-fg-2）。 */
+/** 分区标题：标题、数量，右侧放这一区的操作。 */
 export function SecHead({
   icon,
   title,
@@ -186,14 +136,32 @@ export function SecHead({
   className?: string
 }): React.ReactElement {
   return (
-    <div className={cn('mb-2.5 flex items-center gap-2', className)}>
+    <div className={cn('mb-1 flex min-h-7 items-center gap-2', className)}>
       {icon}
-      <h3 className="shrink-0 text-meta font-semibold tracking-[-0.01em] text-ink-fg">{title}</h3>
-      {count !== undefined ? (
-        <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">{count}</span>
-      ) : null}
-      <span aria-hidden className="h-px min-w-4 flex-1 bg-ink-border-soft" />
+      <h3 className="shrink-0 text-aux font-semibold text-ink-fg">
+        {title}
+        {count !== undefined ? <span className="tabular-nums"> · {count}</span> : null}
+      </h3>
+      <span className="min-w-0 flex-1" />
       {right}
+    </div>
+  )
+}
+
+/** 标签在左、内容在右的一行。同一区里标签列等宽。 */
+export function LabeledRow({
+  label,
+  children,
+  className
+}: {
+  label: React.ReactNode
+  children: React.ReactNode
+  className?: string
+}): React.ReactElement {
+  return (
+    <div className={cn('flex gap-3 py-1 text-aux', className)}>
+      <span className="w-20 shrink-0 text-ink-fg-2">{label}</span>
+      <div className="min-w-0 flex-1 text-ink-fg [text-wrap:pretty]">{children}</div>
     </div>
   )
 }
@@ -204,9 +172,9 @@ export function UnsavedMark({ onRetry }: { onRetry: () => void }): React.ReactEl
   return (
     <span role="status" className="flex shrink-0 items-center gap-1.5 text-aux text-warn">
       {t('contacts.detail.unsaved')}
-      <button type="button" onClick={onRetry} className="text-coral hover:opacity-80">
+      <Button type="button" variant="link" onClick={onRetry} className="h-6 px-0">
         {t('common.retry')}
-      </button>
+      </Button>
     </span>
   )
 }
@@ -221,16 +189,16 @@ export function InlineLoadError({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div role="status" className="flex items-center gap-2 py-2 text-meta text-ink-fg-2">
+    <div role="status" className="flex items-center gap-2 py-2 text-aux text-ink-fg-2">
       <span>{text}</span>
-      <button type="button" onClick={onReload} className="text-coral hover:opacity-80">
+      <Button type="button" variant="link" onClick={onReload} className="h-6 px-0">
         {t('common.reload')}
-      </button>
+      </Button>
     </div>
   )
 }
 
-/** 字段行尾的锁 pill（已锁定 / 未锁定，点击切换）。 */
+/** 字段行尾的锁：只有图标，含义在提示和读屏名字里。锁着的深，没锁的浅。 */
 export function LockPill({
   locked,
   onToggle,
@@ -241,24 +209,27 @@ export function LockPill({
   disabled?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
-  const microCls = useCjkMonoSwap('text-micro')
+  const Icon = locked ? LockIcon : LockOpenIcon
   return (
-    <HoverTip asChild text={locked ? t('contacts.detail.lockHint') : t('contacts.detail.editHint')}>
-      <button
+    <HoverTip
+      asChild
+      text={locked ? t('contacts.detail.lockHint') : t('contacts.detail.unlockedHint')}
+    >
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         disabled={disabled}
         onClick={onToggle}
+        aria-pressed={locked}
+        aria-label={t(locked ? 'contacts.detail.locked' : 'contacts.detail.unlocked')}
         className={cn(
-          'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px leading-4 transition-colors',
-          microCls,
-          locked
-            ? 'border-ink-border bg-ink-fg/[0.05] text-ink-fg-1 hover:bg-ink-fg/[0.09]'
-            : 'border-transparent bg-transparent text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg-1'
+          'size-6 shrink-0 px-0 [&_svg]:size-3.5',
+          locked ? 'text-ink-fg-1' : 'text-ink-fg-3'
         )}
       >
-        {locked ? <Lock size={9.5} /> : <LockOpen size={9.5} />}
-        {locked ? t('contacts.detail.locked') : t('contacts.detail.unlocked')}
-      </button>
+        <Icon />
+      </Button>
     </HoverTip>
   )
 }

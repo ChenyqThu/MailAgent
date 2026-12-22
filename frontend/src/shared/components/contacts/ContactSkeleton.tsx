@@ -21,7 +21,12 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@shared/lib/cn'
 
 import { contactRowHeight, type ContactDensity } from './contactListModel'
-import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS, DOSSIER_STATS_CLASS } from './dossierHead'
+import {
+  DOSSIER_AVATAR_SIZE,
+  DOSSIER_BAR_CLASS,
+  DOSSIER_HEAD_CLASS,
+  DOSSIER_STATS_CLASS
+} from './dossierHead'
 
 /** 量不到可视高度时的回落行数（原型固定值）。 */
 const FALLBACK_ROW_COUNT = 8
@@ -40,7 +45,7 @@ const ROW_BAR_WIDTHS: ReadonlyArray<{ name: number; sub: number }> = [
   { name: 92, sub: 134 }
 ]
 
-/** 一根骨架条。圆角固定 4 —— 骨架条不是控件，不占 v3 四档圆角的语义位（原型同款裁量）。 */
+/** 一根骨架条。 */
 export function Bar({
   w,
   h = 10,
@@ -53,21 +58,16 @@ export function Bar({
   return (
     <span
       aria-hidden
-      className={cn('contact-skel shimmer block rounded-[4px]', className)}
+      className={cn('contact-skel shimmer block rounded-[var(--r-small)]', className)}
       style={{ width: w, height: h }}
     />
   )
 }
 
-export function ContactListSkeleton({
-  density
-}: {
-  density: ContactDensity
-}): React.ReactElement {
+export function ContactListSkeleton({ density }: { density: ContactDensity }): React.ReactElement {
   const hostRef = useRef<HTMLDivElement>(null)
   const [rowCount, setRowCount] = useState(FALLBACK_ROW_COUNT)
   const rowHeight = contactRowHeight(density)
-  const monogramSlot = density === 'comfortable' ? 34 : 30
 
   // 形态照 `ComposerToolsMenu` 的量法：layout effect 先量一次，再挂 ResizeObserver 跟着量；
   // happy-dom 没有 ResizeObserver → 只量那一次（回落值仍然可用）。
@@ -101,7 +101,7 @@ export function ContactListSkeleton({
               <span
                 aria-hidden
                 className="contact-skel shimmer block shrink-0 rounded-full"
-                style={{ width: monogramSlot, height: monogramSlot }}
+                style={{ width: 32, height: 32 }}
               />
               <span className="flex min-w-0 flex-1 flex-col gap-[5px]">
                 <Bar w={bars.name} h={11} />
@@ -135,31 +135,27 @@ function TextLine({
   )
 }
 
-export function ContactDetailSkeleton({
-  showBack = false
-}: {
-  showBack?: boolean
-}): React.ReactElement {
+export function ContactDetailSkeleton(): React.ReactElement {
   return (
     <div
       aria-hidden
       className="flex h-full min-h-0 flex-col overflow-hidden"
       data-testid="contact-detail-skeleton"
     >
+      <div className={DOSSIER_BAR_CLASS} />
       {/* 档案头：外壳与三行（姓名 / 组织职务 / 往来统计）的几何都照 ContactDetail 的真实头部。 */}
       <div className={DOSSIER_HEAD_CLASS}>
         <div className="flex items-start gap-3.5">
-          {showBack ? <span className="mt-1.5 size-7 shrink-0" /> : null}
           <span
             aria-hidden
             className="contact-skel shimmer block shrink-0 rounded-full"
             style={{ width: DOSSIER_AVATAR_SIZE, height: DOSSIER_AVATAR_SIZE }}
           />
           <div className="min-w-0 flex-1">
-            <TextLine className="text-[22px] leading-tight">
+            <TextLine className="h-8 text-xl">
               <Bar w={168} h={17} />
             </TextLine>
-            <TextLine className="mt-[5px] text-body">
+            <TextLine className="text-aux">
               <Bar w={232} h={11} className="opacity-70" />
             </TextLine>
             <TextLine className={DOSSIER_STATS_CLASS}>
@@ -171,7 +167,7 @@ export function ContactDetailSkeleton({
       </div>
 
       {/* 正文两段：一段画像摘要（长短不一的行），一段往来账本（等宽行）。 */}
-      <div className="mx-auto min-h-0 w-full max-w-[820px] flex-1 space-y-6 overflow-hidden px-[22px] pt-[18px]">
+      <div className="min-h-0 w-full max-w-[820px] flex-1 space-y-6 overflow-hidden px-6 pt-4">
         <div className="space-y-2.5">
           <span className="flex items-center gap-2">
             <Bar w={64} h={11} />

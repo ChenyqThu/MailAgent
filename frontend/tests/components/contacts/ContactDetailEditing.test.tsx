@@ -194,7 +194,7 @@ describe('手记', () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalled())
 
     show(8)
-    await screen.findByText('李娜', { selector: 'button:not(.flex-1)' })
+    await screen.findByDisplayValue('李娜的手记')
     await act(async () => fail())
     expect((await notesBox()).value).toBe('李娜的手记')
 
@@ -461,7 +461,10 @@ describe('邮箱与锁定（乐观写入）', () => {
     })
   /** 身份信息区的那张邮箱卡（档案头副行也可能显示主邮箱）。 */
   const cardOf = (address: string): HTMLElement =>
-    screen.getAllByText(address).find((el) => el.className.includes('font-mono'))!.parentElement!
+    screen
+      .getAllByText(address)
+      .map((el) => el.closest('div')!)
+      .find((row) => within(row).queryByRole('button', { name: '更多操作' }))!
   const openMenu = (address: string): void => {
     fireEvent.click(within(cardOf(address)).getByRole('button', { name: '更多操作' }))
   }
@@ -590,4 +593,35 @@ test('档案头统计行与加载骨架共用同一套行高', async () => {
     tokens.every((token) => el.classList.contains(token))
   )
   expect(stats?.textContent).toMatch(/往来/)
+})
+
+// 换人：本机几十毫秒就读到，这段时间不闪骨架；上一个人还在画面上，但不能再对 TA 操作。
+describe('切换联系人', () => {
+  test('新档案没到之前留着上一个人且不可操作，单键不生效；到了就换', async () => {
+    const { show } = mount()
+    await notesBox()
+    let arrive!: () => void
+    api.get.mockImplementationOnce(
+      () => new Promise((resolve) => (arrive = () => resolve(server[8])))
+    )
+    show(8)
+    expect(screen.queryByTestId('contact-detail-skeleton')).toBeNull()
+    expect(screen.getByDisplayValue(server[7]!.notes!).closest('[inert]')).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'h' })
+    fireEvent.keyDown(document.body, { key: 'c' })
+    expect(actions.onToggleHidden).not.toHaveBeenCalled()
+    expect(useComposeNewStore.getState().open).toBe(false)
+
+    await act(async () => arrive())
+    expect((await screen.findByDisplayValue('李娜的手记')).closest('[inert]')).toBeNull()
+  })
+
+  test('超过 200ms 还没读到，换成骨架', async () => {
+    const { show } = mount()
+    await notesBox()
+    api.get.mockImplementationOnce(() => new Promise(() => {}))
+    show(8)
+    expect(screen.queryByTestId('contact-detail-skeleton')).toBeNull()
+    expect(await screen.findByTestId('contact-detail-skeleton')).toBeTruthy()
+  })
 })

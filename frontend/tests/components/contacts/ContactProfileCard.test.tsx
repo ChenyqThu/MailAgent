@@ -137,8 +137,8 @@ describe('ContactProfileCard · 纯文本渲染（§8-WP6 验收）', () => {
     })()
 
     expect(screen.getByText(injected)).toBeTruthy()
-    expect(screen.getByText('<script>alert(2)</script>')).toBeTruthy()
-    expect(screen.getByText('**topic**')).toBeTruthy()
+    expect(screen.getByText('<script>alert(2)</script>', { exact: false })).toBeTruthy()
+    expect(screen.getByText('**topic**', { exact: false })).toBeTruthy()
     expect(screen.getByText('<img src=x onerror=alert(3)>')).toBeTruthy()
     expect(screen.getByText('<b>style</b>')).toBeTruthy()
     expect(screen.getByText('<script>alert(4)</script> **evo**')).toBeTruthy()
@@ -516,6 +516,15 @@ describe('ContactProfileCard · provenance 与手动更新', () => {
     expect(screen.queryByText(/null/)).toBeNull()
   })
 
+  test('画像之后又有新邮件：写出新增了多少封，没有就不写', () => {
+    renderCard(profileOf({ profile_mail_count: 100 }), 121)
+    expect(screen.getByText(/此后新增 21 封/)).toBeTruthy()
+
+    cleanup()
+    renderCard(profileOf({ profile_mail_count: 121 }), 121)
+    expect(screen.queryByText(/此后新增/)).toBeNull()
+  })
+
   test('失败态：保留旧画像正文，同时在 provenance 行挂「上次更新失败」', () => {
     renderCard(profileOf({ status: 'failed', profile_status: 'failed' }))
 
@@ -524,22 +533,19 @@ describe('ContactProfileCard · provenance 与手动更新', () => {
     expect(screen.getByText('上次更新失败')).toBeTruthy()
   })
 
-  test('生成中：卡头出 pip、刷新钮换「生成中…」并禁用', () => {
+  test('生成中：说正在生成，刷新按钮禁用', () => {
     renderCard(profileOf({ status: 'running', profile_status: 'running' }))
 
-    expect(screen.getAllByText('生成中…').length).toBeGreaterThan(0)
-    const refreshButton = screen
-      .getAllByRole('button')
-      .find((node) => node.textContent?.includes('生成中…'))
-    expect(refreshButton?.hasAttribute('disabled')).toBe(true)
-    expect(screen.queryByText('立即更新画像')).toBeNull()
+    expect(screen.getByText('生成中…')).toBeTruthy()
+    const refresh = screen.getByRole('button', { name: '立即更新画像' }) as HTMLButtonElement
+    expect(refresh.disabled).toBe(true)
   })
 
   test('「立即更新画像」调 refresh 端点', async () => {
     mockRefresh.mockResolvedValue({ contact_id: 7, status: 'running', started: true })
     renderCard(profileOf())
 
-    fireEvent.click(screen.getByText('立即更新画像'))
+    fireEvent.click(screen.getByRole('button', { name: '立即更新画像' }))
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1))
   })
 
