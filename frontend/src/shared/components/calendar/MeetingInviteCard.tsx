@@ -20,16 +20,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import {
-  CalendarClock,
-  CalendarX2,
-  Clock,
-  ExternalLink,
-  Info,
-  MapPin,
-  User,
-  Users
-} from 'lucide-react'
 
 import { calendarCapabilities } from './lib/capabilities'
 
@@ -46,12 +36,26 @@ import { canRsvpFor, normalizeEmail } from './lib/rsvp'
 import { occurrenceOriginIso } from './lib/occurrence-key'
 import { RsvpButtons } from './RsvpButtons'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import {
+  CalendarClockIcon,
+  CircleAlert,
+  ClockIcon,
+  ExternalLinkIcon,
+  MapPinIcon,
+  UserIcon,
+  UsersIcon
+} from '@shared/components/icons'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
+import { cn } from '@shared/lib/cn'
 import { formatList } from '@shared/lib/formatList'
 import { qk } from '@shared/lib/queryKeys'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
 import type { CalendarEventOccurrence, EmailCalendarLink } from '@shared/api/types'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
+
+import { ActionButton } from '../email/detail/ActionButton'
 
 interface Props {
   internalId: number
@@ -122,6 +126,21 @@ function formatInviteRange(
   if (sameDay) return `${d1}  ${t1} → ${t2}`
   const d2 = `${e.getFullYear()}-${pad(e.getMonth() + 1)}-${pad(e.getDate())}`
   return `${d1} ${t1} → ${d2} ${t2}`
+}
+
+function InfoRow({
+  icon,
+  children
+}: {
+  icon: React.ReactNode
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div className="flex items-start gap-2">
+      <span className="flex h-[1lh] shrink-0 items-center text-ink-fg-2">{icon}</span>
+      <div className="min-w-0 break-words">{children}</div>
+    </div>
+  )
 }
 
 /** 悬停说明：前 3 场的时间和标题，多的只报数。 */
@@ -242,16 +261,12 @@ export function MeetingInviteCard({ internalId, hasInvite }: Props): React.React
     // 还在读、不是会议邮件、读失败但邮件本身不是邀请：都不显示。
     if (linkQ.isPending || !linkQ.isError || !hasInvite) return null
     return (
-      <div className="cal-invite-row text-aux text-ink-fg-3" role="status">
-        <Info size={13} strokeWidth={2} />
+      <div className="flex items-center gap-1.5 text-aux text-ink-fg-1" role="status">
+        <CircleAlert size={14} strokeWidth={2} className="shrink-0 text-fail" />
         <span>{t('calendar.invite.loadFailed', '没读到这封邮件的会议信息')}</span>
-        <button
-          type="button"
-          className="ml-1.5 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
-          onClick={() => void linkQ.refetch()}
-        >
+        <ActionButton onClick={() => void linkQ.refetch()}>
           {t('common.reload', '重新加载')}
-        </button>
+        </ActionButton>
       </div>
     )
   }
@@ -302,106 +317,89 @@ export function MeetingInviteCard({ internalId, hasInvite }: Props): React.React
     void navigate({ to: '/admin/calendar', search: { view: 'today' } })
   }
 
+  const conflictLabel =
+    conflicts === null
+      ? ''
+      : t('calendar.invite.conflictCount', '与 {n} 场日程重叠', { n: conflicts.length })
+
   return (
-    <>
-      <section
-        className="cal-invite"
-        data-cancelled={isCancelled || undefined}
-        aria-label={t('calendar.invite.title', '会议邀请')}
-      >
-        <div className="cal-invite-head">
-          {isCancelled ? (
-            <CalendarX2 size={15} strokeWidth={2} />
-          ) : (
-            <CalendarClock size={15} strokeWidth={2} />
-          )}
-          <span className="cal-invite-title">
-            {isCancelled
-              ? t('calendar.invite.cancelled', '会议已取消')
-              : t('calendar.invite.title', '会议邀请')}
-          </span>
-          {link.is_recurring && (
-            <span className="cal-invite-badge">
-              {t('calendar.invite.recurringBadge', '周期会议')}
+    <section aria-label={t('calendar.invite.title', '会议邀请')} className="-mx-3">
+      <Surface className="space-y-2 px-3 py-2.5 text-aux">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <StatusText
+            tone={isCancelled ? 'fail' : 'neutral'}
+            icon={isCancelled ? undefined : <CalendarClockIcon active={false} />}
+          >
+            <span className={cn('font-medium', !isCancelled && 'text-ink-fg')}>
+              {isCancelled
+                ? t('calendar.invite.cancelled', '会议已取消')
+                : t('calendar.invite.title', '会议邀请')}
             </span>
+          </StatusText>
+          {link.is_recurring && (
+            <StatusText>{t('calendar.invite.recurringBadge', '周期会议')}</StatusText>
           )}
           {link.recurrence_id && (
-            <span className="cal-invite-badge">
-              {t('calendar.invite.exceptionBadge', '本次例外')}
-            </span>
+            <StatusText>{t('calendar.invite.exceptionBadge', '本次例外')}</StatusText>
           )}
           {/* 已拒绝的会不占时间, 日历里也不标冲突。 */}
           {!isCancelled &&
             serverStatus.toUpperCase() !== 'DECLINED' &&
             conflicts !== null &&
             (conflicts.length > 0 ? (
-              <HoverTip portal side="bottom" text={conflictLines(t, conflicts)}>
-                <span
-                  className="cal-invite-chip"
-                  data-tone="warn"
+              <HoverTip portal side="bottom" text={conflictLines(t, conflicts)} className="ml-auto">
+                <StatusText
+                  tone="warn"
                   role="note"
                   tabIndex={0}
-                  aria-label={`${t('calendar.invite.conflictCount', '与 {n} 场日程重叠', {
-                    n: conflicts.length
-                  })}\n${conflictLines(t, conflicts)}`}
+                  aria-label={`${conflictLabel}\n${conflictLines(t, conflicts)}`}
                 >
-                  {t('calendar.invite.conflictCount', '与 {n} 场日程重叠', {
-                    n: conflicts.length
-                  })}
-                </span>
+                  {conflictLabel}
+                </StatusText>
               </HoverTip>
             ) : (
-              <span className="cal-invite-chip" data-tone="ok">
+              <StatusText className="ml-auto">
                 {t('calendar.invite.conflictNone', '无冲突')}
-              </span>
+              </StatusText>
             ))}
         </div>
 
         {(occWindow || event) && (
-          <div className="cal-invite-rows">
+          <div className="space-y-1 text-ink-fg-1">
             {occWindow && (
-              <div className="cal-invite-row">
-                <Clock size={13} strokeWidth={2} />
-                <span className="cal-invite-time">
+              <InfoRow icon={<ClockIcon size={14} active={false} />}>
+                <span className="tabular-nums text-ink-fg">
                   {formatInviteRange(t, occWindow.startIso, occWindow.endIso, occWindow.isAllDay)}
                 </span>
                 {seriesEnded && (
-                  <span className="cal-invite-note">
-                    <Info size={11} strokeWidth={2} />
+                  <span className="ml-3 text-ink-fg-2">
                     {t('calendar.invite.seriesEnded', '系列近期无场次, 显示首次时间')}
                   </span>
                 )}
-              </div>
+              </InfoRow>
             )}
             {event?.location && (
-              <div className="cal-invite-row">
-                <MapPin size={13} strokeWidth={2} />
-                <span className="break-words">{event.location}</span>
-              </div>
+              <InfoRow icon={<MapPinIcon size={14} active={false} />}>{event.location}</InfoRow>
             )}
             {event?.organizer && (
-              <div className="cal-invite-row">
-                <User size={13} strokeWidth={2} />
-                <span className="cal-invite-mono break-all">{normalizeEmail(event.organizer)}</span>
-              </div>
+              <InfoRow icon={<UserIcon size={14} active={false} />}>
+                {normalizeEmail(event.organizer)}
+              </InfoRow>
             )}
             {attNames.length > 0 && (
-              <div className="cal-invite-row">
-                <Users size={13} strokeWidth={2} />
-                <span>
-                  {t('calendar.drawer.attendeeCount', '{n} 人', { n: attNames.length })}
-                  <span className="cal-invite-attnames">
-                    {' · '}
-                    {formatList(attNames.slice(0, 3), i18n.language, 'unit')}
-                    {attNames.length > 3 ? ` +${attNames.length - 3}` : ''}
-                  </span>
+              <InfoRow icon={<UsersIcon size={14} active={false} />}>
+                {t('calendar.drawer.attendeeCount', '{n} 人', { n: attNames.length })}
+                <span className="text-ink-fg-2">
+                  {' · '}
+                  {formatList(attNames.slice(0, 3), i18n.language, 'unit')}
+                  {attNames.length > 3 ? ` +${attNames.length - 3}` : ''}
                 </span>
-              </div>
+              </InfoRow>
             )}
           </div>
         )}
 
-        <div className="cal-invite-foot">
+        <div className="flex flex-wrap items-center gap-2">
           {/* 阶段 3 (#11) — caps.rsvp 门控 (HttpApi eventRsvp 已接通, 两端 true);
               task 07-15 — 叠加 rsvpEligible (空/自身 organizer 不渲染三键) */}
           {!isCancelled && caps.rsvp && rsvpEligible && (
@@ -414,33 +412,22 @@ export function MeetingInviteCard({ internalId, hasInvite }: Props): React.React
                 serverStatus={serverStatus}
                 scope={rsvpScope}
                 disabled={!canRsvp}
-                rowClassName="cal-invite-rsvp"
+                rowClassName="flex max-w-[360px] flex-1 gap-2"
               />
               {rsvpScope === 'series' && canRsvp && (
-                <span className="cal-invite-note">
-                  <Info size={11} strokeWidth={2} />
-                  {t('calendar.drawer.rsvp.labelSeries', '回复整个系列')}
-                </span>
+                <StatusText>{t('calendar.drawer.rsvp.labelSeries', '回复整个系列')}</StatusText>
               )}
               {!(link.in_calendar && event) && (
-                <span className="cal-invite-note">
-                  <Info size={11} strokeWidth={2} />
-                  {t('calendar.invite.notInCalendar', '尚未同步到日历')}
-                </span>
+                <StatusText>{t('calendar.invite.notInCalendar', '尚未同步到日历')}</StatusText>
               )}
             </>
           )}
-          <button
-            type="button"
-            className="link-row cal-linkbtn cal-invite-view"
-            onClick={handleViewInCalendar}
-            title={t('calendar.invite.viewInCalendar', '在日历中查看')}
-          >
+          <ActionButton className="-mr-1 ml-auto" onClick={handleViewInCalendar}>
             {t('calendar.invite.viewInCalendar', '在日历中查看')}
-            <ExternalLink size={11} strokeWidth={2} />
-          </button>
+            <ExternalLinkIcon />
+          </ActionButton>
         </div>
-      </section>
-    </>
+      </Surface>
+    </section>
   )
 }

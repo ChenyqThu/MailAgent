@@ -232,7 +232,7 @@ test('回复邀请后立即撤销 — 绝不发送 iTIP REPLY (数据韧性)', a
 
 test('邮件详情 MeetingInviteCard「在日历中查看」跳日历面 (数据韧性/降级)', async () => {
   // seed 面做不到 (fixture 无 SQLite 注入): 降级为遍历 inbox 前若干邮件找带
-  // email_meeting 映射的会议邮件 (其详情渲染 .cal-invite 会议邀请卡), 命中则测
+  // email_meeting 映射的会议邮件 (其详情渲染会议邀请卡), 命中则测
   // 「在日历中查看」跳转; 找不到就跳过 (dogfood 选中真会议邮件时行使)。
   await setLocale(win, 'zh-CN')
   const list = win.locator('[data-testid="email-list"]')
@@ -243,7 +243,7 @@ test('邮件详情 MeetingInviteCard「在日历中查看」跳日历面 (数据
   const total = await rows.count().catch(() => 0)
   test.skip(total === 0, 'inbox 无邮件 — 数据韧性跳过')
 
-  const invite = win.locator('section.cal-invite[aria-label="会议邀请"]')
+  const invite = win.locator('section[aria-label="会议邀请"]')
   let hit = false
   const budget = Math.min(total, 8)
   for (let i = 0; i < budget; i++) {

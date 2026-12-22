@@ -31,7 +31,7 @@
 // `await expandBar()` first.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 // 桌面端：附件能交给系统应用打开（caps.nativeFiles）。
@@ -242,7 +242,7 @@ function cardTitlesInOrder(): string[] {
 }
 
 async function cardOf(filename: string): Promise<HTMLElement> {
-  return (await screen.findByText(filename)).closest('.group') as HTMLElement
+  return (await screen.findByText(filename)).closest('[data-testid="attachment-card"]') as HTMLElement
 }
 
 // The "Download all" control has no aria-label (its accessible name comes from
@@ -454,14 +454,10 @@ describe('ThreadAttachmentBar — scope + order', () => {
     const mine = await cardOf('active.pdf')
     const old = await cardOf('old.pdf')
 
-    // Marker label rides only the open message's card.
-    expect(screen.getAllByText('This message')).toHaveLength(1)
-    // Accent border only on the open message's card; past card keeps neutral.
-    expect(mine.className).toContain('border-coral')
-    expect(old.className).not.toContain('border-coral')
-    expect(old.className).toContain('border-ink-border')
-    // The past card still labels its own source.
-    expect(screen.getByText(/Bob/)).toBeTruthy()
+    // Marker label rides only the open message's card; the past card labels its own source.
+    expect(within(mine).getByText('This message')).toBeTruthy()
+    expect(within(old).queryByText('This message')).toBeNull()
+    expect(within(old).getByText(/Bob/)).toBeTruthy()
   })
 })
 

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 //
 // 通讯录 WP4 —— PersonChip 两态：
-//   · 在库 = pill 按钮（Monogram + 姓名 + 悬停提示「打开 {name} 的人物页」），点击回调带 id；
-//   · 不在库 = 不可点 <span>（虚线态，title 明说不建占位记录）—— 没有 button 角色。
+//   · 在库 = 小片按钮（头像 + 姓名 + 悬停提示「打开 {name} 的人物页」），点击回调带 id；
+//   · 不在库 = 不可点 <span>（灰字，title 明说不建占位记录）—— 没有 button 角色。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
