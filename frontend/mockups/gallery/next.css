@@ -35,10 +35,21 @@
   --pop-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 32px rgb(0 0 0 / 0.45);
   --popmenu-shadow-elev: 0 0 0 1px rgb(255 255 255 / 0.1), 0 12px 32px rgb(0 0 0 / 0.45);
 
-  /* 严重：玫红 */
+  /* 红只有一种，玫红：严重、出错、删除共用 */
   --c-crit: 250 124 138;
+  --c-fail: var(--c-crit);
+
+  /* 开关关闭时：白色圆钮，滑轨和卡片底对比 3:1 以上 */
+  --switch-track: rgb(110 113 121); /* 推算 */
+  --switch-thumb: rgb(255 255 255);
+
+  /* 整个菜单都没有图标时，行首不留空位 */
+  --popmenu-blank: 0rem;
 
   /* 圆角 */
+  --r-control: 8px;
+  --r-small: 5px; /* 16px 的勾选框用 6 会像单选钮 */
+  --r-float: 12px;
   --r-tag: 6px;
   --r-ctl: 8px;
   --r-row: 8px;
@@ -70,6 +81,8 @@
   --popmenu-shadow-elev: 0 0 0 1px rgb(0 0 0 / 0.07), 0 12px 32px rgb(0 0 0 / 0.18);
 
   --c-crit: 184 28 48;
+
+  --switch-track: rgb(138 140 147); /* 推算 */
 }
 
 /* ── 默认强调色：陶土橙。其余八种不变 ── */

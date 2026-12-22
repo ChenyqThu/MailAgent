@@ -109,6 +109,28 @@
   --r-pop: 14px; /* .glass-pop 浮层 */
   --r-tag: 6px; /* 小标签 (ui/Chip) 和小尺寸的方头像 */
 
+  /* 下面几个平时不定义, 组件里带着现在的取值作后备 (同一类里现在的数值还不统一)。
+   * 定义以后整类一起变:
+   *   --r-control     按钮、输入框、下拉触发框、分段控件、提示
+   *   --r-small       勾选框、键位标签
+   *   --r-float       下拉和气泡 (菜单和弹窗走 --r-pop)
+   *   --switch-track / --switch-thumb   开关关闭时的滑轨和圆钮
+   *   --popmenu-blank 整个菜单都没有图标和勾选时, 行首空位的宽度 */
+
+  /* 字号六档, tailwind 的 text-micro 到 text-subj 读这里。 */
+  --fs-micro: 11px;
+  --lh-micro: 14px;
+  --fs-meta: 12px;
+  --lh-meta: 16px;
+  --fs-aux: 14px;
+  --lh-aux: 20px;
+  --fs-body: 14px;
+  --lh-body: 20px;
+  --fs-lead: 15px;
+  --lh-lead: 22px;
+  --fs-subj: 22px;
+  --lh-subj: 30px;
+
   /* ui/ 新基础组件的变量。 */
   --surface-card: rgb(var(--ink-fg) / 0.045); /* Surface: 内容板上的分组, 叠在任何底色上都比它深一点 */
   /* Avatar: 色相按人算, 这里只管饱和度和亮度 (hsl 的后两段)。 */
@@ -155,6 +177,7 @@
   --c-ok: 152 232 192;
   --c-warn: 252 212 128;
   --c-fail: 252 152 152;
+  --c-danger: var(--c-fail); /* 删除、移除这类操作的按钮和菜单项 */
   --c-info: 184 214 244;
   --c-ai: 224 196 244;
 

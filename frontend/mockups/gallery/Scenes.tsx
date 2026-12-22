@@ -84,14 +84,14 @@ function MailScene(): React.ReactElement {
   const [open, setOpen] = useState('m1')
   const mail = MAILS.find((m) => m.id === open)!
   return (
-    <Board className="grid grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
-      <div className="border-r border-[var(--hairline)] p-1.5">
+    <Board className="grid min-[700px]:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+      <div className="min-w-0 border-[var(--hairline)] p-1.5 max-[699px]:border-b min-[700px]:border-r">
         {MAILS.map((m) => (
           <MailRow key={m.id} mail={m} selected={m.id === open} onOpen={() => setOpen(m.id)} />
         ))}
       </div>
       <div className="min-w-0">
-        <div className="flex h-12 items-center gap-1 border-b border-[var(--hairline)] px-5">
+        <div className="flex h-12 items-center gap-1 border-b border-[var(--hairline)] px-3 min-[700px]:px-5">
           <Button size="sm">
             <CornerUpLeftIcon size={14} />
             回复
@@ -118,7 +118,7 @@ function MailScene(): React.ReactElement {
             ]}
           />
         </div>
-        <div className="max-w-[760px] px-8 py-6">
+        <div className="max-w-[760px] px-5 py-6 min-[700px]:px-8">
           <h3 className="text-xl font-semibold leading-7 text-ink-fg">{mail.subject}</h3>
           <div className="mt-4 flex items-center gap-3">
             <Avatar name={mail.name} id={mail.email} size={36} />

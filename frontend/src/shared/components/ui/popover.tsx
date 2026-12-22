@@ -23,8 +23,7 @@ export const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        // 主题 v3 C8/批 4: 与 select.tsx 同族的菜单/控件档浮层 rounded-md(6) → --r-ctl(8)
-        'relative z-50 min-w-[8rem] overflow-hidden rounded-[var(--r-ctl)]',
+        'relative z-50 min-w-[8rem] overflow-hidden rounded-[var(--r-float,8px)]',
         // 投影走 `.glass-pop` 自带的 --pop-shadow：authored 的 `.glass-pop` 排在
         // `@tailwind utilities` 之后，同特异度源码序胜 —— 再挂 `shadow-[…]` 是死类。
         'glass-pop text-ink-fg',

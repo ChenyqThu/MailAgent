@@ -22,8 +22,9 @@ export function readVars(look: LookName): Vars {
   if (look === 'next') root.dataset.look = 'next'
   else delete root.dataset.look
   const style = getComputedStyle(root)
+  // 没定义的写成 initial：否则「现在」那一栏会继承外面整页的新值，组件用不到自己的后备值。
   const vars = Object.fromEntries(
-    NAMES.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value)
+    NAMES.map((name) => [name, style.getPropertyValue(name).trim() || 'initial'])
   ) as Vars
   if (before) root.dataset.look = before
   else delete root.dataset.look

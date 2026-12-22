@@ -63,7 +63,7 @@ export default {
         'secondary-foreground': 'rgb(var(--ink-fg) / <alpha-value>)',
         accent: 'rgb(var(--ink-4) / <alpha-value>)',
         'accent-foreground': 'rgb(var(--ink-fg) / <alpha-value>)',
-        destructive: 'rgb(var(--c-fail) / <alpha-value>)',
+        destructive: 'rgb(var(--c-danger) / <alpha-value>)',
         'destructive-foreground': 'rgb(var(--c-accent-fg) / <alpha-value>)',
         popover: 'rgb(var(--ink-2) / <alpha-value>)',
         'popover-foreground': 'rgb(var(--ink-fg) / <alpha-value>)',
@@ -109,12 +109,12 @@ export default {
         mono: ['ui-monospace', '"SF Mono"', '"JetBrains Mono"', 'Menlo', 'monospace']
       },
       fontSize: {
-        micro: ['11px', '14px'],
-        meta: ['12px', '16px'],
-        aux: ['14px', '20px'],
-        body: ['14px', '20px'],
-        lead: ['15px', '22px'],
-        subj: ['22px', '30px']
+        micro: ['var(--fs-micro)', 'var(--lh-micro)'],
+        meta: ['var(--fs-meta)', 'var(--lh-meta)'],
+        aux: ['var(--fs-aux)', 'var(--lh-aux)'],
+        body: ['var(--fs-body)', 'var(--lh-body)'],
+        lead: ['var(--fs-lead)', 'var(--lh-lead)'],
+        subj: ['var(--fs-subj)', 'var(--lh-subj)']
       },
       spacing: {
         // 08-27 标签工作区: 36→44 (顶栏 = 左段 + 标签条, 标签高 34 底对齐)。

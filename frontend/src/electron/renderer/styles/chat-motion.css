@@ -239,7 +239,7 @@
   /* 主题 v2 — ink 实底转半透 (玻璃下死色 segment 割裂), 同 .inbox-tabs。 */
   background: rgb(var(--ink-3) / 0.6);
   border: 1px solid var(--hairline-strong);
-  border-radius: 7px;
+  border-radius: var(--r-control, 7px);
   padding: 2px;
   gap: 2px;
 }

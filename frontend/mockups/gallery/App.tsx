@@ -38,7 +38,7 @@ export function App(): React.ReactElement {
   return (
     <>
       <header className="g-bar">
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-6 gap-y-2 px-8 py-2.5">
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 min-[641px]:px-8">
           <nav className="flex gap-4 text-aux text-ink-fg-1">
             {CHAPTERS.map(([id, label]) => (
               <a key={id} href={`#${id}`} className="hover:text-ink-fg">
@@ -46,7 +46,7 @@ export function App(): React.ReactElement {
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex flex-wrap min-[641px]:ml-auto items-center gap-x-5 gap-y-2">
             <div role="radiogroup" aria-label="强调色" className="flex items-center">
               {ACCENTS.map(([id, label]) => (
                 <HoverTip key={id} asChild side="bottom" text={label}>

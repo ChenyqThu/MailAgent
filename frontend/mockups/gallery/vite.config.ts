@@ -10,21 +10,6 @@ import baseConfig from '../../tailwind.config'
 
 const frontend = path.resolve(__dirname, '../..')
 
-// tailwind.config.ts 的字号是写死的，这里换成变量，「新版」才改得动。默认值等于现在的取值。
-const FONT_SIZE = Object.fromEntries(
-  Object.entries({
-    micro: ['11px', '14px'],
-    meta: ['12px', '16px'],
-    aux: ['14px', '20px'],
-    body: ['14px', '20px'],
-    lead: ['15px', '22px'],
-    subj: ['22px', '30px']
-  }).map(([name, [size, line]]) => [
-    name,
-    [`var(--fs-${name}, ${size})`, `var(--lh-${name}, ${line})`]
-  ])
-) as Record<string, [string, string]>
-
 const FORCED = {
   hover: 'hover',
   'focus-visible': 'focus',
@@ -97,11 +82,7 @@ export default defineConfig({
       plugins: [
         tailwind({
           ...baseConfig,
-          content: [path.join(__dirname, '*.tsx'), path.join(frontend, 'src/shared/**/*.{ts,tsx}')],
-          theme: {
-            ...baseConfig.theme,
-            extend: { ...baseConfig.theme.extend, fontSize: FONT_SIZE }
-          }
+          content: [path.join(__dirname, '*.tsx'), path.join(frontend, 'src/shared/**/*.{ts,tsx}')]
         }),
         autoprefixer(),
         forceStates

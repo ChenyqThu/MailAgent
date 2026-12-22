@@ -95,7 +95,7 @@ function Levels({ side }: { side: Side }): React.ReactElement {
   return (
     <Part title="四级底色">
       <div
-        className="grid grid-cols-4 gap-3 rounded-[12px] p-3"
+        className="grid grid-cols-2 gap-3 rounded-[12px] p-3 min-[641px]:grid-cols-4"
         style={{ background: hex(side.shell) }}
       >
         {levels.map(([label, color, style]) => (
@@ -176,8 +176,8 @@ function Priorities({ side }: { side: Side }): React.ReactElement {
 }
 
 function FontSizes({ side }: { side: Side }): React.ReactElement {
-  const aux = side.vars['--fs-aux'] ?? '14px'
-  const title = side.vars['--fs-subj'] ?? '22px'
+  const aux = side.vars['--fs-aux']!
+  const title = side.vars['--fs-subj']!
   const rows: Array<[string, string, string]> = [
     [title, 'text-subj font-semibold', '发布排期需要今天定下来'],
     ['15px', 'text-lead font-medium', '分组标题 Section title'],
