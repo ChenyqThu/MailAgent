@@ -1,7 +1,6 @@
 import {
   Archive,
   Ban,
-  BarChart3,
   Briefcase,
   Calendar,
   CheckCircle2,
@@ -39,7 +38,7 @@ import type { MatterTone } from './matterVocab'
 /**
  * 事项清单的查询模型（设计 v3 `list.jsx` 的 `MATTER_SCOPES` / `QUICK` / `GROUP_MODES` /
  * `SORTS` / `Q0` / `applyList` 在本仓的对应物）。V3-01/03/04/06/13 共用的单源：
- * tab / scope / 快捷条件 / 多选筛选 / 分组 / 排序 全部从这里取，别在组件里再抄一份。
+ * scope / 快捷条件 / 多选筛选 / 分组 / 排序 全部从这里取，别在组件里再抄一份。
  *
  * 🔴 能力边界（为什么筛选/排序是客户端的，什么时候该搬去服务端）：
  * - 列表是**服务端游标分页**的（`GET /matters`，`limit` 硬上限 100，「加载更多事项」取下一页）。
@@ -57,10 +56,7 @@ import type { MatterTone } from './matterVocab'
  * 请求参数（保持形状不变即可）。
  */
 
-// ── tab / scope / 快捷条件 词表 ─────────────────────────────────────────────
-
-export const MATTER_TABS = ['list', 'board'] as const
-export type MatterTab = (typeof MATTER_TABS)[number]
+// ── scope / 快捷条件 词表 ─────────────────────────────────────────────
 
 /** 设计 `list.jsx::MATTER_SCOPES`：把「已完成 / 已归档 / 回收站」从左轨视图降级为范围。
  *  `all`（task 08-14）不在原型里 —— owner dogfood 反馈默认 `open` 与「状态」筛选是 AND，
@@ -136,13 +132,6 @@ export const DEFAULT_MATTER_LIST_QUERY: MatterListQuery = {
 }
 
 // ── 图标表（闸：tests/components/matters/matterDesignIcons.test.ts）──────────
-
-/** 设计 `list.jsx::ModuleTabs` 的两个视图（08-27 波 2 起渲染在二级栏顶部的折叠组，
- *  见 MatterViewNav；通栏 tab 栏已退役）。 */
-export const MATTER_TAB_ICONS: Record<MatterTab, LucideIcon> = {
-  list: Briefcase, // briefcase
-  board: BarChart3 // barchart
-}
 
 /** 设计 `list.jsx::MATTER_SCOPES[*].icon`。`all` 无原型对照（task 08-14 新增）。 */
 export const MATTER_SCOPE_ICONS: Record<MatterScope, LucideIcon> = {
@@ -280,8 +269,8 @@ export function matterQuickFilterTest(
       // 清单行没有 items，条目那一半吃服务端 `next_action` 投影（nextAction 的既有回退链）。
       return matter.status === 'waiting' || nextAction(matter).kind === 'waiting'
     case 'due':
-      // V3-15 —— 单源判据在 `matterDerive.ts::isMatterDueSoon`（7 天内到期含逾期），看板
-      // tile 计数与「临近到期」列表走同一个函数，不在这里另算一份窗口。
+      // V3-15 —— 单源判据在 `matterDerive.ts::isMatterDueSoon`（7 天内到期含逾期），
+      // 清单行上的到期走同一个函数，不在这里另算一份窗口。
       return isMatterDueSoon(matter, context.now)
     case 'p01':
       return matter.priority === 'p0' || matter.priority === 'p1'
@@ -410,6 +399,8 @@ export function relaxViewToShow(
   view: MatterListView,
   context?: MatterQueryContext
 ): MatterListView {
+  // 收集箱固定在清单最上面，任何筛选都挡不住它。
+  if (matter.builtin === 'inbox') return view
   const { query } = view
   const own = matterScopeOf(matter)
   const live = own === 'open' || own === 'done'

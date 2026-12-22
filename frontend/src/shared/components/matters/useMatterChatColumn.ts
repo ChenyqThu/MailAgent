@@ -19,11 +19,11 @@ export const MATTER_WIDE_QUERY = '(min-width: 1180px)'
 
 export type MatterChatPlacement = 'column' | 'overlay'
 
-/** 正在显示某件事项时给出对话栏的摆法；看板和空页面返回 undefined，对话框照常浮着。 */
+/** 正在显示某件事项时给出对话栏的摆法；没有打开事项时返回 undefined，对话框照常浮着。 */
 export function useMatterChatColumn(): MatterChatPlacement | undefined {
   const wide = useMediaQuery(MATTER_WIDE_QUERY)
   const anchor = useDockAnchor()
-  const selected = useMatterWorkspace((state) => state.tab === 'list' && state.selectedId !== null)
+  const selected = useMatterWorkspace((state) => state.selectedId !== null)
   const panelOpen = useMatterWorkspace((state) => state.panel !== null)
   const matterTab = selected && anchor?.kind === 'matter' ? anchor : null
   const shown = matterTab !== null

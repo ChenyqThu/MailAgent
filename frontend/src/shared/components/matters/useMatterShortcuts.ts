@@ -115,24 +115,3 @@ export function useMatterDetailShortcuts({
     enabled: enabled && trashable
   })
 }
-
-// 看板上的信号行。J/K 在这些行之间移动焦点，E/Z/D 处理焦点所在的那一行（同今日页）。
-export const BOARD_SIGNAL_ATTR = 'data-board-signal'
-
-function boardSignalRows(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(`[${BOARD_SIGNAL_ATTR}]`))
-}
-
-/** 看板上焦点在信号行之间上下移动。没有信号行返回 false，按键留给别人。 */
-export function moveBoardSignalFocus(delta: 1 | -1): boolean {
-  const rows = boardSignalRows()
-  if (rows.length === 0) return false
-  const at = rows.findIndex((row) => row.contains(document.activeElement))
-  const next =
-    at < 0
-      ? rows[delta > 0 ? 0 : rows.length - 1]
-      : rows[Math.min(rows.length - 1, Math.max(0, at + delta))]
-  next.querySelector<HTMLElement>('button')?.focus()
-  next.scrollIntoView({ block: 'nearest' })
-  return true
-}

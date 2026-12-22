@@ -6,6 +6,10 @@
     "builtin": {
       "inbox": "Inbox"
     },
+    "inbox": {
+      "openCount": "{count} open",
+      "openFailed": "Couldn't open the inbox"
+    },
     "views": {
       "focus": "Focus",
       "attention": "Attention",
@@ -19,11 +23,6 @@
       "completed": "Completed",
       "archived": "Archived",
       "trash": "Trash"
-    },
-    "moduleTabs": {
-      "list": "Matters",
-      "board": "Today board",
-      "boardBadgeHint": "{attention, plural, one {# matter needs} other {# matters need}} attention · {review, plural, one {# matter has} other {# matters have}} proposals to review"
     },
     "scope": {
       "all": "All",
@@ -130,7 +129,6 @@
       "filtersRelaxed": "Adjusted filters to show “{title}”",
       "restoreFilters": "Restore previous filters",
       "revealSelected": "Relax filters to show it",
-      "healthHint": "Health: {label}",
       "countHint": "Showing {shown} of {total} in “{scope}”",
       "archived": "Archived",
       "trashDays": "Trash · purges in {count} days",
@@ -159,39 +157,13 @@
       "hintSearch": "Try another keyword, or switch to All and search again.",
       "hintSearchAll": "Try another keyword, or look in Archived or Trash."
     },
-    "focus": {
-      "title": "Today needs your judgment",
-      "summary": "{openCount} in progress · {attentionCount} signals need attention · {reviewCount} proposals to review",
-      "attention": "Needs attention",
-      "review": "Has proposals to review",
-      "dueSoon": "Due within 7 days / overdue",
-      "nonext": "Missing next step",
-      "signalCount": "{count, plural, one {# signal} other {# signals}}",
-      "proposalCount": "{count, plural, one {# proposal} other {# proposals}}",
-      "tileHint": {
-        "attn": "Show matters that need attention in the list",
-        "proposal": "Show matters with proposals to review in the list",
-        "due": "Show matters due within 7 days or overdue in the list",
-        "nonext": "Show matters missing a next step in the list"
-      },
-      "reviewSection": "Review · Agent proposals",
-      "changeCount": "{count} changes",
-      "hasField": "Changes matter fields",
-      "sourceCount": "{count} sourced",
-      "attentionSection": "Attention signals",
-      "attentionHint": "Open the matter to handle it",
-      "attentionEmpty": "No signals need attention",
-      "attentionEmptyDetail": "Overdue items, approaching deadlines, failed follow-ups, and health drops will show up here.",
-      "firstRunTitle": "No matters yet",
-      "firstRunHint": "A matter keeps one piece of ongoing work together with its emails, contacts, and files. Open an email and click Matters in the toolbar to turn it into one, or create one directly.",
+    "firstRun": {
+      "title": "No matters yet",
+      "hint": "A matter keeps one piece of ongoing work together with its emails, contacts, and files. Open an email and click Matters in the toolbar to turn it into one, or create one directly.",
       "allArchivedTitle": "No active matters",
       "allArchivedHint": "All your matters are archived. Switch the matter list to the Archived scope to view or unarchive them.",
       "openArchived": "View archived",
-      "archivedUnknownHint": "Couldn't check whether you have archived matters. Reload, or look in Archived directly.",
-      "partial": "{count, plural, one {The board covers only the # loaded matter.} other {The board covers only the # loaded matters.}} There are more to load.",
-      "loadMore": "Load more",
-      "dueSection": "Due soon",
-      "dueEmpty": "Nothing is due within 7 days"
+      "archivedUnknownHint": "Couldn't check whether you have archived matters. Reload, or look in Archived directly."
     },
     "error": {
       "listTitle": "Couldn't load your matters",

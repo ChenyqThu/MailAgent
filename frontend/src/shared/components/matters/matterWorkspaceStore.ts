@@ -1,14 +1,13 @@
-// 事项工作台的**模块级** UI 状态（tab / 选中 / 搜索 / 筛选 / 折叠组）。
+// 事项工作台的**模块级** UI 状态（选中 / 搜索 / 筛选 / 折叠组）。
 //
 // 为什么提升出组件（task 08-20 P0-3）：`MattersWorkspace` 随路由切换整树卸载，本地 useState
-// 每次回来都复位 —— tab 复位 `'board'`、`initialSelectionApplied` 复位 false ⇒ 每次进入都要
-// 先渲染一帧看板、等 `/matters` 回来再由冷启动 effect 翻到清单，这就是「每次进事项页都抖一下」
-// 的来源；顺带搜索词与筛选也一并丢失。放进模块级 store 后，切走再回直接是上次那一屏。
+// 每次回来都复位 —— 选中、搜索词、筛选一起丢，还要等 `/matters` 回来再重新挑一条，
+// 每次进来都抖一下。放进模块级 store 后，切走再回直接是上次那一屏。
 //
 // 🔴 持久化边界：「上次选中的事项」（`matterLastSelected`，冷启动 seed）和分组、排序、方向
 // （`matterDisplayPrefs`）落 localStorage，其余全是**会话级**。store 是运行时权威 —— 选中变化
 // 时顺手写一次 seed，读 seed 只发生在冷启动 effect（且要过一遍「这条现在还可见吗」的判定，
-// 见 MattersWorkspace）。tab / 搜索 / 筛选不持久化是有意的：带着一个筛选重启应用、然后看到
+// 见 MattersWorkspace）。搜索 / 筛选不持久化是有意的：带着一个筛选重启应用、然后看到
 // 一个「空列表」，是 bug 不是特性（同 email-filter 里五条二值轴不持久化的先例）。
 //
 // 形态跟随仓内既有 store（`navigation.ts` 的 `useMatterNavigation`、`@shared/state/*`）：
@@ -27,8 +26,7 @@ import type {
   MatterListView,
   MatterQueryContext,
   MatterQuickFilter,
-  MatterRevealTarget,
-  MatterTab
+  MatterRevealTarget
 } from './matterListQuery'
 import { matterNumericId, matterPublicIdOf } from './matterTabIdentity'
 import { writeLastSelectedMatterId } from './matterLastSelected'
@@ -49,7 +47,6 @@ export interface MatterTaskRef {
 }
 
 export interface MatterWorkspaceState {
-  tab: MatterTab
   query: MatterListQuery
   search: string
   selectedId: string | null
@@ -79,7 +76,6 @@ export interface MatterWorkspaceState {
   /** 对话里正带着的任务。从输入框里去掉标记不会收起左边的任务。 */
   chatTask: MatterTaskRef | null
   dropChatTask(): void
-  setTab(tab: MatterTab): void
   setQuery(query: MatterListQuery): void
   setSearch(search: string): void
   setDialog(dialog: MatterWorkspaceState['dialog']): void
@@ -108,16 +104,14 @@ export interface MatterWorkspaceState {
    */
   selectMatter(publicId: string | null, opts?: { mode?: 'open' | 'replace'; title?: string }): void
   /**
-   * 展示某个具体事项（看板卡片 / 深链 / 新建落点）：切到清单并选中它。筛选或搜索挡住它时只
+   * 展示某个具体事项（深链 / 新建落点）：选中它，并让它在清单里可见。筛选或搜索挡住它时只
    * 放宽挡住的那几项，并返回放宽之前的筛选和搜索词，给调用方做「恢复」；没动过返回 null。
    * `context` 用来判断快捷筛选和搜索命中，不传则这两类一律当作挡住。
    */
   revealMatter(matter: MatterRevealTarget, context?: MatterQueryContext): MatterListView | null
   /** 换回 `revealMatter` 放宽之前的筛选和搜索词。正在查看的事项留着。 */
   restoreView(view: MatterListView): void
-  /** V3-13 —— 看板 tile 的跳转载荷：切到清单 tab 并套用对应快捷筛选预设，范围、其余筛选和搜索
-   *  一并复位，分组、排序、方向保留。tile 上数的是事项（不是信号或提案的条数），活跃事项全部
-   *  加载后与清单里筛出的条数一致。 */
+  /** 只看一种快捷筛选：范围、其余筛选和搜索一并复位，分组、排序、方向保留。 */
   applyQuickFilter(quick: MatterQuickFilter): void
   toggleGroup(key: string): void
   clearCollapsedGroups(): void
@@ -130,7 +124,6 @@ const EMPTY_COLLAPSED: ReadonlySet<string> = new Set<string>()
 
 function initialState(): Pick<
   MatterWorkspaceState,
-  | 'tab'
   | 'query'
   | 'search'
   | 'selectedId'
@@ -146,9 +139,6 @@ function initialState(): Pick<
   | 'chatTask'
 > {
   return {
-    // V3-01 —— 默认落看板（≙ 旧默认 view 'focus'）；有有效的「记住上次选中」记录时，
-    // MattersWorkspace 的冷启动 effect 会把它改成 'list'。
-    tab: 'board',
     query: { ...DEFAULT_MATTER_LIST_QUERY, ...readMatterDisplayPrefs() },
     search: '',
     selectedId: null,
@@ -182,7 +172,6 @@ function forwardMatterSelectToTab(
 
 export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
   ...initialState(),
-  setTab: (tab) => set({ tab }),
   setPanel: (panel) => set({ panel }),
   setOpenTask: (task) => set({ openTask: task, chatTask: task }),
   renameOpenTask: (title) =>
@@ -230,7 +219,7 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
     useMatterWorkspace.getState().selectMatter(publicId)
     // 标签满且全锁定时选不过去，这时也不打开。
     if (useMatterWorkspace.getState().selectedId === publicId) {
-      set({ tab: 'list', agentConfigFor: publicId })
+      set({ agentConfigFor: publicId })
     }
   },
   closeAgentConfig: (publicId) =>
@@ -276,12 +265,11 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
     const view = { query, search }
     const shown = relaxViewToShow(matter, view, context)
     set({
-      tab: 'list',
       ...shown,
       selectedId: matter.public_id,
       revealedId: matter.public_id
     })
-    // 被拒只回滚选中：已经切到清单并放宽的筛选留着（用户意图里「去清单看这件事」的一半已达成）。
+    // 被拒只回滚选中，放宽的筛选留着。
     if (forwardMatterSelectToTab(matter.public_id, { title: matter.title })) {
       writeLastSelectedMatterId(matter.public_id)
     } else {
@@ -292,7 +280,6 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
   restoreView: (view) => set((state) => ({ ...view, revealedId: state.selectedId })),
   applyQuickFilter: (quick) =>
     set(({ query: { group, sort, dir } }) => ({
-      tab: 'list',
       search: '',
       query: { ...DEFAULT_MATTER_LIST_QUERY, quick: [quick], group, sort, dir },
       revealedId: null
@@ -320,7 +307,6 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
 
 // 标签 store → selectedId 的反向投影（事件驱动：只对「激活事项目标变化」动作，
 // 切换范围后收起详情的本地清空不会被无关标签提交翻回来 —— active-email 同款模型）。
-// 顺带切到清单 tab：从标签条激活一件事，落在看板上是看不见它的。
 useTabWorkspace.subscribe((state, prev) => {
   if (usePopoutMode.getState().isPopout) return
   const projected = selectActiveTargetId(state, 'matter')
@@ -329,7 +315,7 @@ useTabWorkspace.subscribe((state, prev) => {
     const publicId = matterPublicIdOf(projected)
     if (publicId !== null && publicId !== useMatterWorkspace.getState().selectedId) {
       writeLastSelectedMatterId(publicId)
-      useMatterWorkspace.setState({ selectedId: publicId, revealedId: publicId, tab: 'list' })
+      useMatterWorkspace.setState({ selectedId: publicId, revealedId: publicId })
     }
     return
   }

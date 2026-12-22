@@ -932,6 +932,12 @@ export interface MatterMutationResult {
   warnings?: string[]
 }
 
+export interface MatterItemsMoveResult extends MatterMutationResult {
+  target: Matter
+  item_ids: number[]
+  removed_dependency_count: number
+}
+
 export interface MatterRun {
   id: number
   matter_id: number

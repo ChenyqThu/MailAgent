@@ -6,6 +6,10 @@
     "builtin": {
       "inbox": "收集箱"
     },
+    "inbox": {
+      "openCount": "{count} 件没做完",
+      "openFailed": "没能打开收集箱"
+    },
     "views": {
       "focus": "聚焦",
       "attention": "需关注",
@@ -19,11 +23,6 @@
       "completed": "已完成",
       "archived": "已归档",
       "trash": "废纸篓"
-    },
-    "moduleTabs": {
-      "list": "事项",
-      "board": "今日看板",
-      "boardBadgeHint": "{attention} 个事项需关注 · {review} 个事项有待审阅的提案"
     },
     "scope": {
       "all": "全部",
@@ -130,7 +129,6 @@
       "filtersRelaxed": "已调整筛选以显示「{title}」",
       "restoreFilters": "恢复原来的筛选",
       "revealSelected": "放宽筛选以显示它",
-      "healthHint": "健康度：{label}",
       "countHint": "「{scope}」共 {total} 个，当前显示 {shown} 个",
       "archived": "已归档",
       "trashDays": "废纸篓 · {count} 天后清除",
@@ -159,39 +157,13 @@
       "hintSearch": "换个关键词，或切到「全部」再搜一次。",
       "hintSearchAll": "换个关键词，或去「已归档」「废纸篓」里找找。"
     },
-    "focus": {
-      "title": "今天需要你的判断",
-      "summary": "{openCount} 个进行中的事项 · {attentionCount} 条需关注信号 · {reviewCount} 份提案待审阅",
-      "attention": "需关注",
-      "review": "有待审阅提案",
-      "dueSoon": "7 天内到期 / 逾期",
-      "nonext": "缺少下一步",
-      "signalCount": "{count} 条信号",
-      "proposalCount": "{count} 份提案",
-      "tileHint": {
-        "attn": "在清单中查看需关注的事项",
-        "proposal": "在清单中查看有待审阅提案的事项",
-        "due": "在清单中查看 7 天内到期或已逾期的事项",
-        "nonext": "在清单中查看缺少下一步的事项"
-      },
-      "reviewSection": "待审阅 · Agent 提案",
-      "changeCount": "{count} 项变化",
-      "hasField": "会修改事项字段",
-      "sourceCount": "{count} 条带来源",
-      "attentionSection": "需关注信号",
-      "attentionHint": "点开事项处理",
-      "attentionEmpty": "没有需关注信号",
-      "attentionEmptyDetail": "出现逾期、临近截止、跟进失败或健康下降时，会在这里提醒你。",
-      "firstRunTitle": "还没有事项",
-      "firstRunHint": "事项把一件持续推进的工作，和相关的邮件、联系人、文件放在一起。打开一封邮件，点工具栏里的「事项」就能把它变成事项；也可以直接新建。",
+    "firstRun": {
+      "title": "还没有事项",
+      "hint": "事项把一件持续推进的工作，和相关的邮件、联系人、文件放在一起。打开一封邮件，点工具栏里的「事项」就能把它变成事项；也可以直接新建。",
       "allArchivedTitle": "没有进行中的事项",
       "allArchivedHint": "事项都已归档，可以在事项列表的「已归档」范围里查看或取消归档。",
       "openArchived": "查看已归档",
-      "archivedUnknownHint": "没能确认是否有已归档的事项。重新加载后再看，或直接去「已归档」里找。",
-      "partial": "看板只统计了已加载的 {count} 个事项，还有更多没有加载。",
-      "loadMore": "加载更多",
-      "dueSection": "临近到期",
-      "dueEmpty": "7 天内没有到期项"
+      "archivedUnknownHint": "没能确认是否有已归档的事项。重新加载后再看，或直接去「已归档」里找。"
     },
     "error": {
       "listTitle": "事项列表没有加载出来",

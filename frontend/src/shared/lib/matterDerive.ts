@@ -11,7 +11,7 @@ import type { TFunction } from 'i18next'
 import { enumLabel } from '@shared/lib/enumLabel'
 
 // 🔴 `MATTER_VIEWS` / `MatterView` / `filterView`（左轨 12 档视图模型）已随 v3 信息架构
-// （V3-01/V3-03）整体退役：视图列收敛成「事项 / 看板」两 tab + 查询模型
+// （V3-01/V3-03）整体退役：视图列收敛成查询模型
 // `matterListQuery.ts`（scope + 快捷条件 + 多选筛选）。archived/trash 不再是客户端谓词 ——
 // 那两类行从未被默认请求取回（服务端默认子句 `deleted_at IS NULL AND archived_at IS NULL`），
 // 现在由 `matterScopeParams` 映射成服务端 `view` 参数。
@@ -31,21 +31,6 @@ export function openAttentionFor(
 ): MatterAttentionSignal[] {
   return [...(attention?.get(matter.public_id) ?? matter.attention_signals ?? [])].filter(
     (signal) => signal.state === 'open'
-  )
-}
-
-/** 看板「需关注」能列出来的信号：开放，且所属事项在手上的活跃列表里。看板列表、tile 计数和
- *  「今日看板」角标都数这一份，数字才不会比列表多。 */
-export function boardAttentionSignals(
-  signals: readonly MatterAttentionSignal[],
-  matters: readonly Matter[]
-): MatterAttentionSignal[] {
-  const liveIds = new Set(matters.filter(isLiveMatter).map((matter) => matter.public_id))
-  return signals.filter(
-    (signal) =>
-      signal.state === 'open' &&
-      signal.matter?.public_id != null &&
-      liveIds.has(signal.matter.public_id)
   )
 }
 
@@ -74,9 +59,8 @@ export function compareMatterRank(
 
 /** 事项有没有一个明确的下一步。
  *
- * 🔴 判定与文案分离：`deriveFocusStats` 的「健康」以前是拿 `nextAction()` 的返回串
- * `.includes('缺少下一步')` 判的 —— 改一下那句措辞（或把它 i18n 化）就会让健康率**静默失效**，
- * 而且没有任何测试会红。语义单源放这里，文案只负责展示。 */
+ * 🔴 判定与文案分离：语义单源放这里，文案只负责展示。别拿 `nextAction()` 的措辞去判断，改一下
+ * 那句话判定就静默失效，而且没有任何测试会红。 */
 export function hasNextAction(
   matter: Matter,
   items: readonly MatterItem[] | null = matter.items ?? null
@@ -115,8 +99,7 @@ const NEXT_ACTION_ITEM_TONES: Record<
  * 🔴 两个数据形态：详情页手里有 `items` ⇒ 就地算；清单行没有（`GET /matters` 不返回
  * items）⇒ 吃服务端投影 `matter.next_action`（canonical =
  * `src/matters/repository.py::list_next_action_summaries`，优先级与下面这段**逐条同表**，
- * 改一处必须改另一处）。少了投影这一路，清单里每一行都会落到「缺少下一步」兜底，Focus
- * 的健康活跃率也跟着一起失真（它与本函数同源）。
+ * 改一处必须改另一处）。少了投影这一路，清单里每一行都会落到「缺少下一步」兜底。
  *
  * `items === null` 才代表「这一层没有条目数据」；显式传 `[]` 是「确实一条都没有」，仍就地算。
  * 老后端不发这个键 ⇒ `undefined` ⇒ 与投影前行为一致（fail-soft，不猜）。 */
@@ -220,9 +203,8 @@ export function matterDueDayDiff(dueAt: number, now: number): number {
   return Math.round((startOfDay(dueAt) - startOfDay(now)) / DAY)
 }
 
-/** 「7 天内到期，含已逾期」的窗口（设计 H3§3）。V3-15 收口：看板 tile 计数 /
- *  看板「临近到期」列表 / 清单 `due` 快捷条件此前各自独立算过一遍窗口（14 天不含逾期 ×2 +
- *  7 天含逾期 ×1），三处必须是同一个谓词的三种消费方式,不是三份实现。 */
+/** 「7 天内到期，含已逾期」的窗口（设计 H3§3）。清单 `due` 快捷条件和清单行上的
+ *  到期共用这一个判据。 */
 export const MATTER_DUE_SOON_WINDOW_DAYS = 7
 
 /** 已完成、已取消的事项不存在「到期」，不算在内。 */
@@ -233,52 +215,4 @@ export function isMatterDueSoon(matter: Matter, now: number): boolean {
     matter.due_at != null &&
     matterDueDayDiff(matter.due_at, now) <= MATTER_DUE_SOON_WINDOW_DAYS
   )
-}
-
-export interface FocusStats {
-  openCount: number
-  /** 需关注信号的条数。 */
-  attentionCount: number
-  /** 有需关注信号的事项数：tile 显示它，跳到清单「需关注」筛出的也是这些事项。 */
-  attentionMatterCount: number
-  /** 待审阅提案的份数。 */
-  reviewCount: number
-  /** 有待审阅提案的事项数，与清单「有待审阅提案」同一单位。 */
-  reviewMatterCount: number
-  dueSoonCount: number
-  /** V3-13：看板第四 tile「缺少下一步」= 未完成事项里 `nextAction().kind==='missing'` 的数量。
-   *  🔴 按 kind 判、不按 icon/文案（上方 hasNextAction 的红旗同款理由）。 */
-  missingNextCount: number
-}
-
-/** Focus 页指标（design-handoff 附录 E + v3 看板 V3-13）：到期窗 = `isMatterDueSoon` 的单源
- *  判据（V3-15 起 7 天含逾期，替代原先的 14 天不含逾期）。住在 lib 而非 MatterFocus.tsx ——
- *  组件文件只能导出组件（react-refresh）。`healthyRate` 字段（V3-13 已被「缺少下一步」tile
- *  换掉、成了纯遗留计算）随 i18n key 一并在 V3-14 删除。 */
-export function deriveFocusStats(
-  matters: readonly Matter[],
-  signals: readonly MatterAttentionSignal[],
-  updates: ReadonlyMap<string, readonly MatterUpdateSummary[]>,
-  now: number
-): FocusStats {
-  const live = matters.filter(isLiveMatter)
-  const open = live.filter((matter) => matter.status !== 'done' && matter.status !== 'canceled')
-  const dueSoonCount = open.filter((matter) => isMatterDueSoon(matter, now)).length
-  const attention = boardAttentionSignals(signals, live)
-  const liveIds = new Set(live.map((matter) => matter.public_id))
-  const pendingByMatter = [...updates.entries()]
-    .filter(([matterId]) => liveIds.has(matterId))
-    .map(([, items]) => items.filter((item) => item.review_status === 'pending').length)
-  return {
-    openCount: open.length,
-    attentionCount: attention.length,
-    attentionMatterCount: new Set(attention.map((signal) => signal.matter?.public_id)).size,
-    reviewCount: [...updates.values()].reduce(
-      (count, items) => count + items.filter((item) => item.review_status === 'pending').length,
-      0
-    ),
-    reviewMatterCount: pendingByMatter.filter((count) => count > 0).length,
-    dueSoonCount,
-    missingNextCount: open.filter((matter) => nextAction(matter).kind === 'missing').length
-  }
 }

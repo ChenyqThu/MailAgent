@@ -8,9 +8,8 @@ import type { MatterTone } from './matterVocab'
 /** 设计 `ui.jsx::Pip`（sm 档）：tone 色 12% 底 + 25% 边 + 同色前景。底与边一律取
  *  `MATTER_TONE_CHIP_CLASS` 单源，不在这里另写一套 alpha。
  *
- *  住在自己的文件里而不是某个页面组件内：清单行（`MatterList`）、聚焦页的临近到期行
- *  （`MatterFocus`）、搜索预览三处要的是**同一颗** StatusChip，抄第二份
- *  就会漂（同一个状态在三个面前长得不一样是最容易被忽略的那类不一致）。 */
+ *  住在自己的文件里而不是某个页面组件内：几处要的是**同一颗** StatusChip，抄第二份就会漂（同一个
+ *  状态在几个面前长得不一样是最容易被忽略的那类不一致）。 */
 export function MatterPip({
   tone,
   icon: Icon,

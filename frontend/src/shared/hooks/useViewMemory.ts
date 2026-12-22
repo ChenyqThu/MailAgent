@@ -1,7 +1,7 @@
 // 切走再切回，滚动位置和键盘焦点还在；第一次打开的对象从顶部开始。
 //
 // 邮件、事项这两种对象标签页把滚动位置存进标签（tab-workspace-bridge，随标签持久化）；
-// 其他视图（如 matters:board）存在本次运行的内存里。焦点只存内存。
+// 其他视图存在本次运行的内存里。焦点只存内存。
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 
@@ -56,7 +56,7 @@ export interface ViewMemoryOptions {
 }
 
 /**
- * routeKey 是视图名（'email'、'matter'，或 'matters:board' 这类），objectKey 是视图里正在看的对象。
+ * routeKey 是视图名（'email'、'matter' 这类），objectKey 是视图里正在看的对象。
  * 把返回的 onScroll 接到滚动容器上：`onScroll={(e) => onScroll(e.currentTarget.scrollTop)}`。
  */
 export function useViewMemory(
