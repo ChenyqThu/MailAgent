@@ -21,7 +21,12 @@ import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { useSearchHistory } from '@shared/state/search-history'
-import { isCommandQuery, type SearchSession, type SearchView } from '@shared/state/search-session'
+import {
+  isCommandQuery,
+  rememberSearch,
+  type SearchSession,
+  type SearchView
+} from '@shared/state/search-session'
 import { openObjectTab } from '@shared/state/tab-workspace-bridge'
 
 import {
@@ -214,11 +219,6 @@ export function SearchSurface({
   )
   const similarPending = q !== text || (similarQuery.isFetching && similarQuery.data == null)
 
-  const pushHistory = useSearchHistory((s) => s.pushHistory)
-  useEffect(() => {
-    if (settled && searching) pushHistory(q)
-  }, [settled, searching, q, pushHistory])
-
   // ── 当前视图有哪些行 ─────────────────────────────
   const recents = useRecentRows()
   const showTimeline = searching && exact && view !== 'ai' && view !== 'similar'
@@ -345,7 +345,8 @@ export function SearchSurface({
       : aside.find((item) => `s:${item.id}` === activeKey))
   const optionId = (key: string): string => `${listId}-${key}`
 
-  const actions = useOpenSearchItem(onLeave)
+  const remember = useCallback((): void => rememberSearch(session), [session])
+  const actions = useOpenSearchItem(remember, onLeave)
   const runAi = useSearchAi(session)
   const canAskAi = searching && caps.localSearchAgent
 

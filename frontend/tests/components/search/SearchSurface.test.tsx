@@ -442,6 +442,76 @@ test('标签页加载出来时弹窗已经开着：不抢弹窗里的焦点', ()
   expect(document.activeElement).toBe(screen.getByLabelText('弹窗'))
 })
 
+describe('最近搜索', () => {
+  const history = (): string[] => useSearchHistory.getState().history
+
+  test('打字途中停顿的查询不记，打开一条结果才记；命令不记', async () => {
+    mount()
+    for (const text of ['预', '预算', '预算表']) {
+      type(text)
+      await waitFor(() => expect(searched().at(-1)).toBe(text))
+      await waitFor(() => expect(rows()).toHaveLength(3))
+    }
+    type('/')
+    type('预算表')
+    expect(history()).toEqual([])
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    press('Enter')
+    await waitFor(() => expect(history()).toEqual(['预算表']))
+  })
+
+  test('预览里的按钮、会话里的单封、右栏的意思相近，打开都算', async () => {
+    const thread = [1, 2].map((id) => ({
+      internal_id: id,
+      who: '王小明',
+      date: '2026-12-18T10:00:00Z',
+      snippet: [{ t: `第 ${id} 封` }]
+    }))
+    data = {
+      items: [mail(1, '预算表 第三版', '2026-12-18T10:00:00Z', { thread, thread_count: 2 })]
+    }
+    h.similar.mockResolvedValue({
+      available: true,
+      items: [mail(9, '费用明细', '2026-10-01T10:00:00Z')]
+    })
+    mount()
+    const ways: Array<[string, () => void]> = [
+      ['甲', () => fireEvent.click(screen.getByRole('button', { name: '打开' }))],
+      [
+        '乙',
+        () => {
+          fireEvent.click(screen.getByRole('button', { name: '展开会话，共 2 封' }))
+          fireEvent.click(screen.getByText('第 2 封'))
+        }
+      ],
+      [
+        '丙',
+        () => {
+          fireEvent.click(screen.getByText('费用明细'))
+          fireEvent.click(screen.getByText('费用明细', { selector: '[aria-selected=true] *' }))
+        }
+      ]
+    ]
+    for (const [text, use] of ways) {
+      type(text)
+      await waitFor(() => expect(searched().at(-1)).toBe(text))
+      await screen.findByText('费用明细')
+      await pause(50)
+      expect(history()).not.toContain(text)
+      use()
+      expect(history()[0]).toBe(text)
+    }
+  })
+
+  test('问 AI 算用过', async () => {
+    mount()
+    type('预算表')
+    press('Enter', { metaKey: true })
+    expect(history()).toEqual(['预算表'])
+    expect(await screen.findByText('结论')).toBeTruthy()
+  })
+})
+
 describe('键盘（U6）', () => {
   test('方向键选择、Tab 切换类型、⌘回车问 AI、Esc 先清空再关闭', async () => {
     mount()

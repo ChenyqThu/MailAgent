@@ -8,6 +8,8 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import type { SearchAgentPhase, SearchHit } from '@shared/api/types'
 import type { SearchKind } from '@shared/api/types/search'
 
+import { useSearchHistory } from './search-history'
+
 export type SearchView = 'all' | SearchKind | 'similar' | 'ai'
 
 export type SearchAi =
@@ -96,8 +98,15 @@ export const usePaletteSearch = createSearchSession()
 /** /search 标签页。 */
 export const useTabSearch = createSearchSession()
 
+/** 记进「最近搜索」。打开了结果、问了 AI、固定到标签页才算用过，打字途中的停顿不算。 */
+export function rememberSearch(session: SearchSession): void {
+  const { query } = session.getState()
+  if (!isCommandQuery(query)) useSearchHistory.getState().pushHistory(query)
+}
+
 /** 把面板里的搜索搬到标签页。 */
 export function pinPaletteSearch(): void {
+  rememberSearch(usePaletteSearch)
   const { query, lastSearch, view, ai } = usePaletteSearch.getState()
   useTabSearch.getState().abortAi()
   useTabSearch.setState(

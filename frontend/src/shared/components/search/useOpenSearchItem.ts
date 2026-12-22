@@ -31,16 +31,23 @@ export interface OpenSearchItem {
   second(item: SearchItem): { label: string; run(): void } | null
 }
 
-/** `before`：真正打开之前先做的事（面板先关掉自己，焦点要交给目标页面）。 */
-export function useOpenSearchItem(before?: () => void): OpenSearchItem {
+/**
+ * `onUse`：用了一条结果，包括不离开搜索的动作（在访达中显示）。
+ * `onLeave`：真正打开之前先做的事（面板先关掉自己，焦点要交给目标页面）。
+ */
+export function useOpenSearchItem(onUse: () => void, onLeave?: () => void): OpenSearchItem {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const router = useRouter()
 
   return useMemo(() => {
+    const before = (): void => {
+      onUse()
+      onLeave?.()
+    }
     const openMail = (internalId: number, mailbox: string | null): void => {
       const view = viewForMailbox(mailbox)
-      before?.()
+      before()
       useEmailFilter.getState().setView(view)
       if (mailbox) useMailbox.getState().setActive(mailbox)
       useActiveEmail.getState().setActive(internalId, { navTarget: true })
@@ -52,7 +59,7 @@ export function useOpenSearchItem(before?: () => void): OpenSearchItem {
           openMail(item.ref.internal_id, item.ref.mailbox)
           return
         case 'teams':
-          before?.()
+          before()
           useTeamsWorkspace.getState().selectConversation(item.ref.conversation_id, {
             title:
               cleanTeamsHumanLabel(item.chat_title || item.who) || t('search.unknownConversation'),
@@ -61,17 +68,17 @@ export function useOpenSearchItem(before?: () => void): OpenSearchItem {
           void navigate({ to: '/teams' })
           return
         case 'matter':
-          before?.()
+          before()
           useMatterNavigation.getState().open(item.ref.public_id)
           void navigate({ to: '/matters' })
           return
         case 'person':
-          before?.()
+          before()
           useContactNavigation.getState().open(item.ref.contact_id)
           void navigate({ to: '/contacts' })
           return
         case 'file':
-          before?.()
+          before()
           navigateToLibraryFile(router, item.ref.file_id)
       }
     }
@@ -99,7 +106,7 @@ export function useOpenSearchItem(before?: () => void): OpenSearchItem {
               ? {
                   label: t('search.second.person'),
                   run: () => {
-                    before?.()
+                    before()
                     openNewCompose(email)
                   }
                 }
@@ -109,6 +116,7 @@ export function useOpenSearchItem(before?: () => void): OpenSearchItem {
             return {
               label: t('search.second.file'),
               run: () => {
+                onUse()
                 void revealLibraryTarget({ kind: 'file', fileId: item.ref.file_id }).then(
                   (result) => {
                     if (!result.ok) toastLibraryFailure(t('library.toast.openFailed'), result, t)
@@ -121,5 +129,5 @@ export function useOpenSearchItem(before?: () => void): OpenSearchItem {
         }
       }
     }
-  }, [before, navigate, router, t])
+  }, [onUse, onLeave, navigate, router, t])
 }

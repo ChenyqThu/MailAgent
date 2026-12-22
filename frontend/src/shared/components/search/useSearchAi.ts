@@ -10,7 +10,7 @@ import { aiSearchErrorCode } from '@shared/components/command/aiSearchError'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { parseSender } from '@shared/lib/mail_parse'
 import { useMailbox } from '@shared/state/mailbox'
-import type { SearchSession } from '@shared/state/search-session'
+import { rememberSearch, type SearchSession } from '@shared/state/search-session'
 import { toastSuccess } from '@shared/state/toast'
 
 export function useSearchAi(session: SearchSession): () => Promise<void> {
@@ -18,6 +18,7 @@ export function useSearchAi(session: SearchSession): () => Promise<void> {
   const api = useMailApi()
   return useCallback(async () => {
     const { query, startAi, updateAi, setQuery } = session.getState()
+    rememberSearch(session)
     const signal = startAi()
     try {
       const res = await runGatewaySearchAgent(api, {

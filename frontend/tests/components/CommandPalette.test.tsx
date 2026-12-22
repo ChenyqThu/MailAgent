@@ -216,6 +216,7 @@ describe('打开和关闭', () => {
     expect(h.openSearchTab).toHaveBeenCalledTimes(1)
     expect(isOpen()).toBe(false)
     expect(useTabSearch.getState()).toMatchObject({ query: '预算', view: 'mail' })
+    expect(useSearchHistory.getState().history).toEqual(['预算'])
   })
 })
 
