@@ -14,13 +14,14 @@
 // S3 W2 — the legacy right-rail AIChatPanel drawer (squeeze column + width
 // tween + resize handle + drawer overlay) is deleted with the legacy runtime;
 // the AI chat surface in the main window is the AssistantChatModal dock
-// (floating / sidebar modes) + its FAB, mounted unconditionally below.
+// (floating / sidebar modes), mounted unconditionally below; 入口是顶栏「问 AI」。
 
 import { useEffect } from 'react'
 import { useSearch } from '@tanstack/react-router'
 
 import { cn } from '@shared/lib/cn'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
+import { useHistoryRestore } from '@shared/navigation/useNavHistory'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
@@ -28,7 +29,6 @@ import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
 import { EmailList } from '../email/EmailList'
 import { EmailDetail } from '../email/EmailDetail'
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
-import { ChatModalFab } from '@shared/assistant/modal/ChatModalFab'
 
 export function InboxLayout(): React.ReactElement {
   const activeId = useActiveEmail((s) => s.activeInternalId)
@@ -50,6 +50,13 @@ export function InboxLayout(): React.ReactElement {
   useEffect(() => {
     if (urlView !== storeView) setView(urlView)
   }, [urlView, storeView, setView])
+  // 后退回来：文件夹跟着地址到位之后，再把当时的筛选放回去（setView 会清掉它们）。
+  useHistoryRestore('mail', ({ view }) => {
+    const filters = view as Partial<ReturnType<typeof useEmailFilter.getState>>
+    if (filters.view !== urlView) return false
+    useEmailFilter.setState(filters)
+    return true
+  })
 
   // Sprint 7 review (opus Nit) — removed local `useShortcut('cmd+k', goSearch)`
   // because `GlobalShortcuts` (mounted in App.tsx) now owns ⌘K → command
@@ -98,10 +105,6 @@ export function InboxLayout(): React.ReactElement {
       {/* Sprint 17 — 旧 Sprint 5 fixed BatchActionBar 移除. floating bar
           (Sprint 12 设计, components/email/BatchActionBar.tsx) 由 EmailList
           portal 到 document.body, 不再需要在 chrome 这层 mount. */}
-      {/* assistant-modal — 正文右下 FAB 入口（最小化态，portal 到 body）。⚠️ dock 本体只在 master-detail
-          行内渲染（见上），sidebar 才能挤压正文；这里**不再**第二次挂 AssistantChatModal——之前
-          重复挂载导致两个 dock + 两个 useGeneralChat，底部那个挂在 flex-col 根上撑满宽度把列表/正文顶没。 */}
-      <ChatModalFab />
     </>
   )
 }

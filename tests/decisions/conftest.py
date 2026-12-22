@@ -272,6 +272,28 @@ class World:
             },
         )
 
+    def item_draft(self, matter_id: int, item_id: int, **columns: Any) -> int:
+        return self._insert(
+            self.sync_db,
+            "matter_item_draft",
+            {
+                "matter_id": matter_id,
+                "item_id": item_id,
+                "channel": "email",
+                "source_ref": "email:42",
+                "source_sender": "Amy",
+                "source_excerpt": "周三能给报价吗？",
+                "to_json": '["amy@example.test"]',
+                "cc_json": '["cc@example.test"]',
+                "subject": "Re: 报价",
+                "body": "可以，周三见。",
+                "state": "ready",
+                "created_at": NOW_MS - HOUR_MS,
+                "updated_at": NOW_MS - HOUR_MS,
+                **columns,
+            },
+        )
+
     def agent(self, agent_id: str, title: Optional[str]) -> None:
         self._insert(
             self.sync_db,

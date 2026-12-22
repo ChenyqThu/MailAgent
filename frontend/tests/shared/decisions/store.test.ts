@@ -240,36 +240,7 @@ describe('放一边', () => {
 })
 
 describe('对外动作', () => {
-  test('第一次按下只进入待确认，armMs 内不确认就退回，什么都不发', () => {
-    const actions = makeActions()
-    const { deck, clock, events } = makeDeck([sendCard('s')], actions)
-    deck.primary({ via: 'key' })
-    expect(deck.getState().armed).toEqual({ key: deck.getState().queue[0]!.key, optionId: 'send' })
-    expect(deck.getState().notice).toMatchObject({
-      code: 'armed',
-      params: { count: 1, channel: 'email', to: '林若溪' }
-    })
-    clock.advance(3999)
-    expect(deck.getState().armed).not.toBeNull()
-    clock.advance(1)
-    expect(deck.getState().armed).toBeNull()
-    expect(deck.getState().notice).toMatchObject({
-      code: 'disarmed',
-      params: { reason: 'timeout' }
-    })
-    expect(events.map((e) => e.type)).toEqual(['arm', 'disarm'])
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-  })
-
-  test('Esc 退出待确认', () => {
-    const { deck } = makeDeck([sendCard('s')], makeActions())
-    deck.choose('send')
-    deck.escape()
-    expect(deck.getState().armed).toBeNull()
-    expect(deck.getState().notice).toMatchObject({ code: 'disarmed', params: { reason: 'esc' } })
-  })
-
-  test('确认后立即调用 confirmOutbound，带改过的草稿；倒数只用于显示，到零也不由牌堆发出', async () => {
+  test('按一次就调用 confirmOutbound，带改过的草稿；倒数只用于显示，到零也不由牌堆发出', async () => {
     const actions = makeActions()
     let report: Report = () => undefined
     actions.confirmOutbound.mockImplementationOnce(async (_card, _choice, r) => {
@@ -279,8 +250,6 @@ describe('对外动作', () => {
     const { deck, clock, events } = makeDeck([sendCard('s'), card('b')], actions)
     const key = deck.getState().queue[0]!.key
     deck.setDraftBody(key, 's-d1', '改过的正文')
-    deck.choose('send', { via: 'click' })
-    clock.advance(TIMING.armSettleMs)
     deck.choose('send', { via: 'click' })
     expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
     expect(actions.confirmOutbound.mock.calls[0]![1]).toEqual({
@@ -297,7 +266,11 @@ describe('对外动作', () => {
       leftMs: 5000,
       receipt: 'r-1'
     })
-    expect(deck.getState().notice).toMatchObject({ code: 'queued', params: { seconds: 5 } })
+    expect(deck.getState().notice).toMatchObject({
+      code: 'queued',
+      tone: 'info',
+      params: { seconds: 5 }
+    })
     clock.advance(2000)
     expect(deck.getState().pending[0]!.leftMs).toBe(3000)
     clock.advance(10_000)
@@ -308,7 +281,7 @@ describe('对外动作', () => {
     report({ type: 'sent' })
     expect(deck.getState().pending[0]).toMatchObject({ phase: 'sent', sent: ['s-d1'] })
     expect(deck.getState().notice).toMatchObject({ code: 'sent', params: { count: 1 } })
-    expect(events.map((e) => e.type)).toEqual(['arm', 'queue', 'commit', 'settled', 'send', 'sent'])
+    expect(events.map((e) => e.type)).toEqual(['queue', 'commit', 'settled', 'send', 'sent'])
 
     deck.undo()
     expect(actions.undo).not.toHaveBeenCalled()
@@ -324,9 +297,7 @@ describe('对外动作', () => {
     const actions = makeActions()
     const undoResult = deferred<DecisionResult>()
     actions.undo.mockReturnValueOnce(undoResult.promise)
-    const { deck, clock } = makeDeck([sendCard('s'), card('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([sendCard('s'), card('b')], actions)
     deck.primary()
     await flush()
     deck.undo()
@@ -346,9 +317,7 @@ describe('对外动作', () => {
       report = r
       return { status: 'ok', undoMs: 5000, receipt: 'r-b' }
     })
-    const { deck, events, clock } = makeDeck([batchCard('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck, events } = makeDeck([batchCard('b')], actions)
     deck.primary()
     await flush()
     report({ type: 'sending', draftId: 'd-fang', index: 1, total: 3 })
@@ -378,9 +347,7 @@ describe('对外动作', () => {
       report = r
       return { status: 'ok', undoMs: 5000 }
     })
-    const { deck, clock } = makeDeck([batchCard('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([batchCard('b')], actions)
     deck.primary()
     await flush()
     report({ type: 'sending', draftId: 'd-fang', index: 1, total: 3 })
@@ -394,8 +361,6 @@ describe('对外动作', () => {
     actions.confirmOutbound.mockResolvedValueOnce({ status: 'failed' })
     const { deck, clock } = makeDeck([sendCard('s')], actions)
     deck.primary()
-    clock.advance(TIMING.armSettleMs)
-    deck.primary()
     await flush()
     expect(ids(deck)).toEqual(['s'])
     expect(deck.getState().notice?.code).toBe('failed')
@@ -405,8 +370,7 @@ describe('对外动作', () => {
       report = r
       return { status: 'ok', undoMs: 5000 }
     })
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    clock.advance(TIMING.frontGuardMs)
     deck.primary()
     await flush()
     report({ type: 'failed', message: 'SMTP 拒收' })
@@ -424,14 +388,13 @@ describe('对外动作', () => {
     deck.primary()
     deck.choose('send-all')
     deck.choose('one-by-one')
-    expect(deck.getState().armed).toBeNull()
     expect(deck.getState().expanded).toEqual({})
     deck.next()
     deck.choose('edit-send')
     expect(deck.getState().editing).toBeNull()
     deck.edit()
     expect(deck.getState().editing?.mode).toBe('note')
-    expect(events.filter((e) => e.type === 'arm' || e.type === 'press')).toEqual([])
+    expect(events.filter((e) => e.type === 'queue' || e.type === 'press')).toEqual([])
     expect(exitCalls(actions)).toBe(0)
   })
 })
@@ -483,9 +446,7 @@ describe('出口异步返回和用户操作交错', () => {
     const actions = makeActions()
     const confirm = deferred<DecisionResult>()
     actions.confirmOutbound.mockReturnValueOnce(confirm.promise)
-    const { deck, clock } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([sendCard('s')], actions)
     deck.primary()
     deck.undo()
     expect(actions.undo).not.toHaveBeenCalled()
@@ -500,9 +461,7 @@ describe('出口异步返回和用户操作交错', () => {
     const actions = makeActions()
     const confirm = deferred<DecisionResult>()
     actions.confirmOutbound.mockReturnValueOnce(confirm.promise)
-    const { deck, clock } = makeDeck([batchCard('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([batchCard('b')], actions)
     deck.primary()
     deck.stopRest(deck.getState().pending[0]!.id)
     confirm.resolve({ status: 'ok', undoMs: 5000, receipt: 'r' })
@@ -515,9 +474,7 @@ describe('出口异步返回和用户操作交错', () => {
     const actions = makeActions()
     const confirm = deferred<DecisionResult>()
     actions.confirmOutbound.mockReturnValueOnce(confirm.promise)
-    const { deck, clock } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([sendCard('s')], actions)
     deck.primary()
     deck.undo()
     confirm.resolve(OK)
@@ -537,9 +494,7 @@ describe('出口异步返回和用户操作交错', () => {
       report = r
       return confirm.promise
     })
-    const { deck, clock } = makeDeck([batchCard('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([batchCard('b')], actions)
     deck.primary()
     deck.undo()
     expect(actions.stopRest).not.toHaveBeenCalled()
@@ -564,9 +519,7 @@ describe('出口异步返回和用户操作交错', () => {
       report = r
       return confirm.promise
     })
-    const { deck, clock } = makeDeck([batchCard('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([batchCard('b')], actions)
     deck.primary()
     deck.undo()
     report({ type: 'sending', draftId: 'd-fang', index: 1, total: 3 })
@@ -594,10 +547,8 @@ describe('出口异步返回和用户操作交错', () => {
       stale: { reason: '有新消息', basis: '林若溪又来了一封' },
       options: [opt('rejudge', 'rejudge'), opt('yes', 'commit')]
     })
-    const { deck, events, clock } = makeDeck([card('a'), sendCard('s'), stale, card('q')], actions)
+    const { deck, events } = makeDeck([card('a'), sendCard('s'), stale, card('q')], actions)
     deck.choose('yes')
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
     deck.primary()
     deck.primary()
     deck.ask()
@@ -819,21 +770,22 @@ describe('逐项选择、逐封查看、改草稿', () => {
     expect(exitCalls(actions)).toBe(0)
   })
 
-  test('编辑后发送：进入改草稿，待确认时保留改草稿', () => {
-    const { deck } = makeDeck([sendCard('s')], makeActions())
+  test('编辑后发送：进入改草稿，按「发送」直接发，带上改过的正文', () => {
+    const actions = makeActions()
+    const { deck } = makeDeck([sendCard('s')], actions)
     deck.choose('edit-send')
     expect(deck.getState().editing?.mode).toBe('draft')
+    deck.setDraftBody(deck.getState().queue[0]!.key, 's-d1', '改过的正文')
     deck.choose('send')
-    expect(deck.getState().armed).not.toBeNull()
-    expect(deck.getState().editing?.mode).toBe('draft')
+    expect(actions.confirmOutbound.mock.calls[0]![1].draftBodies).toEqual({ 's-d1': '改过的正文' })
+    expect(deck.getState().editing).toBeNull()
   })
 
   test('撤销条只列对外动作', async () => {
     const actions = makeActions()
     const { deck, clock } = makeDeck([card('a'), sendCard('s')], actions)
     deck.choose('yes')
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    clock.advance(TIMING.frontGuardMs)
     deck.primary()
     await flush()
     expect(deck.getState().pending).toHaveLength(2)
@@ -878,9 +830,7 @@ describe('能力缺失和选择器', () => {
       report = r
       return { status: 'ok', undoMs: 5000 }
     })
-    const { deck, clock } = makeDeck([batchCard('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([batchCard('b')], actions)
     deck.primary()
     await flush()
     report({ type: 'sending', draftId: 'd-fang', index: 1, total: 3 })

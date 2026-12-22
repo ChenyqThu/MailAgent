@@ -4,7 +4,7 @@
 // forcing the user into a 4-column layout at 1280px (240 + 340 + flex + 360
 // → detail pane squeezed under 320px after gutters).
 //
-// After: panel is closed by default. Users open it via ⌘J or the FAB. Same
+// After: panel is closed by default. Users open it via 问 AI in the title bar or ⌘J. Same
 // pattern as keyboard-help.ts / command-palette.ts — zustand store with
 // module-level helpers for non-React callers.
 
@@ -43,7 +43,7 @@ interface AIChatPanelStore {
   toggle(): void
 
   // assistant-modal (新大版本) — three-mode AI chat modal, ORTHOGONAL to `visible` (visible = expanded
-  // vs minimised-to-FAB). `mode` is the cached dock mode (floating/sidebar, persisted in localStorage);
+  // vs minimised). `mode` is the cached dock mode (floating/sidebar, persisted in localStorage);
   // fullscreen is an action that navigates to the agent view (parks `pendingAgentSessionId` for
   // AgentViewLayout to consume).
   mode: AssistantMode
@@ -96,7 +96,7 @@ interface AIChatPanelStore {
   ): void
   consumeChatPrompt(nonce: number): void
 
-  // 09-02 —— 对象标签 ↔ dock 会话绑定。FAB 打开 dock 时按激活标签的绑定递一条请求：
+  // 09-02 —— 对象标签 ↔ dock 会话绑定。「问 AI」打开 dock 时按激活标签的绑定递一条请求：
   // `sessionId` 非空 = 回到该标签绑定的会话；null = 这个标签还没绑 → 开新会话。
   // 一次性，由 AssistantChatModal 消费（它才持有 useGeneralChat）。`nonce` 让同一标签连点两次各算一次。
   pendingTabSession: { sessionId: number | null; nonce: number } | null
@@ -216,29 +216,18 @@ export const useAIChatPanel = create<AIChatPanelStore>((set, get) => ({
   }
 }))
 
-// ── assistant-modal (新大版本) — non-React entry points for the FAB / shortcuts / fullscreen jump ──
-/** Open (expand) the AI chat modal in its cached dock mode. Called by the FAB
- *  (⌘J goes through toggleChatModal below). */
+// ── assistant-modal (新大版本) — non-React entry points for the title bar / shortcuts / fullscreen jump ──
+/** Open (expand) the AI chat modal in its cached dock mode, with no matter or
+ *  Teams conversation attached. */
 export function openChatModal(): void {
   const state = useAIChatPanel.getState()
   state.clearMatterChat()
   state.clearTeamsChat()
   state.openChatModal()
 }
-/** Minimise the modal back to the FAB (keeps the cached mode; next open restores it). */
+/** Minimise the modal (keeps the cached mode; next open restores it). */
 export function hideChatModal(): void {
   useAIChatPanel.getState().hideChatModal()
-}
-/** ⌘J — 开关 dock：展开中则收回 FAB，否则按缓存的 dock mode 展开。
- *
- *  语义完全复用上面两个入口（开的那支照旧走 clearMatterChat —— ⌘J 是「通用」唤出，
- *  不继承上一次的事项身份）；关的那支只翻 visible，缓存的 dock mode 与会话内容都不动。 */
-export function toggleChatModal(): void {
-  if (useAIChatPanel.getState().visible) {
-    hideChatModal()
-  } else {
-    openChatModal()
-  }
 }
 /** fullscreen jump — park the session id for AgentViewLayout to select on mount; the caller does the
  *  router navigate + hideChatModal(). */

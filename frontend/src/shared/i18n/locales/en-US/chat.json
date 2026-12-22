@@ -8,10 +8,6 @@
       "newChat": "New chat",
       "missing": "This conversation no longer exists"
     },
-    "fab": {
-      "label": "Chat about this page",
-      "teamsLabel": "Chat about this Teams thread"
-    },
     "modal": {
       "title": "AI chat",
       "newChat": "New AI chat",
@@ -22,7 +18,7 @@
       "modeSidebar": "Sidebar",
       "modeFullscreen": "Fullscreen",
       "modePopout": "Open in a separate window",
-      "collapse": "Collapse to button",
+      "collapse": "Hide sidebar",
       "history": "Chat history",
       "removeContext": "Remove email context",
       "removeTeamsContext": "Remove Teams conversation context",

@@ -10,7 +10,7 @@ test('list', async ({ app }) => {
   await app.open('teams')
   await app.capture('list', { narrow: true })
   await app.pop('channels', page.getByRole('button', { name: '频道管理' }))
-  await app.click(page.getByRole('button', { name: '关闭' }))
+  await app.click(page.getByRole('button', { name: '关闭', exact: true }))
   await app.dismiss()
   await app.click(page.getByRole('tab', { name: '待处理' }))
   await app.capture('filter-attention')

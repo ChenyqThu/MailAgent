@@ -1,4 +1,4 @@
-// 牌堆的按键：J / K 切换，数字键选项，Enter 推荐项，E 改一下，S 放一边，Z 撤销，Esc 退出待确认。
+// 牌堆的按键：J / K 切换，数字键选项，Enter 推荐项，E 改一下，S 放一边，Z 撤销，Esc 退出编辑。
 // 牌堆和事项页任务里的决定区共用。
 
 import { useCallback } from 'react'

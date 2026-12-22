@@ -27,6 +27,7 @@ import { canOpenDetachedWindow, useDetachedMode } from '@shared/state/detached-m
 import { useTeamsWorkspace } from '@shared/state/teams'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
 import { resolveStaticNavGate } from '@shared/navigation/useNavGates'
+import { useHistoryPage } from '@shared/navigation/useNavHistory'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -1411,6 +1412,19 @@ export function ReportsPage(): React.ReactElement {
   useMainBreadcrumb(
     'reports',
     selected === null ? t(`agents.cadence.${filter}`) : reportName(selected)
+  )
+
+  useHistoryPage(
+    'reports',
+    {
+      item: selectedId,
+      title: selected === null ? null : reportName(selected),
+      // 地址里没点名时显示的是列表第一份，来了新报告会自己换。
+      auto: pickedId === undefined,
+      pending: isLoading,
+      view: filter
+    },
+    (_item, saved) => setFilter(saved)
   )
 
   const ctx: RenderCtx = useMemo(

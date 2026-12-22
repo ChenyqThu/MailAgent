@@ -186,6 +186,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_ImCredentialData_: SuccessEnvelopeImCredentialData
   SuccessEnvelope_ImPairData_: SuccessEnvelopeImPairData
   SuccessEnvelope_ImStatusData_: SuccessEnvelopeImStatusData
+  SuccessEnvelope_ItemDraftData_: SuccessEnvelopeItemDraftData
   SuccessEnvelope_JobDetailData_: SuccessEnvelopeJobDetailData
   SuccessEnvelope_JobEnqueueData_: SuccessEnvelopeJobEnqueueData
   SuccessEnvelope_KosStatsData_: SuccessEnvelopeKosStatsData
@@ -3641,7 +3642,7 @@ export interface DecisionListData {
 }
 export interface DecisionItemDto {
   id: string
-  kind: 'review' | 'reminder' | 'answer' | 'approve' | 'start' | 'close'
+  kind: 'review' | 'reminder' | 'answer' | 'approve' | 'start' | 'close' | 'send'
   bucket: 'waiting' | 'expired'
   urgency: 'critical' | 'warn' | 'info'
   waiting_since_ms: number
@@ -3667,6 +3668,7 @@ export interface DecisionItemDto {
   approve: DecisionApproveDto | null
   start: DecisionStartDto | null
   close: DecisionCloseDto | null
+  send: DecisionSendDto | null
   [k: string]: unknown
 }
 export interface DecisionMatterRefDto {
@@ -3691,6 +3693,7 @@ export interface DecisionAnswerViaDto {
     | 'approval_session'
     | 'matter_suggestion'
     | 'matter_item_closure'
+    | 'matter_item_draft'
   matter_public_id: string | null
   update_id: number | null
   signal_id: number | null
@@ -3698,6 +3701,7 @@ export interface DecisionAnswerViaDto {
   session_id: number | null
   expected_version: number | null
   suggestion_id: number | null
+  draft_id: number | null
   [k: string]: unknown
 }
 export interface DecisionSourceRefDto {
@@ -3708,6 +3712,7 @@ export interface DecisionSourceRefDto {
     | 'async_jobs'
     | 'ai_chat_sessions'
     | 'matter_suggestion'
+    | 'matter_item_draft'
   row_id: number
   [k: string]: unknown
 }
@@ -3824,8 +3829,32 @@ export interface DecisionCloseItemDto {
   seen_at_ms: number
   [k: string]: unknown
 }
+/**
+ * 助手写好、等用户按发送的回信。``body`` 来自模型，``source_sender``、``source_excerpt``、
+ * ``conversation_name`` 来自原消息，前端都只按纯文本显示。
+ *
+ * ``to``、``cc``、``subject`` 只有邮件有；Teams 发回 ``conversation_name`` 那个会话。
+ * ``error_code`` 有值是上一次没发成。
+ */
+export interface DecisionSendDto {
+  draft_id: number
+  item_id: number
+  item_title: string
+  channel: 'email' | 'teams'
+  to: string[]
+  cc: string[]
+  subject: string | null
+  conversation_name: string | null
+  body: string
+  source_ref: string
+  source_sender: string | null
+  source_excerpt: string | null
+  error_code: string | null
+  error_message: string | null
+  [k: string]: unknown
+}
 export interface DecisionSourceStatusDto {
-  source: 'proposal' | 'attention' | 'dispatch' | 'agent_run' | 'chat_session' | 'suggestion' | 'closure'
+  source: 'proposal' | 'attention' | 'dispatch' | 'agent_run' | 'chat_session' | 'suggestion' | 'closure' | 'item_draft'
   status: 'ok' | 'failed' | 'disabled'
   error_code: 'E_SOURCE_READ_FAILED' | null
   truncated: boolean
@@ -4462,6 +4491,24 @@ export interface ImStatusData {
   credential_updated_at?: number | null
   pair_code_pending: boolean
   pair_code_expires_at: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeItemDraftData {
+  status?: 'success'
+  schema_version?: number
+  data: ItemDraftData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ItemDraftData {
+  id: number
+  state: 'ready' | 'sending' | 'sent' | 'dropped' | 'stale'
+  error_code: string | null
+  error_message: string | null
+  undo_ms?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeJobDetailData {

@@ -1,6 +1,6 @@
 """把行动项移到另一个事项，包括收集箱。
 
-行动项自己带着的东西跟着走：子任务、派发、步骤、计划、费用、派发交付的提案、提醒。历史事件
+行动项自己带着的东西跟着走：子任务、派发、步骤、计划、费用、派发交付的提案、写好的回信、提醒。历史事件
 留在原事项，两边各记一条「移出」「移入」。前置依赖只在同一个事项里成立，所以一头移走、一头
 留下的依赖要去掉。
 
@@ -356,7 +356,8 @@ def _move_owned_rows(conn: sqlite3.Connection, ids: Sequence[int], target_id: in
     conn.execute(
         f"UPDATE matter_suggestion SET started_matter_id=? WHERE started_item_id IN ({marks})", args
     )
-    conn.execute(f"UPDATE matter_item_dispatch SET matter_id=? WHERE item_id IN ({marks})", args)
+    for table in ("matter_item_draft", "matter_item_dispatch"):
+        conn.execute(f"UPDATE {table} SET matter_id=? WHERE item_id IN ({marks})", args)
 
 
 def _detach_dependencies(

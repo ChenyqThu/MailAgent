@@ -20,7 +20,7 @@
 import { cloneElement, isValidElement, useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { ChevronsLeft, ExternalLink, MessageSquarePlus } from 'lucide-react'
+import { ExternalLink, MessageSquarePlus } from 'lucide-react'
 
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
@@ -139,8 +139,6 @@ export interface DomainPanelProps {
   /** 条目点击 —— 与 IconRail 的格点击共用 Sidebar 里的同一个 handler。 */
   onEntryClick(entry: NavEntry): void
   onEntryHover(entry: NavEntry): void
-  /** 域头右侧的收起钮；不传 = 不渲染（peek 变体 / 抽屉态）。 */
-  onCollapse?: () => void
   /** peek 变体（折叠态浮层里的那份）。 */
   peek?: boolean
   /** 内层定宽（该域记忆值 px）；过渡期间内容不随外层挤压。peek 变体不用。 */
@@ -152,7 +150,6 @@ export function DomainPanel({
   entries,
   onEntryClick,
   onEntryHover,
-  onCollapse,
   peek = false,
   innerWidth
 }: DomainPanelProps): React.ReactElement {
@@ -225,25 +222,12 @@ export function DomainPanel({
         className="nav-panel-inner"
         style={!peek && innerWidth !== undefined ? { width: innerWidth } : undefined}
       >
-        {/* ── 41px 域头 · 域名 + 收起钮 ───────────────────────────────────
+        {/* ── 41px 域头 · 域名 ────────────────────────────────────────
             与 rail 头 / 右侧内容区顶栏 (height 41) 的分割线共线（画布修正版基线）。 */}
         <div className="nav-panel-header gap-1.5">
           <span className="flex-1 min-w-0 text-[13px] font-semibold text-ink-fg truncate">
             {domainLabel}
           </span>
-          {onCollapse !== undefined && !peek && (
-            <HoverTip asChild side="bottom" text={t('nav.collapse')} shortcut="navToggle">
-              <button
-                type="button"
-                onClick={onCollapse}
-                data-nav-panel-collapse
-                className="shrink-0 p-1 rounded hover:bg-ink-3 active:bg-ink-4 text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast"
-                aria-label={t('nav.collapse')}
-              >
-                <ChevronsLeft size={13} strokeWidth={2} />
-              </button>
-            </HoverTip>
-          )}
         </div>
 
         {/* ── 域内容 ─────────────────────────────────────────────────── */}

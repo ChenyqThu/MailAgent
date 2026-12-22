@@ -18,18 +18,26 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { cn } from '@shared/lib/cn'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 
+import { useRegisterPageDock } from './pageDock'
+
 const AssistantChatModal = lazy(() =>
   import('@shared/assistant/modal/AssistantChatModal').then((module) => ({
     default: module.AssistantChatModal
   }))
 )
 
-/** `pinned`：由所在页面固定成右侧一栏（column）或浮在正文上面（overlay），不用缓存的 dock mode。 */
 export function AssistantChatDock({
+  shell = false,
+  forceSidebar = false,
   pinned
 }: {
+  /** 外壳补的那份（ShellChatDock），不算页面自己的。 */
+  shell?: boolean
+  forceSidebar?: boolean
+  /** 由所在页面固定成右侧一栏（column）或浮在正文上面（overlay），不用缓存的 dock mode。 */
   pinned?: 'column' | 'overlay'
-} = {}): React.JSX.Element | null {
+}): React.JSX.Element | null {
+  useRegisterPageDock(!shell)
   const chatVisible = useAIChatPanel((s) => s.visible)
   const [mountChat, setMountChat] = useState(chatVisible)
   useEffect(() => {
@@ -52,7 +60,7 @@ export function AssistantChatDock({
         ) : null
       }
     >
-      <AssistantChatModal pinned={pinned} />
+      <AssistantChatModal forceSidebar={forceSidebar} pinned={pinned} />
     </Suspense>
   )
 }

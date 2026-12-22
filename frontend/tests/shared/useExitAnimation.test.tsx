@@ -37,7 +37,7 @@ function mockMatchMedia(): void {
 function Harness({ open }: { open: boolean }): React.ReactElement | null {
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open)
   if (!shouldRender) return null
-  return <div ref={scopeRef} data-testid="overlay" />
+  return <div ref={scopeRef} data-testid="overlay" style={{ left: 12 }} />
 }
 
 beforeEach(() => {
@@ -76,6 +76,12 @@ describe('useExitAnimation — 延迟卸载状态机', () => {
       rerender(<Harness open={false} />)
     })
     await waitFor(() => expect(screen.queryByTestId('overlay')).toBeNull())
+  })
+
+  test('reduced-motion: 进场不清掉组件自己写的行内样式', () => {
+    reduceMatches = true
+    render(<Harness open={true} />)
+    expect(screen.getByTestId('overlay').style.left).toBe('12px')
   })
 
   test('正常退场: open true→false 先保持挂载再延迟卸载', async () => {

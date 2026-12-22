@@ -20,8 +20,6 @@ import {
   AVATAR_SHELL_CARD_SIZE,
   avatarShellClass,
   avatarShellRadiusClass,
-  AVATAR_SHELL_RADIUS_CLASSES,
-  AVATAR_SHELL_RADIUS_RATIO
 } from '../../src/shared/components/agents/avatarShell'
 
 await i18n.changeLanguage('zh-CN')
@@ -249,20 +247,6 @@ describe('头像容器口径（avatarShell：圆角方形）', () => {
   test('外壳恒裁切（否则圆角不生效）', () => {
     expect(avatarShellClass(40)).toContain('overflow-hidden')
     expect(avatarShellClass(40)).toContain('shrink-0')
-  })
-
-  // 🔴 一致性闸：`22%` 有两个载体 —— tailwind class 字面量（JIT 只认完整串，拼接的不生成
-  // 样式）与数值常量 `AVATAR_SHELL_RADIUS_RATIO`（给交不出 CSS 圆角的位点用，如 FAB 的光环
-  // 要沿同一条边界描 path）。这处镜像消灭不掉，故按本仓「跨边界手抄必建闸」纪律锁住：
-  // 百分数从**真的 class 串**里抠出来比，不再抄第三遍。改任一处而不改另一处，这里必红。
-  test('class 串里的百分数 === AVATAR_SHELL_RADIUS_RATIO（两个载体不许漂）', () => {
-    expect(AVATAR_SHELL_RADIUS_CLASSES.length).toBeGreaterThan(0)
-    for (const cls of AVATAR_SHELL_RADIUS_CLASSES) {
-      const matched = cls.match(/,\s*(\d+(?:\.\d+)?)%\)/)
-      // 抽取失败必须红：串的写法变了而闸悄悄不比了，比没有闸更危险。
-      expect(matched, `无法从 class 串里抠出百分数：${cls}`).not.toBeNull()
-      expect(Number(matched![1]) / 100).toBe(AVATAR_SHELL_RADIUS_RATIO)
-    }
   })
 
   test('bot 头像没有外壳，不裁切', () => {

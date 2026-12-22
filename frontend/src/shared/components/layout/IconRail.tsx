@@ -1,7 +1,6 @@
 // task 08-24-l4-nav-shell Step B — 方案 B 的 56px 图标导轨（常驻）。
 //
 // 画板基准 = 提案画布方案 B 板（ProposalB.dc.html）：
-//   · 顶部 41px 头（26px 头像 monogram，hairline 底边与相邻列头共线，下留 8px）
 //   · 域格 = 40×40 按钮（icon 19px）+ 9px `.raillabel` 标签，格间 2px
 //   · 选中格 = accent wash 圆角 10px pill + accent 字色；数字角标骑 icon 右上角
 //   · 底部沉「运维」「设置」（icon 18px，格间 6px，距底 10px）
@@ -12,20 +11,15 @@
 // 恒为「导航到该域上次的落点」。
 //
 // task 09-01-sidebar-fluid-optimization：
-//   · 底部开合按钮（RailToggle）复活 —— 折叠是按域记忆的（state/nav-shell），这颗钮翻
-//     的是**当前域**；三条恢复入口（它 / 二级栏头钮 / `]`）之一。
 //   · 格的 pointer / focus 进出经 onCellEnter / onCellLeave 报给 Sidebar，折叠态下用来
 //     定时开关 peek（导轨自己不知道 peek 这回事）。
 //   · 角标两种形状：数字（`badge.shape` 缺省）/ 6px 点（`shape:'dot'` 或次级 `entry.dot`）。
+// 主菜单隐藏时（nav-shell 的 railHidden）整条变成贴着窗口左边缘的浮层，开合由 Sidebar 管。
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import {
-  AnimatedIconActiveProvider,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon
-} from '@shared/components/icons'
+import { AnimatedIconActiveProvider } from '@shared/components/icons'
 import {
   NAV_DOMAINS,
   NAV_RAIL_UPPER_DOMAINS,
@@ -35,6 +29,7 @@ import {
   type NavEntry
 } from '@shared/navigation/registry'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { cn } from '@shared/lib/cn'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { useRestartStore } from '@shared/state/restart'
 
@@ -51,7 +46,8 @@ const BADGE_NOTE_KEY: Record<NavBadgeKind, string> = {
   agentUnread: 'nav.badge.agentUnread',
   matterRunning: 'nav.badge.matterRunning',
   groupUnread: 'nav.badge.groupUnread',
-  teamsAttention: 'nav.badge.teamsAttention'
+  teamsAttention: 'nav.badge.teamsAttention',
+  decisionsWaiting: 'nav.badge.decisionsWaiting'
 }
 
 /** 格角标：主角标计数 >0 → 数字（或 dot 形状）；否则次级点 >0 → dot；都没有 → 无。
@@ -163,39 +159,6 @@ function RailCell({
   )
 }
 
-/** 面板开合按钮（底部沉，域格之上）。翻的是当前域的折叠态；抽屉态由 Sidebar 隐藏。 */
-function RailToggle({
-  collapsed,
-  onToggle
-}: {
-  collapsed: boolean
-  onToggle(): void
-}): React.ReactElement {
-  const { t } = useTranslation()
-  const [iconActive, setIconActive] = useState(false)
-  const label = collapsed ? t('nav.expand') : t('nav.collapse')
-  return (
-    <HoverTip asChild side="right" text={label} shortcut="navToggle">
-      <button
-        type="button"
-        className="nav-rail-toggle"
-        data-nav-toggle
-        onClick={onToggle}
-        onPointerEnter={() => setIconActive(true)}
-        onPointerLeave={() => setIconActive(false)}
-        onFocus={() => setIconActive(true)}
-        onBlur={() => setIconActive(false)}
-        aria-label={label}
-        aria-expanded={!collapsed}
-      >
-        <AnimatedIconActiveProvider active={iconActive}>
-          {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
-        </AnimatedIconActiveProvider>
-      </button>
-    </HoverTip>
-  )
-}
-
 export interface IconRailProps {
   /** 门控过滤后的入口全集（本组件自己按 rail 投影）。 */
   entries: readonly NavEntry[]
@@ -203,18 +166,18 @@ export interface IconRailProps {
    *  ⇒ **没有格高亮**。别在这里回落成某个域：那会让那一格亮着，误导「当前在那个域」。 */
   activeDomain: NavDomain | null
   badgeValue: Record<NavBadgeKind, number>
-  monogram: string
-  accountTitle: string
-  /** 底部同步状态点（StatusBar 退役后 sync 段唯一的常驻落位，原型 railfoot `.sync`）。
-   *  dotClass = Tailwind bg-* 色类；title = 完整状态描述（OS tooltip）。 */
-  syncDotClass: string
-  syncTitle: string
-  /** 当前域第二列折叠态（RailToggle 的图标方向 + aria）。 */
-  panelCollapsed: boolean
-  /** 抽屉态没有折叠这回事，按钮不出。 */
-  showPanelToggle: boolean
-  onPanelToggle(): void
-  onAvatarClick(): void
+  /** 「运维」格上的同步状态：dotClass 为 null 时一切正常、不画点；title 是完整的状态说明。 */
+  sync: { dotClass: string | null; title: string }
+  /** 主菜单隐藏、以浮层形式出现。 */
+  floating: boolean
+  /** 浮层此刻是否展开。 */
+  floatingOpen: boolean
+  /** 列表收起时指着格子会浮出列表，不再叠悬停提示。 */
+  tips: boolean
+  /** pointer / focus 进出整条主菜单（浮层的开合定时器由 Sidebar 管）。 */
+  onRailEnter(): void
+  onRailLeave(): void
+  onRailFocus(e: React.FocusEvent): void
   onCellClick(entry: NavEntry): void
   onCellHover(entry: NavEntry): void
   /** pointer / focus 进出格（折叠态 peek 的定时器由 Sidebar 管）。 */
@@ -228,14 +191,13 @@ export function IconRail({
   entries,
   activeDomain,
   badgeValue,
-  monogram,
-  accountTitle,
-  syncDotClass,
-  syncTitle,
-  panelCollapsed,
-  showPanelToggle,
-  onPanelToggle,
-  onAvatarClick,
+  sync,
+  floating,
+  floatingOpen,
+  tips,
+  onRailEnter,
+  onRailLeave,
+  onRailFocus,
   onCellClick,
   onCellHover,
   onCellEnter,
@@ -255,31 +217,46 @@ export function IconRail({
   const lowerCells = top.filter((e) => !NAV_RAIL_UPPER_DOMAINS.includes(e.domain))
   const bottom = cells.filter((e) => BOTTOM_DOMAINS.includes(e.domain))
 
+  /** 格上的状态点和说明：设置格看待重启与未保存，运维格看同步，其余按 registry 的角标。 */
+  const cellBadge = (entry: NavEntry): { node: React.ReactElement | null; note?: string } => {
+    if (entry.domain === 'settings' && (hasFolderDraft || restartCount > 0)) {
+      return {
+        node: <span className="railbadge" data-shape="dot" aria-hidden="true" />,
+        note:
+          restartCount > 0
+            ? t('settings.restart.collapsed', { count: restartCount })
+            : t('settings.unsavedBar.dot')
+      }
+    }
+    if (entry.domain === 'ops') {
+      return {
+        node:
+          sync.dotClass === null ? null : (
+            <span
+              className={`railbadge ${sync.dotClass}`}
+              data-shape="dot"
+              data-rail-sync=""
+              aria-hidden="true"
+            />
+          ),
+        note: sync.title
+      }
+    }
+    return railBadge(entry, badgeValue, t) ?? { node: null }
+  }
+
   const renderCell = (entry: NavEntry): React.ReactElement => {
-    const settingsDot = entry.domain === 'settings' && (hasFolderDraft || restartCount > 0)
-    const badge = settingsDot ? null : railBadge(entry, badgeValue, t)
+    const badge = cellBadge(entry)
     return (
       <RailCell
         key={entry.id}
         entry={entry}
         selected={entry.domain === activeDomain}
-        badge={
-          settingsDot ? (
-            <span className="railbadge" data-shape="dot" aria-hidden="true" />
-          ) : (
-            (badge?.node ?? null)
-          )
-        }
-        note={
-          entry.domain === 'settings' && restartCount > 0
-            ? t('settings.restart.collapsed', { count: restartCount })
-            : settingsDot
-              ? t('settings.unsavedBar.dot')
-              : badge?.note
-        }
+        badge={badge.node}
+        note={badge.note}
         onClick={() => onCellClick(entry)}
         onHover={entry.preloadOnHover === true ? () => onCellHover(entry) : undefined}
-        tip={!(showPanelToggle && panelCollapsed)}
+        tip={tips}
         onEnter={() => onCellEnter(entry)}
         onLeave={() => onCellLeave(entry)}
         onKeyDown={(e) => onCellKeyDown(entry, e)}
@@ -288,19 +265,17 @@ export function IconRail({
   }
 
   return (
-    <div className="nav-rail" data-nav-rail>
-      <div className="nav-rail-header">
-        <HoverTip asChild side="right" text={accountTitle}>
-          <button
-            type="button"
-            className="nav-rail-avatar"
-            onClick={onAvatarClick}
-            aria-label={accountTitle}
-          >
-            {monogram}
-          </button>
-        </HoverTip>
-      </div>
+    <div
+      className={cn('nav-rail', floating && 'nav-rail--floating glass-pop')}
+      data-nav-rail
+      data-open={floating ? (floatingOpen ? 'true' : 'false') : undefined}
+      onPointerEnter={onRailEnter}
+      onPointerLeave={onRailLeave}
+      onFocus={onRailFocus}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onRailLeave()
+      }}
+    >
       <div className="nav-rail-cells">
         {upperCells.map(renderCell)}
         {upperCells.length > 0 && lowerCells.length > 0 && (
@@ -308,16 +283,7 @@ export function IconRail({
         )}
         {lowerCells.map(renderCell)}
       </div>
-      <div className="nav-rail-bottom">
-        <span
-          className={`nav-rail-sync ${syncDotClass}`}
-          title={syncTitle}
-          role="status"
-          aria-label={syncTitle}
-        />
-        {showPanelToggle && <RailToggle collapsed={panelCollapsed} onToggle={onPanelToggle} />}
-        {bottom.map(renderCell)}
-      </div>
+      <div className="nav-rail-bottom">{bottom.map(renderCell)}</div>
     </div>
   )
 }

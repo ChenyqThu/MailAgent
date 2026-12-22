@@ -163,14 +163,14 @@ export function batchCard(id: string): DecisionCardModel {
   })
 }
 
-/** 产品缺省：armSettleMs 用 400，进入待确认后要先走过这段时间才能确认 */
+/** frontGuardMs 用产品缺省 */
 export const TIMING: DeckTiming = {
   answerDelayMs: 0,
-  armMs: 4000,
-  armSettleMs: DECK_TIMING_DEFAULTS.armSettleMs,
+  frontGuardMs: DECK_TIMING_DEFAULTS.frontGuardMs,
   lingerMs: 2200
 }
 
+/** 发完牌、已经过了 frontGuardMs 的牌堆 */
 export function makeDeck(
   cards: readonly DecisionCardModel[],
   actions: DecisionActions,
@@ -178,6 +178,7 @@ export function makeDeck(
 ): { deck: DecisionDeckStore; clock: FakeClock; events: DeckEvent[] } {
   const clock = fakeClock()
   const deck = createDecisionDeckStore({ cards, actions, clock, timing: { ...TIMING, ...timing } })
+  clock.advance(TIMING.frontGuardMs)
   const events: DeckEvent[] = []
   deck.on((e) => events.push(e))
   return { deck, clock, events }

@@ -220,6 +220,7 @@ describe('MatterDetail — no chat UI of its own', () => {
     expect(screen.queryByText('还没有关联资料。解除关联不会删除原始邮件或文档。')).toBeNull()
     expect(screen.queryByTestId('matter-chat-panel')).toBeNull()
     expect(screen.queryByTestId('matter-side-panel')).toBeNull()
+    expect(screen.queryByRole('button', { name: '事项对话' })).toBeNull()
   })
 
   test('the follow-up rules modal opens from the 更多 menu at any width', async () => {

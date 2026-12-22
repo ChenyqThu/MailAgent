@@ -807,6 +807,8 @@ export interface MatterItem {
   found_by?: 'triage' | 'quick_add' | null
   /** 谁加的。`system` + `found_by: 'triage'` = 助手没有先问、直接加进来的任务。 */
   created_by_kind?: MatterActorKind
+  /** 助手自己加进清单的任务才有：撤销时传给 `undoSuggestion`。只有列表读取带这个键。 */
+  undo_suggestion_id?: number | null
   source_resource_id: number | null
   source_locator: Record<string, unknown> | null
   created_at: number

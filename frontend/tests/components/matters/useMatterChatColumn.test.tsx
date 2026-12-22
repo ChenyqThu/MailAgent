@@ -6,12 +6,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 
-import {
-  hideChatModal,
-  openChatModal,
-  toggleChatModal,
-  useAIChatPanel
-} from '@shared/state/ai-chat-panel'
+import { toggleAskAi } from '@shared/assistant/modal/askAi'
+import { hideChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
 
 vi.mock('@shared/components/layout/TitleBar', () => ({ TitleBar: () => <div /> }))
@@ -97,12 +93,12 @@ describe('事项页的对话栏', () => {
 
   test('用户收起后记住：重新进来仍然收着；再打开又记住打开', () => {
     const first = openMatterPage()
-    act(() => toggleChatModal())
+    act(() => toggleAskAi())
     expect(visible()).toBe(false)
     first.unmount()
     const second = render(<MattersLayout />)
     expect(visible()).toBe(false)
-    act(() => toggleChatModal())
+    act(() => toggleAskAi())
     second.unmount()
     render(<MattersLayout />)
     expect(visible()).toBe(true)
@@ -113,15 +109,15 @@ describe('事项页的对话栏', () => {
     openMatterPage()
     expect(visible()).toBe(false)
     expect(pinned()).toBe('overlay')
-    act(() => toggleChatModal())
+    act(() => toggleAskAi())
     expect(visible()).toBe(true)
-    act(() => toggleChatModal())
+    act(() => toggleAskAi())
     resize(1440)
     expect(visible()).toBe(true)
     expect(pinned()).toBe('column')
   })
 
-  test('通用入口打开的是固定停靠的这一栏，带上正在看的事项和它绑定的会话', async () => {
+  test('「问 AI」打开的是固定停靠的这一栏，带上正在看的事项和它绑定的会话', async () => {
     width = 1100
     registerMatterIdentity(42, 'MAT-0042')
     useTabWorkspace.getState().openTab('matter', 42, 'Vendor launch')
@@ -129,7 +125,7 @@ describe('事项页的对话栏', () => {
     render(<MattersLayout />)
     expect(visible()).toBe(false)
 
-    await act(async () => openChatModal())
+    await act(async () => toggleAskAi())
     expect(visible()).toBe(true)
     expect(pinned()).toBe('overlay')
     expect(useAIChatPanel.getState()).toMatchObject({
@@ -160,7 +156,7 @@ describe('事项页的对话栏', () => {
     expect(visible()).toBe(true)
   })
 
-  test('打开右侧面板时对话让开，关掉面板回来；这时按 ⌘J 就关掉面板', () => {
+  test('打开右侧面板时对话让开，关掉面板回来；这时按「问 AI」就关掉面板', () => {
     openMatterPage()
     act(() => useMatterWorkspace.getState().setPanel('resources'))
     expect(visible()).toBe(false)
@@ -168,7 +164,7 @@ describe('事项页的对话栏', () => {
     expect(visible()).toBe(true)
 
     act(() => useMatterWorkspace.getState().setPanel('resources'))
-    act(() => toggleChatModal())
+    act(() => toggleAskAi())
     expect(visible()).toBe(true)
     expect(useMatterWorkspace.getState().panel).toBeNull()
   })

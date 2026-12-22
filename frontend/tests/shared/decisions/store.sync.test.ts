@@ -120,40 +120,8 @@ describe('sync', () => {
     expect(exitCalls(actions)).toBe(0)
   })
 
-  test('待确认的卡内容变了：退回待确认，之后的确认不发出', () => {
-    const actions = makeActions()
-    const { deck } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    expect(deck.getState().armed).not.toBeNull()
-    deck.sync([
-      sendCard('s', {
-        drafts: [{ id: 's-d1', channel: 'email', to: ['林若溪'], body: '内容变了' }]
-      })
-    ])
-    expect(deck.getState().armed).toBeNull()
-    expect(deck.getState().notice).toMatchObject({ code: 'disarmed', params: { reason: 'switch' } })
-    deck.confirm()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-  })
-
-  test('待确认的卡被 replaceCard 换了内容：同样退回待确认', () => {
-    const actions = makeActions()
-    const { deck } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    deck.replaceCard(deck.getState().queue[0]!.key, sendCard('s', { title: '换了' }))
-    expect(deck.getState().armed).toBeNull()
-    deck.confirm()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-  })
-
-  test('内容没变的 sync 不打断待确认，正在写的自由输入保留', () => {
+  test('sync 换了标题，正在写的自由输入保留', () => {
     const { deck } = makeDeck([sendCard('s'), card('n')], makeActions())
-    deck.primary()
-    const armed = deck.getState().armed
-    deck.sync([sendCard('s'), card('n')])
-    expect(deck.getState().armed).toBe(armed)
-
-    deck.escape()
     deck.next()
     deck.edit()
     expect(deck.getState().editing?.mode).toBe('note')

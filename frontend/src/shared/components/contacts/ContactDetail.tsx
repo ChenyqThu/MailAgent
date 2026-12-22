@@ -4,7 +4,7 @@
 // 名字变体）→ 关联邮件（角色过滤 + 加载更多）→ 关联事项。
 // 危险操作全收进「更多操作」菜单（🔒 不放行内悬浮危险钮）；「合并」不渲染（WP3）。
 
-import { memo, useRef, useState, type RefObject } from 'react'
+import { memo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -25,7 +25,6 @@ import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
-import { useKeymapAction } from '@shared/hooks/useKeymapShortcut'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import {
   patchCache,
@@ -119,22 +118,14 @@ function BackButton({
   )
 }
 
-/** 从上级 / 下级 / 同事卡跳过来时，回到来处的入口（⌘[ 或 ⌥←）。不是这样过来的不显示。
- *  按键只在焦点在档案里（或落在空白处）时响应：焦点在弹窗、抽屉或左侧清单里时不往回跳。 */
-function BackToPerson({
-  contactId,
-  rootRef
-}: {
-  contactId: number
-  rootRef: RefObject<HTMLElement | null>
-}): React.ReactElement | null {
+/** 从上级 / 下级 / 同事卡跳过来时，回到来处的入口。不是这样过来的不显示。 */
+function BackToPerson({ contactId }: { contactId: number }): React.ReactElement | null {
   const { t } = useTranslation()
   const last = useContactNavigation((state) => state.trail.at(-1))
   const back = useContactNavigation((state) => state.back)
   const fromId = last?.to === contactId ? last.from : null
   // 刚看过的人，档案还在缓存里。
   const from = useContactDetail(fromId, fromId !== null).data
-  useKeymapAction('contactsBack', back, { enabled: fromId !== null, root: rootRef })
   if (fromId === null) return null
   const name =
     from?.display_name ??
@@ -143,7 +134,7 @@ function BackToPerson({
     '…'
   const label = t('contacts.detail.backToPerson', { name })
   return (
-    <HoverTip text={label} shortcut="contactsBack">
+    <HoverTip text={label}>
       <button
         type="button"
         onClick={back}
@@ -295,7 +286,6 @@ function ContactDetailView({
   const [nameEditing, setNameEditing] = useState(false)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const headMenuRef = useRef<HTMLButtonElement>(null)
-  const dossierRef = useRef<HTMLDivElement>(null)
 
   const [prevContactId, setPrevContactId] = useState(contactId)
   if (prevContactId !== contactId) {
@@ -599,7 +589,7 @@ function ContactDetailView({
   ]
 
   return (
-    <div ref={dossierRef} className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <ContactActionKeys
         onCompose={compose}
         onToggleHidden={() => actions.onToggleHidden(rowLike)}
@@ -728,7 +718,7 @@ function ContactDetailView({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <BackToPerson contactId={contactId} rootRef={dossierRef} />
+            <BackToPerson contactId={contactId} />
             {teamsEnabled &&
               (teamsActivityQ.data?.oneOnOneConversationId ||
                 teamsActivityQ.data?.primaryMri ||

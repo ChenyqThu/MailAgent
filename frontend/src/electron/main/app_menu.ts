@@ -35,6 +35,8 @@ const SHOWN_SHORTCUTS = [
   'openAiPanel',
   'toggleLocale',
   'navToggle',
+  'navBack',
+  'navForward',
   'systemNeedsMe',
   'systemQuickAdd'
 ] as const satisfies readonly ShortcutId[]
@@ -208,6 +210,7 @@ export function buildMenuTemplate(
           checked: state.listShown,
           enabled: state.listToggleable
         }),
+        item('showRail', 'view.rail', undefined, { type: 'checkbox', checked: state.railShown }),
         item('toggleAi', 'view.ai', 'openAiPanel'),
         separator,
         themeItem('themeSystem', 'system'),
@@ -230,6 +233,9 @@ export function buildMenuTemplate(
     {
       label: text.go,
       submenu: [
+        item('back', 'nav.back', 'navBack', { enabled: ready && state.canBack }),
+        item('forward', 'nav.forward', 'navForward', { enabled: ready && state.canForward }),
+        separator,
         ...goItems,
         item('needsMe', 'main.needsMe', quickAccess.needsMe === 'ok' ? 'systemNeedsMe' : undefined)
       ]
@@ -288,7 +294,10 @@ export function registerAppMenu(opts: {
       hasClosedTab: false,
       canUndo: false,
       listShown: false,
-      listToggleable: false
+      listToggleable: false,
+      railShown: true,
+      canBack: false,
+      canForward: false
     },
     ready: false,
     quickAccess: { needsMe: 'off', quickAdd: 'off' }
@@ -345,7 +354,9 @@ export function registerAppMenu(opts: {
         hasClosedTab: false,
         canUndo: false,
         listShown: false,
-        listToggleable: false
+        listToggleable: false,
+        canBack: false,
+        canForward: false
       }
       render()
     })

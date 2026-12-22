@@ -12,6 +12,10 @@
 // 持久化键 `mailagent.nav.domainPrefs`（JSON map）。老键 `mailagent.nav.panelCollapsed`
 // 是单个布尔（全域一份），语义已换 —— 有意不迁，全员从「每域展开 336」重新开始。
 // 跨窗同步走 `storage` 事件（同 group-collapse / pinned-folders 范式）。
+//
+// 收起分两级：当前主菜单有列表就收列表（按域记忆），没有列表就隐藏主菜单本身（全局一份，
+// `mailagent.nav.railHidden`）。「有没有列表」由 Sidebar 按 registry 判断后经 setDomain 告知：
+// domain 为 null 就是没有列表。
 
 import { create } from 'zustand'
 
@@ -26,6 +30,7 @@ export const SECOND_W_MAX = 420
 export const DRAWER_TOPBAR_W = 44
 
 const KEY = 'mailagent.nav.domainPrefs'
+const RAIL_KEY = 'mailagent.nav.railHidden'
 
 export interface DomainNavPref {
   collapsed: boolean
@@ -78,14 +83,33 @@ function writePrefs(prefs: Prefs): void {
   }
 }
 
+function readRailHidden(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(RAIL_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeRailHidden(hidden: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(RAIL_KEY, hidden ? '1' : '0')
+  } catch {
+    /* quota / private mode — state stays in memory. */
+  }
+}
+
 /** 当前域在当前形态下的两个宽度（px）。抽屉态：第二列按记忆宽（它在抽屉里可见），
  *  顶栏左段只留汉堡钮。 */
 export function navWidths(
   prefs: Prefs,
   domain: NavDomain | null,
-  mode: NavShellMode
+  mode: NavShellMode,
+  railHidden = false
 ): { second: number; nav: number } {
-  // 不属于任何域的页面（/search、/browser）没有第二列。
+  if (mode === 'fixed' && railHidden) return { second: 0, nav: 0 }
   if (domain === null) return { second: 0, nav: mode === 'drawer' ? DRAWER_TOPBAR_W : RAIL_W }
   const pref = domainPref(prefs, domain)
   if (mode === 'drawer') return { second: pref.width, nav: DRAWER_TOPBAR_W }
@@ -94,9 +118,14 @@ export function navWidths(
 }
 
 /** 🔴 唯一写入点。`:root` 的静态声明只是 JS 前的首帧默认值。 */
-function applyNavWidthVars(prefs: Prefs, domain: NavDomain | null, mode: NavShellMode): void {
+function applyNavWidthVars({
+  prefs,
+  domain,
+  mode,
+  railHidden
+}: Pick<NavShellStore, 'prefs' | 'domain' | 'mode' | 'railHidden'>): void {
   if (typeof document === 'undefined') return
-  const { second, nav } = navWidths(prefs, domain, mode)
+  const { second, nav } = navWidths(prefs, domain, mode, railHidden)
   const style = document.documentElement.style
   style.setProperty('--app-second-w', `${second}px`)
   style.setProperty('--app-nav-w', `${nav}px`)
@@ -108,9 +137,13 @@ function applyDragging(dragging: boolean): void {
 }
 
 interface NavShellStore {
-  /** 当前域（Sidebar 按路由写）；null = 页面不属于任何域，没有第二列可收起。 */
+  /** 当前域（Sidebar 按路由写）；null = 当前页面没有列表可收起。 */
   domain: NavDomain | null
   prefs: Prefs
+  /** 主菜单是否隐藏。隐藏期间列表也收起，各域自己的记忆不动。 */
+  railHidden: boolean
+  /** 主菜单隐藏时，指到窗口左边缘或键盘聚焦进去后浮出。 */
+  railPeek: boolean
   mode: NavShellMode
   /** 抽屉态是否拉开。 */
   drawerOpen: boolean
@@ -120,6 +153,8 @@ interface NavShellStore {
   dragging: boolean
   setDomain(domain: NavDomain | null): void
   setMode(mode: NavShellMode): void
+  setRailHidden(next: boolean): void
+  setRailPeek(next: boolean): void
   toggleCollapsed(domain?: NavDomain): void
   setCollapsed(domain: NavDomain, next: boolean): void
   setWidth(domain: NavDomain, px: number): void
@@ -131,7 +166,13 @@ interface NavShellStore {
 }
 
 const initialPrefs = readPrefs()
-applyNavWidthVars(initialPrefs, 'mail', 'fixed')
+const initialRailHidden = readRailHidden()
+applyNavWidthVars({
+  prefs: initialPrefs,
+  domain: 'mail',
+  mode: 'fixed',
+  railHidden: initialRailHidden
+})
 
 export const useNavShell = create<NavShellStore>((set, get) => {
   /** 写 pref → 持久化 → 若是当前域就同步变量。 */
@@ -139,12 +180,13 @@ export const useNavShell = create<NavShellStore>((set, get) => {
     const prefs: Prefs = { ...get().prefs, [domain]: next }
     writePrefs(prefs)
     set({ prefs })
-    const { domain: current, mode } = get()
-    if (domain === current) applyNavWidthVars(prefs, current, mode)
+    if (domain === get().domain) applyNavWidthVars(get())
   }
   return {
     domain: 'mail',
     prefs: initialPrefs,
+    railHidden: initialRailHidden,
+    railPeek: false,
     mode: 'fixed',
     drawerOpen: false,
     peekDomain: null,
@@ -153,12 +195,22 @@ export const useNavShell = create<NavShellStore>((set, get) => {
       if (get().domain === domain) return
       // 切域：关 peek、关抽屉，回放该域的记忆。
       set({ domain, peekDomain: null, drawerOpen: false })
-      applyNavWidthVars(get().prefs, domain, get().mode)
+      applyNavWidthVars(get())
     },
     setMode: (mode) => {
       if (get().mode === mode) return
-      set({ mode, drawerOpen: false, peekDomain: null })
-      applyNavWidthVars(get().prefs, get().domain, mode)
+      set({ mode, drawerOpen: false, peekDomain: null, railPeek: false })
+      applyNavWidthVars(get())
+    },
+    setRailHidden: (next) => {
+      if (get().railHidden === next) return
+      writeRailHidden(next)
+      set({ railHidden: next, railPeek: false, peekDomain: null })
+      applyNavWidthVars(get())
+    },
+    setRailPeek: (next) => {
+      if (get().railPeek === next || (next && !get().railHidden)) return
+      set({ railPeek: next })
     },
     toggleCollapsed: (domain) => {
       const target = domain ?? get().domain
@@ -168,6 +220,8 @@ export const useNavShell = create<NavShellStore>((set, get) => {
       commit(target, { ...pref, collapsed: !pref.collapsed })
     },
     setCollapsed: (domain, next) => {
+      // 页面里「显示列表」的动作都走这里：主菜单隐藏时列表出不来，先恢复它。
+      if (!next) get().setRailHidden(false)
       const pref = domainPref(get().prefs, domain)
       if (pref.collapsed === next) return
       set({ peekDomain: null })
@@ -204,48 +258,89 @@ export const useNavShell = create<NavShellStore>((set, get) => {
   }
 })
 
-// 跨窗同步：另一个渲染窗写了同一个键，这里回灌并重算变量（本窗自己的写入不触发 storage 事件）。
+// 跨窗同步：另一个渲染窗写了同样的键，这里回灌并重算变量（本窗自己的写入不触发 storage 事件）。
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key !== KEY) return
-    const prefs = readPrefs()
-    useNavShell.setState({ prefs })
-    const { domain, mode } = useNavShell.getState()
-    applyNavWidthVars(prefs, domain, mode)
+    if (e.key === KEY) useNavShell.setState({ prefs: readPrefs() })
+    else if (e.key === RAIL_KEY) {
+      useNavShell.setState({ railHidden: readRailHidden(), railPeek: false, peekDomain: null })
+    } else return
+    applyNavWidthVars(useNavShell.getState())
   })
 }
 
 // ── 组件侧只读选择器（选原始值，避免每次 set 都换新对象触发重渲染）────────────────
 
-/** 当前域第二列是否折叠。 */
+type ListState = Pick<NavShellStore, 'prefs' | 'domain' | 'mode' | 'railHidden'>
+
+/** 主菜单此刻是不是隐藏着（抽屉态没有隐藏这回事）。 */
+function railIsHidden(s: Pick<NavShellStore, 'mode' | 'railHidden'>): boolean {
+  return s.mode === 'fixed' && s.railHidden
+}
+
+/** 当前页面的列表是否常驻在左列里。 */
+function listIsOpen(s: ListState): boolean {
+  return s.domain !== null && !railIsHidden(s) && !domainPref(s.prefs, s.domain).collapsed
+}
+
+/** 主菜单是否隐藏。 */
+export function useNavRailHidden(): boolean {
+  return useNavShell(railIsHidden)
+}
+
+/** 当前页面第二列是否收起。 */
 export function useNavSecondCollapsed(): boolean {
-  return useNavShell((s) => s.domain === null || domainPref(s.prefs, s.domain).collapsed)
+  return useNavShell((s) => !listIsOpen(s))
 }
 
-/** 导航栏此刻是否展开：抽屉态看抽屉，其余看当前域的折叠记忆。 */
+/** 收起按钮此刻的状态：有列表看列表，没有列表看主菜单，抽屉态看抽屉。 */
+export function navPanelOpen(s: ListState & Pick<NavShellStore, 'drawerOpen'>): boolean {
+  if (s.mode === 'drawer') return s.drawerOpen
+  return s.domain === null ? !s.railHidden : listIsOpen(s)
+}
+
 export function useNavPanelOpen(): boolean {
-  return useNavShell((s) =>
-    s.mode === 'drawer'
-      ? s.drawerOpen
-      : s.domain !== null && !domainPref(s.prefs, s.domain).collapsed
-  )
+  return useNavShell(navPanelOpen)
 }
 
-/** 导航栏此刻能不能收起或展开。 */
-export function useNavPanelToggleable(): boolean {
-  return useNavShell((s) => s.mode === 'drawer' || s.domain !== null)
-}
-
-/** 收起 / 展开导航栏（`[` 与 ⌘K 共用）。 */
+/** 收起按钮、`[` 与 ⌘K 共用：当前主菜单有列表就开合列表，没有列表就开合主菜单。主菜单隐藏时
+ *  先恢复它，列表回到这个主菜单自己的记忆。 */
 export function toggleNavPanel(): void {
   const s = useNavShell.getState()
   if (s.mode === 'drawer') s.setDrawerOpen(!s.drawerOpen)
+  else if (s.railHidden) s.setRailHidden(false)
+  else if (s.domain === null) s.setRailHidden(true)
   else s.toggleCollapsed()
 }
 
-/** 某个具体域是否折叠（page 域清单列知道自己属于哪个域，直接问）。 */
+/** 展开当前页面的列表；主菜单隐藏时一并恢复。 */
+export function expandNavList(): void {
+  const s = useNavShell.getState()
+  if (s.mode === 'drawer') {
+    s.setDrawerOpen(true)
+    return
+  }
+  if (s.domain === null) s.setRailHidden(false)
+  else s.setCollapsed(s.domain, false)
+}
+
+/** 菜单「显示列表」：只管列表，不碰主菜单的隐藏；主菜单隐藏时先恢复它再展开。 */
+export function toggleNavList(): void {
+  const s = useNavShell.getState()
+  if (navPanelOpen(s) && s.domain !== null) s.setCollapsed(s.domain, true)
+  else expandNavList()
+}
+
+/** 菜单「显示主菜单」与 ⌘K 共用。 */
+export function toggleNavRail(): void {
+  const s = useNavShell.getState()
+  if (s.mode === 'drawer') s.setDrawerOpen(!s.drawerOpen)
+  else s.setRailHidden(!s.railHidden)
+}
+
+/** 某个具体域的列表是否收起（page 域清单列知道自己属于哪个域，直接问）。 */
 export function useDomainCollapsed(domain: NavDomain): boolean {
-  return useNavShell((s) => domainPref(s.prefs, domain).collapsed)
+  return useNavShell((s) => railIsHidden(s) || domainPref(s.prefs, domain).collapsed)
 }
 
 export function useDomainWidth(domain: NavDomain): number {
@@ -257,6 +352,7 @@ export function __resetNavShellForTest(): void {
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(KEY)
+      window.localStorage.removeItem(RAIL_KEY)
     } catch {
       /* ignore */
     }
@@ -265,12 +361,15 @@ export function __resetNavShellForTest(): void {
   useNavShell.setState({
     domain: 'mail',
     prefs: {},
+    railHidden: false,
+    railPeek: false,
     mode: 'fixed',
     drawerOpen: false,
     peekDomain: null,
     dragging: false
   })
-  applyNavWidthVars({}, 'mail', 'fixed')
+  applyNavWidthVars(useNavShell.getState())
 }
 
 export const NAV_SHELL_STORAGE_KEY = KEY
+export const NAV_RAIL_STORAGE_KEY = RAIL_KEY

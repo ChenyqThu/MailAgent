@@ -6,11 +6,12 @@ import { useNavigate } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
+import { toggleAskAi } from '@shared/assistant/modal/askAi'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toggleLocale } from '@shared/i18n'
 import { onIpcEvent, sendIpc } from '@shared/ipc/client'
-import type { MenuAction, MenuState, ReservedMenuAction } from '@shared/lib/appMenu'
+import type { MenuAction, MenuState } from '@shared/lib/appMenu'
 import { navigateToDomain } from '@shared/navigation/domain-location'
 import {
   NAV_ENTRIES,
@@ -23,14 +24,21 @@ import {
 } from '@shared/navigation/registry'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { useVisibleNavEntries } from '@shared/navigation/useNavGates'
+import { goBack, goForward } from '@shared/navigation/useNavHistory'
 import { openNewChatTab } from '@shared/state/active-chat'
-import { toggleChatModal } from '@shared/state/ai-chat-panel'
 import { useAppearance } from '@shared/state/appearance'
 import { useCommandPalette } from '@shared/state/command-palette'
 import { openNewCompose } from '@shared/state/compose-new'
 import { useFeedbackStore } from '@shared/state/feedback'
 import { openKeyboardHelp } from '@shared/state/keyboard-help'
-import { toggleNavPanel, useNavPanelOpen, useNavPanelToggleable } from '@shared/state/nav-shell'
+import { canGoBack, canGoForward, useNavHistory } from '@shared/state/nav-history'
+import {
+  toggleNavList,
+  toggleNavRail,
+  useNavPanelOpen,
+  useNavRailHidden,
+  useNavShell
+} from '@shared/state/nav-shell'
 import { openNewEvent } from '@shared/state/new-event'
 import { closeActiveTab, openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
 import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
@@ -45,7 +53,7 @@ interface MenuActionContext {
   t: TFunction
 }
 
-type HandledAction = Exclude<MenuAction, `go:${string}` | ReservedMenuAction>
+type HandledAction = Exclude<MenuAction, `go:${string}`>
 
 export const MENU_ACTION_HANDLERS: Record<HandledAction, (ctx: MenuActionContext) => void> = {
   'app.checkUpdate': ({ api, t }) => void checkForUpdate(api, t),
@@ -64,8 +72,11 @@ export const MENU_ACTION_HANDLERS: Record<HandledAction, (ctx: MenuActionContext
   'tab.close': () => void closeActiveTab(),
   'edit.undoLast': () => void undoLatestToast(),
   'search.open': () => useCommandPalette.getState().toggle(),
-  'view.list': () => toggleNavPanel(),
-  'view.ai': () => toggleChatModal(),
+  'nav.back': () => goBack(),
+  'nav.forward': () => goForward(),
+  'view.list': () => toggleNavList(),
+  'view.rail': () => toggleNavRail(),
+  'view.ai': () => toggleAskAi(),
   'view.locale': () => toggleLocale(),
   'theme.system': () => useAppearance.getState().setThemeMode('system'),
   'theme.light': () => useAppearance.getState().setThemeMode('light'),
@@ -101,8 +112,12 @@ export function useAppMenu(): void {
   const hasActiveTab = useTabWorkspace((s) => selectActiveTab(s) !== null)
   const hasClosedTab = useTabWorkspace((s) => s.closedStack.length > 0)
   const canUndo = useToastStore((s) => s.items.some((item) => item.action?.kind === 'undo'))
-  const listShown = useNavPanelOpen()
-  const listToggleable = useNavPanelToggleable()
+  // 没有列表的页面这一项是灰的，也不打勾。
+  const listToggleable = useNavShell((s) => s.domain !== null)
+  const listShown = useNavPanelOpen() && listToggleable
+  const railShown = !useNavRailHidden()
+  const canBack = useNavHistory(canGoBack)
+  const canForward = useNavHistory(canGoForward)
 
   const context = useRef<MenuActionContext>({ navigate, api, t })
   useEffect(() => {
@@ -133,7 +148,10 @@ export function useAppMenu(): void {
       hasClosedTab,
       canUndo,
       listShown,
-      listToggleable
+      listToggleable,
+      railShown,
+      canBack,
+      canForward
     }),
     [
       locale,
@@ -146,7 +164,10 @@ export function useAppMenu(): void {
       hasClosedTab,
       canUndo,
       listShown,
-      listToggleable
+      listToggleable,
+      railShown,
+      canBack,
+      canForward
     ]
   )
 

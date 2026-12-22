@@ -175,7 +175,8 @@ const CATALOG = [
     scope: 'global',
     labelKey: 'shortcutHelp.binding.shortcutHelp',
     wired: true,
-    surface: MANUAL
+    // 界面上没有按钮：键位写在 Mac 菜单和 ⌘K 里。
+    surface: { palette: 'manual', visible: 'keyboardOnly' }
   },
   {
     // ⌘N 写新邮件 — global scope (任意页面可开居中模态, 与全局侧边栏「写邮件」
@@ -1051,6 +1052,22 @@ const CATALOG = [
     wired: true,
     surface: keysOnly('navigation')
   },
+  binding({
+    id: 'navBack',
+    scope: 'global',
+    spec: 'cmd+[',
+    display: '⌘[',
+    wired: true,
+    surface: MANUAL
+  }),
+  binding({
+    id: 'navForward',
+    scope: 'global',
+    spec: 'cmd+]',
+    display: '⌘]',
+    wired: true,
+    surface: MANUAL
+  }),
   // ── Calendar (阶段2·2.7, ux-benchmark §五-5 统一登记) ─────────────────
   // Sequence specs use `>` notation ("g>d"): `useCalendarShortcuts` matches
   // them itself, the shared bus only knows single keys.
@@ -1290,14 +1307,6 @@ const CATALOG = [
     display: 'M',
     wired: true,
     surface: MANUAL
-  }),
-  binding({
-    id: 'contactsBack',
-    scope: 'contacts',
-    spec: 'cmd+[ alt+left',
-    display: '⌘[',
-    wired: true,
-    surface: AUTO
   }),
   // ── Today ─────────────────────────────────────────────────────────────
   binding({

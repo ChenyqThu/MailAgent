@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { noticeText, type TextCtx } from '../../../src/shared/decisions/deckText'
 import i18n from '../../../src/shared/i18n'
 
-import { TIMING, batchCard, flush, ids, makeActions, makeDeck, type Report } from './deckHarness'
+import { batchCard, flush, ids, makeActions, makeDeck, type Report } from './deckHarness'
 
 let zh: TextCtx
 
@@ -28,9 +28,7 @@ async function startSending(): Promise<{
     report = r
     return { status: 'ok', undoMs: 5000 }
   })
-  const { deck, clock } = makeDeck([batchCard('b')], actions)
-  deck.primary()
-  clock.advance(TIMING.armSettleMs)
+  const { deck } = makeDeck([batchCard('b')], actions)
   deck.primary()
   await flush()
   return { deck, report: (p) => report(p) }

@@ -63,10 +63,8 @@ export interface PersistentSettings {
    *  back into auto-download. Read LIVE by handlers/updater.ts at
    *  update-available time (never cached). */
   autoDownloadUpdates: boolean
-  /** Sprint 11 V1.4 — owner's email address, surfaced in the nav-shell
-   *  account header. Sourced from the repo-root `.env` USER_EMAIL key at
-   *  every settings:get read (NOT user-writable). The Sidebar's
-   *  `deriveAccount(userEmail)` derives the badge + monogram from this. */
+  /** Owner's email address. Sourced from the repo-root `.env` USER_EMAIL key at
+   *  every settings:get read (NOT user-writable). */
   userEmail: string | null
   /** 邮件签名 (HTML/纯文本) — compose 工具栏「签名」按钮在光标处插入。user-writable。 */
   signature: string | null

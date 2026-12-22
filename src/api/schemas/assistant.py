@@ -50,6 +50,22 @@ class SuggestionMutationData(BaseModel):
     dispatch_error_code: Optional[str]
 
 
+class ItemDraftSendRequest(StrictModel):
+    #: 用户当场改过的正文；不带就发写好的那份。空白和超长由服务层判，返回 400。
+    body: Optional[str] = None
+    mutation: MutationEnvelope
+
+
+class ItemDraftData(BaseModel):
+    id: int
+    state: Literal["ready", "sending", "sent", "dropped", "stale"]
+    #: 最近一次没发成或结果不确定的原因。
+    error_code: Optional[str]
+    error_message: Optional[str]
+    #: 撤回窗口，只有「发送」的回包带。
+    undo_ms: Optional[int] = None
+
+
 class QuickAddRequest(StrictModel):
     #: 1 到 4000 字。空白和超长由服务层判，返回 400（契约 9.4）。
     text: str
@@ -285,6 +301,8 @@ __all__ = [
     "BriefEntryDto",
     "BriefSeenData",
     "CatchUpSeenData",
+    "ItemDraftData",
+    "ItemDraftSendRequest",
     "PresenceReportData",
     "PresenceReportRequest",
     "ProactiveBriefStatusDto",

@@ -23,9 +23,8 @@ vi.mock('@shared/components/matters/MattersWorkspace', () => ({
 vi.mock('@shared/assistant/modal/AssistantChatModal', () => ({
   AssistantChatModal: () => <div data-testid="assistant-chat-modal" />
 }))
+
 const { MattersLayout } = await import('@shared/components/layout/MattersLayout')
-const { _resetMatterIdentityForTest } = await import('@shared/components/matters/matterTabIdentity')
-const { resetMatterWorkspace } = await import('@shared/components/matters/matterWorkspaceStore')
 
 beforeEach(() => {
   useAIChatPanel.setState({
@@ -35,8 +34,6 @@ beforeEach(() => {
     pendingTabSession: null
   })
   useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT })
-  _resetMatterIdentityForTest()
-  resetMatterWorkspace()
 })
 
 afterEach(cleanup)

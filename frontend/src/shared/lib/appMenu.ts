@@ -3,9 +3,6 @@
 
 import type { ThemeMode } from '@shared/state/appearance'
 
-/** 已经占了名字、还没有实现的动作：菜单里不放条目。 */
-export type ReservedMenuAction = 'nav.back' | 'nav.forward' | 'view.rail'
-
 export type MenuAction =
   | 'app.checkUpdate'
   | 'app.settings'
@@ -19,7 +16,10 @@ export type MenuAction =
   | 'tab.close'
   | 'edit.undoLast'
   | 'search.open'
+  | 'nav.back'
+  | 'nav.forward'
   | 'view.list'
+  | 'view.rail'
   | 'view.ai'
   | 'view.locale'
   | 'theme.system'
@@ -31,7 +31,6 @@ export type MenuAction =
   | 'help.diagnostics'
   /** 前往某个导航入口，冒号后是 nav registry 的条目 id。 */
   | `go:${string}`
-  | ReservedMenuAction
 
 export interface MenuNavItem {
   id: string
@@ -50,4 +49,7 @@ export interface MenuState {
   canUndo: boolean
   listShown: boolean
   listToggleable: boolean
+  railShown: boolean
+  canBack: boolean
+  canForward: boolean
 }

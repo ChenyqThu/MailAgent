@@ -218,6 +218,7 @@ import { useEventsStatusStore } from '../../src/shared/state/eventsStatus'
 import { useGroupsView } from '../../src/shared/state/groups-view'
 import { SETTINGS_TABS } from '../../src/shared/lib/settingsTabs'
 import { useRestartStore } from '@shared/state/restart'
+import { answerDto, listData, reviewDto } from '../shared/decisions/fixtures'
 import { useFolderDraftStore } from '../../src/shared/components/settings/parts/folderDraft'
 
 /** 门控全开时的导轨格（自上而下 = 屏幕上的顺序），**手写**期望。08-27 批：对象域在前、
@@ -370,8 +371,6 @@ describe('nav shell 结构契约', () => {
     expect(container.querySelectorAll('[data-app-nav]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-nav-rail]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-nav-panel]')).toHaveLength(1)
-    // StatusBar 退役后 sync 段的常驻落位（rail 底部状态点）。
-    expect(container.querySelectorAll('[data-nav-rail] .nav-rail-sync')).toHaveLength(1)
     // 对象域（邮件/事项）与页面域之间的分隔线。
     expect(container.querySelectorAll('[data-nav-rail] .nav-rail-sep')).toHaveLength(1)
   })
@@ -530,13 +529,20 @@ describe('IconRail ↔ nav registry 投影', () => {
   test("'/search'：导轨无高亮格，且点任一格都正常切域", async () => {
     const { container, router } = await renderShell('/search')
     expect(container.querySelectorAll('[data-nav-rail] [data-selected="true"]')).toHaveLength(0)
-    // 没有二级栏：整屏归页面，也没有可收起、可拖宽的东西；邮件域的记忆不受影响。
+    // 没有二级栏：整屏归页面，也没有可拖宽的东西。
     const rootStyle = document.documentElement.style
     expect(rootStyle.getPropertyValue('--app-second-w')).toBe('0px')
     expect(rootStyle.getPropertyValue('--app-nav-w')).toBe('56px')
     expect(container.querySelector('.nav-resize-handle')).toBeNull()
+    // 没有列表可收，收起按钮收的是主菜单；再按恢复。各主菜单自己的记忆不受影响。
+    const nav = container.querySelector('[data-nav-rail]')!
     act(() => toggleNavPanel())
+    expect(nav.getAttribute('data-open')).toBe('false')
+    expect(rootStyle.getPropertyValue('--app-nav-w')).toBe('0px')
     expect(useNavShell.getState().prefs).toEqual({})
+    act(() => toggleNavPanel())
+    expect(nav.hasAttribute('data-open')).toBe(false)
+    expect(rootStyle.getPropertyValue('--app-nav-w')).toBe('56px')
     const navigate = vi.spyOn(router, 'navigate').mockImplementation(async () => {})
     const mailCell = Array.from(container.querySelectorAll('[data-nav-rail] .nav-rail-cell')).find(
       (c) => c.querySelector('.raillabel')?.textContent === '邮件'
@@ -693,12 +699,6 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     expect(panelText).toContain('版本')
     expect(panelText).toContain('源代码')
     expect(panelText).not.toContain('version')
-    // 收起钮的提示和导轨同一个出处：键位从键位表取，不手拼。
-    const collapse = container.querySelector<HTMLElement>('[data-nav-panel-collapse]')!
-    expect(collapse.getAttribute('title')).toBeNull()
-    expect(collapse.getAttribute('aria-keyshortcuts')).toBe('[')
-    fireEvent.mouseEnter(collapse)
-    expect(screen.getByRole('tooltip').textContent).toBe('收起导航栏[')
   })
 
   test('设置域 matters 门控关：matters tab 行消失', async () => {
@@ -763,17 +763,12 @@ function peekMailRow(container: HTMLElement, label: string): HTMLElement {
 describe('按域折叠（09-01 侧栏批）', () => {
   afterEach(() => cleanup())
 
-  test('rail 底部开合钮：aria-expanded 跟折叠态；点它只折叠当前域', async () => {
+  test('收起只作用于当前主菜单的列表，导轨还在', async () => {
     const { container } = await renderShell('/today')
-    const toggle = container.querySelector('[data-nav-toggle]')
-    expect(toggle).toBeTruthy()
-    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
     expect(shell(container).getAttribute('data-collapsed')).toBe('false')
-    fireEvent.click(toggle as HTMLElement)
+    act(() => toggleNavPanel())
     expect(shell(container).getAttribute('data-collapsed')).toBe('true')
-    expect(container.querySelector('[data-nav-toggle]')?.getAttribute('aria-expanded')).toBe(
-      'false'
-    )
+    expect(container.querySelector('[data-nav-rail]')?.hasAttribute('data-open')).toBe(false)
     const { prefs } = useNavShell.getState()
     expect(domainPref(prefs, 'today').collapsed).toBe(true)
     expect(domainPref(prefs, 'ops').collapsed).toBe(false)
@@ -782,9 +777,33 @@ describe('按域折叠（09-01 侧栏批）', () => {
     expect(document.documentElement.style.getPropertyValue('--app-second-w')).toBe('0px')
   })
 
-  test('面板头折叠钮 → 折叠并持久化到新键；重新渲染同域回放，别的域不受影响', async () => {
+  test('窄窗里邮件列表和详情叠成一栏：左段只算主菜单，收起按钮隐藏主菜单，列表的记忆不动', async () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      ...real(query),
+      matches: query === '(max-width: 1023px)'
+    })) as unknown as typeof window.matchMedia
+    try {
+      await renderShell('/')
+      const navW = (): string => document.documentElement.style.getPropertyValue('--app-nav-w')
+      expect(navW()).toBe('56px')
+      act(() => toggleNavPanel())
+      expect(useNavShell.getState().railHidden).toBe(true)
+      expect(navW()).toBe('0px')
+      expect(domainPref(useNavShell.getState().prefs, 'mail').collapsed).toBe(false)
+      cleanup()
+      act(() => toggleNavPanel())
+      // 今日页在同样的宽度下列表仍并排。
+      await renderShell('/today')
+      expect(navW()).toBe('392px')
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
+  test('收起列表 → 折叠并持久化到新键；重新渲染同域回放，别的域不受影响', async () => {
     const { container } = await renderShell('/today')
-    fireEvent.click(container.querySelector('[data-nav-panel-collapse]') as HTMLElement)
+    act(() => toggleNavPanel())
     expect(shell(container).getAttribute('data-collapsed')).toBe('true')
     expect(JSON.parse(window.localStorage.getItem(NAV_SHELL_STORAGE_KEY) ?? '{}')).toEqual({
       today: { collapsed: true, width: 336 }
@@ -997,17 +1016,109 @@ describe('状态点形状按 registry 单源（09-01 侧栏批）', () => {
 // imports even when used implicitly through testing-library helpers).
 void screen
 
-describe('同步状态点的说明文字', () => {
+describe('「今日」格的角标', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  const stubDecisions = (): ReturnType<typeof vi.fn> => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ status: 'success', data: listData([reviewDto, answerDto]) }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  test('等用户决定的件数，说明写进名称', async () => {
+    stubDecisions()
+    const { container } = await renderShell('/')
+    const cell = railCell(container, 'today')
+    await waitFor(() => expect(cell.querySelector('.railbadge')?.textContent).toBe('2'))
+    expect(cell.getAttribute('aria-label')).toBe('今日 · 2 件事等你决定')
+  })
+
+  test('事项功能关着：没有角标，也不查', async () => {
+    gates.matters = false
+    const fetchMock = stubDecisions()
+    const { container } = await renderShell('/')
+    await sleep(50)
+    expect(railCell(container, 'today').querySelector('.railbadge')).toBeNull()
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('decisions'))).toEqual([])
+  })
+})
+
+describe('主菜单隐藏后的浮出', () => {
+  afterEach(() => cleanup())
+
+  const open = (container: HTMLElement): string | null =>
+    container.querySelector('[data-nav-rail]')!.getAttribute('data-open')
+
+  test('指到左边缘浮出，离开收回；隐藏期间列表也收起，恢复后回到自己的记忆', async () => {
+    const { container } = await renderShell('/today')
+    act(() => useNavShell.getState().setRailHidden(true))
+    expect(shell(container).getAttribute('data-collapsed')).toBe('true')
+    expect(open(container)).toBe('false')
+    const edge = container.querySelector('[data-nav-rail-edge]')!
+    fireEvent.pointerEnter(edge)
+    await waitFor(() => expect(open(container)).toBe('true'))
+    // 从热区移到主菜单上，不收。
+    fireEvent.pointerLeave(edge)
+    fireEvent.pointerEnter(container.querySelector('[data-nav-rail]')!)
+    await sleep(400)
+    expect(open(container)).toBe('true')
+    fireEvent.pointerLeave(container.querySelector('[data-nav-rail]')!)
+    await waitFor(() => expect(open(container)).toBe('false'))
+    act(() => toggleNavPanel())
+    expect(shell(container).getAttribute('data-collapsed')).toBe('false')
+    expect(container.querySelector('[data-nav-rail-edge]')).toBeNull()
+  })
+
+  test('键盘聚焦进去浮出，Esc 收回', async () => {
+    const { container } = await renderShell('/search')
+    act(() => useNavShell.getState().setRailHidden(true))
+    const cell = railCell(container, 'mail')
+    vi.spyOn(cell, 'matches').mockImplementation((s) => s === ':focus-visible')
+    act(() => cell.focus())
+    expect(open(container)).toBe('true')
+    // 上面浮出的列表先收，再收主菜单。
+    act(() => useNavShell.getState().closePeek())
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(open(container)).toBe('false')
+  })
+})
+
+describe('运维格上的同步状态', () => {
+  afterEach(() => cleanup())
+
+  const withState = async (state: 'connected' | 'connecting' | 'idle' | 'disabled') => {
+    const previous = useEventsStatusStore.getState().status
+    useEventsStatusStore.setState({ status: { ...previous, state } })
+    const { container } = await renderShell()
+    const cell = railCell(container, 'ops')
+    const result = {
+      dot: cell.querySelector('[data-rail-sync]'),
+      name: cell.getAttribute('aria-label')
+    }
+    useEventsStatusStore.setState({ status: previous })
+    return result
+  }
+
   test.each([
     ['connecting', '正在连接实时同步…'],
     ['idle', '同步服务还没启动'],
     ['disabled', '实时更新已关闭']
-  ] as const)('%s → %s', async (state, tooltip) => {
-    await i18n.changeLanguage('zh-CN')
-    const previous = useEventsStatusStore.getState().status
-    useEventsStatusStore.setState({ status: { ...previous, state } })
-    const { container } = await renderShell()
-    expect(container.querySelector('.nav-rail-sync')?.getAttribute('title')).toContain(tooltip)
-    useEventsStatusStore.setState({ status: previous })
+  ] as const)('%s → 有点，名称里写「%s」', async (state, note) => {
+    const { dot, name } = await withState(state)
+    expect(dot).toBeTruthy()
+    expect(name).toContain(note)
+  })
+
+  test('一切正常 → 不画点', async () => {
+    expect((await withState('connected')).dot).toBeNull()
   })
 })

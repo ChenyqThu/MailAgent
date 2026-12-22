@@ -38,8 +38,7 @@ export const meta: SceneMeta = {
   id: 'deck',
   title: '决策牌堆',
   order: 20,
-  summary:
-    '「需要我」牌堆和作答的五拍：按下、待确认、抛出、补位、可撤销。键盘、拖动都能走完一副牌。',
+  summary: '「需要我」牌堆和作答的四拍：按下、抛出、补位、可撤销。键盘、拖动都能走完一副牌。',
   tokens: ['throw', 'layout', 'press', 'arm', 'undo', 'swap', 'panel', 'deal'],
   stage: { width: 'fluid', align: 'top' }
 }
@@ -83,19 +82,6 @@ function describeEvent(
         tone: 'ok'
       }
     }
-    case 'arm':
-      return {
-        text: `待确认：${describeDraftList(ctx, draftsOf(st, e.entry))}，还没发出`,
-        tone: 'warn'
-      }
-    case 'disarm':
-      return {
-        text:
-          e.reason === 'timeout'
-            ? '待确认已退回（几秒内没有确认）：什么都没有发出'
-            : '已退出待确认：什么都没有发出',
-        tone: 'muted'
-      }
     // 撤销窗口多长由模拟出口返回，出口返回（settled）时才知道
     case 'settled': {
       const p = e.pending
@@ -339,8 +325,8 @@ export default function DeckScene(): React.JSX.Element {
         先点一下舞台再用键盘：
         <Key>J</Key>
         <Key>K</Key>切换 · <Key>1</Key>到<Key>4</Key>选项 · <Key>↵</Key>
-        推荐项（对外动作再按一次才发） · <Key>E</Key>改一下 · <Key>S</Key>放一边 · <Key>Z</Key>撤销
-        · <Key>Esc</Key>退出待确认。 也可以拖动牌面：向右作答，向左放一边。
+        推荐项 · <Key>E</Key>改一下 · <Key>S</Key>放一边 · <Key>Z</Key>撤销 · <Key>Esc</Key>
+        退出编辑。 也可以拖动牌面：向右作答（发送除外），向左放一边。
       </p>
 
       <div className="flex flex-wrap items-start gap-x-8 gap-y-6">

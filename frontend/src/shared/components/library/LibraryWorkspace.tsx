@@ -44,6 +44,7 @@ import {
   startLibraryChatWithPrompt
 } from '@shared/state/ai-chat-panel'
 import { useLibraryTree } from '@shared/state/library-tree'
+import { useHistoryPage } from '@shared/navigation/useNavHistory'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import type { MainPage } from '@shared/state/tab-workspace'
 import { toastInfo } from '@shared/state/toast'
@@ -72,6 +73,7 @@ import {
   settlePendingTrash,
   useInvalidateLibrary,
   useLibraryApi,
+  useLibraryFileQuery,
   useLibraryTreeQuery,
   useLibraryUpload
 } from './hooks'
@@ -217,12 +219,16 @@ export function LibraryWorkspace(): ReactElement {
     [changeQuery, selectFolder, setExpanded]
   )
 
-  const clearSelection = useCallback((): void => {
+  const clearFile = useCallback((): void => {
     selectFile(null)
     setAttachmentRef(null)
+  }, [selectFile])
+
+  const clearSelection = useCallback((): void => {
+    clearFile()
     setCreatedId(null)
     setFromSearch(false)
-  }, [selectFile])
+  }, [clearFile])
 
   // 去某个文件：清掉搜索词（否则结果面继续盖着预览）、树与「返回」都指到它所在的文件夹、选中它。
   const goToFile = useCallback(
@@ -243,6 +249,27 @@ export function LibraryWorkspace(): ReactElement {
       openFile(file)
     },
     [moveTree, openFile, revealPath]
+  )
+
+  // query-optional: 只给前进后退的历史菜单取文件名，读不到就用文件夹名
+  const previewed = useLibraryFileQuery(previewing ? fileRef : null).data
+  useHistoryPage(
+    LIBRARY_MAIN_PAGE,
+    {
+      container: path,
+      item: previewKey,
+      title: previewed?.filename ?? currentFolderLabel,
+      view: { path: selectedPath, fileRef, query, fromSearch }
+    },
+    (_item, saved) => {
+      const folder = saved.path
+      if (folder !== null) moveTree(() => revealPath(folder))
+      setCreatedId(null)
+      setQuery(saved.query)
+      setFromSearch(saved.fromSearch)
+      if (saved.fileRef === null) clearFile()
+      else selectRef(saved.fileRef)
+    }
   )
 
   // ── 键盘与焦点 ────────────────────────────────────────────────────────────

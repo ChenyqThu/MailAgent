@@ -76,15 +76,6 @@ export const knobs = defineKnobs('deck', {
     unit: '×',
     help: '抛出时飞行的距离，按牌宽的倍数。途中同时淡出，所以不会在舞台边缘被硬切。'
   },
-  armTimeout: {
-    label: '待确认退回',
-    default: 4000,
-    min: 1500,
-    max: 10000,
-    step: 250,
-    unit: 'ms',
-    help: '进入「确认发送」后多久不操作就自动退回。'
-  },
   rejudgeMs: {
     label: '重新判断时长',
     default: 1600,

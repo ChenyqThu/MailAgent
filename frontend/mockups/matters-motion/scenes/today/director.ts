@@ -248,20 +248,13 @@ export class Director {
     await this.beat(token, 1500)
 
     if (this.front() === 'dc-reply-lin') {
-      this.say(
-        token,
-        '第一张是昨晚客户回信后起草的回复。对外动作多一拍：先进入待确认，写明收件人和渠道'
-      )
-      deck.primary({ via: 'auto' })
+      this.say(token, '第一张是昨晚客户回信后起草的回复，收件人和全文都写在牌面上')
       await this.beat(token, 2600)
-    }
-    await this.gate(token)
-    if (deck.getState().armed && this.front() === 'dc-reply-lin') {
       this.say(
         token,
         this.alt(
-          '再按一次才发：卡片抛出，下一张升起；底部倒计时 5 秒，期间按 Z 可撤销',
-          '再按一次才发：卡片淡出，下一张接上；底部倒计时 5 秒，期间按 Z 可撤销'
+          '按「发送」：卡片抛出，下一张升起；底部倒计时 5 秒，期间按 Z 可撤销',
+          '按「发送」：卡片淡出，下一张接上；底部倒计时 5 秒，期间按 Z 可撤销'
         )
       )
       deck.primary({ via: 'auto' })

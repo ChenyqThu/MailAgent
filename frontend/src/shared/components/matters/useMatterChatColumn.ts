@@ -84,15 +84,7 @@ export function useMatterChatColumn(): MatterChatPlacement | undefined {
         if (isWide) writeMatterChatOpen(state.visible)
         if (!state.visible) return
         useMatterWorkspace.getState().setPanel(null)
-        // ⌘J 和「问 AI」是通用入口，打开时不带事项；在事项页里补上正在看的这一件。
-        // 等调用方这一串写完再看：「在对话中跟进」自己会带上事项和指令。
-        queueMicrotask(() => {
-          const now = useAIChatPanel.getState()
-          if (now.visible && !now.matterTarget && !now.teamsTarget && !now.pendingPrompt) {
-            openDockForTab(tab)
-          }
-          focusDockComposer()
-        })
+        focusDockComposer()
       }),
     []
   )

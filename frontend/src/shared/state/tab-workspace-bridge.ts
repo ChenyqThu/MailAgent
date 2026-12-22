@@ -23,10 +23,12 @@ import { create } from 'zustand'
 import { useAIChatPanel } from './ai-chat-panel'
 import { useComposeStore } from './compose'
 import { useDetachedMode } from './detached-mode'
+import { dropHistoryItem, renameHistoryItem, type HistoryPlace } from './nav-history'
 import { usePopoutMode } from './popout-mode'
 import {
   BROWSER_TARGET_ID,
   SEARCH_TARGET_ID,
+  TAB_KIND_DOMAIN,
   selectActiveTab,
   tabId,
   useTabWorkspace,
@@ -129,9 +131,14 @@ export function replaceObjectTab(kind: TabKind, targetId: number, title?: string
   return result.outcome !== 'rejected'
 }
 
-/** 对象被真删除（事项删除等）时收掉它的标签。后继激活语义归 store（最近用过的接管）。 */
+function historyPlace(kind: TabKind): HistoryPlace {
+  return kind === 'search' || kind === 'browser' ? kind : TAB_KIND_DOMAIN[kind]
+}
+
+/** 对象被真删除（事项删除等）时收掉它的标签，前进后退里也不再有它。后继激活语义归 store（最近用过的接管）。 */
 export function closeObjectTab(kind: TabKind, targetId: number): void {
   if (inert()) return
+  dropHistoryItem(historyPlace(kind), targetId)
   useTabWorkspace.getState().closeTab(tabId(kind, targetId))
 }
 
@@ -223,6 +230,7 @@ export function retargetObjectTab(kind: TabKind, oldTargetId: number, newTargetI
   if (pend !== null && pend.tabId === oldId) {
     useTabCloseGuard.setState({ pending: { tabId: newId, kind, targetId: newTargetId } })
   }
+  renameHistoryItem(historyPlace(kind), oldTargetId, newTargetId)
   useTabWorkspace.getState().retargetTab(kind, oldTargetId, newTargetId)
   recomputeObjectTabLock(kind, newTargetId)
 }

@@ -130,7 +130,7 @@ export interface TabDescriptor {
   readonly draft?: DraftSnapshot
   readonly drawerOpen: boolean
   readonly scrollTop: number
-  /** 09-02 —— 这个对象标签绑定的 dock 会话（AI Chat 浮窗）。FAB 打开 dock / dock 开着切到本标签时：
+  /** 09-02 —— 这个对象标签绑定的 dock 会话（AI Chat 浮窗）。「问 AI」打开 dock / dock 开着切到本标签时：
    *  绑了就回到它，没绑就开新会话并在首发拿到真 id 后写回。只有 email / matter 标签会写（写侧
    *  tab-workspace-bridge::bindTabChatSession）。
    *  非空还兼作「这个标签绑着一段对话」的判据：J/K 不把它就地换掉（见 replaceActiveTab）。 */
@@ -732,8 +732,8 @@ export function selectActiveTargetId(state: Slice, kind: TabKind): number | null
   return tab !== null && tab.kind === kind ? tab.targetId : null
 }
 
-/** 09-02 —— AI Chat FAB / dock 的锚对象标签：激活的是邮件或事项标签时给它；主标签 / 搜索 /
- *  chat 标签 → null（chat 标签本身就是一场对话，没有 FAB 也不绑 dock 会话）。Teams 页占主标签，
+/** 09-02 —— 「问 AI」/ dock 的锚对象标签：激活的是邮件或事项标签时给它；主标签 / 搜索 /
+ *  chat 标签 → null（chat 标签本身就是一场对话，不叠 dock 也不绑 dock 会话）。Teams 页占主标签，
  *  它的锚是页内选中的会话，见 assistant/modal/dockAnchor。 */
 export function selectDockAnchorTab(state: Slice): TabDescriptor | null {
   const tab = selectActiveTab(state)

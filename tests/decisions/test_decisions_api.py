@@ -112,6 +112,7 @@ def test_envelope_shape_and_every_field_present(world, api):
         "chat_session",
         "suggestion",
         "closure",
+        "item_draft",
     ]
     assert data["gateway"] == "reachable"
     assert data["next_cursor"] is None
@@ -119,7 +120,7 @@ def test_envelope_shape_and_every_field_present(world, api):
     item_keys = {
         "id", "kind", "bucket", "urgency", "waiting_since_ms", "answerable", "answerable_reason",
         "matter", "basis", "answer_via", "source_ref", "review", "reminder", "answer", "approve",
-        "start", "close",
+        "start", "close", "send",
     }
     for item in data["items"]:
         assert set(item) == item_keys
@@ -128,10 +129,10 @@ def test_envelope_shape_and_every_field_present(world, api):
         }
         assert set(item["answer_via"]) == {
             "route", "matter_public_id", "update_id", "signal_id", "dispatch_id", "session_id",
-            "expected_version", "suggestion_id",
+            "expected_version", "suggestion_id", "draft_id",
         }
         details = [
-            item[k] for k in ("review", "reminder", "answer", "approve", "start", "close")
+            item[k] for k in ("review", "reminder", "answer", "approve", "start", "close", "send")
         ]
         assert sum(d is not None for d in details) == 1
         assert item[item["kind"]] is not None

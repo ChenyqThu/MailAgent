@@ -136,7 +136,7 @@ export interface KeymapActionOptions {
  *
  * @example
  *   useKeymapAction('filterUnread', toggleUnread)
- *   useKeymapAction('contactsBack', goBack, { enabled: canGoBack, root: paneRef })
+ *   useKeymapAction('mattersArchive', archive, { enabled: canArchive, root: paneRef })
  */
 export function useKeymapAction(
   id: ShortcutId,

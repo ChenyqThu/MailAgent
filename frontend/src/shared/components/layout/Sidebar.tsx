@@ -12,8 +12,9 @@
 //     过渡在 :root 上，顶栏左段 / 二级栏 / 清单列同帧跟随）；
 //   · 折叠态 hover / 聚焦导轨格 150ms 开 peek、离开导轨与浮层 300ms 关（定时器在这里，
 //     导轨与浮层都不知道对方）；
-//   · 拖宽手柄（NavResizeHandle）、rail 底部开合钮 + 面板头钮（三条恢复入口的两条，
-//     第三条 `]` 在 GlobalShortcuts）；
+//   · 主菜单隐藏时：指到窗口左边缘（.nav-rail-edge）150ms 或键盘聚焦进去就浮出，离开
+//     300ms 收回；浮出期间照样能从格子上浮出列表；
+//   · 拖宽手柄（NavResizeHandle）；收起按钮在 TitleBar，`[` `]` 在 GlobalShortcuts；
 //   · 远程 web <768 抽屉：`caps.offCanvasNav && belowMd` ⇒ mode='drawer'，左列 off-canvas。
 //
 // 🔴 AppShell 红线：Sidebar 仍是中行的**单个** flex item（外层 aside 自身是
@@ -32,7 +33,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { EventsConnectionState } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { useIsBelowMd } from '@shared/hooks/useMediaQuery'
+import { useIsBelowLg, useIsBelowMd } from '@shared/hooks/useMediaQuery'
 import { usePollingFallback } from '@shared/hooks/usePollingFallback'
 import { caps } from '@shared/lib/caps'
 import { isInboxMailbox, mailboxForView } from '@shared/lib/mailboxSemantics'
@@ -49,8 +50,8 @@ import { useVisibleNavEntries } from '@shared/navigation/useNavGates'
 import { useEmailFilter, type EmailView } from '@shared/state/email-filter'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { useMailbox } from '@shared/state/mailbox'
-import { domainPref, RAIL_W, useNavShell } from '@shared/state/nav-shell'
-import { deriveAccount } from '@shared/lib/account'
+import { domainPref, RAIL_W, useNavRailHidden, useNavShell } from '@shared/state/nav-shell'
+import { useDecisionQueue } from '@shared/decisions/useDecisionQueue'
 import { useAgentUnreadCount, useSessionProvenanceEnabled } from '@shared/components/agents/hooks'
 import {
   useGlobalAttention,
@@ -73,24 +74,27 @@ import { NavResizeHandle } from './NavResizeHandle'
 // MattersP5Renderer 等既有消费方从本文件拿它 —— 定义随行原语一起搬去了 DomainPanel。
 export { MatterAttentionBadge } from './DomainPanel'
 
+/** 和「今日」页同一个查询键，共用缓存。 */
+const ALL_DECISIONS = {}
+
 /** peek 时序（design.md §3）：hover 格 150ms 后开，离开 300ms 后关。 */
 export const PEEK_OPEN_MS = 150
 export const PEEK_CLOSE_MS = 300
 
-/** 同步状态点（08-27 批：StatusBar 退役，sync 段迁 rail 底部）：SSE 连接状态 + fallback
- *  polling 周期 → 点色 + 一句完整的状态说明。 */
+/** 「运维」格上的同步状态：SSE 连接状态 + fallback polling 周期 → 点色（正常时为 null，不画）
+ *  + 一句完整的状态说明。 */
 function buildSyncDot(
   t: (k: string, opts?: Record<string, unknown>) => string,
   sseState: EventsConnectionState,
   fallbackMs: number | false
-): { dotClass: string; title: string } {
+): { dotClass: string | null; title: string } {
   const disconnectedTitle =
     typeof fallbackMs === 'number' && fallbackMs > 0
       ? t('statusbar.sync.tooltipFallback', { seconds: Math.round(fallbackMs / 1000) })
       : t('statusbar.sync.tooltipFallbackOff')
   switch (sseState) {
     case 'connected':
-      return { dotClass: 'bg-ok', title: t('statusbar.sync.tooltipConnected') }
+      return { dotClass: null, title: t('statusbar.sync.tooltipConnected') }
     case 'connecting':
     case 'reconnecting':
       return {
@@ -138,26 +142,31 @@ export function Sidebar(): React.ReactElement {
   const routeDomain = navActiveDomain(navEntries, pathname)
   // 域二级栏形态：'nav' = DomainPanel；'page' = 页面列表列自己充当二级栏。不属于任何域的
   // 页面没有二级栏，整屏归页面。
-  const hasPanel = routeDomain !== null && navDomainSecond(routeDomain) === 'nav'
+  const second = routeDomain === null ? 'none' : navDomainSecond(routeDomain)
+  const hasPanel = second === 'nav'
 
   // ── nav-shell store 接线（09-01 侧栏批）─────────────────────────────────────
   // 形态：远程 web <768 走抽屉；Electron 恒 fixed（主窗 minWidth 940，永不 <768）。
   const belowMd = useIsBelowMd()
   const drawerMode = caps.offCanvasNav && belowMd
+  // 邮件和 Teams 在 <1024 时列表和详情叠成一栏，左边没有列表这一列。
+  const stacked = useIsBelowLg() && (routeDomain === 'mail' || routeDomain === 'teams')
+  /** 有列表可收起的域；没有列表时是 null，收起按钮改为隐藏主菜单。 */
+  const listDomain = second === 'none' || (stacked && !drawerMode) ? null : routeDomain
   useLayoutEffect(() => {
     useNavShell.getState().setMode(drawerMode ? 'drawer' : 'fixed')
   }, [drawerMode])
   // 切域回放：store 按域写 --app-nav-w / --app-second-w（唯一写入点在 store）。
   // useLayoutEffect：在首帧 paint 前写入，避免闪一帧上个域的宽。
   useLayoutEffect(() => {
-    useNavShell.getState().setDomain(routeDomain)
-  }, [routeDomain])
+    useNavShell.getState().setDomain(listDomain)
+  }, [listDomain])
   const mode = useNavShell((s) => s.mode)
   const collapsed = useNavShell(
-    (s) => routeDomain === null || domainPref(s.prefs, routeDomain).collapsed
+    (s) => listDomain === null || domainPref(s.prefs, listDomain).collapsed
   )
   const width = useNavShell((s) =>
-    routeDomain === null ? 0 : domainPref(s.prefs, routeDomain).width
+    listDomain === null ? 0 : domainPref(s.prefs, listDomain).width
   )
   const drawerOpen = useNavShell((s) => s.drawerOpen)
   const peekDomain = useNavShell((s) => s.peekDomain)
@@ -165,7 +174,9 @@ export function Sidebar(): React.ReactElement {
     s.peekDomain === null ? 0 : domainPref(s.prefs, s.peekDomain).width
   )
   const fixed = mode === 'fixed'
-  const effectiveCollapsed = fixed && collapsed
+  const railHidden = useNavRailHidden()
+  const railPeek = useNavShell((s) => s.railPeek)
+  const effectiveCollapsed = fixed && (collapsed || railHidden)
 
   // peek 定时器：导轨格 enter 150ms 后开、leave 300ms 后关；浮层自身 enter 取消关闭、
   // leave 再排关闭。只在折叠态生效（展开态 hover 不 peek，与常驻栏冲突）。
@@ -202,6 +213,60 @@ export function Sidebar(): React.ReactElement {
     if (!effectiveCollapsed) return
     scheduleClose()
   }
+  // 主菜单隐藏时的浮出：左边缘热区进入 150ms 后开；离开主菜单、热区和浮出的列表 300ms 后关。
+  // 和列表的定时器分开记：在格子之间的空隙停留时，列表该收、主菜单不该收。
+  const railOpenTimer = useRef<number | undefined>(undefined)
+  const railCloseTimer = useRef<number | undefined>(undefined)
+  const keepRail = useCallback((): void => {
+    window.clearTimeout(railCloseTimer.current)
+  }, [])
+  const leaveRail = useCallback((): void => {
+    window.clearTimeout(railOpenTimer.current)
+    window.clearTimeout(railCloseTimer.current)
+    railCloseTimer.current = window.setTimeout(
+      () => useNavShell.getState().setRailPeek(false),
+      PEEK_CLOSE_MS
+    )
+  }, [])
+  const enterRailEdge = useCallback((): void => {
+    keepRail()
+    window.clearTimeout(railOpenTimer.current)
+    railOpenTimer.current = window.setTimeout(
+      () => useNavShell.getState().setRailPeek(true),
+      PEEK_OPEN_MS
+    )
+  }, [keepRail])
+  // 只认键盘聚焦：鼠标点过的格子也有焦点，切回窗口时浏览器会再聚焦它一次。
+  const focusRail = useCallback(
+    (e: React.FocusEvent): void => {
+      if (!e.target.matches(':focus-visible')) return
+      keepRail()
+      useNavShell.getState().setRailPeek(true)
+    },
+    [keepRail]
+  )
+  useEffect(
+    () => () => {
+      window.clearTimeout(railOpenTimer.current)
+      window.clearTimeout(railCloseTimer.current)
+    },
+    []
+  )
+  // Esc 收回浮出的主菜单；上面还浮着列表时，先由列表自己收。
+  useEffect(() => {
+    if (!railPeek || peekDomain !== null) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && focused.closest('[data-nav-rail]') !== null) {
+        focused.blur()
+      }
+      useNavShell.getState().setRailPeek(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [railPeek, peekDomain])
+
   // 折叠态在导轨格上按 →：立刻打开这一格的 peek，焦点移进去（Tab 会走到下一格）。
   const [peekAutoFocus, setPeekAutoFocus] = useState(false)
   const clearPeekAutoFocus = useCallback(() => setPeekAutoFocus(false), [])
@@ -231,9 +296,8 @@ export function Sidebar(): React.ReactElement {
   // polling 作 SSE 断线 fallback.
   const pollingInterval = usePollingFallback()
 
-  // rail 底部同步状态点（StatusBar 退役后 sync 段的常驻落位）。
   const sseState = useEventsStatusStore((s) => s.status.state)
-  const syncDot = buildSyncDot(t, sseState, pollingInterval)
+  const sync = buildSyncDot(t, sseState, pollingInterval)
   // query-optional: 只用来挂邮件格的未读角标，读不到就不挂
   const { data } = useQuery({
     queryKey: qk.mailboxes(),
@@ -243,19 +307,6 @@ export function Sidebar(): React.ReactElement {
     refetchIntervalInBackground: false
   })
   const mailboxes = data ?? []
-
-  // Settings — drives the account header (notionAgentName) + Notion Agent
-  // online dot (presence of notionAgentPageId).
-  const { data: settings } = useQuery({
-    queryKey: qk.settings.all(),
-    queryFn: () => mailApi.settings.get(),
-    staleTime: 60_000
-  })
-  // Sprint 11 user-feedback — owner email comes from .env USER_EMAIL via
-  // settings.userEmail (loaded by main/handlers/settings.ts on every read).
-  // Falls back to notionAgentName if .env doesn't have USER_EMAIL.
-  const accountEmail = settings?.userEmail ?? settings?.notionAgentName ?? null
-  const account = deriveAccount(accountEmail)
 
   // 收件箱未读（rail 的邮件格角标）。08-27 批：草稿箱 / 已标旗 / 所有邮件三个总数
   // 随内建视图行搬进列表头下拉一并退役（下拉不显计数），聚合与 badge kind 都已删。
@@ -278,6 +329,10 @@ export function Sidebar(): React.ReactElement {
   const runningDispatches = useRunningItemDispatches(mattersEnabled)
   const matterRunning = runningDispatches.data?.items.length ?? 0
 
+  // 「今日」格挂等用户决定的张数，和「今日」页同一份查询；事项功能关着时没有这回事。
+  const decisions = useDecisionQueue(ALL_DECISIONS, 'today', mattersEnabled)
+  const decisionsWaiting = mattersEnabled ? decisions.cards.length : 0
+
   // 徽标数值按 registry 的 badge.kind 索引 —— rail 格只问「这一格挂哪个计数」，
   // 不逐处手接变量。
   const badgeValue: Record<NavBadgeKind, number> = {
@@ -286,7 +341,8 @@ export function Sidebar(): React.ReactElement {
     agentUnread: agentUnreadTotal,
     matterRunning,
     groupUnread: 0,
-    teamsAttention
+    teamsAttention,
+    decisionsWaiting
   }
 
   const handleViewClick = (entry: NavEntry, next: EmailView): void => {
@@ -321,12 +377,6 @@ export function Sidebar(): React.ReactElement {
     preloadNavEntry(routerInstance, entry)
   }
 
-  /** 导轨头像点击 —— 直接去账户设置。08-27 批：账户 popover 随 DomainPanel 的
-   *  mail 分支退役（mail 转 'page' 域），popover 里唯一动作的落点就是这里。 */
-  const handleAvatarClick = (): void => {
-    void navigate({ to: '/settings', search: { tab: 'accounts' } })
-  }
-
   // 抽屉宽：rail + （有 DomainPanel 才带）该域记忆宽；上限 100vw − 48 在 CSS 里 min。
   const drawerWidth = RAIL_W + (hasPanel ? width : 0)
 
@@ -349,33 +399,40 @@ export function Sidebar(): React.ReactElement {
           entries={navEntries}
           activeDomain={routeDomain}
           badgeValue={badgeValue}
-          monogram={account.monogram}
-          accountTitle={t('nav.account.tooltip', { email: accountEmail ?? account.localPart })}
-          syncDotClass={syncDot.dotClass}
-          syncTitle={syncDot.title}
-          panelCollapsed={collapsed}
-          showPanelToggle={fixed && routeDomain !== null}
-          onPanelToggle={() => useNavShell.getState().toggleCollapsed()}
-          onAvatarClick={handleAvatarClick}
+          sync={sync}
+          floating={railHidden}
+          floatingOpen={railPeek}
+          tips={!effectiveCollapsed}
+          onRailEnter={keepRail}
+          onRailLeave={leaveRail}
+          onRailFocus={focusRail}
           onCellClick={handleRailCellClick}
           onCellHover={handleEntryHover}
           onCellEnter={handleCellEnter}
           onCellLeave={handleCellLeave}
           onCellKeyDown={handleCellKeyDown}
         />
-        {hasPanel && (
+        {railHidden && (
+          <div
+            className="nav-rail-edge"
+            data-nav-rail-edge
+            aria-hidden="true"
+            onPointerEnter={enterRailEdge}
+            onPointerLeave={leaveRail}
+          />
+        )}
+        {hasPanel && listDomain !== null && (
           <DomainPanel
-            domain={routeDomain}
+            domain={listDomain}
             entries={navEntries}
             onEntryClick={handleEntryClick}
             onEntryHover={handleEntryHover}
-            onCollapse={
-              fixed ? () => useNavShell.getState().setCollapsed(routeDomain, true) : undefined
-            }
             innerWidth={width}
           />
         )}
-        {fixed && routeDomain !== null && !collapsed && <NavResizeHandle domain={routeDomain} />}
+        {fixed && listDomain !== null && !effectiveCollapsed && (
+          <NavResizeHandle domain={listDomain} />
+        )}
         {fixed && peekDomain !== null && (
           <NavPeek
             domain={peekDomain}
@@ -384,8 +441,14 @@ export function Sidebar(): React.ReactElement {
             onEntryClick={handleEntryClick}
             onEntryHover={handleEntryHover}
             onClose={closePeekNow}
-            onPointerEnter={cancelClose}
-            onPointerLeave={scheduleClose}
+            onPointerEnter={() => {
+              cancelClose()
+              keepRail()
+            }}
+            onPointerLeave={() => {
+              scheduleClose()
+              leaveRail()
+            }}
             autoFocus={peekAutoFocus}
             onAutoFocused={clearPeekAutoFocus}
           />

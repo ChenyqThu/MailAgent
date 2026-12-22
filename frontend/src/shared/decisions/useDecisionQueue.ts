@@ -45,16 +45,19 @@ function formatDateTime(iso: string, locale: string): string {
   })
 }
 
-/** surface 只影响牌面选项（toDecisionCard），不进查询键：请求和缓存与页面无关 */
+/** surface 只影响牌面选项（toDecisionCard），不进查询键：请求和缓存与页面无关。
+ *  enabled 给常驻外壳用：事项功能关着时不请求。 */
 export function useDecisionQueue(
   params: DecisionQueryParams = {},
-  surface: DecisionSurface = 'today'
+  surface: DecisionSurface = 'today',
+  enabled = true
 ): DecisionQueueResult {
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const query = useQuery({
     queryKey: qk.decisions.list(params),
     queryFn: () => fetchDecisions(params),
+    enabled,
     refetchInterval: REFETCH_INTERVAL_MS,
     refetchOnWindowFocus: 'always',
     staleTime: STALE_TIME_MS

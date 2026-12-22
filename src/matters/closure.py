@@ -38,6 +38,7 @@ _SEEN_ON = "desktop_ui"
 # 一行是一条可以提议关闭的行动项和它最新的那次派发。`seen_at` 是派发的 `ended_at`，采纳
 # 事务里的事件都是这个时刻，所以 C5 用严格大于：等于的是采纳本身，不算之后的动静。
 # 收集箱里的任务互不相干，别的任务的结果在等审不耽误这一条，所以 C6 在那里只看它自己的提案。
+# 交出的是一封等用户发的回信时不提议关闭：发出去会自己完成，用户不用这封就说明事情还没办。
 _CANDIDATES_SQL = """
     SELECT d.id AS dispatch_id, d.item_id, d.matter_id, d.ended_at AS seen_at,
            i.title AS item_title, m.public_id AS matter_public_id, m.title AS matter_title,
@@ -63,6 +64,10 @@ _CANDIDATES_SQL = """
           WHERE u.matter_id = d.matter_id AND u.review_status = 'pending' AND u.is_stale = 0
             AND (m.builtin IS NULL OR u.item_dispatch_id IN (
                 SELECT o.id FROM matter_item_dispatch o WHERE o.item_id = d.item_id)))
+      AND NOT EXISTS (
+          SELECT 1 FROM matter_item_draft r
+          WHERE r.item_id = d.item_id
+            AND (r.dispatch_id = d.id OR r.state IN ('ready', 'sending')))
 """
 
 

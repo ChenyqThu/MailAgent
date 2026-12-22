@@ -83,7 +83,7 @@ export default function ReducedScene(): React.JSX.Element {
         n={5}
         title="撤销倒计时条"
         spec={{ normal: '数字加进度条', reduced: '只保留数字' }}
-        trigger="确认发送"
+        trigger="发送"
         triggerIcon={<ChevronsRight size={12} />}
         dropped="底边那条收短的进度条"
         kept="「5 秒后发送」的数字倒计时和撤销按钮，窗口期内撤销仍然什么都不会发出"

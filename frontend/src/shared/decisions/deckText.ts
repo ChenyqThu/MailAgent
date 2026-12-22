@@ -1,5 +1,5 @@
 // 牌堆界面的文案组织。状态机的通知只带 code 和 params（notices.ts），句子在这里按界面语言组出来；
-// 草稿的描述、收件人一行、确认按钮、相对时间也在这里。zh-CN 的措辞逐字沿用原型，键在 decisions.json 的 decisions.deck。
+// 草稿的描述、收件人一行、相对时间也在这里。zh-CN 的措辞逐字沿用原型，键在 decisions.json 的 decisions.deck。
 // 所有传进来的字符串（标题、人名、会话名、规则、原因）都是不可信内容，只当纯文本拼进句子。
 
 import type { TFunction } from 'i18next'
@@ -72,7 +72,7 @@ function channelName(ctx: TextCtx, draft: DecisionDraft): string {
   return ctx.t(key(draft.channel === 'teams' ? 'channel.teams' : 'channel.email'))
 }
 
-/** 待确认时那一行：收件人和渠道 */
+/** 紧凑牌面上的收件人和渠道 */
 export function recipientLine(ctx: TextCtx, drafts: readonly DecisionDraft[]): string {
   const { t } = ctx
   const first = drafts[0]
@@ -108,13 +108,6 @@ export function draftTarget(ctx: TextCtx, draft: DecisionDraft): string {
   return draft.cc?.length
     ? t(key('draft.emailCc'), { to, cc: list(ctx, draft.cc) })
     : t(key('draft.email'), { to })
-}
-
-/** 主按钮在待确认时的文字 */
-export function confirmLabel(ctx: TextCtx, draftCount: number): string {
-  return draftCount > 1
-    ? ctx.t(key('confirmSendCount'), { count: draftCount })
-    : ctx.t(key('confirmSend'))
 }
 
 export function namesOf(ctx: TextCtx, items: readonly string[]): string {
@@ -164,10 +157,6 @@ export function noticeText(ctx: TextCtx, notice: DeckNotice): string {
   const { t } = ctx
   const p = notice.params ?? {}
   switch (notice.code) {
-    case 'armed':
-      return t(key('notice.armed'), { what: describeDrafts(ctx, p) })
-    case 'disarmed':
-      return t(key(p.reason === 'timeout' ? 'notice.disarmedTimeout' : 'notice.disarmed'))
     case 'set-aside':
       return p.hint !== undefined
         ? t(key('notice.setAsideHint'), { hint: text(p, 'hint'), key: undoKey() })
@@ -234,8 +223,6 @@ export function noticeText(ctx: TextCtx, notice: DeckNotice): string {
         unsentCount: Number(p.unsentCount)
       })
     }
-    case 'cannot-confirm':
-      return t(key('notice.cannotConfirm'))
     case 'empty':
       return t(key('headline.none'))
   }

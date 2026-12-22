@@ -33,6 +33,6 @@ test('notifications', async ({ app }) => {
 
 test('shortcuts', async ({ app }) => {
   await app.open('today')
-  await app.overlay(() => app.page.getByRole('button', { name: '快捷键' }).click())
+  await app.overlay(() => app.page.keyboard.press('?'))
   await app.capture('shortcuts')
 })

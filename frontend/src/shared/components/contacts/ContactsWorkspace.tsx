@@ -28,6 +28,7 @@ import {
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
+import { useHistoryPage } from '@shared/navigation/useNavHistory'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
 
@@ -261,6 +262,26 @@ export function ContactsWorkspace(): React.ReactElement | null {
     if (navigationTarget === null) return
     clearNavigationTarget()
   }, [clearNavigationTarget, navigationTarget])
+
+  useHistoryPage(
+    'contacts',
+    {
+      item: selectedId,
+      title: selectedName,
+      // 列表还没回来时选中的可能是上次那位，核对完才算数。
+      pending: !initialSelectionApplied,
+      view: { view, q, kindFilter, prefs, collapsedGroups }
+    },
+    (item, saved) => {
+      setView(saved.view)
+      setQ(saved.q)
+      setKindFilter(saved.kindFilter)
+      setPrefs(saved.prefs)
+      setCollapsedGroups(saved.collapsedGroups)
+      setSelectedId(typeof item === 'number' ? item : null)
+      setInitialSelectionApplied(true)
+    }
+  )
 
   // ── 治理写面（档案头「更多操作」的 handler + toast + 失效）──────────────────
   // 🔴 只解构 `mutate`（task 08-20 P1-6）：react-query v5 的 `useMutation` **每次 render 都

@@ -67,7 +67,7 @@ describe('草稿描述', () => {
     expect(describeDrafts(zh, draftParams([]))).toBe('这条消息')
   })
 
-  test('待确认那一行：几封、Teams、带抄送的邮件', () => {
+  test('收件人那一行：几封、Teams、带抄送的邮件', () => {
     expect(recipientLine(zh, three)).toBe('逐封发给 方语桐、乔子默、叶知秋 · 邮件 · 3 封')
     expect(recipientLine(zh, [mail(['苏蔓'], { channel: 'teams', conversation: '周会' })])).toBe(
       '发到 Teams「周会」 · 回复 苏蔓'
@@ -84,19 +84,6 @@ describe('草稿描述', () => {
 })
 
 describe('通知文案（zh-CN 与原型逐字一致）', () => {
-  test('待确认、退回待确认（超时 / 主动）', () => {
-    expect(noticeText(zh, note('armed', draftParams(one), 'warn'))).toBe(
-      '待确认：发给林若溪的邮件还没有发出'
-    )
-    expect(noticeText(zh, note('disarmed', { reason: 'timeout' }))).toBe(
-      '待确认已退回：几秒内没有确认，什么都没有发出'
-    )
-    expect(noticeText(zh, note('disarmed', { reason: 'esc' }))).toBe('已退出待确认，什么都没有发出')
-    expect(noticeText(zh, note('disarmed', { reason: 'switch' }))).toBe(
-      '已退出待确认，什么都没有发出'
-    )
-  })
-
   test('已排队（一封 / 逐封）、已发送、停止其余', () => {
     expect(noticeText(zh, note('queued', { ...draftParams(one), seconds: 5 }, 'warn'))).toBe(
       '已排队：发给林若溪的邮件，5 秒后发送 · Z 撤销'
@@ -184,9 +171,6 @@ describe('通知文案（zh-CN 与原型逐字一致）', () => {
   })
 
   test('en-US 同一组参数有对应的句子', () => {
-    expect(noticeText(en, note('armed', draftParams(one), 'warn'))).toBe(
-      'Waiting for confirmation: the email to 林若溪 has not been sent'
-    )
     expect(noticeText(en, note('queued', { ...draftParams(one), seconds: 5 }, 'warn'))).toBe(
       'Queued: the email to 林若溪, sends in 5s · Z to undo'
     )

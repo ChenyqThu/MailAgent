@@ -1,6 +1,6 @@
 // 决策牌堆的共享类型。契约：docs/plans/matters-assistant/shared-layer-contract.md 第 3 节。
 // 视图模型是界面层的超集：设计方案 6.5 的七种卡，加若干可选块。
-// 读模型 GET /api/decisions 的映射只产出其中五种、不填可选块；原型的卡片填满全部。
+// 读模型 GET /api/decisions 的映射产出全部七种，可选块只填 send 卡的草稿；原型的卡片填满全部。
 // 本文件只放类型和字面量联合。
 
 import type { RefObject } from 'react'
@@ -51,7 +51,7 @@ export type DecisionVerb =
 
 /**
  * 选项在牌堆里的作用：
- * commit 作答；outbound 对外动作，先「待确认」一拍；edit-send 改草稿再发；
+ * commit 作答；outbound 对外动作，按一次就交给出口，有撤销窗口；edit-send 改草稿再发；
  * expand 批量卡逐封查看；select-items 审阅卡逐项选择；rejudge 过期卡让助手重新判断；
  * later 放一边；open 去来源处理；retry 重新判断能否作答（只重新请求读模型）。
  */
@@ -138,7 +138,7 @@ export interface DecisionCardModel {
   /** 能不能写自由输入（给助手的话、回答问题的自由回答） */
   freeText: boolean
 
-  // 可选块。读模型映射在阶段 1 一律不填
+  // 可选块。读模型映射只填 send 卡的 drafts
   drafts?: DecisionDraft[]
   changes?: DecisionFieldChange[]
   stale?: DecisionStale
@@ -181,12 +181,14 @@ export type DecisionResult =
   | { status: 'conflict'; message?: string }
   | { status: 'failed'; message?: string }
 
-/** 对外动作确认之后的进度，由出口回报 */
+/** 对外动作交出之后的进度，由出口回报 */
 export type OutboundProgress =
   | { type: 'sending'; draftId: string; index: number; total: number }
   | { type: 'sent' }
   | { type: 'stopped'; sent: string[]; unsent: string[] }
   | { type: 'failed'; message?: string }
+  /** 单封已经了结、不能再答：不放回牌堆 */
+  | { type: 'conflict'; message?: string }
 
 /** 重新判断的结果 */
 export type RejudgeOutcome =
@@ -207,7 +209,9 @@ export interface DecisionActions {
   setAside?(card: DecisionCardModel): Promise<DecisionResult>
   /** 撤销已经交给出口的作答。没提供时，交出去之后就不能撤销 */
   undo?(card: DecisionCardModel, receipt: string | undefined): Promise<DecisionResult>
-  /** 确认对外动作。没提供时 outbound、edit-send、expand 选项不显示 */
+  /** 撤回还在撤销窗口里的对外动作。没提供时用 undo */
+  undoOutbound?(card: DecisionCardModel, receipt: string | undefined): Promise<DecisionResult>
+  /** 执行对外动作。没提供时 outbound、edit-send、expand 选项不显示 */
   confirmOutbound?(
     card: DecisionCardModel,
     choice: DecisionChoice,
@@ -287,8 +291,6 @@ export interface DeckHistoryItem {
 export type DeckNoticeCode =
   | 'answered'
   | 'set-aside'
-  | 'armed'
-  | 'disarmed'
   | 'queued'
   | 'sent'
   | 'stopped-rest'
@@ -300,7 +302,6 @@ export type DeckNoticeCode =
   | 'rejudge-withdrawn'
   | 'conflict'
   | 'failed'
-  | 'cannot-confirm'
   | 'empty'
   | 'stale'
   | 'asked'
@@ -316,7 +317,6 @@ export interface DeckState {
   /** [0] 是前牌 */
   queue: DeckEntry[]
   handled: number
-  armed: { key: string; optionId: string } | null
   editing: { key: string; mode: DeckEditMode } | null
   rejudging: Record<string, true>
   asks: Record<string, { question: string; reply?: string }>
@@ -349,8 +349,6 @@ export type DeckEvent =
       note?: string
       rule?: string
     }
-  | { type: 'arm'; entry: DeckEntry; option: DecisionOptionModel; via: DeckVia }
-  | { type: 'disarm'; entry: DeckEntry; reason: 'esc' | 'timeout' | 'switch' }
   | {
       type: 'queue'
       entry: DeckEntry
@@ -384,10 +382,8 @@ export type DeckEvent =
 export interface DeckTiming {
   /** 普通作答交给出口前的撤销窗口；0 表示立即交出（原型用 0） */
   answerDelayMs: number
-  /** 「待确认」多久不确认就退回 */
-  armMs: number
-  /** 进入「待确认」后多久才接受确认；0 表示立即接受 */
-  armSettleMs: number
+  /** 前牌换了或内容变了之后多久才接受对外动作；0 表示立即接受 */
+  frontGuardMs: number
   /** 对外动作发完后撤销条停留多久 */
   lingerMs: number
 }
@@ -439,7 +435,7 @@ export interface DecisionDeckStore {
   next(opts?: DeckActOpts): void
   prev(opts?: DeckActOpts): void
   choose(optionId: string, opts?: DeckActOpts): void
-  /** Enter：待确认时确认，过期卡重新判断，否则选推荐项；没有推荐项时不动 */
+  /** Enter：过期卡重新判断，否则选推荐项；没有推荐项时不动 */
   primary(opts?: DeckActOpts): void
   /** 数字键：1 是第一个选项 */
   pickIndex(n: number, opts?: DeckActOpts): void
@@ -450,7 +446,6 @@ export interface DecisionDeckStore {
   ask(): void
   setEditing(mode: DeckEditMode | null): void
   escape(): void
-  confirm(opts?: DeckActOpts): void
   undo(opts?: DeckActOpts): void
   undoPending(pendingId: string): void
   stopRest(pendingId: string): void

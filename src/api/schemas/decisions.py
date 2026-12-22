@@ -12,10 +12,17 @@ from pydantic import BaseModel
 
 from src.api.schemas.envelope import ListCoverageFields
 
-DecisionKind = Literal["review", "reminder", "answer", "approve", "start", "close"]
+DecisionKind = Literal["review", "reminder", "answer", "approve", "start", "close", "send"]
 DecisionBucket = Literal["waiting", "expired"]
 DecisionSource = Literal[
-    "proposal", "attention", "dispatch", "agent_run", "chat_session", "suggestion", "closure"
+    "proposal",
+    "attention",
+    "dispatch",
+    "agent_run",
+    "chat_session",
+    "suggestion",
+    "closure",
+    "item_draft",
 ]
 DecisionAnswerableReason = Literal[
     "approval_expired",
@@ -144,6 +151,30 @@ class DecisionCloseDto(BaseModel):
     items: list[DecisionCloseItemDto]
 
 
+class DecisionSendDto(BaseModel):
+    """助手写好、等用户按发送的回信。``body`` 来自模型，``source_sender``、``source_excerpt``、
+    ``conversation_name`` 来自原消息，前端都只按纯文本显示。
+
+    ``to``、``cc``、``subject`` 只有邮件有；Teams 发回 ``conversation_name`` 那个会话。
+    ``error_code`` 有值是上一次没发成。"""
+
+    draft_id: int
+    item_id: int
+    item_title: str
+    channel: Literal["email", "teams"]
+    to: list[str]
+    cc: list[str]
+    subject: Optional[str]
+    conversation_name: Optional[str]
+    body: str
+    #: ``email:{internal_id}`` 或 ``msg:{会话}/{消息}``，同资源表的 ``external_key``。
+    source_ref: str
+    source_sender: Optional[str]
+    source_excerpt: Optional[str]
+    error_code: Optional[str]
+    error_message: Optional[str]
+
+
 class DecisionBasisDto(BaseModel):
     matter_version: Optional[int]
     anchored_matter_version: Optional[int]
@@ -159,6 +190,7 @@ class DecisionAnswerViaDto(BaseModel):
         "approval_session",
         "matter_suggestion",
         "matter_item_closure",
+        "matter_item_draft",
     ]
     matter_public_id: Optional[str]
     update_id: Optional[int]
@@ -167,6 +199,7 @@ class DecisionAnswerViaDto(BaseModel):
     session_id: Optional[int]
     expected_version: Optional[int]
     suggestion_id: Optional[int]
+    draft_id: Optional[int]
 
 
 class DecisionSourceRefDto(BaseModel):
@@ -177,6 +210,7 @@ class DecisionSourceRefDto(BaseModel):
         "async_jobs",
         "ai_chat_sessions",
         "matter_suggestion",
+        "matter_item_draft",
     ]
     row_id: int
 
@@ -199,6 +233,7 @@ class DecisionItemDto(BaseModel):
     approve: Optional[DecisionApproveDto]
     start: Optional[DecisionStartDto]
     close: Optional[DecisionCloseDto]
+    send: Optional[DecisionSendDto]
 
 
 class DecisionSourceStatusDto(BaseModel):
@@ -231,6 +266,7 @@ __all__ = [
     "DecisionOrganizeItemDto",
     "DecisionReminderDto",
     "DecisionReviewDto",
+    "DecisionSendDto",
     "DecisionSourceRefDto",
     "DecisionSourceResourceDto",
     "DecisionSourceStatusDto",

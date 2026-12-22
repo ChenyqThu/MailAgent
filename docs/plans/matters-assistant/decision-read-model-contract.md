@@ -780,3 +780,22 @@
 - 读取同其余事项来源：`PRAGMA query_only = ON` 的连接，只有 `SELECT`，另读一次主动设置。不调模型，不发通知，不写库，不写 `proactive_run`。
 - 返回体里没有能直接完成动作的值：关闭和「不用了」要另调 `POST /api/matters/{matter_id}/item-closures`，服务端按 C1 到 C6 逐条重新核对，卡片带来的编号不能让不符合条件的行动项被关闭。这个接口只有界面调用，没有 Gateway 工具和 MCP 工具。
 - 这个来源读取失败时只把 `sources` 里 `closure` 一项标为 `failed`，其余来源照常返回。
+
+## 19. 回信卡
+
+第八个来源 `item_draft`（表 `matter_item_draft`）和第七种卡 `send`（发送草稿）。规则是 `stage-2-contract.md` 6.12，下面只写增量。测试在 `tests/decisions/test_decision_read_model_item_draft.py`。
+
+| 项 | 增量 |
+|---|---|
+| `kind` | 加 `send` |
+| `sources` | 末尾加 `item_draft`，恒为八项 |
+| 卡片 id | `item_draft:{草稿编号}`。重写后是一张新卡 |
+| `answer_via` | `route` 加 `matter_item_draft`；加键 `draft_id`，其他来源为 `null` |
+| `source_ref` | `table='matter_item_draft'`，`row_id` 是草稿编号 |
+| `DecisionItemDto` | 加明细 `send: DecisionSendDto \| null`，八个明细键恒出现，恰有一个非空 |
+| `urgency` | 建议是「等不了」时 `warn`，否则 `info` |
+
+- 只列 `ready` 的草稿。发送中、已发出、过时和作废的都不列。
+- 同一个任务有回信卡时，它的待审卡和反问卡不出；确认关闭在 `closure_candidates` 里排除。
+- `body` 是模型写的，其余是邮件或 Teams 里的原文，前端一律按纯文本渲染。
+- 读模型只读。发送、撤回、作废另调 `/api/assistant/item-drafts/{id}/…`，服务端再核对一次。

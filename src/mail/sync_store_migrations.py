@@ -38,6 +38,8 @@ from src.mail.sync_store_schema import (
     MATTER_INDEX_DDLS,
     MATTER_ITEM_DISPATCH_INDEX_DDLS,
     MATTER_ITEM_DISPATCH_TABLE_DDLS,
+    MATTER_ITEM_DRAFT_INDEX_DDLS,
+    MATTER_ITEM_DRAFT_TABLE_DDLS,
     MATTER_ITEM_DISPATCH_V81_COLUMNS,
     MATTER_PROGRESS_INDEX_DDLS,
     MATTER_PROGRESS_TABLE_DDLS,
@@ -698,6 +700,11 @@ from src.mail.sync_store_schema import (
 #                回退 v84: 旧代码不认识 builtin, 会把收集箱当成一个普通事项显示, 功能不受影响;
 #                表里没有 organize / calendar 行时两张表的 CHECK 放宽无害。要清干净再
 #                `DROP INDEX uq_matter_builtin; ALTER TABLE matter DROP COLUMN builtin;`。
+# v86 (2026-12-21, 回信先写好): 新表 matter_item_draft + 唯一部分索引 (每条任务最多一份没
+#                了结的回信) + 事项索引。DDL 单源 MATTER_ITEM_DRAFT_TABLE_DDLS /
+#                MATTER_ITEM_DRAFT_INDEX_DDLS。不播种, 不动老表, 重复执行无副作用。
+#                回退 v85: 旧代码不读这张表, 留着无害; 要清干净就
+#                `DROP TABLE matter_item_draft;`。
 
 
 def _migrate_v85_inbox(conn: sqlite3.Connection, cursor: sqlite3.Cursor) -> None:
@@ -3931,4 +3938,11 @@ def run_migrations(
             _migrate_v85_inbox(conn, cursor)
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v85 migration (inbox): {exc}") from exc
+    # === v86: 写好等用户发的回信 ===
+    if current_version < 86:
+        try:
+            for ddl in (*MATTER_ITEM_DRAFT_TABLE_DDLS, *MATTER_ITEM_DRAFT_INDEX_DDLS):
+                cursor.execute(ddl)
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v86 migration (item draft): {exc}") from exc
     return True

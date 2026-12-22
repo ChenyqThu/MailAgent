@@ -1,143 +1,101 @@
 // @vitest-environment happy-dom
 //
-// TitleBar 组装（08-27 标签工作区批重构后：44px 顶栏 = 左段 + 标签条）。
-//
-// 为什么值得测：控件簇成员是「删/漏了看起来什么都没坏」的那一类改动 —— 这里把簇内
-// **顺序与成员**钉住。dogfood 轮4 把右簇整体迁入左段（顺序 = 更新 · 搜索 · 助手标记 · 铃铛 ·
-// 亮暗 · 快捷键），顶栏右侧完全腾空给标签条：TabStrip 不再收 trailing，右侧零常驻
-// 控件 —— 这两条都在下面钉着。
-//
-// 每个 chrome 件都 mock 成探针 stub：本测试测的是 TitleBar 的组装，不是各件自身的
-// 渲染（ThemeToggleButton 有专测 ThemeToggleButton.test.tsx；TabStrip 有专测
-// tests/components/tabs/TabStrip.test.tsx）。
+// 顶栏的组装：左段（收起、后退、前进）、标签条、右段（搜索、通知、问 AI）。成员和顺序在每种
+// 收起状态下都一样 —— 少一个、挪了位置，看起来都像「什么也没坏」，所以钉在这里。
+// 通知、更新、问 AI、标签条各有自己的测试，这里换成占位。
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('@shared/components/layout/ThemeToggleButton', () => ({
-  ThemeToggleButton: () => <div data-testid="stub-theme" />
-}))
 vi.mock('@shared/components/layout/UpdateIndicator', () => ({
   UpdateIndicator: () => <div data-testid="stub-update" />
 }))
 vi.mock('@shared/components/notifications/NotificationBellBadge', () => ({
   NotificationBellBadge: () => <div data-testid="stub-bell" />
 }))
-vi.mock('@shared/components/layout/ShellAssistantMark', () => ({
-  ShellAssistantMark: () => <div data-testid="stub-assistant-mark" />
+vi.mock('@shared/components/layout/AskAiButton', () => ({
+  AskAiButton: () => <div data-testid="stub-ask-ai" />
 }))
 vi.mock('@shared/components/tabs/TabStrip', () => ({
-  // 探针把收到的 prop 键回显出来 —— 「右侧零常驻控件」的判据就是 TitleBar 什么都
-  // 不再传给标签条（trailing 槽已随 dogfood 轮4 删除，传了 typecheck 也会红，这里
-  // 是运行时的第二道闸）。
-  TabStrip: (props: Record<string, unknown>) => (
-    <div data-testid="stub-tabstrip" data-props={Object.keys(props).join(',')} />
-  )
+  TabStrip: () => <div data-testid="stub-tabstrip" />
 }))
 
 import i18n from '../../../src/shared/i18n'
 import { TitleBar } from '@shared/components/layout/TitleBar'
+import { useCommandPalette } from '@shared/state/command-palette'
+import { __resetNavShellForTest, domainPref, useNavShell } from '@shared/state/nav-shell'
 
 await i18n.changeLanguage('zh-CN')
 
+beforeEach(() => __resetNavShellForTest())
 afterEach(cleanup)
 
-function leftSegment(container: HTMLElement): HTMLElement {
-  const left = container.querySelector('header .topbar-left')
-  if (!(left instanceof HTMLElement)) throw new Error('左段 .topbar-left 不在 header 内')
-  return left
+function names(root: Element): Array<string | null> {
+  return [...root.querySelectorAll('[aria-label], [data-testid]')].map(
+    (el) => el.getAttribute('data-testid') ?? el.getAttribute('aria-label')
+  )
 }
 
-/** 控件簇 = 左段行尾那组（stub-update 的父节点）。 */
-function cluster(): HTMLElement {
-  const parent = screen.getByTestId('stub-update').parentElement
-  if (!(parent instanceof HTMLElement)) throw new Error('控件簇容器不在')
-  return parent
+function layout(container: HTMLElement): Array<string | null>[] {
+  return [...container.querySelector('header')!.children].map((el) =>
+    el.hasAttribute('data-testid') ? [el.getAttribute('data-testid')] : names(el)
+  )
 }
 
-describe('TitleBar — 组装（dogfood 轮4：簇迁左段，右侧腾空给标签条）', () => {
-  test('簇内成员与顺序：更新 · 搜索 ⌘K · 助手标记 · 通知铃铛 · 亮暗 · 快捷键帮助', () => {
+const RIGHT = ['stub-update', '搜索', 'stub-bell', 'stub-ask-ai']
+
+describe('顶栏', () => {
+  test('展开、收起列表、隐藏主菜单：按钮和顺序不变，只有收起按钮的名称跟着状态变', () => {
+    const { container } = render(<TitleBar />)
+    const expectLeft = (toggle: string): void =>
+      expect(layout(container)).toEqual([[toggle, '后退', '前进'], ['stub-tabstrip'], RIGHT])
+    act(() => useNavShell.getState().setDomain('mail'))
+    expectLeft('收起列表')
+    act(() => useNavShell.getState().setCollapsed('mail', true))
+    expectLeft('展开列表')
+    act(() => useNavShell.getState().setRailHidden(true))
+    expectLeft('显示主菜单')
+  })
+
+  test('没有列表的页面，收起按钮写的是隐藏主菜单', () => {
     render(<TitleBar />)
-    const members = [...cluster().children].map(
-      (el) => el.getAttribute('data-testid') ?? el.getAttribute('aria-label')
+    act(() => useNavShell.getState().setDomain(null))
+    const toggle = screen.getByRole('button', { name: '隐藏主菜单' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(toggle)
+    expect(useNavShell.getState().railHidden).toBe(true)
+    expect(screen.getByRole('button', { name: '显示主菜单' }).getAttribute('aria-expanded')).toBe(
+      'false'
     )
-    expect(members).toEqual([
-      'stub-update',
-      i18n.t('search.title'),
-      'stub-assistant-mark',
-      'stub-bell',
-      'stub-theme',
-      i18n.t('nav.shortcuts')
-    ])
   })
 
-  test('簇在左段内；搜索钮保住 ⌘K 可发现性锚点', () => {
-    const { container } = render(<TitleBar />)
-    expect(leftSegment(container).contains(cluster())).toBe(true)
-    const search = screen.getByRole('button', { name: i18n.t('search.title') })
-    expect(search.textContent).toContain('⌘K')
-  })
-
-  test('顶栏右侧零常驻控件：TabStrip 不再收任何 prop（trailing 槽已删）', () => {
+  test('有列表的页面，点收起按钮只收这个主菜单的列表', () => {
     render(<TitleBar />)
-    const strip = screen.getByTestId('stub-tabstrip')
-    expect(strip.getAttribute('data-props')).toBe('')
-    expect(strip.childElementCount).toBe(0)
+    act(() => useNavShell.getState().setDomain('mail'))
+    fireEvent.click(screen.getByRole('button', { name: '收起列表' }))
+    const { prefs, railHidden } = useNavShell.getState()
+    expect(domainPref(prefs, 'mail').collapsed).toBe(true)
+    expect(railHidden).toBe(false)
   })
 
-  test('品牌字「MailAgent」已删除（左段只剩红绿灯占位 + 控件簇）', () => {
-    const { container } = render(<TitleBar />)
-    expect(leftSegment(container).textContent).not.toContain('MailAgent')
+  test('搜索只有图标，快捷键写在提示里；再点一次关上', () => {
+    render(<TitleBar />)
+    const search = screen.getByRole('button', { name: '搜索' })
+    expect(search.textContent).toBe('')
+    fireEvent.mouseEnter(search)
+    expect(screen.getByRole('tooltip').textContent).toContain('⌘K')
+    fireEvent.click(search)
+    expect(useCommandPalette.getState().open).toBe(true)
+    fireEvent.click(search)
+    expect(useCommandPalette.getState().open).toBe(false)
   })
 
-  test('左段在前、标签条在后（标签条吃满剩余宽度，hairline 才能延伸到行末）', () => {
+  test('窄屏抽屉态：左上是菜单按钮，后退前进还在', () => {
     const { container } = render(<TitleBar />)
-    const header = container.querySelector('header')
-    const children = [...(header?.children ?? [])]
-    expect(children[0]?.classList.contains('topbar-left')).toBe(true)
-    expect(children[1]?.getAttribute('data-testid')).toBe('stub-tabstrip')
-    expect(children.length).toBe(2)
-  })
-})
-
-// ── 09-01 侧栏批：折叠态左段 56px 装不下簇，簇迁标签条右端（design.md §2.4）──────────
-// 展开态上面五条原样成立（右侧零常驻控件）；这里钉折叠态的例外：header 三个子节点，
-// 簇是第三个、成员与顺序不变，左段挂 data-collapsed。
-import { __resetNavShellForTest, useNavShell } from '@shared/state/nav-shell'
-
-describe('TitleBar — 折叠态簇迁右端（09-01 侧栏批）', () => {
-  afterEach(() => __resetNavShellForTest())
-
-  test('当前域折叠：header = 左段 · 标签条 · 簇；簇成员顺序不变；左段 data-collapsed', () => {
-    __resetNavShellForTest()
-    useNavShell.getState().setDomain('today')
-    useNavShell.getState().setCollapsed('today', true)
-    const { container } = render(<TitleBar />)
-    const header = container.querySelector('header')
-    const children = [...(header?.children ?? [])]
-    expect(children.length).toBe(3)
-    expect(children[0]?.classList.contains('topbar-left')).toBe(true)
-    expect(children[0]?.getAttribute('data-collapsed')).toBe('true')
-    expect(children[1]?.getAttribute('data-testid')).toBe('stub-tabstrip')
-    expect(children[2]?.classList.contains('topbar-cluster--trailing')).toBe(true)
-    expect(leftSegment(container).contains(cluster())).toBe(false)
-    const members = [...cluster().children].map(
-      (el) => el.getAttribute('data-testid') ?? el.getAttribute('aria-label')
-    )
-    expect(members).toEqual([
-      'stub-update',
-      i18n.t('search.title'),
-      'stub-assistant-mark',
-      'stub-bell',
-      'stub-theme',
-      i18n.t('nav.shortcuts')
-    ])
-  })
-
-  test('展开态（默认）：簇回到左段，右侧仍零常驻控件', () => {
-    __resetNavShellForTest()
-    const { container } = render(<TitleBar />)
-    expect(container.querySelector('header')?.children.length).toBe(2)
-    expect(leftSegment(container).contains(cluster())).toBe(true)
+    act(() => useNavShell.getState().setMode('drawer'))
+    expect(layout(container)[0]).toEqual([i18n.t('nav.drawer'), '后退', '前进'])
+    expect(container.querySelector('.topbar-lights')).toBeNull()
+    fireEvent.click(container.querySelector('[data-nav-drawer-toggle]')!)
+    expect(useNavShell.getState().drawerOpen).toBe(true)
   })
 })

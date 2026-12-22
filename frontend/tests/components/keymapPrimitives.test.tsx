@@ -139,13 +139,13 @@ describe('useKeymapAction', () => {
 
   test('自定义命令名和组标题', () => {
     renderHook(() =>
-      useKeymapAction('contactsBack', () => {}, {
-        paletteLabel: '回到张三',
+      useKeymapAction('contactsHide', () => {}, {
+        paletteLabel: '隐藏张三',
         paletteGroupTitle: '这个联系人'
       })
     )
     expect(paletteGroups()[0]).toMatchObject({ title: '这个联系人' })
-    expect(paletteGroups()[0]!.commands[0]!.label).toBe('回到张三')
+    expect(paletteGroups()[0]!.commands[0]!.label).toBe('隐藏张三')
   })
 })
 

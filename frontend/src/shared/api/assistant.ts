@@ -11,6 +11,7 @@ import type {
   BriefSeenData,
   CatchUpSeenData,
   DecisionCloseItemDto,
+  ItemDraftData,
   MatterItemClosuresData,
   MatterItemOwnerData,
   ProactiveMetricsData,
@@ -31,6 +32,7 @@ export type {
   BriefSeenData,
   CatchUpSeenData,
   DecisionCloseItemDto,
+  ItemDraftData,
   MatterItemClosuresData,
   MatterItemOwnerData,
   ProactiveMetricsData,
@@ -109,6 +111,48 @@ export function organizeSuggestion(suggestionId: number): Promise<SuggestionMuta
     `/assistant/suggestions/${segment(suggestionId)}/organize`,
     mutationRequest()
   )
+}
+
+/** 撤销已经开始的建议，助手自己加进清单的也一样：取消派发、删掉任务。重复调用不出错 */
+export function undoSuggestion(suggestionId: number): Promise<SuggestionMutationData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/assistant/suggestions/${segment(suggestionId)}/undo`,
+    mutationRequest()
+  )
+}
+
+function itemDraft(draftId: number, verb: string, fields: object = {}): Promise<ItemDraftData> {
+  return request(
+    resolveApiBaseUrl(),
+    'POST',
+    `/assistant/item-drafts/${segment(draftId)}/${verb}`,
+    mutationRequest(fields)
+  )
+}
+
+/**
+ * 发送助手写好的回信，body 是当场改过的正文。进延迟队列，undo_ms 内可以撤回。
+ * 不能发时 409，错误的 data.reason 是原因。只给用户按下「发送」时调用
+ */
+export function sendItemDraft(draftId: number, body?: string): Promise<ItemDraftData> {
+  return itemDraft(draftId, 'send', body === undefined ? {} : { body })
+}
+
+/** 窗口内撤回，回信回到等发送 */
+export function undoItemDraftSend(draftId: number): Promise<ItemDraftData> {
+  return itemDraft(draftId, 'undo')
+}
+
+/** 窗口过后问发出去没有；发出了服务端顺手把任务标完成 */
+export function settleItemDraft(draftId: number): Promise<ItemDraftData> {
+  return itemDraft(draftId, 'settle')
+}
+
+/** 不用这份回信，任务不动 */
+export function dropItemDraft(draftId: number): Promise<ItemDraftData> {
+  return itemDraft(draftId, 'drop')
 }
 
 export function getProactiveSettings(): Promise<ProactiveSettingsDto> {

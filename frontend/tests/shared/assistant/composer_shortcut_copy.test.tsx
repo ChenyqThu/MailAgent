@@ -99,7 +99,6 @@ describe('对话输入框的发送键提示', () => {
 describe('chat.json 里界面在用的文案不写死键位符号', () => {
   const KEY_GLYPHS = /[⌘⌥⇧⌃↩]|\bEsc\b/
   test.each([
-    ['fab.label', (c: typeof zhChat) => c.chat.fab.label],
     ['message.save', (c: typeof zhChat) => c.chat.message.save],
     ['message.cancel', (c: typeof zhChat) => c.chat.message.cancel],
     ['composer.placeholder', (c: typeof zhChat) => c.chat.composer.placeholder]

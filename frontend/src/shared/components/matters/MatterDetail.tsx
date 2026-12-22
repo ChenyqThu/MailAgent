@@ -33,7 +33,6 @@ import { useRegisterPaletteCommands } from '@shared/components/command/paletteCo
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { MessageSquareIcon } from '@shared/components/icons'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
@@ -50,7 +49,6 @@ import {
   hideChatModal,
   openMatterChat,
   startMatterChatWithPrompt,
-  toggleChatModal,
   useAIChatPanel
 } from '@shared/state/ai-chat-panel'
 import { setObjectTabTitle } from '@shared/state/tab-workspace-bridge'
@@ -888,23 +886,6 @@ export function MatterDetail({
             >
               {t('matters.page.markDone')}
             </Button>
-          ) : null}
-          {!chatVisible ? (
-            <HoverTip
-              asChild
-              text={t('matters.page.openChat')}
-              shortcut="openAiPanel"
-              side="bottom"
-            >
-              <button
-                type="button"
-                onClick={toggleChatModal}
-                aria-label={t('matters.page.openChat')}
-                className="inline-flex size-8 items-center justify-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-              >
-                <MessageSquareIcon size={16} />
-              </button>
-            </HoverTip>
           ) : null}
           {isInbox ? null : (
             <MatterMoreMenu
