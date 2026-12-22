@@ -20,6 +20,12 @@ class MatterStatus(StrEnum):
     CANCELED = "canceled"
 
 
+class MatterBuiltin(StrEnum):
+    """应用自带的事项。它是任务的落脚处，不算「一个事项」：清单、统计和提醒都不列它。"""
+
+    INBOX = "inbox"
+
+
 class MatterHealth(StrEnum):
     UNKNOWN = "unknown"
     ON_TRACK = "on_track"
@@ -289,6 +295,7 @@ class MatterSuggestionBulkSkipReason(StrEnum):
 class MatterIntakeSourceKind(StrEnum):
     EMAIL = "email"
     TEAMS = "teams"
+    CALENDAR = "calendar"
 
 
 class MatterIntakeState(StrEnum):
@@ -329,8 +336,10 @@ class MatterUrgencyHint(StrEnum):
 class MatterSuggestionKind(StrEnum):
     #: 在已有事项下建一条行动项。
     TASK = "task"
-    #: 新建一个事项。
+    #: 新建一个事项。分诊和快速添加不再产出，还开着的老建议照旧能处理。
     MATTER = "matter"
+    #: 把收集箱里同一个主题的任务归成一个事项。
+    ORGANIZE = "organize"
 
 
 class MatterSuggestionState(StrEnum):
@@ -351,6 +360,7 @@ class MatterSuggestionFoundBy(StrEnum):
 class MatterSuggestionSourceKind(StrEnum):
     EMAIL = "email"
     TEAMS = "teams"
+    CALENDAR = "calendar"
     QUICK_ADD = "quick_add"
 
 
@@ -397,6 +407,7 @@ def _values(enum_or_values: EnumValues) -> tuple[str, ...]:
     return tuple(str(value) for value in enum_or_values)
 
 
+MATTER_BUILTINS = _values(MatterBuiltin)
 MATTER_STATUSES = _values(MatterStatus)
 MATTER_HEALTH_VALUES = _values(MatterHealth)
 MATTER_PRIORITIES = _values(MatterPriority)

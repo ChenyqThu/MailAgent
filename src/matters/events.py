@@ -74,6 +74,10 @@ ITEM_DEP_REMOVED = "item_dep_removed"
 # 阶段 6（收尾提议）：用户对「可以关闭了吗」答了「不用了」。`item_id` 是那条行动项，
 # 载荷只有 `dispatch_id`。关闭本身不另设种类，它就是一次 `item_updated`。
 ITEM_CLOSE_DECLINED = "item_close_declined"
+# 行动项移到另一个事项：移出记在原事项，移入记在目标事项，一次移动各一条，载荷带另一边的
+# 事项和全部行动项。只移一条时 `item_id` 是那一条，移多条时为空。
+ITEM_MOVED_OUT = "item_moved_out"
+ITEM_MOVED_IN = "item_moved_in"
 
 MATTER_EVENT_KINDS = (
     MATTER_CREATED,
@@ -129,4 +133,6 @@ MATTER_EVENT_KINDS = (
     ITEM_DEP_ADDED,
     ITEM_DEP_REMOVED,
     ITEM_CLOSE_DECLINED,
+    ITEM_MOVED_OUT,
+    ITEM_MOVED_IN,
 )

@@ -30,6 +30,7 @@ from src.notify.prefs import load_notification_prefs
 
 from .events import UPDATE_PROPOSED
 from .attention import AttentionFact, AttentionService
+from .inbox import notice_title, refuse_inbox
 from .models import (
     MATTER_CHANGE_KINDS,
     MATTER_PROGRESS_KINDS,
@@ -302,6 +303,7 @@ class MatterRunService(MatterService):
         now = self.clock_ms()
         with self._transaction() as conn:
             matter = self._require_matter(conn, public_id)
+            refuse_inbox(matter, "followed up")
             matter_id = int(matter["id"])
             run_key = (
                 f"{MATTER_FOLLOWUP_JOB_TYPE}:{matter_id}:manual:{key}"
@@ -844,7 +846,7 @@ class MatterRunService(MatterService):
         # 通知先到、DB 后提交，用户点进面板看不到那条提案；而且 NotifyCenter 另开连接写
         # 同一个库，事务里调会直接撞 `database is locked`（BEGIN IMMEDIATE 还没提交）。
         self._publish_update_notification(
-            str(matter["public_id"]), str(matter["title"]), update_id, summary
+            str(matter["public_id"]), notice_title(matter), update_id, summary
         )
         return {"update_id": update_id, "dropped": dropped}
 
@@ -1095,12 +1097,12 @@ class MatterRunService(MatterService):
         if accepted:
             state = MatterItemDispatchState.DONE.value
             self._publish_auto_accepted_notification(
-                str(matter["public_id"]), str(matter["title"]), item_id, dispatch_id, summary
+                str(matter["public_id"]), notice_title(matter), item_id, dispatch_id, summary
             )
         else:
             # 自动采纳没做成的提案也走这里：它在等人审，不能没有声音。
             self._publish_update_notification(
-                str(matter["public_id"]), str(matter["title"]), update_id, summary
+                str(matter["public_id"]), notice_title(matter), update_id, summary
             )
         return {
             "dispatch_id": dispatch_id,

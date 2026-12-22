@@ -326,16 +326,16 @@ def test_read_resolves_current_titles_and_drops_gone_sources(env):
         {
             "type": "suggestion", "ref": f"suggestion:{keep}", "title": "回复法务",
             "next_step": "回复法务的下一步", "matter_public_id": a["public_id"],
-            "matter_title": "年度合同续签", "due_at_ms": None, "urgency": "now",
+            "matter_title": "年度合同续签", "matter_builtin": None, "due_at_ms": None, "urgency": "now",
         },
         {
             "type": "decision", "ref": f"proposal:{proposal}", "title": "合同条款更新",
-            "next_step": None, "matter_public_id": a["public_id"], "matter_title": "年度合同续签",
+            "next_step": None, "matter_public_id": a["public_id"], "matter_title": "年度合同续签", "matter_builtin": None,
             "due_at_ms": None, "urgency": None,
         },
         {
             "type": "due", "ref": f"item:{a['public_id']}:{item}", "title": "交报价（改）",
-            "next_step": None, "matter_public_id": a["public_id"], "matter_title": "年度合同续签",
+            "next_step": None, "matter_public_id": a["public_id"], "matter_title": "年度合同续签", "matter_builtin": None,
             "due_at_ms": at("12:00"), "urgency": None,
         },
     ]

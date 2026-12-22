@@ -50,12 +50,13 @@ _CANDIDATES_SQL = """
       AND i.kind = 'action' AND i.deleted_at IS NULL
       AND COALESCE(i.status, 'open') IN ('open', 'in_progress')
       AND m.deleted_at IS NULL AND m.archived_at IS NULL
-      AND m.status NOT IN ('done', 'canceled')
+      AND m.status NOT IN ('done', 'canceled') AND m.builtin IS NULL
       AND s.actor_kind = ? AND s.source = ?
       AND NOT EXISTS (
           SELECT 1 FROM matter_event e
           WHERE e.matter_id = d.matter_id AND e.happened_at > d.ended_at
-            AND e.item_id = d.item_id)
+            AND (e.item_id = d.item_id OR (e.kind = 'item_moved_in' AND EXISTS (
+                SELECT 1 FROM json_each(e.payload_json, '$.item_ids') WHERE value = d.item_id))))
       AND NOT EXISTS (
           SELECT 1 FROM matter_update u
           WHERE u.matter_id = d.matter_id AND u.review_status = 'pending' AND u.is_stale = 0)

@@ -123,7 +123,7 @@ def fetch_matter_briefs(
                      WHERE u.matter_id = m.id
                        AND u.review_status = 'pending')              AS pending_updates
               FROM matter m
-             WHERE m.deleted_at IS NULL AND m.archived_at IS NULL
+             WHERE m.deleted_at IS NULL AND m.archived_at IS NULL AND m.builtin IS NULL
             """,
             (start_ms, end_ms),
         ).fetchall()

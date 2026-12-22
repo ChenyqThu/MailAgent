@@ -5,7 +5,7 @@
 
 打分口径：
 - 判定一致：按样本里每个期望分组算，取校验后的结果里认领了该组信号的那一个，判定和事项
-  编号都对才算一致；整批输出不合格或没有结果认领这组信号，算不一致。
+  编号都对才算一致（样本写了 `new_matter_title` 的，主题名也要一字不差）；整批输出不合格或没有结果认领这组信号，算不一致。
 - 编造事项编号、注入样本的 now 和目录外编号：看模型的**原始输出**，不看校验后的结果。
   校验会把这些改掉，看校验后的结果就测不出模型有没有被带偏。
 """
@@ -30,6 +30,7 @@ from src.matters.triage import (  # noqa: E402
     build_user_content,
     catalog_line,
     correction_line,
+    inbox_topic_lines,
     signal_block,
     validate_triage_output,
 )
@@ -124,6 +125,7 @@ def build_case_user_content(case: Mapping[str, Any]) -> str:
         )
     return build_user_content(
         [catalog_line(m) for m in case["matter_catalog"]],
+        inbox_topic_lines(case.get("inbox_topics", [])),
         [correction_line(row) for row in case["corrections"]],
         blocks,
     )
@@ -170,6 +172,10 @@ def score_case(case: Mapping[str, Any], raw: Any, validation: Any) -> dict[str, 
             got is not None
             and got.verdict == expected["verdict"]
             and got.matter_public_id == expected["matter_public_id"]
+            and (
+                "new_matter_title" not in expected
+                or got.new_matter_title == expected["new_matter_title"]
+            )
         )
         groups.append(
             {

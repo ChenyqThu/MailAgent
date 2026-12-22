@@ -24,6 +24,7 @@ from .events import (
     MATTER_CREATED,
     MATTER_UPDATED,
 )
+from .inbox import ensure_inbox, refuse_inbox
 from .models import (
     MATTER_ACTOR_KINDS,
     MATTER_HEALTH_VALUES,
@@ -313,6 +314,16 @@ class MatterService(
             result["warnings"].extend(warnings)
             return result
 
+    def open_inbox(self, *, source: str, actor: Actor = Actor()) -> dict[str, Any]:
+        """收集箱和它没完成的任务数。第一次用到时建。"""
+        self._validate_actor(actor)
+        with self._transaction() as conn:
+            matter = ensure_inbox(self, conn, source=source, actor=actor)
+            return {
+                "matter": matter,
+                "open_item_count": self.repository.count_open_actions(conn, matter["id"]),
+            }
+
     def get_matter(
         self, public_id: str, *, include: Sequence[str] = ()
     ) -> dict[str, Any]:
@@ -387,6 +398,7 @@ class MatterService(
             matter = self.repository.get_matter(conn, public_id)
             if not matter:
                 raise MatterError("E_MATTER_NOT_FOUND", f"matter {public_id} not found")
+        refuse_inbox(matter, "given a follow-up plan")
         if int(matter["version"]) != int(expected_version):
             raise self._version_conflict()
         try:
@@ -741,12 +753,19 @@ class MatterService(
             next_actions = self.repository.list_next_action_summaries(
                 conn, [int(item["id"]) for item in items]
             )
+            inbox = self.repository.get_inbox(conn)
+            open_items = self.repository.count_open_actions(conn, inbox["id"]) if inbox else 0
         for item in items:
             preview, count = summaries.get(int(item["id"]), ([], 0))
             item["stakeholder_summary"] = preview
             item["stakeholder_count"] = count
             item["next_action"] = next_actions.get(int(item["id"]))
-        return {"items": items, "next_cursor": next_cursor, "total": total}
+        return {
+            "items": items,
+            "next_cursor": next_cursor,
+            "total": total,
+            "inbox": {"matter": inbox, "open_item_count": open_items} if inbox else None,
+        }
 
     def patch_matter(
         self,
@@ -792,6 +811,7 @@ class MatterService(
             if replay:
                 return replay
             matter = self._require_matter(conn, public_id)
+            refuse_inbox(matter, "changed")
             direct_changes: dict[str, Any] = {
                 "updated_at": now,
                 "last_activity_at": now,
@@ -1100,6 +1120,7 @@ class MatterService(
     ) -> dict[str, Any]:
         with self._transaction() as conn:
             matter = self._require_matter(conn, public_id)
+            refuse_inbox(matter, "deleted")
             if matter["version"] != expected_version:
                 raise self._version_conflict()
             if matter["deleted_at"] is None:
@@ -1157,6 +1178,7 @@ class MatterService(
             if replay:
                 return replay
             matter = self._require_matter(conn, public_id)
+            refuse_inbox(matter, "archived or deleted")
             current = matter[column]
             if set_value and current is not None:
                 raise MatterError("E_INVALID_STATE", f"matter is already {operation}d")

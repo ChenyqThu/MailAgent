@@ -276,7 +276,7 @@ class _MatterDispatchMixin:
             dispatch = self._require_dispatch(conn, matter, dispatch_id)
             prior_job_id = dispatch.get("async_job_id")
             prior_computer_use_draft = self._extract_dispatch_computer_use_draft(
-                conn, int(matter["id"]), dispatch
+                conn, dispatch
             )
             if prior_computer_use_draft is not None:
                 if actor.kind != MatterActorKind.USER.value:
@@ -528,7 +528,7 @@ class _MatterDispatchMixin:
                 )
             prior_job_id = dispatch.get("async_job_id")
             prior_computer_use_draft = self._extract_dispatch_computer_use_draft(
-                conn, int(matter["id"]), dispatch
+                conn, dispatch
             )
             if prior_computer_use_draft is not None:
                 if actor.kind != MatterActorKind.USER.value:
@@ -1096,7 +1096,7 @@ class _MatterDispatchMixin:
 
     @staticmethod
     def _extract_dispatch_computer_use_draft(
-        conn: sqlite3.Connection, matter_id: int, dispatch: Mapping[str, Any]
+        conn: sqlite3.Connection, dispatch: Mapping[str, Any]
     ) -> Any:
         prior_job_id = dispatch.get("async_job_id")
         if isinstance(prior_job_id, int) and not isinstance(prior_job_id, bool):
@@ -1115,11 +1115,12 @@ class _MatterDispatchMixin:
                 if isinstance(params, Mapping) and "computer_use_draft" in params:
                     return params.get("computer_use_draft")
 
+        # 不按事项筛：任务移走之后，派发事件留在原来的事项里。
         event_rows = conn.execute(
             "SELECT payload_json FROM matter_event "
-            "WHERE matter_id = ? AND kind = ? AND item_id = ? "
+            "WHERE kind = ? AND item_id = ? "
             "ORDER BY id DESC LIMIT 20",
-            (matter_id, ITEM_DISPATCHED, int(dispatch["item_id"])),
+            (ITEM_DISPATCHED, int(dispatch["item_id"])),
         ).fetchall()
         dispatch_id = int(dispatch["id"])
         for row in event_rows:
@@ -1150,9 +1151,8 @@ class _MatterDispatchMixin:
             return False
         row = conn.execute(
             "SELECT payload_json FROM matter_event "
-            "WHERE matter_id=? AND kind=? AND item_id=? AND dedupe_key=?",
+            "WHERE kind=? AND item_id=? AND dedupe_key=?",
             (
-                int(dispatch["matter_id"]),
                 ITEM_DISPATCHED,
                 int(dispatch["item_id"]),
                 dispatch["idempotency_key"],

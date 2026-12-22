@@ -393,6 +393,10 @@ function groupTarget(event: MatterEvent): string {
       // 「确认关联」与「检出新版本」是两句话（见 `narrateEvent` 的 `confirmed` 分支）。
       // 混在一组时计数模板会凭空说出「N 份资料有新版本」——一次接受提案确认两份资料就撞上。
       return payload.confirmed === true ? 'confirmed' : 'updated'
+    case 'item_moved_out':
+    case 'item_moved_in':
+      // 每次移动的任务和去向都不同，合成一句就说错了。
+      return objectKey('move', null, event)
     default:
       return ''
   }
@@ -864,6 +868,22 @@ function narrateEventText(
     // 助手提议关闭这条行动项，用户答了「不用了」（阶段 6）。载荷只有 `dispatch_id`。
     case 'item_close_declined':
       return say(event.kind)
+
+    // 移动行动项：两边各一条，`matter_*` 说的都是另一边那个事项。
+    case 'item_moved_out':
+    case 'item_moved_in': {
+      const matter =
+        readText(payload, 'matter_builtin') === 'inbox'
+          ? t('matters.builtin.inbox')
+          : quoted(payload, 'matter_title', 'matters.narrative.quoteTitle', t)
+      const items = Array.isArray(payload.items) ? payload.items : []
+      if (matter === null || items.length === 0) return say(`${event.kind}_plain`)
+      const only = items.length === 1 ? (items[0] as Record<string, unknown>) : null
+      const title = only && quoted(only, 'title', 'matters.narrative.quoteTitle', t)
+      return title === null
+        ? say(`${event.kind}_many`, { matter, count: items.length })
+        : say(event.kind, { matter, title })
+    }
 
     /* ---- 事项间关联 ---- */
     case 'relation_added': {

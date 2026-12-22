@@ -84,6 +84,26 @@ describe('resolveMatterUndoRequest — tool/operation → REST', () => {
     })
   })
 
+  test('matter_item_mutate move → POST /matters/{id}/items/move，移回原来的事项', () => {
+    expect(
+      resolveMatterUndoRequest(
+        descriptor('matter_item_mutate', {
+          operation: 'move',
+          item_ids: [12, 13],
+          target_public_id: 'MAT-0007',
+          expected_version: 5,
+          reverses_event_id: 91
+        })
+      )
+    ).toEqual({
+      method: 'POST',
+      path: '/matters/MAT-0042/items/move',
+      fields: { item_ids: [12, 13], target_public_id: 'MAT-0007' },
+      expectedVersion: 5,
+      reversesEventId: 91
+    })
+  })
+
   test('matter_progress_mutate maps onto the /progress routes（路径段是单数，没有复数变形）', () => {
     // 认不出这个 tool = 撤销按钮结构上不出现（`readMatterUndoDescriptor` 会 fail-closed）——
     // 界面上「删掉一条进展」就永远没有反悔入口，而删除是软删、服务端明明给得出 restore。

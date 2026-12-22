@@ -232,11 +232,13 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterDispatchesListData_: SuccessEnvelopeMatterDispatchesListData
   SuccessEnvelope_MatterDuplicateCandidatesData_: SuccessEnvelopeMatterDuplicateCandidatesData
   SuccessEnvelope_MatterExportData_: SuccessEnvelopeMatterExportData
+  SuccessEnvelope_MatterInboxDto_: SuccessEnvelopeMatterInboxDto
   SuccessEnvelope_MatterItemClosuresData_: SuccessEnvelopeMatterItemClosuresData
   SuccessEnvelope_MatterItemDepMutationData_: SuccessEnvelopeMatterItemDepMutationData
   SuccessEnvelope_MatterItemDepsListData_: SuccessEnvelopeMatterItemDepsListData
   SuccessEnvelope_MatterItemOwnerData_: SuccessEnvelopeMatterItemOwnerData
   SuccessEnvelope_MatterItemsListData_: SuccessEnvelopeMatterItemsListData
+  SuccessEnvelope_MatterItemsMoveData_: SuccessEnvelopeMatterItemsMoveData
   SuccessEnvelope_MatterListData_: SuccessEnvelopeMatterListData
   SuccessEnvelope_MatterLiveUpdatesData_: SuccessEnvelopeMatterLiveUpdatesData
   SuccessEnvelope_MatterMutationData_: SuccessEnvelopeMatterMutationData
@@ -1535,6 +1537,7 @@ export interface BriefEntryDto {
   next_step: string | null
   matter_public_id: string | null
   matter_title: string | null
+  matter_builtin: 'inbox' | null
   due_at_ms: number | null
   urgency: ('now' | 'today' | 'later') | null
   [k: string]: unknown
@@ -3670,6 +3673,7 @@ export interface DecisionMatterRefDto {
   public_id: string
   title: string
   priority: 'p0' | 'p1' | 'p2' | 'p3'
+  builtin: 'inbox' | null
   [k: string]: unknown
 }
 export interface DecisionBasisDto {
@@ -5566,6 +5570,10 @@ export interface MatterDto {
   stakeholder_summary?: MatterStakeholderSummaryDto[] | null
   stakeholder_count?: number | null
   next_action?: MatterNextActionDto | null
+  /**
+   * Built-in matter. The inbox holds tasks without a matter; its own fields are read-only.
+   */
+  builtin?: 'inbox' | null
   minItems?: 0
   [k: string]: unknown
 }
@@ -5662,6 +5670,21 @@ export interface MatterExportData {
     [k: string]: unknown
   }[]
   minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterInboxDto {
+  status?: 'success'
+  schema_version?: number
+  data: MatterInboxDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterInboxDto {
+  matter: MatterDto
+  open_item_count: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterItemClosuresData {
@@ -5846,6 +5869,61 @@ export interface MatterItemsListData {
   minItems?: 0
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterItemsMoveData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterItemsMoveData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * `matter` 是原事项，`target` 是目标事项。`warnings` 里的 `waiting_on_cleared` 表示目标
+ * 事项里没有原来在等的那个人，等待对象已清空。
+ */
+export interface MatterItemsMoveData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number[] | null
+  deleted?: boolean | null
+  public_id?: string | null
+  target?: MatterDto | null
+  item_ids?: number[]
+  removed_dependency_count?: number
+  restored_dependency_count?: number
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterListData {
   status?: 'success'
   schema_version?: number
@@ -5859,6 +5937,7 @@ export interface SuccessEnvelopeMatterListData {
 export interface MatterListData {
   items: MatterDto[]
   next_cursor?: string | null
+  inbox?: MatterInboxDto | null
   minItems?: 0
   [k: string]: unknown
 }

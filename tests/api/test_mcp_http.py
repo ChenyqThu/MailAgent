@@ -283,7 +283,7 @@ def test_new_read_tool_over_rest_invoke(skill_client, api_key_store, monkeypatch
         headers=headers,
     )
     assert r.status_code == 200, r.text
-    assert r.json()["data"] == {"count": 0, "items": []}
+    assert r.json()["data"] == {"count": 0, "items": [], "inbox": None}
 
     r = skill_client.post(
         "/api/skills/invoke",

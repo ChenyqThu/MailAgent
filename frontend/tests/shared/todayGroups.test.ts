@@ -261,6 +261,14 @@ describe('todayGroupOf — 派发执行态 → 组', () => {
 })
 
 describe('buildTodayItems — 派发行装配', () => {
+  test('收集箱里的行动项，事项名用本地化的名字', () => {
+    const [item] = buildTodayItems(
+      { runs: [], dispatches: [dispatchRow({ matter_title: 'Inbox', matter_builtin: 'inbox' })] },
+      ctx
+    )
+    expect(item?.source === 'dispatch' && item.matterTitle).toBe(ctx.t('matters.builtin.inbox'))
+  })
+
   test('标题 = 行动项、事项名另占一格', () => {
     const [item] = buildTodayItems({ runs: [], dispatches: [dispatchRow()] }, ctx)
     expect(item?.id).toBe('dispatch:31')

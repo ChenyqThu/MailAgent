@@ -2,13 +2,15 @@
 
 读在 ``matter_lookup``，写单独一个 skill：scope 单独一档，外部客户端里可以整组开关。
 
-四个 handler 调 ``MatterService``，与 REST（应用内同名操作）走同一个方法、同样的数据形状：
+五个 handler 调 ``MatterService``，与 REST（应用内同名操作）走同一个方法、同样的数据形状：
 
 - ``matter_create`` → ``create_matter``（= ``POST /api/matters``）
 - ``matter_add_note`` → ``add_note``（= ``POST /api/matters/{id}/notes``，标题缺省取正文）
-- ``matter_item_add`` → ``create_item``，kind 固定 ``action``（= ``POST /api/matters/{id}/items``）
+- ``matter_item_add`` → ``create_item``，kind 固定 ``action``（= ``POST /api/matters/{id}/items``）；
+  没写事项就进收集箱
 - ``matter_item_update`` → ``update_item``，只开放 title / status / due_at
   （= ``PATCH /api/matters/{id}/items/{item_id}``）
+- ``matter_item_move`` → ``move_items``（= ``POST /api/matters/{id}/items/move``）
 
 参数名对齐应用内 gateway 的同名工具（``frontend/src/ai-gateway/tools/{matters,schemas}.ts``）：
 ``public_id`` / ``item_id`` / ``expected_version`` / epoch 毫秒的 ``due_at``。
@@ -43,6 +45,8 @@ _PUBLIC_ID_MAX_CHARS = 64
 _TITLE_MAX_CHARS = 500
 _TEXT_MAX_CHARS = 20000
 _IDEMPOTENCY_MAX_CHARS = 128
+_MOVE_MAX_ITEMS = 100  # == REST MatterItemMoveRequest.item_ids
+_INBOX_TARGET = "inbox"  # == gateway MATTER_INBOX_TARGET
 
 _CONFIRM_PROP = {
     "type": "boolean",
@@ -143,17 +147,55 @@ def _matter_add_note(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def _matter_item_add(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
-    public_id = str_arg(params, "public_id", max_len=_PUBLIC_ID_MAX_CHARS, required=True)
+    public_id = str_arg(params, "public_id", max_len=_PUBLIC_ID_MAX_CHARS)
     data: dict[str, Any] = {
         "kind": "action",
         "title": str_arg(params, "title", max_len=_TITLE_MAX_CHARS, required=True),
         "description": str_arg(params, "description", max_len=_TEXT_MAX_CHARS),
         "due_at": _due_at(params),
     }
+    version = _expected_version(params) if public_id else None
+    mutation = _mutation(ctx, params)
+    service = _service(ctx)
+    if public_id is None:
+        inbox = _call(service.open_inbox, source="mcp", actor=mutation["actor"])["matter"]
+        public_id, version = inbox["public_id"], inbox["version"]
+    result = _call(service.create_item, public_id, data, expected_version=version, **mutation)
+    return _item_result(result)
+
+
+def _matter_item_move(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
+    from src.matters.item_move import move_items
+
+    public_id = str_arg(params, "public_id", max_len=_PUBLIC_ID_MAX_CHARS, required=True)
+    target = str_arg(params, "target_public_id", max_len=_PUBLIC_ID_MAX_CHARS, required=True)
+    item_ids = params.get("item_ids")
+    if (
+        not isinstance(item_ids, list)
+        or not 1 <= len(item_ids) <= _MOVE_MAX_ITEMS
+        or not all(type(v) is int and v > 0 for v in item_ids)
+    ):
+        raise SkillError(
+            "E_INVALID_ARG", f"item_ids must be an array of 1-{_MOVE_MAX_ITEMS} positive integers"
+        )
     version = _expected_version(params)
     mutation = _mutation(ctx, params)
-    result = _call(_service(ctx).create_item, public_id, data, expected_version=version, **mutation)
-    return _item_result(result)
+    result = _call(
+        move_items,
+        _service(ctx),
+        public_id,
+        item_ids,
+        None if target == _INBOX_TARGET else target,
+        expected_version=version,
+        **mutation,
+    )
+    return {
+        "matter": _project_matter(result["matter"]),
+        "target": _project_matter(result["target"]),
+        "item_ids": result["item_ids"],
+        "removed_dependency_count": result["removed_dependency_count"],
+        "warnings": result.get("warnings") or [],
+    }
 
 
 def _matter_item_update(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
@@ -246,7 +288,8 @@ def build_skill() -> BoundSkill:
         _tool(
             "matter_item_add",
             "Add Matter Action Item",
-            "Add one action item (a trackable to-do) to a Matter." + suffix,
+            "Add one action item (a trackable to-do). When it belongs to a Matter, pass public_id "
+            "and expected_version; when no Matter fits, omit both and it goes to the Inbox." + suffix,
             {
                 "public_id": _PUBLIC_ID_PROP,
                 "title": {"type": "string", "maxLength": _TITLE_MAX_CHARS},
@@ -254,7 +297,7 @@ def build_skill() -> BoundSkill:
                 "due_at": _DUE_AT_PROP,
                 "expected_version": _VERSION_PROP,
             },
-            ["public_id", "title", "expected_version"],
+            ["title"],
             _matter_item_add,
             "MatterService.create_item",
         ),
@@ -276,16 +319,42 @@ def build_skill() -> BoundSkill:
             "MatterService.update_item",
             idempotent=True,
         ),
+        _tool(
+            "matter_item_move",
+            "Move Matter Action Items",
+            "Move one or more action items (with their subtasks) to another Matter, or to the Inbox. "
+            "All of them move or none does. Items the assistant is working on, waiting on an answer "
+            "for, or that have changes to review cannot be moved (E_ITEM_MOVE_BLOCKED). Prerequisites that "
+            "stay behind are dropped and counted in removed_dependency_count." + suffix,
+            {
+                "public_id": {**_PUBLIC_ID_PROP, "description": "the Matter the items are in now"},
+                "item_ids": {
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 1},
+                    "minItems": 1,
+                    "maxItems": _MOVE_MAX_ITEMS,
+                },
+                "target_public_id": {
+                    **_PUBLIC_ID_PROP,
+                    "description": "the Matter to move them to, or \"inbox\" for the Inbox",
+                },
+                "expected_version": _VERSION_PROP,
+            },
+            ["public_id", "item_ids", "target_public_id", "expected_version"],
+            _matter_item_move,
+            "item_move.move_items",
+        ),
     ]
     return BoundSkill(
         name="matter_write",
         version="1.0.0",
         title="Matter Write",
-        description="Create Matters, add notes, and add or update action items (matters:write scope).",
+        description="Create Matters, add notes, and add, update or move action items (matters:write scope).",
         default_enabled=True,
         prompt_fragment=(
             "Use matter_create to start tracking a new piece of work, matter_add_note to record "
-            "progress, and matter_item_add / matter_item_update for action items. Read the "
+            "progress, and matter_item_add / matter_item_update / matter_item_move for action "
+            "items (matter_item_add without a public_id puts the task in the Inbox). Read the "
             "Matter first with matter_get (matter_lookup skill) to get public_id, item ids and "
             "the current version; every write needs an explicit boolean confirm=true."
         ),

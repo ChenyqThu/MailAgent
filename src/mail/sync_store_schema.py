@@ -17,6 +17,7 @@ from loguru import logger
 from src.matters.models import (
     MATTER_ITEM_EXECUTOR_KINDS,
     MatterActorKind,
+    MatterBuiltin,
     MatterAttentionKind,
     MatterAttentionSeverity,
     MatterAttentionState,
@@ -164,6 +165,16 @@ RESOURCE_VERSION_TABLE_DDL = f"""CREATE TABLE IF NOT EXISTS resource_version (
         sum_at INTEGER NULL
     )"""
 
+# v85: 应用自带的事项（收集箱）。列定义单源：新库建表和老库 ALTER 用同一段。
+MATTER_BUILTIN_COLUMN = (
+    f"TEXT NULL CHECK (builtin IS NULL OR builtin {sql_check_clause(MatterBuiltin)})"
+)
+# 🔴 不进 MATTER_INDEX_DDLS：老迁移块会对老库整组重放那一组，而这一列要到 v85 才有。
+MATTER_BUILTIN_INDEX_DDL = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_matter_builtin "
+    "ON matter(builtin) WHERE builtin IS NOT NULL"
+)
+
 MATTER_TABLE_DDLS = (
     """CREATE TABLE IF NOT EXISTS matter_seq (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -207,6 +218,7 @@ MATTER_TABLE_DDLS = (
         schedule_json TEXT NULL CHECK (schedule_json IS NULL OR json_valid(schedule_json)),
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
+        builtin {MATTER_BUILTIN_COLUMN},
         FOREIGN KEY(latest_accepted_update_id) REFERENCES matter_update(id) ON DELETE SET NULL
     )""",
     f"""CREATE TABLE IF NOT EXISTS matter_item (

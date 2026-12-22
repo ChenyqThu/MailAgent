@@ -21,6 +21,7 @@ import {
 import type { ProductDeck } from '@shared/components/matters/decisions/useProductDeck'
 import { Button } from '@shared/components/ui/button'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { matterTitle } from '@shared/lib/matterTitle'
 import { EASE_OUT, MOTION_TOKENS } from '@shared/lib/motion-tokens'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -292,7 +293,8 @@ function BriefRows({
               <span className="truncate text-aux font-medium text-ink-fg">{entry.title}</span>
               {(entry.next_step !== null || entry.matter_title !== null) && (
                 <span className="truncate text-aux text-ink-fg-2">
-                  {entry.matter_title}
+                  {entry.matter_title !== null &&
+                    matterTitle(entry.matter_title, entry.matter_builtin, t)}
                   {entry.matter_title !== null && entry.next_step !== null && ' · '}
                   {entry.next_step !== null && t('today.brief.nextStep', { step: entry.next_step })}
                 </span>

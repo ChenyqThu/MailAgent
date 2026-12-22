@@ -11,6 +11,7 @@ from src.contacts.service import upsert_contact_for_email
 
 from .event_changes import STAKEHOLDER_CHANGE_FIELDS, build_changes, truncated_text
 from .events import RELATION_ADDED
+from .inbox import refuse_inbox
 from .models import (
     MATTER_RELATION_TYPES,
     MATTER_STAKEHOLDER_DEFAULT_TIER,
@@ -500,6 +501,8 @@ class _MatterStakeholderMixin:
                 return replay
             source_matter = self._require_matter(conn, public_id)
             target = self._require_matter(conn, str(data.get("target_public_id") or ""))
+            refuse_inbox(source_matter, "related to a matter")
+            refuse_inbox(target, "related to a matter")
             if source_matter["id"] == target["id"]:
                 raise MatterError("E_INVALID_ARG", "matter relation cannot self-loop")
             relation_type = data.get("relation_type")

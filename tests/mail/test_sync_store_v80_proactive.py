@@ -253,7 +253,7 @@ def _intake(**overrides) -> dict:
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"source_kind": "calendar"},
+        {"source_kind": "slack"},
         {"source_ref": ""},
         {"source_ref": "x" * 513},
         {"facts_json": "{oops"},

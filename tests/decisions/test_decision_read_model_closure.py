@@ -173,7 +173,7 @@ def test_full_card_shape(world, flow):
             "waiting_since_ms": TUESDAY_5PM,
             "answerable": "yes",
             "answerable_reason": None,
-            "matter": {"public_id": pid, "title": "供应商比价", "priority": "p1"},
+            "matter": {"public_id": pid, "title": "供应商比价", "priority": "p1", "builtin": None},
             "basis": {
                 "matter_version": flow.version(pid),
                 "anchored_matter_version": None,

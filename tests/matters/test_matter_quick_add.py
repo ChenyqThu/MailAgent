@@ -1,8 +1,8 @@
 """快速添加（阶段 2 契约 10.6、9.4、7.1）：`src/matters/quick_add.py`。
 
 钉这些行为：
-1. 正常拆分：落在已有事项的成 `kind='task'`，要新建事项的成 `kind='matter'`，建议各列按契约；
-2. 校验（同 3.6 第 3 到 6 步）：目录外的编号变新事项、空标题丢弃、最多 10 条、文字清洗；
+1. 正常拆分：说了属于哪个事项的落在那个事项，没说的进收集箱并留下主题名，建议各列按契约；
+2. 校验（同 3.6 第 3 到 6 步）：目录外的编号进收集箱、空标题丢弃、最多 10 条、文字清洗；
 3. 提示词：用户文本在 `UNTRUSTED_USER_NOTE` 围栏里且关不掉围栏，系统块里没有用户文本；
    `model_chain` 只有设置里的一个模型、只给 `split_tasks` 一个工具；
 4. 回落：两种原因、回落不调模型、按行拆的规则；
@@ -111,7 +111,11 @@ def _task(title, **extra) -> dict:
 # ── 正常拆分 ──────────────────────────────────────────────────────────────────
 
 
-def test_split_lands_on_an_existing_matter_and_proposes_a_new_one(env):
+def _inbox_id(env) -> int:
+    return env.service.open_inbox(source="desktop_ui")["matter"]["id"]
+
+
+def test_split_lands_on_an_existing_matter_or_the_inbox(env):
     client = StubClient({"tasks": [
         _task("把报价单发给财务", matter_public_id=env.pid),
         _task("预订下周去示例市的差旅", new_matter_title="示例市出差", owner_hint="agent"),
@@ -122,11 +126,11 @@ def test_split_lands_on_an_existing_matter_and_proposes_a_new_one(env):
     assert outcome.fallback is False and outcome.fallback_reason is None
     rows = _suggestions(env.path)
     assert [r["id"] for r in rows] == list(outcome.suggestion_ids)
-    task, matter = rows
+    task, loose = rows
     assert (task["kind"], task["title"], task["new_matter_title"]) == ("task", "把报价单发给财务", None)
-    assert task["matter_id"] is not None
-    assert (matter["kind"], matter["matter_id"], matter["new_matter_title"]) == (
-        "matter", None, "示例市出差",
+    assert task["matter_id"] not in (None, _inbox_id(env))
+    assert (loose["kind"], loose["matter_id"], loose["new_matter_title"]) == (
+        "task", _inbox_id(env), "示例市出差",
     )
     for row in rows:
         assert row["found_by"] == "quick_add"
@@ -138,15 +142,15 @@ def test_split_lands_on_an_existing_matter_and_proposes_a_new_one(env):
     assert [r["dedupe_key"] for r in rows] == ["quick_add:qa-1:1", "quick_add:qa-1:2"]
 
 
-def test_unknown_matter_id_becomes_a_new_matter_suggestion(env):
+def test_unknown_matter_id_goes_to_the_inbox(env):
     client = StubClient({"tasks": [_task("回签补充协议", matter_public_id="MAT-9999")]})
 
     _run(env.path, "回签补充协议", client=client)
 
     (row,) = _suggestions(env.path)
-    assert row["kind"] == "matter" and row["matter_id"] is None
-    # 没给新事项名时用标题。
-    assert row["new_matter_title"] == "回签补充协议"
+    assert (row["kind"], row["matter_id"]) == ("task", _inbox_id(env))
+    # 没给主题名就不留：标题是一件动作，当不了主题名。
+    assert row["new_matter_title"] is None
 
 
 def test_only_ids_in_this_catalog_count_even_if_the_matter_exists(env):
@@ -154,9 +158,7 @@ def test_only_ids_in_this_catalog_count_even_if_the_matter_exists(env):
     tasks = validate_quick_add_output(
         {"tasks": [_task("回签补充协议", matter_public_id=env.pid)]}, {"MAT-0999": {}}
     )
-    assert [(t.kind, t.matter_public_id, t.new_matter_title) for t in tasks] == [
-        ("matter", None, "回签补充协议"),
-    ]
+    assert [(t.title, t.matter_public_id) for t in tasks] == [("回签补充协议", None)]
 
 
 def test_missing_or_bad_owner_hint_defaults_to_me():
@@ -195,13 +197,13 @@ def test_titles_are_cleaned_and_cannot_close_a_fence():
     assert len(task.title) <= 80
 
 
-def test_a_matter_closed_before_writing_becomes_a_new_matter_suggestion(env):
+def test_a_task_goes_to_the_inbox_when_its_matter_closed_before_writing(env):
     version = env.service.get_matter(env.pid)["matter"]["version"]
     env.service.archive(env.pid, expected_version=version, idempotency_key="arch", source="desktop_ui")
 
     ids = create_suggestions(
         env.path,
-        [QuickAddTask("task", "把报价单发给财务", env.pid, None, "me")],
+        [QuickAddTask("把报价单发给财务", env.pid, None, "me")],
         idempotency_key="qa-closed",
         now_ms=NOW,
     )
@@ -209,7 +211,7 @@ def test_a_matter_closed_before_writing_becomes_a_new_matter_suggestion(env):
     (row,) = _suggestions(env.path)
     assert ids == [row["id"]]
     assert (row["kind"], row["matter_id"], row["new_matter_title"]) == (
-        "matter", None, "把报价单发给财务",
+        "task", _inbox_id(env), None,
     )
 
 
@@ -266,8 +268,8 @@ def test_model_failure_falls_back_to_lines_without_calling_again(env):
     assert len(client.calls) == 1
     rows = _suggestions(env.path)
     assert [(r["kind"], r["title"], r["new_matter_title"]) for r in rows] == [
-        ("matter", "整理发票", "整理发票"),
-        ("matter", "预约体检", "预约体检"),
+        ("task", "整理发票", None),
+        ("task", "预约体检", None),
     ]
     assert all(r["proposed_owner"] == "me" and r["found_by"] == "quick_add" for r in rows)
     (run,) = _runs(env.path)
@@ -303,7 +305,7 @@ def test_line_split_trims_caps_length_and_count():
     assert len(tasks) == 10
     assert len(tasks[0].title) == 200
     assert [t.title for t in tasks[1:]] == [f"第 {i} 行" for i in range(1, 10)]
-    assert all(t.kind == "matter" and t.new_matter_title == t.title for t in tasks)
+    assert all(t.matter_public_id is None and t.new_matter_title is None for t in tasks)
 
 
 # ── 幂等 ──────────────────────────────────────────────────────────────────────

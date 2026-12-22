@@ -79,6 +79,7 @@ EXPECTED_TOOLS = {
         "matter_add_note": ("write", "preview", ["matters:write"], True),
         "matter_item_add": ("write", "preview", ["matters:write"], True),
         "matter_item_update": ("write", "preview", ["matters:write"], True),
+        "matter_item_move": ("write", "preview", ["matters:write"], True),
     },
     "artifact_studio": {},
     "teams": {

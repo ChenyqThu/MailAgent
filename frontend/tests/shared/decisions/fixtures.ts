@@ -12,7 +12,12 @@ const BASIS = {
   attempt: null
 }
 
-const MATTER = { public_id: 'MAT-0012', title: '门店网络升级', priority: 'p1' as const }
+const MATTER = {
+  public_id: 'MAT-0012',
+  title: '门店网络升级',
+  priority: 'p1' as const,
+  builtin: null
+}
 
 function viaNone(route: DecisionItemDto['answer_via']['route']): DecisionItemDto['answer_via'] {
   return {
@@ -67,7 +72,7 @@ export const reminderDto: DecisionItemDto = {
   waiting_since_ms: T0 - 3_600_000,
   answerable: 'yes',
   answerable_reason: null,
-  matter: { public_id: 'MAT-0031', title: '下季度预算编制', priority: 'p0' },
+  matter: { public_id: 'MAT-0031', title: '下季度预算编制', priority: 'p0', builtin: null },
   basis: { ...BASIS, matter_version: 3, anchored_matter_version: null },
   answer_via: {
     ...viaNone('matter_attention_triage'),
@@ -97,7 +102,7 @@ export const answerDto: DecisionItemDto = {
   waiting_since_ms: T0 - 600_000,
   answerable: 'yes',
   answerable_reason: null,
-  matter: { public_id: 'MAT-0044', title: '季度方案评审', priority: 'p1' },
+  matter: { public_id: 'MAT-0044', title: '季度方案评审', priority: 'p1', builtin: null },
   basis: { ...BASIS, attempt: 1 },
   answer_via: {
     ...viaNone('matter_dispatch_answer'),

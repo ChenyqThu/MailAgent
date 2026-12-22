@@ -22,6 +22,7 @@ from .events import (
     UPDATE_REJECTED,
     UPDATE_SUPERSEDED,
 )
+from .inbox import is_inbox
 from .models import (
     MATTER_HEALTH_VALUES,
     MATTER_ITEM_STATUSES,
@@ -295,8 +296,12 @@ class _MatterUpdateMixin:
             self._settle_dispatch_for_update(
                 conn, matter, update, accepted=True, actor=actor, source=source, now=now
             )
-            direct_changes["latest_accepted_update_id"] = update_id
-            if resolved_summary is not None:
+            # 收集箱里的任务互不相干：一条的交付不是整个事项的近况，也不作废别的任务
+            # 还没审的交付。
+            inbox = is_inbox(matter)
+            if not inbox:
+                direct_changes["latest_accepted_update_id"] = update_id
+            if resolved_summary is not None and not inbox:
                 direct_changes.update(
                     {
                         "current_summary": resolved_summary,
@@ -305,7 +310,15 @@ class _MatterUpdateMixin:
                         "summary_by_id": actor.actor_id,
                     }
                 )
-            if not self._cas_update(conn, matter["id"], expected_version, direct_changes):
+            scope = None
+            if inbox:
+                scope = MatterWriteScope(
+                    item_ids=frozenset(entry[2] for entry in applied_events if entry[2]),
+                    resource_ids=frozenset(entry[3] for entry in applied_events if entry[3]),
+                )
+            if not self._cas_update(
+                conn, matter["id"], expected_version, direct_changes, scope=scope
+            ):
                 raise self._version_conflict()
             self.refresh_search_projection(conn, matter["id"])
             event_ids = [
@@ -351,7 +364,7 @@ class _MatterUpdateMixin:
                     )
                 )
             # superseded 自动化（v1 简化）：同 matter 其余 pending 全部转 superseded。
-            others = conn.execute(
+            others = [] if inbox else conn.execute(
                 "SELECT id, item_dispatch_id FROM matter_update WHERE matter_id=? "
                 "AND review_status='pending' AND id != ?",
                 (matter["id"], update_id),

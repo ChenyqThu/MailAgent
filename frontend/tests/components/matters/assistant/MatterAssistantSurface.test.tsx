@@ -119,21 +119,21 @@ afterEach(() => {
 const proposalCard = (updateId: number): DecisionItemDto => ({
   ...reviewDto,
   id: `proposal:${updateId}`,
-  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1' },
+  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1', builtin: null },
   answer_via: { ...reviewDto.answer_via, matter_public_id: MATTER_ID, update_id: updateId },
   review: { ...reviewDto.review!, update_id: updateId }
 })
 
 const reminderCard = (): DecisionItemDto => ({
   ...reminderDto,
-  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1' },
+  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1', builtin: null },
   answer_via: { ...reminderDto.answer_via, matter_public_id: MATTER_ID }
 })
 
 const answerCard = (dispatchId: number, itemId: number): DecisionItemDto => ({
   ...answerDto,
   id: `dispatch:${dispatchId}`,
-  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1' },
+  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1', builtin: null },
   answer_via: { ...answerDto.answer_via, matter_public_id: MATTER_ID, dispatch_id: dispatchId },
   answer: { ...answerDto.answer!, dispatch_id: dispatchId, item_id: itemId }
 })
@@ -141,7 +141,7 @@ const answerCard = (dispatchId: number, itemId: number): DecisionItemDto => ({
 /** 查不到审批的批准卡：不可作答，「放一边」只在本地移走，没有撤销窗口 */
 const goneApproveCard = (): DecisionItemDto => ({
   ...approveGoneDto,
-  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1' },
+  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1', builtin: null },
   answer_via: { ...approveGoneDto.answer_via, matter_public_id: MATTER_ID }
 })
 

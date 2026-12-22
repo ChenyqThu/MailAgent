@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next'
 
 import { toolTitle } from '@shared/components/chat/tool_steps'
 import { attentionReasonText } from '@shared/components/matters/attentionReason'
+import { matterTitle } from '@shared/lib/matterTitle'
 
 import type {
   DecisionCardModel,
@@ -52,13 +53,18 @@ function option(
   return verb ? { id, label, tone, role, verb } : { id, label, tone, role }
 }
 
+function matterName(dto: DecisionItemDto, t: TFunction): string {
+  return dto.matter ? matterTitle(dto.matter.title, dto.matter.builtin, t) : ''
+}
+
 function nonEmpty(lines: readonly string[]): string[] {
   return lines.filter((line) => line.length > 0)
 }
 
 /**
  * 去来源的选项。事项页上：提醒卡、确认关闭卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
- * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在）。
+ * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在，收集箱里
+ * 也没有和这条建议有关的内容可看）。
  * 确认关闭卡有多条时叫「逐个看」：去事项页逐条标完成
  */
 function openOptions(
@@ -68,7 +74,12 @@ function openOptions(
 ): DecisionOptionModel[] {
   const onMatter = surface === 'matter'
   if (onMatter && (dto.kind === 'reminder' || dto.kind === 'close')) return []
-  if (dto.kind === 'start' && (onMatter || dto.start?.suggestion_kind !== 'task')) return []
+  if (
+    dto.kind === 'start' &&
+    (onMatter || dto.start?.suggestion_kind !== 'task' || dto.matter?.builtin === 'inbox')
+  ) {
+    return []
+  }
   const key =
     dto.kind === 'approve'
       ? 'decisions.option.openApproval'
@@ -97,7 +108,7 @@ function reviewFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface
   }
   return {
     title: review?.summary || t('decisions.review.fallbackTitle'),
-    context: nonEmpty([dto.matter?.title ?? '', parts.join(' · ')]),
+    context: nonEmpty([matterName(dto, t), parts.join(' · ')]),
     options: [
       option('accept', t('decisions.option.accept'), 'commit', 'default', 'accept'),
       option('reject', t('decisions.option.reject'), 'commit', 'quiet', 'reject'),
@@ -114,7 +125,7 @@ function reminderFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurfa
       t(`matters.attention.kind.${reminder.attention_kind}`)
     : ''
   return {
-    title: dto.matter?.title || t('decisions.reminder.fallbackTitle'),
+    title: matterName(dto, t) || t('decisions.reminder.fallbackTitle'),
     context: nonEmpty([reason]),
     options: [
       option('resolve', t('decisions.option.resolve'), 'commit', 'default', 'resolve'),
@@ -129,7 +140,7 @@ function reminderFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurfa
 function answerFace(dto: DecisionItemDto, t: TFunction): Face {
   const answer = dto.answer
   return {
-    title: answer?.item_title || dto.matter?.title || '',
+    title: answer?.item_title || matterName(dto, t),
     context: [answer?.question || t('decisions.answer.fallbackQuestion')],
     options: (answer?.options ?? []).map((label, index) => ({
       ...option(`reply-${index}`, label, 'commit', 'default', 'reply'),
@@ -283,7 +294,7 @@ export function toDecisionCard(
     answerable: dto.answerable,
     answerableReason: reason,
     source: {
-      matterTitle: dto.matter?.title ?? '',
+      matterTitle: matterName(dto, t),
       via: viaOf(dto, t),
       sinceMs: dto.waiting_since_ms
     },

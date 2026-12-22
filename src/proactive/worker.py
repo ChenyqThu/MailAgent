@@ -319,7 +319,7 @@ class ProactiveWorker:
         if result.suggestion_id is not None:
             suggestion = conn.execute(
                 "SELECT s.title, s.notified_at, m.public_id FROM matter_suggestion s "
-                "LEFT JOIN matter m ON m.id = s.matter_id WHERE s.id=?",
+                "LEFT JOIN matter m ON m.id = s.matter_id AND m.builtin IS NULL WHERE s.id=?",
                 (result.suggestion_id,),
             ).fetchone()
         matter_link = {"type": "matter", "publicId": matter["public_id"]} if matter else None
