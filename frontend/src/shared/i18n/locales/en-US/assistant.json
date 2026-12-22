@@ -55,7 +55,6 @@
         "canceled": "A prerequisite task was canceled",
         "ready": "Prerequisites are done, ready to start",
         "title": "Prerequisites · {count}",
-        "empty": "No prerequisite tasks",
         "add": "Add a prerequisite",
         "pickLabel": "Choose a prerequisite task",
         "pickClose": "Close the choices",

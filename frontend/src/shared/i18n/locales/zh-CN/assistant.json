@@ -55,7 +55,6 @@
         "canceled": "前置任务已取消",
         "ready": "前置任务已完成，可以开始",
         "title": "前置任务 · {count}",
-        "empty": "没有前置任务",
         "add": "加前置任务",
         "pickLabel": "选择一个前置任务",
         "pickClose": "收起候选",

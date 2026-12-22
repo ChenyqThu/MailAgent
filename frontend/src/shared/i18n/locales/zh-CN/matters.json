@@ -476,34 +476,28 @@
     },
     "assistant": {
       "owner": {
-        "mine": "我的",
-        "agent": "交给助手",
         "foundTriage": "助手建议",
         "foundQuickAdd": "快速添加",
-        "toAgent": "改为交给助手",
         "toMine": "我来做",
-        "endedHint": "已结束的行动项不能交给助手",
         "failed": "没能改由谁来做",
-        "dispatchFailed": "已交给助手，但没能开始，可以重新交一次"
+        "dispatchFailed": "已交给助手，但没能开始，可以重新交一次",
+        "addedByAssistant": "助手加的"
       }
     },
     "dispatch": {
       "sectionTitle": "交给 Agent",
       "start": "交给助手",
-      "starting": "派发中…",
       "executor": "由谁来做",
       "builtinExecutor": "内置助手",
       "customExecutor": "自定义 Agent",
       "profile": "怎么做",
       "profileFromSettings": "按助手设置",
       "confirm": "交给助手",
-      "cancelDispatch": "取消派发",
       "canceling": "正在停下",
       "canceled": "已让助手停下「{title}」",
       "canceledDetail": "这一轮已经做的不保留",
       "cancelSkipped": "这一轮已经自己结束了",
       "cancelFailed": "没能停下，助手还在继续",
-      "answer": "回答",
       "actionFailed": "没能交给助手",
       "review": "去看提案",
       "history": "执行历史 {count} 次",

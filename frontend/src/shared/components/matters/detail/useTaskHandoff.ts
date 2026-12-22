@@ -21,6 +21,8 @@ import { isTaskEnded } from './matterTasks'
 
 export interface TaskHandoff {
   pending: boolean
+  /** 有一轮在进行（含停在等我） */
+  live: boolean
   canHandOff: boolean
   /** 交给过助手，再交一次 */
   again: boolean
@@ -89,6 +91,7 @@ export function useTaskHandoff(
 
   return {
     pending: dispatch.isPending || owner.isPending,
+    live: live !== null,
     canHandOff: !ended && live === null,
     again: !mine,
     handOff,

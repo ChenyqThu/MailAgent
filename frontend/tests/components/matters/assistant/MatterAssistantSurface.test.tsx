@@ -26,6 +26,7 @@ import {
   closeDto,
   reminderDto,
   reviewDto,
+  organizeDto,
   startTaskDto
 } from '../../../shared/decisions/fixtures'
 
@@ -172,6 +173,11 @@ const itemReminderCard = (itemId: number): DecisionItemDto => {
 }
 
 const startCard = (): DecisionItemDto => inMatter(startTaskDto)
+const organizeCard = (): DecisionItemDto =>
+  inMatter({
+    ...organizeDto,
+    start: { ...organizeDto.start!, organize_items: [{ item_id: 7, item_title: '推进联调' }] }
+  })
 
 /** 查不到审批的批准卡：不可作答，「放一边」只在本地移走，没有撤销窗口 */
 const goneApproveCard = (): DecisionItemDto => ({
@@ -367,6 +373,7 @@ describe('需要你', () => {
       ['整件事项的提案', () => proposalCard(41)],
       ['事项的提醒', () => reminderCard()],
       ['助手建议', () => startCard()],
+      ['整理收集箱的提议', () => organizeCard()],
       ['一次确认几条', () => closeCard([7, 8])],
       ['说的任务已经不在列表里', () => closeCard([99])]
     ]
@@ -477,6 +484,8 @@ describe('需要你', () => {
 
     fireEvent.keyDown(await focusRegion('dispatch:5'), { key: '1' })
     await within(box).findByRole('status')
+    // 已经答了，行上不再写「等你回答」
+    expect(screen.queryByText(i18n.t('matters.dispatch.state.awaiting_input'))).toBeNull()
     fireEvent.keyDown(box, { key: 'z' })
     await waitFor(() => expect(box.querySelector('button[data-option]')).not.toBeNull())
     expect(mattersApi.answerItemDispatch).not.toHaveBeenCalled()

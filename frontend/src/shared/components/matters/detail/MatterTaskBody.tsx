@@ -108,7 +108,8 @@ export function MatterTaskBody({
     setPanel((current) => (current === id ? null : id))
 
   const facts = [
-    item.status === 'in_progress' ? t('matters.item.status.in_progress') : null,
+    // 有一轮在进行时，行上已经写了到哪一步
+    item.status === 'in_progress' && !handoff.live ? t('matters.item.status.in_progress') : null,
     item.due_at !== null && item.status !== 'done'
       ? t('matters.page.due', { date: formatMatterDate(item.due_at, locale) })
       : null,
@@ -117,7 +118,11 @@ export function MatterTaskBody({
       : null,
     ready ? t('assistant.task.deps.ready') : null,
     item.found_by === 'triage'
-      ? t('matters.assistant.owner.foundTriage')
+      ? t(
+          item.created_by_kind === 'system'
+            ? 'matters.assistant.owner.addedByAssistant'
+            : 'matters.assistant.owner.foundTriage'
+        )
       : item.found_by === 'quick_add'
         ? t('matters.assistant.owner.foundQuickAdd')
         : null

@@ -172,7 +172,13 @@ function DecisionActions({
               <Button
                 type="button"
                 size="sm"
-                variant={main ? 'default' : option.tone === 'default' ? 'secondary' : 'ghost'}
+                variant={
+                  main
+                    ? 'default'
+                    : option.tone === 'default' && option.role !== 'later'
+                      ? 'secondary'
+                      : 'ghost'
+                }
                 data-option={option.id}
                 disabled={busy}
                 onClick={() => choose(option.id)}

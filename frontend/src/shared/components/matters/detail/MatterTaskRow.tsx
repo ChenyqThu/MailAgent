@@ -97,6 +97,8 @@ function rowNote(
     return item.status === 'canceled' ? { text: t('matters.item.status.canceled') } : null
   }
   if (canceling) return { text: t('matters.dispatch.canceling') }
+  // 刚答完，下面那一句已经写了选了什么
+  if (decision?.answered) return null
   if (latest?.state === 'failed') {
     // 步骤下面已经写了怎么失败的、接下来能做什么
     if (entry?.endClass) return null
@@ -209,9 +211,9 @@ function TaskWho({
       <span
         role="img"
         aria-label={t('matters.tasks.who.mine')}
-        className="grid size-5 place-items-center rounded-full bg-ink-fg/[0.07] text-[10px] leading-none text-ink-fg-2"
+        className="grid size-5 place-items-center"
       >
-        {t('matters.tasks.who.me')}
+        <Avatar name="" icon={t('matters.tasks.who.me')} size={20} className="rounded-full" />
       </span>
     </HoverTip>
   )

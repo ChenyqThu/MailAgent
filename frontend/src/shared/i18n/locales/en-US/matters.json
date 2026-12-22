@@ -476,34 +476,28 @@
     },
     "assistant": {
       "owner": {
-        "mine": "Mine",
-        "agent": "Assistant",
         "foundTriage": "Suggested",
         "foundQuickAdd": "Quick add",
-        "toAgent": "Hand to the assistant",
         "toMine": "I'll do it",
-        "endedHint": "A finished item can't be handed to the assistant",
         "failed": "Couldn't change who does it",
-        "dispatchFailed": "Handed to the assistant, but it didn't start. You can hand it over again."
+        "dispatchFailed": "Handed to the assistant, but it didn't start. You can hand it over again.",
+        "addedByAssistant": "Added by the assistant"
       }
     },
     "dispatch": {
       "sectionTitle": "Hand to an agent",
       "start": "Hand to the assistant",
-      "starting": "Dispatching…",
       "executor": "Who does it",
       "builtinExecutor": "Built-in assistant",
       "customExecutor": "Custom Agent",
       "profile": "How to do it",
       "profileFromSettings": "Follows assistant settings",
       "confirm": "Hand over",
-      "cancelDispatch": "Cancel dispatch",
       "canceling": "Stopping",
       "canceled": "Stopped the assistant on \"{title}\"",
       "canceledDetail": "This round's work isn't kept",
       "cancelSkipped": "This round had already finished",
       "cancelFailed": "Couldn't stop it. The assistant is still working.",
-      "answer": "Answer",
       "actionFailed": "Couldn't hand it to the assistant",
       "review": "Review the proposal",
       "history": "{count, plural, one {# run} other {# runs}}",

@@ -805,6 +805,8 @@ export interface MatterItem {
   exec_profile?: MatterItemExecProfile | null
   /** 来源：`triage` = 助手建议，`quick_add` = 快速添加，`null` = 不显示（v80）。 */
   found_by?: 'triage' | 'quick_add' | null
+  /** 谁加的。`system` + `found_by: 'triage'` = 助手没有先问、直接加进来的任务。 */
+  created_by_kind?: MatterActorKind
   source_resource_id: number | null
   source_locator: Record<string, unknown> | null
   created_at: number

@@ -278,6 +278,18 @@ describe('交给助手', () => {
   })
 })
 
+describe('任务是怎么来的', () => {
+  test.each([
+    ['助手直接加的', { found_by: 'triage', created_by_kind: 'system' }, '助手加的'],
+    ['助手建议、我开始的', { found_by: 'triage', created_by_kind: 'user' }, '助手建议'],
+    ['快速添加的', { found_by: 'quick_add', created_by_kind: 'user' }, '快速添加']
+  ] as const)('%s：展开后写一处', async (_label, from, text) => {
+    renderDetail({ items: [item({ id: 7, ...from })] })
+    await openTask()
+    expect(screen.getAllByText(text)).toHaveLength(1)
+  })
+})
+
 describe('进行中的一轮', () => {
   const rowText = (): string => document.querySelector('[data-item="7"]')!.textContent ?? ''
   const times = (text: string): number => rowText().split(text).length - 1
