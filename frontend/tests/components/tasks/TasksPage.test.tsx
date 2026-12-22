@@ -346,6 +346,27 @@ describe('键盘', () => {
     expect(document.activeElement).toBe(document.body)
   })
 
+  test('从行上往回一步就是勾选框：勾了先留在原处，写进它自己的事项', async () => {
+    server.tasks = three()
+    mount()
+    await opened('甲')
+    const stops = [...document.querySelectorAll<HTMLElement>('[data-task-rows] button')].filter(
+      (el) => el.tabIndex >= 0
+    )
+    const check = stops[stops.indexOf(row(1)) - 1]!
+    expect(check.getAttribute('aria-label')).toContain('甲')
+    fireEvent.click(check)
+    await waitFor(() =>
+      expect(mattersApi.patchItem).toHaveBeenCalledWith(
+        'MAT-0042',
+        1,
+        expect.objectContaining({ status: 'done' }),
+        expect.anything()
+      )
+    )
+    expect(listed()[0]).toBe('1')
+  })
+
   test('A 到输入框；在输入框里打字母不触发快捷键', async () => {
     server.tasks = three()
     mount()
