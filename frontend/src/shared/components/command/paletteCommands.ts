@@ -33,11 +33,8 @@ import {
   useNotificationUnreadCount
 } from '@shared/components/notifications/hooks'
 import { bellBadgeState } from '@shared/components/notifications/notificationModel'
-import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
-import { navigateToDomain } from '@shared/navigation/domain-location'
 import { toggleLocale } from '@shared/i18n'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastFailure } from '@shared/lib/toastFailure'
 import { useAppearance } from '@shared/state/appearance'
 import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { openNewCompose } from '@shared/state/compose-new'
@@ -47,9 +44,9 @@ import { openNotificationCenter } from '@shared/state/notification-center'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { closeActiveTab, openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
 import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
-import { toastInfo, toastSuccess } from '@shared/state/toast'
-import { setUpdaterStatus, updaterStateLabelKey } from '@shared/state/updater'
+import { toastInfo } from '@shared/state/toast'
 
+import { checkForUpdate, openNewMatter } from './appActions'
 import { useOpenObjectCommands } from './useOpenObjectCommands'
 
 export {
@@ -186,11 +183,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         icon: Briefcase,
         shortcut: 'mattersNew',
         enabled: mattersEnabled,
-        run: () => {
-          // 先请求弹窗再跳转：事项页挂载时读到请求就打开它。
-          useMatterWorkspace.getState().openCreate()
-          navigateToDomain(navigate, 'matters')
-        }
+        run: () => openNewMatter(navigate)
       },
       {
         id: 'newTab',
@@ -274,23 +267,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         keywords: ['check for updates version', '检查更新 版本'],
         icon: RefreshCw,
         requires: 'updater',
-        run: async () => {
-          toastInfo(t('settings.update.checking'))
-          try {
-            const status = await api.updater.check()
-            setUpdaterStatus(status)
-            if (status.state === 'error') throw new Error(status.message ?? '')
-            const notify = status.state === 'not-available' ? toastSuccess : toastInfo
-            notify(
-              t(updaterStateLabelKey(status.state), {
-                version: status.latestVersion ?? '',
-                percent: Math.round(status.downloadPercent ?? 0)
-              })
-            )
-          } catch (err) {
-            toastFailure({ title: t('palette.commands.checkUpdateFailed'), error: err, t })
-          }
-        }
+        run: () => checkForUpdate(api, t)
       },
       ...agentCommands,
       ...openCommands

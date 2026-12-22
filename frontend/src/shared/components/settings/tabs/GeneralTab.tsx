@@ -27,8 +27,7 @@ import { useTranslation } from 'react-i18next'
 import { Download, Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastFailure } from '@shared/lib/toastFailure'
-import { toastSuccess } from '@shared/state/toast'
+import { exportDiagnostics } from '@shared/components/command/appActions'
 import {
   useAppearance,
   type AccentId,
@@ -454,13 +453,7 @@ export function GeneralTab(): React.ReactElement {
     if (!mailApi.admin.exportDiagnostics) return
     setExportingDiagnostics(true)
     try {
-      const result = await mailApi.admin.exportDiagnostics()
-      if (result.saved) {
-        toastSuccess(t('settings.general.diagnostics.saved', { defaultValue: '诊断包已保存' }))
-      }
-      // saved=false 为用户取消保存对话框 — 静默, 不当错误。
-    } catch (err) {
-      toastFailure({ title: t('settings.general.diagnostics.failed'), error: err, t })
+      await exportDiagnostics(mailApi, t)
     } finally {
       setExportingDiagnostics(false)
     }
