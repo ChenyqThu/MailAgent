@@ -392,6 +392,7 @@ export function ProviderModelsPanel({
       field: TokenField,
       saved: number | null
     ): void => {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return
       if (e.key !== 'Escape') return
       const setDraft = field === 'maxOutput' ? setMaxOutputDraft : setContextWindowDraft
       const savedText = saved?.toString() ?? ''
@@ -689,6 +690,7 @@ export function ProviderModelsPanel({
           value={manualId}
           onChange={(e) => setManualId(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if (e.key === 'Enter') void handleManualAdd()
           }}
           placeholder={t('settings.providers.models.manualPlaceholder')}

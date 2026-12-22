@@ -139,6 +139,20 @@ describe('对话列表', () => {
     expect(spies.onPin).toHaveBeenCalledWith(3, true)
   })
 
+  test('输入法组词时的回车和 Esc 不结束改名', () => {
+    render(<Chats />)
+    press('j')
+    press('F2')
+    const input = screen.getByLabelText('重命名')
+    fireEvent.change(input, { target: { value: 'xin ming zi' } })
+    press('Enter', { isComposing: true, keyCode: 229 })
+    press('Escape', { isComposing: true, keyCode: 229 })
+    expect(document.activeElement).toBe(input)
+    expect(spies.onRename).not.toHaveBeenCalled()
+    press('Enter')
+    expect(spies.onRename).toHaveBeenCalledWith(3, 'xin ming zi')
+  })
+
   test('点别处结束改名：焦点不回到这一行，接着按 E 不会归档它', () => {
     render(<Chats />)
     press('j')
@@ -256,6 +270,20 @@ describe('群聊列表', () => {
     const input = rename()
     act(() => input.blur())
     expect(focusedRow()).toBeNull()
+  })
+
+  test('输入法组词时的回车和 Esc 不结束改名', () => {
+    show()
+    ;(document.querySelector('[data-list-row="2"]') as HTMLElement).focus()
+    press('F2')
+    const input = screen.getByLabelText(i18n.t('groupChat.rename'))
+    fireEvent.change(input, { target: { value: 'xin ming zi' } })
+    press('Enter', { isComposing: true, keyCode: 229 })
+    press('Escape', { isComposing: true, keyCode: 229 })
+    expect(document.activeElement).toBe(input)
+    expect(spies.onRename).not.toHaveBeenCalled()
+    press('Enter')
+    expect(spies.onRename).toHaveBeenCalledWith(2, 'xin ming zi')
   })
 
   test('删掉的群先收起再离开，不让下面的行直接跳上来', () => {

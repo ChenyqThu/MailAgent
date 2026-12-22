@@ -101,6 +101,20 @@ describe('Phase 2 — Global settings search index & bar', () => {
     expect(searchSettingsItems('matters', true).some((e) => e.tab === 'matters')).toBe(true)
   })
 
+  test('输入法组词时的回车不跳转，Esc 不清空搜索词', () => {
+    render(<SettingsSearchBar includeMatters={false} />)
+    const input = screen.getByRole('combobox') as HTMLInputElement
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'Cloudflare' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true, keyCode: 229 })
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(input.value).toBe('Cloudflare')
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(navigateMock).toHaveBeenCalledTimes(1)
+  })
+
   test('Cmd+F focuses search bar, filters results, navigates and dispatches focus-anchor event', () => {
     const events: CustomEvent<string>[] = []
     const onFocusAnchor = (evt: Event) => events.push(evt as CustomEvent<string>)

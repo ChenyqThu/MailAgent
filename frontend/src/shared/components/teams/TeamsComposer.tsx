@@ -1387,6 +1387,7 @@ export function TeamsComposer({
                 value={linkUrlInput}
                 onChange={(e) => setLinkUrlInput(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
                   if (e.key === 'Enter') {
                     e.preventDefault()
                     applyInlineLink()
@@ -1431,6 +1432,7 @@ export function TeamsComposer({
               onPaste={handlePaste}
               onChange={(e) => updateBodyText(e.target.value, e.target.selectionStart)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 if (mentionTrigger && filteredMembers.length > 0) {
                   if (e.key === 'ArrowDown') {
                     e.preventDefault()

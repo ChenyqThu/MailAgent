@@ -119,6 +119,23 @@ describe('GroupComposer — @ 资料组', () => {
     expect(refs).toEqual([{ fileId: 42, path: 'my-docs/报价单.pdf', name: '报价单.pdf' }])
   })
 
+  test.each([
+    ['Chromium', true],
+    ['Safari', false]
+  ])('输入法确认拼音的回车（%s）不选中成员，也不发送', async (_browser, isComposing) => {
+    const { onSend, input } = renderComposer()
+    fireEvent.change(input, { target: { value: '@策' } })
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeTruthy())
+    fireEvent.keyDown(input, { key: 'Enter', isComposing, keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing, keyCode: 229 })
+    expect(input.value).toBe('@策')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    expect(onSend).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(input.value).toBe('@策划 '))
+  })
+
   test('L4 🔴 选完又把那段字删掉 → 引用不跟着走', async () => {
     mockSearch.mockResolvedValue({
       query: '报价',
