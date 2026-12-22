@@ -13,12 +13,17 @@ for (const [name, view] of [
   })
 }
 
-for (const view of ['agenda', 'recurring']) {
-  test(view, async ({ app }) => {
-    await app.open(`admin/calendar?view=${view}`)
-    await app.capture(view)
-  })
-}
+test('agenda', async ({ app }) => {
+  await app.open('admin/calendar?view=agenda')
+  await app.capture('agenda')
+})
+
+test('recurring', async ({ app }) => {
+  await app.open('admin/calendar?view=recurring')
+  // 扫描走桌面 IPC，不算网络请求，要另外等它停在失败。
+  await app.page.getByRole('button', { name: '重新加载' }).waitFor()
+  await app.capture('recurring')
+})
 
 test('toolbar', async ({ app }) => {
   const { page } = app

@@ -23,7 +23,9 @@
     "button「90 天」",
     "button「半年」",
     "button「1 年」",
-    "button「扫描中…」 [不可用]",
+    "button「扫描」",
+    "button「重新加载」",
+    "button「复制详情」",
     "button「同步详情」"
   ]
 }

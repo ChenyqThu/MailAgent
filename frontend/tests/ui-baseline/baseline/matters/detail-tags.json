@@ -1,5 +1,5 @@
 {
-  "dialog": [
+  "标签": [
     "textbox「搜索或创建标签」",
     "button「onboarding 1」",
     "button「发布 1」",
@@ -7,5 +7,8 @@
     "button「招聘 1」",
     "button「研究 1」",
     "button「管理标签…」"
+  ],
+  "页面": [
+    "button「标签」"
   ]
 }
