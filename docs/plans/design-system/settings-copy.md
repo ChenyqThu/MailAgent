@@ -1,6 +1,6 @@
 # 设置和运维文案改写表
 
-规则见 [frontend/DESIGN.md](../../../frontend/DESIGN.md) 第 9、10 节。本表给「设置和运维」那一批迁移使用，产品里的文案还没改。
+规则见 [frontend/design/copy.md](../../../frontend/design/copy.md)。本表给「设置和运维」那一批迁移使用，产品里的文案还没改。
 
 - 需要重写的 104 条列在下面，左边是现在的，右边是改后的。英文同步改。
 - 另有 63 条只缺句号，补上即可，不单独列出。
@@ -146,7 +146,7 @@
 
 | 键 | 现在 | 改成 |
 |---|---|---|
-| `admin.healthRow.dbDown / unreachable、admin.healthy / unhealthy、davmail.unknown` | 数据库不可读、不可达、健康、异常、未启动 | 按第 10 节四个状态词：正常、需要处理、已断开、没读到。具体原因写在旁边 |
+| `admin.healthRow.dbDown / unreachable、admin.healthy / unhealthy、davmail.unknown` | 数据库不可读、不可达、健康、异常、未启动 | 按四个状态词：正常、需要处理、已断开、没读到。具体原因写在旁边 |
 | `admin.healthRow.davmail.warning / critical` | 警告、严重 | 需要处理，原因写在旁边 |
 | `admin.outbox.title` | 派发队列 | 回写队列 |
 | `admin.outbox.pending、admin.healthRow.outbox` | 待派发 | 等待回写 |

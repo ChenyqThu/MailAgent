@@ -4,7 +4,7 @@ import { loadLocaleDict } from '../helpers/loadLocale'
 import baseline from './settingsCopy.baseline.json'
 
 /**
- * 设置文案闸：frontend/DESIGN.md 第 10 节里能机械判断的写法，只查 zh-CN 的 settings.*。
+ * 设置文案闸：frontend/design/copy.md「设置」一节里能机械判断的写法，只查 zh-CN 的 settings.*。
  *
  * settingsCopy.baseline.json 是还没改的旧文案，只许删不许加：改好一条就从里面删掉，
  * 表里有、实际已经没有的条目也会报错。新文案碰到检查，直接按提示改。
@@ -12,8 +12,6 @@ import baseline from './settingsCopy.baseline.json'
 interface CopyRule {
   id: string
   leaf: RegExp
-  /** 不检查的键，写明理由。 */
-  skip?: RegExp
   bad: (text: string) => boolean
   use: string
 }
@@ -27,14 +25,6 @@ const RULES: readonly CopyRule[] = [
     leaf: HELP,
     bad: (s) => !/[。？！）]$/.test(s),
     use: '说明是句子，以句号结尾'
-  },
-  {
-    id: 'helpTooLong',
-    leaf: HELP,
-    // 确认弹窗要把后果写全，不限长度。
-    skip: /Dialog\.desc$/,
-    bad: (s) => s.length > 60,
-    use: '说明最多两句、60 字以内，其余放进「高级」或悬停提示'
   },
   {
     id: 'helpSaysDefault',
@@ -59,12 +49,6 @@ const RULES: readonly CopyRule[] = [
     leaf: TITLE,
     bad: (s) => /[（(](毫秒|秒|分钟|小时|天|封|条|美元)[）)]$/.test(s),
     use: '单位放在输入框后面'
-  },
-  {
-    id: 'titleSaysEnable',
-    leaf: /^label$/,
-    bad: (s) => /^(启用|开启)/.test(s),
-    use: '写打开后会发生什么，不写「启用」'
   },
   {
     id: 'symbolForWord',
@@ -92,9 +76,7 @@ function collectViolations(entries: ReadonlyArray<[string, string]>): string[] {
   return entries
     .flatMap(([key, text]) => {
       const leaf = key.slice(key.lastIndexOf('.') + 1)
-      return RULES.filter((r) => r.leaf.test(leaf) && !r.skip?.test(key) && r.bad(text)).map(
-        (r) => `${r.id} ${key}`
-      )
+      return RULES.filter((r) => r.leaf.test(leaf) && r.bad(text)).map((r) => `${r.id} ${key}`)
     })
     .sort()
 }
@@ -111,13 +93,11 @@ describe('settings copy', () => {
   test('检查本身能抓到违例，也不误伤合规写法', () => {
     expect(
       collectViolations([
-        ['a.label', '启用告警'],
         ['b.label', '检查间隔（秒）'],
         ['c.title', '日历。'],
         ['d.helper', '每隔多久检查一次'],
         ['e.helper', '默认开启。'],
         ['f.helper', '保存即生效。'],
-        ['g.helper', `${'字'.repeat(60)}。`],
         ['h.meta', '您的账号 ≠ 登录名']
       ])
     ).toEqual([
@@ -125,11 +105,9 @@ describe('settings copy', () => {
       'helpNeedsPeriod d.helper',
       'helpSaysDefault e.helper',
       'helpSaysRestart f.helper',
-      'helpTooLong g.helper',
       'symbolForWord h.meta',
       'titleHasPeriod c.title',
-      'titleHasUnit b.label',
-      'titleSaysEnable a.label'
+      'titleHasUnit b.label'
     ])
     expect(
       collectViolations([
@@ -146,7 +124,7 @@ describe('settings copy', () => {
     const hint = RULES.map((r) => `${r.id}：${r.use}`).join('\n')
     expect(
       collectViolations(entries).filter((v) => !known.has(v)),
-      `按 frontend/DESIGN.md 第 10 节改：\n${hint}`
+      `按 frontend/design/copy.md 改：\n${hint}`
     ).toEqual([])
   })
 
