@@ -117,6 +117,7 @@ function renderRowAt(rows: ListRow[], index: number): Rendered {
         onToggleThread={() => {}}
         onExpandThread={() => {}}
         revealThreadId={null}
+        ambiguousNames={new Set()}
         ariaAttributes={{ role: 'listitem', 'aria-posinset': index + 1, 'aria-setsize': rows.length }}
       />
     </QueryClientProvider>

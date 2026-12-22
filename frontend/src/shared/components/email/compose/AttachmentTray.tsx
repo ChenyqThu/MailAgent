@@ -162,7 +162,8 @@ function AttachCard({
         onClick={() => onRemove(item.localId)}
         className={cn(
           'absolute right-1.5 top-1.5 size-6 rounded-[var(--r-tag)] text-ink-fg-2 [&_svg]:size-3.5',
-          'opacity-0 focus-visible:opacity-100 group-focus-within/file:opacity-100 group-hover/file:opacity-100'
+          item.status !== 'error' &&
+            'opacity-0 focus-visible:opacity-100 group-focus-within/file:opacity-100 group-hover/file:opacity-100'
         )}
       >
         <X aria-hidden />

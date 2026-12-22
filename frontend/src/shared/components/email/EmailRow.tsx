@@ -26,8 +26,8 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Flag, Paperclip, Pin } from '@shared/components/icons'
 import { cn } from '@shared/lib/cn'
 import { actionTypeLabel } from '@shared/lib/ai_labels'
-import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
-import { formatRelativeTime } from '@shared/format'
+import { senderIdentity, cleanSnippet } from '@shared/lib/mail_parse'
+import { formatDate, formatListTime } from '@shared/format'
 import { Avatar } from '@shared/components/ui/Avatar'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -56,6 +56,8 @@ interface Props {
   selected: boolean
   /** Set when 5s polling notices this id appeared after the prior poll. */
   isNew?: boolean
+  /** 列表里有同名的另一个地址：姓名后面跟上地址，好分清是谁。 */
+  showAddress?: boolean
   /** Sprint 14 round 10 — thread bundle children keep the avatar column
    *  but render it invisibly, so the avatar slot becomes a 32px indent
    *  that visually marks the child row as folded under its head.  The
@@ -112,10 +114,14 @@ const PRIORITY_SLUG: Record<AIPriority, 'crit' | 'urg' | 'impt' | 'norm' | 'low'
   low: 'low'
 }
 
-function shortTime(iso: string | null | undefined): string {
+function shortTime(
+  iso: string | null | undefined,
+  format: typeof formatDate,
+  locale: string
+): string {
   if (!iso) return ''
   try {
-    return formatRelativeTime(iso)
+    return format(iso, locale)
   } catch {
     return ''
   }
@@ -161,6 +167,7 @@ function EmailRowInner({
   email,
   selected,
   isNew,
+  showAddress,
   noAvatar,
   compact,
   threadChevron,
@@ -168,7 +175,7 @@ function EmailRowInner({
   onSelect,
   onExtendSelection
 }: Props): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const rowRef = useRef<HTMLElement>(null)
   // null = 还没打开过，菜单不挂载。
   const [menuOpen, setMenuOpen] = useState<boolean | null>(null)
@@ -194,9 +201,7 @@ function EmailRowInner({
 
   const unread = !email.is_read
   const failed = email.sync_status === 'failed' || email.sync_status === 'dead_letter'
-  const parsed = parseSender(email.sender)
-  const senderName = email.sender_name || parsed.name || parsed.email.split('@')[0] || ''
-  const senderEmail = parsed.email
+  const { name: senderName, email: senderEmail } = senderIdentity(email)
   const snippet = cleanSnippet(email.snippet)
   const actionLabel = actionTypeLabel(email.ai_action, t)
 
@@ -206,7 +211,9 @@ function EmailRowInner({
   // 信号互相独立：发件人主动标 high priority vs LLM 推断的紧急度。
   const important = email.is_important === true
 
-  const aiStripVisible = Boolean(email.ai_priority || actionLabel || failed || isNew)
+  const aiStripVisible = Boolean(
+    email.ai_priority || actionLabel || failed || isNew || email.attach_count > 0
+  )
 
   // 虚拟头按线程聚合: 任一成员带旗 → 红旗 (优先, 它是「这条线程还有待办」的信号);
   // 否则退到最新一封自己的 done 态; 都没有 → 无标记.
@@ -349,27 +356,41 @@ function EmailRowInner({
             <Checkbox checked={batchIsSelected} onCheckedChange={() => {}} tabIndex={-1} />
           </span>
         ) : (
-          !noAvatar && <Avatar name={senderName || senderEmail} id={senderEmail || undefined} />
+          !noAvatar && (
+            <Avatar name={senderName || senderEmail.split('@')[0]} id={senderEmail || undefined} />
+          )
         )}
       </span>
 
       <div className="row-content">
         <div className="row-top">
-          <span className="sender-line">
-            <span className="sender-name">
-              {senderName || senderEmail || t('emailRow.unknownSender')}
+          <HoverTip asChild multiline text={[senderName, senderEmail].filter(Boolean).join('\n')}>
+            <span className="sender-line">
+              <span className="sender-name">
+                {senderName || senderEmail || t('emailRow.unknownSender')}
+              </span>
+              {showAddress && senderName && senderEmail && (
+                <span className="recipient-hint">, {senderEmail}</span>
+              )}
+              {email.lang === 'en' && (
+                <>
+                  {' '}
+                  <span className="lang-pip" aria-label={t('common.langEnglish')}>
+                    EN
+                  </span>
+                </>
+              )}
             </span>
-            {senderEmail && senderName && <span className="recipient-hint">, {senderEmail}</span>}
-            {email.lang === 'en' && (
-              <>
-                {' '}
-                <span className="lang-pip" aria-label={t('common.langEnglish')}>
-                  EN
-                </span>
-              </>
-            )}
-          </span>
-          <span className="row-time">{shortTime(email.date_received)}</span>
+          </HoverTip>
+          <HoverTip
+            asChild
+            multiline
+            text={shortTime(email.date_received, formatDate, i18n.language)}
+          >
+            <span className="row-time">
+              {shortTime(email.date_received, formatListTime, i18n.language)}
+            </span>
+          </HoverTip>
         </div>
 
         <div className="subject-row">
@@ -405,14 +426,6 @@ function EmailRowInner({
                 <Pin />
               </button>
             </HoverTip>
-            {email.attach_count > 0 && (
-              <span
-                className="ricon ricon-attach"
-                aria-label={t('emailRow.attachmentCount', { count: email.attach_count })}
-              >
-                <Paperclip />
-              </span>
-            )}
             {important && (
               <span className="ricon ricon-important" aria-label={t('emailRow.important')}>
                 {importantSvg}
@@ -463,7 +476,11 @@ function EmailRowInner({
               </>
             )}
             {email.attach_count > 0 && (
-              <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+              <span
+                role="img"
+                aria-label={t('emailRow.attachmentCount', { count: email.attach_count })}
+                className="ml-auto inline-flex shrink-0 items-center gap-1"
+              >
                 <Paperclip size={12} strokeWidth={2} />
                 <span className="tabular-nums">{email.attach_count}</span>
               </span>
@@ -550,6 +567,7 @@ function threadHeadEqual(a: ThreadHeadProps | undefined, b: ThreadHeadProps | un
 function emailRowPropsEqual(prev: Props, next: Props): boolean {
   if (prev.selected !== next.selected) return false
   if (prev.isNew !== next.isNew) return false
+  if (prev.showAddress !== next.showAddress) return false
   if (prev.noAvatar !== next.noAvatar) return false
   if (prev.compact !== next.compact) return false
   if (!threadChevronEqual(prev.threadChevron, next.threadChevron)) return false

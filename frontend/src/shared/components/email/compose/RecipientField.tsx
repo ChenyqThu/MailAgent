@@ -38,7 +38,7 @@
 //                                 > 补全学到的邮件头名字; 都没有才回落邮箱。
 //                                 title 恒带完整地址 (显示名字时也看得到原地址)。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CircleAlert, Globe, PlusIcon, TriangleAlert } from '@shared/components/icons'
@@ -181,6 +181,8 @@ export function RecipientField({
   // 正在编辑的 chip 改成了加不进来的样子：留在编辑态并说明。改到一半的文字也算这一栏没写完
   // 的，发送时要拦下，不能按原来的地址发出去。
   const [chipEditError, setChipEditError] = useState<{ text: string; message: string } | null>(null)
+  // 回车或离开输入框时，框里还不是地址的那段文字。查完确实没有这个联系人才说它不完整。
+  const [submitted, setSubmitted] = useState<string | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -244,14 +246,20 @@ export function RecipientField({
     [directoryNames, isExternal, internalDomainSet, learnedNames]
   )
 
+  const trimmed = input.trim()
   // debounce + 查询键 + 条数上限归 ./contact-suggest（日历与会者字段同源）；
   // gated on focus so the dropdown only queries while the user is in the field.
+  // 离开输入框时还没查完的那一次要查完，才知道有没有这个联系人。
   const {
     debounced,
     suggestions,
     isError: suggestFailed,
     isFetching: suggesting
-  } = useContactSuggest({ query: input, enabled: focused, exclude })
+  } = useContactSuggest({
+    query: input,
+    enabled: focused || (submitted !== null && submitted === trimmed),
+    exclude
+  })
 
   // Learn names as suggestions stream in; upgrade any matching chip's label.
   const [prevSuggestions, setPrevSuggestions] = useState(suggestions)
@@ -269,7 +277,6 @@ export function RecipientField({
     if (updates) setLearnedNames(updates)
   }
 
-  const trimmed = input.trim()
   // The raw-add row ("添加 xxx") shows when the canonicalized input is a complete
   // address not already suggested or picked or blocked.
   const canonicalInput = canonicalizeEmail(trimmed)
@@ -353,6 +360,13 @@ export function RecipientField({
     setDismissed(false)
     return true
   }, [input, addTokens])
+
+  /** 回车和离开输入框：收走地址，剩下的文字记下来等着说明。 */
+  const submitInput = useCallback((): boolean => {
+    const committed = commitInput()
+    setSubmitted(committed ? withoutEmails(input) : trimmed)
+    return committed
+  }, [commitInput, input, trimmed])
 
   const selectSuggestion = useCallback(
     (c: ContactSuggestion) => {
@@ -536,7 +550,9 @@ export function RecipientField({
           (e.key === ' ' && input.includes('@'))) &&
         trimmed
       ) {
-        if (commitInput()) e.preventDefault()
+        // ⌘↩ 是发送，没写完的由撰写面板说明。
+        const submit = e.key === 'Enter' && !e.metaKey && !e.ctrlKey
+        if (submit ? submitInput() : commitInput()) e.preventDefault()
         return
       }
 
@@ -573,7 +589,8 @@ export function RecipientField({
       rejectionOf,
       input,
       trimmed,
-      commitInput
+      commitInput,
+      submitInput
     ]
   )
 
@@ -598,8 +615,8 @@ export function RecipientField({
 
   const commitOnBlur = useCallback(() => {
     setFocused(false)
-    commitInput()
-  }, [commitInput])
+    submitInput()
+  }, [submitInput])
 
   const listboxId = `recipient-suggest-${label}`
   const errorId = `${listboxId}-error`
@@ -611,8 +628,16 @@ export function RecipientField({
         : rejection.field !== null
           ? t('compose.recipient.inOther', { field: rejection.field })
           : null
+  const incompleteText =
+    trimmed !== '' &&
+    submitted === trimmed &&
+    debounced === trimmed &&
+    !suggesting &&
+    suggestions.length === 0
+      ? t('compose.recipient.incomplete', { text: trimmed })
+      : null
   // 自己这一栏的说明优先于撰写面板传进来的（漏填、没写完）。
-  const fieldError = chipEditError?.message ?? rejectionText ?? error ?? null
+  const fieldError = chipEditError?.message ?? rejectionText ?? incompleteText ?? error ?? null
   // 地址重复或是本人只是没加进来，换个写法就行；没写完、写错的会拦住发送，才用红色。
   const cannotSend = chipEditError !== null || rejectionText === null
   const externalMark = (
@@ -635,9 +660,29 @@ export function RecipientField({
           : null
   const rawOptionIndex = suggestions.length
 
+  // 人多到要滚动时在栏名下面写总数。
+  const [overflowing, setOverflowing] = useState(false)
+  useLayoutEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const measure = (): void => setOverflowing(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [values, directoryNames, learnedNames, editingIdx])
+
   return (
     <div className="folder-field-row">
-      <span className="field-label">{label}</span>
+      <span className="field-label">
+        {label}
+        {overflowing && (
+          <span className="block whitespace-nowrap leading-5 tabular-nums">
+            {t('compose.recipient.total', { n: values.length })}
+          </span>
+        )}
+      </span>
       {/* 外层 relative 仅作 dropdown/popover 锚点 (无 overflow, 不裁剪浮层)。 */}
       <div className="relative min-w-0">
         {/* chip 区: 超约 3 行后内部滚动 (无上限 flex-wrap 会把整行无限撑高)。
@@ -729,6 +774,7 @@ export function RecipientField({
               setDismissed(false)
               setChipSel(null)
               setRejection(null)
+              setSubmitted(null)
             }}
             onKeyDown={handleKey}
             onPaste={handlePaste}
@@ -745,7 +791,7 @@ export function RecipientField({
                   ? `${listboxId}-rawadd`
                   : undefined
             }
-            aria-invalid={(rejectionText ?? error ?? null) !== null || undefined}
+            aria-invalid={(rejectionText ?? incompleteText ?? error ?? null) !== null || undefined}
             aria-describedby={fieldError !== null ? errorId : undefined}
             autoComplete="off"
           />

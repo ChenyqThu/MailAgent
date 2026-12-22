@@ -70,8 +70,6 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
         pattern: /点「重试」/,
         use: '读数据失败时写「重新加载」',
         allowKeys: [
-          // 重新生成回复方案，是重新执行动作
-          'compose.planErrorHint',
           // 错误边界的按钮就叫「重试」，会重新渲染这个视图
           'calendar.errorBoundary.hint'
         ]
