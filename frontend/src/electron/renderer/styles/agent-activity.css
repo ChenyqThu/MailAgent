@@ -1,43 +1,26 @@
 /* 步骤流与助手标记（src/shared/agent-activity）的循环动画和步骤图标的颜色过渡。
  * 时长一律由组件按动效环境（令牌、慢放）算好，写成内联的 CSS 变量传进来，这里不取常量。
- * 减少动效与静帧（data-loop='false'）：循环停掉，状态靠形状区分。 */
+ * 减少动效与静帧：循环停掉，状态靠形状区分。 */
 
 .aa-root { --aa-cutout-c: var(--aa-cutout, rgb(var(--ink-0))); }
 
 /* ── 助手标记 ────────────────────────────────────────────────────────── */
 
-/* 执行中：一道弧绕标记转动。静态时 rotate 属性给一个固定角度（弧落在右上）。
- * 离开某状态时动画只是暂停（animation-play-state），不会瞬间回到起点：弧停在原处淡出，不会在淡出时跳一下。 */
+/* 循环开关写在元素自己身上（data-on）：环和角标离场时保留离场前的值，淡出的过程里继续动，不会先跳回起点。 */
+
+/* 执行中：缺一段的环（小尺寸是角标里的弧）转动。 */
 .aa-spin {
   transform-box: fill-box;
   transform-origin: center;
-  rotate: -90deg;
 }
-.aa-root[data-loop='true'] .aa-spin {
-  animation: aa-spin var(--aa-spin-period) linear infinite;
-  animation-play-state: paused;
-}
-.aa-root[data-loop='true'][data-visual='running'] .aa-spin { animation-play-state: running; }
+.aa-spin[data-on='true'] { animation: aa-spin var(--aa-spin-period) linear infinite; }
 @keyframes aa-spin { to { transform: rotate(360deg); } }
 
-/* 查看中：环由淡到浓再回到淡，同时有极小的缩放（±1.5%），像呼吸。 */
-.aa-breathe {
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0.75;
-}
-.aa-root[data-loop='true'] .aa-breathe {
-  animation: aa-breathe var(--aa-breathe-period) ease-in-out infinite;
-  animation-play-state: paused;
-}
-.aa-root[data-loop='true'][data-visual='checking'] .aa-breathe { animation-play-state: running; }
-@keyframes aa-breathe {
-  0%, 100% { opacity: 0.32; transform: scale(0.985); }
-  50% { opacity: 1; transform: scale(1.025); }
-}
-
-.aa-root[data-loop='false'] .aa-spin,
-.aa-root[data-loop='false'] .aa-breathe { animation: none; }
+/* 查看中：三个点依次变淡再回来。 */
+.aa-dots[data-on='true'] path { animation: aa-dots var(--aa-breathe-period) ease-in-out infinite; }
+.aa-dots[data-on='true'] path:nth-child(2) { animation-delay: calc(var(--aa-breathe-period) * 0.15); }
+.aa-dots[data-on='true'] path:nth-child(3) { animation-delay: calc(var(--aa-breathe-period) * 0.3); }
+@keyframes aa-dots { 50% { opacity: 0.25; } }
 
 /* ── 步骤图标 ────────────────────────────────────────────────────────── */
 /* 颜色、线宽、虚线随 data-state 过渡，时长 --aa-si-dur、曲线 --aa-si-ease 由 StepIcon 内联给出。

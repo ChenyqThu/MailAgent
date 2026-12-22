@@ -946,9 +946,11 @@ def test_wire_agent_avatar_bot_round_trip_and_validation() -> None:
     patch = wire.config_patch_to_db({"avatar": avatar})
     assert json.loads(patch["avatar_json"]) == avatar
     assert wire.resolve_agent({"id": "x", "avatar_json": patch["avatar_json"]})["avatar"] == avatar
-    # 全词表（8×11）都能过保存闸 —— 词表本体的跨语言对账在
+    full = {"type": "bot", "shape": "ghost", "color": "blue", "style": "plush", "expression": "sad"}
+    assert json.loads(wire.config_patch_to_db({"avatar": full})["avatar_json"]) == full
+    # 全词表都能过保存闸 —— 词表本体的跨语言对账在
     # tests/config/test_bot_avatar_vocab_parity.py，这里只保证白名单与校验用的是同一份。
-    for shape in wire.BOT_AVATAR_SHAPES:
+    for shape in wire.BOT_AVATAR_SHAPES + wire.LEGACY_BOT_AVATAR_SHAPES:
         for color in wire.BOT_AVATAR_COLORS:
             assert wire.config_patch_to_db(
                 {"avatar": {"type": "bot", "shape": shape, "color": color}}
@@ -960,6 +962,11 @@ def test_wire_agent_avatar_bot_round_trip_and_validation() -> None:
     # 越域 color。
     with pytest.raises(ValueError, match="avatar.color"):
         wire.config_patch_to_db({"avatar": {"type": "bot", "shape": "sphere", "color": "magenta"}})
+    # 越域 style / expression。
+    with pytest.raises(ValueError, match="avatar.style"):
+        wire.config_patch_to_db({"avatar": {**full, "style": "metal"}})
+    with pytest.raises(ValueError, match="avatar.expression"):
+        wire.config_patch_to_db({"avatar": {**full, "expression": None}})
     # 多余键 → 拒（bot 支不做 image 支那种静默剥键，见 wire.py 注释）。
     with pytest.raises(ValueError, match="only keys"):
         wire.config_patch_to_db(

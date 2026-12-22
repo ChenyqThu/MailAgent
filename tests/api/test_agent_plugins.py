@@ -129,8 +129,8 @@ def test_template_has_v2_trigger_id_and_valid_skills(plugin_client, monkeypatch)
     "template,title,shape,color,skills",
     [
         ("mail_digest", "邮件摘要", "capsule", "blue", ["email", "search"]),
-        ("followup_tracker", "跟进追踪", "kirby", "orange", ["email", "search"]),
-        ("meeting_scribe", "会议速记", "cloudee", "purple", ["calendar"]),
+        ("followup_tracker", "跟进追踪", "pebble", "orange", ["email", "search"]),
+        ("meeting_scribe", "会议速记", "cloud", "purple", ["calendar"]),
     ],
 )
 def test_preset_templates_land_disabled_with_valid_avatar_and_skills(

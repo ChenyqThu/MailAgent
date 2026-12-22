@@ -36,6 +36,14 @@ const ELECTRON_ONLY = [
   'electron-vite'
 ]
 
+// 毛绒头像的贴图要被读进画布重新着色。桌面端必须内联成 data: 地址（见
+// electron.vite.config.ts），网页版用同一条规则，两端的产物行为一致。
+const inlineBloubTextures = (filePath: string): boolean | undefined =>
+  /[\\/]bloub-react[\\/].*\.webp$/.test(filePath) ? true : undefined
+
+// 开发服务预打包后，贴图的相对地址会指错位置。
+const BLOUB = ['@meowsora/bloub-core', '@meowsora/bloub-plush', '@meowsora/bloub-react']
+
 const isSwBuild = process.env.BUILD_SW === '1'
 
 export default defineConfig({
@@ -77,7 +85,7 @@ export default defineConfig({
   // Don't pre-bundle electron-only deps (none are imported, but keep esbuild
   // from ever trying to optimize them if a stray import sneaks in).
   optimizeDeps: {
-    exclude: ELECTRON_ONLY
+    exclude: [...ELECTRON_ONLY, ...BLOUB]
   },
 
   // Local dev: proxy /api → the local FastAPI so the CF_Authorization cookie
@@ -114,6 +122,7 @@ export default defineConfig({
         // Pass 1 — the static SPA.
         outDir: resolve(__dirname, 'out/web'),
         emptyOutDir: true,
+        assetsInlineLimit: inlineBloubTextures,
         rollupOptions: {
           input: {
             index: resolve(__dirname, 'src/web/index.html'),

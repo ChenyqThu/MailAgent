@@ -50,23 +50,23 @@ function writer(over: Partial<GroupPresenceWriter> = {}): GroupPresenceWriter {
 const CLOCK = '本回合已运行'
 
 describe('GroupPresenceRow — 写者半边', () => {
-  test('R1 writing → 头像 writing 表情 + 「正在回复…」', () => {
+  test('R1 writing → 头像 drafting 表情 + 「正在回复…」', () => {
     render(<GroupPresenceRow writer={writer()} queuedNames={[]} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('writing')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('drafting')
     expect(screen.getByText('正在回复…')).toBeTruthy()
   })
 
-  test('R2a connecting → waking + 「正在连接…」', () => {
+  test('R2a connecting → checking + 「正在连接…」', () => {
     render(<GroupPresenceRow writer={writer({ stage: 'connecting' })} queuedNames={[]} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('waking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
     expect(screen.getByText('正在连接…')).toBeTruthy()
   })
 
-  test('R2b stalled 两档 → drowsy + 静态等待文案', () => {
+  test('R2b stalled 两档 → stuck + 静态等待文案', () => {
     const view = render(
       <GroupPresenceRow writer={writer({ stage: 'stalled', stallLevel: 1 })} queuedNames={[]} />
     )
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('drowsy')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('stuck')
     expect(screen.getByText('仍在等待响应…')).toBeTruthy()
     view.rerender(
       <GroupPresenceRow writer={writer({ stage: 'stalled', stallLevel: 2 })} queuedNames={[]} />
@@ -74,11 +74,11 @@ describe('GroupPresenceRow — 写者半边', () => {
     expect(screen.getByText('仍在等待响应（可点停止中断）…')).toBeTruthy()
   })
 
-  test('R2c error → sad + 红字，且不挂秒表（终态旁边走动的读数会读成「还在跑」）', () => {
+  test('R2c error → error + 红字，且不挂秒表（终态旁边走动的读数会读成「还在跑」）', () => {
     allowMotion()
     try {
       render(<GroupPresenceRow writer={writer({ stage: 'error' })} queuedNames={[]} />)
-      expect(screen.getByTestId('turn-presence').dataset.botState).toBe('sad')
+      expect(screen.getByTestId('turn-presence').dataset.botState).toBe('error')
       expect(screen.getByText('响应出错').className).toContain('text-fail')
       expect(screen.queryByTitle(CLOCK)).toBeNull()
     } finally {
@@ -115,13 +115,13 @@ describe('GroupPresenceRow — 写者半边', () => {
   test('R6b 成员 bot 配置 → 渲染 BotAvatar，不渲染 img', () => {
     render(
       <GroupPresenceRow
-        writer={writer({ avatar: { type: 'bot', shape: 'cube', color: 'blue' } })}
+        writer={writer({ avatar: { type: 'bot', shape: 'squircle', color: 'blue' } })}
         queuedNames={[]}
       />
     )
     const row = screen.getByTestId('turn-presence')
     expect(row.querySelector('img')).toBeNull()
-    expect(row.querySelector('[data-bot-head]')).toBeTruthy()
+    expect(row.querySelector('[data-bot-avatar]')).toBeTruthy()
   })
 })
 

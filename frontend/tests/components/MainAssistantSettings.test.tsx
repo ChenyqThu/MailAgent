@@ -133,12 +133,13 @@ describe('保存 — 头像', () => {
     identity.value = { name: 'Jarvis', avatar: null }
     renderSettings()
     fireEvent.click(screen.getByRole('button', { name: '更换' }))
-    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('cloudee'))
+    fireEvent.click(screen.getByTestId('avatar-customize'))
+    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
     await waitFor(() => expect(mockSetIdentity).toHaveBeenCalledTimes(1))
     const next = mockSetIdentity.mock.calls[0][0]
     expect(next.name).toBe('Jarvis')
-    expect(next.avatar).toMatchObject({ type: 'bot', shape: 'cloudee' })
+    expect(next.avatar).toMatchObject({ type: 'bot', shape: 'cloud' })
   })
 
   test('没碰头像 → 原样回传 identity.avatar（未设置就是 null，不物化官方形象）', async () => {
@@ -155,7 +156,9 @@ describe('指令 — 身份文档单一可写面', () => {
   test('只读卡说清与 设置 → 模型与 AI → 身份与记忆文档 同源；编辑器本体内联在下面', () => {
     renderSettings()
     expect(screen.getByText('注入的身份文档')).toBeTruthy()
-    expect(screen.getByText('与「设置 → 模型与 AI → 身份与记忆文档」是同一份，改哪边都一样。')).toBeTruthy()
+    expect(
+      screen.getByText('与「设置 → 模型与 AI → 身份与记忆文档」是同一份，改哪边都一样。')
+    ).toBeTruthy()
     expect(screen.getByTestId('standing-docs-section')).toBeTruthy()
   })
 

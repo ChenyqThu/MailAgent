@@ -8,28 +8,28 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
 import { AssistantMark } from '@shared/agent-activity/AssistantMark'
+import {
+  __resetAssistantIdentity,
+  primeAssistantIdentity
+} from '@shared/assistant/assistantIdentity'
 import { SharedMotionContext, defaultMotionEnv } from '@shared/agent-activity/motion-env'
-import type {
-  AssistantMarkSize,
-  AssistantState,
-  SharedMotionEnv
-} from '@shared/agent-activity/types'
+import type { AssistantState, SharedMotionEnv } from '@shared/agent-activity/types'
 
 vi.mock('@shared/bot-avatar/BotAvatar', () => ({
   BotAvatar: ({
+    look,
     state,
-    animated,
-    expressionIndex
+    animated
   }: {
+    look: { shape: string }
     state: string
     animated?: boolean
-    expressionIndex?: number
   }) => (
     <span
       data-testid="bot"
+      data-shape={look.shape}
       data-bot-state={state}
       data-animated={String(!!animated)}
-      data-expression={expressionIndex === undefined ? '' : String(expressionIndex)}
     />
   )
 }))
@@ -40,6 +40,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup()
+  __resetAssistantIdentity()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -72,7 +73,7 @@ describe('八种状态', () => {
   })
 
   test('四档尺寸：标记框恒等于 size', () => {
-    for (const size of [16, 22, 32, 48] as AssistantMarkSize[]) {
+    for (const size of [16, 22, 32, 48]) {
       const { unmount } = render(withEnv(live, <AssistantMark state="running" size={size} />))
       const frame = document.querySelector<HTMLElement>('[data-aa-frame]')!
       expect(frame.style.width).toBe(`${size}px`)
@@ -93,7 +94,7 @@ describe('八种状态', () => {
     [22, 3, '3'],
     [22, 120, '99+'],
     [16, 3, '']
-  ] as [AssistantMarkSize, number, string][])(
+  ] as [number, number, string][])(
     '等我：size %i、count %i 时圆点里是「%s」（16 只有圆点，超过 99 显示 99+）',
     (size, count, expected) => {
       render(withEnv(live, <AssistantMark state="waiting" size={size} count={count} />))
@@ -112,13 +113,39 @@ describe('八种状态', () => {
   })
 })
 
+describe('画谁的形象', () => {
+  const src = `data:image/webp;base64,${'A'.repeat(24)}`
+
+  test('不传 look 时用助手自己设置的形象；传了就用传的', () => {
+    primeAssistantIdentity({ name: null, avatar: { type: 'bot', shape: 'octopus', color: 'pink' } })
+    const { rerender } = render(withEnv(live, <AssistantMark state="running" size={32} />))
+    expect(screen.getByTestId('bot').dataset.shape).toBe('octopus')
+    rerender(
+      withEnv(
+        live,
+        <AssistantMark state="running" size={32} look={{ shape: 'cloud', color: 'blue' }} />
+      )
+    )
+    expect(screen.getByTestId('bot').dataset.shape).toBe('cloud')
+  })
+
+  test('助手用上传的图片：画图片，执行中用角标不画环', () => {
+    primeAssistantIdentity({ name: null, avatar: { type: 'image', data: src } })
+    const { container } = render(withEnv(live, <AssistantMark state="running" size={32} />))
+    expect(screen.queryByTestId('bot')).toBeNull()
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(src)
+    expect(container.querySelector('[data-aa-ring]')).toBeNull()
+    expect(container.querySelector('[data-aa-badge="spin"]')).not.toBeNull()
+  })
+})
+
 describe('循环认领', () => {
-  test('单独一个标记拿到循环：data-loop 为真，头像不冻住；没传 alive 时表情仍是静态', () => {
+  test('单独一个标记拿到循环：data-loop 为真；没传 alive 时头像仍是静态', () => {
     render(withEnv(live, <AssistantMark state="running" size={32} />))
     expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('true')
     const bot = screen.getByTestId('bot')
     expect(bot.dataset.animated).toBe('false')
-    expect(bot.dataset.botState).not.toBe('orbit')
+    expect(bot.dataset.botState).toBe('running')
   })
 
   test('同屏两个都想循环：只有最晚认领的在循环，另一个按静帧渲染', () => {
@@ -141,14 +168,6 @@ describe('循环认领', () => {
       screen.getByTestId(id).querySelector<HTMLElement>('.aa-root')!.dataset.loop
     expect(loopOf('first')).toBe('false')
     expect(loopOf('second')).toBe('true')
-  })
-
-  test('静帧的头像用不眨眼的 orbit，并指回原状态的池首表情', () => {
-    render(withEnv(live, <AssistantMark state="running" size={32} still />))
-    const bot = screen.getByTestId('bot')
-    expect(bot.dataset.botState).toBe('orbit')
-    expect(bot.dataset.animated).toBe('false')
-    expect(bot.dataset.expression).not.toBe('')
   })
 
   test('still 的标记不认领：先挂载的循环标记不会被抢走', () => {
@@ -239,7 +258,6 @@ describe('循环认领只让活动状态参与', () => {
     expect(rootOf('a').dataset.loop).toBe('true')
     expect(rootOf('b').dataset.loop).toBe('false')
     expect(bot('b').dataset.animated).toBe('false')
-    expect(bot('b').dataset.botState).toBe('orbit')
   })
 
   test.each(['resting', 'waiting', 'done', 'stuck', 'error'] as AssistantState[])(
@@ -249,7 +267,6 @@ describe('循环认领只让活动状态参与', () => {
       expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('false')
       const b = screen.getByTestId('bot')
       expect(b.dataset.animated).toBe('false')
-      expect(b.dataset.botState).toBe('orbit')
     }
   )
 
@@ -384,12 +401,6 @@ describe('markLoop: manual（原型、演示页）', () => {
     expect(loopOf('claim')).toBe('true')
     expect(loopOf('manual')).toBe('true')
   })
-
-  test('休息状态不循环，但头像不冻住（静态档自己会眨眼，和原型原来一致）', () => {
-    render(withEnv(manual, <AssistantMark state="resting" size={22} />))
-    expect(document.querySelector<HTMLElement>('.aa-root')!.dataset.loop).toBe('false')
-    expect(screen.getByTestId('bot').dataset.botState).not.toBe('orbit')
-  })
 })
 
 describe('alive：头像表情显式声明才动', () => {
@@ -416,7 +427,6 @@ describe('alive：头像表情显式声明才动', () => {
   ] as [string, SharedMotionEnv][])('%s：alive 且休息时头像在动（会眨眼）', (_, env) => {
     render(withEnv(env, <AssistantMark state="resting" size={32} alive />))
     expect(animated()).toBe('true')
-    expect(screen.getByTestId('bot').dataset.botState).not.toBe('orbit')
   })
 
   test('claim：alive 但执行中没认领到循环时头像不动', () => {
@@ -454,7 +464,7 @@ describe('alive：头像表情显式声明才动', () => {
 })
 
 describe('循环周期按动效环境换算', () => {
-  test('转动和呼吸的周期是旋钮除以速度，作为内联变量交给样式', () => {
+  test('转动和三个点的周期是旋钮除以速度，作为内联变量交给样式', () => {
     const env: SharedMotionEnv = {
       ...live,
       speed: 0.5,

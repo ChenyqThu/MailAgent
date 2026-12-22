@@ -5,8 +5,6 @@
 //   • 3e 两种名称语义：可编辑（custom/search）与只读（三个预设单例行）。
 //   • WP7 上传：图片形态渲染成图片元素、失败出人话文案、Bot tab 点候选隐式切回 bot 身份。
 //   • i18n zh/en agents.avatar key 对齐。
-// （oreo 头像库时代的「四角白边」探针已随该依赖退役：BotAvatar 是透明底 SVG，
-//   没有那层库自带的满幅方形 rect。）
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
@@ -15,6 +13,7 @@ import { AgentIdentityHeader } from '../../src/shared/components/agents/AgentAva
 import { resolveAgentAvatar } from '../../src/shared/components/agents/agentAvatarIdentity'
 import { fileToAvatarImage } from '../../src/shared/components/agents/avatarImage'
 import { BOT_AVATAR_COLORS } from '../../src/shared/bot-avatar/colors'
+import { BOT_AVATAR_EXPRESSIONS } from '../../src/shared/bot-avatar/looks'
 import { BOT_AVATAR_SHAPES } from '../../src/shared/bot-avatar/shapes'
 import zhCommon from '../../src/shared/i18n/locales/zh-CN'
 import enCommon from '../../src/shared/i18n/locales/en-US'
@@ -28,25 +27,23 @@ const mockedProcess = vi.mocked(fileToAvatarImage)
 
 await i18n.changeLanguage('zh-CN')
 
+const names = zhCommon.agents.avatar
+
 afterEach(cleanup)
 
 describe('AgentIdentityHeader — 折叠 / 名称两态（3b / 3e）', () => {
-  test('默认折叠：形状与颜色网格都不在场，点「更换」才展开、再点「收起」收回', () => {
+  test('默认折叠：选项都不在场，点「更换」才展开、再点「收起」收回', () => {
     render(<AgentIdentityHeader agentId="daily" value={null} onChange={vi.fn()} name="日报" />)
-    expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
-    expect(screen.queryByTestId('avatar-color-grid')).toBeNull()
+    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
 
     const toggle = screen.getByRole('button', { name: '更换' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    // value 非上传图 → 默认落 Bot tab：8 形网格 + 11 色 swatch + 随机骰子。
-    expect(screen.getByTestId('avatar-shape-grid')).toBeTruthy()
-    expect(screen.getByTestId('avatar-color-grid')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '换一换' })).toBeTruthy()
+    expect(screen.getByTestId('avatar-preset-row')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '收起' }))
-    expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
+    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
   })
 
   test('给了 onNameChange → 名称可编辑；省略 → 只读展示（预设单例行）', () => {
@@ -81,17 +78,18 @@ describe('AgentIdentityHeader — 折叠 / 名称两态（3b / 3e）', () => {
     const onChange = vi.fn()
     render(<AgentIdentityHeader agentId="daily" value={null} onChange={onChange} name="日报" />)
     fireEvent.click(screen.getByRole('button', { name: '更换' }))
+    fireEvent.click(screen.getByTestId('avatar-customize'))
 
     const base = resolveAgentAvatar('daily')
-    const otherShape = BOT_AVATAR_SHAPES.find((shape) => shape !== base.shape)
+    const otherShape = BOT_AVATAR_SHAPES.find((shape) => shape !== base.shape)!
     fireEvent.click(
-      within(screen.getByTestId('avatar-shape-grid')).getByLabelText(otherShape ?? '')
+      within(screen.getByTestId('avatar-shape-grid')).getByLabelText(names.shapeNames[otherShape])
     )
     expect(onChange.mock.calls[0][0]).toEqual({ type: 'bot', shape: otherShape, color: base.color })
 
-    const otherColor = BOT_AVATAR_COLORS.find((color) => color !== base.color)
+    const otherColor = BOT_AVATAR_COLORS.find((color) => color !== base.color)!
     fireEvent.click(
-      within(screen.getByTestId('avatar-color-grid')).getByLabelText(otherColor ?? '')
+      within(screen.getByTestId('avatar-color-grid')).getByLabelText(names.colorNames[otherColor])
     )
     expect(onChange.mock.calls[1][0]).toEqual({ type: 'bot', shape: base.shape, color: otherColor })
   })
@@ -150,7 +148,7 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: '更换' }))
     expect(screen.getByTestId('avatar-upload-input')).toBeTruthy()
-    expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
+    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
   })
 
   test('处理失败 → 展示对应人话文案，且不落任何值', async () => {
@@ -184,14 +182,17 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: '更换' }))
     fireEvent.click(screen.getByTestId('avatar-tab-bot'))
+    fireEvent.click(screen.getByTestId('avatar-customize'))
 
-    // 上传态 resolve 落 id 派生基底 —— 网格高亮它（prd §6.2：切到 Bot tab 显示派生基底）。
+    // 上传态 resolve 落 id 派生基底 —— 网格高亮它。
     const base = resolveAgentAvatar('daily')
     const shapeGrid = screen.getByTestId('avatar-shape-grid')
-    expect(within(shapeGrid).getByLabelText(base.shape).getAttribute('aria-pressed')).toBe('true')
+    expect(
+      within(shapeGrid).getByLabelText(names.shapeNames[base.shape]).getAttribute('aria-pressed')
+    ).toBe('true')
 
-    const otherShape = BOT_AVATAR_SHAPES.find((shape) => shape !== base.shape)
-    fireEvent.click(within(shapeGrid).getByLabelText(otherShape ?? ''))
+    const otherShape = BOT_AVATAR_SHAPES.find((shape) => shape !== base.shape)!
+    fireEvent.click(within(shapeGrid).getByLabelText(names.shapeNames[otherShape]))
     const next = onChange.mock.calls[0][0]
     expect(next).toEqual({ type: 'bot', shape: otherShape, color: base.color })
     expect(next.data).toBeUndefined()
@@ -207,7 +208,7 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
     )
 
     fireEvent.click(screen.getByTestId('avatar-tab-bot'))
-    fireEvent.click(screen.getByRole('button', { name: '换一换' }))
+    fireEvent.click(screen.getByLabelText(names.presetNames.blueCircle))
     expect(onChange).toHaveBeenCalledTimes(1)
     // 回到上传 tab：报错已被这次成功落值清掉，不残留。
     fireEvent.click(screen.getByTestId('avatar-tab-upload'))
@@ -216,12 +217,14 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
 })
 
 describe('i18n — agents.avatar key 对齐', () => {
-  test('zh / en key 一致（含 uploadErr 子节 —— 少一条 reason 就会显示 raw key）', () => {
-    expect(Object.keys(zhCommon.agents.avatar).sort()).toEqual(
-      Object.keys(enCommon.agents.avatar).sort()
-    )
-    expect(Object.keys(zhCommon.agents.avatar.uploadErr).sort()).toEqual(
-      Object.keys(enCommon.agents.avatar.uploadErr).sort()
-    )
+  test('zh / en 各级 key 一致，每个选项都有名字（少一条就会显示 raw key）', () => {
+    const keys = (o: object): string[] =>
+      Object.entries(o).flatMap(([k, v]) =>
+        typeof v === 'object' ? keys(v as object).map((sub) => `${k}.${sub}`) : [k]
+      )
+    expect(keys(names).sort()).toEqual(keys(enCommon.agents.avatar).sort())
+    expect(Object.keys(names.shapeNames).sort()).toEqual([...BOT_AVATAR_SHAPES].sort())
+    expect(Object.keys(names.colorNames).sort()).toEqual([...BOT_AVATAR_COLORS].sort())
+    expect(Object.keys(names.expressionNames).sort()).toEqual([...BOT_AVATAR_EXPRESSIONS].sort())
   })
 })

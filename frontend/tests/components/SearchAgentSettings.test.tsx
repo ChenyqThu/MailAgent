@@ -207,9 +207,10 @@ describe('身份 — 头像 dirty-gate', () => {
   test('展开「更换」→ 选形状 → patch 携带 avatar', () => {
     renderSettings()
     fireEvent.click(screen.getByRole('button', { name: '更换' }))
-    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('cloudee'))
+    fireEvent.click(screen.getByTestId('avatar-customize'))
+    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
-    expect(lastPatch().avatar).toMatchObject({ type: 'bot', shape: 'cloudee' })
+    expect(lastPatch().avatar).toMatchObject({ type: 'bot', shape: 'cloud' })
   })
 })
 

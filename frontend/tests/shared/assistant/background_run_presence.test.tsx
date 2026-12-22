@@ -79,11 +79,11 @@ describe('BackgroundRunPresence — 后台 run 用同一套「头像 + 状态」
     expect(screen.queryByTestId('background-run-presence')).toBeNull()
   })
 
-  test('active → 头像 working + 后台文案 + 完成后自动刷新提示', async () => {
+  test('active → 头像 running + 后台文案 + 完成后自动刷新提示', async () => {
     render(<BackgroundRunPresence active startedAt={null} />)
     const row = await waitFor(() => screen.getByTestId('background-run-presence'))
     // 「在干活」的表情：与面板头 AssistantPanelBotAvatar 同一档，不是 idle。
-    expect(row.dataset.botState).toBe('working')
+    expect(row.dataset.botState).toBe('running')
     expect(screen.getByText('AI 正在后台继续回复')).toBeTruthy()
     expect(screen.getByText('完成后自动刷新')).toBeTruthy()
   })

@@ -1,300 +1,165 @@
-// 灵动 bot 头像 —— 唯一 React 绑定（engine/ticker/states/shapes/colors/geometry 全部无 React）。
-// 双档设计（v1 纪律不变）：
-//   静态档（默认）= 渲染 state 池首表情的一帧 SVG，零引擎、零 ticker、零定时器 ——
-//     列表位点（数百个 22px 实例同屏）与 reduced-motion 回退都走这里，且静态帧有
-//     模块级缓存（engine.staticFrame）：同 shape×表情只算一次几何；
-//   动画档（animated）= 引擎 + 共享 ticker + IntersectionObserver 可见性裁剪，
-//     位点按设计只有 2-4 个同屏（chat 回合头 / 面板头 / 抽屉预览）。v2 起动画档在
-//     ambient 活跃状态下不 settle（30fps 限频常驻重绘）——新增 animated 位点须过性能评估。
-// reduced-motion 必须 JS 层短路（动画帧经 setAttribute 直写 DOM，CSS media 管不到），
-// 恒回静态档：身份/状态仍可读，动画整个不出现。
-// v2 渲染结构（镜像 avatar-lab standalone runtime）：
-//   defs/clipPath(head) → g[flip] → g[motion: ambient 平移] →
-//     back×N(头后附属曲面) → head path → g[clip] → eye×2 →
-//     front×M(转到头前的附属曲面)
-// 头部 path 每帧都会变（3D 转头），所以 head 与 clipPath 都由 writeFrame 直写。
-// svg overflow: visible 镜像 lab（studio 画布与 standalone 导出都设了）——组合身体
-// 的附属曲面（Sunee 太阳芒等）会略超出 viewBox，不设则被 SVG 自身裁掉；外层是否再
-// 套裁剪壳（圆/方）由消费点决定（AgentAvatar 的外壳归它自己管）。
+// bot 头像的绘制：只画身体和脸。环、角标由 agent-activity 的指示层画，裁切外壳只给上传图片用
+// （尖角会伸出方框，套外壳会被裁掉）。
+//
+// 两档：
+//   静态（默认）  画固定的一帧，没有定时器，不眨眼。列表里都用这一档。
+//   动画（animated）  素材自己的待机动画。一页里只给代表助手本人的那一个，新增位点要过性能评估。
+// 减少动效时恒为静态档。
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { EXPRESSIONS, type BotExpression } from '@meowsora/bloub-core'
+import { BloubBot } from '@meowsora/bloub-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 
-import { useReducedMotion } from '../hooks/useReducedMotion'
-import { COLORS } from './colors'
-import { BotFaceEngine, staticFrame } from './engine'
-import { BACK_PATH_COUNT, FRONT_PATH_COUNT, SHAPES, shapeViewBox } from './shapes'
-import { BLINK, POOLS } from './states'
-import { registerStaticBlink, unregisterStaticBlink } from './staticBlink'
-import type { StaticBlinkClient } from './staticBlink'
-import { registerTicker, unregisterTicker } from './ticker'
-import type { BotColor, BotShape, BotState, EngineFrame } from './types'
+import type { AssistantState } from '@shared/agent-activity/types'
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { cn } from '@shared/lib/cn'
+
+import { bodyPlacement } from './body'
+import { BotSilhouette } from './BotSilhouette'
+import { BOT_EYE, COLORS } from './colors'
+import type { BotLook } from './types'
 import { useBotAvatarTheme } from './useBotAvatarTheme'
+import { usePointerGaze } from './usePointerGaze'
+
+const PlushBody = lazy(() =>
+  // 离线的网页版可能取不到这个代码块：退回同色剪影，不能让一个头像把整页带崩
+  import('./PlushBody').catch(() => ({ default: BotSilhouette }))
+)
 
 export interface BotAvatarProps {
-  /** 缺省 sphere / orange（官方助手形象） */
-  config?: { shape?: BotShape; color?: BotColor }
-  state?: BotState
-  /** 静态档指定表情索引（缺省 = `POOLS[state]` 池首）。索引语义单源是 `states.POOLS` /
-   *  `expressions.ts`，越域 = 调用方 bug（与 `POOLS[state][0]` 同样不做防御）。animated 档
-   *  忽略它 —— 那一档的表情由引擎按 cadence 调度。 */
-  expressionIndex?: number
+  look: BotLook
+  /** 影响脸的有：查看中向上看、等我看向一旁、完成眨一下眼、出错难过 */
+  state?: AssistantState
+  /** 身体的视觉直径（px），也是占位方框的边长 */
   size?: number
+  /** 身体绕视觉中心缩放的比例。外面要画环时由调用方给，方框大小不变 */
+  bodyScale?: number
   title?: string
   className?: string
-  /** 显式声明才动 —— 新增 animated 位点须过性能评估 */
   animated?: boolean
-  flipX?: boolean
-  /** 眼睛/头部跟随**全局**指针（组件可见时监听，不是 hover 才动）。仅 animated 档
-   *  生效；不可见时随 ticker 一起停监听；reduced-motion 恒不激活。 */
+  /** 眼睛跟随整个窗口里的指针，只在 animated 时生效 */
   mouseInteractive?: boolean
 }
 
-/** 指针位置 → 归一 gaze（clamp(±0.6) 后归一到 [-1,1]；分母用视窗尺寸 ——
- *  语义是「跟随全局指针」，眼睛随指针横穿整屏渐进转动）。 */
-function pointerGaze(pointer: number, center: number, extent: number): number {
-  if (!(extent > 0)) return 0
-  const clamped = Math.max(-0.6, Math.min(0.6, (pointer - center) / extent))
-  return clamped / 0.6
+/** 静态档画动画的第几秒 */
+const STILL_AT = 1
+const WINK_MS = 900
+const FPS = 30
+
+const LOOK_UP = { yaw: 16, pitch: 24, roll: -6 }
+const LOOK_ASIDE = { yaw: -10, pitch: 0, roll: 0 }
+
+const FACES = new Map<string, BotExpression>(EXPRESSIONS.map((face) => [face.id, face]))
+// 素材的平静脸在扁平款里眼睛贴着右上边缘，换成毛绒款用的视线
+const NEUTRAL: BotExpression = {
+  ...(FACES.get('neutral') ?? EXPRESSIONS[0]),
+  gaze: { yaw: 12, pitch: 9, roll: -9 }
 }
 
-interface FrameRefs {
-  motion: SVGGElement | null
-  clip: SVGPathElement | null
-  head: SVGPathElement | null
-  back: Array<SVGPathElement | null>
-  front: Array<SVGPathElement | null>
-  eyes: Array<SVGPathElement | null>
+function faceOf(expression: string): BotExpression {
+  return (expression === 'neutral' ? undefined : FACES.get(expression)) ?? NEUTRAL
+}
+
+/** 完成时眨一下眼，眨完回到待机 */
+function useWink(active: boolean): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!active) return
+    const timer = window.setTimeout(() => setOver(true), WINK_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setOver(false)
+    }
+  }, [active])
+  return active && !over
 }
 
 export function BotAvatar({
-  config,
-  state = 'idle',
-  expressionIndex,
+  look,
+  state = 'resting',
   size = 40,
+  bodyScale = 1,
   title,
   className,
   animated = false,
-  flipX = false,
   mouseInteractive = false
 }: BotAvatarProps): React.JSX.Element {
-  const reducedMotion = useReducedMotion()
-  const isAnimated = animated && !reducedMotion
+  const reduced = useReducedMotion()
   const theme = useBotAvatarTheme()
+  const moving = animated && !reduced
+  const winking = useWink(state === 'done' && moving)
+  const frameRef = useRef<HTMLSpanElement>(null)
 
-  const shape: BotShape = config?.shape ?? 'sphere'
-  const color: BotColor = config?.color ?? 'orange'
-  const shapeDef = SHAPES[shape]
-  const palette = COLORS[color][theme]
-  const backCount = BACK_PATH_COUNT[shape]
-  const frontCount = FRONT_PATH_COUNT[shape]
+  const { shape, color, style = 'flat', expression = 'neutral' } = look
+  const flat = style === 'flat'
+  const ink = COLORS[color][theme]
+  const { canvas, left, top, originX, originY } = bodyPlacement(shape, size)
 
-  // clipPath id 每实例唯一：多实例同屏时 url(#…) 按文档序解析到第一个同名节点，
-  // 共享 id 会让所有实例吃同一个（可能已卸载的）裁剪形状。useId 的冒号在
-  // url(#…) 引用里部分环境解析不稳，剥掉。
-  const rawId = useId()
-  const clipId = useMemo(() => `bot-clip-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [rawId])
+  // 不用素材自带的跟随：它把视线基准写死在左侧，头像放在哪里都往左看
+  const following = moving && mouseInteractive
+  const gaze = usePointerGaze(frameRef, following && !winking && state !== 'checking')
+  const face = useMemo((): BotExpression => {
+    const base = faceOf(state === 'error' ? 'sad' : expression)
+    if (state === 'checking') return { ...base, gaze: LOOK_UP }
+    if (state === 'waiting' && !following) return { ...faceOf('surprised'), gaze: LOOK_ASIDE }
+    if (!gaze) return base
+    return { ...base, gaze: { yaw: gaze.x * 26, pitch: 4 - gaze.y * 20, roll: gaze.x * -6 } }
+  }, [gaze, expression, state, following])
 
-  // 静态档的那一帧（模块级缓存）；动画档也用它作 SSR/首帧基线（= 引擎初始快照：池首）
-  const frame = useMemo(
-    () => staticFrame(expressionIndex ?? POOLS[state][0], shapeDef),
-    [expressionIndex, state, shapeDef]
-  )
-
-  const svgRef = useRef<SVGSVGElement | null>(null)
-  const refs = useRef<FrameRefs>({
-    motion: null,
-    clip: null,
-    head: null,
-    back: [],
-    front: [],
-    eyes: []
-  })
-  const engineRef = useRef<BotFaceEngine | null>(null)
-  // 引擎创建 effect 不依赖 state（换状态不得重建引擎），经 ref 取创建时刻的最新值
-  const stateRef = useRef(state)
-
-  // 每次 render 后：把 state prop 灌进引擎（内部同值 no-op），并用引擎快照回写
-  // DOM —— React 刚按静态 frame 写过几何属性，若不回写，动画中的重渲染会把画面
-  // 瞬间打回池首帧。layout 时机保证发生在 paint 前，肉眼无闪烁。
-  useLayoutEffect(() => {
-    stateRef.current = state
-    const engine = engineRef.current
-    if (!engine) return
-    engine.setState(state)
-    writeFrame(refs.current, engine.snapshot())
-  })
-
-  // 静态档眨眼（0813）：不建引擎不进共享 rAF ticker —— 挂模块级 blink registry
-  // （单例低频调度 + 并发上限，见 staticBlink.ts 纪律注释），仅眨眼窗口内有帧
-  // 活动，间隙真 idle。reduced-motion 不注册；BLINK=null 的闭眼/机械态不注册。
-  // layout 时机：state 变更时 React 同一 commit 已重写基线帧，注销须在 paint 前
-  // 生效，晚到的眨眼帧才不会盖掉新表情。
-  useLayoutEffect(() => {
-    if (isAnimated || reducedMotion || BLINK[state] === null) return
-    const client: StaticBlinkClient = {
-      state,
-      surface: shapeDef,
-      // 🔴 必须与上面 `frame` 用的是同一个索引：眨眼窗口内 registry 会按这个索引重算
-      // 眼 path，取池首就会在 FAB（批 X 用 expressionIndex 低频换脸）眨眼的那一刻把脸
-      // 跳回池首。合并 W(眨眼) × X(expressionIndex) 时发现，两批各自都对。
-      expressionIndex: expressionIndex ?? POOLS[state][0],
-      eyes: () => refs.current.eyes
-    }
-    registerStaticBlink(client)
-    return () => unregisterStaticBlink(client)
-  }, [isAnimated, reducedMotion, state, shapeDef, expressionIndex])
-
-  useEffect(() => {
-    if (!isAnimated) return
-    const engine = new BotFaceEngine({ surface: shapeDef, initialState: stateRef.current })
-    engineRef.current = engine
-    const client = (now: number): void => {
-      const next = engine.tick(now)
-      if (next) writeFrame(refs.current, next)
-    }
-
-    // mouseInteractive：可见时监听**全局** pointermove，把指针相对组件中心的位置
-    // 折算成归一 gaze 交给引擎（v2 引擎内部转成头部朝向 + 眼睛偏移叠加）。
-    const onPointerMove = (event: PointerEvent): void => {
-      const node = svgRef.current
-      if (!node) return
-      const rect = node.getBoundingClientRect()
-      engine.setGaze(
-        pointerGaze(event.clientX, rect.left + rect.width / 2, window.innerWidth),
-        pointerGaze(event.clientY, rect.top + rect.height / 2, window.innerHeight)
-      )
-    }
-
-    // 可见性裁剪：不可见即从共享 ticker 注销。环境无 IO（happy-dom/老 WebView）时
-    // 按恒可见处理 —— 宁可多画不可不画。指针监听与 ticker 同生命周期。
-    let registered = false
-    const setRegistered = (want: boolean): void => {
-      if (want === registered) return
-      registered = want
-      if (want) {
-        registerTicker(client)
-        if (mouseInteractive) window.addEventListener('pointermove', onPointerMove)
-      } else {
-        unregisterTicker(client)
-        if (mouseInteractive) window.removeEventListener('pointermove', onPointerMove)
-      }
-    }
-    let observer: IntersectionObserver | null = null
-    const el = svgRef.current
-    if (el && typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver((entries) => {
-        setRegistered(entries.some((entry) => entry.isIntersecting))
-      })
-      observer.observe(el)
-    } else {
-      setRegistered(true)
-    }
-
-    return () => {
-      observer?.disconnect()
-      setRegistered(false)
-      engineRef.current = null
-    }
-  }, [isAnimated, shapeDef, mouseInteractive])
+  const idle = winking ? 'wink' : 'idle'
+  const playback = { size: canvas, fps: FPS, frozenAt: moving ? undefined : STILL_AT }
 
   return (
-    <svg
-      ref={svgRef}
-      viewBox={shapeViewBox(shape)}
-      width={size}
-      height={size}
-      className={className}
-      style={{ overflow: 'visible' }}
-      role="img"
+    <span
+      ref={frameRef}
+      role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
+      title={title}
+      className={cn('relative inline-block shrink-0 align-middle', className)}
+      style={{ width: size, height: size }}
+      data-bot-avatar={style}
+      data-bot-shape={shape}
+      data-bot-animated={moving ? 'true' : 'false'}
     >
-      {title ? <title>{title}</title> : null}
-      <defs>
-        <clipPath id={clipId}>
-          <path
-            ref={(node) => {
-              refs.current.clip = node
-            }}
-            d={frame.head}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute transition-transform duration-base ease-standard motion-reduce:transition-none"
+        style={{
+          left,
+          top,
+          width: canvas,
+          height: canvas,
+          // 单独成层，否则每帧都会把同一层里的几十个静态头像一起重画
+          willChange: moving ? 'transform' : undefined,
+          transform: bodyScale < 1 ? `scale(${bodyScale.toFixed(3)})` : undefined,
+          transformOrigin: `${originX}px ${originY}px`
+        }}
+        data-bot-body=""
+      >
+        {flat ? (
+          <BloubBot
+            {...playback}
+            shape={shape}
+            color={ink}
+            expression={face}
+            state={idle}
+            paper={BOT_EYE}
+            className="block overflow-visible"
           />
-        </clipPath>
-      </defs>
-      {/* v2 坐标系画布中心 (0,0)：flipX 即绕原点镜像 */}
-      <g transform={flipX ? 'scale(-1 1)' : undefined}>
-        <g
-          ref={(node) => {
-            refs.current.motion = node
-          }}
-          data-bot-motion=""
-        >
-          {Array.from({ length: backCount }, (_, i) => (
-            <path
-              key={`back-${i}`}
-              ref={(node) => {
-                refs.current.back[i] = node
-              }}
-              data-bot-back={i}
-              d={frame.back[i] ?? ''}
-              fill={palette.body}
+        ) : (
+          <Suspense fallback={<BotSilhouette shape={shape} color={ink} />}>
+            <PlushBody
+              {...playback}
+              shape={shape}
+              color={ink}
+              // 传名字而不是整张脸时，素材会按尺寸自动放大眼睛
+              expression={gaze || state === 'checking' || state === 'waiting' ? face : expression}
+              state={state === 'error' ? 'failed' : idle}
             />
-          ))}
-          <path
-            ref={(node) => {
-              refs.current.head = node
-            }}
-            data-bot-head=""
-            d={frame.head}
-            fill={palette.body}
-          />
-          <g clipPath={`url(#${clipId})`}>
-            {frame.eyes.map((eye, i) => (
-              <path
-                key={i}
-                ref={(node) => {
-                  refs.current.eyes[i] = node
-                }}
-                data-bot-eye={i}
-                d={eye.d}
-                visibility={eye.visible ? 'visible' : 'hidden'}
-                fill={palette.eye}
-              />
-            ))}
-          </g>
-          {Array.from({ length: frontCount }, (_, i) => (
-            <path
-              key={`front-${i}`}
-              ref={(node) => {
-                refs.current.front[i] = node
-              }}
-              data-bot-front={i}
-              d={frame.front[i] ?? ''}
-              fill={palette.body}
-            />
-          ))}
-        </g>
-      </g>
-    </svg>
+          </Suspense>
+        )}
+      </span>
+    </span>
   )
-}
-
-function writeFrame(refs: FrameRefs, frame: EngineFrame): void {
-  refs.motion?.setAttribute(
-    'transform',
-    `translate(${frame.offsetX.toFixed(2)} ${frame.offsetY.toFixed(2)})`
-  )
-  refs.clip?.setAttribute('d', frame.head)
-  refs.head?.setAttribute('d', frame.head)
-  refs.back.forEach((node, i) => {
-    node?.setAttribute('d', frame.back[i] ?? '')
-  })
-  refs.front.forEach((node, i) => {
-    node?.setAttribute('d', frame.front[i] ?? '')
-  })
-  frame.eyes.forEach((eye, i) => {
-    const node = refs.eyes[i]
-    if (!node) return
-    node.setAttribute('d', eye.d)
-    node.setAttribute('visibility', eye.visible ? 'visible' : 'hidden')
-  })
 }

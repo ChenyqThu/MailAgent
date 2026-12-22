@@ -5,17 +5,10 @@
 // 圆角取仓内既有 v3 token（DESIGN.md v3：--r-ctl 8 控件档 / --r-card 12 卡片档），
 // 不做直角、不自绘 squircle。
 //
-// 🔴 换容器**只**解决圆裁这一层；形状轮廓冲出 viewBox 被 SVG 视口硬裁是另一层，本模块不管。
-// （那一层 0814 已根治，落点是 `bot-avatar/shapes.ts::SHAPE_VIEW_RADIUS` —— **per-shape 取景窗**：
-//  几何一个字不动，只给装不下的形状放大 viewBox，内容随之在同样的 px 盒子里渲得小一点。
-//  本行原先写的「实测 cube |max|=204、cone 176、cylinder 167」是 **raw preset 时代**的数，
-//  0813 换 lab 成品调参值后 cube/cone 早已收回 ±150、cylinder 随自编形状退役 —— 别再拿它当现状。
-//  0814 实测真正装不下的是 sunee 188.9 / kirby 167.9，二者的取景窗已相应放大。）
+// 🔴 外壳只给上传图用。bot 不套：形状的尖角会伸出方框，套了会被裁掉。
 //
-// 为什么是一个模块而不是各处照抄一份 class 串：此前口径本来就是分裂的 ——
-// `AgentAvatar`（列表/卡片/抽屉全部位点）一律 `rounded-full` 圆裁，而 chat 侧
-// `TurnPresence` 的 bot **完全没有外壳**、只有上传图是 `rounded-full`。两棵子树各自为政，
-// 抄常量必分叉。零依赖叶子模块，两侧 import 同一份（CLAUDE.md「跨边界手抄常量」纪律）。
+// 单独成模块：列表侧（AgentAvatar）和 chat 侧（TurnPresence、AssistantMark）import 同一份，
+// 不各自抄 class 串。
 
 /** 圆角方形的两档半径。
  *
@@ -42,7 +35,7 @@ export const AVATAR_SHELL_RADIUS_RATIO = 0.22
 /** 闸用：把两个 class 串交出去，让测试从**真串**里抠百分数，而不是再抄一遍。 */
 export const AVATAR_SHELL_RADIUS_CLASSES = [RADIUS_CTL, RADIUS_CARD] as const
 
-/** 卡片档起点（px）：48px 的抽屉身份头部 / 编辑器预览走 --r-card，其余走控件档。 */
+/** 卡片档起点（px）：抽屉身份头部、编辑器预览走 --r-card，其余走控件档。 */
 export const AVATAR_SHELL_CARD_SIZE = 44
 
 /** 只要圆角（已有外壳的位点，如 TurnPresence 的面板头 span）。 */

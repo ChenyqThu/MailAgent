@@ -1,9 +1,10 @@
 """bot 头像词表 + 上传字节上限的跨语言一致性闸（08-12 living-bot-avatar WP4）。
 
-三对手抄常量，Python 侧（``src/reports/wire.py``）是 canonical：
+六对手抄常量，Python 侧（``src/reports/wire.py``）是 canonical：
 
-- ``BOT_AVATAR_SHAPES``（9 形，0813 成品目录化 —— lab 10 成品、Strobi 并入 sphere、
-  自编形状退役）↔ ``frontend/src/shared/bot-avatar/shapes.ts`` 同名导出
+- ``BOT_AVATAR_SHAPES``（14 形）与 ``LEGACY_BOT_AVATAR_SHAPES``（存量旧名）↔
+  ``frontend/src/shared/bot-avatar/shapes.ts`` 的同名导出与 ``LEGACY_BOT_SHAPE_MAP`` 的键
+- ``BOT_AVATAR_STYLES`` / ``BOT_AVATAR_EXPRESSIONS`` ↔ ``bot-avatar/looks.ts`` 同名导出
 - ``BOT_AVATAR_COLORS``（11 色）↔ ``frontend/src/shared/bot-avatar/colors.ts`` 同名导出
 - ``AVATAR_IMAGE_MAX_BYTES``（150KB，上传头像服务端复核）↔
   ``frontend/src/shared/components/agents/avatarImage.ts`` 同名导出
@@ -22,13 +23,11 @@
 🔴 抽取失败必须**红**：任一侧抽不到常量就 ``AssertionError``，绝不 skip —— 恒绿的闸比
 没有闸更糟（它让人以为有保护）。末尾 canary 用合成源码证明每个抽取器真会红。
 
-TS 侧词表契约（WP2 落 shapes/colors 时须满足，抽取器只认这个形状）::
+TS 侧词表契约（抽取器只认这个形状）::
 
-    shapes.ts:  export const BOT_AVATAR_SHAPES = ['blob', …] as const
-    colors.ts:  export const BOT_AVATAR_COLORS = ['white', …] as const
+    export const BOT_AVATAR_SHAPES = ['circle', …] as const
 
-（字符串字面量数组，可多行；类型注解写在 ``=`` 左侧不影响抽取。）WP2 未落地期间本闸的
-词表两例保持红是**设计内的**（失败信息会指明文件缺失），不许为过渡期 skip。
+（字符串字面量数组，可多行；类型注解写在 ``=`` 左侧不影响抽取。）
 """
 
 from __future__ import annotations
@@ -45,6 +44,7 @@ from . import _parsers as p
 _WIRE_PY = p.REPO_ROOT / "src" / "reports" / "wire.py"
 _SHAPES_TS = p.REPO_ROOT / "frontend" / "src" / "shared" / "bot-avatar" / "shapes.ts"
 _COLORS_TS = p.REPO_ROOT / "frontend" / "src" / "shared" / "bot-avatar" / "colors.ts"
+_LOOKS_TS = p.REPO_ROOT / "frontend" / "src" / "shared" / "bot-avatar" / "looks.ts"
 _AVATAR_IMAGE_TS = (
     p.REPO_ROOT / "frontend" / "src" / "shared" / "components" / "agents" / "avatarImage.ts"
 )
@@ -106,8 +106,7 @@ def ts_str_array(path: Path, decl: str, src: Optional[str] = None) -> Tuple[str,
     """
     if src is None:
         assert path.exists(), (
-            f"{path} 不存在 —— TS 侧词表尚未落地（WP2）或文件搬家了。本闸在词表就位前"
-            f"保持红是设计内的，落地时须满足本文件 docstring 的导出契约"
+            f"{path} 不存在 —— 文件搬家了，抽取器需同步更新（导出契约见本文件 docstring）"
         )
         text = path.read_text(encoding="utf-8")
     else:
@@ -128,6 +127,16 @@ def ts_str_array(path: Path, decl: str, src: Optional[str] = None) -> Tuple[str,
     return tuple(lits)
 
 
+def ts_record_keys(path: Path, decl: str, src: Optional[str] = None) -> Tuple[str, ...]:
+    """``export const <decl> … = { key: 'value', … }`` 的键序列。"""
+    text = path.read_text(encoding="utf-8") if src is None else src
+    m = re.search(rf"^export const {decl}\b[^=]*=\s*\{{(.*?)^\}}", text, re.MULTILINE | re.DOTALL)
+    assert m, f"{path.name}: 找不到 `export const {decl} = {{ … }}` —— 抽取器需更新"
+    keys = re.findall(r"^\s*(\w+):\s*'\w+',?\s*$", m.group(1), re.MULTILINE)
+    assert keys, f"{path.name}: `{decl}` 里抽不到键 —— 抽取器需更新"
+    return tuple(keys)
+
+
 def ts_int_value(path: Path, name: str, src: Optional[str] = None) -> int:
     text = path.read_text(encoding="utf-8") if src is None else src
     matches = re.findall(
@@ -143,14 +152,14 @@ def ts_int_value(path: Path, name: str, src: Optional[str] = None) -> int:
     return value
 
 
-# ── ① 9 形词表 ───────────────────────────────────────────────────────────────
+# ── ① 14 形词表 ───────────────────────────────────────────────────────────────
 
 
 def test_bot_shape_vocabulary_matches_across_languages():
     canonical = py_str_tuple(_WIRE_PY, "BOT_AVATAR_SHAPES")
     assert canonical == (
-        "sphere", "capsule", "cone", "cube",
-        "freddy", "sunee", "kirby", "cloudee", "onee",
+        "circle", "pebble", "squircle", "capsule", "triangle", "hexagon", "cloud",
+        "droplet", "square", "diamond", "pentagon", "ghost", "jellyfish", "octopus",
     ), (
         f"bot shape 词表变成 {canonical!r} —— 这是词表本体的改动，必须同步 TS shapes.ts、"
         f"编辑器网格与本断言（三处一起动才是有意的演进而非漂移）"
@@ -162,6 +171,33 @@ def test_bot_shape_vocabulary_matches_across_languages():
         f"TS shape 词表 {sorted(set(ts))!r} 与 Python canonical {sorted(set(canonical))!r} "
         f"不一致 —— 见本文件 docstring「保存成功但显示的不是选的那个」后果"
     )
+
+
+def test_legacy_shapes_accepted_on_save_are_exactly_the_ones_the_frontend_maps():
+    accepted = py_str_tuple(_WIRE_PY, "LEGACY_BOT_AVATAR_SHAPES")
+    mapped = ts_record_keys(_SHAPES_TS, "LEGACY_BOT_SHAPE_MAP")
+    assert set(accepted) == set(mapped), (
+        "旧形状名两侧不一致 —— 后端多：渲染认不出、回落派生外观；前端多：原样存回被 400 拒"
+    )
+    # 与现词表重名的旧名（如 capsule、cloud）按现词表解释，不许出现在旧名单里。
+    assert not set(accepted) & set(py_str_tuple(_WIRE_PY, "BOT_AVATAR_SHAPES"))
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("BOT_AVATAR_STYLES", ("flat", "plush")),
+        (
+            "BOT_AVATAR_EXPRESSIONS",
+            ("neutral", "surprised", "happy", "angry", "sad", "wary", "unimpressed", "sleepy"),
+        ),
+    ],
+)
+def test_bot_look_vocabulary_matches_across_languages(name, expected):
+    assert py_str_tuple(_WIRE_PY, name) == expected
+    ts = ts_str_array(_LOOKS_TS, name)
+    assert len(set(ts)) == len(ts), f"looks.ts `{name}` 含重复项：{ts!r}"
+    assert set(ts) == set(expected), f"TS {name} {ts!r} 与 Python {expected!r} 不一致"
 
 
 # ── ② 11 色词表 ──────────────────────────────────────────────────────────────
@@ -221,6 +257,12 @@ def test_extraction_failure_is_red_not_silently_green():
     with pytest.raises(AssertionError, match="抽不到字符串字面量"):
         # 声明还在、数组被清空 → 必须红（而不是「空集当没漂」）。
         ts_str_array(_SHAPES_TS, "BOT_AVATAR_SHAPES", src="export const BOT_AVATAR_SHAPES = []\n")
+    with pytest.raises(AssertionError, match="抽不到键"):
+        ts_record_keys(
+            _SHAPES_TS,
+            "LEGACY_BOT_SHAPE_MAP",
+            src="export const LEGACY_BOT_SHAPE_MAP: Record<string, string> = {\n}\n",
+        )
     # 多行数组 + `=` 左侧类型注解是合法契约形状，抽取器必须吃得下（防未来格式化误伤）。
     assert ts_str_array(
         _SHAPES_TS,

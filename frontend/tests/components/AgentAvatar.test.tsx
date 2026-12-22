@@ -1,22 +1,20 @@
 // @vitest-environment happy-dom
 //
-// 08-12 living-bot-avatar WP3 —— 身份解析链换代（oreo → bot）+ 编辑器 Grok 化：
-//   • resolveAgentAvatar 恒返回 bot config（type:'bot'）；空/坏值/上传态按 id 派生；
-//     legacy oreo 生成式行确定性换脸（golden 引用：bloom/rose → kirby/teal）。
-//   • isAgentAvatarImage 判别一个字节不变（WP7 语义回归）。
-//   • 编辑器：Bot/上传 两 tab + 重置 + 8 形网格 + 11 色 swatch + 随机骰子。
+// 身份解析：恒返回 bot 外观；空值、坏值、上传态按 id 派生；旧形状和 oreo 配置读取时换算。
+// 编辑器：Bot / 上传两个标签、画法、现成形象、自定义里的形状颜色表情、重置。
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
+import type { AgentAvatarConfig } from '@shared/api/types'
 import i18n from '@shared/i18n'
+import zh from '@shared/i18n/locales/zh-CN'
 import { BOT_AVATAR_COLORS } from '../../src/shared/bot-avatar/colors'
 import { BOT_AVATAR_SHAPES } from '../../src/shared/bot-avatar/shapes'
 import { deriveBotAvatar, mapLegacyGeneratedToBot } from '../../src/shared/bot-avatar/random'
 import { AgentAvatar, AgentAvatarEditor } from '../../src/shared/components/agents/AgentAvatar'
 import {
   isAgentAvatarImage,
-  resolveAgentAvatar,
-  shuffledAgentAvatar
+  resolveAgentAvatar
 } from '../../src/shared/components/agents/agentAvatarIdentity'
 import {
   AVATAR_SHELL_CARD_SIZE,
@@ -42,51 +40,45 @@ describe('AgentAvatar identity（bot 语义）', () => {
   })
 
   test('显式 bot 合法身份优先；词表越域回落 id 派生', () => {
-    const explicit = { type: 'bot' as const, shape: 'cone' as const, color: 'teal' as const }
+    const explicit = { type: 'bot' as const, shape: 'triangle' as const, color: 'teal' as const }
     expect(resolveAgentAvatar('custom', explicit)).toEqual(explicit)
     expect(
-      resolveAgentAvatar('custom', { type: 'bot', shape: 'cone', color: 'neon' as never })
+      resolveAgentAvatar('custom', { type: 'bot', shape: 'triangle', color: 'neon' as never })
     ).toEqual(resolveAgentAvatar('custom'))
     expect(
       resolveAgentAvatar('custom', { type: 'bot', shape: 'star' as never, color: 'teal' })
     ).toEqual(resolveAgentAvatar('custom'))
   })
 
-  test('v1/v2 退役形状名经 LEGACY_BOT_SHAPE_MAP 读侧换代（存量行不迁移仍有脸）', () => {
+  test.each([
+    ['hex', 'hexagon'],
+    ['mickey', 'cloud'],
+    ['blob', 'circle'],
+    ['sphere', 'circle'],
+    ['kirby', 'pebble']
+  ])('存着旧形状 %s：显示成 %s，颜色和其他选项保留', (stored, shown) => {
     expect(
-      resolveAgentAvatar('custom', { type: 'bot', shape: 'hex' as never, color: 'teal' })
-    ).toEqual({
-      type: 'bot',
-      shape: 'sunee',
-      color: 'teal'
-    })
-    // v2 退役形状（0813 自编原语退役）同走读侧换脸
-    expect(
-      resolveAgentAvatar('custom', { type: 'bot', shape: 'mickey' as never, color: 'blue' })
-    ).toEqual({
-      type: 'bot',
-      shape: 'cloudee',
-      color: 'blue'
-    })
-    expect(
-      resolveAgentAvatar('custom', { type: 'bot', shape: 'blob' as never, color: 'orange' })
-    ).toEqual({
-      type: 'bot',
-      shape: 'sphere',
-      color: 'orange'
-    })
-    // v1 形状 + 越域颜色 → 仍回落 id 派生（半合法不缝合）
+      resolveAgentAvatar('custom', {
+        type: 'bot',
+        shape: stored as never,
+        color: 'teal',
+        style: 'plush',
+        expression: 'happy'
+      })
+    ).toEqual({ type: 'bot', shape: shown, color: 'teal', style: 'plush', expression: 'happy' })
+  })
+
+  test('旧形状配上不认识的颜色：按 id 派生，不拼凑', () => {
     expect(
       resolveAgentAvatar('custom', { type: 'bot', shape: 'hex' as never, color: 'neon' as never })
     ).toEqual(resolveAgentAvatar('custom'))
   })
 
-  test('legacy oreo 生成式行 → 确定性换脸（golden：bloom/rose → kirby/teal）', () => {
-    // 0813 Strobi 并入 sphere（10→9 形）重钉 golden：索引算法未动，词表取模结果变
+  test('legacy oreo 生成式行 → 确定性换脸（bloom/rose → pebble/teal）', () => {
     const legacy = { shape: 'bloom' as const, palette: 'rose', variant_id: 'v1' }
     expect(resolveAgentAvatar('custom', legacy)).toEqual({
       type: 'bot',
-      shape: 'kirby',
+      shape: 'pebble',
       color: 'teal'
     })
     // 同 shape+palette 恒同脸（variant_id 有意不进 hash），与 agentId 无关。
@@ -103,14 +95,6 @@ describe('AgentAvatar identity（bot 语义）', () => {
       resolveAgentAvatar('custom')
     )
   })
-
-  test('shuffle 确定性递进：≠ 当前、同起点恒同下一个、结果可原样保存', () => {
-    const current = resolveAgentAvatar('custom')
-    const next = shuffledAgentAvatar('custom', current)
-    expect(next).not.toEqual(current)
-    expect(resolveAgentAvatar('custom', next)).toEqual(next)
-    expect(shuffledAgentAvatar('custom', current)).toEqual(next)
-  })
 })
 
 describe('AgentAvatar 上传态判别（WP7 语义回归，一个字节不变）', () => {
@@ -126,135 +110,127 @@ describe('AgentAvatar 上传态判别（WP7 语义回归，一个字节不变）
     )
     expect(isAgentAvatarImage({ type: 'image', data: '' })).toBe(false)
     expect(isAgentAvatarImage({ shape: 'nova', palette: 'aurora-pink' })).toBe(false)
-    expect(isAgentAvatarImage({ type: 'bot', shape: 'cone', color: 'teal' })).toBe(false)
+    expect(isAgentAvatarImage({ type: 'bot', shape: 'triangle', color: 'teal' })).toBe(false)
     expect(isAgentAvatarImage(null)).toBe(false)
   })
 
-  test('上传态没有 shape/color → resolve 回落 id 派生基底，shuffle 从该基底递进', () => {
-    const image = { type: 'image' as const, data: DATA_URI }
-    expect(resolveAgentAvatar('custom', image)).toEqual(resolveAgentAvatar('custom'))
-    // 「换一换」在上传态下必须给出 **bot** 结果（不含 image 残留），否则保存回去还是图片。
-    const next = shuffledAgentAvatar('custom', image)
-    expect(next).toEqual(shuffledAgentAvatar('custom', resolveAgentAvatar('custom')))
-    expect(isAgentAvatarImage(next)).toBe(false)
-    expect(next.type).toBe('bot')
+  test('上传态没有 shape/color → 回落 id 派生的外观', () => {
+    expect(resolveAgentAvatar('custom', { type: 'image', data: DATA_URI })).toEqual(
+      resolveAgentAvatar('custom')
+    )
   })
 })
 
-describe('AgentAvatarEditor（Grok 化：tab / 网格 / 骰子 / 重置）', () => {
-  test('默认落 Bot tab：8 形网格 + 11 色 swatch 在场，上传输入不在场；切 tab 互换', () => {
-    render(<AgentAvatarEditor agentId="daily" value={null} onChange={vi.fn()} />)
-    expect(within(screen.getByTestId('avatar-shape-grid')).getAllByRole('button')).toHaveLength(
-      BOT_AVATAR_SHAPES.length
-    )
-    expect(within(screen.getByTestId('avatar-color-grid')).getAllByRole('button')).toHaveLength(
-      BOT_AVATAR_COLORS.length
-    )
+const DATA_URI = `data:image/webp;base64,${'A'.repeat(40)}`
+const names = zh.agents.avatar
+
+function editor(value: AgentAvatarConfig | null): ReturnType<typeof vi.fn> {
+  const onChange = vi.fn()
+  render(<AgentAvatarEditor agentId="daily" value={value} onChange={onChange} />)
+  return onChange
+}
+const customize = (): HTMLElement => screen.getByTestId('avatar-customize')
+const group = (id: string): ReturnType<typeof within> => within(screen.getByTestId(id))
+const pressed = (id: string): (string | null)[] =>
+  group(id)
+    .getAllByRole('button')
+    .filter((b) => b.getAttribute('aria-pressed') === 'true')
+    .map((b) => b.getAttribute('aria-label'))
+
+describe('AgentAvatarEditor', () => {
+  test('Bot 标签：先只有 8 个现成形象，展开自定义才有形状、颜色、表情', () => {
+    editor(null)
+    expect(group('avatar-preset-row').getAllByRole('button')).toHaveLength(8)
+    expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
+    expect(customize().getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(customize())
+    expect(customize().getAttribute('aria-expanded')).toBe('true')
+    expect(group('avatar-shape-grid').getAllByRole('button')).toHaveLength(14)
+    expect(group('avatar-color-grid').getAllByRole('button')).toHaveLength(11)
+    expect(group('avatar-expression-grid').getAllByRole('button')).toHaveLength(8)
+  })
+
+  test('切到上传标签，Bot 的选项和画法都收起', () => {
+    editor(null)
     expect(screen.queryByTestId('avatar-upload-input')).toBeNull()
-
     fireEvent.click(screen.getByTestId('avatar-tab-upload'))
-    expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
     expect(screen.getByTestId('avatar-upload-input')).toBeTruthy()
-
-    fireEvent.click(screen.getByTestId('avatar-tab-bot'))
-    expect(screen.getByTestId('avatar-shape-grid')).toBeTruthy()
+    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
+    expect(screen.queryByText(names.styleNames.plush)).toBeNull()
   })
 
-  test('上传图身份初始落上传 tab；null/bot 落 Bot tab', () => {
-    const DATA_URI = `data:image/webp;base64,${'A'.repeat(40)}`
-    render(
-      <AgentAvatarEditor
-        agentId="daily"
-        value={{ type: 'image', data: DATA_URI }}
-        onChange={vi.fn()}
-      />
-    )
+  test('上传图身份初始落上传标签', () => {
+    editor({ type: 'image', data: DATA_URI })
     expect(screen.getByTestId('avatar-upload-input')).toBeTruthy()
-    expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
+    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
   })
 
-  test('选形 / 选色 → onChange 携带完整 bot config（另一维取当前解析基底）', () => {
-    const onChange = vi.fn()
-    render(<AgentAvatarEditor agentId="daily" value={null} onChange={onChange} />)
-    const base = resolveAgentAvatar('daily')
-
-    const otherShape = BOT_AVATAR_SHAPES.find((shape) => shape !== base.shape)
-    fireEvent.click(
-      within(screen.getByTestId('avatar-shape-grid')).getByLabelText(otherShape ?? '')
-    )
-    expect(onChange.mock.calls[0][0]).toEqual({ type: 'bot', shape: otherShape, color: base.color })
-
-    const otherColor = BOT_AVATAR_COLORS.find((color) => color !== base.color)
-    fireEvent.click(
-      within(screen.getByTestId('avatar-color-grid')).getByLabelText(otherColor ?? '')
-    )
-    expect(onChange.mock.calls[1][0]).toEqual({ type: 'bot', shape: base.shape, color: otherColor })
+  test('选现成形象：换形状、颜色、表情，画法保留', () => {
+    const onChange = editor({ type: 'bot', shape: 'diamond', color: 'gray', style: 'plush' })
+    fireEvent.click(group('avatar-preset-row').getByLabelText(names.presetNames.pinkOctopus))
+    expect(onChange).toHaveBeenCalledWith({
+      type: 'bot',
+      shape: 'octopus',
+      color: 'pink',
+      expression: 'surprised',
+      style: 'plush'
+    })
   })
 
-  test('当前身份在网格上高亮（aria-pressed）；上传图身份切到 Bot tab 高亮派生基底', () => {
-    const explicit = { type: 'bot' as const, shape: 'cone' as const, color: 'teal' as const }
-    const first = render(<AgentAvatarEditor agentId="daily" value={explicit} onChange={vi.fn()} />)
-    expect(
-      within(screen.getByTestId('avatar-shape-grid'))
-        .getByLabelText('cone')
-        .getAttribute('aria-pressed')
-    ).toBe('true')
-    expect(
-      within(screen.getByTestId('avatar-color-grid'))
-        .getByLabelText('teal')
-        .getAttribute('aria-pressed')
-    ).toBe('true')
-    first.unmount()
+  test('改其中一项，其余各项原样保留', () => {
+    const value = {
+      type: 'bot',
+      shape: 'diamond',
+      color: 'gray',
+      style: 'plush',
+      expression: 'sad'
+    } as const
+    const onChange = editor(value)
+    fireEvent.click(customize())
+    fireEvent.click(group('avatar-shape-grid').getByLabelText(names.shapeNames.ghost))
+    fireEvent.click(group('avatar-color-grid').getByLabelText(names.colorNames.red))
+    fireEvent.click(group('avatar-expression-grid').getByLabelText(names.expressionNames.happy))
+    fireEvent.click(screen.getByText(names.styleNames.flat))
+    expect(onChange.mock.calls.map(([next]) => next)).toEqual([
+      { ...value, shape: 'ghost' },
+      { ...value, color: 'red' },
+      { ...value, expression: 'happy' },
+      { ...value, style: 'flat' }
+    ])
+  })
 
-    // 上传态 resolve 落 id 派生基底（prd §6.2：切到 Bot tab 显示派生基底）。
-    const DATA_URI = `data:image/webp;base64,${'A'.repeat(40)}`
-    render(
-      <AgentAvatarEditor
-        agentId="daily"
-        value={{ type: 'image', data: DATA_URI }}
-        onChange={vi.fn()}
-      />
-    )
+  test('当前的选项有标记；没存表情时算平静', () => {
+    editor({ type: 'bot', shape: 'circle', color: 'blue' })
+    fireEvent.click(customize())
+    expect(pressed('avatar-preset-row')).toEqual([names.presetNames.blueCircle])
+    expect(pressed('avatar-shape-grid')).toEqual([names.shapeNames.circle])
+    expect(pressed('avatar-color-grid')).toEqual([names.colorNames.blue])
+    expect(pressed('avatar-expression-grid')).toEqual([names.expressionNames.neutral])
+    expect(customize().textContent).toBe(names.customize)
+  })
+
+  test('不是现成形象时，按钮写「已自定义」，现成形象里没有选中的', () => {
+    editor({ type: 'bot', shape: 'circle', color: 'blue', expression: 'happy' })
+    expect(customize().textContent).toBe(names.customized)
+    expect(pressed('avatar-preset-row')).toEqual([])
+  })
+
+  test('上传图身份切到 Bot 标签，标记的是 id 派生的外观', () => {
+    editor({ type: 'image', data: DATA_URI })
     fireEvent.click(screen.getByTestId('avatar-tab-bot'))
-    const derived = resolveAgentAvatar('daily')
-    expect(
-      within(screen.getByTestId('avatar-shape-grid'))
-        .getByLabelText(derived.shape)
-        .getAttribute('aria-pressed')
-    ).toBe('true')
+    fireEvent.click(customize())
+    expect(pressed('avatar-shape-grid')).toEqual([
+      names.shapeNames[resolveAgentAvatar('daily').shape]
+    ])
   })
 
   test('重置 → onChange(null)（写回派生态）', () => {
-    const onChange = vi.fn()
-    render(
-      <AgentAvatarEditor
-        agentId="daily"
-        value={{ type: 'bot', shape: 'cone', color: 'teal' }}
-        onChange={onChange}
-      />
-    )
+    const onChange = editor({ type: 'bot', shape: 'triangle', color: 'teal' })
     fireEvent.click(screen.getByTestId('avatar-reset'))
     expect(onChange).toHaveBeenCalledWith(null)
   })
-
-  test('随机骰子 → shuffledAgentAvatar 语义（≠ 当前，确定性）', () => {
-    const onChange = vi.fn()
-    const explicit = { type: 'bot' as const, shape: 'cone' as const, color: 'teal' as const }
-    render(<AgentAvatarEditor agentId="daily" value={explicit} onChange={onChange} />)
-    fireEvent.click(screen.getByTestId('avatar-shuffle'))
-    const next = onChange.mock.calls[0][0]
-    expect(next).toEqual(shuffledAgentAvatar('daily', explicit))
-    expect(next).not.toEqual(explicit)
-  })
 })
-
-// ── 0813 dogfood：容器 = 圆角方形（不是圆）──────────────────────────────────────
-// owner「头像要变成方的，圆的会截断一些地方」→ 承载容器换圆角方形，口径由 avatarShell
-// 单源供给（此前 AgentAvatar 圆裁 / TurnPresence bot 无壳 / 上传图 rounded-full 三方分裂）。
-// 🔴 本批**不**声称根治截断：形状冲出 viewBox 的那一层不归本模块。
-//    （0814 已由另一条路根治 —— 不是「形状几何调参」而是 **per-shape 取景窗**
-//    `shapes.ts::SHAPE_VIEW_RADIUS`：几何一个字不动，只给装不下的形状放大 viewBox，
-//    内容随之在同样的 px 盒子里渲得小一点。闸在 `tests/shared/bot-avatar/shapes.test.tsx`。）
 
 describe('头像容器口径（avatarShell：圆角方形）', () => {
   test('圆角恒带 22% 上限、按尺寸分两档，且永远不是正圆', () => {
@@ -289,12 +265,10 @@ describe('头像容器口径（avatarShell：圆角方形）', () => {
     }
   })
 
-  test('bot 头像：外壳是圆角方形，不再有 rounded-full', () => {
+  test('bot 头像没有外壳，不裁切', () => {
     const { container } = render(<AgentAvatar agentId="daily" config={null} size={42} />)
-    const shell = container.firstElementChild as HTMLElement
-    expect(shell.className).toContain(avatarShellRadiusClass(42))
-    expect(container.innerHTML).not.toContain('rounded-full')
-    expect(container.querySelector('svg')).toBeTruthy()
+    expect(container.querySelector('[data-bot-avatar]')).toBe(container.firstElementChild)
+    expect(container.innerHTML).not.toContain('overflow-hidden')
   })
 
   test('上传图跟随同一档（不留正圆特例 —— 混排列表里口径要一致）', () => {
@@ -309,42 +283,17 @@ describe('头像容器口径（avatarShell：圆角方形）', () => {
     // object-cover 兜非正方源那道防线不许被顺手删掉。
     expect(img?.className).toContain('object-cover')
   })
-
-  test('编辑器 Bot 预览（48px）走卡片档，且不再 rounded-full', () => {
-    const { container } = render(
-      <AgentAvatarEditor agentId="daily" value={null} onChange={vi.fn()} />
-    )
-    const shells = Array.from(container.querySelectorAll('span')).filter((node) =>
-      node.className.includes(avatarShellRadiusClass(48))
-    )
-    expect(shells).toHaveLength(1)
-    expect(avatarShellRadiusClass(48)).toContain('--r-card')
-  })
 })
 
-describe('形状/颜色选择器换行（owner：显示不下就换行，不要横向滚动条）', () => {
-  test('形状排是自适应换行网格，不按条数硬编码列数', () => {
-    render(<AgentAvatarEditor agentId="daily" value={null} onChange={vi.fn()} />)
-    const grid = screen.getByTestId('avatar-shape-grid')
-    // auto-fill：能塞几列塞几列、塞不下折行 ⇒ 对任意 N 成立（并行批会把形状加到 10+）。
-    expect(grid.className).toContain('auto-fill')
-    // 恒定列数（grid-cols-8 之流）= 加一个形状就破版，必须不在场。
-    expect(grid.className).not.toMatch(/grid-cols-\d/)
-    // 轨道下限跟着容器收 ⇒ 容器再窄也不溢出，结构上产生不了横向滚动条。
-    expect(grid.className).toContain('min(36px,100%)')
-    // 条数是数据驱动的，布局不该知道它。
-    expect(within(grid).getAllByRole('button')).toHaveLength(BOT_AVATAR_SHAPES.length)
-  })
-
-  test('颜色排换行（flex-wrap）', () => {
-    render(<AgentAvatarEditor agentId="daily" value={null} onChange={vi.fn()} />)
-    expect(screen.getByTestId('avatar-color-grid').className).toContain('flex-wrap')
-  })
-
-  test('编辑器整棵子树没有横向滚动容器', () => {
-    const { container } = render(
-      <AgentAvatarEditor agentId="daily" value={null} onChange={vi.fn()} />
-    )
-    expect(container.innerHTML).not.toMatch(/overflow-x-(auto|scroll)/)
+describe('选项放不下时换行，不出横向滚动条', () => {
+  test('各组选项都会换行，编辑器里没有横向滚动容器', () => {
+    editor(null)
+    fireEvent.click(customize())
+    // 列数由宽度算，不按条数写死
+    expect(screen.getByTestId('avatar-shape-grid').className).toContain('auto-fill')
+    for (const id of ['avatar-preset-row', 'avatar-color-grid', 'avatar-expression-grid']) {
+      expect(screen.getByTestId(id).className).toContain('flex-wrap')
+    }
+    expect(document.body.innerHTML).not.toMatch(/overflow-x-(auto|scroll)/)
   })
 })

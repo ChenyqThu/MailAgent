@@ -122,12 +122,11 @@ export const MOTION_TOKEN_CURVE = {
 
 /** 助手标记的非核心参数（毫秒或倍数）。缺省值取自原型的标记旋钮，由动效环境按需改写。 */
 export const ASSISTANT_MARK_MOTION = {
-  spinPeriod: 1200,
-  breathePeriod: 3600,
+  spinPeriod: 1600,
+  breathePeriod: 1200,
   writePeriod: 1700,
   writeAmp: 3.5,
   popScale: 1.28,
-  handoff: 90,
   doneHold: 1800
 } as const
 

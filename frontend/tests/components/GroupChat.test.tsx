@@ -1052,7 +1052,7 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
     // failed 清掉在写者 → 三元组全空。在场者身份只能来自失败留痕，否则整行不画、error 支是死码。
     emit({ phase: 'failed', error: 'boom' })
     await waitFor(() => expect(screen.getByText('响应出错')).toBeTruthy())
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('sad')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('error')
     // 终态不挂秒表（走动的读数会读成「还在跑」）。
     expect(screen.queryByTitle('本回合已运行')).toBeNull()
   })

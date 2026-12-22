@@ -98,7 +98,7 @@ AGENT_TEMPLATES: dict[str, dict] = {
             "grant_web": "off",
         },
         "budget": {"max_runs_per_day": 24, "max_run_seconds": 1800},
-        "avatar": {"type": "bot", "shape": "kirby", "color": "orange"},
+        "avatar": {"type": "bot", "shape": "pebble", "color": "orange"},
     },
     "meeting_scribe": {
         "title": "会议速记",
@@ -121,7 +121,7 @@ AGENT_TEMPLATES: dict[str, dict] = {
             "grant_web": "off",
         },
         "budget": {"max_runs_per_day": 24, "max_run_seconds": 1800},
-        "avatar": {"type": "bot", "shape": "cloudee", "color": "purple"},
+        "avatar": {"type": "bot", "shape": "cloud", "color": "purple"},
     },
 }
 

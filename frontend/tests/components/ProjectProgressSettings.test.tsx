@@ -169,11 +169,12 @@ describe('双源写 — env 总闸 / 库 ID / BU 过滤 + 行', () => {
     renderSettings()
     expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '更换' }))
-    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('cloudee'))
+    fireEvent.click(screen.getByTestId('avatar-customize'))
+    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
     const patch = mockSave.mock.calls[0][1] as Record<string, unknown>
-    expect(patch.avatar).toMatchObject({ type: 'bot', shape: 'cloudee' })
+    expect(patch.avatar).toMatchObject({ type: 'bot', shape: 'cloud' })
     // 单例行不可改名 → 身份区只读展示标题，没有名称输入框。
     expect(screen.queryByDisplayValue('项目周报同步')).toBeNull()
   })

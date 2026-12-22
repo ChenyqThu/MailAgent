@@ -1,59 +1,72 @@
-// 助手标记的几何：每个尺寸一组数。标记框（frame）恒等于 size，所有指示都画在框外的绝对定位层里。
-// 加一档尺寸只需给 AssistantMarkSize 联合加一个值、给下面的表加一行（契约 4.5.4）。
+// 助手标记的几何，由标记边长算出。标记框（frame）恒等于 size，身体的视觉直径也等于 size；
+// 环和角标都画在框外的绝对定位层里。
+// AssistantMark 和聊天的回合头像行共用这里的函数，身体缩进环里用的就是环自己的数值。
 
-import type { AssistantMarkSize } from './types'
+import { bodyScaleWithin } from '@shared/bot-avatar/body'
+import type { BotShape } from '@shared/bot-avatar/shapes'
 
-/**
- * 几何表里有的尺寸：AssistantMark 的四档，加上聊天回合头像行的 28。
- * 28 只给 MarkIndicator 用（那里的头像由聊天侧自己画，只叠指示层），AssistantMark 本身仍是四档。
- */
-export type MarkGeometrySize = AssistantMarkSize | 28
+import { RING_STATES } from './mark-states'
+import type { AssistantState } from './types'
+
+/** 不超过这个边长时细环看不清，改用角标；计数也不画 */
+const SMALL = 20
+
+/** 角标、圆点：中心在标记框里的位置（px）和直径 */
+interface MarkSpot {
+  x: number
+  y: number
+  size: number
+}
 
 export interface MarkGeometry {
-  size: number
+  /** 这个尺寸画不画环 */
+  hasRing: boolean
   /** 环的线宽 */
-  stroke: number
-  /** 环的内沿到头像边缘的空隙 */
-  gap: number
+  ringWidth: number
   /** 环的半径（线宽中线） */
   ringR: number
-  /** 覆盖层四周比标记框多出的边 */
+  /** 环的外沿比标记框多出的边 */
   pad: number
-  /** 角标中心相对标记中心的偏移（向右、向上各这么多） */
-  so: number
-  /** 圆点直径 */
-  dotD: number
-  /** 勾徽标直径 */
-  checkD: number
-  /** 警示三角宽度 */
-  warnW: number
-  /** 角标外圈的挖空宽度 */
+  /** 右下的角标 */
+  badge: MarkSpot
+  /** 右上「等我」的圆点 */
+  dot: MarkSpot
+  /** 圆点外圈的挖空宽度 */
   halo: number
-  /** 带计数时胶囊的高度、字号 */
+  /** 带计数时胶囊的高度、字号；为 0 表示这个尺寸不画计数 */
   capH: number
   capFont: number
 }
 
-/** 球体半径占标记边长的比例（BotAvatar sphere 实测 0.815 / 2） */
-const BODY_R = 0.4075
-
-const TABLE: Record<MarkGeometrySize, Omit<MarkGeometry, 'size' | 'ringR' | 'pad' | 'so'>> = {
-  16: { stroke: 1.5, gap: 1.25, dotD: 6, checkD: 8, warnW: 9.5, halo: 1.25, capH: 0, capFont: 0 },
-  22: { stroke: 1.6, gap: 1.5, dotD: 7, checkD: 9, warnW: 10.5, halo: 1.5, capH: 12, capFont: 9 },
-  // 22 和 32 两档之间按比例取的值
-  28: { stroke: 1.8, gap: 1.8, dotD: 9, checkD: 11.5, warnW: 13, halo: 1.7, capH: 14, capFont: 10 },
-  32: { stroke: 1.9, gap: 2, dotD: 10, checkD: 13, warnW: 15, halo: 1.75, capH: 15, capFont: 10 },
-  48: { stroke: 2.4, gap: 2.75, dotD: 14, checkD: 19, warnW: 22, halo: 2.25, capH: 20, capFont: 13 }
+export function markGeometry(size: number): MarkGeometry {
+  const small = size <= SMALL
+  const pad = Math.max(4, size * 0.14)
+  const ringWidth = Math.min(3, Math.max(1.5, size * 0.035))
+  const capH = small ? 0 : Math.round(size * 0.3 + 5.4)
+  return {
+    hasRing: !small,
+    ringWidth,
+    ringR: size / 2 + pad - ringWidth / 2,
+    pad,
+    badge: {
+      x: size * 0.86,
+      y: size * 0.86,
+      size: Math.round(small ? Math.max(9, size * 0.54) : Math.min(28, Math.max(11, size * 0.38)))
+    },
+    dot: {
+      x: size * 0.88,
+      y: size * 0.12,
+      size: Math.round(Math.max(6, size * (small ? 0.36 : 0.23)))
+    },
+    halo: small ? 1 : 2,
+    capH,
+    capFont: small ? 0 : Math.max(9, Math.round(capH * 0.65))
+  }
 }
 
-export function markGeometry(size: MarkGeometrySize): MarkGeometry {
-  const t = TABLE[size]
-  // BotAvatar 的球体只占 viewBox 的 81.5%（实测），环以球体边缘为准，而不是标记框
-  const ringR = size * BODY_R + t.gap + t.stroke / 2
-  const so = size * 0.36
-  // 覆盖层要容得下环和右上角的角标（角标会探出标记框）
-  const pad = Math.ceil(
-    Math.max(ringR + t.stroke / 2 - size / 2 + 1, so + t.warnW / 2 - size / 2 + t.halo + 1)
-  )
-  return { size, ...t, ringR, pad, so }
+/** 有环时身体要缩进环里，和环的内沿至少隔一个线宽；没有环时是 1 */
+export function markBodyScale(state: AssistantState, shape: BotShape, size: number): number {
+  const g = markGeometry(size)
+  if (!g.hasRing || !RING_STATES.has(state)) return 1
+  return bodyScaleWithin(shape, size, g.ringR - g.ringWidth * 1.5)
 }

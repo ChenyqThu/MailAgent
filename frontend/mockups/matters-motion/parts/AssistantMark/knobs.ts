@@ -9,7 +9,7 @@ export const markKnobs = defineKnobs(
   {
     spinPeriod: {
       label: '转动一周',
-      default: 1200,
+      default: 1600,
       min: 600,
       max: 3000,
       step: 50,
@@ -17,13 +17,13 @@ export const markKnobs = defineKnobs(
       help: '「执行中」那段弧绕标记转一圈的时间。越慢越不抢戏。'
     },
     breathePeriod: {
-      label: '呼吸一轮',
-      default: 3600,
-      min: 1600,
-      max: 7000,
+      label: '三个点一轮',
+      default: 1200,
+      min: 600,
+      max: 3600,
       step: 100,
       unit: 'ms',
-      help: '「查看中」环由淡到浓再回到淡的一轮时间。'
+      help: '「查看中」三个点依次变淡再回来的一轮时间。'
     },
     writePeriod: {
       label: '书写一行',
@@ -51,15 +51,6 @@ export const markKnobs = defineKnobs(
       step: 0.02,
       unit: '×',
       help: '「等我」圆点出现时冲到的最大比例，之后落回 1 并保持静止。1 表示不弹。'
-    },
-    handoff: {
-      label: '环收成点的交接',
-      default: 90,
-      min: 0,
-      max: 300,
-      step: 10,
-      unit: 'ms',
-      help: '环开始收拢后，多久点（或勾、警示、笔）才开始出现。越大越像先收完再出现。'
     },
     doneHold: {
       label: '完成停留',

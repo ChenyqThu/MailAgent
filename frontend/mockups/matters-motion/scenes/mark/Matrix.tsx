@@ -1,13 +1,13 @@
 // 状态矩阵：八种状态 × 四个尺寸，每行带默认配套文案。
 // 同一时刻只让一行在循环：点哪一行，那一行的标记动起来，其余停在静帧。
 
-import { AssistantMark, type AssistantMarkSize, type AssistantState } from '@shared/agent-activity'
+import { AssistantMark, type AssistantState } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import { ASSISTANT_STATES, ASSISTANT_STATE_NAME, assistantLabel } from '../../parts/AssistantMark'
 import { useLoopOwner } from './shared'
 
-const SIZES: readonly AssistantMarkSize[] = [16, 22, 32, 48]
+const SIZES: readonly number[] = [16, 22, 32, 48]
 
 /** 每个状态一句「什么时候出现」 */
 const WHEN: Record<AssistantState, string> = {

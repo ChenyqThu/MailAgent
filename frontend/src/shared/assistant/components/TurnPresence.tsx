@@ -24,9 +24,9 @@
 // DotMatrix 仍然**不搬上来**（owner：头像是消息流里唯一的动效载体）—— 搬的是文案与秒表。
 //
 // 指示层、换句、流光认领（共享层 `shared/agent-activity`）：
-//   - 头像外壳之外叠共享助手标记的指示层 `MarkIndicator`（查看中细环 / 执行中转弧 / 写稿中笔 /
-//     等我圆点 / 卡住虚线环 / 出错警示 / 完成勾）。头像本体、表情引擎、celebrate 时序都不归它管。
-//     上传图头像不画环，只留角标。
+//   - 头像之外叠共享助手标记的指示层 `MarkIndicator`（查看中三个点 / 执行中转环 / 写稿中笔 /
+//     等我圆点 / 卡住虚线环 / 出错感叹号 / 完成勾）。头像本体、celebrate 时序都不归它管。
+//     有环时身体缩进环里；上传图头像不画环，改用角标。
 //   - 文案换句走共享的 `MarkLabelSwap`（旧句上移淡出、新句上移淡入），离场的旧句不流光；
 //     reduced-motion 下直接替换，结构上没有第二层。
 //   - 流光经 `useShimmerClaim` 认领：全页同一时刻最多一处，本行优先级最高（思考块标题、
@@ -39,7 +39,7 @@
 //
 // Completion choreography (prd §6.3): on the falling edge to idle WITH message status 'complete'
 // (an abort lands on idle too, but with status 'incomplete' — no celebration for a cancelled
-// run), the avatar switches to `celebrate` for CELEBRATE_HOLD_MS, then fades out over DUR.slow
+// run), the avatar switches to the done mark for CELEBRATE_HOLD_MS, then fades out over DUR.slow
 // and unmounts. reduced-motion: no celebrate, no fade — the row simply disappears (motion-gsap §3
 // "the animation does not appear at all"). The edge lives in an effect + prev ref so re-renders
 // can never replay it.
@@ -58,14 +58,14 @@ import { useAuiState } from '@assistant-ui/react'
 
 import { MarkIndicator, MarkLabelSwap } from '@shared/agent-activity/AssistantMark'
 import { SHIMMER_PRIORITY_PRESENCE, useShimmerClaim } from '@shared/agent-activity/claims'
-import { RING_STATES, turnStageToAssistantState } from '@shared/agent-activity/mark-states'
+import { markBodyScale } from '@shared/agent-activity/mark-geometry'
+import { turnStageToAssistantState } from '@shared/agent-activity/mark-states'
 import type { AssistantState } from '@shared/agent-activity/types'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/motion-tokens'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { BotAvatar, type BotAvatarProps } from '@shared/bot-avatar/BotAvatar'
-import { turnStageToBotState } from '@shared/bot-avatar/states'
-import type { BotState } from '@shared/bot-avatar/types'
+import { BotAvatar } from '@shared/bot-avatar/BotAvatar'
+import type { BotLook } from '@shared/bot-avatar/types'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import {
   useTurnStage,
@@ -77,7 +77,7 @@ import { formatToolDuration, useToolElapsed } from '@shared/assistant/tools/gene
 import { formatRunElapsed, useRunElapsed } from '@shared/assistant/runtime/useRunElapsed'
 import { toolTitleKey } from '@shared/components/chat/tool_steps'
 import {
-  isAgentAvatarImage,
+  assistantAppearance,
   OFFICIAL_ASSISTANT_AVATAR
 } from '@shared/components/agents/agentAvatarIdentity'
 import { avatarShellClass } from '@shared/components/agents/avatarShell'
@@ -88,20 +88,15 @@ import { useThrottledReasoningHeading } from '@shared/assistant/runtime/reasonin
 import { narrateToolCall } from '@shared/assistant/tools/toolNarration'
 import type { BackgroundLiveStage } from '@shared/assistant/runtime/useBackgroundChatRun'
 
-/** 主 agent 身份（0813）→ 本行的头像/名字投影：owner 配置的 bot 头像直接用；上传图走
- *  imageSrc（静态 img —— 状态表情对图片无意义）；未配置/legacy = 官方形象 sphere/orange。 */
+/** 主 agent 身份 → 本行的头像/名字投影。上传图走 imageSrc（静态 img —— 表情对图片无意义）。 */
 function useAssistantPresenceIdentity(): {
   name: string | undefined
-  config: NonNullable<BotAvatarProps['config']>
+  config: BotLook
   imageSrc: string | undefined
 } {
   const identity = useAssistantIdentity()
-  const avatar = identity.avatar
-  return {
-    name: identity.name ?? undefined,
-    config: avatar?.type === 'bot' ? avatar : OFFICIAL_ASSISTANT_AVATAR,
-    imageSrc: isAgentAvatarImage(avatar) ? avatar.data : undefined
-  }
+  const { look, imageSrc } = assistantAppearance(identity.avatar)
+  return { name: identity.name ?? undefined, config: look, imageSrc }
 }
 
 /** celebrate 保持时长（prd §6.3 ≈2.5s），之后进入淡出。 */
@@ -145,11 +140,9 @@ function isStopwatchStage(stage: TurnStage): boolean {
 type CelebratePhase = 'hold' | 'fading'
 
 interface PresenceRowProps {
-  /** 引擎状态（也落 `data-bot-state`，测试与 dogfood 都按它读表情）。 */
-  botState: BotState
-  /** 头像外面那层指示（环、圆点、勾、警示）画哪个状态。 */
-  markState: AssistantState
-  config?: BotAvatarProps['config']
+  /** 头像的脸和外面那层指示（环、圆点、角标）画哪个状态；也落 `data-bot-state`。 */
+  state: AssistantState
+  config?: BotLook
   /** 上传图头像：设了就渲染静态 img 替代 BotAvatar（表情对图片无意义）。 */
   imageSrc?: string
   testId: string
@@ -162,9 +155,8 @@ interface PresenceRowProps {
  *  双面挂载，不写第二份长得一样的行）。它不含任何状态机：celebrate 归 TurnPresenceRow，
  *  后台文案/锚点秒表归 BackgroundRunPresence。 */
 function PresenceRow({
-  botState,
-  markState,
-  config,
+  state,
+  config = OFFICIAL_ASSISTANT_AVATAR,
   imageSrc,
   testId,
   children,
@@ -173,16 +165,14 @@ function PresenceRow({
   return (
     <div
       data-testid={testId}
-      data-bot-state={botState}
+      data-bot-state={state}
       className={cn('flex items-center gap-2 text-ink-fg-3', className)}
     >
-      {/* 标记框：头像外壳和指示层是兄弟。指示（环、角标）画在框外，放进带 overflow-hidden 的
-          外壳里会被裁掉。 */}
+      {/* 标记框：头像和指示层是兄弟。指示（环、角标）画在框外，不能放进上传图那层会裁切的
+          外壳里。bot 不套外壳：尖角会伸出方框。 */}
       <span className="relative inline-flex h-7 w-7 shrink-0">
-        {/* 0813 dogfood：外壳口径与 AgentAvatar 收成同一份（avatarShell）——
-            此前这里 bot **完全没有外壳**、只有上传图 rounded-full，跟列表侧的一律圆裁三方分裂。 */}
-        <span className={avatarShellClass(28)}>
-          {imageSrc ? (
+        {imageSrc ? (
+          <span className={avatarShellClass(28)}>
             <img
               src={imageSrc}
               alt=""
@@ -191,21 +181,18 @@ function PresenceRow({
               draggable={false}
               className="h-7 w-7 object-cover"
             />
-          ) : (
-            <BotAvatar
-              animated
-              size={28}
-              state={botState}
-              config={config ?? OFFICIAL_ASSISTANT_AVATAR}
-            />
-          )}
-        </span>
-        {/* 环是贴着 bot 头像的轮廓画的。上传图铺满整个外壳，环会压在图的四角上，所以图片头像
-            不画环（查看中、执行中、卡住），只留角标（圆点、勾、警示、笔）。 */}
-        <MarkIndicator
-          state={imageSrc && RING_STATES.has(markState) ? 'resting' : markState}
-          size={28}
-        />
+          </span>
+        ) : (
+          <BotAvatar
+            animated
+            size={28}
+            state={state}
+            look={config}
+            bodyScale={markBodyScale(state, config.shape, 28)}
+          />
+        )}
+        {/* 环是贴着 bot 头像画的。上传图铺满整个外壳，环会压在图的四角上，所以图片头像改用角标。 */}
+        <MarkIndicator state={state} size={28} ringless={imageSrc !== undefined} />
       </span>
       {children}
     </div>
@@ -251,7 +238,7 @@ interface TurnPresenceRowProps {
   completed: boolean
   /** `calling-tool` 时的工具名（`useTurnStage` 派生），进「正在{工具人话名}…」。 */
   toolName?: string | undefined
-  config?: BotAvatarProps['config']
+  config?: BotLook
   /** 主 agent 上传图头像（0813）：设了就渲染静态 img 替代 BotAvatar（表情对图片无意义）。 */
   imageSrc?: string
   /** 主 agent 名字（0813）：进「{{name}} 思考中…」文案；缺省 'AI'（= 改动前文案逐字）。 */
@@ -315,8 +302,7 @@ export function TurnPresenceRow({
 
   const visible = stage !== 'idle' || celebrate !== null
 
-  const botState: BotState = celebrate !== null ? 'celebrate' : turnStageToBotState(stage)
-  // 指示层：庆祝时（stage 已是 idle）画「完成」的勾，其余跟着阶段走。
+  // 庆祝时（stage 已是 idle）是「完成」：眨一下眼加一个勾；其余跟着阶段走。
   const markState: AssistantState = celebrate !== null ? 'done' : turnStageToAssistantState(stage)
 
   // 文字区 —— 0813 轮 5 起接管退役运行条的 label 集（见文件头那段改判说明）。celebrate 阶段
@@ -389,8 +375,7 @@ export function TurnPresenceRow({
   return (
     <PresenceRow
       testId="turn-presence"
-      botState={botState}
-      markState={markState}
+      state={markState}
       config={config}
       imageSrc={imageSrc}
       className={cn(
@@ -423,7 +408,7 @@ export function TurnPresenceRow({
 
 interface TurnPresenceProps {
   /** 会话绑定 agent 的 bot 头像（WP3 统一 resolve 链接线用的缝）；缺省 = 官方助手形象。 */
-  config?: BotAvatarProps['config']
+  config?: BotLook
   className?: string
 }
 
@@ -454,7 +439,10 @@ export function TurnPresence({ config, className }: TurnPresenceProps): React.JS
 
   const errorText = turnErrorText(errorValue) ?? ''
   let liveLabel: string | undefined
-  if (turnStatusHint && (stage === 'connecting' || stage === 'thinking' || stage === 'calling-tool')) {
+  if (
+    turnStatusHint &&
+    (stage === 'connecting' || stage === 'thinking' || stage === 'calling-tool')
+  ) {
     liveLabel = turnStatusHint
   } else if (stage === 'calling-tool' && toolName) {
     liveLabel = narrateToolCall({ toolName, args: toolArgs, argsText: toolArgsText }, t)
@@ -482,7 +470,7 @@ export function TurnPresence({ config, className }: TurnPresenceProps): React.JS
 }
 
 /** 后台（detached）run 的在场提示 —— 与上面那行**共用** `PresenceRow`，只是三处不同：
- *   ① 头像状态恒 `working`、指示层恒「执行中」（服务端只给 `{active, runId, ageMs}`，还原不出
+ *   ① 头像和指示层恒「执行中」（服务端只给 `{active, runId, ageMs}`，还原不出
  *      动态阶段，绝不猜 —— 这是退役运行条留下的同一条边界，`/run/active` 不扩就不编）；
  *   ② 文案恒 `chat.runStatus.background`（+ `backgroundHint`「完成后自动刷新」）；
  *   ③ 秒表走 `useRunElapsed(anchorMs)` 而不是回合那口 `useToolElapsed`。
@@ -527,14 +515,14 @@ export function BackgroundRunPresence({
     } else if (liveStage.stage === 'writing') {
       statusText = t('chat.runStatus.writing')
     } else if (liveStage.stage === 'thinking') {
-      statusText = liveStage.summary?.trim() || t('chat.status.thinking', { name: identity.name ?? 'AI' })
+      statusText =
+        liveStage.summary?.trim() || t('chat.status.thinking', { name: identity.name ?? 'AI' })
     }
   }
   return (
     <PresenceRow
       testId="background-run-presence"
-      botState="working"
-      markState="running"
+      state="running"
       config={identity.config}
       imageSrc={identity.imageSrc}
       className={className}

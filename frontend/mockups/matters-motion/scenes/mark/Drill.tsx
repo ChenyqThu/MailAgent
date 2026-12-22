@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Minus, Play, Plus } from 'lucide-react'
 
-import { AssistantMark, type AssistantMarkSize, type AssistantState } from '@shared/agent-activity'
+import { AssistantMark, type AssistantState } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 
 import {
@@ -43,7 +43,7 @@ const FLOW: readonly Beat[] = [
   { state: 'done', detail: '3 份产出', note: '全部完成，勾一下，随后回到休息' }
 ]
 
-const SIZE_OPTIONS: ReadonlyArray<{ value: AssistantMarkSize; label: string }> = [
+const SIZE_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 16, label: '16' },
   { value: 22, label: '22' },
   { value: 32, label: '32' },
@@ -74,7 +74,7 @@ export function Drill({
   const focusStage = useFocusStage()
   const { owner, setOwner } = useLoopOwner()
 
-  const [size, setSize] = useState<AssistantMarkSize>(48)
+  const [size, setSize] = useState<number>(48)
   const [step, setStep] = useState<number | null>(null)
 
   const select = useCallback(
@@ -219,7 +219,7 @@ export function Drill({
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-fg-2">
         <div className="flex items-center gap-2">
           尺寸
-          <Segmented<AssistantMarkSize> value={size} options={SIZE_OPTIONS} onChange={setSize} label="标记尺寸" />
+          <Segmented<number> value={size} options={SIZE_OPTIONS} onChange={setSize} label="标记尺寸" />
         </div>
         <div className="flex items-center gap-2">
           等我的数量

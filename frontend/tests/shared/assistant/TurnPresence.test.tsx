@@ -80,7 +80,7 @@ function allowMotion(): void {
 //
 // 文字区显隐纪律（文件头规格，0813 轮 5 改判后）：connecting/thinking/calling-tool/writing 各出
 // 各的 shimmer 短语；stalled 静态两档文案；error 静态红字；awaiting-approval 沉默（审批卡即状态）
-// —— 头像全程在场，data-bot-state 按 §6.4 映射换表情。
+// —— 头像全程在场，data-bot-state 按 §6.4 映射画对应状态。
 
 describe('TurnPresenceRow — 阶段纪律矩阵', () => {
   const silence = (): void => {
@@ -92,20 +92,20 @@ describe('TurnPresenceRow — 阶段纪律矩阵', () => {
     expect(screen.queryByText('响应出错')).toBeNull()
   }
 
-  test('connecting → waking + 「正在连接…」（0813 轮 5 起接管运行条的 connecting 短语）', () => {
+  test('connecting → checking + 「正在连接…」（0813 轮 5 起接管运行条的 connecting 短语）', () => {
     render(<TurnPresenceRow stage="connecting" stallLevel={0} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('waking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
     expect(screen.getByText('正在连接…')).toBeTruthy()
   })
 
-  test('thinking → thinking + shimmer 文案', () => {
+  test('thinking → checking + shimmer 文案', () => {
     render(<TurnPresenceRow stage="thinking" stallLevel={0} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('thinking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
     expect(screen.getByText('AI 思考中…')).toBeTruthy()
   })
 
   // 🔴 轮 5 C-① 的核心：工具阶段出「正在<工具人话名>…」，人话名走 `toolTitleKey`（工具卡那份表）。
-  test('calling-tool → searching + 「正在<工具人话名>…」（复用 toolTitleKey）', () => {
+  test('calling-tool → running + 「正在<工具人话名>…」（复用 toolTitleKey）', () => {
     render(
       <TurnPresenceRow
         stage="calling-tool"
@@ -114,7 +114,7 @@ describe('TurnPresenceRow — 阶段纪律矩阵', () => {
         toolName="web_search"
       />
     )
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('searching')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('running')
     // chat.toolTitle.web_search = 「联网搜索」→「正在联网搜索…」
     expect(screen.getByText('正在联网搜索…')).toBeTruthy()
   })
@@ -137,29 +137,29 @@ describe('TurnPresenceRow — 阶段纪律矩阵', () => {
     expect(screen.getByText('AI 思考中…')).toBeTruthy()
   })
 
-  test('writing → writing + 「正在回复…」', () => {
+  test('writing → drafting + 「正在回复…」', () => {
     render(<TurnPresenceRow stage="writing" stallLevel={0} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('writing')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('drafting')
     expect(screen.getByText('正在回复…')).toBeTruthy()
   })
 
-  test('awaiting-approval → notifying，文字沉默（审批卡即状态 —— 这条没被轮 5 推翻）', () => {
+  test('awaiting-approval → waiting，文字沉默（审批卡即状态 —— 这条没被轮 5 推翻）', () => {
     render(<TurnPresenceRow stage="awaiting-approval" stallLevel={0} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('notifying')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('waiting')
     silence()
   })
 
-  test('stalled → drowsy + 两档静态文案（非 shimmer）', () => {
+  test('stalled → stuck + 两档静态文案（非 shimmer）', () => {
     const view = render(<TurnPresenceRow stage="stalled" stallLevel={1} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('drowsy')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('stuck')
     expect(screen.getByText('仍在等待响应…')).toBeTruthy()
     view.rerender(<TurnPresenceRow stage="stalled" stallLevel={2} completed={false} />)
     expect(screen.getByText('仍在等待响应（可点停止中断）…')).toBeTruthy()
   })
 
-  test('error → sad + 静态红字，秒表不挂（终态不编造走动读数）', () => {
+  test('error → error + 静态红字，秒表不挂（终态不编造走动读数）', () => {
     render(<TurnPresenceRow stage="error" stallLevel={0} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('sad')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('error')
     const text = screen.getByText('响应出错')
     expect(text.className).toContain('text-fail')
     expect(screen.queryByTitle('本回合已运行')).toBeNull()
@@ -204,11 +204,11 @@ describe('TurnPresenceRow — celebrate 时序', () => {
     allowMotion()
     vi.useFakeTimers()
     const view = render(<TurnPresenceRow stage="writing" stallLevel={0} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('writing')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('drafting')
 
     view.rerender(<TurnPresenceRow stage="idle" stallLevel={0} completed={true} />)
     const row = screen.getByTestId('turn-presence')
-    expect(row.dataset.botState).toBe('celebrate')
+    expect(row.dataset.botState).toBe('done')
     expect(row.className).toContain('opacity-100')
 
     act(() => vi.advanceTimersByTime(CELEBRATE_HOLD_MS))
@@ -241,13 +241,13 @@ describe('TurnPresenceRow — celebrate 时序', () => {
     vi.useFakeTimers()
     const view = render(<TurnPresenceRow stage="writing" stallLevel={0} completed={false} />)
     view.rerender(<TurnPresenceRow stage="idle" stallLevel={0} completed={true} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('celebrate')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('done')
 
     view.rerender(<TurnPresenceRow stage="thinking" stallLevel={0} completed={false} />)
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('thinking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
     // 被取消的 hold timer 不得在事后把行拽回 fading。
     act(() => vi.advanceTimersByTime(CELEBRATE_HOLD_MS + CELEBRATE_FADE_MS))
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('thinking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
     expect(screen.getByTestId('turn-presence').className).toContain('opacity-100')
   })
 
@@ -337,17 +337,17 @@ function Harness({
 const USER = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hi' }] }
 
 describe('TurnPresence — render gating（永动 fix 迁移 + 接线纪律）', () => {
-  test('running + 0 parts → connecting：头像 waking + shimmer 文案', async () => {
+  test('running + 0 parts → connecting：头像 checking + shimmer 文案', async () => {
     render(
       <Harness status="streaming" messages={[USER, { id: 'a1', role: 'assistant', parts: [] }]} />
     )
     await waitFor(() => expect(screen.getByText('正在连接…')).toBeTruthy())
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('waking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
   })
 
   // 🔴 0813 轮 5（C）改判：工具执行中**出文字**（owner 要的正是这份「更多更及时」的叙述，
   // 而它的原载体运行条已退役）。工具名从生产同源的 parts 派生，经 toolTitleKey 落人话名。
-  test('running + tool executing → 头像 searching + 「正在<工具人话名>…」', async () => {
+  test('running + tool executing → 头像 running + 「正在<工具人话名>…」', async () => {
     render(
       <Harness
         status="streaming"
@@ -369,13 +369,13 @@ describe('TurnPresence — render gating（永动 fix 迁移 + 接线纪律）',
       />
     )
     await waitFor(() => expect(screen.getByTestId('tool')).toBeTruthy())
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('searching')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('running')
     expect(screen.getByText('正在联网搜索…')).toBeTruthy()
     expect(screen.queryByText('AI 思考中…')).toBeNull()
     expect(screen.queryByText(/仍在等待响应/)).toBeNull()
   })
 
-  test('tool paused at approval → 文字沉默（审批卡即状态），头像 notifying', async () => {
+  test('tool paused at approval → 文字沉默（审批卡即状态），头像 waiting', async () => {
     render(
       <Harness
         status="streaming"
@@ -398,7 +398,7 @@ describe('TurnPresence — render gating（永动 fix 迁移 + 接线纪律）',
       />
     )
     await waitFor(() => expect(screen.getByTestId('tool')).toBeTruthy())
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('notifying')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('waiting')
     expect(screen.queryByText('AI 思考中…')).toBeNull()
     expect(screen.queryByText(/^正在.+…$/)).toBeNull()
     expect(screen.queryByText(/仍在等待响应/)).toBeNull()
@@ -649,25 +649,22 @@ describe('主 agent 身份（assistantName / imageSrc）', () => {
     )
     const img = container.querySelector('img')
     expect(img?.getAttribute('src')).toBe(src)
-    expect(container.querySelector('[data-bot-eye]')).toBeNull()
+    expect(container.querySelector('[data-bot-avatar]')).toBeNull()
   })
 })
 
-// ── 0813 dogfood：头像容器口径与列表侧收成同一份（avatarShell 圆角方形）────────────
-// 修的是三方分裂：此前这里 bot **完全没有外壳**、上传图 rounded-full，而 AgentAvatar
-// （列表/卡片/抽屉）一律圆裁。
-
-describe('回合头像容器（圆角方形，与 AgentAvatar 同一口径）', () => {
-  test('bot 头像有圆角方形外壳，不是正圆', () => {
+describe('回合头像容器', () => {
+  test('bot 头像没有外壳：尖角会伸出方框，外壳会把它裁掉', () => {
     const { container } = render(
       <TurnPresenceRow stage="thinking" stallLevel={0} completed={false} />
     )
-    const shell = container.querySelector('svg')?.parentElement
-    expect(shell?.className).toContain(avatarShellRadiusClass(28))
-    expect(container.innerHTML).not.toContain('rounded-full')
+    for (let el = container.querySelector('[data-bot-avatar]'); el && el !== container; ) {
+      expect(el.className).not.toContain('overflow-hidden')
+      el = el.parentElement
+    }
   })
 
-  test('上传图走同一个外壳（img 自身不再 rounded-full）', () => {
+  test('上传图有圆角方形外壳，和 AgentAvatar 同一口径', () => {
     const src = `data:image/webp;base64,${'A'.repeat(24)}`
     const { container } = render(
       <TurnPresenceRow stage="thinking" stallLevel={0} completed={false} imageSrc={src} />

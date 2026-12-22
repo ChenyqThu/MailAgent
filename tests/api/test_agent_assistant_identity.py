@@ -39,6 +39,16 @@ def test_put_name_and_bot_avatar_round_trip(client, fresh_agent_cfg):
     assert stored == {"name": "Jarvis", "avatar": avatar}
 
 
+def test_put_bot_avatar_optional_fields_and_legacy_shape(client, fresh_agent_cfg):
+    for avatar in (
+        {"type": "bot", "shape": "ghost", "color": "blue", "style": "plush", "expression": "happy"},
+        {"type": "bot", "shape": "blob", "color": "orange"},  # 存量旧形状原样带回来保存
+    ):
+        r = client.put(_URL, json={"name": None, "avatar": avatar})
+        assert r.status_code == 200
+        assert r.json()["data"]["avatar"] == avatar
+
+
 def test_put_name_normalization(client, fresh_agent_cfg):
     # trim + 空串折 null
     assert client.put(_URL, json={"name": "  Jarvis  ", "avatar": None}).json()["data"][
@@ -58,7 +68,9 @@ def test_put_name_normalization(client, fresh_agent_cfg):
 def test_put_avatar_validation(client, fresh_agent_cfg):
     # bot 越域 shape / color / 多余键 / 缺键
     for bad in (
-        {"type": "bot", "shape": "blob", "color": "orange"},  # v1 形状名写侧不认（读侧才换代）
+        {"type": "bot", "shape": "star", "color": "orange"},
+        {"type": "bot", "shape": "ghost", "color": "blue", "style": "metal"},
+        {"type": "bot", "shape": "ghost", "color": "blue", "expression": "bored"},
         {"type": "bot", "shape": "cube", "color": "neon"},
         {"type": "bot", "shape": "cube", "color": "teal", "x": 1},
         {"type": "bot", "shape": "cube"},

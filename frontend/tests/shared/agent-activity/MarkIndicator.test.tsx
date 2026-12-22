@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 只画指示层的标记（MarkIndicator）、换句的壳（MarkLabelSwap）、几何表的 28 一档、回合阶段到助手状态的对应。
+// 只画指示层的标记（MarkIndicator）、换句的壳（MarkLabelSwap）、几何、回合阶段到助手状态的对应。
 // 这几样是给聊天的回合头像行用的：那里的头像由聊天侧自己画，共享层只叠指示、只管换句。
 
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
@@ -52,36 +52,28 @@ function indicator(): HTMLElement {
   return document.querySelector<HTMLElement>('[data-aa-indicator]')!
 }
 
-describe('几何表', () => {
-  test('原有四档的数值不变', () => {
-    const pick = (size: 16 | 22 | 32 | 48): number[] => {
-      const g = markGeometry(size)
-      return [g.stroke, g.gap, g.dotD, g.checkD, g.warnW, g.halo, g.capH, g.capFont]
+describe('几何', () => {
+  test('20 及以下不画环也不画计数，再大才画', () => {
+    for (const size of [16, 20]) {
+      expect(markGeometry(size)).toMatchObject({ hasRing: false, capH: 0, capFont: 0 })
     }
-    expect(pick(16)).toEqual([1.5, 1.25, 6, 8, 9.5, 1.25, 0, 0])
-    expect(pick(22)).toEqual([1.6, 1.5, 7, 9, 10.5, 1.5, 12, 9])
-    expect(pick(32)).toEqual([1.9, 2, 10, 13, 15, 1.75, 15, 10])
-    expect(pick(48)).toEqual([2.4, 2.75, 14, 19, 22, 2.25, 20, 13])
+    for (const size of [22, 28, 32, 56]) {
+      const g = markGeometry(size)
+      expect(g.hasRing).toBe(true)
+      expect(g.capFont).toBeGreaterThanOrEqual(9)
+      // 环整个在标记框外沿和 pad 之间
+      expect(g.ringR + g.ringWidth / 2).toBeCloseTo(size / 2 + g.pad)
+    }
   })
 
-  test('28 一档的每个数都落在 22 和 32 之间', () => {
-    const lo = markGeometry(22)
-    const mid = markGeometry(28)
-    const hi = markGeometry(32)
-    for (const key of [
-      'stroke',
-      'gap',
-      'dotD',
-      'checkD',
-      'warnW',
-      'halo',
-      'capH',
-      'ringR'
-    ] as const) {
-      expect(mid[key], key).toBeGreaterThan(lo[key])
-      expect(mid[key], key).toBeLessThan(hi[key])
+  test('尺寸变大时每个数都不变小', () => {
+    const sizes = [22, 28, 32, 48, 56].map(markGeometry)
+    for (let i = 1; i < sizes.length; i++) {
+      for (const key of ['ringR', 'ringWidth', 'pad', 'capH', 'capFont'] as const) {
+        expect(sizes[i][key], key).toBeGreaterThanOrEqual(sizes[i - 1][key])
+      }
+      expect(sizes[i].badge.size).toBeGreaterThanOrEqual(sizes[i - 1].badge.size)
     }
-    expect(mid.size).toBe(28)
   })
 })
 
@@ -116,11 +108,11 @@ describe('MarkIndicator', () => {
     expect(indicator().dataset.visual).toBe('waiting')
     // 样式靠 aa-root 给循环动画和挖空色
     expect(indicator().classList.contains('aa-root')).toBe(true)
-    expect(container.querySelectorAll('svg')).toHaveLength(1)
+    expect(container.querySelector('[data-aa-ring], [data-aa-badge]')).toBeNull()
     expect(container.querySelector('[data-aa-dot]')).toBeTruthy()
   })
 
-  test('28：覆盖层比标记框四周各多出一圈，画在框外', () => {
+  test('28：环画在标记框外，四周各多出 pad', () => {
     render(
       withEnv(
         live,
@@ -130,11 +122,40 @@ describe('MarkIndicator', () => {
       )
     )
     const g = markGeometry(28)
-    const svg = indicator().querySelector('svg')!
-    expect(svg.getAttribute('width')).toBe(String(28 + g.pad * 2))
-    expect(svg.style.left).toBe(`${-g.pad}px`)
-    expect(svg.style.top).toBe(`${-g.pad}px`)
-    expect(g.pad).toBeGreaterThan(0)
+    const ring = indicator().querySelector<HTMLElement>('[data-aa-ring]')!
+    expect(ring.style.inset).toBe(`${-g.pad}px`)
+    expect(Number(ring.querySelector('svg')!.getAttribute('width'))).toBeCloseTo(28 + g.pad * 2)
+  })
+
+  test.each([
+    ['checking', 28, null, 'dots'],
+    ['running', 28, 'running', null],
+    ['running', 20, null, 'spin'],
+    ['drafting', 28, null, 'pen'],
+    ['done', 28, null, 'check'],
+    ['stuck', 28, 'stuck', null],
+    ['stuck', 20, null, 'pause'],
+    ['error', 28, null, 'bang'],
+    ['resting', 28, null, null]
+  ] as [AssistantState, number, string | null, string | null][])(
+    '%s（%i px）：环 %s，角标 %s',
+    (state, size, ring, badge) => {
+      render(withEnv(live, <MarkIndicator state={state} size={size} />))
+      expect(indicator().querySelector<HTMLElement>('[data-aa-ring]')?.dataset.aaRing ?? null).toBe(
+        ring
+      )
+      expect(
+        indicator().querySelector<HTMLElement>('[data-aa-badge]')?.dataset.aaBadge ?? null
+      ).toBe(badge)
+    }
+  )
+
+  test('ringless（头像是图片）：执行中和卡住用角标代替环', () => {
+    const { rerender } = render(withEnv(live, <MarkIndicator state="running" size={28} ringless />))
+    expect(indicator().querySelector('[data-aa-ring]')).toBeNull()
+    expect(indicator().querySelector('[data-aa-badge="spin"]')).not.toBeNull()
+    rerender(withEnv(live, <MarkIndicator state="stuck" size={28} ringless />))
+    expect(indicator().querySelector('[data-aa-badge="pause"]')).not.toBeNull()
   })
 
   test.each([

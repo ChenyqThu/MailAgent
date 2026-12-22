@@ -61,24 +61,32 @@ def _normalize_avatar_image(avatar: Dict[str, Any]) -> Dict[str, Any]:
     return {"type": "image", "data": data}
 
 
-# ─── bot 头像词表（08-12 living-bot-avatar）──────────────────────────────────
-# avatar_json 第三种 kind：{"type":"bot","shape":…,"color":…}（另两种：type='image' 上传态、
-# 无 type 键 = legacy oreo 生成式）。词表以这里为跨语言 canonical —— 前端
-# frontend/src/shared/bot-avatar/{shapes,colors}.ts 手抄同一份驱动编辑器网格与渲染，
-# 闸 = tests/config/test_bot_avatar_vocab_parity.py（任一侧漂移/改名/重排必红）。
-# 0813 成品目录化（owner 拍板照搬 avatar-lab 成品库、自编形状全退役）：9 个成品形状
-# 对应 lab defaultStudioDocument 的 10 个 avatar（Grok bot 与 Strobi 在 lab 源数据里
-# 仅 depth 差 0.0367、视觉不可分辨，owner 拍板合并 → sphere；其余 Nova→capsule /
-# Citrus→cone / Cubee→cube + freddy/sunee/kirby/cloudee/onee，后五者除 onee 外带
-# 组合身体）。组合身体是形状名在 TS 侧的派生数据（shapes.ts SHAPES[shape].nodes），
-# wire 结构不变仍是 {type,shape,color}。
-# v1 8 形（blob/squircle/egg/wedge/hex/cloud/teardrop/capsule）、v2 退役 4 形
-# （cylinder/diamond/mickey/cursor —— 无 lab 成品对应物的自编原语）与 strobi
-# （短暂在词表一批后并入 sphere）由前端 shapes.ts LEGACY_BOT_SHAPE_MAP 读侧换脸，
-# 写侧（本白名单 + 编辑器）只认现词表，存量行不迁移。
+# ─── bot 头像词表 ─────────────────────────────────────────────────────────────
+# avatar_json 第三种 kind：{"type":"bot","shape":…,"color":…,"style"?:…,"expression"?:…}
+# （另两种：type='image' 上传态、无 type 键 = legacy oreo 生成式）。缺 style = 扁平，
+# 缺 expression = 平静。词表以这里为跨语言 canonical —— 前端
+# frontend/src/shared/bot-avatar/{shapes,colors,looks}.ts 手抄同一份驱动编辑器与渲染，
+# 闸 = tests/config/test_bot_avatar_vocab_parity.py（任一侧漂移必红）。
 BOT_AVATAR_SHAPES = (
-    "sphere",
+    "circle",
+    "pebble",
+    "squircle",
     "capsule",
+    "triangle",
+    "hexagon",
+    "cloud",
+    "droplet",
+    "square",
+    "diamond",
+    "pentagon",
+    "ghost",
+    "jellyfish",
+    "octopus",
+)
+# 存量行里的旧形状名。存量数据不改写，由前端 shapes.ts 的 LEGACY_BOT_SHAPE_MAP 在读取时
+# 换成现词表；这里仍要放行，因为改名字、改提示词时前端会把旧头像原样带回来保存。
+LEGACY_BOT_AVATAR_SHAPES = (
+    "sphere",
     "cone",
     "cube",
     "freddy",
@@ -86,6 +94,15 @@ BOT_AVATAR_SHAPES = (
     "kirby",
     "cloudee",
     "onee",
+    "blob",
+    "egg",
+    "wedge",
+    "hex",
+    "teardrop",
+    "cylinder",
+    "mickey",
+    "cursor",
+    "strobi",
 )
 BOT_AVATAR_COLORS = (
     "white",
@@ -100,6 +117,35 @@ BOT_AVATAR_COLORS = (
     "pink",
     "gray",
 )
+BOT_AVATAR_STYLES = ("flat", "plush")
+BOT_AVATAR_EXPRESSIONS = (
+    "neutral",
+    "surprised",
+    "happy",
+    "angry",
+    "sad",
+    "wary",
+    "unimpressed",
+    "sleepy",
+)
+
+
+def normalize_avatar_bot(avatar: Dict[str, Any]) -> Dict[str, Any]:
+    """校验 type='bot' 头像并返回落库形状；越域一律 ValueError。"""
+    if avatar.get("shape") not in BOT_AVATAR_SHAPES + LEGACY_BOT_AVATAR_SHAPES:
+        raise ValueError("avatar.shape must be a supported bot shape")
+    if avatar.get("color") not in BOT_AVATAR_COLORS:
+        raise ValueError("avatar.color must be a supported bot color")
+    if "style" in avatar and avatar["style"] not in BOT_AVATAR_STYLES:
+        raise ValueError("avatar.style must be a supported bot style")
+    if "expression" in avatar and avatar["expression"] not in BOT_AVATAR_EXPRESSIONS:
+        raise ValueError("avatar.expression must be a supported bot expression")
+    keys = ("type", "shape", "color", "style", "expression")
+    if not set(avatar) <= set(keys):
+        # 与 image 支的「静默剥多余键」不同：bot 的生产者只有本仓前端与导入闸，多余键只可能
+        # 是词表演进期的形状漂移 —— 宽容剥键会把它掩埋成静默丢字段。
+        raise ValueError(f"avatar with type=bot accepts only keys: {', '.join(keys)}")
+    return {key: avatar[key] for key in keys if key in avatar}
 
 
 def parse_counts(raw: Any) -> Dict[str, Any]:
@@ -446,19 +492,7 @@ def config_patch_to_db(raw: Dict[str, Any]) -> Dict[str, Any]:
             # （'image' / 'bot' / 无 type = legacy oreo），而最后的 legacy 支是
             # `isinstance(dict)` 兜底 —— bot 放它后面结构上不可达（会被按 oreo 词表误拒）；
             # 放 image 前面又打乱「显式 type 逐个判、无 type 落兜底」的读法。存量两支逐字不动。
-            shape = avatar.get("shape")
-            color = avatar.get("color")
-            if shape not in BOT_AVATAR_SHAPES:
-                raise ValueError("avatar.shape must be a supported bot shape")
-            if color not in BOT_AVATAR_COLORS:
-                raise ValueError("avatar.color must be a supported bot color")
-            if set(avatar) != {"type", "shape", "color"}:
-                # 与 image 支的「静默剥多余键」不同：bot 的生产者只有本仓前端与 P9 导入闸，
-                # 多余键只可能是词表演进期的形状漂移 —— 宽容剥键会把它掩埋成静默丢字段。
-                raise ValueError("avatar with type=bot accepts only keys: type, shape, color")
-            db_patch["avatar_json"] = json.dumps(
-                {"type": "bot", "shape": shape, "color": color}, ensure_ascii=False
-            )
+            db_patch["avatar_json"] = json.dumps(normalize_avatar_bot(avatar), ensure_ascii=False)
         elif isinstance(avatar, dict):
             shape = avatar.get("shape")
             palette = avatar.get("palette")

@@ -96,12 +96,11 @@ describe('缺省环境', () => {
 describe('另外四个导出的缺省值', () => {
   test('数值等于原型的缺省值', () => {
     expect(ASSISTANT_MARK_MOTION).toEqual({
-      spinPeriod: 1200,
-      breathePeriod: 3600,
+      spinPeriod: 1600,
+      breathePeriod: 1200,
       writePeriod: 1700,
       writeAmp: 3.5,
       popScale: 1.28,
-      handoff: 90,
       doneHold: 1800
     })
     expect(STEP_ICON_MOTION).toEqual({ spinPeriod: 1100 })

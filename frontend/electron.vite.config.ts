@@ -18,6 +18,14 @@ const GIT_HASH = ((): string => {
 })()
 const BUILD_TIME = new Date().toISOString()
 
+// 毛绒头像的贴图要被读进画布重新着色。打包后的界面由 file:// 打开，读 file:// 图片会被浏览器
+// 拒绝，所以强制内联成 data: 地址；其余资源按默认的大小规则。
+const inlineBloubTextures = (filePath: string): boolean | undefined =>
+  /[\\/]bloub-react[\\/].*\.webp$/.test(filePath) ? true : undefined
+
+// 开发服务预打包后，贴图的相对地址会指错位置。
+const BLOUB = ['@meowsora/bloub-core', '@meowsora/bloub-plush', '@meowsora/bloub-react']
+
 // S3 (07-02) — the cutover-era chat flags (MAILAGENT_CHAT_RUNTIME / AI_SDK_NEW_SESSION_DEFAULT
 // master / PANEL / GATEWAY / A2UI / CONTEXT_INJECTION / AGENT_VIEW / ASSISTANT_MODAL) were GA'd
 // and their per-flag `define` blocks removed: the AI SDK Gateway is the only chat engine and
@@ -64,7 +72,9 @@ export default defineConfig({
       }
     },
     plugins: [react()],
+    optimizeDeps: { exclude: BLOUB },
     build: {
+      assetsInlineLimit: inlineBloubTextures,
       rollupOptions: {
         input: { index: resolve(__dirname, 'src/electron/renderer/index.html') }
       }

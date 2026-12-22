@@ -303,11 +303,7 @@ ASSISTANT_NAME_MAX_CHARS = 40
 def _normalize_assistant_avatar(avatar: Any) -> Optional[dict[str, Any]]:
     """assistant 头像校验：None / bot / image 三态（legacy oreo 不适用——主 agent 无存量行）。
     越域一律 ValueError（调用方折 400）。"""
-    from src.reports.wire import (
-        BOT_AVATAR_COLORS,
-        BOT_AVATAR_SHAPES,
-        _normalize_avatar_image,
-    )
+    from src.reports.wire import _normalize_avatar_image, normalize_avatar_bot
 
     if avatar is None:
         return None
@@ -316,15 +312,7 @@ def _normalize_assistant_avatar(avatar: Any) -> Optional[dict[str, Any]]:
     if avatar.get("type") == "image":
         return _normalize_avatar_image(avatar)
     if avatar.get("type") == "bot":
-        shape = avatar.get("shape")
-        color = avatar.get("color")
-        if shape not in BOT_AVATAR_SHAPES:
-            raise ValueError("avatar.shape must be a supported bot shape")
-        if color not in BOT_AVATAR_COLORS:
-            raise ValueError("avatar.color must be a supported bot color")
-        if set(avatar) != {"type", "shape", "color"}:
-            raise ValueError("avatar with type=bot accepts only keys: type, shape, color")
-        return {"type": "bot", "shape": shape, "color": color}
+        return normalize_avatar_bot(avatar)
     raise ValueError("avatar.type must be 'bot' or 'image'")
 
 

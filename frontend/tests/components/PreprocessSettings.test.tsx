@@ -211,11 +211,12 @@ describe('行 PATCH — dirty 追踪与恒发字段', () => {
     await renderSettings()
     expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '更换' }))
-    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('cloudee'))
+    fireEvent.click(screen.getByTestId('avatar-customize'))
+    fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
     const patch = mockSave.mock.calls[0][1] as Record<string, unknown>
-    expect(patch.avatar).toMatchObject({ type: 'bot', shape: 'cloudee' })
+    expect(patch.avatar).toMatchObject({ type: 'bot', shape: 'cloud' })
     // 单例行不可改名 → 身份区没有名称输入框，只有只读展示。
     expect(screen.queryByDisplayValue('AI 邮件预处理')).toBeNull()
   })
@@ -320,9 +321,7 @@ describe('模型 — 跟随全局', () => {
     cleanup()
     setEnv({ LLM_AGENT_ENABLED: 'false', LLM_MODEL: 'gpt-5' })
     await renderSettings()
-    expect(screen.getByRole('combobox', { name: '主力' }).textContent).toBe(
-      '跟随全局默认（gpt-5）'
-    )
+    expect(screen.getByRole('combobox', { name: '主力' }).textContent).toBe('跟随全局默认（gpt-5）')
   })
 })
 

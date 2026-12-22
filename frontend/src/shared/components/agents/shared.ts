@@ -48,9 +48,8 @@ export const CONTACT_PROFILE_AGENT_ID = 'contact_profile_agent'
 // 用它点名团队页要选中哪个成员、落到哪张设置档）。
 export const CONTACT_GOVERNANCE_AGENT_ID = 'contact_governance_agent'
 
-// 0813 主 Agent（默认助手）的编辑器派生/换一换种子 —— 主 agent 不走 id 派生外观（未配置时
-// 落 OFFICIAL_ASSISTANT_AVATAR），种子只喂 shuffle 递进。成员列表 / 团队页头部 / 主 Agent
-// 配置页共用同一个值，否则同一个「换一换」在几处会走出不同的序列。
+// 主 Agent（默认助手）的头像种子。未配置时落 OFFICIAL_ASSISTANT_AVATAR，不走 id 派生；
+// 上传图时编辑器用它派生一个可高亮的基底。成员列表 / 团队页头部 / 主 Agent 配置页共用。
 export const MAIN_ASSISTANT_SEED = 'main-assistant'
 
 // 远程 web 下 env 写只读（镜像 AiTab.isWeb）：env:set 在 HttpApi 是 notImplemented，

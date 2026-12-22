@@ -6,12 +6,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 
+import { turnStageToAssistantState } from '@shared/agent-activity/mark-states'
 import { BotAvatar } from '@shared/bot-avatar/BotAvatar'
-import { turnStageToBotState } from '@shared/bot-avatar/states'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { OFFICIAL_ASSISTANT_AVATAR } from '@shared/components/agents/agentAvatarIdentity'
-import { avatarShellClass } from '@shared/components/agents/avatarShell'
 import { cn } from '@shared/lib/cn'
 import { extractReasoningHeading } from '@shared/assistant/runtime/reasoningSummary'
 import type { TurnStage } from '@shared/assistant/runtime/useTurnStage'
@@ -72,17 +71,15 @@ export function PresenceReplica({
   return (
     <div
       data-testid="turn-presence-after"
-      data-bot-state={turnStageToBotState(stage)}
+      data-bot-state={turnStageToAssistantState(stage)}
       className={cn('flex items-center gap-2 text-ink-fg-3', className)}
     >
-      <span className={avatarShellClass(28)}>
-        <BotAvatar
-          animated
-          size={28}
-          state={turnStageToBotState(stage)}
-          config={OFFICIAL_ASSISTANT_AVATAR}
-        />
-      </span>
+      <BotAvatar
+        animated
+        size={28}
+        state={turnStageToAssistantState(stage)}
+        look={OFFICIAL_ASSISTANT_AVATAR}
+      />
       {text !== null && (
         <span className="min-w-0 truncate">
           <Shim on={shimmer} shiny text={text} />

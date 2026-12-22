@@ -125,7 +125,7 @@ describe('指示层 — 每个阶段画哪个状态', () => {
     vi.useFakeTimers()
     const view = render(presence('writing'))
     view.rerender(<TurnPresenceRow stage="idle" stallLevel={0} completed={true} />)
-    expect(row().dataset.botState).toBe('celebrate')
+    expect(row().dataset.botState).toBe('done')
     expect(indicatorOf(row()).dataset.visual).toBe('done')
 
     act(() => vi.advanceTimersByTime(CELEBRATE_HOLD_MS))
@@ -140,31 +140,25 @@ describe('指示层 — 每个阶段画哪个状态', () => {
     expect(screen.queryByTestId('turn-presence')).toBeNull()
   })
 
-  test('指示层是头像外壳的兄弟，不在带 overflow-hidden 的外壳里面', () => {
+  test('指示层叠在 bot 头像上面，两者是兄弟', () => {
     render(presence('thinking'))
-    const shell = row().querySelector('svg')!.parentElement!
-    const indicator = indicatorOf(row())
-    expect(shell.className).toContain('overflow-hidden')
-    expect(shell.contains(indicator)).toBe(false)
-    expect(indicator.parentElement).toBe(shell.parentElement)
-    // 外壳在前、指示层在后：指示画在头像上面
-    expect(shell.nextElementSibling).toBe(indicator)
+    expect(row().querySelector('[data-bot-avatar]')!.nextElementSibling).toBe(indicatorOf(row()))
   })
 
-  // 环贴着 bot 头像的轮廓画；上传图铺满外壳，环会压在图的四角上。
+  // 图片铺满外壳，环会压在图的四角上，所以改用角标。
   test.each([
-    ['thinking', 'resting'],
-    ['calling-tool', 'resting'],
-    ['stalled', 'resting'],
-    ['writing', 'drafting'],
-    ['awaiting-approval', 'waiting'],
-    ['error', 'error']
-  ] as [TurnStage, string][])('上传图头像：%s 画 %s（不画环，角标照常）', (stage, visual) => {
+    ['thinking', 'dots'],
+    ['calling-tool', 'spin'],
+    ['stalled', 'pause'],
+    ['writing', 'pen'],
+    ['error', 'bang']
+  ] as [TurnStage, string][])('上传图头像：%s 不画环，角标是 %s', (stage, badge) => {
     const src = `data:image/webp;base64,${'A'.repeat(24)}`
     render(presence(stage, { imageSrc: src, toolName: 'web_search' }))
     const shell = row().querySelector('img')!.parentElement!
     expect(shell.nextElementSibling).toBe(indicatorOf(row()))
-    expect(indicatorOf(row()).dataset.visual).toBe(visual)
+    expect(row().querySelector('[data-aa-ring]')).toBeNull()
+    expect(row().querySelector<HTMLElement>('[data-aa-badge]')!.dataset.aaBadge).toBe(badge)
   })
 
   test.each([[true], [false]])(
@@ -487,7 +481,7 @@ describe('三处同时进行中', () => {
     // 三处都在场，且各自处于进行中的写法
     await waitFor(() => expect(screen.getByText('正在使用工具…')).toBeTruthy())
     await waitFor(() => expect(screen.getByText('思考中…')).toBeTruthy())
-    expect(row().dataset.botState).toBe('thinking')
+    expect(row().dataset.botState).toBe('checking')
 
     await waitFor(() => expect(shimmerCount(row())).toBe(1))
     expect(shimmerCount()).toBe(1)

@@ -4,6 +4,7 @@
 
 import type { ReactNode } from 'react'
 
+import type { BotLook } from '@shared/bot-avatar/types'
 import type { MOTION_TOKENS } from '@shared/lib/motion-tokens'
 
 /** 助手的八种状态。和聊天侧 TurnStage 的对应见契约 2.6 */
@@ -16,9 +17,6 @@ export type AssistantState =
   | 'done'
   | 'stuck'
   | 'error'
-
-/** 助手标记的尺寸（px），沿用原型四档。加一档只需补一张几何表，不改接口（契约 4.5.4） */
-export type AssistantMarkSize = 16 | 22 | 32 | 48
 
 /** 步骤图标的七种状态 */
 export type StepIconState = 'todo' | 'running' | 'stuck' | 'done' | 'waiting' | 'stopped' | 'failed'
@@ -180,7 +178,10 @@ export type UseMarkLoopClaim = (key: string, wanted: boolean) => boolean
 
 export interface AssistantMarkProps {
   state: AssistantState
-  size: AssistantMarkSize
+  /** 标记边长（px）。几何由 mark-geometry 按它算出 */
+  size: number
+  /** 头像的外观；不传用主助手当前的头像 */
+  look?: BotLook
   /** 标记旁的状态文字，同时作无障碍名称；不传就不显示文字，无障碍名称用状态名 */
   label?: string
   /** waiting 时的待处理数，角标显示 */
@@ -188,7 +189,7 @@ export interface AssistantMarkProps {
   /** 静帧：不循环。认领循环失败时组件自己也会按静帧渲染 */
   still?: boolean
   /**
-   * 让头像自己的表情动起来（休息时偶尔眨眼）。默认 false，头像静态。
+   * 让头像自己动起来（待机动画，会眨眼）。默认 false，头像静态。
    * 一页里只给代表助手本人的那一个标记；新增位点要过性能评估（BotAvatar 的 animated 本来就有这条要求）。
    */
   alive?: boolean
@@ -238,7 +239,6 @@ export interface AssistantMarkTuning {
   writePeriod: number
   writeAmp: number
   popScale: number
-  handoff: number
   doneHold: number
 }
 

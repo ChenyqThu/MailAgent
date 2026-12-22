@@ -37,10 +37,7 @@ vi.mock('@shared/components/email/EmailBodyFrame', () => ({
 
 // mock 之后再拉真实包装层（vi.mock 提升到 import 之前，这里的顺序只是给读者看的）。
 import { AssistantMessage, UserMessage } from '@shared/assistant/components/message'
-import {
-  AgentAssistantMessage,
-  AgentUserMessage
-} from '@shared/components/agents/AgentMessage'
+import { AgentAssistantMessage, AgentUserMessage } from '@shared/components/agents/AgentMessage'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -64,7 +61,10 @@ afterEach(() => {
   cleanup()
 })
 
-function stubChatHelpers(status: string, messages: unknown[]): Parameters<typeof useAISDKRuntime>[0] {
+function stubChatHelpers(
+  status: string,
+  messages: unknown[]
+): Parameters<typeof useAISDKRuntime>[0] {
   return {
     status,
     messages,
@@ -114,7 +114,7 @@ describe('集成冒烟 — message.tsx（邮件面板 assistant 气泡）', () =
       />
     )
     await waitFor(() => expect(screen.getByTestId('turn-presence')).toBeTruthy())
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('waking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
     // hasBubbleContent 门：pre-first-token 不画空的描边药丸（气泡壳的独有圆角类作判据）。
     expect(container.querySelector('.rounded-bl-md')).toBeNull()
   })
@@ -148,7 +148,7 @@ describe('集成冒烟 — AgentMessage.tsx（agent 面全宽排版）', () => {
       />
     )
     await waitFor(() => expect(screen.getByTestId('turn-presence')).toBeTruthy())
-    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('waking')
+    expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
   })
 
   test('回合结束（ready + 正文）→ TurnPresence 消失', async () => {

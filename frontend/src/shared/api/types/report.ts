@@ -466,8 +466,8 @@ export interface AgentAvatarGenerated {
   variant_id?: string
 }
 
-/** 08-12 灵动 bot 身份（第三种 kind，prd §5.1）。shape 8 值 / color 11 值词表
- *  单源在 `@shared/bot-avatar`（as const 数组推导），此处仅转出口别名——别手抄第二份。 */
+/** bot 身份（第三种 kind）。各字段的词表单源在 `@shared/bot-avatar`（as const 数组推导），
+ *  此处仅转出口别名——别手抄第二份。 */
 export type AgentAvatarBot = BotAvatarBotConfig
 
 /** 0804 WP7 用户上传身份：客户端已居中方形裁切 + 降采样（≤256×256）+ 编码 webp，
