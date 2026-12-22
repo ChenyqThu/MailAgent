@@ -66,7 +66,7 @@ const range = (from: number, to: number): TeamsMessageDto[] =>
 
 function given(
   items: TeamsMessageDto[],
-  opts: { chatType?: string; seen?: number; hasOlder?: boolean } = {}
+  opts: { chatType?: string; seen?: number; hasOlder?: boolean; teamsWebUrl?: string } = {}
 ): void {
   const last = items.at(-1)!.messageId
   const seen = opts.seen === undefined ? last : T0 + opts.seen
@@ -83,7 +83,8 @@ function given(
     unreadMentionCount: 0,
     lastMessageId: last,
     accessStatus: 'ok',
-    composerDraft: null
+    composerDraft: null,
+    teamsWebUrl: opts.teamsWebUrl ?? null
   })
   api.listMessages.mockResolvedValue({
     conversationId: CONV,
@@ -118,7 +119,7 @@ function setHidden(hidden: boolean): void {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-describe('message stream', () => {
+describe('conversation', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh-CN')
     resetTeamsWorkspace()
@@ -175,5 +176,74 @@ describe('message stream', () => {
     await screen.findByText('message 10')
     expect(screen.getByText('reply to 20')).toBeTruthy()
     expect(screen.queryByText('reply to 10')).toBeNull()
+  })
+
+  test('「刷新」和「在 Teams 打开」在「更多」里，键盘能走到', async () => {
+    stubStreamLayout({ viewport: 600 })
+    const open_ = vi.spyOn(window, 'open').mockReturnValue(null)
+    given(range(1, 3), { teamsWebUrl: 'https://teams.example.com/l/chat/1' })
+    await open()
+    expect(screen.queryByTestId('teams-open-native-btn')).toBeNull()
+
+    const more = screen.getByRole('button', { name: '更多' })
+    fireEvent.click(more)
+    const refresh = await screen.findByTestId('teams-refresh-btn')
+    expect(refresh.getAttribute('role')).toBe('menuitem')
+    expect(screen.getByTestId('teams-open-native-btn').getAttribute('role')).toBe('menuitem')
+
+    let finish = (): void => {}
+    const page = await api.listMessages.mock.results[0].value
+    api.listMessages.mockReturnValue(new Promise((resolve) => (finish = () => resolve(page))))
+    fireEvent.click(refresh)
+    await waitFor(() =>
+      expect(screen.getByTestId('teams-freshness-indicator').textContent).toBe('正在刷新…')
+    )
+    await act(async () => finish())
+    await waitFor(() =>
+      expect(screen.getByTestId('teams-freshness-indicator').textContent).not.toBe('正在刷新…')
+    )
+
+    fireEvent.click(more)
+    fireEvent.click(await screen.findByTestId('teams-open-native-btn'))
+    await waitFor(() => expect(open_.mock.calls[0]?.[0]).toBe('https://teams.example.com/l/chat/1'))
+  })
+
+  test('没有 Teams 链接时，「更多」里只有刷新', async () => {
+    stubStreamLayout({ viewport: 600 })
+    given(range(1, 3))
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    await screen.findByTestId('teams-refresh-btn')
+    expect(screen.queryByTestId('teams-open-native-btn')).toBeNull()
+  })
+
+  test.each([
+    ['zh-CN', '重要', '紧急', '机器人'],
+    ['en-US', 'Important', 'Urgent', 'Bot']
+  ])('%s 的重要、紧急、机器人标记', async (lng, important, urgent, bot) => {
+    await i18n.changeLanguage(lng)
+    stubStreamLayout({ viewport: 600 })
+    given([
+      message(1, { importance: 'high' }),
+      message(2, { importance: 'urgent', senderName: 'Ben Ortiz', senderMri: '8:orgid:ben' }),
+      message(3, { kind: 'bot', senderName: 'Build helper', senderMri: '28:build' })
+    ])
+    await open()
+    for (const label of [important, urgent, bot]) expect(screen.getByText(label)).toBeTruthy()
+  })
+
+  test('插入链接的按钮写「插入」', async () => {
+    stubStreamLayout({ viewport: 600 })
+    given(range(1, 3))
+    await open()
+    fireEvent.click(screen.getByTestId('teams-composer-format-toggle'))
+    fireEvent.click(screen.getByTestId('teams-composer-format-link'))
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('teams.composer.linkPrompt')), {
+      target: { value: 'https://example.com' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '插入' }))
+    expect(screen.getByTestId<HTMLTextAreaElement>('teams-composer-input').value).toBe(
+      '[https://example.com](https://example.com)'
+    )
   })
 })

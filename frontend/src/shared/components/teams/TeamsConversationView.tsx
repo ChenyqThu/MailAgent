@@ -52,6 +52,7 @@ import {
 } from '@shared/components/ui/dialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { ListRow } from '@shared/components/ui/ListRow'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
@@ -317,6 +318,8 @@ function TeamsConversationViewInner({
   const [drawerSidebarOpen, setDrawerSidebarOpen] = useState(false)
   const [unconsumedProposalCount, setUnconsumedProposalCount] = useState<number | null>(null)
   const [previewImage, setPreviewImage] = useState<{ src: string; alt: string } | null>(null)
+  /** 点了「刷新」，不含每几秒一次的自动读取。 */
+  const [refreshing, setRefreshing] = useState(false)
   const [convSearchOpen, setConvSearchOpen] = useState(false)
   const [convSearchInput, setConvSearchInput] = useState('')
   const [debouncedConvSearch, setDebouncedConvSearch] = useState('')
@@ -818,6 +821,14 @@ function TeamsConversationViewInner({
     nowMs
   )
 
+  const refresh = (): void => {
+    bumpAvatarRefresh()
+    setRefreshing(true)
+    void Promise.all([convQ.refetch(), messagesQ.refetch(), outboundQ.refetch()]).finally(() =>
+      setRefreshing(false)
+    )
+  }
+
   let freshnessLabel = t('teams.freshness.quasiRealtime')
   let freshnessTone: StatusTextTone = 'neutral'
   if (status?.authState === 'REAUTH_REQUIRED' || status?.authState === 'AUTH_REQUIRED') {
@@ -1165,30 +1176,25 @@ function TeamsConversationViewInner({
               )}
               <StatusText
                 data-testid="teams-freshness-indicator"
-                tone={freshnessTone}
-                icon={status?.syncPaused ? <CirclePause /> : <Clock />}
+                tone={refreshing ? 'neutral' : freshnessTone}
+                icon={
+                  refreshing ? (
+                    <Loader2 className="animate-spin" />
+                  ) : status?.syncPaused ? (
+                    <CirclePause />
+                  ) : (
+                    <Clock />
+                  )
+                }
                 className="tabular-nums"
               >
-                {freshnessLabel}
+                {refreshing ? t('teams.header.refreshing') : freshnessLabel}
               </StatusText>
             </div>
           </div>
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <TeamsIconButton
-            label={t('common.reload')}
-            tip={t('teams.header.refreshTip')}
-            onClick={() => {
-              bumpAvatarRefresh()
-              void convQ.refetch()
-              void messagesQ.refetch()
-              void outboundQ.refetch()
-            }}
-          >
-            {messagesQ.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCwIcon />}
-          </TeamsIconButton>
-
           <TeamsIconButton
             data-testid="teams-conv-search-toggle"
             label={t('teams.convSearch.toggleTip')}
@@ -1255,15 +1261,32 @@ function TeamsConversationViewInner({
             </TeamsIconButton>
           )}
 
-          {conv?.teamsWebUrl && (
-            <TeamsIconButton
-              data-testid="teams-open-native-btn"
-              label={t('teams.header.openInTeams')}
-              onClick={() => openExternalUrl(conv.teamsWebUrl)}
-            >
-              <ExternalLinkIcon />
-            </TeamsIconButton>
-          )}
+          <OverflowMenu
+            // 侧窗的层级比 portal 出去的菜单高。
+            portal={!isDrawer}
+            items={[
+              {
+                kind: 'action',
+                id: 'refresh',
+                testId: 'teams-refresh-btn',
+                label: t('teams.header.refreshTip'),
+                icon: <RefreshCwIcon size={16} />,
+                onSelect: refresh
+              },
+              ...(conv?.teamsWebUrl
+                ? [
+                    {
+                      kind: 'action' as const,
+                      id: 'open-in-teams',
+                      testId: 'teams-open-native-btn',
+                      label: t('teams.header.openInTeams'),
+                      icon: <ExternalLinkIcon size={16} />,
+                      onSelect: () => openExternalUrl(conv.teamsWebUrl)
+                    }
+                  ]
+                : [])
+            ]}
+          />
 
           {isDrawer && onOpenInTab && (
             <Button

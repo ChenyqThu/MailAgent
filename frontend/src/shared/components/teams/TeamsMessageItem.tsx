@@ -469,7 +469,7 @@ export function TeamsMessageItem({
   const importanceMark =
     message.importance === 'high' || message.importance === 'urgent' ? (
       <StatusText tone="warn" className="self-center">
-        {message.importance.toUpperCase()}
+        {t(message.importance === 'urgent' ? 'teams.message.urgent' : 'teams.message.important')}
       </StatusText>
     ) : null
   const editedMark = isEdited ? (
@@ -720,7 +720,9 @@ export function TeamsMessageItem({
                 {message.isFromMe && (
                   <span className="text-aux text-ink-fg-2">{t('teams.message.meBadge')}</span>
                 )}
-                {message.kind === 'bot' && <span className="text-micro text-ink-fg-2">BOT</span>}
+                {message.kind === 'bot' && (
+                  <span className="text-aux text-ink-fg-2">{t('teams.message.bot')}</span>
+                )}
                 {message.mentionsMe && !isDeleted && (
                   <span
                     data-testid="teams-mention-me-badge"

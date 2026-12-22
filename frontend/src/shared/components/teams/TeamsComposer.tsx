@@ -1372,7 +1372,7 @@ export function TeamsComposer({
                 className="w-auto min-w-[160px] flex-[2]"
               />
               <Button type="button" size="sm" variant="secondary" onClick={applyInlineLink}>
-                OK
+                {t('teams.composer.insertLinkConfirm')}
               </Button>
               <TeamsIconButton
                 label={t('teams.composer.clearContext')}
