@@ -92,6 +92,9 @@ export interface MatterTaskRowProps extends Omit<MatterTaskRowLineProps, 'onActi
   children(startRename: () => void): React.ReactNode
 }
 
+/** 任务页的行再窄，事项名也至少露出这么多字。 */
+const PLACE_HEAD_CHARS = 5
+
 interface RowNote {
   text: string
   tone?: StatusTextTone
@@ -452,15 +455,29 @@ export function MatterTaskRowLine({
           <p className="flex min-w-0 items-center text-aux text-ink-fg-3">
             {origin.length > 0 ? (
               <>
-                <span className={place ? 'min-w-0 shrink-[9999] truncate' : 'shrink-0'}>
-                  {origin[0]}
-                </span>
+                {place ? (
+                  // 窄的时候依次让位：先是来源，再是事项名，最后是状况。事项名至少留开头几个字，
+                  // 宽度由一份看不见的开头撑着，所以短名字后面不会空出一截。
+                  <span
+                    data-head={[...place].slice(0, PLACE_HEAD_CHARS).join('')}
+                    className="shrink-[100000] before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-pre before:content-[attr(data-head)]"
+                  >
+                    <span className="line-clamp-1 break-all">{place}</span>
+                  </span>
+                ) : (
+                  <span className="shrink-0">{origin[0]}</span>
+                )}
                 {origin.length > 1 ? (
-                  <span className="shrink-0 whitespace-pre"> · {origin[1]}</span>
+                  <span className="min-w-0 shrink-[1000000000] truncate whitespace-pre">
+                    {' '}
+                    · {origin[1]}
+                  </span>
                 ) : null}
               </>
             ) : null}
-            {origin.length > 0 && note ? <span className="whitespace-pre"> · </span> : null}
+            {origin.length > 0 && note ? (
+              <span className="shrink-0 whitespace-pre"> · </span>
+            ) : null}
             {note ? <NoteText note={note} /> : null}
             {note?.action ? (
               <button
