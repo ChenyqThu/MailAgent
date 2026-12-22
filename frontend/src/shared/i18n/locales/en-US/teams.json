@@ -176,7 +176,26 @@
       "retryFailed": "Failed to retry message",
       "discard": "Discard",
       "discardedToast": "Message discarded",
-      "discardFailed": "Failed to discard message"
+      "discardFailed": "Failed to discard message",
+      "notConfirmed": "Delivery not confirmed",
+      "error": {
+        "signIn": "Your Teams sign-in has expired, so the message was not sent. Sign in again in Settings → Accounts & Sync, then retry.",
+        "refused": "Teams refused this message. You may no longer be in this chat, or you may not be allowed to post. Check in Teams, then retry.",
+        "tooFast": "Teams is not accepting requests right now, usually because too many were sent in a short time. The message was not sent. Wait a few minutes, then retry.",
+        "paused": "Teams sync is paused, so the message was not sent. Resume sync at the top of the chat list, then retry.",
+        "gone": "This chat, or the message you replied to, could not be found. Check in Teams, then retry.",
+        "content": "Teams did not accept this message or its attachments. Copy the text, edit and send it again, then discard this one.",
+        "unreachable": "Could not reach Teams, so the message was not sent. Check your network and retry. If it still fails, reopen MailAgent.",
+        "bridge": "MailAgent cannot read the Teams sign-in. Reopen MailAgent and try again. If it still fails, sign in to Teams again.",
+        "account": "The Teams account was signed out or switched. Switch back to the original account and check whether the message was sent. If not, retry.",
+        "attachment": "The attachment is no longer available, so the message was not sent. Discard this one, add the attachment again and resend.",
+        "chatReady": "The chat with this person was just created and the message has not been sent yet. You can retry now.",
+        "mention": "The person you mentioned is not in this chat. Mention someone in the chat instead.",
+        "duplicate": "You just sent exactly the same message. Check whether it is already in the chat.",
+        "disabled": "Teams is turned off. Turn it on in Settings → Accounts & Sync, then retry.",
+        "notSure": "Could not confirm whether this message was sent. Check in Teams first, and retry only if it is not there.",
+        "generic": "Something went wrong while sending. Check in Teams first, and retry only if the message is not there. If this keeps happening, copy the details and send them to us."
+      }
     },
     "composer": {
       "placeholder": "Write a Markdown message, type @ to mention members…",

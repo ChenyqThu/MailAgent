@@ -176,7 +176,26 @@
       "retryFailed": "重试发送失败",
       "discard": "丢弃",
       "discardedToast": "已丢弃草稿",
-      "discardFailed": "丢弃失败"
+      "discardFailed": "丢弃失败",
+      "notConfirmed": "没能确认是否发出",
+      "error": {
+        "signIn": "Teams 登录已失效，消息没有发出。请到「设置 → 账户与同步」重新登录，再重试。",
+        "refused": "Teams 拒绝了这条消息，可能是账号已不在这个会话里，或者没有发言权限。请到 Teams 里确认后再重试。",
+        "tooFast": "Teams 暂时不接受请求，多半是短时间内发得太多。消息没有发出，请等几分钟再重试。",
+        "paused": "Teams 同步已暂停，消息没有发出。请在会话列表顶部恢复同步，再重试。",
+        "gone": "找不到这个会话，或者找不到要回复的那条消息。请到 Teams 里确认后再重试。",
+        "content": "Teams 没有接受这条消息的内容或附件。请复制出来修改后重新发送，再丢弃这条。",
+        "unreachable": "连不上 Teams，消息没有发出。请检查网络后重试；还不行就重新打开 MailAgent。",
+        "bridge": "MailAgent 读不到 Teams 的登录信息。请重新打开 MailAgent 再试；还不行就重新登录 Teams。",
+        "account": "Teams 账号已退出，或者换成了另一个。请换回原来的账号，先看看消息有没有发出，没有再重试。",
+        "attachment": "附件已经失效，消息没有发出。请丢弃这条，重新添加附件后再发。",
+        "chatReady": "和对方的单聊刚刚建好，消息还没有发出。现在重试就可以。",
+        "mention": "@ 的人不在这个会话里。请换成会话里的成员后再发。",
+        "duplicate": "刚刚发过一模一样的内容。请先看看会话里是不是已经有了。",
+        "disabled": "Teams 功能已关闭。请到「设置 → 账户与同步」打开，再重试。",
+        "notSure": "没能确认这条消息有没有发出。请先到 Teams 里看看，没有再重试。",
+        "generic": "发送时出了问题。请先到 Teams 里看看有没有这条消息，没有再重试；如果一直这样，复制详情发给我们。"
+      }
     },
     "composer": {
       "placeholder": "输入 Markdown 消息，输入 @ 提及成员…",

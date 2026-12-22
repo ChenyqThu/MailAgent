@@ -94,6 +94,7 @@ import {
   useOptionalNavigate,
   type TeamsStreamRow
 } from './teamsMessageHelpers'
+import { describeTeamsSendError } from './teamsSendErrors'
 import { useTeamsStreamScroll, type TeamsStreamTarget } from './teamsStreamScroll'
 
 export interface TeamsConversationViewProps {
@@ -894,7 +895,12 @@ function TeamsConversationViewInner({
       void qc.invalidateQueries({ queryKey: ['teams', 'conversations'] })
     },
     onError: (error) => {
-      toastFailure({ title: t('teams.composer.sendFailed'), error, t })
+      toastFailure({
+        title: t('teams.composer.sendFailed'),
+        error,
+        t,
+        detail: describeTeamsSendError(error, t).message
+      })
     }
   })
 
@@ -939,7 +945,12 @@ function TeamsConversationViewInner({
       void qc.invalidateQueries({ queryKey: outboundQueryKey })
     },
     onError: (error) => {
-      toastFailure({ title: t('teams.outbound.retryFailed'), error, t })
+      toastFailure({
+        title: t('teams.outbound.retryFailed'),
+        error,
+        t,
+        detail: describeTeamsSendError(error, t).message
+      })
     }
   })
 
