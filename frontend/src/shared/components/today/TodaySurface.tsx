@@ -2,7 +2,7 @@
 // 正在做、已替你做的、接下来；除了「需要我」，没有内容的节不出现。
 //
 // 四类待办只在牌堆里作答；牌堆以外没有任何作答入口，批准只在会话页的审批卡上作答。
-// 页面上发写请求的只有牌堆的作答、快速添加、待回邮件的「无需回复」和「已替你做的」的撤销。
+// 页面上发写请求的只有牌堆的作答、快速添加、待回邮件的「已完成」「无需回复」和「已替你做的」的撤销。
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -48,6 +48,7 @@ import type { TodayNextLink, TodaySectionItem } from './todaySections'
 import { useDeckCount } from './useDeckCount'
 import { useDoneUndo } from './useDoneUndo'
 import { replyThreadIds, useReplyDismiss } from './useReplyDismiss'
+import { useReplyDone } from './useReplyDone'
 import { handOffRowFocus, useTodayShortcuts } from './useTodayShortcuts'
 import { useTodaySections } from './useTodaySections'
 import { TodayDeckStatus, TodayNeedsMe } from './workbench/TodayNeedsMe'
@@ -157,8 +158,13 @@ export function TodaySurface(): React.ReactElement {
     weekday: 'short'
   }).format(nowMs)
 
+  const replyDone = useReplyDone()
+  const markReplyDone = (item: TodaySectionItem): void => {
+    handOffRowFocus(rootRef.current, item.id)
+    replyDone.mutate(item)
+  }
   const replyDismiss = useReplyDismiss()
-  const dismissReplyThread = (item: TodaySectionItem): void => {
+  const dismissReply = (item: TodaySectionItem): void => {
     handOffRowFocus(rootRef.current, item.id)
     replyDismiss.mutate(replyThreadIds(item))
   }
@@ -170,9 +176,9 @@ export function TodaySurface(): React.ReactElement {
   useTodayShortcuts({
     rootRef,
     isReplyRow: (rowId) => repliesById.has(rowId),
-    onReplyDismiss: (rowId) => {
+    onReplyDone: (rowId) => {
       const item = repliesById.get(rowId)
-      if (item !== undefined) dismissReplyThread(item)
+      if (item !== undefined) markReplyDone(item)
     }
   })
 
@@ -229,14 +235,21 @@ export function TodaySurface(): React.ReactElement {
           if (focusedReply !== undefined) replyToItem(focusedReply)
         }
       },
-      // 待回邮件行的「处理完」和 E 键一样是「无需回复」。
       {
         id: 'replyDone',
         label: t('palette.today.replyDone', { title: focusedReply?.title ?? '' }),
         shortcut: 'todayResolve',
         enabled: focusedReply !== undefined,
         run: () => {
-          if (focusedReply !== undefined) dismissReplyThread(focusedReply)
+          if (focusedReply !== undefined) markReplyDone(focusedReply)
+        }
+      },
+      {
+        id: 'replyDismiss',
+        label: t('palette.today.replyDismiss', { title: focusedReply?.title ?? '' }),
+        enabled: focusedReply !== undefined,
+        run: () => {
+          if (focusedReply !== undefined) dismissReply(focusedReply)
         }
       },
       {
@@ -380,7 +393,9 @@ export function TodaySurface(): React.ReactElement {
               items={reply}
               onOpen={openReply}
               onReply={replyToItem}
-              onDismissThread={dismissReplyThread}
+              selectedId={null}
+              onDone={markReplyDone}
+              onDismiss={dismissReply}
             />
           </TodaySection>
           <TodaySection id="doing" show={visible('doing')} failed={failed.includes('doing')}>

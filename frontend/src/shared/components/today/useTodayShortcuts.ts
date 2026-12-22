@@ -21,8 +21,8 @@ interface Options {
   rootRef: RefObject<HTMLElement | null>
   /** 行 id 是不是待回邮件行。 */
   isReplyRow(rowId: string): boolean
-  /** 待回邮件行（整条线程）标为无需回复。 */
-  onReplyDismiss(rowId: string): void
+  /** 待回邮件行（整条线程）标记完成。 */
+  onReplyDone(rowId: string): void
 }
 
 function rowsIn(root: HTMLElement): HTMLElement[] {
@@ -105,16 +105,16 @@ export function useTodayShortcuts(options: Options): void {
   const onDown = useCallback((evt: KeyboardEvent) => move(evt, 1), [move])
   const onUp = useCallback((evt: KeyboardEvent) => move(evt, -1), [move])
 
-  /** E 只作用于待回邮件行：「无需回复」（全应用动作表）。别的行按键留给别人。 */
+  /** E 只作用于待回邮件行：标记完成，和邮件页一样。别的行按键留给别人。 */
   const onResolve = useCallback((evt: KeyboardEvent): boolean => {
-    const { rootRef, isReplyRow, onReplyDismiss } = latest.current
+    const { rootRef, isReplyRow, onReplyDone } = latest.current
     const root = rootRef.current
     // 按住不放会连发：处理完焦点就到了下一行，E 会一路处理下去。
     if (root === null || evt.repeat || isInsideOverlay(evt.target)) return false
     const rowId = focusedRow(root)?.getAttribute(TODAY_ROW_ATTR)
     if (!rowId || !isReplyRow(rowId)) return false
     evt.preventDefault()
-    onReplyDismiss(rowId)
+    onReplyDone(rowId)
     return true
   }, [])
 

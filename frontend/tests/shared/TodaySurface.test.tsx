@@ -65,6 +65,7 @@ const {
   refetchDispatches,
   refetchAgenda,
   replyDismiss,
+  emailFlag,
   fetchPendingApproval
 } = vi.hoisted(() => {
   const calls: Record<string, (...args: unknown[]) => Promise<unknown>> = {}
@@ -100,6 +101,7 @@ const {
     refetchDispatches: vi.fn(),
     refetchAgenda: vi.fn(),
     replyDismiss: vi.fn(async (..._args: unknown[]) => ({ operationId: 'op-r' })),
+    emailFlag: vi.fn(async (..._args: unknown[]) => ({})),
     fetchPendingApproval: vi.fn(async () => null)
   }
 })
@@ -126,7 +128,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       }),
       dismiss: replyDismiss,
       undo: vi.fn(async () => ({ operationId: 'op-r' }))
-    }
+    },
+    email: { flag: emailFlag, listByThread: vi.fn(async () => []) }
   })
 }))
 
@@ -327,6 +330,7 @@ beforeEach(async () => {
   refetchDispatches.mockClear()
   refetchAgenda.mockClear()
   replyDismiss.mockClear()
+  emailFlag.mockClear()
   Object.values(mattersApi).forEach((fn) => vi.mocked(fn).mockClear())
   fetchPendingApproval.mockClear()
   fetchMock.mockReset()
@@ -1108,7 +1112,7 @@ describe('跳转到具体对象', () => {
 // ───────────── 键盘 ─────────────
 //
 // 单键只在今日页挂载、焦点不在输入框和弹层里时生效（D6）。行与行之间用 j/k 移动焦点，
-// 待回邮件行上 e 标为无需回复。焦点不在任何元素上时键归牌堆（见上面「键盘分流」），
+// 待回邮件行上 e 标记完成。焦点不在任何元素上时键归牌堆（见上面「键盘分流」），
 // 所以这里的用例都从一行开始。
 
 describe('键盘', () => {
@@ -1199,7 +1203,7 @@ describe('键盘', () => {
     expect(document.activeElement).toBe(rowButton('mail:3'))
   })
 
-  test('焦点在待回邮件行：e 标为无需回复（整条线程），焦点接到下一行；按住不放只处理一条', async () => {
+  test('焦点在待回邮件行：e 标记完成（整条线程），焦点接到下一行；按住不放只处理一条', async () => {
     state.today = {
       reply: [
         reply({ id: 'mail:1', link: { kind: 'mail', internalId: 1 } }),
@@ -1211,19 +1215,27 @@ describe('键盘', () => {
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
     rowButton('mail:1').focus()
     key(rowButton('mail:1'), { key: 'e' })
-    await waitFor(() => expect(replyDismiss).toHaveBeenCalledWith([1]))
+    await waitFor(() =>
+      expect(emailFlag).toHaveBeenCalledWith(1, {
+        isFlagged: false,
+        processingStatus: '已完成',
+        cascadeThread: true
+      })
+    )
+    expect(replyDismiss).toHaveBeenCalledWith([1])
     await waitFor(() => expect(document.activeElement).toBe(rowButton('mail:2')))
     key(rowButton('mail:2'), { key: 'e', repeat: true })
-    expect(replyDismiss).toHaveBeenCalledTimes(1)
+    expect(emailFlag).toHaveBeenCalledTimes(1)
   })
 
-  test('待回邮件的「无需回复」菜单项标出 E', async () => {
+  test('E 标在「已完成」上，「无需回复」不占键', async () => {
     state.today = { reply: [reply()], nextHardPoint: null }
     await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(1))
-    fireEvent.click(screen.getByRole('button', { name: '待回邮件操作' }))
-    const item = await screen.findByRole('menuitem', { name: /无需回复/ })
-    expect(item.querySelector('kbd')?.textContent).toBe('E')
+    const keyOf = (name: string): string | null =>
+      screen.getByRole('button', { name }).getAttribute('aria-keyshortcuts')
+    expect(keyOf('已完成')).toBe('E')
+    expect(keyOf('无需回复')).toBeNull()
   })
 
   test('🔴 「今天」不再有 Z、D；e 在别的行型上什么都不做', async () => {
@@ -1239,6 +1251,7 @@ describe('键盘', () => {
     expect(fireEvent.keyDown(mailRow, { key: 'z' })).toBe(true)
     expect(fireEvent.keyDown(mailRow, { key: 'd' })).toBe(true)
     expect(replyDismiss).not.toHaveBeenCalled()
+    expect(emailFlag).not.toHaveBeenCalled()
   })
 })
 
@@ -1351,7 +1364,7 @@ describe('⌘K 命令', () => {
     await waitFor(() => expect(byId('replyTo')).toBeDefined())
     const ids = todayCommands().map((command) => command.id)
     for (const id of ids) {
-      expect(['nextSection', 'replyDone', 'replyTo', 'retrySources']).toContain(id)
+      expect(['nextSection', 'replyDismiss', 'replyDone', 'replyTo', 'retrySources']).toContain(id)
     }
   })
 
@@ -1369,6 +1382,7 @@ describe('⌘K 命令', () => {
     await waitFor(() => expect(byId('replyTo')).toBeDefined())
     expect(byId('replyTo')!.label).toContain('关于 6.5 版本兼容表')
     expect(byId('replyDone')!.shortcut).toBe('todayResolve')
+    expect(byId('replyDismiss')!.shortcut).toBeUndefined()
     ;(document.activeElement as HTMLElement).blur()
     act(() => void byId('replyTo')!.run())
     expect(useComposeStore.getState()).toMatchObject({

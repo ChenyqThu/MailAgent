@@ -427,7 +427,7 @@ describe('键盘让路', () => {
   const deck = { next: vi.fn(() => true), prev: vi.fn(() => true), pick: vi.fn(() => true) }
 
   function TodayKeys({ root }: { root: React.RefObject<HTMLDivElement | null> }): null {
-    useTodayShortcuts({ rootRef: root, isReplyRow: () => false, onReplyDismiss: vi.fn() })
+    useTodayShortcuts({ rootRef: root, isReplyRow: () => false, onReplyDone: vi.fn() })
     return null
   }
 
