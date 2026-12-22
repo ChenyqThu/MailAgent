@@ -614,6 +614,32 @@ class _MatterUpdateMixin:
                 )
         return item_patch
 
+    def _new_action_fields(
+        self, change_id: str, change: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """一条新建行动项的 ``kind=action`` 变更（没有 target）→ 新任务的各列。值非法抛 MatterError。
+
+        标题写在 ``text`` 里，或者和说明、优先级、截止时间一起放进 ``after`` 对象，两种都收；
+        ``text`` 优先，评审时改的标题落在那里。accept 与 propose 预检共用。"""
+        after = change.get("after")
+        fields: dict[str, Any] = {}
+        if isinstance(after, Mapping):
+            given = {key: value for key, value in after.items() if value is not None}
+            fields = self._action_item_patch(change_id, {"after": given})
+            after = fields.get("title")
+        title = change.get("text") or after
+        if not isinstance(title, str) or not title.strip():
+            raise MatterError(
+                "E_INVALID_ARG", f"action change {change_id} missing title text"
+            )
+        return {
+            **fields,
+            "title": title.strip(),
+            "description": self._optional_text(
+                fields.get("description") or change.get("reason")
+            ),
+        }
+
     def _apply_accepted_change(
         self,
         conn: sqlite3.Connection,
@@ -704,22 +730,16 @@ class _MatterUpdateMixin:
         if kind == "action":
             target = change.get("target")
             if target is None:
-                title = self._optional_text(change.get("text") or change.get("after"))
-                if not title:
-                    raise MatterError(
-                        "E_INVALID_ARG", f"action change {change_id} missing title text"
-                    )
+                fields = self._new_action_fields(change_id, change)
                 item_id = self.repository.insert_item(
                     conn,
                     {
                         "matter_id": matter["id"],
                         "kind": MatterItemKind.ACTION.value,
-                        "title": title,
-                        "description": self._optional_text(change.get("reason")),
+                        "title": fields["title"],
+                        "description": fields["description"],
                         "position": 0,
-                        **self._normalize_item(
-                            MatterItemKind.ACTION.value, {"status": "open"}
-                        ),
+                        **self._normalize_item(MatterItemKind.ACTION.value, fields),
                         "created_by_kind": actor.kind,
                         "created_by_id": actor.actor_id,
                         "created_at": now,
@@ -732,7 +752,7 @@ class _MatterUpdateMixin:
                         {
                             "kind": "action",
                             "via_update_id": update_id,
-                            "title": truncated_text(title),
+                            "title": truncated_text(fields["title"]),
                         },
                         item_id,
                         None,
