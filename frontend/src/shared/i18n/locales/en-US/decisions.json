@@ -29,6 +29,7 @@
       "chatSession": "Conversation waiting for approval",
       "startEmail": "Assistant suggestion · from email",
       "startTeams": "Assistant suggestion · from a Teams message",
+      "startCalendar": "Assistant suggestion · from a meeting",
       "startQuickAdd": "Quick add",
       "startOrganize": "Assistant suggestion · Tidy the inbox",
       "close": "Assistant suggests closing"

@@ -646,6 +646,8 @@
       "item_updated_plain": "更新了{kind}{title}",
       "replied_email": "已经在原邮件会话里回过",
       "replied_teams": "已经在原 Teams 会话里回过",
+      "invite_answered": "会议邀请已经回应",
+      "conflict_gone": "两场会议的时间已经不冲突",
       "item_deleted": "删除了{kind}{title}",
       "item_deleted_plain": "删除了一个条目",
       "item_restored": "恢复了{kind}{title}",

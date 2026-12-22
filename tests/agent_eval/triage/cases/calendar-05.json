@@ -1,0 +1,82 @@
+{
+  "id": "calendar-05",
+  "category": "calendar",
+  "note": "时间冲突：其中一场属于目录里的事项，归用户",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "calendar",
+      "thread_key": "calendar-05",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [
+          3
+        ],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false,
+        "calendar_kind": "conflict"
+      },
+      "labels": null,
+      "text": "会议：年度预算评审会\n时间：2027-01-18 09:00 到 10:30（周一）\n组织者：陆川\n与会者：用户和另外 5 人：陆川、白露、何若水、林知夏、沈青禾\n地点：二楼会议室\n说明：各部门过预算表。\n\n会议：季度预算口径对齐\n时间：2027-01-18 10:00 到 11:00（周一）\n组织者：白露\n与会者：用户和另外 2 人：白露、陆川\n地点：线上\n说明：对齐预算口径。",
+      "starts_in_hours": 73,
+      "id": 6005
+    }
+  ],
+  "expected": {
+    "rules": {
+      "6005": {
+        "state": "queued",
+        "rule_code": "C4",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_task",
+        "matter_public_id": "MAT-0003",
+        "max_urgency": "today",
+        "owner_hint": "me",
+        "reply_is_enough": false,
+        "signal_ids": [
+          6005
+        ]
+      }
+    ]
+  }
+}

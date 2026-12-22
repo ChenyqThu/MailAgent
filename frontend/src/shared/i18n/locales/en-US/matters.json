@@ -646,6 +646,8 @@
       "item_updated_plain": "Updated {kind} {title}",
       "replied_email": "You already replied in the email thread",
       "replied_teams": "You already replied in the Teams conversation",
+      "invite_answered": "You already responded to the invitation",
+      "conflict_gone": "The two meetings no longer overlap",
       "item_deleted": "Deleted {kind} {title}",
       "item_deleted_plain": "Deleted an item",
       "item_restored": "Restored {kind} {title}",

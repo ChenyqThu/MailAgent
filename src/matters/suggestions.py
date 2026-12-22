@@ -26,7 +26,12 @@ from src.proactive.settings import AUTONOMY_CAREFUL, load_autonomy
 from .event_changes import truncated_text
 from .events import RESOURCE_LINKED
 from .inbox import ensure_inbox
-from .intake import INTAKE_MAX_AGE_MS, intake_resource
+from .intake import (
+    CALENDAR_INVITE,
+    CALENDAR_RULE_CODES,
+    INTAKE_MAX_AGE_MS,
+    intake_resource,
+)
 from .item_move import MAX_ITEMS_PER_MOVE, move_items, require_movable
 from .models import (
     MATTER_OWNER_CHOICES,
@@ -35,6 +40,7 @@ from .models import (
     MATTER_SUGGESTION_SOURCE_KINDS,
     MATTER_URGENCY_HINTS,
     MatterIntakeCorrection,
+    MatterIntakeSourceKind,
     MatterItemDispatchState,
     MatterItemExecProfile,
     MatterOwnerChoice,
@@ -263,7 +269,7 @@ class MatterSuggestionService(MatterService):
     def propose_intake_resource(
         self, public_id: str, intake: Mapping[str, Any]
     ) -> dict[str, Any]:
-        """把一条信号对应的邮件或 Teams 消息作为**未确认**资料挂到事项上（资料建议）。
+        """把一条信号对应的邮件、Teams 消息或会议作为**未确认**资料挂到事项上（资料建议）。
 
         写法照 `propose_calendar_event_resource`：`confirmed_at IS NULL`、
         `added_by_kind='agent'`，不出卡、不发通知。``intake`` 是信号行，用到 ``id``、
@@ -271,7 +277,8 @@ class MatterSuggestionService(MatterService):
 
         - ``proposed``（带 ``link_id``、``resource_id``）、``already_linked``；
         - ``matter_closed``：事项已不是进行中；``backlog_capped``：这个事项的资料建议积压
-          已到上限；``rejected_same_evidence``：同一份资料带着同样的证据被拒过。
+          已到上限；``rejected_same_evidence``：同一份资料带着同样的证据被拒过。会议不看
+          证据，拒过就不再提：会议结束时已经按与会者提过一次（`propose_calendar_event_resource`）。
           这三种都没有关联，分诊记成信号的 `downgrade_code`。
         """
         intake_id = int(intake["id"])
@@ -301,7 +308,10 @@ class MatterSuggestionService(MatterService):
             )
             fingerprint = evidence_fingerprint(canonical_key, evidence)
             rejection = self.repository.get_resource_rejection(conn, matter["id"], canonical_key)
-            if rejection and rejection["evidence_fingerprint"] == fingerprint:
+            if rejection and (
+                source_kind == MatterIntakeSourceKind.CALENDAR.value
+                or rejection["evidence_fingerprint"] == fingerprint
+            ):
                 return {"status": "rejected_same_evidence"}
             provenance = {
                 "reason": "triage",
@@ -775,7 +785,8 @@ class MatterSuggestionService(MatterService):
         """两张事项表的过期和删旧行，`ProactiveWorker` 每个本地日调一次。返回各项条数。
 
         - 信号：`pending` / `queued` 等了超过 48 小时 → `expired`，从进入队列算起（回看会把
-          几天前写的信号重新排队）；终态的 `decided_at` 早于 30 天前 → 删除。
+          几天前写的信号重新排队）；终态的 `decided_at` 早于 30 天前 → 删除。邀请的不删：重复会议的
+          邀请可以一直不回，记录没了就会再提一次。
         - 建议：`pending` 建了超过 14 天、`later` 到期超过 14 天 → `expired`；终态的
           `resolved_at` 早于 90 天前 → 删除。
         """
@@ -790,8 +801,8 @@ class MatterSuggestionService(MatterService):
                 ).rowcount,
                 "intake_deleted": conn.execute(
                     "DELETE FROM matter_intake WHERE state IN ('done','failed','expired') "
-                    "AND decided_at < ?",
-                    (now - INTAKE_RETENTION_MS,),
+                    "AND decided_at < ? AND COALESCE(rule_code, '') <> ?",
+                    (now - INTAKE_RETENTION_MS, CALENDAR_RULE_CODES[CALENDAR_INVITE]),
                 ).rowcount,
                 "suggestions_expired": conn.execute(
                     "UPDATE matter_suggestion SET state='expired', resolved_at=?, updated_at=? "
@@ -867,7 +878,7 @@ class MatterSuggestionService(MatterService):
     @staticmethod
     def _resource_spec(conn: sqlite3.Connection, spec: Mapping[str, Any]) -> dict[str, Any]:
         """`_upsert_resource` 的入参。邮件资料补上主题当标题（同线程订阅自动关联的写法），
-        别的资料只带身份，标题和摘要由 `_upsert_resource` 按现有规则补。"""
+        会议补上会议名，别的资料只带身份，标题和摘要由 `_upsert_resource` 按现有规则补。"""
         values: dict[str, Any] = {
             "provider": spec["provider"],
             "kind": spec["kind"],
@@ -880,6 +891,13 @@ class MatterSuggestionService(MatterService):
             ).fetchone()
             values["title"] = row["subject"] if row else None
             values["metadata"] = {"internal_id": internal_id}
+        elif spec["provider"] == EMAIL_PROVIDER and spec["kind"] == "event":
+            row = conn.execute(
+                "SELECT summary FROM calendar_event WHERE ical_uid=? AND deleted_at IS NULL "
+                "ORDER BY recurrence_id IS NOT NULL LIMIT 1",
+                (str(spec["external_key"]).split(":", 1)[1],),
+            ).fetchone()
+            values["title"] = row["summary"] if row else None
         return values
 
     def _start_result(

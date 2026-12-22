@@ -120,7 +120,7 @@ class DecisionStartDto(BaseModel):
     found_by: Literal["triage", "quick_add"]
     urgency: Literal["now", "today", "later"]
     proposed_owner: Literal["me", "agent"]
-    source_kind: Literal["email", "teams", "quick_add"]
+    source_kind: Literal["email", "teams", "quick_add", "calendar"]
     source_resource: Optional[DecisionSourceResourceDto]
     intake_count: int
     later_until_ms: Optional[int]
