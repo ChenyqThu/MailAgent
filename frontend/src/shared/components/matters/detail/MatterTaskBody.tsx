@@ -53,6 +53,7 @@ export function MatterTaskBody({
   now,
   locale,
   busy,
+  deciding,
   onStartRename,
   onDescribe,
   onDelete,
@@ -68,6 +69,8 @@ export function MatterTaskBody({
   now: number
   locale: string
   busy: boolean
+  /** 上面有等你决定的内容 */
+  deciding: boolean
   onStartRename(): void
   /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
   onDescribe(description: string | null): Promise<unknown>
@@ -300,7 +303,7 @@ export function MatterTaskBody({
           />
         </>
       ) : null}
-      <TaskActions actions={actions} />
+      <TaskActions actions={actions} compact={deciding} />
       {execution && panel === 'handoff' && handoff.canHandOff ? (
         <TaskHandoffPanel
           item={item}

@@ -1636,6 +1636,7 @@
         "mine": "Yours",
         "agent": "With the assistant",
         "agentBusy": "Assistant is working on it",
+        "agentAsks": "Assistant needs your call",
         "me": "Me"
       },
       "descriptionAdd": "Add a note",

@@ -1636,6 +1636,7 @@
         "mine": "你来做",
         "agent": "交给助手",
         "agentBusy": "助手在做",
+        "agentAsks": "助手等你决定",
         "me": "我"
       },
       "descriptionAdd": "加说明",

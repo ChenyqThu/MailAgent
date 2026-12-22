@@ -144,6 +144,7 @@ function OpenTask({
           onDescribe={vi.fn()}
           onDelete={vi.fn()}
           onUndoAdd={undefined}
+          deciding={false}
           onOpenResource={vi.fn()}
           onMove={undefined}
           moveBlocked={null}

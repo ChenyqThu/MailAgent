@@ -456,6 +456,7 @@ export function MatterTaskList({
             now={now}
             locale={locale}
             busy={busyItemIds.has(item.id) || undoAdd.pending}
+            deciding={decision !== undefined}
             onStartRename={startRename}
             onDescribe={(description) => onEdit(item, { description })}
             onDelete={() => onDelete(item)}

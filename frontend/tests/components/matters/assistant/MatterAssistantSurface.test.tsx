@@ -730,6 +730,11 @@ describe('写好的回信', () => {
     const row = box.closest('li')!
     expect(row.textContent).toContain(i18n.t('matters.tasks.replyReady'))
     expect(row.textContent).not.toContain(i18n.t('matters.tasks.assistantDone'))
+    // 归我的任务，但等着我看的是助手写的；改标题、删除这些收进「更多」
+    expect(
+      within(row).getByRole('img', { name: i18n.t('matters.tasks.who.agentAsks') })
+    ).toBeTruthy()
+    expect(row.querySelector('[data-action="delete"]')).toBeNull()
   })
 
   test('按一次就交出去，原地倒数，撤回后改过的正文还在', async () => {

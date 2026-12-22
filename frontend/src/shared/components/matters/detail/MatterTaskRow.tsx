@@ -192,17 +192,29 @@ function TaskWho({
   item,
   latest,
   entry,
-  waitingOn
-}: Pick<MatterTaskRowProps, 'item' | 'latest' | 'entry' | 'waitingOn'>): React.ReactElement {
+  waitingOn,
+  decision
+}: Pick<
+  MatterTaskRowProps,
+  'item' | 'latest' | 'entry' | 'waitingOn' | 'decision'
+>): React.ReactElement {
   const { t } = useTranslation()
   const working = latest?.state === 'queued' || latest?.state === 'running'
-  if (item.owner_kind === 'agent' || working) {
-    const label = t(working ? 'matters.tasks.who.agentBusy' : 'matters.tasks.who.agent')
+  // 归我的任务也可能有助手准备好、等我看的内容，比如写好的回信
+  const asking = decision !== null && !decision.answered
+  if (item.owner_kind === 'agent' || working || asking) {
+    const label = t(
+      asking
+        ? 'matters.tasks.who.agentAsks'
+        : working
+          ? 'matters.tasks.who.agentBusy'
+          : 'matters.tasks.who.agent'
+    )
     return (
       <HoverTip text={label}>
         <span role="img" aria-label={label} className="grid size-5 place-items-center">
           <AssistantMark
-            state={latest ? taskMarkState(latest, entry) : 'resting'}
+            state={asking ? 'waiting' : latest ? taskMarkState(latest, entry) : 'resting'}
             size={20}
             autoRest
           />
@@ -443,7 +455,13 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
           ) : since !== null ? (
             <time className="text-meta tabular-nums text-ink-fg-3">{agoText(ctx, since, now)}</time>
           ) : null}
-          <TaskWho item={item} latest={latest} entry={entry} waitingOn={props.waitingOn} />
+          <TaskWho
+            item={item}
+            latest={latest}
+            entry={entry}
+            waitingOn={props.waitingOn}
+            decision={decision}
+          />
         </span>
       </div>
       <CollapsibleRegion expanded={decision !== null && (open || decision.answered)} unmountOnExit>

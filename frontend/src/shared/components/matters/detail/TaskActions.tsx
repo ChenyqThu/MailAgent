@@ -1,5 +1,5 @@
-// 任务展开后的操作行：一排同样的文字按钮，删除在最后。放不下时，除了前面 `keep` 的几个，
-// 其余收进「更多」。
+// 任务展开后的操作行：一排同样的文字按钮，删除在最后。放不下、或上面有等你决定的内容时，
+// 除了前面 `keep` 的几个，其余收进「更多」。
 
 import { useLayoutEffect, useRef, useState } from 'react'
 
@@ -24,17 +24,24 @@ export interface TaskAction {
 const TEXT_BUTTON =
   'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-[var(--r-ctl)] px-2 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50 aria-disabled:opacity-50'
 
-export function TaskActions({ actions }: { actions: readonly TaskAction[] }): React.ReactElement {
-  // 换了一组按钮就重新量一次能不能放下
-  return <ActionRow key={actions.map((action) => action.label).join(' ')} actions={actions} />
+interface TaskActionsProps {
+  actions: readonly TaskAction[]
+  /** 不管放不放得下都收起来 */
+  compact: boolean
 }
 
-function ActionRow({ actions }: { actions: readonly TaskAction[] }): React.ReactElement {
+export function TaskActions({ actions, compact }: TaskActionsProps): React.ReactElement {
+  // 换了一组按钮就重新量一次能不能放下
+  const key = `${compact} ${actions.map((action) => action.label).join(' ')}`
+  return <ActionRow key={key} actions={actions} compact={compact} />
+}
+
+function ActionRow({ actions, compact }: TaskActionsProps): React.ReactElement {
   const ref = useRef<HTMLDivElement>(null)
-  const [folded, setFolded] = useState(false)
+  const [folded, setFolded] = useState(compact)
   useLayoutEffect(() => {
     const row = ref.current
-    if (!row) return
+    if (!row || compact) return
     // 首次渲染时全部摊开，量到的就是全部放下要多宽
     const needed = row.scrollWidth
     const fit = (): void => setFolded(row.clientWidth < needed)
@@ -43,7 +50,7 @@ function ActionRow({ actions }: { actions: readonly TaskAction[] }): React.React
     const observer = new ResizeObserver(fit)
     observer.observe(row)
     return () => observer.disconnect()
-  }, [])
+  }, [compact])
 
   const inline = folded ? actions.filter((action) => action.keep) : actions
   const rest = folded ? actions.filter((action) => !action.keep) : []
