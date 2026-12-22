@@ -589,6 +589,20 @@ describe('ThreadAttachmentBar', () => {
     expect(useActiveEmail.getState().navTargetId).toBe(2)
   })
 
+  test('传了 onJump：跳到那封邮件交给外层，不改邮件页选中的', async () => {
+    mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
+    mockAttList.mockResolvedValue([att({ id: 20, internal_id: 2, filename: 'reply.docx' })])
+    useActiveEmail.setState({ activeInternalId: 1 })
+    const onJump = vi.fn()
+    renderBar({ ...baseProps, activeAttachments: [], onJump })
+    await expandBar()
+    await screen.findByText('reply.docx')
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for reply.docx' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Go to this email' }))
+    expect(onJump).toHaveBeenCalledWith(2)
+    expect(useActiveEmail.getState().activeInternalId).toBe(1)
+  })
+
   test('[H1] download-all stays disabled until every sibling list settles', async () => {
     mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
     mockAttList.mockReturnValue(new Promise(() => {})) // never settles

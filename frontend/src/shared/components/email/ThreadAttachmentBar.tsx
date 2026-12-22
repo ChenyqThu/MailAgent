@@ -122,6 +122,8 @@ interface Props {
   activeSender: string
   activeDate: string | null
   activeAttachments: ReadonlyArray<Attachment>
+  /** 菜单里的「跳到那封邮件」。不传就在邮件页选中它。 */
+  onJump?: (internalId: number) => void
 }
 
 interface CardItem {
@@ -214,7 +216,8 @@ export function ThreadAttachmentBar({
   activeSenderName,
   activeSender,
   activeDate,
-  activeAttachments
+  activeAttachments,
+  onJump
 }: Props): React.ReactElement | null {
   const { t } = useTranslation()
   const mailApi = useMailApi()
@@ -553,7 +556,7 @@ export function ThreadAttachmentBar({
             id: 'jump',
             label: t('emailDetail.attachmentBar.jumpToMessage'),
             icon: <MailIcon size={16} />,
-            onSelect: () => setActive(sourceId, { navTarget: true })
+            onSelect: () => (onJump ? onJump(sourceId) : setActive(sourceId, { navTarget: true }))
           }
         ]
       : []),

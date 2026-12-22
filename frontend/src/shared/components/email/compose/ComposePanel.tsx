@@ -12,16 +12,7 @@ import {
   useEditor,
   type UseEditorOptions
 } from '@tiptap/react'
-import {
-  FileDown,
-  PenLine,
-  Save,
-  Send,
-  Sparkles,
-  Trash2,
-  UserPlus,
-  Wand2
-} from 'lucide-react'
+import { FileDown, PenLine, Save, Send, Sparkles, Trash2, UserPlus, Wand2 } from 'lucide-react'
 
 import { Paperclip, PaperclipIcon } from '@shared/components/icons'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
@@ -190,6 +181,10 @@ interface Props {
   initialAttachments?: readonly ComposeTabDraftAttachment[]
   /** 08-27 标签工作区 —— 每标签 compose 现场快照（overlay 三模式 + draft-edit）。 */
   initialTabDraft?: ComposeTabDraft | null
+  /** 信已经发出（进入排队）。面板可能已经卸载，所以带上是哪封、哪种方式。 */
+  onSent?: (place: ComposePlace) => void
+  /** 写下现场时调用，和写进标签的是同一份；null = 撰写结束，现场作废。 */
+  onSnapshot?: (place: ComposePlace, snapshot: ComposeTabDraft | null) => void
 }
 
 /** 存草稿的时间：今天只写时分，不是今天的带上日期，免得昨天存的看着像今天。 */
@@ -232,6 +227,8 @@ function ComposePanelBody({
   initialCc,
   initialAttachments,
   initialTabDraft,
+  onSent,
+  onSnapshot,
   onRemount
 }: Props & { onRemount: () => void }): React.ReactElement {
   const { t } = useTranslation()
@@ -664,7 +661,8 @@ function ComposePanelBody({
     lastSavedAt,
     sendUnknown,
     latestBodyHtmlRef,
-    onRestore: handleRestore
+    onRestore: handleRestore,
+    onSnapshot: onSnapshot && ((snapshot) => onSnapshot(place, snapshot))
   })
   useEffect(() => {
     noteEditRef.current = noteEdit
@@ -971,9 +969,10 @@ function ComposePanelBody({
       // 排队期间用户已经去了别处：onClose 会关掉他现在看着的东西。
       if (mountedRef.current) onClose(isDraftEdit ? 'sent' : undefined)
       else closeAbandoned()
+      onSent?.(place)
       finishSendRef.current?.('gone')
     },
-    [isDraftEdit, mode, place, context, endSession, markClean, onClose, closeAbandoned]
+    [isDraftEdit, mode, place, context, endSession, markClean, onClose, closeAbandoned, onSent]
   )
 
   /** 正在为关闭而保存。记下按下关闭时的焦点：存的过程中表单不可操作，焦点会掉。 */
@@ -2071,11 +2070,13 @@ type ComposeKeyAction = 'send' | 'save' | 'close' | 'attach' | 'cc' | 'bcc'
  *  直接渲染 ComposePanelInner (mode='draft-edit'), 不走此 store。 */
 export function ComposePanel({
   initialTabDraft,
-  guardRef
-}: {
-  initialTabDraft?: ComposeTabDraft | null
-  guardRef?: React.MutableRefObject<ComposeGuardHandle | null>
-} = {}): React.ReactElement | null {
+  guardRef,
+  onSent,
+  onSnapshot
+}: Pick<
+  Props,
+  'initialTabDraft' | 'guardRef' | 'onSent' | 'onSnapshot'
+> = {}): React.ReactElement | null {
   const open = useComposeStore((s) => s.open)
   const internalId = useComposeStore((s) => s.internalId)
   const mode = useComposeStore((s) => s.mode)
@@ -2090,6 +2091,8 @@ export function ComposePanel({
       onClose={closeCompose}
       initialTabDraft={initialTabDraft}
       guardRef={guardRef}
+      onSent={onSent}
+      onSnapshot={onSnapshot}
     />
   )
 }

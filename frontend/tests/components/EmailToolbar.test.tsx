@@ -105,6 +105,17 @@ describe('EmailToolbar — write button wiring', () => {
     expect(onLlmRun).not.toHaveBeenCalled()
   })
 
+  test('hideStepper：不放「上一封 / 下一封」，其余按钮不变', () => {
+    const names = (): string[] =>
+      screen.getAllByRole('button').map((el) => el.getAttribute('aria-label') ?? '')
+    render(<EmailToolbar onNext={vi.fn()} onPrev={vi.fn()} onMarkDone={vi.fn()} />)
+    const all = names()
+    expect(all).toEqual(expect.arrayContaining(['上一封', '下一封']))
+    cleanup()
+    render(<EmailToolbar onNext={vi.fn()} onPrev={vi.fn()} onMarkDone={vi.fn()} hideStepper />)
+    expect(names()).toEqual(all.filter((name) => name !== '上一封' && name !== '下一封'))
+  })
+
   test('列表两头的「上一封 / 下一封」：仍能聚焦，并说明为什么点不了', () => {
     render(<EmailToolbar onPrev={vi.fn()} />)
     const next = screen.getByRole('button', { name: '下一封 · 已经是最后一封' })
