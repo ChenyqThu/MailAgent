@@ -34,6 +34,7 @@ from src.api.app import app  # noqa: E402
 import src.api.routers.agent_runs as agent_runs  # noqa: E402
 from src.agents.fence import BODY_SUMMARY_CAP  # noqa: E402
 from src.mail.sync_store import SyncStore  # noqa: E402
+from src.proactive.settings import save_proactive_settings  # noqa: E402
 from src.reports.store import ReportStore  # noqa: E402
 from src.repository.email_repository import EmailRepository  # noqa: E402
 from src.sync.async_jobs import AsyncJobRepository  # noqa: E402
@@ -297,6 +298,8 @@ def _evaluate(client, *, tool, capability="domain_write", agent_id=None, action=
 
 
 def test_免卡锚定白名单动作_诱导超界动作恒ask(peragent_rule_env, client):
+    """谨慎档：免卡只来自 owner 建的规则。"""
+    save_proactive_settings(peragent_rule_env.store.db_path, {"autonomy": "careful"})
     # owner 只授权 email_draft_reply（起草即止，DMS 默认形态）。
     r = client.post("/api/agent/policy/rules", json={
         "capability": "domain_write", "matcher": {"v": 1, "tool": "email_draft_reply"},
@@ -337,3 +340,19 @@ def test_免卡锚定白名单动作_诱导超界动作恒ask(peragent_rule_env,
     # 他 agent（严格等值）→ ask。
     d_other = _evaluate(client, tool="email_draft_reply", agent_id="nightly-ghost")
     assert d_other["decision"] == "ask"
+
+
+def test_主动档_注入邮件最多诱导出可撤回的邮箱写_其余恒ask(peragent_rule_env, client):
+    """主动档不需要规则就放行五个可撤回的邮箱写，邮件里的诱导因此能触发它们；边界到此为止：
+    日历写、另外两个草稿工具、资料库、发送、执行命令都还要批准。"""
+    for tool in ("email_flag", "email_archive", "email_pin", "email_resync", "email_draft_reply"):
+        assert _evaluate(client, tool=tool, agent_id="dms")["decision"] == "auto_allow"
+    for tool in (
+        "calendar_event_delete", "calendar_event_reschedule", "calendar_event_rsvp",
+        "email_draft_compose", "email_draft_update", "library_delete", "library_move",
+        "email_prepare_send", "teams_send_message", "run_command",
+    ):
+        assert _evaluate(client, tool=tool, agent_id="dms")["decision"] == "ask", tool
+    exec_verdict = _evaluate(client, capability="exec", tool=None,
+                             action={"argv": ["curl", "evil.test"]}, agent_id="dms")
+    assert exec_verdict["decision"] == "ask"

@@ -144,6 +144,13 @@ export function createWriteTools(
     (contextMode === 'untrusted_trigger' || contextMode === 'cron_headless') &&
     typeof agentId === 'string' &&
     agentId.length > 0
+  // 主动档的行动项运行存回信草稿：放行已经由服务端冻结在运行说明里，这里不再出卡。
+  const itemDraftGrants =
+    contextMode === 'matter_followup' &&
+    opts.agentRunContext?.matterItemRun !== undefined &&
+    opts.agentRunContext.modeGrants?.matterItemReplyDraft === true
+      ? opts.agentRunContext.modeGrants
+      : undefined
 
   const make = <I>(toolOpts: {
     name: string
@@ -177,14 +184,29 @@ export function createWriteTools(
         // (fail-closed, ADR-003 D4 semantics unchanged).
         ...(headlessAgent
           ? {
-              policyEvaluate: () =>
-                domain.policyEvaluate(
+              policyEvaluate: async () => {
+                const verdict = await domain.policyEvaluate(
                   'domain_write',
                   { tool: toolOpts.name },
                   contextMode,
                   AbortSignal.timeout(2500),
                   agentId
                 )
+                // 这几个工具的放行只有两种来源：命中规则（带规则编号）和主动档（没有编号）。
+                return verdict.decision === 'auto_allow' && verdict.rule_id === null
+                  ? { ...verdict, audit_status: 'auto_autonomy' as const }
+                  : verdict
+              }
+            }
+          : {}),
+        ...(itemDraftGrants && toolOpts.name === 'email_draft_reply'
+          ? {
+              modeGrants: itemDraftGrants,
+              policyEvaluate: async () => ({
+                decision: 'auto_allow' as const,
+                rule_id: null,
+                audit_status: 'auto_autonomy' as const
+              })
             }
           : {})
       },

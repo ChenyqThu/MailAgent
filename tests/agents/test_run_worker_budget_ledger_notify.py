@@ -33,7 +33,7 @@ GUARD_SEC = 10.0
 ITEM_TITLE = "核对印刷报价"
 TASK_BODY = "这个任务的费用到了上限，打开事项可以继续。"
 DAILY_BODY = "今天的任务预算已经用完，之后受阻的任务不再逐条通知。"
-UNKNOWN_BODY = "这一轮在改动资料库或操作别的应用时中断，可能已经生效，请先确认。"
+UNKNOWN_BODY = "这一轮在改动资料库、存回信草稿或操作别的应用时中断，可能已经生效，请先确认。"
 # 夹具会把它换成记录函数；日志用例要真的走一遍它的失败分支。
 _real_post_agent_run_stop = gateway_stop.post_agent_run_stop
 
@@ -112,7 +112,11 @@ def _worker(env, delay: float = 0.0) -> AgentRunWorker:
 
 def _dispatch(env, key: str = "d", item_id=None) -> dict:
     return env.service.dispatch_item(
-        env.pid, item_id or env.item_id, idempotency_key=key, source="desktop_ui"
+        env.pid,
+        item_id or env.item_id,
+        profile="propose_only",
+        idempotency_key=key,
+        source="desktop_ui",
     )["dispatch"]
 
 

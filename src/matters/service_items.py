@@ -346,7 +346,7 @@ class _MatterItemMixin:
             "due_at": self._require_epoch_ms("due_at", data.get("due_at")),
             "completed_at": self._require_epoch_ms("completed_at", data.get("completed_at")),
             "checklist_json": self._dump(normalized_checklist),
-            # NULL = 没选过 = 出厂档 propose_only。显式落 NULL 而不是把默认值物化进列里：
+            # NULL = 没选过，派发时按自主档位定。显式落 NULL 而不是把默认值物化进列里：
             # 「owner 明确选了 propose_only」与「还没选过」在未来改默认档时不是一回事。
             "exec_profile": (
                 self._require_exec_profile(data.get("exec_profile"))

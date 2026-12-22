@@ -31,6 +31,7 @@ from src.matters.events import (
 from src.matters.models import MatterItemDispatchState
 from src.matters.repository import MatterRepository
 from src.matters.service import Actor, MatterError, MatterService
+from src.proactive.settings import save_proactive_settings
 
 NOW = 1_800_000_000_000
 
@@ -114,9 +115,9 @@ def test_dispatch_lands_a_queued_row_and_enqueues_one_run(service, tmp_path):
     dispatch = result["dispatch"]
     assert dispatch["state"] == MatterItemDispatchState.QUEUED.value
     assert dispatch["executor_kind"] == "agent"
-    # 不指定执行器 = 内建跟进 Agent；不指定档 = 出厂档。
+    # 不指定执行器 = 内建跟进 Agent；不指定档 = 按自主档位，缺省是主动档。
     assert dispatch["executor_id"] == "matter_followup"
-    assert dispatch["exec_profile"] == "propose_only"
+    assert dispatch["exec_profile"] == "autonomous"
     assert dispatch["attempt_count"] == 1
     assert dispatch["ended_at"] is None
     assert dispatch["dispatched_at"] == NOW
@@ -634,6 +635,42 @@ def test_an_explicit_profile_argument_wins_over_the_item_default(service):
 
     result = service.dispatch_item(
         public_id, item_id, profile="propose_only", **_mutation("d-1")
+    )
+
+    assert result["dispatch"]["exec_profile"] == "propose_only"
+
+
+def test_careful_mode_keeps_the_propose_only_default(service, tmp_path):
+    save_proactive_settings(tmp_path / "dispatch.db", {"autonomy": "careful"})
+    public_id, item_id = _seed(service)
+
+    result = service.dispatch_item(public_id, item_id, **_mutation("d-1"))
+
+    assert result["dispatch"]["exec_profile"] == "propose_only"
+
+
+@pytest.mark.parametrize("chosen", ["propose_only", "autonomous"])
+@pytest.mark.parametrize("autonomy", ["careful", "proactive"])
+def test_the_profile_the_user_picked_on_the_item_beats_the_autonomy_setting(
+    service, tmp_path, autonomy, chosen
+):
+    save_proactive_settings(tmp_path / "dispatch.db", {"autonomy": autonomy})
+    public_id, item_id = _seed(service, exec_profile=chosen)
+
+    result = service.dispatch_item(public_id, item_id, **_mutation("d-1"))
+
+    assert result["dispatch"]["exec_profile"] == chosen
+
+
+def test_a_computer_use_draft_stays_propose_only_in_proactive_mode(service):
+    """电脑操作草稿不跟着自主档位走：没选过档的行动项带上草稿，仍然是只提案。"""
+    public_id, item_id = _seed(service)
+
+    result = service.dispatch_item(
+        public_id,
+        item_id,
+        computer_use_draft={"allowed_apps": ["Safari"], "allowed_domains": ["example.test"]},
+        **_mutation("d-1"),
     )
 
     assert result["dispatch"]["exec_profile"] == "propose_only"

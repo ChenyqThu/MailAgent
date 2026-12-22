@@ -29,8 +29,10 @@ const {
   mailApi,
   sessionState,
   openAgentSession,
-  toastPush
+  toastPush,
+  getProactiveSettings
 } = vi.hoisted(() => ({
+  getProactiveSettings: vi.fn(),
   mattersApi: {
     get: vi.fn(),
     patch: vi.fn(),
@@ -74,6 +76,10 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
     useItemDispatchAction: () => ({ mutateAsync: dispatchMutate, isPending: false })
   }
 })
+vi.mock('@shared/api/assistant', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/api/assistant')>()),
+  getProactiveSettings
+}))
 vi.mock('@shared/state/toast', () => ({
   useToastStore: { getState: () => ({ push: toastPush, dismiss: vi.fn() }) },
   toastError: vi.fn(),
@@ -105,6 +111,7 @@ beforeEach(() => {
   sessionState.rows = []
   mailApi.chat.listAllSessions.mockImplementation(async () => sessionState.rows)
   dispatchMutate.mockResolvedValue({})
+  getProactiveSettings.mockResolvedValue({ autonomy: 'proactive' })
   clearMatterEditDraft('dispatch-answer:31')
   mattersApi.patch.mockResolvedValue({ matter: matter() })
   mattersApi.patchItem.mockResolvedValue({ matter: matter() })
@@ -153,11 +160,33 @@ describe('行动项派发入口', () => {
     fireEvent.click(screen.getByTestId('item-dispatch-start'))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy())
 
-    // 折叠态的 SelectTrigger 显示的是当前档（未设过 ⇒ 出厂档 propose_only）。
-    expect(screen.getByLabelText(i18n.t('matters.dispatch.profile')).textContent).toContain(
-      i18n.t('matters.dispatch.profiles.propose_only')
-    )
     expect(screen.queryByText(i18n.t('matters.dispatch.profiles.edit_with_approval'))).toBeNull()
+  })
+
+  test.each([
+    ['主动', 'proactive', undefined, 'autonomous'],
+    ['谨慎', 'careful', undefined, 'propose_only'],
+    ['主动，但行动项上选过只提案', 'proactive', 'propose_only', 'propose_only'],
+    ['谨慎，但行动项上选过自动采纳', 'careful', 'autonomous', 'autonomous']
+  ] as const)('派发方式显示的是实际会生效的那一档：%s', async (_label, autonomy, chosen, shown) => {
+    getProactiveSettings.mockResolvedValue({ autonomy })
+    renderDetail({ items: [item({ id: 7, exec_profile: chosen })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByTestId('item-dispatch-start'))
+    const trigger = await screen.findByLabelText(i18n.t('matters.dispatch.profile'))
+    await waitFor(() =>
+      expect(trigger.textContent).toContain(i18n.t(`matters.dispatch.profiles.${shown}`))
+    )
+  })
+
+  test('设置没读到时只说按助手设置，不猜是哪一档', async () => {
+    getProactiveSettings.mockRejectedValue(new Error('offline'))
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByTestId('item-dispatch-start'))
+    const trigger = await screen.findByLabelText(i18n.t('matters.dispatch.profile'))
+    await waitFor(() => expect(getProactiveSettings).toHaveBeenCalled())
+    expect(trigger.textContent).toContain(i18n.t('matters.dispatch.profileFromSettings'))
   })
 })
 

@@ -21,9 +21,11 @@ import {
   type CardParam
 } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { ApprovalExpiry } from '../ApprovalExpiry'
 import { useChatComposerControls } from '../../components/composerControlsContext'
 import { ruleDecisionOf } from '../../rules/decision'
 import { RuleFromCardSheet } from '../../rules/RuleFromCardSheet'
+import { useSendApprovalGate } from '../../rules/useSendApprovalGate'
 
 function propsOf(args: unknown, result: unknown): TeamsSendApprovalCardProps {
   const payload = buildToolA2UIPayload('teams_prepare_send', { args, result })
@@ -167,7 +169,8 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
   }
 
   const trimmedEmpty = body.trim().length === 0
-  const approveBlocked = trimmedEmpty
+  const { remainingMs } = useSendApprovalGate(toolCallId, phase === 'pending')
+  const expired = remainingMs !== null && remainingMs <= 0
 
   const onApprove = async (): Promise<void> => {
     await postApprovalEdit(toolCallId, {
@@ -264,11 +267,16 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
             </div>
           )}
 
+          <ApprovalExpiry
+            remainingMs={remainingMs}
+            expiredText={t('chat.teamsSendApproval.expired')}
+          />
+
           <ApprovalActions
             onApprove={onApprove}
             onReject={onReject}
             approveLabel={t('chat.teamsSendApproval.approve')}
-            disabled={approveBlocked}
+            disabled={expired || trimmedEmpty}
             rejectReason
           />
         </div>

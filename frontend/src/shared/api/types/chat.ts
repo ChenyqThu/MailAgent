@@ -161,6 +161,8 @@ export interface AgentRunSpec {
     /** task 09-02 — projected ONLY when 'all' (same non-default-only shape as grantWeb); absent =
      *  'own'. Gateway re-derives it via parseSessionsGrant (fail-closed). */
     grantSessions?: 'all'
+    /** 主动档的行动项运行可以自己存回信草稿（只有 email_draft_reply）；没有这个键就不给。 */
+    grantReplyDraft?: true
     /** Wave 6 — bounded Computer Use grant projected when Custom Agent grant_computer_use is enabled. */
     grantComputerUse?: {
       enabled: boolean
@@ -783,7 +785,7 @@ export type GlobalApprovalMode = 'manual' | 'bypass'
 
 /** 0813 主 agent 身份（owner_settings `assistant_identity`）：名字进「{{name}} 思考中…」
  *  文案与面板标题；avatar 与 report agent 的 avatar_json 同款 bot/image 形状
- *  （null = 官方形象 sphere/orange），渲染侧经 agentAvatarIdentity 的判别函数消费。 */
+ *  （null = 官方形象 circle/orange），渲染侧经 agentAvatarIdentity 的判别函数消费。 */
 export interface AssistantIdentity {
   name: string | null
   avatar: import('./report').AgentAvatarConfig | null

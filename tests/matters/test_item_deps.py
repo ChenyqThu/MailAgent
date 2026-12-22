@@ -525,7 +525,7 @@ def test_owner_agent_when_not_blocked_dispatches_as_before(env):
     result = _owner(env, a)
 
     assert result["dispatch"]["state"] == "queued"
-    assert result["dispatch"]["exec_profile"] == "propose_only"
+    assert result["dispatch"]["exec_profile"] == "autonomous"
     assert "blocked_by" not in result
 
 

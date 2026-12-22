@@ -864,6 +864,35 @@ def _trusted_headless_exec(
 
 
 # ---------------------------------------------------------------------------
+# 主动档免卡（无 DB 行）
+# ---------------------------------------------------------------------------
+
+#: 主动档下，自定义 agent 无人值守时不出卡、直接执行的写工具：都只动自己的邮箱，且能撤回。
+#: 🔴 这是唯一一份清单。发送、日历写、资料库的移动和删除都不在里面，加一个名字就是放开一个工具。
+AUTONOMY_UNATTENDED_TOOLS: frozenset = frozenset(
+    {"email_flag", "email_archive", "email_pin", "email_resync", "email_draft_reply"}
+)
+
+
+def _autonomy_unattended_auto_allow(
+    capability: str,
+    action: dict[str, Any],
+    context_mode: str,
+    agent_tools: Optional[Collection[str]],
+) -> bool:
+    """``agent_tools`` = 调用方确认处于主动档之后给的、这个 agent 自己可用的工具；None = 不放行。"""
+    if capability != "domain_write" or context_mode not in LIBRARY_UNATTENDED_MODES:
+        return False
+    tool = action.get("tool")
+    return (
+        agent_tools is not None
+        and isinstance(tool, str)
+        and tool in AUTONOMY_UNATTENDED_TOOLS
+        and tool in agent_tools
+    )
+
+
+# ---------------------------------------------------------------------------
 # 评估入口（fail-closed）
 # ---------------------------------------------------------------------------
 
@@ -931,6 +960,7 @@ def evaluate(
     agent_id: Optional[str] = None,
     mounted_skills: Optional[Collection[str]] = None,
     library_path_resolver: Optional[LibraryPathResolver] = None,
+    autonomy_agent_tools: Optional[Collection[str]] = None,
 ) -> dict[str, Any]:
     """评估一次动作 → ``{"decision": "auto_allow"|"ask", "rule_id": int|None}``。
 
@@ -960,6 +990,10 @@ def evaluate(
     :func:`_library_unattended_auto_allow` 那一节的头注释。``library_path_resolver`` 是
     ``file_id`` → 当前虚拟路径的注入回调（模块边界：本模块不触 library.db），不传 = 未接线，
     带 ``file_id`` 的调用恒 ask。
+
+    🔴 主动档免卡：``AUTONOMY_UNATTENDED_TOOLS`` 里的工具在规则都没命中之后放行（``rule_id``
+    恒 None，命中了规则的仍记规则 id）。``autonomy_agent_tools`` 由调用方读好传入（本模块不读
+    sync_store），不传 = 谨慎档或未接线，不放行。
     """
     ask: dict[str, Any] = {"decision": "ask", "rule_id": None}
     try:
@@ -1004,6 +1038,10 @@ def evaluate(
                 except Exception:  # noqa: BLE001 — 计数失败不影响放行判定
                     pass
                 return {"decision": "auto_allow", "rule_id": rule.id}
+        if _autonomy_unattended_auto_allow(
+            capability, action_descriptor, context_mode, autonomy_agent_tools
+        ):
+            return {"decision": "auto_allow", "rule_id": None}
         return ask
     except Exception:  # noqa: BLE001 — 顶层兜底：任何异常 → ask
         return {"decision": "ask", "rule_id": None}

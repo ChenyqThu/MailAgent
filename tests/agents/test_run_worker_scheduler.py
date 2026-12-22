@@ -60,9 +60,13 @@ def _seed_matter(service, title: str, n_items: int = 1):
 
 
 def _dispatch(service, public_id: str, item_id: int, key: str) -> dict:
-    return service.dispatch_item(public_id, item_id, idempotency_key=key, source="desktop_ui")[
-        "dispatch"
-    ]
+    return service.dispatch_item(
+        public_id,
+        item_id,
+        profile="propose_only",
+        idempotency_key=key,
+        source="desktop_ui",
+    )["dispatch"]
 
 
 def _dispatch_row(service, dispatch_id: int) -> dict:

@@ -112,7 +112,9 @@ v18（S2 W1，task 07-02-s2-exec-skill-install）= ``chat_tool_call.whitelist_ru
 'approved'/'edited' 自此专指真实人工卡决定）
 （09-02 群工具 g2 无 bump 再加两个自由值：``auto_judge_scope``（群内法官的 judgeScopeHash
 匹配免卡）/ ``auto_user_requested_verified``（主 agent 群工具的服务端核验型 user_requested）；
-本文件的免卡执行口径 ``count_auto_whitelist_writes`` 已改 IN 三值，人工审批口径不动）
+本文件的免卡执行口径 ``count_auto_whitelist_writes`` 按 IN 计入它们，人工审批口径不动）
+（无 bump 的自由值 ``auto_autonomy``：主动档自动执行，没有出卡也没有命中白名单规则，
+``whitelist_rule_id`` 恒 NULL；同样计入免卡执行口径）
 + ``whitelist_rule_id`` = 命中的规则 id。gateway 在 Electron main 经 chat_db.ts 直写（本 serve-api 路径
 不写此列，同 v10-v12：``append_tool_call`` 既有写面不变、新列默认 NULL；读走 ``SELECT *`` 自动带回）。
 v17（S1 R1，task 07-02 openness wave1）= ``ai_chat_messages_fts``：ai_chat_messages.content 的
@@ -885,7 +887,7 @@ class ChatDb:
 
         口径是「免卡执行过」而不是某一个字面值：g2 群工具的 ``auto_judge_scope``（法官
         scope hash 匹配）与 ``auto_user_requested_verified``（服务端核验型用户显式要求）
-        同样是没弹卡就跑了的写，一并计入。人工审批口径（上面
+        同样是没弹卡就跑了的写，``auto_autonomy``（主动档自动执行）也是，一并计入。人工审批口径（上面
         ``list_recent_im_approvals`` 的 approved/edited/rejected）**不动**。
 
         返回 ``{session_id: {"total": n, "rule": n, "grant": {tool_name: n}}}``（无命中的 id
@@ -907,7 +909,8 @@ class ChatDb:
                     "FROM chat_tool_call tc "
                     "JOIN ai_chat_messages m ON m.id = tc.message_id "
                     "WHERE tc.approval_status IN "
-                    "('auto_whitelist', 'auto_judge_scope', 'auto_user_requested_verified') "
+                    "('auto_whitelist', 'auto_judge_scope', 'auto_user_requested_verified', "
+                    "'auto_autonomy') "
                     f"AND m.session_id IN ({placeholders}) "
                     "GROUP BY m.session_id, tc.tool_name, grant_source",
                     tuple(ids),

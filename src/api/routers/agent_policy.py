@@ -688,6 +688,32 @@ def _library_path_resolver():
     return _resolve
 
 
+def _autonomy_agent_tools(agent_id: str) -> Optional[frozenset[str]]:
+    """主动档下，这个自定义 agent 自己可用的工具；谨慎档、agent 不存在或停用、配置坏了都返 None。
+
+    工具策略按严格解析：坏配置在运行侧会退到默认工具集，这里不能照退，读不懂就照旧出卡。
+    """
+    from src.agents.trigger import parse_tool_policy
+    from src.api.deps import get_report_store
+    from src.api.routers.agent_runs import DEFAULT_CUSTOM_AGENT_ALLOWED_TOOLS
+    from src.proactive.settings import AUTONOMY_PROACTIVE, load_autonomy
+
+    try:
+        if not _agent_facade()._custom_agents_enabled():
+            return None
+        store = get_report_store()
+        if load_autonomy(store.db_path) != AUTONOMY_PROACTIVE:
+            return None
+        agent = store.get_agent(agent_id)
+        if agent is None or agent.get("type") != "custom" or not agent.get("enabled"):
+            return None
+        allowed = parse_tool_policy(agent.get("tool_policy_json")).allowed_tools
+        return frozenset(DEFAULT_CUSTOM_AGENT_ALLOWED_TOOLS if allowed is None else allowed)
+    except Exception as exc:  # noqa: BLE001 — 判不了就照旧出卡
+        logger.warning(f"[agent-policy] autonomy check failed agent_id={agent_id}: {exc}")
+        return None
+
+
 @router.post(
     "/policy/evaluate",
     dependencies=[Depends(verify_local_token)],
@@ -741,9 +767,15 @@ async def evaluate_policy(request: Request, body: Optional[dict[str, Any]] = Non
     # 先例 = src/library/resource_resolver.py 给 matters 的那一个。只在 domain_write 上构造，
     # 其余 capability 一趟 LibraryService 都不建。
     library_path_resolver = _library_path_resolver() if capability == "domain_write" else None
+    # 主动档免卡看调用方实际报的语境：上面把缺失和不认识的折成了 untrusted_trigger，那种请求
+    # 不能借此免卡。
+    autonomy_agent_tools = None
+    if agent_id and capability == "domain_write" and raw.get("contextMode") == context_mode:
+        autonomy_agent_tools = _autonomy_agent_tools(agent_id)
     # 返回 {decision, rule_id}（snake）= policy 判决单一 verdict 形状，与 exec 端点响应的 policy 字段
     # 一致（W1b 一个 verdict 类型消费两处：/evaluate 前置调用 + exec 响应审计）。
     result = evaluate(get_agent_config_store(), capability, action, context_mode,
                       agent_id=agent_id, mounted_skills=mounted_skills,
-                      library_path_resolver=library_path_resolver)
+                      library_path_resolver=library_path_resolver,
+                      autonomy_agent_tools=autonomy_agent_tools)
     return success_payload(result, request=request, source="sqlite")

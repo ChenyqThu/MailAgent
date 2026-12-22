@@ -156,7 +156,14 @@ def test_start_me_creates_an_action_item_owned_by_me(env):
     assert data["dispatch"] is None and data["dispatch_error_code"] is None
 
 
-def test_start_agent_dispatches_once_with_propose_only(env):
+@pytest.mark.parametrize(
+    ("autonomy", "profile"), [("proactive", "autonomous"), ("careful", "propose_only")]
+)
+def test_start_agent_dispatches_once_with_the_profile_of_the_autonomy_setting(
+    env, autonomy, profile
+):
+    saved = env.http.put("/api/assistant/settings", json={"autonomy": autonomy})
+    assert saved.status_code == 200
     sid = _suggest(env)
 
     first = _post(env, f"/api/assistant/suggestions/{sid}/start", {
@@ -169,7 +176,7 @@ def test_start_agent_dispatches_once_with_propose_only(env):
     assert first.status_code == 200, first.text
     data = first.json()["data"]
     assert data["item"]["owner_kind"] == "agent"
-    assert data["dispatch"]["exec_profile"] == "propose_only"
+    assert data["dispatch"]["exec_profile"] == profile
     assert data["suggestion"]["started_dispatch_id"] == data["dispatch"]["id"]
     # 已经开始过的建议原样返回上一次的结果（契约 4.3 第 1 步）。
     assert again.status_code == 200
@@ -398,7 +405,7 @@ def test_owner_me_only_changes_the_label(env):
     assert _dispatches(env, item_id) == []
 
 
-def test_owner_agent_dispatches_once_with_the_items_own_profile(env):
+def test_owner_agent_dispatches_once_with_the_default_profile(env):
     item_id = _item(env)
 
     response = _owner(env, item_id, "agent")
@@ -407,7 +414,7 @@ def test_owner_agent_dispatches_once_with_the_items_own_profile(env):
     data = response.json()["data"]
     assert data["item"]["owner_kind"] == "agent"
     assert data["dispatch"]["state"] == "queued"
-    assert data["dispatch"]["exec_profile"] == "propose_only"
+    assert data["dispatch"]["exec_profile"] == "autonomous"
     assert data["dispatch_error_code"] is None
     assert data["version"] == env.service.get_matter(env.pid)["matter"]["version"]
     assert [d["id"] for d in _dispatches(env, item_id)] == [data["dispatch"]["id"]]

@@ -793,7 +793,7 @@ export interface MatterItem {
   due_at: number | null
   completed_at: number | null
   checklist: MatterChecklistEntry[]
-  /** per-行动项执行档（v71）。`null` = 没选过 = 出厂档 `propose_only`
+  /** per-行动项执行档（v71）。`null` = 没选过，派发时按助手的自主档位定
    *  —— 「明确选了 propose_only」与「还没选过」在未来改默认档时不是一回事。
    *  可选（`?:`）是新列的既有写法：pre-v71 的行与字面量仍然合法。 */
   exec_profile?: MatterItemExecProfile | null
@@ -1189,7 +1189,7 @@ export interface MatterComputerUseDraftInput {
 }
 
 /** 派发一条行动项。两个字段都可缺省：执行器缺省 = 内建跟进 Agent；档缺省 = 取 item 的
- *  `exec_profile`，仍缺省 = 出厂档 `propose_only`（值域校验在服务端单判）。 */
+ *  `exec_profile`，仍缺省 = 按助手的自主档位（值域校验在服务端单判）。 */
 export interface MatterItemDispatchInput {
   executor_id?: string | null
   profile?: MatterItemExecProfile | null

@@ -12,7 +12,11 @@ from src.agents import gateway_stop
 from src.agents.cost_ledger import dispatch_spent_usd, spent_today_usd
 from src.notify.center import NotifyCenter
 from src.proactive.clock import local_day, settings_zone
-from src.proactive.settings import load_proactive_settings
+from src.proactive.settings import (
+    AUTONOMY_PROACTIVE,
+    load_autonomy,
+    load_proactive_settings,
+)
 
 from .dispatch_outcome import classify_dispatch_end
 from .event_changes import truncated_text
@@ -106,8 +110,10 @@ class _MatterDispatchMixin:
     ) -> dict[str, Any]:
         """把一条行动项派给执行器，落 queued 派发行 + 事务外 enqueue `matter_item_run`。
 
-        `profile` 缺省 = 取 item 的 `exec_profile`，仍缺省 = `propose_only`（出厂档）。
+        `profile` 缺省 = 取 item 的 `exec_profile`；仍缺省时按设置里的自主档位：主动档是
+        `autonomous`，谨慎档是出厂档 `propose_only`。带电脑操作草稿的派发恒为 `propose_only`。
         派发时**冻结**：owner 之后改了 item 的默认档，已经在跑的这一轮仍按冻结那档结算。
+        自主档位也一起冻结（写进派发事件），之后各轮能不能存回信草稿只看冻结的那一份。
         """
         self._validate_actor(actor)
         resolved_profile = (
@@ -131,6 +137,7 @@ class _MatterDispatchMixin:
         task_budget_usd = float(
             load_proactive_settings(self.repository.db_path)["task_budget_usd"]
         )
+        autonomy = load_autonomy(self.repository.db_path)
         with self._transaction() as conn:
             replay = self._replay(
                 conn, dedupe_key, ITEM_DISPATCHED, include_item=True, include_dispatch=True
@@ -151,6 +158,8 @@ class _MatterDispatchMixin:
                 frozen_profile = resolved_profile
             elif item.get("exec_profile"):
                 frozen_profile = self._require_exec_profile(item.get("exec_profile"))
+            elif autonomy == AUTONOMY_PROACTIVE and normalized_draft is None:
+                frozen_profile = MatterItemExecProfile.AUTONOMOUS.value
             else:
                 frozen_profile = str(MATTER_ITEM_DISPATCH_DEFAULT_PROFILE)
             if (
@@ -196,6 +205,7 @@ class _MatterDispatchMixin:
                 "title": truncated_text(item.get("title")),
                 "executor_id": executor,
                 "exec_profile": frozen_profile,
+                "autonomy": autonomy,
                 "attempt": 1,
             }
             if normalized_draft is not None:
@@ -1126,6 +1136,37 @@ class _MatterDispatchMixin:
             ):
                 return payload.get("computer_use_draft")
         return None
+
+    @staticmethod
+    def _dispatch_may_save_reply_draft(
+        conn: sqlite3.Connection, dispatch: Mapping[str, Any]
+    ) -> bool:
+        """这次派发的运行能不能自己存回信草稿：派发时冻结的自主档位是主动，且执行档是
+        `autonomous`。用户明确选了只提案的行动项、带电脑操作草稿的派发因此都不能。
+
+        读的是派发事件里冻结的值，不是当前设置：改设置不影响已经派出去的任务。
+        """
+        if str(dispatch["exec_profile"]) != MatterItemExecProfile.AUTONOMOUS.value:
+            return False
+        row = conn.execute(
+            "SELECT payload_json FROM matter_event "
+            "WHERE matter_id=? AND kind=? AND item_id=? AND dedupe_key=?",
+            (
+                int(dispatch["matter_id"]),
+                ITEM_DISPATCHED,
+                int(dispatch["item_id"]),
+                dispatch["idempotency_key"],
+            ),
+        ).fetchone()
+        try:
+            payload = json.loads(row[0]) if row is not None else None
+        except (TypeError, json.JSONDecodeError):
+            return False
+        return (
+            isinstance(payload, Mapping)
+            and payload.get("dispatch_id") == int(dispatch["id"])
+            and payload.get("autonomy") == AUTONOMY_PROACTIVE
+        )
 
     def _enqueue_dispatch_job(
         self,

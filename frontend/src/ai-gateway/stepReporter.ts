@@ -37,7 +37,11 @@ export const STEP_CAPTION_PARAMS: ReadonlyMap<string, string> = new Map([
 
 /** 阶段 3 契约 3.8 — 带副作用的工具，`src/matters/models.py::SIDE_EFFECT_TOOL_NAMES` 的镜像；
  *  tests/config/test_side_effect_tools_parity.py 对账两边。 */
-export const SIDE_EFFECT_TOOL_NAMES = ['library_append', 'computer_use_run'] as const
+export const SIDE_EFFECT_TOOL_NAMES = [
+  'library_append',
+  'computer_use_run',
+  'email_draft_reply'
+] as const
 
 export const STEP_CAPTION_MAX_CHARS = 80
 export const STEP_QUEUE_MAX_PENDING = 64

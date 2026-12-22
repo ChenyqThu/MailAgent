@@ -279,6 +279,7 @@ def test_replaying_the_same_key_does_not_start_a_third_round(env):
 
 
 def test_resume_never_changes_the_frozen_exec_profile(env, monkeypatch):
+    save_proactive_settings(env.path, {"autonomy": "careful"})
     dispatch_id, _ = _failed(env)
     assert _row(env, dispatch_id)["exec_profile"] == "propose_only"
     env.service.update_item(
@@ -287,6 +288,7 @@ def test_resume_never_changes_the_frozen_exec_profile(env, monkeypatch):
     monkeypatch.setattr(
         "src.matters.service_dispatch.MATTER_ITEM_DISPATCH_DEFAULT_PROFILE", "autonomous"
     )
+    save_proactive_settings(env.path, {"autonomy": "proactive"})
 
     _resume(env, dispatch_id)
 

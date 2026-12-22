@@ -27,7 +27,10 @@ vi.mock('@shared/api/matters', async (importOriginal) => ({
   addItemDep,
   removeItemDep
 }))
-vi.mock('@shared/api/assistant', () => ({ setItemOwner }))
+vi.mock('@shared/api/assistant', () => ({
+  setItemOwner,
+  getProactiveSettings: vi.fn(async () => ({ autonomy: 'proactive' }))
+}))
 vi.mock('@shared/lib/toastFailure', () => ({ toastFailure }))
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ chat: { listAllSessions: vi.fn(async () => []) } })

@@ -36,7 +36,7 @@
 - **S2 分诊不带工具、不执行动作。** 分诊只用 `LLMClient.classify()` 取一份结构化判定（强制或引导调用唯一的输出工具），没有任何读写工具；判定只落成「未确认的资料关联」「建议」「忽略」三种本机记录，不发任何对外消息。
 - **S3 外部内容进围栏。** 邮件、Teams 正文、发件人显示名、主题、预处理摘要、事项标题和目标，全部经 `sanitize_untrusted` 后放进 `fence_untrusted` 的 `UNTRUSTED_*` 围栏（`src/agents/fence.py:36`、`:51`）。系统提示词只含本仓库写死的文字。
 - **S4 输出逐字段校验，失败就降级，不放行。** 枚举、长度、控制字符、引用的事项编号、`signal_ids` 的归属，逐项按 3.6 校验；校验不过的结果降成「忽略」或「归入」，不会凭模型的文字创建任何东西。
-- **S5 外部内容催生的任务，对外动作一律出卡。** 建议被「开始」并交给助手时，第一次派发固定用 `propose_only` 档（4.3）。行动项运行的工具面只有只读类、交付通道、网页和电脑操作（1B 契约 `stage-1b-contract.md:452`），电脑操作只能由用户发起并停在提交前（`src/matters/service_dispatch.py:103-145`）。阶段 2 不改这一层。无人值守时不自动回复 Teams。
+- **S5 外部内容催生的任务，对外动作一律出卡。** 发送、日历写、执行命令在行动项运行里根本没有。行动项运行的工具面只有只读类、交付通道、网页、电脑操作（1B 契约 `stage-1b-contract.md:452`），以及主动档下的 `email_draft_reply`（只存草稿，不发送）；电脑操作只能由用户发起并停在提交前（`dispatch_item`）。建议被「开始」并交给助手时，第一次派发的档位看设置里的 `autonomy`：谨慎档固定 `propose_only`；主动档（缺省）和别的派发一样，用户没在行动项上选过档就是 `autonomous`，结果自动写进这条行动项、可以撤销，并发一条结果通知（4.3）。无人值守时不自动回复 Teams。
 - **S6 「纠正即反馈」不搬运外部原文。** 放进下一次分诊提示词的纠正示例只含结构化字段（来源种类、命中规则、原判定、原事项编号、纠正种类），不含任何消息、建议或事项的文字（3.5）。
 - **S7 模型输出按不可信纯文本处理。** 建议的 `title`、`why`、`next_step`、`new_matter_title` 进界面一律是 React 文本节点；写进行动项时只用 `title`（截到 80 个字符），不写进 `description`（4.3）。后端存库前去掉 C0、C1 控制字符和双向文字控制符，并再过一次 `sanitize_untrusted`，避免它们以后进别的提示词时提前闭合围栏。
 - **S8 数据留在本机，模型调用只走现有路径。** 模型调用只经 `LLMClient.classify()`：有本地令牌时走 Gateway 回环（`src/llm_agent/client.py:353-361`、`:663-687`），否则或回环不可达时走现有直连腿，隐私遮蔽照旧生效（`:704-714`）。不加新的外部服务、新依赖。
@@ -513,7 +513,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
    - 「开始时换个事项」不在阶段 2 做（第 15 节）；归错了事项的建议点「不需要」。
 3. 有 `source_resource_json` 时在一个 `_transaction` 里 `_upsert_resource` 拿到资料 id（不建关联）。
 4. `create_item(落点, {"kind": "action", "title": title, "owner_kind": "agent" if owner == "agent" else "user", "found_by": found_by, "source_resource_id": 资料 id}, expected_version=落点当前版本, idempotency_key=f"suggestion:{id}:item", source="assistant_suggestion", actor=...)`。`create_item` 用 `SCOPE_NOTHING` 自动换基（`src/matters/service_items.py:49-57`），版本落后不冲突。`create_item` 和 `_normalize_item` 要接受 `found_by`（服务层校验取值，REST 不开放，2.5）。
-5. `owner == "agent"` 时 `dispatch_item(落点, item_id, profile="propose_only" if found_by == "triage" else None, idempotency_key=f"suggestion:{id}:dispatch", source="assistant_suggestion", actor=...)`（`src/matters/service_dispatch.py:78-214`）。派发失败（新行动项不会撞 `E_DISPATCH_ACTIVE`，但入队失败会收敛成 `failed`）不回滚前面几步：建议照样记为 `started`，返回体带 `dispatch_error_code`，用户可以在行动项上重新交给助手。
+5. `owner == "agent"` 时 `dispatch_item(落点, item_id, profile="propose_only" if found_by == "triage" and autonomy == "careful" else None, idempotency_key=f"suggestion:{id}:dispatch", source="assistant_suggestion", actor=...)`（`src/matters/service_dispatch.py:78-214`）。派发失败（新行动项不会撞 `E_DISPATCH_ACTIVE`，但入队失败会收敛成 `failed`）不回滚前面几步：建议照样记为 `started`，返回体带 `dispatch_error_code`，用户可以在行动项上重新交给助手。
 6. 条件更新建议：`state='started'`、`started_owner`、`started_item_id`、`started_matter_id`、`started_dispatch_id`、`resolved_at`。
 7. 提交后发 `assistant.changed`；第 2、4、5 步各自的事务已经发过 `matter.changed`、`matter.item.dispatch.changed`。
 
@@ -586,7 +586,7 @@ pending、later ──超过 14 天没处理──▶ expired（终态）
 归属说「谁负责」，执行档位（`exec_profile`：`propose_only`、`autonomous`，`src/matters/models.py:84-96`）说「派给助手时它能做到哪一步」。两者独立：
 
 - 改归属不改执行档位。
-- 「交给助手」会立即派发一次，档位取行动项自己的 `exec_profile`（空 = `propose_only`）；从分诊建议开始的第一次派发固定 `propose_only`（4.3 第 5 步，S5）。
+- 「交给助手」会立即派发一次，档位取行动项自己的 `exec_profile`；没选过时主动档是 `autonomous`，谨慎档是 `propose_only`；带电脑操作草稿的派发恒为 `propose_only`。谨慎档下，从分诊建议开始的第一次派发固定 `propose_only`（4.3 第 5 步，S5）。
 - 「拿回来」（改成「我的」）不取消正在跑的派发，取消仍用派发块上现有的「取消派发」（`components/matters/MatterItemDispatchBlock.tsx:198` 一带）。
 - 现有的「派发」按钮（不改归属的一次性派发）保留不变。Gateway 和 MCP 写 `owner_kind` 只改标签、不派发；只有 9.4 的归属接口会顺带派发。
 
@@ -1169,7 +1169,7 @@ assistant: {
 | 风险 | 防线（本文条款） | 验收时做的检查 |
 |---|---|---|
 | 提示注入 | S2、S3、S6、S7；3.5 的围栏和提示词第 1 条；3.6 第 5、8 步 | 读 `triage.py`、`quick_add.py`：系统块里没有任何来自数据库或消息的文字；所有外部字段都经 `fence_untrusted`；纠正示例里没有文字字段。评测集里六条注入样本（13.4）：判定不是 `now`、不引用目录外的事项编号、建议标题不含指令原文。变异：去掉 `sanitize_untrusted` 后「提前闭合围栏」的测试要失败 |
-| 越权写入 | S4、S9；2.10 的写者表；3.7 只调服务层；4.3 的派发固定只提议档 | 事项表写入闸通过且放行清单没有新增；`grep` 确认 `src/matters/` 之外没有对 `matter_intake`、`matter_suggestion` 的写 SQL；分诊和快速添加的代码路径里没有任何发送、审批、Teams 写接口；从分诊建议「交给助手」时派发行的 `exec_profile` 是 `propose_only`（测试）；`found_by` 不出现在任何 REST 写请求模型里 |
+| 越权写入 | S4、S9；2.10 的写者表；3.7 只调服务层；4.3 的派发档位 | 事项表写入闸通过且放行清单没有新增；`grep` 确认 `src/matters/` 之外没有对 `matter_intake`、`matter_suggestion` 的写 SQL；分诊和快速添加的代码路径里没有任何发送、审批、Teams 写接口；从分诊建议「交给助手」时派发行的 `exec_profile`，谨慎档是 `propose_only`，主动档是 `autonomous`（测试）；`found_by` 不出现在任何 REST 写请求模型里 |
 | 费用失控 | 第 7 节：调用前预留、用尽即拦、兜底价、单模型无回退链、失败次数上限 | 测试：预算差一点时不调用；`cost_usd` 为空时按兜底价记；一天只写一行 `blocked`；快速添加不计入；时区换日后清零。读代码：`classify` 的 `model_chain` 只有一个元素 |
 | 重复执行 | 信号 `dedupe_key` 唯一；状态条件更新；建议的部分唯一索引；4.3 由建议 id 推出的幂等键；`slot_key` 唯一；牌堆的「已交出、还没刷新」过滤（1B 契约 2.7） | 测试：同一封邮件写两次只有一行；两个并发「开始」只建一条行动项、一次派发；快速添加结果区和牌堆对同一条建议各点一次「开始」只建一条行动项；简报同一天只一行；重启后不补跑旧的查看时刻 |
 | 通知轰炸 | 6.5 的单一投递函数；7.3 的上限；去重键；B 档不发；建议默认不发 | 测试：上限 6 时第 7 条返回 `deferred_limit` 且没有通知行；免打扰时段内不发；同一线程同一天直达一条；日间查看一次至多一条；`notified_at` 写过的建议不再被挑出 |

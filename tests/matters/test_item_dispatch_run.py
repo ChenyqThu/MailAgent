@@ -29,7 +29,11 @@ from src.matters.run_spec import (
     PERSONA_PREFIX,
     assemble_item_spec,
 )
+from src.matters.run_steps import record_step
 from src.matters.service import MatterError
+from src.notify.center import NotifyCenter
+from src.notify.prefs import save_notification_prefs
+from src.proactive.settings import save_proactive_settings
 from src.reports.store import ReportStore
 from src.sync.async_jobs import AsyncJobRepository
 
@@ -46,6 +50,10 @@ def env(tmp_path):
         settings=settings,
         jobs=AsyncJobRepository(str(path)),
     )
+
+
+def _careful(env) -> None:
+    save_proactive_settings(env.path, {"autonomy": "careful"})
 
 
 def _mutation(key: str) -> dict[str, object]:
@@ -130,6 +138,7 @@ def test_item_spec_is_toolless_and_server_anchored(env):
 
 
 def test_item_spec_carries_the_item_full_text_and_its_contract(env):
+    _careful(env)
     public_id, item_id = _seed_item(
         env,
         description="对方法务 8/20 提了两处修改",
@@ -244,6 +253,7 @@ def test_report_needs_input_parks_the_dispatch_on_the_owner(env):
 
 
 def test_report_result_lands_a_pending_proposal_paired_with_the_dispatch(env):
+    _careful(env)
     public_id, item_id = _seed_item(env)
     dispatch, _ = _start(env, public_id, item_id)
     dispatch_id = int(dispatch["id"])
@@ -422,7 +432,8 @@ def test_autonomous_profile_accepts_its_own_proposal(env):
 
 
 def test_propose_only_profile_waits_for_the_owner(env):
-    """出厂档：交付停在 proposed，条目一个字节都不动。"""
+    """谨慎档：交付停在 proposed，条目一个字节都不动。"""
+    _careful(env)
     public_id, item_id = _seed_item(env)
     dispatch, _ = _start(env, public_id, item_id)
     dispatch_id = int(dispatch["id"])
@@ -447,3 +458,239 @@ def test_propose_only_profile_waits_for_the_owner(env):
     assert _state(env, dispatch_id) == MatterItemDispatchState.PROPOSED.value
     items = env.service.list_items(public_id)
     assert [i["status"] for i in items if int(i["id"]) == item_id] == ["open"]
+
+
+# ── 主动档：结果通知与回信草稿 ──────────────────────────────────────────────────
+
+
+def _done(env, public_id: str, item_id: int, dispatch_id: int, **extra) -> dict:
+    return env.service.report_item_dispatch(
+        public_id,
+        dispatch_id,
+        {
+            "changes": [
+                {
+                    "id": "chg_01",
+                    "kind": "action",
+                    "target": {"entity": "item", "id": item_id},
+                    "after": "done",
+                }
+            ],
+            **extra,
+        },
+    )
+
+
+def _notifications(env, state="all") -> list[dict]:
+    return NotifyCenter(str(env.path)).list(state=state).items
+
+
+def test_auto_accepted_work_sends_one_result_notification(env):
+    public_id, item_id = _seed_item(env)
+    dispatch, _ = _start(env, public_id, item_id)
+
+    result = _done(env, public_id, item_id, int(dispatch["id"]), summary="对方已回签，已标记完成。")
+
+    assert result["accepted"] is True
+    rows = _notifications(env)
+    # 只有结果这一条：没有「有新提案待审阅」。
+    assert [row["category"] for row in rows] == ["results"]
+    assert rows[0]["title"] == "NexPay 二期 · 助手处理了「回签补充协议」"
+    assert rows[0]["body"] == "对方已回签，已标记完成。"
+    assert rows[0]["payload"]["link"] == {"type": "matter", "publicId": public_id}
+
+
+def test_a_delivery_without_summary_still_says_something(env):
+    public_id, item_id = _seed_item(env)
+    dispatch, _ = _start(env, public_id, item_id)
+
+    _done(env, public_id, item_id, int(dispatch["id"]))
+
+    assert _notifications(env)[0]["body"] == "结果已经写进事项，可以在事项里撤销。"
+
+
+@pytest.mark.parametrize("delivery,expected", [("off", 0), ("system_only", 1)])
+def test_the_result_notification_follows_the_delivery_preference(env, delivery, expected):
+    save_notification_prefs(env.path, {"agentResultsDelivery": delivery})
+    public_id, item_id = _seed_item(env)
+    dispatch, _ = _start(env, public_id, item_id)
+
+    _done(env, public_id, item_id, int(dispatch["id"]), summary="好了。")
+
+    assert len(_notifications(env)) == expected
+    # 只走系统横幅的那条不占应用内未读。
+    assert _notifications(env, state="open") == []
+
+
+def test_careful_mode_sends_the_review_notification_and_no_result(env):
+    _careful(env)
+    public_id, item_id = _seed_item(env)
+    dispatch, _ = _start(env, public_id, item_id)
+
+    _done(env, public_id, item_id, int(dispatch["id"]), summary="好了。")
+
+    assert [row["category"] for row in _notifications(env)] == ["reviews"]
+
+
+def test_a_failed_auto_accept_falls_back_to_the_review_notification(env, monkeypatch):
+    public_id, item_id = _seed_item(env)
+    dispatch, _ = _start(env, public_id, item_id)
+
+    def boom(*_args, **_kwargs):
+        raise MatterError("E_VERSION_CONFLICT", "stale")
+
+    monkeypatch.setattr(env.service, "accept_update", boom)
+    result = _done(env, public_id, item_id, int(dispatch["id"]), summary="好了。")
+
+    assert result["accepted"] is False
+    assert result["state"] == MatterItemDispatchState.PROPOSED.value
+    assert [row["category"] for row in _notifications(env)] == ["reviews"]
+
+
+def _spec(env, job) -> dict:
+    return assemble_item_spec(job, settings=env.settings)
+
+
+def test_proactive_item_run_may_save_a_reply_draft_and_nothing_else(env):
+    public_id, item_id = _seed_item(env)
+    _, job = _start(env, public_id, item_id)
+
+    spec = _spec(env, job)
+
+    assert spec["toolPolicy"] == {
+        "allowedTools": [],
+        "skills": list(MATTER_FOLLOWUP_SKILLS),
+        "grantWeb": MATTER_FOLLOWUP_WEB_GRANT,
+        "grantReplyDraft": True,
+    }
+    prompt = spec["prompt"]["taskPrompt"]
+    assert "email_draft_reply" in prompt
+    assert "发不了信" in prompt
+    assert "不留占位符" in prompt
+    assert "needs_input" in prompt
+    assert "就在 summary 里写明" in prompt
+    # 两段旧说法都不能留着，否则提示词自相矛盾。
+    assert "没有任何写工具" not in prompt
+    assert "存不了草稿" not in prompt
+    assert "不直接改动任何东西" not in prompt
+
+
+def _careful_autonomous(env):
+    _careful(env)
+    return {"profile": "autonomous"}
+
+
+def _picked_propose_only(_env):
+    return {"profile": "propose_only"}
+
+
+def _computer_use_draft(_env):
+    return {
+        "computer_use_draft": {"allowed_apps": ["Safari"], "allowed_domains": ["example.test"]}
+    }
+
+
+@pytest.mark.parametrize(
+    "setup", [_careful_autonomous, _picked_propose_only, _computer_use_draft]
+)
+def test_no_reply_draft_grant_outside_the_proactive_autonomous_run(env, setup):
+    kwargs = setup(env)
+    public_id, item_id = _seed_item(env)
+    _, job = _start(env, public_id, item_id, **kwargs)
+
+    spec = _spec(env, job)
+
+    assert "grantReplyDraft" not in spec["toolPolicy"]
+    assert "email_draft_reply" not in spec["prompt"]["taskPrompt"]
+    assert "没有任何写工具" in spec["prompt"]["taskPrompt"]
+
+
+def test_the_reply_draft_grant_is_frozen_at_dispatch(env):
+    """改设置不影响已经派出去的任务，两个方向都是。"""
+    public_id, item_id = _seed_item(env)
+    _, job = _start(env, public_id, item_id)
+    _careful(env)
+    assert _spec(env, job)["toolPolicy"]["grantReplyDraft"] is True
+
+    other = env.service.create_item(
+        public_id,
+        {"kind": "action", "title": "另一条"},
+        expected_version=env.service.get_matter(public_id)["matter"]["version"],
+        **_mutation("i2"),
+    )["item"]
+    env.service.fail_dispatch(int(job.params["dispatch_id"]), code="E_AGENT")
+    _, careful_job = _start(env, public_id, int(other["id"]), key="d2", profile="autonomous")
+    save_proactive_settings(env.path, {"autonomy": "proactive"})
+    assert "grantReplyDraft" not in _spec(env, careful_job)["toolPolicy"]
+
+
+def test_the_frozen_grant_survives_a_second_round(env):
+    public_id, item_id = _seed_item(env)
+    dispatch, _ = _start(env, public_id, item_id)
+    dispatch_id = int(dispatch["id"])
+    env.service.deliver_dispatch(dispatch_id, question={"question": "回给谁？"})
+    _careful(env)
+    env.service.answer_dispatch(public_id, dispatch_id, text="回给对方法务", **_mutation("a1"))
+    second = _claim(env)
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=second.job_id) == "started"
+
+    assert _spec(env, second)["toolPolicy"]["grantReplyDraft"] is True
+
+
+@pytest.mark.parametrize("value", [None, "careful", "PROACTIVE", True, 1])
+def test_a_missing_or_unknown_frozen_autonomy_grants_nothing(env, value):
+    """老派发的事件里没有这个字段；字段不是逐字的 proactive 也一样不放行。"""
+    public_id, item_id = _seed_item(env)
+    _, job = _start(env, public_id, item_id)
+    with sqlite3.connect(str(env.path)) as conn:
+        conn.execute(
+            "UPDATE matter_event SET payload_json = json_remove(payload_json, '$.autonomy') "
+            "WHERE kind='item_dispatched'"
+        )
+        if value is not None:
+            conn.execute(
+                "UPDATE matter_event SET payload_json = json_set(payload_json, '$.autonomy', ?) "
+                "WHERE kind='item_dispatched'",
+                (value,),
+            )
+
+    spec = _spec(env, job)
+
+    assert "grantReplyDraft" not in spec["toolPolicy"]
+    assert "没有任何写工具" in spec["prompt"]["taskPrompt"]
+
+
+def _interrupted_draft(env, public_id, item_id) -> str:
+    """上一轮存草稿时断了，继续之后那一轮的提示词。"""
+    dispatch, job = _start(env, public_id, item_id)
+    dispatch_id = int(dispatch["id"])
+    record_step(
+        env.service,
+        public_id,
+        dispatch_id,
+        {
+            "job_id": job.job_id,
+            "phase": "start",
+            "call_id": "c1",
+            "tool_name": "email_draft_reply",
+        },
+    )
+    env.service.fail_dispatch(dispatch_id, code="E_GATEWAY_DOWN")
+    with pytest.raises(MatterError) as refused:
+        env.service.resume_dispatch(public_id, dispatch_id, **_mutation("r0"))
+    # 可能已经存过一份：不确认就不能直接接着跑。
+    assert refused.value.code == "E_INVALID_STATE"
+    env.service.resume_dispatch(public_id, dispatch_id, acknowledge_unknown=True, **_mutation("r1"))
+    second = _claim(env)
+    assert env.service.mark_dispatch_started(dispatch_id, async_job_id=second.job_id) == "started"
+    return _spec(env, second)["prompt"]["taskPrompt"]
+
+
+def test_an_interrupted_draft_is_checked_before_being_saved_again(env, monkeypatch):
+    monkeypatch.setattr("src.matters.run_steps.safe_publish", lambda *a, **k: None)
+    public_id, item_id = _seed_item(env)
+
+    prompt = _interrupted_draft(env, public_id, item_id)
+
+    assert "上一轮还有 1 次资料库追加、存回信草稿或电脑操作开始了但没有确认结果" in prompt
+    assert "查草稿箱里有没有这封回信的草稿" in prompt

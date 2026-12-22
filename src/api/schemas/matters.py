@@ -149,7 +149,7 @@ class MatterItemDispatchRequest(StrictModel):
     """把一条行动项派给执行器（task 08-25 批次 3）。
 
     两个字段都可缺省：`executor_id` 缺省 = 内建跟进 Agent；`profile` 缺省 = 取 item 的
-    `exec_profile`，仍缺省 = 出厂档 `propose_only`。
+    `exec_profile`，仍缺省 = 按自主档位（主动 `autonomous`，谨慎 `propose_only`）。
     🔴 值域（执行器存不存在 / 启没启用、执行档词表）由 service 单判 —— 在 DTO 里再抄一份
     枚举就是又一份会漂的手抄清单（PATCH 白名单那个 bug 的病根）。
     """

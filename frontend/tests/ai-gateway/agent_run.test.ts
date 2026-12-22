@@ -3205,6 +3205,112 @@ describe('matter_item_run — the 行动项 dispatch venue (L4 批次3)', () => 
     expect(tampered[0].sort()).toEqual(clean[0].sort())
   })
 
+  const DRAFT_GRANT = { ...MATTER_FOLLOWUP_TOOL_POLICY, grantReplyDraft: true }
+
+  async function faceOf(spec: AgentRunSpec): Promise<string[]> {
+    const seen: string[][] = []
+    await runHeadlessAgent(
+      itemCfg(seen),
+      { jobId: 7, spec, sessionId: null },
+      new AbortController().signal
+    )
+    return seen[0].sort()
+  }
+
+  test('主动档：运行说明带 grantReplyDraft 时只多一个 email_draft_reply', async () => {
+    const plain = await faceOf(makeItemRunSpec())
+    const granted = await faceOf(
+      makeItemRunSpec({ toolPolicy: DRAFT_GRANT as unknown as AgentRunSpec['toolPolicy'] })
+    )
+    expect(plain).not.toContain('email_draft_reply')
+    expect(granted.filter((name) => !plain.includes(name))).toEqual(['email_draft_reply'])
+    expect(plain.filter((name) => !granted.includes(name))).toEqual([])
+  })
+
+  test('授权再加满其他授权和 allowedTools，也只多那一个写工具', async () => {
+    const face = await faceOf(
+      makeItemRunSpec({
+        toolPolicy: {
+          ...DRAFT_GRANT,
+          allowedTools: [...CATALOG_WRITE_CAPABLE_NAMES],
+          grantExec: true,
+          grantWeb: 'open',
+          grantConnectors: { notion: 'update' }
+        } as unknown as AgentRunSpec['toolPolicy']
+      })
+    )
+    expect([...CATALOG_WRITE_CAPABLE_NAMES].filter((name) => face.includes(name))).toEqual([
+      'email_draft_reply'
+    ])
+  })
+
+  test.each([['true'], [1], [null], ['proactive'], [{}], [false]])(
+    'grantReplyDraft 不是字面 true（%j）→ 不放行',
+    async (value) => {
+      const spec = makeItemRunSpec({
+        toolPolicy: {
+          ...MATTER_FOLLOWUP_TOOL_POLICY,
+          grantReplyDraft: value
+        } as unknown as AgentRunSpec['toolPolicy']
+      })
+      expect(agentRunContextFromSpec(spec).modeGrants).not.toHaveProperty('matterItemReplyDraft')
+      expect(await faceOf(spec)).not.toContain('email_draft_reply')
+    }
+  )
+
+  test('跟进运行、自定义助手、锚点残缺的行动项运行：带了这个键也拿不到', async () => {
+    const policy = DRAFT_GRANT as unknown as AgentRunSpec['toolPolicy']
+    for (const spec of [
+      makeMatterSpec({ toolPolicy: policy }),
+      makeSpec({ toolPolicy: policy }),
+      makeItemRunSpec({
+        toolPolicy: policy,
+        matterItem: { matterId: 42 } as unknown as AgentRunSpec['matterItem']
+      })
+    ]) {
+      expect(agentRunContextFromSpec(spec).modeGrants).not.toHaveProperty('matterItemReplyDraft')
+    }
+    expect(await faceOf(makeMatterSpec({ toolPolicy: policy }))).not.toContain('email_draft_reply')
+  })
+
+  test('跟进运行的腰带不看这个授权：语境里硬塞进去也不放行', () => {
+    const donor = tool({ description: 'd', inputSchema: z.object({}), execute: async () => ({}) })
+    const base: AiGatewayConfig = {
+      port: 0,
+      baseUrl: 'https://crs.example/api',
+      apiKey: 'sk-test',
+      model: 'claude-sonnet-4-6',
+      buildTools: () => ({
+        email_draft_reply: donor,
+        email_draft_compose: donor,
+        email_draft_update: donor,
+        email_flag: donor,
+        email_prepare_send: donor,
+        email_list_filter: donor
+      })
+    }
+    const modeGrants = { matterItemReplyDraft: true as const }
+    const followUp = wrapCfgForAgentRun(base, {
+      agentId: 'matter:MAT-000042',
+      allowedTools: [],
+      modeGrants,
+      matterRun: { matterId: 42, publicId: 'MAT-000042', runId: 7 }
+    }).buildTools!([], undefined, 'matter_followup')
+    expect(Object.keys(followUp)).toEqual(['email_list_filter'])
+    const itemFace = (grants: typeof modeGrants | undefined): string[] =>
+      Object.keys(
+        wrapCfgForAgentRun(base, {
+          agentId: 'matter_item:MAT-000042:9',
+          allowedTools: [],
+          modeGrants: grants,
+          matterItemRun: { matterId: 42, publicId: 'MAT-000042', itemId: 9, dispatchId: 3 }
+        }).buildTools!([], undefined, 'matter_followup')
+      ).sort()
+    expect(itemFace(modeGrants)).toEqual(['email_draft_reply', 'email_list_filter'])
+    // 底层没按语境过滤时，行动项的腰带自己也要挡住没有授权的那一轮。
+    expect(itemFace(undefined)).toEqual(['email_list_filter'])
+  })
+
   test('the item belt and the follow-up belt do not leak into each other', () => {
     const donor = tool({ description: 'd', inputSchema: z.object({}), execute: async () => ({}) })
     const base: AiGatewayConfig = {

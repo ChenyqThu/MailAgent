@@ -95,6 +95,8 @@ class ProactiveSettingsDto(BaseModel):
     catch_up_after_min: int
     #: 两个全局快捷键的总开关
     global_shortcuts_enabled: bool
+    #: 能撤回的事先问还是直接做：careful、proactive 之一
+    autonomy: str
 
 
 class BriefCountsDto(BaseModel):

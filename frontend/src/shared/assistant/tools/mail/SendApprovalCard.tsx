@@ -2,8 +2,8 @@
 //
 // The final human gate before a REAL outbound send. While the approval is pending it shows the
 // full draft — To / CC / BCC / Subject / Body — ALL editable, plus safety warnings (external /
-// personal recipients, sensitive terms) and an approval-expiry countdown. "允许发送" sends as
-// shown; editing any field then "允许发送" = "修改后继续" (the edit rides the 04a resolve
+// personal recipients, sensitive terms) and, in its last minutes, an expiry countdown. "允许发送"
+// sends as shown; editing any field then "允许发送" = "修改后继续" (the edit rides the 04a resolve
 // side-channel so the gateway re-computes the content hash over the edited payload while the
 // ai@6 history input — hence the signed approval — stays valid). "取消" rejects. An approved
 // send waits in the same 10 s queue as the composer: the card counts down with 撤销, and undo puts
@@ -37,6 +37,7 @@ import {
   type CardPill
 } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { ApprovalExpiry } from '../ApprovalExpiry'
 import { useChatComposerControls } from '../../components/composerControlsContext'
 import { ruleDecisionOf } from '../../rules/decision'
 import { mergeRecipients } from '../../rules/recipients'
@@ -50,12 +51,7 @@ import {
   type ReleasedBy,
   type SystemCancelReason
 } from '../../rules/taskGrant'
-import { useGrantable } from '../../rules/useGrantable'
-
-/** Mirrors the domain ApprovalGuard DEFAULT_APPROVAL_TTL_MS (5 min). The domain expiry is the
- *  authoritative gate; this client-side countdown (from when the card mounted ≈ when the
- *  approval was registered) is an approximate urgency signal only. */
-const SEND_APPROVAL_TTL_MS = 5 * 60 * 1000
+import { useSendApprovalGate } from '../../rules/useSendApprovalGate'
 
 function propsOf(args: unknown, result: unknown): SendApprovalCardProps {
   const payload = buildToolA2UIPayload('email_prepare_send', { args, result })
@@ -124,7 +120,7 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const [body, setBody] = useState(data.bodyMarkdown)
 
   // 「本任务内」：只在 Gateway 说能设时才显示勾选框；勾了就在批准之前登记意图。
-  const grantable = useGrantable(toolCallId, phase === 'pending')
+  const { grantable, remainingMs } = useSendApprovalGate(toolCallId, phase === 'pending')
   const [grantChecked, setGrantChecked] = useState(false)
   const [intentRejected, setIntentRejected] = useState(false)
 
@@ -152,18 +148,6 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
       setter(v)
     }
 
-  // Approximate expiry countdown (domain guard is the real enforcement).
-  const [remainingMs, setRemainingMs] = useState(SEND_APPROVAL_TTL_MS)
-  useEffect(() => {
-    if (phase !== 'pending') return
-    const mountedAt = Date.now()
-    const tick = (): void =>
-      setRemainingMs(Math.max(0, SEND_APPROVAL_TTL_MS - (Date.now() - mountedAt)))
-    tick()
-    const id = setInterval(tick, 1000)
-    return () => clearInterval(id)
-  }, [phase])
-
   const curTo = parseRecipients(toText)
   const curCc = parseRecipients(ccText)
   const curBcc = parseRecipients(bccText)
@@ -174,7 +158,7 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   )
   const sensitive = useMemo(() => detectSensitiveTerms({ subject, body }), [subject, body])
 
-  const expired = remainingMs <= 0
+  const expired = remainingMs !== null && remainingMs <= 0
   const noRecipients = curTo.length === 0
 
   const onApprove = async (): Promise<void> => {
@@ -296,7 +280,10 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           )}
 
           <div className="flex items-center justify-between pt-0.5">
-            <CountdownPill remainingMs={remainingMs} expired={expired} />
+            <ApprovalExpiry
+              remainingMs={remainingMs}
+              expiredText={t('chat.sendApprovalCard.expired')}
+            />
             {noRecipients && (
               <span className="text-meta text-fail">{t('chat.sendApprovalCard.noRecipients')}</span>
             )}
@@ -587,25 +574,5 @@ function SendWarnings({
         </div>
       )}
     </div>
-  )
-}
-
-function CountdownPill({
-  remainingMs,
-  expired
-}: {
-  remainingMs: number
-  expired: boolean
-}): React.JSX.Element {
-  const { t } = useTranslation()
-  if (expired)
-    return <span className="text-meta text-fail">{t('chat.sendApprovalCard.expired')}</span>
-  const total = Math.ceil(remainingMs / 1000)
-  const mm = Math.floor(total / 60)
-  const ss = String(total % 60).padStart(2, '0')
-  return (
-    <span className="text-meta text-ink-fg-3">
-      {t('chat.sendApprovalCard.countdown', { time: `${mm}:${ss}` })}
-    </span>
   )
 }

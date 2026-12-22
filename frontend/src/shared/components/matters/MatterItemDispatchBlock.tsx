@@ -21,6 +21,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, ChevronDown, ChevronRight, Loader2, MessageSquare, Send, X } from 'lucide-react'
 
+import { getProactiveSettings } from '@shared/api/assistant'
 import type {
   MatterItem,
   MatterItemDispatch,
@@ -51,7 +52,7 @@ import { toastMatterFailure } from './matterWriteErrorText'
 import { DISPATCH_CANCEL_SCOPE, useCancelDispatch } from './useCancelDispatch'
 
 const BUILTIN_EXECUTOR = 'matter_followup'
-const DEFAULT_PROFILE: MatterItemExecProfile = 'propose_only'
+const SETTINGS_STALE_MS = 30_000
 
 /** 执行器的显示名。执行器列表里已经没有的（停用或删掉的自定义 Agent）用通用说法，不露编号。 */
 function executorLabel(
@@ -143,7 +144,16 @@ export function MatterItemDispatchBlock({
   // 刚跑完的一轮在快照里还在：标记要把「完成」演完再回到休息，所以没有徽标时也画
   const runEntry = latest ? runSteps.get(latest.id) : undefined
   const markDispatch = headline ?? (runEntry && latest ? latest : null)
-  const profile = item.exec_profile ?? DEFAULT_PROFILE
+  // 没选过档的行动项按「主动 / 谨慎」设置定档，和服务端派发时的取法一致。
+  const settings = useQuery({
+    queryKey: qk.assistant.settings(),
+    queryFn: getProactiveSettings,
+    staleTime: SETTINGS_STALE_MS,
+    enabled: launcherOpen && !item.exec_profile
+  })
+  const profile =
+    item.exec_profile ??
+    (settings.data && (settings.data.autonomy === 'proactive' ? 'autonomous' : 'propose_only'))
   const pending = action.isPending || busy
   const deps = useItemDeps(matterId).data ?? NO_DEPS
   const blockers = blockersOf(deps, item.id)
@@ -349,7 +359,8 @@ function DispatchLauncher({
   open: boolean
   agents: readonly ReportAgentConfig[]
   executorId: string
-  profile: MatterItemExecProfile
+  /** 没选过档、设置又还没读到时是 undefined：只说「按助手设置」，不猜是哪一档。 */
+  profile: MatterItemExecProfile | undefined
   pending: boolean
   /** 已完成 / 已取消的行动项不给派发入口（服务端也会拒）。 */
   canDispatch: boolean
@@ -410,14 +421,16 @@ function DispatchLauncher({
       </Select>
 
       <Select
-        value={profile}
+        value={profile ?? ''}
         onValueChange={(next) => onProfileChange(next as MatterItemExecProfile)}
       >
         <SelectTrigger
           aria-label={t('matters.dispatch.profile')}
           className={cn('h-7 w-auto min-w-[9rem] gap-1', microCls)}
         >
-          {t(`matters.dispatch.profiles.${profile}`)}
+          {profile
+            ? t(`matters.dispatch.profiles.${profile}`)
+            : t('matters.dispatch.profileFromSettings')}
         </SelectTrigger>
         <SelectContent>
           {/* 🔴 词表里有三档，这里只渲染两档：`edit_with_approval` 在提案制引擎里与

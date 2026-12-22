@@ -50,9 +50,12 @@ function mockProps(over: Partial<ToolCallMessagePartProps>): ToolCallMessagePart
 }
 
 let fetchMock: ReturnType<typeof vi.fn>
+/** Gateway 报的剩余有效期；undefined = 回答里没有这一项。 */
+let expiresInMs: number | undefined
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/?aiGatewayPort=8765')
+  expiresInMs = undefined
   fetchMock = vi.fn(
     async () =>
       new Response(
@@ -66,7 +69,7 @@ beforeEach(() => {
   // 「本任务内」的只读查询在卡片挂载时就发出，不属于下面对审批请求的计数。
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
     String(url).includes('/approval/grant-intent') && init?.method === undefined
-      ? Promise.resolve(Response.json({ grantable: false }))
+      ? Promise.resolve(Response.json({ grantable: false, expiresInMs }))
       : (fetchMock as unknown as typeof fetch)(url, init)
   )
 })
@@ -77,7 +80,7 @@ afterEach(() => {
 })
 
 describe('SendApprovalCard — pending (approval-requested)', () => {
-  test('renders editable To/Subject/Body + 允许发送/拒绝 + expiry countdown', () => {
+  test('renders editable To/Subject/Body + 允许发送/拒绝', () => {
     render(<SendApprovalCard {...mockProps({})} />)
     expect((screen.getByLabelText('收件人') as HTMLInputElement).value).toBe(
       'colleague@example-corp.test'
@@ -86,7 +89,51 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
     expect((screen.getByLabelText('正文') as HTMLTextAreaElement).value).toContain('单价 1280')
     expect(screen.getByText('批准并发送')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
-    expect(screen.getByText(/后过期/)).toBeTruthy()
+  })
+
+  const approveButton = (): HTMLButtonElement =>
+    screen.getByText('批准并发送').closest('button') as HTMLButtonElement
+
+  /** 卡片挂载并收到 Gateway 的回答之后，再过 ms 毫秒。 */
+  async function afterMount(ms: number): Promise<void> {
+    render(<SendApprovalCard {...mockProps({})} />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  describe('到期时间', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    test('离到期还早：不倒数，过了 5 分钟照样能批准；最后 5 分钟才倒数，到点后不能批准', async () => {
+      expiresInMs = 2 * 60 * 60 * 1000
+      await afterMount(10 * 60 * 1000)
+      expect(screen.queryByText(/后过期/)).toBeNull()
+      expect(approveButton().disabled).toBe(false)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(106 * 60 * 1000)
+      })
+      expect(screen.getByText('4:00 后过期')).toBeTruthy()
+      expect(approveButton().disabled).toBe(false)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4 * 60 * 1000)
+      })
+      expect(screen.getByText(/批准已过期，邮件没有发出/)).toBeTruthy()
+      expect(approveButton().disabled).toBe(true)
+    })
+
+    test('到期时间问不到：不倒数，也不拦批准', async () => {
+      await afterMount(3 * 60 * 60 * 1000)
+      expect(screen.queryByText(/过期/)).toBeNull()
+      expect(approveButton().disabled).toBe(false)
+    })
   })
 
   test('external / personal recipient → warning shown', () => {

@@ -63,7 +63,7 @@
 | 模式 | 注册的类别 |
 |---|---|
 | `manual_chat` | 全部（`:527`） |
-| `matter_followup` | 只读类；`artifact` 类只认点名的三个；网页类按服务端规格（`:541-547`）。另有电脑操作的草稿授权（`tools/policyEval.ts:257-259`） |
+| `matter_followup` | 只读类；`artifact` 类只认点名的三个；网页类按服务端规格（`:541-547`）。另有电脑操作的草稿授权，和主动档行动项运行的 `email_draft_reply`（`tools/policyEval.ts` 的 `evaluateToolAllowedInContext`） |
 | `contact_governance` | 只读类；`artifact` 类只认三个提议工具（`:559-564`） |
 | `untrusted_trigger`、`cron_headless` | 读、本域写、`artifact`（`:565`）；`exec`、网页、连接器写按每个助手的授权（`:575-586`）；电脑操作按助手授权（`tools/policyEval.ts:260-262`）；`capability_change` 和 `outbound` 永远不给（`:587-588`） |
 | `im_chat` | 读、本域写、`artifact`；连接器写；网页按场地开关；其余不给（`:570-574`） |
@@ -107,6 +107,7 @@
 | 助手的网页授权、连接器授权 | 无界面运行 | `auto_whitelist` | `tools/policyEval.ts:12-23`、`:31-54` | 不映射 |
 | 自定义助手的电脑操作授权，含 `allow_submit` | `untrusted_trigger`、`cron_headless` | `auto_scope_grant` | `tools/computer_use.ts:782-803`；`src/agents/trigger.py:170`、`:766-771` | 「在网页上提交」只能被「不做」「先问我」收紧；见第 16 节 Q14 和交回里的安全问题 |
 | 行动项运行的电脑操作草稿授权 | `matter_followup`，只能停在提交前 | `auto_scope_grant` | `tools/computer_use.ts:766-780` | 停在提交前不算「提交」，不映射 |
+| 主动档（设置 `autonomy`） | 自定义助手的无界面运行，只有 `email_flag`、`email_archive`、`email_pin`、`email_resync`、`email_draft_reply`，且在这个助手的可用工具里；行动项运行只有 `email_draft_reply` | `auto_autonomy` | `src/agent_config/policy.py` 的 `AUTONOMY_UNATTENDED_TOOLS`；`tools/write.ts` | 不涉及对外动作，不映射 |
 | 审批卡上「记住」勾选 | 只限手动对话，写每工具档位为「自动」 | — | `assistant/PendingApprovalPanel.tsx:30-34` | 发送不能这样记住；阶段 4 的「以后这类……」是另一个入口，不取代它 |
 | 群聊法官和点名调用 | 群工具 | `auto_judge_scope`、`auto_user_requested_verified` | `tools/types.ts:87-92` | 不映射 |
 

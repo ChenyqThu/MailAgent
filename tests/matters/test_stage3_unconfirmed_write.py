@@ -61,7 +61,11 @@ def env(tmp_path, monkeypatch):
     )
     dispatch_id = int(
         service.dispatch_item(
-            pid, int(item["item"]["id"]), idempotency_key="d", source="desktop_ui"
+            pid,
+            int(item["item"]["id"]),
+            profile="propose_only",
+            idempotency_key="d",
+            source="desktop_ui",
         )["dispatch"]["id"]
     )
     with TestClient(app) as client:

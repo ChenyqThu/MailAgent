@@ -519,3 +519,115 @@ def test_tool_options_consistent_with_tool_catalog():
     assert dict(HEADLESS_TOOL_OPTIONS) == expected
     # 默认安全集成员必须都在 headless 地板内。
     assert set(DEFAULT_CUSTOM_AGENT_ALLOWED_TOOLS) <= set(expected)
+
+
+# ── 主动档：五个邮件写工具无人值守直接执行 ───────────────────────────────────────────
+
+AUTONOMY_TOOLS = ("email_flag", "email_archive", "email_pin", "email_resync", "email_draft_reply")
+
+
+def _evaluate(client, tool, *, agent="dms", mode="untrusted_trigger", capability="domain_write"):
+    body = {"capability": capability, "action": {"tool": tool}, "agentId": agent}
+    if mode is not None:
+        body["contextMode"] = mode
+    return client.post("/api/agent/policy/evaluate", json=body).json()["data"]
+
+
+def _set_autonomy(store, value):
+    from src.proactive.settings import save_proactive_settings
+
+    save_proactive_settings(store.db_path, {"autonomy": value})
+
+
+ALLOW = {"decision": "auto_allow", "rule_id": None}
+ASK = {"decision": "ask", "rule_id": None}
+
+
+@pytest.mark.parametrize("mode", ["untrusted_trigger", "cron_headless"])
+@pytest.mark.parametrize("tool", AUTONOMY_TOOLS)
+def test_proactive_runs_the_five_email_writes_without_a_card(
+    client, fresh_agent_cfg, custom_agent_env, tool, mode
+):
+    assert _evaluate(client, tool, mode=mode) == ALLOW
+    _set_autonomy(custom_agent_env, "careful")
+    assert _evaluate(client, tool, mode=mode) == ASK
+
+
+def test_every_other_write_still_asks_even_when_the_agent_may_use_it(
+    client, fresh_agent_cfg, custom_agent_env
+):
+    """把无人值守能勾的写工具全勾上：除了那五个，一个都不放行；发送、执行命令也不放行。"""
+    from src.api.routers.agent_runs import HEADLESS_TOOL_OPTIONS
+
+    writes = [name for name, cls in HEADLESS_TOOL_OPTIONS if cls == "domain_write"]
+    others = [
+        *(name for name in writes if name not in AUTONOMY_TOOLS),
+        "email_prepare_send", "teams_send_message", "run_command", "file_write",
+        "computer_use_run", "skill_install", "feedback_submit", "call_agent",
+    ]
+    assert {"calendar_event_delete", "calendar_event_reschedule", "calendar_event_rsvp"} <= set(others)
+    custom_agent_env.update_agent("dms", {"tool_policy_json": json.dumps(
+        {"v": 1, "allowed_tools": [*AUTONOMY_TOOLS, *others]})})
+
+    allowed = {t for t in (*AUTONOMY_TOOLS, *others) if _evaluate(client, t) == ALLOW}
+
+    assert allowed == set(AUTONOMY_TOOLS)
+
+
+@pytest.mark.parametrize("capability", ["exec", "web", "file_read", "file_write"])
+def test_the_autonomy_channel_only_answers_domain_write(
+    client, fresh_agent_cfg, custom_agent_env, capability
+):
+    assert _evaluate(client, "email_flag", capability=capability) == ASK
+
+
+def test_a_tool_the_agent_may_not_use_still_asks(client, fresh_agent_cfg, custom_agent_env):
+    custom_agent_env.update_agent("dms", {"tool_policy_json": json.dumps(
+        {"v": 1, "allowed_tools": ["email_flag"]})})
+    assert _evaluate(client, "email_flag") == ALLOW
+    assert _evaluate(client, "email_archive") == ASK
+    custom_agent_env.update_agent(
+        "dms", {"tool_policy_json": json.dumps({"v": 1, "allowed_tools": []})})
+    assert _evaluate(client, "email_flag") == ASK
+
+
+@pytest.mark.parametrize("mode", ["manual_chat", "im_chat", "nonsense", None])
+def test_only_a_stated_unattended_mode_gets_the_autonomy_channel(
+    client, fresh_agent_cfg, custom_agent_env, mode
+):
+    assert _evaluate(client, "email_flag", mode=mode) == ASK
+
+
+@pytest.mark.parametrize("agent", ["ghost", "daily", ""])
+def test_a_missing_or_non_custom_agent_still_asks(client, fresh_agent_cfg, custom_agent_env, agent):
+    assert _evaluate(client, "email_flag", agent=agent)["decision"] == "ask"
+
+
+def test_a_disabled_agent_a_broken_policy_and_the_feature_off_still_ask(
+    client, fresh_agent_cfg, custom_agent_env, monkeypatch
+):
+    import src.api.routers.agent as agent_router
+
+    custom_agent_env.update_agent("nightly", {"enabled": False})
+    assert _evaluate(client, "email_flag", agent="nightly", mode="cron_headless") == ASK
+    custom_agent_env.update_agent("sched", {"tool_policy_json": "{not json"})
+    assert _evaluate(client, "email_flag", agent="sched", mode="cron_headless") == ASK
+    monkeypatch.setattr(agent_router, "_custom_agents_enabled", lambda: False)
+    assert _evaluate(client, "email_flag") == ASK
+
+
+def test_unreadable_autonomy_setting_still_asks(client, fresh_agent_cfg, custom_agent_env):
+    import sqlite3
+
+    _set_autonomy(custom_agent_env, "proactive")
+    with sqlite3.connect(custom_agent_env.db_path) as conn:
+        conn.execute("UPDATE sync_state SET value='{broken' WHERE key='assistant.proactive.v1'")
+    assert _evaluate(client, "email_flag") == ASK
+
+
+def test_an_owner_rule_hit_keeps_its_rule_id(client, fresh_agent_cfg, custom_agent_env):
+    """两种免卡在审计里要分得开：命中规则的带规则编号，主动档放行的没有。"""
+    rule = _create(client, {"capability": "domain_write", "matcher": {"v": 1, "tool": "email_flag"},
+                            "agentId": "dms"}).json()["data"]
+    assert _evaluate(client, "email_flag") == {"decision": "auto_allow", "rule_id": rule["id"]}
+    assert _evaluate(client, "email_pin") == ALLOW

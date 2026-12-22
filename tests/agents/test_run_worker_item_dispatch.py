@@ -45,7 +45,11 @@ def env(tmp_path):
 
 def _dispatch_and_claim(repo, service, public_id, item_id, key="d1"):
     dispatch = service.dispatch_item(
-        public_id, item_id, idempotency_key=key, source="desktop_ui"
+        public_id,
+        item_id,
+        profile="propose_only",
+        idempotency_key=key,
+        source="desktop_ui",
     )["dispatch"]
     job = repo.claim_next(types=repo.AGENT_JOB_TYPES)
     assert job is not None and job.job_type == "matter_item_run"

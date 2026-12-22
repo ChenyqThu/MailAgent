@@ -29,7 +29,7 @@
         "budgetTaskNoLimit": "Blocked: this task has reached its limit.",
         "budgetDailyPast": "Blocked: the day's task budget was used up when this round stopped. It can continue now.",
         "timeout": "This round ran past 30 minutes and was cut off.",
-        "unknown": "This round was interrupted while working in the library or another app, so changes may already have been made. Open the record to check first.",
+        "unknown": "This round was interrupted while working in the library, saving a reply draft or using another app, so changes may already have been made. Open the record to check first.",
         "neverStarted": "This round did not start: {reason}.",
         "reason": {
           "budgetTask": "the task reached its cost limit",

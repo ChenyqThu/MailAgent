@@ -317,6 +317,10 @@ export function agentRunContextFromSpec(spec: AgentRunSpec, jobId?: number): Age
       ...(connectors !== undefined ? { connectors } : {}),
       ...(connectorTools !== undefined ? { connectorTools } : {}),
       ...(matterItemComputerUse !== undefined ? { matterItemComputerUse } : {}),
+      // 只认字面 true，且只给锚点齐全的行动项运行：跟进运行的说明里就算带了这个键也没用。
+      ...(matterItemRun !== undefined && toolPolicy?.grantReplyDraft === true
+        ? { matterItemReplyDraft: true as const }
+        : {}),
       ...(customAgentComputerUse !== undefined ? { customAgentComputerUse } : {})
     },
     // S6 W1 — carry the run's jobId so a paused approval freezes it into the stash for the
@@ -699,7 +703,8 @@ export function wrapCfgForAgentRun(
             name === MATTER_ITEM_REPORT_TOOL ||
             name === LIBRARY_RUN_APPEND_TOOL ||
             matterRunAdmitsWeb(name, cls, webFace) ||
-            (name === 'computer_use_run' && isMatterItemComputerUseEnabled(ctx.modeGrants))
+            (name === 'computer_use_run' && isMatterItemComputerUseEnabled(ctx.modeGrants)) ||
+            (name === 'email_draft_reply' && ctx.modeGrants?.matterItemReplyDraft === true)
           )
             out[name] = t
           continue

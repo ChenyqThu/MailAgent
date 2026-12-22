@@ -158,6 +158,7 @@ describe('GET /api/ai/approval/pending — L4 批次2 edit/remember facts', () =
       baseCfg({
         approvalStash: stash,
         peekApprovalRecord: () => ({
+          expiresAt: Date.now() + 60_000,
           input: { internal_id: 5, body_markdown: 'draft body' },
           editableFields: ['body_markdown', 'to']
         })
@@ -187,6 +188,7 @@ describe('GET /api/ai/approval/pending — L4 批次2 edit/remember facts', () =
       baseCfg({
         approvalStash: stash,
         peekApprovalRecord: () => ({
+          expiresAt: Date.now() + 60_000,
           input: { body_markdown: 'EDITED body' },
           editableFields: ['body_markdown']
         })
@@ -219,7 +221,11 @@ describe('GET /api/ai/approval/pending — L4 批次2 edit/remember facts', () =
     const h = await start(
       baseCfg({
         approvalStash: stash,
-        peekApprovalRecord: () => ({ input: { a: 1 }, editableFields: ['a'] })
+        peekApprovalRecord: () => ({
+          input: { a: 1 },
+          editableFields: ['a'],
+          expiresAt: Date.now() + 60_000
+        })
       })
     )
     const token = seedStash(stash, 34)

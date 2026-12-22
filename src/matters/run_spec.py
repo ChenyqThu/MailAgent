@@ -204,6 +204,15 @@ _RUN_ACTION_CLAUSES: dict[str, str] = {
 }
 
 
+#: 主动档的行动项运行用的那一份：能存回信草稿，其余写入仍然没有。
+_RUN_METHODOLOGY_REPLY_DRAFT = _RUN_METHODOLOGY.replace(
+    "- 你没有任何写工具：起草的跟进邮件只是提案里的文本、不会被发送，"
+    "所有变更都要 owner 审阅接受后才落地——接受之前不要把它们说成已发生。",
+    "- 你唯一能写的是回信草稿：它存进草稿箱，不会被发送，发不发由 owner 决定。"
+    "其余变更写进 changes，由系统写进这条行动项。没做过的事不要说成已发生。",
+)
+
+
 def _run_actions_section(schedule_json: Any) -> str:
     """把 owner 勾的「跟进时执行」翻成任务契约的一段。未配过 = 默认前两项。"""
     from .triggers import parse_run_actions
@@ -499,6 +508,26 @@ _ITEM_TASK_CONTRACT = """【任务契约】
 - 拿到结果后，用 plan_update 把这几步标成 done，并在各自的 note 里写下结论。某个子任务 ok 为 false 时，自己接着查，或把那一步标成 blocked 并写原因。"""
 
 
+_ITEM_READ_ONLY_CLAUSE = (
+    "但**没有任何写工具**——发不了信、存不了草稿、改不了事项与行动项。"
+    "一切改动都只能写进 changes，由 owner 审阅接受后才生效。没做过的事不要声称做过。"
+)
+_ITEM_REPLY_DRAFT_CLAUSE = (
+    "写工具只有一个 email_draft_reply，用来存回信草稿。发不了信，也不能直接改事项与行动项；"
+    "这类改动写进 changes，交付后系统会直接写进这条行动项，owner 可以撤销，所以只写有依据的。"
+    "没做过的事不要声称做过。\n"
+    "- 这条行动项需要回一封邮件时，直接用 email_draft_reply 把回信草稿存好，不会有人先确认："
+    "正文要完整到 owner 看一眼就能发，不留占位符、待填空格或备选写法；"
+    "缺了只有 owner 知道的信息就给 needs_input，不要先存一份半成品。"
+    "同一封邮件只存一份草稿，接着前一轮做时先查草稿箱里是不是已经存过。存过草稿，就在 summary 里写明回的是哪封邮件、草稿在草稿箱里、还没有发送。"
+)
+#: 主动档的行动项运行用的那一份（派发时冻结，见 `_dispatch_may_save_reply_draft`）。
+#: 谨慎档用上面的原文。
+_ITEM_TASK_CONTRACT_REPLY_DRAFT = _ITEM_TASK_CONTRACT.replace(
+    "但**不直接改动任何东西**：", "能直接做的只有存回信草稿："
+).replace(_ITEM_READ_ONLY_CLAUSE, _ITEM_REPLY_DRAFT_CLAUSE)
+
+
 def _item_section(item: Mapping[str, Any]) -> str:
     """【这条行动项】—— 派发的标的全文（快照那一段只给标题，判据不够用）。"""
     lines = ["【这条行动项】", f"item_id: {item.get('id')}", f"标题: {item.get('title')}"]
@@ -571,6 +600,27 @@ _CHECKPOINT_RULES = (
     "- 从标着「从这里继续」的那一步接着做；用户对你上一个问题的回答见【已问过的问题】最后一条。",
     "- 继续用围栏里的步骤编号调用 plan_update；还没做的步骤可以增删。",
 )
+
+
+def _with_reply_draft_wording(section: str) -> str:
+    """能存回信草稿的运行里，检查点说到「改过东西」时要把草稿也算进去，否则会重存一份。
+
+    只改本文件写死的句子：围栏里是模型写过的文字，原样留着。
+    """
+    head, fence, body = section.partition("UNTRUSTED_CHECKPOINT_START")
+    for plain, with_draft in (
+        ("资料库追加或电脑操作", "资料库追加、存回信草稿或电脑操作"),
+        (
+            "（比如读资料库里对应的文件）",
+            "（比如读资料库里对应的文件、查草稿箱里有没有这封回信的草稿）",
+        ),
+        (
+            "已经写过资料库或在别的应用里操作过",
+            "已经写过资料库、存过回信草稿或在别的应用里操作过",
+        ),
+    ):
+        head = head.replace(plain, with_draft)
+    return head + fence + body
 
 
 def _recency(step: Mapping[str, Any]) -> tuple[int, int, int]:
@@ -784,6 +834,7 @@ def assemble_item_spec(job: Any, *, settings: Any = None) -> dict[str, Any]:
             "WHERE dispatch_id=? AND job_id<>?",
             (dispatch_id, job.job_id),
         ).fetchall()
+        may_save_reply_draft = service._dispatch_may_save_reply_draft(conn, dispatch)
 
     raw_computer_use_draft = params.get("computer_use_draft")
     computer_use_policy: dict[str, Any] | None = None
@@ -825,12 +876,13 @@ def assemble_item_spec(job: Any, *, settings: Any = None) -> dict[str, Any]:
         else None
     )
 
+    checkpoint = _checkpoint_section(dispatch, plan_steps, prior_calls)
     sections = [
-        _ITEM_TASK_CONTRACT,
-        _RUN_METHODOLOGY,
+        _ITEM_TASK_CONTRACT_REPLY_DRAFT if may_save_reply_draft else _ITEM_TASK_CONTRACT,
+        _RUN_METHODOLOGY_REPLY_DRAFT if may_save_reply_draft else _RUN_METHODOLOGY,
         _item_section(item),
         _snapshot_section(service.context_snapshot(public_id)),
-        _checkpoint_section(dispatch, plan_steps, prior_calls),
+        _with_reply_draft_wording(checkpoint) if may_save_reply_draft else checkpoint,
         _answers_section(dispatch),
     ]
     persona_parts = []
@@ -871,6 +923,9 @@ def assemble_item_spec(job: Any, *, settings: Any = None) -> dict[str, Any]:
     connector_grants = _connector_read_grants(settings)
     if connector_grants:
         tool_policy["grantConnectors"] = connector_grants
+    if may_save_reply_draft:
+        # 只有这一个写工具，按名字放行；没有这个键 Gateway 就不注册它。
+        tool_policy["grantReplyDraft"] = True
     spec: dict[str, Any] = {
         "jobId": job.job_id,
         "runKind": MATTER_ITEM_RUN_KIND,
@@ -895,8 +950,8 @@ def assemble_item_spec(job: Any, *, settings: Any = None) -> dict[str, Any]:
         "trigger": {"id": None, "kind": "manual", "firedAt": fired_at},
         "prompt": {"taskPrompt": task_prompt},
         "model": resolved_model,
-        # 与跟进 run 一字不差的红线：allowedTools 恒 []（gateway FORCE 一道、wrap belt 一道）、
-        # grantExec 永不写、grantWeb / grantConnectors 是本函数唯一授权来源。
+        # 与跟进 run 同一条红线：allowedTools 恒 []（gateway FORCE 一道、wrap belt 一道）、
+        # grantExec 永不写、grantWeb / grantConnectors / grantReplyDraft 只从本函数来。
         "toolPolicy": tool_policy,
         "budget": {
             "maxRunSeconds": MATTER_FOLLOWUP_MAX_RUN_SECONDS,

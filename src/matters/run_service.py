@@ -26,6 +26,7 @@ from loguru import logger
 
 from src.agents import gateway_stop
 from src.notify.center import NotifyCenter
+from src.notify.prefs import load_notification_prefs
 
 from .events import UPDATE_PROPOSED
 from .attention import AttentionFact, AttentionService
@@ -1091,9 +1092,13 @@ class MatterRunService(MatterService):
             accepted = self._auto_accept_item_update(
                 public_id, update_id, dispatch_id, attempt
             )
-            if accepted:
-                state = MatterItemDispatchState.DONE.value
+        if accepted:
+            state = MatterItemDispatchState.DONE.value
+            self._publish_auto_accepted_notification(
+                str(matter["public_id"]), str(matter["title"]), item_id, dispatch_id, summary
+            )
         else:
+            # 自动采纳没做成的提案也走这里：它在等人审，不能没有声音。
             self._publish_update_notification(
                 str(matter["public_id"]), str(matter["title"]), update_id, summary
             )
@@ -1178,6 +1183,49 @@ class MatterRunService(MatterService):
                 f"dispatch_id={dispatch_id} update_id={update_id}: {exc}"
             )
             return False
+
+    def _publish_auto_accepted_notification(
+        self,
+        public_id: str,
+        matter_title: str,
+        item_id: int,
+        dispatch_id: int,
+        summary: Optional[str],
+    ) -> None:
+        """自动采纳之后告诉用户做了什么：没有评审卡，这条通知是任务做完的唯一提示。
+
+        投递方式照用户给「后台 Agent 完成结果」选的来（同 `run_worker._announce_terminal`）。
+        整段吞异常，理由同 `_publish_update_notification`。
+        """
+        try:
+            delivery = str(
+                load_notification_prefs(self.repository.db_path)["agentResultsDelivery"]
+            )
+            if delivery == "off":
+                return
+            with self.repository.connect() as conn:
+                item = conn.execute(
+                    "SELECT title FROM matter_item WHERE id=?", (item_id,)
+                ).fetchone()
+            item_title = str(item["title"]) if item is not None else "行动项"
+            self._notify_center.publish(
+                category="results",
+                source=_NOTIFY_SOURCE,
+                title=f"{matter_title} · 助手处理了「{item_title}」",
+                body=(summary or "").strip() or "结果已经写进事项，可以在事项里撤销。",
+                severity="info",
+                dedupe_key=f"item_dispatch_done:{dispatch_id}",
+                payload={
+                    "link": {"type": "matter", "publicId": public_id},
+                    "dispatch_id": dispatch_id,
+                    "delivery": delivery,
+                },
+                system_only=delivery == "system_only",
+            )
+        except Exception as exc:  # noqa: BLE001 — 通知失败不反噬已采纳的提案
+            logger.warning(
+                f"[matter-run] notify auto-accepted failed dispatch_id={dispatch_id}: {exc}"
+            )
 
     def _publish_update_notification(
         self, public_id: str, matter_title: str, update_id: int, summary: Optional[str]

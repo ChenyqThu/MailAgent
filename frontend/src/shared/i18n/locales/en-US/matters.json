@@ -510,6 +510,7 @@
       "builtinExecutor": "Built-in follow-up agent",
       "customExecutor": "Custom Agent",
       "profile": "Dispatch method",
+      "profileFromSettings": "Follows assistant settings",
       "confirm": "Dispatch",
       "cancelDispatch": "Cancel dispatch",
       "canceling": "Canceling",

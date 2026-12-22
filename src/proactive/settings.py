@@ -46,7 +46,14 @@ DEFAULT_PROACTIVE_SETTINGS: Dict[str, Any] = {
     "presence_enabled": True,
     "catch_up_after_min": 30,
     "global_shortcuts_enabled": True,
+    # 能撤回的事（存回信草稿、任务结果写进自己的行动项、归档和标记邮件）做不做先问。
+    # 发送、改期、执行命令这类撤不回的事，两档都照样要批准。
+    "autonomy": "proactive",
 }
+
+AUTONOMY_CAREFUL = "careful"
+AUTONOMY_PROACTIVE = "proactive"
+AUTONOMY_VALUES = (AUTONOMY_CAREFUL, AUTONOMY_PROACTIVE)
 
 _BOOL_KEYS = ("paused", "quiet_enabled", "presence_enabled", "global_shortcuts_enabled")
 _HHMM_KEYS = ("work_start", "work_end", "quiet_start", "quiet_end", "brief_time")
@@ -190,6 +197,15 @@ def sanitize_proactive_settings(
             f"must be one of {CATCH_UP_AFTER_VALUES}",
         )
 
+    if "autonomy" in raw:
+        v = raw["autonomy"]
+        take(
+            "autonomy",
+            isinstance(v, str) and v in AUTONOMY_VALUES,
+            v,
+            f"must be one of {AUTONOMY_VALUES}",
+        )
+
     # 跨键约束按合并后的结果判：只改一端也可能和库里的另一端冲突。
     # 非严格模式下整对回到合并前的值，避免留下半对改动。
     if out["work_end"] <= out["work_start"]:
@@ -208,28 +224,47 @@ def _copy(v: Any) -> Any:
     return list(v) if isinstance(v, list) else v
 
 
+def _read_stored(db_path: Union[str, Path]) -> Dict[str, Any]:
+    """库里存的那份原始设置；没存过返回空字典。库读不了或内容损坏时抛错，由调用方决定退到哪。"""
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    try:
+        row = conn.execute(
+            "SELECT value FROM sync_state WHERE key = ?",
+            (PROACTIVE_SETTINGS_STATE_KEY,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return {}
+    parsed = json.loads(row[0])
+    if not isinstance(parsed, dict):
+        raise ValueError("stored proactive settings is not an object")
+    return parsed
+
+
 def load_proactive_settings(db_path: Union[str, Path]) -> Dict[str, Any]:
     """从 ``sync_state`` 读设置；读失败、键缺失、值损坏一律回缺省，不抛。"""
     defaults = sanitize_proactive_settings(None)
     if not db_path:
         return defaults
     try:
-        conn = sqlite3.connect(str(db_path), timeout=5.0)
-        try:
-            row = conn.execute(
-                "SELECT value FROM sync_state WHERE key = ?",
-                (PROACTIVE_SETTINGS_STATE_KEY,),
-            ).fetchone()
-        finally:
-            conn.close()
-        if row is None or not row[0]:
-            return defaults
-        parsed = json.loads(row[0])
-        if not isinstance(parsed, dict):
-            return defaults
-        return sanitize_proactive_settings(parsed, strict=False)
+        return sanitize_proactive_settings(_read_stored(db_path), strict=False)
     except (sqlite3.Error, ValueError, TypeError):
         return defaults
+
+
+def load_autonomy(db_path: Union[str, Path]) -> str:
+    """放宽权限前读的自主档位。没设过是 ``proactive``；读不到或值不认识一律 ``careful``。
+
+    不用 ``load_proactive_settings`` 的值：它读失败时回缺省，而缺省就是放宽的那一档。
+    """
+    if not db_path:
+        return AUTONOMY_CAREFUL
+    try:
+        value = _read_stored(db_path).get("autonomy", DEFAULT_PROACTIVE_SETTINGS["autonomy"])
+    except (sqlite3.Error, ValueError, TypeError):
+        return AUTONOMY_CAREFUL
+    return AUTONOMY_PROACTIVE if value == AUTONOMY_PROACTIVE else AUTONOMY_CAREFUL
 
 
 def save_proactive_settings(

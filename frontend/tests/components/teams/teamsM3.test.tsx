@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nextProvider } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
@@ -552,6 +552,45 @@ describe('TeamsSendApprovalCard 10 Structural Security Floors & A2UI', () => {
       })
     )
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
+  })
+
+  test.each([
+    ['两小时后到期', 2 * 60 * 60 * 1000, null, false],
+    ['还剩 90 秒', 90_000, /Expires in 1:(30|29)/, false],
+    ['已经过期', 0, /approval expired and the message was not sent/, true]
+  ])('到期提示：%s', async (_label, expiresInMs, shown, disabled) => {
+    window.history.replaceState({}, '', '/?aiGatewayPort=8765')
+    vi.stubGlobal('fetch', async () => Response.json({ grantable: false, expiresInMs }))
+    try {
+      render(
+        <Wrapper>
+          <TeamsSendApprovalCard
+            {...({
+              toolCallId: 'tc-teams-exp',
+              toolName: 'teams_prepare_send',
+              args: { conversation_id: mockConv.conversationId, body_markdown: 'hi' },
+              result: undefined,
+              approval: { id: 'apr-1' },
+              status: { type: 'requires-action', reason: 'tool-calls' },
+              respondToApproval: vi.fn()
+            } as unknown as ToolCallMessagePartProps)}
+          />
+        </Wrapper>
+      )
+      const approve = screen.getByRole('button', { name: 'Approve & Send' }) as HTMLButtonElement
+      if (shown) {
+        expect(await screen.findByText(shown)).toBeTruthy()
+      } else {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30))
+        })
+        expect(screen.queryByText(/Expires in|expired/)).toBeNull()
+      }
+      expect(approve.disabled).toBe(disabled)
+    } finally {
+      vi.unstubAllGlobals()
+      window.history.replaceState({}, '', '/')
+    }
   })
 
   test('preserves boolean cross_conversation_warning in A2UI and warns pre-run from args.read_sources', async () => {

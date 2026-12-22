@@ -508,6 +508,7 @@ def test_auto_whitelist_breakdown_splits_rule_vs_grant(client, runs_env, tmp_pat
             ("web_search", "auto_whitelist", None),  # grant-source（搜索授权）
             ("web_search", "auto_whitelist", None),
             ("web_search", "auto_whitelist", None),
+            ("email_archive", "auto_autonomy", None),  # 主动档自动执行：没有规则，算 grant
             ("email_flag", "approved", None),        # 人批行不计
         ],
     )
@@ -517,9 +518,9 @@ def test_auto_whitelist_breakdown_splits_rule_vs_grant(client, runs_env, tmp_pat
     )
 
     it = client.get("/api/agent-runs").json()["data"][0]
-    assert it["autoWhitelistedWrites"] == 6
+    assert it["autoWhitelistedWrites"] == 7
     assert it["autoWhitelistedBreakdown"] == {
-        "rule": 2, "grant": {"web_fetch": 1, "web_search": 3},
+        "rule": 2, "grant": {"web_fetch": 1, "web_search": 3, "email_archive": 1},
     }
 
 

@@ -84,7 +84,8 @@ class MatterItemDispatchState(StrEnum):
 class MatterItemExecProfile(StrEnum):
     """per-**行动项**的执行档（不是 per-agent —— 同一个 agent 在不同行动项可以不同档）。
 
-    出厂默认 `propose_only`：交付恒落提案，owner 采纳才动数据。
+    `propose_only`：交付落提案，owner 采纳才动数据。`autonomous`：交付后自动采纳，可撤销。
+    没选过档的行动项派发时用哪一档，由设置里的自主档位决定（`dispatch_item`）。
 
     🔴 `edit_with_approval` 在词表里但**不上 UI**（v1）：提案制引擎里它与 `propose_only`
     行为暂无差异，摆出来就是一个假选项。词表留着是因为它是跨批契约（B4 动态审批分级要用），
@@ -410,6 +411,7 @@ MATTER_ITEM_EXECUTOR_AGENT = "agent"
 MATTER_ITEM_EXECUTOR_KINDS = (MATTER_ITEM_EXECUTOR_AGENT,)
 #: 不指定执行器时派给谁 = 内建跟进 Agent（`report_agent` 表里没有这一行，它是内建身份）。
 MATTER_ITEM_BUILTIN_EXECUTOR = "matter_followup"
+#: 谨慎档下没选过档的派发用哪一档。主动档用 `autonomous`（`dispatch_item`）。
 MATTER_ITEM_DISPATCH_DEFAULT_PROFILE = MatterItemExecProfile.PROPOSE_ONLY
 #: owner 回答反问的长度护栏。与 `MATTER_PROGRESS_BODY_MAX_CHARS` 同量级 —— 回答要能把
 #: 一件事说清楚（贴一段邮件原文很常见），但不该变成无界输入。
@@ -417,7 +419,7 @@ MATTER_ITEM_DISPATCH_ANSWER_MAX_CHARS = 4000
 #: 行动项运行里带副作用的工具：本轮开始了却没确认结束的调用会让这一轮归「结果未知」
 #: （契约 10.1）。🔴 Gateway 的步骤上报器（`stepReporter.ts`）有一份 TS 镜像，两边由一致性
 #: 测试锁住。
-SIDE_EFFECT_TOOL_NAMES = ("library_append", "computer_use_run")
+SIDE_EFFECT_TOOL_NAMES = ("library_append", "computer_use_run", "email_draft_reply")
 #: 一个派发的计划最多被接受多少次（契约 5.3）。
 PLAN_REV_LIMIT = 50
 #: 计划步骤标题、步骤结论、计划目标的长度上限；DDL 的 `CHECK` 引这三个数（契约 3.2、3.3）。

@@ -198,7 +198,7 @@ describe('五类各自的主句和按钮', () => {
   test('结果未知：提示先看记录；按钮「查看记录」「确认过了，继续」', () => {
     renderWork(entryOf({ end_class: 'unknown' }))
     expect(notice().querySelector('[data-end-sentence]')!.textContent).toBe(
-      '这一轮在操作资料库或别的应用时中断，可能已经改动了，请先打开记录确认。'
+      '这一轮在操作资料库、存回信草稿或操作别的应用时中断，可能已经改动了，请先打开记录确认。'
     )
     expect(actions()).toEqual(['查看记录', '确认过了，继续'])
   })

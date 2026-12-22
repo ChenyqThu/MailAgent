@@ -218,3 +218,86 @@ describe('headless agent runs — per-agent domain_write whitelist', () => {
     expect(descriptors).toEqual(['email_flag', 'email_archive', 'email_draft_reply'])
   })
 })
+
+describe('主动档自动执行 — 审计标签与规则命中分开', () => {
+  test('自定义助手：放行但没有规则编号 → 不出卡，审计 auto_autonomy', async () => {
+    const collector: GatewayToolAuditCollector = []
+    const tools = createWriteTools(
+      writeDomain({ verdict: { decision: 'auto_allow', rule_id: null } }),
+      collector,
+      new ApprovalGuard(),
+      {
+        contextMode: 'untrusted_trigger',
+        agentRunContext: { agentId: 'dms', allowedTools: ['email_flag'] }
+      }
+    )
+    const opts = { toolCallId: 'tc-a1', messages: [] }
+    expect(await needsApprovalOf(tools.email_flag)(FLAG_INPUT, opts)).toBe(false)
+    await executeOf(tools.email_flag)(FLAG_INPUT, opts)
+    expect(collector[0]?.approvalStatus).toBe('auto_autonomy')
+    expect(collector[0]?.whitelistRuleId).toBeNull()
+  })
+})
+
+describe('行动项运行存回信草稿', () => {
+  const ITEM_CTX = {
+    agentId: 'matter_item:MAT-000042:9',
+    allowedTools: [],
+    modeGrants: { matterItemReplyDraft: true as const },
+    matterItemRun: { matterId: 42, publicId: 'MAT-000042', itemId: 9, dispatchId: 3 }
+  }
+  const DRAFT_INPUT = { internal_id: 5, body_markdown: '周五之前给您答复。' }
+
+  function itemTools(agentRunContext: object, urls: string[] = []) {
+    const collector: GatewayToolAuditCollector = []
+    const tools = createWriteTools(
+      writeDomain({ onCall: (url) => urls.push(url) }),
+      collector,
+      new ApprovalGuard(),
+      {
+        contextMode: 'matter_followup',
+        agentRunContext: agentRunContext as typeof ITEM_CTX
+      }
+    )
+    return { tools, collector }
+  }
+
+  test('不出卡、不问判定口，直接存；审计 auto_autonomy', async () => {
+    const urls: string[] = []
+    const { tools, collector } = itemTools(ITEM_CTX, urls)
+    const opts = { toolCallId: 'tc-i1', messages: [] }
+    expect(await needsApprovalOf(tools.email_draft_reply)(DRAFT_INPUT, opts)).toBe(false)
+    await executeOf(tools.email_draft_reply)(DRAFT_INPUT, opts)
+    expect(urls.some((url) => url.includes('/agent/policy/evaluate'))).toBe(false)
+    expect(urls.filter((url) => url.includes('draft'))).toHaveLength(1)
+    expect(collector[0]?.status).toBe('ok')
+    expect(collector[0]?.approvalStatus).toBe('auto_autonomy')
+  })
+
+  test.each([
+    ['没有授权', { ...ITEM_CTX, modeGrants: {} }],
+    ['没有行动项锚点', { ...ITEM_CTX, matterItemRun: undefined }]
+  ])('%s → 执行时直接拒，草稿没有存', async (_label, ctx) => {
+    const urls: string[] = []
+    const { tools } = itemTools(ctx, urls)
+    const opts = { toolCallId: 'tc-i2', messages: [] }
+    await needsApprovalOf(tools.email_draft_reply)(DRAFT_INPUT, opts)
+    await expect(executeOf(tools.email_draft_reply)(DRAFT_INPUT, opts)).rejects.toThrow(
+      /not available in a matter_followup run/
+    )
+    expect(urls).toEqual([])
+  })
+
+  test('同一个授权下，其余邮件写工具执行时照样拒', async () => {
+    const urls: string[] = []
+    const { tools } = itemTools(ITEM_CTX, urls)
+    const names = Object.keys(tools).filter((name) => name !== 'email_draft_reply')
+    expect(names.length).toBeGreaterThan(4)
+    for (const name of names) {
+      await expect(
+        executeOf(tools[name])(FLAG_INPUT, { toolCallId: `tc-${name}`, messages: [] })
+      ).rejects.toThrow(/not available in a matter_followup run/)
+    }
+    expect(urls).toEqual([])
+  })
+})

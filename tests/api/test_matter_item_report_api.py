@@ -54,7 +54,11 @@ def env(tmp_path):
         source="desktop_ui",
     )
     dispatch = service.dispatch_item(
-        pid, int(item["item"]["id"]), idempotency_key="d", source="desktop_ui"
+        pid,
+        int(item["item"]["id"]),
+        profile="propose_only",
+        idempotency_key="d",
+        source="desktop_ui",
     )["dispatch"]
     job = AsyncJobRepository(str(path)).claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
     assert service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id) == "started"

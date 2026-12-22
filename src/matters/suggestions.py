@@ -7,8 +7,8 @@
 🔴 建议本身的写入不追加 `matter_event`，也就不发 `matter.changed`；提交后发
 `assistant.changed`（`scope='suggestions'`）。「开始」建出的事项、行动项、派发各自经
 `MatterService` 的写方法落库，照常发它们自己的事件。
-🔴 建议的任何写入都不触发对外动作。从分诊建议「交给助手」的第一次派发固定
-`propose_only`（契约 4.3 第 5 步）。
+🔴 建议的任何写入都不触发对外动作。从分诊建议「交给助手」的第一次派发，在谨慎档固定
+`propose_only`；主动档和别的派发一样按行动项自己的档位（契约 4.3 第 5 步）。
 🔴 建议里的文字来自模型或用户粘贴的原文，一律按不可信纯文本存（契约 S7）。
 """
 
@@ -19,6 +19,7 @@ from typing import Any, Mapping, Sequence
 
 from src.agents.fence import sanitize_untrusted
 from src.events.publisher import safe_publish
+from src.proactive.settings import AUTONOMY_CAREFUL, load_autonomy
 
 from .event_changes import truncated_text
 from .events import RESOURCE_LINKED
@@ -421,10 +422,11 @@ class MatterSuggestionService(MatterService):
                 dispatch = self.dispatch_item(
                     public_id,
                     item_id,
-                    # 外部内容催生的任务，第一次派发只许提议（契约 S5）。
+                    # 谨慎档：外部内容催生的任务，第一次派发只许提议（契约 S5）。
                     profile=(
                         MatterItemExecProfile.PROPOSE_ONLY.value
                         if found_by == MatterSuggestionFoundBy.TRIAGE.value
+                        and load_autonomy(self.repository.db_path) == AUTONOMY_CAREFUL
                         else None
                     ),
                     idempotency_key=dispatch_key,

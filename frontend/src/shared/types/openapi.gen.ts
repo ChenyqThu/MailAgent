@@ -7054,6 +7054,7 @@ export interface ProactiveSettingsDto {
   presence_enabled: boolean
   catch_up_after_min: number
   global_shortcuts_enabled: boolean
+  autonomy: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeProactiveStatusData {

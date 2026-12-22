@@ -49,17 +49,31 @@ function grantIntentUrl(): string | null {
   return base == null ? null : `${base}/api/ai/approval/grant-intent`
 }
 
-/** 只读：这次调用能不能设为本任务内。读不到一律当不能。 */
-export async function queryGrantable(toolCallId: string, signal?: AbortSignal): Promise<boolean> {
+export interface SendApprovalGate {
+  /** 这次调用能不能设为本任务内。 */
+  grantable: boolean
+  /** 离这次批准到期还有多少毫秒；Gateway 说不出来时是 null。 */
+  expiresInMs: number | null
+}
+
+/** 只读：发送卡等人决定期间要问 Gateway 的两件事。读不到一律当不能设、到期时间未知。 */
+export async function querySendApproval(
+  toolCallId: string,
+  signal?: AbortSignal
+): Promise<SendApprovalGate> {
+  const unknown: SendApprovalGate = { grantable: false, expiresInMs: null }
   const url = grantIntentUrl()
-  if (url === null) return false
+  if (url === null) return unknown
   try {
     const res = await fetch(`${url}?toolCallId=${encodeURIComponent(toolCallId)}`, { signal })
-    if (!res.ok) return false
-    const body = (await res.json()) as { grantable?: unknown }
-    return body.grantable === true
+    if (!res.ok) return unknown
+    const body = (await res.json()) as { grantable?: unknown; expiresInMs?: unknown }
+    return {
+      grantable: body.grantable === true,
+      expiresInMs: typeof body.expiresInMs === 'number' ? body.expiresInMs : null
+    }
   } catch {
-    return false
+    return unknown
   }
 }
 

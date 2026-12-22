@@ -349,9 +349,9 @@ def test_after_rollback_drop_the_existing_matter_flows_still_work(tmp_path):
     )
     assert updated["item"]["found_by"] is None
     assert updated["item"]["owner_kind"] == "agent"
-    dispatch = service.dispatch_item(pid, item_id, idempotency_key="d", source="desktop_ui")[
-        "dispatch"
-    ]
+    dispatch = service.dispatch_item(
+        pid, item_id, profile="propose_only", idempotency_key="d", source="desktop_ui"
+    )["dispatch"]
     job = AsyncJobRepository(str(path)).claim_next(types=AsyncJobRepository.AGENT_JOB_TYPES)
     assert service.mark_dispatch_started(int(dispatch["id"]), async_job_id=job.job_id) == "started"
     result = service.report_item_dispatch(pid, int(dispatch["id"]), {"summary": "done"})

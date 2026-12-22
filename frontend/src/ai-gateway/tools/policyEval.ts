@@ -97,6 +97,10 @@ export interface AgentModeGrants {
    *  `stopBeforeSubmit === true` only). Read solely by `isToolAllowedInContext` (never by
    *  `isToolClassAllowedInMode`, keeping `exec` strictly closed for general exec tools). */
   matterItemComputerUse?: MatterItemComputerUsePolicy
+  /** 主动档的行动项运行可以自己存回信草稿：只放行 email_draft_reply 这一个名字，只在
+   *  matter_followup 语境里读，不改 domain_write 这一类的判定。由服务端的运行说明给，跟进运行
+   *  拿不到（agentRun.ts 只在行动项锚点齐全时才带上）。 */
+  matterItemReplyDraft?: true
   /** Wave 6 — bounded Computer Use grant on an `untrusted_trigger` / `cron_headless` Custom Agent. */
   customAgentComputerUse?: CustomAgentComputerUsePolicy
 }
@@ -261,6 +265,9 @@ export function evaluateToolAllowedInContext(
       return isCustomAgentComputerUseEnabled(grants)
     }
     return false
+  }
+  if (toolName === 'email_draft_reply' && mode === 'matter_followup') {
+    return grants?.matterItemReplyDraft === true
   }
   return allowClassFn(toolClass, mode, grants, venue, toolName)
 }

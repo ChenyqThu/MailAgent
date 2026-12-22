@@ -11,7 +11,10 @@ import { z } from 'zod'
 import { prepareChatRun } from '../../../src/ai-gateway/chatRun'
 import type { AiGatewayConfig } from '../../../src/ai-gateway/config'
 import type { MailAgentDomainClient } from '../../../src/ai-gateway/python/domainClient'
-import { ApprovalGuard } from '../../../src/ai-gateway/security/approval'
+import {
+  ApprovalGuard,
+  HIGH_RISK_OUTBOUND_APPROVAL_TTL_MS
+} from '../../../src/ai-gateway/security/approval'
 import { hashOutbound } from '../../../src/ai-gateway/security/sendToken'
 import { startAiGatewayServer } from '../../../src/ai-gateway/server'
 import {
@@ -1151,6 +1154,24 @@ describe('POST /api/ai/approval/grant-intent', () => {
       expect(await (await query(base, `toolCallId=${id}`)).json()).toEqual({ grantable: false })
     })
     expect(taskGrantIntents.peek(id)?.registered).toBe(false)
+  })
+
+  test('GET 只读查询：审批记录还在时带上剩余有效期，已过期为 0', async () => {
+    const id = nextCall()
+    const h = emailHarness([verdict('none')])
+    await needs(h.tool, MAIL, id)
+    const at = (expiresAt: number): Partial<AiGatewayConfig> => ({
+      peekApprovalRecord: () => ({ input: {}, editableFields: [], expiresAt })
+    })
+    await withServer(at(Date.now() + HIGH_RISK_OUTBOUND_APPROVAL_TTL_MS), async (base) => {
+      const body = await (await query(base, `toolCallId=${id}`)).json()
+      expect(body.grantable).toBe(true)
+      expect(body.expiresInMs).toBeLessThanOrEqual(HIGH_RISK_OUTBOUND_APPROVAL_TTL_MS)
+      expect(body.expiresInMs).toBeGreaterThan(HIGH_RISK_OUTBOUND_APPROVAL_TTL_MS - 60_000)
+    })
+    await withServer(at(Date.now() - 1), async (base) => {
+      expect((await (await query(base, `toolCallId=${id}`)).json()).expiresInMs).toBe(0)
+    })
   })
 
   test('审批记录已经不在：404，不登记', async () => {

@@ -10,6 +10,7 @@ import pytest
 from src.proactive.settings import (
     DEFAULT_PROACTIVE_SETTINGS,
     PROACTIVE_SETTINGS_STATE_KEY,
+    load_autonomy,
     load_proactive_settings,
     sanitize_proactive_settings,
     save_proactive_settings,
@@ -56,6 +57,7 @@ def test_defaults_match_contract_table():
         "presence_enabled": True,
         "catch_up_after_min": 30,
         "global_shortcuts_enabled": True,
+        "autonomy": "proactive",
     }
 
 
@@ -92,6 +94,8 @@ VALID = [
     ("brief_time", "07:45", "07:45"),
     ("check_in_interval_min", 60, 60),
     ("check_in_interval_min", 240, 240),
+    ("autonomy", "careful", "careful"),
+    ("autonomy", "proactive", "proactive"),
 ]
 
 
@@ -146,6 +150,11 @@ INVALID = [
     ("check_in_interval_min", 100),
     ("check_in_interval_min", 150.0),
     ("check_in_interval_min", "150"),
+    ("autonomy", "Proactive"),
+    ("autonomy", ""),
+    ("autonomy", True),
+    ("autonomy", None),
+    ("autonomy", ["proactive"]),
 ]
 
 
@@ -251,3 +260,30 @@ def test_save_creates_sync_state_when_missing(tmp_path):
     db = str(tmp_path / "fresh.db")
     save_proactive_settings(db, {"brief_time": "07:30"})
     assert load_proactive_settings(db)["brief_time"] == "07:30"
+
+
+def test_autonomy_is_proactive_until_the_user_picks_careful(tmp_path):
+    db = _db(tmp_path)
+    assert load_autonomy(db) == "proactive"
+    save_proactive_settings(db, {"paused": True})
+    assert load_autonomy(db) == "proactive"
+    save_proactive_settings(db, {"autonomy": "careful"})
+    assert load_autonomy(db) == "careful"
+
+
+@pytest.mark.parametrize(
+    "raw", ["{not json", "[1, 2]", "null", "", '{"autonomy": "PROACTIVE"}', '{"autonomy": true}']
+)
+def test_autonomy_falls_back_to_careful_when_the_stored_value_is_broken(tmp_path, raw):
+    """放宽权限的判定读不准时必须落在收紧的一侧，不能跟着缺省值走。"""
+    db = _db(tmp_path)
+    _write_raw(db, raw)
+    assert load_autonomy(db) == "careful"
+
+
+def test_autonomy_falls_back_to_careful_when_the_db_is_unreadable(tmp_path):
+    assert load_autonomy("") == "careful"
+    assert load_autonomy(str(tmp_path / "nope" / "missing.db")) == "careful"
+    not_a_db = tmp_path / "garbage.db"
+    not_a_db.write_text("this is not sqlite" * 100)
+    assert load_autonomy(str(not_a_db)) == "careful"

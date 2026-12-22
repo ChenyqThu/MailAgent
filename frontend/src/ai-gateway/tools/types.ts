@@ -92,7 +92,8 @@ export interface GatewayToolAuditEntry {
    *  'auto_user_requested_verified' = the main agent's user_requested claim was VERIFIED
    *  server-side against the last human message (never the model's self-report alone).
    *  阶段 4 契约 5.2 — 'auto_standing_rule' / 'auto_task_grant'：常设规则或「本任务内」授权放行、
-   *  没出卡的发送（按判定回答的依据）。 */
+   *  没出卡的发送（按判定回答的依据）。
+   *  'auto_autonomy' = 主动档自动执行：没有出卡，也没有命中白名单规则（whitelistRuleId 恒 null）。 */
   approvalStatus?:
     | 'approved'
     | 'edited'
@@ -110,6 +111,7 @@ export interface GatewayToolAuditEntry {
     | 'auto_scope_grant'
     | 'auto_standing_rule'
     | 'auto_task_grant'
+    | 'auto_autonomy'
     | 'approval_expired'
   /** S2 W1 — exec-tool whitelist audit (chat_tool_call.whitelist_rule_id): the PolicyRule id that
    *  auto-allowed this run without a card (approvalStatus='auto_whitelist'). null/omitted otherwise. */
@@ -524,6 +526,7 @@ export function auditedWriteTool<I>(
     | 'auto_judge_scope'
     | 'auto_user_requested_verified'
     | 'auto_scope_grant'
+    | 'auto_autonomy'
   >()
 
   // 07-16 (codex r1 P2-4) — same idiom for the card-skip paths of needsApproval: stash WHY the

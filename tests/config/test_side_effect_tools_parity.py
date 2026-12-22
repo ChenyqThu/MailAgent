@@ -73,7 +73,7 @@ def ts_names(src: Optional[str] = None) -> Tuple[str, ...]:
 
 def test_side_effect_tool_names_match_across_languages():
     canonical = py_names()
-    assert canonical == ("library_append", "computer_use_run"), (
+    assert canonical == ("library_append", "computer_use_run", "email_draft_reply"), (
         f"名单变成 {canonical!r} —— 这是契约 3.8 的改动，改它必须同步 stepReporter.ts 的镜像、"
         f"结局分类和检查点里「可能已生效」的规则"
     )

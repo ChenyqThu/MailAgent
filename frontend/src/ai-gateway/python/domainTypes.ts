@@ -514,13 +514,15 @@ export interface DomainPolicyVerdict {
   rule_id: number | null
   /** L4 群聊 g2 adds 'auto_judge_scope' (judge run, judgeScopeHash matched) and
    *  'auto_user_requested_verified' (main agent, server-verified last human message) — both are
-   *  produced by the in-process group factories (tools/groups.ts), never by serve-api. */
+   *  produced by the in-process group factories (tools/groups.ts), never by serve-api.
+   *  'auto_autonomy' = 主动档自动执行，由 tools/write.ts 标。 */
   audit_status?:
     | 'auto_user_requested'
     | 'auto_delegation_readonly'
     | 'auto_judge_scope'
     | 'auto_user_requested_verified'
     | 'auto_scope_grant'
+    | 'auto_autonomy'
 }
 
 /** 阶段 4 契约 5.3 — 判定请求的 `payload`：邮件只带收件人，电脑操作只带「停在提交前」，其余为空。

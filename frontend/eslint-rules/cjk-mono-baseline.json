@@ -28,7 +28,7 @@
   "src/shared/assistant/tools/library/LibraryWriteCard.tsx": 2,
   "src/shared/assistant/tools/mail/DraftComposeCard.tsx": 3,
   "src/shared/assistant/tools/mail/DraftReplyCard.tsx": 1,
-  "src/shared/assistant/tools/mail/SendApprovalCard.tsx": 7,
+  "src/shared/assistant/tools/mail/SendApprovalCard.tsx": 5,
   "src/shared/components/admin/AdminPage.tsx": 2,
   "src/shared/components/agents/AgentAvatar.tsx": 1,
   "src/shared/components/agents/AgentMessage.tsx": 2,

@@ -10,7 +10,7 @@ import itertools
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from src.mail.sync_store import SyncStore
@@ -83,13 +83,13 @@ class Flow:
             pid, item_id, patch, expected_version=self.version(pid), **self._mutation("patch")
         )
 
-    def dispatch(self, pid: str, item_id: int, *, profile: Optional[str] = None) -> dict[str, Any]:
+    def dispatch(self, pid: str, item_id: int, *, profile: str = "propose_only") -> dict[str, Any]:
         return self.service.dispatch_item(
             pid, item_id, profile=profile, **self._mutation("dispatch")
         )["dispatch"]
 
     def deliver(
-        self, pid: str, item_id: int, *, profile: Optional[str] = None
+        self, pid: str, item_id: int, *, profile: str = "propose_only"
     ) -> tuple[int, int]:
         """派发、开跑、交付一份提案。提案里带一条改这条行动项说明的改动，所以采纳时会多写
         一条挂在这条行动项上、和结算同一时刻的事件。返回 ``(派发编号, 提案编号)``。"""

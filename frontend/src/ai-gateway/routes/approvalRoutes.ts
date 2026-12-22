@@ -139,6 +139,8 @@ export async function handleApprovalGrantIntent(
  * `GET /api/ai/approval/grant-intent?toolCallId=…`（或 `approvalId`，解析方式同 /resolve）— 只读。
  * 发送卡渲染时先问它，为真才显示「本任务内」勾选框。回 `{ grantable }`：查不到这次调用（没判定
  * 过、暂存里没有、审批记录已经不在）一律 `{ grantable: false }`，不回 404。不登记意图，没有副作用。
+ * 审批记录还在时另带 `expiresInMs`：离这次批准到期还有多少毫秒（已过期为 0），发送卡的倒计时用它。
+ * 给剩余时长而不是时刻，是因为网页版的浏览器和 Gateway 可能不在同一台机器上，时钟会差。
  */
 export function handleApprovalGrantIntentQuery(
   res: ServerResponse,
@@ -151,13 +153,14 @@ export function handleApprovalGrantIntentQuery(
   if (!toolCallId && approvalId) {
     toolCallId = cfg.approvalStash?.peekByApprovalId(approvalId)?.toolCallId ?? ''
   }
-  const recordGone =
-    toolCallId !== '' &&
-    cfg.peekApprovalRecord != null &&
-    cfg.peekApprovalRecord(toolCallId) == null
+  const record = toolCallId === '' ? undefined : cfg.peekApprovalRecord?.(toolCallId)
+  const recordGone = record === null
   const grantable =
     toolCallId !== '' && !recordGone && taskGrantIntents.peek(toolCallId)?.grantable === true
-  writeJson(res, 200, { grantable })
+  writeJson(res, 200, {
+    grantable,
+    ...(record ? { expiresInMs: Math.max(0, record.expiresAt - Date.now()) } : {})
+  })
 }
 
 /**

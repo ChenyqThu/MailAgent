@@ -46,6 +46,7 @@ await i18n.changeLanguage('zh-CN')
 
 const SETTINGS: ProactiveSettingsDto = {
   paused: false,
+  autonomy: 'proactive',
   triage_model: 'claude-sonnet-5-5',
   daily_budget_usd: 20,
   daily_notification_limit: 6,

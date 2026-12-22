@@ -34,10 +34,10 @@
 阶段 3 的每一处都要满足下面十条，验收逐条核对（第 13.1 节有对应的检查）。
 
 - **S1 不动发送令牌、Teams 发送守卫、审批校验。** 阶段 3 不改 `src/services/send_guard.py`、`src/teams/send_guard.py`、`ai-gateway/security/`、`approvalStash.ts`、`approvalResume.ts`、`/api/ai/approval/*`。待审批请求重启即失效、被批准的参数不落盘，这两条是阶段 4 的事。
-- **S2 行动项运行的工具面不扩。** 现在的腰带只放行只读类、`matter_item_report`、`library_append`、按网页档位的网页类、按草稿授权的 `computer_use_run`（`agentRun.ts:656-666`），没有发送类工具。阶段 3 只加 3b 的 `run_subtasks`；子循环只拿父运行已放行工具里的只读类和网页类，不拿交付、资料库写、电脑操作、`plan_update`、`run_subtasks`，也不拿任何带审批的工具（7.4）。
+- **S2 行动项运行的工具面不扩。** 现在的腰带只放行只读类、`matter_item_report`、`library_append`、按网页档位的网页类、按草稿授权的 `computer_use_run`，以及主动档下按名字放行的 `email_draft_reply`（只存草稿；由服务端写进运行说明的 `toolPolicy.grantReplyDraft` 决定，跟进运行没有）（`agentRun.ts` 的行动项腰带），没有发送类工具。阶段 3 只加 3b 的 `run_subtasks`；子循环只拿父运行已放行工具里的只读类和网页类，不拿交付、资料库写、电脑操作、`plan_update`、`run_subtasks`，也不拿任何带审批的工具（7.4）。
 - **S3 恢复和继续不放宽权限。** 回答、继续、重启之后的每一轮都是新任务号：Gateway 重新拉规格、重新推导语境模式（`agentRun.ts:184-206`）、重新过矩阵和腰带；派发行的执行档位保持派发时冻结的值（`src/matters/service_dispatch.py:131-136`）；不读、不带任何审批暂存。
 - **S4 检查点不含可用来免审批的东西。** 检查点只有模型写的计划目标、步骤标题、步骤结论和派发行已有的问答史；不存工具入参、工具返回、审批参数、领取令牌（6.4）。
-- **S5 外部内容来的任务首派只提议档。** 阶段 3 不新增派发入口：`dispatch_item` 的调用方仍只有 REST、归属接口和建议「开始」三处（`src/api/routers/matters.py:952`、`src/matters/item_owner.py:67`、`src/matters/suggestions.py:420-425`），建议「开始」固定传 `propose_only`。`resume_dispatch` 沿用派发行冻结的档位；依赖解除不自动派发。
+- **S5 外部内容来的任务，首派档位跟自主档位走。** 阶段 3 不新增派发入口：`dispatch_item` 的调用方仍只有 REST、归属接口和建议「开始」三处（`src/api/routers/matters.py:952`、`src/matters/item_owner.py:67`、`src/matters/suggestions.py` 的 `start_suggestion`）。谨慎档下，分诊建议「开始」固定传 `propose_only`；主动档不传，和别的派发一样定档（阶段 2 契约 S5）。自主档位在派发时写进派发事件，`resume_dispatch` 沿用派发行冻结的档位和这份自主档位，之后改设置不影响已经派出去的任务；依赖解除不自动派发。
 - **S6 每事项单写入。** 同一事项同一时刻最多一个锚定运行，调度器和开始 CAS 两道保证（4.3）。
 - **S7 预算不能被绕过。** 子循环和电脑操作子循环的用量计入父运行的计量器；后端开始前查、Gateway 运行中查；账本按任务号唯一（第 8 节）。预算只管行动项运行（Q16）。
 - **S8 模型文字按不可信纯文本。** 计划目标、步骤标题、步骤结论、子运行结果都来自模型。后端存库前去掉 C0、C1 控制字符和 U+202A 至 U+202E、U+2066 至 U+2069，截长，再过 `sanitize_untrusted`（`src/agents/fence.py:36`）；界面一律是 React 文本节点，不渲染链接、图片、Markdown；进下一轮提示词放进 `UNTRUSTED_CHECKPOINT` 围栏；子运行结果回到父运行时放进 `UNTRUSTED_SUBTASK_RESULT` 围栏。
@@ -246,7 +246,7 @@
 
 ### 3.8 枚举和常量的单一来源
 
-- `src/matters/models.py`：新建 `MatterPlanStepState`（3.2 的六个值）、`MatterPlanModelStatus`（`pending`、`in_progress`、`done`、`blocked`、`unavailable`，与 `PLAN_STEP_STATUSES` 同值）、常量 `SIDE_EFFECT_TOOL_NAMES = ('library_append', 'computer_use_run')`、`PLAN_REV_LIMIT = 50`、`PLAN_STEP_TITLE_MAX = 120`、`PLAN_STEP_NOTE_MAX = 300`、`PLAN_GOAL_MAX = 200`。DDL 用 `sql_check_clause(...)` 生成 `CHECK`，登记进 `tests/matters/test_matters_contract_parity.py` 的枚举表和 DDL 组比对。
+- `src/matters/models.py`：新建 `MatterPlanStepState`（3.2 的六个值）、`MatterPlanModelStatus`（`pending`、`in_progress`、`done`、`blocked`、`unavailable`，与 `PLAN_STEP_STATUSES` 同值）、常量 `SIDE_EFFECT_TOOL_NAMES = ('library_append', 'computer_use_run', 'email_draft_reply')`、`PLAN_REV_LIMIT = 50`、`PLAN_STEP_TITLE_MAX = 120`、`PLAN_STEP_NOTE_MAX = 300`、`PLAN_GOAL_MAX = 200`。DDL 用 `sql_check_clause(...)` 生成 `CHECK`，登记进 `tests/matters/test_matters_contract_parity.py` 的枚举表和 DDL 组比对。
 - `MatterPlanModelStatus` 是 TS `PLAN_STEP_STATUSES` 的镜像，加一条一致性测试（照 `tests/api/test_context_mode_consistency.py` 抽字面量的写法）。
 - 新的零依赖叶子模块 `src/agents/cost_models.py`：`AGENT_JOB_COST_SOURCES`，`sync_store_schema.py` 从它取值拼 `CHECK`（同阶段 2 的 `src/proactive/models.py`）。
 - `SIDE_EFFECT_TOOL_NAMES` 在 Gateway 有一份 TS 镜像（`stepReporter.ts`，5.2），两边由一条一致性测试锁住（P3-3 写）。
@@ -397,7 +397,7 @@
 - `plan_update` 的开始事件只把入参记在内存里，不报调用；结束事件 `ok:true` 时把记下的入参按 `planUpdateSchema` 再解析一次，成功就排一条**计划上报**；`ok:false` 什么都不报。`plan_update` 永远不生成调用行。
 - 上报器维护「当前步骤键」：最近一次成功的计划里第一个 `in_progress` 的步骤；没有就第一个 `pending` 的；再没有就最后一个；计划为空或还没有计划时为空。
 - 调用开始的上报体多三个可选字段：`plan_step_key`（当前步骤键）、`parent_call_id`（只有 3b 子循环的调用带）、`live`（`computer_use_run` 的入参 `target_hint` 为 `browser` 时是 `browser`，否则 `computer`；入参定义见 `tools/schema_parts/calendarAndMisc.ts:190-199`）。
-- **中止时不报带副作用调用的失败结束**：上报器拿到本轮的合并中止信号（`agentRoutes.ts:312` 的 `merged`）。工具名在 `SIDE_EFFECT_TOOL_NAMES`（TS 镜像 `['library_append','computer_use_run']`）里、结束是 `ok:false`、而中止信号已经触发时，这次结束不上报，调用行保持 `running`。理由：中止时这次调用到底有没有写成，Gateway 不知道；运行被中止时排空循环会不会给在跑的工具发 `tool-output-error`，读代码定不下来（`agentRun.ts:914-962`，中止时循环可能直接抛出，后面的片段都收不到；推断，未实测），这条规则让两种情况的结果一样。中止信号没触发时的 `ok:false`（工具自己报错、被拒、拿不到电脑操作锁）照常上报，算「确认是正常失败」。`ok:true` 任何时候都照常上报。
+- **中止时不报带副作用调用的失败结束**：上报器拿到本轮的合并中止信号（`agentRoutes.ts:312` 的 `merged`）。工具名在 `SIDE_EFFECT_TOOL_NAMES`（TS 镜像 `['library_append','computer_use_run','email_draft_reply']`）里、结束是 `ok:false`、而中止信号已经触发时，这次结束不上报，调用行保持 `running`。理由：中止时这次调用到底有没有写成，Gateway 不知道；运行被中止时排空循环会不会给在跑的工具发 `tool-output-error`，读代码定不下来（`agentRun.ts:914-962`，中止时循环可能直接抛出，后面的片段都收不到；推断，未实测），这条规则让两种情况的结果一样。中止信号没触发时的 `ok:false`（工具自己报错、被拒、拿不到电脑操作锁）照常上报，算「确认是正常失败」。`ok:true` 任何时候都照常上报。
 - 计划上报走同一条串行队列（保证计划先于之后的调用到达），同一套丢弃、超时、吞错规则（`stepReporter.ts:86-126`）。计划上报体（`python/domainTypes.ts` 新类型 `DomainMatterPlanReport`）：
 
 ```
@@ -569,6 +569,7 @@ UNTRUSTED_CHECKPOINT_END
 - 「从这里继续」：存的状态为 `running` 的步骤里位置最前的一个；没有就第一个 `pending` 的。
 - 「可能已生效」：这一步（`plan_step_id`）下有未确认的写入。和「从这里继续」落在同一步时合写成「从这里继续·可能已生效」。
 - 「上一轮还有 N 次……」这一行只在有未确认的写入没有归到任何计划步骤时出现（没有计划的运行就是这种情况），放在围栏外面，`N` 是本地数出来的整数，没有任何来自库的文字。没有计划步骤时整段只有三行，都不提「步骤」：标题；一句写死的规则「上一轮开始过资料库追加或电脑操作，没有确认结果。先用只读工具核对它有没有生效（比如读资料库里对应的文件），确认没有生效再做，不要直接重做。」；「上一轮还有 N 次资料库追加或电脑操作开始了但没有确认结果；动手写之前先核对。」
+- 能存回信草稿的运行（主动档，S2）里，上面几句写死的「资料库追加或电脑操作」读作「资料库追加、存回信草稿或电脑操作」，核对办法多一句「查草稿箱里有没有这封回信的草稿」。
 - 围栏里各种状态的标记：未开始、进行中、已完成、受阻、做不了、已移出计划；「从这里继续」的那一步用它替换状态标记。备注前的说法：已完成的用「结论」，受阻和做不了的用「原因」。
 - `round` 是派发的 `attempt_count`。
 - 围栏用 `fence_untrusted('CHECKPOINT', …)`（`src/agents/fence.py:51`），属性只放本地生成的数字。
@@ -930,7 +931,7 @@ UNTRUSTED_CHECKPOINT_END
 | 检查点含审批参数或工具数据 | S4；6.4 | 测试：一轮里上报带 `caption` 的调用、带长参数的 `plan_update`，组装出的检查点里没有 `caption` 和计划之外的任何参数；`grep` 确认 `run_spec.py` 的检查点段只读 `matter_plan_step` 和 `answers_json` |
 | 预算被子运行绕过 | S7；7.5；8.3 | 测试：子循环花费让总额越线时，父循环在下一步停、返回 `E_BUDGET_TASK`；电脑操作子循环的用量进了计量器；变异：去掉子循环向计量器记账，测试要变红 |
 | 并发破坏每事项单写入 | S6；4.3 | 测试：同事项两个派发同时排队，第二个在第一个结束前不开始；开始 CAS 在同事项有在跑的派发或跟进时返回 `busy`，任务被退回排队、不判失败；变异：去掉调度器的占用键，开始 CAS 仍挡住 |
-| 外部内容来的任务首派不是只提议档 | S5 | 阶段 2 的那条测试（建议「交给助手」的派发档位是 `propose_only`）照样通过；`resume_dispatch` 不改档位（测试）；依赖解除不派发（测试） |
+| 外部内容来的任务首派档位不对 | S5 | 阶段 2 的那条测试（建议「交给助手」的派发档位，谨慎档是 `propose_only`，主动档是 `autonomous`）通过；`resume_dispatch` 不改档位（测试）；依赖解除不派发（测试） |
 | 模型文字被渲染成链接、图片、Markdown | S8 | 组件测试：计划标题、步骤结论、目标里带 `<a href>`、`![](…)`、`**粗体**` 时按原文字显示；后端测试：控制字符、双向控制符被去掉，`UNTRUSTED_CHECKPOINT_END` 被打断 |
 | 日志里写正文 | S9 | `grep` 新增模块里的 `logger.`、`console.`：只出现编号和错误码 |
 | 停止被绕过或被滥用 | 4.7 | 测试：令牌不对时不停；登记在拉规格之前；取消执行中的派发会发停止；停止后派发不被改回 |
@@ -1179,7 +1180,7 @@ UNTRUSTED_CHECKPOINT_END
 | 7.5：用尽时任务进入「受阻」 | 派发状态的 `CHECK` 写在表定义里，加「受阻」要重建表（`sync_store_schema.py:830`） | 用 `failed` 加错误码表示，读取时归为「被截断」，界面读作「受阻」（8.6） |
 | 7.5：前置完成后自动进入「接下来」 | 「接下来」是按任务浏览视图里的分区，那个视图没有做（阶段 2 契约第 15 节） | 只解除阻塞、提示可以开始，不自动派发（9.5） |
 | 7.2：`matter_item_dep` 只有 `item_id`、`depends_on_item_id` | 事项级已有 `matter_relation` 的依赖关系（`sync_store_schema.py:360-372`） | 行动项级新表，只许同一事项（3.5、9.1） |
-| 7.4、7.5：「结果未知」用于作答后的执行超时或中断 | 行动项运行没有发送类工具，带副作用的只有资料库追加和电脑操作（`agentRun.ts:656-666`、`policy.ts:165`、`:481-482`） | 「结果未知」只在这两类调用开始了没结束时成立（10.1） |
+| 7.4、7.5：「结果未知」用于作答后的执行超时或中断 | 行动项运行没有发送类工具，带副作用的只有资料库追加、电脑操作，以及主动档下的存回信草稿（`agentRun.ts` 的行动项腰带、`policyEval.ts` 的 `evaluateToolAllowedInContext`） | 「结果未知」只在这几类调用开始了没结束时成立（10.1） |
 | 8.5：实时观看复用已有的 Computer Use 浮层 | 浮层只覆盖桌面表面，浏览器表面走内置浏览器；网页版两者都没有活动状态（2.8） | 按表面分流，网页版只留浏览器入口（第 11 节） |
 | 9.2：阶段 3 主要改 `ai-gateway/chatRun.ts`（检查点） | 检查点不需要改聊天运行；`chatRun.ts` 只需要追加终止条件（8.3） | 检查点在后端的规格组装里（6.3） |
 | 9.2：阶段 3 改 `src/matters/triggers.py` | 通道和依赖都不经过触发器 | 不改 |

@@ -510,6 +510,7 @@
       "builtinExecutor": "内建跟进 Agent",
       "customExecutor": "自定义 Agent",
       "profile": "派发方式",
+      "profileFromSettings": "按助手设置",
       "confirm": "派发",
       "cancelDispatch": "取消派发",
       "canceling": "正在取消",

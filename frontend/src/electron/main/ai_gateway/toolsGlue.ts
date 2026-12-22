@@ -148,7 +148,11 @@ export function buildApprovalAndToolHooks(deps: {
     peekApprovalRecord: (toolCallId: string) => {
       const rec = deps.approvalGuard.peek(toolCallId)
       if (!rec) return null
-      return { input: rec.editedInput ?? rec.input, editableFields: rec.editableFields ?? [] }
+      return {
+        input: rec.editedInput ?? rec.input,
+        editableFields: rec.editableFields ?? [],
+        expiresAt: rec.expiresAt
+      }
     },
     // S2 W1 — the exec approval card's "always allow" affordance (POST /api/ai/policy/remember).
     // Peek the pending exec approval (READ-ONLY — never mutates/consumes; the same approved

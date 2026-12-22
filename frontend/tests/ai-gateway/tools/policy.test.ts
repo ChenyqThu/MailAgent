@@ -1241,3 +1241,33 @@ describe('WS-5 Belt 2 — isToolAllowedInContext preserves exec lock in isToolCl
     ).toBe(false)
   })
 })
+
+describe('matterItemReplyDraft — 只按名字放行 email_draft_reply', () => {
+  const GRANT = { matterItemReplyDraft: true as const }
+
+  test('matter_followup 语境里，全部工具中只多放行这一个', () => {
+    const admitted = Object.entries(GATEWAY_TOOL_CLASSES)
+      .filter(
+        ([name, cls]) =>
+          isToolAllowedInContext(name, cls, 'matter_followup', GRANT) &&
+          !isToolAllowedInContext(name, cls, 'matter_followup')
+      )
+      .map(([name]) => name)
+    expect(admitted).toEqual(['email_draft_reply'])
+  })
+
+  test('其他语境的判定不受这个授权影响', () => {
+    for (const mode of [
+      'im_chat',
+      'cron_headless',
+      'untrusted_trigger',
+      'contact_governance'
+    ] as const) {
+      for (const [name, cls] of Object.entries(GATEWAY_TOOL_CLASSES)) {
+        expect(isToolAllowedInContext(name, cls, mode, GRANT), `${mode} ${name}`).toBe(
+          isToolAllowedInContext(name, cls, mode)
+        )
+      }
+    }
+  })
+})

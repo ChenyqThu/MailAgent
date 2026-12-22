@@ -4,7 +4,7 @@
 1. 新建与合并 —— 同一个键开着时合并、不改牌面；14 天内被「不需要」过的不再建；
 2. 三个出口 —— 开始 / 稍后 / 不需要的状态迁移，非开放态一律 `E_INVALID_STATE`；
 3. 「开始」的幂等 —— 连调两次、中途失败后重试、两个并发调用都只建一条行动项、一次派发；
-4. 从分诊建议「交给助手」的派发固定只提议档；建议写入不触发任何对外动作；
+4. 从分诊建议「交给助手」的派发：谨慎档固定只提议，主动档按自主档位；建议写入不触发任何对外动作；
 5. 分诊「归入」落成未确认的资料关联（积压上限、拒绝记忆），拒绝即记纠正；
 6. 每日清理；`found_by` 只在服务层可写。
 测试数据全部虚构（example.test 域）。
@@ -31,6 +31,7 @@ from src.matters.suggestions import (
     MatterSuggestionService,
     clean_model_text,
 )
+from src.proactive.settings import save_proactive_settings
 
 ROOT = Path(__file__).resolve().parents[2]
 NOW = 1_800_000_000_000
@@ -359,9 +360,21 @@ def test_start_me_creates_an_action_item_without_dispatch(env):
     assert ("item_created", "assistant_suggestion") in events
 
 
-def test_start_agent_from_triage_pins_propose_only(env, monkeypatch):
-    """出厂档改成别的也不影响：从分诊建议交给助手的第一次派发恒为只提议档。"""
+def test_start_agent_from_triage_runs_autonomously_in_proactive_mode(env):
+    service, _, _, matter = env
+    triage = _task(service, matter)["suggestion"]
+
+    started = service.start_suggestion(triage["id"], owner="agent", actor=USER)
+
+    assert started["dispatch"]["exec_profile"] == "autonomous"
+    # 行动项上不写档位：那一列只放用户自己选过的。
+    assert started["item"]["exec_profile"] is None
+
+
+def test_start_agent_from_triage_pins_propose_only_in_careful_mode(env, monkeypatch):
+    """出厂档改成别的也不影响：谨慎档下从分诊建议交给助手的第一次派发恒为只提议档。"""
     service, path, _, matter = env
+    save_proactive_settings(path, {"autonomy": "careful"})
     monkeypatch.setattr(
         "src.matters.service_dispatch.MATTER_ITEM_DISPATCH_DEFAULT_PROFILE",
         MatterItemExecProfile.AUTONOMOUS,

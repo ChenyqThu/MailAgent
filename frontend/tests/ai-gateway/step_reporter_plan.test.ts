@@ -472,8 +472,12 @@ describe('createStepReporter — 中止时的副作用规则', () => {
         : []
     )
 
-  test('镜像就是契约 3.8 的两个工具', () => {
-    expect([...SIDE_EFFECT_TOOL_NAMES]).toEqual(['library_append', 'computer_use_run'])
+  test('镜像就是契约 3.8 的三个工具', () => {
+    expect([...SIDE_EFFECT_TOOL_NAMES]).toEqual([
+      'library_append',
+      'computer_use_run',
+      'email_draft_reply'
+    ])
   })
 
   test.each(SIDE_EFFECT_TOOL_NAMES.map((name) => [name]))(

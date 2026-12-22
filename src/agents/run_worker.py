@@ -74,7 +74,7 @@ _ATTENTION_BODY = {
     "E_BUDGET_TASK": "这个任务的费用到了上限，打开事项可以继续。",
     # 每日总额受阻发的是当天的汇总，一天一条（_notify_daily_budget_once）。
     "E_BUDGET_DAILY": "今天的任务预算已经用完，之后受阻的任务不再逐条通知。",
-    "unknown": "这一轮在改动资料库或操作别的应用时中断，可能已经生效，请先确认。",
+    "unknown": "这一轮在改动资料库、存回信草稿或操作别的应用时中断，可能已经生效，请先确认。",
 }
 # 当天任务预算用完的汇总通知：一个本地日一条，键是这个前缀加日期。
 _DAILY_BUDGET_DEDUPE_PREFIX = "item_dispatch_budget_daily:"

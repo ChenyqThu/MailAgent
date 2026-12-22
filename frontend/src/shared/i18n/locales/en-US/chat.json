@@ -250,6 +250,7 @@
       "emptyBody": "Message body cannot be empty",
       "queuedHint": "Queued for send ({seconds}s undo window)",
       "sentHint": "Sent to Teams",
+      "expired": "The approval expired and the message was not sent. Ask the AI to start over if you still need it.",
       "error": "Failed to send Teams message"
     },
     "teamsReplyProposal": {
@@ -423,6 +424,7 @@
       "inherited": "(not specified; kept from the original email or draft)"
     },
     "approvalShell": {
+      "countdown": "Expires in {time}",
       "phase": {
         "pending": "Awaiting approval",
         "approving": "Processing",
@@ -490,7 +492,6 @@
       "externalWarn": "Some recipients are external or personal addresses: {recipients}. Please check.",
       "sensitiveWarn": "Body contains sensitive terms: {terms} — double-check before sending.",
       "expired": "The approval expired and the email was not sent. Ask the AI to start over if you still need it.",
-      "countdown": "Expires in {time}",
       "queued": "Sending in {n}s",
       "sending": "Sending…",
       "undone": "Undone. The email was not sent.",
