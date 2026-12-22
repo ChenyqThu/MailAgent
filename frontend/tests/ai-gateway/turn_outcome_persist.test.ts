@@ -6,8 +6,9 @@
 // startAiGatewayServer + MockLanguageModelV3 — no real provider call).
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { simulateReadableStream } from 'ai'
+import { simulateReadableStream, tool } from 'ai'
 import { MockLanguageModelV3 } from 'ai/test'
+import { z } from 'zod'
 
 import { startAiGatewayServer, type AiGatewayHandle } from '../../src/ai-gateway/server'
 import {
@@ -15,7 +16,8 @@ import {
   EMPTY_REPLY_NOTICE_TEXT,
   STREAM_ERROR_NOTICE_PREFIX,
   classifyTurnOutcome,
-  noteStreamError
+  noteStreamError,
+  streamErrorOf
 } from '../../src/ai-gateway/chatRunPersist'
 import type { PersistTurnInput } from '../../src/ai-gateway/config'
 import type { MailAgentUIMessage } from '../../src/shared/assistant/uiMessage'
@@ -65,10 +67,14 @@ async function drain(res: Response): Promise<string> {
   return await res.text()
 }
 
-async function runTurn(model: MockLanguageModelV3): Promise<PersistTurnInput> {
+async function runTurn(
+  model: MockLanguageModelV3,
+  over?: Partial<Parameters<typeof startAiGatewayServer>[0]>
+): Promise<PersistTurnInput> {
   const persisted: PersistTurnInput[] = []
   const h = await start({
     ...CHAT_CFG,
+    ...over,
     createModel: () => model,
     persistTurn: (turn) => {
       persisted.push(turn)
@@ -136,12 +142,32 @@ describe('classifyTurnOutcome (pure)', () => {
   })
 })
 
-describe('noteStreamError', () => {
-  test('keeps the FIRST error and returns the text unchanged', () => {
-    const run: { streamErrorText?: string | null } = {}
+describe('noteStreamError / streamErrorOf', () => {
+  test('returns the text unchanged; the FIRST one is the stream error', () => {
+    const run: { streamErrorTexts?: string[] } = {}
     expect(noteStreamError(run, 'first')).toBe('first')
     expect(noteStreamError(run, 'second wrapped')).toBe('second wrapped')
-    expect(run.streamErrorText).toBe('first')
+    expect(streamErrorOf(msg([]), run.streamErrorTexts)).toBe('first')
+  })
+
+  test('a text that a tool part already carries is not a stream error', () => {
+    const parts = [
+      { type: 'step-start' },
+      { type: 'tool-probe', toolCallId: 'c1', state: 'output-error', errorText: 'bad input' },
+      { type: 'step-start' },
+      { type: 'text', text: 'done' }
+    ]
+    expect(streamErrorOf(msg(parts), ['bad input'])).toBeNull()
+    expect(streamErrorOf(msg(parts), ['bad input', 'HTTP 500'])).toBe('HTTP 500')
+    expect(streamErrorOf(msg(parts), undefined)).toBeNull()
+  })
+
+  test('a turn whose last step only failed tool calls ended on that error', () => {
+    const failed = { type: 'tool-probe', state: 'output-error', errorText: 'no such tool' }
+    const last = (...calls: unknown[]): MailAgentUIMessage =>
+      msg([{ type: 'text', text: 'let me check' }, { type: 'step-start' }, ...calls])
+    expect(streamErrorOf(last(failed), ['no such tool'])).toBe('no such tool')
+    expect(streamErrorOf(last(failed, { type: 'tool-ok', state: 'output-available' }), [])).toBeNull()
   })
 })
 
@@ -185,5 +211,43 @@ describe('/api/ai/chat persists the turn outcome', () => {
     expect(turn.status).toBe('error')
     expect(turn.errorMessage).toContain('server_is_overloaded')
     expect(extractTextFromUIMessage(turn.responseMessage)).toContain('server_is_overloaded')
+  })
+
+  test('a tool call the model got wrong once and then finished persists status complete', async () => {
+    const steps = [
+      [
+        { type: 'tool-call', toolCallId: 'c1', toolName: 'probe', input: '{}' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'tool-calls', raw: undefined },
+          usage: USAGE
+        }
+      ],
+      [
+        { type: 'text-start', id: '1' },
+        { type: 'text-delta', id: '1', delta: 'done' },
+        { type: 'text-end', id: '1' },
+        STOP_FINISH
+      ]
+    ]
+    const model = new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [{ type: 'stream-start', warnings: [] }, ...(steps.shift() ?? [])] as never[]
+        })
+      })
+    })
+    const turn = await runTurn(model, {
+      buildTools: () => ({
+        probe: tool({
+          description: 'probe',
+          inputSchema: z.object({ query: z.string() }),
+          execute: async () => 'ok'
+        })
+      })
+    })
+    expect(turn.status).toBe('complete')
+    expect(turn.errorMessage).toBeNull()
+    expect(extractTextFromUIMessage(turn.responseMessage)).toBe('done')
   })
 })
