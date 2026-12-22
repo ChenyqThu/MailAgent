@@ -11,6 +11,8 @@ import type {
   Matter,
   MatterItem,
   MatterItemDispatch,
+  MatterProposalChange,
+  MatterResourceListItem,
   MatterUpdateOutcome
 } from '@shared/api/types/matter'
 import { resetMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
@@ -24,7 +26,7 @@ const { mattersApi, undoAutoAcceptedUpdate } = vi.hoisted(() => ({
     getUpdate: vi.fn(),
     patchItem: vi.fn(),
     listUpdates: vi.fn(async () => ({ items: [] })),
-    listResources: vi.fn(async () => []),
+    listResources: vi.fn(async () => [] as unknown[]),
     listStakeholders: vi.fn(async () => [])
   },
   undoAutoAcceptedUpdate: vi.fn()
@@ -129,8 +131,17 @@ const write = (
   resource_id: null,
   ...patch
 })
-function result(outcome: Partial<MatterUpdateOutcome>, summary: string | null = '查完了'): void {
-  mattersApi.getUpdate.mockResolvedValue({ id: 31, summary, outcome: { ...EMPTY, ...outcome } })
+function result(
+  outcome: Partial<MatterUpdateOutcome>,
+  summary: string | null = '查完了',
+  changes: MatterProposalChange[] = []
+): void {
+  mattersApi.getUpdate.mockResolvedValue({
+    id: 31,
+    summary,
+    changes,
+    outcome: { ...EMPTY, ...outcome }
+  })
 }
 
 function mount(
@@ -187,6 +198,7 @@ beforeEach(() => {
   resetMatterWorkspace()
   undoAutoAcceptedUpdate.mockResolvedValue({ restored: NONE, kept: NONE })
   listAllSessions.mockResolvedValue([])
+  mattersApi.listResources.mockResolvedValue([])
   result({})
 })
 afterEach(cleanup)
@@ -262,7 +274,9 @@ test('从通知点进来：不用再点就看到总结全文、写进了什么�
   const text = block().textContent!
   expect(text).toContain('很长的一句。'.repeat(200))
   for (const line of [
-    '改了补充说明和状态',
+    '标成了完成',
+    '改了补充说明',
+    '4 条没写进去',
     '加了 1 条任务',
     '记了 2 条进展',
     '对方已回签',
@@ -277,6 +291,7 @@ test('从通知点进来：不用再点就看到总结全文、写进了什么�
     expect(text).toContain(line)
   }
   expect(text).not.toContain('resource_key_invalid')
+  expect(text).not.toContain('和状态')
   // 行上那个撤销收起来了，整页只有结果里这一个
   expect(screen.getAllByRole('button', { name: UNDO })).toHaveLength(1)
   expect(within(block()).getByRole('button', { name: UNDO })).toBeTruthy()
@@ -287,11 +302,82 @@ test('从通知点进来：不用再点就看到总结全文、写进了什么�
   )
 })
 
-test('没写进去的原因：悬停能看到原始码', async () => {
+test('没写进去的默认收成一行，点开才列原因；悬停能看到原始码', async () => {
   result({ dropped: [{ kind: 'resource', reason: 'resource_key_invalid', label: '合同' }] })
   mount({}, dispatch(), { initialItemId: 7 })
+  const toggle = await screen.findByRole('button', { name: '1 条没写进去' })
+  const reasons = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(reasons.hasAttribute('inert')).toBe(true)
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(reasons.hasAttribute('inert')).toBe(false)
   fireEvent.focus(await screen.findByText('资料编号的格式不对'))
   await screen.findByText('resource_key_invalid')
+})
+
+test('改了状态但现在不是已完成：还是说改了状态', async () => {
+  result({ writes: [write('item_updated', { fields: ['status'], item_id: 7 })] })
+  mount({ status: 'waiting' }, dispatch(), { initialItemId: 7 })
+  await screen.findByText('改了状态')
+  expect(block().textContent).not.toContain('标成了完成')
+})
+
+const RESOURCES = [
+  { id: 5, kind: 'doc', provider: 'notion', external_key: 'page:1', title: '报价表' },
+  { id: 6, kind: 'email', provider: 'mailagent', external_key: 'email:9', title: '供应商来信' }
+].map((resource) => ({
+  link: { id: resource.id, resource_id: resource.id, confirmed: true, provenance: {} },
+  resource: { ...resource, canonical_url: null, metadata: {}, permission_state: null }
+})) as unknown as MatterResourceListItem[]
+const fact = (id: string, patch: Partial<MatterProposalChange> = {}): MatterProposalChange => ({
+  id,
+  kind: 'fact',
+  text: `事实 ${id}`,
+  sources: [],
+  ...patch
+})
+
+test('查到的：排在写进去的前面，推断标明，来源能点开，这次才关联的资料也认得出', async () => {
+  mattersApi.listResources.mockResolvedValue(RESOURCES)
+  result({ writes: [write('item_created', { title: '约法务' })] }, '查完了', [
+    {
+      id: 'r',
+      kind: 'resource',
+      resource: { provider: 'mailagent', kind: 'email', external_key: 'email:9' }
+    },
+    fact('a', { sources: [{ resource_id: 5 }] }),
+    fact('b', { sources: [{ change_id: 'r' }, { resource_id: 404 }] }),
+    fact('c', { kind: 'inference', text: '大概月底能签' })
+  ])
+  mount({}, dispatch(), { initialItemId: 7 })
+  const source = await screen.findByRole('button', { name: '供应商来信' })
+  const text = block().textContent!
+  expect(text.indexOf('查完了')).toBeLessThan(text.indexOf('查到的'))
+  expect(text.indexOf('事实 a')).toBeLessThan(text.indexOf('写进去的'))
+  expect(source.closest('li')!.textContent).toBe('事实 b供应商来信')
+  expect(screen.getByText('大概月底能签').textContent).toBe('推断大概月底能签')
+  expect(within(block()).queryByText(/其余/)).toBeNull()
+
+  fireEvent.click(within(block()).getByRole('button', { name: '报价表' }))
+  await screen.findByRole('dialog')
+})
+
+test('查到的多：前 5 条直接看得到，其余点开；撤销之后照样在', async () => {
+  result(
+    { undone_kept: NONE },
+    '查完了',
+    ['1', '2', '3', '4', '5', '6', '7'].map((id) => fact(id))
+  )
+  mount({}, dispatch({ update_undoable: false }), { initialItemId: 7 })
+  const toggle = await screen.findByRole('button', { name: '其余 2 条' })
+  const rest = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  expect(rest.contains(screen.getByText('事实 5'))).toBe(false)
+  expect(rest.contains(screen.getByText('事实 6'))).toBe(true)
+  expect(rest.hasAttribute('inert')).toBe(true)
+  fireEvent.click(toggle)
+  expect(rest.hasAttribute('inert')).toBe(false)
+  expect(block().textContent).toContain('已撤销')
 })
 
 test('收着的时候不显示，也不去取', async () => {

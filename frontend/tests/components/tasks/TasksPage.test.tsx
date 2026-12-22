@@ -523,6 +523,7 @@ test('任务做完的：右边写着助手的结果，新加的任务点一下�
   mattersApi.getUpdate.mockResolvedValue({
     id: 31,
     summary: '报价都核对过了',
+    changes: [],
     outcome: {
       writes: [{ kind: 'item_created', title: '乙', fields: [], item_id: 2, resource_id: null }],
       dropped: [],

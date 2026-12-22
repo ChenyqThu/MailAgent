@@ -1,4 +1,4 @@
-// 助手交回来的结果：总结全文、写进了什么、没写进去的和原因，以及撤销和看完整过程。
+// 助手交回来的结果：总结全文、查到了什么、写进了什么、几条没写进去，以及撤销和看完整过程。
 //
 // 回信写好了的，正文在上面的决策卡里，这里只提一句。
 
@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type {
   MatterItem,
   MatterItemDispatch,
+  MatterProposalChange,
   MatterResourceListItem,
   MatterUpdateDropped,
   MatterUpdateOutcome,
@@ -15,11 +16,13 @@ import type {
 } from '@shared/api/types/matter'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 
 import { useMattersApi } from '../hooks'
+import { matterResourceTitle } from '../matterResource'
 import { useItemRunSessions } from './useItemRunSessions'
 import { keptText, undoableResultOf, useUndoTaskResult } from './useUndoTaskResult'
 
@@ -39,6 +42,9 @@ const REASON_TEXT: Readonly<Record<string, string>> = {
   progress_spec_missing: 'incomplete',
   progress_title_missing: 'incomplete'
 }
+
+/** 查到的超过这么多条，后面的收起来。 */
+const FOUND_SHOWN = 5
 
 export interface TaskResultProps {
   matterId: string
@@ -102,6 +108,13 @@ export function TaskResult({
               <TranslatedBody text={query.data.summary} />
             </div>
           ) : null}
+          {query.data ? (
+            <Found
+              changes={query.data.changes}
+              resources={resources}
+              onOpenResource={onOpenResource}
+            />
+          ) : null}
           {dispatch.state === 'proposed' ? (
             <p className="text-aux text-ink-fg-2">{t('matters.tasks.result.notYet')}</p>
           ) : null}
@@ -114,6 +127,7 @@ export function TaskResult({
           ) : outcome ? (
             <Written
               outcome={outcome}
+              done={item.status === 'done'}
               resources={resources}
               onOpenResource={onOpenResource}
               taskOpener={taskOpener}
@@ -153,6 +167,92 @@ export function TaskResult({
   )
 }
 
+function TextLink({
+  onClick,
+  children
+}: {
+  onClick(): void
+  children: string
+}): React.ReactElement {
+  return (
+    // eslint-disable-next-line mailagent/no-raw-control -- 清单里的文字链接，长标题要能换行，字号跟着这一行
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-[var(--r-ctl)] text-left underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+    >
+      {children}
+    </button>
+  )
+}
+
+/** 助手查到的事实和推断。它们只留在这份结果里，撤销写入也不影响。 */
+function Found({
+  changes,
+  resources,
+  onOpenResource
+}: { changes: readonly MatterProposalChange[] } & Pick<
+  TaskResultProps,
+  'resources' | 'onOpenResource'
+>): React.ReactElement | null {
+  const { t } = useTranslation()
+  const found = changes.filter(
+    ({ kind, text }) => (kind === 'fact' || kind === 'inference') && text?.trim()
+  )
+  if (found.length === 0) return null
+
+  const sourcesOf = (change: MatterProposalChange): MatterResourceListItem[] => {
+    const rows = (change.sources ?? []).map(({ resource_id: id, change_id: ref }) => {
+      if (id != null) return resources.find(({ resource }) => resource.id === id)
+      // 这次一起交的资料，提案里只有它的身份，没有关联之后的 id。
+      const spec = changes.find((other) => other.id === ref)?.resource
+      return resources.find(
+        ({ resource }) =>
+          resource.provider === spec?.provider && resource.external_key === spec.external_key
+      )
+    })
+    return [...new Set(rows.filter((row) => row !== undefined))]
+  }
+  const list = (entries: readonly MatterProposalChange[]): React.ReactElement => (
+    <ul className="space-y-1 text-body text-ink-fg-1">
+      {entries.map((change) => {
+        const sources = sourcesOf(change)
+        return (
+          <li key={change.id} className="break-words">
+            {change.kind === 'inference' ? (
+              <span className="mr-1.5 text-aux text-ink-fg-3">
+                {t('matters.review.changeKind.inference.label')}
+              </span>
+            ) : null}
+            {change.text}
+            {sources.length > 0 ? (
+              <span className="flex flex-wrap gap-x-3 pl-3 text-aux text-ink-fg-2">
+                {sources.map((row) => (
+                  <TextLink key={row.resource.id} onClick={() => onOpenResource(row)}>
+                    {matterResourceTitle(row.resource, t)}
+                  </TextLink>
+                ))}
+              </span>
+            ) : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
+  const rest = found.slice(FOUND_SHOWN)
+  return (
+    <div className="space-y-1">
+      <h4 className="text-aux text-ink-fg-3">{t('matters.tasks.result.found')}</h4>
+      {list(found.slice(0, FOUND_SHOWN))}
+      {rest.length > 0 ? (
+        <Disclosure title={t('matters.tasks.result.foundMore', { count: rest.length })}>
+          {list(rest)}
+        </Disclosure>
+      ) : null}
+    </div>
+  )
+}
+
 interface Line {
   id: string
   text: string
@@ -161,10 +261,11 @@ interface Line {
 
 function Written({
   outcome,
+  done,
   resources,
   onOpenResource,
   taskOpener
-}: { outcome: MatterUpdateOutcome } & Pick<
+}: { outcome: MatterUpdateOutcome; done: boolean } & Pick<
   TaskResultProps,
   'resources' | 'onOpenResource' | 'taskOpener'
 >): React.ReactElement | null {
@@ -174,6 +275,7 @@ function Written({
   const written = new Set(of('item_updated').flatMap(({ fields }) => fields))
   // 改状态时完成时间会跟着变，不单独说。
   if (written.has('status')) written.delete('completed_at')
+  const markedDone = done && written.delete('status')
   const fields = [...written].map((field) =>
     field === 'description'
       ? t('matters.item.description')
@@ -192,6 +294,7 @@ function Written({
   }
 
   const lines: Line[] = []
+  if (markedDone) lines.push({ id: 'done', text: t('matters.tasks.result.markedDone') })
   if (fields.length > 0) {
     const what = new Intl.ListFormat(i18n.language || 'zh-CN').format(fields)
     lines.push({ id: 'fields', text: t('matters.tasks.result.fields', { what }) })
@@ -238,14 +341,7 @@ function Written({
                 {names.map(({ title, open }, index) => (
                   <li key={index} className="break-words">
                     {open && title ? (
-                      // eslint-disable-next-line mailagent/no-raw-control -- 清单里的文字链接，长标题要能换行，字号跟着这一行
-                      <button
-                        type="button"
-                        onClick={open}
-                        className="rounded-[var(--r-ctl)] text-left underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-                      >
-                        {title}
-                      </button>
+                      <TextLink onClick={open}>{title}</TextLink>
                     ) : (
                       (title ?? t('matters.tasks.result.untitled'))
                     )}
@@ -263,9 +359,8 @@ function Written({
 function Dropped({ entries }: { entries: readonly MatterUpdateDropped[] }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div>
-      <h4 className="text-aux text-ink-fg-3">{t('matters.tasks.result.dropped')}</h4>
-      <ul className="mt-1 space-y-1 text-body text-ink-fg-1">
+    <Disclosure title={t('matters.tasks.result.dropped', { count: entries.length })}>
+      <ul className="space-y-1 text-body text-ink-fg-1">
         {entries.map(({ reason, label }, index) => (
           <li key={index} className="break-words">
             {/* 没标成完成说的就是这条任务，不用再写一遍它的标题 */}
@@ -282,6 +377,6 @@ function Dropped({ entries }: { entries: readonly MatterUpdateDropped[] }): Reac
           </li>
         ))}
       </ul>
-    </div>
+    </Disclosure>
   )
 }
