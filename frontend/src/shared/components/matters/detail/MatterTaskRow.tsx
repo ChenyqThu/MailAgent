@@ -7,16 +7,17 @@ import { useTranslation } from 'react-i18next'
 
 import { AssistantMark } from '@shared/agent-activity'
 import type { MatterItem, MatterItemDispatch, MatterStakeholder } from '@shared/api/types/matter'
-import { RecipientAvatar } from '@shared/components/email/compose/recipient-avatar'
+import { Avatar } from '@shared/components/ui/Avatar'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { cn } from '@shared/lib/cn'
 import { formatMatterDueRelative } from '@shared/lib/matterDerive'
 import { runErrorText } from '@shared/lib/runErrorText'
 
 import { taskMarkState } from '../assistant/taskMarkState'
-import { blockedSentence, type ItemDep } from '../deps/itemDepsModel'
+import { blockedSentence, blockersTip, type ItemDep } from '../deps/itemDepsModel'
 import { MatterCheckToggle } from '../MatterCheckRow'
 import { isEnterKey, isEscapeKey } from '../matterKeys'
 import { MATTER_ITEM_KIND_TEXT_CLASS, MATTER_TONE_TEXT_CLASS, matterDueTone } from '../matterVocab'
@@ -37,6 +38,8 @@ export interface MatterTaskRowProps {
   locale: string
   open: boolean
   busy: boolean
+  /** 点了停下、还在撤销时间里 */
+  canceling: boolean
   /** 勾选后先留在原位的那一小会儿：样子已经是做完了 */
   settling: boolean
   onToggleOpen(): void
@@ -53,7 +56,11 @@ export interface MatterTaskRowProps {
 
 interface RowNote {
   text: string
-  tone: string
+  tone?: StatusTextTone
+  /** 等着你的那几种用强调色 */
+  accent?: boolean
+  /** 悬停时的补充 */
+  tip?: string
   action?: { label: string; name?: string; run(): void }
 }
 
@@ -65,7 +72,7 @@ function rowNote(
     entry,
     waitingOn,
     blockers,
-    open,
+    canceling,
     decision,
     onReview,
     onToggleDone
@@ -76,7 +83,6 @@ function rowNote(
   if (latest?.state === 'done') {
     return {
       text: t('matters.tasks.assistantDone'),
-      tone: 'text-ink-fg-2',
       action:
         item.status === 'done'
           ? {
@@ -88,23 +94,24 @@ function rowNote(
     }
   }
   if (ended) {
-    return item.status === 'canceled'
-      ? { text: t('matters.item.status.canceled'), tone: 'text-ink-fg-3' }
-      : null
+    return item.status === 'canceled' ? { text: t('matters.item.status.canceled') } : null
   }
+  if (canceling) return { text: t('matters.dispatch.canceling') }
   if (latest?.state === 'failed') {
+    // 步骤下面已经写了怎么失败的、接下来能做什么
+    if (entry?.endClass) return null
     const reason =
       typeof latest.error?.code === 'string' ? ` · ${runErrorText(latest.error.code, t)}` : ''
-    return { text: `${t('matters.dispatch.state.failed')}${reason}`, tone: 'text-fail' }
+    return { text: `${t('matters.dispatch.state.failed')}${reason}`, tone: 'fail' }
   }
   if (latest?.state === 'awaiting_input') {
-    return { text: t('matters.dispatch.state.awaiting_input'), tone: 'text-coral' }
+    return { text: t('matters.dispatch.state.awaiting_input'), accent: true }
   }
   if (latest?.state === 'proposed') {
     const updateId = latest.update_id
     return {
       text: t('matters.dispatch.state.proposed'),
-      tone: 'text-coral',
+      accent: true,
       action:
         updateId === null || decision
           ? undefined
@@ -117,8 +124,7 @@ function rowNote(
         entry?.waitingOn === 'same_matter'
           ? 'assistant.task.waitingSameMatter'
           : 'matters.dispatch.state.queued'
-      ),
-      tone: 'text-ink-fg-3'
+      )
     }
   }
   if (latest?.state === 'running') return null
@@ -126,20 +132,38 @@ function rowNote(
     return {
       text: t('matters.item.waitingOn', {
         name: waitingOn.display_name ?? waitingOn.email_normalized ?? '—'
-      }),
-      tone: 'text-ink-fg-2'
+      })
     }
   }
-  // 展开后派发那一行会写明在等哪一条，这里不重复。
-  if (blockers.length > 0 && open) return null
-  if (blockers.length > 0) return { text: blockedSentence(blockers, t), tone: 'text-warn' }
+  if (blockers.length > 0) {
+    return { text: blockedSentence(blockers, t), tone: 'warn', tip: blockersTip(blockers, t) }
+  }
   if (item.status === 'waiting' || item.status === 'blocked') {
     return {
       text: t(`matters.item.status.${item.status}`),
-      tone: item.status === 'blocked' ? 'text-warn' : 'text-ink-fg-2'
+      tone: item.status === 'blocked' ? 'warn' : 'neutral'
     }
   }
   return null
+}
+
+function NoteText({ note }: { note: RowNote }): React.ReactElement {
+  const text = (
+    <StatusText
+      tone={note.tone}
+      className={note.accent ? 'text-coral' : undefined}
+      tabIndex={note.tip ? 0 : undefined}
+    >
+      {note.text}
+    </StatusText>
+  )
+  return note.tip ? (
+    <HoverTip asChild multiline text={note.tip}>
+      {text}
+    </HoverTip>
+  ) : (
+    text
+  )
 }
 
 function TaskWho({
@@ -171,9 +195,9 @@ function TaskWho({
     return (
       <HoverTip text={label}>
         <span role="img" aria-label={label} className="grid size-5 place-items-center">
-          <RecipientAvatar
-            name={waitingOn.display_name ?? ''}
-            email={waitingOn.email_normalized ?? ''}
+          <Avatar
+            name={waitingOn.display_name ?? waitingOn.email_normalized ?? ''}
+            id={waitingOn.email_normalized}
             size={20}
           />
         </span>
@@ -306,8 +330,8 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
             </button>
           )}
           {note ? (
-            <p className={cn('mt-0.5 flex min-w-0 items-center gap-2 text-aux', note.tone)}>
-              <span className="min-w-0 truncate">{note.text}</span>
+            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-aux">
+              <NoteText note={note} />
               {note.action ? (
                 <button
                   type="button"

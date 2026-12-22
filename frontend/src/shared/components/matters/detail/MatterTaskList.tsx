@@ -14,6 +14,7 @@ import type {
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { cn } from '@shared/lib/cn'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 
 import { MatterDecision } from '../assistant/MatterDecision'
 import {
@@ -23,8 +24,8 @@ import {
 } from '../assistant/useMatterDecisions'
 import { NO_DEPS, blockersOf } from '../deps/itemDepsModel'
 import { useItemDeps } from '../deps/useItemDeps'
-import { MatterItemDispatchBlock } from '../MatterItemDispatchBlock'
 import type { MatterRunStepsEntry } from '../steps/runSteps'
+import { DISPATCH_CANCEL_SCOPE } from '../useCancelDispatch'
 import { MatterDecisionRow } from './MatterDecisionRow'
 import { MatterTaskAdd } from './MatterTaskAdd'
 import { MatterTaskBody } from './MatterTaskBody'
@@ -108,6 +109,7 @@ export function MatterTaskList({
 }: MatterTaskListProps): React.ReactElement {
   const { t } = useTranslation()
   const [doneOpen, setDoneOpen] = useState(false)
+  const cancelingIds = useDeferredHidden(DISPATCH_CANCEL_SCOPE)
   // query-optional: 读不到就不标「受阻塞」，能不能开始由服务端判断
   const deps = useItemDeps(matterId).data ?? NO_DEPS
   const dispatchesByItem = useMemo(() => {
@@ -227,6 +229,7 @@ export function MatterTaskList({
         locale={locale}
         open={open}
         busy={busyItemIds.has(item.id)}
+        canceling={latest !== undefined && cancelingIds.has(String(latest.id))}
         settling={settling.has(item.id)}
         onToggleOpen={() => onOpenItem(open ? null : item)}
         onToggleDone={() => toggle(item, group)}
@@ -265,21 +268,18 @@ export function MatterTaskList({
             onDescribe={(description) => onEdit(item, { description })}
             onDelete={() => onDelete(item)}
             onOpenResource={onOpenResource}
-          >
-            {/* 只有行动项能派出去，其余两种在服务端没有执行这回事。 */}
-            {item.kind === 'action' && (dispatchEnabled || history.length > 0) ? (
-              <MatterItemDispatchBlock
-                matterId={matterId}
-                item={item}
-                dispatches={history}
-                agents={agentProfiles}
-                now={now}
-                locale={locale}
-                busy={busyItemIds.has(item.id)}
-                onProfileChange={(profile) => onSetItemProfile(item, profile)}
-              />
-            ) : null}
-          </MatterTaskBody>
+            execution={
+              // 只有行动项能交给助手，其余两种在服务端没有执行这回事。
+              item.kind === 'action' && (dispatchEnabled || history.length > 0)
+                ? {
+                    dispatches: history,
+                    agents: agentProfiles,
+                    deps,
+                    onProfileChange: (profile) => onSetItemProfile(item, profile)
+                  }
+                : null
+            }
+          />
         )}
       </MatterTaskRow>
     )

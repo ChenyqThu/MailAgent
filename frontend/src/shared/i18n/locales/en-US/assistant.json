@@ -56,7 +56,7 @@
         "ready": "Prerequisites are done, ready to start",
         "title": "Prerequisites · {count}",
         "empty": "No prerequisite tasks",
-        "add": "Add prerequisite",
+        "add": "Add a prerequisite",
         "pickLabel": "Choose a prerequisite task",
         "pickClose": "Close the choices",
         "noCandidates": "No action items can be added",

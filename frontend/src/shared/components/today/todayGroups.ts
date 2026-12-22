@@ -239,7 +239,7 @@ function buildRunItems(
 function dispatchTriageLogic(dispatch: MatterItemDispatch, ctx: TodayBuildContext): string {
   const { code, message } = dispatchError(dispatch)
   const raw = code || message
-  // 和事项详情（MatterItemDispatchBlock）同一套说法；原始码和原文进 triageDetail。
+  // 和事项详情（任务行）同一套说法；原始码和原文进 triageDetail。
   return raw.length > 0
     ? ctx.t('today.triage.dispatchFailed', { reason: runErrorText(raw, ctx.t) })
     : ''

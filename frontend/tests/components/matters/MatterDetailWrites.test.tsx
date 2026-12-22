@@ -208,7 +208,7 @@ describe('详情里的附属读取失败', () => {
     renderDetail()
     await screen.findByRole('heading', { name: 'Vendor launch' })
     expect(screen.getByText('待审阅的提案没有加载出来')).toBeTruthy()
-    expect(screen.getByText('行动项的派发记录没有加载出来')).toBeTruthy()
+    expect(screen.getByText('任务的执行记录没有加载出来')).toBeTruthy()
     const reloads = screen.getAllByRole('button', { name: i18n.t('common.reload') })
     expect(reloads).toHaveLength(2)
     reloads.forEach((button) => fireEvent.click(button))

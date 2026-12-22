@@ -15,6 +15,9 @@ export function matterItemDepsKey(publicId: string): readonly ['matters', 'item-
 /** 后端一条前置依赖作为后置行动项视角下的一行 */
 export type ItemDep = MatterItemDepDto
 
+/** 一条行动项最多几个前置（阶段 3 契约 9.1，服务端 `MAX_DEPS_PER_ITEM`）。到了就不给加，免得撞 409 */
+export const MAX_DEPS_PER_ITEM = 8
+
 /** 还没取到依赖时用的空表（引用稳定） */
 export const NO_DEPS: readonly ItemDep[] = []
 

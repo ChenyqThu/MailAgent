@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 行动项之间的前置依赖（阶段 3 契约 9.5、9.6、12.6）：行上的阻塞芯片、「交给助手」被挡住、
+// 行动项之间的前置依赖（阶段 3 契约 9.5、9.6、12.6）：行上写明在等哪一条、「交给助手」被挡住、
 // 前置都完成后的提示、展开区里加和删前置。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 import type { MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
 import i18n from '@shared/i18n'
+import { NO_DEPS, blockersOf } from '@shared/components/matters/deps/itemDepsModel'
 import type { MatterItemDepDto } from '@shared/types/openapi.gen'
 
 const { listItemDeps, addItemDep, removeItemDep, setItemOwner, toastFailure, detailGet } =
@@ -42,8 +43,9 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => ({
   useItemDispatchAction: () => ({ mutateAsync: vi.fn(), isPending: false })
 }))
 
-const { MatterItemDispatchBlock } =
-  await import('@shared/components/matters/MatterItemDispatchBlock')
+const { MatterTaskBody } = await import('@shared/components/matters/detail/MatterTaskBody')
+const { MatterTaskRow } = await import('@shared/components/matters/detail/MatterTaskRow')
+const { useItemDeps } = await import('@shared/components/matters/deps/useItemDeps')
 
 await i18n.changeLanguage('zh-CN')
 
@@ -93,6 +95,53 @@ function dep(
 
 let items: MatterItem[]
 
+/** 展开着的一条任务：行和展开后的内容 */
+function OpenTask({
+  item: target,
+  dispatches
+}: {
+  item: MatterItem
+  dispatches: MatterItemDispatch[]
+}): React.JSX.Element {
+  const deps = useItemDeps(MATTER).data ?? NO_DEPS
+  return (
+    <MatterTaskRow
+      item={target}
+      latest={dispatches[0]}
+      entry={undefined}
+      waitingOn={undefined}
+      blockers={blockersOf(deps, target.id)}
+      now={0}
+      locale="zh-CN"
+      open
+      busy={false}
+      canceling={false}
+      settling={false}
+      onToggleOpen={vi.fn()}
+      onToggleDone={vi.fn()}
+      onRename={vi.fn()}
+      onReview={vi.fn()}
+      decision={null}
+    >
+      {() => (
+        <MatterTaskBody
+          matterId={MATTER}
+          item={target}
+          source={undefined}
+          now={0}
+          locale="zh-CN"
+          busy={false}
+          onStartRename={vi.fn()}
+          onDescribe={vi.fn()}
+          onDelete={vi.fn()}
+          onOpenResource={vi.fn()}
+          execution={{ dispatches, agents: [], deps, onProfileChange: vi.fn() }}
+        />
+      )}
+    </MatterTaskRow>
+  )
+}
+
 function mount(
   target: MatterItem,
   deps: MatterItemDepDto[],
@@ -102,20 +151,15 @@ function mount(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
     <QueryClientProvider client={client}>
-      <MatterItemDispatchBlock
-        matterId={MATTER}
-        item={target}
-        dispatches={dispatches}
-        agents={[]}
-        now={0}
-        locale="zh-CN"
-        busy={false}
-        onProfileChange={vi.fn()}
-      />
+      <OpenTask item={target} dispatches={dispatches} />
     </QueryClientProvider>
   )
   return { client, ...view }
 }
+
+const action = (id: string): HTMLElement | null => document.querySelector(`[data-action="${id}"]`)
+const BLOCKED = /阻塞$|^前置任务已取消$/
+const READY = '前置任务已完成，可以开始'
 
 /** 依赖查询已经返回并渲染完 */
 async function settled(): Promise<void> {
@@ -135,10 +179,10 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe('行上的阻塞芯片', () => {
+describe('行上写明在等哪一条', () => {
   test('一个前置：受「标题」阻塞', async () => {
     mount(item(1), [dep(10, 1, 2, 'open', '确认报价单')])
-    expect((await screen.findByTestId('item-deps-chip')).textContent).toBe('受「确认报价单」阻塞')
+    expect((await screen.findByText(BLOCKED)).textContent).toBe('受「确认报价单」阻塞')
   })
 
   test('多个前置：受「第一个」等 n 项阻塞，悬停列出全部，已完成的不算', async () => {
@@ -147,37 +191,37 @@ describe('行上的阻塞芯片', () => {
       dep(11, 1, 3, 'in_progress', '乙'),
       dep(12, 1, 5, 'done', '丙')
     ])
-    const chip = await screen.findByTestId('item-deps-chip')
+    const chip = await screen.findByText(BLOCKED)
     expect(chip.textContent).toBe('受「甲」等 2 项阻塞')
-    fireEvent.focus(chip)
+    fireEvent.focus(chip.parentElement!)
     const tip = await screen.findByRole('tooltip')
     expect(tip.textContent).toContain('甲')
     expect(tip.textContent).toContain('乙')
     expect(tip.textContent).not.toContain('丙')
   })
 
-  test('没有前置、或前置都完成：没有芯片', async () => {
+  test('没有前置、或前置都完成：不出这句', async () => {
     mount(item(1), [dep(10, 1, 2, 'done')])
     await settled()
-    expect(screen.queryByTestId('item-deps-chip')).toBeNull()
+    expect(screen.queryByText(BLOCKED)).toBeNull()
   })
 
   test('只算本行动项自己的前置', async () => {
     mount(item(1), [dep(10, 2, 3, 'open')])
     await settled()
-    expect(screen.queryByTestId('item-deps-chip')).toBeNull()
+    expect(screen.queryByText(BLOCKED)).toBeNull()
   })
 
   test('前置被取消：显示「前置任务已取消」，仍然挡着', async () => {
     mount(item(1, { owner_kind: 'agent' }), [dep(10, 1, 2, 'canceled')])
-    expect((await screen.findByTestId('item-deps-chip')).textContent).toBe('前置任务已取消')
-    expect(screen.queryByTestId('item-deps-ready')).toBeNull()
+    expect((await screen.findByText(BLOCKED)).textContent).toBe('前置任务已取消')
+    expect(screen.queryByText(READY)).toBeNull()
   })
 
   test('标题当纯文本：带链接和 Markdown 的标题渲染不出链接元素', async () => {
     const title = '[点这里](https://example.test/x) **粗体** <a href="https://example.test">链</a>'
     mount(item(1), [dep(10, 1, 2, 'open', title)])
-    const chip = await screen.findByTestId('item-deps-chip')
+    const chip = await screen.findByText(BLOCKED)
     expect(chip.textContent).toContain(title)
     fireEvent.click(screen.getByRole('button', { name: /前置任务 · 1/ }))
     await screen.findByTestId('item-dep-row')
@@ -189,9 +233,7 @@ describe('行上的阻塞芯片', () => {
 describe('前置都完成之后', () => {
   test('归属是助手、还没开跑：出一句「前置任务已完成，可以开始」', async () => {
     mount(item(1, { owner_kind: 'agent' }), [dep(10, 1, 2, 'done')])
-    expect((await screen.findByTestId('item-deps-ready')).textContent).toBe(
-      '前置任务已完成，可以开始'
-    )
+    expect(await screen.findByText(READY)).toBeTruthy()
   })
 
   test.each([
@@ -200,7 +242,7 @@ describe('前置都完成之后', () => {
   ])('%s：不出这句', async (_label, target) => {
     mount(target, [dep(10, 1, 2, 'done')])
     await settled()
-    expect(screen.queryByTestId('item-deps-ready')).toBeNull()
+    expect(screen.queryByText(READY)).toBeNull()
   })
 
   test('已经有活跃的派发在跑：不出这句', async () => {
@@ -229,93 +271,76 @@ describe('前置都完成之后', () => {
     } as MatterItemDispatch
     mount(item(1, { owner_kind: 'agent' }), [dep(10, 1, 2, 'done')], [running])
     await settled()
-    expect(screen.queryByTestId('item-deps-ready')).toBeNull()
+    expect(screen.queryByText(READY)).toBeNull()
   })
 
   test('没有任何前置：不出这句', async () => {
     mount(item(1, { owner_kind: 'agent' }), [])
     await settled()
-    expect(screen.queryByTestId('item-deps-ready')).toBeNull()
+    expect(screen.queryByText(READY)).toBeNull()
   })
 })
 
 describe('交给助手被挡住', () => {
-  test('有没完成的前置：不可点，说明和芯片是同一句', async () => {
-    mount(item(1, { owner_kind: null }), [dep(10, 1, 2, 'open', '甲')])
-    await screen.findByTestId('item-deps-chip')
-    const chip = screen.getByTestId('item-owner-chip')
-    await waitFor(() => expect(chip.getAttribute('aria-disabled')).toBe('true'))
-    fireEvent.click(chip)
-    expect(setItemOwner).not.toHaveBeenCalled()
-    fireEvent.focus(chip)
-    expect((await screen.findByRole('tooltip')).textContent).toBe('受「甲」阻塞')
-  })
-
-  test('前置都完成：可以交给助手', async () => {
-    mount(item(1, { owner_kind: null }), [dep(10, 1, 2, 'done')])
-    await settled()
-    fireEvent.click(screen.getByTestId('item-owner-chip'))
-    await waitFor(() => expect(setItemOwner).toHaveBeenCalledWith(MATTER, 1, 'agent'))
-  })
-
-  test('已经交给助手的，被挡住时仍可改回我的', async () => {
-    mount(item(1, { owner_kind: 'agent' }), [dep(10, 1, 2, 'open')])
-    await screen.findByTestId('item-deps-chip')
-    const chip = screen.getByTestId('item-owner-chip')
-    expect(chip.getAttribute('aria-disabled')).toBeNull()
-    fireEvent.click(chip)
-    await waitFor(() => expect(setItemOwner).toHaveBeenCalledWith(MATTER, 1, 'me'))
-  })
-})
-
-describe('派给 Agent 被挡住', () => {
-  test('有没完成的前置：入口不可点、不展开，说明和芯片是同一句', async () => {
+  test('有没完成的前置：不可点、不展开，说明和行上是同一句', async () => {
     mount(item(1), [dep(10, 1, 2, 'open', '甲')])
-    await screen.findByTestId('item-deps-chip')
-    const start = screen.getByTestId('item-dispatch-start')
-    await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('true'))
+    await screen.findByText(BLOCKED)
+    const start = action('hand-off')!
+    expect(start.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(start)
-    expect(screen.queryByTestId('item-dispatch-launcher')).toBeNull()
+    expect(screen.queryByTestId('task-handoff-panel')).toBeNull()
     fireEvent.focus(start)
     expect((await screen.findByRole('tooltip')).textContent).toBe('受「甲」阻塞')
   })
 
-  test('前置都完成：可以展开派发', async () => {
+  test('前置都完成：可以交给助手', async () => {
     mount(item(1), [dep(10, 1, 2, 'done')])
     await settled()
-    const start = screen.getByTestId('item-dispatch-start')
-    expect(start.getAttribute('aria-disabled')).toBeNull()
-    fireEvent.click(start)
-    expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy()
+    expect(action('hand-off')!.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(action('hand-off')!)
+    fireEvent.click(
+      within(screen.getByTestId('task-handoff-panel')).getByRole('button', { name: '交给助手' })
+    )
+    await waitFor(() => expect(setItemOwner).toHaveBeenCalledWith(MATTER, 1, 'agent'))
   })
 
-  test('启动器展开之后前置才把它挡住：「派发」按钮禁用', async () => {
+  test('已经交给助手的，被挡住时仍可改回自己做', async () => {
+    mount(item(1, { owner_kind: 'agent' }), [dep(10, 1, 2, 'open')])
+    await screen.findByText(BLOCKED)
+    fireEvent.click(action('take-back')!)
+    await waitFor(() => expect(setItemOwner).toHaveBeenCalledWith(MATTER, 1, 'me'))
+  })
+
+  test('点开之后前置才把它挡住：确认按钮禁用', async () => {
     const { client } = mount(item(1), [dep(10, 1, 2, 'done')])
     await settled()
-    fireEvent.click(screen.getByTestId('item-dispatch-start'))
-    const confirm = screen.getByRole('button', { name: '派发' }) as HTMLButtonElement
-    expect(confirm.disabled).toBe(false)
+    fireEvent.click(action('hand-off')!)
+    const confirm = (): HTMLButtonElement =>
+      within(screen.getByTestId('task-handoff-panel')).getByRole('button', { name: '交给助手' })
+    expect(confirm().disabled).toBe(false)
 
     listItemDeps.mockResolvedValue([dep(10, 1, 2, 'open', '甲')])
     await client.invalidateQueries()
-
-    await screen.findByTestId('item-deps-chip')
-    expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy()
-    expect((screen.getByRole('button', { name: '派发' }) as HTMLButtonElement).disabled).toBe(true)
+    await screen.findByText(BLOCKED)
+    expect(confirm().disabled).toBe(true)
   })
 })
 
 describe('前置任务小节', () => {
   async function open(target: MatterItem, deps: MatterItemDepDto[]) {
     const view = mount(target, deps)
-    fireEvent.click(await screen.findByRole('button', { name: /前置任务 · / }))
-    await waitFor(() => expect(detailGet).toHaveBeenCalled())
+    await settled()
+    const toggle = screen.queryByRole('button', { name: /前置任务 · / })
+    if (toggle) {
+      fireEvent.click(toggle)
+      await waitFor(() => expect(detailGet).toHaveBeenCalled())
+    }
     return view
   }
 
   test('列出前置和状态；收起时不取事项详情', async () => {
     mount(item(1), [dep(10, 1, 2, 'canceled', '甲')])
-    await screen.findByTestId('item-deps-chip')
+    await screen.findByText(BLOCKED)
     expect(detailGet).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /前置任务 · 1/ }))
     const row = await screen.findByTestId('item-dep-row')
@@ -326,7 +351,7 @@ describe('前置任务小节', () => {
   test('候选里没有自己、已有的前置、会成环的、非行动项', async () => {
     // 任务2 依赖 任务1：给任务1 加前置时，任务2 会成环；任务3 可选；任务4 是备注
     await open(item(1), [dep(10, 2, 1, 'open')])
-    fireEvent.click(await screen.findByTestId('item-dep-add'))
+    fireEvent.click(action('add-dep')!)
     const picks = await screen.findAllByTestId('item-dep-candidate')
     expect(picks.map((el) => el.getAttribute('data-item'))).toEqual(['3'])
   })
@@ -334,7 +359,7 @@ describe('前置任务小节', () => {
   test('已删除的行动项不在候选里', async () => {
     items = [item(1), item(2, { deleted_at: 5 }), item(3)]
     await open(item(1), [])
-    fireEvent.click(await screen.findByTestId('item-dep-add'))
+    fireEvent.click(action('add-dep')!)
     const picks = await screen.findAllByTestId('item-dep-candidate')
     expect(picks.map((el) => el.getAttribute('data-item'))).toEqual(['3'])
   })
@@ -342,14 +367,14 @@ describe('前置任务小节', () => {
   test('已有的前置不再出现在候选里', async () => {
     await open(item(1), [dep(10, 1, 2, 'open')])
     await screen.findByTestId('item-dep-row')
-    fireEvent.click(screen.getByTestId('item-dep-add'))
+    fireEvent.click(action('add-dep')!)
     const picks = await screen.findAllByTestId('item-dep-candidate')
     expect(picks.map((el) => el.getAttribute('data-item'))).toEqual(['3'])
   })
 
   test('添加：带事项版本发请求，成功后重取依赖并收起候选', async () => {
     await open(item(1), [])
-    fireEvent.click(await screen.findByTestId('item-dep-add'))
+    fireEvent.click(action('add-dep')!)
     const calls = listItemDeps.mock.calls.length
     fireEvent.click((await screen.findAllByTestId('item-dep-candidate'))[0])
     await waitFor(() => expect(addItemDep).toHaveBeenCalledTimes(1))
@@ -364,7 +389,7 @@ describe('前置任务小节', () => {
   test('成环被服务端拒绝：给本地化说明，不露后端原文，候选留着', async () => {
     addItemDep.mockRejectedValue(coded('E_DEP_CYCLE'))
     await open(item(1), [])
-    fireEvent.click(await screen.findByTestId('item-dep-add'))
+    fireEvent.click(action('add-dep')!)
     fireEvent.click((await screen.findAllByTestId('item-dep-candidate'))[0])
     await waitFor(() => expect(toastFailure).toHaveBeenCalled())
     const arg = toastFailure.mock.calls[0][0]
@@ -406,7 +431,6 @@ describe('前置任务小节', () => {
     await waitFor(() => {
       for (const button of within(section).getAllByRole('button', { name: /解除前置任务/ }))
         expect((button as HTMLButtonElement).disabled).toBe(true)
-      expect((screen.getByTestId('item-dep-add') as HTMLButtonElement).disabled).toBe(true)
     })
     fireEvent.click(first)
     expect(removeItemDep).toHaveBeenCalledTimes(1)
@@ -419,17 +443,24 @@ describe('前置任务小节', () => {
     const eight = Array.from({ length: 8 }, (_, i) => dep(20 + i, 1, i + 2, 'done'))
     await open(item(1), eight)
     expect(await screen.findByText('一条行动项最多 8 个前置任务')).toBeTruthy()
-    expect(screen.queryByTestId('item-dep-add')).toBeNull()
+    expect(action('add-dep')).toBeNull()
   })
 
   test('7 个前置时仍可添加（对照）', async () => {
     items = Array.from({ length: 10 }, (_, i) => item(i + 1))
     const seven = Array.from({ length: 7 }, (_, i) => dep(20 + i, 1, i + 2, 'done'))
     await open(item(1), seven)
-    await waitFor(() =>
-      expect((screen.getByTestId('item-dep-add') as HTMLButtonElement).disabled).toBe(false)
-    )
+    expect(action('add-dep')).not.toBeNull()
     expect(screen.queryByText('一条行动项最多 8 个前置任务')).toBeNull()
+  })
+
+  test('没有前置时不显示这一节，点「加前置任务」直接出候选', async () => {
+    mount(item(1), [])
+    await settled()
+    expect(screen.queryByTestId('item-deps-section')).toBeNull()
+    fireEvent.click(action('add-dep')!)
+    await screen.findAllByTestId('item-dep-candidate')
+    expect(screen.queryByText(/前置任务 · 0/)).toBeNull()
   })
 
   test('键盘可操作：展开按钮带展开状态，删除钮有标签', async () => {
@@ -443,13 +474,11 @@ describe('前置任务小节', () => {
 })
 
 describe('英文文案', () => {
-  test('芯片和小节有英文', async () => {
+  test('行上的说明和小节有英文', async () => {
     await i18n.changeLanguage('en-US')
     try {
       mount(item(1), [dep(10, 1, 2, 'open', 'A'), dep(11, 1, 3, 'open', 'B')])
-      expect((await screen.findByTestId('item-deps-chip')).textContent).toBe(
-        'Blocked by "A" and others (2 in total)'
-      )
+      expect(await screen.findByText('Blocked by "A" and others (2 in total)')).toBeTruthy()
       expect(screen.getByRole('button', { name: /Prerequisites · 2/ })).toBeTruthy()
     } finally {
       await i18n.changeLanguage('zh-CN')

@@ -203,7 +203,7 @@
       "flagsTitle": "事项页没有加载出来",
       "flagsHint": "没能读取事项功能的开关设置，可能是 MailAgent 后台服务暂时没有响应。",
       "proposalsTitle": "待审阅的提案没有加载出来",
-      "dispatchesTitle": "行动项的派发记录没有加载出来",
+      "dispatchesTitle": "任务的执行记录没有加载出来",
       "decisionsTitle": "需要你决定的事没有加载出来"
     },
     "attention": {
@@ -481,30 +481,30 @@
         "foundTriage": "助手建议",
         "foundQuickAdd": "快速添加",
         "toAgent": "改为交给助手",
-        "toMine": "改为我的",
+        "toMine": "我来做",
         "endedHint": "已结束的行动项不能交给助手",
-        "failed": "没能改归属",
-        "dispatchFailed": "已交给助手，但没能开始，可以在这一行重新派发"
+        "failed": "没能改由谁来做",
+        "dispatchFailed": "已交给助手，但没能开始，可以重新交一次"
       }
     },
     "dispatch": {
       "sectionTitle": "交给 Agent",
-      "start": "派给 Agent",
+      "start": "交给助手",
       "starting": "派发中…",
-      "executor": "接手的 Agent",
-      "builtinExecutor": "内建跟进 Agent",
+      "executor": "由谁来做",
+      "builtinExecutor": "内置助手",
       "customExecutor": "自定义 Agent",
-      "profile": "派发方式",
+      "profile": "怎么做",
       "profileFromSettings": "按助手设置",
-      "confirm": "派发",
+      "confirm": "交给助手",
       "cancelDispatch": "取消派发",
-      "canceling": "正在取消",
-      "canceled": "已取消派发「{title}」",
-      "canceledDetail": "Agent 会停下，这一轮已做的不保留",
-      "cancelSkipped": "这次派发已经自己结束，没有取消",
-      "cancelFailed": "没能取消派发，Agent 还在继续",
+      "canceling": "正在停下",
+      "canceled": "已让助手停下「{title}」",
+      "canceledDetail": "这一轮已经做的不保留",
+      "cancelSkipped": "这一轮已经自己结束了",
+      "cancelFailed": "没能停下，助手还在继续",
       "answer": "回答",
-      "actionFailed": "派发操作没有完成",
+      "actionFailed": "没能交给助手",
       "review": "去看提案",
       "history": "执行历史 {count} 次",
       "attempt": "第 {count} 轮",
@@ -529,7 +529,9 @@
         "propose_only": "产出落成提案，等你采纳才写进事项。",
         "edit_with_approval": "产出逐条审批后写入。",
         "autonomous": "产出直接写进这条行动项，事后仍可撤销。"
-      }
+      },
+      "restart": "重新交给助手",
+      "stop": "停下"
     },
     "progress": {
       "add": "记进展",
@@ -1568,7 +1570,7 @@
       "childNotFound": "要修改的内容已经不存在，可能刚被删除。",
       "matterNotFound": "这个事项已经不存在，可能刚被删除。",
       "invalidState": "它的状态已经变了，不能再执行这一步。请按最新状态操作。",
-      "dispatchActive": "这条行动项已经有一轮派发在进行。请等它结束，或先取消它。",
+      "dispatchActive": "助手已经在做这件任务。请等它结束，或先让它停下。",
       "depBlocked": "这条行动项还有前置任务没完成，前置完成后才能开始。",
       "depCycle": "这样加会让任务之间互相等待，没有加上。",
       "itemMoveBlocked": "助手正在处理这些任务，或者有改动等你审。处理完再移动。",

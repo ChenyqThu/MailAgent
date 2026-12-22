@@ -203,7 +203,7 @@
       "flagsTitle": "Couldn't load Matters",
       "flagsHint": "Couldn't read whether Matters is turned on. The MailAgent service may not be responding.",
       "proposalsTitle": "Couldn't load proposals to review",
-      "dispatchesTitle": "Couldn't load the dispatch history for action items",
+      "dispatchesTitle": "Couldn't load the run history for these tasks",
       "decisionsTitle": "Couldn't load what needs your decision"
     },
     "attention": {
@@ -481,30 +481,30 @@
         "foundTriage": "Suggested",
         "foundQuickAdd": "Quick add",
         "toAgent": "Hand to the assistant",
-        "toMine": "Take it back",
+        "toMine": "I'll do it",
         "endedHint": "A finished item can't be handed to the assistant",
-        "failed": "Couldn't change the owner",
-        "dispatchFailed": "Handed to the assistant, but it didn't start. Dispatch again from this row."
+        "failed": "Couldn't change who does it",
+        "dispatchFailed": "Handed to the assistant, but it didn't start. You can hand it over again."
       }
     },
     "dispatch": {
       "sectionTitle": "Hand to an agent",
-      "start": "Dispatch to agent",
+      "start": "Hand to the assistant",
       "starting": "Dispatching…",
-      "executor": "Agent",
-      "builtinExecutor": "Built-in follow-up agent",
+      "executor": "Who does it",
+      "builtinExecutor": "Built-in assistant",
       "customExecutor": "Custom Agent",
-      "profile": "Dispatch method",
+      "profile": "How to do it",
       "profileFromSettings": "Follows assistant settings",
-      "confirm": "Dispatch",
+      "confirm": "Hand over",
       "cancelDispatch": "Cancel dispatch",
-      "canceling": "Canceling",
-      "canceled": "Canceled the dispatch for \"{title}\"",
-      "canceledDetail": "The agent stops, and this round's work isn't kept",
-      "cancelSkipped": "The dispatch had already finished, so nothing was canceled",
-      "cancelFailed": "Couldn't cancel the dispatch. The agent is still working.",
+      "canceling": "Stopping",
+      "canceled": "Stopped the assistant on \"{title}\"",
+      "canceledDetail": "This round's work isn't kept",
+      "cancelSkipped": "This round had already finished",
+      "cancelFailed": "Couldn't stop it. The assistant is still working.",
       "answer": "Answer",
-      "actionFailed": "The dispatch action didn't go through.",
+      "actionFailed": "Couldn't hand it to the assistant",
       "review": "Review the proposal",
       "history": "{count, plural, one {# run} other {# runs}}",
       "attempt": "Round {count}",
@@ -529,7 +529,9 @@
         "propose_only": "Output lands as a proposal; nothing is written until you accept it.",
         "edit_with_approval": "Each change is approved before it lands.",
         "autonomous": "Output is written straight to this action item; still undoable afterwards."
-      }
+      },
+      "restart": "Hand over again",
+      "stop": "Stop"
     },
     "progress": {
       "add": "Note progress",
@@ -1568,7 +1570,7 @@
       "childNotFound": "The item you changed no longer exists. It may have just been deleted.",
       "matterNotFound": "This matter no longer exists. It may have just been deleted.",
       "invalidState": "Its status has changed, so this step no longer applies. Check the latest status first.",
-      "dispatchActive": "This item already has a dispatch running. Wait for it to finish or cancel it first.",
+      "dispatchActive": "The assistant is already working on this task. Wait for it to finish, or stop it first.",
       "depBlocked": "This action item has prerequisite tasks that aren't done yet. It can start once they're done.",
       "depCycle": "Adding this would make the tasks wait on each other, so it wasn't added.",
       "itemMoveBlocked": "The assistant is still working on these tasks, or has changes waiting for your review. Move them once that's done.",

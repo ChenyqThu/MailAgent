@@ -37,7 +37,8 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useMatterPendingUpdates: () => ({ data: undefined, isLoading: false }),
   useStartMatterRun: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useMatterAgentProfiles: () => ({ data: [], isLoading: false }),
-  useMatterItemDispatches: () => ({ data: [], isLoading: false })
+  useMatterItemDispatches: () => ({ data: [], isLoading: false }),
+  useItemDispatchAction: () => ({ mutateAsync: vi.fn(), isPending: false })
 }))
 
 const { MatterDetail } = await import('@shared/components/matters/MatterDetail')
