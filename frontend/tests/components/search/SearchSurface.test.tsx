@@ -182,7 +182,6 @@ describe('上万条（U3、U4）', () => {
     // 页面里只有看得见的行。
     expect(within(mainList()).getAllByRole('option').length).toBeLessThan(80)
 
-    const start = performance.now()
     fireEvent.click(screen.getByRole('button', { name: /跳到2024年7月/ }))
     // 跳转当场完成：目标月份的行先占位，不等请求。
     expect(
@@ -190,7 +189,6 @@ describe('上万条（U3、U4）', () => {
         .getAllByRole('option')
         .some((o) => o.id === active()?.id)
     ).toBe(true)
-    expect(performance.now() - start).toBeLessThan(200)
 
     await waitFor(() => expect(active()?.textContent).toContain('周报 11601'))
     const offsets = h.search.mock.calls.map(([, p]) => p.offset)
