@@ -268,6 +268,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterTasksData_: SuccessEnvelopeMatterTasksData
   SuccessEnvelope_MatterTimelineData_: SuccessEnvelopeMatterTimelineData
   SuccessEnvelope_MatterUpdateDetailData_: SuccessEnvelopeMatterUpdateDetailData
+  SuccessEnvelope_MatterUpdateUndoData_: SuccessEnvelopeMatterUpdateUndoData
   SuccessEnvelope_MatterUpdatesListData_: SuccessEnvelopeMatterUpdatesListData
   SuccessEnvelope_McpAuditListData_: SuccessEnvelopeMcpAuditListData
   SuccessEnvelope_McpKeyDetailData_: SuccessEnvelopeMcpKeyDetailData
@@ -6736,6 +6737,68 @@ export interface SuccessEnvelopeMatterUpdateDetailData {
 }
 export interface MatterUpdateDetailData {
   update: MatterUpdateDto
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterUpdateUndoData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterUpdateUndoData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * `restored` 是改回去或去掉的，`kept` 是后来有人动过、留着没碰的。
+ */
+export interface MatterUpdateUndoData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number[] | null
+  deleted?: boolean | null
+  public_id?: string | null
+  restored: MatterUpdateUndoPartsDto
+  kept: MatterUpdateUndoPartsDto
+  [k: string]: unknown
+}
+/**
+ * 撤销碰到的东西：改过的字段，新建的子任务、进展和资料。
+ */
+export interface MatterUpdateUndoPartsDto {
+  fields: string[]
+  item_ids: number[]
+  progress_ids: number[]
+  resource_ids: number[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterUpdatesListData {
