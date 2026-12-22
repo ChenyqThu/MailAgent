@@ -128,9 +128,9 @@ const SOURCES: Record<HistoryPlace, (loc: RouteLocation) => HistoryPageState | n
     return { item, title: item === null ? null : (getObjectTab('chat', item)?.title ?? null) }
   },
   teams: () => {
-    const { selectedConversationId, selectedTitle, filter, searchQuery } =
+    const { selectedConversationId, selectedTitle, filter, chatType, searchQuery } =
       useTeamsWorkspace.getState()
-    return { item: selectedConversationId, title: selectedTitle, view: { filter, searchQuery } }
+    return { item: selectedConversationId, title: selectedTitle, view: { filter, chatType, searchQuery } }
   },
   today: () => ({ item: null }),
   tasks: () => {
@@ -245,8 +245,12 @@ function openEntry(entry: HistoryEntry): boolean {
       return true
     case 'teams': {
       const teams = useTeamsWorkspace.getState()
-      const { filter, searchQuery } = view as Pick<typeof teams, 'filter' | 'searchQuery'>
+      const { filter, chatType, searchQuery } = view as Pick<
+        typeof teams,
+        'filter' | 'chatType' | 'searchQuery'
+      >
       teams.setFilter(filter)
+      if (chatType !== undefined) teams.setChatType(chatType)
       teams.setSearchQuery(searchQuery)
       teams.selectConversation(item as string | null, { title })
       break

@@ -105,10 +105,16 @@ const toEnd = async (app: App, row: string): Promise<void> => {
   await app.settle()
 }
 
+/** 会话类型在下拉里，其余几项直接点。 */
+const pickType = async (app: App, name: string): Promise<void> => {
+  await app.click(app.page.getByTestId('teams-filter-type'))
+  await app.click(app.page.getByRole('menuitemradio', { name, exact: true }))
+}
+
 const openChat = async (app: App, name = 'Ada Lin', filter?: string): Promise<void> => {
   const { page } = app
   await app.open('teams')
-  if (filter) await app.click(page.getByRole('tab', { name: filter, exact: true }))
+  if (filter) await pickType(app, filter)
   await app.click(page.locator('[data-teams-conv-id]').filter({ hasText: name }))
   await toEnd(app, '[data-teams-message-id]')
 }
@@ -143,7 +149,13 @@ test('list-filters', async ({ app }) => {
   for (const [name, label] of [
     ['filter-group', '群聊'],
     ['filter-channel', '频道'],
-    ['filter-meeting', '会议'],
+    ['filter-meeting', '会议']
+  ]) {
+    await pickType(app, label)
+    await app.capture(name)
+  }
+  await pickType(app, '全部类型')
+  for (const [name, label] of [
     ['filter-mentions', '提及我'],
     ['filter-unread', '未读']
   ]) {
@@ -403,10 +415,10 @@ test('odd-conversations', async ({ app }) => {
   await app.capture('long-name', { narrow: true })
   await app.click(page.locator('[data-teams-conv-id="19:quiet@thread.v2"]'))
   await app.capture('no-messages')
-  await app.click(page.getByRole('tab', { name: '会议', exact: true }))
+  await pickType(app, '会议')
   await app.click(page.locator('[data-teams-conv-id="19:partner@thread.v2"]'))
   await app.capture('no-access')
-  await app.click(page.getByRole('tab', { name: '全部', exact: true }))
+  await pickType(app, '全部类型')
   await toEnd(app, '[data-teams-conv-id]')
   await app.click(page.locator('[data-teams-conv-id="48:notes"]'))
   await app.capture('notes')

@@ -10,6 +10,10 @@
     },
     "filters": {
       "ariaLabel": "会话筛选",
+      "type": "类型",
+      "allTypes": "全部类型",
+      "typeLabel": "会话类型：{type}",
+      "clear": "清除筛选",
       "all": "全部",
       "attention": "待处理",
       "mentions": "提及我",
@@ -71,7 +75,7 @@
       "errorTitle": "搜索失败",
       "errorHint": "请稍后重试",
       "emptyTitle": "没有匹配的本地消息",
-      "emptyHint": "可点击上方「在 Teams 上搜更早消息」查询服务端历史"
+      "emptyHint": "更早的消息可能还没同步到这台电脑，可以到 Teams 上接着搜。"
     },
     "list": {
       "noPreview": "暂无消息预览",
@@ -80,6 +84,7 @@
       "errorTitle": "无法加载 Teams 会话",
       "errorHint": "请检查后台服务连接后重试",
       "emptyTitle": "暂无 Teams 会话",
+      "filteredEmptyTitle": "没有符合「{filter}」的会话",
       "emptyHint": "同步完成后，符合筛选条件的对话会显示在这里"
     },
     "header": {
@@ -305,6 +310,11 @@
       "watchEnabledToast": "已开启群聊自动跟进关注",
       "watchDisabledToast": "已取消群聊关注",
       "watchFailed": "切换群聊关注失败",
+      "watchChat": "关注此会话",
+      "watchingChat": "已关注此会话",
+      "watchChatEnabledToast": "已关注此会话，会自动跟进",
+      "watchChatDisabledToast": "已取消关注此会话",
+      "watchChatFailed": "没能更改关注状态",
       "digestTitle": "对话摘要",
       "unreadDigestLabel": "未读摘要",
       "todayDigestLabel": "今日摘要",
@@ -318,11 +328,13 @@
       "digestGeneratedToast": "已更新对话摘要",
       "digestGenerateFailed": "生成对话摘要失败",
       "digestModelSettings": "摘要模型设置",
-      "digestCitation": "跳转引用 #{id}",
+      "digestCitation": "查看原消息",
       "attentionTitle": "待我处理（{count}）",
-      "attentionEmpty": "当前没有待处理事项",
+      "attentionHeading": "待我处理",
+      "attentionLoadFailed": "待处理没有读出来",
       "proposalsTitle": "Agent 建议草稿（{count}）",
-      "proposalsEmpty": "暂无 Agent 建议回复",
+      "proposalsHeading": "Agent 建议草稿",
+      "proposalsLoadFailed": "建议草稿没有读出来",
       "insertedStatus": "已填入输入框 · 发送后自动移除"
     },
     "attention": {
@@ -338,6 +350,7 @@
       "resolvedToast": "已标记为已解决",
       "dismissedToast": "已忽略此待处理项",
       "snoozedToast": "已推迟 1 小时提醒",
+      "updating": "正在更新",
       "actionFailed": "更新待处理状态失败"
     },
     "proposals": {
