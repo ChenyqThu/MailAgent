@@ -315,6 +315,7 @@ class TeamsTranscriptService:
              WHERE m.deleted_at IS NULL
                AND m.archived_at IS NULL
                AND m.status NOT IN ('done', 'canceled')
+               AND m.builtin IS NULL
                AND mr.deleted_at IS NULL
                AND (mr.confirmed_at IS NOT NULL OR mr.added_by_kind = 'user')
                AND ({' OR '.join(clauses)})

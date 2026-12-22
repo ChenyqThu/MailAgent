@@ -675,6 +675,23 @@ async def test_fast_lane_urgent_suggestion_is_delivered_once(env):
 
 
 @pytest.mark.asyncio
+async def test_urgent_suggestion_without_a_matter_links_to_today(env):
+    """收集箱没有值得打开的事项页：建议在今天页的「需要我」里处理。"""
+    _brief_already_done(env)
+    urgent = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]))
+    env.client.verdicts[urgent] = {
+        "verdict": "suggest_matter", "title": "今天内确认场地", "new_matter_title": "客户培训",
+        "urgency": "now", "confidence": 0.9,
+    }
+    await _tick(env, "10:00")
+    [suggestion] = _rows(env, "SELECT kind, matter_id FROM matter_suggestion")
+    assert suggestion["kind"] == "task" and suggestion["matter_id"] is not None
+    [note] = _rows(env, "SELECT title, payload_json FROM notification")
+    assert note["title"] == "助手建议：今天内确认场地"
+    assert json.loads(note["payload_json"])["link"] == {"type": "route", "to": "/today"}
+
+
+@pytest.mark.asyncio
 async def test_one_result_matching_several_rules_gets_one_notification(env):
     _brief_already_done(env)
     both = _intake(

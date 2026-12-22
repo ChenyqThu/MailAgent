@@ -32,6 +32,8 @@ class DecisionMatterRefDto(BaseModel):
     public_id: str
     title: str
     priority: Literal["p0", "p1", "p2", "p3"]
+    #: 收集箱是 ``inbox``，界面据此显示本地化的名字，不显示 ``title``。
+    builtin: Optional[Literal["inbox"]]
 
 
 class DecisionAttentionReasonDto(BaseModel):

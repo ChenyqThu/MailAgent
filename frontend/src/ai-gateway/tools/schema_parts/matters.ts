@@ -378,16 +378,67 @@ const matterItemFields = {
   source_resource_id: z.number().int().positive().nullable().optional(),
   source_locator: z.record(z.string(), z.unknown()).nullable().optional()
 }
+/** `target_public_id` 里代表收集箱的写法：模型不必先查出收集箱的编号。 */
+export const MATTER_INBOX_TARGET = 'inbox'
+
 export const matterItemMutateSchema = z
   .object({
-    public_id: z.string().trim().min(1),
-    operation: z.enum(['create', 'update', 'delete', 'restore']),
+    public_id: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        'The Matter that holds the item now. Omit it only for operation=create when the action ' +
+          'does not belong to any Matter: the item then goes to the inbox（收集箱）.'
+      ),
+    operation: z.enum(['create', 'update', 'delete', 'restore', 'move']),
     item_id: z.number().int().positive().optional(),
+    item_ids: z
+      .array(z.number().int().positive())
+      .min(1)
+      .max(100)
+      .optional()
+      .describe('operation=move only: the action items to move together (all or none).'),
+    target_public_id: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe(
+        `operation=move only: the Matter to move them to, or "${MATTER_INBOX_TARGET}" for the inbox.`
+      ),
     item: z.object(matterItemFields).strict().optional(),
     patch: z.object(matterItemFields).strict().optional(),
-    ...matterVersionedFields
+    ...matterVersionedFields,
+    expected_version: matterVersionedFields.expected_version.optional()
   })
   .superRefine((value, ctx) => {
+    const toInbox = value.operation === 'create' && value.public_id == null
+    if (toInbox) {
+      if (value.item?.kind != null && value.item.kind !== 'action')
+        ctx.addIssue({
+          code: 'custom',
+          message: 'the inbox only takes kind=action; pass public_id for other kinds',
+          path: ['item', 'kind']
+        })
+    } else {
+      if (value.public_id == null)
+        ctx.addIssue({ code: 'custom', message: 'public_id is required', path: ['public_id'] })
+      if (value.expected_version == null)
+        ctx.addIssue({
+          code: 'custom',
+          message: 'expected_version is required',
+          path: ['expected_version']
+        })
+    }
+    if (value.operation === 'move') {
+      for (const key of ['item_ids', 'target_public_id'] as const) {
+        if (value[key] == null)
+          ctx.addIssue({ code: 'custom', message: `${key} is required`, path: [key] })
+      }
+      return
+    }
     if (value.operation === 'create' && value.item_id != null)
       ctx.addIssue({ code: 'custom', message: 'create forbids item_id', path: ['item_id'] })
     if (value.operation !== 'create' && value.item_id == null)

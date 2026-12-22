@@ -16,6 +16,7 @@ const KEY_BY_CODE: Readonly<Record<string, string>> = {
   E_DISPATCH_ACTIVE: 'matters.errors.dispatchActive',
   E_DEP_BLOCKED: 'matters.errors.depBlocked',
   E_DEP_CYCLE: 'matters.errors.depCycle',
+  E_ITEM_MOVE_BLOCKED: 'matters.errors.itemMoveBlocked',
   E_BUDGET_TASK: 'matters.errors.budgetTask',
   E_BUDGET_DAILY: 'matters.errors.budgetDaily'
 }

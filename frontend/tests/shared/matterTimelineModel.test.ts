@@ -174,7 +174,24 @@ const KIND_FIXTURES: Record<string, Partial<MatterEvent>> = {
   item_dep_added: { payload: { dep_id: 4, depends_on_item_id: 21 } },
   item_dep_removed: { payload: { dep_id: 4, depends_on_item_id: 21 } },
   // 阶段 6（收尾提议）：对「可以关闭了吗」答了「不用了」（载荷只有派发编号）。
-  item_close_declined: { payload: { dispatch_id: 8 } }
+  item_close_declined: { payload: { dispatch_id: 8 } },
+  // 移动行动项：两边各一条，`matter_*` 是另一边那个事项。
+  item_moved_out: {
+    payload: {
+      items: [{ id: 12, title: '交房租' }],
+      matter_public_id: 'MAT-0009',
+      matter_title: 'Inbox',
+      matter_builtin: 'inbox'
+    }
+  },
+  item_moved_in: {
+    payload: {
+      items: [{ id: 12, title: '交房租' }],
+      matter_public_id: 'MAT-0003',
+      matter_title: '办公室搬迁',
+      matter_builtin: null
+    }
+  }
 }
 
 beforeAll(async () => {
@@ -239,6 +256,29 @@ describe('叙述句的具体形态', () => {
       '继续了这次派发（第 3 轮）'
     )
     expect(resumed({ dispatch_id: 8 })).toBe('继续了这次派发')
+  })
+
+  it('移动行动项：说清是哪条、另一边是谁，收集箱用本地化的名字', () => {
+    const moved = (kind: string, payload: Record<string, unknown>): string =>
+      narrateEvent(ev({ kind, payload }), t).text
+    const rent = { id: 12, title: '交房租' }
+    expect(
+      moved('item_moved_out', { items: [rent], matter_title: 'Inbox', matter_builtin: 'inbox' })
+    ).toBe('把行动项「交房租」移到了收集箱')
+    expect(
+      moved('item_moved_in', { items: [rent, { id: 13, title: 'x' }], matter_title: '搬迁' })
+    ).toBe('从「搬迁」移来了 2 条行动项')
+    expect(moved('item_moved_out', {})).toBe('移走了行动项')
+  })
+
+  it('同一分钟里的两次移动不合成一句', () => {
+    const event = (id: number, matter: string): MatterEvent =>
+      ev({
+        id,
+        kind: 'item_moved_out',
+        payload: { items: [{ id, title: 'x' }], matter_title: matter }
+      })
+    expect(groupTimelineEvents([event(2, '甲'), event(1, '乙')])).toHaveLength(2)
   })
 
   it('多字段变更压成一句，不是两行拼接', () => {

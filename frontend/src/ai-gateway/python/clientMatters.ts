@@ -1,6 +1,7 @@
 // Matter CRUD, follow-up runs, proposals, review, attention, and suggestions.
 import type { DomainHttpCore } from './clientCore'
 import type {
+  DomainMatterInbox,
   DomainMatterMutation,
   DomainMatterPlanReport,
   DomainMatterResult,
@@ -25,8 +26,17 @@ export function createMattersMethods(http: DomainHttpCore) {
       limit?: number
     },
     signal?: AbortSignal
-  ): Promise<{ items: Array<Record<string, unknown>>; next_cursor?: string | null }> {
+  ): Promise<{
+    items: Array<Record<string, unknown>>
+    next_cursor?: string | null
+    inbox?: DomainMatterInbox | null
+  }> {
     return http.req('GET', '/matters', { query: opts, signal })
+  },
+
+  /** 收集箱：第一次用到时由服务端建出来，之后每次都是同一个。 */
+  openMatterInbox(signal?: AbortSignal): Promise<DomainMatterInbox> {
+    return http.req('POST', '/matters/inbox', { signal })
   },
 
   getMatter(
@@ -94,6 +104,20 @@ export function createMattersMethods(http: DomainHttpCore) {
       return http.req('PATCH', itemPath, { body: { ...(data ?? {}), mutation }, signal })
     if (operation === 'delete') return http.req('DELETE', itemPath, { body: { mutation }, signal })
     return http.req('POST', `${itemPath}/restore`, { body: { mutation }, signal })
+  },
+
+  /** `targetPublicId` 为 null 是移进收集箱。多条要么都移、要么都不移。 */
+  moveMatterItems(
+    publicId: string,
+    itemIds: readonly number[],
+    targetPublicId: string | null,
+    mutation: DomainMatterMutation,
+    signal?: AbortSignal
+  ): Promise<DomainMatterResult> {
+    return http.req('POST', `/matters/${encodeURIComponent(publicId)}/items/move`, {
+      body: { item_ids: itemIds, target_public_id: targetPublicId, mutation },
+      signal
+    })
   },
 
   /** task 08-25 — curated 进展条目的逐条写。路径形状与 items 逐字一致（POST / PATCH /

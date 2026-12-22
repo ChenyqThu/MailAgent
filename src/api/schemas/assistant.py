@@ -124,6 +124,7 @@ class BriefEntryDto(BaseModel):
     next_step: Optional[str]
     matter_public_id: Optional[str]
     matter_title: Optional[str]
+    matter_builtin: Optional[Literal["inbox"]]
     due_at_ms: Optional[int]
     urgency: Optional[Literal["now", "today", "later"]]
 

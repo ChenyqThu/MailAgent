@@ -52,7 +52,7 @@ def test_pending_task_suggestion_card_shape(world):
             "waiting_since_ms": NOW_MS - HOUR_MS,
             "answerable": "yes",
             "answerable_reason": None,
-            "matter": {"public_id": pid, "title": "供应商比价", "priority": "p2"},
+            "matter": {"public_id": pid, "title": "供应商比价", "priority": "p2", "builtin": None},
             "basis": {
                 "matter_version": 6,
                 "anchored_matter_version": None,

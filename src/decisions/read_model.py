@@ -76,7 +76,7 @@ _SESSION_ORIGINS = frozenset({"interactive", "im", "team", "group"})
 # 各来源按「排序后会排在前面」的顺序读，截断时留下的正是会先显示的那些。
 _PROPOSAL_SQL = (
     "SELECT u.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_update u JOIN matter m ON m.id = u.matter_id "
     "WHERE u.review_status = 'pending' AND u.is_stale = 0 "
     "AND m.deleted_at IS NULL AND m.archived_at IS NULL "
@@ -84,7 +84,7 @@ _PROPOSAL_SQL = (
 )
 _ATTENTION_SQL = (
     "SELECT a.*, m.public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_attention a JOIN matter m ON m.id = a.matter_id "
     "WHERE a.state = 'open' AND m.deleted_at IS NULL AND m.archived_at IS NULL "
     "ORDER BY CASE a.severity WHEN 'critical' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, "
@@ -92,7 +92,7 @@ _ATTENTION_SQL = (
 )
 _DISPATCH_SQL = (
     "SELECT d.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version, "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version, "
     "i.title AS item_title, i.kind AS item_kind "
     "FROM matter_item_dispatch d "
     "JOIN matter m ON m.id = d.matter_id "
@@ -118,7 +118,7 @@ _CHAT_SQL = (
 # kind='matter' 没有所属事项，不看这一条。
 _SUGGESTION_SQL = (
     "SELECT s.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
     "WHERE (s.state = 'pending' OR (s.state = 'later' AND s.later_until <= ?)) "
     "AND (s.kind = 'matter' OR (m.id IS NOT NULL "
@@ -129,12 +129,12 @@ _SUGGESTION_SQL = (
 )
 _SUGGESTION_BY_ID_SQL = (
     "SELECT s.*, m.public_id AS matter_public_id, m.title AS matter_title, "
-    "m.priority AS matter_priority, m.version AS matter_version "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
     "WHERE s.id IN ({placeholders})"
 )
 _ANCHOR_MATTER_SQL = (
-    "SELECT id, public_id, title, priority FROM matter "
+    "SELECT id, public_id, title, priority, builtin FROM matter "
     "WHERE deleted_at IS NULL AND id IN ({placeholders})"
 )
 
@@ -227,6 +227,7 @@ def _matter_ref(row: dict[str, Any], public_id_key: str = "matter_public_id") ->
         "public_id": row[public_id_key],
         "title": row["matter_title"],
         "priority": row["matter_priority"],
+        "builtin": row.get("matter_builtin"),
     }
 
 
@@ -305,6 +306,7 @@ def _read_attention(sync_db_path: str) -> _SourceResult:
                         "public_id": matter["public_id"],
                         "title": matter["title"],
                         "priority": matter["priority"],
+                        "builtin": matter["builtin"],
                     },
                     basis={
                         "matter_version": signal["matter_version"],
@@ -695,6 +697,7 @@ def _read_chat_sessions(chat_db_path: str, sync_db_path: str, now_ms: int) -> _S
                     "public_id": matter["public_id"],
                     "title": matter["title"],
                     "priority": matter["priority"],
+                    "builtin": matter["builtin"],
                 }
 
     cards = []

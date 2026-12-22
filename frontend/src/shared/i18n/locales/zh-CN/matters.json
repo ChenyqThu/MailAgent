@@ -3,6 +3,9 @@
     "nav": "事项",
     "title": "事项工作台",
     "subtitle": "把跨邮件、会议与文档的工作持续推进到完成",
+    "builtin": {
+      "inbox": "收集箱"
+    },
     "views": {
       "focus": "聚焦",
       "attention": "需关注",
@@ -680,6 +683,12 @@
       "item_dep_added": "给这条行动项加了一个前置任务",
       "item_dep_removed": "解除了这条行动项的一个前置任务",
       "item_close_declined": "没有同意关闭这条行动项",
+      "item_moved_out": "把行动项{title}移到了{matter}",
+      "item_moved_out_many": "把 {count} 条行动项移到了{matter}",
+      "item_moved_out_plain": "移走了行动项",
+      "item_moved_in": "从{matter}移来了行动项{title}",
+      "item_moved_in_many": "从{matter}移来了 {count} 条行动项",
+      "item_moved_in_plain": "移来了行动项",
       "relation_added": "关联了事项{title}",
       "relation_added_plain": "关联了另一个事项",
       "relation_updated": "更新了事项之间的关联",
@@ -1524,7 +1533,9 @@
       "item_dispatch_resumed": "继续派发",
       "item_dep_added": "添加前置任务",
       "item_dep_removed": "解除前置任务",
-      "item_close_declined": "没有同意关闭"
+      "item_close_declined": "没有同意关闭",
+      "item_moved_out": "移出行动项",
+      "item_moved_in": "移入行动项"
     },
     "eventActor": {
       "user": "你",
@@ -1559,6 +1570,7 @@
       "dispatchActive": "这条行动项已经有一轮派发在进行。请等它结束，或先取消它。",
       "depBlocked": "这条行动项还有前置任务没完成，前置完成后才能开始。",
       "depCycle": "这样加会让任务之间互相等待，没有加上。",
+      "itemMoveBlocked": "助手正在处理这些任务，或者有改动等你审。处理完再移动。",
       "budgetTask": "这个任务已经花到费用上限，追加预算后才能继续。",
       "budgetDaily": "今天的任务预算已经用完。明天 0 点后可以继续，或在设置里调高每日总额。"
     },

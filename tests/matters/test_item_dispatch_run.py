@@ -500,6 +500,27 @@ def test_auto_accepted_work_sends_one_result_notification(env):
     assert rows[0]["payload"]["link"] == {"type": "matter", "publicId": public_id}
 
 
+def test_inbox_task_runs_alone_and_its_result_names_the_inbox(env):
+    """收集箱里的任务互不相干：别的任务不进它的提示词；通知标题用中文名，不露出库里的 Inbox。"""
+    inbox = env.service.open_inbox(source="desktop_ui")["matter"]
+    public_id = str(inbox["public_id"])
+    ids = []
+    for n, title in enumerate(("预订场地", "续签房租合同")):
+        version = env.service.get_matter(public_id)["matter"]["version"]
+        ids.append(int(env.service.create_item(
+            public_id, {"kind": "action", "title": title}, expected_version=version,
+            **_mutation(f"inbox-{n}"),
+        )["item"]["id"]))
+    dispatch, job = _start(env, public_id, ids[0])
+
+    prompt = _spec(env, job)["prompt"]["taskPrompt"]
+    assert "预订场地" in prompt and "续签房租合同" not in prompt
+    assert "这条任务在收集箱里" in prompt
+
+    _done(env, public_id, ids[0], int(dispatch["id"]), summary="订好了。")
+    assert _notifications(env)[0]["title"] == "收集箱 · 助手处理了「预订场地」"
+
+
 def test_a_delivery_without_summary_still_says_something(env):
     public_id, item_id = _seed_item(env)
     dispatch, _ = _start(env, public_id, item_id)

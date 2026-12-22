@@ -23,6 +23,7 @@ from src.proactive.settings import AUTONOMY_CAREFUL, load_autonomy
 
 from .event_changes import truncated_text
 from .events import RESOURCE_LINKED
+from .inbox import ensure_inbox
 from .intake import INTAKE_MAX_AGE_MS, intake_resource
 from .models import (
     MATTER_OWNER_CHOICES,
@@ -134,6 +135,9 @@ class MatterSuggestionService(MatterService):
         - ``declined_recently``：同一个键最近一条在 14 天内被「不需要」过，不建；
         - ``matter_closed``：`kind='task'` 的所属事项不存在或已不是进行中，不建。
 
+        `kind='task'` 不给 ``matter_public_id`` 就落在收集箱（没有就建），``new_matter_title``
+        是它的主题名：以后按主题整理收集箱、分诊给同主题的消息沿用同一个名字都靠它。
+
         后两种 ``suggestion`` 为 None，分诊把它们记成信号的 `downgrade_code`。
         ``intake_ids`` 是合进来的信号：还没挂到任何建议上的那些挂到这一条上，
         `intake_count` 只加真正挂上的条数，所以同一组信号重放不会重复计数。
@@ -156,13 +160,11 @@ class MatterSuggestionService(MatterService):
         }
         if texts["title"] is None:
             raise MatterError("E_INVALID_ARG", "suggestion title is required")
-        is_task = kind == MatterSuggestionKind.TASK.value
-        if is_task and not matter_public_id:
-            raise MatterError("E_INVALID_ARG", "task suggestions require matter_public_id")
-        if not is_task and matter_public_id:
+        on_matter = kind != MatterSuggestionKind.MATTER.value
+        if not on_matter and matter_public_id:
             raise MatterError("E_INVALID_ARG", "matter suggestions have no matter_public_id")
-        if not is_task and texts["new_matter_title"] is None:
-            raise MatterError("E_INVALID_ARG", "matter suggestions require new_matter_title")
+        if kind != MatterSuggestionKind.TASK.value and texts["new_matter_title"] is None:
+            raise MatterError("E_INVALID_ARG", f"{kind} suggestions require new_matter_title")
         if confidence is not None and (
             isinstance(confidence, bool)
             or not isinstance(confidence, (int, float))
@@ -178,7 +180,7 @@ class MatterSuggestionService(MatterService):
         now = self.clock_ms()
         with self._transaction() as conn:
             matter_id = None
-            if is_task:
+            if matter_public_id:
                 matter = self.repository.get_matter(conn, str(matter_public_id))
                 if not _is_open_matter(matter):
                     return {"status": "matter_closed", "suggestion": None}
@@ -213,6 +215,8 @@ class MatterSuggestionService(MatterService):
                     and int(latest["resolved_at"]) >= now - SUGGESTION_DECLINE_SUPPRESS_MS
                 ):
                     return {"status": "declined_recently", "suggestion": None}
+                if on_matter and matter_id is None:
+                    matter_id = int(ensure_inbox(self, conn, source="assistant_suggestion")["id"])
                 cursor = conn.execute(
                     "INSERT INTO matter_suggestion (kind, found_by, matter_id, title, why, "
                     "next_step, new_matter_title, urgency, proposed_owner, confidence, "
@@ -225,7 +229,7 @@ class MatterSuggestionService(MatterService):
                         texts["title"],
                         texts["why"],
                         texts["next_step"],
-                        texts["new_matter_title"] if not is_task else None,
+                        texts["new_matter_title"] if not matter_public_id else None,
                         urgency,
                         proposed_owner,
                         confidence,
@@ -372,6 +376,10 @@ class MatterSuggestionService(MatterService):
             if suggestion["state"] == MatterSuggestionState.STARTED.value:
                 return self._start_result(conn, suggestion, None)
             self._require_open_suggestion(suggestion)
+            if suggestion["kind"] == MatterSuggestionKind.ORGANIZE.value:
+                raise MatterError(
+                    "E_INVALID_STATE", "organize suggestions cannot be started as a task"
+                )
             if suggestion["kind"] == MatterSuggestionKind.TASK.value:
                 matter = self.repository.get_matter_by_id(conn, int(suggestion["matter_id"]))
                 if not _is_open_matter(matter):

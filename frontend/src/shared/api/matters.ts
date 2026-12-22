@@ -930,6 +930,12 @@ export function resolveMatterUndoRequest(
     ) {
       resolved = { method: 'POST', path: `${path}/${operation}`, fields: {} }
     }
+  } else if (descriptor.tool === 'matter_item_mutate' && operation === 'move') {
+    resolved = {
+      method: 'POST',
+      path: `/matters/${segment(publicId)}/items/move`,
+      fields: { item_ids: input.item_ids, target_public_id: input.target_public_id }
+    }
   } else if (descriptor.tool === 'matter_item_mutate') {
     resolved = resolveChildUndo(publicId, 'items', 'item_id', 'item', 'create', 'delete', input)
   } else if (descriptor.tool === 'matter_progress_mutate') {

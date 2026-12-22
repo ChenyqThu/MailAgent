@@ -117,10 +117,12 @@ def test_returns_start_cards_shaped_like_the_decision_queue(env):
     items = data["items"]
     assert [i["kind"] for i in items] == ["start", "start"]
     assert [i["start"]["title"] for i in items] == ["把报价单发给财务", "预订差旅"]
-    assert [i["start"]["suggestion_kind"] for i in items] == ["task", "matter"]
+    assert [i["start"]["suggestion_kind"] for i in items] == ["task", "task"]
     assert [i["start"]["proposed_owner"] for i in items] == ["me", "agent"]
     assert all(i["start"]["found_by"] == "quick_add" for i in items)
-    assert items[0]["matter"]["public_id"] == env.pid and items[1]["matter"] is None
+    assert items[0]["matter"]["public_id"] == env.pid
+    assert items[0]["matter"]["builtin"] is None and items[1]["matter"]["builtin"] == "inbox"
+    assert [i["start"]["new_matter_title"] for i in items] == [None, "示例市出差"]
     # 和牌堆读到的是同一张卡。
     queue = build_decisions(
         sync_db_path=env.path, chat_db_path=os.path.join(os.path.dirname(env.path), "none.db"),
@@ -136,7 +138,7 @@ def test_fallback_is_reported(env):
 
     assert data["fallback"] is True and data["fallback_reason"] == "model_failed"
     assert [i["start"]["title"] for i in data["items"]] == ["整理发票", "预约体检"]
-    assert all(i["start"]["suggestion_kind"] == "matter" for i in data["items"])
+    assert all(i["matter"]["builtin"] == "inbox" for i in data["items"])
 
 
 def test_replay_returns_the_same_body_without_calling_the_model(env):

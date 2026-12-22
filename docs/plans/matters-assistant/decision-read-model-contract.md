@@ -170,6 +170,7 @@
 | `public_id` | `str` | 否 | `matter.public_id`，格式 `MAT-0001`（`src/matters/models.py:381-384`，`sync_store_schema.py:137`） |
 | `title` | `str` | 否 | `matter.title`（`NOT NULL`，`sync_store_schema.py:138`） |
 | `priority` | `'p0' \| 'p1' \| 'p2' \| 'p3'` | 否 | `matter.priority`（`NOT NULL DEFAULT 'p1'`，`sync_store_schema.py:146`） |
+| `builtin` | `'inbox' \| null` | 是 | `matter.builtin`；`inbox` 是收集箱，界面按它显示本地化的名字，不用 `title` |
 
 没有所属事项时，`matter` 整个为 `null`，不造空对象。
 

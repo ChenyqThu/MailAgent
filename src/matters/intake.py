@@ -47,8 +47,12 @@ INTAKE_MAX_AGE_MS = 48 * 60 * 60 * 1000
 FACT_MATTER_IDS_LIMIT = 5
 FACTS_VERSION = 1
 
-#: 「进行中事项」（契约 3.2，同 `worker.py` 的判据）。
-OPEN_MATTER_SQL = "m.deleted_at IS NULL AND m.archived_at IS NULL AND m.status NOT IN ('done','canceled')"
+#: 「进行中事项」（契约 3.2，同 `worker.py` 的判据）。收集箱不算事项：它的资料和干系人来自
+#: 互不相干的任务，拿来判一条信号跟谁有关会判错。
+OPEN_MATTER_SQL = (
+    "m.deleted_at IS NULL AND m.archived_at IS NULL AND m.status NOT IN ('done','canceled') "
+    "AND m.builtin IS NULL"
+)
 
 
 def record_email_intake(

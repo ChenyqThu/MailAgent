@@ -536,7 +536,7 @@ def _matter_records(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         f"SELECT m.id, m.public_id, m.title, m.status, m.owner_id, m.updated_at, {columns} "
         "FROM matter m LEFT JOIN matter_search_document d ON d.matter_id = m.id "
-        "WHERE m.deleted_at IS NULL AND m.archived_at IS NULL"
+        "WHERE m.deleted_at IS NULL AND m.archived_at IS NULL AND m.builtin IS NULL"
     ).fetchall()
 
 

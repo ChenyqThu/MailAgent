@@ -53,6 +53,15 @@ describe('选项和推荐项', () => {
     expect(card.options.some((o) => o.role === 'outbound')).toBe(false)
   })
 
+  test('落在收集箱：来源行用本地化的名字，不出「去事项页」', () => {
+    const dto: DecisionItemDto = {
+      ...startTaskDto,
+      matter: { ...startTaskDto.matter!, title: 'Inbox', builtin: 'inbox' }
+    }
+    expect(toDecisionCard(dto, t).source.matterTitle).toBe('收集箱')
+    expect(options(dto).map(([id]) => id)).not.toContain('open')
+  })
+
   test('推荐交给助手时，交给助手排第一并作为推荐项', () => {
     const dto: DecisionItemDto = {
       ...startTaskDto,
