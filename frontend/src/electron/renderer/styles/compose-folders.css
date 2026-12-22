@@ -38,7 +38,7 @@
   font-size: 12.5px;
   background: rgb(var(--ink-fg) / 0.08);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--r-small);
   color: rgb(var(--ink-fg));
 }
 .folder-draft-editor .ProseMirror pre {
@@ -122,7 +122,7 @@
 .folder-draft-editor .ProseMirror img {
   max-width: 100%;
   height: auto;
-  border-radius: 4px;
+  border-radius: var(--r-small);
 }
 .folder-draft-editor .ProseMirror mark {
   border-radius: 2px;
@@ -157,7 +157,7 @@
   transition: background-color 120ms ease;
 }
 .folder-row:hover {
-  background-color: rgb(var(--ink-3) / 0.5);
+  background-color: rgb(var(--ink-fg) / 0.04);
 }
 .folder-row.is-selected {
   background-color: rgb(var(--ink-4) / 0.7);
@@ -320,7 +320,7 @@
   outline: none;
   box-shadow: 0 0 0 2px rgb(var(--c-accent) / 0.6);
 }
-/* Primary — reuse the AA-tuned CTA tokens (deep accent + white fg). */
+/* 主按钮，颜色同 .btn-cta。 */
 .gbtn-primary {
   background: rgb(var(--c-cta-bg));
   border-color: transparent;
@@ -353,7 +353,7 @@
   border-color: transparent;
 }
 .gbtn-bare:hover:not(:disabled) {
-  background: rgb(var(--ink-3));
+  background: rgb(var(--ink-fg) / 0.07);
 }
 
 /* ── Skeleton shimmer — folder-namespaced (settings owns .sk-*). ─────────── */
@@ -401,13 +401,13 @@
 .folder-modal {
   width: 440px;
   max-width: 100%;
-  border-radius: 16px;
+  border-radius: var(--r-pop);
   overflow: hidden;
 }
 .folder-modal-ico {
   width: 42px;
   height: 42px;
-  border-radius: 11px;
+  border-radius: var(--r-ctl);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -506,7 +506,7 @@
   transition: background-color 0.12s;
 }
 .folder-field-row:hover {
-  background: rgb(var(--ink-3) / 0.55);
+  background: rgb(var(--ink-fg) / 0.04);
 }
 .folder-field-row:focus-within {
   background: rgb(var(--ink-3) / 0.78);

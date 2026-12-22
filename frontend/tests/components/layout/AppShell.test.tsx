@@ -62,7 +62,7 @@ describe('AppShell — 结构', () => {
     const row = content.parentElement!
     // children 与 Sidebar 同为中行的直接子节点 (dock sidebar 模式挤压正文的前提)。
     expect(row.contains(screen.getByTestId('stub-sidebar'))).toBe(true)
-    expect(row.className).toContain('flex-1')
+    expect(row.className).toBe('app-canvas')
     expect(container.firstElementChild!.className).toContain('flex-col')
   })
 })

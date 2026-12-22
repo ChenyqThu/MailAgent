@@ -1,11 +1,11 @@
 // 视觉复刻 mockup-calendar.html (2026-05-23) +
 // Phase 2.5 §11.5 (mockup-calendar-ops.html) — 副 status bar 重做.
 //
-// 结构: toolbar (外置) + cal-card (glass-2, 撑满剩余, 内含视图 + 内部
+// 结构: toolbar + 视图区 (撑满剩余, 内含视图 + 内部
 // .statusbar 用户向 metric + ℹ️ 点开的同步详情).
 //
 // PageFrame 已经提供 TitleBar + Sidebar + StatusBar 三段; main override
-// 成 flex-col overflow-hidden 让 cal-card own scroll, 避免双滚动条.
+// 成 flex-col overflow-hidden 让视图区 own scroll, 避免双滚动条.
 
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -635,8 +635,8 @@ export function CalendarLayout(): React.ReactElement {
           onDatePickerOpenChange={setDatePickerOpen}
         />
       {/* CALENDAR-02 — 窄屏收窄横向 padding 多给 grid 空间 (week/month 7 列)。 */}
-      <div className="flex-1 min-h-0 px-2 sm:px-5 pb-4">
-        <div className="h-full glass-2 border border-ink-border/60 rounded-[10px] overflow-hidden flex flex-col">
+      <div className="flex-1 min-h-0 border-t border-[var(--hairline)] pl-2 sm:pl-5">
+        <div className="h-full overflow-hidden flex flex-col">
           <div ref={viewScopeRef} className="flex-1 min-h-0 overflow-hidden">
             {/* F7 — 每个 view 套 CalendarErrorBoundary, 任一 view crash
                 (rrule 解析 / Date.parse NaN / IPC reject) 不冒到 PageFrame

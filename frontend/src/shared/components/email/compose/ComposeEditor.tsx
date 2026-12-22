@@ -423,7 +423,7 @@ function InlineInputBox({
   return (
     <div
       data-toolbar-skip
-      className="absolute bottom-full left-3 mb-1.5 z-20 flex items-center gap-1 rounded-lg border border-ink-border bg-ink-1 p-1.5 shadow-md"
+      className="absolute bottom-full left-3 mb-1.5 z-20 flex items-center gap-1 rounded-lg border border-[var(--hairline)] bg-ink-2 p-1.5 shadow-md"
     >
       <input
         autoFocus

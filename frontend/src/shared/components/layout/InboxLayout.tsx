@@ -79,7 +79,11 @@ export function InboxLayout(): React.ReactElement {
         <div
           className={cn(
             'flex min-h-0',
-            belowLg ? (activeId !== null ? 'absolute inset-0 z-30' : 'hidden') : 'flex-1 min-w-0'
+            belowLg
+              ? activeId !== null
+                ? 'absolute inset-0 z-30 bg-ink-1'
+                : 'hidden'
+              : 'flex-1 min-w-0'
           )}
         >
           <EmailDetail internalId={activeId} />

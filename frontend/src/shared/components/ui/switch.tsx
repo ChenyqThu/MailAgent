@@ -24,7 +24,7 @@ export const Switch = React.forwardRef<
     ref={ref}
     className={cn(
       'peer inline-flex h-[18px] w-[32px] shrink-0 cursor-pointer items-center',
-      'rounded-full border border-[color:var(--switch-track,rgb(var(--ink-border)))] bg-[color:var(--switch-track,rgb(var(--ink-4)))]',
+      'rounded-full border border-[color:var(--switch-track)] bg-[color:var(--switch-track)]',
       // `transform` joins the list so the §9.3 press-scale animates (#14).
       'transition-[color,background-color,border-color,transform] duration-fast ease-standard',
       // Focus ring unified app-wide to coral/70 — no offset (the geometry-tier
@@ -39,7 +39,7 @@ export const Switch = React.forwardRef<
   >
     <SwitchPrimitive.Thumb
       className={cn(
-        'pointer-events-none block h-[14px] w-[14px] rounded-full bg-[color:var(--switch-thumb,rgb(var(--ink-fg)))]',
+        'pointer-events-none block h-[14px] w-[14px] rounded-full bg-[color:var(--switch-thumb)]',
         'shadow-[0_1px_2px_rgba(0,0,0,0.25)]',
         'translate-x-[1px] transition-transform duration-fast ease-standard',
         // UI-PRIMITIVES-01: checked thumb sits on the coral track; hardcoded

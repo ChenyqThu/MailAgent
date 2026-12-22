@@ -758,7 +758,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
           <aside
             aria-label={t('connectorsConsole.title')}
             onKeyDown={moveSelection}
-            className="w-48 xl:w-56 shrink-0 overflow-y-auto border-r border-ink-border/60 py-2 scrollbar-thin"
+            className="w-48 xl:w-56 shrink-0 overflow-y-auto border-r border-[var(--hairline)] py-2 scrollbar-thin"
           >
             <div className="flex items-end justify-between gap-1 pr-2">
               <SectionHeader>{t('connectorsConsole.sectionBuiltin')}</SectionHeader>

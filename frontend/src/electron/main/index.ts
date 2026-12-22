@@ -6,6 +6,7 @@ import {
   applyNativeSurface,
   bootNativeTheme,
   getPersistedSurface,
+  opaqueWindowBg,
   registerAppearanceIpc,
   surfaceWindowOptions
 } from './appearance'
@@ -217,7 +218,7 @@ function createWindow(opts: { onboarding?: boolean } = {}): BrowserWindow {
     // backgroundColor (含本对象字面量里的) — 非 transparent 窗口会丢弃
     // alpha, 不透明底直接盖死 vibrancy (真机「零透明」)。onboarding 向导
     // 窗保持不透明 (.ob 自带不透明底, 不必引入透明窗复杂度)。
-    ...(opts.onboarding ? { backgroundColor: '#0E1013' } : surfaceWindowOptions()),
+    ...(opts.onboarding ? { backgroundColor: opaqueWindowBg() } : surfaceWindowOptions()),
     webPreferences: {
       // electron-vite outputs the preload bundle as `.mjs` (ESM); Electron 28+
       // loads .mjs preloads natively. Sprint 1 hardcoded `.js` and the file
@@ -301,7 +302,6 @@ function createPopoutWindow(emailId: number, sessionId: number | null): void {
     show: false,
     title: 'MailAgent — AI Chat',
     titleBarStyle: 'hiddenInset',
-    // 主题 v2 — popout 与主窗同走「一块玻璃」(PopoutShell 已去不透明底)。
     // backgroundColor 完全交给 surfaceWindowOptions: frosted 路径不能出现
     // 任何不透明锚 (alpha 被丢弃会盖死 vibrancy, 见 createWindow 注释)。
     ...surfaceWindowOptions(),
@@ -366,8 +366,7 @@ function createDetachedWindow(kind: 'email' | 'report', id: string): void {
     show: false,
     title: kind === 'email' ? 'MailAgent — Email' : 'MailAgent — Report',
     titleBarStyle: 'hiddenInset',
-    // 与主窗 / popout 同走「一块玻璃」: backgroundColor 全交给 surfaceWindowOptions
-    // (frosted 路径不能出现任何不透明锚, 见 createWindow 注释)。
+    // backgroundColor 全交给 surfaceWindowOptions (见 createWindow 注释)。
     ...surfaceWindowOptions(),
     webPreferences: {
       preload: join(mainDirname, '../preload/index.mjs'),

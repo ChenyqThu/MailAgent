@@ -356,7 +356,7 @@ export function CalendarTeamsSection({
             role="dialog"
             aria-modal="true"
             aria-label={t('teams.drawer.evidenceTitle')}
-            className="absolute inset-y-0 right-0 flex w-[480px] max-w-[92vw] flex-col border-l border-ink-border bg-ink-1 shadow-md"
+            className="absolute inset-y-0 right-0 flex w-[480px] max-w-[92vw] flex-col border-l border-[var(--hairline)] bg-ink-2 shadow-md"
           >
             <header className="flex items-center justify-between gap-2 border-b border-ink-border-soft px-4 py-3">
               <h2 className="text-body font-semibold text-ink-fg">

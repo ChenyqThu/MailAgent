@@ -16,7 +16,7 @@ import { cn } from '@shared/lib/cn'
 const buttonVariants = cva(
   cn(
     'inline-flex items-center justify-center gap-2 whitespace-nowrap',
-    'rounded-[var(--r-control,6px)] text-aux font-medium',
+    'rounded-[var(--r-ctl)] text-aux font-medium',
     // §9.3 press feedback needs `transform` in the transition list — a bare
     // `transition-colors` would hard-jump the active:scale (#14: name exact
     // properties, never transition-all).

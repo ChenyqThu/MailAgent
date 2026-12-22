@@ -99,14 +99,14 @@ export function DetachedShell(): React.ReactElement {
   const { t } = useTranslation()
   const target = useDetachedMode((s) => s.target)
   return (
-    // 主题 v2 —— 轻窗同走「一块玻璃」：不给不透明底，基底 tint 由 body::before 提供。
-    <div className="h-screen w-screen flex flex-col">
+    // 轻窗没有外壳，整窗就是内容板。
+    <div className="h-screen w-screen flex flex-col bg-ink-1">
       {/* 40px 标题条 —— 与独立对话窗口（PopoutShell）同一条：
           `titleBarStyle: 'hiddenInset'` 下窗口内容铺满整窗，① 没有 app-region:drag 的
           区域这个窗就拖不动，② pl-[78px] 是给 OS 红绿灯让位，不让它压住下面的工具栏。
           标题用现成的域名词（nav.domain.*），轻窗不为此新造文案。 */}
       <div
-        className="relative flex h-10 shrink-0 items-center border-b border-ink-border pl-[78px] pr-3 text-aux font-medium text-ink-fg"
+        className="relative flex h-10 shrink-0 items-center border-b border-[var(--hairline)] pl-[78px] pr-3 text-aux font-medium text-ink-fg"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {target === null ? null : t(`nav.domain.${target.kind === 'email' ? 'mail' : 'reports'}`)}

@@ -29,13 +29,13 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'sha256-+/aDVUkVEjs5BEmxhoHnyHv2iuPqBLuJRmkC6F2x0WY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.onecdn.static.microsoft; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net ws://localhost:* http://localhost:*; manifest-src 'self'; worker-src 'self'"
+      content="default-src 'self'; script-src 'self' 'sha256-e14cLWUNz7QMzlY0g7tgFFHgoTh9FE5CheDFLFLQ71E='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.onecdn.static.microsoft; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net ws://localhost:* http://localhost:*; manifest-src 'self'; worker-src 'self'"
     />
 
     <!-- PWA: manifest + theme color (REMOTE-ACCESS §7.1). base is /app/ so
          manifest + icons resolve under that scope. -->
     <link rel="manifest" href="/app/manifest.webmanifest" />
-    <meta name="theme-color" content="#0F0F10" />
+    <meta name="theme-color" content="#0F1012" />
 
     <!-- iOS / iPadOS "添加到主屏幕" (REMOTE-ACCESS §7.3 / §7.4):
          capable → hides Safari chrome; black-translucent lets content extend
@@ -69,36 +69,9 @@
           if (accent && accent !== 'coral') {
             root.setAttribute('data-accent', accent)
           }
-          // 主题 v2: 材质两档 (liquid 已删, 存量值视同 frosted = 不写 attribute)
           var surface = localStorage.getItem('mailagent.surface')
           if (surface === 'solid') {
             root.setAttribute('data-surface', surface)
-          }
-          // 主题 v2: 玻璃气质 + 高级调节覆写的首帧应用 (appearance.ts
-          // applyGlass 同款语义, 含亮色 alpha ≥ 0.72 护栏), 防切档闪烁。
-          var mood = localStorage.getItem('mailagent.glassMood')
-          root.setAttribute(
-            'data-glass',
-            mood === 'neutral' || mood === 'bright' ? mood : 'tinted'
-          )
-          var knobVars = {
-            alpha: ['--glass-alpha', ''],
-            blur: ['--glass-blur', 'px'],
-            sat: ['--glass-sat', ''],
-            mix: ['--glass-accent-mix', '%'],
-            ambient: ['--ambient', '']
-          }
-          var knobs = {}
-          try {
-            knobs = JSON.parse(localStorage.getItem('mailagent.glassKnobs') || '{}') || {}
-          } catch (e2) {
-            /* 损坏的 JSON → 全部回落气质预设 */
-          }
-          for (var k in knobVars) {
-            var v = knobs[k]
-            if (typeof v !== 'number' || !isFinite(v)) continue
-            if (k === 'alpha' && resolved === 'light' && v < 0.72) v = 0.72
-            root.style.setProperty(knobVars[k][0], v + knobVars[k][1])
           }
         } catch (e) {
           /* localStorage may be unavailable; fall through to default dark */
@@ -109,11 +82,11 @@
     </script>
     <style id="theme-bootstrap">
       html[data-theme='dark'] {
-        background: #0e1013;
+        background: #0f1012;
         color: #e8eaee;
       }
       html[data-theme='light'] {
-        background: #fafafa;
+        background: #efeff1;
         color: #1a1d22;
       }
       body {

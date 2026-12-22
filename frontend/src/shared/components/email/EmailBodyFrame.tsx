@@ -66,19 +66,20 @@ interface RemoteImageGrant {
 
 const BODY_CSS = `
   :root {
-    --ink-0: 14 16 19;
+    --ink-0: 15 16 18;
     --ink-fg: 232 234 238;
-    --ink-fg-1: 164 169 179;
-    --ink-fg-2: 107 112 122;
-    --ink-border: 44 50 59;
-    --c-accent: 229 101 75;
+    --ink-fg-1: 192 198 208;
+    --ink-fg-2: 162 168 180;
+    --ink-border: 50 53 59;
+    --c-accent: 242 146 92;
   }
   :root[data-theme='light'] {
-    --ink-0: 250 250 250;
+    --ink-0: 239 239 241;
     --ink-fg: 26 29 34;
-    --ink-fg-1: 91 97 107;
-    --ink-fg-2: 122 127 138;
-    --ink-border: 214 217 221;
+    --ink-fg-1: 48 54 66;
+    --ink-fg-2: 68 74 86;
+    --ink-border: 232 232 235;
+    --c-accent: 190 78 24;
   }
   html, body {
     margin: 0;
@@ -148,9 +149,6 @@ const BODY_CSS = `
   pre {
     font-family: ui-monospace, 'SF Mono', monospace;
     font-size: 12.5px;
-    /* Match mockup .mail-body pre — ink-fg tint at 6% so the glass-3
-       parent still bleeds through; ink-0/0.5 (older value) read as a
-       solid dark slab in dark mode and washed out everything behind. */
     background: rgb(var(--ink-fg) / 0.06);
     border: 1px solid rgb(var(--ink-border));
     border-radius: 6px;

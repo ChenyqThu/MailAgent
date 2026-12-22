@@ -337,7 +337,7 @@ export function EmailList(): React.ReactElement {
       // EMAIL-02 响应式：<lg 列表占满 master-detail 容器（详情走 absolute 覆盖）。
       // #6 — 宽度由父层 InboxLayout wrapper 控制 (≥lg 用户可拖拽调整 + localStorage
       // 记忆, default 340; <lg 占满)。本组件 w-full 填满 wrapper, 不再自带固定列宽。
-      className="w-full glass-2 border-r border-ink-border flex flex-col min-h-0"
+      className="w-full border-r border-[var(--hairline)] flex flex-col min-h-0"
     >
       {/* Header — Focused/Other tabs · batch + filter cluster · meta line
           (extracted to EmailListHeader.tsx; reads filter/batch stores itself). */}

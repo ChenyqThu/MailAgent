@@ -346,12 +346,6 @@ function PrimaryBtn({
   // Squared 8x8 chip when icon-only (matches mockup L2046) — width opens to
   // pill shape when label is visible.
   const padClass = showLabel ? 'gap-1.5 px-3 py-1.5' : 'w-8 h-8'
-  // Sprint 13 round 7 — switched from `bg-coral text-accent-fg` to the
-  // dedicated CTA tokens (`--c-cta-bg` + `--c-cta-fg`, both in index.css).
-  // User feedback: 起草回复 on a coral fill needed visible white text
-  // + white icon (mockup-faithful). text-accent-fg (near-black) read as
-  // muted. The CTA token uses the deeper accent stop so white fg still
-  // clears AA on every accent swatch.
   const btn = (
     <button
       type="button"
@@ -899,12 +893,6 @@ export function EmailToolbar({
   return (
     <header
       ref={containerRef}
-      // mockup col3: detail header 不带自己的背景, 直接坐在 <main> 的 .glass-3
-      // (ink-3/0.55 + blur) 玻璃面上, 只用 border-b 分隔 → toolbar 与正文是同一块
-      // 连续玻璃. 之前套 .glass-2 (ink-2/0.45) 自带一层更深的玻璃, 比正文 (ink-3)
-      // 低一个 ink 档, toolbar 就成了一条灰色块, 跟上方 TitleBar / 下方正文衔接不上.
-      // 现在透明化, 由 <main> 的 glass-3 透上来.
-      //
       // relative z-[15]: position:relative + 正 z-index 自成 stacking context
       // (无需 backdrop-filter), 让 reply 下拉 (top-full z-50) 和 HoverTip 向下溢出
       // 时画在 sticky 标题 (z-10) 之上、compose overlay (z-20) 之下.

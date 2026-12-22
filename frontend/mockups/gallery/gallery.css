@@ -1,13 +1,4 @@
 /* 陈列页自己的排版。组件的样子一律来自产品的样式和变量。 */
-:root {
-  --g-shell: var(--glass-base);
-  --g-board: var(--tier-detail);
-}
-:root[data-look='next'] {
-  --g-shell: rgb(var(--ink-0));
-  --g-board: rgb(var(--ink-1));
-}
-
 html,
 body,
 #root {
@@ -30,13 +21,13 @@ body,
   position: sticky;
   top: 0;
   z-index: 20;
-  background: var(--g-shell);
+  background: rgb(var(--ink-0));
   border-bottom: 1px solid var(--hairline);
 }
 
 .g-board {
-  background: var(--g-board);
-  border-radius: 12px;
+  background: rgb(var(--ink-1));
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 
@@ -60,7 +51,7 @@ body,
   display: block;
   width: 100%;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: transparent;
   color-scheme: normal;
 }

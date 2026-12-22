@@ -279,7 +279,7 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
   return (
     <section
       aria-label={t('contacts.nav.title')}
-      className="flex h-full min-h-0 flex-col bg-ink-1/55"
+      className="flex h-full min-h-0 flex-col"
     >
       {/* 头部 */}
       <div className="shrink-0 border-b border-ink-border px-3 pb-2 pt-2.5">

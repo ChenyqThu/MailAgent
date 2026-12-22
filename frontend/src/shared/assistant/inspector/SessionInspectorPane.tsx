@@ -335,7 +335,7 @@ function SessionInspectorOpenPane({
           ? activeArtifact !== null
             ? 'h-full rounded-xl border border-ink-border-soft shadow-sm'
             : 'max-h-full rounded-xl border border-ink-border-soft shadow-sm'
-          : 'h-full border-l border-ink-border shadow-sm'
+          : 'h-full border-l border-[var(--hairline)]'
       )}
     >
       {activeArtifact !== null ? (

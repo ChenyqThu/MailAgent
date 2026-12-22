@@ -41,19 +41,15 @@
  */
 
 :root {
-  /* Dark surface (default) */
-  --ink-0: 14 16 19;
-  --ink-1: 21 24 29;
-  --ink-2: 26 30 36;
-  --ink-3: 31 36 43;
-  --ink-4: 38 44 53;
-  --ink-5: 46 52 62;
-  /* 主题 v2 round 5 — 暗色边框 token 提亮: v1 实底时代的冷暗灰 (44/31 级)
-   * 在透壁纸玻璃上读黑 (用户报「设置项外框黑色」)。demo 真源没有这个
-   * token — 描边全走 hairline 白系; 生产 166 处 tailwind 消费点走 token
-   * 级提亮一次收编, 亮色块的值不动。 */
-  --ink-border: 76 84 96;
-  --ink-border-soft: 58 65 76;
+  /* 四级底色，深色（默认）。外壳 → 内容板 → 卡片 → 浮层，逐级变亮。 */
+  --ink-0: 15 16 18; /* 外壳：顶栏、导轨 */
+  --ink-1: 24 25 28; /* 内容板 */
+  --ink-3: 32 34 38; /* 卡片：板上的分组，不描边 */
+  --ink-2: 38 40 44; /* 浮层：菜单、弹窗 */
+  --ink-4: 46 48 53; /* 按键底、进度条底槽 */
+  --ink-5: 58 61 67;
+  --ink-border: 78 81 89; /* 输入框和勾选框的边 */
+  --ink-border-soft: 50 53 59;
 
   /* Sprint 4 a11y carry-forward (REVIEW-LOG C-08 / H-01):
    * fg-2 and fg-3 needed brighter values to clear WCAG AA (4.5:1) over
@@ -64,75 +60,45 @@
   --ink-fg-2: 162 168 180;
   --ink-fg-3: 152 158 170;
 
-  /* Accent v2 — oklch 重调 (主题 v2, HANDOFF-theme-spec-v2 §2)。
-   * 设计源是 oklch(.75 .135 H), RGB triplet 是导出物 — 调色只动 oklch 重导。
-   * coral 由旧 hue≈40 (偏橙三文鱼) 移到 hue 28 (真珊瑚, 偏粉红); 6 色等亮
-   * 度等彩度, 对 ink-1/2/3 全部 ≥ 6.6:1 (AA+)。 */
-  --c-accent: 248 138 125; /* coral · oklch(.75 .135 28) */
-  --c-accent-hi: 230 123 110;
-  --c-accent-dim: 142 63 54;
+  /* 默认强调色：陶土橙。其余八种在下面按 data-accent 切换。 */
+  --c-accent: 242 146 92;
+  --c-accent-hi: 224 129 76;
+  --c-accent-dim: 140 70 30;
 
-  /* CTA-on-accent foreground. Sprint 4 a11y carry-forward (REVIEW-LOG
-   * H-01): the previous `text-white` on `bg-coral/100` failed WCAG AA
-   * across all 6 accent swatches (mid-luminance accent + pure white text
-   * = ~3.3:1, AA threshold 4.5). A near-black foreground pulls the
-   * ratio to 6+ on every accent, dark and light alike, with no
-   * mockup-visible change beyond CTA legibility. */
+  /* 强调色底上的字：深色下强调色偏亮，用近黑；浅色下强调色够深，用白（在浅色块里覆盖）。 */
   --c-accent-fg: 15 16 21;
 
-  /* Sprint 13 round 7 user feedback — "起草回复" CTA needed visible
-   * mockup-style white text on a deep coral. text-accent-fg (near-black
-   * on lifted coral) preserved AA but read as muted compared with the
-   * mockup. The dim accent (Sprint 4 already tuned per swatch — see
-   * `--c-accent-dim`) is the deepest of the three accent stops; white
-   * fg on it lands ≥ 5:1 on every dark-mode swatch. Light mode keeps
-   * default accent (already deep) + white. */
-  --c-cta-bg: var(--c-accent-dim); /* deprecated (主题 v2) — .btn-cta 已改走 .acc-cta 渐变配方 */
-  /* Hover lifts one stop toward the brand accent so the button feels
-   * responsive; white fg drops to ~3:1 transiently, which is acceptable
-   * for a hover-only state. */
-  --c-cta-bg-hover: var(--c-accent); /* deprecated (主题 v2) */
-  --c-cta-fg: 255 255 255;
+  /* 主按钮，和 ui/Button 的 default 同色。 */
+  --c-cta-bg: var(--c-accent);
+  --c-cta-bg-hover: var(--c-accent-hi);
+  --c-cta-fg: var(--c-accent-fg);
 
-  /* 主题 v2 — CTA 渐变端点, 全部相对色法从 accent 派生, 换 accent
-   * 自动跟色 (theme-v2.css §root)。CTA 渐变底端白字全 6 色 ≥ 5.6:1。
-   * (主题 v3: --acc-glow 静态辉光已退役, C3。) */
   --A: rgb(var(--c-accent));
-  --cta-top: oklch(from var(--A) 0.6 c h);
-  --cta-bot: oklch(from var(--A) 0.49 calc(min(c, 0.12)) h);
 
-  /* ── 主题 v3「原生材质」token (README §2.2) ──────────────────────────
-   * 圆角四档 — 全局唯一来源 (胶囊 999 / 头像 50% 特例不变)。 */
-  --r-ctl: 8px; /* 按钮/输入/nav 项/工具钮 */
-  --r-row: 9px; /* 列表行药丸 (会话行; 邮件行 2026-07-12 二次拍板回归整行 wash, 不消费) */
-  --r-card: 12px; /* AI Fields 卡/审批卡/tile */
-  --r-pop: 14px; /* .glass-pop 浮层 */
-  --r-tag: 6px; /* 小标签 (ui/Chip) 和小尺寸的方头像 */
-
-  /* 下面几个平时不定义, 组件里带着现在的取值作后备 (同一类里现在的数值还不统一)。
-   * 定义以后整类一起变:
-   *   --r-control     按钮、输入框、下拉触发框、分段控件、提示
-   *   --r-small       勾选框、键位标签
-   *   --r-float       下拉和气泡 (菜单和弹窗走 --r-pop)
-   *   --switch-track / --switch-thumb   开关关闭时的滑轨和圆钮
-   *   --popmenu-blank 整个菜单都没有图标和勾选时, 行首空位的宽度 */
+  /* 圆角，全局唯一来源（圆形除外）。嵌套时内外同心：内 = 外 − 间距。 */
+  --r-small: 5px; /* 16px 的勾选框、键位标签 */
+  --r-tag: 6px; /* 小标签（ui/Chip）和小尺寸的方头像 */
+  --r-ctl: 8px; /* 按钮、输入框、导航项、分段控件 */
+  --r-row: 8px; /* 列表行 */
+  --r-card: 12px; /* 内容板、卡片 */
+  --r-pop: 12px; /* 菜单、弹窗、下拉、气泡 */
 
   /* 字号六档, tailwind 的 text-micro 到 text-subj 读这里。 */
   --fs-micro: 11px;
   --lh-micro: 14px;
   --fs-meta: 12px;
   --lh-meta: 16px;
-  --fs-aux: 14px;
+  --fs-aux: 13px;
   --lh-aux: 20px;
   --fs-body: 14px;
   --lh-body: 20px;
   --fs-lead: 15px;
   --lh-lead: 22px;
-  --fs-subj: 22px;
-  --lh-subj: 30px;
+  --fs-subj: 20px;
+  --lh-subj: 28px;
 
   /* ui/ 新基础组件的变量。 */
-  --surface-card: rgb(var(--ink-fg) / 0.045); /* Surface: 内容板上的分组, 叠在任何底色上都比它深一点 */
+  --surface-card: rgb(206 230 255 / 0.044); /* 叠在内容板上等于 --ink-3，放进浮层里也看得出 */
   /* Avatar: 色相按人算, 这里只管饱和度和亮度 (hsl 的后两段)。 */
   --avatar-bg-sl: 16% 28%;
   --avatar-fg-sl: 38% 82%;
@@ -140,15 +106,8 @@
   --page-w-text: 760px;
   --page-w-wide: 1080px;
 
-  /* 主题 v3 — 选中态: 向右衰减 accent wash (暗 16%→6%, 亮色覆盖 13%→5%),
-   * EmailRow / sidebar / chat 会话行同源消费。--sel-bar-w 左条 = 导航面
-   * (sidebar/设置 rail/会话行) 与邮件行共用宽度 token (2026-07-12 owner 二次
-   * 拍板: 邮件行回归 v2 整行 wash + 通高左条, 药丸退役)。 */
-  --sel-wash: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--A) 16%, transparent),
-    color-mix(in srgb, var(--A) 6%, transparent)
-  );
+  /* 选中行：中性灰底加左侧色条。邮件行、导航行、会话行同源。 */
+  --sel-wash: linear-gradient(rgb(var(--ink-fg) / 0.08), rgb(var(--ink-fg) / 0.08));
   --sel-bar-w: 3px;
 
   /* 主题 v3 — 统一缓动 (README §4: UI 过渡 ease-out-strong; 位移/morph
@@ -169,15 +128,14 @@
    * so the foreground gets darker (more contrast) on light surfaces and
    * stays bright on dark ones. Designer intent (red = critical, etc.)
    * preserved; only the saturation/luminance tweaked. */
-  --c-crit: 248 144 124;
+  --c-crit: 250 124 138; /* 红只有一种，玫红：紧急、出错、删除共用 */
   --c-urg: 252 188 116;
   --c-impt: 242 208 116;
   --c-norm: 192 198 210;
   --c-low: 174 180 194;
   --c-ok: 152 232 192;
   --c-warn: 252 212 128;
-  --c-fail: 252 152 152;
-  --c-danger: var(--c-fail); /* 删除、移除这类操作的按钮和菜单项 */
+  --c-fail: var(--c-crit);
   --c-info: 184 214 244;
   --c-ai: 224 196 244;
 
@@ -189,63 +147,24 @@
   --cal-src-agent: 139 124 216;
   --cal-src-hot: 229 101 75;
 
-  /* 主题 v3/C9 — AI-strip 优先级色与旗标 done 绿自 2026-07-12 起**直接消费
-   * 上方 --c-* AA token**（owner 拍板方案 A 归一）：Sprint 3 写死 hex 与
-   * Sprint 4 a11y 调过的 --c-* 是两支从未合流的分叉（strip 单值不分亮暗，
-   * 亮色底上对比度普遍 2-3:1）；批 3 曾按零视觉收编为 --strip-* 与 --flag-done
-   * 专用变量留档，归一后已删。对照表存档：docs/plans/theme-v3-native-material
-   * README §7 实录第 5 条 + commit 739b8771。 */
-
-  /* ── 主题 v2 — 「一块玻璃」材质 token (theme-v2.css §root 照搬) ─────
-   * v1 的 --glass/--glass-lg (28/40px 全屏 blur) 永久退役: OS vibrancy/
-   * acrylic 扛唯一一层重模糊, CSS 只画 tint + 氛围光; 面板差异只来自
-   * --tier-* overlay。--glass-stroke 更名 --hairline (全文件已替换)。 */
-  /* round 6 — hairline 全系弱化 (.085→.065 / .16→.13): 用户反馈分割线把
-   * 界面切得太碎, 要「稍微弱化避免割裂感」。 */
+  /* 分栏线和分割线。 */
   --hairline: rgb(255 255 255 / 0.065);
   --hairline-strong: rgb(255 255 255 / 0.13);
-  /* EmailRow 行间分割线 — 用户定稿: 两主题都是白色 1px 细线 (亮色不沿用
-   * hairline 的深灰, 浅底上走白色蚀刻线, alpha 抬高才可见)。 */
-  --row-divider: rgb(255 255 255 / 0.065);
-  --pop-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 24px 60px rgb(0 0 0 / 0.55),
-    0 6px 16px rgb(0 0 0 / 0.4);
+  --row-divider: var(--hairline);
+  /* 浮层的边和投影，深色下边线是亮的。 */
+  --pop-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 32px rgb(0 0 0 / 0.45);
+
+  /* 开关关闭时：白色圆钮，滑轨和卡片底对比 3:1 以上。 */
+  --switch-track: rgb(110 113 121);
+  --switch-thumb: rgb(255 255 255);
 
   /* Slider thumb — 两主题恒白 (macOS 系统滑块惯例)。round 5: 此前
    * bg-accent-fg (暗色=近黑) 是压 coral range 的 AA 设计, 但暗色玻璃下
    * 读成「黑色圆点」; 边缘辨识由 ink-border ring (已提亮) + 投影承担。 */
   --slider-thumb: 255 255 255;
 
-  /* 玻璃调参 knobs — 2026-06-12 评审定稿默认值 (染色 tinted)。这组值同时是
-   * 「设置→通用→外观→高级玻璃调节」的出厂默认 (规范 §3.1/§3.5); 用户覆写
-   * 由 appearance.ts applyGlass 以 inline 变量盖在这里之上。 */
-  --glass-alpha: 0.85; /* 基底 tint 不透明度 (护栏: 暗 ≥.50 / 亮 ≥.72) */
-  --glass-blur: 30px; /* 仅 data-vib=off 回退路径生效; macOS/Win11 由 OS 扛 blur */
-  --glass-sat: 1.8; /* 透过色饱和增益 — 抗发灰主力 (glass-pop/filter-pop/drawer/batch-bar 等浮层消费) */
-  --glass-bright: 1.0;
-  --glass-accent-mix: 16%; /* accent 揉进玻璃基色的比例 */
-  --glass-white-mix: 0%; /* 亮砂档把基色抬向白 */
-  --ambient: 0.2; /* 窗口左上 accent 氛围光强度 */
-
-  /* 派生玻璃基色 — 不要手写色值, 一律从 ink-0 + accent 混出 */
-  --glass-lift: color-mix(in oklab, rgb(var(--ink-0)), white var(--glass-white-mix));
-  --glass-base: color-mix(in oklab, var(--glass-lift), var(--A) var(--glass-accent-mix));
-
-  /* 分层 overlay — 面板深浅差异的唯一来源 (整窗均匀) */
-  /* 08-27 标签工作区: bar 0.04→0.02 对齐标签条原型 (StatusBar 已退役, 唯一消费者
-   * = 顶栏标签条; 压暗一档换取激活标签面与条底的对比, 见 --tab-strip-surface)。 */
-  --tier-bar: rgb(255 255 255 / 0.02); /* titlebar (顶栏标签条) */
-  --tier-side: transparent; /* sidebar — 最透 */
-  --tier-list: rgb(255 255 255 / 0.03); /* 列表 */
-  --tier-detail: rgb(255 255 255 / 0.065); /* 详情 — 阅读面, 最亮 */
-  --tier-panel: rgb(255 255 255 / 0.045); /* AI 面板 */
-  /* 08-27 标签工作区 — 激活标签滑动面。推导: 滑动面叠在 --tier-bar 上, 合成色
-   * 必须等于下方内容面 --tier-detail (「激活标签与内容区连成一片」的全部依据):
-   *   1-(1-bar)(1-s) = detail  ⇒  s = (detail-bar)/(1-bar)
-   * 暗: (0.065-0.02)/(1-0.02) = 0.046。🔴 改 bar/detail 任一值必须重算这里
-   * (亮档与 vib-off/solid 的同名覆盖见各自 block)。 */
-  --tab-strip-surface: rgb(255 255 255 / 0.046);
+  /* 磨砂：外壳底色叠在系统模糊上的不透明度。只作用于外壳，内容板始终不透明。 */
+  --shell-tint: 85%;
 
   /* 左列两个宽度（task 09-01-sidebar-fluid-optimization，按域折叠 / 拖宽）：
    *   --app-second-w = 第二列（DomainPanel 或 page 域清单列）当前宽；折叠态 0。
@@ -257,16 +176,6 @@
    * 🔴 默认值与 `.nav-rail` 宽手抄两处，闸在 tests/shared/nav-shell.test.ts。 */
   --app-nav-w: 392px;
   --app-second-w: 336px;
-
-  /* 无 vibrancy 平台 (data-vib=off / web) 的内置回退壁纸 — 单光源, 与
-   * ambient 同向, accent 派生换色自动跟; 本身是平滑渐变, 零 blur。 */
-  --wp-fallback:
-    radial-gradient(
-      110% 70% at 14% -8%,
-      oklch(from var(--A) 0.42 calc(c * 0.85) h / 0.5),
-      transparent 60%
-    ),
-    linear-gradient(168deg, oklch(from var(--A) 0.26 calc(c * 0.4) h), rgb(var(--ink-0)) 62%);
 
   /* Sprint 17 — EmailRow 第一/二列几何 SSoT.
    * chevron-cell / avatar 圆 / 未读 dot 的对齐参数集中在这里, 避免散布
@@ -317,7 +226,7 @@
    * 切换主题时 channels-only triplet 自动 follow, 这里 var(--ink-X) 也跟着
    * resolve, 所以暗 / 亮模式 + accent 切换都无需重复声明. */
   --radius: 0.5rem;
-  --background: rgb(var(--ink-3));
+  --background: rgb(var(--ink-1));
   --foreground: rgb(var(--ink-fg));
   --muted: rgb(var(--ink-4));
   --muted-foreground: rgb(var(--ink-fg-2));
@@ -359,14 +268,15 @@
 }
 
 :root[data-theme='light'] {
-  --ink-0: 250 250 250;
-  --ink-1: 242 242 244;
-  --ink-2: 234 235 237;
-  --ink-3: 255 255 255;
-  --ink-4: 225 227 230;
-  --ink-5: 215 217 220;
-  --ink-border: 214 217 221;
-  --ink-border-soft: 234 235 237;
+  --ink-0: 239 239 241;
+  --ink-1: 255 255 255;
+  --ink-3: 246 246 247;
+  --ink-2: 255 255 255;
+  --ink-4: 232 232 235;
+  --ink-5: 220 220 224;
+  --ink-border: 208 209 214;
+  --ink-border-soft: 232 232 235;
+  --surface-card: rgb(10 10 30 / 0.036);
 
   /* Sprint 4 a11y carry-forward — light fg-2 / fg-3 darkened so the
    * dimmer metadata text clears WCAG AA over the off-white ink-2/3
@@ -377,18 +287,7 @@
   --ink-fg-2: 68 74 86;
   --ink-fg-3: 82 88 100;
 
-  /* CTA-on-accent foreground flips to white in light mode — the light
-   * accent palette is deep enough (e.g. coral 178/66/44 ≈ L 0.07) that
-   * white-on-accent reaches AA again. Dark mode keeps near-black fg. */
   --c-accent-fg: 255 255 255;
-
-  /* Light mode CTA: default accent is already deep enough for white text. */
-  --c-cta-bg: var(--c-accent); /* deprecated (主题 v2) */
-  --c-cta-bg-hover: var(--c-accent-hi); /* deprecated (主题 v2) */
-
-  /* 主题 v2 — 亮色 CTA 渐变端点压深 (theme-v2.css light 块, 无 min(c)) */
-  --cta-top: oklch(from var(--A) 0.56 c h);
-  --cta-bot: oklch(from var(--A) 0.46 c h);
 
   /* Light-mode chip palette — same role assignments as dark, but the
    * foreground luminance is dropped so chip text reads as AA over the
@@ -399,14 +298,13 @@
    * 校准矫枉过深 (裸文本 8-13:1), AI-strip 归一直接消费后浅色底显墨块;
    * 新值裸文本 5.2-6.1:1 / chip 底纹 4.4-5.0:1 (仅 low chip 4.40 略低于
    * AA, 为修 norm/low 层级倒挂的取舍), norm/low 恢复「低优先级更浅」。 */
-  --c-crit: 172 48 32;
+  --c-crit: 184 28 48;
   --c-urg: 150 82 18;
   --c-impt: 128 92 22;
   --c-norm: 94 101 114;
   --c-low: 98 104 116;
   --c-ok: 26 96 60;
   --c-warn: 102 70 18;
-  --c-fail: 130 30 32;
   --c-info: 24 70 116;
   --c-ai: 92 58 130;
 
@@ -420,49 +318,13 @@
   --cal-src-agent: 90 74 158;
   --cal-src-hot: 172 56 36;
 
-  /* 主题 v2 — 亮色玻璃 token (theme-v2.css light 块照搬)。hairline 转
-   * 深色细线 (亮纸上白线不可见); 亮色偏离暗色定稿默认的两项 (sat 1.4 /
-   * ambient 0.16) 是可读性护栏 (规范 §3.1), 其余与暗色共用。 */
-  /* round 6 — 亮色 hairline 比暗色降更多 (.1→.06 / .16→.1): round 4 用它
-   * 统一分割线后, 深灰 10% 在亮底上比原 ink-border-soft 浅灰线显眼一截
-   * (用户报「加白/加粗了? 割裂感反而强了」— 实为换色变明显)。 */
   --hairline: rgb(15 23 42 / 0.06);
   --hairline-strong: rgb(15 23 42 / 0.1);
-  /* round 7 — 亮色行分割线再弱一档 (.5→.35, 用户反馈仍明显)。 */
-  --row-divider: rgb(255 255 255 / 0.35);
-  --pop-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.85),
-    0 18px 50px rgb(18 24 46 / 0.18),
-    0 4px 14px rgb(18 24 46 / 0.1);
+  --pop-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
 
-  --glass-alpha: 0.85;
-  --glass-sat: 1.4;
-  --glass-bright: 1.06;
-  --glass-white-mix: 10%;
-  --ambient: 0.16;
+  --sel-wash: linear-gradient(rgb(var(--ink-fg) / 0.065), rgb(var(--ink-fg) / 0.065));
 
-  /* 主题 v3 — 选中 wash 亮色档 (README §2.2: 亮 13%→5%, 暗 16%→6%)。 */
-  --sel-wash: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--A) 13%, transparent),
-    color-mix(in srgb, var(--A) 5%, transparent)
-  );
-
-  --tier-bar: rgb(255 255 255 / 0.38);
-  --tier-side: transparent;
-  --tier-list: rgb(255 255 255 / 0.32);
-  --tier-detail: rgb(255 255 255 / 0.62);
-  --tier-panel: rgb(255 255 255 / 0.44);
-  /* 激活标签滑动面 (推导见暗档同名 token): (0.62-0.38)/(1-0.38) = 0.387。 */
-  --tab-strip-surface: rgb(255 255 255 / 0.387);
-
-  --wp-fallback:
-    radial-gradient(
-      110% 70% at 14% -8%,
-      oklch(from var(--A) 0.85 calc(c * 0.45) h / 0.65),
-      transparent 60%
-    ),
-    linear-gradient(168deg, oklch(from var(--A) 0.93 calc(c * 0.18) h), rgb(var(--ink-0)) 62%);
+  --switch-track: rgb(138 140 147);
 }
 
 /* Per-accent dark-mode swatches — accent v2 (oklch .75 .135 h 导出;
@@ -515,9 +377,9 @@
  * 先例), emerald 用 L .49 提对比度余量。 */
 :root[data-theme='light']:not([data-accent]),
 :root[data-theme='light'][data-accent='coral'] {
-  --c-accent: 164 60 51;
-  --c-accent-hi: 144 40 34;
-  --c-accent-dim: 104 35 29;
+  --c-accent: 190 78 24;
+  --c-accent-hi: 166 64 16;
+  --c-accent-dim: 120 46 12;
 }
 :root[data-theme='light'][data-accent='cobalt'] {
   --c-accent: 52 95 178;
@@ -560,39 +422,8 @@
   --c-accent-dim: 70 46 105;
 }
 
-/* ── 主题 v2 — 玻璃气质 data-glass (用户设置, 默认 tinted) ─────────────
- * tinted  染色 — 默认。accent 揉进玻璃 + 氛围光, knob 值即 :root 默认。
- * neutral 银纱 — 近中性克制, 最接近 macOS 系统材质, 阅读优先。
- * bright  亮砂 — 基色抬白提亮, 轻盈通透, 接近 acrylic。
- * 切气质 = 加载该档预设并清空高级调节覆写 (规范 §3.5 R2)。 */
-:root[data-glass='neutral'] {
-  --glass-accent-mix: 0%;
-  --glass-alpha: 0.88;
-  --glass-sat: 1.5;
-  --ambient: 0;
-}
-:root[data-glass='bright'] {
-  --glass-accent-mix: 6%;
-  --glass-white-mix: 10%;
-  --glass-alpha: 0.78;
-  --glass-sat: 1.7;
-  --glass-bright: 1.06;
-  --ambient: 0.12;
-}
-:root[data-theme='light'][data-glass='neutral'] {
-  --glass-alpha: 0.9;
-  --glass-sat: 1.25;
-}
-:root[data-theme='light'][data-glass='bright'] {
-  --glass-white-mix: 40%;
-  --glass-alpha: 0.76;
-  --glass-bright: 1.08;
-}
-
-/* Pre-paint anchors so the first frame doesn't show "Electron blue".
- * 主题 v2: frosted + vibrancy 时 html 必须真透明 — 不透明锚点会挡死 OS
- * 玻璃, 半透明锚点会跟 body::before 叠成双 tint。锚点只保留文字色;
- * 不透明兜底收窄到 solid / data-vib=off (无原生玻璃) 两条路径。 */
+/* 首帧锚点。磨砂时 html 必须透明，任何底色都会挡住系统模糊；
+ * 不透明底只给纯色和没有系统模糊的平台（data-vib=off）。 */
 html[data-theme='dark'],
 html:not([data-theme]) {
   color: #e8eaee;

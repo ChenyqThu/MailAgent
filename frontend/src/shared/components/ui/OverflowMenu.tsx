@@ -59,7 +59,7 @@ export function OverflowMenu({
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            'inline-flex h-7 w-7 items-center justify-center rounded-[var(--r-control,6px)] text-ink-fg-2',
+            'inline-flex h-7 w-7 items-center justify-center rounded-[var(--r-ctl)] text-ink-fg-2',
             'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60',
             open && 'bg-ink-3 text-ink-fg',

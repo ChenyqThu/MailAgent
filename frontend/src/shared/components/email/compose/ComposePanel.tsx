@@ -1750,7 +1750,7 @@ function ComposePanelBody({
       onDrop={attachments.handleDrop}
       className={cn(
         'relative flex flex-col min-h-0 overflow-hidden',
-        variant === 'modal' ? 'h-full' : 'flex-1 min-w-0 glass-3'
+        variant === 'modal' ? 'h-full' : 'flex-1 min-w-0'
       )}
     >
       {attachments.isDragActive && (

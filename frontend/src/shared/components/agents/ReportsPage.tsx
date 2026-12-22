@@ -143,7 +143,6 @@ function ReportListRow({
           borderRadius: 9,
           cursor: 'pointer',
           fontFamily: 'inherit',
-          // 主题 v2 — 选中卡片 ink 实底转半透 (玻璃下死色块割裂)。
           background: selected ? 'rgb(var(--ink-fg) / 0.07)' : 'transparent',
           border: `1px solid ${selected ? 'var(--hairline-strong)' : 'transparent'}`,
           transition: 'background 120ms'
@@ -421,11 +420,10 @@ export function ReportList({
       style={{
         width: fluid ? '100%' : 'var(--app-second-w, 336px)',
         flexShrink: 0,
-        borderRight: fluid ? 'none' : '1px solid rgb(var(--ink-border))',
+        borderRight: fluid ? 'none' : '1px solid var(--hairline)',
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
-        // 主题 v2 — 列表面板透到页面玻璃底, 不画 ink 实底 (割裂)。
         background: 'transparent'
       }}
     >
@@ -1171,9 +1169,6 @@ export function ReportDetailView({
       {report?.doc && status === 'ready' && (
         <div
           className="flex items-center"
-          // 主题 v2 — sticky 概要栏走 group-header 同款配方: --glass-base
-          // 派生 (与窗口 tint 同源, 换 accent 自动跟) 替代 ink-0 死色 +
-          // blur(8px) (非浮层去 blur 红线); 遮字靠高 alpha 叠 body tint。
           style={{
             gap: 10,
             padding: '10px 24px',
@@ -1184,7 +1179,7 @@ export function ReportDetailView({
             position: 'sticky',
             top: 0,
             zIndex: 5,
-            background: 'color-mix(in srgb, var(--glass-base) 92%, transparent)'
+            background: 'rgb(var(--ink-1))'
           }}
         >
           <CadencePill cadence={report.doc.cadence} />

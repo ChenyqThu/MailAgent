@@ -90,7 +90,7 @@
 
 ## 3. 目标规格
 
-外观已在组件陈列页（`frontend/mockups/gallery/`，启动配置 `gallery`）上确认。准确取值在 `mockups/gallery/next.css`，换外壳时并进 `tokens.css`。
+外观已在组件陈列页（`frontend/mockups/gallery/`，启动配置 `gallery`）上确认。准确取值在 `frontend/src/electron/renderer/styles/tokens.css`。
 
 ### 3.1 外壳
 

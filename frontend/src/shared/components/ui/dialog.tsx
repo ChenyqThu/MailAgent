@@ -98,7 +98,7 @@ export const DialogContent = React.forwardRef<
         {children}
         <DialogPrimitive.Close
           className={cn(
-            'absolute right-4 top-4 rounded-[var(--r-control,6px)] p-1 text-ink-fg-2',
+            'absolute right-4 top-4 rounded-[var(--r-ctl)] p-1 text-ink-fg-2',
             // `transform` joins the list so the §9.3 press-scale animates (#14).
             'transition-[color,background-color,transform] duration-fast ease-standard',
             'hover:bg-ink-3 hover:text-ink-fg',

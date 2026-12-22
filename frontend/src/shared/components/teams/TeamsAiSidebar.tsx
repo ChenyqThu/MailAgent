@@ -374,7 +374,7 @@ export function TeamsAiSidebar({
       data-testid="teams-ai-sidebar"
       aria-label={t('teams.aiSidebar.title')}
       className={cn(
-        'flex shrink-0 flex-col overflow-y-auto border-ink-border-soft bg-ink-2/85 scrollbar-thin',
+        'flex shrink-0 flex-col overflow-y-auto border-[var(--hairline)] scrollbar-thin',
         compact
           ? 'max-h-[300px] border-t px-3 py-2.5'
           : 'w-72 border-l px-3.5 py-3'

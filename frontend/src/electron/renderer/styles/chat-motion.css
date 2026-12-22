@@ -239,7 +239,7 @@
   /* 主题 v2 — ink 实底转半透 (玻璃下死色 segment 割裂), 同 .inbox-tabs。 */
   background: rgb(var(--ink-3) / 0.6);
   border: 1px solid var(--hairline-strong);
-  border-radius: var(--r-control, 7px);
+  border-radius: var(--r-ctl);
   padding: 2px;
   gap: 2px;
 }
@@ -413,7 +413,10 @@
   position: relative;
   border-radius: var(--rb-border-radius);
   -electron-corner-smoothing: system-ui;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  /* 浅色下输入框和内容板同为白色，靠这一圈描边分出来。 */
+  box-shadow:
+    0 0 0 1px rgb(var(--ink-border)),
+    0 4px 20px rgba(0, 0, 0, 0.04);
   isolation: isolate;
   transform: translate3d(0, 0, 0.01px);
   display: grid;

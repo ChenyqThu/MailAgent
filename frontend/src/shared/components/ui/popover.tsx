@@ -23,10 +23,10 @@ export const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        'relative z-50 min-w-[8rem] overflow-hidden rounded-[var(--r-float,8px)]',
+        'relative z-50 min-w-[8rem] overflow-hidden rounded-[var(--r-pop)]',
         // 投影走 `.glass-pop` 自带的 --pop-shadow：authored 的 `.glass-pop` 排在
         // `@tailwind utilities` 之后，同特异度源码序胜 —— 再挂 `shadow-[…]` 是死类。
-        'glass-pop text-ink-fg',
+        'glass-pop text-ink-fg focus:outline-none',
         'border border-ink-border-soft',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
         'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',

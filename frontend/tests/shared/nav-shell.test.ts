@@ -119,10 +119,6 @@ describe('左列宽度 —— index.css 手抄互锁', () => {
     const lights = /w-\[(\d+)px\] shrink-0" aria-hidden/.exec(titleBar)
     expect(lights, 'TitleBar 的红绿灯占位抽不到 —— 先修这个闸').toBeTruthy()
     expect(Number(floor)).toBeGreaterThanOrEqual(Number((lights as RegExpExecArray)[1]) + 8)
-    // 80 的右缘与 rail 的 56 边界错位 ⇒ 折叠态不画那条竖 hairline。
-    expect(css).toMatch(
-      /\.topbar-left\[data-collapsed='true'\]\s*\{[^}]*border-right-color:\s*transparent/s
-    )
   })
 
   test(':root 上挂了两个变量的过渡；拖拽 / reduced-motion 关', () => {

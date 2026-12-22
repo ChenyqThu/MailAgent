@@ -5,9 +5,7 @@
 // 钉的是 owner 最在意的观感面背后的**几何契约**与主标签契约：
 //   1. 主标签面包屑单段不显分隔符 / 双段显（prd「主标签」）；
 //   2. 对象标签的渲染、激活切换、关闭、锁定琥珀点、空标题兜底；
-//   3. morphing 滑动面与 hairline 断口的坐标 —— 断口 = [surfLeft-12, surfLeft+surfW+12]
-//      （±12 是外凹圆角宽度）。这组数错一个就是「hairline 没断开 / 断口跟不上面」，
-//      正是 owner 报过的「还有条分割线」的回归形态。
+//   3. morphing 滑动面的坐标 —— 错一个就和激活的标签对不上。
 //
 // happy-dom 没有 ResizeObserver，也不做布局（offset* 恒 0）——用可手动触发的
 // FakeResizeObserver + defineProperty 喂几何（对照 tests/shared/SectionAnchorNav.test.tsx
@@ -87,12 +85,6 @@ function surface(container: HTMLElement): HTMLElement {
   const el = container.querySelector('.tstrip-surface')
   if (!(el instanceof HTMLElement)) throw new Error('.tstrip-surface 不在')
   return el
-}
-
-function hairs(container: HTMLElement): [HTMLElement, HTMLElement] {
-  const els = container.querySelectorAll('.tstrip-hair')
-  if (els.length !== 2) throw new Error(`hairline 应是两段，实际 ${els.length}`)
-  return [els[0] as HTMLElement, els[1] as HTMLElement]
 }
 
 describe('TabStrip — 主标签', () => {
@@ -221,20 +213,16 @@ describe('TabStrip — 「+」新标签页钮', () => {
   })
 })
 
-describe('TabStrip — morphing 滑动面与 hairline 断口', () => {
-  test('主标签激活：面压在主标签上（left 10 / width 168），断口含两侧外凹圆角', () => {
+describe('TabStrip — morphing 滑动面', () => {
+  test('主标签激活：面压在主标签上（left 10 / width 168）', () => {
     const { container } = render(<TabStrip />)
     wireGeometry(container)
     const surf = surface(container)
     expect(surf.style.left).toBe('10px')
     expect(surf.style.width).toBe('168px')
-    const [hairL, hairR] = hairs(container)
-    // 左段被夹到 0（10-12 < 0），右段从 10+168+12 起
-    expect(hairL.style.width).toBe('0px')
-    expect(hairR.style.left).toBe('190px')
   })
 
-  test('对象标签激活：面滑到对应格，断口跟随（宽度按容器实测 clamp 84-190）', () => {
+  test('对象标签激活：面滑到对应格（宽度按容器实测 clamp 84-190）', () => {
     const { container } = render(<TabStrip />)
     act(() => {
       useTabWorkspace.getState().openTab('email', 1, 'A')
@@ -247,9 +235,6 @@ describe('TabStrip — morphing 滑动面与 hairline 断口', () => {
     // 激活的是第二个：surfLeft = 195 + 1×(190+2) = 387
     expect(surf.style.left).toBe('387px')
     expect(surf.style.width).toBe('190px')
-    const [hairL, hairR] = hairs(container)
-    expect(hairL.style.width).toBe('375px') // 387 - 12
-    expect(hairR.style.left).toBe('589px') // 387 + 190 + 12
     // 对象标签本体吃同一个 tabW
     expect(screen.getAllByRole('tab')[1].style.width).toBe('190px')
   })
@@ -610,7 +595,7 @@ describe('TabStrip — 拖拽排序落位（P5）', () => {
     expect(container.querySelector('.ttab-enter')).toBeNull()
   })
 
-  test('重排后滑动面与断口坐标跟新 index 走（激活标签 1 → 0 格）', () => {
+  test('重排后滑动面坐标跟新 index 走（激活标签 1 → 0 格）', () => {
     const { container } = render(<TabStrip />)
     act(() => {
       useTabWorkspace.getState().openTab('email', 1, 'A')
@@ -624,9 +609,6 @@ describe('TabStrip — 拖拽排序落位（P5）', () => {
     const surf = surface(container)
     expect(surf.style.left).toBe('195px') // 195 + 0×(190+2)
     expect(surf.style.width).toBe('190px')
-    const [hairL, hairR] = hairs(container)
-    expect(hairL.style.width).toBe('183px') // 195 - 12
-    expect(hairR.style.left).toBe('397px') // 195 + 190 + 12
     // DOM 序同帧跟上 —— 激活的 B 已是第一个对象标签
     expect(screen.getAllByRole('tab')[1].textContent).toContain('B')
   })

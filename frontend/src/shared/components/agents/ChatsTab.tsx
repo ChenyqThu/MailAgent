@@ -147,13 +147,12 @@ function SessionListPane({
   t: TFunction
 }): React.ReactElement {
   return (
-    // 主题 v2 — 会话列表面板透到页面玻璃底, 不画 ink 实底 (割裂)。
     <div
       className="flex flex-col h-full"
       style={{
         width: fluid ? '100%' : 340,
         flexShrink: 0,
-        borderRight: fluid ? 'none' : '1px solid rgb(var(--ink-border))'
+        borderRight: fluid ? 'none' : '1px solid var(--hairline)'
       }}
     >
       <div className="shrink-0 px-3.5 pt-3.5 pb-2.5 border-b border-ink-border-soft">

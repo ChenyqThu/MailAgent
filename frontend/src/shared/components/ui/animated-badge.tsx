@@ -21,12 +21,12 @@ export interface AnimatedBadgeProps extends Omit<ComponentPropsWithoutRef<'span'
 }
 
 const STATUS_CLASS: Record<AnimatedBadgeStatus, string> = {
-  neutral: 'border-ink-border bg-ink-fg/5 text-ink-fg-3',
-  info: 'border-ai/30 bg-ai/10 text-ai',
-  success: 'border-ok/25 bg-ok/10 text-ok',
-  warning: 'border-warn/30 bg-warn/10 text-warn',
-  danger: 'border-fail/25 bg-fail/10 text-fail',
-  loading: 'border-ai/30 bg-ai/10 text-ai'
+  neutral: 'text-ink-fg-2',
+  info: 'text-ink-fg-2',
+  success: 'text-ink-fg-2',
+  warning: 'text-warn',
+  danger: 'text-fail',
+  loading: 'text-ink-fg-2'
 }
 
 const ICONS: Record<AnimatedBadgeStatus, LucideIcon> = {
@@ -54,17 +54,11 @@ export function AnimatedBadge({
     <span
       {...props}
       className={cn(
-        'relative inline-flex h-5 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded-[5px] border px-2 text-[11px] font-medium leading-none',
+        'inline-flex h-5 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap text-aux leading-none',
         STATUS_CLASS[status],
         className
       )}
     >
-      {pulse && !reduceMotion ? (
-        <span
-          aria-hidden
-          className="absolute inset-0 animate-pulse bg-current opacity-10 motion-reduce:animate-none"
-        />
-      ) : null}
       <AnimatePresence initial={false} mode="popLayout">
         <motion.span
           key={`icon-${key}`}
@@ -73,9 +67,16 @@ export function AnimatedBadge({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -5, scale: 0.8 }}
           transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
-          className="relative z-10 inline-flex"
+          className="inline-flex"
         >
-          <Icon className={cn('size-3', status === 'loading' && 'animate-spin motion-reduce:animate-none')} />
+          <Icon
+            className={cn(
+              'size-3.5',
+              pulse && 'animate-pulse',
+              status === 'loading' && 'animate-spin',
+              'motion-reduce:animate-none'
+            )}
+          />
         </motion.span>
       </AnimatePresence>
       <AnimatePresence initial={false} mode="popLayout">
@@ -85,7 +86,6 @@ export function AnimatedBadge({
           animate={{ opacity: 1, y: 0 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -5 }}
           transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
-          className="relative z-10"
         >
           {children}
         </motion.span>

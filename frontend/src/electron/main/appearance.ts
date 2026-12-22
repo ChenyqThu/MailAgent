@@ -2,11 +2,10 @@
 // bootNativeTheme() BEFORE createWindow() so the system chrome (traffic
 // lights, vibrancy) matches the renderer's first paint — no light flash.
 //
-// 主题 v2 — 新增原生材质腿:「一块玻璃」架构里整窗唯一一层重模糊由 OS 提供
-// (macOS vibrancy / Win11 acrylic), CSS 只画 tint。renderer 的 applySurface
-// 经 'appearance:surface' 通知这里开关原生材质; 处理后回写
-// 'appearance:vibrancyState' → renderer 写 data-vib (off = CSS 走
-// --wp-fallback 自绘回退)。surface 同时持久化到 appearance.json, 让下次
+// 磨砂的模糊由系统提供 (macOS vibrancy / Win11 acrylic), CSS 只在外壳上叠一层
+// 半透明底色。renderer 的 applySurface 经 'appearance:surface' 通知这里开关系统
+// 材质; 处理后回写 'appearance:vibrancyState' → renderer 写 data-vib (off = 外壳
+// 改用不透明底色)。surface 同时持久化到 appearance.json, 让下次
 // createWindow 的构造参数 (vibrancy/backgroundColor) 首帧就正确, 防闪。
 
 import { app, BrowserWindow, nativeTheme } from 'electron'
@@ -26,8 +25,10 @@ interface PersistedSettings {
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'appearance.json')
 
-/* 不透明首帧底色 — 与 renderer pre-paint anchor 同色 (index.html bootstrap)。 */
-const OPAQUE_BG = '#0E1013'
+/** 不透明的窗口底色, 与 renderer 的外壳底色 --ink-0 和 index.html 的首帧底色同值。 */
+export function opaqueWindowBg(dark = nativeTheme.shouldUseDarkColors): string {
+  return dark ? '#0F1012' : '#EFEFF1'
+}
 
 function readSettings(): PersistedSettings {
   const out: PersistedSettings = { themeMode: 'system', surface: 'frosted' }
@@ -80,7 +81,7 @@ export function getPersistedSurface(): SurfaceStyle {
  *  恢复 — 可接受的小差异。Linux / Win10 不透明回退 (不给透明底)。 */
 export function surfaceWindowOptions(): Electron.BrowserWindowConstructorOptions {
   const surface = getPersistedSurface()
-  if (!nativeSurfaceActive(surface)) return { backgroundColor: OPAQUE_BG }
+  if (!nativeSurfaceActive(surface)) return { backgroundColor: opaqueWindowBg() }
   if (process.platform === 'darwin') {
     return {
       // 'fullscreen-ui' (Control Center / Spotlight 同款) — 透出桌面壁纸
@@ -123,7 +124,7 @@ export function applyNativeSurface(win: BrowserWindow, surface: SurfaceStyle): v
     // 把构造时的透明背景盖死。只有切回 solid (无原生材质) 才设不透明锚;
     // solid → frosted 的运行时切换若留有不透明残留, 重启窗口即恢复
     // (构造路径已正确)。
-    if (!nativeSurfaceActive(surface)) win.setBackgroundColor(OPAQUE_BG)
+    if (!nativeSurfaceActive(surface)) win.setBackgroundColor(opaqueWindowBg())
   } catch {
     /* 平台不支持的调用一律降级为「无原生材质」, 由下方回写让 CSS 走回退 */
   }
@@ -147,12 +148,17 @@ export function registerAppearanceIpc(): void {
     if (win) applyNativeSurface(win, surface)
   })
 
-  // appearance:theme and appearance:accent are renderer→main broadcasts that
-  // Island plugin forwarding will hook into (REVIEW-LOG M-01). Sprint 0 just
-  // sinks them so the renderer's `window.electron.send(...)` does not warn.
-  typedIpcOn('appearance:theme', () => {
-    /* Sprint 0 sink; Island Sprint 2 will forward to plugin */
+  // 切换深浅色后，不透明窗口的底色要跟着换，否则拉大窗口时边缘露出旧底色。
+  typedIpcOn('appearance:theme', (evt, resolved) => {
+    const win = BrowserWindow.fromWebContents(evt.sender)
+    if (!win || win.isDestroyed() || isTransparentOverlayWindow(win)) return
+    if (!nativeSurfaceActive(getPersistedSurface())) {
+      win.setBackgroundColor(opaqueWindowBg(resolved === 'dark'))
+    }
   })
+
+  // Island plugin forwarding will hook into appearance:accent (REVIEW-LOG M-01).
+  // Sunk here so the renderer's `window.electron.send(...)` does not warn.
   typedIpcOn('appearance:accent', () => {
     /* Sprint 0 sink */
   })

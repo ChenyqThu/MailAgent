@@ -2,22 +2,21 @@
 //
 // 结构：主标签（单例槽，168 定宽，icon 与面包屑随承载切换）｜分隔｜对象标签区
 // （宽度实测 → clamp 84-190，「+」钮 Chrome 式跟在最后一个标签右侧）。dogfood 轮4
-// 起顶栏右簇迁去左段（TitleBar），标签条独占行末 —— 断开的 hairline 一直延伸到行尾。
+// 起顶栏右簇迁去左段（TitleBar），标签条独占行末。
 //
 // 状态全部来自 useTabWorkspace；本组件只消费 activate / close / reorder —— openTab
 // 与它的静默 LRU 驱逐在列表点击侧（Lane W），内容区的切换淡入也在那边。
 //
 // 拖拽排序（P5）：dnd-kit 最薄接法（DndContext + horizontalListSortingStrategy +
 // useSortable，整标签即拖柄，8px 起拖保住 × 与激活的点击）。拖拽期间 DOM 序仍是
-// store 序、位移全靠 transform；🔴 滑动面与 hairline 断口不跟随标签 DOM（绝对定位
+// store 序、位移全靠 transform；🔴 滑动面不跟随标签 DOM（绝对定位
 // 兄弟），所以坐标必须按**乐观顺序**（dragOrder projection）算 —— 否则拖过激活标签
 // 时选中底停在旧格（劈叉）。落位时 reorderTab 与 projection 清除同批渲染：DOM 重排
 // 与 transform 归零相抵，无旧序帧。
 //
 // 几何：🔴 对象标签宽度用 ResizeObserver 量 .tstrip-tabs 的**实际**宽度算（原型
-// 的 1440 固定窗宽公式只是参考，实现必须响应实际宽度）。滑动面与 hairline 断口
-// 的 left/width 由这里算好写内联 style，缓动统一在 authored CSS（.tstrip-surface
-// 与 .tstrip-hair 同一条曲线，断口才能跟着面走）。
+// 的 1440 固定窗宽公式只是参考，实现必须响应实际宽度）。滑动面的
+// left/width 由这里算好写内联 style，缓动在 authored CSS（.tstrip-surface）。
 //
 // 开合动效（dogfood 轮4）：AnimatePresence-lite —— 渲染列表 = store 标签 + 「幽灵」
 // （刚被关掉、还在收缩淡出的标签，到点卸载）。所有宽度变化（收缩 / 长出 / 余下标签的
@@ -27,9 +26,6 @@
 //
 // 键盘：整条只占一个 Tab 停靠点（roving tabindex），←/→/Home/End 移动焦点，Delete/⌫ 关标签。
 // 用鼠标点出来的焦点不接管这几个键 —— 点完标签接着按方向键，是想操作下面的页面（日历翻周）。
-//
-// 材质契约（激活标签内部 = 内容面，无亮线）见 index.css 的 --tab-strip-surface
-// 推导注释；🔴 hairline 是「断开的两段」而不是整条 + z-index 盖，理由同见那里。
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -83,8 +79,6 @@ const TAB_MAX = 190
 /** 「+」钮宽（.tstrip-plus width 28）—— 钮在 .tstrip-tabs **内**（Chrome 式跟随最后
  *  一个标签），tabW 要手动扣掉它 + 一个 gap；改任一侧必须同步另一侧。 */
 const PLUS_W = 28
-/** 外凹圆角宽度 —— hairline 断口在滑动面两侧各让出的量（.tstrip-surface::before/after）。 */
-const CORNER = 12
 /** tabs 区左缘兜底值 = PAD_L + MAIN_W + gap 3 + 分隔 11 + gap 3；首帧实测前用。 */
 const TABS_LEFT_FALLBACK = 195
 /** 动效收尾时点（幽灵卸载 / 入场标记摘除）= --tstrip-dur(440) + 一帧余量。
@@ -92,7 +86,7 @@ const TABS_LEFT_FALLBACK = 195
 const TAB_ANIM_MS = 480
 /** 拖拽期间被挤开标签的位移过渡 —— 与 --tstrip-dur/--tstrip-ease 是同一份数
  *  （改 CSS 必须同步这里，同 TAB_ANIM_MS）：位移 transform 与滑动面的 left 过渡
- *  同曲线同时长，断口才能与被挤开的标签逐帧咬合。 */
+ *  同曲线同时长，才能与被挤开的标签逐帧咬合。 */
 const DRAG_TRANSITION = { duration: 440, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
 /** 拖拽限横轴：标签条是一行，纵向位移只会把标签拽出条外。@dnd-kit/modifiers 未装，
  *  一行的事不值得为它加包。 */
@@ -521,7 +515,7 @@ export function TabStrip(): React.ReactElement {
     <>
       <div
         ref={stripRef}
-        className="tstrip glass-bar"
+        className="tstrip"
         role="tablist"
         aria-label={t('tabs.strip')}
         onKeyDown={onStripKeyDown}
@@ -539,17 +533,6 @@ export function TabStrip(): React.ReactElement {
           if (!e.currentTarget.contains(e.relatedTarget)) setFocusKey(null)
         }}
       >
-        {/* hairline 两段 + 滑动面 —— 断口 = [surfLeft-12, surfLeft+surfW+12]（含外凹圆角）。 */}
-        <div
-          className="tstrip-hair"
-          style={{ left: 0, width: Math.max(0, surfLeft - CORNER) }}
-          aria-hidden
-        />
-        <div
-          className="tstrip-hair"
-          style={{ left: surfLeft + surfW + CORNER, right: 0 }}
-          aria-hidden
-        />
         <div className="tstrip-surface" style={{ left: surfLeft, width: surfW }} aria-hidden />
 
         <HoverTip asChild side="bottom" text={mainTitle}>
