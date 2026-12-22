@@ -1,8 +1,10 @@
 {
   "useAdoptProfileSuggestion": "src/shared/components/contacts/hooks.ts",
+  "useFailureDismiss": "src/shared/components/today/useFailureDismiss.ts",
   "useIgnoreProfileSuggestion": "src/shared/components/contacts/hooks.ts",
   "useMarkAllNotificationsRead": "src/shared/components/notifications/hooks.ts",
   "useMarkNotificationRead": "src/shared/components/notifications/hooks.ts",
   "useReplyDismiss": "src/shared/components/today/useReplyDismiss.ts",
+  "useReplyDone": "src/shared/components/today/useReplyDone.ts",
   "useUpdateNotificationPreferences": "src/shared/components/notifications/hooks.ts"
 }
