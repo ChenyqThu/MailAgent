@@ -120,7 +120,7 @@ const PRIORITY_SLUG: Record<AIPriority, 'crit' | 'urg' | 'impt' | 'norm' | 'low'
   low: 'low'
 }
 
-/** 直接写出来的收件人数，再多就写总数。 */
+/** 直接写出来的收件人数，再多就写总数。改这里要同步英文 moreRecipients 里的 offset。 */
 const SHOWN_RECIPIENTS = 2
 
 /**
@@ -421,10 +421,7 @@ function EmailRowInner({
                   {recipients.length > SHOWN_RECIPIENTS && (
                     <span className="sender-name shrink-0 whitespace-pre">
                       {' '}
-                      {t('emailRow.moreRecipients', {
-                        total: recipients.length,
-                        rest: recipients.length - SHOWN_RECIPIENTS
-                      })}
+                      {t('emailRow.moreRecipients', { total: recipients.length })}
                     </span>
                   )}
                 </>
