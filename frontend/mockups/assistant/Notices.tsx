@@ -124,12 +124,13 @@ export function UndoLines(): JSX.Element {
             exit={{ opacity: 0, transition: { duration: 0.15 } }}
           >
             <span className="f2 cut">
-              {u.text}，{Math.max(1, Math.ceil((u.until - now) / 1000))} 秒内可撤回
+              {u.text}，{Math.max(1, Math.round((u.until - now) / 1000))} 秒内可
+              {u.verb ?? '撤回'}
             </span>
             <button className="lnk b" title="Z" onClick={() => undo(u.id)}>
-              撤回
+              {u.verb ?? '撤回'}
             </button>
-            {undos.length > 1 && <span className="f3">还有 {undos.length - 1} 件可撤回</span>}
+            {undos.length > 1 && <span className="f3">前面还有 {undos.length - 1} 件</span>}
           </motion.div>
         ))}
       </AnimatePresence>

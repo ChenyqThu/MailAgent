@@ -1,3 +1,4 @@
+import { INBOX } from './matterData'
 import type { BotState } from './types'
 
 export type Level = 'careful' | 'active' | 'free'
@@ -111,7 +112,15 @@ export interface ScriptStep {
 /** 外层依次执行，同一组里的并行 */
 export type Script = ScriptStep[][]
 
-export type SimKey = 'mail' | 'teams' | 'meeting' | 'after' | 'nudge' | 'nudge2'
+export type SimKey =
+  | 'mail'
+  | 'teams'
+  | 'meeting'
+  | 'after'
+  | 'nudge'
+  | 'nudge2'
+  | 'single'
+  | 'known'
 
 export interface Sim {
   key: SimKey
@@ -365,6 +374,74 @@ export const SIMS: Record<SimKey, Sim> = {
       }
     ],
     notice: { title: '催 Ada 的话写好了', body: '请 Ada 今天确认访谈名单。' }
+  },
+  single: {
+    key: 'single',
+    taskId: 'sim-single',
+    agent: 'jarvis',
+    title: '回 Omar：周三借一天投影仪',
+    matter: INBOX,
+    source: 'mail',
+    from: '来自 Omar 的邮件，刚刚',
+    script: [
+      [step('读 Omar 的来信', 1100, 'checking')],
+      [step('查投影仪周三有没有人用', 1300, 'running')],
+      [step('写回信', 1200, 'drafting')]
+    ],
+    ask: { title: 'Omar 来信，要我处理吗', text: '想周三借一天投影仪。' },
+    product: {
+      kind: 'reply',
+      via: 'mail',
+      to: 'Omar Haddad',
+      short: 'Omar',
+      subject: '借投影仪',
+      asked: '周三能不能借一天投影仪，当天还。',
+      version: 0,
+      drafts: [
+        'Omar，你好：\n\n周三可以，那天没人用。上午 9 点后到 3 号会议室拿，下班前放回原处就行。',
+        'Omar，周三可以借，9 点后来 3 号会议室拿，下班前还回来。',
+        'Omar，你好：\n\n没问题，周三整天都空着。投影仪在 3 号会议室，转接头一起放在盒子里，用完放回去就好。'
+      ]
+    },
+    evidence: [
+      { source: 'mail', label: '原邮件', text: 'Omar 想周三借一天投影仪，当天还。' },
+      { source: 'calendar', label: '3 号会议室周三的安排', text: '没有会，投影仪空着。' }
+    ],
+    notice: { title: '回 Omar 的信写好了', body: '周三可以借，9 点后来拿。' }
+  },
+  known: {
+    key: 'known',
+    taskId: 'sim-known',
+    agent: 'jarvis',
+    title: '回林岚：发布说明要不要放截图',
+    matter: 'Q1 发布',
+    source: 'teams',
+    from: '来自 Teams「Q1 发布」，刚刚',
+    script: [
+      [step('看林岚的消息', 1000, 'checking')],
+      [step('翻上一版发布说明', 1200, 'running')],
+      [step('写回复', 1100, 'drafting')]
+    ],
+    ask: { title: '林岚在 Teams 里 @你，要我处理吗', text: '问的是发布说明要不要放截图。' },
+    product: {
+      kind: 'reply',
+      via: 'teams',
+      to: '林岚',
+      short: '林岚',
+      subject: 'Q1 发布',
+      asked: '发布说明要不要放截图，放几张。',
+      version: 0,
+      drafts: [
+        '放两张就够：新的首页和价格页。上一版也是两张，读起来不长。',
+        '放两张，首页和价格页。',
+        '建议放。首页一张、价格页一张，支付那部分等周四有结论再说。'
+      ]
+    },
+    evidence: [
+      { source: 'teams', label: '林岚的消息', text: '问要不要放截图，她今天 18:00 前定稿。' },
+      { source: 'file', label: '上一版发布说明', text: '放了两张图，全文不到一页。' }
+    ],
+    notice: { title: '回林岚的话写好了', body: '放两张就够：新的首页和价格页。' }
   }
 }
 
@@ -728,11 +805,152 @@ export function initialTasks(now: number): Task[] {
       steps: past('读三封邮件', '对你的日程', '发出邀请'),
       evidence: [{ source: 'mail', label: '三封邮件', text: '三位都确认了时间。' }],
       chat: []
+    },
+    {
+      id: 'b1',
+      title: '回 Nora：周六停电要不要留人',
+      matter: INBOX,
+      source: 'mail',
+      from: '来自 Nora 的邮件，今天 13:02',
+      group: 'need',
+      owner: 'jarvis',
+      time: '13:02',
+      now: '回信写好了',
+      steps: past('读 Nora 的来信', '查周六有没有人来', '写回信'),
+      evidence: [
+        { source: 'mail', label: '原邮件', text: '周六 8:00 到 12:00 停电检修，要不要留人开门。' },
+        { source: 'calendar', label: '周六的日程', text: '没有人订会议室，也没有访客。' }
+      ],
+      product: {
+        kind: 'reply',
+        via: 'mail',
+        to: 'Nora Weiss',
+        short: 'Nora',
+        subject: '周六停电检修',
+        asked: '周六上午停电检修，要不要留人开门。',
+        version: 0,
+        drafts: [
+          'Nora，你好：\n\n周六没有人来，不用留人。门禁停电后会自动打开，麻烦检修结束后请保安看一眼有没有锁好。',
+          'Nora，周六没人来，不用留人。结束后请保安确认门锁好就行。'
+        ]
+      },
+      chat: []
+    },
+    {
+      id: 'b2',
+      title: '查去东京的签证要带什么',
+      matter: INBOX,
+      source: 'me',
+      from: '你自己记的，今天 12:10',
+      group: 'doing',
+      owner: 'jarvis',
+      time: '12:10',
+      now: '',
+      bot: 'checking',
+      startedAt: now - 48_000,
+      steps: [
+        ...past('看领事馆的说明'),
+        {
+          id: 's2',
+          text: '核对你手上有的材料',
+          state: 'doing',
+          lines: ['找去年的在职证明', '看护照有效期', '查照片尺寸']
+        },
+        { id: 's3', text: '列一张清单', state: 'todo' }
+      ],
+      evidence: [{ source: 'file', label: '领事馆的说明', text: '一共 6 样，照片要近三个月的。' }],
+      chat: []
+    },
+    {
+      id: 'b3',
+      title: '问清客户培训有几个人参加',
+      matter: INBOX,
+      source: 'teams',
+      from: '来自 Teams「客户支持」，今天 10:40',
+      group: 'next',
+      owner: 'me',
+      time: '10:40',
+      now: '还没开始',
+      steps: [],
+      evidence: [{ source: 'teams', label: '会话', text: 'Ben 说对方大概来十个人，还没定。' }],
+      chat: []
+    },
+    {
+      id: 'b4',
+      title: '补交 11 月的打车发票',
+      matter: INBOX,
+      source: 'mail',
+      from: '来自财务的邮件，今天 9:30',
+      group: 'next',
+      owner: 'me',
+      time: '9:30',
+      now: '周五前交',
+      steps: [],
+      evidence: [{ source: 'mail', label: '财务的邮件', text: '少两张，一共 86 元，周五前补上。' }],
+      chat: []
+    },
+    {
+      id: 'b5',
+      title: '给客户培训订一间会议室',
+      matter: INBOX,
+      source: 'calendar',
+      from: '来自昨天的客户周会',
+      group: 'next',
+      owner: 'jarvis',
+      time: '昨天',
+      now: '等人数定下来',
+      steps: [{ id: 's1', text: '人数定了就订', state: 'todo' }],
+      evidence: [
+        { source: 'calendar', label: '会议转写', text: '说好 1 月第二周，要能坐十个人。' }
+      ],
+      chat: []
+    },
+    {
+      id: 'b6',
+      title: '把灯光师傅的电话存下来',
+      matter: INBOX,
+      source: 'teams',
+      from: '来自 Teams「演示间筹备」，昨天 17:20',
+      group: 'next',
+      owner: 'me',
+      time: '昨天',
+      now: '还没开始',
+      steps: [],
+      evidence: [{ source: 'teams', label: '林岚的消息', text: '师傅姓高，电话在群文件里。' }],
+      chat: []
+    },
+    {
+      id: 'b7',
+      title: '约年底体检',
+      matter: INBOX,
+      source: 'me',
+      from: '你自己记的，上周五',
+      group: 'later',
+      owner: 'me',
+      time: '下周一',
+      now: '下周一再提',
+      steps: [],
+      evidence: [],
+      chat: []
+    },
+    {
+      id: 'b8',
+      title: '给门口换一块新的指示牌',
+      matter: INBOX,
+      source: 'me',
+      from: '你自己记的，昨天',
+      group: 'done',
+      owner: 'me',
+      time: '昨天',
+      now: '做完了',
+      steps: [],
+      evidence: [],
+      chat: []
     }
   ]
 }
 
-export const INITIAL_DECK = ['n1', 'n2', 'n3', 'n4']
+export const INITIAL_DECK = ['n1', 'n2', 'n3', 'n4', 'b1']
 
 export const INITIAL_HANDLED: Handled[] = [
   { id: 'h1', text: '把 Ada 的来信归到「Q1 发布」' },

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { Bot } from './Bot'
 import { EvidenceList, Me, ProductCard, SOURCE_ICON } from './Card'
 import type { Source, Step, Task } from './data'
+import { INBOX } from './matterData'
 import { UndoLines } from './Notices'
 import {
   addTask,
@@ -40,7 +41,8 @@ const SOURCES: [Source, string][] = [
   ['calendar', '日程'],
   ['me', '自己写的']
 ]
-const sourceName = (source: Source): string => SOURCES.find(([id]) => id === source)?.[1] ?? ''
+export const sourceName = (source: Source): string =>
+  SOURCES.find(([id]) => id === source)?.[1] ?? ''
 
 interface Bucket {
   id: string
@@ -57,7 +59,7 @@ function bucketsOf(tasks: Task[], by: GroupBy): Bucket[] {
       ? GROUPS.map((g) => [g.id, g.name])
       : by === 'source'
         ? SOURCES
-        : [...new Set(order.map((t) => t.matter))].map((m) => [m, m])
+        : [...new Set([INBOX, ...order.map((t) => t.matter)])].map((m) => [m, m])
   const keyOf = (t: Task): string =>
     by === 'state' ? t.group : by === 'source' ? t.source : t.matter
   return keys
@@ -120,7 +122,7 @@ function Row({ task, now, current }: { task: Task; now: number; current: boolean
   )
 }
 
-function StepRow({ step, now }: { step: Step; now: number }): JSX.Element {
+export function StepRow({ step, now }: { step: Step; now: number }): JSX.Element {
   const line = step.state === 'doing' && step.lines?.[Math.floor(now / 3000) % step.lines.length]
   return (
     <motion.li
@@ -142,7 +144,7 @@ function StepRow({ step, now }: { step: Step; now: number }): JSX.Element {
   )
 }
 
-function Waiting({ task }: { task: Task }): JSX.Element | null {
+export function Waiting({ task }: { task: Task }): JSX.Element | null {
   const wait = task.wait
   if (!wait || task.group !== 'wait') return null
   if (wait.days === 0)

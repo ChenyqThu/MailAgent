@@ -9,7 +9,7 @@ import {
   PenLine,
   type LucideIcon
 } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState, type JSX, type ReactNode } from 'react'
 import { JARVIS } from './agents'
 import { Bot } from './Bot'
@@ -61,6 +61,7 @@ export function EvidenceList({ items }: { items: Evidence[] }): JSX.Element {
 }
 
 export function Reveal({ open, children }: { open: boolean; children: ReactNode }): JSX.Element {
+  const still = useReducedMotion()
   return (
     <AnimatePresence initial={false}>
       {open && (
@@ -69,7 +70,7 @@ export function Reveal({ open, children }: { open: boolean; children: ReactNode 
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
-          transition={{ duration: 0.22 }}
+          transition={{ duration: still ? 0 : 0.22 }}
         >
           {children}
         </motion.div>

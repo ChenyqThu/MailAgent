@@ -20,9 +20,14 @@ import {
   type Step,
   type Task
 } from './data'
+import { INBOX, INITIAL_MATTERS, type Matter } from './matterData'
 import type { Agent, BotState } from './types'
 
-export type Page = 'today' | 'tasks' | 'agents' | 'settings'
+export type Page = 'today' | 'tasks' | 'matters' | 'agents' | 'settings'
+export type Layout = 'split' | 'tabs'
+/** 方案一右侧那一列放什么 */
+export type Side = 'chat' | 'docs' | 'people' | 'log' | 'brief' | 'runs'
+export type Tab = 'tasks' | 'chat' | 'docs'
 /** 卡片离场的方向由上一个动作决定 */
 export type Motion = 'send' | 'aside' | 'next' | 'prev' | 'arrive' | 'back'
 
@@ -30,6 +35,8 @@ export interface Undo {
   id: string
   taskId: string
   text: string
+  /** 按钮上的字，不写就是「撤回」 */
+  verb?: string
   until: number
   back: () => void
   expire?: () => void
@@ -64,6 +71,46 @@ interface State {
   noticeLog: { id: string; taskId: string; agent: string; title: string }[]
   handled: Handled[]
   seen: { mail: number; teams: number }
+
+  matters: Matter[]
+  /** 事项页打开的是哪个：'inbox' 或事项 id */
+  at: string
+  layout: Layout
+  side: Side
+  tab: Tab
+  chatOpen: boolean
+  listOpen: boolean
+  /** 手动展开或收起过的任务。带上当时的分组，任务换了组就按新分组的默认来 */
+  opened: Record<string, string | undefined>
+  /** 每个事项的对话里，「这件」指哪个任务 */
+  about: Record<string, string | undefined>
+  /** 说过「不用」的整理提议 */
+  dismissed: string[]
+  /** 正在回话的事项 */
+  replying?: string
+  /** 刚收到东西的事项，列表里闪一下 */
+  pulse?: string
+  /** 要滚到眼前的任务。每次都是新对象，连着点两次也有效 */
+  reveal?: { id: string }
+}
+
+const params = new URLSearchParams(location.hash.slice(1))
+const PAGES: Page[] = ['today', 'tasks', 'matters', 'agents', 'settings']
+
+/** 地址里能带 page、at、layout、theme、state=empty，刷新和直接打开都停在原处 */
+function fromHash(): Partial<State> {
+  const page = PAGES.find((p) => p === params.get('page'))
+  const at = params.get('at')
+  return {
+    ...(page && { page }),
+    ...(at && (at === 'inbox' || INITIAL_MATTERS.some((m) => m.id === at)) && { at }),
+    ...(params.get('state') === 'empty' && {
+      tasks: initialTasks(Date.now()).filter((t) => t.matter !== INBOX),
+      deck: INITIAL_DECK.filter((id) => id !== 'b1')
+    }),
+    ...(params.get('layout') === 'tabs' && { layout: 'tabs' as const }),
+    ...(params.get('theme') === 'dark' && { theme: 'dark' as const })
+  }
 }
 
 const fresh = (): State => ({
@@ -82,15 +129,28 @@ const fresh = (): State => ({
   notices: [],
   noticeLog: [],
   handled: INITIAL_HANDLED,
-  seen: { mail: 23, teams: 9 }
+  seen: { mail: 23, teams: 9 },
+  matters: INITIAL_MATTERS,
+  at: 'inbox',
+  layout: 'split',
+  side: 'chat',
+  tab: 'tasks',
+  chatOpen: true,
+  listOpen: true,
+  opened: {},
+  about: {},
+  dismissed: []
 })
 
-let state = fresh()
+let state: State = { ...fresh(), ...fromHash() }
 let serial = 0
 let arrivedAt = 0
 const listeners = new Set<() => void>()
 
-function set(next: Partial<State>): void {
+export const getState = (): State => state
+export const nextId = (prefix: string): string => `${prefix}${++serial}`
+
+export function set(next: Partial<State>): void {
   state = { ...state, ...next }
   listeners.forEach((fn) => fn())
 }
@@ -118,7 +178,7 @@ export function useNow(every = 1000): number {
 
 const timers = new Map<string, Set<number>>()
 
-function later(key: string, ms: number, fn: () => void): void {
+export function later(key: string, ms: number, fn: () => void): void {
   const group = timers.get(key) ?? new Set<number>()
   timers.set(key, group)
   const timer = window.setTimeout(() => {
@@ -128,7 +188,7 @@ function later(key: string, ms: number, fn: () => void): void {
   group.add(timer)
 }
 
-function cancel(key: string): void {
+export function cancel(key: string): void {
   timers.get(key)?.forEach((timer) => clearTimeout(timer))
   timers.delete(key)
 }
@@ -139,7 +199,18 @@ export function stopAll(): void {
 
 export function reset(): void {
   stopAll()
-  set({ ...fresh(), theme: state.theme, page: state.page })
+  const { theme, page, layout, at } = state
+  const known = INITIAL_MATTERS.some((m) => m.id === at)
+  set({
+    ...fresh(),
+    theme,
+    page,
+    layout,
+    at: known ? at : 'inbox',
+    replying: undefined,
+    pulse: undefined,
+    reveal: undefined
+  })
 }
 
 // ---- 读取 ----
@@ -172,7 +243,7 @@ export const justArrived = (): boolean => Date.now() - arrivedAt < 700
 
 // ---- 基本改动 ----
 
-function patch(id: string, change: Partial<Task> | ((t: Task) => Partial<Task>)): void {
+export function patch(id: string, change: Partial<Task> | ((t: Task) => Partial<Task>)): void {
   set({
     tasks: state.tasks.map((t) =>
       t.id === id ? { ...t, ...(typeof change === 'function' ? change(t) : change) } : t
@@ -197,7 +268,7 @@ function patchProduct<K extends Product['kind']>(
   )
 }
 
-function dropFromDeck(id: string, motion: Motion): void {
+export function dropFromDeck(id: string, motion: Motion): void {
   const at = state.deck.indexOf(id)
   if (at < 0) return
   const deck = state.deck.filter((d) => d !== id)
@@ -205,7 +276,7 @@ function dropFromDeck(id: string, motion: Motion): void {
   set({ deck, cur: cur < deck.length ? cur : 0, motion })
 }
 
-function toDeck(id: string, motion: Motion): void {
+export function toDeck(id: string, motion: Motion): void {
   const deck = state.deck.filter((d) => d !== id)
   // 正在改手上这张卡时不抢位置，排到它后面
   const busy = motion === 'arrive' && !!document.activeElement?.closest('[data-draft]')
@@ -218,7 +289,7 @@ function toDeck(id: string, motion: Motion): void {
   })
 }
 
-function pushUndo(undo: Omit<Undo, 'id' | 'until'>, seconds: number): void {
+export function pushUndo(undo: Omit<Undo, 'id' | 'until'>, seconds: number): void {
   const id = `u${++serial}`
   set({ undos: [{ ...undo, id, until: Date.now() + seconds * 1000 }, ...state.undos] })
   later(id, seconds * 1000, () => {
@@ -241,11 +312,51 @@ export function undo(id = state.undos[0]?.id): void {
 export const undoTask = (taskId: string): void =>
   undo(state.undos.find((u) => u.taskId === taskId)?.id ?? '')
 
+export const matterNamed = (name: string): Matter | undefined =>
+  state.matters.find((m) => m.name === name)
+
+export function patchMatter(
+  name: string,
+  change: Partial<Matter> | ((m: Matter) => Partial<Matter>)
+): void {
+  set({
+    matters: state.matters.map((m) =>
+      m.name === name ? { ...m, ...(typeof change === 'function' ? change(m) : change) } : m
+    )
+  })
+}
+
+/** 记一条进展，返回收回它的办法 */
+export function addLog(matter: string, text: string): () => void {
+  const id = nextId('log')
+  const at = matterNamed(matter)?.id
+  patchMatter(matter, (m) => ({ log: [{ id, time: '刚刚', text }, ...m.log] }))
+  return () =>
+    set({
+      matters: state.matters.map((m) =>
+        m.id === at ? { ...m, log: m.log.filter((l) => l.id !== id) } : m
+      )
+    })
+}
+
+export function tell(matter: string, text: string, task?: string): void {
+  patchMatter(matter, (m) => ({ chat: [...m.chat, { id: nextId('say'), who: 'bot', text, task }] }))
+}
+
+export function pulse(id: string): void {
+  set({ pulse: id })
+  cancel('pulse')
+  later('pulse', 1200, () => set({ pulse: undefined }))
+}
+
 function notify(notice: Omit<Notice, 'id'>): void {
   const id = `m${++serial}`
   const { taskId, agent, title } = notice
+  // 正看着这个事项时，任务自己会变样，不再弹一条盖住内容
+  const here = matterNamed(find(taskId)?.matter ?? '')?.id ?? 'inbox'
+  const seen = state.page === 'matters' && state.at === here
   set({
-    notices: [{ ...notice, id }, ...state.notices].slice(0, 3),
+    notices: seen ? state.notices : [{ ...notice, id }, ...state.notices].slice(0, 3),
     noticeLog: [{ id, taskId, agent, title }, ...state.noticeLog]
   })
 }
@@ -263,6 +374,7 @@ function settle(
 ): void {
   const before = find(id)
   if (!before) return
+  const unlog = motion === 'send' ? addLog(before.matter, `${before.title}：${text}`) : undefined
   dropFromDeck(id, motion)
   patch(id, { bot: undefined, ...change })
   set({ notices: state.notices.filter((n) => n.taskId !== id) })
@@ -272,7 +384,9 @@ function settle(
       text,
       back: () => {
         also?.()
-        patch(id, () => before)
+        unlog?.()
+        // 归类可能在这几秒里改过，不跟着退回去
+        patch(id, (t) => ({ ...before, matter: t.matter }))
         toDeck(id, 'back')
       }
     },
@@ -430,7 +544,7 @@ export function flip(by: 1 | -1): void {
 
 // ---- 执行一段脚本 ----
 
-function finishRun(id: string): void {
+export function finishRun(id: string): void {
   set({ runs: state.runs.filter((r) => r !== id) })
 }
 
@@ -474,6 +588,14 @@ function present(
 ): void {
   const agent = find(id)?.owner ?? 'jarvis'
   patch(id, { group: 'need', product, evidence, now, bot: undefined, time: '刚刚', trail: false })
+  const { matter, title } = find(id) ?? {}
+  if (matter) {
+    // 下面跟着任务的链接，话里不再重复标题
+    tell(matter, `${notice.title.replace(`「${title}」`, '')}。`, id)
+    patchMatter(matter, (m) => ({
+      runs: [{ id: nextId('run'), time: '刚刚', text: `${title}，做完了` }, ...m.runs]
+    }))
+  }
   toDeck(id, 'arrive')
   notify({ taskId: id, agent, action: 'primary', ...notice })
 }
@@ -549,10 +671,18 @@ export function simulate(key: SimKey, force = false): void {
   cancel(id)
   state.undos.filter((u) => u.taskId === id).forEach((u) => cancel(u.id))
   const base = initialTasks(Date.now()).find((t) => t.id === id)
+  // 事项可能改过名，或者已经完成、归档了：找到它，有新消息就重新打开
+  const home = state.matters.find(
+    (m) => m.id === INITIAL_MATTERS.find((x) => x.name === sim.matter)?.id
+  )
+  if (home) {
+    patchMatter(home.name, { done: false, archived: false })
+    pulse(home.id)
+  }
   const task: Task = {
     id,
     title: sim.title,
-    matter: sim.matter,
+    matter: home?.name ?? sim.matter,
     source: sim.source,
     from: sim.from,
     group: 'doing',
@@ -575,8 +705,8 @@ export function simulate(key: SimKey, force = false): void {
     undos: state.undos.filter((u) => u.taskId !== id),
     notices: state.notices.filter((n) => n.taskId !== id),
     seen: {
-      mail: state.seen.mail + (key === 'mail' ? 1 : 0),
-      teams: state.seen.teams + (key === 'teams' ? 1 : 0)
+      mail: state.seen.mail + (key === 'mail' || key === 'single' ? 1 : 0),
+      teams: state.seen.teams + (key === 'teams' || key === 'known' ? 1 : 0)
     }
   })
   if (levelOf(sim.agent) === 'careful' && !force) {
@@ -610,7 +740,7 @@ export function begin(id: string): void {
   runScript(id, sim.script, 1, () => deliver(sim))
 }
 
-function work(id: string, title: string): void {
+export function work(id: string, title: string): void {
   patch(id, {
     owner: 'jarvis',
     group: 'doing',
@@ -637,7 +767,7 @@ export function addTask(title: string): void {
   const task: Task = {
     id,
     title,
-    matter: /发布/.test(title) ? 'Q1 发布' : /访谈/.test(title) ? '客户访谈' : '未归类',
+    matter: /发布/.test(title) ? 'Q1 发布' : /访谈/.test(title) ? '客户访谈' : INBOX,
     source: 'me',
     from: '你刚写的',
     group: 'doing',
@@ -715,6 +845,18 @@ export function setHandled(id: string, undone: boolean): void {
 
 export const go = (page: Page): void => set({ page })
 export const select = (id: string): void => set({ selected: id })
+/** 在事项页里打开一个任务：切到它所在的事项，展开，滚到眼前 */
+export function openInMatter(id: string): void {
+  const task = find(id)
+  if (!task) return
+  set({
+    page: 'matters',
+    at: matterNamed(task.matter)?.id ?? 'inbox',
+    tab: 'tasks',
+    opened: { ...state.opened, [id]: `${task.group}:1` },
+    reveal: { id }
+  })
+}
 export const openTask = (id: string): void => set({ page: 'tasks', selected: id })
 export const setTheme = (theme: State['theme']): void => set({ theme })
 export const setLevel = (level: Level): void => set({ level })
@@ -725,7 +867,8 @@ export const setAgentLevel = (id: string, level: Level | undefined): void =>
 export function look(id: string): void {
   const at = state.deck.indexOf(id)
   set({ notices: state.notices.filter((n) => n.taskId !== id) })
-  if (at < 0 || state.page === 'tasks') openTask(id)
+  if (state.page === 'matters') openInMatter(id)
+  else if (at < 0 || state.page === 'tasks') openTask(id)
   else set({ page: 'today', cur: at, motion: 'back' })
 }
 

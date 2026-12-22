@@ -1,10 +1,12 @@
 import {
   Bell,
   Bot as BotIcon,
+  BriefcaseBusiness,
   CalendarDays,
   ListChecks,
   Mail,
   MessagesSquare,
+  PanelLeft,
   Search,
   SlidersHorizontal,
   Sun,
@@ -16,10 +18,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import AgentsPage from './Agents.jsx'
 import { JARVIS } from './agents'
 import { Bot } from './Bot'
+import { MattersPage } from './MattersPage'
 import { Notices } from './Notices'
 import { Settings } from './Settings'
 import { Simulator } from './Simulator'
-import { agentOf, go, jarvisState, look, stopAll, useStore, type Page } from './store'
+import { agentOf, go, jarvisState, look, set, stopAll, useStore, type Page } from './store'
 import { Tasks } from './Tasks'
 import { Today } from './Today'
 
@@ -28,6 +31,7 @@ const NOT_IN_DEMO = 'demo 里没有做'
 const NAV: { id?: Page; name: string; icon: LucideIcon }[] = [
   { id: 'today', name: '今日', icon: Sun },
   { id: 'tasks', name: '任务', icon: ListChecks },
+  { id: 'matters', name: '事项', icon: BriefcaseBusiness },
   { name: '邮件', icon: Mail },
   { name: 'Teams', icon: MessagesSquare },
   { name: '日历', icon: CalendarDays },
@@ -36,6 +40,7 @@ const NAV: { id?: Page; name: string; icon: LucideIcon }[] = [
 const TITLES: Record<Page, string> = {
   today: '今日',
   tasks: '任务',
+  matters: '事项',
   agents: '智能体',
   settings: '设置'
 }
@@ -119,6 +124,15 @@ export function App(): JSX.Element {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = s.theme
   }, [s.theme])
+  useEffect(() => {
+    const hash = new URLSearchParams({ page: s.page })
+    if (s.page === 'matters') {
+      hash.set('at', s.at)
+      if (s.layout === 'tabs') hash.set('layout', s.layout)
+    }
+    if (s.theme === 'dark') hash.set('theme', s.theme)
+    history.replaceState(null, '', `#${hash}`)
+  }, [s.page, s.at, s.layout, s.theme])
   // 焦点留在导航按钮上的话，回车会再点一次导航，而不是卡片的主按钮
   useEffect(() => main.current?.focus({ preventScroll: true }), [s.page])
 
@@ -133,7 +147,20 @@ export function App(): JSX.Element {
                 <i style={{ background: '#febc2e' }} />
                 <i style={{ background: '#28c840' }} />
               </div>
-              <span className="where">{TITLES[s.page]}</span>
+              {/* 事项页的名字在列表列的表头 */}
+              {s.page === 'matters' ? (
+                <button
+                  className="ib"
+                  aria-label={s.listOpen ? '收起列表' : '展开列表'}
+                  title={`${s.listOpen ? '收起列表' : '展开列表'}  [`}
+                  aria-expanded={s.listOpen}
+                  onClick={() => set({ listOpen: !s.listOpen })}
+                >
+                  <PanelLeft size={16} />
+                </button>
+              ) : (
+                <span className="where">{TITLES[s.page]}</span>
+              )}
             </div>
             <div className="grow" />
             <div className="flex a-tools">
@@ -169,6 +196,7 @@ export function App(): JSX.Element {
             <div className="canvas" ref={main} tabIndex={-1}>
               {s.page === 'today' && <Today />}
               {s.page === 'tasks' && <Tasks />}
+              {s.page === 'matters' && <MattersPage />}
               {s.page === 'agents' && <AgentsPage />}
               {s.page === 'settings' && <Settings />}
             </div>
