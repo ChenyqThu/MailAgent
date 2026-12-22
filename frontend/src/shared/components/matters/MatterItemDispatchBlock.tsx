@@ -173,7 +173,7 @@ export function MatterItemDispatchBlock({
         {headline !== null && <MatterDispatchStateBadge state={headline.state} />}
         {/* 失败原因当场说出来（不用展开历史）。 */}
         {headline !== null && headline.state === 'failed' && (
-          <span className="text-micro text-fail">
+          <span className="text-aux text-fail">
             {headlineError.length > 0
               ? runErrorText(
                   typeof headline.error?.code === 'string' ? headline.error.code : 'E_RUN_ERROR',
@@ -194,7 +194,7 @@ export function MatterItemDispatchBlock({
                 type="button"
                 disabled={pending}
                 onClick={() => onAnswer(live.id)}
-                className="rounded-[var(--r-ctl)] border border-warn/30 px-2 py-0.5 text-micro text-warn transition-colors duration-fast hover:bg-warn/[0.08] disabled:opacity-50"
+                className="rounded-[var(--r-ctl)] border border-warn/30 px-2 py-0.5 text-aux text-warn transition-colors duration-fast hover:bg-warn/[0.08] disabled:opacity-50"
               >
                 {t('matters.dispatch.answer')}
               </button>
@@ -203,7 +203,7 @@ export function MatterItemDispatchBlock({
               <button
                 type="button"
                 onClick={() => onReview(live.update_id as number)}
-                className="rounded-[var(--r-ctl)] border border-ink-border px-2 py-0.5 text-micro text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                className="rounded-[var(--r-ctl)] border border-ink-border px-2 py-0.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
               >
                 {t('matters.dispatch.review')}
               </button>
@@ -212,7 +212,7 @@ export function MatterItemDispatchBlock({
               type="button"
               disabled={pending}
               onClick={() => cancelDispatch(matterId, live.id, item.title)}
-              className="rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:text-fail disabled:opacity-50"
+              className="rounded-[var(--r-ctl)] px-1.5 py-0.5 text-aux text-ink-fg-3 transition-colors duration-fast hover:text-fail disabled:opacity-50"
             >
               {t('matters.dispatch.cancelDispatch')}
             </button>
@@ -255,7 +255,7 @@ export function MatterItemDispatchBlock({
           <button
             type="button"
             onClick={() => setHistoryOpen((open) => !open)}
-            className="inline-flex items-center gap-1 text-micro text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2"
+            className="inline-flex items-center gap-1 text-aux text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2"
           >
             {historyOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
             {t('matters.dispatch.history', { count: dispatches.length })}
@@ -267,18 +267,18 @@ export function MatterItemDispatchBlock({
                 return (
                   <li key={dispatch.id} className="flex flex-wrap items-center gap-1.5">
                     <MatterDispatchStateBadge state={dispatch.state} />
-                    <span className="text-micro text-ink-fg-3">
+                    <span className="text-aux text-ink-fg-3">
                       {t('matters.dispatch.attempt', { count: dispatch.attempt_count })}
                     </span>
-                    <span className="text-micro text-ink-fg-3">
+                    <span className="text-aux text-ink-fg-3">
                       {formatMatterAgo(dispatch.dispatched_at, now, locale)}
                     </span>
-                    <span className="text-micro text-ink-fg-3">
+                    <span className="text-aux text-ink-fg-3">
                       {executorLabel(dispatch.executor_id, agents, t)}
                     </span>
                     {/* 失败原因原样写在行上 —— 「挂了但不说为什么」是这一批要修的东西。 */}
                     {typeof dispatch.error?.code === 'string' && (
-                      <span className="text-micro text-fail">
+                      <span className="text-aux text-fail">
                         {runErrorText(String(dispatch.error.code), t)}
                       </span>
                     )}
@@ -290,7 +290,7 @@ export function MatterItemDispatchBlock({
                         data-testid="item-dispatch-session"
                         data-session={sessionId}
                         onClick={() => openSession(sessionId)}
-                        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-aux text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
                       >
                         <MessageSquare size={11} />
                         {t('matters.dispatch.openSession')}
@@ -368,7 +368,7 @@ function DispatchLauncher({
         onClick={() => {
           if (blockedHint === null) onOpenChange(true)
         }}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-fg-3"
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-aux text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-fg-3"
       >
         <Bot size={11} />
         {t('matters.dispatch.start')}
@@ -390,7 +390,7 @@ function DispatchLauncher({
       <Select value={executorId} onValueChange={onExecutorChange}>
         <SelectTrigger
           aria-label={t('matters.dispatch.executor')}
-          className="h-7 w-auto min-w-[9rem] gap-1 text-micro"
+          className="h-7 w-auto min-w-[9rem] gap-1 text-aux"
         >
           {executorLabel(executorId, agents, t)}
         </SelectTrigger>
