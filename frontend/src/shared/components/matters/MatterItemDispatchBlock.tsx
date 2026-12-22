@@ -70,9 +70,7 @@ export function MatterItemDispatchBlock({
   now,
   locale,
   busy,
-  onProfileChange,
-  onReview,
-  onAnswer
+  onProfileChange
 }: {
   matterId: string
   item: MatterItem
@@ -84,10 +82,6 @@ export function MatterItemDispatchBlock({
   locale: string
   busy: boolean
   onProfileChange(profile: MatterItemExecProfile): void
-  /** 把这份提案的卡提到「需要我」最前 */
-  onReview(updateId: number): void
-  /** 把这条派发的反问卡提到「需要我」最前 */
-  onAnswer(dispatchId: number): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -189,25 +183,6 @@ export function MatterItemDispatchBlock({
         )}
         {live !== null && !canceling && (
           <>
-            {live.state === 'awaiting_input' && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => onAnswer(live.id)}
-                className="rounded-[var(--r-ctl)] border border-warn/30 px-2 py-0.5 text-aux text-warn transition-colors duration-fast hover:bg-warn/[0.08] disabled:opacity-50"
-              >
-                {t('matters.dispatch.answer')}
-              </button>
-            )}
-            {live.state === 'proposed' && live.update_id != null && (
-              <button
-                type="button"
-                onClick={() => onReview(live.update_id as number)}
-                className="rounded-[var(--r-ctl)] border border-ink-border px-2 py-0.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-              >
-                {t('matters.dispatch.review')}
-              </button>
-            )}
             <button
               type="button"
               disabled={pending}

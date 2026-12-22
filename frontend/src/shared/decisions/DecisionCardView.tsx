@@ -8,24 +8,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  BellRing,
   BookOpen,
   Calendar,
   Check,
   ChevronUp,
-  CircleCheck,
   Database,
   FileText,
   Globe,
-  Lightbulb,
   Link2,
-  ListChecks,
   Mail,
-  MessageCircleQuestion,
   MessagesSquare,
   Monitor,
   Send,
-  ShieldCheck,
   TriangleAlert
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -44,12 +38,12 @@ import {
   recipientLine,
   useTextCtx
 } from './deckText'
+import { KIND_ICON } from './kindIcon'
 import { deckExits, orderedOptions, primaryOption } from './selectors'
 import type {
   DecisionActions,
   DecisionCardModel,
   DecisionDraft,
-  DecisionKind,
   DecisionLinkModel,
   DecisionOptionModel,
   DeckDensity,
@@ -97,16 +91,6 @@ export interface DecisionCardViewProps {
   /** 点来源链接；没提供时链接只显示、不可点 */
   onOpenLink?(card: DecisionCardModel, link: DecisionLinkModel): void
   className?: string
-}
-
-const KIND_ICON: Record<DecisionKind, typeof Send> = {
-  send: Send,
-  review: ListChecks,
-  answer: MessageCircleQuestion,
-  approve: ShieldCheck,
-  start: Lightbulb,
-  reminder: BellRing,
-  close: CircleCheck
 }
 
 const TOOL_ICON: Record<NonNullable<DecisionLinkModel['source']>, typeof Send> = {

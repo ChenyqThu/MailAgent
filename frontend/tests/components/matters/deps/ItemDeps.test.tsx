@@ -111,8 +111,6 @@ function mount(
         locale="zh-CN"
         busy={false}
         onProfileChange={vi.fn()}
-        onReview={vi.fn()}
-        onAnswer={vi.fn()}
       />
     </QueryClientProvider>
   )

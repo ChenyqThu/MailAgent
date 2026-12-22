@@ -18,11 +18,11 @@ export function moveTaskFocus(delta: 1 | -1): boolean {
   return true
 }
 
-/** 把一条任务滚到中间并聚焦。这一行还没画出来时返回 false。 */
-export function focusTask(itemId: number): boolean {
-  const row = taskRows().find((el) => el.getAttribute(TASK_ROW_ATTR) === String(itemId))
+/** 聚焦一行（任务编号，或单独成行的卡片编号）。这一行还没画出来时返回 false。 */
+export function focusTask(key: number | string, block: 'center' | 'nearest' = 'nearest'): boolean {
+  const row = taskRows().find((el) => el.getAttribute(TASK_ROW_ATTR) === String(key))
   if (!row) return false
-  row.closest('li')?.scrollIntoView?.({ block: 'center' })
+  row.closest('li')?.scrollIntoView?.({ block })
   row.focus({ preventScroll: true })
   return true
 }

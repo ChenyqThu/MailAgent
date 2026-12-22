@@ -31,6 +31,8 @@ export interface MatterTaskGroupInput {
   latestDispatch: ReadonlyMap<number, MatterItemDispatch>
   /** 前置任务还没做完的行动项 */
   blockedItemIds: ReadonlySet<number>
+  /** 有事等着用户决定的条目，不管归谁、到了哪一步 */
+  decidingItemIds: ReadonlySet<number>
   now: number
 }
 
@@ -49,8 +51,9 @@ export function taskDueShown(item: MatterItem, now: number): boolean {
 
 export function taskGroupOf(
   item: MatterItem,
-  { latestDispatch, blockedItemIds, now }: MatterTaskGroupInput
+  { latestDispatch, blockedItemIds, decidingItemIds, now }: MatterTaskGroupInput
 ): MatterTaskGroupId {
+  if (decidingItemIds.has(item.id)) return 'mine'
   if (isTaskEnded(item)) return 'done'
   // 阻塞和待解问题在服务端没有状态和负责人，留在列表里就是还等着用户处理。
   if (item.kind !== 'action') return 'mine'

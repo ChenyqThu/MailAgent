@@ -4,7 +4,7 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { isEditableTarget, isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useComposeNewStore } from '@shared/state/compose-new'
 
-import { deckOwnsKey } from './assistant/deckRoot'
+import { decisionOwnsKey } from './assistant/decisionRegion'
 import { moveTaskFocus } from './detail/taskFocus'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 
@@ -40,8 +40,8 @@ export function adjacentMatterId(
 }
 
 function run(event: KeyboardEvent, action: () => void): boolean {
-  // 「需要我」牌堆同键（J、K、S）：焦点在牌堆里，或不在任何元素上时归牌堆
-  if (matterKeysYield(event.target) || deckOwnsKey(event)) return false
+  // 任务里的决定区同键（J、K、S）：焦点在决定区里时归决定区
+  if (matterKeysYield(event.target) || decisionOwnsKey(event)) return false
   event.preventDefault()
   action()
   return true

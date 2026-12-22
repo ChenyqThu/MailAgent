@@ -203,7 +203,8 @@
       "flagsTitle": "事项页没有加载出来",
       "flagsHint": "没能读取事项功能的开关设置，可能是 MailAgent 后台服务暂时没有响应。",
       "proposalsTitle": "待审阅的提案没有加载出来",
-      "dispatchesTitle": "行动项的派发记录没有加载出来"
+      "dispatchesTitle": "行动项的派发记录没有加载出来",
+      "decisionsTitle": "需要你决定的事没有加载出来"
     },
     "attention": {
       "kind": {
@@ -1685,6 +1686,9 @@
       "typeNew": "新建类型…",
       "tagsNone": "无",
       "copyFailed": "没能复制编号"
+    },
+    "decision": {
+      "pressKey": "按 {key}"
     }
   }
 }

@@ -203,7 +203,8 @@
       "flagsTitle": "Couldn't load Matters",
       "flagsHint": "Couldn't read whether Matters is turned on. The MailAgent service may not be responding.",
       "proposalsTitle": "Couldn't load proposals to review",
-      "dispatchesTitle": "Couldn't load the dispatch history for action items"
+      "dispatchesTitle": "Couldn't load the dispatch history for action items",
+      "decisionsTitle": "Couldn't load what needs your decision"
     },
     "attention": {
       "kind": {
@@ -1685,6 +1686,9 @@
       "typeNew": "New type…",
       "tagsNone": "None",
       "copyFailed": "Couldn’t copy the ID"
+    },
+    "decision": {
+      "pressKey": "Press {key}"
     }
   }
 }

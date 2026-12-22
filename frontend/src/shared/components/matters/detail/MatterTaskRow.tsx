@@ -43,8 +43,10 @@ export interface MatterTaskRowProps {
   onToggleDone(): void
   /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
   onRename(title: string): Promise<unknown>
-  onAnswer(dispatchId: number): void
+  /** 提案不在决策队列里时（已过期，或事项归档了）直接打开审阅 */
   onReview(updateId: number): void
+  /** 要你决定的内容，或刚答完的那一句。没有时为 null。 */
+  decision: { answered: boolean; node: React.ReactNode } | null
   /** 展开后的内容，参数是「改标题」的入口。只在展开时渲染。 */
   children(startRename: () => void): React.ReactNode
 }
@@ -64,7 +66,7 @@ function rowNote(
     waitingOn,
     blockers,
     open,
-    onAnswer,
+    decision,
     onReview,
     onToggleDone
   }: MatterTaskRowProps,
@@ -96,19 +98,15 @@ function rowNote(
     return { text: `${t('matters.dispatch.state.failed')}${reason}`, tone: 'text-fail' }
   }
   if (latest?.state === 'awaiting_input') {
-    return {
-      text: t('matters.dispatch.state.awaiting_input'),
-      tone: 'text-warn',
-      action: { label: t('agentActivity.goAnswer'), run: () => onAnswer(latest.id) }
-    }
+    return { text: t('matters.dispatch.state.awaiting_input'), tone: 'text-coral' }
   }
   if (latest?.state === 'proposed') {
     const updateId = latest.update_id
     return {
       text: t('matters.dispatch.state.proposed'),
-      tone: 'text-ink-fg-2',
+      tone: 'text-coral',
       action:
-        updateId === null
+        updateId === null || decision
           ? undefined
           : { label: t('matters.dispatch.review'), run: () => onReview(updateId) }
     }
@@ -196,7 +194,7 @@ function TaskWho({
 }
 
 export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
-  const { item, latest, entry, now, locale, open, busy, settling } = props
+  const { item, latest, entry, now, locale, open, busy, settling, decision } = props
   const { onToggleOpen, onToggleDone, onRename, children } = props
   const { t } = useTranslation()
   const bodyId = useId()
@@ -340,6 +338,9 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
           <TaskWho item={item} latest={latest} entry={entry} waitingOn={props.waitingOn} />
         </span>
       </div>
+      <CollapsibleRegion expanded={decision !== null && (open || decision.answered)} unmountOnExit>
+        {decision?.node}
+      </CollapsibleRegion>
       {steps ? (
         <div className="pb-2 pl-10 pr-4">
           <MatterTaskSteps entry={steps} />

@@ -11,19 +11,28 @@ import type {
   MatterResourceListItem,
   MatterStakeholder
 } from '@shared/api/types/matter'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { cn } from '@shared/lib/cn'
 
+import { MatterDecision } from '../assistant/MatterDecision'
+import {
+  useMatterDecisions,
+  type MatterDecisionsHandle,
+  type RowDecision
+} from '../assistant/useMatterDecisions'
 import { NO_DEPS, blockersOf } from '../deps/itemDepsModel'
 import { useItemDeps } from '../deps/useItemDeps'
 import { MatterItemDispatchBlock } from '../MatterItemDispatchBlock'
 import type { MatterRunStepsEntry } from '../steps/runSteps'
+import { MatterDecisionRow } from './MatterDecisionRow'
 import { MatterTaskAdd } from './MatterTaskAdd'
 import { MatterTaskBody } from './MatterTaskBody'
 import { MatterTaskRow } from './MatterTaskRow'
 import {
   MATTER_TASK_GROUPS,
   groupMatterTasks,
+  isTaskKind,
   type MatterTaskGroup,
   type MatterTaskGroupId,
   type MatterTaskKind
@@ -43,6 +52,7 @@ export interface MatterTaskListProps {
   resources: readonly MatterResourceListItem[]
   /** 本事项的全部派发，从新到旧 */
   dispatches: readonly MatterItemDispatch[]
+  dispatchesLoading: boolean
   /** 步骤快照，按派发编号索引 */
   runSteps: ReadonlyMap<number, MatterRunStepsEntry>
   agentProfiles: readonly ReportAgentConfig[]
@@ -65,8 +75,9 @@ export interface MatterTaskListProps {
   onDelete(item: MatterItem): void
   onOpenResource(item: MatterResourceListItem): void
   onSetItemProfile(item: MatterItem, profile: MatterItemExecProfile): void
-  onReviewUpdate(updateId: number): void
-  onAnswerDispatch(dispatchId: number): void
+  /** 打开这份提案的审阅弹窗 */
+  onOpenReview(updateId: number): void
+  decisionsRef: Ref<MatterDecisionsHandle>
 }
 
 export function MatterTaskList({
@@ -75,6 +86,7 @@ export function MatterTaskList({
   stakeholders,
   resources,
   dispatches,
+  dispatchesLoading,
   runSteps,
   agentProfiles,
   dispatchEnabled,
@@ -91,8 +103,8 @@ export function MatterTaskList({
   onDelete,
   onOpenResource,
   onSetItemProfile,
-  onReviewUpdate,
-  onAnswerDispatch
+  onOpenReview,
+  decisionsRef
 }: MatterTaskListProps): React.ReactElement {
   const { t } = useTranslation()
   const [doneOpen, setDoneOpen] = useState(false)
@@ -115,6 +127,26 @@ export function MatterTaskList({
     () => new Map(resources.map((item) => [item.resource.id, item])),
     [resources]
   )
+  const taskItems = useMemo(
+    () => items.filter((item) => item.deleted_at === null && isTaskKind(item.kind)),
+    [items]
+  )
+  const decisions = useMatterDecisions({
+    matterId,
+    items: taskItems,
+    dispatches,
+    dispatchesLoading,
+    openItemId,
+    onOpenItem,
+    onOpenReview,
+    ref: decisionsRef
+  })
+  const decisionByItem = new Map(
+    decisions.rows.flatMap(({ key, decision }) =>
+      typeof key === 'number' ? [[key, decision] as const] : []
+    )
+  )
+  const decidingKey = [...decisionByItem.keys()].join(' ')
   const groups = useMemo(
     () =>
       groupMatterTasks(items, {
@@ -124,9 +156,10 @@ export function MatterTaskList({
         blockedItemIds: new Set(
           deps.filter((dep) => dep.depends_on_status !== 'done').map((dep) => dep.item_id)
         ),
+        decidingItemIds: new Set(decidingKey === '' ? [] : decidingKey.split(' ').map(Number)),
         now
       }),
-    [deps, dispatchesByItem, items, now]
+    [decidingKey, deps, dispatchesByItem, items, now]
   )
 
   // 刚勾选的先留在原来那一组里，过一会儿再归到「已完成」：当场跳走会看不清勾的是哪一条。
@@ -152,7 +185,16 @@ export function MatterTaskList({
   }
   const shown = settling.size === 0 ? groups : keepInPlace(groups, settling, items)
 
-  const active = shown.filter((group) => group.id !== 'done')
+  // 等着决定的排在前面，最急的在最上；其余按事项里的先后。
+  const mineItems = shown.find((group) => group.id === 'mine')?.items ?? []
+  const mineById = new Map(mineItems.map((item) => [item.id, item]))
+  const mineRows: (MatterItem | RowDecision)[] = [
+    ...decisions.rows.flatMap(({ key, decision }) =>
+      typeof key === 'number' ? (mineById.get(key) ?? []) : decision
+    ),
+    ...mineItems.filter((item) => !decisionByItem.has(item.id))
+  ]
+  const active = shown.filter((group) => group.id !== 'done' && group.id !== 'mine')
   const done = shown.find((group) => group.id === 'done')
   const justDone =
     done?.items.filter(
@@ -168,6 +210,7 @@ export function MatterTaskList({
     const history = dispatchesByItem.get(item.id) ?? EMPTY_DISPATCHES
     const latest = history[0]
     const open = item.id === openItemId
+    const decision = decisionByItem.get(item.id)
     return (
       <MatterTaskRow
         key={item.id}
@@ -188,8 +231,23 @@ export function MatterTaskList({
         onToggleOpen={() => onOpenItem(open ? null : item)}
         onToggleDone={() => toggle(item, group)}
         onRename={(title) => onEdit(item, { title })}
-        onAnswer={onAnswerDispatch}
-        onReview={onReviewUpdate}
+        onReview={onOpenReview}
+        decision={
+          decision && decisions.store && decisions.state
+            ? {
+                answered: decision.entry === null,
+                node: (
+                  <MatterDecision
+                    store={decisions.store}
+                    state={decisions.state}
+                    decision={decision}
+                    titled={false}
+                    onClose={decisions.close}
+                  />
+                )
+              }
+            : null
+        }
       >
         {(startRename) => (
           <MatterTaskBody
@@ -219,8 +277,6 @@ export function MatterTaskList({
                 locale={locale}
                 busy={busyItemIds.has(item.id)}
                 onProfileChange={(profile) => onSetItemProfile(item, profile)}
-                onReview={onReviewUpdate}
-                onAnswer={onAnswerDispatch}
               />
             ) : null}
           </MatterTaskBody>
@@ -242,18 +298,49 @@ export function MatterTaskList({
         } else if (onRow && event.key === 'Escape') {
           // 一次退一层：先收起，再把焦点还给事项清单的 J / K。
           event.stopPropagation()
-          if (openItemId !== null) onOpenItem(null)
+          if (openItemId !== null || decisions.openCardId !== null) decisions.close()
           else (event.target as HTMLElement).blur()
         }
       }}
     >
+      {decisions.failed ? (
+        <QueryErrorState
+          className="mt-5"
+          title={t('matters.error.decisionsTitle')}
+          onRetry={decisions.retry}
+        />
+      ) : null}
+      {mineRows.length > 0 ? (
+        <div data-task-group="mine">
+          <GroupHeading label={t('matters.tasks.groups.mine')} count={mineRows.length} strong />
+          <ul>
+            {mineRows.map((entry) =>
+              'card' in entry
+                ? decisions.store &&
+                  decisions.state && (
+                    <MatterDecisionRow
+                      key={entry.card.id}
+                      decision={entry}
+                      store={decisions.store}
+                      state={decisions.state}
+                      now={now}
+                      open={decisions.openCardId === entry.card.id}
+                      onToggle={() => decisions.toggleCard(entry.card)}
+                      onClose={decisions.close}
+                    />
+                  )
+                : row(entry, 'mine')
+            )}
+          </ul>
+        </div>
+      ) : null}
       {active.map((group) => (
         <div key={group.id} data-task-group={group.id}>
           <GroupHeading label={t(`matters.tasks.groups.${group.id}`)} count={group.items.length} />
           <ul>{group.items.map((item) => row(item, group.id))}</ul>
         </div>
       ))}
-      {active.length === 0 && done === undefined ? (
+      {mineRows.length === 0 && active.length === 0 && done === undefined ? (
         <p className="px-2.5 pb-1 pt-4 text-body text-ink-fg-2">{t('matters.tasks.empty')}</p>
       ) : null}
       {canAdd ? (
@@ -285,11 +372,19 @@ export function MatterTaskList({
   )
 }
 
-function GroupHeading({ label, count }: { label: string; count: number }): React.ReactElement {
+function GroupHeading({
+  label,
+  count,
+  strong = false
+}: {
+  label: string
+  count: number
+  strong?: boolean
+}): React.ReactElement {
   return (
     <h2 className={cn('flex items-center gap-1.5 px-2.5 pb-1 pt-4 text-aux text-ink-fg-3')}>
       {label}
-      <span className="tabular-nums">{count}</span>
+      <span className={cn('tabular-nums', strong && 'text-coral')}>{count}</span>
     </h2>
   )
 }

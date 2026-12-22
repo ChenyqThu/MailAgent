@@ -12,7 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import type { ChatSessionListItem } from '@shared/api/types/chat'
 import type { Matter, MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
@@ -221,17 +221,6 @@ describe('活跃派发的状态与动作', () => {
     expect(screen.getByTestId('item-dispatch-start')).toBeTruthy()
   })
 
-  test('点「回答」不再在行里展开回答框，也不直接发请求（作答只在「需要我」里）', async () => {
-    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
-    renderDetail({ items: [item({ id: 7 })] })
-    await openTask()
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    expect(screen.queryByTestId('item-dispatch-answer')).toBeNull()
-    expect(screen.queryByLabelText('回答 Agent 的提问')).toBeNull()
-    expect(dispatchMutate).not.toHaveBeenCalled()
-  })
-
   test('派发失败有提示，选项面板不收起', async () => {
     dispatchMutate.mockRejectedValue(
       Object.assign(new Error('item 7 already has an active dispatch'), {
@@ -416,7 +405,8 @@ describe('执行历史 → 会话跳转', () => {
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 1 })))
     expect(await screen.findByText(i18n.t('matters.dispatch.sessionsLoadFailed'))).toBeTruthy()
     const calls = mailApi.chat.listAllSessions.mock.calls.length
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    const history = screen.getByTestId('item-dispatch-history')
+    fireEvent.click(within(history).getByRole('button', { name: i18n.t('common.reload') }))
     await waitFor(() => expect(mailApi.chat.listAllSessions.mock.calls.length).toBe(calls + 1))
   })
 

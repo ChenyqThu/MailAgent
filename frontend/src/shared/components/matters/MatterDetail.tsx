@@ -56,8 +56,8 @@ import { setObjectTabTitle } from '@shared/state/tab-workspace-bridge'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastInfo, toastSuccess } from '@shared/state/toast'
 
-import { deckOwnsKey } from './assistant/deckRoot'
-import { MatterNeedsMe, type MatterNeedsMeHandle } from './assistant/MatterNeedsMe'
+import { decisionOwnsKey } from './assistant/decisionRegion'
+import type { MatterDecisionsHandle } from './assistant/useMatterDecisions'
 import {
   useMatterAgentProfiles,
   useMatterFlags,
@@ -202,7 +202,7 @@ export function MatterDetail({
     () => new Map(runEntries.map((entry) => [entry.dispatchId, entry])),
     [runEntries]
   )
-  const needsMeRef = useRef<MatterNeedsMeHandle>(null)
+  const decisionsRef = useRef<MatterDecisionsHandle>(null)
   const navigationIndex = useMemo(
     () => navigationMatterIds.indexOf(matterId),
     [matterId, navigationMatterIds]
@@ -343,7 +343,7 @@ export function MatterDetail({
   // 要滚过去的任务可能在收起的「已完成」里，等它画出来再滚。
   const focusTaskRef = useRef<number | null>(null)
   useEffect(() => {
-    if (focusTaskRef.current !== null && focusTask(focusTaskRef.current)) {
+    if (focusTaskRef.current !== null && focusTask(focusTaskRef.current, 'center')) {
       focusTaskRef.current = null
     }
   })
@@ -402,10 +402,13 @@ export function MatterDetail({
   } else if (initialReviewId == null && prevInitialReviewId !== null) {
     setPrevInitialReviewId(null)
   }
+  // 审阅弹窗下面同时展开这份提案所在的那一行。焦点留给弹窗。
+  const reviewReady = initialReviewId != null && loadedMatter !== null
   useEffect(() => {
-    if (initialReviewId == null) return
+    if (!reviewReady) return
+    decisionsRef.current?.open(`proposal:${initialReviewId}`, { focus: false })
     onReviewOpened?.()
-  }, [initialReviewId, onReviewOpened])
+  }, [initialReviewId, onReviewOpened, reviewReady])
 
   const pushUndoToast = useMatterUndoToast()
 
@@ -481,17 +484,14 @@ export function MatterDetail({
   }
   // updates 从新到旧，先审最早的一份。
   const oldestUpdate = updates.at(-1)
-  // 四类待办只在「需要我」里作答：这些入口只把对应的卡提到最前并把焦点移过去
-  const promoteCard = (cardId: string): void => needsMeRef.current?.promote(cardId)
   // 决策队列只列没过期、事项还活跃的待审提案：其余提案永远没有卡，直接打开审阅弹窗
-  const promoteProposal = (updateId: number): void => {
+  const revealProposal = (updateId: number): void => {
     const stale = updates.find((update) => update.id === updateId)?.is_stale === true
     if (stale || !matterIsLive) setReviewId(updateId)
-    else promoteCard(`proposal:${updateId}`)
+    else decisionsRef.current?.open(`proposal:${updateId}`)
   }
-  const promoteDispatch = (dispatchId: number): void => promoteCard(`dispatch:${dispatchId}`)
   const reviewOldest = (): void => {
-    if (oldestUpdate) promoteProposal(oldestUpdate.id)
+    if (oldestUpdate) revealProposal(oldestUpdate.id)
   }
   const openAgentConfig = (): void => useMatterWorkspace.setState({ agentConfigFor: matterId })
 
@@ -522,7 +522,7 @@ export function MatterDetail({
     if (panel !== null) openPanel(null)
     else if (chatVisible && !wide) hideChatModal()
     else if (openItemId !== null) openItem(null)
-    else return false
+    else if (!decisionsRef.current?.closeCard()) return false
     return true
   }
   const stepBackRef = useRef(stepBack)
@@ -533,7 +533,7 @@ export function MatterDetail({
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
       if (isEditableTarget(event.target) || matterKeysYield(event.target)) return
-      if (deckOwnsKey(event)) return
+      if (decisionOwnsKey(event)) return
       if (stepBackRef.current()) event.preventDefault()
     }
     document.addEventListener('keydown', onKey)
@@ -1006,15 +1006,6 @@ export function MatterDetail({
                 setBriefEdit((count) => count + 1)
               }}
             />
-            {/* 四类待办（提案、提醒、行动项的反问、审批）只在这里作答，没有待办时整节不显示。
-                按事项重建：换事项时窗口里的作答要交出去，不能被对齐取消。 */}
-            <MatterNeedsMe
-              key={matterId}
-              ref={needsMeRef}
-              matterId={matterId}
-              onOpenReview={setReviewId}
-              onRevealItem={revealItem}
-            />
             {updatesFailed ? (
               <QueryErrorState
                 className="mt-5"
@@ -1042,6 +1033,7 @@ export function MatterDetail({
                 stakeholders={stakeholderItems}
                 resources={resourceItems}
                 dispatches={dispatchesQuery.data ?? EMPTY_DISPATCHES}
+                dispatchesLoading={dispatchesQuery.isLoading}
                 runSteps={runStepsByDispatch}
                 agentProfiles={profilesQuery.data ?? EMPTY_AGENT_PROFILES}
                 // 派发就是跑一轮 headless run，事项助手关着的时候画派发入口，派出去永远不动。
@@ -1059,8 +1051,8 @@ export function MatterDetail({
                 onDelete={(item) => removeItem.mutate(item)}
                 onOpenResource={setDrawerSnapshot}
                 onSetItemProfile={(item, profile) => setItemProfile.mutate({ item, profile })}
-                onReviewUpdate={promoteProposal}
-                onAnswerDispatch={promoteDispatch}
+                onOpenReview={setReviewId}
+                decisionsRef={decisionsRef}
               />
               <MatterRecentProgress
                 progress={progress}
@@ -1152,7 +1144,7 @@ export function MatterDetail({
               <MatterRunsPane
                 runs={runs}
                 updates={updates}
-                onReview={promoteProposal}
+                onReview={revealProposal}
                 onCancel={(runId) => cancelRun.mutate(runId)}
               />
             )}
@@ -1183,7 +1175,7 @@ export function MatterDetail({
         <RunOverlay
           run={overlayRun}
           update={updates.find((item) => item.agent_run_id === overlayRun.id)}
-          onReview={promoteProposal}
+          onReview={revealProposal}
           onClose={() => setOverlayRunId(null)}
         />
       ) : null}

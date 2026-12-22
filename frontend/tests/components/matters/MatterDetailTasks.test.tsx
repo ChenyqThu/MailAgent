@@ -85,10 +85,10 @@ describe('分组', () => {
     expect(group('done')).toEqual([10])
   })
 
-  test('没有「需要你」的事就没有那一块', async () => {
+  test('没有要你决定的事就没有决定区', async () => {
     renderDetail()
     await screen.findByText('推进联调')
-    expect(screen.queryByTestId('matter-needs-me')).toBeNull()
+    expect(document.querySelector('[data-matter-decision]')).toBeNull()
   })
 })
 

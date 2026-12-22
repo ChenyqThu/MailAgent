@@ -36,6 +36,7 @@ const grouped = (
   Object.fromEntries(
     groupMatterTasks(items, {
       latestDispatch: new Map(dispatches.map((row) => [row.item_id, row])),
+      decidingItemIds: new Set<number>(),
       blockedItemIds: new Set(blocked),
       now: NOW
     }).map((group) => [group.id, group.items.map((row) => row.id)])
@@ -54,11 +55,28 @@ describe('groupMatterTasks', () => {
       ],
       {
         latestDispatch: new Map([[5, dispatch(5, 'running')]]),
+        decidingItemIds: new Set<number>(),
         blockedItemIds: new Set(),
         now: NOW
       }
     )
     expect(groups.map((group) => group.id)).toEqual(['mine', 'agent', 'next', 'others', 'done'])
+  })
+
+  test('有事等着决定的都归「需要我」，不管归谁、做完没有', () => {
+    const groups = groupMatterTasks(
+      [item(1, { status: 'done' }), item(2, { owner_kind: 'agent' }), item(3)],
+      {
+        latestDispatch: new Map([[2, dispatch(2, 'running')]]),
+        blockedItemIds: new Set(),
+        decidingItemIds: new Set([1, 2]),
+        now: NOW
+      }
+    )
+    expect(groups.map((group) => [group.id, group.items.map((row) => row.id)])).toEqual([
+      ['mine', [1, 2]],
+      ['next', [3]]
+    ])
   })
 
   test('我手上的：已经开始的、七天内到期和逾期的归「需要我」，其余归「接下来」', () => {

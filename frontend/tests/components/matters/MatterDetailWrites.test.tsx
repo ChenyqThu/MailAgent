@@ -528,7 +528,7 @@ describe('归档', () => {
   })
 })
 
-/** 读模型里一份待审提案的卡；牌面「打开」会打开这份提案的审阅弹窗 */
+/** 读模型里一份待审提案的卡；「逐项看」会打开这份提案的审阅弹窗 */
 function proposalCard(updateId: number): DecisionItemDto {
   return {
     ...reviewDto,
@@ -539,30 +539,14 @@ function proposalCard(updateId: number): DecisionItemDto {
   }
 }
 
-const frontCardId = (): string | null =>
-  document.querySelector('[data-slot="0"] [data-card]')?.getAttribute('data-card') ?? null
-
 describe('查看提案', () => {
-  /** 牌面的「打开」在前面那张卡的「更多」菜单里 */
   const clickOpen = async (): Promise<void> => {
-    const front = await waitFor(() => {
-      const el = document.querySelector<HTMLElement>(
-        '[data-testid="matter-needs-me"] [data-slot="0"]'
-      )
-      expect(el).not.toBeNull()
-      return el!
-    })
     fireEvent.click(
-      within(front).getByRole('button', { name: i18n.t('decisions.deck.option.more') })
-    )
-    fireEvent.click(
-      await within(front).findByRole('menuitem', {
-        name: new RegExp(i18n.t('decisions.option.reviewItems'))
-      })
+      await screen.findByRole('button', { name: i18n.t('decisions.option.reviewItems') })
     )
   }
 
-  test('牌面「打开」打开审阅；没打开就说明，再点会重新请求', async () => {
+  test('「逐项看」打开审阅；没打开就说明，再点会重新请求', async () => {
     pending.updates = [
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
     ] satisfies Partial<MatterUpdateSummary>[]
@@ -854,7 +838,10 @@ describe('只用键盘', () => {
 })
 
 describe('多份提案', () => {
-  test('R 把最早的一份提案提到「需要我」最前，不直接打开审阅', async () => {
+  const openDecision = (): string | null | undefined =>
+    document.querySelector('[aria-expanded="true"][data-task-row]')?.getAttribute('data-task-row')
+
+  test('R 展开最早的那份提案所在的一行，不直接打开审阅', async () => {
     pending.updates = [
       { id: 12, change_count: 5, created_at: 2, agent_run_id: 6, summary: null },
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
@@ -863,11 +850,11 @@ describe('多份提案', () => {
     mattersApi.getUpdate.mockImplementation(() => new Promise(() => {}))
     renderDetail()
     await screen.findByRole('heading', { name: 'Vendor launch' })
-    await waitFor(() => expect(frontCardId()).toBe('proposal:12'))
+    await waitFor(() => expect(openDecision()).toBe('proposal:12'))
     expect(screen.queryByText(/提出了 2 项变化/)).toBeNull()
 
     fireEvent.keyDown(document.body, { key: 'r' })
-    await waitFor(() => expect(frontCardId()).toBe('proposal:11'))
+    await waitFor(() => expect(openDecision()).toBe('proposal:11'))
     expect(mattersApi.getUpdate).not.toHaveBeenCalled()
   })
 })
