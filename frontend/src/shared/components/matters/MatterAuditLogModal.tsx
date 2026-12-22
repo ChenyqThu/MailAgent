@@ -22,6 +22,7 @@ import {
   Send,
   Sparkles,
   TriangleAlert,
+  Undo2,
   Users,
   X
 } from 'lucide-react'
@@ -118,6 +119,7 @@ const EVENT_VISUALS: ReadonlyArray<readonly [RegExp, EventVisual]> = [
   [/^update_accepted$/, { icon: CheckCircle2, tone: PROGRESS_TONE.ok }],
   [/^update_rejected$/, { icon: X, tone: PROGRESS_TONE.neutral }],
   [/^update_superseded$/, { icon: ArrowRight, tone: PROGRESS_TONE.neutral }],
+  [/^update_undone$/, { icon: Undo2, tone: PROGRESS_TONE.neutral }],
   [/^agent_binding_changed$/, { icon: Sparkles, tone: PROGRESS_TONE.neutral }],
   [/^attention_opened$/, { icon: TriangleAlert, tone: PROGRESS_TONE.crit }], // risk→alert
   [/^attention_resolved$/, { icon: CheckCircle2, tone: PROGRESS_TONE.ok }],

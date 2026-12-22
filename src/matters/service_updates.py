@@ -18,6 +18,7 @@ from .event_changes import (
 from .events import (
     PROGRESS_ADDED,
     RESOURCE_LINKED,
+    UNDO_SNAPSHOT_KEY,
     UPDATE_ACCEPTED,
     UPDATE_REJECTED,
     UPDATE_SUPERSEDED,
@@ -229,6 +230,12 @@ class _MatterUpdateMixin:
                         "E_INVALID_ARG", f"edited change {edit_id} is not selected"
                     )
                 edits[edit_id] = edit
+            # 没有人看过就写进去的，才需要留完整旧值供撤销。
+            undo_snapshot = (
+                self._undo_snapshot(conn, matter, update)
+                if actor.kind == MatterActorKind.SYSTEM.value
+                else None
+            )
             direct_changes: dict[str, Any] = {
                 "updated_at": now,
                 "last_activity_at": now,
@@ -335,6 +342,11 @@ class _MatterUpdateMixin:
                         {
                             "update_id": update_id,
                             "accepted_change_ids": selected,
+                            **(
+                                {UNDO_SNAPSHOT_KEY: undo_snapshot}
+                                if undo_snapshot is not None
+                                else {}
+                            ),
                         },
                         # 接受提案是**跟进的成果落地**，最该有正文的一条。落库的是
                         # `resolved_summary`（owner 编辑过就用编辑后的），与写进
