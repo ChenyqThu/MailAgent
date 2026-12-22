@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MailAgent 极简外壳原型</title>
+    <meta
+      name="claude:search"
+      content="MailAgent 桌面应用的可点原型。包含 Mac 菜单栏、全部主菜单页面和设置分类、各种空和出错状态、AI 审批卡，以及新旧位置的功能对照。可以收起列表、隐藏主菜单、前进后退、切换浅色和深色。黑白灰为主，只有一种强调色。"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="menubar" id="menubar"></div>
+    <div class="desk">
+      <div class="win" id="win">
+        <header class="top">
+          <div class="tl" id="tl"></div>
+          <div class="tr" id="tr"></div>
+        </header>
+        <div class="body">
+          <div class="edge" aria-hidden="true"></div>
+          <nav class="rail" id="rail" aria-label="主菜单"></nav>
+          <div class="canvas">
+            <aside class="list" id="list"></aside>
+            <div class="mid"><div id="ban"></div><div class="ph" id="ph" role="toolbar" aria-label="当前内容的操作"></div><main class="main" id="main"></main></div>
+            <aside class="side" id="side" hidden></aside>
+            <aside class="ai" id="ai" hidden></aside>
+          </div>
+          <aside class="peek" id="peek" role="dialog"></aside>
+        </div>
+      </div>
+    </div>
+    <div class="strip" id="strip"></div>
+    <div id="dlg"></div>
+    <div id="layer"></div>
+    <script src="icons.js"></script>
+    <script src="motion.js"></script>
+    <script src="ui.js"></script>
+    <script src="data.js"></script>
+    <script src="keys.js"></script>
+    <script src="p-mail.js"></script>
+    <script src="p-teams.js"></script>
+    <script src="p-matters.js"></script>
+    <script src="p-chats.js"></script>
+    <script src="p-cards.js"></script>
+    <script src="p-today.js"></script>
+    <script src="p-calendar.js"></script>
+    <script src="p-contacts.js"></script>
+    <script src="p-agents.js"></script>
+    <script src="p-library.js"></script>
+    <script src="p-settings.js"></script>
+    <script src="p-global.js"></script>
+    <script src="p-search.js"></script>
+    <script src="p-states.js"></script>
+    <script src="coverage.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
