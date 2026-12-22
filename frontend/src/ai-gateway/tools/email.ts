@@ -129,7 +129,9 @@ export function createEmailReadTools(
       'natural CJK expansion. Examples: from:alice redis; 产品评审 has:attachment ' +
       'newer_than:7d; attachment:合同 is:unread; filename:roadmap; ' +
       'subject:"weekly report" -from:noreply. Returns ranked hits with snippet + ' +
-      'sender + date (bm25 rank, smaller = more relevant). `in:` selects a folder — ' +
+      'sender + date (smaller rank = more relevant). Default order favors subject matches, ' +
+      'then sender, body, and attachment text, with recent mail first; add sort:date or ' +
+      'sort:oldest to order by time. `in:` selects a folder — ' +
       "in:inbox / in:sent / in:drafts / in:archive (in:drafts searches the user's own " +
       'unsent drafts, which no other filter reaches). For metadata-only list ' +
       'filtering (sender/subject/mailbox/date/flag, no body text) use email_list_filter instead. ' +
