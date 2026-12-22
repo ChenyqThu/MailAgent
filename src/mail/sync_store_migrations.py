@@ -668,6 +668,14 @@ from src.mail.sync_store_schema import (
 #                `assistant.proactive.v1` 里的 rule_send_window_seconds 键不用手删 (v81 读
 #                设置只取已知键)。三列的 `ALTER TABLE … DROP COLUMN` 要 SQLite 3.35+ (先删
 #                idx_email_scheduled_send_release), 不支持时留着无害。
+# v83 (2026-12-21, 语义索引增量): 新表 email_content_change —— 主题、发件人、摘要或正文
+#                有变化的邮件, 每封最多一行, 每次变化换一个更大的 seq。语义索引
+#                (src/semantic) 按 seq 记水位, 只读水位之后的邮件; 行在而邮件不在 = 已删除。
+#                由五个触发器写入, 不靠 updated_at: 有几条写入路径不更新那一列, 而且时钟会
+#                回拨。seq 用 AUTOINCREMENT, 删掉最大的一行之后也不会重复发号。
+#                不回填: 存量邮件由语义索引首次运行时自己核对。
+#                纯增量: 回退 v82 时旧代码不读这张表。要清干净再 DROP 五个
+#                email_content_change_* 触发器和 `DROP TABLE email_content_change`。
 
 
 def run_migrations(
@@ -3842,4 +3850,36 @@ def run_migrations(
                 cursor.execute(ddl)
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v82 migration (standing rules): {exc}") from exc
+    # === v83: 邮件内容变化记录（语义索引的增量来源）===
+    if current_version < 83:
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS email_content_change (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    internal_id INTEGER NOT NULL UNIQUE
+                )
+            """)
+            for name, event, row in (
+                ("meta_insert", "INSERT ON email_metadata", "NEW"),
+                (
+                    "meta_update",
+                    "UPDATE OF subject, sender, snippet ON email_metadata "
+                    "WHEN OLD.subject IS NOT NEW.subject OR OLD.sender IS NOT NEW.sender "
+                    "OR OLD.snippet IS NOT NEW.snippet",
+                    "NEW",
+                ),
+                ("meta_delete", "DELETE ON email_metadata", "OLD"),
+                ("body_insert", "INSERT ON email_body", "NEW"),
+                ("body_update", "UPDATE OF body_markdown ON email_body", "NEW"),
+            ):
+                # 先删后插: 外层语句的 OR IGNORE / OR REPLACE 会盖掉触发器里写的冲突策略。
+                cursor.execute(f"""
+                    CREATE TRIGGER IF NOT EXISTS email_content_change_{name}
+                    AFTER {event} BEGIN
+                        DELETE FROM email_content_change WHERE internal_id = {row}.internal_id;
+                        INSERT INTO email_content_change(internal_id) VALUES ({row}.internal_id);
+                    END
+                """)
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v83 migration (content change): {exc}") from exc
     return True

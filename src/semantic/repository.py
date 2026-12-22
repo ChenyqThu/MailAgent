@@ -12,12 +12,41 @@ class SemanticRepository:
     def __init__(self, db: SemanticDb) -> None:
         self.db = db
 
-    def existing_hashes(self, conn: sqlite3.Connection, model: str) -> dict[int, str]:
+    def existing_hashes(
+        self, conn: sqlite3.Connection, model: str, internal_ids: list[int]
+    ) -> dict[int, str]:
+        marks = ",".join("?" for _ in internal_ids)
         rows = conn.execute(
-            "SELECT internal_id, content_hash FROM email_semantic_vec WHERE model=?",
-            (model,),
+            "SELECT internal_id, content_hash FROM email_semantic_vec"
+            f" WHERE model=? AND internal_id IN ({marks})",
+            (model, *internal_ids),
         ).fetchall()
         return {int(r["internal_id"]): str(r["content_hash"]) for r in rows}
+
+    def indexed_ids(self, conn: sqlite3.Connection) -> dict[int, set[str]]:
+        """每封邮件已有哪些模型的向量。只扫主键索引，不读向量。"""
+        found: dict[int, set[str]] = {}
+        for iid, model in conn.execute("SELECT internal_id, model FROM email_semantic_vec"):
+            found.setdefault(int(iid), set()).add(str(model))
+        return found
+
+    def delete_emails(self, conn: sqlite3.Connection, internal_ids: list[int]) -> None:
+        """清掉已删除邮件的向量，不分模型。"""
+        conn.executemany(
+            "DELETE FROM email_semantic_vec WHERE internal_id=?", [(i,) for i in internal_ids]
+        )
+
+    def get_watermark(self, conn: sqlite3.Connection, model: str) -> Optional[int]:
+        row = conn.execute(
+            "SELECT value FROM semantic_meta WHERE key=?", (f"change_seq:{model}",)
+        ).fetchone()
+        return int(row[0]) if row else None
+
+    def set_watermark(self, conn: sqlite3.Connection, model: str, seq: int) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO semantic_meta (key, value) VALUES (?, ?)",
+            (f"change_seq:{model}", str(seq)),
+        )
 
     def upsert_email_vecs(
         self, conn: sqlite3.Connection, model: str, rows: list[dict[str, Any]]
