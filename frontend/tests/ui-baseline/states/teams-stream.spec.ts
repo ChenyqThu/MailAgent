@@ -23,7 +23,8 @@ const PIXEL =
   '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180"/></svg>'
 
 /** 长短不一，量过的高度和估计值才对不上。 */
-const text = (n: number): string => `第 ${n} 条。${'这一句用来把消息撑成几行。'.repeat((n * 7) % 11)}`
+const text = (n: number): string =>
+  `第 ${n} 条。${'这一句用来把消息撑成几行。'.repeat((n * 7) % 11)}`
 
 const message = (n: number, over: Json = {}): Json => {
   const at = NOW_MS - (1000 - n) * 60 * SECOND
@@ -128,14 +129,21 @@ async function serveRoom(
     }
   )
   await page.route(/\/api\/teams\/conversations\/[^/]+\/outbound/, (route) =>
-    route.fulfill({ json: ok({ conversationId: ROOM, items: [], total: 0, has_more: false, next_cursor: null }) })
+    route.fulfill({
+      json: ok({ conversationId: ROOM, items: [], total: 0, has_more: false, next_cursor: null })
+    })
   )
   await page.route(/\/api\/teams\/conversations\/[^/]+\/seen$/, (route) => {
     const body = route.request().postDataJSON() as Json
     seen.push(body)
     seenId = Math.max(seenId, body.messageId as number)
     return route.fulfill({
-      json: ok({ conversationId: ROOM, localSeenThroughId: seenId, serverReadHorizonId: null, syncedToTeams: false })
+      json: ok({
+        conversationId: ROOM,
+        localSeenThroughId: seenId,
+        serverReadHorizonId: null,
+        syncedToTeams: false
+      })
     })
   })
   await page.route(/\/api\/teams\/media\/\d+/, async (route) => {
@@ -187,7 +195,8 @@ async function openRoom(app: App, options: Parameters<typeof serveRoom>[1]): Pro
   const { page } = app
   const room = await serveRoom(app, options)
   await app.open('teams')
-  await app.click(page.getByRole('tab', { name: '群聊', exact: true }))
+  await app.click(page.getByTestId('teams-filter-type'))
+  await app.click(page.getByRole('menuitemradio', { name: '群聊', exact: true }))
   await page.locator('[data-teams-conv-id]').filter({ hasText: 'Release room' }).click()
   await page.locator('[data-teams-stream-row]').first().waitFor()
   await page.waitForTimeout(1000)
@@ -287,12 +296,17 @@ test('最后几行变高时保持贴底', async ({ app }) => {
   await page.waitForTimeout(500)
   let frames = await stop()
   report('贴底图片加载', frames)
-  expect((await page.getByTestId('teams-img-preview-btn').boundingBox())!.height).toBeGreaterThan(100)
+  expect((await page.getByTestId('teams-img-preview-btn').boundingBox())!.height).toBeGreaterThan(
+    100
+  )
   expect.soft(frames.at(-1)!.bottomGap).toBeLessThanOrEqual(2)
 
   stop = await watch(page, null)
   Object.assign(room.items.at(-1)!, { reactions: [{ key: 'like', count: 2 }], version: NOW_MS })
-  await page.getByTestId('teams-reaction-pill').first().waitFor({ state: 'attached', timeout: 20_000 })
+  await page
+    .getByTestId('teams-reaction-pill')
+    .first()
+    .waitFor({ state: 'attached', timeout: 20_000 })
   await app.settle()
   frames = await stop()
   report('贴底加表情', frames)
@@ -363,8 +377,16 @@ const MINE = [
   message(341, { isFromMe: false, contentText: '这一条是别人发的。' }),
   message(342, { contentText: '好的' }),
   message(343, { isFromMe: true, senderMri: '8:orgid:me', contentText: '晚上再核对一遍数字。' }),
-  message(345, { isFromMe: true, senderMri: '8:orgid:me', contentText: '这一句用来占满整行。'.repeat(20) }),
-  message(346, { isFromMe: true, senderMri: '8:orgid:me', contentText: '紧跟着的长消息。'.repeat(20) })
+  message(345, {
+    isFromMe: true,
+    senderMri: '8:orgid:me',
+    contentText: '这一句用来占满整行。'.repeat(20)
+  }),
+  message(346, {
+    isFromMe: true,
+    senderMri: '8:orgid:me',
+    contentText: '紧跟着的长消息。'.repeat(20)
+  })
 ]
 
 /** 操作条离气泡多远、有没有压到任何一条消息的正文。 */
@@ -388,7 +410,10 @@ async function checkToolbars(app: App, where: string): Promise<void> {
           (node) => {
             const text = body(node)
             return (
-              text.left < bar.right && text.right > bar.left && text.top < bar.bottom && text.bottom > bar.top
+              text.left < bar.right &&
+              text.right > bar.left &&
+              text.top < bar.bottom &&
+              text.bottom > bar.top
             )
           }
         )
@@ -400,7 +425,9 @@ async function checkToolbars(app: App, where: string): Promise<void> {
           inside: bar.left >= own.getBoundingClientRect().left
         }
       })
-      console.log(`[measure] ${where} ${how} ${String(row.contentText).slice(0, 8)}: ${JSON.stringify(seen)}`)
+      console.log(
+        `[measure] ${where} ${how} ${String(row.contentText).slice(0, 8)}: ${JSON.stringify(seen)}`
+      )
       expect.soft(seen.dx, `${where} ${how}：离气泡左右`).toBeLessThanOrEqual(8)
       expect.soft(seen.dy, `${where} ${how}：离气泡上下`).toBeLessThanOrEqual(8)
       expect.soft(seen).toMatchObject({ covered: 0, opacity: 1, inside: true })
@@ -434,7 +461,12 @@ test('今日页侧边里，自己发的消息，操作条贴着气泡', async ({
     ]
   })
   await app.open('today')
-  await page.getByRole('main').getByTestId('today-section-item').filter({ hasText: 'Release room' }).first().click()
+  await page
+    .getByRole('main')
+    .getByTestId('today-section-item')
+    .filter({ hasText: 'Release room' })
+    .first()
+    .click()
   await page.locator('[data-teams-stream-row]').first().waitFor()
   await page.waitForTimeout(1000)
   await checkToolbars(app, '今日页侧边')

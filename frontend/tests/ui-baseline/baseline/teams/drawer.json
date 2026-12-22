@@ -2,11 +2,10 @@
   "Teams 对话证据 / banner": [
     "button「关闭」",
     "button「3 位成员」",
-    "button「重新加载」",
     "button「搜索本会话消息」",
     "button「会话成员」",
     "button「同步已读」",
-    "button「在 Teams 打开」",
+    "button「更多」",
     "button「在 Teams 标签页打开」",
     "button「会话洞察」"
   ],

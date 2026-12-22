@@ -4,6 +4,7 @@
     "button「频道管理」",
     "button「暂停同步」",
     "searchbox「搜索本地 Teams 消息…」",
+    "button「会话类型：会议」",
     "button「〈会话行〉」",
     "button「〈日程行〉」"
   ],
@@ -11,19 +12,14 @@
     "tab「全部」",
     "tab「待处理」",
     "tab「提及我」",
-    "tab「未读」",
-    "tab「单聊」",
-    "tab「群聊」",
-    "tab「频道」",
-    "tab「会议」"
+    "tab「未读」"
   ],
   "banner": [
     "button「3 位成员」",
-    "button「重新加载」",
     "button「搜索本会话消息」",
     "button「会话成员」",
     "button「同步已读」",
-    "button「在 Teams 打开」",
+    "button「更多」",
     "button「会话洞察」"
   ],
   "主导航": [
@@ -33,7 +29,7 @@
     "button「关闭」",
     "button「交给 Agent 处理」",
     "button「关联到事项」",
-    "button「关注此群聊」",
+    "button「关注此会话」",
     "button「摘要模型设置」",
     "button「开启未读对话摘要」"
   ],
