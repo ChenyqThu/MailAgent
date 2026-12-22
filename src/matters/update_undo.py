@@ -36,7 +36,7 @@ _SUMMARY_COLUMNS = ("current_summary", "summary_at", "summary_by_kind", "summary
 _AUTO_ACCEPTED_SQL = f"""
     SELECT u.id AS update_id, u.summary, d.item_id, e.id AS event_id, e.happened_at,
            json_extract(e.payload_json, '$.{UNDO_SNAPSHOT_KEY}') AS snapshot_json,
-           m.builtin, m.latest_accepted_update_id,
+           m.latest_accepted_update_id,
            (SELECT json_group_array(json_object(
                        'kind', c.kind, 'item_id', c.item_id, 'resource_id', c.resource_id,
                        'payload', json(c.payload_json)))
@@ -92,10 +92,9 @@ def mark_undoable(conn: sqlite3.Connection, dispatches: Collection[dict[str, Any
 
 
 def _wrote_summary(record: Mapping[str, Any]) -> bool:
-    """事项现在的近况就是这份结果写的。"""
+    """事项现在的近况就是这份结果写的。收集箱不写近况，也不记 `latest_accepted_update_id`。"""
     return (
         record["summary"] is not None
-        and not record["builtin"]
         and record["latest_accepted_update_id"] == record["update_id"]
     )
 
