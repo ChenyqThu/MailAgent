@@ -225,7 +225,11 @@ function AgentWelcome({
         </>
       ) : (
         <>
-          <h1 className="relative animate-in fade-in slide-in-from-bottom-1 fill-mode-both text-balance text-2xl font-semibold text-ink-fg duration-200">
+          {/* 固定成右侧一栏时地方窄，事项标题又可能很长：字号降一级，最多两行。 */}
+          <h1
+            title={override?.title}
+            className="relative animate-in fade-in slide-in-from-bottom-1 fill-mode-both text-balance text-2xl font-semibold text-ink-fg duration-200 [[data-chat-dock=column]_&]:line-clamp-2 [[data-chat-dock=column]_&]:text-subj"
+          >
             {override?.title ?? t('agentView.welcome')}
           </h1>
           <p className="relative mt-2 text-aux text-ink-fg-3">

@@ -544,7 +544,7 @@ function AssistantChatModalInner({ pinned }: { pinned?: 'column' | 'overlay' }):
               ? { width: pinned ? pinnedWidth(sidebarWidth) : sidebarWidth }
               : undefined
           }
-          data-chat-dock
+          data-chat-dock={sidebar ? 'column' : 'floating'}
         >
           {/* sidebar 左缘可调宽手柄（仅 sidebar + 展开时）。细条 w-1，col-resize cursor，z-50 接 mousedown。 */}
           {sidebar && visible && (
