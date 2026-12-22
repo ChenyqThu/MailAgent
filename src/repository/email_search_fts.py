@@ -149,19 +149,26 @@ class _EmailSearchFtsMixin:
             # （1.4 万封的真实库要 9 秒），email_body 逐行点查在冷缓存下是上万次随机读大表页。
             # 先查很小的 FTS5 docsize（行在 = 该通道已索引这封），只对没索引的那些再问
             # email_body 在不在 —— CASE 保证按顺序短路。
-            indexed = " AND ".join(
-                f"EXISTS (SELECT 1 FROM {table}_docsize d WHERE d.id=m.internal_id)"
-                if f"{table}_docsize" in available else "0" for table in channels)
+            def in_every_channel(extra: str = "") -> str:
+                return " AND ".join(
+                    f"EXISTS (SELECT 1 FROM {table}_docsize d WHERE d.id=m.internal_id{extra})"
+                    if f"{table}_docsize" in available else "0" for table in channels)
+
+            indexed = in_every_channel()
+            # 没有正文的邮件也在索引里，只有标题和发件人。sz 开头是第一列（正文）的词数，
+            # 首字节为 0 就是没有正文。
+            with_text = in_every_channel(" AND substr(d.sz,1,1) <> x'00'")
             has_body = "EXISTS (SELECT 1 FROM email_body b WHERE b.internal_id=m.internal_id)"
             base = " FROM email_metadata m" + where
             row = conn.execute(
                 f"SELECT COUNT(*), "
-                f"COALESCE(SUM(CASE WHEN {indexed} THEN 0 WHEN {has_body} THEN 0 ELSE 1 END),0), "
+                f"COALESCE(SUM(CASE WHEN {with_text} THEN 0 WHEN {has_body} THEN 0 ELSE 1 END),0), "
                 f"COALESCE(SUM(CASE WHEN {indexed} THEN 0 WHEN {has_body} THEN 1 ELSE 0 END),0)"
                 + base, params).fetchone()
             samples = conn.execute(
                 "SELECT m.internal_id, m.subject" + base +
-                f" AND NOT ({indexed}) ORDER BY m.date_received DESC LIMIT 5",
+                f" AND NOT ({with_text}) AND (NOT ({indexed}) OR NOT {has_body})"
+                " ORDER BY m.date_received DESC LIMIT 5",
                 params).fetchall()
             return {"scope": scope, "candidate_count": row[0], "body_missing": row[1],
                     "body_unsearchable": row[2], "channels": channels,

@@ -23,6 +23,21 @@ def test_coverage_distinguishes_missing_and_unindexed_bodies(fresh_db):
     assert repo.search_email_bodies_with_meta("needle OR absent").coverage["scope"] == "unknown"
 
 
+def test_coverage_reports_missing_body_when_only_headers_are_indexed(fresh_db):
+    _insert_metadata(fresh_db, 1)
+    repo = EmailRepository(db_path=str(fresh_db), trigram_enabled=False)
+    with sqlite3.connect(fresh_db) as conn:
+        conn.execute("DELETE FROM email_body_fts WHERE rowid=1")
+        conn.execute(
+            "INSERT INTO email_body_fts (rowid, body_markdown, subject, sender)"
+            " VALUES (1, '', 'needle', 'a@example.com')"
+        )
+    result = repo.search_email_bodies_with_meta("needle")
+    assert [hit.internal_id for hit in result.hits] == [1]
+    assert (result.coverage["body_missing"], result.coverage["body_unsearchable"]) == (1, 0)
+    assert [row["internal_id"] for row in result.coverage["samples"]] == [1]
+
+
 def test_v74_upgrade_is_idempotent_and_preserves_unknown_skip_reason(fresh_db):
     from src.mail.sync_store import SyncStore
     _insert_metadata(fresh_db, 1)
