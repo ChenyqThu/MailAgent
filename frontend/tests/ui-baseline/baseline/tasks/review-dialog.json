@@ -1,0 +1,14 @@
+{
+  "任务 / 提案审阅": [
+    "button「编辑后接受」",
+    "summary「对比当前已接受状态」",
+    "button「全部取消」",
+    "checkbox「采纳：行动项」 [已选]",
+    "button「拒绝」",
+    "button「稍后」",
+    "button「全部接受」"
+  ],
+  "提案审阅 / banner": [
+    "button「关闭」"
+  ]
+}

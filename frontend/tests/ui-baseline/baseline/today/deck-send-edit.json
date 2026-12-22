@@ -1,0 +1,21 @@
+{
+  "今日": [
+    "button「快速添加」",
+    "textbox「〈人名行〉」",
+    "button「推荐 发送」 快捷键 ↩",
+    "button「不用这份」 快捷键 2",
+    "button「去事项页」 快捷键 3",
+    "button「改一下」 快捷键 E",
+    "button「放一边」 快捷键 S",
+    "button「〈邮件主题行〉」",
+    "button「去回复」",
+    "button「待回邮件操作」",
+    "button「2 封待回邮件」",
+    "button「〈任务行〉」",
+    "button「今天 8 件，4 件能撤销」",
+    "button「〈日程行〉」"
+  ],
+  "今日 / banner": [
+    "button「看了什么」"
+  ]
+}

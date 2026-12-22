@@ -101,6 +101,7 @@
     return (
       clean(textOf(el)) ||
       clean(el.querySelector('[aria-label]')?.getAttribute('aria-label')) ||
+      clean(el.labels?.[0] ? textOf(el.labels[0]) : '') ||
       clean(el.getAttribute('title'))
     )
   }
