@@ -195,23 +195,35 @@ def _collect(
         "person": lambda conn: sources.search_people(conn, intent),
     }
 
-    def run(kind: str, path: str) -> list[Row]:
-        with scope.connect(path) as conn:
-            return runs[kind](conn)
-
     found: dict[str, list[Row]] = {}
     failed: list[str] = []
     active = [(k, path) for k in kinds if (path := backend.path(k))]
+
+    def run(lane: list[tuple[str, str]]) -> None:
+        for kind, path in lane:
+            if scope.cancelled:
+                return
+            try:
+                with scope.connect(path) as conn:
+                    found[kind] = runs[kind](conn)
+            except Exception as error:  # noqa: BLE001 — 一个来源出错不影响其他来源
+                if not scope.cancelled:
+                    logger.opt(exception=error).warning(f"search: {kind} failed")
+                    failed.append(kind)
+
     if intent.is_searchable and active:
-        with ThreadPoolExecutor(len(active), thread_name_prefix="search") as pool:
-            futures = {k: pool.submit(run, k, path) for k, path in active}
-        for k, future in futures.items():
-            error = future.exception()
-            if error is None:
-                found[k] = future.result()
-            elif not scope.cancelled:
-                logger.opt(exception=error).warning(f"search: {k} failed")
-                failed.append(k)
+        # 资料库的两字中文要扫全文，时间花在 SQLite 里，适合并行。其余来源逐行取结果，
+        # 各开一个线程会争抢解释器锁，比依次执行还慢。
+        lanes = [
+            lane
+            for lane in (
+                [pair for pair in active if pair[0] != "file"],
+                [pair for pair in active if pair[0] == "file"],
+            )
+            if lane
+        ]
+        with ThreadPoolExecutor(len(lanes), thread_name_prefix="search") as pool:
+            list(pool.map(run, lanes))
         if scope.cancelled:
             raise SearchCancelled
         if len(failed) == len(active):
