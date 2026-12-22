@@ -6,6 +6,7 @@ import {
   getTeamsApi,
   type TeamsAttentionItemDto,
   type TeamsConversationDetailDto,
+  type TeamsDigestCitationDto,
   type TeamsMessageDto,
   type TeamsOutboundItemDto,
   type TeamsStatusResponse
@@ -30,10 +31,14 @@ import {
   TriangleAlert,
   X
 } from '@shared/components/icons'
-import { AI_TAB_ANCHOR_IDS, scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
+import {
+  AI_TAB_ANCHOR_IDS,
+  scrollToAnchorWhenReady
+} from '@shared/components/settings/aiTabAnchors'
 import { Button } from '@shared/components/ui/button'
 import { Chip } from '@shared/components/ui/Chip'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { StatusText } from '@shared/components/ui/StatusText'
 import { Surface } from '@shared/components/ui/Surface'
 import { cn } from '@shared/lib/cn'
@@ -263,19 +268,32 @@ export function TeamsAiSidebar({
     staleTime: 15_000
   })
 
+  const isGroupChat = conversation?.chatType === 'group'
   const watchMutation = useMutation({
     mutationFn: (watched: boolean) => api.setWatch(conversationId, watched),
     onSuccess: (res) => {
       toastSuccess(
         res.watched
-          ? t('teams.aiSidebar.watchEnabledToast')
-          : t('teams.aiSidebar.watchDisabledToast')
+          ? t(
+              isGroupChat
+                ? 'teams.aiSidebar.watchEnabledToast'
+                : 'teams.aiSidebar.watchChatEnabledToast'
+            )
+          : t(
+              isGroupChat
+                ? 'teams.aiSidebar.watchDisabledToast'
+                : 'teams.aiSidebar.watchChatDisabledToast'
+            )
       )
       void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
       void qc.invalidateQueries({ queryKey: qk.teams.all() })
     },
     onError: (error) => {
-      toastFailure({ title: t('teams.aiSidebar.watchFailed'), error, t })
+      toastFailure({
+        title: t(isGroupChat ? 'teams.aiSidebar.watchFailed' : 'teams.aiSidebar.watchChatFailed'),
+        error,
+        t
+      })
     }
   })
 
@@ -341,6 +359,12 @@ export function TeamsAiSidebar({
     }
   })
 
+  // 发送队列由会话页读取和刷新，这里不自己读，只看它读完没有、有没有失败。
+  const outboundQ = useQuery({
+    queryKey: ['teams', 'outbound', conversationId],
+    queryFn: () => api.listOutbound(conversationId, { limit: 50 }),
+    enabled: false
+  })
   const proposals = outboundItems.filter((item) => item.status === 'proposed')
   const unconsumedProposalCount = proposals.filter(
     (item) => insertedProposalIds[item.outboundId] !== true
@@ -366,6 +390,20 @@ export function TeamsAiSidebar({
     fallbackTitle
   const isWatched = conversation?.isWatched === true
 
+  /** 「姓名 · 时间」。早先生成的摘要可能缺一样，先从已经读到的消息里补。 */
+  const citationLabel = (cit: TeamsDigestCitationDto): string => {
+    const loaded = messages
+      .flatMap((m) => [m, ...(m.replies ?? [])])
+      .find((m) => m.messageId === cit.messageId)
+    const name = cleanTeamsHumanLabel(cit.senderName) ?? cleanTeamsHumanLabel(loaded?.senderName)
+    const sentAtMs = cit.sentAtMs ?? loaded?.sentAtMs
+    return (
+      [name, sentAtMs ? formatTeamsTimestamp(sentAtMs, i18n.language) : null]
+        .filter(Boolean)
+        .join(' · ') || t('teams.aiSidebar.digestCitation')
+    )
+  }
+
   const handleHandToAgent = (): void => {
     const prompt = t('teams.aiSidebar.handToAgentPrompt', {
       name: convTitle,
@@ -385,9 +423,7 @@ export function TeamsAiSidebar({
       aria-label={t('teams.aiSidebar.title')}
       className={cn(
         'flex shrink-0 flex-col overflow-y-auto border-[var(--hairline)] scrollbar-thin',
-        compact
-          ? 'max-h-[300px] border-t px-3 py-2.5'
-          : 'w-72 border-l px-3 py-2.5'
+        compact ? 'max-h-[300px] border-t px-3 py-2.5' : 'w-72 border-l px-3 py-2.5'
       )}
     >
       <div className="mb-1.5 flex min-h-7 items-center justify-between gap-2 pl-3">
@@ -448,7 +484,9 @@ export function TeamsAiSidebar({
             className={cn(QUIET_BUTTON, isWatched && 'bg-ink-fg/[0.08] text-ink-fg')}
           >
             <EyeIcon />
-            {isWatched ? t('teams.aiSidebar.watchingGroup') : t('teams.aiSidebar.watchGroup')}
+            {isWatched
+              ? t(isGroupChat ? 'teams.aiSidebar.watchingGroup' : 'teams.aiSidebar.watchingChat')
+              : t(isGroupChat ? 'teams.aiSidebar.watchGroup' : 'teams.aiSidebar.watchChat')}
           </Button>
         </div>
 
@@ -465,217 +503,231 @@ export function TeamsAiSidebar({
       </div>
 
       {/* Agent Proposed Drafts (status='proposed') — NEVER auto-send */}
-      <Surface padding="none" className="mb-3 shrink-0">
-        <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
-          {t('teams.aiSidebar.proposalsTitle', { count: proposals.length })}
-        </h4>
-        {proposals.length === 0 ? (
-          <p className={SECTION_NOTE}>{t('teams.aiSidebar.proposalsEmpty')}</p>
-        ) : (
-          <>
-            <p className={SECTION_NOTE}>{t('teams.proposals.neverAutoSendHint')}</p>
-            {proposals.map((draft) => {
-              const draftReadSources = draft.readSources ?? []
-              const draftSafeSourceLabels = (
-                draft.readSourceLabels && draft.readSourceLabels.length > 0
-                  ? draft.readSourceLabels
-                  : draftReadSources
-              ).map((s) => cleanTeamsHumanLabel(s) || t('teams.untitled.default'))
-              const draftCrossWarning =
-                draft.crossConversationWarning === true ||
-                (draftReadSources.length > 0 &&
-                  draftReadSources.some((src) => src !== conversationId))
-              const draftUrls =
-                draft.detectedUrls && draft.detectedUrls.length > 0
-                  ? draft.detectedUrls
-                  : extractUrlsFromMarkdown(draft.bodyMarkdown)
-              const isApproving =
-                approveMutation.isPending && approveMutation.variables?.outboundId === draft.outboundId
-              const isDiscarding =
-                discardMutation.isPending && discardMutation.variables === draft.outboundId
-              const isInserted = insertedProposalIds[draft.outboundId] === true
-              return (
-                <div
-                  key={draft.outboundId}
-                  data-testid="teams-proposed-draft-card"
-                  className={SECTION}
-                >
-                  {isInserted && (
-                    <StatusText
-                      data-testid="teams-proposal-inserted-badge"
-                      icon={<Check />}
-                      className="mb-1.5"
-                    >
-                      {t('teams.aiSidebar.insertedStatus')}
-                    </StatusText>
-                  )}
-                  <p className="whitespace-pre-wrap break-words text-body text-ink-fg">
-                    {draft.bodyMarkdown}
-                  </p>
-
-                  {draft.attachments && draft.attachments.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {draft.attachments.map((att) => (
-                        <Chip
-                          key={att.stageId}
-                          data-testid="teams-proposal-attachment-chip"
-                          leading={<Paperclip />}
-                        >
-                          {att.filename || att.stageId}
-                        </Chip>
-                      ))}
-                    </div>
-                  )}
-
-                  {draftCrossWarning && (
-                    <div
-                      data-testid="teams-proposal-cross-conv-warning"
-                      className="mt-2 flex items-start gap-1.5 text-aux text-warn"
-                    >
-                      <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 break-words">
-                        {t('chat.teamsSendApproval.crossConvWarning', {
-                          detail:
-                            draftSafeSourceLabels.length > 0
-                              ? t('teams.proposals.crossConvReadSourcesDetail', {
-                                  sources: draftSafeSourceLabels.join(', ')
-                                })
-                              : t('teams.proposals.crossConvDefaultDetail')
-                        })}
-                      </span>
-                    </div>
-                  )}
-
-                  {draftSafeSourceLabels.length > 0 && (
-                    <div
-                      data-testid="teams-proposal-read-sources"
-                      className="mt-2 text-aux text-ink-fg-2"
-                    >
-                      <div>
-                        {t('teams.proposals.readSourcesTitle', {
-                          count: draftSafeSourceLabels.length
-                        })}
-                      </div>
-                      <ul className="mt-0.5 space-y-0.5 text-ink-fg">
-                        {draftSafeSourceLabels.map((label, idx) => (
-                          <li key={`${draftReadSources[idx] ?? idx}`} className="truncate">
-                            {label}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {draftUrls.length > 0 && (
-                    <div
-                      data-testid="teams-proposal-urls"
-                      className="mt-2 text-aux"
-                    >
-                      <StatusText tone="warn">
-                        {t('teams.proposals.urlsTitle', { count: draftUrls.length })}
+      {(proposals.length > 0 || !outboundQ.isSuccess) && (
+        <Surface padding="none" className="mb-3 shrink-0">
+          <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
+            {proposals.length > 0
+              ? t('teams.aiSidebar.proposalsTitle', { count: proposals.length })
+              : t('teams.aiSidebar.proposalsHeading')}
+          </h4>
+          {proposals.length === 0 ? (
+            outboundQ.isError ? (
+              <QueryErrorState
+                title={t('teams.aiSidebar.proposalsLoadFailed')}
+                error={outboundQ.error}
+                onRetry={() => void outboundQ.refetch()}
+              />
+            ) : (
+              <p className={SECTION_NOTE}>{t('common.loading')}</p>
+            )
+          ) : (
+            <>
+              <p className={SECTION_NOTE}>{t('teams.proposals.neverAutoSendHint')}</p>
+              {proposals.map((draft) => {
+                const draftReadSources = draft.readSources ?? []
+                const draftSafeSourceLabels = (
+                  draft.readSourceLabels && draft.readSourceLabels.length > 0
+                    ? draft.readSourceLabels
+                    : draftReadSources
+                ).map((s) => cleanTeamsHumanLabel(s) || t('teams.untitled.default'))
+                const draftCrossWarning =
+                  draft.crossConversationWarning === true ||
+                  (draftReadSources.length > 0 &&
+                    draftReadSources.some((src) => src !== conversationId))
+                const draftUrls =
+                  draft.detectedUrls && draft.detectedUrls.length > 0
+                    ? draft.detectedUrls
+                    : extractUrlsFromMarkdown(draft.bodyMarkdown)
+                const isApproving =
+                  approveMutation.isPending &&
+                  approveMutation.variables?.outboundId === draft.outboundId
+                const isDiscarding =
+                  discardMutation.isPending && discardMutation.variables === draft.outboundId
+                const isInserted = insertedProposalIds[draft.outboundId] === true
+                return (
+                  <div
+                    key={draft.outboundId}
+                    data-testid="teams-proposed-draft-card"
+                    className={SECTION}
+                  >
+                    {isInserted && (
+                      <StatusText
+                        data-testid="teams-proposal-inserted-badge"
+                        icon={<Check />}
+                        className="mb-1.5"
+                      >
+                        {t('teams.aiSidebar.insertedStatus')}
                       </StatusText>
-                      <ul className="mt-0.5 space-y-0.5 text-ink-fg">
-                        {draftUrls.map((url) => (
-                          <li key={url} className="break-all">
-                            {url}
-                          </li>
+                    )}
+                    <p className="whitespace-pre-wrap break-words text-body text-ink-fg">
+                      {draft.bodyMarkdown}
+                    </p>
+
+                    {draft.attachments && draft.attachments.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {draft.attachments.map((att) => (
+                          <Chip
+                            key={att.stageId}
+                            data-testid="teams-proposal-attachment-chip"
+                            leading={<Paperclip />}
+                          >
+                            {att.filename || att.stageId}
+                          </Chip>
                         ))}
-                      </ul>
+                      </div>
+                    )}
+
+                    {draftCrossWarning && (
+                      <div
+                        data-testid="teams-proposal-cross-conv-warning"
+                        className="mt-2 flex items-start gap-1.5 text-aux text-warn"
+                      >
+                        <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-words">
+                          {t('chat.teamsSendApproval.crossConvWarning', {
+                            detail:
+                              draftSafeSourceLabels.length > 0
+                                ? t('teams.proposals.crossConvReadSourcesDetail', {
+                                    sources: draftSafeSourceLabels.join(', ')
+                                  })
+                                : t('teams.proposals.crossConvDefaultDetail')
+                          })}
+                        </span>
+                      </div>
+                    )}
+
+                    {draftSafeSourceLabels.length > 0 && (
+                      <div
+                        data-testid="teams-proposal-read-sources"
+                        className="mt-2 text-aux text-ink-fg-2"
+                      >
+                        <div>
+                          {t('teams.proposals.readSourcesTitle', {
+                            count: draftSafeSourceLabels.length
+                          })}
+                        </div>
+                        <ul className="mt-0.5 space-y-0.5 text-ink-fg">
+                          {draftSafeSourceLabels.map((label, idx) => (
+                            <li key={`${draftReadSources[idx] ?? idx}`} className="truncate">
+                              {label}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {draftUrls.length > 0 && (
+                      <div data-testid="teams-proposal-urls" className="mt-2 text-aux">
+                        <StatusText tone="warn">
+                          {t('teams.proposals.urlsTitle', { count: draftUrls.length })}
+                        </StatusText>
+                        <ul className="mt-0.5 space-y-0.5 text-ink-fg">
+                          {draftUrls.map((url) => (
+                            <li key={url} className="break-all">
+                              {url}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="-ml-2 mt-2 flex flex-wrap gap-0.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        data-testid="teams-proposal-insert-btn"
+                        onClick={() => {
+                          setInsertedProposalIds((prev) => ({
+                            ...prev,
+                            [draft.outboundId]: true
+                          }))
+                          onInsertDraft(draft)
+                        }}
+                        className={QUIET_BUTTON}
+                      >
+                        <SquarePenIcon />
+                        {t('teams.proposals.insertToComposer')}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        data-testid="teams-proposal-approve-btn"
+                        pending={isApproving}
+                        disabled={isDiscarding}
+                        onClick={() =>
+                          approveMutation.mutate({
+                            outboundId: draft.outboundId,
+                            audienceConfirmed: false,
+                            ...(draftCrossWarning ? { crossConversationConfirmed: true } : {})
+                          })
+                        }
+                      >
+                        <SendIcon />
+                        {t('teams.proposals.approveAndSend')}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        data-testid="teams-proposal-discard-btn"
+                        pending={isDiscarding}
+                        disabled={isApproving}
+                        onClick={() => discardMutation.mutate(draft.outboundId)}
+                        className={QUIET_BUTTON}
+                      >
+                        <Trash2Icon />
+                        {t('teams.proposals.discard')}
+                      </Button>
                     </div>
-                  )}
-
-                  <div className="-ml-2 mt-2 flex flex-wrap gap-0.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      data-testid="teams-proposal-insert-btn"
-                      onClick={() => {
-                        setInsertedProposalIds((prev) => ({
-                          ...prev,
-                          [draft.outboundId]: true
-                        }))
-                        onInsertDraft(draft)
-                      }}
-                      className={QUIET_BUTTON}
-                    >
-                      <SquarePenIcon />
-                      {t('teams.proposals.insertToComposer')}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      data-testid="teams-proposal-approve-btn"
-                      pending={isApproving}
-                      disabled={isDiscarding}
-                      onClick={() =>
-                        approveMutation.mutate({
-                          outboundId: draft.outboundId,
-                          audienceConfirmed: false,
-                          ...(draftCrossWarning ? { crossConversationConfirmed: true } : {})
-                        })
-                      }
-                    >
-                      <SendIcon />
-                      {t('teams.proposals.approveAndSend')}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      data-testid="teams-proposal-discard-btn"
-                      pending={isDiscarding}
-                      disabled={isApproving}
-                      onClick={() => discardMutation.mutate(draft.outboundId)}
-                      className={QUIET_BUTTON}
-                    >
-                      <Trash2Icon />
-                      {t('teams.proposals.discard')}
-                    </Button>
                   </div>
-                </div>
-              )
-            })}
-          </>
-        )}
-      </Surface>
+                )
+              })}
+            </>
+          )}
+        </Surface>
+      )}
 
       {/* Open teams_attention Items */}
-      <Surface padding="none" className="mb-3 shrink-0">
-        <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
-          {attentionQ.data
-            ? t('teams.aiSidebar.attentionTitle', { count: openAttention.length })
-            : t('teams.aiSidebar.attentionTitle', { count: 0 })}
-        </h4>
-        {attentionQ.isPending ? (
-          <p className={SECTION_NOTE}>{t('common.loading')}</p>
-        ) : attentionQ.isError ? (
-          <QueryErrorState
-            title={t('teams.attention.actionFailed')}
-            error={attentionQ.error}
-            onRetry={() => void attentionQ.refetch()}
-          />
-        ) : openAttention.length === 0 ? (
-          <p className={SECTION_NOTE}>{t('teams.aiSidebar.attentionEmpty')}</p>
-        ) : (
-          openAttention.map((item) => {
+      {(openAttention.length > 0 || !attentionQ.isSuccess) && (
+        <Surface padding="none" className="mb-3 shrink-0">
+          <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
+            {openAttention.length > 0
+              ? t('teams.aiSidebar.attentionTitle', { count: openAttention.length })
+              : t('teams.aiSidebar.attentionHeading')}
+          </h4>
+          {attentionQ.isPending ? (
+            <p className={SECTION_NOTE}>{t('common.loading')}</p>
+          ) : attentionQ.isError ? (
+            <QueryErrorState
+              title={t('teams.aiSidebar.attentionLoadFailed')}
+              error={attentionQ.error}
+              onRetry={() => void attentionQ.refetch()}
+            />
+          ) : (
+            openAttention.map((item) => {
               const reasonLabel = enumLabel(t, 'teams.attention.reason', item.reason, {
                 onUnknown: 'generic'
               })
-              const isResolving =
-                resolveMutation.isPending && resolveMutation.variables === item.id
+              const isResolving = resolveMutation.isPending && resolveMutation.variables === item.id
               const isDismissing =
                 dismissMutation.isPending && dismissMutation.variables === item.id
               const isSnoozing = snoozeMutation.isPending && snoozeMutation.variables === item.id
+              const isBusy = isResolving || isDismissing || isSnoozing
+              const matterTarget: TeamsMatterActionTarget = {
+                conversationId,
+                conversationTitle: convTitle,
+                messageId: item.triggerMessageId,
+                senderMri: item.triggerSenderMri,
+                senderName: item.triggerSenderName,
+                contentText: item.triggerPreview,
+                teamsWebUrl: item.teamsWebUrl
+              }
               return (
-                <div
-                  key={item.id}
-                  data-testid="teams-sidebar-attention-item"
-                  className={SECTION}
-                >
+                <div key={item.id} data-testid="teams-sidebar-attention-item" className={SECTION}>
                   <div className="flex items-center justify-between gap-2">
                     <span
                       title={reasonLabel.title}
@@ -716,84 +768,70 @@ export function TeamsAiSidebar({
                       <CheckIcon />
                       {t('teams.attention.resolve')}
                     </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      data-testid="teams-attention-snooze-btn"
-                      pending={isSnoozing}
-                      disabled={isResolving || isDismissing}
-                      onClick={() => snoozeMutation.mutate(item.id)}
-                      className={QUIET_BUTTON}
-                    >
-                      <ClockIcon />
-                      {t('teams.attention.snooze')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      data-testid="teams-attention-dismiss-btn"
-                      pending={isDismissing}
-                      disabled={isResolving || isSnoozing}
-                      onClick={() => dismissMutation.mutate(item.id)}
-                      className={QUIET_BUTTON}
-                    >
-                      <X aria-hidden />
-                      {t('teams.attention.dismiss')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      data-testid="teams-attention-create-matter-btn"
-                      onClick={() => {
-                        const target: TeamsMatterActionTarget = {
-                          conversationId,
-                          conversationTitle: convTitle,
-                          messageId: item.triggerMessageId,
-                          senderMri: item.triggerSenderMri,
-                          senderName: item.triggerSenderName,
-                          contentText: item.triggerPreview,
-                          teamsWebUrl: item.teamsWebUrl
+                    <OverflowMenu
+                      className="text-ink-fg-2"
+                      // 抽屉的层级比 portal 出去的菜单高。
+                      portal={!compact}
+                      items={[
+                        {
+                          kind: 'action',
+                          id: 'snooze',
+                          testId: 'teams-attention-snooze-btn',
+                          label: t('teams.attention.snooze'),
+                          icon: <ClockIcon size={14} />,
+                          disabled: isBusy,
+                          onSelect: () => snoozeMutation.mutate(item.id)
+                        },
+                        {
+                          kind: 'action',
+                          id: 'dismiss',
+                          testId: 'teams-attention-dismiss-btn',
+                          label: t('teams.attention.dismiss'),
+                          icon: <X size={14} aria-hidden />,
+                          disabled: isBusy,
+                          onSelect: () => dismissMutation.mutate(item.id)
+                        },
+                        { kind: 'separator', id: 'matter' },
+                        {
+                          kind: 'action',
+                          id: 'create-matter',
+                          testId: 'teams-attention-create-matter-btn',
+                          label: t('teams.matterLink.createMatterAction'),
+                          icon: <BriefcaseBusinessIcon size={14} />,
+                          onSelect: () => {
+                            if (onCreateMatter) onCreateMatter(matterTarget)
+                            else setFallbackMatterAction({ mode: 'create', target: matterTarget })
+                          }
+                        },
+                        {
+                          kind: 'action',
+                          id: 'link-matter',
+                          testId: 'teams-attention-link-matter-btn',
+                          label: t('teams.matterLink.linkExistingAction'),
+                          icon: <Link2Icon size={14} />,
+                          onSelect: () => {
+                            if (onLinkMatter) onLinkMatter(matterTarget)
+                            else setFallbackMatterAction({ mode: 'link', target: matterTarget })
+                          }
                         }
-                        if (onCreateMatter) onCreateMatter(target)
-                        else setFallbackMatterAction({ mode: 'create', target })
-                      }}
-                      className={QUIET_BUTTON}
-                    >
-                      <BriefcaseBusinessIcon />
-                      {t('teams.matterLink.createMatterAction')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      data-testid="teams-attention-link-matter-btn"
-                      onClick={() => {
-                        const target: TeamsMatterActionTarget = {
-                          conversationId,
-                          conversationTitle: convTitle,
-                          messageId: item.triggerMessageId,
-                          senderMri: item.triggerSenderMri,
-                          senderName: item.triggerSenderName,
-                          contentText: item.triggerPreview,
-                          teamsWebUrl: item.teamsWebUrl
-                        }
-                        if (onLinkMatter) onLinkMatter(target)
-                        else setFallbackMatterAction({ mode: 'link', target })
-                      }}
-                      className={QUIET_BUTTON}
-                    >
-                      <Link2Icon />
-                      {t('teams.matterLink.linkExistingAction')}
-                    </Button>
+                      ]}
+                    />
+                    {(isSnoozing || isDismissing) && (
+                      <Loader2
+                        size={14}
+                        role="status"
+                        aria-label={t('teams.attention.updating')}
+                        data-testid="teams-attention-pending"
+                        className="animate-spin self-center text-ink-fg-2"
+                      />
+                    )}
                   </div>
                 </div>
               )
             })
-        )}
-      </Surface>
+          )}
+        </Surface>
+      )}
 
       {/* Unread / Recent Digest Summaries */}
       <Surface padding="none" className="shrink-0">
@@ -863,9 +901,7 @@ export function TeamsAiSidebar({
           />
         ) : digests.length === 0 && !digestEnabled && !aiDisabled ? (
           <div className="space-y-2 px-3 pb-3">
-            <p className="text-aux text-ink-fg-2">
-              {t('teams.aiSidebar.digestDisabledHint')}
-            </p>
+            <p className="text-aux text-ink-fg-2">{t('teams.aiSidebar.digestDisabledHint')}</p>
             <Button
               type="button"
               size="sm"
@@ -891,11 +927,7 @@ export function TeamsAiSidebar({
             {digests.map((digest) => {
               const digestKind = digest.digestKind ?? 'unread'
               return (
-                <div
-                  key={digest.id}
-                  data-testid="teams-digest-card"
-                  className={SECTION}
-                >
+                <div key={digest.id} data-testid="teams-digest-card" className={SECTION}>
                   <div
                     data-testid={`teams-digest-kind-${digestKind}`}
                     className="mb-1 text-aux text-ink-fg-2"
@@ -905,15 +937,15 @@ export function TeamsAiSidebar({
                       : t('teams.aiSidebar.unreadDigestLabel')}
                   </div>
                   {digest.aiSummary && (
-                    <p className="whitespace-pre-wrap text-aux text-ink-fg">
-                      {digest.aiSummary}
-                    </p>
+                    <p className="whitespace-pre-wrap text-aux text-ink-fg">{digest.aiSummary}</p>
                   )}
                   {digest.aiTopics && digest.aiTopics.length > 0 && (
                     <ul className="mt-1.5 space-y-1 text-aux text-ink-fg-2">
                       {digest.aiTopics.map((topic, idx) => (
                         <li key={idx}>
-                          {topic.title && <span className="font-medium text-ink-fg">{topic.title}: </span>}
+                          {topic.title && (
+                            <span className="font-medium text-ink-fg">{topic.title}: </span>
+                          )}
                           {topic.summary && <span>{topic.summary}</span>}
                         </li>
                       ))}
@@ -931,9 +963,7 @@ export function TeamsAiSidebar({
                           onClick={() => onJumpToMessage(cit.messageId)}
                           className="h-6 max-w-full bg-ink-fg/[0.06] px-2 font-normal tabular-nums"
                         >
-                          {cit.senderName
-                            ? `${cit.senderName} #${cit.messageId}`
-                            : t('teams.aiSidebar.digestCitation', { id: cit.messageId })}
+                          <span className="truncate">{citationLabel(cit)}</span>
                         </Button>
                       ))}
                     </div>

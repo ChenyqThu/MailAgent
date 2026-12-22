@@ -280,6 +280,11 @@
       "watchEnabledToast": "Group watch enabled",
       "watchDisabledToast": "Group watch paused",
       "watchFailed": "Failed to toggle group watch",
+      "watchChat": "Watch this conversation",
+      "watchingChat": "Watching conversation",
+      "watchChatEnabledToast": "Watching this conversation",
+      "watchChatDisabledToast": "Stopped watching this conversation",
+      "watchChatFailed": "Couldn't change the watch setting",
       "digestTitle": "Conversation Digests",
       "unreadDigestLabel": "Unread Digest",
       "todayDigestLabel": "Today's Digest",
@@ -293,11 +298,13 @@
       "digestGeneratedToast": "Conversation digest updated",
       "digestGenerateFailed": "Failed to generate conversation digest",
       "digestModelSettings": "Digest model settings",
-      "digestCitation": "Jump to #{id}",
+      "digestCitation": "View message",
       "attentionTitle": "Needs Reply ({count})",
-      "attentionEmpty": "No open attention items",
+      "attentionHeading": "Needs Reply",
+      "attentionLoadFailed": "Couldn't load items that need a reply",
       "proposalsTitle": "Agent Proposed Drafts ({count})",
-      "proposalsEmpty": "No proposed drafts",
+      "proposalsHeading": "Agent Proposed Drafts",
+      "proposalsLoadFailed": "Couldn't load proposed drafts",
       "insertedStatus": "In composer · removed on send"
     },
     "attention": {
@@ -313,6 +320,7 @@
       "resolvedToast": "Marked as solved",
       "dismissedToast": "Attention item dismissed",
       "snoozedToast": "Snoozed for 1 hour",
+      "updating": "Updating",
       "actionFailed": "Failed to update attention item"
     },
     "proposals": {

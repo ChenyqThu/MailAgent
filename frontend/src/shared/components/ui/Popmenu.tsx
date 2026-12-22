@@ -108,6 +108,8 @@ interface RowCommon {
   /** 依赖的平台能力。当前环境没有时这一项禁用，说明换成原因（如「只能在桌面应用里操作」）。
    *  submenu 不要用，理由同 description。 */
   requires?: CapId
+  /** 加在这一行上的 data-testid。 */
+  testId?: string
 }
 
 export type PopmenuItem =
@@ -1074,6 +1076,7 @@ function Row({
       type="button"
       role={role}
       data-popmenu-row
+      data-testid={item.testId}
       className={className}
       data-highlighted={active ? 'true' : undefined}
       aria-checked={checked}

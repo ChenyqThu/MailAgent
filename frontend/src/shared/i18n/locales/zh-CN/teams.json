@@ -280,6 +280,11 @@
       "watchEnabledToast": "已开启群聊自动跟进关注",
       "watchDisabledToast": "已取消群聊关注",
       "watchFailed": "切换群聊关注失败",
+      "watchChat": "关注此会话",
+      "watchingChat": "已关注此会话",
+      "watchChatEnabledToast": "已关注此会话，会自动跟进",
+      "watchChatDisabledToast": "已取消关注此会话",
+      "watchChatFailed": "没能更改关注状态",
       "digestTitle": "对话摘要",
       "unreadDigestLabel": "未读摘要",
       "todayDigestLabel": "今日摘要",
@@ -293,11 +298,13 @@
       "digestGeneratedToast": "已更新对话摘要",
       "digestGenerateFailed": "生成对话摘要失败",
       "digestModelSettings": "摘要模型设置",
-      "digestCitation": "跳转引用 #{id}",
+      "digestCitation": "查看原消息",
       "attentionTitle": "待我处理（{count}）",
-      "attentionEmpty": "当前没有待处理事项",
+      "attentionHeading": "待我处理",
+      "attentionLoadFailed": "待处理没有读出来",
       "proposalsTitle": "Agent 建议草稿（{count}）",
-      "proposalsEmpty": "暂无 Agent 建议回复",
+      "proposalsHeading": "Agent 建议草稿",
+      "proposalsLoadFailed": "建议草稿没有读出来",
       "insertedStatus": "已填入输入框 · 发送后自动移除"
     },
     "attention": {
@@ -313,6 +320,7 @@
       "resolvedToast": "已标记为已解决",
       "dismissedToast": "已忽略此待处理项",
       "snoozedToast": "已推迟 1 小时提醒",
+      "updating": "正在更新",
       "actionFailed": "更新待处理状态失败"
     },
     "proposals": {
