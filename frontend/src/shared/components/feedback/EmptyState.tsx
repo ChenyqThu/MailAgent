@@ -43,7 +43,11 @@ export function EmptyState({
     >
       {icon && <span className="text-ink-fg-3 mb-1">{icon}</span>}
       <div className="text-aux text-ink-fg-1 font-medium">{title}</div>
-      {hint && <div className="text-meta text-ink-fg-3 max-w-[320px] leading-relaxed">{hint}</div>}
+      {hint && (
+        <div className="text-aux text-ink-fg-3 max-w-[360px] text-pretty leading-relaxed">
+          {hint}
+        </div>
+      )}
       {action && <div className="mt-2">{action}</div>}
     </div>
   )

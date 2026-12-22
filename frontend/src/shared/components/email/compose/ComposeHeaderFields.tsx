@@ -141,7 +141,7 @@ function ModeLabel({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`${t('compose.modeSwitch')}: ${t(MODE_LABELS[mode])}`}
-        className="gap-1 px-2 text-aux text-ink-fg [&_svg]:size-3"
+        className="gap-1 px-2 text-ink-fg [&_svg]:size-3"
       >
         {t(MODE_LABELS[mode])}
         <ChevronDown aria-hidden />
@@ -850,7 +850,7 @@ export function ComposeNoticeBar({
         variant="ghost"
         size="sm"
         onClick={onAction}
-        className="shrink-0 text-aux text-ink-fg"
+        className="shrink-0 text-ink-fg"
       >
         {actionLabel}
       </Button>
@@ -860,7 +860,7 @@ export function ComposeNoticeBar({
           variant="ghost"
           size="sm"
           onClick={onSecondary}
-          className="shrink-0 text-aux text-ink-fg"
+          className="shrink-0 text-ink-fg"
         >
           {secondaryLabel}
         </Button>

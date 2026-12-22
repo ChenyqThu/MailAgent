@@ -580,7 +580,7 @@ export function EmailListHeader({
               size="sm"
               onClick={reopenUnsentSend}
               data-testid="unsent-sends"
-              className="shrink-0 px-2 text-aux text-fail hover:text-fail"
+              className="shrink-0 px-2 text-fail hover:text-fail"
             >
               {t('list.unsent', { n: unsentCount })}
             </Button>
@@ -591,7 +591,7 @@ export function EmailListHeader({
             type="button"
             size="sm"
             onClick={() => openNewCompose()}
-            className="shrink-0 gap-1.5 text-aux"
+            className="shrink-0 gap-1.5"
             aria-label={t('nav.composeNew')}
           >
             <SquarePenIcon strokeWidth={2} className="!size-3.5" />

@@ -261,7 +261,7 @@ export function AttachmentTray({
           variant="ghost"
           size="sm"
           onClick={onAdd}
-          className="-mr-2 gap-1.5 px-2 text-aux font-normal [&_svg]:size-3.5"
+          className="-mr-2 px-2 font-normal [&_svg]:size-3.5"
         >
           <PlusIcon />
           {t('compose.attachTray.add')}

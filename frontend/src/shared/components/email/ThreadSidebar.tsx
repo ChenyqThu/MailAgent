@@ -22,9 +22,11 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, MessageSquare } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useActiveEmail } from '@shared/state/active-email'
 import { formatRelativeTime } from '@shared/format'
@@ -57,27 +59,23 @@ function SiblingRow({
       aria-current={isCurrent ? 'true' : undefined}
       disabled={isCurrent}
       className={cn(
-        'w-full text-left px-3 py-2 rounded-md',
-        'transition-colors duration-fast',
-        'flex items-baseline gap-2',
-        isCurrent
-          ? 'bg-coral/10 border border-coral/30 cursor-default'
-          : 'border border-transparent hover:bg-ink-4 cursor-pointer'
+        'flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-aux',
+        'border-t transition-colors duration-fast [border-color:var(--hairline)]',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70',
+        isCurrent ? 'cursor-default' : 'cursor-pointer hover:bg-ink-fg/[0.04]'
       )}
     >
       <span
         className={cn(
-          'text-aux truncate flex-1',
+          'flex-1 truncate',
           isCurrent ? 'text-ink-fg font-medium' : 'text-ink-fg-1',
           !email.is_read && !isCurrent && 'font-semibold text-ink-fg'
         )}
       >
         {senderName}
       </span>
-      {isCurrent && (
-        <span className="shrink-0 text-meta font-mono text-coral">{t('thread.current')}</span>
-      )}
-      <span className="shrink-0 text-meta font-mono text-ink-fg-2 tabular-nums">{time}</span>
+      {isCurrent && <span className="shrink-0 text-ink-fg-2">{t('thread.current')}</span>}
+      <span className="shrink-0 tabular-nums text-ink-fg-2">{time}</span>
     </button>
   )
 }
@@ -98,21 +96,17 @@ export function ThreadSidebar({ threadId, currentInternalId }: Props): React.Rea
   if (typeof threadId !== 'string' || threadId.length === 0) return null
   if (q.isLoading) {
     return (
-      <section
-        aria-label="thread-sidebar"
-        className="border border-ink-border-soft rounded-md bg-ink-4 px-3 py-2 text-aux text-ink-fg-2 animate-pulse"
-      >
-        {t('thread.title')}…
+      <section aria-label="thread-sidebar">
+        <Surface className="px-3 py-2 text-aux text-ink-fg-2">{t('thread.title')}…</Surface>
       </section>
     )
   }
   if (q.isError) {
     return (
-      <section
-        aria-label="thread-sidebar"
-        className="border border-fail/30 rounded-md bg-fail/10 px-3 py-2 text-aux text-fail"
-      >
-        {t('thread.loadFailed')}
+      <section aria-label="thread-sidebar">
+        <Surface className="px-3 py-2">
+          <StatusText tone="fail">{t('thread.loadFailed')}</StatusText>
+        </Surface>
       </section>
     )
   }
@@ -121,45 +115,39 @@ export function ThreadSidebar({ threadId, currentInternalId }: Props): React.Rea
   const setActive = useActiveEmail.getState().setActive
 
   return (
-    <section
-      aria-label="thread-sidebar"
-      className="border border-ink-border-soft rounded-md bg-ink-2/40"
-    >
-      <header
-        role="button"
-        tabIndex={0}
-        onClick={() => setExpanded((p) => !p)}
-        onKeyDown={(evt) => {
-          if (evt.key === 'Enter' || evt.key === ' ') {
-            evt.preventDefault()
-            setExpanded((p) => !p)
-          }
-        }}
-        className="px-3 py-2 flex items-center gap-2 cursor-pointer hover:bg-ink-4/50 transition-colors duration-fast rounded-t-md"
-      >
-        {expanded ? (
-          <ChevronDown size={13} strokeWidth={2} className="text-ink-fg-2" />
-        ) : (
-          <ChevronRight size={13} strokeWidth={2} className="text-ink-fg-2" />
+    <section aria-label="thread-sidebar">
+      <Surface padding="none">
+        <header
+          role="button"
+          tabIndex={0}
+          onClick={() => setExpanded((p) => !p)}
+          onKeyDown={(evt) => {
+            if (evt.key === 'Enter' || evt.key === ' ') {
+              evt.preventDefault()
+              setExpanded((p) => !p)
+            }
+          }}
+          className="flex cursor-pointer items-center gap-1.5 px-3 py-2 text-aux transition-colors duration-fast hover:bg-ink-fg/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70"
+        >
+          <CollapseChevron expanded={expanded} />
+          <span className="font-medium text-ink-fg">{t('thread.title')}</span>
+          <span className="tabular-nums text-ink-fg-2">
+            {t('thread.count', { n: siblings.length })}
+          </span>
+        </header>
+        {expanded && (
+          <div>
+            {siblings.map((s) => (
+              <SiblingRow
+                key={s.internal_id}
+                email={s}
+                isCurrent={s.internal_id === currentInternalId}
+                onSelect={() => setActive(s.internal_id)}
+              />
+            ))}
+          </div>
         )}
-        <MessageSquare size={13} strokeWidth={2} className="text-ink-fg-2" />
-        <span className="text-aux font-medium text-ink-fg-1">{t('thread.title')}</span>
-        <span className="text-meta font-mono text-ink-fg-3 tabular-nums">
-          {t('thread.count', { n: siblings.length })}
-        </span>
-      </header>
-      {expanded && (
-        <div className="px-2 pb-2 space-y-px">
-          {siblings.map((s) => (
-            <SiblingRow
-              key={s.internal_id}
-              email={s}
-              isCurrent={s.internal_id === currentInternalId}
-              onSelect={() => setActive(s.internal_id)}
-            />
-          ))}
-        </div>
-      )}
+      </Surface>
     </section>
   )
 }

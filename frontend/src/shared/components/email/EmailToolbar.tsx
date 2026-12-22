@@ -20,48 +20,38 @@
 //     (i18n key toolbar.archiveBlocked).
 
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import {
-  AlertCircle,
-  ArrowLeft,
-  BriefcaseBusiness,
-  Check,
-  ChevronDown,
-  Flag,
-  FolderInput,
-  Loader2
-} from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { ariaKeyShortcuts, shortcutDisplay } from '@shared/lib/formatShortcut'
 import type { ShortcutId } from '@shared/keymap'
 import {
-  AnimatedIconActiveProvider,
   ArchiveIcon,
+  ArrowLeftIcon,
   BoxIcon,
+  BriefcaseBusinessIcon,
   CalendarDaysIcon,
   CheckCheckIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  CircleAlert,
   CircleCheckIcon,
   CornerUpLeftIcon,
   ExternalLinkIcon,
+  FlagIcon,
+  FolderInputIcon,
   LanguagesIcon,
-  MapPinCheckIcon,
-  MapPinIcon,
+  LoaderCircleIcon,
+  PinIcon,
   RefreshCcwIcon,
   RocketIcon,
   SparklesIcon
 } from '@shared/components/icons'
-import { DUR } from '@shared/lib/gsap'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { Kbd } from '@shared/components/ui/Kbd'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
-import type { PopmenuItem } from '@shared/components/ui/Popmenu'
-import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { FLAG_NEXT_LABEL_KEY, type FlagState } from '@shared/hooks/useEmailFlagMutation'
-import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import type { ComposeMode } from '@shared/api/types'
 
 import { MoveToMenu } from './MoveToMenu'
@@ -71,8 +61,6 @@ import { ResyncConfirmDialog } from './ResyncConfirmDialog'
 // 模式：header 为了窄宽下不横向溢出挂了 `overflow-x-auto`（见根组件 className 注释），按
 // CSS Overflow 3「一轴 auto 则另一轴的 visible 计算成 auto」，它同时也是**纵向**裁剪容器，
 // 任何 `absolute` 子浮层都只剩几像素露在 44px 高的框内 = 用户眼里"点了没反应"（0812 dogfood）。
-/** 撰写下拉的 min-width，同时是锚点右边界夹取的依据（与 `min-w-[160px]` 同值）。 */
-const COMPOSE_MENU_WIDTH = 160
 
 const FLAG_LABEL_KEY: Readonly<Record<FlagState, string>> = {
   none: 'toolbar.toggleFlag',
@@ -213,8 +201,19 @@ function useContainerDensity<T extends HTMLElement>(ref: React.RefObject<T | nul
 
 // ─── Adaptive button primitives ─────────────────────────────────────────
 
+function Spinner(): React.ReactElement {
+  return <LoaderCircleIcon size={16} active={false} className="animate-spin" />
+}
+
+/** 点不了的按钮用 aria-disabled 而不是 disabled：仍能用键盘聚焦，好读到提示里的原因。 */
+const TOOLBAR_BUTTON = cn(
+  'h-8 shrink-0 px-2 [&_svg]:size-4',
+  'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+  'aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-fg-1'
+)
+
 function Divider(): React.ReactElement {
-  return <div className="w-px h-5 bg-ink-border mx-1 shrink-0" aria-hidden />
+  return <div className="mx-1 h-4 w-px shrink-0 bg-[var(--hairline-strong)]" aria-hidden />
 }
 
 interface GhostBtnProps {
@@ -259,43 +258,27 @@ function GhostBtn({
   onClick
 }: GhostBtnProps): React.ReactElement {
   const isDisabled = disabled === true || pending === true || !onClick
-  // 整按钮 hover/focus 经 AnimatedIconActiveProvider 驱动图标动画（icon 是 AnimatedIcon 时）。
-  const [iconActive, setIconActive] = useState(false)
   const btn = (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       onClick={isDisabled ? undefined : onClick}
-      onPointerEnter={() => setIconActive(true)}
-      onPointerLeave={() => setIconActive(false)}
-      onFocus={() => setIconActive(true)}
-      onBlur={() => setIconActive(false)}
-      // 不用 disabled：禁用时仍能用键盘聚焦，好读到提示里的原因。
       aria-disabled={isDisabled ? true : undefined}
       aria-label={ariaLabel}
       aria-pressed={pressed === true ? true : pressed === false ? false : undefined}
       aria-expanded={expanded === undefined ? undefined : expanded}
       data-disabled={isDisabled ? '' : undefined}
       className={cn(
-        'flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--r-ctl)] text-aux',
-        'transition-colors duration-fast',
-        // active 态填充色走主题 accent (text-coral → --c-accent), 不再用固定
-        // 语义色 text-urg (--c-urg 不随 accent 主题切换, 用户验收: 与 UI 规范不符)。
-        active ? 'text-coral' : 'text-ink-fg-1',
-        'hover:text-ink-fg hover:bg-ink-4',
-        // 弹层展开 = 按下态背景（与 hover 同一档 ink-4，松手不掉）。
-        expanded === true && 'bg-ink-4',
-        'aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-fg-1'
+        TOOLBAR_BUTTON,
+        // 弹层展开 = 按下态背景（与 hover 同一档，松手不掉）。
+        expanded === true && 'bg-ink-3',
+        active && 'text-coral hover:text-coral aria-disabled:hover:text-coral'
       )}
     >
-      <span className="shrink-0 grid place-items-center w-[13px] h-[13px]">
-        {pending ? (
-          <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-        ) : (
-          <AnimatedIconActiveProvider active={iconActive}>{icon}</AnimatedIconActiveProvider>
-        )}
-      </span>
-      {showLabel && <span className="whitespace-nowrap">{label}</span>}
-    </button>
+      {pending ? <Spinner /> : icon}
+      {showLabel && <span>{label}</span>}
+    </Button>
   )
   // When label is hidden OR action is disabled (so user can see why), wrap
   // with HoverTip. When label is visible AND action is live, the label
@@ -342,37 +325,19 @@ function PrimaryBtn({
   onClick
 }: PrimaryBtnProps): React.ReactElement {
   const isDisabled = disabled === true || pending === true || !onClick
-  const [iconActive, setIconActive] = useState(false)
-  // Squared 8x8 chip when icon-only (matches mockup L2046) — width opens to
-  // pill shape when label is visible.
-  const padClass = showLabel ? 'gap-1.5 px-3 py-1.5' : 'w-8 h-8'
   const btn = (
-    <button
+    <Button
       type="button"
+      variant="default"
+      size={showLabel ? 'default' : 'icon'}
       onClick={onClick}
-      onPointerEnter={() => setIconActive(true)}
-      onPointerLeave={() => setIconActive(false)}
-      onFocus={() => setIconActive(true)}
-      onBlur={() => setIconActive(false)}
       disabled={isDisabled}
       aria-label={label}
-      className={cn(
-        'flex items-center justify-center rounded-[var(--r-ctl)]',
-        padClass,
-        'text-aux font-medium transition-colors duration-fast',
-        'disabled:opacity-70 disabled:cursor-not-allowed',
-        'btn-cta'
-      )}
+      className="shrink-0"
     >
-      <span className="shrink-0 grid place-items-center w-[14px] h-[14px]">
-        {pending ? (
-          <Loader2 size={14} strokeWidth={2} className="animate-spin" />
-        ) : (
-          <AnimatedIconActiveProvider active={iconActive}>{icon}</AnimatedIconActiveProvider>
-        )}
-      </span>
-      {showLabel && <span className="whitespace-nowrap">{label}</span>}
-    </button>
+      {pending ? <Spinner /> : icon}
+      {showLabel && <span>{label}</span>}
+    </Button>
   )
   if (showLabel) {
     if (shortcut === undefined || isDisabled) return btn
@@ -406,10 +371,7 @@ interface ComposeSplitProps {
 /** 「有一封没发的草稿」的小圆点。 */
 function SavedDraftDot({ className }: { className?: string }): React.ReactElement {
   return (
-    <span
-      aria-hidden
-      className={cn('absolute w-1.5 h-1.5 rounded-full bg-ink-fg ring-1 ring-black/20', className)}
-    />
+    <span aria-hidden className={cn('absolute size-1.5 rounded-full bg-accent-fg', className)} />
   )
 }
 
@@ -421,182 +383,104 @@ function ComposeSplitButton({
 }: ComposeSplitProps): React.ReactElement {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [iconActive, setIconActive] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  // 0812 codex #8 —— 菜单 portal 到 body 之后，Esc 关闭时焦点会落到 body 而不是回到触发钮，
-  // 键盘用户当场丢失位置。存触发钮的 ref，Esc 关闭和点选后显式归位（外点不抢焦点：
-  // 焦点本来就在用户点的地方）。
   const triggerRef = useRef<HTMLButtonElement>(null)
-  // 下拉菜单出入场：与主题/材质弹层同款（顶部微展开 + 淡入），退场延迟卸载。
-  const { shouldRender: menuShouldRender, scopeRef: menuRef } = useExitAnimation<HTMLDivElement>(
-    menuOpen,
-    {
-      backdrop: false,
-      from: { autoAlpha: 0, y: -6, scale: 0.97, transformOrigin: 'top left' },
-      enterDuration: DUR.fast
-    }
-  )
-
-  // 菜单 portal 到 body（与事项弹层同因：本 header 是 overflow 裁剪容器），位置按锚点算。
-  const menuPosition = useAnchoredPosition(wrapRef, menuShouldRender, {
-    width: COMPOSE_MENU_WIDTH,
-    align: 'start',
-    gap: 4
-  })
-
-  // Close on outside click / Escape (mirrors the appearance popover pattern).
-  useEffect(() => {
-    if (!menuOpen) return
-    const onDown = (e: MouseEvent): void => {
-      const target = e.target as Node
-      // menuRef 也要算"内部" —— 菜单 portal 出去后在 DOM 上不再是 wrapRef 的后代，
-      // 只判 wrapRef 会在 mousedown 阶段先把菜单关掉，menuitem 的 click 就永远不触发。
-      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return
-      setMenuOpen(false)
-    }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      setMenuOpen(false)
-      if (triggerRef.current?.isConnected) triggerRef.current.focus()
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [menuOpen, menuRef])
-
-  const pick = (mode: ComposeMode): void => {
-    setMenuOpen(false)
-    // 菜单项马上卸载；焦点先还给按钮，回复关掉后才有地方可还。
-    if (menuOpen) triggerRef.current?.focus({ preventScroll: true })
-    onOpenCompose(mode)
-  }
 
   const label = t('toolbar.reply')
   const savedHint = t('toolbar.savedDraftHint')
   const replySaved = savedDraftModes.includes('reply')
   const otherSaved = savedDraftModes.some((mode) => mode !== 'reply')
-  const items: { mode: ComposeMode; label: string; shortcutId: ShortcutId }[] = [
-    { mode: 'reply', label: t('toolbar.reply'), shortcutId: 'reply' },
-    { mode: 'reply-all', label: t('toolbar.replyAll'), shortcutId: 'replyAll' },
-    { mode: 'forward', label: t('toolbar.forward'), shortcutId: 'forward' }
+  const draftHint = (mode: ComposeMode): string | undefined =>
+    savedDraftModes.includes(mode) ? t('toolbar.savedDraftShort') : undefined
+  const items: PopmenuItem[] = [
+    {
+      kind: 'action',
+      id: 'reply',
+      label: t('toolbar.reply'),
+      shortcutId: 'reply',
+      hint: draftHint('reply'),
+      onSelect: () => onOpenCompose('reply')
+    },
+    {
+      kind: 'action',
+      id: 'reply-all',
+      label: t('toolbar.replyAll'),
+      shortcutId: 'replyAll',
+      hint: draftHint('reply-all'),
+      onSelect: () => onOpenCompose('reply-all')
+    },
+    {
+      kind: 'action',
+      id: 'forward',
+      label: t('toolbar.forward'),
+      shortcutId: 'forward',
+      hint: draftHint('forward'),
+      onSelect: () => onOpenCompose('forward')
+    }
   ]
 
   return (
-    <div ref={wrapRef} className="relative flex items-center">
-      <div className="flex items-stretch btn-cta rounded-[var(--r-ctl)] overflow-hidden">
-        {/* Primary action — reply. */}
-        <HoverTip
-          text={replySaved ? `${label} · ${savedHint}` : label}
-          shortcut="reply"
-          side="bottom"
-          portal
-          className="flex"
+    <div className="flex shrink-0 items-center">
+      {/* Primary action — reply. */}
+      <HoverTip
+        text={replySaved ? `${label} · ${savedHint}` : label}
+        shortcut="reply"
+        side="bottom"
+        portal
+        className="flex"
+      >
+        <Button
+          type="button"
+          variant="default"
+          size={showLabel ? 'default' : 'icon'}
+          onClick={() => onOpenCompose('reply')}
+          disabled={pending}
+          aria-label={replySaved ? `${label} · ${savedHint}` : label}
+          className={cn(
+            'relative rounded-r-none focus-visible:z-10 active:scale-100',
+            showLabel && 'pr-2.5'
+          )}
         >
-          <button
-            type="button"
-            onClick={() => pick('reply')}
-            onPointerEnter={() => setIconActive(true)}
-            onPointerLeave={() => setIconActive(false)}
-            onFocus={() => setIconActive(true)}
-            onBlur={() => setIconActive(false)}
-            disabled={pending}
-            aria-label={replySaved ? `${label} · ${savedHint}` : label}
-            className={cn(
-              'relative flex items-center justify-center text-aux font-medium',
-              'transition-colors duration-fast disabled:opacity-70 disabled:cursor-not-allowed',
-              showLabel ? 'gap-1.5 pl-3 pr-2 py-1.5' : 'w-8 h-8'
-            )}
-          >
-            <span className="shrink-0 grid place-items-center w-[14px] h-[14px]">
-              {pending ? (
-                <Loader2 size={14} strokeWidth={2} className="animate-spin" />
-              ) : (
-                <AnimatedIconActiveProvider active={iconActive}>
-                  <CornerUpLeftIcon size={14} strokeWidth={2} />
-                </AnimatedIconActiveProvider>
-              )}
-            </span>
-            {showLabel && <span className="whitespace-nowrap">{label}</span>}
-            {replySaved && <SavedDraftDot className="top-1 right-1" />}
-          </button>
-        </HoverTip>
-        {/* Split chevron — opens the mode menu. */}
-        <HoverTip
-          text={
-            otherSaved ? `${t('toolbar.composeMenu')} · ${savedHint}` : t('toolbar.composeMenu')
-          }
-          side="bottom"
-          portal
-          className="flex"
+          {pending ? <Spinner /> : <CornerUpLeftIcon />}
+          {showLabel && <span>{label}</span>}
+          {replySaved && <SavedDraftDot className="right-1 top-1" />}
+        </Button>
+      </HoverTip>
+      {/* Split chevron — opens the mode menu. */}
+      <HoverTip
+        text={otherSaved ? `${t('toolbar.composeMenu')} · ${savedHint}` : t('toolbar.composeMenu')}
+        side="bottom"
+        portal
+        className="flex"
+      >
+        <Button
+          type="button"
+          ref={triggerRef}
+          variant="default"
+          size="default"
+          onClick={() => setMenuOpen((v) => !v)}
+          disabled={pending}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label={t('toolbar.composeMenu')}
+          className={cn(
+            'relative w-6 rounded-l-none px-0 focus-visible:z-10 active:scale-100 [&_svg]:size-3.5',
+            "before:absolute before:inset-y-2 before:left-0 before:w-px before:bg-accent-fg/25 before:content-['']"
+          )}
         >
-          <button
-            ref={triggerRef}
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            disabled={pending}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label={t('toolbar.composeMenu')}
-            className={cn(
-              'relative flex items-center justify-center px-1.5 h-full',
-              'border-l border-white/20 transition-colors duration-fast',
-              'disabled:opacity-70 disabled:cursor-not-allowed'
-            )}
-          >
-            <ChevronDown size={13} strokeWidth={2} />
-            {otherSaved && <SavedDraftDot className="top-1 right-0.5" />}
-          </button>
-        </HoverTip>
-      </div>
-
-      {menuShouldRender &&
-        menuPosition &&
-        createPortal(
-          <div
-            ref={menuRef}
-            role="menu"
-            style={{ top: menuPosition.top, left: menuPosition.left }}
-            className={cn(
-              'fixed z-50 min-w-[160px]',
-              // 实心 bg-ink-2 (对齐 ResyncConfirmDialog 弹层底色): 当年 glass-pop 是
-              // 半透明 + blur, 会透出底下标题/正文, 下拉菜单观感发脏 — 菜单是功能性
-              // 弹层不是装饰玻璃, 用实心底保证可读.
-              // (2026-08-05: glass-pop 本身已改成不透明 rgb(--ink-2), 两者底色现已同值;
-              //  这里维持自成一套 = 保住比浮层档更轻的 shadow, 这条 shadow-[…] 是活的.)
-              // 主题 v3 C8/批 4: 紧凑菜单档 rounded-md(6) → --r-ctl(8)
-              'rounded-[var(--r-ctl)] bg-ink-2 border border-ink-border-soft py-1',
-              'shadow-[0_8px_24px_rgba(0,0,0,0.35)]'
-            )}
-          >
-            {items.map((it) => (
-              <button
-                key={it.mode}
-                type="button"
-                role="menuitem"
-                aria-keyshortcuts={ariaKeyShortcuts(shortcutDisplay(it.shortcutId) ?? '')}
-                onClick={() => pick(it.mode)}
-                className={cn(
-                  'w-full flex items-center justify-between gap-3 px-3 py-1.5 text-aux',
-                  'text-ink-fg-1 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast'
-                )}
-              >
-                <span className="whitespace-nowrap">{it.label}</span>
-                {savedDraftModes.includes(it.mode) && (
-                  <span className="mr-auto text-aux text-ink-fg-2 whitespace-nowrap">
-                    {t('toolbar.savedDraftShort')}
-                  </span>
-                )}
-                <span aria-hidden="true">
-                  <Kbd shortcut={it.shortcutId} className="text-[10px]" />
-                </span>
-              </button>
-            ))}
-          </div>,
-          document.body
-        )}
+          <ChevronDownIcon active={false} />
+          {otherSaved && <SavedDraftDot className="right-0.5 top-1" />}
+        </Button>
+      </HoverTip>
+      <Popmenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        ariaLabel={t('toolbar.composeMenu')}
+        items={items}
+        triggerRef={triggerRef}
+        align="start"
+        width={200}
+        portal
+      />
     </div>
   )
 }
@@ -605,8 +489,6 @@ interface IconOnlyBtnProps {
   icon: React.ReactNode
   label: string
   shortcut?: ShortcutId
-  active?: boolean
-  pressed?: boolean
   /** 点不了时的原因，接在名称后面，提示和读屏都读得到。 */
   blockedReason?: string
   onClick?: () => void
@@ -616,36 +498,24 @@ function IconOnlyBtn({
   icon,
   label,
   shortcut,
-  active,
-  pressed,
   blockedReason,
   onClick
 }: IconOnlyBtnProps): React.ReactElement {
   const isDisabled = !onClick
   const name = isDisabled && blockedReason !== undefined ? `${label} · ${blockedReason}` : label
-  const [iconActive, setIconActive] = useState(false)
   const btn = (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon"
       onClick={onClick}
-      onPointerEnter={() => setIconActive(true)}
-      onPointerLeave={() => setIconActive(false)}
-      onFocus={() => setIconActive(true)}
-      onBlur={() => setIconActive(false)}
       aria-disabled={isDisabled ? true : undefined}
       aria-label={name}
-      aria-pressed={pressed === true ? true : pressed === false ? false : undefined}
       data-disabled={isDisabled ? '' : undefined}
-      className={cn(
-        'p-1.5 rounded-[var(--r-ctl)] transition-colors duration-fast',
-        active
-          ? 'text-coral bg-coral/10 hover:bg-coral/15'
-          : 'text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4',
-        'aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent'
-      )}
+      className={cn(TOOLBAR_BUTTON, 'px-0')}
     >
-      <AnimatedIconActiveProvider active={iconActive}>{icon}</AnimatedIconActiveProvider>
-    </button>
+      {icon}
+    </Button>
   )
   return (
     <HoverTip text={name} shortcut={isDisabled ? undefined : shortcut} side="bottom" portal>
@@ -663,7 +533,6 @@ function TranslateButton({
   showLabel
 }: TranslateProps & { showLabel: boolean }): React.ReactElement {
   const { t } = useTranslation()
-  const [iconActive, setIconActive] = useState(false)
   const isError = status === 'error'
   const isLoading = status === 'loading'
   const isTranslated = status === 'translated' || status === 'translatedUnsaved'
@@ -678,47 +547,20 @@ function TranslateButton({
         : t('translate.label')
 
   const btn = (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       onClick={onToggle}
-      onPointerEnter={() => setIconActive(true)}
-      onPointerLeave={() => setIconActive(false)}
-      onFocus={() => setIconActive(true)}
-      onBlur={() => setIconActive(false)}
       aria-label={label}
-      className={cn(
-        'flex items-center gap-1 px-2 py-1.5 rounded-[var(--r-ctl)] text-aux',
-        'transition-colors duration-fast',
-        isError
-          ? 'text-fail hover:bg-fail/10'
-          : isTranslated
-            ? 'text-coral bg-coral/10 hover:bg-coral/15'
-            : 'text-ink-fg-1 hover:text-ink-fg hover:bg-ink-4'
-      )}
+      className={cn(TOOLBAR_BUTTON, isError && 'text-fail hover:text-fail')}
     >
-      <span className="shrink-0 grid place-items-center w-[13px] h-[13px]">
-        {isLoading ? (
-          <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-        ) : (
-          <AnimatedIconActiveProvider active={iconActive}>
-            <LanguagesIcon size={13} strokeWidth={2} />
-          </AnimatedIconActiveProvider>
-        )}
-      </span>
+      {isLoading ? <Spinner /> : <LanguagesIcon />}
       {langIsEn && !isError && !isLoading && (
-        <span
-          className="lang-pip"
-          style={{
-            background: 'rgb(var(--c-accent) / 0.10)',
-            borderColor: 'rgb(var(--c-accent) / 0.30)',
-            color: 'rgb(var(--c-accent))'
-          }}
-        >
-          {t('translate.directionPip')}
-        </span>
+        <span className="lang-pip">{t('translate.directionPip')}</span>
       )}
-      {showLabel && <span className="whitespace-nowrap">{label}</span>}
-    </button>
+      {showLabel && <span>{label}</span>}
+    </Button>
   )
   if (showLabel) {
     return (
@@ -746,17 +588,13 @@ function MatterToolbarButton({
   const { t } = useTranslation()
   const { anchorRef, state, count, open, onToggle, popover } = matter
   return (
-    <div ref={anchorRef} className="relative">
+    <div ref={anchorRef} className="relative shrink-0">
       <GhostBtn
         icon={
-          <span className="relative">
-            <BriefcaseBusiness size={13} strokeWidth={1.75} />
-            {state === 'multiple' ? (
-              <span className="absolute -right-2 -top-2 min-w-3.5 rounded-full bg-coral/100 px-0.5 text-center text-[8px] leading-3.5 text-accent-fg">
-                {count}
-              </span>
-            ) : null}
-          </span>
+          <>
+            <BriefcaseBusinessIcon />
+            {state === 'multiple' && <span className="tabular-nums">{count}</span>}
+          </>
         }
         label={t(state === 'unlinked' ? 'toolbar.matters' : 'toolbar.mattersLinked')}
         showLabel={wantsLabels}
@@ -836,7 +674,7 @@ export function EmailToolbar({
             kind: 'action' as const,
             id: 'move-to',
             label: t('batchbar.moveTo'),
-            icon: <FolderInput size={13} strokeWidth={2} />,
+            icon: <FolderInputIcon size={16} />,
             onSelect: () => moveTo.setOpen(true)
           }
         ]
@@ -845,7 +683,7 @@ export function EmailToolbar({
       kind: 'action',
       id: 'resync',
       label: resyncLabel,
-      icon: <RefreshCcwIcon size={13} strokeWidth={2} />,
+      icon: <RefreshCcwIcon size={16} />,
       disabled: !onResync || resyncState?.pending === true,
       onSelect: () => setConfirmOpen(true)
     },
@@ -853,7 +691,7 @@ export function EmailToolbar({
       kind: 'action',
       id: 'llm-run',
       label: llmLabel,
-      icon: <SparklesIcon size={13} strokeWidth={2} />,
+      icon: <SparklesIcon size={16} />,
       disabled: !onLlmRun || llmRunState?.pending === true,
       onSelect: () => onLlmRun?.()
     },
@@ -863,7 +701,7 @@ export function EmailToolbar({
             kind: 'action' as const,
             id: 'create-event',
             label: t('calendar.fromEmail.action'),
-            icon: <CalendarDaysIcon size={13} strokeWidth={2} />,
+            icon: <CalendarDaysIcon size={16} />,
             onSelect: onCreateEvent
           }
         ]
@@ -874,7 +712,7 @@ export function EmailToolbar({
             kind: 'action' as const,
             id: 'open-detached',
             label: t('detached.openInWindow'),
-            icon: <ExternalLinkIcon size={13} strokeWidth={2} />,
+            icon: <ExternalLinkIcon size={16} />,
             onSelect: onOpenDetached
           }
         ]
@@ -883,7 +721,7 @@ export function EmailToolbar({
       kind: 'action',
       id: 'open-notion',
       label: t('toolbar.openNotion'),
-      icon: <BoxIcon size={13} strokeWidth={2} />,
+      icon: <BoxIcon size={16} />,
       hint: openNotion ? undefined : t('toolbar.openNotionBlocked'),
       disabled: !openNotion,
       onSelect: () => openNotion?.()
@@ -896,30 +734,31 @@ export function EmailToolbar({
       // relative z-[15]: position:relative + 正 z-index 自成 stacking context
       // (无需 backdrop-filter), 让 reply 下拉 (top-full z-50) 和 HoverTip 向下溢出
       // 时画在 sticky 标题 (z-10) 之上、compose overlay (z-20) 之下.
-      // pl-4 (= 正文 px-4 的 16px) 让首个按钮 (回复 CTA) 左边缘与下方标题/正文左起点
-      // 对齐; 右侧 pr-3 不变 (右端 nav/AI 按钮维持原边距)。
+      // 左右各留 12px：按钮的底色和下面带底色的块同一条边，图标落在正文的 24px 线上。
       className={cn(
         // min-w-0 + 横向可滚：窄宽下 density 已把文案收成纯 icon，但 icon 本身不该被压扁
         // 或撑破容器 —— 此前两者都没有，按钮放不下时整条工具栏直接横向溢出（0812 dogfood）。
         // scrollbar-none 沿用列表面的既有约定，不出现一条常驻滚动条。
-        'relative z-[15] h-11 border-b border-ink-border-soft flex items-center pr-3 gap-1 shrink-0',
+        'relative z-[15] flex h-11 shrink-0 items-center gap-0.5 pr-3',
         'min-w-0 overflow-x-auto scrollbar-none',
-        // <lg 返回按钮占左侧 → pl 收窄；≥lg 无返回按钮 → pl-4 对齐正文起点。
-        onBack ? 'pl-2 lg:pl-4' : 'pl-4'
+        // <lg 返回按钮占左侧 → pl 收窄。
+        onBack ? 'pl-2 lg:pl-3' : 'pl-3'
       )}
     >
       {/* <lg 返回列表 — 详情覆盖态的返回入口（EmailDetail 主分支传 onBack）。
           lg:hidden 在桌面三栏并排时收起 → 零回归。 */}
       {onBack && (
         <HoverTip text={t('toolbar.backToList', { defaultValue: '返回列表' })} asChild>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={onBack}
             aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
-            className="lg:hidden shrink-0 p-1.5 -ml-0.5 mr-0.5 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast"
+            className="mr-0.5 shrink-0 lg:hidden"
           >
-            <ArrowLeft size={16} strokeWidth={2} />
-          </button>
+            <ArrowLeftIcon active={false} />
+          </Button>
         </HoverTip>
       )}
       {/* Primary CTA — DESIGN.md §2.2 "one CTA per surface". Sprint 13:
@@ -937,7 +776,7 @@ export function EmailToolbar({
         />
       ) : (
         <PrimaryBtn
-          icon={<RocketIcon size={14} strokeWidth={2} />}
+          icon={<RocketIcon />}
           label={draftLabel}
           showLabel={wantsPrimaryLabel}
           shortcut="reply"
@@ -951,20 +790,14 @@ export function EmailToolbar({
       <Divider />
 
       <GhostBtn
-        icon={<CheckCheckIcon size={13} strokeWidth={2} />}
+        icon={<CheckCheckIcon />}
         label={readLabel}
         showLabel={wantsLabels}
         shortcut="toggleRead"
         onClick={onToggleRead}
       />
       <GhostBtn
-        icon={
-          flagState === 'done' ? (
-            <Check size={13} strokeWidth={2.5} />
-          ) : (
-            <Flag size={13} strokeWidth={2} />
-          )
-        }
+        icon={flagState === 'done' ? <CheckIcon active={false} /> : <FlagIcon />}
         label={flagLabel}
         ariaLabel={
           !onToggleFlag
@@ -982,13 +815,7 @@ export function EmailToolbar({
       />
       {/* 置顶 — 放在旗标之后 (#3). 本地 is_pinned, 秒回显 (optimistic flip). */}
       <GhostBtn
-        icon={
-          isPinned ? (
-            <MapPinCheckIcon size={13} strokeWidth={1.75} />
-          ) : (
-            <MapPinIcon size={13} strokeWidth={1.75} />
-          )
-        }
+        icon={<PinIcon />}
         label={t('toolbar.togglePin')}
         showLabel={wantsLabels}
         hoverHint={t(isPinned ? 'palette.commands.unpin' : 'palette.commands.pin')}
@@ -1009,15 +836,15 @@ export function EmailToolbar({
             role="img"
             aria-label={t('toolbar.important')}
             data-disabled=""
-            className="grid place-items-center w-7 h-7 rounded-[var(--r-ctl)] text-impt cursor-default"
+            className="grid size-8 shrink-0 cursor-default place-items-center text-ink-fg-1"
           >
-            <AlertCircle size={13} strokeWidth={2} />
+            <CircleAlert size={16} strokeWidth={1.75} />
           </span>
         </HoverTip>
       )}
 
       <GhostBtn
-        icon={<ArchiveIcon size={13} strokeWidth={2} />}
+        icon={<ArchiveIcon />}
         label={t('toolbar.archive')}
         showLabel={wantsLabels}
         hoverHint={onArchive ? undefined : t('toolbar.archiveBlocked')}
@@ -1028,7 +855,7 @@ export function EmailToolbar({
         onClick={onArchive}
       />
       <GhostBtn
-        icon={<CircleCheckIcon size={13} strokeWidth={2} />}
+        icon={<CircleCheckIcon />}
         label={t('toolbar.markDone')}
         showLabel={wantsLabels}
         shortcut="markDone"
@@ -1043,11 +870,7 @@ export function EmailToolbar({
       {matter ? <MatterToolbarButton matter={matter} wantsLabels={wantsLabels} /> : null}
 
       {/* 维护类操作和「送到别处看」收进这里，一级只留分拣操作。 */}
-      <OverflowMenu
-        items={moreItems}
-        triggerRef={moreRef}
-        className="shrink-0 rounded-[var(--r-ctl)] hover:bg-ink-4"
-      />
+      <OverflowMenu items={moreItems} triggerRef={moreRef} className="size-8 shrink-0" />
       {moveTo?.open === true && (
         <MoveToMenu
           open
@@ -1063,17 +886,17 @@ export function EmailToolbar({
           <span
             role="status"
             aria-label={busyLabel}
-            className="grid h-7 w-7 place-items-center text-ink-fg-2"
+            className="grid size-8 shrink-0 place-items-center text-ink-fg-2"
           >
-            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+            <Spinner />
           </span>
         </HoverTip>
       )}
 
       {/* Right cluster: Prev · Next. */}
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-0.5">
         <IconOnlyBtn
-          icon={<ChevronUpIcon size={14} strokeWidth={2} />}
+          icon={<ChevronUpIcon active={false} />}
           label={t('toolbar.prev')}
           shortcut="prevEmail"
           // 两头都去不了时不说「第一封 / 最后一封」：独立窗口里没有列表可比。
@@ -1081,7 +904,7 @@ export function EmailToolbar({
           onClick={onPrev}
         />
         <IconOnlyBtn
-          icon={<ChevronDownIcon size={14} strokeWidth={2} />}
+          icon={<ChevronDownIcon active={false} />}
           label={t('toolbar.next')}
           shortcut="nextEmail"
           blockedReason={onPrev ? t('toolbar.nextBlocked') : undefined}

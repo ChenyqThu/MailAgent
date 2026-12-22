@@ -571,7 +571,7 @@ export function BatchActionBar({
           type="button"
           variant="ghost"
           size="sm"
-          className="px-1.5 text-aux font-normal text-ink-fg-2"
+          className="px-1.5 font-normal text-ink-fg-2"
           onClick={() => selectAll(visibleIds)}
         >
           {t('batchbar.selectAll', { n: total })}
@@ -580,7 +580,7 @@ export function BatchActionBar({
           type="button"
           variant="ghost"
           size="sm"
-          className="px-1.5 text-aux font-normal text-ink-fg-2"
+          className="px-1.5 font-normal text-ink-fg-2"
           onClick={() => clear()}
         >
           {t('batchbar.clear')}
@@ -604,7 +604,7 @@ export function BatchActionBar({
             type="button"
             variant="ghost"
             size="sm"
-            className={cn('text-aux', iconOnly ? 'w-7 px-0' : 'gap-1.5 px-2')}
+            className={iconOnly ? 'w-7 px-0' : 'px-2'}
             aria-label={iconOnly ? action.label : undefined}
             aria-haspopup={opensMenu ? 'menu' : undefined}
             aria-expanded={opensMenu ? moveOpen : undefined}

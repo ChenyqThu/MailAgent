@@ -319,7 +319,7 @@ function SwatchPopoverButton({
               setOpen(false)
               moreInputRef.current?.click()
             }}
-            className="mt-2 w-full text-aux font-normal"
+            className="mt-2 w-full font-normal"
           >
             {moreLabel}
           </Button>

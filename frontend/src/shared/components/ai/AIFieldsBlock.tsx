@@ -1,21 +1,5 @@
-// Sprint 13 round 8 user feedback: "AI Summary 和 Suggest Reply 是最
-// 重要的". Round 7 collapsed everything into a flat 3-col grid — the
-// two cells that read like *actions* (Summary + Reply Suggestion) lost
-// their visual hierarchy.  Round 8 brings them back as hero strips at
-// the top of the block:
-//
-//   ┌─────────────────────────────────────────────────────────────────┐
-//   │ Header (icon · title · N · status · model)                      │
-//   ├─────────────────────────────────────────────────────────────────┤
-//   │ ✦ Summary                                                       │
-//   │ AI summary, 2-3 lines, coral-tinted hero strip                  │
-//   ├─────────────────────────────────────────────────────────────────┤
-//   │ ✎ Reply Suggestion                                              │
-//   │ Markdown draft, accent-tinted strip (v3: 无内圈 ring), reply     │
-//   ├─────────────────────────────────────────────────────────────────┤
-//   │ Priority · Action · Sender · Category · Project · Urgency       │
-//   │ (3-col grid, mockup divider style)                              │
-//   └─────────────────────────────────────────────────────────────────┘
+// 邮件的 AI 分析：一块 Surface，从上到下是标题和状态、摘要、建议回复、其余字段，段与段之间一根
+// 细线。标出「这是 AI 写的」只靠标题前的一个图标，不铺底色。
 //
 // Data feed:
 //   ai_summary           — LLM labels_json key (was already wired)
@@ -28,35 +12,29 @@
 //   sqlite3 data/sync_store.db "SELECT DISTINCT json_each.key FROM
 //   llm_processing, json_each(labels_json)"
 
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  AlertTriangle,
-  Briefcase,
-  ClipboardCheck,
-  Copy,
-  Cpu,
-  FilePenLine,
-  Flag,
-  MessageSquare,
-  Pencil,
-  Reply,
-  Sparkles,
-  Tag,
-  User,
-  Wand2
-} from 'lucide-react'
 
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { isWebBuild } from '@shared/lib/buildTarget'
 import { cn } from '@shared/lib/cn'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
-import { StatusChip } from '@shared/components/feedback/StatusChip'
+import {
+  CircleCheckIcon,
+  ClipboardCheckIcon,
+  ClockIcon,
+  CopyIcon,
+  FilePenLineIcon,
+  PencilIcon,
+  ReplyIcon,
+  SparklesIcon
+} from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { actionTypeLabel, categoryLabel } from '@shared/lib/ai_labels'
@@ -75,36 +53,26 @@ interface Props {
   onReply: (mode: ComposeMode) => void
 }
 
-const PRIORITY_TONE: Record<AIPriority, string> = {
-  critical: 'text-crit',
-  urgent: 'text-urg',
-  important: 'text-impt',
-  normal: 'text-norm',
-  low: 'text-low'
+const PRIORITY_TONE: Record<AIPriority, StatusTextTone> = {
+  critical: 'crit',
+  urgent: 'urg',
+  important: 'impt',
+  normal: 'norm',
+  low: 'low'
 }
-const PRIORITY_DOT: Record<AIPriority, string> = {
-  critical: 'bg-crit',
-  urgent: 'bg-urg',
-  important: 'bg-impt',
-  normal: 'bg-norm',
-  low: 'bg-low'
-}
+
+/** 标题下面的一段，和上一段之间一根细线。 */
+const SECTION = 'border-t px-3 py-2 [border-color:var(--hairline)]'
+
 function pickString(raw: Record<string, unknown> | null, key: string): string | null {
   if (!raw) return null
   const v = raw[key]
   return typeof v === 'string' && v.trim().length > 0 ? v : null
 }
 
-type LucideIcon = React.ComponentType<{
-  size?: number
-  strokeWidth?: number
-  className?: string
-}>
-
 interface CellSpec {
   label: string
   value: React.ReactNode
-  Icon?: LucideIcon
 }
 
 // 建议回复（markdown）。默认展开；主操作是在应用内回复，写进外部草稿的入口在「更多」里。
@@ -121,7 +89,6 @@ function ReplyDraftHero({
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
   const backendKind = useMailBackendKind()
-  const titleClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
   const bodyId = useId()
   const [copied, setCopied] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -233,32 +200,10 @@ function ReplyDraftHero({
     setCollapsed(false)
   }
 
-  const actionBtn =
-    'inline-flex items-center gap-1 px-2 py-1 rounded text-meta ' +
-    'text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast ' +
-    'disabled:opacity-50 disabled:hover:bg-transparent'
-
   return (
-    <div
-      // 主题 v3 tweak (2026-07-12 owner 实机 review): 去掉原 inset 1px accent
-      // ring — 它贴着外层 .ai-fields 卡边框叠成「双重边框」, 比 SUMMARY 区显厚。
-      // 区块身份只靠 accent 底色 + coral 标题表达。
-      className="aif-reply px-4 py-2.5 border-b border-ink-border"
-      style={{ background: 'rgb(var(--c-accent) / 0.04)' }}
-    >
-      {/* min-h 锁死行高 = 展开态最高子元素 (actionBtn: py-1 + text-meta 行高
-          16 = 24px)。toggle 自己只有 py-1 + text-micro 行高 14 = 22px, 不锁
-          的话展开时 actionBtn 一出现行高 22→24, items-center 把标题重新
-          居中 → 标题视觉下沉 1px (owner 实机 review)。
-          间距不放这里 (原 `!collapsed && 'mb-1'`) —— margin 没法跟着高度过渡,
-          展开瞬间会硬跳; 改放进 CollapsibleRegion 的 bodyClassName。 */}
-      <div className="flex min-h-[24px] items-center gap-2">
-        {/* Whole title strip is a single click target — chevron + icon +
-            caption all flip the collapsed state. Chevron rotates rather
-            than swapping ChevronRight/ChevronDown so the vertical
-            metrics stay identical between states (was a ~1px header
-            jitter on toggle). Negative margins keep the hover halo
-            tight without shifting siblings. */}
+    <div className={SECTION}>
+      {/* 锁住行高：收起时右边的按钮不在了，标题不能跟着挪。 */}
+      <div className="flex min-h-7 items-center gap-1">
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
@@ -266,22 +211,16 @@ function ReplyDraftHero({
           aria-expanded={!collapsed}
           aria-controls={bodyId}
           className={cn(
-            // Same padding box as actionBtn (px-2 py-1); the row's min-h above
-            // is what actually pins the height, because the two differ in font
-            // size (text-micro 14 vs text-meta 16) and would otherwise still
-            // re-center the title 1px lower when the actionBtn siblings appear.
-            'flex items-center gap-2 -ml-2 px-2 py-1 rounded cursor-pointer',
-            'hover:bg-coral/10 transition-colors duration-fast'
+            '-ml-1.5 flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] pl-1.5 pr-2 text-aux',
+            'text-ink-fg-2 transition-colors duration-fast hover:bg-ink-fg/[0.06] hover:text-ink-fg',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
           )}
         >
-          <CollapseChevron expanded={!collapsed} strokeWidth={2.25} className="text-coral" />
-          <MessageSquare size={12} strokeWidth={2.25} className="text-coral" />
-          <span className={cn(titleClass, 'text-coral')} style={{ letterSpacing: '0.08em' }}>
+          <CollapseChevron expanded={!collapsed} />
+          <span className="truncate">
             {t('ai.fields.replySuggestion')}
             {(savedBody !== null || body !== persistedBody) && (
-              <span className="ml-1 text-ink-fg-2 normal-case">
-                · {t('ai.replySuggestion.editedTag')}
-              </span>
+              <span className="ml-1">· {t('ai.replySuggestion.editedTag')}</span>
             )}
           </span>
         </button>
@@ -289,45 +228,49 @@ function ReplyDraftHero({
           <div className="ml-auto flex items-center gap-1">
             {editing ? (
               <>
-                <button type="button" onClick={cancelEdit} disabled={saving} className={actionBtn}>
-                  {t('ai.replySuggestion.cancel')}
-                </button>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={cancelEdit}
+                  disabled={saving}
+                >
+                  {t('ai.replySuggestion.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => void saveEdit()}
                   disabled={saving || empty}
-                  className={actionBtn}
                 >
-                  <ClipboardCheck size={12} strokeWidth={2.25} />
+                  <ClipboardCheckIcon />
                   {t('ai.replySuggestion.save')}
-                </button>
+                </Button>
               </>
             ) : (
               <>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={startEdit}
                   aria-label={t('ai.replySuggestion.edit')}
-                  className={actionBtn}
                 >
-                  <Pencil size={12} strokeWidth={2.25} />
+                  <PencilIcon />
                   {t('ai.replySuggestion.edit')}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => void copy()}
                   aria-label={t('ai.replySuggestion.copy')}
-                  className={actionBtn}
                 >
-                  {copied ? (
-                    <ClipboardCheck size={12} strokeWidth={2.25} />
-                  ) : (
-                    <Copy size={12} strokeWidth={2.25} />
-                  )}
+                  {copied ? <ClipboardCheckIcon active={false} /> : <CopyIcon />}
                   {t(copied ? 'ai.replySuggestion.copied' : 'ai.replySuggestion.copy')}
-                </button>
+                </Button>
                 <OverflowMenu
-                  className="h-6 w-6"
                   items={
                     // 网页版没有这条写入通道。
                     isWebBuild()
@@ -341,7 +284,7 @@ function ReplyDraftHero({
                                 ? 'ai.replySuggestion.saveToDrafts'
                                 : 'ai.replySuggestion.openInMailApp'
                             ),
-                            icon: <FilePenLine size={13} />,
+                            icon: <FilePenLineIcon size={16} />,
                             disabled: crafting || empty,
                             onSelect: () => void craft()
                           }
@@ -350,15 +293,16 @@ function ReplyDraftHero({
                 />
               </>
             )}
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="secondary"
               onClick={() => void replyWithThis()}
               disabled={saving || empty}
-              className={cn(actionBtn, 'text-coral hover:text-coral')}
             >
-              <Reply size={12} strokeWidth={2.25} />
+              <ReplyIcon />
               {t('ai.replySuggestion.craft')}
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -371,20 +315,13 @@ function ReplyDraftHero({
             aria-label={t('ai.fields.replySuggestion')}
             rows={Math.min(Math.max(body.split('\n').length, 5), 16)}
             className={cn(
-              'w-full px-2 py-1.5 rounded border border-ink-border-soft',
-              'bg-ink-2/55 text-aux text-ink-fg leading-snug font-sans',
-              'focus:outline-none focus:border-coral resize-y'
+              'block w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2 py-1.5',
+              'font-sans text-aux text-ink-fg',
+              'focus:border-coral focus:outline-none'
             )}
           />
         ) : (
-          <pre
-            className={cn(
-              'text-aux text-ink-fg leading-snug font-sans whitespace-pre-wrap break-words m-0'
-              // Sprint 14 round 14 — no max-height / inner scrollbar; the
-              // outer email-pane container is the single scroll surface,
-              // long replies push the rest of the page down.
-            )}
-          >
+          <pre className="m-0 whitespace-pre-wrap break-words font-sans text-aux text-ink-fg">
             {body}
           </pre>
         )}
@@ -439,8 +376,6 @@ export function AIFieldsBlock({
   onReply
 }: Props): React.ReactElement {
   const { t } = useTranslation()
-  const titleClass = useCjkMonoSwap('text-meta font-mono uppercase tracking-wider')
-  const labelClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
   const raw = fields.labels_raw
   const status = analysisStatusOf(fields, rerunPending)
 
@@ -456,56 +391,23 @@ export function AIFieldsBlock({
   const model = fields.ai_model ?? pickString(raw, 'model')
   const actionLabel = actionTypeLabel(fields.ai_action, t)
 
-  // Secondary classifiers — keep the grid mockup-faithful but trimmed
-  // to the high-signal cells the user actually reads.
+  // 只有优先级带颜色，其余字段是中性文字。
   const cells: CellSpec[] = []
   if (fields.ai_priority) {
     cells.push({
       label: t('ai.fields.priority'),
-      Icon: Flag,
       value: (
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 font-medium',
-            PRIORITY_TONE[fields.ai_priority]
-          )}
-        >
-          <span className={cn('w-1.5 h-1.5 rounded-full', PRIORITY_DOT[fields.ai_priority])} />
+        <StatusText tone={PRIORITY_TONE[fields.ai_priority]} className="font-medium">
           {t(`list.priority.${fields.ai_priority}`)}
-        </span>
+        </StatusText>
       )
     })
   }
-  if (actionLabel) {
-    cells.push({
-      label: t('ai.fields.action'),
-      Icon: Wand2,
-      value: <span className="text-ink-fg">{actionLabel}</span>
-    })
-  }
-  if (senderPriority) {
-    cells.push({
-      label: t('ai.fields.senderPriority'),
-      Icon: User,
-      value: (
-        <span className="inline-flex items-center gap-1.5 text-impt">
-          <span className="w-1.5 h-1.5 rounded-full bg-impt" />
-          {senderPriority}
-        </span>
-      )
-    })
-  }
-  if (category) {
-    cells.push({ label: t('ai.fields.category'), Icon: Tag, value: categoryLabel(category, t) })
-  }
-  if (project) cells.push({ label: t('ai.fields.project'), Icon: Briefcase, value: project })
-  if (urgencyReason) {
-    cells.push({
-      label: t('ai.fields.urgencyReason'),
-      Icon: AlertTriangle,
-      value: <span className="text-urg">{urgencyReason}</span>
-    })
-  }
+  if (actionLabel) cells.push({ label: t('ai.fields.action'), value: actionLabel })
+  if (senderPriority) cells.push({ label: t('ai.fields.senderPriority'), value: senderPriority })
+  if (category) cells.push({ label: t('ai.fields.category'), value: categoryLabel(category, t) })
+  if (project) cells.push({ label: t('ai.fields.project'), value: project })
+  if (urgencyReason) cells.push({ label: t('ai.fields.urgencyReason'), value: urgencyReason })
 
   // Total non-empty count surfaced in the header pill.
   const nonNullCount = cells.length + (summary ? 1 : 0) + (replyMarkdown ? 1 : 0)
@@ -513,133 +415,92 @@ export function AIFieldsBlock({
 
   if (status === 'none' && nonNullCount === 0) {
     return (
-      <section
-        aria-label={t('ai.fields.title')}
-        className="ai-fields flex items-center gap-2 rounded-[var(--r-card)] border border-ink-border px-4 py-1.5"
-      >
-        <Cpu size={12} strokeWidth={2} className="shrink-0 text-info" />
-        <span className="text-aux text-ink-fg-2">{t('ai.fields.empty')}</span>
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
-          {t('ai.fields.analyze')}
-        </Button>
+      <section aria-label={t('ai.fields.title')} className="-mx-3">
+        <Surface className="flex items-center gap-2 py-1 pl-3 pr-1">
+          <SparklesIcon size={14} active={false} className="shrink-0 text-ink-fg-2" />
+          <span className="text-aux text-ink-fg-2">{t('ai.fields.empty')}</span>
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
+            {t('ai.fields.analyze')}
+          </Button>
+        </Surface>
       </section>
     )
   }
 
   return (
-    <section
-      aria-label={t('ai.fields.title')}
-      // 主题 v3 C8/批 4: 卡片档圆角 rounded-lg(8) → --r-card(12)
-      className="ai-fields rounded-[var(--r-card)] border border-ink-border overflow-hidden"
-    >
-      {/* Header — icon + title · N + status chip + model name.
-          主题 v2 round 5 续: title/底部汇总栏实底 (bg-ink-2/3) 在玻璃上
-          读纯黑色块 → 半透化 + 分隔线 hairline (用户反馈)。 */}
-      <div
-        className={cn(
-          'px-4 py-1.5 flex items-center justify-between',
-          (nonNullCount > 0 || failed) && 'border-b [border-bottom-color:var(--hairline)]'
-        )}
-      >
-        <div className="flex items-center gap-2">
-          <Cpu size={12} strokeWidth={2} className="text-info" />
-          <span className={cn(titleClass, 'text-ink-fg-1')} style={{ letterSpacing: '0.06em' }}>
+    <section aria-label={t('ai.fields.title')} className="-mx-3">
+      <Surface padding="none">
+        <div className="flex items-center gap-2 px-3 pb-1.5 pt-2.5 text-aux">
+          <SparklesIcon size={14} active={false} className="shrink-0 text-ink-fg-2" />
+          <span className="shrink-0 font-medium tabular-nums text-ink-fg">
             {t('ai.fields.title')}
             {nonNullCount > 0 && ` · ${nonNullCount}`}
           </span>
           {(status === 'reviewed' || status === 'pending') && (
-            <StatusChip
-              tone={status === 'reviewed' ? 'ok' : 'pending'}
-              label={t(`ai.fields.status.${status}`)}
-            />
-          )}
-        </div>
-        {model && <div className="text-meta font-mono text-ink-fg-1">{model}</div>}
-      </div>
-
-      {failed && (
-        <div
-          className={cn(
-            'px-4 py-1.5 flex items-center gap-2',
-            nonNullCount > 0 && 'border-b border-ink-border'
-          )}
-        >
-          <AlertTriangle size={12} strokeWidth={2} className="shrink-0 text-warn" />
-          {fields.last_error ? (
-            <HoverTip
-              text={t(`ai.fields.errorReason.${aiErrorReason(fields.last_error)}`)}
-              side="bottom"
-              portal
+            <StatusText
+              icon={
+                status === 'reviewed' ? (
+                  <CircleCheckIcon active={false} />
+                ) : (
+                  <ClockIcon active={false} />
+                )
+              }
             >
-              <span tabIndex={0} className="text-aux text-ink-fg-1">
-                {t(`ai.fields.status.${status}`)}
-              </span>
-            </HoverTip>
-          ) : (
-            <span className="text-aux text-ink-fg-1">{t(`ai.fields.status.${status}`)}</span>
+              {t(`ai.fields.status.${status}`)}
+            </StatusText>
           )}
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
-            {t('ai.fields.reanalyze')}
-          </Button>
-          {fields.last_error && <CopyDetailsButton details={fields.last_error} />}
-        </div>
-      )}
-
-      {/* Summary hero — coral-tinted strip.  This is the single sentence
-          the user reads first to decide whether to open the body. */}
-      {summary && (
-        <div
-          className="aif-summary px-4 py-2 border-b border-ink-border"
-          style={{ background: 'rgb(var(--c-accent) / 0.06)' }}
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <Sparkles size={11} strokeWidth={2.25} className="text-coral" />
-            <span className={cn(labelClass, 'text-coral')} style={{ letterSpacing: '0.08em' }}>
-              {t('ai.fields.summary')}
+          {model && (
+            <span className="ml-auto min-w-0 truncate font-mono text-meta text-ink-fg-2">
+              {model}
             </span>
+          )}
+        </div>
+
+        {failed && (
+          <div className="flex items-center gap-1 pb-1.5 pl-3 pr-1">
+            {fields.last_error ? (
+              <HoverTip
+                text={t(`ai.fields.errorReason.${aiErrorReason(fields.last_error)}`)}
+                side="bottom"
+                portal
+              >
+                <StatusText tone="warn" tabIndex={0}>
+                  {t(`ai.fields.status.${status}`)}
+                </StatusText>
+              </HoverTip>
+            ) : (
+              <StatusText tone="warn">{t(`ai.fields.status.${status}`)}</StatusText>
+            )}
+            <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
+              {t('ai.fields.reanalyze')}
+            </Button>
+            {fields.last_error && <CopyDetailsButton details={fields.last_error} />}
           </div>
-          <div className="text-aux text-ink-fg leading-snug">{summary}</div>
-        </div>
-      )}
+        )}
 
-      {/* Reply Suggestion hero — accent-ringed draft card with collapse /
-          edit / copy / reply-in-app actions. */}
-      {replyMarkdown && (
-        <ReplyDraftHero markdown={replyMarkdown} internalId={internalId} onReply={onReply} />
-      )}
+        {/* 摘要是打开正文前先看的一句，紧跟标题，中间不画线。 */}
+        {summary && (
+          <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 px-3 pb-2.5 text-aux">
+            <span className="text-ink-fg-2">{t('ai.fields.summary')}</span>
+            <span className="break-words text-ink-fg">{summary}</span>
+          </div>
+        )}
 
-      {/* Secondary cells — inline 紧凑布局, label·value · pipe · label·value…
-          空间不够 flex-wrap 换行. 之前 3-col grid 把每个 cell 撑成 padded box
-          视觉太"窒息"; 新版只用一行 px-4 py-2 容器, gap-x-3 分隔 pair, items
-          内 label-value 用 gap-1.5 紧靠. whitespace-nowrap 保证 pair 不被拆散. */}
-      {/* 主题 v3 tweak (2026-07-12): 去掉本行原有的 border-t hairline —
-          上方相邻区块 (summary / reply) 各自带 border-b, 再叠 border-t 就是
-          两条线摞成的「厚边框」(owner 实机 review 点名)。 */}
-      {cells.length > 0 && (
-        <div className="px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-aux text-ink-fg-1">
-          {cells.map((cell, idx) => (
-            <Fragment key={`${cell.label}-${idx}`}>
-              {idx > 0 && (
-                <span className="text-ink-fg-3 select-none" aria-hidden>
-                  |
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                {cell.Icon && (
-                  <cell.Icon size={12} strokeWidth={2} className="text-ink-fg-3 shrink-0" />
-                )}
-                <span
-                  className={cn(labelClass, 'text-ink-fg-2')}
-                  style={{ letterSpacing: '0.08em' }}
-                >
-                  {cell.label}
-                </span>
-                {cell.value}
+        {replyMarkdown && (
+          <ReplyDraftHero markdown={replyMarkdown} internalId={internalId} onReply={onReply} />
+        )}
+
+        {cells.length > 0 && (
+          <div className={cn(SECTION, 'flex flex-wrap gap-x-5 gap-y-1 text-aux')}>
+            {cells.map((cell) => (
+              <span key={cell.label} className="inline-flex min-w-0 items-baseline gap-1.5">
+                <span className="shrink-0 text-ink-fg-2">{cell.label}</span>
+                <span className="min-w-0 break-words text-ink-fg">{cell.value}</span>
               </span>
-            </Fragment>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </Surface>
     </section>
   )
 }
