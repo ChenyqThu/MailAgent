@@ -65,6 +65,8 @@ export interface MatterDecisions {
   state: DeckState | null
   /** 按读模型的先后，最急的在前 */
   rows: { key: DecisionRowKey; decision: RowDecision }[]
+  /** 卡和派发都读过一次了，`rows` 可信 */
+  ready: boolean
   failed: boolean
   retry(): void
   openCardId: string | null
@@ -368,6 +370,7 @@ export function useMatterDecisions({
     store,
     state,
     rows,
+    ready,
     failed: queue.isError && queue.data === undefined,
     retry: queue.refetch,
     openCardId: cardOpen,

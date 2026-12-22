@@ -219,16 +219,15 @@ import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { answerDto, listData, reviewDto } from '../shared/decisions/fixtures'
 import { useFolderDraftStore } from '../../src/shared/components/settings/parts/folderDraft'
 
-/** 门控全开时的导轨格（自上而下 = 屏幕上的顺序），**手写**期望。08-27 批：对象域在前、
- *  页面域在后（两组之间有 .nav-rail-sep 分隔线）。09-02 对话域拆分：AI Chat 升对象域
- *  （跨过分隔线排到「事项」后面）、群聊拿到自己的一格（页面域末位）。09-03 资料库域：
- *  页面域末位再加一格（rail.order 9 —— 群聊 8 与运维 10 之间那个空位），共十二格。 */
+/** 门控全开时的导轨格（自上而下 = 屏幕上的顺序），**手写**期望。「AI 对话」和「日历」之间是
+ *  .nav-rail-sep 分隔线。 */
 const ALL_RAIL = [
+  '今日',
+  '任务',
   '邮件',
   'Teams',
   '事项',
   'AI 对话',
-  '今日',
   '日历',
   '通讯录',
   '团队',
@@ -256,6 +255,7 @@ function makeWrappedRouter(
   const paths = [
     '/',
     '/today',
+    '/tasks',
     '/sessions',
     '/teams',
     '/groups',
@@ -401,7 +401,7 @@ describe('nav shell 结构契约', () => {
 describe('IconRail ↔ nav registry 投影', () => {
   afterEach(() => cleanup())
 
-  test('门控全开：12 格，顺序 = 分隔线上组（Teams 在邮件下方）→ 下组（手写 + 投影两半）', async () => {
+  test('门控全开：13 格，顺序 = 分隔线上组 → 下组（手写 + 投影两半）', async () => {
     const { container } = await renderShell()
     expect(railLabels(container)).toEqual(ALL_RAIL)
     expect(railLabels(container)).toEqual(projectedRail())
@@ -418,7 +418,7 @@ describe('IconRail ↔ nav registry 投影', () => {
     gates.teams = false
     const { container } = await renderShell()
     expect(railLabels(container)).toEqual(
-      ALL_RAIL.filter((l) => l !== '事项' && l !== '通讯录' && l !== 'Teams')
+      ALL_RAIL.filter((l) => !['任务', '事项', '通讯录', 'Teams'].includes(l))
     )
   })
 
@@ -451,6 +451,7 @@ describe('IconRail ↔ nav registry 投影', () => {
       ['/', '邮件'],
       ['/teams', 'Teams'],
       ['/sessions', 'AI 对话'],
+      ['/tasks', '任务'],
       ['/admin/llm', '运维'],
       ['/admin/calendar', '日历']
     ] as const) {
@@ -493,6 +494,7 @@ describe('IconRail ↔ nav registry 投影', () => {
       'Teams',
       '事项',
       '今日',
+      '任务',
       '日历',
       '通讯录',
       '团队',
@@ -512,6 +514,7 @@ describe('IconRail ↔ nav registry 投影', () => {
       { to: '/teams' },
       { to: '/matters' },
       { to: '/today' },
+      { to: '/tasks' },
       { to: '/admin/calendar' },
       { to: '/contacts' },
       { to: '/agents' },

@@ -188,7 +188,9 @@ export interface MatterTask extends MatterItem {
 }
 
 /** `later` 是放到稍后、还没到时间的建议；没做完的超过上限时 `truncated` 为真 */
-export type MatterTaskList = Omit<MatterTasksData, 'items'> & { items: MatterTask[] }
+export type MatterTaskList = Pick<MatterTasksData, 'later' | 'truncated'> & {
+  items: MatterTask[]
+}
 
 /** 全部进行中事项的任务（任务页）。同 `resumeDispatch`，不进 `MattersApi`。 */
 export function listMatterTasks(baseUrl: string): Promise<MatterTaskList> {

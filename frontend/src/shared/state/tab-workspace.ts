@@ -89,6 +89,7 @@ export function isTabbedDomain(domain: NavDomain): domain is TabbedDomain {
 /** 存档校验用。registry 加一个域而这里漏填，typecheck 当场红。 */
 const NAV_DOMAIN_SET = {
   today: true,
+  tasks: true,
   mail: true,
   calendar: true,
   matters: true,

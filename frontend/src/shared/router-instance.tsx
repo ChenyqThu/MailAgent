@@ -475,6 +475,21 @@ const mattersRoute = createRoute({
   component: lazyRouteComponent(() => import('./components/layout/MattersLayout'), 'MattersLayout')
 })
 
+// /tasks — 所有事项里的任务。`?item=` 是一次性的打开请求，页面取走以后从地址里清掉。
+export interface TasksSearch {
+  item?: number
+}
+
+const tasksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tasks',
+  component: lazyRouteComponent(() => import('./components/tasks/TasksLayout'), 'TasksLayout'),
+  validateSearch: (search: Record<string, unknown>): TasksSearch => {
+    const id = Number(search.item)
+    return Number.isInteger(id) && id > 0 ? { item: id } : {}
+  }
+})
+
 const teamsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/teams',
@@ -677,6 +692,7 @@ export const router = createRouter({
     agentsRoute,
     reportsRoute.addChildren([reportDetailRoute]),
     mattersRoute,
+    tasksRoute,
     teamsRoute,
     searchRoute,
     browserRoute,

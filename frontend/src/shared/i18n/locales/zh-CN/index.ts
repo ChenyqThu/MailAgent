@@ -10,6 +10,7 @@ import library from './library.json'
 import matters from './matters.json'
 import search from './search.json'
 import settings from './settings.json'
+import tasks from './tasks.json'
 import teams from './teams.json'
 
 const common: typeof core &
@@ -24,7 +25,8 @@ const common: typeof core &
   typeof search &
   typeof teams &
   typeof decisions &
-  typeof assistant = {
+  typeof assistant &
+  typeof tasks = {
   ...core,
   ...email,
   ...settings,
@@ -37,7 +39,8 @@ const common: typeof core &
   ...search,
   ...teams,
   ...decisions,
-  ...assistant
+  ...assistant,
+  ...tasks
 }
 
 export default common
