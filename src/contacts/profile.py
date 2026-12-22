@@ -47,6 +47,9 @@ if TYPE_CHECKING:
 PROFILE_MIN = 50
 PROFILE_INCREMENTAL_MIN = 10
 PROFILE_REFRESH_DAYS = 30
+PROFILE_SKIP_COOLDOWN_DAYS = 7
+PROFILE_FAILED_COOLDOWN_DAYS = 3
+PROFILE_FRESH_SHARE = 5
 PROFILE_EVIDENCE_MAIL_LIMIT = 20
 PROFILE_EVIDENCE_CHAR_BUDGET = 40_000
 PROFILE_KOS_REFERENCE_CHAR_BUDGET = 3_000
@@ -790,24 +793,49 @@ async def generate_contact_profile(
 def select_profile_candidates(
     conn: sqlite3.Connection, *, now_ms: int, limit: int
 ) -> list[sqlite3.Row]:
-    """自动准入与增量判据；kind 字面量来自 taxonomy 单源。"""
-    refresh_before = now_ms - PROFILE_REFRESH_DAYS * 24 * 60 * 60 * 1000
-    return conn.execute(
+    """自动准入、冷却与名额分配；kind 字面量来自 taxonomy 单源。
+
+    没画像的人保底 1/PROFILE_FRESH_SHARE 名额，其余归已有画像的人；一方用不完的让给另一方。
+    """
+    day_ms = 24 * 60 * 60 * 1000
+    # attempted > updated 即「最近一次尝试没有产出新画像」：成功时两列写同一个时刻，
+    # 跳过后保留旧画像的人 profile_status 仍是 ok，单看 status 认不出来。
+    eligible = (
         "SELECT * FROM contact WHERE merged_into IS NULL AND hidden_at IS NULL "
-        "AND kind = ? AND mail_count >= ? AND sent_to_count >= 1 AND ("
-        "  profile_updated_at IS NULL "
-        "  OR mail_count - COALESCE(profile_mail_count, 0) >= ? "
+        "AND kind = ? AND mail_count >= ? AND sent_to_count >= 1 AND NOT ("
+        "  COALESCE(profile_attempted_at, 0) > COALESCE(profile_updated_at, 0) "
+        "  AND profile_attempted_at > CASE WHEN profile_status = 'failed' THEN ? ELSE ? END"
+        ") "
+    )
+    eligible_params = (
+        CONTACT_KIND_PERSON,
+        PROFILE_MIN,
+        now_ms - PROFILE_FAILED_COOLDOWN_DAYS * day_ms,
+        now_ms - PROFILE_SKIP_COOLDOWN_DAYS * day_ms,
+    )
+    fresh = conn.execute(
+        eligible + "AND profile_updated_at IS NULL "
+        "ORDER BY COALESCE(profile_attempted_at, 0) ASC, mail_count DESC, id ASC LIMIT ?",
+        (*eligible_params, limit),
+    ).fetchall()
+    # 新增数至少按 1 计，否则计数没涨的人得分恒为 0，画像再旧也排不上。
+    stale = conn.execute(
+        eligible + "AND profile_updated_at IS NOT NULL AND ("
+        "  mail_count - COALESCE(profile_mail_count, 0) >= ? "
         "  OR (profile_updated_at <= ? AND last_seen_at > profile_updated_at)"
-        ") ORDER BY CASE WHEN profile_updated_at IS NULL THEN 0 ELSE 1 END, "
-        "COALESCE(profile_mail_count, 0) ASC, mail_count DESC, id ASC LIMIT ?",
+        ") ORDER BY MAX(mail_count - COALESCE(profile_mail_count, 0), 1) "
+        "* (? - profile_updated_at) DESC, id ASC LIMIT ?",
         (
-            CONTACT_KIND_PERSON,
-            PROFILE_MIN,
+            *eligible_params,
             PROFILE_INCREMENTAL_MIN,
-            refresh_before,
+            now_ms - PROFILE_REFRESH_DAYS * day_ms,
+            now_ms,
             limit,
         ),
     ).fetchall()
+    fresh_slots = max(-(-limit // PROFILE_FRESH_SHARE), limit - len(stale))
+    picked = fresh[:fresh_slots]
+    return picked + stale[: limit - len(picked)]
 
 
 def clear_stale_running(conn: sqlite3.Connection, *, round_started_ms: int) -> int:

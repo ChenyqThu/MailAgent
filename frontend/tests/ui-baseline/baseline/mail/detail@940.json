@@ -10,11 +10,10 @@
     "tab「其他」"
   ],
   "邮件": [
-    "button「一键翻译此邮件为中文」 快捷键 ⌥T",
     "button「〈人名〉」",
     "button「更多属性 · 3」",
     "button「〈事项行〉」",
-    "button「折叠」",
+    "button「展开」",
     "button「编辑」",
     "button「复制」",
     "button「更多」",
