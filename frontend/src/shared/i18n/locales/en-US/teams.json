@@ -62,6 +62,7 @@
       "failedTitle": "Teams re-authentication failed"
     },
     "search": {
+      "clear": "Clear",
       "placeholder": "Search local Teams messages…",
       "searching": "Searching…",
       "resultCount": "{count, plural, one {# local match} other {# local matches}}",

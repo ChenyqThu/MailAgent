@@ -42,7 +42,7 @@ export function TeamsSearchInput({
           type="button"
           variant="ghost"
           size="sm"
-          aria-label={t('common.clear')}
+          aria-label={t('teams.search.clear')}
           onClick={() => onValueChange('')}
           className="absolute inset-y-0 right-1 my-auto size-6 px-0 text-ink-fg-2 [&_svg]:size-3.5"
         >

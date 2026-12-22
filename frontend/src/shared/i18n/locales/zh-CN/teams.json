@@ -62,6 +62,7 @@
       "failedTitle": "Teams 重新授权失败"
     },
     "search": {
+      "clear": "清空",
       "placeholder": "搜索本地 Teams 消息…",
       "searching": "正在搜索…",
       "resultCount": "{count} 条本地结果",

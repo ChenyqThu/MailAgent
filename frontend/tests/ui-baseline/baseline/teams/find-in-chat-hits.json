@@ -43,6 +43,7 @@
   ],
   "页面": [
     "searchbox「搜索本会话消息…」",
+    "button「清空」",
     "checkbox「含云端历史」",
     "button「关闭会话搜索」",
     "button「〈人名行〉」",

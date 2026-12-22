@@ -35,6 +35,15 @@ describe('ListRow 打开', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '排期确认' }))
   })
 
+  test('点头像时不要求画键盘焦点框；按钮已有焦点就不再抢一次', () => {
+    render(<ListRow title="排期确认" leading={<span data-testid="avatar" />} onOpen={() => {}} />)
+    const button = screen.getByRole('button', { name: '排期确认' })
+    const focus = vi.spyOn(button, 'focus')
+    fireEvent.click(screen.getByTestId('avatar'))
+    fireEvent.click(button)
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true, focusVisible: false }]])
+  })
+
   test('能读到 ⇧ 和 ⌘，列表据此做范围选择', () => {
     const seen: boolean[][] = []
     render(<ListRow title="排期确认" onOpen={(e) => seen.push([e.shiftKey, e.metaKey])} />)

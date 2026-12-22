@@ -138,7 +138,10 @@ export const ListRow = forwardRef<HTMLButtonElement, ListRowProps>(function List
         ((event) => {
           if (hitsControl(event)) return
           // 点在头像、留白上时按钮拿不到焦点，方向键会不知道从哪一行开始。
-          buttonRef.current?.focus({ preventScroll: true })
+          // 新版 Chrome 把脚本给的焦点当成键盘焦点，会画出焦点框。TS 的类型还没有 focusVisible。
+          if (document.activeElement !== buttonRef.current) {
+            buttonRef.current?.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
+          }
           onOpen(event)
         })
       }

@@ -5,7 +5,8 @@
     "button「暂停同步」",
     "searchbox「搜索本地 Teams 消息…」",
     "button「〈人名行〉」",
-    "button「〈会话行〉」"
+    "button「〈会话行〉」",
+    "button「〈日程行〉」"
   ],
   "Teams / 会话筛选": [
     "tab「全部」",

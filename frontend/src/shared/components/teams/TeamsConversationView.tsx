@@ -1575,7 +1575,11 @@ function TeamsConversationViewInner({
           {/* Virtualized Message Stream */}
           <div
             ref={streamContainerRef}
-            className={cn('relative min-h-0 flex-1', isDrawer && 'min-h-[240px]')}
+            // 列表的高度取自这一层，所以侧窗里要给定值：外层限高就伸缩填满，不限高就是 380。
+            className={cn(
+              'relative',
+              isDrawer ? 'h-[380px] min-h-[240px] shrink grow' : 'min-h-0 flex-1'
+            )}
             onWheel={() => {
               userInteractedScrollRef.current = true
             }}
