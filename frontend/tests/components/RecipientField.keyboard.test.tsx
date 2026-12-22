@@ -83,6 +83,15 @@ describe('RecipientField — keyboard chip navigation', () => {
     expect(onChange).toHaveBeenCalledWith(['a@x.com'])
   })
 
+  test('输入法组词时的退格和 ← 不选中芯片', () => {
+    const { onChange, input } = setup({ values: ['a@x.com', 'b@x.com'] })
+    fireEvent.focus(input)
+    fireEvent.keyDown(input, { key: 'Backspace', isComposing: true, keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'ArrowLeft', isComposing: true, keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'Backspace' }) // 此时才选中最后一个
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   test('←/→ move the selection and Delete removes the highlighted chip', () => {
     const { onChange, input } = setup({ values: ['a@x.com', 'b@x.com', 'c@x.com'] })
     fireEvent.focus(input)
@@ -165,6 +174,22 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
     expect(chipOf('a@x.com')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test('输入法组词时的回车和 Esc 不结束芯片编辑', async () => {
+    const { onChange } = setup({ values: ['a@x.com'] })
+    fireEvent.click(chipOf('a@x.com'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByText('编辑'))
+    const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
+    fireEvent.change(editInput, { target: { value: 'alan@x.com' } })
+    fireEvent.keyDown(editInput, { key: 'Enter', isComposing: true, keyCode: 229 })
+    fireEvent.keyDown(editInput, { key: 'Escape', isComposing: true, keyCode: 229 })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('编辑 a@x.com')).toBe(editInput)
+
+    fireEvent.keyDown(editInput, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith(['alan@x.com'])
   })
 
   test('chip edit trims wrapping punctuation before committing', async () => {

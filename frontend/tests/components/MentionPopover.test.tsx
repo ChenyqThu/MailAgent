@@ -184,6 +184,27 @@ describe('MentionPopover — search', () => {
     expect(onSelect).toHaveBeenCalledWith(hit1)
   })
 
+  test('输入法组词时的回车不选中邮件，Esc 不关弹层', async () => {
+    const hit1 = fakeHit({ internal_id: 1, subject: 'first' })
+    const hit2 = fakeHit({ internal_id: 2, subject: 'second' })
+    mockEmailSearch.mockResolvedValue({
+      items: [hit1, hit2],
+      total_indexed: 2
+    } as unknown as SearchResult)
+    const { onSelect, onClose } = renderPopover({ open: true })
+    const input = screen.getByLabelText(i18n.t('chat.mention.searchAria'))
+    fireEvent.change(input, { target: { value: 'x' } })
+    await waitFor(() => expect(screen.getByText('first')).toBeTruthy())
+    for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+      fireEvent.keyDown(input, { key, isComposing: true, keyCode: 229 })
+    }
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledWith(hit1)
+  })
+
   test('empty result set surfaces the noResults copy', async () => {
     mockEmailSearch.mockResolvedValue({ items: [], total_indexed: 0 } as unknown as SearchResult)
     renderPopover({ open: true })

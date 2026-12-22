@@ -9,7 +9,7 @@
 //      就会被 blur 当成用户手填值 PUT 回 DB，把一个猜测变成事实。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -147,6 +147,26 @@ describe('ProviderModelsPanel × 读取失败与非法输入', () => {
     fireEvent.keyDown(ctx, { key: 'Escape' })
     expect(ctx.value).toBe('131072')
     expect(screen.queryByText('settings.providers.models.invalidNumber')).toBeNull()
+  })
+
+  test('输入法组词时的回车不添加模型，Esc 不还原数字', async () => {
+    mount([row({ id: 'm1', contextWindow: 131072 })])
+    const manual = screen.getByLabelText('settings.providers.models.manualAria')
+    fireEvent.change(manual, { target: { value: 'my-model' } })
+    fireEvent.keyDown(manual, { key: 'Enter', isComposing: true, keyCode: 229 })
+    // 添加要先等未提交的删除，不是同步发出的。
+    await act(async () => {})
+    expect(upsert).not.toHaveBeenCalled()
+
+    const ctx = screen.getByLabelText(
+      'settings.providers.models.contextWindowAria'
+    ) as HTMLInputElement
+    fireEvent.change(ctx, { target: { value: '4096' } })
+    fireEvent.keyDown(ctx, { key: 'Escape', isComposing: true, keyCode: 229 })
+    expect(ctx.value).toBe('4096')
+
+    fireEvent.keyDown(manual, { key: 'Enter' })
+    await waitFor(() => expect(upsert).toHaveBeenCalledTimes(1))
   })
 
   test('合法整数照常保存', () => {
