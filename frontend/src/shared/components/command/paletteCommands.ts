@@ -1,6 +1,6 @@
 // ⌘K 命令：页面登记入口、匹配规则，以及与页面无关的全局命令。
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -108,6 +108,11 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const { agents } = useReportConfig()
   const customAgentsEnabled = useCustomAgentsEnabled()
   const { start: runAgent } = useRunAgent()
+  // start 每次渲染都是新函数，直接当依赖会让整份命令表跟着重建。
+  const runAgentRef = useRef(runAgent)
+  useEffect(() => {
+    runAgentRef.current = runAgent
+  })
   const openCommands = useOpenObjectCommands()
   const registrations = useCommandContext((s) => s.registrations)
 
@@ -136,7 +141,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
             keywords: ['run now agent', '运行'],
             icon: Play,
             enabled: canRunNow(agent) && !registered.has(`agentRun:${agent.id}`),
-            run: () => runAgent(agent)
+            run: () => runAgentRef.current(agent)
           },
           {
             id: `agentSettings:${agent.id}`,
@@ -151,7 +156,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         ]
       })
     ]
-  }, [t, agents, customAgentsEnabled, navigate, registrations, runAgent])
+  }, [t, agents, customAgentsEnabled, navigate, registrations])
 
   return useMemo(
     () => [
