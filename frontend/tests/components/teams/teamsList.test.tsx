@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
@@ -58,9 +58,10 @@ const page = (items: unknown[], next: string | null = null): unknown => ({
   next_cursor: next
 })
 
-function mount(node = <TeamsConversationList />): void {
+function mount(node = <TeamsConversationList />): QueryClient {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>)
+  return qc
 }
 
 const pickType = async (name: string): Promise<void> => {
@@ -133,6 +134,18 @@ describe('筛选', () => {
     expect(await screen.findByText('暂无 Teams 会话')).toBeTruthy()
     expect(useTeamsWorkspace.getState()).toMatchObject({ filter: 'all', chatType: null })
   })
+})
+
+test('会话页改列表缓存里的一条，列表马上跟着变', async () => {
+  const qc = mount()
+  await screen.findByText('Release room')
+  act(() => {
+    qc.setQueriesData<{ items: { displayName: string }[] }>(
+      { queryKey: ['teams', 'conversations'] },
+      (old) => old?.items && { ...old, items: [{ ...old.items[0]!, displayName: 'Renamed room' }] }
+    )
+  })
+  expect(await screen.findByText('Renamed room')).toBeTruthy()
 })
 
 describe('搜索', () => {

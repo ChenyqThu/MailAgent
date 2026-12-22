@@ -63,15 +63,16 @@ const CHAT_TYPES: readonly TeamsChatTypeFilter[] = ['oneOnOne', 'group', 'channe
 /**
  * 接口一次只收一个筛选值。状态和类型都选了时，按状态取完每一页，再在这里按类型挑：
  * 只取第一页会漏掉排在后面的会话。
+ * 返回值要带 items：TeamsConversationView 标已读时按这个形状直接改缓存。
  */
 async function listFiltered(
   api: TeamsApi,
   status: TeamsStatusFilter,
   chatType: TeamsChatTypeFilter | null
-): Promise<TeamsConversationSummaryDto[]> {
+): Promise<{ items: TeamsConversationSummaryDto[] }> {
   if (status === 'all' || chatType === null) {
     const filter = status === 'all' ? (chatType ?? 'all') : status
-    return (await api.listConversations({ filter, limit: 100 })).items
+    return api.listConversations({ filter, limit: 100 })
   }
   const items: TeamsConversationSummaryDto[] = []
   let cursor: string | undefined
@@ -80,7 +81,7 @@ async function listFiltered(
     items.push(...page.items.filter((conv) => conv.chatType === chatType))
     cursor = page.next_cursor ?? undefined
   } while (cursor !== undefined)
-  return items
+  return { items }
 }
 
 const HEADER_BUTTON = 'w-7 px-0 text-ink-fg-2'
@@ -369,7 +370,7 @@ export function TeamsConversationList(): React.ReactElement {
     [selectConversation, t]
   )
 
-  const items = useMemo(() => convsQ.data ?? [], [convsQ.data])
+  const items = useMemo(() => convsQ.data?.items ?? [], [convsQ.data?.items])
   const rowSignature = items
     .map((c) => `${c.conversationId}:${c.lastMessageAtMs ?? 0}:${c.openAttentionCount}`)
     .join('|')
