@@ -135,7 +135,7 @@ describe('干系人卡版式', () => {
     expect(role.className).not.toContain('rounded-full')
   })
 
-  test('🔴 等待态只有两个信号：琥珀点 + 卡片边框底色（无 badge、无头像 ring、无内层盒）', () => {
+  test('🔴 等待态只有两个信号：琥珀点 + 卡片底色（无 badge、无头像 ring、无内层盒）', () => {
     const container = renderPanel([stakeholder({ is_waiting_on: true })])
     // 文案挪进 tooltip：静止时页面上不该出现「等待中」这类常驻 badge 文字。
     expect(screen.queryByText('等待中')).toBeNull()
@@ -143,7 +143,7 @@ describe('干系人卡版式', () => {
     // 卡片本体带 warn 边框；内层不再套第二层 warn 底色盒。
     const card = container.querySelector('article')!
     expect(card.querySelector('[class*="ring-2"]')).toBeNull()
-    expect(card.className).toContain('border-warn/20')
+    expect(card.className).toContain('bg-warn/[0.05]')
     // 卡里唯一带 warn 底色的东西是那颗 1.5×1.5 的点 —— 不许再冒出第二层底色盒。
     expect([...card.querySelectorAll('[class*="bg-warn"]')].map((el) => el.className)).toEqual([
       expect.stringContaining('h-1.5')

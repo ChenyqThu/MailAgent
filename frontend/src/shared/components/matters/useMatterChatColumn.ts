@@ -65,6 +65,16 @@ export function useMatterChatColumn(): MatterChatPlacement | undefined {
     programmatic.current = false
   }, [shown, panelOpen, wide])
 
+  // 换事项时由对话栏自己跟过去，但它是第一次打开才加载的：加载完之前换了事项，请求还没被它
+  // 取走，要在这里改成现在这一件，否则它一直带着前一件。
+  const tabTargetId = matterTab?.targetId ?? null
+  useEffect(() => {
+    const { visible, matterTarget, pendingPrompt, pendingTabSession } = useAIChatPanel.getState()
+    const { matterTab: tab } = latest.current
+    if (!tab || !visible || pendingPrompt !== null || pendingTabSession === null) return
+    if (matterTarget?.id !== tab.targetId) openDockForTab(tab)
+  }, [tabTargetId])
+
   useEffect(
     () =>
       useAIChatPanel.subscribe((state, previous) => {

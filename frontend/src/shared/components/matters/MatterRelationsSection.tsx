@@ -45,11 +45,11 @@ const RELATION_NOTE_MAX = 200
 
 /** 关系类型的语气色 —— 与设计 §2.9 的 REL_TYPE Pip 对应，只用 v3 token。 */
 const RELATION_TONE: Record<MatterRelationType, string> = {
-  related_to: 'bg-ink-4 text-ink-fg-2',
-  depends_on: 'bg-warn/10 text-warn',
-  blocks: 'bg-fail/10 text-fail',
-  follow_up_of: 'bg-ai/10 text-ai',
-  supersedes: 'bg-ok/10 text-ok'
+  related_to: 'text-ink-fg-2',
+  depends_on: 'text-warn',
+  blocks: 'text-fail',
+  follow_up_of: 'text-ai',
+  supersedes: 'text-ok'
 }
 
 function relationNote(relation: MatterRelation): string | null {
@@ -125,7 +125,7 @@ export function MatterRelationsSection({
           <button
             type="button"
             onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
+            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2.5 py-1.5 text-aux text-ink-fg-1 hover:bg-ink-3"
           >
             <Plus size={13} />
             {t('matters.relations.add')}
@@ -146,14 +146,9 @@ export function MatterRelationsSection({
             return (
               <article
                 key={relation.id}
-                className="flex items-start gap-2.5 rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-3"
+                className="flex items-start gap-2.5 rounded-[var(--r-card)] bg-[var(--surface-card)] p-3"
               >
-                <span
-                  className={cn(
-                    'shrink-0 rounded-full px-2 py-1 text-meta',
-                    RELATION_TONE[type]
-                  )}
-                >
+                <span className={cn('shrink-0 text-meta leading-6', RELATION_TONE[type])}>
                   {t(
                     outgoing
                       ? `matters.relations.types.${type}`

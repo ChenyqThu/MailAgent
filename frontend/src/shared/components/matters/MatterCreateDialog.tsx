@@ -490,7 +490,7 @@ export function MatterCreateDialog({
            视口 —— 按钮既看不见也点不到（0812 dogfood 实测）。范式同 MatterGlobalAgentModal。 */
         className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-ink-border px-5 py-4">
+        <header className="flex shrink-0 items-center justify-between border-b border-[var(--hairline)] px-5 py-4">
           {/* 设计 create.jsx:47 `ModalHead icon="briefcase"` —— 实现此前弹窗头无 icon。 */}
           <h2
             id="matter-create-title"
@@ -527,7 +527,7 @@ export function MatterCreateDialog({
             <p className="text-aux text-ink-fg-2">{prefilled}</p>
           ) : null}
           {source ? (
-            <div className="space-y-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-3">
+            <div className="space-y-3 rounded-[var(--r-card)] bg-[var(--surface-card)] px-3 py-3">
               <div className="flex gap-3">
                 <Mail size={15} className="mt-0.5 shrink-0 text-coral" />
                 <div className="min-w-0 flex-1">
@@ -543,7 +543,7 @@ export function MatterCreateDialog({
                   </div>
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-3 border-t border-ink-border/70 pt-3">
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-3">
                 <p className="text-aux leading-5 text-ink-fg-3">
                   {t('matters.create.research.helper')}
                 </p>
@@ -635,7 +635,7 @@ export function MatterCreateDialog({
                     {suggestedResources.map((resource) => (
                       <div
                         key={resource.external_key}
-                        className="flex items-start justify-between gap-3 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-2"
+                        className="flex items-start justify-between gap-3 rounded-[var(--r-ctl)] bg-[var(--surface-card)] px-2.5 py-2"
                       >
                         <div className="min-w-0">
                           <div className="truncate text-aux text-ink-fg">{resource.title}</div>
@@ -670,7 +670,7 @@ export function MatterCreateDialog({
                     {suggestedStakeholders.map((stakeholder) => (
                       <span
                         key={stakeholder.email}
-                        className="inline-flex max-w-full items-center gap-1 rounded-full border border-ink-border bg-ink-1 py-1 pl-2.5 pr-1 text-meta text-ink-fg-2"
+                        className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--surface-card)] py-1 pl-2.5 pr-1 text-meta text-ink-fg-2"
                       >
                         <span className="truncate">
                           {stakeholder.display_name
@@ -867,7 +867,7 @@ export function MatterCreateDialog({
                 {effectiveDuplicateCandidates.map((candidate) => (
                   <article
                     key={candidate.matter.public_id}
-                    className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-1/70 p-3"
+                    className="rounded-[var(--r-ctl)] bg-[var(--surface-card)] p-3"
                   >
                     <div className="flex items-start gap-3">
                       <div className="min-w-0 flex-1">
@@ -922,7 +922,7 @@ export function MatterCreateDialog({
             </section>
           ) : null}
         </div>
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-ink-border px-5 py-4">
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--hairline)] px-5 py-4">
           <button
             type="button"
             onClick={onClose}

@@ -534,7 +534,8 @@ export function MatterWaitingBar({
           type="button"
           disabled={saving}
           onClick={() => setEditing(true)}
-          className={MATTER_FACT_CLASS}
+          // 外层按内容定宽，这里再限成 100% 会因为左右负边距少算一截，短名字也被截断。
+          className={cn(MATTER_FACT_CLASS, 'max-w-none')}
         >
           <span className={MATTER_FACT_LABEL_CLASS}>{t('matters.page.waiting')}</span>
           <span className="max-w-72 truncate">{label}</span>

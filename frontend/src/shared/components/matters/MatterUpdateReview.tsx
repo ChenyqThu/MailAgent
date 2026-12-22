@@ -226,7 +226,7 @@ export function MatterUpdateReview({
         aria-label={t('matters.review.title')}
         className="flex max-h-[88vh] w-full max-w-[720px] flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
-        <header className="flex items-start gap-3 border-b border-ink-border px-5 py-4">
+        <header className="flex items-start gap-3 border-b border-[var(--hairline)] px-5 py-4">
           <span className="grid size-8 place-items-center rounded-lg bg-ai/12 text-ai">
             <Sparkles size={16} />
           </span>
@@ -285,7 +285,7 @@ export function MatterUpdateReview({
               className="mt-2 w-full rounded-[var(--r-ctl)] border border-ai/40 bg-ink-2 p-3 text-body outline-none"
             />
           ) : (
-            <div className="mt-2 rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-4 text-body leading-6">
+            <div className="mt-2 rounded-[var(--r-card)] bg-[var(--surface-card)] p-4 text-body leading-6">
               {summary}
             </div>
           )}
@@ -421,7 +421,7 @@ export function MatterUpdateReview({
           </div>
         ) : null}
 
-        <footer className="flex items-center gap-2 border-t border-ink-border bg-ink-2 px-5 py-3">
+        <footer className="flex items-center gap-2 border-t border-[var(--hairline)] px-5 py-3">
           <Shield size={13} className="text-ink-fg-3" />
           <span className={cn('min-w-0 flex-1 text-ink-fg-2', metaCls)}>
             {edited ? t('matters.review.editedArchive') : t('matters.review.rejectArchive')}
@@ -447,7 +447,7 @@ export function MatterUpdateReview({
               type="button"
               disabled={!canAccept}
               onClick={accept}
-              className="rounded-lg bg-ai px-3 py-2 text-aux font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-ai px-3 py-2 text-aux font-medium text-accent-fg disabled:opacity-50"
             >
               {acceptLabel}
             </button>
@@ -491,7 +491,7 @@ function ChangeRow({
 
   return (
     <article
-      className={`rounded-lg border border-ink-border bg-ink-2 p-3 ${selected ? '' : 'opacity-60'}`}
+      className={`rounded-[var(--r-card)] bg-[var(--surface-card)] p-3 ${selected ? '' : 'opacity-60'}`}
     >
       <div className="flex items-start gap-2">
         <input
@@ -549,7 +549,7 @@ function ChangeRow({
                 <textarea
                   value={String(change.after ?? '')}
                   onChange={(event) => onChange({ ...change, after: event.target.value })}
-                  className="min-h-[6rem] w-full rounded border border-ai/35 bg-ink-1 p-2"
+                  className="min-h-[6rem] w-full rounded border border-ai/35 bg-ink-2 p-2"
                 />
               ) : (
                 <p className="whitespace-pre-wrap rounded bg-ai/10 p-2 text-ai">
@@ -578,7 +578,7 @@ function ChangeRow({
             <textarea
               value={change.text ?? ''}
               onChange={(event) => onChange({ ...change, text: event.target.value })}
-              className="mt-2 w-full rounded border border-ai/35 bg-ink-1 p-2"
+              className="mt-2 w-full rounded border border-ai/35 bg-ink-2 p-2"
             />
           ) : (
             <p className="mt-2 text-body">{change.text}</p>
@@ -870,7 +870,7 @@ function FieldEditor({
       }
       onChange={(event) => onChange(event.target.value)}
       aria-label={enumLabel(t, 'matters.eventField', field, { onUnknown: 'generic' }).text}
-      className="min-w-0 rounded border border-ai/35 bg-ink-1 px-2 py-1"
+      className="min-w-0 rounded border border-ai/35 bg-ink-2 px-2 py-1"
     />
   )
 }

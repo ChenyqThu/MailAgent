@@ -135,7 +135,7 @@ export function MatterStakeholdersPanel({
           <button
             type="button"
             onClick={() => setEditor('new')}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
+            className="-ml-2.5 inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2.5 py-1.5 text-aux text-ink-fg-1 hover:bg-ink-3"
           >
             <Plus size={13} />
             {t('matters.context.addStakeholder')}
@@ -178,7 +178,7 @@ export function MatterStakeholdersPanel({
                   </p>
                 ) : null}
                 {/* 底栏：左「最近联系」，右 hover 出的操作组。`mt-auto` 把它顶到卡底 ⇒ 同行等高。 */}
-                <footer className="mt-auto flex h-6 items-center justify-between gap-2 border-t border-ink-border pt-2">
+                <footer className="mt-auto flex h-6 items-center justify-between gap-2 border-t border-[var(--hairline)] pt-2">
                   <span className="min-w-0 truncate">
                     <StakeholderLastContact
                       stakeholder={stakeholder}
@@ -243,7 +243,7 @@ export function MatterResourcesPanel({
       {pinned.length > 0 ? (
         <section>
           <SectionHeader title={t('matters.context.pinnedResources')} count={pinned.length} />
-          <div className="overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-2">
+          <div className="overflow-hidden rounded-[var(--r-card)] bg-[var(--surface-card)]">
             {pinned.map((item) => (
               <ResourceRow
                 key={item.link.id}
@@ -274,7 +274,7 @@ export function MatterResourcesPanel({
             <button
               type="button"
               onClick={() => setLinkTab('mail')}
-              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
+              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2.5 py-1.5 text-aux text-ink-fg-1 hover:bg-ink-3"
             >
               <Plus size={13} />
               {t('matters.linkResource.open')}
@@ -296,13 +296,13 @@ export function MatterResourcesPanel({
             onRetry={loadFailure.retry}
           />
         ) : resources.length > 0 ? (
-          <div className="overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-2">
+          <div className="overflow-hidden rounded-[var(--r-card)] bg-[var(--surface-card)]">
             {groups.map((group) => {
               if (group.items.length === 0) return null
               const open = collapsed[group.key] !== true
               return (
-                <div key={group.key} className="border-b border-ink-border last:border-b-0">
-                  <div className="flex items-center bg-ink-3/70 pr-2">
+                <div key={group.key} className="border-b border-[var(--hairline)] last:border-b-0">
+                  <div className="flex items-center pr-2">
                     <button
                       type="button"
                       aria-expanded={open}
@@ -352,7 +352,7 @@ export function MatterResourcesPanel({
               <button
                 type="button"
                 onClick={() => setLinkTab('mail')}
-                className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
+                className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2.5 py-1.5 text-aux text-ink-fg-1 hover:bg-ink-3"
               >
                 <Plus size={13} />
                 {t('matters.linkResource.open')}
@@ -394,8 +394,8 @@ export function MatterContextScope({
   return (
     <section>
       <SectionHeader title={t('matters.context.injectionTitle')} />
-      <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-4">
-        <div className="flex flex-wrap gap-2">
+      <div className="rounded-[var(--r-card)] bg-[var(--surface-card)] p-4">
+        <div className="flex flex-wrap gap-x-3 gap-y-2">
           {/* 五枚 chip 的图标按设计原型逐位对应（target / listcheck / users / pin / history）。
                 原先是裸标签, 一个 icon 都没有 —— 设计 §7.6「icon 全部对照原型替换」。 */}
           <Pip>
@@ -612,7 +612,7 @@ function ResourceRow({
 
   return (
     <div
-      className={`border-t border-ink-border px-4 py-3 first:border-t-0 ${suggested ? 'bg-ai/[0.06]' : ''}`}
+      className={`border-t border-[var(--hairline)] px-4 py-3 first:border-t-0 ${suggested ? 'bg-ai/[0.06]' : ''}`}
     >
       <div className="flex items-center gap-3">
         <button
@@ -621,7 +621,7 @@ function ResourceRow({
           className="flex min-w-0 flex-1 items-center gap-3 text-left hover:opacity-80"
         >
           <span
-            className={`grid size-7 shrink-0 place-items-center rounded ${suggested ? 'bg-ai/15 text-ai' : 'bg-ink-4 text-ink-fg-2'}`}
+            className={`grid size-7 shrink-0 place-items-center ${suggested ? 'text-ai' : 'text-ink-fg-2'}`}
           >
             <Icon size={13} />
           </span>
@@ -722,17 +722,13 @@ function Pip({
   tone?: 'neutral' | 'warn' | 'ok' | 'fail' | 'ai'
 }): React.ReactElement {
   const tones = {
-    neutral: 'bg-ink-4 text-ink-fg-2',
-    warn: 'bg-warn/10 text-warn',
-    ok: 'bg-ok/10 text-ok',
-    fail: 'bg-fail/10 text-fail',
-    ai: 'bg-ai/10 text-ai'
+    neutral: 'text-ink-fg-2',
+    warn: 'text-warn',
+    ok: 'text-ok',
+    fail: 'text-fail',
+    ai: 'text-ai'
   }
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-meta ${tones[tone]}`}
-    >
-      {children}
-    </span>
+    <span className={`inline-flex items-center gap-1 text-meta ${tones[tone]}`}>{children}</span>
   )
 }

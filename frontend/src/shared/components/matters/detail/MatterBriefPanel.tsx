@@ -174,7 +174,8 @@ export function MatterBriefPanel({
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
+            className="-ml-2.5"
             onClick={() => {
               setFocusOnEdit(true)
               setProseEditing(true)

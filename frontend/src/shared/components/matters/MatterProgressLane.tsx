@@ -275,7 +275,7 @@ export function MatterProgressLane({
       ) : null}
 
       {/* 操作日志脚注（设计 progress.jsx:192-198）：计数说的是**全部事件**，与弹窗内容一致。 */}
-      <div className="mt-3 flex items-center gap-2 border-t border-ink-border-soft pt-2.5">
+      <div className="mt-3 flex items-center gap-2 border-t border-[var(--hairline)] pt-2.5">
         <History size={12} className="shrink-0 text-ink-fg-3" />
         <span className="min-w-0 flex-1 text-meta text-ink-fg-3">
           {t(
@@ -381,7 +381,7 @@ function ProgressRow({
               · {t('matters.eventActor.mcp', { name: mcpActor })}
             </span>
           ) : entry.actor_kind === 'agent' ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-ai/10 px-1.5 py-0.5 text-micro text-ai">
+            <span className="inline-flex items-center gap-1 text-micro text-ai">
               <Sparkles size={9} />
               {t('matters.timeline.agent')}
             </span>
@@ -629,7 +629,7 @@ function ProgressComposer({
       data-testid="matter-progress-composer"
       // 🔴 `relative z-[1]`：行内编辑时这张卡长在时间轴里，而贯穿竖线是 absolute（定位元素
       // 恒画在普通块的背景之上）—— 不抬层的话那条线会从卡片正文里穿过去。
-      className="relative z-[1] my-1.5 space-y-2 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-1 p-2.5"
+      className="relative z-[1] my-1.5 space-y-2 rounded-[var(--r-card)] bg-[var(--surface-card)] p-2.5"
     >
       {/* kind picker：五档一行。图标 + 名字一起出 —— 色/形就是这条进展在时间轴上的样子，
           选的时候先看见它，读的时候才对得上。 */}

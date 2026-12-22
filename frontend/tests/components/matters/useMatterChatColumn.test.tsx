@@ -141,6 +141,17 @@ describe('事项页的对话栏', () => {
     expect(visible()).toBe(false)
   })
 
+  test('对话栏还没加载好就换了事项：等它好了带的是现在这件', () => {
+    openMatterPage()
+    registerMatterIdentity(43, 'MAT-0043')
+    act(() => void useTabWorkspace.getState().openTab('matter', 43, 'Hiring'))
+    expect(useAIChatPanel.getState().matterTarget).toEqual({
+      id: 43,
+      publicId: 'MAT-0043',
+      title: 'Hiring'
+    })
+  })
+
   test('窗口拉窄时收起，拉宽再回来', () => {
     openMatterPage()
     resize(1100)
