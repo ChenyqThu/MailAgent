@@ -262,6 +262,7 @@ export function TeamsAiSidebar({
     unreadAfterId
   ])
 
+  // query-pending-ok: 读取中整块不显示，也不写「没有」；读完有内容或失败才出现
   const attentionQ = useQuery({
     queryKey: ['teams', 'attention', conversationId],
     queryFn: () => api.listAttention({ state: 'open', conversationId, limit: 20 }),
@@ -359,7 +360,8 @@ export function TeamsAiSidebar({
     }
   })
 
-  // 发送队列由会话页读取和刷新，这里不自己读，只看它读完没有、有没有失败。
+  // 发送队列由会话页读取和刷新，这里不自己读，只看它有没有失败。
+  // query-pending-ok: 读取中整块不显示，也不写「没有」；读完有内容或失败才出现
   const outboundQ = useQuery({
     queryKey: ['teams', 'outbound', conversationId],
     queryFn: () => api.listOutbound(conversationId, { limit: 50 }),
