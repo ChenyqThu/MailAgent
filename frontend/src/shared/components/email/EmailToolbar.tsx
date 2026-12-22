@@ -1087,7 +1087,7 @@ export function EmailToolbar({
           blockedReason={onPrev ? t('toolbar.nextBlocked') : undefined}
           onClick={onNext}
         />
-        {/* assistant-modal — 工具栏 AI 按钮已退役（入口 = 正文右下 FAB + ⌘J）。 */}
+        {/* assistant-modal — 工具栏 AI 按钮已退役（入口 = 顶栏「问 AI」+ ⌘J）。 */}
       </div>
 
       <ResyncConfirmDialog

@@ -44,7 +44,6 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 vi.mock('@shared/assistant/modal/AssistantChatDock', () => ({ AssistantChatDock: () => null }))
-vi.mock('@shared/assistant/modal/ChatModalFab', () => ({ ChatModalFab: () => null }))
 vi.mock('@shared/components/calendar/CalendarPage', () => ({ CalendarPage: () => null }))
 // 真抽屉开着时自己接 ↩（编辑）：这里同样登记，看布局层会不会抢先吃掉。
 vi.mock('@shared/components/calendar/EventDetailDrawer', async () => {

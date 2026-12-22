@@ -90,7 +90,6 @@ import { CALENDAR_VIEWS } from '@shared/router-instance'
 
 import { PageFrame } from './PageFrame'
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
-import { ChatModalFab } from '@shared/assistant/modal/ChatModalFab'
 
 // Lane D — 视图切换 cue: fade + x:±16 方向位移 (subtle, 非 parallax).
 // 方向按 CALENDAR_VIEWS 索引差符号推导: 前进 (索引增大) dir=+1 (新视图从右
@@ -616,7 +615,6 @@ export function CalendarLayout(): React.ReactElement {
   )
 
   return (
-    <>
       <PageFrame
         labelKey="nav.calendar"
         mainClassName="flex-1 min-w-0 flex flex-col overflow-hidden"
@@ -834,7 +832,5 @@ export function CalendarLayout(): React.ReactElement {
         }}
       />
     </PageFrame>
-    <ChatModalFab />
-    </>
   )
 }

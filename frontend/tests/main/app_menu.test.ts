@@ -59,7 +59,10 @@ const STATE: MenuState = {
   hasClosedTab: false,
   canUndo: false,
   listShown: true,
-  listToggleable: true
+  listToggleable: true,
+  railShown: true,
+  canBack: false,
+  canForward: false
 }
 
 const MODEL: MenuModel = {
@@ -130,11 +133,22 @@ describe('menu template', () => {
     expect(Object.keys(MENU_ACTION_HANDLERS).filter((action) => !sent.includes(action))).toEqual([])
   })
 
-  it('leaves unimplemented actions out', () => {
-    const template = buildMenuTemplate(MODEL, vi.fn())
-    for (const id of ['nav.back', 'nav.forward', 'view.rail']) {
-      expect(byId(template, id)).toBeUndefined()
-    }
+  it('puts back and forward first in the Go menu and follows the history', () => {
+    const template = buildMenuTemplate({ ...MODEL, state: { ...STATE, canBack: true } }, vi.fn())
+    const go = template[4].submenu as MenuItemConstructorOptions[]
+    expect(go.slice(0, 2).map((item) => item.id)).toEqual(['nav.back', 'nav.forward'])
+    expect(byId(template, 'nav.back')).toMatchObject({ enabled: true, accelerator: 'Command+[' })
+    expect(byId(template, 'nav.forward')).toMatchObject({
+      enabled: false,
+      accelerator: 'Command+]'
+    })
+  })
+
+  it('checks 显示主菜单 while the main menu is shown', () => {
+    const item = (railShown: boolean): MenuItemConstructorOptions | undefined =>
+      byId(buildMenuTemplate({ ...MODEL, state: { ...STATE, railShown } }, vi.fn()), 'view.rail')
+    expect(item(true)).toMatchObject({ label: '显示主菜单', type: 'checkbox', checked: true })
+    expect(item(false)?.checked).toBe(false)
   })
 
   it('reflects theme and tab state', () => {
@@ -180,6 +194,8 @@ describe('keys the page owns', () => {
     key(',', { meta: true }),
     key('T', { meta: true, shift: true }),
     key('[', {}),
+    key('[', { meta: true }),
+    key(']', { meta: true }),
     key('?', { shift: true }),
     key('©', { alt: true }, 'KeyG')
   ])('hides $key from the menu', (input) => {

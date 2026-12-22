@@ -8,10 +8,6 @@
       "newChat": "新对话",
       "missing": "对话不存在"
     },
-    "fab": {
-      "label": "聊聊这封邮件",
-      "teamsLabel": "聊聊这个 Teams 对话"
-    },
     "modal": {
       "title": "AI 对话",
       "newChat": "新对话",
@@ -22,7 +18,7 @@
       "modeSidebar": "侧边栏",
       "modeFullscreen": "全屏",
       "modePopout": "在独立窗口打开",
-      "collapse": "收起为悬浮按钮",
+      "collapse": "收起侧边栏",
       "history": "历史对话",
       "removeContext": "移除邮件上下文",
       "removeTeamsContext": "移除 Teams 会话上下文",

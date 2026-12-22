@@ -16,15 +16,16 @@ import { useCallback } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { toggleLocale } from '@shared/i18n'
 
+import { toggleAskAi } from '@shared/assistant/modal/askAi'
 import { useKeymapAction, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 // ⌘, / ⌘O 的**目标**来自 nav registry（与侧栏、⌘K jump 同一条 entry），**组合键**仍来自
 // keymap.ts（registry 只引用它的 binding id）—— 两者都不在本文件写死。
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
+import { goBack, goForward } from '@shared/navigation/useNavHistory'
 import { openNewChatTab } from '@shared/state/active-chat'
-import { toggleChatModal } from '@shared/state/ai-chat-panel'
 import { useCommandPalette } from '@shared/state/command-palette'
 import { openKeyboardHelp } from '@shared/state/keyboard-help'
-import { toggleNavPanel, useNavShell } from '@shared/state/nav-shell'
+import { expandNavList, toggleNavPanel, useNavShell } from '@shared/state/nav-shell'
 import { openNewCompose } from '@shared/state/compose-new'
 import {
   closeActiveTab,
@@ -73,10 +74,6 @@ export function GlobalShortcuts(): null {
     navigateToNavEntry(navigate, settingsEntry)
   }, [navigate])
 
-  // assistant-modal: ⌘J 开关 chat dock（⌘L 的旧侧边面板 toggle 随 legacy 面板退役）。
-  // 与上面 ⌘K 同理 —— 只开不关会逼用户改用 Esc / 点 FAB 才能收回，第二次 ⌘J 应该收回。
-  // ⌘ 组合键自动跳过 editable-target gating（useShortcut），所以在 chat 输入框里打字时
-  // 按 ⌘J 一样能收起 dock。
   // ⌘O — 进 AI Chat 域 (/sessions) **并开一个新会话标签**（09-02 对话域拆分；08-27 那版
   // 是「导航 + 在页内新建会话」，会话引擎在组件实例里、模块级 handler 够不着，故绕
   // ai-chat-panel 排一次性请求 —— `chats` 升对象域后新会话就是一个标签，那条通道退役）。
@@ -134,13 +131,9 @@ export function GlobalShortcuts(): null {
   }, [])
   const expandNav = useCallback((evt: KeyboardEvent) => {
     evt.preventDefault()
-    const s = useNavShell.getState()
-    if (s.mode === 'drawer') {
-      s.setDrawerOpen(true)
-      return true
-    }
-    if (s.domain === null) return true
-    s.setCollapsed(s.domain, false)
+    expandNavList()
+    const { mode, domain } = useNavShell.getState()
+    if (mode === 'drawer' || domain === null) return true
     // 展开后下一帧再聚焦：折叠态的二级栏 visibility:hidden，同一拍 focus 会落空。
     requestAnimationFrame(() => {
       const target = document.querySelector<HTMLElement>(
@@ -150,6 +143,19 @@ export function GlobalShortcuts(): null {
     })
     return true
   }, [])
+
+  // ── 前进后退 ────────────────────────────────────────────────────────────
+  const stepHistory = useCallback((evt: KeyboardEvent, step: () => void): boolean => {
+    // 输入法选词时按的键归输入法；编辑器自己用掉的（如减少缩进）归编辑器。
+    if (evt.isComposing || evt.keyCode === 229 || evt.defaultPrevented) return false
+    // 焦点在对话框里时，页面还压在它下面，不换页。
+    if (evt.target instanceof Element && evt.target.closest('[aria-modal="true"]')) return false
+    evt.preventDefault()
+    step()
+    return true
+  }, [])
+  const onBack = useCallback((evt: KeyboardEvent) => stepHistory(evt, goBack), [stepHistory])
+  const onForward = useCallback((evt: KeyboardEvent) => stepHistory(evt, goForward), [stepHistory])
 
   // ⌘1-9 —— 位置上没有标签时也消费掉：⌘3 在只开了两个标签时该是「无事发生」，
   // 不该漏给别的 handler。
@@ -164,7 +170,7 @@ export function GlobalShortcuts(): null {
   useKeymapShortcut('shortcutHelp', openHelp)
   useKeymapShortcut('commandPalette', togglePalette)
   useKeymapShortcut('settings', goSettings)
-  useKeymapAction('openAiPanel', toggleChatModal)
+  useKeymapAction('openAiPanel', toggleAskAi)
   useKeymapShortcut('generalAgent', openNewChat)
   // ⌘N — 写新邮件 (居中模态, ComposeNewModal 挂 RootLayout)。global scope: 任意
   // 页面可开, 与全局侧边栏「写邮件」按钮一致。焦点在输入框里也生效。
@@ -172,6 +178,8 @@ export function GlobalShortcuts(): null {
   useKeymapShortcut('toggleLocale', toggleLocale)
   useKeymapShortcut('navToggle', toggleNav)
   useKeymapShortcut('navExpandFocus', expandNav)
+  useKeymapShortcut('navBack', onBack)
+  useKeymapShortcut('navForward', onForward)
   useKeymapShortcut('tabNew', newTab, IN_EDITABLE)
   useKeymapShortcut('tabClose', closeTab, IN_EDITABLE)
   useKeymapShortcut('tabReopen', reopenTab)

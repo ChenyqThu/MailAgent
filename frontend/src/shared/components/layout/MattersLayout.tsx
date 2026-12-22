@@ -1,5 +1,4 @@
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
-import { ChatModalFab } from '@shared/assistant/modal/ChatModalFab'
 
 import { PageFrame } from './PageFrame'
 import { MattersWorkspace } from '../matters/MattersWorkspace'
@@ -17,8 +16,6 @@ export function MattersLayout(): React.ReactElement {
       >
         <MattersWorkspace />
       </PageFrame>
-      {/* 09-02 —— 与邮件页同一个 FAB（portal 到 body；按激活的事项标签 seed chip + 绑定会话）。 */}
-      <ChatModalFab />
     </>
   )
 }

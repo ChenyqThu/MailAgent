@@ -1,5 +1,5 @@
 // assistant-modal — AI chat dock with two presentations (floating card / embedded resizable sidebar)
-// + an action (fullscreen → the /sessions agent view). The FAB expands into this.
+// + an action (fullscreen → the /sessions agent view). The title-bar「问 AI」button toggles this.
 //
 // Rendered INLINE as a flex child of InboxLayout's master-detail row (NOT a portal): so the SIDEBAR
 // mode is a real embedded column that PUSHES the email content (resizable + width-cached)
@@ -71,7 +71,12 @@ import {
 /** Mount-once gate: the dock body (useGeneralChat + its session load) only mounts after the FIRST open,
  *  so a user who never opens it pays no IPC. After that it stays mounted (hidden via CSS when minimised)
  *  so the conversation + stream survive minimise/restore AND a floating↔sidebar mode switch. */
-export function AssistantChatModal(): React.JSX.Element | null {
+export function AssistantChatModal({
+  forceSidebar = false
+}: {
+  /** 这一页放不下悬浮窗：不管记住的是哪种形态，都用侧边栏。 */
+  forceSidebar?: boolean
+}): React.JSX.Element | null {
   const visible = useAIChatPanel((s) => s.visible)
   const [mountedOnce, setMountedOnce] = useState(visible)
   useEffect(() => {
@@ -80,7 +85,7 @@ export function AssistantChatModal(): React.JSX.Element | null {
     if (visible) setMountedOnce(true)
   }, [visible])
   if (!mountedOnce) return null
-  return <AssistantChatModalInner />
+  return <AssistantChatModalInner forceSidebar={forceSidebar} />
 }
 
 const HEADER_BTN = cn(
@@ -88,7 +93,7 @@ const HEADER_BTN = cn(
   'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg'
 )
 
-function AssistantChatModalInner(): React.JSX.Element {
+function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): React.JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const mailApi = useMailApi()
@@ -119,7 +124,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   })()
   const [menuOpen, setMenuOpen] = useState(false)
   const modeButtonRef = useRef<HTMLButtonElement>(null)
-  const sidebar = mode === 'sidebar'
+  const sidebar = forceSidebar || mode === 'sidebar'
 
   // harness-chat lane A（07-15 owner 需求「切出回来原样呈现」）— 唤出（⌘J，最小化→展开）
   // **恢复上次活跃会话**，不再在 visible 上升沿强开新会话（旧行为把最小化→展开也当"新对话"，
@@ -127,7 +132,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   // 跨最小化存活 → 什么都不做就是"原样恢复"。显式「新对话」入口保留（header PenSquare 按钮 →
   // chat.newSession）。首次打开天然是空会话；AgentConversation 的 email-context effect 仍只在
   // 空会话上 seed 当前 activeEmailId（chatIsEmpty 门未变）。
-  // 09-02 —— FAB 唤出多一层：按激活对象标签的 `chatSessionId` 绑定递请求（见下方 pendingTabSession
+  // 09-02 —— 「问 AI」唤出多一层：按激活对象标签的 `chatSessionId` 绑定递请求（见下方 pendingTabSession
   // effect），标签绑了就回它的会话、没绑就开新；dock 开着切对象标签走同一套解析（见下方切标签
   // 同步 effect）。没有对象标签（⌘J / 通用场景）仍是上面那条。
 
@@ -232,7 +237,7 @@ function AssistantChatModalInner(): React.JSX.Element {
 
   // 09-02 —— dock 里这场对话**属于哪个锚对象**（email / matter 标签，或 Teams 会话）。会话变化的写回、
   // 切标签时的同步判据都看它，而不是「此刻激活的标签」：「在对话中跟进」的指令还在飞时用户切走了标签，首发拿到
-  // 的会话 id 必须落回发起它的那个标签。每次显式重定向（FAB / 切标签同步 / 在对话中跟进 / header
+  // 的会话 id 必须落回发起它的那个标签。每次显式重定向（「问 AI」/ 切标签同步 / 在对话中跟进 / header
   // 新建·换会话）都把它拨到当时的锚标签；主标签 / chat 标签激活时为 null（无处可记）。
   const ownerTabRef = useRef<string | null>(anchorTabId)
   const retargetOwner = useCallback((): void => {
@@ -267,7 +272,7 @@ function AssistantChatModalInner(): React.JSX.Element {
     if (wasDeleting && !activeListed) chatNewSession()
   }, [activePendingDelete, activeListed, activeSessionId, chatNewSession])
 
-  // 09-02 —— FAB 在事项标签上唤出时，同一次点击还递了这个标签的会话请求（下一个 effect 消费）；
+  // 09-02 —— 「问 AI」在事项标签上唤出时，同一次点击还递了这个标签的会话请求（下一个 effect 消费）；
   // 那条请求才是这场对话的归宿（回到绑定的会话 / 开新），本 effect 让位 —— 否则绑定的会话会先
   // 被这里的 newSession 冲掉。useLayoutEffect 先于任何 useEffect 同步写入，保持同次 commit 时序。
   const pendingTabSessionRef = useRef(pendingTabSession)
@@ -293,7 +298,7 @@ function AssistantChatModalInner(): React.JSX.Element {
     chatNewSession()
   }, [teamsTargetConvId, teamsConversationEpoch, chatNewSession, retargetOwner])
 
-  // 09-02 —— 对象标签 ↔ dock 会话绑定（FAB / 切标签同步递来的一次性请求）。
+  // 09-02 —— 对象标签 ↔ dock 会话绑定（「问 AI」/ 切标签同步递来的一次性请求）。
   useEffect(() => {
     if (pendingTabSession === null) return
     consumeTabSession(pendingTabSession.nonce)
@@ -301,11 +306,11 @@ function AssistantChatModalInner(): React.JSX.Element {
     applyBinding(pendingTabSession.sessionId)
   }, [pendingTabSession, consumeTabSession, retargetOwner, applyBinding])
 
-  // 09-02 —— dock 开着时切对象标签：按 FAB 同一套解析同步会话（新激活标签绑了 → 回它的会话；
+  // 09-02 —— dock 开着时切对象标签：按「问 AI」同一套解析同步会话（新激活标签绑了 → 回它的会话；
   // 没绑 → 开新，首发后写回）。owner 原话：「原来的 ai chat 窗口是保留的，显示为原来的；新开的
   // 显示新会话」。有待发指令（在对话中跟进的 pendingPrompt）或标签请求在飞时本次跳过 —— 同步会换掉
   // runtime 把它冲掉；它们落地后本 effect 因依赖变化再跑一次，那时再按绑定处理。dock 收着时不动
-  // （FAB 点击时才解析）。
+  // （「问 AI」点击时才解析）。
   const inFlight = pendingPrompt !== null || pendingTabSession !== null
   useEffect(() => {
     if (!visible || inFlight) return
@@ -484,7 +489,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   )
 
   const isShown = visible || closing
-  // 容器：minimised → hidden（保状态、零 flow 占位 → FAB 显）；floating → fixed 右下卡片（脱流，不挤压）；
+  // 容器：minimised → hidden（保状态、零 flow 占位）；floating → fixed 右下卡片（脱流，不挤压）；
   // sidebar → 内嵌 flex 列（在 master-detail 行内挤压正文）+ 左缘可调宽。
   const wrapperClass = !isShown
     ? 'hidden'
@@ -492,7 +497,6 @@ function AssistantChatModalInner(): React.JSX.Element {
         sidebar
           ? 'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]'
           : cn(
-              // dogfood：bottom-8 对齐 FAB（bottom-8 right-5）—— 浮窗右下角锚点跟 FAB 一致，展开/收起视觉连续。
               // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
               // 模型 chip/发送），32rem 留出的余量配合 ModelPicker chip 的 min-w-0 收缩才够用。
               'fixed bottom-8 right-5 z-40 flex h-[min(40rem,calc(100vh-7.5rem))] w-[min(32rem,calc(100vw-2.5rem))] flex-col',
@@ -586,7 +590,8 @@ function AssistantChatModalInner(): React.JSX.Element {
                 open={menuOpen}
                 onClose={() => setMenuOpen(false)}
                 ariaLabel={t('chat.modal.switchMode')}
-                items={modeItems}
+                // 前三项是换形态和它下面的分隔线。
+                items={forceSidebar ? modeItems.slice(3) : modeItems}
                 triggerRef={modeButtonRef}
                 portal
                 width={224}

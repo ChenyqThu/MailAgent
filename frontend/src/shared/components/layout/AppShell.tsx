@@ -15,23 +15,30 @@
 // 侧栏不再铺底。顶栏和 56px 导轨在它外面，直接露出外壳底色（`body::before`）。几何见
 // nav-shell.css。
 
-import { useNavShell } from '@shared/state/nav-shell'
+import { ShellChatDock } from '@shared/assistant/modal/ShellChatDock'
+import { useNavRailHidden, useNavShell } from '@shared/state/nav-shell'
 
 import { Sidebar } from './Sidebar'
 import { TitleBar } from './TitleBar'
 
 // 08-27 标签工作区批：底部 StatusBar（24px 六段 footer）随原型退役 —— sync 段迁
-// rail 底部状态点（IconRail），更新指示本就在 TitleBar 的 UpdateIndicator，版本号
+// 「运维」格上的状态点（IconRail），更新指示本就在 TitleBar 的 UpdateIndicator，版本号
 // 在设置域面板 footer；其余段是纯展示，随组件删。
 export function AppShell({ children }: { children: React.ReactNode }): React.ReactElement {
   const navMode = useNavShell((s) => s.mode)
+  const railHidden = useNavRailHidden()
   return (
     <div className="flex flex-col h-full overflow-hidden text-ink-fg">
       <TitleBar />
-      <div className="app-body" data-nav-mode={navMode}>
+      <div
+        className="app-body"
+        data-nav-mode={navMode}
+        data-rail-hidden={railHidden ? '' : undefined}
+      >
         <div className="app-canvas">
           <Sidebar />
           {children}
+          <ShellChatDock />
         </div>
       </div>
     </div>

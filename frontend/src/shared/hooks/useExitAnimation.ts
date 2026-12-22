@@ -104,10 +104,13 @@ export function useExitAnimation<T extends HTMLElement = HTMLDivElement>(
       const hasBackdrop = backdropEl !== null && backdropEl !== cardEl
 
       if (isOpen) {
-        // 进场。reduced-motion 时清掉内联样式直接显示。
+        // 进场。reduced-motion 时清掉动画写过的内联样式直接显示；组件自己写的（定位、宽度）要留着，
+        // React 不会为没变的 style 再写一遍。
         if (reduce) {
           if (hasBackdrop) gsap.set(backdropEl, { clearProps: 'opacity,visibility' })
-          gsap.set(cardEl, { clearProps: 'all' })
+          gsap.set(cardEl, {
+            clearProps: ['opacity,visibility,transform', ...Object.keys(to ?? {})].join(',')
+          })
           return
         }
         const tl = gsap.timeline()

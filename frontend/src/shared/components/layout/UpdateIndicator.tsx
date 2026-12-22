@@ -1,6 +1,6 @@
-// 07-04 update-indicator — TitleBar 右簇「更新」icon 按钮.
+// 07-04 update-indicator — 顶栏右段的「更新」icon 按钮.
 //
-// 检测到新版本时在右簇 (强调色配置左侧) 条件渲染一个 icon 按钮, 只读
+// 检测到新版本时在搜索左边条件渲染一个 icon 按钮, 只读
 // useUpdaterStore (main 状态机经 App.tsx 单订阅 broadcast 全程驱动), 走
 // 「无内容 return null」的条件渲染范式:
 //   available → Download icon, 点击触发 api.updater.download()
@@ -73,7 +73,7 @@ export function UpdateIndicator(): React.ReactElement | null {
   }
 
   return (
-    <HoverTip asChild text={label}>
+    <HoverTip asChild side="bottom" text={label}>
       <button
         type="button"
         onClick={handleClick}
@@ -82,17 +82,13 @@ export function UpdateIndicator(): React.ReactElement | null {
         aria-label={label}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         className={cn(
-          'group flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
-          isDownloading && 'cursor-default text-ink-fg-2',
+          'topbar-btn',
           // downloaded (可安装) 用强调色点缀提示可操作。
-          isDownloaded && 'text-coral hover:bg-ink-3 active:bg-ink-4',
-          !isDownloading &&
-            !isDownloaded &&
-            'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
+          isDownloaded && 'text-coral'
         )}
       >
         <Icon
-          size={13}
+          size={15}
           strokeWidth={2}
           className={cn(isDownloading && 'animate-spin')}
           aria-hidden

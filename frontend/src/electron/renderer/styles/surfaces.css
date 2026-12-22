@@ -510,7 +510,8 @@ body::before {
   /* 顶栏高 44 + 8 间隙 (08-27 标签工作区: 顶栏 36→44 时从 44 跟到 52)。 */
   top: 52px;
   right: 12px;
-  width: 264px;
+  width: 380px;
+  max-width: calc(100vw - 16px);
   border-radius: var(--r-pop);
   z-index: 60;
   overflow: hidden;

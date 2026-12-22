@@ -17,7 +17,7 @@ import { describe, expect, test } from 'vitest'
 import { readRendererCss } from '../helpers/readRendererCss'
 
 describe('.evt 家族（日/周时间轴事件块）不得出现真实 border', () => {
-  // 同 nav-shell.test.ts / chat_fab_avatar.test.tsx 两条既有 CSS 闸的取文件方式（cwd = frontend）。
+  // 同 nav-shell.test.ts 那条既有 CSS 闸的取文件方式（cwd = frontend）。
   const css = readRendererCss()
 
   function extractEvtFamilyBlock(): string {

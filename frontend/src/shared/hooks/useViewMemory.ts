@@ -5,6 +5,8 @@
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 
+import { rememberHistoryScroll } from '@shared/state/nav-history'
+import { TAB_KIND_DOMAIN } from '@shared/state/tab-workspace'
 import { getObjectTabScroll, saveObjectTabScroll } from '@shared/state/tab-workspace-bridge'
 
 type ObjectKey = string | number
@@ -33,6 +35,15 @@ function readScroll(routeKey: string, objectKey: ObjectKey): number {
   const target = tabTarget(routeKey, objectKey)
   if (target !== null) return getObjectTabScroll(routeKey as 'email' | 'matter', target)
   return memories.get(memoryId(routeKey, objectKey))?.scrollTop ?? 0
+}
+
+/** 打开一封邮件或一件事项之前，先定好它从哪里开始显示。 */
+export function presetObjectScroll(
+  kind: 'email' | 'matter',
+  target: number,
+  scrollTop: number
+): void {
+  saveObjectTabScroll(kind, target, scrollTop)
 }
 
 function isEditable(el: Element | null): boolean {
@@ -77,7 +88,15 @@ export function useViewMemory(
       if (restoredRef.current !== id) return
       const scrollTop = lastScrollRef.current
       const target = tabTarget(routeKey, objectKey)
-      if (target !== null) saveObjectTabScroll(routeKey as 'email' | 'matter', target, scrollTop)
+      if (target !== null) {
+        saveObjectTabScroll(routeKey as 'email' | 'matter', target, scrollTop)
+        // 浏览标签换到下一封时，上一封的位置随标签没了；后退回来靠这一份。
+        rememberHistoryScroll(
+          TAB_KIND_DOMAIN[routeKey as 'email' | 'matter'],
+          target,
+          Math.round(scrollTop)
+        )
+      }
       memories.set(id, {
         scrollTop,
         focusKey: focusRef.current.key,

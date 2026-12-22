@@ -20,6 +20,7 @@ import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useEnvStore } from '@shared/state/env'
 import { toastInfo } from '@shared/state/toast'
 import type { ReportAgentConfig } from '@shared/api/types'
+import { useHistoryPage } from '@shared/navigation/useNavHistory'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -225,6 +226,9 @@ function BackToListButton({ onBack }: { onBack: () => void }): React.ReactElemen
   )
 }
 
+/** 前进后退里「正在新建」这一条的标识。 */
+const NEW_AGENT_ITEM = 'new'
+
 export function TeamWorkspace(): React.ReactElement {
   const { t } = useTranslation()
   const { agents, isLoading, isError, refetch } = useReportConfig()
@@ -256,7 +260,7 @@ export function TeamWorkspace(): React.ReactElement {
   const clearFocus = useCallback(() => {
     setFocusSessionId(null)
     setFocusRecordKey(null)
-  }, [])
+  }, [setFocusSessionId, setFocusRecordKey])
   // 新建自定义 Agent 态（design §8.4：新建走设置，只有设置档，保存后才有对话）。
   const [creating, setCreating] = useState(false)
 
@@ -412,6 +416,22 @@ export function TeamWorkspace(): React.ReactElement {
   )
   // 主标签第二段 = 当前那位智能体（design §三「team → 当前智能体」）；新建态显 tile 同款标题。
   useMainBreadcrumb('agents', creating ? t('agents.custom.newTileTitle') : title)
+  useHistoryPage(
+    'agents',
+    {
+      item: creating ? NEW_AGENT_ITEM : member.key,
+      pending: isLoading,
+      view: { tab: effectiveTab, record: pickedRecords[member.key] ?? null, mobileDetail }
+    },
+    (item, saved) => {
+      setCreating(item === NEW_AGENT_ITEM)
+      if (item !== NEW_AGENT_ITEM) setSelectedKey(String(item))
+      setTab(saved.tab)
+      setFocusSessionId(null)
+      setFocusRecordKey(saved.tab === 'record' ? saved.record : null)
+      setMobileDetail(saved.mobileDetail)
+    }
+  )
 
   const list = (
     <TeamMemberList

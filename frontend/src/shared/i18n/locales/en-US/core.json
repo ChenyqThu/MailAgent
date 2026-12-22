@@ -148,7 +148,6 @@
       "contactsCompose": "Email this contact",
       "contactsHide": "Hide contact",
       "contactsMerge": "Merge contacts",
-      "contactsBack": "Back to the previous person",
       "todaySection": "Jump to section 1-5 (picks an option when the deck has focus)",
       "todayNavDown": "Next item",
       "todayNavUp": "Previous item",
@@ -214,7 +213,9 @@
       "paletteRemoveRecent": "Remove the selected recent or saved search",
       "paletteDismiss": "Clear the search, press again to close",
       "tabMove": "Move tab left / right",
-      "tabCloseFocused": "Close the focused tab"
+      "tabCloseFocused": "Close the focused tab",
+      "navBack": "Go back",
+      "navForward": "Go forward"
     }
   },
   "caps": {
@@ -266,7 +267,6 @@
       "filterUnread": "Show unread only",
       "filterFlagged": "Show flagged only",
       "filterHasAttach": "Show emails with attachments only",
-      "contactsBack": "Back to the previous person",
       "toggleBatchSelect": "Select or deselect this email"
     },
     "groups": {
@@ -515,9 +515,6 @@
     "adminKanban": "Sync Status",
     "calendar": "Calendar",
     "settings": "Settings",
-    "shortcuts": "Shortcuts",
-    "collapse": "Collapse navigation panel",
-    "expand": "Expand navigation panel",
     "resize": "Drag to resize the navigation panel, double-click to reset",
     "primaryAria": "Main navigation",
     "versionTooltip": "Open “About & updates” in Settings",
@@ -531,18 +528,24 @@
       "agentUnread": "{count, plural, one {# Agent chat has updates} other {# Agent chats have updates}}",
       "matterRunning": "Action items are running",
       "groupUnread": "Unread group messages",
-      "teamsAttention": "{count, plural, one {# Teams message needs reply} other {# Teams messages need reply}}"
+      "teamsAttention": "{count, plural, one {# Teams message needs reply} other {# Teams messages need reply}}",
+      "decisionsWaiting": "{count, plural, one {# item waiting for your decision} other {# items waiting for your decision}}"
     },
     "drawer": "Open navigation",
     "peekTitle": "{domain} · peek",
     "peekError": "Couldn't load this list",
     "online": "online",
-    "account": {
-      "tooltip": "{email} · Open account settings"
-    },
     "folderTree": {
       "disabledTip": "Available once folder info finishes loading"
-    }
+    },
+    "listCollapse": "Collapse list",
+    "listExpand": "Expand list",
+    "railHide": "Hide main menu",
+    "railShow": "Show main menu",
+    "back": "Back",
+    "forward": "Forward",
+    "backMenu": "Go back to a recent page",
+    "forwardMenu": "Go forward to a later page"
   },
   "admin": {
     "title": "Sync Status",
@@ -748,13 +751,6 @@
   },
   "titleBar": {
     "synced": "Synced",
-    "themeToLight": "Switch to light theme",
-    "themeToDark": "Switch to dark theme",
-    "assistantMark": {
-      "resting": "Assistant idle · Open Today",
-      "running": "Assistant is working · Open Today",
-      "waiting": "{count, plural, one {# item needs you} other {# items need you}} · Open Today"
-    },
     "update": {
       "available": "New version v{version} available · click to download",
       "downloading": "Downloading update · {percent}%",
@@ -762,6 +758,11 @@
       "openDownload": "Version v{version} is out · click to open the download page",
       "error": "Update download failed · click to retry",
       "errorOpenDownload": "Update check failed · click to open the download page"
+    },
+    "askAi": {
+      "label": "Ask AI",
+      "running": "Ask AI, assistant is working",
+      "waiting": "Ask AI, {count, plural, one {# item waiting for your decision} other {# items waiting for your decision}}"
     }
   },
   "surface": {
@@ -1257,6 +1258,9 @@
     "shortcuts": "Keyboard Shortcuts",
     "docs": "Documentation",
     "feedback": "Send Feedback",
-    "diagnostics": "Export Diagnostics"
+    "diagnostics": "Export Diagnostics",
+    "back": "Back",
+    "forward": "Forward",
+    "showRail": "Show Main Menu"
   }
 }

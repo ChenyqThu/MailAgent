@@ -83,6 +83,7 @@ import {
 import { NAV_ENTRIES, navEntry, navigateToNavEntry, NAV_DEEPLINK_PATH } from './navigation/registry'
 import { resolveStaticNavGate } from './navigation/useNavGates'
 // 标签工作区 ↔ 路由双向同步（08-27 P2 Lane W）：boot 恢复 / 标签激活跟路由 / rail 切域收敛标签态。
+import { useNavHistoryRecorder } from './navigation/useNavHistory'
 import { useTabRouteSync } from './navigation/useTabRouteSync'
 import { useComputerUseActivityBridge } from './hooks/useComputerUseActivityBridge'
 import { onIpcEvent } from './ipc/client'
@@ -311,6 +312,7 @@ function RootLayout(): React.ReactElement {
   useTrayNavigation()
   useNotificationClickNavigation()
   useTabRouteSync()
+  useNavHistoryRecorder()
   useComputerUseActivityBridge()
   return (
     <>

@@ -45,8 +45,10 @@
   flex: 1;
   min-height: 0;
   padding: 0 8px 8px 56px;
+  transition: padding-left 220ms var(--ease-out-strong);
 }
-.app-body[data-nav-mode='drawer'] {
+.app-body[data-nav-mode='drawer'],
+.app-body[data-rail-hidden] {
   padding-left: 8px;
 }
 .app-canvas {
@@ -73,28 +75,28 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding-top: 6px;
 }
-/* rail 头 41px — 与 DomainPanel 头 / 各页页头 (height:41) 等高。 */
-.nav-rail-header {
-  height: 41px;
-  width: 100%;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 8px;
+/* 主菜单隐藏：整条移到窗口外，指到左边缘或键盘聚焦进去时滑回来。只移位不设 visibility，
+ * Tab 才能走进来。 */
+.nav-rail--floating {
+  bottom: 8px;
+  left: 4px;
+  z-index: 40;
+  border-radius: var(--r-pop);
+  transform: translateX(calc(-100% - 12px));
+  transition: transform 220ms var(--ease-out-strong);
 }
-.nav-rail-avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: rgb(var(--ink-5));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
-  color: rgb(var(--ink-fg));
+.nav-rail--floating[data-open='true'] {
+  transform: none;
+}
+.nav-rail-edge {
+  position: fixed;
+  top: 44px;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  z-index: 39;
 }
 .nav-rail-cells {
   display: flex;
@@ -118,38 +120,6 @@
   align-items: center;
   gap: 6px;
   padding-bottom: 10px;
-}
-/* 同步状态点（StatusBar 退役后 sync 段的常驻落位，原型 railfoot .sync: 8px 圆点）。
- * 颜色类（bg-ok / bg-coral / bg-fail / bg-ink-fg-3）由 Sidebar 按 SSE 状态注入。 */
-.nav-rail-sync {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  margin-bottom: 2px;
-}
-/* 面板开合按钮（三条恢复入口之一；0825 dogfood：收起态唯一展开入口 = 再点当前域格
- * 太隐蔽）。抽屉态由 TSX 隐藏（那里没有折叠这回事）。 */
-.nav-rail-toggle {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--r-ctl);
-  color: rgb(var(--ink-fg-3));
-  transition:
-    background-color 120ms cubic-bezier(0.4, 0, 0.2, 1),
-    color 120ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.nav-rail-toggle:hover,
-.nav-rail-toggle:focus-visible {
-  background: rgb(var(--ink-fg) / 0.07);
-  color: rgb(var(--ink-fg));
-}
-.nav-rail-toggle > svg {
-  width: 18px !important;
-  height: 18px !important;
 }
 /* 格 = 40×40 按钮 + 9px 标签（画布 .railbtn/.raillabel/.railbadge 逐属性）。
  * 0825 dogfood: hover/selected 的 pill 从 40×40 icon 框上移到**整格**（icon 与
@@ -318,49 +288,67 @@
  * 激活标签用内容板的底色, 和下面的内容板连成一片。 */
 .topbar-left {
   width: var(--app-nav-w, 392px);
+  /* 列表收起后左列只剩 56px 甚至 0，装不下红绿灯和三个按钮：按内容宽，标签条接着排。 */
+  min-width: max-content;
   flex-shrink: 0;
-  overflow: hidden;
-}
-/* 🔴 折叠态保底 80：左段宽跟 --app-nav-w（折叠后 56），而 macOS 红绿灯是 OS 画在上层的、
- * 占 x 7–59（TitleBar 里那 72px 占位随内层一起 visibility:hidden 了）⇒ 标签条从 x=56 起画，
- * 灯簇压在标签上（0902 dogfood 轮 1 owner 反馈）。max() 只在折叠态起作用（展开态 ≥336 是
- * no-op），宽度过渡仍由 :root 的变量过渡负责。Windows 无红绿灯：多出的 24px 留白与既有
- * 72px 占位同一口径，不加平台分支。抽屉态（远程 web <768）左段是 44 的汉堡钮，排除在外。 */
-.topbar-left:not([data-nav-mode='drawer']) {
-  width: max(var(--app-nav-w, 392px), 80px);
-}
-/* 内层同样读 --app-nav-w（折叠态 56、抽屉态 44），过渡由 :root 的变量过渡负责。
- * 🔴 这里**不能**像 .nav-panel-inner 那样定宽：左段的内容是「72px 红绿灯位 + 弹性空档 +
- * 行尾控件簇」，簇必须贴着左列右缘。定宽 392 时，二级栏拖窄到 280（左列 336）
- * 会被 .topbar-left 的 overflow:hidden 直接裁掉簇尾的「?」与亮暗钮；拖宽到 420 则簇停在
- * 392、与 476 的边界脱节。中间只有空档在伸缩，没有会换行的行，所以跟随变量是安全的。 */
-.topbar-left-inner {
-  width: var(--app-nav-w, 392px);
-  height: 100%;
-  display: flex;
-  align-items: center;
-}
-/* 折叠态：左段只剩红绿灯，被裁掉的簇由 TitleBar 改渲染到标签条右端（.topbar-cluster--trailing）；
- * 这里把裁掉的内层设 hidden，挡键盘焦点进不可见区。 */
-.topbar-left[data-collapsed='true'] .topbar-left-inner {
-  visibility: hidden;
-  transition: visibility 0s linear 220ms;
-}
-/* 抽屉态（远程 web <768）：左段 44 = 汉堡钮。 */
-.topbar-left[data-nav-mode='drawer'] .topbar-left-inner {
-  width: 44px;
-  justify-content: center;
-}
-.topbar-cluster {
   display: flex;
   align-items: center;
   gap: 2px;
+  padding-right: 6px;
 }
-.topbar-cluster--trailing {
+.topbar-left[data-nav-mode='drawer'] {
+  padding-left: 8px;
+}
+/* macOS 红绿灯由系统画在上层，占 x 7–59。 */
+.topbar-lights {
+  width: 72px;
   flex-shrink: 0;
-  align-self: center;
+}
+.topbar-right {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   padding: 0 10px 0 6px;
-  height: 100%;
+}
+.topbar-btn {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-ctl);
+  color: rgb(var(--ink-fg-2));
+  transition:
+    background-color 120ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 120ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.topbar-btn:hover:not([aria-disabled='true']) {
+  background: rgb(var(--ink-fg) / 0.07);
+  color: rgb(var(--ink-fg));
+}
+.topbar-btn:active:not([aria-disabled='true']) {
+  background: rgb(var(--ink-fg) / 0.1);
+}
+.topbar-btn[aria-pressed='true'] {
+  background: var(--sel-wash);
+  color: rgb(var(--c-accent));
+}
+.topbar-btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.topbar-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(var(--c-accent));
+  box-shadow: 0 0 0 2px rgb(var(--ink-0));
 }
 
 /* ── page 域清单列外壳（InboxLayout / Matters / Contacts / Team / Reports / Chats / Search）
@@ -847,7 +835,9 @@
 @media (prefers-reduced-motion: reduce) {
   :root,
   .nav-peek,
-  .nav-rail-toggle,
+  .app-body,
+  .nav-rail--floating,
+  .topbar-btn,
   .nav-resize-handle::after,
   .app-nav[data-nav-mode='drawer'],
   .nav-scrim,

@@ -39,6 +39,7 @@ import {
   ChartColumnIncreasingIcon,
   ChartLineIcon,
   ChartPieIcon,
+  ContactRoundIcon,
   FileChartLineIcon,
   FolderTreeIcon,
   GripIcon,
@@ -123,6 +124,8 @@ export type NavBadgeKind =
   | 'matterRunning'
   | 'groupUnread'
   | 'teamsAttention'
+  /** 等用户决定的事（决策队列里 waiting 桶的张数），和「今日」页的数字同一份查询。 */
+  | 'decisionsWaiting'
 
 export interface NavBadgeSpec {
   readonly kind: NavBadgeKind
@@ -151,12 +154,12 @@ export type NavDomainLabel =
   | NavLabel
   | { readonly assistantIdentity: true; readonly fallbackI18nKey: string }
 
-/** 域的二级栏形态（08-27 标签工作区批：二级栏**恒存在**，`'none'` 档取消；09-01 侧栏批：
- *  每域各记一份折叠态与宽度 —— state/nav-shell.ts，默认展开 336）：
+/** 域的二级栏形态（每域各记一份折叠态与宽度 —— state/nav-shell.ts，默认展开 336）：
  *  - `'nav'`  = DomainPanel（导航栏：今日五节/日历源树/运维行/设置 tab 行…）；
  *  - `'page'` = 页面自带的列表列充当二级栏（邮件/事项/通讯录/对话/团队/报告的 list），
- *    宽同样读 `--app-second-w`。 */
-export type NavDomainSecond = 'nav' | 'page'
+ *    宽同样读 `--app-second-w`；
+ *  - `'none'` = 没有列表，收起按钮改为隐藏主菜单。 */
+export type NavDomainSecond = 'nav' | 'page' | 'none'
 
 /** 域元数据（方案 B 导轨格的脸）：格标签与格图标是**域**的身份，不是域内某条 entry 的
  *  身份 —— 邮件格画信封（域概念），面板里的收件箱行才画收件托盘（视图概念）。 */
@@ -240,6 +243,7 @@ const ENTRIES = [
     icon: () => createElement(SunIcon),
     gate: 'always',
     match: { exact: ['/today'] },
+    badge: { kind: 'decisionsWaiting', rail: true },
     rail: { order: 3 },
     palette: { order: 5, metaI18nKey: 'palette.jump.todayMeta' }
   },
@@ -455,7 +459,7 @@ const ENTRIES = [
     domain: 'contacts',
     to: '/contacts',
     label: { i18nKey: 'contacts.nav.title' },
-    icon: () => createElement(UsersRoundIcon),
+    icon: () => createElement(ContactRoundIcon),
     gate: 'contacts',
     match: { exact: ['/contacts'] },
     panel: { order: 0 },
@@ -512,7 +516,7 @@ export const NAV_DOMAINS: Record<NavDomain, NavDomainMeta> = {
   },
   contacts: {
     label: { i18nKey: 'contacts.nav.title' },
-    icon: () => createElement(UsersRoundIcon),
+    icon: () => createElement(ContactRoundIcon),
     second: 'page'
   },
   // task 09-02 misc10a —— 域格显示主 agent 名，取不到回落 'nav.domain.chats'（「AI Chat」）。

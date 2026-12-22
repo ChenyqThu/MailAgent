@@ -557,39 +557,6 @@ describe('返回上一个人', () => {
     expect(useContactNavigation.getState().trail).toEqual([])
   })
 
-  test('⌘[ 和 ⌥← 同样回去；在输入框里不抢', async () => {
-    useContactNavigation.setState({ trail: [{ from: 8, to: 7 }] })
-    mount()
-    const box = await notesBox()
-    await screen.findByRole('button', { name: '返回李娜' })
-    fireEvent.keyDown(box, { key: 'ArrowLeft', altKey: true })
-    expect(useContactNavigation.getState().targetContactId).toBeNull()
-    fireEvent.keyDown(document.body, { key: '[', metaKey: true })
-    expect(useContactNavigation.getState().targetContactId).toBe(8)
-  })
-
-  test('焦点在弹窗里时 ⌘[ 不往回跳；⌘K 里的「回到上一个人」照样能用', async () => {
-    useContactNavigation.setState({ trail: [{ from: 8, to: 7 }] })
-    mount()
-    await screen.findByRole('button', { name: '返回李娜' })
-    const dialog = document.createElement('div')
-    dialog.setAttribute('role', 'dialog')
-    const button = document.createElement('button')
-    dialog.appendChild(button)
-    document.body.appendChild(dialog)
-    button.focus()
-    fireEvent.keyDown(button, { key: '[', metaKey: true })
-    expect(useContactNavigation.getState().targetContactId).toBeNull()
-    dialog.remove()
-    const command = useCommandContext
-      .getState()
-      .registrations.flatMap((r) => r.commands)
-      .find((c) => c.shortcut === 'contactsBack')
-    expect(command).toBeDefined()
-    act(() => void command!.run())
-    expect(useContactNavigation.getState().targetContactId).toBe(8)
-  })
-
   test('不是从关系卡过来的（路径最后一站不是这个人）就不显示', async () => {
     useContactNavigation.setState({ trail: [{ from: 8, to: 9 }] })
     mount()

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, MessageSquareMore, Settings } from 'lucide-react'
 
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
-import { ChatModalFab } from '@shared/assistant/modal/ChatModalFab'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -117,7 +116,6 @@ export function TeamsLayout(): React.ReactElement {
         </div>
       </div>
       <AssistantChatDock />
-      <ChatModalFab />
     </>
   )
 }

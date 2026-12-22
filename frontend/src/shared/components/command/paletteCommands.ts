@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
+  ArrowLeft,
+  ArrowRight,
   Bell,
   Bot,
   Briefcase,
@@ -35,11 +37,19 @@ import {
 import { bellBadgeState } from '@shared/components/notifications/notificationModel'
 import { toggleLocale } from '@shared/i18n'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { goBack, goForward } from '@shared/navigation/useNavHistory'
 import { useAppearance } from '@shared/state/appearance'
 import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { openNewCompose } from '@shared/state/compose-new'
 import { openKeyboardHelp } from '@shared/state/keyboard-help'
-import { toggleNavPanel, useNavPanelOpen, useNavPanelToggleable } from '@shared/state/nav-shell'
+import { canGoBack, canGoForward, useNavHistory } from '@shared/state/nav-history'
+import {
+  toggleNavPanel,
+  toggleNavRail,
+  useNavPanelOpen,
+  useNavRailHidden,
+  useNavShell
+} from '@shared/state/nav-shell'
 import { openNotificationCenter } from '@shared/state/notification-center'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { closeActiveTab, openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
@@ -90,7 +100,10 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const { t } = useTranslation()
   const api = useMailApi()
   const navOpen = useNavPanelOpen()
-  const navToggleable = useNavPanelToggleable()
+  const navToggleable = useNavShell((s) => s.mode === 'drawer' || s.domain !== null)
+  const railHidden = useNavRailHidden()
+  const back = useNavHistory(canGoBack)
+  const forward = useNavHistory(canGoForward)
   const hasClosedTab = useTabWorkspace((s) => s.closedStack.length > 0)
   const hasActiveTab = useTabWorkspace((s) => selectActiveTab(s) !== null)
   const isDark = useAppearance((s) => s.resolvedTheme === 'dark')
@@ -222,6 +235,31 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         run: toggleNavPanel
       },
       {
+        id: 'toggleRail',
+        label: railHidden ? t('nav.railShow') : t('nav.railHide'),
+        keywords: ['toggle hide show main menu rail', '主菜单 导轨'],
+        icon: PanelLeft,
+        run: toggleNavRail
+      },
+      {
+        id: 'navBack',
+        label: t('nav.back'),
+        keywords: ['go back previous history', '后退 返回 上一页'],
+        icon: ArrowLeft,
+        shortcut: 'navBack',
+        enabled: back,
+        run: goBack
+      },
+      {
+        id: 'navForward',
+        label: t('nav.forward'),
+        keywords: ['go forward next history', '前进 下一页'],
+        icon: ArrowRight,
+        shortcut: 'navForward',
+        enabled: forward,
+        run: goForward
+      },
+      {
         id: 'toggleTheme',
         label: isDark ? t('palette.commands.themeLight') : t('palette.commands.themeDark'),
         keywords: ['switch theme dark light mode', '主题 外观 深色 浅色'],
@@ -281,6 +319,9 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
       mattersEnabled,
       navOpen,
       navToggleable,
+      railHidden,
+      back,
+      forward,
       hasClosedTab,
       hasActiveTab,
       isDark,

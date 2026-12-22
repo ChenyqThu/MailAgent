@@ -17,13 +17,23 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 
+import { useRegisterPageDock } from './pageDock'
+
 const AssistantChatModal = lazy(() =>
   import('@shared/assistant/modal/AssistantChatModal').then((module) => ({
     default: module.AssistantChatModal
   }))
 )
 
-export function AssistantChatDock(): React.JSX.Element | null {
+export function AssistantChatDock({
+  shell = false,
+  forceSidebar = false
+}: {
+  /** 外壳补的那份（ShellChatDock），不算页面自己的。 */
+  shell?: boolean
+  forceSidebar?: boolean
+}): React.JSX.Element | null {
+  useRegisterPageDock(!shell)
   const chatVisible = useAIChatPanel((s) => s.visible)
   const [mountChat, setMountChat] = useState(chatVisible)
   useEffect(() => {
@@ -37,7 +47,7 @@ export function AssistantChatDock(): React.JSX.Element | null {
         chatVisible ? <Skeleton rows={6} className="h-full w-96 shrink-0 p-6" width="2/3" /> : null
       }
     >
-      <AssistantChatModal />
+      <AssistantChatModal forceSidebar={forceSidebar} />
     </Suspense>
   )
 }

@@ -12,9 +12,6 @@
 // B. store（state/nav-shell.ts）：每域独立的 {collapsed,width}、clamp、持久化键与形状、
 //    切域回放写变量、跨窗 storage 回灌、`--app-nav-w` **只有一处写入**（源码文本闸）。
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { isWebBuild, resolveBuildTarget } from '../../src/shared/lib/buildTarget'
@@ -22,12 +19,17 @@ import {
   __resetNavShellForTest,
   clampSecondWidth,
   domainPref,
+  NAV_RAIL_STORAGE_KEY,
   NAV_SHELL_STORAGE_KEY,
+  navPanelOpen,
   navWidths,
   RAIL_W,
   SECOND_W_DEFAULT,
   SECOND_W_MAX,
   SECOND_W_MIN,
+  toggleNavList,
+  toggleNavPanel,
+  toggleNavRail,
   useNavShell
 } from '../../src/shared/state/nav-shell'
 import { readRendererCss } from '../helpers/readRendererCss'
@@ -79,12 +81,6 @@ describe('左列宽度 —— index.css 手抄互锁', () => {
     }
     const topbar = mustMatch(/\n\.topbar-left\s*\{([^}]*)\}/s, '.topbar-left')[1]
     expect(topbar).toMatch(/width:\s*var\(--app-nav-w/)
-    // 🔴 内层也必须跟随：定宽 392 时二级栏拖窄到 280（左列 336）会被 .topbar-left 的
-    // overflow:hidden 裁掉行尾控件簇（「?」与亮暗钮），拖宽则簇与右缘 hairline 脱节。
-    const topbarInner = mustMatch(/\n\.topbar-left-inner\s*\{([^}]*)\}/s, '.topbar-left-inner')[1]
-    expect(topbarInner, '.topbar-left-inner 必须跟随 --app-nav-w，不能手抄 392').toMatch(
-      /width:\s*var\(--app-nav-w/
-    )
   })
 
   // 0902 dogfood 轮 1 修的两条几何：peek 被折叠规则连坐、折叠态红绿灯压标签条。
@@ -102,23 +98,12 @@ describe('左列宽度 —— index.css 手抄互锁', () => {
     )
   })
 
-  test('.topbar-left 非抽屉态保底 80 —— 折叠后红绿灯不压标签条', () => {
-    const block = mustMatch(
-      /\n\.topbar-left:not\(\[data-nav-mode='drawer'\]\)\s*\{([^}]*)\}/s,
-      '.topbar-left 非抽屉态宽度'
-    )[1]
-    const m = /width:\s*max\(var\(--app-nav-w,\s*(\d+)px\),\s*(\d+)px\)/.exec(block)
-    expect(m, '非抽屉态宽度必须是 max(var(--app-nav-w, 兜底), 保底)').toBeTruthy()
-    const [, fallback, floor] = m as RegExpExecArray
-    expect(Number(fallback)).toBe(RAIL_W + SECOND_W_DEFAULT)
-    // 保底值必须盖住 TitleBar 里那 72px 红绿灯占位 + 8px 间隙（两处手抄，这里互锁）。
-    const titleBar = readFileSync(
-      resolve(process.cwd(), 'src/shared/components/layout/TitleBar.tsx'),
-      'utf8'
+  test('.topbar-left 收窄到装不下时按内容宽 —— 收起后红绿灯和按钮不压标签条', () => {
+    const block = mustMatch(/\n\.topbar-left\s*\{([^}]*)\}/s, '.topbar-left')[1]
+    expect(block).toMatch(/min-width:\s*max-content/)
+    expect(mustMatch(/\n\.topbar-lights\s*\{([^}]*)\}/s, '.topbar-lights')[1]).toMatch(
+      /width:\s*72px/
     )
-    const lights = /w-\[(\d+)px\] shrink-0" aria-hidden/.exec(titleBar)
-    expect(lights, 'TitleBar 的红绿灯占位抽不到 —— 先修这个闸').toBeTruthy()
-    expect(Number(floor)).toBeGreaterThanOrEqual(Number((lights as RegExpExecArray)[1]) + 8)
   })
 
   test(':root 上挂了两个变量的过渡；拖拽 / reduced-motion 关', () => {
@@ -205,6 +190,55 @@ describe('nav-shell store —— 每域一份记忆', () => {
       width: 410
     })
     expect(vars()).toEqual({ nav: '56px', second: '0px' })
+  })
+
+  test('隐藏主菜单：两个宽度归零、列表算收起；恢复后回到这个域自己的记忆；切域不影响', () => {
+    const s = useNavShell.getState()
+    s.setDomain('mail')
+    s.setWidth('mail', 300)
+    toggleNavRail()
+    expect(vars()).toEqual({ nav: '0px', second: '0px' })
+    expect(window.localStorage.getItem(NAV_RAIL_STORAGE_KEY)).toBe('1')
+    s.setDomain('today')
+    expect(vars()).toEqual({ nav: '0px', second: '0px' })
+    s.setDomain('mail')
+    toggleNavPanel()
+    expect(useNavShell.getState().railHidden).toBe(false)
+    expect(vars()).toEqual({ nav: '356px', second: '300px' })
+  })
+
+  test('收起按钮：有列表收列表，没有列表收主菜单', () => {
+    const s = useNavShell.getState()
+    s.setDomain('mail')
+    toggleNavPanel()
+    expect(domainPref(useNavShell.getState().prefs, 'mail').collapsed).toBe(true)
+    expect(useNavShell.getState().railHidden).toBe(false)
+    s.setDomain(null)
+    toggleNavPanel()
+    expect(useNavShell.getState().railHidden).toBe(true)
+    toggleNavPanel()
+    expect(useNavShell.getState().railHidden).toBe(false)
+  })
+
+  test('主菜单隐藏时，页面里「显示列表」和菜单「显示列表」都会先把主菜单恢复', () => {
+    const s = useNavShell.getState()
+    s.setDomain('mail')
+    s.setRailHidden(true)
+    expect(navPanelOpen(useNavShell.getState())).toBe(false)
+    toggleNavList()
+    expect(vars()).toEqual({ nav: '392px', second: '336px' })
+    toggleNavList()
+    expect(vars()).toEqual({ nav: '56px', second: '0px' })
+    s.setRailHidden(true)
+    s.setCollapsed('mail', false)
+    expect(vars()).toEqual({ nav: '392px', second: '336px' })
+  })
+
+  test('主菜单的隐藏跨窗口同步', () => {
+    window.localStorage.setItem(NAV_RAIL_STORAGE_KEY, '1')
+    window.dispatchEvent(new StorageEvent('storage', { key: NAV_RAIL_STORAGE_KEY }))
+    expect(useNavShell.getState().railHidden).toBe(true)
+    expect(vars().nav).toBe('0px')
   })
 
   test('抽屉态：顶栏左段 44、第二列按记忆宽（它在抽屉里可见）', () => {

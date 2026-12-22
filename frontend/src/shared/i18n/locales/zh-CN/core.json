@@ -148,7 +148,6 @@
       "contactsCompose": "给联系人写邮件",
       "contactsHide": "隐藏联系人",
       "contactsMerge": "合并联系人",
-      "contactsBack": "回到上一个人",
       "todaySection": "跳到第 1-5 个分区（焦点在牌堆里时是选项）",
       "todayNavDown": "下一条",
       "todayNavUp": "上一条",
@@ -214,7 +213,9 @@
       "paletteRemoveRecent": "移除选中的最近搜索或已保存的搜索",
       "paletteDismiss": "清空输入，再按关闭搜索",
       "tabMove": "把标签往左 / 往右移",
-      "tabCloseFocused": "关闭聚焦的标签"
+      "tabCloseFocused": "关闭聚焦的标签",
+      "navBack": "后退",
+      "navForward": "前进"
     }
   },
   "caps": {
@@ -266,7 +267,6 @@
       "filterUnread": "只看未读邮件",
       "filterFlagged": "只看已标旗邮件",
       "filterHasAttach": "只看有附件的邮件",
-      "contactsBack": "回到上一个人",
       "toggleBatchSelect": "选中或取消选中当前邮件"
     },
     "groups": {
@@ -515,9 +515,6 @@
     "adminKanban": "同步状态",
     "calendar": "日历",
     "settings": "设置",
-    "shortcuts": "快捷键",
-    "collapse": "收起导航栏",
-    "expand": "展开导航栏",
     "resize": "拖动调整导航栏宽度，双击恢复默认",
     "primaryAria": "主导航",
     "versionTooltip": "打开设置里的「关于与更新」",
@@ -531,18 +528,24 @@
       "agentUnread": "{count} 个 Agent 对话有新内容",
       "matterRunning": "有行动项正在执行",
       "groupUnread": "群聊有未读消息",
-      "teamsAttention": "{count} 条 Teams 消息需要回复"
+      "teamsAttention": "{count} 条 Teams 消息需要回复",
+      "decisionsWaiting": "{count} 件事等你决定"
     },
     "drawer": "打开导航",
     "peekTitle": "{domain} · 预览",
     "peekError": "这个列表没加载出来",
     "online": "在线",
-    "account": {
-      "tooltip": "{email} · 打开账户设置"
-    },
     "folderTree": {
       "disabledTip": "等待文件夹信息加载后可点击"
-    }
+    },
+    "listCollapse": "收起列表",
+    "listExpand": "展开列表",
+    "railHide": "隐藏主菜单",
+    "railShow": "显示主菜单",
+    "back": "后退",
+    "forward": "前进",
+    "backMenu": "后退到最近看过的页面",
+    "forwardMenu": "前进到之后看过的页面"
   },
   "admin": {
     "title": "同步状态",
@@ -748,13 +751,6 @@
   },
   "titleBar": {
     "synced": "已同步",
-    "themeToLight": "切换为浅色",
-    "themeToDark": "切换为深色",
-    "assistantMark": {
-      "resting": "助手空闲 · 打开「今天」",
-      "running": "助手正在执行 · 打开「今天」",
-      "waiting": "{count} 件事等我处理 · 打开「今天」"
-    },
     "update": {
       "available": "发现新版本 v{version} · 点击下载",
       "downloading": "正在下载更新 · {percent}%",
@@ -762,6 +758,11 @@
       "openDownload": "新版本 v{version} 已发布 · 点击前往下载页",
       "error": "更新下载失败 · 点击重试",
       "errorOpenDownload": "更新检查失败 · 点击前往下载页"
+    },
+    "askAi": {
+      "label": "问 AI",
+      "running": "问 AI，助手正在执行",
+      "waiting": "问 AI，{count} 件事等你决定"
     }
   },
   "surface": {
@@ -1257,6 +1258,9 @@
     "shortcuts": "快捷键",
     "docs": "使用说明",
     "feedback": "意见反馈",
-    "diagnostics": "导出诊断包"
+    "diagnostics": "导出诊断包",
+    "back": "后退",
+    "forward": "前进",
+    "showRail": "显示主菜单"
   }
 }

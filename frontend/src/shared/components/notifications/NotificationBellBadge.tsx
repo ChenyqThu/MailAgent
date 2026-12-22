@@ -1,7 +1,7 @@
 // TitleBar 统一通知铃铛（task 08-20-notification-center 步骤 7；design §6.1）。
 //
 // **恒渲染**。通知中心没有 flag（owner 2026-08-20 拍板不做灰度，design §8.e），铃铛是常驻
-// 入口 —— 按钮本身恒是一枚素图标（与旁边的快捷键帮助按钮同款），未读落在图标右上角的**叠加
+// 入口 —— 按钮本身恒是一枚素图标（与旁边的搜索按钮同款），未读落在图标右上角的**叠加
 // 式数字角标**上（danger 红 + 标题栏底色描边）。计数**加载完成前不显示角标**（请求失败同理）：
 // 不闪一个假的 0，也不因为通知面挂了就让 chrome 少一个按钮。
 //
@@ -16,9 +16,9 @@
 // 不出：同一个角位上两枚点会分不清「几条未读」和「几项待办」。
 //
 // popover 用 createPortal 送到 <body>：TitleBar 有 backdrop-filter，会给 fixed 子元素造一个
-// 层叠上下文，浮层留在里面会被裁（原右簇三枚 picker 同款理由，它们已退役）。横向落点走
-// `useAnchoredPopover`（`.theme-popover` 写死的 right:12px 只对贴着视口右缘的按钮成立；铃铛
-// 不在那个位置——dogfood 轮4 起整簇在顶栏左段——不按触发器实测会整整偏出一个面板宽）。
+// 层叠上下文，浮层留在里面会被裁。横向落点走
+// `useAnchoredPopover`（`.theme-popover` 写死的 right:12px 只对贴着视口右缘的按钮成立，铃铛
+// 右边还有「问 AI」）。
 
 import { useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -155,16 +155,13 @@ export function NotificationBellBadge(): React.ReactElement {
           aria-haspopup="dialog"
           aria-expanded={open}
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          // 按钮的 chrome **不随未读变**（与右侧相邻的快捷键帮助按钮同款: rounded / p-1.5 /
-          // ink-fg-2）—— 未读全部落在下面那枚叠加角标上。原先「未读 > 0 换成一颗计数药丸」
+          // 按钮的 chrome **不随未读变**（与相邻的搜索按钮同款）—— 未读全部落在下面那枚叠加
+          // 角标上。原先「未读 > 0 换成一颗计数药丸」
           // 的形态在标题栏里太轻，一屏 chrome 里读不出来 (owner 2026-08-24 dogfood)。
-          className={cn(
-            'group relative flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
-            'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
-          )}
+          className="topbar-btn"
         >
           <span className="relative inline-flex">
-            <Bell size={13} strokeWidth={2} />
+            <Bell size={16} strokeWidth={2} />
             {/* 待办点：**静态**（不 ping）；只在没有计数角标时出场。 */}
             {showPendingDot && (
               <span
@@ -233,7 +230,6 @@ export function NotificationBellBadge(): React.ReactElement {
               className="theme-popover glass-pop flex flex-col focus:outline-none"
               style={
                 {
-                  width: PANEL_WIDTH,
                   // 短窗口下面板不撞视口底：根收口后，面板里唯一的滚动区（列表）自己降档
                   // （它是 overflow-y-auto 的 flex 子项，min-height 解析为 0 会跟着缩）。
                   ...(placement ? { right: placement.right, maxHeight: placement.maxHeight } : {}),
