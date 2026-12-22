@@ -57,7 +57,7 @@ export interface SearchCommandGroup {
 export interface SearchCommands {
   /** 符合筛选词的命令，按显示顺序分组。 */
   groups: SearchCommandGroup[]
-  /** 名字以输入开头的第一条命令。普通搜索时带在结果最上面。 */
+  /** 名字以输入开头的第一条打开类命令。普通搜索时带在结果最上面。 */
   startingWith(query: string): SearchCommand | undefined
   /** 刚打开时举的三个例子。 */
   examples: string[]
@@ -66,8 +66,9 @@ export interface SearchCommands {
 /** 举例时优先用的全局命令：当前页面的命令不够三条时补上。 */
 const EXAMPLE_IDS: readonly string[] = ['compose', 'newMatter', 'toggleTheme', 'newTab']
 const EXAMPLE_COUNT = 3
-/** 普通搜索时不带出的组：它们的名字来自内容，常和搜索词重名。 */
-const CONTENT_GROUPS: readonly string[] = ['last-search', 'saved', 'titled']
+/** 普通搜索时能带出的全局命令。带出的命令排在第一、回车就执行，所以只放打开和新建，
+ *  归档、重启这类会改动东西的只在命令模式里出现。 */
+const INLINE_IDS: readonly string[] = ['compose', 'newMatter', 'newTab']
 
 export interface UseSearchCommandsOptions {
   /** 命令模式里 `/` 后面的文字。 */
@@ -267,8 +268,13 @@ export function useSearchCommands({
       startingWith: (query) => {
         const head = query.trim().toLowerCase()
         return all
-          .filter((group) => !CONTENT_GROUPS.includes(group.id))
-          .flatMap((group) => group.commands)
+          .flatMap((group) =>
+            group.id === 'jump'
+              ? group.commands
+              : group.id === 'global'
+                ? group.commands.filter((command) => INLINE_IDS.includes(command.id))
+                : []
+          )
           .find((command) => command.label.toLowerCase().startsWith(head))
       },
       examples: exampleLabels(all)

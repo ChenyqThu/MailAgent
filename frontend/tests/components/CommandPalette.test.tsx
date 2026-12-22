@@ -412,26 +412,27 @@ describe('命令模式', () => {
 })
 
 describe('普通搜索时的命令', () => {
-  test('名字以输入开头才带出一条，排在最上面；只包含不算', async () => {
+  test('只带出一条名字以输入开头的打开类命令；会改动东西的命令不带出', async () => {
     useCommandContext.setState({
       registrations: [
         {
           key: 'p',
           level: 'page',
           title: '收件箱',
-          commands: [
-            { id: 'a', label: '预算导出', run: vi.fn() },
-            { id: 'b', label: '预算汇总', run: vi.fn() }
-          ]
+          commands: [{ id: 'a', label: '归档全部', run: vi.fn() }]
         }
       ]
     })
     mount()
     open()
-    type('预算')
-    await waitFor(() => expect(labels()).toEqual(['预算导出', '预算表 第三版', '预算表 初稿']))
-    type('导出')
+    type('写邮')
+    await waitFor(() => expect(labels()).toEqual(['写邮件', '预算表 第三版', '预算表 初稿']))
+    type('邮件')
     await waitFor(() => expect(labels()).toEqual(['预算表 第三版', '预算表 初稿']))
+    type('归档')
+    await waitFor(() => expect(labels()).toEqual(['预算表 第三版', '预算表 初稿']))
+    type('/归档')
+    await waitFor(() => expect(labels()).toContain('归档全部'))
   })
 })
 
