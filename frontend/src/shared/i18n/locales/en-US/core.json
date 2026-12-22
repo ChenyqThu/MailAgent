@@ -258,6 +258,9 @@
     "libraryDomain": {
       "reason": "The library is only available in the macOS desktop app for now"
     },
+    "appIcon": {
+      "reason": "The app icon can only be changed in the desktop app"
+    },
     "computerUseActivity": {
       "reason": "Actions on the computer can't be watched in the web version"
     },

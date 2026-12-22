@@ -1252,6 +1252,25 @@
           "violet": "紫罗兰"
         }
       },
+      "appIcon": {
+        "title": "应用图标",
+        "noteMac": "访达和系统通知里仍显示经典图标。",
+        "noteOther": "桌面快捷方式和开始菜单里仍显示经典图标。",
+        "names": {
+          "classic": "经典",
+          "graphite": "石墨",
+          "terracotta": "陶土",
+          "ocean": "海蓝",
+          "matcha": "抹茶",
+          "dusk": "黄昏",
+          "mono": "墨线",
+          "blueprint": "蓝图",
+          "plush": "毛绒",
+          "papercut": "剪纸",
+          "pixel": "像素",
+          "embroidery": "刺绣"
+        }
+      },
       "language": {
         "title": "语言",
         "zh": "简体中文",

@@ -1252,6 +1252,25 @@
           "violet": "Violet"
         }
       },
+      "appIcon": {
+        "title": "App icon",
+        "noteMac": "Finder and system notifications still show the Classic icon.",
+        "noteOther": "Desktop shortcuts and the Start menu still show the Classic icon.",
+        "names": {
+          "classic": "Classic",
+          "graphite": "Graphite",
+          "terracotta": "Terracotta",
+          "ocean": "Ocean",
+          "matcha": "Matcha",
+          "dusk": "Dusk",
+          "mono": "Ink",
+          "blueprint": "Blueprint",
+          "plush": "Plush",
+          "papercut": "Papercut",
+          "pixel": "Pixel",
+          "embroidery": "Embroidery"
+        }
+      },
       "language": {
         "title": "Language",
         "zh": "简体中文",

@@ -42,6 +42,9 @@ extraResources:
   # (见 build:mac → build:web 链), 否则此处找不到 out/web 报错。
   - from: out/web
     to: web
+  # 可切换的应用图标: 主进程 app_icon.ts 和程序坞插件都从这里读。
+  - from: build/app-icons
+    to: app-icons
   - from: node_modules/@meowsora/bloub-core/LICENSE
     to: licenses/bloub-LICENSE.txt
 # afterPack — 封签前对嵌入式 python 的 .so/.dylib 预签 (afterSign 事后补签会破坏外层
@@ -87,6 +90,8 @@ mac:
     NSDownloadsFolderUsageDescription: MailAgent saves email attachments to your Downloads folder when you export them.
     NSAppleEventsUsageDescription: MailAgent uses Mail.app and Notion automation events to create draft replies and open email pages.
     NSUserNotificationAlertStyle: alert
+    # 退出后仍显示用户选的图标。插件由 afterPack 从 native/dock-tile 编译。
+    NSDockTilePlugIn: MailAgentDockTile.docktileplugin
 dmg:
   artifactName: ${name}-${version}-${arch}.${ext}
   # DMG 安装窗口布局：左边 .app，右边 Applications 链接（与拖拽箭头方向一致）。
