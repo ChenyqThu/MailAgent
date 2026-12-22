@@ -71,6 +71,7 @@ from src.proactive.settings import load_proactive_settings
 
 from .agent_defaults import load_agent_defaults
 from .inbox import is_inbox
+from .item_draft import REPLY_DRAFT_KEY_PREFIX, run_reply_source
 from .models import (
     COMPUTER_USE_CONNECTOR_IDS,
     MATTER_ITEM_BUILTIN_EXECUTOR,
@@ -80,6 +81,7 @@ from .models import (
     MatterPlanStepState,
     normalize_computer_use_draft,
 )
+from .reply_source import ReplySource, split_message_ref
 from .repository import MatterRepository
 from .resource_proposal import connected_connector_ids
 from .run_service import MatterRunService, watermark_diff
@@ -555,6 +557,38 @@ def _item_section(item: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _reply_section(source: Optional[ReplySource], *, requested: bool) -> str:
+    """【回信】—— 来源是邮件或 Teams 消息的行动项才有。`requested`：这一轮就是为写回信开的。"""
+    if source is None:
+        return ""
+    if source.ref.startswith("email:"):
+        what = f"邮件 internal_id={source.ref.removeprefix('email:')}"
+    else:
+        conversation_id, message_id = split_message_ref(source.ref)
+        what = f"Teams 消息 conversation_id={conversation_id} message_id={message_id}"
+    excerpt = "\n".join(
+        line for line in (f"发件人: {source.sender or '(未知)'}", source.excerpt) if line
+    )
+    if requested:
+        purpose = "这一轮要做的就是把给这一条的回信写好，owner 看过之后自己按发送。"
+    else:
+        purpose = "如果办这条行动项需要回这一条，把回信写好一起交，owner 看过之后自己按发送。"
+    return "\n".join(
+        [
+            f"【回信】\n这条行动项来自{what}：",
+            fence_untrusted("REPLY_SOURCE", excerpt, {}),
+            f"- {purpose}用 matter_item_report 的 reply_draft.body 交正文，和 summary 一起给。"
+            "回这一条只用 reply_draft，不要再用别的工具另存一份草稿。",
+            "- 先把原文、相关往来、资料和日程查清楚再写。用原消息的语言，语气跟着往来走。",
+            "- 只写正文，不写主题、收件人和引用的原文；发给谁由系统按原消息定，正文里点名加人不生效。",
+            "- 正文要拿起来就能发：不留占位符、待填空格或备选写法。",
+            "- 只有 owner 知道的事（答应什么、金额、日期、同不同意）没有依据时，用 needs_input 问，"
+            "不替他答应。",
+            "- 回信还没有发出：不要说已经回复，也不要把这条行动项标成完成，发出之后系统会标。",
+        ]
+    )
+
+
 def _answers_section(dispatch: Mapping[str, Any]) -> str:
     """【已问过的问题】—— 逐轮问答史。空 = 整段消失（首轮没有这一段）。
 
@@ -841,6 +875,7 @@ def assemble_item_spec(job: Any, *, settings: Any = None) -> dict[str, Any]:
             (dispatch_id, job.job_id),
         ).fetchall()
         may_save_reply_draft = service._dispatch_may_save_reply_draft(conn, dispatch)
+        reply_source = run_reply_source(service, conn, item, job.job_id)
 
     raw_computer_use_draft = params.get("computer_use_draft")
     computer_use_policy: dict[str, Any] | None = None
@@ -887,6 +922,10 @@ def assemble_item_spec(job: Any, *, settings: Any = None) -> dict[str, Any]:
         _ITEM_TASK_CONTRACT_REPLY_DRAFT if may_save_reply_draft else _ITEM_TASK_CONTRACT,
         _RUN_METHODOLOGY_REPLY_DRAFT if may_save_reply_draft else _RUN_METHODOLOGY,
         _item_section(item),
+        _reply_section(
+            reply_source,
+            requested=str(dispatch["idempotency_key"]).startswith(REPLY_DRAFT_KEY_PREFIX),
+        ),
         # 收集箱里的任务彼此无关，别的任务的标题和资料不进这条任务的提示词。
         _INBOX_SECTION
         if is_inbox(matter)

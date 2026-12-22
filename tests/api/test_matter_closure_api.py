@@ -277,8 +277,8 @@ def test_close_card_from_decisions_can_be_answered_with_its_own_content(env):
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     DecisionListData.model_validate(data)
-    assert [s["source"] for s in data["sources"]][-1] == "closure"
-    assert len(data["sources"]) == 7
+    assert "closure" in [s["source"] for s in data["sources"]]
+    assert len(data["sources"]) == 8
     (card,) = data["items"]
     assert card["id"] == f"closure:{env.pid}:{dispatch}"
     assert set(card) >= {"review", "reminder", "answer", "approve", "start", "close"}

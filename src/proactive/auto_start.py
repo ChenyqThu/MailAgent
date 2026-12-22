@@ -17,6 +17,7 @@ from typing import Any, Union
 from loguru import logger
 
 from src.agents import cost_ledger
+from src.matters.item_draft import REPLY_DRAFT_KEY_PREFIX
 from src.matters.models import MatterOwnerChoice
 from src.matters.service import MatterError
 from src.matters.suggestions import MatterSuggestionService
@@ -110,13 +111,31 @@ def _candidates(
         return conn.execute(sql, params).fetchall()
 
 
+def committed_today_usd(
+    service: MatterSuggestionService, settings: Mapping[str, Any], now_ms: int
+) -> float:
+    """今天的任务花费：已用的，加上在跑和排队的派发还可能花掉的。"""
+    db_path = service.repository.db_path
+    with service.repository.connect() as conn:
+        active = conn.execute(
+            "SELECT id, budget_usd FROM matter_item_dispatch WHERE state IN ('queued','running')"
+        ).fetchall()
+    day = local_day(now_ms, settings_zone(settings))
+    return cost_ledger.spent_today_usd(db_path, day) + sum(
+        max(
+            float(row["budget_usd"] or settings["task_budget_usd"])
+            - cost_ledger.dispatch_spent_usd(db_path, int(row["id"])),
+            0.0,
+        )
+        for row in active
+    )
+
+
 def _used_today(
     service: MatterSuggestionService, settings: Mapping[str, Any], now_ms: int
-) -> tuple[int, int, float]:
-    """今天已经自动进清单几条、自动派发几条；任务花费已用加上在跑和排队的派发还可能花掉的。"""
-    day = local_day(now_ms, settings_zone(settings))
-    start, end = day_bounds_ms(day, settings)
-    db_path = service.repository.db_path
+) -> tuple[int, int]:
+    """今天已经自动进清单几条、自动派发几条。先写回信的派发有自己的每日上限，不算在内。"""
+    start, end = day_bounds_ms(local_day(now_ms, settings_zone(settings)), settings)
     with service.repository.connect() as conn:
         items = conn.execute(
             "SELECT COUNT(*) FROM matter_item WHERE created_by_kind='system' "
@@ -125,21 +144,10 @@ def _used_today(
         ).fetchone()[0]
         dispatches = conn.execute(
             "SELECT COUNT(*) FROM matter_item_dispatch WHERE created_by_kind='system' "
-            "AND dispatched_at >= ? AND dispatched_at < ?",
-            (start, end),
+            "AND idempotency_key NOT LIKE ? AND dispatched_at >= ? AND dispatched_at < ?",
+            (f"{REPLY_DRAFT_KEY_PREFIX}%", start, end),
         ).fetchone()[0]
-        active = conn.execute(
-            "SELECT id, budget_usd FROM matter_item_dispatch WHERE state IN ('queued','running')"
-        ).fetchall()
-    committed = cost_ledger.spent_today_usd(db_path, day) + sum(
-        max(
-            float(row["budget_usd"] or settings["task_budget_usd"])
-            - cost_ledger.dispatch_spent_usd(db_path, int(row["id"])),
-            0.0,
-        )
-        for row in active
-    )
-    return int(items), int(dispatches), committed
+    return int(items), int(dispatches)
 
 
 def start_confident_suggestions(
@@ -164,12 +172,13 @@ def start_confident_suggestions(
             continue
         owner = str(current[0]["proposed_owner"])
         if not current[0]["half_started"]:
-            items, dispatches, committed = _used_today(service, settings, now_ms)
+            items, dispatches = _used_today(service, settings, now_ms)
             if items >= AUTO_START_DAILY_LIMIT:
                 break
             if owner == MatterOwnerChoice.AGENT.value and (
                 dispatches >= AUTO_DISPATCH_DAILY_LIMIT
-                or committed >= float(settings["task_daily_budget_usd"])
+                or committed_today_usd(service, settings, now_ms)
+                >= float(settings["task_daily_budget_usd"])
             ):
                 continue
         try:

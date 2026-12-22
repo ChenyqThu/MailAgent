@@ -18,6 +18,7 @@ import {
   primaryOption
 } from './selectors'
 import type {
+  DecisionActions,
   DecisionCardModel,
   DecisionChoice,
   DecisionDeckStore,
@@ -622,6 +623,12 @@ export function createDecisionDeckStore({
         linger(id)
         return
       }
+      case 'conflict':
+        fail(p, {
+          status: 'conflict',
+          ...(progress.message ? { message: progress.message } : {})
+        })
+        return
       case 'failed': {
         const result: Exclude<DecisionResult, { status: 'ok' }> = progress.message
           ? { status: 'failed', message: progress.message }
@@ -685,9 +692,12 @@ export function createDecisionDeckStore({
     emit({ type: 'undo-refused', reason: 'committed' })
   }
 
+  const undoExitOf = (p: DeckPending): DecisionActions['undo'] =>
+    (p.outbound ? actions.undoOutbound : undefined) ?? actions.undo
+
   /** 已经交给出口的作答，调用 undo 出口；返回 ok 才把卡片放回 */
   const callUndo = (p: DeckPending, via: DeckVia): void => {
-    const undo = actions.undo
+    const undo = undoExitOf(p)
     if (!undo) {
       refuse(p)
       return
@@ -749,7 +759,7 @@ export function createDecisionDeckStore({
         restoreOf(id, false, via)
         return
       case 'committing':
-        if (!actions.undo) {
+        if (!undoExitOf(p)) {
           refuse(p)
           return
         }

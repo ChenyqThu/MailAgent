@@ -804,7 +804,9 @@ export function createMatterItemRunTools(
         'move this item itself (status/description), kind="action" WITHOUT a target to split off ' +
         'a sub-task, kind="fact" for what you verified (every fact needs a source), ' +
         'kind="inference" for what you deduced, kind="progress" when the work visibly moved, ' +
-        'kind="resource" to attach new evidence you found. (2) You are blocked on something only ' +
+        'kind="resource" to attach new evidence you found; when the item came from an email or a ' +
+        'Teams message that needs an answer, add `reply_draft` with the finished reply text. ' +
+        '(2) You are blocked on something only ' +
         'the owner can decide: `needs_input` with ONE question (and `options` when it is a pick) ' +
         '— the round ends there and resumes with their answer, so ask everything at once instead ' +
         'of stopping three times. Never send both shapes and never send neither. Nothing is ' +

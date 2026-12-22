@@ -1,8 +1,8 @@
 """主动作业的 60 秒循环 `ProactiveWorker`（契约 6.1）。
 
-一个 tick 依次做：读设置 → 暂停则只做每日清理 → 看日程（最多五分钟扫一遍） → 规则预筛 → 当天第一次时回看还没回的
+一个 tick 依次做：读设置 → 收尾已经交给发送队列的回信、了结用不上的 → 暂停则只做每日清理 → 看日程（最多五分钟扫一遍） → 规则预筛 → 当天第一次时回看还没回的
 旧消息 → 快速通道和到了条件的一批普通信号分诊、把有把握的建议直接放进清单、事件直达 →
-晨间简报 → 日间查看 → 了结已经办完的任务、提议整理收集箱 → 每日清理。各段各自兜异常，一段失败不影响其余段。
+晨间简报 → 日间查看 → 了结已经办完的任务、先写好该回的信、提议整理收集箱 → 每日清理。各段各自兜异常，一段失败不影响其余段。
 
 🔴 主动层的模型调用只有 `run_triage` 这一处；回看、简报、日间查看、事件直达都不调模型。
 免打扰时段内不调模型；工作时段外（不在免打扰时）照样分诊（契约 3.4）。
@@ -43,6 +43,7 @@ from src.proactive.brief import brief_due_day, brief_slot_key, build_brief_outpu
 from src.proactive.clock import current_check_in_slot, local_day, settings_zone, zone_state
 from src.proactive.deliver import NOTIFICATION_TITLE_MAX_CHARS, deliver
 from src.proactive.lookback import run_lookback
+from src.proactive.reply_drafts import tidy_reply_drafts, write_reply_drafts
 from src.proactive.settings import load_proactive_settings
 
 DbPath = Union[str, Path]
@@ -130,6 +131,11 @@ class ProactiveWorker:
             self._publish("status")
         self._last_paused = paused
 
+        # 暂停也要做：用户已经按了发送的，结果总得记上。
+        try:
+            await asyncio.to_thread(tidy_reply_drafts, self._suggestions(now))
+        except Exception as exc:  # noqa: BLE001
+            logger.exception(f"[proactive] reply_tidy failed: {type(exc).__name__}")
         if not paused:
             for name, step in (
                 ("calendar", self._calendar),
@@ -139,6 +145,7 @@ class ProactiveWorker:
                 ("brief", self._brief),
                 ("check_in", self._check_in),
                 ("auto_done", self._auto_done),
+                ("reply_drafts", self._reply_drafts),
                 ("organize", self._organize),
             ):
                 try:
@@ -288,6 +295,9 @@ class ProactiveWorker:
 
     async def _auto_done(self, settings: Mapping[str, Any], now: int) -> None:
         await asyncio.to_thread(finish_handled_items, self._suggestions(now), now)
+
+    async def _reply_drafts(self, settings: Mapping[str, Any], now: int) -> None:
+        await asyncio.to_thread(write_reply_drafts, self._suggestions(now), settings, now)
 
     async def _organize(self, settings: Mapping[str, Any], now: int) -> None:
         await asyncio.to_thread(refresh_organize_suggestions, self._suggestions(now))

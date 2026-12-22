@@ -1,7 +1,8 @@
-// 决策牌堆的产品出口（阶段 1B 契约第 2 节）。只实现 answer 和 setAside，按卡片的
-// answer_via.route 调用读模型指向的现有事项接口；不新建接口。建议卡（matter_suggestion）
+// 决策牌堆的产品出口（阶段 1B 契约第 2 节）。按卡片的 answer_via.route 调用读模型指向的
+// 现有事项接口；不新建接口。建议卡（matter_suggestion）
 // 调 /api/assistant 的建议出口（阶段 2 契约 10.2）；确认关闭卡（matter_item_closure）调
-// item-closures 接口（阶段 6 契约 3.5）。
+// item-closures 接口（阶段 6 契约 3.5）；回信卡（matter_item_draft）是唯一的对外动作，走
+// confirmOutbound 和 undoOutbound，只在用户按下「确认发送」时发请求。
 //
 // 安全线：批准类卡片（approval_session）在这里没有任何请求路径，批准只能在会话页的现有审批卡上
 // 完成（S2）。失败只报给牌堆，不自动重试、不替用户再答一次。
@@ -11,9 +12,13 @@ import type { QueryClient } from '@tanstack/react-query'
 import {
   answerItemClosures,
   declineSuggestion,
+  dropItemDraft,
   laterSuggestion,
   organizeSuggestion,
+  sendItemDraft,
+  settleItemDraft,
   startSuggestion,
+  undoItemDraftSend,
   type SuggestionMutationData
 } from '@shared/api/assistant'
 import type { MattersApi } from '@shared/api/types/matter'
@@ -22,9 +27,11 @@ import type {
   DecisionCardModel,
   DecisionChoice,
   DecisionListData,
-  DecisionResult
+  DecisionResult,
+  OutboundProgress
 } from '@shared/decisions/types'
 import i18n from '@shared/i18n'
+import { describeError } from '@shared/lib/describeError'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -35,6 +42,13 @@ import { matterWriteErrorText } from '../matterWriteErrorText'
 
 /** 回答派发的长度上限，同后端 MATTER_ITEM_DISPATCH_ANSWER_MAX_CHARS（按字符数，不按 UTF-16 码元） */
 const ANSWER_MAX_CHARS = 4000
+
+/** 回信正文的长度上限，同后端 MATTER_ITEM_DRAFT_BODY_MAX_CHARS（按字符数） */
+const DRAFT_BODY_MAX_CHARS = 8000
+
+/** 撤销窗口过后多久第一次问回信发出去没有；邮件还在排队时隔一会儿再问，越问越慢 */
+const SETTLE_FIRST_MS = 1500
+const SETTLE_MAX_GAP_MS = 15_000
 
 /**
  * 「已在别处处理、来源已没了」：撤下这张卡（契约 2.4）。
@@ -72,9 +86,12 @@ export function withoutHandedOver(
 }
 
 /** 请求失败归类：撤下（conflict）还是回到牌堆（failed） */
-export function classifyAnswerError(error: unknown): Exclude<DecisionResult, { status: 'ok' }> {
+export function classifyAnswerError(
+  error: unknown,
+  text?: string
+): Exclude<DecisionResult, { status: 'ok' }> {
   const { code } = asWriteError(error)
-  const message = matterWriteErrorText(error, i18n.t)
+  const message = text ?? matterWriteErrorText(error, i18n.t)
   return code !== undefined && CONFLICT_CODES.has(code)
     ? { status: 'conflict', message }
     : { status: 'failed', message }
@@ -96,10 +113,23 @@ function latestExpectedVersion(client: QueryClient, card: DecisionCardModel): nu
   return latest !== undefined ? latest.version : (card.dto?.answer_via.expected_version ?? null)
 }
 
+/** 回信发不出去时说清是哪种情况；认不出的交给通用说法 */
+function draftErrorText(error: unknown): string | undefined {
+  const { code } = asWriteError(error)
+  if (code === 'E_DISABLED') return i18n.t('decisions.send.teamsOff')
+  if (code !== 'E_INVALID_STATE') return undefined
+  const reason = (error as { data?: { reason?: string } }).data?.reason
+  return reason && i18n.exists(`decisions.send.refused.${reason}`)
+    ? i18n.t(`decisions.send.refused.${reason}`)
+    : undefined
+}
+
 interface Request {
   send: () => Promise<unknown>
   /** 成功或冲突后要刷新的面，含 qk.decisions（refreshMatter 的清单里已有它） */
   refresh: () => Promise<unknown>
+  /** 这类请求特有的失败原因；不给或返回 undefined 时用通用说法 */
+  errorText?: (error: unknown) => string | undefined
 }
 
 const FAILED: DecisionResult = { status: 'failed' }
@@ -172,7 +202,7 @@ export function createDecisionActions({
     try {
       await request.send()
     } catch (error) {
-      const result = classifyAnswerError(error)
+      const result = classifyAnswerError(error, request.errorText?.(error))
       if (result.status === 'conflict') {
         // 来源已在别处变了，和成功一样刷新来源：没有 SSE 时，页面上的旧状态（如「等你回答」）
         // 要等轮询才会更新
@@ -275,6 +305,16 @@ export function createDecisionActions({
       }
       case 'approval_session':
         return FAILED
+      case 'matter_item_draft': {
+        // 发送是对外动作，只走 confirmOutbound；作答里只有「不用这份」
+        const draftId = via.draft_id
+        if (draftId === null || choice.verb !== 'decline') return FAILED
+        return {
+          send: () => dropItemDraft(draftId),
+          refresh: () => refreshMatter(client, pid),
+          errorText: draftErrorText
+        }
+      }
       case 'matter_item_closure': {
         // 发的是牌面上列出的那几条；服务端逐条重新核对，不符合的进 skipped，部分被跳过仍算成功，
         // 一条都没处理成时返回 E_INVALID_STATE（归为「已在别处处理」）
@@ -291,10 +331,131 @@ export function createDecisionActions({
     }
   }
 
+  /** 正在等结果的回信，值是下一次询问的定时器 */
+  const watching = new Map<number, ReturnType<typeof setTimeout>>()
+
+  const stopWatching = (draftId: number): void => {
+    clearTimeout(watching.get(draftId))
+    watching.delete(draftId)
+  }
+
+  /** 牌堆还在就由它提示；已经释放时失败用全局提示报出来 */
+  const reportUnsent = (
+    card: DecisionCardModel,
+    progress: { type: 'failed' | 'conflict'; message: string },
+    error: unknown,
+    report: (progress: OutboundProgress) => void
+  ): void => {
+    report(progress)
+    if (!isDisposed()) return
+    toastFailure({
+      title: i18n.t('decisions.deck.notice.failedMessage', {
+        title: card.title,
+        message: progress.message
+      }),
+      error,
+      t: i18n.t,
+      detail: null
+    })
+  }
+
+  /**
+   * 等撤销窗口过去，问服务端发出去没有，直到有结果。离开页面后也接着问：发不出去要让用户知道。
+   * 问的请求失败（后端重启等）不算发送失败，下次再问
+   */
+  const watchSend = (
+    card: DecisionCardModel,
+    draftId: number,
+    pid: string,
+    waitMs: number,
+    report: (progress: OutboundProgress) => void
+  ): void => {
+    let gap = SETTLE_FIRST_MS
+    const ask = async (timer: ReturnType<typeof setTimeout>): Promise<void> => {
+      const draft = await settleItemDraft(draftId).catch(() => null)
+      if (watching.get(draftId) !== timer) return
+      if (draft === null || draft.state === 'sending') {
+        gap = Math.min(gap * 2, SETTLE_MAX_GAP_MS)
+        schedule(gap)
+        return
+      }
+      stopWatching(draftId)
+      if (draft.state === 'sent') report({ type: 'sent' })
+      else if (draft.state === 'ready') {
+        const error = { code: draft.error_code, message: draft.error_message }
+        const { message } = describeError(error, i18n.t)
+        reportUnsent(card, { type: 'failed', message }, error, report)
+      } else {
+        const message = i18n.t('decisions.send.resultUnknown')
+        reportUnsent(card, { type: 'conflict', message }, new Error(message), report)
+      }
+      void refreshMatter(client, pid)
+    }
+    const schedule = (ms: number): void => {
+      const timer = setTimeout(() => void ask(timer), ms)
+      watching.set(draftId, timer)
+    }
+    schedule(waitMs + gap)
+  }
+
+  /** 回信卡的编号；不是回信卡时为 null */
+  const draftOf = (card: DecisionCardModel): { draftId: number; pid: string } | null => {
+    const via = card.dto?.answer_via
+    return via?.route === 'matter_item_draft' && via.draft_id !== null && via.matter_public_id
+      ? { draftId: via.draft_id, pid: via.matter_public_id }
+      : null
+  }
+
+  /** 撤回没成功时接着等结果 */
+  const resumeWatch = new Map<number, () => void>()
+
   const actions: DecisionActions = {
     async answer(card, choice) {
       const request = requestFor(card, choice)
       return 'send' in request ? run(card, request) : request
+    },
+
+    async confirmOutbound(card, choice, report) {
+      const target = draftOf(card)
+      if (!target) return FAILED
+      const { draftId, pid } = target
+      const body = choice.draftBodies?.[String(draftId)]
+      if (body !== undefined) {
+        const length = Array.from(body.trim()).length
+        if (length === 0 || length > DRAFT_BODY_MAX_CHARS) {
+          return { status: 'failed', message: i18n.t('decisions.send.badBody') }
+        }
+      }
+      let undoMs = 0
+      const result = await run(card, {
+        send: async () => {
+          const draft = await sendItemDraft(draftId, body)
+          undoMs = draft.undo_ms ?? 0
+        },
+        refresh: () => refreshMatter(client, pid),
+        errorText: draftErrorText
+      })
+      if (result.status !== 'ok') return result
+      const watch = (waitMs: number): void => watchSend(card, draftId, pid, waitMs, report)
+      resumeWatch.set(draftId, () => watch(0))
+      watch(undoMs)
+      return { status: 'ok', undoMs }
+    },
+
+    async undoOutbound(card) {
+      const target = draftOf(card)
+      if (!target) return FAILED
+      const { draftId, pid } = target
+      // 先停下询问：撤回成功和询问结果同时回来时，不能把「已撤回」报成发送失败
+      stopWatching(draftId)
+      try {
+        await undoItemDraftSend(draftId)
+      } catch (error) {
+        resumeWatch.get(draftId)?.()
+        return classifyAnswerError(error, draftErrorText(error))
+      }
+      void refreshMatter(client, pid)
+      return { status: 'ok' }
     },
 
     async setAside(card) {

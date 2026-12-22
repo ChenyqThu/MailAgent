@@ -19,7 +19,9 @@
       "close": "Close",
       "closeAll": "Close all",
       "closeDecline": "Keep open",
-      "closeReview": "Go through them"
+      "closeReview": "Go through them",
+      "send": "Send",
+      "drop": "Don't use this"
     },
     "via": {
       "review": "Changes proposed by the assistant",
@@ -32,7 +34,8 @@
       "startCalendar": "Assistant suggestion · from a meeting",
       "startQuickAdd": "Quick add",
       "startOrganize": "Assistant suggestion · Tidy the inbox",
-      "close": "Assistant suggests closing"
+      "close": "Assistant suggests closing",
+      "send": "Reply written by the assistant"
     },
     "review": {
       "fallbackTitle": "The assistant proposed changes for review",
@@ -56,6 +59,22 @@
       "titleMany": "{count, plural, one {# task looks ready to close} other {# tasks look ready to close}}",
       "seen": "The result is in and nothing has happened since",
       "more": "{count} more"
+    },
+    "send": {
+      "original": "{sender}: {text}",
+      "unknownSender": "the sender",
+      "failed": "Not sent last time. {reason}",
+      "resultUnknown": "It may or may not have been sent. Check Sent before sending again",
+      "teamsOff": "Not sent: Teams is off or its sync is paused",
+      "badBody": "Not sent: the text is empty or over 8,000 characters",
+      "refused": {
+        "closed": "The task is already closed, so the reply was not sent",
+        "replied": "You already replied, so this one was not sent",
+        "newer_message": "A newer message arrived, so this one was not sent",
+        "sending": "It is already being sent",
+        "sent": "It has already been sent",
+        "gone": "This reply was discarded and not sent"
+      }
     },
     "open": {
       "noSession": "This run has no conversation record, so its approval card cannot be opened"

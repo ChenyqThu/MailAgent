@@ -1,7 +1,7 @@
 // 读模型条目（GET /api/decisions）到牌面视图模型（契约 3.3）。纯函数。
 // 阶段 1 只产出 review、reminder、answer、approve 四种卡，不填可选块，links 为空数组，
 // 来源入口只有 open 选项。阶段 2 加第五种 start（助手建议，阶段 2 契约 4.4），阶段 6 加第六种
-// close（确认关闭，阶段 6 契约 3.4）。
+// close（确认关闭，阶段 6 契约 3.4），第七种 send（助手写好的回信，唯一带对外选项和草稿的一种）。
 //
 // S4：answerable 不是 yes 时，选项里只有 open（no）或 retry 和 open（unknown），
 // 没有任何作答类选项，freeText 为假。批准类的卡在阶段 1 不产出批准选项，主选项是打开
@@ -14,10 +14,12 @@ import type { TFunction } from 'i18next'
 
 import { toolTitle } from '@shared/components/chat/tool_steps'
 import { attentionReasonText } from '@shared/components/matters/attentionReason'
+import { describeError } from '@shared/lib/describeError'
 import { matterTitle } from '@shared/lib/matterTitle'
 
 import type {
   DecisionCardModel,
+  DecisionDraft,
   DecisionItemDto,
   DecisionOptionModel,
   DecisionOptionRole,
@@ -62,7 +64,7 @@ function nonEmpty(lines: readonly string[]): string[] {
 }
 
 /**
- * 去来源的选项。事项页上：提醒卡、确认关闭卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
+ * 去来源的选项。事项页上：提醒卡、确认关闭卡、回信卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
  * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在，收集箱里
  * 也没有和这条建议有关的内容可看）。
  * 确认关闭卡有多条时叫「逐个看」：去事项页逐条标完成
@@ -73,7 +75,9 @@ function openOptions(
   surface: DecisionSurface
 ): DecisionOptionModel[] {
   const onMatter = surface === 'matter'
-  if (onMatter && (dto.kind === 'reminder' || dto.kind === 'close')) return []
+  if (onMatter && (dto.kind === 'reminder' || dto.kind === 'close' || dto.kind === 'send')) {
+    return []
+  }
   if (
     dto.kind === 'start' &&
     (onMatter || dto.start?.suggestion_kind !== 'task' || dto.matter?.builtin === 'inbox')
@@ -269,6 +273,61 @@ function closeFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface)
   }
 }
 
+/**
+ * 助手写好的回信。全文、收件人和主题在草稿块里；「改一下」「放一边」是牌面的通用出口。
+ * 「不用这份」只作废回信，任务还在
+ */
+function sendFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
+  const send = dto.send
+  const sender = send?.source_sender || t('decisions.send.unknownSender')
+  return {
+    title: send?.item_title ?? '',
+    context: nonEmpty([
+      send?.source_excerpt
+        ? t('decisions.send.original', { sender, text: send.source_excerpt })
+        : '',
+      send?.error_code
+        ? t('decisions.send.failed', {
+            reason: describeError({ code: send.error_code, message: send.error_message }, t).message
+          })
+        : ''
+    ]),
+    options: [
+      option('send', t('decisions.option.send'), 'outbound', 'default'),
+      option('drop', t('decisions.option.drop'), 'commit', 'quiet', 'decline'),
+      ...openOptions(dto, t, surface)
+    ],
+    recommendedId: 'send'
+  }
+}
+
+function draftsOf(dto: DecisionItemDto, t: TFunction): DecisionDraft[] {
+  const send = dto.send
+  if (!send) return []
+  const id = String(send.draft_id)
+  if (send.channel === 'teams') {
+    return [
+      {
+        id,
+        channel: 'teams',
+        to: [send.source_sender || t('decisions.send.unknownSender')],
+        ...(send.conversation_name ? { conversation: send.conversation_name } : {}),
+        body: send.body
+      }
+    ]
+  }
+  return [
+    {
+      id,
+      channel: 'email',
+      to: send.to,
+      cc: send.cc,
+      ...(send.subject ? { subject: send.subject } : {}),
+      body: send.body
+    }
+  ]
+}
+
 /** 建议卡的来源行按信号来源分四种 */
 const START_VIA_KEY: Readonly<
   Record<NonNullable<DecisionItemDto['start']>['source_kind'], string>
@@ -305,7 +364,9 @@ export function toDecisionCard(
             ? startFace(dto, t, surface)
             : dto.kind === 'close'
               ? closeFace(dto, t, surface)
-              : approveFace(dto, t, opts)
+              : dto.kind === 'send'
+                ? sendFace(dto, t, surface)
+                : approveFace(dto, t, opts)
   const answerable = dto.answerable === 'yes'
   const reason = dto.answerable_reason
   const base = {
@@ -331,7 +392,8 @@ export function toDecisionCard(
       context: face.context,
       recommendedId: face.recommendedId,
       options: face.options,
-      freeText: dto.kind === 'answer'
+      freeText: dto.kind === 'answer',
+      ...(dto.kind === 'send' ? { drafts: draftsOf(dto, t) } : {})
     }
   }
   const reasonLine = reason ? [t(`decisions.reason.${reason}`)] : []
