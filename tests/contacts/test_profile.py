@@ -151,7 +151,120 @@ def test_candidate_admission_and_incremental_boundaries(db):
             row["id"]
             for row in profile.select_profile_candidates(conn, now_ms=now, limit=50)
         ]
-    assert ids == [2, 6, 9, 10]
+    assert ids == [2, 6, 10, 9]
+
+
+DAY_MS = 24 * 60 * 60 * 1000
+
+
+def _candidate_ids(path, *, now, limit=50):
+    with _conn(path) as conn:
+        return [
+            row["id"]
+            for row in profile.select_profile_candidates(conn, now_ms=now, limit=limit)
+        ]
+
+
+def _seed_profiled(path, contact_id, *, now, age_days, new_mails, profiled_at=100):
+    updated_at = now - age_days * DAY_MS
+    _seed_contact(
+        path, contact_id, mail_count=profiled_at + new_mails, profile_json={"summary": "old"},
+        profile_updated_at=updated_at, profile_mail_count=profiled_at, last_seen_at=now,
+        profile_attempted_at=updated_at, profile_status="ok",
+    )
+
+
+def test_candidates_prefer_stale_high_volume_profiles(db):
+    now = 2_000_000_000_000
+    _seed_profiled(db, 1, now=now, age_days=10, new_mails=12, profiled_at=51)
+    _seed_profiled(db, 2, now=now, age_days=120, new_mails=240, profiled_at=400)
+    _seed_profiled(db, 3, now=now, age_days=90, new_mails=60, profiled_at=200)
+    # 邮件被清理后计数会低于画像时的快照，这类人仍要随画像变旧而排上队。
+    _seed_profiled(db, 4, now=now, age_days=40, new_mails=-20)
+    _seed_profiled(db, 5, now=now, age_days=200, new_mails=-20)
+
+    assert _candidate_ids(db, now=now) == [2, 3, 5, 1, 4]
+    assert _candidate_ids(db, now=now, limit=2) == [2, 3]
+
+
+@pytest.mark.parametrize(
+    ("fresh", "stale", "expected_fresh", "expected_stale"),
+    [
+        (30, 30, 2, 8),
+        (1, 30, 1, 9),
+        (30, 3, 7, 3),
+        (30, 0, 10, 0),
+        (0, 30, 0, 10),
+    ],
+)
+def test_candidates_share_slots_between_fresh_and_stale(
+    db, fresh, stale, expected_fresh, expected_stale
+):
+    now = 2_000_000_000_000
+    for contact_id in range(1, fresh + 1):
+        _seed_contact(db, contact_id, mail_count=500, last_seen_at=now)
+    for contact_id in range(101, 101 + stale):
+        _seed_profiled(db, contact_id, now=now, age_days=60, new_mails=50)
+
+    ids = _candidate_ids(db, now=now, limit=10)
+
+    assert len([i for i in ids if i <= 100]) == expected_fresh
+    assert len([i for i in ids if i > 100]) == expected_stale
+
+
+def test_fresh_candidates_never_tried_come_before_retries(db):
+    now = 2_000_000_000_000
+    _seed_contact(
+        db, 1, mail_count=900, profile_status="skipped", profile_attempted_at=now - 30 * DAY_MS
+    )
+    _seed_contact(db, 2, mail_count=60)
+    _seed_contact(db, 3, mail_count=80)
+
+    assert _candidate_ids(db, now=now) == [3, 2, 1]
+
+
+@pytest.mark.parametrize("has_profile", [False, True])
+@pytest.mark.parametrize(
+    ("outcome", "cooldown_days"),
+    [
+        ("skipped", profile.PROFILE_SKIP_COOLDOWN_DAYS),
+        ("failed", profile.PROFILE_FAILED_COOLDOWN_DAYS),
+    ],
+)
+def test_unsuccessful_attempt_cools_down_then_returns(db, has_profile, outcome, cooldown_days):
+    now = 2_000_000_000_000
+    if has_profile:
+        _seed_profiled(db, 1, now=now, age_days=60, new_mails=50)
+    else:
+        _seed_contact(db, 1, mail_count=80)
+    assert _candidate_ids(db, now=now) == [1]
+
+    assert profile.claim_profile_run(db, 1, now_ms=now)
+    if outcome == "skipped":
+        profile._finish_skipped(db, 1, now_ms=now, reason="no target signal", mail_count=3)
+    else:
+        profile._finish_failed(db, 1, now_ms=now, error="upstream unavailable")
+
+    cooled_at = now + cooldown_days * DAY_MS
+    assert _candidate_ids(db, now=now + DAY_MS) == []
+    assert _candidate_ids(db, now=cooled_at - 1) == []
+    assert _candidate_ids(db, now=cooled_at) == [1]
+
+
+def test_successful_profile_is_not_cooled_down(db):
+    now = 2_000_000_000_000
+    _seed_profiled(db, 1, now=now, age_days=1, new_mails=10)
+    assert _candidate_ids(db, now=now) == [1]
+
+
+def test_manual_claim_ignores_cooldown(db):
+    now = 2_000_000_000_000
+    _seed_contact(db, 1, mail_count=80)
+    assert profile.claim_profile_run(db, 1, now_ms=now)
+    profile._finish_failed(db, 1, now_ms=now, error="upstream unavailable")
+    assert _candidate_ids(db, now=now + 1) == []
+
+    assert profile.claim_profile_run(db, 1, now_ms=now + 1)
 
 
 def test_evidence_budget_none_body_incremental_and_fence(db, monkeypatch):
@@ -1005,7 +1118,10 @@ async def test_scheduled_tick_gates_and_failure_still_marks(db, monkeypatch):
 @pytest.mark.asyncio
 async def test_batch_daily_limit_sort_and_stale_running_cleanup(db):
     _seed_contact(db, 1, mail_count=80)
-    _seed_contact(db, 2, mail_count=100, profile_json={"summary": "old"}, profile_mail_count=80)
+    _seed_contact(
+        db, 2, mail_count=100, profile_json={"summary": "old"},
+        profile_updated_at=1, profile_mail_count=80,
+    )
     _seed_contact(db, 3, mail_count=90)
     _seed_contact(
         db, 4, mail_count=0, sent_to_count=0, profile_status="running", profile_attempted_at=1
@@ -1029,7 +1145,7 @@ async def test_batch_daily_limit_sort_and_stale_running_cleanup(db):
         now_ms=10,
         generate_fn=fake_generate,
     )
-    assert seen == [3, 1]
+    assert seen == [3, 2]
     assert stats == {"candidates": 2, "ran": 2, "ok": 2, "skipped": 0, "failed": 0}
     with _conn(db) as conn:
         stale = conn.execute("SELECT * FROM contact WHERE id=4").fetchone()
