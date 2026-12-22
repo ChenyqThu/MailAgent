@@ -1,6 +1,8 @@
-"""任务页和今日页的两个只读接口：`GET /api/matters/tasks`、`GET /api/assistant/activity`。
+"""任务页和今日页的两个只读接口：`GET /api/matters/tasks`、`GET /api/assistant/activity`，
+以及两处都用的撤销：`POST /api/matters/{public_id}/updates/{update_id}/undo`。
 
-取数的规则钉在 `tests/matters/test_task_list.py`、`tests/proactive/test_activity.py`；这里只钉
+取数的规则钉在 `tests/matters/test_task_list.py`、`tests/proactive/test_activity.py`，撤销的规则
+钉在 `tests/matters/test_update_undo.py`；这里只钉
 边界：路由挂上了、鉴权、返回的形状、聊天库不在时照样返回。全程临时库，数据虚构。
 """
 
@@ -23,6 +25,7 @@ from src.api.deps import get_settings
 from src.api.schemas.assistant import SuggestionDto
 from src.mail.sync_store import SyncStore
 from src.matters.repository import MatterRepository
+from src.matters.run_service import MatterRunService
 from src.matters.service import Actor
 from src.matters.suggestions import MatterSuggestionService
 
@@ -107,3 +110,79 @@ def test_activity_answers_without_a_chat_db(env):
 def test_both_answer_with_no_data(env):
     assert _get(env, "/api/matters/tasks") == {"items": [], "later": [], "truncated": False}
     assert _get(env, "/api/assistant/activity")["done"] == []
+
+
+def _deliver(env, title: str) -> tuple[int, int]:
+    """助手做完一条任务并自动写进去，返回 (任务, 提案)。"""
+    runs = MatterRunService(env.service.repository)
+    version = int(runs.get_matter(env.pid)["matter"]["version"])
+    item_id = int(runs.create_item(
+        env.pid, {"kind": "action", "title": title},
+        expected_version=version, idempotency_key=f"i-{title}", source="desktop_ui",
+    )["item"]["id"])
+    dispatch_id = int(runs.dispatch_item(
+        env.pid, item_id, idempotency_key=f"d-{title}", source="desktop_ui"
+    )["dispatch"]["id"])
+    runs.mark_dispatch_started(dispatch_id, async_job_id=dispatch_id)
+    change = {
+        "id": "c1", "kind": "action", "target": {"entity": "item", "id": item_id}, "after": "done",
+    }
+    result = runs.report_item_dispatch(env.pid, dispatch_id, {"changes": [change]})
+    return item_id, int(result["update_id"])
+
+
+def _undo(env, update_id: int, key: str = "u-1", *, header: str | None = None, **mutation):
+    return env.http.post(
+        f"/api/matters/{env.pid}/updates/{update_id}/undo",
+        json={"mutation": {"source": "desktop_ui", "idempotency_key": key, **mutation}},
+        headers={"Idempotency-Key": header or key},
+    )
+
+
+def test_undo_takes_the_result_back_everywhere(env):
+    item_id, update_id = _deliver(env, "订场地")
+
+    def shown():
+        [item] = _get(env, "/api/matters/tasks")["items"]
+        [row] = _get(env, f"/api/matters/{env.pid}/item-dispatches")["items"]
+        assert item["latest_dispatch"] == row
+        return item["status"], row["update_id"], row["update_undoable"]
+
+    assert shown() == ("done", update_id, True)
+    [entry] = _get(env, "/api/assistant/activity")["done"]
+    assert entry["undo"] == {"type": "update", "matter_public_id": env.pid, "update_id": update_id}
+
+    first = _undo(env, update_id)
+    assert first.status_code == 200, first.text
+    data = first.json()["data"]
+    none = {"fields": [], "item_ids": [], "progress_ids": [], "resource_ids": []}
+    assert data["item"]["id"] == item_id and data["kept"] == none
+    assert data["restored"] == {**none, "fields": ["status"]}
+    assert shown() == ("open", update_id, False)
+    assert _get(env, "/api/assistant/activity")["done"] == []
+
+    again = _undo(env, update_id, "u-2").json()["data"]
+    assert (again["event_ids"], again["version"]) == (data["event_ids"], data["version"])
+
+
+def test_undo_refusals_are_structured_errors(env):
+    item_id, update_id = _deliver(env, "订场地")
+    seen = int(env.service.get_matter(env.pid)["matter"]["version"])
+
+    def code(response) -> tuple[int, str]:
+        return response.status_code, response.json()["error"]["code"]
+
+    assert code(_undo(env, update_id, header="another")) == (409, "E_IDEMPOTENCY_CONFLICT")
+    assert code(_undo(env, update_id + 100)) == (404, "E_CHILD_NOT_FOUND")
+    env.service.update_item(
+        env.pid, item_id, {"title": "订年会场地"},
+        expected_version=seen, idempotency_key="p", source="desktop_ui",
+    )
+    assert code(_undo(env, update_id, expected_version=seen)) == (409, "E_VERSION_CONFLICT")
+
+    _, by_hand = _deliver(env, "用户自己采纳的")
+    with env.service.repository.connect() as conn:
+        conn.execute("UPDATE matter_event SET actor_kind='user' WHERE update_id=?", (by_hand,))
+        conn.commit()
+    assert code(_undo(env, by_hand, "u-3")) == (409, "E_INVALID_STATE")
+    assert _undo(env, by_hand, "u-4", extra=1).status_code == 422

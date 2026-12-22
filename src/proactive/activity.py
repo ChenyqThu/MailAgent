@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from typing import Any, Mapping, Union
+from typing import Any, Collection, Mapping, Union
 
 from loguru import logger
 
 from src.chat.db import ChatDb
 from src.matters.repository import MatterRepository
 from src.matters.task_list import started_suggestions, undo_suggestion_id
+from src.matters.update_undo import undoable_updates
 from src.proactive.clock import local_day, previous_work_end_at, settings_zone
 from src.proactive.deliver import day_bounds_ms
 
@@ -44,9 +45,10 @@ _FINISHED_SQL = f"""
       AND i.status = 'done' AND i.deleted_at IS NULL AND m.deleted_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM matter_item_draft r WHERE r.item_id = i.id AND r.state = 'sent')
 """
+# 写好回信等用户发的那次交付还没办完，它在「等你决定」里，不列。
 _DELIVERED_SQL = f"""
     SELECT {_ITEM_COLUMNS}, e.happened_at AS at_ms, e.id AS event_id, NULL AS reason,
-           u.id AS update_id, json_array_length(u.accepted_change_ids_json) AS change_count
+           u.id AS update_id
     FROM matter_event e
     JOIN matter_update u ON u.id = e.update_id
     JOIN matter_item_dispatch d ON d.id = u.item_dispatch_id
@@ -55,6 +57,8 @@ _DELIVERED_SQL = f"""
     WHERE e.dedupe_key GLOB 'item_dispatch:*:auto_accept:*' AND e.kind = 'update_accepted'
       AND e.happened_at >= ?
       AND i.deleted_at IS NULL AND m.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM matter_event z WHERE z.dedupe_key = 'update_undone:' || u.id)
+      AND NOT EXISTS (SELECT 1 FROM matter_item_draft r WHERE r.dispatch_id = d.id)
 """
 # 事件表只有以事项开头的索引，所以从事项表逐个事项找当天的事件，不扫整张事件表。
 _USER_SET_STATUS_SQL = """
@@ -101,12 +105,13 @@ def _looked(conn: sqlite3.Connection, since_ms: int) -> dict[str, dict[str, int]
     }
 
 
-def _undo(kind: str, row: sqlite3.Row, suggestion: sqlite3.Row | None) -> dict[str, Any] | None:
+def _undo(
+    kind: str, row: sqlite3.Row, suggestion: sqlite3.Row | None, undoable: Collection[int]
+) -> dict[str, Any] | None:
     if kind == "task_finished":
         return {"type": "reopen", "item_id": row["item_id"]}
     if kind == "task_delivered":
-        # 只有总结、没有改动的交付没有可撤的。
-        if not row["change_count"]:
+        if row["update_id"] not in undoable:
             return None
         return {
             "type": "update",
@@ -158,6 +163,9 @@ def _task_entries(conn: sqlite3.Connection, start_ms: int) -> list[dict[str, Any
             current = latest.get(item_id)
             if current is None or row["event_id"] > current[1]["event_id"]:
                 latest[item_id] = (kind, row)
+    undoable = undoable_updates(
+        conn, [row["update_id"] for kind, row in latest.values() if kind == "task_delivered"]
+    )
     return [
         _entry(
             f"{kind}:{item_id}",
@@ -168,7 +176,7 @@ def _task_entries(conn: sqlite3.Connection, start_ms: int) -> list[dict[str, Any
             matter_title=row["matter_title"],
             matter_builtin=row["matter_builtin"],
             item_id=item_id,
-            undo=_undo(kind, row, suggestions.get(item_id)),
+            undo=_undo(kind, row, suggestions.get(item_id), undoable),
             reason=row["reason"],
         )
         for item_id, (kind, row) in latest.items()

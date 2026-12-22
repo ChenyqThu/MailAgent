@@ -18,6 +18,7 @@ from src.matters.item_move import move_items
 from src.matters.repository import MatterRepository
 from src.matters.run_service import MatterRunService
 from src.matters.service import MatterError
+from src.matters.task_list import list_tasks
 from src.matters.update_undo import undoable_updates
 from src.sync.async_jobs import AsyncJobRepository
 
@@ -523,3 +524,34 @@ def test_many_updates_are_checked_with_one_query(env):
         assert set(undoable_updates(conn, ids)) == {ids[1]}
         conn.set_trace_callback(None)
     assert sum("matter_update u" in sql for sql in seen) == 1
+
+
+def _undoable_flags(env, item_id=None) -> tuple:
+    """(update_id, 能不能撤销)；事项详情和任务页说的必须一样。"""
+    item_id = item_id or env.item_id
+    [shown] = env.service.list_dispatches(env.pid, item_id=item_id)
+    [task] = [task for task in list_tasks(env.service)["items"] if task["id"] == item_id]
+    assert task["latest_dispatch"] == shown
+    return shown["update_id"], shown["update_undoable"]
+
+
+def test_dispatches_say_whether_their_result_can_be_undone(env):
+    waiting, running = env.add_item(title="等确认"), env.add_item(title="在跑")
+    update_id = env.deliver([{"kind": "action", "after": "done"}])
+    waiting_id = env.deliver(
+        [{"kind": "action", "after": "done"}], item_id=waiting, accepted=False
+    )
+    env.start(running)
+    assert _undoable_flags(env) == (update_id, True)
+    assert _undoable_flags(env, waiting) == (waiting_id, False)
+    assert _undoable_flags(env, running) == (None, False)
+
+    env.undo(update_id)
+    assert _undoable_flags(env) == (update_id, False)
+
+
+def test_an_inbox_report_wrote_nothing_and_cannot_be_undone(env):
+    inbox = str(env.service.open_inbox(source="desktop_ui")["matter"]["public_id"])
+    item_id = env.add_item(inbox, title="查一下航班")
+    update_id = env.deliver([], summary="查好了。", item_id=item_id, pid=inbox)
+    assert not env.can_undo(update_id)

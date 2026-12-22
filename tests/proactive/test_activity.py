@@ -299,10 +299,43 @@ def test_a_delivery_is_gone_once_the_user_sets_the_status(env):
     assert _done(env) == []
 
 
-def test_a_delivery_that_only_reports_has_nothing_to_undo(env):
-    _deliver(env, _own(env), after=None)
+def test_a_report_can_be_taken_back_while_it_is_what_the_matter_shows(env):
+    """只有总结的交付写的是事项近况；被后一份换掉之后，前一份就没有可撤的了。"""
+    first, second = _own(env, "先交的"), _own(env, "后交的")
+    _deliver(env, first, after=None)
+    env.clock.now += HOUR
+    update_id = _deliver(env, second, after=None)
+    assert [(entry["item_id"], entry["undo"]) for entry in _done(env)] == [
+        (second, {"type": "update", "matter_public_id": env.pid, "update_id": update_id}),
+        (first, None),
+    ]
+
+
+def test_a_delivery_taken_back_is_not_listed(env):
+    item_id, sid = _add(env)
+    env.clock.now += HOUR
+    update_id = _deliver(env, item_id)
+    env.runs.undo_auto_accepted(env.pid, update_id, idempotency_key="undo", source="desktop_ui")
+    # 任务本身还是助手加的，这件事仍然算数。
     [entry] = _done(env)
-    assert (entry["kind"], entry["undo"]) == ("task_delivered", None)
+    assert (entry["kind"], entry["undo"]) == (
+        "task_added", {"type": "suggestion", "suggestion_id": sid},
+    )
+
+
+@pytest.mark.parametrize("state", ["ready", "sending", "sent", "dropped", "stale"])
+def test_a_delivery_that_wrote_a_reply_is_not_listed(env, state):
+    item_id, other = _own(env), _own(env, "没写回信的")
+    _deliver(env, item_id, after=None)
+    _deliver(env, other, after=None)
+    _sql(
+        env.path,
+        "INSERT INTO matter_item_draft (matter_id, item_id, dispatch_id, channel, source_ref, body, "
+        "state, created_at, updated_at) SELECT matter_id, item_id, id, 'email', 'email:1', '好的', "
+        "?, 1, 1 FROM matter_item_dispatch WHERE item_id=?",
+        state, item_id,
+    )
+    assert [entry["item_id"] for entry in _done(env)] == [other]
 
 
 def test_a_delivery_the_user_accepted_is_not_listed(env):
@@ -500,5 +533,5 @@ def test_the_number_of_queries_does_not_grow(env, monkeypatch):
         _finish(env, _own(env))
         _deliver(env, _own(env))
         _write(env)
-    assert _count_queries(env, monkeypatch) == before == 7
+    assert _count_queries(env, monkeypatch) == before == 8
     assert len(_done(env)) == 26
