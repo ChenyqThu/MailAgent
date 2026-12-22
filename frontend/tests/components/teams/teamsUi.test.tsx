@@ -17,7 +17,8 @@ import {
   buildTeamsStreamRows,
   parseTeamsMatterAnchor,
   parseTeamsReactions,
-  sanitizeTeamsHtml
+  sanitizeTeamsHtml,
+  teamsSearchSegments
 } from '@shared/components/teams/teamsMessageHelpers'
 import { TeamsHealthCard } from '@shared/components/admin/TeamsHealthCard'
 import { TeamsSettingsSection } from '@shared/components/settings/TeamsSettingsSection'
@@ -286,6 +287,17 @@ describe('teamsMessageHelpers security & parsing', () => {
     expect(clean).toContain('/teams/media/77')
     expect(clean).not.toContain('asm.skype.com')
     expect(clean).not.toContain('<script')
+  })
+
+  test('teamsSearchSegments splits <mark> hits and redacts a sensitive link even when a hit splits it', () => {
+    expect(teamsSearchSegments('Freeze is at <mark>noon</mark> today')).toEqual([
+      { t: 'Freeze is at ' },
+      { t: 'noon', hit: true },
+      { t: ' today' }
+    ])
+    expect(
+      teamsSearchSegments('See https://x.sharepoint.com/a?<mark>tempauth</mark>=SECRET now')
+    ).toEqual([{ t: 'See [Teams 链接] now' }])
   })
 
   test('parseTeamsMatterAnchor supports conv/thread/msg and rejects episode:*', () => {
@@ -571,6 +583,40 @@ describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', (
         includeRemote: true
       })
     )
+  })
+
+  test('highlights search hits instead of printing the <mark> tags', async () => {
+    apiMocks.search.mockResolvedValue({
+      query: 'noon',
+      items: [
+        {
+          conversationId: '19:group@thread.v2',
+          messageId: 7,
+          source: 'local',
+          chatType: 'group',
+          conversationDisplayName: 'Engineering Releases',
+          senderName: 'Ada Lin',
+          sentAtMs: 1768919400000,
+          contentText: 'Freeze is at noon',
+          snippet: 'Freeze is at <mark>noon</mark>'
+        }
+      ],
+      total: 1,
+      totalIndexed: 10,
+      has_more: false,
+      next_cursor: null,
+      warnings: [],
+      remoteIncluded: false,
+      remoteStatus: null
+    })
+    render(
+      <Wrapper>
+        <TeamsConversationList />
+      </Wrapper>
+    )
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'noon' } })
+    const hit = await screen.findByText('noon', { selector: 'mark' })
+    expect(hit.closest('button')?.textContent).toContain('Ada Lin: Freeze is at noon')
   })
 })
 

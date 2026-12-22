@@ -7,6 +7,8 @@ import {
   type TeamsMessageDto,
   type TeamsOutboundItemDto
 } from '@shared/api/teams'
+import type { SearchSegment } from '@shared/api/types/search'
+import { markedSegments } from '@shared/components/search/searchText'
 
 export interface TeamsReactionItem {
   key: string
@@ -757,6 +759,13 @@ export function redactTeamsSensitiveUrls(
     if (!stripped) return matched
     return isSensitiveTeamsUrl(stripped) ? `${placeholder}${suffix}` : matched
   })
+}
+
+/** 搜索片段切成命中和未命中的几段。命中标记可能落在链接中间，这种链接要先拼回来才认得出。 */
+export function teamsSearchSegments(snippet: string | null | undefined): SearchSegment[] {
+  const plain = (snippet ?? '').replace(/<\/?mark>/g, '')
+  const redacted = redactTeamsSensitiveUrls(plain)
+  return redacted === plain ? markedSegments(snippet) : [{ t: redacted }]
 }
 
 const RAW_TEAMS_ID_EMBED_RE = /(?:8:orgid:|8:teamsvisitor:|8:live:|8:spool:|8:acs:|19:|28:|48:)\S+/i

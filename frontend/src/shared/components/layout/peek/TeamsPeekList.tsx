@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { MessageSquareMore } from 'lucide-react'
 
 import { getTeamsApi } from '@shared/api/teams'
+import { MessageSquareMoreIcon } from '@shared/components/icons'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
+import { Button } from '@shared/components/ui/button'
 import { formatRelativeTime } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
@@ -42,45 +43,47 @@ export default function TeamsPeekList({ onNavigate }: PeekListProps): React.Reac
         ) : items.length === 0 ? (
           <PeekEmpty text={t('teams.list.emptyTitle')} />
         ) : (
-          items.map((conv) => (
-            <button
-              key={conv.conversationId}
-              type="button"
-              onClick={() => {
-                selectConversation(conv.conversationId, {
-                  title: conv.displayName || conv.topic || conv.conversationId
-                })
-                navigateToDomain(navigate, 'teams')
-                onNavigate()
-              }}
-              className={cn(
-                'row flex h-[30px] w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 text-left text-body',
-                'text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg'
-              )}
-            >
-              <MessageSquareMore size={14} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
-              <span
-                className={cn(
-                  'flex-1 truncate',
-                  (conv.isUnread || conv.openAttentionCount > 0) && 'font-medium text-ink-fg'
-                )}
+          items.map((conv) => {
+            const title = conv.displayName || conv.topic || conv.conversationId
+            return (
+              <Button
+                key={conv.conversationId}
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  selectConversation(conv.conversationId, { title })
+                  navigateToDomain(navigate, 'teams')
+                  onNavigate()
+                }}
+                className="h-[30px] w-full justify-start px-2 text-body font-normal"
               >
-                {conv.displayName || conv.topic || conv.conversationId}
-              </span>
-              {conv.openAttentionCount > 0 ? (
-                <span className="shrink-0 rounded bg-coral/15 px-1 text-micro font-medium text-coral">
-                  {conv.openAttentionCount}
+                <MessageSquareMoreIcon className="text-ink-fg-2" />
+                <span
+                  className={cn(
+                    'min-w-0 flex-1 truncate text-left',
+                    (conv.isUnread || conv.openAttentionCount > 0) && 'font-semibold text-ink-fg'
+                  )}
+                >
+                  {title}
                 </span>
-              ) : conv.isUnread ? (
-                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-coral/100" />
-              ) : null}
-              {conv.lastMessageAtMs && (
-                <span className="shrink-0 font-mono text-micro text-ink-fg-3">
-                  {formatRelativeTime(new Date(conv.lastMessageAtMs).toISOString(), i18n.language)}
-                </span>
-              )}
-            </button>
-          ))
+                {conv.openAttentionCount > 0 ? (
+                  <span className="text-aux font-medium tabular-nums text-coral">
+                    {conv.openAttentionCount}
+                  </span>
+                ) : conv.isUnread ? (
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-coral/100" />
+                ) : null}
+                {conv.lastMessageAtMs && (
+                  <span className="shrink-0 text-aux tabular-nums text-ink-fg-2">
+                    {formatRelativeTime(
+                      new Date(conv.lastMessageAtMs).toISOString(),
+                      i18n.language
+                    )}
+                  </span>
+                )}
+              </Button>
+            )
+          })
         )}
       </div>
     </>

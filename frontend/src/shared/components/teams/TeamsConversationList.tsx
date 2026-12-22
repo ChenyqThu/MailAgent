@@ -3,20 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { List, useDynamicRowHeight, type RowComponentProps } from 'react-window'
 import { useTranslation } from 'react-i18next'
 import {
-  AlertTriangle,
-  AtSign,
-  Hash,
-  KeyRound,
-  MessageSquare,
-  PauseCircle,
-  PlayCircle,
-  RefreshCw,
-  Search,
-  Sparkles,
-  X
-} from 'lucide-react'
-
-import {
   getTeamsApi,
   getTeamsPreloadApi,
   unwrapTeamsIpcAction,
@@ -27,9 +13,25 @@ import {
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import {
+  AtSign,
+  HashIcon,
+  KeyRoundIcon,
+  Loader2,
+  MessageSquareIcon,
+  PauseIcon,
+  PlayIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  TriangleAlert,
+  X
+} from '@shared/components/icons'
+import { Segments } from '@shared/components/search/SearchRow'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { ListRow } from '@shared/components/ui/ListRow'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { formatRelativeTime } from '@shared/format'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { AUTH_REMIND_DAYS } from '@shared/lib/davmailThresholds'
@@ -38,14 +40,18 @@ import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
-import { resetFailedTeamsAvatarCache, useTeamsWorkspace } from '@shared/state/teams'
+import { useTeamsWorkspace } from '@shared/state/teams'
 import { useTeamsReauthStore } from '@shared/state/teams-reauth'
 import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
 
 import { TEAMS_LOCAL_REFRESH_MS, useTeamsIpcStatus, useTeamsStatus } from './hooks'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsChannelsPopover } from './TeamsChannelsPopover'
-import { cleanTeamsHumanLabel, redactTeamsSensitiveUrls } from './teamsMessageHelpers'
+import {
+  cleanTeamsHumanLabel,
+  redactTeamsSensitiveUrls,
+  teamsSearchSegments
+} from './teamsMessageHelpers'
 
 const FILTERS: ReadonlyArray<{ id: TeamsConversationFilter; labelKey: string }> = [
   { id: 'all', labelKey: 'teams.filters.all' },
@@ -57,6 +63,9 @@ const FILTERS: ReadonlyArray<{ id: TeamsConversationFilter; labelKey: string }> 
   { id: 'channel', labelKey: 'teams.filters.channel' },
   { id: 'meeting', labelKey: 'teams.filters.meeting' }
 ]
+
+const HEADER_BUTTON = 'w-7 px-0 text-ink-fg-2'
+const HEADER_BUTTON_ON = 'bg-ink-fg/[0.08] text-ink-fg'
 
 interface ConvRowProps {
   items: readonly TeamsConversationSummaryDto[]
@@ -90,22 +99,14 @@ function ConversationVirtualRow({
   const policyLabel = isPartial
     ? enumLabel(t, 'teams.policy', conv.syncPolicyEffective, { onUnknown: 'generic' })
     : null
-  const hasUnreadOrAttention = conv.isUnread || conv.openAttentionCount > 0
+  const hasMarks =
+    conv.openAttentionCount > 0 || conv.unreadMentionCount > 0 || policyLabel !== null
 
   return (
-    <div style={style} className="px-2 py-0.5">
-      <button
-        type="button"
+    <div style={style}>
+      <ListRow
         data-teams-conv-id={conv.conversationId}
-        data-selected={selected ? 'true' : undefined}
-        onClick={() => onSelect(conv)}
-        style={selected ? { background: 'var(--sel-wash)' } : undefined}
-        className={cn(
-          'row flex w-full items-start gap-2.5 rounded-[var(--r-row)] px-2.5 py-2.5 text-left transition-colors duration-fast',
-          selected ? 'row-selected acc-select text-ink-fg' : 'text-ink-fg-1 hover:bg-ink-3'
-        )}
-      >
-        <span className="relative mt-0.5 shrink-0">
+        leading={
           <TeamsAvatar
             name={convTitle}
             seed={conv.conversationId}
@@ -115,72 +116,59 @@ function ConversationVirtualRow({
             refreshNonce={avatarRefreshNonce}
             size="md"
           />
-          {conv.isUnread && (
-            <span
-              aria-label={t('teams.list.unreadDot')}
-              className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-coral/100 ring-2 ring-ink-1"
-            />
-          )}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <span
-              className={cn(
-                'truncate text-body leading-snug',
-                hasUnreadOrAttention ? 'font-semibold text-ink-fg' : 'font-medium text-ink-fg-1'
-              )}
-            >
-              {convTitle}
-            </span>
-            {conv.lastMessageAtMs && (
-              <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-                {formatRelativeTime(new Date(conv.lastMessageAtMs).toISOString(), language)}
+        }
+        title={
+          conv.openAttentionCount > 0 ? (
+            <span className="font-semibold">{convTitle}</span>
+          ) : (
+            convTitle
+          )
+        }
+        meta={
+          conv.lastMessageAtMs
+            ? formatRelativeTime(new Date(conv.lastMessageAtMs).toISOString(), language)
+            : undefined
+        }
+        description={
+          conv.hasDraft && conv.draftPreview ? (
+            <>
+              <span data-testid="teams-list-draft-prefix" className="mr-1 text-ink-fg">
+                {t('teams.list.draftPrefix')}
+              </span>
+              {redactTeamsSensitiveUrls(conv.draftPreview)}
+            </>
+          ) : (
+            redactTeamsSensitiveUrls(conv.lastMessagePreview) || t('teams.list.noPreview')
+          )
+        }
+        unread={conv.isUnread}
+        selected={selected}
+        onOpen={() => onSelect(conv)}
+      >
+        {hasMarks && (
+          <span className="flex flex-wrap items-center gap-x-2.5 pt-0.5">
+            {conv.openAttentionCount > 0 && (
+              <span
+                data-testid="teams-conv-attention-badge"
+                className="font-medium tabular-nums text-coral"
+              >
+                {t('teams.list.needsReply', { count: conv.openAttentionCount })}
               </span>
             )}
-          </div>
-
-          <p className="mt-0.5 truncate text-aux leading-snug text-ink-fg-3">
-            {conv.hasDraft && conv.draftPreview ? (
-              <>
-                <span data-testid="teams-list-draft-prefix" className="mr-1 font-medium text-coral">
-                  {t('teams.list.draftPrefix')}
-                </span>
-                <span>{redactTeamsSensitiveUrls(conv.draftPreview)}</span>
-              </>
-            ) : (
-              redactTeamsSensitiveUrls(conv.lastMessagePreview) || t('teams.list.noPreview')
+            {conv.unreadMentionCount > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-medium tabular-nums text-coral">
+                <AtSign size={12} aria-hidden />
+                {conv.unreadMentionCount}
+              </span>
             )}
-          </p>
-
-          {(conv.openAttentionCount > 0 || conv.unreadMentionCount > 0 || policyLabel !== null) && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {conv.openAttentionCount > 0 && (
-                <span
-                  data-testid="teams-conv-attention-badge"
-                  className="rounded-full bg-coral/15 px-2 py-0.5 text-aux font-medium text-coral"
-                >
-                  {t('teams.list.needsReply', { count: conv.openAttentionCount })}
-                </span>
-              )}
-              {conv.unreadMentionCount > 0 && (
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-coral/12 px-1.5 py-0.5 font-mono text-micro tabular-nums text-coral">
-                  <AtSign size={10} />
-                  {conv.unreadMentionCount}
-                </span>
-              )}
-              {policyLabel !== null && (
-                <span
-                  data-testid="teams-conv-partial-badge"
-                  className="rounded-full bg-ink-3 px-2 py-0.5 text-aux text-ink-fg-3"
-                >
-                  {policyLabel.text}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </button>
+            {policyLabel !== null && (
+              <span data-testid="teams-conv-partial-badge" className="text-ink-fg-2">
+                {policyLabel.text}
+              </span>
+            )}
+          </span>
+        )}
+      </ListRow>
     </div>
   )
 }
@@ -232,7 +220,6 @@ export function TeamsConversationList(): React.ReactElement {
 
   const syncNowM = useMutation({
     mutationFn: async () => {
-      resetFailedTeamsAvatarCache()
       bumpAvatarRefresh()
       if (typeof api.syncNow !== 'function') {
         return { triggered: false, alreadyRunning: false, syncProgress: null }
@@ -383,14 +370,11 @@ export function TeamsConversationList(): React.ReactElement {
       aria-label={t('nav.domain.teams')}
       className="flex h-full w-full flex-col border-r border-[var(--hairline)]"
     >
-      {/* Header + Channels Manager + Manual Sync + Quick Pause Sync toggle */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="text-lead font-semibold text-ink-fg">{t('nav.domain.teams')}</span>
+      <div className="flex shrink-0 items-center justify-between gap-2 pb-2 pl-4 pr-2.5 pt-2.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="text-body font-semibold text-ink-fg">{t('nav.domain.teams')}</span>
           {!convsQ.isPending && !convsQ.isError && items.length > 0 && (
-            <span className="rounded-full bg-ink-3 px-2 py-0.5 font-mono text-micro tabular-nums text-ink-fg-3">
-              {items.length}
-            </span>
+            <span className="text-aux tabular-nums text-ink-fg-2">{items.length}</span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -404,26 +388,26 @@ export function TeamsConversationList(): React.ReactElement {
               pending={syncNowM.isPending}
               disabled={!teamsEnabled || syncPaused || isSyncing}
               onClick={() => syncNowM.mutate()}
-              className="h-7 w-7 px-0 text-ink-fg-2 hover:text-ink-fg"
+              className={HEADER_BUTTON}
             >
-              <RefreshCw
-                size={13}
-                className={cn(isSyncing && !syncNowM.isPending && 'animate-spin')}
-                aria-hidden="true"
-              />
+              {isSyncing ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCwIcon />
+              )}
             </Button>
           </HoverTip>
           <HoverTip asChild side="bottom" text={t('teams.channels.manageBtn')}>
             <Button
               type="button"
-              variant={channelsOpen ? 'default' : 'ghost'}
+              variant="ghost"
               size="sm"
               data-testid="teams-channels-manage-btn"
               aria-label={t('teams.channels.manageBtn')}
               onClick={() => setChannelsOpen((v) => !v)}
-              className="h-7 w-7 px-0 text-ink-fg-2 hover:text-ink-fg"
+              className={cn(HEADER_BUTTON, channelsOpen && HEADER_BUTTON_ON)}
             >
-              <Hash size={13} aria-hidden="true" />
+              <HashIcon />
             </Button>
           </HoverTip>
           <HoverTip
@@ -433,18 +417,15 @@ export function TeamsConversationList(): React.ReactElement {
           >
             <Button
               type="button"
-              variant={syncPaused ? 'default' : 'ghost'}
+              variant="ghost"
               size="sm"
               data-testid="teams-pause-sync-toggle"
               aria-label={syncPaused ? t('teams.sync.resumeAction') : t('teams.sync.pauseAction')}
               pending={togglePauseMutation.isPending}
               onClick={() => togglePauseMutation.mutate()}
-              className={cn(
-                'h-7 w-7 px-0',
-                syncPaused ? '' : 'text-ink-fg-2 hover:text-ink-fg'
-              )}
+              className={cn(HEADER_BUTTON, syncPaused && HEADER_BUTTON_ON)}
             >
-              {syncPaused ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
+              {syncPaused ? <PlayIcon /> : <PauseIcon />}
             </Button>
           </HoverTip>
         </div>
@@ -455,24 +436,17 @@ export function TeamsConversationList(): React.ReactElement {
         <div
           role="alert"
           data-testid="teams-reauth-banner"
-          className={cn(
-            'flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-aux',
-            needsReauth
-              ? 'border-fail/30 bg-fail/10 text-fail'
-              : 'border-warn/30 bg-warn/10 text-warn'
-          )}
+          className="flex shrink-0 items-center gap-2 px-4 pb-2.5 pt-0.5 text-aux text-ink-fg"
         >
-          <span className="flex min-w-0 items-center gap-1.5">
-            {needsReauth ? (
-              <KeyRound size={12} className="shrink-0" aria-hidden="true" />
-            ) : (
-              <AlertTriangle size={12} className="shrink-0" aria-hidden="true" />
-            )}
-            <span className="truncate">
-              {needsReauth
-                ? t('teams.reauth.bannerExpired')
-                : t('teams.reauth.bannerExpiring', { status: authExpiryLabel(t, authDaysLeft) })}
-            </span>
+          {needsReauth ? (
+            <KeyRoundIcon size={14} active={false} className="shrink-0 text-fail" />
+          ) : (
+            <TriangleAlert size={14} className="shrink-0 text-warn" aria-hidden="true" />
+          )}
+          <span className="min-w-0 flex-1">
+            {needsReauth
+              ? t('teams.reauth.bannerExpired')
+              : t('teams.reauth.bannerExpiring', { status: authExpiryLabel(t, authDaysLeft) })}
           </span>
           <Button
             type="button"
@@ -480,7 +454,7 @@ export function TeamsConversationList(): React.ReactElement {
             size="sm"
             data-testid="teams-reauth-banner-btn"
             onClick={() => useTeamsReauthStore.getState().openDialog()}
-            className="h-6 shrink-0 px-2 text-aux"
+            className="shrink-0"
           >
             {t('teams.reauth.quickBtn')}
           </Button>
@@ -491,31 +465,28 @@ export function TeamsConversationList(): React.ReactElement {
       {isSyncing && (
         <div
           data-testid="teams-sync-progress-banner"
-          className="shrink-0 border-b border-ink-border bg-coral/5 px-3 py-2 text-aux"
+          className="shrink-0 px-4 pb-2.5 text-aux text-ink-fg-2"
         >
-          <div className="flex items-center justify-between gap-2 text-ink-fg-1">
-            <span className="flex items-center gap-1.5 truncate font-medium">
-              <RefreshCw size={11} className="shrink-0 animate-spin text-coral" aria-hidden="true" />
-              <span className="truncate">
-                {syncProgress?.phase === 'syncing_messages' && syncProgress.conversationsTotal > 0
-                  ? t('teams.sync.progressMessages', {
-                      synced: syncProgress.conversationsSynced,
-                      total: syncProgress.conversationsTotal,
-                      messages: syncProgress.messagesSynced
-                    })
-                  : t('teams.sync.progressDiscovering')}
-              </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="shrink-0 tabular-nums">
+              {syncProgress?.phase === 'syncing_messages' && syncProgress.conversationsTotal > 0
+                ? t('teams.sync.progressMessages', {
+                    synced: syncProgress.conversationsSynced,
+                    total: syncProgress.conversationsTotal,
+                    messages: syncProgress.messagesSynced
+                  })
+                : t('teams.sync.progressDiscovering')}
             </span>
             {syncProgress?.currentConversation && (
-              <span className="max-w-[110px] truncate text-micro text-ink-fg-3">
+              <span className="min-w-0 truncate">
                 {syncProgress.currentConversation}
               </span>
             )}
           </div>
           {syncProgress && syncProgress.conversationsTotal > 0 && (
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-ink-3">
+            <div className="mt-1.5 h-0.5 w-full overflow-hidden rounded-full bg-ink-fg/10">
               <div
-                className="h-full w-full origin-left bg-coral/100 transition-transform duration-300"
+                className="h-full w-full origin-left bg-ink-fg-2 transition-transform duration-300"
                 style={{
                   transform: `scaleX(${
                     Math.min(
@@ -536,7 +507,7 @@ export function TeamsConversationList(): React.ReactElement {
       )}
 
       {!isSyncing && !convsQ.isPending && !convsQ.isError && statusQ.data?.lastSyncAtMs && (
-        <div className="shrink-0 border-b border-ink-border px-3 py-1 text-aux text-ink-fg-3">
+        <div className="shrink-0 px-4 pb-2 text-aux text-ink-fg-2">
           {t('teams.sync.lastSyncedSummary', {
             time: formatRelativeTime(new Date(statusQ.data.lastSyncAtMs).toISOString(), i18n.language),
             count: items.length
@@ -554,12 +525,12 @@ export function TeamsConversationList(): React.ReactElement {
         />
       )}
 
-      {/* Search bar + single-row filter strip */}
-      <div className="shrink-0 space-y-2 border-b border-ink-border px-3 py-2.5">
+      <div className="shrink-0 space-y-2 border-b px-4 pb-2 [border-color:var(--hairline)]">
         <div className="relative">
-          <Search
-            size={13}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-fg-3"
+          <SearchIcon
+            size={14}
+            active={false}
+            className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
           />
           <Input
             type="search"
@@ -567,46 +538,47 @@ export function TeamsConversationList(): React.ReactElement {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('teams.search.placeholder')}
             aria-label={t('teams.search.placeholder')}
-            className="h-8 border-ink-border bg-ink-2 pl-8 pr-7 text-aux focus:border-coral/50"
+            className="pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery.length > 0 && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               aria-label={t('common.clear', { defaultValue: 'Clear' })}
               onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-fg-3 hover:text-ink-fg"
+              className="absolute right-1 top-1/2 size-6 -translate-y-1/2 px-0 text-ink-fg-2 [&_svg]:size-3.5"
             >
-              <X size={13} />
-            </button>
+              <X aria-hidden />
+            </Button>
           )}
         </div>
 
-        {/* Single-row scrollable filter pills */}
         {!isSearchMode && (
           <div
             role="tablist"
             aria-label={t('teams.filters.ariaLabel')}
-            className="scrollbar-none flex items-center gap-1 overflow-x-auto pb-0.5"
+            className="scrollbar-none -mx-1 flex items-center gap-0.5 overflow-x-auto px-1"
           >
             {FILTERS.map((f) => {
               const active = filter === f.id
               return (
-                <button
+                <Button
                   key={f.id}
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   role="tab"
                   aria-selected={active}
                   data-teams-filter={f.id}
                   onClick={() => setFilter(f.id)}
                   className={cn(
-                    'shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-aux transition-colors duration-fast',
-                    active
-                      ? 'border-ink-border bg-ink-4 font-medium text-ink-fg'
-                      : 'border-transparent bg-transparent text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg-1'
+                    'shrink-0 px-2 focus-visible:ring-inset',
+                    active ? HEADER_BUTTON_ON : 'font-normal text-ink-fg-2'
                   )}
                 >
                   {t(f.labelKey)}
-                </button>
+                </Button>
               )
             })}
           </div>
@@ -617,8 +589,8 @@ export function TeamsConversationList(): React.ReactElement {
       <div className="min-h-0 flex-1 overflow-hidden">
         {isSearchMode ? (
           <div className="flex h-full flex-col">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border bg-ink-1/40 px-3 py-1.5">
-              <span className="text-aux text-ink-fg-3">
+            <div className="flex shrink-0 items-center justify-between gap-2 py-1.5 pl-4 pr-2">
+              <span className="min-w-0 truncate text-aux tabular-nums text-ink-fg-2">
                 {searchQ.data
                   ? t('teams.search.resultCount', { count: searchQ.data.items.length })
                   : t('teams.search.searching')}
@@ -630,20 +602,20 @@ export function TeamsConversationList(): React.ReactElement {
                 data-testid="teams-search-remote-btn"
                 disabled={includeRemote && searchQ.isFetching}
                 onClick={() => setRemoteQuery(debouncedQuery)}
-                className="h-6 gap-1 px-2 text-aux text-coral"
+                className="shrink-0 px-2 text-ink-fg-2"
               >
-                <Sparkles size={11} />
-                <span>{t('teams.search.searchOlderOnTeams')}</span>
+                <SearchIcon />
+                {t('teams.search.searchOlderOnTeams')}
               </Button>
             </div>
 
             {searchQ.data?.warnings.includes('cjk_too_short') && (
-              <div className="border-b border-warn/25 bg-warn/10 px-3 py-1.5 text-aux text-warn">
-                {t('teams.search.cjkTooShort')}
+              <div className="px-4 pb-1.5">
+                <StatusText tone="warn">{t('teams.search.cjkTooShort')}</StatusText>
               </div>
             )}
 
-            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin p-1.5">
+            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
               {searchQ.isLoading ? (
                 <Skeleton rows={5} className="p-3" />
               ) : searchQ.isError ? (
@@ -655,7 +627,7 @@ export function TeamsConversationList(): React.ReactElement {
                 />
               ) : (searchQ.data?.items.length ?? 0) === 0 ? (
                 <EmptyState
-                  icon={<Search size={20} />}
+                  icon={<SearchIcon size={20} active={false} />}
                   title={t('teams.search.emptyTitle')}
                   hint={t('teams.search.emptyHint')}
                   action={
@@ -673,34 +645,28 @@ export function TeamsConversationList(): React.ReactElement {
                   className="py-8"
                 />
               ) : (
-                <div className="space-y-1">
-                  {searchQ.data?.items.map((hit) => (
-                    <button
+                searchQ.data?.items.map((hit) => {
+                  const sender = cleanTeamsHumanLabel(hit.senderName)
+                  return (
+                    <ListRow
                       key={`${hit.conversationId}:${hit.messageId}:${hit.source}`}
-                      type="button"
-                      onClick={() => handleSelectSearchHit(hit)}
-                      className="w-full rounded-[var(--r-ctl)] px-2.5 py-2 text-left transition-colors hover:bg-ink-3"
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-aux font-medium text-ink-fg">
-                          {cleanTeamsHumanLabel(hit.conversationDisplayName) ||
-                            t(`teams.untitled.${hit.chatType}`, {
-                              defaultValue: t('teams.untitled.default')
-                            })}
-                        </span>
-                        <span className="shrink-0 font-mono text-micro text-ink-fg-3">
-                          {formatRelativeTime(new Date(hit.sentAtMs).toISOString(), i18n.language)}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 truncate text-aux text-ink-fg-2">
-                        {cleanTeamsHumanLabel(hit.senderName)
-                          ? `${cleanTeamsHumanLabel(hit.senderName)}: `
-                          : ''}
-                        {redactTeamsSensitiveUrls(hit.snippet || hit.contentText)}
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                      title={
+                        cleanTeamsHumanLabel(hit.conversationDisplayName) ||
+                        t(`teams.untitled.${hit.chatType}`, {
+                          defaultValue: t('teams.untitled.default')
+                        })
+                      }
+                      meta={formatRelativeTime(new Date(hit.sentAtMs).toISOString(), i18n.language)}
+                      description={
+                        <>
+                          {sender ? `${sender}: ` : ''}
+                          <Segments parts={teamsSearchSegments(hit.snippet || hit.contentText)} />
+                        </>
+                      }
+                      onOpen={() => handleSelectSearchHit(hit)}
+                    />
+                  )
+                })
               )}
             </div>
           </div>
@@ -715,7 +681,7 @@ export function TeamsConversationList(): React.ReactElement {
           />
         ) : items.length === 0 ? (
           <EmptyState
-            icon={<MessageSquare size={20} />}
+            icon={<MessageSquareIcon size={20} active={false} />}
             title={isSyncing ? t('teams.sync.progressDiscovering') : t('teams.list.emptyTitle')}
             hint={t('teams.list.emptyHint')}
             action={
@@ -728,7 +694,7 @@ export function TeamsConversationList(): React.ReactElement {
                   pending={syncNowM.isPending}
                   onClick={() => syncNowM.mutate()}
                 >
-                  <RefreshCw size={12} className="mr-1.5" />
+                  <RefreshCwIcon />
                   {t('teams.sync.syncNowAction')}
                 </Button>
               ) : undefined

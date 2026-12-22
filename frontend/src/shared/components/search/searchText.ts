@@ -150,3 +150,11 @@ export function textBlocks(markdown: string): TextBlock[] {
 
 export const plainText = (parts: readonly SearchSegment[]): string =>
   parts.map((part) => part.t).join('')
+
+/** 后端的片段里命中词包在 `<mark>` 里，其余是纯文本。 */
+export function markedSegments(html: string | null | undefined): SearchSegment[] {
+  return (html ?? '')
+    .split(/<mark>(.*?)<\/mark>/s)
+    .map((text, i) => (i % 2 ? { t: text, hit: true } : { t: text }))
+    .filter((part) => part.t !== '')
+}

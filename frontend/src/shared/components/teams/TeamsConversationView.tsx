@@ -54,7 +54,7 @@ import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
-import { resetFailedTeamsAvatarCache, useTeamsWorkspace } from '@shared/state/teams'
+import { useTeamsWorkspace } from '@shared/state/teams'
 import {
   hideChatModal,
   startTeamsChatWithPrompt,
@@ -1289,7 +1289,6 @@ function TeamsConversationViewInner({
               variant="ghost"
               size="sm"
               onClick={() => {
-                resetFailedTeamsAvatarCache()
                 bumpAvatarRefresh()
                 void convQ.refetch()
                 void messagesQ.refetch()

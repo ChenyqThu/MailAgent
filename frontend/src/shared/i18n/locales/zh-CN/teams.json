@@ -73,7 +73,6 @@
       "emptyHint": "可点击上方「在 Teams 上搜更早消息」查询服务端历史"
     },
     "list": {
-      "unreadDot": "有未读消息",
       "noPreview": "暂无消息预览",
       "draftPrefix": "[草稿]",
       "needsReply": "{count} 条待回复",

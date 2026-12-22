@@ -3,25 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
-  Bell,
-  Bot,
-  Briefcase,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  Eye,
-  FileInput,
-  Link2,
-  RefreshCw,
-  Send,
-  Settings2,
-  ShieldAlert,
-  Sparkles,
-  Trash2,
-  X
-} from 'lucide-react'
-
-import {
   getTeamsApi,
   type TeamsAttentionItemDto,
   type TeamsConversationDetailDto,
@@ -30,9 +11,31 @@ import {
   type TeamsStatusResponse
 } from '@shared/api/teams'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import {
+  BotIcon,
+  BriefcaseBusinessIcon,
+  Check,
+  CheckIcon,
+  ClockIcon,
+  EyeIcon,
+  Link2Icon,
+  Loader2,
+  Paperclip,
+  RefreshCwIcon,
+  SendIcon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  SquarePenIcon,
+  Trash2Icon,
+  TriangleAlert,
+  X
+} from '@shared/components/icons'
 import { AI_TAB_ANCHOR_IDS, scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
@@ -53,6 +56,13 @@ import {
   formatTeamsTimestamp,
   redactTeamsSensitiveUrls
 } from './teamsMessageHelpers'
+
+/** 灰块里标题下面的一段，和上一段之间一根细线。 */
+const SECTION = 'border-t px-3 py-2.5 [border-color:var(--hairline)]'
+const SECTION_TITLE = 'min-w-0 truncate text-aux font-medium text-ink-fg-2'
+const SECTION_NOTE = 'px-3 pb-2.5 text-aux text-ink-fg-2'
+/** 灰块里的次要按钮：左边和正文对齐。 */
+const QUIET_BUTTON = 'px-2 text-ink-fg-2'
 
 export interface TeamsAiSidebarProps {
   conversationId: string
@@ -377,68 +387,68 @@ export function TeamsAiSidebar({
         'flex shrink-0 flex-col overflow-y-auto border-[var(--hairline)] scrollbar-thin',
         compact
           ? 'max-h-[300px] border-t px-3 py-2.5'
-          : 'w-72 border-l px-3.5 py-3'
+          : 'w-72 border-l px-3 py-2.5'
       )}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Sparkles size={13} className="text-coral" aria-hidden="true" />
-          <h3 className="text-body font-semibold text-ink-fg">{t('teams.aiSidebar.title')}</h3>
+      <div className="mb-1.5 flex min-h-7 items-center justify-between gap-2 pl-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <SparklesIcon size={14} active={false} className="shrink-0 text-ink-fg-2" />
+          <h3 className="truncate text-body font-semibold text-ink-fg">
+            {t('teams.aiSidebar.title')}
+          </h3>
         </div>
         {onClose && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="rounded p-1 text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg"
+            className="w-7 shrink-0 px-0 text-ink-fg-2"
           >
-            <X size={13} />
-          </button>
+            <X aria-hidden />
+          </Button>
         )}
       </div>
 
       {/* Quick Actions: Hand to Agent / Link to Matter / Watch this group */}
-      <div className="mb-4 space-y-2">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="mb-3 space-y-2">
+        <div className="flex flex-wrap gap-0.5 pl-1">
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
             size="sm"
             data-testid="teams-ai-hand-to-agent"
             onClick={handleHandToAgent}
-            className="h-7 gap-1 px-2.5 text-aux"
+            className={QUIET_BUTTON}
           >
-            <Bot size={12} aria-hidden="true" />
-            <span>{t('teams.aiSidebar.handToAgent')}</span>
+            <BotIcon />
+            {t('teams.aiSidebar.handToAgent')}
           </Button>
 
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
             size="sm"
             data-testid="teams-ai-link-matter"
             onClick={() => setLinkOpen((v) => !v)}
-            className="h-7 gap-1 px-2.5 text-aux"
+            className={QUIET_BUTTON}
           >
-            <Link2 size={12} aria-hidden="true" />
-            <span>{t('teams.aiSidebar.linkToMatter')}</span>
+            <Link2Icon />
+            {t('teams.aiSidebar.linkToMatter')}
           </Button>
 
           <Button
             type="button"
-            variant={isWatched ? 'default' : 'secondary'}
+            variant="ghost"
             size="sm"
             data-testid="teams-ai-watch-btn"
             pending={watchMutation.isPending}
             onClick={() => watchMutation.mutate(!isWatched)}
-            className="h-7 gap-1 px-2.5 text-aux"
+            className={cn(QUIET_BUTTON, isWatched && 'bg-ink-fg/[0.08] text-ink-fg')}
           >
-            <Eye size={12} aria-hidden="true" />
-            <span>
-              {isWatched
-                ? t('teams.aiSidebar.watchingGroup')
-                : t('teams.aiSidebar.watchGroup')}
-            </span>
+            <EyeIcon />
+            {isWatched ? t('teams.aiSidebar.watchingGroup') : t('teams.aiSidebar.watchGroup')}
           </Button>
         </div>
 
@@ -455,17 +465,15 @@ export function TeamsAiSidebar({
       </div>
 
       {/* Agent Proposed Drafts (status='proposed') — NEVER auto-send */}
-      <section className="mb-4 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <h4 className="text-aux font-semibold text-ink-fg-2">
-            {t('teams.aiSidebar.proposalsTitle', { count: proposals.length })}
-          </h4>
-        </div>
+      <Surface padding="none" className="mb-3 shrink-0">
+        <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
+          {t('teams.aiSidebar.proposalsTitle', { count: proposals.length })}
+        </h4>
         {proposals.length === 0 ? (
-          <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.proposalsEmpty')}</p>
+          <p className={SECTION_NOTE}>{t('teams.aiSidebar.proposalsEmpty')}</p>
         ) : (
-          <div className="space-y-2">
-            <p className="text-aux text-ink-fg-3">{t('teams.proposals.neverAutoSendHint')}</p>
+          <>
+            <p className={SECTION_NOTE}>{t('teams.proposals.neverAutoSendHint')}</p>
             {proposals.map((draft) => {
               const draftReadSources = draft.readSources ?? []
               const draftSafeSourceLabels = (
@@ -490,34 +498,31 @@ export function TeamsAiSidebar({
                 <div
                   key={draft.outboundId}
                   data-testid="teams-proposed-draft-card"
-                  className={cn(
-                    'rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/70 p-2.5 transition-opacity',
-                    isInserted && 'opacity-75'
-                  )}
+                  className={SECTION}
                 >
                   {isInserted && (
-                    <div
+                    <StatusText
                       data-testid="teams-proposal-inserted-badge"
-                      className="mb-1.5 inline-flex items-center gap-1 rounded bg-ok/12 px-1.5 py-0.5 text-aux font-medium text-ok"
+                      icon={<Check />}
+                      className="mb-1.5"
                     >
-                      <CheckCircle2 size={11} aria-hidden="true" />
-                      <span>{t('teams.aiSidebar.insertedStatus')}</span>
-                    </div>
+                      {t('teams.aiSidebar.insertedStatus')}
+                    </StatusText>
                   )}
-                  <p className="whitespace-pre-wrap break-words text-body text-ink-fg-1">
+                  <p className="whitespace-pre-wrap break-words text-body text-ink-fg">
                     {draft.bodyMarkdown}
                   </p>
 
                   {draft.attachments && draft.attachments.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {draft.attachments.map((att) => (
-                        <span
+                        <Chip
                           key={att.stageId}
                           data-testid="teams-proposal-attachment-chip"
-                          className="rounded border border-ink-border bg-ink-2 px-2 py-0.5 text-aux text-ink-fg-2"
+                          leading={<Paperclip />}
                         >
                           {att.filename || att.stageId}
-                        </span>
+                        </Chip>
                       ))}
                     </div>
                   )}
@@ -525,9 +530,9 @@ export function TeamsAiSidebar({
                   {draftCrossWarning && (
                     <div
                       data-testid="teams-proposal-cross-conv-warning"
-                      className="mt-2 flex items-start gap-1.5 rounded border border-warn/40 bg-warn/12 p-2 text-aux text-warn"
+                      className="mt-2 flex items-start gap-1.5 text-aux text-warn"
                     >
-                      <ShieldAlert size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                       <span className="min-w-0 break-words">
                         {t('chat.teamsSendApproval.crossConvWarning', {
                           detail:
@@ -544,14 +549,14 @@ export function TeamsAiSidebar({
                   {draftSafeSourceLabels.length > 0 && (
                     <div
                       data-testid="teams-proposal-read-sources"
-                      className="mt-2 rounded border border-ink-border-soft bg-ink-2/70 px-2 py-1.5 text-aux text-ink-fg-2"
+                      className="mt-2 text-aux text-ink-fg-2"
                     >
-                      <div className="font-medium text-ink-fg-1">
+                      <div>
                         {t('teams.proposals.readSourcesTitle', {
                           count: draftSafeSourceLabels.length
                         })}
                       </div>
-                      <ul className="mt-0.5 space-y-0.5 text-micro text-ink-fg-3">
+                      <ul className="mt-0.5 space-y-0.5 text-ink-fg">
                         {draftSafeSourceLabels.map((label, idx) => (
                           <li key={`${draftReadSources[idx] ?? idx}`} className="truncate">
                             {label}
@@ -564,28 +569,26 @@ export function TeamsAiSidebar({
                   {draftUrls.length > 0 && (
                     <div
                       data-testid="teams-proposal-urls"
-                      className="mt-2 rounded border border-warn/30 bg-warn/10 px-2 py-1.5 text-aux"
+                      className="mt-2 text-aux"
                     >
-                      <div className="flex items-center gap-1 font-medium text-warn">
-                        <Link2 size={11} aria-hidden="true" />
-                        <span>{t('teams.proposals.urlsTitle', { count: draftUrls.length })}</span>
-                      </div>
-                      <ul className="mt-0.5 space-y-0.5 font-mono text-micro text-ink-fg-1">
+                      <StatusText tone="warn">
+                        {t('teams.proposals.urlsTitle', { count: draftUrls.length })}
+                      </StatusText>
+                      <ul className="mt-0.5 space-y-0.5 text-ink-fg">
                         {draftUrls.map((url) => (
-                          <li key={url} className="flex items-center gap-1 break-all">
-                            <ExternalLink size={10} className="shrink-0 text-warn" aria-hidden="true" />
-                            <span>{url}</span>
+                          <li key={url} className="break-all">
+                            {url}
                           </li>
                         ))}
                       </ul>
                     </div>
                   )}
 
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="-ml-2 mt-2 flex flex-wrap gap-0.5">
                     <Button
                       type="button"
                       size="sm"
-                      variant="secondary"
+                      variant="ghost"
                       data-testid="teams-proposal-insert-btn"
                       onClick={() => {
                         setInsertedProposalIds((prev) => ({
@@ -594,16 +597,16 @@ export function TeamsAiSidebar({
                         }))
                         onInsertDraft(draft)
                       }}
-                      className="h-6 gap-1 px-2 text-aux"
+                      className={QUIET_BUTTON}
                     >
-                      <FileInput size={11} aria-hidden="true" />
-                      <span>{t('teams.proposals.insertToComposer')}</span>
+                      <SquarePenIcon />
+                      {t('teams.proposals.insertToComposer')}
                     </Button>
 
                     <Button
                       type="button"
                       size="sm"
-                      variant="default"
+                      variant="secondary"
                       data-testid="teams-proposal-approve-btn"
                       pending={isApproving}
                       disabled={isDiscarding}
@@ -614,10 +617,9 @@ export function TeamsAiSidebar({
                           ...(draftCrossWarning ? { crossConversationConfirmed: true } : {})
                         })
                       }
-                      className="h-6 gap-1 px-2 text-aux"
                     >
-                      <Send size={11} aria-hidden="true" />
-                      <span>{t('teams.proposals.approveAndSend')}</span>
+                      <SendIcon />
+                      {t('teams.proposals.approveAndSend')}
                     </Button>
 
                     <Button
@@ -628,31 +630,28 @@ export function TeamsAiSidebar({
                       pending={isDiscarding}
                       disabled={isApproving}
                       onClick={() => discardMutation.mutate(draft.outboundId)}
-                      className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                      className={QUIET_BUTTON}
                     >
-                      <Trash2 size={11} aria-hidden="true" />
-                      <span>{t('teams.proposals.discard')}</span>
+                      <Trash2Icon />
+                      {t('teams.proposals.discard')}
                     </Button>
                   </div>
                 </div>
               )
             })}
-          </div>
+          </>
         )}
-      </section>
+      </Surface>
 
       {/* Open teams_attention Items */}
-      <section className="mb-4 space-y-2">
-        <div className="flex items-center gap-1.5">
-          <Bell size={12} className="text-coral" aria-hidden="true" />
-          <h4 className="text-aux font-semibold text-ink-fg-2">
-            {attentionQ.data
-              ? t('teams.aiSidebar.attentionTitle', { count: openAttention.length })
-              : t('teams.aiSidebar.attentionTitle', { count: 0 })}
-          </h4>
-        </div>
+      <Surface padding="none" className="mb-3 shrink-0">
+        <h4 className={cn(SECTION_TITLE, 'px-3 pb-1.5 pt-2.5')}>
+          {attentionQ.data
+            ? t('teams.aiSidebar.attentionTitle', { count: openAttention.length })
+            : t('teams.aiSidebar.attentionTitle', { count: 0 })}
+        </h4>
         {attentionQ.isPending ? (
-          <p className="text-aux text-ink-fg-3">{t('common.loading')}</p>
+          <p className={SECTION_NOTE}>{t('common.loading')}</p>
         ) : attentionQ.isError ? (
           <QueryErrorState
             title={t('teams.attention.actionFailed')}
@@ -660,10 +659,9 @@ export function TeamsAiSidebar({
             onRetry={() => void attentionQ.refetch()}
           />
         ) : openAttention.length === 0 ? (
-          <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.attentionEmpty')}</p>
+          <p className={SECTION_NOTE}>{t('teams.aiSidebar.attentionEmpty')}</p>
         ) : (
-          <div className="space-y-2">
-            {openAttention.map((item) => {
+          openAttention.map((item) => {
               const reasonLabel = enumLabel(t, 'teams.attention.reason', item.reason, {
                 onUnknown: 'generic'
               })
@@ -676,33 +674,33 @@ export function TeamsAiSidebar({
                 <div
                   key={item.id}
                   data-testid="teams-sidebar-attention-item"
-                  className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/60 p-2.5"
+                  className={SECTION}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
                       title={reasonLabel.title}
-                      className="rounded bg-coral/15 px-1.5 py-0.5 text-aux font-medium text-coral"
+                      className="min-w-0 truncate text-aux font-medium text-ink-fg"
                     >
                       {reasonLabel.text}
                     </span>
-                    <time className="font-mono text-micro text-ink-fg-3">
+                    <time className="shrink-0 text-aux tabular-nums text-ink-fg-2">
                       {formatTeamsTimestamp(item.triggerSentAtMs, i18n.language)}
                     </time>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-aux text-ink-fg-1">
+                  <p className="mt-1 line-clamp-2 text-aux text-ink-fg">
                     {cleanTeamsHumanLabel(item.triggerSenderName)
                       ? `${cleanTeamsHumanLabel(item.triggerSenderName)}: `
                       : ''}
                     {redactTeamsSensitiveUrls(item.triggerPreview)}
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="-ml-2 mt-1.5 flex flex-wrap gap-0.5">
                     <Button
                       type="button"
                       size="sm"
-                      variant="secondary"
+                      variant="ghost"
                       data-testid="teams-attention-jump-btn"
                       onClick={() => onJumpToMessage(item.triggerMessageId)}
-                      className="h-6 px-2 text-aux"
+                      className={QUIET_BUTTON}
                     >
                       {t('teams.attention.jump')}
                     </Button>
@@ -714,10 +712,9 @@ export function TeamsAiSidebar({
                       pending={isResolving}
                       disabled={isDismissing || isSnoozing}
                       onClick={() => resolveMutation.mutate(item.id)}
-                      className="h-6 gap-1 border-ok/30 bg-ok/10 px-2 text-aux text-ok hover:bg-ok/18"
                     >
-                      <CheckCircle2 size={11} aria-hidden="true" />
-                      <span>{t('teams.attention.resolve')}</span>
+                      <CheckIcon />
+                      {t('teams.attention.resolve')}
                     </Button>
                     <Button
                       type="button"
@@ -727,10 +724,10 @@ export function TeamsAiSidebar({
                       pending={isSnoozing}
                       disabled={isResolving || isDismissing}
                       onClick={() => snoozeMutation.mutate(item.id)}
-                      className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                      className={QUIET_BUTTON}
                     >
-                      <Clock size={11} aria-hidden="true" />
-                      <span>{t('teams.attention.snooze')}</span>
+                      <ClockIcon />
+                      {t('teams.attention.snooze')}
                     </Button>
                     <Button
                       type="button"
@@ -740,10 +737,10 @@ export function TeamsAiSidebar({
                       pending={isDismissing}
                       disabled={isResolving || isSnoozing}
                       onClick={() => dismissMutation.mutate(item.id)}
-                      className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                      className={QUIET_BUTTON}
                     >
-                      <X size={11} aria-hidden="true" />
-                      <span>{t('teams.attention.dismiss')}</span>
+                      <X aria-hidden />
+                      {t('teams.attention.dismiss')}
                     </Button>
                     <Button
                       type="button"
@@ -763,10 +760,10 @@ export function TeamsAiSidebar({
                         if (onCreateMatter) onCreateMatter(target)
                         else setFallbackMatterAction({ mode: 'create', target })
                       }}
-                      className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                      className={QUIET_BUTTON}
                     >
-                      <Briefcase size={11} aria-hidden="true" />
-                      <span>{t('teams.matterLink.createMatterAction')}</span>
+                      <BriefcaseBusinessIcon />
+                      {t('teams.matterLink.createMatterAction')}
                     </Button>
                     <Button
                       type="button"
@@ -786,24 +783,23 @@ export function TeamsAiSidebar({
                         if (onLinkMatter) onLinkMatter(target)
                         else setFallbackMatterAction({ mode: 'link', target })
                       }}
-                      className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                      className={QUIET_BUTTON}
                     >
-                      <Link2 size={11} aria-hidden="true" />
-                      <span>{t('teams.matterLink.linkExistingAction')}</span>
+                      <Link2Icon />
+                      {t('teams.matterLink.linkExistingAction')}
                     </Button>
                   </div>
                 </div>
               )
-            })}
-          </div>
+            })
         )}
-      </section>
+      </Surface>
 
       {/* Unread / Recent Digest Summaries */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between gap-1.5">
-          <h4 className="text-aux font-semibold text-ink-fg-2">{t('teams.aiSidebar.digestTitle')}</h4>
-          <div className="flex items-center gap-1">
+      <Surface padding="none" className="shrink-0">
+        <div className="flex min-h-9 items-center justify-between gap-1.5 pl-3 pr-1.5">
+          <h4 className={SECTION_TITLE}>{t('teams.aiSidebar.digestTitle')}</h4>
+          <div className="flex shrink-0 items-center gap-0.5">
             {digestEnabled && !aiDisabled && (
               <Button
                 type="button"
@@ -821,18 +817,16 @@ export function TeamsAiSidebar({
                     manual: true
                   })
                 }
-                className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                className={QUIET_BUTTON}
               >
-                <RefreshCw
-                  size={11}
-                  aria-hidden="true"
-                  className={cn(generateDigestMutation.isPending && 'animate-spin')}
-                />
-                <span>
-                  {digests.length > 0
-                    ? t('teams.aiSidebar.digestRefresh')
-                    : t('teams.aiSidebar.digestGenerate')}
-                </span>
+                {generateDigestMutation.isPending ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <RefreshCwIcon />
+                )}
+                {digests.length > 0
+                  ? t('teams.aiSidebar.digestRefresh')
+                  : t('teams.aiSidebar.digestGenerate')}
               </Button>
             )}
             {router && (
@@ -847,16 +841,16 @@ export function TeamsAiSidebar({
                     void router.navigate({ to: '/settings', search: { tab: 'ai' } })
                     scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.teamsDigest)
                   }}
-                  className="h-6 w-6 p-0 text-ink-fg-3 hover:text-ink-fg-1"
+                  className="w-7 px-0 text-ink-fg-2"
                 >
-                  <Settings2 size={12} aria-hidden="true" />
+                  <SlidersHorizontalIcon />
                 </Button>
               </HoverTip>
             )}
           </div>
         </div>
         {digestsQ.isPending || (generateDigestMutation.isPending && digests.length === 0) ? (
-          <p className="text-aux text-ink-fg-3">
+          <p className={SECTION_NOTE}>
             {generateDigestMutation.isPending
               ? t('teams.aiSidebar.digestGenerating')
               : t('common.loading')}
@@ -868,8 +862,8 @@ export function TeamsAiSidebar({
             onRetry={() => void digestsQ.refetch()}
           />
         ) : digests.length === 0 && !digestEnabled && !aiDisabled ? (
-          <div className="space-y-2 rounded-[var(--r-ctl)] border border-dashed border-ink-border bg-ink-3/30 p-2.5">
-            <p className="text-aux leading-relaxed text-ink-fg-2">
+          <div className="space-y-2 px-3 pb-3">
+            <p className="text-aux text-ink-fg-2">
               {t('teams.aiSidebar.digestDisabledHint')}
             </p>
             <Button
@@ -879,22 +873,20 @@ export function TeamsAiSidebar({
               data-testid="teams-digest-enable-btn"
               pending={enableDigestMutation.isPending || generateDigestMutation.isPending}
               onClick={() => enableDigestMutation.mutate()}
-              className="h-7 gap-1.5 px-2.5 text-aux"
             >
-              <Sparkles size={12} aria-hidden="true" />
-              <span>{t('teams.aiSidebar.digestEnableAction')}</span>
+              {t('teams.aiSidebar.digestEnableAction')}
             </Button>
           </div>
         ) : digests.length === 0 ? (
-          <p className="text-aux text-ink-fg-3">
+          <p className={SECTION_NOTE}>
             {digestEnabled && !aiDisabled
               ? t('teams.aiSidebar.digestEmptyEnabled')
               : t('teams.aiSidebar.digestEmpty')}
           </p>
         ) : (
-          <div className="space-y-2">
+          <>
             {generateDigestMutation.isPending && (
-              <p className="text-aux text-ink-fg-3">{t('teams.aiSidebar.digestGenerating')}</p>
+              <p className={SECTION_NOTE}>{t('teams.aiSidebar.digestGenerating')}</p>
             )}
             {digests.map((digest) => {
               const digestKind = digest.digestKind ?? 'unread'
@@ -902,32 +894,25 @@ export function TeamsAiSidebar({
                 <div
                   key={digest.id}
                   data-testid="teams-digest-card"
-                  className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/50 p-2.5"
+                  className={SECTION}
                 >
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span
-                      data-testid={`teams-digest-kind-${digestKind}`}
-                      className={cn(
-                        'rounded px-1.5 py-0.5 text-aux font-medium',
-                        digestKind === 'today'
-                          ? 'bg-coral/12 text-coral'
-                          : 'bg-ink-2 text-ink-fg-2'
-                      )}
-                    >
-                      {digestKind === 'today'
-                        ? t('teams.aiSidebar.todayDigestLabel')
-                        : t('teams.aiSidebar.unreadDigestLabel')}
-                    </span>
+                  <div
+                    data-testid={`teams-digest-kind-${digestKind}`}
+                    className="mb-1 text-aux text-ink-fg-2"
+                  >
+                    {digestKind === 'today'
+                      ? t('teams.aiSidebar.todayDigestLabel')
+                      : t('teams.aiSidebar.unreadDigestLabel')}
                   </div>
                   {digest.aiSummary && (
-                    <p className="whitespace-pre-wrap text-aux leading-relaxed text-ink-fg-1">
+                    <p className="whitespace-pre-wrap text-aux text-ink-fg">
                       {digest.aiSummary}
                     </p>
                   )}
                   {digest.aiTopics && digest.aiTopics.length > 0 && (
                     <ul className="mt-1.5 space-y-1 text-aux text-ink-fg-2">
                       {digest.aiTopics.map((topic, idx) => (
-                        <li key={idx} className="border-l-2 border-coral/50 pl-2">
+                        <li key={idx}>
                           {topic.title && <span className="font-medium text-ink-fg">{topic.title}: </span>}
                           {topic.summary && <span>{topic.summary}</span>}
                         </li>
@@ -937,26 +922,28 @@ export function TeamsAiSidebar({
                   {digest.citations && digest.citations.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {digest.citations.map((cit) => (
-                        <button
+                        <Button
                           key={cit.messageId}
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           data-testid="teams-digest-citation-btn"
                           onClick={() => onJumpToMessage(cit.messageId)}
-                          className="rounded bg-coral/12 px-1.5 py-0.5 text-aux text-coral hover:bg-coral/20"
+                          className="h-6 max-w-full bg-ink-fg/[0.06] px-2 font-normal tabular-nums"
                         >
                           {cit.senderName
                             ? `${cit.senderName} #${cit.messageId}`
                             : t('teams.aiSidebar.digestCitation', { id: cit.messageId })}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
                 </div>
               )
             })}
-          </div>
+          </>
         )}
-      </section>
+      </Surface>
 
       {fallbackMatterAction?.mode === 'create' && (
         <TeamsCreateMatterFromMessageDialog
