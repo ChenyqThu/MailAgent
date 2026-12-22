@@ -138,7 +138,7 @@ const shownStatus = async (): Promise<string | null> => {
   return label
 }
 const openGoalChecks = async (): Promise<void> => {
-  await screen.findByText('Vendor launch')
+  await screen.findByRole('heading', { name: 'Vendor launch' })
   fireEvent.click(screen.getByRole('button', { name: /完成标志/ }))
 }
 
@@ -188,12 +188,12 @@ describe('详情读取失败', () => {
 
     mattersApi.get.mockImplementation(async () => ({ ...server, timeline: [] }))
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
-    expect(await screen.findByText('Vendor launch')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Vendor launch' })).toBeTruthy()
   })
 
   test('切到一条读不出来的事项：不停在压暗的上一条', async () => {
     const view = renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     mattersApi.get.mockRejectedValue(codeError('E_INTERNAL'))
     view.show('MAT-0043')
     expect(await screen.findByRole('alert')).toBeTruthy()
@@ -206,7 +206,7 @@ describe('详情里的附属读取失败', () => {
   test('待审提案、派发记录没读出来：说清楚并给「重新加载」，不当成「没有」', async () => {
     pending.readError = codeError('E_INTERNAL')
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     expect(screen.getByText('待审阅的提案没有加载出来')).toBeTruthy()
     expect(screen.getByText('行动项的派发记录没有加载出来')).toBeTruthy()
     const reloads = screen.getAllByRole('button', { name: i18n.t('common.reload') })
@@ -235,7 +235,7 @@ describe('点一下就生效的写入', () => {
 
   test('改状态：返回之前界面就变了；失败回滚并说清后果', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     await pickStatus('受阻')
     await waitFor(() => expect(held).toHaveLength(1))
     expect(await shownStatus()).toBe('受阻')
@@ -256,7 +256,7 @@ describe('点一下就生效的写入', () => {
       return { matter: server.matter, undo }
     })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     await pickStatus('受阻')
     await waitFor(() =>
       expect(toasts().map((toast) => toast.title)).toEqual(['已把「Vendor launch」改为「受阻」'])
@@ -321,7 +321,7 @@ describe('点一下就生效的写入', () => {
   test('标签没有保存：回滚，并说清是标签', async () => {
     server.matter = matter({ tags: ['法务'] })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
     const tags = await screen.findByRole('menuitem', {
       name: new RegExp(i18n.t('matters.more.tags'))
@@ -436,14 +436,14 @@ describe('删除和清除之后可以撤销', () => {
 
   test('「记进展」按钮带着单键提示', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     const progress = screen.getByRole('button', { name: i18n.t('matters.progress.add') })
     expect(progress.getAttribute('aria-keyshortcuts')).toBe('P')
   })
 
   test('进展写到一半关掉面板、切事项再回来：记录框还开着，写的内容还在', async () => {
     const { show } = renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     const titleInput = (): Promise<HTMLInputElement> =>
       screen.findByRole<HTMLInputElement>('textbox', {
         name: i18n.t('matters.progress.titleLabel')
@@ -461,7 +461,7 @@ describe('删除和清除之后可以撤销', () => {
     await screen.findByText('Next one')
     server.matter = matter()
     show('MAT-0042')
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     if (!screen.queryByTestId('matter-side-panel')) openPanel('progress')
     expect((await titleInput()).value).toBe('法务回了意见')
     expect(screen.getByText(i18n.t('matters.progress.draftRestored'))).toBeTruthy()
@@ -481,7 +481,7 @@ describe('删除和清除之后可以撤销', () => {
       undo: descriptor({ changes: input })
     }))
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     fireEvent.click(screen.getByRole('button', { name: '清除等待原因' }))
     await waitFor(() => expect(toasts().map((toast) => toast.title)).toEqual(['已清除等待原因']))
     expect(toasts()[0]!.action?.kind).toBe('undo')
@@ -509,7 +509,7 @@ describe('归档', () => {
     }
     mattersApi.archive.mockResolvedValue({ matter: matter({ version: 4 }), undo })
     const { onLeave, onUndone } = renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     let finishRefresh = (): void => {}
     mattersApi.get.mockImplementationOnce(
       () =>
@@ -572,7 +572,7 @@ describe('查看提案', () => {
       () => new Promise((_resolve, reject) => (failOpen = reject))
     )
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     await clickOpen()
     await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
     expect(mattersApi.getUpdate.mock.calls[0]).toContain(11)
@@ -598,7 +598,7 @@ describe('查看提案', () => {
         : Promise.reject(codeError('E_CHILD_NOT_FOUND'))
     )
     const { client, show } = renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     await clickOpen()
     await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
 
@@ -618,7 +618,7 @@ describe('资料和干系人没读出来', () => {
     mattersApi.listResources.mockRejectedValue(codeError('E_INTERNAL'))
     mattersApi.listStakeholders.mockRejectedValue(codeError('E_INTERNAL'))
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     const cases = [
       ['resources', 'resourcesLoadFailed', 'noResourcesTitle'],
       ['stakeholders', 'stakeholdersLoadFailed', 'noStakeholdersTitle']
@@ -650,7 +650,7 @@ describe('跟进规则的说明', () => {
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
     ] satisfies Partial<MatterUpdateSummary>[]
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
     await screen.findByRole('menuitem', { name: new RegExp(i18n.t('matters.more.rules')) })
     expect(document.body.textContent).not.toContain('gone-profile')
@@ -665,7 +665,7 @@ describe('等待原因的入口', () => {
   test('「更多」里记下在等什么：等待条直接进入编辑，回车保存', async () => {
     mattersApi.patch.mockResolvedValue({ matter: matter({ version: 4 }), undo: null })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
     fireEvent.click(
       await screen.findByRole('menuitem', { name: new RegExp(i18n.t('matters.detail.waitingAdd')) })
@@ -686,7 +686,7 @@ describe('等待原因的入口', () => {
   test('状态改成「等待中」且还没写等待原因：直接展开输入框', async () => {
     mattersApi.patch.mockResolvedValue({ matter: matter({ version: 4 }), undo: null })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     await pickStatus('等待中')
     expect(await waitingInput()).toBeTruthy()
   })
@@ -695,7 +695,7 @@ describe('等待原因的入口', () => {
     server.matter = matter({ waiting_context: { note: '等法务' } })
     mattersApi.patch.mockResolvedValue({ matter: matter({ version: 4 }), undo: null })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     await pickStatus('等待中')
     await waitFor(() => expect(mattersApi.patch).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('textbox', { name: i18n.t('matters.detail.waitingEdit') })).toBeNull()
@@ -798,7 +798,7 @@ describe('完成标志与截止时间先改界面', () => {
   test('清除截止时间：返回之前就清掉，成功后给撤销提示', async () => {
     server.matter = matter({ due_at: 1_900_000_000_000 })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     const due = i18n.t('matters.page.due', { date: '' }).trim()
     expect(screen.getByText(new RegExp(`^${due}`))).toBeTruthy()
     await clearDue()
@@ -815,7 +815,7 @@ describe('只用键盘', () => {
 
   test('P 打开记进展；A 跳到加任务的输入框；S 打开状态菜单；Esc 一次退一层且不写入', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
     press('p')
     const composer = await screen.findByRole('textbox', {
@@ -842,7 +842,7 @@ describe('只用键盘', () => {
   test('没有提案时 R 不做事；归档的事项 P、A 不做事', async () => {
     server.matter = matter({ archived_at: 5 })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     press('r')
     press('p')
     press('a')
@@ -862,7 +862,7 @@ describe('多份提案', () => {
     pending.decisions = [proposalCard(12), proposalCard(11)]
     mattersApi.getUpdate.mockImplementation(() => new Promise(() => {}))
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     await waitFor(() => expect(frontCardId()).toBe('proposal:12'))
     expect(screen.queryByText(/提出了 2 项变化/)).toBeNull()
 
@@ -890,7 +890,7 @@ describe('保留没写进去的输入', () => {
   test('永久删除的确认编号在 Esc 关闭后不留着', async () => {
     server.matter = matter({ deleted_at: 5 })
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     const openDelete = async (): Promise<HTMLInputElement> => {
       fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
       fireEvent.click(await screen.findByText(i18n.t('matters.actions.permanentDelete')))
@@ -911,7 +911,7 @@ describe('永久删除进行中', () => {
     server.matter = matter({ deleted_at: 5 })
     mattersApi.permanentDelete.mockImplementation(() => new Promise(() => {}))
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
     fireEvent.click(await screen.findByText(i18n.t('matters.actions.permanentDelete')))
     const input = await screen.findByRole<HTMLInputElement>('textbox', {
@@ -988,7 +988,7 @@ describe('资料抽屉里的写入', () => {
 
   async function openDrawer(): Promise<HTMLElement> {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     openPanel('resources')
     fireEvent.click(await screen.findByText('交付方案 v3'))
     return screen.findByRole('dialog')
@@ -1173,7 +1173,7 @@ describe('关闭跟进规则之后点「重新打开」', () => {
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
     ] satisfies Partial<MatterUpdateSummary>[]
     const view = renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
     fireEvent.click(
       await screen.findByRole('menuitem', { name: new RegExp(i18n.t('matters.more.rules')) })
@@ -1214,7 +1214,7 @@ describe('关闭跟进规则之后点「重新打开」', () => {
     expect(await screen.findByText('有未保存的修改')).toBeTruthy()
     reopened.unmount()
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

@@ -93,7 +93,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useMatterItemDispatches: () => ({ data: [], isLoading: false }),
   // P5 lane ②：MattersWorkspace/MatterDetail 又多消费三个 attention hook。本测试只看
   // 面板/rail 槽位，一律给「无信号」惰性桩（Focus 不渲染，P3 断言面不变）。
-  useGlobalAttention: () => ({ data: undefined, isLoading: false }),
+  useGlobalAttention: () => ({ data: undefined, isLoading: false })
 }))
 // P4 lane ③：useMatterChatSession 直调 serve-api 的 list-for-matter——mock 掉防真网络。
 vi.mock('@shared/api/chat_api', () => ({
@@ -277,7 +277,7 @@ describe('MatterDetail — detail editing and rendering', () => {
 
   test('patches title, priority, type, and purpose inline', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
     fireEvent.click(screen.getByRole('button', { name: '编辑事项标题' }))
     fireEvent.change(screen.getByRole('textbox', { name: '事项标题' }), {
@@ -451,7 +451,7 @@ describe('MattersWorkspace — matter list width comes from the nav shell variab
     // M1（v3 信息架构）：左轨视图列已退役；08-27 波 2 起进列表 = 点二级栏折叠组里的
     // 「事项」行（默认落今日看板）。
     fireEvent.click(await screen.findByRole('button', { name: '事项' }))
-    expect(await screen.findByText('Vendor launch')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Vendor launch' })).toBeTruthy()
 
     expect(screen.queryByRole('separator', { name: '调整事项清单宽度' })).toBeNull()
 
@@ -492,7 +492,7 @@ describe('MattersWorkspace — tags are a filter facet, not a nav rail (V3-04)',
     )
 
     fireEvent.click(await screen.findByRole('button', { name: '事项' }))
-    expect(await screen.findByText('Vendor launch')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Vendor launch' })).toBeTruthy()
     await waitFor(() => expect(mattersApi.listTags).toHaveBeenCalled())
     // 菜单未打开时**列表面**里没有任何标签控件（没有导航轨）。
     //

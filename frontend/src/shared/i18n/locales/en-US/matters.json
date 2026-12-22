@@ -303,10 +303,7 @@
       "editTitle": "Edit matter title",
       "previousMatter": "Previous matter",
       "nextMatter": "Next matter",
-      "type": "Matter type",
       "typeUnset": "No type",
-      "typeSearchPlaceholder": "Search or create a type…",
-      "typeCreate": "Create type “{name}”",
       "more": "More",
       "priority": "Matter priority",
       "status": "Matter status",
@@ -375,13 +372,6 @@
         "--c-crit": "Red",
         "--c-ai": "Purple"
       }
-    },
-    "tabs": {
-      "state": "State",
-      "context": "Context",
-      "timeline": "Progress",
-      "label": "Matter details",
-      "runs": "Runs"
     },
     "typeLabel": {
       "客户交付": "Customer delivery",
@@ -455,15 +445,7 @@
       "markDone": "Mark as done"
     },
     "item": {
-      "addTitle": "Add matter item",
-      "kind": "Type",
-      "name": "Title",
       "description": "Details",
-      "add": "Add",
-      "empty": "No items yet. Add a structured item that moves this matter forward.",
-      "addKind": "Add {kind}",
-      "openCount": "{count} open",
-      "checklist": "{count} checklist items",
       "status": {
         "open": "Not started",
         "in_progress": "In progress",
@@ -489,7 +471,6 @@
       }
     },
     "assistant": {
-      "workTitle": "Assistant at work",
       "owner": {
         "mine": "Mine",
         "agent": "Assistant",
@@ -547,7 +528,6 @@
       }
     },
     "progress": {
-      "sectionTitle": "Progress",
       "add": "Note progress",
       "empty": "No progress entries yet.",
       "emptyHint": "This is the story of the matter: goals, key progress, signals, milestones and decisions. The agent keeps it up to date, and you can add entries yourself.",
@@ -774,7 +754,6 @@
       "is_waiting_on": "Waiting flag"
     },
     "context": {
-      "stakeholders": "Stakeholders",
       "unnamedStakeholder": "Unnamed stakeholder",
       "noRole": "No role or organization",
       "waiting": "Waiting on their reply",
@@ -915,7 +894,6 @@
     },
     "relations": {
       "title": "Related matters",
-      "hint": "Lightweight directed links — no hierarchy roll-up",
       "add": "Link a matter",
       "addTitle": "Link another matter",
       "addDescription": "Pick a matter and say how it relates. The relation is directed, from this matter to that one.",
@@ -1147,7 +1125,6 @@
       "removeTask": "Remove this task"
     },
     "runs": {
-      "title": "Follow-up runs",
       "emptyTitle": "No follow-up runs yet",
       "loadFailed": "Couldn't load follow-up runs",
       "emptyHint": "Set up follow-up rules so it runs on a schedule or on events; you can also ask for a run right in the matter conversation.",
@@ -1167,7 +1144,6 @@
       "startFailed": "Couldn't start the follow-up",
       "startConflict": "This matter was just changed somewhere else, and its latest content has been loaded. Try again.",
       "cancelFailed": "Couldn't cancel this follow-up",
-      "runNowChatHint": "Follow this Matter up in an AI chat — the whole exchange stays in the chat history",
       "runNowPrompt": "Help me follow up on this Matter ({publicId} · {title}). Read its current state, unfinished items, stakeholders and linked mail/documents first, then search for any new evidence; tell me what moved, where it is stuck and what the next step should be. If the Matter itself needs changing (status, action items, summary…), say what you are about to change before you change it — I will confirm on the approval card.",
       "status": {
         "queued": "Queued",
@@ -1468,7 +1444,6 @@
       "contractEmpty": "No task contract text was returned. Open “Global settings” above to check.",
       "summaryActive": "Will trigger on “{plan}”; results land in Runs, and rewrites still need your acceptance",
       "summaryDisabled": "Disabled · never runs on its own",
-      "open": "Configure follow-up rules",
       "stale": "This matter changed somewhere else. Saving now would overwrite that change.",
       "reload": "Reload",
       "saving": "Saving…",

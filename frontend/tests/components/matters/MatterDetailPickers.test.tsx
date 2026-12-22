@@ -67,7 +67,7 @@ const openField = async (label: string): Promise<void> => {
 describe('状态选择菜单', () => {
   test('从「更多」选一档 → patch({ status })', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
     await openField('状态')
     fireEvent.click(await screen.findByRole('menuitemradio', { name: '已完成' }))
@@ -83,7 +83,7 @@ describe('状态选择菜单', () => {
 
   test('选中当前档不发写请求，Esc 关闭', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
     await openField('状态')
     fireEvent.click(await screen.findByRole('menuitemradio', { name: '进行中' }))
@@ -100,7 +100,7 @@ describe('状态选择菜单', () => {
 describe('标签创建流（设计 TagPicker + StylePicker）', () => {
   test('默认样式：只写 matter.tags，不 upsert 定义行', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
     await openField('标签')
     const input = await screen.findByPlaceholderText('搜索或创建标签')
@@ -119,7 +119,7 @@ describe('标签创建流（设计 TagPicker + StylePicker）', () => {
 
   test('选了非默认样式：额外 setTagStyle upsert（形状 + 颜色）', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
     await openField('标签')
     const input = await screen.findByPlaceholderText('搜索或创建标签')

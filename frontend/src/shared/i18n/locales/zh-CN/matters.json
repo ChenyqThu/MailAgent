@@ -303,10 +303,7 @@
       "editTitle": "编辑事项标题",
       "previousMatter": "上一条事项",
       "nextMatter": "下一条事项",
-      "type": "事项类型",
       "typeUnset": "未指定类型",
-      "typeSearchPlaceholder": "搜索或新建类型…",
-      "typeCreate": "新建类型「{name}」",
       "more": "更多",
       "priority": "事项优先级",
       "status": "事项状态",
@@ -375,13 +372,6 @@
         "--c-crit": "红",
         "--c-ai": "紫"
       }
-    },
-    "tabs": {
-      "state": "状态",
-      "context": "上下文",
-      "timeline": "进展",
-      "label": "事项详情",
-      "runs": "运行"
     },
     "typeLabel": {
       "客户交付": "客户交付",
@@ -455,15 +445,7 @@
       "markDone": "标为已完成"
     },
     "item": {
-      "addTitle": "添加事项条目",
-      "kind": "类型",
-      "name": "标题",
       "description": "补充说明",
-      "add": "添加",
-      "empty": "还没有条目。先补一个能推动事项前进的结构化条目。",
-      "addKind": "新增{kind}",
-      "openCount": "{count} 项未完成",
-      "checklist": "清单 {count} 项",
       "status": {
         "open": "待开始",
         "in_progress": "进行中",
@@ -489,7 +471,6 @@
       }
     },
     "assistant": {
-      "workTitle": "助手正在做",
       "owner": {
         "mine": "我的",
         "agent": "交给助手",
@@ -547,7 +528,6 @@
       }
     },
     "progress": {
-      "sectionTitle": "事情的进展",
       "add": "记进展",
       "empty": "还没有进展记录。",
       "emptyHint": "这里记的是事情的发展脉络：目标、关键进展、关键信号、里程碑、决议。Agent 会日常维护，你也可以自己记一条。",
@@ -774,7 +754,6 @@
       "is_waiting_on": "等待标记"
     },
     "context": {
-      "stakeholders": "干系人",
       "unnamedStakeholder": "未命名干系人",
       "noRole": "未填写角色或组织",
       "waiting": "等待对方回复",
@@ -915,7 +894,6 @@
     },
     "relations": {
       "title": "关联事项",
-      "hint": "轻量有向关系，不做层级汇总",
       "add": "关联事项",
       "addTitle": "关联另一个事项",
       "addDescription": "选一个事项、说清是什么关系。关系是有向的，从当前事项指向它。",
@@ -1147,7 +1125,6 @@
       "removeTask": "不带这条任务"
     },
     "runs": {
-      "title": "跟进运行",
       "emptyTitle": "还没有跟进运行",
       "loadFailed": "跟进运行没加载出来",
       "emptyHint": "配置跟进规则让它按时间或事件自己跑；也可以在事项对话里让它当场跑一轮。",
@@ -1167,7 +1144,6 @@
       "startFailed": "没能开始跟进",
       "startConflict": "这个事项刚在别处被改过，已载入最新内容。请重试。",
       "cancelFailed": "没能取消这次跟进",
-      "runNowChatHint": "在 AI 对话里跟进这件事，过程留在对话记录里",
       "runNowPrompt": "帮我跟进这件事（{publicId} · {title}）。先读它当前的状态、未完成的条目、干系人与已关联的邮件/文档，再检索最近有没有新证据；然后告诉我：有什么新进展、卡在哪、下一步该做什么。需要改事项本身（状态、行动项、摘要等）时，先说清楚要改什么再动手，我会在审批卡上确认。",
       "status": {
         "queued": "排队中",
@@ -1468,7 +1444,6 @@
       "contractEmpty": "当前没有取到任务契约全文。可打开上方「全局配置」查看。",
       "summaryActive": "将按「{plan}」触发，结果进「运行」，改写仍需你接受",
       "summaryDisabled": "已停用 · 不会自动运行",
-      "open": "配置跟进规则",
       "stale": "这个事项在别处已被改动。直接保存会覆盖那次改动。",
       "reload": "重新加载",
       "saving": "保存中…",

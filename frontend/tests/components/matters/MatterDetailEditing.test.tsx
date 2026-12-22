@@ -189,7 +189,7 @@ describe('G-08 — 等待条', () => {
 
   test('没有等待事实时整条不渲染', async () => {
     renderDetail({})
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
     expect(screen.queryByRole('button', { name: '清除等待原因' })).toBeNull()
   })
 })
@@ -199,7 +199,13 @@ describe('编辑中切换事项', () => {
   // B 的 id 和版本号把 A 的文字整段写进 B。
   test('换到 B 显示 B 自己的内容、不会把 A 的草稿写进 B；回到 A 草稿还在且不抢焦点', async () => {
     const a = matter({ title: '事项 A', background: 'A 的背景' })
-    const b = matter({ id: 43, public_id: 'MAT-0043', title: '事项 B', background: 'B 的背景', version: 5 })
+    const b = matter({
+      id: 43,
+      public_id: 'MAT-0043',
+      title: '事项 B',
+      background: 'B 的背景',
+      version: 5
+    })
     mattersApi.get.mockImplementation(async (id: string) => ({
       matter: id === 'MAT-0043' ? b : a,
       items: [],
