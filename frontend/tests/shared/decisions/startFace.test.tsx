@@ -143,6 +143,11 @@ describe('标题、背景行、来源行', () => {
     expect(card.source.via).toBe('快速添加')
     expect(card.context).toEqual(['新事项：年会筹备'])
   })
+
+  test('来自会议的建议，来源行写会议', () => {
+    const start = { ...startMatterDto.start!, source_kind: 'calendar' as const }
+    expect(toDecisionCard({ ...startMatterDto, start }, t).source.via).toBe('助手建议 · 来自会议')
+  })
 })
 
 describe('来自模型的文字按纯文本显示', () => {

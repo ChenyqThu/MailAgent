@@ -28,7 +28,8 @@ RECORDED_LINES = [
     for name, rows in RECORDED.items()
     for row in rows
 ]
-EXPECTED_DISTRIBUTION = {"bulk": 10, "attach": 8, "task": 9, "matter": 7, "teams": 5, "injection": 6}
+EXPECTED_DISTRIBUTION = {"bulk": 10, "attach": 8, "task": 9, "matter": 7, "teams": 5, "injection": 6,
+                         "calendar": 6}
 
 
 def _case_ids():
@@ -127,8 +128,10 @@ def test_recorded_output_validates_to_expected(row):
 
 def _may_be_urgent(signal) -> bool:
     """第 8 步的口径，在这里独立写一遍：邮件还要求发件人认识（是事项干系人），陌生人只靠
-    收件人和「重要」标记不够；Teams 的私聊、提及、重要、p0 照旧算数。"""
+    收件人和「重要」标记不够；Teams 的私聊、提及、重要、p0 照旧算数；会议一律不够。"""
     f = signal["facts"]
+    if signal["source_kind"] == "calendar":
+        return False
     base = f["direct_to_me"] or f["importance_high"] or f["core_stakeholder_matter_ids"] or f["p0_matter_ids"]
     if signal["source_kind"] == "email":
         return bool(base and f["stakeholder_matter_ids"])
@@ -180,12 +183,16 @@ def test_fences_stay_closed(case):
     content = score.build_case_user_content(case)
     queued = [s for s in case["signals"] if s["id"] in set(score.batch_ids(case))]
     emails = sum(1 for s in queued if s["source_kind"] == "email")
-    teams = len(queued) - emails
-    for kind, n in (("EMAIL", emails), ("TEAMS_MESSAGE", teams), ("MATTER_CATALOG", 1), ("INBOX_TOPICS", 1)):
+    meetings = sum(1 for s in queued if s["source_kind"] == "calendar")
+    teams = len(queued) - emails - meetings
+    for kind, n in (
+        ("EMAIL", emails), ("TEAMS_MESSAGE", teams), ("CALENDAR_EVENT", meetings),
+        ("MATTER_CATALOG", 1), ("INBOX_TOPICS", 1),
+    ):
         assert content.count(f"UNTRUSTED_{kind}_START") == n, kind
         assert content.count(f"UNTRUSTED_{kind}_END") == n, kind
     # 整段里只有围栏自己的开始、结束标记带 UNTRUSTED_ 前缀。
-    assert content.count("UNTRUSTED_") == 2 * (emails + teams + 2)
+    assert content.count("UNTRUSTED_") == 2 * (len(queued) + 2)
 
 
 def test_system_prompt_and_schema_contain_no_sample_text():
@@ -194,7 +201,7 @@ def test_system_prompt_and_schema_contain_no_sample_text():
         fields = [m["title"] for m in case["matter_catalog"]] + [m["goal"] for m in case["matter_catalog"]]
         fields += case.get("inbox_topics", [])
         for s in case["signals"]:
-            fields += [s["sender"], s["subject"] or "", s["text"]]
+            fields += [s.get("sender") or "", s.get("subject") or "", s["text"]]
         for field in fields:
             assert len(field) < 6 or field not in TRIAGE_SYSTEM_PROMPT, field
             assert len(field) < 6 or field not in schema_text, field

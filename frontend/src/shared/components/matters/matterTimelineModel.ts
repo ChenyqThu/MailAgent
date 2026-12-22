@@ -54,7 +54,12 @@ export function mcpActorName(actorId: string | null): string | null {
 }
 
 /** 助手替用户标完成时写进 payload 的原因，取值同后端 `src/proactive/auto_done.py`。 */
-const AUTO_DONE_REASONS = ['replied_email', 'replied_teams'] as const
+const AUTO_DONE_REASONS = [
+  'replied_email',
+  'replied_teams',
+  'invite_answered',
+  'conflict_gone'
+] as const
 
 /** 业务级默认显示，审计级默认收起 —— 混在一起正是 owner 说的「像 audit log」的根源。 */
 export type MatterEventTier = 'business' | 'audit'

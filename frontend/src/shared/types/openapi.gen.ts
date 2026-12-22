@@ -3786,7 +3786,7 @@ export interface DecisionStartDto {
   found_by: 'triage' | 'quick_add'
   urgency: 'now' | 'today' | 'later'
   proposed_owner: 'me' | 'agent'
-  source_kind: 'email' | 'teams' | 'quick_add'
+  source_kind: 'email' | 'teams' | 'quick_add' | 'calendar'
   source_resource: DecisionSourceResourceDto | null
   intake_count: number
   later_until_ms: number | null
@@ -7926,7 +7926,7 @@ export interface SuggestionDto {
   new_matter_title: string | null
   urgency: 'now' | 'today' | 'later'
   proposed_owner: 'me' | 'agent'
-  source_kind: 'email' | 'teams' | 'quick_add'
+  source_kind: 'email' | 'teams' | 'quick_add' | 'calendar'
   later_until_ms: number | null
   started_owner: ('me' | 'agent') | null
   started_item_id: number | null

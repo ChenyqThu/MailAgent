@@ -269,13 +269,14 @@ function closeFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface)
   }
 }
 
-/** 建议卡的来源行按信号来源分三种 */
+/** 建议卡的来源行按信号来源分四种 */
 const START_VIA_KEY: Readonly<
   Record<NonNullable<DecisionItemDto['start']>['source_kind'], string>
 > = {
   email: 'decisions.via.startEmail',
   teams: 'decisions.via.startTeams',
-  quick_add: 'decisions.via.startQuickAdd'
+  quick_add: 'decisions.via.startQuickAdd',
+  calendar: 'decisions.via.startCalendar'
 }
 
 function viaOf(dto: DecisionItemDto, t: TFunction): string {

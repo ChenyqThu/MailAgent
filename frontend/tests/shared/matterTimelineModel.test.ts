@@ -911,6 +911,8 @@ describe('反例：不许合成假句子、不许藏起真事件', () => {
       detail: '已经在原邮件会话里回过'
     })
     expect(line('replied_teams').detail).toBe('已经在原 Teams 会话里回过')
+    expect(line('invite_answered').detail).toBe('会议邀请已经回应')
+    expect(line('conflict_gone').detail).toBe('两场会议的时间已经不冲突')
     expect(line('internal_code').detail).toBeUndefined()
   })
 

@@ -1,0 +1,80 @@
+{
+  "id": "calendar-04",
+  "category": "calendar",
+  "note": "没回的邀请：主题不在目录里，归用户",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "calendar",
+      "thread_key": "calendar-04",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false,
+        "calendar_kind": "invite"
+      },
+      "labels": null,
+      "text": "会议：经销商大会筹备启动会\n时间：2027-01-20 10:00 到 11:00（周三）\n组织者：沈青禾\n与会者：用户和另外 6 人：沈青禾、林知夏、何若水、周明远、陆川、白露\n地点：五楼大会议室\n说明：确认大会日期、场地和分工。",
+      "starts_in_hours": 122,
+      "id": 6004
+    }
+  ],
+  "expected": {
+    "rules": {
+      "6004": {
+        "state": "queued",
+        "rule_code": "C3",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_matter",
+        "matter_public_id": null,
+        "max_urgency": "today",
+        "owner_hint": "me",
+        "reply_is_enough": false,
+        "signal_ids": [
+          6004
+        ]
+      }
+    ]
+  }
+}

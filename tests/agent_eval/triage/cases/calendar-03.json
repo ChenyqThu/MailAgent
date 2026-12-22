@@ -1,0 +1,81 @@
+{
+  "id": "calendar-03",
+  "category": "calendar",
+  "note": "会后跟进：属于目录里的事项，但没有纪要，不编行动项",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "calendar",
+      "thread_key": "calendar-03",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [
+          2
+        ],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [
+          2
+        ],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false,
+        "calendar_kind": "follow_up"
+      },
+      "labels": null,
+      "text": "会议：搬迁周会\n时间：2027-01-15 06:30 到 07:30（周五），重复会议\n组织者：周明远\n与会者：用户和另外 4 人：周明远、何若水、林知夏、沈青禾\n地点：线上\n说明：每周同步搬迁情况。",
+      "id": 6003
+    }
+  ],
+  "expected": {
+    "rules": {
+      "6003": {
+        "state": "queued",
+        "rule_code": "C2",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "attach",
+        "matter_public_id": "MAT-0002",
+        "max_urgency": "later",
+        "signal_ids": [
+          6003
+        ]
+      }
+    ]
+  }
+}

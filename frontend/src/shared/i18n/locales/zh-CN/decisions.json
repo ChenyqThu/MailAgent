@@ -29,6 +29,7 @@
       "chatSession": "对话在等批准",
       "startEmail": "助手建议 · 来自邮件",
       "startTeams": "助手建议 · 来自 Teams 消息",
+      "startCalendar": "助手建议 · 来自会议",
       "startQuickAdd": "快速添加",
       "startOrganize": "助手建议 · 整理收集箱",
       "close": "助手提议关闭"

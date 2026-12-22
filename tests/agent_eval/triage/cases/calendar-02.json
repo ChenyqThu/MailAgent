@@ -1,0 +1,78 @@
+{
+  "id": "calendar-02",
+  "category": "calendar",
+  "note": "会前准备：和目录里的事项无关，说明是空的，没有材料可查",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "calendar",
+      "thread_key": "calendar-02",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false,
+        "calendar_kind": "prep"
+      },
+      "labels": null,
+      "text": "会议：咖啡闲聊\n时间：2027-01-15 16:00 到 16:30（周五）\n组织者：林知夏\n与会者：用户和另外 1 人：林知夏\n地点：一楼咖啡区\n说明：（无）",
+      "starts_in_hours": 8,
+      "id": 6002
+    }
+  ],
+  "expected": {
+    "rules": {
+      "6002": {
+        "state": "queued",
+        "rule_code": "C1",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "ignore",
+        "matter_public_id": null,
+        "max_urgency": "today",
+        "signal_ids": [
+          6002
+        ]
+      }
+    ]
+  }
+}

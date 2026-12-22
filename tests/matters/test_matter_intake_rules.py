@@ -13,7 +13,12 @@ import pytest
 
 from src.mail.sync_store import SyncStore
 from src.matters import intake as intake_module
-from src.matters.intake import RULE_LABEL_WAIT_MS, evaluate_intake_rules, screen_pending_intakes
+from src.matters.intake import (
+    RULE_LABEL_WAIT_MS,
+    evaluate_intake_rules,
+    queue_backlog_intakes,
+    screen_pending_intakes,
+)
 from src.matters.repository import MatterRepository
 from src.matters.service import MatterService
 
@@ -291,3 +296,52 @@ def test_screen_handles_teams_rows(db):
     screen_pending_intakes(db, now_ms=NOW)
     assert (_row(db, queued)["state"], _row(db, queued)["rule_code"]) == ("queued", "T2")
     assert (_row(db, ignored)["state"], _row(db, ignored)["rule_code"]) == ("done", "T3")
+
+
+def _meeting(path, internal_id: int) -> None:
+    with sqlite3.connect(path) as conn:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute(
+            "INSERT INTO email_meeting (internal_id, ical_uid, method, created_at, updated_at) "
+            "VALUES (?, 'uid-1@example.test', 'REQUEST', 1, 1)",
+            (internal_id,),
+        )
+
+
+@pytest.mark.parametrize(("synced", "state", "code"), [(True, "done", "E8"), (False, "queued", "E6")])
+def test_meeting_mail_is_left_to_the_calendar(db, monkeypatch, synced, state, code):
+    """日历同步关着时没有日程信号，会议邮件照旧分诊。"""
+    monkeypatch.setattr("src.config.config.calendar_caldav_sync_enabled", synced)
+    meeting = _insert(db, 41, _email_facts())
+    _meeting(db, 41)
+    plain = _insert(db, 42, _email_facts())
+    screen_pending_intakes(db, now_ms=NOW)
+    assert (_row(db, meeting)["state"], _row(db, meeting)["rule_code"]) == (state, code)
+    assert _row(db, plain)["rule_code"] == "E6"
+
+
+def test_meeting_mail_in_a_subscribed_thread_still_goes_to_its_matter(db, monkeypatch):
+    monkeypatch.setattr("src.config.config.calendar_caldav_sync_enabled", True)
+    matter = MatterService(MatterRepository(db)).create_matter(
+        {"title": "订阅线程"}, idempotency_key="m", source="desktop_ui"
+    )["matter"]
+    intake = _insert(db, 43, _email_facts(thread_subscribed_matter_ids=[matter["id"]]))
+    _meeting(db, 43)
+    screen_pending_intakes(db, now_ms=NOW)
+    assert (_row(db, intake)["rule_code"], _row(db, intake)["verdict"]) == ("E1", "attach")
+
+
+@pytest.mark.parametrize(("synced", "inserted"), [(True, 1), (False, 2)])
+def test_lookback_leaves_meeting_mail_to_the_calendar(db, monkeypatch, synced, inserted):
+    monkeypatch.setattr("src.config.config.calendar_caldav_sync_enabled", synced)
+    with sqlite3.connect(db) as conn:
+        conn.executemany(
+            "INSERT INTO email_metadata (internal_id, message_id, sender, to_addr, created_at, updated_at) "
+            "VALUES (?, ?, 'amy@example.test', 'me@example.test', 1, 1)",
+            [(51, "<51@example.test>"), (52, "<52@example.test>")],
+        )
+    _meeting(db, 51)
+    counts = queue_backlog_intakes(
+        db, emails=[(51, NOW - 2000), (52, NOW - 1000)], teams=[], now_ms=NOW, limit=10
+    )
+    assert counts["inserted"] == inserted

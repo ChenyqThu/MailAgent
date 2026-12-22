@@ -31,7 +31,7 @@ class SuggestionDto(BaseModel):
     new_matter_title: Optional[str]
     urgency: Literal["now", "today", "later"]
     proposed_owner: Literal["me", "agent"]
-    source_kind: Literal["email", "teams", "quick_add"]
+    source_kind: Literal["email", "teams", "quick_add", "calendar"]
     later_until_ms: Optional[int]
     started_owner: Optional[Literal["me", "agent"]]
     started_item_id: Optional[int]
