@@ -851,6 +851,31 @@ describe('链接弹框 scheme 处理', () => {
     await waitFor(() => expect(document.activeElement).toBe(editor.view.dom))
   })
 
+  test('链接框里输入法组词时：回车不应用，Esc 不收起也不传出去', () => {
+    const editor = renderEditor()
+    act(() => editor.commands.selectAll())
+    fireEvent.click(screen.getByLabelText('链接'))
+    const input = screen.getByPlaceholderText('链接地址')
+    fireEvent.change(input, { target: { value: 'example.com' } })
+    const outside = vi.fn()
+    document.addEventListener('keydown', outside)
+    try {
+      // Safari 里 isComposing 已经是 false，只剩 keyCode 229；撰写面板只认前者，收到 Esc 会关闭。
+      for (const isComposing of [true, false]) {
+        fireEvent.keyDown(input, { key: 'Enter', isComposing, keyCode: 229 })
+        fireEvent.keyDown(input, { key: 'Escape', isComposing, keyCode: 229 })
+      }
+    } finally {
+      document.removeEventListener('keydown', outside)
+    }
+    expect(outside).not.toHaveBeenCalled()
+    expect(input.isConnected).toBe(true)
+    expect(editor.isActive('link')).toBe(false)
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(editor.getAttributes('link').href).toBe('https://example.com')
+  })
+
   test('mailto: 输入不被补全', () => {
     const editor = renderEditor()
     act(() => editor.commands.selectAll())

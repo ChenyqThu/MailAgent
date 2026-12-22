@@ -1,0 +1,13 @@
+{
+  "优先级": [
+    "menuitem「清除」",
+    "menuitemcheckbox「紧急 12」 [已选]",
+    "menuitemcheckbox「较急 12」 [已选]",
+    "menuitemcheckbox「重要 12」 [已选]",
+    "menuitemcheckbox「一般 12」 [已选]",
+    "menuitemcheckbox「低 12」 [已选]"
+  ],
+  "页面": [
+    "button「优先级」"
+  ]
+}

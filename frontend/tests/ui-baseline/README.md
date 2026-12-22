@@ -1,0 +1,33 @@
+# 界面基准对比
+
+改完一页后跑一次，看少了哪个控件、画面哪里变了。命令在 `frontend/` 下执行：
+
+```bash
+pnpm exec playwright test -c tests/ui-baseline/playwright.config.ts            # 全部，约 6 分钟
+pnpm exec playwright test -c tests/ui-baseline/playwright.config.ts mail.spec  # 单个模块（states/ 下的文件名）
+pnpm exec playwright show-report tests/ui-baseline/.output/report              # 看截图差异
+```
+
+- 控件差异在终端末尾汇总：少了、多了、改了（可用状态、快捷键）、挪了。清单是 `baseline/`，提交进仓库。
+- 截图放在 `.output/shots/`，不入库。新检出后先在**改动前**的代码上跑一次，命令末尾加 `--update-snapshots=all`。
+- 差异逐条确认后，用同一参数更新基准。
+- `UIB_SKIP_BUILD=1` 复用上次的前端构建（改过代码就别加），并发默认 2，可用 `UIB_WORKERS` 改。
+
+## 和真机的差别
+
+- 数据经网页版接口取自隔离后端（数据根 `/tmp/mailagent-ui-baseline`，端口 47871 和 47872），界面按 macOS 桌面版显示。网页版专属布局不覆盖。
+- 时间固定在 2026-03-18 10:31（洛杉矶），动画关闭，悬停提示隐藏。
+- 写请求在浏览器里拦下，AI 网关用编造的响应；后端起不了 `security`、`osascript`、`open`、`launchctl`。
+- 同一区域里同名的控件只记一份，列表的数据行按类别记一份。新增造数内容要同步到 `lib/tokens.ts`。
+
+## 覆盖不到
+
+| 内容 | 原因 |
+|---|---|
+| 群聊页 | 功能已下线，`/groups` 跳到「AI 对话」 |
+| 灵动岛、独立窗口、菜单栏、原生菜单、系统通知、内置和托管浏览器 | 在 Electron 主进程里 |
+| 回复生成过程、审批卡 | 需要真网关 |
+| 发送、保存、删除之后的提示和撤销条 | 写请求被拦 |
+| 邮箱认证、DavMail 部署、版本号、周期会议列表 | 走桌面 IPC 或本机程序。周期会议页停在「加载失败」 |
+| 首次启动引导；只在悬停时出现的按钮 | 没有造这类状态 |
+| 首屏以下的画面 | 只有名字带 `-full` 的长图覆盖；控件清单不受影响 |

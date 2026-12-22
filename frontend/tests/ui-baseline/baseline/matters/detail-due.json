@@ -1,0 +1,14 @@
+{
+  "banner / 选择截止时间": [
+    "button「上个月」",
+    "button「下个月」",
+    "button「今天」",
+    "button「本周」",
+    "button「下周」",
+    "button「本月」",
+    "button「清除」"
+  ],
+  "选择截止时间 / 日期": [
+    "button「〈日期〉」"
+  ]
+}

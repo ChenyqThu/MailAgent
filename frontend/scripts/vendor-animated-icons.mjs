@@ -8,6 +8,9 @@
 //     pnpm icon:vendor --dry-run           # 只出报告不落盘
 //     pnpm icon:vendor --overwrite         # 连仓内已有的手工改造版一起重写（默认不动）
 //     pnpm icon:vendor --json report.json  # 报告落文件
+//     pnpm icon:vendor --from animateicons --source <包目录> --only mail,pin
+//                                          # 第二来源 AnimateIcons（解开的 npm 包），
+//                                          # 只补上游没有的，见 ./animateicons-source.mjs
 //
 // 单图辅助脚本 `pnpm icon:fetch <name>` 保留 —— 它服务「本脚本转换不了、要人工套壳」的
 // 那批（见报告的 skipped 段）。
@@ -42,6 +45,8 @@ import { fileURLToPath } from 'node:url'
 import prettier from 'prettier'
 import tsMod from 'typescript'
 
+import { readAnimateIcon } from './animateicons-source.mjs'
+
 const ts = tsMod.default ?? tsMod
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -58,6 +63,23 @@ const CLAMP_DUR = 0.6
 const SEQ_DUR = 0.5
 /** 机器生成标记 —— 重跑时据它区分「可覆盖的生成物」与「人工改造版」。 */
 const GENERATED_MARKER = '由 scripts/vendor-animated-icons.mjs 机器生成'
+
+const ANIMATEICONS_MARKER = '由 scripts/vendor-animated-icons.mjs --from animateicons 生成'
+const LUCIDE_DIR = path.join(ROOT, 'node_modules/lucide-react/dist/esm/icons')
+
+/** 两个来源各认各的标记：重跑只覆盖自己生成的文件。 */
+const SOURCES = {
+  pqoqubbw: {
+    marker: GENERATED_MARKER,
+    header: (name) => `// lucide-animated · ${name}。源 pqoqubbw/icons（MIT，见 ./LICENSE-pqoqubbw）。`,
+    shellNote: '剥 forwardRef/useAnimation/div 外壳套 IconShell'
+  },
+  animateicons: {
+    marker: ANIMATEICONS_MARKER,
+    header: (name) => `// AnimateIcons · ${name}。源 @animateicons/react（MIT，见 ./LICENSE-animateicons）。`,
+    shellNote: '静态解析发布包后套 IconShell，静止图形同 lucide-react'
+  }
+}
 
 /** spring 专属参数：转 tween 时必须删掉（留着 motion 会当 spring 用）。 */
 const SPRING_KEYS = new Set(['stiffness', 'damping', 'mass', 'bounce', 'velocity', 'restDelta', 'restSpeed'])
@@ -88,16 +110,20 @@ const toPascal = (s) =>
     .join('')
 
 function parseArgs(argv) {
-  const args = { only: null, source: null, dryRun: false, overwrite: false, json: null }
+  const args = { from: 'pqoqubbw', only: null, source: null, dryRun: false, overwrite: false, json: null }
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i]
     if (a === '--dry-run') args.dryRun = true
     else if (a === '--overwrite') args.overwrite = true
+    else if (a === '--from') args.from = argv[++i]
     else if (a === '--source') args.source = argv[++i]
     else if (a === '--only') args.only = argv[++i].split(',').map((s) => s.trim()).filter(Boolean)
     else if (a === '--json') args.json = argv[++i]
     else throw new Error(`未知参数: ${a}`)
   }
+  if (!SOURCES[args.from]) throw new Error(`未知来源: ${args.from}`)
+  if (args.from === 'animateicons' && !(args.source && args.only))
+    throw new Error('--from animateicons 要同时给 --source <包目录> 和 --only <名字>')
   return args
 }
 
@@ -515,7 +541,7 @@ function readHandlerLabels(sf) {
   }
 }
 
-function convertIcon({ name, src, exportName }) {
+function convertIcon({ name, src, exportName, origin }) {
   const stats = {
     spring: 0,
     repeat: 0,
@@ -848,9 +874,9 @@ function convertIcon({ name, src, exportName }) {
   if (stats.renamed) notes.push('variant 标签重命名')
   if (stats.synthesized) notes.push('多阶段序列压成关键帧')
 
-  const code = stripSparseHoles(`// lucide-animated · ${name}。源 pqoqubbw/icons（MIT，见 ./LICENSE-pqoqubbw）。
-// 🔴 ${GENERATED_MARKER}，勿手改 —— 要改先改脚本再重跑。
-// 改造：剥 forwardRef/useAnimation/div 外壳套 IconShell${notes.length ? `；${notes.join('；')}` : ''}。
+  const code = stripSparseHoles(`${origin.header(name)}
+// 🔴 ${origin.marker}，勿手改 —— 要改先改脚本再重跑。
+// 改造：${origin.shellNote}${notes.length ? `；${notes.join('；')}` : ''}。
 import * as React from 'react'
 ${motionImport}
 import { IconShell${needsEase ? ', ICON_EASE' : ''}, type AnimatedIconProps } from '../AnimatedIcon'
@@ -1039,15 +1065,24 @@ function exportedIconName(file) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
-  const { dir, commit } = fetchUpstream(args.source)
+  const origin = SOURCES[args.from]
+  const animate = args.from === 'animateicons'
+  const { dir, commit } = animate
+    ? {
+        dir: path.resolve(args.source),
+        commit: JSON.parse(fs.readFileSync(path.join(args.source, 'package.json'), 'utf8')).version
+      }
+    : fetchUpstream(args.source)
   const iconsDir = path.join(dir, 'icons')
   const prettierConfig = (await prettier.resolveConfig(path.join(OUT_DIR, 'x.tsx'))) ?? {}
 
-  let names = fs
-    .readdirSync(iconsDir)
-    .filter((f) => f.endsWith('.tsx'))
-    .map((f) => f.replace(/\.tsx$/, ''))
-    .sort()
+  let names = animate
+    ? args.only
+    : fs
+        .readdirSync(iconsDir)
+        .filter((f) => f.endsWith('.tsx'))
+        .map((f) => f.replace(/\.tsx$/, ''))
+        .sort()
   if (args.only) names = names.filter((n) => args.only.includes(n))
 
   // 仓内已有的图标分两类：本脚本生成的（带 GENERATED_MARKER，重跑照常覆盖，保证幂等）
@@ -1057,7 +1092,7 @@ async function main() {
     fs
       .readdirSync(OUT_DIR)
       .filter((f) => f.endsWith('.tsx'))
-      .filter((f) => !fs.readFileSync(path.join(OUT_DIR, f), 'utf8').includes(GENERATED_MARKER))
+      .filter((f) => !fs.readFileSync(path.join(OUT_DIR, f), 'utf8').includes(origin.marker))
       .map((f) => f.replace(/\.tsx$/, ''))
   )
 
@@ -1071,10 +1106,12 @@ async function main() {
       keptRepo.push(name)
       continue
     }
-    const src = fs.readFileSync(path.join(iconsDir, `${name}.tsx`), 'utf8')
     let result
     try {
-      result = convertIcon({ name, src, exportName: `${toPascal(name)}Icon` })
+      const src = animate
+        ? readAnimateIcon(name, dir, LUCIDE_DIR)
+        : fs.readFileSync(path.join(iconsDir, `${name}.tsx`), 'utf8')
+      result = convertIcon({ name, src, exportName: `${toPascal(name)}Icon`, origin })
     } catch (err) {
       result = { ok: false, name, reason: `转换抛错: ${err.message}` }
     }
@@ -1121,7 +1158,16 @@ ${lines.join('\n')}
     fs.writeFileSync(path.join(OUT_DIR, 'index.ts'), await prettier.format(barrel, { ...prettierConfig, parser: 'typescript' }))
 
     const license = fs.readFileSync(path.join(dir, 'LICENSE'), 'utf8')
-    fs.writeFileSync(
+    if (animate) {
+      const notices = fs.readFileSync(path.join(dir, 'THIRD_PARTY_NOTICES.md'), 'utf8')
+      fs.writeFileSync(
+        path.join(OUT_DIR, 'LICENSE-animateicons'),
+        `本目录下文件头标着 AnimateIcons 的动画图标源自 @animateicons/react ${commit}（animateicons.in），\n` +
+          `按 MIT 许可 vendor 进本仓，并做过改造（套 IconShell、归一时长和曲线、图形对齐 lucide-react）。\n\n` +
+          `以下为上游 LICENSE 原文：\n\n${license}\n` +
+          `以下为上游 THIRD_PARTY_NOTICES 原文：\n\n${notices}`
+      )
+    } else fs.writeFileSync(
       path.join(OUT_DIR, 'LICENSE-pqoqubbw'),
       `本目录下的动画图标源自 pqoqubbw/icons（lucide-animated.com），按 MIT 许可 vendor 进本仓，\n` +
         `并由 scripts/vendor-animated-icons.mjs 做过改造（剥壳套 IconShell、spring→tween、去循环、\n` +

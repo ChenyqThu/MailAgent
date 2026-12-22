@@ -1,0 +1,8 @@
+{
+  "dialog": [
+    "button「刷新成员列表」",
+    "textbox「筛选成员姓名或邮箱…」",
+    "button「@提及」",
+    "button「在 Teams 中管理成员」"
+  ]
+}

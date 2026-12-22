@@ -185,7 +185,7 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
     expect(toastSuccess).not.toHaveBeenCalled()
 
     // 关闭第一个弹窗 → 点开第二家 provider → 切换到连接与安全检查 API 地址
-    fireEvent.click(within(dialog1).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(dialog1).getByRole('button', { name: '关闭' }))
     fireEvent.click(screen.getByLabelText('配置 通义千问中转'))
     const dialog2 = await screen.findByRole('dialog')
     fireEvent.click(within(dialog2).getByRole('tab', { name: '连接与安全' }))

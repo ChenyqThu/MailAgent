@@ -94,6 +94,7 @@ export function MentionPopover({
       }
     }
     function onKey(e: KeyboardEvent): void {
+      if (e.isComposing || e.keyCode === 229) return
       if (e.key === 'Escape') onClose()
     }
     document.addEventListener('mousedown', onDocClick)
@@ -126,6 +127,7 @@ export function MentionPopover({
   }
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>): void {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (hits.length === 0) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()

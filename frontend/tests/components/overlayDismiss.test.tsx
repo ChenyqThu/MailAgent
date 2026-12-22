@@ -6,9 +6,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
+import i18n from '@shared/i18n'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@shared/components/ui/dialog'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { nudgeBlockedOverlay, type OverlayDismiss } from '@shared/lib/overlayDismiss'
+
+await i18n.changeLanguage('zh-CN')
 
 afterEach(() => {
   cleanup()
@@ -70,9 +73,17 @@ describe('DialogContent dismiss', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
     onOpenChange.mockClear()
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+})
+
+test('× 的读屏名称跟随界面语言', async () => {
+  renderDialog('free')
+  expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy()
+  await act(() => i18n.changeLanguage('en-US'))
+  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+  await act(() => i18n.changeLanguage('zh-CN'))
 })
 
 function renderScrim(dismiss: OverlayDismiss): {

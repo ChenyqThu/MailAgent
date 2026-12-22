@@ -1,0 +1,48 @@
+{
+  "撰写邮件 / banner": [
+    "button「发送」",
+    "button「丢弃」",
+    "button「存草稿并关闭」",
+    "button「签名」 [不可用]",
+    "button「附件」 快捷键 Shift+Meta+A",
+    "button「从资料库选附件」",
+    "button「AI 改写」"
+  ],
+  "撰写邮件 / 格式工具栏": [
+    "button「加粗」",
+    "button「斜体」",
+    "button「下划线」",
+    "button「无序列表」",
+    "button「有序列表」",
+    "button「链接」",
+    "button「插入图片」",
+    "button「提及联系人（@），并加到收件人」",
+    "button「更多格式」",
+    "button「标题格式」",
+    "button「字体」",
+    "button「字号」",
+    "button「行距」",
+    "button「删除线」",
+    "button「字体颜色」",
+    "button「高亮」",
+    "button「引用块」",
+    "button「代码块」",
+    "button「行内代码」",
+    "button「分割线」",
+    "button「表格」",
+    "button「撤销」 [不可用]",
+    "button「重做」 [不可用]"
+  ],
+  "新邮件": [
+    "button「最大化」",
+    "button「关闭」 快捷键 Escape"
+  ],
+  "新邮件 / 撰写邮件": [
+    "combobox「收件人」",
+    "button「抄送」 快捷键 Shift+Meta+C",
+    "button「密送」 快捷键 Alt+Meta+B",
+    "textbox「主题」",
+    "button「重要性: 普通」",
+    "textbox「（无名称）」"
+  ]
+}

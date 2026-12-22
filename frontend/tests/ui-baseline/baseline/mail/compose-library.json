@@ -1,0 +1,19 @@
+{
+  "从资料库选择": [
+    "tab「按文件夹」",
+    "tab「搜索」",
+    "checkbox「〈文件〉」",
+    "button「取消」",
+    "button「添加为附件」 [不可用]",
+    "button「Close」"
+  ],
+  "从资料库选择 / 文件夹": [
+    "treeitem「邮件附件」",
+    "treeitem「2026-03」",
+    "treeitem「对话附件」",
+    "treeitem「Agent 文档」",
+    "treeitem「我的文档」",
+    "treeitem「specs」",
+    "treeitem「挂载的文件夹」"
+  ]
+}

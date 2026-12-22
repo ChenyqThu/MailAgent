@@ -115,6 +115,19 @@
         "mockups/assistant/vite.config.ts"
       ],
       "port": 5211
+    },
+    {
+      "name": "gallery",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "-C",
+        "frontend",
+        "exec",
+        "vite",
+        "--config",
+        "mockups/gallery/vite.config.ts"
+      ],
+      "port": 5212
     }
   ]
 }

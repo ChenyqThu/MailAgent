@@ -1,0 +1,15 @@
+{
+  "导出到资料库": [
+    "button「新建文件夹」 [不可用]",
+    "button「取消」",
+    "button「存到这里」 [不可用]",
+    "button「Close」"
+  ],
+  "导出到资料库 / 文件夹": [
+    "treeitem「对话附件」",
+    "treeitem「Agent 文档」",
+    "treeitem「我的文档」",
+    "treeitem「specs」",
+    "treeitem「挂载的文件夹」"
+  ]
+}

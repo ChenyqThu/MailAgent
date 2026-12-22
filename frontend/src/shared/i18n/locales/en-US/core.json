@@ -773,6 +773,7 @@
     "close": "Close",
     "save": "Save",
     "more": "More",
+    "unread": "Unread",
     "loading": "Loading…",
     "imageLoadFailed": "Image failed to load",
     "retry": "Retry",

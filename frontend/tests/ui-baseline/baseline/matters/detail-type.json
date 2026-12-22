@@ -1,0 +1,14 @@
+{
+  "banner / 事项类型": [
+    "option「未指定类型」",
+    "option「客户交付」",
+    "option「商务」",
+    "option「售前」",
+    "option「问题」",
+    "option「内部」",
+    "option「产品」"
+  ],
+  "事项 / banner": [
+    "combobox「搜索或新建类型…」"
+  ]
+}

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // 动画图标目录的三道红线闸（`src/shared/components/icons/animated/`）。
 //
 // 为什么需要闸：这批图标是从 pqoqubbw/icons vendor 进来的（460+ 个，`pnpm icon:vendor`
@@ -22,6 +23,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { createElement, type ComponentType } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test } from 'vitest'
 
 import { redLineHits, stripComments } from '../../scripts/vendor-animated-icons.mjs'
@@ -38,6 +41,25 @@ function codeOf(file: string): string {
   const entry = sources.find(([name]) => name === file)
   if (!entry) throw new Error(`${file} 不在图标目录里`)
   return stripComments(entry[1])
+}
+
+const GEOMETRY = ['d', 'x', 'y', 'width', 'height', 'rx', 'ry', 'cx', 'cy', 'r']
+
+/** 渲染出的静止图形：可见元素的标签 + 几何属性。<defs> 和静止时透明的元素不算。 */
+function shapes(Icon: ComponentType): string[] {
+  const root = document.createElement('div')
+  root.innerHTML = renderToStaticMarkup(createElement(Icon))
+  return [
+    ...root.querySelectorAll<SVGElement>('path, rect, circle, ellipse, line, polyline, polygon')
+  ]
+    .filter((el) => !el.closest('defs') && !el.closest('[opacity="0"], [style*="opacity:0"]'))
+    .map((el) =>
+      [
+        el.tagName,
+        ...GEOMETRY.flatMap((a) => (el.hasAttribute(a) ? [`${a}=${el.getAttribute(a)}`] : []))
+      ].join(' ')
+    )
+    .sort()
 }
 
 describe('animated icons — 目录本身', () => {
@@ -99,5 +121,25 @@ describe('animated icons — 三道红线闸', () => {
       }
     }
     expect(offenders).toEqual([])
+  })
+})
+
+// 第二来源（AnimateIcons）的图标顶替的是产品里正在用的 lucide 静态图标，静止态要一模一样。
+describe('animated icons — AnimateIcons 静止图形同 lucide-react', () => {
+  const picked = sources.filter(([, src]) => /^\/\/ AnimateIcons /.test(src)).map(([f]) => f)
+
+  test('扫得到这批图标', () => {
+    expect(picked.length).toBeGreaterThanOrEqual(47)
+  })
+
+  test.each(picked)('%s', async (file) => {
+    const name = file.replace(/\.tsx$/, '')
+    const ours = (await import(`../../src/shared/components/icons/animated/${name}.tsx`)) as Record<
+      string,
+      ComponentType
+    >
+    const lucide = (await import('lucide-react')) as unknown as Record<string, ComponentType>
+    const exportName = Object.keys(ours)[0]
+    expect(shapes(ours[exportName])).toEqual(shapes(lucide[exportName.replace(/Icon$/, '')]))
   })
 })

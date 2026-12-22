@@ -3,7 +3,7 @@
 // Variants are tokenised — `default` rides on `bg-coral / text-accent-fg` so a
 // single `--c-accent` swap (DESIGN.md §2.7) re-skins every CTA. `secondary`
 // uses the ink ramp for non-destructive actions (e.g. "稍后" in RestartBanner
-// confirm dialog). `destructive` reaches for `bg-fail` only when a user click
+// confirm dialog). `destructive` reaches for `bg-destructive` only when a user click
 // would erase irreversible state (Sprint 19 — not used in Sprint 18 yet).
 
 import * as React from 'react'
@@ -16,7 +16,7 @@ import { cn } from '@shared/lib/cn'
 const buttonVariants = cva(
   cn(
     'inline-flex items-center justify-center gap-2 whitespace-nowrap',
-    'rounded-md text-aux font-medium',
+    'rounded-[var(--r-control,6px)] text-aux font-medium',
     // §9.3 press feedback needs `transform` in the transition list — a bare
     // `transition-colors` would hard-jump the active:scale (#14: name exact
     // properties, never transition-all).
@@ -40,7 +40,7 @@ const buttonVariants = cva(
         ghost: 'text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg active:bg-ink-4',
         outline:
           'border border-ink-border bg-transparent text-ink-fg hover:bg-ink-3 active:scale-[0.98]',
-        destructive: 'bg-fail text-accent-fg hover:opacity-90 active:scale-[0.98]',
+        destructive: 'bg-destructive text-accent-fg hover:opacity-90 active:scale-[0.98]',
         link: 'text-coral underline-offset-4 hover:underline'
       },
       size: {
