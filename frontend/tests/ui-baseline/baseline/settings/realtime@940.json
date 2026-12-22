@@ -1,0 +1,43 @@
+{
+  "主导航": [
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / navigation": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "combobox「全局搜索设置」",
+    "switch「启用实时更新」 [已选]",
+    "switch「接收 Notion 改动提醒」",
+    "textbox「Redis 地址」",
+    "button「显示」 [不可用]",
+    "switch「在这台电脑上也保存一份」 [已选]",
+    "switch「阻止 Mac 自动休眠」",
+    "switch「保活时调暗屏幕」 [不可用] [已选]",
+    "button「重新扫描资料库」",
+    "button「添加文件夹」",
+    "button「查找本机模型服务」",
+    "button「下载语义模型（208 MB）」",
+    "button「展开高级设置 一般不用改。改动前请先记下原来的值」",
+    "switch「启用本机 API 服务」 [已选]",
+    "textbox「Application Audience Tag」",
+    "textbox「团队域名」",
+    "textbox「本机 API 端口」",
+    "textbox「允许访问的邮箱」",
+    "button「刷新状态」",
+    "button「重启本机 API 服务」",
+    "link「〈本机地址行〉」",
+    "link「在浏览器打开」",
+    "button「复制」"
+  ]
+}

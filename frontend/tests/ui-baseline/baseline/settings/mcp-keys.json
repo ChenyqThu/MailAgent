@@ -1,0 +1,55 @@
+{
+  "主导航": [
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / navigation": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "combobox「全局搜索设置」",
+    "button「复制本机 Streamable HTTP 地址」",
+    "button「复制本机 SSE 地址」",
+    "textbox「公网地址」",
+    "button「保存」 [不可用]",
+    "button「检测」 [不可用]",
+    "button「如何获得公网地址」",
+    "button「一键配置客户端」",
+    "button「新建密钥」",
+    "button「修改权限」",
+    "button「轮换」",
+    "button「吊销」",
+    "button「读邮件 · 4 2 个有效密钥拥有此权限」",
+    "button「读附件 · 1 没有有效密钥拥有此权限」",
+    "button「查看报告 · 2 没有有效密钥拥有此权限」",
+    "button「读日历 · 2 没有有效密钥拥有此权限」",
+    "button「读通讯录 · 3 没有有效密钥拥有此权限」",
+    "button「读资料库 · 3 没有有效密钥拥有此权限」",
+    "button「读事项 · 3 没有有效密钥拥有此权限」",
+    "button「查看自定义 Agent · 2 没有有效密钥拥有此权限」",
+    "button「读 Teams · 7 没有有效密钥拥有此权限」",
+    "button「起草回复 · 1 没有有效密钥拥有此权限」",
+    "button「发信 · 1 没有有效密钥拥有此权限」",
+    "button「生成报告 · 1 没有有效密钥拥有此权限」",
+    "button「日历写 · 3 没有有效密钥拥有此权限」",
+    "button「运行自定义 Agent · 1 没有有效密钥拥有此权限」",
+    "button「邮件整理 · 3 没有有效密钥拥有此权限」",
+    "button「事项写 · 5 没有有效密钥拥有此权限」",
+    "button「起草 Teams 回复 · 1 没有有效密钥拥有此权限」",
+    "button「发送 Teams 消息 · 1 没有有效密钥拥有此权限」",
+    "button「刷新」"
+  ],
+  "设置 / 工具与 MCP": [
+    "tab「连接器」",
+    "tab「对外 MCP 服务」"
+  ]
+}

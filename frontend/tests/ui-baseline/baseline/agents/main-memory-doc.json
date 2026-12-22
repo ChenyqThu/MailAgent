@@ -1,0 +1,38 @@
+{
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "团队": [
+    "button「新建 Agent」",
+    "button「内置 9」",
+    "button「通用 Agent 默认助手」",
+    "button「事项跟进 按事项规则」",
+    "button「邮件日报 已停用」",
+    "button「邮件周报 已停用」",
+    "button「邮件搜索 已启用」",
+    "button「AI 邮件预处理 已停用」",
+    "button「项目周报同步 已停用」",
+    "button「联系人画像 已停用」",
+    "button「通讯录治理 已停用」",
+    "button「自定义 2」",
+    "button「Invoice sorter 已停用」",
+    "button「Release helper 已启用」",
+    "button「导入或用模板创建」",
+    "button「去对话」",
+    "textbox「通用 Agent（可以起个名字，比如 Jarvis）」",
+    "button「更换」",
+    "button「SOUL（身份） 高危」",
+    "textbox「SOUL（身份）」",
+    "button「保存」",
+    "button「取消」",
+    "button「AGENT（操作笔记） 高危 2026/3/18 10:30」",
+    "button「RULES（硬约束） 高危 2026/3/18 10:30」",
+    "button「USER（用户偏好） 2026/3/18 10:30」",
+    "button「MEMORY（自动记忆） 自动记忆 0/5000」",
+    "button「编辑」",
+    "button「版本历史」"
+  ],
+  "团队 / banner": [
+    "button「保存」 快捷键 Meta+S"
+  ]
+}

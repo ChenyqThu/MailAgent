@@ -1,0 +1,33 @@
+{
+  "Lab gateway": [
+    "button「更换服务商图标」",
+    "button「测试连接」",
+    "switch「启用/停用 Lab gateway」 [已选]",
+    "button「删除 Lab gateway」",
+    "tab「模型列表 2/3」",
+    "tab「连接与安全」",
+    "button「拉取模型列表」",
+    "textbox「搜索模型」",
+    "button「全部」",
+    "button「已启用」",
+    "button「推理」",
+    "button「视觉」",
+    "button「启用当前筛选」",
+    "button「全部停用」",
+    "checkbox「lab-large」 [已选]",
+    "textbox「lab-large 的最大输出 token」",
+    "textbox「lab-large 的上下文窗口（token）」",
+    "button「删除模型 lab-large」",
+    "checkbox「lab-small」 [已选]",
+    "textbox「lab-small 的最大输出 token」",
+    "textbox「lab-small 的上下文窗口（token）」",
+    "button「删除模型 lab-small」",
+    "checkbox「lab-preview」",
+    "textbox「lab-preview 的最大输出 token」",
+    "textbox「lab-preview 的上下文窗口（token）」",
+    "button「删除模型 lab-preview」",
+    "textbox「手动添加的模型名」",
+    "button「添加」 [不可用]",
+    "button「关闭」"
+  ]
+}

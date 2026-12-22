@@ -1,0 +1,91 @@
+{
+  "主导航": [
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / navigation": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "工具与 MCP / 内置工具": [
+    "option「邮件操作 4」",
+    "option「草稿 3」",
+    "option「联网 3」",
+    "option「日历 3」",
+    "option「事项 13」",
+    "option「通讯录 5」",
+    "option「资料库 6」",
+    "option「身份与技能 4」",
+    "option「技能管理 7」",
+    "option「Agent 配置 8」",
+    "option「本地文件与命令 4」",
+    "option「外发与外呼 4」"
+  ],
+  "工具与 MCP / 连接器": [
+    "option「Asana 经 Composio 连接」",
+    "option「Atlassian (Jira / Confluence) 直连 连接」",
+    "option「Browser Use 本机托管 连接」",
+    "option「Desktop Use 本机托管 连接」",
+    "option「Figma 经 Composio 连接」",
+    "option「GitHub 经 Composio 连接」",
+    "option「Gmail 经 Composio 连接」",
+    "option「Google Calendar 经 Composio 连接」",
+    "option「Google Drive 经 Composio 连接」",
+    "option「Intercom 经 Composio 连接」",
+    "option「Linear 经 Composio 连接」",
+    "option「Notion 直连 连接」",
+    "option「Outlook 经 Composio 连接」",
+    "option「PayPal 经 Composio 连接」",
+    "option「Sentry 经 Composio 连接」",
+    "option「Slack 经 Composio 连接」",
+    "option「Stripe 经 Composio 连接」",
+    "option「X (Twitter) 经 Composio 连接」",
+    "option「Artifact Server 连接」",
+    "option「Composio 账户」"
+  ],
+  "设置": [
+    "combobox「全局搜索设置」",
+    "button「展开/收起左侧工具栏」",
+    "button「检查更新」",
+    "button「收起设置导航以加宽」",
+    "button「编辑类免审批预设」",
+    "button「邮件操作 4」",
+    "button「批量 · 邮件操作」"
+  ],
+  "设置 / 审批方式 · 归档邮件": [
+    "button「免审批」",
+    "button「需批准」",
+    "button「禁用」"
+  ],
+  "设置 / 审批方式 · 更新邮件标记": [
+    "button「免审批」",
+    "button「需批准」",
+    "button「禁用」"
+  ],
+  "设置 / 审批方式 · 置顶邮件": [
+    "button「免审批」",
+    "button「需批准」",
+    "button「禁用」"
+  ],
+  "设置 / 审批方式 · 重新写入 Notion": [
+    "button「免审批」",
+    "button「需批准」",
+    "button「禁用」"
+  ],
+  "设置 / 工具与 MCP": [
+    "tab「连接器」",
+    "tab「对外 MCP 服务」",
+    "button「内置工具操作」",
+    "button「重新加载」",
+    "button「复制详情」",
+    "button「添加自定义 MCP」"
+  ]
+}

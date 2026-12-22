@@ -1,0 +1,17 @@
+{
+  "修改「Laptop agent」的权限": [
+    "radio「只读」 [已选]",
+    "radio「只读 + 运行」",
+    "checkbox「起草回复」",
+    "checkbox「邮件整理」",
+    "checkbox「事项写」",
+    "checkbox「起草 Teams 回复」",
+    "checkbox「日历写」",
+    "checkbox「发信」",
+    "checkbox「发送 Teams 消息」",
+    "button「高级权限细分与限流 / 禁用工具」",
+    "button「取消」",
+    "button「保存」",
+    "button「关闭」"
+  ]
+}

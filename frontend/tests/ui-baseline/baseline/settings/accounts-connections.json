@@ -1,0 +1,69 @@
+{
+  "主导航": [
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / navigation": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "combobox「全局搜索设置」",
+    "textbox「邮箱登录名」",
+    "button「重新检测状态」",
+    "button「Entra ID 参数（可选，留空使用 DavMail 官方默认值）」",
+    "button「一键部署并启动」 [不可用]",
+    "button「重新认证」",
+    "switch「使用内置默认密钥」",
+    "textbox「加密密钥」",
+    "button「显示」 [不可用]",
+    "button「外部 DavMail 连接（地址和端口） 你自己运行的 DavMail 的地址和端口。默认地址 127.0.0.1，收信端口 1143，发信端口 1025，日历端口 1080。」",
+    "textbox「邮件签名」",
+    "button「刷新」",
+    "button「重新加载」",
+    "button「复制详情」",
+    "switch「草稿箱同步」 [已选]",
+    "switch「别处已读同步」",
+    "textbox「每个文件夹最多读取（封）」",
+    "button「更多文件夹与发件设置 设置检查哪些邮箱、首次同步多少天，以及发件箱和草稿箱用哪个文件夹。」",
+    "combobox「起始模式」",
+    "textbox「回溯天数」",
+    "textbox「起始日期」 [不可用]",
+    "textbox「结束日期」 [不可用]",
+    "button「取消」",
+    "button「开始同步」 [不可用]",
+    "textbox「新邮件检测间隔」",
+    "textbox「Notion 回写间隔」",
+    "switch「启用 CalDAV 日历同步」",
+    "textbox「检查间隔（秒）」",
+    "textbox「过去多少天」",
+    "textbox「未来多少天」",
+    "textbox「会前提醒提前量（分钟）」",
+    "button「重新授权」",
+    "button「从本机移除连接」",
+    "button「手动填写 Token 与数据库 ID 用你自己在 Notion 创建的集成，或需要指定其他数据库时用。」",
+    "switch「启用 Microsoft Teams 集成」 [已选]",
+    "button「登录 Teams」",
+    "switch「暂停 Teams 同步」",
+    "switch「查看时自动向 Teams 同步已读状态」",
+    "switch「将「我发送的」Teams 消息置于右侧」 [已选]",
+    "textbox「本地消息保留天数」",
+    "button「保存」"
+  ],
+  "设置 / Microsoft 365 接入方式": [
+    "tab「官方 Microsoft 365 接入」",
+    "tab「Outlook 桌面模拟（免 IT 审批）」"
+  ],
+  "设置 / 邮件源": [
+    "tab「Mail.app」",
+    "tab「DavMail」"
+  ]
+}

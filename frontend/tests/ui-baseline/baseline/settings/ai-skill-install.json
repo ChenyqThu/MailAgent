@@ -1,0 +1,9 @@
+{
+  "安装技能": [
+    "button「GitHub / npm / URL」",
+    "button「本地路径」",
+    "textbox「GitHub / npm / URL」",
+    "button「获取预览」 [不可用]",
+    "button「关闭」"
+  ]
+}

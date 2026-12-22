@@ -1,0 +1,9 @@
+{
+  "重新认证 Exchange 账户": [
+    "button「在浏览器中打开登录页」",
+    "textbox「回调地址」",
+    "button「取消」",
+    "button「完成认证」 [不可用]",
+    "button「关闭」"
+  ]
+}
