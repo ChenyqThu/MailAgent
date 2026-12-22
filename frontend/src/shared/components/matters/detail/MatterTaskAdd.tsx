@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { ChevronDownIcon, PlusIcon } from '@shared/components/icons'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import { useDraft } from '@shared/hooks/useDraft'
 import { cn } from '@shared/lib/cn'
@@ -50,7 +51,7 @@ export function MatterTaskAdd({
   return (
     <div
       data-testid="matter-task-add"
-      className="flex min-h-9 items-center gap-1.5 rounded-[var(--r-card)] pl-1.5 pr-2.5 transition-colors duration-fast ease-standard focus-within:bg-ink-fg/[0.04] hover:bg-ink-fg/[0.04]"
+      className="group/add flex min-h-9 items-center gap-1.5 rounded-[var(--r-card)] pl-1.5 pr-2.5 transition-colors duration-fast ease-standard focus-within:bg-ink-fg/[0.04] hover:bg-ink-fg/[0.04]"
     >
       <span className="relative inline-flex">
         <HoverTip asChild text={t('matters.tasks.addKind')}>
@@ -110,6 +111,12 @@ export function MatterTaskAdd({
         placeholder={t(PLACEHOLDER_KEYS[kind])}
         className="h-9 min-w-0 flex-1 bg-transparent text-body text-ink-fg outline-none placeholder:text-ink-fg-3"
       />
+      {title ? null : (
+        <Kbd
+          shortcut="mattersAddItem"
+          className="shrink-0 rounded border border-ink-border-soft bg-ink-1 px-1.5 py-0.5 font-mono text-meta leading-none text-ink-fg-3 group-focus-within/add:hidden"
+        />
+      )}
     </div>
   )
 }
