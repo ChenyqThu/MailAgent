@@ -52,6 +52,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 import i18n from '../../../src/shared/i18n'
 import { SearchSurface } from '../../../src/shared/components/search/SearchSurface'
 import { SearchTabPage } from '../../../src/shared/components/search/SearchTabPage'
+import { PAGE_SIZE } from '../../../src/shared/components/search/useUnifiedSearch'
 import { useActiveEmail } from '../../../src/shared/state/active-email'
 import { useSearchHistory } from '../../../src/shared/state/search-history'
 import { useTabSearch } from '../../../src/shared/state/search-session'
@@ -159,7 +160,7 @@ describe('行序（U1）', () => {
     const before = titles().slice(0, 20)
     const month = screen.getByRole('button', { name: /跳到10月/ })
     fireEvent.click(month)
-    await waitFor(() => expect(h.search.mock.calls.some(([, p]) => p.offset === 100)).toBe(true))
+    await waitFor(() => expect(h.search.mock.calls.some(([, p]) => p.offset > 0)).toBe(true))
     act(() => {
       const list = mainList().parentElement!
       list.scrollTop = 0
@@ -170,7 +171,7 @@ describe('行序（U1）', () => {
 })
 
 describe('上万条（U3、U4）', () => {
-  test('点最早一个月：不经过中间页，只加载那一页，右侧选中那个月的第一行', async () => {
+  test('点最早一个月：不经过中间页，只加载那一页和前后相邻的页，右侧选中那个月的第一行', async () => {
     data = { items: manyMails(30, 400) } // 12000 条
     mount()
     type('周报')
@@ -190,7 +191,7 @@ describe('上万条（U3、U4）', () => {
 
     await waitFor(() => expect(active()?.textContent).toContain('周报 11601'))
     const offsets = h.search.mock.calls.map(([, p]) => p.offset)
-    expect(offsets.filter((o) => o > 0 && o < 11_600 - 100)).toEqual([])
+    expect(offsets.filter((o) => o > 0 && o < 11_600 - 2 * PAGE_SIZE)).toEqual([])
     expect(h.search.mock.calls.at(-1)?.[1].snapshot).toBe('s1')
   })
 
@@ -221,7 +222,14 @@ describe('上万条（U3、U4）', () => {
     mount()
     type('周报')
     await waitFor(() => expect(rows().length).toBeGreaterThan(10))
-    h.search.mockRejectedValueOnce(new Error('boom'))
+    let broken = true
+    h.search.mockImplementation(async (params: SearchParams, page) => {
+      if (page.offset === 900 && broken) {
+        broken = false
+        throw new Error('boom')
+      }
+      return respond(data, params, page)
+    })
     fireEvent.click(screen.getByRole('button', { name: /跳到3月/ }))
     const retry = (await screen.findAllByText('这几条没加载出来，点这里重试'))[0]
     fireEvent.click(retry)

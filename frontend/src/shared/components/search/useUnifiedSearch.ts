@@ -22,7 +22,7 @@ import { useTeamsEnabled } from '@shared/components/teams/hooks'
 import { caps } from '@shared/lib/caps'
 import { qk } from '@shared/lib/queryKeys'
 
-export const PAGE_SIZE = 100
+export const PAGE_SIZE = 50
 const STALE_MS = 30_000
 
 /** 主搜索的返回，带上它对应的参数：换查询时先显示旧结果，旧结果的分页要按旧参数取。 */

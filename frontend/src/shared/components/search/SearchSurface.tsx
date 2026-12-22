@@ -4,6 +4,7 @@
 // 行位置由每月条数算出来（searchLayout），未加载的行先占位，滚动位置不跳。
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from '@tanstack/react-router'
 import { AppWindow, Briefcase, MessagesSquare, Search, Sparkles, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -65,7 +66,7 @@ import {
   useSimilarSearch
 } from './useUnifiedSearch'
 
-const DEBOUNCE_MS = 250
+const DEBOUNCE_MS = 150
 /** 窄于这个宽度不显示右栏。 */
 const COMPACT_WIDTH = 852
 /** 看得见的范围上下各多渲染几行，方向键和滚动时不露白。 */
@@ -253,16 +254,18 @@ export function SearchSurface({
   const windowTop = scrollTop - OVERSCAN
   const windowBottom = scrollTop + listHeight + SCROLL_STEP + OVERSCAN
   const pages = useMemo(() => {
+    // 滚动起来后前后各多取一页，滚得快也少见到占位行；停在开头时不多发请求。
+    const ahead = scrollTop > 0 ? PAGE_SIZE * ROW_HEIGHT : 0
     const wanted = new Set<number>()
     for (const block of blocks) {
-      const { from, to } = visibleRows(block, extra, windowTop, windowBottom)
+      const { from, to } = visibleRows(block, extra, windowTop - ahead, windowBottom + ahead)
       if (from === to) continue
       for (let p = Math.floor(from / PAGE_SIZE); p <= Math.floor((to - 1) / PAGE_SIZE); p++) {
         wanted.add(p)
       }
     }
     return [...wanted]
-  }, [blocks, extra, windowTop, windowBottom])
+  }, [blocks, extra, scrollTop, windowTop, windowBottom])
   const timeline = useSearchPages(showTimeline ? head : null, pages, !main.isPlaceholderData)
 
   const measure = useCallback((): number => {
@@ -408,7 +411,8 @@ export function SearchSurface({
 
   const jumped = useRef(false)
   const onScroll = (): void => {
-    const top = measure()
+    // 当场渲染新位置的行：一次滚过整个渲染范围时，等下一帧会先画出一片空白。
+    const top = flushSync(measure)
     // 末尾几个月滚不到顶部，跳转引起的滚动以点的月份为准。
     if (jumped.current) {
       jumped.current = false
