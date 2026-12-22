@@ -23,9 +23,9 @@ const WHEN: Record<AssistantState, string> = {
 
 const LOOP_NOTE: Partial<Record<AssistantState, string>> = {
   resting: '眨眼',
-  checking: '呼吸',
-  running: '转动',
-  drafting: '摆动'
+  checking: '三个点',
+  running: '光环',
+  drafting: '光环'
 }
 
 export function Matrix({

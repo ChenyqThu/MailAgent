@@ -368,7 +368,7 @@ DTO 字段见 `types/openapi.gen.ts:3500-3620`。转换函数 `toDecisionCard(dt
 
 | 导出 | 字段 | 原型来源 |
 |---|---|---|
-| `ASSISTANT_MARK_MOTION` | `spinPeriod` 1200、`breathePeriod` 3600、`writePeriod` 1700、`writeAmp` 3.5、`popScale` 1.28、`handoff` 90、`doneHold` 1800 | `parts/AssistantMark/knobs.ts:10-64` |
+| `ASSISTANT_MARK_MOTION` | `popScale` 1.28、`doneHold` 1800（状态动作改用 bloub 素材自带的，其余参数已去掉，见 [主动助手落地说明](../proactive-assistant/landing.md) 3.2） | `parts/AssistantMark/knobs.ts:10-64` |
 | `STEP_ICON_MOTION` | `spinPeriod` 1100 | `parts/StepIcon/step-icon.css` 的 `si-spin` |
 | `ACTIVITY_RUN_MOTION` | `focusDwell` 900、`toolMin` 400、`doneHold` 2400、`outputLead` 80 | `scenes/run/tokens.ts:6-33` |
 | `DECK_TIMING_DEFAULTS` | `armMs` 4000、`armSettleMs` 400、`lingerMs` 2200 | `scenes/deck/tokens.ts:79`、`:106`；`armSettleMs` 是产品新增 |

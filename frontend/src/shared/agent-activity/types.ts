@@ -189,7 +189,8 @@ export interface AssistantMarkProps {
   /** 静帧：不循环。认领循环失败时组件自己也会按静帧渲染 */
   still?: boolean
   /**
-   * 让头像自己动起来（待机动画，会眨眼）。默认 false，头像静态。
+   * 让头像在休息、等我、完成时也动（待机动画，会眨眼）。默认 false，这几个状态是静帧；
+   * 查看中、执行中、写稿中动不动只看有没有认领到循环，和它无关。
    * 一页里只给代表助手本人的那一个标记；新增位点要过性能评估（BotAvatar 的 animated 本来就有这条要求）。
    */
   alive?: boolean
@@ -234,10 +235,6 @@ export type MotionTokenValues = {
 
 /** 助手标记的非核心参数（毫秒或倍数），缺省值是 motion-tokens.ts 的另外导出 */
 export interface AssistantMarkTuning {
-  spinPeriod: number
-  breathePeriod: number
-  writePeriod: number
-  writeAmp: number
   popScale: number
   doneHold: number
 }

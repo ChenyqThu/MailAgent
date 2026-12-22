@@ -1,4 +1,4 @@
-// 助手标记的循环与细节旋钮。声明在部件里（标记在每个场景都会出现，改了处处生效），
+// 助手标记的细节旋钮。声明在部件里（标记在每个场景都会出现，改了处处生效），
 // 由 scenes/mark/tokens.ts 重新导出，调参面板才能在「标记」一组里找到它们。
 // ms 类的值都是 1× 速度下的值。
 
@@ -7,42 +7,6 @@ import { defineKnobs } from '../../lab'
 export const markKnobs = defineKnobs(
   'mark',
   {
-    spinPeriod: {
-      label: '转动一周',
-      default: 1600,
-      min: 600,
-      max: 3000,
-      step: 50,
-      unit: 'ms',
-      help: '「执行中」那段弧绕标记转一圈的时间。越慢越不抢戏。'
-    },
-    breathePeriod: {
-      label: '三个点一轮',
-      default: 1200,
-      min: 600,
-      max: 3600,
-      step: 100,
-      unit: 'ms',
-      help: '「查看中」三个点依次变淡再回来的一轮时间。'
-    },
-    writePeriod: {
-      label: '书写一行',
-      default: 1700,
-      min: 800,
-      max: 3200,
-      step: 50,
-      unit: 'ms',
-      help: '「写稿中」摆动一轮：几笔小幅横移，再回到行首。'
-    },
-    writeAmp: {
-      label: '书写幅度',
-      default: 3.5,
-      min: 0,
-      max: 8,
-      step: 0.5,
-      unit: '',
-      help: '摆动的横向幅度，单位是标记边长的百分之几。16 px 下会被夹在 0.5 px 以上。'
-    },
     popScale: {
       label: '圆点弹出过冲',
       default: 1.28,
@@ -59,7 +23,7 @@ export const markKnobs = defineKnobs(
       max: 6000,
       step: 100,
       unit: 'ms',
-      help: '勾画完之后停多久回到休息（只对开了 autoRest 的标记生效）。'
+      help: '眨眼之后停多久回到休息（只对开了 autoRest 的标记生效）。'
     }
   },
   { title: '助手标记部件', subtitle: '部件旋钮 · 所有场景里的标记都用' }

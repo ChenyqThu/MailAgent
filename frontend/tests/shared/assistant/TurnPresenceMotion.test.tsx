@@ -82,6 +82,10 @@ function indicatorOf(el: HTMLElement): HTMLElement {
   return el.querySelector<HTMLElement>('[data-aa-indicator]')!
 }
 
+function loopOf(el: HTMLElement): string | undefined {
+  return el.querySelector<HTMLElement>('[data-loop]')!.dataset.loop
+}
+
 function shimmerCount(el: ParentNode = document): number {
   return el.querySelectorAll('.shimmer-text').length
 }
@@ -120,7 +124,7 @@ describe('指示层 — 每个阶段画哪个状态', () => {
     expect(indicatorOf(row()).dataset.visual).toBe(visual)
   })
 
-  test('真完成：庆祝期间是「完成」的勾，淡出时也不变', () => {
+  test('真完成：庆祝期间是「完成」，淡出时也不变', () => {
     allowMotion()
     vi.useFakeTimers()
     const view = render(presence('writing'))
@@ -133,7 +137,7 @@ describe('指示层 — 每个阶段画哪个状态', () => {
     expect(indicatorOf(row()).dataset.visual).toBe('done')
   })
 
-  test('中止（没有真完成）：行直接消失，不会出现「完成」的勾', () => {
+  test('中止（没有真完成）：行直接消失，不会出现「完成」', () => {
     allowMotion()
     const view = render(presence('writing'))
     view.rerender(<TurnPresenceRow stage="idle" stallLevel={0} completed={false} />)
@@ -145,20 +149,24 @@ describe('指示层 — 每个阶段画哪个状态', () => {
     expect(row().querySelector('[data-bot-avatar]')!.nextElementSibling).toBe(indicatorOf(row()))
   })
 
-  // 图片铺满外壳，环会压在图的四角上，所以改用角标。
   test.each([
-    ['thinking', 'dots'],
-    ['calling-tool', 'spin'],
-    ['stalled', 'pause'],
-    ['writing', 'pen'],
-    ['error', 'bang']
-  ] as [TurnStage, string][])('上传图头像：%s 不画环，角标是 %s', (stage, badge) => {
+    ['thinking', false],
+    ['calling-tool', false],
+    ['stalled', false],
+    ['writing', false],
+    ['error', true]
+  ] as [TurnStage, boolean][])('上传图头像：%s 有没有感叹号 = %s，别的都不画', (stage, bang) => {
     const src = `data:image/webp;base64,${'A'.repeat(24)}`
     render(presence(stage, { imageSrc: src, toolName: 'web_search' }))
     const shell = row().querySelector('img')!.parentElement!
     expect(shell.nextElementSibling).toBe(indicatorOf(row()))
-    expect(row().querySelector('[data-aa-ring]')).toBeNull()
-    expect(row().querySelector<HTMLElement>('[data-aa-badge]')!.dataset.aaBadge).toBe(badge)
+    expect(indicatorOf(row()).querySelector('[data-aa-bang]') !== null).toBe(bang)
+    expect(indicatorOf(row()).childElementCount).toBe(bang ? 1 : 0)
+  })
+
+  test('头像带名字：「正在连接…」这样的话看不出是谁', () => {
+    render(presence('connecting', { assistantName: '调研员' }))
+    expect(screen.getByRole('img', { name: '调研员' })).toBeTruthy()
   })
 
   test.each([[true], [false]])(
@@ -189,7 +197,7 @@ describe('指示层 — 循环和减少动效', () => {
     render(presence(stage, { toolName: 'web_search' }))
     const indicator = indicatorOf(row())
     expect(indicator.dataset.reduced).toBe('true')
-    expect(indicator.dataset.loop).toBe('false')
+    expect(loopOf(row())).toBe('false')
   })
 
   test.each([
@@ -203,10 +211,10 @@ describe('指示层 — 循环和减少动效', () => {
   ] as [TurnStage, string][])('允许动效：%s 的 data-loop 为 %s', (stage, loop) => {
     allowMotion()
     render(presence(stage, { toolName: 'web_search' }))
-    expect(indicatorOf(row()).dataset.loop).toBe(loop)
+    expect(loopOf(row())).toBe(loop)
   })
 
-  test('同屏两行都在进行中：只有一个指示层在循环', () => {
+  test('同屏两行都在进行中：只有一个头像在循环', () => {
     allowMotion()
     let now = 1000
     vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
@@ -216,10 +224,7 @@ describe('指示层 — 循环和减少动效', () => {
         <BackgroundRunPresence active startedAt={null} />
       </>
     )
-    const loops = [
-      indicatorOf(row()).dataset.loop,
-      indicatorOf(screen.getByTestId('background-run-presence')).dataset.loop
-    ]
+    const loops = [loopOf(row()), loopOf(screen.getByTestId('background-run-presence'))]
     expect(loops.filter((v) => v === 'true')).toHaveLength(1)
   })
 })

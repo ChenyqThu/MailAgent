@@ -105,7 +105,7 @@ export function AgentThread({
     <ThreadReadOnlyContext.Provider value={readOnly}>
       <ThreadPrimitive.Root
         data-chat-thread
-        // --aa-cutout：回合头像行角标外那圈挖空的颜色。glass-3 是半透明的，没有一个纯色能处处
+        // --aa-cutout：回合头像行圆点外那圈挖空的颜色。glass-3 是半透明的，没有一个纯色能处处
         // 对上；取它的不透明档 ink-3（surface 设为 solid、减少透明度时就是这个色）。
         className="relative isolate flex min-h-0 flex-1 flex-col glass-3 text-ink-fg [--aa-cutout:rgb(var(--ink-3))]"
         style={{ ['--thread-max-width' as string]: maxWidth }}

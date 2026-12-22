@@ -8,21 +8,12 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { useIsPresent } from 'motion/react'
 
 import i18n from '@shared/i18n'
-import {
-  AssistantMark,
-  MarkIndicator,
-  MarkLabel,
-  MarkLabelSwap
-} from '@shared/agent-activity/AssistantMark'
+import { MarkIndicator, MarkLabel, MarkLabelSwap } from '@shared/agent-activity/AssistantMark'
 import { markGeometry } from '@shared/agent-activity/mark-geometry'
 import { turnStageToAssistantState } from '@shared/agent-activity/mark-states'
 import { SharedMotionContext, defaultMotionEnv } from '@shared/agent-activity/motion-env'
 import type { AssistantState, SharedMotionEnv } from '@shared/agent-activity/types'
 import type { TurnStage } from '@shared/assistant/runtime/useTurnStage'
-
-vi.mock('@shared/bot-avatar/BotAvatar', () => ({
-  BotAvatar: () => <span data-testid="bot" />
-}))
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
@@ -38,7 +29,6 @@ function withEnv(env: SharedMotionEnv, ui: React.ReactNode): React.JSX.Element {
 }
 
 const live = defaultMotionEnv(false)
-const reducedEnv = defaultMotionEnv(true)
 
 function Frame({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
@@ -53,26 +43,22 @@ function indicator(): HTMLElement {
 }
 
 describe('几何', () => {
-  test('20 及以下不画环也不画计数，再大才画', () => {
+  test('20 及以下不画计数，再大才画', () => {
     for (const size of [16, 20]) {
-      expect(markGeometry(size)).toMatchObject({ hasRing: false, capH: 0, capFont: 0 })
+      expect(markGeometry(size)).toMatchObject({ capH: 0, capFont: 0 })
     }
     for (const size of [22, 28, 32, 56]) {
-      const g = markGeometry(size)
-      expect(g.hasRing).toBe(true)
-      expect(g.capFont).toBeGreaterThanOrEqual(9)
-      // 环整个在标记框外沿和 pad 之间
-      expect(g.ringR + g.ringWidth / 2).toBeCloseTo(size / 2 + g.pad)
+      expect(markGeometry(size).capFont).toBeGreaterThanOrEqual(9)
     }
   })
 
   test('尺寸变大时每个数都不变小', () => {
     const sizes = [22, 28, 32, 48, 56].map(markGeometry)
     for (let i = 1; i < sizes.length; i++) {
-      for (const key of ['ringR', 'ringWidth', 'pad', 'capH', 'capFont'] as const) {
+      for (const key of ['capH', 'capFont'] as const) {
         expect(sizes[i][key], key).toBeGreaterThanOrEqual(sizes[i - 1][key])
       }
-      expect(sizes[i].badge.size).toBeGreaterThanOrEqual(sizes[i - 1].badge.size)
+      expect(sizes[i].bang.size).toBeGreaterThanOrEqual(sizes[i - 1].bang.size)
     }
   })
 })
@@ -102,130 +88,36 @@ describe('MarkIndicator', () => {
         </Frame>
       )
     )
-    expect(screen.queryByTestId('bot')).toBeNull()
+    expect(container.querySelector('[data-bot-avatar]')).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
     expect(indicator().getAttribute('aria-hidden')).toBe('true')
     expect(indicator().dataset.visual).toBe('waiting')
-    // 样式靠 aa-root 给循环动画和挖空色
+    // 挖空色靠 aa-root 给
     expect(indicator().classList.contains('aa-root')).toBe(true)
-    expect(container.querySelector('[data-aa-ring], [data-aa-badge]')).toBeNull()
+    expect(container.querySelector('[data-aa-bang]')).toBeNull()
     expect(container.querySelector('[data-aa-dot]')).toBeTruthy()
   })
 
-  test('28：环画在标记框外，四周各多出 pad', () => {
-    render(
-      withEnv(
-        live,
-        <Frame>
-          <MarkIndicator state="running" size={28} />
-        </Frame>
-      )
-    )
-    const g = markGeometry(28)
-    const ring = indicator().querySelector<HTMLElement>('[data-aa-ring]')!
-    expect(ring.style.inset).toBe(`${-g.pad}px`)
-    expect(Number(ring.querySelector('svg')!.getAttribute('width'))).toBeCloseTo(28 + g.pad * 2)
-  })
-
   test.each([
-    ['checking', 28, null, 'dots'],
-    ['running', 28, 'running', null],
-    ['running', 20, null, 'spin'],
-    ['drafting', 28, null, 'pen'],
-    ['done', 28, null, 'check'],
-    ['stuck', 28, 'stuck', null],
-    ['stuck', 20, null, 'pause'],
-    ['error', 28, null, 'bang'],
-    ['resting', 28, null, null]
-  ] as [AssistantState, number, string | null, string | null][])(
-    '%s（%i px）：环 %s，角标 %s',
-    (state, size, ring, badge) => {
-      render(withEnv(live, <MarkIndicator state={state} size={size} />))
-      expect(indicator().querySelector<HTMLElement>('[data-aa-ring]')?.dataset.aaRing ?? null).toBe(
-        ring
-      )
-      expect(
-        indicator().querySelector<HTMLElement>('[data-aa-badge]')?.dataset.aaBadge ?? null
-      ).toBe(badge)
+    ['resting', false, false],
+    ['checking', false, false],
+    ['running', false, false],
+    ['drafting', false, false],
+    ['waiting', true, false],
+    ['done', false, false],
+    ['stuck', false, false],
+    ['error', false, true]
+  ] as [AssistantState, boolean, boolean][])(
+    '%s：圆点 %s，感叹号 %s，16 和 28 一样',
+    (state, dot, bang) => {
+      for (const size of [16, 28]) {
+        const { unmount } = render(withEnv(live, <MarkIndicator state={state} size={size} />))
+        expect(indicator().querySelector('[data-aa-dot]') !== null).toBe(dot)
+        expect(indicator().querySelector('[data-aa-bang]') !== null).toBe(bang)
+        unmount()
+      }
     }
   )
-
-  test('ringless（头像是图片）：执行中和卡住用角标代替环', () => {
-    const { rerender } = render(withEnv(live, <MarkIndicator state="running" size={28} ringless />))
-    expect(indicator().querySelector('[data-aa-ring]')).toBeNull()
-    expect(indicator().querySelector('[data-aa-badge="spin"]')).not.toBeNull()
-    rerender(withEnv(live, <MarkIndicator state="stuck" size={28} ringless />))
-    expect(indicator().querySelector('[data-aa-badge="pause"]')).not.toBeNull()
-  })
-
-  test.each([
-    ['checking', 'true'],
-    ['running', 'true'],
-    ['drafting', 'true'],
-    ['resting', 'false'],
-    ['waiting', 'false'],
-    ['done', 'false'],
-    ['stuck', 'false'],
-    ['error', 'false']
-  ] as [AssistantState, string][])('%s 单独存在时 data-loop 为 %s', (state, loop) => {
-    render(
-      withEnv(
-        live,
-        <Frame>
-          <MarkIndicator state={state} size={28} />
-        </Frame>
-      )
-    )
-    expect(indicator().dataset.loop).toBe(loop)
-  })
-
-  test('和 AssistantMark 用同一个循环认领：后变成活动状态的在循环，另一个是静帧；让出后循环回去', () => {
-    let now = 1000
-    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
-    const tree = (state: AssistantState): React.JSX.Element =>
-      withEnv(
-        live,
-        <>
-          <AssistantMark state="running" size={16} />
-          <Frame>
-            <MarkIndicator state={state} size={28} />
-          </Frame>
-        </>
-      )
-    const markLoop = (): string | undefined =>
-      document.querySelector<HTMLElement>('.aa-root[data-state]')!.dataset.loop
-
-    const { rerender } = render(tree('resting'))
-    expect(markLoop()).toBe('true')
-    expect(indicator().dataset.loop).toBe('false')
-
-    rerender(tree('running'))
-    expect(indicator().dataset.loop).toBe('true')
-    expect(markLoop()).toBe('false')
-
-    rerender(tree('waiting'))
-    expect(indicator().dataset.loop).toBe('false')
-    expect(markLoop()).toBe('true')
-  })
-
-  test('减少动效：不循环，也不去认领（先挂载的循环标记不被抢）', () => {
-    let now = 1000
-    vi.spyOn(performance, 'now').mockImplementation(() => (now += 10))
-    render(
-      <>
-        {withEnv(live, <AssistantMark state="running" size={16} />)}
-        {withEnv(
-          reducedEnv,
-          <Frame>
-            <MarkIndicator state="running" size={28} />
-          </Frame>
-        )}
-      </>
-    )
-    expect(indicator().dataset.loop).toBe('false')
-    expect(indicator().dataset.reduced).toBe('true')
-    expect(document.querySelector<HTMLElement>('.aa-root[data-state]')!.dataset.loop).toBe('true')
-  })
 })
 
 describe('MarkLabelSwap', () => {

@@ -24,9 +24,9 @@
 // DotMatrix 仍然**不搬上来**（owner：头像是消息流里唯一的动效载体）—— 搬的是文案与秒表。
 //
 // 指示层、换句、流光认领（共享层 `shared/agent-activity`）：
-//   - 头像之外叠共享助手标记的指示层 `MarkIndicator`（查看中三个点 / 执行中转环 / 写稿中笔 /
-//     等我圆点 / 卡住虚线环 / 出错感叹号 / 完成勾）。头像本体、celebrate 时序都不归它管。
-//     有环时身体缩进环里；上传图头像不画环，改用角标。
+//   - 状态由头像自己的动作表示；之外只叠共享助手标记的指示层 `MarkIndicator`（等我圆点 /
+//     出错感叹号）。上传图头像没有动作，忙的状态只靠右边的文字。
+//   - 查看中、执行中、写稿中的动作经 `useMarkLoop` 认领：全页最多一个标记在循环。
 //   - 文案换句走共享的 `MarkLabelSwap`（旧句上移淡出、新句上移淡入），离场的旧句不流光；
 //     reduced-motion 下直接替换，结构上没有第二层。
 //   - 流光经 `useShimmerClaim` 认领：全页同一时刻最多一处，本行优先级最高（思考块标题、
@@ -58,9 +58,9 @@ import { useAuiState } from '@assistant-ui/react'
 
 import { MarkIndicator, MarkLabelSwap } from '@shared/agent-activity/AssistantMark'
 import { SHIMMER_PRIORITY_PRESENCE, useShimmerClaim } from '@shared/agent-activity/claims'
-import { markBodyScale } from '@shared/agent-activity/mark-geometry'
-import { turnStageToAssistantState } from '@shared/agent-activity/mark-states'
+import { LOOP_STATES, turnStageToAssistantState } from '@shared/agent-activity/mark-states'
 import type { AssistantState } from '@shared/agent-activity/types'
+import { useMarkLoop } from '@shared/agent-activity/useMarkLoop'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/motion-tokens'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
@@ -140,11 +140,13 @@ function isStopwatchStage(stage: TurnStage): boolean {
 type CelebratePhase = 'hold' | 'fading'
 
 interface PresenceRowProps {
-  /** 头像的脸和外面那层指示（环、圆点、角标）画哪个状态；也落 `data-bot-state`。 */
+  /** 头像的动作和外面那层指示（圆点、感叹号）画哪个状态；也落 `data-bot-state`。 */
   state: AssistantState
   config?: BotLook
   /** 上传图头像：设了就渲染静态 img 替代 BotAvatar（表情对图片无意义）。 */
   imageSrc?: string
+  /** 谁：头像的无障碍名称。右边的话不一定带名字（「正在连接…」），查看中时头像也变成三个点 */
+  name: string | undefined
   testId: string
   /** 头像右侧的全部内容（文案 / 秒表 / 提示），由两个调用方各自组合。 */
   children?: React.ReactNode
@@ -158,19 +160,26 @@ function PresenceRow({
   state,
   config = OFFICIAL_ASSISTANT_AVATAR,
   imageSrc,
+  name = 'AI',
   testId,
   children,
   className
 }: PresenceRowProps): React.JSX.Element {
+  const loop = useMarkLoop(state, imageSrc !== undefined)
   return (
     <div
       data-testid={testId}
       data-bot-state={state}
       className={cn('flex items-center gap-2 text-ink-fg-3', className)}
     >
-      {/* 标记框：头像和指示层是兄弟。指示（环、角标）画在框外，不能放进上传图那层会裁切的
-          外壳里。bot 不套外壳：尖角会伸出方框。 */}
-      <span className="relative inline-flex h-7 w-7 shrink-0">
+      {/* 标记框：头像和指示层是兄弟。指示画在框外，不能放进上传图那层会裁切的外壳里。
+          bot 不套外壳：尖角和光环会伸出方框。 */}
+      <span
+        className="relative inline-flex h-7 w-7 shrink-0"
+        role="img"
+        aria-label={name}
+        data-loop={loop ? 'true' : 'false'}
+      >
         {imageSrc ? (
           <span className={avatarShellClass(28)}>
             <img
@@ -184,15 +193,13 @@ function PresenceRow({
           </span>
         ) : (
           <BotAvatar
-            animated
+            animated={LOOP_STATES.has(state) ? loop : true}
             size={28}
             state={state}
             look={config}
-            bodyScale={markBodyScale(state, config.shape, 28)}
           />
         )}
-        {/* 环是贴着 bot 头像画的。上传图铺满整个外壳，环会压在图的四角上，所以图片头像改用角标。 */}
-        <MarkIndicator state={state} size={28} ringless={imageSrc !== undefined} />
+        <MarkIndicator state={state} size={28} />
       </span>
       {children}
     </div>
@@ -243,6 +250,8 @@ interface TurnPresenceRowProps {
   imageSrc?: string
   /** 主 agent 名字（0813）：进「{{name}} 思考中…」文案；缺省 'AI'（= 改动前文案逐字）。 */
   assistantName?: string
+  /** 把名字写在这一行最前面。群聊用：好几个成员轮流说话，头像在查看中时又会变成三个点。 */
+  showName?: boolean
   /** `error` 时的原因全文（消息 status.error 转成的文本）。行内只显示首行前段，全文进 title。 */
   errorReason?: string
   /** Optional live 3-layer narration override computed by `TurnPresence`. */
@@ -260,6 +269,7 @@ export function TurnPresenceRow({
   config,
   imageSrc,
   assistantName,
+  showName = false,
   errorReason,
   liveLabel,
   className
@@ -302,7 +312,7 @@ export function TurnPresenceRow({
 
   const visible = stage !== 'idle' || celebrate !== null
 
-  // 庆祝时（stage 已是 idle）是「完成」：眨一下眼加一个勾；其余跟着阶段走。
+  // 庆祝时（stage 已是 idle）是「完成」：眨一下眼；其余跟着阶段走。
   const markState: AssistantState = celebrate !== null ? 'done' : turnStageToAssistantState(stage)
 
   // 文字区 —— 0813 轮 5 起接管退役运行条的 label 集（见文件头那段改判说明）。celebrate 阶段
@@ -378,12 +388,14 @@ export function TurnPresenceRow({
       state={markState}
       config={config}
       imageSrc={imageSrc}
+      name={assistantName}
       className={cn(
         'transition-opacity duration-slow motion-reduce:transition-none',
         celebrate === 'fading' ? 'opacity-0' : 'opacity-100',
         className
       )}
     >
+      {showName && <span className="max-w-[40%] shrink-0 truncate">{assistantName}</span>}
       {/* 窄容器（320px 侧栏）里文案可收缩截断，秒表恒不缩 —— 「跑了多久」是最不该丢的那一格；
           词表外的裸工具名（mcp__x__y）超长时也在这里被截住。
           有动效时换句的壳整回合常驻（旧句要有地方离场）；沉默的阶段（awaiting-approval /
@@ -525,6 +537,7 @@ export function BackgroundRunPresence({
       state="running"
       config={identity.config}
       imageSrc={identity.imageSrc}
+      name={identity.name}
       className={className}
     >
       <span className="min-w-0 truncate">
