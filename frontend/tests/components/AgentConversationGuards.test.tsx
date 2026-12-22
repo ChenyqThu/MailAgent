@@ -281,6 +281,31 @@ describe('🔴 #3 待发指令不许悬着', () => {
     expect(screen.getByText('邮件 4242')).toBeTruthy()
   })
 
+  test('已经开始的对话：当前邮件换了（邮件页换信、今日页侧边打开），手上的那封不变', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const general = matterItem({
+      anchor_type: 'general',
+      anchor_id: null
+    } as Partial<ChatSessionListItem>)
+    const ui = (chat: UseGeneralChatReturn, emailId: number): React.ReactElement => (
+      <QueryClientProvider client={client}>
+        <AgentConversation
+          chat={chat}
+          activeItem={chat.activeSessionId === null ? null : general}
+          initialMentionEmailId={emailId}
+        />
+      </QueryClientProvider>
+    )
+    const view = render(ui(fakeChat(), 4242))
+    await waitFor(() => expect(screen.getByText('邮件 4242')).toBeTruthy())
+    const started = fakeChat({ activeSessionId: 10, messagesSessionId: 10 })
+    view.rerender(ui(started, 4242))
+    view.rerender(ui(started, 999))
+    await act(async () => {})
+    expect(screen.getByText('邮件 4242')).toBeTruthy()
+    expect(screen.queryByText('邮件 999')).toBeNull()
+  })
+
   test('本宿主给不出那封邮件的引用 → 当场消费成「只预填」，不留幽灵指令', async () => {
     mount(fakeChat(), null, { initialMentionEmailId: 4242 })
     await waitFor(() => expect(screen.getByText('邮件 4242')).toBeTruthy())

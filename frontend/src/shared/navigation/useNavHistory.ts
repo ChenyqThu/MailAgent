@@ -255,8 +255,10 @@ function openEntry(entry: HistoryEntry): boolean {
       const tasks = useTasksView.getState()
       const { filter, grouping } = view as Pick<typeof tasks, 'filter' | 'grouping'>
       useTasksView.setState({ filter, grouping })
-      if (item !== null) tasks.open(item)
-      break
+      if (item !== null && !entry.auto) tasks.open(item as string | number, { title })
+      else tasks.select(item as string | number | null, { auto: true })
+      if (typeof item !== 'number' || entry.auto) break
+      return useTasksView.getState().selected === item
     }
     case 'calendar':
       useCalendarView.getState().setCurrentDate(view as Date)

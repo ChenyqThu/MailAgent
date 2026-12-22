@@ -1,7 +1,8 @@
 // 「正在做」的一行：谁在做、做的是什么、走到哪一步、用了多久。没做成的写原因。
 //
-// 行上没有任何作答入口（阶段 1B 契约 4.6）：四类待办只在「需要我」的牌堆里作答，批准只在
-// 会话页的审批卡上作答。点一行只有两种去处：派发去任务页，运行去会话页看执行记录。
+// 四类待办只在「需要我」的牌堆里作答，批准只在会话页的审批卡上作答，行上都没有入口（阶段 1B
+// 契约 4.6）。点一行只有两种去处：派发去任务页，运行去会话页看执行记录。没做成的行右边有
+// 「再运行一次」和「忽略」，由 TodayDoing 传进来。
 
 import { useTranslation } from 'react-i18next'
 
@@ -39,6 +40,8 @@ interface RowProps<T extends TodayItem = TodayItem> {
   nowMs: number
   avatarOf(agentId: string): AgentAvatarConfig | null
   handlers: TodayRowHandlers
+  /** 行尾的按钮，和行按钮是兄弟。 */
+  actions?: React.ReactNode
 }
 
 export function TodayItemRow({ item, ...props }: RowProps): React.ReactElement {
@@ -48,10 +51,11 @@ export function TodayItemRow({ item, ...props }: RowProps): React.ReactElement {
     <RowShell
       item={item}
       {...props}
-      line={[
-        item.state === 'failed' ? t('today.doing.failed') : t(`today.doing.${stateWord(item)}`),
-        item.triageLogic
-      ]}
+      line={
+        item.state === 'failed'
+          ? [item.triageLogic || t('today.doing.failed')]
+          : [t(`today.doing.${stateWord(item)}`), item.triageLogic]
+      }
       startedAt={item.at}
     />
   )
@@ -96,6 +100,7 @@ function RowShell({
   nowMs,
   avatarOf,
   handlers,
+  actions,
   line,
   startedAt
 }: RowProps & {
@@ -120,7 +125,7 @@ function RowShell({
           )}
         </span>
       </span>
-      <span className={cn('shrink-0 pt-0.5 tabular-nums text-ink-fg-3', smallCls)}>
+      <span className={cn('shrink-0 tabular-nums text-ink-fg-3', smallCls)}>
         {item.state === 'running' ? (
           <Elapsed sinceMs={startedAt} />
         ) : (
@@ -139,9 +144,18 @@ function RowShell({
     open = () => handlers.onOpenRecord(sessionId)
   }
 
-  const box = '-mx-2.5 flex items-start gap-3 px-2.5 py-[7px] text-left'
+  const box = 'flex min-w-0 flex-1 items-center gap-3 py-[7px] pl-2.5 text-left'
   return (
-    <div data-testid="today-item" data-source={item.source} data-state={item.state}>
+    <div
+      data-testid="today-item"
+      data-source={item.source}
+      data-state={item.state}
+      className={cn(
+        '-mx-2.5 flex items-center gap-1 rounded-[var(--r-card)]',
+        actions ? 'pr-1' : 'pr-2.5',
+        open !== null && 'transition-colors duration-fast hover:bg-ink-fg/[0.04]'
+      )}
+    >
       {/* 有落点才是按钮。没有的（无会话的 run）渲染成静态块 —— 一个按了没反应的按钮比不可点更糟。 */}
       {open === null ? (
         <div className={box}>{face}</div>
@@ -152,13 +166,13 @@ function RowShell({
           onClick={open}
           className={cn(
             box,
-            'w-[calc(100%+20px)] rounded-[var(--r-card)] transition-colors duration-fast hover:bg-ink-fg/[0.04]',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
+            'rounded-[var(--r-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
           )}
         >
           {face}
         </button>
       )}
+      {actions ? <span className="flex shrink-0 items-center">{actions}</span> : null}
     </div>
   )
 }
@@ -167,10 +181,10 @@ function RowShell({
 function RowMark({ item, avatarOf }: Pick<RowProps, 'item' | 'avatarOf'>): React.ReactElement {
   const state = markStateOf(item)
   if (item.agentId === null) {
-    return <AssistantMark state={state} size={20} className="mt-px shrink-0" />
+    return <AssistantMark state={state} size={20} className="shrink-0" />
   }
   return (
-    <span className="relative mt-px size-5 shrink-0">
+    <span className="relative size-5 shrink-0">
       <AgentAvatar agentId={item.agentId} config={avatarOf(item.agentId)} size={20} />
       <MarkIndicator state={state} size={20} />
     </span>

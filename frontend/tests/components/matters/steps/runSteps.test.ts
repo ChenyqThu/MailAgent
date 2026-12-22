@@ -130,6 +130,13 @@ describe('快照到 ActivityRun', () => {
     expect(entry.run.phase).toBe(phase)
   })
 
+  test('停下来等你回答：收成一行时画等待的圆点，不画完成勾', () => {
+    const icon = (state: 'awaiting_input' | 'done', outcome: 'awaiting_input' | 'completed') =>
+      snapshotToEntry(snapshot({ dispatch_state: state, outcome }), t).run.summaryIcon
+    expect(icon('awaiting_input', 'awaiting_input')).toBe('waiting')
+    expect(icon('done', 'completed')).toBeUndefined()
+  })
+
   test('运行中有一步失败：整轮仍是 running，失败的那一步自己显示失败', () => {
     const steps: MatterRunStepsSnapshotDto['steps'] = [
       {

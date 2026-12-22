@@ -1034,7 +1034,30 @@ export interface MatterUpdateSummary {
   anchored_matter_version: number
   created_by_kind: MatterActorKind
 }
+/** 派发结果写下的一样东西；`summary` 表示总结成了事项的当前状态。 */
+export interface MatterUpdateWrite {
+  kind: string
+  title: string | null
+  fields: string[]
+  item_id: number | null
+  resource_id: number | null
+}
+/** 没写进去的一条。老记录没有留下原因，`reason` 为 null。 */
+export interface MatterUpdateDropped {
+  kind: string
+  reason: string | null
+  label: string | null
+}
+export interface MatterUpdateOutcome {
+  writes: MatterUpdateWrite[]
+  dropped: MatterUpdateDropped[]
+  reply_drafted: boolean
+  /** 不为 null 就是已撤销，内容是撤销时没有动的部分 */
+  undone_kept: MatterUpdateUndoParts | null
+}
 export interface MatterUpdate extends MatterUpdateSummary {
+  /** 只有单条读取、并且是派发交付的才有 */
+  outcome?: MatterUpdateOutcome | null
   matter_id: number
   from_event_id: number | null
   to_event_id: number | null

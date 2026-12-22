@@ -17,6 +17,7 @@
       "mail": "Mail",
       "teams": "Teams",
       "matter": "Matters",
+      "task": "Tasks",
       "file": "Files",
       "person": "People",
       "chat": "AI chat"
@@ -25,6 +26,7 @@
       "mail": "Open email",
       "teams": "Open chat",
       "matter": "Open matter",
+      "task": "Open task",
       "file": "Open file",
       "person": "Open contact",
       "chat": "Open chat"

@@ -90,6 +90,19 @@ export function switchLiveComposer(internalId: number, next: ComposeMode): boole
   return live !== undefined
 }
 
+// ── 能就地打开邮件的页面 ─────────────────────────────────────────────────
+
+let openInPlace: ((internalId: number) => boolean) | null = null
+
+/** 页面自己能显示邮件（今日页的侧边）时登记，放回回复就不用跳去邮件页。`open` 打不开这封时
+ *  返回 false，照旧跳转。返回的函数用来注销。 */
+export function registerInPlaceEmail(open: (internalId: number) => boolean): () => void {
+  openInPlace = open
+  return () => {
+    if (openInPlace === open) openInPlace = null
+  }
+}
+
 /** 选中一封邮件并回到邮件页。标签已满、打不开时返回 false（原因由标签那边提示）。 */
 export function showEmail(internalId: number, title: string, ctx: ComposeContext): boolean {
   useActiveEmail.getState().setActive(internalId, { navTarget: true, mode: 'open', title })
@@ -123,7 +136,8 @@ export function reopenCompose(
   }
 
   // 独立窗口整窗就是这一封邮件，没有标签和页面要切。
-  const inPlace = tabsInert() && isOverlayMode(place.mode)
+  const inPlace =
+    isOverlayMode(place.mode) && (tabsInert() || openInPlace?.(place.internalId) === true)
   if (!inPlace && !showEmail(place.internalId, handoff.draft.subject, ctx)) return false
   stashComposeHandoff(place, handoff)
   if (!isOverlayMode(place.mode)) {

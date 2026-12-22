@@ -551,6 +551,75 @@ describe('预算命中排在流错误之前', () => {
   })
 })
 
+describe('工具报错之后的结局', () => {
+  /** 第一步的入参不合格式，第二步重来一次，第三步写完正文。 */
+  function recoveringModel(last: () => ReturnType<typeof textStep>): MockLanguageModelV3 {
+    const inputs = ['{}', JSON.stringify({ query: '合同' })]
+    let n = 0
+    return new MockLanguageModelV3({
+      doStream: async () => {
+        const input = inputs[n++]
+        if (input === undefined) return last()
+        return {
+          stream: simulateReadableStream({
+            chunks: [
+              { type: 'stream-start' as const, warnings: [] },
+              {
+                type: 'tool-call' as const,
+                toolCallId: `call_${n}`,
+                toolName: 'email_search_fulltext',
+                input
+              },
+              {
+                type: 'finish' as const,
+                finishReason: { unified: 'tool-calls' as const, raw: undefined },
+                usage: RATE_USAGE
+              }
+            ]
+          })
+        }
+      }
+    })
+  }
+
+  test('入参不合格式、改对之后正常做完：算完成', async () => {
+    let searches = 0
+    const result = await runHeadlessAgent(
+      cfgWith(
+        recoveringModel(() => textStep(RATE_USAGE)),
+        { buildTools: () => searchTools(() => (searches += 1)) }
+      ),
+      { jobId: 7, spec: itemSpec(), sessionId: null },
+      new AbortController().signal
+    )
+    expect(searches).toBe(1)
+    expect(result.error).toBeUndefined()
+    expect(result.outcome).toBe('completed')
+    expect(result.summary).toBe('查完了。')
+  })
+
+  test('之后流真的断了：仍算出错，报的是断流的原因', async () => {
+    const result = await runHeadlessAgent(
+      cfgWith(
+        recoveringModel(() => {
+          throw new APICallError({
+            message: 'quota exhausted',
+            url: 'https://crs.example/api',
+            requestBodyValues: {},
+            statusCode: 429,
+            isRetryable: false
+          })
+        }),
+        { buildTools: () => searchTools() }
+      ),
+      { jobId: 7, spec: itemSpec(), sessionId: null },
+      new AbortController().signal
+    )
+    expect(result.outcome).toBe('error')
+    expect(result.error?.code).toBe('E_QUOTA')
+  })
+})
+
 describe('POST /api/ai/agent-run — 估算的费用只给行动项运行', () => {
   function customAgentSpec(model: string): AgentRunSpec {
     return {

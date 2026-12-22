@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { useArchiveEmail } from '@shared/hooks/useArchiveEmail'
 import {
+  MARK_DONE_OPTS,
   readEmailFlags,
   threadFlagToggle,
   useEmailFlagMutation,
@@ -19,6 +20,8 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { useActiveEmail, pickRow } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
 import type { EmailDetail } from '@shared/api/types'
+
+import type { EmailDetailEmbed } from './embed'
 
 // Sprint 5 §2.2 — single pending bit per write op so toolbar buttons disable independently.
 export type PendingMap = {
@@ -37,6 +40,7 @@ const AUTO_READ_DWELL_MS = 1000
 interface UseEmailDetailActionsOpts {
   internalId: number | null
   detailData: EmailDetail | null | undefined
+  embed?: EmailDetailEmbed
 }
 
 export interface EmailDetailActionsController {
@@ -55,7 +59,8 @@ export interface EmailDetailActionsController {
 /** Owns detail toolbar mutations, prev/next email stepping, and auto-mark-read. */
 export function useEmailDetailActions({
   internalId,
-  detailData
+  detailData,
+  embed
 }: UseEmailDetailActionsOpts): EmailDetailActionsController {
   const { t } = useTranslation()
   const mailApi = useMailApi()
@@ -80,11 +85,11 @@ export function useEmailDetailActions({
   const prevId = pickRow(visibleIds, orderedIds, internalId, -1, cursorId)
   const nextId = pickRow(visibleIds, orderedIds, internalId, 1, cursorId)
   const onPrev =
-    prevId !== null && prevId !== internalId
+    embed === undefined && prevId !== null && prevId !== internalId
       ? () => setActive(prevId, { mode: 'replace' })
       : undefined
   const onNext =
-    nextId !== null && nextId !== internalId
+    embed === undefined && nextId !== null && nextId !== internalId
       ? () => setActive(nextId, { mode: 'replace' })
       : undefined
 
@@ -92,15 +97,18 @@ export function useEmailDetailActions({
 
   // 归档立即生效（useArchiveEmail），不等服务器、按钮不转圈。
   const archive = useArchiveEmail()
-  const handleArchive = useCallback(
-    (): Promise<void> => (internalId === null ? Promise.resolve() : archive(internalId)),
-    [internalId, archive]
-  )
+  const handleArchive = useCallback(async (): Promise<void> => {
+    if (internalId === null) return
+    if (embed !== undefined) embed.onArchive(internalId)
+    else await archive(internalId)
+  }, [internalId, archive, embed])
 
   const markDone = useMarkEmailDone()
   const handleMarkDone = useCallback((): void => {
-    if (internalId !== null) markDone(internalId)
-  }, [internalId, markDone])
+    if (internalId === null) return
+    if (embed !== undefined) embed.onMarkDone(internalId)
+    else markDone(internalId)
+  }, [internalId, markDone, embed])
 
   const handleResync = useCallback(
     async ({ dryRun }: { dryRun: boolean }): Promise<void> => {
@@ -169,14 +177,21 @@ export function useEmailDetailActions({
   const handleToggleFlag = useCallback((): void => {
     if (internalId === null) return
     const next = threadFlagToggle(queryClient, internalId, t('toolbarToast.markDoneOk'))
-    if (next) write(next)
-  }, [internalId, queryClient, t, write])
+    if (!next) return
+    // 旗标的下一步是「完成」时，和点「标记完成」一样。
+    if (embed !== undefined && next.opts.processingStatus === MARK_DONE_OPTS.processingStatus) {
+      embed.onMarkDone(internalId)
+      return
+    }
+    write(next)
+  }, [internalId, queryClient, t, write, embed])
 
   // 打开未读邮件后停留一会儿才自动标已读，中途离开就不标；列表替用户补选的，等用户在详情里
   // 动过（confirmActive）再开始计时。每次打开只标一次：用户手动标回未读，不会又被改成已读。
-  const source = useActiveEmail((s) =>
+  const activeSource = useActiveEmail((s) =>
     s.activeInternalId === internalId ? s.activeSource : 'user'
   )
+  const source = embed === undefined ? activeSource : 'user'
   // 切换邮件期间 detailData 还是上一封的。
   const isRead = detailData?.internal_id === internalId ? detailData?.is_read : undefined
   const autoReadRef = useRef<{ id: number | null; settled: boolean }>({ id: null, settled: false })

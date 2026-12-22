@@ -174,6 +174,8 @@ interface ToolbarProps {
 
   onPrev?: () => void
   onNext?: () => void
+  /** 外层自己有上一封 / 下一封时传 true，这里不再放一对。 */
+  hideStepper?: boolean
 
   /** <lg 详情覆盖列表时的"返回列表"入口（清 activeId）。仅窄屏 EmailDetail
    *  传入；按钮自身 lg:hidden，≥lg 不渲染 → 桌面零回归。 */
@@ -665,6 +667,7 @@ export function EmailToolbar({
   moveTo,
   onPrev,
   onNext,
+  hideStepper = false,
   onBack
 }: ToolbarProps = {}): React.ReactElement {
   const { t } = useTranslation()
@@ -934,24 +937,26 @@ export function EmailToolbar({
       )}
 
       {/* Right cluster: Prev · Next. */}
-      <div className="ml-auto flex items-center gap-0.5">
-        <IconOnlyBtn
-          icon={<ChevronUpIcon active={false} />}
-          label={t('toolbar.prev')}
-          shortcut="prevEmail"
-          // 两头都去不了时不说「第一封 / 最后一封」：独立窗口里没有列表可比。
-          blockedReason={onNext ? t('toolbar.prevBlocked') : undefined}
-          onClick={onPrev}
-        />
-        <IconOnlyBtn
-          icon={<ChevronDownIcon active={false} />}
-          label={t('toolbar.next')}
-          shortcut="nextEmail"
-          blockedReason={onPrev ? t('toolbar.nextBlocked') : undefined}
-          onClick={onNext}
-        />
-        {/* assistant-modal — 工具栏 AI 按钮已退役（入口 = 顶栏「问 AI」+ ⌘J）。 */}
-      </div>
+      {!hideStepper && (
+        <div className="ml-auto flex items-center gap-0.5">
+          <IconOnlyBtn
+            icon={<ChevronUpIcon active={false} />}
+            label={t('toolbar.prev')}
+            shortcut="prevEmail"
+            // 两头都去不了时不说「第一封 / 最后一封」：独立窗口里没有列表可比。
+            blockedReason={onNext ? t('toolbar.prevBlocked') : undefined}
+            onClick={onPrev}
+          />
+          <IconOnlyBtn
+            icon={<ChevronDownIcon active={false} />}
+            label={t('toolbar.next')}
+            shortcut="nextEmail"
+            blockedReason={onPrev ? t('toolbar.nextBlocked') : undefined}
+            onClick={onNext}
+          />
+          {/* assistant-modal — 工具栏 AI 按钮已退役（入口 = 顶栏「问 AI」+ ⌘J）。 */}
+        </div>
+      )}
 
       <ResyncConfirmDialog
         open={confirmOpen}

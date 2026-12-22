@@ -1,27 +1,54 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import i18n from '@shared/i18n'
 import { TodayReplyThreadRow } from '@shared/components/today/TodayReplyThreadRow'
-import { buildReplyItems } from '@shared/components/today/todaySections'
+import { buildReplyItems, type TodaySectionItem } from '@shared/components/today/todaySections'
+import { replyThreadIds, useReplyDismiss } from '@shared/components/today/useReplyDismiss'
+import { useReplyDone } from '@shared/components/today/useReplyDone'
 import { qk } from '@shared/lib/queryKeys'
 import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
 import type { TodayData, TodayReplyItem } from '@shared/api/types'
 
-const { dismiss, undo, get } = vi.hoisted(() => ({
+const { dismiss, undo, get, flag, listByThread } = vi.hoisted(() => ({
   dismiss: vi.fn(),
   undo: vi.fn(),
-  get: vi.fn()
+  get: vi.fn(),
+  flag: vi.fn(),
+  listByThread: vi.fn()
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ today: { dismiss, undo, get } })
+  useMailApi: () => ({ today: { dismiss, undo, get }, email: { flag, listByThread } })
 }))
+
+/** 和今日页一样接上两条写入的行。 */
+function LiveRow({
+  item,
+  onOpen = () => {}
+}: {
+  item: TodaySectionItem
+  onOpen?(item: TodaySectionItem): void
+}): React.ReactElement {
+  const dismissReply = useReplyDismiss()
+  const markDone = useReplyDone()
+  return (
+    <TodayReplyThreadRow
+      item={item}
+      onOpen={onOpen}
+      onReply={() => {}}
+      onDone={(target) => markDone.mutate(target)}
+      onDismiss={(target) => dismissReply.mutate(replyThreadIds(target))}
+    />
+  )
+}
 await i18n.changeLanguage('zh-CN')
 beforeEach(() => {
   dismiss.mockReset().mockResolvedValue({ operationId: 'op-1' })
   undo.mockReset().mockResolvedValue({ operationId: 'op-1' })
   get.mockReset()
+  flag.mockReset().mockResolvedValue({ updated_ids: [2] })
+  listByThread.mockReset().mockResolvedValue([])
 })
 afterEach(() => {
   cleanup()
@@ -57,7 +84,7 @@ test('默认折叠；展开打开具体邮件；整组只提交当前 IDs，toas
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <TodayReplyThreadRow item={item} onOpen={onOpen} />
+      <LiveRow item={item} onOpen={onOpen} />
     </QueryClientProvider>
   )
   expect(screen.queryByText('Alice · 确认报价')).toBeNull()
@@ -66,8 +93,8 @@ test('默认折叠；展开打开具体邮件；整组只提交当前 IDs，toas
   expect(onOpen).toHaveBeenCalledWith(
     expect.objectContaining({ link: { kind: 'mail', internalId: 1 } })
   )
-  fireEvent.click(screen.getByRole('button', { name: '待回邮件操作' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: /^这 2 封无需回复/ }))
+  // 第一个是整条线程的，后面是展开的每一封。
+  fireEvent.click(screen.getAllByRole('button', { name: '无需回复' })[0])
   await waitFor(() => expect(dismiss).toHaveBeenCalledWith([1, 2]))
   await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
   useToastStore.getState().items[0].action?.onClick()
@@ -76,7 +103,7 @@ test('默认折叠；展开打开具体邮件；整组只提交当前 IDs，toas
 })
 
 // today_contacts-15 ——「无需回复」是乐观更新：点下去行就消失，不等服务端，也不把整组按钮禁用。
-describe('「无需回复」乐观消失', () => {
+describe('处理完的行乐观消失', () => {
   // 真实缓存键带时区和日界（qk.today.aggregate），不是 ['today'] 这个精确键。
   const KEY = qk.today.aggregate('Asia/Shanghai', 1_765_000_000_000)
 
@@ -121,7 +148,7 @@ describe('「无需回复」乐观消失', () => {
     return (
       <>
         {buildReplyItems(q.data?.reply ?? [], i18n.t).map((item) => (
-          <TodayReplyThreadRow key={item.id} item={item} onOpen={() => {}} />
+          <LiveRow key={item.id} item={item} />
         ))}
       </>
     )
@@ -141,10 +168,11 @@ describe('「无需回复」乐观消失', () => {
 
   const threadCount = (): number => screen.queryAllByTestId('today-reply-thread').length
 
-  async function dismissWholeThread(index: number): Promise<void> {
-    fireEvent.click(screen.getAllByRole('button', { name: '待回邮件操作' })[index])
-    fireEvent.click(await screen.findByRole('menuitem', { name: /无需回复/ }))
+  function clickOnThread(index: number, name: string): void {
+    const row = screen.getAllByTestId('today-reply-thread')[index]
+    fireEvent.click(within(row).getAllByRole('button', { name })[0])
   }
+  const dismissWholeThread = (index: number): void => clickOnThread(index, '无需回复')
 
   beforeEach(() => {
     server = {
@@ -163,13 +191,11 @@ describe('「无需回复」乐观消失', () => {
     renderRows()
     expect(threadCount()).toBe(2)
 
-    await dismissWholeThread(0)
+    dismissWholeThread(0)
     await waitFor(() => expect(threadCount()).toBe(1))
     expect(dismiss).toHaveBeenCalledWith([1, 2])
     expect(useToastStore.getState().items).toHaveLength(0)
-    expect(screen.getByRole('button', { name: '待回邮件操作' }).hasAttribute('disabled')).toBe(
-      false
-    )
+    expect(screen.getByRole('button', { name: '无需回复' }).hasAttribute('disabled')).toBe(false)
 
     server = { ...server, reply: server.reply.slice(1) }
     await act(async () => finish({ operationId: 'op-1' }))
@@ -183,7 +209,7 @@ describe('「无需回复」乐观消失', () => {
     renderRows()
     fireEvent.click(screen.getByRole('button', { name: '2 封待回邮件' }))
     // messages 新的在前：第一条「无需回复」对应 Bob（id 2），也就是行上显示的那封。
-    fireEvent.click(screen.getAllByRole('button', { name: '无需回复' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: '无需回复' })[1])
     await waitFor(() => expect(dismiss).toHaveBeenCalledWith([2]))
     const [row] = client.getQueryData<TodayData>(KEY)!.reply
     expect(threadCount()).toBe(2)
@@ -198,7 +224,7 @@ describe('「无需回复」乐观消失', () => {
   test('失败：行回到原位，标题说是哪个动作没成功，「重试」再发一次', async () => {
     dismiss.mockRejectedValueOnce(Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' }))
     renderRows()
-    await dismissWholeThread(0)
+    dismissWholeThread(0)
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     expect(threadCount()).toBe(2)
     const [toast] = useToastStore.getState().items
@@ -211,7 +237,7 @@ describe('「无需回复」乐观消失', () => {
 
   test('撤销（⌘Z 同一路径）：行立刻回来，再调反向接口', async () => {
     renderRows()
-    await dismissWholeThread(0)
+    dismissWholeThread(0)
     server = { ...server, reply: server.reply.slice(1) }
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     expect(useToastStore.getState().items[0].action?.kind).toBe('undo')
@@ -237,5 +263,66 @@ describe('「无需回复」乐观消失', () => {
     await act(async () => finishUndo({ operationId: 'op-1' }))
     await waitFor(() => expect(client.isFetching()).toBe(0))
     expect(threadCount()).toBe(2)
+  })
+
+  describe('「已完成」', () => {
+    const DONE = { isFlagged: false, processingStatus: '已完成', cascadeThread: true }
+
+    beforeEach(() => {
+      const all = server
+      dismiss.mockImplementation(async () => {
+        server = { ...all, reply: all.reply.slice(1) }
+        return { operationId: 'op-1' }
+      })
+      undo.mockImplementation(async () => {
+        server = all
+        return { operationId: 'op-1' }
+      })
+    })
+
+    test('整条线程标记完成，同时从待回复里去掉，只弹一条提示', async () => {
+      renderRows()
+      clickOnThread(0, '已完成')
+      await waitFor(() => expect(threadCount()).toBe(1))
+      await waitFor(() => expect(flag).toHaveBeenCalledWith(2, DONE))
+      expect(dismiss).toHaveBeenCalledWith([1, 2])
+      await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+      expect(useToastStore.getState().items[0].title).toBe('已标记完成')
+    })
+
+    test('撤销一次：行回来，最新一封的状态、被一并摘掉的旗都还原', async () => {
+      listByThread.mockResolvedValue([
+        { internal_id: 1, is_flagged: true },
+        { internal_id: 2, is_flagged: true },
+        { internal_id: 9, is_flagged: false }
+      ])
+      flag.mockResolvedValueOnce({
+        updated_ids: [2],
+        previous: [{ internal_id: 2, is_read: false, is_flagged: true, processing_status: null }]
+      })
+      renderRows()
+      clickOnThread(0, '已完成')
+      await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+      flag.mockClear()
+      act(() => {
+        expect(undoLatestToast()).toBe(true)
+      })
+      await waitFor(() => expect(undo).toHaveBeenCalledWith('op-1'))
+      expect(flag.mock.calls).toEqual([
+        [2, { isFlagged: true, processingStatus: '已同步' }],
+        [1, { isFlagged: true }]
+      ])
+      await waitFor(() => expect(threadCount()).toBe(2))
+    })
+
+    test('标记完成没写成：待回复那一半撤回，行回到原位', async () => {
+      flag.mockRejectedValueOnce(Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' }))
+      renderRows()
+      clickOnThread(0, '已完成')
+      await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+      expect(undo).toHaveBeenCalledWith('op-1')
+      expect(threadCount()).toBe(2)
+      expect(useToastStore.getState().items[0].title).toBe('没能标记完成')
+    })
   })
 })

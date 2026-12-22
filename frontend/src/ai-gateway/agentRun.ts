@@ -49,6 +49,7 @@ import {
   resolveModelFactory,
   responseMessageAwaitsApproval
 } from './chatRun'
+import { unrecoveredToolError } from './chatRunPersist'
 import {
   classOfTool,
   CONTACT_PROPOSE_TOOLS,
@@ -993,8 +994,10 @@ async function runHeadlessAgentOnce(
   const basePersist = makePersistOnFinish(cfg2, run)
   let paused = false
   let aborted = false
-  let streamError: unknown = null
   let errorText: string | null = null
+  // onError 报过的错误对象，按它给出去的文字查。工具调用失败也走 onError：模型看得到、会接着做，
+  // 所以只有流里出现 error 块，或者最后一步的工具全部失败、后面没有再做下去，才算这一轮出错。
+  const reportedErrors = new Map<string, unknown>()
   let assistantText = ''
   // 1B 片段表：入参不合模式的调用先发 tool-input-error、再发 tool-output-error，工具没有执行。
   // 前者不算开始，所以只把交出过开始的调用的结束交给 onToolEvent。
@@ -1005,27 +1008,26 @@ async function runHeadlessAgentOnce(
       generateMessageId: makeIdGenerator(),
       sendReasoning: false,
       // Without onError ai@7 masks the error chunk's errorText to a generic "An error occurred."
-      // (same gotcha handleChat works around). Keep the FIRST error object (the propagation chain
-      // re-reports the same failure wrapped in a plain Error) so the outcome below carries a
+      // (same gotcha handleChat works around). Keep the error object so the outcome below carries a
       // structured code (429 → E_QUOTA) + the real message, and log it — the worker only stores the
       // code, so this log line is the forensic trail.
       onError: (error: unknown) => {
-        if (streamError == null) streamError = error
         console.error('[ai-gateway] agent-run stream error', error)
-        return noteStreamError(
-          run,
-          reportStreamError(
-            cfg2.logEvent,
-            'agent_run_stream_error',
-            { sessionId: run.sessionId, model: run.modelId },
-            error
-          )
+        const text = reportStreamError(
+          cfg2.logEvent,
+          'agent_run_stream_error',
+          { sessionId: run.sessionId, model: run.modelId },
+          error
         )
+        if (!reportedErrors.has(text)) reportedErrors.set(text, error)
+        return noteStreamError(run, text)
       },
       onFinish: async (args) => {
         aborted = args.isAborted === true
         if (!aborted) {
-          paused = responseMessageAwaitsApproval(args.responseMessage as MailAgentUIMessage)
+          const message = args.responseMessage as MailAgentUIMessage
+          paused = responseMessageAwaitsApproval(message)
+          errorText ??= unrecoveredToolError(message)
         }
         await basePersist(args)
       }
@@ -1052,8 +1054,9 @@ async function runHeadlessAgentOnce(
         attempt?.onOutput?.()
       } else if (c.type === 'error') {
         // streamText surfaces a non-abort upstream error as an error chunk (it does NOT always throw
-        // from the drain). Capture it so an errored run never reports 'completed'.
-        errorText = typeof c.errorText === 'string' ? c.errorText : 'stream error'
+        // from the drain). Capture it so an errored run never reports 'completed'. Keep the FIRST:
+        // the propagation chain re-reports the same failure wrapped in a plain Error.
+        errorText ??= typeof c.errorText === 'string' ? c.errorText : 'stream error'
       }
     }
   } catch (err) {
@@ -1098,9 +1101,7 @@ async function runHeadlessAgentOnce(
     }
     return withCost(budgetTimeError(steps))
   }
-  // 8.3 — 预算条件命中过：有一步因为费用没有开始。按 costLimitCode 报错，带本轮费用。排在
-  // 流错误之前：终止条件命中说明流是正常收尾的；streamError 也可能只是前面某次工具报错时 AI SDK
-  // 调 onError 留下的，那样会把受阻的一轮误报成失败。
+  // 8.3 — 预算条件命中过：有一步因为费用没有开始。按 costLimitCode 报错，带本轮费用。
   if (meter.stoppedByBudget) {
     return withCost({
       ok: false,
@@ -1110,13 +1111,12 @@ async function runHeadlessAgentOnce(
       error: { code: meter.costLimitCode, message: 'run stopped at the cost limit' }
     })
   }
-  if (streamError != null || errorText) {
+  if (errorText !== null) {
     // Prefer the original error object (captured in onError) over the chunk's errorText so the code
     // stays structured (E_QUOTA / E_UPSTREAM) instead of collapsing everything into E_AGENT.
+    const reported = reportedErrors.get(errorText)
     const { code, message } =
-      streamError != null
-        ? normalizeAgentError(streamError)
-        : { code: 'E_AGENT', message: errorText as string }
+      reported != null ? normalizeAgentError(reported) : { code: 'E_AGENT', message: errorText }
     return withCost({ ok: false, outcome: 'error', sessionId, steps, error: { code, message } })
   }
   if (paused) {

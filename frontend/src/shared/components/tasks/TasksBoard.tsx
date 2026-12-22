@@ -21,6 +21,7 @@ import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { hideChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
+import { closeObjectTab, getObjectTab } from '@shared/state/tab-workspace-bridge'
 import { toastError } from '@shared/state/toast'
 
 import { focusDecision } from '../matters/assistant/decisionRegion'
@@ -51,6 +52,7 @@ import { buildTaskEntries, groupTaskEntries, matchesFilter, taskListRows } from 
 import { useTasksView, type TaskKey } from './tasksStore'
 import { useQuickAdd } from './useQuickAdd'
 import { useRunningSteps } from './useRunningSteps'
+import { useTaskTabs } from './useTaskTabs'
 
 /** 和下面的 `max-[880px]` 是同一个断点：再窄就只露列表或详情之一。 */
 const STACKED_QUERY = '(max-width: 880px)'
@@ -70,7 +72,7 @@ export function TasksBoard({
 }: {
   /** 还没读到时为 undefined */
   list: MatterTaskList | undefined
-  /** 重取一次，给出取回来的 */
+  /** 重取一次，给出取回来的；没取到时为 undefined */
   onRefetch(): Promise<MatterTaskList | undefined>
   /** 列表上方的说明 */
   notice: React.ReactNode
@@ -88,7 +90,13 @@ export function TasksBoard({
   const collapsed = useTasksView((state) => state.collapsed)
   const selected = useTasksView((state) => state.selected)
   const paneOpen = useTasksView((state) => state.paneOpen)
-  const { select: selectKey, open: openKey, closePane, toggleGroup } = useTasksView.getState()
+  const {
+    select: selectKey,
+    step: stepTo,
+    open: openKey,
+    closePane,
+    toggleGroup
+  } = useTasksView.getState()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const loading = list === undefined
@@ -128,6 +136,7 @@ export function TasksBoard({
     }
   })
 
+  const seen = useTaskTabs(list)
   const { settling, settle } = useSettlingTasks()
   const entries = buildTaskEntries({
     tasks,
@@ -160,17 +169,30 @@ export function TasksBoard({
 
   // 选中的一条没了（做了决定、被删掉、在别处处理了），接着看它旁边的那一条。只是被筛掉或收起来
   // 的不算，详情留着。
+  const requested = useTasksView((state) => state.requested)
   const lastKeys = useRef<readonly TaskKey[]>(keys)
+  // 它的标签可能先一步关掉，那时已经没有选中的了。
+  const lastShown = useRef<TaskKey | null>(null)
   useEffect(() => {
     const at = useTasksView.getState().selected
     if (at !== null && entries.some((entry) => entry.key === at)) {
       if (keys.includes(at)) lastKeys.current = keys
+      lastShown.current = at
       return
     }
     // 刚加完、下一次渲染就会列出来的那条不算没了
     if (all.some((task) => task.id === at)) return
     if (loading || !decisions.ready) return
-    const next = (at === null ? null : pickNeighbor(lastKeys.current, keys, at)) ?? keys[0] ?? null
+    // 停在一个从没列出来过的任务标签上（上次开着的、重新打开的）：先核对它还在不在。
+    if (typeof at === 'number' && !seen.current.has(at) && getObjectTab('task', at)) {
+      if (requested !== at) useTasksView.getState().request(at)
+      return
+    }
+    const gone = at ?? lastShown.current
+    const next =
+      (gone === null || keys.includes(gone) ? null : pickNeighbor(lastKeys.current, keys, gone)) ??
+      keys[0] ??
+      null
     if (next !== at) selectKey(next, { auto: true })
     if (next === null) closePane()
   })
@@ -178,7 +200,6 @@ export function TasksBoard({
   useEffect(() => useTasksView.setState({ selectedTitle: currentTitle }), [currentTitle])
 
   // 别的页面点名要看的任务。
-  const requested = useTasksView((state) => state.requested)
   const refetching = useRef<number | null>(null)
   useEffect(() => {
     if (requested === null) refetching.current = null
@@ -188,7 +209,7 @@ export function TasksBoard({
     if (target) {
       request(null)
       if (!matchesFilter(target, filter)) setFilter('all')
-      openKey(requested)
+      openKey(requested, { title: target.title, newTab: true })
     } else if (refetching.current !== requested) {
       // 手里的清单可能是它出现之前取的，再取一次才算数。
       refetching.current = requested
@@ -196,6 +217,8 @@ export function TasksBoard({
         if (useTasksView.getState().requested !== requested) return
         if (latest?.items.some((task) => task.id === requested)) return
         request(null)
+        if (latest) closeObjectTab('task', requested, { reopenable: false })
+        if (useTasksView.getState().selected === requested) selectKey(null, { auto: true })
         toastError(t('tasks.notFound'), t('tasks.notFoundHint'))
       })
     }
@@ -239,7 +262,13 @@ export function TasksBoard({
   const menuItems: TaskRowActions['menuItems'] = (entry) => {
     const { item } = entry
     const blocked = blockedReason(item)
-    return taskMenuItems(t, {
+    const newTab: PopmenuItem = {
+      kind: 'action',
+      id: 'new-tab',
+      label: t('tabs.openInNewTab'),
+      onSelect: () => actions.openInNewTab(entry)
+    }
+    const rest = taskMenuItems(t, {
       item,
       busy: writes.busyItemIds.has(item.id),
       move: {
@@ -253,9 +282,11 @@ export function TasksBoard({
       onRename: () => setRename(({ count }) => ({ id: item.id, count: count + 1 })),
       onDelete: () => writes.remove(item.matter_public_id, item)
     })
+    return [newTab, ...rest]
   }
   const actions: TaskRowActions = {
-    open: openKey,
+    open: ({ key, title }) => openKey(key, { title }),
+    openInNewTab: ({ key, title }) => openKey(key, { title, newTab: true }),
     toggleGroup,
     toggleDone,
     rename: (item, title) => writes.edit(item.matter_public_id, item, { title }),
@@ -328,7 +359,7 @@ export function TasksBoard({
     onMove: (offset) => {
       const next = adjacentMatterId(keys, selected, offset, lastKeys.current)
       if (next === null) return
-      selectKey(next)
+      stepTo(next, entries.find((entry) => entry.key === next)?.title)
       if (stacked && paneOpen) focusWhenVisible(findTaskPane)
       else focusRow(next)
     },
@@ -336,7 +367,7 @@ export function TasksBoard({
       if (selection.ids !== null || !current) return false
       const focused = document.activeElement?.getAttribute(TASK_ROW_ATTR)
       const key = keys.find((row) => String(row) === focused) ?? current.key
-      openKey(key)
+      openKey(key, { title: entries.find((entry) => entry.key === key)?.title })
       if (key === current.key) enterPane()
       else focusWhenVisible(findTaskPane)
       return true

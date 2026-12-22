@@ -67,6 +67,8 @@ export interface MatterTaskRowLineProps {
   onSelect(range: boolean): void
   /** 点了这一行：事项页展开或收起，任务页换右边的详情 */
   onActivate(): void
+  /** 鼠标中键点这一行。只有任务页有。 */
+  onOpenInNewTab?(): void
   onToggleDone(): void
   /** 助手做完的那条，结果还能撤销时传：撤掉写进来的内容，不只是改回没做完 */
   onUndoResult?(): void
@@ -84,9 +86,14 @@ export interface MatterTaskRowProps extends Omit<MatterTaskRowLineProps, 'onActi
   /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
   onRename(title: string): Promise<unknown>
   decision: { kind: DecisionKind; answered: boolean; node: React.ReactNode } | null
+  /** 助手的结果，只在展开时显示。没有时为 null。 */
+  result: React.ReactNode
   /** 展开后的内容，参数是「改标题」的入口。只在展开时渲染。 */
   children(startRename: () => void): React.ReactNode
 }
+
+/** 任务页的行再窄，事项名也至少露出这么多字。 */
+const PLACE_HEAD_CHARS = 5
 
 interface RowNote {
   text: string
@@ -113,6 +120,8 @@ function rowNote(
     onUndoResult
   }: MatterTaskRowLineProps,
   place: string | undefined,
+  /** 展开着，撤销结果的入口在下面的结果里 */
+  open: boolean,
   t: TFunction
 ): RowNote | null {
   const ended = isTaskEnded(item)
@@ -120,13 +129,16 @@ function rowNote(
   if (latest?.state === 'done' && item.status === 'done') {
     return {
       text: t('matters.tasks.assistantDone'),
-      action: {
-        label: t('matters.tasks.undo'),
-        name: t(onUndoResult ? 'matters.tasks.undoResult' : 'matters.tasks.undoLabel', {
-          title: item.title
-        }),
-        run: onUndoResult ?? onToggleDone
-      }
+      action:
+        open && onUndoResult
+          ? undefined
+          : {
+              label: t('matters.tasks.undo'),
+              name: t(onUndoResult ? 'matters.tasks.undoResult' : 'matters.tasks.undoLabel', {
+                title: item.title
+              }),
+              run: onUndoResult ?? onToggleDone
+            }
     }
   }
   if (ended) {
@@ -318,12 +330,13 @@ export function MatterTaskRowLine({
 }): React.ReactElement {
   const { item, latest, entry, now, locale, busy, settling, source, since, selection } = props
   const { decision, menuItems, onActivate, onToggleDone, onMenu, onHold, onSelect } = props
+  const onNewTab = selection === null ? props.onOpenInNewTab : undefined
   const { t } = useTranslation()
   const ctx = useTextCtx()
   const open = expand?.open ?? false
   const menu = menuItems()
   const done = item.status === 'done'
-  const note = rowNote(props, place, t) ?? (status ? { text: status } : null)
+  const note = rowNote(props, place, expand?.open ?? false, t) ?? (status ? { text: status } : null)
   const dueTone = matterDueTone(item.due_at, now)
   const due =
     item.due_at !== null && taskDueShown(item, now)
@@ -349,6 +362,11 @@ export function MatterTaskRowLine({
       onMouseDown={(event) => {
         // ⇧ 单击延伸选择时，浏览器默认会选中一片文字。
         if (event.shiftKey) event.preventDefault()
+        // 中键按下时拦一下，否则 Windows 会进入自动滚动。
+        if (event.button === 1 && onNewTab) event.preventDefault()
+      }}
+      onAuxClick={(event) => {
+        if (event.button === 1) onNewTab?.()
       }}
       onContextMenu={(event) => {
         if (!(event.target as Element).closest('input')) onMenu(event)
@@ -437,15 +455,29 @@ export function MatterTaskRowLine({
           <p className="flex min-w-0 items-center text-aux text-ink-fg-3">
             {origin.length > 0 ? (
               <>
-                <span className={place ? 'min-w-0 shrink-[9999] truncate' : 'shrink-0'}>
-                  {origin[0]}
-                </span>
+                {place ? (
+                  // 窄的时候依次让位：先是来源，再是事项名，最后是状况。事项名至少留开头几个字，
+                  // 宽度由一份看不见的开头撑着，所以短名字后面不会空出一截。
+                  <span
+                    data-head={[...place].slice(0, PLACE_HEAD_CHARS).join('')}
+                    className="shrink-[100000] before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-pre before:content-[attr(data-head)]"
+                  >
+                    <span className="line-clamp-1 break-all">{place}</span>
+                  </span>
+                ) : (
+                  <span className="shrink-0">{origin[0]}</span>
+                )}
                 {origin.length > 1 ? (
-                  <span className="shrink-0 whitespace-pre"> · {origin[1]}</span>
+                  <span className="min-w-0 shrink-[1000000000] truncate whitespace-pre">
+                    {' '}
+                    · {origin[1]}
+                  </span>
                 ) : null}
               </>
             ) : null}
-            {origin.length > 0 && note ? <span className="whitespace-pre"> · </span> : null}
+            {origin.length > 0 && note ? (
+              <span className="shrink-0 whitespace-pre"> · </span>
+            ) : null}
             {note ? <NoteText note={note} /> : null}
             {note?.action ? (
               <button
@@ -499,6 +531,7 @@ export function MatterTaskRow({
   onToggleOpen,
   renameRequest,
   onRename,
+  result,
   children,
   ...line
 }: MatterTaskRowProps): React.ReactElement {
@@ -528,6 +561,13 @@ export function MatterTaskRow({
       />
       <CollapsibleRegion expanded={decision !== null && (open || decision.answered)} unmountOnExit>
         {decision?.node}
+      </CollapsibleRegion>
+      <CollapsibleRegion
+        expanded={open && result !== null}
+        unmountOnExit
+        bodyClassName="pb-3 pl-[38px] pr-4 pt-1"
+      >
+        {result}
       </CollapsibleRegion>
       {steps ? (
         <div className="pb-2 pl-[38px] pr-4">

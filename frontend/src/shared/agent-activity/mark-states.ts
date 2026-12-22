@@ -23,5 +23,5 @@ export function turnStageToAssistantState(stage: TurnStage): AssistantState {
   return TURN_STAGE_TO_ASSISTANT[stage]
 }
 
-/** 参与循环认领的状态。其余状态没有循环动画 */
+/** 有循环动画的状态。其余状态没有 */
 export const LOOP_STATES: ReadonlySet<AssistantState> = new Set(['checking', 'running', 'drafting'])

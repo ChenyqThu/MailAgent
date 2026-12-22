@@ -76,7 +76,7 @@ import { cn } from '@shared/lib/cn'
 import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { useActiveEmail } from '@shared/state/active-email'
+import { useCurrentEmailId } from '@shared/state/side-email'
 import { useChatSurfaceVisible } from '@shared/assistant/chatSurfaceVisible'
 import { ComposerFrame } from '@shared/assistant/components/composer'
 import {
@@ -170,7 +170,7 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
   const hitsRef = useRef<Map<string, SearchHit>>(new Map())
   const seqRef = useRef(0)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const activeId = useActiveEmail((s) => s.activeInternalId)
+  const activeId = useCurrentEmailId()
   const recentSeqRef = useRef(0)
   const recentEpochRef = useRef(0)
   // 换了当前打开的邮件：作废手上的这份（在途的那次回来也不认），下次进「邮件」分类重新取。

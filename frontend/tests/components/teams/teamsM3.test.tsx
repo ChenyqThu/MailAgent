@@ -699,7 +699,7 @@ describe('/today Teams attention drawer integration', () => {
 
   afterEach(() => cleanup())
 
-  test('buildTeamsAttentionReplyItems + clicking a Teams attention row in /today opens shared TeamsConversationView host="drawer"', async () => {
+  test('buildTeamsAttentionReplyItems + clicking a Teams attention row in /today opens shared TeamsConversationView host="drawer" in the side reader', async () => {
     const items = buildTeamsAttentionReplyItems([mockAttentionItem], Date.now(), i18n.t)
     expect(items).toHaveLength(1)
     expect(items[0].source).toBe('teams')
@@ -714,7 +714,7 @@ describe('/today Teams attention drawer integration', () => {
     const teamsRow = await screen.findByText('Customer Escalation')
     fireEvent.click(teamsRow)
 
-    const drawer = await screen.findByTestId('today-teams-drawer')
+    const drawer = await screen.findByTestId('today-reader')
     expect(drawer).toBeTruthy()
     const view = await screen.findByTestId('teams-conversation-view')
     expect(view.getAttribute('data-teams-host')).toBe('drawer')

@@ -1244,6 +1244,8 @@ export class HttpApi implements MailApi {
         query: { tz: opts?.tz, replyLimit: opts?.replyLimit }
       }),
     dismiss: (internalIds) => this.req('POST', '/today/reply/dismiss', { body: { internalIds } }),
-    undo: (operationId) => this.req('POST', '/today/reply/undo', { body: { operationId } })
+    undo: (operationId) => this.req('POST', '/today/reply/undo', { body: { operationId } }),
+    dismissFailure: (source, id, dismissed) =>
+      this.req('POST', '/today/failure/dismiss', { body: { source, id, dismissed } })
   }
 }

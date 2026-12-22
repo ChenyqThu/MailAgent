@@ -4,7 +4,7 @@
 // 也一样）；刚点进「邮件」分类时列出当前打开的那封和最近几封，并说明怎么搜全部邮件。
 
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAui } from '@assistant-ui/react'
 
@@ -12,6 +12,7 @@ import type { EmailDetail, EmailMeta, ReportAgentConfig, SearchResult } from '@s
 import { makeMailApi } from '@shared/api/factory'
 import i18n from '@shared/i18n'
 import { useActiveEmail } from '@shared/state/active-email'
+import { useShowSideEmail } from '@shared/state/side-email'
 
 const agentState = vi.hoisted(() => ({ agents: [] as ReportAgentConfig[] }))
 vi.mock('@shared/components/agents/hooks', async (importOriginal) => ({
@@ -112,6 +113,25 @@ describe('@ 邮件', () => {
     )
     expect(screen.getByText(i18n.t('agentView.mention.emailHint'))).toBeTruthy()
     expect(screen.queryByText(i18n.t('agentView.mention.empty'))).toBeNull()
+  })
+
+  test('今日页侧边开着信：排在最前的是侧边里那封，不是邮件页选中的', async () => {
+    const api = makeMailApi()
+    vi.spyOn(api.email, 'list').mockResolvedValue([row(1, '最近一封')])
+    const get = vi
+      .spyOn(api.email, 'get')
+      .mockImplementation(async (id) => row(id, `第 ${id} 封`) as unknown as EmailDetail)
+    useActiveEmail.setState({ activeInternalId: 99 })
+    const side = renderHook(() => useShowSideEmail(77))
+    mount()
+
+    act(() => aui!.composer().setText('@'))
+    fireEvent.click(await screen.findByText(i18n.t('agentView.mention.emails')))
+
+    await screen.findByText('第 77 封')
+    expect(screen.queryByText('第 99 封')).toBeNull()
+    expect(get).toHaveBeenCalledWith(77)
+    side.unmount()
   })
 
   test('邮件搜索出错、Agent 有结果：照样说没能搜索邮件，重试后出结果', async () => {

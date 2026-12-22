@@ -410,7 +410,10 @@ export function EditComposer(): React.JSX.Element {
           )}
         >
           {t('chat.message.save')}
-          <Kbd shortcut="sendChat" className="ml-1.5 opacity-70" />
+          <Kbd
+            shortcut="sendChat"
+            className="ml-1.5 border-transparent bg-black/20 text-[rgb(var(--c-accent-fg))]"
+          />
         </ComposerPrimitive.Send>
       </div>
     </ComposerPrimitive.Root>

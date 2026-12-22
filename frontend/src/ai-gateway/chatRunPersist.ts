@@ -380,16 +380,48 @@ export function appendLengthTruncationWarning(
   } as MailAgentUIMessage
 }
 
-/** issue #77 — record a run's stream error for makePersistOnFinish, keeping the FIRST one (the
- *  propagation chain re-reports the same failure wrapped in a plain Error; the first carries the
- *  provider code / HTTP body). Returns `text` unchanged so an onError handler can
- *  `return noteStreamError(run, reportStreamError(...))`. */
+/** issue #77 — record what a run's onError reported, in order, for makePersistOnFinish. Returns
+ *  `text` unchanged so an onError handler can `return noteStreamError(run, reportStreamError(...))`. */
 export function noteStreamError(
-  run: Pick<PreparedChatRun, 'streamErrorText'>,
+  run: Pick<PreparedChatRun, 'streamErrorTexts'>,
   text: string
 ): string {
-  if (run.streamErrorText == null || run.streamErrorText === '') run.streamErrorText = text
+  ;(run.streamErrorTexts ??= []).push(text)
   return text
+}
+
+type ToolStatePart = { type?: string; state?: string; errorText?: string } | null
+
+function partsOf(message: MailAgentUIMessage): ToolStatePart[] {
+  return Array.isArray(message.parts) ? (message.parts as ToolStatePart[]) : []
+}
+
+/** The tool error a turn ended on, or null: every tool call of its last step failed and no step
+ *  followed, so nothing recovered from it (a model that keeps calling a tool it does not have). */
+export function unrecoveredToolError(message: MailAgentUIMessage): string | null {
+  const parts = partsOf(message)
+  const lastStep = parts.slice(parts.findLastIndex((part) => part?.type === 'step-start') + 1)
+  const calls = lastStep.filter(
+    (part) => part?.type?.startsWith('tool-') || part?.type === 'dynamic-tool'
+  )
+  if (calls.length === 0 || calls.some((part) => part?.state !== 'output-error')) return null
+  return calls[0]?.errorText ?? null
+}
+
+/** The error a turn ended on, or null. ai@7 also calls onError for a failed tool call (invalid
+ *  input, a throwing execute): that text is already the tool part's errorText and the model reads it
+ *  and goes on, so it only counts when the turn ended there. The FIRST remaining one wins: the
+ *  propagation chain re-reports the same failure wrapped in a plain Error, and the first carries the
+ *  provider code / HTTP body. */
+export function streamErrorOf(
+  message: MailAgentUIMessage,
+  texts: readonly string[] | undefined
+): string | null {
+  const toolErrors = new Set(partsOf(message).map((part) => part?.errorText))
+  return (
+    texts?.find((text) => text.trim() !== '' && !toolErrors.has(text)) ??
+    unrecoveredToolError(message)
+  )
 }
 
 /** Cap for ai_chat_messages.error_message (formatStreamError is already ~400-char bounded; this
@@ -651,7 +683,7 @@ export function makePersistOnFinish(
     const outcome = classifyTurnOutcome(
       responseMessage as MailAgentUIMessage,
       finishReason,
-      run.streamErrorText
+      streamErrorOf(responseMessage as MailAgentUIMessage, run.streamErrorTexts)
     )
     let finalResponseMessage = appendLengthTruncationWarning(
       responseMessage as MailAgentUIMessage,

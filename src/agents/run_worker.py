@@ -752,7 +752,11 @@ class AgentRunWorker:
             if matter is None:
                 return
             payload = {
-                "link": {"type": "matter", "publicId": matter["public_id"]},
+                "link": {
+                    "type": "matter",
+                    "publicId": matter["public_id"],
+                    "itemId": int(dispatch["item_id"]),
+                },
                 "dispatch_id": dispatch_id,
                 "end_class": end_class,
                 "error_code": code,

@@ -164,6 +164,9 @@ def test_the_delivery_keeps_the_task_open_and_hides_the_body_from_the_proposal(w
     assert item == [{"status": "open", "description": "周三下午碰面", "owner_kind": "user"}]
     stored = _query(world, "SELECT original_proposal_json AS p FROM matter_update")[0]["p"]
     assert BODY not in stored
+    update = world.runs.get_update_detail("MAT-0001", result["update_id"])["update"]
+    assert update["outcome"]["reply_drafted"] is True
+    assert [d["reason"] for d in update["outcome"]["dropped"]] == ["reply_not_sent_yet"]
     title = _query(world, "SELECT title FROM notification ORDER BY rowid DESC LIMIT 1")[0]["title"]
     assert "回信写好了" in title
 

@@ -273,7 +273,7 @@ function useNotificationClickNavigation(): void {
         return
       }
       if (link.type === 'matter') {
-        useMatterNavigation.getState().open(link.publicId)
+        useMatterNavigation.getState().open(link.publicId, { itemId: link.itemId })
         void navigate({ to: '/matters' })
         return
       }

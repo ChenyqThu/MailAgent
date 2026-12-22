@@ -10,6 +10,7 @@ import { AppWindow, Briefcase, MessagesSquare, Search, Sparkles, X } from 'lucid
 import { useTranslation } from 'react-i18next'
 
 import type { SearchItem, SearchKind } from '@shared/api/types/search'
+import { ListChecksIcon } from '@shared/components/icons'
 import {
   AI_TAB_ANCHOR_IDS,
   scrollToAnchorWhenReady
@@ -102,6 +103,11 @@ interface FixedRow {
   key: string
   item: SearchItem
   date?: string
+}
+
+/** 没有预览的「最近打开」只有这三种：对话、任务，以及还不知道编号的事项。 */
+function plainKind({ entry: { kind } }: RecentRow): 'chat' | 'task' | 'matter' {
+  return kind === 'chat' || kind === 'task' ? kind : 'matter'
 }
 
 export function SearchSurface({
@@ -642,8 +648,9 @@ export function SearchSurface({
   }
 
   const recentRow = (row: RecentRow): React.ReactElement => {
-    const Icon = row.entry.kind === 'chat' ? MessagesSquare : Briefcase
     const { item } = row
+    const kind = plainKind(row)
+    const Icon = kind === 'chat' ? MessagesSquare : Briefcase
     const selected = activeKey === row.key
     return item ? (
       <SearchRow
@@ -665,10 +672,12 @@ export function SearchSurface({
         className="sx-row"
         onClick={() => (selected ? openRecent(row) : rowActions.select(row.key))}
       >
-        <Icon size={15} strokeWidth={1.7} aria-hidden />
-        <span className="truncate">
-          {t(row.entry.kind === 'chat' ? 'search.kind.chat' : 'search.kind.matter')}
-        </span>
+        {kind === 'task' ? (
+          <ListChecksIcon size={15} active={false} />
+        ) : (
+          <Icon size={15} strokeWidth={1.7} aria-hidden />
+        )}
+        <span className="truncate">{t(`search.kind.${kind}`)}</span>
         <span className="t truncate">{row.entry.title}</span>
       </div>
     )
@@ -699,7 +708,7 @@ export function SearchSurface({
     : activeItem
       ? t(`search.open.${activeItem.kind}`)
       : activeRecent
-        ? t(activeRecent.entry.kind === 'chat' ? 'search.open.chat' : 'search.open.matter')
+        ? t(`search.open.${plainKind(activeRecent)}`)
         : null
 
   return (

@@ -44,4 +44,10 @@ export interface TodayApi {
   get(opts?: { tz?: string; replyLimit?: number }): Promise<TodayData>
   dismiss(internalIds: number[]): Promise<{ operationId: string }>
   undo(operationId: string): Promise<{ operationId: string }>
+  /** 「需要留意」里忽略（`dismissed: false` 是撤销）一条没做成的运行或派发。 */
+  dismissFailure(
+    source: 'run' | 'dispatch',
+    id: number,
+    dismissed: boolean
+  ): Promise<{ dismissed: boolean }>
 }

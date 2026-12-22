@@ -180,6 +180,7 @@ export function snapshotToEntry(
       steps: [...looseSteps, ...planSteps.map((ps) => plannedStepOf(ps, dto, t))],
       outputs: [],
       summary: summaryOf(dto, t),
+      ...(dto.outcome === 'awaiting_input' ? { summaryIcon: 'waiting' as const } : {}),
       startedAt: dto.started_at_ms ?? undefined,
       endedAt: dto.ended_at_ms ?? undefined,
       seq: dto.seq

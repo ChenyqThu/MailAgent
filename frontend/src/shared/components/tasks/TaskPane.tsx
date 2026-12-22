@@ -5,7 +5,7 @@ import { ArrowLeftIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
-const COLUMN_CLASS = 'mx-auto w-full max-w-[776px] px-10'
+const COLUMN_CLASS = 'mx-auto w-full max-w-[760px] px-10'
 
 /** 右边那一块的框：返回（只在单列时有）、滚动的内容、固定在底部的一行。调用方按条目给 key，换一条就回到顶上。 */
 export function TaskPane({

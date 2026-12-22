@@ -4,7 +4,7 @@
 // 「开标签顺带要做的事」全收敛在这里：
 //   - 结局 toast（dogfood 轮4 起**只剩 rejected 一支**出声；LRU 驱逐静默，见 announceTabResult）；
 //   - locked 的来源（compose 打开指向该标签 · draft 快照 dirty · 资料库文件有没保存的草稿 ·
-//     AI 对话有没发出去的字）；
+//     AI 对话有没发出去的字 · 任务有没保存的说明或没发出去的话）；
 //   - per-tab 抽屉开合的记录与恢复（useAIChatPanel.visible 是全局单例，切标签时按目标标签
 //     的 drawerOpen 恢复）。
 //
@@ -45,6 +45,7 @@ import {
   type TabKind
 } from './tab-workspace'
 import type { NavDomain } from '@shared/navigation/registry'
+import { hasTaskDraft } from './task-drafts'
 import { toastInfo } from './toast'
 
 /** 「本窗口没有标签条」—— popout 与 P5 轻窗共用的判据。本模块所有入口据此 no-op；
@@ -120,7 +121,7 @@ export function openBrowserTab(title?: string, home?: NavDomain): void {
   )
 }
 
-/** 列表里换一个看：邮件和文件走「浏览」规则（换掉没保留的那个标签），事项原位换目标。锁定 / 已开在
+/** 列表里换一个看：邮件和文件走「浏览」规则（换掉没保留的那个标签），事项和任务原位换目标。锁定 / 已开在
  *  他处 / 停在别处的分支 store 自己处理。返回是否被接受（rejected 语义同 openObjectTab）。 */
 export function replaceObjectTab(kind: DomainTabKind, targetId: number, title?: string): boolean {
   if (inert()) return true
@@ -286,6 +287,7 @@ export function getObjectTabScroll(kind: TabKind, targetId: number): number {
 // ③ 资料库文件有没保存的草稿（library-drafts 订阅驱动）。草稿本身按文件另存，关掉标签不会丢；
 //    锁住只是不让它被自动挤掉。
 // ④ AI 对话标签里有没发出去的字。发出或清空后解锁；手动关掉时字跟着进最近关闭栈，⌘⇧T 找得回。
+// ⑤ 任务有没保存的说明，或一句话框里有字（两处输入框各自在变化后重算）。字按任务另存，同 ③。
 //
 // 🔴 dogfood 轮2 删掉了第三个来源「本标签的对象在 AI 抽屉里发过消息」（会话级粘性集合，
 // 只增不减）。三条理由：
@@ -312,7 +314,8 @@ function hasUnsavedWork(tab: TabDescriptor): boolean {
   return (
     draftSnapshotDirty(tab.draft) ||
     (tab.kind === 'chat' && hasUnsentText(tab.draft)) ||
-    (tab.kind === 'file' && useLibraryDrafts.getState().drafts[tab.targetId] !== undefined)
+    (tab.kind === 'file' && useLibraryDrafts.getState().drafts[tab.targetId] !== undefined) ||
+    (tab.kind === 'task' && hasTaskDraft(tab.targetId))
   )
 }
 

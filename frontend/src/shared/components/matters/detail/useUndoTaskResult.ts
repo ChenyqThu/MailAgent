@@ -18,6 +18,11 @@ import { useToastStore } from '@shared/state/toast'
 import { refreshMatter } from '../matterMutation'
 import { toastMatterFailure } from '../matterWriteErrorText'
 
+/** 有结果可看的那份提案的编号：做完了，或交了提案等着看。没做成的没有。 */
+export function resultUpdateOf(latest: MatterItemDispatch | undefined): number | null {
+  return latest?.state === 'done' || latest?.state === 'proposed' ? latest.update_id : null
+}
+
 /** 现在能撤销的那份结果的编号，没有就是 null。 */
 export function undoableResultOf(latest: MatterItemDispatch | undefined): number | null {
   return latest?.update_undoable ? latest.update_id : null

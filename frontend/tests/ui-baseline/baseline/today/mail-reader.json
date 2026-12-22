@@ -1,0 +1,32 @@
+{
+  "今日": [
+    "button「去回复」",
+    "button「无需回复」"
+  ],
+  "今日 / 正在看的消息": [
+    "button「〈人名〉」",
+    "button「更多属性 · 3」",
+    "button「展开」",
+    "button「编辑」",
+    "button「复制」",
+    "button「更多」",
+    "button「用此建议回复」"
+  ],
+  "正在看的消息 / banner": [
+    "button「上一条 · 已经是第一条」 [不可用]",
+    "button「下一条」",
+    "button「无需回复」",
+    "button「在邮件页打开」",
+    "button「关闭」",
+    "button「回复」",
+    "button「选择回复方式」",
+    "button「翻译」",
+    "button「标为已读」",
+    "button「已标旗 · 标记完成」",
+    "button「置顶」",
+    "button「归档」",
+    "button「标记完成」",
+    "button「事项」",
+    "button「更多」"
+  ]
+}

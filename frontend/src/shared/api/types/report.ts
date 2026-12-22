@@ -576,6 +576,8 @@ export interface AgentRunHistoryItem {
   /** issue #78 — failed 行的原因原文（result_json.errorMessage：上游报错 / HTTP 状态 + 返回体）。
    *  error 只是码；老行 / 成功行为 null。 */
   errorMessage?: string | null
+  /** 用户在今日页「需要留意」里忽略这次运行的时刻（epoch 秒）。 */
+  dismissedAt?: number | null
   /** gateway 实际完成的 tool-loop step 数。 */
   steps?: number | null
   /** LLM usage（token 计数 map），result_json 有则带。 */

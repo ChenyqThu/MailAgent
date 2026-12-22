@@ -12,10 +12,10 @@ import { offerUndo } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import type { TodaySectionItem } from './todaySections'
 
-/** 从待回列表里去掉刚标成「无需回复」的邮件。线程里还有剩下的邮件时按服务端的聚合口径
+/** 从待回列表里去掉刚处理掉的邮件。线程里还有剩下的邮件时按服务端的聚合口径
  *  重算这一行（`src/today/aggregate.py`：行取最新一封，等龄和理由取最早一封）；一封不剩
  *  就去掉整行。 */
-function withoutDismissed(
+export function withoutDismissed(
   reply: readonly TodayReplyItem[],
   dismissed: readonly number[]
 ): TodayReplyItem[] {
@@ -50,7 +50,7 @@ export function replyThreadIds(item: TodaySectionItem): number[] {
   return item.reply?.internalIds ?? (item.link.kind === 'mail' ? [item.link.internalId] : [])
 }
 
-/** 「无需回复」：乐观移除，成功后可撤销。行菜单和今日页的 E 键共用。 */
+/** 「无需回复」：乐观移除，成功后可撤销。 */
 export function useReplyDismiss(): UseMutationResult<
   { operationId: string },
   Error,

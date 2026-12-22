@@ -209,10 +209,11 @@ def test_run_log_rows_project_with_kind_and_iso_times(client, runs_env):
     # 形状对齐 async_jobs 那条道, 差集两个方向都钉死:
     # ① run_log 专属字段; ② auto-whitelist 两键**有意不在** run_log 行上 ——
     #    台账写入方不走 gateway, 没有这个概念, 恒 null 的字段不进契约。
+    #    dismissedAt 同理: 今日页「需要留意」只能忽略 async_jobs 的运行。
     _enqueue(runs_env.repo, "agent_run", "reader", status="succeeded")
     reference = _get(client, agentId="reader")["data"][0]
     assert set(reference) - set(item) == {
-        "autoWhitelistedWrites", "autoWhitelistedBreakdown",
+        "autoWhitelistedWrites", "autoWhitelistedBreakdown", "dismissedAt",
     }
     assert set(item) - set(reference) == {
         "kind", "runLogId", "triggerDetail", "model", "reportId", "progressEmailId",

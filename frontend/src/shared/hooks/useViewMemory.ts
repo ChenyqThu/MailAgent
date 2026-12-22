@@ -21,7 +21,7 @@ interface Memory {
 
 const memories = new Map<string, Memory>()
 
-type ScrollKind = Exclude<DomainTabKind, 'chat'>
+type ScrollKind = Exclude<DomainTabKind, 'chat' | 'task'>
 
 const SCROLL_KINDS = { email: true, matter: true, file: true } satisfies Record<ScrollKind, true>
 

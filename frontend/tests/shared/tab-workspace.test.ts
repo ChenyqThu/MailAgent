@@ -147,10 +147,22 @@ async function reboot(raw: string | null): Promise<typeof import('@shared/state/
 }
 
 describe('标签种类 ↔ 主菜单', () => {
-  test('有标签的正好是邮件、事项、AI 对话、资料库', () => {
+  test('有标签的正好是邮件、事项、任务、AI 对话、资料库', () => {
     const all = Object.keys(NAV_DOMAINS) as NavDomain[]
-    expect(all.filter(isTabbedDomain).sort()).toEqual(['chats', 'library', 'mail', 'matters'])
-    expect(Object.values(TAB_KIND_DOMAIN).sort()).toEqual(['chats', 'library', 'mail', 'matters'])
+    expect(all.filter(isTabbedDomain).sort()).toEqual([
+      'chats',
+      'library',
+      'mail',
+      'matters',
+      'tasks'
+    ])
+    expect(Object.values(TAB_KIND_DOMAIN).sort()).toEqual([
+      'chats',
+      'library',
+      'mail',
+      'matters',
+      'tasks'
+    ])
   })
 })
 

@@ -22,7 +22,7 @@ import type { AgentRunHistoryItem, AgentRunState } from '@shared/api/types'
 import type { MatterItemDispatch, MatterItemDispatchState } from '@shared/api/types/matter'
 import { BUILTIN_EXECUTOR } from '@shared/components/matters/detail/executors'
 import { matterTitle } from '@shared/lib/matterTitle'
-import { runErrorText } from '@shared/lib/runErrorText'
+import { runErrorDetails, runErrorText } from '@shared/lib/runErrorText'
 
 /** 纯函数只要 key + 插值；不引 i18next 的 TFunction 类型（同 `matterDayGroups`）。 */
 export type Translate = (key: string, options?: Record<string, unknown>) => string
@@ -204,14 +204,41 @@ const TRIGGER_LABEL_KEY: Readonly<Record<string, string>> = {
 
 export interface TodayBuildContext {
   t: TFunction
-  /** agentId → 显示名。缺席回落 agentId（run 投影本身不带 agent 标题）。 */
-  agentTitles: ReadonlyMap<string, string>
+  /** 现有智能体的 id → 显示名（run 投影本身不带 agent 标题）。null = 智能体列表没读到。 */
+  agentTitles: ReadonlyMap<string, string> | null
   /** ISO → 本地时间串。locale 相关，注入进来让本模块保持纯（也让测试可断言）。 */
   formatDateTime: (iso: string) => string
 }
 
-/** run 的 triage 说明 = 触发方式（+ 触发时刻）。 */
+/** 没做成的运行还要不要留意：忽略过的、智能体已经删掉的、同一个智能体后来又跑过的都不用。 */
+function needsAttention(
+  run: AgentRunHistoryItem,
+  latestJobId: ReadonlyMap<string, number>,
+  ctx: TodayBuildContext
+): boolean {
+  return (
+    run.dismissedAt == null &&
+    ctx.agentTitles?.has(run.agentId) !== false &&
+    latestJobId.get(run.agentId) === run.jobId
+  )
+}
+
+/** 每个智能体最近一次运行。跳过的那次没有执行，不算。 */
+function latestJobIds(runs: readonly AgentRunHistoryItem[]): Map<string, number> {
+  const latest = new Map<string, number>()
+  for (const { agentId, jobId, state } of runs) {
+    if (state !== 'skipped') latest.set(agentId, Math.max(jobId, latest.get(agentId) ?? 0))
+  }
+  return latest
+}
+
+/** run 的 triage 说明：没做成的写原因，其余写触发方式（+ 触发时刻）。 */
 function runTriageLogic(run: AgentRunHistoryItem, ctx: TodayBuildContext): string {
+  if (run.state === 'failed') {
+    return run.error
+      ? ctx.t('today.triage.dispatchFailed', { reason: runErrorText(run.error, ctx.t) })
+      : ''
+  }
   const kind = run.triggerKind
   if (kind == null || kind.length === 0) return ''
   const labelKey = TRIGGER_LABEL_KEY[kind]
@@ -225,22 +252,27 @@ function runTriageLogic(run: AgentRunHistoryItem, ctx: TodayBuildContext): strin
     : ctx.t('today.triage.runTriggerAt', { trigger, at })
 }
 
+/** 悬停看的原文：没做成的是错误码和原因，认不出的触发方式是它的内部名。 */
+function runTriageDetail(run: AgentRunHistoryItem): { triageDetail?: string } {
+  if (run.state === 'failed') return { triageDetail: runErrorDetails(run) }
+  const kind = run.triggerKind
+  return kind && TRIGGER_LABEL_KEY[kind] === undefined ? { triageDetail: kind } : {}
+}
+
 function buildRunItems(
   runs: readonly AgentRunHistoryItem[],
   ctx: TodayBuildContext
 ): TodayRunItem[] {
-  return runs.map((run) => ({
+  const latest = latestJobIds(runs)
+  const shown = runs.filter((run) => run.state !== 'failed' || needsAttention(run, latest, ctx))
+  return shown.map((run) => ({
     id: `run:${run.jobId}`,
     source: 'run' as const,
     state: run.state,
     // 标题读 agent 名；投影里没有 agent 标题（那是单条端点才有的 `agentTitle`）。
-    title: ctx.agentTitles.get(run.agentId) ?? run.agentId,
+    title: ctx.agentTitles?.get(run.agentId) ?? run.agentId,
     triageLogic: runTriageLogic(run, ctx),
-    ...(run.triggerKind != null &&
-    run.triggerKind.length > 0 &&
-    TRIGGER_LABEL_KEY[run.triggerKind] === undefined
-      ? { triageDetail: run.triggerKind }
-      : {}),
+    ...runTriageDetail(run),
     at: epochToMs(run.finishedAt ?? run.createdAt),
     agentId: run.agentId,
     link: { jobId: run.jobId, sessionId: run.sessionId ?? null }
@@ -282,6 +314,8 @@ function buildDispatchItems(
     // 跨事项读面才带 `matter_public_id`（逐事项那条不带）。拿不到 = 这一行点开去不了
     // 事项页 —— 渲染一条按了没反应的行比不渲染更糟。
     if (publicId == null || publicId.length === 0) continue
+    // 用户忽略过这次没做成的派发；重新派发时服务端会清掉 error。
+    if (dispatch.error?.dismissed_at != null) continue
     const matterName = matterTitle(
       dispatch.matter_title ?? publicId,
       dispatch.matter_builtin,

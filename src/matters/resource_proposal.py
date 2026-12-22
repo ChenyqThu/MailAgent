@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlparse
+from uuid import UUID
 
 from loguru import logger
 
@@ -33,6 +34,7 @@ from .resource_identity import (
     MSTEAMS_IDENTITY_KINDS,
     TEAMS_PROVIDER,
     MatterError,
+    email_resource_key,
     normalize_resource_key,
     parse_library_resource_key,
 )
@@ -75,6 +77,12 @@ _PROVIDER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 #: token，id 不含空白与控制字符 —— 挡住把整段自然语言当 key 塞进来。
 _CONNECTOR_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}:[^\s\x00-\x1f]{1,256}$")
 
+#: 模型常把读取工具返回的编号原样抄过来，这两种单看写法就认得出指的是哪份资料。
+_BARE_NOTION_ID_RE = re.compile(
+    r"^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$", re.IGNORECASE
+)
+_BARE_TEAMS_CONVERSATION_RE = re.compile(r"^\d+:[^\s/@]+@[^\s/@]+$")
+
 _HTTP_SCHEMES = frozenset({"http", "https"})
 
 #: drop 原因字面量（``_validate_changes`` 的 dropped 明细 / accept 侧 warning 都用它）。
@@ -103,6 +111,32 @@ def new_resource_spec(change: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
     """
     spec = change.get("resource")
     return spec if isinstance(spec, Mapping) else None
+
+
+def canonical_new_resource_spec(
+    spec: Mapping[str, Any], *, find_email: Callable[[str], Optional[int]]
+) -> Mapping[str, Any]:
+    """把认得出的裸编号写成规范写法；认不出的原样返回，由 ``normalize_new_resource`` 拒绝。
+
+    只在交付时用。``find_email(message_id)`` 返回本机那封邮件的 internal_id，没有就是 None。
+    """
+    provider = str(spec.get("provider") or "").strip().lower()
+    kind = str(spec.get("kind") or "").strip()
+    key = str(spec.get("external_key") or "").strip()
+    if provider == EMAIL_PROVIDER and kind == "email" and "@" in key:
+        internal_id = find_email(key)
+        if internal_id is not None:
+            return {**spec, "external_key": email_resource_key(internal_id)}
+    elif provider == "notion" and kind == "doc" and _BARE_NOTION_ID_RE.match(key):
+        # Notion 接口给的编号带连字符；写成一种，同一页才不会存成两份资料。
+        return {**spec, "external_key": f"page:{UUID(key)}"}
+    elif (
+        provider in ("teams", TEAMS_PROVIDER)
+        and kind == "thread"
+        and _BARE_TEAMS_CONVERSATION_RE.match(key)
+    ):
+        return {**spec, "provider": TEAMS_PROVIDER, "external_key": f"conv:{key}"}
+    return spec
 
 
 def connected_connector_ids(settings: Any) -> tuple[str, ...]:
