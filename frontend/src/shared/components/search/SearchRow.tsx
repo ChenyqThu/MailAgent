@@ -1,5 +1,6 @@
 // 搜索结果的一行。时间线、最佳匹配、意思相近、AI 依据、最近打开都用它。
 
+import { memo } from 'react'
 import { Briefcase, ChevronRight, FileText, Mail, MessageSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -62,33 +63,40 @@ function sideOf(item: SearchItem): SearchSegment[] {
   return item.snippet
 }
 
+/** 行上的动作。所有行共用同一份，滚动和移动选中时没变的行才不用重画。 */
+export interface SearchRowActions {
+  select(rowKey: string): void
+  open(item: SearchItem): void
+  toggleThread(rowKey: string, item: SearchItem): void
+  openMail(internalId: number, mailbox: string | null): void
+}
+
 export interface SearchRowProps {
   id: string
+  rowKey: string
   item: SearchItem
   date?: string
   /** 已在最佳匹配里出现过，时间线里变淡，只为占住日期位置。 */
   repeat?: boolean
   selected: boolean
   expanded: boolean
-  position?: { index: number; total: number }
-  onSelect(): void
-  onOpen(): void
-  onToggleThread(): void
-  onOpenMail(internalId: number): void
+  /** 从 1 开始，第几行、共几行，给读屏软件用。 */
+  position?: number
+  total?: number
+  actions: SearchRowActions
 }
 
-export function SearchRow({
+export const SearchRow = memo(function SearchRow({
   id,
+  rowKey,
   item,
   date,
   repeat = false,
   selected,
   expanded,
   position,
-  onSelect,
-  onOpen,
-  onToggleThread,
-  onOpenMail
+  total,
+  actions
 }: SearchRowProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const mail = item.kind === 'mail' ? item : null
@@ -101,10 +109,10 @@ export function SearchRow({
         id={id}
         role="option"
         aria-selected={selected}
-        aria-setsize={position?.total}
-        aria-posinset={position && position.index + 1}
+        aria-setsize={total}
+        aria-posinset={position}
         className="sx-row"
-        onClick={selected ? onOpen : onSelect}
+        onClick={() => (selected ? actions.open(item) : actions.select(rowKey))}
       >
         <KindIcon kind={item.kind} name={item.who} />
         <span className={cn('truncate', item.who_hit && item.kind !== 'person' && 'text-ink-fg')}>
@@ -128,7 +136,7 @@ export function SearchRow({
               aria-label={t('search.expandThread', { n: threadCount })}
               onClick={(e) => {
                 e.stopPropagation()
-                onToggleThread()
+                actions.toggleThread(rowKey, item)
               }}
               className="inline-flex shrink-0 items-center rounded px-1 text-micro tabular-nums hover:bg-ink-fg/[0.1]"
             >
@@ -157,7 +165,7 @@ export function SearchRow({
                 key={one.internal_id}
                 type="button"
                 tabIndex={-1}
-                onClick={() => onOpenMail(one.internal_id)}
+                onClick={() => actions.openMail(one.internal_id, mail?.ref.mailbox ?? null)}
                 className="sx-row !h-8"
               >
                 <span />
@@ -173,4 +181,4 @@ export function SearchRow({
       )}
     </div>
   )
-}
+})

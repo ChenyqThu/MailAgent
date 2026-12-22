@@ -1,7 +1,7 @@
 // 右栏预览。标题、来源、日期来自结果本身，立刻显示；正文另取，切换选中项时稍等一下再请求，
 // 按住方向键不会发出一串请求。
 
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { Check, Paperclip } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -335,7 +335,7 @@ function PersonMeta({ item, ready }: { item: SearchPersonItem; ready: boolean })
     .join(' · ')
 }
 
-export function SearchPreview({
+export const SearchPreview = memo(function SearchPreview({
   item,
   terms,
   actions
@@ -399,4 +399,4 @@ export function SearchPreview({
       </div>
     </article>
   )
-}
+})

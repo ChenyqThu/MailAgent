@@ -43,11 +43,14 @@ vi.mock('@shared/components/teams/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useTeamsEnabled: () => true
 }))
-vi.mock('@tanstack/react-router', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useNavigate: () => h.navigate,
-  useRouter: () => ({ history: { push: vi.fn() } })
-}))
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const router = { history: { push: vi.fn() } }
+  return {
+    ...(await importOriginal<object>()),
+    useNavigate: () => h.navigate,
+    useRouter: () => router
+  }
+})
 
 import i18n from '../../../src/shared/i18n'
 import { SearchSurface } from '../../../src/shared/components/search/SearchSurface'
@@ -234,6 +237,59 @@ describe('上万条（U3、U4）', () => {
     const retry = (await screen.findAllByText('这几条没加载出来，点这里重试'))[0]
     fireEvent.click(retry)
     await waitFor(() => expect(active()?.textContent).toContain('周报 901'))
+  })
+})
+
+describe('只重画变了的行', () => {
+  /** 行每画一次就读一次 who_hit，别处不读；who 只有行和预览会读。 */
+  function watched(count: number): { drawn: number[]; read: number[] } {
+    const drawn: number[] = []
+    const read: number[] = []
+    const items = manyMails(1, count).map((item) => {
+      const id = item.ref.internal_id
+      const { who } = item
+      return Object.defineProperties(item, {
+        who_hit: { enumerable: true, get: () => (drawn.push(id), false) },
+        who: { enumerable: true, get: () => (read.push(id), who) }
+      })
+    })
+    data = { items }
+    return { drawn, read }
+  }
+
+  test('方向键和点击只重画旧选中行和新选中行', async () => {
+    const { drawn } = watched(20)
+    mount()
+    type('周报')
+    await waitFor(() => expect(rows()).toHaveLength(20))
+    await waitFor(() => expect(h.emailBody).toHaveBeenCalled())
+    drawn.length = 0
+    press('ArrowDown')
+    expect(active()?.textContent).toContain('周报 2')
+    expect([...drawn].sort()).toEqual([1, 2])
+
+    await pause(200)
+    drawn.length = 0
+    fireEvent.click(rows()[4])
+    expect([...drawn].sort()).toEqual([2, 5])
+  })
+
+  test('滚动时只画新露出来的行，已有的行和预览不动', async () => {
+    const { drawn, read } = watched(50)
+    mount()
+    type('周报')
+    await waitFor(() => expect(rows().length).toBeGreaterThan(20))
+    await waitFor(() => expect(h.emailBody).toHaveBeenCalled())
+    await pause(50)
+    const shown = rows().length
+    drawn.length = 0
+    read.length = 0
+    const list = mainList().parentElement!
+    list.scrollTop = 200
+    fireEvent.scroll(list)
+    expect(rows().length).toBeGreaterThan(shown)
+    expect(Math.min(...drawn)).toBe(shown + 1)
+    expect(Math.min(...read)).toBe(shown + 1)
   })
 })
 

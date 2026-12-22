@@ -1,5 +1,6 @@
 // 时间线右侧的月份刻度：长度是条数，间距是时间，点一下跳到那个月。
 
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -11,7 +12,7 @@ import { monthLabel } from './searchText'
 const barWidth = (count: number, peak: number): number =>
   count === 0 ? 0 : 4 + (count / peak) * 18
 
-export function SearchRail({
+export const SearchRail = memo(function SearchRail({
   ticks,
   now,
   onJump
@@ -53,4 +54,4 @@ export function SearchRail({
       })}
     </nav>
   )
-}
+})

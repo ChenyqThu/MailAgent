@@ -41,7 +41,7 @@ import {
   visibleRows
 } from './searchLayout'
 import { SearchPreview } from './SearchPreview'
-import { SearchRow } from './SearchRow'
+import { SearchRow, type SearchRowActions } from './SearchRow'
 import {
   conditionLabel,
   currentMonth,
@@ -79,6 +79,7 @@ const SIMILAR_ASIDE_COUNT = 3
 const REVEAL_TOP = 40
 const REVEAL_BOTTOM = 8
 const NO_IDS: readonly number[] = []
+const NO_TERMS: readonly string[] = []
 
 const KINDS: readonly SearchKind[] = ['mail', 'teams', 'matter', 'file', 'person']
 const isKind = (view: SearchView): view is SearchKind => (KINDS as readonly string[]).includes(view)
@@ -228,11 +229,12 @@ export function SearchSurface({
 
   const best = showTimeline && head.params.kind === 'all' ? head.best : []
   const bestIds = new Set(best.map((item) => item.id))
-  const cited = searching && view === 'ai' && ai.status === 'done' ? ai.hits : null
+  const hits = searching && view === 'ai' && ai.status === 'done' ? ai.hits : null
+  const cited = useMemo(() => (hits ?? []).map(mailItemOf), [hits])
   const fixed: FixedRow[] = [
     ...best.map((item) => ({ key: `b:${item.id}`, item })),
     ...(showSimilar ? similar.map((item) => ({ key: `s:${item.id}`, item })) : []),
-    ...(cited ?? []).map((hit) => ({ key: `a:${hit.internal_id}`, item: mailItemOf(hit) }))
+    ...cited.map((item) => ({ key: `a:${item.ref.internal_id}`, item }))
   ].map((row) => ({ ...row, date: row.item.date ? fullDay(row.item.date, lang) : undefined }))
 
   // ── 时间线 ───────────────────────────────────────
@@ -420,20 +422,23 @@ export function SearchSurface({
     }
     setNow(monthAt(blocks, top + ROW_HEIGHT))
   }
-  const jump = (month: string): void => {
-    const list = listRef.current
-    const block = blocks.find((b) => b.month === month)
-    if (!list || !block) return
-    const before = list.scrollTop
-    list.scrollTop = (timelineRef.current?.offsetTop ?? 0) + block.top
-    jumped.current = list.scrollTop !== before
-    // 不等滚动事件：目标月份的行这一次就渲染、就去加载。
-    measure()
-    setNow(month)
-    setLanded((prev) => ({ month, n: (prev?.n ?? 0) + 1 }))
-    setPicked(`t:${block.start}`)
-    focusInput()
-  }
+  const jump = useCallback(
+    (month: string): void => {
+      const list = listRef.current
+      const block = blocks.find((b) => b.month === month)
+      if (!list || !block) return
+      const before = list.scrollTop
+      list.scrollTop = (timelineRef.current?.offsetTop ?? 0) + block.top
+      jumped.current = list.scrollTop !== before
+      // 不等滚动事件：目标月份的行这一次就渲染、就去加载。
+      measure()
+      setNow(month)
+      setLanded((prev) => ({ month, n: (prev?.n ?? 0) + 1 }))
+      setPicked(`t:${block.start}`)
+      focusInput()
+    },
+    [blocks, measure, focusInput]
+  )
 
   // ── 类型标签 ─────────────────────────────────────
   const counts = head?.counts
@@ -535,14 +540,25 @@ export function SearchSurface({
     )
   }
 
-  const toggleThread = (key: string, item: SearchItem): void => {
-    const rows = item.kind === 'mail' ? (item.thread?.length ?? 0) : 0
-    setExpanded((prev) => {
-      const next = new Map(prev)
-      if (!next.delete(key)) next.set(key, rows * THREAD_ROW_HEIGHT)
-      return next
-    })
-  }
+  const rowActions = useMemo(
+    (): SearchRowActions => ({
+      select(key) {
+        setPicked(key)
+        focusInput()
+      },
+      open: actions.open,
+      toggleThread(key, item) {
+        const rows = item.kind === 'mail' ? (item.thread?.length ?? 0) : 0
+        setExpanded((prev) => {
+          const next = new Map(prev)
+          if (!next.delete(key)) next.set(key, rows * THREAD_ROW_HEIGHT)
+          return next
+        })
+      },
+      openMail: actions.openMail
+    }),
+    [actions, focusInput]
+  )
 
   const resultRow = (
     key: string,
@@ -553,19 +569,15 @@ export function SearchSurface({
     <SearchRow
       key={key}
       id={optionId(key)}
+      rowKey={key}
       item={item}
       date={date}
       repeat={repeat}
       selected={activeKey === key}
       expanded={expanded.has(key)}
-      position={{ index: positionOf(key), total: count }}
-      onSelect={() => {
-        setPicked(key)
-        focusInput()
-      }}
-      onOpen={() => actions.open(item)}
-      onToggleThread={() => toggleThread(key, item)}
-      onOpenMail={(id) => actions.openMail(id, item.kind === 'mail' ? item.ref.mailbox : null)}
+      position={positionOf(key) + 1}
+      total={count}
+      actions={rowActions}
     />
   )
 
@@ -633,25 +645,16 @@ export function SearchSurface({
     const Icon = row.entry.kind === 'chat' ? MessagesSquare : Briefcase
     const { item } = row
     const selected = activeKey === row.key
-    const select = (): void => {
-      if (selected) openRecent(row)
-      else {
-        setPicked(row.key)
-        focusInput()
-      }
-    }
     return item ? (
       <SearchRow
         key={row.key}
         id={optionId(row.key)}
+        rowKey={row.key}
         item={item}
         date={item.date ? fullDay(item.date, lang) : undefined}
         selected={selected}
         expanded={false}
-        onSelect={select}
-        onOpen={select}
-        onToggleThread={() => {}}
-        onOpenMail={() => {}}
+        actions={{ ...rowActions, open: () => openRecent(row) }}
       />
     ) : (
       <div
@@ -660,7 +663,7 @@ export function SearchSurface({
         role="option"
         aria-selected={selected}
         className="sx-row"
-        onClick={select}
+        onClick={() => (selected ? openRecent(row) : rowActions.select(row.key))}
       >
         <Icon size={15} strokeWidth={1.7} aria-hidden />
         <span className="truncate">
@@ -673,7 +676,7 @@ export function SearchSurface({
 
   const failed = searching && head && view !== 'ai' ? head.failed : []
   const warnings = searching && head && settled && view !== 'ai' ? head.query.warnings : []
-  const ticks = showTimeline && headMonths ? railTicks(headMonths, currentMonth()) : []
+  const ticks = useMemo(() => railTicks(headMonths ?? [], currentMonth()), [headMonths])
   const fixedTitle =
     view === 'ai'
       ? t('search.section.cited')
@@ -991,7 +994,7 @@ export function SearchSurface({
               <SearchPreview
                 key={activeItem.id}
                 item={activeItem}
-                terms={head?.query.terms ?? []}
+                terms={head?.query.terms ?? NO_TERMS}
                 actions={actions}
               />
             ) : (
