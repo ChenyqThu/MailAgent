@@ -1,6 +1,6 @@
 // Compose 表头的「发件人」只读 chip。
 //
-// 与 To/Cc/Bcc 的 chip 同一套材质与头像（`.recipient-chip` + RecipientAvatar），
+// 与 To/Cc/Bcc 的 chip 同一套外观与头像（ui/Chip + RecipientAvatar），只是不能点、不能移除。
 // 名字口径也同一条：通讯录 display_name / formal_name（`is_self` 那条记录本身在库，
 // resolve 不过滤 self）。解析不出名字就显示地址，不臆造。
 //
@@ -8,6 +8,8 @@
 // 只显示一个中文名而看不到实际地址会让人不确定用的是哪个邮箱。
 
 import { useMemo } from 'react'
+
+import { Chip } from '@shared/components/ui/Chip'
 
 import { RecipientAvatar } from './recipient-avatar'
 import { useRecipientDirectoryNames } from './useRecipientDirectory'
@@ -25,16 +27,19 @@ export function SenderChip({ email, fallbackLabel }: Props): React.ReactElement 
   const name = email ? (directoryNames.get(email.trim().toLowerCase()) ?? '') : ''
 
   if (!email) {
-    return <span className="recipient-chip">{fallbackLabel}</span>
+    return <Chip>{fallbackLabel}</Chip>
   }
 
   return (
     <>
-      <span className="recipient-chip" title={name ? `${name} <${email}>` : email}>
-        <RecipientAvatar name={name} email={email} size={18} />
-        <span className="max-w-[220px] truncate">{name || email}</span>
-      </span>
-      {name && <span className="min-w-0 truncate font-mono text-micro text-ink-fg-3">{email}</span>}
+      <Chip
+        leading={<RecipientAvatar name={name} email={email} size={16} />}
+        title={name ? `${name} <${email}>` : email}
+        className="max-w-[280px] shrink-0"
+      >
+        {name || email}
+      </Chip>
+      {name && <span className="min-w-0 truncate text-aux text-ink-fg-2">{email}</span>}
     </>
   )
 }

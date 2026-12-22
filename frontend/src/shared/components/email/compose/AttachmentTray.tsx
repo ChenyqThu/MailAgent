@@ -1,4 +1,4 @@
-// AttachmentTray — compose 附件区: 汇总行 + 缩略图卡片 grid + 空态 dropzone。
+// AttachmentTray — compose 附件区: 汇总行 + 附件格子。
 // 纯展示组件 (T3 lane) — 不接线 ComposePanel、不碰上传逻辑本身 (T5 接线时把现有
 // `attachList` 状态 (ComposePanel.tsx `ComposeAttachmentChip`) 映射成 AttachmentTrayItem)。
 //
@@ -6,9 +6,8 @@
 // staged {stage_id} / 库内 {attachment_id} 走哪条 payload refs 的字段 (stageId/
 // attachmentId) 是上传管线内部关心的, 纯展示层不需要, 故未带入; T5 映射时按需附加。
 //
-// 设计参考: docs/plans/compose-optimization-2026-07/design/attachments.jsx +
-// design/compose.css `.att-*` 段。生产版: 类名用 Tailwind + v3 token (--r-ctl/--r-card),
-// 图标换用项目既有 lucide-react 体系 (design demo 手写 SVG 集不引入)。
+// 格子的样子（类型图标、类型名称、两行文字）和邮件详情的附件条一致，图标和类型名称共用
+// ../attachmentPreview。
 //
 // i18n: T3 落地时缺口已由 T5 接线补齐 — 文案走 `compose.attachTray.*` (summary/add/
 // uploading/uploadFailed/…) + 复用既有 `compose.attachmentRemove`,
@@ -16,22 +15,15 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  ChevronRight,
-  File as FileIcon,
-  FileArchive,
-  FileCode,
-  FileSpreadsheet,
-  FileText,
-  Image as ImageIcon,
-  Paperclip,
-  Plus,
-  X
-} from 'lucide-react'
 
+import type { AttachmentMeta } from '@shared/api/types'
+import { CircleAlert, PaperclipIcon, PlusIcon, TriangleAlert, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { cn } from '@shared/lib/cn'
 import { formatFileSize } from '@shared/format'
 
+import { attachmentTypeLabel, pickIconTone } from '../attachmentPreview'
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB } from './attachmentLimits'
 
 /** 附件类型分桶 — 按扩展名判定, 参考 design/attachments.jsx `kindFromName`。 */
@@ -70,14 +62,13 @@ export interface AttachmentTrayProps {
   className?: string
 }
 
-/** grid 卡片最小列宽 (auto-fill 轨道下限)。 */
-const ATTACHMENT_CARD_MIN_WIDTH = 148
-/** grid 行列间距 (Tailwind gap-2.5)。 */
-const ATTACHMENT_GRID_GAP = 10
-/** 单卡高度: 78px 缩略区 + 文件名行 + 大小行 + 1px 上下描边 ≈ 131px。
- *  只用于算展开态的高度上限, 与真实渲染差几 px 不影响"限高+内部滚动"的语义。 */
-const ATTACHMENT_CARD_HEIGHT = 131
-/** 展开态 grid 高度上限 = 两行卡片 + 一个行间距; 超出由 grid 自己内部滚动,
+/** 格子宽度。 */
+const ATTACHMENT_CARD_WIDTH = 208
+/** grid 行列间距 (Tailwind gap-2)。 */
+const ATTACHMENT_GRID_GAP = 8
+/** 格子高度: 上下内边距 20 + 两行文字 40。只用于算展开态的高度上限。 */
+const ATTACHMENT_CARD_HEIGHT = 60
+/** 展开态 grid 高度上限 = 两行格子 + 一个行间距; 超出由 grid 自己内部滚动,
  *  附件再多也不会把正文/引用挤出可视区。 */
 const ATTACHMENT_GRID_MAX_HEIGHT = ATTACHMENT_CARD_HEIGHT * 2 + ATTACHMENT_GRID_GAP
 /** 附件数 ≤ 此值默认展开 (1-2 个只占一行, 直接看到缩略图比数字摘要有用);
@@ -86,22 +77,8 @@ const AUTO_EXPAND_MAX_ITEMS = 2
 /** 用量到上限的这个比例就提醒。 */
 const WARN_USAGE = 0.8
 
-/** 图标 + 角标色元数据。色值暂沿用 design KIND_META 的 hex —— TODO: token 化
- *  (design/compose-handoff.md §7: 「附件角标色 KIND_META 是例外, 可后续 token 化」)。 */
-/* eslint-disable mailagent/no-raw-hex -- KIND_META 角标色是契约 D4 明示的暂存例外 (附件类型内容色, 非 theme token), 待后续 token 化。 */
-const KIND_META: Record<AttachmentKind, { Icon: typeof FileText; color: string }> = {
-  pdf: { Icon: FileText, color: '#E5654B' },
-  sheet: { Icon: FileSpreadsheet, color: '#5DBA8C' },
-  doc: { Icon: FileText, color: '#4A78E5' },
-  zip: { Icon: FileArchive, color: '#E59B4A' },
-  image: { Icon: ImageIcon, color: '#9C7AE0' },
-  text: { Icon: FileCode, color: '#7A8090' },
-  file: { Icon: FileIcon, color: '#7A8090' }
-}
-/* eslint-enable mailagent/no-raw-hex */
-
 /** 按扩展名判定附件类型桶 — 逐字对齐 design/attachments.jsx `kindFromName`。 */
-// eslint-disable-next-line react-refresh/only-export-components -- 附件类型判定纯函数与展示组件同源 (ComposePanel 接线复用: staged 图片 previewUrl 判定), 拆文件反而割裂 KIND_META 语义。
+// eslint-disable-next-line react-refresh/only-export-components -- 附件类型判定纯函数与展示组件同源 (ComposePanel 接线复用: staged 图片 previewUrl 判定)。
 export function kindFromName(name: string): AttachmentKind {
   const ext = (name.split('.').pop() ?? '').toLowerCase()
   if (ext === 'pdf') return 'pdf'
@@ -111,11 +88,6 @@ export function kindFromName(name: string): AttachmentKind {
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'bmp'].includes(ext)) return 'image'
   if (['txt', 'md', 'log', 'json'].includes(ext)) return 'text'
   return 'file'
-}
-
-/** 扩展名角标文案 — 大写、截取前 4 位 (对齐 design `extLabel`)。 */
-function extLabel(name: string): string {
-  return (name.split('.').pop() ?? '').toUpperCase().slice(0, 4)
 }
 
 function AttachCard({
@@ -129,107 +101,93 @@ function AttachCard({
 }): React.ReactElement {
   const { t } = useTranslation()
   const kind = kindFromName(item.filename)
-  const meta = KIND_META[kind]
-  const Icon = meta.Icon
+  const file = { filename: item.filename, content_type: null }
+  // 只按文件名和类型选图标，用不到其余字段。
+  const { Icon, text: iconTone } = pickIconTone(file as AttachmentMeta)
   const uploading = item.status === 'uploading'
   const pct = uploading ? (item.progress ?? null) : null
 
   return (
     <div
-      className={cn(
-        'group relative rounded-[var(--r-card)] border overflow-hidden transition-colors duration-fast',
-        item.status === 'error'
-          ? 'border-fail/40 bg-fail/5'
-          : 'border-ink-border-soft bg-ink-fg/[0.02] hover:border-ink-border'
-      )}
+      className="group/file relative flex items-center gap-2.5 overflow-hidden rounded-[var(--r-card)] bg-[var(--surface-card)] py-2.5 pl-3 pr-2"
       title={item.filename}
       data-kind={kind}
       data-status={item.status}
     >
-      <div className="relative h-[78px] grid place-items-center bg-ink-fg/[0.03] overflow-hidden">
+      <span className="grid size-9 shrink-0 place-items-center">
         {kind === 'image' && item.previewUrl ? (
-          <img src={item.previewUrl} alt="" className="w-full h-full object-cover" />
+          <img
+            src={item.previewUrl}
+            alt=""
+            className="size-full rounded-[var(--r-ctl)] object-cover"
+          />
         ) : (
-          <span
-            className="flex flex-col items-center justify-center gap-1 w-[52px] h-[52px] rounded-[var(--r-ctl)]"
-            style={{
-              color: meta.color,
-              background: `color-mix(in srgb, ${meta.color} 14%, transparent)`
-            }}
-          >
-            <Icon size={22} strokeWidth={1.8} />
-            <span
-              className="text-[9px] font-bold font-mono tracking-wide"
-              style={{ color: meta.color }}
-            >
-              {extLabel(item.filename)}
-            </span>
-          </span>
+          <Icon size={24} strokeWidth={1.5} className={iconTone} />
         )}
+      </span>
 
-        <button
-          type="button"
-          aria-label={t('compose.attachmentRemove', { name: item.filename })}
-          onClick={() => onRemove(item.localId)}
-          className={cn(
-            'absolute top-1.5 right-1.5 w-5 h-5 rounded-full grid place-items-center',
-            'bg-[rgb(10_12_18_/_0.55)] text-white opacity-0 group-hover:opacity-100',
-            'group-focus-within:opacity-100 focus-visible:opacity-100',
-            'hover:bg-fail transition-opacity duration-fast'
-          )}
-        >
-          <X size={12} strokeWidth={2.6} />
-        </button>
-
-        {uploading && (
-          <div
-            className="absolute left-0 right-0 bottom-0 h-[3px] bg-ink-fg/[0.12]"
-            role="progressbar"
-            aria-label={`${item.filename} · ${t('compose.attachTray.uploading')}`}
-            {...(pct != null
-              ? { 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }
-              : {})}
-          >
-            <span
-              className={cn('block h-full bg-coral/100', pct == null && 'w-2/5 animate-pulse')}
-              style={pct != null ? { width: `${pct}%` } : undefined}
-            />
+      <div className="min-w-0 flex-1 text-aux">
+        <div className="truncate pr-6 font-medium text-ink-fg">{item.filename}</div>
+        {item.status === 'error' ? (
+          <div className="flex flex-wrap items-center gap-x-2 text-fail">
+            {t(
+              item.needsReattach
+                ? 'compose.attachTray.needsReattach'
+                : 'compose.attachTray.uploadFailed'
+            )}
+            {!item.needsReattach && (
+              <button
+                type="button"
+                aria-label={t('compose.attachTray.retryNamed', { name: item.filename })}
+                onClick={() => onRetry(item.localId)}
+                className="rounded-[var(--r-small)] font-medium text-ink-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              >
+                {t('compose.attachTray.retry')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="truncate tabular-nums text-ink-fg-2">
+            {uploading ? t('compose.attachTray.uploading') : attachmentTypeLabel(file, t)}
+            {item.size != null && ` · ${formatFileSize(item.size)}`}
           </div>
         )}
       </div>
 
-      <div className="px-[9px] pt-[7px] pb-0.5 text-aux font-medium whitespace-nowrap overflow-hidden text-ellipsis text-ink-fg">
-        {item.filename}
-      </div>
-      {item.status === 'error' ? (
-        <div className="px-[9px] pb-2 flex flex-wrap items-center gap-x-2 text-aux text-fail">
-          {t(
-            item.needsReattach
-              ? 'compose.attachTray.needsReattach'
-              : 'compose.attachTray.uploadFailed'
-          )}
-          {!item.needsReattach && (
-            <button
-              type="button"
-              aria-label={t('compose.attachTray.retryNamed', { name: item.filename })}
-              onClick={() => onRetry(item.localId)}
-              className="rounded font-medium text-coral hover:underline"
-            >
-              {t('compose.attachTray.retry')}
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="px-[9px] pb-2 text-meta font-mono text-ink-fg-2">
-          {item.size != null ? formatFileSize(item.size) : ''}
-          {uploading ? ` · ${t('compose.attachTray.uploading')}` : ''}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={t('compose.attachmentRemove', { name: item.filename })}
+        onClick={() => onRemove(item.localId)}
+        className={cn(
+          'absolute right-1.5 top-1.5 size-6 rounded-[var(--r-tag)] text-ink-fg-2 [&_svg]:size-3.5',
+          'opacity-0 focus-visible:opacity-100 group-focus-within/file:opacity-100 group-hover/file:opacity-100'
+        )}
+      >
+        <X aria-hidden />
+      </Button>
+
+      {uploading && (
+        <div
+          className="absolute inset-x-0 bottom-0 h-0.5 bg-ink-fg/10"
+          role="progressbar"
+          aria-label={`${item.filename} · ${t('compose.attachTray.uploading')}`}
+          {...(pct != null
+            ? { 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }
+            : {})}
+        >
+          <span
+            className={cn('block h-full bg-ink-fg-2', pct == null && 'w-2/5 animate-pulse')}
+            style={pct != null ? { width: `${pct}%` } : undefined}
+          />
         </div>
       )}
     </div>
   )
 }
 
-/** 汇总行 + 缩略图卡片 grid。空数组渲染 null (空态由父层决定是否套 AttachmentDropzone)。 */
+/** 汇总行 + 附件格子。空数组渲染 null。 */
 export function AttachmentTray({
   items,
   onAdd,
@@ -261,8 +219,15 @@ export function AttachmentTray({
   }
   if (items.length === 0) return null
 
+  const usage =
+    totalSize > MAX_ATTACHMENT_BYTES
+      ? 'over'
+      : totalSize >= MAX_ATTACHMENT_BYTES * WARN_USAGE
+        ? 'near'
+        : 'ok'
+
   return (
-    <div className={cn('px-[22px] py-2', className)}>
+    <div className={cn('px-4 py-1', className)}>
       <div className="flex items-center justify-between">
         {/* 摘要行即折叠开关 (chevron + N 个附件 · 总大小), 与同面板引用块的
             disclosure 同构 —— 折叠态只剩这一行, 正文永远有空间。 */}
@@ -270,20 +235,17 @@ export function AttachmentTray({
           type="button"
           aria-expanded={isExpanded}
           onClick={() => setExpanded(!isExpanded)}
-          className="inline-flex items-center gap-[7px] text-meta font-mono text-ink-fg-2 py-[5px] pr-2 rounded-[var(--r-ctl)] hover:text-ink-fg transition-colors duration-fast"
+          className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] pr-2 text-aux tabular-nums text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         >
-          <ChevronRight
-            size={12}
-            strokeWidth={2}
-            className={`transition-transform duration-fast ${isExpanded ? 'rotate-90' : ''}`}
-          />
-          <Paperclip size={13} strokeWidth={2} />
-          <span
-            className={cn(
-              totalSize >= MAX_ATTACHMENT_BYTES * WARN_USAGE && 'text-warn',
-              totalSize > MAX_ATTACHMENT_BYTES && 'text-fail'
-            )}
-          >
+          <CollapseChevron expanded={isExpanded} />
+          {usage === 'over' ? (
+            <CircleAlert size={14} aria-hidden className="shrink-0 text-fail" />
+          ) : usage === 'near' ? (
+            <TriangleAlert size={14} aria-hidden className="shrink-0 text-warn" />
+          ) : (
+            <PaperclipIcon size={14} active={false} />
+          )}
+          <span className={cn(usage === 'near' && 'text-warn', usage === 'over' && 'text-fail')}>
             {t('compose.attachTray.summary', {
               n: items.length,
               size: formatFileSize(totalSize),
@@ -294,21 +256,23 @@ export function AttachmentTray({
             <span className="text-fail">{t('compose.attachTray.failedCount', { n: failed })}</span>
           )}
         </button>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={onAdd}
-          className="inline-flex items-center gap-[5px] text-meta text-coral px-2.5 py-[5px] rounded-[var(--r-ctl)] hover:bg-coral/10 transition-colors duration-fast"
+          className="-mr-2 gap-1.5 px-2 text-aux font-normal [&_svg]:size-3.5"
         >
-          <Plus size={13} strokeWidth={2} />
+          <PlusIcon />
           {t('compose.attachTray.add')}
-        </button>
+        </Button>
       </div>
       {isExpanded && (
         <div
           data-testid="attachment-tray-grid"
-          className="grid gap-2.5 mt-2.5 overflow-y-auto scrollbar-thin"
+          className="mt-1 grid gap-2 overflow-y-auto scrollbar-thin"
           style={{
-            gridTemplateColumns: `repeat(auto-fill, minmax(${ATTACHMENT_CARD_MIN_WIDTH}px, 1fr))`,
+            gridTemplateColumns: `repeat(auto-fill, ${ATTACHMENT_CARD_WIDTH}px)`,
             maxHeight: ATTACHMENT_GRID_MAX_HEIGHT
           }}
         >
@@ -320,6 +284,3 @@ export function AttachmentTray({
     </div>
   )
 }
-
-// (原空态 AttachmentDropzone 已移除 — dogfood 反馈: 顶部已有附件入口且整窗可
-//  拖拽落文件, 底部空态占位冗余。)

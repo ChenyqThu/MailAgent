@@ -5,30 +5,31 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from '@tanstack/react-router'
-import {
-  ChevronDown,
-  FileDown,
-  Flag,
-  Loader2,
-  Paperclip,
-  PenLine,
-  RotateCcw,
-  Send,
-  Sparkles,
-  Trash2,
-  Wand2,
-  X
-} from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
+import {
+  ChevronDown,
+  CircleAlert,
+  FileDownIcon,
+  Flag,
+  Loader2,
+  PaperclipIcon,
+  PencilIcon,
+  RefreshCwIcon,
+  SendIcon,
+  SparklesIcon,
+  Trash2Icon,
+  TriangleAlert,
+  X
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { ComposeImportance, ComposeMode, ComposeRewriteInstruction } from '@shared/api/types'
 
 import { isOverlayMode, type ComposeTabDraftMode } from './composeTabDraft'
@@ -42,7 +43,14 @@ const IMPORTANCE_OPTS: ReadonlyArray<{ value: ComposeImportance; key: string }> 
   { value: 'low', key: 'compose.importanceLow' }
 ]
 
-/** 重要性下拉 — 主题行右侧 (Outlook 同位)。high 用 warn 色旗标, low 灰旗, normal 朴素。 */
+/** 操作条上的按钮：图标 14px，紧一档，窄窗口里多放得下一个。不能点时只变淡，仍能聚焦、看得到原因。 */
+const BAR_BUTTON =
+  'gap-1.5 px-2.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [&_svg]:size-3.5'
+
+/** 字段行右端的小按钮：和 24px 高的收件人对齐。 */
+const FIELD_BUTTON = 'h-6 gap-1 px-1.5 text-aux text-ink-fg-2 [&_svg]:size-3'
+
+/** 重要性下拉 — 主题行右侧 (Outlook 同位)。只有「高」的旗标是黄的。 */
 function ImportanceSelect({
   value,
   onChange
@@ -53,30 +61,27 @@ function ImportanceSelect({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const tone = value === 'high' ? 'text-warn' : value === 'low' ? 'text-ink-fg-3' : 'text-ink-fg-2'
   const current = t(
     IMPORTANCE_OPTS.find((o) => o.value === value)?.key ?? 'compose.importanceNormal'
   )
   return (
     <div className="relative">
       <HoverTip asChild text={t('compose.importance')} portal>
-        <button
+        <Button
           ref={triggerRef}
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => setOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`${t('compose.importance')}: ${current}`}
-          className={cn(
-            'inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-meta font-mono',
-            'hover:bg-ink-3/60 transition-colors duration-fast',
-            tone
-          )}
+          className={cn(FIELD_BUTTON, '-mr-1.5 font-normal')}
         >
-          <Flag size={12} strokeWidth={2} fill={value === 'high' ? 'currentColor' : 'none'} />
+          <Flag aria-hidden className={cn(value === 'high' && 'fill-current text-warn')} />
           {current}
-          <ChevronDown size={11} strokeWidth={2} />
-        </button>
+          <ChevronDown aria-hidden />
+        </Button>
       </HoverTip>
       <Popmenu
         open={open}
@@ -119,26 +124,28 @@ function ModeLabel({
   if (mode === 'new') return null
   if (!isOverlayMode(mode)) {
     return (
-      <span className="shrink-0 text-meta font-medium text-ink-fg">
+      <span className="shrink-0 text-aux font-medium text-ink-fg">
         {t('compose.modeDraftEdit')}
       </span>
     )
   }
   return (
     <div className="relative shrink-0">
-      <button
+      <Button
         ref={triggerRef}
         type="button"
+        variant="ghost"
+        size="sm"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`${t('compose.modeSwitch')}: ${t(MODE_LABELS[mode])}`}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-1 text-meta font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3/60 disabled:opacity-50"
+        className="gap-1 px-2 text-aux text-ink-fg [&_svg]:size-3"
       >
         {t(MODE_LABELS[mode])}
-        <ChevronDown size={11} strokeWidth={2} />
-      </button>
+        <ChevronDown aria-hidden />
+      </Button>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}
@@ -198,7 +205,7 @@ function AiMenu({
       id: 'redraft',
       label: t('compose.aiRedraftItem'),
       description: t('compose.aiRedraftHint'),
-      icon: <Sparkles size={14} strokeWidth={2} />,
+      icon: <RefreshCwIcon size={16} />,
       onSelect: onRedraft
     })
   }
@@ -226,7 +233,7 @@ function AiMenu({
       items.push({
         kind: 'custom',
         id: 'blocked',
-        content: <p className="text-xs leading-snug text-muted-foreground">{rewriteBlocked}</p>
+        content: <p className="text-aux leading-snug text-muted-foreground">{rewriteBlocked}</p>
       })
     }
   }
@@ -237,9 +244,10 @@ function AiMenu({
         side="bottom"
         portal
       >
-        <button
+        <Button
           ref={triggerRef}
           type="button"
+          variant="ghost"
           onClick={() => {
             if (blocked === null) setOpen((v) => !v)
           }}
@@ -250,21 +258,16 @@ function AiMenu({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={name}
-          className="gbtn gbtn-bare"
-          style={{ height: '34px' }}
+          className={BAR_BUTTON}
         >
-          {working ? (
-            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-          ) : (
-            <Wand2 size={13} strokeWidth={2} />
-          )}
+          {working ? <Loader2 className="animate-spin" aria-hidden /> : <SparklesIcon />}
           {redrafting
             ? t('compose.aiRedrafting')
             : rewriting
               ? t('compose.aiRewrite.working')
               : t('compose.aiMenu')}
-          <ChevronDown size={11} strokeWidth={2} />
-        </button>
+          <ChevronDown aria-hidden />
+        </Button>
       </HoverTip>
       <Popmenu
         open={open}
@@ -403,7 +406,7 @@ export function ComposeActionHeader({
       id: 'signature',
       label: t('compose.signature'),
       description: signature ? undefined : signatureEmptyHint,
-      icon: <PenLine size={14} strokeWidth={2} />,
+      icon: <PencilIcon size={16} />,
       disabled: signatureAction === undefined || busy,
       onSelect: () => signatureAction?.()
     },
@@ -411,7 +414,7 @@ export function ComposeActionHeader({
       kind: 'action',
       id: 'attach',
       label: attachLabel,
-      icon: <Paperclip size={14} strokeWidth={2} />,
+      icon: <PaperclipIcon size={16} />,
       shortcutId: 'composeAttach',
       disabled: busy,
       onSelect: pickAttachment
@@ -422,7 +425,7 @@ export function ComposeActionHeader({
             kind: 'action' as const,
             id: 'library',
             label: t('library.compose.pickFromLibrary'),
-            icon: <FileDown size={14} strokeWidth={2} />,
+            icon: <FileDownIcon size={16} />,
             disabled: busy,
             onSelect: onOpenLibraryPicker
           }
@@ -432,7 +435,7 @@ export function ComposeActionHeader({
   return (
     <header
       ref={headerRef}
-      className="h-12 shrink-0 border-b border-ink-border/60 flex items-center gap-1.5 px-3"
+      className="flex h-12 shrink-0 items-center gap-1 border-b border-[var(--hairline)] px-4"
     >
       <HoverTip
         text={sendBlocked ?? t('compose.send')}
@@ -440,21 +443,16 @@ export function ComposeActionHeader({
         side="bottom"
         portal
       >
-        <button
+        <Button
           type="button"
           onClick={onSendClick}
           aria-disabled={sendBlocked !== null || undefined}
           aria-description={sendBlocked ?? undefined}
-          className="gbtn gbtn-primary"
-          style={{ height: '34px' }}
+          className={cn(BAR_BUTTON, 'mr-1 px-3')}
         >
-          {sendPending ? (
-            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-          ) : (
-            <Send size={13} strokeWidth={2} />
-          )}
+          {sendPending ? <Loader2 className="animate-spin" aria-hidden /> : <SendIcon />}
           {t('compose.send')}
-        </button>
+        </Button>
       </HoverTip>
       <HoverTip
         asChild
@@ -466,16 +464,16 @@ export function ComposeActionHeader({
         side="bottom"
         portal
       >
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={onDiscard}
           disabled={busy}
-          className="gbtn gbtn-bare"
-          style={{ height: '34px' }}
+          className={BAR_BUTTON}
         >
-          <Trash2 size={13} strokeWidth={2} />
+          <Trash2Icon />
           {isDraftEdit ? t('compose.deleteDraft') : t('compose.discard')}
-        </button>
+        </Button>
       </HoverTip>
       {/* 按钮是存完关闭；只存不关用 ⌘S，提示里写明。 */}
       <HoverTip
@@ -486,31 +484,31 @@ export function ComposeActionHeader({
         side="bottom"
         portal
       >
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={onSaveDraftClick}
           aria-disabled={saveBlocked !== null || undefined}
           aria-description={saveBlocked ?? undefined}
-          className="gbtn"
-          style={{ height: '34px' }}
+          className={BAR_BUTTON}
         >
-          {savePending ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : null}
+          {savePending ? <Loader2 className="animate-spin" aria-hidden /> : null}
           {t('compose.saveDraftClose')}
-        </button>
+        </Button>
       </HoverTip>
       {uploading > 0 && (
-        <span role="status" className="shrink-0 text-aux text-ink-fg-2">
+        <span role="status" className="shrink-0 px-1 text-aux tabular-nums text-ink-fg-2">
           {t('compose.waitingUploads', { n: uploading })}
         </span>
       )}
       {lastSavedAt && (
-        <span className="text-meta font-mono text-ink-fg-3">
+        <span className="shrink-0 whitespace-nowrap px-1 text-aux tabular-nums text-ink-fg-2">
           {t('compose.savedAt', {
             time: lastSavedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           })}
         </span>
       )}
-      <span className="w-px h-5 bg-ink-border-soft mx-1" aria-hidden />
+      <span className="mx-1 h-4 w-px shrink-0 bg-[var(--hairline-strong)]" aria-hidden />
       {collapsed ? (
         <OverflowMenu items={moreItems} align="start" portal={false} className="shrink-0" />
       ) : (
@@ -521,42 +519,42 @@ export function ComposeActionHeader({
             side="bottom"
             portal
           >
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => signatureAction?.()}
               disabled={busy}
               aria-disabled={signatureAction === undefined || undefined}
               aria-description={signature ? undefined : signatureEmptyHint}
-              className={cn('gbtn gbtn-bare', signatureAction === undefined && 'opacity-60')}
-              style={{ height: '34px' }}
+              className={BAR_BUTTON}
             >
-              <PenLine size={13} strokeWidth={2} />
+              <PencilIcon />
               {t('compose.signature')}
-            </button>
+            </Button>
           </HoverTip>
           <HoverTip asChild text={attachLabel} shortcut="composeAttach" side="bottom" portal>
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={pickAttachment}
               disabled={busy}
-              className="gbtn gbtn-bare"
-              style={{ height: '34px' }}
+              className={BAR_BUTTON}
             >
-              <Paperclip size={13} strokeWidth={2} />
+              <PaperclipIcon />
               {attachLabel}
-            </button>
+            </Button>
           </HoverTip>
           {libraryPickerAvailable && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={onOpenLibraryPicker}
               disabled={busy}
-              className="gbtn gbtn-bare"
-              style={{ height: '34px' }}
+              className={BAR_BUTTON}
             >
-              <FileDown size={13} strokeWidth={2} />
+              <FileDownIcon />
               {t('library.compose.pickFromLibrary')}
-            </button>
+            </Button>
           )}
         </>
       )}
@@ -585,7 +583,7 @@ export function ComposeActionHeader({
       />
       <div className="ml-auto flex items-center gap-2 min-w-0">
         <ModeLabel mode={mode} disabled={modeLocked} onSwitch={onSwitchMode} />
-        <span className="text-meta text-ink-fg-2 truncate max-w-[220px]" title={headerHint}>
+        <span className="max-w-[220px] truncate text-aux text-ink-fg-2" title={headerHint}>
           {headerHint}
         </span>
       </div>
@@ -628,15 +626,17 @@ function CollapseButton({
   onClick: () => void
 }): React.ReactElement {
   return (
-    <HoverTip text={label} side="left" className="absolute right-3 top-2.5">
-      <button
+    <HoverTip asChild text={label} side="left">
+      <Button
         type="button"
+        variant="ghost"
+        size="icon"
         aria-label={label}
         onClick={onClick}
-        className="p-1 rounded-[var(--r-ctl)] text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+        className="-mr-1.5 size-6 text-ink-fg-2 [&_svg]:size-3.5"
       >
-        <X size={13} strokeWidth={2} />
-      </button>
+        <X aria-hidden />
+      </Button>
     </HoverTip>
   )
 }
@@ -665,7 +665,6 @@ export function ComposeHeaderFields({
   justAdded
 }: ComposeHeaderFieldsProps): React.ReactElement {
   const { t } = useTranslation()
-  const showRowClass = useCjkMonoSwap('text-meta font-mono')
   const typing = useMemo(
     () => ({
       to: (text: string) => onTyping('to', text),
@@ -694,109 +693,105 @@ export function ComposeHeaderFields({
     setters[target]([...fields[target], email])
   }
   return (
-    <div className="border-b border-ink-border/60 shrink-0">
+    <div className="shrink-0">
       <div className="folder-field-row">
         <span className="field-label">{t('compose.from')}</span>
         <div className="flex items-center gap-2 min-w-0">
           <SenderChip email={selfEmail} fallbackLabel={t('compose.fromUnknown')} />
         </div>
-        <span />
       </div>
 
-      <div className="relative">
-        <RecipientField
-          label={t('compose.to')}
-          values={to}
-          placeholder={t('compose.toPlaceholder')}
-          onChange={onToChange}
-          selfEmail={selfEmail}
-          excludeEmails={[...cc, ...bcc]}
-          locate={locate}
-          onMoveHere={moveTo('to')}
-          autoFocus={isNew}
-          onInputChange={typing.to}
-          error={errorOf('to')}
-          justAdded={justAdded}
-        />
-        {(!ccVisible || !bccVisible) && (
-          <div
-            className={cn(
-              'absolute right-3 top-2 flex items-center gap-1 text-ink-fg-2',
-              showRowClass
-            )}
-          >
-            {!ccVisible && (
-              <HoverTip asChild text={t('compose.showCc')} shortcut="composeShowCc" portal>
-                <button
-                  type="button"
-                  onClick={onShowCc}
-                  className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
-                >
-                  {t('compose.cc')}
-                </button>
-              </HoverTip>
-            )}
-            {!ccVisible && !bccVisible && <span className="text-ink-fg-3">·</span>}
-            {!bccVisible && (
-              <HoverTip asChild text={t('compose.showBcc')} shortcut="composeShowBcc" portal>
-                <button
-                  type="button"
-                  onClick={onShowBcc}
-                  className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
-                >
-                  {t('compose.bcc')}
-                </button>
-              </HoverTip>
-            )}
-          </div>
-        )}
-      </div>
+      <RecipientField
+        label={t('compose.to')}
+        values={to}
+        placeholder={t('compose.toPlaceholder')}
+        onChange={onToChange}
+        selfEmail={selfEmail}
+        excludeEmails={[...cc, ...bcc]}
+        locate={locate}
+        onMoveHere={moveTo('to')}
+        autoFocus={isNew}
+        onInputChange={typing.to}
+        error={errorOf('to')}
+        justAdded={justAdded}
+        trailing={
+          (!ccVisible || !bccVisible) && (
+            <div className="-mr-1.5 flex items-center">
+              {!ccVisible && (
+                <HoverTip asChild text={t('compose.showCc')} shortcut="composeShowCc">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onShowCc}
+                    className={cn(FIELD_BUTTON, 'font-normal')}
+                  >
+                    {t('compose.cc')}
+                  </Button>
+                </HoverTip>
+              )}
+              {!bccVisible && (
+                <HoverTip asChild text={t('compose.showBcc')} shortcut="composeShowBcc">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onShowBcc}
+                    className={cn(FIELD_BUTTON, 'font-normal')}
+                  >
+                    {t('compose.bcc')}
+                  </Button>
+                </HoverTip>
+              )}
+            </div>
+          )
+        }
+      />
 
       {ccVisible && (
-        <div className="relative">
-          <RecipientField
-            label={t('compose.cc')}
-            values={cc}
-            placeholder={t('compose.ccPlaceholder')}
-            onChange={onCcChange}
-            selfEmail={selfEmail}
-            excludeEmails={[...to, ...bcc]}
-            locate={locate}
-            onMoveHere={moveTo('cc')}
-            onInputChange={typing.cc}
-            error={errorOf('cc')}
-          />
-          <CollapseButton
-            label={t(cc.length > 0 ? 'compose.ccClear' : 'compose.ccCollapse')}
-            onClick={() => onCollapse('cc')}
-          />
-        </div>
+        <RecipientField
+          label={t('compose.cc')}
+          values={cc}
+          placeholder={t('compose.ccPlaceholder')}
+          onChange={onCcChange}
+          selfEmail={selfEmail}
+          excludeEmails={[...to, ...bcc]}
+          locate={locate}
+          onMoveHere={moveTo('cc')}
+          onInputChange={typing.cc}
+          error={errorOf('cc')}
+          trailing={
+            <CollapseButton
+              label={t(cc.length > 0 ? 'compose.ccClear' : 'compose.ccCollapse')}
+              onClick={() => onCollapse('cc')}
+            />
+          }
+        />
       )}
       {bccVisible && (
-        <div className="relative">
-          <RecipientField
-            label={t('compose.bcc')}
-            values={bcc}
-            placeholder={t('compose.bccPlaceholder')}
-            onChange={onBccChange}
-            selfEmail={selfEmail}
-            excludeEmails={[...to, ...cc]}
-            locate={locate}
-            onMoveHere={moveTo('bcc')}
-            onInputChange={typing.bcc}
-            error={errorOf('bcc')}
-          />
-          <CollapseButton
-            label={t(bcc.length > 0 ? 'compose.bccClear' : 'compose.bccCollapse')}
-            onClick={() => onCollapse('bcc')}
-          />
-        </div>
+        <RecipientField
+          label={t('compose.bcc')}
+          values={bcc}
+          placeholder={t('compose.bccPlaceholder')}
+          onChange={onBccChange}
+          selfEmail={selfEmail}
+          excludeEmails={[...to, ...cc]}
+          locate={locate}
+          onMoveHere={moveTo('bcc')}
+          onInputChange={typing.bcc}
+          error={errorOf('bcc')}
+          trailing={
+            <CollapseButton
+              label={t(bcc.length > 0 ? 'compose.bccClear' : 'compose.bccCollapse')}
+              onClick={() => onCollapse('bcc')}
+            />
+          }
+        />
       )}
 
       <div className="folder-field-row">
         <span className="field-label">{t('compose.subject')}</span>
         <input
-          className="text-aux font-medium"
           value={subject}
           placeholder={t('compose.subjectPlaceholder')}
           onChange={(e) => onSubjectChange(e.target.value)}
@@ -808,82 +803,80 @@ export function ComposeHeaderFields({
   )
 }
 
-/** 回复 / 转发的预填或草稿读取失败：显式告知，并给「重新加载」（两处都只是重新读数据）。 */
-export function ComposePlanErrorBanner({
-  title,
-  hint,
-  onReload
-}: {
-  title: string
-  hint: string
-  onReload: () => void
-}): React.ReactElement {
-  const { t } = useTranslation()
-  return (
-    <div className="border-b border-ink-border/60 shrink-0 px-4 py-3 flex items-start gap-3 bg-fail/10">
-      <div className="flex-1 text-aux text-fail">
-        <div className="font-medium">{title}</div>
-        <div className="text-meta text-ink-fg-2 mt-0.5">{hint}</div>
-      </div>
-      <button
-        type="button"
-        onClick={onReload}
-        className="shrink-0 px-2.5 py-1.5 rounded text-aux text-fail hover:bg-fail/15 transition-colors duration-fast inline-flex items-center gap-1.5"
-      >
-        <RotateCcw size={11} strokeWidth={2} />
-        {t('common.reload')}
-      </button>
-    </div>
-  )
+const NOTICE_ICON = {
+  ai: <SparklesIcon size={16} active={false} className="text-ink-fg-2" />,
+  warn: <TriangleAlert size={16} className="text-warn" />,
+  fail: <CircleAlert size={16} className="text-fail" />
 }
 
-/** 正文上方的一行说明加动作：恢复了上次的内容、建议回复晚到。 */
+/** 正文上方的一条说明加动作：恢复了上次的内容、建议回复晚到、读取失败。 */
 export function ComposeNoticeBar({
+  tone,
   message,
+  hint,
   actionLabel,
   onAction,
   secondaryLabel,
   onSecondary,
   onDismiss
 }: {
+  /** ai：内容出自 AI。warn：需要留意。fail：出错。平常的说明不传。 */
+  tone?: keyof typeof NOTICE_ICON
   message: string
+  hint?: string
   actionLabel: string
   onAction: () => void
   secondaryLabel?: string
   onSecondary?: () => void
-  onDismiss: () => void
+  onDismiss?: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
     <div
-      role="status"
-      className="border-b border-ink-border/60 shrink-0 px-4 py-2 flex items-center gap-3 bg-ink-2/60 text-aux text-ink-fg-1"
+      role={tone === 'fail' ? undefined : 'status'}
+      className="mx-4 mt-2 flex shrink-0 items-center gap-1 rounded-[var(--r-card)] bg-[var(--surface-card)] py-1.5 pl-3 pr-1.5 text-aux text-ink-fg-1"
     >
-      <span className="min-w-0 flex-1">{message}</span>
-      <button
+      {tone !== undefined && (
+        <span aria-hidden className="mr-1.5 flex h-5 shrink-0 items-center self-start mt-1">
+          {NOTICE_ICON[tone]}
+        </span>
+      )}
+      <div className="mr-2 min-w-0 flex-1 py-1">
+        {message}
+        {hint !== undefined && <div className="text-ink-fg-2">{hint}</div>}
+      </div>
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         onClick={onAction}
-        className="shrink-0 rounded px-2 py-1 font-medium text-coral transition-colors duration-fast hover:bg-coral/10"
+        className="shrink-0 text-aux text-ink-fg"
       >
         {actionLabel}
-      </button>
+      </Button>
       {secondaryLabel !== undefined && onSecondary !== undefined && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={onSecondary}
-          className="shrink-0 rounded px-2 py-1 font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3/60"
+          className="shrink-0 text-aux text-ink-fg"
         >
           {secondaryLabel}
-        </button>
+        </Button>
       )}
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label={t('compose.close')}
-        className="shrink-0 rounded p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg"
-      >
-        <X size={13} strokeWidth={2} />
-      </button>
+      {onDismiss !== undefined && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onDismiss}
+          aria-label={t('compose.close')}
+          className="size-7 shrink-0 text-ink-fg-2 [&_svg]:size-3.5"
+        >
+          <X aria-hidden />
+        </Button>
+      )}
     </div>
   )
 }

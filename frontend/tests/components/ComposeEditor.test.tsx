@@ -454,7 +454,7 @@ describe('工具栏交互焦点与往返还原', () => {
     })
     fireEvent.click(screen.getByLabelText('字体颜色'))
     const swatchBtn = await screen.findByRole('button', { name: '#CC2F24' })
-    expect(swatchBtn.className).toContain('ring-coral')
+    expect(swatchBtn.getAttribute('aria-pressed')).toBe('true')
   })
 
   test('双引号 canonical font-family 仍匹配工具栏字体下拉文案与选中项', async () => {

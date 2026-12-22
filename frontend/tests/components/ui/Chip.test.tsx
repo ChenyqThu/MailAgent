@@ -34,6 +34,12 @@ describe('Chip', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1)
   })
 
+  test('两个都不给时只展示，没有按钮', () => {
+    render(<Chip>me@example.com</Chip>)
+    expect(screen.getByText('me@example.com')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   test('是开关时报按下状态，不是开关就不报', () => {
     const { rerender } = render(
       <Chip pressed onClick={() => {}}>

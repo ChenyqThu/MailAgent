@@ -253,7 +253,7 @@ describe('列表头两行结构', () => {
     expect(screen.getByRole('tablist', { name: 'Inbox view' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Enter batch mode' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Filter mail' })).toBeTruthy()
-    expect(screen.getByText(/total/)).toBeTruthy()
+    expect(screen.getByText(/· .*total/)).toBeTruthy()
   })
 
   test('非收件箱视图: 分栏消失, 统计与工具钮原样在场', async () => {
@@ -263,7 +263,7 @@ describe('列表头两行结构', () => {
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.getByRole('button', { name: 'Enter batch mode' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Filter mail' })).toBeTruthy()
-    expect(screen.getByText(/total/)).toBeTruthy()
+    expect(screen.getByText(/· .*total/)).toBeTruthy()
   })
 
   test('自定义文件夹: 同样没有分栏（分栏只属于收件箱）', async () => {
@@ -271,7 +271,7 @@ describe('列表头两行结构', () => {
     useEmailFilter.getState().setCustomMailbox('Jira', ['Jira'])
     await screen.findByRole('button', { name: 'Filter mail' })
     expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.getByText(/total/)).toBeTruthy()
+    expect(screen.getByText(/· .*total/)).toBeTruthy()
   })
 
   test('写邮件 CTA 在第一行（原来在二级栏，二级栏对邮件域已不渲染）', async () => {

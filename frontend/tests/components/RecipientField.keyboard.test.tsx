@@ -150,7 +150,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
 
   test('chip edit into an already-present address dedups (chip removed, case-insensitive)', async () => {
     const { onChange } = setup({ values: ['a@x.com', 'b@x.com'] })
-    fireEvent.click(chipOf('b@x.com'))
+    fireEvent.click(within(chipOf('b@x.com')).getByText('b@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 b@x.com')) as HTMLInputElement
@@ -161,7 +161,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
 
   test('chip edit into an invalid value stays in edit mode and says why; Esc keeps the original chip', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
-    fireEvent.click(chipOf('a@x.com'))
+    fireEvent.click(within(chipOf('a@x.com')).getByText('a@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
@@ -178,7 +178,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
 
   test('输入法组词时的回车和 Esc 不结束芯片编辑', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
-    fireEvent.click(chipOf('a@x.com'))
+    fireEvent.click(within(chipOf('a@x.com')).getByText('a@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
@@ -194,7 +194,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
 
   test('chip edit trims wrapping punctuation before committing', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
-    fireEvent.click(chipOf('a@x.com'))
+    fireEvent.click(within(chipOf('a@x.com')).getByText('a@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
@@ -217,7 +217,7 @@ describe('RecipientField — internal / external', () => {
         internalDomains={['acme.com']}
       />
     )
-    expect(screen.getByTitle('外部联系人')).toBeTruthy()
+    expect(screen.getByRole('img', { name: '外部联系人' })).toBeTruthy()
     cleanup()
 
     // internal
@@ -230,7 +230,7 @@ describe('RecipientField — internal / external', () => {
         internalDomains={['acme.com']}
       />
     )
-    expect(screen.queryByTitle('外部联系人')).toBeNull()
+    expect(screen.queryByRole('img', { name: '外部联系人' })).toBeNull()
   })
 
   test('falls back to the fixed org whitelist when no internalDomains prop is given', () => {
@@ -244,7 +244,7 @@ describe('RecipientField — internal / external', () => {
         selfEmail="me@omadanetworks.com"
       />
     )
-    expect(screen.getByTitle('外部联系人')).toBeTruthy()
+    expect(screen.getByRole('img', { name: '外部联系人' })).toBeTruthy()
     cleanup()
 
     // all three org domains classify as internal by default
@@ -256,7 +256,7 @@ describe('RecipientField — internal / external', () => {
         onChange={onChange}
       />
     )
-    expect(screen.queryByTitle('外部联系人')).toBeNull()
+    expect(screen.queryByRole('img', { name: '外部联系人' })).toBeNull()
   })
 })
 
@@ -397,7 +397,7 @@ describe('RecipientField — 打完整地址回车，加进来的就是这个地
 describe('RecipientField — detail popover', () => {
   test('clicking a chip opens the detail popover; 移除 removes it', async () => {
     const { onChange } = setup({ values: ['bob@acme.com'] })
-    fireEvent.click(chipOf('bob@acme.com'))
+    fireEvent.click(within(chipOf('bob@acme.com')).getByText('bob@acme.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('移除'))
     expect(onChange).toHaveBeenCalledWith([])
@@ -405,7 +405,7 @@ describe('RecipientField — detail popover', () => {
 
   test('编辑 turns the chip into an inline input that commits on blur', async () => {
     const { onChange } = setup({ values: ['bob@acme.com'] })
-    fireEvent.click(chipOf('bob@acme.com'))
+    fireEvent.click(within(chipOf('bob@acme.com')).getByText('bob@acme.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 bob@acme.com')) as HTMLInputElement
@@ -423,7 +423,7 @@ describe('RecipientField — 复制邮箱', () => {
     __resetToastStore()
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     setup({ values: ['bob@acme.com'] })
-    fireEvent.click(chipOf('bob@acme.com'))
+    fireEvent.click(within(chipOf('bob@acme.com')).getByText('bob@acme.com'))
     fireEvent.click(await screen.findByRole('button', { name: '复制邮箱' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(useToastStore.getState().items[0]?.title).toBe(title))
@@ -478,7 +478,7 @@ describe('RecipientField — 加不进来的地址要说清楚 (compose-n05)', (
   test('chip 改成不合法的样子还没改好：算作这一栏没写完的文字，发送会被拦下；Esc 后不再算', async () => {
     const onInputChange = vi.fn()
     setup({ values: ['a@x.com'], onInputChange })
-    fireEvent.click(chipOf('a@x.com'))
+    fireEvent.click(within(chipOf('a@x.com')).getByText('a@x.com'))
     fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: 'a@' } })
@@ -490,7 +490,7 @@ describe('RecipientField — 加不进来的地址要说清楚 (compose-n05)', (
 
   test('编辑 chip 改成自己的地址：留在编辑态并说明', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
-    fireEvent.click(chipOf('a@x.com'))
+    fireEvent.click(within(chipOf('a@x.com')).getByText('a@x.com'))
     fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: 'me@acme.com' } })

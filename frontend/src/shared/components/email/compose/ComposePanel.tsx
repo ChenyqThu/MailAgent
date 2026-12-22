@@ -13,11 +13,9 @@ import {
   type UseEditorOptions
 } from '@tiptap/react'
 import {
-  ChevronRight,
   FileDown,
   Paperclip,
   PenLine,
-  RotateCcw,
   Save,
   Send,
   Sparkles,
@@ -26,6 +24,8 @@ import {
   Wand2
 } from 'lucide-react'
 
+import { PaperclipIcon } from '@shared/components/icons'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { cn } from '@shared/lib/cn'
 import { matchesKeymap, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -119,12 +119,7 @@ import {
 import { useComposeRestoreSource, useComposeTabSnapshot } from './useComposeTabSnapshot'
 import { useComposeMutations, type QueuedSend, type SavedDraft } from './useComposeMutations'
 import { useRecipientUndo, type RecipientKey } from './useRecipientUndo'
-import {
-  ComposeActionHeader,
-  ComposeHeaderFields,
-  ComposeNoticeBar,
-  ComposePlanErrorBanner
-} from './ComposeHeaderFields'
+import { ComposeActionHeader, ComposeHeaderFields, ComposeNoticeBar } from './ComposeHeaderFields'
 import { userWrittenScope } from './rewriteScope'
 
 /** Panel mode = UI ComposeMode + 草稿编辑态 + 写新邮件态。 */
@@ -328,11 +323,16 @@ function ComposePanelBody({
       }
     })
   )
+  const bodyLabel = t('compose.editor.bodyAria')
+  const editorProps = useMemo(
+    () => ({ ...EDITOR_PROPS, attributes: { role: 'textbox', 'aria-label': bodyLabel } }),
+    [bodyLabel]
+  )
   const editor = useEditor({
     extensions,
     content: '',
     immediatelyRender: false,
-    editorProps: EDITOR_PROPS
+    editorProps
   })
 
   const composeLineHeightDefault = useAppearance((s) => s.composeLineHeight)
@@ -776,7 +776,8 @@ function ComposePanelBody({
     rewriteUndoToastRef.current = offerUndo({
       title: t('compose.aiRedraftDone'),
       undo: () => {
-        if (!editor.isDestroyed) editor.chain().focus().setContent(before, { emitUpdate: true }).run()
+        if (!editor.isDestroyed)
+          editor.chain().focus().setContent(before, { emitUpdate: true }).run()
       }
     })
   }
@@ -1127,7 +1128,8 @@ function ComposePanelBody({
     const reopenPlace: ComposePlace = isDraftEdit ? { mode, internalId: rowIdRef.current } : place
     const finishWrite = beginWrite()
     // 等的那次已经存下了全部内容：不用再存一次。
-    const saving = earlier?.clean === true ? Promise.resolve(earlier) : saveRef.current({ quiet: true })
+    const saving =
+      earlier?.clean === true ? Promise.resolve(earlier) : saveRef.current({ quiet: true })
     void saving.then(
       (saved) => {
         saved.retarget(false)
@@ -1756,10 +1758,10 @@ function ComposePanelBody({
       {attachments.isDragActive && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-[var(--r-card)] border-2 border-dashed border-coral/50 bg-coral/10"
+          className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-ink-2/90"
         >
-          <span className="inline-flex items-center gap-2 text-aux font-medium text-coral">
-            <Paperclip size={16} strokeWidth={2} />
+          <span className="inline-flex items-center gap-2 text-body font-medium text-ink-fg">
+            <PaperclipIcon size={20} />
             {t('compose.dropHint')}
           </span>
         </div>
@@ -1795,21 +1797,26 @@ function ComposePanelBody({
       />
 
       {!isDraftEdit && planQ.isError && (
-        <ComposePlanErrorBanner
-          title={t('compose.planError')}
+        <ComposeNoticeBar
+          tone="fail"
+          message={t('compose.planError')}
           hint={t('compose.planErrorHint')}
-          onReload={() => void planQ.refetch()}
+          actionLabel={t('common.reload')}
+          onAction={() => void planQ.refetch()}
         />
       )}
       {isDraftEdit && draftQ.isError && (
-        <ComposePlanErrorBanner
-          title={t('compose.draftLoadError')}
+        <ComposeNoticeBar
+          tone="fail"
+          message={t('compose.draftLoadError')}
           hint={describeError(draftQ.error, t).message}
-          onReload={() => void draftQ.refetch()}
+          actionLabel={t('common.reload')}
+          onAction={() => void draftQ.refetch()}
         />
       )}
       {(recovery !== null || sendUnknown) && dirty && (
         <ComposeNoticeBar
+          tone={sendUnknown || recovery === 'trimmed' ? 'warn' : undefined}
           message={t(
             sendUnknown
               ? recovery === 'trimmed'
@@ -1829,6 +1836,7 @@ function ComposePanelBody({
       )}
       {missingNames.length > 0 && missingKey !== missingSeen && (
         <ComposeNoticeBar
+          tone="warn"
           message={t('compose.attachTray.missingNotice', {
             names: missingNames.join(t('compose.attachTray.nameSeparator'))
           })}
@@ -1856,6 +1864,7 @@ function ComposePanelBody({
       )}
       {planSuggestion !== null && (
         <ComposeNoticeBar
+          tone="ai"
           message={t('compose.planSuggestionReady')}
           actionLabel={t('compose.planSuggestionInsert')}
           onAction={() => {
@@ -1867,6 +1876,7 @@ function ComposePanelBody({
       )}
       {redraftLate !== null && (
         <ComposeNoticeBar
+          tone="ai"
           message={t('compose.aiRedraftLate')}
           actionLabel={t('compose.aiRedraftReplace')}
           onAction={() => {
@@ -1883,6 +1893,7 @@ function ComposePanelBody({
       )}
       {rewriteBefore !== null && (
         <ComposeNoticeBar
+          tone="ai"
           message={t('compose.aiRewrite.notice')}
           actionLabel={t('compose.aiRewrite.restore')}
           onAction={() =>
@@ -1893,6 +1904,7 @@ function ComposePanelBody({
       )}
       {aiBody && (
         <ComposeNoticeBar
+          tone="ai"
           message={t('compose.aiSuggestion')}
           actionLabel={t('compose.aiSuggestionClear')}
           onAction={() => editor?.chain().focus().clearContent(true).run()}
@@ -1952,35 +1964,29 @@ function ComposePanelBody({
           style={{ scrollbarGutter: 'stable' }}
         >
           {mode === 'forward' && attachments.fwdAttachState === 'error' && (
-            <div className="border-b border-ink-border/60 shrink-0 px-4 py-2.5 flex items-center gap-3 bg-fail/10">
-              <div className="flex-1 text-aux text-fail">{t('compose.forwardAttachError')}</div>
-              <button
-                type="button"
-                onClick={attachments.retryForwardAttachments}
-                className="shrink-0 px-2.5 py-1.5 rounded text-aux text-fail hover:bg-fail/15 transition-colors duration-fast inline-flex items-center gap-1.5"
-              >
-                <RotateCcw size={11} strokeWidth={2} />
-                {t('common.reload')}
-              </button>
-            </div>
+            <ComposeNoticeBar
+              tone="fail"
+              message={t('compose.forwardAttachError')}
+              actionLabel={t('common.reload')}
+              onAction={attachments.retryForwardAttachments}
+            />
           )}
 
           {attachments.attachList.length > 0 && (
-            <div className="border-b border-ink-border/60 bg-ink-2/40 shrink-0">
-              <AttachmentTray
-                items={attachments.attachList.map((a) => ({
-                  localId: a.localId,
-                  filename: a.filename,
-                  size: a.size,
-                  status: a.status,
-                  previewUrl: a.previewUrl,
-                  needsReattach: needsReattach(a)
-                }))}
-                onAdd={() => attachments.fileInputRef.current?.click()}
-                onRemove={attachments.removeAttachment}
-                onRetry={attachments.retryAttachment}
-              />
-            </div>
+            <AttachmentTray
+              items={attachments.attachList.map((a) => ({
+                localId: a.localId,
+                filename: a.filename,
+                size: a.size,
+                status: a.status,
+                previewUrl: a.previewUrl,
+                needsReattach: needsReattach(a)
+              }))}
+              onAdd={() => attachments.fileInputRef.current?.click()}
+              onRemove={attachments.removeAttachment}
+              onRetry={attachments.retryAttachment}
+              className="shrink-0"
+            />
           )}
 
           <ComposeEditor
@@ -1990,19 +1996,15 @@ function ComposePanelBody({
           />
 
           {quoteHtml && (!isDraftEdit || preserveOriginal || splitQuote) && (
-            <div className="border-t border-ink-border/60 bg-ink-2/40 shrink-0 min-h-0 flex flex-col">
-              <div className="shrink-0 flex items-center gap-1.5 pr-3">
+            <div className="flex min-h-0 shrink-0 flex-col px-4 pb-4">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setQuoteOpen((v) => !v)}
                   aria-expanded={quoteOpen}
-                  className="flex items-center gap-1.5 px-3 py-2 text-meta font-mono uppercase tracking-wider text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast"
+                  className="flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] py-2 text-aux text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                 >
-                  <ChevronRight
-                    size={12}
-                    strokeWidth={2}
-                    className={`transition-transform duration-fast ${quoteOpen ? 'rotate-90' : ''}`}
-                  />
+                  <CollapseChevron expanded={quoteOpen} />
                   {t(
                     isDraftEdit
                       ? preserveOriginal
@@ -2014,27 +2016,25 @@ function ComposePanelBody({
                   )}
                 </button>
                 {isDraftEdit && preserveOriginal && (
-                  <span className="text-meta text-ink-fg-3 truncate">
+                  <span className="truncate text-aux text-ink-fg-2">
                     {t('compose.richPreserveHint')}
                   </span>
                 )}
               </div>
               {quoteOpen && (
-                <div className="px-3 pb-3">
-                  <div className="border border-ink-border-soft rounded-md bg-ink-2/40 px-4 py-3.5">
-                    <EmailBodyFrame
-                      internalId={internalId}
-                      attachments={quoteAttachments}
-                      htmlOverride={isDraftEdit ? quoteHtml : undefined}
-                    />
-                  </div>
+                <div className="border-l border-[var(--hairline-strong)] pl-4">
+                  <EmailBodyFrame
+                    internalId={internalId}
+                    attachments={quoteAttachments}
+                    htmlOverride={isDraftEdit ? quoteHtml : undefined}
+                  />
                 </div>
               )}
             </div>
           )}
 
           {!isDraftEdit && mode !== 'forward' && planAttachments > 0 && (
-            <div className="border-t border-ink-border/60 bg-ink-2/40 px-3 py-2 shrink-0 text-meta font-mono text-ink-fg-2">
+            <div className="shrink-0 px-4 pb-4 text-aux text-ink-fg-2">
               {t('compose.attachmentsNote', { n: planAttachments })}
             </div>
           )}

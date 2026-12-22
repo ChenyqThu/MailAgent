@@ -48,23 +48,35 @@ import {
   TableCellsMerge,
   TableCellsSplit,
   TextQuote,
-  Trash2,
+  Trash2Icon,
   Type,
   Underline as UnderlineIcon,
   Undo2,
   Unlink
-} from 'lucide-react'
+} from '@shared/components/icons'
 
 import { cn } from '@shared/lib/cn'
 import { toastError } from '@shared/state/toast'
 import { useAppearance } from '@shared/state/appearance'
 import { useRovingToolbar } from '@shared/hooks/useRovingToolbar'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import type { ShortcutId } from '@shared/keymap'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { MAX_INLINE_IMAGE_BYTES } from './editor-extensions'
+
+/** 工具栏上的图标按钮。底色只表示「现在是这个格式」，不用强调色。 */
+const ICON_BUTTON = 'size-7 [&_svg]:size-[15px]'
+/** 带文字的下拉按钮：字号、行距、表格。 */
+const TEXT_BUTTON = 'h-7 gap-1 px-1.5 text-aux font-normal text-ink-fg-1 [&_svg]:size-3.5'
+const ACTIVE = 'bg-ink-fg/10 text-ink-fg hover:bg-ink-fg/[0.14]'
+/** 下拉里的一行，尺寸同 ui/Popmenu。没有直接用 Popmenu：它打开时把焦点移进菜单，正文里选中的
+ *  文字会失去选中样子，而这些操作正是作用在选中的文字上。 */
+const MENU_ROW =
+  'flex min-h-8 w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 text-left text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-fg/[0.06] focus-visible:bg-ink-fg/[0.06] focus-visible:outline-none'
 
 function FmtBtn({
   icon,
@@ -88,8 +100,10 @@ function FmtBtn({
     // 「hover 也没说明」的根因。portal 模式让提示不被 ComposePanel 根节点的
     // overflow-hidden 裁掉（工具栏最右侧的撤销/重做尤其明显）。
     <HoverTip text={label} shortcut={shortcut} portal>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon"
         aria-label={label}
         aria-pressed={active}
         disabled={disabled}
@@ -97,21 +111,17 @@ function FmtBtn({
         // stolen by the toolbar button focus.
         onMouseDown={(e) => e.preventDefault()}
         onClick={onClick}
-        className={cn(
-          'folder-editor-btn',
-          active && 'is-on',
-          disabled && 'opacity-40 pointer-events-none'
-        )}
+        className={cn(ICON_BUTTON, active && ACTIVE)}
       >
         {icon}
-      </button>
+      </Button>
     </HoverTip>
   )
 }
 
 /** 分组分隔线。 */
 function FmtSep(): React.ReactElement {
-  return <span className="w-px h-5 bg-ink-border-soft mx-1" aria-hidden />
+  return <span className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" aria-hidden />
 }
 
 // Outlook 式预设色板（dogfood 反馈: 原设计稿 6 色太少）—— 内容色常量，非 UI
@@ -245,12 +255,13 @@ function SwatchPopoverButton({
       <button
         type="button"
         aria-label={c}
+        aria-pressed={normalizedCurrent === normalizeSwatchColor(c)}
         onClick={() => pick(c)}
         className={cn(
-          'size-5 rounded-full border transition-transform duration-fast hover:scale-110',
-          normalizedCurrent === normalizeSwatchColor(c)
-            ? 'border-coral ring-1 ring-coral'
-            : 'border-ink-border/40'
+          'size-5 rounded-full border border-ink-border/40 transition-transform duration-fast hover:scale-110',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+          normalizedCurrent === normalizeSwatchColor(c) &&
+            'ring-2 ring-ink-fg ring-offset-2 ring-offset-ink-2'
         )}
         style={{ background: c }}
       />
@@ -261,14 +272,16 @@ function SwatchPopoverButton({
       <Popover open={open} onOpenChange={setOpen}>
         <HoverTip text={title} portal>
           <PopoverTrigger asChild>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label={title}
               onMouseDown={(e) => e.preventDefault()}
-              className={cn('folder-editor-btn', current && 'is-on')}
+              className={cn(ICON_BUTTON, current && ACTIVE)}
             >
               {icon}
-            </button>
+            </Button>
           </PopoverTrigger>
         </HoverTip>
         <PopoverContent
@@ -277,24 +290,26 @@ function SwatchPopoverButton({
           onMouseDown={(e) => e.preventDefault()}
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
-          className="w-auto p-2"
+          className="w-auto p-3"
         >
-          <div className="grid grid-cols-6 gap-1.5">
+          <div className="grid grid-cols-6 gap-2">
             {colors.map(swatch)}
             <HoverTip text={clearTitle} asChild>
               <button
                 type="button"
                 aria-label={clearTitle}
                 onClick={() => pick(null)}
-                className="size-5 rounded-full border border-ink-border/60 grid place-items-center text-ink-fg-3 transition-transform duration-fast hover:scale-110"
+                className="grid size-5 place-items-center rounded-full text-ink-fg-2 transition-transform duration-fast hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
-                <Ban size={13} strokeWidth={1.8} />
+                <Ban size={18} strokeWidth={1.5} />
               </button>
             </HoverTip>
             {neutrals.map(swatch)}
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => {
               if (moreInputRef.current) {
                 moreInputRef.current.value = /^#[0-9a-f]{6}$/.test(normalizedCurrent)
@@ -304,10 +319,10 @@ function SwatchPopoverButton({
               setOpen(false)
               moreInputRef.current?.click()
             }}
-            className="mt-2 flex w-full cursor-pointer items-center justify-center rounded-md border border-ink-border/60 py-1 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3"
+            className="mt-2 w-full text-aux font-normal"
           >
             {moreLabel}
-          </button>
+          </Button>
         </PopoverContent>
       </Popover>
       {/* 原生取色器载体 — 常驻挂载 (见组件头注释), sr-only 不可见但可编程 click。 */}
@@ -356,16 +371,20 @@ function OptionPopoverButton({
     <Popover open={open} onOpenChange={setOpen}>
       <HoverTip text={inherited ? `${title}\n${t('compose.editor.defaultHint')}` : title} portal>
         <PopoverTrigger asChild>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label={title}
             onMouseDown={(e) => e.preventDefault()}
-            className="flex h-7 max-w-[104px] items-center gap-1 rounded-md border border-ink-border/60 bg-ink-2/50 px-1.5 text-[11px] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-2"
+            className={cn(TEXT_BUTTON, 'max-w-[128px]')}
           >
-            <span className="shrink-0 opacity-70">{icon}</span>
-            <span className={cn('truncate', inherited && 'text-ink-fg-3')}>{currentLabel}</span>
-            <ChevronDown size={12} strokeWidth={2} className="shrink-0 opacity-60" />
-          </button>
+            <span className="shrink-0 text-ink-fg-2">{icon}</span>
+            <span className={cn('truncate tabular-nums', inherited && 'text-ink-fg-2')}>
+              {currentLabel}
+            </span>
+            <ChevronDown aria-hidden className="!size-3 text-ink-fg-2" />
+          </Button>
         </PopoverTrigger>
       </HoverTip>
       <PopoverContent
@@ -388,13 +407,10 @@ function OptionPopoverButton({
               onSelect(o.value)
               setOpen(false)
             }}
-            className={cn(
-              'flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-aux transition-colors duration-fast hover:bg-ink-3',
-              o.value === value ? 'text-coral' : 'text-ink-fg-1'
-            )}
+            className={cn(MENU_ROW, 'justify-between')}
           >
-            <span className="truncate">{o.label}</span>
-            {o.value === value && <Check size={13} strokeWidth={2.5} className="shrink-0" />}
+            <span className="truncate tabular-nums">{o.label}</span>
+            {o.value === value && <Check size={14} strokeWidth={2} className="shrink-0" />}
           </button>
         ))}
       </PopoverContent>
@@ -423,9 +439,9 @@ function InlineInputBox({
   return (
     <div
       data-toolbar-skip
-      className="absolute bottom-full left-3 mb-1.5 z-20 flex items-center gap-1 rounded-lg border border-[var(--hairline)] bg-ink-2 p-1.5 shadow-md"
+      className="glass-pop absolute bottom-full left-4 z-20 mb-1.5 flex items-center gap-1 p-1.5"
     >
-      <input
+      <Input
         autoFocus
         type="url"
         value={value}
@@ -447,9 +463,9 @@ function InlineInputBox({
             onClose()
           }
         }}
-        className="h-7 w-60 rounded-md bg-ink-2/60 border border-ink-border/60 px-2 text-xs text-ink-fg-1 focus:outline-none focus:border-accent/60"
+        className="h-7 w-60 px-2"
       />
-      <FmtBtn icon={<Check size={13} strokeWidth={2.5} />} label={applyLabel} onClick={onApply} />
+      <FmtBtn icon={<Check strokeWidth={1.75} />} label={applyLabel} onClick={onApply} />
       {extra}
     </div>
   )
@@ -466,14 +482,16 @@ function TableInsertPopover({ editor }: { editor: Editor }): React.ReactElement 
     <Popover open={open} onOpenChange={setOpen}>
       <HoverTip text={t('compose.editor.tableInsert')} portal>
         <PopoverTrigger asChild>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label={t('compose.editor.table')}
             onMouseDown={(event) => event.preventDefault()}
-            className="folder-editor-btn"
+            className={ICON_BUTTON}
           >
-            <Table2 size={13} strokeWidth={2} />
-          </button>
+            <Table2 strokeWidth={1.75} />
+          </Button>
         </PopoverTrigger>
       </HoverTip>
       <PopoverContent
@@ -482,9 +500,9 @@ function TableInsertPopover({ editor }: { editor: Editor }): React.ReactElement 
         onMouseDown={(event) => event.preventDefault()}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        className="glass-pop z-[70] w-[300px] rounded-[var(--r-pop)] border border-ink-border p-3"
+        className="z-[70] w-[300px] p-3"
       >
-        <div className="text-meta font-mono uppercase tracking-wider text-ink-fg-2 mb-2">
+        <div className="mb-2 text-aux font-medium text-ink-fg-2">
           {t('compose.editor.tableInsert')}
         </div>
         <div
@@ -508,16 +526,15 @@ function TableInsertPopover({ editor }: { editor: Editor }): React.ReactElement 
                   setOpen(false)
                 }}
                 className={cn(
-                  'h-6 rounded-[3px] border transition-colors duration-fast',
-                  selected
-                    ? 'border-coral/70 bg-coral/20'
-                    : 'border-ink-border bg-ink-2 hover:border-coral/50'
+                  'h-6 rounded-[var(--r-small)] transition-colors duration-fast',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                  selected ? 'bg-ink-fg/25' : 'bg-ink-fg/[0.06]'
                 )}
               />
             )
           })}
         </div>
-        <div className="mt-2 text-center text-meta font-mono text-ink-fg-2">
+        <div className="mt-2 text-center text-aux tabular-nums text-ink-fg-2">
           {t('compose.editor.tableSize', hoveredSize)}
         </div>
       </PopoverContent>
@@ -543,7 +560,7 @@ function TableOpsPopover({
 }): React.ReactElement {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const iconProps = { size: 13, strokeWidth: 2 } as const
+  const iconProps = { size: 15, strokeWidth: 1.75 } as const
   const groups: Array<{
     label: string
     danger?: boolean
@@ -612,7 +629,7 @@ function TableOpsPopover({
         },
         {
           label: t('compose.editor.tableDelete'),
-          icon: <Trash2 {...iconProps} />,
+          icon: <Trash2Icon {...iconProps} active={false} />,
           run: () => editor.chain().focus().deleteTable().run()
         }
       ]
@@ -622,16 +639,18 @@ function TableOpsPopover({
     <Popover open={open} onOpenChange={setOpen}>
       <HoverTip text={t('compose.editor.tableTools')} portal>
         <PopoverTrigger asChild>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label={t('compose.editor.tableTools')}
             onMouseDown={(event) => event.preventDefault()}
-            className="flex h-7 items-center gap-1 rounded-md border border-ink-border/60 bg-ink-2/50 px-1.5 text-[11px] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-2"
+            className={TEXT_BUTTON}
           >
-            <Table2 size={13} strokeWidth={2} className="shrink-0 opacity-70" />
+            <Table2 strokeWidth={1.75} className="text-ink-fg-2" />
             <span className="truncate">{t('compose.editor.table')}</span>
-            <ChevronDown size={12} strokeWidth={2} className="shrink-0 opacity-60" />
-          </button>
+            <ChevronDown aria-hidden className="!size-3 text-ink-fg-2" />
+          </Button>
         </PopoverTrigger>
       </HoverTip>
       <PopoverContent
@@ -645,9 +664,9 @@ function TableOpsPopover({
         {groups.map((group, index) => (
           <div
             key={group.label}
-            className={index > 0 ? 'mt-1 border-t border-ink-border-soft pt-1' : undefined}
+            className={index > 0 ? 'mt-1 border-t border-[var(--hairline)] pt-1' : undefined}
           >
-            <div className="px-2 py-1 text-meta font-mono uppercase tracking-wider text-ink-fg-3">
+            <div className="px-2 pb-0.5 pt-1.5 text-aux font-medium text-ink-fg-2">
               {group.label}
             </div>
             {group.items.map((item) => (
@@ -661,15 +680,14 @@ function TableOpsPopover({
                   setOpen(false)
                 }}
                 className={cn(
-                  'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-aux transition-colors duration-fast',
-                  item.disabled
-                    ? 'pointer-events-none text-ink-fg-3 opacity-40'
-                    : group.danger
-                      ? 'text-fail hover:bg-fail/10'
-                      : 'text-ink-fg-1 hover:bg-ink-3'
+                  MENU_ROW,
+                  item.disabled && 'pointer-events-none opacity-50',
+                  group.danger && 'text-fail hover:bg-fail/10'
                 )}
               >
-                <span className="shrink-0 opacity-80">{item.icon}</span>
+                <span className={cn('shrink-0', !group.danger && 'text-ink-fg-2')}>
+                  {item.icon}
+                </span>
                 <span className="truncate">{item.label}</span>
               </button>
             ))}
@@ -929,25 +947,25 @@ export function ComposeFormatToolbar({
       aria-label={t('compose.editor.toolbarAria')}
       onFocus={onToolbarFocus}
       onKeyDown={onToolbarKeyDown}
-      className="relative border-t border-ink-border/60 bg-ink-2/40 px-3 py-2 shrink-0"
+      className="relative shrink-0 px-2.5 py-1.5"
     >
-      <div className="flex items-center gap-1.5 flex-wrap">
+      <div className="flex flex-wrap items-center gap-0.5">
         <FmtBtn
-          icon={<Bold size={13} strokeWidth={2.5} />}
+          icon={<Bold strokeWidth={1.75} />}
           label={t('compose.editor.bold')}
           shortcut="composeBold"
           active={fmt.bold}
           onClick={() => editor.chain().focus().toggleBold().run()}
         />
         <FmtBtn
-          icon={<Italic size={13} strokeWidth={2} />}
+          icon={<Italic strokeWidth={1.75} />}
           label={t('compose.editor.italic')}
           shortcut="composeItalic"
           active={fmt.italic}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         />
         <FmtBtn
-          icon={<UnderlineIcon size={13} strokeWidth={2} />}
+          icon={<UnderlineIcon strokeWidth={1.75} />}
           label={t('compose.editor.underline')}
           shortcut="composeUnderline"
           active={fmt.underline}
@@ -955,14 +973,14 @@ export function ComposeFormatToolbar({
         />
         <FmtSep />
         <FmtBtn
-          icon={<List size={13} strokeWidth={2} />}
+          icon={<List strokeWidth={1.75} />}
           label={t('compose.editor.bulletList')}
           shortcut="composeBulletList"
           active={fmt.bulletList}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
         />
         <FmtBtn
-          icon={<ListOrdered size={13} strokeWidth={2} />}
+          icon={<ListOrdered strokeWidth={1.75} />}
           label={t('compose.editor.orderedList')}
           shortcut="composeOrderedList"
           active={fmt.orderedList}
@@ -970,13 +988,13 @@ export function ComposeFormatToolbar({
         />
         <FmtSep />
         <FmtBtn
-          icon={<Link2 size={13} strokeWidth={2} />}
+          icon={<Link2 strokeWidth={1.75} />}
           label={t('compose.editor.link')}
           active={fmt.link || linkOpen}
           onClick={() => (linkOpen ? setLinkOpen(false) : openLinkDialog())}
         />
         <FmtBtn
-          icon={<ImagePlus size={13} strokeWidth={2} />}
+          icon={<ImagePlus strokeWidth={1.75} />}
           label={t('compose.editor.image')}
           active={imageOpen}
           onClick={() => {
@@ -985,7 +1003,7 @@ export function ComposeFormatToolbar({
           }}
         />
         <FmtBtn
-          icon={<AtSign size={13} strokeWidth={2} />}
+          icon={<AtSign strokeWidth={1.75} />}
           label={t('compose.editor.mention')}
           onClick={insertMentionTrigger}
         />
@@ -996,26 +1014,28 @@ export function ComposeFormatToolbar({
             canSplitCell={fmt.canSplitCell}
           />
         )}
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           aria-expanded={moreOpen}
           aria-controls={moreId}
           onMouseDown={(e) => e.preventDefault()}
           onClick={toggleMore}
-          className="ml-auto flex h-7 items-center gap-1 rounded-md px-1.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-2"
+          className={cn(TEXT_BUTTON, 'ml-auto text-ink-fg-2')}
         >
           {t('compose.editor.moreFormats')}
-          <CollapseChevron expanded={moreOpen} />
-        </button>
+          <CollapseChevron expanded={moreOpen} className="!size-3" />
+        </Button>
       </div>
       <CollapsibleRegion
         id={moreId}
         expanded={moreOpen}
-        bodyClassName="flex items-center gap-1.5 flex-wrap pt-1.5"
+        bodyClassName="flex flex-wrap items-center gap-0.5 pt-1"
       >
         <OptionPopoverButton
           title={t('compose.editor.headingStyle')}
-          icon={<Pilcrow size={12} strokeWidth={2} />}
+          icon={<Pilcrow strokeWidth={1.75} />}
           value={fmt.heading === 0 ? '' : String(fmt.heading)}
           currentLabel={
             fmt.heading === 0
@@ -1041,7 +1061,7 @@ export function ComposeFormatToolbar({
         />
         <OptionPopoverButton
           title={t('compose.editor.fontFamily')}
-          icon={<Type size={12} strokeWidth={2} />}
+          icon={<Type strokeWidth={1.75} />}
           value={matchedFontFamily ? matchedFontFamily.value : fmt.fontFamily}
           inherited={!fmt.fontFamily}
           currentLabel={t(`compose.editor.${matchedFontFamily?.key ?? 'fontFamilyDefault'}`)}
@@ -1056,7 +1076,7 @@ export function ComposeFormatToolbar({
         />
         <OptionPopoverButton
           title={t('compose.editor.fontSize')}
-          icon={<ALargeSmall size={13} strokeWidth={2} />}
+          icon={<ALargeSmall strokeWidth={1.75} />}
           value={fmt.fontSize}
           inherited={!fmt.fontSize}
           currentLabel={
@@ -1075,7 +1095,7 @@ export function ComposeFormatToolbar({
         />
         <OptionPopoverButton
           title={t('compose.editor.lineHeight')}
-          icon={<AlignVerticalSpaceAround size={12} strokeWidth={2} />}
+          icon={<AlignVerticalSpaceAround strokeWidth={1.75} />}
           value={lineHeight}
           inherited={!lineHeight}
           currentLabel={lineHeight || formatLineHeight(composeLineHeightDefault)}
@@ -1091,7 +1111,7 @@ export function ComposeFormatToolbar({
         />
         <FmtSep />
         <FmtBtn
-          icon={<Strikethrough size={13} strokeWidth={2} />}
+          icon={<Strikethrough strokeWidth={1.75} />}
           label={t('compose.editor.strike')}
           shortcut="composeStrike"
           active={fmt.strike}
@@ -1099,7 +1119,7 @@ export function ComposeFormatToolbar({
         />
         <SwatchPopoverButton
           title={t('compose.editor.textColor')}
-          icon={<Baseline size={13} strokeWidth={2} style={{ color: fmt.color || undefined }} />}
+          icon={<Baseline strokeWidth={1.75} style={{ color: fmt.color || undefined }} />}
           colors={TEXT_COLORS}
           neutrals={TEXT_NEUTRALS}
           current={fmt.color}
@@ -1112,9 +1132,7 @@ export function ComposeFormatToolbar({
         />
         <SwatchPopoverButton
           title={t('compose.editor.highlight')}
-          icon={
-            <Highlighter size={13} strokeWidth={2} style={{ color: fmt.highlight || undefined }} />
-          }
+          icon={<Highlighter strokeWidth={1.75} style={{ color: fmt.highlight || undefined }} />}
           colors={HL_COLORS}
           neutrals={HL_NEUTRALS}
           current={fmt.highlight}
@@ -1124,21 +1142,21 @@ export function ComposeFormatToolbar({
         />
         <FmtSep />
         <FmtBtn
-          icon={<TextQuote size={13} strokeWidth={2} />}
+          icon={<TextQuote strokeWidth={1.75} />}
           label={t('compose.editor.blockquote')}
           shortcut="composeBlockquote"
           active={fmt.blockquote}
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
         />
         <FmtBtn
-          icon={<SquareCode size={13} strokeWidth={2} />}
+          icon={<SquareCode strokeWidth={1.75} />}
           label={t('compose.editor.codeBlock')}
           shortcut="composeCodeBlock"
           active={fmt.codeBlock}
           onClick={() => editor.chain().focus().toggleCodeBlock().run()}
         />
         <FmtBtn
-          icon={<Code size={13} strokeWidth={2} />}
+          icon={<Code strokeWidth={1.75} />}
           label={t('compose.editor.code')}
           shortcut="composeInlineCode"
           active={fmt.code}
@@ -1146,20 +1164,20 @@ export function ComposeFormatToolbar({
         />
         <FmtSep />
         <FmtBtn
-          icon={<Minus size={13} strokeWidth={2} />}
+          icon={<Minus strokeWidth={1.75} />}
           label={t('compose.editor.divider')}
           onClick={() => editor.chain().focus().setHorizontalRule().run()}
         />
         {hasTable && !fmt.table && <TableInsertPopover editor={editor} />}
         <div className="flex-1" aria-hidden />
         <FmtBtn
-          icon={<Undo2 size={13} strokeWidth={2} />}
+          icon={<Undo2 strokeWidth={1.75} />}
           label={t('compose.editor.undo')}
           disabled={!fmt.canUndo}
           onClick={() => editor.chain().focus().undo().run()}
         />
         <FmtBtn
-          icon={<Redo2 size={13} strokeWidth={2} />}
+          icon={<Redo2 strokeWidth={1.75} />}
           label={t('compose.editor.redo')}
           disabled={!fmt.canRedo}
           onClick={() => editor.chain().focus().redo().run()}
@@ -1182,7 +1200,7 @@ export function ComposeFormatToolbar({
           extra={
             fmt.link ? (
               <FmtBtn
-                icon={<Unlink size={13} strokeWidth={2} />}
+                icon={<Unlink strokeWidth={1.75} />}
                 label={t('compose.editor.linkRemove')}
                 onClick={removeLink}
               />
@@ -1205,7 +1223,7 @@ export function ComposeFormatToolbar({
           }}
           extra={
             <FmtBtn
-              icon={<ImageUp size={13} strokeWidth={2} />}
+              icon={<ImageUp strokeWidth={1.75} />}
               label={t('compose.editor.imageFromFile')}
               onClick={() => imageFileRef.current?.click()}
             />
@@ -1276,14 +1294,13 @@ export function ComposeEditor({
           : undefined
       }
     >
-      {/* 正文用满宽 + 24px 内边距 (旧 px-10=40px + max-w-760 居中导致大段留白, 观感
-          像"缩进很多"); 去掉宽度上限让正文铺满 compose 列, 与 Outlook 撰写区一致。 */}
-      <div className="relative px-6 pt-6 pb-10">
+      {/* 正文铺满撰写列, 左右 16px 与上面的字段行对齐。 */}
+      <div className="relative px-4 pb-10 pt-4">
         {isEmpty && loading && (
           <div
             aria-hidden
             data-testid="compose-body-skeleton"
-            className="pointer-events-none absolute inset-x-6 top-7 flex flex-col gap-3"
+            className="pointer-events-none absolute inset-x-4 top-5 flex flex-col gap-3"
           >
             {['w-11/12', 'w-4/5', 'w-3/5'].map((width) => (
               <span key={width} className={`h-3 rounded-sm bg-ink-3/60 ${width}`} />
@@ -1293,7 +1310,7 @@ export function ComposeEditor({
         {isEmpty && !loading && (
           <div
             aria-hidden
-            className="pointer-events-none absolute left-6 top-6 text-body text-ink-fg-3"
+            className="pointer-events-none absolute left-4 top-4 text-body text-ink-fg-3"
           >
             {t('compose.editor.bodyPlaceholder')}
           </div>

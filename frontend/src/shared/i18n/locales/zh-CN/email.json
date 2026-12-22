@@ -480,6 +480,7 @@
     "editor": {
       "toolbarAria": "格式工具栏",
       "moreFormats": "更多格式",
+      "bodyAria": "邮件正文",
       "bodyPlaceholder": "撰写正文…",
       "bold": "加粗",
       "italic": "斜体",

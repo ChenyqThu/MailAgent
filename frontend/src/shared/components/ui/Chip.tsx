@@ -1,5 +1,5 @@
-// 可以点或可以移除的小标签：筛选条件、对话里带的上下文、标签、收件人。只读的状态用 StatusText。
-// 点主体和点 × 是两个独立的按钮，各自能用键盘聚焦。
+// 小标签：筛选条件、对话里带的上下文、标签、收件人。只读的状态用 StatusText。
+// 点主体和点 × 是两个独立的按钮，各自能用键盘聚焦；两个都不给时只展示（发件人）。
 
 import { forwardRef, type HTMLAttributes, type MouseEventHandler, type ReactNode } from 'react'
 
@@ -13,25 +13,33 @@ const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 interface ChipBaseProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'onClick'> {
   /** 文字前面的图标、色点或头像。 */
   leading?: ReactNode
+  /** 文字后面的状态图标。文字太长被截断时它仍然完整。 */
+  trailing?: ReactNode
   /** 是一个开关时传，读屏报「已按下」。不是开关就不传。 */
   pressed?: boolean
   disabled?: boolean
 }
 
-type ChipAction = { onClick: MouseEventHandler<HTMLButtonElement> }
+type ChipAction = {
+  onClick: MouseEventHandler<HTMLButtonElement>
+  /** 一排里能用方向键走到每一个时传 -1，免得每个都多占一次 Tab。 */
+  bodyTabIndex?: number
+}
 /** 名称要带上对象，例如「移除条件：未读」：一排里才分得清哪个 ×。 */
 type ChipRemove = { onRemove: () => void; removeLabel: string }
 
-/** `onClick` 和 `onRemove` 至少给一个。 */
 export type ChipProps = ChipBaseProps &
-  ((ChipAction & Partial<ChipRemove>) | (ChipRemove & Partial<ChipAction>))
+  Partial<ChipAction> &
+  (ChipRemove | { onRemove?: undefined; removeLabel?: undefined })
 
 export const Chip = forwardRef<HTMLSpanElement, ChipProps>(function Chip(
   {
     leading,
+    trailing,
     pressed,
     disabled = false,
     onClick,
+    bodyTabIndex,
     onRemove,
     removeLabel,
     className,
@@ -48,6 +56,9 @@ export const Chip = forwardRef<HTMLSpanElement, ChipProps>(function Chip(
         </span>
       )}
       <span className="min-w-0 truncate">{children}</span>
+      {trailing != null && (
+        <span className="inline-flex shrink-0 [&_svg]:size-3.5">{trailing}</span>
+      )}
     </>
   )
   const bodyClass = cn(
@@ -74,6 +85,7 @@ export const Chip = forwardRef<HTMLSpanElement, ChipProps>(function Chip(
           aria-pressed={pressed}
           disabled={disabled}
           onClick={onClick}
+          tabIndex={bodyTabIndex}
           className={cn(bodyClass, FOCUS)}
         >
           {body}

@@ -6,13 +6,16 @@
 
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, Globe, Pencil, Trash2 } from 'lucide-react'
 
+import { Check, CopyIcon, Globe, PencilIcon, Trash2Icon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { RecipientAvatar } from './recipient-avatar'
 
 const POPOVER_W = 272
+/** 三个动作排成一行，文字和上面的头像左对齐。 */
+const ACTION = 'gap-1.5 px-2 text-aux font-normal [&_svg]:size-3.5'
 
 export interface RecipientDetailContact {
   email: string
@@ -63,7 +66,6 @@ export function RecipientDetailPopover({
   const top = Math.min(anchorRect.bottom + 6, window.innerHeight - 190)
   const left = Math.min(anchorRect.left, window.innerWidth - (POPOVER_W + 16))
 
-  const badgeColor = contact.external ? 'rgb(var(--c-warn))' : 'rgb(var(--c-ok))'
   const BadgeIcon = contact.external ? Globe : Check
 
   return (
@@ -75,39 +77,40 @@ export function RecipientDetailPopover({
       style={{ top, left, width: POPOVER_W }}
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <RecipientAvatar name={contact.name} email={contact.email} size={38} />
+        <RecipientAvatar name={contact.name} email={contact.email} size={36} />
         <div className="min-w-0">
           <div className="text-aux font-medium truncate">{contact.name || contact.email}</div>
-          <div className="text-meta font-mono text-ink-fg-2 truncate">{contact.email}</div>
+          <div className="truncate text-aux text-ink-fg-2">{contact.email}</div>
         </div>
       </div>
 
       {contact.determinable && (
-        <div className="flex items-center gap-1.5 text-meta text-ink-fg-2">
-          <BadgeIcon size={13} style={{ color: badgeColor }} />
+        <div className="flex items-center gap-1.5 text-aux text-ink-fg-2">
+          <BadgeIcon size={14} className={contact.external ? 'text-warn' : undefined} />
           <span>
             {t(contact.external ? 'compose.recipient.external' : 'compose.recipient.internal')}
           </span>
         </div>
       )}
 
-      <div className="flex items-center gap-1 pt-0.5">
-        <button
+      <div className="-mx-2 -mb-1 flex items-center">
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => {
             onEdit()
             onClose()
           }}
-          className={cn(
-            'flex items-center gap-1.5 px-2 py-1 rounded-[var(--r-ctl)] text-aux',
-            'text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3'
-          )}
+          className={ACTION}
         >
-          <Pencil size={13} />
+          <PencilIcon />
           {t('compose.recipient.edit')}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => {
             // 点完弹层就关，结果只能用提示说。
             Promise.resolve()
@@ -118,26 +121,24 @@ export function RecipientDetailPopover({
               )
             onClose()
           }}
-          className={cn(
-            'flex items-center gap-1.5 px-2 py-1 rounded-[var(--r-ctl)] text-aux',
-            'text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3'
-          )}
+          className={ACTION}
         >
-          <Copy size={13} />
+          <CopyIcon />
           {t('compose.recipient.copy')}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => {
             onRemove()
             onClose()
           }}
-          className="flex items-center gap-1.5 px-2 py-1 rounded-[var(--r-ctl)] text-aux transition-colors duration-fast ml-auto"
-          style={{ color: 'rgb(var(--c-fail))' }}
+          className={cn(ACTION, 'ml-auto text-fail hover:text-fail')}
         >
-          <Trash2 size={13} />
+          <Trash2Icon />
           {t('compose.recipient.remove')}
-        </button>
+        </Button>
       </div>
     </div>
   )

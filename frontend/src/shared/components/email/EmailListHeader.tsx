@@ -125,6 +125,9 @@ export function EmailListHeader({
   const setTab = useEmailFilter((s) => s.setTab)
   // 点行语义（内建视图 / 自定义文件夹）与折叠态 peek 的邮箱列表共用同一个 hook。
   const { selectView, selectFolder } = useSelectMailbox()
+  // 计数那一行有没有被裁掉一段：裁掉时悬停给全文。
+  const [countClipped, setCountClipped] = useState(false)
+  const countText = `${counts.unread} ${t('list.meta.unread')} · ${t('list.meta.total')} ${counts.all}`
   /** 收件箱视图（有分栏的那一档）—— 自定义文件夹与其余内建视图都没有重点/其他。 */
   const isInboxView = customMailbox === null && view === 'inbox'
 
@@ -630,16 +633,24 @@ export function EmailListHeader({
         )}
         <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-aux text-ink-fg-2">
           {/* 放不下的那一段整个折到下一行、被裁掉，不会只露半个数字。开头的空格子让第一段也能折下去。 */}
-          <span className="flex h-5 min-w-0 flex-wrap overflow-hidden tabular-nums">
-            <span className="h-5 w-0" />
-            <span>
-              {counts.unread} {t('list.meta.unread')}
+          <HoverTip text={countClipped ? countText : ''} side="bottom" portal className="min-w-0">
+            <span
+              onPointerEnter={(e) =>
+                setCountClipped(e.currentTarget.scrollHeight > e.currentTarget.clientHeight)
+              }
+              className="relative flex h-5 min-w-0 flex-wrap overflow-hidden tabular-nums"
+            >
+              <span className="sr-only">{countText}</span>
+              <span aria-hidden className="h-5 w-0" />
+              <span aria-hidden>
+                {counts.unread} {t('list.meta.unread')}
+              </span>
+              <span aria-hidden>
+                <span className="mx-1.5 text-ink-fg-3">·</span>
+                {t('list.meta.total')} {counts.all}
+              </span>
             </span>
-            <span>
-              <span className="mx-1.5 text-ink-fg-3">·</span>
-              {t('list.meta.total')} {counts.all}
-            </span>
-          </span>
+          </HoverTip>
           {filterActive && (
             <button
               type="button"
