@@ -359,3 +359,72 @@ describe('EmailRow — semantic behaviour', () => {
     expect(article?.getAttribute('data-priority')).toBe('urg')
   })
 })
+
+describe('发出的信和草稿显示收件人', () => {
+  const line = (over: Partial<EnrichedEmailMeta>): string => {
+    cleanup()
+    const { container } = renderRow({ email: makeEmail({ lang: 'zh', ...over }), selected: false })
+    return container.querySelector('.sender-line')!.textContent!.trim()
+  }
+  const FIVE =
+    'Ada Lin <ada@example.com>, "Ortiz, Ben" <ben@example.com>, c@example.com, d@example.com, e@example.com'
+
+  beforeEach(() => i18n.changeLanguage('zh-CN'))
+  afterEach(() => i18n.changeLanguage('en-US'))
+
+  test('有姓名用姓名，没有用邮箱，超过两位写总数', async () => {
+    const sent = { mailbox: '发件箱' }
+    expect(line({ ...sent, to_addr: 'Ada Lin <ada@example.com>, ben@example.com' })).toBe(
+      '给 Ada Lin、ben@example.com'
+    )
+    expect(line({ ...sent, to_addr: FIVE })).toBe('给 Ada Lin、Ortiz, Ben 等 5 人')
+    await i18n.changeLanguage('en-US')
+    expect(line({ ...sent, to_addr: FIVE })).toBe('To Ada Lin, Ortiz, Ben +3')
+  })
+
+  test('草稿没填收件人时说明；收件箱、缺收件人的已发送和没带这个字段的来源仍显示发件人', () => {
+    expect(line({ mailbox: '草稿箱', to_addr: '' })).toBe('还没填收件人')
+    expect(line({ mailbox: '草稿箱', to_addr: null })).toBe('还没填收件人')
+    expect(line({ mailbox: '收件箱', to_addr: FIVE })).toBe('Alice')
+    expect(line({ mailbox: 'Sent Items', to_addr: '' })).toBe('Alice')
+    expect(line({ mailbox: '草稿箱', to_addr: undefined })).toBe('Alice')
+  })
+
+  test('整行不再出现发件人，头像是第一位收件人，发件人重名时也不跟地址', () => {
+    const { container } = renderRow({
+      email: makeEmail({ mailbox: '发件箱', to_addr: FIVE }),
+      selected: false,
+      showAddress: true
+    })
+    expect(container.textContent).not.toMatch(/alice/i)
+    expect(container.querySelector('.row-lead')!.textContent).toBe('AL')
+  })
+
+  test('悬停列出全部收件人', async () => {
+    vi.useRealTimers()
+    const { container } = renderRow({
+      email: makeEmail({ mailbox: '发件箱', to_addr: FIVE }),
+      selected: false
+    })
+    fireEvent.mouseEnter(container.querySelector('.sender-line')!)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      'Ada Lin <ada@example.com>\nOrtiz, Ben <ben@example.com>\nc@example.com\nd@example.com\ne@example.com'
+    )
+  })
+
+  test('草稿换了收件人，这一行跟着变', () => {
+    const qc = new QueryClient()
+    const row = (to: string): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EmailRow
+          email={makeEmail({ mailbox: '草稿箱', to_addr: to })}
+          selected={false}
+          onSelect={() => {}}
+        />
+      </QueryClientProvider>
+    )
+    const { container, rerender } = render(row(''))
+    rerender(row('Ada Lin <ada@example.com>'))
+    expect(container.querySelector('.sender-line')!.textContent).toContain('给 Ada Lin')
+  })
+})

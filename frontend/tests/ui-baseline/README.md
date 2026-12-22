@@ -5,6 +5,7 @@
 ```bash
 pnpm exec playwright test -c tests/ui-baseline/playwright.config.ts            # 全部，约 6 分钟
 pnpm exec playwright test -c tests/ui-baseline/playwright.config.ts mail.spec  # 单个模块（states/ 下的文件名）
+pnpm exec playwright test -c tests/ui-baseline/playwright.config.ts teams-stream  # Teams 消息流的滚动和标为已看，量位移，不截图
 pnpm exec playwright show-report tests/ui-baseline/.output/report              # 看截图差异
 ```
 

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -241,6 +242,16 @@ function stripInlineMarkdown(input: string): string {
     .replace(/^\s*(?:#{1,6}\s+|>\s?|[-*]\s+|\d+[.)]\s+)/gm, '')
 }
 
+/** 发送期间又打的字。只在一处加了字时去掉已发的部分；改动过已发内容就整段留下。 */
+function typedSinceSend(sent: string, now: string): string {
+  let head = 0
+  while (head < sent.length && sent[head] === now[head]) head += 1
+  const tail = sent.slice(head)
+  return now.length >= sent.length && now.endsWith(tail)
+    ? now.slice(head, now.length - tail.length)
+    : now
+}
+
 export function TeamsComposer({
   conversationId,
   conversationTitle,
@@ -268,6 +279,12 @@ export function TeamsComposer({
   const pendingDraftRef = useRef<string | null>(null)
   const onSaveDraftRef = useRef(onSaveDraft)
   const previewUrlsRef = useRef<Record<string, string>>({})
+  const sendButtonRef = useRef<HTMLButtonElement>(null)
+  const bodyRef = useRef('')
+  /** `sending` 晚一次渲染才变，连按两下发送键时靠它挡住第二下。 */
+  const inFlightRef = useRef(false)
+  const composingRef = useRef(false)
+  const clearSentRef = useRef<(() => void) | null>(null)
 
   const [prevConversationId, setPrevConversationId] = useState(conversationId)
   const [localDraft, setLocalDraft] = useState<string | null>(null)
@@ -324,6 +341,9 @@ export function TeamsComposer({
   const [draftState, setDraftState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
   const body = localDraft ?? initialDraft ?? ''
+  useLayoutEffect(() => {
+    bodyRef.current = body
+  }, [body])
   const imagesOnly = chatType === 'channel'
   const libraryPickerAvailable = desktopMacEnabled()
 
@@ -410,6 +430,17 @@ export function TeamsComposer({
     return renderTeamsMarkdownToHtml(body)
   }, [formatExpanded, previewEnabled, body])
 
+  const saveDraftNow = (normalized: string | null): void => {
+    void onSaveDraft(normalized)
+      .then(() => {
+        lastSavedTextRef.current = normalized
+        setDraftState('saved')
+      })
+      .catch(() => {
+        setDraftState('error')
+      })
+  }
+
   const scheduleDraftSave = (nextText: string): void => {
     if (draftTimerRef.current !== null) {
       window.clearTimeout(draftTimerRef.current)
@@ -420,14 +451,7 @@ export function TeamsComposer({
     pendingDraftRef.current = normalized
     draftTimerRef.current = window.setTimeout(() => {
       draftTimerRef.current = null
-      void onSaveDraft(normalized)
-        .then(() => {
-          lastSavedTextRef.current = normalized
-          setDraftState('saved')
-        })
-        .catch(() => {
-          setDraftState('error')
-        })
+      saveDraftNow(normalized)
     }, DRAFT_DEBOUNCE_MS)
   }
 
@@ -821,11 +845,15 @@ export function TeamsComposer({
     if (
       (!trimmed && stagedAttachments.length === 0) ||
       sending ||
+      inFlightRef.current ||
       stagingFile ||
       disabled
     ) {
       return
     }
+    inFlightRef.current = true
+    // 发送按钮随后会禁用，焦点留在它上面会掉到页面外。
+    if (document.activeElement === sendButtonRef.current) textareaRef.current?.focus()
 
     if (draftTimerRef.current !== null) {
       window.clearTimeout(draftTimerRef.current)
@@ -839,29 +867,51 @@ export function TeamsComposer({
       t('teams.message.unknownSender')
     )
 
-    await onSend({
-      bodyMarkdown: trimmed,
-      replyRootId: replyRootId ?? undefined,
-      quotedMessageId: quotedMessage?.messageId ?? undefined,
-      mentions: activeMentions.length > 0 ? activeMentions : undefined,
-      attachments:
-        stagedAttachments.length > 0
-          ? stagedAttachments.map((a) => ({ stageId: a.stageId }))
-          : undefined,
-      ...(activeProposalId ? { consumedProposalId: activeProposalId } : {})
-    })
+    try {
+      await onSend({
+        bodyMarkdown: trimmed,
+        replyRootId: replyRootId ?? undefined,
+        quotedMessageId: quotedMessage?.messageId ?? undefined,
+        mentions: activeMentions.length > 0 ? activeMentions : undefined,
+        attachments:
+          stagedAttachments.length > 0
+            ? stagedAttachments.map((a) => ({ stageId: a.stageId }))
+            : undefined,
+        ...(activeProposalId ? { consumedProposalId: activeProposalId } : {})
+      })
+    } catch {
+      // 失败提示由调用方弹，这里只把内容留住。
+      inFlightRef.current = false
+      return
+    }
 
     revokeAllPreviews()
-    lastSavedTextRef.current = null
-    setLocalDraft('')
-    setSelectedMentions([])
     setActiveProposalId(null)
     setStagedAttachments([])
-    setMentionTrigger(null)
-    setLinkBarOpen(false)
-    setDraftState('idle')
     onClearQuoted()
     onClearReplyRoot()
+
+    const clearSent = (): void => {
+      clearSentRef.current = null
+      inFlightRef.current = false
+      const rest = typedSinceSend(body, bodyRef.current)
+      const restDraft = rest.trim().length > 0 ? rest : null
+      if (draftTimerRef.current !== null) {
+        window.clearTimeout(draftTimerRef.current)
+        draftTimerRef.current = null
+      }
+      lastSavedTextRef.current = null
+      setLocalDraft(rest)
+      if (restDraft === null) setSelectedMentions([])
+      setMentionTrigger(null)
+      setLinkBarOpen(false)
+      setDraftState('idle')
+      // 服务端收下消息时会清掉草稿；发送期间存过的草稿里还带着已发的内容，要重存。
+      if (bodyRef.current !== body) saveDraftNow(restDraft)
+    }
+    // 组词途中改输入框的值会打断输入法。
+    if (composingRef.current) clearSentRef.current = clearSent
+    else clearSent()
   }
 
   const hasContextBanner = quotedMessage !== null || replyRootId !== null
@@ -987,6 +1037,7 @@ export function TeamsComposer({
         }
       >
         <Button
+          ref={sendButtonRef}
           type="submit"
           variant={canSend ? 'default' : 'ghost'}
           size="sm"
@@ -1321,7 +1372,7 @@ export function TeamsComposer({
                 className="w-auto min-w-[160px] flex-[2]"
               />
               <Button type="button" size="sm" variant="secondary" onClick={applyInlineLink}>
-                OK
+                {t('teams.composer.insertLinkConfirm')}
               </Button>
               <TeamsIconButton
                 label={t('teams.composer.clearContext')}
@@ -1340,10 +1391,17 @@ export function TeamsComposer({
               aria-label={t('teams.composer.ariaLabel')}
               rows={formatExpanded ? 4 : 1}
               value={body}
-              disabled={sending}
               placeholder={t('teams.composer.placeholder')}
               onPaste={handlePaste}
               onChange={(e) => updateBodyText(e.target.value, e.target.selectionStart)}
+              onCompositionStart={() => {
+                composingRef.current = true
+              }}
+              onCompositionEnd={(e) => {
+                composingRef.current = false
+                bodyRef.current = e.currentTarget.value
+                clearSentRef.current?.()
+              }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 if (mentionTrigger && filteredMembers.length > 0) {

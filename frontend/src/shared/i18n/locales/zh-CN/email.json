@@ -229,6 +229,10 @@
   },
   "emailRow": {
     "unknownSender": "（未知发件人）",
+    "noRecipients": "还没填收件人",
+    "to": "给 {names}",
+    "recipientSeparator": "、",
+    "moreRecipients": "等 {total} 人",
     "noSubject": "（无主题）",
     "togglePin": "置顶 / 取消置顶",
     "expandThread": "展开线程（{n} 封）",

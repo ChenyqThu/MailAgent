@@ -4,9 +4,11 @@
 import { create } from 'zustand'
 
 import type {
+  TeamsChatTypeFilter,
   TeamsConversationFilter,
   TeamsOutboundAttachmentRef,
-  TeamsOutboundMentionInput
+  TeamsOutboundMentionInput,
+  TeamsStatusFilter
 } from '@shared/api/teams'
 import { useTabWorkspace } from './tab-workspace'
 import { tabsInert } from './tab-workspace-bridge'
@@ -23,7 +25,9 @@ export interface TeamsComposerInjection {
 }
 
 export interface TeamsWorkspaceState {
-  filter: TeamsConversationFilter
+  filter: TeamsStatusFilter
+  /** 和 filter 同时生效，null = 不限类型。 */
+  chatType: TeamsChatTypeFilter | null
   searchQuery: string
   selectedConversationId: string | null
   /** 选中会话的标题快照（历史菜单、AI 浮窗的上下文标题）。没有可用标题时为 null。 */
@@ -34,7 +38,9 @@ export interface TeamsWorkspaceState {
   aiSidebarOpen: boolean
   avatarRefreshNonce: number
   composerInjection: TeamsComposerInjection | null
+  /** 也收会话类型：后退记录里可能存着类型值，等于只按类型筛。 */
   setFilter(filter: TeamsConversationFilter): void
+  setChatType(chatType: TeamsChatTypeFilter | null): void
   setSearchQuery(q: string): void
   setAiSidebarOpen(open: boolean): void
   toggleAiSidebar(): void
@@ -57,6 +63,12 @@ interface PersistedTeamsWorkspace {
   selectedConversationId: string | null
   selectedTitle: string | null
   chatSessions: Readonly<Record<string, number>>
+}
+
+const STATUS_FILTERS: readonly string[] = ['all', 'attention', 'mentions', 'unread']
+
+function isStatusFilter(filter: TeamsConversationFilter): filter is TeamsStatusFilter {
+  return STATUS_FILTERS.includes(filter)
 }
 
 const STORAGE_KEY = 'mailagent.teams.workspace.v1'
@@ -111,6 +123,7 @@ function persist(state: PersistedTeamsWorkspace): void {
 
 export const useTeamsWorkspace = create<TeamsWorkspaceState>((set, get) => ({
   filter: 'all',
+  chatType: null,
   searchQuery: '',
   ...hydrate(),
   focusMessageId: null,
@@ -118,7 +131,9 @@ export const useTeamsWorkspace = create<TeamsWorkspaceState>((set, get) => ({
   avatarRefreshNonce: 0,
   composerInjection: null,
 
-  setFilter: (filter) => set({ filter }),
+  setFilter: (filter) =>
+    set(isStatusFilter(filter) ? { filter } : { filter: 'all', chatType: filter }),
+  setChatType: (chatType) => set({ chatType }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setAiSidebarOpen: (aiSidebarOpen) => set({ aiSidebarOpen }),
   toggleAiSidebar: () => set({ aiSidebarOpen: !get().aiSidebarOpen }),
@@ -175,6 +190,7 @@ export const useTeamsWorkspace = create<TeamsWorkspaceState>((set, get) => ({
 export function resetTeamsWorkspace(): void {
   useTeamsWorkspace.setState({
     filter: 'all',
+    chatType: null,
     searchQuery: '',
     selectedConversationId: null,
     selectedTitle: null,

@@ -18,6 +18,7 @@ import {
   Trash2Icon,
   Undo2
 } from '@shared/components/icons'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Chip } from '@shared/components/ui/Chip'
 import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
@@ -31,6 +32,7 @@ import {
   formatTeamsTimestamp,
   renderTeamsMarkdownToHtml
 } from './teamsMessageHelpers'
+import { describeFailedOutbound } from './teamsSendErrors'
 
 const STATUS_LOOK: Partial<
   Record<TeamsOutboundItemDto['status'], { icon: React.ReactNode; tone?: StatusTextTone }>
@@ -87,7 +89,9 @@ export function TeamsOutboundItem({
   const remainingSec = Math.ceil(clampedRemainingMs / 1000)
   const progressRatio = totalWindowMs > 0 ? clampedRemainingMs / totalWindowMs : 0
 
-  const look = STATUS_LOOK[outbound.status]
+  const failure = outbound.status === 'failed' ? describeFailedOutbound(outbound, t) : null
+  const uncertain = failure?.uncertain ?? false
+  const look = STATUS_LOOK[uncertain ? 'unknown' : outbound.status]
   const alignRight = messageLayout === 'split'
   // 留住对象，不然倒计时每刷新一次都会重写一遍正文，见 TeamsMessageItem。
   const bodyMarkup = useMemo(() => {
@@ -108,8 +112,8 @@ export function TeamsOutboundItem({
           alignRight
             ? cn('ml-auto', TEAMS_BUBBLE_MINE)
             : 'rounded-[var(--r-card)] bg-[var(--surface-card)] px-3.5 py-2',
-          outbound.status === 'failed' && 'bg-fail/10',
-          outbound.status === 'unknown' && 'bg-warn/10'
+          failure !== null && !uncertain && 'bg-fail/10',
+          (outbound.status === 'unknown' || uncertain) && 'bg-warn/10'
         )}
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -121,7 +125,7 @@ export function TeamsOutboundItem({
               icon={look?.icon}
               className="font-medium"
             >
-              {statusLabel.text}
+              {uncertain ? t('teams.outbound.notConfirmed') : statusLabel.text}
             </StatusText>
 
             {outbound.status === 'queued' && (
@@ -271,10 +275,19 @@ export function TeamsOutboundItem({
           </p>
         )}
 
-        {outbound.status === 'failed' && (outbound.errorMessage || outbound.errorCode) && (
-          <p data-testid="teams-outbound-error" className="mt-1.5 break-words text-aux text-fail">
-            {[outbound.errorCode, outbound.errorMessage].filter(Boolean).join(': ')}
-          </p>
+        {failure && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 text-aux">
+            <p
+              data-testid="teams-outbound-error"
+              className={cn(
+                'min-w-0 flex-1 basis-48 break-words',
+                uncertain ? 'text-warn' : 'text-fail'
+              )}
+            >
+              {failure.message}
+            </p>
+            {failure.details !== '' && <CopyDetailsButton details={failure.details} />}
+          </div>
         )}
       </article>
     </div>

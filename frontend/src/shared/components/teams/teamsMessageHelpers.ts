@@ -483,11 +483,9 @@ export function buildTeamsStreamRows(
   let systemBatch: TeamsMessageDto[] = []
   const flushSystemBatch = (): void => {
     if (systemBatch.length === 0) return
-    const firstId = systemBatch[0].messageId
-    const lastId = systemBatch[systemBatch.length - 1].messageId
     rows.push({
       type: 'systemGroup',
-      key: `sys:${firstId}-${lastId}`,
+      key: `sys:${systemBatch[0].messageId}`,
       events: systemBatch
     })
     systemBatch = []

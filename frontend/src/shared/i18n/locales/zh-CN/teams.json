@@ -10,6 +10,10 @@
     },
     "filters": {
       "ariaLabel": "会话筛选",
+      "type": "类型",
+      "allTypes": "全部类型",
+      "typeLabel": "会话类型：{type}",
+      "clear": "清除筛选",
       "all": "全部",
       "attention": "待处理",
       "mentions": "提及我",
@@ -71,7 +75,7 @@
       "errorTitle": "搜索失败",
       "errorHint": "请稍后重试",
       "emptyTitle": "没有匹配的本地消息",
-      "emptyHint": "可点击上方「在 Teams 上搜更早消息」查询服务端历史"
+      "emptyHint": "更早的消息可能还没同步到这台电脑，可以到 Teams 上接着搜。"
     },
     "list": {
       "noPreview": "暂无消息预览",
@@ -80,6 +84,7 @@
       "errorTitle": "无法加载 Teams 会话",
       "errorHint": "请检查后台服务连接后重试",
       "emptyTitle": "暂无 Teams 会话",
+      "filteredEmptyTitle": "没有符合「{filter}」的会话",
       "emptyHint": "同步完成后，符合筛选条件的对话会显示在这里"
     },
     "header": {
@@ -87,6 +92,7 @@
       "externalMembersTip": "此会话包含外部租户或访客成员",
       "memberCount": "{count} 位成员",
       "refreshTip": "刷新会话消息与头像",
+      "refreshing": "正在刷新…",
       "layoutSplitTip": "当前：我的消息居右（点击切换为全部居左）",
       "layoutLeftTip": "当前：消息全部居左（点击切换为我的消息居右）",
       "layoutSplitSavedToast": "已切换为左右分列气泡布局（我的消息居右）",
@@ -116,6 +122,7 @@
       "loadOlderFailed": "加载更早消息失败",
       "unreadDivider": "以下为未读消息",
       "scrollToBottom": "回到底部",
+      "scrollToBottomNew": "回到底部 · {count} 条新消息",
       "scrollToNewMessages": "查看新消息",
       "loadErrorTitle": "消息流加载失败",
       "loadErrorHint": "请重试或检查本地存储状态",
@@ -126,6 +133,9 @@
     "message": {
       "unknownSender": "未知成员",
       "mentionsMeBadge": "@我",
+      "important": "重要",
+      "urgent": "紧急",
+      "bot": "机器人",
       "edited": "(已编辑)",
       "deleted": "该消息已被删除",
       "quotedFallback": "引用了一条消息",
@@ -175,7 +185,26 @@
       "retryFailed": "重试发送失败",
       "discard": "丢弃",
       "discardedToast": "已丢弃草稿",
-      "discardFailed": "丢弃失败"
+      "discardFailed": "丢弃失败",
+      "notConfirmed": "没能确认是否发出",
+      "error": {
+        "signIn": "Teams 登录已失效，消息没有发出。请到「设置 → 账户与同步」重新登录，再重试。",
+        "refused": "Teams 拒绝了这条消息，可能是账号已不在这个会话里，或者没有发言权限。请到 Teams 里确认后再重试。",
+        "tooFast": "Teams 暂时不接受请求，多半是短时间内发得太多。消息没有发出，请等几分钟再重试。",
+        "paused": "Teams 同步已暂停，消息没有发出。请在会话列表顶部恢复同步，再重试。",
+        "gone": "找不到这个会话，或者找不到要回复的那条消息。请到 Teams 里确认后再重试。",
+        "content": "Teams 没有接受这条消息的内容或附件。请复制出来修改后重新发送，再丢弃这条。",
+        "unreachable": "连不上 Teams，消息没有发出。请检查网络后重试；还不行就重新打开 MailAgent。",
+        "bridge": "MailAgent 读不到 Teams 的登录信息。请重新打开 MailAgent 再试；还不行就重新登录 Teams。",
+        "account": "Teams 账号已退出，或者换成了另一个。请换回原来的账号，先看看消息有没有发出，没有再重试。",
+        "attachment": "附件已经失效，消息没有发出。请丢弃这条，重新添加附件后再发。",
+        "chatReady": "和对方的单聊刚刚建好，消息还没有发出。现在重试就可以。",
+        "mention": "@ 的人不在这个会话里。请换成会话里的成员后再发。",
+        "duplicate": "刚刚发过一模一样的内容。请先看看会话里是不是已经有了。",
+        "disabled": "Teams 功能已关闭。请到「设置 → 账户与同步」打开，再重试。",
+        "notSure": "没能确认这条消息有没有发出。请先到 Teams 里看看，没有再重试。",
+        "generic": "发送时出了问题。请先到 Teams 里看看有没有这条消息，没有再重试；如果一直这样，复制详情发给我们。"
+      }
     },
     "composer": {
       "placeholder": "输入 Markdown 消息，输入 @ 提及成员…",
@@ -218,6 +247,7 @@
       "clearFormat": "清除选中格式",
       "quote": "引用块",
       "insertLink": "插入链接",
+      "insertLinkConfirm": "插入",
       "linkPrompt": "请输入链接 URL（https://…）",
       "inlineCode": "行内代码",
       "codeBlock": "代码块",
@@ -280,6 +310,11 @@
       "watchEnabledToast": "已开启群聊自动跟进关注",
       "watchDisabledToast": "已取消群聊关注",
       "watchFailed": "切换群聊关注失败",
+      "watchChat": "关注此会话",
+      "watchingChat": "已关注此会话",
+      "watchChatEnabledToast": "已关注此会话，会自动跟进",
+      "watchChatDisabledToast": "已取消关注此会话",
+      "watchChatFailed": "没能更改关注状态",
       "digestTitle": "对话摘要",
       "unreadDigestLabel": "未读摘要",
       "todayDigestLabel": "今日摘要",
@@ -293,11 +328,13 @@
       "digestGeneratedToast": "已更新对话摘要",
       "digestGenerateFailed": "生成对话摘要失败",
       "digestModelSettings": "摘要模型设置",
-      "digestCitation": "跳转引用 #{id}",
+      "digestCitation": "查看原消息",
       "attentionTitle": "待我处理（{count}）",
-      "attentionEmpty": "当前没有待处理事项",
+      "attentionHeading": "待我处理",
+      "attentionLoadFailed": "待处理没有读出来",
       "proposalsTitle": "Agent 建议草稿（{count}）",
-      "proposalsEmpty": "暂无 Agent 建议回复",
+      "proposalsHeading": "Agent 建议草稿",
+      "proposalsLoadFailed": "建议草稿没有读出来",
       "insertedStatus": "已填入输入框 · 发送后自动移除"
     },
     "attention": {
@@ -313,6 +350,7 @@
       "resolvedToast": "已标记为已解决",
       "dismissedToast": "已忽略此待处理项",
       "snoozedToast": "已推迟 1 小时提醒",
+      "updating": "正在更新",
       "actionFailed": "更新待处理状态失败"
     },
     "proposals": {

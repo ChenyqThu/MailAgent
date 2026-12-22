@@ -4,25 +4,22 @@
     "button「频道管理」",
     "button「暂停同步」",
     "searchbox「搜索本地 Teams 消息…」",
-    "button「〈人名行〉」"
+    "button「会话类型：单聊」",
+    "button「〈人名行〉」",
+    "button「〈人名〉 3月16日 Checking now.」"
   ],
   "Teams / 会话筛选": [
     "tab「全部」",
     "tab「待处理」",
     "tab「提及我」",
-    "tab「未读」",
-    "tab「单聊」",
-    "tab「群聊」",
-    "tab「频道」",
-    "tab「会议」"
+    "tab「未读」"
   ],
   "banner": [
     "button「2 位成员」",
-    "button「重新加载」",
     "button「搜索本会话消息」",
     "button「会话成员」",
     "button「同步已读」",
-    "button「在 Teams 打开」",
+    "button「更多」",
     "button「会话洞察」"
   ],
   "主导航": [
@@ -32,7 +29,7 @@
     "button「关闭」",
     "button「交给 Agent 处理」",
     "button「关联到事项」",
-    "button「关注此群聊」",
+    "button「关注此会话」",
     "button「摘要模型设置」",
     "button「开启未读对话摘要」"
   ],
@@ -46,6 +43,7 @@
     "button「撤回消息」",
     "button「重试发送」",
     "button「丢弃」",
+    "button「复制详情」",
     "button「撤销」",
     "textbox「撰写 Teams 消息」",
     "button「格式工具栏」",

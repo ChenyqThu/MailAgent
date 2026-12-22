@@ -229,6 +229,10 @@
   },
   "emailRow": {
     "unknownSender": "(unknown sender)",
+    "noRecipients": "No recipients yet",
+    "to": "To {names}",
+    "recipientSeparator": ", ",
+    "moreRecipients": "{total, plural, offset:2 other {+#}}",
     "noSubject": "(no subject)",
     "togglePin": "Pin / unpin",
     "expandThread": "Expand thread ({n, plural, =1 {1 message} other {# messages}})",
