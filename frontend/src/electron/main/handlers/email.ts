@@ -167,7 +167,7 @@ function shapeListItem(row: EmailMetadataRow): EmailMeta {
     subject: row.subject ?? '',
     sender: row.sender ?? '',
     // v58 派生列 (task 08-14 WP-5) —— 前端唯一该拿来「判发件人地址」的字段。
-    // `sender` 保留原样是因为 parseSender / EmailHitRow 靠它取显示名。
+    // `sender` 保留原样是因为 parseSender 靠它取显示名。
     sender_email: row.sender_email ?? null,
     sender_name: row.sender_name,
     // to_addr 早就在 LIST_COLS 里 SELECT 了，只是从没投影出来 —— 列表面的

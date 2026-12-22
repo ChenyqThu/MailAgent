@@ -11,7 +11,7 @@
 //   ③ 附件 —— Q5 裁定只做「本事项已关联邮件的附件」引用，**无本地上传区**；一次批量取
 //      （`GET /{id}/resource-attachments`），不按封扇出。
 //   ④ 资料库 —— P2-L10（design §9.2 三条入口里的「人」这一条）。走 `GET /library/search`
-//      （⌘K 第五 lane / agent `library_search` 同一个服务端内核），纯关键词、无字段语法。
+//      （agent `library_search` 同一个服务端内核），纯关键词、无字段语法。
 //      落库形状与 ③ 同为 `kind='file'`，靠 `library:` 前缀与附件的 `attachment:` 互斥。
 
 import { useMemo, useState } from 'react'

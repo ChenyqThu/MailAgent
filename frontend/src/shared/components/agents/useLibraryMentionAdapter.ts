@@ -5,7 +5,7 @@
 // 只调度一次防抖 fetch 并返回 ref 里缓存的当前 query 结果；fetch 落地后 setState → adapter 重建
 // → popover 重读。单独成文件的理由同前两组：适配层可以脱开 Lexical / 整个 composer 单测。
 //
-// 搜索面走**既有**的 `GET /library/search`（⌘K 第五 lane、事项关联第四 tab、agent 的
+// 搜索面走**既有**的 `GET /library/search`（事项关联第四 tab、agent 的
 // `library_search` 同一个服务端内核），不新建端点。
 //
 // 🔴 fetch 落地即把每行**收窄成四字段** `LibraryMentionRef`（file_id / path / name / size_bytes）：

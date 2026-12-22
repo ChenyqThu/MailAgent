@@ -345,7 +345,7 @@ describe('wired matches the registration sites', () => {
 describe('每个接线的键位在界面上看得见', () => {
   /**
    * 接了线、不是纯键盘键（surface.visible !== 'keyboardOnly'）、但界面上还没有任何一处按规定的
-   * 写法显示它的键位。规定的写法只有：HoverTip / Kbd / KbdHint / RowHint / MenuKbd / GhostBtn 的
+   * 写法显示它的键位。规定的写法只有：HoverTip / Kbd / KbdHint / MenuKbd / GhostBtn 的
    * `shortcut` 属性、菜单项的 `shortcutId`、`shortcutDisplay(...)`。只出现在
    * useKeymapAction、useKeymapPresence、matchesKeymap 或 ⌘K 命令里的不算。
    * 只许删不许加：给它挂上提示后从这里删掉；确实没有按钮可挂的，在 keymap 里标 keyboardOnly。

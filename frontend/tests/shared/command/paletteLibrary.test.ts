@@ -1,4 +1,4 @@
-// P2-L7 —— 资料库检索面叶子（⌘K 第五 lane 与 /search 页组共用的纯函数）。
+// P2-L7 —— 资料库检索面叶子（资料库页、文件选择、事项关联共用的纯函数）。
 import { describe, expect, test } from 'vitest'
 
 import type { LibrarySearchHit } from '../../../src/shared/api/types/library'
