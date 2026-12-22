@@ -1,0 +1,12 @@
+{
+  "listbox": [
+    "option「未指定」",
+    "option「客户交付」",
+    "option「商务」",
+    "option「售前」",
+    "option「问题」",
+    "option「内部」",
+    "option「产品」",
+    "option「自定义…」"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "事项 / 筛选与排序": [
+    "menuitemcheckbox「需关注」",
+    "menuitemcheckbox「我在等对方」",
+    "menuitemcheckbox「7 天内到期 / 逾期」",
+    "menuitemcheckbox「P0–P1」",
+    "menuitemcheckbox「有待审阅提案」",
+    "menuitemcheckbox「缺少下一步」",
+    "menuitem「状态」",
+    "menuitem「优先级」",
+    "menuitem「标签」",
+    "menuitem「范围 · 全部」",
+    "menuitem「显示方式 · 分组 状态 · 排序 关注度」"
+  ]
+}

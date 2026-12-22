@@ -1,0 +1,9 @@
+{
+  "dialog": [
+    "button「重命名」 快捷键 F2",
+    "button「取消星标」",
+    "button「取消置顶」 快捷键 P",
+    "button「归档」 快捷键 E",
+    "button「删除对话」 快捷键 ⌘⌫"
+  ]
+}

@@ -1,0 +1,486 @@
+"""全套编造数据。所有时间相对 ``env.NOW``，人名、地址、公司都是虚构的。
+
+邮件、通讯录、日历、Teams、对话直接写表；事项、资料库、报告、Agent、通知走服务层。
+只由 serve.py 在 ``env.isolate()`` 之后调用。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import struct
+import subprocess
+import time
+import zlib
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from env import TIMEZONE
+
+ME = "me@example.com"
+HOUR, DAY = 3600.0, 86400.0
+
+PEOPLE = [
+    ("Ada Lin", "ada.lin"), ("Ben Ortiz", "ben.ortiz"), ("Chloe Park", "chloe.park"),
+    ("Dev Rao", "dev.rao"), ("Emma Novak", "emma.novak"), ("Felix Braun", "felix.braun"),
+    ("Grace Osei", "grace.osei"), ("Hiro Tanaka", "hiro.tanaka"), ("Iris Costa", "iris.costa"),
+    ("Jonas Weber", "jonas.weber"), ("Kira Vance", "kira.vance"), ("Leo Marsh", "leo.marsh"),
+    ("王一鸣", "wang.yiming"), ("赵清", "zhao.qing"), ("林夏", "lin.xia"),
+]
+SUBJECTS = [
+    "Q2 launch checklist", "Budget review for the demo lab", "设计稿第二版反馈",
+    "Vendor contract redlines", "Weekly sync notes", "新版首页文案确认",
+    "Travel booking confirmation", "API rate limit question", "Onboarding plan draft",
+    "Customer interview summary", "发布时间线调整", "Hiring panel availability",
+    "Security questionnaire", "Invoice 2041", "Prototype feedback round",
+]
+# labels_json 里的五档优先级原文，对应界面的 critical / urgent / important / normal / low。
+PRIORITIES = ["🔴 紧急", "🟠 紧迫", "🟡 重要", "🟢 一般", "⚪ 低"]
+ACTIONS = ["需要回复", "需要决策", "需要Review", "需要会议", "仅供参考"]
+
+
+def _insert(db: sqlite3.Connection, table: str, **values: object) -> int:
+    cols = ",".join(values)
+    marks = ",".join("?" * len(values))
+    return db.execute(
+        f"INSERT OR REPLACE INTO {table} ({cols}) VALUES ({marks})", list(values.values())
+    ).lastrowid
+
+
+def _png(width: int, height: int, rgb: tuple[int, int, int]) -> bytes:
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    rows = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, ZoneInfo(TIMEZONE)).isoformat(timespec="seconds")
+
+
+def _day_at(now: float, days: int, hour: int, minute: int = 0) -> float:
+    base = datetime.fromtimestamp(now, ZoneInfo(TIMEZONE)) + timedelta(days=days)
+    return base.replace(hour=hour, minute=minute, second=0, microsecond=0).timestamp()
+
+
+def seed_mail(root: Path, db: sqlite3.Connection, now: float) -> dict[str, list[tuple[int, int]]]:
+    """收件箱 60 封 + 发件箱、草稿、两个自定义文件夹。返回每个发件人的邮件。"""
+    by_sender: dict[str, list[tuple[int, int]]] = {}
+
+    def add(i: int, mailbox: str, subject: str, sender: tuple[str, str], thread: str, age: float, **flags: object) -> int:
+        name, alias = sender
+        mid = 1000 + i
+        ts = now - age
+        para = (
+            f"Hi, this is a sample message about {subject}. "
+            "Could you review the attached outline and reply by Thursday? "
+        )
+        html = (
+            "<html><body>" + f"<p>{para}</p>" * (2 + i % 3)
+            + "<ul><li>First point</li><li>Second point</li></ul></body></html>"
+        )
+        _insert(
+            db, "email_metadata", internal_id=mid, message_id=f"<m{i}@example.com>",
+            thread_id=thread, subject=subject, sender=f"{name} <{alias}@example.com>",
+            sender_name=name, sender_email=f"{alias}@example.com", to_addr=ME,
+            cc_addr="team@example.com", date_received=_iso(ts), mailbox=mailbox,
+            sync_status="synced", created_at=ts, updated_at=ts, snippet=para[:120],
+            imap_uid=mid, imap_uidvalidity=1, backend_origin="imap", account_email=ME, **flags,
+        )
+        _insert(
+            db, "email_body", internal_id=mid, message_id=f"<m{i}@example.com>", body_html=html,
+            body_markdown=para * 3, body_format="html", body_size_bytes=len(html),
+            fetched_at=ts, fetched_source="imap",
+        )
+        return mid
+
+    for i in range(60):
+        person = PEOPLE[i % len(PEOPLE)]
+        subject = SUBJECTS[i % len(SUBJECTS)] + ("" if i < 15 else f" ({i // 15})")
+        thread = f"<t{i}@example.com>"
+        # 前 4 封是同一个会话，给线程视图用。
+        if i < 4:
+            subject = SUBJECTS[0] if i == 0 else "Re: " + SUBJECTS[0]
+            thread = "<thread-launch@example.com>"
+        priority = PRIORITIES[i % 5]
+        mid = add(
+            i, "收件箱", subject, person, thread, 20 * 60 + i * 2.9 * HOUR,
+            is_read=0 if i % 4 == 0 else 1, is_flagged=1 if i % 11 == 1 else 0,
+            is_pinned=1 if i == 5 else 0, pinned_at=now if i == 5 else None,
+            is_important=1 if i % 3 != 2 else 0, ai_priority=priority, ai_action=ACTIONS[i % 5],
+            processing_status="AI Reviewed",
+        )
+        _insert(
+            db, "llm_processing", internal_id=mid, mailbox="收件箱", status="success",
+            model="sample-model", input_tokens=1200, output_tokens=180, latency_ms=900,
+            created_at=now - i * HOUR, updated_at=now - i * HOUR,
+            labels_json=json.dumps(
+                {
+                    "ai_summary": f"{person[0]} 想确认「{subject}」的范围和时间，需要在周四前回复。",
+                    "key_points": "周四前回复\n确认范围\n附件里有大纲",
+                    "category": "项目", "language": "English", "sender_priority": "同事",
+                    "action_required": i % 5 != 4, "action_type": ACTIONS[i % 5],
+                    "priority": priority, "urgency_reason": "周四截止" if i % 5 == 0 else "",
+                    "mail_actions": [], "reply_suggestion_md": "Hi,\n\nThanks, I will reply by Thursday.\n\n----\nBest,",
+                },
+                ensure_ascii=False,
+            ),
+        )
+        by_sender.setdefault(person[1], []).append((mid, int((now - i * 2.9 * HOUR) * 1000)))
+
+    for k in range(6):
+        add(100 + k, "发件箱", "Re: " + SUBJECTS[k], PEOPLE[0], f"<sent{k}@example.com>", 5 * HOUR + k * DAY, is_read=1)
+    for k in range(3):
+        add(120 + k, "草稿箱", "Draft: " + SUBJECTS[k + 3], ("Me", "me"), f"<draft{k}@example.com>", 2 * HOUR + k * DAY, is_read=1)
+    for k in range(8):
+        add(140 + k, "Projects" if k < 5 else "Receipts", SUBJECTS[k + 5], PEOPLE[k + 2], f"<folder{k}@example.com>", 3 * DAY + k * DAY, is_read=1 if k else 0)
+
+    # 附件：第 1 封（会话最新一封）带三个，第 3 封带一个。
+    files = [
+        (1000, "launch-outline.pdf", "application/pdf", b"%PDF-1.4\n% sample\n%%EOF\n"),
+        (1000, "mockup.png", "image/png", _png(320, 200, (188, 120, 96))),
+        (1000, "budget.csv", "text/csv", b"item,cost\nlab,1200\ntravel,800\n"),
+        (1002, "notes.txt", "text/plain", b"Sample notes.\n"),
+    ]
+    for internal_id, name, ctype, data in files:
+        path = root / "data" / "attachments" / str(internal_id) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        _insert(
+            db, "email_attachment", internal_id=internal_id, filename=name, content_type=ctype,
+            size_bytes=len(data), is_inline=0, local_path=str(path), created_at=now,
+        )
+    return by_sender
+
+
+def seed_contacts(db: sqlite3.Connection, by_sender: dict[str, list[tuple[int, int]]], now: float) -> None:
+    now_ms = int(now * 1000)
+    ids = []
+    for j, (name, alias) in enumerate(PEOPLE):
+        mails = by_sender[alias]
+        cid = _insert(
+            db, "contact", display_name=name, organization="Example Co" if j % 4 else "Northwind",
+            department=["Design", "Sales", "Platform"][j % 3],
+            role_title=["Product designer", "Account manager", "Engineer"][j % 3], kind="person",
+            manager_contact_id=ids[0] if j in (1, 2, 3) else None, manager_src="manual" if j in (1, 2, 3) else None,
+            mail_count=len(mails), sent_to_count=j, first_seen_at=mails[-1][1], last_seen_at=mails[0][1],
+            created_at=now_ms, updated_at=now_ms,
+        )
+        ids.append(cid)
+        eid = _insert(
+            db, "contact_email", contact_id=cid, email_normalized=f"{alias}@example.com", is_primary=1,
+            mail_count=len(mails), first_seen_at=mails[-1][1], last_seen_at=mails[0][1], created_at=now_ms,
+        )
+        for mid, seen in mails:
+            _insert(db, "contact_email_link", email_id=eid, internal_id=mid, role="sender", seen_at=seen)
+    for kind, name, alias in [("robot", "Build Bot", "build-bot"), ("list", "Design List", "design-list")]:
+        cid = _insert(db, "contact", display_name=name, kind=kind, mail_count=3, first_seen_at=now_ms, last_seen_at=now_ms - 9 * 86400_000, created_at=now_ms, updated_at=now_ms)
+        _insert(db, "contact_email", contact_id=cid, email_normalized=f"{alias}@example.com", is_primary=1, mail_count=3, created_at=now_ms)
+    _insert(
+        db, "contact_suggestion", type="merge", contact_ids_json=json.dumps(ids[:2]),
+        payload_json=json.dumps({"target_id": ids[0], "source_ids": [ids[1]]}),
+        evidence_json=json.dumps([{"message_id": "<m0@example.com>", "quote": "Similar names"}]),
+        evidence_fingerprint="sample-merge", confidence=0.62, created_at=now_ms,
+    )
+
+
+def seed_calendar(db: sqlite3.Connection, now: float) -> None:
+    attendees = json.dumps([
+        {"email": "ada.lin@example.com", "name": "Ada Lin", "status": "ACCEPTED"},
+        {"email": ME, "name": "Me", "status": "NEEDS-ACTION"},
+    ])
+    events = [
+        # (标题, 相对天数, 时, 分, 分钟数)
+        ("Design review", 0, 11, 0, 60), ("1:1 with Ada", 0, 14, 0, 30), ("Launch sync", 0, 16, 30, 45),
+        ("客户访谈", 1, 10, 0, 60), ("Budget walkthrough", 1, 15, 0, 30), ("Design review", 2, 9, 0, 45),
+        ("Sprint planning", -1, 10, 0, 90), ("Lab tour", -2, 13, 0, 60), ("Hiring debrief", 3, 11, 30, 30),
+        ("Vendor call", 6, 9, 30, 30), ("Quarterly review", 12, 10, 0, 120), ("Offsite", -12, 9, 0, 180),
+    ]
+    for k, (title, days, hour, minute, length) in enumerate(events):
+        start = _day_at(now, days, hour, minute)
+        _insert(
+            db, "calendar_event", ical_uid=f"ev{k}@example.com", summary=title, dtstart_utc=start,
+            dtend_utc=start + length * 60, status="CONFIRMED", calendar_name="Calendar" if k % 3 else "Team",
+            response_status="NEEDS-ACTION" if k in (2, 9) else "ACCEPTED", organizer="ada.lin@example.com",
+            location="Room 2" if k % 2 else "https://teams.microsoft.com/l/meetup-join/sample",
+            description="Agenda: review open items.", attendees_json=attendees, source="caldav",
+            last_synced_at=now, created_at=now, updated_at=now,
+        )
+
+
+def seed_teams(path: str, now: float) -> None:
+    from src.teams.db import TeamsDb
+
+    TeamsDb(path).initialize()
+    db = sqlite3.connect(path)
+    now_ms = int(now * 1000)
+    account, me = "acc1", "8:orgid:me"
+    _insert(db, "teams_account", account_id=account, tenant_id="ten1", user_mri=me, email=ME, display_name="Me", auth_state="ok", last_refresh_at_ms=now_ms, updated_at_ms=now_ms)
+    _insert(db, "teams_sync_state", key="teams.enabled", value="true", updated_at_ms=now_ms)
+    lines = [
+        "Morning! Did the new build land?", "Yes, about an hour ago. Two flaky tests left.",
+        "好的，我下午看一下设计稿。", "Can we move the review to 3pm?", "Works for me 👍",
+        "Sharing the notes here: the main risk is the migration window.", "Sounds good, thanks!",
+        "I'll post an update after lunch.",
+    ]
+    for ci in range(12):
+        kind = ["oneOnOne", "group", "channel", "meeting"][ci % 4]
+        name, alias = PEOPLE[ci % len(PEOPLE)]
+        cid = f"19:conv{ci}@thread.v2"
+        title = name if kind == "oneOnOne" else ["Launch crew", "General", "Design weekly"][ci % 3] + f" {ci}"
+        last = now_ms - 600_000 - ci * 5400_000
+        _insert(
+            db, "teams_conversation", account_id=account, conversation_id=cid, chat_type=kind,
+            display_name=title, topic=None if kind == "oneOnOne" else title,
+            team_name="Product" if kind == "channel" else None, team_id="tm1" if kind == "channel" else None,
+            member_count=2 if kind == "oneOnOne" else 6, roster_known=1, roster_verified_at_ms=now_ms,
+            sync_policy_effective="full", last_message_id=last, last_message_at_ms=last,
+            ingested_last_message_id=last, ingested_last_message_at_ms=last,
+            server_read_horizon_id=last - (400_000 if ci % 3 == 0 else -1), last_synced_at_ms=now_ms,
+            updated_at_ms=now_ms, is_pinned=1 if ci < 2 else 0,
+        )
+        members = [(f"8:orgid:{alias}", name, alias)] if kind == "oneOnOne" else [(f"8:orgid:{a}", n, a) for n, a in PEOPLE[:5]]
+        for mri, display, mail in [*members, (me, "Me", "me")]:
+            _insert(db, "teams_conversation_member", account_id=account, conversation_id=cid, mri=mri, display_name=display, email=f"{mail}@example.com", resolved_at_ms=now_ms)
+        for q in range(14):
+            mine = q % 3 == 1
+            member = members[q % len(members)]
+            ts = last - q * 170_000
+            _insert(
+                db, "teams_message", account_id=account, conversation_id=cid, message_id=ts, version=ts,
+                kind="user", message_type="RichText/Html", sender_mri=me if mine else member[0],
+                sender_name="Me" if mine else member[1], is_from_me=int(mine), sent_at_ms=ts,
+                content_text=lines[(q + ci) % len(lines)], normalizer_version=1, ingested_at_ms=now_ms,
+                reactions_json=json.dumps([{"key": "like", "count": 2}]) if q % 9 == 4 else None,
+            )
+    db.commit()
+    db.close()
+
+
+def seed_matters(db_path: str, now: float) -> None:
+    from src.matters.models import MATTER_PROGRESS_KINDS
+    from src.matters.repository import MatterRepository
+    from src.matters.run_service import MatterRunService
+
+    service = MatterRunService(MatterRepository(db_path))
+    now_ms = int(now * 1000)
+    day_ms = 86400_000
+    counter = [0]
+
+    def write(method, *args, **kwargs):
+        counter[0] += 1
+        return method(*args, idempotency_key=f"seed-{counter[0]}", source="desktop_ui", **kwargs)
+
+    matters = [
+        ("Launch v2 onboarding", "active", "at_risk", "p0", 3, ["发布", "onboarding"]),
+        ("Vendor contract renewal", "waiting", "on_track", "p1", 9, ["合同"]),
+        ("客户访谈计划", "active", "on_track", "p2", 14, ["研究"]),
+        ("Demo lab budget", "inbox", "unknown", "p2", -2, []),
+        ("Hiring: product designer", "blocked", "off_track", "p1", 21, ["招聘"]),
+        ("Security questionnaire", "done", "on_track", "p3", -6, []),
+    ]
+    for index, (title, status, health, priority, due, tags) in enumerate(matters):
+        created = write(
+            service.create_matter,
+            {
+                "title": title, "status": status, "health": health, "priority": priority,
+                "due_at": now_ms + due * day_ms, "tags": tags,
+                "background": "Sample background for this matter.", "goal": "Finish by end of the month.",
+                "goal_checks": [{"id": "g1", "text": "Plan agreed", "done": True}, {"id": "g2", "text": "Rollout finished", "done": False}],
+            },
+        )
+        pid, version = created["matter"]["public_id"], created["version"]
+        items = [
+            ("milestone", "Plan signed off", {"description": "The first gate."}),
+            ("action", "Draft the outline", {"status": "done", "completed_at": now_ms - day_ms}),
+            ("action", "Review with the design team", {"status": "in_progress", "due_at": now_ms - day_ms}),
+            ("action", "Send the summary to stakeholders", {"status": "open", "due_at": now_ms + 2 * day_ms}),
+            ("action", "等供应商回复", {"status": "waiting"}),
+            ("decision", "Keep the current rollout window", {}),
+            ("blocker", "Waiting on legal review", {}),
+            ("question", "Who owns the follow-up?", {}),
+        ]
+        for kind, item_title, extra in items if index == 0 else items[:4]:
+            version = write(service.create_item, pid, {"kind": kind, "title": item_title, **extra}, expected_version=version)["version"]
+        if index != 0:
+            continue
+        for name, alias, tier in [("Ada Lin", "ada.lin", "core"), ("Ben Ortiz", "ben.ortiz", "core")]:
+            version = write(
+                service.create_stakeholder, pid,
+                {"display_name": name, "email": f"{alias}@example.com", "role": "Reviewer", "is_waiting_on": alias == "ben.ortiz"},
+                expected_version=version,
+            )["version"]
+        for data in [
+            {"source_resource": {"provider": "mailagent", "kind": "email", "internal_id": 1000, "link_scope": "thread"}},
+            {"provider": "web", "kind": "url", "external_key": "https://example.com/spec", "canonical_url": "https://example.com/spec", "title": "Onboarding spec", "pinned": True, "confirmed": True},
+        ]:
+            version = write(service.add_resource, pid, data, expected_version=version)["version"]
+        for k, text in enumerate(["Kickoff done", "Draft reviewed by design", "Legal asked for one change"]):
+            version = write(
+                service.add_progress, pid,
+                {"kind": MATTER_PROGRESS_KINDS[k % len(MATTER_PROGRESS_KINDS)], "title": text, "body": "Sample detail.", "happened_at": now_ms - (3 - k) * day_ms},
+                expected_version=version,
+            )["version"]
+        version = write(service.add_note, pid, {"title": "A short note about the next step."}, expected_version=version)["version"]
+        # 一份等待评审的提案。
+        run = write(service.enqueue_run, pid)
+        run_id = int(run["run"]["id"])
+        service.mark_started(run_id)
+        result = service.propose_update(
+            pid, run_id,
+            {
+                "summary": "Legal review is the only open risk; suggest moving the due date by two days.",
+                "confidence": 0.8,
+                "changes": [
+                    {"id": "c1", "kind": "field", "target": {"field": "health"}, "before": "at_risk", "after": "off_track"},
+                    {"id": "c2", "kind": "progress", "progress": {"kind": MATTER_PROGRESS_KINDS[0], "title": "Legal review requested"}},
+                    {"id": "c3", "kind": "action", "after": {"title": "Chase the legal review"}},
+                ],
+            },
+        )
+        print(f"[seed] proposal: {result}", flush=True)
+        service.finish_run(run_id, status="ok")
+
+
+def seed_agents_and_reports(db_path: str, now: float) -> None:
+    from src.reports import models as M
+    from src.reports.store import ReportStore
+
+    store = ReportStore(db_path)
+    for agent_id, title, description in [
+        ("release_helper", "Release helper", "Collects open release items every morning."),
+        ("invoice_sorter", "Invoice sorter", "Files invoices into the library."),
+    ]:
+        store.create_agent(agent_id, type="custom", title=title, description=description, enabled=agent_id == "release_helper", tools_json=json.dumps(["email_search"]))
+    with sqlite3.connect(db_path) as db:
+        for k, status in enumerate(["completed", "failed", "completed"]):
+            _insert(db, "agent_run_log", agent_id="release_helper", started_at=int((now - (k + 1) * DAY) * 1000), completed_at=int((now - (k + 1) * DAY + 40) * 1000), status=status, trigger_kind="cron", summary="Checked 12 items.", model="sample-model", input_tokens=900, output_tokens=120, error="Sample failure" if status == "failed" else None)
+    report_agents = [a for a in store.list_agents() if a["type"] == "report"]
+    agent_id = report_agents[0]["id"] if report_agents else "daily_email_digest"
+    blocks = [
+        M.header("Daily digest", "Sample report", "2026-03-18"),
+        M.overview("Three messages need a reply today."),
+        M.stat_row([M.stat("total", "Total", 24), M.stat("urgent", "Urgent", 3, M.TONE_WARN)]),
+        M.section("s1", "Needs reply", summary="Start with the launch thread."),
+        M.email_item(internal_id=1000, subject="Q2 launch checklist", sender_name="Ada Lin", time="09:12", priority="🔴 紧急", ai_summary="Reply by Thursday.", ai_action="需要回复"),
+        {"type": "callout", "tone": "warn", "title": "Heads up", "text": "Legal review is still open."},
+        {"type": "divider"},
+        {"type": "markdown", "text": "- Item one\n- Item two"},
+    ]
+    doc = json.dumps({"version": M.REPORT_DOC_VERSION, "blocks": blocks}, ensure_ascii=False)
+    for days, cadence in [(0, "daily"), (1, "daily"), (2, "daily"), (7, "weekly")]:
+        date = _iso(now - days * DAY)[:10]
+        report_id = f"{agent_id}:{cadence}:{date}"
+        store.create_report(report_id=report_id, agent_id=agent_id, cadence=cadence, report_date=date, window_start=_iso(now - (days + 1) * DAY), window_end=_iso(now - days * DAY))
+        store.finish_report(report_id, status="ready", blocks_json=doc, counts_json=json.dumps({"total": 24, "urgent": 3}), headline="Three messages need a reply", model="sample-model", input_tokens=4000, output_tokens=600, cost_usd=0.02)
+
+
+def seed_library(db_path: str, now: float) -> None:
+    import src.api.app  # noqa: F401  先整体导入应用，避开路由模块的循环导入
+    from src.api.routers.library import _build_service
+    from src.library.db import library_db_for
+
+    service = _build_service()
+    for path, data in [
+        ("my-docs/onboarding-plan.md", b"# Onboarding plan\n\n- Week one\n- Week two\n"),
+        ("my-docs/meeting-notes.md", b"# Notes\n\nSample notes.\n"),
+        ("my-docs/budget.csv", b"item,cost\nlab,1200\n"),
+        ("my-docs/specs/api-limits.txt", b"Sample limits.\n"),
+        ("agent-docs/mockup.png", _png(320, 200, (96, 132, 188))),
+    ]:
+        service.create_file(path, data)
+    # 修改时间取自文件系统，不受进程时钟影响。
+    for entry in [Path(service.root_path), *Path(service.root_path).rglob("*")]:
+        os.utime(entry, (now, now))
+    with sqlite3.connect(library_db_for(db_path)) as db:
+        updated = db.execute("UPDATE library_file SET mtime = ? WHERE mtime IS NOT NULL", (now,)).rowcount
+    assert updated, "资料库表不在这个库里"
+
+
+def seed_notifications(db_path: str) -> None:
+    from src.notify.center import NotifyCenter
+
+    center = NotifyCenter(db_path)
+    for k, (category, severity, title) in enumerate([
+        ("action_required", "critical", "Mail sign-in needs attention"),
+        ("reviews", "info", "A matter proposal is waiting for review"),
+        ("results", "info", "Release helper finished"),
+        ("system", "warn", "Sync was slow this morning"),
+    ]):
+        center.publish(category=category, source="sample", severity=severity, title=title, body="Sample notification body.", dedupe_key=f"seed-{k}", emit_event=False)
+
+
+def seed_chats(root: Path, now: float) -> None:
+    path = root / "frontend" / "ai_chat.db"
+    subprocess.run(
+        ["node", str(Path(__file__).with_name("chat-schema.mjs"))],
+        check=True, env={"PATH": os.environ["PATH"], "HOME": str(root / "home"), "AI_CHAT_DB_PATH": str(path)},
+        cwd=Path(__file__).parent,
+    )
+    db = sqlite3.connect(path)
+    now_ms = int(now * 1000)
+
+    def session(title: str, age_hours: int, **extra: object) -> int:
+        at = now_ms - age_hours * 3600_000
+        values = {"anchor_type": "general", "backend_kind": "ai-sdk", "created_at": at, "updated_at": at, "title": title, "last_read_at": now_ms, **extra}
+        return _insert(db, "ai_chat_sessions", **values)
+
+    def message(sid: int, role: str, content: str, age_min: int, **extra: object) -> None:
+        at = now_ms - age_min * 60_000
+        _insert(db, "ai_chat_messages", session_id=sid, role=role, content=content, status="complete", created_at=at, updated_at=at, **extra)
+
+    main = session("Plan the launch week", 1)
+    message(main, "user", "What is still open for the launch?", 70)
+    ui = {
+        "id": "a1", "role": "assistant",
+        "parts": [
+            {"type": "tool-email_search", "toolCallId": "call-1", "state": "output-available", "input": {"query": "launch"}, "output": {"items": [], "total": 0}},
+            {"type": "text", "text": "Two things are open:\n\n1. Legal review\n2. The final checklist\n\n```\nstatus: waiting\n```"},
+        ],
+    }
+    message(main, "assistant", "Two things are open.", 69, model="sample-model", ui_message_json=json.dumps(ui), tokens_input=1500, tokens_output=200)
+    pinned = session("Weekly summary draft", 26, pinned_at=now_ms, starred=1)
+    message(pinned, "user", "Summarize this week.", 26 * 60)
+    message(pinned, "assistant", "Here is a short summary.", 26 * 60 - 1, model="sample-model")
+    old = session("Vendor contract questions", 24 * 9)
+    message(old, "user", "What changed in the contract?", 24 * 9 * 60)
+    mail = session("About the launch checklist", 3, anchor_type="email", email_id=1000, anchor_id=1000)
+    message(mail, "user", "Draft a short reply.", 180)
+    group = session("Launch group", 5, origin="group", members_json=json.dumps(["release_helper", "invoice_sorter"]))
+    message(group, "user", "Status check, everyone.", 300)
+    message(group, "assistant", "Release items: two open.", 299, speaker_agent_id="release_helper")
+    session("Release helper run", 24, origin="agent", agent_id="release_helper")
+    db.commit()
+    db.close()
+
+
+def seed(root: Path) -> None:
+    from src.config import config
+    from src.mail.sync_store import SyncStore
+    from src.teams.db import teams_db_for
+
+    now = time.time()
+    db_path = config.sync_store_db_path
+    SyncStore(db_path)
+    db = sqlite3.connect(db_path)
+    db.execute("PRAGMA foreign_keys=ON")
+    by_sender = seed_mail(root, db, now)
+    seed_contacts(db, by_sender, now)
+    seed_calendar(db, now)
+    db.commit()
+    db.close()
+    seed_teams(teams_db_for(db_path), now)
+    seed_agents_and_reports(db_path, now)
+    seed_matters(db_path, now)
+    seed_library(db_path, now)
+    seed_notifications(db_path)
+    seed_chats(root, now)
+    print("[seed] done", flush=True)

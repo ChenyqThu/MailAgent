@@ -1,0 +1,17 @@
+{
+  "事项": [
+    "button「显示方式 · 分组 状态 · 排序 关注度」"
+  ],
+  "事项 / 显示方式 · 分组 状态 · 排序 关注度": [
+    "menuitemradio「状态」 [已选]",
+    "menuitemradio「到期」",
+    "menuitemradio「优先级」",
+    "menuitemradio「标签」",
+    "menuitemradio「不分组」",
+    "menuitemradio「关注度（默认）」 [已选]",
+    "menuitemradio「最近更新」",
+    "menuitemradio「到期时间」",
+    "menuitemradio「最需要处理在前」 [已选]",
+    "menuitemradio「最不紧迫在前」"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "筛选邮件": [
+    "menuitemcheckbox「未读 15」 快捷键 Shift+Meta+O",
+    "menuitem「旗标」",
+    "menuitemcheckbox「收件人是我 60」",
+    "menuitemcheckbox「有附件 2」 快捷键 Shift+Meta+A",
+    "menuitem「优先级」",
+    "menuitem「类别」",
+    "menuitemcheckbox「未写入 Notion 0」",
+    "menuitemradio「日期」 [已选]",
+    "menuitemradio「发件人」",
+    "menuitemradio「主题」",
+    "menuitemradio「重要性」",
+    "menuitemradio「由新到旧」 [已选]",
+    "menuitemradio「由旧到新」"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "类别": [
+    "menuitem「清除」",
+    "menuitemcheckbox「💼 产品管理 0」 [已选]",
+    "menuitemcheckbox「🤝 会议通知 0」 [已选]",
+    "menuitemcheckbox「🛠️ 技术讨论 0」 [已选]",
+    "menuitemcheckbox「👥 团队协作 0」 [已选]",
+    "menuitemcheckbox「📊 项目管理 0」 [已选]",
+    "menuitemcheckbox「🔔 系统通知 0」 [已选]",
+    "menuitemcheckbox「🌐 外部沟通 0」 [已选]"
+  ],
+  "页面": [
+    "button「类别」"
+  ]
+}

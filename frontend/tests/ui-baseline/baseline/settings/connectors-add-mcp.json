@@ -1,0 +1,17 @@
+{
+  "添加自定义 MCP 连接": [
+    "textbox「显示名称」",
+    "textbox「连接器 ID」",
+    "textbox「MCP 端点 URL」",
+    "button「添加」",
+    "checkbox「保存后立即同步工具清单」 [已选]",
+    "button「取消」",
+    "button「创建连接」",
+    "button「Close」"
+  ],
+  "添加自定义 MCP 连接 / 传输方式": [
+    "button「Streamable HTTP」",
+    "button「HTTP + SSE」",
+    "button「本机进程（stdio）」"
+  ]
+}
