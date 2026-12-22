@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from dataclasses import dataclass, field
@@ -605,21 +606,19 @@ class _EmailSearchFtsMixin:
             result.matched.update(dict.fromkeys(ids, name))
         return result
 
-    @classmethod
+    @staticmethod
     def _attachment_owners(
-        cls, conn: sqlite3.Connection, attachment_ids: list[int]
+        conn: sqlite3.Connection, attachment_ids: list[int]
     ) -> dict[int, int]:
         """附件编号 → 邮件编号。"""
-        owners: dict[int, int] = {}
-        for chunk in cls._chunk_ids(list(dict.fromkeys(attachment_ids))):
-            marks = ",".join("?" for _ in chunk)
-            owners.update(
-                conn.execute(
-                    f"SELECT id, internal_id FROM email_attachment WHERE id IN ({marks})",
-                    chunk,
-                ).fetchall()
-            )
-        return owners
+        # 加号让 SQLite 扫 internal_id 索引，不按主键逐个读附件表。
+        return dict(
+            conn.execute(
+                "SELECT id, internal_id FROM email_attachment"
+                " WHERE +id IN (SELECT value FROM json_each(?))",
+                (json.dumps(attachment_ids),),
+            ).fetchall()
+        )
 
     @classmethod
     def _load_candidate_dates(

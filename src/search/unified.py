@@ -400,12 +400,12 @@ def _similar_mails(
 ) -> list[tuple[float, Row]]:
     seen_threads = {t for row in main.timeline for t in row.thread_ids}
     allowed = repo.filter_emails(conn, intent.parsed, [iid for iid, _ in found])
-    threads = sources.thread_ids(conn, allowed)
+    headers = sources.mail_headers(conn, allowed)
     ranked: list[tuple[float, Row]] = []
     for iid, score in found:
         if iid not in allowed:
             continue
-        timestamp, thread = allowed[iid], threads[iid]
+        timestamp, thread = allowed[iid], headers[iid].thread_id
         if thread in seen_threads:
             continue
         seen_threads.add(thread)

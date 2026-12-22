@@ -687,6 +687,7 @@ from src.mail.sync_store_schema import (
 #                回退 v83: DROP 两张表的 *_meta_insert / *_meta_delete 触发器和
 #                email_body_fts_cjk2_meta_delete, 再 DROP 两张表其余的触发器让旧代码重建;
 #                多出的行无害。
+#                另加 idx_email_search_header, 让搜索不读整张邮件表, 留着无害。
 
 
 def _create_body_fts_triggers(cursor: sqlite3.Cursor, table: str, *, replace: bool) -> None:
@@ -3830,6 +3831,12 @@ def run_migrations(
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v83 migration (content change): {exc}") from exc
     # === v84: 没有正文的邮件也进全文索引（触发器在上面各表的建表处重建）===
+    # 搜索要按发件人姓名做子串匹配，还要一次取上万封邮件的标题、发件人和会话编号。
+    # 这个索引不用来定位，而是让它们只扫这几列，不读整张邮件表。
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_email_search_header
+        ON email_metadata(sender_name, subject, sender_email, thread_id)
+    """)
     if current_version < 84:
         try:
             cursor.execute("""

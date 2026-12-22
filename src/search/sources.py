@@ -6,13 +6,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, tzinfo
 from pathlib import PurePosixPath
-from typing import Any, Iterable, Iterator, Optional
+from typing import Any, Iterable, Iterator, NamedTuple, Optional
 
 from src.repository.email_models import _IN_CHUNK_SIZE, EmailCandidate
 from src.repository.email_repository import EmailRepository
@@ -115,24 +116,33 @@ def search_mail(
                 score = c.score / time_factor(None, now) * time_factor(stored, now)
                 candidates[i] = c._replace(timestamp=stored, score=score)
     threads: dict[str, list[EmailCandidate]] = defaultdict(list)
-    thread_of = thread_ids(conn, [c.internal_id for c in candidates])
+    headers = mail_headers(conn, [c.internal_id for c in candidates])
     for candidate in candidates:
-        threads[thread_of[candidate.internal_id]].append(candidate)
+        threads[headers[candidate.internal_id].thread_id].append(candidate)
     return _merge_same_title(
-        conn, [_mail_row(mails, {thread_id}) for thread_id, mails in threads.items()]
+        conn, headers,
+        [_mail_row(mails, {thread_id}) for thread_id, mails in threads.items()],
     )
 
 
-def thread_ids(conn: sqlite3.Connection, ids: Iterable[int]) -> dict[int, str]:
-    """邮件编号 → 会话编号；没有会话编号的自成一个会话。"""
-    wanted = set(ids)
-    sql = "SELECT internal_id, thread_id FROM email_metadata"
-    if len(wanted) <= _IN_CHUNK_SIZE:
-        rows = _select_in(conn, f"{sql} WHERE internal_id IN ({{ids}})", wanted)
-    else:
-        # thread_id 索引覆盖了这两列，整个扫一遍比分批点查快。
-        rows = [row for row in conn.execute(sql).fetchall() if row[0] in wanted]
-    return {iid: thread_id or f"mail:{iid}" for iid, thread_id in rows}
+class MailHeader(NamedTuple):
+    #: 没有会话编号的邮件自成一个会话。
+    thread_id: str
+    subject: str
+    sender: str
+
+
+def mail_headers(conn: sqlite3.Connection, ids: Iterable[int]) -> dict[int, MailHeader]:
+    # 加号让 SQLite 扫 idx_email_search_header，不按主键逐封读邮件表。
+    rows = conn.execute(
+        "SELECT internal_id, thread_id, subject, sender_email FROM email_metadata "
+        "WHERE +internal_id IN (SELECT value FROM json_each(?))",
+        (json.dumps(list(ids)),),
+    ).fetchall()
+    return {
+        iid: MailHeader(thread_id or f"mail:{iid}", subject or "", sender or "")
+        for iid, thread_id, subject, sender in rows
+    }
 
 
 def _mail_row(mails: list[EmailCandidate], thread_ids: set[str]) -> Row:
@@ -151,23 +161,16 @@ def _mail_row(mails: list[EmailCandidate], thread_ids: set[str]) -> Row:
     )
 
 
-def _merge_same_title(conn: sqlite3.Connection, rows: list[Row]) -> list[Row]:
+def _merge_same_title(
+    conn: sqlite3.Connection, headers: dict[int, MailHeader], rows: list[Row]
+) -> list[Row]:
     """会话编号断开的邮件：标题相同、参与人有重叠、相隔不超过 30 天的合成一行。"""
-    subjects = dict(
-        _select_in(
-            conn,
-            "SELECT internal_id, subject FROM email_metadata WHERE internal_id IN ({ids})",
-            [row.key for row in rows],
-        )
-    )
     by_title: dict[str, list[Row]] = defaultdict(list)
     for row in rows:
-        title = " ".join(_REPLY_PREFIX_RE.sub("", subjects.get(row.key) or "").split())
+        title = " ".join(_REPLY_PREFIX_RE.sub("", headers[row.key].subject).split())
         # 没有标题的邮件互不相干，用编号占位。
         by_title[title.casefold() or row.id].append(row)
-    people = _Participants(
-        conn, [row.key for group in by_title.values() if len(group) > 1 for row in group]
-    )
+    people = _Participants(conn, headers)
     merged: list[Row] = []
     for group in by_title.values():
         if len(group) == 1:
@@ -197,40 +200,34 @@ def _merge_same_title(conn: sqlite3.Connection, rows: list[Row]) -> list[Row]:
 
 
 class _Participants:
-    """邮件的发件人、收件人和抄送人。大多数同名邮件来自同一个发件人，先比发件人，不同才解析地址。"""
+    """邮件的发件人、收件人和抄送人。大多数同名邮件来自同一个发件人，先比发件人，不同才去读收件人。"""
 
-    def __init__(self, conn: sqlite3.Connection, ids: list[int]) -> None:
-        self._raw = {
-            row["internal_id"]: row
-            for row in _select_in(
-                conn,
-                "SELECT internal_id, sender, to_addr, cc_addr FROM email_metadata "
-                "WHERE internal_id IN ({ids})",
-                ids,
-            )
-        }
+    def __init__(self, conn: sqlite3.Connection, headers: dict[int, MailHeader]) -> None:
+        self._conn = conn
+        self._headers = headers
         # 每封邮件都有自己，算进去就等于没有「参与人重叠」这个条件。
         self._own = {
             row[0]
             for row in conn.execute(
-                "SELECT e.email_normalized FROM contact_email e "
-                "JOIN contact c ON c.id = e.contact_id WHERE c.is_self = 1"
+                "SELECT email_normalized FROM contact_email "
+                "WHERE contact_id IN (SELECT id FROM contact WHERE is_self = 1)"
             )
         }
         self._parsed: dict[int, set[str]] = {}
 
     def overlap(self, first: int, second: int) -> bool:
-        a, b = self._raw.get(first), self._raw.get(second)
-        if a is None or b is None:
-            return False
-        if a["sender"] and a["sender"] == b["sender"] and a["sender"].lower() not in self._own:
+        sender = self._headers[first].sender
+        if sender and sender == self._headers[second].sender and sender not in self._own:
             return True
         return not self._addresses(first).isdisjoint(self._addresses(second))
 
     def _addresses(self, iid: int) -> set[str]:
         if iid not in self._parsed:
-            text = " ".join(self._raw[iid][c] or "" for c in ("sender", "to_addr", "cc_addr"))
-            found = set(_ADDRESS_RE.findall(text.lower()))
+            row = self._conn.execute(
+                "SELECT sender, to_addr, cc_addr FROM email_metadata WHERE internal_id = ?", (iid,)
+            ).fetchone()
+            # 检索途中邮件可能被删掉，这时没有参与人。
+            found = set(_ADDRESS_RE.findall(" ".join(text or "" for text in row or ()).lower()))
             self._parsed[iid] = (found - self._own) or found
         return self._parsed[iid]
 
@@ -256,10 +253,17 @@ def mail_items(
             needed,
         )
     }
-    leading = {row.mails[0].internal_id for row in rows}
+    in_thread = {c.internal_id for mails in shown.values() for c in mails}
+    # 标题里已经有全部搜索词的行不显示片段，不读它的正文。
+    leading = {
+        iid
+        for iid in (row.mails[0].internal_id for row in rows)
+        if iid in in_thread
+        or iid in meta and not highlighter.hits_all(meta[iid]["subject"] or "")
+    }
     texts = repo.load_email_texts(conn, [needed[iid] for iid in leading])
     texts |= repo.load_email_texts(
-        conn, [c for iid, c in needed.items() if iid not in leading], max_chars=_THREAD_TEXT_CHARS
+        conn, [needed[iid] for iid in in_thread - leading], max_chars=_THREAD_TEXT_CHARS
     )
     filenames = dict(
         _select_in(
