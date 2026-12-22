@@ -152,6 +152,28 @@ def _join_or(exprs: list[str]) -> str:
     return exprs[0] if len(exprs) == 1 else " OR ".join(f"({e})" for e in exprs)
 
 
+def short_column_ids(
+    conn: sqlite3.Connection, unit: TextUnit, *, table: str, key: str, column: str
+) -> set[int]:
+    """在没进全文索引的短字段（人名、文件名）里按子串匹配。"""
+    usable = [
+        words
+        for words in unit.words
+        if all(len(w) >= 3 or _count_cjk_chars(w) for w in words)
+    ]
+    if not usable:
+        return set()
+    where = " OR ".join(
+        "(" + " AND ".join(f"{column} LIKE ? ESCAPE '\\'" for _ in words) + ")"
+        for words in usable
+    )
+    rows = conn.execute(
+        f"SELECT {key} FROM {table} WHERE {where}",
+        [f"%{escape_like_value(w)}%" for words in usable for w in words],
+    )
+    return {row[0] for row in rows}
+
+
 def raise_if_interrupted(error: sqlite3.OperationalError) -> None:
     """查询被 ``interrupt()`` 中断时不能当成「语法错误 / 表缺失」吞掉。"""
     if getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_INTERRUPT:
@@ -238,11 +260,17 @@ class TextIndex:
             # 手写语法有误或旧库缺表：这个索引不提供结果。
             logger.warning(f"search: full-text query {params!r} failed: {e}")
             return
-        best = min((row[1] for row in rows), default=0)
-        for rowid, rank in rows:
-            score = rank / best if best < 0 else 0.0
-            if score >= found.get(rowid, 0.0):
-                found[rowid] = score
+        # 常见词有上万个命中，逐行循环在这里占一半耗时。
+        scores = dict(rows)
+        best = min(scores.values(), default=0)
+        if best < 0:
+            scores = {rowid: rank / best for rowid, rank in scores.items()}
+            for rowid in scores.keys() & found.keys():
+                scores[rowid] = max(scores[rowid], found[rowid])
+        else:
+            scores = dict.fromkeys(scores, 0.0)
+            scores.update(found)
+        found.update(scores)
 
 
 EMAIL_BODY_INDEX = TextIndex(

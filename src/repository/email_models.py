@@ -137,7 +137,7 @@ class ThreadMember:
 
 
 class EmailCandidate(NamedTuple):
-    """排好序但还没读取内容的一条搜索结果。"""
+    """一条还没读取内容的搜索结果。"""
 
     internal_id: int
     score: float

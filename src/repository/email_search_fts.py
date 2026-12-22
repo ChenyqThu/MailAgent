@@ -22,7 +22,6 @@ from src.repository.search_query import (
     ParsedSearchQuery,
     build_structured_filter_predicates,
     coerce_timestamp,
-    escape_like_value,
     parse_search_query,
 )
 from src.repository.search_units import (
@@ -33,6 +32,7 @@ from src.repository.search_units import (
     compile_text_units,
     positive_words,
     raise_if_interrupted,
+    short_column_ids,
 )
 from src.search.ranking import composite_score
 from src.search.snippet import Highlighter, build_snippet, to_marked
@@ -462,9 +462,33 @@ class _EmailSearchFtsMixin:
         extra_filters: list[FilterPredicate],
         now: Optional[float],
     ) -> list[EmailCandidate]:
-        """满足全部条件的邮件，已按 ``parsed.sort`` 或综合分排好序，不截断。
+        """``find_email_candidates`` 的结果按 ``parsed.sort`` 或综合分排好序；没有搜索词时按时间倒序。"""
+        candidates = self.find_email_candidates(
+            conn, parsed, extra_filters=extra_filters, now=now
+        )
+        if parsed.sort == "oldest":
+            candidates.sort(
+                key=lambda c: (
+                    c.timestamp if c.timestamp is not None else float("inf"), -c.score
+                )
+            )
+        elif parsed.sort == "date" or not self.compile_email_units(parsed):
+            candidates.sort(key=lambda c: (c.timestamp or 0.0, c.score), reverse=True)
+        else:
+            candidates.sort(key=lambda c: (c.score, c.timestamp or 0.0), reverse=True)
+        return candidates
 
-        ``now=None`` 表示不按时间衰减。没有搜索词时返回满足条件的全部邮件，按时间倒序。
+    def find_email_candidates(
+        self,
+        conn: sqlite3.Connection,
+        parsed: ParsedSearchQuery,
+        *,
+        extra_filters: list[FilterPredicate],
+        now: Optional[float],
+    ) -> list[EmailCandidate]:
+        """满足全部条件的邮件，不排序、不截断；没有搜索词时是满足条件的全部邮件。
+
+        ``now=None`` 表示不按时间衰减。
         """
         units = self.compile_email_units(parsed)
         predicates = [*self._build_constraint_predicates(parsed), *extra_filters]
@@ -476,33 +500,23 @@ class _EmailSearchFtsMixin:
         dates = self._load_candidate_dates(
             conn, list(matches.matched) if units else None, predicates
         )
-        candidates = [
-            EmailCandidate(
-                internal_id=iid,
-                score=composite_score(
-                    matches.matched.get(iid, "body"),
-                    matches.relevance.get(iid, 0.0),
-                    timestamp,
-                    now,
-                ),
-                matched=matches.matched.get(iid, "body"),
-                timestamp=timestamp,
-                attachment_id=matches.attachments.get(iid),
-                in_body=not units or iid in matches.in_body,
-            )
-            for iid, timestamp in dates.items()
-        ]
-        if parsed.sort == "oldest":
-            candidates.sort(
-                key=lambda c: (
-                    c.timestamp if c.timestamp is not None else float("inf"), -c.score
+        candidates: list[EmailCandidate] = []
+        for iid, timestamp in dates.items():
+            matched = matches.matched[iid] if units else "body"
+            score = composite_score(matched, matches.relevance.get(iid, 0.0), timestamp, now)
+            candidates.append(
+                EmailCandidate(
+                    iid, score, matched, timestamp,
+                    matches.attachments.get(iid), not units or iid in matches.in_body,
                 )
             )
-        elif parsed.sort == "date" or not units:
-            candidates.sort(key=lambda c: (c.timestamp or 0.0, c.score), reverse=True)
-        else:
-            candidates.sort(key=lambda c: (c.score, c.timestamp or 0.0), reverse=True)
         return candidates
+
+    def filter_emails(
+        self, conn: sqlite3.Connection, parsed: ParsedSearchQuery, ids: list[int]
+    ) -> dict[int, Optional[float]]:
+        """``ids`` 里满足全部条件和排除词的邮件及其收件时间戳，不要求命中搜索词。"""
+        return self._load_candidate_dates(conn, ids, self._build_constraint_predicates(parsed))
 
     def _match_email_units(
         self,
@@ -529,8 +543,11 @@ class _EmailSearchFtsMixin:
             title = EMAIL_BODY_INDEX.match(
                 conn, unit, columns=("subject",), bigram_ready=bigram_ready
             )
+            # 多个词可以分别落在标题和发件人里；只有一个词时，标题的结果上面已经有了。
+            alone = unit.words and all(len(words) == 1 for words in unit.words)
             who = EMAIL_BODY_INDEX.match(
-                conn, unit, columns=("subject", "sender"), bigram_ready=bigram_ready
+                conn, unit, columns=("sender",) if alone else ("subject", "sender"),
+                bigram_ready=bigram_ready,
             )
             filenames: dict[int, float] = {}
             attachments: dict[int, float] = {}
@@ -556,8 +573,12 @@ class _EmailSearchFtsMixin:
                     if attachment_id in filenames:
                         named.add(iid)
 
+            # 正文索引里只有发件人地址，姓名单独存放。
+            names = short_column_ids(
+                conn, unit, table="email_metadata", key="internal_id", column="sender_name"
+            )
             levels = [set(title)]
-            levels.append(levels[-1] | who.keys() | self._sender_name_ids(conn, unit))
+            levels.append(levels[-1] | who.keys() | names)
             levels.append(levels[-1] | named)
             levels.append(levels[-1] | body.keys())
             levels.append(levels[-1] | texts.keys())
@@ -565,35 +586,17 @@ class _EmailSearchFtsMixin:
             if not tiers[-1]:
                 return _TextMatches()
             result.in_body.update(levels[1], body)
-            for iid in tiers[-1]:
-                score = body.get(iid) or texts.get(iid, 0.0)
-                result.relevance[iid] = (
-                    result.relevance.get(iid, 0.0) + score / len(units)
-                )
-        for name, ids in zip(("title", "who", "filename", "body", "attachment"), tiers):
-            for iid in ids:
-                result.matched.setdefault(iid, name)
+            before = result.relevance
+            result.relevance = {
+                iid: before.get(iid, 0.0)
+                + (body.get(iid) or texts.get(iid, 0.0)) / len(units)
+                for iid in tiers[-1]
+            }
+        for name, ids in zip(
+            ("attachment", "body", "filename", "who", "title"), reversed(tiers)
+        ):
+            result.matched.update(dict.fromkeys(ids, name))
         return result
-
-    @staticmethod
-    def _sender_name_ids(conn: sqlite3.Connection, unit: TextUnit) -> set[int]:
-        """发件人姓名单独存放，正文索引里只有地址。"""
-        usable = [
-            words
-            for words in unit.words
-            if all(len(w) >= 3 or _count_cjk_chars(w) for w in words)
-        ]
-        if not usable:
-            return set()
-        where = " OR ".join(
-            "(" + " AND ".join("sender_name LIKE ? ESCAPE '\\'" for _ in words) + ")"
-            for words in usable
-        )
-        rows = conn.execute(
-            f"SELECT internal_id FROM email_metadata WHERE {where}",
-            [f"%{escape_like_value(w)}%" for words in usable for w in words],
-        )
-        return {row[0] for row in rows}
 
     @classmethod
     def _attachment_owners(
@@ -640,7 +643,11 @@ class _EmailSearchFtsMixin:
         return {iid: ts for iid, ts in rows if wanted is None or iid in wanted}
 
     def load_email_texts(
-        self, conn: sqlite3.Connection, candidates: list[EmailCandidate]
+        self,
+        conn: sqlite3.Connection,
+        candidates: list[EmailCandidate],
+        *,
+        max_chars: int = 1 << 30,
     ) -> dict[int, tuple[Optional[str], Optional[str]]]:
         """生成片段用的原文：编号 → (附件名, 文本)。只命中附件的取附件内容，其余取正文。"""
         texts: dict[int, tuple[Optional[str], Optional[str]]] = {}
@@ -648,18 +655,19 @@ class _EmailSearchFtsMixin:
         for chunk in self._chunk_ids(body_ids):
             marks = ",".join("?" for _ in chunk)
             for iid, body in conn.execute(
-                f"SELECT rowid, body_markdown FROM email_body_fts WHERE rowid IN ({marks})",
-                chunk,
+                "SELECT rowid, substr(body_markdown, 1, ?) FROM email_body_fts "
+                f"WHERE rowid IN ({marks})",
+                [max_chars, *chunk],
             ):
                 texts[iid] = (None, body)
         owners = {c.attachment_id: c.internal_id for c in candidates if c.from_attachment}
         for chunk in self._chunk_ids(list(owners)):
             marks = ",".join("?" for _ in chunk)
             for attachment_id, filename, text in conn.execute(
-                "SELECT a.id, COALESCE(a.filename, ''), f.text_content "
+                "SELECT a.id, COALESCE(a.filename, ''), substr(f.text_content, 1, ?) "
                 "FROM email_attachment a LEFT JOIN email_attachment_fts f ON f.rowid = a.id "
                 f"WHERE a.id IN ({marks})",
-                chunk,
+                [max_chars, *chunk],
             ):
                 texts[owners[attachment_id]] = (filename, text)
         return texts

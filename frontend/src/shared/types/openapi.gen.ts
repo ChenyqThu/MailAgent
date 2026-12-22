@@ -299,6 +299,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_SecretsStatusData_: SuccessEnvelopeSecretsStatusData
   SuccessEnvelope_SendResult_: SuccessEnvelopeSendResult
   SuccessEnvelope_SetAIFieldsResult_: SuccessEnvelopeSetAIFieldsResult
+  SuccessEnvelope_SimilarSearchData_: SuccessEnvelopeSimilarSearchData
   SuccessEnvelope_SkillManifest_: SuccessEnvelopeSkillManifest
   SuccessEnvelope_StandingRuleDto_: SuccessEnvelopeStandingRuleDto
   SuccessEnvelope_StandingRuleHitListData_: SuccessEnvelopeStandingRuleHitListData
@@ -355,6 +356,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_TodayData_: SuccessEnvelopeTodayData
   SuccessEnvelope_TodayOperationData_: SuccessEnvelopeTodayOperationData
   SuccessEnvelope_TranslationSaveResponse_: SuccessEnvelopeTranslationSaveResponse
+  SuccessEnvelope_UnifiedSearchData_: SuccessEnvelopeUnifiedSearchData
   SuccessEnvelope_Union_ArchivePlan__ArchiveResult__: SuccessEnvelopeUnionArchivePlanArchiveResult
   SuccessEnvelope_Union_ChatSessionData__NoneType__: SuccessEnvelopeUnionChatSessionDataNoneType
   SuccessEnvelope_Union_CustomAgentRunEnqueueData__ReportRunNowData__: SuccessEnvelopeUnionCustomAgentRunEnqueueDataReportRunNowData
@@ -7320,8 +7322,8 @@ export interface SearchResult {
 /**
  * One FTS5 hit (email-search.schema.json search_hit). Alias: `SearchHit`.
  *
- * `rank` is bm25 for raw/body-only paths or negative RRF for smart fused
- * body+attachment paths (smaller = more relevant). `snippet` carries <mark> highlight.
+ * `rank` (smaller = more relevant) is the negative composite score in smart mode, bm25
+ * in raw mode and for recipient-only queries. `snippet` carries <mark> highlight.
  * `ai_priority` / `lang` come from a LEFT JOIN on llm_processing and may be
  * null when unclassified.
  */
@@ -7397,6 +7399,132 @@ export interface SetAIFieldsResult {
   ai_action?: string | null
   ai_priority?: string | null
   ai_review_status?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeSimilarSearchData {
+  status?: 'success'
+  schema_version?: number
+  data: SimilarSearchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SimilarSearchData {
+  available: boolean
+  items: (SearchMailItem | SearchTeamsItem | SearchMatterItem | SearchFileItem | SearchPersonItem)[]
+  has_more: boolean
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SearchMailItem {
+  id: string
+  who: string
+  who_hit: boolean
+  title: SearchSegment[]
+  snippet: SearchSegment[]
+  matched: 'name' | 'title' | 'who' | 'filename' | 'body' | 'attachment'
+  date: string | null
+  kind: 'mail'
+  ref: SearchMailRef
+  thread?: SearchThreadMail[] | null
+  thread_count?: number | null
+  filename?: string | null
+  [k: string]: unknown
+}
+/**
+ * 一段纯文本；``hit`` 只在命中时出现。
+ */
+export interface SearchSegment {
+  t: string
+  hit?: boolean | null
+  [k: string]: unknown
+}
+export interface SearchMailRef {
+  internal_id: number
+  mailbox: string | null
+  [k: string]: unknown
+}
+export interface SearchThreadMail {
+  internal_id: number
+  who: string
+  date: string
+  snippet: SearchSegment[]
+  [k: string]: unknown
+}
+export interface SearchTeamsItem {
+  id: string
+  who: string
+  who_hit: boolean
+  title: SearchSegment[]
+  snippet: SearchSegment[]
+  matched: 'name' | 'title' | 'who' | 'filename' | 'body' | 'attachment'
+  date: string | null
+  kind: 'teams'
+  ref: SearchTeamsRef
+  chat_title: string | null
+  day_count: number
+  [k: string]: unknown
+}
+export interface SearchTeamsRef {
+  conversation_id: string
+  message_id: number
+  thread_root_id: number | null
+  chat_type: string
+  [k: string]: unknown
+}
+export interface SearchMatterItem {
+  id: string
+  who: string
+  who_hit: boolean
+  title: SearchSegment[]
+  snippet: SearchSegment[]
+  matched: 'name' | 'title' | 'who' | 'filename' | 'body' | 'attachment'
+  date: string | null
+  kind: 'matter'
+  ref: SearchMatterRef
+  status: string
+  [k: string]: unknown
+}
+export interface SearchMatterRef {
+  public_id: string
+  [k: string]: unknown
+}
+export interface SearchFileItem {
+  id: string
+  who: string
+  who_hit: boolean
+  title: SearchSegment[]
+  snippet: SearchSegment[]
+  matched: 'name' | 'title' | 'who' | 'filename' | 'body' | 'attachment'
+  date: string | null
+  kind: 'file'
+  ref: SearchFileRef
+  ext: string
+  folder: string
+  [k: string]: unknown
+}
+export interface SearchFileRef {
+  file_id: number
+  [k: string]: unknown
+}
+export interface SearchPersonItem {
+  id: string
+  who: string
+  who_hit: boolean
+  title: SearchSegment[]
+  snippet: SearchSegment[]
+  matched: 'name' | 'title' | 'who' | 'filename' | 'body' | 'attachment'
+  date: string | null
+  kind: 'person'
+  ref: SearchPersonRef
+  email: string | null
+  org: string | null
+  [k: string]: unknown
+}
+export interface SearchPersonRef {
+  contact_id: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSkillManifest {
@@ -9287,6 +9415,60 @@ export interface TranslationSaveResponse {
 export interface TranslationSegment {
   src: string
   tgt: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeUnifiedSearchData {
+  status?: 'success'
+  schema_version?: number
+  data: UnifiedSearchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface UnifiedSearchData {
+  query: SearchQueryInfo
+  counts: SearchCounts
+  failed: ('mail' | 'teams' | 'matter' | 'file' | 'person')[]
+  best: (SearchMailItem | SearchTeamsItem | SearchMatterItem | SearchFileItem | SearchPersonItem)[]
+  months: SearchMonth[]
+  items: (SearchMailItem | SearchTeamsItem | SearchMatterItem | SearchFileItem | SearchPersonItem)[]
+  offset: number
+  total: number
+  snapshot: string
+  took_ms: number
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SearchQueryInfo {
+  terms: string[]
+  conditions: SearchCondition[]
+  sort: 'default' | 'date' | 'oldest'
+  warnings: string[]
+  [k: string]: unknown
+}
+export interface SearchCondition {
+  raw: string
+  field: string
+  value?: string | null
+  since?: string | null
+  until?: string | null
+  [k: string]: unknown
+}
+export interface SearchCounts {
+  all: number
+  mail: number
+  teams: number
+  matter: number
+  file: number
+  person: number
+  weak: number
+  [k: string]: unknown
+}
+export interface SearchMonth {
+  month: string
+  count: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeUnionArchivePlanArchiveResult {

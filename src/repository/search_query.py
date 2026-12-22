@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
 import re
 from typing import Any, Literal, Optional
 
@@ -169,15 +169,16 @@ def parse_search_query(
     *,
     now: Optional[datetime | str] = None,
     tz_offset_minutes: Optional[int] = None,
+    tz: Optional[tzinfo] = None,
 ) -> ParsedSearchQuery:
-    """解析 Search Query DSL v1。
+    """解析 Search Query DSL v1。``tz`` 优先于 ``tz_offset_minutes``，能正确处理夏令时。
 
     Parser 永不抛异常；无法理解的输入最多退化为普通文本搜索。
     """
 
     original_query = query or ""
     try:
-        local_tz = _local_timezone(tz_offset_minutes)
+        local_tz = tz or _local_timezone(tz_offset_minutes)
         now_dt = _coerce_now(now, local_tz)
         tokens, warnings = _tokenize(original_query)
         tokens = _merge_dangling_fields(tokens)
@@ -402,7 +403,7 @@ def _classify_token(
     *,
     warnings: list[str],
     now_dt: datetime,
-    local_tz: timezone,
+    local_tz: tzinfo,
 ) -> tuple[Optional[_Unit], bool]:
     negated = False
     body = token
@@ -562,7 +563,7 @@ def _build_filter_predicate(
     *,
     warnings: list[str],
     now_dt: datetime,
-    local_tz: timezone,
+    local_tz: tzinfo,
 ) -> Optional[FilterPredicate]:
     if field == "from":
         pattern = _like_pattern(value)
@@ -580,21 +581,13 @@ def _build_filter_predicate(
     if field == "mailbox":
         mailbox_value = _MAILBOX_ALIASES.get(value.lower(), value)
         return _like_predicate("m.mailbox", mailbox_value)
-    if field in ("after", "before"):
-        return _date_predicate(field, value, warnings, local_tz)
-    if field == "date":
-        start = _coerce_search_datetime(value, local_tz, end_of_day=False)
-        end = _coerce_search_datetime(value, local_tz, end_of_day=True)
-        if start is None or end is None:
-            warnings.append(f"invalid_date:{field}:{value}")
+    if field in _DATE_FIELDS:
+        window = date_window(field, value, now=now_dt, tz=local_tz)
+        if window is None:
+            code = "invalid_relative_date" if field.endswith("_than") else "invalid_date"
+            warnings.append(f"{code}:{field}:{value}")
             return None
-        return FilterPredicate(
-            "datetime(m.date_received) >= datetime(?) "
-            "AND datetime(m.date_received) < datetime(?)",
-            (_to_utc_sqlite_value(start), _to_utc_sqlite_value(end)),
-        )
-    if field in ("newer_than", "older_than"):
-        return _relative_date_predicate(field, value, warnings, now_dt)
+        return _window_predicate(*window)
     if field == "is":
         predicate = _IS_FILTERS.get(value.lower())
         if predicate is None:
@@ -638,43 +631,47 @@ def _date_predicate(
     field: str,
     value: str,
     warnings: list[str],
-    local_tz: timezone,
+    local_tz: tzinfo,
 ) -> Optional[FilterPredicate]:
-    dt = _coerce_search_datetime(value, local_tz, end_of_day=(field == "before"))
-    if dt is None:
+    window = date_window(field, value, now=datetime.now(local_tz), tz=local_tz)
+    if window is None:
         warnings.append(f"invalid_date:{field}:{value}")
         return None
-    op = ">=" if field == "after" else "<"
-    return FilterPredicate(
-        f"datetime(m.date_received) {op} datetime(?)",
-        (_to_utc_sqlite_value(dt),),
-    )
+    return _window_predicate(*window)
 
 
-def _relative_date_predicate(
-    field: str,
-    value: str,
-    warnings: list[str],
-    now_dt: datetime,
-) -> Optional[FilterPredicate]:
-    match = _RELATIVE_RE.match(value)
-    if not match:
-        warnings.append(f"invalid_relative_date:{field}:{value}")
-        return None
-    count = int(match.group(1))
-    unit = match.group(2).lower()
-    days_by_unit = {"d": 1, "w": 7, "m": 30, "y": 365}
-    threshold = now_dt - timedelta(days=count * days_by_unit[unit])
-    op = ">=" if field == "newer_than" else "<"
+def date_window(
+    field: str, value: str, *, now: datetime, tz: tzinfo
+) -> Optional[tuple[Optional[datetime], Optional[datetime]]]:
+    """日期条件对应的时间范围，含起点、不含终点；``None`` 端表示不限，整体 ``None`` 表示写法无效。"""
+    if field in ("newer_than", "older_than"):
+        match = _RELATIVE_RE.match(value)
+        if not match:
+            return None
+        days = int(match.group(1)) * {"d": 1, "w": 7, "m": 30, "y": 365}[match.group(2).lower()]
+        threshold = now - timedelta(days=days)
+        return (threshold, None) if field == "newer_than" else (None, threshold)
+    start = end = None
+    if field != "before":
+        start = _coerce_search_datetime(value, tz, end_of_day=False)
+    if field != "after":
+        end = _coerce_search_datetime(value, tz, end_of_day=True)
+    return (start, end) if start or end else None
+
+
+def _window_predicate(
+    start: Optional[datetime], end: Optional[datetime]
+) -> FilterPredicate:
+    bounds = [(op, dt) for op, dt in ((">=", start), ("<", end)) if dt is not None]
     return FilterPredicate(
-        f"datetime(m.date_received) {op} datetime(?)",
-        (_to_utc_sqlite_value(threshold),),
+        " AND ".join(f"datetime(m.date_received) {op} datetime(?)" for op, _ in bounds),
+        tuple(_to_utc_sqlite_value(dt) for _, dt in bounds),
     )
 
 
 def _coerce_search_datetime(
     value: str,
-    local_tz: timezone,
+    local_tz: tzinfo,
     *,
     end_of_day: bool,
 ) -> Optional[datetime]:
@@ -696,7 +693,7 @@ def _coerce_search_datetime(
         return None
 
 
-def _coerce_now(now: Optional[datetime | str], local_tz: timezone) -> datetime:
+def _coerce_now(now: Optional[datetime | str], local_tz: tzinfo) -> datetime:
     if now is None:
         return datetime.now(local_tz)
     if isinstance(now, datetime):
