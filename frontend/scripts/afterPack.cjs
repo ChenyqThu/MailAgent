@@ -70,7 +70,42 @@ function collectMachO(dir, acc) {
   return acc
 }
 
+/** app.asar 顶层只允许这几项, 与 electron-builder.yml 的 files 一致。 */
+const ASAR_TOP_LEVEL = new Set(['node_modules', 'out', 'package.json'])
+
+/** 读 asar 头部的目录 (16 字节定长 + JSON), 返回不该出现的顶层条目。 */
+function unexpectedAsarEntries(asarPath) {
+  const fd = fs.openSync(asarPath, 'r')
+  try {
+    const prefix = Buffer.alloc(16)
+    fs.readSync(fd, prefix, 0, 16, 0)
+    const json = Buffer.alloc(prefix.readUInt32LE(12))
+    fs.readSync(fd, json, 0, json.length, 16)
+    return Object.keys(JSON.parse(json.toString('utf8')).files).filter((name) => !ASAR_TOP_LEVEL.has(name))
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+exports.unexpectedAsarEntries = unexpectedAsarEntries
+
+// 本机 frontend/ 下有聊天库、日志等 gitignore 掉的文件, 混进安装包就会随包外泄 → 直接让构建失败。
+function assertAsarContents(context) {
+  const resources =
+    context.electronPlatformName === 'darwin'
+      ? path.join(`${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
+      : 'resources'
+  const extra = unexpectedAsarEntries(path.join(context.appOutDir, resources, 'app.asar'))
+  if (extra.length > 0) {
+    throw new Error(
+      `[afterPack] app.asar 里有不该打包的文件: ${extra.join(', ')} — 检查 electron-builder.yml 的 files`
+    )
+  }
+  console.log('[afterPack] app.asar 内容校验通过 (只有编译产物和生产依赖)')
+}
+
 exports.default = async function afterPack(context) {
+  assertAsarContents(context)
+
   // ── Windows (08-12 win-port): 无 Authenticode 签名 (07-08 拍板不做), 但保留嵌入式
   // python 存在性硬校验。mac 头号坑① 是 python 缺失 → 静默跳签 → 出无后端坏包;
   // win 没有签名步可跳, 等价灾难是「NSIS 包装好了但里面没后端」→ 这里直接 fail loud。
