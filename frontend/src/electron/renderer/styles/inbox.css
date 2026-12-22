@@ -374,7 +374,7 @@
   opacity: 0.75;
 }
 
-/* ─── Row action icons (flag · pin · attach · important · delete) ─── */
+/* ─── Row action icons (flag · pin · important) ─── */
 .row-actions {
   display: inline-flex;
   align-items: center;
@@ -451,7 +451,6 @@
 .ricon-pin[aria-pressed='true'] svg path {
   fill: currentColor;
 }
-.ricon-attach,
 .ricon-important {
   cursor: default;
 }

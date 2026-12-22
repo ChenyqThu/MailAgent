@@ -8,6 +8,7 @@
     "checkbox「Team」 [已选]",
     "checkbox「事项日历 截止日 + 行动项排期」 [已选]",
     "checkbox「〈事项〉」 [已选]",
+    "checkbox「〈任务〉」 [已选]",
     "checkbox「〈事项内容〉」 [已选]",
     "checkbox「Agent 日历 Agent 排程」 [已选]"
   ],
@@ -25,6 +26,8 @@
     "button「〈日程行〉」",
     "button「〈事项行〉」",
     "button「〈事项内容行〉」",
+    "button「还有 3 项」",
+    "button「〈任务行〉」",
     "button「还有 2 项」",
     "button「同步详情」"
   ]

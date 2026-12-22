@@ -203,6 +203,35 @@ describe('useEmailListRows — 等待删除或排队发送的草稿', () => {
   })
 })
 
+describe('useEmailListRows — 重名的发件人', () => {
+  const setRows = (rows: EnrichedEmailMeta[]): void => {
+    serverRows = rows
+    client.setQueriesData({ queryKey: qk.emails.all() }, (old: unknown) =>
+      Array.isArray(old) ? rows : old
+    )
+  }
+  const other = { ...email(1, false), sender: 'alice@other.example.com' }
+
+  test('翻页带来同名的另一位才标出来；之后那一位被挤出列表也不变回去；换视图重新算', async () => {
+    useEmailFilter.setState({ unread: false })
+    serverRows = [email(3, false), email(2, false)]
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2]))
+    expect(result.current.ambiguousNames.has('alice')).toBe(false)
+
+    act(() => setRows([email(3, false), email(2, false), other]))
+    await waitFor(() => expect(result.current.ambiguousNames.has('alice')).toBe(true))
+    const names = result.current.ambiguousNames
+
+    act(() => setRows([email(3, false), email(2, false)]))
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2]))
+    expect(result.current.ambiguousNames).toBe(names)
+
+    act(() => useEmailFilter.getState().setCustomMailbox('Jira'))
+    await waitFor(() => expect(result.current.ambiguousNames.has('alice')).toBe(false))
+  })
+})
+
 describe('useEmailListRows — 空列表', () => {
   test('首屏已经确认是空的：后台补拉更多时不退回加载态', async () => {
     serverRows = []

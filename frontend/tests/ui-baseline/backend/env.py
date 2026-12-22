@@ -16,16 +16,18 @@ import time
 from pathlib import Path
 
 WORKTREE = Path(__file__).resolve().parents[4]
-ROOT = Path("/tmp/mailagent-ui-baseline").resolve()
+_DEFAULT_PORT = 47871
+API_PORT = int(os.environ.get("UIB_PORT", _DEFAULT_PORT))
+# 换端口时目录一起换，两个工作树同时跑才不会互相清掉数据。
+ROOT = Path("/tmp/mailagent-ui-baseline" + (f"-{API_PORT}" if API_PORT != _DEFAULT_PORT else "")).resolve()
 
-API_PORT = 47871
-# 下面这些端口只用来指向「没人监听」的地方，启动时逐个确认。
-SSE_PORT = 47873
-GATEWAY_PORT = 47874
-TEAMS_PORT = 47875
-DAVMAIL_IMAP_PORT = 47876
-DAVMAIL_SMTP_PORT = 47877
-DAVMAIL_CALDAV_PORT = 47878
+# API_PORT + 1 是网页。下面这些端口只用来指向「没人监听」的地方，启动时逐个确认。
+SSE_PORT = API_PORT + 2
+GATEWAY_PORT = API_PORT + 3
+TEAMS_PORT = API_PORT + 4
+DAVMAIL_IMAP_PORT = API_PORT + 5
+DAVMAIL_SMTP_PORT = API_PORT + 6
+DAVMAIL_CALDAV_PORT = API_PORT + 7
 DEAD_PORTS = (SSE_PORT, GATEWAY_PORT, TEAMS_PORT, DAVMAIL_IMAP_PORT, DAVMAIL_SMTP_PORT, DAVMAIL_CALDAV_PORT)
 
 # 2026-03-18（周三）10:30 America/Los_Angeles。页面时钟（lib/constants.ts）用同一时刻。

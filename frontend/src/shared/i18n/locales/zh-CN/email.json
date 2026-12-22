@@ -343,8 +343,8 @@
     "cc": "抄送",
     "bcc": "密送",
     "toPlaceholder": "添加收件人 · 输入邮箱后回车",
-    "ccPlaceholder": "抄送",
-    "bccPlaceholder": "密送",
+    "ccPlaceholder": "输入邮箱或姓名，让对方也收到一份",
+    "bccPlaceholder": "输入邮箱或姓名，其他收件人看不到",
     "subject": "主题",
     "subjectPlaceholder": "（无主题）",
     "send": "发送",
@@ -438,7 +438,9 @@
       "inOther": "已在{field}里",
       "moveHere": "移到这里",
       "suggestFailed": "联系人查不到，可以直接输入完整邮箱",
-      "noMatch": "没有匹配的联系人"
+      "noMatch": "没有匹配的联系人",
+      "incomplete": "「{text}」不是完整的邮箱地址，要写成 name@example.com 这样",
+      "total": "共 {n} 位"
     },
     "waitingUploads": "等待 {n} 个附件上传",
     "sendBlocked": {
@@ -466,7 +468,7 @@
     "richPreserveHint": "复杂格式原文已保真保留，发送时自动附在新内容之后",
     "loadingPlan": "加载中…",
     "planError": "没能自动填好收件人和引用原文",
-    "planErrorHint": "可以自己填写收件人后照常发送，或点「重试」。",
+    "planErrorHint": "可以自己填写收件人后照常发送，或点「重新加载」。",
     "draftLoadError": "没能打开这封草稿",
     "recovered": "已恢复上次没发出的内容",
     "recoveredTrimmed": "已恢复上次没发出的内容。正文里的图片或部分格式没有保留，需要重新添加。",
@@ -613,7 +615,7 @@
       "draftDeleteFail": "草稿没能删除，仍在草稿箱，可以稍后再删",
       "attachmentTooLarge": "「{name}」超过 {max} MB，无法作为附件发送",
       "attachmentUploadFail": "「{name}」没能上传",
-      "forwardAttachLoadFail": "原邮件的附件没能加载。请先在撰写窗口重试加载附件，再发送或保存"
+      "forwardAttachLoadFail": "原邮件的附件没能加载。请先在撰写窗口重新加载附件，再发送或保存"
     },
     "modeReply": "回复",
     "modeReplyAll": "回复全部",
@@ -739,7 +741,10 @@
     "label": "翻译",
     "directionPip": "EN→中",
     "loading": "翻译中…",
-    "failed": "翻译失败 · 重试",
+    "failed": "翻译失败",
+    "failedReason": "翻译失败。{reason}",
+    "failedNote": "原因和重试在主题下面",
+    "upstreamFailed": "AI 服务没有返回译文，请稍后重试。",
     "cacheWriteFailed": "译文已临时显示，但写入缓存失败（重新打开需重新翻译）",
     "retry": "重试",
     "showOriginal": "显示原文",
@@ -748,8 +753,7 @@
     "retranslate": "重新翻译",
     "noKey": "还没有配置 AI 服务的访问密钥。请到「设置」里填写后再试。",
     "noBody": "无正文可翻译",
-    "banner": "AI 译文 · 仅供参考",
-    "inlineCta": "一键翻译此邮件为中文"
+    "banner": "AI 译文 · 仅供参考"
   },
   "thread": {
     "title": "线程",

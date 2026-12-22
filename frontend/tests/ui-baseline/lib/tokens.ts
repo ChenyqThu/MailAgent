@@ -1,3 +1,5 @@
+import { API_PORT } from './constants'
+
 // 造数里出现的内容（backend/seed.py）。控件名称里遇到它们就换成类别名，
 // 这样一类数据行只记一份。长的排在前面，避免被短的先替换掉。
 const DATA: Record<string, string[]> = {
@@ -42,7 +44,9 @@ const DATA: Record<string, string[]> = {
     'Vendor contract renewal',
     '客户访谈计划',
     'Demo lab budget',
-    'Hiring: product designer'
+    'Hiring: product designer',
+    // seed_tasks
+    'Spring newsletter'
   ],
   事项内容: [
     'Plan signed off',
@@ -99,7 +103,28 @@ const DATA: Record<string, string[]> = {
     'A matter proposal is waiting for review',
     'Release helper finished',
     'Sync was slow this morning'
-  ]
+  ],
+  // seed_tasks
+  任务: [
+    'Collect the photo credits',
+    'Approve the cover image',
+    '等法务确认措辞',
+    'Answer Grace about the print run',
+    'Tidy the contributor list',
+    'Choose the send time',
+    'Export the subscriber list',
+    'Reply to Hiro about the rate limit',
+    'Confirm the panel slot with Iris',
+    'Rename the archive folder',
+    'Book the meeting room',
+    'Return the badge',
+    'Draft the opening paragraph',
+    'Send the preview to the team',
+    'Send Leo the venue shortlist',
+    'Plan the reader survey'
+  ],
+  // 设置页会显示网页地址，端口随 UIB_PORT 变。
+  本机地址: [`127.0.0.1:${API_PORT}`]
 }
 
 export const TOKENS: [string, string][] = Object.entries(DATA)

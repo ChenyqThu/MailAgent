@@ -36,7 +36,7 @@
     "textbox「允许访问的邮箱」",
     "button「刷新状态」",
     "button「重启本机 API 服务」",
-    "link「127.0.0.1:47871/app」",
+    "link「〈本机地址行〉」",
     "link「在浏览器打开」",
     "button「复制」"
   ]

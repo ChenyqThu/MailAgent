@@ -51,6 +51,26 @@ describe('AttachmentTray — kindFromName', () => {
   })
 })
 
+describe('AttachmentTray — 移除按钮', () => {
+  test('上传失败的一直显示，其余的悬停或聚焦才显示', () => {
+    render(
+      <AttachmentTray
+        items={[
+          item({ localId: 1, filename: 'ok.pdf' }),
+          item({ localId: 2, filename: 'bad.pdf', status: 'error' })
+        ]}
+        onAdd={() => {}}
+        onRemove={() => {}}
+        onRetry={() => {}}
+      />
+    )
+    const remove = (name: string): string =>
+      screen.getByRole('button', { name: `移除 ${name}` }).className
+    expect(remove('ok.pdf')).toMatch(/(^| )opacity-0( |$)/)
+    expect(remove('bad.pdf')).not.toMatch(/(^| )opacity-0( |$)/)
+  })
+})
+
 describe('AttachmentTray — 汇总行', () => {
   test('渲染 N 个附件 · 总大小', () => {
     render(

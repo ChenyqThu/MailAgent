@@ -1616,12 +1616,9 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   transform: scale(0.98);
 }
 .btn-rsvp.sel {
-  background: rgb(var(--c-accent));
-  border-color: rgb(var(--c-accent-hi));
-  color: rgb(var(--c-accent-fg));
-  font-weight: 600;
+  background: rgb(var(--ink-fg) / 0.1);
+  color: rgb(var(--ink-fg));
 }
-.btn-rsvp.sel:hover { background: rgb(var(--c-accent-hi)); }
 .btn-rsvp:disabled { opacity: 0.6; cursor: wait; }
 .owner-ops-row { display: flex; gap: 8px; }
 .owner-ops-row.secondary { margin-top: 8px; }

@@ -350,6 +350,176 @@ def seed_matters(db_path: str, now: float) -> None:
         service.finish_run(run_id, status="ok")
 
 
+def seed_tasks(db_path: str, now: float) -> None:
+    """任务页和今日页用的任务：收集箱和一个单独的事项，任务的每种处境各一条。"""
+    from src.matters.attention import AttentionFact, AttentionService
+    from src.matters.inbox import ensure_inbox
+    from src.matters.intake import intake_resource
+    from src.matters.item_deps import add_item_dep
+    from src.matters.repository import MatterRepository
+    from src.matters.run_plan import record_plan
+    from src.matters.run_service import MatterRunService
+    from src.matters.run_steps import record_step
+    from src.matters.service import Actor
+    from src.matters.suggestions import MatterSuggestionService
+    from src.proactive.brief import brief_slot_key, build_brief_output
+    from src.proactive.runs import finish_run, start_run
+    from src.proactive.settings import load_proactive_settings
+    from src.sync.async_jobs import AsyncJobRepository
+
+    now_ms = int(now * 1000)
+    hour_ms = 3600_000
+    clock = [now_ms]
+    repository = MatterRepository(db_path)
+    runs = MatterRunService(repository, clock_ms=lambda: clock[0])
+    suggestions = MatterSuggestionService(repository, clock_ms=lambda: clock[0])
+    counter = [0]
+
+    def write(method, *args, **kwargs):
+        counter[0] += 1
+        return method(*args, idempotency_key=f"seed-task-{counter[0]}", source="desktop_ui", **kwargs)
+
+    def suggest(title: str, mail_id: int | None, matter: str | None = None, **kwargs) -> int:
+        counter[0] += 1
+        values = {
+            "kind": "task", "found_by": "triage", "source_kind": "email" if mail_id else "calendar",
+            "dedupe_key": f"seed-suggestion-{counter[0]}", "title": title, "matter_public_id": matter,
+            "source_resource": intake_resource("email", str(mail_id)) if mail_id else None, **kwargs,
+        }
+        return int(suggestions.create_or_merge_suggestion(**values)["suggestion"]["id"])
+
+    def auto_add(title: str, mail_id: int, matter: str | None = None, **kwargs) -> tuple[str, int]:
+        started = suggestions.auto_start_suggestion(suggest(title, mail_id, matter, **kwargs), owner="me")
+        return str(started["matter"]["public_id"]), int(started["item"]["id"])
+
+    def add(matter: str, title: str, **extra) -> int:
+        version = int(runs.get_matter(matter)["matter"]["version"])
+        data = {"kind": "action", "title": title, **extra}
+        return int(write(runs.create_item, matter, data, expected_version=version)["item"]["id"])
+
+    def start(matter: str, item_id: int, **kwargs) -> tuple[int, int]:
+        """交给助手并开工，返回派发和任务号。"""
+        dispatch_id = int(write(runs.dispatch_item, matter, item_id, **kwargs)["dispatch"]["id"])
+        jobs = AsyncJobRepository(db_path)
+        job = jobs.claim_next(types=frozenset({"matter_item_run"}))
+        runs.mark_dispatch_started(dispatch_id, async_job_id=job.job_id)
+        return dispatch_id, int(job.job_id)
+
+    def report(matter: str, item_id: int, payload: dict, **kwargs) -> None:
+        dispatch_id, job_id = start(matter, item_id, **kwargs)
+        runs.report_item_dispatch(matter, dispatch_id, payload)
+        AsyncJobRepository(db_path).mark_terminal(job_id, status="succeeded", result={"outcome": "completed"})
+
+    created = write(runs.create_matter, {"title": "Spring newsletter", "status": "active", "priority": "p1"})
+    pid = str(created["matter"]["public_id"])
+
+    # 两天前交付、之后没有动静：助手会问要不要收尾。
+    clock[0] = now_ms - 50 * hour_ms
+    with runs._transaction() as conn:
+        inbox = str(ensure_inbox(runs, conn, source="desktop_ui")["public_id"])
+    close_item = add(inbox, "Collect the photo credits", owner_kind="agent")
+    report(inbox, close_item, {"summary": "Photo credits are listed in the shared sheet."}, profile="autonomous")
+
+    clock[0] = now_ms - 3 * hour_ms
+    add(pid, "Approve the cover image", due_at=now_ms - 24 * hour_ms, description="Pick one of the three covers.",
+        checklist=[{"id": "k1", "text": "Compare the three covers", "done": True}, {"id": "k2", "text": "Tell the designer", "done": False}])
+    def expect() -> dict:
+        return {"expected_version": int(runs.get_matter(pid)["matter"]["version"])}
+
+    reviewer = write(runs.create_stakeholder, pid, {"display_name": "Emma Novak", "email": "emma.novak@example.com", "role": "Legal"}, **expect())
+    clock[0] = now_ms - 74 * hour_ms
+    add(pid, "等法务确认措辞", status="waiting", waiting_on_stakeholder_id=int(reviewer["stakeholder"]["id"]))
+    clock[0] = now_ms - 3 * hour_ms
+    # 来源邮件也在事项的资料里，详情里才点得开。
+    write(runs.add_resource, pid, {"source_resource": {"provider": "mailagent", "kind": "email", "internal_id": 1006, "link_scope": "thread"}}, **expect())
+    auto_add("Answer Grace about the print run", 1006, pid, why="Grace 在等一个数字", next_step="先看上次的印量")
+
+    review = add(pid, "Tidy the contributor list", owner_kind="agent")
+    report(pid, review, {
+        "summary": "Merged two duplicates and moved the list into alphabetical order.",
+        "changes": [
+            {"id": "c1", "kind": "action", "target": {"entity": "item", "id": review}, "after": "done"},
+        ],
+    }, profile="propose_only")
+    answer = add(pid, "Choose the send time", owner_kind="agent")
+    report(pid, answer, {"needs_input": {"question": "Which send time should I use?", "options": ["Tuesday morning", "Thursday afternoon"]}})
+    failed = add(pid, "Export the subscriber list", owner_kind="agent")
+    dispatch_id, job_id = start(pid, failed)
+    runs.fail_dispatch(dispatch_id, code="E_RUN_FAILED", message="sample failure")
+    AsyncJobRepository(db_path).mark_terminal(job_id, status="failed", last_error="sample failure")
+
+    reply = auto_add("Reply to Hiro about the rate limit", 1007, closes_on_reply=True, why="对方在等确认", next_step="确认范围后回复")[1]
+    report(inbox, reply, {
+        "summary": "Checked the earlier thread and drafted a reply.",
+        "reply_draft": {"body": "Hi Hiro,\n\nThe current limit stays until Thursday. I will confirm the new one then.\n\nBest,"},
+    }, profile="autonomous")
+
+    replied = auto_add("Confirm the panel slot with Iris", 1011, closes_on_reply=True)[1]
+    runs.update_item(
+        inbox, replied, {"status": "done", "completed_at": clock[0]}, idempotency_key=f"item_replied:{replied}",
+        source="assistant_auto", actor=Actor(kind="system"), reason="replied_email",
+        expected_version=int(runs.get_matter(inbox)["matter"]["version"]),
+    )
+    delivered = add(inbox, "Rename the archive folder", owner_kind="agent")
+    report(inbox, delivered, {
+        "summary": "Renamed the folder and updated the two links.",
+        "changes": [{"id": "c1", "kind": "action", "target": {"entity": "item", "id": delivered}, "after": "done"}],
+    }, profile="autonomous")
+    add(inbox, "Book the meeting room", due_at=now_ms + 6 * hour_ms)
+    add(inbox, "Return the badge", status="done", completed_at=clock[0])
+
+    clock[0] = now_ms - 4 * 60_000
+    running = add(pid, "Draft the opening paragraph", owner_kind="agent", description="Two short sentences, no jargon.")
+    dispatch_id, job_id = start(pid, running)
+    record_plan(runs, pid, dispatch_id, {
+        "job_id": job_id, "goal": "Write the opening paragraph",
+        "steps": [
+            {"key": "read", "title": "Read last year's issue", "status": "done", "note": "Kept the same tone"},
+            {"key": "write", "title": "Write two versions", "status": "in_progress"},
+            {"key": "check", "title": "Check the length", "status": "pending"},
+        ],
+    })
+    step = {"job_id": job_id, "call_id": "s1", "tool_name": "email_search", "plan_step_key": "write"}
+    record_step(runs, pid, dispatch_id, {**step, "phase": "start"})
+    record_step(runs, pid, dispatch_id, {**step, "phase": "end", "ok": True, "duration_ms": 800})
+    blocked = add(pid, "Send the preview to the team")
+    write(add_item_dep, runs, pid, blocked, running, expected_version=None)
+
+    clock[0] = now_ms - 2 * hour_ms
+    first = suggest("Send Leo the venue shortlist", 1012, pid, urgency="now", why="Leo 今天要定场地", next_step="从上周的清单里挑三个", proposed_owner="agent")
+    later = suggest("Plan the reader survey", 1013, why="可以等这一期发出之后", next_step="列五个问题")
+    suggestions.later_suggestion(later, later_until_ms=now_ms + 26 * hour_ms, actor=Actor(kind="user"))
+    attention = AttentionService(repository, clock_ms=lambda: clock[0])
+    with runs._transaction() as conn:
+        matter_id = int(runs.repository.get_matter(conn, pid)["id"])
+        fact = AttentionFact(
+            matter_id, "deadline_near", "due:2026-03-20", "warn", "事项将在 2 天后到期",
+            reason_code="deadline_near", reason_params={"days": 2},
+        )
+        attention._open_episode_in_conn(conn, fact, clock[0])
+
+    # 「看了什么」：昨天下班后判过的来信、消息和会议，加一份今天的简报。
+    conn = sqlite3.connect(db_path)
+    for k, (kind, verdict) in enumerate([
+        *[("email", "ignore")] * 6, ("email", "suggest_task"), ("email", "suggest_task"), ("email", "attach"),
+        *[("teams", "ignore")] * 3, ("teams", "suggest_task"), ("calendar", "ignore"),
+    ]):
+        at = now_ms - (k + 1) * 30 * 60_000
+        ref = f"seed|19:launch@thread.v2|{k}" if kind == "teams" else str(1000 + k)
+        _insert(
+            conn, "matter_intake", source_kind=kind, source_ref=ref, dedupe_key=f"seed-intake-{k}", occurred_at=at,
+            state="done", verdict=verdict, verdict_by="model",
+            suggestion_id=first if verdict == "suggest_task" else None, created_at=at, updated_at=at, decided_at=at,
+        )
+    conn.commit()
+    conn.close()
+    settings = load_proactive_settings(db_path)
+    day = datetime.fromtimestamp(now, ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
+    run_id = start_run(db_path, kind="brief", local_day=day, now_ms=now_ms - 2 * hour_ms, slot_key=brief_slot_key(day))
+    output = build_brief_output(db_path, settings, now_ms=now_ms, day=day, deferred=2)
+    finish_run(db_path, run_id, status="ok", now_ms=now_ms - 2 * hour_ms, output=output)
+
+
 def seed_agents_and_reports(db_path: str, now: float) -> None:
     from src.reports import models as M
     from src.reports.store import ReportStore
@@ -480,6 +650,7 @@ def seed(root: Path) -> None:
     seed_teams(teams_db_for(db_path), now)
     seed_agents_and_reports(db_path, now)
     seed_matters(db_path, now)
+    seed_tasks(db_path, now)
     seed_library(db_path, now)
     seed_notifications(db_path)
     seed_chats(root, now)

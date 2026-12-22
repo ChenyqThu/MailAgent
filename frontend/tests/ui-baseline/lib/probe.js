@@ -101,6 +101,7 @@
     return (
       clean(textOf(el)) ||
       clean(el.querySelector('[aria-label]')?.getAttribute('aria-label')) ||
+      clean(el.labels?.[0] ? textOf(el.labels[0]) : '') ||
       clean(el.getAttribute('title'))
     )
   }
@@ -201,12 +202,18 @@
 
     /** 页面里最宽的那个滚动区（正文区，不是侧边列表）还有多少像素没露出来。 */
     overflow() {
-      let best = null
-      for (const el of document.querySelectorAll('*')) {
-        if (el.clientHeight <= 300 || el.scrollHeight <= el.clientHeight) continue
-        if (!/auto|scroll/.test(getComputedStyle(el).overflowY)) continue
-        if (!best || el.clientWidth > best.clientWidth) best = el
-      }
+      const widest = (list) =>
+        list.reduce((best, el) => (!best || el.clientWidth > best.clientWidth ? el : best), null)
+      const areas = [...document.querySelectorAll('*')].filter(
+        (el) => el.clientHeight > 300 && /auto|scroll/.test(getComputedStyle(el).overflowY)
+      )
+      // 正文区不用滚动时，不能退而去撑开旁边的列表。
+      const main = widest(areas)
+      const best = widest(
+        areas.filter(
+          (el) => el.scrollHeight > el.clientHeight && (main.contains(el) || el.contains(main))
+        )
+      )
       return best ? best.scrollHeight - best.clientHeight : 0
     },
 

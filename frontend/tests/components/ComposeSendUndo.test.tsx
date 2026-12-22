@@ -3,7 +3,7 @@
 // 撤销发送 (compose-08)：点发送 = 后台排队 10 秒；撤销、来不及撤销、发送成功 / 失败各自怎么收场。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api } = vi.hoisted(() => ({
@@ -181,6 +181,19 @@ describe('什么时候要确认', () => {
     expect(screen.getAllByText('外部')).toHaveLength(1)
     const confirm = screen.getByRole('button', { name: '发送给 2 人' })
     await waitFor(() => expect(document.activeElement).toBe(confirm))
+  })
+
+  test('确认框先列 8 位，点「+N 位」列出全部，焦点落到列表上', async () => {
+    await openNew()
+    await addRecipients(...Array.from({ length: 12 }, (_, i) => `u${i}@omadanetworks.com`))
+    clickSend()
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText('u11@omadanetworks.com')).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: '+4 位' }))
+    const last = within(dialog).getByText('u11@omadanetworks.com')
+    expect(document.activeElement?.contains(last)).toBe(true)
+    expect(within(dialog).queryByRole('button', { name: /^\+/ })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: '发送给 12 人' })).toBeTruthy()
   })
 
   test('内部收件人超过 10 位 → 弹确认框；正好 10 位不弹', async () => {

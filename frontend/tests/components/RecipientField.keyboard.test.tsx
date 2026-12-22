@@ -6,6 +6,7 @@
 // (dropdown fill) and ComposePanel (plain chip entry). Mocks useMailApi so the
 // field runs the debounce → suggest flow without touching IPC/serve-api.
 
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -521,5 +522,89 @@ describe('RecipientField — 补全失败或没有匹配 (compose-n10)', () => {
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toBe('联系人查不到，可以直接输入完整邮箱')
     )
+  })
+})
+
+describe('RecipientField — 地址没写完整', () => {
+  const HELP = '「ada」不是完整的邮箱地址，要写成 name@example.com 这样'
+  const typeAda = (input: HTMLInputElement): void => {
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'ada' } })
+  }
+
+  test('打字时仍说没有匹配；回车后说地址不完整；改了字就收掉', async () => {
+    const { input, onChange } = setup()
+    typeAda(input)
+    await screen.findByText('没有匹配的联系人')
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByRole('alert').textContent).toBe(HELP)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.value).toBe('ada')
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: 'ada@' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('还没查完就离开输入框：查完确实没有这个人才说', async () => {
+    const { input } = setup()
+    typeAda(input)
+    fireEvent.blur(input)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((await screen.findByRole('alert')).textContent).toBe(HELP)
+  })
+
+  test('有匹配的联系人时离开输入框：不说地址不完整', async () => {
+    mockContactSuggest.mockResolvedValue([{ email: 'ada@x.com', name: 'Ada' }])
+    const { input } = setup()
+    typeAda(input)
+    await screen.findByRole('listbox')
+    fireEvent.blur(input)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('一串里只有一段不是地址：地址收成收件人，说明剩下的那段', async () => {
+    const onChange = vi.fn()
+    function Field(): React.ReactElement {
+      const [values, setValues] = useState<string[]>([])
+      onChange.mockImplementation(setValues)
+      return <RecipientField label="To" values={values} placeholder="add" onChange={onChange} />
+    }
+    renderWithClient(<Field />)
+    const input = screen.getByLabelText('To') as HTMLInputElement
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'bob@x.com, ada' } })
+    fireEvent.blur(input)
+    expect(chipOf('bob@x.com')).toBeTruthy()
+    expect((await screen.findByRole('alert')).textContent).toBe(HELP)
+  })
+
+  test('输入法选字的回车、⌘↩ 都不触发', async () => {
+    const { input } = setup()
+    typeAda(input)
+    await screen.findByText('没有匹配的联系人')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('RecipientField — 收件人总数', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  test('要滚动才看得全时写出总数，放得下时不写', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(94)
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(94)
+    const values = Array.from({ length: 23 }, (_, i) => `p${i}@x.com`)
+    setup({ values })
+    expect(screen.queryByText('共 23 位')).toBeNull()
+    cleanup()
+    height.mockReturnValue(240)
+    setup({ values })
+    expect(screen.getByText('共 23 位')).toBeTruthy()
   })
 })

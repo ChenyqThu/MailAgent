@@ -664,7 +664,8 @@ export function EmailDetail({ internalId, embed }: Props): React.ReactElement {
               ? {
                   langIsEn,
                   status: translation.translateStatus,
-                  onToggle: translation.translateOrToggle
+                  onToggle: translation.translateOrToggle,
+                  onRetranslate: translation.hasSegments ? translation.retranslate : undefined
                 }
               : undefined
           }
@@ -769,13 +770,10 @@ export function EmailDetail({ internalId, embed }: Props): React.ReactElement {
           <EmailDetailSubjectBar
             subject={email.subject}
             langIsEn={langIsEn}
-            isTranslating={translation.isTranslating}
-            hasTranslation={translation.hasSegments}
-            showTranslation={translation.showTranslation}
             translateError={translation.translateError}
-            onStartTranslate={translation.startTranslate}
-            onToggleTranslation={translation.toggleTranslation}
-            onRetranslate={translation.retranslate}
+            onRetryTranslate={
+              translation.hasSegments ? translation.retranslate : translation.startTranslate
+            }
             onDismissTranslateError={translation.dismissTranslateError}
           />
 

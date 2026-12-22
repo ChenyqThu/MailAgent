@@ -1,8 +1,8 @@
 // Email detail header presentation components extracted from EmailDetail:
-// EmailDetailSubjectBar (sticky subject + 4-state inline translate controls) and
+// EmailDetailSubjectBar (sticky subject + translation error) and
 // EmailDetailMetaGrid (From/To/Cc/Date + WP4 contact chips + collapsible props).
 
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 
@@ -10,7 +10,6 @@ import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import {
   CircleAlert,
   ExternalLinkIcon,
-  LanguagesIcon,
   RotateCcwIcon,
   TriangleAlert,
   X
@@ -19,8 +18,6 @@ import { Button } from '@shared/components/ui/button'
 import { Avatar } from '@shared/components/ui/Avatar'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { Kbd } from '@shared/components/ui/Kbd'
-import { ShimmerText } from '@shared/components/ShimmerText'
 import { formatDate, formatRelativeTime } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
@@ -159,6 +156,9 @@ function TranslationErrorBanner({
   onDismiss(): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const described = describeError(error, t, {
+    codeText: { E_UPSTREAM: t('translate.upstreamFailed') }
+  })
   const errorCode = error.code
   const isNoKey = errorCode === 'E_NO_LLM_KEY'
   const isNoBody = errorCode === 'E_NO_BODY'
@@ -180,9 +180,9 @@ function TranslationErrorBanner({
             ? t('translate.noBody')
             : isCacheWriteFailed
               ? t('translate.cacheWriteFailed')
-              : t('translate.failed')}
+              : t('translate.failedReason', { reason: described.message })}
       </span>
-      <CopyDetailsButton details={describeError(error, t).details} />
+      <CopyDetailsButton details={described.details} />
       {!isNoKey && !isNoBody && (
         <Button type="button" variant="ghost" size="sm" onClick={onRetry}>
           <RotateCcwIcon />
@@ -203,78 +203,105 @@ function TranslationErrorBanner({
   )
 }
 
+/** 主题放不下一行时，往下滚就收成一行，回到顶部再展开。
+ *
+ *  收起时少掉的高度补成下外边距，正文位置和滚动范围都不变，所以收起不会反过来触发滚动。滚过这段
+ *  高度才收（早收会在主题下面留一条空白），滚回顶部才展开，停在中间不会来回切换。 */
+function useCollapsingSubject(subject: string): {
+  barRef: React.RefObject<HTMLDivElement | null>
+  subjectRef: React.RefObject<HTMLDivElement | null>
+  collapsed: boolean
+} {
+  const barRef = useRef<HTMLDivElement>(null)
+  const subjectRef = useRef<HTMLDivElement>(null)
+  const [collapsed, setCollapsed] = useState(false)
+
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    // 父元素就是滚动容器。不从外面传它的 ref：子组件的 layout effect 先跑，那时父元素的 ref 还没挂上。
+    const scroller = bar?.parentElement
+    const text = subjectRef.current
+    if (!scroller || !bar || !text) return
+    let extra = 0
+    let on = false
+    const apply = (next: boolean): void => {
+      on = next
+      bar.toggleAttribute('data-collapsed', next)
+      bar.style.marginBottom = next ? `${extra}px` : ''
+      setCollapsed(next)
+    }
+    const update = (): void => {
+      const top = scroller.scrollTop
+      const next = extra > 0 && (on ? top > 0 : top >= extra)
+      if (next !== on) apply(next)
+    }
+    const measure = (): void => {
+      // 收起时量不到完整高度，先放开再量；同一帧内完成，不会画出来。
+      bar.removeAttribute('data-collapsed')
+      const line = parseFloat(getComputedStyle(text).lineHeight)
+      const rest = text.getBoundingClientRect().height - line
+      extra = rest > line / 2 ? rest : 0
+      apply(on && extra > 0)
+      update()
+    }
+    measure()
+    scroller.addEventListener('scroll', update, { passive: true })
+    let width = scroller.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (scroller.clientWidth === width) return
+      width = scroller.clientWidth
+      measure()
+    })
+    observer.observe(scroller)
+    return () => {
+      scroller.removeEventListener('scroll', update)
+      observer.disconnect()
+    }
+  }, [subject])
+
+  return { barRef, subjectRef, collapsed }
+}
+
 interface EmailDetailSubjectBarProps {
   subject: string | null | undefined
   langIsEn: boolean
-  isTranslating: boolean
-  /** 有能显示的译文：缓存里的，或这次翻译完但没写进缓存的。 */
-  hasTranslation: boolean
-  showTranslation: boolean
   translateError: { code: string; message: string } | null
-  onStartTranslate: () => void
-  onToggleTranslation: () => void
-  onRetranslate: () => void
+  onRetryTranslate: () => void
   onDismissTranslateError: () => void
 }
 
-/** Sticky subject strip + 4-state inline translate trigger and error banner. */
+/** Sticky subject strip + translation error banner. 必须是滚动容器的直接子元素。 */
 export function EmailDetailSubjectBar({
   subject,
   langIsEn,
-  isTranslating,
-  hasTranslation,
-  showTranslation,
   translateError,
-  onStartTranslate,
-  onToggleTranslation,
-  onRetranslate,
+  onRetryTranslate,
   onDismissTranslateError
 }: EmailDetailSubjectBarProps): React.ReactElement {
   const { t } = useTranslation()
+  const text = subject || t('emailRow.noSubject')
+  const { barRef, subjectRef, collapsed } = useCollapsingSubject(text)
   return (
-    <div className="sticky top-0 z-10 border-b bg-ink-1 px-6 pb-2.5 pt-3 [border-color:var(--hairline)]">
-      <div className="text-balance break-words text-subj font-semibold leading-snug tracking-tight text-ink-fg">
-        <h1 className="inline">{subject || t('emailRow.noSubject')}</h1>
-        {langIsEn && <span className="lang-pip ml-2 inline-block align-[3px]">EN</span>}
+    <div
+      ref={barRef}
+      className="group/subject sticky top-0 z-10 border-b bg-ink-1 px-6 pb-2.5 pt-3 [border-color:var(--hairline)]"
+    >
+      <div
+        ref={subjectRef}
+        className="text-balance break-words text-subj font-semibold leading-snug tracking-tight text-ink-fg group-data-[collapsed]/subject:flex group-data-[collapsed]/subject:items-center"
+      >
+        <HoverTip asChild multiline side="bottom" text={collapsed ? text : ''}>
+          <h1 className="inline group-data-[collapsed]/subject:block group-data-[collapsed]/subject:min-w-0 group-data-[collapsed]/subject:truncate">
+            {text}
+          </h1>
+        </HoverTip>
+        {langIsEn && <span className="lang-pip ml-2 inline-block shrink-0 align-[3px]">EN</span>}
       </div>
 
-      {langIsEn && !isTranslating && (!hasTranslation || !showTranslation) && (
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={hasTranslation ? onToggleTranslation : onStartTranslate}
-          className="mt-2"
-        >
-          <LanguagesIcon />
-          {hasTranslation ? t('translate.showTranslation') : t('translate.inlineCta')}
-          <Kbd shortcut="translate" className="ml-0.5" />
-        </Button>
-      )}
-      {langIsEn && !isTranslating && hasTranslation && showTranslation && (
-        <div className="mt-2 flex items-center gap-1">
-          <HoverTip shortcut="translate" asChild>
-            <Button type="button" size="sm" variant="secondary" onClick={onToggleTranslation}>
-              <LanguagesIcon />
-              {t('translate.showOriginal')}
-            </Button>
-          </HoverTip>
-          <Button type="button" variant="ghost" size="sm" onClick={onRetranslate}>
-            <RotateCcwIcon />
-            {t('translate.retranslate')}
-          </Button>
-        </div>
-      )}
-      {isTranslating && (
-        <div className="mt-2 flex h-7 items-center gap-1.5 text-aux text-ink-fg-2">
-          <LanguagesIcon size={16} active={false} />
-          <ShimmerText text={t('translate.loading')} neutral />
-        </div>
-      )}
       {translateError && (
         <TranslationErrorBanner
           error={translateError}
-          onRetry={() => (hasTranslation ? onRetranslate() : onStartTranslate())}
+          onRetry={onRetryTranslate}
           onDismiss={onDismissTranslateError}
         />
       )}
@@ -409,43 +436,47 @@ export function EmailDetailMetaGrid({
             }
           />
         )}
-        {email.date_received && (
-          <MetaRow
-            label={t('emailDetail.meta.date')}
-            value={
-              <span className="tabular-nums">
-                {formatDate(email.date_received)}
-                <span className="text-ink-fg-2"> · {formatRelativeTime(email.date_received)}</span>
+        <MetaRow
+          label={t('emailDetail.meta.date')}
+          value={
+            <span className="flex items-center gap-x-3 whitespace-nowrap">
+              <span className="min-w-0 truncate tabular-nums">
+                {email.date_received ? (
+                  <>
+                    {formatDate(email.date_received)}
+                    <span className="text-ink-fg-2">
+                      {' '}
+                      · {formatRelativeTime(email.date_received)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-ink-fg-3">—</span>
+                )}
               </span>
-            }
-          />
-        )}
+              <button
+                type="button"
+                onClick={() => setPropsExpanded((v) => !v)}
+                className={cn(TEXT_BUTTON, 'inline-flex h-6 shrink-0 items-center gap-1')}
+                aria-expanded={propsExpanded}
+                aria-controls={morePropsId}
+              >
+                <CollapseChevron expanded={propsExpanded} />
+                {propsExpanded
+                  ? t('emailDetail.fewerProps')
+                  : t('emailDetail.moreProps', { n: morePropsRows.length })}
+              </button>
+            </span>
+          }
+        />
       </dl>
 
-      {morePropsRows.length > 0 && (
-        <>
-          <CollapsibleRegion expanded={propsExpanded} id={morePropsId}>
-            <dl className={cn(META_GRID, 'mt-1')}>
-              {morePropsRows.map((row) => (
-                <MetaRow key={row.label} label={row.label} value={row.value} />
-              ))}
-            </dl>
-          </CollapsibleRegion>
-
-          <button
-            type="button"
-            onClick={() => setPropsExpanded((v) => !v)}
-            className={cn(TEXT_BUTTON, 'mt-1 inline-flex h-6 items-center gap-1')}
-            aria-expanded={propsExpanded}
-            aria-controls={morePropsId}
-          >
-            <CollapseChevron expanded={propsExpanded} />
-            {propsExpanded
-              ? t('emailDetail.fewerProps')
-              : t('emailDetail.moreProps', { n: morePropsRows.length })}
-          </button>
-        </>
-      )}
+      <CollapsibleRegion expanded={propsExpanded} id={morePropsId}>
+        <dl className={cn(META_GRID, 'mt-1')}>
+          {morePropsRows.map((row) => (
+            <MetaRow key={row.label} label={row.label} value={row.value} />
+          ))}
+        </dl>
+      </CollapsibleRegion>
     </>
   )
 }

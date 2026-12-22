@@ -9,7 +9,7 @@
 // list after flag/archive writes, so every render needs a
 // QueryClientProvider in the tree.
 
-import { describe, expect, test, beforeEach } from 'vitest'
+import { afterEach, describe, expect, test, beforeEach, vi } from 'vitest'
 import { act, render, cleanup, fireEvent, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -61,6 +61,7 @@ function renderRow(props: {
   email: EnrichedEmailMeta
   selected: boolean
   isNew?: boolean
+  showAddress?: boolean
   threadHead?: { memberIds: number[]; aggFlagged: boolean }
 }): ReturnType<typeof render> {
   const qc = new QueryClient({
@@ -82,7 +83,10 @@ function applyTheme(theme: 'dark' | 'light'): void {
 beforeEach(() => {
   cleanup()
   applyTheme('dark')
+  // 时间列今年和往年的写法不同，日期固定住。
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T12:00:00+08:00') })
 })
+afterEach(() => void vi.useRealTimers())
 
 describe('EmailRow — 8 combo render snapshots (DESIGN.md §5.1)', () => {
   const themes = ['dark', 'light'] as const
@@ -248,19 +252,53 @@ describe('EmailRow — semantic behaviour', () => {
     expect(without.container.textContent).not.toContain('NEW')
   })
 
-  test('sender_name absent → falls back to local-part of address', () => {
-    const email = makeEmail({ sender_name: null, sender: 'bob.smith@corp.com' })
-    const { container } = renderRow({ email, selected: false })
-    expect(container.textContent).toContain('bob.smith')
+  test('有姓名只显示姓名；列表里有同名的另一个地址才跟上地址；没有姓名显示地址', () => {
+    const sender = (over: Partial<EnrichedEmailMeta>, showAddress?: boolean): string => {
+      cleanup()
+      const { container } = renderRow({
+        email: makeEmail({ lang: 'zh', ...over }),
+        selected: false,
+        showAddress
+      })
+      return container.querySelector('.sender-line')!.textContent!.trim()
+    }
+    expect(sender({})).toBe('Alice')
+    expect(sender({ sender_name: null, sender: '"Alice" <alice@example.com>' })).toBe('Alice')
+    expect(sender({}, true)).toBe('Alice, alice@example.com')
+    expect(sender({ sender_name: null, sender: 'bob.smith@example.com' })).toBe(
+      'bob.smith@example.com'
+    )
+    expect(
+      sender({ sender_name: 'bob.smith@example.com', sender: 'bob.smith@example.com' }, true)
+    ).toBe('bob.smith@example.com')
   })
 
-  test('attach_count=0 omits the .ricon-attach indicator', () => {
-    const email = makeEmail({ attach_count: 0 })
-    const { container } = renderRow({ email, selected: false })
-    expect(container.querySelector('.ricon-attach')).toBeNull()
-    cleanup()
-    const withAttach = renderRow({ email: makeEmail({ attach_count: 2 }), selected: false })
-    expect(withAttach.container.querySelector('.ricon-attach')).not.toBeNull()
+  test('悬停发件人看到姓名和地址，悬停时间看到完整时间', () => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T12:00:00+08:00') })
+    const { container } = renderRow({ email: makeEmail(), selected: false })
+    const tipOf = (selector: string): string | null => {
+      fireEvent.mouseEnter(container.querySelector(selector)!)
+      act(() => void vi.advanceTimersByTime(500))
+      const text = screen.getByRole('tooltip').textContent
+      fireEvent.mouseLeave(container.querySelector(selector)!)
+      return text
+    }
+    expect(tipOf('.sender-line')).toBe('Alice\nalice@example.com')
+    expect(container.querySelector('.row-time')?.textContent).toMatch(/^May 1[45]$/)
+    expect(tipOf('.row-time')).toMatch(/2026.*:00/)
+  })
+
+  test('附件只在状态行里标一次，带数量；没有 AI 标签的邮件也标', () => {
+    const icons = (over: Partial<EnrichedEmailMeta>): string[] => {
+      cleanup()
+      renderRow({ email: makeEmail(over), selected: false })
+      return screen
+        .queryAllByRole('img', { name: /attachment/ })
+        .map((icon) => `${icon.closest('.ai-strip') !== null} ${icon.textContent}`)
+    }
+    expect(icons({ attach_count: 2 })).toEqual(['true 2'])
+    expect(icons({ attach_count: 1, ai_priority: null, ai_action: null })).toEqual(['true 1'])
+    expect(icons({ attach_count: 0 })).toEqual([])
   })
 
   test('线程虚拟头: aggFlagged 让母行显示红旗, 哪怕最新一封自己没标', () => {

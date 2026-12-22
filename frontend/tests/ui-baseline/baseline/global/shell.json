@@ -1,45 +1,44 @@
 {
   "banner": [
-    "button「收起列表」 快捷键 [",
+    "button「隐藏主菜单」 快捷键 [",
     "button「后退」 [不可用] 快捷键 Meta+[",
     "button「前进」 [不可用] 快捷键 Meta+]",
     "button「搜索」 快捷键 Meta+K",
-    "button「通知中心 · 5 条未读 · 1 项待办」 快捷键 Shift+Meta+N",
-    "button「问 AI，1 件事等你决定」 快捷键 Meta+J"
+    "button「通知中心 · 9 条未读 · 1 项待办」 快捷键 Shift+Meta+N",
+    "button「问 AI，7 件事等你决定」 快捷键 Meta+J"
   ],
   "主导航": [
+    "button「今日 · 7 件事等你决定」",
+    "button「任务」",
     "button「邮件 · 15 封未读」",
     "button「Teams」",
-    "button「事项 · 1 件事项需要关注」",
-    "button「AI 对话」 快捷键 Meta+O",
-    "button「今日 · 1 件事等你决定」",
+    "button「事项 · 3 件事项需要关注」",
+    "button「AI 对话」",
     "button「日历」",
     "button「通讯录」",
     "button「团队」",
     "button「报告」",
     "button「资料库」",
     "button「运维 · 实时更新已关闭」",
-    "button「设置」 快捷键 Meta+,",
-    "separator「拖动调整导航栏宽度，双击恢复默认」"
-  ],
-  "主导航 / 今日": [
-    "button「需要我 1」",
-    "button「助手正在做 4」",
-    "button「今天的会 下一场 11:00 3」",
-    "button「待回邮件 最久一封 6 天前 23」",
-    "button「临期事项」"
+    "button「设置」"
   ],
   "今日": [
-    "button「〈日程行〉」",
     "button「快速添加」",
-    "button「推荐 接受」 快捷键 ↩",
-    "button「不采纳」 快捷键 2",
-    "button「去事项页逐项看」 快捷键 3",
+    "button「Tuesday morning」 快捷键 1",
+    "button「Thursday afternoon」 快捷键 2",
+    "textbox「自由输入」",
+    "button「改一下」 快捷键 E",
     "button「放一边」 快捷键 S",
-    "button「〈报告行〉」",
     "button「〈邮件主题行〉」",
     "button「去回复」",
     "button「待回邮件操作」",
-    "button「2 封待回邮件」"
+    "button「2 封待回邮件」",
+    "button「〈任务行〉」",
+    "button「今天 8 件，4 件能撤销」",
+    "button「〈日程行〉」",
+    "button「〈事项行〉」"
+  ],
+  "今日 / banner": [
+    "button「看了什么」"
   ]
 }

@@ -1,0 +1,37 @@
+{
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "任务": [
+    "textbox「写一件事，回车交给助手」",
+    "button「换谁来做：交给助手」",
+    "button「分组方式：按状态」",
+    "button「需要我 22」",
+    "button「做完：〈任务〉」",
+    "button「〈任务〉」",
+    "button「事项将在 2 天后到期」",
+    "button「〈任务行〉」",
+    "button「更多」",
+    "button「〈事项内容行〉」",
+    "button「做完：〈事项内容〉」",
+    "button「〈事项内容〉」",
+    "button「待解问题 〈事项内容〉」",
+    "link「收集箱」",
+    "button「撤销添加」",
+    "button「执行历史 1 次」",
+    "button「交给助手」",
+    "textbox「和它说一句」",
+    "button「发给助手」 [不可用]"
+  ],
+  "任务 / 〈人名〉：Hi, this is a sample message about 〈邮件主题〉. Could you review the attached outline and reply by Thursday?": [
+    "button「发送」 快捷键 Enter",
+    "button「不用这份」",
+    "button「改一下」 快捷键 E",
+    "button「放一边」 快捷键 S"
+  ],
+  "任务 / 筛选": [
+    "tab「全部」",
+    "tab「我的」",
+    "tab「助手的」"
+  ]
+}

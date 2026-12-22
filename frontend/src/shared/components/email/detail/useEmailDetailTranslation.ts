@@ -28,7 +28,6 @@ interface UseEmailDetailTranslationOpts {
 }
 
 export interface EmailDetailTranslationController {
-  showTranslation: boolean
   translateError: { code: string; message: string } | null
   hasCache: boolean
   /** 有可以显示的译文，包括没能写进缓存的。 */
@@ -36,7 +35,6 @@ export interface EmailDetailTranslationController {
   isTranslating: boolean
   translateStatus: TranslateStatus
   activeSegments: TranslationSegment[] | null
-  toggleTranslation: () => void
   /** 工具栏按钮、⌥T 和 ⌘K 共用：有译文就切换原文 / 译文，没有就开始翻译。 */
   translateOrToggle: () => void
   startTranslate: () => void
@@ -219,20 +217,21 @@ export function useEmailDetailTranslation({
   const isTranslating =
     (translateMut.isPending && translateMut.variables === internalId) ||
     (retranslateMut.isPending && retranslateMut.variables === internalId)
-  // 译文拿到了、只是没写进缓存：照常当「已翻译」，按钮仍是「显示原文」；重试只留在头部提示条上。
+  // 有译文能显示时按钮就管原文 / 译文切换，重新翻译失败、没写进缓存都不影响它；原因和重试在主题
+  // 下面的提示条上。
   const unsaved = translateError?.code === 'E_CACHE_WRITE_FAILED' && hasDisplaySegments
-  const translateStatus: TranslateStatus =
-    translateError && !unsaved
-      ? 'error'
-      : isTranslating
-        ? 'loading'
-        : showTranslation && hasDisplaySegments
-          ? unsaved
-            ? 'translatedUnsaved'
-            : 'translated'
-          : 'idle'
+  const translateStatus: TranslateStatus = isTranslating
+    ? 'loading'
+    : hasDisplaySegments
+      ? showTranslation
+        ? unsaved
+          ? 'translatedUnsaved'
+          : 'translated'
+        : 'original'
+      : translateError
+        ? 'error'
+        : 'idle'
 
-  // 真失败时按钮写的是「重试」，这时重新翻译。
   const canToggle =
     cacheSegments !== null || (hasDisplaySegments && (translateError === null || unsaved))
   const translateOrToggle = useCallback((): void => {
@@ -252,14 +251,12 @@ export function useEmailDetailTranslation({
   useKeymapShortcut('translate', onTranslateKey, { enabled: !isDraft })
 
   return {
-    showTranslation,
     translateError,
     hasCache,
     hasSegments: hasDisplaySegments,
     isTranslating,
     translateStatus,
     activeSegments: showTranslation && hasDisplaySegments ? resolvedSegments : null,
-    toggleTranslation,
     translateOrToggle,
     startTranslate,
     retranslate,

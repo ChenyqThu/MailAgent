@@ -91,7 +91,7 @@ interface BarAction {
   shortcutId?: ShortcutId
 }
 
-/** 按钮上的键位、按钮上的文字、「已选 N 封」依次收起，之后每一档把最后一个动作收进「更多」。 */
+/** 按钮上的键位、按钮上的文字、「已选 N 封」（只剩数字）依次收起，之后每一档把最后一个动作收进「更多」。 */
 const HIDE_KEYS = 1
 const HIDE_LABELS = 2
 const HIDE_SUMMARY = 3
@@ -561,10 +561,15 @@ export function BatchActionBar({
       aria-label={t('batchbar.aria')}
     >
       <div className="flex items-center gap-2">
-        <span className="grid h-7 min-w-7 place-items-center rounded-[var(--r-tag)] bg-ink-fg/[0.08] px-1.5 text-aux font-semibold tabular-nums text-ink-fg">
-          {selected}
-        </span>
-        <span className={cn('text-aux text-ink-fg', level >= HIDE_SUMMARY && 'sr-only')}>
+        {/* 放不下整句时只剩数字，选了几封始终看得到。 */}
+        {level >= HIDE_SUMMARY && (
+          <span aria-hidden className="text-aux font-medium tabular-nums text-ink-fg">
+            {selected}
+          </span>
+        )}
+        <span
+          className={cn('text-aux tabular-nums text-ink-fg', level >= HIDE_SUMMARY && 'sr-only')}
+        >
           {t('batchbar.selection', { n: selected })}
         </span>
         <Button

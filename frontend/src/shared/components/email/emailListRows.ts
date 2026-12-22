@@ -13,6 +13,7 @@ import {
 } from '@shared/state/email-filter'
 import type { GroupKey } from '@shared/state/group-collapse'
 import { actionLabelChinese } from '@shared/lib/ai_labels'
+import { senderIdentity } from '@shared/lib/mail_parse'
 import { priorityRank, type EmailSortDir, type EmailSortKey } from '@shared/lib/emailSort'
 import type { AIPriority, EnrichedEmailMeta } from '@shared/api/types'
 
@@ -71,6 +72,29 @@ export type ListRow =
     }
   | { type: 'loader' }
 
+/** 重名集合里的键：不分大小写。 */
+export function senderNameKey(name: string): string {
+  return name.toLowerCase()
+}
+
+/** 对应着不止一个地址的发件人姓名（senderNameKey）。只有这些行要在姓名后面跟上地址。 */
+export function ambiguousSenderNames(
+  emails: Iterable<Pick<EnrichedEmailMeta, 'sender' | 'sender_name'>>
+): Set<string> {
+  const addressOf = new Map<string, string>()
+  const ambiguous = new Set<string>()
+  for (const e of emails) {
+    const { name, email } = senderIdentity(e)
+    if (!name || !email) continue
+    const key = senderNameKey(name)
+    const address = email.toLowerCase()
+    const known = addressOf.get(key)
+    if (known === undefined) addressOf.set(key, address)
+    else if (known !== address) ambiguous.add(key)
+  }
+  return ambiguous
+}
+
 export function computeRowHeight(r: ListRow | undefined, newIds: ReadonlySet<number>): number {
   if (!r) return 28
   if (r.type === 'header') return 28
@@ -91,6 +115,7 @@ export function computeRowHeight(r: ListRow | undefined, newIds: ReadonlySet<num
     actionLabelChinese(e.ai_action) ||
     e.sync_status === 'failed' ||
     e.sync_status === 'dead_letter' ||
+    e.attach_count > 0 ||
     newIds.has(e.internal_id)
   )
   if (hasSnippet && hasAiStrip) return 100
