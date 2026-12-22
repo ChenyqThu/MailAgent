@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { CircleCheckIcon, CornerUpLeftIcon, MessageCircleXIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
 
 function RowAction({
@@ -13,14 +12,15 @@ function RowAction({
   label,
   compact,
   strong = false,
-  shortcut,
+  resolves = false,
   onClick
 }: {
   icon: React.ReactNode
   label: string
   compact: boolean
   strong?: boolean
-  shortcut?: ShortcutId
+  /** 和 E 键是同一个动作，提示里带上键位。 */
+  resolves?: boolean
   onClick?(): void
 }): React.ReactElement {
   const button = (
@@ -41,14 +41,14 @@ function RowAction({
   )
   if (compact) {
     return (
-      <HoverTip asChild text={label} shortcut={shortcut}>
+      <HoverTip asChild text={label} shortcut={resolves ? 'todayResolve' : undefined}>
         {button}
       </HoverTip>
     )
   }
-  if (shortcut === undefined) return button
+  if (!resolves) return button
   return (
-    <HoverTip asChild shortcut={shortcut}>
+    <HoverTip asChild shortcut="todayResolve">
       {button}
     </HoverTip>
   )
@@ -73,7 +73,7 @@ export function TodayReplyActions({
         icon={<CircleCheckIcon />}
         label={t('today.replyDone')}
         compact={compact}
-        shortcut="todayResolve"
+        resolves
         onClick={onDone}
       />
       <RowAction
