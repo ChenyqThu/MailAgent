@@ -226,6 +226,25 @@ describe('前进后退', () => {
     expect(useTasksView.getState().selected).toBe(2)
   })
 
+  test('任务在同一个标签里换过之后再后退：标签跟着回到上一条', async () => {
+    const { go, step, path } = await mount()
+    const tasks = useTasksView.getState()
+    const strip = (): string[] => useTabWorkspace.getState().tabs.map((tab) => tab.id)
+    await go('/tasks')
+    await step(() => tasks.open(1, { title: '甲' }))
+    await step(() => tasks.open(2, { title: '乙' }))
+    expect(strip()).toEqual(['task:2'])
+    await go('/today')
+    await step(goBack)
+    await waitFor(() => expect(path()).toBe('/tasks'))
+    expect(useTasksView.getState().selected).toBe(2)
+    await step(goBack)
+    expect(useTasksView.getState().selected).toBe(1)
+    expect(strip()).toEqual(['task:1'])
+    await step(goForward)
+    expect(strip()).toEqual(['task:2'])
+  })
+
   test('回到还没选事项的那一步：选中和标签高亮一起清掉，标签留着', async () => {
     registerMatterIdentity(7, 'mt_7')
     const { go, step } = await mount()

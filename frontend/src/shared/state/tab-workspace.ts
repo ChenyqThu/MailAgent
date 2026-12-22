@@ -1,6 +1,6 @@
 // 标签的状态单源。
 //
-// 只有邮件、事项、AI 对话、资料库四个主菜单有标签（一个标签 = 一个打开的对象），各管各的：
+// 只有邮件、事项、任务、AI 对话、资料库五个主菜单有标签（一个标签 = 一个打开的对象），各管各的：
 // 数量上限、淘汰、最近关闭、当前停在哪个标签，都只在本主菜单里算。「新标签页」（搜索）和内置
 // 浏览器全应用各只有一个，归打开它的那个主菜单（`home`），从别处再打开就挪过去 —— 这也是
 // 其他主菜单唯一可能出现标签的情形。
@@ -40,12 +40,15 @@ const SCHEMA_VERSION = 2
  *  `'chat'` 的 `targetId` 是 session id。还没发过第一条的新会话先用递减负数当临时 targetId
  *  （`nextTempChatId`），首发拿到真 id 后 `retargetTab` 换锚。
  *
+ *  `'task'` 的 `targetId` 是任务编号；决策卡、放到稍后的建议不开标签。
+ *
  *  `'file'` 的 `targetId` 是资料库文件 id；没有 id 的行（邮件附件的投影）不开标签。 */
-export type TabKind = 'email' | 'matter' | 'chat' | 'file' | 'search' | 'browser'
+export type TabKind = 'email' | 'matter' | 'task' | 'chat' | 'file' | 'search' | 'browser'
 
 export const TAB_KINDS: readonly TabKind[] = [
   'email',
   'matter',
+  'task',
   'chat',
   'file',
   'search',
@@ -68,6 +71,7 @@ const SINGLETON_TARGET_ID = 0
 export const TAB_KIND_DOMAIN = {
   email: 'mail',
   matter: 'matters',
+  task: 'tasks',
   chat: 'chats',
   file: 'library'
 } as const satisfies Record<DomainTabKind, NavDomain>
@@ -78,6 +82,7 @@ export type TabbedDomain = (typeof TAB_KIND_DOMAIN)[DomainTabKind]
 const DOMAIN_TAB_KIND = {
   mail: 'email',
   matters: 'matter',
+  tasks: 'task',
   chats: 'chat',
   library: 'file'
 } as const satisfies Record<TabbedDomain, DomainTabKind>
@@ -237,7 +242,7 @@ export interface TabWorkspaceState {
   openSingleton(kind: SingletonTabKind, title: string, home?: NavDomain): OpenTabResult
   /** 在后台留一个标签：不切主菜单；那个主菜单没停在任何标签上时停到它上面。 */
   keepTab(kind: DomainTabKind, targetId: number, title?: string): OpenTabResult
-  /** 事项的上一条 / 下一条 —— 在**当前激活的对象标签里原位换目标**，不是每按一次开一个
+  /** 事项的上一条 / 下一条、任务页里换一条 —— 在**当前激活的对象标签里原位换目标**，不是每按一次开一个
    *  （连按十次 J 开十个标签会把 LRU 打爆）。三条分支：
    *  - 目标已经开在**别的**标签里 → 只激活它，当前标签原样保留（不关不改）；
    *  - 当前停的不是同类标签、当前标签已锁定、**或当前标签绑着一段对话**（chatSessionId 非空）
@@ -320,7 +325,7 @@ export function hasUnsentText(draft: DraftSnapshot | undefined): boolean {
   return typeof draft?.text === 'string' && draft.text.trim() !== ''
 }
 
-/** 能「保留」的标签。事项和 AI 对话点一个开一个，不需要。 */
+/** 能「保留」的标签。其余的不需要。 */
 export function canPin(kind: TabKind): kind is 'email' | 'file' {
   return kind === 'email' || kind === 'file'
 }

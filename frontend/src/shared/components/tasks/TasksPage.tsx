@@ -46,7 +46,7 @@ function Loaded({ assistantAvailable }: { assistantAvailable: boolean }): React.
   return (
     <TasksBoard
       list={tasks.isPending ? undefined : tasks.data}
-      onRefetch={() => tasks.refetch().then(({ data }) => data)}
+      onRefetch={() => tasks.refetch().then(({ data, isError }) => (isError ? undefined : data))}
       assistantAvailable={assistantAvailable}
       notice={
         tasks.isError ? (

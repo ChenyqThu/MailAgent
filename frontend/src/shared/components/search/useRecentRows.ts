@@ -1,4 +1,4 @@
-// 刚打开面板时的「最近打开」：开着和刚关掉的邮件、事项、文件、对话标签。
+// 刚打开面板时的「最近打开」：开着和刚关掉的邮件、事项、任务、文件、对话标签。
 
 import { useQueries } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +14,7 @@ import { useRecentOpens, type RecentEntry } from './useRecentOpens'
 export interface RecentRow {
   key: string
   entry: RecentEntry
-  /** 预览用。对话，以及还不知道编号的事项没有预览。 */
+  /** 预览用。对话、任务，以及还不知道编号的事项没有预览。 */
   item: SearchItem | null
 }
 

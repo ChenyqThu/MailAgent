@@ -19,6 +19,8 @@ import { useDraft } from '@shared/hooks/useDraft'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { formatMatterAgo, formatMatterDate } from '@shared/lib/matterDerive'
+import { recomputeObjectTabLock } from '@shared/state/tab-workspace-bridge'
+import { taskDescriptionDraftKey } from '@shared/state/task-drafts'
 
 import { ItemDepsSection } from '../deps/ItemDepsSection'
 import {
@@ -113,13 +115,14 @@ export function MatterTaskBody({
   execution: TaskExecution | null
 }): React.ReactElement {
   const { t } = useTranslation()
-  const { draft: kept, save, clear } = useDraft<string>(`${matterId}:item:${item.id}:description`)
+  const { draft: kept, save, clear } = useDraft<string>(taskDescriptionDraftKey(item.id))
   const [draft, setDraft] = useState<string | null>(() => kept ?? null)
   // 恢复出来的编辑态不抢焦点。
   const [focusOnEdit, setFocusOnEdit] = useState(false)
   useEffect(() => {
     if (draft !== null) save(draft)
-  }, [draft, save])
+    recomputeObjectTabLock('task', item.id)
+  }, [draft, item.id, save])
   useKeymapPresence(['mattersSubmit'], draft !== null)
 
   const close = (): void => {

@@ -67,6 +67,8 @@ export interface MatterTaskRowLineProps {
   onSelect(range: boolean): void
   /** 点了这一行：事项页展开或收起，任务页换右边的详情 */
   onActivate(): void
+  /** 鼠标中键点这一行。只有任务页有。 */
+  onOpenInNewTab?(): void
   onToggleDone(): void
   /** 助手做完的那条，结果还能撤销时传：撤掉写进来的内容，不只是改回没做完 */
   onUndoResult?(): void
@@ -318,6 +320,7 @@ export function MatterTaskRowLine({
 }): React.ReactElement {
   const { item, latest, entry, now, locale, busy, settling, source, since, selection } = props
   const { decision, menuItems, onActivate, onToggleDone, onMenu, onHold, onSelect } = props
+  const onNewTab = selection === null ? props.onOpenInNewTab : undefined
   const { t } = useTranslation()
   const ctx = useTextCtx()
   const open = expand?.open ?? false
@@ -349,6 +352,11 @@ export function MatterTaskRowLine({
       onMouseDown={(event) => {
         // ⇧ 单击延伸选择时，浏览器默认会选中一片文字。
         if (event.shiftKey) event.preventDefault()
+        // 中键按下时拦一下，否则 Windows 会进入自动滚动。
+        if (event.button === 1 && onNewTab) event.preventDefault()
+      }}
+      onAuxClick={(event) => {
+        if (event.button === 1) onNewTab?.()
       }}
       onContextMenu={(event) => {
         if (!(event.target as Element).closest('input')) onMenu(event)

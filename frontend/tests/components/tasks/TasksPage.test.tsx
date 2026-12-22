@@ -17,6 +17,7 @@ import type { DecisionItemDto } from '@shared/decisions/types'
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
 import i18n from '@shared/i18n'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
+import { selectedTabIn, useTabWorkspace } from '@shared/state/tab-workspace'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type { LaterSuggestionDto } from '@shared/types/openapi.gen'
 
@@ -80,6 +81,13 @@ beforeEach(() => {
   __resetShortcutBus()
   __resetToastStore()
   resetMatterWorkspace()
+  useTabWorkspace.setState({
+    tabs: [],
+    selected: {},
+    domain: 'tasks',
+    closedStack: [],
+    maxTabs: 10
+  })
   resetTasksView()
   useAIChatPanel.setState({ visible: false, pendingPrompt: null, matterTarget: null })
   width = 1440
@@ -499,6 +507,182 @@ describe('从别处点名打开', () => {
     await waitFor(() => expect(useToastStore.getState().items.at(-1)?.title).toBe('找不到这条任务'))
     expect(heading()).toBe('甲')
     expect(useTasksView.getState().requested).toBeNull()
+  })
+})
+
+describe('标签', () => {
+  const ws = (): ReturnType<typeof useTabWorkspace.getState> => useTabWorkspace.getState()
+  const strip = (): string[] => ws().tabs.map(({ title }) => title)
+  const at = (): string | null => selectedTabIn(ws(), 'tasks')?.title ?? null
+  const middleClick = (el: HTMLElement): void => {
+    fireEvent(el, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+  }
+  const refresh = (client: QueryClient): Promise<void> => act(() => client.invalidateQueries())
+
+  test('页面替用户选的不开标签；点了才开，再点别的和按 J 都在同一个标签里换', async () => {
+    server.tasks = three()
+    mount()
+    await opened('甲')
+    expect(strip()).toEqual([])
+    fireEvent.click(row(2))
+    await opened('乙')
+    expect(strip()).toEqual(['乙'])
+    fireEvent.click(row(3))
+    await opened('丙')
+    expect(strip()).toEqual(['丙'])
+    press('k')
+    await opened('乙')
+    expect(strip()).toEqual(['乙'])
+  })
+
+  test('中键和右键菜单另开一个，已经开着的只切过去；⌘ 单击仍是多选', async () => {
+    server.tasks = three()
+    mount()
+    await opened('甲')
+    fireEvent.click(row(1))
+    middleClick(row(2))
+    await opened('乙')
+    fireEvent.contextMenu(row(3))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '在新标签页打开' }))
+    await opened('丙')
+    expect(strip()).toEqual(['甲', '乙', '丙'])
+    middleClick(row(1))
+    await opened('甲')
+    expect(strip()).toEqual(['甲', '乙', '丙'])
+    expect(at()).toBe('甲')
+    fireEvent.click(row(2), { metaKey: true })
+    expect(heading()).toBe('甲')
+    expect(row(2).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  test('决策卡没有标签：标签条上不亮，回头点任务换的还是刚才那个标签', async () => {
+    server.tasks = three()
+    server.decisions = [startTaskDto]
+    mount()
+    await waitFor(() => expect(row(1)).not.toBeNull())
+    fireEvent.click(row(1))
+    await opened('甲')
+    fireEvent.click(row(startTaskDto.id))
+    await waitFor(() => expect(at()).toBeNull())
+    expect(strip()).toEqual(['甲'])
+    middleClick(row(startTaskDto.id))
+    expect(strip()).toEqual(['甲'])
+    fireEvent.click(row(2))
+    await opened('乙')
+    expect(strip()).toEqual(['乙'])
+  })
+
+  test('点标签换详情；关掉以后由别的标签接上，⌘⇧T 找回来', async () => {
+    server.tasks = three()
+    mount()
+    await opened('甲')
+    fireEvent.click(row(1))
+    middleClick(row(2))
+    await opened('乙')
+    act(() => ws().activateTab('task:1'))
+    await opened('甲')
+    act(() => ws().closeTab('task:1'))
+    await opened('乙')
+    act(() => void ws().reopenLastClosed())
+    await opened('甲')
+    act(() => ws().closeTab('task:1'))
+    act(() => ws().closeTab('task:2'))
+    // 最后一个也关了：和刚进来时一样，不会又冒出一个标签
+    await waitFor(() => expect(heading()).toBeDefined())
+    expect(strip()).toEqual([])
+  })
+
+  test('改名以后标签跟着变；任务没了，它的标签也收掉，⌘⇧T 不再找回', async () => {
+    server.tasks = three()
+    const client = mount()
+    await opened('甲')
+    fireEvent.click(row(1))
+    middleClick(row(2))
+    middleClick(row(3))
+    await opened('丙')
+    server.tasks = three().map((item) => (item.id === 2 ? { ...item, title: '乙改' } : item))
+    await refresh(client)
+    await waitFor(() => expect(strip()).toEqual(['甲', '乙改', '丙']))
+    // 一个在后台，一个正看着
+    server.tasks = server.tasks.filter((item) => (item as MatterTask).id === 2)
+    await refresh(client)
+    await opened('乙改')
+    expect(strip()).toEqual(['乙改'])
+    act(() => void ws().reopenLastClosed())
+    expect(strip()).toEqual(['乙改'])
+  })
+
+  test('上次开着的标签先核对：还在就打开它，不在了说一声并收掉', async () => {
+    server.tasks = three()
+    act(() => void ws().openTab('task', 3, '丙'))
+    mount()
+    await opened('丙')
+    expect(useToastStore.getState().items).toEqual([])
+    cleanup()
+    act(() => void ws().openTab('task', 99, '很久以前的'))
+    mount()
+    await waitFor(() => expect(strip()).toEqual(['丙']))
+    await opened('丙')
+    expect(useToastStore.getState().items.at(-1)?.title).toBe('找不到这条任务')
+  })
+
+  test('核对时没取到清单：说一声，标签留着', async () => {
+    server.tasks = three()
+    mount()
+    await opened('甲')
+    server.broken.add('/matters/tasks')
+    act(() => void ws().openTab('task', 99, '刚派下来的'))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(strip()).toEqual(['刚派下来的'])
+    await opened('甲')
+  })
+
+  test('从别处点名的任务另开一个标签，不换掉正看着的', async () => {
+    server.tasks = three()
+    mount()
+    await opened('甲')
+    fireEvent.click(row(1))
+    act(() => useTasksView.getState().request(3))
+    await opened('丙')
+    expect(strip()).toEqual(['甲', '丙'])
+  })
+
+  test('一句话框里有字、说明写了一半：标签锁住，点别的任务另开一个，回来字还在', async () => {
+    server.tasks = three()
+    mount()
+    await opened('甲')
+    fireEvent.click(row(1))
+    const locked = (): boolean | undefined => ws().tabs.find(({ id }) => id === 'task:1')?.locked
+    const box = (): HTMLInputElement => screen.getByPlaceholderText<HTMLInputElement>('和它说一句')
+    fireEvent.change(box(), { target: { value: '先问问法务' } })
+    await waitFor(() => expect(locked()).toBe(true))
+    fireEvent.click(row(2))
+    await opened('乙')
+    expect(strip()).toEqual(['甲', '乙'])
+    act(() => ws().activateTab('task:1'))
+    await opened('甲')
+    expect(box().value).toBe('先问问法务')
+    fireEvent.change(box(), { target: { value: '' } })
+    await waitFor(() => expect(locked()).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: '加说明' }))
+    await waitFor(() => expect(locked()).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(locked()).toBe(false))
+  })
+
+  test('标签满了又都有没保存的内容：打不开，停在原来那条', async () => {
+    server.tasks = three()
+    useTabWorkspace.setState({ maxTabs: 1 })
+    mount()
+    await opened('甲')
+    fireEvent.click(row(1))
+    fireEvent.change(screen.getByPlaceholderText('和它说一句'), { target: { value: '写到一半' } })
+    await waitFor(() => expect(ws().tabs[0]?.locked).toBe(true))
+    fireEvent.click(row(2))
+    expect(heading()).toBe('甲')
+    expect(at()).toBe('甲')
+    expect(useToastStore.getState().items).toHaveLength(1)
+    fireEvent.change(screen.getByPlaceholderText('和它说一句'), { target: { value: '' } })
   })
 })
 

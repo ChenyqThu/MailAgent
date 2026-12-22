@@ -52,6 +52,27 @@ beforeEach(() => {
   quotaFull = false
 })
 
+describe('任务标签', () => {
+  test('没有任务标签的存档照样能读，之后开的任务标签重启后还在，任务页接着停在它上面', async () => {
+    const { s } = await boot({
+      v: 2,
+      tabs: [tab('email', 1), tab('matter', 2)],
+      domain: 'tasks',
+      selected: { mail: 'email:1' },
+      maxTabs: 10
+    })
+    expect(s().tabs.map((t) => t.id)).toEqual(['email:1', 'matter:2'])
+    s().openTab('task', 7, '整理报价')
+    s().updateTab('task:7', { locked: true })
+    const again = await boot()
+    const { useTasksView } = await import('@shared/components/tasks/tasksStore')
+    expect(again.s().selected.tasks).toBe('task:7')
+    // 没保存的字只在内存里，重启以后不再锁着
+    expect(again.s().tabs.at(-1)).toMatchObject({ title: '整理报价', locked: false })
+    expect(useTasksView.getState().selected).toBe(7)
+  })
+})
+
 describe('旧标签存档迁移', () => {
   test('标签按种类归到各自主菜单；激活的仍是原来那个；上限和偏好照搬', async () => {
     const { s, selectActiveTab } = await boot({
