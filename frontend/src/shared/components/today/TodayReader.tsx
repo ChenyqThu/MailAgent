@@ -241,7 +241,7 @@ export function TodayReader({
                 embed={{ ...embed, replyRequest: reader.replyRequest, onClose: close }}
               />
             ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin">
                 <TeamsConversationView
                   key={item.id}
                   host="drawer"
