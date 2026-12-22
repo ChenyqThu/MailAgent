@@ -71,6 +71,7 @@ function renderView(path = 'my-docs', readonly = false) {
         trash={false}
         actions={actions}
         onOpenFile={onOpenFile}
+        onOpenInNewTab={vi.fn()}
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}

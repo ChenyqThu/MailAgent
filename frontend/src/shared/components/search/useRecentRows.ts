@@ -1,4 +1,4 @@
-// 刚打开面板时的「最近打开」：开着和刚关掉的邮件、事项、对话标签。
+// 刚打开面板时的「最近打开」：开着和刚关掉的邮件、事项、文件、对话标签。
 
 import { useQueries } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -51,6 +51,18 @@ export function useRecentRows(): RecentRow[] {
         who: mail?.sender_name || sender.name || sender.email,
         date: mail?.date_received ?? null,
         ref: { internal_id: entry.targetId, mailbox: mail?.mailbox ?? null }
+      }
+    }
+    if (entry.kind === 'file') {
+      return {
+        ...base,
+        title: [...base.title],
+        snippet: [],
+        id: `file:${entry.targetId}`,
+        kind: 'file',
+        who: t('search.kind.file'),
+        date: null,
+        ref: { file_id: entry.targetId }
       }
     }
     const publicId = entry.kind === 'matter' ? matterPublicIdOf(entry.targetId) : null

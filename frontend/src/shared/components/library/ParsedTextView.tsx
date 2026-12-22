@@ -3,7 +3,7 @@
 // `text_status` 的 pending / failed / unsupported 三态各有措辞。原件没有内嵌预览，一律用系统应用
 // 打开。解析版不落 sidecar，只活在 `library_text`。
 
-import { type ReactElement } from 'react'
+import { useRef, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, ExternalLink, FolderOpen, RotateCcw } from 'lucide-react'
 
@@ -12,6 +12,7 @@ import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { useViewMemory } from '@shared/hooks/useViewMemory'
 import { caps } from '@shared/lib/caps'
 
 import {
@@ -105,6 +106,11 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
   // 仍然读得出来（mockup C8）。真正读不到的只有「挂载不可用」，那一档由 FilePreview 直接
   // 不挂载本组件（不读盘），所以这里恒开。
   const { text, stalled, keepWaiting } = useLibraryTextQuery(fileRef)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const { onScroll } = useViewMemory('file', file.id, {
+    scrollRef,
+    ready: text.data?.text_status === 'extracted'
+  })
 
   if (text.isPending) {
     return (
@@ -220,7 +226,11 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
           {t('library.preview.noContent')}
         </div>
       ) : pdf ? (
-        <div className="min-h-0 flex-1 overflow-auto rounded-[var(--r-card)] border border-ink-border bg-ink-2 scrollbar-thin">
+        <div
+          ref={scrollRef}
+          onScroll={(e) => onScroll(e.currentTarget.scrollTop)}
+          className="min-h-0 flex-1 overflow-auto rounded-[var(--r-card)] border border-ink-border bg-ink-2 scrollbar-thin"
+        >
           <div className="border-b border-ink-border-soft px-3 py-1.5 text-aux text-ink-fg-3">
             {t('library.preview.pdfParsedHint')}
           </div>
@@ -240,7 +250,11 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
       ) : (
         <>
           <Notice tone="info">{t('library.preview.parsedHint')}</Notice>
-          <div className="min-h-0 flex-1 overflow-auto rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-4 py-3 scrollbar-thin">
+          <div
+            ref={scrollRef}
+            onScroll={(e) => onScroll(e.currentTarget.scrollTop)}
+            className="min-h-0 flex-1 overflow-auto rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-4 py-3 scrollbar-thin"
+          >
             {/* F1：解析版也可能带 YAML frontmatter（另存回库再重抽的循环里就会），
                 与 markdown 只读预览同口径剥掉、渲成正文上方一行元信息。 */}
             <FrontmatterLine meta={parsed.meta} />

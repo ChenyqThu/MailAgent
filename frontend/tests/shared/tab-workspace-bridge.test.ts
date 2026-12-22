@@ -21,16 +21,17 @@ vi.stubGlobal('localStorage', localStorageStub)
 // node 池没有 window —— tab-workspace 的持久化走 `window.localStorage`（typeof window
 // 短路），「重启回灌与归一」用例要重新 hydrate 存档，补一个最小 window（active-email
 // 测试同款先例）。
-vi.stubGlobal('window', { localStorage: localStorageStub })
+vi.stubGlobal('window', { localStorage: localStorageStub, addEventListener: () => {} })
 
 // bridge 的 toast 文案走 i18next 单例；先经 @shared/i18n 完成 init（i18n.md 惯例），
 // 中文字面量断言才成立。
 const i18n = (await import('../../src/shared/i18n')).default
 await i18n.changeLanguage('zh-CN')
 
-const { MAIN_SLOT, useTabWorkspace } = await import('../../src/shared/state/tab-workspace')
+const { selectActiveId, useTabWorkspace } = await import('../../src/shared/state/tab-workspace')
 const bridge = await import('../../src/shared/state/tab-workspace-bridge')
 const { useComposeStore } = await import('../../src/shared/state/compose')
+const { useLibraryDrafts } = await import('../../src/shared/state/library-drafts')
 const { useAIChatPanel } = await import('../../src/shared/state/ai-chat-panel')
 const { usePopoutMode } = await import('../../src/shared/state/popout-mode')
 const { useDetachedMode } = await import('../../src/shared/state/detached-mode')
@@ -39,17 +40,18 @@ const { useToastStore, __resetToastStore } = await import('../../src/shared/stat
 function resetTabs(): void {
   useTabWorkspace.setState({
     tabs: [],
-    active: MAIN_SLOT,
-    mainPage: 'today',
-    mainBreadcrumb: null,
+    domain: 'today',
+    selected: {},
     maxTabs: 8,
     closedStack: []
   })
 }
 
+const active = (): string | null => selectActiveId(useTabWorkspace.getState())
+
 beforeEach(() => {
   vi.stubGlobal('localStorage', localStorageStub)
-  vi.stubGlobal('window', { localStorage: localStorageStub })
+  vi.stubGlobal('window', { localStorage: localStorageStub, addEventListener: () => {} })
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   resetTabs()
   bridge._resetTabBridgeForTest()
@@ -100,10 +102,15 @@ describe('openObjectTab / replaceObjectTab', () => {
     expect(useToastStore.getState().items).toHaveLength(0)
     const ws = useTabWorkspace.getState()
     expect(ws.tabs.some((t) => t.id === 'email:5')).toBe(true)
-    expect(ws.active).toBe('email:5')
+    expect(active()).toBe('email:5')
     expect(ws.tabs.some((t) => t.id === 'email:1')).toBe(false)
     // 被挤掉的进最近关闭栈 —— 静默的前提是找得回来
-    expect(ws.closedStack.at(-1)).toEqual({ kind: 'email', targetId: 1, title: '邮件1' })
+    expect(ws.closedStack.at(-1)).toEqual({
+      kind: 'email',
+      targetId: 1,
+      title: '邮件1',
+      domain: 'mail'
+    })
     useTabWorkspace.getState().reopenLastClosed()
     expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:1')).toBe(true)
   })
@@ -133,7 +140,7 @@ describe('openObjectTab / replaceObjectTab', () => {
     bridge.openObjectTab('email', 7, '邮件7')
     expect(useToastStore.getState().items).toHaveLength(0)
     expect(useTabWorkspace.getState().tabs).toHaveLength(4)
-    expect(useTabWorkspace.getState().active).toBe('email:7')
+    expect(active()).toBe('email:7')
     // 被挤掉的三个全部进 closedStack（⌘⇧T 逐个可找回）
     const stacked = useTabWorkspace.getState().closedStack.map((e) => e.targetId)
     expect(stacked).toEqual(expect.arrayContaining([1, 2, 3]))
@@ -227,6 +234,31 @@ describe('locked 两来源', () => {
   })
 })
 
+describe('资料库文件标签的锁', () => {
+  test('有没保存的草稿就锁住，不被浏览换掉，也不被自动挤掉；保存后放开', () => {
+    useTabWorkspace.setState({ maxTabs: 4 })
+    bridge.replaceObjectTab('file', 1, 'a.md')
+    useLibraryDrafts.setState({ drafts: { 1: { text: '写了一半', note: '', baseHash: null } } })
+    expect(bridge.getObjectTab('file', 1)?.locked).toBe(true)
+
+    bridge.replaceObjectTab('file', 2, 'b.md')
+    for (let i = 3; i <= 6; i++) bridge.openObjectTab('file', i, `${i}.md`, false)
+    const ids = useTabWorkspace.getState().tabs.map((t) => t.id)
+    expect(ids).toContain('file:1')
+    expect(ids).toHaveLength(4)
+
+    useLibraryDrafts.setState({ drafts: {} })
+    expect(bridge.getObjectTab('file', 1)?.locked).toBe(false)
+  })
+
+  test('打开之前就有草稿的文件，标签一开出来就是锁着的', () => {
+    useLibraryDrafts.setState({ drafts: { 5: { text: 'x', note: '', baseHash: null } } })
+    bridge.openObjectTab('file', 5, 'e.md')
+    expect(bridge.getObjectTab('file', 5)?.locked).toBe(true)
+    useLibraryDrafts.setState({ drafts: {} })
+  })
+})
+
 describe('per-tab 抽屉开合', () => {
   test('抽屉开合记到激活对象标签；切标签按记录恢复', () => {
     bridge.openObjectTab('email', 1)
@@ -306,7 +338,7 @@ describe('openSearchTab（P2 补批 Lane S）', () => {
     const tabs = useTabWorkspace.getState().tabs
     expect(tabs.map((t) => t.id)).toEqual(['search:0'])
     expect(tabs[0].title).toBe('新标签页')
-    expect(useTabWorkspace.getState().active).toBe('search:0')
+    expect(active()).toBe('search:0')
   })
 })
 
@@ -368,11 +400,11 @@ describe('requestCloseTab（dogfood 波3 关闭守卫入口）', () => {
     bridge.openObjectTab('email', 1, '草稿')
     bridge.openObjectTab('email', 2, '别的')
     bridge.saveObjectTabDraft('email', 1, { kind: 'compose', dirty: true })
-    expect(useTabWorkspace.getState().active).toBe('email:2')
+    expect(active()).toBe('email:2')
     expect(bridge.requestCloseTab('email:1')).toBe(true)
     // 拍板：先激活再弹框 —— 标签仍在、激活槽切到它、请求挂起
     expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:1')).toBe(true)
-    expect(useTabWorkspace.getState().active).toBe('email:1')
+    expect(active()).toBe('email:1')
     expect(bridge.useTabCloseGuard.getState().pending?.tabId).toBe('email:1')
     // 第二次请求（⌘W 连按）：消费但什么也不做
     expect(bridge.requestCloseTab('email:1')).toBe(true)
@@ -396,7 +428,7 @@ describe('requestCloseTab（dogfood 波3 关闭守卫入口）', () => {
     expect(bridge.closableTabs('email:3', 'others')).toEqual(['email:2', 'email:5'])
 
     bridge.closeTabs('email:3', 'right')
-    expect(useTabWorkspace.getState().active).toBe('email:3')
+    expect(active()).toBe('email:3')
     bridge.closeTabs('email:3', 'others')
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual([
       'email:1',

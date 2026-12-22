@@ -52,7 +52,7 @@ vi.mock('../../src/shared/components/email/EmailBodyFrame', () => ({
 
 import i18n from '@shared/i18n'
 import { ComposePanelInner } from '../../src/shared/components/email/compose/ComposePanel'
-import { MAIN_SLOT, useTabWorkspace } from '../../src/shared/state/tab-workspace'
+import { useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import { _resetTabBridgeForTest } from '../../src/shared/state/tab-workspace-bridge'
 import { readComposeTabDraft } from '../../src/shared/components/email/compose/composeTabDraft'
 import { __resetComposeRecovery, peekComposeHandoff } from '../../src/shared/state/compose-recovery'
@@ -89,7 +89,7 @@ beforeEach(() => {
   __resetPendingSends()
   __resetToastStore()
   setDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, [99], false)
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
   _resetTabBridgeForTest()
   mockSettingsGet.mockResolvedValue({ userEmail: 'me@acme.com', signature: null })
   mockEmailGet.mockResolvedValue(DRAFT)

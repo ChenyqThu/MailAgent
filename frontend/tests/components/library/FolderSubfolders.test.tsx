@@ -67,6 +67,7 @@ function renderAt(
         folderActions={extra.folderActions}
         actions={fileActions}
         onOpenFile={vi.fn()}
+        onOpenInNewTab={vi.fn()}
         onOpenFolder={onOpenFolder}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}

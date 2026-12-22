@@ -5,16 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nextProvider } from 'react-i18next'
 
 import i18n from '@shared/i18n'
-import {
-  NAV_DOMAINS,
-  NAV_ENTRIES,
-  NAV_OBJECT_DOMAINS,
-  navActiveDomain,
-  navEntry
-} from '@shared/navigation/registry'
+import { NAV_DOMAINS, NAV_ENTRIES, navActiveDomain, navEntry } from '@shared/navigation/registry'
 import { useNavGates } from '@shared/navigation/useNavGates'
 import { reconcileRouteToTabs } from '@shared/navigation/useTabRouteSync'
-import { MAIN_PAGES, MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { isTabbedDomain, selectActiveId, useTabWorkspace } from '@shared/state/tab-workspace'
 
 function Wrapper({ children }: { children: React.ReactNode }): React.ReactElement {
   const qc = new QueryClient({
@@ -36,9 +30,8 @@ describe('Teams navigation domain & opt-in gate (D2)', () => {
   beforeEach(() => {
     useTabWorkspace.setState({
       tabs: [],
-      active: MAIN_SLOT,
-      mainPage: 'today',
-      mainBreadcrumb: null
+      domain: 'today',
+      selected: {}
     })
   })
 
@@ -48,9 +41,8 @@ describe('Teams navigation domain & opt-in gate (D2)', () => {
     delete (window as unknown as { api?: unknown }).api
   })
 
-  test('registry & tab-workspace register teams as a page domain with second=page and teamsAttention badge', () => {
-    expect(NAV_OBJECT_DOMAINS).not.toContain('teams')
-    expect(MAIN_PAGES).toContain('teams')
+  test('registry & tab-workspace register teams as a domain without tabs, with second=page and teamsAttention badge', () => {
+    expect(isTabbedDomain('teams')).toBe(false)
     expect(NAV_DOMAINS.teams.second).toBe('page')
 
     const entry = navEntry('teams')
@@ -141,12 +133,12 @@ describe('Teams navigation domain & opt-in gate (D2)', () => {
     await waitFor(() => expect(screen.getByTestId('teams-gate').textContent).toBe('true'))
   })
 
-  test('reconcileRouteToTabs("teams") puts Teams on the shared main tab and leaves object tabs alone', () => {
+  test('reconcileRouteToTabs("teams") switches to Teams and leaves the mail tabs alone', () => {
     useTabWorkspace.getState().openTab('email', 99, 'Some Email')
 
     reconcileRouteToTabs('teams')
-    expect(useTabWorkspace.getState().active).toBe(MAIN_SLOT)
-    expect(useTabWorkspace.getState().mainPage).toBe('teams')
+    expect(selectActiveId(useTabWorkspace.getState())).toBeNull()
+    expect(useTabWorkspace.getState().domain).toBe('teams')
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:99'])
   })
 })

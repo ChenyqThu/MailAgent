@@ -3,7 +3,13 @@
 
 import { useMemo } from 'react'
 
-import { useTabWorkspace, type DomainTabKind, type TabKind } from '@shared/state/tab-workspace'
+import {
+  isSingletonKind,
+  selectReopenable,
+  useTabWorkspace,
+  type DomainTabKind,
+  type TabKind
+} from '@shared/state/tab-workspace'
 
 const CLOSED_LIMIT = 3
 const OPEN_LIMIT = 6
@@ -24,6 +30,7 @@ export interface RecentOpens {
 export function useRecentOpens(): RecentOpens {
   const tabs = useTabWorkspace((s) => s.tabs)
   const closedStack = useTabWorkspace((s) => s.closedStack)
+  const reopenable = useTabWorkspace(selectReopenable)
 
   return useMemo(() => {
     const seen = new Set<string>()
@@ -31,7 +38,7 @@ export function useRecentOpens(): RecentOpens {
       out: RecentEntry[],
       { kind, targetId, title }: { kind: TabKind; targetId: number; title: string }
     ): void => {
-      if (kind === 'search' || kind === 'browser' || title === '') return
+      if (isSingletonKind(kind) || title === '') return
       const key = `${kind}:${targetId}`
       if (seen.has(key)) return
       seen.add(key)
@@ -43,12 +50,13 @@ export function useRecentOpens(): RecentOpens {
     // 栈末 = 最近关掉的，先进列表。
     const closed: RecentEntry[] = []
     for (const entry of [...closedStack].reverse()) push(closed, entry)
-    const top = closedStack.at(-1)
     return {
       closed: closed.slice(0, CLOSED_LIMIT),
       open: open.slice(0, OPEN_LIMIT),
       shortcutReopensFirst:
-        top !== undefined && top.kind === closed[0]?.kind && top.targetId === closed[0].targetId
+        reopenable !== null &&
+        reopenable.kind === closed[0]?.kind &&
+        reopenable.targetId === closed[0].targetId
     }
-  }, [tabs, closedStack])
+  }, [tabs, closedStack, reopenable])
 }

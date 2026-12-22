@@ -3,7 +3,8 @@
 // store 本体（tab-workspace.ts，波 1 定稿，51 条专测钉着语义）不认识 i18n / 别的 store；
 // 「开标签顺带要做的事」全收敛在这里：
 //   - 结局 toast（dogfood 轮4 起**只剩 rejected 一支**出声；LRU 驱逐静默，见 announceTabResult）；
-//   - locked 的两个来源（compose 打开指向该标签 · draft 快照 dirty）；
+//   - locked 的来源（compose 打开指向该标签 · draft 快照 dirty · 资料库文件有没保存的草稿 ·
+//     AI 对话有没发出去的字）；
 //   - per-tab 抽屉开合的记录与恢复（useAIChatPanel.visible 是全局单例，切标签时按目标标签
 //     的 drawerOpen 恢复）。
 //
@@ -23,15 +24,19 @@ import { create } from 'zustand'
 import { useAIChatPanel } from './ai-chat-panel'
 import { useComposeStore } from './compose'
 import { useDetachedMode } from './detached-mode'
-import { dropHistoryItem, renameHistoryItem, type HistoryPlace } from './nav-history'
+import { useLibraryDrafts } from './library-drafts'
+import { dropHistoryItem, renameHistoryItem } from './nav-history'
 import { usePopoutMode } from './popout-mode'
 import {
-  BROWSER_TARGET_ID,
-  SEARCH_TARGET_ID,
   TAB_KIND_DOMAIN,
+  hasUnsentText,
+  selectActiveId,
   selectActiveTab,
+  tabDomain,
   tabId,
+  tabsInDomain,
   useTabWorkspace,
+  type DomainTabKind,
   type DraftSnapshot,
   type OpenTabResult,
   type ReplaceTabResult,
@@ -39,6 +44,7 @@ import {
   type TabId,
   type TabKind
 } from './tab-workspace'
+import type { NavDomain } from '@shared/navigation/registry'
 import { toastInfo } from './toast'
 
 /** 「本窗口没有标签条」—— popout 与 P5 轻窗共用的判据。本模块所有入口据此 no-op；
@@ -84,7 +90,7 @@ export function announceTabResult(result: OpenTabResult | ReplaceTabResult | nul
  *  「详情显示新对象、标签条还高亮旧标签」的劈叉。popout 走纯本地投影不写标签 store，
  *  视为接受（回滚反而会把 popout 的本地选中打掉）。 */
 export function openObjectTab(
-  kind: TabKind,
+  kind: DomainTabKind,
   targetId: number,
   title?: string,
   pin?: boolean
@@ -92,54 +98,59 @@ export function openObjectTab(
   if (inert()) return true
   const result = useTabWorkspace.getState().openTab(kind, targetId, title, pin)
   announceTabResult(result)
+  recomputeObjectTabLock(kind, targetId)
   return result.outcome !== 'rejected'
 }
 
-/** ⌘T / 标签条「+」/ `/search` 深链 —— 打开「新标签页」搜索单例（已开着则只激活）。
+/** 打开「新标签页」搜索单例（已开着则激活），缺省归现在所在的主菜单。
  *  标题快照只给 closedStack 用（标签条渲染按 kind 直取 i18n，不读快照），
  *  这里顺手写一份当前语言的，⌘⇧T 菜单/找回时才有名字可显。 */
-export function openSearchTab(): void {
+export function openSearchTab(home?: NavDomain): void {
   if (inert()) return
   announceTabResult(
-    useTabWorkspace.getState().openTab('search', SEARCH_TARGET_ID, tr('tabs.searchTitle'))
+    useTabWorkspace.getState().openSingleton('search', tr('tabs.searchTitle'), home)
   )
 }
 
-/** 打开内置受管浏览器单例标签（已开着则激活）。 */
-export function openBrowserTab(title?: string): void {
+/** 打开内置受管浏览器单例标签（已开着则激活），归属同上。 */
+export function openBrowserTab(title?: string, home?: NavDomain): void {
   if (inert()) return
   announceTabResult(
-    useTabWorkspace
-      .getState()
-      .openTab('browser', BROWSER_TARGET_ID, title || tr('tabs.browserTitle'))
+    useTabWorkspace.getState().openSingleton('browser', title || tr('tabs.browserTitle'), home)
   )
 }
 
-/** J/K · 归档/删除后续选 · 冷启动选第一条 —— 原位换目标，不涨标签数。
- *  🔴 只允许**同类**标签原位变身：激活位挂着另一类对象（比如人在邮件域、激活的还是事项
- *  标签）时变身会把那个标签整个吃掉，退回 openTab。锁定 / 已开在他处 / 主标签激活的
- *  分支 store 自己处理。返回是否被接受（rejected 语义同 openObjectTab）。 */
-export function replaceObjectTab(kind: TabKind, targetId: number, title?: string): boolean {
+/** 列表里换一个看：邮件和文件走「浏览」规则（换掉没保留的那个标签），事项原位换目标。锁定 / 已开在
+ *  他处 / 停在别处的分支 store 自己处理。返回是否被接受（rejected 语义同 openObjectTab）。 */
+export function replaceObjectTab(kind: DomainTabKind, targetId: number, title?: string): boolean {
   if (inert()) return true
-  const state = useTabWorkspace.getState()
-  const active = selectActiveTab(state)
-  const result =
-    kind !== 'email' && active !== null && active.kind !== kind
-      ? state.openTab(kind, targetId, title)
-      : state.replaceActiveTab(kind, targetId, title)
+  const result = useTabWorkspace.getState().replaceActiveTab(kind, targetId, title)
   announceTabResult(result)
+  recomputeObjectTabLock(kind, targetId)
   return result.outcome !== 'rejected'
 }
 
-function historyPlace(kind: TabKind): HistoryPlace {
-  return kind === 'search' || kind === 'browser' ? kind : TAB_KIND_DOMAIN[kind]
+/** 在后台留一个标签，人在哪不变（那个主菜单没停在任何标签上时停到它上面）。 */
+export function keepObjectTab(kind: DomainTabKind, targetId: number, title?: string): void {
+  if (inert()) return
+  announceTabResult(useTabWorkspace.getState().keepTab(kind, targetId, title))
+}
+
+/** 停回这个主菜单自己的页面（标签都留着，只是没有一个高亮）。 */
+export function deselectObjectTab(kind: DomainTabKind): void {
+  if (inert()) return
+  useTabWorkspace.getState().deselect(TAB_KIND_DOMAIN[kind])
 }
 
 /** 对象被真删除（事项删除等）时收掉它的标签，前进后退里也不再有它。后继激活语义归 store（最近用过的接管）。 */
-export function closeObjectTab(kind: TabKind, targetId: number): void {
+export function closeObjectTab(
+  kind: DomainTabKind,
+  targetId: number,
+  options?: { reopenable?: boolean }
+): void {
   if (inert()) return
-  dropHistoryItem(historyPlace(kind), targetId)
-  useTabWorkspace.getState().closeTab(tabId(kind, targetId))
+  dropHistoryItem(TAB_KIND_DOMAIN[kind], targetId)
+  useTabWorkspace.getState().closeTab(tabId(kind, targetId), options)
 }
 
 // ── 关闭守卫（dogfood 波3 草稿 tab）─────────────────────────────────────────
@@ -190,9 +201,11 @@ export function requestCloseTab(id: TabId): boolean {
 
 /** 「关闭其他」「关闭右侧」会关掉哪些：跳过用户保留的和有未保存内容的。 */
 export function closableTabs(id: TabId, scope: 'others' | 'right'): TabId[] {
-  const { tabs } = useTabWorkspace.getState()
-  const at = tabs.findIndex((t) => t.id === id)
-  if (at < 0) return []
+  const { tabs: all } = useTabWorkspace.getState()
+  const self = all.find((t) => t.id === id)
+  if (self === undefined) return []
+  const tabs = tabsInDomain(all, tabDomain(self))
+  const at = tabs.indexOf(self)
   return tabs
     .filter((_, i) => (scope === 'right' ? i > at : i !== at))
     .filter((t) => t.pinned !== true && !t.locked && !draftSnapshotDirty(t.draft))
@@ -204,25 +217,29 @@ export function closeTabs(id: TabId, scope: 'others' | 'right'): void {
   const ws = useTabWorkspace.getState()
   const victims = closableTabs(id, scope)
   // 当前标签也在要关的里面时先切到留下的这个，免得关一个就换一次当前标签。
-  if (victims.includes(ws.active)) ws.activateTab(id)
+  if (victims.includes(selectActiveId(ws) ?? '')) ws.activateTab(id)
   for (const victim of victims) requestCloseTab(victim)
 }
 
 // 待关闭请求的作废清理，别让 ⌘W 永久哑掉：① 目标标签消失（404 核销 / 别的路径关掉）；
-// ② 激活槽离开目标（弹窗出来前用户又切走了，或弹窗下用 ⌘1-9 / ⌃⇥ 切走 —— 承接弹窗
+// ② 停的标签不再是目标（弹窗出来前用户又切走了，或弹窗下用 ⌘1-9 / ⌃⇥ 切走 —— 承接弹窗
 // 的面板会随详情卸载，stash 的 proceed 一起没了）。requestCloseTab 先激活再挂请求、
 // retargetObjectTab 先迁请求再提交 store，两条时序都保证本清理不误伤在途请求。
 useTabWorkspace.subscribe((state) => {
   const pend = useTabCloseGuard.getState().pending
   if (pend === null) return
-  if (!state.tabs.some((t) => t.id === pend.tabId) || state.active !== pend.tabId) {
+  if (!state.tabs.some((t) => t.id === pend.tabId) || selectActiveId(state) !== pend.tabId) {
     clearTabCloseRequest()
   }
 })
 
 /** draft replace 换锚（保存成功后服务端删旧行建新行）—— 标签与待关闭请求一起迁。
  *  🔴 pending 先迁：store 提交会触发上面的 vanish 清理，后迁会被误清。 */
-export function retargetObjectTab(kind: TabKind, oldTargetId: number, newTargetId: number): void {
+export function retargetObjectTab(
+  kind: DomainTabKind,
+  oldTargetId: number,
+  newTargetId: number
+): void {
   if (inert()) return
   const oldId = tabId(kind, oldTargetId)
   const newId = tabId(kind, newTargetId)
@@ -230,7 +247,7 @@ export function retargetObjectTab(kind: TabKind, oldTargetId: number, newTargetI
   if (pend !== null && pend.tabId === oldId) {
     useTabCloseGuard.setState({ pending: { tabId: newId, kind, targetId: newTargetId } })
   }
-  renameHistoryItem(historyPlace(kind), oldTargetId, newTargetId)
+  renameHistoryItem(TAB_KIND_DOMAIN[kind], oldTargetId, newTargetId)
   useTabWorkspace.getState().retargetTab(kind, oldTargetId, newTargetId)
   recomputeObjectTabLock(kind, newTargetId)
 }
@@ -257,7 +274,7 @@ export function getObjectTabScroll(kind: TabKind, targetId: number): number {
   return getObjectTab(kind, targetId)?.scrollTop ?? 0
 }
 
-// ── locked：两个来源 —— compose 打开 · draft 快照 dirty ──────────────────────
+// ── locked 的来源 ───────────────────────────────────────────────────────────
 //
 // 语义一句话：**关掉就没了的未保存现场**。
 // ① compose 打开且指向该邮件标签（compose store 订阅驱动，open/close 都重算）；
@@ -266,6 +283,9 @@ export function getObjectTabScroll(kind: TabKind, targetId: number): number {
 //    恒在场（携带 lastSavedAtMs / draftRowId 锚），按在场判会让这类标签永久 locked
 //    且跨重启，攒满上限后 openTab 恒 rejected。clean 快照标签参与 LRU，被淘汰时
 //    快照随标签消亡（草稿已在服务端，重开走 detail 拉取）。
+// ③ 资料库文件有没保存的草稿（library-drafts 订阅驱动）。草稿本身按文件另存，关掉标签不会丢；
+//    锁住只是不让它被自动挤掉。
+// ④ AI 对话标签里有没发出去的字。发出或清空后解锁；手动关掉时字跟着进最近关闭栈，⌘⇧T 找得回。
 //
 // 🔴 dogfood 轮2 删掉了第三个来源「本标签的对象在 AI 抽屉里发过消息」（会话级粘性集合，
 // 只增不减）。三条理由：
@@ -288,10 +308,17 @@ export function getObjectTabScroll(kind: TabKind, targetId: number): number {
 // 在**全部静态 import 求值之后**才 boot（本模块经 router → GlobalShortcuts → tab-commands
 // 进了 App 的静态图），此刻读恒为 false。之所以可以不管：归一写回的是「按当前存档算出来的
 // 同一份标签集」，主窗自己 boot 时也会跑同一遍，内容零差异（写回只动 locked 位，不增删标签）。
+function hasUnsavedWork(tab: TabDescriptor): boolean {
+  return (
+    draftSnapshotDirty(tab.draft) ||
+    (tab.kind === 'chat' && hasUnsentText(tab.draft)) ||
+    (tab.kind === 'file' && useLibraryDrafts.getState().drafts[tab.targetId] !== undefined)
+  )
+}
+
 for (const tab of useTabWorkspace.getState().tabs) {
-  if (tab.locked && !draftSnapshotDirty(tab.draft)) {
-    useTabWorkspace.getState().updateTab(tab.id, { locked: false })
-  }
+  const locked = hasUnsavedWork(tab)
+  if (tab.locked !== locked) useTabWorkspace.getState().updateTab(tab.id, { locked })
 }
 
 function composeLocksTarget(kind: TabKind, targetId: number): boolean {
@@ -304,7 +331,7 @@ export function recomputeObjectTabLock(kind: TabKind, targetId: number): void {
   if (inert()) return
   const tab = getObjectTab(kind, targetId)
   if (tab === null) return
-  const locked = composeLocksTarget(kind, targetId) || draftSnapshotDirty(tab.draft)
+  const locked = composeLocksTarget(kind, targetId) || hasUnsavedWork(tab)
   if (tab.locked !== locked) useTabWorkspace.getState().updateTab(tab.id, { locked })
 }
 
@@ -335,6 +362,13 @@ export function clearObjectTabDraft(kind: TabKind, targetId: number): void {
 // 读侧没有 getter：EmailDetail 要的是**响应式**的 draft（切标签时组件得重渲），
 // 走 `useTabWorkspace` 选择器直接取描述符上的 draft，不经本模块。
 
+useLibraryDrafts.subscribe(() => {
+  if (inert()) return
+  for (const { kind, targetId } of useTabWorkspace.getState().tabs) {
+    if (kind === 'file') recomputeObjectTabLock(kind, targetId)
+  }
+})
+
 // compose open/close → 涉事邮件标签重算 locked。
 useComposeStore.subscribe((state, prev) => {
   if (inert()) return
@@ -348,13 +382,13 @@ useComposeStore.subscribe((state, prev) => {
 // ── per-tab 抽屉开合 ────────────────────────────────────────────────────────
 //
 // 切到已存在的标签 → 按它记录的 drawerOpen 恢复全局 dock 的 visible；
-// 这次提交里**刚开出来**的标签（openTab / replaceActiveTab 的新描述符，drawerOpen 恒 false）
+// 这次提交里**刚开出来**的标签（新描述符的 drawerOpen 恒 false）
 // → 反向种子：继承当前 visible（J/K 连翻邮件不该把开着的抽屉一路关掉）。
-// 主标签（页面型承载）不入 per-tab 记录，激活主标签时抽屉维持现状。
+// 停在主菜单自己的页面上时没有标签可记，抽屉维持现状。
 
 useTabWorkspace.subscribe((state, prev) => {
   if (inert()) return
-  if (state.active === prev.active) return
+  if (selectActiveId(state) === selectActiveId(prev)) return
   const tab = selectActiveTab(state)
   if (tab === null) return
   const panel = useAIChatPanel.getState()

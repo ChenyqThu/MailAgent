@@ -1,12 +1,12 @@
 // 切走再切回，滚动位置和键盘焦点还在；第一次打开的对象从顶部开始。
 //
-// 邮件、事项这两种对象标签页把滚动位置存进标签（tab-workspace-bridge，随标签持久化）；
+// 邮件、事项、资料库文件把滚动位置存进标签（tab-workspace-bridge，随标签持久化）；
 // 其他视图存在本次运行的内存里。焦点只存内存。
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 
 import { rememberHistoryScroll } from '@shared/state/nav-history'
-import { TAB_KIND_DOMAIN } from '@shared/state/tab-workspace'
+import { TAB_KIND_DOMAIN, type DomainTabKind } from '@shared/state/tab-workspace'
 import { getObjectTabScroll, saveObjectTabScroll } from '@shared/state/tab-workspace-bridge'
 
 type ObjectKey = string | number
@@ -21,28 +21,26 @@ interface Memory {
 
 const memories = new Map<string, Memory>()
 
-const TAB_KINDS = new Set(['email', 'matter'])
+type ScrollKind = Exclude<DomainTabKind, 'chat'>
+
+const SCROLL_KINDS = { email: true, matter: true, file: true } satisfies Record<ScrollKind, true>
 
 function memoryId(routeKey: string, objectKey: ObjectKey): string {
   return `${routeKey}\u0000${objectKey}`
 }
 
 function tabTarget(routeKey: string, objectKey: ObjectKey): number | null {
-  return TAB_KINDS.has(routeKey) && typeof objectKey === 'number' ? objectKey : null
+  return Object.hasOwn(SCROLL_KINDS, routeKey) && typeof objectKey === 'number' ? objectKey : null
 }
 
 function readScroll(routeKey: string, objectKey: ObjectKey): number {
   const target = tabTarget(routeKey, objectKey)
-  if (target !== null) return getObjectTabScroll(routeKey as 'email' | 'matter', target)
+  if (target !== null) return getObjectTabScroll(routeKey as ScrollKind, target)
   return memories.get(memoryId(routeKey, objectKey))?.scrollTop ?? 0
 }
 
-/** 打开一封邮件或一件事项之前，先定好它从哪里开始显示。 */
-export function presetObjectScroll(
-  kind: 'email' | 'matter',
-  target: number,
-  scrollTop: number
-): void {
+/** 打开一个对象之前，先定好它从哪里开始显示。 */
+export function presetObjectScroll(kind: ScrollKind, target: number, scrollTop: number): void {
   saveObjectTabScroll(kind, target, scrollTop)
 }
 
@@ -89,10 +87,10 @@ export function useViewMemory(
       const scrollTop = lastScrollRef.current
       const target = tabTarget(routeKey, objectKey)
       if (target !== null) {
-        saveObjectTabScroll(routeKey as 'email' | 'matter', target, scrollTop)
+        saveObjectTabScroll(routeKey as ScrollKind, target, scrollTop)
         // 浏览标签换到下一封时，上一封的位置随标签没了；后退回来靠这一份。
         rememberHistoryScroll(
-          TAB_KIND_DOMAIN[routeKey as 'email' | 'matter'],
+          TAB_KIND_DOMAIN[routeKey as ScrollKind],
           target,
           Math.round(scrollTop)
         )

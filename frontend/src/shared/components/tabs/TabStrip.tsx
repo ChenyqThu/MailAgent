@@ -1,8 +1,6 @@
-// 顶栏标签条（task 08-27-l4-tab-workspace P2 Lane U — 原型 Main.dc.html .rtop 1:1）。
-//
-// 结构：主标签（单例槽，168 定宽，icon 与面包屑随承载切换）｜分隔｜对象标签区
-// （宽度实测 → clamp 84-190，「+」钮 Chrome 式跟在最后一个标签右侧）。dogfood 轮4
-// 起顶栏右簇迁去左段（TitleBar），标签条独占行末。
+// 顶栏标签条：当前主菜单自己的标签，每个标签宽度实测后 clamp 到 TAB_MIN-TAB_MAX。放得下时「新标签页」
+// 钮跟在最后一个标签右侧；放不下时标签在 .tstrip-scroll 里横向滚动，钮在滚动区外，停在右端。
+// TitleBar 按主菜单给它 key，切主菜单时整条换掉，不播逐个开合动画。
 //
 // 状态全部来自 useTabWorkspace；本组件只消费 activate / close / reorder —— openTab
 // 与它的静默 LRU 驱逐在列表点击侧（Lane W），内容区的切换淡入也在那边。
@@ -14,9 +12,10 @@
 // 时选中底停在旧格（劈叉）。落位时 reorderTab 与 projection 清除同批渲染：DOM 重排
 // 与 transform 归零相抵，无旧序帧。
 //
-// 几何：🔴 对象标签宽度用 ResizeObserver 量 .tstrip-tabs 的**实际**宽度算（原型
+// 几何：🔴 对象标签宽度用 ResizeObserver 量 .tstrip 的**实际**宽度算（原型
 // 的 1440 固定窗宽公式只是参考，实现必须响应实际宽度）。滑动面的
-// left/width 由这里算好写内联 style，缓动在 authored CSS（.tstrip-surface）。
+// left/width 由这里算好写内联 style，缓动在 authored CSS（.tstrip-surface）。它和标签同在滚动内容里，
+// 坐标从滚动内容左缘算起，滚动时一起走。
 //
 // 开合动效（dogfood 轮4）：AnimatePresence-lite —— 渲染列表 = store 标签 + 「幽灵」
 // （刚被关掉、还在收缩淡出的标签，到点卸载）。所有宽度变化（收缩 / 长出 / 余下标签的
@@ -27,7 +26,7 @@
 // 键盘：整条只占一个 Tab 停靠点（roving tabindex），←/→/Home/End 移动焦点，Delete/⌫ 关标签。
 // 用鼠标点出来的焦点不接管这几个键 —— 点完标签接着按方向键，是想操作下面的页面（日历翻周）。
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -56,31 +55,41 @@ import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { NAV_DOMAINS } from '@shared/navigation/registry'
-import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { isCommandQuery, useTabSearch } from '@shared/state/search-session'
-import { openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
-import { closableTabs, closeTabs, requestCloseTab } from '@shared/state/tab-workspace-bridge'
+import { reopenClosedTab } from '@shared/state/tab-commands'
 import {
-  MAIN_SLOT,
+  closableTabs,
+  closeTabs,
+  openSearchTab,
+  requestCloseTab
+} from '@shared/state/tab-workspace-bridge'
+import {
   TAB_KIND_DOMAIN,
+  canPin,
+  isTabbedDomain,
+  selectActiveId,
+  selectReopenable,
+  tabsInDomain,
   useTabWorkspace,
   type TabDescriptor,
   type TabId
 } from '@shared/state/tab-workspace'
 
-// 原型几何常量（Main.dc.html ~L1782）。PAD_L / MAIN_W / 间隔与 authored CSS 的
-// padding / width 是同一份数（.tstrip padding-left 10、.ttab-main width 168、
-// .tstrip gap 3、.tstrip-sep 1+5×2、.tstrip-tabs gap 2）——改任一侧必须同步另一侧。
-const PAD_L = 10
-const MAIN_W = 168
+// 这四个与 authored CSS（.tstrip / .tstrip-tabs / .tstrip-plus）是同一份数，改任一侧必须同步另一侧。
 const TAB_GAP = 2
-const TAB_MIN = 84
+/** 滚动内容两端的留白：滑动面两侧的外凹圆角画在这里。 */
+const TABS_PAD = 12
+/** 标签条右端的留白。 */
+const STRIP_END = 12
+/** 「+」钮占的宽度：28 宽，往左收进 TABS_PAD 6。 */
+const PLUS_SLOT = 22
+/** 最窄时，保留了的当前标签（图标、图钉、× 都在）标题仍有四个汉字加省略号。 */
+const TAB_MIN = 148
 const TAB_MAX = 190
-/** 「+」钮宽（.tstrip-plus width 28）—— 钮在 .tstrip-tabs **内**（Chrome 式跟随最后
- *  一个标签），tabW 要手动扣掉它 + 一个 gap；改任一侧必须同步另一侧。 */
-const PLUS_W = 28
-/** tabs 区左缘兜底值 = PAD_L + MAIN_W + gap 3 + 分隔 11 + gap 3；首帧实测前用。 */
-const TABS_LEFT_FALLBACK = 195
+/** 没保留的标签悬停时，图钉盖在标题末尾；窄于这个宽度就不出现，由右键菜单保留。 */
+const PIN_ON_HOVER_MIN = 164
+/** 被遮住的一侧渐隐的宽度，与 --tstrip-fade 是同一份数。标签滚入视野时让出这一段。 */
+const EDGE_FADE = 28
 /** 动效收尾时点（幽灵卸载 / 入场标记摘除）= --tstrip-dur(440) + 一帧余量。
  *  改 CSS 时长必须同步这里。 */
 const TAB_ANIM_MS = 480
@@ -92,9 +101,19 @@ const DRAG_TRANSITION = { duration: 440, easing: 'cubic-bezier(0.32, 0.72, 0, 1)
  *  一行的事不值得为它加包。 */
 const horizontalOnly: Modifier = ({ transform }) => ({ ...transform, y: 0 })
 
-const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+/** 指针进到两端各一成半以内时滚动；只滚标签条，且只横着滚。 */
+const DRAG_SCROLL = {
+  acceleration: 3,
+  threshold: { x: 0.15, y: 0 },
+  canScroll: (el: Element) => el.classList.contains('tstrip-scroll')
+}
 
-/** 「+」钮在焦点序里的键；标签用自己的 id，主标签用 MAIN_SLOT。 */
+const NO_DRAG = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
+/** 可点的范围由滚动区一次划出来。这个属性会往下继承，标签各自再划一份的话，滚出视野的标签仍按原位
+ *  占着顶栏别处的空白，那里就拖不动窗口了。 */
+const REGION_NONE = { WebkitAppRegion: 'initial' } as React.CSSProperties
+
+/** 「新标签页」钮在焦点序里的键；标签用自己的 id。 */
 const PLUS_KEY = 'plus'
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
@@ -102,11 +121,6 @@ const FOCUS_RING =
 function stripKeyOf(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null
   return target.closest<HTMLElement>('[data-strip-key]')?.dataset.stripKey ?? null
-}
-
-interface WrapBox {
-  readonly left: number
-  readonly width: number
 }
 
 // ── 渲染列表 diff（AnimatePresence-lite）────────────────────────────────────
@@ -194,12 +208,11 @@ function diffStripItems(
 
 export function TabStrip(): React.ReactElement {
   const { t } = useTranslation()
-  const tabs = useTabWorkspace((s) => s.tabs)
-  const active = useTabWorkspace((s) => s.active)
-  const mainPage = useTabWorkspace((s) => s.mainPage)
-  const mainBreadcrumb = useTabWorkspace((s) => s.mainBreadcrumb)
+  const allTabs = useTabWorkspace((s) => s.tabs)
+  const domain = useTabWorkspace((s) => s.domain)
+  const tabs = useMemo(() => tabsInDomain(allTabs, domain), [allTabs, domain])
+  const active = useTabWorkspace(selectActiveId)
   const activateTab = useTabWorkspace((s) => s.activateTab)
-  const activateMain = useTabWorkspace((s) => s.activateMain)
   const reorderTab = useTabWorkspace((s) => s.reorderTab)
   const reduceMotion = useReducedMotion()
 
@@ -211,12 +224,16 @@ export function TabStrip(): React.ReactElement {
   // 键盘重排走 Shift+← / →（onStripKeyDown）和右键菜单的「向左移 / 向右移」。
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
 
-  const wrapRef = useRef<HTMLDivElement | null>(null)
-  const [wrap, setWrap] = useState<WrapBox>({ left: TABS_LEFT_FALLBACK, width: 0 })
+  const stripRef = useRef<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  // 量到之前不画标签：先画后改宽会触发宽度过渡，换主菜单时整排标签都要长一次。
+  const [stripW, setStripW] = useState<number | null>(null)
+  /** 哪一侧还有被遮住的标签。 */
+  const [hidden, setHidden] = useState({ left: false, right: false })
 
   // 渲染列表（store 标签 + 幽灵）。boot 存量直接入列不播入场。
   const [items, setItems] = useState<readonly StripItem[]>(() =>
-    useTabWorkspace.getState().tabs.map((tab) => ({ tab, closing: false, entering: false }))
+    tabs.map((tab) => ({ tab, closing: false, entering: false }))
   )
   const itemsRef = useRef(items)
   // 动效收尾定时：exit = 幽灵到点卸载；enter = 入场标记到点摘除（class 挂着不摘，
@@ -266,42 +283,86 @@ export function TabStrip(): React.ReactElement {
     }
   }, [])
 
-  useLayoutEffect(() => {
-    const el = wrapRef.current
+  const syncHidden = useCallback((): void => {
+    const el = scrollRef.current
     if (el === null) return
-    const measure = (): void => {
-      // offsetLeft 相对 offsetParent（.tstrip 是 position:relative）＝滑动面坐标系。
-      // 用 offset* 而不是 getBoundingClientRect —— 纯布局量，不被 transform 污染
-      //（motion 测量陷阱同款教训）。
-      const next = { left: el.offsetLeft, width: el.offsetWidth }
-      setWrap((prev) => (prev.left === next.left && prev.width === next.width ? prev : next))
-    }
-    measure()
-    // 观察 tabs 区自身：窗口缩放会让 flex-1 的它变宽变窄，这一个观察点全覆盖。
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
+    const left = el.scrollLeft > TABS_PAD
+    const right = el.scrollWidth - el.clientWidth - el.scrollLeft > TABS_PAD
+    setHidden((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
   }, [])
 
-  // 「+」钮在 tabs 区内占掉 PLUS_W + 一个 gap，可用宽度手动扣掉（n=0 时钮独占，不扣）。
-  const n = tabs.length
-  const tabW =
-    n === 0
-      ? TAB_MAX
-      : Math.max(TAB_MIN, Math.min(TAB_MAX, Math.floor((wrap.width - PLUS_W - TAB_GAP * n) / n)))
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    const scroll = scrollRef.current
+    if (strip === null || scroll === null) return
+    const measure = (): void => {
+      // offset* 是纯布局量，不被 transform 污染。标签条是 flex-1，宽度不随标签变。
+      setStripW(strip.offsetWidth)
+      syncHidden()
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(strip)
+    // 开合动画里标签一路在变宽变窄，两侧遮没遮住跟着变。
+    if (scroll.firstElementChild !== null) ro.observe(scroll.firstElementChild)
+    // React 的 onWheel 是 passive 的，拦不住默认滚动，只能自己挂。
+    const onWheel = (e: WheelEvent): void => {
+      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+      if (scroll.scrollWidth <= scroll.clientWidth) return
+      e.preventDefault()
+      scroll.scrollLeft += e.deltaY
+    }
+    scroll.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      ro.disconnect()
+      scroll.removeEventListener('wheel', onWheel)
+    }
+  }, [syncHidden])
 
-  // 滑动面：主标签激活时压在主标签上（left=PAD_L, width=MAIN_W），对象标签激活时
-  // 滑到对应格。left/width 变更由 CSS 过渡接管 ⇒ 切换是滑动不是硬切。坐标按**视觉**
-  // 序算：平时 = store 序（幽灵不占格）；拖拽期间 = 乐观顺序 dragOrder —— 激活标签被
+  // 没有标签的主菜单里只有它自己那个搜索页或内置浏览器，不带「新标签页」。
+  const showPlus = isTabbedDomain(domain)
+  const n = tabs.length
+  const room =
+    (stripW ?? 0) - STRIP_END - (showPlus ? PLUS_SLOT : 0) - TABS_PAD * 2 - TAB_GAP * (n - 1)
+  const fitW = n === 0 ? TAB_MAX : Math.floor(room / n)
+  const tabW = Math.max(TAB_MIN, Math.min(TAB_MAX, fitW))
+  const overflowing = fitW < TAB_MIN
+
+  // 滑动面：滑到激活标签那一格，没有激活的标签时不画。left/width 变更由 CSS 过渡接管 ⇒ 切换
+  // 是滑动不是硬切。坐标按**视觉**序算：平时 = store 序（幽灵不占格）；拖拽期间 = 乐观顺序 dragOrder —— 激活标签被
   // 挤开一格时它的 transform 位移与本面的 left 位移同曲线同时长，逐帧咬合（文件头注释）。
   const liveIds = tabs.map((tb) => tb.id)
   // dragOrder 里可能残留拖拽期间被 ⌘W 关掉的 id —— 过滤到现存集，别让幽灵占格。
   const visualIds = dragOrder === null ? liveIds : dragOrder.filter((id) => liveIds.includes(id))
-  // 格号 = 激活标签在**视觉序**里的下标（wrap.left 已是 tabs 区左缘 ⇒ 第 0 格就在
-  // wrap.left，不再叠主标签）；-1（不在场：主标签激活 / 激活标签刚被关掉）落回主标签格。
-  const activeIndex = active === MAIN_SLOT ? -1 : visualIds.indexOf(active)
-  const surfLeft = activeIndex >= 0 ? wrap.left + activeIndex * (tabW + TAB_GAP) : PAD_L
-  const surfW = activeIndex >= 0 ? tabW : MAIN_W
+  // 格号 = 激活标签在**视觉序**里的下标。
+  const activeIndex = active === null ? -1 : visualIds.indexOf(active)
+
+  /** 把一个标签滚到看得见的地方，让出渐隐那一段；已经看得见就不动。位置按落定后的几何算，不读还在
+   *  动画中的标签。 */
+  const reveal = (id: TabId | null, smooth: boolean): void => {
+    const el = scrollRef.current
+    const at = id === null ? -1 : liveIds.indexOf(id)
+    if (el === null || at < 0 || !overflowing) return
+    const left = TABS_PAD + at * (tabW + TAB_GAP)
+    const min = left + tabW + EDGE_FADE - el.clientWidth
+    const max = left - EDGE_FADE
+    const to = el.scrollLeft > max ? max : el.scrollLeft < min ? min : null
+    if (to === null) return
+    el.scrollTo({
+      left: Math.max(0, to),
+      behavior: smooth && !reduceMotion ? 'smooth' : 'instant'
+    })
+  }
+
+  // 当前标签换了，或窗口、标签变窄了，就滚过去。用户自己滚开、关掉或挪动别的标签时不拽回来。
+  const revealedRef = useRef<TabId | null>(null)
+  useLayoutEffect(() => {
+    if (stripW === null) return
+    const from = revealedRef.current
+    revealedRef.current = active
+    reveal(active, from !== null && from !== active)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, tabW, overflowing, stripW])
 
   const onTabDragOver = (event: DragOverEvent): void => {
     if (event.over === null) return
@@ -320,11 +381,10 @@ export function TabStrip(): React.ReactElement {
   }
 
   // ── 键盘 ──
-  const stripRef = useRef<HTMLDivElement | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
-  const order = [MAIN_SLOT, ...liveIds, PLUS_KEY]
-  /** 唯一可被 Tab 到的那一项：焦点所在的，否则是当前标签。 */
-  const tabStop = focusKey !== null && order.includes(focusKey) ? focusKey : active
+  const order = showPlus ? [...liveIds, PLUS_KEY] : liveIds
+  /** 唯一可被 Tab 到的那一项：焦点所在的，否则是当前标签，再否则是第一项。 */
+  const tabStop = focusKey !== null && order.includes(focusKey) ? focusKey : (active ?? order[0])
   /** 焦点是不是用键盘移进来的。 */
   const keyboardFocusRef = useRef(false)
   useKeymapPresence(['tabMove', 'tabCloseFocused'])
@@ -366,7 +426,7 @@ export function TabStrip(): React.ReactElement {
     const focused = document.activeElement
     if (focused !== null && focused !== document.body && !stripRef.current?.contains(focused))
       return
-    elementOf(now[at] ?? now[at - 1] ?? MAIN_SLOT)?.focus()
+    elementOf(now[at] ?? now[at - 1] ?? PLUS_KEY)?.focus()
   }, [tabs, focusKey, elementOf])
 
   // 键盘挪过位置的标签：DOM 换位后焦点可能掉，重排落地后放回它身上。
@@ -375,7 +435,9 @@ export function TabStrip(): React.ReactElement {
     const id = refocusAfterMoveRef.current
     if (id === null) return
     refocusAfterMoveRef.current = null
-    elementOf(id)?.focus()
+    elementOf(id)?.focus({ preventScroll: true })
+    reveal(id, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabs, elementOf])
   /** 把标签左右挪一格；已经在头上就不动，返回 false。 */
   const moveTab = (id: TabId, step: -1 | 1): boolean => {
@@ -390,7 +452,7 @@ export function TabStrip(): React.ReactElement {
   const [menuId, setMenuId] = useState<TabId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuTriggerRef = useRef<HTMLElement | null>(null)
-  const canReopen = useTabWorkspace((s) => s.closedStack.length > 0)
+  const canReopen = useTabWorkspace((s) => selectReopenable(s) !== null)
   const menuTab = tabs.find((tb) => tb.id === menuId)
   // 菜单指着的标签被关掉：菜单跟着关，不然重新打开这个标签时菜单会自己弹出来。
   if (menuOpen && menuTab === undefined) setMenuOpen(false)
@@ -404,7 +466,7 @@ export function TabStrip(): React.ReactElement {
     menuTab === undefined
       ? []
       : [
-          ...(menuTab.kind === 'email'
+          ...(canPin(menuTab.kind)
             ? [
                 {
                   kind: 'action' as const,
@@ -469,7 +531,7 @@ export function TabStrip(): React.ReactElement {
   const onStripKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     const key = stripKeyOf(e.target)
     if (key === null || e.metaKey || e.ctrlKey || e.altKey) return
-    const isObjectTab = key !== MAIN_SLOT && key !== PLUS_KEY
+    const isObjectTab = key !== PLUS_KEY
     const handled = (): void => {
       e.preventDefault()
       // 方向键和删除键在页面上另有用途（日历翻页、审批切换），不再往外传。
@@ -501,15 +563,12 @@ export function TabStrip(): React.ReactElement {
               : null
     if (to !== null) {
       handled()
-      elementOf(order[to])?.focus()
+      elementOf(order[to])?.focus({ preventScroll: true })
     } else if (isObjectTab && matchesKeymap(e, 'tabCloseFocused')) {
       handled()
       requestCloseTab(key)
     }
   }
-
-  const crumb1 = useNavDomainLabel(mainPage)
-  const mainTitle = mainBreadcrumb === null ? crumb1 : `${crumb1} / ${mainBreadcrumb}`
 
   return (
     <>
@@ -526,86 +585,76 @@ export function TabStrip(): React.ReactElement {
           if (e.target !== windowBlurredRef.current)
             keyboardFocusRef.current = lastInputRef.current === 'keyboard'
           windowBlurredRef.current = null
-          setFocusKey(stripKeyOf(e.target))
+          const key = stripKeyOf(e.target)
+          setFocusKey(key)
+          if (keyboardFocusRef.current) reveal(key, true)
         }}
         onBlur={(e) => {
           windowBlurredRef.current = document.hasFocus() ? null : e.target
           if (!e.currentTarget.contains(e.relatedTarget)) setFocusKey(null)
         }}
       >
-        <div className="tstrip-surface" style={{ left: surfLeft, width: surfW }} aria-hidden />
-
-        <HoverTip asChild side="bottom" text={mainTitle}>
-          <div
-            role="tab"
-            aria-selected={active === MAIN_SLOT}
-            tabIndex={tabStop === MAIN_SLOT ? 0 : -1}
-            data-strip-key={MAIN_SLOT}
-            className={`ttab-main ${FOCUS_RING}`}
-            style={NO_DRAG}
-            onClick={activateMain}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                activateMain()
-              }
-            }}
-          >
-            {NAV_DOMAINS[mainPage].icon()}
-            <span className="tcrumb">
-              <span>{crumb1}</span>
-              {mainBreadcrumb !== null && (
-                <>
-                  {/* 单段时不显分隔符（prd「主标签」）。 */}
-                  <span className="tcrumb-sep" aria-hidden>
-                    /
-                  </span>
-                  <span className="tcrumb-2">{mainBreadcrumb}</span>
-                </>
-              )}
-            </span>
-          </div>
-        </HoverTip>
-
-        <div className="tstrip-sep" aria-hidden />
-
-        <div ref={wrapRef} className="tstrip-tabs">
-          {/* DndContext / SortableContext 是纯 context，不产 DOM —— 「+」钮仍是
-            .tstrip-tabs 的最后一个子节点（既有断言依赖这条）。items 用 store 序：
-            拖拽期间 DOM 不重排，位移全靠 strategy 的 transform。 */}
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            modifiers={[horizontalOnly]}
-            onDragOver={onTabDragOver}
-            onDragEnd={onTabDragEnd}
-            onDragCancel={() => setDragOrder(null)}
-          >
-            <SortableContext items={liveIds} strategy={horizontalListSortingStrategy}>
-              {items.map(({ tab, closing, entering }) => (
-                <ObjectTab
-                  key={tab.id}
-                  tab={tab}
-                  width={closing ? 0 : tabW}
-                  closing={closing}
-                  entering={entering}
-                  selected={!closing && tab.id === active}
-                  tabStop={tab.id === tabStop}
-                  onActivate={() => {
-                    closeMenu()
-                    activateTab(tab.id)
-                  }}
-                  onMenu={() => openMenu(tab.id)}
-                  // dogfood 波3：× 与 ⌘W 同走关闭守卫 —— dirty 草稿标签先激活再弹确认
-                  // （守卫路径不动 store ⇒ 不触发关闭动效，「取消」后标签原样在场）。
-                  onClose={() => requestCloseTab(tab.id)}
+        <div
+          className="tstrip-view"
+          data-hidden-left={hidden.left || undefined}
+          data-hidden-right={hidden.right || undefined}
+        >
+          <div ref={scrollRef} className="tstrip-scroll" style={NO_DRAG} onScroll={syncHidden}>
+            <div
+              className="tstrip-tabs"
+              // 放不下时滚动范围当场到位，不等新标签的长出动画，才能一次滚到底。
+              style={{
+                ...REGION_NONE,
+                minWidth: overflowing ? TABS_PAD * 2 + n * (tabW + TAB_GAP) - TAB_GAP : undefined
+              }}
+            >
+              {stripW !== null && activeIndex >= 0 && (
+                <div
+                  className="tstrip-surface"
+                  style={{ left: TABS_PAD + activeIndex * (tabW + TAB_GAP), width: tabW }}
+                  aria-hidden
                 />
-              ))}
-            </SortableContext>
-          </DndContext>
-          {/* 「+」新标签页（⌘T 的鼠标入口，原型 .plus）。dogfood 轮4：Chrome 式跟在最后
-            一个标签右侧（含收缩中的幽灵 —— 关标签时它随收缩一起左移）；宽度经 PLUS_W
-            手动进几何（tabW 公式）。 */}
+              )}
+              {/* items 用 store 序：拖拽期间 DOM 不重排，位移全靠 strategy 的 transform。拖到边缘时由
+                  dnd-kit 滚动标签条，页面不跟着滚。 */}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                modifiers={[horizontalOnly]}
+                autoScroll={DRAG_SCROLL}
+                onDragOver={onTabDragOver}
+                onDragEnd={onTabDragEnd}
+                onDragCancel={() => setDragOrder(null)}
+              >
+                <SortableContext items={liveIds} strategy={horizontalListSortingStrategy}>
+                  {(stripW === null ? [] : items).map(({ tab, closing, entering }) => (
+                    <ObjectTab
+                      key={tab.id}
+                      tab={tab}
+                      width={closing ? 0 : tabW}
+                      dragMin={-liveIds.indexOf(tab.id) * (tabW + TAB_GAP)}
+                      dragMax={(n - 1 - liveIds.indexOf(tab.id)) * (tabW + TAB_GAP)}
+                      closing={closing}
+                      entering={entering}
+                      selected={!closing && tab.id === active}
+                      tabStop={tab.id === tabStop}
+                      onActivate={() => {
+                        closeMenu()
+                        activateTab(tab.id)
+                      }}
+                      onMenu={() => openMenu(tab.id)}
+                      // × 与 ⌘W 同走关闭守卫 —— dirty 草稿标签先激活再弹确认
+                      // （守卫路径不动 store ⇒ 不触发关闭动效，「取消」后标签原样在场）。
+                      onClose={() => requestCloseTab(tab.id)}
+                    />
+                  ))}
+                </SortableContext>
+              </DndContext>
+            </div>
+          </div>
+        </div>
+        {/* 「新标签页」（⌘T 的鼠标入口）。滚动区按内容撑开，所以关标签时它随收缩一起左移。 */}
+        {showPlus && (
           <HoverTip asChild side="bottom" text={t('tabs.newTab')} shortcut="tabNew">
             <button
               type="button"
@@ -614,12 +663,12 @@ export function TabStrip(): React.ReactElement {
               className={`tstrip-plus ${FOCUS_RING}`}
               style={NO_DRAG}
               aria-label={t('tabs.newTab')}
-              onClick={openSearchTab}
+              onClick={() => openSearchTab()}
             >
               <PlusIcon size={14} strokeWidth={2} />
             </button>
           </HoverTip>
-        </div>
+        )}
       </div>
       <Popmenu
         open={menuOpen}
@@ -638,6 +687,9 @@ export function TabStrip(): React.ReactElement {
 interface ObjectTabProps {
   readonly tab: TabDescriptor
   readonly width: number
+  /** 拖动时最多往左、往右挪多远：不出第一格和最后一格，否则滚动区会被越拖越宽。 */
+  readonly dragMin: number
+  readonly dragMax: number
   readonly selected: boolean
   readonly closing: boolean
   readonly entering: boolean
@@ -650,6 +702,8 @@ interface ObjectTabProps {
 function ObjectTab({
   tab,
   width,
+  dragMin,
+  dragMax,
   selected,
   closing,
   entering,
@@ -683,8 +737,31 @@ function ObjectTab({
           : tab.title
   // 改动点（accent）与锁定点（琥珀）互斥，dirty 优先 —— dirty 必带 draft ⇒ 必 locked，
   // 两个点一起画只是噪音（dogfood 波3）。dirty 位直读快照原始字段，与关闭守卫同判据。
+  // 文件的草稿不在标签上，锁着就是有草稿。
   const dirty =
-    tab.kind === 'email' && (tab.draft as { dirty?: unknown } | undefined)?.dirty === true
+    tab.kind === 'file'
+      ? tab.locked
+      : tab.kind === 'email' && (tab.draft as { dirty?: unknown } | undefined)?.dirty === true
+  const pinned = tab.pinned === true
+  const pinButton = (
+    <HoverTip asChild side="bottom" text={t(pinned ? 'tabs.unpin' : 'tabs.pin')}>
+      <button
+        type="button"
+        className={`ttab-pin${pinned ? '' : ' ttab-pin-over'}`}
+        aria-label={t(pinned ? 'tabs.unpin' : 'tabs.pin')}
+        aria-pressed={pinned}
+        tabIndex={-1}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          useTabWorkspace.getState().updateTab(tab.id, { pinned: !pinned })
+        }}
+      >
+        <Pin size={12} fill={pinned ? 'currentColor' : 'none'} />
+      </button>
+    </HoverTip>
+  )
   return (
     <div
       ref={setNodeRef}
@@ -717,8 +794,11 @@ function ObjectTab({
       // authored CSS 的过渡照常）。Translate 不取 scale —— 标签等宽，scaleX 恒 1。
       style={{
         width,
-        ...NO_DRAG,
-        transform: CSS.Translate.toString(transform),
+        transform: CSS.Translate.toString(
+          isDragging && transform !== null
+            ? { ...transform, x: Math.max(dragMin, Math.min(dragMax, transform.x)) }
+            : transform
+        ),
         transition
       }}
       onClick={onActivate}
@@ -743,34 +823,14 @@ function ObjectTab({
       <span className="ttab-title" title={title}>
         {title}
       </span>
-      {tab.kind === 'email' ? (
-        <span
-          className={`ttab-retention${dirty ? ' is-dirty' : ''}${tab.pinned === true ? ' is-pinned' : ''}`}
-        >
-          {dirty && tab.pinned !== true && <span className="ttab-dirty" title={t('tabs.dirty')} />}
-          <HoverTip asChild side="bottom" text={t(tab.pinned === true ? 'tabs.unpin' : 'tabs.pin')}>
-            <button
-              type="button"
-              className="ttab-pin"
-              aria-label={t(tab.pinned === true ? 'tabs.unpin' : 'tabs.pin')}
-              aria-pressed={tab.pinned === true}
-              tabIndex={-1}
-              onPointerDown={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation()
-                useTabWorkspace.getState().updateTab(tab.id, { pinned: tab.pinned !== true })
-              }}
-            >
-              <Pin size={12} fill={tab.pinned === true ? 'currentColor' : 'none'} />
-            </button>
-          </HoverTip>
-        </span>
+      {canPin(tab.kind) && pinned ? (
+        pinButton
       ) : dirty ? (
         <span className="ttab-dirty" title={t('tabs.dirty')} />
       ) : tab.locked ? (
         <span className="ttab-lock" title={t('tabs.locked')} />
       ) : null}
+      {canPin(tab.kind) && !pinned && width >= PIN_ON_HOVER_MIN && pinButton}
       <HoverTip
         asChild
         side="bottom"
@@ -782,7 +842,6 @@ function ObjectTab({
           type="button"
           className="ttab-close"
           aria-label={t('tabs.close')}
-          style={NO_DRAG}
           tabIndex={-1}
           onClick={(e) => {
             e.stopPropagation()

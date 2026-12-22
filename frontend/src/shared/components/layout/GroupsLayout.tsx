@@ -1,6 +1,6 @@
 // /groups route shell — 群聊域（09-02 对话域拆分：原对话域二级栏「AI｜群聊」分段的群聊
 // 那一半升成一级域）。二级栏 = GroupChatWorkspace 自管的群清单列（registry 里 groups 域
-// 是 second:'page'），故本壳只负责列表数据、折叠态与主标签面包屑，三栏布局都在工作区里。
+// 是 second:'page'），故本壳只负责列表数据、折叠态与历史菜单里的群名，三栏布局都在工作区里。
 
 import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -42,8 +42,8 @@ export function GroupsLayout(): React.ReactElement {
     void qc.invalidateQueries({ queryKey: qk.chat.groupOriginSessions() })
   }
 
-  // 主标签第二段 = 当前群名。列表里查不到（刚建好还没 refetch 到 / 群已删）就传 null 走
-  // 单段，不猜一个可能是错的名字。
+  // 历史菜单里显示当前群名。列表里查不到（刚建好还没 refetch 到 / 群已删）就传 null，不猜一个
+  // 可能是错的名字。
   const activeRow =
     activeGroupId != null ? (groupsQ.data?.find((s) => s.id === activeGroupId) ?? null) : null
   useMainBreadcrumb(

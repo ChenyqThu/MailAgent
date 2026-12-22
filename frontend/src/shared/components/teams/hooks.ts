@@ -10,7 +10,7 @@ import {
 } from '@shared/api/teams'
 import { caps } from '@shared/lib/caps'
 import { qk } from '@shared/lib/queryKeys'
-import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { selectRouteTarget, useTabWorkspace } from '@shared/state/tab-workspace'
 
 /**
  * Pure Electron IPC status probe (ZERO network calls).
@@ -112,7 +112,7 @@ function subscribeVisibility(onChange: () => void): () => void {
 /** Tells the backend what the user is looking at, so new messages arrive faster on the Teams page. */
 export function useReportTeamsActivity(enabled: boolean): void {
   const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden)
-  const onTeamsPage = useTabWorkspace((s) => s.active === MAIN_SLOT && s.mainPage === 'teams')
+  const onTeamsPage = useTabWorkspace((s) => selectRouteTarget(s) === 'teams')
   const state: TeamsActivityState = !visible
     ? 'background'
     : onTeamsPage

@@ -224,14 +224,6 @@ describe('library-tree store', () => {
     expect(window.localStorage.getItem('mailagent.library.tree.v1')).toContain('my-docs')
   })
 
-  test('selectFolder 换文件夹会清掉选中的文件（内容区从预览切回网格）', () => {
-    useLibraryTree.getState().selectFile(42)
-    useLibraryTree.getState().selectFolder('my-docs/a')
-
-    expect(useLibraryTree.getState().selectedPath).toBe('my-docs/a')
-    expect(useLibraryTree.getState().selectedFileId).toBeNull()
-  })
-
   test('revealPath 展开到目标的每一层祖先并选中它', () => {
     useLibraryTree.getState().toggleExpanded('my-docs') // 先收起
     useLibraryTree.getState().revealPath('my-docs/a/b')

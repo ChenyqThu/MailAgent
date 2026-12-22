@@ -1,9 +1,12 @@
-// 标签工作区的状态单源（task 08-27-l4-tab-workspace P2 波1）。
+// 标签的状态单源。
 //
-// 右侧详情区从「单一对象槽」改成多标签：邮件、事项与 AI Chat 会话会开成对象标签（判据是
-// 「需不需要同时开两个来比对」），外加一个「新标签页」搜索单例（TabKind 词表注释）；页面型
-// 承载共用最左那个**主标签**单例槽 —— 所以主标签不在 `tabs` 数组里，它是独立的
-// `mainPage` + `mainBreadcrumb`。
+// 只有邮件、事项、AI 对话、资料库四个主菜单有标签（一个标签 = 一个打开的对象），各管各的：
+// 数量上限、淘汰、最近关闭、当前停在哪个标签，都只在本主菜单里算。「新标签页」（搜索）和内置
+// 浏览器全应用各只有一个，归打开它的那个主菜单（`home`），从别处再打开就挪过去 —— 这也是
+// 其他主菜单唯一可能出现标签的情形。
+//
+// `domain` = 现在在哪个主菜单；`selected` = 每个主菜单停在哪个标签上，没有记录 = 停在主菜单
+// 自己的页面（空详情区 / 文件夹 / 新对话）。
 //
 // 🔴 单挂载切换，不是多实例并存（design.md §一）：切标签只换 targetId，详情组件树
 // 只有一份。滚动位置 / 草稿快照 / 抽屉开合挂在标签描述符上，切回来由消费方恢复。
@@ -24,62 +27,73 @@ import { create } from 'zustand'
 // 只引类型：`import type` 编译期擦除，本模块运行时不依赖 registry（也就不拖 icon 桶）。
 import type { NavDomain } from '@shared/navigation/registry'
 
+// 形状换过一次（v1 是所有页面共用一条标签）。沿用同一个 key 原地覆盖：标签上挂着没发出去的
+// 草稿，换 key 就要先把两份同时放进 localStorage，草稿大时正好写不下。
 const KEY = 'mailagent.tabs.v1'
-/** 持久化 blob 的形状版本。对不上整份丢弃回默认（旧形状不做迁移 —— 标签集是可再生的
- *  工作状态，为它写迁移器不划算）。 */
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 
 // ── 词表 ────────────────────────────────────────────────────────────────────
 
-/** 会开成对象标签的内容种类。email / matter / chat 是对象（各归一个一级域）；`'search'` 是
- *  「新标签页」（⌘T / 标签条「+」）—— 单例（targetId 恒 `SEARCH_TARGET_ID`），承载在
- *  `/search` 路由上，不归任何域。它走标签的全部通用语义（LRU 可淘汰 / ⌘W 可关 /
- *  closedStack 可找回 / 持久化恢复），仅两处不同：标题恒定（渲染侧按 kind 取 i18n，
- *  不读快照）、**永不 locked**（没有草稿 / 抽屉工作现场，updateTab 丢弃锁定写入）。
+/** 标签的内容种类。`'search'`（「新标签页」）和 `'browser'` 是单例：targetId 恒为 0，标题由渲染侧
+ *  按种类取，永不 locked；其余的标签语义（淘汰 / 关闭 / 找回 / 重启恢复）和对象标签一样。
  *
- *  `'chat'`（09-02 对话域拆分）= 一个 AI Chat 会话，`targetId` 是 session id。还没发过第一条
- *  的新会话拿不到 session id，先用**递减负数**当临时 targetId（`nextTempChatId`），首发拿到
- *  真 id 后 `retargetTab` 换锚 —— 故 chat 是唯一 targetId 可能为负的种类，且负 id 标签不跨
- *  重启恢复（见 parseTab）。 */
-export type TabKind = 'email' | 'matter' | 'search' | 'chat' | 'browser'
+ *  `'chat'` 的 `targetId` 是 session id。还没发过第一条的新会话先用递减负数当临时 targetId
+ *  （`nextTempChatId`），首发拿到真 id 后 `retargetTab` 换锚。
+ *
+ *  `'file'` 的 `targetId` 是资料库文件 id；没有 id 的行（邮件附件的投影）不开标签。 */
+export type TabKind = 'email' | 'matter' | 'chat' | 'file' | 'search' | 'browser'
 
-export const TAB_KINDS: readonly TabKind[] = ['email', 'matter', 'search', 'chat', 'browser']
+export const TAB_KINDS: readonly TabKind[] = [
+  'email',
+  'matter',
+  'chat',
+  'file',
+  'search',
+  'browser'
+]
 
-/** 归属一级域的对象种类（= TabKind 减去无域的搜索/浏览器单例标签）。 */
-export type DomainTabKind = Exclude<TabKind, 'search' | 'browser'>
+export type SingletonTabKind = 'search' | 'browser'
 
-/** 搜索标签的固定 targetId（原型 `open('search', 0)` 同值）—— 单例判据就是现行的
- *  `kind + targetId` 去重，不另加特判。 */
-export const SEARCH_TARGET_ID = 0
+/** 固定归某个主菜单的种类（= TabKind 减去两个单例）。 */
+export type DomainTabKind = Exclude<TabKind, SingletonTabKind>
 
-/** 内置浏览器单例标签的固定 targetId。 */
-export const BROWSER_TARGET_ID = 0
+export function isSingletonKind(kind: TabKind): kind is SingletonTabKind {
+  return kind === 'search' || kind === 'browser'
+}
 
-/** 标签种类 → 一级域。
- *  🔴 与 registry 的 `NAV_OBJECT_DOMAINS` 是同一件事的两种写法（那边是域名，这边是
- *  内容种类，单复数都不同，编译期对不上）。`NAV_OBJECT_DOMAINS` 的元素类型是
- *  `NavDomain` 而非字面量元组，拿不到字面量做 Exclude —— 故一致性靠闸：
- *  tests/shared/tab-workspace.test.ts 断言本表的值集 ≡ NAV_OBJECT_DOMAINS。
- *  registry 里新增一个对象域而这里没跟，那条闸会红。 */
+/** 单例标签的固定 targetId；去重靠 kind + targetId，不另加特判。 */
+const SINGLETON_TARGET_ID = 0
+
+/** 标签种类归哪个主菜单。 */
 export const TAB_KIND_DOMAIN = {
   email: 'mail',
   matter: 'matters',
-  chat: 'chats'
+  chat: 'chats',
+  file: 'library'
 } as const satisfies Record<DomainTabKind, NavDomain>
 
-/** 对象域（会开标签的）。 */
-export type ObjectDomain = (typeof TAB_KIND_DOMAIN)[DomainTabKind]
+/** 有标签的主菜单。 */
+export type TabbedDomain = (typeof TAB_KIND_DOMAIN)[DomainTabKind]
 
-/** 主标签的页面型承载 = 全部域减去对象域。**类型从 NavDomain 派生**，不手写第二份并集。 */
-export type MainPage = Exclude<NavDomain, ObjectDomain>
+const DOMAIN_TAB_KIND = {
+  mail: 'email',
+  matters: 'matter',
+  chats: 'chat',
+  library: 'file'
+} as const satisfies Record<TabbedDomain, DomainTabKind>
 
-/** 运行时表（持久化校验 + 设置面要遍历时用）。
- *  🔴 `satisfies Record<MainPage, true>` 是这里的一致性闸本身：registry 加一个页面域
- *  而这里漏填 → 缺键，typecheck 当场红；填了个不存在的域 → 多键，同样红。 */
-const MAIN_PAGE_SET = {
+export function isTabbedDomain(domain: NavDomain): domain is TabbedDomain {
+  return Object.hasOwn(DOMAIN_TAB_KIND, domain)
+}
+
+/** 存档校验用。registry 加一个域而这里漏填，typecheck 当场红。 */
+const NAV_DOMAIN_SET = {
   today: true,
+  mail: true,
   calendar: true,
+  matters: true,
   contacts: true,
+  chats: true,
   groups: true,
   agents: true,
   reports: true,
@@ -87,22 +101,12 @@ const MAIN_PAGE_SET = {
   teams: true,
   ops: true,
   settings: true
-} satisfies Record<MainPage, true>
+} satisfies Record<NavDomain, true>
 
-export const MAIN_PAGES = Object.keys(MAIN_PAGE_SET) as readonly MainPage[]
-
-export const DEFAULT_MAIN_PAGE: MainPage = 'today'
-
-/** 激活槽的「主标签」取值。对象标签的 id 形如 `email:53675`，永远不会撞上它。 */
-export const MAIN_SLOT = 'main'
+const DEFAULT_DOMAIN: NavDomain = 'today'
 
 export type TabId = string
-/** 激活槽：`MAIN_SLOT` 或某个对象标签的 id（TS 会把这个并集折叠成 string，
- *  留着别名是为了让签名读得出意图）。 */
-export type ActiveSlot = typeof MAIN_SLOT | TabId
-
-// 09-02 对话域拆分：AI Chat 会话也进标签条，8 个位置要同时装下邮件 / 事项 / 会话三类，
-// 缺省抬到 10（设置页滑杆的 4-12 区间不动；调过滑杆的老库读存档值，不受影响）。
+/** 每个主菜单最多同时开几个标签。 */
 export const MAX_TABS_DEFAULT = 10
 export const MAX_TABS_MIN = 4
 export const MAX_TABS_MAX = 12
@@ -125,8 +129,10 @@ export interface TabDescriptor {
    *  判据单源在 tab-workspace-bridge::recomputeObjectTabLock。 */
   readonly locked: boolean
   /** 用户主动保留（Pin），与 composer / dirty 的 `locked` 保护相互独立。缺省 = 未保留：旧存档里的
-   *  邮件标签是老版本每点一封自动开的，不是用户选的。 */
+   *  邮件标签是老版本每点一封自动开的，不是用户选的。只有邮件和文件标签有。 */
   readonly pinned?: boolean
+  /** 只有两个单例标签有：归哪个主菜单。 */
+  readonly home?: NavDomain
   readonly draft?: DraftSnapshot
   readonly drawerOpen: boolean
   readonly scrollTop: number
@@ -141,11 +147,13 @@ export function tabId(kind: TabKind, targetId: number): TabId {
   return `${kind}:${targetId}`
 }
 
-/** 搜索标签的稳定 id（单例 ⇒ 恒等于这一个）。 */
-export const SEARCH_TAB_ID: TabId = tabId('search', SEARCH_TARGET_ID)
+/** 这个标签归哪个主菜单。 */
+export function tabDomain({ kind, home }: Pick<TabDescriptor, 'kind' | 'home'>): NavDomain {
+  return isSingletonKind(kind) ? (home ?? 'mail') : TAB_KIND_DOMAIN[kind]
+}
 
 /** 内置浏览器标签的稳定 id（单例 ⇒ 恒等于这一个）。 */
-export const BROWSER_TAB_ID: TabId = tabId('browser', BROWSER_TARGET_ID)
+export const BROWSER_TAB_ID: TabId = tabId('browser', SINGLETON_TARGET_ID)
 
 // ── 返回值契约 ──────────────────────────────────────────────────────────────
 
@@ -172,15 +180,19 @@ export type ReplaceTabResult =
   | OpenTabResult
   | { readonly outcome: 'replaced'; readonly id: TabId; readonly previousId: TabId }
 
-/** 最近关闭栈的条目（⌘⇧T 用）。只记身份与标题快照 —— 草稿 / 滚动位置随标签一起没了，
- *  恢复的是「那个对象」，不是「那次会话现场」。 */
+/** 最近关闭栈的条目（⌘⇧T 用）。记身份与标题快照，滚动位置这类现场随标签一起没了。 */
 export interface ClosedTab {
   readonly kind: TabKind
   readonly targetId: number
   readonly title: string
+  /** AI 对话里没发出去的字。它只存在标签上，关掉时不带走就找不回来了；邮件草稿关之前已经存进草稿箱，
+   *  文件草稿按文件另存。 */
+  readonly draft?: DraftSnapshot
+  /** 从哪个主菜单关掉的。 */
+  readonly domain: NavDomain
 }
 
-/** 最近关闭栈的深度。不持久化（重启后 ⌘⇧T 从空开始）—— 跨会话「恢复上次关掉的东西」
+/** 最近关闭栈的深度，每个主菜单各算各的。不持久化（重启后 ⌘⇧T 从空开始）—— 跨会话「恢复上次关掉的东西」
  *  本来就由标签集自身的持久化承担。 */
 export const CLOSED_STACK_CAP = 10
 
@@ -193,28 +205,41 @@ export type TabPatch = Partial<
 >
 
 export interface TabWorkspaceState {
+  /** 所有主菜单的标签放在一起；同一主菜单内的先后就是标签条上的顺序。 */
   readonly tabs: readonly TabDescriptor[]
-  readonly active: ActiveSlot
-  readonly mainPage: MainPage
-  /** 主标签面包屑的第二段（由当前承载页自己 set）。null = 单段，不显分隔符。 */
-  readonly mainBreadcrumb: string | null
+  readonly domain: NavDomain
+  readonly selected: Readonly<Partial<Record<NavDomain, TabId>>>
+  /** 每个主菜单的标签上限。 */
   readonly maxTabs: number
   readonly emailOpenInNewTab: boolean
-  /** 最近关闭栈，**末尾 = 最近关掉的**。不持久化。关闭与 LRU 自动淘汰都进栈
-   *  （被挤掉的也能 ⌘⇧T 找回），原位变身不进（见 replaceActiveTab）。 */
+  /** 最近关闭栈，**末尾 = 最近关掉的**。不持久化。关闭与自动淘汰都进栈（被挤掉的也能 ⌘⇧T
+   *  找回），原位变身不进（见 replaceActiveTab）。 */
   readonly closedStack: readonly ClosedTab[]
 
-  /** 开 / 激活一个对象标签。`title` 省略或空串时不覆盖已有标题（deeplink 这类
-   *  拿不到标题的入口先开着，详情加载完再 `updateTab` 补）。 */
-  browseEmail(targetId: number, title?: string): ReplaceTabResult
+  /** 切到某个主菜单，停在它上次停的那个标签上。 */
+  enterDomain(domain: NavDomain): void
+  /** 切到某个主菜单，停在它自己的页面上（没有标签高亮）。 */
+  showDomainHome(domain: NavDomain): void
+  /** 某个主菜单不再停在任何标签上；不切主菜单，标签都留着。 */
+  deselect(domain: NavDomain): void
+  /** 某个主菜单改停在这个标签上；不切主菜单。 */
+  selectInDomain(id: TabId): void
+  /** 「浏览」：换掉最近用过的、没保留也没锁定的那个标签，没有才新开。 */
+  browseTab(kind: 'email' | 'file', targetId: number, title?: string): ReplaceTabResult
   setEmailOpenInNewTab(value: boolean): void
-  /** `pin` 只对邮件标签有意义：默认 true（显式打开 = 保留）；「每封新开」偏好的点击传 false，
+  /** 开 / 激活一个对象标签，并切到它的主菜单。`title` 省略或空串时不覆盖已有标题（deeplink 这类
+   *  拿不到标题的入口先开着，详情加载完再 `updateTab` 补）。
+   *  `pin` 只对邮件和文件标签有意义：默认 true（显式打开 = 保留）；「每封新开」偏好的点击传 false，
    *  开出来的标签可被浏览复用与 LRU 淘汰。 */
-  openTab(kind: TabKind, targetId: number, title?: string, pin?: boolean): OpenTabResult
-  /** J/K 导航、归档后续选 —— 在**当前激活的对象标签里原位换目标**，不是每按一次开一个
+  openTab(kind: DomainTabKind, targetId: number, title?: string, pin?: boolean): OpenTabResult
+  /** 打开搜索页或内置浏览器。缺省归现在所在的主菜单；已经开在别处就挪过来。 */
+  openSingleton(kind: SingletonTabKind, title: string, home?: NavDomain): OpenTabResult
+  /** 在后台留一个标签：不切主菜单；那个主菜单没停在任何标签上时停到它上面。 */
+  keepTab(kind: DomainTabKind, targetId: number, title?: string): OpenTabResult
+  /** 事项的上一条 / 下一条 —— 在**当前激活的对象标签里原位换目标**，不是每按一次开一个
    *  （连按十次 J 开十个标签会把 LRU 打爆）。三条分支：
    *  - 目标已经开在**别的**标签里 → 只激活它，当前标签原样保留（不关不改）；
-   *  - 当前激活的是主标签、当前标签已锁定、**或当前标签绑着一段对话**（chatSessionId 非空）
+   *  - 当前停的不是同类标签、当前标签已锁定、**或当前标签绑着一段对话**（chatSessionId 非空）
    *    → 退回 openTab 语义（开新的）。
    *    🔴 锁定态不原位变身：锁定的含义就是「这里有没完成的工作」，变身会把草稿快照
    *    与抽屉状态一起抹掉 —— 连自动淘汰都不许碰的东西，J 一下更不该碰。
@@ -224,8 +249,9 @@ export interface TabWorkspaceState {
    *    draft / scrollTop / drawerOpen / locked 一律回默认（新目标没写过任何东西）。
    *  变身掉的旧目标**不进最近关闭栈** —— 否则翻十封邮件就把 ⌘⇧T 的队列灌满，
    *  而「回到上一封」本来就是 K 的事。 */
-  replaceActiveTab(kind: TabKind, targetId: number, title?: string): ReplaceTabResult
-  /** ⌘⇧T：弹出最近关掉的那个重开（走 openTab 全套语义，含去重与 LRU）。栈空返回 null。
+  replaceActiveTab(kind: DomainTabKind, targetId: number, title?: string): ReplaceTabResult
+  /** ⌘⇧T：重开本主菜单最近关掉的那个；人在没有标签的主菜单里时，重开全局最近的一个并切过去。
+   *  走 openTab 全套语义，含去重与 LRU。没有可重开的返回 null。
    *  开不成（满且全锁定）时条目**留在栈里**，等用户腾出位置再按一次。 */
   reopenLastClosed(): OpenTabResult | null
   /** draft replace 语义（task 08-20）：保存成功后服务端删旧行、建镜像新行 —— 标签跟着
@@ -234,19 +260,20 @@ export interface TabWorkspaceState {
    *  只换 id 与 targetId（TabPatch 有意排除 targetId，换锚走这个独立动作）。
    *  新 targetId 已有同类标签时合并：保留带着会话现场的这一个，移除重复者 ——
    *  重复者**不进最近关闭栈**（合并不是用户关闭，⌘⇧T 捞回一个重复标签毫无意义）。
-   *  激活槽指向两者任一时改指合并后的标签（激活态连续，lastActiveAt 不刷新）。 */
-  retargetTab(kind: TabKind, oldTargetId: number, newTargetId: number): void
-  closeTab(id: TabId): void
-  /** 拖拽排序（P5）：把标签移到 `toIndex`（clamp 到 0..length-1）。**不刷新
-   *  lastActiveAt**（重排不是激活，不该动 LRU 淘汰顺位），激活槽也不变。
+   *  停在两者任一上时改停到合并后的标签（激活态连续，lastActiveAt 不刷新）。 */
+  retargetTab(kind: DomainTabKind, oldTargetId: number, newTargetId: number): void
+  /** 停在它上面时由本主菜单里最近用过的接管；一个都不剩就停在主菜单自己的页面。
+   *  `reopenable: false` = 那个对象已经不在了，⌘⇧T 不再重开它。 */
+  closeTab(id: TabId, options?: { reopenable?: boolean }): void
+  /** 对话已经没有标签了（关掉了，或标签满了没留成）：没发出去的字记到最近关闭的那一项上。 */
+  stashClosedDraft(kind: 'chat', targetId: number, title: string, draft: DraftSnapshot): void
+  /** 拖拽排序：把标签移到本主菜单标签里的第 `toIndex` 个（clamp 到 0..length-1）。**不刷新
+   *  lastActiveAt**（重排不是激活，不该动 LRU 淘汰顺位），停在哪个标签也不变。
    *  未知 id / 非有限 index / 落位与原位相同 → no-op（连持久化都不写）。
    *  顺序随既有持久化落盘（hydrate 按存档序恢复 ⇒ 重排跨重启白送）。 */
   reorderTab(id: TabId, toIndex: number): void
+  /** 切到这个标签，连同它的主菜单。已经停在它上面时也刷新 lastActiveAt。 */
   activateTab(id: TabId): void
-  activateMain(): void
-  /** 切主标签承载（隐含激活主标签）。切到**别的**页面时清掉面包屑第二段。 */
-  setMainPage(page: MainPage): void
-  setMainBreadcrumb(text: string | null): void
   /** draft / scrollTop / drawerOpen / locked / title 的收敛写入口。
    *  🔴 每次调用都会写一次 localStorage —— scrollTop 这类高频量请消费方自己节流
    *  （建议切走 / 卸载时写一次，别挂在每个 scroll 事件上）。 */
@@ -271,7 +298,7 @@ function nextStamp(): number {
 
 type PersistedSlice = Pick<
   TabWorkspaceState,
-  'tabs' | 'active' | 'mainPage' | 'maxTabs' | 'emailOpenInNewTab'
+  'tabs' | 'domain' | 'selected' | 'maxTabs' | 'emailOpenInNewTab'
 >
 
 function clampMaxTabs(raw: unknown): number | null {
@@ -283,8 +310,18 @@ function isTabKind(v: unknown): v is TabKind {
   return typeof v === 'string' && TAB_KINDS.includes(v as TabKind)
 }
 
-function isMainPage(v: unknown): v is MainPage {
-  return typeof v === 'string' && Object.hasOwn(MAIN_PAGE_SET, v)
+function isNavDomain(v: unknown): v is NavDomain {
+  return typeof v === 'string' && Object.hasOwn(NAV_DOMAIN_SET, v)
+}
+
+/** AI 对话里写了没发出去的字（形状见 active-chat::saveChatTabDraft）。 */
+export function hasUnsentText(draft: DraftSnapshot | undefined): boolean {
+  return typeof draft?.text === 'string' && draft.text.trim() !== ''
+}
+
+/** 能「保留」的标签。事项和 AI 对话点一个开一个，不需要。 */
+export function canPin(kind: TabKind): kind is 'email' | 'file' {
+  return kind === 'email' || kind === 'file'
 }
 
 function parseTab(raw: unknown): TabDescriptor | null {
@@ -294,11 +331,7 @@ function parseTab(raw: unknown): TabDescriptor | null {
   const targetId = rec.targetId
   if (typeof targetId !== 'number' || !Number.isInteger(targetId)) return null
   // 搜索与浏览器标签是单例：targetId 只有固定值 0，存档被手改出第二个也不放进来。
-  if (rec.kind === 'search' && targetId !== SEARCH_TARGET_ID) return null
-  if (rec.kind === 'browser' && targetId !== BROWSER_TARGET_ID) return null
-  // 临时负 id 的 chat 标签 = 还没发过第一条的空会话，服务端没有它的行 —— 跨重启恢复出来
-  // 只会是一个永远加载不出内容的死标签，直接丢弃。发过一条的（真 session id，恒正）照常恢复。
-  if (rec.kind === 'chat' && targetId <= 0) return null
+  if (isSingletonKind(rec.kind) && targetId !== SINGLETON_TARGET_ID) return null
   const lastActiveAt =
     typeof rec.lastActiveAt === 'number' && Number.isFinite(rec.lastActiveAt) ? rec.lastActiveAt : 0
   const scrollTop =
@@ -307,6 +340,8 @@ function parseTab(raw: unknown): TabDescriptor | null {
     rec.draft !== null && typeof rec.draft === 'object' && !Array.isArray(rec.draft)
       ? (rec.draft as DraftSnapshot)
       : undefined
+  // 临时负 id 的 chat 标签 = 还没发过第一条的会话，服务端没有它的行：写了字的留着，空的丢掉。
+  if (rec.kind === 'chat' && targetId <= 0 && !hasUnsentText(draft)) return null
   // 会话 id 恒正（负数只是 chat 标签首发前的临时锚，不会被绑到别的标签上）。
   const chatSessionId =
     typeof rec.chatSessionId === 'number' &&
@@ -322,10 +357,11 @@ function parseTab(raw: unknown): TabDescriptor | null {
     title: typeof rec.title === 'string' ? rec.title : '',
     lastActiveAt,
     // 搜索/浏览器单例标签永不 locked —— 存档里被写进 true 也在这里放平。
-    locked: rec.locked === true && rec.kind !== 'search' && rec.kind !== 'browser',
-    pinned: rec.kind === 'email' && rec.pinned === true,
+    locked: rec.locked === true && !isSingletonKind(rec.kind),
+    pinned: canPin(rec.kind) && rec.pinned === true,
     drawerOpen: rec.drawerOpen === true,
     scrollTop,
+    ...(isSingletonKind(rec.kind) ? { home: isNavDomain(rec.home) ? rec.home : 'mail' } : {}),
     ...(draft === undefined ? {} : { draft }),
     ...(chatSessionId === undefined ? {} : { chatSessionId })
   }
@@ -334,11 +370,74 @@ function parseTab(raw: unknown): TabDescriptor | null {
 function defaults(): PersistedSlice {
   return {
     tabs: [],
-    active: MAIN_SLOT,
-    mainPage: DEFAULT_MAIN_PAGE,
+    domain: DEFAULT_DOMAIN,
+    selected: {},
     maxTabs: MAX_TABS_DEFAULT,
     emailOpenInNewTab: false
   }
+}
+
+/** 逐条收下能用的，坏的只丢它自己。同一个对象出现两次时并成一条，草稿在哪条上都留住。 */
+function parseTabs(raw: unknown): TabDescriptor[] {
+  const byId = new Map<TabId, TabDescriptor>()
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const tab = parseTab(item)
+    if (tab === null) continue
+    const kept = byId.get(tab.id)
+    if (kept === undefined) byId.set(tab.id, tab)
+    else if (
+      tab.draft !== undefined &&
+      (kept.draft === undefined || tab.lastActiveAt > kept.lastActiveAt)
+    ) {
+      byId.set(tab.id, { ...kept, draft: tab.draft, locked: kept.locked || tab.locked })
+    }
+  }
+  return [...byId.values()]
+}
+
+/** 硬上限兜底：防被手改或被别的版本写进来的存档。挂着草稿的一个都不丢，其余留最近用过的；
+ *  顺序仍按存档里的排列。 */
+function capTabs(tabs: readonly TabDescriptor[]): TabDescriptor[] {
+  const rank = (tab: TabDescriptor): number => (tab.draft === undefined ? 1 : 0)
+  const keep = new Set<TabId>()
+  for (const domain of new Set(tabs.map(tabDomain))) {
+    tabs
+      .filter((t) => tabDomain(t) === domain)
+      .sort((a, b) => rank(a) - rank(b) || b.lastActiveAt - a.lastActiveAt)
+      .forEach((t, i) => {
+        if (i < MAX_TABS_MAX || t.draft !== undefined) keep.add(t.id)
+      })
+  }
+  return tabs.filter((t) => keep.has(t.id))
+}
+
+/** 停在哪：现行形状照读；旧形状（一个 `active`，不在标签上时是 `mainPage`）按标签归属分到各主菜单，
+ *  没有停在上面的主菜单取最近用过的那个。 */
+function parsePlace(
+  blob: Record<string, unknown>,
+  tabs: readonly TabDescriptor[]
+): Pick<PersistedSlice, 'domain' | 'selected'> {
+  const selected: Partial<Record<NavDomain, TabId>> = {}
+  if (isNavDomain(blob.domain)) {
+    const raw = blob.selected
+    if (raw !== null && typeof raw === 'object') {
+      for (const tab of tabs) {
+        const domain = tabDomain(tab)
+        if ((raw as Record<string, unknown>)[domain] === tab.id) selected[domain] = tab.id
+      }
+    }
+    return { domain: blob.domain, selected }
+  }
+  const active = tabs.find((t) => t.id === blob.active)
+  for (const kind of Object.keys(TAB_KIND_DOMAIN) as DomainTabKind[]) {
+    const recent = mostRecent(tabs.filter((t) => t.kind === kind))
+    if (recent !== null) selected[TAB_KIND_DOMAIN[kind]] = recent.id
+  }
+  if (active === undefined) {
+    return { domain: isNavDomain(blob.mainPage) ? blob.mainPage : DEFAULT_DOMAIN, selected }
+  }
+  selected[tabDomain(active)] = active.id
+  return { domain: tabDomain(active), selected }
 }
 
 function hydrate(): PersistedSlice {
@@ -354,42 +453,14 @@ function hydrate(): PersistedSlice {
   }
   if (parsed === null || typeof parsed !== 'object') return defaults()
   const blob = parsed as Record<string, unknown>
-  if (blob.v !== SCHEMA_VERSION) return defaults()
 
-  const seen = new Set<TabId>()
-  const parsedTabs: TabDescriptor[] = []
-  if (Array.isArray(blob.tabs)) {
-    for (const item of blob.tabs) {
-      const tab = parseTab(item)
-      if (tab === null || seen.has(tab.id)) continue
-      seen.add(tab.id)
-      parsedTabs.push(tab)
-    }
-  }
-  // 硬上限兜底：正常路径下 openTab 不会让长度超过 maxTabs(≤12)，这一刀防的是被手改
-  // 或被别的版本写进来的存档（几十个标签会让标签条彻底不可用）。留最近用过的那些，
-  // 顺序仍按存档里的排列（标签条的位置不该因为一次兜底就被重排）。
-  let tabs = parsedTabs
-  if (parsedTabs.length > MAX_TABS_MAX) {
-    const keep = new Set(
-      [...parsedTabs]
-        .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-        .slice(0, MAX_TABS_MAX)
-        .map((t) => t.id)
-    )
-    tabs = parsedTabs.filter((t) => keep.has(t.id))
-  }
+  const tabs = capTabs(parseTabs(blob.tabs))
 
   for (const tab of tabs) if (tab.lastActiveAt > lastStamp) lastStamp = tab.lastActiveAt
 
   return {
     tabs,
-    active:
-      typeof blob.active === 'string' &&
-      (blob.active === MAIN_SLOT || tabs.some((t) => t.id === blob.active))
-        ? blob.active
-        : MAIN_SLOT,
-    mainPage: isMainPage(blob.mainPage) ? blob.mainPage : DEFAULT_MAIN_PAGE,
+    ...parsePlace(blob, tabs),
     emailOpenInNewTab: blob.emailOpenInNewTab === true,
     maxTabs: clampMaxTabs(blob.maxTabs) ?? MAX_TABS_DEFAULT
   }
@@ -403,8 +474,8 @@ function write(slice: PersistedSlice): void {
       JSON.stringify({
         v: SCHEMA_VERSION,
         tabs: slice.tabs,
-        active: slice.active,
-        mainPage: slice.mainPage,
+        domain: slice.domain,
+        selected: slice.selected,
         maxTabs: slice.maxTabs,
         emailOpenInNewTab: slice.emailOpenInNewTab
       })
@@ -417,7 +488,10 @@ function write(slice: PersistedSlice): void {
 // ── 纯逻辑（可单独测，也让 store 方法读起来是一句话）──────────────────────────
 
 /** 淘汰候选：**非激活、非锁定、未保留（Pin）**里 `lastActiveAt` 最小的那个。没有候选返回 null。 */
-function pickEvictable(tabs: readonly TabDescriptor[], active: ActiveSlot): TabDescriptor | null {
+function pickEvictable(
+  tabs: readonly TabDescriptor[],
+  active: TabId | undefined
+): TabDescriptor | null {
   let victim: TabDescriptor | null = null
   for (const tab of tabs) {
     if (tab.id === active || tab.locked || tab.pinned === true) continue
@@ -426,11 +500,60 @@ function pickEvictable(tabs: readonly TabDescriptor[], active: ActiveSlot): TabD
   return victim
 }
 
-/** 入栈：同一个对象只留一条（关掉两次不该让 ⌘⇧T 在原地按两下），压顶后截到 cap。 */
-function pushClosed(stack: readonly ClosedTab[], tab: TabDescriptor): readonly ClosedTab[] {
+/** 入栈：同一个对象只留一条（关掉两次不该让 ⌘⇧T 在原地按两下），每个主菜单各截到 cap。 */
+function pushClosed(
+  stack: readonly ClosedTab[],
+  tab: Pick<TabDescriptor, 'kind' | 'targetId' | 'title' | 'home' | 'draft'>
+): readonly ClosedTab[] {
+  const domain = tabDomain(tab)
+  const { kind, targetId, title, draft } = tab
+  const entry: ClosedTab = {
+    kind,
+    targetId,
+    title,
+    domain,
+    ...(kind === 'chat' && hasUnsentText(draft) ? { draft } : {})
+  }
   const rest = stack.filter((e) => !(e.kind === tab.kind && e.targetId === tab.targetId))
-  const next = [...rest, { kind: tab.kind, targetId: tab.targetId, title: tab.title }]
-  return next.length > CLOSED_STACK_CAP ? next.slice(next.length - CLOSED_STACK_CAP) : next
+  const mine = rest.filter((e) => e.domain === domain)
+  return [...(mine.length < CLOSED_STACK_CAP ? rest : rest.filter((e) => e !== mine[0])), entry]
+}
+
+type Selected = TabWorkspaceState['selected']
+
+function withoutSelected(selected: Selected, domain: NavDomain): Selected {
+  const next = { ...selected }
+  delete next[domain]
+  return next
+}
+
+/** 停到某个主菜单自己的页面上。没有标签的主菜单不留看不见的标签：它那个单例随之收掉。 */
+function clearSelection(
+  state: Pick<TabWorkspaceState, 'tabs' | 'selected'>,
+  domain: NavDomain
+): Pick<TabWorkspaceState, 'tabs' | 'selected'> {
+  return {
+    tabs: isTabbedDomain(domain) ? state.tabs : state.tabs.filter((t) => tabDomain(t) !== domain),
+    selected: withoutSelected(state.selected, domain)
+  }
+}
+
+/** 从某个主菜单拿走一个标签；正停在它上面时由最近用过的接管。 */
+function takeOut(
+  state: Pick<TabWorkspaceState, 'tabs' | 'selected'>,
+  tab: TabDescriptor
+): Pick<TabWorkspaceState, 'tabs' | 'selected'> {
+  const domain = tabDomain(tab)
+  const tabs = state.tabs.filter((t) => t.id !== tab.id)
+  if (state.selected[domain] !== tab.id) return { tabs, selected: state.selected }
+  const heir = mostRecent(tabs.filter((t) => tabDomain(t) === domain))
+  if (heir === null) return { tabs, selected: withoutSelected(state.selected, domain) }
+  // 接管者当场成为被看的那个。
+  const stamp = nextStamp()
+  return {
+    tabs: tabs.map((t) => (t.id === heir.id ? { ...t, lastActiveAt: stamp } : t)),
+    selected: { ...state.selected, [domain]: heir.id }
+  }
 }
 
 function mostRecent(tabs: readonly TabDescriptor[]): TabDescriptor | null {
@@ -449,155 +572,200 @@ export const useTabWorkspace = create<TabWorkspaceState>((set, get) => {
     write(get())
   }
 
+  /** 开标签的公共部分。`go` = 停到它上面并切过去；否则只留在后台（见 keepTab）。 */
+  const open = (
+    seed: Pick<TabDescriptor, 'kind' | 'targetId' | 'home'>,
+    title: string | undefined,
+    { pin, go }: { pin: boolean; go: boolean }
+  ): OpenTabResult => {
+    const state = get()
+    const { kind, targetId } = seed
+    const id = tabId(kind, targetId)
+    const domain = tabDomain(seed)
+    const stamp = nextStamp()
+    const place = (selected: Selected): Pick<TabWorkspaceState, 'domain' | 'selected'> => ({
+      domain: go ? domain : state.domain,
+      selected: go || selected[domain] === undefined ? { ...selected, [domain]: id } : selected
+    })
+
+    const existing = state.tabs.find((t) => t.id === id)
+    if (existing !== undefined && tabDomain(existing) === domain) {
+      commit({
+        tabs: state.tabs.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                lastActiveAt: stamp,
+                ...(canPin(kind) && pin ? { pinned: true } : {}),
+                title: title !== undefined && title !== '' ? title : t.title
+              }
+            : t
+        ),
+        ...place(state.selected)
+      })
+      return { outcome: 'activated', id }
+    }
+
+    // 先在副本上算，成功了才 commit —— 「淘汰几个之后发现还是开不了」时不能把
+    // 已经算出来的淘汰落地（那会变成「什么也没开，还关了几个」）。
+    const base = existing === undefined ? state : takeOut(state, existing)
+    let group = base.tabs.filter((t) => tabDomain(t) === domain)
+    const victims: TabDescriptor[] = []
+    while (group.length >= state.maxTabs) {
+      const victim = pickEvictable(group, base.selected[domain])
+      if (victim === null) return { outcome: 'rejected', reason: 'all-locked' }
+      victims.push(victim)
+      group = group.filter((t) => t.id !== victim.id)
+    }
+
+    // 关掉时带走的字，不管从哪里重新打开都放回去。
+    const draft = state.closedStack.find((e) => e.kind === kind && e.targetId === targetId)?.draft
+    const tab: TabDescriptor = {
+      ...seed,
+      id,
+      title: title ?? '',
+      lastActiveAt: stamp,
+      locked: draft !== undefined,
+      pinned: canPin(kind) && pin,
+      drawerOpen: false,
+      scrollTop: 0,
+      ...(draft === undefined ? {} : { draft })
+    }
+    // 被挤掉的也进最近关闭栈 —— 用户没主动关它，⌘⇧T 得能捞回来。
+    let closedStack = state.closedStack
+    for (const victim of victims) closedStack = pushClosed(closedStack, victim)
+    commit({
+      tabs: [...base.tabs.filter((t) => !victims.includes(t)), tab],
+      ...place(base.selected),
+      closedStack
+    })
+    return {
+      outcome: 'opened',
+      id,
+      evicted: victims.map((v) => ({ id: v.id, title: v.title }))
+    }
+  }
+
+  /** 把 `from` 原位换成新目标，标签条位置不变，并停到它上面。 */
+  const swap = (
+    from: TabDescriptor,
+    kind: DomainTabKind,
+    targetId: number,
+    title: string | undefined
+  ): ReplaceTabResult => {
+    const state = get()
+    const id = tabId(kind, targetId)
+    const domain = TAB_KIND_DOMAIN[kind]
+    const next: TabDescriptor = {
+      id,
+      kind,
+      targetId,
+      title: title ?? '',
+      lastActiveAt: nextStamp(),
+      locked: false,
+      pinned: false,
+      drawerOpen: false,
+      scrollTop: 0
+    }
+    commit({
+      tabs: state.tabs.map((t) => (t.id === from.id ? next : t)),
+      domain,
+      selected: { ...state.selected, [domain]: id }
+    })
+    return { outcome: 'replaced', id, previousId: from.id }
+  }
+
   return {
     ...hydrate(),
-    mainBreadcrumb: null,
     closedStack: [],
+
+    enterDomain(domain) {
+      if (get().domain !== domain) commit({ domain })
+    },
+
+    showDomainHome(domain) {
+      const state = get()
+      if (state.domain === domain && state.selected[domain] === undefined) return
+      commit({ domain, ...clearSelection(state, domain) })
+    },
+
+    deselect(domain) {
+      const state = get()
+      if (state.selected[domain] !== undefined) commit(clearSelection(state, domain))
+    },
+
+    selectInDomain(id) {
+      const state = get()
+      const tab = state.tabs.find((t) => t.id === id)
+      if (tab === undefined || state.selected[tabDomain(tab)] === id) return
+      const stamp = nextStamp()
+      commit({
+        tabs: state.tabs.map((t) => (t.id === id ? { ...t, lastActiveAt: stamp } : t)),
+        selected: { ...state.selected, [tabDomain(tab)]: id }
+      })
+    },
 
     setEmailOpenInNewTab(value) {
       commit({ emailOpenInNewTab: value })
     },
 
-    browseEmail(targetId, title) {
+    browseTab(kind, targetId, title) {
       const state = get()
-      const id = tabId('email', targetId)
-      if (state.tabs.some((tab) => tab.id === id)) {
-        state.activateTab(id)
-        if (title) state.updateTab(id, { title })
-        return { outcome: 'activated', id }
-      }
-      // Prefer the current reusable tab, then the most recently used reusable slot.
+      const id = tabId(kind, targetId)
+      if (state.tabs.some((tab) => tab.id === id))
+        return state.openTab(kind, targetId, title, false)
       const candidate = mostRecent(
         state.tabs.filter(
           (tab) =>
-            tab.kind === 'email' &&
+            tab.kind === kind &&
             tab.pinned !== true &&
             !tab.locked &&
             tab.chatSessionId === undefined
         )
       )
-      if (candidate) {
-        const replacement: TabDescriptor = {
-          id,
-          kind: 'email',
-          targetId,
-          title: title ?? '',
-          lastActiveAt: nextStamp(),
-          pinned: false,
-          locked: false,
-          drawerOpen: false,
-          scrollTop: 0
-        }
-        commit({
-          tabs: state.tabs.map((tab) => (tab.id === candidate.id ? replacement : tab)),
-          active: id
-        })
-        return { outcome: 'replaced', id, previousId: candidate.id }
-      }
-      return state.openTab('email', targetId, title, false)
+      return candidate === null
+        ? state.openTab(kind, targetId, title, false)
+        : swap(candidate, kind, targetId, title)
     },
 
-    openTab(kind, targetId, title, pin = true) {
-      const state = get()
-      const id = tabId(kind, targetId)
-      const stamp = nextStamp()
+    openTab: (kind, targetId, title, pin = true) =>
+      open({ kind, targetId }, title, { pin, go: true }),
 
-      if (state.tabs.some((t) => t.id === id)) {
-        commit({
-          tabs: state.tabs.map((t) =>
-            t.id === id
-              ? {
-                  ...t,
-                  lastActiveAt: stamp,
-                  ...(kind === 'email' && pin ? { pinned: true } : {}),
-                  title: title !== undefined && title !== '' ? title : t.title
-                }
-              : t
-          ),
-          active: id
-        })
-        return { outcome: 'activated', id }
-      }
+    openSingleton: (kind, title, home = get().domain) =>
+      open({ kind, targetId: SINGLETON_TARGET_ID, home }, title, { pin: false, go: true }),
 
-      // 先在副本上算，成功了才 commit —— 「淘汰几个之后发现还是开不了」时不能把
-      // 已经算出来的淘汰落地（那会变成「什么也没开，还关了几个」）。
-      let next = state.tabs
-      const victims: TabDescriptor[] = []
-      while (next.length >= state.maxTabs) {
-        const victim = pickEvictable(next, state.active)
-        if (victim === null) break
-        victims.push(victim)
-        next = next.filter((t) => t.id !== victim.id)
-      }
-      if (next.length >= state.maxTabs) return { outcome: 'rejected', reason: 'all-locked' }
-
-      const tab: TabDescriptor = {
-        id,
-        kind,
-        targetId,
-        title: title ?? '',
-        lastActiveAt: stamp,
-        locked: false,
-        pinned: kind === 'email' && pin,
-        drawerOpen: false,
-        scrollTop: 0
-      }
-      // 被挤掉的也进最近关闭栈 —— 用户没主动关它，⌘⇧T 得能捞回来。
-      let closedStack = state.closedStack
-      for (const victim of victims) closedStack = pushClosed(closedStack, victim)
-      commit({ tabs: [...next, tab], active: id, closedStack })
-      return {
-        outcome: 'opened',
-        id,
-        evicted: victims.map((v) => ({ id: v.id, title: v.title }))
-      }
-    },
+    keepTab: (kind, targetId, title) => open({ kind, targetId }, title, { pin: false, go: false }),
 
     replaceActiveTab(kind, targetId, title) {
-      if (kind === 'email') return get().browseEmail(targetId, title)
+      if (canPin(kind)) return get().browseTab(kind, targetId, title)
       const state = get()
       const current = selectActiveTab(state)
-      const id = tabId(kind, targetId)
-      // 主标签激活 / 当前标签锁定 / 当前标签绑着一段对话 / 目标已经开在别处 —— 四种都退回
+      // 停的不是同类标签 / 当前标签锁定 / 当前标签绑着一段对话 / 目标已经开在别处 —— 四种都退回
       // openTab：它已经把「去重只激活」「满了先淘汰」「全锁定就拒绝」都算全了。
       //
       // 🔴 「绑着对话」这条只挡原位变身，不进 locked（locked 是「关掉就没了的未保存现场」，
       // 聊天在服务端留着，不是）。挡 replace 比挡 LRU 更要紧：LRU 淘汰的是**别的**标签、
       // 且被挤掉的进最近关闭栈（⌘⇧T 捞得回），而原位变身吃掉的是**当前这个**、还
-      // 有意不 pushClosed（下方 commit）—— 在抽屉里聊完这封再顺手按一下 J，那段对话的
-      // 落脚标签当场没了且撤不回。
+      // 有意不 pushClosed —— 在抽屉里聊完这条再顺手换一条，那段对话的落脚标签当场没了且撤不回。
       if (
         current === null ||
+        current.kind !== kind ||
         current.locked ||
         current.chatSessionId !== undefined ||
-        state.tabs.some((t) => t.id === id)
+        state.tabs.some((t) => t.id === tabId(kind, targetId))
       ) {
-        return get().openTab(kind, targetId, title)
+        return state.openTab(kind, targetId, title)
       }
-      const stamp = nextStamp()
-      const replaced: TabDescriptor = {
-        id,
-        kind,
-        targetId,
-        title: title ?? '',
-        lastActiveAt: stamp,
-        locked: false,
-        pinned: false,
-        drawerOpen: false,
-        scrollTop: 0
-      }
-      commit({
-        tabs: state.tabs.map((t) => (t.id === current.id ? replaced : t)),
-        active: id
-      })
-      return { outcome: 'replaced', id, previousId: current.id }
+      return swap(current, kind, targetId, title)
     },
 
     reopenLastClosed() {
-      const stack = get().closedStack
-      const entry = stack[stack.length - 1]
-      if (entry === undefined) return null
-      const result = get().openTab(entry.kind, entry.targetId, entry.title)
+      const entry = selectReopenable(get())
+      if (entry === null) return null
+      const { kind, targetId, title, domain } = entry
+      const result = isSingletonKind(kind)
+        ? get().openSingleton(kind, title, domain)
+        : get().openTab(kind, targetId, title)
       if (result.outcome === 'rejected') return result
       // 按引用摘除而不是再弹一次栈顶 —— openTab 可能顺带淘汰了别的标签并压了新顶。
       commit({ closedStack: get().closedStack.filter((e) => e !== entry) })
@@ -605,8 +773,7 @@ export const useTabWorkspace = create<TabWorkspaceState>((set, get) => {
     },
 
     retargetTab(kind, oldTargetId, newTargetId) {
-      // 搜索与浏览器标签是单例，换锚会破坏单例判据。
-      if (kind === 'search' || kind === 'browser' || oldTargetId === newTargetId) return
+      if (oldTargetId === newTargetId) return
       const state = get()
       const oldId = tabId(kind, oldTargetId)
       const source = state.tabs.find((t) => t.id === oldId)
@@ -626,74 +793,60 @@ export const useTabWorkspace = create<TabWorkspaceState>((set, get) => {
       const moved: TabDescriptor = { ...source, id: newId, targetId: newTargetId }
       // 先移除已存在的重复者（合并），再原位替换 —— 标签条位置跟着源标签走。
       const tabs = state.tabs.filter((t) => t.id !== newId).map((t) => (t.id === oldId ? moved : t))
-      const active = state.active === oldId || state.active === newId ? newId : state.active
-      commit({ tabs, active })
+      const domain = TAB_KIND_DOMAIN[kind]
+      const at = state.selected[domain]
+      commit({
+        tabs,
+        ...(at === oldId || at === newId
+          ? { selected: { ...state.selected, [domain]: newId } }
+          : {})
+      })
     },
 
-    closeTab(id) {
+    closeTab(id, { reopenable = true } = {}) {
       const state = get()
       const closing = state.tabs.find((t) => t.id === id)
       if (closing === undefined) return
-      const tabs = state.tabs.filter((t) => t.id !== id)
-      const closedStack = pushClosed(state.closedStack, closing)
-      if (state.active !== id) {
-        commit({ tabs, closedStack })
-        return
-      }
-      // 关掉激活的那个 → 接管的是「最近用过」的邻居；一个都不剩就回主标签。
-      // 接管者当场成为被看的那个，顺手刷新它的 lastActiveAt。
-      const heir = mostRecent(tabs)
-      if (heir === null) {
-        commit({ tabs, active: MAIN_SLOT, closedStack })
-        return
-      }
-      const stamp = nextStamp()
       commit({
-        tabs: tabs.map((t) => (t.id === heir.id ? { ...t, lastActiveAt: stamp } : t)),
-        active: heir.id,
-        closedStack
+        ...takeOut(state, closing),
+        ...(reopenable ? { closedStack: pushClosed(state.closedStack, closing) } : {})
+      })
+    },
+
+    stashClosedDraft(kind, targetId, title, draft) {
+      const { closedStack } = get()
+      const same = (e: ClosedTab): boolean => e.kind === kind && e.targetId === targetId
+      commit({
+        closedStack: closedStack.some(same)
+          ? closedStack.map((e) => (same(e) ? { ...e, draft } : e))
+          : pushClosed(closedStack, { kind, targetId, title, draft })
       })
     },
 
     reorderTab(id, toIndex) {
       const state = get()
-      const from = state.tabs.findIndex((t) => t.id === id)
-      if (from < 0 || !Number.isFinite(toIndex)) return
-      const to = Math.min(state.tabs.length - 1, Math.max(0, Math.trunc(toIndex)))
-      if (to === from) return
-      const tabs = state.tabs.filter((t) => t.id !== id)
-      tabs.splice(to, 0, state.tabs[from])
-      commit({ tabs })
+      const moving = state.tabs.find((t) => t.id === id)
+      if (moving === undefined || !Number.isFinite(toIndex)) return
+      const inGroup = (t: TabDescriptor): boolean => tabDomain(t) === tabDomain(moving)
+      const group = state.tabs.filter(inGroup)
+      const to = Math.min(group.length - 1, Math.max(0, Math.trunc(toIndex)))
+      if (group[to] === moving) return
+      const next = group.filter((t) => t !== moving)
+      next.splice(to, 0, moving)
+      commit({ tabs: state.tabs.map((t) => (inGroup(t) ? next.shift()! : t)) })
     },
 
     activateTab(id) {
       const state = get()
-      if (state.active === id || !state.tabs.some((t) => t.id === id)) return
+      const tab = state.tabs.find((t) => t.id === id)
+      if (tab === undefined) return
+      const domain = tabDomain(tab)
       const stamp = nextStamp()
       commit({
         tabs: state.tabs.map((t) => (t.id === id ? { ...t, lastActiveAt: stamp } : t)),
-        active: id
+        domain,
+        selected: { ...state.selected, [domain]: id }
       })
-    },
-
-    activateMain() {
-      if (get().active === MAIN_SLOT) return
-      commit({ active: MAIN_SLOT })
-    },
-
-    setMainPage(page) {
-      const state = get()
-      commit({
-        mainPage: page,
-        active: MAIN_SLOT,
-        // 同一个承载被再次点中不算「切」，别把它刚 set 的第二段擦掉。
-        mainBreadcrumb: page === state.mainPage ? state.mainBreadcrumb : null
-      })
-    },
-
-    setMainBreadcrumb(text) {
-      if (get().mainBreadcrumb === text) return
-      commit({ mainBreadcrumb: text })
     },
 
     updateTab(id, patch) {
@@ -702,9 +855,7 @@ export const useTabWorkspace = create<TabWorkspaceState>((set, get) => {
       if (target === undefined) return
       // 搜索与浏览器标签永不 locked —— 锁定写入丢弃，其余字段照常。
       const applied =
-        (target.kind === 'search' || target.kind === 'browser') && patch.locked === true
-          ? { ...patch, locked: false }
-          : patch
+        isSingletonKind(target.kind) && patch.locked === true ? { ...patch, locked: false } : patch
       commit({ tabs: state.tabs.map((t) => (t.id === id ? { ...t, ...applied } : t)) })
     },
 
@@ -718,23 +869,62 @@ export const useTabWorkspace = create<TabWorkspaceState>((set, get) => {
 
 // ── 选择器（消费方直接用，别各自再手写一遍）────────────────────────────────
 
-type Slice = Pick<TabWorkspaceState, 'tabs' | 'active'>
+type Slice = Pick<TabWorkspaceState, 'tabs' | 'domain' | 'selected'>
 
-export function selectActiveTab(state: Slice): TabDescriptor | null {
-  if (state.active === MAIN_SLOT) return null
-  return state.tabs.find((t) => t.id === state.active) ?? null
+/** 现在停在哪个标签上；null = 停在主菜单自己的页面。 */
+export function selectActiveId(state: Slice): TabId | null {
+  return state.selected[state.domain] ?? null
 }
 
-/** 「激活标签的 targetId」投影 —— active-email / MattersWorkspace 的单例降级后读它：
- *  激活的是主标签或另一类对象时返回 null。 */
+/** 某个主菜单停在哪个标签上，不管现在是不是在它里面。 */
+export function selectedTabIn(
+  state: Pick<TabWorkspaceState, 'tabs' | 'selected'>,
+  domain: NavDomain
+): TabDescriptor | null {
+  const id = state.selected[domain]
+  return state.tabs.find((t) => t.id === id) ?? null
+}
+
+export function selectActiveTab(state: Slice): TabDescriptor | null {
+  return selectedTabIn(state, state.domain)
+}
+
+/** 某个主菜单自己的标签，按标签条上的顺序。 */
+export function tabsInDomain(
+  tabs: readonly TabDescriptor[],
+  domain: NavDomain
+): readonly TabDescriptor[] {
+  return tabs.filter((t) => tabDomain(t) === domain)
+}
+
+/** 现在停的标签是这一类时给它的 targetId；停在主菜单自己的页面、另一类标签或别的主菜单时是 null。 */
 export function selectActiveTargetId(state: Slice, kind: TabKind): number | null {
   const tab = selectActiveTab(state)
   return tab !== null && tab.kind === kind ? tab.targetId : null
 }
 
-/** 09-02 —— 「问 AI」/ dock 的锚对象标签：激活的是邮件或事项标签时给它；主标签 / 搜索 /
- *  chat 标签 → null（chat 标签本身就是一场对话，不叠 dock 也不绑 dock 会话）。Teams 页占主标签，
- *  它的锚是页内选中的会话，见 assistant/modal/dockAnchor。 */
+/** ⌘⇧T 会重开哪一个。 */
+export function selectReopenable(
+  state: Pick<TabWorkspaceState, 'domain' | 'closedStack'>
+): ClosedTab | null {
+  return (
+    (isTabbedDomain(state.domain)
+      ? state.closedStack.findLast((e) => e.domain === state.domain)
+      : state.closedStack.at(-1)) ?? null
+  )
+}
+
+/** 现在该显示哪个页面：某个主菜单，或两个单例各自的页面。 */
+export type RouteTarget = NavDomain | SingletonTabKind
+
+export function selectRouteTarget(state: Slice): RouteTarget {
+  const kind = selectActiveTab(state)?.kind
+  return kind !== undefined && isSingletonKind(kind) ? kind : state.domain
+}
+
+/** 「问 AI」/ dock 的锚对象标签：停在邮件或事项标签上时给它；其余 → null（chat 标签本身就是
+ *  一场对话，不叠 dock 也不绑 dock 会话）。Teams 没有标签，它的锚是页内选中的会话，见
+ *  assistant/modal/dockAnchor。 */
 export function selectDockAnchorTab(state: Slice): TabDescriptor | null {
   const tab = selectActiveTab(state)
   return tab !== null && (tab.kind === 'email' || tab.kind === 'matter') ? tab : null

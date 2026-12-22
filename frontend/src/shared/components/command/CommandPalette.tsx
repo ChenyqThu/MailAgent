@@ -9,7 +9,7 @@ import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { closeCommandPalette, useCommandPalette } from '@shared/state/command-palette'
 import { pinPaletteSearch, usePaletteSearch } from '@shared/state/search-session'
-import { openSearchTab } from '@shared/state/tab-commands'
+import { openSearchTab } from '@shared/state/tab-workspace-bridge'
 
 function pin(): void {
   pinPaletteSearch()

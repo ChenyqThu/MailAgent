@@ -8,7 +8,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 
 import { toggleAskAi } from '@shared/assistant/modal/askAi'
 import { hideChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
-import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 
 vi.mock('@shared/components/layout/TitleBar', () => ({ TitleBar: () => <div /> }))
 vi.mock('@shared/components/layout/Sidebar', () => ({ Sidebar: () => <div /> }))
@@ -64,7 +64,7 @@ beforeEach(() => {
     pendingPrompt: null,
     pendingTabSession: null
   })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT })
+  useTabWorkspace.setState({ tabs: [], domain: 'matters', selected: {} })
   _resetMatterIdentityForTest()
   resetMatterWorkspace()
 })

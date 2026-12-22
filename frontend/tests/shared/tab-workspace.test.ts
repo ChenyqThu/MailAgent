@@ -5,6 +5,7 @@
 // 这里钉的是后面三个 lane（标签条 UI / 单例投影 / 快捷键）都要靠的语义：去重键、
 // LRU 淘汰的**两条豁免**（激活的 + 锁定的）、「全锁定就别开也别关」的整体回滚、
 // 关掉激活标签后谁接管、上限 clamp 与「调低不追溯」、以及一份烂存档不能卡住工作区。
+// 四个主菜单各管各的标签在文件末尾那几节；旧存档迁移见 tab-workspace-migration.test.ts。
 //
 // happy-dom（本仓当前版本）不提供 localStorage —— store 里的 try/catch 会把持久化
 // 静默降级成 no-op，那样持久化断言就全成了平凡绿。故在 import 之前先塞一份内存实现
@@ -13,7 +14,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { NAV_DOMAINS, NAV_OBJECT_DOMAINS, type NavDomain } from '@shared/navigation/registry'
+import { NAV_DOMAINS, type NavDomain } from '@shared/navigation/registry'
 
 const memory: Record<string, string> = {}
 const localStorageStub = {
@@ -35,32 +36,31 @@ vi.stubGlobal('localStorage', localStorageStub)
 
 const {
   CLOSED_STACK_CAP,
-  DEFAULT_MAIN_PAGE,
-  MAIN_PAGES,
-  MAIN_SLOT,
   MAX_TABS_DEFAULT,
   MAX_TABS_MAX,
   MAX_TABS_MIN,
-  SEARCH_TAB_ID,
-  SEARCH_TARGET_ID,
   BROWSER_TAB_ID,
-  BROWSER_TARGET_ID,
   TAB_KIND_DOMAIN,
+  isTabbedDomain,
+  selectActiveId,
   selectActiveTab,
   selectActiveTargetId,
   selectDockAnchorTab,
+  selectReopenable,
+  selectRouteTarget,
   tabId,
+  tabsInDomain,
   useTabWorkspace
 } = await import('@shared/state/tab-workspace')
 
 const KEY = 'mailagent.tabs.v1'
+const SEARCH_TAB_ID = 'search:0'
 
 function reset(): void {
   useTabWorkspace.setState({
     tabs: [],
-    active: MAIN_SLOT,
-    mainPage: DEFAULT_MAIN_PAGE,
-    mainBreadcrumb: null,
+    domain: 'mail',
+    selected: {},
     maxTabs: MAX_TABS_DEFAULT,
     emailOpenInNewTab: false,
     closedStack: []
@@ -79,25 +79,25 @@ afterEach(() => {
 
 describe('邮件浏览与保留', () => {
   test('单击复用，显式打开保留同一标签，编辑中可取消保留', () => {
-    s().browseEmail(1)
-    s().browseEmail(2)
+    s().browseTab('email', 1)
+    s().browseTab('email', 2)
     expect(s().tabs.map((tab) => tab.id)).toEqual(['email:2'])
     s().openTab('email', 2)
     expect(s().tabs).toHaveLength(1)
     expect(s().tabs[0].pinned).toBe(true)
     s().updateTab('email:2', { locked: true, draft: { dirty: true }, pinned: false })
-    s().browseEmail(3)
+    s().browseTab('email', 3)
     expect(s().tabs.map((tab) => tab.id)).toEqual(['email:2', 'email:3'])
     s().activateTab('email:2')
     s().updateTab('email:2', { locked: false, draft: undefined })
-    s().browseEmail(4)
+    s().browseTab('email', 4)
     expect(s().tabs.map((tab) => tab.id)).toEqual(['email:4', 'email:3'])
   })
 
   test('手动保留的标签不会被满额淘汰', () => {
     s().setMaxTabs(4)
     for (let id = 1; id <= 4; id++) s().openTab('email', id)
-    expect(s().browseEmail(5).outcome).toBe('rejected')
+    expect(s().browseTab('email', 5).outcome).toBe('rejected')
     expect(s().tabs.map((tab) => tab.targetId)).toEqual([1, 2, 3, 4])
   })
 
@@ -112,12 +112,14 @@ describe('邮件浏览与保留', () => {
       JSON.stringify({ v: 1, tabs, active: 'email:10', mainPage: 'mail', maxTabs: 10 })
     )
     expect(mod.useTabWorkspace.getState().tabs.every((tab) => tab.pinned === false)).toBe(true)
-    expect(mod.useTabWorkspace.getState().browseEmail(99).outcome).toBe('replaced')
+    expect(mod.useTabWorkspace.getState().browseTab('email', 99).outcome).toBe('replaced')
     expect(mod.useTabWorkspace.getState().tabs).toHaveLength(10)
   })
 })
 
 const s = (): ReturnType<typeof useTabWorkspace.getState> => useTabWorkspace.getState()
+const active = (): string | null => selectActiveId(s())
+const ids = (domain: NavDomain): string[] => tabsInDomain(s().tabs, domain).map((t) => t.id)
 
 /** 依次开 n 封邮件（id 1..n），返回它们的 tabId。stamp 单调，所以开的顺序 = LRU 顺序。 */
 function openEmails(n: number): string[] {
@@ -144,25 +146,11 @@ async function reboot(raw: string | null): Promise<typeof import('@shared/state/
   return await import('@shared/state/tab-workspace')
 }
 
-// ── 词表一致性闸（registry ↔ 本 store）──────────────────────────────────────
-//
-// 🔴 TAB_KIND_DOMAIN 是「内容种类 → 一级域」的手抄镜像：registry 的 NAV_OBJECT_DOMAINS
-// 元素类型是 NavDomain 而非字面量元组，编译期比不了，只能在这里比。registry 加一个
-// 对象域（比如「笔记」也要能多开）而 store 的 TabKind 没跟 → 这条红。
-describe('词表 ↔ registry', () => {
-  test('TAB_KIND_DOMAIN 的值集 ≡ NAV_OBJECT_DOMAINS', () => {
-    expect([...Object.values(TAB_KIND_DOMAIN)].sort()).toEqual([...NAV_OBJECT_DOMAINS].sort())
-  })
-
-  test('MAIN_PAGES = 全部域 − 对象域（十种承载，一个不多一个不少）', () => {
+describe('标签种类 ↔ 主菜单', () => {
+  test('有标签的正好是邮件、事项、AI 对话、资料库', () => {
     const all = Object.keys(NAV_DOMAINS) as NavDomain[]
-    const expected = all.filter((d) => !NAV_OBJECT_DOMAINS.includes(d))
-    expect([...MAIN_PAGES].sort()).toEqual([...expected].sort())
-    expect(MAIN_PAGES).toHaveLength(10)
-  })
-
-  test('默认承载是 registry 里真实存在的域', () => {
-    expect(Object.keys(NAV_DOMAINS)).toContain(DEFAULT_MAIN_PAGE)
+    expect(all.filter(isTabbedDomain).sort()).toEqual(['chats', 'library', 'mail', 'matters'])
+    expect(Object.values(TAB_KIND_DOMAIN).sort()).toEqual(['chats', 'library', 'mail', 'matters'])
   })
 })
 
@@ -174,12 +162,12 @@ describe('openTab —— 去重', () => {
     expect(first).toEqual({ outcome: 'opened', id: 'email:53675', evicted: [] })
 
     s().openTab('email', 88, '另一封')
-    expect(s().active).toBe('email:88')
+    expect(active()).toBe('email:88')
 
     const again = s().openTab('email', 53675, '审批链卡在谁那里')
     expect(again).toEqual({ outcome: 'activated', id: 'email:53675' })
     expect(s().tabs).toHaveLength(2)
-    expect(s().active).toBe('email:53675')
+    expect(active()).toBe('email:53675')
     // 重新激活要刷新 LRU 依据，否则「刚看过的」会被当成最久没看的淘汰掉。
     const [tab53675, tab88] = [s().tabs[0], s().tabs[1]]
     expect(tab53675.lastActiveAt).toBeGreaterThan(tab88.lastActiveAt)
@@ -214,7 +202,7 @@ describe('openTab —— 满了之后的淘汰', () => {
     })
     expect(s().tabs.map((t) => t.id)).toEqual(['email:2', 'email:3', 'email:4', 'email:5'])
     // 新标签在场且当场激活 —— 静默驱逐后这是用户能感知到「开成了」的唯一凭据
-    expect(s().active).toBe('email:5')
+    expect(active()).toBe('email:5')
   })
 
   test('激活的那个不参与淘汰 —— 哪怕它是最久没被激活的', () => {
@@ -225,7 +213,7 @@ describe('openTab —— 满了之后的淘汰', () => {
     // 故直接 setState 摆局，专测淘汰这一条规则本身。
     useTabWorkspace.setState({
       tabs: s().tabs.map((t) => (t.id === 'email:1' ? { ...t, lastActiveAt: 1 } : t)),
-      active: 'email:1'
+      selected: { mail: 'email:1' }
     })
     const r = s().openTab('email', 5, '邮件 5')
     expect(r.outcome).toBe('opened')
@@ -253,7 +241,7 @@ describe('openTab —— 满了之后的淘汰', () => {
     const r = s().openTab('email', 5, '邮件 5')
     expect(r).toEqual({ outcome: 'rejected', reason: 'all-locked' })
     expect(s().tabs.map((t) => t.id)).toEqual(['email:1', 'email:2', 'email:3', 'email:4'])
-    expect(s().active).toBe('email:4')
+    expect(active()).toBe('email:4')
   })
 
   test('只有一个可淘汰但淘汰完仍然装不下 → 一个也不关', () => {
@@ -263,7 +251,7 @@ describe('openTab —— 满了之后的淘汰', () => {
     s().updateTab('email:1', { locked: true })
     s().updateTab('email:2', { locked: true })
     s().updateTab('email:3', { locked: true })
-    useTabWorkspace.setState({ active: 'email:5' })
+    s().activateTab('email:5')
     s().setMaxTabs(4)
     const r = s().openTab('email', 9, '邮件 9')
     expect(r).toEqual({ outcome: 'rejected', reason: 'all-locked' })
@@ -280,7 +268,7 @@ describe('closeTab', () => {
     s().activateTab('email:4')
     s().closeTab('email:4')
     // 剩 [1,2,3]：首是 1、末是 3，都不是答案 —— 只有按 lastActiveAt 取才会得到 2。
-    expect(s().active).toBe('email:2')
+    expect(active()).toBe('email:2')
     expect(s().tabs.map((t) => t.id)).toEqual(['email:1', 'email:2', 'email:3'])
   })
 
@@ -296,14 +284,15 @@ describe('closeTab', () => {
   test('关掉非激活的 → 激活项不动', () => {
     openEmails(3)
     s().closeTab('email:1')
-    expect(s().active).toBe('email:3')
+    expect(active()).toBe('email:3')
   })
 
-  test('关掉最后一个 → 回主标签', () => {
+  test('关掉最后一个 → 留在邮件的空详情区，不离开邮件', () => {
     openEmails(1)
     s().closeTab('email:1')
     expect(s().tabs).toEqual([])
-    expect(s().active).toBe(MAIN_SLOT)
+    expect(active()).toBeNull()
+    expect(s().domain).toBe('mail')
   })
 
   test('关不存在的 id 是 no-op（连一次 set / 持久化都不做）', () => {
@@ -316,43 +305,25 @@ describe('closeTab', () => {
   })
 })
 
-// ── 激活 / 主标签 ───────────────────────────────────────────────────────────
+// ── 激活 / 不停在标签上 ───────────────────────────────────────────────────────────
 
-describe('激活语义与主标签', () => {
+describe('激活语义', () => {
   test('activateTab 刷新 lastActiveAt；不存在的 id no-op', () => {
     openEmails(2)
     const stampBefore = s().tabs[0].lastActiveAt
     s().activateTab('email:1')
-    expect(s().active).toBe('email:1')
+    expect(active()).toBe('email:1')
     expect(s().tabs[0].lastActiveAt).toBeGreaterThan(stampBefore)
     const before = s()
     s().activateTab('email:404')
     expect(s()).toBe(before)
-    s().activateTab('email:1') // 已经是激活的，同样 no-op
-    expect(s()).toBe(before)
   })
 
-  test('activateMain 只换激活槽，标签一个不关', () => {
+  test('回到主菜单自己的页面：没有标签高亮，标签一个不关', () => {
     openEmails(2)
-    s().activateMain()
-    expect(s().active).toBe(MAIN_SLOT)
+    s().showDomainHome('mail')
+    expect(active()).toBeNull()
     expect(s().tabs).toHaveLength(2)
-  })
-
-  test('setMainPage 隐含激活主标签，并清掉上一个承载的面包屑第二段', () => {
-    openEmails(1)
-    s().setMainPage('calendar')
-    s().setMainBreadcrumb('2026 年 8 月')
-    expect(s().active).toBe(MAIN_SLOT)
-    s().setMainPage('contacts')
-    expect(s().mainBreadcrumb).toBeNull()
-  })
-
-  test('再次点中同一个承载不算「切」，不擦掉它自己刚 set 的第二段', () => {
-    s().setMainPage('contacts')
-    s().setMainBreadcrumb('陈某某')
-    s().setMainPage('contacts')
-    expect(s().mainBreadcrumb).toBe('陈某某')
   })
 })
 
@@ -419,30 +390,30 @@ describe('updateTab', () => {
 // ── 搜索标签（「新标签页」单例，P2 补批 Lane S）─────────────────────────────
 //
 // 走通用语义（LRU 可淘汰 / ⌘W 可关 / closedStack 可找回 / 持久化恢复），只有两条
-// 专属规则要钉：单例（targetId 恒 SEARCH_TARGET_ID，去重即单例）与「永不 locked」
+// 专属规则要钉：单例（targetId 恒 0，去重即单例）与「永不 locked」
 // （updateTab 丢弃锁定写入 + 存档里的 locked 放平）。
 
 describe('搜索标签', () => {
   test('单例：开两次只有一个，第二次是 activated（去重键 = search:0）', () => {
-    const first = s().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    const first = s().openSingleton('search', '新标签页')
     expect(first).toEqual({ outcome: 'opened', id: SEARCH_TAB_ID, evicted: [] })
     s().openTab('email', 1, '邮件 1')
-    const again = s().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    const again = s().openSingleton('search', '新标签页')
     expect(again).toEqual({ outcome: 'activated', id: SEARCH_TAB_ID })
     expect(s().tabs.filter((t) => t.kind === 'search')).toHaveLength(1)
-    expect(s().active).toBe(SEARCH_TAB_ID)
+    expect(active()).toBe(SEARCH_TAB_ID)
   })
 
   test('参与 LRU 淘汰（永不锁定 ⇒ 恒是候选）', () => {
     s().setMaxTabs(4)
-    s().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    s().openSingleton('search', '新标签页')
     openEmails(3) // 满 4，搜索标签是最久未激活的
     const r = s().openTab('email', 9, '邮件 9')
     expect(r.outcome === 'opened' && r.evicted).toEqual([{ id: SEARCH_TAB_ID, title: '新标签页' }])
   })
 
   test('updateTab 丢弃 locked 写入，其余字段照常', () => {
-    s().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    s().openSingleton('search', '新标签页')
     s().updateTab(SEARCH_TAB_ID, { locked: true, scrollTop: 120 })
     const tab = s().tabs.find((t) => t.id === SEARCH_TAB_ID)
     expect(tab?.locked).toBe(false)
@@ -450,13 +421,13 @@ describe('搜索标签', () => {
   })
 
   test('关掉进最近关闭栈，⌘⇧T 找得回', () => {
-    s().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    s().openSingleton('search', '新标签页')
     s().closeTab(SEARCH_TAB_ID)
     expect(s().closedStack).toEqual([
-      { kind: 'search', targetId: SEARCH_TARGET_ID, title: '新标签页' }
+      { kind: 'search', targetId: 0, title: '新标签页', domain: 'mail' }
     ])
     expect(s().reopenLastClosed()?.outcome).toBe('opened')
-    expect(s().active).toBe(SEARCH_TAB_ID)
+    expect(active()).toBe(SEARCH_TAB_ID)
   })
 
   test('持久化恢复：搜索标签回来、激活槽保住，存档里的 locked 放平', async () => {
@@ -468,13 +439,13 @@ describe('搜索标签', () => {
         maxTabs: 8,
         tabs: [
           { kind: 'email', targetId: 1, title: '邮件 1' },
-          { kind: 'search', targetId: SEARCH_TARGET_ID, title: '新标签页', locked: true }
+          { kind: 'search', targetId: 0, title: '新标签页', locked: true }
         ]
       })
     )
     const state = fresh.useTabWorkspace.getState()
     expect(state.tabs.map((t) => t.id)).toEqual(['email:1', SEARCH_TAB_ID])
-    expect(state.active).toBe(SEARCH_TAB_ID)
+    expect(selectActiveId(state)).toBe(SEARCH_TAB_ID)
     expect(state.tabs[1].locked).toBe(false)
   })
 
@@ -484,7 +455,7 @@ describe('搜索标签', () => {
         v: 1,
         active: 'main',
         tabs: [
-          { kind: 'search', targetId: SEARCH_TARGET_ID, title: '新标签页' },
+          { kind: 'search', targetId: 0, title: '新标签页' },
           { kind: 'search', targetId: 5, title: '第二个搜索标签' }
         ]
       })
@@ -501,7 +472,7 @@ describe('replaceActiveTab', () => {
     const r = s().replaceActiveTab('email', 77, '第七十七封')
     expect(r).toEqual({ outcome: 'replaced', id: 'email:77', previousId: 'email:2' })
     expect(s().tabs.map((t) => t.id)).toEqual(['email:1', 'email:77'])
-    expect(s().active).toBe('email:77')
+    expect(active()).toBe('email:77')
     expect(s().tabs[1].title).toBe('第七十七封')
   })
 
@@ -509,7 +480,7 @@ describe('replaceActiveTab', () => {
     openEmails(1)
     for (let i = 10; i < 20; i++) s().replaceActiveTab('email', i, `邮件 ${i}`)
     expect(s().tabs).toHaveLength(1)
-    expect(s().active).toBe('email:19')
+    expect(active()).toBe('email:19')
   })
 
   test('变身会重置草稿 / 滚动位置 / 抽屉 —— 新目标没写过任何东西', () => {
@@ -570,11 +541,11 @@ describe('replaceActiveTab', () => {
     const r = s().replaceActiveTab('email', 1, '邮件 1')
     expect(r).toEqual({ outcome: 'activated', id: 'email:1' })
     expect(s().tabs.map((t) => t.id)).toEqual(['email:1', 'email:2', 'email:3'])
-    expect(s().active).toBe('email:1')
+    expect(active()).toBe('email:1')
   })
 
-  test('当前是主标签 → 退回 openTab 语义（开一个新的）', () => {
-    s().setMainPage('today')
+  test('没停在标签上 → 退回 openTab 语义（开一个新的）', () => {
+    s().enterDomain('today')
     const r = s().replaceActiveTab('matter', 5, '事项五')
     expect(r).toEqual({ outcome: 'opened', id: 'matter:5', evicted: [] })
     expect(s().tabs.map((t) => t.id)).toEqual(['matter:5'])
@@ -605,9 +576,9 @@ describe('reopenLastClosed', () => {
     s().closeTab('email:1')
     s().closeTab('email:2')
     expect(s().reopenLastClosed()?.outcome).toBe('opened')
-    expect(s().active).toBe('email:2')
+    expect(active()).toBe('email:2')
     expect(s().reopenLastClosed()?.outcome).toBe('opened')
-    expect(s().active).toBe('email:1')
+    expect(active()).toBe('email:1')
     expect(s().reopenLastClosed()).toBeNull()
   })
 
@@ -622,7 +593,9 @@ describe('reopenLastClosed', () => {
     s().setMaxTabs(4)
     openEmails(4)
     s().openTab('email', 5, '邮件 5') // 挤掉 email:1
-    expect(s().closedStack).toEqual([{ kind: 'email', targetId: 1, title: '邮件 1' }])
+    expect(s().closedStack).toEqual([
+      { kind: 'email', targetId: 1, title: '邮件 1', domain: 'mail' }
+    ])
     s().reopenLastClosed()
     expect(s().tabs.map((t) => t.id)).toContain('email:1')
   })
@@ -687,10 +660,10 @@ describe('reopenLastClosed', () => {
 // ── 选择器 ──────────────────────────────────────────────────────────────────
 
 describe('选择器', () => {
-  test('selectActiveTab —— 主标签激活时是 null', () => {
+  test('selectActiveTab —— 没停在标签上时是 null', () => {
     openEmails(1)
     expect(selectActiveTab(s())?.id).toBe('email:1')
-    s().activateMain()
+    s().showDomainHome('mail')
     expect(selectActiveTab(s())).toBeNull()
   })
 
@@ -700,15 +673,15 @@ describe('选择器', () => {
     expect(selectActiveTargetId(s(), 'email')).toBeNull()
   })
 
-  test('09-02 selectDockAnchorTab —— 邮件 / 事项标签给标签本体；主标签 / 搜索标签 null', () => {
+  test('09-02 selectDockAnchorTab —— 邮件 / 事项标签给标签本体；没停在标签上 / 搜索标签 null', () => {
     expect(selectDockAnchorTab(s())).toBeNull()
     s().openTab('email', 1, '邮件一')
     expect(selectDockAnchorTab(s())?.id).toBe('email:1')
     s().openTab('matter', 12, '事项十二')
     expect(selectDockAnchorTab(s())?.id).toBe('matter:12')
-    s().openTab('search', SEARCH_TARGET_ID, '搜索')
+    s().openSingleton('search', '搜索')
     expect(selectDockAnchorTab(s())).toBeNull()
-    s().activateMain()
+    s().showDomainHome('matters')
     expect(selectDockAnchorTab(s())).toBeNull()
   })
 })
@@ -716,18 +689,16 @@ describe('选择器', () => {
 // ── 持久化 ──────────────────────────────────────────────────────────────────
 
 describe('持久化', () => {
-  test('关掉 app 再开：标签集、激活项、承载页、上限都回来', async () => {
+  test('关掉 app 再开：标签集、停在哪、上限都回来', async () => {
     s().setMaxTabs(6)
     openEmails(2)
     s().updateTab('email:1', { draft: { body: '半截草稿' }, scrollTop: 88, locked: true })
-    s().setMainPage('reports')
     s().activateTab('email:1')
 
     const fresh = await reboot(window.localStorage.getItem(KEY))
     const state = fresh.useTabWorkspace.getState()
     expect(state.tabs.map((t) => t.id)).toEqual(['email:1', 'email:2'])
-    expect(state.active).toBe('email:1')
-    expect(state.mainPage).toBe('reports')
+    expect(selectActiveId(state)).toBe('email:1')
     expect(state.maxTabs).toBe(6)
     const restored = state.tabs[0]
     expect(restored.draft).toEqual({ body: '半截草稿' })
@@ -735,26 +706,13 @@ describe('持久化', () => {
     expect(restored.locked).toBe(true)
   })
 
-  test('面包屑第二段不进存档（承载页挂载时自己会 set）', () => {
-    s().setMainPage('ops')
-    s().setMainBreadcrumb('同步看板')
-    expect(persisted()).not.toHaveProperty('mainBreadcrumb')
-  })
-
   test('坏 JSON → 回默认，不卡住工作区', async () => {
     const fresh = await reboot('{ 这不是 json')
     const state = fresh.useTabWorkspace.getState()
     expect(state.tabs).toEqual([])
-    expect(state.active).toBe(MAIN_SLOT)
-    expect(state.mainPage).toBe(DEFAULT_MAIN_PAGE)
+    expect(selectActiveId(state)).toBeNull()
+    expect(state.domain).toBe('today')
     expect(state.maxTabs).toBe(MAX_TABS_DEFAULT)
-  })
-
-  test('形状版本对不上 → 整份丢弃（旧形状不做迁移）', async () => {
-    const fresh = await reboot(
-      JSON.stringify({ v: 0, tabs: [{ kind: 'email', targetId: 1 }], active: 'email:1' })
-    )
-    expect(fresh.useTabWorkspace.getState().tabs).toEqual([])
   })
 
   test('逐条校验：坏条目丢掉、重复条目去重、缺字段补默认', async () => {
@@ -780,7 +738,7 @@ describe('持久化', () => {
     expect(tabs[1]).toMatchObject({ title: '', locked: false, drawerOpen: false, scrollTop: 0 })
   })
 
-  test('旧存档里的 Teams 标签丢弃；激活项指着它时回到主标签，其余标签不受影响', async () => {
+  test('旧存档里的 Teams 标签丢弃；激活项指着它时回到当时的主菜单，其余标签不受影响', async () => {
     const fresh = await reboot(
       JSON.stringify({
         v: 1,
@@ -795,8 +753,8 @@ describe('持久化', () => {
     )
     const state = fresh.useTabWorkspace.getState()
     expect(state.tabs.map((t) => t.id)).toEqual(['email:1'])
-    expect(state.active).toBe(MAIN_SLOT)
-    expect(state.mainPage).toBe('reports')
+    expect(state.domain).toBe('reports')
+    expect(selectActiveId(state)).toBeNull()
   })
 
   test('09-02 存档里的 chatSessionId：正整数保留，其余（负数 / 0 / 非数）丢弃', async () => {
@@ -821,19 +779,23 @@ describe('持久化', () => {
     expect(byId.get('matter:4')?.chatSessionId).toBeUndefined()
   })
 
-  test('存档里的 active 指向一个不存在的标签 → 回主标签', async () => {
+  test('存档里停的标签已经不在了 → 回到主菜单自己的页面', async () => {
     const fresh = await reboot(
-      JSON.stringify({ v: 1, tabs: [{ kind: 'email', targetId: 1 }], active: 'email:999' })
+      JSON.stringify({
+        v: 2,
+        tabs: [{ kind: 'email', targetId: 1 }],
+        domain: 'mail',
+        selected: { mail: 'email:999' }
+      })
     )
-    expect(fresh.useTabWorkspace.getState().active).toBe(MAIN_SLOT)
+    expect(selectActiveId(fresh.useTabWorkspace.getState())).toBeNull()
   })
 
-  test('存档里的 mainPage / maxTabs 离谱 → 各自回默认与 clamp', async () => {
+  test('存档里的主菜单 / maxTabs 离谱 → 各自回默认与 clamp', async () => {
     const fresh = await reboot(
-      JSON.stringify({ v: 1, tabs: [], active: 'main', mainPage: 'mail', maxTabs: 999 })
+      JSON.stringify({ v: 2, tabs: [], domain: 'nowhere', selected: {}, maxTabs: 999 })
     )
-    // 'mail' 是对象域不是页面承载 —— 不能落进主标签槽
-    expect(fresh.useTabWorkspace.getState().mainPage).toBe(DEFAULT_MAIN_PAGE)
+    expect(fresh.useTabWorkspace.getState().domain).toBe('today')
     expect(fresh.useTabWorkspace.getState().maxTabs).toBe(MAX_TABS_MAX)
   })
 
@@ -876,16 +838,16 @@ describe('retargetTab —— replace 换锚', () => {
     })
     expect(tabs[1].draft).toEqual({ kind: 'compose', dirty: true })
     // 换的是后台标签 → 激活槽不动
-    expect(s().active).toBe('email:3')
+    expect(active()).toBe('email:3')
     const savedTabs = persisted().tabs as Array<{ targetId: number }>
     expect(savedTabs.map((t) => t.targetId)).toEqual([1, 200, 3])
   })
 
   test('激活槽指向被换锚的标签 → 跟到新 id（激活态连续）', () => {
     openEmails(2)
-    expect(s().active).toBe('email:2')
+    expect(active()).toBe('email:2')
     s().retargetTab('email', 2, 200)
-    expect(s().active).toBe('email:200')
+    expect(active()).toBe('email:200')
   })
 
   test('新 targetId 已有同类标签 → 合并：保留源标签现场，重复者移除且不进最近关闭栈', () => {
@@ -901,18 +863,17 @@ describe('retargetTab —— replace 换锚', () => {
     expect(tabs[1].title).toBe('源标签的现场')
     expect(tabs[1].scrollTop).toBe(66)
     // 激活槽原指重复者 → 改指合并后的标签
-    expect(s().active).toBe('email:200')
+    expect(active()).toBe('email:200')
     // 合并不是用户关闭 —— ⌘⇧T 捞回一个重复标签毫无意义
     expect(s().closedStack).toEqual(stackBefore)
   })
 
-  test('no-op：源标签不存在 / 新旧同值 / 搜索单例不许换锚', () => {
+  test('no-op：源标签不存在 / 新旧同值', () => {
     openEmails(1)
-    s().openTab('search', SEARCH_TARGET_ID)
+    s().openSingleton('search', '新标签页')
     const before = s().tabs
     s().retargetTab('email', 999, 1000)
     s().retargetTab('email', 1, 1)
-    s().retargetTab('search', SEARCH_TARGET_ID, 5)
     expect(s().tabs).toBe(before)
     expect(s().tabs.some((t) => t.id === SEARCH_TAB_ID)).toBe(true)
   })
@@ -929,7 +890,7 @@ describe('reorderTab —— 拖拽排序', () => {
     openEmails(3) // [1,2,3]，active = email:3
     s().reorderTab('email:1', 2)
     expect(s().tabs.map((t) => t.id)).toEqual(['email:2', 'email:3', 'email:1'])
-    expect(s().active).toBe('email:3')
+    expect(active()).toBe('email:3')
     const savedTabs = persisted().tabs as Array<{ targetId: number }>
     expect(savedTabs.map((t) => t.targetId)).toEqual([2, 3, 1])
   })
@@ -986,15 +947,14 @@ describe('reorderTab —— 拖拽排序', () => {
     ])
   })
 
-  test('browser 单例标签永不 locked，retarget 与非 0 targetId 存档均受保护', async () => {
-    const r1 = s().openTab('browser', BROWSER_TARGET_ID, '内置浏览器')
+  test('browser 单例标签永不 locked，非 0 targetId 的存档条目丢掉', async () => {
+    const r1 = s().openSingleton('browser', '内置浏览器')
     expect(r1.outcome).toBe('opened')
-    const r2 = s().openTab('browser', BROWSER_TARGET_ID, '内置浏览器')
+    const r2 = s().openSingleton('browser', '内置浏览器')
     expect(r2.outcome).toBe('activated')
     s().updateTab(BROWSER_TAB_ID, { locked: true, title: 'OA Portal' })
     expect(s().tabs[0].locked).toBe(false)
     expect(s().tabs[0].title).toBe('OA Portal')
-    s().retargetTab('browser', 0, 99)
     expect(s().tabs.map((t) => t.id)).toEqual([BROWSER_TAB_ID])
 
     const tampered = JSON.stringify({
@@ -1004,7 +964,7 @@ describe('reorderTab —— 拖拽排序', () => {
         { id: 'browser:2', kind: 'browser', targetId: 2, title: 'Bad' }
       ],
       active: 'browser:0',
-      mainPage: DEFAULT_MAIN_PAGE
+      mainPage: 'today'
     })
     const fresh = await reboot(tampered)
     expect(fresh.useTabWorkspace.getState().tabs).toHaveLength(1)
@@ -1022,5 +982,200 @@ describe('retargetTab — 标签已经关掉', () => {
       kind: 'email',
       targetId: 1099
     })
+  })
+})
+
+// ── 各主菜单各管各的 ────────────────────────────────────────────────────────
+
+/** 四个主菜单各开 n 个。 */
+function openEverywhere(n: number): void {
+  for (const kind of ['email', 'matter', 'chat', 'file'] as const) {
+    for (let i = 1; i <= n; i++) s().openTab(kind, i, `${kind} ${i}`, false)
+  }
+}
+
+describe('四个主菜单互不影响', () => {
+  test('标签按种类归各自主菜单，停在哪个也各记一份', () => {
+    openEverywhere(2)
+    s().activateTab('email:1')
+    s().activateTab('chat:1')
+    for (const [domain, at] of [
+      ['mail', 'email:1'],
+      ['matters', 'matter:2'],
+      ['chats', 'chat:1'],
+      ['library', 'file:2']
+    ] as const) {
+      s().enterDomain(domain)
+      expect(active(), domain).toBe(at)
+    }
+  })
+
+  test('切走再回来还是原来那个；没停在标签上的也照旧', () => {
+    openEverywhere(3)
+    s().activateTab('email:2')
+    s().showDomainHome('matters')
+    s().enterDomain('teams')
+    expect(active()).toBeNull()
+    s().enterDomain('mail')
+    expect(active()).toBe('email:2')
+    s().enterDomain('matters')
+    expect(active()).toBeNull()
+    expect(ids('matters')).toHaveLength(3)
+  })
+
+  test('重启后主菜单和每个主菜单停的标签都回来', async () => {
+    openEverywhere(3)
+    s().activateTab('matter:1')
+    s().activateTab('file:2')
+    s().showDomainHome('chats')
+    s().enterDomain('teams')
+    const fresh = await reboot(window.localStorage.getItem(KEY))
+    const state = fresh.useTabWorkspace.getState()
+    expect(state.domain).toBe('teams')
+    expect(state.selected).toEqual({ mail: 'email:3', matters: 'matter:1', library: 'file:2' })
+    expect(state.tabs).toHaveLength(12)
+  })
+
+  test('上限分开算：一个主菜单满了只在自己里面淘汰', () => {
+    s().setMaxTabs(4)
+    openEverywhere(4)
+    expect(s().tabs).toHaveLength(16)
+    // 全局最久没看的是 email:1，被淘汰的却是资料库自己最久没看的那个。
+    const r = s().openTab('file', 5, 'file 5', false)
+    expect(r.outcome === 'opened' && r.evicted.map((e) => e.id)).toEqual(['file:1'])
+    expect(ids('mail')).toHaveLength(4)
+    expect(ids('library')).toEqual(['file:2', 'file:3', 'file:4', 'file:5'])
+  })
+
+  test('一个主菜单全锁定开不了新的，别的主菜单照开', () => {
+    s().setMaxTabs(4)
+    openEmails(4)
+    for (const tab of s().tabs) s().updateTab(tab.id, { locked: true })
+    expect(s().openTab('email', 9).outcome).toBe('rejected')
+    expect(s().openTab('matter', 9).outcome).toBe('opened')
+  })
+
+  test('关掉一个主菜单最后一个标签，不会跳到别的主菜单的标签上', () => {
+    s().openTab('email', 1)
+    s().openTab('matter', 1)
+    s().closeTab('matter:1')
+    expect(s().domain).toBe('matters')
+    expect(active()).toBeNull()
+    expect(ids('mail')).toEqual(['email:1'])
+  })
+
+  test('拖动排序只在本主菜单的标签里数位置', () => {
+    openEverywhere(3)
+    s().reorderTab('matter:3', 0)
+    expect(ids('matters')).toEqual(['matter:3', 'matter:1', 'matter:2'])
+    s().reorderTab('matter:3', 99)
+    expect(ids('matters')).toEqual(['matter:1', 'matter:2', 'matter:3'])
+    expect(ids('mail')).toEqual(['email:1', 'email:2', 'email:3'])
+    expect(ids('library')).toEqual(['file:1', 'file:2', 'file:3'])
+  })
+})
+
+describe('重开最近关闭：只看本主菜单', () => {
+  test('有标签的主菜单里重开自己最近关掉的', () => {
+    openEverywhere(2)
+    s().closeTab('email:1')
+    s().closeTab('file:1')
+    s().enterDomain('mail')
+    expect(s().reopenLastClosed()).toMatchObject({ outcome: 'opened', id: 'email:1' })
+    expect(s().domain).toBe('mail')
+    expect(s().reopenLastClosed()).toBeNull()
+    expect(s().closedStack.map((e) => e.kind)).toEqual(['file'])
+  })
+
+  test('没有标签的主菜单里重开全局最近的一个，并切过去', () => {
+    openEverywhere(2)
+    s().closeTab('file:1')
+    s().closeTab('email:1')
+    s().enterDomain('teams')
+    expect(s().reopenLastClosed()?.outcome).toBe('opened')
+    expect(s().domain).toBe('mail')
+    expect(active()).toBe('email:1')
+  })
+
+  test('栈深各算各的：一个主菜单关得再多也不会挤掉别人的', () => {
+    s().openTab('matter', 1)
+    s().closeTab('matter:1')
+    openEmails(12)
+    for (let i = 1; i <= 12; i++) s().closeTab(`email:${i}`)
+    s().enterDomain('matters')
+    expect(selectReopenable(s())?.targetId).toBe(1)
+  })
+
+  test('对象已经没了的标签关掉后不给重开', () => {
+    s().openTab('file', 1)
+    s().closeTab('file:1', { reopenable: false })
+    expect(s().closedStack).toEqual([])
+  })
+})
+
+describe('搜索页和内置浏览器：归打开它的主菜单', () => {
+  test.each(['search', 'browser'] as const)('%s 从别处再打开就挪过去，仍只有一个', (kind) => {
+    s().openTab('email', 1)
+    s().openSingleton(kind, 'x')
+    expect(ids('mail')).toEqual(['email:1', `${kind}:0`])
+    expect(selectRouteTarget(s())).toBe(kind)
+
+    s().enterDomain('chats')
+    expect(s().openSingleton(kind, 'x').outcome).toBe('opened')
+    expect(ids('chats')).toEqual([`${kind}:0`])
+    expect(ids('mail')).toEqual(['email:1'])
+    // 它挪走以后，邮件停回自己最近用过的标签。
+    s().enterDomain('mail')
+    expect(active()).toBe('email:1')
+  })
+
+  test('没有标签的主菜单里打开：只有它自己；离开它就收掉', () => {
+    s().openTab('email', 1)
+    s().enterDomain('teams')
+    s().openSingleton('browser', 'x')
+    expect(ids('teams')).toEqual(['browser:0'])
+    expect(s().domain).toBe('teams')
+    s().showDomainHome('teams')
+    expect(ids('teams')).toEqual([])
+    expect(selectRouteTarget(s())).toBe('teams')
+  })
+
+  test('重启后仍归原来的主菜单', async () => {
+    s().enterDomain('teams')
+    s().openSingleton('browser', 'x')
+    const fresh = await reboot(window.localStorage.getItem(KEY))
+    const state = fresh.useTabWorkspace.getState()
+    expect(state.domain).toBe('teams')
+    expect(selectRouteTarget(state)).toBe('browser')
+  })
+})
+
+describe('资料库的文件标签', () => {
+  test('浏览时换掉没保留、没锁定的那个；没有才新开', () => {
+    s().browseTab('file', 1, 'a')
+    s().browseTab('file', 2, 'b')
+    expect(ids('library')).toEqual(['file:2'])
+    s().updateTab('file:2', { locked: true })
+    s().browseTab('file', 3, 'c')
+    expect(ids('library')).toEqual(['file:2', 'file:3'])
+    s().updateTab('file:3', { pinned: true })
+    s().browseTab('file', 4, 'd')
+    expect(ids('library')).toEqual(['file:2', 'file:3', 'file:4'])
+  })
+
+  test('不会换掉邮件的浏览标签，反过来也一样', () => {
+    s().browseTab('email', 1)
+    s().browseTab('file', 1)
+    s().browseTab('email', 2)
+    expect(ids('mail')).toEqual(['email:2'])
+    expect(ids('library')).toEqual(['file:1'])
+  })
+
+  test('保留在重启后还在；事项和 AI 对话没有「保留」', async () => {
+    s().openTab('file', 1)
+    s().openTab('matter', 1)
+    s().openTab('chat', 1)
+    const fresh = await reboot(window.localStorage.getItem(KEY))
+    expect(fresh.useTabWorkspace.getState().tabs.map((t) => t.pinned)).toEqual([true, false, false])
   })
 })

@@ -54,7 +54,7 @@ const { AssistantChatModal } = await import('@shared/assistant/modal/AssistantCh
 const { useAIChatPanel, openMatterChat, startTeamsChatWithPrompt } = await import(
   '@shared/state/ai-chat-panel'
 )
-const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+const { selectActiveId, useTabWorkspace } = await import('@shared/state/tab-workspace')
 const { resetTeamsWorkspace, useTeamsWorkspace } = await import('@shared/state/teams')
 
 await i18n.changeLanguage('zh-CN')
@@ -100,7 +100,7 @@ beforeEach(() => {
     pendingPrompt: null,
     pendingTabSession: null
   })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, mainPage: 'today' })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {} })
   resetTeamsWorkspace()
 })
 
@@ -240,7 +240,7 @@ describe('标签 ↔ dock 会话绑定（FAB 递来的请求）', () => {
     // 「立即跟进」递的指令还没派发出去
     act(() => useAIChatPanel.getState().requestChatPrompt('跟进一下', null))
     act(() => useTabWorkspace.getState().activateTab('email:2'))
-    await waitFor(() => expect(useTabWorkspace.getState().active).toBe('email:2'))
+    await waitFor(() => expect(selectActiveId(useTabWorkspace.getState())).toBe('email:2'))
     expect(chat.selectSession).not.toHaveBeenCalled()
     expect(chat.newSession).not.toHaveBeenCalled()
     // 指令落地 → 这才按 B 的绑定同步
@@ -301,7 +301,7 @@ describe('标签 ↔ dock 会话绑定（FAB 递来的请求）', () => {
   })
 })
 
-describe('Teams 会话 ↔ dock 会话绑定（Teams 占主标签，没有自己的标签）', () => {
+describe('Teams 会话 ↔ dock 会话绑定（Teams 没有自己的标签）', () => {
   const A = '19:a@thread.v2'
   const B = '19:b@thread.v2'
   const teams = (): ReturnType<typeof useTeamsWorkspace.getState> => useTeamsWorkspace.getState()

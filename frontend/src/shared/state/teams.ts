@@ -1,5 +1,5 @@
 // /teams workspace module-level UI state (mirrors matterWorkspaceStore / active-email).
-// Teams 是页面域：占用主标签，会话在页内切换，选中项由本 store 持有并跨重启恢复。
+// Teams 没有标签，会话在页内切换，选中项由本 store 持有并跨重启恢复。
 
 import { create } from 'zustand'
 
@@ -26,7 +26,7 @@ export interface TeamsWorkspaceState {
   filter: TeamsConversationFilter
   searchQuery: string
   selectedConversationId: string | null
-  /** 选中会话的标题快照（主标签面包屑、AI 浮窗的上下文标题）。没有可用标题时为 null。 */
+  /** 选中会话的标题快照（历史菜单、AI 浮窗的上下文标题）。没有可用标题时为 null。 */
   selectedTitle: string | null
   /** conversationId → 在这个会话上打开的 AI 会话 id。 */
   chatSessions: Readonly<Record<string, number>>
@@ -41,7 +41,7 @@ export interface TeamsWorkspaceState {
   bumpAvatarRefresh(): void
   injectComposerDraft(input: Omit<TeamsComposerInjection, 'nonce'>): void
   consumeComposerInjection(nonce: number): void
-  /** 选中会话并把主标签切到 Teams 页（路由由 useTabRouteSync 跟上）；null = 取消选中。 */
+  /** 选中会话并切到 Teams 页（路由由 useTabRouteSync 跟上）；null = 取消选中。 */
   selectConversation(
     conversationId: string | null,
     opts?: { title?: string; focusMessageId?: number | null }
@@ -151,7 +151,9 @@ export const useTeamsWorkspace = create<TeamsWorkspaceState>((set, get) => ({
       focusMessageId: opts?.focusMessageId ?? null
     })
     persist(get())
-    if (conversationId !== null && !tabsInert()) useTabWorkspace.getState().setMainPage('teams')
+    if (conversationId !== null && !tabsInert()) {
+      useTabWorkspace.getState().showDomainHome('teams')
+    }
   },
   setConversationTitle: (conversationId, title) => {
     const state = get()

@@ -162,9 +162,8 @@ function RailCell({
 export interface IconRailProps {
   /** 门控过滤后的入口全集（本组件自己按 rail 投影）。 */
   entries: readonly NavEntry[]
-  /** 当前路由归属的域；`null` = 路由不属于任何域（'/search' 有意不进 registry）
-   *  ⇒ **没有格高亮**。别在这里回落成某个域：那会让那一格亮着，误导「当前在那个域」。 */
-  activeDomain: NavDomain | null
+  /** 高亮哪一格。停在搜索页或内置浏览器上时，是打开它们的那个主菜单。 */
+  activeDomain: NavDomain
   badgeValue: Record<NavBadgeKind, number>
   /** 「运维」格上的同步状态：dotClass 为 null 时一切正常、不画点；title 是完整的状态说明。 */
   sync: { dotClass: string | null; title: string }

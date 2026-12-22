@@ -36,8 +36,9 @@ import { useActiveEmail } from '@shared/state/active-email'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { __resetNavHistoryForTest, DWELL_MS, useNavHistory } from '@shared/state/nav-history'
 import { __resetNavShellForTest } from '@shared/state/nav-shell'
-import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
-import { closeObjectTab } from '@shared/state/tab-workspace-bridge'
+import { openUrlInBuiltInBrowser } from '@shared/state/open-in-browser'
+import { BROWSER_TAB_ID, selectActiveId, useTabWorkspace } from '@shared/state/tab-workspace'
+import { closeObjectTab, requestCloseTab } from '@shared/state/tab-workspace-bridge'
 import { useState } from 'react'
 
 let clock = 1_000_000
@@ -88,7 +89,8 @@ async function mount() {
         '/contacts',
         '/settings',
         '/admin/calendar',
-        '/search'
+        '/search',
+        '/browser'
       ].map((path) =>
         createRoute({
           getParentRoute: () => rootRoute,
@@ -129,8 +131,8 @@ beforeEach(() => {
   __resetNavShellForTest()
   useTabWorkspace.setState({
     tabs: [],
-    active: MAIN_SLOT,
-    mainPage: 'today',
+    domain: 'today',
+    selected: {},
     maxTabs: 8,
     closedStack: []
   })
@@ -203,6 +205,21 @@ describe('前进后退', () => {
     expect(useNavHistory.getState().replay).toBeNull()
   })
 
+  test('回到还没选事项的那一步：选中和标签高亮一起清掉，标签留着', async () => {
+    registerMatterIdentity(7, 'mt_7')
+    const { go, step } = await mount()
+    await go('/matters')
+    await step(() => useMatterWorkspace.getState().markInitialSelectionApplied())
+    await step(() => useMatterWorkspace.getState().selectMatter('mt_7', { title: '续约' }))
+    await step(goBack)
+    expect(useMatterWorkspace.getState().selectedId).toBeNull()
+    expect(selectActiveId(useTabWorkspace.getState())).toBeNull()
+    expect(useTabWorkspace.getState().tabs.map((tab) => tab.id)).toEqual(['matter:7'])
+    await step(goForward)
+    expect(useMatterWorkspace.getState().selectedId).toBe('mt_7')
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('matter:7')
+  })
+
   test('标签满了又都锁着，那封邮件打不开：停在原处，位置不动', async () => {
     const { go, step, path } = await mount()
     await go('/', { view: 'inbox' })
@@ -210,11 +227,11 @@ describe('前进后退', () => {
     await go('/today')
     const { index } = useNavHistory.getState()
     await step(() => {
-      useTabWorkspace.setState({ tabs: [], maxTabs: 1 })
-      useTabWorkspace.getState().openTab('matter', 9, '事项')
+      useTabWorkspace.getState().openTab('email', 9, '写到一半')
       useTabWorkspace.setState((s) => ({
-        tabs: s.tabs.map((tab) => ({ ...tab, locked: true, preview: false })),
-        active: MAIN_SLOT
+        tabs: s.tabs.filter((tab) => tab.targetId === 9).map((tab) => ({ ...tab, locked: true })),
+        domain: 'today',
+        maxTabs: 1
       }))
     })
     await step(() => goToHistory(index - 1))
@@ -253,5 +270,50 @@ describe('前进后退', () => {
     await waitFor(() => expect(path()).toBe('/today'))
     await press({ key: ']', metaKey: true })
     await waitFor(() => expect(path()).toBe('/settings'))
+  })
+
+  test('没有标签的主菜单里点链接：整页打开内置浏览器，关掉后回到来的那一页', async () => {
+    const { go, step, path } = await mount()
+    await go('/', { view: 'inbox' })
+    await go('/contacts')
+    await step(() => pickContact(5))
+    await step(() => void openUrlInBuiltInBrowser('https://example.com'))
+    await waitFor(() => expect(path()).toBe('/browser'))
+    expect(useTabWorkspace.getState().domain).toBe('contacts')
+
+    await step(() => void requestCloseTab(BROWSER_TAB_ID))
+    await waitFor(() => expect(path()).toBe('/contacts'))
+    await waitFor(() =>
+      expect(document.querySelector('[data-testid="contacts"]')?.textContent).toBe('5/')
+    )
+    expect(useTabWorkspace.getState().tabs).toEqual([])
+  })
+
+  test('在邮件里打开内置浏览器：归邮件的标签条，关掉后停到邮件剩下的标签，不离开邮件', async () => {
+    const { go, step, path } = await mount()
+    await go('/contacts')
+    await go('/', { view: 'inbox' })
+    await step(() => useActiveEmail.getState().setActive(1))
+    await step(() => void openUrlInBuiltInBrowser('https://example.com'))
+    await waitFor(() => expect(path()).toBe('/browser'))
+    expect(useTabWorkspace.getState().domain).toBe('mail')
+
+    await step(() => void requestCloseTab(BROWSER_TAB_ID))
+    await waitFor(() => expect(path()).toBe('/'))
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('email:1')
+  })
+
+  test('切走再回来还是原来那个标签，历史里不多出一条', async () => {
+    const { go, step, path } = await mount()
+    await go('/', { view: 'inbox' })
+    await step(() => void useTabWorkspace.getState().openTab('email', 1))
+    await step(() => void useTabWorkspace.getState().openTab('email', 2))
+    await step(() => useTabWorkspace.getState().activateTab('email:1'))
+    await go('/contacts')
+    const { length } = trail()
+    await step(goBack)
+    await waitFor(() => expect(path()).toBe('/'))
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('email:1')
+    expect(trail()).toHaveLength(length)
   })
 })

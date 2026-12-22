@@ -28,7 +28,6 @@ import { useTeamsWorkspace } from '@shared/state/teams'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
 import { resolveStaticNavGate } from '@shared/navigation/useNavGates'
 import { useHistoryPage } from '@shared/navigation/useNavHistory'
-import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useNowTick } from '@shared/hooks/useNowTick'
@@ -1405,14 +1404,6 @@ export function ReportsPage(): React.ReactElement {
   const selectedId = selected?.id ?? null
 
   const reportName = (item: ReportListItem): string => reportNameOf(item, agentNames, t)
-
-  // 主标签第二段（design §三「报告类型，进具体一份时换成标题」）：报告行没有 title 字段，
-  // 「这一份的标题」= 列表行的抬头同款（自定义报告写 agent 名，排程报告写「日报 08/27」）。
-  // 一份都没有时退回类型级 —— 也就是当前的 cadence 筛选档。
-  useMainBreadcrumb(
-    'reports',
-    selected === null ? t(`agents.cadence.${filter}`) : reportName(selected)
-  )
 
   useHistoryPage(
     'reports',

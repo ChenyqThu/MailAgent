@@ -11,7 +11,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useRouterState } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import {
   FilePlus,
   FolderOpen,
@@ -45,14 +46,20 @@ import {
 } from '@shared/state/ai-chat-panel'
 import { useLibraryTree } from '@shared/state/library-tree'
 import { useHistoryPage } from '@shared/navigation/useNavHistory'
-import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
-import type { MainPage } from '@shared/state/tab-workspace'
+import { selectedTabIn, useTabWorkspace } from '@shared/state/tab-workspace'
+import {
+  closeObjectTab,
+  deselectObjectTab,
+  openObjectTab,
+  replaceObjectTab
+} from '@shared/state/tab-workspace-bridge'
 import { toastInfo } from '@shared/state/toast'
 
 import { parseLibraryFileParam } from './deeplink'
 import { toastLibraryFailure } from './failure'
 import {
-  displayPath,
+  canOpenInTab,
+  displayName,
   isProjection,
   pathLabels,
   refKey,
@@ -70,6 +77,7 @@ import { isLibraryContentKey, LIBRARY_CONTENT_ATTR } from './libraryKeys'
 import { LibrarySearchResults } from './LibrarySearchPanel'
 import {
   createWithFreeName,
+  libQk,
   settlePendingTrash,
   useInvalidateLibrary,
   useLibraryApi,
@@ -81,10 +89,15 @@ import { LibraryTreePanel } from './LibraryTreePanel'
 import { useRemoveMountWithUndo } from './mountHooks'
 import { revealLibraryTarget } from './libraryIpc'
 import { useLibraryFileActions } from './useLibraryFileActions'
+import { useLibraryFileTabs, useSelectedFileId } from './useLibraryFileTabs'
 import { useLibraryFolderActions } from './useLibraryFolderActions'
 import { useAddMountFlow } from './useAddMountFlow'
 
-const LIBRARY_MAIN_PAGE: MainPage = 'library'
+/** 打开一个文件要用到的：开标签，或者只在内容区看一眼。 */
+type OpenableFile = Pick<
+  LibraryFile,
+  'id' | 'attachment_id' | 'status' | 'filename' | 'kind' | 'title'
+>
 
 /** 两列几何抄 ContactsWorkspace：树列宽读 `--app-second-w`（nav shell 按域记忆的那份），
  *  内容列 `minmax(430px,1fr)`，窄窗塌成单列。 */
@@ -105,17 +118,16 @@ export function LibraryWorkspace(): ReactElement {
 
   const expanded = useLibraryTree((s) => s.expanded)
   const selectedPath = useLibraryTree((s) => s.selectedPath)
-  const selectedFileId = useLibraryTree((s) => s.selectedFileId)
   const selectFolder = useLibraryTree((s) => s.selectFolder)
-  const selectFile = useLibraryTree((s) => s.selectFile)
   const revealPath = useLibraryTree((s) => s.revealPath)
   const setExpanded = useLibraryTree((s) => s.setExpanded)
   const view = useLibraryTree((s) => s.view)
   const setView = useLibraryTree((s) => s.setView)
 
-  // 投影行没有 library id（`id: null`），store 的 `selectedFileId` 装不下它 —— 另存一份
-  // attachment 寻址。两者互斥：选中哪一种就把另一种清掉。
-  const [attachmentRef, setAttachmentRef] = useState<LibraryFileRef | null>(null)
+  // 正看着的文件：停在的那个文件标签，或者不占标签的 `looseRef`（邮件附件的投影没有资料库 id，
+  // 废纸篓里的只能看一眼）。两者互斥：打开哪一种就把另一种清掉。
+  const tabFileId = useSelectedFileId()
+  const [looseRef, setLooseRef] = useState<LibraryFileRef | null>(null)
   // 刚新建的文件：打开就进编辑。离开之后再打开，和别的文件一样先看。
   const [createdId, setCreatedId] = useState<number | null>(null)
   // 全库搜索的关键词。非空 = 内容区显示结果面（不是「另开一个页面」，清空即原样回来）。
@@ -129,8 +141,7 @@ export function LibraryWorkspace(): ReactElement {
     setQuery(next)
     setFromSearch(false)
   }, [])
-  const fileRef: LibraryFileRef | null =
-    selectedFileId !== null ? { id: selectedFileId } : attachmentRef
+  const fileRef: LibraryFileRef | null = tabFileId !== null ? { id: tabFileId } : looseRef
 
   // 别处（左栏速览浮层）直接改了 store 里的文件夹：和点左树一样，收起附件预览和搜索结果，
   // 不然树跳过去了、内容区还盖着原来的东西。本页自己跳转时（从搜索结果打开文件、改名跟随）
@@ -142,8 +153,23 @@ export function LibraryWorkspace(): ReactElement {
         if (state.selectedPath === prev.selectedPath || ownTreeMove.current) return
         setQuery('')
         setFromSearch(false)
-        setAttachmentRef(null)
+        setLooseRef(null)
         setCreatedId(null)
+      }),
+    []
+  )
+  // 停到了某个文件标签上（点标签条、关掉一个由另一个接管、或本页自己打开）：把它露出来。
+  // 搜索结果盖着的话留在底下，返回时还在。
+  useEffect(
+    () =>
+      useTabWorkspace.subscribe((state, prev) => {
+        const tab = selectedTabIn(state, 'library')
+        const before = selectedTabIn(prev, 'library')
+        if (tab?.kind !== 'file') return
+        if (tab.id === before?.id && tab.lastActiveAt === before.lastActiveAt) return
+        setLooseRef(null)
+        setFromSearch(true)
+        setCreatedId((id) => (id === tab.targetId ? id : null))
       }),
     []
   )
@@ -175,64 +201,68 @@ export function LibraryWorkspace(): ReactElement {
   const previewing = fileRef !== null && !mountGone && (!searching || fromSearch)
   const previewKey = previewing ? refKey(fileRef) : null
   const segments = pathLabels(path, t)
-  const breadcrumb = displayPath(path, t)
   /** 预览面返回按钮上的落点名 —— 当前文件夹的末段（顶层走 i18n，同面包屑）。 */
   const currentFolderLabel = segments[segments.length - 1] ?? path
-  useMainBreadcrumb(LIBRARY_MAIN_PAGE, breadcrumb)
 
+  const showLoose = useCallback((ref: LibraryFileRef | null): void => {
+    deselectObjectTab('file')
+    setLooseRef(ref)
+  }, [])
+
+  // 这个文件标签的文件夹已经处理过，不用再把左树带过去。
+  const placed = useRef<number | null>(null)
   const openFile = useCallback(
-    (file: Pick<LibraryFile, 'id' | 'attachment_id'>): void => {
-      const ref = refOf(file)
-      if (ref === null) return
-      if ('id' in ref) {
-        setAttachmentRef(null)
-        selectFile(ref.id)
-      } else {
-        selectFile(null)
-        setAttachmentRef(ref)
+    (file: OpenableFile, { newTab = false }: { newTab?: boolean } = {}): void => {
+      if (file.id === null || !canOpenInTab(file)) {
+        showLoose(refOf(file))
+        return
       }
+      placed.current = file.id
+      ;(newTab ? openObjectTab : replaceObjectTab)('file', file.id, displayName(file))
     },
-    [selectFile]
+    [showLoose]
   )
 
   const selectRef = useCallback(
     (ref: LibraryFileRef): void => {
-      if ('id' in ref) {
-        setAttachmentRef(null)
-        selectFile(ref.id)
-      } else {
-        selectFile(null)
-        setAttachmentRef(ref)
-      }
+      if ('id' in ref) replaceObjectTab('file', ref.id)
+      else showLoose(ref)
     },
-    [selectFile]
+    [showLoose]
   )
+
+  const openedFile = useLibraryFileTabs(
+    useCallback((id, trashed) => showLoose(trashed ? { id } : null), [showLoose])
+  )
+  // 从标签条切到别的文件夹里的文件：左树和「返回」跟过去。
+  useEffect(() => {
+    if (tabFileId === null) placed.current = null
+    if (tabFileId === null || openedFile === undefined || placed.current === tabFileId) return
+    placed.current = tabFileId
+    if (useLibraryTree.getState().selectedPath === openedFile.parent_path) return
+    moveTree(() => revealPath(openedFile.parent_path))
+  }, [moveTree, openedFile, revealPath, tabFileId])
 
   const openFolder = useCallback(
     (next: string): void => {
       changeQuery('')
-      setAttachmentRef(null)
+      showLoose(null)
       setCreatedId(null)
       selectFolder(next)
       setExpanded(next, true)
     },
-    [changeQuery, selectFolder, setExpanded]
+    [changeQuery, selectFolder, setExpanded, showLoose]
   )
 
-  const clearFile = useCallback((): void => {
-    selectFile(null)
-    setAttachmentRef(null)
-  }, [selectFile])
-
   const clearSelection = useCallback((): void => {
-    clearFile()
+    showLoose(null)
     setCreatedId(null)
     setFromSearch(false)
-  }, [clearFile])
+  }, [showLoose])
 
   // 去某个文件：清掉搜索词（否则结果面继续盖着预览）、树与「返回」都指到它所在的文件夹、选中它。
   const goToFile = useCallback(
-    (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
+    (file: OpenableFile & Pick<LibraryFile, 'parent_path'>): void => {
       changeQuery('')
       setCreatedId(null)
       revealPath(file.parent_path)
@@ -242,11 +272,14 @@ export function LibraryWorkspace(): ReactElement {
   )
 
   const openHit = useCallback(
-    (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
+    (
+      file: OpenableFile & Pick<LibraryFile, 'parent_path'>,
+      options?: { newTab?: boolean }
+    ): void => {
       setFromSearch(true)
       setCreatedId(null)
       moveTree(() => revealPath(file.parent_path))
-      openFile(file)
+      openFile(file, options)
     },
     [moveTree, openFile, revealPath]
   )
@@ -254,21 +287,21 @@ export function LibraryWorkspace(): ReactElement {
   // query-optional: 只给前进后退的历史菜单取文件名，读不到就用文件夹名
   const previewed = useLibraryFileQuery(previewing ? fileRef : null).data
   useHistoryPage(
-    LIBRARY_MAIN_PAGE,
+    'library',
     {
       container: path,
-      item: previewKey,
+      item: previewing && tabFileId !== null ? tabFileId : previewKey,
       title: previewed?.filename ?? currentFolderLabel,
-      view: { path: selectedPath, fileRef, query, fromSearch }
+      view: { path: selectedPath, tabFileId, looseRef, query, fromSearch }
     },
     (_item, saved) => {
       const folder = saved.path
       if (folder !== null) moveTree(() => revealPath(folder))
       setCreatedId(null)
+      if (saved.tabFileId !== null) selectRef({ id: saved.tabFileId })
+      else showLoose(saved.looseRef)
       setQuery(saved.query)
       setFromSearch(saved.fromSearch)
-      if (saved.fileRef === null) clearFile()
-      else selectRef(saved.fileRef)
     }
   )
 
@@ -366,10 +399,7 @@ export function LibraryWorkspace(): ReactElement {
     onRenamed: (from, to) => {
       const current = useLibraryTree.getState().selectedPath
       if (current === from || current?.startsWith(`${from}/`)) {
-        const { selectedFileId } = useLibraryTree.getState()
         moveTree(() => selectFolder(to + current.slice(from.length)))
-        // 选文件夹会关掉正开着的文件；改名不该让它消失。
-        selectFile(selectedFileId)
       }
     },
     onTrashed: (folderPath) => {
@@ -387,7 +417,10 @@ export function LibraryWorkspace(): ReactElement {
   const actions = useLibraryFileActions({
     // 删除之后那份预览指向的行已经进了废纸篓：回到文件夹视图，别停在一个死引用上。
     // 移动 / 另存 / 另存解析版则相反 —— 新落点就是用户下一步想看的东西，直接跟过去。
-    onTrashed: clearSelection,
+    onTrashed: (file) => {
+      clearSelection()
+      if (file.id !== null) closeObjectTab('file', file.id, { reopenable: false })
+    },
     onPurged: clearSelection,
     onMoved: goToFile,
     onRestored: goToFile,
@@ -396,17 +429,18 @@ export function LibraryWorkspace(): ReactElement {
   })
 
   // ── 深链落地（design §9.5）────────────────────────────────────────────────
+  const qc = useQueryClient()
+  const navigate = useNavigate()
   const href = useRouterState({ select: (s) => s.location.href })
   const deepLinkId = parseLibraryFileParam(href)
-  const consumed = useRef<number | null>(null)
   useEffect(() => {
-    if (deepLinkId === null || consumed.current === deepLinkId) return
-    consumed.current = deepLinkId
+    if (deepLinkId === null) return
     let cancelled = false
     void (async () => {
       try {
         const file = await api.file(deepLinkId)
         if (cancelled) return
+        qc.setQueryData(libQk.file({ id: deepLinkId }), file)
         if (file.status === 'missing') {
           toastInfo(t('library.deeplink.missingToast'))
           return
@@ -420,16 +454,18 @@ export function LibraryWorkspace(): ReactElement {
           revealPath(file.parent_path)
         }
         changeQuery('')
-        setAttachmentRef(null)
-        selectFile(deepLinkId)
+        openFile(file)
       } catch {
         if (!cancelled) toastInfo(t('library.deeplink.missingToast'))
+      } finally {
+        // 打开请求只算一次：留在地址里的话，切走再回来会盖掉后来打开的文件。
+        if (!cancelled) void navigate({ to: '/library', search: {}, replace: true })
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [api, changeQuery, deepLinkId, revealPath, selectFile, t])
+  }, [api, changeQuery, deepLinkId, navigate, openFile, qc, revealPath, t])
 
   const newMarkdown = useCallback(
     (folderPath: string): void => {
@@ -635,7 +671,11 @@ export function LibraryWorkspace(): ReactElement {
               hidden 的那层不能带 flex 之类的 display 类，否则盖不住。 */}
           {searching ? (
             <div hidden={previewing} className="min-h-0 flex-1">
-              <LibrarySearchResults query={effectiveQuery} onSelectFile={openHit} />
+              <LibrarySearchResults
+                query={effectiveQuery}
+                onSelectFile={openHit}
+                onOpenInNewTab={(hit) => openHit(hit, { newTab: true })}
+              />
             </div>
           ) : null}
           {previewing ? (
@@ -649,7 +689,7 @@ export function LibraryWorkspace(): ReactElement {
                 initialMode={'id' in fileRef && fileRef.id === createdId ? 'edit' : 'read'}
                 onBack={clearSelection}
                 backLabel={currentFolderLabel}
-                searchQuery={fromSearch ? query.trim() : undefined}
+                searchQuery={searching ? query.trim() : undefined}
                 onSelectFile={selectRef}
                 onChat={openChatFor}
               />
@@ -686,6 +726,7 @@ export function LibraryWorkspace(): ReactElement {
                 trash={trash}
                 actions={actions}
                 onOpenFile={openFile}
+                onOpenInNewTab={(file) => openFile(file, { newTab: true })}
                 onOpenFolder={openFolder}
                 onDropFiles={(files) => void upload(path, files)}
                 onNewMarkdown={(folder = path) => newMarkdown(folder)}

@@ -10,11 +10,18 @@
 //
 // 为什么单独成模块而不是留在 useTabRouteSync：读取面有两个消费者 —— 那个 hook 的
 // store→route / boot 两腿，与 Sidebar 的导轨切域点击（rail 点击是「回邮件域」最常走的
-// 路径）。让 Sidebar 去 import 那个 hook 模块，会把 tab-workspace / tab-workspace-bridge
-// （顶层拉 i18n）整条 import 图拖进侧栏与它的测试。本模块运行时只依赖 registry。
+// 路径）。让 Sidebar 去 import 那个 hook 模块，会把 tab-workspace-bridge（顶层拉 i18n）
+// 整条 import 图拖进侧栏与它的测试。本模块运行时只依赖 registry 和标签 store。
 
 // 只引类型：`import type` 编译期擦除，本模块运行时不依赖 router（同 registry 的做法）。
 import type { useNavigate } from '@tanstack/react-router'
+
+import {
+  isSingletonKind,
+  selectedTabIn,
+  useTabWorkspace,
+  type SingletonTabKind
+} from '@shared/state/tab-workspace'
 
 import {
   NAV_ENTRIES,
@@ -26,6 +33,13 @@ import {
 } from './registry'
 
 type NavigateFn = ReturnType<typeof useNavigate>
+
+/** 搜索页和内置浏览器各自的路由。不进 registry（无导轨格、无深链白名单），路由注册在
+ *  router-instance，那边的 path 与这里必须同值。 */
+export const SINGLETON_PATH = {
+  search: '/search',
+  browser: '/browser'
+} as const satisfies Record<SingletonTabKind, string>
 
 /** 路由 search 的原样搬运形状：只从 router 拿、只原样递回 navigate，不在这里解释字段。 */
 export type RouteSearch = Record<string, unknown>
@@ -48,9 +62,16 @@ export function recordRouteLocation(pathname: string, search: RouteSearch): NavD
   return domain
 }
 
-/** 导航到某个域：本会话到过就回放那次的 location，否则落该域缺省 entry。
- *  切域的三条路径（导轨格点击 / 激活槽变化 / boot）都走这里，别再各写各的目标。 */
+/** 导航到某个域。从别的域过来、而它上次停在搜索页或内置浏览器上 → 回到那一页；否则本会话到过就
+ *  回放那次的 location，没到过落该域缺省 entry。
+ *  切域的三条路径（导轨格点击 / 停的标签变化 / boot）都走这里，别再各写各的目标。 */
 export function navigateToDomain(navigate: NavigateFn, domain: NavDomain): void {
+  const state = useTabWorkspace.getState()
+  const kind = selectedTabIn(state, domain)?.kind
+  if (state.domain !== domain && kind !== undefined && isSingletonKind(kind)) {
+    void navigate({ to: SINGLETON_PATH[kind] })
+    return
+  }
   const last = lastLocationByDomain.get(domain)
   if (last !== undefined) {
     void navigate({ to: last.pathname, search: last.search })

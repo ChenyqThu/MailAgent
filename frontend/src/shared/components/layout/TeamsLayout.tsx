@@ -9,7 +9,6 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
 import { cn } from '@shared/lib/cn'
 import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
-import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useTeamsWorkspace } from '@shared/state/teams'
 
 import { useTeamsEnabled } from '../teams/hooks'
@@ -27,11 +26,8 @@ export function TeamsLayout(): React.ReactElement {
   const selectedConversationId = useTeamsWorkspace((s) => s.selectedConversationId)
   const focusMessageId = useTeamsWorkspace((s) => s.focusMessageId)
 
-  const selectedTitle = useTeamsWorkspace((s) => s.selectedTitle)
   const setConversationTitle = useTeamsWorkspace((s) => s.setConversationTitle)
   const selectConversation = useTeamsWorkspace((s) => s.selectConversation)
-
-  useMainBreadcrumb('teams', teamsEnabled ? selectedTitle : null)
 
   if (!teamsEnabled) {
     return (

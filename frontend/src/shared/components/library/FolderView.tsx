@@ -66,6 +66,7 @@ import { TOP_LEVEL_SLUGS } from '@shared/libraryConstants'
 
 import { useCursorMenu } from './cursorMenu'
 import {
+  canOpenInTab,
   deleteActionLabelKey,
   desktopOnlyReason,
   displayName,
@@ -148,6 +149,7 @@ function Tile({
   file,
   selected,
   onOpen,
+  onOpenInNewTab,
   onMenu,
   onContextMenu,
   ...roving
@@ -156,6 +158,7 @@ function Tile({
   selected: boolean
   /** 点击时带着修饰键：⌘ 点击、⇧ 点击是多选，不打开。 */
   onOpen(event: MouseEvent<HTMLElement>): void
+  onOpenInNewTab(): void
   onMenu(el: HTMLButtonElement): void
   onContextMenu(event: MouseEvent<HTMLElement>): void
 } & RovingProps): ReactElement {
@@ -166,6 +169,9 @@ function Tile({
   return (
     <div
       onContextMenu={onContextMenu}
+      onAuxClick={(e) => {
+        if (e.button === 1) onOpenInNewTab()
+      }}
       data-selected={selected || undefined}
       className={cn(
         'group/tile relative flex items-start gap-3 rounded-md border border-ink-border bg-ink-2 px-3 py-2.5',
@@ -243,6 +249,7 @@ function Row({
   projection,
   selected,
   onOpen,
+  onOpenInNewTab,
   onMenu,
   onContextMenu,
   ...roving
@@ -251,6 +258,7 @@ function Row({
   projection: boolean
   selected: boolean
   onOpen(event: MouseEvent<HTMLElement>): void
+  onOpenInNewTab(): void
   onMenu(el: HTMLButtonElement): void
   onContextMenu(event: MouseEvent<HTMLElement>): void
 } & RovingProps): ReactElement {
@@ -263,6 +271,9 @@ function Row({
   return (
     <div
       onContextMenu={onContextMenu}
+      onAuxClick={(e) => {
+        if (e.button === 1) onOpenInNewTab()
+      }}
       data-selected={selected || undefined}
       className={cn(
         'group/row grid items-center gap-3 border-b border-ink-border-soft px-3 py-1.5 text-aux',
@@ -544,6 +555,8 @@ export interface FolderViewProps {
   trash: boolean
   actions: LibraryFileActions
   onOpenFile(file: LibraryFile): void
+  /** 中键点击、右键菜单「在新标签页打开」。⌘ 点击是多选，不走这里。 */
+  onOpenInNewTab(file: LibraryFile): void
   /** 进入子文件夹（内容区双列同步：树也跟着展开 / 选中，见 LibraryWorkspace.openFolder）。 */
   onOpenFolder(path: string): void
   onDropFiles(files: File[]): void
@@ -564,6 +577,7 @@ export function FolderView({
   trash,
   actions,
   onOpenFile,
+  onOpenInNewTab,
   onOpenFolder,
   onDropFiles,
   onNewMarkdown,
@@ -874,6 +888,16 @@ export function FolderView({
         label: t('library.folder.menuOpen'),
         onSelect: () => onOpenFile(file)
       },
+      ...(canOpenInTab(file)
+        ? [
+            {
+              kind: 'action' as const,
+              id: 'new-tab',
+              label: t('tabs.openInNewTab'),
+              onSelect: () => onOpenInNewTab(file)
+            }
+          ]
+        : []),
       {
         kind: 'action',
         id: 'system',
@@ -1358,6 +1382,7 @@ export function FolderView({
                 file={file}
                 selected={isSelected(file)}
                 onOpen={(event) => activateFile(file, event)}
+                onOpenInNewTab={() => onOpenInNewTab(file)}
                 onMenu={(el) => openMenu(file, el)}
                 onContextMenu={(event) => openMenuAtCursor(file, event)}
                 {...roving(navKeyOf(file))}
@@ -1387,6 +1412,7 @@ export function FolderView({
                 projection={projection}
                 selected={isSelected(file)}
                 onOpen={(event) => activateFile(file, event)}
+                onOpenInNewTab={() => onOpenInNewTab(file)}
                 onMenu={(el) => openMenu(file, el)}
                 onContextMenu={(event) => openMenuAtCursor(file, event)}
                 {...roving(navKeyOf(file))}

@@ -1,62 +1,57 @@
-// 标签工作区的命令层（task 08-27-l4-tab-workspace P2 · Lane K）。
+// 标签的键盘命令层：「按键 → store 动作」的翻译，都只作用于当前主菜单的标签。
 //
-// `tab-workspace.ts` 只管状态（有哪些标签、谁激活、每个标签记着什么），**不出 toast、
-// 不认识 i18n**。「结果 → 提示」那段的单源是 bridge 的 `announceTabResult`（点行 /
-// 深链 / 键盘三条入口共用一份判据与词表）；这里只做「按键 → store 动作」的翻译。
+// `tab-workspace.ts` 只管状态，**不出 toast、不认识 i18n**。「结果 → 提示」那段的单源是 bridge 的
+// `announceTabResult`（点行 / 深链 / 键盘三条入口共用一份判据与词表）。
 
-import { announceTabResult, requestCloseTab } from '@shared/state/tab-workspace-bridge'
+import { openCommandPalette } from '@shared/state/command-palette'
 import {
-  MAIN_SLOT,
-  selectActiveTab,
-  useTabWorkspace,
-  type ActiveSlot
+  announceTabResult,
+  openSearchTab,
+  requestCloseTab
+} from '@shared/state/tab-workspace-bridge'
+import {
+  isTabbedDomain,
+  selectActiveId,
+  tabsInDomain,
+  useTabWorkspace
 } from '@shared/state/tab-workspace'
 
-// ⌘T / 标签条「+」——「新标签页」搜索单例。实现在 bridge（toast 判据 + i18n 标题快照
-// 都在那边单源），这里 re-export 保住键盘命令层的入口面。
-export { openSearchTab } from '@shared/state/tab-workspace-bridge'
-
-/** ⌃⇥ / ⌘1-9 的循环序：主标签在最前，其后是对象标签的**数组序**（标签条上看到的顺序，
- *  不是 LRU 序 —— 位置直达要的是「屏幕上第几个」）。 */
-function slotOrder(): ActiveSlot[] {
-  return [MAIN_SLOT, ...useTabWorkspace.getState().tabs.map((t) => t.id)]
+/** ⌘T：打开「新标签页」。没有标签的主菜单里打开 ⌘K 搜索面板。 */
+export function openNewTab(): void {
+  if (isTabbedDomain(useTabWorkspace.getState().domain)) openSearchTab()
+  else openCommandPalette()
 }
 
-function activateSlot(slot: ActiveSlot): void {
-  const store = useTabWorkspace.getState()
-  if (slot === MAIN_SLOT) store.activateMain()
-  else store.activateTab(slot)
+/** 标签条上看到的顺序，不是最近使用的顺序 —— 位置直达要的是「屏幕上第几个」。 */
+function tabOrder(): string[] {
+  const { tabs, domain } = useTabWorkspace.getState()
+  return tabsInDomain(tabs, domain).map((t) => t.id)
 }
 
-/** ⌘W。关掉当前对象标签；主标签激活时**什么也不做**（主标签不可关）。
- *  dogfood 波3 起经 bridge 的关闭守卫：dirty 草稿标签先存成草稿再关，
- *  非 dirty 维持直接关。返回是否消费了这次意图 —— 调用方无论真假都要消费掉按键
- *  （见 GlobalShortcuts）。 */
+/** ⌘W。关掉正停在的标签；没有停在标签上时**什么也不做**。经 bridge 的关闭守卫：dirty 草稿标签先存成
+ *  草稿再关。返回是否消费了这次意图 —— 调用方无论真假都要消费掉按键（见 GlobalShortcuts）。 */
 export function closeActiveTab(): boolean {
-  const active = selectActiveTab(useTabWorkspace.getState())
-  if (active === null) return false
-  return requestCloseTab(active.id)
+  const id = selectActiveId(useTabWorkspace.getState())
+  return id !== null && requestCloseTab(id)
 }
 
-/** ⌃⇥（`+1`）/ ⌃⇧⇥（`-1`）。到头回卷。只有主标签一个槽位时是 no-op。 */
+/** ⌃⇥（`+1`）/ ⌃⇧⇥（`-1`）。到头回卷；没有停在标签上时从头（或从尾）开始。 */
 export function cycleTab(direction: 1 | -1): boolean {
-  const order = slotOrder()
-  if (order.length < 2) return false
-  const current = useTabWorkspace.getState().active
-  const idx = order.indexOf(current)
-  // 激活槽不在序列里（理论上不会发生）时按「停在主标签」处理，往后一步就是首个对象标签。
-  const base = idx < 0 ? 0 : idx
-  activateSlot(order[(base + direction + order.length) % order.length])
+  const order = tabOrder()
+  const state = useTabWorkspace.getState()
+  const at = order.indexOf(selectActiveId(state) ?? '')
+  const next =
+    at < 0 ? order.at(direction === 1 ? 0 : -1) : order.at((at + direction) % order.length)
+  if (next === undefined || next === order[at]) return false
+  state.activateTab(next)
   return true
 }
 
-/** ⌘1-9。`position` 是 1 起的位置：1 = 主标签，2-9 = 对象标签的第 1-8 个。
- *  位置上没有标签（开得不够多）→ 不动，返回 false。 */
-export function jumpToSlot(position: number): boolean {
-  const order = slotOrder()
-  const slot = order[position - 1]
-  if (slot === undefined) return false
-  activateSlot(slot)
+/** ⌘1-9。`position` 是 1 起的位置；位置上没有标签（开得不够多）→ 不动，返回 false。 */
+export function jumpToTab(position: number): boolean {
+  const id = tabOrder()[position - 1]
+  if (id === undefined) return false
+  useTabWorkspace.getState().activateTab(id)
   return true
 }
 

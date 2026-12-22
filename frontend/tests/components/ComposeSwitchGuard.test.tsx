@@ -73,7 +73,7 @@ import i18n from '@shared/i18n'
 import { EmailDetail } from '../../src/shared/components/email/EmailDetail'
 import { isComposerActive, useComposeStore } from '../../src/shared/state/compose'
 import { useActiveEmail } from '../../src/shared/state/active-email'
-import { MAIN_SLOT, useTabWorkspace } from '../../src/shared/state/tab-workspace'
+import { selectActiveId, useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import {
   _resetTabBridgeForTest,
   requestCloseTab,
@@ -155,7 +155,7 @@ beforeEach(() => {
   useComposeStore.setState({ open: false, internalId: null, mode: 'reply' })
   // 08-27 标签工作区：overlay 的切邮件语义改为「现场快照进标签」——两封邮件先开成标签
   //（快照写在 TabDescriptor.draft 上，没有标签就没有落点）。模块级 store 跨用例存活，复位。
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
   useTabWorkspace.getState().openTab('email', 42, '邮件42')
   useTabWorkspace.getState().openTab('email', 43, '邮件43')
   _resetTabBridgeForTest()
@@ -165,7 +165,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   useComposeStore.setState({ open: false, internalId: null, mode: 'reply' })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
   _resetTabBridgeForTest()
 })
 
@@ -391,7 +391,7 @@ describe('删除 / 发送联动关标签 (dogfood 波3) — 对象消亡才收 t
     await waitFor(() => expect(screen.getByText('这封草稿正在发出或删除')).toBeTruthy())
     const toast = useToastStore.getState().items.find((i) => i.title === '草稿已删除')
     act(() => useToastStore.getState().runAction(toast!.id))
-    expect(useTabWorkspace.getState().active).toBe('email:99')
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('email:99')
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
     expect(mockDeleteDraft).not.toHaveBeenCalled()
   })

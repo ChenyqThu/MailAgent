@@ -1,7 +1,16 @@
 {
   "更多": [
+    "menuitem「状态 进行中」",
+    "menuitem「优先级 P0」",
+    "menuitem「截止日期 2026/3/21」",
+    "menuitem「标签 发布、onboarding」",
+    "menuitem「类型 未指定类型」",
     "menuitem「记下在等什么」",
+    "menuitem「在对话中跟进」",
+    "menuitem「运行一轮跟进」",
+    "menuitem「跟进规则 跟进 Agent · 每 3 天 9:00 AM · 下次 2026/3/21 09:00:00」",
     "menuitem「归档」 快捷键 Shift+E",
-    "menuitem「移到废纸篓」 快捷键 Meta+Backspace"
+    "menuitem「移到废纸篓」 快捷键 Meta+Backspace",
+    "menuitem「复制编号 MAT-0001」"
   ]
 }

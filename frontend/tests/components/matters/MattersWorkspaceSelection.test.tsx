@@ -153,7 +153,7 @@ const { MattersWorkspace } = await import('@shared/components/matters/MattersWor
 const { useMatterNavigation } = await import('@shared/components/matters/navigation')
 const { resetMatterWorkspace, useMatterWorkspace } =
   await import('@shared/components/matters/matterWorkspaceStore')
-const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+const { selectActiveId, useTabWorkspace } = await import('@shared/state/tab-workspace')
 const { _resetMatterIdentityForTest, registerMatterIdentity } =
   await import('@shared/components/matters/matterTabIdentity')
 
@@ -174,7 +174,7 @@ beforeEach(() => {
   // 上一个用例留下的选中上。
   resetMatterWorkspace()
   // 08-27 标签工作区：selectMatter 转发标签 store（也是模块级），身份索引同样跨用例存活。
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
   _resetMatterIdentityForTest()
 })
 afterEach(cleanup)
@@ -232,7 +232,7 @@ describe('MattersWorkspace — V3-11 记住上次选中', () => {
     const detail = await screen.findByTestId('matter-detail')
     await waitFor(() => expect(detail.getAttribute('data-matter-id')).toBe(A.public_id))
     // 激活标签原样保留（没有被 replace 成 B）
-    expect(useTabWorkspace.getState().active).toBe(`matter:${A.id}`)
+    expect(selectActiveId(useTabWorkspace.getState())).toBe(`matter:${A.id}`)
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual([`matter:${A.id}`])
   })
 
@@ -243,7 +243,7 @@ describe('MattersWorkspace — V3-11 记住上次选中', () => {
     await waitFor(() =>
       expect(useTabWorkspace.getState().tabs.some((t) => t.id === `matter:${A.id}`)).toBe(true)
     )
-    expect(useTabWorkspace.getState().active).toBe(`matter:${A.id}`)
+    expect(selectActiveId(useTabWorkspace.getState())).toBe(`matter:${A.id}`)
   })
 })
 
@@ -321,7 +321,7 @@ describe('selectMatter — 开标签被拒时回滚本地投影（check 波3 续
   test('标签满且全 locked → selectedId 不落新值、标签没开、seed 不写', () => {
     registerMatterIdentity(21, 'MAT-0021')
     useTabWorkspace.setState({ maxTabs: 4 })
-    for (let i = 1; i <= 4; i++) useTabWorkspace.getState().openTab('email', i, `邮件${i}`)
+    for (let i = 1; i <= 4; i++) useTabWorkspace.getState().openTab('matter', i, `事项${i}`)
     for (const t of useTabWorkspace.getState().tabs) {
       useTabWorkspace.getState().updateTab(t.id, { locked: true })
     }

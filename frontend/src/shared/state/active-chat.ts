@@ -1,4 +1,4 @@
-// 激活的 AI Chat 会话标签（09-02 对话域拆分：`chats` 升对象域，一个会话 = 一个标签）。
+// 激活的 AI Chat 会话标签（一个会话 = 一个标签）。
 // 与 active-email / matterWorkspaceStore 同性质 —— 标签 store 的「当前 targetId」投影，
 // 详情区按它单挂载（切标签 = 换 key 重挂）。
 //
@@ -9,9 +9,12 @@
 //     换锚发生在第一条消息正在流式输出的当口，key 若跟着从临时负 id 换成真 id，正在输出的
 //     会话会被卸载重挂。
 //
+// 没有停在任何会话标签上时，详情区是一张新对话，`mountKey` 是发给它的临时 id、标签条上没有它。
+// 发出第一条，或写了字就离开时，才给它留一个标签（`untabbed`）。
+//
 // 临时 id：新会话在发出第一条之前没有 session id，先拿一个**递减负数**当 targetId 开标签，
 // 首发 adoptSession 拿到真 id 后 `adoptChatSession` 换锚（标题 / 草稿 / 位置 / 锁定全保留）。
-// 负数不与任何真 session id 相撞，且 `parseTab` 会把负 id 标签挡在重启恢复之外。
+// 负数不与任何真 session id 相撞；重启后只恢复写了字的（见 parseTab）。
 //
 // 🔴 popout / 轻窗不渲染标签条（tab-workspace 头注）：那里 openChatTab 退回纯本地投影，
 // 绝不写标签 store（会覆盖主窗的持久化标签集）；反向订阅同样短路。
@@ -21,10 +24,16 @@
 import i18next from 'i18next'
 import { create } from 'zustand'
 
-import { selectActiveTargetId, useTabWorkspace } from './tab-workspace'
+import {
+  selectActiveTargetId,
+  selectRouteTarget,
+  useTabWorkspace,
+  type TabWorkspaceState
+} from './tab-workspace'
 import {
   clearObjectTabDraft,
   getObjectTab,
+  keepObjectTab,
   openObjectTab,
   retargetObjectTab,
   saveObjectTabDraft,
@@ -35,8 +44,14 @@ import {
  *  `useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)` 把待删除的那几条过滤掉。 */
 export const CHAT_SESSION_HIDE_SCOPE = 'chat-session'
 
-/** 会话内递减（不需要跨重启单调：负 id 标签根本不恢复）。 */
-let lastTempChatId = 0
+/** 递减。从恢复出来的临时 id 往下接着数，免得新对话撞上上次没发出去的那个。 */
+let lastTempChatId = Math.min(
+  0,
+  ...useTabWorkspace
+    .getState()
+    .tabs.filter((t) => t.kind === 'chat')
+    .map((t) => t.targetId)
+)
 
 export function nextTempChatId(): number {
   lastTempChatId -= 1
@@ -44,17 +59,28 @@ export function nextTempChatId(): number {
 }
 
 interface ActiveChatStore {
-  /** 当前详情区挂着的会话 targetId：真 session id（>0）/ 临时负 id / null（没有 chat 标签）。 */
+  /** 停在的会话标签的 targetId：真 session id（>0）/ 临时负 id / null（没停在会话标签上）。 */
   activeChatTargetId: number | null
-  /** 详情区的挂载身份（见文件头）。null 时详情区不挂宿主。 */
+  /** 详情区的挂载身份（见文件头）。null = 不在 AI 对话里。 */
   mountKey: number | null
 }
 
-export const useActiveChat = create<ActiveChatStore>(() => {
-  // 冷启动初值 = 恢复的标签集里激活的那个会话（tab-workspace 在模块 init 时已 hydrate）。
-  const initial = selectActiveTargetId(useTabWorkspace.getState(), 'chat')
-  return { activeChatTargetId: initial, mountKey: initial }
-})
+/** 发给「没有标签的新对话」的临时 id。用户自己关掉的新对话标签不在里面，离开时不会又冒出来。 */
+const untabbed = new Set<number>()
+
+function project(state: TabWorkspaceState): ActiveChatStore {
+  const target = selectActiveTargetId(state, 'chat')
+  if (target !== null) return { activeChatTargetId: target, mountKey: target }
+  if (selectRouteTarget(state) !== 'chats') return { activeChatTargetId: null, mountKey: null }
+  const tempId = nextTempChatId()
+  untabbed.add(tempId)
+  return { activeChatTargetId: null, mountKey: tempId }
+}
+
+export const useActiveChat = create<ActiveChatStore>(() =>
+  // 冷启动初值 = 恢复的标签集里停在的那个会话（tab-workspace 在模块 init 时已 hydrate）。
+  project(useTabWorkspace.getState())
+)
 
 /** 点会话行 / 通知深链 / 全屏跳转 —— 开（或激活）一个会话标签。
  *  先落本地再转发：转发引起的标签 store 提交会触发下方订阅，此刻投影值已相等 → 订阅不覆写。
@@ -65,10 +91,14 @@ export function openChatTab(sessionId: number, title?: string): void {
   if (!openObjectTab('chat', sessionId, title)) useActiveChat.setState(prev)
 }
 
+function newChatTitle(): string {
+  return i18next.isInitialized ? i18next.t('chat.tabs.newChat') : ''
+}
+
 /** 「开一个新会话标签」的单源 —— ⌘O、原生菜单与 Menu Bar 速记共用。 */
 export function openNewChatTab(initialDraft?: string): void {
   const tempId = nextTempChatId()
-  openChatTab(tempId, i18next.isInitialized ? i18next.t('chat.tabs.newChat') : '')
+  openChatTab(tempId, newChatTitle())
   const trimmed = initialDraft?.trim()
   if (trimmed) {
     saveChatTabDraft(tempId, trimmed)
@@ -82,10 +112,12 @@ export function openNewChatTab(initialDraft?: string): void {
  *  不依赖宿主还活着。 */
 export function adoptChatSession(tempId: number, realId: number): void {
   if (tempId === realId) return
-  if (useActiveChat.getState().activeChatTargetId === tempId) {
+  const { activeChatTargetId, mountKey } = useActiveChat.getState()
+  if (activeChatTargetId === tempId || (activeChatTargetId === null && mountKey === tempId)) {
     useActiveChat.setState({ activeChatTargetId: realId })
   }
-  retargetObjectTab('chat', tempId, realId)
+  if (untabbed.delete(tempId)) keepObjectTab('chat', realId, newChatTitle())
+  else retargetObjectTab('chat', tempId, realId)
 }
 
 /** 标签上的 composer 草稿（`draft.text`）。没有 / 形状不对 → ''。 */
@@ -94,24 +126,40 @@ export function readChatTabDraft(targetId: number): string {
   return typeof text === 'string' ? text : ''
 }
 
-/** 切走 / 卸载时写一次草稿快照（updateTab 每次落 localStorage，不逐键写）。
- *  空串 = 清除；同值不写。 */
+/** 写一次草稿快照（updateTab 每次落 localStorage，不逐键写）。空串 = 清除；同值不写。
+ *  切走 / 卸载时调；那时标签可能已经关了，字记到最近关闭的那一项上。 */
 export function saveChatTabDraft(targetId: number, text: string): void {
   if (text === '') {
     clearObjectTabDraft('chat', targetId)
+    return
+  }
+  if (untabbed.delete(targetId)) keepObjectTab('chat', targetId, newChatTitle())
+  if (getObjectTab('chat', targetId) === null) {
+    if (tabsInert() || text.trim() === '') return
+    useTabWorkspace.getState().stashClosedDraft('chat', targetId, newChatTitle(), { text })
     return
   }
   if (readChatTabDraft(targetId) === text) return
   saveObjectTabDraft('chat', targetId, { text })
 }
 
-// 标签 store → 投影（响应式反向同步）。只对「激活 chat 目标**变化**」动作 —— 无关的标签
+/** 还停在这个对话上时写草稿。没有标签的新对话不写：离开时才给它留标签。 */
+export function syncChatTabDraft(targetId: number, text: string): void {
+  if (getObjectTab('chat', targetId) !== null) saveChatTabDraft(targetId, text)
+}
+
+// 标签 store → 投影（响应式反向同步）。只在「停在哪个会话」或「在不在 AI 对话」变化时动作 —— 无关的标签
 // 提交（updateTab 之类）不会碰投影。projected 与本地已相等的那次（openChatTab / adoptChatSession
 // 自己引起的提交）也跳过，mountKey 才不会在换锚时被翻掉。
 useTabWorkspace.subscribe((state, prev) => {
   if (tabsInert()) return
   const projected = selectActiveTargetId(state, 'chat')
-  if (projected === selectActiveTargetId(prev, 'chat')) return
-  if (projected === useActiveChat.getState().activeChatTargetId) return
-  useActiveChat.setState({ activeChatTargetId: projected, mountKey: projected })
+  if (
+    projected === selectActiveTargetId(prev, 'chat') &&
+    selectRouteTarget(state) === selectRouteTarget(prev)
+  ) {
+    return
+  }
+  if (projected !== null && projected === useActiveChat.getState().activeChatTargetId) return
+  useActiveChat.setState(project(state))
 })

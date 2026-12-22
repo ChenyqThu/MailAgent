@@ -11,6 +11,8 @@ export function BrowserTabPage(): React.ReactElement {
 
   const handleReturnToSidebar = useCallback((): void => {
     useManagedBrowserUi.getState().openSidebar()
+    // 先到 AI 对话再关：在没有标签的主菜单里关掉它，会退回打开它之前的页面。
+    useTabWorkspace.getState().enterDomain('chats')
     useTabWorkspace.getState().closeTab(BROWSER_TAB_ID)
     void navigate({ to: '/sessions' })
   }, [navigate])
@@ -28,7 +30,7 @@ export function BrowserTabPage(): React.ReactElement {
   }, [navigate])
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <ManagedBrowserPane
         mode="tab"
         onReturnToSidebar={handleReturnToSidebar}

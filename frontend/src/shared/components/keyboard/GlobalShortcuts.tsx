@@ -30,8 +30,8 @@ import { openNewCompose } from '@shared/state/compose-new'
 import {
   closeActiveTab,
   cycleTab,
-  jumpToSlot,
-  openSearchTab,
+  jumpToTab,
+  openNewTab,
   reopenClosedTab
 } from '@shared/state/tab-commands'
 
@@ -74,9 +74,7 @@ export function GlobalShortcuts(): null {
     navigateToNavEntry(navigate, settingsEntry)
   }, [navigate])
 
-  // ⌘O — 进 AI Chat 域 (/sessions) **并开一个新会话标签**（09-02 对话域拆分；08-27 那版
-  // 是「导航 + 在页内新建会话」，会话引擎在组件实例里、模块级 handler 够不着，故绕
-  // ai-chat-panel 排一次性请求 —— `chats` 升对象域后新会话就是一个标签，那条通道退役）。
+  // ⌘O — 进 AI Chat 域 (/sessions) **并开一个新会话标签**。
   // 连按三次 = 三个「新对话」标签（openTab 的去重键是 kind+targetId，临时 id 每次都新）。
   const openNewChat = useCallback(
     (evt: KeyboardEvent) => {
@@ -88,9 +86,8 @@ export function GlobalShortcuts(): null {
   )
 
   // ── 标签工作区（08-27 P2）───────────────────────────────────────────────
-  // ⌘W —— 关掉当前对象标签。🔴 恒 preventDefault + 恒消费，包括主标签激活（关不掉）
-  // 那一支：macOS windowMenu 的 close role 也绑 ⌘W，不拦下来就成了「想关标签，
-  // 结果关了整个窗口」。同款「renderer preventDefault 盖过菜单加速键」的先例是
+  // ⌘W —— 关掉当前标签。🔴 恒 preventDefault + 恒消费，包括没有标签可关的那一支：macOS
+  // windowMenu 的 close role 也绑 ⌘W，不拦下来就成了「想关标签，结果关了整个窗口」。同款「renderer preventDefault 盖过菜单加速键」的先例是
   // useCalendarShortcuts 的 ⌘R（viewMenu reload role）。关窗仍走红绿灯 / ⌘Q。
   // dogfood 波3：closeActiveTab 内部经 bridge 关闭守卫 —— dirty 草稿标签先弹确认。
   const closeTab = useCallback((evt: KeyboardEvent) => {
@@ -105,11 +102,11 @@ export function GlobalShortcuts(): null {
     return true
   }, [])
 
-  // ⌘T —— 打开「新标签页」（搜索单例；已开着则只激活）。preventDefault 防浏览器语义
+  // ⌘T —— 打开「新标签页」；没有标签的主菜单里打开 ⌘K 搜索面板。preventDefault 防浏览器语义
   // 残留（Electron 无 tab role，但 ⌘ 组合恒消费与 ⌘W 同口径）。
   const newTab = useCallback((evt: KeyboardEvent) => {
     evt.preventDefault()
-    openSearchTab()
+    openNewTab()
     return true
   }, [])
 
@@ -161,7 +158,7 @@ export function GlobalShortcuts(): null {
   // 不该漏给别的 handler。
   const jumpTab = useCallback((evt: KeyboardEvent) => {
     evt.preventDefault()
-    jumpToSlot(Number(evt.key))
+    jumpToTab(Number(evt.key))
     return true
   }, [])
 

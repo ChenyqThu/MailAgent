@@ -1,4 +1,4 @@
-// useTabRouteSync 的纯逻辑腿（08-27 P2 Lane W）：route → tab 收敛 + 激活槽域判定 +
+// useTabRouteSync 的纯逻辑腿（08-27 P2 Lane W）：route → tab 收敛 + 该显示哪个页面 +
 // 域缺省落点派生（每域恰一格 rail，从 registry 派生不手抄映射表）+ 每域最近落点的
 // 记录与回放（P2 补批 Lane R）。
 // hook 本体（订阅接线）依赖 router context，由 dev 实测覆盖。
@@ -13,10 +13,12 @@ const localStorageStub = {
 }
 vi.stubGlobal('localStorage', localStorageStub)
 
-const { MAIN_SLOT, MAIN_PAGES, SEARCH_TARGET_ID, BROWSER_TARGET_ID, useTabWorkspace } =
+const { selectActiveId, selectRouteTarget, useTabWorkspace } =
   await import('../../src/shared/state/tab-workspace')
-const { SEARCH_SLOT, BROWSER_SLOT, activeSlotDomain, needsRouteResync, reconcileRouteToTabs } =
+const { alignMatterTabs, needsRouteResync, reconcileRouteToTabs } =
   await import('../../src/shared/navigation/useTabRouteSync')
+const { useMatterWorkspace } =
+  await import('../../src/shared/components/matters/matterWorkspaceStore')
 // 「域 → 落点」的记忆与解析在自己的叶子模块（Sidebar 的导轨切域点击也读它）。
 const { __resetDomainLocations, domainDefaultEntry, navigateToDomain, recordRouteLocation } =
   await import('../../src/shared/navigation/domain-location')
@@ -25,13 +27,15 @@ const { NAV_DOMAINS } = await import('../../src/shared/navigation/registry')
 function resetTabs(): void {
   useTabWorkspace.setState({
     tabs: [],
-    active: MAIN_SLOT,
-    mainPage: 'today',
-    mainBreadcrumb: null,
+    domain: 'today',
+    selected: {},
     maxTabs: 8,
     closedStack: []
   })
 }
+
+const active = (): string | null => selectActiveId(useTabWorkspace.getState())
+const target = (): string => selectRouteTarget(useTabWorkspace.getState())
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', localStorageStub)
@@ -62,46 +66,50 @@ describe('domainDefaultEntry', () => {
   })
 })
 
-describe('activeSlotDomain', () => {
-  test('主标签 → mainPage；对象标签 → kind 对应域', () => {
-    expect(activeSlotDomain(useTabWorkspace.getState())).toBe('today')
-    useTabWorkspace.getState().setMainPage('calendar')
-    expect(activeSlotDomain(useTabWorkspace.getState())).toBe('calendar')
-    useTabWorkspace.getState().openTab('email', 1)
-    expect(activeSlotDomain(useTabWorkspace.getState())).toBe('mail')
-    useTabWorkspace.getState().openTab('matter', 2)
-    expect(activeSlotDomain(useTabWorkspace.getState())).toBe('matters')
-    // 09-02 对话域拆分：chats 升对象域，AI Chat 会话标签也按 kind 落域（落错 = 激活一个
-    // 会话标签会把人导航到别的域去）。
-    useTabWorkspace.getState().openTab('chat', 3)
-    expect(activeSlotDomain(useTabWorkspace.getState())).toBe('chats')
+describe('selectRouteTarget —— 该显示哪个页面', () => {
+  test('没停在单例上 → 现在的主菜单；对象标签把人带到自己的主菜单', () => {
+    expect(target()).toBe('today')
+    useTabWorkspace.getState().enterDomain('calendar')
+    expect(target()).toBe('calendar')
+    for (const [kind, domain] of [
+      ['email', 'mail'],
+      ['matter', 'matters'],
+      ['chat', 'chats'],
+      ['file', 'library']
+    ] as const) {
+      useTabWorkspace.getState().openTab(kind, 1)
+      expect(target()).toBe(domain)
+    }
   })
 
-  // 搜索标签无域：目标是 SEARCH_SLOT 哨兵（订阅腿据此绕过 navigateToDomain 直落
-  // '/search'）。若这里误落某个域，激活搜索标签会被当成域切换导航走 —— 静默失效。
-  test('搜索标签 → SEARCH_SLOT（不落任何域）', () => {
-    useTabWorkspace.getState().openTab('search', SEARCH_TARGET_ID, '新标签页')
-    expect(activeSlotDomain(useTabWorkspace.getState())).toBe(SEARCH_SLOT)
-    expect(Object.keys(NAV_DOMAINS)).not.toContain(SEARCH_SLOT)
+  test('停在搜索页或内置浏览器上 → 它们自己的页面，不管归哪个主菜单', () => {
+    useTabWorkspace.getState().enterDomain('chats')
+    useTabWorkspace.getState().openSingleton('search', '新标签页')
+    expect(target()).toBe('search')
+    useTabWorkspace.getState().enterDomain('teams')
+    useTabWorkspace.getState().openSingleton('browser', '内置浏览器')
+    expect(target()).toBe('browser')
   })
 })
 
-// 订阅腿的触发判据（check 轮补）。⌘T /「+」按在已经激活的搜索标签上时 openTab 走
-// `activated` 支 —— active 不变，只看 active 变化就不导航；而路由此刻可能已经不在
-// '/search'（rail 切到没有标签的对象域时激活槽留在原处）⇒ 那一按什么也不发生。
+// 订阅腿的触发判据。⌘T /「+」按在已经停着的搜索标签上时，停的标签不变，而路由可能已经走开，
+// 只看「停在哪」有没有变就不导航，那一按什么也不发生。
 describe('needsRouteResync', () => {
-  test('激活槽变了 → 要校', () => {
+  test('该显示的页面变了 → 要校；同一个主菜单里换标签 → 不校', () => {
     const prev = useTabWorkspace.getState()
     useTabWorkspace.getState().openTab('email', 1, '邮件 1')
     expect(needsRouteResync(useTabWorkspace.getState(), prev)).toBe(true)
+    const onMail = useTabWorkspace.getState()
+    useTabWorkspace.getState().openTab('email', 2, '邮件 2')
+    expect(needsRouteResync(useTabWorkspace.getState(), onMail)).toBe(false)
   })
 
   test('搜索单例被重新激活（active 不变、lastActiveAt 变）→ 要校', () => {
-    useTabWorkspace.getState().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    useTabWorkspace.getState().openSingleton('search', '新标签页')
     const prev = useTabWorkspace.getState()
-    useTabWorkspace.getState().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    useTabWorkspace.getState().openSingleton('search', '新标签页')
     const next = useTabWorkspace.getState()
-    expect(next.active).toBe(prev.active) // 前提：openTab 走 activated 支
+    expect(selectActiveId(next)).toBe(selectActiveId(prev))
     expect(needsRouteResync(next, prev)).toBe(true)
   })
 
@@ -113,74 +121,87 @@ describe('needsRouteResync', () => {
   })
 
   test('只是写字段（updateTab）→ 不校，免得无关提交把人从别的域拽走', () => {
-    useTabWorkspace.getState().openTab('search', SEARCH_TARGET_ID, '新标签页')
+    useTabWorkspace.getState().openSingleton('search', '新标签页')
     const prev = useTabWorkspace.getState()
     useTabWorkspace.getState().updateTab('search:0', { scrollTop: 42 })
     expect(needsRouteResync(useTabWorkspace.getState(), prev)).toBe(false)
   })
 })
 
-describe('reconcileRouteToTabs', () => {
-  test('页面域：占用主标签（setMainPage 隐含 active=main）', () => {
+describe('reconcileRouteToTabs —— 路由变了，标签跟过去', () => {
+  test('没有标签的主菜单：没有标签高亮，别处的标签都留着', () => {
     useTabWorkspace.getState().openTab('email', 1)
     reconcileRouteToTabs('settings')
+    expect(useTabWorkspace.getState().domain).toBe('settings')
+    expect(active()).toBeNull()
+    expect(useTabWorkspace.getState().tabs).toHaveLength(1)
+  })
+
+  test('已经在那里 → 不动', () => {
+    useTabWorkspace.getState().openTab('email', 1)
+    const before = useTabWorkspace.getState()
+    reconcileRouteToTabs('mail')
+    expect(useTabWorkspace.getState()).toBe(before)
+  })
+
+  test('回到有标签的主菜单 → 停在上次停的那个，不是最近用过的', () => {
     const s = useTabWorkspace.getState()
-    expect(s.active).toBe(MAIN_SLOT)
-    expect(s.mainPage).toBe('settings')
-    // 页面域词表与 MainPage 全集对齐（新增页面域漏接这里会红）
-    expect(MAIN_PAGES).toContain('settings')
-  })
-
-  test('对象域：激活标签已属该域 → 不动', () => {
-    useTabWorkspace.getState().openTab('email', 1)
-    const before = useTabWorkspace.getState().tabs
+    s.openTab('email', 1)
+    s.openTab('email', 2)
+    s.activateTab('email:1')
+    s.openTab('matter', 9)
+    s.updateTab('email:2', { title: '后台改了标题' })
     reconcileRouteToTabs('mail')
-    expect(useTabWorkspace.getState().tabs).toBe(before)
-    expect(useTabWorkspace.getState().active).toBe('email:1')
+    expect(active()).toBe('email:1')
   })
 
-  test('对象域：激活位在别处 → 激活该域 lastActiveAt 最近的标签', () => {
-    useTabWorkspace.getState().openTab('email', 1)
-    useTabWorkspace.getState().openTab('email', 2)
-    useTabWorkspace.getState().openTab('matter', 9)
-    // 人在事项标签上，rail 切回邮件域 → 最近用过的 email:2 接管
-    reconcileRouteToTabs('mail')
-    expect(useTabWorkspace.getState().active).toBe('email:2')
-  })
-
-  test('对象域：该域无标签 → 维持现状（域内空详情态，不硬拗主标签）', () => {
-    useTabWorkspace.getState().openTab('matter', 9)
-    reconcileRouteToTabs('mail')
-    expect(useTabWorkspace.getState().active).toBe('matter:9')
-  })
-
-  // 09-02 对话域拆分的两腿：chats 走对象域分支（激活该域最近的会话标签）而不是页面域
-  // 分支。判据是 useTabRouteSync 的 OBJECT_DOMAIN_KIND 反表 —— 漏一条不会报错，只会
-  // 静默走进 setMainPage（`chats` 已不是 MainPage，主标签会被换成一个不存在的承载）。
-  test('对象域 chats：rail 切回 AI Chat → 激活最近用过的会话标签', () => {
-    useTabWorkspace.getState().openTab('chat', 11)
-    useTabWorkspace.getState().openTab('chat', 12)
-    useTabWorkspace.getState().openTab('email', 1)
-    reconcileRouteToTabs('chats')
-    expect(useTabWorkspace.getState().active).toBe('chat:12')
-    // 主标签承载没被动过（走错分支就会在这里变成 'chats'）。
-    expect(useTabWorkspace.getState().mainPage).toBe('today')
-  })
-
-  test('对象域 chats：一个会话标签都没有 → 维持现状（不硬拗主标签）', () => {
-    useTabWorkspace.getState().openTab('email', 1)
-    reconcileRouteToTabs('chats')
-    expect(useTabWorkspace.getState().active).toBe('email:1')
-    expect(useTabWorkspace.getState().mainPage).toBe('today')
-  })
-
-  test('搜索标签激活时 rail 切对象域 → 激活该域标签，搜索标签保留不关', () => {
-    useTabWorkspace.getState().openTab('email', 1)
-    useTabWorkspace.getState().openTab('search', SEARCH_TARGET_ID, '新标签页')
-    reconcileRouteToTabs('mail')
+  test('那里没停在任何标签上 → 仍然没有高亮，不抓一个来停', () => {
     const s = useTabWorkspace.getState()
-    expect(s.active).toBe('email:1')
-    expect(s.tabs.some((t) => t.kind === 'search')).toBe(true)
+    s.openTab('chat', 11)
+    s.showDomainHome('chats')
+    s.openTab('email', 1)
+    reconcileRouteToTabs('chats')
+    expect(useTabWorkspace.getState().domain).toBe('chats')
+    expect(active()).toBeNull()
+  })
+
+  test('停在搜索页时点它所属的主菜单 → 停到最近用过的内容标签，搜索标签留着', () => {
+    useTabWorkspace.getState().openTab('email', 1)
+    useTabWorkspace.getState().openSingleton('search', '新标签页')
+    reconcileRouteToTabs('mail')
+    expect(active()).toBe('email:1')
+    expect(useTabWorkspace.getState().tabs.some((t) => t.kind === 'search')).toBe(true)
+  })
+
+  test('没有标签的主菜单里停在内置浏览器上，再点这个主菜单 → 回到页面，浏览器标签收掉', () => {
+    useTabWorkspace.getState().enterDomain('teams')
+    useTabWorkspace.getState().openSingleton('browser', '内置浏览器')
+    reconcileRouteToTabs('teams')
+    expect(target()).toBe('teams')
+    expect(useTabWorkspace.getState().tabs).toEqual([])
+  })
+
+  test('路由直接到 /search：已经开着就回到它原来的主菜单，没开就在现在的主菜单打开', () => {
+    useTabWorkspace.getState().enterDomain('chats')
+    reconcileRouteToTabs('search')
+    expect(useTabWorkspace.getState().tabs[0].home).toBe('chats')
+    useTabWorkspace.getState().enterDomain('mail')
+    reconcileRouteToTabs('search')
+    expect(useTabWorkspace.getState().domain).toBe('chats')
+  })
+})
+
+describe('事项标签跟着事项页的选中走', () => {
+  test('什么都没选 → 没有标签高亮；停在搜索页时不去动它', () => {
+    useTabWorkspace.getState().openTab('matter', 9)
+    useMatterWorkspace.setState({ selectedId: null })
+    alignMatterTabs()
+    expect(active()).toBeNull()
+    expect(useTabWorkspace.getState().tabs).toHaveLength(1)
+
+    useTabWorkspace.getState().openSingleton('search', '新标签页')
+    alignMatterTabs()
+    expect(target()).toBe('search')
   })
 })
 
@@ -257,12 +278,21 @@ describe('每域最近落点：记录与回放', () => {
     expect(lastNavigate(navigate)).toEqual({ to: '/', search: { view: 'inbox' } })
   })
 
-  test('内置浏览器单例映射到 BROWSER_SLOT，支持重新激活重同步，且不进域落点记忆', () => {
-    useTabWorkspace.getState().openTab('browser', BROWSER_TARGET_ID, '内置浏览器')
-    expect(activeSlotDomain(useTabWorkspace.getState())).toBe(BROWSER_SLOT)
+  test('内置浏览器被重新激活也要重新同步，且不进域落点记忆', () => {
+    useTabWorkspace.getState().openSingleton('browser', '内置浏览器')
     const prev = useTabWorkspace.getState()
-    useTabWorkspace.getState().openTab('browser', BROWSER_TARGET_ID, '内置浏览器')
+    useTabWorkspace.getState().openSingleton('browser', '内置浏览器')
     expect(needsRouteResync(useTabWorkspace.getState(), prev)).toBe(true)
     expect(recordRouteLocation('/browser', {})).toBeNull()
+  })
+
+  test('那个主菜单停在内置浏览器上 → 切过去回到内置浏览器，不是它底下的页面', () => {
+    recordRouteLocation('/', { view: 'flagged' })
+    useTabWorkspace.getState().enterDomain('mail')
+    useTabWorkspace.getState().openSingleton('browser', '内置浏览器')
+    useTabWorkspace.getState().enterDomain('today')
+    const navigate = vi.fn()
+    navigateToDomain(navigate as never, 'mail')
+    expect(lastNavigate(navigate)).toEqual({ to: '/browser' })
   })
 })

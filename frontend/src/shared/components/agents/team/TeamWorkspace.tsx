@@ -21,7 +21,6 @@ import { useEnvStore } from '@shared/state/env'
 import { toastInfo } from '@shared/state/toast'
 import type { ReportAgentConfig } from '@shared/api/types'
 import { useHistoryPage } from '@shared/navigation/useNavHistory'
-import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -414,12 +413,11 @@ export function TeamWorkspace(): React.ReactElement {
     t('agents.custom.runs.unknownAgent'),
     t('team.matterFollowup.title')
   )
-  // 主标签第二段 = 当前那位智能体（design §三「team → 当前智能体」）；新建态显 tile 同款标题。
-  useMainBreadcrumb('agents', creating ? t('agents.custom.newTileTitle') : title)
   useHistoryPage(
     'agents',
     {
       item: creating ? NEW_AGENT_ITEM : member.key,
+      title: creating ? t('agents.custom.newTileTitle') : title,
       pending: isLoading,
       view: { tab: effectiveTab, record: pickedRecords[member.key] ?? null, mobileDetail }
     },

@@ -14,8 +14,8 @@
 //   - 标签 store 侧的激活变化（标签条点击 / 关标签后继承 / 重启恢复）经下方订阅
 //     反向投影回来，并带 navTarget 语义（目标可能不在当前列表，豁免 active-reset
 //     抢选中 + 让列表滚动定位）；
-//   - `setActive(null)`（窄屏返回 / 删空列表）是**视图局部**的取消选中：标签不动，
-//     只清本地投影 —— 关标签的语义归标签条 / ⌘W。
+//   - `setActive(null)`（窄屏返回 / 回到列表）让邮件停在空详情区：标签都留着，只是没有一个高亮 ——
+//     关标签的语义归标签条 / ⌘W。
 //   - 持久化随标签 store 走（老的 mailagent.activeEmail localStorage 键退役）。
 //   - 🔴 popout 窗不渲染标签条（tab-workspace 头注释），在 popout 下 setActive 退回
 //     纯本地状态，绝不写标签 store（会覆盖主窗的持久化标签集）。
@@ -24,7 +24,7 @@ import { create } from 'zustand'
 
 import { usePopoutMode } from './popout-mode'
 import { selectActiveTargetId, useTabWorkspace } from './tab-workspace'
-import { openObjectTab, replaceObjectTab } from './tab-workspace-bridge'
+import { deselectObjectTab, openObjectTab, replaceObjectTab } from './tab-workspace-bridge'
 
 /** 当前邮件是怎么选中的。'user' = 用户自己选的，包括处理完一封后换到的下一封；
  *  'auto' = 列表替用户补选的，用户未必在看，不据此标已读。 */
@@ -110,7 +110,11 @@ export const useActiveEmail = create<ActiveEmailStore>((set, get) => {
         walked: opts?.mode === 'replace',
         navTargetId: opts?.navTarget && id !== null ? id : null
       })
-      if (id === null || usePopoutMode.getState().isPopout) return
+      if (usePopoutMode.getState().isPopout) return
+      if (id === null) {
+        deselectObjectTab('email')
+        return
+      }
       const accepted =
         opts?.mode === 'open'
           ? openObjectTab('email', id, opts?.title)
@@ -128,15 +132,15 @@ export const useActiveEmail = create<ActiveEmailStore>((set, get) => {
   }
 })
 
-// 标签 store → 投影（响应式反向同步）。只对「激活邮件目标**变化**」动作 —— setActive(null)
-// 的视图局部取消选中不会被无关的标签提交（updateTab 之类）翻回来。
+// 标签 store → 投影（响应式反向同步）。只对「激活邮件目标**变化**」动作，无关的标签提交
+// （updateTab 之类）不碰投影。
 useTabWorkspace.subscribe((state, prev) => {
   if (usePopoutMode.getState().isPopout) return
   const projected = selectActiveTargetId(state, 'email')
   if (projected === selectActiveTargetId(prev, 'email')) return
   const cur = useActiveEmail.getState().activeInternalId
   if (projected === null) {
-    // 激活位切去主标签 / 事项标签：邮件详情投影清空。
+    // 停在空详情区，或去了别的主菜单。
     if (cur !== null) useActiveEmail.setState({ activeInternalId: null, navTargetId: null })
     return
   }

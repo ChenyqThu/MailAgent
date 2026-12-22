@@ -3,7 +3,7 @@
 // 对话页本身就是对话，不补。内置浏览器的网页由系统画在最上层，悬浮窗会让它整个消失，所以那一页
 // 固定用侧边栏形态。
 
-import { BROWSER_TAB_ID, useTabWorkspace } from '@shared/state/tab-workspace'
+import { selectRouteTarget, useTabWorkspace } from '@shared/state/tab-workspace'
 
 import { useOnChatPage } from './askAi'
 import { AssistantChatDock } from './AssistantChatDock'
@@ -12,7 +12,7 @@ import { usePageHasDock } from './pageDock'
 export function ShellChatDock(): React.JSX.Element | null {
   const pageHasDock = usePageHasDock()
   const onChatPage = useOnChatPage()
-  const onBrowserPage = useTabWorkspace((s) => s.active === BROWSER_TAB_ID)
+  const onBrowserPage = useTabWorkspace((s) => selectRouteTarget(s) === 'browser')
   if (pageHasDock || onChatPage) return null
   return <AssistantChatDock shell forceSidebar={onBrowserPage} />
 }

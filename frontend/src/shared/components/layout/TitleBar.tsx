@@ -4,6 +4,8 @@
 // 右缘与左列边界共线；左列收窄到装不下时按内容宽，标签条接着往左排（nav-shell.css）。更新按钮
 // 只在有新版本时出现，插在搜索左边，右边三个不挪位置。
 //
+// 中间是当前主菜单的标签条；没有标签的主菜单留空，仍可拖动窗口。
+//
 // Windows 与网页版没有红绿灯，占位照留。窄屏抽屉态的左上是菜单按钮，没有红绿灯占位。
 
 import { useState } from 'react'
@@ -25,6 +27,7 @@ import {
   useNavRailHidden,
   useNavShell
 } from '@shared/state/nav-shell'
+import { isTabbedDomain, selectActiveId, useTabWorkspace } from '@shared/state/tab-workspace'
 
 import { NotificationBellBadge } from '../notifications/NotificationBellBadge'
 import { AskAiButton } from './AskAiButton'
@@ -100,6 +103,9 @@ function SearchButton(): React.ReactElement {
 
 export function TitleBar(): React.ReactElement {
   const mode = useNavShell((s) => s.mode)
+  const domain = useTabWorkspace((s) => s.domain)
+  // 搜索页和内置浏览器可以在没有标签的主菜单里打开，停在它们上面时要有地方关。
+  const showTabs = useTabWorkspace((s) => isTabbedDomain(s.domain) || selectActiveId(s) !== null)
   return (
     <header
       className="h-titlebar shrink-0 flex items-stretch select-none"
@@ -112,7 +118,7 @@ export function TitleBar(): React.ReactElement {
         <HistoryButtons />
       </div>
       {/* 整行保持可拖拽，交互件各自 no-drag。 */}
-      <TabStrip />
+      {showTabs ? <TabStrip key={domain} /> : <div className="flex-1" />}
       <div className="topbar-right">
         <UpdateIndicator />
         <SearchButton />

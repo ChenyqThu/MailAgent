@@ -23,7 +23,7 @@ describe('useReportTeamsActivity', () => {
     vi.useFakeTimers()
     reportActivity.mockReset().mockResolvedValue({})
     setHidden(false)
-    useTabWorkspace.getState().setMainPage('today')
+    useTabWorkspace.getState().enterDomain('today')
   })
   afterEach(() => {
     cleanup()
@@ -34,7 +34,7 @@ describe('useReportTeamsActivity', () => {
     renderHook(() => useReportTeamsActivity(true))
     expect(reported()).toEqual(['foreground_other'])
 
-    act(() => useTabWorkspace.getState().setMainPage('teams'))
+    act(() => useTabWorkspace.getState().enterDomain('teams'))
     expect(reported()).toEqual(['foreground_other', 'foreground_teams'])
     act(() => void vi.advanceTimersByTime(60_000))
     expect(reported().at(-1)).toBe('foreground_teams')
@@ -48,7 +48,7 @@ describe('useReportTeamsActivity', () => {
 
   test('stays silent while Teams is disabled', () => {
     renderHook(() => useReportTeamsActivity(false))
-    act(() => useTabWorkspace.getState().setMainPage('teams'))
+    act(() => useTabWorkspace.getState().enterDomain('teams'))
     act(() => void vi.advanceTimersByTime(120_000))
     expect(reportActivity).not.toHaveBeenCalled()
   })

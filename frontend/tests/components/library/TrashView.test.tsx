@@ -84,6 +84,7 @@ function Harness(): React.JSX.Element {
         trash
         actions={actions}
         onOpenFile={onOpenFile}
+        onOpenInNewTab={vi.fn()}
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}

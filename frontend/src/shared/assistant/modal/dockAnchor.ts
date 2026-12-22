@@ -1,11 +1,11 @@
 // 「问 AI」/ dock 的锚对象：激活的邮件 / 事项标签，或 Teams 页里选中的会话。
-// Teams 占用共享主标签，一个会话没有自己的标签，所以它的锚与 AI 会话绑定放在 teams store。
+// Teams 没有标签，一个会话没有自己的标签可挂，所以它的锚与 AI 会话绑定放在 teams store。
 
 import { useMemo } from 'react'
 
 import {
-  MAIN_SLOT,
   selectDockAnchorTab,
+  selectRouteTarget,
   useTabWorkspace,
   type TabDescriptor,
   type TabWorkspaceState
@@ -45,7 +45,7 @@ function teamsAnchor(
 }
 
 function selectOnTeamsPage(state: TabWorkspaceState): boolean {
-  return state.active === MAIN_SLOT && state.mainPage === 'teams'
+  return selectRouteTarget(state) === 'teams'
 }
 
 export function getDockAnchor(): DockAnchor | null {

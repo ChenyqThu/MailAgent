@@ -1,14 +1,15 @@
 {
-  "banner / 事项类型": [
-    "option「未指定类型」",
-    "option「客户交付」",
-    "option「商务」",
-    "option「售前」",
-    "option「问题」",
-    "option「内部」",
-    "option「产品」"
+  "类型": [
+    "menuitemradio「未指定类型」 [已选]",
+    "menuitemradio「客户交付」",
+    "menuitemradio「商务」",
+    "menuitemradio「售前」",
+    "menuitemradio「问题」",
+    "menuitemradio「内部」",
+    "menuitemradio「产品」",
+    "textbox「新建类型…」"
   ],
-  "事项 / banner": [
-    "combobox「搜索或新建类型…」"
+  "页面": [
+    "button「类型」"
   ]
 }

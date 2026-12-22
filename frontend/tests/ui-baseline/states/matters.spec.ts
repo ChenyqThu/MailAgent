@@ -3,9 +3,6 @@ import { test, type App } from '../lib/test'
 const openDetail = async (app: App): Promise<void> => {
   await app.open('matters')
   await app.click(app.page.getByRole('button', { name: /^Launch v2 onboarding/ }))
-  // 页签下划线在页签切过一次后才一定量得到，首次打开时偶尔缺失。
-  await app.click(app.page.getByRole('tab', { name: '进展' }))
-  await app.click(app.page.getByRole('tab', { name: '状态' }))
 }
 
 test('list', async ({ app }) => {
@@ -38,33 +35,69 @@ test('new', async ({ app }) => {
 test('detail', async ({ app }) => {
   const { page } = app
   await openDetail(app)
-  await app.capture('detail-status', { narrow: true, tall: true })
-  for (const [name, button] of [
-    ['detail-more', '更多'],
-    ['detail-type', '事项类型'],
-    ['detail-state', '事项状态'],
-    ['detail-health', '事项健康度'],
-    ['detail-priority', '事项优先级'],
-    ['detail-due', /^截止/],
-    ['detail-waiting', /^等待 /],
-    ['detail-agent', /^跟进 Agent/],
-    ['detail-add-tag', '标签'],
-    ['item-assign', '派给 Agent'],
-    ['item-depends', /^前置任务/]
+  await app.capture('detail', { narrow: true, tall: true })
+  const more = page.getByRole('article').getByRole('button', { name: '更多' })
+  await app.menu('detail-more', more)
+  await app.menu('detail-due', page.getByRole('button', { name: /^截止/ }))
+  await app.menu('detail-waiting', page.getByRole('button', { name: /^在等/ }))
+  // 标签那一层多按一次 Esc 才关得掉，放在最后。
+  for (const [name, item] of [
+    ['detail-status', /^状态/],
+    ['detail-priority', /^优先级/],
+    ['detail-type', /^类型/],
+    ['detail-tags', /^标签/]
   ] as const) {
-    await app.menu(name, page.getByRole('button', { name: button, exact: true }))
+    await app.drill(name, more, page.getByRole('menuitem', { name: item }))
   }
 })
 
-test('detail-tabs', async ({ app }) => {
+const openTask = async (app: App): Promise<void> => {
+  await openDetail(app)
+  await app.click(
+    app.page.getByRole('button', { name: 'Review with the design team', exact: true })
+  )
+}
+
+test('task-open', async ({ app }) => {
+  const { page } = app
+  await openTask(app)
+  await app.click(page.getByRole('button', { name: '已完成 1', exact: true }))
+  await app.capture('task-open', { narrow: true, tall: true })
+})
+
+for (const [name, button] of [
+  ['task-assign', '交给助手'],
+  ['task-depends', '加前置任务'],
+  ['task-move', '移到事项…']
+] as const) {
+  test(name, async ({ app }) => {
+    await openTask(app)
+    await app.pop(name, app.page.getByRole('button', { name: button }))
+  })
+}
+
+test('task-list', async ({ app }) => {
   const { page } = app
   await openDetail(app)
-  await app.click(page.getByRole('tab', { name: /^上下文/ }))
-  await app.capture('detail-context', { tall: true })
-  await app.click(page.getByRole('tab', { name: '进展' }))
-  await app.capture('detail-progress', { tall: true })
-  await app.click(page.getByRole('tab', { name: /^运行/ }))
-  await app.capture('detail-runs', { tall: true })
+  await app.menu('task-new-type', page.getByRole('button', { name: '选择类型' }))
+  await app.click(page.getByRole('button', { name: '多选' }))
+  await app.capture('task-select')
+})
+
+test('panels', async ({ app }) => {
+  const { page } = app
+  await openDetail(app)
+  const panels = page.getByRole('navigation', { name: '事项资料' })
+  for (const [name, button] of [
+    ['panel-resources', /^资料/],
+    ['panel-people', /^干系人/],
+    ['panel-progress', /^进展/],
+    ['panel-brief', '助手该知道什么'],
+    ['panel-runs', /^运行记录/]
+  ] as const) {
+    await app.click(panels.getByRole('button', { name: button }))
+    await app.capture(name, { tall: true })
+  }
 })
 
 test('review', async ({ app }) => {

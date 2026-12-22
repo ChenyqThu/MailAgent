@@ -3,9 +3,10 @@
 // thread; ai-sdk gateway with a legacy degrade fallback).
 //
 // 09-02 对话域拆分 — 「AI｜群聊」分段没有了：群聊升一级域（`/groups` + GroupsLayout），
-// 本组件只剩主 agent 会话这一半；同批 `chats` 升对象域，一个会话 = 一个顶栏标签：
+// 本组件只剩主 agent 会话这一半；一个会话 = 一个顶栏标签：
 //   - 点左列某行 / 「新会话」= 开（或激活）一个 chat 标签（active-chat 的 openChatTab /
-//     openNewChatTab；⌘O 与原生菜单走同一个入口）；
+//     openNewChatTab；⌘O 与原生菜单走同一个入口）；没停在任何标签上时是一张新对话，发出第一条
+//     才有标签；
 //   - 详情区**单挂载**：ChatTabHost 按 `useActiveChat().mountKey` keyed，切标签 = 重挂
 //     （标签框架红线：不做多实例常驻；切走的在途 run 由 useBackgroundChatRun 兜底）；
 //   - 会话引擎 useGeneralChat 住在宿主实例内（团队页 TeamChatHost 同款），不再是本层的共享态。
@@ -14,7 +15,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
 
 import type { ChatSession, ChatSessionListItem } from '@shared/api/types'
 import type { ComposerDraftBridgeProps } from '@shared/assistant/components/ComposerDraftBridge'
@@ -33,6 +33,7 @@ import {
   openNewChatTab,
   readChatTabDraft,
   saveChatTabDraft,
+  syncChatTabDraft,
   useActiveChat
 } from '@shared/state/active-chat'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
@@ -185,8 +186,7 @@ function AgentViewLayoutInner(): React.ReactElement {
 
   // assistant-modal P6 — consume a fullscreen-jump request: the floating modal（and the peek list /
   // notification deeplink / run-history jump）parked a session id (requestOpenAgentSession) then
-  // navigated here; open its tab so the agent view lands on that exact chat. Declared BEFORE the
-  // auto-open below: effects run in order, and the auto-open must see this tab already active.
+  // navigated here; open its tab so the agent view lands on that exact chat.
   const pendingAgentSessionId = useAIChatPanel((s) => s.pendingAgentSessionId)
   const consumeOpenAgentSession = useAIChatPanel((s) => s.consumeOpenAgentSession)
   useEffect(() => {
@@ -205,14 +205,6 @@ function AgentViewLayoutInner(): React.ReactElement {
     setCollapsed(false)
     setMobileDetail(false)
   }, [revealArchived])
-
-  // 进域时没有任何 chat 标签（rail 点进来 / 关掉最后一个之后再进来）→ 开一张新会话标签，
-  // 与老行为「进 /sessions 就是一张新对话」一致。只在挂载时判一次：关掉最后一个标签时激活槽
-  // 回主标签、路由随之离开本页，这里不能再补开一张把人留住。StrictMode 双跑读到刚开的那张 →
-  // 不再开。
-  useEffect(() => {
-    if (useActiveChat.getState().activeChatTargetId === null) openNewChatTab()
-  }, [])
 
   const activeSessionId =
     activeChatTargetId !== null && activeChatTargetId > 0 ? activeChatTargetId : null
@@ -403,21 +395,9 @@ function AgentViewLayoutInner(): React.ReactElement {
     />
   )
 
-  // mountKey === null 只在两种时刻出现：关掉最后一个 chat 标签、路由还没离开本页的那一帧；
-  // 或上面的自动开标签被拒（满且全锁定，toast 已出）。后者要给用户一个手动入口。
+  // mountKey === null = 已经离开 AI 对话、本页还没卸载的那一帧。
   const conversation =
-    mountKey === null ? (
-      <div className="flex flex-1 items-center justify-center">
-        <button
-          type="button"
-          onClick={() => openNewChatTab()}
-          className="flex h-8 items-center gap-2 rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 text-body font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3"
-        >
-          <Plus size={15} strokeWidth={2} className="shrink-0 text-coral" />
-          {t('chat.tabs.newChat')}
-        </button>
-      </div>
-    ) : (
+    mountKey === null ? null : (
       <ChatTabHost
         key={mountKey}
         targetId={mountKey}
@@ -539,6 +519,9 @@ function AgentViewLayoutInner(): React.ReactElement {
   )
 }
 
+/** 停笔多久后把输入框里的字写进标签。 */
+const DRAFT_SAVE_DELAY_MS = 400
+
 /** 一张 chat 标签的宿主：会话引擎 + 换锚 + 标题回填 + 草稿快照 + 「会话不存在」空态。
  *  宿主按 mountKey keyed，`targetId` 视为 mount 常量（真 id > 0 = 既有会话；负 = 新会话）。 */
 function ChatTabHost({
@@ -622,21 +605,28 @@ function ChatTabHost({
     setObjectTabTitle('chat', sid, title)
   }, [sid, title, t])
 
-  // 草稿快照：挂载时从标签读一次初值；输入框文本经 ComposerDraftBridge 同步进 ref；卸载
-  // （切标签 / 离开本页）时写一次 —— updateTab 每次落 localStorage，不逐键写。
+  // 草稿快照：挂载时从标签读一次初值；输入框文本经 ComposerDraftBridge 同步进 ref。有字和没字之间
+  // 一变就写，标签跟着锁定或解锁；其余等停笔再写（updateTab 每次落 localStorage），卸载时补一次。
   const [initialDraft] = useState(() => readChatTabDraft(targetId))
   const draftTextRef = useRef(initialDraft)
+  const draftTimerRef = useRef<number | undefined>(undefined)
   const composerDraft = useMemo<ComposerDraftBridgeProps>(
     () => ({
       restore: () => draftTextRef.current,
       onChange: (text) => {
+        const flipped = (text.trim() === '') !== (draftTextRef.current.trim() === '')
         draftTextRef.current = text
+        window.clearTimeout(draftTimerRef.current)
+        const sync = (): void => syncChatTabDraft(tabTargetRef.current, draftTextRef.current)
+        if (flipped) sync()
+        else draftTimerRef.current = window.setTimeout(sync, DRAFT_SAVE_DELAY_MS)
       }
     }),
     []
   )
   useEffect(
     () => (): void => {
+      window.clearTimeout(draftTimerRef.current)
       saveChatTabDraft(tabTargetRef.current, draftTextRef.current)
     },
     []

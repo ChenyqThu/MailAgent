@@ -61,6 +61,7 @@ import { useCommandContext } from '@shared/state/command-context'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
 import { resetLibraryTreeState, useLibraryTree } from '@shared/state/library-tree'
+import { selectActiveId, useTabWorkspace } from '@shared/state/tab-workspace'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 
 await i18n.changeLanguage('zh-CN')
@@ -139,6 +140,7 @@ beforeEach(() => {
   window.localStorage.clear()
   resetLibraryTreeState()
   __resetToastStore()
+  useTabWorkspace.setState({ tabs: [], domain: 'library', selected: {}, closedStack: [] })
   useLibraryDrafts.setState({ drafts: {} })
   api.tree.mockResolvedValue(treeWith([]))
   api.folder.mockImplementation(async (path: string, { q }: { q?: string }) => {
@@ -181,6 +183,7 @@ describe('资料库：打开再返回', () => {
     const rows = await screen.findAllByTestId('library-search-row')
     rows[1].focus()
     fireEvent.click(rows[1])
+    await screen.findByRole('button', { name: i18n.t('library.actions.edit') })
     const back = await screen.findByTestId('library-preview-back')
     expect(back.textContent).toBe(i18n.t('library.search.backToResults', { q: '正文' }))
     expect(searchBox().value).toBe('正文')
@@ -442,13 +445,17 @@ describe('停在刚被移除的文件夹里', () => {
 
   test('改显示名时正开着里面的文件：文件还开着', async () => {
     api.tree.mockResolvedValue(treeWith([MOUNT]))
+    api.file.mockImplementation(async () => ({
+      ...FILES[0],
+      parent_path: api.patchMount.mock.calls.length > 0 ? '@New' : '@W'
+    }))
     useLibraryTree.getState().selectFolder('@W')
-    useLibraryTree.getState().selectFile(1)
+    useTabWorkspace.getState().openTab('file', 1)
     renderPage()
     await screen.findByTestId('library-preview-back')
     await renameMountTo('New')
     await waitFor(() => expect(useLibraryTree.getState().selectedPath).toBe('@New'))
-    expect(useLibraryTree.getState().selectedFileId).toBe(1)
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('file:1')
     expect(await screen.findByTestId('library-preview-back')).toBeTruthy()
   })
 
@@ -752,7 +759,7 @@ describe('资料库：没保存的修改', () => {
     expect(entry.textContent).toContain(i18n.t('library.tree.drafts', { n: 1 }))
     fireEvent.click(entry)
     fireEvent.click(await screen.findByRole('menuitem', { name: /b\.md/ }))
-    await waitFor(() => expect(useLibraryTree.getState().selectedFileId).toBe(2))
+    await waitFor(() => expect(selectActiveId(useTabWorkspace.getState())).toBe('file:2'))
   })
 
   test('只是一时读不到（后台服务没连上）：不当成已删除，草稿不丢，点一下照常去打开', async () => {

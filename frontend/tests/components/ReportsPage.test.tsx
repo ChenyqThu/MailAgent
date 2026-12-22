@@ -6,7 +6,7 @@
 //     codex MEDIUM-2 的原始关切，随 tab 徽标退役搬到这里（52 条的库、首页 50 行，
 //     显示的必须是 52）。
 //   · 点清单行 → `navigateToReport`（`/reports/$reportId`），不是组件内 state。
-//   · URL 上的 `$reportId` 决定选中哪一份（面包屑第二段是选中项的派生值）。
+//   · URL 上的 `$reportId` 决定选中哪一份。
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render as baseRender, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -20,7 +20,15 @@ const hoisted = vi.hoisted(() => ({
   /** 按 id 单独读得到的报告（不在已加载的清单里）。 */
   byId: {} as Record<string, unknown>,
   run: null as null | { kind: string; busy: boolean; start: () => void },
-  listLoading: false
+  listLoading: false,
+  /** 报给前进后退的那一份：点名的、回落的都从这里看。 */
+  historyTitle: null as string | null | undefined
+}))
+
+vi.mock('@shared/navigation/useNavHistory', () => ({
+  useHistoryPage: (_place: string, state: { title?: string | null }) => {
+    hoisted.historyTitle = state.title
+  }
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -89,7 +97,6 @@ vi.mock('../../src/shared/components/agents/useReportRun', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { ReportsPage } from '../../src/shared/components/agents/ReportsPage'
 import ReportsPeekList from '../../src/shared/components/layout/peek/ReportsPeekList'
 
@@ -101,7 +108,7 @@ function render(node: React.ReactElement): void {
 
 const press = (key: string, init: KeyboardEventInit = {}): void =>
   void fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init })
-const breadcrumb = (): string | null => useTabWorkspace.getState().mainBreadcrumb
+const openedName = (): string | null | undefined => hoisted.historyTitle
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -110,8 +117,6 @@ beforeEach(() => {
   hoisted.byId = {}
   hoisted.run = null
   hoisted.listLoading = false
-  // 面包屑只在主标签落在报告承载时才写（useMainBreadcrumb 的守卫）。
-  useTabWorkspace.getState().setMainPage('reports')
 })
 
 afterEach(() => cleanup())
@@ -134,16 +139,16 @@ describe('ReportsPage — 选中项由 URL 决定', () => {
     })
   })
 
-  test('深链带 $reportId：选中那一份（面包屑第二段跟着变）', () => {
+  test('深链带 $reportId：选中那一份', () => {
     hoisted.params = { reportId: 'daily-2026-08-26' }
     render(<ReportsPage />)
-    expect(useTabWorkspace.getState().mainBreadcrumb).toBe('日报 08/26')
+    expect(openedName()).toBe('日报 08/26')
   })
 
   test('无 $reportId / 点名的那份不在列表里：回落第一份，不弹空详情', () => {
     hoisted.params = { reportId: 'daily-1999-01-01' }
     render(<ReportsPage />)
-    expect(useTabWorkspace.getState().mainBreadcrumb).toBe('日报 08/27')
+    expect(openedName()).toBe('日报 08/27')
   })
 })
 
@@ -158,11 +163,11 @@ describe('ReportsPage — 从外面点名的报告', () => {
   test('当前筛选里没有：切回「全部」并打开它；之后自己换筛选不被改回去', () => {
     const { rerender } = baseRender(page())
     fireEvent.click(screen.getByRole('tab', { name: '周报' }))
-    expect(breadcrumb()).toBe('周报 08/24')
+    expect(openedName()).toBe('周报 08/24')
     hoisted.params = { reportId: 'daily-2026-08-26' }
     rerender(page())
     expect(screen.getByRole('tab', { name: '全部' }).getAttribute('aria-selected')).toBe('true')
-    expect(breadcrumb()).toBe('日报 08/26')
+    expect(openedName()).toBe('日报 08/26')
     fireEvent.click(screen.getByRole('tab', { name: '周报' }))
     expect(screen.getByRole('tab', { name: '周报' }).getAttribute('aria-selected')).toBe('true')
   })
@@ -180,7 +185,7 @@ describe('ReportsPage — 从外面点名的报告', () => {
     hoisted.byId = { old: { ...ITEMS[1], id: 'old', report_date: '2026-01-05', doc: null } }
     hoisted.params = { reportId: 'old' }
     baseRender(page())
-    expect(breadcrumb()).toBe('日报 01/05')
+    expect(openedName()).toBe('日报 01/05')
   })
 })
 

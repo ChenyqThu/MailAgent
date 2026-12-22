@@ -1,5 +1,5 @@
 import { useManagedBrowserUi } from './managed-browser-ui'
-import { selectActiveTab, useTabWorkspace } from './tab-workspace'
+import { selectRouteTarget, useTabWorkspace } from './tab-workspace'
 import { openBrowserTab } from './tab-workspace-bridge'
 
 const HTTP_URL_RE = /^https?:\/\//i
@@ -18,7 +18,7 @@ export function isHttpUrl(url: string): boolean {
 
 /**
  * Hand off an http(s) URL from chat / workspace inspector into MailAgent's built-in browser.
- * Opens the right-hand chat sidebar browser on wide viewports when in a chat tab, otherwise
+ * Opens the right-hand chat sidebar browser on wide viewports when in AI chat, otherwise
  * opens/focuses the dedicated browser tab.
  */
 export function openUrlInBuiltInBrowser(rawUrl: string): boolean {
@@ -27,12 +27,12 @@ export function openUrlInBuiltInBrowser(rawUrl: string): boolean {
 
   useManagedBrowserUi.getState().setPendingUrl(trimmed)
 
-  const activeKind = selectActiveTab(useTabWorkspace.getState())?.kind
-  if (activeKind === 'browser') {
+  const target = selectRouteTarget(useTabWorkspace.getState())
+  if (target === 'browser') {
     return true
   }
   const wideViewport = typeof window !== 'undefined' ? window.innerWidth >= 900 : true
-  if (activeKind === 'chat' && wideViewport) {
+  if (target === 'chats' && wideViewport) {
     useManagedBrowserUi.getState().openSidebar()
     return true
   }

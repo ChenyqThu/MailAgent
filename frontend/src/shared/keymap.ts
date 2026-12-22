@@ -192,9 +192,8 @@ const CATALOG = [
     surface: MANUAL
   },
   {
-    // ⌘O — 进 AI Chat 域（/sessions）**并开一个新会话标签**（09-02 对话域拆分：`chats`
-    // 升对象域后，一个会话就是一个对象标签，连按三次 = 三个「新对话」标签；08-27 那版
-    // 「不开对象标签、只在页内新建会话」的语义随之作废）。目标 entry 在 registry
+    // ⌘O — 进 AI Chat 域（/sessions）**并开一个新会话标签**（连按三次 = 三个
+    // 「新对话」标签）。目标 entry 在 registry
     // （`shortcutId` 引用本条），开标签由 GlobalShortcuts 直接调 openTab。
     id: 'generalAgent',
     spec: 'cmd+o',
@@ -237,7 +236,8 @@ const CATALOG = [
   // ── 标签工作区（08-27 P2）— 注册在 GlobalShortcuts ──────────────────
   {
     // ⌘T — 打开「新标签页」（kind='search' 搜索单例，/search 路由）。已开着则只激活
-    // （store 去重语义）。标签条行尾的「+」钮是同一个动作的鼠标入口。
+    // （store 去重语义）。标签条行尾的「+」钮是同一个动作的鼠标入口。没有标签的主菜单里
+    // 打开 ⌘K 搜索面板。
     id: 'tabNew',
     spec: 'cmd+t',
     display: '⌘T',
@@ -248,7 +248,7 @@ const CATALOG = [
     surface: MANUAL
   },
   {
-    // 🔴 主标签激活时 ⌘W **消费掉但不做事**：macOS windowMenu 的 close role 也绑
+    // 🔴 没有标签可关时 ⌘W **消费掉但不做事**：macOS windowMenu 的 close role 也绑
     // ⌘W，不消费就变成「按一下关掉整个窗口」。同一条 preventDefault 覆盖菜单
     // 加速键的先例见 useCalendarShortcuts 的 ⌘R（viewMenu reload role）。
     id: 'tabClose',
@@ -258,7 +258,7 @@ const CATALOG = [
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabClose',
     wired: true,
-    // ⌘K 命令登记在 paletteCommands（停在主标签上时不出）。
+    // ⌘K 命令登记在 paletteCommands（没停在标签上时不出）。
     surface: MANUAL
   },
   {
@@ -272,7 +272,7 @@ const CATALOG = [
     surface: MANUAL
   },
   {
-    // 一行两个 spec：⌃⇥ 往后 / ⌃⇧⇥ 往前。循环序 = 主标签 → 对象标签数组序 → 回主标签。
+    // 一行两个 spec：⌃⇥ 往后 / ⌃⇧⇥ 往前。在当前主菜单的标签里循环。
     id: 'tabCycle',
     spec: 'ctrl+tab ctrl+shift+tab',
     display: '⌃⇥ / ⌃⇧⇥',
@@ -283,7 +283,7 @@ const CATALOG = [
     surface: keysOnly('navigation')
   },
   {
-    // 位置直达：⌘1 = 主标签，⌘2-9 = 对象标签按标签条顺序的第 1-8 个。
+    // 位置直达：⌘1 = 当前主菜单标签条上的第一个标签。
     id: 'tabJump',
     spec: 'cmd+1 cmd+2 cmd+3 cmd+4 cmd+5 cmd+6 cmd+7 cmd+8 cmd+9',
     display: '⌘1-9',

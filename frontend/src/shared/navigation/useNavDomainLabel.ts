@@ -2,7 +2,7 @@
 //
 // registry.ts 是零 hooks 依赖的叶子模块，它的 `navDomainLabel()` 拿不到 assistant
 // identity，`NavLabel` 的 `assistantIdentity` 形态在那里只能回落 i18n。这个 hook 补上
-// identity 读取：三处域标签渲染点（IconRail 格 / DomainPanel 头 / TabStrip 主标签面包屑）
+// identity 读取：三处域标签渲染点（IconRail 格 / DomainPanel 头 / 应用菜单）
 // 统一走它，不各写一份「取名字，取不到就 t(fallback)」。
 
 import { useTranslation } from 'react-i18next'
