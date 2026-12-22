@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Mapping
 
 from .item_deps import blocked_item_ids
 from .resource_identity import EMAIL_PROVIDER, TEAMS_PROVIDER
+from .update_undo import mark_undoable
 
 if TYPE_CHECKING:
     from .service import MatterService
@@ -106,6 +107,7 @@ def list_tasks(service: MatterService) -> dict[str, Any]:
                 _LATEST_DISPATCH_SQL, (json.dumps([int(row["id"]) for row in rows]),)
             )
         }
+        mark_undoable(conn, dispatches.values())
         blocked = blocked_item_ids(conn)
         suggestions = started_suggestions(conn)
         later = [dict(row) for row in conn.execute(_LATER_SQL, (now,))]

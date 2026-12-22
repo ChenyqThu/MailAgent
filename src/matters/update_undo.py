@@ -67,26 +67,42 @@ def undoable_updates(
 ) -> dict[int, dict[str, Any]]:
     """这些提案里现在能撤销的那几份：编号 → 撤销要用的东西。查询只有一条，不随数量增加。
 
-    能撤销 = 系统自动采纳的派发结果、没撤销过、任务还在原来的事项里、原值齐全。
+    能撤销 = 系统自动采纳的派发结果、写下过东西、没撤销过、任务还在原来的事项里、原值齐全。
     """
     result: dict[int, dict[str, Any]] = {}
     for row in conn.execute(_AUTO_ACCEPTED_SQL, (json.dumps([int(i) for i in update_ids]),)):
         record = dict(row)
         record["writes"] = json.loads(record.pop("writes_json"))
         snapshot = record.pop("snapshot_json")
+        if not record["writes"] and not _wrote_summary(record):
+            continue
         record["snapshot"] = json.loads(snapshot) if snapshot else _legacy_snapshot(record)
         if record["snapshot"] is not None:
             result[int(record["update_id"])] = record
     return result
 
 
-def _legacy_snapshot(record: Mapping[str, Any]) -> dict[str, Any] | None:
-    """没存旧值的老记录，从逐项事件里拼；有一处拼不出来就是 None。"""
-    if (
+def mark_undoable(conn: sqlite3.Connection, dispatches: Collection[dict[str, Any]]) -> None:
+    """给派发补上 `update_undoable`：它的 `update_id` 那份结果现在能不能撤销。"""
+    undoable = undoable_updates(
+        conn, [row["update_id"] for row in dispatches if row["update_id"] is not None]
+    )
+    for row in dispatches:
+        row["update_undoable"] = row["update_id"] in undoable
+
+
+def _wrote_summary(record: Mapping[str, Any]) -> bool:
+    """事项现在的近况就是这份结果写的。"""
+    return (
         record["summary"] is not None
         and not record["builtin"]
         and record["latest_accepted_update_id"] == record["update_id"]
-    ):
+    )
+
+
+def _legacy_snapshot(record: Mapping[str, Any]) -> dict[str, Any] | None:
+    """没存旧值的老记录，从逐项事件里拼；有一处拼不出来就是 None。"""
+    if _wrote_summary(record):
         return None
     item: dict[str, Any] = {}
     for write in record["writes"]:

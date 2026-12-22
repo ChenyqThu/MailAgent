@@ -48,6 +48,7 @@ from .models import (
 from .proposal_scope import SCOPE_NOTHING
 from .resource_identity import MatterError
 from .service_common import Actor
+from .update_undo import mark_undoable
 
 #: 行动项派发 run 的 async job 类型（`AsyncJobRepository.AGENT_JOB_TYPES` 的成员）。
 #: 与 `matter_followup` 的区别：那个是 per-**事项**的定时跟进，这个是 per-**行动项**的
@@ -635,9 +636,11 @@ class _MatterDispatchMixin:
     ) -> list[dict[str, Any]]:
         with self.repository.connect() as conn:
             matter = self._require_matter(conn, public_id)
-            return self.repository.list_dispatches(
+            dispatches = self.repository.list_dispatches(
                 conn, matter["id"], item_id=item_id
             )
+            mark_undoable(conn, dispatches)
+            return dispatches
 
     def list_live_item_dispatches(
         self, *, states: Sequence[str] | None = None, limit: int = 200

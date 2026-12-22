@@ -849,6 +849,8 @@ export interface MatterItemDispatch {
   question: MatterItemDispatchQuestion | null
   answers: MatterItemDispatchAnswer[]
   update_id: number | null
+  /** `update_id` 那份结果是助手自动写进任务的，现在还能撤销。跨事项读面不带。 */
+  update_undoable?: boolean
   async_job_id: number | null
   attempt_count: number
   error: Record<string, unknown> | null
@@ -932,6 +934,20 @@ export interface MatterMutationResult {
   link?: MatterResourceLink
   stakeholder?: MatterStakeholder
   warnings?: string[]
+}
+
+/** 撤销碰到的东西：改过的字段，新建的子任务、进展和资料 */
+export interface MatterUpdateUndoParts {
+  fields: string[]
+  item_ids: number[]
+  progress_ids: number[]
+  resource_ids: number[]
+}
+
+/** `restored` 是改回去或去掉的，`kept` 是后来有人动过、留着没碰的 */
+export interface MatterUpdateUndoResult extends MatterMutationResult {
+  restored: MatterUpdateUndoParts
+  kept: MatterUpdateUndoParts
 }
 
 export interface MatterItemsMoveResult extends MatterMutationResult {

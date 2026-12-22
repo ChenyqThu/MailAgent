@@ -36,6 +36,7 @@ import type {
   MatterTimelineResponse,
   MatterUpdate,
   MatterUpdateListResponse,
+  MatterUpdateUndoResult,
   MattersApi,
   MutationEnvelope
 } from './types/matter'
@@ -142,6 +143,24 @@ export function moveMatterItems(
     'POST',
     `/matters/${segment(matterId)}/items/move`,
     mutationRequest(options, { item_ids: itemIds, target_public_id: targetId })
+  )
+}
+
+/**
+ * 撤销助手自动写进任务的结果；能不能撤看派发的 `update_undoable`。后来有人动过的部分留着，
+ * 列在返回的 `kept` 里。同 `resumeDispatch`，不进 `MattersApi`。
+ */
+export function undoAutoAcceptedUpdate(
+  baseUrl: string,
+  matterId: string,
+  updateId: number,
+  options: MatterMutationOptions = {}
+): Promise<MatterUpdateUndoResult> {
+  return request(
+    baseUrl,
+    'POST',
+    `/matters/${segment(matterId)}/updates/${segment(updateId)}/undo`,
+    mutationRequest(options)
   )
 }
 

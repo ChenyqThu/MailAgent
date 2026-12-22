@@ -325,7 +325,7 @@ def test_the_number_of_queries_does_not_grow(env, monkeypatch):
         env.service.dispatch_item(env.pid, item_id, idempotency_key=f"q{n}", source="desktop_ui")
         env.service.auto_start_suggestion(_suggest(env, f"q{n}", ref=str(n)), owner="me")
         env.service.later_suggestion(_suggest(env, f"l{n}"), later_until_ms=NOW + DAY, actor=USER)
-    assert _count_queries(env, monkeypatch) == before == 6
+    assert _count_queries(env, monkeypatch) == before == 7
     assert len(list_tasks(env.service)["items"]) == 24
 
 

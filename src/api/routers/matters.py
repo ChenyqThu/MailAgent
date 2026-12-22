@@ -74,6 +74,8 @@ from src.api.schemas.matters import (
     MatterUpdateAcceptRequest,
     MatterUpdateDetailData,
     MatterUpdateRejectRequest,
+    MatterUpdateUndoData,
+    MatterUpdateUndoRequest,
     MatterUpdatesListData,
     MutationEnvelope,
     MutationOnly,
@@ -1767,6 +1769,30 @@ async def reject_update(
         update_id,
         reason=body.reason,
         **args,
+    )
+    return success_payload(result, request=request)
+
+
+@router.post(
+    "/{matter_id}/updates/{update_id}/undo",
+    response_model=SuccessEnvelope[MatterUpdateUndoData],
+    response_model_exclude_unset=True,
+)
+async def undo_auto_accepted_update(
+    matter_id: str,
+    update_id: int,
+    body: MatterUpdateUndoRequest,
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    service: MatterService = Depends(get_matter_service),
+):
+    """撤销助手自动写进任务的结果。今日页上也能撤，那里拿不到事项版本，所以版本可以不给。"""
+    result = _call(
+        service.undo_auto_accepted,
+        matter_id,
+        update_id,
+        expected_version=body.mutation.expected_version,
+        **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
     return success_payload(result, request=request)
 
