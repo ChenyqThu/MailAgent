@@ -921,6 +921,14 @@
     "replyActionFailed": "Couldn't mark as no reply needed",
     "replyDone": "Done",
     "replyDoneFailed": "Couldn't mark as done",
+    "reader": {
+      "label": "Message preview",
+      "prev": "Previous",
+      "next": "Next",
+      "first": "This is the first one",
+      "last": "This is the last one",
+      "openInMail": "Open in Mail"
+    },
     "brief": {
       "paused": "Proactive assistant is paused",
       "openSettings": "Open settings",

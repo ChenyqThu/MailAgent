@@ -315,7 +315,6 @@
   "src/shared/components/today/TodayItemRow.tsx": 1,
   "src/shared/components/today/TodayReplyThreadRow.tsx": 3,
   "src/shared/components/today/TodaySectionRow.tsx": 1,
-  "src/shared/components/today/TodaySurface.tsx": 2,
   "src/shared/components/today/assistant/QuickAddPanel.tsx": 1,
   "src/shared/components/today/workbench/TodayNeedsMe.tsx": 1,
   "src/shared/decisions/DecisionCardView.tsx": 9,

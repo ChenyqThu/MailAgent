@@ -921,6 +921,14 @@
     "replyActionFailed": "没能标为无需回复",
     "replyDone": "已完成",
     "replyDoneFailed": "没能标记完成",
+    "reader": {
+      "label": "正在看的消息",
+      "prev": "上一条",
+      "next": "下一条",
+      "first": "已经是第一条",
+      "last": "已经是最后一条",
+      "openInMail": "在邮件页打开"
+    },
     "brief": {
       "paused": "助手主动功能已暂停",
       "openSettings": "去设置",

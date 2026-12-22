@@ -27,14 +27,10 @@ import {
 
 import i18n from '../../src/shared/i18n'
 import { useToastStore } from '../../src/shared/state/toast'
-import { useActiveEmail } from '../../src/shared/state/active-email'
 import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
-import { useComposeStore } from '../../src/shared/state/compose'
 import { useTodaySection } from '../../src/shared/state/today-section'
 import { useCommandContext, type PaletteCommand } from '../../src/shared/state/command-context'
-import { useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import { useAIChatPanel } from '../../src/shared/state/ai-chat-panel'
-import { openObjectTab, saveObjectTabDraft } from '../../src/shared/state/tab-workspace-bridge'
 import { useMatterNavigation } from '../../src/shared/components/matters/navigation'
 import { __resetShortcutBus } from '../../src/shared/hooks/useShortcut'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
@@ -178,6 +174,16 @@ vi.mock('@shared/components/matters/hooks', () => ({
     isError: false,
     refetch: vi.fn()
   })
+}))
+
+// 侧边里的邮件详情在 TodayReader.test.tsx 里测，这里只看打开的是哪一封。
+vi.mock('@shared/components/email/EmailDetail', () => ({
+  EmailDetail: (props: { internalId: number; embed: { replyRequest: unknown } }) => (
+    <div data-testid="reader-mail">
+      {props.internalId}
+      {props.embed.replyRequest !== null && ' 直接回复'}
+    </div>
+  )
 }))
 
 // 今日页不该再碰审批探测：留着这个桩，断言它一次都没被调用。
@@ -1099,7 +1105,6 @@ describe('待回复', () => {
 describe('跳转到具体对象', () => {
   beforeEach(() => {
     useCalendarFocus.setState({ pending: null })
-    useComposeStore.setState({ open: false, internalId: null })
   })
 
   test('点会议行 → 请求日历定位到那一场并打开详情', async () => {
@@ -1126,50 +1131,6 @@ describe('跳转到具体对象', () => {
     await waitFor(() => expect(screen.getByText('没有 uid 的会')).toBeTruthy())
     fireEvent.click(screen.getByText('没有 uid 的会'))
     expect(useCalendarFocus.getState().pending).toBeNull()
-  })
-
-  test('「去回复」直接打开那封信的回复编辑器', async () => {
-    state.today = {
-      reply: [reply({ link: { kind: 'mail', internalId: 5001 } })],
-      nextHardPoint: null
-    }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.action.reply'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.action.reply')))
-    expect(useComposeStore.getState()).toMatchObject({
-      open: true,
-      internalId: 5001,
-      mode: 'reply'
-    })
-  })
-
-  test('点信的那一行只打开信，不进回复', async () => {
-    state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText('关于 6.5 版本兼容表')).toBeTruthy())
-    fireEvent.click(screen.getByText('关于 6.5 版本兼容表'))
-    expect(useActiveEmail.getState().activeInternalId).toBe(5001)
-    expect(useComposeStore.getState().open).toBe(false)
-  })
-
-  test('🔴 这封信已有写了一半的「回复全部」：「去回复」接着写它，不换成「回复」把它丢掉', async () => {
-    openObjectTab('email', 5001)
-    saveObjectTabDraft('email', 5001, {
-      kind: 'compose',
-      mode: 'reply-all',
-      to: ['a@corp.test'],
-      cc: [],
-      bcc: [],
-      subject: 'Re: 兼容表',
-      bodyHtml: '<p>写了一半</p>',
-      dirty: true
-    })
-    state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.action.reply'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.action.reply')))
-    expect(useComposeStore.getState()).toMatchObject({ internalId: 5001, mode: 'reply-all' })
-    useTabWorkspace.setState({ tabs: [] })
   })
 })
 
@@ -1432,7 +1393,7 @@ describe('⌘K 命令', () => {
     }
   })
 
-  test('焦点在待回邮件行上：有「回复」这一条，执行后打开那封信的回复编辑器', async () => {
+  test('焦点在待回邮件行上：有「回复」这一条，执行后在侧边打开那封信并直接回复', async () => {
     state.today = {
       reply: [reply({ link: { kind: 'mail', internalId: 5001 } })],
       nextHardPoint: null
@@ -1449,11 +1410,7 @@ describe('⌘K 命令', () => {
     expect(byId('replyDismiss')!.shortcut).toBeUndefined()
     ;(document.activeElement as HTMLElement).blur()
     act(() => void byId('replyTo')!.run())
-    expect(useComposeStore.getState()).toMatchObject({
-      open: true,
-      internalId: 5001,
-      mode: 'reply'
-    })
+    expect((await screen.findByTestId('reader-mail')).textContent).toBe('5001 直接回复')
   })
 
   test('读失败时有「重新加载没读出来的分区」', async () => {

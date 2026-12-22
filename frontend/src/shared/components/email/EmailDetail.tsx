@@ -89,19 +89,31 @@ import { isOverlayMode } from './compose/composeTabDraft'
 import { useEmailDetailTranslation } from './detail/useEmailDetailTranslation'
 import { useEmailDetailActions } from './detail/useEmailDetailActions'
 import { useEmailTabSync } from './detail/useEmailTabSync'
+import type { EmailDetailEmbed } from './detail/embed'
 import { EmailDetailMetaGrid, EmailDetailSubjectBar } from './detail/EmailDetailHeader'
 
 interface Props {
   internalId: number | null
+  /** 嵌在别的页面的侧边里。 */
+  embed?: EmailDetailEmbed
 }
 
-function EmptyShell({ children }: { children: React.ReactNode }): React.ReactElement {
+function EmptyShell({
+  embedded,
+  children
+}: {
+  embedded: boolean
+  children: React.ReactNode
+}): React.ReactElement {
   // <lg 详情覆盖列表时，loading / error 等空态分支没有 EmailToolbar 的返回按钮，
   // 这里自带返回入口防止窄屏卡死。
   const { t } = useTranslation()
   const belowLg = useIsBelowLg()
   const activeId = useActiveEmail((s) => s.activeInternalId)
   const setActive = useActiveEmail((s) => s.setActive)
+  if (embedded) {
+    return <div className="flex min-h-0 flex-1 items-center justify-center">{children}</div>
+  }
   return (
     <main
       aria-label={t('nav.domain.mail')}
@@ -126,8 +138,9 @@ function EmptyShell({ children }: { children: React.ReactNode }): React.ReactEle
   )
 }
 
-export function EmailDetail({ internalId }: Props): React.ReactElement {
+export function EmailDetail({ internalId, embed }: Props): React.ReactElement {
   const { t } = useTranslation()
+  const embedded = embed !== undefined
   const mailApi = useMailApi()
   const mattersApi = useMattersApi()
   const mattersEnabled = useMattersEnabled()
@@ -228,7 +241,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     langIsZh,
     isDraft: isDraftsMailbox(detailQ.data?.mailbox)
   })
-  const actions = useEmailDetailActions({ internalId, detailData: detailQ.data })
+  const actions = useEmailDetailActions({ internalId, detailData: detailQ.data, embed })
   const bodyScopeRef = useRef<HTMLDivElement>(null)
   const hiddenDrafts = useDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE)
   // 存过、还没发出的回复草稿：回复按钮上加标记。存下、发出、删掉时重读。
@@ -245,7 +258,8 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     detailData: detailQ.data,
     detailIsSuccess: detailQ.isSuccess,
     detailIsPlaceholderData: detailQ.isPlaceholderData,
-    bodyScopeRef
+    bodyScopeRef,
+    embed
   })
 
   // B1 — compose overlay 进/退场.
@@ -366,9 +380,31 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       !isDraftsMailbox(commandEmail.mailbox) &&
       !matterMenuOpen
   })
+  // 工具栏按钮上标着的键：在邮件页由列表响应，嵌在别处时这里没有列表。
+  const emailKey =
+    (run: () => void) =>
+    (evt: KeyboardEvent): boolean => {
+      if (evt.repeat || isComposerActive() || isInsideOverlay(evt.target)) return false
+      evt.preventDefault()
+      run()
+      return true
+    }
+  const embeddedKeys = { enabled: embedded && canReply }
+  useKeymapShortcut('toggleRead', emailKey(actions.handleToggleRead), embeddedKeys)
+  useKeymapShortcut('toggleFlag', emailKey(actions.handleToggleFlag), {
+    enabled: embeddedKeys.enabled && knownFlagState !== null
+  })
+  useKeymapShortcut(
+    'togglePin',
+    emailKey(() => {
+      if (internalId !== null) void togglePin(internalId)
+    }),
+    embeddedKeys
+  )
   // 中文邮件不需要翻译；已经有译文的仍能切换。
   const canTranslate = !langIsZh || translation.hasSegments
-  const confirmActive = useActiveEmail((s) => s.confirmActive)
+  const confirmMailPage = useActiveEmail((s) => s.confirmActive)
+  const confirmActive = embedded ? undefined : confirmMailPage
   // 为这封邮件新建日程：表单预填主题、发件人和收件人（去掉自己）、邮件链接，用户确认后才创建。
   const canCreateEvent = calendarUiEnabled(detectUiPlatform())
   const createEventFromEmail = useCallback(async (): Promise<void> => {
@@ -523,7 +559,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
 
   if (internalId === null) {
     return (
-      <EmptyShell>
+      <EmptyShell embedded={embedded}>
         <EmptyState
           icon={<MailIcon size={28} strokeWidth={1.5} active={false} />}
           title={t('emailDetail.noSelection.title')}
@@ -538,7 +574,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
 
   if (detailQ.isLoading) {
     return (
-      <EmptyShell>
+      <EmptyShell embedded={embedded}>
         <ShimmerText text={t('emailDetail.loading')} neutral className="text-aux" />
       </EmptyShell>
     )
@@ -547,7 +583,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   // task 08-20 draft-save C-1: replace 保存删旧草稿导致 404 时凭 stale data 落进 draft-edit 分支。
   if (!detailQ.data || (detailQ.isError && !isDraftsMailbox(detailQ.data.mailbox))) {
     return (
-      <EmptyShell>
+      <EmptyShell embedded={embedded}>
         <div className="flex flex-col items-center">
           <QueryErrorState
             title={t('emailDetail.error.title')}
@@ -557,7 +593,12 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             className="pb-2"
           />
           {!isDetachedWindow && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => actions.setActive(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={embed?.onClose ?? (() => actions.setActive(null))}
+            >
               {t('toolbar.backToList')}
             </Button>
           )}
@@ -572,7 +613,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     // 正在等待删除、或正排队发送：这时改它没有意义，改了也留不住。
     if (hiddenDrafts.has(String(email.internal_id))) {
       return (
-        <EmptyShell>
+        <EmptyShell embedded={embedded}>
           <EmptyState
             icon={<MailIcon size={28} strokeWidth={1.5} active={false} />}
             title={t('emailDetail.draftLeaving.title')}
@@ -597,9 +638,11 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   /** 跟进 Agent 只盯这一条线程：有线程 id 用线程 id，没有就用这封的 Message-ID。 */
   const followupThreadKey = email.thread_id || email.message_id?.replace(/^<|>$/g, '') || ''
 
+  // 嵌着时所在的页面已经有自己的 <main>。
+  const Root = embedded ? 'div' : 'main'
   return (
-    <main
-      aria-label={t('nav.domain.mail')}
+    <Root
+      aria-label={embedded ? undefined : t('nav.domain.mail')}
       className="relative flex-1 min-w-0 flex flex-col min-h-0"
     >
       {composeShouldRender && (
@@ -607,13 +650,15 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
           <ComposePanel
             initialTabDraft={tabSync.composeTabDraft}
             guardRef={tabSync.overlayGuardRef}
+            onSent={embed?.onSent}
+            onSnapshot={embed?.drafts.write}
           />
         </div>
       )}
       {/* 写信面板盖着时，后面的工具栏和正文不能被 Tab 进去。 */}
       <div className="contents" inert={composeShouldRender || undefined}>
         <EmailToolbar
-          onBack={() => actions.setActive(null)}
+          onBack={embedded ? undefined : () => actions.setActive(null)}
           translate={
             canTranslate
               ? {
@@ -696,7 +741,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
                   open: moveOpen,
                   setOpen: setMoveOpen,
                   internalId: email.internal_id,
-                  onMove: (imapName, label) => void moveToFolder(email.internal_id, imapName, label)
+                  onMove: (imapName, label) => {
+                    if (embed !== undefined) embed.onMoveTo(email.internal_id, imapName, label)
+                    else void moveToFolder(email.internal_id, imapName, label)
+                  }
                 }
               : undefined
           }
@@ -704,6 +752,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
           onMarkDone={actions.handleMarkDone}
           onPrev={actions.onPrev}
           onNext={actions.onNext}
+          hideStepper={embedded}
         />
 
         <div
@@ -804,6 +853,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               activeSender={email.sender}
               activeDate={email.date_received ?? null}
               activeAttachments={allAttachments}
+              onJump={embed?.onJump}
             />
 
             <div className="pt-1">
@@ -817,6 +867,6 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
           </div>
         </div>
       </div>
-    </main>
+    </Root>
   )
 }

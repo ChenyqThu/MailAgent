@@ -43,6 +43,7 @@ import {
 import { EMAIL_DRAFT_HIDE_SCOPE } from '../compose/draftActions'
 import { switchLiveComposer } from '../compose/reopenCompose'
 import type { ComposeGuardHandle } from '../compose/useComposeGuard'
+import type { EmailDetailEmbed } from './embed'
 
 interface UseEmailTabSyncOpts {
   internalId: number | null
@@ -50,6 +51,7 @@ interface UseEmailTabSyncOpts {
   detailIsSuccess: boolean
   detailIsPlaceholderData: boolean
   bodyScopeRef: React.RefObject<HTMLDivElement | null>
+  embed?: EmailDetailEmbed
 }
 
 export interface EmailTabSyncController {
@@ -64,13 +66,33 @@ export interface EmailTabSyncController {
   handleBodyScroll: (scrollTop: number) => void
 }
 
+const REPLY_MODES = ['reply', 'reply-all'] as const
+
+/** 直接进入回复时用哪种方式：写了一半的按它原来的方式，换一种方式打开会整份放弃它。 */
+function replyModeFor(internalId: number, draft: ComposeTabDraft | null): ComposeMode {
+  if (draft !== null && isOverlayMode(draft.mode)) return draft.mode
+  return (
+    REPLY_MODES.find((mode) => readRecoverySlot(composePlaceKey({ mode, internalId })) !== null) ??
+    'reply'
+  )
+}
+
+/** 嵌着时用标签和外层记着的两份里较新的一份；只点开没写过的不算，免得一翻到就打开回复。 */
+function newestWritten(...drafts: Array<ComposeTabDraft | null>): ComposeTabDraft | null {
+  return drafts.reduce<ComposeTabDraft | null>((best, draft) => {
+    if (draft === null || (!draft.dirty && draft.lastSavedAtMs === undefined)) return best
+    return best === null || (draft.savedAtMs ?? 0) > (best.savedAtMs ?? 0) ? draft : best
+  }, null)
+}
+
 /** Coordinates EmailDetail lifecycle with tab-workspace snapshots, close guards, and scroll memory. */
 export function useEmailTabSync({
   internalId,
   detailData,
   detailIsSuccess,
   detailIsPlaceholderData,
-  bodyScopeRef
+  bodyScopeRef,
+  embed
 }: UseEmailTabSyncOpts): EmailTabSyncController {
   const { t } = useTranslation()
   const mailApi = useMailApi()
@@ -150,7 +172,26 @@ export function useEmailTabSync({
       ? null
       : (s.tabs.find((tab) => tab.id === tabId('email', internalId))?.draft ?? null)
   )
-  const composeTabDraft = useMemo(() => readComposeTabDraft(activeTabDraft), [activeTabDraft])
+  const embedded = embed !== undefined
+  const embedDrafts = embed?.drafts
+  const composeTabDraft = useMemo(() => {
+    const tabDraft = readComposeTabDraft(activeTabDraft)
+    if (embedDrafts === undefined || internalId === null) return tabDraft
+    return newestWritten(tabDraft, embedDrafts.read(internalId))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 外层记着的那份不是响应式的，打开、关掉回复时重读。
+  }, [activeTabDraft, embedDrafts, internalId, composeOpenHere])
+
+  // 外层要求直接进入回复。排在自动重开之前：两边都要打开时，按用户这一下来。
+  const replyRequest = embed?.replyRequest ?? null
+  const handledRequestRef = useRef<EmailDetailEmbed['replyRequest']>(null)
+  useEffect(() => {
+    if (replyRequest === null || handledRequestRef.current === replyRequest) return
+    if (replyRequest.internalId !== internalId) return
+    handledRequestRef.current = replyRequest
+    const { open, internalId: composing } = useComposeStore.getState()
+    if (open && composing === internalId) return
+    handleOpenCompose(replyModeFor(internalId, composeTabDraft))
+  }, [replyRequest, internalId, composeTabDraft, handleOpenCompose])
 
   // 切邮件：上一封的 overlay composer 还开着就关掉（它卸载时自己把现场写进标签）；
   // 随后：本标签挂着 compose 快照且 store 空闲 → 自动重开（「切回来 compose 仍开」）。
@@ -173,10 +214,10 @@ export function useEmailTabSync({
       !useComposeStore.getState().open
     ) {
       useComposeStore.getState().openCompose(internalId, composeTabDraft.mode, {
-        passingBy: useActiveEmail.getState().walked
+        passingBy: embedded || useActiveEmail.getState().walked
       })
     }
-  }, [internalId, composeTabDraft])
+  }, [internalId, composeTabDraft, embedded])
 
   // 真实关闭（发送成功 / 显式丢弃 —— open 在本邮件上翻 false）→ 清掉标签上的快照。
   const prevComposeRef = useRef<{ open: boolean; internalId: number | null }>({
@@ -186,14 +227,21 @@ export function useEmailTabSync({
   useEffect(() => {
     const prev = prevComposeRef.current
     prevComposeRef.current = { open: composeOpen, internalId: composeFor }
+    // 嵌着时关掉回复不等于写完了（可能只是收起侧边）；真写完时撰写面板自己会清。
+    if (embedded) return
     if (prev.open && !composeOpen && prev.internalId !== null && prev.internalId === internalId) {
       clearObjectTabDraft('email', prev.internalId)
     }
-  }, [composeOpen, composeFor, internalId])
+  }, [composeOpen, composeFor, internalId, embedded])
 
   // draft-edit 面板关闭。只有对象消亡（'sent' / 'deleted'）才收标签。
+  const closeEmbed = embed?.onClose
   const handleDraftEditClose = useCallback(
     (reason?: ComposeCloseReason): void => {
+      if (closeEmbed !== undefined) {
+        closeEmbed()
+        return
+      }
       if (reason === 'sent' || reason === 'deleted') {
         const activeTab = selectActiveTab(useTabWorkspace.getState())
         const target =
@@ -204,14 +252,14 @@ export function useEmailTabSync({
       }
       setActive(null)
     },
-    [setActive, internalId]
+    [setActive, internalId, closeEmbed]
   )
 
   // 关闭守卫承接端（dogfood 波3）
   const closeRequest = useTabCloseGuard((s) => s.pending)
   const consumedCloseRef = useRef<PendingTabClose | null>(null)
   useEffect(() => {
-    if (closeRequest === null || internalId === null) return
+    if (embedded || closeRequest === null || internalId === null) return
     if (closeRequest.kind !== 'email' || closeRequest.targetId !== internalId) return
     if (consumedCloseRef.current === closeRequest) return
     const finish = (): void => {
@@ -242,12 +290,13 @@ export function useEmailTabSync({
     composeOpenHere,
     detailIsSuccess,
     detailIsPlaceholderData,
-    detailData
+    detailData,
+    embedded
   ])
 
   // 404 轻量核销（dogfood 波3）
   useEffect(() => {
-    if (internalId === null) return
+    if (embedded || internalId === null) return
     if (!detailIsSuccess || detailIsPlaceholderData || detailData !== null) return
     if (tabsInert()) return
     const tab = useTabWorkspace.getState().tabs.find((t) => t.id === tabId('email', internalId))
@@ -255,7 +304,7 @@ export function useEmailTabSync({
     if ((tab.draft as { dirty?: unknown } | undefined)?.dirty === true) return
     toastInfo(t('tabs.toast.targetGone'))
     closeObjectTab('email', internalId)
-  }, [internalId, detailIsSuccess, detailIsPlaceholderData, detailData, t])
+  }, [internalId, detailIsSuccess, detailIsPlaceholderData, detailData, t, embedded])
 
   // 标签标题回填
   useEffect(() => {
@@ -265,10 +314,14 @@ export function useEmailTabSync({
   }, [internalId, detailData])
 
   // 每标签滚动位置：切走记下，切回在详情就绪后恢复；第一次打开的邮件从顶部开始。
-  const { onScroll: handleBodyScroll } = useViewMemory('email', internalId, {
-    scrollRef: bodyScopeRef,
-    ready: internalId !== null && detailData?.internal_id === internalId
-  })
+  const { onScroll: handleBodyScroll } = useViewMemory(
+    embedded ? 'today-email' : 'email',
+    internalId,
+    {
+      scrollRef: bodyScopeRef,
+      ready: internalId !== null && detailData?.internal_id === internalId
+    }
+  )
 
   // Warm reply / reply-all compose plans after 600ms settle. 存过的回复草稿也先查一下还在不在，
   // 按回复时就不用等。
