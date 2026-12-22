@@ -30,6 +30,19 @@ export function useMatterChatColumn(): MatterChatPlacement | undefined {
 
   // 替用户开或收的那一下不能被当成用户的选择记下来。
   const programmatic = useRef(false)
+
+  // 离开事项页时把对话框恢复成进来之前的开合，邮件页不会因此多出一个打开的对话框。
+  // 要排在下面自动打开的那一段之前，否则记下的是已经打开之后的样子。
+  useEffect(() => {
+    const before = useAIChatPanel.getState().visible
+    return () => {
+      if (useAIChatPanel.getState().pendingPrompt !== null) return
+      programmatic.current = true
+      useAIChatPanel.getState().setVisible(before)
+      programmatic.current = false
+    }
+  }, [])
+
   const latest = useRef({ matterTab, wide })
   useLayoutEffect(() => {
     latest.current = { matterTab, wide }
@@ -73,16 +86,6 @@ export function useMatterChatColumn(): MatterChatPlacement | undefined {
       }),
     []
   )
-
-  // 离开事项页时把对话框恢复成进来之前的开合，邮件页不会因此多出一个打开的对话框。
-  useEffect(() => {
-    const before = useAIChatPanel.getState().visible
-    return () => {
-      if (useAIChatPanel.getState().pendingPrompt === null) {
-        useAIChatPanel.getState().setVisible(before)
-      }
-    }
-  }, [])
 
   return shown ? (wide ? 'column' : 'overlay') : undefined
 }

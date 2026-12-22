@@ -46,6 +46,8 @@ const { useMatterConversation, matterTargetFromSession, matterIdentityFromSessio
 type MatterConversationBinding = ReturnType<typeof useMatterConversation>
 const { MatterContextGapCard } = await import('@shared/components/matters/MatterContextGapCard')
 const { useAIChatPanel } = await import('@shared/state/ai-chat-panel')
+const { resetMatterWorkspace, useMatterWorkspace } =
+  await import('@shared/components/matters/matterWorkspaceStore')
 
 await i18n.changeLanguage('zh-CN')
 
@@ -159,6 +161,7 @@ beforeEach(() => {
   chatApi.contextSnapshot.mockResolvedValue(snapshotPayload())
   chatApi.applyUndo.mockResolvedValue({})
   useAIChatPanel.setState({ pendingPrompt: null, matterTarget: null })
+  resetMatterWorkspace()
 })
 
 afterEach(cleanup)
@@ -190,6 +193,44 @@ describe('useMatterConversation — 锚点与 chip', () => {
     renderBinding({ seed: null, sessionMatter: MATTER, chatIsEmpty: false })
     expect(screen.getByText('MAT-0042 · Vendor launch')).toBeTruthy()
     expect(screen.getByTestId('harness').dataset.anchor).toBe('MAT-0042')
+  })
+})
+
+describe('useMatterConversation — 展开着的任务', () => {
+  const openTask = (itemId: number, title: string, matterPublicId = 'MAT-0042'): void =>
+    act(() => useMatterWorkspace.getState().setOpenTask({ matterPublicId, itemId, title }))
+  const focused = (): unknown => lastBinding?.snapshot?.activeMatter?.focusedItem ?? null
+
+  test('展开就多一颗标记，发给模型的上下文带上它；换一条就换掉', async () => {
+    renderBinding({ seed: MATTER })
+    openTask(7, '推进联调')
+    expect(screen.getByText('推进联调')).toBeTruthy()
+    await waitFor(() => expect(focused()).toEqual({ id: 7, title: '推进联调' }))
+
+    openTask(8, '整理报价')
+    expect(screen.queryByText('推进联调')).toBeNull()
+    expect(screen.getByText('整理报价')).toBeTruthy()
+    await waitFor(() => expect(focused()).toEqual({ id: 8, title: '整理报价' }))
+  })
+
+  test('去掉标记只影响对话：事项标记还在，左边的任务仍然展开', async () => {
+    renderBinding({ seed: MATTER })
+    openTask(7, '推进联调')
+    await waitFor(() => expect(focused()).not.toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.chat.removeTask') }))
+    expect(screen.queryByText('推进联调')).toBeNull()
+    expect(screen.getByText('MAT-0042 · Vendor launch')).toBeTruthy()
+    await waitFor(() => expect(lastBinding?.snapshot).not.toBeNull())
+    expect(focused()).toBeNull()
+    expect(useMatterWorkspace.getState().openTask?.itemId).toBe(7)
+  })
+
+  test('对话在说另一件事项时，不带这边展开的任务', async () => {
+    renderBinding({ seed: MATTER })
+    openTask(7, '推进联调', 'MAT-0043')
+    await waitFor(() => expect(lastBinding?.snapshot).not.toBeNull())
+    expect(screen.queryByText('推进联调')).toBeNull()
+    expect(focused()).toBeNull()
   })
 })
 
