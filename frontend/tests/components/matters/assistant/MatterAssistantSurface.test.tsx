@@ -726,6 +726,7 @@ describe('写好的回信', () => {
     expect(within(box).getByText('林若溪：交换机什么时候能到？')).toBeTruthy()
     expect(within(box).getByText('发给 林若溪 · 抄送 苏蔓')).toBeTruthy()
     expect(within(box).getByText('Re: 交换机到货时间')).toBeTruthy()
+    expect(within(box).getByText('不带附件')).toBeTruthy()
     expect(box.textContent).toContain(sendDto.send!.body)
     const row = box.closest('li')!
     expect(row.textContent).toContain(i18n.t('matters.tasks.replyReady'))

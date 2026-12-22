@@ -588,6 +588,7 @@ def _read_item_drafts(sync_db_path: str) -> _SourceResult:
                         "subject": row["subject"],
                         "conversation_name": row["conversation_name"],
                         "body": row["body"],
+                        "attachments": json.loads(row["attachments_json"]),
                         "source_ref": row["source_ref"],
                         "source_sender": row["source_sender"],
                         "source_excerpt": row["source_excerpt"],

@@ -458,8 +458,9 @@ describe('Teams M6 UI deliverables', () => {
     )
 
     // Link from AI sidebar attention item to existing matter
-    const linkBtn = await screen.findByTestId('teams-attention-link-matter-btn')
-    fireEvent.click(linkBtn)
+    const attention = await screen.findByTestId('teams-sidebar-attention-item')
+    fireEvent.click(attention.querySelector('[aria-haspopup="menu"]')!)
+    fireEvent.click(screen.getByTestId('teams-attention-link-matter-btn'))
     await screen.findByTestId('teams-link-existing-matter-dialog')
 
     const submitLink = await screen.findByTestId('teams-link-existing-matter-submit')

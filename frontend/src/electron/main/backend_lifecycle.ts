@@ -108,7 +108,8 @@ import {
 // v82: 规则与缓冲（standing_rule / standing_rule_hit / standing_task_grant；email_scheduled_send 加三列）.
 // v83: email_content_change 邮件内容变化记录（语义索引增量）.
 // v85: 收集箱（matter.builtin）+ 建议和信号表的新取值.
-export const EXPECTED_DB_VERSION = 86 // v86: matter_item_draft 写好等用户发的回信
+// v86: matter_item_draft 写好等用户发的回信.
+export const EXPECTED_DB_VERSION = 87 // v87: matter_item_draft.attachments_json 回信带附件
 
 /** 就绪判据的关键表子集 (02-landing-plan.md P1-6)。admin.py REQUIRED_TABLES 更全,
  *  但开窗门控只需保证「邮件读写主路径」已建: 元数据 / 正文 SSoT / outbox +

@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { getTeamsApi } from '@shared/api/teams'
 import { MessageSquareMoreIcon } from '@shared/components/icons'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
+import { TeamsListTime } from '@shared/components/teams/TeamsListTime'
 import { Button } from '@shared/components/ui/button'
-import { formatRelativeTime } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { navigateToDomain } from '@shared/navigation/domain-location'
@@ -15,7 +15,7 @@ import { useTeamsWorkspace } from '@shared/state/teams'
 import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
 
 export default function TeamsPeekList({ onNavigate }: PeekListProps): React.ReactElement {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const teamsEnabled = useTeamsEnabled()
   const selectConversation = useTeamsWorkspace((s) => s.selectConversation)
@@ -75,10 +75,7 @@ export default function TeamsPeekList({ onNavigate }: PeekListProps): React.Reac
                 ) : null}
                 {conv.lastMessageAtMs && (
                   <span className="shrink-0 text-aux tabular-nums text-ink-fg-2">
-                    {formatRelativeTime(
-                      new Date(conv.lastMessageAtMs).toISOString(),
-                      i18n.language
-                    )}
+                    <TeamsListTime ms={conv.lastMessageAtMs} />
                   </span>
                 )}
               </Button>

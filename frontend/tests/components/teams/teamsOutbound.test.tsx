@@ -517,7 +517,7 @@ describe('TeamsConversationView M2 composer, @mentions, quote/thread reply, outb
 
     await waitFor(() => expect(screen.getAllByTestId('teams-outbound-item').length).toBe(3))
     expect(screen.getByTestId('teams-outbound-unknown-hint')).toBeTruthy()
-    expect(screen.getByTestId('teams-outbound-error').textContent).toContain('E_SEND_RESULT_UNKNOWN')
+    expect(screen.getByTestId('teams-outbound-error').textContent).toContain('Check in Teams first')
 
     // Undo queued
     fireEvent.click(screen.getByTestId('teams-outbound-undo-btn'))

@@ -1,5 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -249,6 +249,9 @@ export interface TeamsMessageItemProps {
   compact?: boolean
   messageLayout?: TeamsMessageLayout
   avatarRefreshNonce?: number
+  /** 频道回复是否展开。列表滚动时会卸载这一条，所以由会话页记着。 */
+  repliesExpanded?: boolean
+  onToggleReplies?: (messageId: number) => void
   onJumpToMessage?: (messageId: number) => void
   onQuoteReply?: (message: TeamsMessageDto) => void
   onThreadReply?: (rootMessageId: number, preview: string) => void
@@ -268,6 +271,8 @@ export function TeamsMessageItem({
   compact = false,
   messageLayout = 'split',
   avatarRefreshNonce = 0,
+  repliesExpanded = false,
+  onToggleReplies,
   onJumpToMessage,
   onQuoteReply,
   onThreadReply,
@@ -279,7 +284,6 @@ export function TeamsMessageItem({
   onOpenLibraryFile
 }: TeamsMessageItemProps): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const [repliesExpanded, setRepliesExpanded] = useState(false)
   const [fallbackMatterAction, setFallbackMatterAction] = useState<{
     mode: 'create' | 'link'
     target: TeamsMatterActionTarget
@@ -339,6 +343,23 @@ export function TeamsMessageItem({
 
   const isSplit = messageLayout === 'split'
   const alignRight = isSplit && message.isFromMe
+
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const bubbleRef = useRef<HTMLDivElement>(null)
+  const [toolbarSpot, setToolbarSpot] = useState<{ left: number; top: number }>()
+  /** 操作条放在自己气泡的左边。左边放不下就放到气泡上方、整行最左，不盖住右边的时间。 */
+  const placeToolbar = (): void => {
+    const toolbar = toolbarRef.current
+    const bubble = bubbleRef.current
+    if (!toolbar || !bubble) return
+    const beside = bubble.offsetLeft - toolbar.offsetWidth - 6
+    const edge = compact ? 12 : 20
+    setToolbarSpot(
+      beside >= edge
+        ? { left: beside, top: bubble.offsetTop }
+        : { left: edge, top: bubble.offsetTop - toolbar.offsetHeight - 2 }
+    )
+  }
 
   const messageContent = (
     <>
@@ -448,7 +469,7 @@ export function TeamsMessageItem({
   const importanceMark =
     message.importance === 'high' || message.importance === 'urgent' ? (
       <StatusText tone="warn" className="self-center">
-        {message.importance.toUpperCase()}
+        {t(message.importance === 'urgent' ? 'teams.message.urgent' : 'teams.message.important')}
       </StatusText>
     ) : null
   const editedMark = isEdited ? (
@@ -482,7 +503,7 @@ export function TeamsMessageItem({
           variant="ghost"
           size="sm"
           data-testid="teams-channel-replies-toggle"
-          onClick={() => setRepliesExpanded((v) => !v)}
+          onClick={() => onToggleReplies?.(message.messageId)}
           aria-expanded={repliesExpanded}
           className={REPLIES_BUTTON}
         >
@@ -518,6 +539,8 @@ export function TeamsMessageItem({
 
   return (
     <article
+      onPointerEnter={placeToolbar}
+      onFocus={placeToolbar}
       data-teams-message-id={message.messageId}
       data-align={alignRight ? 'right' : 'left'}
       className={cn(
@@ -537,6 +560,8 @@ export function TeamsMessageItem({
       {/* Floating hover action toolbar */}
       {(!isDeleted || Boolean(message.teamsWebUrl)) && (
         <div
+          ref={toolbarRef}
+          style={alignRight ? toolbarSpot : undefined}
           className={cn(
             'glass-pop absolute top-1.5 z-10 flex items-center gap-0.5 rounded-[var(--r-ctl)] p-0.5',
             alignRight ? 'left-4' : 'right-4',
@@ -666,7 +691,9 @@ export function TeamsMessageItem({
             </div>
           )}
 
-          <div className={TEAMS_BUBBLE_MINE}>{messageContent}</div>
+          <div ref={bubbleRef} className={TEAMS_BUBBLE_MINE}>
+            {messageContent}
+          </div>
 
           {repliesBlock}
         </div>
@@ -693,7 +720,9 @@ export function TeamsMessageItem({
                 {message.isFromMe && (
                   <span className="text-aux text-ink-fg-2">{t('teams.message.meBadge')}</span>
                 )}
-                {message.kind === 'bot' && <span className="text-micro text-ink-fg-2">BOT</span>}
+                {message.kind === 'bot' && (
+                  <span className="text-aux text-ink-fg-2">{t('teams.message.bot')}</span>
+                )}
                 {message.mentionsMe && !isDeleted && (
                   <span
                     data-testid="teams-mention-me-badge"

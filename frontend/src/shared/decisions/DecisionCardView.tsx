@@ -25,11 +25,20 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { AssistantMark, OutputCard, useSharedMotion } from '@shared/agent-activity'
+import { Paperclip } from '@shared/components/icons'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
-import { agoText, draftTarget, namesOf, optionLabel, recipientLine, useTextCtx } from './deckText'
+import {
+  agoText,
+  attachmentLine,
+  draftTarget,
+  namesOf,
+  optionLabel,
+  recipientLine,
+  useTextCtx
+} from './deckText'
 import { KIND_ICON } from './kindIcon'
 import { deckExits, orderedOptions, primaryOption } from './selectors'
 import type {
@@ -257,6 +266,23 @@ function DraftInput({
   )
 }
 
+function DraftAttachments({
+  draft,
+  className
+}: {
+  draft: DecisionDraft
+  className: string
+}): React.JSX.Element | null {
+  const line = attachmentLine(useTextCtx(), draft)
+  if (!line) return null
+  return (
+    <p className={cn('mt-1 flex items-start gap-1.5 text-ink-fg-2', className)}>
+      <Paperclip size={12} className="mt-[3px] shrink-0 text-ink-fg-3" aria-hidden />
+      <span className="min-w-0 break-words">{line}</span>
+    </p>
+  )
+}
+
 function DraftPreview({
   draft,
   editing,
@@ -285,6 +311,7 @@ function DraftPreview({
       {draft.subject ? (
         <p className={cn('mt-1 truncate font-medium text-ink-fg-1', meta)}>{draft.subject}</p>
       ) : null}
+      <DraftAttachments draft={draft} className={meta} />
       {editing ? (
         <>
           <DraftInput
@@ -1028,6 +1055,9 @@ export function DecisionCardView({
           </div>
         ) : (
           <div ref={bodyRef} className="dk-scroll min-h-0 flex-1 overflow-y-auto">
+            {drafts.length === 1 && !draftEditing && !ask ? (
+              <DraftAttachments draft={drafts[0]!} className={micro} />
+            ) : null}
             {draftEditing && interactive && drafts.length === 1 ? (
               // 收件人已在上一行，这块地方全给正文
               <DraftInput

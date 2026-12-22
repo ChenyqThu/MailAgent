@@ -482,9 +482,11 @@ class MatterItemReportQuestion(StrictModel):
 
 
 class MatterItemReplyDraft(StrictModel):
-    """写好等用户发的回信，只有正文：收件人和主题由服务端按原消息推算。长度在服务层判。"""
+    """写好等用户发的回信：收件人和主题由服务端按原消息推算。长度和附件在不在由服务层判。"""
 
     body: str
+    #: 要带的邮件附件编号，只有回邮件时能带。
+    attachment_ids: list[int] = Field(default_factory=list, max_length=10)
 
 
 class MatterItemReportRequest(StrictModel):

@@ -1,7 +1,7 @@
 """助手写好、等用户按发送的回信（`matter_item_draft`）。
 
-模型只交正文（`matter_item_report` 的 `reply_draft`）：回哪一条、发给谁、主题是什么都在这里按
-原消息推算，正文里点名要加的人不生效。
+模型交正文和要带的邮件附件编号（`matter_item_report` 的 `reply_draft`）：回哪一条、发给谁、主题
+是什么都在这里按原消息推算，正文里点名要加的人不生效。附件只能是邮件里已有的。
 
 🔴 这里不发信。发送、撤回在 `item_draft_send.py`，只有用户在界面上按下才会走到。
 🔴 正文、收件人、原消息都是信件内容，不进日志，也不进错误说明和事件。
@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from .models import (
     MATTER_ITEM_DRAFT_BODY_MAX_CHARS,
@@ -98,32 +98,76 @@ def run_reply_source(
     return newest_reply_source(conn, service.repository.db_path, ref, before_ms=before)
 
 
-def _email_headers(db_path: Any, internal_id: int, body: str) -> dict[str, Any]:
-    """收件人、抄送和主题：和 `email_draft_reply` 不带 `to` 时同一套推算（回复全部）。"""
+def _attachments(repo: Any, ids: Sequence[int]) -> list[dict[str, Any]]:
+    """附件编号 → 卡片要显示的文件名和大小。读不到文件、总大小超限由 `compose_plan` 查。"""
+    out = []
+    for attachment_id in dict.fromkeys(ids):
+        record = repo.get_attachment_record(attachment_id)
+        if record is None:
+            raise MatterError(
+                "E_INVALID_ARG",
+                f"reply_draft.attachment_ids: {attachment_id} is not an email attachment",
+                hint="Use the ids returned by email_get or email_thread_attachments.",
+            )
+        if record.is_inline:
+            raise MatterError(
+                "E_INVALID_ARG",
+                f"reply_draft.attachment_ids: {attachment_id} is an image inside a mail body, "
+                "not a file that can be attached",
+            )
+        out.append(
+            {
+                "attachment_id": record.id,
+                "filename": record.filename,
+                "size_bytes": record.size_bytes,
+            }
+        )
+    return out
+
+
+def attachment_refs(attachments: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """存下来的附件 → `ComposeRequest.attachments`。"""
+    return [{"attachment_id": int(entry["attachment_id"])} for entry in attachments]
+
+
+def _email_parts(
+    db_path: Any, internal_id: int, body: str, attachment_ids: Sequence[int]
+) -> dict[str, Any]:
+    """收件人、抄送和主题：和 `email_draft_reply` 不带 `to` 时同一套推算（回复全部），加上附件。"""
     from src.config import config
     from src.services.context import ServiceContext
-    from src.services.errors import ServiceError
+    from src.services.errors import ServiceError, ServiceInvalidArgError
     from src.services.mail_write import ComposeRequest, MailWriteService
 
     ctx = ServiceContext(config.model_copy(update={"sync_store_db_path": str(db_path)}))
+    attachments = _attachments(ctx.email_repo, attachment_ids)
     try:
         plan = MailWriteService(ctx).compose_plan(
-            ComposeRequest(internal_id=internal_id, body_text=body)
+            ComposeRequest(
+                internal_id=internal_id, body_text=body, attachments=attachment_refs(attachments)
+            )
         )
+    except ServiceInvalidArgError as exc:
+        raise MatterError(exc.code, exc.message) from exc
     except ServiceError as exc:
         raise MatterError(exc.code, "the original email is no longer available") from exc
     if not plan["to"] and not plan["cc"]:
         raise MatterError("E_INVALID_STATE", "the original email has nobody to reply to")
-    return {"to": plan["to"], "cc": plan["cc"], "subject": plan["subject"]}
+    return {
+        "to": plan["to"],
+        "cc": plan["cc"],
+        "subject": plan["subject"],
+        "attachments": attachments,
+    }
 
 
 def prepare_draft(
     service: MatterService, dispatch: Mapping[str, Any], reply_draft: Any
 ) -> dict[str, Any]:
-    """校验模型交的正文并补齐其余各列。只读，调用方在自己的事务里用 `save_draft` 落库。"""
-    body = _check_written_body(
-        reply_draft.get("body") if isinstance(reply_draft, Mapping) else None
-    )
+    """校验模型交的正文和附件，补齐其余各列。只读，调用方在自己的事务里用 `save_draft` 落库。"""
+    given = reply_draft if isinstance(reply_draft, Mapping) else {}
+    body = _check_written_body(given.get("body"))
+    attachment_ids = given.get("attachment_ids") or []
     with service.repository.connect() as conn:
         item = service.repository.get_item(
             conn, int(dispatch["matter_id"]), int(dispatch["item_id"])
@@ -136,10 +180,14 @@ def prepare_draft(
                 "Teams message that still exists",
                 hint="Report the result with summary/changes only.",
             )
-    headers: dict[str, Any] = {"to": [], "cc": [], "subject": None}
+    parts: dict[str, Any] = {"to": [], "cc": [], "subject": None, "attachments": []}
     if source.channel == MatterItemDraftChannel.EMAIL.value:
         internal_id = int(source.ref.removeprefix("email:"))
-        headers = _email_headers(service.repository.db_path, internal_id, body)
+        parts = _email_parts(service.repository.db_path, internal_id, body, attachment_ids)
+    elif attachment_ids:
+        raise MatterError(
+            "E_INVALID_ARG", "reply_draft.attachment_ids is only supported for email replies"
+        )
     return {
         "matter_id": int(dispatch["matter_id"]),
         "item_id": int(dispatch["item_id"]),
@@ -149,10 +197,11 @@ def prepare_draft(
         "source_sender": source.sender,
         "source_excerpt": source.excerpt,
         "conversation_name": source.conversation_name,
-        "to_json": json.dumps(headers["to"], ensure_ascii=False),
-        "cc_json": json.dumps(headers["cc"], ensure_ascii=False),
-        "subject": headers["subject"],
+        "to_json": json.dumps(parts["to"], ensure_ascii=False),
+        "cc_json": json.dumps(parts["cc"], ensure_ascii=False),
+        "subject": parts["subject"],
         "body": body,
+        "attachments_json": json.dumps(parts["attachments"], ensure_ascii=False),
     }
 
 
@@ -216,4 +265,5 @@ def get_draft(conn: sqlite3.Connection, draft_id: int) -> dict[str, Any] | None:
     out = dict(row)
     out["to"] = json.loads(out.pop("to_json"))
     out["cc"] = json.loads(out.pop("cc_json"))
+    out["attachments"] = json.loads(out.pop("attachments_json"))
     return out

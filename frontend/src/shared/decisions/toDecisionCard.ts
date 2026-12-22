@@ -323,7 +323,11 @@ function draftsOf(dto: DecisionItemDto, t: TFunction): DecisionDraft[] {
       to: send.to,
       cc: send.cc,
       ...(send.subject ? { subject: send.subject } : {}),
-      body: send.body
+      body: send.body,
+      attachments: send.attachments.map((file) => ({
+        filename: file.filename,
+        sizeBytes: file.size_bytes
+      }))
     }
   ]
 }

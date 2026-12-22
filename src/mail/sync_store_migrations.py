@@ -4,6 +4,7 @@ Extracted from ``src/mail/sync_store.py`` in Wave 0.
 Dependencies point strictly one way: ``sync_store -> sync_store_migrations -> sync_store_schema``.
 """
 
+import ast
 import json
 import sqlite3
 import time
@@ -12,6 +13,7 @@ from pathlib import Path
 from loguru import logger
 
 from src.matters.models import (
+    MATTER_PRIORITIES,
     MatterItemExecProfile,
     MatterResourceSummarySource,
     MatterStakeholderTier,
@@ -705,6 +707,11 @@ from src.mail.sync_store_schema import (
 #                MATTER_ITEM_DRAFT_INDEX_DDLS。不播种, 不动老表, 重复执行无副作用。
 #                回退 v85: 旧代码不读这张表, 留着无害; 要清干净就
 #                `DROP TABLE matter_item_draft;`。
+# v87 (2026-12-22, 回信带附件): matter_item_draft 加 attachments_json, 缺省 '[]'。
+#                顺带修数据: 助手新建任务时把整个对象转成字符串写进了 matter_item.title
+#                (形如 "{'title': …}"), 拆回标题、说明、优先级和截止时间, 见
+#                _split_object_titles。解析不出来的不动, 重复执行无副作用。
+#                回退 v86: 旧代码不读这一列, 留着无害, 但还没发的回信会不带附件发出。
 
 
 def _migrate_v85_inbox(conn: sqlite3.Connection, cursor: sqlite3.Cursor) -> None:
@@ -766,6 +773,57 @@ def _migrate_v85_inbox(conn: sqlite3.Connection, cursor: sqlite3.Cursor) -> None
             raise SyncStoreMigrationError(
                 f"v85 migration: {table} foreign_key_check failed: {violations}"
             )
+
+
+def _split_object_titles(
+    conn: sqlite3.Connection, cursor: sqlite3.Cursor, db_path: Path
+) -> None:
+    """任务标题里是一整个对象的, 按键拆回各列, 这条任务的事件里抄下的标题一起改。
+
+    对象是模型写的, 每个键都先验再用: 这里抛错会让整个应用起不来。
+    """
+    from src.matters.repository import MatterRepository
+
+    rows = cursor.execute(
+        "SELECT id, matter_id, title FROM matter_item WHERE title LIKE '{%'"
+    ).fetchall()
+    touched = set()
+    for item_id, matter_id, raw in rows:
+        try:
+            fields = ast.literal_eval(raw)
+        except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+            continue
+        title = fields.get("title") if isinstance(fields, dict) else None
+        if not isinstance(title, str) or not title.strip():
+            continue
+        description = fields.get("description")
+        if not isinstance(description, str) or not description.strip():
+            description = None
+        priority = fields.get("priority")
+        due_at = fields.get("due_at")
+        # version=1 是写入后没人改过: 那时说明列里放的是理由, 对象里的才是说明。
+        cursor.execute(
+            "UPDATE matter_item SET title=?, "
+            "description=CASE WHEN version=1 THEN COALESCE(?, description) "
+            "ELSE COALESCE(description, ?) END, "
+            "priority=COALESCE(priority, ?), due_at=COALESCE(due_at, ?) WHERE id=?",
+            (
+                title.strip(),
+                description,
+                description,
+                priority if isinstance(priority, str) and priority in MATTER_PRIORITIES else None,
+                due_at if isinstance(due_at, int) and 10**12 <= due_at < 10**14 else None,
+                item_id,
+            ),
+        )
+        cursor.execute(
+            "UPDATE matter_event SET payload_json=json_set(payload_json, '$.title', ?) "
+            "WHERE item_id=? AND json_extract(payload_json, '$.title') LIKE '{%'",
+            (title.strip(), item_id),
+        )
+        touched.add(int(matter_id))
+    for matter_id in touched:
+        MatterRepository(db_path).refresh_search_projection(conn, matter_id)
 
 
 def _create_body_fts_triggers(cursor: sqlite3.Cursor, table: str, *, replace: bool) -> None:
@@ -3945,4 +4003,22 @@ def run_migrations(
                 cursor.execute(ddl)
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v86 migration (item draft): {exc}") from exc
+    # === v87: 回信带附件 + 拆开写成整个对象的任务标题 ===
+    if current_version < 87:
+        try:
+            draft_cols = {
+                row[1] for row in cursor.execute("PRAGMA table_info(matter_item_draft)").fetchall()
+            }
+            if "attachments_json" not in draft_cols:
+                cursor.execute(
+                    "ALTER TABLE matter_item_draft "
+                    "ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'"
+                )
+            # 只建了邮件表的最小库没有 matter_item, 同 v80。
+            if cursor.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='matter_item'"
+            ).fetchone():
+                _split_object_titles(conn, cursor, db_path)
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v87 migration (draft attachments): {exc}") from exc
     return True

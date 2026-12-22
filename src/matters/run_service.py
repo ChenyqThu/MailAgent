@@ -1516,12 +1516,15 @@ class MatterRunService(MatterService):
                             field=bad_ts, value=after.get(bad_ts),
                         )
                         continue
-                if target is not None:
-                    try:
+                try:
+                    if target is not None:
                         self._action_item_patch(change_id, change)
-                    except MatterError as exc:
-                        drop(change, "action_value_invalid", detail=exc.message)
-                        continue
+                    else:
+                        # 评审界面显示和修改的是 text，标题写在 after 里时补过去。
+                        change["text"] = self._new_action_fields(change_id, change)["title"]
+                except MatterError as exc:
+                    drop(change, "action_value_invalid", detail=exc.message)
+                    continue
             validated.append(change)
         return validated, dropped
 

@@ -1,7 +1,7 @@
 """助手写好、等用户按发送的回信：交付（`item_draft.py`）和发送（`item_draft_send.py`）。
 
 钉这些行为：
-1. 报告里的回信只有正文，收件人和主题由服务端按原邮件定；不合格的正文整次退回，能当轮重写；
+1. 报告里的回信只有正文和附件编号，收件人和主题由服务端按原邮件定；不合格的整次退回，能当轮重写；
 2. 按发送只排一次队，10 秒内能撤回；过时的不发并说明原因；
 3. 发出后任务标完成，没发成退回带原因，结果不确定的不退回；
 4. 日志里没有正文和收件人。
@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 import pytest
@@ -83,12 +84,32 @@ def _start(world, item_id: int, key="reply_draft:x:1") -> tuple[int, object]:
     return int(dispatch["id"]), job
 
 
-def _report(world, dispatch_id: int, body=BODY, **extra) -> dict:
+def _report(world, dispatch_id: int, body=BODY, attachment_ids=None, **extra) -> dict:
+    reply = {"body": body}
+    if attachment_ids is not None:
+        reply["attachment_ids"] = attachment_ids
     return world.runs.report_item_dispatch(
         "MAT-0001",
         dispatch_id,
-        {"summary": "查过往来，回信写好了。", "reply_draft": {"body": body}, **extra},
+        {"summary": "查过往来，回信写好了。", "reply_draft": reply, **extra},
     )
+
+
+def _attachment(world, email_id: int, filename: str, content=b"file", *, inline=False) -> int:
+    folder = world.path.parent / "files"
+    folder.mkdir(exist_ok=True)
+    stored = folder / filename
+    if content is not None:
+        stored.write_bytes(content)
+    with sqlite3.connect(world.path) as conn:
+        return int(
+            conn.execute(
+                "INSERT INTO email_attachment (internal_id, filename, content_type, size_bytes, "
+                "is_inline, content_id, local_path, created_at) VALUES (?,?,?,?,?,?,?,0)",
+                (email_id, filename, "application/pdf", len(content or b""), int(inline),
+                 "cid1" if inline else None, str(stored)),
+            ).lastrowid
+        )
 
 
 def _written(world, **kwargs) -> tuple[int, int]:
@@ -209,6 +230,44 @@ def test_ordinary_wording_is_not_mistaken_for_a_blank(world, body):
     dispatch_id, _ = _start(world, _item(world))
     _report(world, dispatch_id, body=body)
     assert _drafts(world)[0]["body"] == body
+
+
+def test_attachments_from_existing_mail_go_out_with_the_reply(world):
+    """附件可以来自别的邮件；草稿记下文件名和大小，排队时带上同一份文件。"""
+    _mail(world, 1)
+    _mail(world, 2, thread="t-other")
+    quote = _attachment(world, 2, "报价单.pdf", b"quote")
+    dispatch_id, job = _start(world, _item(world))
+    assert "attachment_ids" in assemble_item_spec(job, settings=_settings(world))["prompt"]["taskPrompt"]
+    _report(world, dispatch_id, attachment_ids=[quote, quote])
+    draft = _drafts(world)[0]
+    assert json.loads(draft["attachments_json"]) == [
+        {"attachment_id": quote, "filename": "报价单.pdf", "size_bytes": 5}
+    ]
+    send_draft(world.suggestions, int(draft["id"]))
+    request = ScheduledSendStore(str(world.path)).get(_queue(world)[0]["schedule_id"]).request()
+    assert request.attachments == [{"attachment_id": quote}]
+
+
+@pytest.mark.parametrize("broken", ["unknown", "inline", "file_gone", "too_large"])
+def test_attachments_that_cannot_be_sent_are_sent_back(world, monkeypatch, broken):
+    _mail(world, 1)
+    if broken == "unknown":
+        attachment = 999
+    elif broken == "too_large":
+        monkeypatch.setattr("src.services.mail_write.MAX_COMPOSE_ATTACH_BYTES", 3)
+        attachment = _attachment(world, 1, "报价单.pdf", b"quote")
+    else:
+        attachment = _attachment(
+            world, 1, "报价单.pdf", None if broken == "file_gone" else b"x", inline=broken == "inline"
+        )
+    dispatch_id, _ = _start(world, _item(world))
+    with pytest.raises(MatterError) as excinfo:
+        _report(world, dispatch_id, attachment_ids=[attachment])
+    assert excinfo.value.code == "E_INVALID_ARG"
+    assert _drafts(world) == []
+    _report(world, dispatch_id)
+    assert json.loads(_drafts(world)[0]["attachments_json"]) == []
 
 
 def test_a_reply_needs_a_message_to_reply_to(world):
@@ -464,6 +523,16 @@ def test_the_run_is_told_which_teams_message_to_answer(world, channel_thread):
     _, job = _start(world, item_id)
     prompt = assemble_item_spec(job, settings=_settings(world))["prompt"]["taskPrompt"]
     assert f"conversation_id={CHANNEL} message_id=200" in prompt
+
+
+def test_attachments_are_only_offered_for_email_replies(world, channel_thread):
+    _mail(world, 1)
+    item_id = _item(world, source_kind="teams", ref=f"{ACCOUNT}|{CHANNEL}|200")
+    dispatch_id, job = _start(world, item_id, key="reply_draft:teams:1")
+    assert "attachment_ids" not in assemble_item_spec(job, settings=_settings(world))["prompt"]["taskPrompt"]
+    with pytest.raises(MatterError) as excinfo:
+        _report(world, dispatch_id, attachment_ids=[_attachment(world, 1, "报价单.pdf")])
+    assert excinfo.value.code == "E_INVALID_ARG" and _drafts(world) == []
 
 
 def test_teams_switched_off_leaves_the_draft_ready(world, channel_thread):

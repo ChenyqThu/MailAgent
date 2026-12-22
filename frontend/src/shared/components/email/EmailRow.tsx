@@ -26,7 +26,13 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Flag, Paperclip, Pin } from '@shared/components/icons'
 import { cn } from '@shared/lib/cn'
 import { actionTypeLabel } from '@shared/lib/ai_labels'
-import { senderIdentity, cleanSnippet } from '@shared/lib/mail_parse'
+import { isDraftsMailbox, isSentMailbox } from '@shared/lib/mailboxSemantics'
+import {
+  cleanSnippet,
+  parseAddressList,
+  senderIdentity,
+  type ParsedSender
+} from '@shared/lib/mail_parse'
 import { formatDate, formatListTime } from '@shared/format'
 import { Avatar } from '@shared/components/ui/Avatar'
 import { Checkbox } from '@shared/components/ui/checkbox'
@@ -112,6 +118,23 @@ const PRIORITY_SLUG: Record<AIPriority, 'crit' | 'urg' | 'impt' | 'norm' | 'low'
   important: 'impt',
   normal: 'norm',
   low: 'low'
+}
+
+/** 直接写出来的收件人数，再多就写总数。改这里要同步英文 moreRecipients 里的 offset。 */
+const SHOWN_RECIPIENTS = 2
+
+/**
+ * 发出的信和草稿显示收件人，按这封信自己的邮箱判断。null = 照常显示发件人；空数组 = 草稿还没填。
+ * 已发送的信没有收件人（例如只填了密送），或数据来源没带这个字段时，也显示发件人。
+ */
+function shownRecipients(email: EnrichedEmailMeta): ParsedSender[] | null {
+  const draft = isDraftsMailbox(email.mailbox)
+  if (email.to_addr === undefined || !(draft || isSentMailbox(email.mailbox))) return null
+  const recipients = parseAddressList(email.to_addr).map(({ name, email: address }) => ({
+    name: name.toLowerCase() === address.toLowerCase() ? '' : name,
+    email: address
+  }))
+  return recipients.length > 0 || draft ? recipients : null
 }
 
 function shortTime(
@@ -202,6 +225,8 @@ function EmailRowInner({
   const unread = !email.is_read
   const failed = email.sync_status === 'failed' || email.sync_status === 'dead_letter'
   const { name: senderName, email: senderEmail } = senderIdentity(email)
+  const recipients = shownRecipients(email)
+  const avatar = recipients === null ? { name: senderName, email: senderEmail } : recipients[0]
   const snippet = cleanSnippet(email.snippet)
   const actionLabel = actionTypeLabel(email.ai_action, t)
 
@@ -357,19 +382,51 @@ function EmailRowInner({
           </span>
         ) : (
           !noAvatar && (
-            <Avatar name={senderName || senderEmail.split('@')[0]} id={senderEmail || undefined} />
+            <Avatar
+              name={avatar?.name || avatar?.email.split('@')[0] || ''}
+              id={avatar?.email || undefined}
+            />
           )
         )}
       </span>
 
       <div className="row-content">
         <div className="row-top">
-          <HoverTip asChild multiline text={[senderName, senderEmail].filter(Boolean).join('\n')}>
-            <span className="sender-line">
-              <span className="sender-name">
-                {senderName || senderEmail || t('emailRow.unknownSender')}
-              </span>
-              {showAddress && senderName && senderEmail && (
+          <HoverTip
+            asChild
+            multiline
+            text={
+              recipients === null
+                ? [senderName, senderEmail].filter(Boolean).join('\n')
+                : recipients.map((r) => (r.name ? `${r.name} <${r.email}>` : r.email)).join('\n')
+            }
+          >
+            <span className={cn('sender-line', recipients && 'flex')}>
+              {recipients === null ? (
+                <span className="sender-name">
+                  {senderName || senderEmail || t('emailRow.unknownSender')}
+                </span>
+              ) : recipients.length === 0 ? (
+                <span className="truncate text-ink-fg-2">{t('emailRow.noRecipients')}</span>
+              ) : (
+                <>
+                  <span className="sender-name truncate">
+                    {t('emailRow.to', {
+                      names: recipients
+                        .slice(0, SHOWN_RECIPIENTS)
+                        .map((r) => r.name || r.email)
+                        .join(t('emailRow.recipientSeparator'))
+                    })}
+                  </span>
+                  {recipients.length > SHOWN_RECIPIENTS && (
+                    <span className="sender-name shrink-0 whitespace-pre">
+                      {' '}
+                      {t('emailRow.moreRecipients', { total: recipients.length })}
+                    </span>
+                  )}
+                </>
+              )}
+              {recipients === null && showAddress && senderName && senderEmail && (
                 <span className="recipient-hint">, {senderEmail}</span>
               )}
               {email.lang === 'en' && (
@@ -536,6 +593,8 @@ const EMAIL_ROW_EMAIL_KEYS = [
   'subject',
   'sender',
   'sender_name',
+  'to_addr',
+  'mailbox',
   'lang'
 ] as const
 

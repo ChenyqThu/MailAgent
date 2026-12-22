@@ -151,11 +151,18 @@ class DecisionCloseDto(BaseModel):
     items: list[DecisionCloseItemDto]
 
 
+class DecisionSendAttachmentDto(BaseModel):
+    attachment_id: int
+    filename: str
+    size_bytes: Optional[int]
+
+
 class DecisionSendDto(BaseModel):
     """助手写好、等用户按发送的回信。``body`` 来自模型，``source_sender``、``source_excerpt``、
     ``conversation_name`` 来自原消息，前端都只按纯文本显示。
 
-    ``to``、``cc``、``subject`` 只有邮件有；Teams 发回 ``conversation_name`` 那个会话。
+    ``to``、``cc``、``subject``、``attachments`` 只有邮件有；Teams 发回 ``conversation_name``
+    那个会话。
     ``error_code`` 有值是上一次没发成。"""
 
     draft_id: int
@@ -167,6 +174,7 @@ class DecisionSendDto(BaseModel):
     subject: Optional[str]
     conversation_name: Optional[str]
     body: str
+    attachments: list[DecisionSendAttachmentDto]
     #: ``email:{internal_id}`` 或 ``msg:{会话}/{消息}``，同资源表的 ``external_key``。
     source_ref: str
     source_sender: Optional[str]
