@@ -19,15 +19,10 @@ export type TeamsSyncPolicy = 'full' | 'mentions_only' | 'metadata_only' | 'igno
 export type TeamsAiPolicy = 'enabled' | 'disabled'
 export type TeamsMessageLayout = 'split' | 'left'
 export const DEFAULT_TEAMS_DIGEST_MODEL = 'claude-haiku-5-5'
-export type TeamsConversationFilter =
-  | 'all'
-  | 'attention'
-  | 'mentions'
-  | 'unread'
-  | 'oneOnOne'
-  | 'group'
-  | 'channel'
-  | 'meeting'
+export type TeamsStatusFilter = 'all' | 'attention' | 'mentions' | 'unread'
+export type TeamsChatTypeFilter = 'oneOnOne' | 'group' | 'channel' | 'meeting'
+/** 接口一次只收一个值，状态和类型同时筛见 TeamsConversationList。 */
+export type TeamsConversationFilter = TeamsStatusFilter | TeamsChatTypeFilter
 
 export interface TeamsAccountDto {
   accountId: string

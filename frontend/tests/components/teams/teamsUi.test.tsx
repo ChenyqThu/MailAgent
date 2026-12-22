@@ -569,7 +569,7 @@ describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', (
 
   afterEach(() => cleanup())
 
-  test('renders all 7 filters, mentions_only badge, remote search trigger, and Pause Sync toggle', async () => {
+  test('renders status filters and the type menu, mentions_only badge, remote search trigger, and Pause Sync toggle', async () => {
     render(
       <Wrapper>
         <TeamsConversationList />
@@ -577,8 +577,12 @@ describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', (
     )
 
     await waitFor(() => expect(screen.getByText('Engineering Releases')).toBeTruthy())
-    for (const f of ['attention', 'mentions', 'unread', 'oneOnOne', 'group', 'channel', 'meeting']) {
+    for (const f of ['all', 'attention', 'mentions', 'unread']) {
       expect(document.querySelector(`[data-teams-filter="${f}"]`)).toBeTruthy()
+    }
+    fireEvent.click(screen.getByTestId('teams-filter-type'))
+    for (const type of ['all', 'oneOnOne', 'group', 'channel', 'meeting']) {
+      expect(screen.getByTestId(`teams-filter-type-${type}`)).toBeTruthy()
     }
     expect(screen.getByTestId('teams-conv-partial-badge').textContent).toContain('Mentions only')
 
@@ -596,7 +600,7 @@ describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', (
         includeRemote: false
       })
     )
-    fireEvent.click(screen.getByTestId('teams-search-remote-btn'))
+    fireEvent.click(await screen.findByTestId('teams-search-remote-btn'))
     await waitFor(() =>
       expect(apiMocks.search).toHaveBeenCalledWith({
         q: 'hotfix',

@@ -6,15 +6,18 @@ import {
   getTeamsApi,
   getTeamsPreloadApi,
   unwrapTeamsIpcAction,
-  type TeamsConversationFilter,
+  type TeamsApi,
+  type TeamsChatTypeFilter,
   type TeamsConversationSummaryDto,
-  type TeamsSearchHitDto
+  type TeamsSearchHitDto,
+  type TeamsStatusFilter
 } from '@shared/api/teams'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import {
   AtSign,
+  ChevronDown,
   HashIcon,
   KeyRoundIcon,
   Loader2,
@@ -23,12 +26,13 @@ import {
   PlayIcon,
   RefreshCwIcon,
   SearchIcon,
-  TriangleAlert,
+  TriangleAlert
 } from '@shared/components/icons'
 import { Segments } from '@shared/components/search/SearchRow'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { ListRow } from '@shared/components/ui/ListRow'
+import { Popmenu } from '@shared/components/ui/Popmenu'
 import { StatusText } from '@shared/components/ui/StatusText'
 import { formatRelativeTime } from '@shared/format'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
@@ -45,6 +49,7 @@ import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
 import { TEAMS_LOCAL_REFRESH_MS, useTeamsIpcStatus, useTeamsStatus } from './hooks'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsChannelsPopover } from './TeamsChannelsPopover'
+import { TeamsListTime } from './TeamsListTime'
 import { TeamsSearchInput } from './TeamsSearchInput'
 import {
   cleanTeamsHumanLabel,
@@ -52,16 +57,31 @@ import {
   teamsSearchSegments
 } from './teamsMessageHelpers'
 
-const FILTERS: ReadonlyArray<{ id: TeamsConversationFilter; labelKey: string }> = [
-  { id: 'all', labelKey: 'teams.filters.all' },
-  { id: 'attention', labelKey: 'teams.filters.attention' },
-  { id: 'mentions', labelKey: 'teams.filters.mentions' },
-  { id: 'unread', labelKey: 'teams.filters.unread' },
-  { id: 'oneOnOne', labelKey: 'teams.filters.oneOnOne' },
-  { id: 'group', labelKey: 'teams.filters.group' },
-  { id: 'channel', labelKey: 'teams.filters.channel' },
-  { id: 'meeting', labelKey: 'teams.filters.meeting' }
-]
+const STATUS_FILTERS: readonly TeamsStatusFilter[] = ['all', 'attention', 'mentions', 'unread']
+const CHAT_TYPES: readonly TeamsChatTypeFilter[] = ['oneOnOne', 'group', 'channel', 'meeting']
+
+/**
+ * 接口一次只收一个筛选值。状态和类型都选了时，按状态取完每一页，再在这里按类型挑：
+ * 只取第一页会漏掉排在后面的会话。
+ */
+async function listFiltered(
+  api: TeamsApi,
+  status: TeamsStatusFilter,
+  chatType: TeamsChatTypeFilter | null
+): Promise<TeamsConversationSummaryDto[]> {
+  if (status === 'all' || chatType === null) {
+    const filter = status === 'all' ? (chatType ?? 'all') : status
+    return (await api.listConversations({ filter, limit: 100 })).items
+  }
+  const items: TeamsConversationSummaryDto[] = []
+  let cursor: string | undefined
+  do {
+    const page = await api.listConversations({ filter: status, limit: 200, cursor })
+    items.push(...page.items.filter((conv) => conv.chatType === chatType))
+    cursor = page.next_cursor ?? undefined
+  } while (cursor !== undefined)
+  return items
+}
 
 const HEADER_BUTTON = 'w-7 px-0 text-ink-fg-2'
 const HEADER_BUTTON_ON = 'bg-ink-fg/[0.08] text-ink-fg'
@@ -70,7 +90,6 @@ interface ConvRowProps {
   items: readonly TeamsConversationSummaryDto[]
   selectedId: string | null
   avatarRefreshNonce: number
-  language: string
   onSelect: (conv: TeamsConversationSummaryDto) => void
 }
 
@@ -80,7 +99,6 @@ function ConversationVirtualRow({
   items,
   selectedId,
   avatarRefreshNonce,
-  language,
   onSelect
 }: RowComponentProps<ConvRowProps>): React.ReactElement {
   const { t } = useTranslation()
@@ -90,9 +108,7 @@ function ConversationVirtualRow({
     defaultValue: t('teams.untitled.default')
   })
   const convTitle =
-    cleanTeamsHumanLabel(conv.displayName) ||
-    cleanTeamsHumanLabel(conv.topic) ||
-    fallbackTitle
+    cleanTeamsHumanLabel(conv.displayName) || cleanTeamsHumanLabel(conv.topic) || fallbackTitle
   const isPartial =
     conv.syncPolicyEffective === 'mentions_only' || conv.syncPolicyEffective === 'metadata_only'
   const policyLabel = isPartial
@@ -123,11 +139,7 @@ function ConversationVirtualRow({
             convTitle
           )
         }
-        meta={
-          conv.lastMessageAtMs
-            ? formatRelativeTime(new Date(conv.lastMessageAtMs).toISOString(), language)
-            : undefined
-        }
+        meta={conv.lastMessageAtMs ? <TeamsListTime ms={conv.lastMessageAtMs} /> : undefined}
         description={
           conv.hasDraft && conv.draftPreview ? (
             <>
@@ -179,6 +191,8 @@ export function TeamsConversationList(): React.ReactElement {
 
   const filter = useTeamsWorkspace((s) => s.filter)
   const setFilter = useTeamsWorkspace((s) => s.setFilter)
+  const chatType = useTeamsWorkspace((s) => s.chatType)
+  const setChatType = useTeamsWorkspace((s) => s.setChatType)
   const searchQuery = useTeamsWorkspace((s) => s.searchQuery)
   const setSearchQuery = useTeamsWorkspace((s) => s.setSearchQuery)
   const selectedId = useTeamsWorkspace((s) => s.selectedConversationId)
@@ -187,6 +201,8 @@ export function TeamsConversationList(): React.ReactElement {
   const bumpAvatarRefresh = useTeamsWorkspace((s) => s.bumpAvatarRefresh)
 
   const [remoteQuery, setRemoteQuery] = useState<string | null>(null)
+  const [typeOpen, setTypeOpen] = useState(false)
+  const typeButtonRef = useRef<HTMLButtonElement>(null)
   const [channelsOpen, setChannelsOpen] = useState(false)
   const autoSyncTriggeredRef = useRef(false)
   const debouncedQuery = useDebouncedValue(searchQuery.trim(), 220)
@@ -253,11 +269,22 @@ export function TeamsConversationList(): React.ReactElement {
       typeof api.syncNow === 'function'
     ) {
       autoSyncTriggeredRef.current = true
-      void api.syncNow().then(() => {
-        void qc.invalidateQueries({ queryKey: qk.teams.status() })
-      }).catch(() => {})
+      void api
+        .syncNow()
+        .then(() => {
+          void qc.invalidateQueries({ queryKey: qk.teams.status() })
+        })
+        .catch(() => {})
     }
-  }, [teamsEnabled, statusQ.data?.connected, statusQ.data?.lastSyncAtMs, syncPaused, isSyncing, api, qc])
+  }, [
+    teamsEnabled,
+    statusQ.data?.connected,
+    statusQ.data?.lastSyncAtMs,
+    syncPaused,
+    isSyncing,
+    api,
+    qc
+  ])
 
   const statusLoaded = statusQ.data !== undefined
   const statusConversationCount = statusQ.data?.conversationCount
@@ -278,8 +305,8 @@ export function TeamsConversationList(): React.ReactElement {
   ])
 
   const convsQ = useQuery({
-    queryKey: qk.teams.conversations(filter, ''),
-    queryFn: () => api.listConversations({ filter, limit: 100 }),
+    queryKey: [...qk.teams.conversations(filter, ''), 'list', chatType],
+    queryFn: () => listFiltered(api, filter, chatType),
     enabled: teamsEnabled,
     staleTime: TEAMS_LOCAL_REFRESH_MS,
     refetchInterval: !syncPaused && teamsEnabled ? TEAMS_LOCAL_REFRESH_MS : false,
@@ -323,9 +350,7 @@ export function TeamsConversationList(): React.ReactElement {
       })
       selectConversation(conv.conversationId, {
         title:
-          cleanTeamsHumanLabel(conv.displayName) ||
-          cleanTeamsHumanLabel(conv.topic) ||
-          fallback
+          cleanTeamsHumanLabel(conv.displayName) || cleanTeamsHumanLabel(conv.topic) || fallback
       })
     },
     [selectConversation, t]
@@ -344,13 +369,13 @@ export function TeamsConversationList(): React.ReactElement {
     [selectConversation, t]
   )
 
-  const items = useMemo(() => convsQ.data?.items ?? [], [convsQ.data?.items])
+  const items = useMemo(() => convsQ.data ?? [], [convsQ.data])
   const rowSignature = items
     .map((c) => `${c.conversationId}:${c.lastMessageAtMs ?? 0}:${c.openAttentionCount}`)
     .join('|')
   const rowHeight = useDynamicRowHeight({
     defaultRowHeight: 72,
-    key: `${filter}:${rowSignature}`
+    key: `${filter}:${chatType}:${rowSignature}`
   })
 
   const rowProps: ConvRowProps = useMemo(
@@ -358,11 +383,16 @@ export function TeamsConversationList(): React.ReactElement {
       items,
       selectedId,
       avatarRefreshNonce,
-      language: i18n.language,
       onSelect: handleSelectConv
     }),
-    [items, selectedId, avatarRefreshNonce, i18n.language, handleSelectConv]
+    [items, selectedId, avatarRefreshNonce, handleSelectConv]
   )
+
+  const hits = searchQ.data?.items ?? []
+  const activeFilters = [
+    ...(filter === 'all' ? [] : [t(`teams.filters.${filter}`)]),
+    ...(chatType === null ? [] : [t(`teams.filters.${chatType}`)])
+  ]
 
   return (
     <aside
@@ -477,9 +507,7 @@ export function TeamsConversationList(): React.ReactElement {
                 : t('teams.sync.progressDiscovering')}
             </span>
             {syncProgress?.currentConversation && (
-              <span className="min-w-0 truncate">
-                {syncProgress.currentConversation}
-              </span>
+              <span className="min-w-0 truncate">{syncProgress.currentConversation}</span>
             )}
           </div>
           {syncProgress && syncProgress.conversationsTotal > 0 && (
@@ -508,7 +536,10 @@ export function TeamsConversationList(): React.ReactElement {
       {!isSyncing && !convsQ.isPending && !convsQ.isError && statusQ.data?.lastSyncAtMs && (
         <div className="shrink-0 px-4 pb-2 text-aux text-ink-fg-2">
           {t('teams.sync.lastSyncedSummary', {
-            time: formatRelativeTime(new Date(statusQ.data.lastSyncAtMs).toISOString(), i18n.language),
+            time: formatRelativeTime(
+              new Date(statusQ.data.lastSyncAtMs).toISOString(),
+              i18n.language
+            ),
             count: items.length
           })}
         </div>
@@ -533,32 +564,69 @@ export function TeamsConversationList(): React.ReactElement {
         />
 
         {!isSearchMode && (
-          <div
-            role="tablist"
-            aria-label={t('teams.filters.ariaLabel')}
-            className="scrollbar-none -mx-1 flex items-center gap-0.5 overflow-x-auto px-1"
-          >
-            {FILTERS.map((f) => {
-              const active = filter === f.id
-              return (
+          <div className="-mx-1 flex flex-wrap items-center gap-0.5">
+            <div
+              role="tablist"
+              aria-label={t('teams.filters.ariaLabel')}
+              className="flex items-center gap-0.5"
+            >
+              {STATUS_FILTERS.map((id) => (
                 <Button
-                  key={f.id}
+                  key={id}
                   type="button"
                   variant="ghost"
                   size="sm"
                   role="tab"
-                  aria-selected={active}
-                  data-teams-filter={f.id}
-                  onClick={() => setFilter(f.id)}
+                  aria-selected={filter === id}
+                  data-teams-filter={id}
+                  onClick={() => setFilter(id)}
                   className={cn(
-                    'shrink-0 px-2 focus-visible:ring-inset',
-                    active ? HEADER_BUTTON_ON : 'font-normal text-ink-fg-2'
+                    'px-1.5',
+                    filter === id ? HEADER_BUTTON_ON : 'font-normal text-ink-fg-2'
                   )}
                 >
-                  {t(f.labelKey)}
+                  {t(`teams.filters.${id}`)}
                 </Button>
-              )
-            })}
+              ))}
+            </div>
+            <Button
+              ref={typeButtonRef}
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="teams-filter-type"
+              aria-label={t('teams.filters.typeLabel', {
+                type: t(`teams.filters.${chatType ?? 'allTypes'}`)
+              })}
+              aria-haspopup="menu"
+              aria-expanded={typeOpen}
+              onClick={() => setTypeOpen((v) => !v)}
+              className={cn(
+                'gap-0.5 pl-1.5 pr-1',
+                chatType !== null ? HEADER_BUTTON_ON : 'font-normal text-ink-fg-2'
+              )}
+            >
+              {t(`teams.filters.${chatType ?? 'type'}`)}
+              <ChevronDown strokeWidth={2} className="!size-3.5 text-ink-fg-2" aria-hidden />
+            </Button>
+            <Popmenu
+              open={typeOpen}
+              onClose={() => setTypeOpen(false)}
+              ariaLabel={t('teams.filters.type')}
+              triggerRef={typeButtonRef}
+              portal
+              align="start"
+              width={180}
+              items={[null, ...CHAT_TYPES].map((type) => ({
+                kind: 'radio',
+                id: type ?? 'all',
+                testId: `teams-filter-type-${type ?? 'all'}`,
+                label: t(`teams.filters.${type ?? 'allTypes'}`),
+                checked: chatType === type,
+                closeOnSelect: true,
+                onSelect: () => setChatType(type)
+              }))}
+            />
           </div>
         )}
       </div>
@@ -570,21 +638,23 @@ export function TeamsConversationList(): React.ReactElement {
             <div className="flex shrink-0 items-center justify-between gap-2 py-1.5 pl-4 pr-2">
               <span className="min-w-0 truncate text-aux tabular-nums text-ink-fg-2">
                 {searchQ.data
-                  ? t('teams.search.resultCount', { count: searchQ.data.items.length })
+                  ? t('teams.search.resultCount', { count: hits.length })
                   : t('teams.search.searching')}
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="teams-search-remote-btn"
-                disabled={includeRemote && searchQ.isFetching}
-                onClick={() => setRemoteQuery(debouncedQuery)}
-                className="shrink-0 px-2 text-ink-fg-2"
-              >
-                <SearchIcon />
-                {t('teams.search.searchOlderOnTeams')}
-              </Button>
+              {(hits.length > 0 || searchQ.isError || (includeRemote && searchQ.isFetching)) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="teams-search-remote-btn"
+                  disabled={includeRemote && searchQ.isFetching}
+                  onClick={() => setRemoteQuery(debouncedQuery)}
+                  className="shrink-0 px-2 text-ink-fg-2"
+                >
+                  <SearchIcon />
+                  {t('teams.search.searchOlderOnTeams')}
+                </Button>
+              )}
             </div>
 
             {searchQ.data?.warnings.some((w) => w.startsWith('cjk_too_short')) && (
@@ -603,17 +673,18 @@ export function TeamsConversationList(): React.ReactElement {
                   onRetry={() => void searchQ.refetch()}
                   className="p-4"
                 />
-              ) : (searchQ.data?.items.length ?? 0) === 0 ? (
+              ) : hits.length === 0 ? (
                 <EmptyState
                   icon={<SearchIcon size={20} active={false} />}
                   title={t('teams.search.emptyTitle')}
-                  hint={t('teams.search.emptyHint')}
+                  hint={includeRemote ? undefined : t('teams.search.emptyHint')}
                   action={
                     !includeRemote ? (
                       <Button
                         type="button"
                         variant="secondary"
                         size="sm"
+                        data-testid="teams-search-remote-btn"
                         onClick={() => setRemoteQuery(debouncedQuery)}
                       >
                         {t('teams.search.searchOlderOnTeams')}
@@ -623,7 +694,7 @@ export function TeamsConversationList(): React.ReactElement {
                   className="py-8"
                 />
               ) : (
-                searchQ.data?.items.map((hit) => {
+                hits.map((hit) => {
                   const sender = cleanTeamsHumanLabel(hit.senderName)
                   return (
                     <ListRow
@@ -634,7 +705,7 @@ export function TeamsConversationList(): React.ReactElement {
                           defaultValue: t('teams.untitled.default')
                         })
                       }
-                      meta={formatRelativeTime(new Date(hit.sentAtMs).toISOString(), i18n.language)}
+                      meta={<TeamsListTime ms={hit.sentAtMs} />}
                       description={
                         <>
                           {sender ? `${sender}: ` : ''}
@@ -656,6 +727,26 @@ export function TeamsConversationList(): React.ReactElement {
             hint={t('teams.list.errorHint')}
             onRetry={() => void convsQ.refetch()}
             className="p-4"
+          />
+        ) : items.length === 0 && activeFilters.length > 0 ? (
+          <EmptyState
+            icon={<MessageSquareIcon size={20} active={false} />}
+            title={t('teams.list.filteredEmptyTitle', { filter: activeFilters.join(' · ') })}
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-testid="teams-clear-filters-btn"
+                onClick={() => {
+                  setFilter('all')
+                  setChatType(null)
+                }}
+              >
+                {t('teams.filters.clear')}
+              </Button>
+            }
+            className="py-10"
           />
         ) : items.length === 0 ? (
           <EmptyState

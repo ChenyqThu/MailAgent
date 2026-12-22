@@ -10,9 +10,13 @@
     },
     "filters": {
       "ariaLabel": "Conversation filters",
+      "type": "Type",
+      "allTypes": "All types",
+      "typeLabel": "Conversation type: {type}",
+      "clear": "Clear filters",
       "all": "All",
       "attention": "Needs reply",
-      "mentions": "@Mentions",
+      "mentions": "@Me",
       "unread": "Unread",
       "oneOnOne": "1:1",
       "group": "Group",
@@ -71,7 +75,7 @@
       "errorTitle": "Search failed",
       "errorHint": "Please try again",
       "emptyTitle": "No matching local messages",
-      "emptyHint": "Try “Search older messages on Teams” above to query server history"
+      "emptyHint": "Older messages may not be on this computer yet. You can keep searching on Teams."
     },
     "list": {
       "noPreview": "No message preview",
@@ -80,6 +84,7 @@
       "errorTitle": "Couldn't load Teams conversations",
       "errorHint": "Check local background service status and retry",
       "emptyTitle": "No Teams conversations",
+      "filteredEmptyTitle": "No conversations match “{filter}”",
       "emptyHint": "Conversations matching your filter will appear here once synced"
     },
     "header": {

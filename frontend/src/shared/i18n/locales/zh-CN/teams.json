@@ -10,6 +10,10 @@
     },
     "filters": {
       "ariaLabel": "会话筛选",
+      "type": "类型",
+      "allTypes": "全部类型",
+      "typeLabel": "会话类型：{type}",
+      "clear": "清除筛选",
       "all": "全部",
       "attention": "待处理",
       "mentions": "提及我",
@@ -71,7 +75,7 @@
       "errorTitle": "搜索失败",
       "errorHint": "请稍后重试",
       "emptyTitle": "没有匹配的本地消息",
-      "emptyHint": "可点击上方「在 Teams 上搜更早消息」查询服务端历史"
+      "emptyHint": "更早的消息可能还没同步到这台电脑，可以到 Teams 上接着搜。"
     },
     "list": {
       "noPreview": "暂无消息预览",
@@ -80,6 +84,7 @@
       "errorTitle": "无法加载 Teams 会话",
       "errorHint": "请检查后台服务连接后重试",
       "emptyTitle": "暂无 Teams 会话",
+      "filteredEmptyTitle": "没有符合「{filter}」的会话",
       "emptyHint": "同步完成后，符合筛选条件的对话会显示在这里"
     },
     "header": {
