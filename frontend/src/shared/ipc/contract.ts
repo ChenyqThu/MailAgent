@@ -57,6 +57,7 @@ import {
   type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
 import type { MailagentEmailBody } from '@shared/types/cli.gen'
+import type { MenuAction, MenuState } from '@shared/lib/appMenu'
 import type { DeeplinkTarget } from '@shared/lib/deeplink_target'
 import { API_READY_CHANNEL } from '@shared/lib/ipcChannels'
 import {
@@ -229,6 +230,7 @@ export interface IpcSendContract {
   'appearance:surface': [surface: 'frosted' | 'solid']
   'window:openChatPopout': [emailId: number, sessionId?: number]
   'window:openDetached': [kind: 'email' | 'report', id: string]
+  'menu:state': [state: MenuState]
   [COMPUTER_USE_IPC.overlaySetInteractive]: [interactive: boolean]
 }
 
@@ -237,6 +239,7 @@ export interface IpcEventContract {
   [API_READY_CHANNEL]: []
   'mailagent:deeplink': [target: DeeplinkTarget]
   'mailagent:open-general-agent': [payload?: { prompt?: unknown }]
+  'mailagent:menu-action': [action: MenuAction]
   'mailagent:tray-open-today': []
   'mailagent:tray-compose-new': []
   'appearance:vibrancyState': [active: unknown]
