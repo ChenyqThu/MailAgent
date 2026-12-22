@@ -82,8 +82,14 @@ export function parseTeamsReactions(raw: unknown): TeamsReactionItem[] {
 
 const SAFE_TEAMS_URI_REGEXP = /^(?:https?:|mailto:|tel:|\/api\/teams\/media\/)/i
 
+/** 消息气泡：不描边，自己发的靠右、底色深一档，对方的靠左、底色浅。朝向发送人的那个角收小。 */
+export const TEAMS_BUBBLE_MINE =
+  'max-w-[78%] rounded-[var(--r-card)] rounded-tr-[var(--r-small)] bg-ink-fg/[0.09] px-3.5 py-2'
+export const TEAMS_BUBBLE_THEIRS =
+  'max-w-[78%] rounded-[var(--r-card)] rounded-tl-[var(--r-small)] bg-[var(--surface-card)] px-3.5 py-2'
+
 export const TEAMS_RICH_HTML_CLASS =
-  '[&_b]:font-semibold [&_strong]:font-semibold [&_i]:italic [&_em]:italic [&_u]:underline [&_s]:line-through [&_del]:line-through [&_mark]:rounded-sm [&_mark]:bg-warn/25 [&_mark]:px-0.5 [&_mark]:text-ink-fg [&_code]:rounded [&_code]:bg-ink-3 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_pre]:my-1.5 [&_pre]:overflow-x-auto [&_pre]:rounded-[var(--r-ctl)] [&_pre]:border [&_pre]:border-ink-border-soft [&_pre]:bg-ink-2 [&_pre]:p-2.5 [&_pre]:text-micro [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:text-coral [&_a]:underline [&_blockquote]:my-1.5 [&_blockquote]:rounded-[var(--r-ctl)] [&_blockquote]:border-l-2 [&_blockquote]:border-ink-border [&_blockquote]:bg-ink-2/80 [&_blockquote]:px-3 [&_blockquote]:py-1.5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-0.5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:my-1.5 [&_table]:border-collapse [&_td]:border [&_td]:border-ink-border-soft [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-ink-border-soft [&_th]:bg-ink-3 [&_th]:px-2 [&_th]:py-1 [&_img]:cursor-zoom-in [&_[data-teams-mention="1"]]:inline-block [&_[data-teams-mention="1"]]:rounded [&_[data-teams-mention="1"]]:bg-coral/12 [&_[data-teams-mention="1"]]:px-1 [&_[data-teams-mention="1"]]:font-medium [&_[data-teams-mention="1"]]:text-coral [&_[data-teams-mention-me="1"]]:bg-coral/20 [&_[data-teams-mention-me="1"]]:font-semibold [&_[data-teams-mention-me="1"]]:ring-1 [&_[data-teams-mention-me="1"]]:ring-coral/35'
+  '[&_b]:font-semibold [&_strong]:font-semibold [&_i]:italic [&_em]:italic [&_u]:underline [&_s]:line-through [&_del]:line-through [&_mark]:rounded-[var(--r-small)] [&_mark]:bg-warn/25 [&_mark]:px-0.5 [&_mark]:text-ink-fg [&_code]:rounded-[var(--r-small)] [&_code]:bg-ink-fg/[0.06] [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_pre]:my-1.5 [&_pre]:overflow-x-auto [&_pre]:rounded-[var(--r-ctl)] [&_pre]:bg-ink-fg/[0.05] [&_pre]:p-2.5 [&_pre]:text-micro [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_a]:text-coral [&_a]:underline [&_blockquote]:my-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-ink-border [&_blockquote]:px-3 [&_blockquote]:py-0.5 [&_blockquote]:text-ink-fg-2 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-0.5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:my-1.5 [&_table]:border-collapse [&_td]:border [&_td]:border-ink-border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-ink-border [&_th]:bg-ink-fg/[0.04] [&_th]:px-2 [&_th]:py-1 [&_img]:cursor-zoom-in [&_[data-teams-mention="1"]]:inline-block [&_[data-teams-mention="1"]]:rounded-[var(--r-small)] [&_[data-teams-mention="1"]]:bg-ink-fg/[0.07] [&_[data-teams-mention="1"]]:px-1 [&_[data-teams-mention="1"]]:font-medium [&_[data-teams-mention-me="1"]]:font-semibold [&_[data-teams-mention-me="1"]]:text-coral'
 
 const INLINE_SKIP_TAGS = new Set(['CODE', 'PRE', 'A', 'SCRIPT', 'STYLE', 'TEXTAREA'])
 const INLINE_MARKDOWN_TOKEN_RE =
@@ -359,7 +365,7 @@ export function sanitizeTeamsHtml(
         }
         img.setAttribute('src', resolveTeamsMediaUrl(src, attId))
         img.setAttribute('loading', 'lazy')
-        img.setAttribute('class', 'max-w-full max-h-72 rounded-md border border-ink-border my-1')
+        img.setAttribute('class', 'max-w-full max-h-72 rounded-[var(--r-ctl)] my-1')
         continue
       }
       // Strictly drop any non-local-proxy img src (never touch remote AMS / external tracking URLs)

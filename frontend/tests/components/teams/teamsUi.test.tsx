@@ -13,6 +13,7 @@ import type {
 } from '@shared/api/teams'
 import { TeamsConversationList } from '@shared/components/teams/TeamsConversationList'
 import { TeamsConversationView } from '@shared/components/teams/TeamsConversationView'
+import { TeamsMessageItem } from '@shared/components/teams/TeamsMessageItem'
 import {
   buildTeamsStreamRows,
   parseTeamsMatterAnchor,
@@ -514,6 +515,26 @@ describe('TeamsConversationView dual-host (tab & drawer)', () => {
   })
 })
 
+describe('TeamsMessageItem body', () => {
+  afterEach(cleanup)
+
+  test('keeps the body nodes when the row re-renders, so selected text survives', () => {
+    const message: TeamsMessageDto = {
+      ...mockMessages[0],
+      contentHtml: '<p>See <a href="https://docs.example.com/plan">the plan</a></p>'
+    }
+    const row = (nonce: number): React.ReactElement => (
+      <Wrapper>
+        <TeamsMessageItem message={message} isChannelPost={false} avatarRefreshNonce={nonce} />
+      </Wrapper>
+    )
+    const { rerender } = render(row(0))
+    const link = screen.getByText('the plan')
+    rerender(row(1))
+    expect(screen.getByText('the plan')).toBe(link)
+  })
+})
+
 describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('en-US')
@@ -583,6 +604,27 @@ describe('TeamsConversationList filters, FTS + remote search, and Pause Sync', (
         includeRemote: true
       })
     )
+  })
+
+  test('explains why a single Chinese character finds nothing', async () => {
+    apiMocks.search.mockResolvedValue({
+      query: '译',
+      items: [],
+      total: 0,
+      totalIndexed: 10,
+      has_more: false,
+      next_cursor: null,
+      warnings: ['cjk_too_short:译'],
+      remoteIncluded: false,
+      remoteStatus: null
+    })
+    render(
+      <Wrapper>
+        <TeamsConversationList />
+      </Wrapper>
+    )
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: '译' } })
+    expect(await screen.findByText(i18n.t('teams.search.cjkTooShort'))).toBeTruthy()
   })
 
   test('highlights search hits instead of printing the <mark> tags', async () => {
@@ -1134,7 +1176,7 @@ describe('Teams live sync progress, 30-day re-auth banner/dialog, and TeamsHealt
           senderName: 'Alice',
           sentAtMs: twoHoursAgo,
           contentText: 'Alpha release check',
-          snippet: 'Alpha release check',
+          snippet: '<mark>Alpha</mark> release check',
           teamsWebUrl: null
         }
       ],

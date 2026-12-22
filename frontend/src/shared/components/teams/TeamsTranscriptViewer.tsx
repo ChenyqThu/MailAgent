@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Clock, FileText, Search, Users } from 'lucide-react'
 
 import { getTeamsApi, type TeamsTranscriptDetailResponse } from '@shared/api/teams'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { BookOpenIcon, FileText } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,7 @@ import {
 } from '@shared/components/ui/dialog'
 import { cn } from '@shared/lib/cn'
 
+import { TeamsSearchInput } from './TeamsSearchInput'
 import {
   formatTeamsTimestamp,
   formatTranscriptOffsetMs,
@@ -110,11 +112,8 @@ export function TeamsTranscriptViewer({
         <DialogHeader>
           <div className="flex flex-wrap items-start justify-between gap-2 pr-6">
             <div className="min-w-0 flex-1">
-              <DialogTitle className="flex items-center gap-2">
-                <FileText size={15} className="shrink-0 text-coral" aria-hidden="true" />
-                <span className="truncate">
-                  {detail?.meetingTitle || t('teams.transcript.title')}
-                </span>
+              <DialogTitle className="truncate">
+                {detail?.meetingTitle || t('teams.transcript.title')}
               </DialogTitle>
               <DialogDescription className="mt-1">
                 {detail
@@ -136,73 +135,52 @@ export function TeamsTranscriptViewer({
                 variant="secondary"
                 data-testid="teams-transcript-open-library-btn"
                 onClick={handleOpenInLibrary}
-                className="h-7 shrink-0 gap-1.5 px-2.5 text-aux"
+                className="shrink-0"
               >
-                <BookOpen size={12} aria-hidden="true" />
-                <span>{t('teams.meeting.openInLibrary')}</span>
+                <BookOpenIcon />
+                {t('teams.meeting.openInLibrary')}
               </Button>
             )}
           </div>
         </DialogHeader>
 
         {detail && (
-          <div className="space-y-2 border-b border-ink-border-soft pb-2.5">
-            <div className="relative">
-              <Search
-                size={12}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-fg-3"
-              />
-              <input
-                type="search"
-                data-testid="teams-transcript-search-input"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('teams.transcript.searchPlaceholder')}
-                className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 py-1.5 pl-8 pr-3 text-aux text-ink-fg placeholder:text-ink-fg-3 focus:border-coral focus:outline-none"
-              />
-            </div>
+          <div className="space-y-2">
+            <TeamsSearchInput
+              data-testid="teams-transcript-search-input"
+              value={searchQuery}
+              onValueChange={setSearchQuery}
+              placeholder={t('teams.transcript.searchPlaceholder')}
+            />
 
             {speakers.length > 0 && (
               <div
                 data-testid="teams-transcript-speaker-filters"
                 className="flex flex-wrap items-center gap-1"
               >
-                <Users size={12} className="mr-1 text-ink-fg-3" aria-hidden="true" />
-                <button
-                  type="button"
+                <Chip
                   data-testid="teams-transcript-speaker-all"
+                  pressed={selectedSpeaker === null}
                   onClick={() => setSelectedSpeaker(null)}
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-aux transition-colors',
-                    selectedSpeaker === null
-                      ? 'bg-coral/15 font-medium text-coral'
-                      : 'bg-ink-3 text-ink-fg-2 hover:text-ink-fg'
-                  )}
                 >
                   {t('teams.transcript.allSpeakers')}
-                </button>
+                </Chip>
                 {speakers.map((sp) => (
-                  <button
+                  <Chip
                     key={sp}
-                    type="button"
                     data-testid="teams-transcript-speaker-chip"
+                    pressed={selectedSpeaker === sp}
                     onClick={() => setSelectedSpeaker((cur) => (cur === sp ? null : sp))}
-                    className={cn(
-                      'rounded-full px-2 py-0.5 text-aux transition-colors',
-                      selectedSpeaker === sp
-                        ? 'bg-coral/15 font-medium text-coral'
-                        : 'bg-ink-3 text-ink-fg-2 hover:text-ink-fg'
-                    )}
                   >
                     {sp}
-                  </button>
+                  </Chip>
                 ))}
               </div>
             )}
           </div>
         )}
 
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto py-2 scrollbar-thin">
+        <div className="-mx-2 min-h-0 flex-1 overflow-y-auto scrollbar-thin">
           {transcriptQ.isLoading ? (
             <Skeleton rows={5} className="p-2" />
           ) : transcriptQ.isError ? (
@@ -226,27 +204,26 @@ export function TeamsTranscriptViewer({
                   }}
                   data-testid="teams-transcript-entry"
                   className={cn(
-                    'rounded-[var(--r-ctl)] border px-3 py-2 transition-colors',
-                    active
-                      ? 'border-coral bg-coral/[0.08]'
-                      : 'border-ink-border-soft bg-ink-2/70'
+                    'border-b px-2 py-2.5 transition-colors [border-color:var(--hairline)] last:border-b-0',
+                    active && 'rounded-[var(--r-ctl)] bg-ink-fg/[0.06]'
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-aux font-semibold text-ink-fg">
+                    <span className="min-w-0 truncate text-aux font-semibold text-ink-fg">
                       {entry.speakerName || t('teams.transcript.speakerUnknown')}
                     </span>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       data-testid="teams-transcript-timestamp-btn"
                       onClick={() => handleJumpTimestamp(entry.ordinal)}
-                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-micro text-coral hover:bg-coral/12"
+                      className="h-6 shrink-0 px-1.5 font-normal tabular-nums text-ink-fg-2"
                     >
-                      <Clock size={10} aria-hidden="true" />
-                      <span>{formatTranscriptOffsetMs(entry.startOffsetMs)}</span>
-                    </button>
+                      {formatTranscriptOffsetMs(entry.startOffsetMs)}
+                    </Button>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-body text-ink-fg-1">
+                  <p className="whitespace-pre-wrap break-words text-body text-ink-fg-1">
                     {entry.text}
                   </p>
                 </div>

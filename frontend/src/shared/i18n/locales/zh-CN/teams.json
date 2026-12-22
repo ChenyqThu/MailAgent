@@ -408,6 +408,7 @@
       "errorTitle": "会话内搜索失败"
     },
     "members": {
+      "removeSelected": "移除「{name}」",
       "toggleTip": "会话成员",
       "title": "会话成员（{count}）",
       "refreshTip": "刷新成员列表",

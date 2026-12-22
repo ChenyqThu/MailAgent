@@ -49,7 +49,7 @@ export class App {
   async open(path: string): Promise<void> {
     this.onlyNew = false
     await this.page.goto(APP_URL)
-    await this.page.getByRole('heading', { name: '今天', level: 1 }).waitFor()
+    await this.page.getByTestId('today-kicker').waitFor()
     await this.settle()
     await this.page.evaluate((to) => {
       history.pushState({}, '', `/app/${to}`)

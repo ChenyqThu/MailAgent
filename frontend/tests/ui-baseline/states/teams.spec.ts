@@ -160,7 +160,7 @@ test('list-search', async ({ app }) => {
   await app.settle()
   await app.capture('search-empty')
   await patch(page, /\/api\/teams\/search/, (data) => {
-    data.warnings = ['cjk_too_short']
+    data.warnings = ['cjk_too_short:译']
   })
   await box.fill('译')
   await app.settle()

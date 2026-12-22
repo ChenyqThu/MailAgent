@@ -408,6 +408,7 @@
       "errorTitle": "In-conversation search failed"
     },
     "members": {
+      "removeSelected": "Remove {name}",
       "toggleTip": "Conversation members",
       "title": "Members ({count})",
       "refreshTip": "Refresh members",

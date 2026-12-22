@@ -2,26 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { List, useDynamicRowHeight, type ListImperativeAPI, type RowComponentProps } from 'react-window'
 import { useTranslation } from 'react-i18next'
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Calendar,
-  CheckCheck,
-  Clock,
-  ExternalLink,
-  FileText,
-  Loader2,
-  Maximize2,
-  MessageSquareMore,
-  PanelRight,
-  PauseCircle,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  Users,
-  X
-} from 'lucide-react'
 
 import {
   getTeamsApi,
@@ -39,7 +19,30 @@ import {
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  Calendar,
+  CalendarIcon,
+  CheckCheckIcon,
+  CirclePause,
+  Clock,
+  ExternalLinkIcon,
+  FileTextIcon,
+  Loader2,
+  Maximize2Icon,
+  MessageSquareMoreIcon,
+  PanelRightIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  ShieldAlert,
+  TriangleAlert,
+  UsersIcon,
+  X
+} from '@shared/components/icons'
+import { Segments } from '@shared/components/search/SearchRow'
 import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import {
   Dialog,
@@ -48,6 +51,8 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { ListRow } from '@shared/components/ui/ListRow'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { openExternalUrl } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
@@ -66,6 +71,7 @@ import { TEAMS_LOCAL_REFRESH_MS, useTeamsStatus } from './hooks'
 import { TeamsAiSidebar } from './TeamsAiSidebar'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsComposer } from './TeamsComposer'
+import { TeamsIconButton } from './TeamsIconButton'
 import { TeamsMembersPopover } from './TeamsMembersPopover'
 import { TeamsMessageItem, TeamsSystemEventsGroup } from './TeamsMessageItem'
 import {
@@ -74,6 +80,7 @@ import {
   type TeamsMatterActionTarget
 } from './TeamsMessageMatterActions'
 import { TeamsOutboundItem } from './TeamsOutboundItem'
+import { TeamsSearchInput } from './TeamsSearchInput'
 import { TeamsTranscriptViewer } from './TeamsTranscriptViewer'
 import {
   buildTeamsStreamRows,
@@ -82,6 +89,7 @@ import {
   formatTeamsDayLabel,
   formatTeamsTimestamp,
   redactTeamsSensitiveUrls,
+  teamsSearchSegments,
   useOptionalNavigate,
   type TeamsStreamRow
 } from './teamsMessageHelpers'
@@ -159,40 +167,35 @@ function StreamVirtualRow({
   return (
     <div style={style} data-teams-stream-row={row.key}>
       {row.type === 'loadOlder' ? (
-        <div className="flex justify-center border-b border-ink-border-soft/60 py-2">
+        <div className="flex justify-center py-2">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            disabled={loadingOlder}
+            pending={loadingOlder}
             onClick={onLoadOlder}
-            className="gap-1.5 text-aux text-ink-fg-2"
+            className="text-ink-fg-2"
           >
-            {loadingOlder ? <Loader2 size={12} className="animate-spin" /> : <ArrowUp size={12} />}
-            <span>{t('teams.stream.loadOlder')}</span>
+            <ArrowUpIcon />
+            {t('teams.stream.loadOlder')}
           </Button>
         </div>
       ) : row.type === 'dayDivider' ? (
         <div className="flex items-center gap-3 px-5 py-2.5">
-          <div className="h-px flex-1 bg-ink-border-soft/70" />
-          <span className="rounded-full border border-ink-border-soft bg-ink-2 px-2.5 py-0.5 text-aux font-medium text-ink-fg-3">
+          <div className="h-px flex-1 bg-[var(--hairline)]" />
+          <span className="text-aux tabular-nums text-ink-fg-2">
             {formatTeamsDayLabel(row.timestampMs, i18n.language, {
               today: t('teams.message.today'),
               yesterday: t('teams.message.yesterday')
             })}
           </span>
-          <div className="h-px flex-1 bg-ink-border-soft/70" />
+          <div className="h-px flex-1 bg-[var(--hairline)]" />
         </div>
       ) : row.type === 'unreadDivider' ? (
-        <div
-          data-testid="teams-unread-divider"
-          className="flex items-center gap-3 px-5 py-2"
-        >
-          <div className="h-px flex-1 bg-coral/40" />
-          <span className="rounded-full border border-coral/35 bg-coral/12 px-2.5 py-0.5 text-aux font-medium text-coral">
-            {t('teams.stream.unreadDivider')}
-          </span>
-          <div className="h-px flex-1 bg-coral/40" />
+        <div data-testid="teams-unread-divider" className="flex items-center gap-3 px-5 py-2">
+          <div className="h-px flex-1 bg-coral/30" />
+          <span className="text-aux font-medium text-coral">{t('teams.stream.unreadDivider')}</span>
+          <div className="h-px flex-1 bg-coral/30" />
         </div>
       ) : row.type === 'systemGroup' ? (
         <TeamsSystemEventsGroup events={row.events} />
@@ -938,16 +941,16 @@ function TeamsConversationViewInner({
   )
 
   let freshnessLabel = t('teams.freshness.quasiRealtime')
-  let freshnessTone = 'text-ink-fg-3'
+  let freshnessTone: StatusTextTone = 'neutral'
   if (status?.authState === 'REAUTH_REQUIRED' || status?.authState === 'AUTH_REQUIRED') {
     freshnessLabel = t('teams.freshness.reauthRequired')
-    freshnessTone = 'text-warn'
+    freshnessTone = 'warn'
   } else if (status?.syncPaused) {
     freshnessLabel = t('teams.freshness.paused')
-    freshnessTone = 'text-warn'
+    freshnessTone = 'warn'
   } else if (status?.circuitState === 'OPEN') {
     freshnessLabel = t('teams.freshness.throttled')
-    freshnessTone = 'text-warn'
+    freshnessTone = 'warn'
   } else if (freshnessSec !== null) {
     freshnessLabel =
       freshnessSec < 10
@@ -1205,19 +1208,16 @@ function TeamsConversationViewInner({
       data-teams-host={host}
       data-testid="teams-conversation-view"
       aria-label={convTitle}
-      className={cn(
-        'flex min-h-0 flex-1 flex-col',
-        isDrawer && 'rounded-[var(--r-card)] border border-ink-border bg-ink-2'
-      )}
+      className="flex min-h-0 flex-1 flex-col"
     >
       {/* Header */}
       <header
         className={cn(
-          'flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)]',
+          'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--hairline)]',
           isDrawer ? 'px-3 py-2.5' : 'px-5 py-3'
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-[1_1_240px] items-center gap-3">
           <TeamsAvatar
             name={convTitle}
             seed={conversationId}
@@ -1228,96 +1228,77 @@ function TeamsConversationViewInner({
             size="sm"
           />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate text-lead font-semibold text-ink-fg">{convTitle}</h2>
-              <span className="shrink-0 rounded-full bg-ink-3 px-2 py-0.5 text-aux text-ink-fg-2">
-                {chatTypeLabel.text}
-              </span>
+            <div className={cn('flex items-center gap-x-2', isDrawer && 'flex-wrap')}>
+              <h2 className="min-w-0 truncate text-lead font-semibold text-ink-fg">{convTitle}</h2>
+              <StatusText className="shrink-0">{chatTypeLabel.text}</StatusText>
               {policyLabel && conv?.syncPolicyEffective !== 'full' && (
-                <span
-                  data-testid="teams-partial-sync-badge"
-                  className="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-aux text-warn"
-                >
+                <StatusText data-testid="teams-partial-sync-badge" className="shrink-0">
                   {policyLabel.text}
-                </span>
+                </StatusText>
               )}
               {conv?.hasExternalMembers && (
                 <HoverTip asChild text={t('teams.header.externalMembersTip')}>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warn/15 px-2 py-0.5 text-aux text-warn">
-                    <ShieldAlert size={11} aria-hidden="true" />
-                    <span>{t('teams.header.external')}</span>
-                  </span>
+                  <StatusText tone="warn" icon={<ShieldAlert />} className="shrink-0 font-medium">
+                    {t('teams.header.external')}
+                  </StatusText>
                 </HoverTip>
               )}
             </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-aux text-ink-fg-3">
+            <div className="flex flex-wrap items-center gap-x-2 text-aux text-ink-fg-2">
               {conv && conv.memberCount > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => {
                     if (chatType !== 'notes') setMembersOpen(true)
                   }}
                   className={cn(
-                    'inline-flex items-center gap-1 tabular-nums',
-                    chatType !== 'notes' && 'hover:text-ink-fg'
+                    '-ml-1.5 h-6 px-1.5 font-normal tabular-nums text-ink-fg-2',
+                    chatType === 'notes' &&
+                      'cursor-default hover:bg-transparent hover:text-ink-fg-2'
                   )}
                 >
-                  <Users size={11} aria-hidden="true" />
-                  <span>{t('teams.header.memberCount', { count: conv.memberCount })}</span>
-                </button>
+                  <UsersIcon />
+                  {t('teams.header.memberCount', { count: conv.memberCount })}
+                </Button>
               )}
-              <span
+              <StatusText
                 data-testid="teams-freshness-indicator"
-                className={cn('inline-flex items-center gap-1 tabular-nums', freshnessTone)}
+                tone={freshnessTone}
+                icon={status?.syncPaused ? <CirclePause /> : <Clock />}
+                className="tabular-nums"
               >
-                {status?.syncPaused ? (
-                  <PauseCircle size={11} aria-hidden="true" />
-                ) : (
-                  <Clock size={11} aria-hidden="true" />
-                )}
-                <span>{freshnessLabel}</span>
-              </span>
+                {freshnessLabel}
+              </StatusText>
             </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <HoverTip asChild text={t('teams.header.refreshTip')}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                bumpAvatarRefresh()
-                void convQ.refetch()
-                void messagesQ.refetch()
-                void outboundQ.refetch()
-              }}
-              aria-label={t('common.reload')}
-              className="h-7 w-7 px-0"
-            >
-              <RefreshCw
-                size={13}
-                className={messagesQ.isFetching ? 'animate-spin' : undefined}
-              />
-            </Button>
-          </HoverTip>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <TeamsIconButton
+            label={t('common.reload')}
+            tip={t('teams.header.refreshTip')}
+            onClick={() => {
+              bumpAvatarRefresh()
+              void convQ.refetch()
+              void messagesQ.refetch()
+              void outboundQ.refetch()
+            }}
+          >
+            {messagesQ.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCwIcon />}
+          </TeamsIconButton>
 
-          <HoverTip asChild text={t('teams.convSearch.toggleTip')}>
-            <Button
-              type="button"
-              variant={convSearchOpen ? 'secondary' : 'ghost'}
-              size="sm"
-              data-testid="teams-conv-search-toggle"
-              aria-label={t('teams.convSearch.toggleTip')}
-              aria-pressed={convSearchOpen}
-              onClick={() => setConvSearchOpen((v) => !v)}
-              className="h-7 w-7 px-0"
-            >
-              <Search size={13} />
-            </Button>
-          </HoverTip>
+          <TeamsIconButton
+            data-testid="teams-conv-search-toggle"
+            label={t('teams.convSearch.toggleTip')}
+            aria-pressed={convSearchOpen}
+            active={convSearchOpen}
+            onClick={() => setConvSearchOpen((v) => !v)}
+          >
+            <SearchIcon />
+          </TeamsIconButton>
 
           {chatType !== 'notes' && (
             <TeamsMembersPopover
@@ -1351,55 +1332,38 @@ function TeamsConversationViewInner({
               }}
             >
               <span className="inline-flex">
-                <HoverTip asChild text={t('teams.members.toggleTip')}>
-                  <Button
-                    type="button"
-                    variant={membersOpen ? 'secondary' : 'ghost'}
-                    size="sm"
-                    data-testid="teams-members-toggle"
-                    aria-label={t('teams.members.toggleTip')}
-                    aria-expanded={membersOpen}
-                    onClick={() => setMembersOpen((v) => !v)}
-                    className="h-7 w-7 px-0"
-                  >
-                    <Users size={13} />
-                  </Button>
-                </HoverTip>
+                <TeamsIconButton
+                  data-testid="teams-members-toggle"
+                  label={t('teams.members.toggleTip')}
+                  aria-expanded={membersOpen}
+                  active={membersOpen}
+                  onClick={() => setMembersOpen((v) => !v)}
+                >
+                  <UsersIcon />
+                </TeamsIconButton>
               </span>
             </TeamsMembersPopover>
           )}
 
           {targetSeenMessageId !== null && (
-            <HoverTip asChild text={t('teams.header.markReadSync')}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="teams-mark-read-sync-btn"
-                aria-label={t('teams.header.markReadSync')}
-                pending={markReadMutation.isPending}
-                onClick={() => markReadMutation.mutate()}
-                className="h-7 w-7 px-0"
-              >
-                <CheckCheck size={13} />
-              </Button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-mark-read-sync-btn"
+              label={t('teams.header.markReadSync')}
+              pending={markReadMutation.isPending}
+              onClick={() => markReadMutation.mutate()}
+            >
+              <CheckCheckIcon />
+            </TeamsIconButton>
           )}
 
           {conv?.teamsWebUrl && (
-            <HoverTip asChild text={t('teams.header.openInTeams')}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="teams-open-native-btn"
-                aria-label={t('teams.header.openInTeams')}
-                onClick={() => openExternalUrl(conv.teamsWebUrl)}
-                className="h-7 w-7 px-0"
-              >
-                <ExternalLink size={13} />
-              </Button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-open-native-btn"
+              label={t('teams.header.openInTeams')}
+              onClick={() => openExternalUrl(conv.teamsWebUrl)}
+            >
+              <ExternalLinkIcon />
+            </TeamsIconButton>
           )}
 
           {isDrawer && onOpenInTab && (
@@ -1409,120 +1373,108 @@ function TeamsConversationViewInner({
               size="sm"
               data-testid="teams-drawer-open-tab-btn"
               onClick={() => onOpenInTab(conversationId, focusMessageId)}
-              className="h-7 gap-1 px-2 text-aux text-coral"
+              className="px-2 text-ink-fg-2"
             >
-              <Maximize2 size={12} />
-              <span>{t('teams.drawer.openInTab')}</span>
+              <Maximize2Icon />
+              {t('teams.drawer.openInTab')}
             </Button>
           )}
 
-          <HoverTip asChild text={t('teams.aiSidebar.toggle')}>
-            <Button
-              type="button"
-              variant={sidebarOpen ? 'secondary' : 'ghost'}
-              size="sm"
-              data-testid="teams-ai-sidebar-toggle"
-              aria-label={t('teams.aiSidebar.toggle')}
-              aria-pressed={sidebarOpen}
-              onClick={toggleSidebar}
-              className="relative h-7 w-7 px-0"
-            >
-              <PanelRight size={14} aria-hidden="true" />
-              {!sidebarOpen && insightsCount > 0 && (
-                <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-coral/90 px-1 font-mono text-[10px] leading-none text-white">
-                  {insightsCount > 99 ? '99+' : insightsCount}
-                </span>
-              )}
-            </Button>
-          </HoverTip>
+          <TeamsIconButton
+            data-testid="teams-ai-sidebar-toggle"
+            label={t('teams.aiSidebar.toggle')}
+            aria-pressed={sidebarOpen}
+            active={sidebarOpen}
+            onClick={toggleSidebar}
+            className="relative"
+          >
+            <PanelRightIcon />
+            {!sidebarOpen && insightsCount > 0 && (
+              <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-coral/100 px-1 text-micro leading-none tabular-nums text-accent-fg">
+                {insightsCount > 99 ? '99+' : insightsCount}
+              </span>
+            )}
+          </TeamsIconButton>
         </div>
       </header>
 
       {convSearchOpen && (
         <div
           data-testid="teams-conv-search-bar"
-          className="border-b border-ink-border-soft bg-ink-2/70 px-4 py-2"
+          className={cn(
+            'shrink-0 border-b py-2 [border-color:var(--hairline)]',
+            isDrawer ? 'px-3' : 'px-5'
+          )}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex min-w-0 flex-1 items-center">
-              <Search
-                size={13}
-                className="pointer-events-none absolute left-2.5 text-ink-fg-3"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={convSearchInput}
-                onChange={(e) => setConvSearchInput(e.target.value)}
-                placeholder={t('teams.convSearch.placeholder')}
-                data-testid="teams-conv-search-input"
-                className="h-8 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 pl-8 pr-3 text-body text-ink-fg placeholder:text-ink-fg-3 focus:border-coral/50 focus:outline-none"
-              />
-            </div>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-aux text-ink-fg-2">
-              <input
-                type="checkbox"
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <TeamsSearchInput
+              data-testid="teams-conv-search-input"
+              value={convSearchInput}
+              onValueChange={setConvSearchInput}
+              placeholder={t('teams.convSearch.placeholder')}
+              className="min-w-[160px] flex-1"
+            />
+            <label className="inline-flex cursor-pointer items-center gap-2 text-aux text-ink-fg-2">
+              <Checkbox
                 checked={convSearchIncludeRemote}
-                onChange={(e) => setConvSearchIncludeRemote(e.target.checked)}
+                onCheckedChange={(checked) => setConvSearchIncludeRemote(checked === true)}
               />
-              <span>{t('teams.convSearch.searchRemote')}</span>
+              {t('teams.convSearch.searchRemote')}
             </label>
-            <HoverTip asChild text={t('teams.convSearch.closeTip')}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="teams-conv-search-close"
-                aria-label={t('teams.convSearch.closeTip')}
-                onClick={() => {
-                  setConvSearchOpen(false)
-                  setConvSearchInput('')
-                  setDebouncedConvSearch('')
-                }}
-                className="h-7 w-7 px-0"
-              >
-                <X size={13} />
-              </Button>
-            </HoverTip>
+            <TeamsIconButton
+              data-testid="teams-conv-search-close"
+              label={t('teams.convSearch.closeTip')}
+              onClick={() => {
+                setConvSearchOpen(false)
+                setConvSearchInput('')
+                setDebouncedConvSearch('')
+              }}
+            >
+              <X />
+            </TeamsIconButton>
           </div>
           {debouncedConvSearch.length > 0 && (
-            <div className="mt-2 max-h-48 space-y-1 overflow-y-auto scrollbar-thin">
+            <div className="-mx-2 mt-2 max-h-48 overflow-y-auto scrollbar-thin">
               {convSearchQ.isPending || convSearchQ.isFetching ? (
-                <div className="flex items-center gap-1.5 px-1 py-1 text-aux text-ink-fg-3">
-                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-                  <span>{t('common.loading')}</span>
-                </div>
+                <StatusText icon={<Loader2 className="animate-spin" />} className="px-2 py-1">
+                  {t('common.loading')}
+                </StatusText>
               ) : convSearchQ.isError ? (
-                <p className="px-1 py-1 text-aux text-danger">{t('teams.convSearch.errorTitle')}</p>
+                <p className="px-2 py-1 text-aux text-fail">{t('teams.convSearch.errorTitle')}</p>
               ) : (convSearchQ.data?.items.length ?? 0) === 0 ? (
-                <p className="px-1 py-1 text-aux text-ink-fg-3">{t('teams.convSearch.noResults')}</p>
+                <p className="px-2 py-1 text-aux text-ink-fg-2">
+                  {t('teams.convSearch.noResults')}
+                </p>
               ) : (
                 <>
-                  <div className="px-1 text-aux text-ink-fg-3">
+                  <p className="px-2 pb-1 text-aux text-ink-fg-2">
                     {t('teams.convSearch.resultCount', {
                       count: convSearchQ.data?.items.length ?? 0
                     })}
-                  </div>
+                  </p>
                   {(convSearchQ.data?.items ?? []).map((hit) => (
-                    <button
+                    <ListRow
                       key={`${hit.messageId}-${hit.sentAtMs}`}
-                      type="button"
                       data-testid="teams-conv-search-hit"
-                      onClick={() => {
-                        handleJumpToMessage(hit.messageId)
-                      }}
-                      className="flex w-full items-baseline justify-between gap-2 rounded-[var(--r-ctl)] px-2 py-1 text-left transition-colors hover:bg-ink-3"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-1">
-                        <span className="mr-1.5 font-medium text-ink-fg">
-                          {cleanTeamsHumanLabel(hit.senderName) || t('teams.message.unknownSender')}
-                        </span>
-                        <span>{redactTeamsSensitiveUrls(hit.snippet || hit.contentText)}</span>
-                      </span>
-                      <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-                        {formatTeamsTimestamp(hit.sentAtMs, i18n.language)}
-                      </span>
-                    </button>
+                      onOpen={() => handleJumpToMessage(hit.messageId)}
+                      title={
+                        <>
+                          <span className="mr-1.5 font-medium">
+                            {cleanTeamsHumanLabel(hit.senderName) ||
+                              t('teams.message.unknownSender')}
+                          </span>
+                          <span className="text-ink-fg-1">
+                            <Segments
+                              parts={teamsSearchSegments(
+                                redactTeamsSensitiveUrls(hit.snippet || hit.contentText)
+                              )}
+                            />
+                          </span>
+                        </>
+                      }
+                      meta={formatTeamsTimestamp(hit.sentAtMs, i18n.language)}
+                      className="px-2 py-1.5"
+                    />
                   ))}
                 </>
               )}
@@ -1532,9 +1484,16 @@ function TeamsConversationViewInner({
       )}
 
       {conv?.accessStatus === 'forbidden' && (
-        <div className="flex items-center gap-2 border-b border-warn/30 bg-warn/10 px-4 py-2 text-aux text-warn">
-          <AlertTriangle size={13} aria-hidden="true" />
-          <span>{t('teams.header.forbiddenNotice')}</span>
+        <div
+          className={cn(
+            'shrink-0 border-b py-2 [border-color:var(--hairline)]',
+            isDrawer ? 'px-3' : 'px-5'
+          )}
+        >
+          <p className="flex items-start gap-1.5 text-aux text-warn">
+            <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+            {t('teams.header.forbiddenNotice')}
+          </p>
         </div>
       )}
 
@@ -1542,16 +1501,19 @@ function TeamsConversationViewInner({
         (meetingCtx?.linkedEvent || (meetingCtx?.transcriptsCount ?? 0) > 0) && (
           <div
             data-testid="teams-meeting-reverse-bar"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-border-soft bg-ink-2/50 px-5 py-2 text-aux"
+            className={cn(
+              'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b py-2 text-aux [border-color:var(--hairline)]',
+              isDrawer ? 'px-3' : 'px-5'
+            )}
           >
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-ink-fg-2">
-              <Calendar size={13} className="shrink-0 text-coral" aria-hidden="true" />
-              <span className="truncate font-medium text-ink-fg">
+            <div className="flex min-w-0 flex-[1_1_240px] flex-wrap items-center gap-x-2 text-ink-fg-2">
+              <Calendar size={14} className="shrink-0" aria-hidden="true" />
+              <span className="min-w-0 truncate font-medium text-ink-fg">
                 {meetingCtx?.linkedEvent?.summary || convTitle}
               </span>
               {meetingCtx?.linkedEvent?.dtstart &&
                 Number.isFinite(Date.parse(meetingCtx.linkedEvent.dtstart)) && (
-                  <span className="shrink-0 font-mono text-micro text-ink-fg-3">
+                  <span className="shrink-0 tabular-nums">
                     {formatTeamsTimestamp(
                       Date.parse(meetingCtx.linkedEvent.dtstart),
                       i18n.language
@@ -1559,14 +1521,14 @@ function TeamsConversationViewInner({
                   </span>
                 )}
               {(meetingCtx?.transcriptsCount ?? 0) > 0 && (
-                <span className="shrink-0 rounded-full bg-ink-3 px-2 py-0.5 text-aux text-ink-fg-2">
+                <span className="shrink-0 tabular-nums">
                   {t('teams.meeting.transcriptCountBadge', {
                     count: meetingCtx?.transcriptsCount ?? 0
                   })}
                 </span>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
               {meetingCtx?.linkedEvent && (
                 <Button
                   type="button"
@@ -1587,10 +1549,9 @@ function TeamsConversationViewInner({
                     })
                     navigate?.({ to: '/admin/calendar', search: { view: 'today' } })
                   }}
-                  className="h-6 gap-1 px-2 text-aux"
                 >
-                  <Calendar size={11} aria-hidden="true" />
-                  <span>{t('teams.meeting.viewInCalendar')}</span>
+                  <CalendarIcon />
+                  {t('teams.meeting.viewInCalendar')}
                 </Button>
               )}
               {meetingCtx?.latestTranscriptId != null && (
@@ -1600,10 +1561,9 @@ function TeamsConversationViewInner({
                   variant="secondary"
                   data-testid="teams-meeting-view-transcript-btn"
                   onClick={() => setActiveTranscriptId(meetingCtx.latestTranscriptId)}
-                  className="h-6 gap-1 px-2 text-aux text-coral"
                 >
-                  <FileText size={11} aria-hidden="true" />
-                  <span>{t('teams.meeting.viewTranscript')}</span>
+                  <FileTextIcon />
+                  {t('teams.meeting.viewTranscript')}
                 </Button>
               )}
             </div>
@@ -1615,7 +1575,7 @@ function TeamsConversationViewInner({
           {/* Virtualized Message Stream */}
           <div
             ref={streamContainerRef}
-            className={cn('relative min-h-0 flex-1', isDrawer && 'min-h-[240px] max-h-[380px]')}
+            className={cn('relative min-h-0 flex-1', isDrawer && 'min-h-[240px]')}
             onWheel={() => {
               userInteractedScrollRef.current = true
             }}
@@ -1653,7 +1613,7 @@ function TeamsConversationViewInner({
               />
             ) : streamRows.length === 0 ? (
               <EmptyState
-                icon={<MessageSquareMore size={22} />}
+                icon={<MessageSquareMoreIcon size={20} active={false} />}
                 title={t('teams.stream.emptyTitle')}
                 hint={
                   conv?.syncPolicyEffective === 'mentions_only'
@@ -1697,10 +1657,10 @@ function TeamsConversationViewInner({
                   setShowScrollToBottom(false)
                   revealTailForOutbound()
                 }}
-                className="glass-pop absolute bottom-3 right-4 z-10 h-7 gap-1 rounded-full border border-ink-border-soft px-2.5 text-aux text-ink-fg-1"
+                className="glass-pop absolute bottom-3 right-4 z-10 rounded-full"
               >
-                <ArrowDown size={12} aria-hidden="true" />
-                <span>{t('teams.stream.scrollToBottom')}</span>
+                <ArrowDownIcon />
+                {t('teams.stream.scrollToBottom')}
               </Button>
             )}
           </div>

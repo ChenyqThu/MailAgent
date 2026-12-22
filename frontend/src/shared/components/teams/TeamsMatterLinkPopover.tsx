@@ -4,16 +4,16 @@ import { useTranslation } from 'react-i18next'
 
 import { useMattersApi } from '@shared/components/matters/hooks'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
-import { Check, SearchIcon, X } from '@shared/components/icons'
+import { Check, X } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { Chip } from '@shared/components/ui/Chip'
-import { Input } from '@shared/components/ui/input'
 import { StatusText } from '@shared/components/ui/StatusText'
 import { Surface } from '@shared/components/ui/Surface'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
+import { TeamsSearchInput } from './TeamsSearchInput'
 import { buildTeamsNativeAnchor } from './teamsMessageHelpers'
 
 export interface TeamsMatterLinkPopoverProps {
@@ -122,20 +122,12 @@ export function TeamsMatterLinkPopover({
         </div>
       )}
 
-      <div className="relative mb-2">
-        <SearchIcon
-          size={14}
-          active={false}
-          className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
-        />
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t('teams.matterLink.searchPlaceholder')}
-          className="pl-8"
-        />
-      </div>
+      <TeamsSearchInput
+        value={search}
+        onValueChange={setSearch}
+        placeholder={t('teams.matterLink.searchPlaceholder')}
+        className="mb-2"
+      />
 
       <div className="max-h-40 overflow-y-auto scrollbar-thin">
         {mattersQ.isPending ? (

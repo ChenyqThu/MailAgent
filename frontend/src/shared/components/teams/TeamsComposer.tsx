@@ -7,34 +7,6 @@ import {
   type DragEvent
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  AtSign,
-  Bold,
-  Code,
-  CornerUpLeft,
-  Eye,
-  EyeOff,
-  FileCode2,
-  FileDown,
-  Heading2,
-  Highlighter,
-  Italic,
-  Link2,
-  List,
-  ListOrdered,
-  Loader2,
-  MessageSquare,
-  Paperclip,
-  Quote,
-  RemoveFormatting,
-  SendHorizontal,
-  ShieldAlert,
-  Sparkles,
-  Strikethrough,
-  Trash2,
-  Underline,
-  X
-} from 'lucide-react'
 
 import {
   getTeamsApi,
@@ -46,9 +18,41 @@ import {
   type TeamsSendMessageBody
 } from '@shared/api/teams'
 import type { LibraryFile } from '@shared/api/types/library'
+import {
+  AtSign,
+  Bold,
+  Code,
+  CornerUpLeft,
+  Eye,
+  EyeOff,
+  FileDownIcon,
+  Heading2,
+  Highlighter,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Loader2,
+  MessageSquare,
+  Paperclip,
+  RemoveFormatting,
+  SendIcon,
+  ShieldAlert,
+  Sparkles,
+  SquareCode,
+  Strikethrough,
+  TextQuote,
+  Trash2,
+  Underline,
+  X
+} from '@shared/components/icons'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { desktopMacEnabled } from '@shared/navigation/useNavGates'
@@ -56,6 +60,7 @@ import { startTeamsChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { toastFailure } from '@shared/lib/toastFailure'
 
 import { TeamsEmojiPicker } from './TeamsEmojiPicker'
+import { TeamsIconButton } from './TeamsIconButton'
 import {
   MAX_TEAMS_ATTACHMENT_BYTES,
   TEAMS_RICH_HTML_CLASS,
@@ -93,6 +98,8 @@ export interface TeamsComposerProps {
   onSaveDraft: (draft: string | null) => Promise<void>
   onSend: (body: TeamsSendMessageBody) => Promise<void>
 }
+
+const FORMAT_BUTTON = '[&_svg]:size-[15px]'
 
 const DRAFT_DEBOUNCE_MS = 600
 const ACCEPTED_ATTACHMENT_TYPES =
@@ -864,29 +871,18 @@ export function TeamsComposer({
     !stagingFile &&
     (body.trim().length > 0 || stagedAttachments.length > 0)
 
-  const formatButtonClass =
-    'inline-flex h-6 w-6 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg disabled:pointer-events-none disabled:opacity-40'
-  const actionIconClass =
-    'inline-flex h-7 w-7 items-center justify-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg disabled:pointer-events-none disabled:opacity-40'
-
   const renderActionButtons = (): React.ReactElement => (
     <div className="flex shrink-0 items-center gap-0.5">
-      <HoverTip asChild text={t('teams.composer.formatToggle')}>
-        <button
-          type="button"
-          data-testid="teams-composer-format-toggle"
-          aria-label={t('teams.composer.formatToggle')}
-          aria-pressed={formatExpanded}
-          disabled={sending}
-          onClick={() => setFormatExpanded((v) => !v)}
-          className={cn(
-            actionIconClass,
-            formatExpanded && 'bg-coral/15 text-coral hover:bg-coral/20 hover:text-coral'
-          )}
-        >
-          <TeamsFormatIcon />
-        </button>
-      </HoverTip>
+      <TeamsIconButton
+        data-testid="teams-composer-format-toggle"
+        label={t('teams.composer.formatToggle')}
+        aria-pressed={formatExpanded}
+        active={formatExpanded}
+        disabled={sending}
+        onClick={() => setFormatExpanded((v) => !v)}
+      >
+        <TeamsFormatIcon />
+      </TeamsIconButton>
 
       <TeamsEmojiPicker disabled={sending} onSelectEmoji={insertEmojiAtCursor} />
 
@@ -903,69 +899,51 @@ export function TeamsComposer({
           void handleStageFiles(picked)
         }}
       />
-      <HoverTip
-        asChild
-        text={
+      <TeamsIconButton
+        data-testid="teams-composer-attach-btn"
+        label={t('teams.composer.attachFile')}
+        tip={
           stagingFile
             ? t('teams.composer.uploadingAttachment')
             : imagesOnly
               ? t('teams.composer.channelAttachUnsupported')
               : t('teams.composer.attachFile')
         }
+        disabled={stagingFile || sending}
+        onClick={() => fileInputRef.current?.click()}
       >
-        <button
-          type="button"
-          data-testid="teams-composer-attach-btn"
-          disabled={stagingFile || sending}
-          onClick={() => fileInputRef.current?.click()}
-          aria-label={t('teams.composer.attachFile')}
-          className={actionIconClass}
-        >
-          {stagingFile ? (
-            <Loader2 size={14} className="animate-spin text-coral" aria-hidden="true" />
-          ) : (
-            <Paperclip size={14} aria-hidden="true" />
-          )}
-        </button>
-      </HoverTip>
+        {stagingFile ? <Loader2 className="animate-spin" /> : <Paperclip />}
+      </TeamsIconButton>
 
       {libraryPickerAvailable && (
-        <HoverTip asChild text={t('library.compose.pickFromLibrary')}>
-          <button
-            type="button"
-            data-testid="teams-composer-library-btn"
-            disabled={stagingFile || sending}
-            onClick={() => setLibraryPickerOpen(true)}
-            aria-label={t('library.compose.pickFromLibrary')}
-            className={actionIconClass}
-          >
-            <FileDown size={14} aria-hidden="true" />
-          </button>
-        </HoverTip>
+        <TeamsIconButton
+          data-testid="teams-composer-library-btn"
+          label={t('library.compose.pickFromLibrary')}
+          disabled={stagingFile || sending}
+          onClick={() => setLibraryPickerOpen(true)}
+        >
+          <FileDownIcon />
+        </TeamsIconButton>
       )}
 
       {members.length > 0 && (
-        <HoverTip asChild text={t('teams.composer.mentionTrigger')}>
-          <button
-            type="button"
-            data-testid="teams-composer-mention-trigger"
-            disabled={sending}
-            onClick={openMentionPicker}
-            aria-label={t('teams.composer.mentionTrigger')}
-            className={cn(
-              actionIconClass,
-              mentionTrigger && 'bg-coral/15 text-coral'
-            )}
-          >
-            <AtSign size={14} aria-hidden="true" />
-          </button>
-        </HoverTip>
+        <TeamsIconButton
+          data-testid="teams-composer-mention-trigger"
+          label={t('teams.composer.mentionTrigger')}
+          active={mentionTrigger !== null}
+          disabled={sending}
+          onClick={openMentionPicker}
+        >
+          <AtSign />
+        </TeamsIconButton>
       )}
 
       {!compact && (
         <HoverTip asChild text={t('teams.composer.aiAssist')}>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-testid="teams-composer-ai-btn"
             disabled={sending}
             onClick={() =>
@@ -981,20 +959,20 @@ export function TeamsComposer({
               )
             }
             aria-label={t('teams.composer.aiAssist')}
-            className="inline-flex h-7 items-center gap-1 rounded-[var(--r-ctl)] px-1.5 text-aux text-coral transition-colors hover:bg-coral/12 disabled:pointer-events-none disabled:opacity-40"
+            className="px-2 text-ink-fg-2"
           >
-            <Sparkles size={13} aria-hidden="true" />
+            <Sparkles />
             <span className="hidden sm:inline">{t('teams.composer.aiAssist')}</span>
-          </button>
+          </Button>
         </HoverTip>
       )}
 
-      <span className="mx-1 h-4 w-px bg-ink-border-soft" aria-hidden="true" />
+      <span className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" aria-hidden="true" />
 
       {!compact && shortcutDisplay('composeSend') && (
         <span
           data-testid="teams-composer-send-hint"
-          className="hidden select-none px-1 text-aux text-ink-fg-3 md:inline"
+          className="hidden select-none px-1 text-aux text-ink-fg-2 md:inline"
         >
           {t('teams.composer.sendShortcutHint', { key: shortcutDisplay('composeSend') })}
         </span>
@@ -1016,12 +994,9 @@ export function TeamsComposer({
           aria-label={t('teams.composer.send')}
           pending={sending}
           disabled={!canSend}
-          className={cn(
-            'h-7 w-7 p-0',
-            !canSend && 'text-ink-fg-3'
-          )}
+          className="w-7 px-0"
         >
-          <SendHorizontal size={14} aria-hidden="true" />
+          <SendIcon />
         </Button>
       </HoverTip>
     </div>
@@ -1040,15 +1015,14 @@ export function TeamsComposer({
       className={cn(
         'relative shrink-0 transition-colors',
         compact
-          ? 'border-t border-ink-border-soft bg-ink-2 px-3 py-2'
-          : 'mx-5 mb-3 mt-1 rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-2 focus-within:border-coral/50',
-        formatExpanded && !compact && 'border-b-2 border-b-coral/70',
-        isDraggingFile && 'border-coral/60 bg-coral/[0.04] ring-1 ring-coral/40'
+          ? 'border-t px-3 py-2 [border-color:var(--hairline)]'
+          : 'input-surface mx-5 mb-3 mt-1 rounded-[var(--r-card)] border border-ink-border px-3 py-2 focus-within:border-coral/60',
+        isDraggingFile && 'bg-ink-fg/[0.06]'
       )}
     >
       {/* Drag-and-Drop Visual Indicator */}
       {isDraggingFile && (
-        <div className="pointer-events-none mb-1.5 flex items-center justify-center rounded border border-dashed border-coral/50 bg-coral/[0.06] py-1 text-aux text-coral">
+        <div className="pointer-events-none mb-1.5 py-1 text-center text-aux text-ink-fg-1">
           {t('teams.composer.dropFilesHint')}
         </div>
       )}
@@ -1060,10 +1034,10 @@ export function TeamsComposer({
           role="listbox"
           data-testid="teams-mention-autocomplete"
           aria-label={t('teams.composer.mentionTitle')}
-          className="glass-pop absolute bottom-full left-4 right-4 z-20 mb-1.5 max-h-56 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border-soft p-1"
+          className="glass-pop absolute bottom-full left-4 right-4 z-20 mb-1.5 max-h-56 overflow-y-auto p-1 scrollbar-thin"
         >
           {filteredMembers.length === 0 ? (
-            <div className="px-2.5 py-2 text-aux text-ink-fg-3">
+            <div className="px-2.5 py-2 text-aux text-ink-fg-2">
               {t('teams.composer.mentionEmpty')}
             </div>
           ) : (
@@ -1071,9 +1045,11 @@ export function TeamsComposer({
               const label = memberLabel(m, t('teams.message.unknownSender'))
               const active = idx === highlightedIndex
               return (
-                <button
+                <Button
                   key={m.mri}
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   role="option"
                   aria-selected={active}
                   data-mention-idx={idx}
@@ -1082,26 +1058,19 @@ export function TeamsComposer({
                     e.preventDefault()
                     insertMemberMention(m)
                   }}
-                  className={cn(
-                    'flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-aux transition-colors',
-                    active ? 'bg-coral/15 text-ink-fg' : 'text-ink-fg-1 hover:bg-ink-3'
-                  )}
+                  className={cn('w-full justify-between', active && 'bg-ink-fg/[0.08] text-ink-fg')}
                 >
-                  <span className="min-w-0 truncate font-medium">@{label}</span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-ink-fg-3">
+                  <span className="min-w-0 truncate">@{label}</span>
+                  <span className="flex min-w-0 items-center gap-2 font-normal text-ink-fg-2">
                     {m.email && <span className="max-w-[180px] truncate">{m.email}</span>}
                     {m.isExternal && (
-                      <span className="rounded bg-warn/15 px-1 py-0.5 text-aux text-warn">
+                      <StatusText tone="warn" icon={<ShieldAlert />} className="shrink-0">
                         {t('teams.composer.mentionExternal')}
-                      </span>
+                      </StatusText>
                     )}
-                    {m.isBot && (
-                      <span className="rounded bg-ink-4 px-1 py-0.5 text-aux text-ink-fg-2">
-                        {t('teams.composer.mentionBot')}
-                      </span>
-                    )}
+                    {m.isBot && <span className="shrink-0">{t('teams.composer.mentionBot')}</span>}
                   </span>
-                </button>
+                </Button>
               )
             })
           )}
@@ -1112,277 +1081,229 @@ export function TeamsComposer({
       {hasContextBanner && (
         <div
           data-testid="teams-composer-context-banner"
-          className="mb-2 flex items-start justify-between gap-2 rounded-md border-l-2 border-coral bg-ink-3/80 px-2.5 py-1.5 text-aux"
+          className="mb-2 flex items-start justify-between gap-2 rounded-[var(--r-ctl)] bg-ink-fg/[0.05] py-1 pl-2.5 pr-1 text-aux"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 flex-1 space-y-0.5 py-0.5">
             {quotedMessage && (
               <div className="flex items-center gap-1.5 text-ink-fg-1">
-                <CornerUpLeft size={12} className="shrink-0 text-coral" aria-hidden="true" />
-                <span className="font-medium">
+                <CornerUpLeft size={14} className="shrink-0 text-ink-fg-2" aria-hidden="true" />
+                <span className="shrink-0 font-medium">
                   {t('teams.composer.replyingQuote', {
                     sender:
                       cleanTeamsHumanLabel(quotedMessage.senderName) ||
                       t('teams.message.unknownSender')
                   })}
                 </span>
-                <span className="truncate text-ink-fg-3">
+                <span className="min-w-0 truncate text-ink-fg-2">
                   {quotedMessage.contentText || t('teams.message.quotedFallback')}
                 </span>
               </div>
             )}
             {replyRootId !== null && (
-              <div className="flex items-center gap-1.5 text-ink-fg-2">
-                <MessageSquare size={12} className="shrink-0 text-coral" aria-hidden="true" />
-                <span>{t('teams.composer.replyingThread')}</span>
+              <div className="flex items-center gap-1.5 text-ink-fg-1">
+                <MessageSquare size={14} className="shrink-0 text-ink-fg-2" aria-hidden="true" />
+                <span className="shrink-0 font-medium">{t('teams.composer.replyingThread')}</span>
                 {replyThreadPreview && (
-                  <span className="truncate text-ink-fg-3">{replyThreadPreview}</span>
+                  <span className="min-w-0 truncate text-ink-fg-2">{replyThreadPreview}</span>
                 )}
               </div>
             )}
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             data-testid="teams-composer-clear-context"
             aria-label={t('teams.composer.clearContext')}
             onClick={() => {
               onClearQuoted()
               onClearReplyRoot()
             }}
-            className="rounded p-0.5 text-ink-fg-3 transition-colors hover:bg-ink-4 hover:text-ink-fg"
+            className="size-6 px-0 text-ink-fg-2 [&_svg]:size-3.5"
           >
-            <X size={13} />
-          </button>
+            <X aria-hidden />
+          </Button>
         </div>
       )}
 
       {disabled ? (
-        <div className="flex items-center gap-2 rounded-[var(--r-ctl)] border border-warn/30 bg-warn/10 px-3 py-2 text-aux text-warn">
-          <ShieldAlert size={13} aria-hidden="true" />
-          <span>{t('teams.composer.readOnlyNotice')}</span>
-        </div>
+        <p className="flex items-start gap-1.5 py-1 text-aux text-warn">
+          <ShieldAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+          {t('teams.composer.readOnlyNotice')}
+        </p>
       ) : (
         <>
           {/* Expanded Rich Formatting Toolbar (Screenshot 2) */}
           {formatExpanded && (
             <div
               data-testid="teams-composer-format-bar"
-              className="mb-1.5 flex flex-wrap items-center justify-between gap-1 border-b border-ink-border-soft pb-1.5"
+              className="mb-1.5 flex flex-wrap items-center justify-between gap-1 border-b pb-1.5 [border-color:var(--hairline)]"
             >
               <div className="flex flex-wrap items-center gap-0.5">
-                <HoverTip asChild text={t('teams.composer.bold')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-bold"
-                    aria-label={t('teams.composer.bold')}
-                    disabled={sending}
-                    onClick={() => wrapSelection('**', '**', 'bold')}
-                    className={formatButtonClass}
-                  >
-                    <Bold size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.italic')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-italic"
-                    aria-label={t('teams.composer.italic')}
-                    disabled={sending}
-                    onClick={() => wrapSelection('*', '*', 'italic')}
-                    className={formatButtonClass}
-                  >
-                    <Italic size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.underline')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-underline"
-                    aria-label={t('teams.composer.underline')}
-                    disabled={sending}
-                    onClick={() => wrapSelection('<u>', '</u>', 'text')}
-                    className={formatButtonClass}
-                  >
-                    <Underline size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.strikethrough')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-strike"
-                    aria-label={t('teams.composer.strikethrough')}
-                    disabled={sending}
-                    onClick={() => wrapSelection('~~', '~~', 'text')}
-                    className={formatButtonClass}
-                  >
-                    <Strikethrough size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-bold"
+                  label={t('teams.composer.bold')}
+                  disabled={sending}
+                  onClick={() => wrapSelection('**', '**', 'bold')}
+                  className={FORMAT_BUTTON}
+                >
+                  <Bold />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-italic"
+                  label={t('teams.composer.italic')}
+                  disabled={sending}
+                  onClick={() => wrapSelection('*', '*', 'italic')}
+                  className={FORMAT_BUTTON}
+                >
+                  <Italic />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-underline"
+                  label={t('teams.composer.underline')}
+                  disabled={sending}
+                  onClick={() => wrapSelection('<u>', '</u>', 'text')}
+                  className={FORMAT_BUTTON}
+                >
+                  <Underline />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-strike"
+                  label={t('teams.composer.strikethrough')}
+                  disabled={sending}
+                  onClick={() => wrapSelection('~~', '~~', 'text')}
+                  className={FORMAT_BUTTON}
+                >
+                  <Strikethrough />
+                </TeamsIconButton>
 
-                <span className="mx-1 h-3.5 w-px bg-ink-border-soft" aria-hidden="true" />
+                <span className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" aria-hidden="true" />
 
-                <HoverTip asChild text={t('teams.composer.bulletList')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-ul"
-                    aria-label={t('teams.composer.bulletList')}
-                    disabled={sending}
-                    onClick={() => prefixSelectedLines('ul')}
-                    className={formatButtonClass}
-                  >
-                    <List size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.orderedList')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-ol"
-                    aria-label={t('teams.composer.orderedList')}
-                    disabled={sending}
-                    onClick={() => prefixSelectedLines('ol')}
-                    className={formatButtonClass}
-                  >
-                    <ListOrdered size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-ul"
+                  label={t('teams.composer.bulletList')}
+                  disabled={sending}
+                  onClick={() => prefixSelectedLines('ul')}
+                  className={FORMAT_BUTTON}
+                >
+                  <List />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-ol"
+                  label={t('teams.composer.orderedList')}
+                  disabled={sending}
+                  onClick={() => prefixSelectedLines('ol')}
+                  className={FORMAT_BUTTON}
+                >
+                  <ListOrdered />
+                </TeamsIconButton>
 
-                <span className="mx-1 h-3.5 w-px bg-ink-border-soft" aria-hidden="true" />
+                <span className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" aria-hidden="true" />
 
-                <HoverTip asChild text={t('teams.composer.highlight')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-highlight"
-                    aria-label={t('teams.composer.highlight')}
-                    disabled={sending}
-                    onClick={() => wrapSelection('<mark>', '</mark>', 'highlight')}
-                    className={formatButtonClass}
-                  >
-                    <Highlighter size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.heading')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-heading"
-                    aria-label={t('teams.composer.heading')}
-                    disabled={sending}
-                    onClick={() => prefixSelectedLines('heading')}
-                    className={formatButtonClass}
-                  >
-                    <Heading2 size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.clearFormat')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-clear"
-                    aria-label={t('teams.composer.clearFormat')}
-                    disabled={sending}
-                    onClick={handleClearFormatting}
-                    className={formatButtonClass}
-                  >
-                    <RemoveFormatting size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-highlight"
+                  label={t('teams.composer.highlight')}
+                  disabled={sending}
+                  onClick={() => wrapSelection('<mark>', '</mark>', 'highlight')}
+                  className={FORMAT_BUTTON}
+                >
+                  <Highlighter />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-heading"
+                  label={t('teams.composer.heading')}
+                  disabled={sending}
+                  onClick={() => prefixSelectedLines('heading')}
+                  className={FORMAT_BUTTON}
+                >
+                  <Heading2 />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-clear"
+                  label={t('teams.composer.clearFormat')}
+                  disabled={sending}
+                  onClick={handleClearFormatting}
+                  className={FORMAT_BUTTON}
+                >
+                  <RemoveFormatting />
+                </TeamsIconButton>
 
-                <span className="mx-1 h-3.5 w-px bg-ink-border-soft" aria-hidden="true" />
+                <span className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" aria-hidden="true" />
 
-                <HoverTip asChild text={t('teams.composer.quote')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-quote"
-                    aria-label={t('teams.composer.quote')}
-                    disabled={sending}
-                    onClick={() => prefixSelectedLines('quote')}
-                    className={formatButtonClass}
-                  >
-                    <Quote size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.insertLink')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-link"
-                    aria-label={t('teams.composer.insertLink')}
-                    disabled={sending}
-                    onClick={openInlineLinkBar}
-                    className={cn(formatButtonClass, linkBarOpen && 'bg-coral/15 text-coral')}
-                  >
-                    <Link2 size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.inlineCode')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-code"
-                    aria-label={t('teams.composer.inlineCode')}
-                    disabled={sending}
-                    onClick={() => wrapSelection('`', '`', 'code')}
-                    className={formatButtonClass}
-                  >
-                    <Code size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.codeBlock')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-format-codeblock"
-                    aria-label={t('teams.composer.codeBlock')}
-                    disabled={sending}
-                    onClick={insertCodeBlock}
-                    className={formatButtonClass}
-                  >
-                    <FileCode2 size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-quote"
+                  label={t('teams.composer.quote')}
+                  disabled={sending}
+                  onClick={() => prefixSelectedLines('quote')}
+                  className={FORMAT_BUTTON}
+                >
+                  <TextQuote />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-link"
+                  label={t('teams.composer.insertLink')}
+                  disabled={sending}
+                  onClick={openInlineLinkBar}
+                  active={linkBarOpen}
+                  className={FORMAT_BUTTON}
+                >
+                  <Link2 />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-code"
+                  label={t('teams.composer.inlineCode')}
+                  disabled={sending}
+                  onClick={() => wrapSelection('`', '`', 'code')}
+                  className={FORMAT_BUTTON}
+                >
+                  <Code />
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-format-codeblock"
+                  label={t('teams.composer.codeBlock')}
+                  disabled={sending}
+                  onClick={insertCodeBlock}
+                  className={FORMAT_BUTTON}
+                >
+                  <SquareCode />
+                </TeamsIconButton>
               </div>
 
               <div className="flex items-center gap-1">
-                <HoverTip asChild text={t('teams.composer.previewToggle')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-preview-toggle"
-                    aria-label={t('teams.composer.previewToggle')}
-                    aria-pressed={previewEnabled}
-                    onClick={() => setPreviewEnabled((v) => !v)}
-                    className={cn(
-                      formatButtonClass,
-                      previewEnabled && 'bg-ink-3 text-ink-fg'
-                    )}
-                  >
-                    {previewEnabled ? (
-                      <Eye size={13} aria-hidden="true" />
-                    ) : (
-                      <EyeOff size={13} aria-hidden="true" />
-                    )}
-                  </button>
-                </HoverTip>
-                <HoverTip asChild text={t('teams.composer.discardDraft')}>
-                  <button
-                    type="button"
-                    data-testid="teams-composer-discard-draft"
-                    aria-label={t('teams.composer.discardDraft')}
-                    disabled={sending}
-                    onClick={handleDiscardDraft}
-                    className={cn(formatButtonClass, 'hover:text-danger')}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                </HoverTip>
+                <TeamsIconButton
+                  data-testid="teams-composer-preview-toggle"
+                  label={t('teams.composer.previewToggle')}
+                  aria-pressed={previewEnabled}
+                  onClick={() => setPreviewEnabled((v) => !v)}
+                  active={previewEnabled}
+                  className={FORMAT_BUTTON}
+                >
+                  {previewEnabled ? <Eye /> : <EyeOff />}
+                </TeamsIconButton>
+                <TeamsIconButton
+                  data-testid="teams-composer-discard-draft"
+                  label={t('teams.composer.discardDraft')}
+                  disabled={sending}
+                  onClick={handleDiscardDraft}
+                  className={cn(FORMAT_BUTTON, 'hover:text-fail')}
+                >
+                  <Trash2 />
+                </TeamsIconButton>
               </div>
             </div>
           )}
 
           {/* Inline Link Input Bar */}
           {linkBarOpen && (
-            <div className="mb-1.5 flex flex-wrap items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-3/70 px-2 py-1">
-              <input
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+              <Input
                 type="text"
                 value={linkTextInput}
                 onChange={(e) => setLinkTextInput(e.target.value)}
                 placeholder={t('teams.composer.insertLink')}
-                className="min-w-[100px] flex-1 bg-transparent text-aux text-ink-fg placeholder:text-ink-fg-3 focus:outline-none"
+                className="w-auto min-w-[100px] flex-1"
               />
-              <input
+              <Input
                 type="url"
                 value={linkUrlInput}
                 onChange={(e) => setLinkUrlInput(e.target.value)}
@@ -1397,25 +1318,17 @@ export function TeamsComposer({
                   }
                 }}
                 placeholder={t('teams.composer.linkPrompt')}
-                className="min-w-[160px] flex-[2] bg-transparent font-mono text-aux text-ink-fg placeholder:text-ink-fg-3 focus:outline-none"
+                className="w-auto min-w-[160px] flex-[2]"
               />
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={applyInlineLink}
-                className="h-6 px-2 text-aux"
-              >
+              <Button type="button" size="sm" variant="secondary" onClick={applyInlineLink}>
                 OK
               </Button>
-              <button
-                type="button"
-                aria-label={t('teams.composer.clearContext')}
+              <TeamsIconButton
+                label={t('teams.composer.clearContext')}
                 onClick={() => setLinkBarOpen(false)}
-                className="rounded p-0.5 text-ink-fg-3 hover:bg-ink-4 hover:text-ink-fg"
               >
-                <X size={12} />
-              </button>
+                <X />
+              </TeamsIconButton>
             </div>
           )}
 
@@ -1490,7 +1403,7 @@ export function TeamsComposer({
                 }
               }}
               className={cn(
-                'w-full resize-none bg-transparent px-1 py-1 text-body leading-relaxed text-ink-fg placeholder:text-ink-fg-3 focus:outline-none',
+                'w-full resize-none bg-transparent px-1 py-1 text-body leading-relaxed text-ink-fg placeholder:text-ink-fg-2 focus:outline-none',
                 !formatExpanded && 'min-h-[34px] max-h-36 min-w-48 flex-1 overflow-y-auto py-1',
                 formatExpanded && 'min-h-[88px] max-h-56 overflow-y-auto'
               )}
@@ -1501,11 +1414,12 @@ export function TeamsComposer({
 
           {/* Live Formatted Markdown Preview Strip (Expanded mode) */}
           {livePreviewHtml && (
-            <div
+            <Surface
+              padding="none"
               data-testid="teams-composer-markdown-preview"
-              className="mt-1.5 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-3/50 px-2.5 py-1.5"
+              className="mt-1.5 px-2.5 py-1.5"
             >
-              <div className="mb-0.5 text-aux font-medium text-ink-fg-3">
+              <div className="mb-0.5 text-aux text-ink-fg-2">
                 {t('teams.composer.previewLabel')}
               </div>
               <div
@@ -1515,7 +1429,7 @@ export function TeamsComposer({
                 )}
                 dangerouslySetInnerHTML={{ __html: livePreviewHtml }}
               />
-            </div>
+            </Surface>
           )}
 
           {/* Staged Attachment & Image Chips */}
@@ -1527,37 +1441,36 @@ export function TeamsComposer({
               {stagedAttachments.map((att) => {
                 const thumbUrl = previewUrls[att.stageId]
                 return (
-                  <span
+                  <Chip
                     key={att.stageId}
                     data-testid="teams-staged-attachment-chip"
-                    className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-3 px-2 py-1 text-aux text-ink-fg-1"
+                    leading={
+                      thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt={att.filename}
+                          data-testid="teams-staged-attachment-thumb"
+                          className="size-7 rounded-[var(--r-small)] object-cover"
+                        />
+                      ) : (
+                        <Paperclip />
+                      )
+                    }
+                    trailing={
+                      typeof att.size === 'number' && (
+                        <span className="tabular-nums text-ink-fg-2">
+                          {formatBytesShort(att.size)}
+                        </span>
+                      )
+                    }
+                    onRemove={() => removeStagedAttachment(att.stageId)}
+                    removeLabel={t('teams.composer.removeAttachment', {
+                      name: att.filename ?? att.stageId
+                    })}
+                    className={cn('max-w-[280px]', thumbUrl && 'h-9')}
                   >
-                    {thumbUrl ? (
-                      <img
-                        src={thumbUrl}
-                        alt={att.filename}
-                        data-testid="teams-staged-attachment-thumb"
-                        className="h-7 w-7 shrink-0 rounded border border-ink-border-soft object-cover"
-                      />
-                    ) : (
-                      <Paperclip size={11} className="shrink-0 text-coral" aria-hidden="true" />
-                    )}
-                    <span className="max-w-[180px] truncate">{att.filename ?? att.stageId}</span>
-                    {typeof att.size === 'number' && (
-                      <span className="font-mono text-micro text-ink-fg-3">
-                        {formatBytesShort(att.size)}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      data-testid="teams-staged-attachment-remove"
-                      aria-label={t('teams.composer.removeAttachment', { name: att.filename ?? att.stageId })}
-                      onClick={() => removeStagedAttachment(att.stageId)}
-                      className="rounded p-0.5 text-ink-fg-3 hover:bg-ink-4 hover:text-ink-fg"
-                    >
-                      <X size={11} />
-                    </button>
-                  </span>
+                    {att.filename ?? att.stageId}
+                  </Chip>
                 )
               })}
             </div>
@@ -1566,7 +1479,7 @@ export function TeamsComposer({
           {/* Footer / Expanded Bottom Bar */}
           {(formatExpanded || draftState !== 'idle') && (
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-aux text-ink-fg-3">
+              <div className="flex items-center gap-2 text-aux text-ink-fg-2">
                 {draftState === 'saving' && (
                   <span data-testid="teams-draft-status">{t('teams.composer.savingDraft')}</span>
                 )}
@@ -1574,14 +1487,12 @@ export function TeamsComposer({
                   <span data-testid="teams-draft-status">{t('teams.composer.draftSaved')}</span>
                 )}
                 {draftState === 'error' && (
-                  <span data-testid="teams-draft-status" className="text-danger">
+                  <span data-testid="teams-draft-status" className="text-fail">
                     {t('teams.composer.draftSaveFailed')}
                   </span>
                 )}
                 {draftState === 'idle' && formatExpanded && !compact && (
-                  <span className="text-aux text-ink-fg-3">
-                    {t('teams.composer.sendUndoDelay', { seconds: 10 })}
-                  </span>
+                  <span>{t('teams.composer.sendUndoDelay', { seconds: 10 })}</span>
                 )}
               </div>
 

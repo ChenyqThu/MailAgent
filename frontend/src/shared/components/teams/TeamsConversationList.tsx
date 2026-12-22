@@ -24,12 +24,10 @@ import {
   RefreshCwIcon,
   SearchIcon,
   TriangleAlert,
-  X
 } from '@shared/components/icons'
 import { Segments } from '@shared/components/search/SearchRow'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { Input } from '@shared/components/ui/input'
 import { ListRow } from '@shared/components/ui/ListRow'
 import { StatusText } from '@shared/components/ui/StatusText'
 import { formatRelativeTime } from '@shared/format'
@@ -47,6 +45,7 @@ import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
 import { TEAMS_LOCAL_REFRESH_MS, useTeamsIpcStatus, useTeamsStatus } from './hooks'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsChannelsPopover } from './TeamsChannelsPopover'
+import { TeamsSearchInput } from './TeamsSearchInput'
 import {
   cleanTeamsHumanLabel,
   redactTeamsSensitiveUrls,
@@ -526,33 +525,12 @@ export function TeamsConversationList(): React.ReactElement {
       )}
 
       <div className="shrink-0 space-y-2 border-b px-4 pb-2 [border-color:var(--hairline)]">
-        <div className="relative">
-          <SearchIcon
-            size={14}
-            active={false}
-            className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
-          />
-          <Input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('teams.search.placeholder')}
-            aria-label={t('teams.search.placeholder')}
-            className="pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {searchQuery.length > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={t('common.clear', { defaultValue: 'Clear' })}
-              onClick={() => setSearchQuery('')}
-              className="absolute right-1 top-1/2 size-6 -translate-y-1/2 px-0 text-ink-fg-2 [&_svg]:size-3.5"
-            >
-              <X aria-hidden />
-            </Button>
-          )}
-        </div>
+        <TeamsSearchInput
+          value={searchQuery}
+          onValueChange={setSearchQuery}
+          placeholder={t('teams.search.placeholder')}
+          aria-label={t('teams.search.placeholder')}
+        />
 
         {!isSearchMode && (
           <div
@@ -609,7 +587,7 @@ export function TeamsConversationList(): React.ReactElement {
               </Button>
             </div>
 
-            {searchQ.data?.warnings.includes('cjk_too_short') && (
+            {searchQ.data?.warnings.some((w) => w.startsWith('cjk_too_short')) && (
               <div className="px-4 pb-1.5">
                 <StatusText tone="warn">{t('teams.search.cjkTooShort')}</StatusText>
               </div>
