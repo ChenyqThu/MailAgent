@@ -150,7 +150,7 @@ function NeedsMeDeck({
 
   if (!visible) return null
   return (
-    <div ref={rootRef} data-testid="matter-needs-me" className="mb-5">
+    <div ref={rootRef} data-testid="matter-needs-me" className="mt-6">
       <DecisionDeck
         store={store}
         density="compact"

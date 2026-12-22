@@ -15,12 +15,7 @@ import {
   X
 } from 'lucide-react'
 
-import type {
-  Matter,
-  MatterItem,
-  MatterResourceListItem,
-  MatterStakeholder
-} from '@shared/api/types/matter'
+import type { Matter, MatterResourceListItem, MatterStakeholder } from '@shared/api/types/matter'
 import { RecipientAvatar } from '@shared/components/email/compose/recipient-avatar'
 import { useContactsEnabled } from '@shared/components/contacts/hooks'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
@@ -73,30 +68,23 @@ export interface MatterContextLoadFailure {
   retry(): void
 }
 
-interface MatterContextTabProps {
+interface MatterPanelProps {
   matter: Matter
-  items: MatterItem[]
   resources: MatterResourceListItem[]
-  stakeholders: MatterStakeholder[]
-  resourcesLoad?: MatterContextLoadFailure | null
-  stakeholdersLoad?: MatterContextLoadFailure | null
-  onOpenResource(item: MatterResourceListItem): void
-  /** 置顶/取消置顶。0812 起是**唯一**入口 —— 右侧上下文栏（原持有者）已移除。 */
-  onTogglePin(item: MatterResourceListItem): void
   onChanged(): void
 }
 
-export function MatterContextTab({
+/** 「干系人」面板。 */
+export function MatterStakeholdersPanel({
   matter,
-  items,
   resources,
   stakeholders,
-  resourcesLoad = null,
-  stakeholdersLoad = null,
-  onOpenResource,
-  onTogglePin,
+  loadFailure = null,
   onChanged
-}: MatterContextTabProps): React.ReactElement {
+}: MatterPanelProps & {
+  stakeholders: MatterStakeholder[]
+  loadFailure?: MatterContextLoadFailure | null
+}): React.ReactElement {
   const { t } = useTranslation()
   const api = useMattersApi()
   const pushUndoToast = useMatterUndoToast()
@@ -104,12 +92,7 @@ export function MatterContextTab({
   // flag off 不可点（现状字节级不变）。跳转 hooks 收在 StakeholderIdentity 里
   // （镜像 StakeholderLastContact：useNavigate 只在渲染干系人卡时才被调用）。
   const { enabled: contactsEnabled } = useContactsEnabled()
-  const groups = useMemo(() => groupMatterResources(resources), [resources])
-  const pinned = resources.filter((item) => item.link.pinned)
   const [editor, setEditor] = useState<MatterStakeholder | 'new' | null>(null)
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
-  // G-14 —— 关联资料弹窗。null = 关着；值 = 打开并预选那个 tab（G-17 ③ 的分组直达）。
-  const [linkTab, setLinkTab] = useState<MatterLinkResourceTab | null>(null)
 
   // G-17 ① —— 干系人卡「最近联系」要能点进那封邮件。判据取 `source_resource_id`（干系人是从
   // 哪条资料推出来的），在本来就持有的 `resources` 里查，不额外发请求。
@@ -145,19 +128,10 @@ export function MatterContextTab({
     onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
-  const openItems = items.filter(
-    (item) => item.deleted_at === null && item.status !== 'done' && item.status !== 'canceled'
-  ).length
-  const pinnedResources = resources.filter((item) => item.link.pinned).length
-  const suggestedResources = resources.filter((item) => item.link.confirmed_at === null).length
-
   return (
-    <div className="space-y-6">
+    <>
       <section>
-        <SectionHeader
-          title={t('matters.context.stakeholders')}
-          count={stakeholdersLoad ? undefined : stakeholders.length}
-        >
+        <div className="mb-3">
           <button
             type="button"
             onClick={() => setEditor('new')}
@@ -166,16 +140,16 @@ export function MatterContextTab({
             <Plus size={13} />
             {t('matters.context.addStakeholder')}
           </button>
-        </SectionHeader>
+        </div>
         {/* S2 —— 核心 / 其他两组 + 组内拖拽重排 + 换组按钮（见 MatterStakeholderSection
             的文件头：为什么从 grid 改单列、为什么换组不是跨组拖）。卡片内容仍由这里提供，
             那几个子组件（StakeholderIdentity / StakeholderLastContact）长在本文件。 */}
-        {stakeholdersLoad ? (
+        {loadFailure ? (
           <QueryErrorState
             title={t('matters.context.stakeholdersLoadFailed')}
-            error={stakeholdersLoad.error}
-            retrying={stakeholdersLoad.retrying}
-            onRetry={stakeholdersLoad.retry}
+            error={loadFailure.error}
+            retrying={loadFailure.retrying}
+            onRetry={loadFailure.retry}
           />
         ) : (
           <MatterStakeholderSection
@@ -223,6 +197,47 @@ export function MatterContextTab({
         )}
       </section>
 
+      {/* 通讯录 WP3（S3）—— 单页 Picker：通讯录池 + 库外邮箱建入。 */}
+      <MatterStakeholderPicker
+        matter={matter}
+        stakeholders={stakeholders}
+        editing={editor === 'new' ? null : editor}
+        open={editor !== null}
+        onOpenChange={(next) => {
+          if (!next) setEditor(null)
+        }}
+        onChanged={() => {
+          setEditor(null)
+          onChanged()
+        }}
+      />
+    </>
+  )
+}
+
+/** 「资料」面板：置顶的、关联的，和关联的其他事项。 */
+export function MatterResourcesPanel({
+  matter,
+  resources,
+  loadFailure = null,
+  onOpenResource,
+  onTogglePin,
+  onChanged
+}: MatterPanelProps & {
+  loadFailure?: MatterContextLoadFailure | null
+  onOpenResource(item: MatterResourceListItem): void
+  onTogglePin(item: MatterResourceListItem): void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const groups = useMemo(() => groupMatterResources(resources), [resources])
+  const pinned = resources.filter((item) => item.link.pinned)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  // G-14 —— 关联资料弹窗。null = 关着；值 = 打开并预选那个 tab（G-17 ③ 的分组直达）。
+  const [linkTab, setLinkTab] = useState<MatterLinkResourceTab | null>(null)
+  const suggestedResources = resources.filter((item) => item.link.confirmed_at === null).length
+
+  return (
+    <div className="space-y-6">
       {/* 「置顶资料」独立分区（原只存在于右侧上下文栏）。置顶决定 Agent 每轮带哪几份摘录，
           是个高频判断，不该混在长列表里。 */}
       {pinned.length > 0 ? (
@@ -246,7 +261,7 @@ export function MatterContextTab({
       <section>
         <SectionHeader
           title={t('matters.context.linkedResources')}
-          count={resourcesLoad ? undefined : resources.length}
+          count={loadFailure ? undefined : resources.length}
         >
           <div className="flex items-center gap-2">
             {suggestedResources > 0 ? (
@@ -273,12 +288,12 @@ export function MatterContextTab({
           resources={resources}
           onChanged={onChanged}
         />
-        {resourcesLoad ? (
+        {loadFailure ? (
           <QueryErrorState
-            title={t('matters.context.resourcesLoadFailed')}
-            error={resourcesLoad.error}
-            retrying={resourcesLoad.retrying}
-            onRetry={resourcesLoad.retry}
+            title={t('matters.context.loadFailureFailed')}
+            error={loadFailure.error}
+            retrying={loadFailure.retrying}
+            onRetry={loadFailure.retry}
           />
         ) : resources.length > 0 ? (
           <div className="overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-2">
@@ -286,10 +301,7 @@ export function MatterContextTab({
               if (group.items.length === 0) return null
               const open = collapsed[group.key] !== true
               return (
-                <div
-                  key={group.key}
-                  className="border-b border-ink-border last:border-b-0"
-                >
+                <div key={group.key} className="border-b border-ink-border last:border-b-0">
                   <div className="flex items-center bg-ink-3/70 pr-2">
                     <button
                       type="button"
@@ -354,64 +366,6 @@ export function MatterContextTab({
           没人看得见）。 */}
       <MatterRelationsSection matter={matter} onChanged={onChanged} />
 
-      <section>
-        <SectionHeader title={t('matters.context.injectionTitle')} />
-        <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-4">
-          <div className="flex flex-wrap gap-2">
-            {/* 五枚 chip 的图标按设计原型逐位对应（target / listcheck / users / pin / history）。
-                原先是裸标签, 一个 icon 都没有 —— 设计 §7.6「icon 全部对照原型替换」。 */}
-            <Pip>
-              <Target size={11} />
-              {t('matters.context.injection.acceptedState')}
-            </Pip>
-            <Pip>
-              <ListChecks size={11} />
-              {t('matters.context.injection.openItems', { count: openItems })}
-            </Pip>
-            <Pip>
-              <Users size={11} />
-              {stakeholdersLoad
-                ? t('matters.chat.chips.stakeholdersUnknown')
-                : t('matters.context.injection.stakeholderCount', { count: stakeholders.length })}
-            </Pip>
-            <Pip>
-              <Pin size={11} />
-              {resourcesLoad
-                ? t('matters.chat.chips.pinnedUnknown')
-                : t('matters.context.injection.pinnedCount', { count: pinnedResources })}
-            </Pip>
-            <Pip>
-              <History size={11} />
-              {t('matters.context.injection.changes')}
-            </Pip>
-          </div>
-          <Disclosure title={t('matters.context.injection.more')} className="mt-4">
-            <p className="text-aux leading-6 text-ink-fg-2">
-              {t('matters.context.injection.description')}
-            </p>
-            <div className="mt-2 flex items-start gap-2 text-meta leading-5 text-ink-fg-2">
-              <Shield size={14} className="mt-0.5 shrink-0 text-ok" />
-              <span>{t('matters.context.injection.shield')}</span>
-            </div>
-          </Disclosure>
-        </div>
-      </section>
-
-      {/* 通讯录 WP3（S3）—— 单页 Picker：通讯录池 + 库外邮箱建入。 */}
-      <MatterStakeholderPicker
-        matter={matter}
-        stakeholders={stakeholders}
-        editing={editor === 'new' ? null : editor}
-        open={editor !== null}
-        onOpenChange={(next) => {
-          if (!next) setEditor(null)
-        }}
-        onChanged={() => {
-          setEditor(null)
-          onChanged()
-        }}
-      />
-
       <MatterLinkResourceModal
         matter={matter}
         resources={resources}
@@ -423,6 +377,63 @@ export function MatterContextTab({
         onChanged={onChanged}
       />
     </div>
+  )
+}
+
+/** 「助手该知道什么」面板的下半：每次对话和跟进会带上哪些内容。数量没读出来时传 null。 */
+export function MatterContextScope({
+  openItems,
+  stakeholderCount,
+  pinnedCount
+}: {
+  openItems: number
+  stakeholderCount: number | null
+  pinnedCount: number | null
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <section>
+      <SectionHeader title={t('matters.context.injectionTitle')} />
+      <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-4">
+        <div className="flex flex-wrap gap-2">
+          {/* 五枚 chip 的图标按设计原型逐位对应（target / listcheck / users / pin / history）。
+                原先是裸标签, 一个 icon 都没有 —— 设计 §7.6「icon 全部对照原型替换」。 */}
+          <Pip>
+            <Target size={11} />
+            {t('matters.context.injection.acceptedState')}
+          </Pip>
+          <Pip>
+            <ListChecks size={11} />
+            {t('matters.context.injection.openItems', { count: openItems })}
+          </Pip>
+          <Pip>
+            <Users size={11} />
+            {stakeholderCount === null
+              ? t('matters.chat.chips.stakeholdersUnknown')
+              : t('matters.context.injection.stakeholderCount', { count: stakeholderCount })}
+          </Pip>
+          <Pip>
+            <Pin size={11} />
+            {pinnedCount === null
+              ? t('matters.chat.chips.pinnedUnknown')
+              : t('matters.context.injection.pinnedCount', { count: pinnedCount })}
+          </Pip>
+          <Pip>
+            <History size={11} />
+            {t('matters.context.injection.changes')}
+          </Pip>
+        </div>
+        <Disclosure title={t('matters.context.injection.more')} className="mt-4">
+          <p className="text-aux leading-6 text-ink-fg-2">
+            {t('matters.context.injection.description')}
+          </p>
+          <div className="mt-2 flex items-start gap-2 text-meta leading-5 text-ink-fg-2">
+            <Shield size={14} className="mt-0.5 shrink-0 text-ok" />
+            <span>{t('matters.context.injection.shield')}</span>
+          </div>
+        </Disclosure>
+      </div>
+    </section>
   )
 }
 

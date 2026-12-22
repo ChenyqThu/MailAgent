@@ -20,6 +20,7 @@ import {
 import { MATTER_PROGRESS_KINDS } from '@shared/api/types/matter'
 import type {
   MatterEvent,
+  MatterItem,
   MatterMutationResult,
   MatterProgress,
   MatterProgressCreateInput,
@@ -46,21 +47,26 @@ import {
   progressDraftKey,
   readMatterEditDraft
 } from './detail/matterEditDrafts'
+import { mergeProgress } from './detail/matterTasks'
 import { refreshMatter, useMatterMutation } from './matterMutation'
 import { MATTER_PROGRESS_KIND_ICONS, MATTER_PROGRESS_KIND_TONE_CLASS } from './matterProgressVocab'
+import { MATTER_ITEM_KIND_ICONS, MATTER_ITEM_KIND_TEXT_CLASS } from './matterVocab'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { toastMatterFailure } from './matterWriteErrorText'
 
+const ROW_ICON_BUTTON =
+  'grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40'
+
 /**
- * 事项详情的「进展」tab —— **curated lane**（task 08-25）。
+ * 事项页右侧的「进展」面板 —— **curated lane**（task 08-25）。
  *
  * owner 原话：「进展默认不把操作日志记录进来，交由用户自己记录，并开放进展的编辑权限给
  * agents，核心是把这个事情的目标、关键进展、关键信号、里程碑等事情记录下来，要的是事情的
  * 发展脉络」。所以这一层的数据是 `matter_progress` 行，**不再**是 38 类 `matter_event` 的
  * 降级映射：
  *   · 没有条目就是空态 + 引导，**不回落**到事件视图（回落等于这次改动没发生）；
- *   · 事件那一路整体搬进操作日志弹窗（`MatterAuditLogModal`），入口仍在这一屏（区头 +
- *     脚注）—— 「只追加、可追溯」是那套东西的立身之本，收进弹窗 ≠ 删掉。
+ *   · 事件那一路整体搬进操作日志弹窗（`MatterAuditLogModal`），入口仍在这一屏的
+ *     脚注—— 「只追加、可追溯」是那套东西的立身之本，收进弹窗 ≠ 删掉。
  *
  * 写入方三条，姿态各异：用户在这里直写（下面的 composer）· 事项对话里 agent 走
  * `matter_progress_mutate`（HITL）· 定时跟进 run **只有提案通道**（红线：它拿不到写工具）。
@@ -71,22 +77,32 @@ export function MatterProgressLane({
   matterId,
   matterVersion,
   entries,
+  items = [],
+  busyItemIds,
   events,
   locale,
   composerOpen,
-  onComposerOpenChange: setComposerOpen
+  onComposerOpenChange: setComposerOpen,
+  onRenameItem,
+  onDeleteItem
 }: {
   matterId: string
   /** 乐观锁基线 = 渲染这一刻的 `matter.version`（同详情页其余写路径）。 */
   matterVersion: number
   /** 服务端已按**叙事时间**倒序（`happened_at DESC, id DESC`），软删的不在里面。 */
   entries: readonly MatterProgress[]
+  /** 本事项的条目，这里只取里程碑、决策和记录，和进展排在一起。 */
+  items?: readonly MatterItem[]
+  busyItemIds?: ReadonlySet<number>
   /** 详情带来的最近一页事件（最多 DETAIL_TIMELINE_LIMIT 条）；更早的由操作日志弹窗分页读。 */
   events: readonly MatterEvent[]
   locale: string
-  /** 记一条进展的输入区是否打开。由详情页持有：⌘K 的「记一笔」要从别的 tab 直接打开它。 */
+  /** 记一条进展的输入区是否打开。由详情页持有：⌘K 的「记一笔」要直接打开它。 */
   composerOpen: boolean
   onComposerOpenChange: (open: boolean) => void
+  /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
+  onRenameItem?(item: MatterItem, title: string): Promise<unknown>
+  onDeleteItem?(item: MatterItem): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const translate = t as unknown as Translate
@@ -144,40 +160,28 @@ export function MatterProgressLane({
   })
 
   const busy = addProgress.isPending || editProgress.isPending || removeProgress.isPending
-  const days = useMemo(() => groupByDay(entries, (entry) => entry.happened_at), [entries])
+  const days = useMemo(
+    () => groupByDay(mergeProgress(entries, items), (entry) => entry.at),
+    [entries, items]
+  )
 
   return (
     <section>
-      {/* 区头 = 设计稿 `RailLabel right={…}>事情的进展</RailLabel>`。🔴 不用仓库的
-          SectionHeader —— 它是 mono UPPERCASE，且有 CI lint 规则 `no-cjk-in-mono-size` 禁 CJK。 */}
-      <h2 className="mb-2 flex items-center justify-between gap-3 text-meta font-semibold uppercase tracking-[0.08em] text-ink-fg-2">
-        <span className="min-w-0 truncate">{t('matters.progress.sectionTitle')}</span>
-        <span className="inline-flex shrink-0 items-center gap-1.5">
-          <HoverTip asChild shortcut="mattersProgress">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(null)
-                setComposerOpen(true)
-              }}
-              className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-1 text-meta font-normal normal-case tracking-normal text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-            >
-              <Plus size={12} />
-              {t('matters.progress.add')}
-            </button>
-          </HoverTip>
-          <HoverTip asChild text={t('matters.timeline.auditLog')}>
-            <button
-              type="button"
-              onClick={() => setAuditOpen(true)}
-              aria-label={t('matters.timeline.auditLog')}
-              className="grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-            >
-              <History size={13} />
-            </button>
-          </HoverTip>
-        </span>
-      </h2>
+      {!composerOpen && days.length > 0 ? (
+        <HoverTip asChild shortcut="mattersProgress">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null)
+              setComposerOpen(true)
+            }}
+            className="-ml-2 inline-flex h-7 items-center gap-1 rounded-[var(--r-ctl)] px-2 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+          >
+            <Plus size={12} />
+            {t('matters.progress.add')}
+          </button>
+        </HoverTip>
+      ) : null}
 
       {composerOpen ? (
         <ProgressComposer
@@ -207,10 +211,24 @@ export function MatterProgressLane({
               pl-1 的 4px，正好穿过圆心；节点用 bg-ink-0 盖住线。 */}
           <div className="relative pl-1">
             <span aria-hidden className="absolute bottom-3 left-4 top-3 w-px bg-ink-border" />
-            {day.rows.map((entry) =>
-              editingId === entry.id ? (
+            {day.rows.map((merged) => {
+              if (merged.from === 'item') {
+                const item = merged.row
+                return (
+                  <ProgressItemRow
+                    key={merged.key}
+                    item={item}
+                    busy={busyItemIds?.has(item.id) === true}
+                    locale={locale}
+                    onRename={(title) => onRenameItem?.(item, title) ?? Promise.resolve()}
+                    onDelete={() => onDeleteItem?.(item)}
+                  />
+                )
+              }
+              const entry = merged.row
+              return editingId === entry.id ? (
                 <ProgressComposer
-                  key={entry.id}
+                  key={merged.key}
                   entry={entry}
                   draftKey={progressDraftKey(matterId, entry.id)}
                   busy={editProgress.isPending}
@@ -222,7 +240,7 @@ export function MatterProgressLane({
                 />
               ) : (
                 <ProgressRow
-                  key={entry.id}
+                  key={merged.key}
                   entry={entry}
                   busy={busy}
                   locale={locale}
@@ -234,12 +252,12 @@ export function MatterProgressLane({
                   onDelete={() => removeProgress.mutate(entry.id)}
                 />
               )
-            )}
+            })}
           </div>
         </div>
       ))}
 
-      {entries.length === 0 && !composerOpen ? (
+      {days.length === 0 && !composerOpen ? (
         <EmptyState
           title={t('matters.progress.empty')}
           hint={t('matters.progress.emptyHint')}
@@ -309,10 +327,7 @@ function ProgressRow({
   const mcpActor = mcpActorName(entry.actor_id)
   const microCls = useCjkMonoSwap('text-micro')
   return (
-    <div
-      className="relative flex gap-[11px] py-[7px]"
-      data-testid="matter-progress-entry"
-    >
+    <div className="relative flex gap-[11px] py-[7px]" data-testid="matter-progress-entry">
       {/* D13 —— 圆底只为盖住贯穿竖线，**不描边**。 */}
       <span
         className={cn(
@@ -382,6 +397,111 @@ function ProgressRow({
           )}
           <span className={cn('text-ink-fg-3', microCls)}>
             · {t(`matters.progress.kind.${entry.kind}`)}
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 条目里的里程碑、决策和记录：没有进展那套正文和证据，能改标题和删除。 */
+function ProgressItemRow({
+  item,
+  busy,
+  locale,
+  onRename,
+  onDelete
+}: {
+  item: MatterItem
+  busy: boolean
+  locale: string
+  onRename(title: string): Promise<unknown>
+  onDelete(): void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const microCls = useCjkMonoSwap('text-micro')
+  const [draft, setDraft] = useState<string | null>(null)
+  const save = (): void => {
+    const next = draft?.trim()
+    if (busy) return
+    if (!next || next === item.title) setDraft(null)
+    else
+      onRename(next).then(
+        () => setDraft(null),
+        () => undefined
+      )
+  }
+  return (
+    <div
+      className="relative flex gap-[11px] py-[7px]"
+      data-testid="matter-progress-item"
+      data-item={item.id}
+    >
+      <span
+        className={cn(
+          'z-[1] grid size-[25px] shrink-0 place-items-center rounded-full bg-ink-0',
+          MATTER_ITEM_KIND_TEXT_CLASS[item.kind]
+        )}
+      >
+        {createElement(MATTER_ITEM_KIND_ICONS[item.kind], { size: 12 })}
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <div className="flex items-start gap-1.5">
+          {draft !== null ? (
+            <Input
+              autoFocus
+              value={draft}
+              disabled={busy}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (isEnterKey(event)) save()
+                if (isEscapeKey(event)) {
+                  event.stopPropagation()
+                  setDraft(null)
+                }
+              }}
+              aria-label={t('matters.item.editTitle')}
+              className="h-7 min-w-0 flex-1 px-2 text-body"
+            />
+          ) : (
+            <>
+              <div className="min-w-0 flex-1 text-body font-medium leading-[1.5] text-ink-fg">
+                {item.title}
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-0.5">
+                <HoverTip asChild text={t('matters.item.editTitle')}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setDraft(item.title)}
+                    aria-label={t('matters.item.editTitle')}
+                    className={ROW_ICON_BUTTON}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                </HoverTip>
+                <HoverTip asChild text={t('matters.item.deleteItem')}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={onDelete}
+                    aria-label={t('matters.item.deleteItem')}
+                    className={cn(ROW_ICON_BUTTON, 'hover:text-fail')}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </HoverTip>
+              </span>
+            </>
+          )}
+        </div>
+        {item.description ? <MatterNarrativeBody text={item.description} /> : null}
+        <div className="mt-[3px] flex flex-wrap items-center gap-[7px]">
+          <time className="font-mono text-micro text-ink-fg-3">
+            {new Date(item.created_at).toLocaleString(locale)}
+          </time>
+          <span className={cn('text-ink-fg-3', microCls)}>
+            · {t(`matters.item.kinds.${item.kind}`)}
           </span>
         </div>
       </div>
@@ -498,6 +618,7 @@ function ProgressComposer({
       event.preventDefault()
       submit()
     } else if (isEscapeKey(event)) {
+      event.stopPropagation()
       if (dirty) event.currentTarget.blur()
       else onCancel()
     }

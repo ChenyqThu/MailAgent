@@ -36,6 +36,8 @@ export interface UseMatterContextSnapshotInput {
   publicId: string
   scope: ContextScope
   capabilities: CapabilityContext
+  /** 用户正展开着的任务；不影响取数，只跟着这一轮一起发。 */
+  focusedItem: { id: number; title: string } | null
   /** false → no query runs and the snapshot is null (flag off / panel closed). */
   enabled: boolean
 }
@@ -157,7 +159,7 @@ export function hasContextGap(payload: MatterContextSnapshotPayload): boolean {
 export function useMatterContextSnapshot(
   input: UseMatterContextSnapshotInput
 ): UseMatterContextSnapshotResult {
-  const { publicId, scope, capabilities, enabled } = input
+  const { publicId, scope, capabilities, enabled, focusedItem } = input
   const api = useMatterChatApi()
 
   const query = useQuery({
@@ -176,12 +178,12 @@ export function useMatterContextSnapshot(
     if (!enabled || payload === null) return null
     return buildMatterContextSnapshot({
       scope,
-      activeMatter: toActiveMatterContext(payload),
+      activeMatter: { ...toActiveMatterContext(payload), focusedItem },
       uiState: readUiState(),
       capabilities,
       createdAt: new Date().toISOString()
     })
-  }, [enabled, payload, scope, capabilities])
+  }, [enabled, payload, scope, capabilities, focusedItem])
 
   const chips = useMemo<MatterContextChipCounts | null>(
     () => (payload === null ? null : toChipCounts(payload)),

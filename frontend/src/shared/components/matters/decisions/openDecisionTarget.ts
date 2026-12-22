@@ -45,7 +45,15 @@ export function openDecisionTarget(card: DecisionCardModel, page: DecisionOpenPa
     else if (dto.kind === 'answer' && dto.answer) page.revealItem(dto.answer.item_id)
     return
   }
-  const reviewUpdateId = dto.kind === 'review' ? via.update_id : null
-  useMatterNavigation.getState().open(pid, reviewUpdateId !== null ? { reviewUpdateId } : undefined)
+  useMatterNavigation
+    .getState()
+    .open(
+      pid,
+      dto.kind === 'review' && via.update_id !== null
+        ? { reviewUpdateId: via.update_id }
+        : dto.kind === 'answer' && dto.answer
+          ? { itemId: dto.answer.item_id }
+          : undefined
+    )
   page.navigate('/matters')
 }

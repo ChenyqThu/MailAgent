@@ -15,6 +15,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { cn } from '@shared/lib/cn'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 
 const AssistantChatModal = lazy(() =>
@@ -23,7 +24,12 @@ const AssistantChatModal = lazy(() =>
   }))
 )
 
-export function AssistantChatDock(): React.JSX.Element | null {
+/** `pinned`：由所在页面固定成右侧一栏（column）或浮在正文上面（overlay），不用缓存的 dock mode。 */
+export function AssistantChatDock({
+  pinned
+}: {
+  pinned?: 'column' | 'overlay'
+} = {}): React.JSX.Element | null {
   const chatVisible = useAIChatPanel((s) => s.visible)
   const [mountChat, setMountChat] = useState(chatVisible)
   useEffect(() => {
@@ -34,10 +40,19 @@ export function AssistantChatDock(): React.JSX.Element | null {
   return (
     <Suspense
       fallback={
-        chatVisible ? <Skeleton rows={6} className="h-full w-96 shrink-0 p-6" width="2/3" /> : null
+        chatVisible ? (
+          <Skeleton
+            rows={6}
+            className={cn(
+              'w-96 shrink-0 p-6',
+              pinned === 'overlay' ? 'absolute inset-y-0 right-0 z-30 bg-ink-1' : 'h-full'
+            )}
+            width="2/3"
+          />
+        ) : null
       }
     >
-      <AssistantChatModal />
+      <AssistantChatModal pinned={pinned} />
     </Suspense>
   )
 }

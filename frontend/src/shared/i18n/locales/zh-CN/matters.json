@@ -1143,7 +1143,8 @@
         "title": "上下文缺口 · 这件事还没有关联资料",
         "ask": "让 Agent 找",
         "prompt": "帮我找找与本事项相关的邮件和资料，确认相关的建立关联。"
-      }
+      },
+      "removeTask": "不带这条任务"
     },
     "runs": {
       "title": "跟进运行",
@@ -1176,7 +1177,8 @@
         "warn": "部分降级",
         "fail": "失败",
         "canceled": "已取消"
-      }
+      },
+      "cancelRun": "取消这次运行"
     },
     "runOverlay": {
       "runningTitle": "跟进运行中",
@@ -1627,6 +1629,75 @@
         "nextWeek": "下周",
         "thisMonth": "本月"
       }
+    },
+    "page": {
+      "markDone": "标为完成",
+      "done": "已完成",
+      "openChat": "打开对话",
+      "goalAdd": "写下目标",
+      "due": "截止 {date}",
+      "checks": "完成标志 {done}/{total}",
+      "stateAdd": "写一句现在的状态",
+      "panels": {
+        "label": "事项资料",
+        "resources": "资料",
+        "stakeholders": "干系人",
+        "progress": "进展",
+        "brief": "助手该知道什么",
+        "runs": "运行记录"
+      },
+      "panelClose": "关闭「{name}」",
+      "suggested": "有待确认的资料建议",
+      "checksAdd": "加完成标志"
+    },
+    "tasks": {
+      "label": "任务",
+      "groups": {
+        "mine": "需要我",
+        "agent": "助手在做",
+        "next": "接下来",
+        "others": "等别人",
+        "done": "已完成"
+      },
+      "empty": "还没有任务。写下第一件要做的事，按回车就加上。",
+      "add": "加一件任务",
+      "addBlocker": "记一个阻塞",
+      "addQuestion": "记一个待解问题",
+      "addKind": "选择类型",
+      "completed": "已完成「{title}」",
+      "assistantDone": "助手做完了",
+      "undo": "撤销",
+      "undoLabel": "撤销「{title}」的完成",
+      "who": {
+        "mine": "你来做",
+        "agent": "交给助手",
+        "agentBusy": "助手在做",
+        "me": "我"
+      },
+      "descriptionAdd": "加说明",
+      "descriptionEdit": "改说明",
+      "notFound": "这条任务已经不在这件事里了",
+      "check": "做完：{title}"
+    },
+    "recent": {
+      "title": "最近的进展",
+      "all": "全部进展",
+      "empty": "还没有进展。有了新情况，记一条在这里。"
+    },
+    "more": {
+      "copyId": "复制编号",
+      "idCopied": "已复制编号 {id}",
+      "type": "类型",
+      "tags": "标签",
+      "due": "截止日期",
+      "noDue": "未设",
+      "status": "状态",
+      "priority": "优先级",
+      "runNow": "运行一轮跟进",
+      "rules": "跟进规则",
+      "typeNew": "新建类型…",
+      "tagsNone": "无",
+      "copyFailed": "没能复制编号"
     }
   }
 }

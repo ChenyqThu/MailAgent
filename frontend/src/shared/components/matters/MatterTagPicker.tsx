@@ -42,31 +42,55 @@ interface MatterTagPickerProps {
  * 命中不了时的「创建标签」区（含收合式 StylePicker：形状 5 档 × 颜色 6 档）→
  * 「管理标签…」页脚。行**没有**选中底色 —— 设计里选中只由勾表达。
  */
-export function MatterTagPicker({
+export function MatterTagPicker(props: MatterTagPickerProps): React.ReactElement {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={props.disabled}
+          aria-label={t('matters.tags.pickerLabel')}
+          className={cn(
+            'inline-flex items-center gap-[3px] rounded-[var(--r-ctl)] border border-dashed px-[7px] py-1 text-micro leading-none',
+            'transition-[color,border-color] duration-fast ease-standard',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50',
+            open
+              ? 'border-coral/50 text-coral'
+              : 'border-ink-border text-ink-fg-3 hover:border-coral/40 hover:text-ink-fg-1'
+          )}
+        >
+          <Plus size={9} strokeWidth={2.5} />
+          {t('matters.tags.pickerLabel')}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 rounded-[var(--r-pop)] p-1.5" align="start">
+        <MatterTagPickerPanel {...props} onDone={() => setOpen(false)} />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** 标签面板本身。放进弹出层或菜单里，打开时挂载，搜索词和样式草稿每次从头开始。 */
+export function MatterTagPickerPanel({
   selectedTags,
   tagDefinitions,
   disabled = false,
   onChange,
   onCreate,
-  onManage
-}: MatterTagPickerProps): React.ReactElement {
+  onManage,
+  onDone
+}: MatterTagPickerProps & {
+  /** 新建了标签，或要去管理标签：关掉所在的弹出层 */
+  onDone(): void
+}): React.ReactElement {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [color, setColor] = useState<MatterTagColor>(MATTER_TAG_DEFAULT_COLOR)
   const [shape, setShape] = useState<MatterTagShape>(MATTER_TAG_DEFAULT_SHAPE)
   const [styleOpen, setStyleOpen] = useState(false)
-  // 每次打开重置搜索与样式草稿（设计 :117 打开即清 q；样式回默认档）。
-  const [prevOpen, setPrevOpen] = useState(open)
-  if (prevOpen !== open) {
-    setPrevOpen(open)
-    if (open) {
-      setSearch('')
-      setColor(MATTER_TAG_DEFAULT_COLOR)
-      setShape(MATTER_TAG_DEFAULT_SHAPE)
-      setStyleOpen(false)
-    }
-  }
   const normalizedSearch = normalizeMatterTagInput(search)
   // 连点几个标签时，后一次要在前一次的结果上加，等不到 `selectedTags` 更新回来。
   const [picked, setPicked] = useState(selectedTags)
@@ -110,209 +134,178 @@ export function MatterTagPicker({
     void commitDeferredFor(MATTER_TAG_HIDE_SCOPE, normalizedSearch).then(() =>
       onCreate(normalizedSearch, color, shape)
     )
-    setSearch('')
-    setStyleOpen(false)
-    setOpen(false)
+    onDone()
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={t('matters.tags.pickerLabel')}
-          className={cn(
-            'inline-flex items-center gap-[3px] rounded-[var(--r-ctl)] border border-dashed px-[7px] py-1 text-micro leading-none',
-            'transition-[color,border-color] duration-fast ease-standard',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50',
-            open
-              ? 'border-coral/50 text-coral'
-              : 'border-ink-border text-ink-fg-3 hover:border-coral/40 hover:text-ink-fg-1'
-          )}
-        >
-          <Plus size={9} strokeWidth={2.5} />
-          {t('matters.tags.pickerLabel')}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-64 rounded-[var(--r-pop)] p-1.5" align="start">
-        <label
-          className={cn(
-            'mb-1 flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-3 px-2 py-[5px]'
-          )}
-        >
-          <Search size={11} className="shrink-0 text-ink-fg-3" />
-          <input
-            autoFocus
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing || !normalizedSearch)
-                return
-              event.preventDefault()
-              if (canCreate) createTag()
-              else if (exactMatch) toggleTag(normalizedSearch)
-            }}
-            placeholder={t('matters.tags.search')}
-            className="min-w-0 flex-1 bg-transparent text-meta text-ink-fg outline-none placeholder:text-ink-fg-3"
-          />
-        </label>
-        <div className="max-h-48 overflow-y-auto scrollbar-thin">
-          {filteredTags.map((tag) => {
-            const selected = selectedSet.has(tag.name)
-            return (
-              <button
-                key={tag.name}
-                type="button"
-                disabled={disabled}
-                aria-pressed={selected}
-                onClick={() => toggleTag(tag.name)}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg',
-                  'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05]',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
-                )}
-              >
-                <MatterTagMarker color={tag.color} shape={tag.shape} />
-                {/* 设计 :162-165：勾紧跟名字（选中只由勾表达，无选中底色），计数钉行尾。 */}
-                <span className="min-w-0 truncate">{tag.name}</span>
-                {selected ? (
-                  <Check size={12} strokeWidth={3} className="shrink-0 text-coral" />
-                ) : null}
-                <span aria-hidden className="flex-1" />
-                <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-                  {tag.usage_count}
-                </span>
-              </button>
-            )
-          })}
-          {filteredTags.length === 0 && !canCreate ? (
-            <p className="px-2 py-2.5 text-center text-micro text-ink-fg-3">
-              {t(onCreate ? 'matters.tags.emptyCreateHint' : 'matters.tags.empty')}
-            </p>
-          ) : null}
-        </div>
-        {canCreate ? (
-          <div className="mt-1 border-t border-ink-border-soft pt-1">
+    <>
+      <label
+        className={cn(
+          'mb-1 flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-3 px-2 py-[5px]'
+        )}
+      >
+        <Search size={11} className="shrink-0 text-ink-fg-3" />
+        <input
+          autoFocus
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing || !normalizedSearch) return
+            event.preventDefault()
+            if (canCreate) createTag()
+            else if (exactMatch) toggleTag(normalizedSearch)
+          }}
+          placeholder={t('matters.tags.search')}
+          className="min-w-0 flex-1 bg-transparent text-meta text-ink-fg outline-none placeholder:text-ink-fg-3"
+        />
+      </label>
+      <div className="max-h-48 overflow-y-auto scrollbar-thin">
+        {filteredTags.map((tag) => {
+          const selected = selectedSet.has(tag.name)
+          return (
             <button
+              key={tag.name}
               type="button"
               disabled={disabled}
-              onClick={createTag}
+              aria-pressed={selected}
+              onClick={() => toggleTag(tag.name)}
               className={cn(
                 'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg',
                 'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05]',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
               )}
             >
-              <MatterTagMarker color={color} shape={shape} />
-              <span className="min-w-0 truncate">
-                {t('matters.tags.create', { name: normalizedSearch })}
+              <MatterTagMarker color={tag.color} shape={tag.shape} />
+              {/* 设计 :162-165：勾紧跟名字（选中只由勾表达，无选中底色），计数钉行尾。 */}
+              <span className="min-w-0 truncate">{tag.name}</span>
+              {selected ? (
+                <Check size={12} strokeWidth={3} className="shrink-0 text-coral" />
+              ) : null}
+              <span aria-hidden className="flex-1" />
+              <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
+                {tag.usage_count}
               </span>
             </button>
-            {/* StylePicker（设计 :58-95）：收起只有一枚预览标记，展开出形状 / 颜色两行。 */}
-            <div
-              className={cn(
-                'rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
-                styleOpen ? 'border-ink-border bg-ink-fg/[0.03]' : 'border-transparent'
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => setStyleOpen((current) => !current)}
-                aria-expanded={styleOpen}
-                className="flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-micro text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-              >
-                <MatterTagMarker color={color} shape={shape} />
-                <span className="flex-1">{t('matters.tags.styleToggle')}</span>
-                {styleOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-              </button>
-              {styleOpen ? (
-                <div className="flex flex-col gap-1.5 px-2 pb-2">
-                  <div className="flex items-center gap-1">
-                    <span className="w-7 shrink-0 text-micro text-ink-fg-3">
-                      {t('matters.tags.shape')}
-                    </span>
-                    {MATTER_TAG_SHAPES.map((candidate) => (
-                      <HoverTip
-                        asChild
-                        key={candidate}
-                        text={t(`matters.tags.shapes.${candidate}`)}
-                      >
-                        <button
-                          type="button"
-                          aria-label={t(`matters.tags.shapes.${candidate}`)}
-                          aria-pressed={shape === candidate}
-                          onClick={() => setShape(candidate)}
-                          className={cn(
-                            'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
-                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-                            shape === candidate
-                              ? 'border-ink-border bg-ink-fg/[0.09]'
-                              : 'border-transparent hover:bg-ink-fg/[0.05]'
-                          )}
-                        >
-                          <MatterTagMarker color={color} shape={candidate} />
-                        </button>
-                      </HoverTip>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="w-7 shrink-0 text-micro text-ink-fg-3">
-                      {t('matters.tags.color')}
-                    </span>
-                    {MATTER_TAG_COLORS.map((candidate) => (
-                      <HoverTip
-                        asChild
-                        key={candidate}
-                        text={t(`matters.tags.colors.${candidate}`)}
-                      >
-                        <button
-                          type="button"
-                          aria-label={t(`matters.tags.colors.${candidate}`)}
-                          aria-pressed={color === candidate}
-                          onClick={() => setColor(candidate)}
-                          className={cn(
-                            'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
-                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-                            color === candidate
-                              ? 'border-ink-border bg-ink-fg/[0.09]'
-                              : 'border-transparent hover:bg-ink-fg/[0.05]'
-                          )}
-                        >
-                          <span
-                            aria-hidden
-                            className="size-[11px] rounded-full"
-                            style={{ backgroundColor: `rgb(var(${candidate}))` }}
-                          />
-                        </button>
-                      </HoverTip>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </div>
+          )
+        })}
+        {filteredTags.length === 0 && !canCreate ? (
+          <p className="px-2 py-2.5 text-center text-micro text-ink-fg-3">
+            {t(onCreate ? 'matters.tags.emptyCreateHint' : 'matters.tags.empty')}
+          </p>
         ) : null}
-        {onManage ? (
-          <div className="mt-1 border-t border-ink-border-soft pt-1">
+      </div>
+      {canCreate ? (
+        <div className="mt-1 border-t border-ink-border-soft pt-1">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={createTag}
+            className={cn(
+              'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg',
+              'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05]',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+            )}
+          >
+            <MatterTagMarker color={color} shape={shape} />
+            <span className="min-w-0 truncate">
+              {t('matters.tags.create', { name: normalizedSearch })}
+            </span>
+          </button>
+          {/* StylePicker（设计 :58-95）：收起只有一枚预览标记，展开出形状 / 颜色两行。 */}
+          <div
+            className={cn(
+              'rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
+              styleOpen ? 'border-ink-border bg-ink-fg/[0.03]' : 'border-transparent'
+            )}
+          >
             <button
               type="button"
-              onClick={() => {
-                setOpen(false)
-                onManage()
-              }}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg-2',
-                'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05] hover:text-ink-fg',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
-              )}
+              onClick={() => setStyleOpen((current) => !current)}
+              aria-expanded={styleOpen}
+              className="flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-micro text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
             >
-              <Settings2 size={11} className="shrink-0" />
-              {t('matters.tags.manage')}
+              <MatterTagMarker color={color} shape={shape} />
+              <span className="flex-1">{t('matters.tags.styleToggle')}</span>
+              {styleOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
             </button>
+            {styleOpen ? (
+              <div className="flex flex-col gap-1.5 px-2 pb-2">
+                <div className="flex items-center gap-1">
+                  <span className="w-7 shrink-0 text-micro text-ink-fg-3">
+                    {t('matters.tags.shape')}
+                  </span>
+                  {MATTER_TAG_SHAPES.map((candidate) => (
+                    <HoverTip asChild key={candidate} text={t(`matters.tags.shapes.${candidate}`)}>
+                      <button
+                        type="button"
+                        aria-label={t(`matters.tags.shapes.${candidate}`)}
+                        aria-pressed={shape === candidate}
+                        onClick={() => setShape(candidate)}
+                        className={cn(
+                          'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                          shape === candidate
+                            ? 'border-ink-border bg-ink-fg/[0.09]'
+                            : 'border-transparent hover:bg-ink-fg/[0.05]'
+                        )}
+                      >
+                        <MatterTagMarker color={color} shape={candidate} />
+                      </button>
+                    </HoverTip>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="w-7 shrink-0 text-micro text-ink-fg-3">
+                    {t('matters.tags.color')}
+                  </span>
+                  {MATTER_TAG_COLORS.map((candidate) => (
+                    <HoverTip asChild key={candidate} text={t(`matters.tags.colors.${candidate}`)}>
+                      <button
+                        type="button"
+                        aria-label={t(`matters.tags.colors.${candidate}`)}
+                        aria-pressed={color === candidate}
+                        onClick={() => setColor(candidate)}
+                        className={cn(
+                          'grid size-[22px] place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast ease-standard',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                          color === candidate
+                            ? 'border-ink-border bg-ink-fg/[0.09]'
+                            : 'border-transparent hover:bg-ink-fg/[0.05]'
+                        )}
+                      >
+                        <span
+                          aria-hidden
+                          className="size-[11px] rounded-full"
+                          style={{ backgroundColor: `rgb(var(${candidate}))` }}
+                        />
+                      </button>
+                    </HoverTip>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </PopoverContent>
-    </Popover>
+        </div>
+      ) : null}
+      {onManage ? (
+        <div className="mt-1 border-t border-ink-border-soft pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              onDone()
+              onManage()
+            }}
+            className={cn(
+              'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg-2',
+              'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05] hover:text-ink-fg',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+            )}
+          >
+            <Settings2 size={11} className="shrink-0" />
+            {t('matters.tags.manage')}
+          </button>
+        </div>
+      ) : null}
+    </>
   )
 }

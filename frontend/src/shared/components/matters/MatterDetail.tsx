@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +19,7 @@ import type { ReportAgentConfig } from '@shared/api/types'
 import { MATTER_TAG_DEFAULT_COLOR, MATTER_TAG_DEFAULT_SHAPE } from '@shared/api/types/matter'
 import type {
   MatterItemDispatch,
-  MatterItemKind,
+  MatterItem,
   MatterMutationResult,
   MatterPatchInput,
   MatterResourceListItem,
@@ -33,28 +33,30 @@ import { useRegisterPaletteCommands } from '@shared/components/command/paletteCo
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
-import type { PopmenuItem } from '@shared/components/ui/Popmenu'
-import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
-import { useExitAnimation } from '@shared/hooks/useExitAnimation'
-import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { MessageSquareIcon } from '@shared/components/icons'
+import { useMediaQuery } from '@shared/hooks/useMediaQuery'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { useViewMemory } from '@shared/hooks/useViewMemory'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
-import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
-import { formatMatterAgo, formatMatterDateTime } from '@shared/lib/matterDerive'
+import { formatMatterDateTime } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
-import { openMatterChat, startMatterChatWithPrompt } from '@shared/state/ai-chat-panel'
+import {
+  hideChatModal,
+  openMatterChat,
+  startMatterChatWithPrompt,
+  toggleChatModal,
+  useAIChatPanel
+} from '@shared/state/ai-chat-panel'
 import { setObjectTabTitle } from '@shared/state/tab-workspace-bridge'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastInfo } from '@shared/state/toast'
+import { toastInfo, toastSuccess } from '@shared/state/toast'
 
-import { AddItemModal } from './AddItemModal'
-import { MatterAssistantWork } from './assistant/MatterAssistantWork'
+import { deckOwnsKey } from './assistant/deckRoot'
 import { MatterNeedsMe, type MatterNeedsMeHandle } from './assistant/MatterNeedsMe'
 import {
   useMatterAgentProfiles,
@@ -66,54 +68,49 @@ import {
   useStartMatterRun
 } from './hooks'
 import { MatterAgentConfigModal } from './MatterAgentConfigModal'
-import { MatterContextTab } from './MatterContextTab'
+import {
+  MatterContextScope,
+  MatterResourcesPanel,
+  MatterStakeholdersPanel
+} from './MatterContextPanels'
 import { MatterProgressLane } from './MatterProgressLane'
 import { MatterRunsPane } from './MatterRunsPane'
 import { MatterDetailSkeleton } from './MatterSkeleton'
 import { MatterTagManagerModal } from './MatterTagManagerModal'
-import { MatterTagChip } from './MatterTagMarker'
-import { MatterTagPicker } from './MatterTagPicker'
+import { MatterTagPickerPanel } from './MatterTagPicker'
 import { MatterUpdateReview } from './MatterUpdateReview'
 import { parseMatterSchedule } from './matterSchedule'
-import { isDialogEscape, isEnterKey } from './matterKeys'
 import { isMatterStaleError } from './matterMutation'
 import { matterDetailQueryOptions } from './matterDetailQuery'
 import { registerMatterIdentity } from './matterTabIdentity'
 import {
   listMatterTagsSafely,
   MATTER_TAGS_QUERY_KEY,
-  matterTagMap,
-  mergeMatterTagDefinitions,
-  resolveMatterTag
+  mergeMatterTagDefinitions
 } from './matterTags'
-import { MATTER_DETAIL_TAB_ICONS } from './matterVocab'
 import { resolveMatterCitationTarget } from './navigation'
 import { ResourceDrawer } from './ResourceDrawer'
 import { RunOverlay } from './RunOverlay'
 import type { MatterRunStepsEntry } from './steps/runSteps'
 import { useMatterRunSteps } from './steps/useMatterRunSteps'
-import { useMatterDetailShortcuts } from './useMatterShortcuts'
-import { useMatterWorkspace } from './matterWorkspaceStore'
+import { matterKeysYield, useMatterDetailShortcuts } from './useMatterShortcuts'
+import { MATTER_WIDE_QUERY } from './useMatterChatColumn'
+import { useMatterWorkspace, type MatterPanel } from './matterWorkspaceStore'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { SUGGESTION_HIDE_SCOPE, withoutRejectedSuggestions } from './suggestionReject'
-import {
-  AgentPill,
-  DueDateControl,
-  HealthMenu,
-  MatterLifecycleBanner,
-  MatterPrevNext,
-  MatterTypeEditor,
-  MatterWaitingBar,
-  PriorityMenu,
-  StatusMenu
-} from './detail/MatterDetailControls'
-import { GoalCard } from './detail/MatterGoalCard'
-import { ItemGroups } from './detail/MatterItemGroups'
+import { MatterBriefPanel } from './detail/MatterBriefPanel'
+import { MatterDeleteDialog } from './detail/MatterDeleteDialog'
+import { MatterLifecycleBanner, MatterPrevNext } from './detail/MatterDetailControls'
+import { MatterHeader, type MatterPanelEntry } from './detail/MatterHeader'
+import { MatterMoreMenu } from './detail/MatterMoreMenu'
+import { MatterRecentProgress } from './detail/MatterRecentProgress'
+import { MatterSidePanel } from './detail/MatterSidePanel'
+import { MatterTaskList } from './detail/MatterTaskList'
+import { isTaskKind } from './detail/matterTasks'
+import { focusTask } from './detail/taskFocus'
 import { PickerLoading } from './MatterRelationsSection'
 import { progressDraftKey, readMatterEditDraft } from './detail/matterEditDrafts'
-import { MatterTitleEditor } from './detail/MatterTitleEditor'
-import { StateCard } from './detail/MatterStateCard'
 import { useMatterDetailMutations } from './detail/useMatterDetailMutations'
 import type { MatterLifecycleReturnCause } from './useMatterLifecycle'
 import { waitingContextText } from './detail/waitingContext'
@@ -132,30 +129,11 @@ interface MatterDetailProps {
   onLifecycleUndone?(matterId: string, cause: MatterLifecycleReturnCause): void
   initialReviewId?: number | null
   onReviewOpened?(): void
+  /** 从别处跳到某条任务：展开它并滚到眼前。 */
+  initialItemId?: number | null
+  onItemOpened?(): void
   navigationMatterIds?: readonly string[]
   onNavigateMatter?(matterId: string): void
-}
-
-type DetailTab = 'state' | 'context' | 'timeline' | 'runs'
-
-function scrollItemIntoView(root: HTMLElement | null, itemId: number): void {
-  root?.querySelector(`[data-item="${itemId}"]`)?.scrollIntoView?.({ block: 'center' })
-}
-
-/** tab 条滑动 indicator 的测量（8px 内缩复刻原每按钮下划线的 `inset-x-2`，见渲染处注释）。
- *  `list.clientLeft` 扣掉容器边框 —— indicator 是 absolute(left:0) 挂在 border-box 内，
- *  rect 差值的参照系却是 border-box 外缘，不扣会整体右偏（同 EmailListHeader 的先例）。 */
-function measureTabIndicator(
-  list: HTMLElement,
-  activeEl: HTMLElement
-): { left: number; width: number } {
-  const listRect = list.getBoundingClientRect()
-  const activeRect = activeEl.getBoundingClientRect()
-  const INSET = 8
-  return {
-    left: activeRect.left - listRect.left - list.clientLeft + INSET,
-    width: Math.max(0, activeRect.width - INSET * 2)
-  }
 }
 
 export function MatterDetail({
@@ -166,6 +144,8 @@ export function MatterDetail({
   onLifecycleUndone,
   initialReviewId = null,
   onReviewOpened,
+  initialItemId = null,
+  onItemOpened,
   navigationMatterIds = [],
   onNavigateMatter
 }: MatterDetailProps): React.ReactElement {
@@ -174,9 +154,15 @@ export function MatterDetail({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const setActiveEmail = useActiveEmail((state) => state.setActive)
-  const [tab, setTab] = useState<DetailTab>('state')
-  const [addKind, setAddKind] = useState<MatterItemKind>('action')
-  const [addOpen, setAddOpen] = useState(false)
+  const panel = useMatterWorkspace((state) => state.panel)
+  const setPanel = useMatterWorkspace((state) => state.setPanel)
+  const openTask = useMatterWorkspace((state) => state.openTask)
+  const setOpenTask = useMatterWorkspace((state) => state.setOpenTask)
+  const wide = useMediaQuery(MATTER_WIDE_QUERY)
+  const chatVisible = useAIChatPanel((state) => state.visible)
+  // 大于 0 时「助手该知道什么」直接进编辑；每次从「写下目标」打开加 1，让面板重新挂载。
+  const [briefEdit, setBriefEdit] = useState(0)
+  const addInputRef = useRef<HTMLInputElement>(null)
   // 记录框里有没保存的进展时，回到这条事项要接着开着。
   const [progressComposerOpen, setProgressComposerOpen] = useState(
     () => readMatterEditDraft(progressDraftKey(matterId, 'new')) !== undefined
@@ -184,7 +170,6 @@ export function MatterDetail({
   const [statusOpen, setStatusOpen] = useState(false)
   const [waitingEditing, setWaitingEditing] = useState(false)
   const [tagManagerOpen, setTagManagerOpen] = useState(false)
-  const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   // 抽屉只记打开的是哪份资料，显示的是资料缓存里最新的那一行，写入后跟着变；缓存里找不到
   // 时才用打开时的那份。
@@ -197,23 +182,6 @@ export function MatterDetail({
   const reopenAgentConfig = useMatterWorkspace((state) => state.reopenAgentConfig)
   const closeAgentConfig = useMatterWorkspace((state) => state.closeAgentConfig)
   useEffect(() => () => closeAgentConfig(matterId), [closeAgentConfig, matterId])
-  // D7 —— tab 面板的进场（见下方渲染处的说明）。`deps:[tab]` 让每次切 tab 重跑一次。
-  const tabPanelAnim = useEnterAnimation<HTMLDivElement>({
-    // 用 opacity 不用 autoAlpha：后者先把面板设成 visibility:hidden，⌘K「记一笔」切过来时
-    // 输入框刚拿到的焦点会丢。
-    from: { opacity: 0, y: 4 },
-    duration: DUR.fast,
-    deps: [tab]
-  })
-  // 永久删除确认按模态档 fadeIn + popIn，内容只依赖 `matter`（关闭期间不会塌），进退场都做。
-  const { shouldRender: renderDeleteDialog, scopeRef: deleteDialogScopeRef } =
-    useExitAnimation<HTMLDivElement>(deleteOpen, {
-      card: '[data-anim-card]'
-    })
-  const { handleTab: handleDeleteTab } = useFocusTrap({
-    open: deleteOpen,
-    containerRef: deleteDialogScopeRef
-  })
   const { matterAgentEnabled } = useMatterFlags()
   const runsQuery = useMatterRuns(matterId, matterAgentEnabled)
   // 本事项的待审提案 = 工作台那份跨事项聚合缓存的切片，**不是**第二个请求
@@ -226,8 +194,8 @@ export function MatterDetail({
   // 逐行各拉一次 = 一屏行动项就是一屏请求。
   // query-pending-ok: 读取中各行只是先不画派发状态，到了再补上；这时误点派发会被服务端以「已有进行中的派发」拒绝
   const dispatchesQuery = useMatterItemDispatches(matterId, matterAgentEnabled)
-  // 「助手正在做」和任务行助手标记共用的步骤快照；实时更新由 SSE 直接写这份缓存。
-  // query-optional: 读不到就不显示「助手正在做」；行上的派发状态来自派发查询，不受影响
+  // 任务行上的步骤和助手头像共用的快照；实时更新由 SSE 直接写这份缓存。
+  // query-optional: 读不到就不显示步骤；行上的派发状态来自派发查询，不受影响
   const runStepsQuery = useMatterRunSteps(matterId, matterAgentEnabled)
   const runEntries = runStepsQuery.data ?? EMPTY_RUN_ENTRIES
   const runStepsByDispatch = useMemo(
@@ -272,10 +240,6 @@ export function MatterDetail({
   })
   const matter = detail.data?.matter
   const items = detail.data?.items ?? []
-  const itemTitles = useMemo(
-    () => new Map((detail.data?.items ?? []).map((item) => [item.id, item.title])),
-    [detail.data?.items]
-  )
   // curated 进展（task 08-25）与全量事件是**两份**数据：前者是「事情的发展脉络」，
   // 后者是操作日志。同一次 detail 请求取回，不各发一次。
   const progress = detail.data?.progress ?? []
@@ -318,12 +282,10 @@ export function MatterDetail({
   // 读失败和读到空是两回事：失败时上下文页说没加载出来，计数也不报 0。
   const resourcesFailed = resources.isError && resources.data === undefined
   const stakeholdersFailed = stakeholders.isError && stakeholders.data === undefined
-  const contextCountKnown = resources.data !== undefined && stakeholders.data !== undefined
   const tagItems = useMemo(
     () => mergeMatterTagDefinitions(tagsQuery.data?.items ?? [], matter?.tags ?? []),
     [matter?.tags, tagsQuery.data?.items]
   )
-  const tagsByName = useMemo(() => matterTagMap(tagItems), [tagItems])
   const runs = runsQuery.data?.items ?? []
   // 🔴 归档 / 回收站里的事项**不在**聚合端点的口径里（它只查活跃事项），但归档前留下的
   // 待审提案还挂在那儿，而清账入口只有详情页这一个（同 D11「agent flag 关掉仍可清账」）。
@@ -348,92 +310,6 @@ export function MatterDetail({
     (run) => run.lifecycle_state === 'queued' || run.lifecycle_state === 'running'
   )
   const overlayRun = runs.find((run) => run.id === overlayRunId)
-  const detailTabs = useMemo(
-    () =>
-      (
-        [
-          'state',
-          'context',
-          'timeline',
-          ...(matterAgentEnabled ? (['runs'] as const) : [])
-        ] as const
-      ).map((value) => ({
-        value,
-        count:
-          value === 'context'
-            ? contextCountKnown
-              ? resourceItems.length + stakeholderItems.length
-              : null
-            : value === 'runs'
-              ? runsQuery.data === undefined
-                ? null
-                : runs.length
-              : null,
-        // 设计 detail.jsx:653 —— 有未确认的 AI 建议资料时，上下文 tab 挂一个 6px `--c-ai` 圆点。
-        dot: value === 'context' && hasSuggestedResources,
-        failed: value === 'context' && (resourcesFailed || stakeholdersFailed)
-      })),
-    [
-      contextCountKnown,
-      hasSuggestedResources,
-      matterAgentEnabled,
-      resourceItems.length,
-      resourcesFailed,
-      runs.length,
-      runsQuery.data,
-      stakeholderItems.length,
-      stakeholdersFailed
-    ]
-  )
-  // 轮 5 dogfood 反馈② —— tab 条选中态改测量式滑动 indicator（同 EmailListHeader
-  // `.inbox-tab-indicator` 的 GSAP x/width 滑动技法，motion-gsap.md「已落地」清单已登记
-  // 这套手法）：共享的一条 `<span>` 量出目标 tab 的位置再 tween 过去，取代此前每个按钮
-  // 各自渲染一条静态下划线（切换时旧的直接消失、新的直接出现，结构上不可能有平移）。
-  // `fresh` 判据抄同一处的注释：不能用 ref 标志，React StrictMode 的模拟卸载会跑
-  // useGSAP cleanup（revert 掉 gsap.set 写的 inline transform）但保留 ref 值。
-  // 依赖含 detailTabs（计数 / AI 圆点出现会改变按钮宽度）与 i18n.language（译文换行宽）。
-  const tabListRef = useRef<HTMLDivElement | null>(null)
-  const tabIndicatorRef = useRef<HTMLSpanElement | null>(null)
-  // ResizeObserver 回调只在 mount 时订阅一次（`deps:[]`），闭包会拿到订阅那一刻的 `tab`；
-  // 之后每次 tab 切换都把最新值写进这个 ref，回调读 ref 而不是闭包变量（同 EmailListHeader
-  // 的 `valueRef` 先例）。
-  const tabRef = useRef(tab)
-  const tabsId = useId()
-  const reduceTabMotion = useReducedMotion()
-  useGSAP(
-    () => {
-      tabRef.current = tab
-      const list = tabListRef.current
-      const indicator = tabIndicatorRef.current
-      if (!list || !indicator) return
-      const activeEl = list.querySelector<HTMLElement>(`[data-tab="${tab}"]`)
-      if (!activeEl) return
-      const { left, width } = measureTabIndicator(list, activeEl)
-      const fresh = !indicator.style.transform
-      if (fresh || reduceTabMotion) {
-        gsap.set(indicator, { x: left, width, autoAlpha: 1 })
-        return
-      }
-      gsap.to(indicator, { x: left, width, autoAlpha: 1, duration: DUR.fast, overwrite: 'auto' })
-    },
-    { dependencies: [tab, detailTabs, reduceTabMotion, i18n.language], scope: tabListRef }
-  )
-  // 窗口尺寸变化会移动/改变按钮宽度（fluid 布局），需重量指示器。happy-dom 无
-  // ResizeObserver → guarded，测试只断言 DOM 存在，不断言几何。
-  useEffect(() => {
-    const list = tabListRef.current
-    if (!list || typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver(() => {
-      const indicator = tabIndicatorRef.current
-      const activeEl = list.querySelector<HTMLElement>(`[data-tab="${tabRef.current}"]`)
-      if (!indicator || !activeEl) return
-      const { left, width } = measureTabIndicator(list, activeEl)
-      gsap.set(indicator, { x: left, width, autoAlpha: 1 })
-    })
-    ro.observe(list)
-    return () => ro.disconnect()
-  }, [])
-
   // ── 08-27 标签工作区（Lane W）────────────────────────────────────────────
   // 🔴 placeholder 期间 detail.data 是**上一条**的（上方 query 头注释），一律以
   // public_id === matterId 收窄后再碰标签面。
@@ -445,42 +321,53 @@ export function MatterDetail({
     registerMatterIdentity(loadedMatter.id, loadedMatter.public_id)
     if (loadedMatter.title) setObjectTabTitle('matter', loadedMatter.id, loadedMatter.title)
   }, [loadedMatter])
+  const reduceMotion = useReducedMotion()
   // 每标签滚动位置：切走时存进标签，切回在详情数据就绪后恢复。
   const bodyScrollRef = useRef<HTMLDivElement | null>(null)
   const { onScroll: onBodyScroll } = useViewMemory('matter', loadedMatter?.id ?? null, {
     scrollRef: bodyScrollRef,
     ready: loadedMatter !== null
   })
-  // 牌面「打开」行动项的反问时要滚到那一行；那一行只在「状态」标签里，切过去之后才有。
-  const pendingRevealRef = useRef<number | null>(null)
+  const openItemId = openTask?.matterPublicId === matterId ? openTask.itemId : null
+  const openItem = (item: MatterItem | null): void =>
+    setOpenTask(item && { matterPublicId: matterId, itemId: item.id, title: item.title })
+  // 展开的任务被删掉，或在别处改了标题：对话里的标记跟着变。
+  const openRow = loadedMatter ? detail.data?.items?.find((item) => item.id === openItemId) : null
+  const openRowTitle = openRow?.deleted_at === null ? openRow.title : null
   useEffect(() => {
-    const itemId = pendingRevealRef.current
-    if (itemId === null || tab !== 'state') return
-    pendingRevealRef.current = null
-    scrollItemIntoView(bodyScrollRef.current, itemId)
-  }, [tab])
+    if (!loadedMatter || openItemId === null) return
+    if (openRowTitle === null) setOpenTask(null)
+    else useMatterWorkspace.getState().renameOpenTask(openRowTitle)
+  }, [loadedMatter, openItemId, openRowTitle, setOpenTask])
+  useEffect(() => () => useMatterWorkspace.getState().dropChatTask(), [])
+  // 要滚过去的任务可能在收起的「已完成」里，等它画出来再滚。
+  const focusTaskRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (focusTaskRef.current !== null && focusTask(focusTaskRef.current)) {
+      focusTaskRef.current = null
+    }
+  })
   // 切标签/换事项时正文一次淡入（EmailDetail B2 的 fromTo 先例：终点显式 =1，快速连切
   // 打断也收敛到不透明；reduced-motion 短路）。
   useGSAP(
     () => {
-      if (reduceTabMotion) return
+      if (reduceMotion) return
       const el = bodyScrollRef.current
       if (!el) return
       gsap.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: DUR.fast, overwrite: 'auto' })
     },
-    { dependencies: [matterId, reduceTabMotion], scope: bodyScrollRef }
+    { dependencies: [matterId, reduceMotion], scope: bodyScrollRef }
   )
   // 打开着的弹层和编辑面只属于原来那条事项：留到下一条上，里面的操作就写错了对象。
   // 要排在下面处理 initialReviewId 之前，否则会把随切换一起要求打开的提案关掉。
   const [openSurfacesFor, setOpenSurfacesFor] = useState(matterId)
   if (openSurfacesFor !== matterId) {
     setOpenSurfacesFor(matterId)
-    setAddOpen(false)
+    setBriefEdit(0)
     setProgressComposerOpen(readMatterEditDraft(progressDraftKey(matterId, 'new')) !== undefined)
     setStatusOpen(false)
     setWaitingEditing(false)
     setDeleteOpen(false)
-    setDeleteConfirmation('')
     setDrawerSnapshot(null)
     setReviewId(null)
     setOverlayRunId(null)
@@ -532,7 +419,7 @@ export function MatterDetail({
     toggleItem,
     busyItemIds,
     setItemProfile,
-    renameItem,
+    editItem,
     removeItem,
     permanentDelete,
     toggleResourcePin,
@@ -543,8 +430,6 @@ export function MatterDetail({
     matter,
     updates,
     reviewId,
-    deleteConfirmation,
-    setAddOpen,
     setDeleteOpen,
     setReviewId,
     setReviewError,
@@ -577,12 +462,21 @@ export function MatterDetail({
       .finally(() => setGoalCheckAdds((count) => count - 1))
   }
 
-  const openAddItem = (): void => {
-    setAddKind('action')
-    setAddOpen(true)
+  const openAddItem = (): void => addInputRef.current?.focus()
+  const openPanel = (next: MatterPanel | null): void => {
+    const previous = panel
+    setPanel(next)
+    setBriefEdit(0)
+    // 写了一半的进展留着，下次打开接着写。
+    if (readMatterEditDraft(progressDraftKey(matterId, 'new')) === undefined) {
+      setProgressComposerOpen(false)
+    }
+    if (next === null && previous !== null) {
+      document.querySelector<HTMLElement>(`[data-panel-entry="${previous}"]`)?.focus()
+    }
   }
   const openProgressComposer = (): void => {
-    setTab('timeline')
+    openPanel('progress')
     setProgressComposerOpen(true)
   }
   // updates 从新到旧，先审最早的一份。
@@ -600,10 +494,51 @@ export function MatterDetail({
     if (oldestUpdate) promoteProposal(oldestUpdate.id)
   }
   const openAgentConfig = (): void => useMatterWorkspace.setState({ agentConfigFor: matterId })
-  const closeDelete = (): void => {
-    setDeleteOpen(false)
-    setDeleteConfirmation('')
+
+  const revealItem = (itemId: number): void => {
+    const item = items.find((row) => row.id === itemId && row.deleted_at === null)
+    if (!item) {
+      toastInfo(t('matters.tasks.notFound'))
+    } else if (isTaskKind(item.kind)) {
+      focusTaskRef.current = itemId
+      openItem(item)
+    } else {
+      openPanel('progress')
+    }
   }
+  const requestedItemRef = useRef(revealItem)
+  useEffect(() => {
+    requestedItemRef.current = revealItem
+  })
+  const itemReady = initialItemId !== null && loadedMatter !== null
+  useEffect(() => {
+    if (!itemReady || initialItemId === null) return
+    requestedItemRef.current(initialItemId)
+    onItemOpened?.()
+  }, [initialItemId, itemReady, onItemOpened])
+
+  // Esc 一次退一层：输入框、菜单、弹窗先收它们自己，再收右侧面板，再收展开的任务。
+  const stepBack = (): boolean => {
+    if (panel !== null) openPanel(null)
+    else if (chatVisible && !wide) hideChatModal()
+    else if (openItemId !== null) openItem(null)
+    else return false
+    return true
+  }
+  const stepBackRef = useRef(stepBack)
+  useEffect(() => {
+    stepBackRef.current = stepBack
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      if (isEditableTarget(event.target) || matterKeysYield(event.target)) return
+      if (deckOwnsKey(event)) return
+      if (stepBackRef.current()) event.preventDefault()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   /** 发起一次无人值守跟进 run，产出待审提案。 */
   const startFollowUpRun = (onStarted?: () => void): void => {
@@ -790,11 +725,7 @@ export function MatterDetail({
     )
 
   /**
-   * 0813 dogfood #17b —— 详情头的「在对话中跟进」是**开一场对话**（owner：「类似邮件详情页的
-   * 创建事项，直接进入 AI Chat 浮窗，输入指令直接进行对话，也好有个记录」）。
-   *
-   * 唤出 dock 时带上这件事的身份 chip，并把一条跟进指令作为普通用户消息递进去 —— 与邮件工具栏
-   * 「AI 调研创建」同一条注入面，不新造第五条路径。
+   * 「在对话中跟进」把一条跟进指令作为普通用户消息递进右边的对话。
    *
    * 🔴 与它相邻的 `startFollowUpRun`（无人值守 headless run）**有意留着**：定时触发走它，失效
    * 提案上的「重新跑一轮」也走它 —— 那颗按钮要的正是一份**新提案**，换成对话就把审阅闭环断了。
@@ -829,7 +760,7 @@ export function MatterDetail({
     : null
   // 跟进 Agent 自 0811 起是内置的，profile 可为空 ⇒ `agent_enabled` 才是绑定与否的权威。
   const agentBound = matter.agent_enabled === true || matter.agent_enabled === 1
-  const agentPillLabel = agentBound
+  const followUpLabel = agentBound
     ? `${
         profiles.find((profile) => profile.id === matter.agent_profile_id)?.title ??
         t('matters.agentBinding.title')
@@ -840,103 +771,57 @@ export function MatterDetail({
       }`
     : t('matters.detail.agentUnbound')
 
-  const canDelete = deleteConfirmation === matter.public_id
-  const moreItems: PopmenuItem[] =
-    matter.deleted_at !== null
-      ? [
-          {
-            kind: 'action',
-            id: 'restore',
-            icon: <RotateCcw size={14} />,
-            label: t('matters.actions.restore'),
-            onSelect: () => transition.mutate('restore')
-          },
-          {
-            kind: 'action',
-            id: 'permanentDelete',
-            icon: <Trash2 size={14} />,
-            label: t('matters.actions.permanentDelete'),
-            tone: 'danger',
-            onSelect: () => setDeleteOpen(true)
-          }
-        ]
-      : [
-          ...(matterIsLive
-            ? [
-                {
-                  kind: 'action' as const,
-                  id: 'noteWaiting',
-                  icon: <Hourglass size={14} />,
-                  label: t('matters.detail.waitingAdd'),
-                  onSelect: () => setWaitingEditing(true)
-                }
-              ]
-            : []),
-          matter.archived_at === null
-            ? {
-                kind: 'action',
-                id: 'archive',
-                icon: <Archive size={14} />,
-                label: t('matters.actions.archive'),
-                shortcut: shortcutDisplay('mattersArchive'),
-                onSelect: () => transition.mutate('archive')
-              }
-            : {
-                kind: 'action',
-                id: 'reopen',
-                icon: <RotateCcw size={14} />,
-                label: t('matters.actions.restoreArchive'),
-                onSelect: () => transition.mutate('reopen')
-              },
-          {
-            kind: 'action',
-            id: 'trash',
-            icon: <Trash2 size={14} />,
-            label: t('matters.actions.trash'),
-            shortcut: shortcutDisplay('mattersTrash'),
-            tone: 'danger',
-            onSelect: () => transition.mutate('trash')
-          }
-        ]
-
-  const selectTab = (value: DetailTab): void => {
-    if (value === tab) return
-    setTab(value)
-    // 写了一半的进展不随切 tab 收起，切回来接着写。
-    if (readMatterEditDraft(progressDraftKey(matterId, 'new')) === undefined) {
-      setProgressComposerOpen(false)
+  const setStatus = (status: MatterStatus): void => {
+    changeStatus(status)
+    // 改成「等待中」却没写在等什么：直接把等待原因的输入框打开。
+    if (status === 'waiting' && waitingContextText(matter.waiting_context) === null) {
+      setWaitingEditing(true)
     }
   }
-  const revealItem = (itemId: number): void => {
-    if (tab === 'state') {
-      scrollItemIntoView(bodyScrollRef.current, itemId)
-      return
-    }
-    pendingRevealRef.current = itemId
-    selectTab('state')
-  }
-  const onTabKeyDown = (event: React.KeyboardEvent): void => {
-    const index = detailTabs.findIndex((entry) => entry.value === tab)
-    const last = detailTabs.length - 1
-    const target =
-      event.key === 'ArrowRight'
-        ? (index + 1) % detailTabs.length
-        : event.key === 'ArrowLeft'
-          ? (index + last) % detailTabs.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? last
-              : null
-    if (target === null) return
-    event.preventDefault()
-    const { value } = detailTabs[target]
-    selectTab(value)
-    tabListRef.current?.querySelector<HTMLElement>(`[data-tab="${value}"]`)?.focus()
-  }
+  const goalChecks = matter.goal_checks ?? []
+  const goalReached = goalChecks.length > 0 && goalChecks.every((check) => check.done)
+  const pinnedCount = resourceItems.filter((item) => item.link.pinned).length
+  const openItemCount = items.filter(
+    (item) => item.deleted_at === null && item.status !== 'done' && item.status !== 'canceled'
+  ).length
+  const progressCount =
+    progress.length +
+    items.filter((item) => item.deleted_at === null && !isTaskKind(item.kind)).length
+  const panelEntries: MatterPanelEntry[] = [
+    {
+      id: 'resources',
+      count: resources.data === undefined ? null : resourceItems.length,
+      suggested: hasSuggestedResources,
+      failed: resourcesFailed
+    },
+    {
+      id: 'stakeholders',
+      count: stakeholders.data === undefined ? null : stakeholderItems.length,
+      failed: stakeholdersFailed
+    },
+    { id: 'progress', count: progressCount },
+    { id: 'brief', count: null },
+    ...(matterAgentEnabled
+      ? [{ id: 'runs' as const, count: runsQuery.data === undefined ? null : runs.length }]
+      : [])
+  ]
+  const editTaskItem = (
+    item: MatterItem,
+    change: { title?: string; description?: string | null }
+  ): Promise<unknown> => editItem.mutateAsync({ item, change })
+  const loadFailure = (
+    query: typeof resources | typeof stakeholders,
+    failed: boolean
+  ): { error: unknown; retrying: boolean; retry(): void } | null =>
+    failed
+      ? { error: query.error, retrying: query.isFetching, retry: () => void query.refetch() }
+      : null
+  // 事项助手关掉时没有运行记录：面板停在那一块也不显示。
+  const shownPanel = panel === 'runs' && !matterAgentEnabled ? null : panel
+  const locale = i18n.language || 'zh-CN'
 
   return (
-    // `relative` is the containing block for the narrow-layout chat overlay below.
+    // relative：窄窗口里右侧面板浮在这一块上面。
     <div
       className={cn(
         'relative flex h-full min-w-0 bg-ink-0/35 transition-opacity duration-fast',
@@ -950,432 +835,244 @@ export function MatterDetail({
       aria-busy={detail.isPlaceholderData || undefined}
     >
       <article className="flex h-full min-w-0 flex-1 flex-col">
-        <header className="border-b border-ink-border px-5 py-4">
-          <div className="flex items-start gap-3">
-            {/* G-03：窄布局（≤880px 单列，V3-10 起断点跟随 MattersWorkspace 的
-                `WORKSPACE_STACKED_QUERY`，两处必须同数）下清单列被藏起，这个箭头是回列表的
-                唯一出口 —— 所以它必须有名字（图标按钮无 aria-label 对读屏 = 一个叫 "button"
-                的东西）。 */}
-            <HoverTip asChild text={t('matters.shell.backToList')}>
+        <div className="flex h-11 shrink-0 items-center gap-1 px-3">
+          {/* 窄布局（≤880px 单列，断点跟随 MattersWorkspace 的 `WORKSPACE_STACKED_QUERY`）下清单列
+              被藏起，这个箭头是回列表的唯一出口。 */}
+          <HoverTip asChild text={t('matters.shell.backToList')} side="bottom">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label={t('matters.shell.backToList')}
+              className="hidden size-8 place-items-center rounded-[var(--r-ctl)] text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 max-[880px]:grid"
+            >
+              <ArrowLeft size={16} />
+            </button>
+          </HoverTip>
+          {showNavigation ? (
+            <MatterPrevNext
+              current={navigationIndex + 1}
+              total={navigationTotal}
+              previousLabel={t('matters.detail.previousMatter')}
+              nextLabel={t('matters.detail.nextMatter')}
+              canPrevious={canNavigatePrevious}
+              canNext={canNavigateNext}
+              onPrevious={handlePreviousMatter}
+              onNext={handleNextMatter}
+            />
+          ) : null}
+          <span aria-hidden className="flex-1" />
+          {matter.status === 'done' ? (
+            <span className="px-2 text-meta text-ok">{t('matters.page.done')}</span>
+          ) : matterIsLive ? (
+            // 完成标志都做到了，这一步才是主按钮。
+            <Button
+              type="button"
+              size="sm"
+              variant={goalReached ? 'default' : 'ghost'}
+              pending={saving('status')}
+              onClick={() => setStatus('done')}
+            >
+              {t('matters.page.markDone')}
+            </Button>
+          ) : null}
+          {!chatVisible ? (
+            <HoverTip
+              asChild
+              text={t('matters.page.openChat')}
+              shortcut="openAiPanel"
+              side="bottom"
+            >
               <button
                 type="button"
-                onClick={onBack}
-                aria-label={t('matters.shell.backToList')}
-                className="mt-0.5 hidden rounded-[var(--r-ctl)] p-1.5 text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg max-[880px]:block"
+                onClick={toggleChatModal}
+                aria-label={t('matters.page.openChat')}
+                className="inline-flex size-8 items-center justify-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
-                <ArrowLeft size={16} />
+                <MessageSquareIcon size={16} />
               </button>
             </HoverTip>
-            {/* 按显示中的事项重新挂载：这里每个控件都有自己的编辑态，留着就会写进下一条事项。 */}
-            <div key={matter.public_id} className="min-w-0 flex-1">
-              {/* 设计 detail.jsx:110/123 的元信息行：`pub · 类型 · 创建于 <相对时间>`，
-                  分隔点是内容不是间距。创建时间设计写的是 fmtAgo（相对），不是绝对日期。 */}
-              <div className="flex flex-wrap items-center gap-1.5 text-meta text-ink-fg-2">
-                <span className="font-mono">{matter.public_id}</span>
-                <span aria-hidden className="text-ink-fg-3">
-                  ·
-                </span>
-                <MatterTypeEditor
-                  value={matter.matter_type}
-                  busy={saving('matter_type')}
-                  onChange={(matterType) => savePatch({ matter_type: matterType })}
-                />
-                <span aria-hidden className="text-ink-fg-3">
-                  ·
-                </span>
-                <span title={formatMatterDateTime(matter.created_at, i18n.language)}>
-                  {t('matters.detail.created', {
-                    date: formatMatterAgo(matter.created_at, now, i18n.language || 'zh-CN')
-                  })}
-                </span>
-              </div>
-              <div className="mt-1 flex min-h-8 items-center gap-1.5">
-                <MatterTitleEditor
-                  matterId={matter.public_id}
-                  title={matter.title}
-                  saving={saving('title')}
-                  onSave={(title, onSaved) => savePatch({ title }, onSaved)}
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <StatusMenu
-                  value={matter.status}
-                  open={statusOpen}
-                  onOpenChange={setStatusOpen}
-                  onChange={(status) => {
-                    changeStatus(status)
-                    // 改成「等待中」却没写在等什么：直接把等待条的输入框打开。
-                    if (
-                      status === 'waiting' &&
-                      waitingContextText(matter.waiting_context) === null
-                    ) {
-                      setWaitingEditing(true)
-                    }
-                  }}
-                />
-                <HealthMenu value={matter.health} onChange={(health) => setFields({ health })} />
-                <PriorityMenu
-                  value={matter.priority}
-                  onChange={(priority) => setFields({ priority })}
-                />
-                <DueDateControl
-                  value={matter.due_at}
-                  now={now}
-                  onChange={(due_at) =>
-                    setFields({ due_at }, (result) => {
-                      if (due_at === null) {
-                        pushUndoToast(t('matters.detail.dueCleared'), result, matterId)
-                      }
-                    })
+          ) : null}
+          <MatterMoreMenu
+            key={matter.public_id}
+            matter={matter}
+            now={now}
+            statusOpen={statusOpen}
+            onStatusOpenChange={setStatusOpen}
+            onStatus={setStatus}
+            onPriority={(priority) => setFields({ priority })}
+            onType={(matter_type) => savePatch({ matter_type })}
+            onDue={(due_at) =>
+              setFields({ due_at }, (result) => {
+                if (due_at === null) pushUndoToast(t('matters.detail.dueCleared'), result, matterId)
+              })
+            }
+            renderTags={(close) => (
+              <MatterTagPickerPanel
+                selectedTags={matter.tags}
+                tagDefinitions={tagItems}
+                onDone={close}
+                onChange={(tags) => setFields({ tags })}
+                // 名字进 matter.tags；选了非默认样式才写定义行（`upsert_tag_style` 服务端就是
+                // upsert，行不存在会建）。样式写失败不拦标签本身，仍可去管理器里补。
+                onCreate={(name, color, shape) => {
+                  setFields({ tags: [...matter.tags, name] })
+                  if (color !== MATTER_TAG_DEFAULT_COLOR || shape !== MATTER_TAG_DEFAULT_SHAPE) {
+                    api
+                      .setTagStyle(
+                        name,
+                        { color, shape },
+                        { reason: 'user_updated_matter_tag_style' }
+                      )
+                      .then(() =>
+                        queryClient.invalidateQueries({ queryKey: MATTER_TAGS_QUERY_KEY })
+                      )
+                      .catch((error: unknown) =>
+                        toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+                      )
                   }
-                />
-                {/* G-08 等待条（设计 detail.jsx:205-209）：waiting_context / 等待中干系人
-                    非空时的 warn 色一行，点击就地编辑或清除（DIRECT_PATCH_FIELDS 通道）。 */}
-                <MatterWaitingBar
-                  waitingContext={matter.waiting_context}
-                  stakeholders={stakeholderItems}
-                  saving={saving('waiting_context')}
-                  editing={waitingEditing}
-                  onEditingChange={setWaitingEditing}
-                  onSave={(waiting_context, onSaved) =>
-                    savePatch({ waiting_context }, (result) => {
-                      onSaved?.()
-                      if (waiting_context === null) {
-                        pushUndoToast(t('matters.detail.waitingCleared'), result, matterId)
-                      }
-                    })
-                  }
-                />
-              </div>
-              {/* 轮 3 #8 —— 跟进 pill **完全独立成行、自然左对齐**：轮 2 曾按设计
-                  detail.jsx:210 把它塞进上面那行右对齐（`ml-auto`），owner 打回
-                  「表现太奇怪了」——pill 的标签长（profile · 排程 · 下次运行），在
-                  flex-wrap 行里右浮会随换行跳位。设计源没有第二种版式，按 owner
-                  裁决独立成行（adjudication > 设计稿）。 */}
-              {/* 🔴 pill 必须是**按钮**（设计 detail.jsx:163 `onClick={ctx.onOpenAgent}`）：
-                  它此前是个纯 <span>，而唯一的跟进配置 UI 在 ≥1400px 才渲染的右栏里 ——
-                  窗口小一点就完全没有入口（0812 dogfood「无法切换跟进的方式」）。 */}
-              <div className="mt-2 flex items-center">
-                <AgentPill
-                  bound={agentBound}
-                  interactive={matterAgentEnabled}
-                  label={agentPillLabel}
-                  onOpen={openAgentConfig}
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                {matter.tags.map((tag) => (
-                  <MatterTagChip
-                    key={tag}
-                    tag={resolveMatterTag(tagsByName, tag)}
-                    onRemove={() =>
-                      setFields({ tags: matter.tags.filter((value) => value !== tag) })
-                    }
-                    removeLabel={t('matters.actions.removeTag', { tag })}
-                  />
-                ))}
-                <MatterTagPicker
-                  selectedTags={matter.tags}
-                  tagDefinitions={tagItems}
-                  onChange={(tags) => setFields({ tags })}
-                  // 轮 3 #2 —— 设计的创建流带 StylePicker：名字进 matter.tags；选了非默认
-                  // 样式才 upsert 定义行（`upsert_tag_style` 服务端就是 upsert，行不存在会建；
-                  // 默认样式跳过写 = 与旧「加名字即隐式建标签」路径逐字节同）。样式写失败
-                  // 不拦标签本身 —— 标签已在，样式仍可去管理器里补。
-                  onCreate={(name, color, shape) => {
-                    setFields({ tags: [...matter.tags, name] })
-                    if (color !== MATTER_TAG_DEFAULT_COLOR || shape !== MATTER_TAG_DEFAULT_SHAPE) {
-                      api
-                        .setTagStyle(
-                          name,
-                          { color, shape },
-                          { reason: 'user_updated_matter_tag_style' }
-                        )
-                        .then(() =>
-                          queryClient.invalidateQueries({ queryKey: MATTER_TAGS_QUERY_KEY })
-                        )
-                        .catch((error: unknown) =>
-                          toastMatterFailure(t('matters.toast.saveFailed'), error, t)
-                        )
-                    }
-                  }}
-                  onManage={() => setTagManagerOpen(true)}
-                />
-              </div>
-            </div>
-            {showNavigation ? (
-              <MatterPrevNext
-                current={navigationIndex + 1}
-                total={navigationTotal}
-                previousLabel={t('matters.detail.previousMatter')}
-                nextLabel={t('matters.detail.nextMatter')}
-                canPrevious={canNavigatePrevious}
-                canNext={canNavigateNext}
-                onPrevious={handlePreviousMatter}
-                onNext={handleNextMatter}
+                }}
+                onManage={() => setTagManagerOpen(true)}
               />
-            ) : null}
-            {matterAgentEnabled ? (
-              <HoverTip asChild text={t('matters.runs.runNowChatHint')}>
-                <button
-                  type="button"
-                  onClick={startFollowUpChat}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
-                >
-                  <Sparkles size={13} /> {t('matters.runs.runNow')}
-                </button>
-              </HoverTip>
-            ) : null}
-            <OverflowMenu items={moreItems} label={t('matters.detail.more')} width={192} />
-          </div>
-        </header>
-
-        {/* 设计 detail.jsx:641-657 —— 40px 高的下划线 tab 条（选中 = accent 前景 + 600 字重
-            + 底部 2px accent 下划线），不是 SegmentedControl 的胶囊轨。设计本身没画滑块，
-            下划线改共享 indicator 平移 + 按下轻缩，按 DESIGN.md §9.3 与本仓已有的
-            role=tab 同类控件（`ui/segmented.tsx` 的 `.seg button`，同样是 tablist 里的
-            测量式滑动 indicator + `active:scale-[0.96]`）推导（轮 5 dogfood 反馈②）。 */}
-        <div
-          ref={tabListRef}
-          role="tablist"
-          aria-label={t('matters.tabs.label')}
-          onKeyDown={onTabKeyDown}
-          className="relative flex h-10 shrink-0 items-center gap-0.5 border-b border-ink-border px-4"
-        >
-          <span
-            ref={tabIndicatorRef}
-            aria-hidden
-            className="invisible absolute -bottom-px left-0 h-0.5 rounded-full bg-coral/100"
+            )}
+            onWaiting={() => setWaitingEditing(true)}
+            assistant={
+              matterAgentEnabled
+                ? {
+                    rulesLabel: followUpLabel,
+                    running: Boolean(activeRun) || startRun.isPending,
+                    onFollowUpChat: startFollowUpChat,
+                    onRun: () => startFollowUpRun(),
+                    onRules: openAgentConfig
+                  }
+                : null
+            }
+            onLifecycle={(operation) => transition.mutate(operation)}
+            onPermanentDelete={() => setDeleteOpen(true)}
+            onCopyId={() => {
+              navigator.clipboard.writeText(matter.public_id).then(
+                () => toastSuccess(t('matters.more.idCopied', { id: matter.public_id })),
+                (error: unknown) => toastMatterFailure(t('matters.more.copyFailed'), error, t)
+              )
+            }}
           />
-          {detailTabs.map(({ value, count, dot, failed }) => {
-            const TabIcon = MATTER_DETAIL_TAB_ICONS[value]
-            const active = tab === value
-            return (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                id={`${tabsId}-${value}`}
-                aria-selected={active}
-                aria-controls={`${tabsId}-panel`}
-                tabIndex={active ? 0 : -1}
-                data-tab={value}
-                onClick={() => selectTab(value)}
-                className={cn(
-                  'relative inline-flex h-full items-center gap-1.5 px-3 text-body transition-colors duration-fast ease-standard',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-                  'active:scale-[0.96]',
-                  active ? 'font-semibold text-coral' : 'text-ink-fg-2 hover:text-ink-fg'
-                )}
-              >
-                <TabIcon size={13} />
-                {t(`matters.tabs.${value}`)}
-                {count !== null ? (
-                  <span className="font-mono text-micro tabular-nums text-ink-fg-3">{count}</span>
-                ) : null}
-                {dot ? (
-                  <span
-                    aria-label={t('matters.resource.suggested')}
-                    className="size-1.5 rounded-full bg-ai"
-                  />
-                ) : null}
-                {failed ? (
-                  <span
-                    role="img"
-                    aria-label={t('matters.context.loadIncomplete')}
-                    className="size-1.5 rounded-full bg-warn"
-                  />
-                ) : null}
-              </button>
-            )
-          })}
         </div>
 
         <div
           ref={bodyScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto p-5 scrollbar-thin"
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-thin"
           onScroll={(e) => onBodyScroll(e.currentTarget.scrollTop)}
         >
-          {/* 设计 detail.jsx:230-244 —— 归档 / 回收站的状态条，带就地出口。原先「恢复」与
-              「取消归档」只藏在「更多」菜单里，翻到一个已删除的事项时正文毫无提示。 */}
-          <MatterLifecycleBanner
-            matter={matter}
-            busy={transition.isPending}
-            now={now}
-            locale={i18n.language || 'zh-CN'}
-            onRestore={() => transition.mutate(matter.deleted_at !== null ? 'restore' : 'reopen')}
-          />
-          {/* 四类待办（提案、提醒、行动项的反问、审批）只在这里作答，任何标签下都看得到；
-              没有待办时整节不显示。按事项重建：换事项时窗口里的作答要交出去，不能被对齐取消。 */}
-          <MatterNeedsMe
-            key={matterId}
-            ref={needsMeRef}
-            matterId={matterId}
-            onOpenReview={setReviewId}
-            onRevealItem={revealItem}
-          />
-          {updatesFailed ? (
-            <QueryErrorState
-              className="mb-5"
-              title={t('matters.error.proposalsTitle')}
-              error={updatesSource.error}
-              retrying={updatesSource.isFetching}
-              onRetry={() => void updatesSource.refetch()}
+          <div className="mx-auto w-full max-w-[776px] px-10 pb-[72px] pt-1 max-[1180px]:px-7">
+            {/* 归档和废纸篓里的事项在正文里说清楚，并给出恢复。 */}
+            <MatterLifecycleBanner
+              matter={matter}
+              busy={transition.isPending}
+              now={now}
+              locale={locale}
+              onRestore={() => transition.mutate(matter.deleted_at !== null ? 'restore' : 'reopen')}
             />
-          ) : null}
-          {/* D7（0813 dogfood）—— tab 切换过渡。此前是硬替换：点一下整块内容当场换人，
-              读起来像跳帧。用 `useEnterAnimation`（进场半条，退场没有意义 —— 旧 tab 的数据
-              随 `tab` 一起消失，接退场要把四份数据全保活）+ `key={tab}` 保证每次切换都重新
-              挂载、动效从头播。位移只有 4px、只动 transform/opacity，不碰高度（§1 红线）；
-              reduced-motion 由 hook 内部短路。
-              key 也带上当前显示的事项：详情不随事项重新挂载，只按 tab 区分时，编辑中的卡片
-              会带着上一条事项的草稿留在新事项页上，点保存就写进新事项。用 matter.public_id
-              而不是 matterId：占位期间显示的仍是上一条，新数据到了才换。 */}
-          <div
-            key={`${matter.public_id}:${tab}`}
-            ref={tabPanelAnim}
-            id={`${tabsId}-panel`}
-            role="tabpanel"
-            aria-labelledby={`${tabsId}-${tab}`}
-          >
-            {tab === 'state' ? (
-              <div className="space-y-5">
-                {/* 设计 detail.jsx:663-667 —— 「背景与目标」独立成卡、排在「当前状态」之前
-                  （补充规格 §5.1）。这两张卡此前挤在同一张 StateCard 里，且顺序相反。 */}
-                <GoalCard
-                  matter={matter}
-                  saving={saving('background', 'goal')}
-                  goalCheckAdding={goalCheckAdds > 0}
-                  onProseSave={savePatch}
-                  onGoalChecksSave={addGoalCheck}
-                  onGoalCheckToggle={(goal_checks) => setFields({ goal_checks })}
-                  onGoalCheckDelete={(goal_checks) =>
-                    setFields({ goal_checks }, (result) =>
-                      pushUndoToast(t('matters.state.goalCheckDeleted'), result, matterId)
-                    )
+            <MatterHeader
+              key={`${matter.public_id}:header`}
+              matter={matter}
+              now={now}
+              stakeholders={stakeholderItems}
+              isSaving={saving}
+              goalCheckAdding={goalCheckAdds > 0}
+              waitingEditing={waitingEditing}
+              onWaitingEditingChange={setWaitingEditing}
+              onSave={savePatch}
+              onWaitingSave={(waiting_context, onSaved) =>
+                savePatch({ waiting_context }, (result) => {
+                  onSaved?.()
+                  if (waiting_context === null) {
+                    pushUndoToast(t('matters.detail.waitingCleared'), result, matterId)
                   }
-                  markingDone={saving('status')}
-                  onMarkDone={matter.status === 'done' ? undefined : () => changeStatus('done')}
-                />
-                <StateCard
-                  matter={matter}
-                  saving={saving('current_summary')}
-                  now={now}
-                  locale={i18n.language || 'zh-CN'}
-                  onSummarySave={(current_summary, onSaved) =>
-                    savePatch({ current_summary }, onSaved)
-                  }
-                  // flag 关时只留新鲜度指示。
-                  onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
-                  regenerating={Boolean(activeRun) || startRun.isPending}
-                />
-                <MatterAssistantWork
-                  entries={runEntries}
-                  itemTitles={itemTitles}
-                  onGoAnswer={promoteDispatch}
-                />
-                {/* 派发记录没读出来时不能当成「还没派发」：照常显示条目，但先说清楚。 */}
-                {dispatchesQuery.isError && dispatchesQuery.data === undefined ? (
-                  <QueryErrorState
-                    title={t('matters.error.dispatchesTitle')}
-                    error={dispatchesQuery.error}
-                    retrying={dispatchesQuery.isFetching}
-                    onRetry={() => void dispatchesQuery.refetch()}
-                  />
-                ) : null}
-                <ItemGroups
-                  items={items}
-                  stakeholders={stakeholderItems}
-                  resources={resourceItems}
-                  now={now}
-                  locale={i18n.language || 'zh-CN'}
-                  matterId={matterId}
-                  // 执行契约整块挂事项 Agent 闸：派发就是跑一轮 headless run，
-                  // agent 关着的时候画一个派发入口 = 派出去永远不动。
-                  dispatchEnabled={matterAgentEnabled}
-                  dispatches={dispatchesQuery.data ?? EMPTY_DISPATCHES}
-                  agentProfiles={profilesQuery.data ?? EMPTY_AGENT_PROFILES}
-                  onSetItemProfile={(item, profile) => setItemProfile.mutate({ item, profile })}
-                  onReviewUpdate={promoteProposal}
-                  onAnswerDispatch={promoteDispatch}
-                  runSteps={runStepsByDispatch}
-                  busyItemIds={busyItemIds}
-                  onToggle={toggleItem}
-                  onAdd={(kind) => {
-                    setAddKind(kind)
-                    setAddOpen(true)
-                  }}
-                  onRename={(item, title) => renameItem.mutateAsync({ item, title })}
-                  onDelete={(item) => removeItem.mutate(item)}
-                  onOpenResource={setDrawerSnapshot}
-                />
-              </div>
-            ) : tab === 'context' ? (
-              <MatterContextTab
-                matter={matter}
-                items={items}
-                resources={resourceItems}
-                stakeholders={stakeholderItems}
-                resourcesLoad={
-                  resourcesFailed
-                    ? {
-                        error: resources.error,
-                        retrying: resources.isFetching,
-                        retry: () => void resources.refetch()
-                      }
-                    : null
-                }
-                stakeholdersLoad={
-                  stakeholdersFailed
-                    ? {
-                        error: stakeholders.error,
-                        retrying: stakeholders.isFetching,
-                        retry: () => void stakeholders.refetch()
-                      }
-                    : null
-                }
-                onOpenResource={setDrawerSnapshot}
-                onTogglePin={(item) => toggleResourcePin.mutate(item)}
-                onChanged={() => void refresh()}
-              />
-            ) : tab === 'runs' && runsQuery.isError && runsQuery.data === undefined ? (
+                })
+              }
+              onGoalChecksAdd={addGoalCheck}
+              onGoalChecksToggle={(goal_checks) => setFields({ goal_checks })}
+              onGoalCheckRemove={(goal_checks) =>
+                setFields({ goal_checks }, (result) =>
+                  pushUndoToast(t('matters.state.goalCheckDeleted'), result, matterId)
+                )
+              }
+              onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
+              regenerating={Boolean(activeRun) || startRun.isPending}
+              panels={panelEntries}
+              activePanel={shownPanel}
+              onPanel={(next) => openPanel(next === panel ? null : next)}
+              onWriteGoal={() => {
+                openPanel('brief')
+                setBriefEdit((count) => count + 1)
+              }}
+            />
+            {/* 四类待办（提案、提醒、行动项的反问、审批）只在这里作答，没有待办时整节不显示。
+                按事项重建：换事项时窗口里的作答要交出去，不能被对齐取消。 */}
+            <MatterNeedsMe
+              key={matterId}
+              ref={needsMeRef}
+              matterId={matterId}
+              onOpenReview={setReviewId}
+              onRevealItem={revealItem}
+            />
+            {updatesFailed ? (
               <QueryErrorState
-                title={t('matters.runs.loadFailed')}
-                error={runsQuery.error}
-                retrying={runsQuery.isFetching}
-                onRetry={() => void runsQuery.refetch()}
+                className="mt-5"
+                title={t('matters.error.proposalsTitle')}
+                error={updatesSource.error}
+                retrying={updatesSource.isFetching}
+                onRetry={() => void updatesSource.refetch()}
               />
-            ) : tab === 'runs' && runsQuery.isPending ? (
-              <PickerLoading />
-            ) : tab === 'runs' ? (
-              <MatterRunsPane
-                runs={runs}
-                updates={updates}
-                onReview={promoteProposal}
-                onCancel={(runId) => cancelRun.mutate(runId)}
+            ) : null}
+            {/* 派发记录没读出来时不能当成「还没派发」：照常显示任务，但先说清楚。 */}
+            {dispatchesQuery.isError && dispatchesQuery.data === undefined ? (
+              <QueryErrorState
+                className="mt-5"
+                title={t('matters.error.dispatchesTitle')}
+                error={dispatchesQuery.error}
+                retrying={dispatchesQuery.isFetching}
+                onRetry={() => void dispatchesQuery.refetch()}
               />
-            ) : (
-              <MatterProgressLane
-                matterId={matterId}
-                matterVersion={matter.version}
-                entries={progress}
-                events={timeline}
-                locale={i18n.language || 'zh-CN'}
-                composerOpen={progressComposerOpen}
-                onComposerOpenChange={setProgressComposerOpen}
+            ) : null}
+            {/* 按显示中的事项重新挂载：编辑到一半的任务和输入框里的字不能带到下一条。 */}
+            <div key={`${matter.public_id}:tasks`} className="-mx-2.5 mt-1">
+              <MatterTaskList
+                matterId={matter.public_id}
+                items={items}
+                stakeholders={stakeholderItems}
+                resources={resourceItems}
+                dispatches={dispatchesQuery.data ?? EMPTY_DISPATCHES}
+                runSteps={runStepsByDispatch}
+                agentProfiles={profilesQuery.data ?? EMPTY_AGENT_PROFILES}
+                // 派发就是跑一轮 headless run，事项助手关着的时候画派发入口，派出去永远不动。
+                dispatchEnabled={matterAgentEnabled}
+                now={now}
+                locale={locale}
+                busyItemIds={busyItemIds}
+                openItemId={openItemId}
+                onOpenItem={openItem}
+                canAdd={matterIsLive}
+                addInputRef={addInputRef}
+                onAdd={(input) => addItem.mutateAsync(input)}
+                onToggle={toggleItem}
+                onEdit={editTaskItem}
+                onDelete={(item) => removeItem.mutate(item)}
+                onOpenResource={setDrawerSnapshot}
+                onSetItemProfile={(item, profile) => setItemProfile.mutate({ item, profile })}
+                onReviewUpdate={promoteProposal}
+                onAnswerDispatch={promoteDispatch}
               />
-            )}
+              <MatterRecentProgress
+                progress={progress}
+                items={items}
+                now={now}
+                locale={locale}
+                onAdd={matterIsLive ? openProgressComposer : undefined}
+                onOpenAll={() => openPanel('progress')}
+              />
+            </div>
           </div>
         </div>
-
-        <AddItemModal
-          key={`${addKind}-${addOpen ? 'open' : 'closed'}`}
-          open={addOpen}
-          initialKind={addKind}
-          busy={addItem.isPending}
-          onClose={() => setAddOpen(false)}
-          onAdd={(input) => addItem.mutate(input)}
-        />
 
         <MatterTagManagerModal
           open={tagManagerOpen}
@@ -1383,80 +1080,85 @@ export function MatterDetail({
           onOpenChange={setTagManagerOpen}
         />
 
-        {renderDeleteDialog ? (
-          <div
-            ref={deleteDialogScopeRef}
-            className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
-            role="presentation"
-            tabIndex={-1}
-            onKeyDown={(event) => {
-              if (isDialogEscape(event)) {
-                event.stopPropagation()
-                closeDelete()
-                return
-              }
-              handleDeleteTab(event)
-            }}
-          >
-            <div
-              data-anim-card
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="matter-delete-title"
-              aria-describedby="matter-delete-hint"
-              className="w-full max-w-md rounded-[var(--r-card)] border border-fail/30 bg-ink-1 p-5 shadow-md"
-            >
-              <h2 id="matter-delete-title" className="text-lead font-semibold text-fail">
-                {t('matters.delete.title')}
-              </h2>
-              <p id="matter-delete-hint" className="mt-2 text-body text-ink-fg-1">
-                {t('matters.delete.hint', { id: matter.public_id })}
-              </p>
-              <input
-                data-autofocus
-                value={deleteConfirmation}
-                onChange={(event) => setDeleteConfirmation(event.target.value)}
-                readOnly={permanentDelete.isPending}
-                onKeyDown={(event) => {
-                  if (
-                    isEnterKey(event) &&
-                    !event.repeat &&
-                    canDelete &&
-                    !permanentDelete.isPending
-                  ) {
-                    permanentDelete.mutate()
-                  }
-                }}
-                aria-labelledby="matter-delete-title"
-                aria-describedby="matter-delete-hint"
-                className="mt-4 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 font-mono text-body"
-              />
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={closeDelete}
-                  className="rounded-[var(--r-ctl)] px-3 py-2 text-body hover:bg-ink-3"
-                >
-                  {t('common.cancel')}
-                </button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={!canDelete}
-                  pending={permanentDelete.isPending}
-                  onClick={() => permanentDelete.mutate()}
-                  className="disabled:opacity-50"
-                >
-                  {t('matters.actions.permanentDelete')}
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : null}
+        <MatterDeleteDialog
+          open={deleteOpen}
+          publicId={matter.public_id}
+          pending={permanentDelete.isPending}
+          onClose={() => setDeleteOpen(false)}
+          onDelete={(confirmation) => permanentDelete.mutate(confirmation)}
+        />
       </article>
-      {/* 右侧上下文抽屉已移除（0812 dogfood D-D：与「上下文」tab 重复，且它 ≥1400px 才
-          渲染，把跟进配置藏在窗口宽度后面）。它独有的三样东西各自迁走：绑定卡 →
-          MatterAgentConfigModal；资料置顶钮 / 置顶分区 / 按 kind 取图标 → MatterContextTab。 */}
+      {shownPanel ? (
+        <MatterSidePanel
+          title={t(`matters.page.panels.${shownPanel}`)}
+          onClose={() => openPanel(null)}
+        >
+          {/* 编辑中的内容不能带到下一条事项。 */}
+          <div key={`${matter.public_id}:${shownPanel}:${briefEdit}`}>
+            {shownPanel === 'resources' ? (
+              <MatterResourcesPanel
+                matter={matter}
+                resources={resourceItems}
+                loadFailure={loadFailure(resources, resourcesFailed)}
+                onOpenResource={setDrawerSnapshot}
+                onTogglePin={(item) => toggleResourcePin.mutate(item)}
+                onChanged={() => void refresh()}
+              />
+            ) : shownPanel === 'stakeholders' ? (
+              <MatterStakeholdersPanel
+                matter={matter}
+                resources={resourceItems}
+                stakeholders={stakeholderItems}
+                loadFailure={loadFailure(stakeholders, stakeholdersFailed)}
+                onChanged={() => void refresh()}
+              />
+            ) : shownPanel === 'progress' ? (
+              <MatterProgressLane
+                matterId={matterId}
+                matterVersion={matter.version}
+                entries={progress}
+                items={items}
+                busyItemIds={busyItemIds}
+                events={timeline}
+                locale={locale}
+                composerOpen={progressComposerOpen}
+                onComposerOpenChange={setProgressComposerOpen}
+                onRenameItem={(item, title) => editTaskItem(item, { title })}
+                onDeleteItem={(item) => removeItem.mutate(item)}
+              />
+            ) : shownPanel === 'brief' ? (
+              <MatterBriefPanel
+                matter={matter}
+                saving={saving('background', 'goal')}
+                startEditing={briefEdit > 0}
+                onSave={savePatch}
+              >
+                <MatterContextScope
+                  openItems={openItemCount}
+                  stakeholderCount={stakeholdersFailed ? null : stakeholderItems.length}
+                  pinnedCount={resourcesFailed ? null : pinnedCount}
+                />
+              </MatterBriefPanel>
+            ) : runsQuery.isError && runsQuery.data === undefined ? (
+              <QueryErrorState
+                title={t('matters.runs.loadFailed')}
+                error={runsQuery.error}
+                retrying={runsQuery.isFetching}
+                onRetry={() => void runsQuery.refetch()}
+              />
+            ) : runsQuery.isPending ? (
+              <PickerLoading />
+            ) : (
+              <MatterRunsPane
+                runs={runs}
+                updates={updates}
+                onReview={promoteProposal}
+                onCancel={(runId) => cancelRun.mutate(runId)}
+              />
+            )}
+          </div>
+        </MatterSidePanel>
+      ) : null}
       {loadedMatter && agentConfigOpen ? (
         <MatterAgentConfigModal
           matter={loadedMatter}

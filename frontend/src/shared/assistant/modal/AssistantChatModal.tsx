@@ -71,7 +71,12 @@ import {
 /** Mount-once gate: the dock body (useGeneralChat + its session load) only mounts after the FIRST open,
  *  so a user who never opens it pays no IPC. After that it stays mounted (hidden via CSS when minimised)
  *  so the conversation + stream survive minimise/restore AND a floating↔sidebar mode switch. */
-export function AssistantChatModal(): React.JSX.Element | null {
+export function AssistantChatModal({
+  pinned
+}: {
+  /** 见 AssistantChatDock。 */
+  pinned?: 'column' | 'overlay'
+} = {}): React.JSX.Element | null {
   const visible = useAIChatPanel((s) => s.visible)
   const [mountedOnce, setMountedOnce] = useState(visible)
   useEffect(() => {
@@ -80,7 +85,12 @@ export function AssistantChatModal(): React.JSX.Element | null {
     if (visible) setMountedOnce(true)
   }, [visible])
   if (!mountedOnce) return null
-  return <AssistantChatModalInner />
+  return <AssistantChatModalInner pinned={pinned} />
+}
+
+/** 固定成一栏时给正文留够宽度：拖出来的宽度只在窗口放得下时生效。 */
+function pinnedWidth(preferred: number): string {
+  return `min(${preferred}px, max(${SIDEBAR_WIDTH_MIN}px, calc(100vw - var(--app-nav-w) - var(--app-second-w) - 560px)))`
 }
 
 const HEADER_BTN = cn(
@@ -88,7 +98,7 @@ const HEADER_BTN = cn(
   'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg'
 )
 
-function AssistantChatModalInner(): React.JSX.Element {
+function AssistantChatModalInner({ pinned }: { pinned?: 'column' | 'overlay' }): React.JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const mailApi = useMailApi()
@@ -119,7 +129,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   })()
   const [menuOpen, setMenuOpen] = useState(false)
   const modeButtonRef = useRef<HTMLButtonElement>(null)
-  const sidebar = mode === 'sidebar'
+  const sidebar = pinned !== undefined || mode === 'sidebar'
 
   // harness-chat lane A（07-15 owner 需求「切出回来原样呈现」）— 唤出（⌘J，最小化→展开）
   // **恢复上次活跃会话**，不再在 visible 上升沿强开新会话（旧行为把最小化→展开也当"新对话"，
@@ -353,7 +363,7 @@ function AssistantChatModalInner(): React.JSX.Element {
     clearMatterChat()
     clearTeamsChat()
     void navigate({ to: '/sessions' })
-    hideChatModal()
+    if (pinned === undefined) hideChatModal()
   }
   // 独立窗口只装邮件的对话：邮件锚定的那场，或者带着当前这封邮件的通用对话。事项对话不行，
   // 那边没有事项的上下文。
@@ -392,11 +402,16 @@ function AssistantChatModalInner(): React.JSX.Element {
   )
 
   const onNewSession = useCallback((): void => {
-    clearMatterChat()
-    clearTeamsChat()
+    const anchor = pinned === undefined ? null : getDockAnchor()
+    // 固定在事项页里的对话栏，新对话仍是关于这件事的。
+    if (anchor?.kind === 'matter') openDockForTab({ ...anchor, chatSessionId: undefined })
+    else {
+      clearMatterChat()
+      clearTeamsChat()
+    }
     retargetOwner()
     chatNewSession()
-  }, [clearMatterChat, clearTeamsChat, retargetOwner, chatNewSession])
+  }, [pinned, clearMatterChat, clearTeamsChat, retargetOwner, chatNewSession])
   useKeymapAction('chatNew', onNewSession, { enabled: visible, allowInEditable: true })
   const modeRow = (id: AssistantMode, label: string): PopmenuItem => ({
     kind: 'radio',
@@ -407,9 +422,13 @@ function AssistantChatModalInner(): React.JSX.Element {
     onSelect: () => setMode(id)
   })
   const modeItems: PopmenuItem[] = [
-    modeRow('floating', t('chat.modal.modeFloating')),
-    modeRow('sidebar', t('chat.modal.modeSidebar')),
-    { kind: 'separator', id: 'windows' },
+    ...(pinned === undefined
+      ? [
+          modeRow('floating', t('chat.modal.modeFloating')),
+          modeRow('sidebar', t('chat.modal.modeSidebar')),
+          { kind: 'separator' as const, id: 'windows' }
+        ]
+      : []),
     {
       kind: 'action',
       id: 'fullscreen',
@@ -489,21 +508,23 @@ function AssistantChatModalInner(): React.JSX.Element {
   const wrapperClass = !isShown
     ? 'hidden'
     : cn(
-        sidebar
-          ? // 侧边态：侧面板玻璃 glass-panel
-            'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)] glass-panel'
-          : cn(
-              // dogfood：bottom-8 对齐 FAB（bottom-8 right-5）—— 浮窗右下角锚点跟 FAB 一致，展开/收起视觉连续。
-              // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
-              // 模型 chip/发送），32rem 留出的余量配合 ModelPicker chip 的 min-w-0 收缩才够用。
-              'fixed bottom-8 right-5 z-40 flex h-[min(40rem,calc(100vh-7.5rem))] w-[min(32rem,calc(100vw-2.5rem))] flex-col',
-              // 浮窗态：用 glass-pop（浮层材质，与 popover/menu 同档；2026-08-05 起该配方是不透明
-              // 实色，不再自带 blur —— 见 index.css .glass-pop / DESIGN.md §18.1 C10），保留圆角。
-              // 投影由 `.glass-pop` 的 --pop-shadow 提供 —— authored 规则排在 `@tailwind utilities`
-              // 之后，同特异度源码序胜，原先并挂的 `shadow-[…]` 从来没生效过（死类，08-05 删）。
-              // 主题 v3 C8/批 4: 浮层档圆角 rounded-2xl(16) → --r-pop(14)，与其自述「popover/menu 同档」一致
-              'rounded-[var(--r-pop)] glass-pop electron-squircle'
-            ),
+        pinned === 'overlay'
+          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-1 shadow-lg'
+          : sidebar
+            ? // 侧边态：侧面板玻璃 glass-panel
+              'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)] glass-panel'
+            : cn(
+                // dogfood：bottom-8 对齐 FAB（bottom-8 right-5）—— 浮窗右下角锚点跟 FAB 一致，展开/收起视觉连续。
+                // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
+                // 模型 chip/发送），32rem 留出的余量配合 ModelPicker chip 的 min-w-0 收缩才够用。
+                'fixed bottom-8 right-5 z-40 flex h-[min(40rem,calc(100vh-7.5rem))] w-[min(32rem,calc(100vw-2.5rem))] flex-col',
+                // 浮窗态：用 glass-pop（浮层材质，与 popover/menu 同档；2026-08-05 起该配方是不透明
+                // 实色，不再自带 blur —— 见 index.css .glass-pop / DESIGN.md §18.1 C10），保留圆角。
+                // 投影由 `.glass-pop` 的 --pop-shadow 提供 —— authored 规则排在 `@tailwind utilities`
+                // 之后，同特异度源码序胜，原先并挂的 `shadow-[…]` 从来没生效过（死类，08-05 删）。
+                // 主题 v3 C8/批 4: 浮层档圆角 rounded-2xl(16) → --r-pop(14)，与其自述「popover/menu 同档」一致
+                'rounded-[var(--r-pop)] glass-pop electron-squircle'
+              ),
         closing && 'pointer-events-none'
       )
 
@@ -518,7 +539,12 @@ function AssistantChatModalInner(): React.JSX.Element {
           role="dialog"
           aria-label={t('chat.modal.title')}
           className={cn('overflow-hidden', wrapperClass)}
-          style={sidebar && isShown ? { width: sidebarWidth } : undefined}
+          style={
+            sidebar && isShown
+              ? { width: pinned ? pinnedWidth(sidebarWidth) : sidebarWidth }
+              : undefined
+          }
+          data-chat-dock
         >
           {/* sidebar 左缘可调宽手柄（仅 sidebar + 展开时）。细条 w-1，col-resize cursor，z-50 接 mousedown。 */}
           {sidebar && visible && (
@@ -559,7 +585,7 @@ function AssistantChatModalInner(): React.JSX.Element {
                 onViewArchived={() => {
                   requestArchivedSessions()
                   void navigate({ to: '/sessions' })
-                  hideChatModal()
+                  if (pinned === undefined) hideChatModal()
                 }}
               />
             </div>

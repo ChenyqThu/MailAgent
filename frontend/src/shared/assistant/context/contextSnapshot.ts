@@ -95,6 +95,8 @@ export interface ActiveMatterContext {
   currentSummary: string | null
   version: number
   summaryAcceptedAt: number | null
+  /** 界面上正展开着的那条任务。 */
+  focusedItem?: { id: number; title: string } | null
   items: Array<Record<string, unknown>>
   stakeholders: Array<Record<string, unknown>>
   resources: Array<{

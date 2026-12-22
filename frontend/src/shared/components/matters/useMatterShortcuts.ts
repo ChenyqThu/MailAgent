@@ -5,6 +5,7 @@ import { isEditableTarget, isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useComposeNewStore } from '@shared/state/compose-new'
 
 import { deckOwnsKey } from './assistant/deckRoot'
+import { moveTaskFocus } from './detail/taskFocus'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 
 // 不含 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着。焦点在它里面时由
@@ -59,8 +60,12 @@ export function useMatterShortcuts({
   onCreate,
   onSearch
 }: MatterShortcutOpts): void {
-  useKeymapShortcut('mattersNavDown', (event) => run(event, () => onNavigate(1)), { enabled })
-  useKeymapShortcut('mattersNavUp', (event) => run(event, () => onNavigate(-1)), { enabled })
+  // 焦点在任务列表里时在任务之间移动，否则换事项。
+  const move = (offset: -1 | 1) => (): void => {
+    if (!moveTaskFocus(offset)) onNavigate(offset)
+  }
+  useKeymapShortcut('mattersNavDown', (event) => run(event, move(1)), { enabled })
+  useKeymapShortcut('mattersNavUp', (event) => run(event, move(-1)), { enabled })
   useKeymapShortcut('mattersNew', (event) => run(event, onCreate), { enabled })
   useKeymapShortcut('mattersSearch', (event) => run(event, onSearch), { enabled })
 }

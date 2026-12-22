@@ -42,15 +42,10 @@ export function MatterRunsPane({
     )
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between text-meta text-ink-fg-3">
-        <span className="font-semibold uppercase tracking-wide">
-          {t('matters.runs.title', { defaultValue: '跟进运行' })}
-        </span>
-        <span>
-          {t('matters.runs.traceHint', { defaultValue: '无变化的运行不会产生更新，但仍然留痕' })}
-        </span>
-      </div>
-      <div className="divide-y divide-ink-border overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1">
+      <p className="mb-1 text-meta text-ink-fg-3">
+        {t('matters.runs.traceHint', { defaultValue: '无变化的运行不会产生更新，但仍然留痕' })}
+      </p>
+      <div className="divide-y divide-ink-border-soft">
         {runs.map((run) => {
           const update = updates.find(
             (item) => item.agent_run_id === run.id && item.review_status === 'pending'
@@ -83,7 +78,7 @@ export function MatterRunsPane({
                       ? t('matters.runs.running', { defaultValue: '读取与比对变化中' })
                       : statusLabel
           return (
-            <div key={run.id} className="flex items-center gap-3 px-4 py-3">
+            <div key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3">
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-1 ${metaCls} ${tone[run.lifecycle_state]}`}
               >
@@ -108,7 +103,7 @@ export function MatterRunsPane({
                       ? t('matters.runs.condition', { defaultValue: '条件' })
                       : t('matters.runs.schedule', { defaultValue: '定时' })}
               </span>
-              <span className="min-w-0 flex-1 truncate text-body">{description}</span>
+              <span className="min-w-40 flex-1 text-body">{description}</span>
               {telemetry ? (
                 <span className="font-mono text-meta text-ink-fg-3">{telemetry}</span>
               ) : null}
@@ -126,7 +121,8 @@ export function MatterRunsPane({
                 <button
                   type="button"
                   onClick={() => onCancel(run.id)}
-                  className="rounded p-1.5 text-ink-fg-2 hover:bg-ink-3"
+                  aria-label={t('matters.runs.cancelRun')}
+                  className="grid size-7 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                 >
                   <X size={14} />
                 </button>

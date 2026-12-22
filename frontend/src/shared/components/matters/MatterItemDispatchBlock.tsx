@@ -39,7 +39,6 @@ import { runErrorText } from '@shared/lib/runErrorText'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
 import { ItemOwnerChip } from './assistant/ItemOwnerChip'
-import { TaskRowMark } from './assistant/TaskRowMark'
 import { ItemDepsChip, ItemDepsReady } from './deps/ItemDepsChip'
 import { ItemDepsSection } from './deps/ItemDepsSection'
 import { NO_DEPS, allDepsDone, blockedSentence, blockersOf } from './deps/itemDepsModel'
@@ -47,7 +46,6 @@ import { useItemDeps } from './deps/useItemDeps'
 import { useItemDispatchAction } from './hooks'
 import { MATTER_EXEC_PROFILE_OPTIONS, isLiveDispatchState } from './matterDispatchVocab'
 import { MatterDispatchStateBadge } from './MatterDispatchStateBadge'
-import type { MatterRunStepsEntry } from './steps/runSteps'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { DISPATCH_CANCEL_SCOPE, useCancelDispatch } from './useCancelDispatch'
 
@@ -74,8 +72,7 @@ export function MatterItemDispatchBlock({
   busy,
   onProfileChange,
   onReview,
-  onAnswer,
-  runSteps
+  onAnswer
 }: {
   matterId: string
   item: MatterItem
@@ -91,8 +88,6 @@ export function MatterItemDispatchBlock({
   onReview(updateId: number): void
   /** 把这条派发的反问卡提到「需要我」最前 */
   onAnswer(dispatchId: number): void
-  /** 事项页的步骤快照，按派发编号索引 */
-  runSteps: ReadonlyMap<number, MatterRunStepsEntry>
 }): React.ReactElement {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -141,9 +136,6 @@ export function MatterItemDispatchBlock({
   // 执行历史里，等于让失败静默 —— 那正是这一批要终结的失效形态。`done` / `canceled`
   // 不喊（没有下一步动作），只留在历史里。
   const headline = live ?? (latest?.state === 'failed' ? latest : null)
-  // 刚跑完的一轮在快照里还在：标记要把「完成」演完再回到休息，所以没有徽标时也画
-  const runEntry = latest ? runSteps.get(latest.id) : undefined
-  const markDispatch = headline ?? (runEntry && latest ? latest : null)
   // 没选过档的行动项按「主动 / 谨慎」设置定档，和服务端派发时的取法一致。
   const settings = useQuery({
     queryKey: qk.assistant.settings(),
@@ -173,19 +165,11 @@ export function MatterItemDispatchBlock({
   )
 
   return (
-    <div data-testid="item-dispatch-block" data-item={item.id} className="mt-2">
+    <div data-testid="item-dispatch-block" data-item={item.id}>
       <div className="flex flex-wrap items-center gap-2">
         <ItemOwnerChip matterId={matterId} item={item} blockedHint={blockedHint} />
         <ItemDepsChip blockers={blockers} />
         {depsReady && <ItemDepsReady />}
-        {markDispatch !== null && (
-          <TaskRowMark
-            key={markDispatch.id}
-            dispatch={markDispatch}
-            entry={runEntry}
-            badged={headline !== null}
-          />
-        )}
         {headline !== null && <MatterDispatchStateBadge state={headline.state} />}
         {/* 失败原因当场说出来（不用展开历史）。 */}
         {headline !== null && headline.state === 'failed' && (

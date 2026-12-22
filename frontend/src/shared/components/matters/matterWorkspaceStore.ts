@@ -39,6 +39,15 @@ export type MatterCreateDefaults = Pick<MatterCreateInput, 'tags' | 'priority'> 
   title?: string
 }
 
+/** 事项页右侧可以打开的几块面板，同一时间只开一块。 */
+export type MatterPanel = 'resources' | 'stakeholders' | 'progress' | 'brief' | 'runs'
+
+export interface MatterTaskRef {
+  matterPublicId: string
+  itemId: number
+  title: string
+}
+
 export interface MatterWorkspaceState {
   tab: MatterTab
   query: MatterListQuery
@@ -58,6 +67,18 @@ export interface MatterWorkspaceState {
   collapsedGroups: ReadonlySet<string>
   /** 冷启动「记住上次选中 / 选第一条」是否已跑过 —— 提升到 store 后，重进事项页不再重挑一次。 */
   initialSelectionApplied: boolean
+  /** 事项页右侧打开着的面板。放在 store 里：对话栏要给它让位。 */
+  panel: MatterPanel | null
+  setPanel(panel: MatterPanel | null): void
+  /** 展开着的任务，同时只有一条。 */
+  openTask: MatterTaskRef | null
+  /** 展开或收起一条任务，对话输入框里的标记跟着换。 */
+  setOpenTask(task: MatterTaskRef | null): void
+  /** 展开着的任务改了标题：对话里还带着它的话一起改。 */
+  renameOpenTask(title: string): void
+  /** 对话里正带着的任务。从输入框里去掉标记不会收起左边的任务。 */
+  chatTask: MatterTaskRef | null
+  dropChatTask(): void
   setTab(tab: MatterTab): void
   setQuery(query: MatterListQuery): void
   setSearch(search: string): void
@@ -120,6 +141,9 @@ function initialState(): Pick<
   | 'collapsedGroups'
   | 'initialSelectionApplied'
   | 'filterMenuRequest'
+  | 'panel'
+  | 'openTask'
+  | 'chatTask'
 > {
   return {
     // V3-01 —— 默认落看板（≙ 旧默认 view 'focus'）；有有效的「记住上次选中」记录时，
@@ -134,7 +158,10 @@ function initialState(): Pick<
     agentConfigFor: null,
     collapsedGroups: EMPTY_COLLAPSED,
     initialSelectionApplied: false,
-    filterMenuRequest: 0
+    filterMenuRequest: 0,
+    panel: null,
+    openTask: null,
+    chatTask: null
   }
 }
 
@@ -156,6 +183,15 @@ function forwardMatterSelectToTab(
 export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
   ...initialState(),
   setTab: (tab) => set({ tab }),
+  setPanel: (panel) => set({ panel }),
+  setOpenTask: (task) => set({ openTask: task, chatTask: task }),
+  renameOpenTask: (title) =>
+    set(({ openTask, chatTask }) =>
+      openTask === null || openTask.title === title
+        ? {}
+        : { openTask: { ...openTask, title }, chatTask: chatTask && { ...chatTask, title } }
+    ),
+  dropChatTask: () => set({ chatTask: null }),
   setQuery: (query) =>
     set((state) => {
       const { group, sort, dir } = query

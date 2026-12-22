@@ -1143,7 +1143,8 @@
         "title": "Context gap · this matter has no linked resources yet",
         "ask": "Ask the agent",
         "prompt": "Find emails and documents related to this matter, and link the ones that are genuinely relevant."
-      }
+      },
+      "removeTask": "Remove this task"
     },
     "runs": {
       "title": "Follow-up runs",
@@ -1176,7 +1177,8 @@
         "warn": "Partially degraded",
         "fail": "Failed",
         "canceled": "Canceled"
-      }
+      },
+      "cancelRun": "Cancel this run"
     },
     "runOverlay": {
       "runningTitle": "Follow-up running",
@@ -1627,6 +1629,75 @@
         "nextWeek": "Next week",
         "thisMonth": "This month"
       }
+    },
+    "page": {
+      "markDone": "Mark as done",
+      "done": "Done",
+      "openChat": "Open chat",
+      "goalAdd": "Write the goal",
+      "due": "Due {date}",
+      "checks": "Done criteria {done}/{total}",
+      "stateAdd": "Write a line on where this stands",
+      "panels": {
+        "label": "Matter details",
+        "resources": "Resources",
+        "stakeholders": "Stakeholders",
+        "progress": "Progress",
+        "brief": "What the assistant should know",
+        "runs": "Runs"
+      },
+      "panelClose": "Close {name}",
+      "suggested": "Suggested resources to confirm",
+      "checksAdd": "Add done criteria"
+    },
+    "tasks": {
+      "label": "Tasks",
+      "groups": {
+        "mine": "Needs me",
+        "agent": "Assistant is on it",
+        "next": "Up next",
+        "others": "Waiting on others",
+        "done": "Done"
+      },
+      "empty": "No tasks yet. Write the first thing to do and press Enter.",
+      "add": "Add a task",
+      "addBlocker": "Note a blocker",
+      "addQuestion": "Note an open question",
+      "addKind": "Choose a type",
+      "completed": "Completed “{title}”",
+      "assistantDone": "Done by the assistant",
+      "undo": "Undo",
+      "undoLabel": "Undo completing “{title}”",
+      "who": {
+        "mine": "Yours",
+        "agent": "With the assistant",
+        "agentBusy": "Assistant is working on it",
+        "me": "Me"
+      },
+      "descriptionAdd": "Add a note",
+      "descriptionEdit": "Edit note",
+      "notFound": "That task is no longer in this matter",
+      "check": "Done: {title}"
+    },
+    "recent": {
+      "title": "Recent progress",
+      "all": "All progress",
+      "empty": "No progress yet. Log what changes here."
+    },
+    "more": {
+      "copyId": "Copy ID",
+      "idCopied": "Copied {id}",
+      "type": "Type",
+      "tags": "Tags",
+      "due": "Due date",
+      "noDue": "Not set",
+      "status": "Status",
+      "priority": "Priority",
+      "runNow": "Run a follow-up round",
+      "rules": "Follow-up rules",
+      "typeNew": "New type…",
+      "tagsNone": "None",
+      "copyFailed": "Couldn’t copy the ID"
     }
   }
 }

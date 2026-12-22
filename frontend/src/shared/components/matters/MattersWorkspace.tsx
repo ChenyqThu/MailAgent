@@ -127,6 +127,8 @@ export function MattersWorkspace(): React.ReactElement | null {
     setDialog(requestedDialog)
     return () => setDialog(null)
   }, [requestedDialog, setDialog])
+  const [itemTarget, setItemTarget] = useState<{ matterId: string; itemId: number } | null>(null)
+  const clearItemTarget = useCallback(() => setItemTarget(null), [])
   const [reviewTarget, setReviewTarget] = useState<{ matterId: string; updateId: number } | null>(
     null
   )
@@ -612,10 +614,12 @@ export function MattersWorkspace(): React.ReactElement | null {
       markInitialSelectionApplied()
       showMatter(matter)
       // 「今天」页牌面的「去事项页逐项看」：事项打开后接着打开这份提案的审阅弹窗
-      const { reviewUpdateId } = useMatterNavigation.getState()
+      const { reviewUpdateId, itemId } = useMatterNavigation.getState()
       if (reviewUpdateId !== null) {
         setReviewTarget({ matterId: matter.public_id, updateId: reviewUpdateId })
       }
+      // 任务要等详情读出来才能展开，和提案一样交给 MatterDetail。
+      if (itemId !== null) setItemTarget({ matterId: matter.public_id, itemId })
       clearNavigationTarget()
     }
     const loaded = liveMatters.find((matter) => matter.public_id === navigationTarget)
@@ -857,6 +861,8 @@ export function MattersWorkspace(): React.ReactElement | null {
                 reviewTarget && reviewTarget.matterId === selectedId ? reviewTarget.updateId : null
               }
               onReviewOpened={() => setReviewTarget(null)}
+              initialItemId={itemTarget?.matterId === selectedId ? itemTarget.itemId : null}
+              onItemOpened={clearItemTarget}
             />
           ) : scopePending ? (
             // 冷启动还没有行 ⇒ 也还没有选中项，这时候的「未选中事项」是误导（用户什么都
