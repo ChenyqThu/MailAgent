@@ -16,12 +16,18 @@ import { toastMatterFailure } from './matterWriteErrorText'
 /** 还在撤销窗口里的取消，id = 派发 id。显示这次派发的地方据此画「正在取消」。 */
 export const DISPATCH_CANCEL_SCOPE = 'matter-dispatch-cancel'
 
-export function useCancelDispatch(): (matterId: string, dispatchId: number, title: string) => void {
+export function useCancelDispatch(): (
+  matterId: string,
+  dispatchId: number,
+  title: string,
+  /** 真的停下之后接着做的事；失败时由它自己提示 */
+  onCanceled?: () => Promise<unknown>
+) => void {
   const { t } = useTranslation()
   const api = useMattersApi()
   const client = useQueryClient()
   return useCallback(
-    (matterId, dispatchId, title) => {
+    (matterId, dispatchId, title, onCanceled) => {
       deferCommit({
         title: t('matters.dispatch.canceled', { title }),
         detail: t('matters.dispatch.canceledDetail'),
@@ -29,6 +35,7 @@ export function useCancelDispatch(): (matterId: string, dispatchId: number, titl
         commit: async () => {
           try {
             await api.cancelItemDispatch(matterId, dispatchId)
+            await onCanceled?.().catch(() => undefined)
           } catch (error) {
             // 窗口里派发已经自己结束（做完、失败或交了提案），服务端按状态拒绝：这次取消作罢。
             if (asWriteError(error).code !== 'E_INVALID_STATE') throw error

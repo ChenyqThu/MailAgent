@@ -38,7 +38,7 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
-import { matchesKeymap, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { matchesKeymap } from '@shared/hooks/useKeymapShortcut'
 import { DECK_TIMING_DEFAULTS } from '@shared/lib/motion-tokens'
 
 import { DecisionCardView, type DecisionCardViewProps } from './DecisionCardView'
@@ -69,6 +69,7 @@ import type {
   DragRelease
 } from './types'
 import { UndoTray } from './UndoBar'
+import { useDeckKeys } from './useDeckKeys'
 import { useDeckEvents, useDeckState } from './useDeckStore'
 
 // ── 键盘 ──────────────────────────────────────────────────────────────────
@@ -94,106 +95,6 @@ function footerActionKey(role: DecisionOptionRole): string {
     default:
       return 'decisions.deck.footer.actionAnswer'
   }
-}
-
-/** 按住不放的自动重复不算：消费掉，不往下传 */
-function swallowRepeat(evt: KeyboardEvent): boolean {
-  if (!evt.repeat) return false
-  evt.preventDefault()
-  return true
-}
-
-/** 牌堆处理了这个键：拦下浏览器的默认输入，否则 E、数字键让输入框拿到焦点后字符会跟着进去 */
-function handled(evt: KeyboardEvent): true {
-  evt.preventDefault()
-  return true
-}
-
-function isEmptyDeck(store: DecisionDeckStore): boolean {
-  return store.getState().queue.length === 0
-}
-
-function useDeckKeys(
-  store: DecisionDeckStore,
-  enabled: boolean,
-  root: React.RefObject<HTMLElement | null>
-): void {
-  const opts = { enabled, root }
-  // 牌堆里没有卡时，J、K、数字、Enter、E、S 让给页面（「今天」页的列表键）：不拦默认动作，
-  // 返回未处理。Z 和 Esc 不在此列：空牌堆上仍能撤回刚才的放一边或作答
-  const onNext = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.next({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onPrev = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.prev({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onPick = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.pickIndex(Number(evt.key), { via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onPrimary = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (swallowRepeat(evt)) return true
-      // 焦点在按钮上时 Enter 就是点这个按钮，走和鼠标相同的路径，不再另外触发一次
-      if (evt.target instanceof Element && evt.target.closest('button, a')) return false
-      store.primary({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onEdit = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.edit()
-      return handled(evt)
-    },
-    [store]
-  )
-  const onAside = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.setAside({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onUndo = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (!swallowRepeat(evt)) store.undo({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onEscape = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (!swallowRepeat(evt)) store.escape()
-      return handled(evt)
-    },
-    [store]
-  )
-  useKeymapShortcut('decisionsNext', onNext, opts)
-  useKeymapShortcut('decisionsPrev', onPrev, opts)
-  useKeymapShortcut('decisionsPick', onPick, opts)
-  useKeymapShortcut('decisionsPrimary', onPrimary, opts)
-  useKeymapShortcut('decisionsEdit', onEdit, opts)
-  useKeymapShortcut('decisionsAside', onAside, opts)
-  useKeymapShortcut('decisionsUndo', onUndo, opts)
-  useKeymapShortcut('decisionsEscape', onEscape, opts)
 }
 
 // ── 动画登记：settle() 让在跑的动画直接到终态 ─────────────────────────────

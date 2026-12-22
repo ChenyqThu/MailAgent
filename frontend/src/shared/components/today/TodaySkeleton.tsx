@@ -65,7 +65,7 @@ export function TodayListSkeleton(): React.ReactElement {
                 className={cn(
                   'flex items-start gap-2.5 px-3 py-2.5',
                   groupIndex === 0
-                    ? 'mb-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-fg/[0.035]'
+                    ? 'mb-1.5 rounded-[var(--r-ctl)] border border-transparent bg-[var(--surface-card)]'
                     : 'border-b border-[var(--hairline)] last:border-b-0'
                 )}
               >

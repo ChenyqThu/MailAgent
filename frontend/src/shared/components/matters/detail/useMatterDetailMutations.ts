@@ -7,6 +7,7 @@ import type {
   MatterItem,
   MatterItemCreateInput,
   MatterItemExecProfile,
+  MatterItemPatchInput,
   MatterMutationResult,
   MatterPatchInput,
   MatterResourceListItem,
@@ -50,8 +51,6 @@ export interface UseMatterDetailMutationsArgs {
   matter: Matter | undefined
   updates: readonly MatterUpdateSummary[]
   reviewId: number | null
-  deleteConfirmation: string
-  setAddOpen(open: boolean): void
   setDeleteOpen(open: boolean): void
   setReviewId(id: number | null): void
   setReviewError(error: string | null): void
@@ -81,7 +80,7 @@ export interface MatterDetailMutations {
   /** 改状态、健康度、优先级、标签、截止时间、完成标志。界面立即变，失败回滚；`onSaved`
    *  在写入成功后调用（用来出撤销提示）。 */
   setFields(input: MatterQuickFields, onSaved?: (result: MatterMutationResult) => void): void
-  /** 勾选 / 取消勾选行动项。界面立即变，失败回滚。 */
+  /** 勾选 / 取消勾选行动项。界面立即变，失败回滚；勾完成后给撤销。 */
   toggleItem(item: MatterItem): void
   /** 正在写入的条目，只锁这几行。 */
   busyItemIds: ReadonlySet<number>
@@ -90,16 +89,17 @@ export interface MatterDetailMutations {
     Error,
     { item: MatterItem; profile: MatterItemExecProfile }
   >
-  renameItem: UseMutationResult<
+  /** 改条目的标题或说明。 */
+  editItem: UseMutationResult<
     Awaited<ReturnType<MattersApi['patchItem']>>,
     Error,
-    { item: MatterItem; title: string }
+    { item: MatterItem; change: Pick<MatterItemPatchInput, 'title' | 'description'> }
   >
   removeItem: UseMutationResult<Awaited<ReturnType<MattersApi['deleteItem']>>, Error, MatterItem>
   permanentDelete: UseMutationResult<
     Awaited<ReturnType<MattersApi['permanentDelete']>>,
     Error,
-    void
+    string
   >
   toggleResourcePin: UseMutationResult<
     Awaited<ReturnType<MattersApi['patchResource']>>,
@@ -108,7 +108,8 @@ export interface MatterDetailMutations {
   >
   cancelRun: UseMutationResult<Awaited<ReturnType<MattersApi['cancelRun']>>, Error, number>
   reviewMutation: UseMutationResult<
-    Awaited<ReturnType<MattersApi['acceptUpdate']>> | Awaited<ReturnType<MattersApi['rejectUpdate']>>,
+    | Awaited<ReturnType<MattersApi['acceptUpdate']>>
+    | Awaited<ReturnType<MattersApi['rejectUpdate']>>,
     Error,
     { kind: 'accept'; payload: ReviewAcceptPayload } | { kind: 'reject'; payload: string }
   >
@@ -119,8 +120,6 @@ export function useMatterDetailMutations({
   matter: shownMatter,
   updates,
   reviewId,
-  deleteConfirmation,
-  setAddOpen,
   setDeleteOpen,
   setReviewId,
   setReviewError,
@@ -190,10 +189,7 @@ export function useMatterDetailMutations({
     matterId,
     mutationFn: (input: MatterItemCreateInput) =>
       write((expectedVersion) => api.createItem(matterId, input, { expectedVersion })),
-    onSuccess: async () => {
-      setAddOpen(false)
-      await refresh()
-    },
+    onSuccess: () => void refresh(),
     onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
@@ -256,7 +252,10 @@ export function useMatterDetailMutations({
         ...current,
         items: current.items?.map((item) => (item.id === itemId ? { ...item, ...fields } : item))
       })),
-    onSuccess: (_result, variables) => void refreshMatter(queryClient, variables.matterId),
+    onSuccess: (result, variables) => {
+      void refreshMatter(queryClient, variables.matterId)
+      variables.onSaved?.(result)
+    },
     onError: (_error, variables) => void refreshMatter(queryClient, variables.matterId)
   })
 
@@ -279,7 +278,11 @@ export function useMatterDetailMutations({
         itemId: item.id,
         status: done ? 'done' : 'open',
         completed_at: done ? Date.now() : null
-      }
+      },
+      onSaved: done
+        ? (result) =>
+            pushUndoToast(t('matters.tasks.completed', { title: item.title }), result, matterId)
+        : undefined
     })
   }
 
@@ -303,12 +306,17 @@ export function useMatterDetailMutations({
     onError: () => void refresh()
   })
 
-  // G-11 —— 行内改标题 / 删除条目。与勾选完成同一条用户直接操作路径（patchItem/deleteItem +
+  // G-11 —— 行内改标题、改说明、删除条目。与勾选完成同一条用户直接操作路径（patchItem/deleteItem +
   // 乐观锁），不是 Agent 提案；删除是软删（后端留 restoreItem 反向通道），不弹二次确认。
-  const renameItem = useMatterMutation({
+  const editItem = useMatterMutation({
     matterId,
-    mutationFn: ({ item, title }: { item: MatterItem; title: string }) =>
-      write((expectedVersion) => api.patchItem(matterId, item.id, { title }, { expectedVersion })),
+    mutationFn: ({
+      item,
+      change
+    }: {
+      item: MatterItem
+      change: Pick<MatterItemPatchInput, 'title' | 'description'>
+    }) => write((expectedVersion) => api.patchItem(matterId, item.id, change, { expectedVersion })),
     onSuccess: () => void refresh(),
     onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
@@ -330,9 +338,9 @@ export function useMatterDetailMutations({
 
   const permanentDelete = useMatterMutation({
     matterId,
-    mutationFn: async () => {
+    mutationFn: async (confirmation: string) => {
       if (!matter) throw new Error('Matter is not loaded')
-      return api.permanentDelete(matterId, deleteConfirmation, {
+      return api.permanentDelete(matterId, confirmation, {
         expectedVersion: matter.version,
         reason: 'user_confirmed_permanent_delete'
       })
@@ -447,7 +455,7 @@ export function useMatterDetailMutations({
   })
 
   const busyItemIds = new Set<number>()
-  if (renameItem.isPending) busyItemIds.add(renameItem.variables.item.id)
+  if (editItem.isPending) busyItemIds.add(editItem.variables.item.id)
   if (removeItem.isPending) busyItemIds.add(removeItem.variables.id)
   if (updateItem.isPending) busyItemIds.add(updateItem.variables.change.itemId)
 
@@ -461,7 +469,7 @@ export function useMatterDetailMutations({
     toggleItem,
     busyItemIds,
     setItemProfile,
-    renameItem,
+    editItem,
     removeItem,
     permanentDelete,
     toggleResourcePin,

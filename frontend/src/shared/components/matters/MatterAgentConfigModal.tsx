@@ -372,9 +372,9 @@ export function MatterAgentConfigModal({
         inert={globalAgentOpen || undefined}
         /* 高度钳在视口内、内容区滚动 —— 触发编辑器展开后内容会长，外层 place-items-center
            会把 footer 顶出视口（同 MatterCreateDialog 的实测坑）。 */
-        className="flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-raised"
+        className="flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-ink-border px-5 py-4">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--hairline)] px-5 py-4">
           <div className="min-w-0">
             <h2
               id="matter-agent-config-title"
@@ -478,7 +478,7 @@ export function MatterAgentConfigModal({
             <CollapsibleRegion
               expanded={advancedOpen}
               id="matter-agent-advanced"
-              bodyClassName="mt-2 rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-fg/[0.02] p-3"
+              bodyClassName="mt-2 rounded-[var(--r-card)] bg-[var(--surface-card)] p-3"
             >
               <label className="text-aux font-medium text-ink-fg-1" htmlFor="matter-agent-profile">
                 {t('matters.agentConfig.profileLabel')}
@@ -563,7 +563,7 @@ export function MatterAgentConfigModal({
                     {t('matters.agentConfig.contractFailed')}
                   </p>
                 ) : contractText ? (
-                  <pre className="mt-1.5 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-[var(--r-ctl)] border border-ink-border bg-ink-0/40 p-2 font-mono text-meta leading-relaxed text-ink-fg-2 scrollbar-thin">
+                  <pre className="mt-1.5 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-[var(--r-ctl)] bg-[var(--surface-card)] p-2 font-mono text-meta leading-relaxed text-ink-fg-2 scrollbar-thin">
                     {contractText}
                   </pre>
                 ) : (
@@ -629,7 +629,7 @@ export function MatterAgentConfigModal({
               </div>
             </div>
 
-            <dl className="mt-4 space-y-1.5 border-t border-ink-border pt-3 text-meta">
+            <dl className="mt-4 space-y-1.5 border-t border-[var(--hairline)] pt-3 text-meta">
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-fg-3">{t('matters.agentBinding.plan')}</dt>
                 <dd className="text-right text-ink-fg-1">{planLabel}</dd>
@@ -652,7 +652,7 @@ export function MatterAgentConfigModal({
           </div>
         </div>
 
-        <footer className="shrink-0 border-t border-ink-border px-5 py-3">
+        <footer className="shrink-0 border-t border-[var(--hairline)] px-5 py-3">
           {/* 保存失败留在模态里：草稿还在，改一改就能重试。 */}
           {saveError ? (
             <div

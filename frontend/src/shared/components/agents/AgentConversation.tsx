@@ -151,6 +151,8 @@ export interface AgentConversationProps {
   /** assistant-modal P2 — welcome heading alignment forwarded to AgentThread. The floating modal passes
    *  'left' (截图 layout); the /sessions view omits it → 'center' (current hero, byte-identical). */
   welcomeAlign?: 'center' | 'left'
+  /** 固定停在页面右侧时的空状态提示，见 AgentThread。 */
+  quietEmpty?: string
   /** assistant-modal P5 — the modal opens carrying THIS email as a removable context chip (general
    *  session + the email body injected at send). Resolved once on mount; the user can × remove it (then
    *  it won't re-add). /sessions omits it → no chip, no injection (byte-identical).
@@ -197,6 +199,7 @@ export function AgentConversation({
   chat,
   activeItem,
   welcomeAlign = 'center',
+  quietEmpty,
   initialMentionEmailId,
   initialMatterTarget,
   initialTeamsTarget,
@@ -1474,6 +1477,7 @@ export function AgentConversation({
                   }
                   onTurnComplete={handleTurnComplete}
                   welcomeAlign={welcomeAlign}
+                  quietEmpty={quietEmpty}
                   contextChip={contextChips}
                   pendingSlot={pendingSlotContent}
                   runStatusSlot={runStatusSlot}

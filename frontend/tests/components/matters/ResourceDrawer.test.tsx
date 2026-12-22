@@ -183,10 +183,10 @@ describe('ResourceDrawer —— V3-16 资料摘要三态', () => {
     expect(screen.queryByText('Agent 概括 · 基于保存的片段')).toBeNull()
   })
 
-  test('无摘要 → 虚线空态，且不显示来源标注（没有摘要就没有出处可说）', () => {
+  test('无摘要 → 淡字空态，且不显示来源标注（没有摘要就没有出处可说）', () => {
     renderDrawer(resourceItem({ sum: null }))
     const empty = screen.getByText(/还没有摘要/)
-    expect(empty.className).toContain('border-dashed')
+    expect(empty.className).toContain('text-ink-fg-3')
     expect(screen.queryByText('Agent 概括 · 基于保存的片段')).toBeNull()
     expect(screen.queryByText('摘要 · 沿用邮件自带')).toBeNull()
   })

@@ -20,11 +20,7 @@ import {
   relaxViewToShow
 } from '../../../src/shared/components/matters/matterListQuery'
 import type { MatterListQuery } from '../../../src/shared/components/matters/matterListQuery'
-import {
-  deriveFocusStats,
-  formatMatterAgo,
-  isMatterDueSoon
-} from '../../../src/shared/lib/matterDerive'
+import { formatMatterAgo, isMatterDueSoon } from '../../../src/shared/lib/matterDerive'
 
 const NOW = new Date(2026, 7, 13, 10, 0).getTime()
 const DAY = 86_400_000
@@ -190,56 +186,31 @@ describe('快捷条件', () => {
     ).toEqual(['MAT-0001', 'MAT-0002'])
   })
 
-  test('due 只算未完成的事项：已完成、已取消的不算到期，与看板 tile 数一致', () => {
+  test('due 只算未完成的事项：已完成、已取消的不算到期', () => {
     const open = matter({ public_id: 'MAT-0001', due_at: NOW + 2 * DAY })
     const done = matter({ public_id: 'MAT-0002', due_at: NOW + 2 * DAY, status: 'done' })
     const canceled = matter({ public_id: 'MAT-0003', due_at: NOW - DAY, status: 'canceled' })
     const rows = [open, done, canceled]
     const quickFiltered = applyMatterListQuery(rows, query({ quick: ['due'] }), '', ctx)
     expect(quickFiltered.map((row) => row.public_id)).toEqual(['MAT-0001'])
-    const stats = deriveFocusStats(
-      rows,
-      [] as MatterAttentionSignal[],
-      new Map<string, MatterUpdateSummary[]>(),
-      NOW
-    )
-    expect(quickFiltered.length).toBe(stats.dueSoonCount)
   })
 
-  test('V3-15 —— tile 计数 / tile 下的列表 / due 快捷筛选三者命中集完全一致', () => {
-    // 恰好逾期 1 天、6 天后、8 天后：8 天后那条是唯一该被排除的边界用例。
-    const overdue = matter({ public_id: 'MAT-0001', due_at: NOW - 1 * DAY })
-    const soon = matter({ public_id: 'MAT-0002', due_at: NOW + 6 * DAY })
-    const far = matter({ public_id: 'MAT-0003', due_at: NOW + 8 * DAY })
-    const rows = [overdue, soon, far]
-
-    // ① 看板 tile 计数（deriveFocusStats.dueSoonCount）。
-    const stats = deriveFocusStats(
-      rows,
-      [] as MatterAttentionSignal[],
-      new Map<string, MatterUpdateSummary[]>(),
-      NOW
-    )
-    expect(stats.dueSoonCount).toBe(2)
-
-    // ② 看板「临近到期」列表命中集（MatterFocus.tsx 现在直接吃 isMatterDueSoon）。
-    const dueSoonList = rows.filter(
-      (row) => row.status !== 'done' && row.status !== 'canceled' && isMatterDueSoon(row, NOW)
-    )
-    expect(dueSoonList.map((row) => row.public_id)).toEqual(['MAT-0001', 'MAT-0002'])
-
-    // ③ 清单 `due` 快捷筛选命中集。
-    const quickFiltered = applyMatterListQuery(rows, query({ quick: ['due'] }), '', ctx).map(
+  test('due 筛选与清单行上写不写到期是同一个判据：逾期和 7 天内的算，8 天后的不算', () => {
+    const rows = [
+      matter({ public_id: 'MAT-0001', due_at: NOW - 1 * DAY }),
+      matter({ public_id: 'MAT-0002', due_at: NOW + 6 * DAY }),
+      matter({ public_id: 'MAT-0003', due_at: NOW + 8 * DAY })
+    ]
+    const listed = applyMatterListQuery(rows, query({ quick: ['due'] }), '', ctx).map(
       (row) => row.public_id
     )
-    expect(quickFiltered).toEqual(['MAT-0001', 'MAT-0002'])
-
-    // 三者命中集完全一致（数量与成员两道断言合起来即恒等）。
-    expect(dueSoonList.length).toBe(stats.dueSoonCount)
-    expect(quickFiltered).toEqual(dueSoonList.map((row) => row.public_id))
+    expect(listed).toEqual(['MAT-0001', 'MAT-0002'])
+    expect(listed).toEqual(
+      rows.filter((row) => isMatterDueSoon(row, NOW)).map((row) => row.public_id)
+    )
   })
 
-  test('需关注、待审阅 tile 数的是事项，与跳转后快捷筛选出的条数一致', () => {
+  test('需关注、待审阅筛的是事项：一件事项挂两条信号或两份提案只列一次', () => {
     const noisy = matter({ public_id: 'MAT-0001' })
     const quiet = matter({ public_id: 'MAT-0002' })
     const signal = (id: number): MatterAttentionSignal =>
@@ -257,18 +228,14 @@ describe('快捷条件', () => {
     const signals = [signal(1), signal(2)]
     const updates = new Map([['MAT-0002', [pending(7), pending(8)]]])
     const attention = new Map([['MAT-0001', signals]])
-    const stats = deriveFocusStats([noisy, quiet], signals, updates, NOW)
-
-    expect(stats).toMatchObject({ attentionCount: 2, reviewCount: 2 })
-    const listed = (key: 'attn' | 'proposal'): number =>
+    const listed = (key: 'attn' | 'proposal'): string[] =>
       applyMatterListQuery([noisy, quiet], query({ quick: [key] }), '', {
         now: NOW,
         attention,
         updates
-      }).length
-    expect(stats.attentionMatterCount).toBe(listed('attn'))
-    expect(stats.reviewMatterCount).toBe(listed('proposal'))
-    expect(stats).toMatchObject({ attentionMatterCount: 1, reviewMatterCount: 1 })
+      }).map((row) => row.public_id)
+    expect(listed('attn')).toEqual(['MAT-0001'])
+    expect(listed('proposal')).toEqual(['MAT-0002'])
   })
 
   test('nonext 按 kind 判（有 next_action 投影 = 有下一步；monitoring/done 也不算缺）', () => {

@@ -8,7 +8,10 @@ import type { Matter, MatterResourceListItem } from '../../src/shared/api/types/
 import i18n from '../../src/shared/i18n'
 import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { __resetToastStore } from '../../src/shared/state/toast'
-import { MatterContextTab } from '../../src/shared/components/matters/MatterContextTab'
+import {
+  MatterResourcesPanel,
+  MatterStakeholdersPanel
+} from '../../src/shared/components/matters/MatterContextPanels'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -25,7 +28,7 @@ afterEach(() => {
 })
 
 /** 🔴 断言"这次点击发出的那一发请求"，而不是 `calls[0]`。批次 2a 把 `MatterRelationsSection`
- *  挂进本 tab 之后，组件挂载时先打一发 `GET …/relations`，index 断言从此恒错（这两个用例在
+ *  挂进资料面板之后，组件挂载时先打一发 `GET …/relations`，index 断言从此恒错（这两个用例在
  *  批次 4 之前就已经红了，与撤销/动效无关）—— 按 URL 找那一发，才是本用例真正要断言的东西。 */
 function callTo(fetchMock: { mock: { calls: unknown[][] } }, needle: string): unknown[] {
   const hit = fetchMock.mock.calls.find((call) => String(call[0]).includes(needle))
@@ -33,9 +36,9 @@ function callTo(fetchMock: { mock: { calls: unknown[][] } }, needle: string): un
   return hit
 }
 
-describe('MatterContextTab', () => {
+describe('资料和干系人面板', () => {
   test('renders canonical resource groups and subscription state', () => {
-    const view = renderTab([
+    const view = renderPanels([
       resource('email', 'Vendor email', 'none'),
       resource('thread', 'Vendor thread', 'active'),
       resource('doc', 'Contract', 'none')
@@ -46,14 +49,14 @@ describe('MatterContextTab', () => {
   })
 
   test('资料没有标题时按类型说「邮件（无标题）」，内部编号只在悬停提示里', () => {
-    const view = renderTab([resource('email', '', 'none')])
+    const view = renderPanels([resource('email', '', 'none')])
     const title = view.getByText('邮件（无标题）')
     expect(title.getAttribute('title')).toBe('email:0')
     expect(view.queryByText('email:0')).toBeNull()
   })
 
   test('renders stakeholder and resource empty states', () => {
-    const view = renderTab([])
+    const view = renderPanels([])
     expect(view.getByText('还没有干系人')).toBeTruthy()
     expect(view.getByText('还没有关联资料')).toBeTruthy()
   })
@@ -76,11 +79,9 @@ describe('MatterContextTab', () => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     const view = render(
       <QueryClientProvider client={client}>
-        <MatterContextTab
+        <MatterResourcesPanel
           matter={matter()}
-          items={[]}
           resources={[item]}
-          stakeholders={[]}
           onOpenResource={vi.fn()}
           onTogglePin={vi.fn()}
           onChanged={onChanged}
@@ -118,11 +119,9 @@ describe('MatterContextTab', () => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     const view = render(
       <QueryClientProvider client={client}>
-        <MatterContextTab
+        <MatterResourcesPanel
           matter={matter()}
-          items={[]}
           resources={[item]}
-          stakeholders={[]}
           onOpenResource={vi.fn()}
           onTogglePin={vi.fn()}
           onChanged={onChanged}
@@ -138,19 +137,16 @@ describe('MatterContextTab', () => {
     await waitFor(() => callTo(fetchMock, '/matters/MAT-0042/resource-suggestions/bulk'))
   })
 
-  // 0812 D-D：右侧上下文栏已移除（与本 tab 重复），它独有的置顶入口迁到了这里。
-  test('pins a resource from the tab and lists pinned ones in their own section', () => {
+  test('pins a resource from the panel and lists pinned ones in their own section', () => {
     const onTogglePin = vi.fn()
     const item = { ...resource('doc', 'Pinned contract', 'none') }
     item.link.pinned = true
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     const view = render(
       <QueryClientProvider client={client}>
-        <MatterContextTab
+        <MatterResourcesPanel
           matter={matter()}
-          items={[]}
           resources={[item]}
-          stakeholders={[]}
           onOpenResource={vi.fn()}
           onTogglePin={onTogglePin}
           onChanged={vi.fn()}
@@ -166,17 +162,21 @@ describe('MatterContextTab', () => {
   })
 })
 
-function renderTab(resources: MatterResourceListItem[]) {
+function renderPanels(resources: MatterResourceListItem[]) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   })
   return render(
     <QueryClientProvider client={client}>
-      <MatterContextTab
+      <MatterStakeholdersPanel
         matter={matter()}
-        items={[]}
         resources={resources}
         stakeholders={[]}
+        onChanged={vi.fn()}
+      />
+      <MatterResourcesPanel
+        matter={matter()}
+        resources={resources}
         onOpenResource={vi.fn()}
         onTogglePin={vi.fn()}
         onChanged={vi.fn()}

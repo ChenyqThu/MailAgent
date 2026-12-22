@@ -56,6 +56,7 @@ import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
 import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
+import { AssistantMark } from '@shared/agent-activity'
 import { ChatModalHistoryDropdown } from './ChatModalHistoryDropdown'
 import { bindDockSession, getDockAnchor, teamsAnchorId, useDockAnchor } from './dockAnchor'
 import { openDockForTab } from './dockForTab'
@@ -72,10 +73,13 @@ import {
  *  so a user who never opens it pays no IPC. After that it stays mounted (hidden via CSS when minimised)
  *  so the conversation + stream survive minimise/restore AND a floating↔sidebar mode switch. */
 export function AssistantChatModal({
-  forceSidebar = false
+  forceSidebar = false,
+  pinned
 }: {
   /** 这一页放不下悬浮窗：不管记住的是哪种形态，都用侧边栏。 */
   forceSidebar?: boolean
+  /** 见 AssistantChatDock。 */
+  pinned?: 'column' | 'overlay'
 }): React.JSX.Element | null {
   const visible = useAIChatPanel((s) => s.visible)
   const [mountedOnce, setMountedOnce] = useState(visible)
@@ -85,7 +89,12 @@ export function AssistantChatModal({
     if (visible) setMountedOnce(true)
   }, [visible])
   if (!mountedOnce) return null
-  return <AssistantChatModalInner forceSidebar={forceSidebar} />
+  return <AssistantChatModalInner forceSidebar={forceSidebar} pinned={pinned} />
+}
+
+/** 固定成一栏时给正文留够宽度：拖出来的宽度只在窗口放得下时生效。 */
+function pinnedWidth(preferred: number): string {
+  return `min(${preferred}px, max(${SIDEBAR_WIDTH_MIN}px, calc(100vw - var(--app-nav-w) - var(--app-second-w) - 560px)))`
 }
 
 const HEADER_BTN = cn(
@@ -93,7 +102,13 @@ const HEADER_BTN = cn(
   'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg'
 )
 
-function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): React.JSX.Element {
+function AssistantChatModalInner({
+  forceSidebar,
+  pinned
+}: {
+  forceSidebar: boolean
+  pinned?: 'column' | 'overlay'
+}): React.JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const mailApi = useMailApi()
@@ -124,7 +139,7 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
   })()
   const [menuOpen, setMenuOpen] = useState(false)
   const modeButtonRef = useRef<HTMLButtonElement>(null)
-  const sidebar = forceSidebar || mode === 'sidebar'
+  const sidebar = pinned !== undefined || forceSidebar || mode === 'sidebar'
 
   // harness-chat lane A（07-15 owner 需求「切出回来原样呈现」）— 唤出（⌘J，最小化→展开）
   // **恢复上次活跃会话**，不再在 visible 上升沿强开新会话（旧行为把最小化→展开也当"新对话"，
@@ -358,7 +373,7 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
     clearMatterChat()
     clearTeamsChat()
     void navigate({ to: '/sessions' })
-    hideChatModal()
+    if (pinned === undefined) hideChatModal()
   }
   // 独立窗口只装邮件的对话：邮件锚定的那场，或者带着当前这封邮件的通用对话。事项对话不行，
   // 那边没有事项的上下文。
@@ -397,11 +412,16 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
   )
 
   const onNewSession = useCallback((): void => {
-    clearMatterChat()
-    clearTeamsChat()
+    const anchor = pinned === undefined ? null : getDockAnchor()
+    // 固定在事项页里的对话栏，新对话仍是关于这件事的。
+    if (anchor?.kind === 'matter') openDockForTab({ ...anchor, chatSessionId: undefined })
+    else {
+      clearMatterChat()
+      clearTeamsChat()
+    }
     retargetOwner()
     chatNewSession()
-  }, [clearMatterChat, clearTeamsChat, retargetOwner, chatNewSession])
+  }, [pinned, clearMatterChat, clearTeamsChat, retargetOwner, chatNewSession])
   useKeymapAction('chatNew', onNewSession, { enabled: visible, allowInEditable: true })
   const modeRow = (id: AssistantMode, label: string): PopmenuItem => ({
     kind: 'radio',
@@ -412,9 +432,13 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
     onSelect: () => setMode(id)
   })
   const modeItems: PopmenuItem[] = [
-    modeRow('floating', t('chat.modal.modeFloating')),
-    modeRow('sidebar', t('chat.modal.modeSidebar')),
-    { kind: 'separator', id: 'windows' },
+    ...(pinned === undefined
+      ? [
+          modeRow('floating', t('chat.modal.modeFloating')),
+          modeRow('sidebar', t('chat.modal.modeSidebar')),
+          { kind: 'separator' as const, id: 'windows' }
+        ]
+      : []),
     {
       kind: 'action',
       id: 'fullscreen',
@@ -494,14 +518,16 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
   const wrapperClass = !isShown
     ? 'hidden'
     : cn(
-        sidebar
-          ? 'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]'
-          : cn(
-              // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
-              // 模型 chip/发送），32rem 留出的余量配合 ModelPicker chip 的 min-w-0 收缩才够用。
-              'fixed bottom-8 right-5 z-40 flex h-[min(40rem,calc(100vh-7.5rem))] w-[min(32rem,calc(100vw-2.5rem))] flex-col',
-              'rounded-[var(--r-pop)] glass-pop electron-squircle'
-            ),
+        pinned === 'overlay'
+          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]'
+          : sidebar
+            ? 'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]'
+            : cn(
+                // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
+                // 模型 chip/发送），32rem 留出的余量配合 ModelPicker chip 的 min-w-0 收缩才够用。
+                'fixed bottom-8 right-5 z-40 flex h-[min(40rem,calc(100vh-7.5rem))] w-[min(32rem,calc(100vw-2.5rem))] flex-col',
+                'rounded-[var(--r-pop)] glass-pop electron-squircle'
+              ),
         closing && 'pointer-events-none'
       )
 
@@ -516,7 +542,12 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
           role="dialog"
           aria-label={t('chat.modal.title')}
           className={cn('overflow-hidden', wrapperClass)}
-          style={sidebar && isShown ? { width: sidebarWidth } : undefined}
+          style={
+            sidebar && isShown
+              ? { width: pinned ? pinnedWidth(sidebarWidth) : sidebarWidth }
+              : undefined
+          }
+          data-chat-dock={sidebar ? 'column' : 'floating'}
         >
           {/* sidebar 左缘可调宽手柄（仅 sidebar + 展开时）。细条 w-1，col-resize cursor，z-50 接 mousedown。 */}
           {sidebar && visible && (
@@ -534,11 +565,21 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
             />
           )}
           {/* header: 左 标题（P4 下拉切 history session）· 右 三键（新开会话 / switch-mode 菜单 / 最小化或 >>）。 */}
-          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] px-3">
+          <div
+            className={cn(
+              'flex h-11 shrink-0 items-center justify-between gap-2 px-3',
+              pinned === undefined && 'border-b border-[var(--hairline)]'
+            )}
+          >
             {/* P4 标题状态机：新会话→"新对话"；有 activeItem→titleOf（首条输入概览 first_user_message →
             AI 摘要 title，优先级同 AgentThreadList）。点击展开 history 下拉切会话（去 archived）。 */}
             {/* 0812 —— 事项对话不再有自己的 header 分支（那是"第二套 UI"的最后一块）：事项身份
             由 composer 上方的 context chip 承载，标题/历史下拉一视同仁。 */}
+            {pinned === undefined ? null : (
+              <span aria-hidden className="grid size-6 shrink-0 place-items-center">
+                <AssistantMark state="resting" size={24} still />
+              </span>
+            )}
             <div className="relative min-w-0 flex-1">
               <ChatModalHistoryDropdown
                 title={activeItem ? titleOf(activeItem, t) : t('chat.modal.newChat')}
@@ -557,7 +598,7 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
                 onViewArchived={() => {
                   requestArchivedSessions()
                   void navigate({ to: '/sessions' })
-                  hideChatModal()
+                  if (pinned === undefined) hideChatModal()
                 }}
               />
             </div>
@@ -630,6 +671,7 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
                 activeItem={activeItem}
                 itemLookup={lookup}
                 welcomeAlign="left"
+                quietEmpty={pinned === undefined ? undefined : t('agentView.matterWelcome.quiet')}
                 initialMentionEmailId={activeEmailId ?? undefined}
                 initialMatterTarget={matterTarget ?? undefined}
                 initialTeamsTarget={effectiveTeamsTarget ?? undefined}

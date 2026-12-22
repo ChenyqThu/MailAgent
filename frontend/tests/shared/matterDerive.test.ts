@@ -194,8 +194,7 @@ describe('nextAction', () => {
   })
 })
 
-// V3-15 —— 单源判据：matterListQuery.ts 的 `due` 快捷条件与 MatterFocus 的看板 tile / 列表
-// 都吃这一个函数，不各自算窗口。
+// 单源判据：matterListQuery.ts 的 `due` 快捷条件与清单行上写不写到期都吃这一个函数。
 describe('isMatterDueSoon / matterDueDayDiff', () => {
   const NOW = new Date(2026, 7, 13, 10, 0).getTime()
   const DAY = 86_400_000

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
-// 清单的两处文案：搜索框的「/」只在真能用 / 聚焦时显示（速览复用同一个清单但不接这个键）；
-// 内置事项类型按界面语言显示，自定义类型原样显示。
+// 搜索框的「/」只在真能用 / 聚焦时显示（速览复用同一个清单但不接这个键）；清单里搜得到类型，
+// 但行上不写它。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -54,19 +54,12 @@ describe('MatterList 搜索框的键位提示', () => {
   })
 })
 
-describe('MatterList 事项类型', () => {
-  test('英文界面：内置类型显示英文，自定义类型原样', async () => {
-    await i18n.changeLanguage('en-US')
-    render(
-      list([
-        matter({ matter_type: '售前' }),
-        matter({ id: 2, public_id: 'MAT-0002', title: 'Beta', matter_type: '渠道合作' })
-      ])
-    )
-    expect(screen.getByText('Presales')).toBeTruthy()
-    expect(screen.queryByText('售前')).toBeNull()
-    expect(screen.getByText('渠道合作')).toBeTruthy()
-  })
+test('行上不写事项类型和编号', async () => {
+  await i18n.changeLanguage('zh-CN')
+  render(list([matter({ matter_type: '售前' })]))
+  expect(screen.getByText('Alpha')).toBeTruthy()
+  expect(screen.queryByText('售前')).toBeNull()
+  expect(screen.queryByText('MAT-0001')).toBeNull()
 })
 
 function matter(overrides: Partial<Matter> = {}): Matter {

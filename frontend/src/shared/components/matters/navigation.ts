@@ -6,16 +6,23 @@ interface MatterNavigationState {
   targetPublicId: string | null
   /** 打开事项后接着打开这份提案的审阅弹窗（「今天」页牌面的「去事项页逐项看」） */
   reviewUpdateId: number | null
-  open(publicId: string, opts?: { reviewUpdateId?: number }): void
+  /** 打开事项后接着展开这条任务。 */
+  itemId: number | null
+  open(publicId: string, opts?: { reviewUpdateId?: number; itemId?: number }): void
   clear(): void
 }
 
 export const useMatterNavigation = create<MatterNavigationState>((set) => ({
   targetPublicId: null,
   reviewUpdateId: null,
+  itemId: null,
   open: (targetPublicId, opts) =>
-    set({ targetPublicId, reviewUpdateId: opts?.reviewUpdateId ?? null }),
-  clear: () => set({ targetPublicId: null, reviewUpdateId: null })
+    set({
+      targetPublicId,
+      reviewUpdateId: opts?.reviewUpdateId ?? null,
+      itemId: opts?.itemId ?? null
+    }),
+  clear: () => set({ targetPublicId: null, reviewUpdateId: null, itemId: null })
 }))
 
 export type MatterCitationTarget =

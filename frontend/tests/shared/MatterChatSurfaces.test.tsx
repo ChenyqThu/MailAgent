@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 //
 // Matters MVP P6-A lane A5 — the two surface-level invariants:
-//   · MatterDetail: no second chat UI (0812: the context rail is gone, so the same tests now pin
-//     its absence and the header pill's follow-up modal; 09-02: the header「事项对话」button is
-//     gone too — the entry is 问 AI in the title bar, see askAiTabSession.test.ts);
+//   · MatterDetail: no second chat UI of its own (the conversation lives in the dock that
+//     MattersLayout hosts), and the follow-up rules open at any width;
 //   · MattersWorkspace with the flag off: nothing renders and nothing is requested.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -76,6 +75,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
   matterScopeListOptions: listOptionsStub,
   useMattersApi: () => mattersApi,
   useMatterChatApi: () => chatApi,
+  useRunningItemDispatches: () => ({ data: undefined }),
   useMattersEnabled: () => mattersEnabled.value,
   // P4 lane ③ 起 MatterDetail 还消费这五个 hook；默认给「flag 关」的惰性桩，
   // 详情 dogfood 回归可单独打开 runs 标签。
@@ -88,12 +88,13 @@ vi.mock('@shared/components/matters/hooks', () => ({
   // 工作台侧的同一份聚合（详情用的是它的切片）——两个面共用一个请求，桩也一起给。
   usePendingMatterUpdates: () => ({ data: undefined, isLoading: false }),
   useStartMatterRun: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useItemDispatchAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useMatterAgentProfiles: () => ({ data: [], isLoading: false }),
   // L4 批次3：行动项执行契约的取数口（详情页整块挂 matterAgentEnabled）。
   useMatterItemDispatches: () => ({ data: [], isLoading: false }),
   // P5 lane ②：MattersWorkspace/MatterDetail 又多消费三个 attention hook。本测试只看
   // 面板/rail 槽位，一律给「无信号」惰性桩（Focus 不渲染，P3 断言面不变）。
-  useGlobalAttention: () => ({ data: undefined, isLoading: false }),
+  useGlobalAttention: () => ({ data: undefined, isLoading: false })
 }))
 // P4 lane ③：useMatterChatSession 直调 serve-api 的 list-for-matter——mock 掉防真网络。
 vi.mock('@shared/api/chat_api', () => ({
@@ -150,10 +151,9 @@ function matter(): Matter {
   }
 }
 
-/** The rail's breakpoint (`min-width: 1400px`) must match so the rail is even a candidate. */
 function stubWideViewport(): void {
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('1400'),
+    matches: query.includes('min-width'),
     media: query,
     onchange: null,
     addEventListener: () => {},
@@ -164,7 +164,7 @@ function stubWideViewport(): void {
   })) as unknown as typeof window.matchMedia
 }
 
-/** 窄窗口：所有媒体查询都不命中（老右栏的 `min-width: 1400px` 首当其冲）。 */
+/** 窄窗口：所有媒体查询都不命中。 */
 function stubNarrowViewport(): void {
   window.matchMedia = ((query: string) => ({
     matches: false,
@@ -189,6 +189,10 @@ function renderDetail(): ReturnType<typeof render> {
   )
 }
 
+async function openBrief(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: '助手该知道什么' }))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   window.localStorage.clear()
@@ -209,25 +213,22 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('MatterDetail — chat entry, no context rail', () => {
-  // 0812 D-D：右侧上下文栏已移除（与「上下文」tab 重复，且 ≥1400px 才渲染 ⇒ 把跟进配置
-  // 藏在窗口宽度后面）。这里的断言从「rail 保住槽位」翻成「宽视口下 rail 也不该再出现」。
-  test('no context rail and no standalone chat panel occupy the detail layout', async () => {
+describe('MatterDetail — no chat UI of its own', () => {
+  test('opens with no side panel and no standalone chat panel', async () => {
     renderDetail()
     await waitFor(() => expect(screen.getByText('Vendor launch')).toBeTruthy())
     expect(screen.queryByText('还没有关联资料。解除关联不会删除原始邮件或文档。')).toBeNull()
     expect(screen.queryByTestId('matter-chat-panel')).toBeNull()
-    // 09-02 —— 头部「事项对话」按钮已删：入口是顶栏「问 AI」。
+    expect(screen.queryByTestId('matter-side-panel')).toBeNull()
     expect(screen.queryByRole('button', { name: '事项对话' })).toBeNull()
   })
 
-  // 0812 D-B 的核心 bug：跟进配置入口此前只在右栏里，窄窗口下不可达。现在挂在详情头的
-  // Agent pill 上 —— 这个测试跑在**没有**任何宽度前提的 happy-dom 里，能开就是能开。
-  test('the follow-up rules modal opens from the header pill at any width', async () => {
+  test('the follow-up rules modal opens from the 更多 menu at any width', async () => {
     matterAgentEnabled.value = true
-    stubNarrowViewport() // 窄窗口 —— 老入口（右栏）在这个宽度下根本不渲染
+    stubNarrowViewport()
     renderDetail()
-    fireEvent.click(await screen.findByRole('button', { name: /未绑定跟进 Agent/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '更多' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /跟进规则.*未绑定跟进 Agent/ }))
     expect(
       await screen.findByText('能力来自全局 Matter Agent，这里只定这件事什么时候触发、跑完做什么。')
     ).toBeTruthy()
@@ -237,12 +238,12 @@ describe('MatterDetail — chat entry, no context rail', () => {
 })
 
 describe('MatterDetail — detail editing and rendering', () => {
-  test('uses segmented detail tabs and renders markdown descriptions', async () => {
-    const note: MatterItem = {
+  test('renders markdown in 背景 and in a task description', async () => {
+    const task: MatterItem = {
       id: 8,
       matter_id: 42,
-      kind: 'note',
-      title: 'Release note',
+      kind: 'action',
+      title: 'Release',
       description: '**条目重点**',
       position: 0,
       status: 'open',
@@ -262,14 +263,14 @@ describe('MatterDetail — detail editing and rendering', () => {
     matterAgentEnabled.value = true
     mattersApi.get.mockResolvedValue({
       matter: { ...matter(), background: '**背景重点**' },
-      items: [note],
+      items: [task],
       timeline: []
     })
 
     renderDetail()
 
-    expect(await screen.findByRole('tablist', { name: '事项详情' })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /运行/ })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Release' }))
+    await openBrief()
     expect(await screen.findByText('背景重点')).toBeTruthy()
     expect(screen.getByText('条目重点')).toBeTruthy()
     expect(screen.queryByText('**背景重点**')).toBeNull()
@@ -278,7 +279,7 @@ describe('MatterDetail — detail editing and rendering', () => {
 
   test('patches title, priority, type, and purpose inline', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
     fireEvent.click(screen.getByRole('button', { name: '编辑事项标题' }))
     fireEvent.change(screen.getByRole('textbox', { name: '事项标题' }), {
@@ -293,10 +294,8 @@ describe('MatterDetail — detail editing and rendering', () => {
       )
     )
 
-    // 0812 D-A：优先级从四档平铺的 SegmentedControl 收成一个彩色标签 + 下拉菜单；
-    // 轮 3 #2：面板从 shadcn Select 换成设计 PickMenu（Popmenu 逃生舱）→ 触发器是
-    // button 不再是 combobox（同类型控件的处理）。
-    fireEvent.click(screen.getByRole('button', { name: '事项优先级' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^优先级/ }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'P2' }))
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(
@@ -306,10 +305,9 @@ describe('MatterDetail — detail editing and rendering', () => {
       )
     )
 
-    // 0813 D4：类型从 shadcn Select 换成设计的「搜索即筛选、没命中就现场新建」菜单
-    // （Radix 的 listbox 里塞不下搜索框）→ 触发器是 button 不再是 combobox。
-    fireEvent.click(screen.getByRole('button', { name: '事项类型' }))
-    fireEvent.click(await screen.findByRole('option', { name: '产品' }))
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^类型/ }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: '产品' }))
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(
         'MAT-0042',
@@ -320,6 +318,7 @@ describe('MatterDetail — detail editing and rendering', () => {
 
     // v61：背景与目标是两个独立字段，两个 textarea 各自存进自己那一列 —— 🔴 patch 体里
     // **没有任何拼接**，看见 `## 背景` 之类的分隔符就是分段方案又爬回来了。
+    await openBrief()
     fireEvent.click(screen.getByRole('button', { name: '编辑' }))
     fireEvent.change(screen.getByRole('textbox', { name: '背景' }), {
       target: { value: '三方排期互相不认' }
@@ -347,6 +346,7 @@ describe('MatterDetail — detail editing and rendering', () => {
     })
 
     renderDetail()
+    await openBrief()
     await screen.findByText('原来的背景')
 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }))
@@ -371,9 +371,11 @@ describe('MatterDetail — detail editing and rendering', () => {
     })
 
     renderDetail()
+    await openBrief()
 
-    expect(await screen.findByText('三方排期互相不认')).toBeTruthy()
-    expect(screen.getByText('拿到都认的排期')).toBeTruthy()
+    const panel = within(screen.getByTestId('matter-side-panel'))
+    expect(await panel.findByText('三方排期互相不认')).toBeTruthy()
+    expect(panel.getByText('拿到都认的排期')).toBeTruthy()
     expect(screen.getByRole('heading', { name: '背景' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: '目标' })).toBeTruthy()
   })
@@ -387,6 +389,7 @@ describe('MatterDetail — detail editing and rendering', () => {
     })
 
     renderDetail()
+    await openBrief()
 
     expect(await screen.findByText('只有背景')).toBeTruthy()
     expect(screen.getByRole('heading', { name: '背景' })).toBeTruthy()
@@ -405,6 +408,7 @@ describe('MatterDetail — detail editing and rendering', () => {
     })
 
     renderDetail()
+    await openBrief()
 
     fireEvent.click(await screen.findByRole('button', { name: '编辑' }))
     expect((screen.getByRole('textbox', { name: '背景' }) as HTMLTextAreaElement).value).toBe(
@@ -446,10 +450,7 @@ describe('MattersWorkspace — matter list width comes from the nav shell variab
       </QueryClientProvider>
     )
 
-    // M1（v3 信息架构）：左轨视图列已退役；08-27 波 2 起进列表 = 点二级栏折叠组里的
-    // 「事项」行（默认落今日看板）。
-    fireEvent.click(await screen.findByRole('button', { name: '事项' }))
-    expect(await screen.findByText('Vendor launch')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Vendor launch' })).toBeTruthy()
 
     expect(screen.queryByRole('separator', { name: '调整事项清单宽度' })).toBeNull()
 
@@ -489,8 +490,7 @@ describe('MattersWorkspace — tags are a filter facet, not a nav rail (V3-04)',
       </QueryClientProvider>
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: '事项' }))
-    expect(await screen.findByText('Vendor launch')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Vendor launch' })).toBeTruthy()
     await waitFor(() => expect(mattersApi.listTags).toHaveBeenCalled())
     // 菜单未打开时**列表面**里没有任何标签控件（没有导航轨）。
     //

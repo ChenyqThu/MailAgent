@@ -181,8 +181,6 @@ const PALETTE_SURFACES: readonly PaletteSurface[] = [
     file: `${C}/matters/MattersWorkspace.tsx`,
     scope: 'matters',
     mustInclude: [
-      'showBoard',
-      'showList',
       'viewArchived',
       'viewTrash',
       'manageTags',

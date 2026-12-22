@@ -36,18 +36,27 @@ export function MatterTitleEditor({
   }
 
   if (draft === null) {
+    const start = (): void => {
+      setFocusOnEdit(true)
+      setDraft(title)
+    }
     return (
       <>
-        <h1 className="min-w-0 text-subj font-semibold text-ink-fg">{title}</h1>
+        <h1
+          // 键盘和读屏走旁边那颗铅笔。拖选标题文字时不进编辑。
+          onClick={() => {
+            if (!window.getSelection()?.toString()) start()
+          }}
+          className="min-w-0 cursor-text text-subj font-semibold text-ink-fg"
+        >
+          {title}
+        </h1>
         <HoverTip asChild text={t('matters.detail.editTitle')}>
           <button
             type="button"
-            onClick={() => {
-              setFocusOnEdit(true)
-              setDraft(title)
-            }}
+            onClick={start}
             aria-label={t('matters.detail.editTitle')}
-            className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-[color,background-color,transform] duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96]"
+            className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 opacity-0 transition-[color,background-color,opacity] duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 group-hover/title:opacity-100"
           >
             <Pencil size={13} />
           </button>

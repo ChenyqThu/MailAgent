@@ -14,7 +14,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import i18n from '@shared/i18n'
 import { readMatterUndoDescriptor } from '@shared/api/matters'
-import { AddItemModal } from '@shared/components/matters/AddItemModal'
+import { MatterDeleteDialog } from '@shared/components/matters/detail/MatterDeleteDialog'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -93,6 +93,15 @@ describe('G-32 — matters 浮层退场播完才卸载', () => {
   // `visibility:hidden`，那一帧元素不在无障碍树里，role 查询会把"正常工作的动效"读成"没渲染"。
   // 同 composer_plus_menu.test.tsx 用 querySelector 的理由。
   const dialog = (): Element | null => document.querySelector('[role="dialog"]')
+  const dialogEl = (open: boolean, onDelete = vi.fn()): React.ReactElement => (
+    <MatterDeleteDialog
+      open={open}
+      publicId="MAT-0042"
+      pending={false}
+      onClose={vi.fn()}
+      onDelete={onDelete}
+    />
+  )
 
   beforeEach(() => {
     vi.stubGlobal(
@@ -115,11 +124,11 @@ describe('G-32 — matters 浮层退场播完才卸载', () => {
     vi.unstubAllGlobals()
   })
 
-  test('AddItemModal：open 转 false 后先留在 DOM 播退场，再卸载', async () => {
-    const view = render(<AddItemModal open onClose={vi.fn()} onAdd={vi.fn()} />)
+  test('永久删除确认框：open 转 false 后先留在 DOM 播退场，再卸载', async () => {
+    const view = render(dialogEl(true))
     expect(dialog()).not.toBeNull()
 
-    view.rerender(<AddItemModal open={false} onClose={vi.fn()} onAdd={vi.fn()} />)
+    view.rerender(dialogEl(false))
     // 硬切实现在这一行就已经是 null（本闸的失败模式）。
     expect(dialog()).not.toBeNull()
     // DUR.fast=120ms 的退场播完后才真正卸载。
@@ -141,9 +150,9 @@ describe('G-32 — matters 浮层退场播完才卸载', () => {
           onchange: null
         }) as unknown as MediaQueryList
     )
-    const view = render(<AddItemModal open onClose={vi.fn()} onAdd={vi.fn()} />)
+    const view = render(dialogEl(true))
     expect(dialog()).not.toBeNull()
-    view.rerender(<AddItemModal open={false} onClose={vi.fn()} onAdd={vi.fn()} />)
+    view.rerender(dialogEl(false))
     await waitFor(() => expect(dialog()).toBeNull())
   })
 
@@ -152,14 +161,15 @@ describe('G-32 — matters 浮层退场播完才卸载', () => {
   // 没发生"。判据取「进场播完后面板进得了无障碍树、表单点得动」（getByRole 默认排除隐藏元素，
   // 停在隐藏态的实现这条必红）。
   test('进场播完后面板可见且可交互，没有停在隐藏态', async () => {
-    const onAdd = vi.fn()
-    render(<AddItemModal open onClose={vi.fn()} onAdd={onAdd} />)
-    const submit = await screen.findByRole('button', { name: '添加' }, { timeout: 2000 })
-    const input = document.querySelector('input') as HTMLInputElement
-    fireEvent.change(input, { target: { value: '联系供应商' } })
-    fireEvent.click(submit)
-    expect(onAdd).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'action', title: '联系供应商' })
+    const onDelete = vi.fn()
+    render(dialogEl(true, onDelete))
+    const input = await screen.findByRole(
+      'textbox',
+      { name: i18n.t('matters.delete.title') },
+      { timeout: 2000 }
     )
+    fireEvent.change(input, { target: { value: 'MAT-0042' } })
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.actions.permanentDelete') }))
+    expect(onDelete).toHaveBeenCalledWith('MAT-0042')
   })
 })

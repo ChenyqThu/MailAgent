@@ -805,6 +805,8 @@ export interface MatterItem {
   exec_profile?: MatterItemExecProfile | null
   /** 来源：`triage` = 助手建议，`quick_add` = 快速添加，`null` = 不显示（v80）。 */
   found_by?: 'triage' | 'quick_add' | null
+  /** 谁加的。`system` + `found_by: 'triage'` = 助手没有先问、直接加进来的任务。 */
+  created_by_kind?: MatterActorKind
   /** 助手自己加进清单的任务才有：撤销时传给 `undoSuggestion`。只有列表读取带这个键。 */
   undo_suggestion_id?: number | null
   source_resource_id: number | null
@@ -930,6 +932,12 @@ export interface MatterMutationResult {
   link?: MatterResourceLink
   stakeholder?: MatterStakeholder
   warnings?: string[]
+}
+
+export interface MatterItemsMoveResult extends MatterMutationResult {
+  target: Matter
+  item_ids: number[]
+  removed_dependency_count: number
 }
 
 export interface MatterRun {

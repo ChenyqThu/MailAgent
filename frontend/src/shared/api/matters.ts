@@ -5,11 +5,13 @@ import type {
   MatterAttentionMutationResult,
   MatterCreateDraftRequest,
   MatterCreateDraftResponse,
+  MatterInbox,
   MatterNotifyLevel,
   MatterNotifyLevelResponse,
   MatterItem,
   MatterItemDispatch,
   MatterItemDispatchListResponse,
+  MatterItemsMoveResult,
   MatterListOptions,
   MatterListResponse,
   MatterMutationOptions,
@@ -111,6 +113,30 @@ export function resumeDispatch(
       ...(input.extraBudgetUsd !== undefined ? { extra_budget_usd: input.extraBudgetUsd } : {}),
       ...(input.acknowledgeUnknown ? { acknowledge_unknown: true } : {})
     })
+  )
+}
+
+/** 取收集箱，还没用过就建一个。可以重复调。同 `resumeDispatch`，不进 `MattersApi`。 */
+export function openMatterInbox(baseUrl: string): Promise<MatterInbox> {
+  return request(baseUrl, 'POST', '/matters/inbox')
+}
+
+/**
+ * 把行动项移到另一个事项，`targetId` 为 null 就是移进收集箱。有一条不能移就都不移。
+ * 同 `resumeDispatch`，不进 `MattersApi`。
+ */
+export function moveMatterItems(
+  baseUrl: string,
+  matterId: string,
+  itemIds: readonly number[],
+  targetId: string | null,
+  options: MatterMutationOptions = {}
+): Promise<MatterItemsMoveResult> {
+  return request(
+    baseUrl,
+    'POST',
+    `/matters/${segment(matterId)}/items/move`,
+    mutationRequest(options, { item_ids: itemIds, target_public_id: targetId })
   )
 }
 

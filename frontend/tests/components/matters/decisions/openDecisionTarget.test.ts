@@ -111,6 +111,11 @@ describe('「今天」页', () => {
     })
     expect(page.navigate).toHaveBeenCalledExactlyOnceWith('/matters')
   })
+
+  test('派发：带上那条任务的编号，事项页据此展开它', () => {
+    open(answerDto, today())
+    expect(useMatterNavigation.getState().itemId).toBe(12)
+  })
 })
 
 describe('事项页', () => {

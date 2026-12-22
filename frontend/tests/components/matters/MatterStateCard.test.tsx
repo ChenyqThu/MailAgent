@@ -68,7 +68,7 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('MatterDetail state card', () => {
+describe('当前状态、完成标志和截止日期', () => {
   test('shows summary provenance and patches direct summary edits', async () => {
     renderDetail({
       current_summary: '等待客户签署合同',
@@ -76,7 +76,7 @@ describe('MatterDetail state card', () => {
       summary_by_kind: 'agent'
     })
 
-    expect(await screen.findByText('等待客户签署合同')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: '等待客户签署合同' }))
     // 时间跟界面语言走，不跟操作系统语言走。
     const zhTime = new Date(2026, 7, 9, 10, 30).toLocaleString('zh-CN')
     expect(screen.getByText(/更新于/).textContent).toContain(zhTime)
@@ -107,11 +107,8 @@ describe('MatterDetail state card', () => {
       ]
     })
 
-    expect(await screen.findByText('完成标志')).toBeTruthy()
-    expect(screen.getByText('已完成 1 / 2')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: '完成标志 1/2' }))
 
-    // 0818 起整行是一颗 `aria-pressed` 的切换钮（原来是 label 里的 shadcn Checkbox）：
-    // 已完成那条 pressed=true，未完成那条 pressed=false —— 点它翻成 done。
     expect(screen.getByRole('button', { name: '开票完成', pressed: true })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '合同签署', pressed: false }))
     await waitFor(() =>
@@ -148,8 +145,7 @@ describe('MatterDetail state card', () => {
   test('adds a completion criterion from the empty state and only prompts when all are done', async () => {
     renderDetail({ goal_checks: [] })
 
-    await screen.findByText('已完成 0 / 0')
-    fireEvent.click(screen.getByRole('button', { name: /加一条可判定的完成标志/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '加完成标志' }))
     fireEvent.change(screen.getByPlaceholderText('例：合同双方已签署'), {
       target: { value: '客户书面确认上线' }
     })
@@ -165,6 +161,7 @@ describe('MatterDetail state card', () => {
 
     cleanup()
     renderDetail({ goal_checks: [{ t: '客户书面确认上线', done: true }] })
+    fireEvent.click(await screen.findByRole('button', { name: '完成标志 1/1' }))
     expect(await screen.findByText('完成标志已全部满足，可以把这件事推进到「已完成」')).toBeTruthy()
   })
 
@@ -178,6 +175,7 @@ describe('MatterDetail state card', () => {
     })
 
     expect(await screen.findByText(/已 \d+ 天未更新/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '等待客户签署合同' }))
     expect(screen.getByRole('button', { name: '运行一轮跟进' })).toBeTruthy()
 
     cleanup()
@@ -187,17 +185,16 @@ describe('MatterDetail state card', () => {
       summary_at: Date.now() - 2 * 3_600_000,
       summary_by_kind: 'user'
     })
-    expect(await screen.findByText(/由你接受/)).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: '等待客户签署合同' }))
+    expect(screen.queryByText(/天未更新/)).toBeNull()
     expect(screen.queryByRole('button', { name: '运行一轮跟进' })).toBeNull()
   })
 
-  // 0813 dogfood #21 —— 截止时间的编辑面从裸 `<input type="date">` 换成日历
-  // popover（`MatterDatePicker`）。这里断言的仍是**写入语义**：本地零点的 epoch
-  // 毫秒（服务端 `_require_epoch_ms` 拒秒级），只是点法换成了点日历上的一格。
+  // 写入的是本地零点的 epoch 毫秒（服务端 `_require_epoch_ms` 拒秒级）。
   test('patches due_at from the calendar popover and can clear it', async () => {
     renderDetail({ due_at: null })
 
-    fireEvent.click(await screen.findByRole('button', { name: '未设截止时间' }))
+    await openDue()
     // 「明天」恒在当月网格里（42 格 ≥ 6 天前导 + 31 天，末尾至少还剩 5 格），
     // 于是不必依赖跑测试那天是几号，也不用翻月。
     const today = new Date()
@@ -216,8 +213,9 @@ describe('MatterDetail state card', () => {
     mattersApi.patch.mockClear()
     renderDetail({ due_at: new Date(2026, 7, 31).getTime() })
 
-    await screen.findByRole('button', { name: /^截止/ })
-    fireEvent.click(screen.getByRole('button', { name: '清除截止时间' }))
+    expect(await screen.findByText(/^截止/)).toBeTruthy()
+    await openDue()
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('matters.datePicker.clear') }))
 
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(
@@ -228,6 +226,11 @@ describe('MatterDetail state card', () => {
     )
   })
 })
+
+async function openDue(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: '更多' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^截止日期/ }))
+}
 
 function renderDetail(overrides: Partial<Matter> = {}): ReturnType<typeof render> {
   mattersApi.get.mockResolvedValue({

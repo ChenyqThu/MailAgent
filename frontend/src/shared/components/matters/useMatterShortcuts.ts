@@ -4,7 +4,8 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { isEditableTarget, isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useComposeNewStore } from '@shared/state/compose-new'
 
-import { deckOwnsKey } from './assistant/deckRoot'
+import { decisionOwnsKey } from './assistant/decisionRegion'
+import { moveTaskFocus } from './detail/taskFocus'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 
 // 不含 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着。焦点在它里面时由
@@ -39,8 +40,8 @@ export function adjacentMatterId(
 }
 
 function run(event: KeyboardEvent, action: () => void): boolean {
-  // 「需要我」牌堆同键（J、K、S）：焦点在牌堆里，或不在任何元素上时归牌堆
-  if (matterKeysYield(event.target) || deckOwnsKey(event)) return false
+  // 任务里的决定区同键（J、K、S）：焦点在决定区里时归决定区
+  if (matterKeysYield(event.target) || decisionOwnsKey(event)) return false
   event.preventDefault()
   action()
   return true
@@ -59,8 +60,12 @@ export function useMatterShortcuts({
   onCreate,
   onSearch
 }: MatterShortcutOpts): void {
-  useKeymapShortcut('mattersNavDown', (event) => run(event, () => onNavigate(1)), { enabled })
-  useKeymapShortcut('mattersNavUp', (event) => run(event, () => onNavigate(-1)), { enabled })
+  // 焦点在任务列表里时在任务之间移动，否则换事项。
+  const move = (offset: -1 | 1) => (): void => {
+    if (!moveTaskFocus(offset)) onNavigate(offset)
+  }
+  useKeymapShortcut('mattersNavDown', (event) => run(event, move(1)), { enabled })
+  useKeymapShortcut('mattersNavUp', (event) => run(event, move(-1)), { enabled })
   useKeymapShortcut('mattersNew', (event) => run(event, onCreate), { enabled })
   useKeymapShortcut('mattersSearch', (event) => run(event, onSearch), { enabled })
 }
@@ -71,6 +76,8 @@ interface MatterDetailShortcutOpts {
   /** 没归档也没进回收站。 */
   live: boolean
   hasProposal: boolean
+  /** 收集箱：只有加任务和审阅，没有状态、进展、归档 */
+  tasksOnly?: boolean
   /** 还没进废纸篓（已归档的也能移进去）。 */
   trashable: boolean
   onStatus(): void
@@ -86,6 +93,7 @@ export function useMatterDetailShortcuts({
   enabled,
   live,
   hasProposal,
+  tasksOnly = false,
   onStatus,
   onProgress,
   onAddItem,
@@ -95,8 +103,11 @@ export function useMatterDetailShortcuts({
   onTrash
 }: MatterDetailShortcutOpts): void {
   const write = { enabled: enabled && live }
-  useKeymapShortcut('mattersStatus', (event) => run(event, onStatus), { enabled })
-  useKeymapShortcut('mattersProgress', (event) => run(event, onProgress), write)
+  const matterWrite = { enabled: enabled && live && !tasksOnly }
+  useKeymapShortcut('mattersStatus', (event) => run(event, onStatus), {
+    enabled: enabled && !tasksOnly
+  })
+  useKeymapShortcut('mattersProgress', (event) => run(event, onProgress), matterWrite)
   useKeymapShortcut('mattersAddItem', (event) => run(event, onAddItem), write)
   useKeymapShortcut('mattersReview', (event) => run(event, onReview), {
     enabled: enabled && hasProposal
@@ -105,29 +116,8 @@ export function useMatterDetailShortcuts({
   // 连发不算：做完选中会换到下一条，连发会一路处理下去。
   const leave = (event: KeyboardEvent, action: () => void): boolean =>
     !event.repeat && !isEditableTarget(event.target) && run(event, action)
-  useKeymapShortcut('mattersArchive', (event) => leave(event, onArchive), write)
+  useKeymapShortcut('mattersArchive', (event) => leave(event, onArchive), matterWrite)
   useKeymapShortcut('mattersTrash', (event) => leave(event, onTrash), {
-    enabled: enabled && trashable
+    enabled: enabled && trashable && !tasksOnly
   })
-}
-
-// 看板上的信号行。J/K 在这些行之间移动焦点，E/Z/D 处理焦点所在的那一行（同今日页）。
-export const BOARD_SIGNAL_ATTR = 'data-board-signal'
-
-function boardSignalRows(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(`[${BOARD_SIGNAL_ATTR}]`))
-}
-
-/** 看板上焦点在信号行之间上下移动。没有信号行返回 false，按键留给别人。 */
-export function moveBoardSignalFocus(delta: 1 | -1): boolean {
-  const rows = boardSignalRows()
-  if (rows.length === 0) return false
-  const at = rows.findIndex((row) => row.contains(document.activeElement))
-  const next =
-    at < 0
-      ? rows[delta > 0 ? 0 : rows.length - 1]
-      : rows[Math.min(rows.length - 1, Math.max(0, at + delta))]
-  next.querySelector<HTMLElement>('button')?.focus()
-  next.scrollIntoView({ block: 'nearest' })
-  return true
 }
