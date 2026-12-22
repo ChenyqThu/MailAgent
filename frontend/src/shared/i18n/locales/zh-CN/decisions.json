@@ -19,7 +19,9 @@
       "close": "关闭",
       "closeAll": "全部关闭",
       "closeDecline": "不用了",
-      "closeReview": "逐个看"
+      "closeReview": "逐个看",
+      "send": "发送",
+      "drop": "不用这份"
     },
     "via": {
       "review": "助手提议的修改",
@@ -32,7 +34,8 @@
       "startCalendar": "助手建议 · 来自会议",
       "startQuickAdd": "快速添加",
       "startOrganize": "助手建议 · 整理收集箱",
-      "close": "助手提议关闭"
+      "close": "助手提议关闭",
+      "send": "助手写好了回信"
     },
     "review": {
       "fallbackTitle": "助手提议了一份修改，等待审阅",
@@ -56,6 +59,22 @@
       "titleMany": "这 {count} 件任务可以关闭了吗？",
       "seen": "结果已经写好，之后没有新动静",
       "more": "还有 {count} 件"
+    },
+    "send": {
+      "original": "{sender}：{text}",
+      "unknownSender": "对方",
+      "failed": "上次没有发出。{reason}",
+      "resultUnknown": "不确定有没有发出，先到已发送里核对，不要直接再发",
+      "teamsOff": "Teams 没有启用或同步已暂停，没有发出",
+      "badBody": "正文是空的或超过 8000 字，没有发出",
+      "refused": {
+        "closed": "任务已经结束，回信没有发出",
+        "replied": "已经自己回过了，这份没有发出",
+        "newer_message": "对方又来了新消息，这份没有发出",
+        "sending": "已经在发送了",
+        "sent": "已经发出了",
+        "gone": "这份回信已经作废，没有发出"
+      }
     },
     "open": {
       "noSession": "这次运行没有会话记录，打不开审批卡"

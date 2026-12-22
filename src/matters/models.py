@@ -350,6 +350,24 @@ class MatterSuggestionState(StrEnum):
     EXPIRED = "expired"
 
 
+class MatterItemDraftChannel(StrEnum):
+    EMAIL = "email"
+    TEAMS = "teams"
+
+
+class MatterItemDraftState(StrEnum):
+    """写好等用户发的回信（`matter_item_draft` 行）。只有前两个是没了结的。"""
+
+    READY = "ready"
+    #: 用户按了发送：在撤回窗口里，或正在发。撤回和没发成都回到 `ready`。
+    SENDING = "sending"
+    SENT = "sent"
+    #: 用户不用，或已经用不上了（自己回过、任务做完或删掉、事项归档）。
+    DROPPED = "dropped"
+    #: 对方又来了新消息，或换成了更新的一份。
+    STALE = "stale"
+
+
 class MatterSuggestionFoundBy(StrEnum):
     """建议（以及由它开始出来的行动项 `matter_item.found_by`）是怎么来的。"""
 
@@ -477,6 +495,8 @@ MATTER_SUGGESTION_BULK_SKIP_REASONS = _values(MatterSuggestionBulkSkipReason)
 #: 存在的意义是挡住构造出来的超长 id 列表把单个事务撑爆。
 #: 🔴 单源：REST schema（`src/api/schemas/matters.py`）import 它，不要在那边再写一遍 200。
 MATTER_SUGGESTION_BULK_MAX = 200
+#: 回信正文的上限。再长就不是回一句能办完的事了，也离 Teams 单条消息的上限还远。
+MATTER_ITEM_DRAFT_BODY_MAX_CHARS = 8000
 MATTER_SUGGESTION_KINDS = _values(MatterSuggestionKind)
 MATTER_SUGGESTION_FOUND_BY_VALUES = _values(MatterSuggestionFoundBy)
 MATTER_SUGGESTION_SOURCE_KINDS = _values(MatterSuggestionSourceKind)

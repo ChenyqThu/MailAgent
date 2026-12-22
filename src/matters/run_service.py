@@ -31,6 +31,7 @@ from src.notify.prefs import load_notification_prefs
 from .events import UPDATE_PROPOSED
 from .attention import AttentionFact, AttentionService
 from .inbox import notice_title, refuse_inbox
+from .item_draft import prepare_draft, save_draft
 from .models import (
     MATTER_CHANGE_KINDS,
     MATTER_PROGRESS_KINDS,
@@ -47,6 +48,7 @@ from .resource_proposal import (
     propose_allowed_providers,
 )
 from .service import Actor, MatterError, MatterService, proposal_change_count
+from .service_dispatch import CLOSED_ITEM_STATUSES
 
 MATTER_FOLLOWUP_JOB_TYPE = "matter_followup"
 
@@ -954,6 +956,8 @@ class MatterRunService(MatterService):
         二选一，且必居其一：
           · 有产出 → summary / changes 落成 pending 提案，派发 `running → proposed`；
           · 缺关键信息 → question 落在派发行上，`running → awaiting_input`，本轮结束。
+        `reply_draft` 是写好等用户发的回信，跟着 summary 一起交，落在 `matter_item_draft`；
+        正文不合格时整次交付被拒，派发留在 `running`，模型当轮就能重写。
 
         🔴 分支约束（XOR）**在这里判**，不进 tool schema 顶层 —— schema 分支两次把整条工具链
         打瘫的前科见 `_validate_changes` 上方的 D11 注记。
@@ -974,17 +978,22 @@ class MatterRunService(MatterService):
                 hint="Each dispatch attempt delivers at most once.",
             )
         needs_input = payload.get("needs_input")
+        reply_draft = payload.get("reply_draft")
         summary = self._optional_text(payload.get("summary"))
         raw_changes = [
             dict(change)
             for change in (payload.get("changes") or [])
             if isinstance(change, Mapping)
         ]
-        if needs_input is not None and (raw_changes or summary is not None):
+        if needs_input is not None and (
+            raw_changes or summary is not None or reply_draft is not None
+        ):
             raise MatterError(
                 "E_INVALID_ARG",
-                "needs_input and a result (summary/changes) are mutually exclusive",
+                "needs_input and a result (summary/changes/reply_draft) are mutually exclusive",
             )
+        if reply_draft is not None and summary is None:
+            raise MatterError("E_INVALID_ARG", "reply_draft must come with a summary")
         if needs_input is None and not raw_changes and summary is None:
             raise MatterError(
                 "E_INVALID_ARG",
@@ -1005,12 +1014,19 @@ class MatterRunService(MatterService):
         autonomous = (
             str(dispatch["exec_profile"]) == MatterItemExecProfile.AUTONOMOUS.value
         )
+        draft = (
+            prepare_draft(self, dispatch, reply_draft) if reply_draft is not None else None
+        )
         now = self.clock_ms()
         with self._transaction() as conn:
             matter = self._require_matter(conn, public_id)
             validated, dropped = self._validate_changes(conn, matter, raw_changes)
             validated, out_of_scope = self._scope_changes_to_item(validated, item_id)
             dropped = [*dropped, *out_of_scope]
+            if draft is not None:
+                validated, unsent = self._drop_closing_changes(validated)
+                dropped = [*dropped, *unsent]
+                save_draft(conn, draft, now)
             if not validated and summary is None:
                 # 全剔且没有 summary → 不落提案，派发**留在 running**：模型拿着 dropped 明细
                 # 还能在同一轮里改对再报一次。「每次派发至多一次交付」说的是**成功**那一次。
@@ -1040,7 +1056,10 @@ class MatterRunService(MatterService):
                     "from_event_id": from_event_id,
                     "to_event_id": to_event_id,
                     "anchored_matter_version": int(matter["version"]),
-                    "original_proposal_json": self._dump(dict(payload)),
+                    # 回信只存在它自己的表里，提案不另留一份。
+                    "original_proposal_json": self._dump(
+                        {key: value for key, value in payload.items() if key != "reply_draft"}
+                    ),
                     "changes_json": self._dump(validated),
                     "citations_json": self._dump(citations),
                     "confidence": None,
@@ -1099,7 +1118,12 @@ class MatterRunService(MatterService):
         if accepted:
             state = MatterItemDispatchState.DONE.value
             self._publish_auto_accepted_notification(
-                str(matter["public_id"]), notice_title(matter), item_id, dispatch, summary
+                str(matter["public_id"]),
+                notice_title(matter),
+                item_id,
+                dispatch,
+                summary,
+                reply_ready=draft is not None,
             )
         else:
             # 自动采纳没做成的提案也走这里：它在等人审，不能没有声音。
@@ -1113,6 +1137,33 @@ class MatterRunService(MatterService):
             "dropped": dropped,
             "accepted": accepted,
         }
+
+    def _drop_closing_changes(
+        self, changes: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """回信还没发，任务不算完：去掉把这条行动项标成完成或取消的那部分改动。"""
+        kept: list[dict[str, Any]] = []
+        dropped: list[dict[str, Any]] = []
+        for change in changes:
+            patch: dict[str, Any] = {}
+            if change.get("kind") == "action" and change.get("target") is not None:
+                patch = self._action_item_patch(str(change.get("id") or ""), change)
+            if patch.get("status") not in CLOSED_ITEM_STATUSES:
+                kept.append(change)
+                continue
+            dropped.append(
+                {
+                    "id": str(change.get("id") or ""),
+                    "kind": "action",
+                    "reason": "reply_not_sent_yet",
+                }
+            )
+            rest = {
+                key: value for key, value in patch.items() if key not in ("status", "completed_at")
+            }
+            if rest:
+                kept.append({**change, "after": rest})
+        return kept, dropped
 
     @staticmethod
     def _scope_changes_to_item(
@@ -1202,8 +1253,11 @@ class MatterRunService(MatterService):
         item_id: int,
         dispatch: Mapping[str, Any],
         summary: Optional[str],
+        *,
+        reply_ready: bool = False,
     ) -> None:
         """自动采纳之后告诉用户做了什么：没有评审卡，这条通知是任务做完的唯一提示。
+        `reply_ready` = 交出的是一封等用户发的回信。
 
         投递方式照用户给「后台 Agent 完成结果」选的来（同 `run_worker._announce_terminal`），
         助手自己开始的在免打扰时段只进通知中心。
@@ -1226,7 +1280,11 @@ class MatterRunService(MatterService):
             self._notify_center.publish(
                 category="results",
                 source=_NOTIFY_SOURCE,
-                title=f"{matter_title} · 助手处理了「{item_title}」",
+                title=(
+                    f"{matter_title} · 回信写好了：「{item_title}」"
+                    if reply_ready
+                    else f"{matter_title} · 助手处理了「{item_title}」"
+                ),
                 body=(summary or "").strip() or "结果已经写进事项，可以在事项里撤销。",
                 severity="info",
                 dedupe_key=f"item_dispatch_done:{dispatch_id}",

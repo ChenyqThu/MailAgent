@@ -63,6 +63,8 @@ WHITELIST: dict[str, tuple[int, str, str]] = {
         1, QUEUED, "POST /email/send-approved 带 delaySeconds：AI 代发进 10 秒队列"),
     "src/api/routers/email.py::send_approved::svc.send": (
         1, PENDING_OWNER, "POST /email/send-approved 不带 delaySeconds 的立即分支"),
+    "src/matters/item_draft_send.py::_queue_email::svc.schedule_send": (
+        1, QUEUED, "POST /assistant/item-drafts/{id}/send：用户在界面上按发送，恒进 10 秒队列"),
     # ── HTTP：日历写入（界面经 pushCalendarUndo 8 秒后调用；AI 对话的 by-uid 调用立即执行）──
     "src/api/routers/calendar.py::create_event::svc.create_event": (
         1, UNDO_IN_CALLER, "有与会者的新建由界面 pushCalendarUndo 延迟提交"),

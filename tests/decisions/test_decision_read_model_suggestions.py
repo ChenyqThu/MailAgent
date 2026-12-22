@@ -70,6 +70,7 @@ def test_pending_task_suggestion_card_shape(world):
                 "session_id": None,
                 "expected_version": None,
                 "suggestion_id": sid,
+                "draft_id": None,
             },
             "source_ref": {"table": "matter_suggestion", "row_id": sid},
             "review": None,
@@ -94,6 +95,7 @@ def test_pending_task_suggestion_card_shape(world):
                 "organize_items": [],
             },
             "close": None,
+            "send": None,
         }
     ]
     assert data["sources"][5] == {
@@ -358,7 +360,7 @@ def test_suggestion_source_failure_leaves_the_rest(world, monkeypatch):
     data = run(world)
 
     assert ids(data["items"]) == [f"proposal:{proposal}"]
-    assert [s["status"] for s in data["sources"]] == ["ok"] * 5 + ["failed", "ok"]
+    assert [s["status"] for s in data["sources"]] == ["ok"] * 5 + ["failed", "ok", "ok"]
 
 
 def test_reading_suggestions_changes_nothing(world):

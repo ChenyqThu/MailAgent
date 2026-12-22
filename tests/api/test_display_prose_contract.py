@@ -83,6 +83,7 @@ FIELD_CLASS: dict[str, str] = {
     "DeadLetterItem.last_error": "diagnostic",
     "DecisionMatterRefDto.title": "user_content",
     "DecisionReviewDto.summary": "llm_output",
+    "DecisionSendDto.body": "llm_output",
     # 快速添加回落按行拆时 title 是用户原文，按更严的一档登记（阶段 2 契约 9.3）。
     "DecisionStartDto.title": "llm_output",
     "DecisionStartDto.why": "llm_output",

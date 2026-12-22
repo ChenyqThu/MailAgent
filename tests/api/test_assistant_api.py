@@ -87,6 +87,10 @@ def _post(env, path: str, body: dict | None = None):
         ("POST", "/api/assistant/suggestions/{suggestion_id}/decline"),
         ("POST", "/api/assistant/suggestions/{suggestion_id}/organize"),
         ("POST", "/api/assistant/suggestions/{suggestion_id}/undo"),
+        ("POST", "/api/assistant/item-drafts/{draft_id}/send"),
+        ("POST", "/api/assistant/item-drafts/{draft_id}/undo"),
+        ("POST", "/api/assistant/item-drafts/{draft_id}/settle"),
+        ("POST", "/api/assistant/item-drafts/{draft_id}/drop"),
         ("GET", "/api/assistant/settings"),
         ("PUT", "/api/assistant/settings"),
         ("POST", "/api/matters/{matter_id}/items/{item_id}/owner"),
@@ -544,3 +548,52 @@ def test_owner_rejects_unknown_owner_and_found_by(env):
         response = env.http.post(f"/api/matters/{env.pid}/items/{item_id}/owner", json=body)
         assert response.status_code == 422
         assert response.json()["error"]["code"] == "E_INVALID_ARG"
+
+
+# ── 写好的回信 ────────────────────────────────────────────────────────────────
+
+
+def _draft(env) -> int:
+    """一份等发送的回信，直接写表：怎么写出来的钉在 `tests/matters/test_item_reply_draft.py`。"""
+    item_id = _item(env)
+    with sqlite3.connect(env.path) as conn:
+        conn.execute(
+            "INSERT INTO email_metadata (internal_id, message_id, subject, sender, date_received, "
+            "mailbox) VALUES (7, '<7@example.test>', '报价', 'Amy <amy@example.test>', "
+            "'2027-01-18T07:00:00+00:00', '收件箱')"
+        )
+        return int(
+            conn.execute(
+                "INSERT INTO matter_item_draft (matter_id, item_id, channel, source_ref, to_json, "
+                "cc_json, subject, body, state, created_at, updated_at) VALUES "
+                "((SELECT matter_id FROM matter_item WHERE id=?), ?, 'email', 'email:7', "
+                "'[\"amy@example.test\"]', '[]', 'Re: 报价', '可以。', 'ready', 1, 1)",
+                (item_id, item_id),
+            ).lastrowid
+        )
+
+
+def test_item_draft_send_undo_settle_and_drop(env):
+    draft_id = _draft(env)
+    base = f"/api/assistant/item-drafts/{draft_id}"
+    sent = _post(env, f"{base}/send", {"body": "可以，周三见。", "mutation": _mutation()})
+    assert sent.status_code == 200
+    assert sent.json()["data"] == {
+        "id": draft_id, "state": "sending", "error_code": None, "error_message": None,
+        "undo_ms": 10_000,
+    }
+    again = _post(env, f"{base}/send")
+    assert again.status_code == 409
+    assert again.json()["data"] == {"reason": "sending"}
+    assert _post(env, f"{base}/settle").json()["data"]["state"] == "sending"
+    assert _post(env, f"{base}/undo").json()["data"]["state"] == "ready"
+    assert _post(env, f"{base}/drop").json()["data"]["state"] == "dropped"
+    assert _post(env, f"{base}/send").json()["data"] == {"reason": "gone"}
+
+
+def test_item_draft_errors(env):
+    draft_id = _draft(env)
+    base = f"/api/assistant/item-drafts/{draft_id}"
+    assert _post(env, f"{base}/send", {"body": "  ", "mutation": _mutation()}).status_code == 400
+    assert _post(env, f"{base}/send", {"to": "x@example.test", "mutation": _mutation()}).status_code == 422
+    assert _post(env, "/api/assistant/item-drafts/999/send").status_code == 404

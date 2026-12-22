@@ -248,12 +248,45 @@ function SwapLabel({ text }: { text: string }): React.JSX.Element {
 
 // ── 各类型的差异部分 ──────────────────────────────────────────────────────
 
+function DraftInput({
+  draft,
+  className,
+  onChange,
+  onCancel
+}: {
+  draft: DecisionDraft
+  className: string
+  onChange?(body: string): void
+  onCancel?(): void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const ctx = useTextCtx()
+  return (
+    <textarea
+      className={cn(
+        'block w-full resize-none rounded-[6px] border border-ink-border/60 bg-ink-0/40 text-ink-fg outline-none focus:border-coral/70',
+        className
+      )}
+      defaultValue={draft.body}
+      aria-label={t('decisions.deck.card.draftEditLabel', {
+        to: namesOf(ctx, draft.to)
+      })}
+      onChange={(e) => onChange?.(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          onCancel?.()
+        }
+      }}
+    />
+  )
+}
+
 function DraftPreview({
   draft,
   armed,
   editing,
   edited,
-  clamp,
   onChange,
   onCancel
 }: {
@@ -261,7 +294,6 @@ function DraftPreview({
   armed: boolean
   editing: boolean
   edited: boolean
-  clamp: boolean
   onChange?(body: string): void
   onCancel?(): void
 }): React.JSX.Element {
@@ -278,7 +310,7 @@ function DraftPreview({
     >
       <div className={cn('flex items-center gap-2 text-ink-fg-3', micro)}>
         {draft.channel === 'teams' ? <MessagesSquare size={12} /> : <Mail size={12} />}
-        <span className="min-w-0 flex-1 truncate">{draftTarget(ctx, draft)}</span>
+        <span className="min-w-0 flex-1 break-words">{draftTarget(ctx, draft)}</span>
         {edited ? <span className="text-ink-fg-2">{t('decisions.deck.card.edited')}</span> : null}
         <span className={cn('shrink-0', armed ? 'font-medium text-coral' : 'text-ink-fg-3')}>
           {t(armed ? 'decisions.deck.card.armedBadge' : 'decisions.deck.card.draftBadge')}
@@ -289,22 +321,11 @@ function DraftPreview({
       ) : null}
       {editing ? (
         <>
-          <textarea
-            className={cn(
-              'mt-1.5 block h-[96px] w-full resize-none rounded-[6px] border border-ink-border/60 bg-ink-0/40 p-2 text-ink-fg outline-none focus:border-coral/70',
-              meta
-            )}
-            defaultValue={draft.body}
-            aria-label={t('decisions.deck.card.draftEditLabel', {
-              to: namesOf(ctx, draft.to)
-            })}
-            onChange={(e) => onChange?.(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                onCancel?.()
-              }
-            }}
+          <DraftInput
+            draft={draft}
+            className={cn('mt-1.5 h-[96px] p-2', meta)}
+            onChange={onChange}
+            onCancel={onCancel}
           />
           <p
             className={cn('mt-1.5 flex items-center gap-1 text-ink-fg-3', micro)}
@@ -314,7 +335,7 @@ function DraftPreview({
           </p>
         </>
       ) : (
-        <p className={cn('mt-1 whitespace-pre-line text-ink-fg-2', meta, clamp && 'line-clamp-3')}>
+        <p className={cn('mt-1 whitespace-pre-line break-words text-ink-fg-2', meta)}>
           {draft.body.replace(/\n\n/g, '\n')}
         </p>
       )}
@@ -611,6 +632,8 @@ export function DecisionCardView({
   const stale = Boolean(card.stale)
   const answerable = card.answerable === 'yes'
   const ordered = orderedOptions(card, actions)
+  // 紧凑牌面的收件人行一直在，「还没发出」就写在那一行前面，不占正文的地方
+  const armedInline = armed && compact && card.kind === 'send' && drafts.length > 0
   const primary = primaryOption(card, actions)
   const exits = deckExits(card, actions)
   // 数字键是在 ordered 里的位置；主按钮另有 Enter
@@ -739,7 +762,6 @@ export function DecisionCardView({
           armed={armed}
           editing={draftEditing && interactive}
           edited={draftEdited}
-          clamp={!draftEditing}
           onChange={(b) => onDraftChange?.(drafts[0]!.id, b)}
           onCancel={onCancelEdit}
         />
@@ -755,7 +777,6 @@ export function DecisionCardView({
                 armed={armed}
                 editing={draftEditing && interactive}
                 edited={false}
-                clamp={false}
                 onChange={(b) => onDraftChange?.(d.id, b)}
                 onCancel={onCancelEdit}
               />
@@ -837,7 +858,7 @@ export function DecisionCardView({
       </div>
     )
   }
-  // 紧凑牌面的草稿摘要：单封取正文，多封取各封主题；最多两行，超出截断
+  // 紧凑牌面的草稿摘要：单封取全文，多封取各封主题；放不下时在这一块里滚动
   const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
   const draftSummary =
     card.kind === 'send' && drafts.length
@@ -861,7 +882,7 @@ export function DecisionCardView({
     </div>
   ) : null
 
-  // 待确认那一行：收件人和渠道，写明「还没发出」
+  // 待确认那一行：收件人和渠道，写明「还没发出」。盖在正文下沿，所以底色不透明
   const armLine = (
     <AnimatePresence initial={false}>
       {armed ? (
@@ -873,7 +894,8 @@ export function DecisionCardView({
           exit={{ opacity: 0, transition: m.reduced ? m.fade : m.tween('arm') }}
           transition={m.reduced ? m.fade : m.tween('arm')}
           className={cn(
-            'flex items-center gap-2 rounded-[var(--r-ctl)] bg-coral/[0.12] text-ink-fg-1',
+            'flex items-center gap-2 rounded-[var(--r-ctl)] bg-ink-2 text-ink-fg-1',
+            '[background-image:linear-gradient(rgb(var(--c-accent)/0.12),rgb(var(--c-accent)/0.12))]',
             compact ? cn('px-2 py-1', micro) : cn('px-2.5 py-1.5', meta)
           )}
         >
@@ -1050,6 +1072,11 @@ export function DecisionCardView({
 
         {compact ? (
           <p className={cn('mt-1 truncate text-ink-fg-2', micro)}>
+            {armedInline ? (
+              <span className="mr-1.5 font-medium text-coral" data-arm-line="">
+                {t('decisions.deck.card.armedBadge')}
+              </span>
+            ) : null}
             {card.kind === 'send' && drafts.length
               ? recipientLine(ctx, drafts)
               : card.outputs?.length
@@ -1072,7 +1099,14 @@ export function DecisionCardView({
         )}
 
         {!compact ? (
-          <div ref={bodyRef} className="dk-scroll mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto">
+          <div
+            ref={bodyRef}
+            className={cn(
+              'dk-scroll mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto',
+              // 让出「还没发出」那一行的高度，正文最后几行滚得出来
+              armed && 'pb-10'
+            )}
+          >
             {askBlock}
             {card.why && !stale && primary && (body === null || card.kind === 'approve') ? (
               <p className={cn('text-ink-fg-2', meta)}>
@@ -1093,10 +1127,17 @@ export function DecisionCardView({
             ) : null}
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-hidden">
-            {draftSummary && !ask ? (
-              // 空间不够时在这一块里截掉，不压到下面的按钮行
-              <p className={cn('mt-1 line-clamp-2 text-ink-fg-3', micro)} data-draft-summary="">
+          <div ref={bodyRef} className="dk-scroll min-h-0 flex-1 overflow-y-auto">
+            {draftEditing && interactive && drafts.length === 1 ? (
+              // 收件人已在上一行，这块地方全给正文
+              <DraftInput
+                draft={drafts[0]!}
+                className={cn('mt-1 h-[calc(100%-4px)] min-h-[48px] px-2 py-1', micro)}
+                onChange={(b) => onDraftChange?.(drafts[0]!.id, b)}
+                onCancel={onCancelEdit}
+              />
+            ) : draftSummary && !ask ? (
+              <p className={cn('mt-1 break-words text-ink-fg-3', micro)} data-draft-summary="">
                 {draftSummary}
               </p>
             ) : null}
@@ -1112,7 +1153,7 @@ export function DecisionCardView({
 
       <div className={cn('relative shrink-0', compact ? 'mt-1.5' : 'mt-3')}>
         <div className={cn('absolute inset-x-0 bottom-full', compact ? 'mb-1' : 'mb-2')}>
-          {armLine}
+          {armedInline ? null : armLine}
         </div>
         <div
           ref={rowRef}

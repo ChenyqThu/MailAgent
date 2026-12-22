@@ -928,6 +928,8 @@ export const matterUpdateProposeSchema = z
 export type MatterUpdateProposeInput = z.infer<typeof matterUpdateProposeSchema>
 
 /** matter_item_report — an ITEM-dispatch run's ONLY output channel (L4 批次3, task 08-25).
+ *  `reply_draft` has no recipient or subject field on purpose: the server derives them from the
+ *  original message, and whether the item has one to reply to is also judged there.
  *  🔴 Like matterUpdateProposeSchema there is deliberately NO matter / item / dispatch id: all
  *  three are stamped server-side from the run context, so the model structurally cannot report
  *  against another dispatch.
@@ -956,6 +958,26 @@ export const matterItemReportSchema = z
           'updates THIS item; kind="action" without a target creates a sub-task. Changes aimed ' +
           'at other items, or at the Matter\'s own fields (kind="field"), are dropped server-side.'
       ),
+    reply_draft: z
+      .object({
+        body: z
+          .string()
+          .trim()
+          .min(1)
+          .max(8000)
+          .describe(
+            'The complete message text, ready to send as is, in the language of the original ' +
+              'message. Text only: no subject, recipients or quoted original, no placeholders.'
+          )
+      })
+      .strict()
+      .optional()
+      .describe(
+        'The reply you wrote for the owner, given together with summary. Only for an item that ' +
+          'came from an email or a Teams message. Recipients and subject are fixed server-side ' +
+          'from the original message. This does not send anything: the owner reads it and ' +
+          'presses Send.'
+      ),
     needs_input: z
       .object({
         question: z
@@ -973,8 +995,8 @@ export const matterItemReportSchema = z
       .strict()
       .optional()
       .describe(
-        'Use INSTEAD of summary/changes when a decision only the owner can make is blocking you. ' +
-          'The round ends here; once the owner answers, a fresh round starts with this Q&A ' +
+        'Use INSTEAD of summary/changes/reply_draft when a decision only the owner can make is ' +
+          'blocking you. The round ends here; once the owner answers, a fresh round starts with this Q&A ' +
           'carried over.'
       )
   })

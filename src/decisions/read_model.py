@@ -1,4 +1,4 @@
-"""决策读模型的聚合：七个来源只读读取 → 判定能否作答 → 去重 → 过滤 → 排序 → 截断。
+"""决策读模型的聚合：八个来源只读读取 → 判定能否作答 → 去重 → 过滤 → 排序 → 截断。
 
 契约：``docs/plans/matters-assistant/decision-read-model-contract.md``（冻结 v1）。
 
@@ -45,7 +45,7 @@ from src.proactive.settings import load_proactive_settings
 from src.reports.store import ReportStore
 from src.sync.async_jobs import AsyncJobRepository
 
-DECISION_KINDS = ("review", "reminder", "answer", "approve", "start", "close")
+DECISION_KINDS = ("review", "reminder", "answer", "approve", "start", "close", "send")
 DECISION_BUCKETS = ("waiting", "expired")
 DECISION_SOURCES = (
     "proposal",
@@ -55,6 +55,7 @@ DECISION_SOURCES = (
     "chat_session",
     "suggestion",
     "closure",
+    "item_draft",
 )
 
 DECISION_PROBE_MAX = 20
@@ -76,7 +77,8 @@ _SESSION_ORIGINS = frozenset({"interactive", "im", "team", "group"})
 
 # 各来源按「排序后会排在前面」的顺序读，截断时留下的正是会先显示的那些。
 _PROPOSAL_SQL = (
-    "SELECT u.*, m.public_id AS matter_public_id, m.title AS matter_title, "
+    "SELECT u.*, (SELECT d.item_id FROM matter_item_dispatch d "
+    "WHERE d.id = u.item_dispatch_id) AS dispatch_item_id, m.public_id AS matter_public_id, m.title AS matter_title, "
     "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version "
     "FROM matter_update u JOIN matter m ON m.id = u.matter_id "
     "WHERE u.review_status = 'pending' AND u.is_stale = 0 "
@@ -134,6 +136,21 @@ _SUGGESTION_BY_ID_SQL = (
     "FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
     "WHERE s.id IN ({placeholders})"
 )
+# 正在发的不列：界面自己留着那张卡，到撤回窗口过完为止。
+_ITEM_DRAFT_SQL = (
+    "SELECT r.*, m.public_id AS matter_public_id, m.title AS matter_title, "
+    "m.builtin AS matter_builtin, m.priority AS matter_priority, m.version AS matter_version, "
+    "i.title AS item_title, "
+    "EXISTS (SELECT 1 FROM matter_suggestion s WHERE s.started_item_id = i.id "
+    "AND s.urgency = 'now') AS cannot_wait "
+    "FROM matter_item_draft r "
+    "JOIN matter m ON m.id = r.matter_id JOIN matter_item i ON i.id = r.item_id "
+    "WHERE r.state = 'ready' AND i.deleted_at IS NULL "
+    "AND COALESCE(i.status, 'open') NOT IN ('done', 'canceled') "
+    "AND m.deleted_at IS NULL AND m.archived_at IS NULL "
+    "AND m.status NOT IN ('done', 'canceled') "
+    "ORDER BY cannot_wait DESC, r.created_at ASC, r.id ASC LIMIT ?"
+)
 _ANCHOR_MATTER_SQL = (
     "SELECT id, public_id, title, priority, builtin FROM matter "
     "WHERE deleted_at IS NULL AND id IN ({placeholders})"
@@ -145,6 +162,8 @@ class _Card:
     dto: dict[str, Any]
     # 事项内部主键，只用于 D1 去重，不进返回体。
     matter_id: Optional[int] = None
+    # 说的是哪条行动项，只用于和写好的回信去重。
+    item_id: Optional[int] = None
     # 只在 chat_session 卡片上有值，用于和探测结果比对；不进返回体。
     expected_approval_id: Optional[str] = field(default=None, repr=False)
 
@@ -192,6 +211,7 @@ def _card(
         "session_id": None,
         "expected_version": None,
         "suggestion_id": None,
+        "draft_id": None,
     }
     answer_via.update(via)
     dto: dict[str, Any] = {
@@ -218,6 +238,7 @@ def _card(
         "approve": None,
         "start": None,
         "close": None,
+        "send": None,
     }
     dto[kind] = detail
     return dto
@@ -275,6 +296,7 @@ def _read_proposals(sync_db_path: str) -> _SourceResult:
                     },
                 ),
                 matter_id=int(update["matter_id"]),
+                item_id=row["dispatch_item_id"],
             )
         )
     return _SourceResult(cards, truncated)
@@ -378,6 +400,7 @@ def _read_dispatches(sync_db_path: str) -> _SourceResult:
                     },
                 ),
                 matter_id=int(dispatch["matter_id"]),
+                item_id=int(dispatch["item_id"]),
             )
         )
     return _SourceResult(cards, truncated)
@@ -524,6 +547,55 @@ def _read_closures(sync_db_path: str, now_ms: int) -> _SourceResult:
                         ]
                     },
                 )
+            )
+        )
+    return _SourceResult(cards, truncated)
+
+
+# ── 写好的回信 ────────────────────────────────────────────────────────────────
+
+
+def _read_item_drafts(sync_db_path: str) -> _SourceResult:
+    with _matter_conn(sync_db_path) as conn:
+        rows = conn.execute(_ITEM_DRAFT_SQL, (MATTER_SOURCE_LIMIT + 1,)).fetchall()
+    rows, truncated = _limited(rows, MATTER_SOURCE_LIMIT)
+    cards = []
+    for raw in rows:
+        row = dict(raw)
+        cards.append(
+            _Card(
+                _card(
+                    id=f"item_draft:{row['id']}",
+                    kind="send",
+                    urgency="warn" if row["cannot_wait"] else "info",
+                    waiting_since_ms=int(row["created_at"]),
+                    matter=_matter_ref(row),
+                    basis={
+                        "matter_version": row["matter_version"],
+                        "source_updated_at_ms": row["updated_at"],
+                    },
+                    route="matter_item_draft",
+                    matter_public_id=row["matter_public_id"],
+                    draft_id=row["id"],
+                    source_ref={"table": "matter_item_draft", "row_id": row["id"]},
+                    detail={
+                        "draft_id": row["id"],
+                        "item_id": row["item_id"],
+                        "item_title": row["item_title"],
+                        "channel": row["channel"],
+                        "to": json.loads(row["to_json"]),
+                        "cc": json.loads(row["cc_json"]),
+                        "subject": row["subject"],
+                        "conversation_name": row["conversation_name"],
+                        "body": row["body"],
+                        "source_ref": row["source_ref"],
+                        "source_sender": row["source_sender"],
+                        "source_excerpt": row["source_excerpt"],
+                        "error_code": row["error_code"],
+                        "error_message": row["error_message"],
+                    },
+                ),
+                item_id=int(row["item_id"]),
             )
         )
     return _SourceResult(cards, truncated)
@@ -876,6 +948,7 @@ def build_decisions(
     # 不论是否请求 start 都读，同 D3「先读后滤」（阶段 2 契约 9.3）。
     read("suggestion", lambda: _read_suggestions(sync_db_path, now_ms))
     read("closure", lambda: _read_closures(sync_db_path, now_ms))
+    read("item_draft", lambda: _read_item_drafts(sync_db_path))
 
     gateway = _judge_approvals(results["agent_run"] + results["chat_session"], now_ms, transport)
 
@@ -889,14 +962,20 @@ def build_decisions(
             and card.matter_id in reviewed_matters
         )
     ]
+    # 一条行动项已经有写好的回信时，不再另出它的待审和反问（确认关闭在 `closure_candidates` 里排除）。
+    drafted = {card.item_id for card in results["item_draft"]}
     cards = (
-        results["proposal"]
+        [
+            card
+            for card in results["proposal"] + results["dispatch"]
+            if card.item_id not in drafted
+        ]
         + reminders
-        + results["dispatch"]
         + results["agent_run"]
         + results["chat_session"]
         + results["suggestion"]
         + results["closure"]
+        + results["item_draft"]
     )
     cards = [
         card

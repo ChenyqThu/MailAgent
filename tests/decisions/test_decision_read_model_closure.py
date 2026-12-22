@@ -201,6 +201,7 @@ def test_full_card_shape(world, flow):
                 "session_id": None,
                 "expected_version": None,
                 "suggestion_id": None,
+                "draft_id": None,
             },
             "source_ref": {"table": "matter_item_dispatch", "row_id": second_dispatch},
             "review": None,
@@ -224,10 +225,12 @@ def test_full_card_shape(world, flow):
                     },
                 ]
             },
+            "send": None,
         }
     ]
     assert [s["source"] for s in data["sources"]] == [
         "proposal", "attention", "dispatch", "agent_run", "chat_session", "suggestion", "closure",
+        "item_draft",
     ]
     assert data["sources"][6] == {
         "source": "closure",
@@ -433,7 +436,7 @@ def test_closure_source_failure_leaves_the_rest(world, flow, monkeypatch):
     data = run(world, now_ms=TUESDAY_5PM)
 
     assert sorted(ids(data["items"])) == sorted([f"proposal:{proposal}", f"suggestion:{sid}"])
-    assert [s["status"] for s in data["sources"]] == ["ok"] * 6 + ["failed"]
+    assert [s["status"] for s in data["sources"]] == ["ok"] * 6 + ["failed", "ok"]
     assert data["sources"][6] == {
         "source": "closure",
         "status": "failed",

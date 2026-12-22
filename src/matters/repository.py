@@ -229,7 +229,12 @@ class MatterRepository:
         if not include_deleted:
             clauses.append("deleted_at IS NULL")
         rows = conn.execute(
-            f"SELECT * FROM matter_item WHERE {' AND '.join(clauses)} ORDER BY position, id",
+            # 助手自己加进来的任务带上那条建议的编号，界面用它撤销。
+            "SELECT *, (SELECT s.id FROM matter_suggestion s WHERE s.started_item_id = matter_item.id "
+            "AND s.started_matter_id = matter_item.matter_id AND s.state = 'started' "
+            "AND matter_item.created_by_kind = 'system' AND matter_item.deleted_at IS NULL "
+            "LIMIT 1) AS undo_suggestion_id "
+            f"FROM matter_item WHERE {' AND '.join(clauses)} ORDER BY position, id",
             params,
         ).fetchall()
         return [self._item_row(row) for row in rows]

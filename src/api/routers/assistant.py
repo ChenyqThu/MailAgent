@@ -1,5 +1,5 @@
 """助手主动层的 REST 面（阶段 2 契约 9.4）：建议的三个出口、快速添加、主动层设置、简报、状态、度量；
-阶段 5 的在场上报、补课和托盘用的汇总（阶段 5 契约 3.1、3.4）。
+阶段 5 的在场上报、补课和托盘用的汇总（阶段 5 契约 3.1、3.4）；助手写好的回信的发送、撤回和作废。
 
 建议的写入全部经 `MatterSuggestionService`，它自己在提交后发 `assistant.changed`，这里不再发。
 幂等以服务层由建议 id 推出的键为准（契约 4.3），``mutation.idempotency_key`` 在这三个出口上不参与。
@@ -27,6 +27,8 @@ from src.api.schemas.assistant import (
     BriefData,
     BriefSeenData,
     CatchUpSeenData,
+    ItemDraftData,
+    ItemDraftSendRequest,
     PresenceReportData,
     PresenceReportRequest,
     ProactiveMetricsData,
@@ -41,6 +43,7 @@ from src.api.schemas.matters import MutationOnly
 from src.chat.db import resolve_ai_chat_db_path
 from src.decisions.read_model import suggestion_cards
 from src.events.publisher import safe_publish
+from src.matters.item_draft_send import drop_draft, send_draft, settle_draft, undo_send
 from src.matters.quick_add import quick_add as run_quick_add
 from src.matters.repository import MatterRepository
 from src.matters.service import Actor, MatterError
@@ -190,6 +193,57 @@ async def undo_suggestion(
 ):
     """撤销已经开始的建议，助手自己开始的也一样；整理提议是把任务移回收集箱。"""
     return await _mutate(request, service.undo_suggestion, suggestion_id, actor=_USER)
+
+
+async def _item_draft(request: Request, fn: Callable[..., Any], *args: Any, **kwargs: Any):
+    data = await asyncio.to_thread(_call, fn, *args, **kwargs)
+    return success_payload(data, request=request, source="sqlite")
+
+
+@router.post("/item-drafts/{draft_id}/send", response_model=SuccessEnvelope[ItemDraftData])
+async def send_item_draft(
+    draft_id: int,
+    body: ItemDraftSendRequest,
+    request: Request,
+    service: MatterSuggestionService = Depends(get_suggestion_service),
+):
+    """发送助手写好的回信：进 10 秒延迟队列。不能发时 409，``data.reason`` 是原因。
+
+    🔴 只给界面上的「发送」用，不做成模型工具，也不进对外 MCP。"""
+    return await _item_draft(request, send_draft, service, draft_id, body=body.body)
+
+
+@router.post("/item-drafts/{draft_id}/undo", response_model=SuccessEnvelope[ItemDraftData])
+async def undo_item_draft_send(
+    draft_id: int,
+    body: MutationOnly,
+    request: Request,
+    service: MatterSuggestionService = Depends(get_suggestion_service),
+):
+    """窗口内撤回，草稿回到等发送。"""
+    return await _item_draft(request, undo_send, service, draft_id)
+
+
+@router.post("/item-drafts/{draft_id}/settle", response_model=SuccessEnvelope[ItemDraftData])
+async def settle_item_draft(
+    draft_id: int,
+    body: MutationOnly,
+    request: Request,
+    service: MatterSuggestionService = Depends(get_suggestion_service),
+):
+    """窗口过后问结果。发出了就顺手把任务标完成，不等后台循环。"""
+    return await _item_draft(request, settle_draft, service, draft_id)
+
+
+@router.post("/item-drafts/{draft_id}/drop", response_model=SuccessEnvelope[ItemDraftData])
+async def drop_item_draft(
+    draft_id: int,
+    body: MutationOnly,
+    request: Request,
+    service: MatterSuggestionService = Depends(get_suggestion_service),
+):
+    """不用这份回信，任务不动。"""
+    return await _item_draft(request, drop_draft, service, draft_id)
 
 
 @router.post("/quick-add", response_model=SuccessEnvelope[QuickAddData])

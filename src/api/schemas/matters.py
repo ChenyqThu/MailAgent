@@ -475,6 +475,12 @@ class MatterItemReportQuestion(StrictModel):
     options: list[str] = Field(default_factory=list, max_length=8)
 
 
+class MatterItemReplyDraft(StrictModel):
+    """写好等用户发的回信，只有正文：收件人和主题由服务端按原消息推算。长度在服务层判。"""
+
+    body: str
+
+
 class MatterItemReportRequest(StrictModel):
     """`matter_item_report` 工具入参原样（task 08-25 批次 3）。
 
@@ -486,6 +492,8 @@ class MatterItemReportRequest(StrictModel):
     summary: str | None = Field(default=None, max_length=2000)
     changes: list[MatterProposalChange] = Field(default_factory=list, max_length=20)
     needs_input: MatterItemReportQuestion | None = None
+    #: 和 `summary` 一起交。任务来源不是邮件或 Teams 消息时服务层拒绝。
+    reply_draft: MatterItemReplyDraft | None = None
 
 
 class MatterRunStepRequest(StrictModel):

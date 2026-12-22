@@ -1,6 +1,6 @@
 // 决策牌堆的共享类型。契约：docs/plans/matters-assistant/shared-layer-contract.md 第 3 节。
 // 视图模型是界面层的超集：设计方案 6.5 的七种卡，加若干可选块。
-// 读模型 GET /api/decisions 的映射只产出其中五种、不填可选块；原型的卡片填满全部。
+// 读模型 GET /api/decisions 的映射产出全部七种，可选块只填 send 卡的草稿；原型的卡片填满全部。
 // 本文件只放类型和字面量联合。
 
 import type { RefObject } from 'react'
@@ -138,7 +138,7 @@ export interface DecisionCardModel {
   /** 能不能写自由输入（给助手的话、回答问题的自由回答） */
   freeText: boolean
 
-  // 可选块。读模型映射在阶段 1 一律不填
+  // 可选块。读模型映射只填 send 卡的 drafts
   drafts?: DecisionDraft[]
   changes?: DecisionFieldChange[]
   stale?: DecisionStale
@@ -187,6 +187,8 @@ export type OutboundProgress =
   | { type: 'sent' }
   | { type: 'stopped'; sent: string[]; unsent: string[] }
   | { type: 'failed'; message?: string }
+  /** 单封已经了结、不能再答：不放回牌堆 */
+  | { type: 'conflict'; message?: string }
 
 /** 重新判断的结果 */
 export type RejudgeOutcome =
@@ -207,6 +209,8 @@ export interface DecisionActions {
   setAside?(card: DecisionCardModel): Promise<DecisionResult>
   /** 撤销已经交给出口的作答。没提供时，交出去之后就不能撤销 */
   undo?(card: DecisionCardModel, receipt: string | undefined): Promise<DecisionResult>
+  /** 撤回还在撤销窗口里的对外动作。没提供时用 undo */
+  undoOutbound?(card: DecisionCardModel, receipt: string | undefined): Promise<DecisionResult>
   /** 确认对外动作。没提供时 outbound、edit-send、expand 选项不显示 */
   confirmOutbound?(
     card: DecisionCardModel,

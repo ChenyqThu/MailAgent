@@ -1,4 +1,4 @@
-// 读模型 GET /api/decisions 的 DTO 形状固定数据：五种类型、两种审批来源、answerable 三种取值。
+// 读模型 GET /api/decisions 的 DTO 形状固定数据：七种类型、两种审批来源、answerable 三种取值。
 // 名字和标题都是虚构的。
 
 import type { DecisionItemDto, DecisionListData } from '../../../src/shared/decisions/types'
@@ -28,7 +28,8 @@ function viaNone(route: DecisionItemDto['answer_via']['route']): DecisionItemDto
     dispatch_id: null,
     session_id: null,
     expected_version: null,
-    suggestion_id: null
+    suggestion_id: null,
+    draft_id: null
   }
 }
 
@@ -61,7 +62,8 @@ export const reviewDto: DecisionItemDto = {
   answer: null,
   approve: null,
   start: null,
-  close: null
+  close: null,
+  send: null
 }
 
 export const reminderDto: DecisionItemDto = {
@@ -91,7 +93,8 @@ export const reminderDto: DecisionItemDto = {
   answer: null,
   approve: null,
   start: null,
-  close: null
+  close: null,
+  send: null
 }
 
 export const answerDto: DecisionItemDto = {
@@ -124,7 +127,8 @@ export const answerDto: DecisionItemDto = {
   },
   approve: null,
   start: null,
-  close: null
+  close: null,
+  send: null
 }
 
 export const approveRunDto: DecisionItemDto = {
@@ -158,7 +162,8 @@ export const approveRunDto: DecisionItemDto = {
     session_origin: null
   },
   start: null,
-  close: null
+  close: null,
+  send: null
 }
 
 export const approveChatDto: DecisionItemDto = {
@@ -192,7 +197,8 @@ export const approveChatDto: DecisionItemDto = {
     session_origin: 'interactive'
   },
   start: null,
-  close: null
+  close: null,
+  send: null
 }
 
 /** Gateway 确认查不到这次审批：agent_run 留在 waiting，answerable='no'（读模型 Q1 选 A） */
@@ -261,7 +267,8 @@ export const startTaskDto: DecisionItemDto = {
     created_at_ms: T0 - 1_800_000,
     organize_items: []
   },
-  close: null
+  close: null,
+  send: null
 }
 
 /** 要新建事项的助手建议，来自 Teams，推荐「交给助手」 */
@@ -343,6 +350,49 @@ export const closeDto: DecisionItemDto = {
       { item_id: 36, item_title: '汇总门店联系人', dispatch_id: 57, seen_at_ms: T0 - 91_000_000 },
       { item_id: 39, item_title: '确认机柜尺寸', dispatch_id: 58, seen_at_ms: T0 - 90_000_000 }
     ]
+  },
+  send: null
+}
+
+/** 助手写好的回信：回一封邮件，还没发过 */
+export const sendDto: DecisionItemDto = {
+  id: 'item_draft:6',
+  kind: 'send',
+  bucket: 'waiting',
+  urgency: 'info',
+  waiting_since_ms: T0 - 1_800_000,
+  answerable: 'yes',
+  answerable_reason: null,
+  matter: MATTER,
+  basis: {
+    matter_version: 7,
+    anchored_matter_version: null,
+    source_updated_at_ms: T0 - 1_800_000,
+    attempt: null
+  },
+  answer_via: { ...viaNone('matter_item_draft'), matter_public_id: 'MAT-0012', draft_id: 6 },
+  source_ref: { table: 'matter_item_draft', row_id: 6 },
+  review: null,
+  reminder: null,
+  answer: null,
+  approve: null,
+  start: null,
+  close: null,
+  send: {
+    draft_id: 6,
+    item_id: 31,
+    item_title: '回复交换机到货时间',
+    channel: 'email',
+    to: ['林若溪'],
+    cc: ['苏蔓'],
+    subject: 'Re: 交换机到货时间',
+    conversation_name: null,
+    body: '若溪你好：\n\n交换机周四上午到货，下午可以安排上架。\n\n谢谢',
+    source_ref: 'email:<a@example.com>',
+    source_sender: '林若溪',
+    source_excerpt: '交换机什么时候能到？',
+    error_code: null,
+    error_message: null
   }
 }
 
@@ -355,7 +405,8 @@ export const ALL_DTOS: readonly DecisionItemDto[] = [
   approveGoneDto,
   approveUnknownDto,
   approveExpiredDto,
-  closeDto
+  closeDto,
+  sendDto
 ]
 
 export function listData(
@@ -367,7 +418,8 @@ export function listData(
     { source: 'agent_run', status: 'ok', error_code: null, truncated: false },
     { source: 'chat_session', status: 'ok', error_code: null, truncated: false },
     { source: 'suggestion', status: 'ok', error_code: null, truncated: false },
-    { source: 'closure', status: 'ok', error_code: null, truncated: false }
+    { source: 'closure', status: 'ok', error_code: null, truncated: false },
+    { source: 'item_draft', status: 'ok', error_code: null, truncated: false }
   ]
 ): DecisionListData {
   return {
