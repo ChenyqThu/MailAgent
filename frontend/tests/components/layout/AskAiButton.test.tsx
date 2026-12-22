@@ -41,7 +41,7 @@ import { useActiveChat } from '@shared/state/active-chat'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { __resetNavShellForTest, useNavShell } from '@shared/state/nav-shell'
-import { BROWSER_TAB_ID, MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -93,7 +93,7 @@ beforeEach(() => {
     teamsTarget: null,
     pendingTabSession: null
   })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, mainPage: 'today' })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {} })
   useActiveEmail.setState({ activeInternalId: null, navTargetId: null })
 })
 
@@ -184,7 +184,7 @@ describe('每个页面都有对话栏', () => {
     const button = await mount(<ShellChatDock />)
     fireEvent.click(button)
     expect((await screen.findByTestId('dock')).dataset.sidebar).toBe('false')
-    act(() => useTabWorkspace.setState({ active: BROWSER_TAB_ID }))
+    act(() => void useTabWorkspace.getState().openSingleton('browser', 'x'))
     expect(screen.getByTestId('dock').dataset.sidebar).toBe('true')
   })
 

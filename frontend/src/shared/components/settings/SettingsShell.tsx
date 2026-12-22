@@ -91,7 +91,7 @@ export function SettingsShell(): React.ReactElement {
     }
   }, [anchor, tab])
 
-  // 主标签第二段 = 当前分节（design §三）。label key 走 settingsTabMeta 的同一份约定，
+  // 历史菜单里显示当前分节。label key 走 settingsTabMeta 的同一份约定，
   // 与二级栏的设置分节行同名。
   useMainBreadcrumb('settings', t(settingsTabLabelKey(tab), { defaultValue: tab }))
 

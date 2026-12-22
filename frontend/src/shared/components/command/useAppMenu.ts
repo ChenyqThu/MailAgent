@@ -40,8 +40,8 @@ import {
   useNavShell
 } from '@shared/state/nav-shell'
 import { openNewEvent } from '@shared/state/new-event'
-import { closeActiveTab, openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
-import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
+import { closeActiveTab, openNewTab, reopenClosedTab } from '@shared/state/tab-commands'
+import { selectActiveTab, selectReopenable, useTabWorkspace } from '@shared/state/tab-workspace'
 import { undoLatestToast, useToastStore } from '@shared/state/toast'
 import { useTodaySection } from '@shared/state/today-section'
 
@@ -67,7 +67,7 @@ export const MENU_ACTION_HANDLERS: Record<HandledAction, (ctx: MenuActionContext
   },
   'matter.new': ({ navigate }) => openNewMatter(navigate),
   'event.new': () => openNewEvent(),
-  'tab.new': () => void openSearchTab(),
+  'tab.new': () => openNewTab(),
   'tab.reopen': () => void reopenClosedTab(),
   'tab.close': () => void closeActiveTab(),
   'edit.undoLast': () => void undoLatestToast(),
@@ -110,7 +110,7 @@ export function useAppMenu(): void {
   const theme = useAppearance((s) => s.themeMode)
   const mattersEnabled = useMattersEnabled()
   const hasActiveTab = useTabWorkspace((s) => selectActiveTab(s) !== null)
-  const hasClosedTab = useTabWorkspace((s) => s.closedStack.length > 0)
+  const hasClosedTab = useTabWorkspace((s) => selectReopenable(s) !== null)
   const canUndo = useToastStore((s) => s.items.some((item) => item.action?.kind === 'undo'))
   // 没有列表的页面这一项是灰的，也不打勾。
   const listToggleable = useNavShell((s) => s.domain !== null)

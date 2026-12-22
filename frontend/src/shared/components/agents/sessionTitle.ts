@@ -1,7 +1,7 @@
 // 会话标题口径的单源（task 08-27-l4-tab-workspace P2 收口）。
 //
-// 原来是 AgentThreadList 的模块私有函数；主标签面包屑（AgentViewLayout）也要显同一个
-// 标题，抄第二份迟早会出现「标签写 A、列表写 B」。抽成叶子模块而不是从 .tsx 导出 ——
+// 会话列表（AgentThreadList）和会话标签（AgentViewLayout）显示同一个标题，各写一份迟早会出现
+// 「标签写 A、列表写 B」。抽成叶子模块而不是从 .tsx 导出 ——
 // 组件文件导出非组件会破 react-refresh 纪律（eslint 当场红）。
 
 import type { TFunction } from 'i18next'

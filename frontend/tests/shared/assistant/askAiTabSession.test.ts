@@ -19,7 +19,7 @@ import {
 import { useActiveEmail } from '@shared/state/active-email'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { __resetNavShellForTest } from '@shared/state/nav-shell'
-import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { resetTeamsWorkspace, useTeamsWorkspace } from '@shared/state/teams'
 
 const panel = () => useAIChatPanel.getState()
@@ -35,7 +35,7 @@ beforeEach(() => {
     teamsTarget: null,
     pendingTabSession: null
   })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, mainPage: 'today' })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {} })
   resetTeamsWorkspace()
   useActiveEmail.setState({ activeInternalId: null, navTargetId: null })
   _resetMatterIdentityForTest()
@@ -81,12 +81,12 @@ describe('锚对象', () => {
     expect(pending()).toEqual({ sessionId: null, nonce: 1 })
 
     hide()
-    tabs().setMainPage('today')
+    tabs().showDomainHome('today')
     toggleAskAi()
     expect(panel()).toMatchObject({ visible: true, teamsTarget: null })
 
     hide()
-    tabs().setMainPage('teams')
+    tabs().showDomainHome('teams')
     useTeamsWorkspace.getState().selectConversation(null)
     toggleAskAi()
     expect(panel()).toMatchObject({ visible: true, teamsTarget: null })

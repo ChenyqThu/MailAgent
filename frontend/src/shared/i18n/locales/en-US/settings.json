@@ -1277,10 +1277,10 @@
         "title": "Tab workspace",
         "meta": "{min}-{max}",
         "limit": {
-          "label": "Tab limit",
-          "meta": "How many email / matter tabs can stay open at once"
+          "label": "Tab limit per section",
+          "meta": "Mail, Matters, AI Chat, and Library each count on their own: each can keep this many tabs open"
         },
-        "note": "Opening one more past the limit closes the least recently viewed tab. Only an unsaved reply or draft keeps a tab from closing automatically; a tab you have chatted with in the AI drawer closes like any other — it just isn't reused when you move to the next or previous email. Lowering the limit does not close anything retroactively — it applies the next time you open a tab."
+        "note": "Opening one more past the limit closes the least recently viewed tab in that section and leaves the other sections alone. Kept tabs, a reply in progress, and unsaved drafts are never closed automatically; a tab you have chatted with in the AI drawer closes like any other — it just isn't reused when you move to the next or previous email. Lowering the limit does not close anything retroactively — it applies the next time you open a tab."
       },
       "bodyText": {
         "title": "Body text",

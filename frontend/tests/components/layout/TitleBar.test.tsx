@@ -23,11 +23,15 @@ vi.mock('@shared/components/tabs/TabStrip', () => ({
 import i18n from '../../../src/shared/i18n'
 import { TitleBar } from '@shared/components/layout/TitleBar'
 import { useCommandPalette } from '@shared/state/command-palette'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { __resetNavShellForTest, domainPref, useNavShell } from '@shared/state/nav-shell'
 
 await i18n.changeLanguage('zh-CN')
 
-beforeEach(() => __resetNavShellForTest())
+beforeEach(() => {
+  __resetNavShellForTest()
+  useTabWorkspace.setState({ tabs: [], domain: 'mail', selected: {} })
+})
 afterEach(cleanup)
 
 function names(root: Element): Array<string | null> {
@@ -55,6 +59,21 @@ describe('顶栏', () => {
     expectLeft('展开列表')
     act(() => useNavShell.getState().setRailHidden(true))
     expectLeft('显示主菜单')
+  })
+
+  test('标签条：四个有标签的主菜单一直有；其他主菜单留空，按钮不挪位置', () => {
+    const { container } = render(<TitleBar />)
+    const strip = (): HTMLElement | null => screen.queryByTestId('stub-tabstrip')
+    for (const domain of ['mail', 'matters', 'chats', 'library'] as const) {
+      act(() => useTabWorkspace.getState().enterDomain(domain))
+      expect(strip(), domain).not.toBeNull()
+    }
+    act(() => useTabWorkspace.getState().enterDomain('teams'))
+    expect(strip()).toBeNull()
+    expect(layout(container)).toEqual([expect.arrayContaining(['后退', '前进']), [], RIGHT])
+    // Teams 里打开内置浏览器：要有地方关掉它。
+    act(() => void useTabWorkspace.getState().openSingleton('browser', 'x'))
+    expect(strip()).not.toBeNull()
   })
 
   test('没有列表的页面，收起按钮写的是隐藏主菜单', () => {

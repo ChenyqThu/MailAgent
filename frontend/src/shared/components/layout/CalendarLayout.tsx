@@ -157,8 +157,7 @@ export function CalendarLayout(): React.ReactElement {
   // 靠它按同一个锚定日期算成员聚合窗口; 邮件里点会议邀请定位仍走 calendar-focus。
   const currentDate = useCalendarView((s) => s.currentDate)
   const setCurrentDate = useCalendarView((s) => s.setCurrentDate)
-  // 主标签第二段 = 当前月份（design §三）。格式走 toolbar 期间标题的同一条 i18n
-  // （`calendar.shared.yearMonth`），不为面包屑另造一份日期文案。
+  // 历史菜单里显示当前月份，格式与工具条的期间标题同一条 i18n。
   useMainBreadcrumb(
     'calendar',
     t('calendar.shared.yearMonth', '{y} 年 {m} 月', {

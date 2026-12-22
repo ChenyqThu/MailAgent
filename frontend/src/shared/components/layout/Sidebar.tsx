@@ -51,6 +51,7 @@ import { useEmailFilter, type EmailView } from '@shared/state/email-filter'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { useMailbox } from '@shared/state/mailbox'
 import { domainPref, RAIL_W, useNavRailHidden, useNavShell } from '@shared/state/nav-shell'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { useDecisionQueue } from '@shared/decisions/useDecisionQueue'
 import { useAgentUnreadCount, useSessionProvenanceEnabled } from '@shared/components/agents/hooks'
 import {
@@ -136,10 +137,10 @@ export function Sidebar(): React.ReactElement {
   const setActiveMailbox = useMailbox((s) => s.setActive)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  // 路由归属域。🔴 null 是**真值**不是缺省：'/search'（「新标签页」搜索标签的承载路由）
-  // 有意不进 registry，不属于任何域 ⇒ 导轨没有高亮格。回落成 'mail' 会让邮件格亮着，
-  // 误导「当前在邮件域」。
+  // 路由归属域。🔴 null 是**真值**不是缺省：搜索页和内置浏览器有意不进 registry，它们整屏
+  // 归页面、没有二级栏。导轨高亮打开它们的那个主菜单。
   const routeDomain = navActiveDomain(navEntries, pathname)
+  const workspaceDomain = useTabWorkspace((s) => s.domain)
   // 域二级栏形态：'nav' = DomainPanel；'page' = 页面列表列自己充当二级栏。不属于任何域的
   // 页面没有二级栏，整屏归页面。
   const second = routeDomain === null ? 'none' : navDomainSecond(routeDomain)
@@ -397,7 +398,7 @@ export function Sidebar(): React.ReactElement {
       >
         <IconRail
           entries={navEntries}
-          activeDomain={routeDomain}
+          activeDomain={routeDomain ?? workspaceDomain}
           badgeValue={badgeValue}
           sync={sync}
           floating={railHidden}

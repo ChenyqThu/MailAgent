@@ -77,12 +77,13 @@ function response(over: Partial<LibrarySearchResponse> = {}): LibrarySearchRespo
 }
 
 const onSelect = vi.fn()
+const onOpenInNewTab = vi.fn()
 
 function renderWith(query: string): { qc: QueryClient; rerender(next: string): void } {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   const ui = (q: string) => (
     <QueryClientProvider client={qc}>
-      <LibrarySearchResults query={q} onSelectFile={onSelect} />
+      <LibrarySearchResults query={q} onSelectFile={onSelect} onOpenInNewTab={onOpenInNewTab} />
     </QueryClientProvider>
   )
   const { rerender } = render(ui(query))

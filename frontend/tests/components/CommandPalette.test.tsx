@@ -46,7 +46,7 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useMattersEnabled: () => h.matters
 }))
-vi.mock('@shared/state/tab-commands', async (importOriginal) => ({
+vi.mock('@shared/state/tab-workspace-bridge', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   openSearchTab: h.openSearchTab
 }))

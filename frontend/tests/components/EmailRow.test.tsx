@@ -209,8 +209,8 @@ describe('EmailRow — semantic behaviour', () => {
   })
 
   test('double-click does not retain; context menu retains the same tab without duplicates', async () => {
-    useTabWorkspace.setState({ tabs: [], active: 'main', emailOpenInNewTab: false })
-    useTabWorkspace.getState().browseEmail(101)
+    useTabWorkspace.setState({ tabs: [], domain: 'mail', selected: {}, emailOpenInNewTab: false })
+    useTabWorkspace.getState().browseTab('email', 101)
     const { container } = renderRow({ email: makeEmail(), selected: true })
     const row = container.querySelector('article')
     if (!row) throw new Error('Missing email row')

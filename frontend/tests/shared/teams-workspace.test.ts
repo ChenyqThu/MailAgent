@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// Teams 工作区 store：会话在共享主标签里切换，选中项与 AI 会话绑定跨重启恢复。
+// Teams 工作区 store：会话在页内切换、不占标签，选中项与 AI 会话绑定跨重启恢复。
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -12,20 +12,21 @@ const B = '19:b@thread.v2'
 async function boot() {
   vi.resetModules()
   const { useTeamsWorkspace } = await import('@shared/state/teams')
-  const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+  const { selectActiveId, useTabWorkspace } = await import('@shared/state/tab-workspace')
   const { usePopoutMode } = await import('@shared/state/popout-mode')
-  return { teams: () => useTeamsWorkspace.getState(), tabs: useTabWorkspace, usePopoutMode, MAIN_SLOT }
+  return { teams: () => useTeamsWorkspace.getState(), tabs: useTabWorkspace, usePopoutMode, selectActiveId }
 }
 
 beforeEach(() => window.localStorage.clear())
 
 describe('选中会话', () => {
-  test('从对象标签打开会话 → 主标签切到 Teams 页，不新开标签；连开两个也不涨', async () => {
-    const { teams, tabs, MAIN_SLOT } = await boot()
+  test('从邮件标签打开会话 → 切到 Teams 页，不新开标签；连开两个也不涨', async () => {
+    const { teams, tabs, selectActiveId } = await boot()
     tabs.getState().openTab('email', 1, '邮件一')
 
     teams().selectConversation(A, { title: '会话 A', focusMessageId: 7 })
-    expect(tabs.getState()).toMatchObject({ active: MAIN_SLOT, mainPage: 'teams' })
+    expect(tabs.getState().domain).toBe('teams')
+    expect(selectActiveId(tabs.getState())).toBeNull()
     expect(teams()).toMatchObject({ selectedConversationId: A, focusMessageId: 7 })
 
     teams().selectConversation(B)
@@ -37,7 +38,7 @@ describe('选中会话', () => {
     const { teams, tabs } = await boot()
     teams().injectComposerDraft({ conversationId: A, bodyMarkdown: '草稿' })
     expect(teams().selectedConversationId).toBe(A)
-    expect(tabs.getState().mainPage).toBe('teams')
+    expect(tabs.getState().domain).toBe('teams')
   })
 
   test('迟到的标题只写给仍选中的会话', async () => {
@@ -64,7 +65,7 @@ describe('持久化', () => {
       selectedTitle: '会话 A',
       chatSessions: { [A]: 5 }
     })
-    expect(tabs.getState().mainPage).toBe('teams')
+    expect(tabs.getState().domain).toBe('teams')
   })
 
   test('坏存档 → 回默认', async () => {
@@ -75,12 +76,12 @@ describe('持久化', () => {
     }
   })
 
-  test('弹出窗里选会话不动主窗的主标签与存档', async () => {
+  test('弹出窗里选会话不动主窗停在哪与存档', async () => {
     const { teams, tabs, usePopoutMode } = await boot()
     usePopoutMode.getState().setPopout(1)
     teams().selectConversation(A)
     expect(teams().selectedConversationId).toBe(A)
-    expect(tabs.getState().mainPage).toBe('today')
+    expect(tabs.getState().domain).toBe('today')
     expect(window.localStorage.getItem(KEY)).toBeNull()
   })
 })

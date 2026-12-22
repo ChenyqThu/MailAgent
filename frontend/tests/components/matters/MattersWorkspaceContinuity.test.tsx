@@ -58,7 +58,7 @@ const { MattersWorkspace } = await import('@shared/components/matters/MattersWor
 const { resetMatterWorkspace, useMatterWorkspace } =
   await import('@shared/components/matters/matterWorkspaceStore')
 const { resetMatterCreateDrafts } = await import('@shared/components/matters/matterCreateDraft')
-const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+const { selectActiveId, useTabWorkspace } = await import('@shared/state/tab-workspace')
 const { _resetMatterIdentityForTest, registerMatterIdentity } =
   await import('@shared/components/matters/matterTabIdentity')
 const { useComposeNewStore } = await import('@shared/state/compose-new')
@@ -132,7 +132,7 @@ beforeEach(() => {
   api.patch.mockReset()
   resetMatterWorkspace()
   resetMatterCreateDrafts()
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
   _resetMatterIdentityForTest()
   __resetToastStore()
 })
@@ -176,7 +176,7 @@ describe('归档之后', () => {
     cleanup()
     useTabWorkspace.getState().openTab('email', 7, '邮件')
     detailProps.current!.onLifecycleLeave('MAT-0002')
-    expect(useTabWorkspace.getState().active).toBe('email:7')
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('email:7')
     expect(selected()).toBe('MAT-0002')
   })
 

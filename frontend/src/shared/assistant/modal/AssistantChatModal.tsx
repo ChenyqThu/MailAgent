@@ -238,7 +238,7 @@ function AssistantChatModalInner({ forceSidebar }: { forceSidebar: boolean }): R
   // 09-02 —— dock 里这场对话**属于哪个锚对象**（email / matter 标签，或 Teams 会话）。会话变化的写回、
   // 切标签时的同步判据都看它，而不是「此刻激活的标签」：「在对话中跟进」的指令还在飞时用户切走了标签，首发拿到
   // 的会话 id 必须落回发起它的那个标签。每次显式重定向（「问 AI」/ 切标签同步 / 在对话中跟进 / header
-  // 新建·换会话）都把它拨到当时的锚标签；主标签 / chat 标签激活时为 null（无处可记）。
+  // 新建·换会话）都把它拨到当时的锚标签；没停在邮件或事项标签上时为 null（无处可记）。
   const ownerTabRef = useRef<string | null>(anchorTabId)
   const retargetOwner = useCallback((): void => {
     ownerTabRef.current = getDockAnchor()?.id ?? null

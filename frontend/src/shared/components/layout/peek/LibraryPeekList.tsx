@@ -4,9 +4,8 @@
 // 数据 = `useLibraryTreeQuery`（与工作区同一个 query key，访问过就零请求）。
 //
 // 点行 = 展开到该文件夹并选中（写进 `library-tree` store）+ 进 `/library`。
-// 🔴 有意不走 `navigateToDomain`：那会回放本域上次的 location，而深链进来过的话它带着
-// `?file=`，回放 = 刚点的文件夹被那份深链重新盖成某个文件。这里要的是「去我点的那个
-// 文件夹」，所以恒落 registry 给的干净路径。
+// 🔴 有意不走 `navigateToDomain`：它会回到本域上次停的搜索页或内置浏览器。这里要的是「去我
+// 点的那个文件夹」，所以恒落 registry 给的干净路径。
 
 import { useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -20,6 +19,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useLibraryTree } from '@shared/state/library-tree'
+import { deselectObjectTab } from '@shared/state/tab-workspace-bridge'
 
 import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
 
@@ -104,6 +104,7 @@ export default function LibraryPeekList({ onNavigate }: PeekListProps): React.Re
                 aria-description={row.unavailable ? t('library.tree.mountUnavailable') : undefined}
                 onClick={() => {
                   revealPath(row.path)
+                  deselectObjectTab('file')
                   navigateToNavEntry(navigate, navEntry('library'))
                   onNavigate()
                 }}

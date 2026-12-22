@@ -73,14 +73,8 @@ export type NavDomain =
   | 'ops'
   | 'settings'
 
-/** 对象域 = 内容会开成对象标签的三类（邮件 / 事项 / AI Chat 会话）；其余都是页面域
- *  （P2 起轮流占用主标签的单例槽）。
- *  09-02 对话域拆分：`chats` 升对象域（一个会话 = 一个标签），群聊留在页面域。 */
-export const NAV_OBJECT_DOMAINS: readonly NavDomain[] = ['mail', 'matters', 'chats']
-
-/** 导轨分隔线（原型 railsep）上方的域：对象域，加上 Teams —— 它是页面域，但和邮件同属
- *  日常收信入口，位置跟着邮件。组内顺序仍看 `rail.order`。 */
-export const NAV_RAIL_UPPER_DOMAINS: readonly NavDomain[] = [...NAV_OBJECT_DOMAINS, 'teams']
+/** 导轨分隔线上方的域：日常处理的几类。组内顺序仍看 `rail.order`。 */
+export const NAV_RAIL_UPPER_DOMAINS: readonly NavDomain[] = ['mail', 'matters', 'chats', 'teams']
 
 /** 可导航到的路由 path（TanStack 路由树里真实存在的那些）。 */
 export type NavPath =
@@ -340,7 +334,7 @@ const ENTRIES = [
     palette: { order: 10, metaI18nKey: 'palette.jump.generalAgentMeta' },
     shortcutId: 'generalAgent'
   },
-  // Microsoft Teams 页面域（占用主标签，会话在页内切换；位于邮件正下方；默认 opt-in 关闭，启用且连接后才显示）。
+  // Microsoft Teams 页面域（没有标签，会话在页内切换；位于邮件正下方；默认 opt-in 关闭，启用且连接后才显示）。
   {
     id: 'teams',
     domain: 'teams',

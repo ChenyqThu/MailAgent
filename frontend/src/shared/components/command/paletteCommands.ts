@@ -52,8 +52,9 @@ import {
 } from '@shared/state/nav-shell'
 import { openNotificationCenter } from '@shared/state/notification-center'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
-import { closeActiveTab, openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
-import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
+import { closeActiveTab, reopenClosedTab } from '@shared/state/tab-commands'
+import { selectActiveTab, selectReopenable, useTabWorkspace } from '@shared/state/tab-workspace'
+import { openSearchTab } from '@shared/state/tab-workspace-bridge'
 import { toastInfo } from '@shared/state/toast'
 
 import { checkForUpdate, openNewMatter } from './appActions'
@@ -104,7 +105,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const railHidden = useNavRailHidden()
   const back = useNavHistory(canGoBack)
   const forward = useNavHistory(canGoForward)
-  const hasClosedTab = useTabWorkspace((s) => s.closedStack.length > 0)
+  const hasClosedTab = useTabWorkspace((s) => selectReopenable(s) !== null)
   const hasActiveTab = useTabWorkspace((s) => selectActiveTab(s) !== null)
   const isDark = useAppearance((s) => s.resolvedTheme === 'dark')
   const setThemeMode = useAppearance((s) => s.setThemeMode)
@@ -204,7 +205,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         keywords: ['new tab', '新标签页'],
         icon: Plus,
         shortcut: 'tabNew',
-        run: () => void openSearchTab()
+        run: () => openSearchTab()
       },
       {
         id: 'reopenTab',
@@ -221,7 +222,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         keywords: ['close tab', '关闭标签'],
         icon: X,
         shortcut: 'tabClose',
-        // 停在主标签上时没有可关的。
+        // 没停在标签上时没有可关的。
         enabled: hasActiveTab,
         run: () => void closeActiveTab()
       },

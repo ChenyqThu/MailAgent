@@ -37,7 +37,7 @@ import { useEmailTabSync } from '@shared/components/email/detail/useEmailTabSync
 import { useActiveEmail } from '@shared/state/active-email'
 import { useComposeStore } from '@shared/state/compose'
 import { __resetComposeRecovery, readSavedReply } from '@shared/state/compose-recovery'
-import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { __resetToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
@@ -118,7 +118,7 @@ beforeEach(() => {
   api.settings.get.mockResolvedValue({ userEmail: 'me@omadanetworks.com', signature: null })
   useComposeStore.setState({ open: false, internalId: null, mode: 'reply', passingBy: false })
   useActiveEmail.setState({ activeInternalId: 42, walked: false })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
   render(
     <QueryClientProvider client={qc}>
       <Detail />

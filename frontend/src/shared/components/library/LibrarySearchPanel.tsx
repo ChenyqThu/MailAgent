@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactElement,
   type RefObject
 } from 'react'
@@ -37,6 +38,7 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Popmenu } from '@shared/components/ui/Popmenu'
 import { formatFileSize } from '@shared/format'
 import { useQueryView } from '@shared/hooks/useQueryView'
 import { cn } from '@shared/lib/cn'
@@ -44,7 +46,9 @@ import { qk } from '@shared/lib/queryKeys'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
 
+import { useCursorMenu } from './cursorMenu'
 import {
+  canOpenInTab,
   displayName,
   displayPath,
   fileTimeLabel,
@@ -181,7 +185,17 @@ export function LibrarySearchBar({
   )
 }
 
-function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }): ReactElement {
+function HitRow({
+  hit,
+  onSelect,
+  onOpenInNewTab,
+  onContextMenu
+}: {
+  hit: LibrarySearchHit
+  onSelect(): void
+  onOpenInNewTab(): void
+  onContextMenu(event: MouseEvent<HTMLElement>): void
+}): ReactElement {
   const { t } = useTranslation()
   const tone = libraryIconTone(hit)
   const Icon = tone.Icon
@@ -194,7 +208,11 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
       type="button"
       data-testid="library-search-row"
       data-file-key={ref === null ? undefined : refKey(ref)}
-      onClick={onSelect}
+      onClick={(e) => (e.metaKey || e.ctrlKey ? onOpenInNewTab() : onSelect())}
+      onAuxClick={(e) => {
+        if (e.button === 1) onOpenInNewTab()
+      }}
+      onContextMenu={onContextMenu}
       className="flex w-full items-start gap-2.5 border-b border-ink-border-soft px-4 py-2 text-left transition-colors duration-fast hover:bg-ink-3/60"
     >
       <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded', tone.bg)}>
@@ -253,13 +271,17 @@ function moveRowFocus(event: KeyboardEvent<HTMLDivElement>): void {
 
 export function LibrarySearchResults({
   query,
-  onSelectFile
+  onSelectFile,
+  onOpenInNewTab
 }: {
   query: string
   /** 库内文件带 id；邮件附件 `id` 为 null、带 `attachment_id`，调用方按 `refOf` 去打开。 */
   onSelectFile(hit: LibrarySearchHit): void
+  /** ⌘ 点击、中键点击、右键菜单。 */
+  onOpenInNewTab(hit: LibrarySearchHit): void
 }): ReactElement {
   const { t } = useTranslation()
+  const menu = useCursorMenu<LibrarySearchHit>()
   const metaCls = useCjkMonoSwap('text-meta')
   const router = useRouter({ warn: false })
   const api = useLibraryApi()
@@ -315,8 +337,15 @@ export function LibrarySearchResults({
           scrollToAnchorWhenReady(SETTINGS_ANCHORS.librarySemantic)
         }
   const showSemanticNote = semantic?.available === false && !semanticNoteHidden
+  const menuHit = menu.payload
   const row = (hit: LibrarySearchHit): ReactElement => (
-    <HitRow key={hit.id ?? `a:${hit.attachment_id}`} hit={hit} onSelect={() => onSelectFile(hit)} />
+    <HitRow
+      key={hit.id ?? `a:${hit.attachment_id}`}
+      hit={hit}
+      onSelect={() => onSelectFile(hit)}
+      onOpenInNewTab={() => onOpenInNewTab(hit)}
+      onContextMenu={(event) => menu.openAt(event, hit)}
+    />
   )
   return (
     <div className="h-full min-h-0 overflow-y-auto scrollbar-thin" onKeyDown={moveRowFocus}>
@@ -443,6 +472,37 @@ export function LibrarySearchResults({
             {t('library.search.emptyHintWithAttachments')}
           </div>
         </div>
+      ) : null}
+      <span {...menu.anchorProps} />
+      {menuHit !== null ? (
+        <Popmenu
+          open
+          onClose={menu.close}
+          ariaLabel={t('library.folder.fileMenuAria', { name: displayName(menuHit) })}
+          title={displayName(menuHit)}
+          portal
+          align="start"
+          width={252}
+          triggerRef={menu.anchorRef}
+          items={[
+            {
+              kind: 'action',
+              id: 'open',
+              label: t('library.folder.menuOpen'),
+              onSelect: () => onSelectFile(menuHit)
+            },
+            ...(canOpenInTab(menuHit)
+              ? [
+                  {
+                    kind: 'action' as const,
+                    id: 'new-tab',
+                    label: t('tabs.openInNewTab'),
+                    onSelect: () => onOpenInNewTab(menuHit)
+                  }
+                ]
+              : [])
+          ]}
+        />
       ) : null}
     </div>
   )

@@ -218,6 +218,7 @@ import { useEventsStatusStore } from '../../src/shared/state/eventsStatus'
 import { useGroupsView } from '../../src/shared/state/groups-view'
 import { SETTINGS_TABS } from '../../src/shared/lib/settingsTabs'
 import { useRestartStore } from '@shared/state/restart'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { answerDto, listData, reviewDto } from '../shared/decisions/fixtures'
 import { useFolderDraftStore } from '../../src/shared/components/settings/parts/folderDraft'
 
@@ -524,11 +525,14 @@ describe('IconRail ↔ nav registry 投影', () => {
     navigate.mockRestore()
   })
 
-  // '/search' 不属于任何域（registry 有意不收它）⇒ 导轨没有高亮格，每一格都是切域。
-  // 回落成 'mail' 会让邮件格亮着（误导），导轨的「当前域」判据必须容得下 null。
-  test("'/search'：导轨无高亮格，且点任一格都正常切域", async () => {
+  // 搜索页归打开它的那个主菜单，地址里看不出来，读标签 store。
+  test("'/search'：高亮它所属的主菜单，且点别的格都正常切域", async () => {
+    useTabWorkspace.setState({ tabs: [], domain: 'library', selected: {} })
     const { container, router } = await renderShell('/search')
-    expect(container.querySelectorAll('[data-nav-rail] [data-selected="true"]')).toHaveLength(0)
+    const lit = container.querySelectorAll('[data-nav-rail] [data-selected="true"]')
+    expect([...lit].map((el) => el.closest('[data-domain]')?.getAttribute('data-domain'))).toEqual([
+      'library'
+    ])
     // 没有二级栏：整屏归页面，也没有可拖宽的东西。
     const rootStyle = document.documentElement.style
     expect(rootStyle.getPropertyValue('--app-second-w')).toBe('0px')

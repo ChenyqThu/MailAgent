@@ -39,9 +39,8 @@ beforeEach(() => {
   resetBus()
   tabs.useTabWorkspace.setState({
     tabs: [],
-    active: tabs.MAIN_SLOT,
-    mainPage: tabs.DEFAULT_MAIN_PAGE,
-    mainBreadcrumb: null,
+    domain: 'mail',
+    selected: {},
     maxTabs: 8,
     closedStack: []
   })
@@ -67,7 +66,7 @@ describe('web 版 ⌥ 快捷键在输入框里', () => {
 
   test('⌥T 打开新标签页，并拦下默认输入', () => {
     const evt = pressAlt('t')
-    expect(tabs.useTabWorkspace.getState().active).toBe(tabs.SEARCH_TAB_ID)
+    expect(tabs.selectRouteTarget(tabs.useTabWorkspace.getState())).toBe('search')
     expect(evt.defaultPrevented).toBe(true)
   })
 

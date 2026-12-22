@@ -37,6 +37,11 @@ export function sameRef(a: LibraryFileRef | null, b: LibraryFileRef | null): boo
   return refKey(a) === refKey(b)
 }
 
+/** 能不能开成标签。邮件附件的投影没有资料库 id；废纸篓里的文件只能看一眼，不占标签。 */
+export function canOpenInTab(file: Pick<LibraryFile, 'id' | 'status'>): boolean {
+  return file.id !== null && file.status !== 'trashed'
+}
+
 export function isProjection(file: Pick<LibraryFile, 'is_projection' | 'path'>): boolean {
   return file.is_projection === true || file.path.startsWith(`${PROJECTION_SLUG}/`)
 }

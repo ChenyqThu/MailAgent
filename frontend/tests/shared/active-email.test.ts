@@ -25,18 +25,17 @@ const localStorageStub = {
 vi.stubGlobal('localStorage', localStorageStub)
 // tab-workspace 的持久化走 `window.localStorage`（`typeof window === 'undefined'` 短路）——
 // node 池里补一个最小 window，冷启动恢复的用例才有存取面。
-vi.stubGlobal('window', { localStorage: localStorageStub })
+vi.stubGlobal('window', { localStorage: localStorageStub, addEventListener: () => {} })
 
 const mod = await import('../../src/shared/state/active-email')
 const { pickRow, useActiveEmail } = mod
-const { MAIN_SLOT, useTabWorkspace } = await import('../../src/shared/state/tab-workspace')
+const { selectActiveId, useTabWorkspace } = await import('../../src/shared/state/tab-workspace')
 
 function resetTabs(): void {
   useTabWorkspace.setState({
     tabs: [],
-    active: MAIN_SLOT,
-    mainPage: 'today',
-    mainBreadcrumb: null,
+    domain: 'today',
+    selected: {},
     maxTabs: 8,
     emailOpenInNewTab: false,
     closedStack: []
@@ -45,7 +44,7 @@ function resetTabs(): void {
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', localStorageStub)
-  vi.stubGlobal('window', { localStorage: localStorageStub })
+  vi.stubGlobal('window', { localStorage: localStorageStub, addEventListener: () => {} })
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   resetTabs()
   useActiveEmail.setState({ activeInternalId: null, navTargetId: null, orderedIds: [] })
@@ -93,7 +92,7 @@ describe('useActiveEmail — setActive 转发标签 store（08-27 标签工作�
     expect(useActiveEmail.getState().activeInternalId).toBe(53675)
     const ws = useTabWorkspace.getState()
     expect(ws.tabs.map((t) => t.id)).toEqual(['email:53675'])
-    expect(ws.active).toBe('email:53675')
+    expect(selectActiveId(ws)).toBe('email:53675')
     expect(ws.tabs[0].title).toBe('主题')
   })
 
@@ -102,7 +101,7 @@ describe('useActiveEmail — setActive 转发标签 store（08-27 标签工作�
     useActiveEmail.getState().setActive(2)
     useActiveEmail.getState().setActive(1)
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:1'])
-    expect(useTabWorkspace.getState().active).toBe('email:1')
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('email:1')
   })
 
   test("J/K（mode:'replace'）原位换目标，不涨标签数", () => {
@@ -115,12 +114,12 @@ describe('useActiveEmail — setActive 转发标签 store（08-27 标签工作�
     expect(useActiveEmail.getState().navTargetId).toBeNull()
   })
 
-  test('setActive(null) 是视图局部取消选中：标签不动', () => {
+  test('setActive(null) 取消选中：标签留着，只是没有一个高亮', () => {
     useActiveEmail.getState().setActive(7)
     useActiveEmail.getState().setActive(null)
     expect(useActiveEmail.getState().activeInternalId).toBeNull()
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:7'])
-    expect(useTabWorkspace.getState().active).toBe('email:7')
+    expect(selectActiveId(useTabWorkspace.getState())).toBeNull()
   })
 
   test('navTarget 语义按调用透传（深链/搜索跳转豁免 active-reset）', () => {
@@ -158,9 +157,9 @@ describe('useActiveEmail — 标签 store 侧激活的反向投影', () => {
     expect(useActiveEmail.getState().navTargetId).toBe(1)
   })
 
-  test('激活位切去主标签 → 邮件投影清空', () => {
+  test('离开邮件 → 邮件投影清空', () => {
     useActiveEmail.getState().setActive(1)
-    useTabWorkspace.getState().activateMain()
+    useTabWorkspace.getState().enterDomain('today')
     expect(useActiveEmail.getState().activeInternalId).toBeNull()
   })
 

@@ -18,13 +18,16 @@ await i18n.changeLanguage('zh-CN')
 
 /** Stepper 那一行：label 文字 → 包着它的行容器（label 在 `.flex-1` 里，行是它的父）。 */
 function limitRow(): HTMLElement {
-  const label = screen.getByText('标签上限')
+  const label = screen.getByText('每个主菜单的标签上限')
   const row = label.parentElement?.parentElement
   if (!row) throw new Error('标签上限 Stepper 行结构变了')
   return row
 }
 
-function button(row: HTMLElement, label: '减少标签上限' | '增加标签上限'): HTMLButtonElement {
+function button(
+  row: HTMLElement,
+  label: '减少每个主菜单的标签上限' | '增加每个主菜单的标签上限'
+): HTMLButtonElement {
   return within(row).getByLabelText(label) as HTMLButtonElement
 }
 
@@ -53,11 +56,11 @@ describe('设置 · 标签工作区', () => {
     // 读屏按 Tab 到 −/+ 时听得出调的是哪一项，数值变化也会读出来。
     expect(within(row).getByText('8').getAttribute('aria-live')).toBe('polite')
 
-    fireEvent.click(within(row).getByLabelText('增加标签上限'))
+    fireEvent.click(within(row).getByLabelText('增加每个主菜单的标签上限'))
     expect(useTabWorkspace.getState().maxTabs).toBe(9)
 
-    fireEvent.click(within(row).getByLabelText('减少标签上限'))
-    fireEvent.click(within(row).getByLabelText('减少标签上限'))
+    fireEvent.click(within(row).getByLabelText('减少每个主菜单的标签上限'))
+    fireEvent.click(within(row).getByLabelText('减少每个主菜单的标签上限'))
     expect(useTabWorkspace.getState().maxTabs).toBe(7)
   })
 
@@ -65,15 +68,15 @@ describe('设置 · 标签工作区', () => {
     useTabWorkspace.setState({ maxTabs: MAX_TABS_MIN })
     renderTab()
     const row = limitRow()
-    expect(button(row, '减少标签上限').disabled).toBe(true)
-    expect(button(row, '增加标签上限').disabled).toBe(false)
+    expect(button(row, '减少每个主菜单的标签上限').disabled).toBe(true)
+    expect(button(row, '增加每个主菜单的标签上限').disabled).toBe(false)
   })
 
   test('到上限 12 时加号置灰', () => {
     useTabWorkspace.setState({ maxTabs: MAX_TABS_MAX })
     renderTab()
     const row = limitRow()
-    expect(button(row, '增加标签上限').disabled).toBe(true)
-    expect(button(row, '减少标签上限').disabled).toBe(false)
+    expect(button(row, '增加每个主菜单的标签上限').disabled).toBe(true)
+    expect(button(row, '减少每个主菜单的标签上限').disabled).toBe(false)
   })
 })

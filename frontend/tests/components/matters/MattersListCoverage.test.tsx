@@ -48,7 +48,7 @@ const { MattersWorkspace } = await import('@shared/components/matters/MattersWor
 const { useMatterNavigation } = await import('@shared/components/matters/navigation')
 const { resetMatterWorkspace, useMatterWorkspace } =
   await import('@shared/components/matters/matterWorkspaceStore')
-const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+const { useTabWorkspace } = await import('@shared/state/tab-workspace')
 const { _resetMatterIdentityForTest } = await import('@shared/components/matters/matterTabIdentity')
 const { __resetToastStore, useToastStore } = await import('@shared/state/toast')
 
@@ -113,7 +113,7 @@ beforeEach(() => {
   state.signals = []
   useMatterNavigation.setState({ targetPublicId: null })
   resetMatterWorkspace()
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
   _resetMatterIdentityForTest()
   __resetToastStore()
 })

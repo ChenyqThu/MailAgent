@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import { useAIChatPanel, openMatterChat } from '@shared/state/ai-chat-panel'
-import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 
 vi.mock('@shared/components/layout/TitleBar', () => ({ TitleBar: () => <div /> }))
 vi.mock('@shared/components/layout/Sidebar', () => ({ Sidebar: () => <div /> }))
@@ -33,7 +33,7 @@ beforeEach(() => {
     matterConversationEpoch: 0,
     pendingTabSession: null
   })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {} })
 })
 
 afterEach(cleanup)

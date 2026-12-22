@@ -3,7 +3,7 @@
 // 标签工作区的键盘命令层（task 08-27-l4-tab-workspace P2 · Lane K）。
 //
 // 这里钉的是「按键 → 状态变化」的语义，不是按键分发本身（那是 useShortcut 的
-// 既有测试）：⌘W 在主标签上的沉默、⌃⇥ 的循环序（含回卷方向）、⌘1-9 用的是
+// 既有测试）：没停在标签上时 ⌘W 的沉默、⌃⇥ 的循环序（含回卷方向）、⌘1-9 用的是
 // **数组序不是 LRU 序**、⌘⇧T 的三种结局各自出不出声。
 //
 // happy-dom（本仓当前版本）不提供 localStorage —— tab-workspace 的 try/catch 会把
@@ -29,11 +29,12 @@ const localStorageStub = {
 }
 vi.stubGlobal('localStorage', localStorageStub)
 
-const { DEFAULT_MAIN_PAGE, MAIN_SLOT, tabId, useTabWorkspace } =
+const { selectActiveId, selectRouteTarget, tabId, useTabWorkspace } =
   await import('@shared/state/tab-workspace')
-const { closeActiveTab, cycleTab, jumpToSlot, reopenClosedTab } =
+const { closeActiveTab, cycleTab, jumpToTab, openNewTab, reopenClosedTab } =
   await import('@shared/state/tab-commands')
 const { __resetToastStore, useToastStore } = await import('@shared/state/toast')
+const { useCommandPalette } = await import('@shared/state/command-palette')
 const { SHORTCUTS } = await import('@shared/keymap')
 const i18n = (await import('@shared/i18n')).default
 
@@ -43,9 +44,8 @@ await i18n.changeLanguage('zh-CN')
 function reset(): void {
   useTabWorkspace.setState({
     tabs: [],
-    active: MAIN_SLOT,
-    mainPage: DEFAULT_MAIN_PAGE,
-    mainBreadcrumb: null,
+    domain: 'mail',
+    selected: {},
     maxTabs: 4,
     closedStack: []
   })
@@ -64,8 +64,8 @@ function openEmails(n: number): string[] {
   return ids
 }
 
-function activeSlot(): string {
-  return useTabWorkspace.getState().active
+function activeSlot(): string | null {
+  return selectActiveId(useTabWorkspace.getState())
 }
 
 function toastTitles(): string[] {
@@ -91,37 +91,43 @@ describe('⌘W closeActiveTab', () => {
     expect(activeSlot()).toBe(first)
   })
 
-  test('主标签激活时什么也不关（主标签不可关）', () => {
+  test('没停在标签上时什么也不关', () => {
     const ids = openEmails(2)
-    useTabWorkspace.getState().activateMain()
+    useTabWorkspace.getState().showDomainHome('mail')
 
     expect(closeActiveTab()).toBe(false)
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(ids)
-    expect(activeSlot()).toBe(MAIN_SLOT)
+    expect(activeSlot()).toBeNull()
   })
 })
 
 describe('⌃⇥ cycleTab', () => {
-  test('循环序 = 主标签 → 对象标签数组序 → 回主标签', () => {
+  test('在标签之间循环，到头回到第一个', () => {
     const [t1, t2, t3] = openEmails(3)
     expect(activeSlot()).toBe(t3)
 
-    cycleTab(1)
-    expect(activeSlot()).toBe(MAIN_SLOT) // 末尾回卷到主标签
     cycleTab(1)
     expect(activeSlot()).toBe(t1)
     cycleTab(1)
     expect(activeSlot()).toBe(t2)
   })
 
-  test('⌃⇧⇥ 反向，且从主标签往前回卷到最后一个标签', () => {
+  test('⌃⇧⇥ 反向，从第一个往前回卷到最后一个', () => {
     const [t1, t2, t3] = openEmails(3)
     useTabWorkspace.getState().activateTab(t2)
 
     cycleTab(-1)
     expect(activeSlot()).toBe(t1)
     cycleTab(-1)
-    expect(activeSlot()).toBe(MAIN_SLOT)
+    expect(activeSlot()).toBe(t3)
+  })
+
+  test('没停在标签上时：往后到第一个，往前到最后一个', () => {
+    const [t1, , t3] = openEmails(3)
+    useTabWorkspace.getState().showDomainHome('mail')
+    cycleTab(1)
+    expect(activeSlot()).toBe(t1)
+    useTabWorkspace.getState().showDomainHome('mail')
     cycleTab(-1)
     expect(activeSlot()).toBe(t3)
   })
@@ -136,27 +142,25 @@ describe('⌃⇥ cycleTab', () => {
     expect(activeSlot()).not.toBe(t3)
   })
 
-  test('只有主标签一个槽位时是 no-op', () => {
+  test('一个标签都没有时是 no-op', () => {
     expect(cycleTab(1)).toBe(false)
-    expect(activeSlot()).toBe(MAIN_SLOT)
+    expect(activeSlot()).toBeNull()
   })
 })
 
-describe('⌘1-9 jumpToSlot', () => {
-  test('⌘1 = 主标签，⌘2-9 = 对象标签的第 1-8 个（数组序）', () => {
+describe('⌘1-9 jumpToTab', () => {
+  test('⌘1 是第一个标签', () => {
     const [t1, t2] = openEmails(2)
 
-    expect(jumpToSlot(1)).toBe(true)
-    expect(activeSlot()).toBe(MAIN_SLOT)
-    expect(jumpToSlot(2)).toBe(true)
+    expect(jumpToTab(1)).toBe(true)
     expect(activeSlot()).toBe(t1)
-    expect(jumpToSlot(3)).toBe(true)
+    expect(jumpToTab(2)).toBe(true)
     expect(activeSlot()).toBe(t2)
   })
 
   test('位置上没有标签 → 不动', () => {
     const [t1] = openEmails(1)
-    expect(jumpToSlot(9)).toBe(false)
+    expect(jumpToTab(9)).toBe(false)
     expect(activeSlot()).toBe(t1)
   })
 
@@ -164,9 +168,9 @@ describe('⌘1-9 jumpToSlot', () => {
     const [t1, t2, t3] = openEmails(3)
     useTabWorkspace.getState().activateTab(t1)
 
-    jumpToSlot(4)
+    jumpToTab(3)
     expect(activeSlot()).toBe(t3)
-    jumpToSlot(3)
+    jumpToTab(2)
     expect(activeSlot()).toBe(t2)
   })
 })
@@ -224,6 +228,49 @@ describe('⌘⇧T reopenClosedTab', () => {
     const ids = useTabWorkspace.getState().tabs.map((t) => t.id)
     expect(ids).toContain(t1)
     expect(ids).not.toContain(victim.id)
+  })
+})
+
+describe('只作用于当前主菜单', () => {
+  test('循环、直达、关闭都碰不到别的主菜单的标签', () => {
+    const store = useTabWorkspace.getState()
+    openEmails(2)
+    store.openTab('matter', 1, '事项1')
+    store.openTab('matter', 2, '事项2')
+
+    cycleTab(1)
+    expect(activeSlot()).toBe('matter:1')
+    cycleTab(1)
+    expect(activeSlot()).toBe('matter:2')
+    expect(jumpToTab(3)).toBe(false)
+    closeActiveTab()
+    closeActiveTab()
+    expect(closeActiveTab()).toBe(false)
+    expect(useTabWorkspace.getState().domain).toBe('matters')
+    expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:1', 'email:2'])
+  })
+
+  test('没有标签的主菜单里都不做事', () => {
+    const ids = openEmails(2)
+    useTabWorkspace.getState().enterDomain('calendar')
+    const before = useTabWorkspace.getState()
+    expect(cycleTab(1)).toBe(false)
+    expect(jumpToTab(1)).toBe(false)
+    expect(closeActiveTab()).toBe(false)
+    expect(useTabWorkspace.getState()).toBe(before)
+    expect(before.tabs.map((t) => t.id)).toEqual(ids)
+  })
+
+  test('⌘T：有标签的主菜单开新标签页；没有的打开 ⌘K 面板，不开标签', () => {
+    openNewTab()
+    expect(selectRouteTarget(useTabWorkspace.getState())).toBe('search')
+    expect(useCommandPalette.getState().open).toBe(false)
+
+    reset()
+    useTabWorkspace.getState().enterDomain('teams')
+    openNewTab()
+    expect(useTabWorkspace.getState().tabs).toEqual([])
+    expect(useCommandPalette.getState().open).toBe(true)
   })
 })
 

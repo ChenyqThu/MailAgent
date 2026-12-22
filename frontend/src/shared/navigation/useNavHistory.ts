@@ -32,19 +32,19 @@ import {
   type HistorySpot
 } from '@shared/state/nav-history'
 import { useTabSearch } from '@shared/state/search-session'
-import { NAV_OBJECT_DOMAINS, NAV_ENTRIES, navActiveDomain } from '@shared/navigation/registry'
-import { getObjectTab, openBrowserTab, openSearchTab } from '@shared/state/tab-workspace-bridge'
+import { useMainBreadcrumbs } from '@shared/state/main-breadcrumb'
+import { NAV_ENTRIES, navActiveDomain, type NavDomain } from '@shared/navigation/registry'
 import {
-  TAB_KIND_DOMAIN,
-  useTabWorkspace,
-  type DomainTabKind,
-  type MainPage
-} from '@shared/state/tab-workspace'
+  getObjectTab,
+  openBrowserTab,
+  openSearchTab,
+  replaceObjectTab
+} from '@shared/state/tab-workspace-bridge'
+import { selectRouteTarget, useTabWorkspace } from '@shared/state/tab-workspace'
 import { useTeamsWorkspace } from '@shared/state/teams'
 import { useTodaySection } from '@shared/state/today-section'
 
-import { recordRouteLocation, type RouteSearch } from './domain-location'
-import { activeSlotDomain } from './useTabRouteSync'
+import { SINGLETON_PATH, recordRouteLocation, type RouteSearch } from './domain-location'
 
 interface RouteLocation {
   pathname: string
@@ -64,8 +64,8 @@ let mountedRouter: Router | null = null
 const pages = new Map<HistoryPlace, HistoryPageState>()
 
 function historyPlaceOf(pathname: string): HistoryPlace | null {
-  if (pathname === '/search') return 'search'
-  if (pathname === '/browser') return 'browser'
+  if (pathname === SINGLETON_PATH.search) return 'search'
+  if (pathname === SINGLETON_PATH.browser) return 'browser'
   return navActiveDomain(NAV_ENTRIES, pathname)
 }
 
@@ -76,6 +76,11 @@ function dayKey(date: Date): string {
 
 const pageReported = (place: HistoryPlace) => (): HistoryPageState | null =>
   pages.get(place) ?? null
+
+/** 搜索页和内置浏览器归哪个主菜单，回来时还在那里打开。 */
+const singletonHome = (): Pick<HistoryPageState, 'container'> => ({
+  container: useTabWorkspace.getState().domain
+})
 
 /** 每个主菜单现在停在哪；null = 页面还没准备好。 */
 const SOURCES: Record<HistoryPlace, (loc: RouteLocation) => HistoryPageState | null> = {
@@ -142,32 +147,18 @@ const SOURCES: Record<HistoryPlace, (loc: RouteLocation) => HistoryPageState | n
   groups: ({ pathname }) => ({ item: pathname }),
   search: () => {
     const { query, view } = useTabSearch.getState()
-    return { item: null, title: query.trim() || null, view: { query, view } }
+    return { ...singletonHome(), item: null, title: query.trim() || null, view: { query, view } }
   },
-  browser: () => ({ item: null }),
+  browser: () => ({ ...singletonHome(), item: null }),
   contacts: pageReported('contacts'),
   agents: pageReported('agents'),
   library: pageReported('library'),
   reports: pageReported('reports')
 }
 
-/** 名称取主标签第二段的页面（和标签条上看到的一致）。 */
-function breadcrumbOf(place: HistoryPlace): string | null {
-  const { mainPage, mainBreadcrumb } = useTabWorkspace.getState()
-  return mainPage === place ? mainBreadcrumb : null
-}
-
-/** 路由和激活的标签是不是已经对上了；切换过程中两边会差一拍。 */
+/** 路由和标签是不是已经对上了；切换过程中两边会差一拍。 */
 function placeSettled(place: HistoryPlace): boolean {
-  const state = useTabWorkspace.getState()
-  if (activeSlotDomain(state) === place) return true
-  // 对象主菜单下一个标签都没有时，激活位留在原来的主标签上。
-  return (
-    (NAV_OBJECT_DOMAINS as readonly HistoryPlace[]).includes(place) &&
-    !state.tabs.some(
-      ({ kind }) => kind in TAB_KIND_DOMAIN && TAB_KIND_DOMAIN[kind as DomainTabKind] === place
-    )
-  )
+  return selectRouteTarget(useTabWorkspace.getState()) === place
 }
 
 function sample(): void {
@@ -190,7 +181,10 @@ function sample(): void {
     ...here,
     container: state.container ?? '',
     item: state.item,
-    title: state.title === undefined ? breadcrumbOf(place) : state.title,
+    title:
+      state.title === undefined
+        ? (useMainBreadcrumbs.getState()[place as NavDomain] ?? null)
+        : state.title,
     view: state.view,
     auto: state.auto,
     pending: state.pending
@@ -214,10 +208,7 @@ function openEntry(entry: HistoryEntry): boolean {
   const title = entry.title ?? undefined
   switch (place) {
     case 'mail': {
-      if (typeof item !== 'number') {
-        useActiveEmail.getState().setActive(null)
-        return true
-      }
+      if (typeof item !== 'number') break
       useActiveEmail.getState().setActive(item, { navTarget: true, title })
       if (useActiveEmail.getState().activeInternalId !== item) return false
       presetObjectScroll('email', item, entry.scrollTop ?? 0)
@@ -233,21 +224,27 @@ function openEntry(entry: HistoryEntry): boolean {
       }
       matters.restoreView({ query, search })
       matters.setTab(tab)
-      return true
+      if (publicId !== null) return true
+      break
     }
+    case 'library':
+      if (typeof item !== 'number') break
+      if (!replaceObjectTab('file', item, title)) return false
+      presetObjectScroll('file', item, entry.scrollTop ?? 0)
+      return true
     case 'chats':
-      if (typeof item !== 'number') return true
+      if (typeof item !== 'number') break
       openChatTab(item, title)
       return useActiveChat.getState().activeChatTargetId === item
     case 'search': {
       const { query, view: scope } = view as { query: string; view: 'all' }
       if (useTabSearch.getState().query !== query) useTabSearch.getState().setQuery(query)
       if (scope !== useTabSearch.getState().view) useTabSearch.getState().setView(scope)
-      openSearchTab()
+      openSearchTab(entry.container as NavDomain)
       return true
     }
     case 'browser':
-      openBrowserTab()
+      openBrowserTab(undefined, entry.container as NavDomain)
       return true
     case 'teams': {
       const teams = useTeamsWorkspace.getState()
@@ -264,7 +261,7 @@ function openEntry(entry: HistoryEntry): boolean {
       useCalendarView.getState().setCurrentDate(view as Date)
       break
   }
-  useTabWorkspace.getState().setMainPage(place as MainPage)
+  useTabWorkspace.getState().showDomainHome(place as NavDomain)
   return true
 }
 
@@ -296,6 +293,14 @@ export function goToHistory(index: number): void {
 
 export function goBack(): void {
   goToHistory(useNavHistory.getState().index - 1)
+}
+
+/** 前一条就是这个主菜单时退回去；不是就不动，返回 false。 */
+export function goBackTo(domain: NavDomain): boolean {
+  const { entries, index } = useNavHistory.getState()
+  if (entries[index - 1]?.place !== domain) return false
+  goBack()
+  return true
 }
 
 export function goForward(): void {
@@ -343,6 +348,7 @@ export function useNavHistoryRecorder(): void {
     mountedRouter = router
     const stores = [
       useTabWorkspace,
+      useMainBreadcrumbs,
       useActiveEmail,
       useEmailFilter,
       useMatterWorkspace,

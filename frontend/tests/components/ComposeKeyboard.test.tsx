@@ -67,7 +67,7 @@ import {
   readRecoverySlot,
   stashComposeHandoff
 } from '@shared/state/compose-recovery'
-import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
+import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
@@ -147,7 +147,7 @@ beforeEach(() => {
   useComposeStore.setState({ open: false, internalId: null, mode: 'reply', passingBy: false })
   useComposeNewStore.setState({ open: false, session: 0, prefillTo: null, prefillCc: null })
   useActiveEmail.setState({ activeInternalId: 42, walked: false })
-  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  useTabWorkspace.setState({ tabs: [], domain: 'today', selected: {}, closedStack: [] })
 })
 afterEach(() => {
   cleanup()

@@ -104,7 +104,7 @@
   align-items: center;
   gap: 2px;
 }
-/* 对象域（邮件/事项）与页面域之间的分隔线（08-27 原型 railsep: 24×1）。 */
+/* 导轨上下两组之间的分隔线。 */
 .nav-rail-sep {
   width: 24px;
   height: 1px;
@@ -283,7 +283,7 @@
 
 /* ─── task 08-27-l4-tab-workspace P2 — 顶栏标签工作区 (原型 Main.dc.html .rtop 1:1) ─
  * 44px 顶栏 = 左段 .topbar-left (与左列共宽, 跟随 --app-nav-w) + 右段标签条
- * .tstrip。标签几何 (PAD_L 10 / 主标签 168 / 分隔 11 / gap 3 / 标签高 34 底对齐)
+ * .tstrip。标签几何 (高 34 底对齐)
  * 与滑动面坐标由 TabStrip.tsx 按容器实测算好以内联 style 写入; 这里只管形态。
  * 激活标签用内容板的底色, 和下面的内容板连成一片。 */
 .topbar-left {
@@ -508,8 +508,7 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  gap: 3px;
-  padding: 0 12px 0 10px;
+  padding-right: 12px;
   /* 滑动缓动是原型的 iOS sheet 曲线 (R2 拍板照抄, 与 --ease-out-strong 不同——出手更缓,
    * morph 面不「弹」)。 */
   --tstrip-ease: cubic-bezier(0.32, 0.72, 0, 1);
@@ -554,87 +553,94 @@
   );
 }
 
-/* 主标签 — 单例槽位 (168 定宽 / 永在最左 / 不可关), icon 与面包屑随承载切换。 */
-.ttab-main {
-  width: 168px;
-  height: 34px;
-  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  flex-shrink: 0;
-  position: relative;
-  z-index: 3;
-  cursor: pointer;
-  color: rgb(var(--ink-fg-2));
-  transition:
-    color 240ms ease-out,
-    background-color 120ms ease-out;
-}
-.ttab-main:hover {
-  background: rgb(var(--ink-fg) / 0.04);
-}
-.ttab-main[aria-selected='true'],
-.ttab-main[aria-selected='true']:hover {
-  background: transparent; /* 激活底色由滑动面画 */
-  color: rgb(var(--ink-fg));
-}
-.ttab-main > svg,
 .ttab > svg {
   flex-shrink: 0;
 }
-.tcrumb {
-  font-size: 13px;
-  flex: 1;
+
+/* 标签的滚动区。按内容撑开，撑满标签条之后才滚；不画滚动条，被遮住的一侧渐隐并画一条竖线 ——
+ * 边缘正好落在两个标签之间时，只有渐隐看不出来。
+ * 高 34 贴底：上面 10px 和右边剩下的地方仍是顶栏空白，可以拖动窗口。 */
+@property --tstrip-fade-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tstrip-fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.tstrip-view {
+  --tstrip-fade: 28px;
+  position: relative;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
 }
-/* 第一段 (域名) 不截断; 第二段收缩出省略号。 */
-.tcrumb > :first-child {
-  flex-shrink: 0;
-}
-.tcrumb-sep {
-  color: rgb(var(--ink-fg-3) / 0.6);
-  flex-shrink: 0;
-}
-.tcrumb-2 {
-  color: rgb(var(--ink-fg-3));
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ttab-main[aria-selected='true'] .tcrumb-2 {
-  color: rgb(var(--ink-fg-2));
-}
-
-/* 主标签与对象标签之间的分隔 (1px 竖线 + 两侧 5px margin = 原型 SEP_W 11)。 */
-.tstrip-sep {
-  width: 1px;
+.tstrip-view::before,
+.tstrip-view::after {
+  content: '';
+  position: absolute;
+  top: 9px;
   height: 16px;
-  background: var(--hairline-strong);
-  margin: 0 5px 14px;
-  flex-shrink: 0;
-  z-index: 3;
+  width: 1px;
+  background: rgb(var(--ink-fg) / 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+.tstrip-view::before {
+  left: 0;
+}
+/* 「新标签页」钮收进来 6px，竖线画在它左边。 */
+.tstrip-view::after {
+  right: 6px;
+}
+.tstrip-view[data-hidden-left]::before,
+.tstrip-view[data-hidden-right]::after {
+  opacity: 1;
+}
+.tstrip-scroll {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 34px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--tstrip-fade-l),
+    #000 calc(100% - var(--tstrip-fade-r)),
+    transparent
+  );
+  transition:
+    --tstrip-fade-l 160ms ease-out,
+    --tstrip-fade-r 160ms ease-out;
+}
+.tstrip-scroll::-webkit-scrollbar {
+  display: none;
+}
+.tstrip-view[data-hidden-left] .tstrip-scroll {
+  --tstrip-fade-l: var(--tstrip-fade);
+}
+.tstrip-view[data-hidden-right] .tstrip-scroll {
+  --tstrip-fade-r: var(--tstrip-fade);
 }
 
+/* 两端 12px 留给滑动面的外凹圆角。 */
 .tstrip-tabs {
-  flex: 1;
-  min-width: 0;
+  position: relative;
+  width: max-content;
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  /* 极窄窗时标签压到 84 下限后横向裁切 (拍板: minWidth 保持 940, 不做滚动)。 */
-  overflow: hidden;
+  padding: 0 12px;
 }
 
-/* 「+」新标签页钮 (原型 .plus 28×28 圆角 8; ⌘T 的鼠标入口)。dogfood 轮4: 在
- * .tstrip-tabs **内**、恒为最后一个子节点 —— Chrome 式跟在最后一个标签右侧,
- * 关标签时随幽灵收缩一起左移。宽度 28 与 TabStrip 的 PLUS_W 手抄同一份数
- * (tabW 公式手动扣掉它), 改任一侧必须同步另一侧。
+/* 「+」新标签页钮 (28×28; ⌘T 的鼠标入口)。跟在滚动区右侧、不跟着滚；左边收进滚动区的 12px 留白
+ * 6px, 离最后一个标签近些。占的宽度与 TabStrip 的 PLUS_SLOT 手抄同一份数, 改任一侧必须同步另一侧。
  * margin-bottom 8 ≈ 与 34px 底对齐标签的视觉中线齐平。 */
 .tstrip-plus {
   width: 28px;
@@ -645,7 +651,7 @@
   justify-content: center;
   color: rgb(var(--ink-fg-2));
   flex-shrink: 0;
-  margin-bottom: 8px;
+  margin: 0 0 8px -6px;
   z-index: 3;
   cursor: pointer;
 }
@@ -654,7 +660,7 @@
   color: rgb(var(--ink-fg));
 }
 
-/* 对象标签 (邮件/事项)。宽度由 TabStrip.tsx 按容器实测计算 (clamp 84-190)。
+/* 标签。宽度由 TabStrip.tsx 按容器实测计算 (clamp 148-190)。
  * width 过渡走滑动面同一条 --tstrip-dur/--tstrip-ease (dogfood 轮4): 开/关标签引发的
  * reflow (tabW 变化) 与幽灵收缩、入场长出全落同一条曲线, morph 面才能逐帧咬住标签
  * 实际位置 (同曲线同时长的宽度过渡线性组合仍是同曲线)。 */
@@ -741,7 +747,43 @@
   background: rgb(var(--ink-fg) / 0.14);
   color: rgb(var(--ink-fg));
 }
-/* 锁定点 (琥珀) — 正在写回复 / 抽屉里聊过 ⇒ 不参与自动淘汰 (prd「标签模型」)。 */
+/* 图钉。保留了的排在 × 左边；没保留的不占位, 指到或键盘聚焦时盖在标题末尾的同一个位置上,
+ * 标题在它下面淡出, 不重排。 */
+.ttab-pin {
+  width: 18px;
+  height: 18px;
+  margin-right: -7px;
+  border-radius: var(--r-small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--ink-fg-3));
+  flex-shrink: 0;
+}
+.ttab-pin:hover {
+  background: rgb(var(--ink-fg) / 0.14);
+  color: rgb(var(--ink-fg));
+}
+.ttab-pin-over {
+  position: absolute;
+  right: 24px;
+  margin-right: 0;
+  display: none;
+}
+.ttab:hover .ttab-pin-over,
+.ttab:focus-visible .ttab-pin-over {
+  display: flex;
+}
+.ttab:hover:has(.ttab-pin-over) .ttab-title,
+.ttab:focus-visible:has(.ttab-pin-over) .ttab-title {
+  text-overflow: clip;
+  mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent calc(100% - 12px));
+}
+.ttab:hover:has(.ttab-pin-over) .ttab-dirty,
+.ttab:focus-visible:has(.ttab-pin-over) .ttab-dirty {
+  visibility: hidden;
+}
+/* 锁定点 (琥珀) — 正在写回复、AI 对话里有没发出去的字 ⇒ 不参与自动淘汰。 */
 .ttab-lock {
   width: 6px;
   height: 6px;
@@ -776,7 +818,9 @@
    打头的那组），本元素自己没有 transition 可关。 */
 @media (prefers-reduced-motion: reduce) {
   .tstrip-surface,
-  .ttab-main,
+  .tstrip-scroll,
+  .tstrip-view::before,
+  .tstrip-view::after,
   .ttab,
   .ttab-closing {
     transition: none;

@@ -4,8 +4,7 @@
 // 因此单独一把 localStorage key、单独一份缺省值，不去挤别的域的 store。
 //
 // 持久化：展开态 / 当前文件夹 / 视图 / 排序 / 上次存到哪（回到这个域时还在原地）。
-// **不**持久化 `selectedFileId` —— 文件可能已被删/移走，冷启第一帧就撞 missing 态没意义；
-// 重新打开某个文件是深链（`/library?file={id}`）的事。
+// 打开的文件不在这里：它们是标签（state/tab-workspace）。
 //
 // 🔴 本文件不 import registry / router，也不 import api 的**运行时**（仓内既有纪律：
 // 状态叶子保持可单测）。排序两个类型是 `import type`（编译期擦除，不引入任何运行时依赖），
@@ -105,8 +104,6 @@ interface LibraryTreeState {
   expanded: ReadonlySet<string>
   /** 当前文件夹（内容区网格读它）。 */
   selectedPath: string | null
-  /** 当前文件（内容区预览面读它）；选文件夹会清掉它。 */
-  selectedFileId: number | null
   view: LibraryFolderView
   sortKey: LibrarySortKey
   sortDir: LibrarySortDir
@@ -118,7 +115,6 @@ interface LibraryTreeStore extends LibraryTreeState {
   toggleExpanded(path: string): void
   setExpanded(path: string, next: boolean): void
   selectFolder(path: string): void
-  selectFile(fileId: number | null): void
   /** 深链 / 「在树中显示」：展开到目标的每一层祖先并选中它。 */
   revealPath(path: string): void
   setView(view: LibraryFolderView): void
@@ -131,7 +127,6 @@ function initialState(): LibraryTreeState {
   return {
     expanded: new Set(persisted.expanded),
     selectedPath: persisted.selectedPath,
-    selectedFileId: null,
     view: persisted.view,
     sortKey: persisted.sortKey,
     sortDir: persisted.sortDir,
@@ -155,18 +150,14 @@ export const useLibraryTree = create<LibraryTreeStore>((set, get) => ({
   },
 
   selectFolder(path) {
-    set({ selectedPath: path, selectedFileId: null })
+    set({ selectedPath: path })
     writePersisted(get())
-  },
-
-  selectFile(fileId) {
-    set({ selectedFileId: fileId })
   },
 
   revealPath(path) {
     const expanded = new Set(get().expanded)
     for (const ancestor of ancestorPaths(path)) expanded.add(ancestor)
-    set({ expanded, selectedPath: path, selectedFileId: null })
+    set({ expanded, selectedPath: path })
     writePersisted(get())
   },
 

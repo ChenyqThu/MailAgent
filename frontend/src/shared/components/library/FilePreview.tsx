@@ -52,6 +52,7 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { formatFileSize } from '@shared/format'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useViewMemory } from '@shared/hooks/useViewMemory'
 import { cn } from '@shared/lib/cn'
 import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorKindOf } from '@shared/lib/describeError'
@@ -59,7 +60,7 @@ import { caps } from '@shared/lib/caps'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { openNewComposeWithAttachments } from '@shared/state/compose-new'
 import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
-import { useLibraryTree } from '@shared/state/library-tree'
+import { selectedTabIn, useTabWorkspace } from '@shared/state/tab-workspace'
 
 import {
   deleteActionLabelKey,
@@ -670,14 +671,22 @@ export function FilePreview({
           return
         if ((last.content ?? '') !== '' || !isUntitledName(last.filename, t)) return
         if (useLibraryDrafts.getState().drafts[last.id] !== undefined) return
-        // 还选着它：只是被搜索结果盖住、或从搜索结果又打开了它，并没有离开。
-        if (useLibraryTree.getState().selectedFileId === last.id) return
+        // 还停在它上面：只是被搜索结果盖住、去了别的主菜单、或开着搜索页，并没有离开。
+        const at = selectedTabIn(useTabWorkspace.getState(), 'library')
+        if (at !== null && (at.kind !== 'file' || at.targetId === last.id)) return
         // 用户自己刚删了它（还在撤销窗口里）。
         if (isDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE, last.id)) return
         actions.trash(last, { quiet: true })
       }, 0)
     }
   }, [actions, initialMode, t])
+
+  // 解析文字自己带滚动区（ParsedTextView），这里只管 Markdown。
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const { onScroll } = useViewMemory('file', file?.kind === 'markdown' ? file.id : null, {
+    scrollRef,
+    ready: file !== null
+  })
 
   // 🔴 返回入口在这两个早退分支里也要有：文件读不出来（挂载拔了 / 行被清了）时，没有它
   // 用户就被钉在一个空错误面上，只能去左树重新点一次文件夹。
@@ -863,7 +872,11 @@ export function FilePreview({
           「反向」那条）。数据全来自已有的列与已有的端点，本组件不新造关联。 */}
       <TeamsProvenanceBar file={file} />
       <FileRelations file={file} onSelectFile={onSelectFile} />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin">
+      <div
+        ref={scrollRef}
+        onScroll={(e) => onScroll(e.currentTarget.scrollTop)}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin"
+      >
         {mountUnavailable ? (
           // 挂载不可用 = 一次盘都不读；元信息与历史仍在（design §8.2）。
           <div className="grid flex-1 place-items-center px-6 py-10 text-center text-aux text-ink-fg-3">

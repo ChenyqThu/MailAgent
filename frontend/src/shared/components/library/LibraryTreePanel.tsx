@@ -671,13 +671,14 @@ export function LibraryTreePanel({
               const after = qc
                 .getQueryData<LibraryTreeResponse>(libQk.tree())
                 ?.mounts.find((m) => m.id === id)?.path
-              const { selectedPath: current, selectedFileId, selectFile } =
+              const { selectedPath: current, selectFolder, setExpanded } =
                 useLibraryTree.getState()
               if (before === undefined || after === undefined || before === after) return
               if (current === before || current?.startsWith(`${before}/`)) {
-                onSelectFolder(after + current.slice(before.length))
-                // 选文件夹会关掉正开着的文件；改名不该让它消失。
-                selectFile(selectedFileId)
+                // 不走 onSelectFolder：那会退出正看着的文件。
+                const next = after + current.slice(before.length)
+                selectFolder(next)
+                setExpanded(next, true)
               }
             },
             (err: unknown) =>

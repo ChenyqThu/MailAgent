@@ -194,13 +194,15 @@ export function useEmailTabSync({
   // draft-edit 面板关闭。只有对象消亡（'sent' / 'deleted'）才收标签。
   const handleDraftEditClose = useCallback(
     (reason?: ComposeCloseReason): void => {
-      const activeTab = selectActiveTab(useTabWorkspace.getState())
-      setActive(null)
       if (reason === 'sent' || reason === 'deleted') {
+        const activeTab = selectActiveTab(useTabWorkspace.getState())
         const target =
           activeTab !== null && activeTab.kind === 'email' ? activeTab.targetId : internalId
         if (target !== null) closeObjectTab('email', target)
+        // 有别的邮件标签接管时，接着看那一封。
+        if (useActiveEmail.getState().activeInternalId !== target) return
       }
+      setActive(null)
     },
     [setActive, internalId]
   )

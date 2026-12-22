@@ -657,7 +657,7 @@ export function GeneralTab(): React.ReactElement {
         </p>
       </section>
 
-      {/* ── 6. 标签工作区 — 右侧详情区能同时开几个邮件 / 事项标签 (08-27 P2)。
+      {/* ── 6. 标签工作区 — 每个有标签的主菜单能同时开几个。
           与上面几块一样是「只存本机的界面偏好」，控件沿用同一枚 Stepper。上限只影响
           下一次新开标签（store 的 setMaxTabs 有意不追溯关闭已开的）。 */}
       <section
@@ -685,9 +685,11 @@ export function GeneralTab(): React.ReactElement {
             />
           </div>
           <Stepper
-            label={t('settings.general.tabWorkspace.limit.label', { defaultValue: '标签上限' })}
+            label={t('settings.general.tabWorkspace.limit.label', {
+              defaultValue: '每个主菜单的标签上限'
+            })}
             meta={t('settings.general.tabWorkspace.limit.meta', {
-              defaultValue: '右侧最多同时开几个邮件 / 事项标签'
+              defaultValue: '邮件、事项、AI 对话、资料库分开算，每个最多同时开这么多个标签'
             })}
             display={String(maxTabs)}
             onDec={() => setMaxTabs(maxTabs - 1)}
