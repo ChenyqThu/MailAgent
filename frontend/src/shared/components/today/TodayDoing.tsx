@@ -65,6 +65,7 @@ function Group({
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="px-2"
                       aria-label={t('today.attention.runAgainLabel', { title: item.title })}
                       onClick={() => runAgent(agent)}
                     >
@@ -74,6 +75,7 @@ function Group({
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="px-2 font-normal text-ink-fg-2"
                     aria-label={t('today.attention.dismissLabel', { title: item.title })}
                     onClick={() => dismiss(item)}
                   >

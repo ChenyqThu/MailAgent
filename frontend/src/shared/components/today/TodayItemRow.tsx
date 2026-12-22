@@ -51,10 +51,11 @@ export function TodayItemRow({ item, ...props }: RowProps): React.ReactElement {
     <RowShell
       item={item}
       {...props}
-      line={[
-        item.state === 'failed' ? t('today.doing.failed') : t(`today.doing.${stateWord(item)}`),
-        item.triageLogic
-      ]}
+      line={
+        item.state === 'failed'
+          ? [item.triageLogic || t('today.doing.failed')]
+          : [t(`today.doing.${stateWord(item)}`), item.triageLogic]
+      }
       startedAt={item.at}
     />
   )
