@@ -116,6 +116,7 @@
       "loadOlderFailed": "加载更早消息失败",
       "unreadDivider": "以下为未读消息",
       "scrollToBottom": "回到底部",
+      "scrollToBottomNew": "回到底部 · {count} 条新消息",
       "scrollToNewMessages": "查看新消息",
       "loadErrorTitle": "消息流加载失败",
       "loadErrorHint": "请重试或检查本地存储状态",

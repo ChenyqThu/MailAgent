@@ -109,9 +109,13 @@ function subscribeVisibility(onChange: () => void): () => void {
   return () => document.removeEventListener('visibilitychange', onChange)
 }
 
+export function usePageVisible(): boolean {
+  return useSyncExternalStore(subscribeVisibility, () => !document.hidden)
+}
+
 /** Tells the backend what the user is looking at, so new messages arrive faster on the Teams page. */
 export function useReportTeamsActivity(enabled: boolean): void {
-  const visible = useSyncExternalStore(subscribeVisibility, () => !document.hidden)
+  const visible = usePageVisible()
   const onTeamsPage = useTabWorkspace((s) => selectRouteTarget(s) === 'teams')
   const state: TeamsActivityState = !visible
     ? 'background'

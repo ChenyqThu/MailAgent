@@ -116,6 +116,7 @@
       "loadOlderFailed": "Failed to load older messages",
       "unreadDivider": "New messages",
       "scrollToBottom": "Scroll to bottom",
+      "scrollToBottomNew": "Scroll to bottom · {count, plural, one {# new message} other {# new messages}}",
       "scrollToNewMessages": "New messages",
       "loadErrorTitle": "Failed to load messages",
       "loadErrorHint": "Retry or check local storage",

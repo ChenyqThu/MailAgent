@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { List, useDynamicRowHeight, type ListImperativeAPI, type RowComponentProps } from 'react-window'
+import { List, type RowComponentProps } from 'react-window'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -67,7 +67,7 @@ import {
 } from '@shared/state/ai-chat-panel'
 import { toastSuccess } from '@shared/state/toast'
 
-import { TEAMS_LOCAL_REFRESH_MS, useTeamsStatus } from './hooks'
+import { TEAMS_LOCAL_REFRESH_MS, usePageVisible, useTeamsStatus } from './hooks'
 import { TeamsAiSidebar } from './TeamsAiSidebar'
 import { TeamsAvatar } from './TeamsAvatar'
 import { TeamsComposer } from './TeamsComposer'
@@ -81,6 +81,7 @@ import {
 } from './TeamsMessageMatterActions'
 import { TeamsOutboundItem } from './TeamsOutboundItem'
 import { TeamsSearchInput } from './TeamsSearchInput'
+import { TeamsStreamKeeper } from './TeamsStreamKeeper'
 import { TeamsTranscriptViewer } from './TeamsTranscriptViewer'
 import {
   buildTeamsStreamRows,
@@ -93,6 +94,7 @@ import {
   useOptionalNavigate,
   type TeamsStreamRow
 } from './teamsMessageHelpers'
+import { useTeamsStreamScroll, type TeamsStreamTarget } from './teamsStreamScroll'
 
 export interface TeamsConversationViewProps {
   host: 'tab' | 'drawer'
@@ -103,7 +105,6 @@ export interface TeamsConversationViewProps {
   onTitleResolved?: (conversationId: string, title: string) => void
 }
 
-const DEFAULT_ROW_HEIGHT = 86
 const DEFAULT_STREAM_HEIGHT = 520
 
 interface StreamRowProps {
@@ -113,6 +114,8 @@ interface StreamRowProps {
   compact: boolean
   messageLayout: TeamsMessageLayout
   avatarRefreshNonce: number
+  expandedReplies: ReadonlySet<number>
+  onToggleReplies: (messageId: number) => void
   loadingOlder: boolean
   nowMs: number
   cancellingId: string | null
@@ -142,6 +145,8 @@ function StreamVirtualRow({
   compact,
   messageLayout,
   avatarRefreshNonce,
+  expandedReplies,
+  onToggleReplies,
   loadingOlder,
   nowMs,
   cancellingId,
@@ -165,7 +170,8 @@ function StreamVirtualRow({
   const row = rows[index]
 
   return (
-    <div style={style} data-teams-stream-row={row.key}>
+    // List 按序号给 key。前面插进更早的消息后，行里自己的状态会串到别的消息上，所以这里按行给。
+    <div key={row.key} style={style} data-teams-stream-row={row.key}>
       {row.type === 'loadOlder' ? (
         <div className="flex justify-center py-2">
           <Button
@@ -226,6 +232,8 @@ function StreamVirtualRow({
           compact={compact}
           messageLayout={messageLayout}
           avatarRefreshNonce={avatarRefreshNonce}
+          repliesExpanded={expandedReplies.has(row.message.messageId)}
+          onToggleReplies={onToggleReplies}
           onJumpToMessage={onJumpToMessage}
           onQuoteReply={onQuoteReply}
           onThreadReply={onThreadReply}
@@ -240,6 +248,11 @@ function StreamVirtualRow({
     </div>
   )
 }
+
+const rowHasMessage = (row: TeamsStreamRow, messageId: number): boolean =>
+  row.type === 'message' &&
+  (row.message.messageId === messageId ||
+    row.message.replies?.some((reply) => reply.messageId === messageId))
 
 function mergeMessagesChronologically(
   older: readonly TeamsMessageDto[],
@@ -308,7 +321,14 @@ function TeamsConversationViewInner({
   const [debouncedConvSearch, setDebouncedConvSearch] = useState('')
   const [convSearchIncludeRemote, setConvSearchIncludeRemote] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false)
+  const [expandedReplies, setExpandedReplies] = useState<ReadonlySet<number>>(() => new Set())
+  /** 让消息流停到某处的请求，每次换一个 id。 */
+  const [jump, setJump] = useState<{ id: number; to: 'entry' | 'tail' | number }>({
+    id: 0,
+    to: initialFocus ?? 'entry'
+  })
+  /** 用户看到过的最后一条，之后来的才算新消息。 */
+  const [caughtUpId, setCaughtUpId] = useState(0)
   const tabSidebarOpen = useTeamsWorkspace((s) => s.aiSidebarOpen)
   const setTabSidebarOpen = useTeamsWorkspace((s) => s.setAiSidebarOpen)
   const avatarRefreshNonce = useTeamsWorkspace((s) => s.avatarRefreshNonce)
@@ -342,7 +362,6 @@ function TeamsConversationViewInner({
     [conversationId]
   )
 
-  const [scrollToTailNonce, setScrollToTailNonce] = useState(0)
   const seenSentIdsRef = useRef<Set<string>>(new Set())
 
   // query-optional: 同步状态为增强提示，读取失败时不阻断会话消息浏览
@@ -524,7 +543,8 @@ function TeamsConversationViewInner({
   const [entryHorizon, setEntryHorizon] = useState<{
     captured: boolean
     unreadAfterId: number | null
-  }>({ captured: false, unreadAfterId: null })
+    lastMessageId: number | null
+  }>({ captured: false, unreadAfterId: null, lastMessageId: null })
 
   if (!entryHorizon.captured && convQ.data !== undefined) {
     const wm = Math.max(
@@ -537,7 +557,8 @@ function TeamsConversationViewInner({
       (convQ.data.lastMessageId != null && convQ.data.lastMessageId > wm)
     setEntryHorizon({
       captured: true,
-      unreadAfterId: wasUnread ? wm : null
+      unreadAfterId: wasUnread ? wm : null,
+      lastMessageId: convQ.data.lastMessageId
     })
   }
 
@@ -567,185 +588,43 @@ function TeamsConversationViewInner({
     [messages, hasOlder, hasNewer, chatType, aroundMessageId, outboundItems, entryHorizon.unreadAfterId]
   )
 
-  const rowSignature = streamRows.map((r) => r.key).join('|')
   const messageLayout: TeamsMessageLayout = status?.messageLayout ?? 'split'
-  const rowHeight = useDynamicRowHeight({
-    defaultRowHeight: DEFAULT_ROW_HEIGHT,
-    key: `${conversationId}:${messageLayout}:${rowSignature}`
+  const entryKnown = entryHorizon.captured || convQ.isError
+  const jumpTarget = useMemo<TeamsStreamTarget | null>(() => {
+    const { to } = jump
+    if (to === 'tail') return 'tail'
+    if (to !== 'entry') {
+      const row = streamRows.find((r) => rowHasMessage(r, to))
+      return row ? { key: row.key, align: 'center' } : null
+    }
+    if (!entryKnown) return null
+    const divider = streamRows.find((r) => r.type === 'unreadDivider')
+    return divider ? { key: divider.key, align: 'start' } : 'tail'
+  }, [jump, streamRows, entryKnown])
+  const stream = useTeamsStreamScroll({
+    rows: streamRows,
+    hasNewer,
+    request: {
+      id: jump.id,
+      target: jumpTarget,
+      settled: typeof jump.to === 'number' || !messagesQ.isFetching
+    }
   })
-
-  const listRef = useRef<ListImperativeAPI | null>(null)
-  const streamContainerRef = useRef<HTMLDivElement | null>(null)
-  const initialFocusRef = useRef<number | null>(initialFocus)
-  const scrolledInitialRef = useRef<string | null>(null)
-  const initialScrollSettledRef = useRef(false)
+  const { arrived, tailExposed, farFromTail } = stream.edge
   const userInteractedScrollRef = useRef(false)
-  const isPinnedToBottomRef = useRef<boolean>(initialFocus === null)
-  const topVisibleRowKeyRef = useRef<string | null>(null)
-  const topVisibleOffsetPxRef = useRef<number>(0)
-  const scrollCleanupRef = useRef<(() => void) | null>(null)
-  const streamRowsRef = useRef(streamRows)
 
-  useEffect(() => {
-    streamRowsRef.current = streamRows
-  }, [streamRows])
-
-  useEffect(() => {
-    return () => {
-      scrollCleanupRef.current?.()
-    }
-  }, [])
-
-  const unreadDividerIndex = useMemo(
-    () => streamRows.findIndex((r) => r.type === 'unreadDivider'),
-    [streamRows]
-  )
-
-  useEffect(() => {
-    if (streamRows.length === 0) return
-    const focusTarget = initialFocusRef.current
-    if (focusTarget === null && !entryHorizon.captured && !convQ.isError) return
-
-    let mode: 'focus' | 'unread' | 'tail' = 'tail'
-    let targetKey = `${conversationId}:tail`
-    if (focusTarget !== null) {
-      const focusIdx = streamRows.findIndex(
-        (r) =>
-          r.type === 'message' &&
-          (r.message.messageId === focusTarget ||
-            r.message.replies?.some((rep) => rep.messageId === focusTarget))
-      )
-      if (focusIdx < 0) return
-      mode = 'focus'
-      targetKey = `${conversationId}:focus:${focusTarget}`
-    } else if (unreadDividerIndex >= 0) {
-      mode = 'unread'
-      targetKey = `${conversationId}:unread`
-    }
-
-    if (scrolledInitialRef.current === targetKey) return
-    scrollCleanupRef.current?.()
-    scrolledInitialRef.current = targetKey
-
-    const applyScroll = (): void => {
-      if (userInteractedScrollRef.current) return
-      const rowsNow = streamRowsRef.current
-      if (rowsNow.length === 0) return
-      try {
-        if (mode === 'focus' && focusTarget !== null) {
-          const idx = rowsNow.findIndex(
-            (r) =>
-              r.type === 'message' &&
-              (r.message.messageId === focusTarget ||
-                r.message.replies?.some((rep) => rep.messageId === focusTarget))
-          )
-          if (idx >= 0) listRef.current?.scrollToRow({ index: idx, align: 'center' })
-        } else if (mode === 'unread') {
-          const uIdx = rowsNow.findIndex((r) => r.type === 'unreadDivider')
-          if (uIdx >= 0) listRef.current?.scrollToRow({ index: uIdx, align: 'start' })
-          else listRef.current?.scrollToRow({ index: rowsNow.length - 1, align: 'end' })
-        } else {
-          listRef.current?.scrollToRow({ index: rowsNow.length - 1, align: 'end' })
-        }
-      } catch {
-        /* ignore unmounted list */
-      }
-    }
-
-    applyScroll()
-    const raf = window.requestAnimationFrame(() => applyScroll())
-    const t1 = window.setTimeout(() => {
-      applyScroll()
-      initialScrollSettledRef.current = true
-    }, 60)
-    const t2 = window.setTimeout(() => {
-      applyScroll()
-    }, 160)
-
-    scrollCleanupRef.current = () => {
-      window.cancelAnimationFrame(raf)
-      window.clearTimeout(t1)
-      window.clearTimeout(t2)
-    }
-  }, [
-    convQ.isError,
-    conversationId,
-    entryHorizon.captured,
-    streamRows,
-    unreadDividerIndex
-  ])
-
-  useEffect(() => {
-    const container = streamContainerRef.current
-    if (!container || typeof ResizeObserver === 'undefined') return
-    let prevWidth: number | null = null
-    let rafId = 0
-    let timerId = 0
-
-    const restoreScroll = (): void => {
-      if (!initialScrollSettledRef.current) return
-      const rowsNow = streamRowsRef.current
-      if (rowsNow.length === 0) return
-      try {
-        if (isPinnedToBottomRef.current) {
-          listRef.current?.scrollToRow({ index: rowsNow.length - 1, align: 'end' })
-          return
-        }
-        const anchorKey = topVisibleRowKeyRef.current
-        if (!anchorKey) return
-        const idx = rowsNow.findIndex((r) => r.key === anchorKey)
-        if (idx < 0) return
-        listRef.current?.scrollToRow({ index: idx, align: 'start' })
-        const listEl = listRef.current?.element
-        if (listEl && topVisibleOffsetPxRef.current !== 0) {
-          listEl.scrollTop -= topVisibleOffsetPxRef.current
-        }
-      } catch {
-        /* ignore unmounted list */
-      }
-    }
-
-    const observer = new ResizeObserver((entries) => {
-      const nextWidth = entries[0]?.contentRect.width
-      if (typeof nextWidth !== 'number') return
-      const prev = prevWidth
-      prevWidth = nextWidth
-      if (prev === null || Math.abs(nextWidth - prev) < 4) return
-      window.cancelAnimationFrame(rafId)
-      window.clearTimeout(timerId)
-      rafId = window.requestAnimationFrame(restoreScroll)
-      timerId = window.setTimeout(restoreScroll, 60)
-    })
-    observer.observe(container)
-
-    return () => {
-      observer.disconnect()
-      window.cancelAnimationFrame(rafId)
-      window.clearTimeout(timerId)
-    }
-  }, [conversationId])
-
-  useEffect(() => {
-    if (scrollToTailNonce === 0 || streamRows.length === 0) return
-    const applyTailScroll = (): void => {
-      const rowsNow = streamRowsRef.current
-      if (rowsNow.length === 0) return
-      try {
-        listRef.current?.scrollToRow({ index: rowsNow.length - 1, align: 'end' })
-      } catch {
-        /* ignore unmounted list */
-      }
-    }
-    applyTailScroll()
-    const raf = window.requestAnimationFrame(applyTailScroll)
-    const t1 = window.setTimeout(applyTailScroll, 60)
-    const t2 = window.setTimeout(applyTailScroll, 160)
-    return () => {
-      window.cancelAnimationFrame(raf)
-      window.clearTimeout(t1)
-      window.clearTimeout(t2)
-    }
-  }, [scrollToTailNonce, streamRows.length])
+  const newestId = messages.at(-1)?.messageId ?? 0
+  if ((tailExposed || !arrived) && newestId > 0 && caughtUpId !== newestId) {
+    setCaughtUpId(newestId)
+  }
+  const newMessageCount = messages.filter(
+    (m) =>
+      m.messageId > caughtUpId &&
+      !m.isFromMe &&
+      m.deletedAtMs === null &&
+      m.kind !== 'system' &&
+      m.kind !== 'call'
+  ).length
 
   useEffect(() => {
     if (highlightedId === null) return
@@ -774,21 +653,11 @@ function TeamsConversationViewInner({
 
   const handleJumpToMessage = useCallback(
     (targetMessageId: number): void => {
-      const idx = streamRows.findIndex(
-        (r) =>
-          r.type === 'message' &&
-          (r.message.messageId === targetMessageId ||
-            r.message.replies?.some((rep) => rep.messageId === targetMessageId))
-      )
-      if (idx >= 0) {
-        setHighlightedId(targetMessageId)
-        listRef.current?.scrollToRow({ index: idx, align: 'center' })
-        return
-      }
-      initialFocusRef.current = targetMessageId
-      scrolledInitialRef.current = null
-      setAroundMessageId(targetMessageId)
       setHighlightedId(targetMessageId)
+      setJump((prev) => ({ id: prev.id + 1, to: targetMessageId }))
+      if (!streamRows.some((r) => rowHasMessage(r, targetMessageId))) {
+        setAroundMessageId(targetMessageId)
+      }
     },
     [streamRows]
   )
@@ -868,31 +737,38 @@ function TeamsConversationViewInner({
     [conversationId, qc]
   )
 
+  const pageVisible = usePageVisible()
+  // 会话信息可能比消息先读到新的一条，那一条还没画出来，不能标为已看。
+  const messagesUpToDate =
+    messagesQ.dataUpdatedAt >= convQ.dataUpdatedAt ||
+    convQ.data?.lastMessageId === entryHorizon.lastMessageId
+  const exposedMessageId = messagesUpToDate ? targetSeenMessageId : maxLoadedMessageId
   const localSeenSentRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!convQ.data || messagesQ.isPending || targetSeenMessageId === null) return
+    if (!tailExposed || !pageVisible) return
+    if (!convQ.data || exposedMessageId === null) return
     const alreadySeen = Math.max(
       convQ.data.localSeenThroughId ?? 0,
       convQ.data.serverReadHorizonId ?? 0
     )
     if (
-      targetSeenMessageId <= alreadySeen &&
+      exposedMessageId <= alreadySeen &&
       !convQ.data.isUnread &&
       convQ.data.unreadMentionCount <= 0
     ) {
       return
     }
-    const key = `${conversationId}:${targetSeenMessageId}`
+    const key = `${conversationId}:${exposedMessageId}`
     if (localSeenSentRef.current === key) return
     localSeenSentRef.current = key
     const autoSync = status?.autoMarkReadOnView === true
     void Promise.resolve(
-      api.markSeen(conversationId, { messageId: targetSeenMessageId, syncToTeams: autoSync })
+      api.markSeen(conversationId, { messageId: exposedMessageId, syncToTeams: autoSync })
     )
       .then((res) => {
         if (!res) return
         applySeenToCaches(
-          res.localSeenThroughId ?? targetSeenMessageId,
+          res.localSeenThroughId ?? exposedMessageId,
           res.serverReadHorizonId
         )
       })
@@ -906,9 +782,10 @@ function TeamsConversationViewInner({
     applySeenToCaches,
     convQ.data,
     conversationId,
-    messagesQ.isPending,
+    exposedMessageId,
+    pageVisible,
     status?.autoMarkReadOnView,
-    targetSeenMessageId
+    tailExposed
   ])
 
   const markReadMutation = useMutation({
@@ -990,7 +867,7 @@ function TeamsConversationViewInner({
     [conversationId, outboundQueryKey, qc]
   )
 
-  const revealTailForOutbound = useCallback((): void => {
+  const revealTail = useCallback((): void => {
     setNowMs(Date.now())
     if (aroundMessageId !== null) {
       if (!hasNewer) {
@@ -1002,14 +879,15 @@ function TeamsConversationViewInner({
       }
       setAroundMessageId(null)
     }
-    setScrollToTailNonce((n) => n + 1)
+    setCaughtUpId(Number.MAX_SAFE_INTEGER)
+    setJump((prev) => ({ id: prev.id + 1, to: 'tail' }))
   }, [aroundMessageId, hasNewer, messages])
 
   const sendMutation = useMutation({
     mutationFn: (body: TeamsSendMessageBody) => api.sendMessage(conversationId, body),
     onSuccess: (created) => {
       upsertOutboundCache(created)
-      revealTailForOutbound()
+      revealTail()
       toastSuccess(t('teams.composer.sendQueuedToast'))
       void qc.invalidateQueries({ queryKey: outboundQueryKey })
       void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
@@ -1104,6 +982,14 @@ function TeamsConversationViewInner({
     }
   }, [])
 
+  const toggleReplies = useCallback((messageId: number): void => {
+    setExpandedReplies((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(messageId)) next.add(messageId)
+      return next
+    })
+  }, [])
+
   const handleThreadReply = useCallback((rootMessageId: number, preview: string): void => {
     setReplyRootId(rootMessageId)
     setReplyThreadPreview(preview)
@@ -1151,6 +1037,8 @@ function TeamsConversationViewInner({
     compact: isDrawer,
     messageLayout,
     avatarRefreshNonce,
+    expandedReplies,
+    onToggleReplies: toggleReplies,
     loadingOlder,
     nowMs,
     cancellingId: cancelOutboundMutation.isPending ? (cancelOutboundMutation.variables ?? null) : null,
@@ -1574,7 +1462,6 @@ function TeamsConversationViewInner({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Virtualized Message Stream */}
           <div
-            ref={streamContainerRef}
             // 列表的高度取自这一层，所以侧窗里要给定值：外层限高就伸缩填满，不限高就是 380。
             className={cn(
               'relative',
@@ -1586,25 +1473,7 @@ function TeamsConversationViewInner({
             onPointerDown={() => {
               userInteractedScrollRef.current = true
             }}
-            onScrollCapture={(e) => {
-              const el = e.target as HTMLElement | null
-              if (!el || el.scrollHeight <= el.clientHeight) return
-              const dist = el.scrollHeight - el.scrollTop - el.clientHeight
-              isPinnedToBottomRef.current = !hasNewer && dist <= 48
-              setShowScrollToBottom(hasNewer || dist > 180)
-              const anchorKey = topVisibleRowKeyRef.current
-              if (anchorKey) {
-                const escaped =
-                  typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-                    ? CSS.escape(anchorKey)
-                    : anchorKey.replace(/["\\]/g, '\\$&')
-                const rowEl = el.querySelector(`[data-teams-stream-row="${escaped}"]`)
-                if (rowEl) {
-                  topVisibleOffsetPxRef.current =
-                    rowEl.getBoundingClientRect().top - el.getBoundingClientRect().top
-                }
-              }
-            }}
+            onScrollCapture={stream.onScroll}
           >
             {messagesQ.isLoading && streamRows.length === 0 ? (
               <Skeleton rows={6} className="p-5" />
@@ -1628,18 +1497,16 @@ function TeamsConversationViewInner({
               />
             ) : (
               <List<StreamRowProps>
-                listRef={listRef}
                 rowComponent={StreamVirtualRow}
                 rowCount={streamRows.length}
-                rowHeight={rowHeight}
+                rowHeight={stream.rowHeight}
                 rowProps={rowProps}
                 defaultHeight={isDrawer ? 300 : DEFAULT_STREAM_HEIGHT}
-                onRowsRendered={({ startIndex }) => {
-                  topVisibleRowKeyRef.current = streamRowsRef.current[startIndex]?.key ?? null
+                onRowsRendered={() => {
                   if (
-                    initialScrollSettledRef.current &&
+                    arrived &&
                     userInteractedScrollRef.current &&
-                    startIndex <= 1 &&
+                    stream.isNearTop() &&
                     hasOlder &&
                     !loadingOlder
                   ) {
@@ -1647,24 +1514,25 @@ function TeamsConversationViewInner({
                   }
                 }}
                 className="scrollbar-thin"
-                style={{ height: '100%' }}
-              />
+                // 位置由 useTeamsStreamScroll 管，浏览器自带的滚动锚定会和它抢。
+                style={{ height: '100%', overflowAnchor: 'none' }}
+              >
+                <TeamsStreamKeeper {...stream.keeper} />
+              </List>
             )}
-            {showScrollToBottom && streamRows.length > 0 && (
+            {(farFromTail || newMessageCount > 0) && streamRows.length > 0 && (
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
                 data-testid="teams-scroll-to-bottom-btn"
-                onClick={() => {
-                  isPinnedToBottomRef.current = true
-                  setShowScrollToBottom(false)
-                  revealTailForOutbound()
-                }}
+                onClick={revealTail}
                 className="glass-pop absolute bottom-3 right-4 z-10 rounded-full"
               >
                 <ArrowDownIcon />
-                {t('teams.stream.scrollToBottom')}
+                {newMessageCount > 0
+                  ? t('teams.stream.scrollToBottomNew', { count: newMessageCount })
+                  : t('teams.stream.scrollToBottom')}
               </Button>
             )}
           </div>
@@ -1731,7 +1599,7 @@ function TeamsConversationViewInner({
             }}
             onUnconsumedProposalCountChange={setUnconsumedProposalCount}
             onOutboundMutated={() => {
-              revealTailForOutbound()
+              revealTail()
               void qc.invalidateQueries({ queryKey: outboundQueryKey })
               void qc.invalidateQueries({ queryKey: qk.teams.conversation(conversationId) })
             }}

@@ -249,6 +249,9 @@ export interface TeamsMessageItemProps {
   compact?: boolean
   messageLayout?: TeamsMessageLayout
   avatarRefreshNonce?: number
+  /** 频道回复是否展开。列表滚动时会卸载这一条，所以由会话页记着。 */
+  repliesExpanded?: boolean
+  onToggleReplies?: (messageId: number) => void
   onJumpToMessage?: (messageId: number) => void
   onQuoteReply?: (message: TeamsMessageDto) => void
   onThreadReply?: (rootMessageId: number, preview: string) => void
@@ -268,6 +271,8 @@ export function TeamsMessageItem({
   compact = false,
   messageLayout = 'split',
   avatarRefreshNonce = 0,
+  repliesExpanded = false,
+  onToggleReplies,
   onJumpToMessage,
   onQuoteReply,
   onThreadReply,
@@ -279,7 +284,6 @@ export function TeamsMessageItem({
   onOpenLibraryFile
 }: TeamsMessageItemProps): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const [repliesExpanded, setRepliesExpanded] = useState(false)
   const [fallbackMatterAction, setFallbackMatterAction] = useState<{
     mode: 'create' | 'link'
     target: TeamsMatterActionTarget
@@ -482,7 +486,7 @@ export function TeamsMessageItem({
           variant="ghost"
           size="sm"
           data-testid="teams-channel-replies-toggle"
-          onClick={() => setRepliesExpanded((v) => !v)}
+          onClick={() => onToggleReplies?.(message.messageId)}
           aria-expanded={repliesExpanded}
           className={REPLIES_BUTTON}
         >

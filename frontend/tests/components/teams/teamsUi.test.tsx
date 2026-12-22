@@ -27,6 +27,8 @@ import { TeamsReauthDialog } from '@shared/components/teams/TeamsReauthDialog'
 import { resetTeamsWorkspace } from '@shared/state/teams'
 import { useTeamsReauthStore } from '@shared/state/teams-reauth'
 
+import { stubStreamLayout } from './streamLayout'
+
 const mockStatus: TeamsStatusResponse = {
   enabled: true,
   connected: true,
@@ -440,10 +442,12 @@ describe('TeamsConversationView dual-host (tab & drawer)', () => {
 
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
     delete (window as unknown as { api?: unknown }).api
   })
 
   test('renders host="tab" with mentions, reactions, edited & tombstone markers, collapsible replies, and M2 composer', async () => {
+    stubStreamLayout()
     render(
       <Wrapper>
         <TeamsConversationView host="tab" conversationId={mockConv.conversationId} />
@@ -678,6 +682,7 @@ describe('TeamsSettingsSection', () => {
 
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
     delete (window as unknown as { api?: unknown }).api
   })
 
@@ -898,6 +903,7 @@ describe('Teams live sync progress, 30-day re-auth banner/dialog, and TeamsHealt
   })
 
   test('viewing unread mentions_only conversation marks conv.lastMessageId seen, clears list cache isUnread, and hides raw senderMri', async () => {
+    stubStreamLayout()
     const qc = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } }
     })
