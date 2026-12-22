@@ -148,7 +148,7 @@ export function MatterStateLine({
           {matter.current_summary}
         </span>
       </button>
-      {!expanded && stale ? (
+      {stale ? (
         <p className="mt-0.5 text-meta text-warn">
           {t('matters.state.freshnessStale', { count: staleDays })}
         </p>
@@ -157,12 +157,10 @@ export function MatterStateLine({
         <>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-meta text-ink-fg-3">
             {matter.summary_at != null ? (
-              <span className={stale ? 'text-warn' : undefined}>
-                {stale
-                  ? t('matters.state.freshnessStale', { count: staleDays })
-                  : t('matters.state.summaryUpdatedAt', {
-                      time: formatMatterDateTime(matter.summary_at, i18n.language)
-                    })}
+              <span>
+                {t('matters.state.summaryUpdatedAt', {
+                  time: formatMatterDateTime(matter.summary_at, i18n.language)
+                })}
               </span>
             ) : null}
             {matter.summary_by_kind ? (

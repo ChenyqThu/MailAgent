@@ -290,7 +290,7 @@ export function MatterResourcesPanel({
         />
         {loadFailure ? (
           <QueryErrorState
-            title={t('matters.context.loadFailureFailed')}
+            title={t('matters.context.resourcesLoadFailed')}
             error={loadFailure.error}
             retrying={loadFailure.retrying}
             onRetry={loadFailure.retry}

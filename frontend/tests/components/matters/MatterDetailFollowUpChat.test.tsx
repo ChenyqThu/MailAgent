@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
+import { resetMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import type { Matter } from '@shared/api/types/matter'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useCommandContext } from '@shared/state/command-context'
@@ -100,6 +101,7 @@ function matter(): Matter {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  resetMatterWorkspace()
   useAIChatPanel.setState({ visible: false, matterTarget: null, pendingPrompt: null })
   window.matchMedia = ((query: string) => ({
     matches: false,
@@ -129,7 +131,8 @@ describe('MatterDetail — 「在对话中跟进」走 AI 对话', () => {
       </QueryClientProvider>
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: /在对话中跟进/ }))
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('matters.detail.more') }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /在对话中跟进/ }))
 
     const state = useAIChatPanel.getState()
     expect(state.visible).toBe(true)
@@ -158,7 +161,7 @@ describe('MatterDetail — ⌘K 里这个事项的命令', () => {
   const command = (id: string): { run(): void | Promise<void> } | undefined =>
     useCommandContext.getState().registrations[0]?.commands.find((c) => c.id === id)
 
-  test('「记一笔」切到进展并打开输入区；卸载后撤下', async () => {
+  test('「记一笔」在右侧打开进展和输入区；卸载后撤下', async () => {
     // happy-dom 没有 offsetParent，gsap 会因此把节点摘下再插回去，焦点随之丢失。
     Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
       configurable: true,
@@ -168,22 +171,24 @@ describe('MatterDetail — ⌘K 里这个事项的命令', () => {
     await waitFor(() => expect(command('addProgress')).toBeTruthy())
     expect(useCommandContext.getState().registrations[0].title).toBe('这个事项 · Vendor launch')
     act(() => void command('addProgress')!.run())
-    await waitFor(() =>
-      expect(screen.getByRole('tab', { selected: true }).getAttribute('data-tab')).toBe('timeline')
-    )
-    expect(document.activeElement?.tagName).toBe('INPUT')
+    const input = await screen.findByLabelText(i18n.t('matters.progress.titleLabel'))
+    expect(screen.getByTestId('matter-side-panel').contains(input)).toBe(true)
+    expect(document.activeElement).toBe(input)
     delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent
     unmount()
     expect(useCommandContext.getState().registrations).toEqual([])
   })
 
-  test('正在记进展时再点一次「进展」标签，写了一半的内容还在', async () => {
+  test('写了一半收起面板再打开，内容还在', async () => {
     renderDetail()
     await waitFor(() => expect(command('addProgress')).toBeTruthy())
     act(() => void command('addProgress')!.run())
     const title = await screen.findByLabelText(i18n.t('matters.progress.titleLabel'))
     fireEvent.change(title, { target: { value: '供应商回电' } })
-    fireEvent.click(screen.getByRole('tab', { selected: true }))
+    const entry = document.querySelector('[data-panel-entry="progress"]')!
+    fireEvent.click(entry)
+    expect(screen.queryByTestId('matter-side-panel')).toBeNull()
+    fireEvent.click(entry)
     expect(
       (screen.getByLabelText(i18n.t('matters.progress.titleLabel')) as HTMLInputElement).value
     ).toBe('供应商回电')

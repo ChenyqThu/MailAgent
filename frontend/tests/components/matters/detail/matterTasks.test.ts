@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
 
-import type { MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
+import type { MatterItem, MatterItemDispatch, MatterProgress } from '@shared/api/types/matter'
 import {
   groupMatterTasks,
-  progressItems,
+  mergeProgress,
   taskDueShown
 } from '@shared/components/matters/detail/matterTasks'
 
@@ -110,7 +110,6 @@ describe('groupMatterTasks', () => {
       item(6, { status: 'in_progress' })
     ]
     expect(grouped(items)).toEqual({ mine: [1, 2, 6] })
-    expect(progressItems(items).map((row) => row.id)).toEqual([3, 4, 5])
   })
 
   test('删掉的不出现；已完成按完成时间从新到旧，取消的也在里面', () => {
@@ -122,6 +121,28 @@ describe('groupMatterTasks', () => {
         item(4, { deleted_at: NOW })
       ])
     ).toEqual({ done: [2, 1, 3] })
+  })
+})
+
+describe('mergeProgress', () => {
+  test('记录和里程碑、决策、备注按时间从新到旧排在一起，任务和删掉的不进来', () => {
+    const progress = [
+      { id: 1, happened_at: NOW - 2 * DAY },
+      { id: 2, happened_at: NOW }
+    ] as MatterProgress[]
+    const items = [
+      item(3, { kind: 'milestone', created_at: NOW - DAY }),
+      item(4, { kind: 'note', created_at: NOW - 3 * DAY }),
+      item(5, { kind: 'decision', created_at: NOW, deleted_at: NOW }),
+      item(6, { created_at: NOW }),
+      item(7, { kind: 'blocker', created_at: NOW })
+    ]
+    expect(mergeProgress(progress, items).map((entry) => entry.key)).toEqual([
+      'progress-2',
+      'item-3',
+      'progress-1',
+      'item-4'
+    ])
   })
 })
 

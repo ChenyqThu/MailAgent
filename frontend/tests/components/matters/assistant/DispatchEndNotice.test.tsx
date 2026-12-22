@@ -30,7 +30,7 @@ vi.mock('@shared/state/ai-chat-panel', async (importOriginal) => ({
 }))
 
 import { SharedMotionContext, defaultMotionEnv } from '@shared/agent-activity/motion-env'
-import { MatterAssistantWork } from '@shared/components/matters/assistant/MatterAssistantWork'
+import { MatterTaskSteps } from '@shared/components/matters/detail/MatterTaskSteps'
 import {
   snapshotToEntry,
   type MatterRunStepsEntry
@@ -96,11 +96,7 @@ function renderWork(
   render(
     <QueryClientProvider client={client}>
       <SharedMotionContext.Provider value={defaultMotionEnv(opts.reduced ?? false)}>
-        <MatterAssistantWork
-          entries={[entry]}
-          itemTitles={new Map([[12, '推进联调']])}
-          onGoAnswer={() => {}}
-        />
+        <MatterTaskSteps entry={entry} />
       </SharedMotionContext.Provider>
     </QueryClientProvider>
   )
@@ -114,7 +110,7 @@ const statusLoaded = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 20))
 }
 const notice = (): HTMLElement =>
-  screen.getByTestId('matter-assistant-work').querySelector('[data-end-notice]')!
+  screen.getByTestId('matter-task-steps').querySelector('[data-end-notice]')!
 const actions = (): string[] =>
   [...notice().querySelectorAll('[data-end-action]')].map((b) => b.textContent ?? '')
 const button = (name: string): HTMLElement => screen.getByRole('button', { name })
@@ -267,9 +263,7 @@ describe('五类各自的主句和按钮', () => {
 describe('什么时候不显示、什么按钮不出现', () => {
   test('end_class 为空时不显示', () => {
     renderWork(entryOf({ dispatch_state: 'done', outcome: 'completed' }))
-    expect(
-      screen.getByTestId('matter-assistant-work').querySelector('[data-end-notice]')
-    ).toBeNull()
+    expect(screen.getByTestId('matter-task-steps').querySelector('[data-end-notice]')).toBeNull()
   })
 
   test.each([

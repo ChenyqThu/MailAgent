@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
+import { resetMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import type { Matter, MatterUpdate } from '@shared/api/types/matter'
 
 const { mattersApi, startRunMutate, runs } = vi.hoisted(() => ({
@@ -124,6 +125,7 @@ function staleUpdate(): MatterUpdate {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  resetMatterWorkspace()
   window.matchMedia = ((query: string) => ({
     matches: false,
     media: query,
@@ -146,7 +148,7 @@ afterEach(() => {
 })
 
 describe('MatterDetail — 跟进运行读失败', () => {
-  test('「运行」标签不显示 0，面板说没加载出来，可以重新加载', async () => {
+  test('「运行记录」入口不显示 0，面板说没加载出来，可以重新加载', async () => {
     const refetch = vi.fn()
     runs.current = {
       data: undefined,
@@ -161,9 +163,9 @@ describe('MatterDetail — 跟进运行读失败', () => {
         <MatterDetail matterId="MAT-0042" onBack={vi.fn()} onRemoved={vi.fn()} />
       </QueryClientProvider>
     )
-    const runsTab = await screen.findByRole('tab', { name: i18n.t('matters.tabs.runs') })
-    expect(runsTab.textContent).not.toContain('0')
-    fireEvent.click(runsTab)
+    const entry = await screen.findByRole('button', { name: i18n.t('matters.page.panels.runs') })
+    expect(entry.textContent).not.toContain('0')
+    fireEvent.click(entry)
     expect(await screen.findByText(i18n.t('matters.runs.loadFailed'))).toBeTruthy()
     expect(screen.queryByText(i18n.t('matters.runs.emptyTitle'))).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))

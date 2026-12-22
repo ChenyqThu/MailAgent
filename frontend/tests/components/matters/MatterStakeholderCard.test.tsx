@@ -13,7 +13,7 @@
 // 外加：空的「核心」组要有够大的落点（92px 虚线），否则拖过去命中不到。
 //
 // 卡是**跨两个文件**拼出来的（壳 + 操作在 MatterStakeholderSection，内容在
-// MatterContextTab 的 renderBody），所以这里渲染 ContextTab 而不是单测某一个。
+// MatterContextPanels 的 renderBody），所以这里渲染整个「干系人」面板而不是单测某一个。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -51,7 +51,8 @@ vi.mock('@shared/components/matters/hooks', () => ({
   })
 }))
 
-const { MatterContextTab } = await import('@shared/components/matters/MatterContextTab')
+const { MatterStakeholdersPanel } =
+  await import('@shared/components/matters/MatterContextPanels')
 
 await i18n.changeLanguage('zh-CN')
 
@@ -79,17 +80,14 @@ function stakeholder(overrides: Partial<MatterStakeholder> = {}): MatterStakehol
   } as unknown as MatterStakeholder
 }
 
-function renderTab(stakeholders: MatterStakeholder[]): HTMLElement {
+function renderPanel(stakeholders: MatterStakeholder[]): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const { container } = render(
     <QueryClientProvider client={client}>
-      <MatterContextTab
+      <MatterStakeholdersPanel
         matter={matter}
-        items={[]}
         resources={[]}
         stakeholders={stakeholders}
-        onOpenResource={() => {}}
-        onTogglePin={() => {}}
         onChanged={() => {}}
       />
     </QueryClientProvider>
@@ -110,7 +108,7 @@ const ACTIONS = ['设为核心干系人', '编辑干系人', '移除干系人'] 
 
 describe('干系人卡版式', () => {
   test('🔴 四颗操作图标在底栏里，不在右上角的绝对定位块里', () => {
-    renderTab([stakeholder()])
+    renderPanel([stakeholder()])
     const buttons = [
       ...ACTIONS.map((name) => screen.getByRole('button', { name })),
       screen.getByRole('button', { name: /拖动排序/ })
@@ -123,7 +121,7 @@ describe('干系人卡版式', () => {
   })
 
   test('🔴 名字不为图标让位：不预留右内边距，且自己 truncate', () => {
-    const container = renderTab([stakeholder()])
+    const container = renderPanel([stakeholder()])
     const name = screen.getByText('Lucien Chen（陈源泉）')
     expect(name.className).toContain('truncate')
     // `pr-24`（96px 让位）是右上角图标方案的遗留，挪到底栏后必须消失。
@@ -131,14 +129,14 @@ describe('干系人卡版式', () => {
   })
 
   test('🔴 角色是正文文字 + 2 行封顶，不是药丸', () => {
-    renderTab([stakeholder()])
+    renderPanel([stakeholder()])
     const role = screen.getByText('Controller 平台整体负责人')
     expect(role.className).toContain('line-clamp-2')
     expect(role.className).not.toContain('rounded-full')
   })
 
   test('🔴 等待态只有两个信号：琥珀点 + 卡片边框底色（无 badge、无头像 ring、无内层盒）', () => {
-    const container = renderTab([stakeholder({ is_waiting_on: true })])
+    const container = renderPanel([stakeholder({ is_waiting_on: true })])
     // 文案挪进 tooltip：静止时页面上不该出现「等待中」这类常驻 badge 文字。
     expect(screen.queryByText('等待中')).toBeNull()
     expect(screen.getByRole('img', { name: '等待对方回复' })).toBeTruthy()
@@ -153,7 +151,7 @@ describe('干系人卡版式', () => {
   })
 
   test('🔴 卡等高：h-full flex-col + 底栏 mt-auto', () => {
-    const container = renderTab([stakeholder()])
+    const container = renderPanel([stakeholder()])
     const card = container.querySelector('article')!
     expect(card.className).toContain('h-full')
     expect(card.className).toContain('flex-col')
@@ -161,20 +159,20 @@ describe('干系人卡版式', () => {
   })
 
   test('操作图标挂了 tooltip（Radix trigger 的 data-state）', () => {
-    renderTab([stakeholder()])
+    renderPanel([stakeholder()])
     for (const name of ACTIONS) {
       expect(screen.getByRole('button', { name }).getAttribute('data-state')).toBe('closed')
     }
   })
 
   test('🔴 grip 上的 dnd-kit attributes 没被 tooltip 的 asChild 合并吃掉 —— 吃掉就拖不动了', () => {
-    renderTab([stakeholder()])
+    renderPanel([stakeholder()])
     const grip = screen.getByRole('button', { name: /拖动排序/ })
     expect(grip.getAttribute('aria-roledescription')).toBeTruthy()
   })
 
   test('🔴 空的「核心」组渲染 92px 落点 —— 一行文字高的落点拖过去命中不到', () => {
-    const container = renderTab([stakeholder()])
+    const container = renderPanel([stakeholder()])
     const hint = screen.getByText(/还没标核心干系人/)
     expect(hint.closest('[class*="min-h-[92px]"]')).not.toBeNull()
     // 虚线框，且它就是 core 组的空态（normal 组有人，不走空态）。
@@ -191,7 +189,7 @@ describe('移除干系人', () => {
     }
     deleteStakeholder.mockResolvedValue({ matter: { ...matter, version: 4 }, undo })
     applyUndo.mockResolvedValue({})
-    renderTab([stakeholder()])
+    renderPanel([stakeholder()])
     fireEvent.click(screen.getByRole('button', { name: '移除干系人' }))
     await waitFor(() =>
       expect(useToastStore.getState().items.map((item) => item.title)).toEqual([

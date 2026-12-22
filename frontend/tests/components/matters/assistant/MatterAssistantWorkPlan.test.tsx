@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 事项页「助手正在做」里的计划：模型文字只当纯文本、排队说明、实时观看的小卡（阶段 3 契约 11、12.6）。
+// 任务行下面的助手计划：模型文字只当纯文本、实时观看的小卡（阶段 3 契约 11、12.6）。
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -21,7 +21,7 @@ vi.mock('@shared/state/tab-workspace-bridge', async (importOriginal) => ({
 }))
 
 import { SharedMotionContext, defaultMotionEnv } from '@shared/agent-activity/motion-env'
-import { MatterAssistantWork } from '@shared/components/matters/assistant/MatterAssistantWork'
+import { MatterTaskSteps } from '@shared/components/matters/detail/MatterTaskSteps'
 import {
   snapshotToEntry,
   type MatterRunStepsEntry
@@ -69,11 +69,7 @@ function entryOf(patch: Partial<MatterRunStepsSnapshotDto> = {}): MatterRunSteps
 function renderWork(entry: MatterRunStepsEntry, reduced = false): ReturnType<typeof render> {
   return render(
     <SharedMotionContext.Provider value={defaultMotionEnv(reduced)}>
-      <MatterAssistantWork
-        entries={[entry]}
-        itemTitles={new Map([[12, '推进联调']])}
-        onGoAnswer={() => {}}
-      />
+      <MatterTaskSteps entry={entry} />
     </SharedMotionContext.Provider>
   )
 }
@@ -111,7 +107,7 @@ describe('模型文字只当纯文本', () => {
         ]
       })
     )
-    const section = screen.getByTestId('matter-assistant-work')
+    const section = screen.getByTestId('matter-task-steps')
     expect(section.querySelector('a')).toBeNull()
     expect(section.querySelector('img')).toBeNull()
     expect(section.querySelector('strong, b')).toBeNull()
@@ -122,24 +118,6 @@ describe('模型文字只当纯文本', () => {
 })
 
 describe('排队说明', () => {
-  test('排队中且在等同一事项：显示那一句', () => {
-    renderWork(entryOf({ dispatch_state: 'queued', outcome: 'queued', waiting_on: 'same_matter' }))
-    expect(screen.getByText(i18n.t('assistant.task.waitingSameMatter'))).toBeTruthy()
-  })
-
-  test('排队中但没有在等：不显示；已经开始跑的也不显示', () => {
-    const { rerender } = renderWork(entryOf({ dispatch_state: 'queued', outcome: 'queued' }))
-    expect(document.querySelector('[data-waiting-on]')).toBeNull()
-    rerender(
-      <MatterAssistantWork
-        entries={[entryOf({ waiting_on: 'same_matter' })]}
-        itemTitles={new Map()}
-        onGoAnswer={() => {}}
-      />
-    )
-    expect(document.querySelector('[data-waiting-on]')).toBeNull()
-  })
-
   test('中英文都有文案，且不用第二人称', async () => {
     const zh = i18n.t('assistant.task.waitingSameMatter')
     await i18n.changeLanguage('en-US')

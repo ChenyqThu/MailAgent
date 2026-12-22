@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 //
-// 批次 2b —— G-11 条目行编辑与 meta（行内改标题 / 删除 / 状态 Pip / 等 {人} / 到期）
+// 任务行（标题 / 谁在做 / 到期）和展开后的编辑（改标题 / 删除）
 // + G-08 等待条（展示 / 就地编辑 / 清除）。写路径必须是用户直接操作（patchItem /
 // deleteItem / patch，带乐观锁），不是 Agent 提案。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import type { Matter, MatterItem, MatterStakeholder } from '@shared/api/types/matter'
+import { resetMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import i18n from '@shared/i18n'
 
 const { mattersApi } = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ await i18n.changeLanguage('zh-CN')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  resetMatterWorkspace()
   mattersApi.patch.mockResolvedValue({ matter: matter() })
   mattersApi.patchItem.mockResolvedValue({ matter: matter() })
   mattersApi.deleteItem.mockResolvedValue({ matter: matter() })
@@ -58,34 +60,36 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('G-11 — 条目行 meta 与行内编辑', () => {
-  test('meta 行渲染状态 Pip、「等 {人}」与到期；数据没有的字段不出现', async () => {
+describe('任务行和展开后的编辑', () => {
+  test('收起的一行只写标题、谁在做和 7 天内的到期；更远的到期展开才看得到', async () => {
     mattersApi.listStakeholders.mockResolvedValue([stakeholder({ is_waiting_on: false })])
     renderDetail({
       items: [
         item({
           id: 7,
-          status: 'blocked',
           waiting_on_stakeholder_id: 31,
           due_at: Date.now() + 40 * 86_400_000
-        })
+        }),
+        item({ id: 8, title: '整理报价', due_at: Date.now() + 2 * 86_400_000 + 60_000 })
       ]
     })
 
-    expect(await screen.findByText('推进联调')).toBeTruthy()
-    // 事项本身是 active（状态 chip「进行中」），条目 Pip 用 blocked 档避免同文案撞车。
-    expect(await screen.findByText('受阻')).toBeTruthy()
-    expect(await screen.findByText(/等 谭工/)).toBeTruthy()
-    expect(screen.getByText(/到期$/)).toBeTruthy()
-    // 设计 mock-only 的「已阻塞 {时长}」没有数据判据，不渲染。
-    expect(screen.queryByText(/已阻塞/)).toBeNull()
+    await screen.findByText('推进联调')
+    const row = (id: number): HTMLElement => document.querySelector(`[data-item="${id}"]`)!
+    await waitFor(() => expect(within(row(7)).getByText(/谭工/)).toBeTruthy())
+    expect(row(7).textContent).not.toMatch(/天后|截止/)
+    expect(row(8).textContent).toMatch(/2\s*天后|后天/)
+
+    openTask('推进联调')
+    expect(within(row(7)).getByText(/^截止/)).toBeTruthy()
   })
 
   test('行内改标题走 patchItem（用户直接操作 + 乐观锁）', async () => {
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
 
-    fireEvent.click(screen.getAllByRole('button', { name: '编辑标题' })[0])
+    openTask('推进联调')
+    fireEvent.click(screen.getByRole('button', { name: '编辑标题' }))
     const input = screen.getByRole('textbox', { name: '编辑标题' })
     fireEvent.change(input, { target: { value: '推进二期联调' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -100,13 +104,11 @@ describe('G-11 — 条目行 meta 与行内编辑', () => {
     )
   })
 
-  // 0818 —— 勾选钮换成 `MatterCheckRow` 的 `CircleCheckBig` 形态（与「完成标志」同一
-  // 单源）。原来那颗方块钮**一个可及名都没有**，只有 action 条目出勾选钮这一点不变。
   test('action 条目的勾选钮是带可及名的 aria-pressed 切换钮，点它写 done + completed_at', async () => {
     renderDetail({ items: [item({ id: 7, status: 'open' })] })
     await screen.findByText('推进联调')
 
-    fireEvent.click(screen.getByRole('button', { name: '推进联调', pressed: false }))
+    fireEvent.click(screen.getByRole('button', { name: '做完：推进联调', pressed: false }))
     await waitFor(() =>
       expect(mattersApi.patchItem).toHaveBeenCalledWith(
         'MAT-0042',
@@ -117,18 +119,32 @@ describe('G-11 — 条目行 meta 与行内编辑', () => {
     )
   })
 
-  test('note 条目不出勾选钮（那一类没有「完成」语义）', async () => {
-    renderDetail({ items: [item({ id: 8, kind: 'note', title: '会议纪要' })] })
+  test('记录归到进展里，阻塞和待解问题在任务里带文字标记、没有勾选框', async () => {
+    renderDetail({
+      items: [
+        item({ id: 8, kind: 'note', title: '会议纪要' }),
+        item({ id: 9, kind: 'blocker', title: '等排期' }),
+        item({ id: 10, kind: 'question', title: '谁来验收' })
+      ]
+    })
     await screen.findByText('会议纪要')
 
-    expect(screen.queryByRole('button', { name: '会议纪要' })).toBeNull()
+    const tasks = screen.getByRole('region', { name: '任务' })
+    expect(within(tasks).queryByText('会议纪要')).toBeNull()
+    expect(
+      within(screen.getByRole('region', { name: '最近的进展' })).getByText('会议纪要')
+    ).toBeTruthy()
+    expect(within(tasks).getByRole('button', { name: /^阻塞\s*等排期$/ })).toBeTruthy()
+    expect(within(tasks).getByRole('button', { name: /^待解问题\s*谁来验收$/ })).toBeTruthy()
+    expect(within(tasks).queryByRole('button', { name: /^做完/ })).toBeNull()
   })
 
   test('删除条目走 deleteItem（软删，后端留恢复通道）', async () => {
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
 
-    fireEvent.click(screen.getAllByRole('button', { name: '删除条目' })[0])
+    openTask('推进联调')
+    fireEvent.click(screen.getByRole('button', { name: '删除条目' }))
     await waitFor(() =>
       expect(mattersApi.deleteItem).toHaveBeenCalledWith('MAT-0042', 7, { expectedVersion: 3 })
     )
@@ -198,6 +214,8 @@ describe('编辑中切换事项', () => {
       </QueryClientProvider>
     )
     const { rerender } = render(view('MAT-0042'))
+    await screen.findByText('事项 A')
+    openBrief()
     await screen.findByText('A 的背景')
     fireEvent.click(screen.getByRole('button', { name: '编辑' }))
     fireEvent.change(screen.getByLabelText('背景'), { target: { value: 'A 的新背景（未保存）' } })
@@ -291,6 +309,16 @@ describe('编辑中切换事项', () => {
     expect(screen.queryByRole('textbox', { name: '编辑等待原因' })).toBeNull()
   })
 })
+
+/** 点标题展开一条任务 */
+function openTask(title: string): void {
+  fireEvent.click(screen.getByRole('button', { name: title }))
+}
+
+/** 打开「助手该知道什么」：背景和目标在这里改 */
+function openBrief(): void {
+  fireEvent.click(screen.getByRole('button', { name: '助手该知道什么' }))
+}
 
 function renderDetail({
   items = [],

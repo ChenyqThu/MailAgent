@@ -6,7 +6,7 @@
 //   ① 派发入口只给行动项（其余五种 kind 结构上没有执行契约），且只在 matterAgentEnabled 时给；
 //   ② 派发**不传** profile —— 服务端从 item 的 `exec_profile` 冻结；改档走既有 item PATCH 面；
 //   ③ 活跃派发在场时不给第二个派发入口（服务端 partial unique 是最终防线，UI 不画必然 409 的钮）；
-//   ④ 🔴「等你回答」与「失败」的徽标不同 —— 这一整批的卖点就是这两个态分得开；
+//   ④ 🔴「等你回答」与「失败」在行上的说法不同 —— 这一整批的卖点就是这两个态分得开；
 //   ⑤ `edit_with_approval` 在词表里但**不渲染**成选项（假选项比缺选项毒）；
 //   ⑥ 执行历史每一轮能点进**那一轮的会话**（按 job 配对），配不到就不画钮（诚实降级）。
 
@@ -20,6 +20,7 @@ import i18n from '@shared/i18n'
 import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
 import { toastInfo } from '@shared/state/toast'
 import { clearMatterEditDraft } from '@shared/components/matters/detail/matterEditDrafts'
+import { resetMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 
 const {
   mattersApi,
@@ -106,6 +107,7 @@ await i18n.changeLanguage('zh-CN')
 beforeEach(() => {
   vi.clearAllMocks()
   __resetDeferredCommits()
+  resetMatterWorkspace()
   flags.matterAgentEnabled = true
   dispatchState.items = []
   sessionState.rows = []
@@ -121,24 +123,30 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+/** 派发方式、动作和执行历史都在展开的任务里 */
+async function openTask(title = '推进联调'): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: title }))
+}
+
 describe('行动项派发入口', () => {
-  test('只有行动项有派发入口；备注类条目没有', async () => {
-    renderDetail({ items: [item({ id: 7 }), item({ id: 8, kind: 'note', title: '一条备注' })] })
-    await screen.findByText('推进联调')
-    expect(screen.getAllByTestId('item-dispatch-block')).toHaveLength(1)
+  test('只有行动项有派发入口；阻塞没有', async () => {
+    renderDetail({ items: [item({ id: 7 }), item({ id: 8, kind: 'blocker', title: '等排期' })] })
+    await openTask()
     expect(screen.getByTestId('item-dispatch-block').getAttribute('data-item')).toBe('7')
+    fireEvent.click(screen.getByRole('button', { name: /等排期/ }))
+    expect(document.querySelector('[data-item="8"] [data-testid="item-dispatch-block"]')).toBeNull()
   })
 
   test('matterAgentEnabled 关着且没派发过 → 整块不渲染', async () => {
     flags.matterAgentEnabled = false
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     expect(screen.queryByTestId('item-dispatch-block')).toBeNull()
   })
 
   test('派发不传 profile（服务端从 item 冻结），内建执行器传 null', async () => {
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
 
     fireEvent.click(screen.getByTestId('item-dispatch-start'))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy())
@@ -156,7 +164,7 @@ describe('行动项派发入口', () => {
 
   test('🔴 执行档只渲染两档：edit_with_approval 在词表里但不上 UI', async () => {
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByTestId('item-dispatch-start'))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy())
 
@@ -171,7 +179,7 @@ describe('行动项派发入口', () => {
   ] as const)('派发方式显示的是实际会生效的那一档：%s', async (_label, autonomy, chosen, shown) => {
     getProactiveSettings.mockResolvedValue({ autonomy })
     renderDetail({ items: [item({ id: 7, exec_profile: chosen })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByTestId('item-dispatch-start'))
     const trigger = await screen.findByLabelText(i18n.t('matters.dispatch.profile'))
     await waitFor(() =>
@@ -182,7 +190,7 @@ describe('行动项派发入口', () => {
   test('设置没读到时只说按助手设置，不猜是哪一档', async () => {
     getProactiveSettings.mockRejectedValue(new Error('offline'))
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByTestId('item-dispatch-start'))
     const trigger = await screen.findByLabelText(i18n.t('matters.dispatch.profile'))
     await waitFor(() => expect(getProactiveSettings).toHaveBeenCalled())
@@ -191,23 +199,24 @@ describe('行动项派发入口', () => {
 })
 
 describe('活跃派发的状态与动作', () => {
-  test('🔴「等你回答」与「失败」的徽标不同（两个态必须分得开）', async () => {
+  test('🔴「等你回答」与「失败」在行上写得不一样（两个态必须分得开）', async () => {
+    const rowText = (): string | null => document.querySelector('[data-item="7"]')!.textContent
     dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
     const view = renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
-    expect(screen.getByTestId('dispatch-state-badge').getAttribute('data-state')).toBe(
-      'awaiting_input'
-    )
+    await openTask()
+    expect(rowText()).toContain(i18n.t('matters.dispatch.state.awaiting_input'))
     // 活跃派发在场 ⇒ 不给第二个派发入口。
     expect(screen.queryByTestId('item-dispatch-start')).toBeNull()
     view.unmount()
+    resetMatterWorkspace()
 
     dispatchState.items = [
       dispatchRow({ id: 32, item_id: 7, state: 'failed', question: null, ended_at: 9 })
     ]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
-    expect(screen.getByTestId('dispatch-state-badge').getAttribute('data-state')).toBe('failed')
+    await openTask()
+    expect(rowText()).toContain(i18n.t('matters.dispatch.state.failed'))
+    expect(rowText()).not.toContain(i18n.t('matters.dispatch.state.awaiting_input'))
     // 终态 ⇒ 可以再派一次（派发史逐行留下是有意的）。
     expect(screen.getByTestId('item-dispatch-start')).toBeTruthy()
   })
@@ -215,7 +224,7 @@ describe('活跃派发的状态与动作', () => {
   test('点「回答」不再在行里展开回答框，也不直接发请求（作答只在「需要我」里）', async () => {
     dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
 
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
     expect(screen.queryByTestId('item-dispatch-answer')).toBeNull()
@@ -230,7 +239,7 @@ describe('活跃派发的状态与动作', () => {
       })
     )
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByTestId('item-dispatch-start'))
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.confirm')))
     await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(1))
@@ -244,7 +253,7 @@ describe('活跃派发的状态与动作', () => {
   test('取消派发：先显示「正在取消」，撤销则不发请求', async () => {
     dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'running' })]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
 
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancelDispatch')))
     expect(screen.getByTestId('item-dispatch-canceling')).toBeTruthy()
@@ -269,7 +278,7 @@ describe('活跃派发的状态与动作', () => {
       })
     )
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancelDispatch')))
     expect(mattersApi.cancelItemDispatch).not.toHaveBeenCalled()
 
@@ -286,7 +295,7 @@ describe('活跃派发的状态与动作', () => {
     dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'running' })]
     mattersApi.cancelItemDispatch.mockRejectedValueOnce(new Error('down'))
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancelDispatch')))
     const toast = toastPush.mock.calls[0]![0] as { onClose(reason: string): void }
     await act(async () => toast.onClose('timeout'))
@@ -310,7 +319,7 @@ describe('活跃派发的状态与动作', () => {
       })
     ]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
 
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 2 })))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-history')).toBeTruthy())
@@ -327,7 +336,7 @@ describe('活跃派发的状态与动作', () => {
       dispatchRow({ id: 33, item_id: 7, state: 'done', question: null })
     ]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 3 })))
     const history = await screen.findByTestId('item-dispatch-history')
     expect(history.textContent).toContain(i18n.t('matters.dispatch.builtinExecutor'))
@@ -348,7 +357,7 @@ describe('活跃派发的状态与动作', () => {
       })
     ]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     const reason = screen.getByText(i18n.t('runErrors.claim_expired'))
     expect(reason.getAttribute('title')).toBeNull()
     expect(screen.queryByText(/lease expired/)).toBeNull()
@@ -368,7 +377,7 @@ describe('执行历史 → 会话跳转', () => {
       sessionRow({ id: 5002, agent_job_id: '901' })
     ]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
 
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 2 })))
     await waitFor(() => expect(screen.getAllByTestId('item-dispatch-session')).toHaveLength(2))
@@ -389,7 +398,7 @@ describe('执行历史 → 会话跳转', () => {
     ]
     sessionState.rows = [sessionRow({ id: 5001, agent_job_id: '777' })]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
 
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 2 })))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-history')).toBeTruthy())
@@ -403,7 +412,7 @@ describe('执行历史 → 会话跳转', () => {
     ]
     mailApi.chat.listAllSessions.mockRejectedValue(new Error('offline'))
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 1 })))
     expect(await screen.findByText(i18n.t('matters.dispatch.sessionsLoadFailed'))).toBeTruthy()
     const calls = mailApi.chat.listAllSessions.mock.calls.length
@@ -420,7 +429,7 @@ describe('执行历史 → 会话跳转', () => {
       () => new Promise((done) => (resolve = done as (rows: unknown[]) => void))
     )
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 1 })))
     expect(await screen.findByText(i18n.t('common.loading'))).toBeTruthy()
     resolve([{ id: 55, agent_job_id: '901' }])
@@ -433,7 +442,7 @@ describe('执行历史 → 会话跳转', () => {
   test('没展开历史就不查会话（一屏十几条行动项，挂载即查 = 十几个请求）', async () => {
     dispatchState.items = [dispatchRow({ id: 33, item_id: 7, state: 'done', question: null })]
     renderDetail({ items: [item({ id: 7 })] })
-    await screen.findByText('推进联调')
+    await openTask()
     expect(mailApi.chat.listAllSessions).not.toHaveBeenCalled()
   })
 })

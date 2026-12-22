@@ -23,10 +23,6 @@ vi.mock('@shared/components/matters/MattersWorkspace', () => ({
 vi.mock('@shared/assistant/modal/AssistantChatModal', () => ({
   AssistantChatModal: () => <div data-testid="assistant-chat-modal" />
 }))
-vi.mock('@shared/assistant/modal/ChatFabAvatar', () => ({
-  ChatFabAvatar: () => <div data-testid="chat-fab-avatar" />
-}))
-
 const { MattersLayout } = await import('@shared/components/layout/MattersLayout')
 const { registerMatterIdentity, _resetMatterIdentityForTest } =
   await import('@shared/components/matters/matterTabIdentity')
@@ -45,31 +41,6 @@ beforeEach(() => {
 })
 
 afterEach(cleanup)
-
-// 09-02 —— 事项页的对话入口与邮件页同一个右下角 FAB（头部「事项对话」按钮已删）。
-describe('MattersLayout — 右下角 FAB', () => {
-  test('没有激活的事项标签 → 不渲染 FAB', () => {
-    render(<MattersLayout />)
-    expect(screen.queryByTestId('chat-fab-avatar')).toBeNull()
-  })
-
-  test('激活的事项标签在场 → FAB 在；点击 = 带这件事的 chip 唤出 dock + 递标签的会话请求', () => {
-    registerMatterIdentity(42, 'MAT-0042')
-    // 开标签 → matterWorkspaceStore 把 selectedId 投影成 MAT-0042（详情在显示）
-    useTabWorkspace.getState().openTab('matter', 42, 'Vendor launch')
-    render(<MattersLayout />)
-
-    fireEvent.click(screen.getByTestId('chat-fab-avatar'))
-
-    const state = useAIChatPanel.getState()
-    expect(state.visible).toBe(true)
-    expect(state.matterTarget).toEqual({ id: 42, publicId: 'MAT-0042', title: 'Vendor launch' })
-    // 这个标签还没绑会话 → 请求 null（= 开新会话，由 AssistantChatModal 消费）
-    expect(state.pendingTabSession).toEqual({ sessionId: null, nonce: 1 })
-    // dock 展开后 FAB 让位
-    expect(screen.queryByTestId('chat-fab-avatar')).toBeNull()
-  })
-})
 
 describe('MattersLayout — AI chat dock host', () => {
   test('从未展开过 → 不挂载 dock', () => {
