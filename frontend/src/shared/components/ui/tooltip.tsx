@@ -25,7 +25,7 @@ export const TooltipContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 overflow-hidden rounded-md px-2 py-1',
+        'z-50 overflow-hidden rounded-[var(--r-control,6px)] px-2 py-1',
         // 投影走 `.glass-pop` 自带的 --pop-shadow（同 popover.tsx）：再挂 `shadow-[…]` 是死类。
         'glass-pop border border-ink-border-soft',
         'text-aux text-ink-fg-1',

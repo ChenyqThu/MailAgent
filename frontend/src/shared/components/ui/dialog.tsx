@@ -13,6 +13,7 @@
 import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
 import {
@@ -62,6 +63,7 @@ export const DialogContent = React.forwardRef<
     { className, overlayClassName, children, dismiss, onPointerDownOutside, onInteractOutside, ...props },
     ref
   ) => {
+  const { t } = useTranslation()
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   return (
     <DialogPortal>
@@ -96,7 +98,7 @@ export const DialogContent = React.forwardRef<
         {children}
         <DialogPrimitive.Close
           className={cn(
-            'absolute right-4 top-4 rounded-md p-1 text-ink-fg-2',
+            'absolute right-4 top-4 rounded-[var(--r-control,6px)] p-1 text-ink-fg-2',
             // `transform` joins the list so the §9.3 press-scale animates (#14).
             'transition-[color,background-color,transform] duration-fast ease-standard',
             'hover:bg-ink-3 hover:text-ink-fg',
@@ -107,7 +109,7 @@ export const DialogContent = React.forwardRef<
           )}
         >
           <X className="size-4" />
-          <span className="sr-only">Close</span>
+          <span className="sr-only">{t('common.close')}</span>
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPortal>

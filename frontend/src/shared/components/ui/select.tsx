@@ -26,7 +26,7 @@ export const SelectTrigger = React.forwardRef<
     className={cn(
       // input-surface (authored, index.css): light = ink-2 实底, dark = 半透
       // 墨色 — 同 <Input>, 实底在玻璃主题下是死黑块 (dogfood round 3)。
-      'flex h-8 w-full items-center justify-between gap-2 rounded-md border border-ink-border input-surface px-3',
+      'flex h-8 w-full items-center justify-between gap-2 rounded-[var(--r-control,6px)] border border-ink-border input-surface px-3',
       // `text-left` is load-bearing, not cosmetic: a <button> carries the UA
       // default `text-align:center`. The value <span> is a flex item that the
       // `[&>span]:line-clamp-1` rule turns into a block box (display:flow-root),
@@ -92,8 +92,7 @@ export const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        // 主题 v3 C8/批 4: select 下拉 = 紧凑菜单档 rounded-md(6) → --r-ctl(8)
-        'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-[var(--r-ctl)]',
+        'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-[var(--r-float,8px)]',
         // 投影走 `.glass-pop` 自带的 --pop-shadow（同 popover.tsx）：再挂 `shadow-[…]` 是死类。
         'glass-pop text-ink-fg',
         'border border-ink-border-soft',
@@ -146,7 +145,8 @@ export const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-default select-none items-center rounded-sm',
+      // 和外层浮层同心：减去 1px 边框和 4px 内距。
+      'relative flex w-full cursor-default select-none items-center rounded-[calc(var(--r-float,7px)-5px)]',
       'py-1.5 pl-7 pr-2 text-aux text-ink-fg outline-none',
       'focus:bg-ink-3 focus:text-ink-fg',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',

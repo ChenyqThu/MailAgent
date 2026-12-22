@@ -689,6 +689,7 @@ export function ProviderDetailPane({
                     }
                   }}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return
                     if (e.key === 'Enter' && !busy && nameDraft !== provider.displayName) {
                       void patch({ displayName: nameDraft })
                     }
@@ -712,6 +713,7 @@ export function ProviderDetailPane({
                     }
                   }}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return
                     if (e.key === 'Enter' && !busy && baseUrlDraft !== provider.baseUrl) {
                       void patch({ baseUrl: baseUrlDraft })
                     }
@@ -741,6 +743,7 @@ export function ProviderDetailPane({
                       if (keyDraft.trim().length > 0 && !busy) void submitPrimaryKey()
                     }}
                     onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return
                       if (e.key === 'Enter') void submitPrimaryKey()
                     }}
                     className="h-8 pr-8"

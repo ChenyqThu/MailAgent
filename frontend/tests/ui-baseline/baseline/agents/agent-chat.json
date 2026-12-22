@@ -1,0 +1,43 @@
+{
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "团队": [
+    "button「新建 Agent」",
+    "button「内置 9」",
+    "button「通用 Agent 默认助手」",
+    "button「事项跟进 按事项规则」",
+    "button「邮件日报 已停用」",
+    "button「邮件周报 已停用」",
+    "button「邮件搜索 已启用」",
+    "button「AI 邮件预处理 已停用」",
+    "button「项目周报同步 已停用」",
+    "button「联系人画像 已停用」",
+    "button「通讯录治理 已停用」",
+    "button「自定义 2」",
+    "button「Invoice sorter 已停用」",
+    "button「Release helper 已启用」",
+    "button「导入或用模板创建」",
+    "button「新对话」",
+    "button「收起记录列」",
+    "button「Checked 12 items. 自动 1 天前」",
+    "button「Checked 12 items. 自动 2 天前」",
+    "button「Checked 12 items. 自动 3 天前」",
+    "textbox「给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）」",
+    "button「添加」",
+    "button「快捷配置」",
+    "button「授权模式」",
+    "button「思考强度」",
+    "button「切换模型」",
+    "button「发送」 [不可用]",
+    "button「总结邮件」",
+    "button「起草回复」",
+    "button「搜索邮件」",
+    "button「本周待办」",
+    "button「写一封」"
+  ],
+  "团队 / 视图档": [
+    "tab「对话」",
+    "tab「设置」"
+  ]
+}

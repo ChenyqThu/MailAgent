@@ -24,6 +24,8 @@
 //   两者必须相等，否则标题会在 morph 结束时「跳」一下。故**每一行都留 16px 前置
 //   槽**（勾选框 / 单选勾 / 自定义图标 / 空占位），不给「有图标的行」和「没图标的
 //   行」两种标签起点。
+//   例外：整个面板都没有图标和勾选时，空占位的宽度读 --popmenu-blank（平时不定义，
+//   等于 16px）。收掉以后标题的横向位移由实测补上，会多滑一段，不会跳。
 //
 // 与原实现的差异仅两类（内容 + 颜色），逐条见 README 式清单：
 //   内容：原组件只有 label/icon/hint 一种行；这里扩成 label/separator/action/
@@ -790,6 +792,12 @@ function Panel({
         }
 
   const hasHeader = depth > 0 || title !== undefined
+  const blankLead = !items.some(
+    (item) =>
+      item.kind === 'checkbox' ||
+      item.kind === 'radio' ||
+      ('icon' in item && item.icon !== undefined && item.icon !== null)
+  )
 
   return (
     <motion.div
@@ -907,6 +915,7 @@ function Panel({
               key={item.id}
               item={item}
               index={index}
+              blankLead={blankLead}
               live={isTop && present}
               active={isTop && present && index === activeIndex}
               registerRow={registerRow}
@@ -922,13 +931,14 @@ function Panel({
 
 /** 行的几何是 morph 的成立条件 —— 见文件头「几何契约」，改前先读。 */
 const ROW_CLASS =
-  'group/item flex w-full min-h-9 items-center gap-2.5 rounded-lg px-2 text-left text-sm text-foreground [transition:background-color_250ms_var(--popmenu-ease)] [@media(pointer:coarse)]:min-h-11'
+  'group/item flex w-full min-h-9 items-center gap-2.5 rounded-[calc(var(--r-pop)-6px)] px-2 text-left text-sm text-foreground [transition:background-color_250ms_var(--popmenu-ease)] [@media(pointer:coarse)]:min-h-11'
 const ROW_INTERACTIVE =
   'hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
 
 function Row({
   item,
   index,
+  blankLead,
   live,
   active,
   registerRow,
@@ -937,6 +947,8 @@ function Row({
 }: {
   item: PopmenuItem
   index: number
+  /** 整个面板都没有图标和勾选：行首空位可以收掉，宽度由 --popmenu-blank 定。 */
+  blankLead: boolean
   /** 顶层且未在退场 —— 只有这时行才是真正可交互的 menuitem。 */
   live: boolean
   active: boolean
@@ -973,6 +985,9 @@ function Row({
       <span className="inline-flex h-4 w-4 flex-none items-center justify-center">
         {item.icon ?? (item.checked && <CheckIcon />)}
       </span>
+    ) : blankLead ? (
+      // 负边距在宽度收到 0 时刚好抵掉 10px 的间隔。
+      <span className="mr-[calc((var(--popmenu-blank,1rem)-1rem)*0.625)] w-[var(--popmenu-blank,1rem)] flex-none" />
     ) : (
       <span className="inline-flex h-4 w-4 flex-none items-center justify-center text-muted-foreground">
         {item.icon}
@@ -1095,7 +1110,7 @@ function CheckBox({ checked }: { checked: boolean }): React.ReactElement {
     <span
       aria-hidden
       className={cn(
-        'inline-flex h-4 w-4 flex-none items-center justify-center rounded-[4px] border-[1.5px] [transition:background-color_250ms_var(--popmenu-ease),border-color_250ms_var(--popmenu-ease)]',
+        'inline-flex h-4 w-4 flex-none items-center justify-center rounded-[var(--r-small,4px)] border-[1.5px] [transition:background-color_250ms_var(--popmenu-ease),border-color_250ms_var(--popmenu-ease)]',
         checked ? 'border-coral bg-coral/100 text-accent-fg' : 'border-muted-foreground/60'
       )}
     >

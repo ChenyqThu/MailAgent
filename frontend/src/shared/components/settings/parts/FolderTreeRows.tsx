@@ -120,6 +120,7 @@ function InlineEditRow({
         disabled={busy}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if (e.key === 'Enter') onSubmit()
           else if (e.key === 'Escape') onCancel()
         }}

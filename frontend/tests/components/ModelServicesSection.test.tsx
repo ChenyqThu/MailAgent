@@ -169,7 +169,7 @@ describe('ModelServicesSection — 列表与配置弹窗切换', () => {
     expect(within(crsDialog).queryByLabelText('删除 CRS')).toBeNull()
 
     // 关闭后点击 Qwen（非 default 有删除钮）
-    fireEvent.click(within(crsDialog).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(crsDialog).getByRole('button', { name: '关闭' }))
     fireEvent.click(screen.getByLabelText('配置 Qwen'))
     const qwenDialog = await screen.findByRole('dialog')
     expect(await within(qwenDialog).findByLabelText('删除 Qwen')).toBeTruthy()

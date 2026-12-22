@@ -1,0 +1,17 @@
+{
+  "Default": [
+    "button「更换服务商图标」",
+    "button「测试连接」",
+    "switch「启用/停用 Default」 [已选]",
+    "tab「模型列表 1/1」",
+    "tab「连接与安全」",
+    "button「拉取模型列表」",
+    "checkbox「claude-sonnet-5-6」 [已选]",
+    "textbox「claude-sonnet-5-6 的最大输出 token」",
+    "textbox「claude-sonnet-5-6 的上下文窗口（token）」",
+    "button「删除模型 claude-sonnet-5-6」",
+    "textbox「手动添加的模型名」",
+    "button「添加」 [不可用]",
+    "button「Close」"
+  ]
+}

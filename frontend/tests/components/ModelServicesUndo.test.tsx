@@ -302,7 +302,7 @@ describe('清除密钥', () => {
     const dialog = await openDialog('RELAY', '连接与安全')
     fireEvent.click(within(dialog).getByText('清空'))
     expect(lastToast().title).toBe('已清空 1 个备用 API Key')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
     expect(writes).toEqual([])
     closeLast()
     await waitFor(() => expect(writes.map((w) => w.body)).toEqual([{ extraApiKeys: [] }]))
@@ -338,7 +338,7 @@ describe('默认服务商的 Key 在本机还有一份', () => {
   test('撤销后两处都没动；清除别的服务商不碰本机那一份', async () => {
     const dialog = await clearDefault()
     undoLast()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
     const relay = await openDialog('RELAY', '连接与安全')
     fireEvent.click(within(relay).getByLabelText('清除 API Key'))
     closeLast()
@@ -522,7 +522,7 @@ describe('配置脱敏规则', () => {
   test('普通关闭不跳转', async () => {
     mount(<ModelServicesSection />)
     const dialog = await openDialog('RELAY')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(scrollToAnchorWhenReady).not.toHaveBeenCalled()
   })

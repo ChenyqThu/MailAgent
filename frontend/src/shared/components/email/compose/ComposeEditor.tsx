@@ -433,6 +433,10 @@ function InlineInputBox({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           // stopPropagation: 否则 Esc 会传到 ComposePanel 的快捷键，关掉整个撰写框。
+          if (e.nativeEvent.isComposing || e.keyCode === 229) {
+            e.stopPropagation()
+            return
+          }
           if (e.key === 'Enter') {
             e.preventDefault()
             e.stopPropagation()

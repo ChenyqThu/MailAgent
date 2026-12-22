@@ -1,0 +1,12 @@
+{
+  "事项": [
+    "button「范围 · 全部」"
+  ],
+  "事项 / 范围 · 全部": [
+    "menuitemradio「全部」 [已选]",
+    "menuitemradio「进行中」",
+    "menuitemradio「已完成」",
+    "menuitemradio「已归档」",
+    "menuitemradio「废纸篓」"
+  ]
+}

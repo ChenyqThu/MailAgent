@@ -92,6 +92,7 @@ export function SettingsSearchBar({
   )
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'Escape') {
       e.preventDefault()
       if (query) {

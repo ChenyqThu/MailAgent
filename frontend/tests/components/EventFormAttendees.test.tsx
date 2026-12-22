@@ -210,6 +210,38 @@ describe('与会者 · 接通讯录', () => {
     expect(eventCreate.mock.calls[0][0].attendees).toEqual([{ email: 'stranger@x.com' }])
   })
 
+  test('输入法组词时的按键不加人、不移动高亮、不收列表、不关表单', async () => {
+    const onClose = vi.fn()
+    contactSuggest.mockResolvedValue([
+      { email: 'alice@acme.com', name: 'Alice', score: 9 },
+      { email: 'alex@acme.com', name: 'Alex', score: 4 }
+    ])
+    renderModal(null, onClose)
+    const input = attendeeInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'al' } })
+    await screen.findByRole('listbox', { name: '与会者候选' })
+
+    for (const key of ['ArrowDown', 'Enter', 'Tab', ',', ';', 'Escape']) {
+      fireEvent.keyDown(input, { key, isComposing: true, keyCode: 229 })
+    }
+    expect(screen.queryByTitle(/@acme\.com/)).toBeNull()
+    expect(screen.getByRole('listbox', { name: '与会者候选' })).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTitle('Alice <alice@acme.com>')).toBeTruthy()
+  })
+
+  test('输入法组词时的退格不删上一个与会者', async () => {
+    renderModal(makeOccurrence({ attendees: [{ email: 'bob@acme.com' }] }))
+    await screen.findByTitle('bob@acme.com')
+    fireEvent.keyDown(attendeeInput(), { key: 'Backspace', isComposing: true, keyCode: 229 })
+    expect(screen.getByTitle('bob@acme.com')).toBeTruthy()
+    fireEvent.keyDown(attendeeInput(), { key: 'Backspace' })
+    expect(screen.queryByTitle('bob@acme.com')).toBeNull()
+  })
+
   test('候选列表开着按 Esc 只收起列表，再按一次才关表单', async () => {
     const onClose = vi.fn()
     renderModal(null, onClose)

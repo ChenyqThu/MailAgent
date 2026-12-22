@@ -1,0 +1,12 @@
+{
+  "邮件操作": [
+    "menuitem「标为已读」",
+    "menuitem「标旗」",
+    "menuitem「标记完成」",
+    "menuitem「置顶」",
+    "menuitem「归档」",
+    "menuitem「移到…」",
+    "menuitem「在新标签页打开」",
+    "menuitem「加入批量选择」"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "事项": [
+    "button「状态」"
+  ],
+  "事项 / 状态": [
+    "menuitemcheckbox「需要你推进」",
+    "menuitemcheckbox「等待对方」",
+    "menuitemcheckbox「受阻」",
+    "menuitemcheckbox「监控中」",
+    "menuitemcheckbox「计划中」",
+    "menuitemcheckbox「已完成 / 已取消」"
+  ]
+}

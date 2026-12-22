@@ -48,7 +48,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
       <span
         aria-hidden
         className={cn(
-          'inline-flex size-4 items-center justify-center rounded-[4px] border transition-colors duration-fast',
+          'inline-flex size-4 items-center justify-center rounded-[var(--r-small,4px)] border transition-colors duration-fast',
           'peer-focus-visible:ring-2 peer-focus-visible:ring-coral/50 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-background',
           'peer-disabled:opacity-50',
           showMark

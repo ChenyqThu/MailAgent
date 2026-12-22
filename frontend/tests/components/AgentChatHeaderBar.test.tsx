@@ -337,6 +337,41 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
     expect(onTogglePin).not.toHaveBeenCalled()
   })
 
+  test('输入法组词时的回车不提交改名，Esc 不放弃改名', () => {
+    const onRename = vi.fn()
+    render(
+      <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
+        <AgentChatHeaderBar
+          sessionId={10}
+          sessionTitle="Architecture Sync"
+          isPinned={false}
+          isArchived={false}
+          browserOpen={false}
+          browserActive={false}
+          onNew={vi.fn()}
+          onShare={vi.fn()}
+          onToggleBrowser={vi.fn()}
+          onTogglePin={vi.fn()}
+          onRename={onRename}
+          onArchive={vi.fn()}
+          onRestore={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      </InspectorProvider>
+    )
+    fireEvent.click(screen.getByText('Architecture Sync'))
+    const input = screen.getByLabelText(i18n.t('agentView.rename')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'jia gou' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true, keyCode: 229 })
+    expect(onRename).not.toHaveBeenCalled()
+    expect(input.isConnected).toBe(true)
+    expect(input.value).toBe('jia gou')
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onRename).toHaveBeenCalledTimes(1)
+  })
+
   test('formatSessionTranscriptMarkdown skips system/tool noise and reads ui_message_json text', () => {
     const md = formatSessionTranscriptMarkdown('Design Review', [
       { role: 'system', content: 'compact marker', ui_message_json: null },

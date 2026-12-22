@@ -3,8 +3,8 @@
 // 上游 pqoqubbw/icons 的全量（约 460 个）已 vendor 进 ./animated/，出口就是下面这行
 // `export *`（具名 export barrel，由 `pnpm icon:vendor` 生成）—— 想换主菜单图标直接
 // 按名字 import，不必再逐个拉源码手工套壳。
-//   · 上游没有动画版的（Inbox/Star/Mail/Palette/Globe/Plug/BarChart3 等）仍从
-//     lucide-react 直接 import 静态版；两者可以并排用，静止态本来就是同一套 path。
+//   · pqoqubbw 没有的一批（Mail/Inbox/Star/Globe 等）另从 AnimateIcons 收；两边都没有的
+//     （Palette/BarChart3 等）仍从 lucide-react 直接 import 静态版，静止态是同一套 path。
 //   · 🔴 不要为这批图标建 key → 组件的 eager 查表（理由见 ./animated/index.ts 头注）。
 export {
   IconShell,
@@ -32,3 +32,6 @@ export { FolderGlyph, type FolderGlyphProps } from './FolderGlyph'
 // 内建 5 邮箱（收件箱/发件箱/草稿箱/已标旗/所有邮件）的图标单源 —— 侧边栏与设置页
 // 内建邮箱行共读，**不开放自定义**。
 export { MAILBOX_ICON_COMPONENT, type MailboxIconComponent } from './mailboxIcons'
+
+// 不动的图标：关闭和状态。
+export { CircleAlert, TriangleAlert, X } from 'lucide-react'

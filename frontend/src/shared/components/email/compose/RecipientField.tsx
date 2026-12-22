@@ -427,6 +427,7 @@ export function RecipientField({
 
   const handleKey = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return
       // 1. Keyboard chip-selection mode (input is empty; input keeps focus).
       if (chipSel !== null) {
         if (e.key === 'ArrowLeft') {
@@ -649,6 +650,7 @@ export function RecipientField({
                   onBlur={(e) => commitChipEdit(i, e.target.value)}
                   onChange={() => setChipEditError(null)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return
                     // ⌘↩ 是发送，交给撰写面板；不合法时留在框里接着改。
                     if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
                       e.preventDefault()

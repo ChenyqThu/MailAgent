@@ -1,0 +1,26 @@
+{
+  "页面": [
+    "button「加粗」",
+    "button「斜体」",
+    "button「下划线」",
+    "button「删除线」",
+    "button「项目符号列表」",
+    "button「编号列表」",
+    "button「高亮文本」",
+    "button「标题」",
+    "button「清除选中格式」",
+    "button「引用块」",
+    "button「插入链接」",
+    "button「行内代码」",
+    "button「代码块」",
+    "button「切换实时预览」",
+    "button「清空草稿」",
+    "button「格式工具栏」",
+    "button「表情符号」",
+    "button「添加附件或图片」",
+    "button「从资料库选附件」",
+    "button「插入 @ 提及」",
+    "button「AI 帮写」",
+    "button「发送」 [不可用]"
+  ]
+}

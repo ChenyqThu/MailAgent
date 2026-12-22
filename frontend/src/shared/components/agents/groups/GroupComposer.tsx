@@ -425,6 +425,11 @@ function GroupComposerBody({
   // 弹层开着时接管方向键 / Enter · Tab / Esc；每条都 preventDefault，radix composeEventHandlers
   // 据此跳过 primitive 的 Enter 提交。弹层关着时 Enter 归 primitive（requestSubmit → Root）。
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+      // Safari 确认拼音的回车 isComposing 是 false，primitive 只认它，不拦就会发送。
+      if (e.key === 'Enter') e.preventDefault()
+      return
+    }
     if (!open) {
       if (e.key === 'Escape') setMention(null)
       return

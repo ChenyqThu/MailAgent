@@ -132,6 +132,38 @@ describe('RecipientField — autocomplete', () => {
     }
   })
 
+  test('输入法组词时的按键不选联系人、不移动高亮、不收下拉', async () => {
+    const { onChange, input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'al' } })
+    await screen.findAllByRole('option')
+
+    for (const key of ['ArrowDown', 'Enter', 'Tab', 'Escape']) {
+      fireEvent.keyDown(input, { key, isComposing: true, keyCode: 229 })
+    }
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('listbox')).toBeTruthy()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith(['alice@acme.com'])
+  })
+
+  test.each(['Enter', ',', ';', ' '])('输入法组词时按「%s」不提交已打的地址', async (key) => {
+    mockContactSuggest.mockResolvedValue([])
+    const { onChange, input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'typed@x.com' } })
+    await waitFor(() => expect(mockContactSuggest).toHaveBeenCalled())
+
+    // Safari 确认拼音的那次回车 isComposing 已经是 false，只剩 keyCode 229。
+    fireEvent.keyDown(input, { key, isComposing: true, keyCode: 229 })
+    fireEvent.keyDown(input, { key, isComposing: false, keyCode: 229 })
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(input, { key })
+    expect(onChange).toHaveBeenCalledWith(['typed@x.com'])
+  })
+
   test('excludes self + already-picked chips from the query', async () => {
     mockContactSuggest.mockResolvedValue([])
     const onChange = vi.fn()
