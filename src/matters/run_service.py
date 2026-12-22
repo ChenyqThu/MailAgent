@@ -43,6 +43,7 @@ from .models import (
 )
 from .resource_proposal import (
     ResourceProposalError,
+    canonical_new_resource_spec,
     new_resource_spec,
     normalize_new_resource,
     propose_allowed_providers,
@@ -1532,6 +1533,16 @@ class MatterRunService(MatterService):
         返回 ``({change_id: 归一后的 spec}, {change_id: 失败原因})``。既有形状
         （``target.id`` 确认既有 link）不出现在任何一张表里 —— 那条分支一字未动。
         """
+
+        def find_email(message_id: str) -> int | None:
+            # 尖括号有的来源存了、有的没存；两种写法各有一封时说不清是哪封，当作没找到。
+            bare = message_id.strip("<>")
+            rows = conn.execute(
+                "SELECT internal_id FROM email_metadata WHERE message_id IN (?, ?)",
+                (bare, f"<{bare}>"),
+            ).fetchall()
+            return int(rows[0]["internal_id"]) if len(rows) == 1 else None
+
         allowed = propose_allowed_providers(self._resolve_settings())
         kept: dict[str, dict[str, Any]] = {}
         errors: dict[str, ResourceProposalError] = {}
@@ -1553,7 +1564,7 @@ class MatterRunService(MatterService):
                 continue
             try:
                 kept[change_id] = normalize_new_resource(
-                    spec,
+                    canonical_new_resource_spec(spec, find_email=find_email),
                     allowed_providers=allowed,
                     exists=lambda provider, kind, key: self.repository.resource_available(
                         conn, provider, kind, key
