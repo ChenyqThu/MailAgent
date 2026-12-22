@@ -36,13 +36,14 @@
   "邮件 / 撰写邮件": [
     "button「清空建议」",
     "button「关闭」",
+    "button「〈人名〉 <ada.lin@example.com>」",
     "button「〈人名行〉」",
     "combobox「收件人」",
     "button「抄送」 快捷键 Shift+Meta+C",
     "button「密送」 快捷键 Alt+Meta+B",
     "textbox「主题」",
     "button「重要性: 普通」",
-    "textbox「（无名称）」",
+    "textbox「邮件正文」",
     "button「引用原文」"
   ],
   "页面": [

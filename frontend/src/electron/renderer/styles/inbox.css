@@ -481,9 +481,6 @@
 }
 
 /* ─── Group header — sticky date divider above row clusters ─────────── */
-.group {
-  background: transparent;
-}
 .group-header {
   position: sticky;
   top: 0;
