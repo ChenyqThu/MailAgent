@@ -135,7 +135,10 @@
       "draft": {
         "teams": "Teams \"{conversation}\" · reply to {to}",
         "emailCc": "To {to} · cc {cc}",
-        "email": "To {to}"
+        "email": "To {to}",
+        "attachments": "Attachments: {files}",
+        "file": "{name} ({size})",
+        "noAttachments": "No attachments"
       },
       "option": {
         "note": "Note to the assistant",

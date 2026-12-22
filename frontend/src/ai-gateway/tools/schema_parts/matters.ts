@@ -984,6 +984,14 @@ export const matterItemReportSchema = z
           .describe(
             'The complete message text, ready to send as is, in the language of the original ' +
               'message. Text only: no subject, recipients or quoted original, no placeholders.'
+          ),
+        attachment_ids: z
+          .array(z.number().int().positive())
+          .max(10)
+          .optional()
+          .describe(
+            'Files to attach, email replies only: attachment ids from email_get or ' +
+              'email_thread_attachments. Never say a file is attached unless its id is here.'
           )
       })
       .strict()

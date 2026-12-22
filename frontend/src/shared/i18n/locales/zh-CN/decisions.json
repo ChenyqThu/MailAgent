@@ -135,7 +135,10 @@
       "draft": {
         "teams": "Teams「{conversation}」 · 回复 {to}",
         "emailCc": "发给 {to} · 抄送 {cc}",
-        "email": "发给 {to}"
+        "email": "发给 {to}",
+        "attachments": "附件：{files}",
+        "file": "{name}（{size}）",
+        "noAttachments": "不带附件"
       },
       "option": {
         "note": "给助手的话",

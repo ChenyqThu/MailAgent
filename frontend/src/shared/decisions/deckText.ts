@@ -5,6 +5,7 @@
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
+import { formatFileSize } from '@shared/format'
 import { formatList } from '@shared/lib/formatList'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 
@@ -108,6 +109,18 @@ export function draftTarget(ctx: TextCtx, draft: DecisionDraft): string {
   return draft.cc?.length
     ? t(key('draft.emailCc'), { to, cc: list(ctx, draft.cc) })
     : t(key('draft.email'), { to })
+}
+
+/** 邮件草稿带哪些附件，没有时也写明。Teams 的回信带不了附件，不说 */
+export function attachmentLine(ctx: TextCtx, draft: DecisionDraft): string {
+  if (!draft.attachments) return ''
+  if (draft.attachments.length === 0) return ctx.t(key('draft.noAttachments'))
+  const files = draft.attachments.map(({ filename, sizeBytes }) =>
+    sizeBytes === null
+      ? filename
+      : ctx.t(key('draft.file'), { name: filename, size: formatFileSize(sizeBytes, ctx.locale) })
+  )
+  return ctx.t(key('draft.attachments'), { files: list(ctx, files) })
 }
 
 export function namesOf(ctx: TextCtx, items: readonly string[]): string {

@@ -388,6 +388,7 @@ export const sendDto: DecisionItemDto = {
     subject: 'Re: 交换机到货时间',
     conversation_name: null,
     body: '若溪你好：\n\n交换机周四上午到货，下午可以安排上架。\n\n谢谢',
+    attachments: [],
     source_ref: 'email:<a@example.com>',
     source_sender: '林若溪',
     source_excerpt: '交换机什么时候能到？',

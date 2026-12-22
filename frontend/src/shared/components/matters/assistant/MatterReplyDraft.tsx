@@ -1,11 +1,11 @@
-// 任务里写好的回信：发给谁、主题、全文，都要在按「发送」之前看得到。收件人和正文来自原消息和模型，
+// 任务里写好的回信：发给谁、主题、附件、全文，都要在按「发送」之前看得到。收件人和正文来自原消息和模型，
 // 只按纯文本显示。改过的正文存在牌堆的状态机里，收起这一行再展开还在。
 
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { MailIcon, MessageSquareIcon } from '@shared/components/icons'
-import { draftTarget, namesOf, useTextCtx } from '@shared/decisions/deckText'
+import { MailIcon, MessageSquareIcon, Paperclip } from '@shared/components/icons'
+import { attachmentLine, draftTarget, namesOf, useTextCtx } from '@shared/decisions/deckText'
 import type { DecisionDraft } from '@shared/decisions/types'
 
 export function MatterReplyDraft({
@@ -30,6 +30,7 @@ export function MatterReplyDraft({
     if (editing) inputRef.current?.focus({ preventScroll: true })
   }, [editing])
   const Icon = draft.channel === 'teams' ? MessageSquareIcon : MailIcon
+  const attachments = attachmentLine(ctx, draft)
 
   return (
     <div className="rounded-[var(--r-ctl)] bg-ink-1 px-3 py-2.5">
@@ -40,6 +41,12 @@ export function MatterReplyDraft({
       </p>
       {draft.subject ? (
         <p className="mt-1 break-words text-body font-medium text-ink-fg">{draft.subject}</p>
+      ) : null}
+      {attachments ? (
+        <p className="mt-1 flex items-start gap-1.5 text-aux text-ink-fg-2">
+          <Paperclip size={13} className="mt-[3px] shrink-0" aria-hidden />
+          <span className="min-w-0 break-words">{attachments}</span>
+        </p>
       ) : null}
       {editing ? (
         <textarea
